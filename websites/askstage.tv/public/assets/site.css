@@ -439,3 +439,12 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 .hands .wordmark{font-weight:400;letter-spacing:-.6px;color:#2e1845}
 .hands .wordmark b{font-weight:700;color:#2e1845}
 .wordmark .tv,.phone-brand .tv{font-weight:700;font-size:1em;color:#653c87;letter-spacing:-.3px}
+
+/* Nav: labels never wrap. Where wordmark, three links and the CTA no longer fit
+   on one line, use the phone layout (wordmark + CTA, links on a second row). */
+.nav-links a{white-space:nowrap}
+@media(min-width:701px) and (max-width:980px){
+.nav,.hands .nav{height:auto;display:grid;grid-template-columns:1fr auto;column-gap:10px;row-gap:2px;align-content:center;padding-block:12px}
+.nav .button{grid-column:2;grid-row:1;margin:0}
+.nav-links,.hands .nav-links{grid-column:1/-1;grid-row:2;margin:0 0 0 -6px;gap:16px}
+}
