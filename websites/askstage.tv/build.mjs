@@ -1,5 +1,6 @@
 // Build: copy public/ to dist/, then expand <!--@include name--> (partials/name.html)
 // and <!--@prices--> / {{bands}} (prices.json) at build time. No dependencies.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,5 +38,12 @@ for (const f of walk('dist')) {
   // aria-current must land on exactly the three pages that have it today
   const want = ['/how-it-works/', '/pricing/', '/for-your-audience/'].includes(url) ? 1 : 0;
   if (f.endsWith('.html') && out.split('aria-current="page"').length - 1 !== want) throw new Error(`${f}: expected ${want} aria-current`);
-  fs.writeFileSync(f, out);
+  // /assets/* is cached for a day under a fixed name, so a deploy could pair new HTML
+  // with yesterday's CSS. Give every CSS/JS link a content hash so each deploy busts it.
+  fs.writeFileSync(f, out.replace(/(["'])\/assets\/([\w.-]+\.(?:css|js))\1/g, (_, q, name) => {
+    const file = path.join('public', 'assets', name);
+    if (!fs.existsSync(file)) throw new Error(`${f}: missing asset /assets/${name}`);
+    const v = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 10);
+    return `${q}/assets/${name}?v=${v}${q}`;
+  }));
 }
