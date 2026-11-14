@@ -1,0 +1,41 @@
+// Build: copy public/ to dist/, then expand <!--@include name--> (partials/name.html)
+// and <!--@prices--> / {{bands}} (prices.json) at build time. No dependencies.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+process.chdir(path.dirname(fileURLToPath(import.meta.url))); // run from any directory
+
+const read = (f) => fs.readFileSync(f, 'utf8');
+const bands = JSON.parse(read('prices.json'));
+const priceList = '<dl class="price-list">' + bands.map((b, i) =>
+  `<div class="price-row"><dt><small>${String(i + 1).padStart(2, '0')}</small>${b.label}</dt><dd>€${b.price}<span>/ show</span></dd></div>`).join('') + '</dl>';
+const llmsBands = bands.map((b) => `${b.label.replace(/–/g, '-').replace(/^Up/, 'up')} €${b.price}`).join('; ');
+
+fs.rmSync('dist', { recursive: true, force: true });
+fs.cpSync('public', 'dist', { recursive: true });
+
+const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+  e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+
+for (const f of walk('dist')) {
+  if (!/\.(html|txt)$/.test(f)) continue;
+  const url = '/' + path.relative('dist', f).replace(/index\.html$/, '');
+  const out = read(f)
+    .replace(/<!--@include (\w+)-->/g, (_, name) => {
+      const html = read(`partials/${name}.html`).replace(/\n$/, '');
+      // mark the nav link to the current page
+      return name === 'nav' ? html.replace(`<a href="${url}">`, `<a href="${url}" aria-current="page">`) : html;
+    })
+    .replaceAll(/<!--@prices-->|\{\{bands\}\}/g, (m, i, all) => {
+      if (all.indexOf(m) !== i) throw new Error(`${f}: duplicate marker ${m}`);
+      return m === '{{bands}}' ? llmsBands : priceList;
+    });
+  // fail the build on any marker left unexpanded (typo, odd spacing, unknown name)
+  const left = out.match(/<!--\s*@[^>]*-->|<!--\s*@|\{\{/);
+  if (left) throw new Error(`${f}: unexpanded marker ${left[0]}`);
+  // aria-current must land on exactly the three pages that have it today
+  const want = ['/how-it-works/', '/pricing/', '/for-your-audience/'].includes(url) ? 1 : 0;
+  if (f.endsWith('.html') && out.split('aria-current="page"').length - 1 !== want) throw new Error(`${f}: expected ${want} aria-current`);
+  fs.writeFileSync(f, out);
+}
