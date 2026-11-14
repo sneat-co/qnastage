@@ -41,21 +41,36 @@
     });
   });
 
-  // Sample "ask a question" box: appends to the preview queue only.
+  // Sample "ask a question" box: video first, typed fallback. It appends to the
+  // preview queue only. It never opens the camera, records, stores or sends.
   var form = document.querySelector('.askform');
   if (form) {
+    var addRow = function (thumbHTML, text, status) {
+      var list = document.querySelector('.phone-questions');
+      var row = document.createElement('div'); row.className = 'question';
+      var thumb = document.createElement('span'); thumb.innerHTML = thumbHTML; thumb = thumb.firstChild;
+      var body = document.createElement('div'); body.className = 'q-body'; body.textContent = text;
+      var label = document.createElement('small'); label.textContent = 'YOUR QUESTION · WAITS FOR THE HOST';
+      var count = document.createElement('span'); count.className = 'vote'; count.textContent = '↑ 1';
+      body.append(label); row.append(thumb, body, count); list.append(row);
+      form.querySelector('.form-status').textContent = status;
+    };
+    var record = form.querySelector('[data-record]');
+    if (record) {
+      record.addEventListener('click', function () {
+        addRow('<span class="q-thumb q-thumb--d" role="img" aria-label="Sample video question, 0:15"><svg viewBox="0 0 48 64" aria-hidden="true" focusable="false"><circle cx="24" cy="17" r="5" fill="#f6d38a"/><circle cx="24" cy="28" r="9" fill="#f6d38a"/><path d="M6 64Q7 42 24 42Q41 42 42 64z" fill="#f6d38a"/></svg><span class="q-play"></span><span class="q-dur" aria-hidden="true">0:15</span></span>',
+          'Your video question',
+          'Preview only: in the app, this opens your camera for a short video. Nothing was recorded here; a sample clip is in the preview queue. The host approves it before it shows.');
+      });
+    }
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var field = form.querySelector('textarea');
       if (!field.value.trim()) { field.value = ''; field.reportValidity(); return; }
-      var list = document.querySelector('.phone-questions');
-      var row = document.createElement('div'); row.className = 'question';
-      var count = document.createElement('span'); count.className = 'vote'; count.textContent = '↑ 1';
-      var body = document.createElement('div'); body.textContent = field.value.trim();
-      var label = document.createElement('small'); label.textContent = 'YOUR QUESTION · WAITS FOR THE HOST';
-      body.append(label); row.append(count, body); list.append(row);
+      addRow('<span class="q-thumb q-thumb--text" role="img" aria-label="Typed question"><span class="q-aa" aria-hidden="true">Aa</span><span class="q-dur" aria-hidden="true">TEXT</span></span>',
+        field.value.trim(),
+        'Your question is in the preview queue. The host approves it before it shows.');
       field.value = '';
-      form.querySelector('.form-status').textContent = 'Your question is in the preview queue. The host approves it before it shows.';
     });
   }
 

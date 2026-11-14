@@ -436,11 +436,13 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 }
 
 /* Founder rule: ".tv" is prominent. Wordmark matches the final-1b lockup:
-   one line of live text, nothing behind it. "Ask" regular ink, "Stage" bold ink,
-   ".tv" bold purple at the same size. */
+   one line of live text, nothing behind it. "Ask" bold ink, "Stage" regular ink,
+   ".tv" bold purple at the same size (founder choice B, 2026-11-14). */
 .hands .wordmark{font-weight:400;letter-spacing:-.6px;color:#2e1845}
 .hands .wordmark b{font-weight:700;color:#2e1845}
 .wordmark .tv,.phone-brand .tv{font-weight:700;font-size:1em;color:#653c87;letter-spacing:-.3px}
+.hands .phone-brand{font-weight:400}
+.hands .phone-brand b{font-weight:700;color:inherit}
 
 /* Nav: labels never wrap. Where wordmark, three links and the CTA no longer fit
    on one line, use the phone layout (wordmark + CTA, links on a second row). */
@@ -449,4 +451,31 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 .nav,.hands .nav{height:auto;display:grid;grid-template-columns:1fr auto;column-gap:10px;row-gap:2px;align-content:center;padding-block:12px}
 .nav .button{grid-column:2;grid-row:1;margin:0}
 .nav-links,.hands .nav-links{grid-column:1/-1;grid-row:2;margin:0 0 0 -6px;gap:16px}
+}
+
+/* Video-first question queue (sample phone): every question shows an illustrated,
+   non-identifiable video thumbnail on the left, its caption, then the vote button.
+   Every rule is scoped to .hands .phone so nothing else on the page matches. */
+.hands .phone .question{grid-template-columns:48px minmax(0,1fr) 44px;gap:10px}
+.hands .phone .q-thumb{position:relative;display:block;width:48px;height:64px;border-radius:10px;overflow:hidden;background:linear-gradient(165deg,#f9d6bb 0%,#e5ceec 55%,#b7a0dc 100%);box-shadow:0 2px 6px #2e184526}
+.hands .phone .q-thumb--b{background:linear-gradient(200deg,#b7a0dc 0%,#e5ceec 50%,#f9d6bb 100%)}
+.hands .phone .q-thumb--c{background:linear-gradient(180deg,#e5ceec 0%,#f9d6bb 65%,#f6d38a 100%)}
+.hands .phone .q-thumb--d{background:linear-gradient(155deg,#653c87 0%,#b7a0dc 60%,#f9d6bb 100%)}
+.hands .phone .q-thumb--text{background:#fff8ee;box-shadow:inset 0 0 0 1px #d9c9dc}
+.hands .phone .q-thumb>svg{display:block;width:100%;height:100%}
+.hands .phone .q-play{position:absolute;left:13px;top:17px;width:22px;height:22px;border-radius:50%;background:#fff8ee;opacity:.92;box-shadow:0 1px 4px #2e184540}
+.hands .phone .q-play::before{content:'';position:absolute;left:8px;top:6px;border-style:solid;border-width:5px 0 5px 8px;border-color:transparent transparent transparent #2e1845}
+.hands .phone .q-dur{position:absolute;right:3px;bottom:3px;padding:2px 3px;border-radius:4px;background:#2e1845d9;color:#fff8ee;font:700 11px/1 var(--mono);letter-spacing:-.05em}
+.hands .phone .q-aa{position:absolute;left:0;right:0;top:15px;text-align:center;font:700 18px/1 var(--sans);color:#653c87}
+.hands .phone .question:hover .q-play,.hands .phone .question:focus-within .q-play{opacity:1}
+.hands .askform .ask-lead{display:block;font-size:12px;font-weight:600;margin-bottom:7px}
+.hands .askform .ask-record{display:flex;align-items:center;justify-content:center;gap:8px}
+.hands .askform .rec-dot{width:10px;height:10px;border-radius:50%;background:#f69e82;box-shadow:0 0 0 2px #f69e8255}
+.hands .askform label[for=ask-question]{margin-top:14px}
+.hands .askform .ask-alt{background:transparent;color:var(--phoneink);box-shadow:inset 0 0 0 1px var(--phoneline)}
+@media(prefers-reduced-motion:no-preference){
+.hands .phone .q-thumb{transition:transform .3s var(--ease-out)}
+.hands .phone .q-play{transition:transform .3s var(--ease-out),opacity .3s}
+.hands .phone .question:hover .q-thumb,.hands .phone .question:focus-within .q-thumb{transform:translateY(-2px) rotate(-2deg)}
+.hands .phone .question:hover .q-play,.hands .phone .question:focus-within .q-play{transform:scale(1.15)}
 }
