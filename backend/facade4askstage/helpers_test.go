@@ -275,3 +275,5 @@ func wantErr(t *testing.T, err, want error) {
 		t.Fatalf("error = %v, want %v", err, want)
 	}
 }
+
+func questionKey(q string) *record.Key { return dal4askstage.NewQuestionKey(testShow, q) }
