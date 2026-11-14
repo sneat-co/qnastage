@@ -1,11 +1,17 @@
-# NOT generated yet: sneat-co/sneat-datatug has no `askstage` target in
-# tools/collections/targets.yaml, so this empty snapshot was written by hand in the
-# generator's format. At the source commit below, no collection is defined for AskStage.tv.
-# Once the target exists, regenerate in sneat-co/sneat-datatug:
-#   python3 tools/collections/fscheck.py snapshot --target askstage --out <this file>
+# generated — do not edit; source sneat-datatug@e3e11f22342d3df500fbeb7d5559f0eecc6c6078
+# Regenerate in sneat-co/sneat-datatug: python3 tools/collections/fscheck.py snapshot --target askstage --out <this file>
 # A new collection: add its definition in sneat-datatug, get the owner's approval of the layout, then regenerate.
 # sneat-datatug ./check.sh fails when this file differs from a regeneration (snapshot-drift).
 # Read first: https://github.com/sneat-co/sneat-specs/blob/main/standards/data-storage-design.md
 format: firestore-collections/v1
-source: sneat-co/sneat-datatug@7bedac40833d2f14ce8505f4cedaa0e9f18824cb
-collections: []
+source: sneat-co/sneat-datatug@e3e11f22342d3df500fbeb7d5559f0eecc6c6078
+collections:
+- path: spaces/{space}
+  owner: spaceus
+  review: existing — not reviewed
+- path: spaces/{space}/_capabilityReservations/{commandKey}
+  owner: spaceus
+  review: existing — not reviewed
+- path: spaces/{space}/ext/{extension}
+  owner: spaceus
+  review: existing — not reviewed
