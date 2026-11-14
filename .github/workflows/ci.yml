@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  # dorny/paths-filter reads the authoritative base comparison from the GitHub
+  # API on a pull_request event. Without pull-requests: read that call fails
+  # with "Resource not accessible by integration".
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Selects whether backend/ changed so the backend job below cuts a
+  # backend/vX.Y.Z tag only on a push that touched the Go module.
+  changes:
+    name: Select changed stacks
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: filter
+        name: Select backend from changed paths
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - '.github/workflows/ci.yml'
+
+  architecture:
+    name: implementation capability boundary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Reject bot and host implementation imports
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git grep -nE '"github\.com/sneat-co/(sneat-go|sneat-bots)/|"github\.com/bots-go-framework' -- ':(glob)backend/**/*.go'; then
+            echo 'AskStage.tv backend must not import bot delivery or the executable host.' >&2
+            exit 1
+          fi
+          imports="$(git grep -nE '"github\.com/sneat-co/[^" ]+/backend' -- ':(glob)backend/**/*.go' || true)"
+          unexpected="$(printf '%s\n' "$imports" | grep -vE '"github\.com/sneat-co/(askstage|ext-[a-z0-9-]+)/backend' || true)"
+          if [ -n "$unexpected" ]; then
+            printf '%s\n' "$unexpected" >&2
+            echo 'AskStage.tv may depend only on its implementation and explicit extension contracts.' >&2
+            exit 1
+          fi
+
+  # Storage drivers (Firestore SDK, dalgo adapters) belong to the host, not to
+  # an extension implementation. backend/.wb-deps-policy.yaml declares the type.
+  storage-driver-boundary:
+    needs: architecture
+    uses: sneat-co/cicd/.github/workflows/go-storage-driver-boundary.yml@660ac0d659efa140bf92ef7d6c776b0cf10c427e
+    with:
+      working-directory: backend
+      policy-ref: 660ac0d659efa140bf92ef7d6c776b0cf10c427e
+
+  # Every Firestore path the backend builds (writes and queries) must be defined
+  # in sneat-co/sneat-datatug. .firestore-collections.yaml is the snapshot
+  # generated from there: do not edit it; add the definition in sneat-datatug,
+  # get the owner's approval of the layout, then regenerate it. The token below
+  # is used only to download modules; it is read-write today because the
+  # fleet has one CI token: replace it with a read-only one when one exists.
+  # A forked or Dependabot pull request gets no secret and fails here.
+  firestore-collections:
+    needs: architecture
+    uses: sneat-co/cicd/.github/workflows/firestore-collections.yml@660ac0d659efa140bf92ef7d6c776b0cf10c427e
+    with:
+      cicd-ref: 660ac0d659efa140bf92ef7d6c776b0cf10c427e
+    secrets:
+      GO_PRIVATE_TOKEN: ${{ secrets.SNEAT_CI_READWRITE_TOKEN }}
+
+  # Backend runs strongo's Standard Go CI (lint · test · build) AND auto-tags the
+  # next backend/vX.Y.Z on push to main (conventional-commit version bump).
+  backend:
+    needs: [architecture, changes]
+    # Pinned to the reviewed revision commitius uses; following mutable `main`
+    # can pull in an action the repository's Actions allowlist rejects.
+    uses: strongo/cicd/.github/workflows/workflow.yml@751025d2bac74e10f666325a39e76d849adcfa0c
+    permissions:
+      contents: write
+    secrets:
+      GH_TOKEN: ${{ secrets.SNEAT_CI_READWRITE_TOKEN }}
+    with:
+      working_directory: backend
+      GOPRIVATE: github.com/sneat-co
+      goprivate_git_host: github.com/sneat-co
+      tag_prefix: backend/v
+      go_version: '1.27.3'
+      # Cut a backend/vX.Y.Z tag only when this push actually touched backend/.
+      disable-version-bumping: ${{ needs.changes.outputs.backend != 'true' }}
+      code_coverage: true
+      # Start at 100% and keep it there.
+      min_test_coverage_percent: 100
+
+  backend_statement_coverage:
+    name: 100% backend statement coverage
+    needs: [architecture, changes]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.3'
+          cache: true
+          cache-dependency-path: backend/go.sum
+      - name: Configure private Go modules
+        run: git config --global url."https://x-access-token:${{ secrets.SNEAT_CI_READWRITE_TOKEN }}@github.com/".insteadOf "https://github.com/"
+      - name: Fail on any statement with zero coverage
+        working-directory: backend
+        env:
+          GOPRIVATE: github.com/sneat-co
+        run: |
+          go test -count=1 -coverprofile=cover.out ./...
+          awk 'NR>1 && $NF==0 {print; bad=1} END{exit bad}' cover.out

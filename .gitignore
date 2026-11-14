@@ -1,0 +1,28 @@
+# Root-level ignores (backend/ may add its own as needed)
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+/.idea
+.vscode/*
+!.vscode/extensions.json
+
+# Go
+/backend/bin/
+/backend/dist/
+*.test
+*.out
+
+# Node (for a frontend added later)
+node_modules/
+dist/
+.nx/cache
+.nx/workspace-data
+
+# Agent tooling
+.claude
+
+# Private generated SpecScore workflow state
+.specscore/
+.specscore-lifecycle.lock
