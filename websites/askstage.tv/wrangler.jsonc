@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "askstage-tv",
+  "compatibility_date": "2025-01-01",
+  // Static-only landing: serve ./dist (public/ copied by `pnpm build`) as
+  // Workers Static Assets, matching websites/agendum.app.
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  // Served on Cloudflare's own workers.dev URL until the domain is linked:
+  // https://askstage-tv.<account-subdomain>.workers.dev/
+  //
+  // TODO(founder): link DNS later. When askstage.tv is on Cloudflare, add the
+  // apex-only custom domain (www as a zone Redirect Rule, per the agendum.app /
+  // sneat.money pattern):
+  //   "routes": [{ "pattern": "askstage.tv", "custom_domain": true }]
+  // The first attach needs a Zone:DNS:Edit-scoped token or a one-time
+  // dashboard step. No route or custom domain is configured on purpose.
+  "workers_dev": true
+}

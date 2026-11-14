@@ -1,0 +1,14 @@
+{
+  "name": "askstage-tv-site",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "askstage.tv — landing for AskStage (call-in shows for live streams)",
+  "scripts": {
+    "build": "rm -rf dist && cp -R public dist",
+    "deploy": "pnpm build && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
