@@ -2,7 +2,7 @@
 
 Landing site for AskStage.tv: a call-in show for a creator's live stream. Static HTML, CSS and a little JavaScript in `public/`, copied to `dist/` by `pnpm build` and served as Cloudflare Workers static assets (worker `askstage-tv`), the same stack as `websites/agendum.app`.
 
-The visual design is direction 4b "Raised Hands" with the final 1b logo. The brand is always written "AskStage.tv", and the wordmark shows ".tv" in a gold pill.
+The visual design is direction 4b "Raised Hands" with the final 1b logo. The brand is always written "AskStage.tv", and the wordmark shows ".tv" in bold purple (#653c87), the same size as the rest, with no pill.
 
 ```sh
 pnpm install
