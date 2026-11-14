@@ -301,8 +301,8 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 .hands .stream-mark{font-size:12px;white-space:pre;padding:7px 12px}
 .hands .stream-mark span{margin-left:0}
 .hands .art-caption{flex-wrap:wrap;gap:6px;font-size:11px;letter-spacing:.08em;text-shadow:none}
-.hands .art-caption span{background:#2e1845e0;color:#fff0ca;padding:5px 12px;border-radius:999px;box-shadow:0 2px 10px #2e184533;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-.hands .art-caption span:last-child{margin-left:auto}
+.hands .art-caption>span{background:#2e1845e0;color:#fff0ca;padding:5px 12px;border-radius:999px;box-shadow:0 2px 10px #2e184533;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.hands .art-caption>span:last-child{margin-left:auto}
 .hands .button{transition:transform .25s var(--ease-out),box-shadow .25s,filter .2s}
 .hands .button:hover,.hands .button:focus-visible{transform:translateY(-2px);box-shadow:0 10px 24px #2e184533}
 .hands .button:active{transform:translateY(0) scale(.98)}
@@ -327,7 +327,7 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 .hands .button{font-size:12px}
 .hands .hero-actions .hint{font-size:11px}
 .hands .art-caption{font-size:11px;letter-spacing:.05em;left:10px;right:10px;bottom:10px}
-.hands .art-caption span{padding:4px 10px}
+.hands .art-caption>span{padding:4px 10px}
 .hands .ticker{font-size:11px;letter-spacing:.03em;flex-wrap:wrap;gap:6px 14px}
 .hands .demo-label,.hands .stream-sub,.hands .live-badge{font-size:11px}
 .hands .stream-mark{font-size:11px;right:9px;bottom:9px;padding:6px 10px}
@@ -346,8 +346,8 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 @media(prefers-reduced-motion:no-preference){
 .hands .hero-copy>*{animation:nudge-in .28s var(--ease-out) both}
 .hands .hero-art>picture>img{animation:art-in .9s var(--ease-out) both}
-.hands .art-caption span{animation:pill-in .5s var(--ease-out) .35s both}
-.hands .art-caption span:last-child{animation-delay:.45s}
+.hands .art-caption>span{animation:pill-in .5s var(--ease-out) .35s both}
+.hands .art-caption>span:last-child{animation-delay:.45s}
 .js .hands .phone .question{transition:opacity .7s var(--ease-out),transform .7s var(--ease-out);transition-delay:calc(var(--i,0) * 130ms)}
 .js .hands .phone:not(.is-in) .question{opacity:0;transform:translateY(16px)}
 .hands [data-count].tick{animation:tick .55s var(--ease-out)}
