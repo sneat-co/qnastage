@@ -9,14 +9,16 @@
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },
-  // Served on Cloudflare's own workers.dev URL until the domain is linked:
-  // https://askstage-tv.<account-subdomain>.workers.dev/
-  //
-  // TODO(founder): link DNS later. When askstage.tv is on Cloudflare, add the
-  // apex-only custom domain (www as a zone Redirect Rule, per the agendum.app /
-  // sneat.money pattern):
-  //   "routes": [{ "pattern": "askstage.tv", "custom_domain": true }]
-  // The first attach needs a Zone:DNS:Edit-scoped token or a one-time
-  // dashboard step. No route or custom domain is configured on purpose.
+  // askstage.tv is on Cloudflare. The apex is a Workers custom domain; every
+  // page's canonical URL is https://askstage.tv/. www.askstage.tv is NOT served
+  // here: a zone Redirect Rule sends it to the apex with a 301 (the agendum.app /
+  // sneat.money pattern), backed by a proxied placeholder DNS record for www.
+  // A custom domain creates its own DNS record, so the first attach needs a
+  // deploy token with Zone:DNS:Edit, or a one-time dashboard step:
+  // Workers → askstage-tv → Settings → Domains & Routes → Add custom domain.
+  "routes": [
+    { "pattern": "askstage.tv", "custom_domain": true }
+  ],
+  // Keep the workers.dev preview URL working alongside the domain.
   "workers_dev": true
 }

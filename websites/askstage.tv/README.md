@@ -18,7 +18,7 @@ The six price bands live only in `prices.json`. `<!--@prices-->` (home and prici
 
 `/assets/*` is cached for a day under a fixed name, so `pnpm build` adds a content hash to every CSS and JS link (`/assets/site.css?v=<hash>`). A deploy that changes the stylesheet therefore reaches visitors at once, and HTML never runs against an older stylesheet. Write plain `/assets/<file>.css` or `.js` links in `public/`; the build versions them and fails on a missing file.
 
-Deploys go through `.github/workflows/deploy-askstage-tv.yml` on push to `main` touching this directory. Until DNS is linked the site is on Cloudflare's `workers.dev` URL; `wrangler.jsonc` has a TODO with the custom-domain route to add later.
+Deploys go through `.github/workflows/deploy-askstage-tv.yml` on push to `main` touching this directory. The site is served at `https://askstage.tv/` (a Workers custom domain in `wrangler.jsonc`) and still on Cloudflare's `workers.dev` URL. `www.askstage.tv` is redirected to the apex by a 301 zone Redirect Rule in the Cloudflare dashboard (Rules → Redirect Rules), with a proxied placeholder `AAAA www 100::` DNS record so the rule receives the requests. Neither lives in this repo.
 
 Placeholders, not product decisions:
 
