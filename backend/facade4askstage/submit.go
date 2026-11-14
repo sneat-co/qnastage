@@ -10,6 +10,7 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
@@ -51,7 +52,9 @@ type QuestionResult struct {
 }
 
 // SubmitQuestion is T1: a waiting question. It changes nothing public, so it
-// does not bump (Appendix T step table).
+// does not bump (Appendix T step table). The transaction first reads Q(q);
+// a retry finds it and returns it before any check, the one-a-second limit
+// included.
 func (f *Facade) SubmitQuestion(ctx context.Context, caller Caller, req SubmitQuestionRequest) (*QuestionResult, error) {
 	if caller.UserID == "" {
 		return nil, ErrUnauthenticated
@@ -59,14 +62,14 @@ func (f *Facade) SubmitQuestion(ctx context.Context, caller Caller, req SubmitQu
 	if err := req.validate(); err != nil {
 		return nil, err
 	}
-	if err := f.limiter.allow(caller.UserID, f.clock()); err != nil {
-		return nil, err
-	}
 	result := &QuestionResult{ID: questionID(caller.UserID, req.RequestID), Question: new(dbo4askstage.QuestionDbo)}
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		qRec := record.NewRecordWithData(dal4askstage.NewQuestionKey(req.Show, result.ID), result.Question)
 		retry, err := get(ctx, tx, qRec)
 		if err != nil || retry {
+			return err
+		}
+		if err := f.limiter.allow(caller.UserID, "submit:"+result.ID, f.clock()); err != nil {
 			return err
 		}
 		controls := new(dbo4askstage.ControlsDbo)
@@ -80,11 +83,11 @@ func (f *Facade) SubmitQuestion(ctx context.Context, caller Caller, req SubmitQu
 			return ErrSubmissionsClosed
 		}
 		now := f.clock()
-		person, pRec, err := getPerson(ctx, tx, req.Show, caller.UserID, now)
+		person, pRec, found, err := getPerson(ctx, tx, req.Show, caller.UserID, now)
 		if err != nil {
 			return err
 		}
-		if len(person.Pending) >= const4askstage.WaitingQuestionsPerPerson {
+		if waiting(person) >= const4askstage.WaitingQuestionsPerPerson {
 			return ErrTooManyWaiting
 		}
 		*result.Question = dbo4askstage.QuestionDbo{
@@ -93,13 +96,20 @@ func (f *Facade) SubmitQuestion(ctx context.Context, caller Caller, req SubmitQu
 			Status:      dbo4askstage.QuestionPending,
 			SubmittedAt: now,
 		}
+		pending := dbo4askstage.PendingText{Text: req.Text, At: now}
 		person.DisplayName = req.DisplayName
-		person.Pending[result.ID] = dbo4askstage.PendingText{Text: req.Text, At: now}
-		setMine(person, result.ID, dbo4askstage.QuestionPending)
+		person.Pending[result.ID] = pending
+		pUpdates := append([]update.Update{
+			set(req.DisplayName, dbo4askstage.FieldDisplayName),
+			set(pending, dbo4askstage.FieldPending, result.ID),
+		}, setMine(person, result.ID, dbo4askstage.QuestionPending)...)
 		if err := tx.Insert(ctx, qRec); err != nil {
 			return err
 		}
-		return tx.Set(ctx, pRec)
+		if !found {
+			return tx.Set(ctx, pRec)
+		}
+		return write(ctx, tx, pRec.Key(), pUpdates...)
 	})
 	if err != nil {
 		return nil, err
@@ -107,13 +117,28 @@ func (f *Facade) SubmitQuestion(ctx context.Context, caller Caller, req SubmitQu
 	return result, nil
 }
 
-// getPerson reads people/{userID}, or starts a new one first seen now.
-func getPerson(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef, userID string, now time.Time) (*dbo4askstage.PersonDbo, record.Record, error) {
+// waiting counts the person's questions that still hold a waiting place: a
+// waiting text whose own-list status is still pending. A waiting question
+// its author removed keeps its text, as the sheet's removal table says, but
+// no longer holds a place.
+func waiting(person *dbo4askstage.PersonDbo) int {
+	n := 0
+	for id := range person.Pending {
+		if person.Mine[id] == dbo4askstage.QuestionPending {
+			n++
+		}
+	}
+	return n
+}
+
+// getPerson reads people/{userID}, or starts a new one first seen now. It
+// reports whether the record exists.
+func getPerson(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef, userID string, now time.Time) (*dbo4askstage.PersonDbo, record.Record, bool, error) {
 	person := new(dbo4askstage.PersonDbo)
 	rec := record.NewRecordWithData(dal4askstage.NewPersonKey(show, userID), person)
 	found, err := get(ctx, tx, rec)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	if !found {
 		person.FirstSeenAt = now
@@ -127,13 +152,27 @@ func getPerson(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef, us
 	if person.Votes == nil {
 		person.Votes = map[string]bool{}
 	}
-	return person, rec, nil
+	return person, rec, found, nil
+}
+
+// getAuthor reads the author's person record, which T1 creates with the
+// question; a missing one is an error, not a new record.
+func getAuthor(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef, userID string) (*dbo4askstage.PersonDbo, record.Record, error) {
+	person, rec, found, err := getPerson(ctx, tx, show, userID, time.Time{})
+	if err == nil && !found {
+		err = errAuthorMissing
+	}
+	return person, rec, err
 }
 
 // setMine records a question's status in the person's own list, bounded at
-// 50: when a new entry would pass it, decided entries drop off in question-ID
-// order (the map keeps no age; docs/slice1-plan.md item 5).
-func setMine(person *dbo4askstage.PersonDbo, questionID, status string) {
+// 50, and returns the field updates that do the same. When a new entry would
+// pass 50, decided entries drop off in question-ID order: the list keeps no
+// time, so "older" cannot be told without reading the questions (an open
+// question for the owner, docs/slice1-plan.md). A dropped entry's kept
+// waiting text (a removed waiting question) drops with it.
+func setMine(person *dbo4askstage.PersonDbo, questionID, status string) []update.Update {
+	var updates []update.Update
 	if _, listed := person.Mine[questionID]; !listed && len(person.Mine) >= const4askstage.OwnQuestionsListed {
 		ids := make([]string, 0, len(person.Mine))
 		for id, s := range person.Mine {
@@ -142,9 +181,15 @@ func setMine(person *dbo4askstage.PersonDbo, questionID, status string) {
 			}
 		}
 		slices.Sort(ids)
-		for _, id := range ids[:len(person.Mine)-const4askstage.OwnQuestionsListed+1] {
+		for _, id := range ids[:min(len(ids), len(person.Mine)-const4askstage.OwnQuestionsListed+1)] {
 			delete(person.Mine, id)
+			updates = append(updates, update.DeleteByFieldPath(dbo4askstage.FieldMine, id))
+			if _, kept := person.Pending[id]; kept {
+				delete(person.Pending, id)
+				updates = append(updates, update.DeleteByFieldPath(dbo4askstage.FieldPending, id))
+			}
 		}
 	}
 	person.Mine[questionID] = status
+	return append(updates, set(status, dbo4askstage.FieldMine, questionID))
 }

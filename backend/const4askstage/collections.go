@@ -1,7 +1,7 @@
 package const4askstage
 
 // Storage names, from STORAGE_SHEETS.md "Where everything hangs" (backstage
-// docs/askstage, revision 12, approved placement 2026-11-15).
+// docs/askstage, revision 13 at a45ce170, placement approved 2026-11-14).
 const (
 	// ExtCollection is the platform's "ext" collection: spaces/{space}/ext/{ext},
 	// the happening's own ext/{ext}, and the global ext/{ext} root.
@@ -36,7 +36,7 @@ const (
 	ShowSlugKind = "show"
 )
 
-// Limits from STORAGE_SHEETS.md Appendix A "Limits" (approved 2026-11-15).
+// Limits from STORAGE_SHEETS.md Appendix A "Limits" (decision 4, approved 2026-11-14).
 const (
 	// QuestionTextMaxChars is the longest typed question, in characters.
 	QuestionTextMaxChars = 300

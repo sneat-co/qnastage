@@ -46,8 +46,17 @@ func TestStepTable(t *testing.T) {
 			_, err := e.f.RemoveOwnQuestion(ctx, Caller{UserID: "u_000"}, qreq(ids[0]))
 			return err
 		}, true, true},
+		{"T4c remove a waiting question", pending, func(e *env) error {
+			_, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(last()))
+			return err
+		}, false, false},
 		{"T5 present", approved(1), func(e *env) error { _, err := e.f.PresentQuestion(ctx, hostUser, qreq(ids[0])); return err }, true, false},
-		{"T5 finish", func(e *env) { approved(1)(e); _ = e.present(hostUser, ids[0]) }, func(e *env) error {
+		{"T5 finish", func(e *env) {
+			approved(1)(e)
+			if err := e.present(hostUser, ids[0]); err != nil {
+				e.t.Fatal(err)
+			}
+		}, func(e *env) error {
 			_, err := e.f.FinishQuestion(ctx, hostUser, qreq(ids[0]))
 			return err
 		}, true, false},

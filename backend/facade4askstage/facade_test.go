@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 )
 
@@ -33,7 +34,10 @@ func TestAuthorize(t *testing.T) {
 	}{
 		{"signed out", f, Caller{}, levelModerator, ErrUnauthenticated},
 		{"owner organises", f, organiser, levelOrganiser, nil},
-		{"admin organises", f, Caller{UserID: "u_a", SpaceRoles: []string{SpaceRoleAdmin}}, levelOrganiser, nil},
+		{"admin organises", f, Caller{UserID: "u_a", SpaceID: "space1", SpaceRoles: []string{SpaceRoleAdmin}}, levelOrganiser, nil},
+		{"owner of another Space", f, Caller{UserID: "u_o", SpaceID: "space2", SpaceRoles: []string{SpaceRoleOwner}}, levelModerator, ErrForbidden},
+		{"roles without a Space", f, Caller{UserID: "u_o", SpaceRoles: []string{SpaceRoleOwner}}, levelModerator, ErrForbidden},
+		{"moderator contributing to another Space", f, Caller{UserID: modUser.UserID, SpaceID: "space2", SpaceRoles: []string{SpaceRoleContributor}}, levelModerator, ErrForbidden},
 		{"host cannot organise", f, hostUser, levelOrganiser, ErrForbidden},
 		{"host hosts", f, hostUser, levelHost, nil},
 		{"host moderates", f, hostUser, levelModerator, nil},
@@ -59,23 +63,46 @@ func TestAuthorize(t *testing.T) {
 
 func TestActionLimiter(t *testing.T) {
 	l := newActionLimiter()
-	l.pruneAt = 2
+	l.max = 2
 	t0 := time.Date(2026, 11, 20, 18, 0, 0, 0, time.UTC)
-	if err := l.allow("a", t0); err != nil {
+	if err := l.allow("a", "x", t0); err != nil {
 		t.Fatal(err)
 	}
-	wantErr(t, l.allow("a", t0.Add(999*time.Millisecond)), ErrTooFast)
-	if err := l.allow("b", t0.Add(500*time.Millisecond)); err != nil {
+	// The same request again (a retry) passes; another one within the second does not.
+	if err := l.allow("a", "x", t0.Add(500*time.Millisecond)); err != nil {
 		t.Fatal(err)
 	}
-	// The map is full: entries older than a second are pruned, newer kept.
-	if err := l.allow("c", t0.Add(1200*time.Millisecond)); err != nil {
+	wantErr(t, l.allow("a", "y", t0.Add(999*time.Millisecond)), ErrTooFast)
+	if err := l.allow("b", "x", t0.Add(500*time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	// Full: entries older than a second are dropped, newer kept.
+	if err := l.allow("c", "x", t0.Add(1200*time.Millisecond)); err != nil {
 		t.Fatal(err)
 	}
 	if _, kept := l.last["a"]; kept {
-		t.Fatal("an entry older than a second was not pruned")
+		t.Fatal("an entry older than a second was not dropped")
 	}
 	if _, kept := l.last["b"]; !kept {
-		t.Fatal("an entry newer than a second was pruned")
+		t.Fatal("an entry newer than a second was dropped")
 	}
+	// Full of people acting this second: refused, memory stays bounded.
+	wantErr(t, l.allow("d", "x", t0.Add(1300*time.Millisecond)), ErrTooFast)
+	if len(l.last) != 2 {
+		t.Fatalf("limiter holds %d entries, max 2", len(l.last))
+	}
+}
+
+func TestCheckPaths(t *testing.T) {
+	if err := checkPaths([]update.Update{set(1, "v"), set(1, "pending", "q_1"), set(1, "pending", "q_2")}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]update.Update{
+		{set(1, "pending"), set(1, "pending", "q_1")},
+		{set(1, "mine", "q_1"), set(1, "mine")},
+		{set(1, "v"), set(2, "v")},
+	} {
+		wantErr(t, checkPaths(bad), errPrefixPaths)
+	}
+	wantErr(t, write(context.Background(), nil, nil, set(1, "a"), set(1, "a", "b")), errPrefixPaths)
 }

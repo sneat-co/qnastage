@@ -53,7 +53,8 @@ type LiveAnswer struct {
 //
 // Not built: the per-instance build periods and the 60 s fallback, and the
 // count after End (Sheet E). The happening's header is read through the
-// Happenings port, outside the transaction (docs/slice1-plan.md item 11).
+// Happenings port, outside the transaction (an accepted choice,
+// docs/slice1-plan.md); a happening the port does not find leaves it blank.
 func (f *Facade) Live(ctx context.Context, show dal4askstage.ShowRef) (*LiveAnswer, error) {
 	if err := validateShow(show); err != nil {
 		return nil, err
@@ -89,13 +90,15 @@ func (f *Facade) Live(ctx context.Context, show dal4askstage.ShowRef) (*LiveAnsw
 	}
 	answer.Labels = labelsOf(o)
 	answer.Header.Code = s.Code
-	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, b.Current, b.Mode, s.StampID
+	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(b.Current), b.Mode, s.StampID
 	if f.happenings != nil {
 		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.HappeningID)
 		if err != nil {
 			return nil, err
 		}
-		answer.Header.Title, answer.Header.Start = brief.Title, brief.Start
+		if brief != nil {
+			answer.Header.Title, answer.Header.Start = brief.Title, brief.Start
+		}
 	}
 	answer.PollSeconds = pollSeconds(b.State, s.Settings.Counters, answer.Header.Start, answer.AsOf)
 	return answer, nil
@@ -151,7 +154,7 @@ func (f *Facade) List(ctx context.Context, show dal4askstage.ShowRef, version in
 		answer.NotYet = true
 		return answer, nil
 	}
-	answer.Current, answer.StatusOf, answer.PageChangedAt = o.Current, o.StatusOf, o.PageChangedAt
+	answer.Current, answer.StatusOf, answer.PageChangedAt = dbo4askstage.Value(o.Current), o.StatusOf, o.PageChangedAt
 	answer.Entries = visible(o.Entries)
 	return answer, nil
 }

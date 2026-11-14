@@ -17,6 +17,8 @@ func (e *env) submitAs(c Caller, requestID, text string) string {
 	if err != nil {
 		e.t.Fatalf("SubmitQuestion: %v", err)
 	}
+	e.qids = append(e.qids, r.ID)
+	e.users = append(e.users, c.UserID)
 	return r.ID
 }
 
@@ -142,30 +144,70 @@ func TestSubmitQuestion_ShowState(t *testing.T) {
 		_, err := e.f.SubmitQuestion(ctx, viewer1, req)
 		wantErr(t, err, ErrTooFast)
 	})
+	t.Run("a retry within the second returns the same question", func(t *testing.T) {
+		e := newEnv(t)
+		e.createShow()
+		q := e.submitAs(viewer1, "a", "Why?")
+		// The same request again, at once: the lookup finds Q before the limit.
+		r, err := e.f.SubmitQuestion(ctx, viewer1, SubmitQuestionRequest{Show: testShow, RequestID: "a", Text: "Why?", DisplayName: "V"})
+		if err != nil || r.ID != q {
+			t.Fatalf("retry = %+v, %v; want the same question", r, err)
+		}
+	})
+}
+
+func TestSubmitQuestion_SecondQuestionUpdatesThePersonField(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	first := e.submitAs(viewer1, "a", "First?")
+	e.clock.tick()
+	r, err := e.f.SubmitQuestion(context.Background(), viewer1, SubmitQuestionRequest{Show: testShow, RequestID: "b", Text: "Second?", DisplayName: "New name"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := e.person(viewer1.UserID)
+	if len(p.Pending) != 2 || p.Pending[first].Text != "First?" || p.Pending[r.ID].Text != "Second?" ||
+		p.Mine[first] != "pending" || p.Mine[r.ID] != "pending" || p.DisplayName != "New name" {
+		t.Fatalf("person = %+v", p)
+	}
 }
 
 func TestSetMine_DropsDecidedEntriesPast50(t *testing.T) {
-	p := &dbo4askstage.PersonDbo{Mine: map[string]string{"q_pending": "pending"}}
+	p := &dbo4askstage.PersonDbo{Mine: map[string]string{"q_pending": "pending"},
+		Pending: map[string]dbo4askstage.PendingText{"q_00": {Text: "kept text of a removed waiting question"}}}
 	for i := range 49 {
 		p.Mine[fmt.Sprintf("q_%02d", i)] = "approved"
 	}
-	setMine(p, "q_new", "pending")
+	updates := setMine(p, "q_new", "pending")
 	if len(p.Mine) != 50 || p.Mine["q_pending"] != "pending" || p.Mine["q_new"] != "pending" {
 		t.Fatalf("mine = %v", p.Mine)
 	}
 	if _, kept := p.Mine["q_00"]; kept {
 		t.Fatal("the first decided entry in ID order was not dropped")
 	}
-	setMine(p, "q_new", "approved") // already listed: nothing drops
-	if len(p.Mine) != 50 {
-		t.Fatalf("updating a listed entry dropped one: %d", len(p.Mine))
+	if _, kept := p.Pending["q_00"]; kept {
+		t.Fatal("a dropped entry's kept waiting text stayed")
+	}
+	var paths []string
+	for _, u := range updates {
+		paths = append(paths, pathOf(u))
+	}
+	if strings.Join(paths, " ") != "mine.q_00 pending.q_00 mine.q_new" {
+		t.Fatalf("updates = %v", paths)
+	}
+	if updates := setMine(p, "q_new", "approved"); len(p.Mine) != 50 || len(updates) != 1 { // already listed: nothing drops
+		t.Fatalf("updating a listed entry dropped one: %d, %d updates", len(p.Mine), len(updates))
 	}
 }
 
 func TestSubmitQuestion_EveryStorageFault(t *testing.T) {
 	req := SubmitQuestionRequest{Show: testShow, RequestID: "r", Text: "Why?", DisplayName: "V"}
-	everyFault(t, func(e *env) { e.createShow() }, func(e *env, f *Facade) error {
+	q := questionID(viewer1.UserID, "r")
+	step := func(e *env, f *Facade) error {
 		_, err := f.SubmitQuestion(context.Background(), viewer1, req)
 		return err
-	})
+	}
+	// A new person, then a person who already asked.
+	everyFault(t, func(e *env) { e.createShow() }, step, questionKey(q))
+	everyFault(t, func(e *env) { e.createShow(); e.submitAs(viewer1, "earlier", "Earlier?") }, step, questionKey(q))
 }

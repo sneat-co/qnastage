@@ -17,13 +17,17 @@ func TestControlsEnded(t *testing.T) {
 	}
 }
 
+func TestNullableString(t *testing.T) {
+	if Value(nil) != "" || Value(Str("q_1")) != "q_1" {
+		t.Fatal("Str/Value do not round-trip")
+	}
+}
+
 func TestOpenSetters(t *testing.T) {
 	var o OpenDbo
-	o.SetStatusOf("q", StatusOfHidden)
-	o.SetPageChangedAt("0", 3)
-	o.SetStatusOf("r", StatusOfFinished)
-	o.SetPageChangedAt("1", 4)
-	if o.StatusOf["q"] != "h" || o.StatusOf["r"] != "f" || o.PageChangedAt["0"] != 3 || o.PageChangedAt["1"] != 4 {
-		t.Fatalf("open = %+v", o)
+	o.SetStatusOf("q_1", StatusOfHidden)
+	o.SetPageChangedAt("0", 7)
+	if o.StatusOf["q_1"] != StatusOfHidden || o.PageChangedAt["0"] != 7 {
+		t.Fatalf("setters did not record: %+v", o)
 	}
 }

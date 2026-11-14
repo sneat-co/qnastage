@@ -1,6 +1,6 @@
 // Package dal4askstage builds the keys of AskStage's records, exactly at the
 // paths of STORAGE_SHEETS.md "Where everything hangs" (backstage
-// docs/askstage, revision 12).
+// docs/askstage, revision 13 at a45ce170).
 package dal4askstage
 
 import (

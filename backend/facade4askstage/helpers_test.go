@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"testing"
 	"time"
@@ -14,15 +16,17 @@ import (
 	"github.com/dal-go/record/update"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
+	"github.com/sneat-co/sneat-go-core/slugs"
 	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 )
 
 var (
 	testShow  = dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "hp8Fz"}
-	organiser = Caller{UserID: "u_org", SpaceRoles: []string{SpaceRoleOwner}}
+	organiser = Caller{UserID: "u_org", SpaceID: "space1", SpaceRoles: []string{SpaceRoleOwner}}
 	hostUser  = Caller{UserID: "u_host"}
-	modUser   = Caller{UserID: "u_mod", SpaceRoles: []string{SpaceRoleContributor}}
+	modUser   = Caller{UserID: "u_mod", SpaceID: "space1", SpaceRoles: []string{SpaceRoleContributor}}
 	viewer1   = Caller{UserID: "u_v1"}
 	viewer2   = Caller{UserID: "u_v2"}
 	errFault  = errors.New("injected fault")
@@ -51,11 +55,30 @@ func defaultRoles() fakeRoles {
 	}}
 }
 
+// fakeHappenings stands in for the Calendarius contract port.
+type fakeHappenings struct {
+	brief *calendariusmodels.HappeningBrief
+	err   error
+}
+
+func (h fakeHappenings) HappeningBrief(context.Context, coretypes.SpaceID, string) (*calendariusmodels.HappeningBrief, error) {
+	return h.brief, h.err
+}
+
+func existingHappening() fakeHappenings {
+	return fakeHappenings{brief: &calendariusmodels.HappeningBrief{ID: testShow.HappeningID, Title: "Studio Q&A"}}
+}
+
 type env struct {
 	t     *testing.T
 	db    dal.DB
 	clock *testClock
 	f     *Facade
+	// random, when set, gives each facade the same fixed random bytes.
+	random []byte
+	// qids and users name the questions and people the snapshot reads.
+	qids  []string
+	users []string
 }
 
 func newEnv(t *testing.T) *env {
@@ -66,7 +89,11 @@ func newEnv(t *testing.T) *env {
 }
 
 func (e *env) facade(db dal.TransactionCoordinator) *Facade {
-	return newFacade(db, Options{Now: e.clock.now, Roles: defaultRoles()})
+	o := Options{Now: e.clock.now, Roles: defaultRoles(), Happenings: existingHappening()}
+	if e.random != nil {
+		o.Random = prefixReader(e.random)
+	}
+	return newFacade(db, o)
 }
 
 // createShow runs T0 for testShow with 10 tallies.
@@ -91,16 +118,65 @@ func readRecord[T any](t *testing.T, db dal.DB, key *record.Key) *T {
 	return data
 }
 
-func exists(t *testing.T, db dal.DB, key *record.Key) bool {
+// raw reads a stored record as JSON, or "absent".
+func raw(t *testing.T, db dal.DB, key *record.Key) string {
 	t.Helper()
+	data := map[string]any{}
 	var found bool
 	if err := db.RunReadonlyTransaction(context.Background(), func(ctx context.Context, tx dal.ReadTransaction) (err error) {
-		found, err = get(ctx, tx, record.NewRecordWithData(key, &map[string]any{}))
+		found, err = get(ctx, tx, record.NewRecordWithData(key, &data))
 		return err
 	}); err != nil {
-		t.Fatalf("exists %s: %v", key, err)
+		t.Fatalf("read %s: %v", key, err)
 	}
-	return found
+	if !found {
+		return "absent"
+	}
+	b, err := json.Marshal(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func exists(t *testing.T, db dal.DB, key *record.Key) bool {
+	t.Helper()
+	return raw(t, db, key) != "absent"
+}
+
+// snapshot reads every record a step of this slice can touch: the show, the
+// board, its first pages, the stamp, the claims, every question and person
+// the test made, the tallies, and any extra keys.
+func (e *env) snapshot(extra ...*record.Key) map[string]string {
+	e.t.Helper()
+	keys := []*record.Key{
+		dal4askstage.NewShowKey(testShow), dal4askstage.NewControlsKey(testShow), dal4askstage.NewOpenKey(testShow),
+		dal4askstage.NewPageKey(testShow, 0), dal4askstage.NewPageKey(testShow, 1), dal4askstage.NewPageKey(testShow, 2),
+	}
+	if exists(e.t, e.db, dal4askstage.NewShowKey(testShow)) {
+		show := readRecord[dbo4askstage.ShowDbo](e.t, e.db, dal4askstage.NewShowKey(testShow))
+		keys = append(keys, dal4askstage.NewStampKey(show.StampID))
+	}
+	for _, q := range e.qids {
+		keys = append(keys, questionKey(q))
+	}
+	for _, u := range append([]string{viewer1.UserID, viewer2.UserID, organiser.UserID, hostUser.UserID, modUser.UserID}, e.users...) {
+		keys = append(keys, dal4askstage.NewPersonKey(testShow, u))
+	}
+	for n := range 10 {
+		keys = append(keys, dal4askstage.NewVoteCountKey(testShow, n))
+	}
+	keys = append(keys, extra...)
+	snap := make(map[string]string, len(keys)+1)
+	for _, k := range keys {
+		snap[k.String()] = raw(e.t, e.db, k)
+	}
+	claims, err := slugs.Enumerate(context.Background(), e.db, showSlugNamespace())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	snap["claims"] = fmt.Sprint(claims)
+	return snap
 }
 
 func (e *env) open() *dbo4askstage.OpenDbo {
@@ -220,15 +296,17 @@ func (tx faultyROTx) Get(ctx context.Context, rec record.Record) error {
 }
 
 // everyFault runs step against a fresh state once per storage operation,
-// failing that operation, and checks the step returns the fault each time:
-// no error is swallowed. setup builds the state; step runs on a facade over
-// the faulty database.
-func everyFault(t *testing.T, setup func(e *env), step func(e *env, f *Facade) error) {
+// failing that operation. Each time the step must return the fault (no error
+// is swallowed) and every record must be exactly as before the step: a step
+// writes all of its records in one transaction or none. extra names records
+// the snapshot cannot find by itself.
+func everyFault(t *testing.T, setup func(e *env), step func(e *env, f *Facade) error, extra ...*record.Key) {
 	t.Helper()
 	for n := 1; ; n++ {
 		e := newEnv(t)
 		setup(e)
 		e.clock.tick()
+		before := e.snapshot(extra...)
 		db := &faultyDB{inner: e.db, failAt: n}
 		err := step(e, e.facade(db))
 		if db.ops < n {
@@ -242,6 +320,12 @@ func everyFault(t *testing.T, setup func(e *env), step func(e *env, f *Facade) e
 		}
 		if !errors.Is(err, errFault) {
 			t.Fatalf("fault at operation %d: got %v, want the injected fault", n, err)
+		}
+		after := e.snapshot(extra...)
+		for k, v := range before {
+			if after[k] != v {
+				t.Fatalf("fault at operation %d left a partial write in %s:\nbefore %s\nafter  %s", n, k, v, after[k])
+			}
 		}
 	}
 }

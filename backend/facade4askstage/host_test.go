@@ -2,7 +2,11 @@ package facade4askstage
 
 import (
 	"context"
+	"strings"
 	"testing"
+
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
 
 func (e *env) present(c Caller, q string) error {
@@ -31,9 +35,9 @@ func TestPresentAndFinish(t *testing.T) {
 		t.Fatal(err)
 	}
 	q, c, o, b := e.question(ids[0]), e.controls(), e.open(), e.stamp()
-	if q.Status != "presenting" || q.PresentedAt == nil || c.Current != ids[0] || c.Rev != 1 ||
-		o.Current != ids[0] || o.StatusOf[ids[0]] != "p" || o.V != 3 || b.V != 3 || b.Current != ids[0] {
-		t.Fatalf("after present: question %+v controls %+v open v %d current %q; stamp %+v", q, c, o.V, o.Current, b)
+	if q.Status != "presenting" || q.PresentedAt == nil || !q.PresentedAt.Equal(e.clock.now()) || dbo4askstage.Value(c.Current) != ids[0] || c.Rev != 1 ||
+		dbo4askstage.Value(o.Current) != ids[0] || o.StatusOf[ids[0]] != "p" || o.V != 3 || b.V != 3 || dbo4askstage.Value(b.Current) != ids[0] {
+		t.Fatalf("after present: question %+v controls %+v open v %d; stamp %+v", q, c, o.V, b)
 	}
 	if err := e.present(hostUser, ids[0]); err != nil || e.open().V != 3 {
 		t.Fatalf("a repeated present bumped or failed: %v", err)
@@ -44,9 +48,15 @@ func TestPresentAndFinish(t *testing.T) {
 		t.Fatal(err)
 	}
 	q, c, o, b = e.question(ids[0]), e.controls(), e.open(), e.stamp()
-	if q.Status != "finished" || q.FinishedAt == nil || c.Current != "" || c.Rev != 2 ||
-		o.Current != "" || o.StatusOf[ids[0]] != "f" || o.V != 4 || b.V != 4 || b.Current != "" {
-		t.Fatalf("after finish: question %+v controls %+v open v %d current %q; stamp %+v", q, c, o.V, o.Current, b)
+	if q.Status != "finished" || q.FinishedAt == nil || c.Current != nil || c.Rev != 2 ||
+		o.Current != nil || o.StatusOf[ids[0]] != "f" || o.V != 4 || b.V != 4 || b.Current != nil {
+		t.Fatalf("after finish: question %+v controls %+v open v %d; stamp %+v", q, c, o.V, b)
+	}
+	// Unset current is stored as null, as the sheet shows unset values.
+	for _, rec := range []string{raw(t, e.db, dal4askstage.NewControlsKey(testShow)), raw(t, e.db, dal4askstage.NewOpenKey(testShow)), raw(t, e.db, dal4askstage.NewStampKey(o.StampID))} {
+		if !strings.Contains(rec, `"current":null`) {
+			t.Fatalf("current is not stored as null: %s", rec)
+		}
 	}
 	if err := e.finish(hostUser, ids[0]); err != nil || e.open().V != 4 {
 		t.Fatalf("a repeated finish bumped or failed: %v", err)
@@ -69,8 +79,8 @@ func TestFinish_QuestionNotOnAir(t *testing.T) {
 	if err := e.finish(hostUser, ids[1]); err != nil {
 		t.Fatal(err)
 	}
-	if c := e.controls(); c.Current != ids[0] {
-		t.Fatalf("current = %q, want %q", c.Current, ids[0])
+	if c := e.controls(); dbo4askstage.Value(c.Current) != ids[0] {
+		t.Fatalf("current = %v, want %q", c.Current, ids[0])
 	}
 }
 
@@ -99,18 +109,15 @@ func TestSetSubmissions(t *testing.T) {
 	if err := e.submissions(hostUser, "paused"); err != nil || e.open().V != 1 {
 		t.Fatalf("pausing again bumped or failed: %v", err)
 	}
-	if err := e.submissions(hostUser, "open"); err != nil || e.stamp().Submissions != "open" || e.open().V != 2 {
-		t.Fatalf("resume: %v", err)
-	}
-	if err := e.submissions(organiser, "closed"); err != nil || e.stamp().Submissions != "closed" || e.open().V != 3 {
+	// No resume: the sheet has pause and close only.
+	wantErr(t, e.submissions(hostUser, "open"), ErrBadRequest)
+	if err := e.submissions(organiser, "closed"); err != nil || e.stamp().Submissions != "closed" || e.open().V != 2 {
 		t.Fatalf("close: %v", err)
 	}
-	_, tooFast := e.f.SetSubmissions(context.Background(), organiser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
-	wantErr(t, tooFast, ErrTooFast)
 	if c := e.controls(); c.Voting != "open" {
 		t.Fatalf("closing submissions closed voting: %+v", c)
 	}
-	wantErr(t, e.submissions(hostUser, "open"), ErrInvalidState)
+	wantErr(t, e.submissions(hostUser, "paused"), ErrInvalidState)
 	wantErr(t, e.submissions(hostUser, "later"), ErrBadRequest)
 	wantErr(t, e.submissions(modUser, "paused"), ErrForbidden)
 	_, err := e.f.SetSubmissions(context.Background(), hostUser, SetSubmissionsRequest{Submissions: "paused"})
@@ -119,15 +126,41 @@ func TestSetSubmissions(t *testing.T) {
 	wantErr(t, e.submissions(hostUser, "paused"), ErrShowEnded)
 }
 
+func TestSetSubmissions_OneASecond(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(1)
+	if err := e.submissions(hostUser, "paused"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
+	wantErr(t, err, ErrTooFast)
+	if err := e.present(hostUser, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.f.FinishQuestion(ctx, hostUser, qreq(ids[0]))
+	wantErr(t, err, ErrTooFast)
+}
+
 func TestHostCommands_EveryStorageFault(t *testing.T) {
 	ctx := context.Background()
 	var ids []string
 	approved := func(e *env) { e.createShow(); ids = e.approvedQuestions(1) }
-	presenting := func(e *env) { approved(e); _ = e.present(hostUser, ids[0]) }
+	presenting := func(e *env) {
+		approved(e)
+		if err := e.present(hostUser, ids[0]); err != nil {
+			e.t.Fatal(err)
+		}
+	}
 	everyFault(t, approved, func(e *env, f *Facade) error { _, err := f.PresentQuestion(ctx, hostUser, qreq(ids[0])); return err })
 	everyFault(t, presenting, func(e *env, f *Facade) error { _, err := f.FinishQuestion(ctx, hostUser, qreq(ids[0])); return err })
 	everyFault(t, approved, func(e *env, f *Facade) error {
 		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
+		return err
+	})
+	everyFault(t, approved, func(e *env, f *Facade) error {
+		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
 		return err
 	})
 }

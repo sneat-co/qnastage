@@ -2,6 +2,7 @@ package facade4askstage
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
@@ -74,8 +75,21 @@ func TestApprove_Refusals(t *testing.T) {
 		e.clock.tick()
 		_, err = e.f.ApproveQuestion(ctx, modUser, qreq("q_missing"))
 		wantErr(t, err, ErrQuestionNotFound)
-		_, err = e.f.ApproveQuestion(ctx, modUser, qreq(q))
+		q2 := e.submitAs(viewer2, "r", "Why not?")
+		e.approve(q)
+		// Within the same second: a retry answers the status, another question is too fast.
+		if got, err := e.f.ApproveQuestion(ctx, modUser, qreq(q)); err != nil || got.Status != "approved" {
+			t.Fatalf("retry = %+v, %v", got, err)
+		}
+		_, err = e.f.ApproveQuestion(ctx, modUser, qreq(q2))
 		wantErr(t, err, ErrTooFast)
+	})
+	t.Run("owner of another Space", func(t *testing.T) {
+		e := newEnv(t)
+		e.createShow()
+		q := e.submitAs(viewer1, "r", "Why?")
+		_, err := e.f.ApproveQuestion(ctx, Caller{UserID: "u_x", SpaceID: "space2", SpaceRoles: []string{SpaceRoleOwner}}, qreq(q))
+		wantErr(t, err, ErrForbidden)
 	})
 	t.Run("ended", func(t *testing.T) {
 		e := newEnv(t)
@@ -115,6 +129,24 @@ func TestApprove_Refusals(t *testing.T) {
 		e.clock.tick()
 		_, err := e.f.ApproveQuestion(ctx, modUser, QuestionRequest{Show: other, QuestionID: q})
 		wantErr(t, err, ErrShowNotFound)
+	})
+	t.Run("author record missing", func(t *testing.T) {
+		e := newEnv(t)
+		e.createShow()
+		q := "q_orphan"
+		e.setRecord(questionKey(q), &dbo4askstage.QuestionDbo{Text: "Orphan?", Author: dbo4askstage.Author{UserID: "u_gone"}, Status: "pending"})
+		e.clock.tick()
+		_, err := e.f.ApproveQuestion(ctx, modUser, qreq(q))
+		wantErr(t, err, errAuthorMissing)
+		e.clock.tick()
+		_, err = e.f.RejectQuestion(ctx, modUser, qreq(q))
+		wantErr(t, err, errAuthorMissing)
+		q2 := e.question(q)
+		q2.Status = "approved"
+		e.setRecord(questionKey(q), q2)
+		e.clock.tick()
+		_, err = e.f.HideQuestion(ctx, modUser, qreq(q))
+		wantErr(t, err, errAuthorMissing)
 	})
 }
 
@@ -215,6 +247,67 @@ func TestHide_Refusals(t *testing.T) {
 	wantErr(t, err, ErrShowEnded)
 }
 
+// T4b hides an approved question only, as the approved sheet words it; the
+// extension to questions on air or finished waits for the owner. So the
+// question on air cannot be hidden, and the show can never be left with a
+// hidden question on air that nothing can finish.
+func TestHide_RefusesAQuestionOnAirOrFinished(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(2)
+	if err := e.present(hostUser, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	before := e.snapshot()
+	e.clock.tick()
+	_, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0]))
+	wantErr(t, err, ErrOnlyApprovedHidden)
+	if after := e.snapshot(); fmt.Sprint(after) != fmt.Sprint(before) {
+		t.Fatal("a refused hide wrote")
+	}
+	// The show goes on: finish, then the next question goes on air.
+	if err := e.finish(hostUser, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.tick()
+	_, err = e.f.HideQuestion(ctx, modUser, qreq(ids[0]))
+	wantErr(t, err, ErrOnlyApprovedHidden)
+	if err := e.present(hostUser, ids[1]); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRejectAndHide_OneASecond(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(1)
+	a := e.submitAs(viewer1, "a", "A?")
+	b := e.submitAs(viewer2, "b", "B?")
+	e.clock.tick()
+	if _, err := e.f.RejectQuestion(ctx, modUser, qreq(a)); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.f.RejectQuestion(ctx, modUser, qreq(b))
+	wantErr(t, err, ErrTooFast)
+	_, err = e.f.HideQuestion(ctx, modUser, qreq(ids[0]))
+	wantErr(t, err, ErrTooFast)
+}
+
+func TestHide_ApprovedQuestionWithoutAPublicEntry(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	q := e.approvedQuestions(1)[0]
+	o := e.open()
+	o.Entries = nil
+	e.setRecord(dal4askstage.NewOpenKey(testShow), o)
+	e.clock.tick()
+	if _, err := e.f.HideQuestion(context.Background(), modUser, qreq(q)); err == nil {
+		t.Fatal("hiding an approved question with no public entry succeeded")
+	}
+}
+
 func TestRemoveOwn_ReplacesTextEverywhereAndSetsRemovedAt(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
@@ -243,10 +336,14 @@ func TestRemoveOwn_ReplacesTextEverywhereAndSetsRemovedAt(t *testing.T) {
 	if p.Entries[7].Text != dbo4askstage.RemovedText || p.Entries[7].Name != "" || p.ChangedAt != 104 || o.PageChangedAt["0"] != 104 || o.RemovedAt != 104 {
 		t.Fatalf("page entry %+v changedAt %d; open pageChangedAt %v removedAt %d", p.Entries[7], p.ChangedAt, o.PageChangedAt, o.RemovedAt)
 	}
-	// A repeat writes nothing.
+	// A repeat applies again: the sheet has no "removed" marker, and the text
+	// cannot be one. It bumps again; nothing else changes.
 	e.clock.tick()
-	if _, err := e.f.RemoveOwnQuestion(ctx, Caller{UserID: "u_007"}, qreq(ids[7])); err != nil || e.open().V != 104 {
-		t.Fatalf("repeat bumped or failed: %v", err)
+	if _, err := e.f.RemoveOwnQuestion(ctx, Caller{UserID: "u_007"}, qreq(ids[7])); err != nil {
+		t.Fatal(err)
+	}
+	if o, p := e.open(), e.page(0); o.V != 105 || o.RemovedAt != 105 || p.Entries[7].Text != dbo4askstage.RemovedText {
+		t.Fatalf("repeat: open v %d removedAt %d, page entry %+v", o.V, o.RemovedAt, p.Entries[7])
 	}
 	// Not the author.
 	e.clock.tick()
@@ -254,7 +351,7 @@ func TestRemoveOwn_ReplacesTextEverywhereAndSetsRemovedAt(t *testing.T) {
 	wantErr(t, err, ErrForbidden)
 }
 
-func TestRemoveOwn_WaitingAndHiddenQuestions(t *testing.T) {
+func TestRemoveOwn_HiddenAndRejectedQuestionsDoNotBump(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
 	e.createShow()
@@ -267,16 +364,89 @@ func TestRemoveOwn_WaitingAndHiddenQuestions(t *testing.T) {
 	if _, err := e.f.RemoveOwnQuestion(ctx, Caller{UserID: "u_000"}, qreq(hidden)); err != nil {
 		t.Fatal(err)
 	}
-	if o := e.open(); o.Entries[0] != (dbo4askstage.Entry{ID: hidden, N: 1, Hidden: true}) || o.V != 3 || o.RemovedAt != 3 {
+	if o := e.open(); o.Entries[0] != (dbo4askstage.Entry{ID: hidden, N: 1, Hidden: true}) || o.V != 2 || o.RemovedAt != 2 {
 		t.Fatalf("open = %+v", o)
 	}
-	waiting := e.submitAs(viewer1, "w", "Waiting?")
+	if got := e.question(hidden); got.Text != dbo4askstage.RemovedText || got.Author.DisplayName != "" || got.Status != "hidden" {
+		t.Fatalf("question = %+v", got)
+	}
+	rejected := e.submitAs(viewer1, "w", "Rejected?")
 	e.clock.tick()
-	if _, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(waiting)); err != nil {
+	if _, err := e.f.RejectQuestion(ctx, modUser, qreq(rejected)); err != nil {
 		t.Fatal(err)
 	}
-	if got, o := e.question(waiting), e.open(); got.Text != dbo4askstage.RemovedText || got.Status != "pending" || o.V != 4 || o.RemovedAt != 4 {
-		t.Fatalf("question %+v; open v %d removedAt %d", got, o.V, o.RemovedAt)
+	e.clock.tick()
+	if _, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(rejected)); err != nil {
+		t.Fatal(err)
+	}
+	if got, o := e.question(rejected), e.open(); got.Text != dbo4askstage.RemovedText || got.Status != "rejected" || got.Decided.By != modUser.UserID || o.V != 2 {
+		t.Fatalf("question %+v; open v %d", got, o.V)
+	}
+}
+
+// The reviewers' schedule: an author removes a waiting question. Nothing
+// public changed, so there is no bump and no removedAt; the question leaves
+// the queue, cannot be approved, and frees its waiting place. Its waiting
+// text stays on the person record, as the sheet's removal table says.
+func TestRemoveOwn_WaitingQuestion(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	var waiting []string
+	for i := range 3 {
+		waiting = append(waiting, e.submitAs(viewer1, fmt.Sprint(i), fmt.Sprintf("Waiting %d?", i)))
+	}
+	e.clock.tick()
+	got, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(waiting[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "rejected" || got.Decided == nil || got.Decided.By != viewer1.UserID || got.Text != dbo4askstage.RemovedText || got.Author.DisplayName != "" {
+		t.Fatalf("result = %+v", got)
+	}
+	if stored := e.question(waiting[0]); stored.Status != "rejected" || stored.Text != dbo4askstage.RemovedText || stored.Author.DisplayName != "" || stored.Author.UserID != viewer1.UserID {
+		t.Fatalf("question = %+v", stored)
+	}
+	if o, b := e.open(), e.stamp(); o.V != 0 || o.RemovedAt != 0 || b.V != 0 || b.RemovedAt != 0 {
+		t.Fatalf("a waiting removal bumped: open v %d removedAt %d, stamp v %d removedAt %d", o.V, o.RemovedAt, b.V, b.RemovedAt)
+	}
+	if p := e.person(viewer1.UserID); p.Mine[waiting[0]] != "rejected" || p.Pending[waiting[0]].Text != "Waiting 0?" {
+		t.Fatalf("person = %+v", p)
+	}
+	// Not approvable: the approval answers its status and writes nothing.
+	e.clock.tick()
+	before := e.snapshot()
+	if got, err := e.f.ApproveQuestion(ctx, modUser, qreq(waiting[0])); err != nil || got.Status != "rejected" {
+		t.Fatalf("approve after removal = %+v, %v", got, err)
+	}
+	if fmt.Sprint(e.snapshot()) != fmt.Sprint(before) {
+		t.Fatal("approving a removed question wrote")
+	}
+	// The place is free: a fourth submit fits, a fifth does not.
+	e.submitAs(viewer1, "3", "Fourth?")
+	e.clock.tick()
+	_, err = e.f.SubmitQuestion(ctx, viewer1, SubmitQuestionRequest{Show: testShow, RequestID: "4", Text: "Fifth?", DisplayName: "V"})
+	wantErr(t, err, ErrTooManyWaiting)
+}
+
+// The reviewers' schedule: a question whose text is exactly the removal
+// phrase is still removed: the name leaves every record and the list bumps.
+func TestRemoveOwn_TextEqualToThePhrase(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	q := e.submitAs(viewer1, "r", dbo4askstage.RemovedText)
+	e.approve(q)
+	e.clock.tick()
+	if _, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(q)); err != nil {
+		t.Fatal(err)
+	}
+	o, b := e.open(), e.stamp()
+	if o.V != 2 || o.RemovedAt != 2 || b.RemovedAt != 2 || o.Entries[0].Name != "" {
+		t.Fatalf("open v %d removedAt %d entry %+v; stamp removedAt %d", o.V, o.RemovedAt, o.Entries[0], b.RemovedAt)
+	}
+	if got := e.question(q); got.Author.DisplayName != "" {
+		t.Fatalf("question kept the name: %+v", got)
 	}
 }
 
@@ -290,8 +460,22 @@ func TestRemoveOwn_Refusals(t *testing.T) {
 	wantErr(t, err, ErrBadRequest)
 	_, err = e.f.RemoveOwnQuestion(ctx, viewer1, qreq("q_x"))
 	wantErr(t, err, ErrQuestionNotFound)
-	_, err = e.f.RemoveOwnQuestion(ctx, viewer1, qreq("q_x"))
+	a := e.submitAs(viewer1, "a", "A?")
+	e.clock.tick()
+	b := e.submitAs(viewer1, "b", "B?")
+	// b's submit was this second's action.
+	_, err = e.f.RemoveOwnQuestion(ctx, viewer1, qreq(a))
 	wantErr(t, err, ErrTooFast)
+	e.clock.tick()
+	if _, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(b)); err != nil {
+		t.Fatal(err)
+	}
+	// A retry of the same removal in the same second is not too fast.
+	if _, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(b)); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.f.RemoveOwnQuestion(ctx, viewer2, qreq(b))
+	wantErr(t, err, ErrForbidden)
 }
 
 func TestModeration_EveryStorageFault(t *testing.T) {
@@ -315,6 +499,17 @@ func TestModeration_EveryStorageFault(t *testing.T) {
 		return err
 	})
 	everyFault(t, approved(101), func(e *env, f *Facade) error {
+		_, err := f.RemoveOwnQuestion(ctx, Caller{UserID: "u_000"}, qreq(ids[0]))
+		return err
+	})
+	everyFault(t, pending, func(e *env, f *Facade) error { _, err := f.RemoveOwnQuestion(ctx, viewer1, qreq(last())); return err })
+	onAir := func(e *env) {
+		approved(1)(e)
+		if err := e.present(hostUser, ids[0]); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	everyFault(t, onAir, func(e *env, f *Facade) error {
 		_, err := f.RemoveOwnQuestion(ctx, Caller{UserID: "u_000"}, qreq(ids[0]))
 		return err
 	})

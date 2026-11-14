@@ -2,6 +2,7 @@ package facade4askstage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"sync"
@@ -13,17 +14,28 @@ import (
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
 
-// voteStateMaxAge is how old the instance's copy of a show's state may be
-// when a vote is checked against it (T2, decision 3 "late votes").
-const voteStateMaxAge = 5 * time.Second
+const (
+	// voteStateMaxAge is how old the instance's copy of a show's state may be
+	// when a vote is checked against it, counted from the moment it was read
+	// (T2).
+	voteStateMaxAge = 5 * time.Second
+	// voteTxTimeout is the time the vote transaction is given (T2).
+	voteTxTimeout = 10 * time.Second
+	// voteStateIdle drops a show's copy not used for this long.
+	voteStateIdle = 10 * time.Minute
+	// voteStateMaxShows bounds the shows one instance keeps a copy of.
+	voteStateMaxShows = 1000
+)
 
-// voteState is the instance's copy of one show's state for votes: C, S, O
-// and the question IDs of the closed pages (T2).
+// voteState is the instance's copy of one show's state for votes: C, S, the
+// statuses and newest entries of O, and the question IDs of the closed pages
+// (T2). It keeps no question text.
 type voteState struct {
 	readAt   time.Time
-	controls dbo4askstage.ControlsDbo
-	show     dbo4askstage.ShowDbo
-	open     dbo4askstage.OpenDbo
+	ended    bool
+	counters int
+	statusOf map[string]string
+	newest   map[string]bool // newest entries by ID: true when not hidden
 	pages    map[int]closedPage
 }
 
@@ -35,17 +47,14 @@ type closedPage struct {
 // votable reports whether the copy shows q approved or presenting, not
 // hidden, and the show not ended.
 func (s *voteState) votable(q string) bool {
-	if s.controls.Ended() || s.controls.Voting != dbo4askstage.VotingOpen ||
-		s.show.State == dbo4askstage.ShowStateEnded || s.show.State == dbo4askstage.ShowStateCancelled {
+	if s.ended {
 		return false
 	}
-	if status, ok := s.open.StatusOf[q]; ok {
+	if status, ok := s.statusOf[q]; ok {
 		return status == dbo4askstage.StatusOfPresenting
 	}
-	for _, e := range s.open.Entries {
-		if e.ID == q {
-			return !e.Hidden
-		}
+	if visible, ok := s.newest[q]; ok {
+		return visible
 	}
 	for _, p := range s.pages {
 		if p.ids[q] {
@@ -55,39 +64,128 @@ func (s *voteState) votable(q string) bool {
 	return false
 }
 
+// voteStateCache keeps one copy per show. Its mutex guards the map only and
+// is never held across a database read: one caller refreshes a show while
+// the others wait on that refresh's channel.
 type voteStateCache struct {
 	mu    sync.Mutex
-	shows map[dal4askstage.ShowRef]*voteState
+	shows map[dal4askstage.ShowRef]*voteEntry
+	max   int
+}
+
+type voteEntry struct {
+	state    *voteState
+	usedAt   time.Time
+	inflight *voteRefresh
+}
+
+type voteRefresh struct {
+	done    chan struct{}
+	waiting int // callers waiting on it, counted under the cache's mutex
+	state   *voteState
+	err     error
 }
 
 func newVoteStateCache() *voteStateCache {
-	return &voteStateCache{shows: map[dal4askstage.ShowRef]*voteState{}}
+	return &voteStateCache{shows: map[dal4askstage.ShowRef]*voteEntry{}, max: voteStateMaxShows}
 }
 
-// voteState returns a copy of the show's state at most 5 s old, reading C, S
-// and O again when it is older (one read-only transaction, shared by every
-// vote waiting on it), and a closed page only when its pageChangedAt changed.
-func (f *Facade) voteState(ctx context.Context, show dal4askstage.ShowRef) (*voteState, error) {
-	f.votes.mu.Lock()
-	defer f.votes.mu.Unlock()
-	now := f.clock()
-	old := f.votes.shows[show]
-	if old != nil && now.Sub(old.readAt) <= voteStateMaxAge {
-		return old, nil
+// entry returns the show's entry, making room for a new one by dropping
+// entries idle for 10 minutes, then the least recently used. Call with mu
+// held.
+func (c *voteStateCache) entry(show dal4askstage.ShowRef, now time.Time) *voteEntry {
+	if e, ok := c.shows[show]; ok {
+		return e
 	}
-	fresh := &voteState{readAt: now, pages: map[int]closedPage{}}
+	if len(c.shows) >= c.max {
+		var lru dal4askstage.ShowRef
+		var lruAt time.Time
+		for ref, e := range c.shows {
+			if e.inflight != nil {
+				continue
+			}
+			if now.Sub(e.usedAt) >= voteStateIdle {
+				delete(c.shows, ref)
+				continue
+			}
+			if lruAt.IsZero() || e.usedAt.Before(lruAt) {
+				lru, lruAt = ref, e.usedAt
+			}
+		}
+		if len(c.shows) >= c.max && !lruAt.IsZero() {
+			delete(c.shows, lru)
+		}
+	}
+	e := new(voteEntry)
+	c.shows[show] = e
+	return e
+}
+
+// voteState returns the show's copy, reading C, S and O again (one
+// read-only transaction, shared by every vote waiting on it) when the kept
+// copy is more than 5 s old, and a closed page only when its pageChangedAt
+// changed.
+func (f *Facade) voteState(ctx context.Context, show dal4askstage.ShowRef) (*voteState, error) {
+	c := f.votes
+	c.mu.Lock()
+	now := f.clock()
+	e := c.entry(show, now)
+	e.usedAt = now
+	if e.state != nil && now.Sub(e.state.readAt) <= voteStateMaxAge {
+		s := e.state
+		c.mu.Unlock()
+		return s, nil
+	}
+	if r := e.inflight; r != nil {
+		r.waiting++
+		c.mu.Unlock()
+		select {
+		case <-r.done:
+			return r.state, r.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	r := &voteRefresh{done: make(chan struct{})}
+	e.inflight = r
+	old := e.state
+	c.mu.Unlock()
+
+	r.state, r.err = f.readVoteState(ctx, show, old)
+
+	c.mu.Lock()
+	e.inflight = nil
+	if r.err == nil {
+		e.state = r.state
+	}
+	c.mu.Unlock()
+	close(r.done)
+	return r.state, r.err
+}
+
+func (f *Facade) readVoteState(ctx context.Context, show dal4askstage.ShowRef, old *voteState) (*voteState, error) {
+	fresh := &voteState{readAt: f.clock(), pages: map[int]closedPage{}}
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewControlsKey(show), &fresh.controls), ErrShowNotFound); err != nil {
+		controls, s, o := new(dbo4askstage.ControlsDbo), new(dbo4askstage.ShowDbo), new(dbo4askstage.OpenDbo)
+		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewControlsKey(show), controls), ErrShowNotFound); err != nil {
 			return err
 		}
-		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), &fresh.show), ErrShowNotFound); err != nil {
+		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
 			return err
 		}
-		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), &fresh.open), ErrShowNotFound); err != nil {
+		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound); err != nil {
 			return err
 		}
-		for k := range fresh.open.Page {
-			changedAt := fresh.open.PageChangedAt[strconv.Itoa(k)]
+		fresh.ended = controls.Ended() || controls.Voting != dbo4askstage.VotingOpen ||
+			s.State == dbo4askstage.ShowStateEnded || s.State == dbo4askstage.ShowStateCancelled
+		fresh.counters = s.Settings.Counters
+		fresh.statusOf = o.StatusOf
+		fresh.newest = make(map[string]bool, len(o.Entries))
+		for _, e := range o.Entries {
+			fresh.newest[e.ID] = !e.Hidden
+		}
+		for k := range o.Page {
+			changedAt := o.PageChangedAt[strconv.Itoa(k)]
 			if old != nil {
 				if kept, ok := old.pages[k]; ok && kept.changedAt == changedAt {
 					fresh.pages[k] = kept
@@ -109,9 +207,11 @@ func (f *Facade) voteState(ctx context.Context, show dal4askstage.ShowRef) (*vot
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		if errors.Is(err, ErrShowNotFound) {
+			return nil, err
+		}
+		return nil, errors.Join(ErrTryAgain, err) // T2: a failed read answers "try again"
 	}
-	f.votes.shows[show] = fresh
 	return fresh, nil
 }
 
@@ -133,9 +233,11 @@ type VoteResult struct {
 // a vote counts once and nobody votes twice. There is no taking a vote back
 // (A2). Votes do not bump: counts are outside the version (Appendix T).
 //
-// Deviation from the sheet's "1 read, 2 writes": the tally is read before it
-// is written, because T0 does not create the tallies and the in-memory
-// database cannot apply an increment without a read (see the PR).
+// The copy of the show's state is checked to be at most 5 s old after it is
+// obtained, and the transaction is given 10 s. Cost deviation, accepted by
+// the coordinator: 2 reads, not the sheet's 1, because the tally is read
+// before it is written (T0 does not create the tallies and the in-memory
+// database has no increment).
 func (f *Facade) Vote(ctx context.Context, caller Caller, req VoteRequest) (*VoteResult, error) {
 	if caller.UserID == "" {
 		return nil, ErrUnauthenticated
@@ -150,15 +252,17 @@ func (f *Facade) Vote(ctx context.Context, caller Caller, req VoteRequest) (*Vot
 	if err != nil {
 		return nil, err
 	}
+	if f.clock().Sub(state.readAt) > voteStateMaxAge {
+		return nil, ErrTryAgain // the copy aged past 5 s while this vote waited
+	}
 	if !state.votable(req.QuestionID) {
 		return nil, ErrNotVotable
 	}
-	if err := f.limiter.allow(caller.UserID, f.clock()); err != nil {
-		return nil, err
-	}
+	ctx, cancel := context.WithTimeout(ctx, voteTxTimeout)
+	defer cancel()
 	result := new(VoteResult)
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		person, pRec, err := getPerson(ctx, tx, req.Show, caller.UserID, f.clock())
+		person, pRec, found, err := getPerson(ctx, tx, req.Show, caller.UserID, f.clock())
 		if err != nil {
 			return err
 		}
@@ -167,22 +271,35 @@ func (f *Facade) Vote(ctx context.Context, caller Caller, req VoteRequest) (*Vot
 			result.AlreadyVoted = true
 			return nil
 		}
-		n, err := f.randomInt(state.show.Settings.Counters)
+		if err := f.limiter.allow(caller.UserID, "vote:"+req.QuestionID, f.clock()); err != nil {
+			return err
+		}
+		n, err := f.randomInt(state.counters)
 		if err != nil {
 			return err
 		}
 		tally := new(dbo4askstage.VoteCountDbo)
 		tRec := record.NewRecordWithData(dal4askstage.NewVoteCountKey(req.Show, n), tally)
-		if _, err := get(ctx, tx, tRec); err != nil {
+		tallyFound, err := get(ctx, tx, tRec)
+		if err != nil {
 			return err
 		}
-		if tally.Counts == nil {
-			tally.Counts = map[string]int{}
-		}
-		tally.Counts[req.QuestionID]++
-		tally.Total++
 		person.Votes[req.QuestionID] = true
-		return setAll(ctx, tx, pRec, tRec)
+		if found {
+			err = write(ctx, tx, pRec.Key(), set(true, dbo4askstage.FieldVotes, req.QuestionID))
+		} else {
+			err = tx.Set(ctx, pRec)
+		}
+		if err != nil {
+			return err
+		}
+		if !tallyFound {
+			tally.Counts, tally.Total = map[string]int{req.QuestionID: 1}, 1
+			return tx.Set(ctx, tRec)
+		}
+		return write(ctx, tx, tRec.Key(),
+			set(tally.Counts[req.QuestionID]+1, dbo4askstage.FieldCounts, req.QuestionID),
+			set(tally.Total+1, dbo4askstage.FieldTotal))
 	})
 	if err != nil {
 		return nil, err

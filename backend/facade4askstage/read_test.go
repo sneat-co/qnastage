@@ -9,17 +9,7 @@ import (
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
-	"github.com/sneat-co/sneat-go-core/coretypes"
 )
-
-type fakeHappenings struct {
-	brief calendariusmodels.HappeningBrief
-	err   error
-}
-
-func (h fakeHappenings) HappeningBrief(context.Context, coretypes.SpaceID, string) (calendariusmodels.HappeningBrief, error) {
-	return h.brief, h.err
-}
 
 func TestLive_CountsHeaderAndStampFields(t *testing.T) {
 	ctx := context.Background()
@@ -38,7 +28,7 @@ func TestLive_CountsHeaderAndStampFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := e.clock.now().Add(30 * time.Minute)
-	f := newFacade(e.db, Options{Now: e.clock.now, Happenings: fakeHappenings{brief: calendariusmodels.HappeningBrief{Title: "Studio Q&A", Start: start}}})
+	f := newFacade(e.db, Options{Now: e.clock.now, Happenings: fakeHappenings{brief: &calendariusmodels.HappeningBrief{Title: "Studio Q&A", Start: start}}})
 	live, err := f.Live(ctx, testShow)
 	if err != nil {
 		t.Fatal(err)
@@ -57,6 +47,10 @@ func TestLive_CountsHeaderAndStampFields(t *testing.T) {
 		t.Fatalf("live carries question text: %s", raw)
 	}
 
+	unknown := newFacade(e.db, Options{Now: e.clock.now, Happenings: fakeHappenings{}})
+	if live, err := unknown.Live(ctx, testShow); err != nil || live.Header.Title != "" || live.Header.Code != show.Code {
+		t.Fatalf("live without a happening = %+v, %v", live, err)
+	}
 	failing := newFacade(e.db, Options{Now: e.clock.now, Happenings: fakeHappenings{err: errFault}})
 	_, err = failing.Live(ctx, testShow)
 	wantErr(t, err, errFault)
@@ -64,6 +58,29 @@ func TestLive_CountsHeaderAndStampFields(t *testing.T) {
 	wantErr(t, err, ErrShowNotFound)
 	_, err = e.f.Live(ctx, dal4askstage.ShowRef{})
 	wantErr(t, err, ErrBadRequest)
+}
+
+// Rule S5 names open as the source of every answer's labels. Every step
+// writes the stamp's v and removedAt with open's, so in any state the steps
+// can reach the two agree and no schedule tells them apart; this test makes
+// them differ by hand to pin the source the sheet names.
+func TestLive_LabelsComeFromOpenNotTheStamp(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	e.approvedQuestions(2)
+	b := e.stamp()
+	b.V, b.RemovedAt = 99, 98
+	e.setRecord(dal4askstage.NewStampKey(e.open().StampID), b)
+	live, err := e.f.Live(context.Background(), testShow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if live.V != 2 || live.RemovedAt != 0 {
+		t.Fatalf("live labels = %+v, want open's 2 and 0", live.Labels)
+	}
+	if live.Current != "" {
+		t.Fatalf("current = %q", live.Current)
+	}
 }
 
 func TestPollSeconds(t *testing.T) {
