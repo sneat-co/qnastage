@@ -16,6 +16,8 @@ The header/nav, footer and early-access dialog are one copy each in `partials/` 
 
 The six price bands live only in `prices.json`. `<!--@prices-->` (home and pricing pages) and `{{bands}}` (`public/llms.txt`) are rendered from it at build time. Prices quoted in prose, such as "From €9", are still written by hand.
 
+`/assets/*` is cached for a day under a fixed name, so `pnpm build` adds a content hash to every CSS and JS link (`/assets/site.css?v=<hash>`). A deploy that changes the stylesheet therefore reaches visitors at once, and HTML never runs against an older stylesheet. Write plain `/assets/<file>.css` or `.js` links in `public/`; the build versions them and fails on a missing file.
+
 Deploys go through `.github/workflows/deploy-askstage-tv.yml` on push to `main` touching this directory. Until DNS is linked the site is on Cloudflare's `workers.dev` URL; `wrangler.jsonc` has a TODO with the custom-domain route to add later.
 
 Placeholders, not product decisions:
