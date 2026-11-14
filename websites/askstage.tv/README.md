@@ -16,6 +16,8 @@ The header/nav, footer and early-access dialog are one copy each in `partials/` 
 
 The six price bands live only in `prices.json`. `<!--@prices-->` (home and pricing pages) and `{{bands}}` (`public/llms.txt`) are rendered from it at build time. Prices quoted in prose, such as "From €9", are still written by hand.
 
+Google Analytics 4 is off until `analytics.json` has a `ga4MeasurementId` (empty today: there is no GA4 property for AskStage.tv yet; never reuse another site's ID). With an ID, `<!--@include analytics-->` in every page head expands `partials/analytics.html`: Consent Mode v2, analytics storage denied by default in the EEA/UK with a consent banner shown only there (country from `/cdn-cgi/trace`), the choice kept in `localStorage` (`ga-consent`), Google Signals and ad personalisation off, and a footer "Cookie settings" link that asks again. With an empty ID the build emits none of it, not even the footer link, and it fails if any page disagrees. To test locally, set a fake ID such as `G-TEST123456`, build, then call `askstageCookieSettings()` in the console (the trace check fails off Cloudflare). Cloudflare Web Analytics is cookieless and is switched on in the Cloudflare dashboard, not in code.
+
 `/assets/*` is cached for a day under a fixed name, so `pnpm build` adds a content hash to every CSS and JS link (`/assets/site.css?v=<hash>`). A deploy that changes the stylesheet therefore reaches visitors at once, and HTML never runs against an older stylesheet. Write plain `/assets/<file>.css` or `.js` links in `public/`; the build versions them and fails on a missing file.
 
 Deploys go through `.github/workflows/deploy-askstage-tv.yml` on push to `main` touching this directory. Until DNS is linked the site is on Cloudflare's `workers.dev` URL; `wrangler.jsonc` has a TODO with the custom-domain route to add later.
@@ -23,4 +25,4 @@ Deploys go through `.github/workflows/deploy-askstage-tv.yml` on push to `main` 
 Placeholders, not product decisions:
 
 - "Host your first show" opens a waitlist-style dialog that collects nothing (`TODO(waitlist)` in `public/assets/site.js` and `partials/dialog.html`).
-- `/privacy/` and `/terms/` are marked "Draft — not legal text".
+- `/privacy/` and `/terms/` are marked "Draft — not legal text". The privacy page names Petamatic Limited as controller; its contact address is still to be added.

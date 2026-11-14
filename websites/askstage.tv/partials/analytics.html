@@ -1,0 +1,59 @@
+<script async src="https://www.googletagmanager.com/gtag/js?id=GA_MEASUREMENT_ID"></script>
+<script>
+// Google Analytics 4 with Consent Mode v2 (house pattern from websites/sneat.family).
+// Analytics storage is denied by default in the EEA/UK and the banner is shown only there
+// (country from Cloudflare's /cdn-cgi/trace). Google Signals and ad personalisation are off.
+// The visitor's choice is kept in localStorage ("ga-consent"). Emitted only when
+// analytics.json has a measurement ID.
+(function () {
+  var GA_ID = 'GA_MEASUREMENT_ID';
+  var GATED = ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB'];
+  window.dataLayer = window.dataLayer || [];
+  function gtag() { dataLayer.push(arguments); }
+  window.gtag = gtag;
+  gtag('js', new Date());
+  gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+  gtag('consent', 'default', { analytics_storage: 'denied', region: GATED, wait_for_update: 500 });
+  gtag('config', GA_ID, { allow_google_signals: false, allow_ad_personalization_signals: false });
+  var stored = null;
+  try { stored = localStorage.getItem('ga-consent'); } catch (e) {}
+  if (stored === 'granted' || stored === 'denied') gtag('consent', 'update', { analytics_storage: stored });
+
+  function setConsent(v) {
+    try { localStorage.setItem('ga-consent', v); } catch (e) {}
+    gtag('consent', 'update', { analytics_storage: v });
+    var b = document.getElementById('ga-consent-banner');
+    if (b) b.remove();
+  }
+  function showBanner() {
+    if (document.getElementById('ga-consent-banner')) return;
+    var b = document.createElement('div');
+    b.id = 'ga-consent-banner';
+    b.setAttribute('role', 'dialog');
+    b.setAttribute('aria-label', 'Cookie choice');
+    b.innerHTML = '<p>AskStage.tv uses Google Analytics cookies to count visits. Never for ads, never sold. They stay off until you accept. <a href="/privacy/">Privacy</a></p>' +
+      '<div class="ga-consent-actions"><button type="button" class="ga-decline">Decline</button><button type="button" class="ga-accept">Accept</button></div>';
+    document.body.appendChild(b);
+    b.querySelector('.ga-accept').addEventListener('click', function () { setConsent('granted'); });
+    b.querySelector('.ga-decline').addEventListener('click', function () { setConsent('denied'); });
+  }
+  // Footer "Cookie settings": forget the stored choice, keep cookies off, and ask again.
+  window.askstageCookieSettings = function () {
+    try { localStorage.removeItem('ga-consent'); } catch (e) {}
+    gtag('consent', 'update', { analytics_storage: 'denied' });
+    showBanner();
+  };
+  document.addEventListener('DOMContentLoaded', function () {
+    var link = document.querySelector('[data-cookie-settings]');
+    if (link) {
+      link.closest('li').hidden = false;
+      link.addEventListener('click', function (e) { e.preventDefault(); window.askstageCookieSettings(); });
+    }
+    if (stored) return;
+    fetch('/cdn-cgi/trace').then(function (r) { return r.text(); }).then(function (t) {
+      var m = /(?:^|\n)loc=([A-Z]{2})/.exec(t);
+      if (m && GATED.indexOf(m[1]) !== -1) showBanner();
+    }).catch(function () {});
+  });
+})();
+</script>
