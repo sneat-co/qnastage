@@ -1,5 +1,7 @@
 // Build: copy public/ to dist/, then expand <!--@include name--> (partials/name.html)
 // and <!--@prices--> / {{bands}} (prices.json) at build time. No dependencies.
+// <!--@include analytics--> is Google Analytics: it expands to nothing while
+// analytics.json has an empty ga4MeasurementId.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +13,9 @@ const read = (f) => fs.readFileSync(f, 'utf8');
 const bands = JSON.parse(read('prices.json'));
 const priceList = '<dl class="price-list">' + bands.map((b, i) =>
   `<div class="price-row"><dt><small>${String(i + 1).padStart(2, '0')}</small>${b.label}</dt><dd>€${b.price}<span>/ show</span></dd></div>`).join('') + '</dl>';
+// GA4 measurement ID: one place, analytics.json. Empty = no gtag script, no banner.
+const gaId = JSON.parse(read('analytics.json')).ga4MeasurementId || '';
+if (gaId && !/^G-[A-Z0-9]+$/.test(gaId)) throw new Error(`analytics.json: bad ga4MeasurementId ${gaId}`);
 const llmsBands = bands.map((b) => `${b.label.replace(/–/g, '-').replace(/^Up/, 'up')} €${b.price}`).join('; ');
 
 fs.rmSync('dist', { recursive: true, force: true });
@@ -23,8 +28,11 @@ for (const f of walk('dist')) {
   if (!/\.(html|txt)$/.test(f)) continue;
   const url = '/' + path.relative('dist', f).replace(/index\.html$/, '');
   const out = read(f)
+    .replace(/<!--@include analytics-->\n?/g, () => gaId ? read('partials/analytics.html').replaceAll('GA_MEASUREMENT_ID', gaId) : '')
     .replace(/<!--@include (\w+)-->/g, (_, name) => {
-      const html = read(`partials/${name}.html`).replace(/\n$/, '');
+      let html = read(`partials/${name}.html`).replace(/\n$/, '');
+      // the footer "Cookie settings" link only exists when GA does
+      if (name === 'footer' && !gaId) html = html.replace(/<li hidden><a [^>]*data-cookie-settings[^>]*>[^<]*<\/a><\/li>/, '');
       // mark the nav link to the current page
       return name === 'nav' ? html.replace(`<a href="${url}">`, `<a href="${url}" aria-current="page">`) : html;
     })
@@ -38,6 +46,8 @@ for (const f of walk('dist')) {
   // aria-current must land on exactly the three pages that have it today
   const want = ['/how-it-works/', '/pricing/', '/for-your-audience/'].includes(url) ? 1 : 0;
   if (f.endsWith('.html') && out.split('aria-current="page"').length - 1 !== want) throw new Error(`${f}: expected ${want} aria-current`);
+  // every page carries GA exactly when an ID is set, and nothing of it otherwise
+  if (f.endsWith('.html') && out.includes('googletagmanager.com') !== Boolean(gaId)) throw new Error(`${f}: Google Analytics ${gaId ? 'missing' : 'present without an ID'}`);
   // /assets/* is cached for a day under a fixed name, so a deploy could pair new HTML
   // with yesterday's CSS. Give every CSS/JS link a content hash so each deploy busts it.
   fs.writeFileSync(f, out.replace(/(["'])\/assets\/([\w.-]+\.(?:css|js))\1/g, (_, q, name) => {
