@@ -2,6 +2,9 @@
 // and <!--@prices--> / {{bands}} (prices.json) at build time. No dependencies.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+process.chdir(path.dirname(fileURLToPath(import.meta.url))); // run from any directory
 
 const read = (f) => fs.readFileSync(f, 'utf8');
 const bands = JSON.parse(read('prices.json'));
@@ -24,7 +27,15 @@ for (const f of walk('dist')) {
       // mark the nav link to the current page
       return name === 'nav' ? html.replace(`<a href="${url}">`, `<a href="${url}" aria-current="page">`) : html;
     })
-    .replace('<!--@prices-->', () => priceList)
-    .replace('{{bands}}', () => llmsBands);
+    .replaceAll(/<!--@prices-->|\{\{bands\}\}/g, (m, i, all) => {
+      if (all.indexOf(m) !== i) throw new Error(`${f}: duplicate marker ${m}`);
+      return m === '{{bands}}' ? llmsBands : priceList;
+    });
+  // fail the build on any marker left unexpanded (typo, odd spacing, unknown name)
+  const left = out.match(/<!--\s*@[^>]*-->|<!--\s*@|\{\{/);
+  if (left) throw new Error(`${f}: unexpanded marker ${left[0]}`);
+  // aria-current must land on exactly the three pages that have it today
+  const want = ['/how-it-works/', '/pricing/', '/for-your-audience/'].includes(url) ? 1 : 0;
+  if (f.endsWith('.html') && out.split('aria-current="page"').length - 1 !== want) throw new Error(`${f}: expected ${want} aria-current`);
   fs.writeFileSync(f, out);
 }

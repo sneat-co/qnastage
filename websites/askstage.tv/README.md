@@ -20,5 +20,5 @@ Deploys go through `.github/workflows/deploy-askstage-tv.yml` on push to `main` 
 
 Placeholders, not product decisions:
 
-- "Host your first show" opens a waitlist-style dialog that collects nothing (`TODO(waitlist)` in `public/assets/site.js` and each page).
+- "Host your first show" opens a waitlist-style dialog that collects nothing (`TODO(waitlist)` in `public/assets/site.js` and `partials/dialog.html`).
 - `/privacy/` and `/terms/` are marked "Draft — not legal text".
