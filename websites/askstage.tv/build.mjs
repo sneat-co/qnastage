@@ -48,6 +48,8 @@ for (const f of walk('dist')) {
   if (f.endsWith('.html') && out.split('aria-current="page"').length - 1 !== want) throw new Error(`${f}: expected ${want} aria-current`);
   // every page carries GA exactly when an ID is set, and nothing of it otherwise
   if (f.endsWith('.html') && out.includes('googletagmanager.com') !== Boolean(gaId)) throw new Error(`${f}: Google Analytics ${gaId ? 'missing' : 'present without an ID'}`);
+  // with no ID, no page may keep any trace of the consent UI (the footer strip is a regex)
+  if (f.endsWith('.html') && !gaId && /ga-consent|data-cookie-settings|>Cookie settings<\/a>/.test(out)) throw new Error(`${f}: consent UI present without an ID`);
   // /assets/* is cached for a day under a fixed name, so a deploy could pair new HTML
   // with yesterday's CSS. Give every CSS/JS link a content hash so each deploy busts it.
   fs.writeFileSync(f, out.replace(/(["'])\/assets\/([\w.-]+\.(?:css|js))\1/g, (_, q, name) => {
