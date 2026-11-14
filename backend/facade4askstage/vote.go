@@ -91,8 +91,10 @@ func newVoteStateCache() *voteStateCache {
 }
 
 // entry returns the show's entry, making room for a new one by dropping
-// entries idle for 10 minutes, then the least recently used. Call with mu
-// held.
+// entries idle for 10 minutes, then the least recently used. An entry being
+// refreshed is never dropped; when refreshes hold every place, entry answers
+// nil and the vote answers "try again", so the cache never holds more than
+// max shows. Call with mu held.
 func (c *voteStateCache) entry(show dal4askstage.ShowRef, now time.Time) *voteEntry {
 	if e, ok := c.shows[show]; ok {
 		return e
@@ -100,6 +102,7 @@ func (c *voteStateCache) entry(show dal4askstage.ShowRef, now time.Time) *voteEn
 	if len(c.shows) >= c.max {
 		var lru dal4askstage.ShowRef
 		var lruAt time.Time
+		found := false
 		for ref, e := range c.shows {
 			if e.inflight != nil {
 				continue
@@ -108,12 +111,15 @@ func (c *voteStateCache) entry(show dal4askstage.ShowRef, now time.Time) *voteEn
 				delete(c.shows, ref)
 				continue
 			}
-			if lruAt.IsZero() || e.usedAt.Before(lruAt) {
-				lru, lruAt = ref, e.usedAt
+			if !found || e.usedAt.Before(lruAt) {
+				lru, lruAt, found = ref, e.usedAt, true
 			}
 		}
-		if len(c.shows) >= c.max && !lruAt.IsZero() {
+		if len(c.shows) >= c.max && found {
 			delete(c.shows, lru)
+		}
+		if len(c.shows) >= c.max {
+			return nil
 		}
 	}
 	e := new(voteEntry)
@@ -130,6 +136,10 @@ func (f *Facade) voteState(ctx context.Context, show dal4askstage.ShowRef) (*vot
 	c.mu.Lock()
 	now := f.clock()
 	e := c.entry(show, now)
+	if e == nil {
+		c.mu.Unlock()
+		return nil, fmt.Errorf("%w: this instance is refreshing as many shows as it keeps", ErrTryAgain)
+	}
 	e.usedAt = now
 	if e.state != nil && now.Sub(e.state.readAt) <= voteStateMaxAge {
 		s := e.state

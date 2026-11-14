@@ -201,14 +201,15 @@ func closedPageOf(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef,
 	return page, rec, k, nil
 }
 
-// stripEntry rewrites the entry for q in entries; it reports whether q was
-// there. Callers pass only questions whose entry is public (approved,
-// presenting or finished).
+// stripEntry rewrites the entry for q in entries; it reports whether that
+// changed the entry. Stripping an entry already stripped (a repeated
+// removal) changes nothing public, so the caller does not bump.
 func stripEntry(entries []dbo4askstage.Entry, q string, strip func(*dbo4askstage.Entry)) bool {
 	for i := range entries {
 		if entries[i].ID == q {
+			before := entries[i]
 			strip(&entries[i])
-			return true
+			return entries[i] != before
 		}
 	}
 	return false
@@ -223,8 +224,8 @@ func removeEntryText(e *dbo4askstage.Entry) {
 }
 
 // stripText is the shared part of T4b and T4c, after every read: it strips
-// q's entry in open or in its closed page and, when the entry was public,
-// bumps with removedAt = the new v (rule S1) and sets the page's changedAt
+// q's entry in open or in its closed page and, when that changed the public
+// entry, bumps with removedAt = the new v (rule S1) and sets the page's changedAt
 // and open.pageChangedAt[k] to it, in the step's transaction. It returns
 // open's updates for the caller to add its own to; none when nothing public
 // changed.
@@ -327,8 +328,9 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 // RemoveOwnQuestion is T4c: the author removes their own question, at any
 // time, also after End. The question's text is replaced by "removed at the
 // author's request" and its display name blanked. Removal is never decided
-// from the text (a question may be submitted with exactly that text), and
-// the sheet defines no "removed" marker, so a repeat applies again.
+// from the text (a question may be submitted with exactly that text): it is
+// always applied to the question record, and the list bumps only when the
+// public entry changed, so a repeat changes nothing public and does not bump.
 //
 //   - Waiting: the question becomes rejected, decided by its author, so it
 //     leaves the moderation queue, cannot be approved, and frees its waiting
@@ -346,6 +348,10 @@ func (f *Facade) RemoveOwnQuestion(ctx context.Context, caller Caller, req Quest
 	if err := req.validate(); err != nil {
 		return nil, err
 	}
+	// Removal has no retry lookup, so the limiter token names this call: a
+	// retry of the transaction passes, a repeated request in the same second
+	// does not.
+	token := "remove:" + req.QuestionID + ":" + strconv.FormatUint(f.calls.Add(1), 10)
 	var result *dbo4askstage.QuestionDbo
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		q, qRec, err := getQuestion(ctx, tx, req)
@@ -356,7 +362,7 @@ func (f *Facade) RemoveOwnQuestion(ctx context.Context, caller Caller, req Quest
 			return ErrForbidden
 		}
 		result = q
-		if err := f.limiter.allow(caller.UserID, "remove:"+req.QuestionID, f.clock()); err != nil {
+		if err := f.limiter.allow(caller.UserID, token, f.clock()); err != nil {
 			return err
 		}
 		now := f.clock()

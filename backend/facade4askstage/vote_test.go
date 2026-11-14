@@ -316,13 +316,56 @@ func TestVoteStateCache_Bounded(t *testing.T) {
 	if c.entry(show("d"), t0) != c.shows[show("d")] {
 		t.Fatal("an existing entry was replaced")
 	}
-	// An entry being refreshed is never dropped.
+	// An entry being refreshed is never dropped, and no room is made past max.
 	c = newVoteStateCache()
 	c.max = 1
 	c.entry(show("a"), t0).inflight = &voteRefresh{}
-	c.entry(show("b"), t0.Add(time.Hour))
-	if _, kept := c.shows[show("a")]; !kept {
-		t.Fatal("an entry being refreshed was dropped")
+	if e := c.entry(show("b"), t0.Add(time.Hour)); e != nil {
+		t.Fatal("a show was admitted while refreshes hold every place")
+	}
+	if _, kept := c.shows[show("a")]; !kept || len(c.shows) != 1 {
+		t.Fatalf("cache = %v, want only the refreshing show", c.shows)
+	}
+}
+
+// With max 1: while show A's refresh is held, a vote for show B answers
+// "try again" and the cache holds one show; after A's refresh B is admitted
+// in A's place, still one show.
+func TestVoteStateCache_CapacityDuringConcurrentRefreshes(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	q := e.approvedQuestions(1)[0]
+	db := &blockingDB{TransactionCoordinator: e.db, started: make(chan struct{}, 4), release: make(chan struct{})}
+	f := e.facade(db)
+	f.votes.max = 1
+	size := func() int {
+		f.votes.mu.Lock()
+		defer f.votes.mu.Unlock()
+		return len(f.votes.shows)
+	}
+	held := make(chan error, 1)
+	go func() { _, err := f.voteState(ctx, testShow); held <- err }()
+	<-db.started
+	other := dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "other"}
+	for range 3 {
+		_, err := f.Vote(ctx, viewer2, VoteRequest{Show: other, QuestionID: q})
+		wantErr(t, err, ErrTryAgain)
+		if n := size(); n != 1 {
+			t.Fatalf("cache holds %d shows during A's refresh, max 1", n)
+		}
+	}
+	close(db.release)
+	if err := <-held; err != nil {
+		t.Fatal(err)
+	}
+	if n := size(); n != 1 {
+		t.Fatalf("cache holds %d shows after A's refresh, max 1", n)
+	}
+	_, err := f.voteState(ctx, other)
+	wantErr(t, err, ErrShowNotFound) // admitted and read: the show does not exist
+	if _, kept := f.votes.shows[testShow]; kept || size() != 1 {
+		t.Fatalf("after B: cache = %v, want B only", f.votes.shows)
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -114,6 +115,7 @@ type Facade struct {
 	happenings Happenings
 	limiter    *actionLimiter
 	votes      *voteStateCache
+	calls      atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 }
 
 // NewFacade constructs the AskStage facade over db.

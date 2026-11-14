@@ -336,14 +336,18 @@ func TestRemoveOwn_ReplacesTextEverywhereAndSetsRemovedAt(t *testing.T) {
 	if p.Entries[7].Text != dbo4askstage.RemovedText || p.Entries[7].Name != "" || p.ChangedAt != 104 || o.PageChangedAt["0"] != 104 || o.RemovedAt != 104 {
 		t.Fatalf("page entry %+v changedAt %d; open pageChangedAt %v removedAt %d", p.Entries[7], p.ChangedAt, o.PageChangedAt, o.RemovedAt)
 	}
-	// A repeat applies again: the sheet has no "removed" marker, and the text
-	// cannot be one. It bumps again; nothing else changes.
-	e.clock.tick()
-	if _, err := e.f.RemoveOwnQuestion(ctx, Caller{UserID: "u_007"}, qreq(ids[7])); err != nil {
-		t.Fatal(err)
-	}
-	if o, p := e.open(), e.page(0); o.V != 105 || o.RemovedAt != 105 || p.Entries[7].Text != dbo4askstage.RemovedText {
-		t.Fatalf("repeat: open v %d removedAt %d, page entry %+v", o.V, o.RemovedAt, p.Entries[7])
+	// A repeat changes nothing public: no bump, and no record changes at all
+	// (the question is scrubbed again to the same values).
+	for _, q := range []string{ids[7], ids[101]} {
+		e.clock.tick()
+		before := e.snapshot()
+		author := Caller{UserID: e.question(q).Author.UserID}
+		if _, err := e.f.RemoveOwnQuestion(ctx, author, qreq(q)); err != nil {
+			t.Fatal(err)
+		}
+		if after := e.snapshot(); fmt.Sprint(after) != fmt.Sprint(before) {
+			t.Fatalf("a repeated removal of %s changed stored records", q)
+		}
 	}
 	// Not the author.
 	e.clock.tick()
@@ -470,10 +474,9 @@ func TestRemoveOwn_Refusals(t *testing.T) {
 	if _, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(b)); err != nil {
 		t.Fatal(err)
 	}
-	// A retry of the same removal in the same second is not too fast.
-	if _, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(b)); err != nil {
-		t.Fatal(err)
-	}
+	// The same removal again in the same second is a second action: too fast.
+	_, err = e.f.RemoveOwnQuestion(ctx, viewer1, qreq(b))
+	wantErr(t, err, ErrTooFast)
 	_, err = e.f.RemoveOwnQuestion(ctx, viewer2, qreq(b))
 	wantErr(t, err, ErrForbidden)
 }

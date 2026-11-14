@@ -54,7 +54,7 @@ refuses such an update before it reaches the database. No error is dropped insid
 | T3 | `ApproveQuestion` | Q, C, P(author), O | Q `status`,`number`,`decided`; P `pending.q` (delete), `mine.q`; O `v`,`nextNumber`,`entries` (+`page`, `pageChangedAt.k`); page-k insert on rollover; B `v`,`at` | yes |
 | T4 | `RejectQuestion` | Q, C, P(author) | Q `status`,`decided`; P `pending.q` (delete), `mine.q` | no |
 | T4b | `HideQuestion` (approved only) | Q, C, P(author), O, page-k if closed | Q `status`,`decided`; P `mine.q`; O `v`,`removedAt`,`statusOf.q`,`entries` or `pageChangedAt.k`; page-k `entries`,`changedAt`; B `v`,`removedAt`,`at` | yes |
-| T4c | `RemoveOwnQuestion`, public question | Q, O, page-k if closed | Q `text`,`author.displayName`; O `v`,`removedAt`,`entries` or `pageChangedAt.k`; page-k; B `v`,`removedAt`,`at` | yes |
+| T4c | `RemoveOwnQuestion`, public question | Q, O, page-k if closed | Q `text`,`author.displayName`; when the public entry changed: O `v`,`removedAt`,`entries` or `pageChangedAt.k`; page-k; B `v`,`removedAt`,`at` | yes, unless a repeat |
 | T4c | `RemoveOwnQuestion`, waiting question | Q | Q `text`,`author.displayName`,`status` (rejected),`decided`; P `mine.q` (rejected) | no |
 | T4c | `RemoveOwnQuestion`, hidden or rejected | Q | Q `text`,`author.displayName` | no |
 | T5 | `PresentQuestion`, `FinishQuestion` | C, O, Q | C `current`,`rev`; Q `status`,`presentedAt`/`finishedAt`; O `v`,`current`,`statusOf.q`; B `v`,`current`,`at` | yes |
@@ -93,11 +93,15 @@ show's Space (D10). The host wires the port; tests use a fake.
    `mine` entry when `mine` passes 50, so the person record stays bounded.
 4. **T4c on a hidden or rejected question** does not bump: its entry has no public text (hidden) or
    it was never public (rejected). The sheet's T4c always raises `O.v`.
-5. **Removal is never decided from the text.** The sheet defines no "removed" marker, so a repeated
-   T4c applies again; for a public question it bumps again. Owner question.
+5. **Removal is never decided from the text, and bumps only on a public change.** The sheet
+   defines no "removed" marker. T4c always scrubs the question record; it bumps (and sets
+   `removedAt`, the stamp and the page markers) only when scrubbing changed the entry in `open` or
+   its page. A repeated removal therefore changes nothing public and does not bump; no marker is
+   stored.
 6. **The one-a-second limit runs after each step's retry lookup**, inside the transaction, keyed by
    the request, so a retry returns the same answer and not "too fast". The sheet's T2 puts it before
-   the transaction.
+   the transaction. Removal has no retry lookup, so its token names the call: a retry of the
+   transaction passes, the same removal requested again within the second is "too fast".
 7. **T0 checks that the happening exists** through the Calendarius port before its transaction
    (ruling of the coordinator; the sheet's T0 reads nothing). With no port it refuses.
 
@@ -121,7 +125,8 @@ table (row 11) leans on "Hides are limited to one a second per person". Owner qu
   guards the map only and is never held across a database read. A failed read answers "try again".
 - The copy keeps statuses, the newest entries' IDs and the closed pages' IDs, no question text. It
   is bounded: at most 1,000 shows, an entry idle for 10 minutes is dropped, then the least recently
-  used; an entry being refreshed is never dropped.
+  used; an entry being refreshed is never dropped, and when refreshes hold every place a new show
+  answers "try again" instead of growing the cache.
 - The vote transaction is given 10 s.
 
 ## Tests
