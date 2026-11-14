@@ -104,6 +104,7 @@ p{color:var(--muted)}
 .pricing-copy>p{font-size:14px;max-width:290px}
 .pricing-note{font-size:12px!important;margin-top:25px;line-height:1.8;max-width:290px!important}
 .price-caption{display:flex;justify-content:space-between;gap:15px;font:10px var(--mono);text-transform:uppercase;letter-spacing:.12em;padding-bottom:15px}
+.price-caption>span:last-child{white-space:nowrap}
 .price-list{margin:0}
 .price-row{display:flex;align-items:center;justify-content:space-between;gap:20px;border-top:1px solid var(--line);padding:20px 0}
 .price-row dt{font-size:16px;display:flex;align-items:center;gap:14px}
