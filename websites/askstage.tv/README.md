@@ -1,14 +1,20 @@
 # askstage.tv
 
-Landing site for AskStage.tv: a call-in show for a creator's live stream. Static HTML, CSS and a little JavaScript in `public/`, copied to `dist/` by `pnpm build` and served as Cloudflare Workers static assets (worker `askstage-tv`), the same stack as `websites/agendum.app`.
+Landing site for AskStage.tv: a call-in show for a creator's live stream. Static HTML, CSS and a little JavaScript in `public/`, built into `dist/` by `pnpm build` (`node build.mjs`, no dependencies) and served as Cloudflare Workers static assets (worker `askstage-tv`), the same stack as `websites/agendum.app`.
 
 The visual design is direction 4b "Raised Hands" with the final 1b logo. The brand is always written "AskStage.tv", and the wordmark is one line of live text at one size, with no pill: "Ask" bold ink, "Stage" regular ink, ".tv" bold purple (#653c87).
 
 ```sh
 pnpm install
-pnpm build                                  # public/ -> dist/
+pnpm build                                  # public/ + partials/ + prices.json -> dist/
 python3 -m http.server 4330 --directory dist # local preview
 ```
+
+## Editing shared parts
+
+The header/nav, footer and early-access dialog are one copy each in `partials/` (`nav.html`, `footer.html`, `dialog.html`). Pages in `public/` hold a marker line such as `<!--@include nav-->`, and `pnpm build` expands it into `dist/`. To change one, edit the partial and rebuild; never edit the expanded copy in `dist/`. The nav link to the current page gets `aria-current="page"` automatically. A new partial is a new `partials/<name>.html` plus `<!--@include <name>-->` in the pages.
+
+The six price bands live only in `prices.json`. `<!--@prices-->` (home and pricing pages) and `{{bands}}` (`public/llms.txt`) are rendered from it at build time. Prices quoted in prose, such as "From €9", are still written by hand.
 
 Deploys go through `.github/workflows/deploy-askstage-tv.yml` on push to `main` touching this directory. Until DNS is linked the site is on Cloudflare's `workers.dev` URL; `wrangler.jsonc` has a TODO with the custom-domain route to add later.
 

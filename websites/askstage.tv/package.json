@@ -5,7 +5,7 @@
   "private": true,
   "description": "askstage.tv — landing for AskStage (call-in shows for live streams)",
   "scripts": {
-    "build": "rm -rf dist && cp -R public dist",
+    "build": "node build.mjs",
     "deploy": "pnpm build && wrangler deploy"
   },
   "devDependencies": {
