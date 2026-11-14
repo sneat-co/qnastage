@@ -95,6 +95,7 @@ type Facade struct {
 	roles      ParticipantRoles
 	happenings Happenings
 	limiter    *actionLimiter
+	votes      *voteStateCache
 }
 
 // NewFacade constructs the AskStage facade over db.
@@ -104,7 +105,7 @@ func NewFacade(db dal.DB, o Options) *Facade {
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings,
-		limiter: newActionLimiter()}
+		limiter: newActionLimiter(), votes: newVoteStateCache()}
 	if f.now == nil {
 		f.now = time.Now
 	}

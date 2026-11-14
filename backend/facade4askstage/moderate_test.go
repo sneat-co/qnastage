@@ -1,0 +1,321 @@
+package facade4askstage
+
+import (
+	"context"
+	"testing"
+
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+)
+
+func qreq(q string) QuestionRequest { return QuestionRequest{Show: testShow, QuestionID: q} }
+
+func TestApprove_AppendsEntryAndBumps(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	q := e.submitAs(viewer1, "r", "Why?")
+	e.approve(q)
+	got := e.question(q)
+	if got.Status != "approved" || got.Number != 1 || got.Decided == nil || got.Decided.By != modUser.UserID || got.Decided.Action != "approve" {
+		t.Fatalf("question = %+v", got)
+	}
+	p := e.person(viewer1.UserID)
+	if _, waiting := p.Pending[q]; waiting || p.Mine[q] != "approved" {
+		t.Fatalf("person = %+v", p)
+	}
+	o := e.open()
+	if o.V != 1 || o.NextNumber != 2 || len(o.Entries) != 1 || o.Entries[0].ID != q || o.Entries[0].N != 1 ||
+		o.Entries[0].Text != "Why?" || o.Entries[0].Name != "Viewer u_v1" || o.Entries[0].At == nil {
+		t.Fatalf("open = %+v", o)
+	}
+	if b := e.stamp(); b.V != 1 || !b.At.Equal(e.clock.now()) || b.RemovedAt != 0 {
+		t.Fatalf("stamp = %+v", b)
+	}
+	// Approving again answers the status and changes nothing.
+	e.approve(q)
+	if e.open().V != 1 {
+		t.Fatal("a repeated approval bumped")
+	}
+}
+
+func TestApprove_RollsTheNewest100IntoAClosedPage(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(100)
+	o := e.open()
+	if o.V != 100 || o.Page != 1 || len(o.Entries) != 0 || o.PageChangedAt["0"] != 100 || o.NextNumber != 101 {
+		t.Fatalf("open after 100 approvals = v %d page %d entries %d pageChangedAt %v", o.V, o.Page, len(o.Entries), o.PageChangedAt)
+	}
+	p := e.page(0)
+	if len(p.Entries) != 100 || p.ChangedAt != 100 || p.Entries[0].ID != ids[0] || p.Entries[99].N != 100 {
+		t.Fatalf("page 0 = changedAt %d, %d entries", p.ChangedAt, len(p.Entries))
+	}
+	if b := e.stamp(); b.V != o.V {
+		t.Fatalf("stamp v %d != open v %d", b.V, o.V)
+	}
+	e.approve(e.submitAs(viewer1, "r101", "One more?"))
+	if o := e.open(); len(o.Entries) != 1 || o.Entries[0].N != 101 || o.Page != 1 {
+		t.Fatalf("approval 101 = %+v", o.Entries)
+	}
+}
+
+func TestApprove_Refusals(t *testing.T) {
+	ctx := context.Background()
+	t.Run("roles", func(t *testing.T) {
+		e := newEnv(t)
+		e.createShow()
+		q := e.submitAs(viewer1, "r", "Why?")
+		_, err := e.f.ApproveQuestion(ctx, viewer2, qreq(q))
+		wantErr(t, err, ErrForbidden)
+		_, err = e.f.ApproveQuestion(ctx, modUser, QuestionRequest{Show: testShow})
+		wantErr(t, err, ErrBadRequest)
+		_, err = e.f.ApproveQuestion(ctx, modUser, QuestionRequest{Show: dal4askstage.ShowRef{SpaceID: "space1"}, QuestionID: q})
+		wantErr(t, err, ErrBadRequest)
+		e.clock.tick()
+		_, err = e.f.ApproveQuestion(ctx, modUser, qreq("q_missing"))
+		wantErr(t, err, ErrQuestionNotFound)
+		_, err = e.f.ApproveQuestion(ctx, modUser, qreq(q))
+		wantErr(t, err, ErrTooFast)
+	})
+	t.Run("ended", func(t *testing.T) {
+		e := newEnv(t)
+		e.createShow()
+		q := e.submitAs(viewer1, "r", "Why?")
+		e.endShow()
+		e.clock.tick()
+		_, err := e.f.ApproveQuestion(ctx, modUser, qreq(q))
+		wantErr(t, err, ErrShowEnded)
+	})
+	t.Run("list full", func(t *testing.T) {
+		e := newEnv(t)
+		e.createShow()
+		q := e.submitAs(viewer1, "r", "Why?")
+		o := e.open()
+		o.NextNumber = 5001
+		e.setRecord(dal4askstage.NewOpenKey(testShow), o)
+		e.clock.tick()
+		_, err := e.f.ApproveQuestion(ctx, modUser, qreq(q))
+		wantErr(t, err, ErrListFull)
+	})
+	t.Run("5,000th fits", func(t *testing.T) {
+		e := newEnv(t)
+		e.createShow()
+		q := e.submitAs(viewer1, "r", "Why?")
+		o := e.open()
+		o.NextNumber = 5000
+		e.setRecord(dal4askstage.NewOpenKey(testShow), o)
+		e.approve(q)
+	})
+	t.Run("controls missing", func(t *testing.T) {
+		e := newEnv(t)
+		e.createShow()
+		q := e.submitAs(viewer1, "r", "Why?")
+		other := dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "other"}
+		e.setRecord(dal4askstage.NewQuestionKey(other, q), e.question(q))
+		e.clock.tick()
+		_, err := e.f.ApproveQuestion(ctx, modUser, QuestionRequest{Show: other, QuestionID: q})
+		wantErr(t, err, ErrShowNotFound)
+	})
+}
+
+func TestReject_FreesTheWaitingPlaceWithoutBump(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	q := e.submitAs(viewer1, "r", "Why?")
+	e.clock.tick()
+	got, err := e.f.RejectQuestion(context.Background(), modUser, qreq(q))
+	if err != nil || got.Status != "rejected" || got.Decided.Action != "reject" {
+		t.Fatalf("reject = %+v, %v", got, err)
+	}
+	if p := e.person(viewer1.UserID); len(p.Pending) != 0 || p.Mine[q] != "rejected" {
+		t.Fatalf("person = %+v", p)
+	}
+	if o, b := e.open(), e.stamp(); o.V != 0 || b.V != 0 {
+		t.Fatal("a rejection bumped")
+	}
+	e.clock.tick()
+	if again, err := e.f.RejectQuestion(context.Background(), modUser, qreq(q)); err != nil || again.Status != "rejected" {
+		t.Fatalf("repeat = %+v, %v", again, err)
+	}
+	_, err = e.f.RejectQuestion(context.Background(), viewer2, qreq(q))
+	wantErr(t, err, ErrForbidden)
+	e.endShow()
+	q2 := e.question(q)
+	q2.Status = dbo4askstage.QuestionPending
+	e.setRecord(dal4askstage.NewQuestionKey(testShow, q), q2)
+	e.clock.tick()
+	_, err = e.f.RejectQuestion(context.Background(), modUser, qreq(q))
+	wantErr(t, err, ErrShowEnded)
+	e.clock.tick()
+	_, err = e.f.RejectQuestion(context.Background(), modUser, qreq("q_missing"))
+	wantErr(t, err, ErrQuestionNotFound)
+}
+
+func TestHide_StripsTextInTheSameTransactionThatSetsRemovedAt(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	q := e.approvedQuestions(1)[0]
+	e.clock.tick()
+	if _, err := e.f.HideQuestion(context.Background(), modUser, qreq(q)); err != nil {
+		t.Fatal(err)
+	}
+	o, b := e.open(), e.stamp()
+	if o.V != 2 || o.RemovedAt != 2 || b.V != 2 || b.RemovedAt != 2 || o.StatusOf[q] != "h" {
+		t.Fatalf("open v %d removedAt %d statusOf %v; stamp v %d removedAt %d", o.V, o.RemovedAt, o.StatusOf, b.V, b.RemovedAt)
+	}
+	if o.Entries[0] != (dbo4askstage.Entry{ID: q, N: 1, Hidden: true}) {
+		t.Fatalf("hidden entry kept text: %+v", o.Entries[0])
+	}
+	if got := e.question(q); got.Status != "hidden" || got.Text != "Question 0?" || got.Decided.Action != "hide" {
+		t.Fatalf("question = %+v (the record keeps its text for moderation)", got)
+	}
+	if p := e.person("u_000"); p.Mine[q] != "hidden" {
+		t.Fatalf("mine = %v", p.Mine)
+	}
+	e.clock.tick()
+	if _, err := e.f.HideQuestion(context.Background(), modUser, qreq(q)); err != nil || e.open().V != 2 {
+		t.Fatalf("a repeated hide bumped or failed: %v", err)
+	}
+}
+
+func TestHide_OnAClosedPage(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(101)
+	e.clock.tick()
+	if _, err := e.f.HideQuestion(context.Background(), modUser, qreq(ids[5])); err != nil {
+		t.Fatal(err)
+	}
+	o, p, b := e.open(), e.page(0), e.stamp()
+	if o.V != 102 || o.RemovedAt != 102 || o.PageChangedAt["0"] != 102 || p.ChangedAt != 102 || b.V != 102 || b.RemovedAt != 102 {
+		t.Fatalf("open v %d removedAt %d pageChangedAt %v; page changedAt %d; stamp v %d", o.V, o.RemovedAt, o.PageChangedAt, p.ChangedAt, b.V)
+	}
+	if p.Entries[5] != (dbo4askstage.Entry{ID: ids[5], N: 6, Hidden: true}) {
+		t.Fatalf("page entry kept text: %+v", p.Entries[5])
+	}
+}
+
+func TestHide_Refusals(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	q := e.submitAs(viewer1, "r", "Why?")
+	e.clock.tick()
+	_, err := e.f.HideQuestion(ctx, modUser, qreq(q))
+	wantErr(t, err, ErrInvalidState)
+	e.clock.tick()
+	_, err = e.f.HideQuestion(ctx, modUser, qreq("q_missing"))
+	wantErr(t, err, ErrQuestionNotFound)
+	_, err = e.f.HideQuestion(ctx, viewer2, qreq(q))
+	wantErr(t, err, ErrForbidden)
+	e.approve(q)
+	e.endShow()
+	e.clock.tick()
+	_, err = e.f.HideQuestion(ctx, modUser, qreq(q))
+	wantErr(t, err, ErrShowEnded)
+}
+
+func TestRemoveOwn_ReplacesTextEverywhereAndSetsRemovedAt(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(102)
+	author := Caller{UserID: "u_101"}
+	e.endShow() // also after End
+	e.clock.tick()
+	got, err := e.f.RemoveOwnQuestion(ctx, author, qreq(ids[101]))
+	if err != nil || got.Text != dbo4askstage.RemovedText || got.Author.DisplayName != "" || got.Author.UserID != author.UserID {
+		t.Fatalf("remove = %+v, %v", got, err)
+	}
+	o, b := e.open(), e.stamp()
+	if o.V != 103 || o.RemovedAt != 103 || b.V != 103 || b.RemovedAt != 103 {
+		t.Fatalf("open v %d removedAt %d; stamp v %d removedAt %d", o.V, o.RemovedAt, b.V, b.RemovedAt)
+	}
+	if e := o.Entries[1]; e.Text != dbo4askstage.RemovedText || e.Name != "" || e.N != 102 {
+		t.Fatalf("open entry = %+v", e)
+	}
+	// On a closed page.
+	e.clock.tick()
+	if _, err := e.f.RemoveOwnQuestion(ctx, Caller{UserID: "u_007"}, qreq(ids[7])); err != nil {
+		t.Fatal(err)
+	}
+	p, o := e.page(0), e.open()
+	if p.Entries[7].Text != dbo4askstage.RemovedText || p.Entries[7].Name != "" || p.ChangedAt != 104 || o.PageChangedAt["0"] != 104 || o.RemovedAt != 104 {
+		t.Fatalf("page entry %+v changedAt %d; open pageChangedAt %v removedAt %d", p.Entries[7], p.ChangedAt, o.PageChangedAt, o.RemovedAt)
+	}
+	// A repeat writes nothing.
+	e.clock.tick()
+	if _, err := e.f.RemoveOwnQuestion(ctx, Caller{UserID: "u_007"}, qreq(ids[7])); err != nil || e.open().V != 104 {
+		t.Fatalf("repeat bumped or failed: %v", err)
+	}
+	// Not the author.
+	e.clock.tick()
+	_, err = e.f.RemoveOwnQuestion(ctx, viewer2, qreq(ids[3]))
+	wantErr(t, err, ErrForbidden)
+}
+
+func TestRemoveOwn_WaitingAndHiddenQuestions(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	hidden := e.approvedQuestions(1)[0]
+	e.clock.tick()
+	if _, err := e.f.HideQuestion(ctx, modUser, qreq(hidden)); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.tick()
+	if _, err := e.f.RemoveOwnQuestion(ctx, Caller{UserID: "u_000"}, qreq(hidden)); err != nil {
+		t.Fatal(err)
+	}
+	if o := e.open(); o.Entries[0] != (dbo4askstage.Entry{ID: hidden, N: 1, Hidden: true}) || o.V != 3 || o.RemovedAt != 3 {
+		t.Fatalf("open = %+v", o)
+	}
+	waiting := e.submitAs(viewer1, "w", "Waiting?")
+	e.clock.tick()
+	if _, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(waiting)); err != nil {
+		t.Fatal(err)
+	}
+	if got, o := e.question(waiting), e.open(); got.Text != dbo4askstage.RemovedText || got.Status != "pending" || o.V != 4 || o.RemovedAt != 4 {
+		t.Fatalf("question %+v; open v %d removedAt %d", got, o.V, o.RemovedAt)
+	}
+}
+
+func TestRemoveOwn_Refusals(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	_, err := e.f.RemoveOwnQuestion(ctx, Caller{}, qreq("q_x"))
+	wantErr(t, err, ErrUnauthenticated)
+	_, err = e.f.RemoveOwnQuestion(ctx, viewer1, QuestionRequest{Show: testShow})
+	wantErr(t, err, ErrBadRequest)
+	_, err = e.f.RemoveOwnQuestion(ctx, viewer1, qreq("q_x"))
+	wantErr(t, err, ErrQuestionNotFound)
+	_, err = e.f.RemoveOwnQuestion(ctx, viewer1, qreq("q_x"))
+	wantErr(t, err, ErrTooFast)
+}
+
+func TestModeration_EveryStorageFault(t *testing.T) {
+	ctx := context.Background()
+	var ids []string
+	pending := func(e *env) { e.createShow(); ids = []string{e.submitAs(viewer1, "r", "Why?")} }
+	approved := func(n int) func(e *env) {
+		return func(e *env) { e.createShow(); ids = e.approvedQuestions(n) }
+	}
+	waitingAfter := func(n int) func(e *env) {
+		return func(e *env) { approved(n)(e); ids = append(ids, e.submitAs(viewer1, "r", "Why?")) }
+	}
+	last := func() string { return ids[len(ids)-1] }
+	everyFault(t, pending, func(e *env, f *Facade) error { _, err := f.ApproveQuestion(ctx, modUser, qreq(last())); return err })
+	everyFault(t, waitingAfter(99), func(e *env, f *Facade) error { _, err := f.ApproveQuestion(ctx, modUser, qreq(last())); return err })
+	everyFault(t, pending, func(e *env, f *Facade) error { _, err := f.RejectQuestion(ctx, modUser, qreq(last())); return err })
+	everyFault(t, approved(1), func(e *env, f *Facade) error { _, err := f.HideQuestion(ctx, modUser, qreq(ids[0])); return err })
+	everyFault(t, approved(101), func(e *env, f *Facade) error { _, err := f.HideQuestion(ctx, modUser, qreq(ids[0])); return err })
+	everyFault(t, approved(1), func(e *env, f *Facade) error {
+		_, err := f.RemoveOwnQuestion(ctx, Caller{UserID: "u_000"}, qreq(ids[0]))
+		return err
+	})
+	everyFault(t, approved(101), func(e *env, f *Facade) error {
+		_, err := f.RemoveOwnQuestion(ctx, Caller{UserID: "u_000"}, qreq(ids[0]))
+		return err
+	})
+}

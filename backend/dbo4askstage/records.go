@@ -94,6 +94,22 @@ type OpenDbo struct {
 	Entries       []Entry           `json:"entries" firestore:"entries"`
 }
 
+// SetStatusOf records a status in statusOf; a map read back empty may be nil.
+func (o *OpenDbo) SetStatusOf(questionID, status string) {
+	if o.StatusOf == nil {
+		o.StatusOf = map[string]string{}
+	}
+	o.StatusOf[questionID] = status
+}
+
+// SetPageChangedAt records the list version of closed page k's last change.
+func (o *OpenDbo) SetPageChangedAt(k string, v int) {
+	if o.PageChangedAt == nil {
+		o.PageChangedAt = map[string]int{}
+	}
+	o.PageChangedAt[k] = v
+}
+
 // Entry is one approved question in open.entries or a page (Appendix A). A
 // hidden entry keeps only ID, N and Hidden.
 type Entry struct {
