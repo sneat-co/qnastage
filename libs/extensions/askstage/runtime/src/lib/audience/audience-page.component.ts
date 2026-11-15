@@ -95,7 +95,10 @@ import {
 import {
   clearPendingSubmit,
   loadPendingSubmit,
+  noteSignInFor,
   savePendingSubmit,
+  type SignInAction,
+  takeSignInFor,
 } from './pending-submit';
 import { forgetViewerDrafts } from './viewer-drafts';
 import {
@@ -378,14 +381,19 @@ export class AudiencePageComponent implements OnDestroy {
         // …and to one viewer: another sign-in starts clean.
         this.resetPrivate(false);
         // The kept request ID survives that reset for the same viewer, also
-        // signed out on a show with anonymous questions (round 2, M3).
-        this.restoreSubmission(this.drafts.draft(this.code(), user));
+        // signed out on a show with anonymous questions (round 2, M3). A
+        // draft typed signed out is decided by continueAfterSignIn below.
+        const kept = this.drafts.draft(this.code(), user);
+        if (!user || kept?.uid === user) this.restoreSubmission(kept);
+        // Which action, if any, started this sign-in here (round 3, item 4).
+        const started = user ? takeSignInFor(this.code()) : undefined;
         if (user) {
           this.askMine(0);
-          this.continueAfterSignIn();
+          this.continueAfterSignIn(user, started);
         }
-        // A question typed before the sign-in continues now (N1).
-        this.resumePending();
+        // A question typed before the sign-in continues now (N1), only if
+        // its own Submit started the sign-in.
+        this.resumePending(started);
       });
     });
     effect(() => {
@@ -517,18 +525,41 @@ export class AudiencePageComponent implements OnDestroy {
    * After the sign-in round trip: the typed draft comes back and a Subscribe
    * tap completes (owner, 06:09Z, 06:10Z). A Submit pressed while signed out
    * continues in resumePending(), with the SAME request ID (review N1).
+   * `started`: the action that started this sign-in in this tab, recently
+   * (round 3, item 4); without it nothing runs by itself.
    */
-  private continueAfterSignIn(): void {
+  private continueAfterSignIn(
+    user: string,
+    started: SignInAction | undefined,
+  ): void {
     const code = this.code();
-    const d = this.drafts.draft(code, this.$userID());
+    const d = this.drafts.draft(code, user);
     if (d) {
       this.$text.set(d.text);
       // An empty kept name never overwrites the signed-in name (#12 review 5).
       if (d.name) this.$name.set(d.name);
-      this.restoreSubmission(d);
+      if (d.uid === undefined) {
+        // Typed signed out: from now on it is this viewer's (round 3, item 2).
+        // Its request ID carries over only for the Submit that started the
+        // sign-in; otherwise it is a plain draft, sent as a new question.
+        const requestID = started === 'submit' ? d.requestID : undefined;
+        this.drafts.saveDraft(code, {
+          text: d.text,
+          name: d.name,
+          uid: user,
+          ...(requestID ? { requestID } : {}),
+        });
+        this.submission = undefined;
+        if (requestID) this.restoreSubmission({ ...d, requestID });
+      } else this.restoreSubmission(d);
     }
     const intent = this.drafts.subscribeIntent(code);
-    if (intent) void this.setSubscribed(true, intent.requestID);
+    if (intent) {
+      if (started === 'subscribe')
+        void this.setSubscribed(true, intent.requestID);
+      // A tap from another visit or person is not done for this viewer.
+      else this.drafts.saveSubscribeIntent(code, undefined);
+    }
   }
 
   private async readSubscription(): Promise<void> {
@@ -547,10 +578,12 @@ export class AudiencePageComponent implements OnDestroy {
     if (!this.$signedIn()) {
       // Signed out: sign in, then come back subscribed. If the tab cannot
       // keep the tap, say so and stay (#12 review 3).
-      const kept = this.drafts.saveSubscribeIntent(this.code(), {
-        requestID: newRequestID(),
-      });
+      const kept =
+        this.drafts.saveSubscribeIntent(this.code(), {
+          requestID: newRequestID(),
+        }) && noteSignInFor(this.code(), 'subscribe');
       if (!kept) {
+        this.drafts.saveSubscribeIntent(this.code(), undefined);
         this.$subscribeError.set(SUBSCRIBE_NOT_KEPT_TEXT);
         return;
       }
@@ -574,6 +607,8 @@ export class AudiencePageComponent implements OnDestroy {
       this.$subscribed.set(a.subscribed);
       this.drafts.saveSubscribeIntent(code, undefined);
     } catch (err) {
+      // A failed tap is not kept to be tried again later (round 3, item 3).
+      this.drafts.saveSubscribeIntent(code, undefined);
       if (this.sameViewer(code, user))
         this.$subscribeError.set(
           errorText(
@@ -631,17 +666,26 @@ export class AudiencePageComponent implements OnDestroy {
    * The draft kept for this show before a sign-in (N1): back in the composer,
    * with its request ID. Signed in, the same submit continues at once.
    */
-  private resumePending(): void {
+  private resumePending(started: SignInAction | undefined): void {
     const p = loadPendingSubmit(this.code());
     if (!p) return;
     this.$text.set(p.text);
     this.$name.set(p.displayName);
+    const user = this.$userID();
+    if (user && started !== 'submit') {
+      // Signed in, but not by this question's own Submit (another visit or
+      // person, or too long ago): it stays a visible draft for this viewer to
+      // send, as a new question. Nothing is sent by itself (round 3, item 4).
+      clearPendingSubmit();
+      this.submission = undefined;
+      return;
+    }
     this.submission = {
       requestID: p.requestID,
       text: p.text,
       displayName: p.displayName,
     };
-    if (this.$userID()) void this.send();
+    if (user) void this.send();
   }
 
   protected scrollToAsk(): void {
@@ -704,7 +748,10 @@ export class AudiencePageComponent implements OnDestroy {
       // request ID wait in the tab (the sign-in may reload the page), and the
       // same submit continues on return.
       this.keepDraft(sub.requestID);
-      if (!savePendingSubmit({ code, ...sub })) {
+      if (
+        !savePendingSubmit({ code, ...sub }) ||
+        !noteSignInFor(code, 'submit')
+      ) {
         // This browser keeps nothing for the tab (private mode, blocked
         // storage): say so, and do not leave the page (review #6 m4).
         this.$sendError.set(DRAFT_NOT_KEPT_TEXT);
@@ -848,7 +895,8 @@ export class AudiencePageComponent implements OnDestroy {
       this.$confirmWithdraw.set(undefined);
       this.askMine(0);
     } catch (err) {
-      if (code === this.code())
+      // The viewer changed meanwhile: not shown to the next one (round 3, item 1).
+      if (this.sameViewer(code, user))
         this.$withdrawError.set(
           errorText(
             err,

@@ -79,3 +79,77 @@ export function clearPendingSubmit(
     // Nothing to do: the draft goes when the tab closes.
   }
 }
+
+/**
+ * Which action, if any, started the sign-in in this tab (#12 review round 3,
+ * item 4). A kept submit or Subscribe tap runs by itself after a sign-in
+ * only when that same action started it here, a short while ago. Otherwise
+ * (a shared device: person A typed and left, person B signs in later) the
+ * question stays a visible draft for the new viewer to send, and the tap is
+ * dropped.
+ */
+export const SIGN_IN_FOR_KEY = 'askstage.signInFor';
+/** How long a sign-in started from an action may take. */
+export const SIGN_IN_FOR_MAX_MS = 10 * 60_000;
+
+export type SignInAction = 'submit' | 'subscribe';
+
+interface SignInFor {
+  readonly code: string;
+  readonly action: SignInAction;
+  readonly at: number;
+}
+
+/** Notes that `action` on show `code` is starting a sign-in now. */
+export function noteSignInFor(
+  code: string,
+  action: SignInAction,
+  storage: StorageLike | undefined = tabStorage(),
+  now: number = Date.now(),
+): boolean {
+  try {
+    if (!storage) return false;
+    storage.setItem(SIGN_IN_FOR_KEY, JSON.stringify({ code, action, at: now }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The action that started the sign-in for show `code`, if it is recent;
+ * the note is used up either way, so it can run only once.
+ */
+export function takeSignInFor(
+  code: string,
+  storage: StorageLike | undefined = tabStorage(),
+  now: number = Date.now(),
+): SignInAction | undefined {
+  try {
+    const raw = storage?.getItem(SIGN_IN_FOR_KEY);
+    if (!raw) return undefined;
+    storage?.removeItem(SIGN_IN_FOR_KEY);
+    const n = JSON.parse(raw) as Partial<SignInFor>;
+    if (
+      n?.code !== code ||
+      (n.action !== 'submit' && n.action !== 'subscribe') ||
+      typeof n.at !== 'number' ||
+      now - n.at < 0 ||
+      now - n.at > SIGN_IN_FOR_MAX_MS
+    )
+      return undefined;
+    return n.action;
+  } catch {
+    return undefined;
+  }
+}
+
+export function clearSignInFor(
+  storage: StorageLike | undefined = tabStorage(),
+): void {
+  try {
+    storage?.removeItem(SIGN_IN_FOR_KEY);
+  } catch {
+    // goes with the tab
+  }
+}

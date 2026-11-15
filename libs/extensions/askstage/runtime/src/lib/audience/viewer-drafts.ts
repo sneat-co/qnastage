@@ -10,10 +10,11 @@ import {
 import type { TabDraftStore } from '../preshow/preshow';
 import { ASKSTAGE_TAB_DRAFTS } from '../preshow/preshow-source';
 import { ASKSTAGE_AUDIENCE_VIEWER } from './audience-source';
-import { clearPendingSubmit } from './pending-submit';
+import { clearPendingSubmit, clearSignInFor } from './pending-submit';
 
 export function forgetViewerDrafts(drafts: TabDraftStore): void {
   clearPendingSubmit();
+  clearSignInFor();
   drafts.clearAll();
 }
 

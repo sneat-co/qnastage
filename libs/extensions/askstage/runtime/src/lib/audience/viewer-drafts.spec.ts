@@ -85,4 +85,13 @@ describe('#12 review 1: a viewer’s kept state is theirs only', () => {
     user.next(undefined); // sign-out
     expect(drafts.draft('k7f2xm')).toBeUndefined();
   });
+
+  it('round 3 item 5: another viewer’s draft is deleted once the viewer is known, kept while unknown', () => {
+    const d = new TabDraftStore(new MemoryStorage());
+    d.saveDraft('k7f2xm', { text: 'u1 text', name: 'n', uid: 'u1' });
+    expect(d.draft('k7f2xm', undefined)).toBeUndefined(); // unknown: hidden, kept
+    expect(d.draft('k7f2xm', 'u1')?.text).toBe('u1 text');
+    expect(d.draft('k7f2xm', 'u2')).toBeUndefined(); // known other: deleted
+    expect(d.draft('k7f2xm', 'u1')).toBeUndefined();
+  });
 });
