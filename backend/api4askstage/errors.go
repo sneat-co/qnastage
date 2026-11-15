@@ -1,0 +1,111 @@
+package api4askstage
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/facade"
+	"github.com/strongo/logus"
+)
+
+// Errors of the HTTP layer itself.
+var (
+	errBadBody      = errors.New("askstage: the body is not one JSON object of the route's fields")
+	errBodyTooLarge = errors.New("askstage: the body is over the cap")
+	errNoRoute      = errors.New("askstage: no such route")
+	errNoVerifier   = errors.New("askstage: the host has no sign-in verifier")
+)
+
+// methodNotAllowed is a known path asked with another method.
+type methodNotAllowed struct{ allow string }
+
+func (methodNotAllowed) Error() string { return "askstage: method not allowed" }
+
+// apiError is what a refusal answers: the status, a stable machine code and
+// a fixed message. The facade's own text, IDs and stacks never reach a
+// response.
+type apiError struct {
+	Status     int
+	Code       string
+	Message    string
+	RetryAfter int // seconds; 0 sends no Retry-After
+}
+
+// ErrorBody is every refusal's JSON body.
+type ErrorBody struct {
+	Error ErrorDetail `json:"error"`
+}
+
+// ErrorDetail is the refusal's machine code and safe message.
+type ErrorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// errorTable maps every exported facade error, the platform's sign-in error
+// and this layer's own to one answer (docs/slice4-plan.md, section 4). It is
+// checked in order with errors.Is.
+var errorTable = []struct {
+	errs []error
+	e    apiError
+}{
+	{[]error{facade4askstage.ErrUnauthenticated, facade.ErrUnauthorized}, apiError{http.StatusUnauthorized, "unauthenticated", "Sign in to do this.", 0}},
+	{[]error{facade4askstage.ErrForbidden}, apiError{http.StatusForbidden, "forbidden", "You are not on this show's team for this action.", 0}},
+	{[]error{facade4askstage.ErrShowNotFound, facade4askstage.ErrHappeningNotFound}, apiError{http.StatusNotFound, "show_not_found", "No show has this code.", 0}},
+	{[]error{facade4askstage.ErrQuestionNotFound}, apiError{http.StatusNotFound, "question_not_found", "No such question in this show.", 0}},
+	{[]error{errNoRoute}, apiError{http.StatusNotFound, "not_found", "No such address.", 0}},
+	{[]error{facade4askstage.ErrBadRequest, errBadBody}, apiError{http.StatusBadRequest, "bad_request", "The request is not valid.", 0}},
+	{[]error{errBodyTooLarge}, apiError{http.StatusRequestEntityTooLarge, "body_too_large", "The request is too large.", 0}},
+	{[]error{facade4askstage.ErrTooFast}, apiError{http.StatusTooManyRequests, "too_fast", "One action a second; try again.", 1}},
+	{[]error{facade4askstage.ErrTryAgain, facade4askstage.ErrNoFreeCode, context.Canceled, context.DeadlineExceeded}, apiError{http.StatusServiceUnavailable, "try_again", "Busy; try again in a few seconds.", 2}},
+	{[]error{facade4askstage.ErrShowEnded}, apiError{http.StatusConflict, "show_ended", "The show has ended.", 0}},
+	{[]error{facade4askstage.ErrShowNotStarted}, apiError{http.StatusConflict, "show_not_started", "The show has not started; before the start it is cancelled, not ended.", 0}},
+	{[]error{facade4askstage.ErrSubmissionsClosed}, apiError{http.StatusConflict, "submissions_closed", "Questions are not open.", 0}},
+	{[]error{facade4askstage.ErrTooManyWaiting}, apiError{http.StatusConflict, "too_many_waiting", "You have 3 questions waiting.", 0}},
+	{[]error{facade4askstage.ErrListFull}, apiError{http.StatusConflict, "list_full", "The list is full.", 0}},
+	{[]error{facade4askstage.ErrNotVotable}, apiError{http.StatusConflict, "not_votable", "This question is not open for votes.", 0}},
+	{[]error{facade4askstage.ErrCountNotDue}, apiError{http.StatusConflict, "count_not_due", "The count waits a minute after the show ends.", 0}},
+	{[]error{facade4askstage.ErrStale}, apiError{http.StatusConflict, "stale", "The show changed; check and try again.", 0}},
+	{[]error{facade4askstage.ErrInvalidState}, apiError{http.StatusConflict, "invalid_state", "Not possible in the question's or the show's current state.", 0}},
+	{[]error{errNoVerifier, errShutDown}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0}},
+}
+
+// unavailable answers any error the table does not name: a storage or port
+// failure. It is logged, never shown.
+var unavailable = apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0}
+
+// classify maps an error to its answer.
+func classify(err error) apiError {
+	var m methodNotAllowed
+	if errors.As(err, &m) {
+		return apiError{http.StatusMethodNotAllowed, "method_not_allowed", "This address does not take this method.", 0}
+	}
+	for _, row := range errorTable {
+		for _, e := range row.errs {
+			if errors.Is(err, e) {
+				return row.e
+			}
+		}
+	}
+	return unavailable
+}
+
+// writeError answers a refusal with the given cache policy. An error the
+// table does not name is logged.
+func writeError(w http.ResponseWriter, r *http.Request, err error, cache cachePolicy) {
+	e := classify(err)
+	if e == unavailable {
+		logus.Errorf(r.Context(), "askstage: %s %s: %v", r.Method, r.URL.Path, err)
+	}
+	var m methodNotAllowed
+	if errors.As(err, &m) {
+		w.Header().Set("Allow", m.allow)
+	}
+	if e.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
+	}
+	writeJSON(w, e.Status, cache, ErrorBody{Error: ErrorDetail{Code: e.Code, Message: e.Message}})
+}

@@ -226,6 +226,7 @@ type PageDbo struct {
 }
 
 // Question statuses (Appendix A). A finished question never reopens (D1).
+// The same values are kept in people/{u}.mine.
 const (
 	QuestionPending    = "pending"
 	QuestionApproved   = "approved"
@@ -233,6 +234,13 @@ const (
 	QuestionHidden     = "hidden"
 	QuestionPresenting = "presenting"
 	QuestionFinished   = "finished"
+	// QuestionWithdrawn is a question its author withdrew while it waited
+	// (T4c; the owner approved this value 2026-11-15). Like a rejected
+	// question it is never public, cannot be approved and holds no waiting
+	// place, but it reads "withdrawn", so the author's own list does not say
+	// a moderator turned it down. Questions withdrawn before this value
+	// existed are stored as rejected and stay so (no migration).
+	QuestionWithdrawn = "withdrawn"
 )
 
 // Decision actions recorded in question.decided.action.
@@ -352,6 +360,7 @@ const (
 	FieldDecided       = "decided"
 	FieldPresentedAt   = "presentedAt"
 	FieldFinishedAt    = "finishedAt"
+	FieldSubmittedAt   = "submittedAt"
 	FieldText          = "text"
 	FieldAuthor        = "author"
 	FieldDisplayName   = "displayName"

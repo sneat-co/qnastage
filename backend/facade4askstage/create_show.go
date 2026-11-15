@@ -97,7 +97,7 @@ func (f *Facade) createShowTx(ctx context.Context, caller Caller, req CreateShow
 			show = existing
 			return nil
 		}
-		if err := f.admit(adm, caller.UserID, "create:"+string(req.Show.SpaceID)+"/"+req.Show.HappeningID); err != nil {
+		if err := f.admit(adm, caller.UserID, actionToken(req.Show, "create")); err != nil {
 			return err
 		}
 		code, err := f.randomString(const4askstage.ShowCodeAlphabet, const4askstage.ShowCodeLength)

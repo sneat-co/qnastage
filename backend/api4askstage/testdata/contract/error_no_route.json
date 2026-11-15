@@ -1,0 +1,14 @@
+{
+  "status": 404,
+  "headers": {
+    "Access-Control-Allow-Origin": "*",
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "error": {
+      "code": "not_found",
+      "message": "No such address."
+    }
+  }
+}
