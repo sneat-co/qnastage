@@ -15,6 +15,8 @@ Link to them; do not copy them here.
 
 ## Building UI (forms, pages, screens, modals, wizards)
 
+> **Web UI:** follow the [Sneat web UI bible](https://github.com/sneat-co/sneat-specs/blob/main/standards/frontend-ux/README.md).
+
 Before and while writing UI components, work through the **screen-flow checklist**:
 https://github.com/sneat-co/sneat-specs/blob/main/standards/frontend-ux/flows.md
 (building-block docs — cards/buttons/lists/forms/modals/states/page-layout — live

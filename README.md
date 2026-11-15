@@ -1,7 +1,8 @@
 # AskStage.tv
 
-AskStage.tv product implementation repo: the Go backend extension and the
-product's SpecScore specs. It is a Sneat extension with the extension id
+AskStage.tv product implementation repo: the Go backend extension, the
+Angular/Ionic frontend (the audience's show page) and the product's SpecScore
+specs. It is a Sneat extension with the extension id
 `askstage`.
 
 Product docs — spec, architecture, decisions, storage sheets and plans — live in
@@ -13,11 +14,35 @@ Product docs — spec, architecture, decisions, storage sheets and plans — liv
 backend/          # Go module github.com/sneat-co/askstage/backend
   askstageext/    # Extension() — what a Sneat host wires in
   const4askstage/ # ExtensionID and other constants
+apps/askstage-app/            # the askstage.tv web app (home: join a show by code)
+apps/askstage-app-e2e/        # Playwright smoke tests
+libs/extensions/askstage/runtime/
+  src/lib/board/              # the page's version protocol (P0–P6), pure TypeScript
+  src/lib/audience/           # the audience's show page at askstage.tv/{code}
 spec/             # SpecScore features and ideas (index links to backstage docs)
 ```
 
-This is a scaffold: there is no product code, stored record, Firestore path or
-endpoint yet.
+> **Web UI:** follow the [Sneat web UI bible](https://github.com/sneat-co/sneat-specs/blob/main/standards/frontend-ux/README.md).
+
+### The page's version protocol
+
+`libs/extensions/askstage/runtime/src/lib/board/board-sync.ts` implements page
+rules P0–P6 of the storage sheets' Appendix P with an injected clock and
+transport. `board-answers.ts` holds every answer shape in one file, to align
+with the backend's read side in one edit. `board-sync.property.spec.ts` runs
+it against a port of the reviewer's protocol simulator (`board-sim.testing.ts`)
+and checks I1 (removed text never shown once the removal is seen), I2 (every
+page converges) and I3 (hidden within one note delivery);
+`BOARD_SIM_SEEDS=500` runs more schedules.
+
+### Local preview
+
+```bash
+pnpm install
+pnpm nx serve askstage-app            # http://localhost:4341
+# http://localhost:4341/k7f2xm?demo   an in-memory show (localhost only)
+#   ?demo=empty|scheduled|paused|ended|notfound|hiding, &as=member for the composer
+```
 
 ## CI
 
@@ -25,6 +50,7 @@ endpoint yet.
 driver boundary, the Firestore collections check against
 `.firestore-collections.yaml`, strongo's Standard Go CI (lint · test · build,
 auto-tags `backend/vX.Y.Z` on push to `main`) and a 100% statement coverage
-gate. `.github/workflows/specscore.yml` lints `spec/`.
+gate, and the frontend's lint · test · build (Nx). `.github/workflows/specscore.yml`
+lints `spec/`.
 
 See [AGENTS.md](AGENTS.md) for the rules agents follow in this repo.

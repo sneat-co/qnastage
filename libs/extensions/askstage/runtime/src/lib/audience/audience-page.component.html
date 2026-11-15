@@ -1,0 +1,473 @@
+<ion-header>
+  <ion-toolbar color="light">
+    <ion-title>
+      <a routerLink="/" class="brand">AskStage.tv</a>
+    </ion-title>
+    <ion-buttons slot="end">
+      @if (!$signedIn()) {
+        <ion-button (click)="signIn()">Sign in</ion-button>
+      }
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <div class="page">
+    @if ($notFound()) {
+      <ion-card>
+        <ion-item-divider color="danger">
+          <ion-label><h2>We can't open this show</h2></ion-label>
+        </ion-item-divider>
+        <ion-list lines="none">
+          <ion-item>
+            <ion-label class="ion-text-wrap">
+              No show answers to the code <strong>{{ code() }}</strong
+              >, or the connection is down. Check the code on the stream and try
+              again.
+            </ion-label>
+          </ion-item>
+          <ion-item>
+            <ion-button routerLink="/" fill="solid"
+              >Enter another code</ion-button
+            >
+          </ion-item>
+        </ion-list>
+      </ion-card>
+    } @else {
+      <header class="show">
+        <h1>{{ $title() }}</h1>
+        <div class="status">
+          @switch ($state()) {
+            @case ('live') {
+              <ion-badge color="danger">LIVE</ion-badge>
+            }
+            @case ('scheduled') {
+              <ion-badge color="medium">Starts soon</ion-badge>
+            }
+            @case ('ending') {
+              <ion-badge color="medium">Ending</ion-badge>
+            }
+            @case ('ended') {
+              <ion-badge color="medium">Ended</ion-badge>
+            }
+            @case ('cancelled') {
+              <ion-badge color="medium">Cancelled</ion-badge>
+            }
+          }
+          <ion-note>askstage.tv/{{ code() }}</ion-note>
+        </div>
+      </header>
+
+      @if (
+        board.$listPaused() ||
+        ($view()?.textShown === false && !board.$loading())
+      ) {
+        <ion-item
+          color="warning"
+          lines="none"
+          class="notice"
+          role="status"
+          aria-live="polite"
+        >
+          <ion-spinner name="dots" slot="start" />
+          <ion-label class="ion-text-wrap">List paused, updating…</ion-label>
+        </ion-item>
+      }
+      @if ((board.$liveError() && $live()) || $countsStale()) {
+        <ion-item color="light" lines="none" class="notice">
+          <ion-icon name="cloud-offline-outline" slot="start" />
+          <ion-label class="ion-text-wrap"
+            >Vote counts are not updating. We keep trying.</ion-label
+          >
+        </ion-item>
+      }
+      @if (board.$finalCountPending()) {
+        <ion-item color="light" lines="none" class="notice">
+          <ion-icon name="hourglass-outline" slot="start" />
+          <ion-label class="ion-text-wrap"
+            >Final count pending. The last votes are still being
+            counted.</ion-label
+          >
+        </ion-item>
+      }
+
+      <div class="grid">
+        <main class="col-main">
+          @if ($onAir().length) {
+            <ion-card>
+              <ion-item-divider color="light">
+                <ion-label><h2>On air now</h2></ion-label>
+                <ion-badge slot="end" color="danger">LIVE</ion-badge>
+              </ion-item-divider>
+              <ion-list lines="none">
+                @for (row of $onAir(); track row.id) {
+                  <ng-container
+                    *ngTemplateOutlet="
+                      questionRow;
+                      context: { $implicit: row, voting: false }
+                    "
+                  />
+                }
+              </ion-list>
+            </ion-card>
+          }
+
+          <ion-card>
+            <ion-item-divider color="light">
+              <ion-label><h2>Up next · by votes</h2></ion-label>
+              @if (!board.$loading()) {
+                <ion-badge slot="end" color="medium">{{
+                  $upNext().length
+                }}</ion-badge>
+              }
+            </ion-item-divider>
+            <ion-list lines="full">
+              @if (board.$loading()) {
+                @for (i of skeletonRows; track i) {
+                  <ion-item>
+                    <ion-label>
+                      <ion-skeleton-text [animated]="true" style="width: 80%" />
+                      <ion-skeleton-text [animated]="true" style="width: 30%" />
+                    </ion-label>
+                  </ion-item>
+                }
+              } @else {
+                @for (row of $upNext(); track row.id) {
+                  <ng-container
+                    *ngTemplateOutlet="
+                      questionRow;
+                      context: {
+                        $implicit: row,
+                        voting: !$ended() && votable(row),
+                      }
+                    "
+                  />
+                } @empty {
+                  <ion-item lines="none">
+                    <ion-label color="medium" class="ion-text-wrap">
+                      No questions on the list yet. Approved questions appear
+                      here, and votes move them up.
+                    </ion-label>
+                  </ion-item>
+                }
+              }
+            </ion-list>
+            @if ($voteError(); as err) {
+              <ion-item color="danger" lines="none" role="alert">
+                <ion-label class="ion-text-wrap">{{ err }}</ion-label>
+              </ion-item>
+            }
+            @if ($upNext().length) {
+              <ion-item lines="none">
+                <ion-note class="ion-text-wrap">
+                  Votes move questions up; a vote cannot be taken back.
+                  @if ($countsAge() !== undefined) {
+                    Votes as of {{ $countsAge() }} s ago.
+                  }
+                </ion-note>
+              </ion-item>
+            }
+          </ion-card>
+
+          @if ($answered().length) {
+            <ion-card>
+              <ion-item-divider color="light">
+                <ion-label><h2>Answered</h2></ion-label>
+                <ion-badge slot="end" color="medium">{{
+                  $answered().length
+                }}</ion-badge>
+              </ion-item-divider>
+              <ion-list lines="full">
+                @for (row of $answered(); track row.id) {
+                  <ng-container
+                    *ngTemplateOutlet="
+                      questionRow;
+                      context: { $implicit: row, voting: false }
+                    "
+                  />
+                }
+              </ion-list>
+            </ion-card>
+          }
+        </main>
+
+        <aside class="col-side">
+          @if ($signedIn() && $mine().length) {
+            <ion-card>
+              <ion-item-divider color="light">
+                <ion-label><h2>Your questions</h2></ion-label>
+                <ion-badge slot="end" color="medium">{{
+                  $mine().length
+                }}</ion-badge>
+              </ion-item-divider>
+              <ion-list lines="full">
+                @for (q of $mine(); track q.id) {
+                  <ion-item>
+                    <ion-label class="ion-text-wrap">
+                      @if (q.text !== undefined) {
+                        <p class="q-text">{{ q.text }}</p>
+                      }
+                      <ion-badge
+                        [color]="q.status === 'pending' ? 'warning' : 'medium'"
+                        >{{ q.label }}</ion-badge
+                      >
+                      @if (q.status === 'pending' && q.withdrawable) {
+                        <p>
+                          Only you and the host can see it until it is approved.
+                        </p>
+                      }
+                    </ion-label>
+                    @if (q.withdrawable && $confirmWithdraw() !== q.id) {
+                      <ion-button
+                        slot="end"
+                        fill="clear"
+                        size="small"
+                        [disabled]="$withdrawing() !== undefined"
+                        (click)="askWithdraw(q.id)"
+                        >Withdraw</ion-button
+                      >
+                    }
+                  </ion-item>
+                  @if (q.withdrawable && $confirmWithdraw() === q.id) {
+                    <ion-item lines="none" class="confirm-withdraw">
+                      <ion-label class="ion-text-wrap">
+                        <p>
+                          {{
+                            q.status === 'pending'
+                              ? 'Withdraw this question? The host will not see it.'
+                              : 'Withdraw this question? Its text and your name are removed from the list.'
+                          }}
+                        </p>
+                      </ion-label>
+                      <ion-buttons slot="end">
+                        <ion-button
+                          fill="clear"
+                          size="small"
+                          [disabled]="$withdrawing() === q.id"
+                          (click)="cancelWithdraw()"
+                          >Keep</ion-button
+                        >
+                        <ion-button
+                          color="danger"
+                          size="small"
+                          [disabled]="$withdrawing() === q.id"
+                          [attr.aria-label]="
+                            $withdrawing() === q.id
+                              ? 'Withdrawing your question'
+                              : 'Yes, withdraw'
+                          "
+                          (click)="withdraw(q)"
+                        >
+                          @if ($withdrawing() === q.id) {
+                            <ion-spinner name="dots" />
+                          } @else {
+                            Yes, withdraw
+                          }
+                        </ion-button>
+                      </ion-buttons>
+                    </ion-item>
+                  }
+                }
+                @if ($withdrawError(); as err) {
+                  <ion-item color="danger" lines="none" role="alert">
+                    <ion-label class="ion-text-wrap">{{ err }}</ion-label>
+                  </ion-item>
+                }
+              </ion-list>
+            </ion-card>
+          }
+
+          <ion-card id="ask">
+            <ion-item-divider color="light">
+              <ion-label><h2>Ask a question</h2></ion-label>
+            </ion-item-divider>
+            @if ($ended()) {
+              <ion-list lines="none">
+                <ion-item>
+                  <ion-label class="ion-text-wrap">
+                    <h3>Questions are closed</h3>
+                    <p>This show has ended.</p>
+                  </ion-label>
+                </ion-item>
+              </ion-list>
+            } @else if (
+              $submissions() === 'paused' || $submissions() === 'closed'
+            ) {
+              <ion-list lines="none">
+                <ion-item>
+                  <ion-label class="ion-text-wrap">
+                    <h3>
+                      {{
+                        $submissions() === 'paused'
+                          ? 'Questions are paused'
+                          : 'Questions are closed'
+                      }}
+                    </h3>
+                    <p>You can still vote for the questions on the list.</p>
+                  </ion-label>
+                </ion-item>
+              </ion-list>
+            } @else {
+              <ion-list lines="full">
+                <ion-item>
+                  <ion-textarea
+                    label="Your question"
+                    labelPlacement="stacked"
+                    [autoGrow]="true"
+                    [rows]="3"
+                    [value]="$text()"
+                    [disabled]="$sending()"
+                    (ionInput)="onText($event)"
+                    placeholder="What do you want to ask?"
+                  />
+                </ion-item>
+                <!-- Counted as the server counts (code points), not with the browser's maxlength (m2). -->
+                <ion-item lines="none" class="counter">
+                  <ion-note
+                    slot="end"
+                    [color]="$textCount() > maxText ? 'danger' : 'medium'"
+                    >{{ $textCount() }} / {{ maxText }}</ion-note
+                  >
+                </ion-item>
+                <ion-item>
+                  <ion-input
+                    label="Your name, shown with the question"
+                    labelPlacement="stacked"
+                    [value]="$name()"
+                    [disabled]="$sending()"
+                    (ionInput)="onName($event)"
+                  />
+                </ion-item>
+                <ion-item lines="none" class="counter">
+                  <ion-note
+                    slot="end"
+                    [color]="$nameCount() > maxName ? 'danger' : 'medium'"
+                    >{{ $nameCount() }} / {{ maxName }}</ion-note
+                  >
+                </ion-item>
+                <ion-item lines="none" disabled="true">
+                  <ion-icon name="videocam-outline" slot="start" />
+                  <ion-label class="ion-text-wrap">
+                    <h3>Video question, up to {{ videoSeconds }} s</h3>
+                    <p>Coming soon</p>
+                  </ion-label>
+                  <ion-badge slot="end" color="medium">Coming</ion-badge>
+                </ion-item>
+                @if ($sendError(); as err) {
+                  <ion-item color="danger" lines="none" role="alert">
+                    <ion-label class="ion-text-wrap">{{ err }}</ion-label>
+                  </ion-item>
+                }
+                @if (!$signedIn()) {
+                  <ion-item lines="none">
+                    <ion-label class="ion-text-wrap">
+                      <ion-note
+                        >You can read the list and type without signing in. We
+                        ask you to sign in when you send; your question is kept
+                        meanwhile.</ion-note
+                      >
+                    </ion-label>
+                  </ion-item>
+                }
+                @if ($sent()) {
+                  <ion-item
+                    color="success"
+                    lines="none"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <ion-label class="ion-text-wrap"
+                      >Sent. The host sees it now; it appears on the list once
+                      approved.</ion-label
+                    >
+                  </ion-item>
+                }
+                <ion-item lines="none">
+                  <ion-label>
+                    <!-- The server's count; the server refuses a fourth (M4). -->
+                    @if ($waitingCount() !== undefined) {
+                      <ion-note
+                        >{{ $waitingCount() }} of {{ maxWaiting }} waiting for
+                        approval</ion-note
+                      >
+                    } @else {
+                      <ion-note
+                        >Up to {{ maxWaiting }} can wait for approval at
+                        once</ion-note
+                      >
+                    }
+                  </ion-label>
+                  <ion-button
+                    slot="end"
+                    [disabled]="$sending() || $problems().length > 0"
+                    [attr.aria-label]="
+                      $sending()
+                        ? 'Sending your question'
+                        : $signedIn()
+                          ? 'Send question'
+                          : 'Sign in and send question'
+                    "
+                    (click)="send()"
+                  >
+                    @if ($sending()) {
+                      <ion-spinner name="dots" />
+                    } @else if ($signedIn()) {
+                      Send question
+                    } @else {
+                      Sign in and send
+                    }
+                  </ion-button>
+                </ion-item>
+              </ion-list>
+            }
+          </ion-card>
+        </aside>
+      </div>
+    }
+  </div>
+</ion-content>
+
+@if (!$notFound() && !$ended()) {
+  <ion-footer class="askbar ion-no-border">
+    <ion-button expand="block" (click)="scrollToAsk()"
+      >Ask a question</ion-button
+    >
+  </ion-footer>
+}
+
+<ng-template #questionRow let-row let-voting="voting">
+  <ion-item>
+    <ion-label class="ion-text-wrap">
+      @if (row.text !== undefined) {
+        <p class="q-text">{{ row.text }}</p>
+        <p>#{{ row.n }}{{ row.name ? ' · ' + row.name : '' }}</p>
+      } @else {
+        <p class="q-text">
+          <ion-text color="medium">Question #{{ row.n }} · updating…</ion-text>
+        </p>
+      }
+    </ion-label>
+    @if (voting && row.text !== undefined) {
+      <ion-button
+        slot="end"
+        class="vote"
+        [fill]="$voted().has(row.id) ? 'solid' : 'outline'"
+        [disabled]="$voted().has(row.id) || $voting() === row.id"
+        [attr.aria-pressed]="$voted().has(row.id)"
+        [attr.aria-label]="
+          ($voted().has(row.id)
+            ? 'Voted. '
+            : 'Vote for question ' + row.n + '. ') +
+          votesOf(row) +
+          ' votes'
+        "
+        (click)="vote(row)"
+      >
+        <ion-icon name="arrow-up" slot="start" />
+        {{ votesOf(row) }}
+      </ion-button>
+    } @else if (row.votes !== undefined) {
+      <ion-note slot="end">↑ {{ row.votes }}</ion-note>
+    }
+  </ion-item>
+</ng-template>

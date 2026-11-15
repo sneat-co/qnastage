@@ -1,0 +1,27 @@
+export { provideAskstage } from './lib/provide-askstage';
+export { askstageRoutes, showCodeMatcher } from './lib/askstage-routing';
+export { SHOW_CODE_PATTERN } from './lib/audience/question-form';
+export {
+  ASKSTAGE_AUDIENCE_SOURCE,
+  ASKSTAGE_AUDIENCE_VIEWER,
+  type AudienceViewer,
+  type AudienceSource,
+  type MyQuestion,
+  type MyQuestionsAnswer,
+  type MyQuestionStatus,
+  type StampDelivery,
+  type SubmitQuestionBody,
+  type SubmitQuestionResult,
+  type VoteBody,
+  type VoteResult,
+  type WithdrawBody,
+  type WithdrawResult,
+} from './lib/audience/audience-source';
+export {
+  type AskstageErrorCode,
+  errorCode,
+  errorText,
+  isTryAgain,
+  tryAgainDelayMs,
+} from './lib/api-errors';
+export * from './lib/board/board-answers';
