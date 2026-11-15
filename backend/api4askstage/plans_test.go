@@ -88,8 +88,8 @@ func unknownCodeSignedIn(e *env) []byte {
 	return goldenOf(e.do(http.MethodGet, PathMyQuestions+"?code=zzzzzz", uidViewerA, ""))
 }
 
-// R5: the five staff routes × {anonymous, signed-in non-member, member,
-// admin, owner}. Only the owner and admins are answered; everyone else gets
+// R5: the five staff routes and the three dating routes × {anonymous,
+// signed-in non-member, member, moderator, host, admin, owner}. Only the owner and admins are answered; everyone else gets
 // the unknown show's 404, byte for byte, and nothing is written.
 func TestPlanningRoutes_WhoMayAct(t *testing.T) {
 	type route struct {
@@ -107,6 +107,15 @@ func TestPlanningRoutes_WhoMayAct(t *testing.T) {
 			return PathPlanningShows + "?spaceID=" + string(spaceID), ""
 		}, 200},
 		{"show_by_code", http.MethodGet, func(_ *env, _, code string) (string, string) { return PathShowByCode + "?code=" + code, "" }, 200},
+		{"set_show_date", http.MethodPost, func(_ *env, id, _ string) (string, string) { return PathSetShowDate, dateBody(id, friSlot) }, 200},
+		{"change_show_date", http.MethodPost, func(e *env, id, _ string) (string, string) {
+			e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+			return PathChangeShowDate, dateBody(id, satSlot)
+		}, 200},
+		{"remove_show_date", http.MethodPost, func(e *env, id, _ string) (string, string) {
+			e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+			return PathRemoveShowDate, refBody(id)
+		}, 200},
 	}
 	for _, r := range routes {
 		for _, id := range []identity{{"anonymous", ""}, {"signed-in non-member", uidOutsider}, {"Space member", uidMember},

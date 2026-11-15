@@ -409,6 +409,10 @@ const (
 	FieldShowsCreated  = "showsCreated"
 	FieldDay           = "day"
 	FieldCount         = "count"
+	// FieldMoves and FieldSweepAt are written by a published show's move
+	// (Sheet 1b, D4): moves.count and sweepAt, never moves itself.
+	FieldMoves   = "moves"
+	FieldSweepAt = "sweepAt"
 )
 
 // Str returns a pointer to s, for a nullable string field.
