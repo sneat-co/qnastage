@@ -168,6 +168,8 @@ table (row 11) leans on "Hides are limited to one a second per person". Owner qu
     none, so it is stored as `null` (the sheet's form for unset values) until T3 sets it.
 11. **The T4c removal of a waiting question** is stored as `rejected` with `decided.action`
     `reject` and `decided.by` the author: the sheet has no status for "withdrawn". Owner question.
+    Answered 2026-11-15 (owner, option "A"): it is now stored as `withdrawn`; earlier ones stay
+    `rejected` (docs/slice3-plan.md, D).
 
 ## Not built in this slice
 

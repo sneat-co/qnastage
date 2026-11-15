@@ -133,7 +133,8 @@ func TestEndShow_Refusals(t *testing.T) {
 }
 
 // After End the steps that read C or S refuse; votes stop once the
-// instance's copy is older than End; the author can still remove (T4c).
+// instance's copy is older than End; the author can still remove (T4c) and
+// a moderator can still hide (T4b, the owner 2026-11-15).
 func TestEndShow_StepsAfterEnd(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
@@ -156,12 +157,11 @@ func TestEndShow_StepsAfterEnd(t *testing.T) {
 			_, err := e.f.SubmitQuestion(ctx, viewer2, SubmitQuestionRequest{Show: testShow, RequestID: "x", Text: "Late?", DisplayName: "V"})
 			return err
 		},
-		"T3":  func() error { _, err := e.f.ApproveQuestion(ctx, modUser, qreq(waiting)); return err },
-		"T4":  func() error { _, err := e.f.RejectQuestion(ctx, modUser, qreq(waiting)); return err },
-		"T4b": func() error { _, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0])); return err },
-		"T5":  func() error { _, err := e.f.PresentQuestion(ctx, hostUser, qreq(ids[0])); return err },
+		"T3": func() error { _, err := e.f.ApproveQuestion(ctx, modUser, qreq(waiting)); return err },
+		"T4": func() error { _, err := e.f.RejectQuestion(ctx, modUser, qreq(waiting)); return err },
+		"T5": func() error { _, err := e.f.PresentQuestion(ctx, hostUser, qreq(ids[0])); return err },
 		"T5 pause": func() error {
-			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
+			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "paused"})
 			return err
 		},
 	} {
@@ -173,6 +173,10 @@ func TestEndShow_StepsAfterEnd(t *testing.T) {
 	e.clock.tick()
 	if _, err := e.f.RemoveOwnQuestion(ctx, Caller{UserID: "u_002"}, qreq(ids[2])); err != nil {
 		t.Fatalf("T4c after End: %v", err)
+	}
+	e.clock.tick()
+	if _, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0])); err != nil {
+		t.Fatalf("T4b after End: %v", err)
 	}
 }
 
@@ -249,7 +253,7 @@ func TestCountUsage_WaitsForEndAnd60Seconds(t *testing.T) {
 	if _, err := e.f.CountUsage(ctx, testShow); err != nil {
 		t.Fatalf("at 60 s: %v", err)
 	}
-	_, err = e.f.CountUsage(ctx, dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "none"})
+	_, err = e.f.CountUsage(ctx, dal4askstage.ShowRef{SpaceID: "space1", ShowID: "none"})
 	wantErr(t, err, ErrShowNotFound)
 	_, err = e.f.CountUsage(ctx, dal4askstage.ShowRef{})
 	wantErr(t, err, ErrBadRequest)

@@ -112,9 +112,21 @@ importers:
       '@sneat/api':
         specifier: 0.27.51
         version: 0.27.51(7d56f2646d73e2167d537d17c95447ff)
+      '@sneat/api-firebase-auth':
+        specifier: 0.27.51
+        version: 0.27.51(1c8a854bf0ca2506a7e1d91fc5f586bf)
       '@sneat/app':
         specifier: 0.27.51
         version: 0.27.51(4c14134cdd55c8c958929fe4bbe21523)
+      '@sneat/app-auth':
+        specifier: 0.27.51
+        version: 0.27.51(428ee4069c6485985dec3437a5e9d882)
+      '@sneat/app-ionic':
+        specifier: 0.27.51
+        version: 0.27.51(@angular/core@22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2))(@angular/platform-browser@22.2.5(@angular/animations@22.2.5(@angular/core@22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2)))(@angular/common@22.2.5(@angular/core@22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2)))(@angular/router@22.2.5(@angular/common@22.2.5(@angular/core@22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2))(@angular/platform-browser@22.2.5(@angular/animations@22.2.5(@angular/core@22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2)))(@angular/common@22.2.5(@angular/core@22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2)))(rxjs@7.8.2))(@ionic/angular@9.0.10(985ba166444e88913ecd24b644752ff2))
+      '@sneat/app-public':
+        specifier: 0.27.51
+        version: 0.27.51(e3a26461177667ee0f00b86c573688a9)
       '@sneat/auth-core':
         specifier: 0.27.51
         version: 0.27.51(0b29b730c0be4648c72567547658e077)

@@ -3,8 +3,12 @@
 // Flow map:
 //   stream shows askstage.tv/{code} ──▶ this page
 //   home page ("Join a show", code form) ──Open the show──▶ this page
-//   this page ──Sign in / Vote while signed out──▶ /login#/{code} ──▶ back here
+//   this page ──Vote while signed out──▶ /login#/{code} ──▶ back here
+//   this page ──Send question while signed out──▶ draft kept in the tab
+//     (sessionStorage) ──▶ /login#/{code} ──▶ back here: the same submit
+//     continues with the same request ID (owner, 2026-11-15; review N1)
 //   this page ──Send question──▶ stays; "Your questions" shows the server's status
+//   this page ──Withdraw (own question)──▶ stays; the row reads "Withdrawn"
 //   this page (unknown code or no connection) ──Enter another code──▶ home page
 
 import {
@@ -50,14 +54,18 @@ import {
   WAITING_QUESTIONS_PER_PERSON,
 } from '../board/board-answers';
 import type { BoardRow } from '../board/board-sync';
+import { errorText, isTryAgain, tryAgainDelayMs } from '../api-errors';
 import { AudienceBoardService } from './audience-board.service';
 import { audienceSections, votable } from './audience-sections';
 import {
   ASKSTAGE_AUDIENCE_SOURCE,
   ASKSTAGE_AUDIENCE_VIEWER,
+  type MyQuestionStatus,
 } from './audience-source';
 import {
+  afterWithdraw,
   type HeldMyQuestions,
+  type MyQuestionRow,
   myQuestionRows,
   waitingCount,
 } from './my-questions';
@@ -77,13 +85,16 @@ import {
   preShowOf,
 } from '../preshow/preshow-source';
 import {
+  clearPendingSubmit,
+  loadPendingSubmit,
+  savePendingSubmit,
+} from './pending-submit';
+import {
   charCount,
-  isTryAgain,
   newRequestID,
   questionProblems,
   type Submission,
   submissionFor,
-  tryAgainDelayMs,
 } from './question-form';
 
 /** "Your questions" is read again at most this often after the board moves (it moves on approve and hide). */
@@ -163,6 +174,14 @@ export class AudiencePageComponent implements OnDestroy {
   private mineTimer?: ReturnType<typeof setTimeout>;
   private mineDueAt = 0;
   private mineAsking = false;
+  /** A read was asked for while one was in flight: it follows at once (no 30 s lag after a hide). */
+  private mineAgain = false;
+  /** Own questions this page withdrew, labelled by what the author did (N3). */
+  private readonly $withdrawnHere = signal<ReadonlySet<string>>(new Set());
+  /** The own question whose withdrawal waits for "Yes, withdraw". */
+  protected readonly $confirmWithdraw = signal<string | undefined>(undefined);
+  protected readonly $withdrawing = signal<string | undefined>(undefined);
+  protected readonly $withdrawError = signal<string | undefined>(undefined);
   /** Votes this visitor made: a vote cannot be taken back (decision 4). A session hint only. */
   protected readonly $voted = signal<ReadonlySet<string>>(new Set());
   protected readonly $voting = signal<string | undefined>(undefined);
@@ -264,7 +283,11 @@ export class AudiencePageComponent implements OnDestroy {
 
   /** "Your questions", from the server only; text only while pending and fresh (B1). */
   protected readonly $mine = computed(() =>
-    myQuestionRows(this.$mineHeld(), this.$view()?.removed ?? 0),
+    myQuestionRows(
+      this.$mineHeld(),
+      this.$view()?.removed ?? 0,
+      this.$withdrawnHere(),
+    ),
   );
   protected readonly $waitingCount = computed(() =>
     waitingCount(this.$mineHeld()),
@@ -318,6 +341,8 @@ export class AudiencePageComponent implements OnDestroy {
           this.askMine(0);
           this.continueAfterSignIn();
         }
+        // A question typed before the sign-in continues now (N1).
+        this.resumePending();
       });
     });
     effect(() => {
@@ -355,7 +380,11 @@ export class AudiencePageComponent implements OnDestroy {
   private resetPrivate(newShow: boolean): void {
     if (this.mineTimer) clearTimeout(this.mineTimer);
     this.mineTimer = undefined;
+    this.mineAgain = false;
     this.$mineHeld.set(undefined);
+    this.$withdrawnHere.set(new Set());
+    this.$confirmWithdraw.set(undefined);
+    this.$withdrawError.set(undefined);
     this.$voted.set(new Set());
     this.$voteError.set(undefined);
     this.$sendError.set(undefined);
@@ -372,8 +401,9 @@ export class AudiencePageComponent implements OnDestroy {
   }
 
   /**
-   * After the sign-in round trip: a Submit pressed while signed out continues
-   * with the SAME request ID, and a Subscribe tap completes (owner, 06:09Z, 06:10Z).
+   * After the sign-in round trip: the typed draft comes back and a Subscribe
+   * tap completes (owner, 06:09Z, 06:10Z). A Submit pressed while signed out
+   * continues in resumePending(), with the SAME request ID (review N1).
    */
   private continueAfterSignIn(): void {
     const code = this.code();
@@ -381,14 +411,6 @@ export class AudiencePageComponent implements OnDestroy {
     if (d) {
       this.$text.set(d.text);
       this.$name.set(d.name);
-      if (d.requestID) {
-        this.submission = {
-          requestID: d.requestID,
-          text: d.text.trim(),
-          displayName: d.name.trim(),
-        };
-        void this.send();
-      }
     }
     const intent = this.drafts.subscribeIntent(code);
     if (intent) void this.setSubscribed(true, intent.requestID);
@@ -458,7 +480,10 @@ export class AudiencePageComponent implements OnDestroy {
   }
 
   private async readMine(): Promise<void> {
-    if (this.mineAsking) return;
+    if (this.mineAsking) {
+      this.mineAgain = true;
+      return;
+    }
     const code = this.code();
     const user = this.$userID();
     const askedAtRemoved = this.$view()?.removed ?? 0;
@@ -474,7 +499,27 @@ export class AudiencePageComponent implements OnDestroy {
     } finally {
       this.mineAsking = false;
     }
-    if (this.$waitingCount()) this.askMine(MINE_WHILE_WAITING_MS);
+    if (this.mineAgain) {
+      this.mineAgain = false;
+      this.askMine(0);
+    } else if (this.$waitingCount()) this.askMine(MINE_WHILE_WAITING_MS);
+  }
+
+  /**
+   * The draft kept for this show before a sign-in (N1): back in the composer,
+   * with its request ID. Signed in, the same submit continues at once.
+   */
+  private resumePending(): void {
+    const p = loadPendingSubmit(this.code());
+    if (!p) return;
+    this.$text.set(p.text);
+    this.$name.set(p.displayName);
+    this.submission = {
+      requestID: p.requestID,
+      text: p.text,
+      displayName: p.displayName,
+    };
+    if (this.$userID()) void this.send();
   }
 
   protected scrollToAsk(): void {
@@ -518,10 +563,8 @@ export class AudiencePageComponent implements OnDestroy {
 
   protected async send(): Promise<void> {
     if (this.$sending() || this.$problems().length) return;
-    this.$sending.set(true);
-    this.$sendError.set(undefined);
-    this.$sent.set(false);
-    // The same question keeps its request ID on every retry (M5).
+    // The same question keeps its request ID on every retry (M5), and across
+    // the sign-in (N1).
     const sub = submissionFor(
       this.submission,
       this.$text().trim(),
@@ -529,14 +572,21 @@ export class AudiencePageComponent implements OnDestroy {
     );
     this.submission = sub;
     const code = this.code();
-    if (!this.$signedIn() && !this.$anonymousOK()) {
-      // Sign-in at submit (owner, 06:09Z): keep the draft with this request
-      // ID, sign in, and the submit continues on return with the same ID.
+    if (!this.$userID() && !this.$anonymousOK()) {
+      // Sign-in at submit (owner, 06:09Z; review N1): the draft and its
+      // request ID wait in the tab (the sign-in may reload the page), and the
+      // same submit continues on return.
       this.keepDraft(sub.requestID);
-      this.$sending.set(false);
+      if (!savePendingSubmit({ code, ...sub }))
+        console.warn('AskStage: the draft could not be kept for the sign-in');
       this.signIn();
       return;
     }
+    this.$sending.set(true);
+    this.$sendError.set(undefined);
+    this.$sent.set(false);
+    // Any attempt takes over the kept submit; it stays in memory.
+    clearPendingSubmit();
     try {
       for (let attempt = 0; ; attempt++) {
         try {
@@ -554,7 +604,7 @@ export class AudiencePageComponent implements OnDestroy {
             this.destroyed
           )
             throw err;
-          await new Promise((r) => setTimeout(r, tryAgainDelayMs()));
+          await new Promise((r) => setTimeout(r, tryAgainDelayMs(err)));
         }
       }
       if (code !== this.code()) return;
@@ -597,7 +647,7 @@ export class AudiencePageComponent implements OnDestroy {
             this.destroyed
           )
             throw err;
-          await new Promise((r) => setTimeout(r, tryAgainDelayMs()));
+          await new Promise((r) => setTimeout(r, tryAgainDelayMs(err)));
         }
       }
       if (code === this.code())
@@ -615,14 +665,63 @@ export class AudiencePageComponent implements OnDestroy {
     }
   }
 
+  /** First step of a withdrawal: the row asks "Withdraw this question?". */
+  protected askWithdraw(id: string): void {
+    this.$withdrawError.set(undefined);
+    this.$confirmWithdraw.set(id);
+  }
+
+  protected cancelWithdraw(): void {
+    this.$confirmWithdraw.set(undefined);
+  }
+
+  /** The author withdraws their own question (T4c, withdraw_question; N3). */
+  protected async withdraw(q: MyQuestionRow): Promise<void> {
+    if (this.$withdrawing() || !q.withdrawable) return;
+    this.$withdrawing.set(q.id);
+    this.$withdrawError.set(undefined);
+    const code = this.code();
+    const user = this.$userID();
+    try {
+      let status: MyQuestionStatus = q.status;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          ({ status } = await this.source.withdrawQuestion({
+            code,
+            questionID: q.id,
+          }));
+          break;
+        } catch (err) {
+          if (
+            attempt >= TRY_AGAIN_REPEATS ||
+            !isTryAgain(err) ||
+            this.destroyed
+          )
+            throw err;
+          await new Promise((r) => setTimeout(r, tryAgainDelayMs(err)));
+        }
+      }
+      if (code !== this.code() || user !== this.$userID()) return;
+      this.$withdrawnHere.update((s) => new Set([...s, q.id]));
+      this.$mineHeld.update((h) => afterWithdraw(h, q.id, status));
+      this.$confirmWithdraw.set(undefined);
+      this.askMine(0);
+    } catch (err) {
+      if (code === this.code())
+        this.$withdrawError.set(
+          errorText(
+            err,
+            'We could not confirm the withdrawal. Try again: it is done once.',
+          ),
+        );
+    } finally {
+      this.$withdrawing.set(undefined);
+    }
+  }
+
   protected votesOf(row: BoardRow): number {
     // Counts come from the cached `live` answer (about 15 s behind); the
     // visitor's own vote shows as the pressed button meanwhile.
     return row.votes ?? 0;
   }
-}
-
-function errorText(err: unknown, fallback: string): string {
-  const msg = (err as { error?: { message?: string } })?.error?.message;
-  return typeof msg === 'string' && msg ? msg : fallback;
 }

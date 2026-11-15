@@ -34,14 +34,13 @@ func (f *Facade) EndShow(ctx context.Context, caller Caller, show dal4askstage.S
 	if err := validateShow(show); err != nil {
 		return nil, err
 	}
-	if err := f.authorize(ctx, show, caller, levelHost); err != nil {
+	call, err := f.newStaffCall(ctx, show, caller, levelHost)
+	if err != nil {
 		return nil, err
 	}
-	var adm admission // the limit admits this call once, not each attempt
 	var result *dbo4askstage.ShowDbo
-	callCtx := ctx // the role is checked with the call's context, not the transaction's
-	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if err := f.recheck(callCtx, &adm, show, caller, levelHost); err != nil {
+	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := call.recheck(); err != nil {
 			return err
 		}
 		s := new(dbo4askstage.ShowDbo)
@@ -72,7 +71,7 @@ func (f *Facade) EndShow(ctx context.Context, caller Caller, show dal4askstage.S
 		if err != nil {
 			return err
 		}
-		if err := f.admit(&adm, caller.UserID, "end:"+string(show.SpaceID)+"/"+show.HappeningID); err != nil {
+		if err := call.admit(actionToken(show, "end")); err != nil {
 			return err
 		}
 		now := f.clock()

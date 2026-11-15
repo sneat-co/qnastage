@@ -2,12 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   charCount,
-  isTryAgain,
   newRequestID,
   questionProblems,
   SHOW_CODE_PATTERN,
   submissionFor,
-  tryAgainDelayMs,
 } from './question-form';
 
 describe('question limits (decision 4)', () => {
@@ -41,18 +39,6 @@ describe('M5: one request ID per question across retries', () => {
     expect(submissionFor(first, 'q', 'Ann', id)).toBe(first);
     expect(submissionFor(first, 'q2', 'Ann', id).requestID).toBe('id2');
     expect(submissionFor(first, 'q', 'Bo', id).requestID).toBe('id3');
-  });
-});
-
-describe('m8: automatic "try again"', () => {
-  it('repeats only a 429 or 503, after 1 to 3 s', () => {
-    expect(isTryAgain({ status: 503 })).toBe(true);
-    expect(isTryAgain({ status: 429 })).toBe(true);
-    expect(isTryAgain({ status: 409 })).toBe(false);
-    expect(isTryAgain(new Error('x'))).toBe(false);
-    expect(isTryAgain(undefined)).toBe(false);
-    expect(tryAgainDelayMs(() => 0)).toBe(1000);
-    expect(tryAgainDelayMs(() => 0.9999)).toBe(2999);
   });
 });
 

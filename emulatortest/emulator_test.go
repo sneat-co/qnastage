@@ -14,11 +14,13 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,8 +47,14 @@ var (
 	host      = facade4askstage.Caller{UserID: "u_host", SpaceID: "space1", SpaceRoles: []string{facade4askstage.SpaceRoleOwner}}
 )
 
-func show(h string) dal4askstage.ShowRef {
-	return dal4askstage.ShowRef{SpaceID: "space1", HappeningID: h}
+// createReq is the owner's create request rid in space1.
+func createReq(rid string) facade4askstage.CreateShowRequest {
+	return facade4askstage.CreateShowRequest{SpaceID: "space1", RequestID: rid, Title: "Studio Q&A", Counters: 10, CallerSeconds: 120}
+}
+
+// showOf is the show the owner's request rid makes in space1.
+func showOf(rid string) dal4askstage.ShowRef {
+	return dal4askstage.ShowRef{SpaceID: "space1", ShowID: facade4askstage.ShowIDFor("space1", organiser.UserID, rid)}
 }
 
 // emulatorDB connects to the local emulator and empties it first.
@@ -95,6 +103,25 @@ func (roles) ParticipantRoles(context.Context, coretypes.SpaceID, string, string
 	return nil, nil
 }
 
+// spaceRoles is the host's Space roles port. It answers the roles the
+// callers above carry (owner of space1 for u_org, u_mod and u_host), and
+// u_adm is an admin. Once the port is wired, the facade asks it instead of
+// a caller's own roles.
+type spaceRoles struct{}
+
+func (spaceRoles) SpaceRoles(_ context.Context, userID string, spaceID coretypes.SpaceID) ([]string, error) {
+	if spaceID != "space1" {
+		return nil, nil
+	}
+	switch userID {
+	case organiser.UserID, moderator.UserID, host.UserID:
+		return []string{facade4askstage.SpaceRoleOwner}, nil
+	case "u_adm":
+		return []string{facade4askstage.SpaceRoleAdmin}, nil
+	}
+	return nil, nil
+}
+
 type happenings struct{}
 
 func (happenings) HappeningBrief(_ context.Context, _ coretypes.SpaceID, id string) (*calendariusmodels.HappeningBrief, error) {
@@ -102,7 +129,7 @@ func (happenings) HappeningBrief(_ context.Context, _ coretypes.SpaceID, id stri
 }
 
 func newFacade(db dal.DB, c *clock, random io.Reader) *facade4askstage.Facade {
-	return facade4askstage.NewFacade(db, facade4askstage.Options{Now: c.now, Random: random, Roles: roles{}, Happenings: happenings{}})
+	return facade4askstage.NewFacade(db, facade4askstage.Options{Now: c.now, Random: random, Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}})
 }
 
 func start() *clock { return &clock{t: time.Date(2026, 11, 20, 18, 0, 0, 0, time.UTC)} }
@@ -148,22 +175,25 @@ func read[T any](t *testing.T, db dal.DB, key *record.Key) *T {
 func fixed(b byte, n int) []byte { return bytes.Repeat([]byte{b}, n) }
 
 // A transactional insert is only queued; on Firestore the clash surfaces
-// when the transaction commits, not from the insert. It must come out as
-// "already exists", and T0 must retry with a new code and stamp ID.
-func TestCreateShow_ClashInsideTheTransactionRetries(t *testing.T) {
+// when the transaction commits, not from the insert. A code already claimed
+// is seen by T0's read of its claim, so T0 draws again in the same
+// transaction. A stamp ID already taken surfaces at prepareForPublish's
+// commit as "already exists", and the step retries with a new stamp ID.
+func TestCreateShow_ClashesDrawAgain(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name   string
-		second []byte // the second show's first code bytes, then its first stamp ID bytes
+		second []byte // the second show's first code bytes, then its stamp ID bytes
+		// stampRetry: prepareForPublish's first commit clashes.
+		stampRetry bool
 	}{
-		{"the code", append(fixed(0, 6), fixed(1, 20)...)},
-		{"the stamp ID", append(fixed(1, 6), fixed(0, 20)...)},
+		{"the code", append(fixed(0, 6), fixed(1, 26)...), false},
+		{"the stamp ID", append(fixed(1, 6), fixed(0, 20)...), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db := emulatorDB(t)
 			c := start()
-			first, err := newFacade(db, c, bytes.NewReader(fixed(0, 26))).CreateShow(ctx, organiser,
-				facade4askstage.CreateShowRequest{Show: show("hpA"), Counters: 10, CallerSeconds: 120})
+			firstRef, first, err := newFacade(db, c, bytes.NewReader(fixed(0, 26))).CreateShowForTests(ctx, organiser, createReq("rq-emulator-clash-a"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -174,13 +204,17 @@ func TestCreateShow_ClashInsideTheTransactionRetries(t *testing.T) {
 
 			c.tick()
 			rec := &recordingDB{DB: db}
-			second, err := newFacade(rec, c, io.MultiReader(bytes.NewReader(tc.second), rand.Reader)).CreateShow(ctx, organiser,
-				facade4askstage.CreateShowRequest{Show: show("hpB"), Counters: 10, CallerSeconds: 120})
+			secondRef, second, err := newFacade(rec, c, io.MultiReader(bytes.NewReader(tc.second), rand.Reader)).CreateShowForTests(ctx, organiser, createReq("rq-emulator-clash-b"))
 			if err != nil {
 				t.Fatalf("the second show: %v", err)
 			}
-			if len(rec.txErrs) != 2 || !record.IsAlreadyExists(rec.txErrs[0]) || rec.txErrs[1] != nil {
-				t.Fatalf("transactions ended with %v; want already exists, then success", rec.txErrs)
+			want := 2 // T0, then prepareForPublish
+			if tc.stampRetry {
+				want = 3
+			}
+			if len(rec.txErrs) != want || rec.txErrs[0] != nil || rec.txErrs[want-1] != nil ||
+				(tc.stampRetry && !record.IsAlreadyExists(rec.txErrs[1])) {
+				t.Fatalf("transactions ended with %v", rec.txErrs)
 			}
 			for i, err := range rec.insertErrs {
 				if err != nil {
@@ -191,10 +225,10 @@ func TestCreateShow_ClashInsideTheTransactionRetries(t *testing.T) {
 				t.Fatalf("second show code %q stamp %q: no new draw", second.Code, second.StampID)
 			}
 			reader := newFacade(db, c, rand.Reader) // a fresh code memory
-			if got, err := reader.ResolveCode(ctx, first.Code); err != nil || got != show("hpA") {
+			if got, err := reader.ResolveCode(ctx, first.Code); err != nil || got != firstRef {
 				t.Fatalf("the first code resolves to %+v, %v", got, err)
 			}
-			if got, err := reader.ResolveCode(ctx, second.Code); err != nil || got != show("hpB") {
+			if got, err := reader.ResolveCode(ctx, second.Code); err != nil || got != secondRef {
 				t.Fatalf("the second code resolves to %+v, %v", got, err)
 			}
 			stampAfter := read[dbo4askstage.StampDbo](t, db, dal4askstage.NewStampKey(first.StampID))
@@ -218,16 +252,17 @@ func seededReader() io.Reader {
 // scenario runs one show through every step that writes a map field path:
 // submits (pending.q, mine.q), approvals with a page rollover
 // (pageChangedAt.0), rejects, votes (votes.q, counts.q, total), a hide on
-// the closed page and in open (statusOf.q), present, a removal, End and the
-// count (its keys-only queries). It returns every record's JSON.
+// the closed page and in open (statusOf.q), present, present over the one on
+// air, hide on air, pause and reopen, removals (a waiting one deletes
+// pending.q and sets mine.q in one update), End and the count (its keys-only
+// queries). It returns every record's JSON.
 func scenario(t *testing.T, db dal.DB) map[string]string {
 	t.Helper()
 	ctx := context.Background()
 	c := start()
 	f := newFacade(db, c, seededReader())
-	sh := show("hpS")
 	c.tick()
-	created, err := f.CreateShow(ctx, organiser, facade4askstage.CreateShowRequest{Show: sh, Counters: 10, CallerSeconds: 120})
+	sh, created, err := f.CreateShowForTests(ctx, organiser, createReq("rq-emulator-scenario"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +320,21 @@ func scenario(t *testing.T, db dal.DB) map[string]string {
 	hide := func(q facade4askstage.QuestionRequest) error { _, err := f.HideQuestion(ctx, moderator, q); return err }
 	step("hide on the closed page", hide, ids[5])
 	step("hide in open", hide, a2)
-	step("present", func(q facade4askstage.QuestionRequest) error { _, err := f.PresentQuestion(ctx, host, q); return err }, ids[10])
+	present := func(q facade4askstage.QuestionRequest) error { _, err := f.PresentQuestion(ctx, host, q); return err }
+	step("present", present, ids[10])
+	// Slice 3: presenting over the one on air (two question records and
+	// statusOf.X and statusOf.Y in one transaction), hiding the one on air
+	// (C.current and O.current cleared to null with C.rev), pause and reopen.
+	step("present over the one on air", present, ids[11])
+	step("hide the one on air", hide, ids[11])
+	step("present again", present, ids[12])
+	for _, state := range []string{dbo4askstage.SubmissionsPaused, dbo4askstage.SubmissionsOpen} {
+		c.tick()
+		rev := read[dbo4askstage.ControlsDbo](t, db, dal4askstage.NewControlsKey(sh)).Rev // slice 4: from the revision the host saw
+		if _, err := f.SetSubmissions(ctx, host, facade4askstage.SetSubmissionsRequest{Show: sh, Rev: rev, Submissions: state}); err != nil {
+			t.Fatalf("submissions %s: %v", state, err)
+		}
+	}
 	step("remove a waiting question", func(q facade4askstage.QuestionRequest) error {
 		_, err := f.RemoveOwnQuestion(ctx, facade4askstage.Caller{UserID: "u_a"}, q)
 		return err
@@ -370,11 +419,85 @@ func TestFieldPathUpdatesMatchTheInMemoryDatabase(t *testing.T) {
 	// The scenario reached the count on the emulator: its keys-only queries
 	// ran there.
 	var counted dbo4askstage.ShowDbo
-	if err := json.Unmarshal([]byte(onEmulator[dal4askstage.NewShowKey(show("hpS")).String()]), &counted); err != nil {
+	if err := json.Unmarshal([]byte(onEmulator[dal4askstage.NewShowKey(showOf("rq-emulator-scenario")).String()]), &counted); err != nil {
 		t.Fatal(err)
 	}
 	want := dbo4askstage.ShowUsage{Questions: 104, Approved: 102, Votes: 4, CallIns: 0, Participants: 104}
 	if counted.Usage == nil || *counted.Usage != want {
 		t.Fatalf("usage on the emulator = %+v, want %+v", counted.Usage, want)
 	}
+}
+
+// Two creates at once, by the owner and an admin through two facades (two
+// server instances), for the last slot of a limit: on Firestore the space
+// record both read and write serialises them, so one passes and the other
+// is refused, and the counter moves once.
+func TestCreateShow_LimitsHoldWhenTwoRace(t *testing.T) {
+	ctx := context.Background()
+	race := func(t *testing.T, db dal.DB, c *clock, want error) {
+		t.Helper()
+		admin := facade4askstage.Caller{UserID: "u_adm"}
+		reqs := []facade4askstage.CreateShowRequest{createReq("rq-emulator-race-a"), createReq("rq-emulator-race-b")}
+		callers := []facade4askstage.Caller{organiser, admin}
+		errs := make([]error, 2)
+		var wg sync.WaitGroup
+		for i := range 2 {
+			f := newFacade(db, c, rand.Reader)
+			wg.Go(func() { _, _, errs[i] = f.CreateShow(ctx, callers[i], reqs[i]) })
+		}
+		wg.Wait()
+		ok, refused := 0, 0
+		for _, err := range errs {
+			switch {
+			case err == nil:
+				ok++
+			case errors.Is(err, want):
+				refused++
+			}
+		}
+		if ok != 1 || refused != 1 {
+			t.Fatalf("results %v: want one success and one %v", errs, want)
+		}
+	}
+	counter := func(t *testing.T, db dal.DB) dbo4askstage.ShowsCreated {
+		t.Helper()
+		return *read[dbo4askstage.SpaceDbo](t, db, dal4askstage.NewSpaceRecordKey("space1")).ShowsCreated
+	}
+	t.Run("the 20th not started", func(t *testing.T) {
+		db := emulatorDB(t)
+		c := start()
+		f := newFacade(db, c, rand.Reader)
+		for n := range 19 {
+			c.tick()
+			if _, _, err := f.CreateShow(ctx, organiser, createReq(fmt.Sprintf("rq-emulator-limit-%04d", n))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.tick()
+		race(t, db, c, facade4askstage.ErrNotStartedLimit)
+		if got := counter(t, db); got.Count != 20 {
+			t.Fatalf("counter = %+v, want 20", got)
+		}
+	})
+	t.Run("the 50th of the day", func(t *testing.T) {
+		db := emulatorDB(t)
+		c := start()
+		f := newFacade(db, c, rand.Reader)
+		for n := range 49 {
+			c.tick()
+			p, _, err := f.CreateShow(ctx, organiser, createReq(fmt.Sprintf("rq-emulator-limit-%04d", n)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.tick()
+			if err := f.DeleteShow(ctx, organiser, facade4askstage.ShowRequest{SpaceID: p.SpaceID, ShowID: p.ID}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.tick()
+		race(t, db, c, facade4askstage.ErrPerDayLimit)
+		if got := counter(t, db); got != (dbo4askstage.ShowsCreated{Day: "2026-11-20", Count: 50}) {
+			t.Fatalf("counter = %+v, want 50 on 2026-11-20", got)
+		}
+	})
 }

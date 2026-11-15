@@ -22,8 +22,8 @@ func labelsOf(o *dbo4askstage.OpenDbo) Labels {
 	return Labels{V: o.V, RemovedAt: o.RemovedAt}
 }
 
-// LiveHeader is the show header of the live answer. Title and start are the
-// happening's (Calendarius), outside the version.
+// LiveHeader is the show header of the live answer: the show's title (Sheet
+// 1a, M-4) and its calendar entry's start (Calendarius), outside the version.
 type LiveHeader struct {
 	Title string    `json:"title,omitempty"`
 	Start time.Time `json:"start,omitzero"`
@@ -58,9 +58,10 @@ type LiveAnswer struct {
 // on the key scan (docs/slice2-plan.md).
 //
 // Not built: the per-instance build periods and the 60 s fallback (the
-// HTTP layer's, docs/slice2-plan.md). The happening's header is read through
-// the Happenings port, outside the transaction (an accepted choice,
-// docs/slice1-plan.md); a happening the port does not find leaves it blank.
+// HTTP layer's, docs/slice2-plan.md). The start is read through the
+// Happenings port with the show ID (the calendar entry's ID, Sheet 1a F11),
+// outside the transaction (an accepted choice, docs/slice1-plan.md); an entry
+// the port does not find leaves it blank.
 func (f *Facade) Live(ctx context.Context, show dal4askstage.ShowRef) (*LiveAnswer, error) {
 	if err := validateShow(show); err != nil {
 		return nil, err
@@ -76,12 +77,12 @@ func (f *Facade) Live(ctx context.Context, show dal4askstage.ShowRef) (*LiveAnsw
 		f.startCount(show, true)
 	}
 	if f.happenings != nil {
-		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.HappeningID)
+		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.ShowID)
 		if err != nil {
 			return nil, err
 		}
 		if brief != nil {
-			answer.Header.Title, answer.Header.Start = brief.Title, brief.Start
+			answer.Header.Start = brief.Start
 		}
 	}
 	answer.PollSeconds = pollSeconds(answer.State, s.Settings.Counters, answer.Header.Start, answer.AsOf)
@@ -120,7 +121,7 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 		return nil, nil, err
 	}
 	answer.Labels = labelsOf(o)
-	answer.Header.Code = s.Code
+	answer.Header.Code, answer.Header.Title = s.Code, s.Title
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(b.Current), b.Mode, s.StampID
 	return answer, s, nil
 }

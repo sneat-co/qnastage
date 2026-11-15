@@ -282,7 +282,7 @@ func (f *Facade) Vote(ctx context.Context, caller Caller, req VoteRequest) (*Vot
 			result.AlreadyVoted = true
 			return nil
 		}
-		if err := f.admit(&adm, caller.UserID, "vote:"+req.QuestionID); err != nil {
+		if err := f.admit(&adm, caller.UserID, actionToken(req.Show, "vote", req.QuestionID)); err != nil {
 			return err
 		}
 		n, err := f.randomInt(state.counters)
