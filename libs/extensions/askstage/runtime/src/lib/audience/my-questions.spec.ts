@@ -64,6 +64,25 @@ describe('B1: own questions come from the server only', () => {
 });
 
 describe('N3: withdrawn, by the server and by this page', () => {
+  it('server withdrawn reads "Withdrawn"; server rejected reads the neutral declined label', () => {
+    const rows = myQuestionRows(
+      {
+        askedAtRemoved: 0,
+        answer: {
+          questions: [
+            { id: 'w', status: 'withdrawn' },
+            { id: 'r', status: 'rejected' },
+          ],
+        },
+      },
+      0,
+    );
+    expect(rows.map((r) => [r.id, r.label])).toEqual([
+      ['w', 'Withdrawn'],
+      ['r', 'Not picked for this show'],
+    ]);
+  });
+
   it('my_questions_withdrawn.json: withdrawn reads "Withdrawn", hidden "Not picked", no text', () => {
     const rows = myQuestionRows(
       {
@@ -93,8 +112,8 @@ describe('N3: withdrawn, by the server and by this page', () => {
       ['a', 'Withdrawn', undefined, false],
       ['b', 'Removed at your request', undefined, false],
       ['c', 'Not picked for this show', undefined, false],
-      // Before #15 a withdrawn waiting question read `rejected`.
-      ['d', 'Withdrawn', undefined, false],
+      // `rejected` always means a moderator declined it: never "Withdrawn".
+      ['d', 'Not picked for this show', undefined, false],
       ['e', 'Withdrawn', undefined, false],
       ['f', 'Removed at your request', undefined, false],
       ['g', 'Removed at your request', undefined, false],
