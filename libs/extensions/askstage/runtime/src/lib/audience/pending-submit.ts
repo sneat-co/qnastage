@@ -89,8 +89,11 @@ export function clearPendingSubmit(
  * dropped.
  */
 export const SIGN_IN_FOR_KEY = 'askstage.signInFor';
-/** How long a sign-in started from an action may take. */
-export const SIGN_IN_FOR_MAX_MS = 10 * 60_000;
+/**
+ * How long a sign-in started from an action may take (round 4: 5 minutes;
+ * missing it costs only a tap on Send, because the text stays a draft).
+ */
+export const SIGN_IN_FOR_MAX_MS = 5 * 60_000;
 
 export type SignInAction = 'submit' | 'subscribe';
 
@@ -117,31 +120,40 @@ export function noteSignInFor(
 }
 
 /**
- * The action that started the sign-in for show `code`, if it is recent;
- * the note is used up either way, so it can run only once.
+ * The note left by the action that started a sign-in, if it is recent; the
+ * note is used up either way, so it can run only once.
  */
-export function takeSignInFor(
-  code: string,
+export function takeAnySignInFor(
   storage: StorageLike | undefined = tabStorage(),
   now: number = Date.now(),
-): SignInAction | undefined {
+): { readonly code: string; readonly action: SignInAction } | undefined {
   try {
     const raw = storage?.getItem(SIGN_IN_FOR_KEY);
     if (!raw) return undefined;
     storage?.removeItem(SIGN_IN_FOR_KEY);
     const n = JSON.parse(raw) as Partial<SignInFor>;
     if (
-      n?.code !== code ||
+      typeof n?.code !== 'string' ||
       (n.action !== 'submit' && n.action !== 'subscribe') ||
       typeof n.at !== 'number' ||
       now - n.at < 0 ||
       now - n.at > SIGN_IN_FOR_MAX_MS
     )
       return undefined;
-    return n.action;
+    return { code: n.code, action: n.action };
   } catch {
     return undefined;
   }
+}
+
+/** The same, for show `code` only (the note is used up either way). */
+export function takeSignInFor(
+  code: string,
+  storage: StorageLike | undefined = tabStorage(),
+  now: number = Date.now(),
+): SignInAction | undefined {
+  const n = takeAnySignInFor(storage, now);
+  return n?.code === code ? n.action : undefined;
 }
 
 export function clearSignInFor(

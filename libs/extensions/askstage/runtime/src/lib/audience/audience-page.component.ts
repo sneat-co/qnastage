@@ -88,12 +88,12 @@ import {
 import {
   clearPendingSubmit,
   loadPendingSubmit,
+  clearSignInFor,
   noteSignInFor,
   savePendingSubmit,
   type SignInAction,
-  takeSignInFor,
 } from './pending-submit';
-import { forgetViewerDrafts } from './viewer-drafts';
+import { AskstageSignInWatch, forgetViewerDrafts } from './viewer-drafts';
 import {
   charCount,
   newRequestID,
@@ -158,6 +158,7 @@ export class AudiencePageComponent implements OnDestroy {
   private readonly viewer = inject(ASKSTAGE_AUDIENCE_VIEWER);
   private readonly preShowSource = inject(ASKSTAGE_PRESHOW_SOURCE);
   /** The draft and a Subscribe tap survive the sign-in round trip (memory + this tab). */
+  private readonly signInWatch = inject(AskstageSignInWatch);
   private readonly drafts = inject(ASKSTAGE_TAB_DRAFTS);
 
   protected readonly maxText = QUESTION_TEXT_MAX_CHARS;
@@ -364,7 +365,8 @@ export class AudiencePageComponent implements OnDestroy {
         const kept = this.drafts.draft(this.code(), user);
         if (!user || kept?.uid === user) this.restoreSubmission(kept);
         // Which action, if any, started this sign-in here (round 3, item 4).
-        const started = user ? takeSignInFor(this.code()) : undefined;
+        // Taken app-wide at the moment of the sign-in (round 4, item 2).
+        const started = user ? this.signInWatch.claim(this.code()) : undefined;
         if (user) {
           this.askMine(0);
           this.continueAfterSignIn(user, started);
@@ -513,10 +515,11 @@ export class AudiencePageComponent implements OnDestroy {
         }) && noteSignInFor(this.code(), 'subscribe');
       if (!kept) {
         this.drafts.saveSubscribeIntent(this.code(), undefined);
+        clearSignInFor();
         this.$subscribeError.set(SUBSCRIBE_NOT_KEPT_TEXT);
         return;
       }
-      this.signIn();
+      this.signIn('subscribe');
       return;
     }
     void this.setSubscribed(!this.$subscribed(), newRequestID());
@@ -626,7 +629,13 @@ export class AudiencePageComponent implements OnDestroy {
     void field?.setFocus?.();
   }
 
-  protected signIn(): void {
+  /**
+   * Opens the sign-in. Only Submit and Subscribe pass `from` (after noting
+   * themselves); any other sign-in (the header button, Vote) clears a note
+   * left earlier, so nothing kept runs after it (round 4, item 1).
+   */
+  protected signIn(from?: SignInAction): void {
+    if (!from) clearSignInFor();
     this.router
       .navigateByUrl(loginRedirectPath(this.router.url))
       .catch(console.error);
@@ -647,6 +656,19 @@ export class AudiencePageComponent implements OnDestroy {
   /** The draft as typed, kept in memory and this tab; a changed text drops a pending request ID. */
   private keepDraft(requestID?: string): void {
     const uid = this.$userID();
+    if (!requestID && !uid) {
+      // Edited signed out: a kept Submit no longer matches what is typed, so
+      // it is dropped with its note; the text stays a draft (round 4, item 3).
+      const p = loadPendingSubmit(this.code());
+      if (
+        p &&
+        (p.text !== this.$text().trim() ||
+          p.displayName !== this.$name().trim())
+      ) {
+        clearPendingSubmit();
+        clearSignInFor();
+      }
+    }
     const prev = this.drafts.draft(this.code(), uid);
     const text = this.$text();
     const name = this.$name();
@@ -682,11 +704,14 @@ export class AudiencePageComponent implements OnDestroy {
         !noteSignInFor(code, 'submit')
       ) {
         // This browser keeps nothing for the tab (private mode, blocked
-        // storage): say so, and do not leave the page (review #6 m4).
+        // storage): say so, and do not leave the page (review #6 m4). Nothing
+        // half-kept stays behind (round 4, item 4).
+        clearPendingSubmit();
+        clearSignInFor();
         this.$sendError.set(DRAFT_NOT_KEPT_TEXT);
         return;
       }
-      this.signIn();
+      this.signIn('submit');
       return;
     }
     this.$sending.set(true);
