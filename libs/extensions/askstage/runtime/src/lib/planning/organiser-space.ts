@@ -15,8 +15,9 @@
 //   from the user ID and the request ID, so a double click, a second tab or a
 //   retry after create_show failed all reach the same Space. A replay must
 //   carry the same title; the tab keeps the title it sent (sessionStorage).
-//   A replay that still differs (another device, a renamed user) answers 400:
-//   the Space exists, so the client re-reads the user record and uses it.
+//   A replay that still differs (another device, a renamed user) answers 400
+//   `request_id_reused: ...`: the Space exists, so the client re-reads the
+//   user record and uses it.
 // - Never for an invited member without an owner or admin role anywhere:
 //   they are asked to see their team's owner instead (the callers).
 //
@@ -47,9 +48,15 @@ export function organiserTitleKey(uid: string): string {
 }
 
 /**
- * The words of spaceus' 400 for a request ID replayed with another title
- * (facade4spaceus validateIdempotentSpaceReplay). spaceus sends no machine
- * code for it, only this message; every other 400 is a real refusal.
+ * The stable code spaceus puts first in its 400 for a request ID replayed
+ * with another title (sneat-core-modules spaceus/facade4spaceus
+ * create_space_refusal.go, CreateSpaceCodeRequestIDReused).
+ */
+export const REQUEST_ID_REUSED = 'request_id_reused: ';
+
+/**
+ * The words of that 400 on hosts older than the code (facade4spaceus
+ * validateIdempotentSpaceReplay): the fallback match.
  */
 export const REPLAY_WITH_OTHER_TITLE =
   'was already used for a different space creation request';
@@ -59,8 +66,13 @@ export function isReplayWithOtherTitle(err: unknown): boolean {
   if (!(err instanceof HttpErrorResponse) || err.status !== 400) return false;
   const body = err.error as { error?: { message?: unknown } } | string | null;
   const message = typeof body === 'string' ? body : body?.error?.message;
+  if (typeof message !== 'string') return false;
+  // The code first: it is the prefix of the refusal, which the HTTP layer
+  // may itself prefix (e.g. "bad request: request_id_reused: ...").
   return (
-    typeof message === 'string' && message.includes(REPLAY_WITH_OTHER_TITLE)
+    message.startsWith(REQUEST_ID_REUSED) ||
+    message.includes(`: ${REQUEST_ID_REUSED}`) ||
+    message.includes(REPLAY_WITH_OTHER_TITLE)
   );
 }
 

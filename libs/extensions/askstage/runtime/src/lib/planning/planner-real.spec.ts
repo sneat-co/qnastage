@@ -15,12 +15,12 @@ import {
   ASKSTAGE_SPACE_CREATOR,
   ASKSTAGE_TAB_STORE,
 } from './organiser-space';
-import { ASKSTAGE_PLAN_PUBLISHING } from './plan-publishing';
+import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { ASKSTAGE_PLANNING_API } from './planning-api';
 import {
   el,
   FakePlanningApi,
-  FakePublishing,
+  FakeDialogs,
   has,
   memoryStore,
   settle,
@@ -62,7 +62,7 @@ function setup<T>(component: Type<T>) {
         },
       },
       { provide: ASKSTAGE_PLANNING_API, useValue: api },
-      { provide: ASKSTAGE_PLAN_PUBLISHING, useValue: new FakePublishing() },
+      { provide: ASKSTAGE_PLANNING_DIALOGS, useValue: new FakeDialogs() },
       {
         provide: ASKSTAGE_SPACE_CREATOR,
         useValue: {

@@ -13,6 +13,7 @@ import {
   isReplayWithOtherTitle,
   OrganiserSpace,
   REPLAY_WITH_OTHER_TITLE,
+  REQUEST_ID_REUSED,
   OrganiserSpaceError,
   silentSpace,
 } from './organiser-space';
@@ -185,7 +186,19 @@ describe('OrganiserSpace: never a second Space', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("recognises spaceus' replay 400 by its words only", () => {
+  it("recognises spaceus' replay 400 by its stable code, with any wording (review m4)", () => {
+    const at400 = (message: string) =>
+      isReplayWithOtherTitle(
+        new HttpErrorResponse({ status: 400, error: { error: { message } } }),
+      );
+    expect(at400('request_id_reused: requestID "r" was reworded')).toBe(true);
+    expect(at400('bad request: request_id_reused: anything')).toBe(true);
+    expect(at400(`${REQUEST_ID_REUSED}x`)).toBe(true);
+    expect(at400('request_id_reused_not: x')).toBe(false);
+    expect(at400('the title is empty')).toBe(false);
+  });
+
+  it("recognises spaceus' replay 400 by its words on older hosts", () => {
     expect(isReplayWithOtherTitle(replayWithOtherTitle('r'))).toBe(true);
     expect(
       isReplayWithOtherTitle(

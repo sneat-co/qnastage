@@ -2,14 +2,14 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NewShowPageComponent } from './new-show-page.component';
-import { ASKSTAGE_PLAN_PUBLISHING } from './plan-publishing';
+import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { ASKSTAGE_PLANNER } from './planner';
 import { ASKSTAGE_PLANNING_API } from './planning-api';
 import {
   el,
   fakePlanner,
   FakePlanningApi,
-  FakePublishing,
+  FakeDialogs,
   FakeSpaceServer,
   memoryStore,
   has,
@@ -27,7 +27,7 @@ import {
 } from './organiser-space';
 
 let api: FakePlanningApi;
-let publishing: FakePublishing;
+let dialogs: FakeDialogs;
 let planner: ReturnType<typeof fakePlanner>;
 let spaceServer: FakeSpaceServer;
 let device: ReturnType<typeof memoryStore>;
@@ -39,7 +39,7 @@ function setup(space?: string) {
     providers: [
       provideRouter([]),
       { provide: ASKSTAGE_PLANNING_API, useValue: api },
-      { provide: ASKSTAGE_PLAN_PUBLISHING, useValue: publishing },
+      { provide: ASKSTAGE_PLANNING_DIALOGS, useValue: dialogs },
       { provide: ASKSTAGE_PLANNER, useValue: planner },
       { provide: ASKSTAGE_SPACE_CREATOR, useValue: spaceServer },
       { provide: ASKSTAGE_DEVICE_STORE, useValue: device },
@@ -55,7 +55,7 @@ function setup(space?: string) {
 
 beforeEach(() => {
   api = new FakePlanningApi();
-  publishing = new FakePublishing();
+  dialogs = new FakeDialogs();
   planner = fakePlanner([
     { id: 'spacealpha', title: 'Alpha' },
     { id: 'spacezulu7q', title: 'Zulu studio' },
@@ -94,16 +94,16 @@ describe('NewShowPageComponent', () => {
       title: 'AMA: home studios',
       description: 'We talk about home studios.',
       settings: { visibility: 'unlisted', callerSeconds: 120, counters: 10 },
+      level: { kind: 'text' },
     });
-    expect(publishing.setCalls).toEqual([
-      ['spacezulu7q', 'sh_w2rh6vxyqudu7ui7ptux', 'text'],
-    ]);
     expect(navigate).toHaveBeenCalledWith(['/', 'rc8zf4'], {
       replaceUrl: true,
     });
     expect(TestBed.inject(PlanLookup).take('rc8zf4')?.id).toBe(
       'sh_w2rh6vxyqudu7ui7ptux',
     );
+    // review suggestion 1: the share link, with Copy
+    expect(dialogs.shared).toEqual(['rc8zf4']);
   });
 
   it('sends a large audience as counters 200, a video level, and no description when the agenda is empty', async () => {
@@ -119,7 +119,7 @@ describe('NewShowPageComponent', () => {
     await settle(fixture);
     expect(api.creates[0].settings.counters).toBe(200);
     expect('description' in api.creates[0]).toBe(false);
-    expect(publishing.setCalls[0][2]).toBe('video');
+    expect(api.creates[0].level).toEqual({ kind: 'video' }); // B1: sent with create_show
   });
 
   it('asks "Plan for" when ?space= is not one the user may plan in', async () => {
@@ -166,7 +166,7 @@ describe('NewShowPageComponent', () => {
   it.each([
     [
       refusal(409, 'limit_reached', { limit: 'notStarted' }),
-      'You already have 20 shows not yet started. Delete a plan, or wait until one starts.',
+      'You already have 20 shows that have not started. Delete a plan, or wait until one starts.',
     ],
     [
       refusal(409, 'limit_reached', { limit: 'perDay' }),
@@ -210,20 +210,6 @@ describe('NewShowPageComponent', () => {
     expect(api.creates).toHaveLength(2);
     expect(api.creates[1].requestID).toBe(api.creates[0].requestID);
     expect(navigate).toHaveBeenCalledTimes(1);
-  });
-
-  it('still opens the new plan when the level could not be stored', async () => {
-    publishing.failNext.setLevel = NO_ANSWER;
-    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { fixture, navigate } = setup('spacezulu7q');
-    await settle(fixture);
-    typeInto(fixture, 'title', 'T');
-    el(fixture, 'create').click();
-    await settle(fixture);
-    expect(navigate).toHaveBeenCalledWith(['/', 'rc8zf4'], {
-      replaceUrl: true,
-    });
-    err.mockRestore();
   });
 
   it('asks once "Plan for" when several spaces exist and none is remembered', async () => {

@@ -1,5 +1,6 @@
 // Fakes for the planning screens' tests: a planning API that answers like the
-// slice 5 goldens, a publishing stand-in, a planner, and refusals shaped like
+// contract goldens (create, edit with level, delete, list, show_by_code,
+// publish, cancel), dialogs, a planner, and refusals shaped like
 // HttpErrorResponse (`err.error.error.code`).
 
 import { HttpErrorResponse } from '@angular/common/http';
@@ -18,12 +19,7 @@ import type {
   PlanningApi,
   ShowRefBody,
 } from './planning-api';
-import {
-  type PlanPublishing,
-  type PublishResult,
-  type ShowLevelKind,
-  videoNotAvailable,
-} from './plan-publishing';
+import type { ConfirmOptions, PlanningDialogs } from './planning-dialogs';
 
 /** The show of the goldens (create_show.json). */
 export const GOLDEN_SHOW: PlannedShow = {
@@ -33,8 +29,23 @@ export const GOLDEN_SHOW: PlannedShow = {
   code: 'rc8zf4',
   title: 'AMA: home studios',
   description: 'We talk about home studios.',
+  level: { kind: 'text' },
   createdBy: 'uid-owner-t1',
   createdAt: '2026-11-20T18:00:01.1Z',
+};
+
+/** A plan with a date (show_by_code_dated.json): Publish is possible. */
+export const DATED_SHOW: PlannedShow = {
+  ...GOLDEN_SHOW,
+  start: '2026-11-22T20:30:00Z',
+  durationMinutes: 45,
+};
+
+/** The same show once published (publish_show.json). */
+export const PUBLISHED_SHOW: PlannedShow = {
+  ...DATED_SHOW,
+  state: 'scheduled',
+  publishedAt: '2026-11-20T18:00:07.7Z',
 };
 
 export function refusal(
@@ -59,10 +70,15 @@ export class FakePlanningApi implements PlanningApi {
   readonly deletes: ShowRefBody[] = [];
   readonly listCalls: string[] = [];
   readonly byCodeCalls: string[] = [];
+  readonly publishes: ShowRefBody[] = [];
+  readonly cancels: ShowRefBody[] = [];
   shows: PlannedShow[] = [GOLDEN_SHOW];
   /** Set to make the next call of that kind fail (taken once). */
   failNext: Partial<
-    Record<'create' | 'edit' | 'delete' | 'list' | 'byCode', unknown>
+    Record<
+      'create' | 'edit' | 'delete' | 'list' | 'byCode' | 'publish' | 'cancel',
+      unknown
+    >
   > = {};
   /** Holds list answers until released, for loading states. */
   hold?: Promise<void>;
@@ -87,6 +103,7 @@ export class FakePlanningApi implements PlanningApi {
       spaceID: body.spaceID,
       title: body.title,
       description: body.description ?? '',
+      level: body.level ?? { kind: 'text' },
     }));
   }
 
@@ -100,7 +117,53 @@ export class FakePlanningApi implements PlanningApi {
         ...(body.description !== undefined
           ? { description: body.description }
           : {}),
+        ...(body.level !== undefined ? { level: body.level } : {}),
       };
+    });
+  }
+
+  private find(id: string): PlannedShow {
+    const s = this.shows.find((x) => x.id === id);
+    if (!s) throw refusal(404, 'show_not_found');
+    return s;
+  }
+
+  private store(show: PlannedShow): PlannedShow {
+    this.shows = this.shows.map((x) => (x.id === show.id ? show : x));
+    return show;
+  }
+
+  /** Like publish_show: the level, the state and the date decide. */
+  publishShow(body: ShowRefBody): Promise<PlannedShow> {
+    this.publishes.push(body);
+    return this.run('publish', async () => {
+      const s = this.find(body.showID);
+      if (s.level.kind !== 'text') throw refusal(409, 'video_not_available');
+      if (s.state !== 'planning') return s;
+      if (!s.start) throw refusal(409, 'no_calendar_entry');
+      return this.store({
+        ...s,
+        state: 'scheduled',
+        publishedAt: '2026-11-20T18:00:07.7Z',
+      });
+    });
+  }
+
+  /** Like cancel_show: a scheduled free text show only. */
+  cancelShow(body: ShowRefBody): Promise<PlannedShow> {
+    this.cancels.push(body);
+    return this.run('cancel', async () => {
+      const s = this.find(body.showID);
+      if (s.level.kind !== 'text') throw refusal(409, 'invalid_state');
+      if (s.state === 'cancelled') return s;
+      if (s.state !== 'scheduled') throw refusal(409, 'invalid_state');
+      // A cancelled show has no date (cancel_show.json).
+      return this.store({
+        ...s,
+        state: 'cancelled',
+        start: undefined,
+        durationMinutes: undefined,
+      });
     });
   }
 
@@ -126,40 +189,19 @@ export class FakePlanningApi implements PlanningApi {
   }
 }
 
-export class FakePublishing implements PlanPublishing {
-  readonly levels = new Map<string, ShowLevelKind>();
-  readonly setCalls: [string, string, ShowLevelKind][] = [];
-  readonly publishCalls: [string, string][] = [];
-  failNext: Partial<Record<'level' | 'setLevel' | 'publish', unknown>> = {};
+/** The dialogs: every confirm answers `answer`, and is recorded. */
+export class FakeDialogs implements PlanningDialogs {
+  readonly confirms: ConfirmOptions[] = [];
+  readonly shared: string[] = [];
+  answer = true;
 
-  private fail(kind: keyof FakePublishing['failNext']): void {
-    if (kind in this.failNext) {
-      const err = this.failNext[kind];
-      delete this.failNext[kind];
-      throw err;
-    }
+  async confirm(o: ConfirmOptions): Promise<boolean> {
+    this.confirms.push(o);
+    return this.answer;
   }
 
-  async levelOf(_spaceID: string, showID: string): Promise<ShowLevelKind> {
-    this.fail('level');
-    return this.levels.get(showID) ?? 'text';
-  }
-
-  async setLevel(
-    spaceID: string,
-    showID: string,
-    kind: ShowLevelKind,
-  ): Promise<void> {
-    this.setCalls.push([spaceID, showID, kind]);
-    this.fail('setLevel');
-    this.levels.set(showID, kind);
-  }
-
-  async publish(spaceID: string, showID: string): Promise<PublishResult> {
-    this.publishCalls.push([spaceID, showID]);
-    this.fail('publish');
-    if (this.levels.get(showID) === 'video') throw videoNotAvailable();
-    return { state: 'scheduled' };
+  async shareLink(code: string): Promise<void> {
+    this.shared.push(code);
   }
 }
 

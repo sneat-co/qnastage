@@ -1,6 +1,7 @@
 // Local preview of the planning screens (localhost with ?demo-plan only): a
 // signed-in planner with two invented Spaces and an in-memory planning API
-// that answers like the slice 5 goldens. Loaded with a dynamic import
+// that answers like the contract goldens (publish needs a date and a text
+// level; cancel takes a published text show). Loaded with a dynamic import
 // (demo-planning-gate.ts), so a deployed page never downloads it.
 
 import type { Provider } from '@angular/core';
@@ -27,6 +28,12 @@ const notFound = () =>
     },
   });
 
+const conflict = (code: string) =>
+  new HttpErrorResponse({
+    status: 409,
+    error: { error: { code, message: 'demo refusal' } },
+  });
+
 const CODE_ALPHABET = '23456789bcdfghjkmnpqrstvwxz';
 
 export class DemoPlanningApi implements PlanningApi {
@@ -40,8 +47,11 @@ export class DemoPlanningApi implements PlanningApi {
       title: 'AMA: home studios',
       description:
         'We talk about home studios: rooms, microphones and light.\nBring your questions.',
+      level: { kind: 'text' },
       createdBy: 'demo-planner',
       createdAt: '2026-11-15T10:00:00Z',
+      start: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+      durationMinutes: 60,
     },
     {
       id: 'sh_demo0000000000000002',
@@ -50,6 +60,7 @@ export class DemoPlanningApi implements PlanningApi {
       code: 'k7f2xm',
       title: 'Mixing vocals, live',
       description: '',
+      level: { kind: 'text' },
       createdBy: 'demo-planner',
       createdAt: '2026-11-14T10:00:00Z',
     },
@@ -71,6 +82,7 @@ export class DemoPlanningApi implements PlanningApi {
       code,
       title: body.title,
       description: body.description ?? '',
+      level: body.level ?? { kind: 'text' },
       createdBy: 'demo-planner',
       createdAt: new Date().toISOString(),
     };
@@ -87,6 +99,38 @@ export class DemoPlanningApi implements PlanningApi {
       ...(body.description !== undefined
         ? { description: body.description }
         : {}),
+      ...(body.level !== undefined ? { level: body.level } : {}),
+    };
+    return this.shows[i];
+  }
+
+  async publishShow(body: ShowRefBody): Promise<PlannedShow> {
+    const i = this.shows.findIndex((s) => s.id === body.showID);
+    if (i < 0) throw notFound();
+    const s = this.shows[i];
+    if (s.level.kind !== 'text') throw conflict('video_not_available');
+    if (s.state !== 'planning') return s;
+    if (!s.start) throw conflict('no_calendar_entry');
+    this.shows[i] = {
+      ...s,
+      state: 'scheduled',
+      publishedAt: new Date().toISOString(),
+    };
+    return this.shows[i];
+  }
+
+  async cancelShow(body: ShowRefBody): Promise<PlannedShow> {
+    const i = this.shows.findIndex((s) => s.id === body.showID);
+    if (i < 0) throw notFound();
+    const s = this.shows[i];
+    if (s.state === 'cancelled') return s;
+    if (s.state !== 'scheduled' || s.level.kind !== 'text')
+      throw conflict('invalid_state');
+    this.shows[i] = {
+      ...s,
+      state: 'cancelled',
+      start: undefined,
+      durationMinutes: undefined,
     };
     return this.shows[i];
   }

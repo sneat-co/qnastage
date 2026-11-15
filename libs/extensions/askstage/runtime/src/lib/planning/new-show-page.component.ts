@@ -1,7 +1,9 @@
 // /shows/new?space=: plan a show. Title, agenda, the level (Text · free /
 // Video · paid, Sheet 1c P1) and the expected audience (small by default,
-// P3). No date yet: the dating routes are not built.
-// Entry: /shows "Plan a show". Exits: Create → /{code} (replaceUrl);
+// P3), all sent with create_show. No date yet: these screens do not use the
+// dating routes yet.
+// Entry: /shows "Plan a show". Exits: Create → /{code} (replaceUrl), with a
+// toast that shows the share link and a Copy button;
 // Cancel → /shows?space=. A refusal stays here with its text.
 // Which Space (never named "Space" here, owner 13:49Z): ?space=, else the
 // only one, else the one last used on this device, else "Plan for" asks
@@ -53,19 +55,17 @@ import {
   planProblems,
   TITLE_MAX_BYTES,
 } from './plan-form';
-import {
-  ASKSTAGE_PLAN_PUBLISHING,
-  DEFAULT_LEVEL,
-  type ShowLevelKind,
-} from './plan-publishing';
 import { ASKSTAGE_PLANNER } from './planner';
 import {
   ASKSTAGE_PLANNING_API,
   type AudienceSize,
   COUNTERS_OF,
   DEFAULT_CALLER_SECONDS,
+  DEFAULT_LEVEL,
   DEFAULT_VISIBILITY,
+  type ShowLevelKind,
 } from './planning-api';
+import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { planningErrorText } from './planning-errors';
 import { PlanLookup } from './planning-routes';
 
@@ -266,9 +266,14 @@ import { PlanLookup } from './planning-routes';
           </ion-card>
 
           @if ($shownProblems().length || $error()) {
-            <ion-list lines="none" data-test="problems">
+            <ion-list
+              lines="none"
+              data-test="problems"
+              animate.enter="enter"
+              animate.leave="leave"
+            >
               @for (p of $shownProblems(); track p) {
-                <ion-item
+                <ion-item animate.enter="enter"
                   ><ion-label class="ion-text-wrap problem">{{
                     p
                   }}</ion-label></ion-item
@@ -311,7 +316,7 @@ import { PlanLookup } from './planning-routes';
 })
 export class NewShowPageComponent {
   private readonly api = inject(ASKSTAGE_PLANNING_API);
-  private readonly publishing = inject(ASKSTAGE_PLAN_PUBLISHING);
+  private readonly dialogs = inject(ASKSTAGE_PLANNING_DIALOGS);
   private readonly lookup = inject(PlanLookup);
   private readonly router = inject(Router);
   private readonly planner = inject(ASKSTAGE_PLANNER);
@@ -432,16 +437,13 @@ export class NewShowPageComponent {
           callerSeconds: DEFAULT_CALLER_SECONDS,
           counters: COUNTERS_OF[this.$audience()],
         },
+        level: { kind: this.$level() },
       });
-      // The level has no route on create yet (plan-publishing.ts). A failure
-      // here leaves the plan at the default level, which its page shows and
-      // lets the owner change.
-      await this.publishing
-        .setLevel(show.spaceID, show.id, this.$level())
-        .catch(console.error);
       this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);
       this.lookup.hold(show);
       await this.router.navigate(['/', show.code], { replaceUrl: true });
+      // The link is the first thing an organiser wants (review suggestion 1).
+      this.dialogs.shareLink(show.code).catch(console.error);
     } catch (err) {
       this.$error.set(
         planningErrorText(

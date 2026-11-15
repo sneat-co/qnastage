@@ -185,6 +185,7 @@ describe('DemoHostShow', () => {
   const show = (code = 'k7f2xm') => ({ code, requestID: 'r' });
   // Called through the interface: the demo ignores the body.
   const api = (x: DemoHostShow): HostSource => x;
+  const ids = { spaceID: 'demo-space', showID: 'sh_demo' };
 
   it('planning: a private show with no date yet and no questions; publish needs a date', async () => {
     const d = new DemoHostShow('planning', 'host', null);
@@ -204,14 +205,14 @@ describe('DemoHostShow', () => {
     const d = new DemoHostShow('scheduled', 'host', null);
     await expect(api(d).end(show())).rejects.toMatchObject({ status: 409 });
     expect((await api(d).start(show())).state).toBe('live');
-    await expect(api(d).cancel(show())).rejects.toMatchObject({ status: 409 });
+    await expect(api(d).cancel(ids)).rejects.toMatchObject({ status: 409 });
     expect((await api(d).end(show())).state).toBe('ending');
     await expect(api(d).start(show())).rejects.toMatchObject({ status: 409 });
   });
 
   it('cancels only from scheduled, for good; deletes only a planning show', async () => {
     const d = new DemoHostShow('scheduled', 'host', null);
-    expect((await api(d).cancel(show())).state).toBe('cancelled');
+    expect((await api(d).cancel(ids)).show.state).toBe('cancelled');
     await expect(api(d).start(show())).rejects.toMatchObject({ status: 409 });
     await expect(api(d).deleteShow(show())).rejects.toMatchObject({
       status: 409,

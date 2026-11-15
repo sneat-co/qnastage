@@ -40,7 +40,6 @@ const SHOW_FAILED_TEXT: Record<ShowCommand | 'setDate', string> = {
   setDate: 'The date was not set. Try again.',
   publish: 'The show was not published. Try again.',
   start: 'The show was not started. Try again.',
-  cancel: 'The show was not cancelled. Try again.',
   delete: 'The show was not deleted. Try again.',
   end: 'The show was not ended. Try again.',
 };
@@ -52,7 +51,6 @@ const SHOW_STATE_AFTER: Record<
   setDate: 'planning',
   publish: 'scheduled',
   start: 'live',
-  cancel: 'cancelled',
   end: 'ending',
 };
 
@@ -270,7 +268,7 @@ export class HostBoardService implements OnDestroy {
   }
 
   /**
-   * Sends one show command (publish, start, cancel, delete, end). Returns
+   * Sends one show command (publish, start, delete, end). Returns
    * true when the server took it. After a delete there is no show to read.
    */
   showCommand(command: ShowCommand): Promise<boolean> {

@@ -1,7 +1,6 @@
 // The planning screens' names for the level and the audience choice.
 
-import type { ShowLevelKind } from './plan-publishing';
-import type { AudienceSize } from './planning-api';
+import type { AudienceSize, ShowLevelKind, ShowState } from './planning-api';
 
 /** Sheet 1c P1: "Text · free / Video · paid". */
 export const LEVEL_TEXT: Record<ShowLevelKind, string> = {
@@ -23,3 +22,33 @@ export const AUDIENCE_TEXT: Record<
     hint: 'For very large audiences: a newly approved question appears in about 15–20 seconds.',
   },
 };
+
+/** A show's state as the planning screens name it, with its badge colour. */
+export const STATE_TEXT: Record<
+  ShowState,
+  { readonly label: string; readonly color: string }
+> = {
+  planning: { label: 'Planned', color: 'medium' },
+  scheduled: { label: 'Published', color: 'success' },
+  live: { label: 'Live', color: 'danger' },
+  ended: { label: 'Ended', color: 'medium' },
+  cancelled: { label: 'Cancelled', color: 'warning' },
+};
+
+/** The start as the organiser reads it, in their own time zone. */
+export function startText(show: {
+  readonly start?: string;
+  readonly durationMinutes?: number;
+}): string | undefined {
+  if (!show.start) return undefined;
+  const t = new Date(show.start);
+  if (Number.isNaN(t.getTime())) return undefined;
+  const when = t.toLocaleString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return show.durationMinutes ? `${when} · ${show.durationMinutes} min` : when;
+}

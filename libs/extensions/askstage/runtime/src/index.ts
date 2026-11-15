@@ -67,16 +67,16 @@ export {
   NOT_STARTED_LIMIT,
   type PlannedShow,
   type PlanningApi,
+  type ShowLevelKind,
+  type ShowAnswer,
   type ShowRefBody,
+  type ShowState as PlannedShowState,
 } from './lib/planning/planning-api';
 export {
-  ASKSTAGE_PLAN_PUBLISHING,
-  MockPlanPublishing,
-  type PlanPublishing,
-  type PublishResult,
-  type ShowLevelKind,
-  videoNotAvailable,
-} from './lib/planning/plan-publishing';
+  ASKSTAGE_PLANNING_DIALOGS,
+  type ConfirmOptions,
+  type PlanningDialogs,
+} from './lib/planning/planning-dialogs';
 export {
   ASKSTAGE_PLANNER,
   type Planner,

@@ -292,16 +292,6 @@ export class HostDashboardPageComponent implements OnDestroy {
     void this.staff.showCommand('start');
   }
 
-  protected async confirmCancel(): Promise<void> {
-    await this.confirm(
-      'Cancel this show?',
-      'This is final. Subscribers are emailed, and waiting questions are not shown.',
-      'Cancel show',
-      () => this.staff.showCommand('cancel'),
-      'Keep the show',
-    );
-  }
-
   protected async confirmEnd(): Promise<void> {
     await this.confirm(
       'End the show?',

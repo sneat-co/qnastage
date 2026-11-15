@@ -277,7 +277,6 @@ describe('showActions (planning → scheduled → live → ended; cancelled from
     setDate: false,
     publish: false,
     start: false,
-    cancel: false,
     delete: false,
     end: false,
   };
@@ -294,11 +293,10 @@ describe('showActions (planning → scheduled → live → ended; cancelled from
       delete: true,
     });
   });
-  it('scheduled: start and cancel', () => {
+  it('scheduled: start only (Cancel is on the planning screens: cancel_show takes IDs the board lacks)', () => {
     expect(showActions(ctx({ state: 'scheduled' }), true)).toEqual({
       ...none,
       start: true,
-      cancel: true,
     });
   });
   it('live: End only, no cancel once started', () => {

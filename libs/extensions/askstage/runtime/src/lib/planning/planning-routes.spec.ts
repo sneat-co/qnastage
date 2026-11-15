@@ -74,6 +74,44 @@ describe('plannedShowMatch (askstage.tv/{code} for a plan)', () => {
     expect(TestBed.inject(PlanLookup).take('rc8zf4')).toBeUndefined();
   });
 
+  it('never asks the server for a signed-in viewer who plans nowhere (review M2)', async () => {
+    planner = fakePlanner([]);
+    configure();
+    expect(await match('rc8zf4')).toBe(false);
+    planner = fakePlanner([], true, 2); // an invited member, not an admin
+    TestBed.resetTestingModule();
+    configure();
+    expect(await match('rc8zf4')).toBe(false);
+    expect(api.byCodeCalls).toEqual([]);
+  });
+
+  it('never asks the server when the user record cannot be read', async () => {
+    planner = fakePlanner('pending');
+    planner.account.next('failed');
+    configure();
+    expect(await match('rc8zf4')).toBe(false);
+    expect(api.byCodeCalls).toEqual([]);
+  });
+
+  it('waits for the user record, and gives up after the wait', async () => {
+    vi.useFakeTimers();
+    planner = fakePlanner('pending');
+    configure();
+    const m = match('rc8zf4');
+    await vi.advanceTimersByTimeAsync(SIGN_IN_WAIT_MS);
+    expect(await m).toBe(false);
+    expect(api.byCodeCalls).toEqual([]);
+  });
+
+  it('asks once the user record lists a group the caller owns', async () => {
+    planner = fakePlanner('pending');
+    configure();
+    const m = match('rc8zf4');
+    planner.spaces.next([{ id: 'spacezulu7q', title: 'Zulu' }]);
+    expect(await m).toBe(true);
+    expect(api.byCodeCalls).toEqual(['rc8zf4']);
+  });
+
   it('never asks the server for a signed-out visitor', async () => {
     planner = fakePlanner([], false);
     configure();
@@ -86,6 +124,7 @@ describe('plannedShowMatch (askstage.tv/{code} for a plan)', () => {
     configure();
     const p = match('rc8zf4');
     planner.signedIn.next(true);
+    planner.spaces.next([{ id: 'spacezulu7q', title: 'Zulu' }]);
     expect(await p).toBe(true);
   });
 

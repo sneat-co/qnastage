@@ -5,8 +5,10 @@ import { MyShowsPageComponent } from './my-shows-page.component';
 import { ASKSTAGE_DEVICE_STORE } from './organiser-space';
 import { ASKSTAGE_PLANNER } from './planner';
 import { ASKSTAGE_PLANNING_API, type PlannedShow } from './planning-api';
+import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import {
   el,
+  FakeDialogs,
   find,
   fakePlanner,
   FakePlanningApi,
@@ -21,6 +23,7 @@ import {
 let api: FakePlanningApi;
 let planner: ReturnType<typeof fakePlanner>;
 let device: ReturnType<typeof memoryStore>;
+let dialogs: FakeDialogs;
 
 function setup(space?: string) {
   TestBed.configureTestingModule({
@@ -30,6 +33,7 @@ function setup(space?: string) {
       { provide: ASKSTAGE_PLANNING_API, useValue: api },
       { provide: ASKSTAGE_PLANNER, useValue: planner },
       { provide: ASKSTAGE_DEVICE_STORE, useValue: device },
+      { provide: ASKSTAGE_PLANNING_DIALOGS, useValue: dialogs },
     ],
   });
   const router = TestBed.inject(Router);
@@ -51,12 +55,13 @@ beforeEach(() => {
   api = new FakePlanningApi();
   planner = fakePlanner();
   device = memoryStore();
+  dialogs = new FakeDialogs();
 });
 
 afterEach(() => TestBed.resetTestingModule());
 
 describe('MyShowsPageComponent', () => {
-  it("lists the space's plans with their links and the count toward the limit of 20", async () => {
+  it("lists the space's plans with their links and state, and no count it cannot know (review M1)", async () => {
     api.shows = plans(3);
     const { fixture } = setup();
     const text = await settle(fixture);
@@ -67,9 +72,13 @@ describe('MyShowsPageComponent', () => {
     expect(rows).toHaveLength(3);
     expect(rows[0].textContent).toContain('Plan 0');
     expect(rows[0].textContent).toContain('askstage.tv/rc8zf2');
-    expect(el(fixture, 'count').textContent?.trim()).toBe('3 of 20');
-    expect(text).toContain('Free text shows have no other cap.');
-    expect(text).toContain('Plans and published shows that have not started');
+    expect(rows[0].textContent).toContain('Planned');
+    expect(has(fixture, 'count')).toBe(false);
+    expect(text).not.toMatch(/\d+ of 20/);
+    expect(el(fixture, 'limit-note').textContent).toContain(
+      'plans and published shows together. Text shows are free.',
+    );
+    expect(text).not.toContain('no other cap');
   });
 
   it('says there are no plans yet, and offers to plan one', async () => {
@@ -77,21 +86,105 @@ describe('MyShowsPageComponent', () => {
     const { fixture } = setup();
     await settle(fixture);
     expect(has(fixture, 'empty')).toBe(true);
-    expect(el(fixture, 'count').textContent?.trim()).toBe('0 of 20');
     expect(el(fixture, 'plan-a-show').hasAttribute('disabled')).toBe(false);
   });
 
-  it('turns "Plan a show" off at 20 plans and says why', async () => {
+  it('keeps "Plan a show" on at 20 plans: the server counts published shows too, and says which limit a create hit (review M1)', async () => {
     api.shows = plans(20);
     const { fixture } = setup();
-    const text = await settle(fixture);
-    expect(el(fixture, 'count').textContent?.trim()).toBe('20 of 20');
-    expect(has(fixture, 'full')).toBe(true);
-    expect(text).toContain('Delete one to plan another.');
+    await settle(fixture);
+    expect(
+      (el(fixture, 'plan-a-show') as unknown as { disabled?: boolean })
+        .disabled,
+    ).toBeFalsy();
+    expect(has(fixture, 'full')).toBe(false);
+  });
+
+  it('gives the loading card a header (review m3)', async () => {
+    planner = fakePlanner('pending');
+    const { fixture } = setup();
+    await settle(fixture);
+    expect(
+      find(fixture, '[data-test="loading"] ion-item-divider').textContent,
+    ).toContain('Shows');
+  });
+
+  describe('a published row (cancel_show)', () => {
+    const published = (): PlannedShow[] => [
+      {
+        ...GOLDEN_SHOW,
+        state: 'scheduled',
+        start: '2026-11-22T20:30:00Z',
+        publishedAt: '2026-11-20T18:00:07.7Z',
+      },
+      ...plans(1),
+    ];
+
+    it('shows "Published" with a Cancel action; a plan has none', async () => {
+      api.shows = published();
+      const { fixture } = setup();
+      await settle(fixture);
+      const rows = (fixture.nativeElement as HTMLElement).querySelectorAll(
+        '[data-test="plan"]',
+      );
+      expect(rows[0].textContent).toContain('Published');
+      expect(rows[0].querySelector('[data-test="row-cancel"]')).not.toBeNull();
+      expect(rows[1].querySelector('[data-test="row-cancel"]')).toBeNull();
+    });
+
+    it('cancels after the confirm, and the row turns "Cancelled"', async () => {
+      api.shows = published();
+      const { fixture } = setup();
+      await settle(fixture);
+      el(fixture, 'row-cancel').click();
+      await settle(fixture);
+      expect(dialogs.confirms[0].message).toBe(
+        'The show page will say Cancelled. Questions will no longer be shown. This cannot be undone.',
+      );
+      expect(api.cancels).toEqual([
+        { spaceID: 'spacezulu7q', showID: 'sh_w2rh6vxyqudu7ui7ptux' },
+      ]);
+      const row = find(fixture, '[data-test="plan"]');
+      expect(row.textContent).toContain('Cancelled');
+      expect(row.querySelector('[data-test="row-cancel"]')).toBeNull();
+    });
+
+    it('"Keep the show" sends nothing', async () => {
+      api.shows = published();
+      dialogs.answer = false;
+      const { fixture } = setup();
+      await settle(fixture);
+      el(fixture, 'row-cancel').click();
+      await settle(fixture);
+      expect(api.cancels).toEqual([]);
+      expect(find(fixture, '[data-test="plan"]').textContent).toContain(
+        'Published',
+      );
+    });
+
+    it.each([
+      [refusal(409, 'invalid_state'), 'it has started or ended'],
+      [
+        refusal(404, 'show_not_found'),
+        'No such show, or you cannot manage it.',
+      ],
+      [NO_ANSWER, 'We could not tell whether the show was cancelled.'],
+    ])('says under the row why a Cancel is refused: %#', async (err, words) => {
+      api.shows = published();
+      api.failNext.cancel = err;
+      const { fixture } = setup();
+      await settle(fixture);
+      el(fixture, 'row-cancel').click();
+      await settle(fixture);
+      expect(el(fixture, 'row-error').textContent).toContain(words);
+      expect(find(fixture, '[data-test="plan"]').textContent).toContain(
+        'Published',
+      );
+    });
   });
 
   it.each([
-    [NO_ANSWER, 'We could not load your plans.'],
+    [NO_ANSWER, 'We could not load your shows.'],
     [refusal(404, 'show_not_found'), 'No such show.'],
     [refusal(429, 'too_fast'), 'One action a second.'],
   ])('says why the list failed and retries: %#', async (err, words) => {

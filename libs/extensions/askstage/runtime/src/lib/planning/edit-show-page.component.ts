@@ -24,7 +24,6 @@ import { IonItemDivider } from '@ionic/angular/ion-item-divider';
 import { IonLabel } from '@ionic/angular/ion-label';
 import { IonList } from '@ionic/angular/ion-list';
 import { IonMenuButton } from '@ionic/angular/ion-menu-button';
-import { IonNote } from '@ionic/angular/ion-note';
 import { IonSkeletonText } from '@ionic/angular/ion-skeleton-text';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { IonTextarea } from '@ionic/angular/ion-textarea';
@@ -67,7 +66,6 @@ type PageState =
     IonLabel,
     IonList,
     IonMenuButton,
-    IonNote,
     IonSkeletonText,
     IonSpinner,
     IonTextarea,
@@ -87,7 +85,10 @@ type PageState =
         @let st = $state();
         @switch (st.kind) {
           @case ('loading') {
-            <ion-card>
+            <ion-card data-test="loading">
+              <ion-item-divider color="light">
+                <ion-label><h2>Loading the plan</h2></ion-label>
+              </ion-item-divider>
               <ion-list lines="none">
                 <ion-item
                   ><ion-skeleton-text animated style="width: 60%"
@@ -96,7 +97,7 @@ type PageState =
             </ion-card>
           }
           @case ('missing') {
-            <ion-card data-test="missing">
+            <ion-card data-test="missing" animate.enter="enter">
               <ion-item-divider color="light">
                 <ion-label><h2>No such show</h2></ion-label>
               </ion-item-divider>
@@ -116,7 +117,10 @@ type PageState =
             </ion-card>
           }
           @case ('failed') {
-            <ion-card data-test="failed">
+            <ion-card data-test="failed" animate.enter="enter">
+              <ion-item-divider color="light">
+                <ion-label><h2>We could not load the plan</h2></ion-label>
+              </ion-item-divider>
               <ion-list lines="none">
                 <ion-item>
                   <ion-label class="ion-text-wrap problem">{{
@@ -162,7 +166,12 @@ type PageState =
               </ion-list>
             </ion-card>
             @if ($shownProblems().length || $error()) {
-              <ion-list lines="none" data-test="problems">
+              <ion-list
+                lines="none"
+                data-test="problems"
+                animate.enter="enter"
+                animate.leave="leave"
+              >
                 @for (p of $shownProblems(); track p) {
                   <ion-item
                     ><ion-label class="ion-text-wrap problem">{{

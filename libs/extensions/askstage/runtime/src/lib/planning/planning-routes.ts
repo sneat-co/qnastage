@@ -6,8 +6,10 @@
 //   /shows ──a plan──▶ /{code} (the planned page)
 //   /{code} ──Edit──▶ /{code}/edit ──Save / Cancel──▶ /{code} (replaceUrl)
 //   /{code} ──Delete, confirmed──▶ /shows?space= (replaceUrl)
-//   /{code} ──Publish (text)──▶ stays; the page reads "Published"
+//   /{code} ──Publish (text, dated)──▶ stays; the badge turns "Published"
 //   /{code} ──Publish (video)──▶ stays; "Paid video shows are not available yet"
+//   /{code} (published) ──Cancel show, confirmed──▶ stays; "Cancelled"
+//   /shows (a published row) ──Cancel show, confirmed──▶ stays; "Cancelled"
 //   /{code} ──"My shows"──▶ /shows?space=
 //
 // askstage.tv/{code} is the audience's page (askstageRoutes). A plan has the
@@ -16,6 +18,11 @@
 // caller (its Space's owner or admin). Everyone else falls through to the
 // audience page, whose `live` read answers a plan as an unknown code: "no
 // such show" (Sheet 1a R5).
+//
+// show_by_code is asked only for a caller who can plan at all: the user
+// record lists a group they own or administer. A signed-in viewer without
+// one (the audience of a live show) goes straight to the audience page, with
+// no extra signed-in read (review M2).
 
 import { inject, Injectable } from '@angular/core';
 import {
@@ -30,7 +37,7 @@ import { loginRedirectPath } from '@sneat/auth-core';
 import { filter, firstValueFrom, map, race, timer } from 'rxjs';
 import { showCodeMatcher } from '../askstage-routing';
 import { SHOW_CODE_PATTERN } from '../audience/question-form';
-import { ASKSTAGE_PLANNER } from './planner';
+import { ASKSTAGE_PLANNER, type Planner } from './planner';
 import { ASKSTAGE_PLANNING_API, type PlannedShow } from './planning-api';
 
 /** How long the planned-page match waits for sign-in to be decided. */
@@ -68,12 +75,34 @@ async function signedIn(): Promise<boolean> {
   );
 }
 
+/**
+ * True when the user record lists a Space the caller owns or administers.
+ * False when it lists none, could not be read, or is not read in time.
+ */
+async function canPlan(planner: Planner): Promise<boolean> {
+  return firstValueFrom(
+    race(
+      planner.spaces.pipe(
+        filter((s) => s !== undefined),
+        map((s) => s.length > 0),
+      ),
+      planner.account.pipe(
+        filter((a) => a === 'failed'),
+        map(() => false),
+      ),
+      timer(SIGN_IN_WAIT_MS).pipe(map(() => false)),
+    ),
+  );
+}
+
 /** Matches /{code} for a plan the signed-in caller may see; anyone else gets the audience page. */
 export const plannedShowMatch: CanMatchFn = async (_route, segments) => {
   const api = inject(ASKSTAGE_PLANNING_API);
   const lookup = inject(PlanLookup);
+  const planner = inject(ASKSTAGE_PLANNER);
   const code = segments[0]?.path.toLowerCase();
   if (!code || !(await signedIn())) return false;
+  if (!(await canPlan(planner))) return false;
   try {
     const show = await api.showByCode(code);
     if (show?.state !== 'planning') return false;

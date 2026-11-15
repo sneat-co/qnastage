@@ -47,7 +47,7 @@ function setup(answer: unknown) {
   return { api: injector.get(SneatPlanningApi), calls };
 }
 
-describe('SneatPlanningApi (slice 5 routes, contract goldens)', () => {
+describe('SneatPlanningApi (staff routes, contract goldens)', () => {
   it('POST askstage/create_show: answers {show}', async () => {
     const { api, calls } = setup(golden('create_show'));
     const body = {
@@ -122,15 +122,68 @@ describe('SneatPlanningApi (slice 5 routes, contract goldens)', () => {
       },
     ]);
     expect(show.state).toBe('planning');
+    expect(show.level).toEqual({ kind: 'text' });
     expect(Object.keys(show).sort()).toEqual([
       'code',
       'createdAt',
       'createdBy',
       'description',
       'id',
+      'level',
       'spaceID',
       'state',
       'title',
     ]);
+  });
+
+  it('POST askstage/create_show sends the level', async () => {
+    const { api, calls } = setup(golden('create_show'));
+    const body = {
+      spaceID: 'spacezulu7q',
+      requestID: 'abcdefghij0123456789',
+      title: 'AMA: home studios',
+      settings: { callerSeconds: 120, counters: 10 as const },
+      level: { kind: 'video' as const },
+    };
+    await api.createShow(body);
+    expect(calls[0].body).toEqual(body);
+  });
+
+  it('POST askstage/edit_show changes the level (edit_show_level.json)', async () => {
+    const { api, calls } = setup(golden('edit_show_level'));
+    const body = {
+      spaceID: 'spacezulu7q',
+      showID: 'sh_m4pduajye6masxnjnl3z',
+      level: { kind: 'video' as const },
+    };
+    const show = await api.editShow(body);
+    expect(calls).toEqual([
+      { method: 'post', path: 'askstage/edit_show', body },
+    ]);
+    expect(show.level).toEqual({ kind: 'video' });
+  });
+
+  it('POST askstage/publish_show: answers the scheduled {show} with its date', async () => {
+    const { api, calls } = setup(golden('publish_show'));
+    const body = { spaceID: 'spacezulu7q', showID: 'sh_m4pduajye6masxnjnl3z' };
+    const show = await api.publishShow(body);
+    expect(calls).toEqual([
+      { method: 'post', path: 'askstage/publish_show', body },
+    ]);
+    expect(show).toEqual((golden('publish_show') as { show: unknown }).show);
+    expect(show.state).toBe('scheduled');
+    expect(show.publishedAt).toBe('2026-11-20T18:00:07.7Z');
+    expect(show.start).toBe('2026-11-21T18:00:00Z');
+  });
+
+  it('POST askstage/cancel_show {spaceID, showID}: answers the cancelled {show}', async () => {
+    const { api, calls } = setup(golden('cancel_show'));
+    const body = { spaceID: 'spacezulu7q', showID: 'sh_oi3l7zqqu4l7ffupjkh3' };
+    const show = await api.cancelShow(body);
+    expect(calls).toEqual([
+      { method: 'post', path: 'askstage/cancel_show', body },
+    ]);
+    expect(show.state).toBe('cancelled');
+    expect(show.start).toBeUndefined();
   });
 });

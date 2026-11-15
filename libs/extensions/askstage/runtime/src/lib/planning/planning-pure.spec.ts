@@ -1,7 +1,6 @@
 // The planning screens' pure pieces: form bounds, request IDs, the Spaces a
 // user may plan in, the refusal texts and the Publish stand-in.
 
-import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
@@ -14,15 +13,16 @@ import {
   TITLE_MAX_BYTES,
   utf8Bytes,
 } from './plan-form';
-import { MockPlanPublishing, videoNotAvailable } from './plan-publishing';
 import {
   accountState,
   ASKSTAGE_PLANNER,
   memberOnlySpaces,
   planningSpaces,
 } from './planner';
+import { startText } from './plan-labels';
+import { cancelErrorText } from './planning-actions';
 import { isNoSuchShow, planningErrorText } from './planning-errors';
-import { NO_ANSWER, refusal } from './planning-fakes.testing';
+import { GOLDEN_SHOW, NO_ANSWER, refusal } from './planning-fakes.testing';
 
 describe('plan form bounds (slice 5: title 1–100 bytes, agenda ≤ 5,000 bytes)', () => {
   it('counts UTF-8 bytes, not characters', () => {
@@ -180,9 +180,35 @@ describe('planningErrorText', () => {
     expect(planningErrorText(refusal(404, 'show_not_found'), 'F')).toBe(
       'No such show. It may have been deleted or published.',
     );
-    expect(planningErrorText(videoNotAvailable(), 'F')).toBe(
-      'Paid video shows are not available yet.',
+    expect(
+      planningErrorText(refusal(409, 'video_not_available'), 'F', 'publish'),
+    ).toBe('Paid video shows are not available yet.');
+  });
+
+  it('words invalid_state and a 404 by the step that was refused', () => {
+    const conflict = refusal(409, 'invalid_state');
+    expect(planningErrorText(conflict, 'F', 'publish')).toContain(
+      'can no longer be published',
     );
+    expect(planningErrorText(conflict, 'F', 'cancel')).toContain(
+      'Only a published free text show',
+    );
+    expect(planningErrorText(conflict, 'F')).toContain(
+      'This is not possible right now.',
+    );
+    expect(
+      planningErrorText(refusal(404, 'show_not_found'), 'F', 'cancel'),
+    ).toBe('No such show, or you cannot manage it.');
+    expect(
+      planningErrorText(refusal(404, 'show_not_found'), 'F', 'publish'),
+    ).toContain('No such show.');
+  });
+
+  it('never says "space" for a limit', () => {
+    for (const limit of ['notStarted', 'perDay', 'other'])
+      expect(
+        planningErrorText(refusal(409, 'limit_reached', { limit }), 'F'),
+      ).not.toMatch(/space/i);
   });
 
   it('uses the shared table for the other codes and the fallback for none', () => {
@@ -201,25 +227,27 @@ describe('planningErrorText', () => {
   });
 });
 
-describe('MockPlanPublishing (PENDING ROUTES stand-in, Sheet 1c)', () => {
-  it('a new plan is text; the level changes while planning', async () => {
-    const m = new MockPlanPublishing();
-    expect(await m.levelOf('s', 'a')).toBe('text');
-    await m.setLevel('s', 'a', 'video');
-    expect(await m.levelOf('s', 'a')).toBe('video');
-    expect(await m.levelOf('s', 'b')).toBe('text');
-    expect(await m.levelOf('t', 'a')).toBe('text');
+describe('cancelErrorText (cancel_show refusals)', () => {
+  it('offers Delete only for a plan', () => {
+    const conflict = refusal(409, 'invalid_state');
+    expect(cancelErrorText(conflict, GOLDEN_SHOW)).toEqual({
+      text: 'This show is not published yet, so it is deleted rather than cancelled.',
+      offerDelete: true,
+    });
+    expect(
+      cancelErrorText(conflict, { ...GOLDEN_SHOW, state: 'scheduled' })
+        .offerDelete,
+    ).toBe(false);
   });
+});
 
-  it('publishes a text plan with no payment and refuses a video plan with 409 video_not_available', async () => {
-    const m = new MockPlanPublishing();
-    expect(await m.publish('s', 'a')).toEqual({ state: 'scheduled' });
-    await m.setLevel('s', 'a', 'video');
-    const err = await m.publish('s', 'a').catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(HttpErrorResponse);
-    expect((err as HttpErrorResponse).status).toBe(409);
-    expect((err as HttpErrorResponse).error.error.code).toBe(
-      'video_not_available',
-    );
+describe('startText', () => {
+  it('reads a start and its length; none without a start', () => {
+    expect(startText({})).toBeUndefined();
+    expect(startText({ start: 'not a time' })).toBeUndefined();
+    expect(startText({ start: '2026-11-22T20:30:00Z' })).not.toContain('min');
+    expect(
+      startText({ start: '2026-11-22T20:30:00Z', durationMinutes: 45 }),
+    ).toContain('45 min');
   });
 });

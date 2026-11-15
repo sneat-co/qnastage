@@ -48,3 +48,64 @@ ion-segment {
 .count {
   font-variant-numeric: tabular-nums;
 }
+// Transitions (the owner: "always add transitions"). Rows, cards, notes and
+// errors enter and leave with a short fade and slide (Angular's animate.enter
+// and animate.leave); a state badge swaps with a cross-fade and a pulse, so
+// "Planned" visibly becomes "Published" or "Cancelled". Dialogs are
+// ion-alerts with Ionic's own transitions. Reduced motion turns all of it off.
+.enter {
+  animation: plan-enter 180ms ease-out both;
+}
+.leave {
+  animation: plan-leave 140ms ease-in both;
+}
+.badge-swap {
+  animation: plan-badge 420ms ease-out both;
+}
+@keyframes plan-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes plan-leave {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes plan-badge {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .enter,
+  .leave,
+  .badge-swap {
+    animation: none;
+  }
+}
+.row-link {
+  color: inherit;
+  text-decoration: none;
+}
+.no-date {
+  display: block;
+  padding: 0 16px 16px;
+}

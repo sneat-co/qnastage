@@ -3,7 +3,14 @@
 // one on Create; an invited member without an owner or admin role is asked
 // to see the team's owner.
 // Entry: the side menu's "My shows"; the planned page's "My shows"; after a
-// delete. Exits: "Plan a show" → /shows/new?space=; a plan → /{code}.
+// delete. Exits: "Plan a show" → /shows/new?space=; a show → /{code}.
+// Stays here: "Cancel show" on a published row (confirmed; the row turns
+// "Cancelled").
+//
+// The list is what planning_shows answers. Today that is the Space's plans
+// only, so no "N of 20" count is shown: the server's limit also counts
+// published shows that have not started, which this list cannot see. "Plan a
+// show" stays on, and a refused create says which limit it hit.
 
 import {
   ChangeDetectionStrategy,
@@ -40,11 +47,14 @@ import {
   silentSpace,
 } from './organiser-space';
 import { ASKSTAGE_PLANNER } from './planner';
+import { STATE_TEXT } from './plan-labels';
 import {
   ASKSTAGE_PLANNING_API,
   NOT_STARTED_LIMIT,
   type PlannedShow,
 } from './planning-api';
+import { CANCEL_CONFIRM, cancelErrorText } from './planning-actions';
+import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { planningErrorText } from './planning-errors';
 
 type ListState =
@@ -110,7 +120,10 @@ type ListState =
             </ion-list>
           </ion-card>
         } @else if (spaces === undefined || members === undefined) {
-          <ion-card>
+          <ion-card data-test="loading">
+            <ion-item-divider color="light">
+              <ion-label><h2>Shows</h2></ion-label>
+            </ion-item-divider>
             <ion-list lines="none">
               <ion-item
                 ><ion-skeleton-text animated style="width: 60%"
@@ -134,7 +147,7 @@ type ListState =
         } @else if (!spaces.length) {
           <ion-card data-test="first-plan">
             <ion-item-divider color="light">
-              <ion-label><h2>Planned shows</h2></ion-label>
+              <ion-label><h2>Shows</h2></ion-label>
             </ion-item-divider>
             <ion-list lines="none">
               <ion-item data-test="empty">
@@ -153,16 +166,7 @@ type ListState =
         } @else {
           <ion-card>
             <ion-item-divider color="light">
-              <ion-label><h2>Planned shows</h2></ion-label>
-              @if (st.kind === 'ready') {
-                <ion-badge
-                  slot="end"
-                  color="medium"
-                  class="count"
-                  data-test="count"
-                  >{{ st.shows.length }} of {{ limit }}</ion-badge
-                >
-              }
+              <ion-label><h2>Shows</h2></ion-label>
             </ion-item-divider>
             <ion-list>
               @if (spaces.length > 1) {
@@ -199,47 +203,104 @@ type ListState =
                 }
                 @case ('ready') {
                   @for (show of st.shows; track show.id) {
-                    <ion-item
-                      button
-                      [routerLink]="['/', show.code]"
-                      data-test="plan"
-                    >
-                      <ion-label>
-                        <h3>{{ show.title }}</h3>
-                        <p>askstage.tv/{{ show.code }}</p>
-                      </ion-label>
-                      <ion-badge slot="end" color="medium">Planned</ion-badge>
-                    </ion-item>
+                    @if (show.state === 'scheduled') {
+                      <ion-item
+                        data-test="plan"
+                        animate.enter="enter"
+                        animate.leave="leave"
+                      >
+                        <ion-label>
+                          <h3>
+                            <a
+                              class="row-link"
+                              [routerLink]="['/', show.code]"
+                              >{{ show.title }}</a
+                            >
+                          </h3>
+                          <p>askstage.tv/{{ show.code }}</p>
+                        </ion-label>
+                        @for (s of [show.state]; track s) {
+                          <ion-badge
+                            slot="end"
+                            class="badge-swap"
+                            data-test="row-state"
+                            [color]="stateText[s].color"
+                            >{{ stateText[s].label }}</ion-badge
+                          >
+                        }
+                        <ion-button
+                          slot="end"
+                          fill="clear"
+                          color="danger"
+                          size="small"
+                          data-test="row-cancel"
+                          [disabled]="$cancelling() === show.id"
+                          (click)="cancelShow(show)"
+                          >Cancel show</ion-button
+                        >
+                      </ion-item>
+                    } @else {
+                      <ion-item
+                        button
+                        [routerLink]="['/', show.code]"
+                        data-test="plan"
+                        animate.enter="enter"
+                        animate.leave="leave"
+                      >
+                        <ion-label>
+                          <h3>{{ show.title }}</h3>
+                          <p>askstage.tv/{{ show.code }}</p>
+                        </ion-label>
+                        @for (s of [show.state]; track s) {
+                          <ion-badge
+                            slot="end"
+                            class="badge-swap"
+                            data-test="row-state"
+                            [color]="stateText[s].color"
+                            >{{ stateText[s].label }}</ion-badge
+                          >
+                        }
+                      </ion-item>
+                    }
+                    @if ($rowError()?.id === show.id) {
+                      <ion-item
+                        lines="none"
+                        data-test="row-error"
+                        animate.enter="enter"
+                        animate.leave="leave"
+                      >
+                        <ion-label class="ion-text-wrap problem">{{
+                          $rowError()?.text
+                        }}</ion-label>
+                      </ion-item>
+                    }
                   } @empty {
-                    <ion-item lines="none" data-test="empty">
+                    <ion-item
+                      lines="none"
+                      data-test="empty"
+                      animate.enter="enter"
+                    >
                       <ion-label class="ion-text-wrap"
-                        >No planned shows here yet.</ion-label
+                        >No shows here yet.</ion-label
                       >
                     </ion-item>
                   }
                 }
               }
               <ion-item lines="none">
-                <ion-note class="ion-text-wrap hint">
-                  Plans and published shows that have not started count toward a
-                  limit of {{ limit }}. Free text shows have no other cap.
+                <ion-note class="ion-text-wrap hint" data-test="limit-note">
+                  You can have up to {{ limit }} shows that have not started
+                  yet, plans and published shows together. Text shows are free.
                 </ion-note>
               </ion-item>
             </ion-list>
             <div class="actions">
               <ion-button
                 data-test="plan-a-show"
-                [disabled]="$full()"
                 [routerLink]="['/shows/new']"
                 [queryParams]="{ space: $spaceID() }"
                 >Plan a show</ion-button
               >
-              @if ($full()) {
-                <ion-note class="hint" data-test="full"
-                  >You have {{ limit }} plans. Delete one to plan
-                  another.</ion-note
-                >
-              }
             </div>
           </ion-card>
         }
@@ -282,10 +343,14 @@ export class MyShowsPageComponent {
     );
   });
   protected readonly $state = signal<ListState>({ kind: 'loading' });
-  protected readonly $full = computed(() => {
-    const st = this.$state();
-    return st.kind === 'ready' && st.shows.length >= NOT_STARTED_LIMIT;
-  });
+  protected readonly stateText = STATE_TEXT;
+  private readonly dialogs = inject(ASKSTAGE_PLANNING_DIALOGS);
+  /** The row whose Cancel is on its way. */
+  protected readonly $cancelling = signal<string | undefined>(undefined);
+  /** The last refused Cancel, shown under its row. */
+  protected readonly $rowError = signal<
+    { readonly id: string; readonly text: string } | undefined
+  >(undefined);
   private generation = 0;
 
   constructor() {
@@ -307,6 +372,34 @@ export class MyShowsPageComponent {
     if (spaceID) this.load(spaceID);
   }
 
+  protected async cancelShow(show: PlannedShow): Promise<void> {
+    if (this.$cancelling()) return;
+    this.$rowError.set(undefined);
+    if (!(await this.dialogs.confirm(CANCEL_CONFIRM))) return;
+    this.$cancelling.set(show.id);
+    try {
+      const cancelled = await this.api.cancelShow({
+        spaceID: show.spaceID,
+        showID: show.id,
+      });
+      this.$state.update((st) =>
+        st.kind === 'ready'
+          ? {
+              kind: 'ready',
+              shows: st.shows.map((s) => (s.id === show.id ? cancelled : s)),
+            }
+          : st,
+      );
+    } catch (err) {
+      this.$rowError.set({
+        id: show.id,
+        text: cancelErrorText(err, show).text,
+      });
+    } finally {
+      this.$cancelling.set(undefined);
+    }
+  }
+
   private async load(spaceID: string): Promise<void> {
     const gen = ++this.generation;
     this.$state.set({ kind: 'loading' });
@@ -319,7 +412,7 @@ export class MyShowsPageComponent {
           kind: 'failed',
           text: planningErrorText(
             err,
-            'We could not load your plans. Check the connection and retry.',
+            'We could not load your shows. Check the connection and retry.',
           ),
         });
     }
