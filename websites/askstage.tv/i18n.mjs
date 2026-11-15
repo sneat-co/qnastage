@@ -22,6 +22,7 @@ export const LOCALES = [
   { path: '', lang: 'en', og: 'en_US', name: 'English', short: 'EN' },
   { path: 'es', lang: 'es', og: 'es_ES', name: 'Español', short: 'ES' },
   { path: 'de', lang: 'de', og: 'de_DE', name: 'Deutsch', short: 'DE' },
+  { path: 'fr', lang: 'fr', og: 'fr_FR', name: 'Français', short: 'FR' },
 ];
 // The app lives at /app/ on this origin. No locale prefix may ever be "app", and no
 // rewrite ever touches /app or /app/*.
