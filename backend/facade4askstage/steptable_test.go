@@ -10,8 +10,8 @@ import (
 // v to the same number (S1); a hide or removal also sets removedAt to it; a
 // row that does not bump leaves both versions alone.
 //
-// Rows not built in slice 1, so not tested here: T7 End, the count
-// (Appendix E), T8-T11, T12, T13, T14, T15, T16 and going live.
+// Rows not built, so not tested here: T8-T11, T12, T13, T14, T15, T16 and
+// going live (docs/slice2-plan.md, section 2).
 func TestStepTable(t *testing.T) {
 	ctx := context.Background()
 	var ids []string
@@ -68,6 +68,31 @@ func TestStepTable(t *testing.T) {
 			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
 			return err
 		}, true, false},
+		{"T7 end", approved(1), func(e *env) error { _, err := e.f.EndShow(ctx, hostUser, testShow); return err }, true, false},
+		{"the count", func(e *env) { approved(1)(e); e.endShow(); e.clock.t = e.clock.t.Add(countWait) }, func(e *env) error {
+			_, err := e.f.CountUsage(ctx, testShow)
+			return err
+		}, true, false},
+		{"T6 live from 60 s after End: the count", func(e *env) { approved(1)(e); e.endShow(); e.clock.t = e.clock.t.Add(countWait) }, func(e *env) error {
+			_, err := e.f.Live(ctx, testShow)
+			return err
+		}, true, false},
+		{"T4c remove after End", func(e *env) { approved(1)(e); e.endShow() }, func(e *env) error {
+			_, err := e.f.RemoveOwnQuestion(ctx, Caller{UserID: "u_000"}, qreq(ids[0]))
+			return err
+		}, true, true},
+		{"T4c remove after the count", func(e *env) {
+			approved(1)(e)
+			e.endShow()
+			e.clock.t = e.clock.t.Add(countWait)
+			if _, err := e.f.CountUsage(ctx, testShow); err != nil {
+				e.t.Fatal(err)
+			}
+		}, func(e *env) error {
+			_, err := e.f.RemoveOwnQuestion(ctx, Caller{UserID: "u_000"}, qreq(ids[0]))
+			return err
+		}, true, true},
+		{"T7 repeated", func(e *env) { approved(1)(e); e.endShow() }, func(e *env) error { _, err := e.f.EndShow(ctx, hostUser, testShow); return err }, false, false},
 		{"T6 live", approved(1), func(e *env) error { _, err := e.f.Live(ctx, testShow); return err }, false, false},
 		{"T6b list", approved(1), func(e *env) error { _, err := e.f.List(ctx, testShow, 0); return err }, false, false},
 		{"T6c page", approved(100), func(e *env) error { _, err := e.f.Page(ctx, testShow, 0, 0); return err }, false, false},

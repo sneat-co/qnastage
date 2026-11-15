@@ -46,6 +46,7 @@ var (
 	ErrOnlyApprovedHidden = errors.New("askstage: only an approved question can be hidden; hiding a question on air or finished waits for the owner's answer")
 	ErrAnotherOnAir       = errors.New("askstage: another question is on air")
 	ErrNoFreeCode         = errors.New("askstage: no free show code after the allowed tries")
+	ErrCountNotDue        = errors.New("askstage: the count waits 60 seconds after End")
 	errAuthorMissing      = errors.New("askstage: the question's author record is missing")
 	errPrefixPaths        = errors.New("askstage: one field path is a prefix of another in one update")
 )
@@ -115,6 +116,7 @@ type Facade struct {
 	happenings Happenings
 	limiter    *actionLimiter
 	votes      *voteStateCache
+	codes      *codeMemory
 	calls      atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 }
 
@@ -125,7 +127,7 @@ func NewFacade(db dal.DB, o Options) *Facade {
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings,
-		limiter: newActionLimiter(), votes: newVoteStateCache()}
+		limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory()}
 	if f.now == nil {
 		f.now = time.Now
 	}

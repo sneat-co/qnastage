@@ -211,7 +211,7 @@ func (e *env) page(k int) *dbo4askstage.PageDbo {
 }
 
 // setRecord writes a record directly, to put a show in a state the slice's
-// steps cannot reach (for example ended, since T7 is not built).
+// steps cannot reach (for example cancelled).
 func (e *env) setRecord(key *record.Key, data any) {
 	e.t.Helper()
 	if err := e.db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
@@ -221,12 +221,13 @@ func (e *env) setRecord(key *record.Key, data any) {
 	}
 }
 
+// endShow runs T7 as the organiser.
 func (e *env) endShow() {
 	e.t.Helper()
-	c := e.controls()
-	at := e.clock.now()
-	c.EndedAt = &at
-	e.setRecord(dal4askstage.NewControlsKey(testShow), c)
+	e.clock.tick()
+	if _, err := e.f.EndShow(context.Background(), organiser, testShow); err != nil {
+		e.t.Fatalf("EndShow: %v", err)
+	}
 }
 
 // faultyDB fails the n-th storage operation of its transactions.
@@ -287,6 +288,13 @@ func (tx faultyTx) Update(ctx context.Context, key *record.Key, updates []update
 		return err
 	}
 	return tx.ReadwriteTransaction.Update(ctx, key, updates, preconditions...)
+}
+
+func (tx faultyTx) ExecuteQueryToRecordsReader(ctx context.Context, query dal.Query) (dal.RecordsReader, error) {
+	if err := tx.d.hit(); err != nil {
+		return nil, err
+	}
+	return tx.ReadwriteTransaction.ExecuteQueryToRecordsReader(ctx, query)
 }
 
 type faultyROTx struct {
@@ -367,3 +375,10 @@ func wantErr(t *testing.T, err, want error) {
 }
 
 func questionKey(q string) *record.Key { return dal4askstage.NewQuestionKey(testShow, q) }
+
+func (tx faultyROTx) ExecuteQueryToRecordsReader(ctx context.Context, query dal.Query) (dal.RecordsReader, error) {
+	if err := tx.d.hit(); err != nil {
+		return nil, err
+	}
+	return tx.ReadTransaction.ExecuteQueryToRecordsReader(ctx, query)
+}

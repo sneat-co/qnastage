@@ -144,8 +144,11 @@ const (
 	SubmissionsClosed = "closed"
 )
 
-// VotingOpen is controls.voting until End.
-const VotingOpen = "open"
+// controls.voting: open until End (T7), which closes it.
+const (
+	VotingOpen   = "open"
+	VotingClosed = "closed"
+)
 
 // ControlsDbo is board/controls (Appendix A).
 type ControlsDbo struct {
@@ -358,6 +361,10 @@ const (
 	FieldChangedAt     = "changedAt"
 	FieldCounts        = "counts"
 	FieldTotal         = "total"
+	FieldVoting        = "voting"
+	FieldEndedAt       = "endedAt"
+	FieldState         = "state"
+	FieldUsage         = "usage"
 )
 
 // Str returns a pointer to s, for a nullable string field.

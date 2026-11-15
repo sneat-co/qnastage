@@ -137,6 +137,13 @@ func TestAdmission_TransactionRetryIsNotRefused(t *testing.T) {
 			_, err := f.PresentQuestion(ctx, hostUser, qreq(ids[0]))
 			return err
 		}},
+		{"T7 end", approved(1), func(f *Facade) error {
+			_, err := f.EndShow(ctx, hostUser, testShow)
+			return err
+		}, func(f *Facade) error {
+			_, err := f.PresentQuestion(ctx, hostUser, qreq(ids[0]))
+			return err
+		}},
 	} {
 		t.Run(row.step, func(t *testing.T) {
 			e := newEnv(t)

@@ -19,6 +19,8 @@ func TestKeys(t *testing.T) {
 		{"open", NewOpenKey(show).String(), base + "/board/open"},
 		{"page", NewPageKey(show, 3).String(), base + "/board/page-3"},
 		{"stamp", NewStampKey("st_x").String(), "ext/askstage/showStamps/st_x"},
+		{"questions", NewQuestionsRef(show).Parent().String() + "/" + NewQuestionsRef(show).Name(), base + "/questions"},
+		{"people", NewPeopleRef(show).Parent().String() + "/" + NewPeopleRef(show).Name(), base + "/people"},
 	} {
 		if tc.got != tc.want {
 			t.Errorf("%s key = %q, want %q", tc.name, tc.got, tc.want)

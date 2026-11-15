@@ -6,6 +6,7 @@ package dal4askstage
 import (
 	"strconv"
 
+	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
@@ -66,4 +67,16 @@ func NewPageKey(show ShowRef, k int) *record.Key {
 func NewStampKey(stampID string) *record.Key {
 	root := record.NewKeyWithID(const4askstage.ExtCollection, const4askstage.ExtensionIDString)
 	return record.NewKeyWithParentAndID(root, const4askstage.ShowStampsCollection, stampID)
+}
+
+// NewQuestionsRef is the collection …/ext/askstage/questions, for the count
+// of question records (Appendix E).
+func NewQuestionsRef(show ShowRef) dal.CollectionRef {
+	return dal.NewCollectionRef(const4askstage.QuestionsCollection, "", NewShowKey(show))
+}
+
+// NewPeopleRef is the collection …/ext/askstage/people, for the count of
+// person records (Appendix E).
+func NewPeopleRef(show ShowRef) dal.CollectionRef {
+	return dal.NewCollectionRef(const4askstage.PeopleCollection, "", NewShowKey(show))
 }
