@@ -153,6 +153,13 @@ export interface QuestionDraft {
   readonly name: string;
   /** Set when Submit was pressed: the request ID the continued submit must reuse. */
   readonly requestID?: string;
+  /**
+   * Who typed it, when signed in (#12 review round 2, B2). A draft typed
+   * while signed out has no owner: it continues for whoever signs in next
+   * (sign-in at Submit). A draft with an owner is read only by that viewer,
+   * also after a reload or a sign-out the page did not see.
+   */
+  readonly uid?: string;
 }
 
 /** A signed-out Subscribe tap, continued after sign-in. */
@@ -241,11 +248,15 @@ export class TabDraftStore {
     for (const k of keys) this.write(k, undefined);
   }
 
-  draft(code: string): QuestionDraft | undefined {
+  /** The draft kept for this show, if `viewer` may read it (see QuestionDraft.uid). */
+  draft(code: string, viewer?: string): QuestionDraft | undefined {
     const d = this.read<QuestionDraft>(this.key('draft', code));
-    return d && typeof d.text === 'string' && typeof d.name === 'string'
-      ? d
-      : undefined;
+    if (!d || typeof d.text !== 'string' || typeof d.name !== 'string')
+      return undefined;
+    // Another viewer's draft is never shown; it is left alone, not deleted,
+    // because the viewer may simply not be known yet while the page loads.
+    if (d.uid !== undefined && d.uid !== viewer) return undefined;
+    return d;
   }
 
   saveDraft(code: string, d: QuestionDraft | undefined): void {

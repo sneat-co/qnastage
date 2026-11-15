@@ -355,6 +355,9 @@ export class AudiencePageComponent implements OnDestroy {
         this.lastUserID = user;
         // …and to one viewer: another sign-in starts clean.
         this.resetPrivate(false);
+        // The kept request ID survives that reset for the same viewer, also
+        // signed out on a show with anonymous questions (round 2, M3).
+        this.restoreSubmission(this.drafts.draft(this.code(), user));
         if (user) {
           this.askMine(0);
           this.continueAfterSignIn();
@@ -413,7 +416,7 @@ export class AudiencePageComponent implements OnDestroy {
     if (newShow) {
       // A draft kept for this show in this tab comes back (sign-in round trip,
       // or a reload after an unknown outcome).
-      const d = this.drafts.draft(this.code());
+      const d = this.drafts.draft(this.code(), this.$userID());
       this.$text.set(d?.text ?? '');
       if (d?.name) this.$name.set(d.name);
       this.restoreSubmission(d);
@@ -446,7 +449,7 @@ export class AudiencePageComponent implements OnDestroy {
    */
   private continueAfterSignIn(): void {
     const code = this.code();
-    const d = this.drafts.draft(code);
+    const d = this.drafts.draft(code, this.$userID());
     if (d) {
       this.$text.set(d.text);
       // An empty kept name never overwrites the signed-in name (#12 review 5).
@@ -599,7 +602,8 @@ export class AudiencePageComponent implements OnDestroy {
 
   /** The draft as typed, kept in memory and this tab; a changed text drops a pending request ID. */
   private keepDraft(requestID?: string): void {
-    const prev = this.drafts.draft(this.code());
+    const uid = this.$userID();
+    const prev = this.drafts.draft(this.code(), uid);
     const text = this.$text();
     const name = this.$name();
     const kept =
@@ -609,6 +613,7 @@ export class AudiencePageComponent implements OnDestroy {
       text,
       name,
       ...(kept ? { requestID: kept } : {}),
+      ...(uid ? { uid } : {}),
     });
   }
 
@@ -663,6 +668,8 @@ export class AudiencePageComponent implements OnDestroy {
           )
             throw err;
           await new Promise((r) => setTimeout(r, tryAgainDelayMs(err)));
+          // The viewer or show changed during the wait: no repeat for them (round 2, B1).
+          if (!this.sameViewer(code, user)) return;
         }
       }
       if (!this.sameViewer(code, user)) return;
@@ -707,6 +714,8 @@ export class AudiencePageComponent implements OnDestroy {
           )
             throw err;
           await new Promise((r) => setTimeout(r, tryAgainDelayMs(err)));
+          // The viewer or show changed during the wait: no repeat for them (round 2, B1).
+          if (!this.sameViewer(code, user)) return;
         }
       }
       if (this.sameViewer(code, user))
@@ -758,6 +767,8 @@ export class AudiencePageComponent implements OnDestroy {
           )
             throw err;
           await new Promise((r) => setTimeout(r, tryAgainDelayMs(err)));
+          // The viewer or show changed during the wait: no repeat for them (round 2, B1).
+          if (!this.sameViewer(code, user)) return;
         }
       }
       if (code !== this.code() || user !== this.$userID()) return;
