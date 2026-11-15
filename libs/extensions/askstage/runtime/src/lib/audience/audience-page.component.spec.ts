@@ -579,7 +579,8 @@ describe('AudiencePageComponent: before the show', () => {
     ({ render } = await mount());
     await render(50);
     expect(server.submits).toHaveLength(0);
-    expect(drafts.draft('k7f2xm')?.text).toBe('TYPED ONLY');
+    // Kept, and now the signed-in viewer's own (round 3, item 2).
+    expect(drafts.draft('k7f2xm', 'u1')?.text).toBe('TYPED ONLY');
   });
 
   it('Subscribe signed out: sign in, then the subscribed state; Unsubscribe', async () => {
@@ -1236,7 +1237,7 @@ describe('#12 review round 2 (Gemini)', () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
-  it('B2: a signed-in draft is not shown after a reload signed out, nor to another viewer; it is to its owner', async () => {
+  it('B2: a signed-in draft is not shown after a reload signed out, is to its owner, and is gone for another viewer', async () => {
     let m = await mount();
     await m.render(10);
     typed(m.fixture.componentInstance as unknown as Review, 'U1 OWN DRAFT');
@@ -1244,14 +1245,16 @@ describe('#12 review round 2 (Gemini)', () => {
     m = await reload(m, undefined);
     await m.render(10);
     expect((m.fixture.componentInstance as unknown as Review).$text()).toBe('');
-    m = await reload(m, 'u2');
-    await m.render(10);
-    expect((m.fixture.componentInstance as unknown as Review).$text()).toBe('');
     m = await reload(m, 'u1');
     await m.render(10);
     expect((m.fixture.componentInstance as unknown as Review).$text()).toBe(
       'U1 OWN DRAFT',
     );
+    m = await reload(m, 'u2');
+    await m.render(10);
+    expect((m.fixture.componentInstance as unknown as Review).$text()).toBe('');
+    // A known other viewer: the draft is deleted, not just hidden (round 3, item 5).
+    expect(drafts.draft('k7f2xm', 'u1')).toBeUndefined();
   });
 
   it('M3: anonymous questions, signed out: a reload after an unknown outcome reuses the request ID', async () => {
@@ -1301,5 +1304,160 @@ describe('#12 review round 2 (Gemini)', () => {
     );
     expect(label?.getAttribute('role')).toBe('status');
     expect(label?.getAttribute('aria-live')).toBe('polite');
+  });
+});
+
+describe('#12 review round 3 (Gemini)', () => {
+  type Review = PreshowPage & {
+    onText(e: Event): void;
+    $text(): string;
+    withdraw(q: { id: string; withdrawable: boolean }): Promise<void>;
+    $mine(): { id: string; withdrawable: boolean }[];
+  };
+  const typed = (c: Review, value: string) =>
+    c.onText(new CustomEvent('ionInput', { detail: { value } }));
+  async function reload(
+    prev: { fixture: { destroy(): void } },
+    viewer: string | undefined,
+  ) {
+    prev.fixture.destroy();
+    TestBed.resetTestingModule();
+    user = new BehaviorSubject<string | undefined>(viewer);
+    configure();
+    return mount();
+  }
+  const nav = () =>
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+
+  it('1: a withdraw refusal for u1 is not shown to u2', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const c = fixture.componentInstance as unknown as Review;
+    c.$text.set('Q');
+    c.$name.set('N');
+    await c.send();
+    await render(10);
+    let fail: (e: unknown) => void = () => undefined;
+    vi.spyOn(
+      TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE),
+      'withdrawQuestion',
+    ).mockImplementationOnce(() => new Promise((_r, rej) => (fail = rej)));
+    const w = c.withdraw(c.$mine()[0]);
+    user.next('u2');
+    await render(10);
+    fail(refusal(404, 'question_not_found'));
+    await w;
+    expect(await render()).not.toContain(
+      'This question is no longer in the show.',
+    );
+  });
+
+  it('2: a draft typed signed out becomes the signed-in viewer’s own', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    const { fixture, render } = await mount();
+    await render(10);
+    typed(fixture.componentInstance as unknown as Review, 'MINE NOW');
+    expect(drafts.draft('k7f2xm')?.uid).toBeUndefined();
+    user.next('u1'); // signed in from the header
+    await render(10);
+    expect(drafts.draft('k7f2xm', 'u1')).toMatchObject({
+      text: 'MINE NOW',
+      uid: 'u1',
+    });
+    // …so it is no longer anyone's to pick up.
+    expect(drafts.draft('k7f2xm')).toBeUndefined();
+  });
+
+  it('3: a failed Subscribe after the sign-in leaves no tap to run again', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    nav();
+    let m = await mount();
+    await m.render(10);
+    (m.fixture.componentInstance as unknown as Review).subscribeTap();
+    expect(drafts.subscribeIntent('k7f2xm')).toBeDefined();
+    vi.spyOn(
+      TestBed.inject(ASKSTAGE_PRESHOW_SOURCE),
+      'subscribe',
+    ).mockRejectedValue(new Error('lost'));
+    m.fixture.destroy();
+    user.next('u1');
+    m = await mount();
+    await m.render(50);
+    expect(drafts.subscribeIntent('k7f2xm')).toBeUndefined();
+  });
+
+  it('4: an abandoned signed-out Submit is not sent for the next person who signs in later', async () => {
+    user.next(undefined);
+    nav();
+    let m = await mount();
+    answerList();
+    await m.render();
+    const c = m.fixture.componentInstance as unknown as Review;
+    c.$name.set('Person A');
+    typed(c, 'A LEFT THIS');
+    await c.send(); // A is sent to sign in… and walks away
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    m = await reload(m, 'u2'); // B signs in on the same device
+    answerList();
+    const dom = await m.render(50);
+    expect(server.submits).toHaveLength(0);
+    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
+    // B sees it as a draft and may send it as a new question.
+    expect(dom).not.toContain('Sent.');
+    const c2 = m.fixture.componentInstance as unknown as Review;
+    expect(c2.$text()).toBe('A LEFT THIS');
+    await c2.send();
+    expect(server.submits).toHaveLength(1);
+  });
+
+  it('4: a kept Submit not started by its own sign-in here is never sent by itself', async () => {
+    sessionStorage.setItem(
+      PENDING_SUBMIT_KEY,
+      JSON.stringify({
+        code: 'k7f2xm',
+        requestID: 'nomarker00000000',
+        text: 'NO MARKER',
+        displayName: 'Guest',
+      }),
+    );
+    const { render } = await mount(); // signed in as u1, no sign-in started here
+    answerList();
+    await render(50);
+    expect(server.submits).toHaveLength(0);
+  });
+
+  it('4: an abandoned signed-out Subscribe tap is not done for the next person', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    nav();
+    let m = await mount();
+    await m.render(10);
+    (m.fixture.componentInstance as unknown as Review).subscribeTap();
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    m = await reload(m, 'u2');
+    await m.render(50);
+    expect(server.subscribeCalls).toHaveLength(0);
+    expect(drafts.subscribeIntent('k7f2xm')).toBeUndefined();
+  });
+
+  it('4: the Submit that started the sign-in still goes through right after it', async () => {
+    user.next(undefined);
+    nav();
+    let m = await mount();
+    answerList();
+    await m.render();
+    const c = m.fixture.componentInstance as unknown as Review;
+    c.$name.set('N');
+    typed(c, 'RIGHT AWAY');
+    await c.send();
+    const kept = JSON.parse(sessionStorage.getItem(PENDING_SUBMIT_KEY) ?? '{}');
+    await vi.advanceTimersByTimeAsync(60_000); // a minute at the sign-in page
+    m = await reload(m, 'u1');
+    answerList();
+    await m.render(50);
+    expect(server.submits.map((b) => b.requestID)).toEqual([kept.requestID]);
   });
 });

@@ -253,9 +253,13 @@ export class TabDraftStore {
     const d = this.read<QuestionDraft>(this.key('draft', code));
     if (!d || typeof d.text !== 'string' || typeof d.name !== 'string')
       return undefined;
-    // Another viewer's draft is never shown; it is left alone, not deleted,
-    // because the viewer may simply not be known yet while the page loads.
-    if (d.uid !== undefined && d.uid !== viewer) return undefined;
+    // Another viewer's draft is never shown. It is deleted when the viewer
+    // is known to be someone else (round 3, item 5), and left alone while the
+    // viewer is not known yet (signed out, or still loading).
+    if (d.uid !== undefined && d.uid !== viewer) {
+      if (viewer) this.saveDraft(code, undefined);
+      return undefined;
+    }
     return d;
   }
 
