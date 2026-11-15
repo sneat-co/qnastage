@@ -160,6 +160,8 @@ export interface QuestionDraft {
    * also after a reload or a sign-out the page did not see.
    */
   readonly uid?: string;
+  /** Send was pressed signed out: after the sign-in, the page says one tap posts it. */
+  readonly pressedSend?: boolean;
 }
 
 /** A signed-out Subscribe tap, continued after sign-in. */
@@ -263,8 +265,9 @@ export class TabDraftStore {
     return d;
   }
 
-  saveDraft(code: string, d: QuestionDraft | undefined): void {
-    this.write(
+  /** Returns false when the draft could not be kept beyond this page. */
+  saveDraft(code: string, d: QuestionDraft | undefined): boolean {
+    return this.write(
       this.key('draft', code),
       d && (d.text || d.name || d.requestID) ? d : undefined,
     );
