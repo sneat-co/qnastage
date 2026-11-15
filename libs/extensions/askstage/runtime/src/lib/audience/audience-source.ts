@@ -66,7 +66,8 @@ export interface WithdrawBody {
 /**
  * withdraw_question.json: `{"status":"withdrawn"}` for a waiting question.
  * A question withdrawn after approval keeps approved, presenting or finished
- * (its text and name are erased); before #15 a waiting one read `rejected`.
+ * (its text and name are erased). `rejected` always means a moderator
+ * declined it.
  */
 export interface WithdrawResult {
   readonly status: MyQuestionStatus;
