@@ -39,6 +39,14 @@ func WithHappenings(h facade4askstage.Happenings) Option {
 	return func(o *facade4askstage.Options) { o.Happenings = h }
 }
 
+// WithShowEntries sets the Calendarius show entry port (Sheet 1b): the
+// dating steps write a show's calendar entry through it, inside their own
+// transaction. Without it the dating steps answer unavailable, and edit and
+// delete skip the calendar.
+func WithShowEntries(p facade4askstage.ShowEntryPort) Option {
+	return func(o *facade4askstage.Options) { o.ShowEntries = p }
+}
+
 // WithCountFailed sets the hook told when a background count fails; without
 // it the failure is logged.
 func WithCountFailed(fn func(show dal4askstage.ShowRef, err error)) Option {

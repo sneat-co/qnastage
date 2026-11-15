@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -119,10 +120,92 @@ func (r spaceRoles) SpaceRoles(_ context.Context, uid string, s coretypes.SpaceI
 	return r[uid], nil
 }
 
-type happenings struct{ start time.Time }
+// calendar stands in for the host's Calendarius ports. The seeded show's
+// brief has a fixed start (it reaches past planning without dating, as
+// Publish is not built); every other show's entry is the one the dating routes
+// keep through the ShowEntryPort. This HTTP-level fake keeps the port's
+// answers (same ID, one create, missing entries) in a map; the facade's
+// tests cover the transaction with a fake inside the database.
+type calendar struct {
+	seeded  time.Time
+	mu      sync.Mutex
+	entries map[string]facade4askstage.ShowSchedule
+	titles  map[string]string
+	fail    error // every port operation answers it, when set
+}
 
-func (h happenings) HappeningBrief(context.Context, coretypes.SpaceID, string) (*calendariusmodels.HappeningBrief, error) {
-	return &calendariusmodels.HappeningBrief{ID: showID, Title: "The calendar entry's title", Start: h.start}, nil
+func newCalendar(seeded time.Time) *calendar {
+	return &calendar{seeded: seeded, entries: map[string]facade4askstage.ShowSchedule{}, titles: map[string]string{}}
+}
+
+func (c *calendar) HappeningBrief(_ context.Context, _ coretypes.SpaceID, id string) (*calendariusmodels.HappeningBrief, error) {
+	if id == showID {
+		return &calendariusmodels.HappeningBrief{ID: showID, Title: "The calendar entry's title", Start: c.seeded}, nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s, ok := c.entries[id]
+	if !ok {
+		return nil, nil
+	}
+	start, err := time.Parse("2006-01-02 15:04 -07:00", s.Date+" "+s.Time+" "+s.UTCOffset)
+	return &calendariusmodels.HappeningBrief{ID: id, Title: c.titles[id], Start: start, DurationMinutes: s.DurationMinutes}, err
+}
+
+// change runs op on show's entry; must says whether it must exist (true) or
+// must not (false). An entry the op would leave is checked as the real
+// adapter checks it (the contract's EventHappeningSpec.Validate).
+func (c *calendar) change(show dal4askstage.ShowRef, must bool, title *string, s *facade4askstage.ShowSchedule, op func()) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.fail != nil {
+		return c.fail
+	}
+	if _, ok := c.entries[show.ShowID]; ok != must {
+		if must {
+			return facade4askstage.ErrShowEntryNotFound
+		}
+		return facade4askstage.ErrShowEntryExists
+	}
+	if title != nil || s != nil {
+		t, slot := c.titles[show.ShowID], c.entries[show.ShowID]
+		if title != nil {
+			t = *title
+		}
+		if s != nil {
+			slot = *s
+		}
+		spec := calendariusmodels.EventHappeningSpec{Title: t, Date: slot.Date, Time: slot.Time, TimeZone: slot.TimeZone, UTCOffset: slot.UTCOffset, DurationMinutes: slot.DurationMinutes}
+		if err := spec.Validate(); err != nil {
+			return err
+		}
+	}
+	op()
+	return nil
+}
+
+func (c *calendar) CreateShowEntry(_ context.Context, _ dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef, title string, s facade4askstage.ShowSchedule) error {
+	return c.change(show, false, &title, &s, func() { c.entries[show.ShowID], c.titles[show.ShowID] = s, title })
+}
+
+func (c *calendar) UpdateShowEntrySchedule(_ context.Context, _ dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef, s facade4askstage.ShowSchedule) error {
+	return c.change(show, true, nil, &s, func() { c.entries[show.ShowID] = s })
+}
+
+func (c *calendar) UpdateShowEntryTitle(_ context.Context, _ dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef, title string) error {
+	return c.change(show, true, &title, nil, func() { c.titles[show.ShowID] = title })
+}
+
+func (c *calendar) DeleteShowEntry(_ context.Context, _ dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef) error {
+	return c.change(show, true, nil, nil, func() { delete(c.entries, show.ShowID) })
+}
+
+func (c *calendar) CancelShowEntry(context.Context, dal.ReadwriteTransaction, string, dal4askstage.ShowRef, string) error {
+	panic("no built step cancels a show entry")
+}
+
+func (c *calendar) CancelShowEntryBySystem(context.Context, dal.ReadwriteTransaction, dal4askstage.ShowRef, string) error {
+	panic("no built step cancels a show entry")
 }
 
 type env struct {
@@ -132,6 +215,8 @@ type env struct {
 	api   *API
 	code  string
 	stamp string
+	// cal is the API's calendar ports.
+	cal *calendar
 	// noTick sends the next requests without moving the clock (a replay
 	// within the second).
 	noTick bool
@@ -140,14 +225,16 @@ type env struct {
 var start = time.Date(2026, 11, 20, 18, 0, 0, 0, time.UTC)
 
 func options(c *clock, seed uint64) facade4askstage.Options {
+	cal := newCalendar(start.Add(2 * time.Hour))
 	var key [32]byte
 	key[0] = byte(seed)
 	return facade4askstage.Options{
-		Now:        c.now,
-		Random:     rand.NewChaCha8(key),
-		Roles:      participantRoles{uidModerator: {facade4askstage.ParticipantRoleModerator}, uidHost: {facade4askstage.ParticipantRoleHost}},
-		Happenings: happenings{start: start.Add(2 * time.Hour)},
-		SpaceRoles: spaceRoles{uidOwner: {facade4askstage.SpaceRoleOwner}, uidAdmin: {facade4askstage.SpaceRoleAdmin}, uidModerator: {facade4askstage.SpaceRoleContributor}, uidMember: {facade4askstage.SpaceRoleContributor}},
+		Now:         c.now,
+		Random:      rand.NewChaCha8(key),
+		Roles:       participantRoles{uidModerator: {facade4askstage.ParticipantRoleModerator}, uidHost: {facade4askstage.ParticipantRoleHost}},
+		Happenings:  cal,
+		ShowEntries: cal,
+		SpaceRoles:  spaceRoles{uidOwner: {facade4askstage.SpaceRoleOwner}, uidAdmin: {facade4askstage.SpaceRoleAdmin}, uidModerator: {facade4askstage.SpaceRoleContributor}, uidMember: {facade4askstage.SpaceRoleContributor}},
 	}
 }
 
@@ -167,7 +254,9 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	e.code, e.stamp = show.Code, show.StampID
-	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, options(e.clock, 2))
+	o := options(e.clock, 2)
+	e.cal = o.ShowEntries.(*calendar)
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	return e
 }
 

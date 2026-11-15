@@ -1,5 +1,5 @@
 import { UrlSegment } from '@angular/router';
-import { showCodeMatcher } from '@sneat/extension-askstage';
+import { hostCodeMatcher, showCodeMatcher } from '@sneat/extension-askstage';
 import { appRoutes } from './app.routes';
 
 const seg = (...paths: string[]) => paths.map((p) => new UrlSegment(p, {}));
@@ -24,5 +24,22 @@ describe('appRoutes', () => {
     expect(showCodeMatcher(seg('abcdef'))).toBeNull(); // vowels are not in the alphabet
     expect(showCodeMatcher(seg('k7f2x1'))).toBeNull(); // 1 is not in the alphabet
     expect(showCodeMatcher(seg('k7f2xm', 'x'))).toBeNull();
+  });
+
+  it('mounts the host code entry at /host and the dashboard at /host/{code}', () => {
+    const entry = appRoutes.find((r) => r.path === 'host');
+    expect(entry?.pathMatch).toBe('full');
+    expect(typeof entry?.loadComponent).toBe('function');
+    const dash = appRoutes.find((r) => r.matcher === hostCodeMatcher);
+    expect(typeof dash?.loadComponent).toBe('function');
+  });
+
+  it('matches /host/{code} only for a valid show code', () => {
+    expect(hostCodeMatcher(seg('host', 'K7F2XM'))?.posParams?.['code'].path).toBe('k7f2xm');
+    expect(hostCodeMatcher(seg('host'))).toBeNull();
+    expect(hostCodeMatcher(seg('host', 'abcdef'))).toBeNull();
+    expect(hostCodeMatcher(seg('show', 'k7f2xm'))).toBeNull();
+    expect(hostCodeMatcher(seg('host', 'k7f2xm', 'x'))).toBeNull();
+    expect(showCodeMatcher(seg('host'))).toBeNull();
   });
 });

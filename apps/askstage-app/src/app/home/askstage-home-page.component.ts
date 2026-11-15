@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
 import { IonCard } from '@ionic/angular/ion-card';
@@ -14,20 +14,19 @@ import { IonMenuButton } from '@ionic/angular/ion-menu-button';
 import { IonNote } from '@ionic/angular/ion-note';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
-import { SHOW_CODE_PATTERN } from '@sneat/extension-askstage';
+import { showCodeFrom } from '@sneat/extension-askstage';
 
 /** Accepts "k7f2xm", "askstage.tv/k7f2xm" or a full link; returns the code or undefined. */
-export function codeFrom(input: string): string | undefined {
-  const last = input.trim().toLowerCase().replace(/\/+$/, '').split('/').pop() ?? '';
-  return SHOW_CODE_PATTERN.test(last) ? last : undefined;
-}
+export const codeFrom = showCodeFrom;
 
 // Public landing: the visitor types the show code shown on the stream and
-// goes to that show's page. Exit: askstage.tv/{code}.
+// goes to that show's page. Exit: askstage.tv/{code}; hosts and moderators
+// go on to /host, the host dashboard's code entry.
 @Component({
   selector: 'askstage-home-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RouterLink,
     IonHeader,
     IonToolbar,
     IonTitle,
@@ -76,6 +75,19 @@ export function codeFrom(input: string): string | undefined {
             <ion-item>
               <ion-button [disabled]="!$code()" (click)="go()">Open the show</ion-button>
               <ion-note slot="end">Read and vote on the questions</ion-note>
+            </ion-item>
+          </ion-list>
+        </ion-card>
+        <ion-card>
+          <ion-item-divider color="light">
+            <ion-label><h3>Hosting a show?</h3></ion-label>
+          </ion-item-divider>
+          <ion-list lines="none">
+            <ion-item routerLink="/host" [detail]="true">
+              <ion-label class="ion-text-wrap">
+                <h3>Open the host dashboard</h3>
+                <p>Approve questions and put them on air. For the show's hosts and moderators.</p>
+              </ion-label>
             </ion-item>
           </ion-list>
         </ion-card>

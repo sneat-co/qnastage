@@ -83,4 +83,10 @@ const (
 	RequestIDMaxChars = 64
 	// ChannelFieldMaxBytes bounds the channel's platform and handle.
 	ChannelFieldMaxBytes = 100
+	// MovesAfterPublish is how many times a published show's start may change
+	// through AskStage (Sheet 1b, D4; decision 4).
+	MovesAfterPublish = 2
+	// NoStartAfterHours is the no-start deadline after the scheduled start
+	// (D15): a published show's sweepAt is its start plus this.
+	NoStartAfterHours = 24
 )

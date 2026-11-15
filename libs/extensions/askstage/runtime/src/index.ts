@@ -1,6 +1,6 @@
 export { provideAskstage } from './lib/provide-askstage';
-export { askstageRoutes, showCodeMatcher } from './lib/askstage-routing';
-export { SHOW_CODE_PATTERN } from './lib/audience/question-form';
+export { askstageRoutes, hostCodeMatcher, showCodeMatcher } from './lib/askstage-routing';
+export { SHOW_CODE_PATTERN, showCodeFrom } from './lib/audience/question-form';
 export {
   ASKSTAGE_AUDIENCE_SOURCE,
   ASKSTAGE_AUDIENCE_VIEWER,
@@ -32,3 +32,19 @@ export {
   type ShowPerson,
   type SubscriptionAnswer,
 } from './lib/preshow/preshow-source';
+export {
+  ASKSTAGE_HOST_SOURCE,
+  type HostBoardAnswer,
+  type HostSource,
+  type QuestionCommandAnswer,
+  type QuestionCommandBody,
+  type QuestionStatus,
+  type DeleteShowAnswer,
+  type SetDateBody,
+  type ShowCommandAnswer,
+  type ShowCommandBody,
+  type StaffRole,
+  type SubmissionsAnswer,
+  type SubmissionsBody,
+  type WaitingQuestion,
+} from './lib/host/host-source';

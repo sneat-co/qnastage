@@ -19,13 +19,14 @@ export interface BoardLabels {
   readonly removedAt: number;
 }
 
-/** Stamp `state` values (dbo4askstage Stamp*). */
+/**
+ * Stamp `state` values (dbo4askstage Stamp*). Owner, 2026-11-15: planning →
+ * scheduled → live → ended; cancelled only from scheduled; no way back.
+ * 'planning' is NEW and has no backend value yet: its stored value and where
+ * a planning show lives are pending the owner's layout (VM 06:55Z), so the
+ * string may change when the backend adds it.
+ */
 export type ShowState =
-  /**
-   * New (owner, 2026-11-15 06:47Z): a show before Publish, with or without a
-   * date; answered only to its staff as a preview. The backend value is
-   * pending the owner's storage layout (06:55Z).
-   */
   'planning' | 'scheduled' | 'live' | 'ending' | 'ended' | 'cancelled';
 
 /** Submissions (dbo4askstage Submissions*). Paused and closed stop submissions only. */
