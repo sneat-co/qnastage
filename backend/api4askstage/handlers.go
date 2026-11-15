@@ -228,8 +228,8 @@ func signedInPost[B, T any](w http.ResponseWriter, r *http.Request, step func(*h
 }
 
 // myQuestions is GET my_questions?code= (signed in): the caller's own list.
-// It is the one answer outside the staff board that carries waiting and
-// rejected questions, and only the caller's own (the author-only exception,
+// It is the one answer outside the staff board that carries waiting,
+// rejected and withdrawn questions, and only the caller's own (the author-only exception,
 // owner-approved): the person record of the verified user and nothing else,
 // so an author sees their own waiting text and statuses; it is private and
 // never stored by a cache (private, no-store).

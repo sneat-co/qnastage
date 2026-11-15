@@ -147,8 +147,9 @@ func TestAuthMatrix(t *testing.T) {
 				if r.kind != public && w.Header().Get("Cache-Control") != "private, no-store" {
 					t.Fatalf("Cache-Control %q", w.Header().Get("Cache-Control"))
 				}
-				// No cell answers what its caller may not see: rejected and
-				// hidden text and the rejected question to nobody; waiting
+				// No cell answers what its caller may not see: rejected,
+				// withdrawn and hidden text and the rejected and withdrawn
+				// questions to nobody; waiting
 				// text and IDs and the controls revision only on the staff
 				// board, to staff.
 				var all bytes.Buffer
@@ -156,7 +157,7 @@ func TestAuthMatrix(t *testing.T) {
 				for k, vs := range w.Header() {
 					fmt.Fprintf(&all, "\n%s: %s", k, strings.Join(vs, ","))
 				}
-				forbidden := append([]string{rejectedText, hiddenText, fx.rejected, string(spaceID), happeningID}, allUserIDs...)
+				forbidden := append([]string{rejectedText, withdrawnText, hiddenText, fx.rejected, fx.withdrawn, string(spaceID), happeningID}, allUserIDs...)
 				staffBoard := r.name == "host_board" && w.Code == http.StatusOK
 				if staffBoard {
 					if !strings.Contains(all.String(), pendingText) || !strings.Contains(all.String(), `"rev":`) {

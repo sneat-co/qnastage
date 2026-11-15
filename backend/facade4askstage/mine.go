@@ -15,8 +15,10 @@ import (
 type MyQuestion struct {
 	ID string `json:"id"`
 	// Status is the question's status as the own list keeps it: pending,
-	// approved, rejected, hidden, presenting or finished. A question its
-	// author withdrew while it waited reads rejected (docs/slice3-plan.md, D).
+	// approved, rejected, withdrawn, hidden, presenting or finished. A
+	// question its author withdrew while it waited reads withdrawn (the
+	// owner, 2026-11-15); one withdrawn before that value existed reads
+	// rejected, as it was stored (docs/slice3-plan.md, D).
 	Status string `json:"status"`
 	// Text and At are the waiting text and its time, kept only while the
 	// question waits (status pending); empty otherwise.

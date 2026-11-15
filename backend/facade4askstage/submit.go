@@ -128,9 +128,10 @@ func (f *Facade) SubmitQuestion(ctx context.Context, caller Caller, req SubmitQu
 }
 
 // waiting counts the person's questions that still hold a waiting place: a
-// waiting text whose own-list status is still pending. A waiting question
-// its author removed keeps its text, as the sheet's removal table says, but
-// no longer holds a place.
+// waiting text whose own-list status is still pending. A question approved,
+// rejected or withdrawn (mine.q withdrawn, or rejected when withdrawn before
+// that value existed) no longer holds a place, even when an older record
+// still keeps its waiting text.
 func waiting(person *dbo4askstage.PersonDbo) int {
 	n := 0
 	for id := range person.Pending {

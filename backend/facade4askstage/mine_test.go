@@ -41,7 +41,7 @@ func TestMyQuestions_TheCallersOwnList(t *testing.T) {
 		{ID: approved, Status: "approved"},
 		{ID: rejected, Status: "rejected"},
 		{ID: waiting, Status: "pending", Text: "Still waiting?", At: &waitedAt},
-		{ID: withdrawn, Status: "rejected"},
+		{ID: withdrawn, Status: "withdrawn"},
 	}
 	slices.SortFunc(want, func(a, b MyQuestion) int {
 		if a.ID < b.ID {
