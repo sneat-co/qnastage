@@ -14,5 +14,14 @@ export {
   type SubmitQuestionResult,
   type VoteBody,
   type VoteResult,
+  type WithdrawBody,
+  type WithdrawResult,
 } from './lib/audience/audience-source';
+export {
+  type AskstageErrorCode,
+  errorCode,
+  errorText,
+  isTryAgain,
+  tryAgainDelayMs,
+} from './lib/api-errors';
 export * from './lib/board/board-answers';

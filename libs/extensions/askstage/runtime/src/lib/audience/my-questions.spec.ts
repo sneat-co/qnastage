@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { myQuestionRows, waitingCount } from './my-questions';
+import { afterWithdraw, myQuestionRows, waitingCount } from './my-questions';
 
 const held = (askedAtRemoved: number) => ({
   askedAtRemoved,
@@ -57,6 +57,63 @@ describe('B1: own questions come from the server only', () => {
       },
       0,
     );
-    expect(rows).toEqual([{ id: 'x', status: 'later', label: 'Sent' }]);
+    expect(rows).toEqual([
+      { id: 'x', status: 'later', label: 'Sent', withdrawable: false },
+    ]);
+  });
+});
+
+describe('N3: withdrawn, by the server and by this page', () => {
+  it('my_questions_withdrawn.json: withdrawn reads "Withdrawn", hidden "Not picked", no text', () => {
+    const rows = myQuestionRows(
+      {
+        askedAtRemoved: 0,
+        answer: {
+          questions: [
+            { id: 'q_1jMykOIaCWDfTXXY5E', status: 'hidden' },
+            { id: 'q_E33Bn91eoOzTw8R0zs', status: 'withdrawn' },
+          ],
+        },
+      },
+      0,
+    );
+    expect(rows.map((r) => [r.label, r.text, r.withdrawable])).toEqual([
+      ['Not picked for this show', undefined, false],
+      ['Withdrawn', undefined, false],
+    ]);
+  });
+
+  it('labels its own withdrawals by what the author did, whatever status the server keeps', () => {
+    const rows = myQuestionRows(
+      held(0),
+      0,
+      new Set(['a', 'b', 'c', 'd', 'f', 'g']),
+    );
+    expect(rows.map((r) => [r.id, r.label, r.text, r.withdrawable])).toEqual([
+      ['a', 'Withdrawn', undefined, false],
+      ['b', 'Removed at your request', undefined, false],
+      ['c', 'Not picked for this show', undefined, false],
+      // Before #15 a withdrawn waiting question read `rejected`.
+      ['d', 'Withdrawn', undefined, false],
+      ['e', 'Withdrawn', undefined, false],
+      ['f', 'Removed at your request', undefined, false],
+      ['g', 'Removed at your request', undefined, false],
+    ]);
+  });
+
+  it('offers withdraw for waiting, approved, on-air and answered questions only', () => {
+    expect(
+      myQuestionRows(held(0), 0)
+        .filter((r) => r.withdrawable)
+        .map((r) => r.id),
+    ).toEqual(['a', 'b', 'f', 'g']);
+  });
+
+  it('afterWithdraw drops the text at once and takes the answer status', () => {
+    const h = afterWithdraw(held(0), 'a', 'withdrawn');
+    expect(h?.answer.questions[0]).toEqual({ id: 'a', status: 'withdrawn' });
+    expect(h?.answer.questions[1].id).toBe('b');
+    expect(waitingCount(h)).toBe(0);
+    expect(afterWithdraw(undefined, 'a', 'withdrawn')).toBeUndefined();
   });
 });

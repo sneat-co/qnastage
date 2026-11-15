@@ -211,12 +211,66 @@
                         [color]="q.status === 'pending' ? 'warning' : 'medium'"
                         >{{ q.label }}</ion-badge
                       >
-                      @if (q.status === 'pending') {
+                      @if (q.status === 'pending' && q.withdrawable) {
                         <p>
                           Only you and the host can see it until it is approved.
                         </p>
                       }
                     </ion-label>
+                    @if (q.withdrawable && $confirmWithdraw() !== q.id) {
+                      <ion-button
+                        slot="end"
+                        fill="clear"
+                        size="small"
+                        [disabled]="$withdrawing() !== undefined"
+                        (click)="askWithdraw(q.id)"
+                        >Withdraw</ion-button
+                      >
+                    }
+                  </ion-item>
+                  @if (q.withdrawable && $confirmWithdraw() === q.id) {
+                    <ion-item lines="none" class="confirm-withdraw">
+                      <ion-label class="ion-text-wrap">
+                        <p>
+                          {{
+                            q.status === 'pending'
+                              ? 'Withdraw this question? The host will not see it.'
+                              : 'Withdraw this question? Its text and your name are removed from the list.'
+                          }}
+                        </p>
+                      </ion-label>
+                      <ion-buttons slot="end">
+                        <ion-button
+                          fill="clear"
+                          size="small"
+                          [disabled]="$withdrawing() === q.id"
+                          (click)="cancelWithdraw()"
+                          >Keep</ion-button
+                        >
+                        <ion-button
+                          color="danger"
+                          size="small"
+                          [disabled]="$withdrawing() === q.id"
+                          [attr.aria-label]="
+                            $withdrawing() === q.id
+                              ? 'Withdrawing your question'
+                              : 'Yes, withdraw'
+                          "
+                          (click)="withdraw(q)"
+                        >
+                          @if ($withdrawing() === q.id) {
+                            <ion-spinner name="dots" />
+                          } @else {
+                            Yes, withdraw
+                          }
+                        </ion-button>
+                      </ion-buttons>
+                    </ion-item>
+                  }
+                }
+                @if ($withdrawError(); as err) {
+                  <ion-item color="danger" lines="none" role="alert">
+                    <ion-label class="ion-text-wrap">{{ err }}</ion-label>
                   </ion-item>
                 }
               </ion-list>
@@ -234,23 +288,6 @@
                     <h3>Questions are closed</h3>
                     <p>This show has ended.</p>
                   </ion-label>
-                </ion-item>
-              </ion-list>
-            } @else if (!$signedIn()) {
-              <ion-list lines="none">
-                <ion-item>
-                  <ion-label class="ion-text-wrap">
-                    <p>
-                      Type a question for the host, and vote for the questions
-                      you want answered. You can read the list without signing
-                      in.
-                    </p>
-                  </ion-label>
-                </ion-item>
-                <ion-item>
-                  <ion-button expand="block" class="full" (click)="signIn()"
-                    >Sign in to ask and vote</ion-button
-                  >
                 </ion-item>
               </ion-list>
             } @else if (
@@ -321,6 +358,17 @@
                     <ion-label class="ion-text-wrap">{{ err }}</ion-label>
                   </ion-item>
                 }
+                @if (!$signedIn()) {
+                  <ion-item lines="none">
+                    <ion-label class="ion-text-wrap">
+                      <ion-note
+                        >You can read the list and type without signing in. We
+                        ask you to sign in when you send; your question is kept
+                        meanwhile.</ion-note
+                      >
+                    </ion-label>
+                  </ion-item>
+                }
                 @if ($sent()) {
                   <ion-item
                     color="success"
@@ -353,14 +401,20 @@
                     slot="end"
                     [disabled]="$sending() || $problems().length > 0"
                     [attr.aria-label]="
-                      $sending() ? 'Sending your question' : 'Send question'
+                      $sending()
+                        ? 'Sending your question'
+                        : $signedIn()
+                          ? 'Send question'
+                          : 'Sign in and send question'
                     "
                     (click)="send()"
                   >
                     @if ($sending()) {
                       <ion-spinner name="dots" />
-                    } @else {
+                    } @else if ($signedIn()) {
                       Send question
+                    } @else {
+                      Sign in and send
                     }
                   </ion-button>
                 </ion-item>

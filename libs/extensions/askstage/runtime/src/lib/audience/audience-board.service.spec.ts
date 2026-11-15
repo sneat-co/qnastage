@@ -62,7 +62,8 @@ beforeEach(() => {
       return () => (onStamp = undefined);
     },
     submitQuestion: async () => ({ id: 'x' }),
-    vote: async () => ({}),
+    vote: async () => ({ voted: true }),
+    withdrawQuestion: async () => ({ status: 'withdrawn' }),
     myQuestions: async () => ({ questions: [] }),
   };
   const injector = Injector.create({
