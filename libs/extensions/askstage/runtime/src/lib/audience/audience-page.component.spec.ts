@@ -1177,3 +1177,129 @@ describe('#12 review (Gemini): viewer isolation, kept state, accessibility', () 
     expect(area?.getAttribute('aria-invalid')).toBe('false');
   });
 });
+
+describe('#12 review round 2 (Gemini)', () => {
+  type Review = PreshowPage & {
+    onText(e: Event): void;
+    $text(): string;
+    vote(r: { id: string }): Promise<void>;
+    scrollToAsk(): void;
+  };
+  const typed = (c: Review, value: string) =>
+    c.onText(new CustomEvent('ionInput', { detail: { value } }));
+  /** A reload: a new injector and page; only the tab's storage is left. */
+  async function reload(
+    prev: { fixture: { destroy(): void } },
+    viewer: string | undefined,
+  ) {
+    prev.fixture.destroy();
+    TestBed.resetTestingModule();
+    user = new BehaviorSubject<string | undefined>(viewer);
+    configure();
+    const m = await mount();
+    return m;
+  }
+
+  it('B1: a try_again repeat is dropped when the viewer changed during the wait (send)', async () => {
+    const spy = vi
+      .spyOn(TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE), 'submitQuestion')
+      .mockRejectedValueOnce(refusal(503, 'try_again', '2'));
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const c = fixture.componentInstance as unknown as Review;
+    c.$text.set('U1 Q');
+    c.$name.set('N');
+    const sending = c.send();
+    await vi.advanceTimersByTimeAsync(500);
+    user.next('u2');
+    await vi.advanceTimersByTimeAsync(3000);
+    await sending;
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(server.submits).toHaveLength(0);
+  });
+
+  it('B1: a try_again repeat is dropped when the viewer changed during the wait (vote)', async () => {
+    const spy = vi
+      .spyOn(TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE), 'vote')
+      .mockRejectedValueOnce(refusal(429, 'too_fast', '1'));
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const voting = (fixture.componentInstance as unknown as Review).vote({
+      id: 'q1',
+    });
+    await vi.advanceTimersByTimeAsync(200);
+    user.next(undefined);
+    await vi.advanceTimersByTimeAsync(2000);
+    await voting;
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('B2: a signed-in draft is not shown after a reload signed out, nor to another viewer; it is to its owner', async () => {
+    let m = await mount();
+    await m.render(10);
+    typed(m.fixture.componentInstance as unknown as Review, 'U1 OWN DRAFT');
+    // Signed out in another tab: this page never saw it; then a reload.
+    m = await reload(m, undefined);
+    await m.render(10);
+    expect((m.fixture.componentInstance as unknown as Review).$text()).toBe('');
+    m = await reload(m, 'u2');
+    await m.render(10);
+    expect((m.fixture.componentInstance as unknown as Review).$text()).toBe('');
+    m = await reload(m, 'u1');
+    await m.render(10);
+    expect((m.fixture.componentInstance as unknown as Review).$text()).toBe(
+      'U1 OWN DRAFT',
+    );
+  });
+
+  it('M3: anonymous questions, signed out: a reload after an unknown outcome reuses the request ID', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled({ anonymousQuestions: true });
+    const spy = vi
+      .spyOn(TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE), 'submitQuestion')
+      .mockRejectedValueOnce(new Error('lost'));
+    let m = await mount();
+    await m.render(10);
+    const c = m.fixture.componentInstance as unknown as Review;
+    c.$name.set('Anon');
+    typed(c, 'ANON SAME');
+    await c.send();
+    const firstID = spy.mock.calls[0][0].requestID;
+    m = await reload(m, undefined);
+    await m.render(10);
+    const c2 = m.fixture.componentInstance as unknown as Review;
+    expect(c2.$text()).toBe('ANON SAME');
+    await c2.send();
+    expect(server.submits.map((b) => b.requestID)).toEqual([firstID]);
+  });
+
+  it('round 1 item 8: "Ask a question" moves focus to the question field', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    const field = el.querySelector('#ask ion-textarea') as HTMLElement & {
+      setFocus?: () => Promise<void>;
+    };
+    expect(field).not.toBeNull();
+    field.setFocus = vi.fn(async () => undefined);
+    (document.getElementById('ask') as HTMLElement).scrollIntoView = vi.fn();
+    (fixture.componentInstance as unknown as Review).scrollToAsk();
+    expect(field.setFocus).toHaveBeenCalledTimes(1);
+    el.remove();
+  });
+
+  it('round 1 item 8: the subscription text is a polite live region', async () => {
+    server.liveExtra = scheduled();
+    const { fixture, render } = await mount();
+    await render(10);
+    const label = (fixture.nativeElement as HTMLElement).querySelector(
+      'ion-item.subscribe ion-label',
+    );
+    expect(label?.getAttribute('role')).toBe('status');
+    expect(label?.getAttribute('aria-live')).toBe('polite');
+  });
+});

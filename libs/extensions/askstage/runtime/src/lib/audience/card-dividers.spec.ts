@@ -14,4 +14,14 @@ describe('audience page card headers', () => {
     expect(dividers.length).toBeGreaterThan(3);
     for (const d of dividers) expect(d).toContain('color="light"');
   });
+
+  it('#12 review item 8: every notice is a live region (status or alert)', () => {
+    const html = readFileSync(
+      join(__dirname, 'audience-page.component.html'),
+      'utf8',
+    );
+    const notices = html.match(/<ion-item[^>]*class="notice"[^>]*>/gs) ?? [];
+    expect(notices.length).toBeGreaterThanOrEqual(3);
+    for (const n of notices) expect(n).toMatch(/role="(status|alert)"/);
+  });
 });
