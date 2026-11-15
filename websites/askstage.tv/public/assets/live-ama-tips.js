@@ -3,6 +3,8 @@
 // button. Under prefers-reduced-motion nothing is armed, so the CSS shows
 // every figure's final frame. Illustration only: sends nothing.
 (() => {
+  const T = window.ASKSTAGE_T || {}; // translated pages only; English falls back to the key
+  const t = (s) => T[s] || s;
   const printBtn = document.querySelector('.lat-print');
   if (printBtn) {
     printBtn.hidden = false;
@@ -33,9 +35,9 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'lat-replay';
-      b.textContent = 'Replay';
+      b.textContent = t('Replay');
       b.hidden = true;
-      b.setAttribute('aria-label', 'Replay this animation');
+      b.setAttribute('aria-label', t('Replay this animation'));
       b.addEventListener('click', () => play(f));
       panel.append(b);
     }

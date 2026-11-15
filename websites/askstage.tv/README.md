@@ -6,7 +6,7 @@ The visual design is direction 4b "Raised Hands" with the final 1b logo. The bra
 
 ```sh
 pnpm install
-pnpm build                                  # public/ + partials/ + prices.json -> dist/
+pnpm build                                  # public/ + partials/ + prices.json + i18n/ -> dist/
 python3 -m http.server 4330 --directory dist # local preview
 ```
 
@@ -20,7 +20,7 @@ Google Analytics 4 is off until `analytics.json` has a `ga4MeasurementId` (empty
 
 `/assets/*` is cached for a day under a fixed name, so `pnpm build` adds a content hash to every CSS and JS link (`/assets/site.css?v=<hash>`). A deploy that changes the stylesheet therefore reaches visitors at once, and HTML never runs against an older stylesheet. Write plain `/assets/<file>.css` or `.js` links in `public/`; the build versions them and fails on a missing file.
 
-`sitemap.xml` lists URLs only; `pnpm build` adds each `<lastmod>` from `git log -1 --format=%cs` of that page's `public/.../index.html`. It needs full git history: a shallow clone fails the build (both workflows check out with `fetch-depth: 0`), and a page not yet committed gets no `<lastmod>`. A new page needs a one-line `<url><loc>…</loc></url>` entry.
+`sitemap.xml` lists English URLs only (the build adds every locale URL, see Languages); `pnpm build` adds each `<lastmod>` from `git log -1 --format=%cs` of that page's `public/.../index.html`. It needs full git history: a shallow clone fails the build (both workflows check out with `fetch-depth: 0`), and a page not yet committed gets no `<lastmod>`. A new page needs a one-line `<url><loc>…</loc></url>` entry.
 
 The How it works page loads `assets/flow-demo.js` for its flow demo (one question from asking to on air, on the viewer's page and the host's queue). It steps only while on screen, has a Pause/Play button, and does not play by itself under `prefers-reduced-motion`; its states are `data-on="<steps>"` attributes shown by the `data-step` of `.flow`. It is an illustration and sends nothing.
 
@@ -34,3 +34,23 @@ Placeholders, not product decisions:
 
 - The "Host your AMA" and "Prepare your AMA video show now!" buttons open a waitlist-style dialog that collects nothing (`TODO(waitlist)` in `public/assets/site.js` and `partials/dialog.html`).
 - `/privacy/` and `/terms/` are marked "Draft — not legal text". The privacy page names Petamatic Limited as controller; its contact address is still to be added.
+
+## Languages
+
+English (default, at `/`) plus Spanish `/es/`, German `/de/`, French `/fr/`, Brazilian Portuguese `/pt-br/` and Russian `/ru/` (`<html lang>`: es, de, fr, pt-BR, ru; no right-to-left languages). The list lives in `LOCALES` in `i18n.mjs`.
+
+**One source of structure.** The English pages in `public/` and `partials/` are the only HTML. `pnpm build` writes each page once more per language (`dist/<locale>/...`), swapping every visible string for its translation from `i18n/<locale>/*.json`: `common.json` for the partials, the scripts and strings the build writes, and one file per page (`index.json`, `pricing.json`, `guides/live-ama-tips.json`, `404.json`, ...). The key is the English text itself, so English pages need no markers: a "segment" is a run of text plus inline tags (`<a>`, `<em>`, `<strong>`, `<br>`, ...) between block tags, plus the attributes people read (`alt`, `aria-label`, `title`, `placeholder`, `data-question`, meta and og descriptions) and the names, headlines and descriptions in JSON-LD. We chose this over per-locale HTML copies (a structure-parity guard would still let six copies of 250 KB drift) and over `data-i18n` keys (they would touch every line of the English pages): the cost is that any edit to an English string needs its five translations.
+
+**Editing English.** Change the page, run `pnpm build`: it fails, listing each locale file with missing keys. Run `node build.mjs todo` to add the new keys (empty) to every table and drop keys no page uses any more, fill the empty values, rebuild. There is no fallback to English: a missing, empty or unused key fails the build. A translator can check one language without building: `node build.mjs check de` (with `ASKSTAGE_I18N_DIR=<dir>` for a copy of `i18n/`).
+
+**What the build checks** in every translation: the same inline tags with the same attributes as the English (order and `<br>` may change); no ASCII `"` in attribute text; a translated `<title>` at most 70 characters and description at most 170 (aim for 60 and 160); SVG labels at most 1.6× the English (the build also shrinks a longer label's font-size in proportion, never below 70%, because figures have a fixed width). In every locale page: `<html lang>`, a self canonical, `hreflang` links for all six languages plus `x-default` (English), `og:locale` with `og:locale:alternate` (Spanish is `es_MX`: the copy is Latin-American, "video", "en vivo", "al aire"; `es_419` is a region code, not the language_TERRITORY form `og:locale` takes), and the language menu; and every English page has a page in every locale. The sitemap lists every locale URL with `xhtml:link` alternates (`public/sitemap.xml` stays the English list; the build expands it).
+
+**Generated per locale:** internal links point at the same locale (an unknown internal link fails the build); the price table formats numbers and euros with `Intl`, always grouping thousands (`9 €`, `€ 9` in pt-BR, `1.000` / `1 000`) and translates "Up to" and "/ show"; `<time datetime>` shows the date in the locale's format (`Intl`; its text is never a translation key); scripts get their strings from `window.ASKSTAGE_T`, injected into each locale page from `common.json`, and wrap them in `t('...')` (English falls back to the key, which is the English text).
+
+**Legal pages are not machine-translated.** In every locale `/privacy/` and `/terms/` keep the English `<main>` (marked `lang="en"`), under a one-line note in the locale's language that the legal text is in English only for now; the nav, footer and head are translated. Draft translations are kept, unpublished, in `i18n-drafts/<locale>/` until the owner approves a language; to publish one, move its keys into the page table and drop that page from `LEGAL` for that locale in `build.mjs`.
+
+**Language menu.** `<!--@langmenu-->` in `partials/nav.html` becomes a disclosure: a `<details>` whose `<summary>` (the native toggle, announced as expanded or collapsed) shows the current language, over a list (`aria-label` "Language" in each language) of plain links to the same page in each language. It uses native names and no flags, marks the current one with `aria-current="page"`, and gives each link `hreflang` and `lang`. It is not an ARIA `menu`: these are navigation links, and the disclosure works the same with or without JavaScript; `site.js` only adds Escape and outside click. Phones show the two-letter code; the menu sits beside the nav links on the second row. The 404 page links to each language's home page.
+
+**The app at `/app/`.** The AskStage app is served at `askstage.tv/app/` on this origin. No locale prefix may be `app` (`i18n.mjs` refuses), links to `/app` or `/app/*` are never prefixed, and the build fails if it ever writes under `dist/app` or `dist/<locale>/app`. A visitor's language choice in the menu is stored as `localStorage` `sneat.lang` (`en|es|de|ru|fr|pt-BR`, in try/catch) for the app to read; the no-JS fallback stores nothing. Any landing link into the app carries `?lang=<code>`, added by the build. Viewer-written content in the app is never translated.
+
+**AMA search terms.** Every language keeps "AMA". Where English spells out "Ask Me Anything (AMA)": German and French keep "AMA (Ask Me Anything)" (the term those audiences search), Spanish "AMA (pregúntame lo que quieras)", Portuguese "AMA (pergunte o que quiser)", Russian «AMA (спросите меня о чём угодно)». Address: German du, French vous, Spanish tú, Portuguese você, Russian вы.
