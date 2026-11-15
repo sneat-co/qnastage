@@ -284,13 +284,14 @@ func TestCancelShow_NoQuestionIsPublicAfterACancel(t *testing.T) {
 		t.Fatalf("live = %+v, %v", live, err)
 	}
 	for _, v := range []int{0, before.V, o.V, o.V + 5} {
+		future := v > o.V // "not yet", never cached, as for any show (S2, S3)
 		list, err := e.f.ListByCode(ctx, published.Code, v)
-		if err != nil || jsonOf(t, list) != jsonOf(t, ListAnswer{Labels: Labels{V: o.V, RemovedAt: o.V}}) {
+		if err != nil || jsonOf(t, list) != jsonOf(t, ListAnswer{Labels: Labels{V: o.V, RemovedAt: o.V}, NotYet: future}) {
 			t.Fatalf("list/%d = %+v, %v", v, list, err)
 		}
 		for _, k := range []int{0, 1} {
 			page, err := e.f.PageByCode(ctx, published.Code, k, v)
-			if err != nil || jsonOf(t, page) != jsonOf(t, PageAnswer{Labels: Labels{V: o.V, RemovedAt: o.V}, NotFound: true}) {
+			if err != nil || jsonOf(t, page) != jsonOf(t, PageAnswer{Labels: Labels{V: o.V, RemovedAt: o.V}, NotFound: !future, NotYet: future}) {
 				t.Fatalf("page/%d/%d = %+v, %v", k, v, page, err)
 			}
 		}

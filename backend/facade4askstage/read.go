@@ -175,8 +175,8 @@ type ListAnswer struct {
 // List is T6b, list/{V} (rule S2): one fresh read of open at version W, with
 // the show in the same read-only transaction. If W >= V the answer is that
 // open's entries that are not hidden, statuses, pageChangedAt and current,
-// labelled W; if W < V, "not yet". A cancelled show answers the labels only,
-// whatever V: no entries, statuses, pages or current (the owner, 2026-11-15:
+// labelled W; if W < V, "not yet". A cancelled show answers the labels only
+// for any V up to W ("not yet" above it, as for any show): no entries, statuses, pages or current (the owner, 2026-11-15:
 // the Cancelled page lists no questions; docs/slice8-plan.md). The records
 // are kept as they are. The show is read only when mayBeCancelled(open).
 func (f *Facade) List(ctx context.Context, show dal4askstage.ShowRef, version int) (*ListAnswer, error) {
@@ -194,12 +194,12 @@ func (f *Facade) List(ctx context.Context, show dal4askstage.ShowRef, version in
 		return nil, err
 	}
 	answer := &ListAnswer{Labels: labelsOf(o)}
+	if o.V < version {
+		answer.NotYet = true // first, also when cancelled: never cached (S2)
+		return answer, nil
+	}
 	if s.State == dbo4askstage.ShowStateCancelled {
 		return answer, nil // no questions on a cancelled show's page: the labels only
-	}
-	if o.V < version {
-		answer.NotYet = true
-		return answer, nil
 	}
 	answer.Current, answer.StatusOf, answer.PageChangedAt = dbo4askstage.Value(o.Current), o.StatusOf, o.PageChangedAt
 	answer.Entries = visible(o.Entries)
@@ -217,7 +217,8 @@ type PageAnswer struct {
 
 // Page is T6c, page/{k}/{V} (rule S3): open, the show and page k are read in
 // one read-only transaction, so the page and its labels come from one moment.
-// A cancelled show answers "not found" for every page, with its labels (the
+// A cancelled show answers "not found" for every page and V up to W ("not
+// yet" above it, as for any show), with its labels (the
 // owner, 2026-11-15: no questions on the Cancelled page). The show is read
 // only when mayBeCancelled(open).
 // Every answer, "not yet" and "not found" included, carries v and removedAt
@@ -237,11 +238,11 @@ func (f *Facade) Page(ctx context.Context, show dal4askstage.ShowRef, k, version
 			return err
 		}
 		switch {
+		case o.V < version:
+			answer.NotYet = true // first, also when cancelled: never cached (S3)
+			return nil
 		case s.State == dbo4askstage.ShowStateCancelled:
 			answer.NotFound = true // no closed page is shown for a cancelled show
-			return nil
-		case o.V < version:
-			answer.NotYet = true
 			return nil
 		case k < 0 || k >= o.Page:
 			answer.NotFound = true

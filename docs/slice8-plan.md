@@ -17,8 +17,8 @@ no-start sweep, notifications to subscribers.
 |---|---|---|
 | `POST cancel_show` (new) | `{spaceID, showID}` | 200 `{show}`: `state` `cancelled`, `publishedAt`, no `start` or `durationMinutes` (slice 7's rule for a cancelled entry); a show already cancelled: 200 with the show as it is, nothing written; 409 `invalid_state` (planning, live, ended, any other state; and, checked first, in any state including cancelled, a show that is not free: a charge, a refund, or a level other than `text`); 404 `show_not_found` (anyone but the Space's owner and admins, unsigned callers included; a show never made; not a show ID); 400 `bad_request`; 503 `unavailable` (calendar port not wired: nothing read or written) |
 | `GET board/{code}/live` | unchanged | a cancelled show: `state` `cancelled`, `submissions` closed, the header's title, description and code, no counts, no start, no `current`, `pollSeconds` 0, Cloudflare 5 minutes; with the labels, `mode` and `stampID` the version protocol needs |
-| `GET board/{code}/list/{V}` | unchanged | a cancelled show, whatever `V`: 200 with the labels only (`v`, `removedAt`): no entries, statuses, pages or `current` (the owner's "A", 2026-11-15) |
-| `GET board/{code}/page/{k}/{V}` | unchanged | a cancelled show, every `k` and `V`: 404 with the labels and `notFound` |
+| `GET board/{code}/list/{V}` | unchanged | a cancelled show, any `V` up to its `v`: 200 with the labels only (above it: "not yet", `no-store`, as for any show) (`v`, `removedAt`): no entries, statuses, pages or `current` (the owner's "A", 2026-11-15) |
+| `GET board/{code}/page/{k}/{V}` | unchanged | a cancelled show, every `k`, any `V` up to its `v`: 404 with the labels and `notFound` (above it: "not yet", `no-store`) |
 | `GET host/{code}/board` | unchanged | a cancelled show: state `cancelled`, the header (title, description, code; no start: the calendar is not read), `rev`, an empty queue (not read), no `current` |
 | staff steps (`approve_question`, `reject_question`, `present_question`, `finish_question`, `set_submissions`, `end_show`) | unchanged | a cancelled show: 409 `invalid_state`, nothing written (the coordinator's ruling, 2026-11-15); `hide_question` (the owner's T4b, "at any time") and `withdraw_question` (the author's own) still answer |
 
@@ -87,6 +87,11 @@ every code this route answers.
    new version, which holds none; a Cloudflare copy of an older `list/{V}` (up to 60 s) is
    never shown once the page has seen the new `removedAt`. `my_questions` (the signed-in
    author's own questions, private and never cached) is not a public answer and is unchanged.
+   **The audience page** (`board-sync.ts`): closed pages used to be append-only, so a page kept
+   showing a closed page the newest list no longer names. It now drops such a page (and its
+   held answer, timer and backoff) when it takes a list, renders only the pages the shown list
+   names, and renders no question, pending page or `current` once the show's state is
+   `cancelled` (from the stamp or `live`, whichever is newer).
 9. **Staff steps after a cancel** (the coordinator's ruling, 2026-11-15, "same treatment as an
    ended show"): approve, reject, present, finish and set_submissions are refused with 409
    `invalid_state`, nothing written. These steps read `C` (not `B`); the cancel closes

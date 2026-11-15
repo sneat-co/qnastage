@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -46,6 +47,9 @@ func cancelScenario(t *testing.T) []recorded {
 	rec("list_cancelled", e.must(http.MethodGet, "board/"+code+"/list/"+v, "", ""))
 	rec("page_cancelled", e.do(http.MethodGet, "board/"+code+"/page/0/"+v, "", ""))
 	rec("host_board_cancelled", e.must(http.MethodGet, e.path(PathHostBoard), uidOwner, ""))
+	next := strconv.Itoa(atoi(t, v) + 1) // a future version: "not yet", never cached
+	rec("list_cancelled_not_yet", e.must(http.MethodGet, "board/"+code+"/list/"+next, "", ""))
+	rec("page_cancelled_not_yet", e.do(http.MethodGet, "board/"+code+"/page/0/"+next, "", ""))
 	return out
 }
 
@@ -267,4 +271,13 @@ func TestCancelShow_StaffRoutesAreRefused(t *testing.T) {
 	if got := e.command(PathWithdrawQuestion, uidViewerA, pending); got != "withdrawn" {
 		t.Fatalf("withdraw on a cancelled show: %s", got)
 	}
+}
+
+func atoi(t *testing.T, s string) int {
+	t.Helper()
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

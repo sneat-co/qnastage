@@ -192,6 +192,9 @@ export class BoardSync {
   }
 
   view(): BoardView {
+    // A cancelled show's page lists no questions (the owner, 2026-11-15):
+    // whatever list, pages or counts the page still holds, none is shown.
+    const cancelled = this.state === 'cancelled';
     const textShown = this.textShown();
     const rows: BoardRow[] = [];
     const statusOf = this.list?.statusOf ?? {};
@@ -207,8 +210,10 @@ export class BoardSync {
         votes: this.counts[e.id],
       });
     };
-    if (this.list) {
-      for (const k of [...this.shown.keys()].sort((a, b) => a - b)) {
+    if (this.list && !cancelled) {
+      // Only the closed pages the shown list names (a page it no longer
+      // names is not shown, whatever is kept for it).
+      for (const k of this.closedPages()) {
         for (const e of this.shown.get(k)?.entries ?? []) add(e, k);
       }
       for (const e of this.list.entries ?? []) add(e);
@@ -217,10 +222,12 @@ export class BoardSync {
       textShown,
       updating: this.observed > this.L,
       rows,
-      pagesPending: this.closedPages().filter((k) => this.pageOutstanding(k)),
+      pagesPending: cancelled
+        ? []
+        : this.closedPages().filter((k) => this.pageOutstanding(k)),
       state: this.state,
       submissions: this.submissions,
-      current: this.current,
+      current: cancelled ? undefined : this.current,
       observed: this.observed,
       removed: this.removed,
       listVersion: this.L,
@@ -317,6 +324,21 @@ export class BoardSync {
     this.L = a.v;
     this.list = a;
     const pca = a.pageChangedAt ?? {};
+    // A page the list no longer names is dropped with its timer and backoff
+    // (a cancelled show's list names none: slice 8).
+    for (const k of new Set([
+      ...this.shown.keys(),
+      ...this.held.keys(),
+      ...this.pageTimers.keys(),
+    ])) {
+      if (String(k) in pca) continue;
+      this.shown.delete(k);
+      this.held.delete(k);
+      this.pageBackoff.delete(k);
+      const t = this.pageTimers.get(k);
+      if (t) this.clock.clearTimeout(t.handle);
+      this.pageTimers.delete(k);
+    }
     for (const key of Object.keys(pca)) {
       const k = Number(key);
       const changedAt = pca[key];
