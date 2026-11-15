@@ -49,3 +49,5 @@ last_checked: '2026-11-15'
 
 ## Why they fit
 A weekly public AMA on YouTube with three hosts answering music-industry questions: a natural fit for upvoted questions and caller segments.
+
+_Refreshed 2026-11-15 (run 2): X follower count re-read, unchanged._

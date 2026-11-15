@@ -55,3 +55,5 @@ Runs a recurring one-caller-at-a-time call-in show and has hand-built a form + S
 
 ## Flags
 Relationship/gender-roles commentary; brand-safety review before outreach.
+
+_Refreshed 2026-11-15 (run 2): X follower count re-read, unchanged._

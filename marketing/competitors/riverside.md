@@ -8,6 +8,7 @@ overlap: medium
 stronger_than_askstage:
 - Viewer request + host accept flow, close to AskStage call-ins
 - High-quality recording studio
+- 'Async flow (2026-08-10): collect video recordings from many people via one shared link with prompts; close to AskStage video questions, but offline, not tied to a live show'
 weaker_than_askstage:
 - Call-ins only for viewers watching on Riverside, not on YouTube/Twitch (help centre)
 - Chrome/Edge on a computer only
@@ -18,6 +19,8 @@ sources:
 - https://support.riverside.com/hc/en-us/articles/5287448939549-Live-call-in-Overview
 - https://riverside.com/pricing
 - https://webinaruniversity.com/riverside-pricing/
+- https://riverside.com/university-videos/async-flow
+- https://riverside.com/university/product-updates
 first_seen: '2026-11-15'
 last_checked: '2026-11-15'
 ---
@@ -47,3 +50,7 @@ Closest studio-side call-in feature, but it pulls viewers off the creator's chan
 - https://support.riverside.com/hc/en-us/articles/5287448939549-Live-call-in-Overview
 - https://riverside.com/pricing
 - https://webinaruniversity.com/riverside-pricing/
+
+## Updates
+- 2026-08-10: Async flow: shared link with prompts and an intro video collects recordings from many guests (https://riverside.com/university-videos/async-flow). Watch item: a short step from here to audience video questions.
+- 2026-11-03: Magic Clips add b-roll and motion graphics; 2026-10-26 Riverside Agents (AI production). Not live-Q&A related (https://riverside.com/university/product-updates).

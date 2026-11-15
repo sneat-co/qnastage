@@ -1,0 +1,48 @@
+---
+id: always-irish
+name: Always Irish (John Kennedy)
+handles:
+  x: '@AlwaysIrishINC'
+platforms:
+- YouTube
+- X
+audience:
+- platform: X
+  count: 12334
+  source: https://x.com/AlwaysIrishINC
+  as_of: '2026-11-15'
+audience_band: 1k-50k
+ama_evidence:
+- url: https://x.com/AlwaysIrishINC/status/2121755571573428668
+  date: '2026-11-15'
+  note: '"Notre Dame vs BC Postgame Call In Show LIVE"'
+contact_route: 'Pointer only: email and links listed in X bio'
+timezone: America/Chicago (Chicago suburbs)
+region: Americas
+why_fit: Notre Dame fan channel (On SI affiliate) running live post-game call-in shows; mid-size X audience, weekly cadence through the season.
+priority: high
+top10_rank: null
+outreach_status: not_contacted
+flags: YouTube subscriber count not yet read
+first_seen: '2026-11-15'
+last_checked: '2026-11-15'
+---
+
+# Always Irish (John Kennedy)
+
+- **Handles:** x: @AlwaysIrishINC
+- **Audience:** X 12,334 ([source](https://x.com/AlwaysIrishINC), 2026-11-15)
+- **Band:** 1k-50k
+- **Time zone:** America/Chicago (Chicago suburbs) (Americas)
+- **Priority:** high
+- **Outreach status:** not_contacted
+- **Contact route (pointer only):** Pointer only: email and links listed in X bio
+
+## AMA / live Q&A evidence
+- 2026-11-15: "Notre Dame vs BC Postgame Call In Show LIVE" — https://x.com/AlwaysIrishINC/status/2121755571573428668
+
+## Why they fit
+Notre Dame fan channel (On SI affiliate) running live post-game call-in shows; mid-size X audience, weekly cadence through the season.
+
+## Flags
+YouTube subscriber count not yet read
