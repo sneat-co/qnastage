@@ -59,7 +59,7 @@ var errorTable = []struct {
 }{
 	{[]error{facade4askstage.ErrUnauthenticated, facade.ErrUnauthorized}, apiError{http.StatusUnauthorized, "unauthenticated", "Sign in to do this.", 0, ""}},
 	{[]error{facade4askstage.ErrForbidden}, apiError{http.StatusForbidden, "forbidden", "You are not on this show's team for this action.", 0, ""}},
-	{[]error{facade4askstage.ErrShowNotFound, facade4askstage.ErrHappeningNotFound}, apiError{http.StatusNotFound, "show_not_found", "No show has this code.", 0, ""}},
+	{[]error{facade4askstage.ErrShowNotFound}, apiError{http.StatusNotFound, "show_not_found", "No show has this code.", 0, ""}},
 	{[]error{facade4askstage.ErrQuestionNotFound}, apiError{http.StatusNotFound, "question_not_found", "No such question in this show.", 0, ""}},
 	{[]error{errNoRoute}, apiError{http.StatusNotFound, "not_found", "No such address.", 0, ""}},
 	{[]error{facade4askstage.ErrBadRequest, errBadBody}, apiError{http.StatusBadRequest, "bad_request", "The request is not valid.", 0, ""}},

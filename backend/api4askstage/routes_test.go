@@ -439,7 +439,6 @@ func TestErrorTable(t *testing.T) {
 		{fmt.Errorf("%w: x", facade.ErrUnauthorized), 401, "unauthenticated", ""},
 		{facade4askstage.ErrForbidden, 403, "forbidden", ""},
 		{facade4askstage.ErrShowNotFound, 404, "show_not_found", ""},
-		{facade4askstage.ErrHappeningNotFound, 404, "show_not_found", ""},
 		{facade4askstage.ErrQuestionNotFound, 404, "question_not_found", ""},
 		{errNoRoute, 404, "not_found", ""},
 		{errors.Join(facade4askstage.ErrBadRequest, errors.New("spaceID x")), 400, "bad_request", ""},
@@ -480,7 +479,7 @@ func TestErrorTable(t *testing.T) {
 	}
 	// Every exported facade error is in the table (none falls to "unavailable").
 	for _, err := range []error{facade4askstage.ErrBadRequest, facade4askstage.ErrUnauthenticated, facade4askstage.ErrForbidden,
-		facade4askstage.ErrTooFast, facade4askstage.ErrTryAgain, facade4askstage.ErrShowNotFound, facade4askstage.ErrHappeningNotFound,
+		facade4askstage.ErrTooFast, facade4askstage.ErrTryAgain, facade4askstage.ErrShowNotFound,
 		facade4askstage.ErrQuestionNotFound, facade4askstage.ErrShowEnded, facade4askstage.ErrSubmissionsClosed, facade4askstage.ErrTooManyWaiting,
 		facade4askstage.ErrListFull, facade4askstage.ErrNotVotable, facade4askstage.ErrInvalidState,
 		facade4askstage.ErrNoFreeCode, facade4askstage.ErrCountNotDue, facade4askstage.ErrShowNotStarted, facade4askstage.ErrStale,
