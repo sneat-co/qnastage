@@ -1,0 +1,14 @@
+{
+  "status": 401,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "error": {
+      "code": "unauthenticated",
+      "message": "Sign in to do this."
+    }
+  }
+}

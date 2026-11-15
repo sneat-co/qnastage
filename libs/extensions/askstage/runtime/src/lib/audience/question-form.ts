@@ -66,17 +66,6 @@ export function submissionFor(
   return { requestID: newID(), text, displayName };
 }
 
-/** Answers the page repeats by itself after 1–3 s (Appendix A: "try again"; one a second). */
-export function isTryAgain(err: unknown): boolean {
-  const status = (err as { status?: number })?.status;
-  return status === 429 || status === 503;
-}
-
-/** The 1–3 s wait before an automatic repeat. */
-export function tryAgainDelayMs(random: () => number = Math.random): number {
-  return 1000 + Math.floor(random() * 2000);
-}
-
 /** Show codes: 6 characters from the digits 2–9 and consonants (Sheet D). */
 export const SHOW_CODE_PATTERN = /^[2-9bcdfghjkmnpqrstvwxz]{6}$/;
 

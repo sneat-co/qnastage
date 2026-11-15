@@ -1,0 +1,20 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "questions": [
+      {
+        "id": "q_1jMykOIaCWDfTXXY5E",
+        "status": "hidden"
+      },
+      {
+        "id": "q_E33Bn91eoOzTw8R0zs",
+        "status": "withdrawn"
+      }
+    ]
+  }
+}

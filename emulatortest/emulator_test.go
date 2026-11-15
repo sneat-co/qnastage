@@ -218,8 +218,10 @@ func seededReader() io.Reader {
 // scenario runs one show through every step that writes a map field path:
 // submits (pending.q, mine.q), approvals with a page rollover
 // (pageChangedAt.0), rejects, votes (votes.q, counts.q, total), a hide on
-// the closed page and in open (statusOf.q), present, a removal, End and the
-// count (its keys-only queries). It returns every record's JSON.
+// the closed page and in open (statusOf.q), present, present over the one on
+// air, hide on air, pause and reopen, removals (a waiting one deletes
+// pending.q and sets mine.q in one update), End and the count (its keys-only
+// queries). It returns every record's JSON.
 func scenario(t *testing.T, db dal.DB) map[string]string {
 	t.Helper()
 	ctx := context.Background()
@@ -285,7 +287,20 @@ func scenario(t *testing.T, db dal.DB) map[string]string {
 	hide := func(q facade4askstage.QuestionRequest) error { _, err := f.HideQuestion(ctx, moderator, q); return err }
 	step("hide on the closed page", hide, ids[5])
 	step("hide in open", hide, a2)
-	step("present", func(q facade4askstage.QuestionRequest) error { _, err := f.PresentQuestion(ctx, host, q); return err }, ids[10])
+	present := func(q facade4askstage.QuestionRequest) error { _, err := f.PresentQuestion(ctx, host, q); return err }
+	step("present", present, ids[10])
+	// Slice 3: presenting over the one on air (two question records and
+	// statusOf.X and statusOf.Y in one transaction), hiding the one on air
+	// (C.current and O.current cleared to null with C.rev), pause and reopen.
+	step("present over the one on air", present, ids[11])
+	step("hide the one on air", hide, ids[11])
+	step("present again", present, ids[12])
+	for _, state := range []string{dbo4askstage.SubmissionsPaused, dbo4askstage.SubmissionsOpen} {
+		c.tick()
+		if _, err := f.SetSubmissions(ctx, host, facade4askstage.SetSubmissionsRequest{Show: sh, Submissions: state}); err != nil {
+			t.Fatalf("submissions %s: %v", state, err)
+		}
+	}
 	step("remove a waiting question", func(q facade4askstage.QuestionRequest) error {
 		_, err := f.RemoveOwnQuestion(ctx, facade4askstage.Caller{UserID: "u_a"}, q)
 		return err

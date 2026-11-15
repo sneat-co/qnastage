@@ -24,6 +24,14 @@ func TestStepTable(t *testing.T) {
 		return func(e *env) { approved(n)(e); ids = append(ids, e.submitAs(viewer1, "r", "Why?")) }
 	}
 	last := func() string { return ids[len(ids)-1] }
+	onAir := func(n int) func(e *env) {
+		return func(e *env) {
+			approved(n)(e)
+			if err := e.present(hostUser, ids[0]); err != nil {
+				e.t.Fatal(err)
+			}
+		}
+	}
 
 	for _, row := range []struct {
 		step    string
@@ -50,7 +58,35 @@ func TestStepTable(t *testing.T) {
 			_, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(last()))
 			return err
 		}, false, false},
+		{"T4c repeated on a withdrawn question", func(e *env) {
+			pending(e)
+			e.withdraw(viewer1, last())
+		}, func(e *env) error {
+			_, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(last()))
+			return err
+		}, false, false},
+		{"T4b hide on air", onAir(2), func(e *env) error { _, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0])); return err }, true, true},
+		{"T4b hide on air, on a closed page", onAir(101), func(e *env) error { _, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0])); return err }, true, true},
+		{"T4b hide an answered question", func(e *env) {
+			onAir(2)(e)
+			if err := e.finish(hostUser, ids[0]); err != nil {
+				e.t.Fatal(err)
+			}
+		}, func(e *env) error { _, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0])); return err }, true, true},
 		{"T5 present", approved(1), func(e *env) error { _, err := e.f.PresentQuestion(ctx, hostUser, qreq(ids[0])); return err }, true, false},
+		{"T5 present over the question on air: one bump", onAir(2), func(e *env) error {
+			_, err := e.f.PresentQuestion(ctx, hostUser, qreq(ids[1]))
+			return err
+		}, true, false},
+		{"T5 reopen", func(e *env) {
+			e.createShow()
+			if err := e.submissions(hostUser, "paused"); err != nil {
+				e.t.Fatal(err)
+			}
+		}, func(e *env) error {
+			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "open"})
+			return err
+		}, true, false},
 		{"T5 finish", func(e *env) {
 			approved(1)(e)
 			if err := e.present(hostUser, ids[0]); err != nil {
@@ -61,11 +97,11 @@ func TestStepTable(t *testing.T) {
 			return err
 		}, true, false},
 		{"T5 pause", showOnly, func(e *env) error {
-			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
+			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "paused"})
 			return err
 		}, true, false},
 		{"T5 close", showOnly, func(e *env) error {
-			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
+			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "closed"})
 			return err
 		}, true, false},
 		{"T7 end", func(e *env) { approved(1)(e); e.goLive() }, func(e *env) error { _, err := e.f.EndShow(ctx, hostUser, testShow); return err }, true, false},
@@ -91,6 +127,21 @@ func TestStepTable(t *testing.T) {
 			}
 		}, func(e *env) error {
 			_, err := e.f.RemoveOwnQuestion(ctx, Caller{UserID: "u_000"}, qreq(ids[0]))
+			return err
+		}, true, true},
+		{"T4b hide after End (the owner, 2026-11-15)", func(e *env) { approved(1)(e); e.endShow() }, func(e *env) error {
+			_, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0]))
+			return err
+		}, true, true},
+		{"T4b hide after the count", func(e *env) {
+			approved(1)(e)
+			e.endShow()
+			e.clock.t = e.clock.t.Add(countWait)
+			if _, err := e.f.CountUsage(ctx, testShow); err != nil {
+				e.t.Fatal(err)
+			}
+		}, func(e *env) error {
+			_, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0]))
 			return err
 		}, true, true},
 		{"T7 repeated", func(e *env) { approved(1)(e); e.endShow() }, func(e *env) error { _, err := e.f.EndShow(ctx, hostUser, testShow); return err }, false, false},

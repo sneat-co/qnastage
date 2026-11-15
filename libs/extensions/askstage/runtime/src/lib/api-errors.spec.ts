@@ -1,0 +1,83 @@
+// @vitest-environment node
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  errorCode,
+  errorText,
+  isTryAgain,
+  tryAgainDelayMs,
+} from './api-errors';
+
+/** An Angular HttpErrorResponse as far as the page reads it. */
+const httpError = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+) => ({
+  status,
+  error: body,
+  headers: { get: (n: string) => headers[n] ?? null },
+});
+
+const CONTRACT = join(
+  __dirname,
+  '../../../../../../backend/api4askstage/testdata/contract',
+);
+
+describe('N2: refusals are translated by code', () => {
+  it('knows every code of the contract goldens and never shows the server message', () => {
+    const goldens = readdirSync(CONTRACT).filter((f) => f.startsWith('error_'));
+    expect(goldens.length).toBeGreaterThan(5);
+    for (const f of goldens) {
+      const g = JSON.parse(readFileSync(join(CONTRACT, f), 'utf8')) as {
+        status: number;
+        headers: Record<string, string>;
+        body: { error: { code: string; message: string } };
+      };
+      const err = httpError(g.status, g.body, g.headers);
+      expect(errorCode(err), f).toBe(g.body.error.code);
+      expect(errorText(err, 'FALLBACK'), f).not.toBe('FALLBACK');
+    }
+  });
+
+  it('reads err.error.error.code, not err.error.message', () => {
+    const tooMany = httpError(409, {
+      error: { code: 'too_many_waiting', message: 'server text' },
+    });
+    expect(errorText(tooMany, 'F')).toContain('3 questions waiting');
+    expect(errorText(httpError(409, { message: 'x' }), 'F')).toBe('F');
+    expect(
+      errorText(httpError(409, { error: { code: 'brand_new' } }), 'F'),
+    ).toBe('F');
+    expect(errorText(new Error('lost'), 'F')).toBe('F');
+    expect(errorText(undefined, 'F')).toBe('F');
+  });
+
+  it('repeats too_fast and try_again, and a bare 429/503; not unavailable or a refusal', () => {
+    const t = (status: number, code?: string) =>
+      isTryAgain(httpError(status, code ? { error: { code } } : null));
+    expect(t(429, 'too_fast')).toBe(true);
+    expect(t(503, 'try_again')).toBe(true);
+    expect(t(503, 'unavailable')).toBe(false);
+    expect(t(409, 'show_ended')).toBe(false);
+    expect(t(429)).toBe(true);
+    expect(t(503)).toBe(true);
+    expect(t(409)).toBe(false);
+    expect(isTryAgain(new Error('x'))).toBe(false);
+    expect(isTryAgain(undefined)).toBe(false);
+  });
+
+  it('waits the server Retry-After, else 1–3 s', () => {
+    const ra = (v: string) =>
+      tryAgainDelayMs(httpError(429, null, { 'Retry-After': v }), () => 0.5);
+    expect(ra('1')).toBe(1000);
+    expect(ra('2')).toBe(2000);
+    expect(ra(' 3 ')).toBe(3000);
+    expect(ra('0')).toBe(1000);
+    expect(ra('600')).toBe(10_000);
+    expect(ra('soon')).toBe(2000);
+    expect(tryAgainDelayMs({ status: 503 }, () => 0)).toBe(1000);
+    expect(tryAgainDelayMs(undefined, () => 0.9999)).toBe(2999);
+  });
+});

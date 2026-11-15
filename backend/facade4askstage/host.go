@@ -3,35 +3,39 @@ package facade4askstage
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
 
 // PresentQuestion is T5 present (roles: host or organiser): an approved
-// question goes on air. While another question is on air it is refused
-// (docs/slice1-plan.md). It bumps, and the stamp gets current.
+// question goes on air. Presenting Y while X is on air finishes X (answered)
+// and puts Y on air in the same transaction, with one bump (approved
+// 2026-11-15, answer "A"). The stamp gets current. A hidden question is
+// refused (ErrInvalidState).
 func (f *Facade) PresentQuestion(ctx context.Context, caller Caller, req QuestionRequest) (*dbo4askstage.QuestionDbo, error) {
 	return f.presentOrFinish(ctx, caller, req, true)
 }
 
 // FinishQuestion is T5 finish (roles: host or organiser): the question on
 // air is finished and never reopens (D1). It bumps, and the stamp's current
-// is cleared (null).
+// is cleared (null). A hidden question is refused (ErrInvalidState): after
+// T4b hid the one on air, a stale finish changes nothing.
 func (f *Facade) FinishQuestion(ctx context.Context, caller Caller, req QuestionRequest) (*dbo4askstage.QuestionDbo, error) {
 	return f.presentOrFinish(ctx, caller, req, false)
 }
 
 func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req QuestionRequest, present bool) (*dbo4askstage.QuestionDbo, error) {
-	if err := f.staffPreamble(ctx, caller, req, levelHost); err != nil {
+	call, err := f.staffPreamble(ctx, caller, req, levelHost)
+	if err != nil {
 		return nil, err
 	}
 	var result *dbo4askstage.QuestionDbo
-	var adm admission // the limit admits this call once, not each attempt
-	callCtx := ctx    // the role is checked with the call's context, not the transaction's
-	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if err := f.recheck(callCtx, &adm, req.Show, caller, levelHost); err != nil {
+	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := call.recheck(); err != nil {
 			return err
 		}
 		c, cRec, err := getRunningControls(ctx, tx, req.Show)
@@ -49,14 +53,22 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 		result = q
 		onAir := dbo4askstage.Value(c.Current)
 		var status, statusOf, timeField string
+		var prev *dbo4askstage.QuestionDbo // the question on air that presenting finishes
+		var prevRec record.Record
 		if present {
 			switch {
 			case q.Status == dbo4askstage.QuestionPresenting && onAir == req.QuestionID:
 				return nil // already on air
 			case q.Status != dbo4askstage.QuestionApproved:
 				return ErrInvalidState
-			case onAir != "":
-				return ErrAnotherOnAir
+			}
+			if onAir != "" {
+				if prev, prevRec, err = getQuestion(ctx, tx, QuestionRequest{Show: req.Show, QuestionID: onAir}); err != nil {
+					return err
+				}
+				if prev.Status != dbo4askstage.QuestionPresenting {
+					return fmt.Errorf("%w: the question on air, %s, is %s", ErrInvalidState, onAir, prev.Status)
+				}
 			}
 			status, statusOf, timeField = dbo4askstage.QuestionPresenting, dbo4askstage.StatusOfPresenting, dbo4askstage.FieldPresentedAt
 			c.Current = dbo4askstage.Str(req.QuestionID)
@@ -73,7 +85,7 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 				c.Current = nil
 			}
 		}
-		if err := f.admit(&adm, caller.UserID, fmt.Sprintf("t5:%t:%s", present, req.QuestionID)); err != nil {
+		if err := call.admit(actionToken(req.Show, "t5", strconv.FormatBool(present), req.QuestionID)); err != nil {
 			return err
 		}
 		now := f.clock()
@@ -91,11 +103,21 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 			return err
 		}
 		openUpdates = append(openUpdates, set(o.Current, dbo4askstage.FieldCurrent), set(statusOf, dbo4askstage.FieldStatusOf, req.QuestionID))
+		if prev != nil {
+			prev.Status, prev.FinishedAt = dbo4askstage.QuestionFinished, &now
+			o.SetStatusOf(onAir, dbo4askstage.StatusOfFinished)
+			openUpdates = append(openUpdates, set(dbo4askstage.StatusOfFinished, dbo4askstage.FieldStatusOf, onAir))
+		}
 		if err := write(ctx, tx, oRec.Key(), openUpdates...); err != nil {
 			return err
 		}
 		if err := write(ctx, tx, cRec.Key(), set(c.Current, dbo4askstage.FieldCurrent), set(c.Rev, dbo4askstage.FieldRev)); err != nil {
 			return err
+		}
+		if prev != nil {
+			if err := write(ctx, tx, prevRec.Key(), set(prev.Status, dbo4askstage.FieldStatus), set(now, dbo4askstage.FieldFinishedAt)); err != nil {
+				return err
+			}
 		}
 		return write(ctx, tx, qRec.Key(), set(q.Status, dbo4askstage.FieldStatus), set(now, timeField))
 	})
@@ -105,34 +127,55 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 	return result, nil
 }
 
-// SetSubmissionsRequest asks T5 pause or close.
+// SetSubmissionsRequest asks T5 pause, reopen (open) or close. Rev is the
+// controls revision the asker saw (the staff board's rev): a change applies
+// only while the stored revision is still Rev, so a delayed repeat cannot
+// undo a later decision of another host (A opens, its answer is lost, B
+// pauses, A's repeat would open again: B's pause moved the revision). Open
+// and paused alternate, so the state alone cannot tell this apart (ABA).
 type SetSubmissionsRequest struct {
 	Show        dal4askstage.ShowRef
+	Rev         int
 	Submissions string
 }
 
-// SetSubmissions is T5 pause and close (roles: host or organiser). Paused
-// and closed stop submissions only; voting stays open until End. The sheet
-// has no resume: a paused show can be closed, nothing reopens submissions
-// (an open question to the owner). A change bumps, and the stamp gets
-// submissions; asking for the current state writes nothing.
+// checkSubmissionsChange checks a change's form: to open, paused or closed,
+// from a revision that is not negative.
+func checkSubmissionsChange(rev int, to string) error {
+	switch to {
+	case dbo4askstage.SubmissionsOpen, dbo4askstage.SubmissionsPaused, dbo4askstage.SubmissionsClosed:
+	default:
+		return fmt.Errorf("%w: submissions can be open, paused or closed", ErrBadRequest)
+	}
+	if rev < 0 {
+		return fmt.Errorf("%w: rev is the controls revision seen", ErrBadRequest)
+	}
+	return nil
+}
+
+// SetSubmissions is T5 pause, reopen and close (roles: host or organiser).
+// Submissions go open and paused any number of times; closed is final
+// (approved 2026-11-15). Paused and closed stop submissions only; voting
+// stays open until End. A change bumps, reopen exactly like pause, and the
+// stamp gets submissions. Asking for the current state writes nothing and
+// answers it, whatever Rev (an exact repeat). Otherwise a stored revision
+// other than Rev refuses the change (ErrStale), and a closed show refuses it
+// (ErrInvalidState). The revision moves with every change of the controls:
+// submissions, present, finish, hide on air (Appendix T).
 func (f *Facade) SetSubmissions(ctx context.Context, caller Caller, req SetSubmissionsRequest) (*dbo4askstage.ControlsDbo, error) {
 	if err := validateShow(req.Show); err != nil {
 		return nil, err
 	}
-	switch req.Submissions {
-	case dbo4askstage.SubmissionsPaused, dbo4askstage.SubmissionsClosed:
-	default:
-		return nil, fmt.Errorf("%w: submissions can be paused or closed", ErrBadRequest)
+	if err := checkSubmissionsChange(req.Rev, req.Submissions); err != nil {
+		return nil, err
 	}
-	if err := f.authorize(ctx, req.Show, caller, levelHost); err != nil {
+	call, err := f.newStaffCall(ctx, req.Show, caller, levelHost)
+	if err != nil {
 		return nil, err
 	}
 	var result *dbo4askstage.ControlsDbo
-	var adm admission // the limit admits this call once, not each attempt
-	callCtx := ctx    // the role is checked with the call's context, not the transaction's
-	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if err := f.recheck(callCtx, &adm, req.Show, caller, levelHost); err != nil {
+	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := call.recheck(); err != nil {
 			return err
 		}
 		c, cRec, err := getRunningControls(ctx, tx, req.Show)
@@ -150,7 +193,10 @@ func (f *Facade) SetSubmissions(ctx context.Context, caller Caller, req SetSubmi
 		if c.Submissions == dbo4askstage.SubmissionsClosed {
 			return ErrInvalidState
 		}
-		if err := f.admit(&adm, caller.UserID, "submissions:"+req.Submissions); err != nil {
+		if c.Rev != req.Rev {
+			return ErrStale
+		}
+		if err := call.admit(actionToken(req.Show, "submissions", strconv.Itoa(req.Rev), req.Submissions)); err != nil {
 			return err
 		}
 		c.Submissions = req.Submissions
