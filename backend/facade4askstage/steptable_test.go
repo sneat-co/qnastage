@@ -58,6 +58,13 @@ func TestStepTable(t *testing.T) {
 			_, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(last()))
 			return err
 		}, false, false},
+		{"T4c repeated on a withdrawn question", func(e *env) {
+			pending(e)
+			e.withdraw(viewer1, last())
+		}, func(e *env) error {
+			_, err := e.f.RemoveOwnQuestion(ctx, viewer1, qreq(last()))
+			return err
+		}, false, false},
 		{"T4b hide on air", onAir(2), func(e *env) error { _, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0])); return err }, true, true},
 		{"T4b hide on air, on a closed page", onAir(101), func(e *env) error { _, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0])); return err }, true, true},
 		{"T4b hide an answered question", func(e *env) {

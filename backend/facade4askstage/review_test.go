@@ -171,7 +171,7 @@ func TestWithdrawal_NeedsNoSpaceRoles(t *testing.T) {
 	}
 	e.clock.tick()
 	q, err := f.RemoveOwnQuestionByCode(ctx, uidOnly(viewer1), QuestionByCodeRequest{Code: show.Code, QuestionID: r.ID})
-	if err != nil || q.Status != dbo4askstage.QuestionRejected || ports.calls != 0 {
+	if err != nil || q.Status != dbo4askstage.QuestionWithdrawn || ports.calls != 0 {
 		t.Fatalf("withdraw: %+v %v, port called %d times", q, err, ports.calls)
 	}
 }

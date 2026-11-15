@@ -604,16 +604,16 @@ func TestRemoveOwn_WaitingQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Status != "rejected" || got.Decided == nil || got.Decided.By != viewer1.UserID || got.Text != dbo4askstage.RemovedText || got.Author.DisplayName != "" {
+	if got.Status != "withdrawn" || got.Decided == nil || got.Decided.By != viewer1.UserID || got.Decided.Action != "reject" || got.Text != dbo4askstage.RemovedText || got.Author.DisplayName != "" {
 		t.Fatalf("result = %+v", got)
 	}
-	if stored := e.question(waiting[0]); stored.Status != "rejected" || stored.Text != dbo4askstage.RemovedText || stored.Author.DisplayName != "" || stored.Author.UserID != viewer1.UserID {
+	if stored := e.question(waiting[0]); stored.Status != "withdrawn" || stored.Text != dbo4askstage.RemovedText || stored.Author.DisplayName != "" || stored.Author.UserID != viewer1.UserID {
 		t.Fatalf("question = %+v", stored)
 	}
 	if o, b := e.open(), e.stamp(); o.V != 0 || o.RemovedAt != 0 || b.V != 0 || b.RemovedAt != 0 {
 		t.Fatalf("a waiting removal bumped: open v %d removedAt %d, stamp v %d removedAt %d", o.V, o.RemovedAt, b.V, b.RemovedAt)
 	}
-	if p := e.person(viewer1.UserID); p.Mine[waiting[0]] != "rejected" || len(p.Pending) != 2 {
+	if p := e.person(viewer1.UserID); p.Mine[waiting[0]] != "withdrawn" || len(p.Pending) != 2 {
 		t.Fatalf("person = %+v", p)
 	}
 	if pRaw := raw(t, e.db, dal4askstage.NewPersonKey(testShow, viewer1.UserID)); strings.Contains(pRaw, "Waiting 0?") {
@@ -625,14 +625,14 @@ func TestRemoveOwn_WaitingQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range mine.Questions {
-		if m.ID == waiting[0] && (m.Status != "rejected" || m.Text != "") {
+		if m.ID == waiting[0] && (m.Status != "withdrawn" || m.Text != "") {
 			t.Fatalf("own list entry = %+v", m)
 		}
 	}
 	// Not approvable: the approval answers its status and writes nothing.
 	e.clock.tick()
 	before := e.snapshot()
-	if got, err := e.f.ApproveQuestion(ctx, modUser, qreq(waiting[0])); err != nil || got.Status != "rejected" {
+	if got, err := e.f.ApproveQuestion(ctx, modUser, qreq(waiting[0])); err != nil || got.Status != "withdrawn" {
 		t.Fatalf("approve after removal = %+v, %v", got, err)
 	}
 	if fmt.Sprint(e.snapshot()) != fmt.Sprint(before) {

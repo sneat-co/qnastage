@@ -276,7 +276,8 @@ func stripText(ctx context.Context, tx dal.ReadwriteTransaction, q string, o *db
 // HideQuestion is T4b (roles), extended as approved 2026-11-15: a moderator
 // hides a question in any public state, approved, on air (presenting) or
 // answered (finished). A waiting question is not public: there the action is
-// reject (ErrInvalidState). The place and number stay; text and name leave
+// reject (ErrInvalidState), as for a rejected or withdrawn question, which
+// was never public. The place and number stay; text and name leave
 // open or the closed page in this transaction, which also sets removedAt.
 // The question record keeps its text for moderation. Hiding the question on
 // air takes it off air in the same transaction and the same single bump:
@@ -378,14 +379,16 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 // always applied to the question record, and the list bumps only when the
 // public entry changed, so a repeat changes nothing public and does not bump.
 //
-//   - Waiting (withdrawn): the question becomes rejected, decided by its
-//     author, so it leaves the moderation queue, cannot be approved, and
-//     frees its waiting place (mine.q = rejected). Its waiting text is
-//     erased from the person record in the same transaction (the owner,
-//     2026-11-15: erase at once); mine.q keeps only the fact, so the
-//     own list shows the entry without text (docs/slice3-plan.md, D).
-//     Nothing public changes: no bump.
-//   - Rejected or hidden: only the question record changes; no bump.
+//   - Waiting: the question becomes withdrawn (the owner, 2026-11-15; before
+//     that it became rejected), decided by its author, so it leaves the
+//     moderation queue, cannot be approved, and frees its waiting place
+//     (mine.q = withdrawn). Its waiting text is erased from the person
+//     record in the same transaction (the owner, 2026-11-15: erase at
+//     once); mine.q keeps only the fact, so the own list shows the entry
+//     as withdrawn, without text (docs/slice3-plan.md, D). Nothing public
+//     changes: no bump.
+//   - Withdrawn, rejected or hidden: only the question record changes; no
+//     bump. A repeat answers withdrawn again.
 //   - Approved, presenting or finished: the entry's text and name are
 //     replaced in open or its closed page, in this transaction, which bumps
 //     and sets removedAt.
@@ -435,7 +438,7 @@ func (f *Facade) RemoveOwnQuestion(ctx context.Context, caller Caller, req Quest
 		qUpdates := []update.Update{set(q.Text, dbo4askstage.FieldText), set("", dbo4askstage.FieldAuthor, dbo4askstage.FieldDisplayName)}
 		wasWaiting := q.Status == dbo4askstage.QuestionPending
 		if wasWaiting {
-			q.Status = dbo4askstage.QuestionRejected
+			q.Status = dbo4askstage.QuestionWithdrawn
 			q.Decided = &dbo4askstage.Decided{By: caller.UserID, At: now, Action: dbo4askstage.ActionReject}
 			qUpdates = append(qUpdates, set(q.Status, dbo4askstage.FieldStatus), set(q.Decided, dbo4askstage.FieldDecided))
 		}
@@ -450,7 +453,7 @@ func (f *Facade) RemoveOwnQuestion(ctx context.Context, caller Caller, req Quest
 		if wasWaiting { // the author's record exists: T1 wrote it with Q
 			return write(ctx, tx, dal4askstage.NewPersonKey(req.Show, caller.UserID),
 				update.DeleteByFieldPath(dbo4askstage.FieldPending, req.QuestionID),
-				set(dbo4askstage.QuestionRejected, dbo4askstage.FieldMine, req.QuestionID))
+				set(dbo4askstage.QuestionWithdrawn, dbo4askstage.FieldMine, req.QuestionID))
 		}
 		return nil
 	})

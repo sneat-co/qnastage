@@ -48,22 +48,25 @@ var allUserIDs = []string{uidOutsider, uidMember, uidModerator, uidHost, uidOwne
 // Fixture texts: only the approved one is public; the waiting one is shown
 // to staff (and to its author); the rejected and the hidden ones to nobody.
 const (
-	pendingText  = "Pending secret text?"
-	rejectedText = "Rejected secret text?"
-	hiddenText   = "Hidden secret text?"
-	approvedText = "Approved public text?"
+	pendingText   = "Pending secret text?"
+	rejectedText  = "Rejected secret text?"
+	hiddenText    = "Hidden secret text?"
+	approvedText  = "Approved public text?"
+	withdrawnText = "Withdrawn secret text?"
 )
 
 // fixtures are the IDs of one question in each state, by another author.
-type fixtures struct{ pending, rejected, hidden, approved string }
+type fixtures struct{ pending, rejected, withdrawn, hidden, approved string }
 
-// populate adds the fixtures: a waiting, a rejected, a hidden and an approved
-// question of uidAuthor.
+// populate adds the fixtures: a waiting, a rejected, a withdrawn, a hidden
+// and an approved question of uidAuthor.
 func (e *env) populate() fixtures {
 	e.t.Helper()
 	var fx fixtures
 	fx.rejected = e.submit(uidAuthor, "fx-r", rejectedText)
 	e.command(PathRejectQuestion, uidModerator, fx.rejected)
+	fx.withdrawn = e.submit(uidAuthor, "fx-w", withdrawnText)
+	e.command(PathWithdrawQuestion, uidAuthor, fx.withdrawn)
 	fx.hidden = e.submit(uidAuthor, "fx-h", hiddenText)
 	e.command(PathApproveQuestion, uidModerator, fx.hidden)
 	e.command(PathHideQuestion, uidModerator, fx.hidden)

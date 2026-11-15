@@ -90,6 +90,9 @@ func scenario(t *testing.T) []recorded {
 	rec("hide_question", e.must(http.MethodPost, PathHideQuestion, uidModerator, q(q1)))
 	q3 := e.submit(uidViewerA, "rq-a2", "Which camera do you use?")
 	rec("withdraw_question", e.must(http.MethodPost, PathWithdrawQuestion, uidViewerA, q(q3)))
+	e.noTick = true // a read: the clock stays, so the later answers keep their times
+	rec("my_questions_withdrawn", e.must(http.MethodGet, PathMyQuestions+"?code="+e.code, uidViewerA, ""))
+	e.noTick = false
 	rev := e.boardRev()
 	rec("set_submissions", e.must(http.MethodPost, PathSetSubmissions, uidHost, `{"code":"`+e.code+`","rev":`+rev+`,"submissions":"paused","requestID":"rq-s1"}`))
 	rec("error_stale", e.do(http.MethodPost, PathSetSubmissions, uidOwner, `{"code":"`+e.code+`","rev":`+rev+`,"submissions":"open","requestID":"rq-s2"}`))

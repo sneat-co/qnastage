@@ -94,6 +94,16 @@ approved, rejected, hidden, presenting, finished), so a withdrawn question shows
 exactly as slice 1 stores it (decided by its author). Telling the two apart would need a new value;
 it is an owner question, not built.
 
+**Update: the status `withdrawn` (owner approval 2026-11-15, option "A").** The question statuses,
+stored in `questions/{q}.status` and in `people/{u}.mine.q`, are now: `pending`, `approved`,
+`rejected`, `withdrawn`, `hidden`, `presenting`, `finished`. T4c on a waiting question sets
+`withdrawn` (status and `mine.q`); `decided` is still written as before (`by` the author,
+`action` `reject`). A withdrawn question is treated as a rejected one everywhere else: never
+public, not votable, not in the staff queue, holds no waiting place, counted as asked and not
+approved; approve and reject answer its status and write nothing; hide, present and finish refuse
+it (`invalid_state`). Questions withdrawn earlier stay stored as `rejected` (no migration). Only a
+stored value is added: no record, field, path or index; `.firestore-collections.yaml` is unchanged.
+
 **Sheet conflict.** The removal table of Appendix A says the person record's waiting texts are
 "kept" during the show. The owner's answer relayed for this slice ("yes" to erasing at once) is not
 yet in revision 14. The sheet needs that line changed; no path or field changes.
@@ -142,6 +152,7 @@ the vote's 5 s copy and 10 s deadline. Sign-in is checked before the code is loo
    Example: a viewer submits "Is the replay free?", withdraws it, reloads the page, and sees one
    entry marked "rejected" with no text. Is that acceptable, or should the list say "withdrawn"
    (a new value in the person record and the question record, which needs your approval)?
+   **Answered 2026-11-15: option "A", the new value `withdrawn`** (built; see D).
 
 ## Not verified
 

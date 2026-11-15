@@ -93,7 +93,7 @@ func TestByCode_TheStaffStepsByTheShowCode(t *testing.T) {
 	step("present", bind(f.PresentQuestionByCode), hostUser, q1, dbo4askstage.QuestionPresenting)
 	step("finish", bind(f.FinishQuestionByCode), organiser, q1, dbo4askstage.QuestionFinished)
 	step("hide", bind(f.HideQuestionByCode), modUser, q1, dbo4askstage.QuestionHidden)
-	step("withdraw", bind(f.RemoveOwnQuestionByCode), viewer1, q3, dbo4askstage.QuestionRejected)
+	step("withdraw", bind(f.RemoveOwnQuestionByCode), viewer1, q3, dbo4askstage.QuestionWithdrawn)
 	if q := e.question(q3); q.Text != dbo4askstage.RemovedText {
 		t.Fatalf("withdrawn question %+v", q)
 	}
@@ -258,6 +258,7 @@ func (e *env) seedWaiting(n int) []string {
 	}
 	// Decided questions are not in the queue.
 	e.setRecord(questionKey(questionID("u_seed", "decided")), &dbo4askstage.QuestionDbo{Text: "D", Status: dbo4askstage.QuestionRejected, SubmittedAt: e.clock.t.Add(-time.Hour)})
+	e.setRecord(questionKey(questionID("u_seed", "withdrawn")), &dbo4askstage.QuestionDbo{Text: dbo4askstage.RemovedText, Status: dbo4askstage.QuestionWithdrawn, SubmittedAt: e.clock.t.Add(-time.Hour)})
 	return ids
 }
 
