@@ -25,6 +25,9 @@ type meetingDB struct {
 	space    *record.Key
 	arrived  sync.WaitGroup
 	attempts atomic.Int32
+	// timedOut is set when a first attempt waited the whole second: the two
+	// transactions did not both reach the record, so they did not compete.
+	timedOut atomic.Bool
 }
 
 func newMeetingDB(inner dal.TransactionCoordinator, space *record.Key) *meetingDB {
@@ -62,6 +65,7 @@ func (tx meetingTx) Get(ctx context.Context, rec record.Record) error {
 		select {
 		case <-met:
 		case <-time.After(time.Second):
+			tx.d.timedOut.Store(true)
 		}
 	}
 	return err

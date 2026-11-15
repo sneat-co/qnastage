@@ -526,6 +526,8 @@ type showEntries struct{ facade4askstage.ShowEntryPort }
 type showEntry struct {
 	Title    string                       `json:"title" firestore:"title"`
 	Schedule facade4askstage.ShowSchedule `json:"schedule" firestore:"schedule"`
+	// Canceled is the cancel's reason (D5), once the entry is cancelled.
+	Canceled string `json:"canceled,omitempty" firestore:"canceled,omitempty"`
 }
 
 func entryKey(show dal4askstage.ShowRef) *record.Key {
@@ -548,7 +550,25 @@ func (showEntries) ShowEntryBrief(ctx context.Context, tx dal.ReadwriteTransacti
 		return nil, err
 	}
 	start, err := time.Parse("2006-01-02 15:04 -07:00", e.Schedule.Date+" "+e.Schedule.Time+" "+e.Schedule.UTCOffset)
-	return &calendariusmodels.HappeningBrief{ID: show.ShowID, Title: e.Title, Start: start, DurationMinutes: e.Schedule.DurationMinutes}, err
+	return &calendariusmodels.HappeningBrief{ID: show.ShowID, Title: e.Title, Start: start, DurationMinutes: e.Schedule.DurationMinutes, Canceled: e.Canceled != ""}, err
+}
+
+// CancelShowEntry cancels the entry with its reason in the step's
+// transaction; a cancelled entry is left as it is (the organiser's cancel).
+func (showEntries) CancelShowEntry(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef, reason string) error {
+	e := new(showEntry)
+	rec := record.NewRecordWithData(entryKey(show), e)
+	if err := tx.Get(ctx, rec); err != nil {
+		if record.IsNotFound(err) {
+			return facade4askstage.ErrShowEntryNotFound
+		}
+		return err
+	}
+	if e.Canceled != "" {
+		return nil
+	}
+	e.Canceled = reason
+	return tx.Set(ctx, rec)
 }
 
 // DeleteShowEntry deletes the entry, if any (a plan's delete).
@@ -711,5 +731,98 @@ func TestFreeTextShowEndToEnd(t *testing.T) {
 	if s.State != dbo4askstage.ShowStateScheduled || s.LevelKind() != dbo4askstage.LevelText || s.Charge != nil || s.Settings.Counters != 10 ||
 		s.SweepAt == nil || !s.SweepAt.Equal(time.Date(2026, 11, 22, 18, 0, 0, 0, time.UTC)) || s.PublishedAt == nil {
 		t.Fatalf("the published show: %+v", s)
+	}
+}
+
+// cancelledShow runs the organiser's cancel of a free text show end to end
+// through the real steps only (docs/slice8-plan.md): create, date, publish,
+// a question submitted, approved and voted, then cancel; the public page
+// reads cancelled with no counts, a new question is refused at once and a
+// vote once T2's copy is refreshed. It returns every record the run wrote,
+// as JSON.
+func cancelledShow(t *testing.T, db dal.DB) map[string]string {
+	t.Helper()
+	ctx := context.Background()
+	c := start()
+	f := newFacade(db, c, seededReader())
+	c.tick()
+	sh, s := publish(t, ctx, f, db, "rq-emulator-cancel", friday)
+	viewer := facade4askstage.Caller{UserID: "u_viewer"}
+	c.tick()
+	q, err := f.SubmitQuestionByCode(ctx, viewer, facade4askstage.SubmitByCodeRequest{Code: s.Code, RequestID: "rq-1", Text: "What mic do you use?", DisplayName: "Viewer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.tick()
+	if _, err := f.ApproveQuestionByCode(ctx, organiser, facade4askstage.QuestionByCodeRequest{Code: s.Code, QuestionID: q.ID}); err != nil {
+		t.Fatal(err)
+	}
+	c.tick()
+	if _, err := f.VoteByCode(ctx, facade4askstage.Caller{UserID: "u_voter"}, facade4askstage.VoteByCodeRequest{Code: s.Code, QuestionID: q.ID}); err != nil {
+		t.Fatal(err)
+	}
+	c.tick()
+	cancelled, err := f.CancelShow(ctx, organiser, facade4askstage.ShowRequest{SpaceID: sh.SpaceID, ShowID: sh.ShowID})
+	if err != nil || cancelled.State != dbo4askstage.ShowStateCancelled || cancelled.Start != nil {
+		t.Fatalf("cancel = %+v, %v", cancelled, err)
+	}
+	live, err := f.LiveByCode(ctx, s.Code)
+	if err != nil || live.State != dbo4askstage.StampCancelled || len(live.Counts) != 0 || live.PollSeconds != 0 || live.Header.Title != "Studio Q&A" {
+		t.Fatalf("live = %+v, %v", live, err)
+	}
+	c.tick()
+	if _, err := f.SubmitQuestionByCode(ctx, viewer, facade4askstage.SubmitByCodeRequest{Code: s.Code, RequestID: "rq-2", Text: "Still on?", DisplayName: "Viewer"}); !errors.Is(err, facade4askstage.ErrSubmissionsClosed) {
+		t.Fatalf("a question after the cancel: %v", err)
+	}
+	c.tick() // within T2's 5 s: the cancel dropped this instance's copy
+	if _, err := f.VoteByCode(ctx, viewer, facade4askstage.VoteByCodeRequest{Code: s.Code, QuestionID: q.ID}); !errors.Is(err, facade4askstage.ErrNotVotable) {
+		t.Fatalf("a vote after the cancel: %v", err)
+	}
+	out := map[string]string{}
+	put := func(key *record.Key, data any) {
+		b, err := json.Marshal(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[key.String()] = string(b)
+	}
+	put(dal4askstage.NewShowKey(sh), read[dbo4askstage.ShowDbo](t, db, dal4askstage.NewShowKey(sh)))
+	put(dal4askstage.NewControlsKey(sh), read[dbo4askstage.ControlsDbo](t, db, dal4askstage.NewControlsKey(sh)))
+	put(dal4askstage.NewOpenKey(sh), read[dbo4askstage.OpenDbo](t, db, dal4askstage.NewOpenKey(sh)))
+	put(dal4askstage.NewStampKey(s.StampID), read[dbo4askstage.StampDbo](t, db, dal4askstage.NewStampKey(s.StampID)))
+	put(dal4askstage.NewQuestionKey(sh, q.ID), read[dbo4askstage.QuestionDbo](t, db, dal4askstage.NewQuestionKey(sh, q.ID)))
+	put(entryKey(sh), read[showEntry](t, db, entryKey(sh)))
+	return out
+}
+
+// The organiser's cancel leaves the same records on the emulator as in
+// memory: the show cancelled, submissions closed on the controls and the
+// note, the list's version raised once, the entry cancelled with reason
+// cancelled_before_live.
+func TestCancelledShowEndToEnd(t *testing.T) {
+	onEmulator, inMemory := cancelledShow(t, emulatorDB(t)), cancelledShow(t, memoryDB())
+	if len(inMemory) != 6 || len(onEmulator) != len(inMemory) {
+		t.Fatalf("%d records on the emulator, %d in memory", len(onEmulator), len(inMemory))
+	}
+	for k, want := range inMemory {
+		if got := onEmulator[k]; got != want {
+			t.Errorf("%s differs:\nemulator  %s\nin memory %s", k, got, want)
+		}
+	}
+	sh := showOf("rq-emulator-cancel")
+	var s dbo4askstage.ShowDbo
+	var b dbo4askstage.StampDbo
+	var e showEntry
+	for v, key := range map[any]*record.Key{&s: dal4askstage.NewShowKey(sh), &e: entryKey(sh)} {
+		if err := json.Unmarshal([]byte(inMemory[key.String()]), v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := json.Unmarshal([]byte(inMemory[dal4askstage.NewStampKey(s.StampID).String()]), &b); err != nil {
+		t.Fatal(err)
+	}
+	if s.State != dbo4askstage.ShowStateCancelled || s.Charge != nil || s.Refund != nil || b.State != dbo4askstage.StampCancelled ||
+		b.Submissions != dbo4askstage.SubmissionsClosed || b.V != 2 || e.Canceled != facade4askstage.CancelReasonCancelledBeforeLive {
+		t.Fatalf("show %+v, stamp %+v, entry %+v", s, b, e)
 	}
 }

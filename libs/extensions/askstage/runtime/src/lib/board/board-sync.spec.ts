@@ -466,3 +466,104 @@ describe('stop', () => {
     expect(board.view().removed).toBe(0);
   });
 });
+
+describe('a cancelled show (slice 8: the Cancelled page lists no questions)', () => {
+  /** Shows list 5 with q4 and closed page 0 holding q1..q3, counts for q1. */
+  async function withClosedPage() {
+    await shown(5, [4], { '0': 3 });
+    tr.lastPage(0).resolve({
+      v: 5,
+      removedAt: 0,
+      changedAt: 3,
+      entries: [entry(1), entry(2), entry(3)],
+    });
+    board.onLive(live(5, 0, { counts: { q1: 7 } }));
+    await flush();
+    expect(texts()).toEqual(['q1', 'q2', 'q3', 'q4']);
+  }
+
+  it("drops shown closed pages the list no longer names (a labels-only answer), and a later removal's too", async () => {
+    await withClosedPage();
+    clock.t = 10_000;
+    board.onStamp(stamp(6, 6, { submissions: 'closed' })); // the cancel's bump, a removal
+    await clock.advance(0);
+    tr.lastList().resolve({ v: 6, removedAt: 6 }); // labels only: no entries, no pages
+    await flush();
+    expect(board.view()).toMatchObject({
+      textShown: true,
+      listVersion: 6,
+      pagesPending: [],
+    });
+    expect(board.view().rows).toEqual([]);
+    // A hide after the cancel: a removal again, and still nothing.
+    clock.t = 20_000;
+    board.onStamp(stamp(7, 7, { submissions: 'closed' }));
+    await clock.advance(0);
+    tr.lastList().resolve({ v: 7, removedAt: 7 });
+    await flush();
+    expect(board.view().rows).toEqual([]);
+    expect(tr.pages.filter((p) => p.args[0] === 0)).toHaveLength(1); // page 0 never asked again
+  });
+
+  it('forgets a dropped page: a later list naming it again asks for it afresh', async () => {
+    await withClosedPage();
+    clock.t = 10_000;
+    board.onStamp(stamp(6, 6));
+    await clock.advance(0);
+    tr.lastList().resolve({ v: 6, removedAt: 6 });
+    await flush();
+    clock.t = 20_000;
+    board.onStamp(stamp(7, 0));
+    await clock.advance(0);
+    tr.lastList().resolve({
+      v: 7,
+      removedAt: 6,
+      entries: [entry(4)],
+      pageChangedAt: { '0': 3 },
+    });
+    await flush();
+    expect(tr.pages.filter((p) => p.args[0] === 0)).toHaveLength(2);
+    expect(board.view().pagesPending).toEqual([0]);
+    expect(texts()).toEqual(['q4']);
+  });
+
+  it("clears a dropped page's retry timer", async () => {
+    await shown(5, [4], { '0': 3 });
+    clock.t = 2500;
+    tr.lastPage(0).reject(new Error('offline'));
+    await flush();
+    expect(clock.pending()).toEqual([1000]); // page 0's retry, at 3.5 s
+    board.onStamp(stamp(6, 6)); // asked at the 3 s mark
+    await clock.advance(500);
+    tr.lastList().resolve({ v: 6, removedAt: 6 });
+    await flush();
+    expect(clock.pending()).toEqual([]);
+  });
+
+  it('lists no page as pending once the state is cancelled', async () => {
+    await shown(5, [4], { '0': 3 }); // page 0 asked, not answered yet
+    expect(board.view().pagesPending).toEqual([0]);
+    board.onLive(live(6, 0, { state: 'cancelled', submissions: 'closed' }));
+    expect(board.view().pagesPending).toEqual([]);
+  });
+
+  it('renders no questions, counts or current once the state is cancelled, whatever list it holds', async () => {
+    await withClosedPage();
+    board.onLive(
+      live(6, 0, {
+        state: 'cancelled',
+        submissions: 'closed',
+        current: 'q4',
+        counts: { q1: 7 },
+      }),
+    );
+    const vw = board.view();
+    expect(vw).toMatchObject({
+      state: 'cancelled',
+      rows: [],
+      pagesPending: [],
+    });
+    expect(vw.current).toBeUndefined();
+    expect(texts()).toEqual([]);
+  });
+});

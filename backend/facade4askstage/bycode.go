@@ -274,6 +274,9 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewControlsKey(show), c)); err != nil {
 			return err
 		}
+		if s.State == dbo4askstage.ShowStateCancelled {
+			return nil // no queue: nothing can be approved or rejected, and no question is listed
+		}
 		query := dal.NewQueryBuilder(dal.From(dal4askstage.NewQuestionsRef(show))).
 			WhereField(dbo4askstage.FieldStatus, dal.Equal, dbo4askstage.QuestionPending).
 			OrderBy(dal.AscendingField(dbo4askstage.FieldSubmittedAt)).
@@ -301,7 +304,8 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	answer.Rev = c.Rev
 	answer.Header.Code, answer.Header.Title, answer.Header.Description = s.Code, s.Title, s.Description
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(o.Current), b.Mode, s.StampID
-	if f.happenings != nil {
+	if f.happenings != nil && s.State != dbo4askstage.ShowStateCancelled {
+		// A cancelled show has no start, as in live: the calendar is not read.
 		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.ShowID)
 		if err != nil {
 			return nil, err

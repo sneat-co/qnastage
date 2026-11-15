@@ -57,7 +57,11 @@ func getControls(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) 
 	return c, rec, nil
 }
 
-// getRunningControls reads C and refuses after End.
+// getRunningControls reads C and refuses after End (ErrShowEnded), then, when
+// submissions are closed, refuses a cancelled show (refuseCancelled). The
+// cancel closes submissions in its transaction, and closed is final, so a
+// show whose submissions are open or paused is not cancelled and pays no
+// read more.
 func getRunningControls(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*dbo4askstage.ControlsDbo, record.Record, error) {
 	c, rec, err := getControls(ctx, tx, show)
 	if err != nil {
@@ -66,7 +70,28 @@ func getRunningControls(ctx context.Context, tx dal.Getter, show dal4askstage.Sh
 	if c.Ended() {
 		return nil, nil, ErrShowEnded
 	}
+	if c.Submissions == dbo4askstage.SubmissionsClosed {
+		if err := refuseCancelled(ctx, tx, show); err != nil {
+			return nil, nil, err
+		}
+	}
 	return c, rec, nil
+}
+
+// refuseCancelled reads S and refuses a cancelled show (ErrInvalidState):
+// the coordinator's ruling of 2026-11-15 (docs/slice8-plan.md), the staff
+// steps that read running controls are refused on a cancelled show and write
+// nothing (hide is not: the owner's T4b). Closed submissions on C do not tell
+// a cancel from a host's close, so the show is read: 1 read more, only then.
+func refuseCancelled(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) error {
+	s := new(dbo4askstage.ShowDbo)
+	if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
+		return err
+	}
+	if s.State == dbo4askstage.ShowStateCancelled {
+		return fmt.Errorf("%w: the show was cancelled", ErrInvalidState)
+	}
+	return nil
 }
 
 func getOpen(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*dbo4askstage.OpenDbo, record.Record, error) {
@@ -314,7 +339,9 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 		if err := call.admit(actionToken(req.Show, "hide", req.QuestionID)); err != nil {
 			return err
 		}
-		c, cRec, err := getControls(ctx, tx, req.Show) // also after End
+		// Also after End and on a cancelled show: the owner, T4b (2026-11-15),
+		// "a moderator can hide anything at any time" (docs/slice8-plan.md).
+		c, cRec, err := getControls(ctx, tx, req.Show)
 		if err != nil {
 			return err
 		}

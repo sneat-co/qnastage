@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/sneat-go-core/apicore"
 	"github.com/sneat-co/sneat-go-core/coretypes"
@@ -89,7 +91,7 @@ func unknownCodeSignedIn(e *env) []byte {
 	return goldenOf(e.do(http.MethodGet, PathMyQuestions+"?code=zzzzzz", uidViewerA, ""))
 }
 
-// R5: the five staff routes, the three dating routes and publish × {anonymous,
+// R5: the five staff routes, the three dating routes, publish and cancel × {anonymous,
 // signed-in non-member, member, moderator, host, admin, owner}. Only the owner and admins are answered; everyone else gets
 // the unknown show's 404, byte for byte, and nothing is written.
 func TestPlanningRoutes_WhoMayAct(t *testing.T) {
@@ -121,6 +123,11 @@ func TestPlanningRoutes_WhoMayAct(t *testing.T) {
 			e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
 			return PathPublishShow, refBody(id)
 		}, 200},
+		{"cancel_show", http.MethodPost, func(e *env, id, _ string) (string, string) {
+			e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+			e.must(http.MethodPost, PathPublishShow, uidOwner, refBody(id))
+			return PathCancelShow, refBody(id)
+		}, 200},
 	}
 	for _, r := range routes {
 		for _, id := range []identity{{"anonymous", ""}, {"signed-in non-member", uidOutsider}, {"Space member", uidMember},
@@ -151,13 +158,27 @@ func TestPlanningRoutes_WhoMayAct(t *testing.T) {
 	}
 }
 
-// planState is what the staff routes would change: the plan, as its owner
-// sees it, and the list of plans.
+// planState is what the staff routes would change: the list of plans as
+// their owner sees it, the show's stored record (in any state, so a
+// published show's cancel counts) and its calendar entry.
 func (e *env) planState(showID string) string {
 	e.t.Helper()
 	e.noTick = true
 	defer func() { e.noTick = false }()
-	return e.do(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID), uidOwner, "").Body.String()
+	shows := e.do(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID), uidOwner, "").Body.String()
+	stored := map[string]any{}
+	if err := e.db.RunReadonlyTransaction(context.Background(), func(ctx context.Context, tx dal.ReadTransaction) error {
+		err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: showID}), &stored))
+		if record.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+	e.cal.mu.Lock()
+	defer e.cal.mu.Unlock()
+	return fmt.Sprint(shows, stored, e.cal.entries[showID], e.cal.titles[showID], e.cal.canceled[showID])
 }
 
 // R5: a plan's code and a never-claimed code answer byte-identically on every
