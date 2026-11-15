@@ -9,6 +9,7 @@ The rules are simple: nobody is contacted from this repo, `outreach_status` chan
 - `complaints/<theme-id>.md`: one file per pain theme, listing every post found for it.
 - `influencers/<id>.md`: one file per creator.
 - `scouting/<YYYY-MM-DD>.md`: the daily scouting report (new finds, top 10, theme counts).
+- `pricing/<topic>-<YYYY-MM>.md`: pricing analyses with dated sources; proposed prices are marked as proposals, never live.
 - Dedup list of already-reported post URLs: kept by the scout outside the repo (`/workspace/askstage/reported.md`).
 
 ## Front matter fields
