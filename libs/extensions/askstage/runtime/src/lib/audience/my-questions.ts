@@ -27,8 +27,11 @@ const LABELS: Record<MyQuestionStatus, string> = {
   approved: 'Approved: on the list',
   presenting: 'On air now',
   finished: 'Answered',
-  rejected: 'Not approved',
-  hidden: 'Hidden by a moderator',
+  // Owner 2026-11-15 (07:24Z): declined and hidden read the same, with no
+  // reason, so a hide caused by a report is never revealed. Neither counts
+  // as waiting, so the slot is free at once.
+  rejected: 'Not picked for this show',
+  hidden: 'Not picked for this show',
   withdrawn: 'Withdrawn',
 };
 

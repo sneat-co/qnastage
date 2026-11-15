@@ -26,8 +26,8 @@ describe('B1: own questions come from the server only', () => {
     expect(rows.map((r) => r.label)).toEqual([
       'Waiting for approval',
       'Approved: on the list',
-      'Hidden by a moderator',
-      'Not approved',
+      'Not picked for this show',
+      'Not picked for this show',
       'Withdrawn',
       'On air now',
       'Answered',

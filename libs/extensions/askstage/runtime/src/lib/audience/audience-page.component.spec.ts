@@ -223,7 +223,8 @@ describe('AudiencePageComponent: privacy on the rendered page', () => {
     dom = await render(3000);
     expect(dom).not.toContain('SECRET QUESTION TEXT');
     expect(dom).not.toContain('Secret Name');
-    expect(dom).toContain('Hidden by a moderator');
+    expect(dom).toContain('Not picked for this show');
+    expect(dom).not.toContain('Hidden');
   });
 
   it('M5: a retried submit sends the same request ID and payload', async () => {
