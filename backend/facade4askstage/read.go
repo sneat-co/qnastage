@@ -72,6 +72,11 @@ func (f *Facade) Live(ctx context.Context, show dal4askstage.ShowRef) (*LiveAnsw
 	if err != nil {
 		return nil, err
 	}
+	if s.State == dbo4askstage.ShowStateCancelled {
+		// Appendix P, "By show state": a cancelled show answers its state, no
+		// counts, and is never asked again; no calendar read (docs/slice8-plan.md).
+		return answer, nil
+	}
 	if s.Usage == nil && countDue(s, answer.AsOf) == nil {
 		// The count runs once per show in this instance, in the background,
 		// never on this request: the answer is the current state ("ending"),
@@ -105,6 +110,9 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 		}
 		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o)); err != nil {
 			return err
+		}
+		if s.State == dbo4askstage.ShowStateCancelled {
+			return nil // no counts for a cancelled show (Appendix P)
 		}
 		for n := range s.Settings.Counters {
 			tally := new(dbo4askstage.VoteCountDbo)

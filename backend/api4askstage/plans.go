@@ -30,6 +30,9 @@ const (
 	PathRemoveShowDate = "remove_show_date"
 	// Publish (Sheet 1c, approved 2026-11-15), under the same rules.
 	PathPublishShow = "publish_show"
+	// The organiser's cancel before live of an unpaid show (the owner,
+	// 2026-11-15; docs/slice8-plan.md), under the same rules.
+	PathCancelShow = "cancel_show"
 )
 
 // staffCaller is caller for the planning routes: a missing or refused sign-in
@@ -240,6 +243,15 @@ func (a *API) removeShowDate(w http.ResponseWriter, r *http.Request, f *facade4a
 func (a *API) publishShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planPost(w, r, MaxBodyBytes, func(r *http.Request, c facade4askstage.Caller, b ShowRefBody) (int, any, error) {
 		show, err := f.PublishShow(r.Context(), c, facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID})
+		return http.StatusOK, ShowAnswer{Show: show}, err
+	})
+}
+
+// cancelShow is POST cancel_show (docs/slice8-plan.md): 200 {show},
+// cancelled, without a date; a show already cancelled answers as it is.
+func (a *API) cancelShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	planPost(w, r, MaxBodyBytes, func(r *http.Request, c facade4askstage.Caller, b ShowRefBody) (int, any, error) {
+		show, err := f.CancelShow(r.Context(), c, facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID})
 		return http.StatusOK, ShowAnswer{Show: show}, err
 	})
 }

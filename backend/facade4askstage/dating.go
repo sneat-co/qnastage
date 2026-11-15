@@ -73,8 +73,8 @@ var (
 
 // The reasons the calendar stores on a show entry's cancel (D5): AskStage's
 // own cancels (CancelShowEntryBySystem) and a host's or organiser's
-// (CancelShowEntry). No cancel step is built yet (docs/slice6-plan.md, 4.8;
-// docs/slice7-plan.md, section 5).
+// (CancelShowEntry). CancelShow (cancel.go, docs/slice8-plan.md) is the
+// organiser's cancel; AskStage's own cancels are not built yet.
 const (
 	CancelReasonNoStart             = "no_start"
 	CancelReasonPaymentReturned     = "payment_returned"

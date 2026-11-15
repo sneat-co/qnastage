@@ -132,11 +132,13 @@ type calendar struct {
 	mu      sync.Mutex
 	entries map[string]facade4askstage.ShowSchedule
 	titles  map[string]string
-	fail    error // every port operation answers it, when set
+	// canceled holds each cancelled entry's reason.
+	canceled map[string]string
+	fail     error // every port operation answers it, when set
 }
 
 func newCalendar(seeded time.Time) *calendar {
-	return &calendar{seeded: seeded, entries: map[string]facade4askstage.ShowSchedule{}, titles: map[string]string{}}
+	return &calendar{seeded: seeded, entries: map[string]facade4askstage.ShowSchedule{}, titles: map[string]string{}, canceled: map[string]string{}}
 }
 
 func (c *calendar) HappeningBrief(_ context.Context, _ coretypes.SpaceID, id string) (*calendariusmodels.HappeningBrief, error) {
@@ -150,7 +152,7 @@ func (c *calendar) HappeningBrief(_ context.Context, _ coretypes.SpaceID, id str
 		return nil, nil
 	}
 	start, err := time.Parse("2006-01-02 15:04 -07:00", s.Date+" "+s.Time+" "+s.UTCOffset)
-	return &calendariusmodels.HappeningBrief{ID: id, Title: c.titles[id], Start: start, DurationMinutes: s.DurationMinutes}, err
+	return &calendariusmodels.HappeningBrief{ID: id, Title: c.titles[id], Start: start, DurationMinutes: s.DurationMinutes, Canceled: c.canceled[id] != ""}, err
 }
 
 // change runs op on show's entry; must says whether it must exist (true) or
@@ -196,7 +198,7 @@ func (c *calendar) ShowEntryBrief(_ context.Context, _ dal.ReadwriteTransaction,
 		return nil, facade4askstage.ErrShowEntryNotFound
 	}
 	start, err := time.Parse("2006-01-02 15:04 -07:00", s.Date+" "+s.Time+" "+s.UTCOffset)
-	return &calendariusmodels.HappeningBrief{ID: show.ShowID, Title: c.titles[show.ShowID], Start: start, DurationMinutes: s.DurationMinutes}, err
+	return &calendariusmodels.HappeningBrief{ID: show.ShowID, Title: c.titles[show.ShowID], Start: start, DurationMinutes: s.DurationMinutes, Canceled: c.canceled[show.ShowID] != ""}, err
 }
 
 func (c *calendar) CreateShowEntry(_ context.Context, _ dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef, title string, s facade4askstage.ShowSchedule) error {
@@ -215,8 +217,13 @@ func (c *calendar) DeleteShowEntry(_ context.Context, _ dal.ReadwriteTransaction
 	return c.change(show, true, nil, nil, func() { delete(c.entries, show.ShowID) })
 }
 
-func (c *calendar) CancelShowEntry(context.Context, dal.ReadwriteTransaction, string, dal4askstage.ShowRef, string) error {
-	panic("no built step cancels a show entry")
+// CancelShowEntry marks the entry cancelled with its reason (D5); only the
+// organiser's reason is accepted, and a cancelled entry is left as it is.
+func (c *calendar) CancelShowEntry(_ context.Context, _ dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef, reason string) error {
+	if reason != facade4askstage.CancelReasonCancelledBeforeLive {
+		return errors.New("not the organiser's cancel reason: " + reason)
+	}
+	return c.change(show, true, nil, nil, func() { c.canceled[show.ShowID] = reason })
 }
 
 func (c *calendar) CancelShowEntryBySystem(context.Context, dal.ReadwriteTransaction, dal4askstage.ShowRef, string) error {

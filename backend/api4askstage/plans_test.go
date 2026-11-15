@@ -89,7 +89,7 @@ func unknownCodeSignedIn(e *env) []byte {
 	return goldenOf(e.do(http.MethodGet, PathMyQuestions+"?code=zzzzzz", uidViewerA, ""))
 }
 
-// R5: the five staff routes, the three dating routes and publish × {anonymous,
+// R5: the five staff routes, the three dating routes, publish and cancel × {anonymous,
 // signed-in non-member, member, moderator, host, admin, owner}. Only the owner and admins are answered; everyone else gets
 // the unknown show's 404, byte for byte, and nothing is written.
 func TestPlanningRoutes_WhoMayAct(t *testing.T) {
@@ -120,6 +120,11 @@ func TestPlanningRoutes_WhoMayAct(t *testing.T) {
 		{"publish_show", http.MethodPost, func(e *env, id, _ string) (string, string) {
 			e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
 			return PathPublishShow, refBody(id)
+		}, 200},
+		{"cancel_show", http.MethodPost, func(e *env, id, _ string) (string, string) {
+			e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+			e.must(http.MethodPost, PathPublishShow, uidOwner, refBody(id))
+			return PathCancelShow, refBody(id)
 		}, 200},
 	}
 	for _, r := range routes {

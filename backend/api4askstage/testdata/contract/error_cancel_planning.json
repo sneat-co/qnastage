@@ -1,0 +1,14 @@
+{
+  "status": 409,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "error": {
+      "code": "invalid_state",
+      "message": "Not possible in the question's or the show's current state."
+    }
+  }
+}

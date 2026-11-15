@@ -115,6 +115,7 @@ func TestDatingRoutes_ARoleLookupFailureRevealsNothing(t *testing.T) {
 			},
 			PathDeleteShow:  refBody,
 			PathPublishShow: refBody,
+			PathCancelShow:  refBody,
 		}
 		wantBody := `{"error":{"code":"` + tc.code + `","message":"` + classify(tc.fault).Message + `"}}`
 		for _, uid := range allUserIDs {
