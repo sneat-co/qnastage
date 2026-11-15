@@ -1,0 +1,40 @@
+/* Section figures for /guides/regular-ama-grow-channel-faster/ only (loaded by that page).
+   Without JS, or under prefers-reduced-motion, every figure shows its final, settled frame.
+   regular-ama-grow-channel-faster.js adds .gg-armed (hide the start state) and then .gg-play
+   when a figure scrolls into view; each animation plays once and rests. */
+.guide-figure .gg-big{max-width:500px}
+.gg-fig .gf-panel{position:relative}
+.gg-replay{display:block;margin:6px 0 0 auto;padding:6px 14px;font:700 14px/1.2 var(--sans);color:#fff0ca;background:transparent;border:1px solid #a69ae58c;border-radius:999px;cursor:pointer}
+.gg-replay:hover{border-color:#fff0ca}
+.gg-replay:focus-visible{outline:2px solid #f69e82;outline-offset:2px}
+.gg-replay[hidden]{display:none}
+.gg-spot-art{aspect-ratio:3/2;border-radius:28px 28px 14px 14px;overflow:hidden;background:linear-gradient(180deg,#8f6fc9 0%,#d98aa0 38%,#f6a77f 55%,#5a3478 78%,#2e1845 100%)}
+.gg-spot-art img{display:block;width:100%;height:100%;object-fit:cover}
+@media(max-width:700px){.gg-spot-art{border-radius:22px 22px 10px 10px}}
+
+.gg-t{transform-box:fill-box;transform-origin:center}
+.gg-grow{transform-box:fill-box;transform-origin:left center}
+
+@media(prefers-reduced-motion:no-preference){
+  .gg-armed .gg-pop,.gg-armed .gg-fade,.gg-armed .gg-fly,.gg-armed .gg-rise,.gg-armed .gg-slide{opacity:0}
+  .gg-armed .gg-draw{stroke-dasharray:1;stroke-dashoffset:1}
+  .gg-armed .gg-grow{transform:scaleX(0)}
+  .gg-play .gg-pop{animation:gg-pop .5s cubic-bezier(.2,.7,.2,1.3) var(--d,0s) both}
+  .gg-play .gg-fade{animation:gg-fade .6s ease var(--d,0s) both}
+  .gg-play .gg-rise{animation:gg-rise .7s cubic-bezier(.2,.7,.2,1) var(--d,0s) both}
+  .gg-play .gg-slide{animation:gg-slide .6s cubic-bezier(.2,.7,.2,1) var(--d,0s) both}
+  .gg-play .gg-fly{animation:gg-fly .9s cubic-bezier(.2,.7,.2,1) var(--d,0s) both}
+  .gg-play .gg-draw{stroke-dasharray:1;animation:gg-draw .8s ease-in-out var(--d,0s) both}
+  .gg-play .gg-grow{animation:gg-grow .6s cubic-bezier(.2,.7,.2,1) var(--d,0s) both}
+  .gg-play .gg-pulse{animation:gg-pulse 1s ease-in-out var(--d,0s) 3}
+  .gg-play .gg-pulse2{animation:gg-pulse2 .5s ease-in-out var(--d,0s) 2}
+}
+@keyframes gg-pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+@keyframes gg-fade{from{opacity:0}to{opacity:1}}
+@keyframes gg-rise{from{opacity:0;transform:translateY(-34px) scale(.25)}to{opacity:1;transform:none}}
+@keyframes gg-slide{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
+@keyframes gg-fly{0%{opacity:0;transform:translate(var(--dx,0),var(--dy,0)) scale(var(--sx,.4),var(--sy,.4))}25%{opacity:1}to{opacity:1;transform:none}}
+@keyframes gg-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes gg-grow{from{transform:scaleX(0)}to{transform:none}}
+@keyframes gg-pulse{0%,100%{transform:none;opacity:1}50%{transform:scale(1.18);opacity:.4}}
+@keyframes gg-pulse2{0%,100%{transform:none}50%{transform:scaleY(1.7)}}
