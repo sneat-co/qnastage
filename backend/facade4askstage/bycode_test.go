@@ -151,7 +151,7 @@ func TestByCode_RefusalOrder(t *testing.T) {
 			return err
 		},
 		"vote": func(c Caller, r QuestionByCodeRequest) error {
-			_, err := f.VoteByCode(ctx, c, VoteByCodeRequest{Code: r.Code, QuestionID: r.QuestionID})
+			_, err := f.VoteByCode(ctx, c, VoteByCodeRequest(r))
 			return err
 		},
 	}
@@ -317,6 +317,11 @@ func TestHostBoard_RolesAndPorts(t *testing.T) {
 	f = newFacade(e.db, Options{Now: e.clock.now, Roles: fakeRoles{err: errFault}, Happenings: existingHappening(), SpaceRoles: ports})
 	_, err = f.HostBoardByCode(ctx, uidOnly(modUser), show.Code)
 	wantErr(t, err, errFault)
+	// A fault in the host check is not taken for a refusal: no moderator
+	// board when the same port would answer the moderator role next.
+	f = newFacade(e.db, Options{Now: e.clock.now, Roles: &firstCallFails{}, Happenings: existingHappening(), SpaceRoles: ports})
+	_, err = f.HostBoardByCode(ctx, uidOnly(modUser), show.Code)
+	wantErr(t, err, errFault)
 	// The moderator check fails after the host check is refused.
 	f = newFacade(e.db, Options{Now: e.clock.now, Roles: &secondCallFails{}, Happenings: existingHappening(), SpaceRoles: ports})
 	_, err = f.HostBoardByCode(ctx, uidOnly(modUser), show.Code)
@@ -337,6 +342,17 @@ func TestHostBoard_RolesAndPorts(t *testing.T) {
 			t.Fatalf("header = %+v, %v; want %+v", board.Header, err, want)
 		}
 	}
+}
+
+// firstCallFails fails on its first call and then answers the moderator role.
+type firstCallFails struct{ calls int }
+
+func (r *firstCallFails) ParticipantRoles(context.Context, coretypes.SpaceID, string, string) ([]string, error) {
+	r.calls++
+	if r.calls == 1 {
+		return nil, errFault
+	}
+	return []string{ParticipantRoleModerator}, nil
 }
 
 // secondCallFails answers host roles for nobody, and fails on its second call.

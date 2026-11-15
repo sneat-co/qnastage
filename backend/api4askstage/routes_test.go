@@ -222,8 +222,9 @@ func TestBodies(t *testing.T) {
 		code             string
 	}{
 		{"unknown field", PathVote, `{"code":"` + e.code + `","questionID":"` + q + `","as":"x"}`, 400, "bad_request"},
-		{"two objects", PathVote, `{"code":"` + e.code + `"} {}`, 400, "bad_request"},
-		{"trailing data", PathVote, `{"code":"` + e.code + `"}x`, 400, "bad_request"},
+		{"two objects", PathSetSubmissions, `{"code":"` + e.code + `","submissions":"open"} {}`, 400, "bad_request"},
+		{"trailing data", PathSetSubmissions, `{"code":"` + e.code + `","submissions":"open"}x`, 400, "bad_request"},
+		{"trailing value", PathSetSubmissions, `{"code":"` + e.code + `","submissions":"open"} 7`, 400, "bad_request"},
 		{"malformed", PathVote, `{"code":`, 400, "bad_request"},
 		{"empty", PathVote, ``, 400, "bad_request"},
 		{"null", PathVote, `null`, 400, "bad_request"},
@@ -254,6 +255,16 @@ func TestBodies(t *testing.T) {
 	e.api.ServeHTTP(w, r)
 	if w.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("chunked over the cap: %d %s", w.Code, w.Body)
+	}
+	// A declared length over the cap is refused before anything is read,
+	// even when the body sent is small.
+	r = httptest.NewRequest(http.MethodPost, RoutePrefix+PathSetSubmissions, strings.NewReader(`{"code":"`+e.code+`","submissions":"open"}`))
+	r.ContentLength = MaxBodyBytes + 1
+	r.Header.Set("Authorization", "Bearer "+token(uidOwner))
+	w = httptest.NewRecorder()
+	e.api.ServeHTTP(w, r)
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("declared over the cap: %d %s", w.Code, w.Body)
 	}
 	// The largest valid question fits: 300 four-byte characters as escapes,
 	// a 40-character name the same way.
@@ -391,8 +402,6 @@ func TestErrorTable(t *testing.T) {
 		{facade4askstage.ErrNotVotable, 409, "not_votable", ""},
 		{facade4askstage.ErrCountNotDue, 409, "count_not_due", ""},
 		{fmt.Errorf("%w: the question on air, q_1, is approved", facade4askstage.ErrInvalidState), 409, "invalid_state", ""},
-		{facade4askstage.ErrOnlyApprovedHidden, 409, "invalid_state", ""},
-		{facade4askstage.ErrAnotherOnAir, 409, "invalid_state", ""},
 		{errNoVerifier, 503, "unavailable", ""},
 		{errShutDown, 503, "unavailable", ""},
 		{methodNotAllowed{allow: "GET"}, 405, "method_not_allowed", ""},
@@ -416,8 +425,8 @@ func TestErrorTable(t *testing.T) {
 	for _, err := range []error{facade4askstage.ErrBadRequest, facade4askstage.ErrUnauthenticated, facade4askstage.ErrForbidden,
 		facade4askstage.ErrTooFast, facade4askstage.ErrTryAgain, facade4askstage.ErrShowNotFound, facade4askstage.ErrHappeningNotFound,
 		facade4askstage.ErrQuestionNotFound, facade4askstage.ErrShowEnded, facade4askstage.ErrSubmissionsClosed, facade4askstage.ErrTooManyWaiting,
-		facade4askstage.ErrListFull, facade4askstage.ErrNotVotable, facade4askstage.ErrInvalidState, facade4askstage.ErrOnlyApprovedHidden,
-		facade4askstage.ErrAnotherOnAir, facade4askstage.ErrNoFreeCode, facade4askstage.ErrCountNotDue, facade4askstage.ErrShowNotStarted} {
+		facade4askstage.ErrListFull, facade4askstage.ErrNotVotable, facade4askstage.ErrInvalidState,
+		facade4askstage.ErrNoFreeCode, facade4askstage.ErrCountNotDue, facade4askstage.ErrShowNotStarted} {
 		if classify(err) == unavailable {
 			t.Errorf("%v is not in the table", err)
 		}
@@ -486,4 +495,19 @@ func TestLifecycle(t *testing.T) {
 	}
 	// The default count failure hook logs and returns.
 	logCountFailure(testShow, errors.New("x"))
+}
+
+// The edge itself refuses a verified token without a user ID: it never
+// hands the facade an empty caller.
+func TestCallerNeedsAUserID(t *testing.T) {
+	useFakeVerifier(t)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.Header.Set("Authorization", "Bearer tok.")
+	if _, c, err := caller(httptest.NewRecorder(), r); !errors.Is(err, facade4askstage.ErrUnauthenticated) || c.UserID != "" {
+		t.Fatalf("%+v %v", c, err)
+	}
+	r.Header.Set("Authorization", "Bearer "+token(uidViewerA))
+	if _, c, err := caller(httptest.NewRecorder(), r); err != nil || c.UserID != uidViewerA {
+		t.Fatalf("%+v %v", c, err)
+	}
 }

@@ -134,7 +134,7 @@ never an ID). Checked in this order (`errors.Is`):
 | `ErrListFull` | 409 | `list_full` | |
 | `ErrNotVotable` | 409 | `not_votable` | |
 | `ErrCountNotDue` | 409 | `count_not_due` | |
-| `ErrInvalidState`, `ErrOnlyApprovedHidden`, `ErrAnotherOnAir` (deprecated) | 409 | `invalid_state` | |
+| `ErrInvalidState` (the deprecated `ErrOnlyApprovedHidden` and `ErrAnotherOnAir` are never returned, so not listed) | 409 | `invalid_state` | |
 | anything else (a storage failure, a port failure) | 503 | `unavailable` | |
 
 The HTTP layer's own: malformed JSON, an unknown field, trailing data, an empty body, a missing
