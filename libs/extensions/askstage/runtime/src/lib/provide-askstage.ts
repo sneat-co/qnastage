@@ -1,8 +1,9 @@
-import { Provider } from '@angular/core';
+import type { EnvironmentProviders, Provider } from '@angular/core';
+import { provideViewerDraftsGuard } from './audience/viewer-drafts';
 
 // The extension's single root register function. The audience page's
-// services are route-scoped (askstageRoutes), so nothing is bound at the root
-// yet; host-side services join here when the host slice lands.
-export function provideAskstage(): Provider[] {
-  return [];
+// services are route-scoped (askstageRoutes); at the root only the guard that
+// forgets a viewer's kept drafts on a sign-out or account switch.
+export function provideAskstage(): (Provider | EnvironmentProviders)[] {
+  return [provideViewerDraftsGuard()];
 }

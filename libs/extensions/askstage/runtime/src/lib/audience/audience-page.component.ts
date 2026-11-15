@@ -76,6 +76,7 @@ import {
   icsDataURL,
   initials,
   publicSubscriberCount,
+  type QuestionDraft,
   startText,
   visitorTimeZone,
 } from '../preshow/preshow';
@@ -89,6 +90,7 @@ import {
   loadPendingSubmit,
   savePendingSubmit,
 } from './pending-submit';
+import { forgetViewerDrafts } from './viewer-drafts';
 import {
   charCount,
   newRequestID,
@@ -104,6 +106,8 @@ const MINE_WHILE_WAITING_MS = 30_000;
 /** Automatic repeats of a "try again" answer before the page asks the visitor. */
 const TRY_AGAIN_REPEATS = 3;
 /** Shown when the question cannot be kept across the sign-in. */
+export const SUBSCRIBE_NOT_KEPT_TEXT =
+  'This browser cannot keep your Subscribe tap while you sign in. Sign in with the button at the top, then tap Subscribe.';
 export const DRAFT_NOT_KEPT_TEXT =
   'This browser cannot keep your question while you sign in. Copy it, sign in with the button at the top, then paste it and send.';
 /** The counts' age is shown; past 30 s during the show the page says it is behind (Appendix P). */
@@ -340,12 +344,13 @@ export class AudiencePageComponent implements OnDestroy {
     effect(() => {
       const user = this.$userID();
       untracked(() => {
-        if (this.lastUserID && !user) {
-          // An explicit sign-out: a question kept in this tab must not pass to
-          // the next visitor, nor be sent after their sign-in (review #6 m3).
-          clearPendingSubmit();
-          this.drafts.saveDraft(this.code(), undefined);
+        if (this.lastUserID && this.lastUserID !== user) {
+          // A sign-out, or a switch to another account: nothing typed or
+          // tapped by the previous viewer passes to the next one, nor is sent
+          // after their sign-in (review #6 m3; #12 review 1).
+          forgetViewerDrafts(this.drafts);
           this.$text.set('');
+          this.$name.set('');
         }
         this.lastUserID = user;
         // …and to one viewer: another sign-in starts clean.
@@ -406,11 +411,32 @@ export class AudiencePageComponent implements OnDestroy {
     this.$subscribed.set(undefined);
     this.$subscribeError.set(undefined);
     if (newShow) {
-      // A draft kept for this show in this tab comes back (sign-in round trip).
+      // A draft kept for this show in this tab comes back (sign-in round trip,
+      // or a reload after an unknown outcome).
       const d = this.drafts.draft(this.code());
       this.$text.set(d?.text ?? '');
       if (d?.name) this.$name.set(d.name);
+      this.restoreSubmission(d);
     }
+  }
+
+  /**
+   * A kept draft with a request ID is the same question sent before: the
+   * next Send reuses that ID, so an unknown outcome followed by a reload never
+   * posts twice (#12 review 5).
+   */
+  private restoreSubmission(d: QuestionDraft | undefined): void {
+    if (d?.requestID)
+      this.submission = {
+        requestID: d.requestID,
+        text: d.text.trim(),
+        displayName: d.name.trim(),
+      };
+  }
+
+  /** The answer still belongs to this page's show and viewer. */
+  private sameViewer(code: string, user: string | undefined): boolean {
+    return !this.destroyed && code === this.code() && user === this.$userID();
   }
 
   /**
@@ -423,7 +449,9 @@ export class AudiencePageComponent implements OnDestroy {
     const d = this.drafts.draft(code);
     if (d) {
       this.$text.set(d.text);
-      this.$name.set(d.name);
+      // An empty kept name never overwrites the signed-in name (#12 review 5).
+      if (d.name) this.$name.set(d.name);
+      this.restoreSubmission(d);
     }
     const intent = this.drafts.subscribeIntent(code);
     if (intent) void this.setSubscribed(true, intent.requestID);
@@ -431,9 +459,10 @@ export class AudiencePageComponent implements OnDestroy {
 
   private async readSubscription(): Promise<void> {
     const code = this.code();
+    const user = this.$userID();
     try {
       const a = await this.preShowSource.subscription(code);
-      if (code === this.code() && this.$subscribed() === undefined)
+      if (this.sameViewer(code, user) && this.$subscribed() === undefined)
         this.$subscribed.set(a.subscribed);
     } catch {
       // The button stays; a tap tries again.
@@ -442,10 +471,15 @@ export class AudiencePageComponent implements OnDestroy {
 
   protected subscribeTap(): void {
     if (!this.$signedIn()) {
-      // Signed out: sign in, then come back subscribed.
-      this.drafts.saveSubscribeIntent(this.code(), {
+      // Signed out: sign in, then come back subscribed. If the tab cannot
+      // keep the tap, say so and stay (#12 review 3).
+      const kept = this.drafts.saveSubscribeIntent(this.code(), {
         requestID: newRequestID(),
       });
+      if (!kept) {
+        this.$subscribeError.set(SUBSCRIBE_NOT_KEPT_TEXT);
+        return;
+      }
       this.signIn();
       return;
     }
@@ -455,17 +489,18 @@ export class AudiencePageComponent implements OnDestroy {
   private async setSubscribed(on: boolean, requestID: string): Promise<void> {
     if (this.$subscribing()) return;
     const code = this.code();
+    const user = this.$userID();
     this.$subscribing.set(true);
     this.$subscribeError.set(undefined);
     try {
       const a = on
         ? await this.preShowSource.subscribe(code, requestID)
         : await this.preShowSource.unsubscribe(code, requestID);
-      if (code !== this.code()) return;
+      if (!this.sameViewer(code, user)) return;
       this.$subscribed.set(a.subscribed);
       this.drafts.saveSubscribeIntent(code, undefined);
     } catch (err) {
-      if (code === this.code())
+      if (this.sameViewer(code, user))
         this.$subscribeError.set(
           errorText(
             err,
@@ -536,9 +571,12 @@ export class AudiencePageComponent implements OnDestroy {
   }
 
   protected scrollToAsk(): void {
-    globalThis.document
-      ?.getElementById('ask')
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const ask = globalThis.document?.getElementById('ask');
+    ask?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Keyboard and screen-reader focus follows to the question field (#12 review 8).
+    const field = ask?.querySelector('ion-textarea') as
+      (HTMLElement & { setFocus?: () => Promise<void> }) | null | undefined;
+    void field?.setFocus?.();
   }
 
   protected signIn(): void {
@@ -602,8 +640,11 @@ export class AudiencePageComponent implements OnDestroy {
     this.$sending.set(true);
     this.$sendError.set(undefined);
     this.$sent.set(false);
-    // Any attempt takes over the kept submit; it stays in memory.
+    // Any attempt takes over the kept submit; it stays in memory, and its
+    // request ID stays in the tab draft until the server confirms it.
     clearPendingSubmit();
+    this.keepDraft(sub.requestID);
+    const user = this.$userID();
     try {
       for (let attempt = 0; ; attempt++) {
         try {
@@ -624,14 +665,14 @@ export class AudiencePageComponent implements OnDestroy {
           await new Promise((r) => setTimeout(r, tryAgainDelayMs(err)));
         }
       }
-      if (code !== this.code()) return;
+      if (!this.sameViewer(code, user)) return;
       this.submission = undefined;
       this.drafts.saveDraft(code, undefined);
       this.$text.set('');
       this.$sent.set(true);
       this.askMine(0);
     } catch (err) {
-      if (code !== this.code()) return;
+      if (!this.sameViewer(code, user)) return;
       this.$sendError.set(
         errorText(
           err,
@@ -652,6 +693,7 @@ export class AudiencePageComponent implements OnDestroy {
     this.$voting.set(row.id);
     this.$voteError.set(undefined);
     const code = this.code();
+    const user = this.$userID();
     try {
       for (let attempt = 0; ; attempt++) {
         try {
@@ -667,10 +709,10 @@ export class AudiencePageComponent implements OnDestroy {
           await new Promise((r) => setTimeout(r, tryAgainDelayMs(err)));
         }
       }
-      if (code === this.code())
+      if (this.sameViewer(code, user))
         this.$voted.update((s) => new Set([...s, row.id]));
     } catch (err) {
-      if (code === this.code())
+      if (this.sameViewer(code, user))
         this.$voteError.set(
           errorText(
             err,

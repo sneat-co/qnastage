@@ -15,7 +15,7 @@
   <div class="page">
     @if ($notFound()) {
       <ion-card>
-        <ion-item-divider color="danger">
+        <ion-item-divider color="light">
           <ion-label><h2>We can't open this show</h2></ion-label>
         </ion-item-divider>
         <ion-list lines="none">
@@ -77,7 +77,13 @@
         </ion-item>
       }
       @if ((board.$liveError() && $live()) || $countsStale()) {
-        <ion-item color="light" lines="none" class="notice">
+        <ion-item
+          color="light"
+          lines="none"
+          class="notice"
+          role="status"
+          aria-live="polite"
+        >
           <ion-icon name="cloud-offline-outline" slot="start" />
           <ion-label class="ion-text-wrap"
             >Vote counts are not updating. We keep trying.</ion-label
@@ -85,7 +91,13 @@
         </ion-item>
       }
       @if (board.$finalCountPending()) {
-        <ion-item color="light" lines="none" class="notice">
+        <ion-item
+          color="light"
+          lines="none"
+          class="notice"
+          role="status"
+          aria-live="polite"
+        >
           <ion-icon name="hourglass-outline" slot="start" />
           <ion-label class="ion-text-wrap"
             >Final count pending. The last votes are still being
@@ -96,7 +108,7 @@
 
       @if ($cancelled()) {
         <ion-card class="state-card">
-          <ion-item-divider color="medium">
+          <ion-item-divider color="light">
             <ion-label><h2>This show was cancelled</h2></ion-label>
           </ion-item-divider>
           <ion-list lines="none">
@@ -155,7 +167,11 @@
               }
               @if ($scheduled()) {
                 <ion-item class="subscribe">
-                  <ion-label class="ion-text-wrap">
+                  <ion-label
+                    class="ion-text-wrap"
+                    role="status"
+                    aria-live="polite"
+                  >
                     @if ($subscribed()) {
                       <h3>You are subscribed</h3>
                       <p>We email you once before the show.</p>
@@ -170,6 +186,13 @@
                     slot="end"
                     [fill]="$subscribed() ? 'outline' : 'solid'"
                     [disabled]="$subscribing()"
+                    [attr.aria-label]="
+                      $subscribing()
+                        ? 'Updating your subscription'
+                        : $subscribed()
+                          ? 'Unsubscribe'
+                          : 'Subscribe'
+                    "
                     (click)="subscribeTap()"
                   >
                     @if ($subscribing()) {
@@ -501,6 +524,8 @@
                     [rows]="3"
                     [value]="$text()"
                     [disabled]="$sending()"
+                    [attr.aria-invalid]="$textCount() > maxText"
+                    aria-describedby="ask-text-count"
                     (ionInput)="onText($event)"
                     placeholder="What do you want to ask?"
                   />
@@ -509,9 +534,13 @@
                 <ion-item lines="none" class="counter">
                   <ion-note
                     slot="end"
+                    id="ask-text-count"
                     [color]="$textCount() > maxText ? 'danger' : 'medium'"
-                    >{{ $textCount() }} / {{ maxText }}</ion-note
-                  >
+                    >{{ $textCount() }} / {{ maxText }}
+                    @if ($textCount() > maxText) {
+                      · Too long: shorten it to {{ maxText }} characters
+                    }
+                  </ion-note>
                 </ion-item>
                 <ion-item>
                   <ion-input
@@ -519,15 +548,21 @@
                     labelPlacement="stacked"
                     [value]="$name()"
                     [disabled]="$sending()"
+                    [attr.aria-invalid]="$nameCount() > maxName"
+                    aria-describedby="ask-name-count"
                     (ionInput)="onName($event)"
                   />
                 </ion-item>
                 <ion-item lines="none" class="counter">
                   <ion-note
                     slot="end"
+                    id="ask-name-count"
                     [color]="$nameCount() > maxName ? 'danger' : 'medium'"
-                    >{{ $nameCount() }} / {{ maxName }}</ion-note
-                  >
+                    >{{ $nameCount() }} / {{ maxName }}
+                    @if ($nameCount() > maxName) {
+                      · Too long: shorten it to {{ maxName }} characters
+                    }
+                  </ion-note>
                 </ion-item>
                 <ion-item lines="none" disabled="true" class="video-entry">
                   <ion-icon name="videocam-outline" slot="start" />
