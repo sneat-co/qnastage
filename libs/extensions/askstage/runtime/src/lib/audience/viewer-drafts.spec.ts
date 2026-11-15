@@ -94,4 +94,47 @@ describe('#12 review 1: a viewer’s kept state is theirs only', () => {
     expect(d.draft('k7f2xm', 'u2')).toBeUndefined(); // known other: deleted
     expect(d.draft('k7f2xm', 'u1')).toBeUndefined();
   });
+
+  it('round 4 item 2: the note is used up at the sign-in, on any route; a detour drops it', async () => {
+    const { Component } = await import('@angular/core');
+    const { provideRouter, Router } = await import('@angular/router');
+    const { noteSignInFor, SIGN_IN_FOR_KEY } = await import('./pending-submit');
+    const { AskstageSignInWatch } = await import('./viewer-drafts');
+    @Component({ template: '' })
+    class Blank {}
+    const run = async (route: string[]) => {
+      TestBed.resetTestingModule();
+      const user = new BehaviorSubject<string | undefined>(undefined);
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([{ path: '**', component: Blank }]),
+          provideViewerDraftsGuard(),
+          {
+            provide: ASKSTAGE_TAB_DRAFTS,
+            useValue: new TabDraftStore(new MemoryStorage()),
+          },
+          {
+            provide: ASKSTAGE_AUDIENCE_VIEWER,
+            useValue: {
+              signedIn: of(false),
+              userID: user,
+              displayName: of(''),
+            },
+          },
+        ],
+      });
+      TestBed.inject(EnvironmentInjector);
+      noteSignInFor('k7f2xm', 'submit');
+      user.next('u1'); // the sign-in completes, wherever the app is
+      expect(sessionStorage.getItem(SIGN_IN_FOR_KEY)).toBeNull();
+      const router = TestBed.inject(Router);
+      for (const r of route) await router.navigateByUrl(r);
+      return TestBed.inject(AskstageSignInWatch).claim('k7f2xm');
+    };
+    // Straight back to the show (through the sign-in page): it runs, once.
+    expect(await run(['/login', '/k7f2xm'])).toBe('submit');
+    // Signed in on /my, the show visited later: it never runs by itself.
+    expect(await run(['/my', '/k7f2xm'])).toBeUndefined();
+    expect(await run(['/host/k7f2xm'])).toBeUndefined();
+  });
 });

@@ -33,7 +33,11 @@ import {
   type SubmitQuestionBody,
   type WithdrawBody,
 } from './audience-source';
-import { PENDING_SUBMIT_KEY } from './pending-submit';
+import {
+  PENDING_SUBMIT_KEY,
+  SIGN_IN_FOR_KEY,
+  SIGN_IN_FOR_MAX_MS,
+} from './pending-submit';
 
 /** A tiny server: versions, approvals, hides, and the viewer's own question. */
 class Server {
@@ -1447,7 +1451,7 @@ describe('#12 review round 3 (Gemini)', () => {
     c.$name.set('Person A');
     typed(c, 'A LEFT THIS');
     await c.send(); // A is sent to sign in… and walks away
-    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
     m = await reload(m, 'u2'); // B signs in on the same device
     answerList();
     const dom = await m.render(50);
@@ -1484,7 +1488,7 @@ describe('#12 review round 3 (Gemini)', () => {
     let m = await mount();
     await m.render(10);
     (m.fixture.componentInstance as unknown as Review).subscribeTap();
-    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
     m = await reload(m, 'u2');
     await m.render(50);
     expect(server.subscribeCalls).toHaveLength(0);
@@ -1507,5 +1511,109 @@ describe('#12 review round 3 (Gemini)', () => {
     answerList();
     await m.render(50);
     expect(server.submits.map((b) => b.requestID)).toEqual([kept.requestID]);
+  });
+});
+
+describe('#12 review round 4 (Gemini): the sign-in note', () => {
+  type Review = PreshowPage & {
+    onText(e: Event): void;
+    $text(): string;
+    signIn(): void;
+    vote(r: { id: string }): Promise<void>;
+  };
+  const typed = (c: Review, value: string) =>
+    c.onText(new CustomEvent('ionInput', { detail: { value } }));
+  async function reload(
+    prev: { fixture: { destroy(): void } },
+    viewer: string | undefined,
+  ) {
+    prev.fixture.destroy();
+    TestBed.resetTestingModule();
+    user = new BehaviorSubject<string | undefined>(viewer);
+    configure();
+    return mount();
+  }
+  async function pressSendSignedOut(text: string) {
+    user.next(undefined);
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const m = await mount();
+    answerList();
+    await m.render();
+    const c = m.fixture.componentInstance as unknown as Review;
+    c.$name.set('N');
+    typed(c, text);
+    await c.send();
+    expect(sessionStorage.getItem(SIGN_IN_FOR_KEY)).not.toBeNull();
+    return { m, c };
+  }
+
+  it('1: a sign-in from the header clears the note; the text stays a draft and is not sent', async () => {
+    const { m, c } = await pressSendSignedOut('HEADER LATER');
+    c.signIn();
+    expect(sessionStorage.getItem(SIGN_IN_FOR_KEY)).toBeNull();
+    const again = await reload(m, 'u1');
+    answerList();
+    await again.render(50);
+    expect(server.submits).toHaveLength(0);
+    expect((again.fixture.componentInstance as unknown as Review).$text()).toBe(
+      'HEADER LATER',
+    );
+  });
+
+  it('1: a sign-in from Vote clears the note too', async () => {
+    const { c } = await pressSendSignedOut('VOTE LATER');
+    await c.vote({ id: 'q1' });
+    expect(sessionStorage.getItem(SIGN_IN_FOR_KEY)).toBeNull();
+  });
+
+  it('3: editing the text signed out drops the kept Submit and its note; the edit is never replaced by the old text', async () => {
+    const { m, c } = await pressSendSignedOut('OLD TEXT');
+    typed(c, 'NEW TEXT');
+    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
+    expect(sessionStorage.getItem(SIGN_IN_FOR_KEY)).toBeNull();
+    const again = await reload(m, 'u1');
+    answerList();
+    await again.render(50);
+    expect(server.submits).toHaveLength(0);
+    expect((again.fixture.componentInstance as unknown as Review).$text()).toBe(
+      'NEW TEXT',
+    );
+  });
+
+  it('4: if the note cannot be written, the kept Submit is not left behind', async () => {
+    user.next(undefined);
+    const nav = vi
+      .spyOn(TestBed.inject(Router), 'navigateByUrl')
+      .mockResolvedValue(true);
+    const m = await mount();
+    answerList();
+    await m.render();
+    const real = Storage.prototype.setItem;
+    const set = vi
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(function (this: Storage, k: string, v: string) {
+        if (k === SIGN_IN_FOR_KEY) throw new Error('full');
+        real.call(this, k, v);
+      });
+    const c = m.fixture.componentInstance as unknown as Review;
+    c.$name.set('N');
+    typed(c, 'HALF KEPT');
+    await c.send();
+    set.mockRestore();
+    expect(nav).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
+    expect(await m.render()).toContain(
+      'This browser cannot keep your question',
+    );
+  });
+
+  it('5: the window is 5 minutes', async () => {
+    expect(SIGN_IN_FOR_MAX_MS).toBe(5 * 60_000);
+    const { m } = await pressSendSignedOut('JUST IN TIME');
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    const again = await reload(m, 'u1');
+    answerList();
+    await again.render(50);
+    expect(server.submits).toHaveLength(1);
   });
 });
