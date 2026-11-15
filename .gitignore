@@ -19,6 +19,7 @@ node_modules/
 dist/
 .nx/cache
 .nx/workspace-data
+.angular/
 
 # Agent tooling
 .claude
