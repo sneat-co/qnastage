@@ -1,0 +1,134 @@
+.page {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 0 32px;
+}
+.narrow {
+  max-width: 560px;
+  margin-inline: auto;
+}
+.htitle {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  min-width: 0;
+  .kicker {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ion-color-medium);
+  }
+  .name {
+    font-size: 16px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.role {
+  margin-inline-end: 12px;
+}
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px 4px;
+}
+.share {
+  font-size: 13px;
+  color: var(--ion-color-primary);
+}
+.when {
+  font-size: 13px;
+  color: var(--ion-color-medium);
+}
+.grow {
+  flex: 1 1 0;
+}
+.strip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.notice {
+  margin: 8px 16px 0;
+  border-radius: 8px;
+}
+.hint {
+  display: block;
+  padding: 8px 16px 0;
+}
+.tabs {
+  margin: 8px 16px 0;
+  width: auto;
+}
+.grid {
+  display: flex;
+  flex-direction: column;
+}
+.grid section {
+  min-width: 0;
+}
+.grid.tab-queue .p-appr,
+.grid.tab-approved .p-queue {
+  display: none;
+}
+.q-text {
+  color: var(--ion-text-color);
+  font-size: 15px;
+  &.answered {
+    color: var(--ion-color-medium);
+  }
+}
+.cur-text {
+  color: var(--ion-text-color);
+  font-size: 18px;
+  font-weight: 700;
+}
+.qact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  margin-inline-start: -4px;
+}
+.rank {
+  font-weight: 700;
+  margin-inline-end: 6px;
+}
+.votes {
+  font-weight: 700;
+  margin-inline-end: 6px;
+  color: var(--ion-text-color);
+}
+.err {
+  margin-top: 4px;
+}
+@media (min-width: 1000px) {
+  .tabs {
+    display: none;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr) 380px;
+    align-items: start;
+  }
+  .grid.tab-queue .p-appr,
+  .grid.tab-approved .p-queue {
+    display: block;
+  }
+  .p-queue {
+    order: 1;
+  }
+  .p-stage {
+    order: 2;
+  }
+  .p-appr {
+    order: 3;
+  }
+  .htitle .name {
+    font-size: 18px;
+  }
+}
