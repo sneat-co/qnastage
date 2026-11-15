@@ -12,10 +12,12 @@
 //   this page (unknown code or no connection) ──Enter another code──▶ home page
 
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   inject,
+  Injector,
   input,
   OnDestroy,
   effect,
@@ -203,6 +205,11 @@ export class AudiencePageComponent implements OnDestroy {
   protected readonly $now = signal(Date.now());
   private readonly ticker = setInterval(() => this.$now.set(Date.now()), 5_000);
   private destroyed = false;
+  private readonly injector = inject(Injector);
+  /** The hinted button still to be focused once it renders. */
+  private readonly $focusPending = signal<'send' | 'subscribe' | undefined>(
+    undefined,
+  );
   /** After a sign-in started by Send or Subscribe: the button to tap now (round 5). */
   protected readonly $signedInHint = signal<'send' | 'subscribe' | undefined>(
     undefined,
@@ -344,6 +351,15 @@ export class AudiencePageComponent implements OnDestroy {
 
   constructor() {
     effect(() => {
+      // Re-run when the page changes what it shows (the show answers, the
+      // state moves): the Subscribe button exists only for a scheduled show.
+      const next = this.$focusPending();
+      this.$view();
+      this.$live();
+      this.$state();
+      if (next) untracked(() => this.focusWhenShown(next));
+    });
+    effect(() => {
       // A public page: per-show title, description and Open Graph tags.
       const m = showMeta({
         code: this.code(),
@@ -481,6 +497,7 @@ export class AudiencePageComponent implements OnDestroy {
     this.$sent.set(false);
     this.submission = undefined;
     this.$signedInHint.set(undefined);
+    this.$focusPending.set(undefined);
     this.$subscribed.set(undefined);
     this.$subscribeError.set(undefined);
     if (newShow) {
@@ -542,12 +559,26 @@ export class AudiencePageComponent implements OnDestroy {
 
   private showSignedInHint(next: 'send' | 'subscribe'): void {
     this.$signedInHint.set(next);
-    // Focus follows to the button the hint names, once it is on the page.
-    setTimeout(() => {
-      if (this.destroyed) return;
-      const sel = next === 'send' ? '#ask .send-button' : '.subscribe-button';
-      (globalThis.document?.querySelector(sel) as HTMLElement | null)?.focus();
-    });
+    // Focus follows to the button the hint names once it is on the page
+    // (the focus effect in the constructor; #12 round 5 minor).
+    this.$focusPending.set(next);
+  }
+
+  /** Focuses the hinted button after the render that shows it; retried on every later change until it exists. */
+  private focusWhenShown(next: 'send' | 'subscribe'): void {
+    afterNextRender(
+      () => {
+        if (this.destroyed || this.$focusPending() !== next) return;
+        const sel = next === 'send' ? '#ask .send-button' : '.subscribe-button';
+        const el = globalThis.document?.querySelector(
+          sel,
+        ) as HTMLElement | null;
+        if (!el) return;
+        this.$focusPending.set(undefined);
+        el.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   private async readSubscription(): Promise<void> {
