@@ -20,7 +20,7 @@ export const SITE = 'https://askstage.tv';
 // order = selector order. path: URL prefix and i18n/ folder; lang: <html lang>, hreflang.
 export const LOCALES = [
   { path: '', lang: 'en', og: 'en_US', name: 'English', short: 'EN' },
-  { path: 'es', lang: 'es', og: 'es_ES', name: 'Español', short: 'ES' },
+  { path: 'es', lang: 'es', og: 'es_MX', name: 'Español', short: 'ES' },
   { path: 'de', lang: 'de', og: 'de_DE', name: 'Deutsch', short: 'DE' },
   { path: 'fr', lang: 'fr', og: 'fr_FR', name: 'Français', short: 'FR' },
   { path: 'pt-br', lang: 'pt-BR', og: 'pt_BR', name: 'Português (BR)', short: 'PT' },
@@ -40,7 +40,8 @@ const KEEP = /^(?:AskStage\.tv|AskStage|CommittedMe|Sneat Co\.|@\w+|YouTube|Twit
 const hasWords = (s) => /\p{L}/u.test(s);
 export const plain = (html) => html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&[a-z]+;|&#\d+;/g, 'x').replace(/\s+/g, ' ').trim();
 const translatable = (s) => hasWords(plain(s)) && !plain(s).split(' ').every((w) => KEEP.test(w) || !hasWords(w));
-const norm = (s) => s.replace(/\s+/g, ' ').trim();
+// <time datetime> text is never a key: the build writes the date with Intl (localDates in build.mjs)
+const norm = (s) => s.replace(/\s+/g, ' ').trim().replace(/(<time\b[^>]*>)[^<]*(<\/time>)/g, '$1$2');
 
 const TOKEN = /<!--[\s\S]*?-->|<(script|style)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/\1\s*>|<\/?[a-zA-Z][\w:-]*(?:[^>"']|"[^"]*"|'[^']*')*>|[^<]+|</g;
 

@@ -29,7 +29,7 @@ const llmsBands = bands.map((b) => `${b.label.replace(/–/g, '-').replace(/^Up/
 // The price table. English keeps "€9" and "1,000–9,999"; a locale formats the numbers
 // its own way (Intl) and translates "Up to" and "/ show".
 const priceList = (loc, t) => {
-  const num = new Intl.NumberFormat(loc.lang);
+  const num = new Intl.NumberFormat(loc.lang, { useGrouping: 'always' }); // es would write 1000 but 10.000
   const eur = new Intl.NumberFormat(loc.lang, { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 0 });
   return '<dl class="price-list">' + bands.map((b, i) => {
     const label = loc.path ? b.label.replace(/\d[\d,]*/g, (n) => num.format(Number(n.replace(/,/g, '')))).replace(/^Up to/, t('Up to')) : b.label;
@@ -107,14 +107,15 @@ if (!CHECK) {
 const ACTIVE = CHECK ? LOCALES.filter((l) => l.path === CHECK) : LOCALES;
 if (!ACTIVE.length) throw new Error(`check: unknown locale ${CHECK}`);
 
-// The language selector: a <details> menu of plain links (works without JS; site.js
-// adds Escape, outside click, arrow keys and remembers the choice for the app).
+// The language selector: the disclosure pattern. <summary> is the native toggle button
+// (exposes expanded/collapsed) and the list holds plain links, so it works without JS;
+// site.js adds Escape and outside click, and remembers the choice for the app.
 const href = (loc, url) => (loc.path ? `/${loc.path}` : '') + url;
 const langMenu = (cur, url, label) => {
   const target = (l) => href(l, pageUrls.has(url) ? url : '/'); // 404: each language's home
   return `<details class="lang-menu"><summary class="lang-btn" aria-label="${label}: ${cur.name}"><span class="lang-full">${cur.name}</span><span class="lang-short" aria-hidden="true">${cur.short}</span><svg class="lang-chev" viewBox="0 0 10 6" aria-hidden="true" focusable="false"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>` +
-    `<ul class="lang-list" role="menu" aria-label="${label}">` + LOCALES.map((l) =>
-      `<li role="none"><a role="menuitem" href="${target(l)}" hreflang="${l.lang}" lang="${l.lang}" data-lang="${l.lang}"${l === cur ? ' aria-current="page"' : ''}>${l.name}</a></li>`).join('') + '</ul></details>';
+    `<ul class="lang-list" aria-label="${label}">` + LOCALES.map((l) =>
+      `<li><a href="${target(l)}" hreflang="${l.lang}" lang="${l.lang}" data-lang="${l.lang}"${l === cur ? ' aria-current="page"' : ''}>${l.name}</a></li>`).join('') + '</ul></details>';
 };
 
 // <head>: hreflang alternates after the canonical, og:locale after og:type
@@ -161,7 +162,7 @@ const check = (out, f, url) => {
   // every page carries GA exactly when an ID is set, and nothing of it otherwise
   if (out.includes('googletagmanager.com') !== Boolean(gaId)) throw new Error(`${f}: Google Analytics ${gaId ? 'missing' : 'present without an ID'}`);
   // with no ID, no page may keep any trace of the consent UI (the footer strip is a regex)
-  if (!gaId && /ga-consent|data-cookie-settings|>Cookie settings<\/a>|data-cookie-settings>[^<]*<\/a>/.test(out)) throw new Error(`${f}: consent UI present without an ID`);
+  if (!gaId && /ga-consent|data-cookie-settings|>Cookie settings<\/a>/.test(out)) throw new Error(`${f}: consent UI present without an ID`);
 };
 
 // every locale page must have these, or the build fails
@@ -255,7 +256,16 @@ for (const l of LOCALES) if (fs.existsSync(path.join('dist', l.path, 'app'))) th
 // with no commit yet (new, uncommitted) gets no <lastmod> rather than an invented one.
 // public/sitemap.xml lists English URLs only; the build adds each locale's URL with
 // xhtml:link alternates.
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 }).trim();
+// one git call: the newest commit date of every file under public/ and i18n/
+const lastCommit = new Map();
+{
+  let date = '';
+  for (const line of git('log', '--format=%x00%cs', '--name-only', '--relative', '--', 'public', 'i18n').split('\n')) {
+    if (line.startsWith('\0')) date = line.slice(1);
+    else if (line && !lastCommit.has(line)) lastCommit.set(line, date);
+  }
+}
 if (git('rev-parse', '--is-shallow-repository') !== 'false') throw new Error('sitemap lastmod: shallow git clone; fetch full history (actions/checkout fetch-depth: 0)');
 let pages = 0;
 const sitemapSrc = read('dist/sitemap.xml');
@@ -269,7 +279,7 @@ const sitemap = sitemapSrc
       `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${url}"/>`;
     return LOCALES.map((loc) => {
       const srcs = [src, ...(loc.path ? [path.join('i18n', loc.path, pageFile(url) + '.json')] : [])];
-      const dates = srcs.map((s) => git('log', '-1', '--format=%cs', '--', s)).filter(Boolean);
+      const dates = srcs.map((s) => lastCommit.get(s.split(path.sep).join('/'))).filter(Boolean);
       if (dates.length < srcs.length) console.warn(`sitemap.xml: ${srcs.join(' + ')} not all committed yet; ${href(loc, url)} gets no <lastmod>`);
       for (const d of dates) if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error(`sitemap.xml: bad git date ${d} for ${src}`);
       const lastmod = dates.length === srcs.length ? `<lastmod>${dates.sort().at(-1)}</lastmod>` : '';

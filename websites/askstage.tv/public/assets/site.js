@@ -23,32 +23,16 @@
     });
   }
 
-  // Language menu (<details>, plain links without JS). Escape and outside click close
-  // it, arrow keys move between languages, and the choice is kept on this origin as
-  // localStorage "sneat.lang" (en|es|de|ru|fr|pt-BR) so the app at /app/ can read it.
+  // Language menu: a disclosure (<details>: <summary> toggles a list of plain links), so it
+  // works without JS. Here Escape and an outside click close it, and the choice is kept on
+  // this origin as localStorage "sneat.lang" (en|es|de|ru|fr|pt-BR) for the app at /app/.
   document.querySelectorAll('.lang-menu').forEach(function (menu) {
     var summary = menu.querySelector('summary');
-    var items = [].slice.call(menu.querySelectorAll('[role=menuitem]'));
-    var close = function (focus) { menu.open = false; if (focus) summary.focus(); };
-    summary.setAttribute('aria-haspopup', 'menu');
-    var sync = function () { summary.setAttribute('aria-expanded', String(menu.open)); };
-    sync();
-    menu.addEventListener('toggle', function () {
-      sync();
-      if (menu.open) (menu.querySelector('[aria-current=page]') || items[0]).focus();
-    });
     menu.addEventListener('keydown', function (e) {
-      var i = items.indexOf(document.activeElement);
-      if (e.key === 'Escape' && menu.open) { e.preventDefault(); close(true); }
-      else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && menu.open) {
-        e.preventDefault();
-        var n = e.key === 'ArrowDown' ? i + 1 : i - 1;
-        items[(n + items.length) % items.length].focus();
-      } else if ((e.key === 'Home' || e.key === 'End') && i >= 0) { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1].focus(); }
-      else if (e.key === 'Tab' && menu.open && i >= 0) close(false);
+      if (e.key === 'Escape' && menu.open) { e.preventDefault(); menu.open = false; summary.focus(); }
     });
-    document.addEventListener('click', function (e) { if (menu.open && !menu.contains(e.target)) close(false); });
-    items.forEach(function (a) {
+    document.addEventListener('click', function (e) { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+    menu.querySelectorAll('a[data-lang]').forEach(function (a) {
       a.addEventListener('click', function () {
         try { localStorage.setItem('sneat.lang', a.getAttribute('data-lang')); } catch (err) {}
       });
