@@ -11,22 +11,37 @@ import { authRoutes } from '@sneat/auth-ui';
 import { provideAskstage } from '@sneat/extension-askstage';
 import { App } from './app/app';
 import { appRoutes } from './app/app.routes';
-import { provideDemoAudienceSourceIfAsked } from './app/demo/demo-audience-source';
+import { withoutAnalytics } from './app/no-analytics';
+import { demoProviders } from './app/demo/demo-gate';
 import { askstageAppEnvironmentConfig } from './environments/environment';
 import { registerIonicons } from './register-ionicons';
 
-bootstrapApplication(App, {
-  providers: [
-    ...getStandardSneatProviders(askstageAppEnvironmentConfig),
-    ...provideAskstage(),
-    // Local preview only (localhost with ?demo): an in-memory show instead of
-    // the board routes, which slice 2 adds.
-    ...provideDemoAudienceSourceIfAsked(globalThis.location),
-    // `as SneatApp`: 'askstage' is not in @sneat/core's SneatApp union yet.
-    provideAppInfo({ appId: 'askstage' as SneatApp, appTitle: 'AskStage.tv' }),
-    provideRouter([...appRoutes, ...authRoutes], withComponentInputBinding()),
-    provideRolesByType(undefined),
-  ],
-}).catch((err) => console.error(err));
+// The demo source (localhost with ?demo only) is loaded on demand, so a
+// deployed build never downloads it.
+demoProviders(globalThis.location)
+  .then((demo) =>
+    bootstrapApplication(App, {
+      // withoutAnalytics: the no-op analytics service goes last, so it wins over
+      // the standard providers' (review M6).
+      providers: withoutAnalytics([
+        ...getStandardSneatProviders(askstageAppEnvironmentConfig),
+        ...provideAskstage(),
+        // Local preview only (localhost with ?demo): an in-memory show instead of
+        // the board routes, which the HTTP slice adds.
+        ...demo,
+        // `as SneatApp`: 'askstage' is not in @sneat/core's SneatApp union yet.
+        provideAppInfo({
+          appId: 'askstage' as SneatApp,
+          appTitle: 'AskStage.tv',
+        }),
+        provideRouter(
+          [...appRoutes, ...authRoutes],
+          withComponentInputBinding(),
+        ),
+        provideRolesByType(undefined),
+      ]),
+    }),
+  )
+  .catch((err) => console.error(err));
 
 registerIonicons();

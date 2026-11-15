@@ -1,13 +1,13 @@
 import { appEnvironmentConfig } from '@sneat/app';
 import { IEnvironmentConfig } from '@sneat/core';
 
-// Single environment for template — fail-safe by construction. appEnvironmentConfig
+// Single environment for the AskStage app — fail-safe by construction. appEnvironmentConfig
 // returns this production config on every deployed domain and the Firebase
 // emulator config only on localhost (decided at runtime from the hostname). No
 // environment.prod.ts / fileReplacements: a mis-built or mis-deployed bundle can
 // never point real users at the emulator.
 //
-// Reuses the shared sneat production Firebase project (sneat-eur3-1) — template
+// Reuses the shared sneat production Firebase project (sneat-eur3-1): the AskStage app
 // shares auth, spaces and Firestore with the rest of the sneat ecosystem.
 export const askstageAppEnvironmentConfig: IEnvironmentConfig =
   appEnvironmentConfig({
@@ -22,7 +22,9 @@ export const askstageAppEnvironmentConfig: IEnvironmentConfig =
       // askstage.app, askstage-app.web.app, or a preview channel. (askstage.app is a
       // Firebase Auth authorized domain serving /__/auth/handler.)
       messagingSenderId: '588648831063',
-      measurementId: 'G-TYBDTV738R',
+      // No measurementId, no posthog, no googleAnalytics: the public show page
+      // sends no analytics until a consent design covers it (review M6). See
+      // app/no-analytics.ts.
     },
     // Full-page redirect sign-in is the robust default for a freshly-deployed
     // domain. BaseAppComponent completes it via getRedirectResult().

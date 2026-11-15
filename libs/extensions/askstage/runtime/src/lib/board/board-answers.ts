@@ -2,12 +2,14 @@
 // aligned with the backend's read side in a single edit.
 //
 // Source: backstage docs/askstage/STORAGE_SHEETS.md, Appendix P (rules S1–S5,
-// "What live contains", "What list/{V} contains"), and the JSON tags of
-// askstage backend/facade4askstage/read.go and backend/dbo4askstage/records.go
-// at main 2e134871 (slice 1). Slice 1 has the facade but no HTTP route yet;
-// the routes and the final type names arrive with slice 2. Until then these
-// shapes are this file's reading of the sheet, matched field for field to the
-// slice-1 Go structs.
+// "What live contains", "What list/{V} contains"), and the JSON tags of the
+// slice-2 read side on askstage main (1e62c387): facade4askstage
+// LiveByCode → LiveAnswer (T6), ListByCode → ListAnswer (T6b), PageByCode →
+// PageAnswer (T6c), all embedding Labels {v, removedAt}; dbo4askstage StampDbo,
+// Entry and the Stamp*/Submissions*/StatusOf* constants. Matched field for
+// field. EndShow (T7) leaves the stamp at "ending", then "ended" after
+// CountUsage, with `current` null. The HTTP routes come with the VM's HTTP
+// slice; their paths are stubbed in audience-source.ts.
 
 /** S5: every answer of any kind carries both labels, from one read of `open`. */
 export interface BoardLabels {
@@ -18,12 +20,7 @@ export interface BoardLabels {
 }
 
 /** Stamp `state` values (dbo4askstage Stamp*). */
-export type ShowState =
-  | 'scheduled'
-  | 'live'
-  | 'ending'
-  | 'ended'
-  | 'cancelled';
+export type ShowState = 'scheduled' | 'live' | 'ending' | 'ended' | 'cancelled';
 
 /** Submissions (dbo4askstage Submissions*). Paused and closed stop submissions only. */
 export type Submissions = 'open' | 'paused' | 'closed';
@@ -46,7 +43,7 @@ export interface StampAnswer extends BoardLabels {
 /** T6 `live` header (facade4askstage.LiveHeader). */
 export interface LiveHeader {
   readonly title?: string;
-  /** RFC 3339; absent when the happening is not found. */
+  /** RFC 3339; absent (Go omitzero) when the happening is not found. */
   readonly start?: string;
   readonly code: string;
 }
@@ -67,7 +64,7 @@ export interface LiveAnswer extends BoardLabels {
   readonly pollSeconds: number;
 }
 
-/** One approved question in `open.entries` or a closed page (dbo4askstage.Entry). */
+/** One approved question in `open.entries` or a closed page (dbo4askstage.Entry). T6b/T6c leave hidden entries out. */
 export interface BoardEntry {
   readonly id: string;
   /** The approval number, from 1. */

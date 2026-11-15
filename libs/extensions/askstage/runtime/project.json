@@ -47,6 +47,14 @@
         "runnerConfig": "libs/extensions/askstage/runtime/vitest.config.ts"
       }
     },
+    "test-property-big": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "vitest run --config vitest.big.config.ts",
+        "cwd": "{projectRoot}"
+      }
+    },
     "lint": {
       "executor": "@nx/eslint:lint"
     }

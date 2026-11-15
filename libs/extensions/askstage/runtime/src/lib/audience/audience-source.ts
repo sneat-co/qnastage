@@ -5,23 +5,42 @@
 // Writes (signed in): submit a typed question (T1) and vote (T2), through
 // sneat-go endpoints.
 //
-// STUBBED until slice 2 wires them: the route prefix, the two write endpoint
-// names and their bodies. The backend's SubmitQuestionRequest and VoteRequest
-// (facade4askstage) take a ShowRef {spaceID, happeningID}, which a visitor
-// who only knows the show code does not have; this page sends the code.
+// The read side is on main since slice 2 (facade4askstage LiveByCode,
+// ListByCode, PageByCode); the HTTP routes are the VM's next (HTTP) slice.
+// STUBBED until that slice: the route prefix, the write endpoint names and
+// their bodies, and the signed-in "my questions" read. Agreed with the VM
+// (2026-11-15 04:43Z): submit and vote take the show `code` and the server
+// resolves it; "my questions" reads the caller's entries from people/{u},
+// with no new storage.
 
+import { HttpParams } from '@angular/common/http';
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { SneatAuthStateService } from '@sneat/auth-core';
 import { doc, Firestore, onSnapshot } from 'firebase/firestore';
-import { firstValueFrom, map, type Observable } from 'rxjs';
-import type { ListAnswer, LiveAnswer, PageAnswer, StampAnswer } from '../board/board-answers';
+import {
+  catchError,
+  firstValueFrom,
+  map,
+  type Observable,
+  throwError,
+} from 'rxjs';
+import type {
+  ListAnswer,
+  LiveAnswer,
+  PageAnswer,
+  StampAnswer,
+} from '../board/board-answers';
 import type { BoardTransport } from '../board/board-sync';
+import { labelledErrorAnswer } from '../board/labelled-error';
 import type { LiveSource } from '../board/live-poller';
 
 export interface SubmitQuestionBody {
   readonly code: string;
-  /** Drawn at random for each submit, so a retried submit finds the same question. */
+  /**
+   * Drawn once per question: every retry of the same question sends the same
+   * ID and payload, so the server finds the question it already saved (T1).
+   */
   readonly requestID: string;
   readonly text: string;
   readonly displayName: string;
@@ -40,16 +59,46 @@ export interface VoteResult {
   readonly alreadyVoted?: boolean;
 }
 
+/** The author's own question, as the server knows it now (people/{u}). */
+export type MyQuestionStatus =
+  | 'pending'
+  | 'approved'
+  | 'presenting'
+  | 'finished'
+  | 'rejected'
+  | 'hidden'
+  | 'withdrawn';
+
+export interface MyQuestion {
+  readonly id: string;
+  readonly status: MyQuestionStatus;
+  /** Only while pending: the author's own waiting text. Never for any other status. */
+  readonly text?: string;
+}
+
+/** STUB: `GET askstage/my_questions?code=` (signed in), the VM's HTTP slice. */
+export interface MyQuestionsAnswer {
+  readonly questions: readonly MyQuestion[];
+}
+
+/** A delivery of the public note, with where it came from. */
+export interface StampDelivery {
+  /** True while the listener serves from its own memory, not the database. */
+  readonly fromCache: boolean;
+}
+
 export interface AudienceSource {
   board(code: string): BoardTransport & LiveSource;
   /** Watches the public note; returns the unsubscribe. Optional: without it the page polls. */
   watchStamp?(
     stampID: string,
-    onStamp: (s: StampAnswer) => void,
+    onStamp: (s: StampAnswer, d: StampDelivery) => void,
     onError: (err: unknown) => void,
   ): () => void;
   submitQuestion(body: SubmitQuestionBody): Promise<SubmitQuestionResult>;
   vote(body: VoteBody): Promise<VoteResult>;
+  /** The signed-in viewer's own questions in this show. */
+  myQuestions(code: string): Promise<MyQuestionsAnswer>;
 }
 
 export const ASKSTAGE_AUDIENCE_SOURCE = new InjectionToken<AudienceSource>(
@@ -69,16 +118,28 @@ export class SneatAudienceSource implements AudienceSource {
     const base = `askstage/board/${encodeURIComponent(code)}`;
     const get = <T>(path: string) =>
       firstValueFrom(this.api.getAsAnonymous<T>(`${base}/${path}`));
+    const labelled = <T extends ListAnswer | PageAnswer>(
+      path: string,
+      kind: 'list' | 'page',
+    ) =>
+      firstValueFrom(
+        this.api.getAsAnonymous<T>(`${base}/${path}`).pipe(
+          catchError((err: unknown) => {
+            const a = labelledErrorAnswer<T>(err, kind);
+            return a ? [a] : throwError(() => err);
+          }),
+        ),
+      );
     return {
       live: () => get<LiveAnswer>('live'),
-      list: (v) => get<ListAnswer>(`list/${v}`),
-      page: (k, v) => get<PageAnswer>(`page/${k}/${v}`),
+      list: (v) => labelled<ListAnswer>(`list/${v}`, 'list'),
+      page: (k, v) => labelled<PageAnswer>(`page/${k}/${v}`, 'page'),
     };
   }
 
   watchStamp(
     stampID: string,
-    onStamp: (s: StampAnswer) => void,
+    onStamp: (s: StampAnswer, d: StampDelivery) => void,
     onError: (err: unknown) => void,
   ): () => void {
     if (!this.firestore) {
@@ -87,9 +148,11 @@ export class SneatAudienceSource implements AudienceSource {
     }
     return onSnapshot(
       doc(this.firestore, SHOW_STAMPS_COLLECTION, stampID),
+      // Metadata changes too: fromCache going false is the listener reconnecting (P5).
+      { includeMetadataChanges: true },
       (snap) => {
         const s = snap.data() as StampAnswer | undefined;
-        if (s) onStamp(s);
+        if (s) onStamp(s, { fromCache: snap.metadata.fromCache });
       },
       onError,
     );
@@ -104,11 +167,22 @@ export class SneatAudienceSource implements AudienceSource {
   vote(body: VoteBody): Promise<VoteResult> {
     return firstValueFrom(this.api.post<VoteResult>('askstage/vote', body));
   }
+
+  myQuestions(code: string): Promise<MyQuestionsAnswer> {
+    return firstValueFrom(
+      this.api.get<MyQuestionsAnswer>(
+        'askstage/my_questions',
+        new HttpParams({ fromObject: { code } }),
+      ),
+    );
+  }
 }
 
 /** Who is looking at the page: signed in or not, and their name for a question. */
 export interface AudienceViewer {
   readonly signedIn: Observable<boolean>;
+  /** Who is signed in: private page state (own questions, votes, the draft) is reset when it changes. */
+  readonly userID: Observable<string | undefined>;
   readonly displayName: Observable<string | undefined>;
 }
 
@@ -120,7 +194,10 @@ export const ASKSTAGE_AUDIENCE_VIEWER = new InjectionToken<AudienceViewer>(
       const auth = inject(SneatAuthStateService);
       return {
         signedIn: auth.authStatus.pipe(map((s) => s === 'authenticated')),
-        displayName: auth.authUser.pipe(map((u) => u?.displayName ?? undefined)),
+        userID: auth.authUser.pipe(map((u) => u?.uid ?? undefined)),
+        displayName: auth.authUser.pipe(
+          map((u) => u?.displayName ?? undefined),
+        ),
       };
     },
   },

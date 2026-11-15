@@ -12,7 +12,6 @@
     "rxjs": "^7.0.0",
     "@sneat/auth-core": "^0.27.0",
     "@sneat/api": "^0.27.0",
-    "vitest": "^4.0.9",
     "firebase": "^12.0.0"
   },
   "sideEffects": false

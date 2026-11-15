@@ -11,9 +11,11 @@
 // Cloudflare: per data centre, list/page answers kept 60 s by address, one
 // request per address at a time (cache lock), Worker deadline 10 s; "not yet"
 // is not kept. `live`: Cloudflare 5 s + instance 5 s copies.
-// Checks:
-//   I1  once removed >= R (R = the version that stripped q), q's text is
-//       never on screen;
+// Checks (review M2: the oracle is the simulator's own record of what it
+// delivered to each page, never the page's numbers, and it reads what the
+// page renders: every row of the audience sections, text AND name):
+//   I1  once any answer delivered to the page carried removedAt >= R (R = the
+//       version that stripped q), q's text and name are never on screen;
 //   I3  after each stamp delivery and each counts answer with version W, no
 //       text stripped at a version <= W is on screen;
 //   I2  after the last change (and every offline period) every page reaches
@@ -32,6 +34,8 @@ import type {
   Submissions,
 } from './board-answers';
 import type { BoardClock, BoardTransport, BoardView } from './board-sync';
+import { renderedRows } from '../audience/audience-sections';
+import { LivePoller } from './live-poller';
 
 export interface SimPage {
   start(): void;
@@ -84,7 +88,8 @@ function rng(seed: number) {
   };
 }
 
-type Addr = { kind: 'list'; v: number } | { kind: 'page'; k: number; v: number };
+type Addr =
+  { kind: 'list'; v: number } | { kind: 'page'; k: number; v: number };
 type Ans =
   | { kind: 'list'; a: ListAnswer }
   | { kind: 'page'; a: PageAnswer }
@@ -104,6 +109,10 @@ interface Page {
   stopped: boolean;
   stampLast: number;
   timers: Map<number, Ev>;
+  /** Oracle: the highest v and removedAt the simulator has handed this page. */
+  deliveredV: number;
+  deliveredRemoved: number;
+  poller?: LivePoller;
 }
 
 const addrKey = (a: Addr) =>
@@ -119,7 +128,10 @@ export class ProtocolSim {
   private v = 0;
   private removedAt = 0;
   private entries: number[] = [];
-  private readonly pages = new Map<number, { q: number[]; changedAt: number }>();
+  private readonly pages = new Map<
+    number,
+    { q: number[]; changedAt: number }
+  >();
   private readonly pca = new Map<number, number>();
   private readonly stripped = new Map<number, number>();
   private readonly approved: number[] = [];
@@ -135,7 +147,8 @@ export class ProtocolSim {
   // network
   private readonly dcs: Map<string, { ans: Ans; until: number }>[] = [];
   private readonly locks: Map<string, ((a: Ans) => void)[]>[] = [];
-  private readonly liveCf: ({ ans: LiveAnswer; until: number } | undefined)[] = [];
+  private readonly liveCf: ({ ans: LiveAnswer; until: number } | undefined)[] =
+    [];
   private readonly inst: ({ ans: LiveAnswer; until: number } | undefined)[] = [
     undefined,
     undefined,
@@ -166,6 +179,8 @@ export class ProtocolSim {
         stopped: false,
         stampLast: 0,
         timers: new Map(),
+        deliveredV: 0,
+        deliveredRemoved: 0,
         board: undefined as unknown as SimPage,
       };
       p.board = factory(this.clockFor(p), this.transportFor(p));
@@ -293,7 +308,8 @@ export class ProtocolSim {
     const c = this.approved.filter((q) => !this.stripped.has(q));
     if (!c.length) return;
     const cl = c.filter((q) => this.qloc.get(q) !== undefined);
-    const q = cl.length && this.r.random() < 0.5 ? this.r.choice(cl) : this.r.choice(c);
+    const q =
+      cl.length && this.r.random() < 0.5 ? this.r.choice(cl) : this.r.choice(c);
     this.bump(true);
     this.stripped.set(q, this.v);
     const k = this.qloc.get(q);
@@ -338,7 +354,8 @@ export class ProtocolSim {
   private read(addr: Addr): Ans {
     const labels = { v: this.v, removedAt: this.removedAt };
     if (addr.kind === 'list') {
-      if (this.v < addr.v) return { kind: 'list', a: { ...labels, notYet: true } };
+      if (this.v < addr.v)
+        return { kind: 'list', a: { ...labels, notYet: true } };
       const pageChangedAt: Record<string, number> = {};
       for (const [k, ch] of this.pca) pageChangedAt[String(k)] = ch;
       return {
@@ -346,12 +363,15 @@ export class ProtocolSim {
         a: {
           ...labels,
           current: this.current,
-          entries: this.entries.filter((q) => !this.stripped.has(q)).map((q) => this.entry(q)),
+          entries: this.entries
+            .filter((q) => !this.stripped.has(q))
+            .map((q) => this.entry(q)),
           pageChangedAt,
         },
       };
     }
-    if (this.v < addr.v) return { kind: 'page', a: { ...labels, notYet: true } };
+    if (this.v < addr.v)
+      return { kind: 'page', a: { ...labels, notYet: true } };
     const pg = this.pages.get(addr.k);
     if (!pg) return { kind: 'page', a: { ...labels, notFound: true } };
     return {
@@ -359,7 +379,9 @@ export class ProtocolSim {
       a: {
         ...labels,
         changedAt: pg.changedAt,
-        entries: pg.q.filter((q) => !this.stripped.has(q)).map((q) => this.entry(q)),
+        entries: pg.q
+          .filter((q) => !this.stripped.has(q))
+          .map((q) => this.entry(q)),
       },
     };
   }
@@ -374,7 +396,10 @@ export class ProtocolSim {
       new Promise<T>((resolve, reject) => {
         const cb = (a: Ans | undefined) => {
           if (!a || a.kind === 'err') reject(new Error('failed'));
-          else resolve(a.a as T);
+          else {
+            this.delivered(p, a.a.v, a.a.removedAt);
+            resolve(a.a as T);
+          }
         };
         this.request(p, addr, cb);
       });
@@ -433,47 +458,76 @@ export class ProtocolSim {
   }
 
   // ---------------- stamp and live
+  private delivered(p: Page, v: number, removedAt: number): void {
+    p.deliveredV = Math.max(p.deliveredV, v);
+    p.deliveredRemoved = Math.max(p.deliveredRemoved, removedAt);
+  }
+
   private onStamp(p: Page, s: StampAnswer): void {
     if (!p.online) return;
+    this.delivered(p, s.v, s.removedAt);
     p.board.onStamp(s);
     this.checkI3(p, s.v);
   }
 
-  private askLive(p: Page): void {
-    if (p.stopped) return;
-    this.at(this.mode === 'listen' ? 5 : 10, () => this.askLive(p));
-    if (!p.online || this.r.random() < 0.04) return;
-    const c = this.liveCf[p.dc];
-    let ans: LiveAnswer;
-    if (c && c.until > this.t) ans = c.ans;
-    else {
-      const i = this.r.int(0, 1);
-      const ic = this.inst[i];
-      if (ic && ic.until > this.t) ans = ic.ans;
-      else {
-        ans = {
-          v: this.v,
-          removedAt: this.removedAt,
-          header: { code: 'k7f2xm' },
-          state: this.state,
-          submissions: this.subs,
-          current: this.current,
-          mode: this.mode,
-          stampID: 'st1',
-          counts: {},
-          asOf: new Date(this.t * 1000).toISOString(),
-          pollSeconds: this.state === 'ended' ? 0 : this.mode === 'listen' ? 5 : 10,
-        };
-        this.inst[i] = { ans, until: this.t + 5 };
+  /**
+   * One `live` request as the network delivers it: lost (never answers, 4%),
+   * rejected while offline, or answered from the Cloudflare / instance copies.
+   */
+  private liveRequest(p: Page): Promise<LiveAnswer> {
+    return new Promise((resolve, reject) => {
+      if (!p.online) {
+        this.at(0.05, () => reject(new Error('offline')));
+        return;
       }
-      this.liveCf[p.dc] = { ans, until: this.t + 5 };
-    }
-    this.at(this.r.uniform(0.1, 2.0), () => {
-      if (!p.online) return;
-      p.board.onLive(ans);
-      this.checkI3(p, ans.v);
-      if (this.mode === 'poll' && ans.state === 'ended') p.stopped = true; // P6
+      if (this.r.random() < 0.04) return; // lost: the poller's own timeout must fire
+      const c = this.liveCf[p.dc];
+      let ans: LiveAnswer;
+      if (c && c.until > this.t) ans = c.ans;
+      else {
+        const i = this.r.int(0, 1);
+        const ic = this.inst[i];
+        if (ic && ic.until > this.t) ans = ic.ans;
+        else {
+          ans = {
+            v: this.v,
+            removedAt: this.removedAt,
+            header: { code: 'k7f2xm' },
+            state: this.state,
+            submissions: this.subs,
+            current: this.current,
+            mode: this.mode,
+            stampID: 'st1',
+            counts: {},
+            asOf: new Date(this.t * 1000).toISOString(),
+            pollSeconds:
+              this.state === 'ended' ? 0 : this.mode === 'listen' ? 5 : 10,
+          };
+          this.inst[i] = { ans, until: this.t + 5 };
+        }
+        this.liveCf[p.dc] = { ans, until: this.t + 5 };
+      }
+      this.at(this.r.uniform(0.1, 2.0), () => {
+        if (!p.online) return reject(new Error('offline'));
+        this.delivered(p, ans.v, ans.removedAt);
+        resolve(ans);
+      });
     });
+  }
+
+  /** The counts schedule is the real LivePoller (Claude review M4), with its 15 s timeout. */
+  private startLive(p: Page): void {
+    const poller = new LivePoller({
+      clock: this.clockFor(p),
+      source: { live: () => this.liveRequest(p) },
+      onAnswer: (ans) => {
+        p.board.onLive(ans);
+        this.checkI3(p, ans.v);
+        if (this.mode === 'poll' && ans.state === 'ended') p.stopped = true; // P6
+      },
+    });
+    p.poller = poller;
+    poller.start();
   }
 
   // ---------------- offline
@@ -500,17 +554,29 @@ export class ProtocolSim {
       );
     }
     p.board.connectionRestored();
+    p.poller?.connectionRestored();
   }
 
   // ---------------- checks
+  /** What is on screen: the ids whose text or name the page renders. */
+  private onScreen(p: Page): Map<string, { text?: string; name?: string }> {
+    const out = new Map<string, { text?: string; name?: string }>();
+    for (const [id, text] of p.board.shownTexts()) out.set(id, { text });
+    for (const r of renderedRows(p.board.view())) {
+      if (r.text !== undefined || r.name !== undefined)
+        out.set(r.id, { text: r.text, name: r.name });
+    }
+    return out;
+  }
+
   private checkI1(p: Page): void {
-    const removed = p.board.view().removed;
-    for (const id of p.board.shownTexts().keys()) {
+    const removed = p.deliveredRemoved;
+    for (const id of this.onScreen(p).keys()) {
       const R = this.stripped.get(Number(id.slice(1)));
       if (R !== undefined && removed >= R) {
         this.violation = {
           kind: 'I1',
-          detail: `t=${this.t.toFixed(2)} page ${p.id} shows ${id} stripped at ${R}; removed=${removed}`,
+          detail: `t=${this.t.toFixed(2)} page ${p.id} shows ${id} stripped at ${R}; delivered removedAt=${removed}`,
         };
         return;
       }
@@ -518,7 +584,7 @@ export class ProtocolSim {
   }
 
   private checkI3(p: Page, w: number): void {
-    for (const id of p.board.shownTexts().keys()) {
+    for (const id of this.onScreen(p).keys()) {
       const R = this.stripped.get(Number(id.slice(1)));
       if (R !== undefined && R <= w) {
         this.violation = {
@@ -541,7 +607,8 @@ export class ProtocolSim {
         vw.listVersion === this.v &&
         vw.removed === this.removedAt &&
         vw.pagesPending.length === 0 &&
-        sameSet(new Set(p.board.shownTexts().keys()), want);
+        sameSet(new Set(p.board.shownTexts().keys()), want) &&
+        this.rendersTruth(p, want);
       if (ok) continue;
       if (this.mode === 'poll' && p.stopped && vw.observed < this.v) {
         exempt++;
@@ -550,6 +617,21 @@ export class ProtocolSim {
       return { ok: false, exempt };
     }
     return { ok: true, exempt };
+  }
+
+  /** Rendered rows carry the server's text and name for each public question. */
+  private rendersTruth(p: Page, want: Set<string>): boolean {
+    const rows = renderedRows(p.board.view());
+    // A page that reports no rows (the positive controls) is judged by
+    // shownTexts alone; for BoardSync, shownTexts is built from its rows.
+    if (p.board.view().rows.length === 0) return true;
+    if (rows.length !== want.size) return false;
+    return rows.every(
+      (r) =>
+        want.has(r.id) &&
+        r.text === `text of ${r.id}` &&
+        r.name === `author ${r.id.slice(1)}`,
+    );
   }
 
   // ---------------- schedules
@@ -570,7 +652,9 @@ export class ProtocolSim {
     } else {
       T = r.uniform(30, 150);
       const n = r.int(5, 30);
-      times = Array.from({ length: n }, () => r.uniform(0, T)).sort((a, b) => a - b);
+      times = Array.from({ length: n }, () => r.uniform(0, T)).sort(
+        (a, b) => a - b,
+      );
       weights = [0.5, 0.35, 0.1, 0.05];
     }
     for (const t of times) {
@@ -588,10 +672,11 @@ export class ProtocolSim {
       const e = Math.max(1, Math.max(...times) + r.uniform(-30, 20));
       this.at(e, () => this.end());
       const n = r.int(0, 3);
-      for (let i = 0; i < n; i++) this.at(e + r.uniform(1, 120), () => this.strip(true));
+      for (let i = 0; i < n; i++)
+        this.at(e + r.uniform(1, 120), () => this.strip(true));
     }
     for (const p of this.P) {
-      this.at(r.uniform(0, 3), () => this.askLive(p));
+      this.at(r.uniform(0, 3), () => this.startLive(p));
       this.at(r.uniform(0, 2), () => p.board.start());
       const n = this.offline ? r.int(0, 2) : 0;
       for (let i = 0; i < n; i++) {
@@ -610,7 +695,12 @@ export class ProtocolSim {
     while (t <= 800) {
       await this.run(t);
       if (this.violation) {
-        return { kind: this.violation.kind, detail: this.violation.detail, versions: this.v, exemptI2: 0 };
+        return {
+          kind: this.violation.kind,
+          detail: this.violation.detail,
+          versions: this.v,
+          exemptI2: 0,
+        };
       }
       const t0 = Math.max(this.lastChange, this.offlineUntil);
       if (t0 !== t0seen) {
@@ -633,9 +723,19 @@ export class ProtocolSim {
         const vw = p.board.view();
         return `[page ${p.id} L=${vw.listVersion} removed=${vw.removed} pending=${vw.pagesPending.join(',')} stopped=${p.stopped}]`;
       }).join(' ');
-      return { kind: 'I2', detail: `server v=${this.v} removedAt=${this.removedAt} ${pages}`, versions: this.v, exemptI2: 0 };
+      return {
+        kind: 'I2',
+        detail: `server v=${this.v} removedAt=${this.removedAt} ${pages}`,
+        versions: this.v,
+        exemptI2: 0,
+      };
     }
-    return { kind: 'ok', convergedAfter: first - (t0seen ?? 0), versions: this.v, exemptI2: exempt };
+    return {
+      kind: 'ok',
+      convergedAfter: first - (t0seen ?? 0),
+      versions: this.v,
+      exemptI2: exempt,
+    };
   }
 }
 

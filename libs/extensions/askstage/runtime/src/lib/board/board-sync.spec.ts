@@ -4,7 +4,14 @@
 // numbered races of its table that a single page can show.
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FakeClock, FakeTransport, entry, flush, live, stamp } from './board-fakes.testing';
+import {
+  FakeClock,
+  FakeTransport,
+  entry,
+  flush,
+  live,
+  stamp,
+} from './board-fakes.testing';
 import { BoardSync } from './board-sync';
 
 let clock: FakeClock;
@@ -20,10 +27,20 @@ beforeEach(() => {
 });
 
 /** Starts the page and shows list `v` holding `ns`, with closed pages `pca`. */
-async function shown(v: number, ns: number[], pca: Record<string, number> = {}, removedAt = 0) {
+async function shown(
+  v: number,
+  ns: number[],
+  pca: Record<string, number> = {},
+  removedAt = 0,
+) {
   board.start();
   await clock.advance(0);
-  tr.lastList().resolve({ v, removedAt, entries: ns.map(entry), pageChangedAt: pca });
+  tr.lastList().resolve({
+    v,
+    removedAt,
+    entries: ns.map(entry),
+    pageChangedAt: pca,
+  });
   await flush();
 }
 
@@ -35,10 +52,22 @@ describe('first load', () => {
     expect(board.view().textShown).toBe(false);
     await clock.advance(0);
     expect(tr.lists.map((l) => l.args[0])).toEqual([0]);
-    tr.lastList().resolve({ v: 3, removedAt: 1, entries: [entry(1), entry(2)], current: 'q2' });
+    tr.lastList().resolve({
+      v: 3,
+      removedAt: 1,
+      entries: [entry(1), entry(2)],
+      current: 'q2',
+    });
     await flush();
     const vw = board.view();
-    expect(vw).toMatchObject({ textShown: true, updating: false, listVersion: 3, observed: 3, removed: 1, current: 'q2' });
+    expect(vw).toMatchObject({
+      textShown: true,
+      updating: false,
+      listVersion: 3,
+      observed: 3,
+      removed: 1,
+      current: 'q2',
+    });
     expect(vw.rows.map((r) => r.text)).toEqual(['text 1', 'text 2']);
     expect(changes).toBeGreaterThan(0);
   });
@@ -120,7 +149,12 @@ describe('P3: take a list', () => {
     board.onStamp(stamp(41, 40));
     tr.lastList().resolve({ v: 40, removedAt: 40, entries: [entry(2)] });
     await flush();
-    expect(board.view()).toMatchObject({ listVersion: 40, observed: 41, textShown: true, updating: true });
+    expect(board.view()).toMatchObject({
+      listVersion: 40,
+      observed: 41,
+      textShown: true,
+      updating: true,
+    });
     expect(texts()).toEqual(['q2']);
   });
 
@@ -131,7 +165,11 @@ describe('P3: take a list', () => {
     await clock.advance(0);
     tr.lastList().resolve({ v: 2, removedAt: 2, notYet: true });
     await flush();
-    expect(board.view()).toMatchObject({ removed: 2, listVersion: 0, textShown: false });
+    expect(board.view()).toMatchObject({
+      removed: 2,
+      listVersion: 0,
+      textShown: false,
+    });
     await clock.advance(1000);
     expect(tr.lastList().args).toEqual([3]);
   });
@@ -158,6 +196,22 @@ describe('P3: take a list', () => {
     expect(clock.pending()[0]).toBe(1000);
   });
 
+  it('keeps the backoff for a dropped or "not yet" answer that arrives 3 s or more after its request', async () => {
+    // Review (P5): P2's "ask at once" must not pre-empt the retry delay.
+    await shown(0, []);
+    clock.t = 5000;
+    board.onStamp(stamp(3, 0));
+    await clock.advance(0);
+    await clock.advance(4000);
+    tr.lastList().resolve({ v: 2, removedAt: 0, notYet: true });
+    await flush();
+    expect(clock.pending()[0]).toBe(1000);
+    await clock.advance(1000);
+    tr.lastList().resolve({ v: 0, removedAt: 0 });
+    await flush();
+    expect(clock.pending()[0]).toBe(2000);
+  });
+
   it('counts a request with no answer after 15 s as failed, and still takes the late answer', async () => {
     await shown(0, []);
     clock.t = 5000;
@@ -175,11 +229,16 @@ describe('P3: take a list', () => {
 });
 
 describe('P3 and P4: closed pages', () => {
-  it('asks each closed page at the list\'s pageChangedAt and shows a fresh enough answer', async () => {
+  it("asks each closed page at the list's pageChangedAt and shows a fresh enough answer", async () => {
     await shown(5, [4], { '0': 3 });
     expect(tr.lastPage(0).args).toEqual([0, 3]);
     expect(board.view().pagesPending).toEqual([0]);
-    tr.lastPage(0).resolve({ v: 5, removedAt: 0, changedAt: 3, entries: [entry(1), entry(2), entry(3)] });
+    tr.lastPage(0).resolve({
+      v: 5,
+      removedAt: 0,
+      changedAt: 3,
+      entries: [entry(1), entry(2), entry(3)],
+    });
     await flush();
     expect(texts()).toEqual(['q1', 'q2', 'q3', 'q4']);
     expect(board.view().rows.map((r) => r.page)).toEqual([0, 0, 0, undefined]);
@@ -188,12 +247,21 @@ describe('P3 and P4: closed pages', () => {
 
   it('blanks a page at once when a newer list says it changed, and asks again', async () => {
     await shown(5, [4], { '0': 3 });
-    tr.lastPage(0).resolve({ v: 5, removedAt: 0, entries: [entry(1), entry(2), entry(3)] });
+    tr.lastPage(0).resolve({
+      v: 5,
+      removedAt: 0,
+      entries: [entry(1), entry(2), entry(3)],
+    });
     await flush();
     clock.t = 10_000;
     board.onStamp(stamp(7, 0));
     await clock.advance(0);
-    tr.lastList().resolve({ v: 7, removedAt: 0, entries: [entry(4)], pageChangedAt: { '0': 7 } });
+    tr.lastList().resolve({
+      v: 7,
+      removedAt: 0,
+      entries: [entry(4)],
+      pageChangedAt: { '0': 7 },
+    });
     await flush();
     expect(texts()).toEqual(['q4']);
     expect(tr.lastPage(0).args).toEqual([0, 7]);
@@ -204,11 +272,20 @@ describe('P3 and P4: closed pages', () => {
     clock.t = 10_000;
     board.onStamp(stamp(13, 13));
     // The cached page-0 copy labelled 11 arrives: L 12 < removed 13 → held.
-    tr.lastPage(0).resolve({ v: 11, removedAt: 9, entries: [entry(1), entry(2)] });
+    tr.lastPage(0).resolve({
+      v: 11,
+      removedAt: 9,
+      entries: [entry(1), entry(2)],
+    });
     await flush();
     expect(texts()).toEqual([]);
     await clock.advance(0);
-    tr.lastList().resolve({ v: 13, removedAt: 13, entries: [entry(5)], pageChangedAt: { '0': 13 } });
+    tr.lastList().resolve({
+      v: 13,
+      removedAt: 13,
+      entries: [entry(5)],
+      pageChangedAt: { '0': 13 },
+    });
     await flush();
     expect(texts()).toEqual(['q5']);
     expect(tr.lastPage(0).args).toEqual([0, 13]);
@@ -225,12 +302,17 @@ describe('P3 and P4: closed pages', () => {
     expect(texts()).toEqual([]);
     clock.t = 10_000;
     await clock.advance(0);
-    tr.lastList().resolve({ v: 13, removedAt: 13, entries: [entry(5)], pageChangedAt: { '0': 10 } });
+    tr.lastList().resolve({
+      v: 13,
+      removedAt: 13,
+      entries: [entry(5)],
+      pageChangedAt: { '0': 10 },
+    });
     await flush();
     expect(texts()).toEqual(['q1', 'q5']);
   });
 
-  it('race 14: a page answer\'s removedAt hides text before the list catches up', async () => {
+  it("race 14: a page answer's removedAt hides text before the list catches up", async () => {
     await shown(12, [7], { '0': 10, '1': 11 }, 9);
     tr.lastPage(1).resolve({ v: 13, removedAt: 13, entries: [entry(4)] });
     await flush();
@@ -331,20 +413,39 @@ describe('P6: public fields and counts', () => {
 
   it('shows counts only for questions on screen, and ignores older counts', async () => {
     await shown(5, [1]);
-    board.onLive(live(5, 0, { counts: { q1: 4, q9: 50 }, asOf: '2026-11-18T19:00:10Z' }));
-    expect(board.view().rows).toEqual([expect.objectContaining({ id: 'q1', votes: 4 })]);
-    board.onLive(live(5, 0, { counts: { q1: 1 }, asOf: '2026-11-18T19:00:05Z' }));
+    board.onLive(
+      live(5, 0, { counts: { q1: 4, q9: 50 }, asOf: '2026-11-18T19:00:10Z' }),
+    );
+    expect(board.view().rows).toEqual([
+      expect.objectContaining({ id: 'q1', votes: 4 }),
+    ]);
+    board.onLive(
+      live(5, 0, { counts: { q1: 1 }, asOf: '2026-11-18T19:00:05Z' }),
+    );
     expect(board.view().rows[0].votes).toBe(4);
     board.onLive(live(5, 0, { counts: { q1: 6 }, asOf: 'not a time' }));
     expect(board.view().rows[0].votes).toBe(6);
+    // The counts' age is on the view, from the newest asOf taken.
+    expect(board.view().countsAsOf).toBe(Date.parse('2026-11-18T19:00:10Z'));
+  });
+
+  it('has no counts age before any counts answer', () => {
+    expect(board.view().countsAsOf).toBeUndefined();
   });
 
   it('carries statuses from the list', async () => {
     board.start();
     await clock.advance(0);
-    tr.lastList().resolve({ v: 2, removedAt: 0, entries: [entry(1), { id: 'qh', n: 2, hidden: true }], statusOf: { q1: 'p' } });
+    tr.lastList().resolve({
+      v: 2,
+      removedAt: 0,
+      entries: [entry(1), { id: 'qh', n: 2, hidden: true }],
+      statusOf: { q1: 'p' },
+    });
     await flush();
-    expect(board.view().rows).toEqual([expect.objectContaining({ id: 'q1', status: 'p' })]);
+    expect(board.view().rows).toEqual([
+      expect.objectContaining({ id: 'q1', status: 'p' }),
+    ]);
   });
 });
 

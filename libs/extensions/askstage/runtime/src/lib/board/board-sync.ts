@@ -73,6 +73,8 @@ export interface BoardView {
   readonly observed: number;
   readonly removed: number;
   readonly listVersion: number;
+  /** When the counts on screen were read (ms since the epoch), from `live`'s `asOf`. */
+  readonly countsAsOf?: number;
 }
 
 export interface BoardSyncOptions {
@@ -121,6 +123,8 @@ export class BoardSync {
   private countsAsOf = Number.NEGATIVE_INFINITY;
 
   private stopped = false;
+  /** Request deadlines in flight, cleared by stop(). */
+  private readonly deadlines = new Set<unknown>();
 
   constructor(options: BoardSyncOptions) {
     this.clock = options.clock;
@@ -144,6 +148,8 @@ export class BoardSync {
       this.clock.clearTimeout(t.handle);
     }
     this.pageTimers.clear();
+    for (const h of this.deadlines) this.clock.clearTimeout(h);
+    this.deadlines.clear();
   }
 
   /** A delivery of the public note (listen mode). */
@@ -218,6 +224,9 @@ export class BoardSync {
       observed: this.observed,
       removed: this.removed,
       listVersion: this.L,
+      countsAsOf: Number.isFinite(this.countsAsOf)
+        ? this.countsAsOf
+        : undefined,
     };
   }
 
@@ -231,10 +240,13 @@ export class BoardSync {
   }
 
   // ---- P0: every answer raises both numbers, first; then P1 (in view) and P2.
-  private raise(v: number, removedAt: number): void {
+  // A list answer passes ask=false: its own rule (P3, or P5's retry) decides
+  // when to ask again, so a dropped answer keeps its backoff instead of P2
+  // asking at once.
+  private raise(v: number, removedAt: number, ask = true): void {
     if (v > this.observed) this.observed = v;
     if (removedAt > this.removed) this.removed = removedAt;
-    this.p2();
+    if (ask) this.p2();
   }
 
   // ---- P1: whenever removed > L, no question text at all.
@@ -287,7 +299,7 @@ export class BoardSync {
 
   // ---- P3: take a list.
   private onList(a: ListAnswer): void {
-    this.raise(a.v, a.removedAt);
+    this.raise(a.v, a.removedAt, false);
     if (a.notYet) {
       this.listRetry();
       this.changed();
@@ -381,9 +393,7 @@ export class BoardSync {
 
   private pageOutstanding(k: number): boolean {
     const changedAt = this.list?.pageChangedAt?.[String(k)];
-    return (
-      changedAt !== undefined && (!this.shown.has(k) || this.held.has(k))
-    );
+    return changedAt !== undefined && (!this.shown.has(k) || this.held.has(k));
   }
 
   // ---- P5 for a page: each on its own.
@@ -431,17 +441,22 @@ export class BoardSync {
       failed = true;
       onFail();
     };
-    const timeout = this.clock.setTimeout(
-      fail,
-      BOARD_TIMING.requestTimeoutMs,
-    );
+    const timeout = this.clock.setTimeout(() => {
+      this.deadlines.delete(timeout);
+      fail();
+    }, BOARD_TIMING.requestTimeoutMs);
+    this.deadlines.add(timeout);
+    const settle = () => {
+      this.clock.clearTimeout(timeout);
+      this.deadlines.delete(timeout);
+    };
     request.then(
       (a) => {
-        this.clock.clearTimeout(timeout);
+        settle();
         if (!this.stopped) onAnswer(a);
       },
       () => {
-        this.clock.clearTimeout(timeout);
+        settle();
         fail();
       },
     );
