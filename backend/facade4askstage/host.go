@@ -196,7 +196,7 @@ func (f *Facade) SetSubmissions(ctx context.Context, caller Caller, req SetSubmi
 		if c.Rev != req.Rev {
 			return ErrStale
 		}
-		if err := call.admit(actionToken(req.Show, "submissions", req.Submissions)); err != nil {
+		if err := call.admit(actionToken(req.Show, "submissions", strconv.Itoa(req.Rev), req.Submissions)); err != nil {
 			return err
 		}
 		c.Submissions = req.Submissions

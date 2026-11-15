@@ -64,7 +64,8 @@ Where the sheet says it: S4 and "Who caches what" (list and pages 60 s at Cloudf
 browsers; the "not modified" tag computed without `asOf`, `asOf` in a header); "By show state"
 (unknown code: 404 kept 60 s). Cloudflare's own cache follows `CDN-Cache-Control` and leaves
 `Cache-Control` to the browser. **CORS on the public reads** (`live`, `list`, `page`, their
-404s and every other JSON 404): they carry no credentials, so they always answer
+404s, and the 404 of an unknown or unclean path; a signed-in route's own 404 keeps the signed-in
+answer below): they carry no credentials, so they always answer
 `Access-Control-Allow-Origin: *` and never echo the request's `Origin` (an echo without
 `Vary: Origin` would let a shared cache keep one origin's header for everyone) and never send
 `Access-Control-Allow-Credentials`: the same headers and bytes with no Origin, an allowed one or a
@@ -75,8 +76,9 @@ cache these routes yet (a later Worker change, not this slice). Every error othe
 not-found of an unknown code is `no-store`.
 
 **Bodies** (strict JSON: sent as `application/json`, one object (not `null`, an array or a
-value), no top-level key twice (fields match regardless of case, so `code` and `Code` are the same key),
-unknown fields refused, nothing after it, at most 6 KiB; any other form 400 `bad_request`):
+value), every key spelled exactly as one of the route's fields, byte for byte (Go's decoder would
+also take `Code` or `\u017fubmissions` for a field, by Unicode folding, and let the later one win),
+no key twice, nothing after it, at most 6 KiB; any other form 400 `bad_request`):
 - question commands: `{code, questionID, requestID?}` → `{status}`;
 - `set_submissions`: `{code, rev, submissions, requestID?}` → `{submissions}`; `rev` is required
   (missing or negative: 400), the controls revision the staff board showed;
@@ -124,15 +126,22 @@ the same withdrawal within one second answers 429; after it, the same body.
 ## 3. New facade code (no storage change)
 
 - **Space roles port.** `Options.SpaceRoles` answers the caller's roles in a Space (the user
-  record's copy, Appendix B). The role check asks it for the show's Space on every check: before
-  the transaction and again on each retry, like the participant roles, so an owner demoted or a
-  moderator who stops being a contributor between two attempts is refused on the retry (the port
-  may keep a bounded cache, the sheet's 30 s). With the port, a caller's own Space roles are not
+  record's copy, Appendix B). Each role check asks it for the show's Space, as it asks the
+  participant roles. The seven staff commands (approve, reject, hide, present, finish,
+  set_submissions, End) check before their transaction and again at the start of every retry, so
+  an owner demoted or a moderator who stops being a contributor between two attempts is refused on
+  the retry (the port may keep a bounded cache, the sheet's 30 s). Two steps check once, before
+  their transaction, and not on its retries: `CreateShow` (T0, slice 2, no HTTP route here) and
+  the staff board read `HostBoardByCode`. That is acceptable under the sheet ("A command checked before the
+  removal can still finish after it", Appendix B, "What the 30 s means"): a contention retry of
+  either is the same call, already checked; T0 writes one new show, and the board read writes
+  nothing, is never cached, and is checked again on the next poll, five seconds later. With the port, a caller's own Space roles are not
   used; with no port the caller has none (fail closed: no organiser, no moderator). The
   withdrawal reads no role at all: a failing roles port never blocks an author.
 - **The one-a-second limit names the action** (review Major 4): every limiter token is the
-  operation, the show (Space and happening) and the action's parts (the question, the target
-  state), so a second action in another show, or another operation on the same question,
+  operation, the show (Space and happening) and the action's parts (the question; for set_submissions the
+  revision sent and the target state, so two members of staff alternating pause and open from
+  fresh revisions are each limited to one change a second), so a second action in another show, or another operation on the same question,
   within the second is refused, and only the same call's retry passes (per attempt admission, as
   before).
 - **By-code wrappers**: `ApproveQuestionByCode`, `RejectQuestionByCode`, `HideQuestionByCode`,
@@ -204,7 +213,7 @@ learns nothing about a code; a signed-in non-member gets 403 for a show whose co
 - Delayed repeats after another staff decision (the table in section 2); Space roles re-read on a
   retry (owner demoted, moderator no longer a contributor); limiter tokens per show and operation;
   a withdrawal with a failing roles port.
-- CORS: the public reads and every JSON 404 the same headers and bytes for no Origin, a known one
+- CORS: the public reads, their 404s and the 404 of an unknown or unclean path the same headers and bytes for no Origin, a known one
   and a foreign one (the host's echo replaced); signed-in routes echo a known origin with
   `Vary: Origin` and refuse a foreign one; paths with `//`, `/./`, `/../` the JSON 404.
 - Strict bodies: content type, a key twice (also in another case), `null`, arrays and values,

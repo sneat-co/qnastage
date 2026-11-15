@@ -175,3 +175,29 @@ func TestWithdrawal_NeedsNoSpaceRoles(t *testing.T) {
 		t.Fatalf("withdraw: %+v %v, port called %d times", q, err, ports.calls)
 	}
 }
+
+// Two members of staff alternating pause and open, each from the fresh
+// revision, make a new change each time: the second within a second by the
+// same person is refused (the token carries the revision, so it is not taken
+// for the first call's retry).
+func TestSetSubmissions_AlternatingStaffKeepOneASecond(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	e.clock.tick()
+	r := e.rev()
+	set := func(c Caller, rev int, state string) error {
+		_, err := e.f.SetSubmissions(ctx, c, SetSubmissionsRequest{Show: testShow, Rev: rev, Submissions: state})
+		return err
+	}
+	if err := set(hostUser, r, "paused"); err != nil {
+		t.Fatal(err)
+	}
+	if err := set(organiser, r+1, "open"); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, set(hostUser, r+2, "paused"), ErrTooFast)
+	if c := e.controls(); c.Rev != r+2 || c.Submissions != "open" {
+		t.Fatalf("controls %+v", c)
+	}
+}

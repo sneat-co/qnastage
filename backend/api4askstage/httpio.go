@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -63,8 +64,9 @@ func writeJSON(w http.ResponseWriter, status int, cache cachePolicy, body any) {
 
 // decodeBody reads one JSON object of the route's fields: at most
 // MaxBodyBytes, sent as application/json, an object (not null, an array or
-// a value), no key twice (keys match fields regardless of case, so "code"
-// and "Code" are the same key), no unknown field, nothing after it.
+// a value), every key spelled exactly as a field of into (encoding/json
+// would also match "Code" or "\u017fubmissions", by Unicode folding), no key
+// twice, nothing after it.
 func decodeBody(w http.ResponseWriter, r *http.Request, into any) error {
 	if r.ContentLength > MaxBodyBytes {
 		return errBodyTooLarge
@@ -80,7 +82,7 @@ func decodeBody(w http.ResponseWriter, r *http.Request, into any) error {
 		}
 		return fmt.Errorf("%w: %v", errBadBody, err)
 	}
-	if err := oneObject(b); err != nil {
+	if err := oneObject(b, fieldNames(reflect.TypeOf(into).Elem())); err != nil {
 		return fmt.Errorf("%w: %v", errBadBody, err)
 	}
 	dec := json.NewDecoder(bytes.NewReader(b))
@@ -91,11 +93,21 @@ func decodeBody(w http.ResponseWriter, r *http.Request, into any) error {
 	return nil
 }
 
-// oneObject checks that b is exactly one JSON object, no top-level key
-// twice (regardless of case, as fields match), and nothing after it. A
-// member's value is skipped whole: no route's field takes an object or an
-// array, so the decoder refuses any nested value.
-func oneObject(b []byte) error {
+// fieldNames are the JSON names of a body struct's fields.
+func fieldNames(t reflect.Type) map[string]bool {
+	names := make(map[string]bool, t.NumField())
+	for i := range t.NumField() {
+		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		names[name] = true
+	}
+	return names
+}
+
+// oneObject checks that b is exactly one JSON object whose keys are each one
+// of fields, byte for byte, none twice, and nothing after it. A member's
+// value is skipped whole: no route's field takes an object or an array, so
+// the decoder refuses any nested value.
+func oneObject(b []byte, fields map[string]bool) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	tok, err := dec.Token()
 	if err != nil {
@@ -109,9 +121,12 @@ func oneObject(b []byte) error {
 		if tok, err = dec.Token(); err != nil {
 			return err
 		}
-		key := strings.ToLower(tok.(string))
+		key := tok.(string)
+		if !fields[key] {
+			return fmt.Errorf("the key %q is not a field", key)
+		}
 		if keys[key] {
-			return fmt.Errorf("the key %q is given twice", tok)
+			return fmt.Errorf("the key %q is given twice", key)
 		}
 		keys[key] = true
 		var value json.RawMessage

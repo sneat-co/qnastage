@@ -179,8 +179,9 @@ const (
 // authorize is the role check of Appendix B, done before the transaction
 // and again on each retry (recheck).
 // Space roles count only when the caller holds them in the show's Space.
-// With the SpaceRoles port wired, the port answers them on every check, the
-// retry's included (the port may keep a bounded cache), and a caller's own
+// With the SpaceRoles port wired, the port answers them on every check (a
+// staff command's retry is checked again by recheck; CreateShow and the
+// staff board check once, before their transaction) (the port may keep a bounded cache), and a caller's own
 // SpaceRoles are not used; without it, the caller's are.
 func (f *Facade) authorize(ctx context.Context, show dal4askstage.ShowRef, c Caller, need staffLevel) error {
 	if c.UserID == "" {
