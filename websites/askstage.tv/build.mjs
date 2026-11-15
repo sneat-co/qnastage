@@ -2,6 +2,7 @@
 // and <!--@prices--> / {{bands}} (prices.json) at build time. No dependencies.
 // <!--@include analytics--> is Google Analytics: it expands to nothing while
 // analytics.json has an empty ga4MeasurementId.
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -59,3 +60,24 @@ for (const f of walk('dist')) {
     return `${q}/assets/${name}?v=${v}${q}`;
   }));
 }
+
+// Sitemap <lastmod>: the date of the last commit touching each page's source file
+// in public/. A shallow clone would give every page the same wrong date, so it and
+// a missing git fail the build; a page with no commit yet (new, uncommitted) gets
+// no <lastmod> rather than an invented one.
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+if (git('rev-parse', '--is-shallow-repository') !== 'false') throw new Error('sitemap lastmod: shallow git clone; fetch full history (actions/checkout fetch-depth: 0)');
+let pages = 0;
+const sitemapSrc = read('dist/sitemap.xml');
+const sitemap = sitemapSrc.replace(/<url><loc>https:\/\/askstage\.tv(\/[^<]*)<\/loc><\/url>/g, (all, url) => {
+  pages++;
+  const src = path.join('public', url, 'index.html');
+  if (!url.endsWith('/') || !fs.existsSync(src)) throw new Error(`sitemap.xml: no page source ${src} for ${url}`);
+  const date = git('log', '-1', '--format=%cs', '--', src);
+  if (!date) { console.warn(`sitemap.xml: ${src} has no commit yet; ${url} gets no <lastmod>`); return all; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`sitemap.xml: bad git date ${date} for ${src}`);
+  return `<url><loc>https://askstage.tv${url}</loc><lastmod>${date}</lastmod></url>`;
+});
+// every <url> entry must be the one-line shape above, or it would silently miss its date
+if (pages === 0 || pages !== sitemapSrc.split('<url>').length - 1) throw new Error('sitemap.xml: entry not in the one-line <url><loc>…</loc></url> shape');
+fs.writeFileSync('dist/sitemap.xml', sitemap);
