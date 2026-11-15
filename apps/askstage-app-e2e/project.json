@@ -1,0 +1,15 @@
+{
+  "name": "askstage-app-e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/askstage-app-e2e/src",
+  "implicitDependencies": [
+    "askstage-app"
+  ],
+  "// targets": "to see all targets run: nx show project askstage-app-e2e --web",
+  "targets": {},
+  "tags": [
+    "domain:askstage",
+    "layer:e2e"
+  ]
+}

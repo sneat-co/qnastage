@@ -1,0 +1,18 @@
+{
+  "name": "@sneat/extension-askstage",
+  "version": "0.1.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@angular/common": ">=22.0.0 <23.0.0",
+    "@angular/core": ">=22.0.0 <23.0.0",
+    "@angular/router": ">=22.0.0 <23.0.0",
+    "@ionic/angular": ">=9.0.0 <10.0.0",
+    "rxjs": "^7.0.0",
+    "@sneat/auth-core": "^0.27.0",
+    "@sneat/api": "^0.27.0",
+    "firebase": "^12.0.0"
+  },
+  "sideEffects": false
+}
