@@ -1303,3 +1303,51 @@ describe('#12 review round 2 (Gemini)', () => {
     expect(label?.getAttribute('aria-live')).toBe('polite');
   });
 });
+
+describe('#14 review: <head> and landmarks', () => {
+  const head = () => document.head;
+  const meta = (sel: string) =>
+    head().querySelector(`meta[${sel}]`)?.getAttribute('content') ?? null;
+
+  it('leaving the show page restores the defaults and drops og:url and the canonical link', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    expect(meta('property="og:url"')).toBe('https://askstage.tv/k7f2xm');
+    expect(head().querySelector('link[rel="canonical"]')).not.toBeNull();
+    fixture.destroy();
+    expect(document.title).toBe('AskStage.tv');
+    expect(meta('name="description"')).toContain('Ask and upvote questions');
+    expect(meta('property="og:title"')).toBe('AskStage.tv');
+    expect(meta('property="og:description"')).toContain(
+      'Ask and upvote questions',
+    );
+    expect(meta('property="og:url"')).toBeNull();
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+  });
+
+  it('an unknown code gets noindex and no canonical link', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    vi.spyOn(src, 'board').mockReturnValue({
+      live: () => Promise.reject({ status: 404 }),
+      list: () => new Promise<ListAnswer>(() => undefined),
+      page: () => new Promise<PageAnswer>(() => undefined),
+    });
+    const { fixture, render } = await mount();
+    await render(100);
+    expect(meta('name="robots"')).toBe('noindex');
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('the show header is a labelled section, not a second banner landmark', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('header')).toBeNull();
+    expect(el.querySelector('section.show')?.getAttribute('aria-label')).toBe(
+      'Show',
+    );
+  });
+});
