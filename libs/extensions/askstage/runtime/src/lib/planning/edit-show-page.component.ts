@@ -1,0 +1,300 @@
+// askstage.tv/{code}/edit: change a plan's title and agenda (edit_show).
+// Entry: the planned page's Edit. Exits: Save → /{code} (replaceUrl), with
+// the saved plan; Cancel → /{code}. A refusal stays here with its text.
+
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { IonButton } from '@ionic/angular/ion-button';
+import { IonButtons } from '@ionic/angular/ion-buttons';
+import { IonCard } from '@ionic/angular/ion-card';
+import { IonContent } from '@ionic/angular/ion-content';
+import { IonHeader } from '@ionic/angular/ion-header';
+import { IonInput } from '@ionic/angular/ion-input';
+import { IonItem } from '@ionic/angular/ion-item';
+import { IonItemDivider } from '@ionic/angular/ion-item-divider';
+import { IonLabel } from '@ionic/angular/ion-label';
+import { IonList } from '@ionic/angular/ion-list';
+import { IonMenuButton } from '@ionic/angular/ion-menu-button';
+import { IonNote } from '@ionic/angular/ion-note';
+import { IonSkeletonText } from '@ionic/angular/ion-skeleton-text';
+import { IonSpinner } from '@ionic/angular/ion-spinner';
+import { IonTextarea } from '@ionic/angular/ion-textarea';
+import { IonTitle } from '@ionic/angular/ion-title';
+import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import { AGENDA_MAX_BYTES, planProblems, TITLE_MAX_BYTES } from './plan-form';
+import {
+  ASKSTAGE_PLANNING_API,
+  type EditShowBody,
+  type PlannedShow,
+} from './planning-api';
+import { isNoSuchShow, planningErrorText } from './planning-errors';
+import { PlanLookup } from './planning-routes';
+
+type PageState =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'failed'; readonly text: string }
+  | { readonly kind: 'ready'; readonly show: PlannedShow };
+
+@Component({
+  selector: 'askstage-edit-show-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './planning-page.scss',
+  imports: [
+    RouterLink,
+    IonButton,
+    IonButtons,
+    IonCard,
+    IonContent,
+    IonHeader,
+    IonInput,
+    IonItem,
+    IonItemDivider,
+    IonLabel,
+    IonList,
+    IonMenuButton,
+    IonNote,
+    IonSkeletonText,
+    IonSpinner,
+    IonTextarea,
+    IonTitle,
+    IonToolbar,
+  ],
+  template: `
+    <ion-header>
+      <ion-toolbar color="light">
+        <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
+        <ion-title><a routerLink="/" class="brand">AskStage.tv</a></ion-title>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content>
+      <div class="page">
+        <header class="head"><h1>Edit the plan</h1></header>
+        @let st = $state();
+        @switch (st.kind) {
+          @case ('loading') {
+            <ion-card>
+              <ion-list lines="none">
+                <ion-item
+                  ><ion-skeleton-text animated style="width: 60%"
+                /></ion-item>
+              </ion-list>
+            </ion-card>
+          }
+          @case ('missing') {
+            <ion-card data-test="missing">
+              <ion-item-divider color="light">
+                <ion-label><h2>No such show</h2></ion-label>
+              </ion-item-divider>
+              <ion-list lines="none">
+                <ion-item>
+                  <ion-label class="ion-text-wrap"
+                    >No plan answers to the code <strong>{{ code() }}</strong
+                    >.</ion-label
+                  >
+                </ion-item>
+                <ion-item>
+                  <ion-button routerLink="/shows" fill="outline"
+                    >My shows</ion-button
+                  >
+                </ion-item>
+              </ion-list>
+            </ion-card>
+          }
+          @case ('failed') {
+            <ion-card data-test="failed">
+              <ion-list lines="none">
+                <ion-item>
+                  <ion-label class="ion-text-wrap problem">{{
+                    st.text
+                  }}</ion-label>
+                  <ion-button slot="end" fill="outline" (click)="reload()"
+                    >Retry</ion-button
+                  >
+                </ion-item>
+              </ion-list>
+            </ion-card>
+          }
+          @case ('ready') {
+            <ion-card>
+              <ion-item-divider color="light">
+                <ion-label><h2>The show</h2></ion-label>
+              </ion-item-divider>
+              <ion-list>
+                <ion-item>
+                  <ion-input
+                    data-test="title"
+                    label="Title"
+                    labelPlacement="stacked"
+                    [value]="$title()"
+                    [disabled]="$sending()"
+                    (ionInput)="$title.set($any($event).detail.value ?? '')"
+                  />
+                </ion-item>
+                <ion-item>
+                  <ion-textarea
+                    data-test="agenda"
+                    label="Agenda"
+                    labelPlacement="stacked"
+                    [autoGrow]="true"
+                    [rows]="3"
+                    [value]="$agenda()"
+                    [disabled]="$sending()"
+                    (ionInput)="$agenda.set($any($event).detail.value ?? '')"
+                  />
+                </ion-item>
+                <ion-item lines="none">
+                  <ion-note class="hint"
+                    >Title up to {{ titleMax }} bytes, agenda up to
+                    {{ agendaMax }}.</ion-note
+                  >
+                </ion-item>
+              </ion-list>
+            </ion-card>
+            @if ($shownProblems().length || $error()) {
+              <ion-list lines="none" data-test="problems">
+                @for (p of $shownProblems(); track p) {
+                  <ion-item
+                    ><ion-label class="ion-text-wrap problem">{{
+                      p
+                    }}</ion-label></ion-item
+                  >
+                }
+                @if ($error(); as e) {
+                  <ion-item
+                    ><ion-label
+                      class="ion-text-wrap problem"
+                      data-test="error"
+                      >{{ e }}</ion-label
+                    ></ion-item
+                  >
+                }
+              </ion-list>
+            }
+            <div class="actions">
+              <ion-button
+                data-test="save"
+                [disabled]="$sending()"
+                (click)="save(st.show)"
+              >
+                @if ($sending()) {
+                  <ion-spinner name="dots" />
+                } @else {
+                  Save
+                }
+              </ion-button>
+              <ion-button
+                fill="clear"
+                data-test="cancel"
+                [disabled]="$sending()"
+                [routerLink]="['/', st.show.code]"
+                >Cancel</ion-button
+              >
+            </div>
+          }
+        }
+      </div>
+    </ion-content>
+  `,
+})
+export class EditShowPageComponent {
+  private readonly api = inject(ASKSTAGE_PLANNING_API);
+  private readonly lookup = inject(PlanLookup);
+  private readonly router = inject(Router);
+
+  readonly code = input.required<string>();
+
+  protected readonly titleMax = TITLE_MAX_BYTES;
+  protected readonly agendaMax = AGENDA_MAX_BYTES;
+  protected readonly $state = signal<PageState>({ kind: 'loading' });
+  protected readonly $title = signal('');
+  protected readonly $agenda = signal('');
+  protected readonly $sending = signal(false);
+  protected readonly $error = signal<string | undefined>(undefined);
+  private readonly $tried = signal(false);
+  protected readonly $shownProblems = computed(() =>
+    this.$tried()
+      ? planProblems({ title: this.$title(), description: this.$agenda() })
+      : [],
+  );
+
+  constructor() {
+    effect(() => {
+      const code = this.code();
+      untracked(() => this.load(code));
+    });
+  }
+
+  protected reload(): void {
+    this.load(this.code());
+  }
+
+  private async load(code: string): Promise<void> {
+    this.$state.set({ kind: 'loading' });
+    try {
+      const show = this.lookup.take(code) ?? (await this.api.showByCode(code));
+      if (show.state !== 'planning') {
+        this.$state.set({ kind: 'missing' });
+        return;
+      }
+      this.$title.set(show.title);
+      this.$agenda.set(show.description ?? '');
+      this.$state.set({ kind: 'ready', show });
+    } catch (err) {
+      this.$state.set(
+        isNoSuchShow(err)
+          ? { kind: 'missing' }
+          : {
+              kind: 'failed',
+              text: planningErrorText(
+                err,
+                'We could not load the plan. Check the connection and retry.',
+              ),
+            },
+      );
+    }
+  }
+
+  protected async save(show: PlannedShow): Promise<void> {
+    if (this.$sending()) return;
+    this.$tried.set(true);
+    this.$error.set(undefined);
+    const title = this.$title().trim();
+    const description = this.$agenda().trim();
+    if (planProblems({ title, description }).length) return;
+    // A field left out is kept (EditShowBody): send only what changed.
+    const body: EditShowBody = {
+      spaceID: show.spaceID,
+      showID: show.id,
+      ...(title !== show.title ? { title } : {}),
+      ...(description !== (show.description ?? '') ? { description } : {}),
+    };
+    this.$sending.set(true);
+    try {
+      const saved =
+        'title' in body || 'description' in body
+          ? await this.api.editShow(body)
+          : show;
+      this.lookup.hold(saved);
+      await this.router.navigate(['/', saved.code], { replaceUrl: true });
+    } catch (err) {
+      this.$error.set(
+        planningErrorText(
+          err,
+          'We could not tell whether the changes were saved. Save again.',
+        ),
+      );
+    } finally {
+      this.$sending.set(false);
+    }
+  }
+}

@@ -1,0 +1,31 @@
+// The planning screens' text for a refusal, by its code. Shared codes use the
+// shared table (../api-errors.ts, the route table of the VM's 07:58Z entry);
+// the planning routes add their own meaning to two of them and one new code.
+
+import { errorCode, errorText } from '../api-errors';
+
+const PLANNING_TEXT: Record<string, string> = {
+  // The planning routes answer 404 to everyone who is not an owner or admin
+  // of the Space, and for a plan that was deleted or published meanwhile.
+  show_not_found: 'No such show. It may have been deleted or published.',
+  // Sheet 1c: a video plan's Publish.
+  video_not_available: 'Paid video shows are not available yet.',
+};
+
+function rawCode(err: unknown): string | undefined {
+  const code = (err as { error?: { error?: { code?: unknown } } })?.error?.error
+    ?.code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+/** The planning screens' text for a refusal, or `fallback` when the outcome is unknown. */
+export function planningErrorText(err: unknown, fallback: string): string {
+  const code = rawCode(err);
+  if (code && PLANNING_TEXT[code]) return PLANNING_TEXT[code];
+  return errorText(err, fallback);
+}
+
+/** True for the 404 a non-admin, a deleted plan or a published show gets. */
+export function isNoSuchShow(err: unknown): boolean {
+  return errorCode(err) === 'show_not_found';
+}

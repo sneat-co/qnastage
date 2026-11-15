@@ -10,13 +10,17 @@ import { appRoutes } from './app/app.routes';
 import { askstageAppProviders } from './app/askstage-providers';
 import { withoutAnalytics } from './app/no-analytics';
 import { demoProviders } from './app/demo/demo-gate';
+import { demoPlanningProviders } from './app/demo/demo-planning-gate';
 import { askstageAppEnvironmentConfig } from './environments/environment';
 import { registerIonicons } from './register-ionicons';
 
 // The demo source (localhost with ?demo only) is loaded on demand, so a
 // deployed build never downloads it.
-demoProviders(globalThis.location)
-  .then((demo) =>
+Promise.all([
+  demoProviders(globalThis.location),
+  demoPlanningProviders(globalThis.location),
+])
+  .then(([audienceDemo, planningDemo]) =>
     bootstrapApplication(App, {
       // askstageAppProviders: the standard set without analytics or error
       // reporting libraries (review M6, #6 re-review minor 5). withoutAnalytics
@@ -26,7 +30,10 @@ demoProviders(globalThis.location)
         ...provideAskstage(),
         // Local preview only (localhost with ?demo): an in-memory show instead of
         // the board routes, which the HTTP slice adds.
-        ...demo,
+        ...audienceDemo,
+        // Local preview only (localhost with ?demo-plan): invented Spaces and
+        // plans for the planning screens.
+        ...planningDemo,
         // `as SneatApp`: 'askstage' is not in @sneat/core's SneatApp union yet.
         provideAppInfo({
           appId: 'askstage' as SneatApp,

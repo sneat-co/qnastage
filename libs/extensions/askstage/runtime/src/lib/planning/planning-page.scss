@@ -1,0 +1,50 @@
+// Shared by the planning screens. Token-based only: the AskStage brand theme
+// (askstage#14, askstage-theme.scss) maps Ionic's palette onto its tokens, so
+// these pages follow it without changes; the fallbacks are Ionic's own.
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 8px 0 24px;
+}
+.brand {
+  color: inherit;
+  text-decoration: none;
+  font-weight: 700;
+}
+.head {
+  padding: 8px 16px 0;
+  h1 {
+    margin: 0 0 6px;
+    font-size: 22px;
+    overflow-wrap: anywhere;
+  }
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.agenda {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 16px 16px;
+}
+.problem {
+  color: var(--ion-color-danger, #c5000f);
+}
+.hint {
+  color: var(--ion-color-medium, #636469);
+  font-size: 14px;
+}
+ion-segment {
+  margin: 4px 0;
+}
+.count {
+  font-variant-numeric: tabular-nums;
+}

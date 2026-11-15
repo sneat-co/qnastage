@@ -1,0 +1,472 @@
+// askstage.tv/{code} for a plan, as its Space's owner and admins see it
+// (show_by_code; Sheet 1a Q4, R5). Everyone else never reaches this page: the
+// route falls through to the audience page, which says "no such show".
+// Entry: create (replaceUrl), the /shows list, a deep link, Save or Cancel
+// on the edit page. Exits: Edit → /{code}/edit; Delete (confirmed) →
+// /shows?space= (replaceUrl); "My shows" → /shows?space=. Publish and the
+// level stay here.
+
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { IonBadge } from '@ionic/angular/ion-badge';
+import { IonButton } from '@ionic/angular/ion-button';
+import { IonButtons } from '@ionic/angular/ion-buttons';
+import { IonCard } from '@ionic/angular/ion-card';
+import { IonContent } from '@ionic/angular/ion-content';
+import { IonHeader } from '@ionic/angular/ion-header';
+import { IonItem } from '@ionic/angular/ion-item';
+import { IonItemDivider } from '@ionic/angular/ion-item-divider';
+import { IonLabel } from '@ionic/angular/ion-label';
+import { IonList } from '@ionic/angular/ion-list';
+import { IonMenuButton } from '@ionic/angular/ion-menu-button';
+import { IonNote } from '@ionic/angular/ion-note';
+import { IonSegment } from '@ionic/angular/ion-segment';
+import { IonSegmentButton } from '@ionic/angular/ion-segment-button';
+import { IonSkeletonText } from '@ionic/angular/ion-skeleton-text';
+import { IonSpinner } from '@ionic/angular/ion-spinner';
+import { IonTitle } from '@ionic/angular/ion-title';
+import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import { LEVEL_TEXT } from './plan-labels';
+import {
+  ASKSTAGE_PLAN_PUBLISHING,
+  type ShowLevelKind,
+} from './plan-publishing';
+import { ASKSTAGE_PLANNING_API, type PlannedShow } from './planning-api';
+import { isNoSuchShow, planningErrorText } from './planning-errors';
+import { PlanLookup } from './planning-routes';
+
+type PageState =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'failed'; readonly text: string }
+  | { readonly kind: 'ready'; readonly show: PlannedShow }
+  | { readonly kind: 'deleted' }
+  | { readonly kind: 'published'; readonly show: PlannedShow };
+
+type Busy = 'level' | 'publish' | 'delete' | undefined;
+
+@Component({
+  selector: 'askstage-planned-show-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './planning-page.scss',
+  imports: [
+    RouterLink,
+    IonBadge,
+    IonButton,
+    IonButtons,
+    IonCard,
+    IonContent,
+    IonHeader,
+    IonItem,
+    IonItemDivider,
+    IonLabel,
+    IonList,
+    IonMenuButton,
+    IonNote,
+    IonSegment,
+    IonSegmentButton,
+    IonSkeletonText,
+    IonSpinner,
+    IonTitle,
+    IonToolbar,
+  ],
+  template: `
+    <ion-header>
+      <ion-toolbar color="light">
+        <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
+        <ion-title><a routerLink="/" class="brand">AskStage.tv</a></ion-title>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content>
+      <div class="page">
+        @let st = $state();
+        @switch (st.kind) {
+          @case ('loading') {
+            <ion-card>
+              <ion-list lines="none">
+                <ion-item
+                  ><ion-skeleton-text animated style="width: 60%"
+                /></ion-item>
+              </ion-list>
+            </ion-card>
+          }
+          @case ('missing') {
+            <ion-card data-test="missing">
+              <ion-item-divider color="light">
+                <ion-label><h2>No such show</h2></ion-label>
+              </ion-item-divider>
+              <ion-list lines="none">
+                <ion-item>
+                  <ion-label class="ion-text-wrap"
+                    >No show answers to the code <strong>{{ code() }}</strong
+                    >.</ion-label
+                  >
+                </ion-item>
+                <ion-item>
+                  <ion-button routerLink="/shows" fill="outline"
+                    >My shows</ion-button
+                  >
+                </ion-item>
+              </ion-list>
+            </ion-card>
+          }
+          @case ('failed') {
+            <ion-card data-test="failed">
+              <ion-list lines="none">
+                <ion-item>
+                  <ion-label class="ion-text-wrap problem">{{
+                    st.text
+                  }}</ion-label>
+                  <ion-button slot="end" fill="outline" (click)="reload()"
+                    >Retry</ion-button
+                  >
+                </ion-item>
+              </ion-list>
+            </ion-card>
+          }
+          @case ('deleted') {
+            <ion-card data-test="deleted">
+              <ion-list lines="none">
+                <ion-item><ion-label>The plan is deleted.</ion-label></ion-item>
+              </ion-list>
+            </ion-card>
+          }
+          @case ('published') {
+            <header class="head">
+              <h1>{{ st.show.title }}</h1>
+              <div class="meta">
+                <ion-badge color="success">Published</ion-badge>
+                <ion-note>askstage.tv/{{ st.show.code }}</ion-note>
+              </div>
+            </header>
+            <ion-card data-test="published">
+              <ion-item-divider color="light">
+                <ion-label><h2>Published</h2></ion-label>
+              </ion-item-divider>
+              <ion-list lines="none">
+                <ion-item>
+                  <ion-label class="ion-text-wrap">
+                    The show is public. Its page at askstage.tv/{{
+                      st.show.code
+                    }}
+                    opens to everyone within about a minute.
+                  </ion-label>
+                </ion-item>
+                <ion-item>
+                  <ion-button
+                    fill="outline"
+                    [routerLink]="['/shows']"
+                    [queryParams]="{ space: st.show.spaceID }"
+                    >My shows</ion-button
+                  >
+                </ion-item>
+              </ion-list>
+            </ion-card>
+          }
+          @case ('ready') {
+            @let show = st.show;
+            <header class="head">
+              <h1 data-test="title">{{ show.title }}</h1>
+              <div class="meta">
+                <ion-badge color="medium" data-test="planned"
+                  >Planned</ion-badge
+                >
+                <ion-note>askstage.tv/{{ show.code }}</ion-note>
+              </div>
+            </header>
+            <ion-card>
+              <ion-item-divider color="light">
+                <ion-label><h2>Agenda</h2></ion-label>
+                <ion-button
+                  slot="end"
+                  fill="clear"
+                  size="small"
+                  data-test="edit"
+                  [disabled]="!!$busy()"
+                  [routerLink]="['/', show.code, 'edit']"
+                  >Edit</ion-button
+                >
+              </ion-item-divider>
+              <ion-list lines="none">
+                <ion-item>
+                  <ion-label class="ion-text-wrap agenda" data-test="agenda">
+                    @if (show.description) {
+                      {{ show.description }}
+                    } @else {
+                      <span class="hint">No agenda yet.</span>
+                    }
+                  </ion-label>
+                </ion-item>
+                <ion-item>
+                  <ion-note class="ion-text-wrap hint"
+                    >Only you and the space's admins can see this page until you
+                    publish. Everyone else sees "no such show".</ion-note
+                  >
+                </ion-item>
+              </ion-list>
+            </ion-card>
+
+            <ion-card>
+              <ion-item-divider color="light">
+                <ion-label><h2>Level</h2></ion-label>
+              </ion-item-divider>
+              <ion-list lines="none">
+                <ion-item>
+                  @if ($level(); as level) {
+                    <ion-segment
+                      data-test="level"
+                      [value]="level"
+                      [disabled]="!!$busy()"
+                      (ionChange)="setLevel($any($event).detail.value)"
+                    >
+                      <ion-segment-button value="text"
+                        ><ion-label>{{
+                          levelText.text
+                        }}</ion-label></ion-segment-button
+                      >
+                      <ion-segment-button value="video"
+                        ><ion-label>{{
+                          levelText.video
+                        }}</ion-label></ion-segment-button
+                      >
+                    </ion-segment>
+                  } @else {
+                    <ion-skeleton-text animated style="width: 40%" />
+                  }
+                </ion-item>
+                <ion-item>
+                  <ion-note class="ion-text-wrap hint"
+                    >You can change the level until you publish. It is fixed
+                    from then on.</ion-note
+                  >
+                </ion-item>
+              </ion-list>
+            </ion-card>
+
+            @if ($confirmDelete()) {
+              <ion-card data-test="confirm-delete">
+                <ion-item-divider color="light">
+                  <ion-label><h2>Delete this plan?</h2></ion-label>
+                </ion-item-divider>
+                <ion-list lines="none">
+                  <ion-item>
+                    <ion-label class="ion-text-wrap"
+                      >The plan and its link askstage.tv/{{ show.code }} are
+                      deleted. This cannot be undone.</ion-label
+                    >
+                  </ion-item>
+                </ion-list>
+                <div class="actions">
+                  <ion-button
+                    color="danger"
+                    data-test="delete-confirm"
+                    [disabled]="!!$busy()"
+                    (click)="deletePlan(show)"
+                  >
+                    @if ($busy() === 'delete') {
+                      <ion-spinner name="dots" />
+                    } @else {
+                      Delete the plan
+                    }
+                  </ion-button>
+                  <ion-button
+                    fill="clear"
+                    data-test="delete-keep"
+                    [disabled]="!!$busy()"
+                    (click)="$confirmDelete.set(false)"
+                    >Keep it</ion-button
+                  >
+                </div>
+              </ion-card>
+            }
+
+            @if ($error(); as e) {
+              <ion-list lines="none">
+                <ion-item>
+                  <ion-label class="ion-text-wrap problem" data-test="error">{{
+                    e
+                  }}</ion-label>
+                </ion-item>
+              </ion-list>
+            }
+
+            <div class="actions">
+              <ion-button
+                data-test="publish"
+                [disabled]="!!$busy() || !$level()"
+                (click)="publish(show)"
+              >
+                @if ($busy() === 'publish') {
+                  <ion-spinner name="dots" />
+                } @else if ($level() === 'video') {
+                  Publish
+                } @else {
+                  Publish for free
+                }
+              </ion-button>
+              @if (!$confirmDelete()) {
+                <ion-button
+                  fill="outline"
+                  color="danger"
+                  data-test="delete"
+                  [disabled]="!!$busy()"
+                  (click)="askDelete()"
+                  >Delete</ion-button
+                >
+              }
+              <ion-button
+                fill="clear"
+                [routerLink]="['/shows']"
+                [queryParams]="{ space: show.spaceID }"
+                >My shows</ion-button
+              >
+            </div>
+          }
+        }
+      </div>
+    </ion-content>
+  `,
+})
+export class PlannedShowPageComponent {
+  private readonly api = inject(ASKSTAGE_PLANNING_API);
+  private readonly publishing = inject(ASKSTAGE_PLAN_PUBLISHING);
+  private readonly lookup = inject(PlanLookup);
+  private readonly router = inject(Router);
+
+  /** The show code from the address. */
+  readonly code = input.required<string>();
+
+  protected readonly levelText = LEVEL_TEXT;
+  protected readonly $state = signal<PageState>({ kind: 'loading' });
+  protected readonly $level = signal<ShowLevelKind | undefined>(undefined);
+  protected readonly $busy = signal<Busy>(undefined);
+  protected readonly $error = signal<string | undefined>(undefined);
+  protected readonly $confirmDelete = signal(false);
+  protected readonly $show = computed(() => {
+    const st = this.$state();
+    return st.kind === 'ready' ? st.show : undefined;
+  });
+
+  constructor() {
+    effect(() => {
+      const code = this.code();
+      untracked(() => this.load(code, this.lookup.take(code)));
+    });
+  }
+
+  protected reload(): void {
+    this.load(this.code());
+  }
+
+  private async load(code: string, held?: PlannedShow): Promise<void> {
+    this.$state.set({ kind: 'loading' });
+    this.$error.set(undefined);
+    let show: PlannedShow;
+    try {
+      show = held ?? (await this.api.showByCode(code));
+    } catch (err) {
+      this.$state.set(
+        isNoSuchShow(err)
+          ? { kind: 'missing' }
+          : {
+              kind: 'failed',
+              text: planningErrorText(
+                err,
+                'We could not load the plan. Check the connection and retry.',
+              ),
+            },
+      );
+      return;
+    }
+    if (show.state !== 'planning') {
+      this.$state.set({ kind: 'missing' });
+      return;
+    }
+    this.$state.set({ kind: 'ready', show });
+    this.$level.set(undefined);
+    try {
+      this.$level.set(await this.publishing.levelOf(show.spaceID, show.id));
+    } catch (err) {
+      this.$error.set(
+        planningErrorText(err, 'We could not read the level. Reload the page.'),
+      );
+    }
+  }
+
+  protected async setLevel(kind: ShowLevelKind): Promise<void> {
+    const show = this.$show();
+    const before = this.$level();
+    if (!show || this.$busy() || kind === before) return;
+    this.$busy.set('level');
+    this.$error.set(undefined);
+    this.$level.set(kind);
+    try {
+      await this.publishing.setLevel(show.spaceID, show.id, kind);
+    } catch (err) {
+      this.$level.set(before);
+      this.$error.set(
+        planningErrorText(err, 'The level was not changed. Try again.'),
+      );
+    } finally {
+      this.$busy.set(undefined);
+    }
+  }
+
+  protected async publish(show: PlannedShow): Promise<void> {
+    if (this.$busy()) return;
+    this.$busy.set('publish');
+    this.$error.set(undefined);
+    this.$confirmDelete.set(false);
+    try {
+      await this.publishing.publish(show.spaceID, show.id);
+      this.$state.set({ kind: 'published', show });
+    } catch (err) {
+      this.$error.set(
+        planningErrorText(
+          err,
+          'We could not tell whether the show was published. Reload the page to check.',
+        ),
+      );
+    } finally {
+      this.$busy.set(undefined);
+    }
+  }
+
+  protected askDelete(): void {
+    this.$error.set(undefined);
+    this.$confirmDelete.set(true);
+  }
+
+  protected async deletePlan(show: PlannedShow): Promise<void> {
+    if (this.$busy()) return;
+    this.$busy.set('delete');
+    this.$error.set(undefined);
+    try {
+      // Success also when the plan is already gone (delete_show.json).
+      await this.api.deleteShow({ spaceID: show.spaceID, showID: show.id });
+      this.$state.set({ kind: 'deleted' });
+      await this.router.navigate(['/shows'], {
+        queryParams: { space: show.spaceID },
+        replaceUrl: true,
+      });
+    } catch (err) {
+      this.$error.set(
+        planningErrorText(
+          err,
+          'We could not tell whether the plan was deleted. Try again.',
+        ),
+      );
+    } finally {
+      this.$busy.set(undefined);
+    }
+  }
+}
