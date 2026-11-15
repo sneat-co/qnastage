@@ -2,7 +2,8 @@
   "status": 200,
   "headers": {
     "Cache-Control": "private, no-store",
-    "Content-Type": "application/json"
+    "Content-Type": "application/json",
+    "Vary": "Origin"
   },
   "body": {
     "voted": true

@@ -2,7 +2,8 @@
   "status": 200,
   "headers": {
     "Cache-Control": "private, no-store",
-    "Content-Type": "application/json"
+    "Content-Type": "application/json",
+    "Vary": "Origin"
   },
   "body": {
     "v": 7,
@@ -17,6 +18,7 @@
     "submissions": "closed",
     "mode": "listen",
     "stampID": "st_lRmyFreIO9XhCkbxgqo7",
+    "rev": 3,
     "queue": [
       {
         "id": "q_6dBDFCrqQG0C0VRYgB",
@@ -25,6 +27,6 @@
         "submittedAt": "2026-11-20T18:00:22.6Z"
       }
     ],
-    "asOf": "2026-11-20T18:00:32.5Z"
+    "asOf": "2026-11-20T18:00:34.7Z"
   }
 }

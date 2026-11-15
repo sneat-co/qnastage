@@ -40,9 +40,49 @@ const (
 	uidOwner     = "uid-owner-t1"
 	uidViewerA   = "uid-viewer-a3"
 	uidViewerB   = "uid-viewer-b5"
+	uidAuthor    = "uid-author-f9" // the fixtures' author, in no identity of the matrix
 )
 
-var allUserIDs = []string{uidOutsider, uidMember, uidModerator, uidHost, uidOwner, uidViewerA, uidViewerB}
+var allUserIDs = []string{uidOutsider, uidMember, uidModerator, uidHost, uidOwner, uidViewerA, uidViewerB, uidAuthor}
+
+// Fixture texts: only the approved one is public; the waiting one is shown
+// to staff (and to its author); the rejected and the hidden ones to nobody.
+const (
+	pendingText  = "Pending secret text?"
+	rejectedText = "Rejected secret text?"
+	hiddenText   = "Hidden secret text?"
+	approvedText = "Approved public text?"
+)
+
+// fixtures are the IDs of one question in each state, by another author.
+type fixtures struct{ pending, rejected, hidden, approved string }
+
+// populate adds the fixtures: a waiting, a rejected, a hidden and an approved
+// question of uidAuthor.
+func (e *env) populate() fixtures {
+	e.t.Helper()
+	var fx fixtures
+	fx.rejected = e.submit(uidAuthor, "fx-r", rejectedText)
+	e.command(PathRejectQuestion, uidModerator, fx.rejected)
+	fx.hidden = e.submit(uidAuthor, "fx-h", hiddenText)
+	e.command(PathApproveQuestion, uidModerator, fx.hidden)
+	e.command(PathHideQuestion, uidModerator, fx.hidden)
+	fx.approved = e.submit(uidAuthor, "fx-a", approvedText)
+	e.command(PathApproveQuestion, uidModerator, fx.approved)
+	fx.pending = e.submit(uidAuthor, "fx-p", pendingText)
+	return fx
+}
+
+// boardRev is the controls revision the staff board shows now.
+func (e *env) boardRev() string {
+	e.t.Helper()
+	return jsonField(e.t, e.must(http.MethodGet, e.path(PathHostBoard), uidHost, "").Body.Bytes(), "rev")
+}
+
+// submissionsBody asks for state from the revision the board shows now.
+func (e *env) submissionsBody(state string) string {
+	return `{"code":"` + e.code + `","rev":` + e.boardRev() + `,"submissions":"` + state + `"}`
+}
 
 // token is the bearer token the fake verifier maps to uid.
 func token(uid string) string { return "tok." + uid }

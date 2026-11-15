@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -41,6 +42,10 @@ func TestNoInternalIDsInAnyResponse(t *testing.T) {
 			if bytes.Contains(all.Bytes(), []byte(id)) {
 				t.Errorf("%s carries %q:\n%s", r.name, id, all.String())
 			}
+		}
+		// The controls revision is on the staff board only.
+		if board := strings.HasPrefix(r.name, "host_board"); board != bytes.Contains(all.Bytes(), []byte(`"rev":`)) {
+			t.Errorf("%s: rev on the staff board only:\n%s", r.name, all.String())
 		}
 		routes[strings.SplitN(r.name, "_", 2)[0]] = true
 	}
@@ -122,7 +127,7 @@ func TestAuthMatrix(t *testing.T) {
 			return PathFinishQuestion, e.questionBody(q)
 		}},
 		{"set_submissions", host, http.MethodPost, func(e *env, _ string) (string, string) {
-			return PathSetSubmissions, `{"code":"` + e.code + `","submissions":"closed"}`
+			return PathSetSubmissions, e.submissionsBody("closed")
 		}},
 		{"end_show", host, http.MethodPost, func(e *env, _ string) (string, string) {
 			e.goLive()
@@ -133,6 +138,7 @@ func TestAuthMatrix(t *testing.T) {
 		for _, id := range identities {
 			t.Run(r.name+"/"+id.name, func(t *testing.T) {
 				e := newEnv(t)
+				fx := e.populate()
 				path, body := r.request(e, id.uid)
 				w := e.do(r.method, path, id.uid, body)
 				if w.Code != want[r.kind][id.name] {
@@ -140,6 +146,32 @@ func TestAuthMatrix(t *testing.T) {
 				}
 				if r.kind != public && w.Header().Get("Cache-Control") != "private, no-store" {
 					t.Fatalf("Cache-Control %q", w.Header().Get("Cache-Control"))
+				}
+				// No cell answers what its caller may not see: rejected and
+				// hidden text and the rejected question to nobody; waiting
+				// text and IDs and the controls revision only on the staff
+				// board, to staff.
+				var all bytes.Buffer
+				all.Write(w.Body.Bytes())
+				for k, vs := range w.Header() {
+					fmt.Fprintf(&all, "\n%s: %s", k, strings.Join(vs, ","))
+				}
+				forbidden := append([]string{rejectedText, hiddenText, fx.rejected, string(spaceID), happeningID}, allUserIDs...)
+				staffBoard := r.name == "host_board" && w.Code == http.StatusOK
+				if staffBoard {
+					if !strings.Contains(all.String(), pendingText) || !strings.Contains(all.String(), `"rev":`) {
+						t.Fatalf("the staff board lacks the queue or rev: %s", all.String())
+					}
+				} else {
+					forbidden = append(forbidden, pendingText, fx.pending, `"rev"`)
+				}
+				for _, s := range forbidden {
+					if strings.Contains(all.String(), s) {
+						t.Fatalf("the answer carries %q:\n%s", s, all.String())
+					}
+				}
+				if r.name == "list" && !strings.Contains(all.String(), approvedText) {
+					t.Fatalf("the list lacks the approved question: %s", all.String())
 				}
 			})
 		}
@@ -175,9 +207,12 @@ func TestReplays(t *testing.T) {
 		{PathPresentQuestion, uidHost, e.questionBody(q1)},
 		{PathFinishQuestion, uidHost, e.questionBody(q1)},
 		{PathHideQuestion, uidModerator, e.questionBody(q1)},
-		{PathSetSubmissions, uidHost, `{"code":"` + e.code + `","submissions":"paused"}`},
+		{PathSetSubmissions, uidHost, ""}, // from the revision the board shows then
 	}
 	for _, s := range steps {
+		if s.path == PathSetSubmissions {
+			s.body = e.submissionsBody("paused")
+		}
 		first := e.must(http.MethodPost, s.path, s.uid, s.body)
 		e.noTick = true
 		again := e.must(http.MethodPost, s.path, s.uid, s.body)
@@ -222,20 +257,36 @@ func TestBodies(t *testing.T) {
 		code             string
 	}{
 		{"unknown field", PathVote, `{"code":"` + e.code + `","questionID":"` + q + `","as":"x"}`, 400, "bad_request"},
-		{"two objects", PathSetSubmissions, `{"code":"` + e.code + `","submissions":"open"} {}`, 400, "bad_request"},
-		{"trailing data", PathSetSubmissions, `{"code":"` + e.code + `","submissions":"open"}x`, 400, "bad_request"},
-		{"trailing value", PathSetSubmissions, `{"code":"` + e.code + `","submissions":"open"} 7`, 400, "bad_request"},
+		{"two objects", PathSetSubmissions, `{"code":"` + e.code + `","rev":0,"submissions":"open"} {}`, 400, "bad_request"},
+		{"trailing data", PathSetSubmissions, `{"code":"` + e.code + `","rev":0,"submissions":"open"}x`, 400, "bad_request"},
+		{"trailing value", PathSetSubmissions, `{"code":"` + e.code + `","rev":0,"submissions":"open"} 7`, 400, "bad_request"},
 		{"malformed", PathVote, `{"code":`, 400, "bad_request"},
 		{"empty", PathVote, ``, 400, "bad_request"},
 		{"null", PathVote, `null`, 400, "bad_request"},
 		{"wrong type", PathVote, `{"code":7}`, 400, "bad_request"},
-		{"trailing space is fine", PathSetSubmissions, `{"code":"` + e.code + `","submissions":"open"}` + " \n", 200, ""},
+		{"trailing space is fine", PathSetSubmissions, `{"code":"` + e.code + `","rev":0,"submissions":"open"}` + " \n", 200, ""},
 		{"over the cap", PathVote, `{"code":"` + strings.Repeat("x", MaxBodyBytes) + `"}`, 413, "body_too_large"},
 		{"a long vote request ID", PathVote, `{"code":"` + e.code + `","questionID":"` + q + `","requestID":"` + strings.Repeat("r", 129) + `"}`, 400, "bad_request"},
 		{"a long command request ID", PathHideQuestion, `{"code":"` + e.code + `","questionID":"` + q + `","requestID":"` + strings.Repeat("r", 129) + `"}`, 400, "bad_request"},
-		{"a long submissions request ID", PathSetSubmissions, `{"code":"` + e.code + `","submissions":"open","requestID":"` + strings.Repeat("r", 129) + `"}`, 400, "bad_request"},
+		{"a long submissions request ID", PathSetSubmissions, `{"code":"` + e.code + `","rev":0,"submissions":"open","requestID":"` + strings.Repeat("r", 129) + `"}`, 400, "bad_request"},
 		{"a long End request ID", PathEndShow, `{"code":"` + e.code + `","requestID":"` + strings.Repeat("r", 129) + `"}`, 400, "bad_request"},
-		{"unknown submissions", PathSetSubmissions, `{"code":"` + e.code + `","submissions":"later"}`, 400, "bad_request"},
+		{"no rev", PathSetSubmissions, `{"code":"` + e.code + `","submissions":"paused"}`, 400, "bad_request"},
+		{"a negative rev", PathSetSubmissions, `{"code":"` + e.code + `","rev":-1,"submissions":"paused"}`, 400, "bad_request"},
+		{"rev not a number", PathSetSubmissions, `{"code":"` + e.code + `","rev":"0","submissions":"paused"}`, 400, "bad_request"},
+		{"a key twice", PathSetSubmissions, `{"code":"zzzzzz","code":"` + e.code + `","rev":0,"submissions":"open"}`, 400, "bad_request"},
+		{"a key twice in another case", PathSetSubmissions, `{"code":"` + e.code + `","Code":"zzzzzz","rev":0,"submissions":"open"}`, 400, "bad_request"},
+		{"a nested object", PathSetSubmissions, `{"code":"` + e.code + `","rev":{"a":1},"submissions":"open"}`, 400, "bad_request"},
+		{"a nested value skipped whole", PathSetSubmissions, `{"x":[{"code":1}],"code":"` + e.code + `","rev":0,"submissions":"open"}`, 400, "bad_request"},
+		{"an array", PathSetSubmissions, `[{"code":"` + e.code + `"}]`, 400, "bad_request"},
+		{"a number", PathSetSubmissions, `7`, 400, "bad_request"},
+		{"a string", PathSetSubmissions, `"code"`, 400, "bad_request"},
+		{"cut in a key", PathSetSubmissions, `{"code":"` + e.code + `","re`, 400, "bad_request"},
+		{"cut after a key", PathSetSubmissions, `{"code":`, 400, "bad_request"},
+		{"cut in an array", PathSetSubmissions, `{"x":[1,`, 400, "bad_request"},
+		{"an object closed as an array", PathSetSubmissions, `{"code":"` + e.code + `","rev":0,"submissions":"open"]`, 400, "bad_request"},
+		{"cut before the end", PathSetSubmissions, `{"code":"` + e.code + `"`, 400, "bad_request"},
+		{"a key not a string", PathSetSubmissions, `{1:2}`, 400, "bad_request"},
+		{"unknown submissions", PathSetSubmissions, `{"code":"` + e.code + `","rev":0,"submissions":"later"}`, 400, "bad_request"},
 		{"a question too long", PathSubmitQuestion, `{"code":"` + e.code + `","requestID":"r","text":"` + strings.Repeat("é", 301) + `","displayName":"V"}`, 400, "bad_request"},
 		{"End before live", PathEndShow, `{"code":"` + e.code + `"}`, 409, "show_not_started"},
 	}
@@ -250,6 +301,7 @@ func TestBodies(t *testing.T) {
 	// A body without a length is capped while it is read.
 	r := httptest.NewRequest(http.MethodPost, RoutePrefix+PathVote, strings.NewReader(`{"code":"`+strings.Repeat("x", MaxBodyBytes)+`"}`))
 	r.ContentLength = -1
+	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Authorization", "Bearer "+token(uidOwner))
 	w := httptest.NewRecorder()
 	e.api.ServeHTTP(w, r)
@@ -258,7 +310,7 @@ func TestBodies(t *testing.T) {
 	}
 	// A declared length over the cap is refused before anything is read,
 	// even when the body sent is small.
-	r = httptest.NewRequest(http.MethodPost, RoutePrefix+PathSetSubmissions, strings.NewReader(`{"code":"`+e.code+`","submissions":"open"}`))
+	r = httptest.NewRequest(http.MethodPost, RoutePrefix+PathSetSubmissions, strings.NewReader(`{"code":"`+e.code+`","rev":0,"submissions":"open"}`))
 	r.ContentLength = MaxBodyBytes + 1
 	r.Header.Set("Authorization", "Bearer "+token(uidOwner))
 	w = httptest.NewRecorder()
@@ -401,6 +453,7 @@ func TestErrorTable(t *testing.T) {
 		{facade4askstage.ErrListFull, 409, "list_full", ""},
 		{facade4askstage.ErrNotVotable, 409, "not_votable", ""},
 		{facade4askstage.ErrCountNotDue, 409, "count_not_due", ""},
+		{facade4askstage.ErrStale, 409, "stale", ""},
 		{fmt.Errorf("%w: the question on air, q_1, is approved", facade4askstage.ErrInvalidState), 409, "invalid_state", ""},
 		{errNoVerifier, 503, "unavailable", ""},
 		{errShutDown, 503, "unavailable", ""},
@@ -426,7 +479,7 @@ func TestErrorTable(t *testing.T) {
 		facade4askstage.ErrTooFast, facade4askstage.ErrTryAgain, facade4askstage.ErrShowNotFound, facade4askstage.ErrHappeningNotFound,
 		facade4askstage.ErrQuestionNotFound, facade4askstage.ErrShowEnded, facade4askstage.ErrSubmissionsClosed, facade4askstage.ErrTooManyWaiting,
 		facade4askstage.ErrListFull, facade4askstage.ErrNotVotable, facade4askstage.ErrInvalidState,
-		facade4askstage.ErrNoFreeCode, facade4askstage.ErrCountNotDue, facade4askstage.ErrShowNotStarted} {
+		facade4askstage.ErrNoFreeCode, facade4askstage.ErrCountNotDue, facade4askstage.ErrShowNotStarted, facade4askstage.ErrStale} {
 		if classify(err) == unavailable {
 			t.Errorf("%v is not in the table", err)
 		}
@@ -485,13 +538,20 @@ func TestLifecycle(t *testing.T) {
 		t.Fatalf("no verifier: %d", w.Code)
 	}
 	e.must(http.MethodGet, e.path(PathLive), "", "")
-	// An origin the platform does not know is refused before anything runs.
-	r := httptest.NewRequest(http.MethodGet, RoutePrefix+e.path(PathLive), nil)
-	r.Header.Set("Origin", "https://unknown.example")
+	// On a signed-in route, an origin the platform does not know is refused
+	// before anything runs; a known one is echoed, with Vary: Origin.
+	r := httptest.NewRequest(http.MethodGet, RoutePrefix+PathMyQuestions+"?code="+e.code, nil)
+	r.Header.Set("Origin", foreignOrigin)
 	w = httptest.NewRecorder()
 	e.api.ServeHTTP(w, r)
-	if w.Code != http.StatusForbidden {
-		t.Fatalf("unknown origin: %d", w.Code)
+	if w.Code != http.StatusForbidden || w.Header().Get("Vary") != "Origin" {
+		t.Fatalf("unknown origin: %d %v", w.Code, w.Header())
+	}
+	r.Header.Set("Origin", allowedOrigin)
+	w = httptest.NewRecorder()
+	e.api.ServeHTTP(w, r)
+	if w.Header().Get("Access-Control-Allow-Origin") != allowedOrigin || w.Header().Get("Vary") != "Origin" {
+		t.Fatalf("known origin: %d %v", w.Code, w.Header())
 	}
 	// The default count failure hook logs and returns.
 	logCountFailure(testShow, errors.New("x"))
@@ -509,5 +569,186 @@ func TestCallerNeedsAUserID(t *testing.T) {
 	r.Header.Set("Authorization", "Bearer "+token(uidViewerA))
 	if _, c, err := caller(httptest.NewRecorder(), r); err != nil || c.UserID != uidViewerA {
 		t.Fatalf("%+v %v", c, err)
+	}
+}
+
+// Every body must be sent as JSON; the platform's own errors aside, a body
+// of another type is refused before it is read.
+func TestBodiesMustBeJSON(t *testing.T) {
+	e := newEnv(t)
+	body := `{"code":"` + e.code + `","rev":0,"submissions":"open"}`
+	for _, ct := range []string{"", "text/plain", "application/x-www-form-urlencoded", "application/jsonx", "application/json; charset"} {
+		r := httptest.NewRequest(http.MethodPost, RoutePrefix+PathSetSubmissions, strings.NewReader(body))
+		if ct != "" {
+			r.Header.Set("Content-Type", ct)
+		}
+		r.Header.Set("Authorization", "Bearer "+token(uidOwner))
+		w := httptest.NewRecorder()
+		e.api.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"bad_request"`) {
+			t.Fatalf("%q: %d %s", ct, w.Code, w.Body)
+		}
+	}
+	for _, ct := range []string{"application/json", "application/json; charset=utf-8", "Application/JSON"} {
+		e.clock.tick()
+		r := httptest.NewRequest(http.MethodPost, RoutePrefix+PathSetSubmissions, strings.NewReader(body))
+		r.Header.Set("Content-Type", ct)
+		r.Header.Set("Authorization", "Bearer "+token(uidOwner))
+		w := httptest.NewRecorder()
+		e.api.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%q: %d %s", ct, w.Code, w.Body)
+		}
+	}
+}
+
+// A staff command repeated late, after another staff decision, never undoes
+// it. set_submissions carries the revision seen and answers 409 "stale"; the
+// question commands are one-way or conditional on the question's state, so a
+// late repeat answers the current status, or 409 invalid_state, and changes
+// nothing public (the board's v stays).
+func TestDelayedReplays(t *testing.T) {
+	e := newEnv(t)
+	v := func() string { return jsonField(t, e.must(http.MethodGet, e.path(PathLive), "", "").Body.Bytes(), "v") }
+	unchanged := func(name string, before string) {
+		t.Helper()
+		if after := v(); after != before {
+			t.Fatalf("%s: the late repeat changed the show (v %s to %s)", name, before, after)
+		}
+	}
+	// set_submissions: A pauses (its answer lost), B reopens, A's repeat.
+	a := e.submissionsBody("paused")
+	e.must(http.MethodPost, PathSetSubmissions, uidHost, a)
+	e.must(http.MethodPost, PathSetSubmissions, uidOwner, e.submissionsBody("open"))
+	before := v()
+	w := e.do(http.MethodPost, PathSetSubmissions, uidHost, a)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"stale"`) {
+		t.Fatalf("A's late pause: %d %s", w.Code, w.Body)
+	}
+	unchanged("set_submissions", before)
+	// An exact repeat of B's reopen, with its old revision, is a success.
+	e.must(http.MethodPost, PathSetSubmissions, uidOwner, strings.Replace(a, `"paused"`, `"open"`, 1))
+	unchanged("an exact repeat", before)
+	// Present, finish and a hide on air move the revision.
+	q1, q2 := e.approved("d1"), e.approved("d2")
+	for _, step := range []struct{ path, uid, q string }{
+		{PathPresentQuestion, uidHost, q1}, {PathFinishQuestion, uidHost, q1},
+		{PathPresentQuestion, uidHost, q2}, {PathHideQuestion, uidModerator, q2},
+	} {
+		old := e.submissionsBody("paused")
+		e.command(step.path, step.uid, step.q)
+		if w := e.do(http.MethodPost, PathSetSubmissions, uidHost, old); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"stale"`) {
+			t.Fatalf("pause from before %s: %d %s", step.path, w.Code, w.Body)
+		}
+	}
+	// approve after hide: the current status, nothing changes.
+	before = v()
+	if s := e.command(PathApproveQuestion, uidModerator, q2); s != dbo4askstage.QuestionHidden {
+		t.Fatalf("approve after hide: %s", s)
+	}
+	unchanged("approve after hide", before)
+	// reject after approve: the current status.
+	q3 := e.approved("d3")
+	before = v()
+	if s := e.command(PathRejectQuestion, uidModerator, q3); s != dbo4askstage.QuestionApproved {
+		t.Fatalf("reject after approve: %s", s)
+	}
+	unchanged("reject after approve", before)
+	// present after finish: refused, the finished question stays finished.
+	before = v()
+	if w := e.do(http.MethodPost, PathPresentQuestion, uidHost, e.questionBody(q1)); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"invalid_state"`) {
+		t.Fatalf("present after finish: %d %s", w.Code, w.Body)
+	}
+	unchanged("present after finish", before)
+	// finish after the next question went on air: a no-op, the next stays on air.
+	q4 := e.approved("d4")
+	e.command(PathPresentQuestion, uidHost, q3)
+	e.command(PathPresentQuestion, uidHost, q4) // finishes q3
+	before = v()
+	if s := e.command(PathFinishQuestion, uidHost, q3); s != dbo4askstage.QuestionFinished {
+		t.Fatalf("finish after present over: %s", s)
+	}
+	unchanged("finish after present over", before)
+	if cur := jsonField(t, e.must(http.MethodGet, e.path(PathLive), "", "").Body.Bytes(), "current"); cur != q4 {
+		t.Fatalf("the question on air is %s, want %s", cur, q4)
+	}
+	// hide after hide: a no-op.
+	before = v()
+	e.command(PathHideQuestion, uidModerator, q2)
+	unchanged("hide after hide", before)
+	// End after End: one-way, a no-op.
+	e.goLive()
+	end := `{"code":"` + e.code + `"}`
+	e.must(http.MethodPost, PathEndShow, uidHost, end)
+	before = v()
+	e.must(http.MethodPost, PathEndShow, uidOwner, end)
+	unchanged("end after end", before)
+}
+
+// failingBody fails while the body is read.
+type failingBody struct{}
+
+func (failingBody) Read([]byte) (int, error) { return 0, errors.New("connection reset") }
+
+// An empty JSON body, or a body that cannot be read, is a bad request.
+func TestBodiesEmptyOrUnreadable(t *testing.T) {
+	e := newEnv(t)
+	for name, body := range map[string]io.Reader{"empty": strings.NewReader(""), "a close bracket": strings.NewReader("}"), "unreadable": failingBody{}} {
+		r := httptest.NewRequest(http.MethodPost, RoutePrefix+PathEndShow, body)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer "+token(uidOwner))
+		w := httptest.NewRecorder()
+		e.api.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), "reset") {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+}
+
+const (
+	allowedOrigin = "http://localhost:4200"
+	foreignOrigin = "https://unknown.example"
+)
+
+// The public reads and every JSON not-found answer the same headers and
+// bytes whatever the request's Origin: none, a known one, a foreign one, and
+// the host's echo set before the handler (httphost.WrapWith) replaced.
+// Never an echo, never credentials.
+func TestPublicReadsSameForEveryOrigin(t *testing.T) {
+	e := newEnv(t)
+	e.populate()
+	e.noTick = true // the same moment, so the same asOf
+	paths := []string{e.path(PathLive), e.path("board/{code}/list/0"), e.path("board/{code}/page/0/0"), e.path("board/{code}/page/0/99"),
+		"board/zzzzzz/live", "board/" + e.code + "/list/x", "nope", "board//" + e.code + "/live", "board/./" + e.code + "/live",
+		"board/" + e.code + "/../" + e.code + "/live", "board/" + e.code + "/live/."}
+	for _, p := range paths {
+		var want string
+		for _, origin := range []string{"", allowedOrigin, foreignOrigin} {
+			r := httptest.NewRequest(http.MethodGet, RoutePrefix+p, nil)
+			w := httptest.NewRecorder()
+			if origin != "" {
+				r.Header.Set("Origin", origin)
+				w.Header().Set("Access-Control-Allow-Origin", origin) // the host's echo
+				w.Header().Set("Access-Control-Allow-Credentials", "true")
+			}
+			e.api.ServeHTTP(w, r)
+			got := fmt.Sprint(w.Code, w.Header(), w.Body.String())
+			if w.Header().Get("Access-Control-Allow-Origin") != "*" || w.Header().Get("Access-Control-Allow-Credentials") != "" ||
+				w.Code == http.StatusForbidden || w.Code == http.StatusMovedPermanently || w.Code == http.StatusTemporaryRedirect {
+				t.Fatalf("%s from %q: %s", p, origin, got)
+			}
+			if want == "" {
+				want = got
+			} else if got != want {
+				t.Fatalf("%s from %q:\n%s\nwant\n%s", p, origin, got, want)
+			}
+		}
+	}
+	// A path that is not clean is the JSON not-found, never a redirect.
+	for _, p := range []string{"board//" + e.code + "/live", "board/./" + e.code + "/live", "board/x/../" + e.code + "/live", "/" + PathSubmitQuestion} {
+		w := e.do(http.MethodGet, p, uidOwner, "")
+		if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), `"not_found"`) || w.Header().Get("Location") != "" {
+			t.Fatalf("%s: %d %v %s", p, w.Code, w.Header(), w.Body)
+		}
 	}
 }

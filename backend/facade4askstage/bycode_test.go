@@ -99,7 +99,7 @@ func TestByCode_TheStaffStepsByTheShowCode(t *testing.T) {
 	}
 
 	e.clock.tick()
-	c, err := f.SetSubmissionsByCode(ctx, uidOnly(hostUser), SetSubmissionsByCodeRequest{Code: show.Code, Submissions: dbo4askstage.SubmissionsPaused})
+	c, err := f.SetSubmissionsByCode(ctx, uidOnly(hostUser), SetSubmissionsByCodeRequest{Code: show.Code, Rev: e.rev(), Submissions: dbo4askstage.SubmissionsPaused})
 	if err != nil || c.Submissions != dbo4askstage.SubmissionsPaused {
 		t.Fatalf("pause = %+v, %v", c, err)
 	}
@@ -164,11 +164,11 @@ func TestByCode_RefusalOrder(t *testing.T) {
 		}
 		wantErr(t, run(viewer1, QuestionByCodeRequest{Code: "bad", QuestionID: valid}), ErrShowNotFound) // no read: the form is wrong
 	}
-	_, err := f.SetSubmissionsByCode(ctx, Caller{}, SetSubmissionsByCodeRequest{Code: "bad", Submissions: "open"})
+	_, err := f.SetSubmissionsByCode(ctx, Caller{}, SetSubmissionsByCodeRequest{Code: "bad", Rev: e.rev(), Submissions: "open"})
 	wantErr(t, err, ErrUnauthenticated)
 	_, err = f.SetSubmissionsByCode(ctx, viewer1, SetSubmissionsByCodeRequest{Code: "bad", Submissions: "later"})
 	wantErr(t, err, ErrBadRequest)
-	_, err = f.SetSubmissionsByCode(ctx, viewer1, SetSubmissionsByCodeRequest{Code: "bad", Submissions: "open"})
+	_, err = f.SetSubmissionsByCode(ctx, viewer1, SetSubmissionsByCodeRequest{Code: "bad", Rev: e.rev(), Submissions: "open"})
 	wantErr(t, err, ErrShowNotFound)
 	_, err = f.EndShowByCode(ctx, Caller{}, "bad")
 	wantErr(t, err, ErrUnauthenticated)
@@ -207,7 +207,7 @@ func TestByCode_RefusalOrder(t *testing.T) {
 	wantErr(t, err, errFault)
 	_, err = f.EndShowByCode(ctx, uidOnly(organiser), show.Code)
 	wantErr(t, err, errFault)
-	_, err = f.SetSubmissionsByCode(ctx, uidOnly(organiser), SetSubmissionsByCodeRequest{Code: show.Code, Submissions: "paused"})
+	_, err = f.SetSubmissionsByCode(ctx, uidOnly(organiser), SetSubmissionsByCodeRequest{Code: show.Code, Rev: e.rev(), Submissions: "paused"})
 	wantErr(t, err, errFault)
 	_, err = f.HostBoardByCode(ctx, uidOnly(organiser), show.Code)
 	wantErr(t, err, errFault)

@@ -68,6 +68,7 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrListFull}, apiError{http.StatusConflict, "list_full", "The list is full.", 0}},
 	{[]error{facade4askstage.ErrNotVotable}, apiError{http.StatusConflict, "not_votable", "This question is not open for votes.", 0}},
 	{[]error{facade4askstage.ErrCountNotDue}, apiError{http.StatusConflict, "count_not_due", "The count waits a minute after the show ends.", 0}},
+	{[]error{facade4askstage.ErrStale}, apiError{http.StatusConflict, "stale", "The show changed; check and try again.", 0}},
 	{[]error{facade4askstage.ErrInvalidState}, apiError{http.StatusConflict, "invalid_state", "Not possible in the question's or the show's current state.", 0}},
 	{[]error{errNoVerifier, errShutDown}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0}},
 }

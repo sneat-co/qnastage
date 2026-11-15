@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -41,17 +42,20 @@ const AsOfHeader = "X-Askstage-As-Of"
 
 func (a *API) routes() *http.ServeMux {
 	mux := http.NewServeMux()
-	get := func(path string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade), cache cachePolicy) {
-		mux.HandleFunc(RoutePrefix+path, a.route(http.MethodGet, h, cache))
+	public := func(path string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade)) {
+		mux.HandleFunc(RoutePrefix+path, a.route(http.MethodGet, h, publicNoStore, true))
+	}
+	get := func(path string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade)) {
+		mux.HandleFunc(RoutePrefix+path, a.route(http.MethodGet, h, perUser, false))
 	}
 	post := func(path string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade)) {
-		mux.HandleFunc(RoutePrefix+path, a.route(http.MethodPost, h, perUser))
+		mux.HandleFunc(RoutePrefix+path, a.route(http.MethodPost, h, perUser, false))
 	}
-	get(PathLive, a.live, publicNoStore)
-	get(PathList, a.list, publicNoStore)
-	get(PathPage, a.page, publicNoStore)
-	get(PathMyQuestions, a.myQuestions, perUser)
-	get(PathHostBoard, a.hostBoard, perUser)
+	public(PathLive, a.live)
+	public(PathList, a.list)
+	public(PathPage, a.page)
+	get(PathMyQuestions, a.myQuestions)
+	get(PathHostBoard, a.hostBoard)
 	post(PathSubmitQuestion, a.submitQuestion)
 	post(PathVote, a.vote)
 	post(PathWithdrawQuestion, a.questionCommand((*facade4askstage.Facade).RemoveOwnQuestionByCode))
@@ -62,16 +66,24 @@ func (a *API) routes() *http.ServeMux {
 	post(PathFinishQuestion, a.questionCommand((*facade4askstage.Facade).FinishQuestionByCode))
 	post(PathSetSubmissions, a.setSubmissions)
 	post(PathEndShow, a.endShow)
+	// Any other path: the JSON not-found, the same for every origin.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, r, errNoRoute, perUser)
+		anyOrigin(w)
+		writeError(w, r, errNoRoute, publicNoStore)
 	})
 	return mux
 }
 
-// route checks the method and gets the facade; errorCache is how the route's
-// early refusals are cached.
-func (a *API) route(method string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade), errorCache cachePolicy) http.HandlerFunc {
+// route sets the route's CORS answer (anyOrigin for a public read,
+// checkedOrigin for a signed-in route), checks the method and gets the
+// facade; errorCache is how the route's early refusals are cached.
+func (a *API) route(method string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade), errorCache cachePolicy, public bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if public {
+			anyOrigin(w)
+		} else if !checkedOrigin(w, r) {
+			return
+		}
 		if r.Method != method {
 			writeError(w, r, methodNotAllowed{allow: method}, errorCache)
 			return
@@ -216,6 +228,11 @@ func signedInPost[B, T any](w http.ResponseWriter, r *http.Request, step func(*h
 }
 
 // myQuestions is GET my_questions?code= (signed in): the caller's own list.
+// It is the one answer outside the staff board that carries waiting and
+// rejected questions, and only the caller's own (the author-only exception,
+// owner-approved): the person record of the verified user and nothing else,
+// so an author sees their own waiting text and statuses; it is private and
+// never stored by a cache (private, no-store).
 func (a *API) myQuestions(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	signedInGet(w, r, func(r *http.Request, c facade4askstage.Caller) (*facade4askstage.MyQuestionsAnswer, error) {
 		code := r.URL.Query().Get("code")
@@ -309,8 +326,13 @@ func (a *API) questionCommand(step questionStep) func(http.ResponseWriter, *http
 }
 
 // SetSubmissionsBody is POST set_submissions' body (T5 pause, reopen, close).
+// Rev is the controls revision the staff board showed (HostBoardAnswer.Rev);
+// it is required: a change from an older revision answers 409 "stale", so a
+// delayed repeat cannot undo a later decision. Asking for the current state
+// answers it, whatever rev.
 type SetSubmissionsBody struct {
 	Code        string `json:"code"`
+	Rev         *int   `json:"rev"`
 	Submissions string `json:"submissions"`
 	RequestID   string `json:"requestID,omitempty"`
 }
@@ -325,7 +347,10 @@ func (a *API) setSubmissions(w http.ResponseWriter, r *http.Request, f *facade4a
 		if err := checkRequestID(b.RequestID); err != nil {
 			return SubmissionsAnswer{}, err
 		}
-		controls, err := f.SetSubmissionsByCode(r.Context(), c, facade4askstage.SetSubmissionsByCodeRequest{Code: b.Code, Submissions: b.Submissions})
+		if b.Rev == nil {
+			return SubmissionsAnswer{}, fmt.Errorf("%w: rev is required", errBadBody)
+		}
+		controls, err := f.SetSubmissionsByCode(r.Context(), c, facade4askstage.SetSubmissionsByCodeRequest{Code: b.Code, Rev: *b.Rev, Submissions: b.Submissions})
 		if err != nil {
 			return SubmissionsAnswer{}, err
 		}

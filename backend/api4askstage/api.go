@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"path"
 	"sync"
 
 	"github.com/dal-go/dalgo/dal"
@@ -72,13 +73,41 @@ func (a *API) RegisterHttpRoutes(handle extension.HTTPHandleFunc) {
 	}
 }
 
-// ServeHTTP checks the origin (the host does too; the check is idempotent)
-// and dispatches by path.
+// ServeHTTP dispatches by path. A path that is not clean ("//", "/./",
+// "/../") answers the JSON not-found here, before the mux could answer it
+// with a redirect. The origin is each route's (route): the public reads
+// answer any origin, the signed-in routes check it.
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !httpserver.AccessControlAllowOrigin(w, r) {
+	if !cleanPath(r.URL.Path) {
+		anyOrigin(w)
+		writeError(w, r, errNoRoute, publicNoStore)
 		return
 	}
 	a.mux.ServeHTTP(w, r)
+}
+
+// cleanPath reports whether p is already in its clean form (path.Clean).
+func cleanPath(p string) bool {
+	return path.Clean(p) == p
+}
+
+// anyOrigin is the CORS answer of the public reads: they carry no
+// credentials, so any origin may read them, and the answer must not depend
+// on the request's Origin, or a shared cache would keep one origin's header
+// for everyone. The host's echo (httphost.WrapWith, set before the handler)
+// is replaced, never kept.
+func anyOrigin(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Access-Control-Allow-Origin", "*")
+	h.Del("Access-Control-Allow-Credentials")
+}
+
+// checkedOrigin is the CORS answer of the signed-in routes: the platform's
+// origin check and echo (a refused origin answers 403), and Vary: Origin so
+// no cache serves one origin's answer to another.
+func checkedOrigin(w http.ResponseWriter, r *http.Request) bool {
+	w.Header().Add("Vary", "Origin")
+	return httpserver.AccessControlAllowOrigin(w, r)
 }
 
 // getFacade returns the instance's facade, building it on first use. A

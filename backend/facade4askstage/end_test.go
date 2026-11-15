@@ -161,7 +161,7 @@ func TestEndShow_StepsAfterEnd(t *testing.T) {
 		"T4": func() error { _, err := e.f.RejectQuestion(ctx, modUser, qreq(waiting)); return err },
 		"T5": func() error { _, err := e.f.PresentQuestion(ctx, hostUser, qreq(ids[0])); return err },
 		"T5 pause": func() error {
-			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
+			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "paused"})
 			return err
 		},
 	} {

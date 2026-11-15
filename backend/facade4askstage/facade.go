@@ -43,6 +43,10 @@ var (
 	ErrListFull          = errors.New("askstage: list full")
 	ErrNotVotable        = errors.New("askstage: question is not open for votes")
 	ErrInvalidState      = errors.New("askstage: not allowed in the question's or show's state")
+	// ErrStale refuses a staff change made from an older view of the show's
+	// controls: the revision sent is no longer the stored one. The asker
+	// reads the board again and decides from what is now shown.
+	ErrStale = errors.New("askstage: the show changed since it was read")
 	// Deprecated: ErrOnlyApprovedHidden is no longer returned: T4b hides a
 	// question in any public state (approved 2026-11-15).
 	ErrOnlyApprovedHidden = errors.New("askstage: only an approved question can be hidden")
@@ -175,11 +179,20 @@ const (
 // authorize is the role check of Appendix B, done before the transaction
 // and again on each retry (recheck).
 // Space roles count only when the caller holds them in the show's Space.
+// With the SpaceRoles port wired, the port answers them on every check, the
+// retry's included (the port may keep a bounded cache), and a caller's own
+// SpaceRoles are not used; without it, the caller's are.
 func (f *Facade) authorize(ctx context.Context, show dal4askstage.ShowRef, c Caller, need staffLevel) error {
 	if c.UserID == "" {
 		return ErrUnauthenticated
 	}
 	spaceRoles := c.spaceRolesIn(show.SpaceID)
+	if f.spaceRoles != nil {
+		var err error
+		if spaceRoles, err = f.spaceRoles.SpaceRoles(ctx, c.UserID, show.SpaceID); err != nil {
+			return err
+		}
+	}
 	if slices.Contains(spaceRoles, SpaceRoleOwner) || slices.Contains(spaceRoles, SpaceRoleAdmin) {
 		return nil
 	}
@@ -291,6 +304,15 @@ func (s *staffCall) recheck() error {
 // admit applies the one-a-second limit to the call once.
 func (s *staffCall) admit(token string) error {
 	return s.f.admit(&s.admission, s.caller.UserID, token)
+}
+
+// actionToken names one action for the one-a-second limit: the operation,
+// the show and the parts that make it the same action (the question, the
+// target state). A token is never shared by two shows or two operations, so
+// a second action in another show, or another step on the same question, is
+// refused within the second; only the same call's retry passes.
+func actionToken(show dal4askstage.ShowRef, op string, parts ...string) string {
+	return strings.Join(append([]string{op, string(show.SpaceID), show.HappeningID}, parts...), "\x1f")
 }
 
 // admit applies the one-a-second limit once per call.

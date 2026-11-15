@@ -1,7 +1,8 @@
 {
   "status": 404,
   "headers": {
-    "Cache-Control": "private, no-store",
+    "Access-Control-Allow-Origin": "*",
+    "Cache-Control": "no-store",
     "Content-Type": "application/json"
   },
   "body": {

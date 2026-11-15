@@ -24,7 +24,7 @@ type recorded struct {
 }
 
 // contractHeaders are the headers the contract pins.
-var contractHeaders = []string{"Allow", "CDN-Cache-Control", "Cache-Control", "Content-Type", "ETag", "Retry-After", AsOfHeader}
+var contractHeaders = []string{"Access-Control-Allow-Credentials", "Access-Control-Allow-Origin", "Allow", "CDN-Cache-Control", "Cache-Control", "Content-Type", "ETag", "Retry-After", "Vary", AsOfHeader}
 
 // golden is a response as its contract file holds it.
 type golden struct {
@@ -90,7 +90,9 @@ func scenario(t *testing.T) []recorded {
 	rec("hide_question", e.must(http.MethodPost, PathHideQuestion, uidModerator, q(q1)))
 	q3 := e.submit(uidViewerA, "rq-a2", "Which camera do you use?")
 	rec("withdraw_question", e.must(http.MethodPost, PathWithdrawQuestion, uidViewerA, q(q3)))
-	rec("set_submissions", e.must(http.MethodPost, PathSetSubmissions, uidHost, `{"code":"`+e.code+`","submissions":"paused","requestID":"rq-s1"}`))
+	rev := e.boardRev()
+	rec("set_submissions", e.must(http.MethodPost, PathSetSubmissions, uidHost, `{"code":"`+e.code+`","rev":`+rev+`,"submissions":"paused","requestID":"rq-s1"}`))
+	rec("error_stale", e.do(http.MethodPost, PathSetSubmissions, uidOwner, `{"code":"`+e.code+`","rev":`+rev+`,"submissions":"open","requestID":"rq-s2"}`))
 	e.goLive()
 	rec("live_live", e.must(http.MethodGet, e.path(PathLive), "", ""))
 	rec("end_show", e.must(http.MethodPost, PathEndShow, uidOwner, `{"code":"`+e.code+`","requestID":"rq-e1"}`))

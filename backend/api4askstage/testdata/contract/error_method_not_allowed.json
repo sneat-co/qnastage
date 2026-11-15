@@ -1,6 +1,7 @@
 {
   "status": 405,
   "headers": {
+    "Access-Control-Allow-Origin": "*",
     "Allow": "GET",
     "Cache-Control": "no-store",
     "Content-Type": "application/json"

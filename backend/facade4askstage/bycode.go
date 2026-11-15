@@ -71,24 +71,6 @@ func signedIn(caller Caller) error {
 	return nil
 }
 
-// resolveFor resolves the code and fills the caller's roles in the show's
-// Space from the SpaceRoles port. With no port the caller keeps what it was
-// given (a host that passes the roles itself, or none: fail closed).
-func (f *Facade) resolveFor(ctx context.Context, caller Caller, code string) (dal4askstage.ShowRef, Caller, error) {
-	show, err := f.ResolveCode(ctx, code)
-	if err != nil {
-		return show, caller, err
-	}
-	if f.spaceRoles == nil {
-		return show, caller, nil
-	}
-	roles, err := f.spaceRoles.SpaceRoles(ctx, caller.UserID, show.SpaceID)
-	if err != nil {
-		return show, caller, err
-	}
-	return show, Caller{UserID: caller.UserID, SpaceID: show.SpaceID, SpaceRoles: roles}, nil
-}
-
 // questionStep runs one question step for the show a code names.
 func (f *Facade) questionStep(ctx context.Context, caller Caller, req QuestionByCodeRequest,
 	step func(context.Context, Caller, QuestionRequest) (*dbo4askstage.QuestionDbo, error)) (*dbo4askstage.QuestionDbo, error) {
@@ -98,7 +80,7 @@ func (f *Facade) questionStep(ctx context.Context, caller Caller, req QuestionBy
 	if err := checkQuestionID(req.QuestionID); err != nil {
 		return nil, err
 	}
-	show, caller, err := f.resolveFor(ctx, caller, req.Code)
+	show, err := f.ResolveCode(ctx, req.Code)
 	if err != nil {
 		return nil, err
 	}
@@ -131,16 +113,19 @@ func (f *Facade) FinishQuestionByCode(ctx context.Context, caller Caller, req Qu
 }
 
 // RemoveOwnQuestionByCode is T4c (the author withdraws or removes their own
-// question) for the show a code names. It needs no Space role; the author
-// check stays inside the step's transaction.
+// question) for the show a code names. It needs no Space role and reads
+// none (a failing roles port never blocks an author): the author check stays
+// inside the step's transaction.
 func (f *Facade) RemoveOwnQuestionByCode(ctx context.Context, caller Caller, req QuestionByCodeRequest) (*dbo4askstage.QuestionDbo, error) {
 	return f.questionStep(ctx, caller, req, f.RemoveOwnQuestion)
 }
 
 // SetSubmissionsByCodeRequest asks T5 pause, reopen or close for the show a
-// code names.
+// code names, from the controls revision the asker saw
+// (SetSubmissionsRequest.Rev, HostBoardAnswer.Rev).
 type SetSubmissionsByCodeRequest struct {
 	Code        string
+	Rev         int
 	Submissions string
 }
 
@@ -150,16 +135,14 @@ func (f *Facade) SetSubmissionsByCode(ctx context.Context, caller Caller, req Se
 	if err := signedIn(caller); err != nil {
 		return nil, err
 	}
-	switch req.Submissions {
-	case dbo4askstage.SubmissionsOpen, dbo4askstage.SubmissionsPaused, dbo4askstage.SubmissionsClosed:
-	default:
-		return nil, fmt.Errorf("%w: submissions can be open, paused or closed", ErrBadRequest)
+	if err := checkSubmissionsChange(req.Rev, req.Submissions); err != nil {
+		return nil, err
 	}
-	show, caller, err := f.resolveFor(ctx, caller, req.Code)
+	show, err := f.ResolveCode(ctx, req.Code)
 	if err != nil {
 		return nil, err
 	}
-	return f.SetSubmissions(ctx, caller, SetSubmissionsRequest{Show: show, Submissions: req.Submissions})
+	return f.SetSubmissions(ctx, caller, SetSubmissionsRequest{Show: show, Rev: req.Rev, Submissions: req.Submissions})
 }
 
 // EndShowByCode is T7 for the show a code names. It answers the show's public
@@ -169,7 +152,7 @@ func (f *Facade) EndShowByCode(ctx context.Context, caller Caller, code string) 
 	if err := signedIn(caller); err != nil {
 		return "", err
 	}
-	show, caller, err := f.resolveFor(ctx, caller, code)
+	show, err := f.ResolveCode(ctx, code)
 	if err != nil {
 		return "", err
 	}
@@ -218,16 +201,20 @@ type WaitingQuestion struct {
 // moment, the caller's staff role and the waiting queue.
 type HostBoardAnswer struct {
 	Labels
-	Header      LiveHeader        `json:"header"`
-	Role        string            `json:"role"`
-	State       string            `json:"state"`
-	Submissions string            `json:"submissions"`
-	Current     string            `json:"current,omitempty"`
-	Mode        string            `json:"mode"`
-	StampID     string            `json:"stampID"`
-	Queue       []WaitingQuestion `json:"queue"`
-	QueueMore   bool              `json:"queueMore,omitempty"`
-	AsOf        time.Time         `json:"asOf"`
+	Header      LiveHeader `json:"header"`
+	Role        string     `json:"role"`
+	State       string     `json:"state"`
+	Submissions string     `json:"submissions"`
+	Current     string     `json:"current,omitempty"`
+	Mode        string     `json:"mode"`
+	StampID     string     `json:"stampID"`
+	// Rev is the controls revision (controls.rev), for set_submissions to
+	// send back. It is not public (Appendix P): it appears here, on the
+	// staff-only, never cached board, and in no other answer.
+	Rev       int               `json:"rev"`
+	Queue     []WaitingQuestion `json:"queue"`
+	QueueMore bool              `json:"queueMore,omitempty"`
+	AsOf      time.Time         `json:"asOf"`
 }
 
 // staffLevelOf answers the caller's staff level on the show: host (an
@@ -259,7 +246,7 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	if err := signedIn(caller); err != nil {
 		return nil, err
 	}
-	show, caller, err := f.resolveFor(ctx, caller, code)
+	show, err := f.ResolveCode(ctx, code)
 	if err != nil {
 		return nil, err
 	}
@@ -271,7 +258,7 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	if level > levelModerator {
 		answer.Role = StaffRoleHost
 	}
-	s, b, o := new(dbo4askstage.ShowDbo), new(dbo4askstage.StampDbo), new(dbo4askstage.OpenDbo)
+	s, b, o, c := new(dbo4askstage.ShowDbo), new(dbo4askstage.StampDbo), new(dbo4askstage.OpenDbo), new(dbo4askstage.ControlsDbo)
 	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		answer.AsOf = f.clock()
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
@@ -281,6 +268,9 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 			return err
 		}
 		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o)); err != nil {
+			return err
+		}
+		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewControlsKey(show), c)); err != nil {
 			return err
 		}
 		query := dal.NewQueryBuilder(dal.From(dal4askstage.NewQuestionsRef(show))).
@@ -307,6 +297,7 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 		answer.Queue, answer.QueueMore = answer.Queue[:HostBoardQueueMax], true
 	}
 	answer.Labels = labelsOf(o)
+	answer.Rev = c.Rev
 	answer.Header.Code = s.Code
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(o.Current), b.Mode, s.StampID
 	if f.happenings != nil {

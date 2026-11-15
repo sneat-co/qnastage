@@ -3,6 +3,7 @@ package facade4askstage
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
@@ -84,7 +85,7 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 				c.Current = nil
 			}
 		}
-		if err := call.admit(fmt.Sprintf("t5:%t:%s", present, req.QuestionID)); err != nil {
+		if err := call.admit(actionToken(req.Show, "t5", strconv.FormatBool(present), req.QuestionID)); err != nil {
 			return err
 		}
 		now := f.clock()
@@ -126,25 +127,47 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 	return result, nil
 }
 
-// SetSubmissionsRequest asks T5 pause, reopen (open) or close.
+// SetSubmissionsRequest asks T5 pause, reopen (open) or close. Rev is the
+// controls revision the asker saw (the staff board's rev): a change applies
+// only while the stored revision is still Rev, so a delayed repeat cannot
+// undo a later decision of another host (A opens, its answer is lost, B
+// pauses, A's repeat would open again: B's pause moved the revision). Open
+// and paused alternate, so the state alone cannot tell this apart (ABA).
 type SetSubmissionsRequest struct {
 	Show        dal4askstage.ShowRef
+	Rev         int
 	Submissions string
+}
+
+// checkSubmissionsChange checks a change's form: to open, paused or closed,
+// from a revision that is not negative.
+func checkSubmissionsChange(rev int, to string) error {
+	switch to {
+	case dbo4askstage.SubmissionsOpen, dbo4askstage.SubmissionsPaused, dbo4askstage.SubmissionsClosed:
+	default:
+		return fmt.Errorf("%w: submissions can be open, paused or closed", ErrBadRequest)
+	}
+	if rev < 0 {
+		return fmt.Errorf("%w: rev is the controls revision seen", ErrBadRequest)
+	}
+	return nil
 }
 
 // SetSubmissions is T5 pause, reopen and close (roles: host or organiser).
 // Submissions go open and paused any number of times; closed is final
 // (approved 2026-11-15). Paused and closed stop submissions only; voting
 // stays open until End. A change bumps, reopen exactly like pause, and the
-// stamp gets submissions; asking for the current state writes nothing.
+// stamp gets submissions. Asking for the current state writes nothing and
+// answers it, whatever Rev (an exact repeat). Otherwise a stored revision
+// other than Rev refuses the change (ErrStale), and a closed show refuses it
+// (ErrInvalidState). The revision moves with every change of the controls:
+// submissions, present, finish, hide on air (Appendix T).
 func (f *Facade) SetSubmissions(ctx context.Context, caller Caller, req SetSubmissionsRequest) (*dbo4askstage.ControlsDbo, error) {
 	if err := validateShow(req.Show); err != nil {
 		return nil, err
 	}
-	switch req.Submissions {
-	case dbo4askstage.SubmissionsOpen, dbo4askstage.SubmissionsPaused, dbo4askstage.SubmissionsClosed:
-	default:
-		return nil, fmt.Errorf("%w: submissions can be open, paused or closed", ErrBadRequest)
+	if err := checkSubmissionsChange(req.Rev, req.Submissions); err != nil {
+		return nil, err
 	}
 	call, err := f.newStaffCall(ctx, req.Show, caller, levelHost)
 	if err != nil {
@@ -170,7 +193,10 @@ func (f *Facade) SetSubmissions(ctx context.Context, caller Caller, req SetSubmi
 		if c.Submissions == dbo4askstage.SubmissionsClosed {
 			return ErrInvalidState
 		}
-		if err := call.admit("submissions:" + req.Submissions); err != nil {
+		if c.Rev != req.Rev {
+			return ErrStale
+		}
+		if err := call.admit(actionToken(req.Show, "submissions", req.Submissions)); err != nil {
 			return err
 		}
 		c.Submissions = req.Submissions

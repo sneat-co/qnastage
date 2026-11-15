@@ -79,7 +79,7 @@ func (f *Facade) SubmitQuestion(ctx context.Context, caller Caller, req SubmitQu
 		if err != nil || retry {
 			return err
 		}
-		if err := f.admit(&adm, caller.UserID, "submit:"+result.ID); err != nil {
+		if err := f.admit(&adm, caller.UserID, actionToken(req.Show, "submit", result.ID)); err != nil {
 			return err
 		}
 		controls := new(dbo4askstage.ControlsDbo)

@@ -49,7 +49,7 @@ All under `/v0/`. "Code" is the 6-character show code (Sheet D).
 | POST | `askstage/submit_question` | yes | `SubmitQuestionByCode` | `private, no-store` |
 | POST | `askstage/vote` | yes | `VoteByCode` | `private, no-store` |
 | POST | `askstage/withdraw_question` | yes | `RemoveOwnQuestionByCode` (new wrapper) | `private, no-store` |
-| GET | `askstage/my_questions?code=` | yes | `MyQuestionsByCode` | `private, no-store` |
+| GET | `askstage/my_questions?code=` | yes | `MyQuestionsByCode` | `private, no-store` (the author-only exception, below) |
 | GET | `askstage/host/{code}/board` | moderator+ | `HostBoardByCode` (new read) | `private, no-store` |
 | POST | `askstage/approve_question` | moderator+ | `ApproveQuestionByCode` (T3) | `private, no-store` |
 | POST | `askstage/reject_question` | moderator+ | `RejectQuestionByCode` (T4) | `private, no-store` |
@@ -63,13 +63,23 @@ Where the sheet says it: S4 and "Who caches what" (list and pages 60 s at Cloudf
 `no-store`; "not yet" not kept; `live` kept by Cloudflare for its state's period, `max-age=0` for
 browsers; the "not modified" tag computed without `asOf`, `asOf` in a header); "By show state"
 (unknown code: 404 kept 60 s). Cloudflare's own cache follows `CDN-Cache-Control` and leaves
-`Cache-Control` to the browser; the Worker (`sneat-sites:infra/sneat-api-proxy/worker.js`) does not
+`Cache-Control` to the browser. **CORS on the public reads** (`live`, `list`, `page`, their
+404s and every other JSON 404): they carry no credentials, so they always answer
+`Access-Control-Allow-Origin: *` and never echo the request's `Origin` (an echo without
+`Vary: Origin` would let a shared cache keep one origin's header for everyone) and never send
+`Access-Control-Allow-Credentials`: the same headers and bytes with no Origin, an allowed one or a
+foreign one. The signed-in routes keep the platform's origin check and echo, with `Vary: Origin`;
+they are `private, no-store`. A path that is not clean (`//`, `/./`, `/../`) answers the JSON 404,
+never the mux's redirect. The Worker (`sneat-sites:infra/sneat-api-proxy/worker.js`) does not
 cache these routes yet (a later Worker change, not this slice). Every error other than the
 not-found of an unknown code is `no-store`.
 
-**Bodies** (strict JSON, unknown fields refused, one value, at most 6 KiB):
+**Bodies** (strict JSON: sent as `application/json`, one object (not `null`, an array or a
+value), no top-level key twice (fields match regardless of case, so `code` and `Code` are the same key),
+unknown fields refused, nothing after it, at most 6 KiB; any other form 400 `bad_request`):
 - question commands: `{code, questionID, requestID?}` → `{status}`;
-- `set_submissions`: `{code, submissions, requestID?}` → `{submissions}`;
+- `set_submissions`: `{code, rev, submissions, requestID?}` → `{submissions}`; `rev` is required
+  (missing or negative: 400), the controls revision the staff board showed;
 - `end_show`: `{code, requestID?}` → `{state}` (`ending` until the count, then `ended`);
 - `submit_question`: `{code, requestID, text, displayName}` → `{id}`;
 - `vote`: `{code, questionID, requestID?}` → `{voted: true}`;
@@ -81,6 +91,29 @@ is read in full (413). The facade's by-code wrappers check the code's form, the 
 (`q_` + 18 base62), the request ID (1 to 128 bytes) and the question text and name **before any
 read**.
 
+**The author-only exception (`my_questions`).** Waiting and rejected questions are not public, and
+outside the staff board only `my_questions` answers them: the verified caller's own, read from
+their own person record and nothing else, so an author sees their own waiting text and the status
+of each of their questions (owner-approved). It is per person and never kept by any cache
+(`private, no-store`); no other person's question can reach it.
+
+**Delayed repeats after another staff decision** (review of 2026-11-15, Major 3). A command that
+arrives late, after its answer was lost and another member of staff decided, must not undo that
+decision:
+
+| Command | Why a late repeat cannot undo a later decision | Test (`TestDelayedReplays`) |
+|---|---|---|
+| `set_submissions` | open and paused alternate, so the state alone cannot tell a repeat (A opens, B pauses, A's repeat sees "paused" again: ABA). The body carries `rev`, the controls revision the staff board showed; the change applies only while the stored revision is still `rev`, else 409 `stale`; asking for the current state answers it whatever `rev` (an exact repeat). The revision moves with every change of the controls: submissions, present, finish, hide on air. | A/B/A refused `stale`; exact repeat ok; present, finish, hide on air each make an older `rev` stale |
+| approve, reject | only from waiting; afterwards the current status, no write | approve after hide answers `hidden`; reject after approve answers `approved`; `v` unchanged |
+| hide | one-way (hidden never returns) | hide after hide: no change |
+| present | a finished question never goes on air again (409 `invalid_state`) | present after finish: refused, `v` unchanged |
+| finish | a finished question stays finished; the question now on air is untouched | finish after present-over answers `finished`, the next question stays on air |
+| end_show | one-way | End after End: no change |
+
+**Coordinator's ruling (2026-11-15): `controls.rev` appears only in `HostBoardAnswer`** (the staff
+board, staff-only, `private, no-store`), as `rev`; the sheet's "Not public" stands for every public
+answer and every other answer, and a scan test checks that no other answer carries it.
+
 **`requestID` on the staff commands, the vote and the withdrawal** is accepted (the host contract
 sends it) and checked for length, but the steps' idempotency comes from their state: a staff
 command on a question no longer in the step's status answers its status without writing (T3, T4),
@@ -91,22 +124,31 @@ the same withdrawal within one second answers 429; after it, the same body.
 ## 3. New facade code (no storage change)
 
 - **Space roles port.** `Options.SpaceRoles` answers the caller's roles in a Space (the user
-  record's copy, Appendix B). The by-code staff wrappers ask it for the resolved show's Space; with
-  no port the caller has no Space roles (fail closed: no organiser, no moderator).
+  record's copy, Appendix B). The role check asks it for the show's Space on every check: before
+  the transaction and again on each retry, like the participant roles, so an owner demoted or a
+  moderator who stops being a contributor between two attempts is refused on the retry (the port
+  may keep a bounded cache, the sheet's 30 s). With the port, a caller's own Space roles are not
+  used; with no port the caller has none (fail closed: no organiser, no moderator). The
+  withdrawal reads no role at all: a failing roles port never blocks an author.
+- **The one-a-second limit names the action** (review Major 4): every limiter token is the
+  operation, the show (Space and happening) and the action's parts (the question, the target
+  state), so a second action in another show, or another operation on the same question,
+  within the second is refused, and only the same call's retry passes (per attempt admission, as
+  before).
 - **By-code wrappers**: `ApproveQuestionByCode`, `RejectQuestionByCode`, `HideQuestionByCode`,
   `PresentQuestionByCode`, `FinishQuestionByCode`, `SetSubmissionsByCode`, `EndShowByCode`,
   `RemoveOwnQuestionByCode`: sign-in, then the request's form, then the code (`ResolveCode`, the 60 s
-  memory), then the Space roles, then the existing step unchanged (its role check before and on
+  memory), then the existing step unchanged (its role check before and on
   every attempt, its limit, its retry answer).
 - **`HostBoardByCode`** (the host contract's board): sign-in, code, Space roles, the staff level
   (host or organiser answer `host`, a moderator `moderator`, anyone else `ErrForbidden`); one
-  read-only transaction reads S, the stamp, O and the waiting queue (`status` = pending, ordered by
+  read-only transaction reads S, the stamp, O, the controls (for `rev`) and the waiting queue (`status` = pending, ordered by
   `submittedAt`, 51 read to tell "more than 50"); the header's title and start through the
   Happenings port, outside the transaction, as T6. It answers `{v, removedAt, header, role, state,
-  submissions, current?, mode, stampID, queue[{id, text, name, submittedAt}], queueMore?, asOf}`:
+  submissions, current?, mode, stampID, rev, queue[{id, text, name, submittedAt}], queueMore?, asOf}`:
   labels from O, state and submissions from the stamp (the public form, so `ending` after End),
   current from O. No account ID. Allowed after End (hide still works then). Cost per poll:
-  3 + min(51, waiting) reads plus the role reads; at the host page's 5 s that is about 650 reads a
+  4 + min(51, waiting) reads plus the role reads; at the host page's 5 s that is about 650 reads a
   minute per open staff page at a full queue ($0.0004 a minute).
 
 The query uses the sheet's approved index (Appendix A, Indexes: questions `status` +
@@ -134,6 +176,7 @@ never an ID). Checked in this order (`errors.Is`):
 | `ErrListFull` | 409 | `list_full` | |
 | `ErrNotVotable` | 409 | `not_votable` | |
 | `ErrCountNotDue` | 409 | `count_not_due` | |
+| `ErrStale` (set_submissions from an older `rev`) | 409 | `stale` ("The show changed; check and try again.") | |
 | `ErrInvalidState` (the deprecated `ErrOnlyApprovedHidden` and `ErrAnotherOnAir` are never returned, so not listed) | 409 | `invalid_state` | |
 | anything else (a storage failure, a port failure) | 503 | `unavailable` | |
 
@@ -154,7 +197,18 @@ learns nothing about a code; a signed-in non-member gets 403 for a show whose co
   a fake that maps bearer tokens to user IDs.
 - The auth matrix: anonymous, signed-in non-member, Space member (contributor, no show role),
   moderator (contributor + show moderator), host (show host), owner (Space owner) × every route,
-  each on a fresh database.
+  each on a fresh database populated with another author's waiting, rejected, hidden and approved
+  questions; every cell's body and headers are scanned: no rejected or hidden text, no rejected
+  question ID, no internal ID in any cell; waiting text and IDs and `rev` only on the staff board,
+  to staff.
+- Delayed repeats after another staff decision (the table in section 2); Space roles re-read on a
+  retry (owner demoted, moderator no longer a contributor); limiter tokens per show and operation;
+  a withdrawal with a failing roles port.
+- CORS: the public reads and every JSON 404 the same headers and bytes for no Origin, a known one
+  and a foreign one (the host's echo replaced); signed-in routes echo a known origin with
+  `Vary: Origin` and refuse a foreign one; paths with `//`, `/./`, `/../` the JSON 404.
+- Strict bodies: content type, a key twice (also in another case), `null`, arrays and values,
+  nested values, cut and unreadable bodies.
 - Replay: every command twice, byte-identical bodies (the withdrawal after a second).
 - Oversized body (413), unknown field, trailing data, malformed JSON, empty body (400), wrong
   method (405), unknown path (404), bad `V`/`k` (404).
@@ -177,6 +231,21 @@ learns nothing about a code; a signed-in non-member gets 403 for a show whose co
   Built as the sheet says; retired codes (tombstoned claims) answer not-found.
 
 ## Not built (named so they are not lost)
+
+**The cancel step (T16) must close submissions and retire the code.** It is not built in this
+slice, and the staff and submit steps rely on it: once a show is cancelled they must find
+submissions closed (no submit, no change of submissions) and its code retired, so the by-code
+routes answer the same not-found as for any unknown code after the 60 s memory.
+
+**Host wiring needed for CORS on the public reads.** The handler sets `Access-Control-Allow-Origin:
+*` itself and wins over the echo the host's `WrapWith` sets before it (sneat-go-host v0.7.1,
+`httphost/wrap.go`: `allowedOrigin` then `Set("Access-Control-Allow-Origin", origin)`). But
+`WrapWith` answers a foreign `Origin` with its own plain-text 403 before the handler runs, so
+"identical for a foreign Origin" holds only once the wiring does one of: register
+`/v0/askstage/board/*` without `WrapWith`'s origin check, or have the Worker drop `Origin` on the
+origin fetch of `/v0/askstage/board/*` (they carry no credentials). The host's httprouter
+redirects only when no route matches; the catch-all always matches, so path cleaning is the
+handler's (done).
 
 T6's build periods per instance and its 60 s fallback; the per-visitor lookup limits (60 a minute,
 20 unknown codes an hour: they need the visitor's address, which needs an origin-proven header like

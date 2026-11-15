@@ -1,13 +1,16 @@
 package api4askstage
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/sneat-go-core/apicore"
@@ -59,27 +62,73 @@ func writeJSON(w http.ResponseWriter, status int, cache cachePolicy, body any) {
 }
 
 // decodeBody reads one JSON object of the route's fields: at most
-// MaxBodyBytes, no unknown field, nothing after it.
+// MaxBodyBytes, sent as application/json, an object (not null, an array or
+// a value), no key twice (keys match fields regardless of case, so "code"
+// and "Code" are the same key), no unknown field, nothing after it.
 func decodeBody(w http.ResponseWriter, r *http.Request, into any) error {
 	if r.ContentLength > MaxBodyBytes {
 		return errBodyTooLarge
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
-	dec.DisallowUnknownFields()
-	err := dec.Decode(into)
-	if err == nil {
-		if _, err = dec.Token(); err == io.EOF {
-			return nil
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
+		return fmt.Errorf("%w: the body must be sent as application/json", errBadBody)
+	}
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return errBodyTooLarge
 		}
+		return fmt.Errorf("%w: %v", errBadBody, err)
+	}
+	if err := oneObject(b); err != nil {
+		return fmt.Errorf("%w: %v", errBadBody, err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(into); err != nil {
+		return fmt.Errorf("%w: %v", errBadBody, err)
+	}
+	return nil
+}
+
+// oneObject checks that b is exactly one JSON object, no top-level key
+// twice (regardless of case, as fields match), and nothing after it. A
+// member's value is skipped whole: no route's field takes an object or an
+// array, so the decoder refuses any nested value.
+func oneObject(b []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	if tok != json.Delim('{') {
+		return errors.New("the body is not an object")
+	}
+	keys := map[string]bool{}
+	for dec.More() {
+		if tok, err = dec.Token(); err != nil {
+			return err
+		}
+		key := strings.ToLower(tok.(string))
+		if keys[key] {
+			return fmt.Errorf("the key %q is given twice", tok)
+		}
+		keys[key] = true
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return err
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); err != io.EOF {
 		if err == nil {
 			err = errors.New("data after the object")
 		}
+		return err
 	}
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		return errBodyTooLarge
-	}
-	return fmt.Errorf("%w: %v", errBadBody, err)
+	return nil
 }
 
 // signedInOptions has VerifyRequest check the origin and the token only; the

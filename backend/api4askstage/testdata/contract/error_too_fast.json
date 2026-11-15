@@ -3,7 +3,8 @@
   "headers": {
     "Cache-Control": "private, no-store",
     "Content-Type": "application/json",
-    "Retry-After": "1"
+    "Retry-After": "1",
+    "Vary": "Origin"
   },
   "body": {
     "error": {

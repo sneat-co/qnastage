@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
@@ -22,9 +24,25 @@ func (e *env) finish(c Caller, q string) error {
 	return err
 }
 
+// revOf is the stored controls revision of testShow, read through f's own
+// database.
+func revOf(f *Facade) int {
+	c := new(dbo4askstage.ControlsDbo)
+	_ = f.db.RunReadonlyTransaction(context.Background(), func(ctx context.Context, tx dal.ReadTransaction) error {
+		return tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewControlsKey(testShow), c))
+	})
+	return c.Rev
+}
+
+// rev is the stored controls revision: the one a staff board shows now.
+func (e *env) rev() int {
+	e.t.Helper()
+	return e.controls().Rev
+}
+
 func (e *env) submissions(c Caller, state string) error {
 	e.clock.tick()
-	_, err := e.f.SetSubmissions(context.Background(), c, SetSubmissionsRequest{Show: testShow, Submissions: state})
+	_, err := e.f.SetSubmissions(context.Background(), c, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: state})
 	return err
 }
 
@@ -195,7 +213,7 @@ func TestSetSubmissions(t *testing.T) {
 	wantErr(t, e.submissions(hostUser, "paused"), ErrInvalidState)
 	wantErr(t, e.submissions(hostUser, "later"), ErrBadRequest)
 	wantErr(t, e.submissions(modUser, "paused"), ErrForbidden)
-	_, err := e.f.SetSubmissions(context.Background(), hostUser, SetSubmissionsRequest{Submissions: "paused"})
+	_, err := e.f.SetSubmissions(context.Background(), hostUser, SetSubmissionsRequest{Rev: e.rev(), Submissions: "paused"})
 	wantErr(t, err, ErrBadRequest)
 	e.endShow()
 	wantErr(t, e.submissions(hostUser, "paused"), ErrShowEnded)
@@ -209,7 +227,7 @@ func TestSetSubmissions_OneASecond(t *testing.T) {
 	if err := e.submissions(hostUser, "paused"); err != nil {
 		t.Fatal(err)
 	}
-	_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
+	_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "closed"})
 	wantErr(t, err, ErrTooFast)
 	if err := e.present(hostUser, ids[0]); err != nil {
 		t.Fatal(err)
@@ -231,11 +249,11 @@ func TestHostCommands_EveryStorageFault(t *testing.T) {
 	everyFault(t, approved, func(e *env, f *Facade) error { _, err := f.PresentQuestion(ctx, hostUser, qreq(ids[0])); return err })
 	everyFault(t, presenting, func(e *env, f *Facade) error { _, err := f.FinishQuestion(ctx, hostUser, qreq(ids[0])); return err })
 	everyFault(t, approved, func(e *env, f *Facade) error {
-		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
+		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "paused"})
 		return err
 	})
 	everyFault(t, approved, func(e *env, f *Facade) error {
-		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
+		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "closed"})
 		return err
 	})
 	paused := func(e *env) {
@@ -245,7 +263,7 @@ func TestHostCommands_EveryStorageFault(t *testing.T) {
 		}
 	}
 	everyFault(t, paused, func(e *env, f *Facade) error {
-		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "open"})
+		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "open"})
 		return err
 	})
 	twoOneOnAir := func(e *env) {

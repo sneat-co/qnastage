@@ -1,11 +1,12 @@
 {
   "status": 200,
   "headers": {
+    "Access-Control-Allow-Origin": "*",
     "CDN-Cache-Control": "public, max-age=5",
     "Cache-Control": "public, max-age=0",
     "Content-Type": "application/json",
     "ETag": "\"1134aa1b4360393139eff0408b620342\"",
-    "X-Askstage-As-Of": "2026-11-20T18:00:30.3Z"
+    "X-Askstage-As-Of": "2026-11-20T18:00:32.5Z"
   },
   "body": {
     "v": 6,
@@ -22,7 +23,7 @@
     "counts": {
       "q_VqmjO3vi33geUwA08c": 1
     },
-    "asOf": "2026-11-20T18:00:30.3Z",
+    "asOf": "2026-11-20T18:00:32.5Z",
     "pollSeconds": 5
   }
 }
