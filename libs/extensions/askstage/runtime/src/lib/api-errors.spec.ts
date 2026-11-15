@@ -41,6 +41,14 @@ describe('N2: refusals are translated by code', () => {
     }
   });
 
+  it('knows the publish refusals (slice 7)', () => {
+    const text = (code: string) =>
+      errorText(httpError(409, { error: { code } }), 'F');
+    expect(text('video_not_available')).toContain('video shows');
+    expect(text('start_passed')).toContain('later time');
+    expect(text('no_calendar_entry')).toContain('no date');
+  });
+
   it('limit_reached says which limit', () => {
     const lim = (limit?: string) =>
       errorText(

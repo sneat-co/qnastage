@@ -35,25 +35,27 @@ type ShowDbo struct {
 	Kind string `json:"kind" firestore:"kind"`
 	// Title and Description (the agenda) live on the show (M-4): at most 100
 	// and 5,000 bytes.
-	Title              string       `json:"title" firestore:"title"`
-	Description        string       `json:"description" firestore:"description"`
-	Channel            *ShowChannel `json:"channel" firestore:"channel"`
-	Level              *ShowLevel   `json:"level" firestore:"level"`
-	Terms              *ShowTerms   `json:"terms" firestore:"terms"`
-	Settings           ShowSettings `json:"settings" firestore:"settings"`
-	State              string       `json:"state" firestore:"state"`
-	Outcome            *string      `json:"outcome" firestore:"outcome"`
-	Charge             *ShowCharge  `json:"charge" firestore:"charge"`
-	Refund             *ShowRefund  `json:"refund" firestore:"refund"`
-	Moves              ShowMoves    `json:"moves" firestore:"moves"`
-	Room               *string      `json:"room" firestore:"room"`
-	Stream             *ShowStream  `json:"stream" firestore:"stream"`
-	CallInsAired       int          `json:"callInsAired" firestore:"callInsAired"`
-	Code               string       `json:"code" firestore:"code"`
-	StampID            string       `json:"stampID" firestore:"stampID"`
-	SweepAt            *time.Time   `json:"sweepAt" firestore:"sweepAt"`
-	HappeningCheckedAt *time.Time   `json:"happeningCheckedAt" firestore:"happeningCheckedAt"`
-	Usage              *ShowUsage   `json:"usage" firestore:"usage"`
+	Title        string       `json:"title" firestore:"title"`
+	Description  string       `json:"description" firestore:"description"`
+	Channel      *ShowChannel `json:"channel" firestore:"channel"`
+	Level        *ShowLevel   `json:"level" firestore:"level"`
+	Terms        *ShowTerms   `json:"terms" firestore:"terms"`
+	Settings     ShowSettings `json:"settings" firestore:"settings"`
+	State        string       `json:"state" firestore:"state"`
+	Outcome      *string      `json:"outcome" firestore:"outcome"`
+	Charge       *ShowCharge  `json:"charge" firestore:"charge"`
+	Refund       *ShowRefund  `json:"refund" firestore:"refund"`
+	Moves        ShowMoves    `json:"moves" firestore:"moves"`
+	Room         *string      `json:"room" firestore:"room"`
+	Stream       *ShowStream  `json:"stream" firestore:"stream"`
+	CallInsAired int          `json:"callInsAired" firestore:"callInsAired"`
+	// PublishedAt is set by Publish (Sheet 1c, P2); null while planning.
+	PublishedAt        *time.Time `json:"publishedAt" firestore:"publishedAt"`
+	Code               string     `json:"code" firestore:"code"`
+	StampID            string     `json:"stampID" firestore:"stampID"`
+	SweepAt            *time.Time `json:"sweepAt" firestore:"sweepAt"`
+	HappeningCheckedAt *time.Time `json:"happeningCheckedAt" firestore:"happeningCheckedAt"`
+	Usage              *ShowUsage `json:"usage" firestore:"usage"`
 	// EndedAt is written by T7 ("S (state ended, endedAt)") and indexed with
 	// kind and state for Sheet E's count; the JSON example does not show it.
 	EndedAt   *time.Time `json:"endedAt" firestore:"endedAt"`
@@ -83,16 +85,37 @@ type ShowChannel struct {
 	Handle   string `json:"handle" firestore:"handle"`
 }
 
-// ShowLevel is the show record's "level" (the price level, L23).
+// Show levels (Sheet 1c, P1, approved 2026-11-15): a free text show, or a
+// paid video show (its Publish is not built: "Paid video shows are not
+// available yet").
+const (
+	LevelText  = "text"
+	LevelVideo = "video"
+)
+
+// ShowLevel is the show record's "level": its kind (Sheet 1c, P1), set at
+// create, changed freely while planning and fixed at Publish, and the price
+// level of a paid show (revision 14, L23), which no step writes yet, so it is
+// left out of the stored record while unset.
 type ShowLevel struct {
-	PriceMinor  int64      `json:"priceMinor" firestore:"priceMinor"`
-	Currency    string     `json:"currency" firestore:"currency"`
-	Band        string     `json:"band" firestore:"band"`
-	Source      string     `json:"source" firestore:"source"`
-	Subscribers int64      `json:"subscribers" firestore:"subscribers"`
-	ReadAt      time.Time  `json:"readAt" firestore:"readAt"`
-	ConfirmedBy *string    `json:"confirmedBy" firestore:"confirmedBy"`
-	ConfirmedAt *time.Time `json:"confirmedAt" firestore:"confirmedAt"`
+	Kind        string     `json:"kind" firestore:"kind"`
+	PriceMinor  int64      `json:"priceMinor,omitempty" firestore:"priceMinor,omitempty"`
+	Currency    string     `json:"currency,omitempty" firestore:"currency,omitempty"`
+	Band        string     `json:"band,omitempty" firestore:"band,omitempty"`
+	Source      string     `json:"source,omitempty" firestore:"source,omitempty"`
+	Subscribers int64      `json:"subscribers,omitempty" firestore:"subscribers,omitempty"`
+	ReadAt      time.Time  `json:"readAt,omitzero" firestore:"readAt,omitempty"`
+	ConfirmedBy *string    `json:"confirmedBy,omitempty" firestore:"confirmedBy,omitempty"`
+	ConfirmedAt *time.Time `json:"confirmedAt,omitempty" firestore:"confirmedAt,omitempty"`
+}
+
+// LevelKind is the show's level kind; a show stored without a level (none is
+// written so since Sheet 1c) reads as text, a new plan's level (T-1).
+func (s *ShowDbo) LevelKind() string {
+	if s.Level == nil {
+		return LevelText
+	}
+	return s.Level.Kind
 }
 
 // ShowTerms is the show record's "terms".
@@ -413,6 +436,11 @@ const (
 	// (Sheet 1b, D4): moves.count and sweepAt, never moves itself.
 	FieldMoves   = "moves"
 	FieldSweepAt = "sweepAt"
+	// FieldLevel and FieldKind are edit's level.kind (Sheet 1c, A), never
+	// level itself; FieldPublishedAt is Publish's (P2).
+	FieldLevel       = "level"
+	FieldKind        = "kind"
+	FieldPublishedAt = "publishedAt"
 )
 
 // Str returns a pointer to s, for a nullable string field.

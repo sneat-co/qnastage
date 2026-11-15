@@ -28,6 +28,8 @@ const (
 	PathSetShowDate    = "set_show_date"
 	PathChangeShowDate = "change_show_date"
 	PathRemoveShowDate = "remove_show_date"
+	// Publish (Sheet 1c, approved 2026-11-15), under the same rules.
+	PathPublishShow = "publish_show"
 )
 
 // staffCaller is caller for the planning routes: a missing or refused sign-in
@@ -92,14 +94,29 @@ type ChannelBody struct {
 	Handle   string `json:"handle"`
 }
 
-// SettingsBody is create_show's settings.
+// SettingsBody is create_show's settings. Counters, the audience choice, is
+// optional: left out it is 10, "small" (Sheet 1c, P3).
 type SettingsBody struct {
 	Visibility    string `json:"visibility,omitempty"`
 	CallerSeconds int    `json:"callerSeconds"`
-	Counters      int    `json:"counters"`
+	Counters      *int   `json:"counters,omitempty"`
 }
 
-// CreateShowBody is POST create_show's body (T0, R4).
+// LevelBody is create_show's and edit_show's level (Sheet 1c, P1).
+type LevelBody struct {
+	Kind string `json:"kind"`
+}
+
+// kind is the level kind a body asks for: nil when it names no level.
+func (b *LevelBody) kind() *string {
+	if b == nil {
+		return nil
+	}
+	return &b.Kind
+}
+
+// CreateShowBody is POST create_show's body (T0, R4). Level is optional:
+// left out it is text (T-1).
 type CreateShowBody struct {
 	SpaceID     string        `json:"spaceID"`
 	RequestID   string        `json:"requestID"`
@@ -107,6 +124,7 @@ type CreateShowBody struct {
 	Description string        `json:"description,omitempty"`
 	Channel     *ChannelBody  `json:"channel,omitempty"`
 	Settings    *SettingsBody `json:"settings"`
+	Level       *LevelBody    `json:"level,omitempty"`
 }
 
 // createShow is POST create_show: 201 with a new plan, 200 with the show a
@@ -115,7 +133,7 @@ func (a *API) createShow(w http.ResponseWriter, r *http.Request, f *facade4askst
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b CreateShowBody) (int, any, error) {
 		// Settings are content: a new show without them is refused by the
 		// facade (no tallies), a repeat returns the first show.
-		req := facade4askstage.CreateShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), RequestID: b.RequestID, Title: b.Title, Description: b.Description}
+		req := facade4askstage.CreateShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), RequestID: b.RequestID, Title: b.Title, Description: b.Description, Level: b.Level.kind()}
 		if st := b.Settings; st != nil {
 			req.Visibility, req.CallerSeconds, req.Counters = st.Visibility, st.CallerSeconds, st.Counters
 		}
@@ -133,16 +151,17 @@ func (a *API) createShow(w http.ResponseWriter, r *http.Request, f *facade4askst
 
 // EditShowBody is POST edit_show's body: a field left out is kept.
 type EditShowBody struct {
-	SpaceID     string  `json:"spaceID"`
-	ShowID      string  `json:"showID"`
-	Title       *string `json:"title,omitempty"`
-	Description *string `json:"description,omitempty"`
+	SpaceID     string     `json:"spaceID"`
+	ShowID      string     `json:"showID"`
+	Title       *string    `json:"title,omitempty"`
+	Description *string    `json:"description,omitempty"`
+	Level       *LevelBody `json:"level,omitempty"`
 }
 
 func (a *API) editShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b EditShowBody) (int, any, error) {
 		show, err := f.EditShow(r.Context(), c, facade4askstage.EditShowRequest{
-			ShowRequest: facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID}, Title: b.Title, Description: b.Description})
+			ShowRequest: facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID}, Title: b.Title, Description: b.Description, Level: b.Level.kind()})
 		return http.StatusOK, ShowAnswer{Show: show}, err
 	})
 }
@@ -212,6 +231,15 @@ func dateRoute(step func(*facade4askstage.Facade, context.Context, facade4asksta
 func (a *API) removeShowDate(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planPost(w, r, MaxBodyBytes, func(r *http.Request, c facade4askstage.Caller, b ShowRefBody) (int, any, error) {
 		show, err := f.RemoveShowDate(r.Context(), c, facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID})
+		return http.StatusOK, ShowAnswer{Show: show}, err
+	})
+}
+
+// publishShow is POST publish_show (Sheet 1c, B): 200 {show}, scheduled, with
+// its date; a show already published answers as it is now.
+func (a *API) publishShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	planPost(w, r, MaxBodyBytes, func(r *http.Request, c facade4askstage.Caller, b ShowRefBody) (int, any, error) {
+		show, err := f.PublishShow(r.Context(), c, facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID})
 		return http.StatusOK, ShowAnswer{Show: show}, err
 	})
 }

@@ -13,6 +13,9 @@
       "code": "rc8zf4",
       "title": "AMA: small rooms",
       "description": "We talk about home studios.",
+      "level": {
+        "kind": "text"
+      },
       "createdBy": "uid-owner-t1",
       "createdAt": "2026-11-20T18:00:01.1Z"
     }

@@ -52,16 +52,14 @@ func (e *env) datedPlan() *PlannedShow {
 	return p
 }
 
-// published dates testShow fri and takes it past planning, with the sweepAt
-// Publish would set (Sheet 1b, D2) unless noSweep.
+// published dates testShow fri and publishes it (sweepAt = fri + 24 h),
+// or, with noSweep, then clears sweepAt (a show no built step leaves so).
 func (e *env) published(noSweep bool) {
 	e.t.Helper()
 	e.datedPlan()
-	if _, err := e.f.prepareForPublish(context.Background(), testShow); err != nil {
-		e.t.Fatal(err)
-	}
-	if !noSweep {
-		e.showUpdate(update.ByFieldName(dbo4askstage.FieldSweepAt, friStart.Add(24*time.Hour)))
+	e.publishPlan(testShow)
+	if noSweep {
+		e.showUpdate(update.ByFieldName(dbo4askstage.FieldSweepAt, nil))
 	}
 }
 
@@ -188,15 +186,14 @@ func TestSetShowDate_Refusals(t *testing.T) {
 		t.Fatalf("a week: %v", err)
 	}
 	e.plan(otherRequestID)
-	if _, err := e.f.prepareForPublish(ctx, otherShow); err != nil {
-		t.Fatal(err)
-	}
-	other := dateReq(fri)
+	e.publishPlan(otherShow)
+	entry := raw(t, e.db, entryKey(otherShow))
+	other := dateReq(sat)
 	other.ShowID = otherShow.ShowID
 	_, err = e.f.SetShowDate(ctx, organiser, other)
 	wantErr(t, err, ErrInvalidState)
-	if raw(t, e.db, entryKey(otherShow)) != "absent" {
-		t.Fatal("a published show was dated")
+	if raw(t, e.db, entryKey(otherShow)) != entry {
+		t.Fatal("a published show was dated again")
 	}
 }
 
@@ -448,9 +445,7 @@ func TestRemoveShowDate(t *testing.T) {
 		t.Fatal("a failed port call left a write")
 	}
 	e.calendar.failOn = ""
-	if _, err := e.f.prepareForPublish(ctx, testShow); err != nil {
-		t.Fatal(err)
-	}
+	e.publishPlan(testShow)
 	_, err = e.f.RemoveShowDate(ctx, organiser, req)
 	wantErr(t, err, ErrInvalidState)
 	if e.entryOf() == nil {
@@ -630,6 +625,10 @@ func TestDatingSteps_WhoMayAct(t *testing.T) {
 		},
 		"remove": func(f *Facade, c Caller, id string) error {
 			_, err := f.RemoveShowDate(ctx, c, ShowRequest{SpaceID: testShow.SpaceID, ShowID: id})
+			return err
+		},
+		"publish": func(f *Facade, c Caller, id string) error {
+			_, err := f.PublishShow(ctx, c, ShowRequest{SpaceID: testShow.SpaceID, ShowID: id})
 			return err
 		},
 	}
