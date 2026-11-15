@@ -1,0 +1,47 @@
+---
+id: twitch-stream-together
+name: Twitch Stream Together (formerly Guest Star)
+url: https://help.twitch.tv/s/article/stream-together
+category: platform-native call-in
+pricing: Free (built into Twitch)
+overlap: high
+stronger_than_askstage:
+- Native to Twitch, no extra tool
+- Request queue built in
+- Limited to phone-verified users (a safety plus)
+weaker_than_askstage:
+- Twitch-only; useless for YouTube shows
+- No question collection or voting tied to requests
+- Users report it not working in Opera/Brave and failing for some streamers (see complaints/guest-tech-friction)
+verdict: Strongest native call-in rival on Twitch. AskStage differentiates by tying call-ins to the questions people asked and upvoted, and by working the same on YouTube.
+sources:
+- https://help.twitch.tv/s/article/stream-together?language=pt_BR
+- https://techcrunch.com/2022/11/01/twitch-guest-star-wide-release/
+first_seen: '2026-11-15'
+last_checked: '2026-11-15'
+---
+
+# Twitch Stream Together (formerly Guest Star)
+
+**What it does:** Viewers raise a hand to request to join; host reviews requests and adds them to the stream.
+
+**Pricing (as published, checked 2026-11-15):** Free (built into Twitch)
+
+**Overlap with AskStage:** high
+
+## Where it is stronger
+- Native to Twitch, no extra tool
+- Request queue built in
+- Limited to phone-verified users (a safety plus)
+
+## Where it is weaker
+- Twitch-only; useless for YouTube shows
+- No question collection or voting tied to requests
+- Users report it not working in Opera/Brave and failing for some streamers (see complaints/guest-tech-friction)
+
+## Verdict
+Strongest native call-in rival on Twitch. AskStage differentiates by tying call-ins to the questions people asked and upvoted, and by working the same on YouTube.
+
+## Sources
+- https://help.twitch.tv/s/article/stream-together?language=pt_BR
+- https://techcrunch.com/2022/11/01/twitch-guest-star-wide-release/

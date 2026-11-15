@@ -1,0 +1,55 @@
+---
+id: streamyard
+name: StreamYard
+url: https://streamyard.com/pricing
+category: browser studio with guests
+pricing: Free; Core $35.99/mo yearly ($44.99 monthly); Advanced $68.99/mo yearly ($88.99 monthly); Business $249/mo yearly
+overlap: high
+stronger_than_askstage:
+- The de facto call-in tool for small shows (many X posts pin a StreamYard link in chat)
+- No download for guests
+- Backstage for 15 on Advanced
+weaker_than_askstage:
+- Call-in = posting a raw guest link publicly; hosts bolt on Google Forms to screen
+- No audience question collection, upvotes or video questions
+- Users report incoming comments not all displayed (e.g. X comments)
+- Subscription pricing; On-Air needs Advanced
+verdict: The incumbent AskStage hosts are already using for call-ins. AskStage should sit beside it (questions + vetted backstage queue), not fight it as a studio.
+sources:
+- https://streamyard.com/pricing
+- https://webinaruniversity.com/streamyard-pricing/
+- https://support.streamyard.com/hc/en-us/articles/16004149003796-How-to-Create-a-Call-in-Show-using-StreamYard
+- https://x.com/TheXMatriarch/status/2098153535435104454
+- https://x.com/CandyDigital/status/2091983112527876578
+first_seen: '2026-11-15'
+last_checked: '2026-11-15'
+---
+
+# StreamYard
+
+**What it does:** Browser studio; guests join by link with no account; multistream; chat overlay; On-Air webinars on Advanced (100 viewers).
+
+**Pricing (as published, checked 2026-11-15):** Free; Core $35.99/mo yearly ($44.99 monthly); Advanced $68.99/mo yearly ($88.99 monthly); Business $249/mo yearly
+
+**Overlap with AskStage:** high
+
+## Where it is stronger
+- The de facto call-in tool for small shows (many X posts pin a StreamYard link in chat)
+- No download for guests
+- Backstage for 15 on Advanced
+
+## Where it is weaker
+- Call-in = posting a raw guest link publicly; hosts bolt on Google Forms to screen
+- No audience question collection, upvotes or video questions
+- Users report incoming comments not all displayed (e.g. X comments)
+- Subscription pricing; On-Air needs Advanced
+
+## Verdict
+The incumbent AskStage hosts are already using for call-ins. AskStage should sit beside it (questions + vetted backstage queue), not fight it as a studio.
+
+## Sources
+- https://streamyard.com/pricing
+- https://webinaruniversity.com/streamyard-pricing/
+- https://support.streamyard.com/hc/en-us/articles/16004149003796-How-to-Create-a-Call-in-Show-using-StreamYard
+- https://x.com/TheXMatriarch/status/2098153535435104454
+- https://x.com/CandyDigital/status/2091983112527876578

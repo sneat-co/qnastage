@@ -1,0 +1,39 @@
+---
+id: reddit-ama
+name: Reddit AMA
+url: https://www.reddit.com/r/IAmA/
+category: text AMA format
+pricing: Free
+overlap: low
+stronger_than_askstage:
+- Upvoted questions, searchable archive, big reach
+weaker_than_askstage:
+- Text only; not live video; moderation rules per subreddit
+verdict: Format reference (upvotes) rather than a tool competitor.
+sources:
+- https://www.reddit.com/r/IAmA/
+- https://x.com/StartupReddit/status/2106341105021440298
+first_seen: '2026-11-15'
+last_checked: '2026-11-15'
+---
+
+# Reddit AMA
+
+**What it does:** Text thread where the host answers upvoted questions, often for hours.
+
+**Pricing (as published, checked 2026-11-15):** Free
+
+**Overlap with AskStage:** low
+
+## Where it is stronger
+- Upvoted questions, searchable archive, big reach
+
+## Where it is weaker
+- Text only; not live video; moderation rules per subreddit
+
+## Verdict
+Format reference (upvotes) rather than a tool competitor.
+
+## Sources
+- https://www.reddit.com/r/IAmA/
+- https://x.com/StartupReddit/status/2106341105021440298
