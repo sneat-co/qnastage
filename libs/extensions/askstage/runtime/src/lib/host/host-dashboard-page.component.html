@@ -176,15 +176,6 @@
                   >
                     <ion-icon name="radio-outline" slot="start" />Start show
                   </ion-button>
-                  <ion-button
-                    size="small"
-                    fill="clear"
-                    color="danger"
-                    [disabled]="!$show().cancel"
-                    (click)="confirmCancel()"
-                  >
-                    Cancel show
-                  </ion-button>
                 }
                 @case ('live') {
                   <ion-button

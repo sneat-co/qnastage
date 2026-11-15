@@ -118,8 +118,12 @@ export function autoCancelAt(start: string | undefined): number | undefined {
   return Number.isNaN(t) ? undefined : t + AUTO_CANCEL_AFTER_MS;
 }
 
-/** The show's own commands (stubs in host-source.ts). */
-export type ShowCommand = 'publish' | 'start' | 'cancel' | 'delete' | 'end';
+/**
+ * The show's own commands (stubs in host-source.ts). Not Cancel: cancel_show
+ * takes {spaceID, showID}, which the board does not answer; Cancel is on the
+ * planning screens.
+ */
+export type ShowCommand = 'publish' | 'start' | 'delete' | 'end';
 
 export interface ShowActions {
   /** Planning: give or change the date. Does not publish. */
@@ -128,8 +132,6 @@ export interface ShowActions {
   readonly publish: boolean;
   /** Scheduled: → live. */
   readonly start: boolean;
-  /** Scheduled: → cancelled, final. */
-  readonly cancel: boolean;
   /** Planning: removes the show. */
   readonly delete: boolean;
   /** Live: → ending → ended (T7). */
@@ -148,7 +150,6 @@ export function showActions(
     setDate: planning,
     publish: planning && hasDate,
     start: scheduled,
-    cancel: scheduled,
     delete: planning,
     end: ok && ctx.state === 'live',
   };

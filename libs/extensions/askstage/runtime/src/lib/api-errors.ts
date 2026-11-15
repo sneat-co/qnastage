@@ -59,10 +59,11 @@ const ERROR_TEXT: Record<AskstageErrorCode, string> = {
   stale: 'The show changed. Check it and try again.',
   invalid_state:
     'This is not possible right now. The show or the question has moved on.',
-  limit_reached: 'This space has reached its limit of shows.',
+  limit_reached: 'You have reached the limit of shows.',
   unavailable: 'AskStage is not available right now. Try again later.',
   already_dated: 'This show already has a date.',
-  no_calendar_entry: 'This show has no date yet.',
+  no_calendar_entry:
+    'This show has no date and time yet. It needs one before it can be published.',
   video_not_available: 'Paid video shows are not available yet.',
   start_passed:
     'This show’s start time has passed. Move it to a later time first.',
@@ -71,8 +72,8 @@ const ERROR_TEXT: Record<AskstageErrorCode, string> = {
 /** create_show's limit_reached names its limit (`error.limit`, slice 5 goldens error_limit_*.json). */
 const LIMIT_TEXT: Record<string, string> = {
   notStarted:
-    'This space already has 20 shows not yet started. Delete a plan, or wait until one starts.',
-  perDay: 'This space created 50 shows today (UTC). Try again tomorrow.',
+    'You already have 20 shows that have not started. Delete a plan, or wait until one starts.',
+  perDay: 'You created 50 shows today (UTC). Try again tomorrow.',
   moves: 'The start time can’t be changed again.',
 };
 

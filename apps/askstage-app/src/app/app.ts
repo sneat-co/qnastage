@@ -16,9 +16,10 @@ import { AuthMenuItemComponent } from '@sneat/auth-ui';
 
 // Extends BaseAppComponent for the shared app lifecycle (redirect sign-in
 // completion, title strategy, analytics). The side menu shows the signed-in
-// user and the two ways in: join a show (the audience) and host a show
-// (hosts and moderators); it opens from the home page's menu button. The audience page is
-// full-width (no split pane), because most visitors are on phones.
+// user, "My shows" (the planning screens) and the two ways in: join a show
+// (the audience) and host a show (hosts and moderators); it opens from the
+// menu button. The audience page is full-width (no split pane), because most
+// visitors are on phones.
 @Component({
   selector: 'askstage-root',
   template: `
@@ -40,6 +41,10 @@ import { AuthMenuItemComponent } from '@sneat/auth-ui';
             <ion-item routerLink="/host" routerLinkActive="active" (click)="menu.close()">
               <ion-icon name="mic-outline" slot="start" />
               <ion-label>Host a show</ion-label>
+            </ion-item>
+            <ion-item routerLink="/shows" routerLinkActive="active" (click)="menu.close()">
+              <ion-icon name="calendar-outline" slot="start" />
+              <ion-label>My shows</ion-label>
             </ion-item>
           </ion-list>
           <sneat-auth-menu-item />

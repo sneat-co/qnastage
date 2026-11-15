@@ -13,7 +13,7 @@
 // &as=signedout   the viewer is not signed in
 // &fail=<command> that command answers an error (approve, reject, hide,
 //                 present, finish, submissions, setDate, publish, start,
-//                 cancel, delete, end)
+//                 cancel (by IDs), delete, end)
 
 import type { Provider } from '@angular/core';
 import { of } from 'rxjs';
@@ -39,6 +39,8 @@ import {
   type SubmissionsAnswer,
   type SubmissionsBody,
   type WaitingQuestion,
+  type ShowAnswer,
+  type ShowRefBody,
 } from '@sneat/extension-askstage';
 
 const APPROVED: [string, string, number][] = [
@@ -346,8 +348,11 @@ export class DemoHostShow implements HostSource {
     return this.step('start', ['scheduled'], () => (this.state = 'live'));
   }
 
-  cancel() {
-    return this.step(
+  // cancel_show takes {spaceID, showID} and answers {show} (cancel_show.json).
+  // The dashboard does not offer it (the board has neither ID); the demo
+  // still answers it like the route.
+  async cancel(body: ShowRefBody): Promise<ShowAnswer> {
+    await this.step(
       'cancel',
       ['scheduled'],
       () => {
@@ -356,6 +361,19 @@ export class DemoHostShow implements HostSource {
       },
       'invalid_state',
     );
+    return {
+      show: {
+        id: body.showID,
+        spaceID: body.spaceID,
+        state: 'cancelled',
+        code: 'k7f2xm',
+        title: 'Cooking on a budget: ask me anything',
+        description: '',
+        level: { kind: 'text' },
+        createdBy: 'demo-host',
+        createdAt: '2026-11-15T10:00:00Z',
+      },
+    };
   }
 
   end() {
