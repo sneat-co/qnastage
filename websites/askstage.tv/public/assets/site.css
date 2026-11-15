@@ -658,3 +658,15 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 }
 /* pre-existing: at 320px the hero button and its "From €9" hint overflowed sideways by 15px */
 @media(max-width:360px){.hands .hero-actions{flex-wrap:wrap}}
+
+/* In-article explanatory figures (guides). Inline SVG; a wide and a narrow variant where the layout reflows. */
+.article>.guide-figure{margin:26px 0 30px}
+.guide-figure .gf-panel{padding:26px 22px;border-radius:28px 28px 14px 14px;background:radial-gradient(120% 60% at 50% 118%,#f69e8238,transparent 62%),linear-gradient(180deg,#3d2259,#2e1845)}
+.guide-figure svg{width:100%;height:auto;margin-inline:auto;font-family:var(--sans)}
+.guide-figure .gf-one{max-width:440px}
+.guide-figure .gf-narrow{display:none}
+.guide-figure figcaption{margin-top:12px;font-size:14px;line-height:1.6;color:var(--muted)}
+@media(min-width:821px){.article>.guide-figure{width:min(820px,calc(100vw - 64px))}}
+@media(min-width:1101px){.article>.guide-figure{width:min(820px,calc(100vw - 112px))}}
+@media(max-width:820px){.guide-figure .gf-wide{display:none}.guide-figure .gf-narrow{display:block;max-width:440px}}
+@media(max-width:700px){.guide-figure .gf-panel{padding:18px 10px;border-radius:22px 22px 10px 10px}.article>.guide-figure{margin:22px 0 26px}}
