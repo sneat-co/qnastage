@@ -1,10 +1,19 @@
 # Security + caching headers for Cloudflare Workers static assets
 # (pattern from websites/sneat.family).
+# HSTS is honoured over HTTPS only; deliberately no includeSubDomains, no preload.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
   Permissions-Policy: geolocation=(), microphone=(), camera=(), interest-cohort=()
+  Strict-Transport-Security: max-age=31536000
+
+# Only https://askstage.tv/ is indexed. The worker's workers.dev URL
+# (<worker>.<account-subdomain>.workers.dev) stays up as a preview but gets noindex.
+# A placeholder matches one host label; a rule may hold only one splat, so the
+# host is written with placeholders, not *. Never write the real subdomain here.
+https://:worker.:account.workers.dev/*
+  X-Robots-Tag: noindex
 
 # Hand-authored assets are not fingerprinted, so they stay revalidatable.
 /assets/*
