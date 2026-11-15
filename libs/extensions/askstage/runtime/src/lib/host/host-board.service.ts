@@ -82,6 +82,8 @@ export class HostBoardService implements OnDestroy {
   private timers: HostBoardTimers = browserTimers;
   private timer?: unknown;
   private reading = false;
+  /** A read asked for while one was in flight (a re-read after `stale`): it follows at once. */
+  private readAgain = false;
   private generation = 0;
   /** Called with the public fields of every staff answer (they are the stamp's, S5). */
   private onFields?: (s: StampAnswer) => void;
@@ -120,6 +122,7 @@ export class HostBoardService implements OnDestroy {
     this.timer = undefined;
     this.code = undefined;
     this.reading = false;
+    this.readAgain = false;
   }
 
   ngOnDestroy(): void {
@@ -129,7 +132,13 @@ export class HostBoardService implements OnDestroy {
   /** Reads the staff board now (also the "Retry now" button). */
   async read(): Promise<void> {
     const code = this.code;
-    if (!code || this.reading) return;
+    if (!code) return;
+    if (this.reading) {
+      // The read in flight may have started before the change that made a
+      // command stale: read again when it returns (review #8 m1).
+      this.readAgain = true;
+      return;
+    }
     const gen = this.generation;
     this.reading = true;
     if (this.timer !== undefined) this.timers.clearTimeout(this.timer);
@@ -177,7 +186,10 @@ export class HostBoardService implements OnDestroy {
     } finally {
       if (gen === this.generation) {
         this.reading = false;
-        this.schedule();
+        if (this.readAgain) {
+          this.readAgain = false;
+          void this.read();
+        } else this.schedule();
       }
     }
   }

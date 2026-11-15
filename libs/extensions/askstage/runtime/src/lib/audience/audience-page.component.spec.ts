@@ -664,6 +664,60 @@ describe('AudiencePageComponent: before the show', () => {
 });
 
 describe('N1: a signed-out visitor types and signs in at Submit', () => {
+  it('an explicit sign-out clears the kept question: the next visitor neither sees nor sends it (review #6 m3)', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    // A question kept from a sign-in that did not come back to this page.
+    sessionStorage.setItem(
+      PENDING_SUBMIT_KEY,
+      JSON.stringify({
+        code: 'k7f2xm',
+        requestID: 'left0000000000aa',
+        text: 'LEFT BEHIND',
+        displayName: 'Guest',
+      }),
+    );
+    user.next(undefined); // sign-out
+    await render(10);
+    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
+    expect(
+      (fixture.componentInstance as unknown as { $text(): string }).$text(),
+    ).toBe('');
+    user.next('u2'); // the next visitor signs in
+    const dom = await render(50);
+    expect(server.submits).toHaveLength(0);
+    expect(dom).not.toContain('LEFT BEHIND');
+  });
+
+  it('says so when the question cannot be kept for the sign-in, and stays on the page (review #6 m4)', async () => {
+    user.next(undefined);
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const nav = vi
+      .spyOn(TestBed.inject(Router), 'navigateByUrl')
+      .mockResolvedValue(true);
+    const set = vi
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new Error('blocked');
+      });
+    const c = fixture.componentInstance as unknown as Page;
+    c.$text.set('NOT KEPT');
+    c.$name.set('Guest');
+    await c.send();
+    set.mockRestore();
+    const dom = await render();
+    expect(nav).not.toHaveBeenCalled();
+    expect(dom).toContain('This browser cannot keep your question');
+    // The typed question is still in the composer.
+    expect(
+      (fixture.componentInstance as unknown as { $text(): string }).$text(),
+    ).toBe('NOT KEPT');
+    expect(server.submits).toHaveLength(0);
+  });
+
   it('keeps the draft and request ID across a sign-in that reloads the page, then sends it once', async () => {
     user.next(undefined);
     const { fixture, render } = await mount();

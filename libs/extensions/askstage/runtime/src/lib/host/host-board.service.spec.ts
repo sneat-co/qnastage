@@ -328,13 +328,55 @@ describe('HostBoardService', () => {
     expect(source.setSubmissions).toHaveBeenCalledTimes(1);
     expect(vi.mocked(source.board).mock.calls.length).toBe(reads + 1);
     expect(svc.$answer()?.rev).toBe(4);
-    expect(svc.$error()?.text).toMatch(/Someone else changed questions/);
+    expect(svc.$error()?.text).toMatch(
+      /Someone else changed whether questions are open/,
+    );
     // The next choice sends the new rev.
     vi.mocked(source.setSubmissions).mockResolvedValueOnce({
       submissions: 'open',
     });
     expect(await svc.setSubmissions('open')).toBe(true);
     expect(vi.mocked(source.setSubmissions).mock.calls[1][0].rev).toBe(4);
+  });
+
+  it('a re-read asked for while a poll is in flight is queued, not dropped (review #8 m1)', async () => {
+    let rev = 3;
+    let releasePoll: () => void = () => undefined;
+    const board = vi.fn(async () => answer({ rev, submissions: 'paused' }));
+    const { svc, source, timers } = setup({
+      board,
+      setSubmissions: vi.fn(async () =>
+        Promise.reject({
+          status: 409,
+          error: { error: { code: 'stale', message: 'x' } },
+        }),
+      ),
+    });
+    svc.open('k7f2xm', undefined, timers);
+    await flush();
+    // A poll starts and hangs; it answers the OLD rev.
+    board.mockImplementationOnce(
+      () =>
+        new Promise<HostBoardAnswer>(
+          (r) =>
+            (releasePoll = () => r(answer({ rev: 3, submissions: 'paused' }))),
+        ),
+    );
+    timers.fireAll();
+    await flush();
+    const reads = board.mock.calls.length;
+    rev = 4; // another host changed the controls; the next read sees it
+    expect(await svc.setSubmissions('open')).toBe(false);
+    await flush();
+    // The stale re-read waits for the poll in flight...
+    expect(board.mock.calls.length).toBe(reads);
+    releasePoll();
+    await flush();
+    await flush();
+    // ...then runs at once and brings the new rev.
+    expect(board.mock.calls.length).toBe(reads + 1);
+    expect(svc.$answer()?.rev).toBe(4);
+    expect(source.setSubmissions).toHaveBeenCalledTimes(1);
   });
 
   it('sends no submissions change before the board (and its rev) was read', async () => {

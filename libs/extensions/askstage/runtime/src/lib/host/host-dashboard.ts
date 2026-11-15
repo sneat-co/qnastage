@@ -252,7 +252,7 @@ const STAFF_TEXT: Partial<Record<AskstageErrorCode, string>> = {
   forbidden: 'You are not a host or moderator of this show any more.',
   too_fast: 'Too many changes at once. Wait a second and try again.',
   stale:
-    'Someone else changed questions for this show. The dashboard shows the current state; check it and choose again.',
+    'Someone else changed whether questions are open. The dashboard shows the current setting; check it and choose again.',
   invalid_state:
     'Not possible now: the question or the show has moved on. The dashboard shows the current state.',
 };

@@ -103,6 +103,9 @@ const MINE_AFTER_CHANGE_MS = 3_000;
 const MINE_WHILE_WAITING_MS = 30_000;
 /** Automatic repeats of a "try again" answer before the page asks the visitor. */
 const TRY_AGAIN_REPEATS = 3;
+/** Shown when the question cannot be kept across the sign-in. */
+export const DRAFT_NOT_KEPT_TEXT =
+  'This browser cannot keep your question while you sign in. Copy it, sign in with the button at the top, then paste it and send.';
 /** The counts' age is shown; past 30 s during the show the page says it is behind (Appendix P). */
 const COUNTS_STALE_MS = 30_000;
 
@@ -190,6 +193,8 @@ export class AudiencePageComponent implements OnDestroy {
   protected readonly $now = signal(Date.now());
   private readonly ticker = setInterval(() => this.$now.set(Date.now()), 5_000);
   private destroyed = false;
+  /** The viewer seen last: signed in → signed out is an explicit sign-out. */
+  private lastUserID?: string;
 
   protected readonly $view = this.board.$view;
   protected readonly $live = this.board.$live;
@@ -335,6 +340,14 @@ export class AudiencePageComponent implements OnDestroy {
     effect(() => {
       const user = this.$userID();
       untracked(() => {
+        if (this.lastUserID && !user) {
+          // An explicit sign-out: a question kept in this tab must not pass to
+          // the next visitor, nor be sent after their sign-in (review #6 m3).
+          clearPendingSubmit();
+          this.drafts.saveDraft(this.code(), undefined);
+          this.$text.set('');
+        }
+        this.lastUserID = user;
         // …and to one viewer: another sign-in starts clean.
         this.resetPrivate(false);
         if (user) {
@@ -577,8 +590,12 @@ export class AudiencePageComponent implements OnDestroy {
       // request ID wait in the tab (the sign-in may reload the page), and the
       // same submit continues on return.
       this.keepDraft(sub.requestID);
-      if (!savePendingSubmit({ code, ...sub }))
-        console.warn('AskStage: the draft could not be kept for the sign-in');
+      if (!savePendingSubmit({ code, ...sub })) {
+        // This browser keeps nothing for the tab (private mode, blocked
+        // storage): say so, and do not leave the page (review #6 m4).
+        this.$sendError.set(DRAFT_NOT_KEPT_TEXT);
+        return;
+      }
       this.signIn();
       return;
     }
