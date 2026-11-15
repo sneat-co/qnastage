@@ -18,7 +18,7 @@ require (
 	github.com/dal-go/record v0.1.5
 	github.com/sneat-co/askstage/backend v0.0.0-00010101000000-000000000000
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0
-	github.com/sneat-co/sneat-go-core v0.78.1
+	github.com/sneat-co/sneat-go-core v0.79.0
 )
 
 require (
