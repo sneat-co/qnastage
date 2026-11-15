@@ -343,7 +343,7 @@ func TestMethodsAndPaths(t *testing.T) {
 	gets = append(gets, PathPlanningShows+"?spaceID="+string(spaceID), PathShowByCode)
 	posts := []string{PathSubmitQuestion, PathVote, PathWithdrawQuestion, PathApproveQuestion, PathRejectQuestion, PathHideQuestion,
 		PathPresentQuestion, PathFinishQuestion, PathSetSubmissions, PathEndShow,
-		PathCreateShow, PathEditShow, PathDeleteShow, PathSetShowDate, PathChangeShowDate, PathRemoveShowDate}
+		PathCreateShow, PathEditShow, PathDeleteShow, PathSetShowDate, PathChangeShowDate, PathRemoveShowDate, PathPublishShow}
 	for _, p := range gets {
 		for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodHead} {
 			if w := e.do(m, p, uidOwner, "{}"); w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != http.MethodGet {
@@ -444,6 +444,9 @@ func TestErrorTable(t *testing.T) {
 		{facade4askstage.ErrShowEntryExists, 409, "already_dated", "", ""},
 		{facade4askstage.ErrShowEntryNotFound, 409, "no_calendar_entry", "", ""},
 		{facade4askstage.ErrCalendarUnavailable, 503, "unavailable", "", ""},
+		{fmt.Errorf("%w: the calendar entry has no start", facade4askstage.ErrCalendarUnavailable), 503, "unavailable", "", ""},
+		{facade4askstage.ErrVideoNotAvailable, 409, "video_not_available", "", ""},
+		{facade4askstage.ErrStartPassed, 409, "start_passed", "", ""},
 		{facade4askstage.ErrUnauthenticated, 401, "unauthenticated", "", ""},
 		{fmt.Errorf("%w: x", facade.ErrUnauthorized), 401, "unauthenticated", "", ""},
 		{facade4askstage.ErrForbidden, 403, "forbidden", "", ""},
@@ -497,7 +500,8 @@ func TestErrorTable(t *testing.T) {
 		facade4askstage.ErrListFull, facade4askstage.ErrNotVotable, facade4askstage.ErrInvalidState,
 		facade4askstage.ErrNoFreeCode, facade4askstage.ErrCountNotDue, facade4askstage.ErrShowNotStarted, facade4askstage.ErrStale,
 		facade4askstage.ErrNotStartedLimit, facade4askstage.ErrPerDayLimit,
-		facade4askstage.ErrMovesLimit, facade4askstage.ErrShowEntryExists, facade4askstage.ErrShowEntryNotFound} {
+		facade4askstage.ErrMovesLimit, facade4askstage.ErrShowEntryExists, facade4askstage.ErrShowEntryNotFound,
+		facade4askstage.ErrVideoNotAvailable, facade4askstage.ErrStartPassed} {
 		if classify(err) == unavailable {
 			t.Errorf("%v is not in the table", err)
 		}

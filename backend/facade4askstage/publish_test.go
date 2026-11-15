@@ -14,6 +14,7 @@ import (
 	"github.com/dal-go/record/update"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 )
 
 // Publishing a free text show (Sheet 1c; docs/slice7-plan.md).
@@ -481,4 +482,135 @@ func TestPublishShow_SweepAtThroughTheMoves(t *testing.T) {
 	}
 	_, err := e.f.ChangeShowDate(ctx, organiser, dateReq(sat))
 	wantErr(t, err, ErrMovesLimit)
+}
+
+// The agenda (the show's description) reaches the public page in the live
+// answer, and the staff board, from the show record those answers already
+// read (Sheet 1c, T-7; H6): no extra read. A show without one leaves it out.
+func TestPublishShow_TheAgendaIsInTheLiveAnswer(t *testing.T) {
+	ctx := context.Background()
+	ops := map[string]int{}
+	for _, agenda := range []string{"We talk about home studios.", ""} {
+		e := newEnv(t)
+		req := createReq(testRequestID)
+		req.Description = agenda
+		_, show := e.createShowFrom(req)
+		counted := &faultyDB{inner: e.db}
+		live, err := e.facade(counted).LiveByCode(ctx, show.Code)
+		if err != nil || live.Header.Description != agenda {
+			t.Fatalf("live header = %+v, %v", live, err)
+		}
+		ops[agenda] = counted.ops
+		board, err := e.byCode(defaultSpaceRoles()).HostBoardByCode(ctx, uidOnly(modUser), show.Code)
+		if err != nil || board.Header.Description != agenda {
+			t.Fatalf("board header = %+v, %v", board, err)
+		}
+		if got := jsonOf(t, live.Header); strings.Contains(got, "description") != (agenda != "") {
+			t.Fatalf("live header JSON = %s", got)
+		}
+	}
+	if ops["We talk about home studios."] != ops[""] {
+		t.Fatalf("the agenda costs a read: %v", ops)
+	}
+}
+
+// briefPort answers Publish's read of the entry with brief and no error,
+// as a faulty host adapter might.
+type briefPort struct {
+	*fakeCalendar
+	brief *calendariusmodels.HappeningBrief
+}
+
+func (p briefPort) ShowEntryBrief(context.Context, dal.ReadwriteTransaction, dal4askstage.ShowRef) (*calendariusmodels.HappeningBrief, error) {
+	return p.brief, nil
+}
+
+// An entry read that answers nothing, or an entry without a start, fails
+// closed: no panic, no start_passed, nothing written, and no zero time in a
+// repeat's answer.
+func TestPublishShow_ABadEntryReadFailsClosed(t *testing.T) {
+	ctx := context.Background()
+	for name, tc := range map[string]struct {
+		brief *calendariusmodels.HappeningBrief
+		want  error
+	}{
+		"nothing":  {nil, ErrShowEntryNotFound},
+		"no start": {&calendariusmodels.HappeningBrief{ID: testShow.ShowID, DurationMinutes: 60}, ErrCalendarUnavailable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := datingEnv(t)
+			e.datedPlan()
+			before := e.state()
+			f := newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: defaultSpaceRoles(), ShowEntries: briefPort{e.calendar, tc.brief}})
+			_, err := f.PublishShow(ctx, organiser, testReq)
+			wantErr(t, err, tc.want)
+			if e.state() != before {
+				t.Fatal("a failed publish wrote")
+			}
+			// A published show whose entry reads as nothing, or without a
+			// start, answers without a date.
+			if _, err := e.publishShow(); err != nil {
+				t.Fatal(err)
+			}
+			p, err := f.PublishShow(ctx, organiser, testReq)
+			if err != nil || p.Start != nil || p.DurationMinutes != 0 || p.State != "scheduled" {
+				t.Fatalf("repeat = %+v, %v", p, err)
+			}
+		})
+	}
+}
+
+// The state decides, explicitly: planning publishes; scheduled, live, ended
+// and cancelled answer the show as it is; any other state is refused. The
+// level is checked first, in any state; a cancelled entry gives no date.
+func TestPublishShow_ByState(t *testing.T) {
+	ctx := context.Background()
+	for _, state := range []string{"scheduled", "live", "ended", "cancelled"} {
+		e := datingEnv(t)
+		e.datedPlan()
+		if _, err := e.publishShow(); err != nil {
+			t.Fatal(err)
+		}
+		e.showUpdate(update.ByFieldName(dbo4askstage.FieldState, state))
+		before := e.state()
+		p, err := e.publishShow()
+		if err != nil || p.State != state || p.Start == nil || e.state() != before {
+			t.Fatalf("%s: %+v, %v", state, p, err)
+		}
+	}
+	for _, state := range []string{"", "draft"} {
+		e := datingEnv(t)
+		e.datedPlan()
+		e.showUpdate(update.ByFieldName(dbo4askstage.FieldState, state))
+		before, calls := e.state(), len(e.calendar.log())
+		_, err := e.publishShow()
+		wantErr(t, err, ErrInvalidState)
+		if e.state() != before || len(e.calendar.log()) != calls {
+			t.Fatalf("%q: wrote, or read the entry", state)
+		}
+	}
+	// A published show at the video level: refused, like a video plan.
+	e := datingEnv(t)
+	e.datedPlan()
+	if _, err := e.publishShow(); err != nil {
+		t.Fatal(err)
+	}
+	e.showUpdate(update.ByFieldPath([]string{dbo4askstage.FieldLevel, dbo4askstage.FieldKind}, "video"))
+	_, err := e.publishShow()
+	wantErr(t, err, ErrVideoNotAvailable)
+	// A published show whose entry is cancelled answers without a date.
+	e = datingEnv(t)
+	e.datedPlan()
+	if _, err := e.publishShow(); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return e.calendar.CancelShowEntry(ctx, tx, organiser.UserID, testShow, CancelReasonCancelledBeforeLive)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := e.publishShow()
+	if err != nil || p.Start != nil || p.DurationMinutes != 0 {
+		t.Fatalf("repeat with a cancelled entry = %+v, %v", p, err)
+	}
 }

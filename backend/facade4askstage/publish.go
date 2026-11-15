@@ -3,6 +3,7 @@ package facade4askstage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -32,18 +33,21 @@ var (
 // PublishShow publishes a dated text plan (Sheet 1c, B), for the Space's owner
 // or admins (anyone else: ErrShowNotFound, whatever the show). One
 // transaction reads the show and then its calendar entry through the port
-// (2 reads), checks that the show is in planning, its level is text
-// (ErrVideoNotAvailable), the entry exists (ErrShowEntryNotFound), is not
-// cancelled and has no charge on the show (ErrInvalidState) and starts in
-// the future (ErrStartPassed), and then writes: the public note (created; a
+// (2 reads), checks that the show's level is text (ErrVideoNotAvailable, in
+// any state), the show is in planning (a state that is neither planning nor
+// published: ErrInvalidState), the entry exists (ErrShowEntryNotFound), has
+// a start (else ErrCalendarUnavailable: a faulty adapter fails closed), is
+// not cancelled and has no charge on the show (ErrInvalidState) and starts
+// in the future (ErrStartPassed), and then writes: the public note (created; a
 // stamp ID clash runs the step again with a new one, at most 5 times, then
 // ErrTryAgain), the controls and the list, and the show's state (scheduled),
 // publishedAt, stampID and sweepAt (the entry's start + 24 h, slice 6's
 // invariant). The code claim and the calendar entry are not written.
 //
-// A show already published answers as it is now, whatever its state, and
-// nothing is written: so a repeat, or a second Publish at the same time,
-// answers the same show.
+// A show already published (scheduled, live, ended or cancelled) answers as
+// it is now, and nothing is written: so a repeat, or a second Publish at the
+// same time, answers the same show; without a date when its entry is gone,
+// cancelled or has no start.
 func (f *Facade) PublishShow(ctx context.Context, caller Caller, req ShowRequest) (*PlannedShow, error) {
 	show, err := f.planShow(ctx, caller, req)
 	if err != nil {
@@ -66,17 +70,25 @@ func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef) (p *P
 		if err != nil {
 			return err
 		}
-		planning := s.State == dbo4askstage.ShowStatePlanning
-		if planning && s.LevelKind() != dbo4askstage.LevelText {
+		if s.LevelKind() != dbo4askstage.LevelText {
 			return ErrVideoNotAvailable
 		}
-		entry, err := f.showEntries.ShowEntryBrief(ctx, tx, show)
-		if !planning {
-			if errors.Is(err, ErrShowEntryNotFound) {
+		switch s.State {
+		case dbo4askstage.ShowStatePlanning:
+		case dbo4askstage.ShowStateScheduled, dbo4askstage.ShowStateLive, dbo4askstage.ShowStateEnded, dbo4askstage.ShowStateCancelled:
+			// Already published: the show as it is now, nothing written.
+			entry, err := f.readEntry(ctx, tx, show)
+			if errors.Is(err, ErrShowEntryNotFound) || errors.Is(err, errNoStart) {
 				entry, err = nil, nil // answered without a date
 			}
 			p = publishedShow(show, s, entry)
 			return err
+		default:
+			return ErrInvalidState
+		}
+		entry, err := f.readEntry(ctx, tx, show)
+		if errors.Is(err, errNoStart) {
+			return fmt.Errorf("%w: %w", ErrCalendarUnavailable, err)
 		}
 		if err != nil {
 			return err
@@ -127,10 +139,29 @@ func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef) (p *P
 	return p, nil
 }
 
+// errNoStart is an entry read that answered an entry without a start.
+var errNoStart = errors.New("askstage: the calendar entry has no start")
+
+// readEntry is the port's read of the show's entry, failing closed on what a
+// faulty adapter might answer: nothing and no error is no entry, and an entry
+// without a start is errNoStart.
+func (f *Facade) readEntry(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef) (*calendariusmodels.HappeningBrief, error) {
+	entry, err := f.showEntries.ShowEntryBrief(ctx, tx, show)
+	switch {
+	case err != nil:
+		return nil, err
+	case entry == nil:
+		return nil, ErrShowEntryNotFound
+	case entry.Start.IsZero():
+		return nil, errNoStart
+	}
+	return entry, nil
+}
+
 // publishedShow is the show as Publish answers it, with its date from the
-// entry it read (none when the entry is gone).
+// entry it read (none when the entry is gone or cancelled).
 func publishedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, entry *calendariusmodels.HappeningBrief) *PlannedShow {
-	if entry == nil {
+	if entry == nil || entry.Canceled {
 		return plannedShow(show, s)
 	}
 	return datedShow(show, s, entry.Start.UTC(), entry.DurationMinutes)

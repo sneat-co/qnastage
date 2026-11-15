@@ -299,7 +299,7 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	}
 	answer.Labels = labelsOf(o)
 	answer.Rev = c.Rev
-	answer.Header.Code, answer.Header.Title = s.Code, s.Title
+	answer.Header.Code, answer.Header.Title, answer.Header.Description = s.Code, s.Title, s.Description
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(o.Current), b.Mode, s.StampID
 	if f.happenings != nil {
 		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.ShowID)

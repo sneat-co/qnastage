@@ -70,7 +70,11 @@ func TestPublishShow_WhoMayAct(t *testing.T) {
 		text, _ := e.plan(uidOwner, "rq-publish-matrix-01")
 		video, _ := e.plan(uidOwner, "rq-publish-matrix-02")
 		e.must(http.MethodPost, PathEditShow, uidOwner, levelBody(video, "video"))
-		for _, id := range []string{text, video} {
+		own := map[string]string{}
+		for _, uid := range []string{uidAdmin, uidOwner} {
+			own[uid], _ = e.plan(uidOwner, "rq-publish-matrix-"+uid)
+		}
+		for _, id := range []string{text, video, own[uidAdmin], own[uidOwner]} {
 			e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
 		}
 		if !wired {
@@ -88,9 +92,13 @@ func TestPublishShow_WhoMayAct(t *testing.T) {
 			}
 		}
 		for _, uid := range append(uids, uidAdmin, uidOwner) {
+			staff := uid == uidOwner || uid == uidAdmin
+			if staff { // each publishes a dated text plan of its own, still planning
+				shows["text"] = own[uid]
+			}
 			for name, id := range shows {
 				w := e.do(http.MethodPost, PathPublishShow, uid, refBody(id))
-				if uid == uidOwner || uid == uidAdmin {
+				if staff {
 					want := map[string]int{"text": 200, "video": 409, "never made": 404}[name]
 					if !wired {
 						want = 503
@@ -98,13 +106,18 @@ func TestPublishShow_WhoMayAct(t *testing.T) {
 					if w.Code != want {
 						t.Fatalf("wired %v, %s as %s: %d %s", wired, name, uid, w.Code, w.Body)
 					}
+					if name == "text" {
+						if state := e.storedShow(id).State; state != map[bool]string{true: "scheduled", false: "planning"}[wired] {
+							t.Fatalf("wired %v, published by %s: state %s", wired, uid, state)
+						}
+					}
 					continue
 				}
 				if got, want := goldenOf(w), unknownCodeSignedIn(e); !bytes.Equal(got, want) {
 					t.Fatalf("wired %v, %s as %q: got\n%s\nwant\n%s", wired, name, uid, got, want)
 				}
 			}
-			if uid == uidOwner || uid == uidAdmin {
+			if staff {
 				continue
 			}
 			if after := e.planState(text); after != before {

@@ -270,7 +270,8 @@ func newEnv(t *testing.T) *env {
 	seedOptions.ShowEntries, seedOptions.Happenings = e.cal, e.cal
 	seed := facade4askstage.NewFacade(e.db, seedOptions)
 	ctx, owner := context.Background(), facade4askstage.Caller{UserID: uidOwner}
-	if _, _, err := seed.CreateShow(ctx, owner, facade4askstage.CreateShowRequest{SpaceID: spaceID, RequestID: seedRequestID, Title: "Studio questions", CallerSeconds: 120}); err != nil {
+	if _, _, err := seed.CreateShow(ctx, owner, facade4askstage.CreateShowRequest{SpaceID: spaceID, RequestID: seedRequestID, Title: "Studio questions",
+		Description: "Home studios: microphones, rooms and cables.", CallerSeconds: 120}); err != nil {
 		t.Fatal(err)
 	}
 	ref := facade4askstage.ShowRequest{SpaceID: spaceID, ShowID: showID}

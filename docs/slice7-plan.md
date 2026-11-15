@@ -14,8 +14,9 @@ upgrade from text to video, and the organiser's cancel before live (section 5).
 |---|---|---|
 | `POST create_show` | slice 5's, plus `level?: {kind}` and `settings.counters?` | as slice 5; `{show}` gains `level` |
 | `POST edit_show` | slice 5's, plus `level?: {kind}` | as slice 5; `{show}` gains `level` |
-| `POST publish_show` (new) | `{spaceID, showID}` | 200 `{show}` (`state` `scheduled`, `level`, `start`, `durationMinutes`, `publishedAt`); a show already published: 200 with the show as it is now, nothing written; 409 `video_not_available` "Paid video shows are not available yet"; 409 `no_calendar_entry` (no date); 409 `start_passed` (start not in the future); 409 `invalid_state` (entry cancelled, or a charge); 503 `unavailable` (calendar port not wired) |
+| `POST publish_show` (new) | `{spaceID, showID}` | 200 `{show}` (`state` `scheduled`, `level`, `start`, `durationMinutes`, `publishedAt`); a show already published: 200 with the show as it is now, nothing written; 409 `video_not_available` "Paid video shows are not available yet"; 409 `no_calendar_entry` (no date); 409 `start_passed` (start not in the future); 409 `invalid_state` (entry cancelled, or a charge; or a state that is neither planning nor published); 503 `unavailable` (calendar port not wired, or an entry read without a start) |
 | the other staff and dating routes | unchanged | `{show}` gains `level` |
+| `GET board/{code}/live`, `GET host_board` | unchanged | `header` gains `description` (the agenda, T-7), left out when empty |
 
 - `level.kind`: `text` or `video`, anything else 400. Left out at create: `text` (T-1; Sheet A:
   "Create writes `{ "kind": "text" }`"). Changed freely while planning (edit); fixed at Publish,
@@ -58,8 +59,12 @@ calendar entry are not written.
 2. Sheet: the refusals for a plan without a date, a past start, a cancelled entry and a charge are
    not named. Code: 409 `no_calendar_entry` (slice 6's code), 409 `start_passed` (new), 409
    `invalid_state`, 409 `invalid_state`.
-3. Sheet: a repeat Publish is not covered. Code: a show past planning answers 200 with the show as
-   it is now (any state), nothing written; so two Publishes at once both answer 200.
+3. Sheet: a repeat Publish is not covered. Code: the level is checked first, in any state (video:
+   409); then by state: `planning` publishes; `scheduled`, `live`, `ended` and `cancelled` answer 200
+   with the show as it is now, nothing written (so two Publishes at once both answer 200), without a
+   date when the entry is gone, cancelled or has no start; any other state is 409 `invalid_state`.
+   An entry read that answers nothing is no entry; one without a start fails closed (503
+   `unavailable`, never `start_passed`).
 4. Sheet: `level` "which Sheet 1a leaves `null`". Code: create always writes `{kind}`; a stored
    `null` (none exists) reads as `text` (T-1). The record's price fields (revision 14) stay unset
    and are left out of the stored level.
@@ -73,6 +78,11 @@ calendar entry are not written.
 8. The end-to-end run stops at End's 409 `show_not_started`: no step takes a show live (Start is
    not in this slice), and End refuses a show that has not gone live (revision 14, T7). Vote comes
    after approve (only an approved question takes votes).
+9. Sheet: T-7, "the agenda reaches the public page in the cached `live` answer, which already reads
+   the show" (H6). Code: `live` and the staff board carry `header.description` from the show record
+   they already read (no extra read). This changes slices 1–4's goldens `live_scheduled`,
+   `live_live`, `live_ending`, `host_board_host` and `host_board_moderator` (the seeded show now has
+   an agenda).
 
 ## 4. Tests
 
