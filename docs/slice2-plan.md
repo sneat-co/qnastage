@@ -145,8 +145,11 @@ sorted map keys), so two servers give the same bytes for the same W.
   `live` kept by Cloudflare for the period of its state (5 s live and ending, 60 s in the last
   hour, 5 minutes before that, after the count and for cancelled shows) with `max-age=0` for
   browsers; the "not modified" tag on `live` (computed without `asOf`, `asOf` sent in a header);
-- T6's build periods per instance (at most one build per period, waiting requests share it) and
-  its 60 s fallback to the last `live` answer, the instance's page copy keyed by `changedAt`
+- T6's build periods per instance (at most one build per period, waiting requests share it). This
+  one matters for cost: without it, every `live` request reaching the server in the moments after
+  End + 60 s starts its own count, and each count reads every question and person key until the
+  first one commits (the others then find `usage` and stop). With it, an instance counts once;
+- T6's 60 s fallback to the last `live` answer, the instance's page copy keyed by `changedAt`
   (optional in T6c), and the per-visitor lookup limits (60 a minute, 20 unknown codes an hour),
   which need the visitor's address;
 - sign-in and the Space roles for the staff commands.
@@ -206,4 +209,10 @@ What it proves:
 
 - The emulator run proves the adapter and the emulator, not production Firestore (contention,
   latency, the read-only option in the real service).
+- The emulator comparison shows the two databases agree on the updates the steps make. It is not
+  a guard against every wrong update: a mutant that wrote `votes.q` as one dotted field name
+  instead of a field path passed, because both databases read the dots the same way.
+- Concurrent counts of one show (several instances, or several `live` requests at once) are safe
+  (the read-write transaction writes `usage` once), but each pays the key reads; tested only in
+  sequence (`TestCountUsage_AnotherCountWroteFirst`).
 - Everything the sheet marks TARGET or leaves to the load test (U3).
