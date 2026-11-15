@@ -1,0 +1,25 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "show": {
+      "id": "sh_k3guwx2u3mdmtpefjas6",
+      "spaceID": "spacezulu7q",
+      "state": "live",
+      "code": "xjgcx2",
+      "title": "Studio questions",
+      "description": "Home studios: microphones, rooms and cables.",
+      "level": {
+        "kind": "text"
+      },
+      "createdBy": "uid-owner-t1",
+      "createdAt": "2026-11-20T18:00:00Z",
+      "publishedAt": "2026-11-20T18:00:00Z",
+      "start": "2026-11-20T20:00:00Z"
+    }
+  }
+}

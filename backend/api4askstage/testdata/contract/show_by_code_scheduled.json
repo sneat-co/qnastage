@@ -1,0 +1,26 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "show": {
+      "id": "sh_pftlehqsq2wfsdue7pvv",
+      "spaceID": "spacezulu7q",
+      "state": "scheduled",
+      "code": "9tx8j2",
+      "title": "AMA: home studios",
+      "description": "We talk about home studios.",
+      "level": {
+        "kind": "text"
+      },
+      "createdBy": "uid-owner-t1",
+      "createdAt": "2026-11-20T18:00:08.8Z",
+      "publishedAt": "2026-11-20T18:00:11Z",
+      "start": "2026-11-22T20:30:00Z",
+      "durationMinutes": 45
+    }
+  }
+}
