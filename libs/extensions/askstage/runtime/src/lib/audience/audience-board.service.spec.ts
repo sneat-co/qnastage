@@ -140,4 +140,23 @@ describe('AudienceBoardService', () => {
     expect(svc.$liveError()).toBe(false);
     svc.ngOnDestroy();
   });
+
+  it('reconnect ("Retry now") resends the outstanding list and asks the counts at once', async () => {
+    svc.open('k7f2xm', clock);
+    lives[0].reject(new Error('down'));
+    await flush();
+    const before = lives.length;
+    svc.reconnect();
+    expect(lives.length).toBe(before + 1);
+    svc.close();
+  });
+
+  it('seen() takes another answer\'s public fields like a delivery of the note', async () => {
+    await openListening();
+    svc.seen({ ...stampOf(3, 2), current: 'q1' });
+    expect(svc.$view()?.observed).toBe(3);
+    expect(svc.$view()?.removed).toBe(2);
+    expect(svc.$view()?.current).toBe('q1');
+    svc.close();
+  });
 });
