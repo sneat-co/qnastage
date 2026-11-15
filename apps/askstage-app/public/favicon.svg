@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AskStage.tv"><g transform="rotate(-6 31 34)">
+ <rect x="6" y="11" width="46" height="50" rx="10" fill="#f6d38a"/>
+ <rect x="21" y="18" width="16" height="23" rx="8" fill="#2e1845"/>
+ <path d="M15.5 31v2a13.5 13.5 0 0 0 27 0v-2" fill="none" stroke="#2e1845" stroke-width="5" stroke-linecap="round"/>
+ <path d="M29 47v6M21 54h16" stroke="#2e1845" stroke-width="5" stroke-linecap="round"/>
+ <circle cx="51" cy="13" r="12.5" fill="#653c87" stroke="#fff8ee" stroke-width="2.5"/>
+ <path d="M51 20V7M45.5 12.5 51 7l5.5 5.5" fill="none" stroke="#fff8ee" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</g></svg>

@@ -1,11 +1,15 @@
-<ion-header>
-  <ion-toolbar color="light">
-    <ion-title>
-      <a routerLink="/" class="brand">AskStage.tv</a>
-    </ion-title>
+<ion-header class="brand-header ion-no-border">
+  <ion-toolbar>
+    <askstage-wordmark slot="start" />
     <ion-buttons slot="end">
       @if (!$signedIn()) {
-        <ion-button (click)="signIn()">Sign in</ion-button>
+        <ion-button
+          fill="outline"
+          shape="round"
+          color="secondary"
+          (click)="signIn()"
+          >Sign in</ion-button
+        >
       }
     </ion-buttons>
   </ion-toolbar>
@@ -35,29 +39,47 @@
       </ion-card>
     } @else {
       <header class="show">
-        <h1>{{ $title() }}</h1>
-        <div class="status">
-          @switch ($state()) {
-            @case ('live') {
-              <ion-badge color="danger">LIVE</ion-badge>
+        <div class="show-in">
+          <p class="eyebrow">
+            <span class="dot" aria-hidden="true"></span>Live AMA video show
+          </p>
+          <h1>{{ $title() }}</h1>
+          <div class="status">
+            @switch ($state()) {
+              @case ('live') {
+                <span class="chip chip-live"
+                  ><span class="dot" aria-hidden="true"></span>LIVE</span
+                >
+              }
+              @case ('planning') {
+                <span class="chip chip-planning"
+                  ><span class="dot" aria-hidden="true"></span>Preview · not
+                  published</span
+                >
+              }
+              @case ('scheduled') {
+                <span class="chip chip-scheduled"
+                  ><span class="dot" aria-hidden="true"></span>Scheduled</span
+                >
+              }
+              @case ('ending') {
+                <span class="chip"
+                  ><span class="dot" aria-hidden="true"></span>Ending</span
+                >
+              }
+              @case ('ended') {
+                <span class="chip"
+                  ><span class="dot" aria-hidden="true"></span>Ended</span
+                >
+              }
+              @case ('cancelled') {
+                <span class="chip chip-cancelled"
+                  ><span class="dot" aria-hidden="true"></span>Cancelled</span
+                >
+              }
             }
-            @case ('planning') {
-              <ion-badge color="warning">Preview · not published</ion-badge>
-            }
-            @case ('scheduled') {
-              <ion-badge color="primary">Scheduled</ion-badge>
-            }
-            @case ('ending') {
-              <ion-badge color="medium">Ending</ion-badge>
-            }
-            @case ('ended') {
-              <ion-badge color="medium">Ended</ion-badge>
-            }
-            @case ('cancelled') {
-              <ion-badge color="medium">Cancelled</ion-badge>
-            }
-          }
-          <ion-note>askstage.tv/{{ code() }}</ion-note>
+            <span class="code">askstage.tv/{{ code() }}</span>
+          </div>
         </div>
       </header>
 
@@ -168,6 +190,7 @@
                   </ion-label>
                   <ion-button
                     slot="end"
+                    class="cta"
                     [fill]="$subscribed() ? 'outline' : 'solid'"
                     [disabled]="$subscribing()"
                     (click)="subscribeTap()"
@@ -548,6 +571,7 @@
         </aside>
       </div>
     }
+    <askstage-site-footer />
   </div>
 </ion-content>
 

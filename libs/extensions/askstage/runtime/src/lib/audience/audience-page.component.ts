@@ -18,7 +18,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { Meta, Title } from '@angular/platform-browser';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { IonAvatar } from '@ionic/angular/ion-avatar';
@@ -40,9 +41,11 @@ import { IonSkeletonText } from '@ionic/angular/ion-skeleton-text';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { IonText } from '@ionic/angular/ion-text';
 import { IonTextarea } from '@ionic/angular/ion-textarea';
-import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import { loginRedirectPath } from '@sneat/auth-core';
+import { AskstageSiteFooterComponent } from '../brand/askstage-site-footer.component';
+import { AskstageWordmarkComponent } from '../brand/askstage-wordmark.component';
+import { SHOW_META_IMAGE, showMeta } from '../brand/show-meta';
 import {
   DISPLAY_NAME_MAX_CHARS,
   QUESTION_TEXT_MAX_CHARS,
@@ -106,7 +109,6 @@ const COUNTS_STALE_MS = 30_000;
     RouterLink,
     IonHeader,
     IonToolbar,
-    IonTitle,
     IonButtons,
     IonButton,
     IonContent,
@@ -125,6 +127,8 @@ const COUNTS_STALE_MS = 30_000;
     IonTextarea,
     IonSkeletonText,
     IonSpinner,
+    AskstageWordmarkComponent,
+    AskstageSiteFooterComponent,
   ],
 })
 export class AudiencePageComponent implements OnDestroy {
@@ -138,6 +142,9 @@ export class AudiencePageComponent implements OnDestroy {
   private readonly preShowSource = inject(ASKSTAGE_PRESHOW_SOURCE);
   /** The draft and a Subscribe tap survive the sign-in round trip (memory + this tab). */
   private readonly drafts = inject(ASKSTAGE_TAB_DRAFTS);
+  private readonly titleService = inject(Title);
+  private readonly meta = inject(Meta);
+  private readonly document = inject(DOCUMENT);
 
   protected readonly maxText = QUESTION_TEXT_MAX_CHARS;
   protected readonly maxName = DISPLAY_NAME_MAX_CHARS;
@@ -302,6 +309,17 @@ export class AudiencePageComponent implements OnDestroy {
 
   constructor() {
     effect(() => {
+      // A public page: per-show title, description and Open Graph tags.
+      const m = showMeta({
+        code: this.code(),
+        title: this.$live()?.header.title,
+        description: this.$preShow().description,
+        state: this.$state(),
+        notFound: this.$notFound(),
+      });
+      untracked(() => this.applyMeta(m));
+    });
+    effect(() => {
       const code = this.code();
       untracked(() => {
         // Private state belongs to one show: nothing carries to the next (review B1 / m7).
@@ -350,6 +368,35 @@ export class AudiencePageComponent implements OnDestroy {
     clearInterval(this.secondTicker);
     if (this.mineTimer) clearTimeout(this.mineTimer);
     this.board.close();
+    this.titleService.setTitle('AskStage.tv');
+    this.meta.removeTag('name="robots"');
+    this.document.head.querySelector('link[rel="canonical"]')?.remove();
+  }
+
+  private applyMeta(m: ReturnType<typeof showMeta>): void {
+    this.titleService.setTitle(m.title);
+    const tags: readonly (readonly ['name' | 'property', string, string])[] = [
+      ['name', 'description', m.description],
+      ['property', 'og:title', m.title],
+      ['property', 'og:description', m.description],
+      ['property', 'og:url', m.url],
+      ['property', 'og:type', 'website'],
+      ['property', 'og:image', SHOW_META_IMAGE],
+      ['name', 'twitter:card', 'summary_large_image'],
+    ];
+    for (const [attr, key, content] of tags)
+      this.meta.updateTag({ [attr]: key, content }, `${attr}="${key}"`);
+    if (m.noindex) this.meta.updateTag({ name: 'robots', content: 'noindex' });
+    else this.meta.removeTag('name="robots"');
+    let link = this.document.head.querySelector<HTMLLinkElement>(
+      'link[rel="canonical"]',
+    );
+    if (!link) {
+      link = this.document.createElement('link');
+      link.rel = 'canonical';
+      this.document.head.appendChild(link);
+    }
+    link.href = m.url;
   }
 
   private resetPrivate(newShow: boolean): void {

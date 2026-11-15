@@ -1,0 +1,65 @@
+// The public show page's <title>, description and Open Graph tags. Pure, so
+// the rules are unit-tested; the page applies them with Angular's Title and
+// Meta services. The app renders in the browser only, so crawlers that run
+// JavaScript see these; link-preview bots that do not run it see the
+// defaults in index.html.
+
+export interface ShowMetaInput {
+  readonly code: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly state?: string;
+  /** No show answers to the code. */
+  readonly notFound: boolean;
+}
+
+export interface ShowMeta {
+  readonly title: string;
+  readonly description: string;
+  readonly url: string;
+  /** Planning previews and unknown codes are not for search engines. */
+  readonly noindex: boolean;
+}
+
+export const SHOW_META_SUFFIX = ' · AskStage.tv';
+export const SHOW_META_DESCRIPTION_MAX = 160;
+export const SHOW_META_IMAGE = 'https://askstage.tv/assets/og.jpg';
+
+function clip(s: string, max: number): string {
+  const one = s.replace(/\s+/g, ' ').trim();
+  const chars = Array.from(one);
+  return chars.length <= max
+    ? one
+    : chars
+        .slice(0, max - 1)
+        .join('')
+        .trimEnd() + '…';
+}
+
+export function showMeta(input: ShowMetaInput): ShowMeta {
+  const url = `https://askstage.tv/${input.code}`;
+  if (input.notFound) {
+    return {
+      title: 'Show not found' + SHOW_META_SUFFIX,
+      description: 'No AskStage.tv show answers to this code.',
+      url,
+      noindex: true,
+    };
+  }
+  const name = input.title?.trim() || 'Live AMA video show';
+  const lead =
+    input.state === 'cancelled'
+      ? 'Cancelled. '
+      : input.state === 'live'
+        ? 'Live now. '
+        : '';
+  const about = input.description?.trim()
+    ? input.description
+    : `Ask and upvote questions for “${name}”, a live Ask Me Anything (AMA) video show on AskStage.tv.`;
+  return {
+    title: name + SHOW_META_SUFFIX,
+    description: clip(lead + about, SHOW_META_DESCRIPTION_MAX),
+    url,
+    noindex: input.state === 'planning',
+  };
+}
