@@ -3,28 +3,98 @@
   margin: 0 auto;
   padding: 0 0 24px;
 }
-.brand {
-  color: inherit;
-  text-decoration: none;
-  font-weight: 700;
+// ---- Brand (askstage.tv landing): header, show hero, status chip
+.brand-header ion-toolbar {
+  --padding-start: 12px;
+  --padding-end: 12px;
+  --min-height: 60px;
+  border-bottom: 1px solid var(--askstage-line);
 }
 .show {
-  padding: 16px 16px 4px;
+  margin: 12px 10px 4px;
+  padding: 20px 16px 18px;
+  border-radius: var(--askstage-radius);
+  background: var(--askstage-hero);
+  /* site.css .hands h1: line-height 1.02, letter-spacing -0.055em. */
   h1 {
-    margin: 0 0 8px;
-    font-size: 22px;
+    margin: 6px 0 12px;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.02;
+    letter-spacing: -0.055em;
     overflow-wrap: anywhere;
   }
+}
+.chip,
+.code {
+  font: 700 11px/1.4 var(--askstage-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+/* site.css .eyebrow: 600 11px/1.4 mono, letter-spacing .16em. */
+.eyebrow {
+  font: 600 11px/1.4 var(--askstage-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--askstage-accent);
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 10px currentColor;
 }
 .status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 12px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--askstage-surface);
+  color: var(--askstage-muted);
+  letter-spacing: 0.08em;
+}
+.chip-scheduled {
+  background: var(--askstage-ink);
+  color: var(--askstage-bg);
+  .dot {
+    color: var(--askstage-gold);
+  }
+}
+.chip-planning {
+  background: var(--askstage-gold);
+  color: var(--askstage-ink);
+}
+.chip-cancelled {
+  background: var(--askstage-muted);
+  color: var(--askstage-bg);
+}
+.chip-live {
+  background: var(--askstage-live);
+  color: #fff;
+}
+.code {
+  color: var(--askstage-muted);
+  letter-spacing: 0.06em;
+  text-transform: none;
 }
 .notice {
   margin: 8px 16px 0;
-  border-radius: 8px;
+  border-radius: 14px;
 }
 .grid {
   display: grid;
@@ -44,7 +114,8 @@
   font-size: 16px;
 }
 .vote {
-  min-width: 64px;
+  min-width: 68px;
+  --border-width: 1.5px;
 }
 .full {
   width: 100%;
@@ -61,8 +132,11 @@
     position: sticky;
     top: 0;
   }
-  .show h1 {
-    font-size: 28px;
+  .show {
+    padding: 32px 28px 28px;
+    h1 {
+      font-size: 44px;
+    }
   }
 }
 
@@ -76,7 +150,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   ion-card {
-    animation: preshow-in 240ms ease-out both;
+    animation: preshow-in 240ms var(--askstage-ease-out) both;
   }
 }
 .when {
@@ -84,8 +158,10 @@
   font-weight: 600;
 }
 .countdown {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--askstage-accent);
   font-variant-numeric: tabular-nums;
 }
 .agenda {
@@ -104,8 +180,8 @@
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: var(--ion-color-light-shade);
-  color: var(--ion-color-dark);
+  background: var(--askstage-vote-bg);
+  color: var(--askstage-ink);
   font-weight: 600;
 }
 .state-card {

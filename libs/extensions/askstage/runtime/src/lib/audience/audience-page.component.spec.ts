@@ -1116,6 +1116,54 @@ describe('#12 review round 2 (Gemini)', () => {
   });
 });
 
+describe('#14 review: <head> and landmarks', () => {
+  const head = () => document.head;
+  const meta = (sel: string) =>
+    head().querySelector(`meta[${sel}]`)?.getAttribute('content') ?? null;
+
+  it('leaving the show page restores the defaults and drops og:url and the canonical link', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    expect(meta('property="og:url"')).toBe('https://askstage.tv/k7f2xm');
+    expect(head().querySelector('link[rel="canonical"]')).not.toBeNull();
+    fixture.destroy();
+    expect(document.title).toBe('AskStage.tv');
+    expect(meta('name="description"')).toContain('Ask and upvote questions');
+    expect(meta('property="og:title"')).toBe('AskStage.tv');
+    expect(meta('property="og:description"')).toContain(
+      'Ask and upvote questions',
+    );
+    expect(meta('property="og:url"')).toBeNull();
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+  });
+
+  it('an unknown code gets noindex and no canonical link', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    vi.spyOn(src, 'board').mockReturnValue({
+      live: () => Promise.reject({ status: 404 }),
+      list: () => new Promise<ListAnswer>(() => undefined),
+      page: () => new Promise<PageAnswer>(() => undefined),
+    });
+    const { fixture, render } = await mount();
+    await render(100);
+    expect(meta('name="robots"')).toBe('noindex');
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('the show header is a labelled section, not a second banner landmark', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('header')).toBeNull();
+    expect(el.querySelector('section.show')?.getAttribute('aria-label')).toBe(
+      'Show',
+    );
+  });
+});
+
 describe('#12 review round 3 (Gemini)', () => {
   type Review = PreshowPage & {
     onText(e: Event): void;
@@ -1312,5 +1360,95 @@ describe('#12 round 5: after a sign-in the draft is kept and one tap sends it', 
     await vi.advanceTimersByTimeAsync(60_000);
     expect(server.submits).toHaveLength(0);
     expect(server.subscribeCalls).toHaveLength(0);
+  });
+});
+
+describe('#12 round 5 minors (folded into #14)', () => {
+  type Review = PreshowPage & {
+    $text(): string;
+    $mine(): { id: string; withdrawable: boolean }[];
+    withdraw(q: { id: string; withdrawable: boolean }): Promise<void>;
+  };
+
+  it('focus lands on Subscribe after the sign-in even when the show answers late', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    let m = await mount();
+    await m.render(10);
+    (m.fixture.componentInstance as unknown as Review).subscribeTap();
+    m.fixture.destroy();
+    // The show answers 2 s after the page opens: the button is not there yet.
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    const realBoard = src.board.bind(src);
+    vi.spyOn(src, 'board').mockImplementation((code: string) => {
+      const b = realBoard(code);
+      let first = true;
+      return {
+        ...b,
+        live: () => {
+          if (!first) return new Promise<LiveAnswer>(() => undefined);
+          first = false;
+          return new Promise<LiveAnswer>((r) =>
+            setTimeout(() => r(b.live()), 2000),
+          );
+        },
+      };
+    });
+    const focus = vi
+      .spyOn(HTMLElement.prototype, 'focus')
+      .mockImplementation(() => undefined);
+    user.next('u1');
+    m = await mount();
+    await m.render(10);
+    expect(
+      (m.fixture.nativeElement as HTMLElement).querySelector(
+        '.subscribe-button',
+      ),
+    ).toBeNull();
+    await m.render(2500);
+    await m.render(10);
+    expect(
+      focus.mock.contexts.some((el) =>
+        (el as HTMLElement).classList?.contains('subscribe-button'),
+      ),
+    ).toBe(true);
+    focus.mockRestore();
+  });
+
+  it('B1: a try_again repeat is dropped when the viewer changed during the wait (withdraw)', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const c = fixture.componentInstance as unknown as Review;
+    c.$text.set('Q');
+    c.$name.set('N');
+    await c.send();
+    await render(10);
+    const spy = vi
+      .spyOn(TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE), 'withdrawQuestion')
+      .mockRejectedValueOnce(refusal(503, 'try_again', '2'));
+    const w = c.withdraw(c.$mine()[0]);
+    await vi.advanceTimersByTimeAsync(500);
+    user.next('u2');
+    await vi.advanceTimersByTimeAsync(3000);
+    await w;
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(server.withdrawals).toHaveLength(0);
+  });
+
+  it('Subscribe then Unsubscribe through subscribeTap', async () => {
+    server.liveExtra = scheduled();
+    const { fixture, render } = await mount();
+    await render(10);
+    const c = fixture.componentInstance as unknown as Review;
+    c.subscribeTap();
+    let dom = await render(10);
+    expect(dom).toContain('You are subscribed');
+    expect(dom).toContain('Unsubscribe');
+    c.subscribeTap();
+    dom = await render(10);
+    expect(server.subscribeCalls.map((x) => x.on)).toEqual([true, false]);
+    expect(dom).not.toContain('You are subscribed');
   });
 });
