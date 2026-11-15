@@ -18,9 +18,26 @@ function rawCode(err: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+// The shared table names "space"; AskStage never shows that word (owner,
+// 2026-11-15 13:49Z), so the planning screens word create_show's limits
+// themselves.
+const LIMIT_TEXT: Record<string, string> = {
+  notStarted:
+    'You already have 20 shows not yet started. Delete a plan, or wait until one starts.',
+  perDay: 'You created 50 shows today (UTC). Try again tomorrow.',
+};
+
 /** The planning screens' text for a refusal, or `fallback` when the outcome is unknown. */
 export function planningErrorText(err: unknown, fallback: string): string {
   const code = rawCode(err);
+  if (code === 'limit_reached') {
+    const limit = (err as { error?: { error?: { limit?: unknown } } })?.error
+      ?.error?.limit;
+    return (
+      (typeof limit === 'string' && LIMIT_TEXT[limit]) ||
+      'You have reached the limit of shows.'
+    );
+  }
   if (code && PLANNING_TEXT[code]) return PLANNING_TEXT[code];
   return errorText(err, fallback);
 }

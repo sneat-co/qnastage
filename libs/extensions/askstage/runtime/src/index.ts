@@ -55,3 +55,9 @@ export {
   type Planner,
   type PlanningSpace,
 } from './lib/planning/planner';
+export {
+  ASKSTAGE_SPACE_CREATOR,
+  type CreateSpaceBody,
+  OrganiserSpace,
+  type SpaceCreator,
+} from './lib/planning/organiser-space';

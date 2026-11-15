@@ -208,7 +208,7 @@ type Busy = 'level' | 'publish' | 'delete' | undefined;
                 </ion-item>
                 <ion-item>
                   <ion-note class="ion-text-wrap hint"
-                    >Only you and the space's admins can see this page until you
+                    >Only you and your team's admins can see this page until you
                     publish. Everyone else sees "no such show".</ion-note
                   >
                 </ion-item>

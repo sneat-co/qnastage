@@ -1,4 +1,7 @@
-// /shows: the planned shows of one Space the user owns or administers.
+// /shows: the planned shows of one Space the user owns or administers. The
+// word "Space" is never shown (owner 13:49Z): with none, "Plan a show" makes
+// one on Create; an invited member without an owner or admin role is asked
+// to see the team's owner.
 // Entry: the side menu's "My shows"; the planned page's "My shows"; after a
 // delete. Exits: "Plan a show" → /shows/new?space=; a plan → /{code}.
 
@@ -31,6 +34,11 @@ import { IonSelectOption } from '@ionic/angular/ion-select-option';
 import { IonSkeletonText } from '@ionic/angular/ion-skeleton-text';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import {
+  ASKSTAGE_DEVICE_STORE,
+  LAST_PLANNING_SPACE_KEY,
+  silentSpace,
+} from './organiser-space';
 import { ASKSTAGE_PLANNER } from './planner';
 import {
   ASKSTAGE_PLANNING_API,
@@ -80,7 +88,8 @@ type ListState =
         <header class="head"><h1>My shows</h1></header>
         @let spaces = $spaces();
         @let st = $state();
-        @if (spaces === undefined) {
+        @let members = $memberSpaces();
+        @if (spaces === undefined || members === undefined) {
           <ion-card>
             <ion-list lines="none">
               <ion-item
@@ -88,19 +97,38 @@ type ListState =
               /></ion-item>
             </ion-list>
           </ion-card>
-        } @else if (!spaces.length) {
-          <ion-card data-test="no-space">
+        } @else if (!spaces.length && members) {
+          <ion-card data-test="ask-owner">
             <ion-item-divider color="light">
-              <ion-label><h2>No space to plan in</h2></ion-label>
+              <ion-label><h2>Ask your team's owner</h2></ion-label>
             </ion-item-divider>
             <ion-list lines="none">
               <ion-item>
                 <ion-label class="ion-text-wrap">
-                  Shows are planned in a space where you are an owner or an
-                  admin. You have no such space yet.
+                  You are on a team, but only its owner or an admin can plan
+                  shows. Ask the owner to make you an admin.
                 </ion-label>
               </ion-item>
             </ion-list>
+          </ion-card>
+        } @else if (!spaces.length) {
+          <ion-card data-test="first-plan">
+            <ion-item-divider color="light">
+              <ion-label><h2>Planned shows</h2></ion-label>
+            </ion-item-divider>
+            <ion-list lines="none">
+              <ion-item data-test="empty">
+                <ion-label class="ion-text-wrap"
+                  >No planned shows yet. Plan your first one: it stays private
+                  until you publish it.</ion-label
+                >
+              </ion-item>
+            </ion-list>
+            <div class="actions">
+              <ion-button data-test="plan-a-show" [routerLink]="['/shows/new']"
+                >Plan a show</ion-button
+              >
+            </div>
           </ion-card>
         } @else {
           <ion-card>
@@ -120,7 +148,7 @@ type ListState =
               @if (spaces.length > 1) {
                 <ion-item>
                   <ion-select
-                    label="Space"
+                    label="Shows of"
                     interface="popover"
                     [value]="$spaceID()"
                     (ionChange)="chooseSpace($any($event).detail.value)"
@@ -165,7 +193,7 @@ type ListState =
                   } @empty {
                     <ion-item lines="none" data-test="empty">
                       <ion-label class="ion-text-wrap"
-                        >No planned shows in this space yet.</ion-label
+                        >No planned shows here yet.</ion-label
                       >
                     </ion-item>
                   }
@@ -173,9 +201,8 @@ type ListState =
               }
               <ion-item lines="none">
                 <ion-note class="ion-text-wrap hint">
-                  Plans and published shows that have not started count toward
-                  this space's limit of {{ limit }}. Free text shows have no
-                  other cap.
+                  Plans and published shows that have not started count toward a
+                  limit of {{ limit }}. Free text shows have no other cap.
                 </ion-note>
               </ion-item>
             </ion-list>
@@ -189,7 +216,7 @@ type ListState =
               >
               @if ($full()) {
                 <ion-note class="hint" data-test="full"
-                  >This space has {{ limit }} plans. Delete one to plan
+                  >You have {{ limit }} plans. Delete one to plan
                   another.</ion-note
                 >
               }
@@ -212,11 +239,21 @@ export class MyShowsPageComponent {
   protected readonly $spaces = toSignal(this.planner.spaces, {
     initialValue: undefined,
   });
+  protected readonly $memberSpaces = toSignal(this.planner.memberSpaces, {
+    initialValue: undefined,
+  });
+  private readonly device = inject(ASKSTAGE_DEVICE_STORE);
+  /** ?space=, else the one last used on this device, else the first by title. */
   protected readonly $spaceID = computed(() => {
     const spaces = this.$spaces();
     if (!spaces?.length) return undefined;
-    const asked = this.space();
-    return spaces.some((s) => s.id === asked) ? asked : spaces[0].id;
+    return (
+      silentSpace(
+        spaces,
+        this.space(),
+        this.device.get(LAST_PLANNING_SPACE_KEY),
+      ) ?? spaces[0].id
+    );
   });
   protected readonly $state = signal<ListState>({ kind: 'loading' });
   protected readonly $full = computed(() => {
@@ -233,6 +270,7 @@ export class MyShowsPageComponent {
   }
 
   protected chooseSpace(spaceID: string): void {
+    this.device.set(LAST_PLANNING_SPACE_KEY, spaceID);
     this.router
       .navigate([], { queryParams: { space: spaceID }, replaceUrl: true })
       .catch(console.error);

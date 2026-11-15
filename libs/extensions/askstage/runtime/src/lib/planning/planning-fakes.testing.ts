@@ -5,6 +5,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import type { ComponentFixture } from '@angular/core/testing';
 import { BehaviorSubject } from 'rxjs';
+import type {
+  CreateSpaceBody,
+  SpaceCreator,
+  TabStore,
+} from './organiser-space';
 import type { PlanningSpace } from './planner';
 import type {
   CreateShowBody,
@@ -164,6 +169,9 @@ export function fakePlanner(
     { id: 'spacezulu7q', title: 'Zulu studio' },
   ],
   signedIn: boolean | 'pending' = true,
+  memberSpaces = 0,
+  /** `null`: the user record has no name. */
+  displayName: string | null = 'Ada Organiser',
 ) {
   return {
     signedIn: new BehaviorSubject<boolean | undefined>(
@@ -172,7 +180,64 @@ export function fakePlanner(
     spaces: new BehaviorSubject<readonly PlanningSpace[] | undefined>(
       spaces === 'pending' ? undefined : spaces,
     ),
+    memberSpaces: new BehaviorSubject<number | undefined>(
+      spaces === 'pending' ? undefined : memberSpaces,
+    ),
+    displayName: new BehaviorSubject<string | undefined>(displayName ?? undefined),
   };
+}
+
+/** A sessionStorage / localStorage stand-in. */
+export function memoryStore(init: Record<string, string> = {}): TabStore & {
+  readonly data: Record<string, string>;
+} {
+  const data = { ...init };
+  return {
+    data,
+    get: (k) => data[k],
+    set: (k, v) => {
+      data[k] = v;
+    },
+  };
+}
+
+/**
+ * spaces/create_space as the server answers it (spaceus create_space.go): the
+ * Space ID is derived from the user and the request ID, a replay with the
+ * same title returns the same Space, a replay with another title is a 400.
+ * The user record (the planners) lists a new Space with the creator's roles
+ * ["member","creator","owner","contributor"]; `roles` overrides them for a test.
+ */
+export class FakeSpaceServer implements SpaceCreator {
+  readonly calls: CreateSpaceBody[] = [];
+  readonly spaces = new Map<string, { id: string; title: string }>();
+  readonly planners: ReturnType<typeof fakePlanner>[] = [];
+  roles: readonly string[] = ['member', 'creator', 'owner', 'contributor'];
+  /** Holds every answer until released (for concurrency tests). */
+  gate?: Promise<void>;
+  failNext?: unknown;
+
+  async createSpace(body: CreateSpaceBody): Promise<string> {
+    this.calls.push(body);
+    if (this.gate) await this.gate;
+    if (this.failNext) {
+      const err = this.failNext;
+      this.failNext = undefined;
+      throw err;
+    }
+    const id = `grp_${body.requestID}`;
+    const found = this.spaces.get(id);
+    if (found) {
+      if (found.title !== body.title)
+        throw new HttpErrorResponse({ status: 400, error: 'requestID reused' });
+      return id;
+    }
+    this.spaces.set(id, { id, title: body.title });
+    if (this.roles.some((r) => r === 'owner' || r === 'admin'))
+      for (const p of this.planners) p.spaces.next([{ id, title: body.title }]);
+    else for (const p of this.planners) p.memberSpaces.next(1);
+    return id;
+  }
 }
 
 /** Lets promises and signals settle, then renders. */

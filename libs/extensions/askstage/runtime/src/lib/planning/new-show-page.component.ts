@@ -3,6 +3,10 @@
 // P3). No date yet: the dating routes are not built.
 // Entry: /shows "Plan a show". Exits: Create → /{code} (replaceUrl);
 // Cancel → /shows?space=. A refusal stays here with its text.
+// Which Space (never named "Space" here, owner 13:49Z): ?space=, else the
+// only one, else the one last used on this device, else "Plan for" asks
+// once. With none, the first Create makes one (organiser-space.ts); an
+// invited member without an owner or admin role is asked to see the owner.
 
 import {
   ChangeDetectionStrategy,
@@ -32,6 +36,15 @@ import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { IonTextarea } from '@ionic/angular/ion-textarea';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import { IonSelect } from '@ionic/angular/ion-select';
+import { IonSelectOption } from '@ionic/angular/ion-select-option';
+import {
+  ASKSTAGE_DEVICE_STORE,
+  LAST_PLANNING_SPACE_KEY,
+  OrganiserSpace,
+  OrganiserSpaceError,
+  silentSpace,
+} from './organiser-space';
 import { AUDIENCE_TEXT, LEVEL_TEXT } from './plan-labels';
 import {
   AGENDA_MAX_BYTES,
@@ -75,6 +88,8 @@ import { PlanLookup } from './planning-routes';
     IonNote,
     IonSegment,
     IonSegmentButton,
+    IonSelect,
+    IonSelectOption,
     IonSpinner,
     IonTextarea,
     IonTitle,
@@ -90,23 +105,18 @@ import { PlanLookup } from './planning-routes';
     <ion-content>
       <div class="page">
         <header class="head"><h1>Plan a show</h1></header>
-        @let spaces = $spaces();
-        @if (spaces && !$spaceID()) {
-          <ion-card data-test="no-space">
+        @let mode = $mode();
+        @if (mode === 'ask-owner') {
+          <ion-card data-test="ask-owner">
             <ion-item-divider color="light">
-              <ion-label><h2>No space to plan in</h2></ion-label>
+              <ion-label><h2>Ask your team's owner</h2></ion-label>
             </ion-item-divider>
             <ion-list lines="none">
               <ion-item>
                 <ion-label class="ion-text-wrap">
-                  Shows are planned in a space where you are an owner or an
-                  admin.
+                  You are on a team, but only its owner or an admin can plan
+                  shows. Ask the owner to make you an admin.
                 </ion-label>
-              </ion-item>
-              <ion-item>
-                <ion-button routerLink="/shows" fill="outline"
-                  >My shows</ion-button
-                >
               </ion-item>
             </ion-list>
           </ion-card>
@@ -116,6 +126,25 @@ import { PlanLookup } from './planning-routes';
               <ion-label><h2>The show</h2></ion-label>
             </ion-item-divider>
             <ion-list>
+              @if (mode === 'pick' || $chosen()) {
+                <ion-item data-test="plan-for">
+                  <ion-select
+                    data-test="plan-for-select"
+                    label="Plan for"
+                    interface="popover"
+                    placeholder="Choose"
+                    [value]="$spaceID()"
+                    [disabled]="$sending()"
+                    (ionChange)="$chosen.set($any($event).detail.value)"
+                  >
+                    @for (s of $spaces() ?? []; track s.id) {
+                      <ion-select-option [value]="s.id">{{
+                        s.title
+                      }}</ion-select-option>
+                    }
+                  </ion-select>
+                </ion-item>
+              }
               <ion-item>
                 <ion-input
                   data-test="title"
@@ -240,7 +269,7 @@ import { PlanLookup } from './planning-routes';
           <div class="actions">
             <ion-button
               data-test="create"
-              [disabled]="$sending() || !$spaceID()"
+              [disabled]="$sending() || !$canCreate()"
               (click)="create()"
             >
               @if ($sending()) {
@@ -269,6 +298,8 @@ export class NewShowPageComponent {
   private readonly lookup = inject(PlanLookup);
   private readonly router = inject(Router);
   private readonly planner = inject(ASKSTAGE_PLANNER);
+  private readonly organiserSpace = inject(OrganiserSpace);
+  private readonly device = inject(ASKSTAGE_DEVICE_STORE);
 
   /** `?space=`: the Space to plan in. */
   readonly space = input<string | undefined>(undefined);
@@ -281,12 +312,34 @@ export class NewShowPageComponent {
   protected readonly $spaces = toSignal(this.planner.spaces, {
     initialValue: undefined,
   });
+  protected readonly $memberSpaces = toSignal(this.planner.memberSpaces, {
+    initialValue: undefined,
+  });
+  /** The user's pick in "Plan for", when several Spaces need asking. */
+  protected readonly $chosen = signal<string | undefined>(undefined);
+  private readonly remembered = this.device.get(LAST_PLANNING_SPACE_KEY);
   protected readonly $spaceID = computed(() => {
     const spaces = this.$spaces();
     if (!spaces?.length) return undefined;
-    const asked = this.space();
-    return spaces.some((s) => s.id === asked) ? asked : spaces[0].id;
+    const chosen = this.$chosen();
+    if (chosen && spaces.some((s) => s.id === chosen)) return chosen;
+    return silentSpace(spaces, this.space(), this.remembered);
   });
+  /**
+   * loading: the user record is not read yet; ask-owner: an invited member
+   * with no owner or admin role; auto: no Space at all, Create makes one;
+   * pick: several, none chosen yet; ready.
+   */
+  protected readonly $mode = computed(() => {
+    const spaces = this.$spaces();
+    const members = this.$memberSpaces();
+    if (spaces === undefined || members === undefined) return 'loading';
+    if (!spaces.length) return members ? 'ask-owner' : 'auto';
+    return this.$spaceID() ? 'ready' : 'pick';
+  });
+  protected readonly $canCreate = computed(() =>
+    ['auto', 'ready'].includes(this.$mode()),
+  );
 
   protected readonly $title = signal('');
   protected readonly $agenda = signal('');
@@ -308,13 +361,34 @@ export class NewShowPageComponent {
   private readonly requestID = newPlanRequestID();
 
   protected async create(): Promise<void> {
-    const spaceID = this.$spaceID();
-    if (!spaceID || this.$sending()) return;
+    const mode = this.$mode();
+    if (!this.$canCreate() || this.$sending()) return;
     this.$tried.set(true);
     this.$error.set(undefined);
     const draft = { title: this.$title(), description: this.$agenda() };
     if (planProblems(draft).length) return;
     this.$sending.set(true);
+    let spaceID = this.$spaceID();
+    if (mode === 'auto') {
+      try {
+        spaceID = (await this.organiserSpace.ensure()).id;
+      } catch (err) {
+        this.$error.set(
+          err instanceof OrganiserSpaceError
+            ? 'We could not set up your shows. Try again.'
+            : planningErrorText(
+                err,
+                'We could not set up your shows. Check the connection and try again.',
+              ),
+        );
+        this.$sending.set(false);
+        return;
+      }
+    }
+    if (!spaceID) {
+      this.$sending.set(false);
+      return;
+    }
     try {
       const description = draft.description.trim();
       const show = await this.api.createShow({
@@ -334,6 +408,7 @@ export class NewShowPageComponent {
       await this.publishing
         .setLevel(show.spaceID, show.id, this.$level())
         .catch(console.error);
+      this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);
       this.lookup.hold(show);
       await this.router.navigate(['/', show.code], { replaceUrl: true });
     } catch (err) {

@@ -7,6 +7,9 @@ import type { Provider } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ASKSTAGE_PLANNER,
+  ASKSTAGE_SPACE_CREATOR,
+  type PlanningSpace,
+  type SpaceCreator,
   ASKSTAGE_PLANNING_API,
   type CreateShowBody,
   type EditShowBody,
@@ -14,7 +17,7 @@ import {
   type PlanningApi,
   type ShowRefBody,
 } from '@sneat/extension-askstage';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 
 const notFound = () =>
   new HttpErrorResponse({
@@ -104,17 +107,38 @@ export class DemoPlanningApi implements PlanningApi {
   }
 }
 
-export function provideDemoPlanning(): Provider[] {
+/**
+ * `?demo-plan` (or `=many`): a planner with two Spaces. `?demo-plan=none`: a
+ * new organiser with no Space, whose first Create makes one (an in-memory
+ * create_space). `?demo-plan=member`: an invited member, not an admin.
+ */
+export function provideDemoPlanning(mode = ''): Provider[] {
+  const api = new DemoPlanningApi();
+  const many = [
+    { id: 'demo-studio', title: 'Demo studio' },
+    { id: 'demo-club', title: 'Demo podcast club' },
+  ];
+  const spaces = new BehaviorSubject<readonly PlanningSpace[] | undefined>(
+    mode === 'none' || mode === 'member' ? [] : many,
+  );
+  if (mode === 'none') api.shows.length = 0;
+  const creator: SpaceCreator = {
+    createSpace: async (body) => {
+      const id = `demo-${body.requestID}`;
+      setTimeout(() => spaces.next([{ id, title: body.title }]), 300);
+      return id;
+    },
+  };
   return [
-    { provide: ASKSTAGE_PLANNING_API, useValue: new DemoPlanningApi() },
+    { provide: ASKSTAGE_PLANNING_API, useValue: api },
+    { provide: ASKSTAGE_SPACE_CREATOR, useValue: creator },
     {
       provide: ASKSTAGE_PLANNER,
       useValue: {
         signedIn: of(true),
-        spaces: of([
-          { id: 'demo-studio', title: 'Demo studio' },
-          { id: 'demo-club', title: 'Demo podcast club' },
-        ]),
+        spaces,
+        memberSpaces: of(mode === 'member' ? 1 : 0),
+        displayName: of('Demo Organiser'),
       },
     },
   ];

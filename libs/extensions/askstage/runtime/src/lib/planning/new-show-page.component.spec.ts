@@ -10,6 +10,8 @@ import {
   fakePlanner,
   FakePlanningApi,
   FakePublishing,
+  FakeSpaceServer,
+  memoryStore,
   has,
   NO_ANSWER,
   refusal,
@@ -18,10 +20,18 @@ import {
   choose,
 } from './planning-fakes.testing';
 import { PlanLookup } from './planning-routes';
+import {
+  ASKSTAGE_DEVICE_STORE,
+  ASKSTAGE_SPACE_CREATOR,
+  ASKSTAGE_TAB_STORE,
+} from './organiser-space';
 
 let api: FakePlanningApi;
 let publishing: FakePublishing;
 let planner: ReturnType<typeof fakePlanner>;
+let spaceServer: FakeSpaceServer;
+let device: ReturnType<typeof memoryStore>;
+let tab: ReturnType<typeof memoryStore>;
 
 function setup(space?: string) {
   TestBed.configureTestingModule({
@@ -31,6 +41,9 @@ function setup(space?: string) {
       { provide: ASKSTAGE_PLANNING_API, useValue: api },
       { provide: ASKSTAGE_PLAN_PUBLISHING, useValue: publishing },
       { provide: ASKSTAGE_PLANNER, useValue: planner },
+      { provide: ASKSTAGE_SPACE_CREATOR, useValue: spaceServer },
+      { provide: ASKSTAGE_DEVICE_STORE, useValue: device },
+      { provide: ASKSTAGE_TAB_STORE, useValue: tab },
     ],
   });
   const router = TestBed.inject(Router);
@@ -47,6 +60,9 @@ beforeEach(() => {
     { id: 'spacealpha', title: 'Alpha' },
     { id: 'spacezulu7q', title: 'Zulu studio' },
   ]);
+  spaceServer = new FakeSpaceServer();
+  device = memoryStore();
+  tab = memoryStore();
 });
 
 afterEach(() => TestBed.resetTestingModule());
@@ -106,13 +122,14 @@ describe('NewShowPageComponent', () => {
     expect(publishing.setCalls[0][2]).toBe('video');
   });
 
-  it('plans in the first space when ?space= is missing or not one the user may plan in', async () => {
+  it('asks "Plan for" when ?space= is not one the user may plan in', async () => {
     const { fixture } = setup('someone-elses');
     await settle(fixture);
+    expect(has(fixture, 'plan-for')).toBe(true);
     typeInto(fixture, 'title', 'T');
     el(fixture, 'create').click();
     await settle(fixture);
-    expect(api.creates[0].spaceID).toBe('spacealpha');
+    expect(api.creates).toHaveLength(0);
   });
 
   it('refuses an empty title and a title over 100 bytes without calling the server', async () => {
@@ -134,11 +151,11 @@ describe('NewShowPageComponent', () => {
   it.each([
     [
       refusal(409, 'limit_reached', { limit: 'notStarted' }),
-      'This space already has 20 shows not yet started. Delete a plan, or wait until one starts.',
+      'You already have 20 shows not yet started. Delete a plan, or wait until one starts.',
     ],
     [
       refusal(409, 'limit_reached', { limit: 'perDay' }),
-      'This space created 50 shows today (UTC). Try again tomorrow.',
+      'You created 50 shows today (UTC). Try again tomorrow.',
     ],
     [
       refusal(400, 'bad_request'),
@@ -194,12 +211,118 @@ describe('NewShowPageComponent', () => {
     err.mockRestore();
   });
 
-  it('says there is no space to plan in when the user owns or administers none', async () => {
-    planner = fakePlanner([]);
+  it('asks once "Plan for" when several spaces exist and none is remembered', async () => {
     const { fixture } = setup();
     const text = await settle(fixture);
-    expect(has(fixture, 'no-space')).toBe(true);
-    expect(text).toContain('owner or an admin');
+    expect(has(fixture, 'plan-for')).toBe(true);
+    expect(text).not.toMatch(/space/i);
+    typeInto(fixture, 'title', 'T');
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(api.creates).toHaveLength(0); // nothing chosen yet
+    choose(fixture, 'plan-for-select', 'spacezulu7q');
+    await settle(fixture);
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(api.creates[0].spaceID).toBe('spacezulu7q');
+    expect(device.data['askstage.lastPlanningSpace']).toBe('spacezulu7q');
+  });
+
+  it('does not ask again once a choice is remembered on this device', async () => {
+    device = memoryStore({ 'askstage.lastPlanningSpace': 'spacezulu7q' });
+    const { fixture } = setup();
+    await settle(fixture);
+    expect(has(fixture, 'plan-for')).toBe(false);
+    typeInto(fixture, 'title', 'T');
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(api.creates[0].spaceID).toBe('spacezulu7q');
+  });
+
+  it('first plan with no space: makes one silently, then plans in it', async () => {
+    planner = fakePlanner([]);
+    spaceServer.planners.push(planner);
+    const { fixture, navigate } = setup();
+    const text = await settle(fixture);
+    expect(text).not.toMatch(/space/i);
+    expect(has(fixture, 'plan-for')).toBe(false);
+    typeInto(fixture, 'title', 'First show');
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(spaceServer.calls).toEqual([
+      {
+        type: 'group',
+        groupKind: 'general',
+        title: 'Ada Organiser',
+        requestID: 'askstage-organiser-space',
+      },
+    ]);
+    expect(api.creates[0].spaceID).toBe('grp_askstage-organiser-space');
+    expect(navigate).toHaveBeenCalledWith(['/', 'rc8zf4'], {
+      replaceUrl: true,
+    });
+  });
+
+  it('a double click on the first Create makes one space and one plan', async () => {
+    planner = fakePlanner([]);
+    spaceServer.planners.push(planner);
+    let release!: () => void;
+    spaceServer.gate = new Promise((r) => (release = r));
+    const { fixture } = setup();
+    await settle(fixture);
+    typeInto(fixture, 'title', 'First show');
+    el(fixture, 'create').click();
+    el(fixture, 'create').click();
+    await settle(fixture);
+    release();
+    await settle(fixture);
+    expect(spaceServer.calls).toHaveLength(1);
+    expect(spaceServer.spaces.size).toBe(1);
+    expect(api.creates).toHaveLength(1);
+  });
+
+  it('retries after create_show failed in the SAME space', async () => {
+    planner = fakePlanner([]);
+    spaceServer.planners.push(planner);
+    api.failNext.create = NO_ANSWER;
+    const { fixture } = setup();
+    await settle(fixture);
+    typeInto(fixture, 'title', 'First show');
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(el(fixture, 'error').textContent).toContain('We could not tell');
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(spaceServer.spaces.size).toBe(1);
+    expect(api.creates.map((c) => c.spaceID)).toEqual([
+      'grp_askstage-organiser-space',
+      'grp_askstage-organiser-space',
+    ]);
+    expect(api.creates[1].requestID).toBe(api.creates[0].requestID);
+  });
+
+  it('says so when the space cannot be set up, and makes no plan', async () => {
+    planner = fakePlanner([]);
+    spaceServer.failNext = NO_ANSWER;
+    const { fixture } = setup();
+    await settle(fixture);
+    typeInto(fixture, 'title', 'First show');
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(el(fixture, 'error').textContent).toContain(
+      'We could not set up your shows.',
+    );
+    expect(api.creates).toEqual([]);
+  });
+
+  it('an invited member without an owner or admin role is asked to see the owner, and nothing is made', async () => {
+    planner = fakePlanner([], true, 1);
+    const { fixture } = setup();
+    const text = await settle(fixture);
+    expect(has(fixture, 'ask-owner')).toBe(true);
+    expect(text).toContain('Ask the owner to make you an admin.');
     expect(has(fixture, 'create')).toBe(false);
+    expect(spaceServer.calls).toEqual([]);
+    expect(api.creates).toEqual([]);
   });
 });

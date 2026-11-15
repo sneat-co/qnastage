@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MyShowsPageComponent } from './my-shows-page.component';
+import { ASKSTAGE_DEVICE_STORE } from './organiser-space';
 import { ASKSTAGE_PLANNER } from './planner';
 import { ASKSTAGE_PLANNING_API, type PlannedShow } from './planning-api';
 import {
@@ -10,6 +11,7 @@ import {
   fakePlanner,
   FakePlanningApi,
   GOLDEN_SHOW,
+  memoryStore,
   has,
   NO_ANSWER,
   refusal,
@@ -18,6 +20,7 @@ import {
 
 let api: FakePlanningApi;
 let planner: ReturnType<typeof fakePlanner>;
+let device: ReturnType<typeof memoryStore>;
 
 function setup(space?: string) {
   TestBed.configureTestingModule({
@@ -26,6 +29,7 @@ function setup(space?: string) {
       provideRouter([]),
       { provide: ASKSTAGE_PLANNING_API, useValue: api },
       { provide: ASKSTAGE_PLANNER, useValue: planner },
+      { provide: ASKSTAGE_DEVICE_STORE, useValue: device },
     ],
   });
   const router = TestBed.inject(Router);
@@ -46,6 +50,7 @@ const plans = (n: number): PlannedShow[] =>
 beforeEach(() => {
   api = new FakePlanningApi();
   planner = fakePlanner();
+  device = memoryStore();
 });
 
 afterEach(() => TestBed.resetTestingModule());
@@ -127,13 +132,39 @@ describe('MyShowsPageComponent', () => {
     expect(api.listCalls).toEqual(['spacezulu7q']);
   });
 
-  it('says there is no space to plan in', async () => {
+  it('with no space yet, offers the first "Plan a show" without the word space', async () => {
     planner = fakePlanner([]);
     const { fixture } = setup();
     const text = await settle(fixture);
-    expect(has(fixture, 'no-space')).toBe(true);
-    expect(text).toContain('owner or an admin');
+    expect(has(fixture, 'first-plan')).toBe(true);
+    expect(has(fixture, 'plan-a-show')).toBe(true);
+    expect(text).not.toMatch(/space/i);
     expect(api.listCalls).toEqual([]);
+  });
+
+  it('an invited member without an owner or admin role is asked to see the owner', async () => {
+    planner = fakePlanner([], true, 2);
+    const { fixture } = setup();
+    const text = await settle(fixture);
+    expect(has(fixture, 'ask-owner')).toBe(true);
+    expect(has(fixture, 'plan-a-show')).toBe(false);
+    expect(text).toContain('Ask the owner to make you an admin.');
+    expect(api.listCalls).toEqual([]);
+  });
+
+  it('opens the space last used on this device, and remembers a switch', async () => {
+    planner = fakePlanner([
+      { id: 'spacealpha', title: 'Alpha' },
+      { id: 'spacezulu7q', title: 'Zulu studio' },
+    ]);
+    device = memoryStore({ 'askstage.lastPlanningSpace': 'spacezulu7q' });
+    const { fixture } = setup();
+    await settle(fixture);
+    expect(api.listCalls).toEqual(['spacezulu7q']);
+    find(fixture, 'ion-select').dispatchEvent(
+      new CustomEvent('ionChange', { detail: { value: 'spacealpha' } }),
+    );
+    expect(device.data['askstage.lastPlanningSpace']).toBe('spacealpha');
   });
 
   it('waits while the user record loads', async () => {

@@ -17,5 +17,7 @@ export async function demoPlanningProviders(
 ): Promise<Provider[]> {
   if (!demoPlanningAsked(location)) return [];
   const { provideDemoPlanning } = await import('./demo-planning');
-  return provideDemoPlanning();
+  return provideDemoPlanning(
+    new URLSearchParams(location?.search).get('demo-plan') ?? '',
+  );
 }
