@@ -501,3 +501,98 @@ func TestCreateShow_LimitsHoldWhenTwoRace(t *testing.T) {
 		}
 	})
 }
+
+// showEntries is the calendar port written through the step's own
+// transaction, at Calendarius's happening path (the record's ID is the
+// show's), as the host's adapter does. It keeps only the slot: enough for a
+// published show's moves on the emulator.
+type showEntries struct{ facade4askstage.ShowEntryPort }
+
+type showEntry struct {
+	Title    string                       `json:"title" firestore:"title"`
+	Schedule facade4askstage.ShowSchedule `json:"schedule" firestore:"schedule"`
+}
+
+func entryKey(show dal4askstage.ShowRef) *record.Key {
+	ext := record.NewKeyWithParentAndID(coretypes.NewSpaceKey(show.SpaceID), "ext", "calendarius")
+	return record.NewKeyWithParentAndID(ext, "happenings", show.ShowID)
+}
+
+func (showEntries) CreateShowEntry(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef, title string, s facade4askstage.ShowSchedule) error {
+	return tx.Insert(ctx, record.NewRecordWithData(entryKey(show), &showEntry{Title: title, Schedule: s}))
+}
+
+func (showEntries) UpdateShowEntrySchedule(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef, s facade4askstage.ShowSchedule) error {
+	e := new(showEntry)
+	rec := record.NewRecordWithData(entryKey(show), e)
+	if err := tx.Get(ctx, rec); err != nil {
+		if record.IsNotFound(err) {
+			return facade4askstage.ErrShowEntryNotFound
+		}
+		return err
+	}
+	e.Schedule = s
+	return tx.Set(ctx, rec)
+}
+
+// moves dates a published show (as Publish would leave it), moves its start
+// twice through ChangeShowDate (moves.count and sweepAt by field path, on a
+// show record without "moves" at first), changes only its length, and has a
+// third start move refused. It returns the show and entry records' JSON.
+func moves(t *testing.T, db dal.DB) map[string]string {
+	t.Helper()
+	ctx := context.Background()
+	c := start()
+	f := facade4askstage.NewFacade(db, facade4askstage.Options{Now: c.now, Random: seededReader(), Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}, ShowEntries: showEntries{}})
+	c.tick()
+	sh, _, err := f.CreateShowForTests(ctx, organiser, createReq("rq-emulator-moves"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	slot := func(date, at string, minutes int) facade4askstage.ShowDateRequest {
+		return facade4askstage.ShowDateRequest{ShowRequest: facade4askstage.ShowRequest{SpaceID: sh.SpaceID, ShowID: sh.ShowID},
+			Schedule: facade4askstage.ShowSchedule{Date: date, Time: at, TimeZone: "Europe/Dublin", UTCOffset: "+00:00", DurationMinutes: minutes}}
+	}
+	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return showEntries{}.CreateShowEntry(ctx, tx, organiser.UserID, sh, "Studio Q&A", slot("2026-11-25", "18:00", 60).Schedule)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []facade4askstage.ShowDateRequest{slot("2026-11-26", "18:00", 60), slot("2026-11-26", "18:00", 90), slot("2026-11-27", "19:30", 90)} {
+		c.tick()
+		if _, err := f.ChangeShowDate(ctx, organiser, r); err != nil {
+			t.Fatalf("move to %+v: %v", r.Schedule, err)
+		}
+	}
+	c.tick()
+	if _, err := f.ChangeShowDate(ctx, organiser, slot("2026-11-28", "18:00", 90)); !errors.Is(err, facade4askstage.ErrMovesLimit) {
+		t.Fatalf("a third move: %v", err)
+	}
+	out := map[string]string{}
+	for k, v := range map[*record.Key]any{dal4askstage.NewShowKey(sh): read[dbo4askstage.ShowDbo](t, db, dal4askstage.NewShowKey(sh)), entryKey(sh): read[showEntry](t, db, entryKey(sh))} {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[k.String()] = string(b)
+	}
+	return out
+}
+
+// A published show's moves write moves.count and sweepAt by field path; on
+// the emulator they leave the same records as in memory, and the count holds.
+func TestPublishedMovesMatchTheInMemoryDatabase(t *testing.T) {
+	onEmulator, inMemory := moves(t, emulatorDB(t)), moves(t, memoryDB())
+	for k, want := range inMemory {
+		if got := onEmulator[k]; got != want {
+			t.Errorf("%s differs:\nemulator  %s\nin memory %s", k, got, want)
+		}
+	}
+	var s dbo4askstage.ShowDbo
+	if err := json.Unmarshal([]byte(inMemory[dal4askstage.NewShowKey(showOf("rq-emulator-moves")).String()]), &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.Moves.Count != 2 || s.SweepAt == nil || !s.SweepAt.Equal(time.Date(2026, 11, 28, 19, 30, 0, 0, time.UTC)) {
+		t.Fatalf("show after the moves: moves %+v, sweepAt %v", s.Moves, s.SweepAt)
+	}
+}

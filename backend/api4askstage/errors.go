@@ -45,8 +45,9 @@ type ErrorBody struct {
 type ErrorDetail struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
-	// Limit is create_show's limit_reached refusal's limit: "notStarted"
-	// (20 shows not yet started) or "perDay" (50 created this UTC day).
+	// Limit is a limit_reached refusal's limit: create_show's "notStarted"
+	// (20 shows not yet started) or "perDay" (50 created this UTC day), and
+	// change_show_date's "moves" (2 start changes after Publish, Sheet 1b D4).
 	Limit string `json:"limit,omitempty"`
 }
 
@@ -77,7 +78,10 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrInvalidState}, apiError{http.StatusConflict, "invalid_state", "Not possible in the question's or the show's current state.", 0, ""}},
 	{[]error{facade4askstage.ErrNotStartedLimit}, apiError{http.StatusConflict, "limit_reached", "This Space has 20 shows not yet started.", 0, "notStarted"}},
 	{[]error{facade4askstage.ErrPerDayLimit}, apiError{http.StatusConflict, "limit_reached", "This Space created 50 shows today (UTC); try again tomorrow.", 0, "perDay"}},
-	{[]error{errNoVerifier, errShutDown}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0, ""}},
+	{[]error{facade4askstage.ErrMovesLimit}, apiError{http.StatusConflict, "limit_reached", "This show's start has changed twice since it was published.", 0, "moves"}},
+	{[]error{facade4askstage.ErrShowEntryExists}, apiError{http.StatusConflict, "already_dated", "This show already has a date", 0, ""}},
+	{[]error{facade4askstage.ErrShowEntryNotFound}, apiError{http.StatusConflict, "no_calendar_entry", "This show's calendar entry is missing", 0, ""}},
+	{[]error{errNoVerifier, errShutDown, facade4askstage.ErrCalendarUnavailable}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0, ""}},
 }
 
 // unavailable answers any error the table does not name: a storage or port

@@ -25,7 +25,8 @@ demoProviders(globalThis.location)
         ...askstageAppProviders(askstageAppEnvironmentConfig),
         ...provideAskstage(),
         // Local preview only (localhost with ?demo): an in-memory show instead of
-        // the board routes, which the HTTP slice adds.
+        // the board and host routes, which the HTTP slices add; on /host/{code}
+        // the host demo also answers the public board.
         ...demo,
         // `as SneatApp`: 'askstage' is not in @sneat/core's SneatApp union yet.
         provideAppInfo({
