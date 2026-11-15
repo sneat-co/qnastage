@@ -22,8 +22,11 @@ import (
 	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 )
 
+// testRequestID is the create request of testShow, made by organiser.
+const testRequestID = "rq-test-show-0001"
+
 var (
-	testShow  = dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "hp8Fz"}
+	testShow  = dal4askstage.ShowRef{SpaceID: "space1", ShowID: ShowIDFor("space1", "u_org", testRequestID)}
 	organiser = Caller{UserID: "u_org", SpaceID: "space1", SpaceRoles: []string{SpaceRoleOwner}}
 	hostUser  = Caller{UserID: "u_host"}
 	modUser   = Caller{UserID: "u_mod", SpaceID: "space1", SpaceRoles: []string{SpaceRoleContributor}}
@@ -66,7 +69,7 @@ func (h fakeHappenings) HappeningBrief(context.Context, coretypes.SpaceID, strin
 }
 
 func existingHappening() fakeHappenings {
-	return fakeHappenings{brief: &calendariusmodels.HappeningBrief{ID: testShow.HappeningID, Title: "Studio Q&A"}}
+	return fakeHappenings{brief: &calendariusmodels.HappeningBrief{ID: testShow.ShowID, Title: "Studio Q&A"}}
 }
 
 type env struct {
@@ -79,6 +82,9 @@ type env struct {
 	// qids and users name the questions and people the snapshot reads.
 	qids  []string
 	users []string
+	// spaceRoles, when set, is the SpaceRoles port of every facade the env
+	// makes (e.facade): the planning steps need it.
+	spaceRoles SpaceRoles
 }
 
 func newEnv(t *testing.T) *env {
@@ -89,22 +95,42 @@ func newEnv(t *testing.T) *env {
 }
 
 func (e *env) facade(db dal.TransactionCoordinator) *Facade {
-	o := Options{Now: e.clock.now, Roles: defaultRoles(), Happenings: existingHappening()}
+	o := Options{Now: e.clock.now, Roles: defaultRoles(), Happenings: existingHappening(), SpaceRoles: e.spaceRoles}
 	if e.random != nil {
 		o.Random = prefixReader(e.random)
 	}
 	return newFacade(db, o)
 }
 
-// createShow runs T0 for testShow with 10 tallies.
+// createReq is organiser's create request rid in testShow's Space, with 10
+// tallies.
+func createReq(rid string) CreateShowRequest {
+	return CreateShowRequest{SpaceID: testShow.SpaceID, RequestID: rid, Title: "Studio Q&A", Counters: 10, CallerSeconds: 120}
+}
+
+// planFacade is e.f with the Space roles port, drawing from e.f's random
+// source, so a show it creates draws what e.f would.
+func (e *env) planFacade() *Facade {
+	return newFacade(e.db, Options{Now: e.clock.now, Random: e.f.random, Roles: defaultRoles(), Happenings: existingHappening(), SpaceRoles: defaultSpaceRoles()})
+}
+
+// createShow makes testShow and takes it past planning (CreateShowForTests),
+// as slices 1–4's T0 did: a scheduled show with 10 tallies.
 func (e *env) createShow() *dbo4askstage.ShowDbo {
 	e.t.Helper()
-	e.clock.tick()
-	show, err := e.f.CreateShow(context.Background(), organiser, CreateShowRequest{Show: testShow, Counters: 10, CallerSeconds: 120})
-	if err != nil {
-		e.t.Fatalf("CreateShow: %v", err)
-	}
+	_, show := e.createShowWith(testRequestID)
 	return show
+}
+
+// createShowWith makes organiser's show of request rid, past planning.
+func (e *env) createShowWith(rid string) (dal4askstage.ShowRef, *dbo4askstage.ShowDbo) {
+	e.t.Helper()
+	e.clock.tick()
+	ref, show, err := e.planFacade().CreateShowForTests(context.Background(), organiser, createReq(rid))
+	if err != nil {
+		e.t.Fatalf("CreateShowForTests: %v", err)
+	}
+	return ref, show
 }
 
 func readRecord[T any](t *testing.T, db dal.DB, key *record.Key) *T {
@@ -148,7 +174,7 @@ func exists(t *testing.T, db dal.DB, key *record.Key) bool {
 func (e *env) snapshotKeys() []*record.Key {
 	e.t.Helper()
 	keys := []*record.Key{
-		dal4askstage.NewShowKey(testShow), dal4askstage.NewControlsKey(testShow), dal4askstage.NewOpenKey(testShow),
+		dal4askstage.NewSpaceRecordKey(testShow.SpaceID), dal4askstage.NewShowKey(testShow), dal4askstage.NewControlsKey(testShow), dal4askstage.NewOpenKey(testShow),
 		dal4askstage.NewPageKey(testShow, 0), dal4askstage.NewPageKey(testShow, 1), dal4askstage.NewPageKey(testShow, 2),
 	}
 	if exists(e.t, e.db, dal4askstage.NewShowKey(testShow)) {
@@ -293,6 +319,13 @@ func (tx faultyTx) Insert(ctx context.Context, rec record.Record, opts ...dal.In
 		return err
 	}
 	return tx.ReadwriteTransaction.Insert(ctx, rec, opts...)
+}
+
+func (tx faultyTx) Delete(ctx context.Context, key *record.Key) error {
+	if err := tx.d.hit(); err != nil {
+		return err
+	}
+	return tx.ReadwriteTransaction.Delete(ctx, key)
 }
 
 func (tx faultyTx) Update(ctx context.Context, key *record.Key, updates []update.Update, preconditions ...dal.Precondition) error {

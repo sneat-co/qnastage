@@ -2,10 +2,13 @@ package facade4askstage
 
 import (
 	"crypto/sha256"
+	"encoding/base32"
+	"encoding/binary"
 	"io"
 	"strings"
 
 	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
@@ -65,13 +68,36 @@ func validCode(code string) bool {
 	return true
 }
 
-// cutTarget splits a code claim's targetID, "{spaceID}/{happeningID}".
+// cutTarget splits a code claim's targetID, "{spaceID}/{showID}" (Sheet 1a,
+// R1).
 func cutTarget(targetID string) (coretypes.SpaceID, string, bool) {
-	spaceID, happeningID, ok := strings.Cut(targetID, "/")
-	if !ok || spaceID == "" || happeningID == "" {
+	spaceID, showID, ok := strings.Cut(targetID, "/")
+	if !ok || coretypes.ValidateSpaceID(coretypes.SpaceID(spaceID)) != nil || showID == "" {
 		return "", "", false
 	}
-	return coretypes.SpaceID(spaceID), happeningID, true
+	return coretypes.SpaceID(spaceID), showID, true
+}
+
+// showTarget is a code claim's targetID for a show: "{spaceID}/{showID}".
+func showTarget(show dal4askstage.ShowRef) string {
+	return string(show.SpaceID) + "/" + show.ShowID
+}
+
+// ShowIDFor is the show ID made from the create request (Sheet 1a, R1):
+// "sh_" and the first 20 characters (100 bits) of SHA-256, written in
+// base-32 (RFC 4648 alphabet, lower case, no padding), over the Space ID,
+// the caller's user ID and the request ID, each as its byte length (4 bytes,
+// big-endian) and its UTF-8 bytes, so no two inputs run together.
+func ShowIDFor(spaceID coretypes.SpaceID, userID, requestID string) string {
+	h := sha256.New()
+	for _, part := range []string{string(spaceID), userID, requestID} {
+		var n [4]byte
+		binary.BigEndian.PutUint32(n[:], uint32(len(part)))
+		h.Write(n[:])
+		h.Write([]byte(part))
+	}
+	encoded := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(h.Sum(nil))
+	return "sh_" + strings.ToLower(encoded[:20])
 }
 
 // questionID is "q_" + 18 base62 characters of SHA-256(userID, NUL,

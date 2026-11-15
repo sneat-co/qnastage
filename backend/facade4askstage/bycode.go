@@ -17,10 +17,10 @@ import (
 )
 
 // The by-code entry points (docs/slice4-plan.md, section 3). A show is named
-// by its public code only: the owner has decided that the show record will
-// stand on its own (layout in review), so the HTTP contract never carries a
-// Space ID or a happening ID, and a later path change touches these
-// functions, not the routes. Each one checks sign-in, then the request's
+// by its public code only: the show record stands on its own (Sheet 1a, R1),
+// and the HTTP contract of these routes never carries a Space ID or a show
+// ID. A code that names a show in planning is refused by ResolveCode with the
+// unknown-code answer, before any of these steps (R5). Each one checks sign-in, then the request's
 // form, then resolves the code (ResolveCode, the 60 s memory), then the
 // caller's Space roles in the resolved show's Space (the SpaceRoles port),
 // and runs the existing step unchanged: its role check before and on every
@@ -238,7 +238,8 @@ func (f *Facade) staffLevelOf(ctx context.Context, show dal4askstage.ShowRef, ca
 // the stamp, O and the waiting queue (questions with status pending, oldest
 // first, by the sheet's index status + submittedAt, Appendix A), so the
 // labels and the public fields come from one moment (S5); the header's title
-// and start are read through the Happenings port outside it, as T6 does. It
+// is the show's (Sheet 1a, M-4) and its start is read through the Happenings
+// port outside it, as T6 does. It
 // also answers after End, when hiding still works. The state and submissions
 // are the stamp's (the public form: "ending" after End), the question on air
 // is open's.
@@ -298,15 +299,15 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	}
 	answer.Labels = labelsOf(o)
 	answer.Rev = c.Rev
-	answer.Header.Code = s.Code
+	answer.Header.Code, answer.Header.Title = s.Code, s.Title
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(o.Current), b.Mode, s.StampID
 	if f.happenings != nil {
-		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.HappeningID)
+		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.ShowID)
 		if err != nil {
 			return nil, err
 		}
 		if brief != nil {
-			answer.Header.Title, answer.Header.Start = brief.Title, brief.Start
+			answer.Header.Start = brief.Start
 		}
 	}
 	return answer, nil

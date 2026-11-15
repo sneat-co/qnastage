@@ -1,0 +1,237 @@
+package facade4askstage
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
+	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-go-core/coretypes"
+	"github.com/sneat-co/sneat-go-core/slugs"
+)
+
+// The staff steps of a planning show (Sheet 1a, R4, R5): create (T0,
+// create_show.go), edit, delete, the list of a Space's plans and the show a
+// code names. Only the Space's owner and admins see or change a plan; everyone
+// else, and every show that is not in planning, gets ErrShowNotFound, the
+// answer for a show that does not exist.
+
+// PlannedShow is a planning show as the staff routes answer it (R5).
+type PlannedShow struct {
+	ID          string            `json:"id"`
+	SpaceID     coretypes.SpaceID `json:"spaceID"`
+	State       string            `json:"state"`
+	Code        string            `json:"code"`
+	Title       string            `json:"title"`
+	Description string            `json:"description"`
+	CreatedBy   string            `json:"createdBy"`
+	CreatedAt   time.Time         `json:"createdAt"`
+}
+
+func plannedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) *PlannedShow {
+	return &PlannedShow{ID: show.ShowID, SpaceID: show.SpaceID, State: s.State, Code: s.Code,
+		Title: s.Title, Description: s.Description, CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt}
+}
+
+// checkSpaceID refuses a Space ID that is not one, before any read.
+func checkSpaceID(spaceID coretypes.SpaceID) error {
+	if err := coretypes.ValidateSpaceID(spaceID); err != nil {
+		return errors.Join(ErrBadRequest, err)
+	}
+	return nil
+}
+
+// planner admits the Space's owner and admins, as the SpaceRoles port answers
+// them (R5). An unsigned caller, anyone else, and every caller when the port
+// is not wired (fail closed) get ErrShowNotFound. The caller's own SpaceRoles
+// are not used.
+func (f *Facade) planner(ctx context.Context, caller Caller, spaceID coretypes.SpaceID) error {
+	if caller.UserID == "" || f.spaceRoles == nil {
+		return ErrShowNotFound
+	}
+	roles, err := f.spaceRoles.SpaceRoles(ctx, caller.UserID, spaceID)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(roles, SpaceRoleOwner) || slices.Contains(roles, SpaceRoleAdmin) {
+		return nil
+	}
+	return ErrShowNotFound
+}
+
+// validShowID reports whether id has the form ShowIDFor makes: "sh_" and 20
+// lower-case base-32 characters. No other ID can name a show.
+func validShowID(id string) bool {
+	if len(id) != 23 || !strings.HasPrefix(id, "sh_") {
+		return false
+	}
+	for _, c := range id[3:] {
+		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyz234567", c) {
+			return false
+		}
+	}
+	return true
+}
+
+// ShowRequest names one show of a Space for a staff step.
+type ShowRequest struct {
+	SpaceID coretypes.SpaceID
+	ShowID  string
+}
+
+// planShow checks a staff step's Space ID (ErrBadRequest), the caller
+// (planner) and the show ID's form (ErrShowNotFound), in that order.
+func (f *Facade) planShow(ctx context.Context, caller Caller, req ShowRequest) (dal4askstage.ShowRef, error) {
+	if err := checkSpaceID(req.SpaceID); err != nil {
+		return dal4askstage.ShowRef{}, err
+	}
+	if err := f.planner(ctx, caller, req.SpaceID); err != nil {
+		return dal4askstage.ShowRef{}, err
+	}
+	if !validShowID(req.ShowID) {
+		return dal4askstage.ShowRef{}, ErrShowNotFound
+	}
+	return dal4askstage.ShowRef{SpaceID: req.SpaceID, ShowID: req.ShowID}, nil
+}
+
+// EditShowRequest changes a plan's title and/or agenda; nil leaves a field.
+type EditShowRequest struct {
+	ShowRequest
+	Title       *string
+	Description *string
+}
+
+// EditShow changes a planning show's title and/or agenda (R4). One
+// transaction reads the show (1 read), checks it is in planning, and writes
+// the fields that changed (1 write, none when nothing changed).
+func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowRequest) (*PlannedShow, error) {
+	show, err := f.planShow(ctx, caller, req.ShowRequest)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkPlanText(req.Title, req.Description); err != nil {
+		return nil, err
+	}
+	var s *dbo4askstage.ShowDbo
+	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		s = new(dbo4askstage.ShowDbo)
+		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
+			return err
+		}
+		if s.State != dbo4askstage.ShowStatePlanning {
+			return ErrShowNotFound
+		}
+		var updates []update.Update
+		if req.Title != nil && *req.Title != s.Title {
+			s.Title = *req.Title
+			updates = append(updates, set(s.Title, dbo4askstage.FieldTitle))
+		}
+		if req.Description != nil && *req.Description != s.Description {
+			s.Description = *req.Description
+			updates = append(updates, set(s.Description, dbo4askstage.FieldDescription))
+		}
+		if len(updates) == 0 {
+			return nil
+		}
+		return write(ctx, tx, dal4askstage.NewShowKey(show), updates...)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return plannedShow(show, s), nil
+}
+
+// DeleteShow deletes a planning show (R4, F7). One transaction reads the show
+// and its code's claim (2 reads), checks the show is in planning and has no
+// charge, deletes it and retires its code with the slug package's tombstone
+// ("retired codes count as used"). A claim that is missing, already retired
+// or names another show (a fault) gets no tombstone; the show is still
+// deleted. A show already gone answers success, so a repeat does too.
+func (f *Facade) DeleteShow(ctx context.Context, caller Caller, req ShowRequest) error {
+	show, err := f.planShow(ctx, caller, req)
+	if err != nil {
+		return err
+	}
+	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		s := new(dbo4askstage.ShowDbo)
+		exists, err := get(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s))
+		if err != nil || !exists {
+			return err
+		}
+		if s.State != dbo4askstage.ShowStatePlanning {
+			return ErrShowNotFound
+		}
+		if s.Charge != nil {
+			return ErrInvalidState // Sheet 1c designs delete for a show with a charge
+		}
+		info, err := slugs.Resolve(ctx, tx, showSlugNamespace(), s.Code)
+		if err != nil && !slugs.IsSlugNotFound(err) {
+			return err
+		}
+		retire := err == nil && !info.Tombstoned && info.TargetID == showTarget(show)
+		if err := tx.Delete(ctx, dal4askstage.NewShowKey(show)); err != nil {
+			return err
+		}
+		if retire {
+			return slugs.Release(ctx, tx, showSlugNamespace(), s.Code)
+		}
+		return nil
+	})
+}
+
+// PlanningShows lists a Space's plans, newest first (R5): the state index,
+// at most 20 reads (no Space has more than 20 shows not started).
+func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coretypes.SpaceID) ([]*PlannedShow, error) {
+	if err := checkSpaceID(spaceID); err != nil {
+		return nil, err
+	}
+	if err := f.planner(ctx, caller, spaceID); err != nil {
+		return nil, err
+	}
+	var records []record.Record
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
+		records, err = queryShows(ctx, tx, spaceID, dbo4askstage.ShowStatePlanning, const4askstage.ShowsNotStarted)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	shows := make([]*PlannedShow, 0, len(records))
+	for _, rec := range records {
+		shows = append(shows, plannedShow(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: fmt.Sprint(rec.Key().ID)}, rec.Data().(*dbo4askstage.ShowDbo)))
+	}
+	slices.SortFunc(shows, func(a, b *PlannedShow) int {
+		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), strings.Compare(b.ID, a.ID))
+	})
+	return shows, nil
+}
+
+// ShowByCode is the planned page's data (R5): the planning show a code names,
+// for an owner or admin of the Space its claim names. It reads the claim and
+// the show (2 reads, never the instance memory) and then checks the caller.
+// Anyone else, and a show in any other state, gets ErrShowNotFound.
+func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*PlannedShow, error) {
+	if caller.UserID == "" {
+		return nil, ErrShowNotFound
+	}
+	show, s, err := f.readByCode(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	if err := f.planner(ctx, caller, show.SpaceID); err != nil {
+		return nil, err
+	}
+	if s.State != dbo4askstage.ShowStatePlanning {
+		return nil, ErrShowNotFound
+	}
+	return plannedShow(show, s), nil
+}

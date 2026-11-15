@@ -50,8 +50,9 @@ func TestResolveCode_KeepsAFoundCodeFor60Seconds(t *testing.T) {
 
 	_, err = e.f.ResolveCode(ctx, "bbbbbb")
 	wantErr(t, err, ErrShowNotFound)
-	e.claim("bbbbbb", "space1/hpLater")
-	if got, err := e.f.ResolveCode(ctx, "bbbbbb"); err != nil || got.HappeningID != "hpLater" {
+	later, _ := e.createShowWith(otherRequestID)
+	e.claim("bbbbbb", "space1/"+later.ShowID)
+	if got, err := e.f.ResolveCode(ctx, "bbbbbb"); err != nil || got != later {
 		t.Fatalf("an unknown code was remembered: %+v, %v", got, err)
 	}
 }
@@ -107,7 +108,7 @@ func TestCodeMemory_Bounded(t *testing.T) {
 	m := newCodeMemory()
 	m.max = 2
 	now := time.Date(2026, 11, 20, 18, 0, 0, 0, time.UTC)
-	a, b, c := dal4askstage.ShowRef{SpaceID: "s", HappeningID: "a"}, dal4askstage.ShowRef{SpaceID: "s", HappeningID: "b"}, dal4askstage.ShowRef{SpaceID: "s", HappeningID: "c"}
+	a, b, c := dal4askstage.ShowRef{SpaceID: "s", ShowID: "a"}, dal4askstage.ShowRef{SpaceID: "s", ShowID: "b"}, dal4askstage.ShowRef{SpaceID: "s", ShowID: "c"}
 	at := func(d time.Duration) time.Time { return now.Add(d) }
 	m.put("aaaaaa", a, now, now)
 	m.put("bbbbbb", b, at(30*time.Second), at(30*time.Second))

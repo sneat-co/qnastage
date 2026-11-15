@@ -32,6 +32,8 @@ type apiError struct {
 	Code       string
 	Message    string
 	RetryAfter int // seconds; 0 sends no Retry-After
+	// Limit names the limit a limit_reached refusal hit (Sheet 1a, R5).
+	Limit string
 }
 
 // ErrorBody is every refusal's JSON body.
@@ -43,6 +45,9 @@ type ErrorBody struct {
 type ErrorDetail struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Limit is create_show's limit_reached refusal's limit: "notStarted"
+	// (20 shows not yet started) or "perDay" (50 created this UTC day).
+	Limit string `json:"limit,omitempty"`
 }
 
 // errorTable maps every exported facade error, the platform's sign-in error
@@ -52,36 +57,38 @@ var errorTable = []struct {
 	errs []error
 	e    apiError
 }{
-	{[]error{facade4askstage.ErrUnauthenticated, facade.ErrUnauthorized}, apiError{http.StatusUnauthorized, "unauthenticated", "Sign in to do this.", 0}},
-	{[]error{facade4askstage.ErrForbidden}, apiError{http.StatusForbidden, "forbidden", "You are not on this show's team for this action.", 0}},
-	{[]error{facade4askstage.ErrShowNotFound, facade4askstage.ErrHappeningNotFound}, apiError{http.StatusNotFound, "show_not_found", "No show has this code.", 0}},
-	{[]error{facade4askstage.ErrQuestionNotFound}, apiError{http.StatusNotFound, "question_not_found", "No such question in this show.", 0}},
-	{[]error{errNoRoute}, apiError{http.StatusNotFound, "not_found", "No such address.", 0}},
-	{[]error{facade4askstage.ErrBadRequest, errBadBody}, apiError{http.StatusBadRequest, "bad_request", "The request is not valid.", 0}},
-	{[]error{errBodyTooLarge}, apiError{http.StatusRequestEntityTooLarge, "body_too_large", "The request is too large.", 0}},
-	{[]error{facade4askstage.ErrTooFast}, apiError{http.StatusTooManyRequests, "too_fast", "One action a second; try again.", 1}},
-	{[]error{facade4askstage.ErrTryAgain, facade4askstage.ErrNoFreeCode, context.Canceled, context.DeadlineExceeded}, apiError{http.StatusServiceUnavailable, "try_again", "Busy; try again in a few seconds.", 2}},
-	{[]error{facade4askstage.ErrShowEnded}, apiError{http.StatusConflict, "show_ended", "The show has ended.", 0}},
-	{[]error{facade4askstage.ErrShowNotStarted}, apiError{http.StatusConflict, "show_not_started", "The show has not started; before the start it is cancelled, not ended.", 0}},
-	{[]error{facade4askstage.ErrSubmissionsClosed}, apiError{http.StatusConflict, "submissions_closed", "Questions are not open.", 0}},
-	{[]error{facade4askstage.ErrTooManyWaiting}, apiError{http.StatusConflict, "too_many_waiting", "You have 3 questions waiting.", 0}},
-	{[]error{facade4askstage.ErrListFull}, apiError{http.StatusConflict, "list_full", "The list is full.", 0}},
-	{[]error{facade4askstage.ErrNotVotable}, apiError{http.StatusConflict, "not_votable", "This question is not open for votes.", 0}},
-	{[]error{facade4askstage.ErrCountNotDue}, apiError{http.StatusConflict, "count_not_due", "The count waits a minute after the show ends.", 0}},
-	{[]error{facade4askstage.ErrStale}, apiError{http.StatusConflict, "stale", "The show changed; check and try again.", 0}},
-	{[]error{facade4askstage.ErrInvalidState}, apiError{http.StatusConflict, "invalid_state", "Not possible in the question's or the show's current state.", 0}},
-	{[]error{errNoVerifier, errShutDown}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0}},
+	{[]error{facade4askstage.ErrUnauthenticated, facade.ErrUnauthorized}, apiError{http.StatusUnauthorized, "unauthenticated", "Sign in to do this.", 0, ""}},
+	{[]error{facade4askstage.ErrForbidden}, apiError{http.StatusForbidden, "forbidden", "You are not on this show's team for this action.", 0, ""}},
+	{[]error{facade4askstage.ErrShowNotFound, facade4askstage.ErrHappeningNotFound}, apiError{http.StatusNotFound, "show_not_found", "No show has this code.", 0, ""}},
+	{[]error{facade4askstage.ErrQuestionNotFound}, apiError{http.StatusNotFound, "question_not_found", "No such question in this show.", 0, ""}},
+	{[]error{errNoRoute}, apiError{http.StatusNotFound, "not_found", "No such address.", 0, ""}},
+	{[]error{facade4askstage.ErrBadRequest, errBadBody}, apiError{http.StatusBadRequest, "bad_request", "The request is not valid.", 0, ""}},
+	{[]error{errBodyTooLarge}, apiError{http.StatusRequestEntityTooLarge, "body_too_large", "The request is too large.", 0, ""}},
+	{[]error{facade4askstage.ErrTooFast}, apiError{http.StatusTooManyRequests, "too_fast", "One action a second; try again.", 1, ""}},
+	{[]error{facade4askstage.ErrTryAgain, facade4askstage.ErrNoFreeCode, context.Canceled, context.DeadlineExceeded}, apiError{http.StatusServiceUnavailable, "try_again", "Busy; try again in a few seconds.", 2, ""}},
+	{[]error{facade4askstage.ErrShowEnded}, apiError{http.StatusConflict, "show_ended", "The show has ended.", 0, ""}},
+	{[]error{facade4askstage.ErrShowNotStarted}, apiError{http.StatusConflict, "show_not_started", "The show has not started; before the start it is cancelled, not ended.", 0, ""}},
+	{[]error{facade4askstage.ErrSubmissionsClosed}, apiError{http.StatusConflict, "submissions_closed", "Questions are not open.", 0, ""}},
+	{[]error{facade4askstage.ErrTooManyWaiting}, apiError{http.StatusConflict, "too_many_waiting", "You have 3 questions waiting.", 0, ""}},
+	{[]error{facade4askstage.ErrListFull}, apiError{http.StatusConflict, "list_full", "The list is full.", 0, ""}},
+	{[]error{facade4askstage.ErrNotVotable}, apiError{http.StatusConflict, "not_votable", "This question is not open for votes.", 0, ""}},
+	{[]error{facade4askstage.ErrCountNotDue}, apiError{http.StatusConflict, "count_not_due", "The count waits a minute after the show ends.", 0, ""}},
+	{[]error{facade4askstage.ErrStale}, apiError{http.StatusConflict, "stale", "The show changed; check and try again.", 0, ""}},
+	{[]error{facade4askstage.ErrInvalidState}, apiError{http.StatusConflict, "invalid_state", "Not possible in the question's or the show's current state.", 0, ""}},
+	{[]error{facade4askstage.ErrNotStartedLimit}, apiError{http.StatusConflict, "limit_reached", "This Space has 20 shows not yet started.", 0, "notStarted"}},
+	{[]error{facade4askstage.ErrPerDayLimit}, apiError{http.StatusConflict, "limit_reached", "This Space created 50 shows today (UTC); try again tomorrow.", 0, "perDay"}},
+	{[]error{errNoVerifier, errShutDown}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0, ""}},
 }
 
 // unavailable answers any error the table does not name: a storage or port
 // failure. It is logged, never shown.
-var unavailable = apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0}
+var unavailable = apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0, ""}
 
 // classify maps an error to its answer.
 func classify(err error) apiError {
 	var m methodNotAllowed
 	if errors.As(err, &m) {
-		return apiError{http.StatusMethodNotAllowed, "method_not_allowed", "This address does not take this method.", 0}
+		return apiError{http.StatusMethodNotAllowed, "method_not_allowed", "This address does not take this method.", 0, ""}
 	}
 	for _, row := range errorTable {
 		for _, e := range row.errs {
@@ -107,5 +114,5 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, cache cachePo
 	if e.RetryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
 	}
-	writeJSON(w, e.Status, cache, ErrorBody{Error: ErrorDetail{Code: e.Code, Message: e.Message}})
+	writeJSON(w, e.Status, cache, ErrorBody{Error: ErrorDetail{Code: e.Code, Message: e.Message, Limit: e.Limit}})
 }

@@ -1,0 +1,15 @@
+{
+  "status": 409,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "error": {
+      "code": "limit_reached",
+      "message": "This Space has 20 shows not yet started.",
+      "limit": "notStarted"
+    }
+  }
+}

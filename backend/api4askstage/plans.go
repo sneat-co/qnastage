@@ -1,0 +1,172 @@
+package api4askstage
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/coretypes"
+)
+
+// The five staff routes of a planning show (backstage
+// docs/askstage/SHOW_RECORD_SHEET.md, Sheet 1a, R5, approved 2026-11-15).
+// They are signed in and answer private, no-store. Only the Space's owner and
+// admins act; everyone else, unsigned callers included (instead of the usual
+// 401, so the routes reveal nothing), gets the 404 of a show that does not
+// exist, byte for byte the signed-in routes' unknown-code answer. These are
+// the only routes that answer a Space ID and an account ID (createdBy), and
+// only to the Space's owner and admins.
+const (
+	PathCreateShow    = "create_show"
+	PathEditShow      = "edit_show"
+	PathDeleteShow    = "delete_show"
+	PathPlanningShows = "planning_shows"
+	PathShowByCode    = "show_by_code"
+)
+
+// staffCaller is caller for the planning routes: a missing or refused sign-in
+// answers ErrShowNotFound. A host without a verifier stays unavailable.
+func staffCaller(w http.ResponseWriter, r *http.Request) (*http.Request, facade4askstage.Caller, error) {
+	r, c, err := caller(w, r)
+	if err != nil && !errors.Is(err, errNoVerifier) {
+		err = facade4askstage.ErrShowNotFound
+	}
+	return r, c, err
+}
+
+// planGet runs a planning read with its caller.
+func planGet[T any](w http.ResponseWriter, r *http.Request, read func(*http.Request, facade4askstage.Caller) (T, error)) {
+	r, c, err := staffCaller(w, r)
+	if err != nil {
+		writeError(w, r, err, perUser)
+		return
+	}
+	answer, err := read(r, c)
+	if err != nil {
+		writeError(w, r, err, perUser)
+		return
+	}
+	writeJSON(w, http.StatusOK, perUser, answer)
+}
+
+// planPost decodes the body (at most max bytes) after sign-in and runs the
+// step, which answers the status with its answer.
+func planPost[B any](w http.ResponseWriter, r *http.Request, max int64, step func(*http.Request, facade4askstage.Caller, B) (int, any, error)) {
+	r, c, err := staffCaller(w, r)
+	if err != nil {
+		writeError(w, r, err, perUser)
+		return
+	}
+	var body B
+	if err := decodeBodyMax(w, r, &body, max); err != nil {
+		writeError(w, r, err, perUser)
+		return
+	}
+	status, answer, err := step(r, c, body)
+	if err != nil {
+		writeError(w, r, err, perUser)
+		return
+	}
+	writeJSON(w, status, perUser, answer)
+}
+
+// ShowAnswer is a staff route's show.
+type ShowAnswer struct {
+	Show *facade4askstage.PlannedShow `json:"show"`
+}
+
+// ShowsAnswer is planning_shows' answer: the Space's plans, newest first.
+type ShowsAnswer struct {
+	Shows []*facade4askstage.PlannedShow `json:"shows"`
+}
+
+// ChannelBody is create_show's channel.
+type ChannelBody struct {
+	Platform string `json:"platform"`
+	Handle   string `json:"handle"`
+}
+
+// SettingsBody is create_show's settings.
+type SettingsBody struct {
+	Visibility    string `json:"visibility,omitempty"`
+	CallerSeconds int    `json:"callerSeconds"`
+	Counters      int    `json:"counters"`
+}
+
+// CreateShowBody is POST create_show's body (T0, R4).
+type CreateShowBody struct {
+	SpaceID     string        `json:"spaceID"`
+	RequestID   string        `json:"requestID"`
+	Title       string        `json:"title"`
+	Description string        `json:"description,omitempty"`
+	Channel     *ChannelBody  `json:"channel,omitempty"`
+	Settings    *SettingsBody `json:"settings"`
+}
+
+// createShow is POST create_show: 201 with a new plan, 200 with the show a
+// repeat of the same request finds, in whatever state it is now.
+func (a *API) createShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b CreateShowBody) (int, any, error) {
+		if b.Settings == nil {
+			return 0, nil, errBadBody
+		}
+		req := facade4askstage.CreateShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), RequestID: b.RequestID, Title: b.Title, Description: b.Description,
+			Visibility: b.Settings.Visibility, CallerSeconds: b.Settings.CallerSeconds, Counters: b.Settings.Counters}
+		if b.Channel != nil {
+			req.Channel = &dbo4askstage.ShowChannel{Platform: b.Channel.Platform, Handle: b.Channel.Handle}
+		}
+		show, created, err := f.CreateShow(r.Context(), c, req)
+		status := http.StatusOK
+		if created {
+			status = http.StatusCreated
+		}
+		return status, ShowAnswer{Show: show}, err
+	})
+}
+
+// EditShowBody is POST edit_show's body: a field left out is kept.
+type EditShowBody struct {
+	SpaceID     string  `json:"spaceID"`
+	ShowID      string  `json:"showID"`
+	Title       *string `json:"title,omitempty"`
+	Description *string `json:"description,omitempty"`
+}
+
+func (a *API) editShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b EditShowBody) (int, any, error) {
+		show, err := f.EditShow(r.Context(), c, facade4askstage.EditShowRequest{
+			ShowRequest: facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID}, Title: b.Title, Description: b.Description})
+		return http.StatusOK, ShowAnswer{Show: show}, err
+	})
+}
+
+// ShowRefBody is POST delete_show's body.
+type ShowRefBody struct {
+	SpaceID string `json:"spaceID"`
+	ShowID  string `json:"showID"`
+}
+
+// deleteShow is POST delete_show: 200 {}, also when the show is already gone.
+func (a *API) deleteShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	planPost(w, r, MaxBodyBytes, func(r *http.Request, c facade4askstage.Caller, b ShowRefBody) (int, any, error) {
+		err := f.DeleteShow(r.Context(), c, facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID})
+		return http.StatusOK, struct{}{}, err
+	})
+}
+
+// planningShows is GET planning_shows?spaceID=.
+func (a *API) planningShows(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	planGet(w, r, func(r *http.Request, c facade4askstage.Caller) (ShowsAnswer, error) {
+		shows, err := f.PlanningShows(r.Context(), c, coretypes.SpaceID(r.URL.Query().Get("spaceID")))
+		return ShowsAnswer{Shows: shows}, err
+	})
+}
+
+// showByCode is GET show_by_code?code=: the planned page's data.
+func (a *API) showByCode(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	planGet(w, r, func(r *http.Request, c facade4askstage.Caller) (ShowAnswer, error) {
+		show, err := f.ShowByCode(r.Context(), c, r.URL.Query().Get("code"))
+		return ShowAnswer{Show: show}, err
+	})
+}

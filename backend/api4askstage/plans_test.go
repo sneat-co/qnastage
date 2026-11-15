@@ -1,0 +1,275 @@
+package api4askstage
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/sneat-co/sneat-go-core/apicore"
+)
+
+// createBody is a create_show body for request rid in the test Space.
+func createBody(rid string) string {
+	return `{"spaceID":"` + string(spaceID) + `","requestID":"` + rid + `","title":"AMA: home studios","description":"We talk about home studios.",` +
+		`"channel":{"platform":"youtube","handle":"@example-channel"},"settings":{"visibility":"unlisted","callerSeconds":120,"counters":10}}`
+}
+
+// plan creates a plan as uid and returns its show ID and code.
+func (e *env) plan(uid, rid string) (string, string) {
+	e.t.Helper()
+	w := e.do(http.MethodPost, PathCreateShow, uid, createBody(rid))
+	if w.Code != http.StatusCreated {
+		e.t.Fatalf("create_show: %d %s", w.Code, w.Body)
+	}
+	return field(e.t, w, "id"), field(e.t, w, "code")
+}
+
+// field is a field of the answer's show.
+func field(t *testing.T, w *httptest.ResponseRecorder, name string) string {
+	t.Helper()
+	var m struct{ Show map[string]any }
+	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil || m.Show == nil {
+		t.Fatalf("%s: %v", w.Body, err)
+	}
+	return fmt.Sprint(m.Show[name])
+}
+
+func refBody(id string) string {
+	return `{"spaceID":"` + string(spaceID) + `","showID":"` + id + `"}`
+}
+
+// planScenario calls the five staff routes as the planned page and the staff
+// screens would, and their refusals.
+func planScenario(t *testing.T) []recorded {
+	e := newEnv(t)
+	var out []recorded
+	rec := func(name string, w *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		out = append(out, recorded{name, w})
+		return w
+	}
+	w := rec("create_show", e.do(http.MethodPost, PathCreateShow, uidOwner, createBody("rq-plan-golden-0001")))
+	id, code := field(t, w, "id"), field(t, w, "code")
+	rec("create_show_repeat", e.must(http.MethodPost, PathCreateShow, uidOwner, createBody("rq-plan-golden-0001")))
+	rec("edit_show", e.must(http.MethodPost, PathEditShow, uidOwner, `{"spaceID":"`+string(spaceID)+`","showID":"`+id+`","title":"AMA: small rooms"}`))
+	rec("show_by_code", e.must(http.MethodGet, PathShowByCode+"?code="+code, uidAdmin, ""))
+	rec("planning_shows", e.must(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID), uidAdmin, ""))
+	rec("delete_show", e.must(http.MethodPost, PathDeleteShow, uidOwner, refBody(id)))
+	rec("error_plan_not_found", e.do(http.MethodGet, PathShowByCode+"?code="+code, uidMember, ""))
+	rec("error_bad_request_plan", e.do(http.MethodPost, PathEditShow, uidOwner, `{"spaceID":"`+string(spaceID)+`","showID":"`+id+`","title":""}`))
+	// The limits: 20 not started (the seeded show is one), then 50 a day.
+	for n := range 19 {
+		e.plan(uidOwner, fmt.Sprintf("rq-plan-golden-%04d", 100+n))
+	}
+	rec("error_limit_not_started", e.do(http.MethodPost, PathCreateShow, uidOwner, createBody("rq-plan-golden-0200")))
+	for n := range 30 { // 21 created today so far (the seeded show too); 29 more make 50
+		w := e.do(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID), uidOwner, "")
+		var m struct{ Shows []map[string]any }
+		_ = json.Unmarshal(w.Body.Bytes(), &m)
+		e.must(http.MethodPost, PathDeleteShow, uidOwner, refBody(fmt.Sprint(m.Shows[0]["id"])))
+		if n < 29 {
+			e.plan(uidOwner, fmt.Sprintf("rq-plan-golden-%04d", 300+n))
+		}
+	}
+	rec("error_limit_per_day", e.do(http.MethodPost, PathCreateShow, uidOwner, createBody("rq-plan-golden-0400")))
+	return out
+}
+
+// The staff routes' refusal for everyone but the Space's owner and admins is
+// byte for byte the signed-in routes' unknown-code answer.
+func unknownCodeSignedIn(e *env) []byte {
+	return goldenOf(e.do(http.MethodGet, PathMyQuestions+"?code=zzzzzz", uidViewerA, ""))
+}
+
+// R5: the five staff routes × {anonymous, signed-in non-member, member,
+// admin, owner}. Only the owner and admins are answered; everyone else gets
+// the unknown show's 404, byte for byte, and nothing is written.
+func TestPlanningRoutes_WhoMayAct(t *testing.T) {
+	type route struct {
+		name, method string
+		request      func(e *env, id, code string) (string, string)
+		ok           int
+	}
+	routes := []route{
+		{"create_show", http.MethodPost, func(*env, string, string) (string, string) { return PathCreateShow, createBody("rq-matrix-create-01") }, 201},
+		{"edit_show", http.MethodPost, func(_ *env, id, _ string) (string, string) {
+			return PathEditShow, `{"spaceID":"` + string(spaceID) + `","showID":"` + id + `","description":"New agenda"}`
+		}, 200},
+		{"delete_show", http.MethodPost, func(_ *env, id, _ string) (string, string) { return PathDeleteShow, refBody(id) }, 200},
+		{"planning_shows", http.MethodGet, func(*env, string, string) (string, string) {
+			return PathPlanningShows + "?spaceID=" + string(spaceID), ""
+		}, 200},
+		{"show_by_code", http.MethodGet, func(_ *env, _, code string) (string, string) { return PathShowByCode + "?code=" + code, "" }, 200},
+	}
+	for _, r := range routes {
+		for _, id := range []identity{{"anonymous", ""}, {"signed-in non-member", uidOutsider}, {"Space member", uidMember},
+			{"moderator", uidModerator}, {"host", uidHost}, {"admin", uidAdmin}, {"owner", uidOwner}} {
+			t.Run(r.name+"/"+id.name, func(t *testing.T) {
+				e := newEnv(t)
+				showID, code := e.plan(uidOwner, "rq-matrix-plan-0001")
+				path, body := r.request(e, showID, code)
+				before := e.planState(showID)
+				w := e.do(r.method, path, id.uid, body)
+				if w.Header().Get("Cache-Control") != "private, no-store" || w.Header().Get("CDN-Cache-Control") != "" {
+					t.Fatalf("cache: %v", w.Header())
+				}
+				if id.uid == uidOwner || id.uid == uidAdmin {
+					if w.Code != r.ok {
+						t.Fatalf("%d %s", w.Code, w.Body)
+					}
+					return
+				}
+				if got, want := goldenOf(w), unknownCodeSignedIn(e); !bytes.Equal(got, want) {
+					t.Fatalf("got\n%s\nwant\n%s", got, want)
+				}
+				if after := e.planState(showID); after != before {
+					t.Fatalf("a refused call wrote:\n%s\n%s", before, after)
+				}
+			})
+		}
+	}
+}
+
+// planState is what the staff routes would change: the plan, as its owner
+// sees it, and the list of plans.
+func (e *env) planState(showID string) string {
+	e.t.Helper()
+	e.noTick = true
+	defer func() { e.noTick = false }()
+	return e.do(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID), uidOwner, "").Body.String()
+}
+
+// R5: a plan's code and a never-claimed code answer byte-identically on every
+// built by-code route, for every identity: status, body and cache headers.
+// The plan's owner and admins included: they use show_by_code.
+func TestByCodeRoutes_APlanIsAnUnknownCode(t *testing.T) {
+	e := newEnv(t)
+	_, plan := e.plan(uidOwner, "rq-bycode-plan-0001")
+	const never = "zzzzzz"
+	q := `","questionID":"q_AAAAAAAAAAAAAAAAAA","requestID":"rq-1"}`
+	routes := []struct {
+		method string
+		path   func(code string) string
+		body   func(code string) string
+	}{
+		{http.MethodGet, func(c string) string { return "board/" + c + "/live" }, nil},
+		{http.MethodGet, func(c string) string { return "board/" + c + "/list/0" }, nil},
+		{http.MethodGet, func(c string) string { return "board/" + c + "/page/0/0" }, nil},
+		{http.MethodGet, func(c string) string { return PathMyQuestions + "?code=" + c }, nil},
+		{http.MethodGet, func(c string) string { return "host/" + c + "/board" }, nil},
+		{http.MethodPost, func(string) string { return PathSubmitQuestion }, func(c string) string {
+			return `{"code":"` + c + `","requestID":"rq-1","text":"Hi?","displayName":"V"}`
+		}},
+		{http.MethodPost, func(string) string { return PathVote }, func(c string) string { return `{"code":"` + c + q }},
+		{http.MethodPost, func(string) string { return PathWithdrawQuestion }, func(c string) string { return `{"code":"` + c + q }},
+		{http.MethodPost, func(string) string { return PathApproveQuestion }, func(c string) string { return `{"code":"` + c + q }},
+		{http.MethodPost, func(string) string { return PathRejectQuestion }, func(c string) string { return `{"code":"` + c + q }},
+		{http.MethodPost, func(string) string { return PathHideQuestion }, func(c string) string { return `{"code":"` + c + q }},
+		{http.MethodPost, func(string) string { return PathPresentQuestion }, func(c string) string { return `{"code":"` + c + q }},
+		{http.MethodPost, func(string) string { return PathFinishQuestion }, func(c string) string { return `{"code":"` + c + q }},
+		{http.MethodPost, func(string) string { return PathSetSubmissions }, func(c string) string {
+			return `{"code":"` + c + `","rev":0,"submissions":"paused"}`
+		}},
+		{http.MethodPost, func(string) string { return PathEndShow }, func(c string) string { return `{"code":"` + c + `"}` }},
+	}
+	ids := append([]string{""}, allUserIDs...)
+	covered := 0
+	for _, r := range routes {
+		for _, uid := range ids {
+			send := func(code string) []byte {
+				body := ""
+				if r.body != nil {
+					body = r.body(code)
+				}
+				return goldenOf(e.do(r.method, r.path(code), uid, body))
+			}
+			got, want := send(plan), send(never)
+			if !bytes.Equal(got, want) {
+				t.Fatalf("%s as %q: a plan's code answered\n%s\nan unknown code\n%s", r.path(plan), uid, got, want)
+			}
+			if uid != "" && !bytes.Contains(want, []byte(`"show_not_found"`)) {
+				t.Fatalf("%s as %q: %s", r.path(never), uid, want)
+			}
+			covered++
+		}
+	}
+	if covered != len(routes)*len(ids) {
+		t.Fatal("not every cell ran")
+	}
+	// Still a plan: nothing was made under it, and its owner still sees it.
+	if w := e.must(http.MethodGet, PathShowByCode+"?code="+plan, uidOwner, ""); field(t, w, "state") != "planning" {
+		t.Fatalf("show_by_code: %s", w.Body)
+	}
+}
+
+// The planning routes' bodies: exact keys at every level, the settings
+// required, the 40 KiB cap for create and edit, and the answers' statuses.
+func TestPlanningBodies(t *testing.T) {
+	e := newEnv(t)
+	badRequest := func(path, body string) {
+		t.Helper()
+		if w := e.do(http.MethodPost, path, uidOwner, body); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"bad_request"`) {
+			t.Fatalf("%s %s: %d %s", path, body, w.Code, w.Body)
+		}
+	}
+	good := createBody("rq-bodies-test-0001")
+	for _, body := range []string{
+		strings.Replace(good, `"platform"`, `"Platform"`, 1),
+		strings.Replace(good, `"counters":10`, `"counters":10,"counters":10`, 1),
+		strings.Replace(good, `"callerSeconds"`, `"callerseconds"`, 1),
+		strings.Replace(good, `,"settings":{"visibility":"unlisted","callerSeconds":120,"counters":10}`, ``, 1),
+		strings.Replace(good, `{"visibility":"unlisted","callerSeconds":120,"counters":10}`, `null`, 1),
+		strings.Replace(good, `{"visibility":"unlisted","callerSeconds":120,"counters":10}`, `"x"`, 1),
+		strings.Replace(good, `"requestID":"rq-bodies-test-0001"`, `"requestID":"short"`, 1),
+		`{"spaceID":"Bad Space","requestID":"rq-bodies-test-0001","title":"T","settings":{"callerSeconds":1,"counters":10}}`,
+		`{"spaceID":"` + string(spaceID) + `","showID":"sh_x","userID":"` + uidOwner + `"}`,
+	} {
+		badRequest(PathCreateShow, body)
+	}
+	// A null channel is no channel.
+	if w := e.do(http.MethodPost, PathCreateShow, uidOwner, strings.Replace(good, `{"platform":"youtube","handle":"@example-channel"}`, `null`, 1)); w.Code != http.StatusCreated {
+		t.Fatalf("null channel: %d %s", w.Code, w.Body)
+	}
+	// The largest valid agenda, sent as escapes, fits; a body over the cap does not.
+	agenda := strings.Repeat(`<`, 5000)
+	big := `{"spaceID":"` + string(spaceID) + `","requestID":"rq-bodies-test-0002","title":"T","description":"` + agenda + `","settings":{"callerSeconds":1,"counters":10}}`
+	if w := e.do(http.MethodPost, PathCreateShow, uidOwner, big); w.Code != http.StatusCreated {
+		t.Fatalf("largest agenda: %d %s", w.Code, w.Body)
+	}
+	if w := e.do(http.MethodPost, PathCreateShow, uidOwner, `{"title":"`+strings.Repeat("x", MaxPlanBodyBytes)+`"}`); w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("over the cap: %d", w.Code)
+	}
+	if w := e.do(http.MethodPost, PathDeleteShow, uidOwner, `{"showID":"`+strings.Repeat("x", MaxBodyBytes)+`"}`); w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("delete over its cap: %d", w.Code)
+	}
+	badRequest(PathEditShow, `{"spaceID":"`+string(spaceID)+`","showID":"sh_x","title":null,"extra":1}`)
+	badRequest(PathDeleteShow, `[]`)
+	if w := e.do(http.MethodGet, PathPlanningShows, uidOwner, ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("planning_shows without spaceID: %d", w.Code)
+	}
+	// Unsigned, a missing show_by_code code: the unknown show's 404.
+	for _, w := range []*httptest.ResponseRecorder{
+		e.do(http.MethodPost, PathCreateShow, "", "not json"),
+		e.do(http.MethodGet, PathShowByCode, uidOwner, ""),
+	} {
+		if got, want := goldenOf(w), unknownCodeSignedIn(e); !bytes.Equal(got, want) {
+			t.Fatalf("got\n%s\nwant\n%s", got, want)
+		}
+	}
+	// A refused token is not a sign-in: 404, not 401.
+	r := httptest.NewRequest(http.MethodGet, RoutePrefix+PathPlanningShows+"?spaceID="+string(spaceID), nil)
+	r.Header.Set("Authorization", "Bearer forged")
+	w := httptest.NewRecorder()
+	e.api.ServeHTTP(w, r)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("forged token: %d %s", w.Code, w.Body)
+	}
+	// No verifier: 503, as on the other signed-in routes (newEnv restores it).
+	apicore.GetAuthTokenFromHttpRequest = nil
+	if w := e.do(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID), uidOwner, ""); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("no verifier: %d", w.Code)
+	}
+}
