@@ -165,7 +165,7 @@ func TestByCode_Refusals(t *testing.T) {
 	_, err = e.f.SubmitQuestionByCode(ctx, viewer1, SubmitByCodeRequest{Code: show.Code, RequestID: "r", Text: "T?", DisplayName: "V"})
 	wantErr(t, err, ErrShowNotFound)
 	// The request is still checked by T1 and T2.
-	e.claim("cccccc", "space1/"+testShow.HappeningID)
+	e.claim("cccccc", "space1/"+testShow.ShowID)
 	_, err = e.f.SubmitQuestionByCode(ctx, viewer1, SubmitByCodeRequest{Code: "cccccc", RequestID: "r", Text: " ", DisplayName: "V"})
 	wantErr(t, err, ErrBadRequest)
 	_, err = e.f.VoteByCode(ctx, viewer1, VoteByCodeRequest{Code: "cccccc"})

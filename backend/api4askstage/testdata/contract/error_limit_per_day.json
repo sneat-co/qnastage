@@ -1,0 +1,15 @@
+{
+  "status": 409,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "error": {
+      "code": "limit_reached",
+      "message": "This Space created 50 shows today (UTC); try again tomorrow.",
+      "limit": "perDay"
+    }
+  }
+}

@@ -253,7 +253,7 @@ func TestCountUsage_WaitsForEndAnd60Seconds(t *testing.T) {
 	if _, err := e.f.CountUsage(ctx, testShow); err != nil {
 		t.Fatalf("at 60 s: %v", err)
 	}
-	_, err = e.f.CountUsage(ctx, dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "none"})
+	_, err = e.f.CountUsage(ctx, dal4askstage.ShowRef{SpaceID: "space1", ShowID: "none"})
 	wantErr(t, err, ErrShowNotFound)
 	_, err = e.f.CountUsage(ctx, dal4askstage.ShowRef{})
 	wantErr(t, err, ErrBadRequest)
