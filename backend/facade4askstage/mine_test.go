@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
@@ -169,4 +170,26 @@ func TestByCode_Refusals(t *testing.T) {
 	wantErr(t, err, ErrBadRequest)
 	_, err = e.f.VoteByCode(ctx, viewer1, VoteByCodeRequest{Code: "cccccc"})
 	wantErr(t, err, ErrBadRequest)
+}
+
+// The list comes in question-ID order, whatever order the record's map
+// holds: 20 entries, more than a small map keeps in insertion order.
+func TestMyQuestions_InQuestionIDOrder(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	e.submitAs(viewer1, "w", "Waiting?")
+	p := e.person(viewer1.UserID)
+	for i := range 20 {
+		p.Mine[questionID(viewer1.UserID, string(rune('a'+i)))] = "approved"
+	}
+	e.setRecord(dal4askstage.NewPersonKey(testShow, viewer1.UserID), p)
+	for range 3 {
+		got, err := e.f.MyQuestions(context.Background(), viewer1, testShow)
+		if err != nil || len(got.Questions) != 21 {
+			t.Fatalf("own list = %+v, %v", got, err)
+		}
+		if !slices.IsSortedFunc(got.Questions, func(a, b MyQuestion) int { return strings.Compare(a.ID, b.ID) }) {
+			t.Fatalf("not in question-ID order: %+v", got.Questions)
+		}
+	}
 }
