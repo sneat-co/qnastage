@@ -35,7 +35,9 @@ func (e *env) publishedShow() *PlannedShow {
 }
 
 // The step's records, exactly: the show's state; the controls' submissions;
-// the list's v; the note's v, at, state and submissions; the entry cancelled
+// the list's v and removedAt (a removal: the owner's "A", no questions on
+// the Cancelled page); the note's v, removedAt, at, state and submissions
+// (current is cleared: TestCancelShow_ClearsTheQuestionOnAir); the entry cancelled
 // by the organiser with reason cancelled_before_live. The claim, sweepAt and
 // every other field are untouched, and the answer has no date.
 func TestCancelShow_TheWrites(t *testing.T) {
@@ -63,11 +65,11 @@ func TestCancelShow_TheWrites(t *testing.T) {
 	if jsonOf(t, e.controls()) != jsonOf(t, beforeControls) {
 		t.Fatalf("controls = %+v", e.controls())
 	}
-	beforeOpen.V = 1
+	beforeOpen.V, beforeOpen.RemovedAt = 1, 1
 	if jsonOf(t, e.open()) != jsonOf(t, beforeOpen) {
 		t.Fatalf("open = %+v", e.open())
 	}
-	beforeStamp.V, beforeStamp.At, beforeStamp.State, beforeStamp.Submissions = 1, now, "cancelled", "closed"
+	beforeStamp.V, beforeStamp.RemovedAt, beforeStamp.At, beforeStamp.State, beforeStamp.Submissions = 1, 1, now, "cancelled", "closed"
 	if *e.stamp() != *beforeStamp {
 		t.Fatalf("stamp = %+v, want %+v", e.stamp(), beforeStamp)
 	}
@@ -282,7 +284,7 @@ func TestCancelShow_ThePublicPageReadsCancelled(t *testing.T) {
 		t.Fatalf("live after = %+v, %v", live, err)
 	}
 	list, err := reader.ListByCode(ctx, published.Code, 2)
-	if err != nil || list.NotYet || len(list.Entries) != 1 || list.Entries[0].ID != q {
+	if err != nil || list.NotYet || list.Entries != nil || list.V != 2 || list.RemovedAt != 2 {
 		t.Fatalf("list after = %+v, %v", list, err)
 	}
 	e.clock.tick()

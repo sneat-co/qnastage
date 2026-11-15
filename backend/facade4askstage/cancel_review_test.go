@@ -3,10 +3,12 @@ package facade4askstage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/dal-go/record/update"
+	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
@@ -239,5 +241,70 @@ func TestCancelShow_AnEndedShowIsRefusedBeforeTheShowRead(t *testing.T) {
 	wantErr(t, err, ErrShowEnded)
 	if counted.ops != 1 {
 		t.Fatalf("%d storage operations, want the controls read only", counted.ops)
+	}
+}
+
+// The owner's answer of 2026-11-15 ("A": a cancelled show's page shows only
+// "Cancelled", the title and the description): with approved questions on a
+// closed page and on the list, one on air and one waiting, every public
+// answer of the cancelled show holds no question, count or current; the
+// cancel's version is a removal, so a page holding the old list drops its
+// text at once (P1); the host board has no queue. The records stay.
+func TestCancelShow_NoQuestionIsPublicAfterACancel(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	published := e.publishedShow()
+	var ids []string
+	for i := range const4askstage.EntriesPerPage + 1 { // page 0 closes, 1 on the list
+		ids = append(ids, e.approvedQ(fmt.Sprintf("rq-public-%03d", i), fmt.Sprintf("Question %d?", i)))
+	}
+	e.submitQ(viewer2, "rq-public-waiting", "Waiting?")
+	e.clock.tick()
+	if _, err := e.f.PresentQuestion(ctx, organiser, QuestionRequest{Show: testShow, QuestionID: ids[len(ids)-1]}); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.tick()
+	if _, err := e.f.Vote(ctx, viewer2, VoteRequest{Show: testShow, QuestionID: ids[0]}); err != nil {
+		t.Fatal(err)
+	}
+	before := e.open()
+	if before.Page != 1 || len(before.Entries) != 1 {
+		t.Fatalf("open before = page %d, %d entries", before.Page, len(before.Entries))
+	}
+	if _, err := e.cancelShow(); err != nil {
+		t.Fatal(err)
+	}
+	o := e.open()
+	if o.V != before.V+1 || o.RemovedAt != o.V || e.stamp().RemovedAt != o.V || len(o.Entries) != 1 {
+		t.Fatalf("open after = v %d removedAt %d (before v %d), stamp removedAt %d", o.V, o.RemovedAt, before.V, e.stamp().RemovedAt)
+	}
+	live, err := e.f.LiveByCode(ctx, published.Code)
+	if err != nil || len(live.Counts) != 0 || live.Current != "" || live.State != "cancelled" || live.Submissions != "closed" ||
+		live.Header.Title != "Studio Q&A" || live.Header.Code != published.Code || live.V != o.V || live.RemovedAt != o.V {
+		t.Fatalf("live = %+v, %v", live, err)
+	}
+	for _, v := range []int{0, before.V, o.V, o.V + 5} {
+		list, err := e.f.ListByCode(ctx, published.Code, v)
+		if err != nil || jsonOf(t, list) != jsonOf(t, ListAnswer{Labels: Labels{V: o.V, RemovedAt: o.V}}) {
+			t.Fatalf("list/%d = %+v, %v", v, list, err)
+		}
+		for _, k := range []int{0, 1} {
+			page, err := e.f.PageByCode(ctx, published.Code, k, v)
+			if err != nil || jsonOf(t, page) != jsonOf(t, PageAnswer{Labels: Labels{V: o.V, RemovedAt: o.V}, NotFound: true}) {
+				t.Fatalf("page/%d/%d = %+v, %v", k, v, page, err)
+			}
+		}
+	}
+	board, err := e.f.HostBoardByCode(ctx, organiser, published.Code)
+	if err != nil || len(board.Queue) != 0 || board.QueueMore || board.Current != "" || board.State != "cancelled" || board.V != o.V {
+		t.Fatalf("board = %+v, %v", board, err)
+	}
+	// A hide after the cancel (still allowed) changes v; nothing becomes public.
+	e.clock.tick()
+	if _, err := e.f.HideQuestion(ctx, organiser, QuestionRequest{Show: testShow, QuestionID: ids[0]}); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := e.f.ListByCode(ctx, published.Code, o.V+1); err != nil || list.Entries != nil || list.V != o.V+1 {
+		t.Fatalf("list after a hide = %+v, %v", list, err)
 	}
 }

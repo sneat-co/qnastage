@@ -5,12 +5,12 @@
     "CDN-Cache-Control": "public, max-age=300",
     "Cache-Control": "public, max-age=0",
     "Content-Type": "application/json",
-    "ETag": "\"28f28ded1019dbd1c8a8b6bc9fa82716\"",
-    "X-Askstage-As-Of": "2026-11-20T18:00:07.7Z"
+    "ETag": "\"cf477e543a40be242b3811e19030a6a3\"",
+    "X-Askstage-As-Of": "2026-11-20T18:00:12.1Z"
   },
   "body": {
-    "v": 1,
-    "removedAt": 0,
+    "v": 3,
+    "removedAt": 3,
     "header": {
       "title": "AMA: home studios",
       "description": "We talk about home studios.",
@@ -21,7 +21,7 @@
     "mode": "listen",
     "stampID": "st_rq1BbfXLST4CTCxYmyNV",
     "counts": {},
-    "asOf": "2026-11-20T18:00:07.7Z",
+    "asOf": "2026-11-20T18:00:12.1Z",
     "pollSeconds": 0
   }
 }

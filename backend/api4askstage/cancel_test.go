@@ -31,9 +31,21 @@ func cancelScenario(t *testing.T) []recorded {
 	e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
 	rec("error_cancel_planning", e.do(http.MethodPost, PathCancelShow, uidOwner, refBody(id)))
 	e.must(http.MethodPost, PathPublishShow, uidOwner, refBody(id))
+	// Before the cancel: one question approved and on air, one waiting; after
+	// it, no public answer and not the host board lists either (the owner's
+	// "A", 2026-11-15).
+	e.code = code
+	onAir := e.submit(uidViewerA, "rq-cancel-golden-q1", "What mic do you use?")
+	e.command(PathApproveQuestion, uidOwner, onAir)
+	e.command(PathPresentQuestion, uidOwner, onAir)
+	e.submit(uidViewerB, "rq-cancel-golden-q2", "Waiting?")
 	rec("cancel_show", e.must(http.MethodPost, PathCancelShow, uidAdmin, refBody(id)))
 	rec("cancel_show_repeat", e.must(http.MethodPost, PathCancelShow, uidOwner, refBody(id)))
-	rec("live_cancelled", e.must(http.MethodGet, "board/"+code+"/live", "", ""))
+	live := rec("live_cancelled", e.must(http.MethodGet, "board/"+code+"/live", "", ""))
+	v := jsonField(t, live.Body.Bytes(), "v")
+	rec("list_cancelled", e.must(http.MethodGet, "board/"+code+"/list/"+v, "", ""))
+	rec("page_cancelled", e.do(http.MethodGet, "board/"+code+"/page/0/"+v, "", ""))
+	rec("host_board_cancelled", e.must(http.MethodGet, e.path(PathHostBoard), uidOwner, ""))
 	return out
 }
 

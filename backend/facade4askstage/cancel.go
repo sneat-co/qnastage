@@ -73,9 +73,12 @@ func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest)
 		}
 		// Nothing stays on air: the list and the note clear current, as the
 		// count does after End (a question can be presented before the show
-		// goes live).
+		// goes live). The bump is a removal (removedAt = the new v): the
+		// owner's answer of 2026-11-15 ("A": a cancelled show's page lists no
+		// questions), so every page stops showing question text at once
+		// (Appendix P, P1) and asks again; the answers then hold none.
 		o.Current = nil
-		openUpdates, err := bump(ctx, tx, o, f.clock(), false,
+		openUpdates, err := bump(ctx, tx, o, f.clock(), true,
 			set(dbo4askstage.StampCancelled, dbo4askstage.FieldState),
 			set(dbo4askstage.SubmissionsClosed, dbo4askstage.FieldSubmissions),
 			set(o.Current, dbo4askstage.FieldCurrent))

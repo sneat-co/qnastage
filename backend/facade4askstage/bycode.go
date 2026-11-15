@@ -274,6 +274,9 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewControlsKey(show), c)); err != nil {
 			return err
 		}
+		if s.State == dbo4askstage.ShowStateCancelled {
+			return nil // no queue: nothing can be approved or rejected, and no question is listed
+		}
 		query := dal.NewQueryBuilder(dal.From(dal4askstage.NewQuestionsRef(show))).
 			WhereField(dbo4askstage.FieldStatus, dal.Equal, dbo4askstage.QuestionPending).
 			OrderBy(dal.AscendingField(dbo4askstage.FieldSubmittedAt)).

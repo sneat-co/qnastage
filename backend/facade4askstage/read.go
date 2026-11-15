@@ -172,21 +172,31 @@ type ListAnswer struct {
 	PageChangedAt map[string]int       `json:"pageChangedAt,omitempty"`
 }
 
-// List is T6b, list/{V} (rule S2): one fresh read of open at version W. If
-// W >= V the answer is that open's entries that are not hidden, statuses,
-// pageChangedAt and current, labelled W; if W < V, "not yet".
+// List is T6b, list/{V} (rule S2): one fresh read of open at version W, with
+// the show in the same read-only transaction. If W >= V the answer is that
+// open's entries that are not hidden, statuses, pageChangedAt and current,
+// labelled W; if W < V, "not yet". A cancelled show answers the labels only,
+// whatever V: no entries, statuses, pages or current (the owner, 2026-11-15:
+// the Cancelled page lists no questions; docs/slice8-plan.md). The records
+// are kept as they are.
 func (f *Facade) List(ctx context.Context, show dal4askstage.ShowRef, version int) (*ListAnswer, error) {
 	if err := validateShow(show); err != nil {
 		return nil, err
 	}
-	o := new(dbo4askstage.OpenDbo)
+	o, s := new(dbo4askstage.OpenDbo), new(dbo4askstage.ShowDbo)
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-		return mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound)
+		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound); err != nil {
+			return err
+		}
+		return mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound)
 	})
 	if err != nil {
 		return nil, err
 	}
 	answer := &ListAnswer{Labels: labelsOf(o)}
+	if s.State == dbo4askstage.ShowStateCancelled {
+		return answer, nil // no questions on a cancelled show's page: the labels only
+	}
 	if o.V < version {
 		answer.NotYet = true
 		return answer, nil
@@ -205,22 +215,30 @@ type PageAnswer struct {
 	Entries   []dbo4askstage.Entry `json:"entries,omitempty"`
 }
 
-// Page is T6c, page/{k}/{V} (rule S3): open and page k are read in one
-// read-only transaction, so the page and its labels come from one moment.
+// Page is T6c, page/{k}/{V} (rule S3): open, the show and page k are read in
+// one read-only transaction, so the page and its labels come from one moment.
+// A cancelled show answers "not found" for every page, with its labels (the
+// owner, 2026-11-15: no questions on the Cancelled page).
 // Every answer, "not yet" and "not found" included, carries v and removedAt
 // from that read (S5). Not built: the instance's memory copy of pages.
 func (f *Facade) Page(ctx context.Context, show dal4askstage.ShowRef, k, version int) (*PageAnswer, error) {
 	if err := validateShow(show); err != nil {
 		return nil, err
 	}
-	o, page := new(dbo4askstage.OpenDbo), new(dbo4askstage.PageDbo)
+	o, s, page := new(dbo4askstage.OpenDbo), new(dbo4askstage.ShowDbo), new(dbo4askstage.PageDbo)
 	answer := new(PageAnswer)
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound); err != nil {
 			return err
 		}
 		answer.Labels = labelsOf(o)
+		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
+			return err
+		}
 		switch {
+		case s.State == dbo4askstage.ShowStateCancelled:
+			answer.NotFound = true // no closed page is shown for a cancelled show
+			return nil
 		case o.V < version:
 			answer.NotYet = true
 			return nil
