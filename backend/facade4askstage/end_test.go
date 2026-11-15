@@ -255,12 +255,20 @@ func TestCountUsage_CountsOnceAndBumps(t *testing.T) {
 	e := newEnv(t)
 	ids := e.countedShow()
 	before := e.open()
+	// Votes are the tallies' totals: one tally's total is raised by 7 with
+	// no count to match, so a sum of anything else would differ.
+	for n := range 10 {
+		if key := dal4askstage.NewVoteCountKey(testShow, n); exists(t, e.db, key) {
+			e.update(key, update.ByFieldName("total", readRecord[dbo4askstage.VoteCountDbo](t, e.db, key).Total+7))
+			break
+		}
+	}
 	e.clock.t = e.clock.t.Add(countWait)
 	usage, err := e.f.CountUsage(ctx, testShow)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := dbo4askstage.ShowUsage{Questions: 5, Approved: 3, Votes: 3, CallIns: 2, Participants: 5}
+	want := dbo4askstage.ShowUsage{Questions: 5, Approved: 3, Votes: 10, CallIns: 2, Participants: 5}
 	if *usage != want {
 		t.Fatalf("usage = %+v, want %+v", *usage, want)
 	}
