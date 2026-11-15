@@ -21,6 +21,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { IonAvatar } from '@ionic/angular/ion-avatar';
 import { IonBadge } from '@ionic/angular/ion-badge';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
@@ -61,8 +62,24 @@ import {
   waitingCount,
 } from './my-questions';
 import {
+  buildIcs,
+  countdown,
+  countdownText,
+  icsDataURL,
+  initials,
+  publicSubscriberCount,
+  startText,
+  visitorTimeZone,
+} from '../preshow/preshow';
+import {
+  ASKSTAGE_PRESHOW_SOURCE,
+  ASKSTAGE_TAB_DRAFTS,
+  preShowOf,
+} from '../preshow/preshow-source';
+import {
   charCount,
   isTryAgain,
+  newRequestID,
   questionProblems,
   type Submission,
   submissionFor,
@@ -100,6 +117,7 @@ const COUNTS_STALE_MS = 30_000;
     IonItemDivider,
     IonLabel,
     IonNote,
+    IonAvatar,
     IonBadge,
     IonIcon,
     IonText,
@@ -117,6 +135,9 @@ export class AudiencePageComponent implements OnDestroy {
   private readonly source = inject(ASKSTAGE_AUDIENCE_SOURCE);
   private readonly router = inject(Router);
   private readonly viewer = inject(ASKSTAGE_AUDIENCE_VIEWER);
+  private readonly preShowSource = inject(ASKSTAGE_PRESHOW_SOURCE);
+  /** The draft and a Subscribe tap survive the sign-in round trip (memory + this tab). */
+  private readonly drafts = inject(ASKSTAGE_TAB_DRAFTS);
 
   protected readonly maxText = QUESTION_TEXT_MAX_CHARS;
   protected readonly maxName = DISPLAY_NAME_MAX_CHARS;
@@ -163,6 +184,71 @@ export class AudiencePageComponent implements OnDestroy {
     const s = this.$state();
     return s === 'ending' || s === 'ended' || s === 'cancelled';
   });
+  // ---- Show states (owner, 06:47Z): planning → scheduled → live → ended; cancelled from scheduled.
+  protected readonly $planning = computed(() => this.$state() === 'planning');
+  protected readonly $scheduled = computed(() => this.$state() === 'scheduled');
+  protected readonly $cancelled = computed(() => this.$state() === 'cancelled');
+  /** Before the show: the pre-show block (date, countdown, agenda, people, subscribe). */
+  protected readonly $before = computed(
+    () => this.$planning() || this.$scheduled(),
+  );
+  /** Ask and vote: open in advance from Publish, never in planning or after a cancel. */
+  protected readonly $canTakePart = computed(() => {
+    const s = this.$state();
+    return s === 'scheduled' || s === 'live';
+  });
+  protected readonly $preShow = computed(() => preShowOf(this.$live()));
+  protected readonly $startMs = computed(() => {
+    const at = this.$live()?.header.start;
+    const ms = at ? Date.parse(at) : NaN;
+    return Number.isNaN(ms) ? undefined : ms;
+  });
+  protected readonly $startText = computed(() => {
+    const ms = this.$startMs();
+    return ms === undefined ? undefined : startText(ms);
+  });
+  protected readonly timeZone = visitorTimeZone();
+  /** Ticks every second for the countdown while the show is before its start. */
+  protected readonly $clock = signal(Date.now());
+  private readonly secondTicker = setInterval(() => {
+    if (this.$before()) this.$clock.set(Date.now());
+  }, 1_000);
+  protected readonly $countdown = computed(() => {
+    const ms = this.$startMs();
+    const c = ms === undefined ? undefined : countdown(ms, this.$clock());
+    return c && countdownText(c);
+  });
+  protected readonly $icsURL = computed(() => {
+    const ms = this.$startMs();
+    if (ms === undefined || !this.$scheduled()) return undefined;
+    return icsDataURL(
+      buildIcs(
+        {
+          code: this.code(),
+          title: this.$title(),
+          startMs: ms,
+          description: this.$preShow().description,
+          url: `https://askstage.tv/${this.code()}`,
+        },
+        this.$clock(),
+      ),
+    );
+  });
+  protected readonly $subscriberCount = computed(() =>
+    publicSubscriberCount(
+      this.$preShow().subscribers,
+      this.$preShow().hideSubscriberCount,
+    ),
+  );
+  protected readonly initials = initials;
+  /** Whether a signed-out visitor may send (the per-show switch; default: sign-in required). */
+  protected readonly $anonymousOK = computed(
+    () => this.$preShow().anonymousQuestions,
+  );
+  protected readonly $subscribed = signal<boolean | undefined>(undefined);
+  protected readonly $subscribing = signal(false);
+  protected readonly $subscribeError = signal<string | undefined>(undefined);
+
   protected readonly $title = computed(
     () => this.$live()?.header.title || 'AskStage show',
   );
@@ -228,8 +314,16 @@ export class AudiencePageComponent implements OnDestroy {
       untracked(() => {
         // …and to one viewer: another sign-in starts clean.
         this.resetPrivate(false);
-        if (user) this.askMine(0);
+        if (user) {
+          this.askMine(0);
+          this.continueAfterSignIn();
+        }
       });
+    });
+    effect(() => {
+      // The subscription is read once the show is known to be scheduled.
+      if (this.$scheduled() && this.$userID())
+        untracked(() => void this.readSubscription());
     });
     effect(() => {
       // The board moved (approve, hide, …): read "your questions" again soon,
@@ -253,6 +347,7 @@ export class AudiencePageComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     clearInterval(this.ticker);
+    clearInterval(this.secondTicker);
     if (this.mineTimer) clearTimeout(this.mineTimer);
     this.board.close();
   }
@@ -266,7 +361,87 @@ export class AudiencePageComponent implements OnDestroy {
     this.$sendError.set(undefined);
     this.$sent.set(false);
     this.submission = undefined;
-    if (newShow) this.$text.set('');
+    this.$subscribed.set(undefined);
+    this.$subscribeError.set(undefined);
+    if (newShow) {
+      // A draft kept for this show in this tab comes back (sign-in round trip).
+      const d = this.drafts.draft(this.code());
+      this.$text.set(d?.text ?? '');
+      if (d?.name) this.$name.set(d.name);
+    }
+  }
+
+  /**
+   * After the sign-in round trip: a Submit pressed while signed out continues
+   * with the SAME request ID, and a Subscribe tap completes (owner, 06:09Z, 06:10Z).
+   */
+  private continueAfterSignIn(): void {
+    const code = this.code();
+    const d = this.drafts.draft(code);
+    if (d) {
+      this.$text.set(d.text);
+      this.$name.set(d.name);
+      if (d.requestID) {
+        this.submission = {
+          requestID: d.requestID,
+          text: d.text.trim(),
+          displayName: d.name.trim(),
+        };
+        void this.send();
+      }
+    }
+    const intent = this.drafts.subscribeIntent(code);
+    if (intent) void this.setSubscribed(true, intent.requestID);
+  }
+
+  private async readSubscription(): Promise<void> {
+    const code = this.code();
+    try {
+      const a = await this.preShowSource.subscription(code);
+      if (code === this.code() && this.$subscribed() === undefined)
+        this.$subscribed.set(a.subscribed);
+    } catch {
+      // The button stays; a tap tries again.
+    }
+  }
+
+  protected subscribeTap(): void {
+    if (!this.$signedIn()) {
+      // Signed out: sign in, then come back subscribed.
+      this.drafts.saveSubscribeIntent(this.code(), {
+        requestID: newRequestID(),
+      });
+      this.signIn();
+      return;
+    }
+    void this.setSubscribed(!this.$subscribed(), newRequestID());
+  }
+
+  private async setSubscribed(on: boolean, requestID: string): Promise<void> {
+    if (this.$subscribing()) return;
+    const code = this.code();
+    this.$subscribing.set(true);
+    this.$subscribeError.set(undefined);
+    try {
+      const a = on
+        ? await this.preShowSource.subscribe(code, requestID)
+        : await this.preShowSource.unsubscribe(code, requestID);
+      if (code !== this.code()) return;
+      this.$subscribed.set(a.subscribed);
+      this.drafts.saveSubscribeIntent(code, undefined);
+    } catch (err) {
+      if (code === this.code())
+        this.$subscribeError.set(
+          errorText(
+            err,
+            on
+              ? 'We could not confirm the subscription. Try again.'
+              : 'We could not confirm that. Try again.',
+          ),
+        );
+    } finally {
+      this.$subscribing.set(false);
+    }
   }
 
   /** Reads "your questions" after `delay` ms, unless a read is already due sooner. */
@@ -318,10 +493,27 @@ export class AudiencePageComponent implements OnDestroy {
     this.$text.set(String((ev as CustomEvent).detail?.value ?? ''));
     this.$sendError.set(undefined);
     this.$sent.set(false);
+    this.keepDraft();
   }
 
   protected onName(ev: Event): void {
     this.$name.set(String((ev as CustomEvent).detail?.value ?? ''));
+    this.keepDraft();
+  }
+
+  /** The draft as typed, kept in memory and this tab; a changed text drops a pending request ID. */
+  private keepDraft(requestID?: string): void {
+    const prev = this.drafts.draft(this.code());
+    const text = this.$text();
+    const name = this.$name();
+    const kept =
+      requestID ??
+      (prev?.text === text && prev?.name === name ? prev.requestID : undefined);
+    this.drafts.saveDraft(this.code(), {
+      text,
+      name,
+      ...(kept ? { requestID: kept } : {}),
+    });
   }
 
   protected async send(): Promise<void> {
@@ -337,6 +529,14 @@ export class AudiencePageComponent implements OnDestroy {
     );
     this.submission = sub;
     const code = this.code();
+    if (!this.$signedIn() && !this.$anonymousOK()) {
+      // Sign-in at submit (owner, 06:09Z): keep the draft with this request
+      // ID, sign in, and the submit continues on return with the same ID.
+      this.keepDraft(sub.requestID);
+      this.$sending.set(false);
+      this.signIn();
+      return;
+    }
     try {
       for (let attempt = 0; ; attempt++) {
         try {
@@ -359,6 +559,7 @@ export class AudiencePageComponent implements OnDestroy {
       }
       if (code !== this.code()) return;
       this.submission = undefined;
+      this.drafts.saveDraft(code, undefined);
       this.$text.set('');
       this.$sent.set(true);
       this.askMine(0);

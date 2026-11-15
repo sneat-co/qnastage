@@ -41,8 +41,11 @@
             @case ('live') {
               <ion-badge color="danger">LIVE</ion-badge>
             }
+            @case ('planning') {
+              <ion-badge color="warning">Preview · not published</ion-badge>
+            }
             @case ('scheduled') {
-              <ion-badge color="medium">Starts soon</ion-badge>
+              <ion-badge color="primary">Scheduled</ion-badge>
             }
             @case ('ending') {
               <ion-badge color="medium">Ending</ion-badge>
@@ -91,6 +94,159 @@
         </ion-item>
       }
 
+      @if ($cancelled()) {
+        <ion-card class="state-card">
+          <ion-item-divider color="medium">
+            <ion-label><h2>This show was cancelled</h2></ion-label>
+          </ion-item-divider>
+          <ion-list lines="none">
+            <ion-item>
+              <ion-label class="ion-text-wrap"
+                >The host cancelled it before it started. Subscribers were told
+                by email.</ion-label
+              >
+            </ion-item>
+          </ion-list>
+        </ion-card>
+      }
+      @if ($planning()) {
+        <ion-item color="warning" lines="none" class="notice" role="status">
+          <ion-icon name="eye-outline" slot="start" />
+          <ion-label class="ion-text-wrap"
+            >Preview. Only the host, organisers and moderators see this page
+            until the show is published.</ion-label
+          >
+        </ion-item>
+      }
+      @if ($before()) {
+        <section class="preshow" aria-label="Before the show">
+          <ion-card>
+            <ion-item-divider color="light">
+              <ion-label><h2>When</h2></ion-label>
+            </ion-item-divider>
+            <ion-list lines="none">
+              @if ($startText(); as when) {
+                <ion-item>
+                  <ion-icon name="calendar-outline" slot="start" />
+                  <ion-label class="ion-text-wrap">
+                    <h3 class="when">{{ when }}</h3>
+                    <p>Your time zone: {{ timeZone }}</p>
+                  </ion-label>
+                </ion-item>
+                <ion-item>
+                  <ion-icon name="time-outline" slot="start" />
+                  <ion-label class="ion-text-wrap">
+                    @if ($countdown(); as left) {
+                      <p>Starts in</p>
+                      <h3 class="countdown" aria-live="off">{{ left }}</h3>
+                    } @else {
+                      <h3>Starting soon</h3>
+                      <p>The host has not started the show yet.</p>
+                    }
+                  </ion-label>
+                </ion-item>
+              } @else {
+                <ion-item>
+                  <ion-icon name="calendar-outline" slot="start" />
+                  <ion-label class="ion-text-wrap">
+                    <h3>Date not set yet</h3>
+                  </ion-label>
+                </ion-item>
+              }
+              @if ($scheduled()) {
+                <ion-item class="subscribe">
+                  <ion-label class="ion-text-wrap">
+                    @if ($subscribed()) {
+                      <h3>You are subscribed</h3>
+                      <p>We email you once before the show.</p>
+                    } @else {
+                      <p>Get one reminder email before the show.</p>
+                    }
+                    @if ($subscriberCount(); as n) {
+                      <p class="count">{{ n }} people subscribed</p>
+                    }
+                  </ion-label>
+                  <ion-button
+                    slot="end"
+                    [fill]="$subscribed() ? 'outline' : 'solid'"
+                    [disabled]="$subscribing()"
+                    (click)="subscribeTap()"
+                  >
+                    @if ($subscribing()) {
+                      <ion-spinner name="dots" />
+                    } @else if ($subscribed()) {
+                      Unsubscribe
+                    } @else {
+                      Subscribe
+                    }
+                  </ion-button>
+                </ion-item>
+                @if ($subscribeError(); as err) {
+                  <ion-item color="danger" lines="none" role="alert">
+                    <ion-label class="ion-text-wrap">{{ err }}</ion-label>
+                  </ion-item>
+                }
+                @if ($icsURL(); as ics) {
+                  <ion-item
+                    lines="none"
+                    [href]="ics"
+                    [attr.download]="'askstage-' + code() + '.ics'"
+                    detail="false"
+                  >
+                    <ion-icon name="download-outline" slot="start" />
+                    <ion-label>Add to calendar (.ics)</ion-label>
+                  </ion-item>
+                }
+              }
+            </ion-list>
+          </ion-card>
+
+          @if ($preShow().description) {
+            <ion-card>
+              <ion-item-divider color="light">
+                <ion-label><h2>About this show</h2></ion-label>
+              </ion-item-divider>
+              <ion-list lines="none">
+                <ion-item>
+                  <ion-label class="ion-text-wrap"
+                    ><p class="agenda">
+                      {{ $preShow().description }}
+                    </p></ion-label
+                  >
+                </ion-item>
+              </ion-list>
+            </ion-card>
+          }
+
+          @if ($preShow().people.length) {
+            <ion-card>
+              <ion-item-divider color="light">
+                <ion-label><h2>Host and speakers</h2></ion-label>
+              </ion-item-divider>
+              <ion-list lines="none">
+                @for (p of $preShow().people; track $index) {
+                  <ion-item>
+                    <ion-avatar slot="start">
+                      @if (p.pictureURL) {
+                        <img [src]="p.pictureURL" [alt]="p.name" />
+                      } @else {
+                        <span class="initials" aria-hidden="true">{{
+                          initials(p.name)
+                        }}</span>
+                      }
+                    </ion-avatar>
+                    <ion-label>
+                      <h3>{{ p.name }}</h3>
+                      <p>{{ p.role === 'host' ? 'Host' : 'Speaker' }}</p>
+                    </ion-label>
+                  </ion-item>
+                }
+              </ion-list>
+            </ion-card>
+          }
+        </section>
+      }
+
       <div class="grid">
         <main class="col-main">
           @if ($onAir().length) {
@@ -114,7 +270,17 @@
 
           <ion-card>
             <ion-item-divider color="light">
-              <ion-label><h2>Up next · by votes</h2></ion-label>
+              <ion-label
+                ><h2>
+                  {{
+                    $before()
+                      ? 'Questions so far · by votes'
+                      : $cancelled()
+                        ? 'Questions · by votes'
+                        : 'Up next · by votes'
+                  }}
+                </h2></ion-label
+              >
               @if (!board.$loading()) {
                 <ion-badge slot="end" color="medium">{{
                   $upNext().length
@@ -138,7 +304,7 @@
                       questionRow;
                       context: {
                         $implicit: row,
-                        voting: !$ended() && votable(row),
+                        voting: $canTakePart() && votable(row),
                       }
                     "
                   />
@@ -192,7 +358,7 @@
         </main>
 
         <aside class="col-side">
-          @if ($signedIn() && $mine().length) {
+          @if ($signedIn() && $mine().length && !$cancelled()) {
             <ion-card>
               <ion-item-divider color="light">
                 <ion-label><h2>Your questions</h2></ion-label>
@@ -227,7 +393,16 @@
             <ion-item-divider color="light">
               <ion-label><h2>Ask a question</h2></ion-label>
             </ion-item-divider>
-            @if ($ended()) {
+            @if ($cancelled()) {
+              <ion-list lines="none">
+                <ion-item>
+                  <ion-label class="ion-text-wrap">
+                    <h3>Questions are closed</h3>
+                    <p>This show was cancelled.</p>
+                  </ion-label>
+                </ion-item>
+              </ion-list>
+            } @else if ($ended()) {
               <ion-list lines="none">
                 <ion-item>
                   <ion-label class="ion-text-wrap">
@@ -236,21 +411,13 @@
                   </ion-label>
                 </ion-item>
               </ion-list>
-            } @else if (!$signedIn()) {
+            } @else if ($planning()) {
               <ion-list lines="none">
                 <ion-item>
                   <ion-label class="ion-text-wrap">
-                    <p>
-                      Type a question for the host, and vote for the questions
-                      you want answered. You can read the list without signing
-                      in.
-                    </p>
+                    <h3>Questions open when the show is published</h3>
+                    <p>Visitors can ask and vote in advance from then on.</p>
                   </ion-label>
-                </ion-item>
-                <ion-item>
-                  <ion-button expand="block" class="full" (click)="signIn()"
-                    >Sign in to ask and vote</ion-button
-                  >
                 </ion-item>
               </ion-list>
             } @else if (
@@ -308,14 +475,23 @@
                     >{{ $nameCount() }} / {{ maxName }}</ion-note
                   >
                 </ion-item>
-                <ion-item lines="none" disabled="true">
+                <ion-item lines="none" disabled="true" class="video-entry">
                   <ion-icon name="videocam-outline" slot="start" />
                   <ion-label class="ion-text-wrap">
-                    <h3>Video question, up to {{ videoSeconds }} s</h3>
+                    <h3>Record a {{ videoSeconds }}-second video question</h3>
                     <p>Coming soon</p>
                   </ion-label>
                   <ion-badge slot="end" color="medium">Coming</ion-badge>
                 </ion-item>
+                @if (!$signedIn() && !$anonymousOK()) {
+                  <ion-item lines="none">
+                    <ion-note class="ion-text-wrap"
+                      >You can write now. When you send, we ask you to sign in;
+                      your question waits here and is sent right
+                      after.</ion-note
+                    >
+                  </ion-item>
+                }
                 @if ($sendError(); as err) {
                   <ion-item color="danger" lines="none" role="alert">
                     <ion-label class="ion-text-wrap">{{ err }}</ion-label>
@@ -359,6 +535,8 @@
                   >
                     @if ($sending()) {
                       <ion-spinner name="dots" />
+                    } @else if (!$signedIn() && !$anonymousOK()) {
+                      Sign in and send
                     } @else {
                       Send question
                     }
@@ -373,7 +551,7 @@
   </div>
 </ion-content>
 
-@if (!$notFound() && !$ended()) {
+@if (!$notFound() && $canTakePart()) {
   <ion-footer class="askbar ion-no-border">
     <ion-button expand="block" (click)="scrollToAsk()"
       >Ask a question</ion-button

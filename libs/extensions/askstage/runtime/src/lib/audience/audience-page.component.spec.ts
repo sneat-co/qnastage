@@ -6,7 +6,8 @@
 
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { Router } from '@angular/router';
+import { BehaviorSubject, map, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   BoardEntry,
@@ -15,6 +16,13 @@ import type {
   PageAnswer,
   StampAnswer,
 } from '../board/board-answers';
+import { TabDraftStore } from '../preshow/preshow';
+import {
+  ASKSTAGE_PRESHOW_SOURCE,
+  ASKSTAGE_TAB_DRAFTS,
+  type PreShowFields,
+  type PreShowSource,
+} from '../preshow/preshow-source';
 import { AudiencePageComponent } from './audience-page.component';
 import {
   ASKSTAGE_AUDIENCE_SOURCE,
@@ -36,6 +44,23 @@ class Server {
   mineText = '';
   readonly submits: SubmitQuestionBody[] = [];
   stamp?: (s: StampAnswer, d: StampDelivery) => void;
+  liveExtra: Partial<LiveAnswer> & { preShow?: PreShowFields } = {};
+  subscribed = false;
+  readonly subscribeCalls: { on: boolean; requestID: string }[] = [];
+
+  preShowSource(): PreShowSource {
+    return {
+      subscription: async () => ({ subscribed: this.subscribed }),
+      subscribe: async (_code, requestID) => {
+        this.subscribeCalls.push({ on: true, requestID });
+        return { subscribed: (this.subscribed = true) };
+      },
+      unsubscribe: async (_code, requestID) => {
+        this.subscribeCalls.push({ on: false, requestID });
+        return { subscribed: (this.subscribed = false) };
+      },
+    };
+  }
   readonly lists: { v: number; resolve: (a: ListAnswer) => void }[] = [];
 
   constructor() {
@@ -96,7 +121,8 @@ class Server {
           let first = true;
           return () =>
             first
-              ? ((first = false), Promise.resolve(live))
+              ? ((first = false),
+                Promise.resolve({ ...live, ...this.liveExtra }))
               : new Promise<LiveAnswer>(() => undefined);
         })(),
         list: (v: number) =>
@@ -134,6 +160,8 @@ class Server {
 
 let server: Server;
 let user: BehaviorSubject<string | undefined>;
+let drafts: TabDraftStore;
+let tab: Map<string, string>;
 
 async function mount() {
   const fixture = TestBed.createComponent(AudiencePageComponent);
@@ -155,16 +183,24 @@ async function mount() {
 beforeEach(() => {
   vi.useFakeTimers();
   server = new Server();
+  tab = new Map();
+  drafts = new TabDraftStore({
+    getItem: (k) => tab.get(k) ?? null,
+    setItem: (k, v) => void tab.set(k, v),
+    removeItem: (k) => void tab.delete(k),
+  });
   user = new BehaviorSubject<string | undefined>('u1');
   TestBed.configureTestingModule({
     imports: [AudiencePageComponent],
     providers: [
       provideRouter([]),
       { provide: ASKSTAGE_AUDIENCE_SOURCE, useValue: server.source() },
+      { provide: ASKSTAGE_PRESHOW_SOURCE, useValue: server.preShowSource() },
+      { provide: ASKSTAGE_TAB_DRAFTS, useValue: drafts },
       {
         provide: ASKSTAGE_AUDIENCE_VIEWER,
         useValue: {
-          signedIn: of(true),
+          signedIn: user.pipe(map((u) => !!u)),
           userID: user,
           displayName: of('Viewer'),
         },
@@ -353,4 +389,227 @@ describe('AudiencePageComponent: privacy on the rendered page', () => {
       }
     },
   );
+});
+
+type Page = {
+  $text: { set(s: string): void };
+  $name: { set(s: string): void };
+  send(): Promise<void>;
+  subscribeTap(): void;
+};
+
+const scheduled = (
+  preShow: PreShowFields = {},
+): Partial<LiveAnswer> & { preShow: PreShowFields } => ({
+  state: 'scheduled',
+  header: {
+    code: 'k7f2xm',
+    title: 'Test show',
+    start: new Date(Date.now() + 2 * 86_400_000 + 3_723_000).toISOString(),
+  },
+  preShow: {
+    description: 'AGENDA LINE ONE\nAGENDA LINE TWO',
+    people: [
+      { name: 'Host Person', role: 'host' },
+      {
+        name: 'Guest Speaker',
+        role: 'speaker',
+        pictureURL: 'https://example.invalid/p.png',
+      },
+    ],
+    subscribers: 128,
+    ...preShow,
+  },
+});
+
+describe('AudiencePageComponent: before the show', () => {
+  it('shows date, countdown, agenda, people, Subscribe, the calendar file and the count (≥ 10)', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    const { fixture, render } = await mount();
+    const dom = await render(1000);
+    expect(dom).toContain('When');
+    expect(dom).toContain('Starts in');
+    expect(dom).toMatch(/2 days 01:02:0\d/);
+    expect(dom).toContain('AGENDA LINE ONE');
+    expect(dom).toContain('Host Person');
+    expect(dom).toContain('Speaker');
+    expect(dom).toContain('Subscribe');
+    expect(dom).toContain('128 people subscribed');
+    const el = fixture.nativeElement as HTMLElement;
+    const ics = el.querySelector('ion-item[download]') as HTMLElement | null;
+    expect(ics?.getAttribute('download')).toBe('askstage-k7f2xm.ics');
+    expect(el.querySelector('img')?.getAttribute('alt')).toBe('Guest Speaker');
+    // Ask and vote are open in advance, signed out too.
+    expect(el.querySelector('ion-textarea')).not.toBeNull();
+    expect(dom).toContain('Sign in and send');
+  });
+
+  it('hides the count below 10 and when the host switches it off', async () => {
+    server.liveExtra = scheduled({ subscribers: 9 });
+    let { render } = await mount();
+    expect(await render(10)).not.toContain('people subscribed');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [AudiencePageComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ASKSTAGE_AUDIENCE_SOURCE, useValue: server.source() },
+        { provide: ASKSTAGE_PRESHOW_SOURCE, useValue: server.preShowSource() },
+        { provide: ASKSTAGE_TAB_DRAFTS, useValue: drafts },
+        {
+          provide: ASKSTAGE_AUDIENCE_VIEWER,
+          useValue: {
+            signedIn: of(true),
+            userID: of('u1'),
+            displayName: of('V'),
+          },
+        },
+      ],
+    });
+    server.liveExtra = scheduled({
+      subscribers: 500,
+      hideSubscriberCount: true,
+    });
+    ({ render } = await mount());
+    expect(await render(10)).not.toContain('people subscribed');
+  });
+
+  it('sign-in at submit: the draft survives the round trip and the submit continues with the SAME request ID', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    const router = TestBed.inject(Router);
+    const nav = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const first = await mount();
+    const fixture = first.fixture;
+    let render = first.render;
+    await render(10);
+    const c = fixture.componentInstance as unknown as Page;
+    c.$text.set('MY DRAFT QUESTION');
+    c.$name.set('Draft Name');
+    await c.send();
+    expect(nav).toHaveBeenCalledTimes(1);
+    expect(server.submits).toHaveLength(0);
+    const kept = drafts.draft('k7f2xm');
+    expect(kept).toMatchObject({
+      text: 'MY DRAFT QUESTION',
+      name: 'Draft Name',
+    });
+    expect(kept?.requestID).toMatch(/^[a-z0-9]{16}$/);
+
+    // Back from sign-in: a new page load in the same tab, now signed in.
+    fixture.destroy();
+    user.next('u1');
+    ({ render } = await mount());
+    const dom = await render(50);
+    expect(server.submits).toEqual([
+      {
+        code: 'k7f2xm',
+        requestID: kept?.requestID,
+        text: 'MY DRAFT QUESTION',
+        displayName: 'Draft Name',
+      },
+    ]);
+    expect(dom).toContain('Sent.');
+    expect(drafts.draft('k7f2xm')).toBeUndefined();
+  });
+
+  it('a typed draft survives a sign-in from the header too, without sending', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    const first = await mount();
+    const fixture = first.fixture;
+    let render = first.render;
+    await render(10);
+    const c = fixture.componentInstance as unknown as Page & {
+      onText(e: Event): void;
+    };
+    c.onText(new CustomEvent('ionInput', { detail: { value: 'TYPED ONLY' } }));
+    fixture.destroy();
+    user.next('u1');
+    ({ render } = await mount());
+    await render(50);
+    expect(server.submits).toHaveLength(0);
+    expect(drafts.draft('k7f2xm')?.text).toBe('TYPED ONLY');
+  });
+
+  it('Subscribe signed out: sign in, then the subscribed state; Unsubscribe', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    let { fixture, render } = await mount();
+    await render(10);
+    (fixture.componentInstance as unknown as Page).subscribeTap();
+    const intent = drafts.subscribeIntent('k7f2xm');
+    expect(intent?.requestID).toBeDefined();
+    expect(server.subscribeCalls).toHaveLength(0);
+    fixture.destroy();
+    user.next('u1');
+    ({ fixture, render } = await mount());
+    let dom = await render(50);
+    expect(server.subscribeCalls).toEqual([
+      { on: true, requestID: intent?.requestID },
+    ]);
+    expect(dom).toContain('You are subscribed');
+    expect(dom).toContain('Unsubscribe');
+    expect(drafts.subscribeIntent('k7f2xm')).toBeUndefined();
+    (fixture.componentInstance as unknown as Page).subscribeTap();
+    dom = await render(50);
+    expect(server.subscribeCalls[1].on).toBe(false);
+    expect(dom).not.toContain('You are subscribed');
+  });
+
+  it('anonymous questions on: a signed-out visitor sends without sign-in', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled({ anonymousQuestions: true });
+    const { fixture, render } = await mount();
+    await render(10);
+    const c = fixture.componentInstance as unknown as Page;
+    c.$text.set('ANON Q');
+    c.$name.set('Anon');
+    await c.send();
+    expect(server.submits).toHaveLength(1);
+    expect(await render()).toContain('Send question');
+  });
+
+  it('planning: a private preview with no date, no Subscribe and no advance questions', async () => {
+    server.liveExtra = {
+      state: 'planning',
+      header: { code: 'k7f2xm', title: 'Test show' },
+      preShow: { preview: true },
+    };
+    const { fixture, render } = await mount();
+    const dom = await render(10);
+    expect(dom).toContain('Preview. Only the host, organisers and moderators');
+    expect(dom).toContain('Date not set yet');
+    expect(dom).not.toContain('Subscribe');
+    expect(dom).toContain('Questions open when the show is published');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('ion-textarea'),
+    ).toBeNull();
+  });
+
+  it('cancelled: says so, with no composer, no Subscribe and no own waiting questions', async () => {
+    server.mineStatus = 'pending';
+    server.mineText = 'MY PENDING';
+    server.liveExtra = { state: 'cancelled', submissions: 'closed' };
+    const { fixture, render } = await mount();
+    const dom = await render(10);
+    expect(dom).toContain('This show was cancelled');
+    expect(dom).not.toContain('MY PENDING');
+    expect(dom).not.toContain('Get one reminder');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('ion-textarea'),
+    ).toBeNull();
+  });
+
+  it('scheduled past its start: says it is starting soon', async () => {
+    server.liveExtra = scheduled();
+    (server.liveExtra.header as { start: string }).start = new Date(
+      Date.now() - 60_000,
+    ).toISOString();
+    const { render } = await mount();
+    expect(await render(10)).toContain('Starting soon');
+  });
 });

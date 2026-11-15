@@ -20,7 +20,13 @@ export interface BoardLabels {
 }
 
 /** Stamp `state` values (dbo4askstage Stamp*). */
-export type ShowState = 'scheduled' | 'live' | 'ending' | 'ended' | 'cancelled';
+export type ShowState =
+  /**
+   * New (owner, 2026-11-15 06:47Z): a show before Publish, with or without a
+   * date; answered only to its staff as a preview. The backend value is
+   * pending the owner's storage layout (06:55Z).
+   */
+  'planning' | 'scheduled' | 'live' | 'ending' | 'ended' | 'cancelled';
 
 /** Submissions (dbo4askstage Submissions*). Paused and closed stop submissions only. */
 export type Submissions = 'open' | 'paused' | 'closed';

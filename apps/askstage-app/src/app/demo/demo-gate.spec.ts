@@ -19,6 +19,6 @@ describe('demo gate', () => {
           search: '?demo&as=member',
         })
       ).length,
-    ).toBe(2);
+    ).toBe(3); // audience source, pre-show source, member viewer
   });
 });
