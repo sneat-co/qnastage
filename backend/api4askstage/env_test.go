@@ -25,11 +25,16 @@ import (
 
 // Distinctive IDs, so a scan of every response can find any that leaks.
 const (
-	spaceID     = coretypes.SpaceID("spacezulu7q")
-	happeningID = "hpXr7Kq"
+	spaceID       = coretypes.SpaceID("spacezulu7q")
+	seedRequestID = "rq-seed-show-00001"
 )
 
-var testShow = dal4askstage.ShowRef{SpaceID: spaceID, HappeningID: happeningID}
+// showID is the seeded show's ID, made from its create request (Sheet 1a,
+// R1); its calendar entry would have the same ID (F11).
+var (
+	showID   = facade4askstage.ShowIDFor(spaceID, uidOwner, seedRequestID)
+	testShow = dal4askstage.ShowRef{SpaceID: spaceID, ShowID: showID}
+)
 
 // Identities of the auth matrix, by user ID. Labels are neutral.
 const (
@@ -38,12 +43,13 @@ const (
 	uidModerator = "uid-moderator-p6"
 	uidHost      = "uid-host-r8"
 	uidOwner     = "uid-owner-t1"
+	uidAdmin     = "uid-admin-w2"
 	uidViewerA   = "uid-viewer-a3"
 	uidViewerB   = "uid-viewer-b5"
 	uidAuthor    = "uid-author-f9" // the fixtures' author, in no identity of the matrix
 )
 
-var allUserIDs = []string{uidOutsider, uidMember, uidModerator, uidHost, uidOwner, uidViewerA, uidViewerB, uidAuthor}
+var allUserIDs = []string{uidOutsider, uidMember, uidModerator, uidHost, uidOwner, uidAdmin, uidViewerA, uidViewerB, uidAuthor}
 
 // Fixture texts: only the approved one is public; the waiting one is shown
 // to staff (and to its author); the rejected and the hidden ones to nobody.
@@ -98,7 +104,7 @@ func (c *clock) tick()          { c.t = c.t.Add(1100 * time.Millisecond) }
 type participantRoles map[string][]string
 
 func (r participantRoles) ParticipantRoles(_ context.Context, s coretypes.SpaceID, h, uid string) ([]string, error) {
-	if s != spaceID || h != happeningID {
+	if s != spaceID || h != showID {
 		return nil, nil
 	}
 	return r[uid], nil
@@ -116,7 +122,7 @@ func (r spaceRoles) SpaceRoles(_ context.Context, uid string, s coretypes.SpaceI
 type happenings struct{ start time.Time }
 
 func (h happenings) HappeningBrief(context.Context, coretypes.SpaceID, string) (*calendariusmodels.HappeningBrief, error) {
-	return &calendariusmodels.HappeningBrief{ID: happeningID, Title: "Studio questions", Start: h.start}, nil
+	return &calendariusmodels.HappeningBrief{ID: showID, Title: "The calendar entry's title", Start: h.start}, nil
 }
 
 type env struct {
@@ -141,21 +147,22 @@ func options(c *clock, seed uint64) facade4askstage.Options {
 		Random:     rand.NewChaCha8(key),
 		Roles:      participantRoles{uidModerator: {facade4askstage.ParticipantRoleModerator}, uidHost: {facade4askstage.ParticipantRoleHost}},
 		Happenings: happenings{start: start.Add(2 * time.Hour)},
-		SpaceRoles: spaceRoles{uidOwner: {facade4askstage.SpaceRoleOwner}, uidModerator: {facade4askstage.SpaceRoleContributor}, uidMember: {facade4askstage.SpaceRoleContributor}},
+		SpaceRoles: spaceRoles{uidOwner: {facade4askstage.SpaceRoleOwner}, uidAdmin: {facade4askstage.SpaceRoleAdmin}, uidModerator: {facade4askstage.SpaceRoleContributor}, uidMember: {facade4askstage.SpaceRoleContributor}},
 	}
 }
 
-// newEnv makes a database with one scheduled show (10 tallies, listen mode),
-// created by its Space owner, and the API over it. The clock, the random
-// bytes and so the code, the stamp ID and every question ID are fixed.
+// newEnv makes a database with one scheduled show (10 tallies, listen mode,
+// titled "Studio questions"), created by its Space owner and taken past
+// planning (CreateShowForTests: Publish is not built), and the API over it.
+// The clock, the random bytes and so the code, the stamp ID and every
+// question ID are fixed.
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	useFakeVerifier(t)
 	e := &env{t: t, db: sneatcoretesting.NewMemoryDB(), clock: &clock{t: start}}
 	seed := facade4askstage.NewFacade(e.db, options(e.clock, 1))
-	show, err := seed.CreateShow(context.Background(),
-		facade4askstage.Caller{UserID: uidOwner, SpaceID: spaceID, SpaceRoles: []string{facade4askstage.SpaceRoleOwner}},
-		facade4askstage.CreateShowRequest{Show: testShow, Counters: 10, CallerSeconds: 120})
+	_, show, err := seed.CreateShowForTests(context.Background(), facade4askstage.Caller{UserID: uidOwner},
+		facade4askstage.CreateShowRequest{SpaceID: spaceID, RequestID: seedRequestID, Title: "Studio questions", Counters: 10, CallerSeconds: 120})
 	if err != nil {
 		t.Fatal(err)
 	}

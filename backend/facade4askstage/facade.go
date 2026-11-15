@@ -29,12 +29,14 @@ import (
 
 // Errors a step answers with. Callers map them to their own transport.
 var (
-	ErrBadRequest        = errors.New("askstage: bad request")
-	ErrUnauthenticated   = errors.New("askstage: sign-in required")
-	ErrForbidden         = errors.New("askstage: not allowed")
-	ErrTooFast           = errors.New("askstage: one action a second, try again")
-	ErrTryAgain          = errors.New("askstage: try again in 1 to 3 seconds")
-	ErrShowNotFound      = errors.New("askstage: show not found")
+	ErrBadRequest      = errors.New("askstage: bad request")
+	ErrUnauthenticated = errors.New("askstage: sign-in required")
+	ErrForbidden       = errors.New("askstage: not allowed")
+	ErrTooFast         = errors.New("askstage: one action a second, try again")
+	ErrTryAgain        = errors.New("askstage: try again in 1 to 3 seconds")
+	ErrShowNotFound    = errors.New("askstage: show not found")
+	// Deprecated: ErrHappeningNotFound is no longer returned: a show is created
+	// in planning, with no calendar entry (Sheet 1a, R4).
 	ErrHappeningNotFound = errors.New("askstage: the Calendarius happening does not exist")
 	ErrQuestionNotFound  = errors.New("askstage: question not found")
 	ErrShowEnded         = errors.New("askstage: the show has ended")
@@ -59,8 +61,14 @@ var (
 	// before the start a show is cancelled, not ended (the owner,
 	// 2026-11-15), so a page can offer cancelling instead.
 	ErrShowNotStarted = errors.New("askstage: the show has not gone live; before the start it is cancelled, not ended")
-	errAuthorMissing  = errors.New("askstage: the question's author record is missing")
-	errPrefixPaths    = errors.New("askstage: one field path is a prefix of another in one update")
+	// ErrNotStartedLimit refuses a create when the Space has 20 shows not yet
+	// started, planning ones included (F6).
+	ErrNotStartedLimit = errors.New("askstage: the Space has 20 shows not yet started")
+	// ErrPerDayLimit refuses a create when the Space created 50 shows this UTC
+	// day, deleted ones included (Sheet 1a, R3).
+	ErrPerDayLimit   = errors.New("askstage: the Space created 50 shows today (UTC)")
+	errAuthorMissing = errors.New("askstage: the question's author record is missing")
+	errPrefixPaths   = errors.New("askstage: one field path is a prefix of another in one update")
 )
 
 // Space roles that make an organiser or allow a moderator (D10). They are
@@ -100,13 +108,15 @@ func (c Caller) spaceRolesIn(spaceID coretypes.SpaceID) []string {
 
 // ParticipantRoles answers which Calendarius participant roles the user's
 // contact holds on a happening. The host implements it over Calendarius.
+// AskStage passes the show ID: a dated show's calendar entry has the same ID
+// (Sheet 1a, F11); an undated show has none, and so no participants.
 type ParticipantRoles interface {
 	ParticipantRoles(ctx context.Context, spaceID coretypes.SpaceID, happeningID, userID string) ([]string, error)
 }
 
 // Happenings reads a Calendarius happening through its contract. It answers
 // nil, nil when the happening does not exist. The host implements it over
-// Calendarius.
+// Calendarius. AskStage passes the show ID, the calendar entry's ID (F11).
 type Happenings interface {
 	HappeningBrief(ctx context.Context, spaceID coretypes.SpaceID, happeningID string) (*calendariusmodels.HappeningBrief, error)
 }
@@ -200,7 +210,7 @@ func (f *Facade) authorize(ctx context.Context, show dal4askstage.ShowRef, c Cal
 	if need == levelOrganiser || f.roles == nil {
 		return ErrForbidden
 	}
-	roles, err := f.roles.ParticipantRoles(ctx, show.SpaceID, show.HappeningID, c.UserID)
+	roles, err := f.roles.ParticipantRoles(ctx, show.SpaceID, show.ShowID, c.UserID)
 	if err != nil {
 		return err
 	}
@@ -313,7 +323,7 @@ func (s *staffCall) admit(token string) error {
 // a second action in another show, or another step on the same question, is
 // refused within the second; only the same call's retry passes.
 func actionToken(show dal4askstage.ShowRef, op string, parts ...string) string {
-	return strings.Join(append([]string{op, string(show.SpaceID), show.HappeningID}, parts...), "\x1f")
+	return strings.Join(append([]string{op, string(show.SpaceID), show.ShowID}, parts...), "\x1f")
 }
 
 // admit applies the one-a-second limit once per call.
@@ -332,8 +342,8 @@ func validateShow(show dal4askstage.ShowRef) error {
 	if err := coretypes.ValidateSpaceID(show.SpaceID); err != nil {
 		return errors.Join(ErrBadRequest, err)
 	}
-	if show.HappeningID == "" {
-		return errors.Join(ErrBadRequest, errors.New("happeningID is required"))
+	if show.ShowID == "" {
+		return errors.Join(ErrBadRequest, errors.New("showID is required"))
 	}
 	return nil
 }

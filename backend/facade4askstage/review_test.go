@@ -120,7 +120,10 @@ func TestSetSubmissions_FromTheRevisionSeen(t *testing.T) {
 	}
 }
 
-var otherShow = dal4askstage.ShowRef{SpaceID: testShow.SpaceID, HappeningID: "hp9Gy"}
+// otherRequestID is the create request of otherShow, made by organiser.
+const otherRequestID = "rq-other-show-0002"
+
+var otherShow = dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: ShowIDFor(testShow.SpaceID, organiser.UserID, otherRequestID)}
 
 // The one-a-second limit names the show and the operation: the same request
 // ID in two shows, or two operations on one question, within a second, is a
@@ -129,10 +132,7 @@ func TestActionTokens_BoundToShowAndOperation(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
 	e.createShow()
-	e.clock.tick()
-	if _, err := e.f.CreateShow(ctx, organiser, CreateShowRequest{Show: otherShow, Counters: 10, CallerSeconds: 120}); err != nil {
-		t.Fatal(err)
-	}
+	e.createShowWith(otherRequestID)
 	e.clock.tick()
 	submit := func(show dal4askstage.ShowRef) error {
 		_, err := e.f.SubmitQuestion(ctx, viewer1, SubmitQuestionRequest{Show: show, RequestID: "same", Text: "Twice?", DisplayName: "V"})
@@ -147,7 +147,7 @@ func TestActionTokens_BoundToShowAndOperation(t *testing.T) {
 	for _, tok := range []string{
 		actionToken(testShow, "approve", "q1"), actionToken(otherShow, "approve", "q1"),
 		actionToken(testShow, "reject", "q1"), actionToken(testShow, "approve", "q2"),
-		actionToken(dal4askstage.ShowRef{SpaceID: "space1h", HappeningID: "p8Fz"}, "approve", "q1"),
+		actionToken(dal4askstage.ShowRef{SpaceID: "space1h", ShowID: "p8Fz"}, "approve", "q1"),
 	} {
 		if tokens[tok] {
 			t.Fatalf("token %q is shared", tok)

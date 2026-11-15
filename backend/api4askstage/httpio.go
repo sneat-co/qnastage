@@ -24,6 +24,12 @@ import (
 // (3,600 + 480 bytes) plus the code, the IDs and the keys (under 300 bytes).
 const MaxBodyBytes = 6 << 10
 
+// MaxPlanBodyBytes caps create_show's and edit_show's bodies: a 5,000-byte
+// agenda sent entirely as \u00XX escapes is 30,000 bytes, a 100-byte title
+// 600, the channel's two 100-byte fields 1,200, and the IDs and keys under
+// 500.
+const MaxPlanBodyBytes = 40 << 10
+
 // cachePolicy is a response's caching: the browser's Cache-Control and, when
 // cdnSeconds > 0, how long Cloudflare keeps it (CDN-Cache-Control, which
 // Cloudflare follows and leaves Cache-Control to the browser).
@@ -68,13 +74,18 @@ func writeJSON(w http.ResponseWriter, status int, cache cachePolicy, body any) {
 // would also match "Code" or "\u017fubmissions", by Unicode folding), no key
 // twice, nothing after it.
 func decodeBody(w http.ResponseWriter, r *http.Request, into any) error {
-	if r.ContentLength > MaxBodyBytes {
+	return decodeBodyMax(w, r, into, MaxBodyBytes)
+}
+
+// decodeBodyMax is decodeBody with the cap max.
+func decodeBodyMax(w http.ResponseWriter, r *http.Request, into any, max int64) error {
+	if r.ContentLength > max {
 		return errBodyTooLarge
 	}
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
 		return fmt.Errorf("%w: the body must be sent as application/json", errBadBody)
 	}
-	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, max))
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
@@ -93,21 +104,22 @@ func decodeBody(w http.ResponseWriter, r *http.Request, into any) error {
 	return nil
 }
 
-// fieldNames are the JSON names of a body struct's fields.
-func fieldNames(t reflect.Type) map[string]bool {
-	names := make(map[string]bool, t.NumField())
+// fieldNames are the JSON names of a body struct's fields, with their types.
+func fieldNames(t reflect.Type) map[string]reflect.Type {
+	names := make(map[string]reflect.Type, t.NumField())
 	for i := range t.NumField() {
 		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
-		names[name] = true
+		names[name] = t.Field(i).Type
 	}
 	return names
 }
 
 // oneObject checks that b is exactly one JSON object whose keys are each one
-// of fields, byte for byte, none twice, and nothing after it. A member's
-// value is skipped whole: no route's field takes an object or an array, so
-// the decoder refuses any nested value.
-func oneObject(b []byte, fields map[string]bool) error {
+// of fields, byte for byte, none twice, and nothing after it. A member whose
+// field is a struct (create_show's channel and settings) is checked the same
+// way, unless it is null; any other member's value is skipped whole, and the
+// decoder refuses a nested value for a field that takes none.
+func oneObject(b []byte, fields map[string]reflect.Type) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	tok, err := dec.Token()
 	if err != nil {
@@ -122,7 +134,8 @@ func oneObject(b []byte, fields map[string]bool) error {
 			return err
 		}
 		key := tok.(string)
-		if !fields[key] {
+		ft, ok := fields[key]
+		if !ok {
 			return fmt.Errorf("the key %q is not a field", key)
 		}
 		if keys[key] {
@@ -132,6 +145,14 @@ func oneObject(b []byte, fields map[string]bool) error {
 		var value json.RawMessage
 		if err := dec.Decode(&value); err != nil {
 			return err
+		}
+		if ft.Kind() == reflect.Pointer {
+			ft = ft.Elem()
+		}
+		if ft.Kind() == reflect.Struct && string(value) != "null" {
+			if err := oneObject(value, fieldNames(ft)); err != nil {
+				return fmt.Errorf("%s: %w", key, err)
+			}
 		}
 	}
 	if _, err := dec.Token(); err != nil {

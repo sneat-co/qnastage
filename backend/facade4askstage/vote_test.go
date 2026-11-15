@@ -142,7 +142,7 @@ func TestVote_Refusals(t *testing.T) {
 	wantErr(t, err, ErrBadRequest)
 	_, err = e.f.Vote(ctx, viewer1, VoteRequest{Show: testShow})
 	wantErr(t, err, ErrBadRequest)
-	_, err = e.f.Vote(ctx, viewer1, VoteRequest{Show: dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "none"}, QuestionID: q})
+	_, err = e.f.Vote(ctx, viewer1, VoteRequest{Show: dal4askstage.ShowRef{SpaceID: "space1", ShowID: "none"}, QuestionID: q})
 	wantErr(t, err, ErrShowNotFound)
 	if _, err := e.vote(viewer1, q); err != nil {
 		t.Fatal(err)
@@ -270,7 +270,7 @@ func TestVoteState_SharedRefreshHoldsNoLockAcrossTheRead(t *testing.T) {
 		t.Fatal("a cancelled caller did not give up")
 	}
 	// ...and another show is not held behind it.
-	other := dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "other"}
+	other := dal4askstage.ShowRef{SpaceID: "space1", ShowID: "other"}
 	otherDone := make(chan error, 1)
 	go func() { _, err := f.voteState(ctx, other); otherDone <- err }()
 	<-db.started // the other show's read started while the first is held
@@ -342,7 +342,7 @@ func TestVoteStateCache_Bounded(t *testing.T) {
 	c := newVoteStateCache()
 	c.max = 2
 	t0 := time.Date(2026, 11, 20, 18, 0, 0, 0, time.UTC)
-	show := func(h string) dal4askstage.ShowRef { return dal4askstage.ShowRef{SpaceID: "space1", HappeningID: h} }
+	show := func(h string) dal4askstage.ShowRef { return dal4askstage.ShowRef{SpaceID: "space1", ShowID: h} }
 	c.entry(show("a"), t0).usedAt = t0
 	c.entry(show("b"), t0).usedAt = t0.Add(time.Minute)
 	// Full: the least recently used goes.
@@ -389,7 +389,7 @@ func TestVoteStateCache_CapacityDuringConcurrentRefreshes(t *testing.T) {
 	held := make(chan error, 1)
 	go func() { _, err := f.voteState(ctx, testShow); held <- err }()
 	<-db.started
-	other := dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "other"}
+	other := dal4askstage.ShowRef{SpaceID: "space1", ShowID: "other"}
 	for range 3 {
 		_, err := f.Vote(ctx, viewer2, VoteRequest{Show: other, QuestionID: q})
 		wantErr(t, err, ErrTryAgain)

@@ -1,8 +1,10 @@
 // Package api4askstage is AskStage's HTTP layer (docs/slice4-plan.md): the
 // public board reads of Appendix P, the signed-in audience's actions, and the
 // staff board and commands, each a thin handler over a by-code facade step.
-// A show is named by its public code only: no route, body or answer carries a
-// Space ID, a happening ID or an account ID.
+// On these a show is named by its public code only: no route, body or answer
+// carries a Space ID, a show ID or an account ID. The five planning routes
+// (plans.go) are the exception: the Space's owner and admins name a plan by
+// its Space and show ID, and only they are answered.
 //
 // The host mounts it through askstageext (extension.RegisterRoutes): one
 // catch-all per method under /v0/askstage/, matched again here by a Go
@@ -62,7 +64,7 @@ func New(db DBProvider, options facade4askstage.Options) *API {
 }
 
 func logCountFailure(show dal4askstage.ShowRef, err error) {
-	logus.Errorf(context.Background(), "askstage: the count of %s/%s failed: %v", show.SpaceID, show.HappeningID, err)
+	logus.Errorf(context.Background(), "askstage: the count of %s/%s failed: %v", show.SpaceID, show.ShowID, err)
 }
 
 // RegisterHttpRoutes registers the API with the host: one catch-all per

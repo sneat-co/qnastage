@@ -327,7 +327,8 @@ func TestHostBoard_RolesAndPorts(t *testing.T) {
 	f = newFacade(e.db, Options{Now: e.clock.now, Roles: &secondCallFails{}, Happenings: existingHappening(), SpaceRoles: ports})
 	_, err = f.HostBoardByCode(ctx, uidOnly(modUser), show.Code)
 	wantErr(t, err, errFault)
-	// The header: a failing happening port fails the read; a missing happening leaves it blank.
+	// The header: the title is the show's (M-4); a failing happening port
+	// fails the read; a missing happening leaves the start blank.
 	f = newFacade(e.db, Options{Now: e.clock.now, Roles: defaultRoles(), Happenings: fakeHappenings{err: errFault}, SpaceRoles: ports})
 	_, err = f.HostBoardByCode(ctx, uidOnly(hostUser), show.Code)
 	wantErr(t, err, errFault)
@@ -335,9 +336,9 @@ func TestHostBoard_RolesAndPorts(t *testing.T) {
 	for _, h := range []Happenings{fakeHappenings{}, nil, fakeHappenings{brief: &calendariusmodels.HappeningBrief{Title: "T", Start: start}}} {
 		f = newFacade(e.db, Options{Now: e.clock.now, Roles: defaultRoles(), Happenings: h, SpaceRoles: ports})
 		board, err := f.HostBoardByCode(ctx, uidOnly(hostUser), show.Code)
-		want := LiveHeader{Code: show.Code}
+		want := LiveHeader{Code: show.Code, Title: "Studio Q&A"}
 		if b, ok := h.(fakeHappenings); ok && b.brief != nil {
-			want.Title, want.Start = "T", start
+			want.Start = start // the entry's title "T" is not the show's
 		}
 		if err != nil || !reflect.DeepEqual(board.Header, want) {
 			t.Fatalf("header = %+v, %v; want %+v", board.Header, err, want)

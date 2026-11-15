@@ -1,6 +1,9 @@
 // Package dal4askstage builds the keys of AskStage's records, exactly at the
 // paths of STORAGE_SHEETS.md "Where everything hangs" (backstage
-// docs/askstage, revision 13 at a45ce170).
+// docs/askstage, revision 13 at a45ce170) and SHOW_RECORD_SHEET.md (Sheet 1a,
+// R1 and R2, approved 2026-11-15): the show is its own record under the
+// AskStage space record, and everything under a show moved beneath it
+// unchanged.
 package dal4askstage
 
 import (
@@ -9,55 +12,63 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/sneat-co/askstage/backend/const4askstage"
-	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
-// ShowRef names one show: the Calendarius happening it belongs to.
+// ShowRef names one show: its Space and its ID. Once a show is dated, its
+// calendar entry spaces/{space}/ext/calendarius/happenings/{showID} has the
+// same ID (Sheet 1a, F11), so nothing links them.
 type ShowRef struct {
-	SpaceID     coretypes.SpaceID
-	HappeningID string
+	SpaceID coretypes.SpaceID
+	ShowID  string
 }
 
-// NewHappeningKey is spaces/{space}/ext/calendarius/happenings/{happening},
-// the Calendarius happening a show hangs under. AskStage never writes it.
+// NewSpaceRecordKey is spaces/{space}/ext/askstage, the AskStage space record
+// (revision 14, Appendix B; Sheet 1a, R3).
 // spaceID must have passed coretypes.ValidateSpaceID: NewSpaceKey panics.
-func NewHappeningKey(spaceID coretypes.SpaceID, happeningID string) *record.Key {
-	calendarius := record.NewKeyWithParentAndID(coretypes.NewSpaceKey(spaceID), const4askstage.ExtCollection, const4askstage.CalendariusExtensionID)
-	return record.NewKeyWithParentAndID(calendarius, calendariusmodels.CalendariusHappeningsCollection, happeningID)
+func NewSpaceRecordKey(spaceID coretypes.SpaceID) *record.Key {
+	return record.NewKeyWithParentAndID(coretypes.NewSpaceKey(spaceID), const4askstage.ExtCollection, const4askstage.ExtensionIDString)
 }
 
-// NewShowKey is …/happenings/{show}/ext/askstage, the show record (Sheet B).
+// NewShowKey is spaces/{space}/ext/askstage/shows/{showID}, the show record
+// (Sheet 1a, R1).
 func NewShowKey(show ShowRef) *record.Key {
-	return record.NewKeyWithParentAndID(NewHappeningKey(show.SpaceID, show.HappeningID), const4askstage.ExtCollection, const4askstage.ExtensionIDString)
+	return record.NewKeyWithParentAndID(NewSpaceRecordKey(show.SpaceID), const4askstage.ShowsCollection, show.ShowID)
 }
 
-// NewQuestionKey is …/ext/askstage/questions/{questionID} (Sheet A).
+// NewShowsRef is the collection spaces/{space}/ext/askstage/shows, for T0's
+// count of shows not started and the list of plans (Sheet 1a, R2: the state
+// index).
+func NewShowsRef(spaceID coretypes.SpaceID) dal.CollectionRef {
+	return dal.NewCollectionRef(const4askstage.ShowsCollection, "", NewSpaceRecordKey(spaceID))
+}
+
+// NewQuestionKey is …/shows/{showID}/questions/{questionID} (Sheet A).
 func NewQuestionKey(show ShowRef, questionID string) *record.Key {
 	return record.NewKeyWithParentAndID(NewShowKey(show), const4askstage.QuestionsCollection, questionID)
 }
 
-// NewPersonKey is …/ext/askstage/people/{userID} (Sheet A).
+// NewPersonKey is …/shows/{showID}/people/{userID} (Sheet A).
 func NewPersonKey(show ShowRef, userID string) *record.Key {
 	return record.NewKeyWithParentAndID(NewShowKey(show), const4askstage.PeopleCollection, userID)
 }
 
-// NewVoteCountKey is …/ext/askstage/voteCounts/{n} (Sheet A).
+// NewVoteCountKey is …/shows/{showID}/voteCounts/{n} (Sheet A).
 func NewVoteCountKey(show ShowRef, n int) *record.Key {
 	return record.NewKeyWithParentAndID(NewShowKey(show), const4askstage.VoteCountsCollection, strconv.Itoa(n))
 }
 
-// NewControlsKey is …/ext/askstage/board/controls (Sheet A).
+// NewControlsKey is …/shows/{showID}/board/controls (Sheet A).
 func NewControlsKey(show ShowRef) *record.Key {
 	return record.NewKeyWithParentAndID(NewShowKey(show), const4askstage.BoardCollection, const4askstage.BoardControlsID)
 }
 
-// NewOpenKey is …/ext/askstage/board/open (Sheet A).
+// NewOpenKey is …/shows/{showID}/board/open (Sheet A).
 func NewOpenKey(show ShowRef) *record.Key {
 	return record.NewKeyWithParentAndID(NewShowKey(show), const4askstage.BoardCollection, const4askstage.BoardOpenID)
 }
 
-// NewPageKey is …/ext/askstage/board/page-{k} (Sheet A).
+// NewPageKey is …/shows/{showID}/board/page-{k} (Sheet A).
 func NewPageKey(show ShowRef, k int) *record.Key {
 	return record.NewKeyWithParentAndID(NewShowKey(show), const4askstage.BoardCollection, const4askstage.BoardPageIDPrefix+strconv.Itoa(k))
 }
@@ -69,13 +80,13 @@ func NewStampKey(stampID string) *record.Key {
 	return record.NewKeyWithParentAndID(root, const4askstage.ShowStampsCollection, stampID)
 }
 
-// NewQuestionsRef is the collection …/ext/askstage/questions, for the count
+// NewQuestionsRef is the collection …/shows/{showID}/questions, for the count
 // of question records (Appendix E).
 func NewQuestionsRef(show ShowRef) dal.CollectionRef {
 	return dal.NewCollectionRef(const4askstage.QuestionsCollection, "", NewShowKey(show))
 }
 
-// NewPeopleRef is the collection …/ext/askstage/people, for the count of
+// NewPeopleRef is the collection …/shows/{showID}/people, for the count of
 // person records (Appendix E).
 func NewPeopleRef(show ShowRef) dal.CollectionRef {
 	return dal.NewCollectionRef(const4askstage.PeopleCollection, "", NewShowKey(show))

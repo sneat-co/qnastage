@@ -1,0 +1,14 @@
+{
+  "status": 404,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "error": {
+      "code": "show_not_found",
+      "message": "No show has this code."
+    }
+  }
+}

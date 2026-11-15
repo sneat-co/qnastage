@@ -1,19 +1,20 @@
 package const4askstage
 
 // Storage names, from STORAGE_SHEETS.md "Where everything hangs" (backstage
-// docs/askstage, revision 13 at a45ce170, placement approved 2026-11-14).
+// docs/askstage, revision 13 at a45ce170, placement approved 2026-11-14), and
+// the show's own place from SHOW_RECORD_SHEET.md (Sheet 1a, R1 and R2,
+// approved 2026-11-15).
 const (
-	// ExtCollection is the platform's "ext" collection: spaces/{space}/ext/{ext},
-	// the happening's own ext/{ext}, and the global ext/{ext} root.
+	// ExtCollection is the platform's "ext" collection: spaces/{space}/ext/{ext}
+	// and the global ext/{ext} root.
 	ExtCollection = "ext"
 
 	// ExtensionIDString is ExtensionID as an untyped constant, for record keys.
 	ExtensionIDString = "askstage"
 
-	// CalendariusExtensionID is the Calendarius extension that owns happenings.
-	// It mirrors calendariusmodels.CalendariusExtensionID as an untyped
-	// constant so a key segment stays a plain string.
-	CalendariusExtensionID = "calendarius"
+	// ShowsCollection holds the show records under the AskStage space record:
+	// spaces/{space}/ext/askstage/shows/{showID} (Sheet 1a, R1).
+	ShowsCollection = "shows"
 
 	// QuestionsCollection holds one record per question (Sheet A).
 	QuestionsCollection = "questions"
@@ -63,4 +64,23 @@ const (
 	TalliesListen = 10
 	// TalliesPoll is the tally count of the largest shows.
 	TalliesPoll = 200
+)
+
+// Planning limits (Sheet 1a, R1, R3, R4; revision 14's limits of 50 and 20).
+const (
+	// ShowTitleMaxBytes is the longest show title, in UTF-8 bytes.
+	ShowTitleMaxBytes = 100
+	// ShowDescriptionMaxBytes is the longest agenda, in UTF-8 bytes.
+	ShowDescriptionMaxBytes = 5000
+	// ShowsCreatedPerDay is how many shows a Space may create per UTC day,
+	// deleted ones included (M-5, M-6).
+	ShowsCreatedPerDay = 50
+	// ShowsNotStarted is how many shows of a Space may be planning or
+	// scheduled at once (F6).
+	ShowsNotStarted = 20
+	// RequestIDMinChars and RequestIDMaxChars bound create's request ID.
+	RequestIDMinChars = 16
+	RequestIDMaxChars = 64
+	// ChannelFieldMaxBytes bounds the channel's platform and handle.
+	ChannelFieldMaxBytes = 100
 )

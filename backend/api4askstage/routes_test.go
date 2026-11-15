@@ -26,7 +26,7 @@ import (
 // happening ID, an account ID or the code claim's target, in its body or
 // its headers.
 func TestNoInternalIDsInAnyResponse(t *testing.T) {
-	forbidden := append([]string{string(spaceID), happeningID, "uid-asker-"}, allUserIDs...)
+	forbidden := append([]string{string(spaceID), showID, "uid-asker-"}, allUserIDs...)
 	responses := scenario(t)
 	if len(responses) < 30 {
 		t.Fatalf("only %d responses", len(responses))
@@ -157,7 +157,7 @@ func TestAuthMatrix(t *testing.T) {
 				for k, vs := range w.Header() {
 					fmt.Fprintf(&all, "\n%s: %s", k, strings.Join(vs, ","))
 				}
-				forbidden := append([]string{rejectedText, withdrawnText, hiddenText, fx.rejected, fx.withdrawn, string(spaceID), happeningID}, allUserIDs...)
+				forbidden := append([]string{rejectedText, withdrawnText, hiddenText, fx.rejected, fx.withdrawn, string(spaceID), showID}, allUserIDs...)
 				staffBoard := r.name == "host_board" && w.Code == http.StatusOK
 				if staffBoard {
 					if !strings.Contains(all.String(), pendingText) || !strings.Contains(all.String(), `"rev":`) {
@@ -439,7 +439,6 @@ func TestErrorTable(t *testing.T) {
 		{fmt.Errorf("%w: x", facade.ErrUnauthorized), 401, "unauthenticated", ""},
 		{facade4askstage.ErrForbidden, 403, "forbidden", ""},
 		{facade4askstage.ErrShowNotFound, 404, "show_not_found", ""},
-		{facade4askstage.ErrHappeningNotFound, 404, "show_not_found", ""},
 		{facade4askstage.ErrQuestionNotFound, 404, "question_not_found", ""},
 		{errNoRoute, 404, "not_found", ""},
 		{errors.Join(facade4askstage.ErrBadRequest, errors.New("spaceID x")), 400, "bad_request", ""},
@@ -480,10 +479,11 @@ func TestErrorTable(t *testing.T) {
 	}
 	// Every exported facade error is in the table (none falls to "unavailable").
 	for _, err := range []error{facade4askstage.ErrBadRequest, facade4askstage.ErrUnauthenticated, facade4askstage.ErrForbidden,
-		facade4askstage.ErrTooFast, facade4askstage.ErrTryAgain, facade4askstage.ErrShowNotFound, facade4askstage.ErrHappeningNotFound,
+		facade4askstage.ErrTooFast, facade4askstage.ErrTryAgain, facade4askstage.ErrShowNotFound,
 		facade4askstage.ErrQuestionNotFound, facade4askstage.ErrShowEnded, facade4askstage.ErrSubmissionsClosed, facade4askstage.ErrTooManyWaiting,
 		facade4askstage.ErrListFull, facade4askstage.ErrNotVotable, facade4askstage.ErrInvalidState,
-		facade4askstage.ErrNoFreeCode, facade4askstage.ErrCountNotDue, facade4askstage.ErrShowNotStarted, facade4askstage.ErrStale} {
+		facade4askstage.ErrNoFreeCode, facade4askstage.ErrCountNotDue, facade4askstage.ErrShowNotStarted, facade4askstage.ErrStale,
+		facade4askstage.ErrNotStartedLimit, facade4askstage.ErrPerDayLimit} {
 		if classify(err) == unavailable {
 			t.Errorf("%v is not in the table", err)
 		}
