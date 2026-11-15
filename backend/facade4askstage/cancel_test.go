@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 )
@@ -286,7 +288,7 @@ func TestCancelShow_ThePublicPageReadsCancelled(t *testing.T) {
 	e.clock.tick()
 	_, err = e.f.SubmitQuestionByCode(ctx, viewer2, SubmitByCodeRequest{Code: published.Code, RequestID: "rq-cancel-q2", Text: "Still on?", DisplayName: "V"})
 	wantErr(t, err, ErrSubmissionsClosed)
-	e.clock.t = e.clock.t.Add(6 * time.Second) // past T2's 5 s copy
+	e.clock.tick() // within T2's 5 s: the cancel dropped this instance's copy
 	_, err = e.f.VoteByCode(ctx, viewer1, VoteByCodeRequest{Code: published.Code, QuestionID: q})
 	wantErr(t, err, ErrNotVotable)
 	e.clock.tick()
@@ -348,8 +350,8 @@ func TestCancelShow_TwoAtOnce(t *testing.T) {
 	if e.open().V != 1 || e.stamp().V != 1 || e.entryOf().Version != 2 {
 		t.Fatalf("open v %d, stamp v %d, entry version %d", e.open().V, e.stamp().V, e.entryOf().Version)
 	}
-	if n := d.attempts.Load(); n < 3 {
-		t.Fatalf("attempts = %d: the two did not compete", n)
+	if n := d.attempts.Load(); n < 3 || d.timedOut.Load() {
+		t.Fatalf("attempts = %d, timed out %v: the two did not compete", n, d.timedOut.Load())
 	}
 }
 
@@ -376,8 +378,8 @@ func TestCancelShow_RacingADateChange(t *testing.T) {
 		if moveErr == nil != (entry.Schedule == sat) || moveErr == nil != (s.Moves.Count == 1) {
 			t.Fatalf("change %v: show %+v, entry %+v", moveErr, s, entry)
 		}
-		if n := d.attempts.Load(); n < 3 {
-			t.Fatalf("attempts = %d: the two did not compete", n)
+		if n := d.attempts.Load(); n < 3 || d.timedOut.Load() {
+			t.Fatalf("attempts = %d, timed out %v: the two did not compete", n, d.timedOut.Load())
 		}
 	}
 }
@@ -401,8 +403,36 @@ func TestCancelShow_RacingAPublishRepeat(t *testing.T) {
 		t.Fatalf("cancel %v, publish %+v %v", cancelErr, pub, pubErr)
 	}
 	e.cancelledWhole()
-	if n := d.attempts.Load(); n < 2 {
-		t.Fatalf("attempts = %d", n)
+	// Both read the show before either committed (the meeting did not time
+	// out); a repeat writes nothing, so it may commit without a retry.
+	if d.timedOut.Load() {
+		t.Fatal("the two did not both read the show")
+	}
+}
+
+// A cancel and the show's first Publish at once, held together after both
+// read the show: the cancel has read a plan, so it is refused and writes
+// nothing, whichever commits first, and the show is published whole: never
+// half published and half cancelled. (A cancel that starts after Publish has
+// committed cancels the published show: TestCancelShow_TheWrites.)
+func TestCancelShow_RacingTheFirstPublish(t *testing.T) {
+	for range 4 {
+		e := datingEnv(t)
+		e.datedPlan()
+		e.clock.tick()
+		d := newMeetingDB(e.db, dal4askstage.NewShowKey(testShow))
+		fs := e.raceFacades(d)
+		var cancelErr, pubErr error
+		var wg sync.WaitGroup
+		wg.Go(func() { _, cancelErr = fs[0].CancelShow(context.Background(), organiser, testReq) })
+		wg.Go(func() { _, pubErr = fs[1].PublishShow(context.Background(), planAdmin, testReq) })
+		wg.Wait()
+		if pubErr != nil || !errors.Is(cancelErr, ErrInvalidState) || d.timedOut.Load() {
+			t.Fatalf("publish %v, cancel %v, timed out %v", pubErr, cancelErr, d.timedOut.Load())
+		}
+		if s := e.readShow(); s.State != "scheduled" || e.stamp().State != "scheduled" || e.controls().Submissions != "open" || e.entryOf().Canceled != nil {
+			t.Fatalf("not published whole: %+v", s)
+		}
 	}
 }
 
@@ -436,8 +466,67 @@ func TestCancelShow_RacingASubmit(t *testing.T) {
 		// A submit that commits first leaves the cancel's reads as they were
 		// (it writes the question and the person only), so neither retries;
 		// a cancel that commits first makes the submit run again and refuse.
-		if n := d.attempts.Load(); n < 2 || (submitErr != nil && n < 3) {
-			t.Fatalf("attempts = %d, submit %v", n, submitErr)
+		if n := d.attempts.Load(); d.timedOut.Load() || (submitErr != nil && n < 3) {
+			t.Fatalf("attempts = %d, timed out %v, submit %v", n, d.timedOut.Load(), submitErr)
 		}
 	}
+}
+
+// heldDB holds the first attempt of a transaction right after it read key,
+// until release is closed: so another step can commit in between.
+type heldDB struct {
+	dal.TransactionCoordinator
+	key      string
+	reached  chan struct{}
+	release  chan struct{}
+	attempts atomic.Int32
+}
+
+func (d *heldDB) RunReadwriteTransaction(ctx context.Context, f dal.RWTxWorker, options ...dal.TransactionOption) error {
+	return d.TransactionCoordinator.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return f(ctx, heldTx{ReadwriteTransaction: tx, d: d, first: d.attempts.Add(1) == 1})
+	}, options...)
+}
+
+type heldTx struct {
+	dal.ReadwriteTransaction
+	d     *heldDB
+	first bool
+}
+
+func (tx heldTx) Get(ctx context.Context, rec record.Record) error {
+	err := tx.ReadwriteTransaction.Get(ctx, rec)
+	if tx.first && rec.Key().String() == tx.d.key {
+		close(tx.d.reached)
+		<-tx.d.release
+	}
+	return err
+}
+
+// The cancel-first order, held exactly: a submit reads the open controls, the
+// cancel commits, then the submit goes on; its commit fails on the changed
+// controls, it runs again and is refused, and no question is stored.
+func TestCancelShow_ACancelBetweenASubmitsReadAndCommit(t *testing.T) {
+	e := datingEnv(t)
+	e.publishedShow()
+	e.clock.tick()
+	d := &heldDB{TransactionCoordinator: e.db, key: dal4askstage.NewControlsKey(testShow).String(), reached: make(chan struct{}), release: make(chan struct{})}
+	submitter := newFacade(d, Options{Now: e.clock.now})
+	var submitErr error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, submitErr = submitter.SubmitQuestion(context.Background(), viewer1, SubmitQuestionRequest{Show: testShow, RequestID: "rq-held-1", Text: "Hi?", DisplayName: "V"})
+	}()
+	<-d.reached
+	if _, err := e.f.CancelShow(context.Background(), organiser, testReq); err != nil {
+		t.Fatal(err)
+	}
+	close(d.release)
+	<-done
+	wantErr(t, submitErr, ErrSubmissionsClosed)
+	if d.attempts.Load() < 2 || exists(t, e.db, questionKey(questionID(viewer1.UserID, "rq-held-1"))) {
+		t.Fatalf("attempts %d; the question was stored", d.attempts.Load())
+	}
+	e.cancelledWhole()
 }

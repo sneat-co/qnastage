@@ -774,7 +774,7 @@ func cancelledShow(t *testing.T, db dal.DB) map[string]string {
 	if _, err := f.SubmitQuestionByCode(ctx, viewer, facade4askstage.SubmitByCodeRequest{Code: s.Code, RequestID: "rq-2", Text: "Still on?", DisplayName: "Viewer"}); !errors.Is(err, facade4askstage.ErrSubmissionsClosed) {
 		t.Fatalf("a question after the cancel: %v", err)
 	}
-	c.add(6 * time.Second) // past T2's 5 s copy
+	c.tick() // within T2's 5 s: the cancel dropped this instance's copy
 	if _, err := f.VoteByCode(ctx, viewer, facade4askstage.VoteByCodeRequest{Code: s.Code, QuestionID: q.ID}); !errors.Is(err, facade4askstage.ErrNotVotable) {
 		t.Fatalf("a vote after the cancel: %v", err)
 	}

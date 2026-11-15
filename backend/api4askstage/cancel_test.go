@@ -3,12 +3,12 @@ package api4askstage
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
@@ -143,7 +143,7 @@ func TestCancelShow_EndToEnd(t *testing.T) {
 	if submit.Code != http.StatusConflict || !strings.Contains(submit.Body.String(), `"submissions_closed"`) {
 		t.Fatalf("submit: %d %s", submit.Code, submit.Body)
 	}
-	e.clock.t = e.clock.t.Add(6 * time.Second) // past T2's 5 s copy
+	// within T2's 5 s: the cancel dropped this instance's copy
 	vote := e.do(http.MethodPost, PathVote, uidViewerA, `{"code":"`+code+`","questionID":"`+q+`"}`)
 	if vote.Code != http.StatusConflict || !strings.Contains(vote.Body.String(), `"not_votable"`) {
 		t.Fatalf("vote: %d %s", vote.Code, vote.Body)
@@ -186,5 +186,73 @@ func TestCancelShow_AddressAndBody(t *testing.T) {
 	e.cal.fail = nil
 	if w := e.must(http.MethodPost, "cancel_show", uidOwner, refBody(id)); field(t, w, "state") != dbo4askstage.ShowStateCancelled {
 		t.Fatalf("cancel: %s", w.Body)
+	}
+}
+
+// The coordinator's ruling (2026-11-15), route by route: every staff step on
+// a cancelled show answers 409 invalid_state (the existing error shape) and
+// changes nothing the host board shows (v, rev, the queue, current); the
+// author's withdraw_question still answers 200 (ruling N1), and hide_question
+// too (the owner's T4b: "a moderator can hide anything at any time"). The facade's
+// TestCancelShow_StaffStepsAreRefused compares every stored record.
+func TestCancelShow_StaffRoutesAreRefused(t *testing.T) {
+	e := newEnv(t)
+	w := e.do(http.MethodPost, PathCreateShow, uidAdmin,
+		`{"spaceID":"`+string(spaceID)+`","requestID":"rq-cancel-staff-001","title":"Thursday AMA","settings":{"callerSeconds":120}}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	id := field(t, w, "id")
+	e.code = field(t, w, "code")
+	e.must(http.MethodPost, PathSetShowDate, uidAdmin, dateBody(id, friSlot))
+	e.must(http.MethodPost, PathPublishShow, uidAdmin, refBody(id))
+	pending := e.submit(uidViewerA, "rq-cancel-staff-q1", "Waiting?")
+	approved := e.submit(uidViewerB, "rq-cancel-staff-q2", "Approved?")
+	e.command(PathApproveQuestion, uidOwner, approved)
+	onAir := e.submit(uidAuthor, "rq-cancel-staff-q3", "On air?")
+	e.command(PathApproveQuestion, uidOwner, onAir)
+	e.command(PathPresentQuestion, uidOwner, onAir)
+	e.must(http.MethodPost, PathCancelShow, uidOwner, refBody(id))
+	board := func() string {
+		e.noTick = true
+		defer func() { e.noTick = false }()
+		w := e.must(http.MethodGet, e.path(PathHostBoard), uidOwner, "")
+		var b map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &b); err != nil {
+			t.Fatal(err)
+		}
+		delete(b, "asOf") // the clock's, not the records'
+		out, _ := json.Marshal(b)
+		return string(out)
+	}
+	submissions := func(state string) string {
+		return `{"code":"` + e.code + `","rev":` + jsonField(t, []byte(board()), "rev") + `,"submissions":"` + state + `"}`
+	}
+	before := board()
+	if strings.Contains(before, `"current"`) || strings.Contains(before, `"start"`) {
+		t.Fatalf("the cancelled board: %s", before)
+	}
+	for _, r := range []struct{ path, uid, body string }{
+		{PathApproveQuestion, uidAdmin, e.questionBody(pending)},
+		{PathRejectQuestion, uidAdmin, e.questionBody(pending)},
+		{PathPresentQuestion, uidOwner, e.questionBody(approved)},
+		{PathFinishQuestion, uidOwner, e.questionBody(onAir)},
+		{PathSetSubmissions, uidOwner, submissions("paused")},
+		{PathSetSubmissions, uidOwner, submissions("open")},
+		{PathEndShow, uidOwner, `{"code":"` + e.code + `"}`},
+	} {
+		w := e.do(http.MethodPost, r.path, r.uid, r.body)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"invalid_state"`) {
+			t.Fatalf("%s %s on a cancelled show: %d %s", r.path, r.body, w.Code, w.Body)
+		}
+		if after := board(); after != before {
+			t.Fatalf("%s wrote:\n%s\n%s", r.path, before, after)
+		}
+	}
+	if got := e.command(PathHideQuestion, uidAdmin, approved); got != "hidden" {
+		t.Fatalf("hide on a cancelled show: %s", got)
+	}
+	if got := e.command(PathWithdrawQuestion, uidViewerA, pending); got != "withdrawn" {
+		t.Fatalf("withdraw on a cancelled show: %s", got)
 	}
 }

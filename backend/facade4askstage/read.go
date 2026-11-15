@@ -51,8 +51,9 @@ type LiveAnswer struct {
 
 // Live is T6: one read-only transaction reads S, B, O and the N tallies, so
 // they are seen at one point in time; v and removedAt are open's from that
-// read. Counts leave out questions open marks hidden. It writes nothing. A
-// build from 60 s after End that finds no usage starts the count (Appendix
+// read. Counts leave out questions open marks hidden. A cancelled show reads
+// S and B only: no counts, labels from the note, no calendar read. It writes
+// nothing. A build from 60 s after End that finds no usage starts the count (Appendix
 // E, step 5) in the background, at most one per show in this instance
 // (countFlights), and answers from what it read; the first build after the
 // count has committed answers "ended". Deviation from T6's wording ("makes
@@ -108,11 +109,15 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewStampKey(s.StampID), b)); err != nil {
 			return err
 		}
+		if s.State == dbo4askstage.ShowStateCancelled {
+			// Appendix P: "the state, no counts … from S alone". The labels
+			// come from the note, which every bump writes with the list's
+			// (rule S5), so the list is not read.
+			o.V, o.RemovedAt = b.V, b.RemovedAt
+			return nil
+		}
 		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o)); err != nil {
 			return err
-		}
-		if s.State == dbo4askstage.ShowStateCancelled {
-			return nil // no counts for a cancelled show (Appendix P)
 		}
 		for n := range s.Settings.Counters {
 			tally := new(dbo4askstage.VoteCountDbo)

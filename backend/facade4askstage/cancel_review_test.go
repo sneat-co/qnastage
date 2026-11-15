@@ -1,0 +1,243 @@
+package facade4askstage
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/dal-go/record/update"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+)
+
+// The review of slice 8 (agy-as22): one red test per finding, and the
+// coordinator's ruling on staff steps after a cancel.
+
+// approvedQ submits and approves a question of testShow as the organiser.
+func (e *env) approvedQ(rid, text string) string {
+	e.t.Helper()
+	q := e.submitQ(viewer1, rid, text)
+	e.clock.tick()
+	if _, err := e.f.ApproveQuestion(context.Background(), organiser, QuestionRequest{Show: testShow, QuestionID: q}); err != nil {
+		e.t.Fatal(err)
+	}
+	return q
+}
+
+// Finding 1: a question presented before the show went live is no longer
+// on air once the show is cancelled: the list and the note clear current,
+// as the count does after End, so no answer reports it.
+func TestCancelShow_ClearsTheQuestionOnAir(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	published := e.publishedShow()
+	q := e.approvedQ("rq-onair-1", "On air?")
+	e.clock.tick()
+	if _, err := e.f.PresentQuestion(ctx, organiser, QuestionRequest{Show: testShow, QuestionID: q}); err != nil {
+		t.Fatal(err)
+	}
+	if e.stamp().Current == nil || e.open().Current == nil {
+		t.Fatal("the question is not on air before the cancel")
+	}
+	if _, err := e.cancelShow(); err != nil {
+		t.Fatal(err)
+	}
+	if e.open().Current != nil || e.stamp().Current != nil {
+		t.Fatalf("still on air: open %v, stamp %v", e.open().Current, e.stamp().Current)
+	}
+	live, err := e.f.LiveByCode(ctx, published.Code)
+	if err != nil || live.Current != "" {
+		t.Fatalf("live = %+v, %v", live, err)
+	}
+	list, err := e.f.ListByCode(ctx, published.Code, 0)
+	if err != nil || list.Current != "" {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+}
+
+// Finding 2 (and the Claude review's F1): only a free show is this route's.
+// A charge, a refund (even without a charge) or a level other than text is
+// refused in any state, cancelled included, and nothing is written. None of
+// these can arise today (no paid flow is built); the tests pin the order.
+func TestCancelShow_OnlyAFreeShowInAnyState(t *testing.T) {
+	charge := update.ByFieldName("charge", map[string]any{"id": "dc_1", "state": "paid"})
+	refund := update.ByFieldName("refund", map[string]any{"reason": "host_cancelled", "state": "requested", "at": time.Now()})
+	video := update.ByFieldName("level", map[string]any{"kind": "video", "priceMinor": 500, "currency": "EUR"})
+	for name, change := range map[string]update.Update{"charge": charge, "refund without a charge": refund, "video level": video} {
+		for _, state := range []string{"scheduled", "cancelled"} {
+			e := datingEnv(t)
+			e.publishedShow()
+			e.showUpdate(update.ByFieldName("state", state), change)
+			before := e.state()
+			_, err := e.cancelShow()
+			if !errors.Is(err, ErrInvalidState) || e.state() != before {
+				t.Fatalf("%s, %s: %v, or it wrote", name, state, err)
+			}
+		}
+	}
+}
+
+// Finding 3: the cancelling instance forgets its copy of the show's state for
+// votes, so a vote right after the cancel on that instance is refused and
+// writes nothing (other instances keep T2's 5 s window).
+func TestCancelShow_ThisInstanceRefusesVotesAtOnce(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	e.publishedShow()
+	q := e.approvedQ("rq-vote-1", "Vote?")
+	e.clock.tick()
+	if _, err := e.f.Vote(ctx, viewer2, VoteRequest{Show: testShow, QuestionID: q}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.cancelShow(); err != nil {
+		t.Fatal(err)
+	}
+	e.users = append(e.users, "u_v3")
+	before := e.state()
+	e.clock.tick() // well within the 5 s of the copy the first vote read
+	_, err := e.f.Vote(ctx, Caller{UserID: "u_v3"}, VoteRequest{Show: testShow, QuestionID: q})
+	wantErr(t, err, ErrNotVotable)
+	if e.state() != before {
+		t.Fatal("a vote after the cancel wrote")
+	}
+}
+
+// Finding 4: live for a cancelled show reads the show and its note only (2
+// reads: Appendix P "from S alone", plus the note, which carries v and
+// removedAt as every bump writes them with the list, rule S5).
+func TestCancelShow_LiveReadsTheShowAndTheNoteOnly(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	published := e.publishedShow()
+	q := e.approvedQ("rq-labels-1", "Labels?")
+	e.clock.tick()
+	if _, err := e.f.RemoveOwnQuestion(ctx, viewer1, QuestionRequest{Show: testShow, QuestionID: q}); err != nil {
+		t.Fatal(err) // a removal: removedAt is set, so the labels are not zero
+	}
+	if _, err := e.cancelShow(); err != nil {
+		t.Fatal(err)
+	}
+	counted := &faultyDB{inner: e.db}
+	live, err := newFacade(counted, Options{Now: e.clock.now}).Live(ctx, testShow)
+	o := e.open()
+	if err != nil || counted.ops != 2 || live.V != o.V || live.RemovedAt != o.RemovedAt || live.V != 3 || o.RemovedAt == 0 || live.Header.Code != published.Code {
+		t.Fatalf("live = %+v, %v; %d reads; open v %d removedAt %d", live, err, counted.ops, o.V, o.RemovedAt)
+	}
+}
+
+// The coordinator's ruling (2026-11-15): staff steps on a cancelled show are
+// refused with ErrInvalidState and write nothing: approve, reject, present,
+// finish and set_submissions (End refuses a cancelled show already). An
+// already-decided question still answers as it is (nothing written). Hide is
+// left out: the owner's T4b, "a moderator can hide anything at any time"
+// (2026-11-15), which already keeps hide working after End.
+func TestCancelShow_StaffStepsAreRefused(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	e.publishedShow()
+	pending := e.submitQ(viewer2, "rq-staff-1", "Waiting?")
+	approved := e.approvedQ("rq-staff-2", "Approved?")
+	onAir := e.approvedQ("rq-staff-3", "On air?")
+	e.clock.tick()
+	if _, err := e.f.PresentQuestion(ctx, organiser, QuestionRequest{Show: testShow, QuestionID: onAir}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.cancelShow(); err != nil {
+		t.Fatal(err)
+	}
+	rev := e.controls().Rev
+	for name, step := range map[string]func() error{
+		"approve": func() error {
+			_, err := e.f.ApproveQuestion(ctx, organiser, QuestionRequest{Show: testShow, QuestionID: pending})
+			return err
+		},
+		"reject": func() error {
+			_, err := e.f.RejectQuestion(ctx, organiser, QuestionRequest{Show: testShow, QuestionID: pending})
+			return err
+		},
+		"present": func() error {
+			_, err := e.f.PresentQuestion(ctx, organiser, QuestionRequest{Show: testShow, QuestionID: approved})
+			return err
+		},
+		"finish": func() error {
+			_, err := e.f.FinishQuestion(ctx, organiser, QuestionRequest{Show: testShow, QuestionID: onAir})
+			return err
+		},
+		"pause": func() error {
+			_, err := e.f.SetSubmissions(ctx, organiser, SetSubmissionsRequest{Show: testShow, Rev: rev, Submissions: "paused"})
+			return err
+		},
+		"close again": func() error {
+			_, err := e.f.SetSubmissions(ctx, organiser, SetSubmissionsRequest{Show: testShow, Rev: rev, Submissions: "closed"})
+			return err
+		},
+	} {
+		before := e.state()
+		e.clock.tick()
+		if err := step(); !errors.Is(err, ErrInvalidState) || e.state() != before {
+			t.Fatalf("%s on a cancelled show: %v, or it wrote", name, err)
+		}
+	}
+	e.clock.tick()
+	if q, err := e.f.HideQuestion(ctx, organiser, QuestionRequest{Show: testShow, QuestionID: approved}); err != nil || q.Status != dbo4askstage.QuestionHidden {
+		t.Fatalf("hide on a cancelled show = %+v, %v", q, err)
+	}
+	if e.readShow().State != "cancelled" || raw(t, e.db, dal4askstage.NewShowKey(testShow)) == "" {
+		t.Fatal("the show changed")
+	}
+}
+
+// The coordinator's ruling N1: an author may still withdraw their own
+// question from a cancelled show (withdraw_question, RemoveOwnQuestion): it
+// is not a staff step, so the refusal above leaves it out.
+func TestCancelShow_AnAuthorMayStillWithdraw(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	e.publishedShow()
+	q := e.submitQ(viewer1, "rq-withdraw-1", "Mine?")
+	if _, err := e.cancelShow(); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.tick()
+	got, err := e.f.RemoveOwnQuestion(ctx, viewer1, QuestionRequest{Show: testShow, QuestionID: q})
+	if err != nil || got.Status != dbo4askstage.QuestionWithdrawn {
+		t.Fatalf("withdraw = %+v, %v", got, err)
+	}
+	e.cancelledWhole()
+}
+
+// The Claude review's F3: the host board of a cancelled show matches live:
+// no start, and the calendar is not read (a failing calendar is not asked).
+func TestCancelShow_TheHostBoardHasNoStart(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	published := e.publishedShow()
+	if board, err := e.f.HostBoardByCode(ctx, organiser, published.Code); err != nil || board.Header.Start.IsZero() {
+		t.Fatalf("board before = %+v, %v", board, err)
+	}
+	if _, err := e.cancelShow(); err != nil {
+		t.Fatal(err)
+	}
+	reader := newFacade(e.db, Options{Now: e.clock.now, Roles: defaultRoles(), SpaceRoles: e.spaceRoles, Happenings: fakeHappenings{err: errFault}})
+	board, err := reader.HostBoardByCode(ctx, organiser, published.Code)
+	if err != nil || !board.Header.Start.IsZero() || board.State != "cancelled" || board.Header.Code != published.Code {
+		t.Fatalf("board after = %+v, %v", board, err)
+	}
+}
+
+// An ended show is refused on C alone, before the show is read for a cancel:
+// the read the ruling adds is not paid after End.
+func TestCancelShow_AnEndedShowIsRefusedBeforeTheShowRead(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(1)
+	e.endShow()
+	counted := &faultyDB{inner: e.db}
+	e.clock.tick()
+	_, err := e.facade(counted).PresentQuestion(context.Background(), hostUser, QuestionRequest{Show: testShow, QuestionID: ids[0]})
+	wantErr(t, err, ErrShowEnded)
+	if counted.ops != 1 {
+		t.Fatalf("%d storage operations, want the controls read only", counted.ops)
+	}
+}

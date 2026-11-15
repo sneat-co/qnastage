@@ -127,6 +127,15 @@ func (c *voteStateCache) entry(show dal4askstage.ShowRef, now time.Time) *voteEn
 	return e
 }
 
+// forget drops the show's copy, so the next vote on this instance reads the
+// show again (a cancel on this instance). A refresh already running keeps its
+// own answer for the votes waiting on it.
+func (c *voteStateCache) forget(show dal4askstage.ShowRef) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.shows, show)
+}
+
 // voteState returns the show's copy, reading C, S and O again (one
 // read-only transaction, shared by every vote waiting on it) when the kept
 // copy is more than 5 s old, and a closed page only when its pageChangedAt
