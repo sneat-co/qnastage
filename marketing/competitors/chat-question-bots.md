@@ -1,0 +1,49 @@
+---
+id: chat-question-bots
+name: Chat question bots and overlays (Senchabot, AskLive, Bloopbot, QuestBoard)
+url: https://extensions.senchabot.com/setup/featured-message
+category: Twitch/Kick !q queues
+pricing: Varies; mostly free or low cost (unverified per tool)
+overlap: medium
+stronger_than_askstage:
+- Lives inside chat, no extra page
+- Mods can queue/skip
+weaker_than_askstage:
+- Twitch/Kick-centric
+- No upvotes, video questions or call-ins in most
+- QuestBoard was a closed beta (Reddit, ~Mar 2026)
+verdict: Shows the pain is real enough that streamers build their own. AskStage is the cross-platform, call-in-capable version.
+sources:
+- https://extensions.senchabot.com/setup/featured-message
+- https://asklive.co/en/
+- https://bloopbot.com/features/viewer-questions
+- https://www.reddit.com/r/Twitch_DE/comments/1rulj8i/ich_baue_gerade_ein_tool_damit_chatfragen_im/
+first_seen: '2026-11-15'
+last_checked: '2026-11-15'
+---
+
+# Chat question bots and overlays (Senchabot, AskLive, Bloopbot, QuestBoard)
+
+**What it does:** Viewers type !q in chat; questions collected for mods and shown via an OBS overlay.
+
+**Pricing (as published, checked 2026-11-15):** Varies; mostly free or low cost (unverified per tool)
+
+**Overlap with AskStage:** medium
+
+## Where it is stronger
+- Lives inside chat, no extra page
+- Mods can queue/skip
+
+## Where it is weaker
+- Twitch/Kick-centric
+- No upvotes, video questions or call-ins in most
+- QuestBoard was a closed beta (Reddit, ~Mar 2026)
+
+## Verdict
+Shows the pain is real enough that streamers build their own. AskStage is the cross-platform, call-in-capable version.
+
+## Sources
+- https://extensions.senchabot.com/setup/featured-message
+- https://asklive.co/en/
+- https://bloopbot.com/features/viewer-questions
+- https://www.reddit.com/r/Twitch_DE/comments/1rulj8i/ich_baue_gerade_ein_tool_damit_chatfragen_im/

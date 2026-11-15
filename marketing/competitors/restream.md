@@ -1,0 +1,45 @@
+---
+id: restream
+name: Restream Studio
+url: https://restream.io/pricing
+category: multistream studio with guests
+pricing: Free; Standard $16/mo; Professional $39/mo; Business $199/mo; webinars are an add-on
+overlap: medium
+stronger_than_askstage:
+- Multistreaming to many platforms
+- Attendee call-in via webinar add-on
+weaker_than_askstage:
+- Guest cap 5 free / 9 paid
+- Audience call-in requires the webinar add-on
+- No upvoted question queue or video questions
+verdict: Adjacent studio. Overlaps on guests and add-on call-ins, not on audience-driven questions.
+sources:
+- https://restream.io/pricing?rf=https%3A%2F%2Frestream.io%2Fplans%2Fpricing
+- https://support.restream.io/en/articles/8540529-how-to-invite-guests-in-studio
+first_seen: '2026-11-15'
+last_checked: '2026-11-15'
+---
+
+# Restream Studio
+
+**What it does:** Multistreaming studio; guests join by invite link; webinar add-on lets attendees call in.
+
+**Pricing (as published, checked 2026-11-15):** Free; Standard $16/mo; Professional $39/mo; Business $199/mo; webinars are an add-on
+
+**Overlap with AskStage:** medium
+
+## Where it is stronger
+- Multistreaming to many platforms
+- Attendee call-in via webinar add-on
+
+## Where it is weaker
+- Guest cap 5 free / 9 paid
+- Audience call-in requires the webinar add-on
+- No upvoted question queue or video questions
+
+## Verdict
+Adjacent studio. Overlaps on guests and add-on call-ins, not on audience-driven questions.
+
+## Sources
+- https://restream.io/pricing?rf=https%3A%2F%2Frestream.io%2Fplans%2Fpricing
+- https://support.restream.io/en/articles/8540529-how-to-invite-guests-in-studio
