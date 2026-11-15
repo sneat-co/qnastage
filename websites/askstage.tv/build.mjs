@@ -44,8 +44,8 @@ for (const f of walk('dist')) {
   // fail the build on any marker left unexpanded (typo, odd spacing, unknown name)
   const left = out.match(/<!--\s*@[^>]*-->|<!--\s*@|\{\{/);
   if (left) throw new Error(`${f}: unexpanded marker ${left[0]}`);
-  // aria-current must land on exactly the three pages that have it today
-  const want = ['/how-it-works/', '/pricing/', '/for-your-audience/'].includes(url) ? 1 : 0;
+  // aria-current must land on exactly the four pages linked from the nav
+  const want = ['/how-it-works/', '/pricing/', '/for-your-audience/', '/guides/'].includes(url) ? 1 : 0;
   if (f.endsWith('.html') && out.split('aria-current="page"').length - 1 !== want) throw new Error(`${f}: expected ${want} aria-current`);
   // every page carries GA exactly when an ID is set, and nothing of it otherwise
   if (f.endsWith('.html') && out.includes('googletagmanager.com') !== Boolean(gaId)) throw new Error(`${f}: Google Analytics ${gaId ? 'missing' : 'present without an ID'}`);
