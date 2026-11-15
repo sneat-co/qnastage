@@ -34,13 +34,27 @@ type PlannedShow struct {
 	Code        string            `json:"code"`
 	Title       string            `json:"title"`
 	Description string            `json:"description"`
-	CreatedBy   string            `json:"createdBy"`
-	CreatedAt   time.Time         `json:"createdAt"`
+	// Level is the show's level (Sheet 1c, P1).
+	Level     ShowLevel `json:"level"`
+	CreatedBy string    `json:"createdBy"`
+	CreatedAt time.Time `json:"createdAt"`
+	// PublishedAt is set once the show is published (P2), left out before.
+	PublishedAt *time.Time `json:"publishedAt,omitempty"`
+	// Start and DurationMinutes are a dated show's, from its calendar entry
+	// (Sheet 1b, D2); both are left out while the show has no date.
+	Start           *time.Time `json:"start,omitempty"`
+	DurationMinutes int        `json:"durationMinutes,omitempty"`
+}
+
+// ShowLevel is a show's level as answered: text or video.
+type ShowLevel struct {
+	Kind string `json:"kind"`
 }
 
 func plannedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) *PlannedShow {
 	return &PlannedShow{ID: show.ShowID, SpaceID: show.SpaceID, State: s.State, Code: s.Code,
-		Title: s.Title, Description: s.Description, CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt}
+		Title: s.Title, Description: s.Description, Level: ShowLevel{Kind: s.LevelKind()},
+		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, PublishedAt: s.PublishedAt}
 }
 
 // checkSpaceID refuses a Space ID that is not one, before any read.
@@ -55,6 +69,14 @@ func checkSpaceID(spaceID coretypes.SpaceID) error {
 // them (R5). An unsigned caller, anyone else, and every caller when the port
 // is not wired (fail closed) get ErrShowNotFound. The caller's own SpaceRoles
 // are not used.
+//
+// Invariant: on the Space-addressed staff routes (create, edit, delete, the
+// list and the dating steps) the role is resolved from the request's Space
+// BEFORE any show read, so a failed lookup answers the same for an existing
+// and a never-made show, and reads nothing. The failure is returned (a
+// retryable 503 for the owner during an outage), not hidden as a 404.
+// show_by_code learns the Space from the claim it read, so it hides the
+// failure as the unknown code instead.
 func (f *Facade) planner(ctx context.Context, caller Caller, spaceID coretypes.SpaceID) error {
 	if caller.UserID == "" || f.spaceRoles == nil {
 		return ErrShowNotFound
@@ -104,22 +126,32 @@ func (f *Facade) planShow(ctx context.Context, caller Caller, req ShowRequest) (
 	return dal4askstage.ShowRef{SpaceID: req.SpaceID, ShowID: req.ShowID}, nil
 }
 
-// EditShowRequest changes a plan's title and/or agenda; nil leaves a field.
+// EditShowRequest changes a plan's title, agenda and/or level kind; nil
+// leaves a field.
 type EditShowRequest struct {
 	ShowRequest
 	Title       *string
 	Description *string
+	// Level is text or video (Sheet 1c, P1: changed freely while planning).
+	Level *string
 }
 
-// EditShow changes a planning show's title and/or agenda (R4). One
-// transaction reads the show (1 read), checks it is in planning, and writes
-// the fields that changed (1 write, none when nothing changed).
+// EditShow changes a planning show's title, agenda and/or level kind (R4;
+// Sheet 1c, A). One transaction reads the show (1 read), checks it is in
+// planning, and writes the fields that changed (1 write, none when nothing
+// changed). The level is fixed at Publish: a published show is not a plan,
+// and gets ErrShowNotFound like every show past planning. A changed
+// title is also the calendar entry's, when the plan has one (Sheet 1b,
+// "Rename"): the port copies it after the show's read and before its write.
 func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowRequest) (*PlannedShow, error) {
 	show, err := f.planShow(ctx, caller, req.ShowRequest)
 	if err != nil {
 		return nil, err
 	}
 	if err := checkPlanText(req.Title, req.Description); err != nil {
+		return nil, err
+	}
+	if err := checkLevel(req.Level); err != nil {
 		return nil, err
 	}
 	var s *dbo4askstage.ShowDbo
@@ -132,7 +164,8 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 			return ErrShowNotFound
 		}
 		var updates []update.Update
-		if req.Title != nil && *req.Title != s.Title {
+		renamed := req.Title != nil && *req.Title != s.Title
+		if renamed {
 			s.Title = *req.Title
 			updates = append(updates, set(s.Title, dbo4askstage.FieldTitle))
 		}
@@ -140,8 +173,17 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 			s.Description = *req.Description
 			updates = append(updates, set(s.Description, dbo4askstage.FieldDescription))
 		}
+		if req.Level != nil && *req.Level != s.LevelKind() {
+			s.Level = &dbo4askstage.ShowLevel{Kind: *req.Level}
+			updates = append(updates, set(s.Level.Kind, dbo4askstage.FieldLevel, dbo4askstage.FieldKind))
+		}
 		if len(updates) == 0 {
 			return nil
+		}
+		if renamed && f.showEntries != nil {
+			if err := absentOK(f.showEntries.UpdateShowEntryTitle(ctx, tx, caller.UserID, show, s.Title)); err != nil {
+				return err
+			}
 		}
 		return write(ctx, tx, dal4askstage.NewShowKey(show), updates...)
 	})
@@ -156,7 +198,9 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 // charge, deletes it and retires its code with the slug package's tombstone
 // ("retired codes count as used"). A claim that is missing, already retired
 // or names another show (a fault) gets no tombstone; the show is still
-// deleted. A show already gone answers success, so a repeat does too.
+// deleted. A show already gone answers success, so a repeat does too. A dated
+// plan's calendar entry is deleted in the same transaction (Sheet 1b, D3),
+// after the two reads and before the show's delete; an undated plan has none.
 func (f *Facade) DeleteShow(ctx context.Context, caller Caller, req ShowRequest) error {
 	show, err := f.planShow(ctx, caller, req)
 	if err != nil {
@@ -179,6 +223,11 @@ func (f *Facade) DeleteShow(ctx context.Context, caller Caller, req ShowRequest)
 			return err
 		}
 		retire := err == nil && !info.Tombstoned && info.TargetID == showTarget(show)
+		if f.showEntries != nil {
+			if err := absentOK(f.showEntries.DeleteShowEntry(ctx, tx, caller.UserID, show)); err != nil {
+				return err
+			}
+		}
 		if err := tx.Delete(ctx, dal4askstage.NewShowKey(show)); err != nil {
 			return err
 		}
@@ -190,7 +239,9 @@ func (f *Facade) DeleteShow(ctx context.Context, caller Caller, req ShowRequest)
 }
 
 // PlanningShows lists a Space's plans, newest first (R5): the state index,
-// at most 20 reads (no Space has more than 20 shows not started).
+// at most 20 reads (no Space has more than 20 shows not started), and each
+// plan's date from its calendar entry (Sheet 1b, D2: +1 read per plan; a
+// failed read leaves that plan's date out).
 func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coretypes.SpaceID) ([]*PlannedShow, error) {
 	if err := checkSpaceID(spaceID); err != nil {
 		return nil, err
@@ -208,7 +259,9 @@ func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coret
 	}
 	shows := make([]*PlannedShow, 0, len(records))
 	for _, rec := range records {
-		shows = append(shows, plannedShow(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: fmt.Sprint(rec.Key().ID)}, rec.Data().(*dbo4askstage.ShowDbo)))
+		p := plannedShow(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: fmt.Sprint(rec.Key().ID)}, rec.Data().(*dbo4askstage.ShowDbo))
+		f.withDate(ctx, p)
+		shows = append(shows, p)
 	}
 	slices.SortFunc(shows, func(a, b *PlannedShow) int {
 		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), strings.Compare(b.ID, a.ID))
@@ -218,7 +271,8 @@ func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coret
 
 // ShowByCode is the planned page's data (R5): the planning show a code names,
 // for an owner or admin of the Space its claim names. It reads the claim and
-// the show (2 reads, never the instance memory) and then checks the caller.
+// the show (2 reads, never the instance memory) and then checks the caller,
+// and reads the plan's date from its calendar entry (Sheet 1b, D2).
 // Anyone else, a caller whose roles cannot be read (logged), and a show in
 // any other state get ErrShowNotFound.
 func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*PlannedShow, error) {
@@ -241,5 +295,7 @@ func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*P
 	if s.State != dbo4askstage.ShowStatePlanning {
 		return nil, ErrShowNotFound
 	}
-	return plannedShow(show, s), nil
+	p := plannedShow(show, s)
+	f.withDate(ctx, p)
+	return p, nil
 }

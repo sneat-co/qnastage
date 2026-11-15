@@ -1,0 +1,25 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "v": 3,
+    "removedAt": 3,
+    "header": {
+      "title": "AMA: home studios",
+      "description": "We talk about home studios.",
+      "code": "rc8zf4"
+    },
+    "role": "host",
+    "state": "cancelled",
+    "submissions": "closed",
+    "mode": "listen",
+    "stampID": "st_rq1BbfXLST4CTCxYmyNV",
+    "rev": 1,
+    "queue": [],
+    "asOf": "2026-11-20T18:00:15.4Z"
+  }
+}

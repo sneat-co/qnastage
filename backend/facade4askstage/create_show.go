@@ -13,6 +13,7 @@ import (
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/slugs"
 )
@@ -30,11 +31,41 @@ type CreateShowRequest struct {
 	Channel *dbo4askstage.ShowChannel
 	// Visibility is "" or "unlisted", the only one revision 14 names.
 	Visibility string
-	// Counters is the number of vote tallies, 10 or 200 (Appendix A). It
-	// fixes the stamp's mode: listen with 10, poll with 200 (decision 3).
-	Counters int
-	// CallerSeconds is a caller's turn on air (Sheet C), kept in settings.
+	// Counters is the audience choice, the number of vote tallies (Appendix
+	// A): 10 ("small") or 200 ("large"); nil takes "small" (Sheet 1c, P3). It
+	// fixes the stamp's mode at Publish: listen with 10, poll with 200
+	// (decision 3).
+	Counters *int
+	// CallerSeconds is a caller's turn on air (Sheet C), kept in settings:
+	// required and positive (P3: "required today").
 	CallerSeconds int
+	// Level is the show's level kind, text or video (Sheet 1c, P1); nil
+	// takes text, a new plan's level (T-1).
+	Level *string
+}
+
+// counters is the audience choice asked for, or "small".
+func (r CreateShowRequest) counters() int {
+	if r.Counters == nil {
+		return const4askstage.TalliesListen
+	}
+	return *r.Counters
+}
+
+// level is the level kind asked for, or text.
+func (r CreateShowRequest) level() string {
+	if r.Level == nil {
+		return dbo4askstage.LevelText
+	}
+	return *r.Level
+}
+
+// checkLevel refuses a level kind that is neither text nor video (P1).
+func checkLevel(kind *string) error {
+	if kind != nil && *kind != dbo4askstage.LevelText && *kind != dbo4askstage.LevelVideo {
+		return fmt.Errorf("%w: level.kind must be %q or %q", ErrBadRequest, dbo4askstage.LevelText, dbo4askstage.LevelVideo)
+	}
+	return nil
 }
 
 // checkRequestID checks what the show ID is made from besides the Space: the
@@ -58,13 +89,13 @@ func (r CreateShowRequest) validate() error {
 	if r.Visibility != "" && r.Visibility != dbo4askstage.ShowVisibilityUnlisted {
 		return fmt.Errorf("%w: visibility must be %q", ErrBadRequest, dbo4askstage.ShowVisibilityUnlisted)
 	}
-	if r.Counters != const4askstage.TalliesListen && r.Counters != const4askstage.TalliesPoll {
+	if n := r.counters(); n != const4askstage.TalliesListen && n != const4askstage.TalliesPoll {
 		return fmt.Errorf("%w: counters must be %d or %d", ErrBadRequest, const4askstage.TalliesListen, const4askstage.TalliesPoll)
 	}
 	if r.CallerSeconds <= 0 {
 		return fmt.Errorf("%w: callerSeconds must be positive", ErrBadRequest)
 	}
-	return nil
+	return checkLevel(r.Level)
 }
 
 // within reports whether s is 1 to max bytes.
@@ -73,10 +104,19 @@ func within(s string, max int) bool {
 }
 
 // checkPlanText checks a title and an agenda that are given (non-nil): a
-// title is 1 to 100 bytes, an agenda at most 5,000 (R1).
+// title is 1 to 100 bytes, an agenda at most 5,000 (R1). The title is also
+// the calendar entry's once the plan is dated (D1), so it must pass the
+// calendar contract's own title rule as well (valid UTF-8, no leading or
+// trailing whitespace): a title the calendar would refuse is refused here
+// (400), not at dating.
 func checkPlanText(title, description *string) error {
 	if title != nil && !within(*title, const4askstage.ShowTitleMaxBytes) {
 		return fmt.Errorf("%w: title is 1 to %d bytes", ErrBadRequest, const4askstage.ShowTitleMaxBytes)
+	}
+	if title != nil {
+		if err := (calendariusmodels.EventHappeningSpec{Title: *title}).Validate(); err != nil {
+			return errors.Join(ErrBadRequest, err)
+		}
 	}
 	if description != nil && len(*description) > const4askstage.ShowDescriptionMaxBytes {
 		return fmt.Errorf("%w: description is at most %d bytes", ErrBadRequest, const4askstage.ShowDescriptionMaxBytes)
@@ -105,8 +145,9 @@ func showSlugNamespace() slugs.Namespace {
 //     (ErrNoFreeCode after 5 clashes, nothing written);
 //
 // then writes the counter (or creates the space record), creates the show in
-// planning with its code, and creates the code's claim. Nothing else is made:
-// the controls, the list and the public note come with Publish (Sheet 1c).
+// planning with its code and its level (Sheet 1c, A: text unless asked), and
+// creates the code's claim. Nothing else is made: the controls, the list and
+// the public note come with Publish (publish.go).
 func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRequest) (planned *PlannedShow, created bool, err error) {
 	if err := checkSpaceID(req.SpaceID); err != nil {
 		return nil, false, err
@@ -182,8 +223,9 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 			Settings: dbo4askstage.ShowSettings{
 				Visibility:    dbo4askstage.ShowVisibilityUnlisted,
 				CallerSeconds: req.CallerSeconds,
-				Counters:      req.Counters,
+				Counters:      req.counters(),
 			},
+			Level:     &dbo4askstage.ShowLevel{Kind: req.level()},
 			State:     dbo4askstage.ShowStatePlanning,
 			Code:      code,
 			CreatedBy: caller.UserID,
@@ -252,91 +294,6 @@ func (f *Facade) freeCode(ctx context.Context, tx dal.ReadTransaction) (string, 
 		}
 	}
 	return "", ErrNoFreeCode
-}
-
-// prepareForPublish makes what slices 1–4's T0 made and Publish (Sheet 1c,
-// not built) will make: the public note (v = 0, scheduled, current null),
-// controls and open (v = 0), and moves the show from planning to scheduled
-// with its stampID. One transaction reads the show, then writes. A clash on
-// the stamp ID retries with a new one, at most 5 times. No route calls it.
-func (f *Facade) prepareForPublish(ctx context.Context, show dal4askstage.ShowRef) (s *dbo4askstage.ShowDbo, err error) {
-	for range const4askstage.ShowCodeTries {
-		if s, err = f.prepareForPublishTx(ctx, show); !record.IsAlreadyExists(err) {
-			return s, err
-		}
-	}
-	return nil, ErrTryAgain
-}
-
-func (f *Facade) prepareForPublishTx(ctx context.Context, show dal4askstage.ShowRef) (s *dbo4askstage.ShowDbo, err error) {
-	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		s = new(dbo4askstage.ShowDbo)
-		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
-			return err
-		}
-		if s.State != dbo4askstage.ShowStatePlanning {
-			return ErrInvalidState
-		}
-		stampID, err := f.newStampID()
-		if err != nil {
-			return err
-		}
-		mode := dbo4askstage.ModeListen
-		if s.Settings.Counters == const4askstage.TalliesPoll {
-			mode = dbo4askstage.ModePoll
-		}
-		stamp := &dbo4askstage.StampDbo{
-			At:          f.clock(),
-			State:       dbo4askstage.StampScheduled,
-			Submissions: dbo4askstage.SubmissionsOpen,
-			Mode:        mode,
-		}
-		controls := &dbo4askstage.ControlsDbo{
-			Submissions: dbo4askstage.SubmissionsOpen,
-			Voting:      dbo4askstage.VotingOpen,
-			StampID:     stampID,
-		}
-		open := &dbo4askstage.OpenDbo{
-			StampID:       stampID,
-			NextNumber:    1,
-			PageChangedAt: map[string]int{},
-			StatusOf:      map[string]string{},
-			Entries:       []dbo4askstage.Entry{},
-		}
-		if err := tx.Insert(ctx, record.NewRecordWithData(dal4askstage.NewStampKey(stampID), stamp)); err != nil {
-			return err
-		}
-		for _, rec := range []record.Record{
-			record.NewRecordWithData(dal4askstage.NewControlsKey(show), controls),
-			record.NewRecordWithData(dal4askstage.NewOpenKey(show), open),
-		} {
-			if err := tx.Set(ctx, rec); err != nil {
-				return err
-			}
-		}
-		s.State, s.StampID = dbo4askstage.ShowStateScheduled, stampID
-		return write(ctx, tx, dal4askstage.NewShowKey(show),
-			set(s.State, dbo4askstage.FieldState), set(s.StampID, dbo4askstage.FieldStampID))
-	})
-	if err != nil {
-		return nil, err
-	}
-	return s, nil
-}
-
-// CreateShowForTests runs T0 and then prepareForPublish, so tests reach a show
-// past planning (slices 1–4's scheduled show) while Publish is not built
-// (Sheet 1c). No route and no host calls it; it is exported only because the
-// HTTP layer's tests live in another package. It answers the show's ref and
-// its record.
-func (f *Facade) CreateShowForTests(ctx context.Context, caller Caller, req CreateShowRequest) (dal4askstage.ShowRef, *dbo4askstage.ShowDbo, error) {
-	planned, _, err := f.CreateShow(ctx, caller, req)
-	if err != nil {
-		return dal4askstage.ShowRef{}, nil, err
-	}
-	show := dal4askstage.ShowRef{SpaceID: req.SpaceID, ShowID: planned.ID}
-	s, err := f.prepareForPublish(ctx, show)
-	return show, s, err
 }
 
 var errMalformedTarget = errors.New("askstage: malformed show code target")

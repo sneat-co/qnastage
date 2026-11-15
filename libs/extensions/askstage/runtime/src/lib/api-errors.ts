@@ -31,7 +31,11 @@ export type AskstageErrorCode =
   | 'stale'
   | 'invalid_state'
   | 'limit_reached'
-  | 'unavailable';
+  | 'unavailable'
+  | 'already_dated'
+  | 'no_calendar_entry'
+  | 'video_not_available'
+  | 'start_passed';
 
 const ERROR_TEXT: Record<AskstageErrorCode, string> = {
   unauthenticated: 'Sign in to do this.',
@@ -57,6 +61,11 @@ const ERROR_TEXT: Record<AskstageErrorCode, string> = {
     'This is not possible right now. The show or the question has moved on.',
   limit_reached: 'This space has reached its limit of shows.',
   unavailable: 'AskStage is not available right now. Try again later.',
+  already_dated: 'This show already has a date.',
+  no_calendar_entry: 'This show has no date yet.',
+  video_not_available: 'Paid video shows are not available yet.',
+  start_passed:
+    'This show’s start time has passed. Move it to a later time first.',
 };
 
 /** create_show's limit_reached names its limit (`error.limit`, slice 5 goldens error_limit_*.json). */
@@ -64,6 +73,7 @@ const LIMIT_TEXT: Record<string, string> = {
   notStarted:
     'This space already has 20 shows not yet started. Delete a plan, or wait until one starts.',
   perDay: 'This space created 50 shows today (UTC). Try again tomorrow.',
+  moves: 'The start time can’t be changed again.',
 };
 
 /** The machine code of an AskStage refusal: `err.error.error.code`, if it is one we know. */

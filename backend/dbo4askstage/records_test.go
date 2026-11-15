@@ -31,3 +31,12 @@ func TestOpenSetters(t *testing.T) {
 		t.Fatalf("setters did not record: %+v", o)
 	}
 }
+
+func TestLevelKind(t *testing.T) {
+	if k := (&ShowDbo{}).LevelKind(); k != LevelText {
+		t.Fatalf("no level reads %q, want text", k)
+	}
+	if k := (&ShowDbo{Level: &ShowLevel{Kind: LevelVideo}}).LevelKind(); k != LevelVideo {
+		t.Fatalf("a video level reads %q", k)
+	}
+}

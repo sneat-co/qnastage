@@ -16,6 +16,13 @@ import type {
   PageAnswer,
   StampAnswer,
 } from '../board/board-answers';
+import { TabDraftStore } from '../preshow/preshow';
+import {
+  ASKSTAGE_PRESHOW_SOURCE,
+  ASKSTAGE_TAB_DRAFTS,
+  type PreShowFields,
+  type PreShowSource,
+} from '../preshow/preshow-source';
 import { AudiencePageComponent } from './audience-page.component';
 import {
   ASKSTAGE_AUDIENCE_SOURCE,
@@ -26,7 +33,6 @@ import {
   type SubmitQuestionBody,
   type WithdrawBody,
 } from './audience-source';
-import { PENDING_SUBMIT_KEY } from './pending-submit';
 
 /** A tiny server: versions, approvals, hides, and the viewer's own question. */
 class Server {
@@ -45,6 +51,23 @@ class Server {
   mineText = '';
   readonly submits: SubmitQuestionBody[] = [];
   stamp?: (s: StampAnswer, d: StampDelivery) => void;
+  liveExtra: Partial<LiveAnswer> & { preShow?: PreShowFields } = {};
+  subscribed = false;
+  readonly subscribeCalls: { on: boolean; requestID: string }[] = [];
+
+  preShowSource(): PreShowSource {
+    return {
+      subscription: async () => ({ subscribed: this.subscribed }),
+      subscribe: async (_code, requestID) => {
+        this.subscribeCalls.push({ on: true, requestID });
+        return { subscribed: (this.subscribed = true) };
+      },
+      unsubscribe: async (_code, requestID) => {
+        this.subscribeCalls.push({ on: false, requestID });
+        return { subscribed: (this.subscribed = false) };
+      },
+    };
+  }
   readonly lists: { v: number; resolve: (a: ListAnswer) => void }[] = [];
 
   constructor() {
@@ -105,7 +128,8 @@ class Server {
           let first = true;
           return () =>
             first
-              ? ((first = false), Promise.resolve(live))
+              ? ((first = false),
+                Promise.resolve({ ...live, ...this.liveExtra }))
               : new Promise<LiveAnswer>(() => undefined);
         })(),
         list: (v: number) =>
@@ -151,6 +175,8 @@ class Server {
 
 let server: Server;
 let user: BehaviorSubject<string | undefined>;
+let drafts: TabDraftStore;
+let tab: Map<string, string>;
 
 async function mount() {
   const fixture = TestBed.createComponent(AudiencePageComponent);
@@ -176,6 +202,8 @@ function configure(source: AudienceSource = server.source()) {
     providers: [
       provideRouter([]),
       { provide: ASKSTAGE_AUDIENCE_SOURCE, useValue: source },
+      { provide: ASKSTAGE_PRESHOW_SOURCE, useValue: server.preShowSource() },
+      { provide: ASKSTAGE_TAB_DRAFTS, useValue: drafts },
       {
         provide: ASKSTAGE_AUDIENCE_VIEWER,
         useValue: {
@@ -192,6 +220,12 @@ beforeEach(() => {
   vi.useFakeTimers();
   sessionStorage.clear();
   server = new Server();
+  tab = new Map();
+  drafts = new TabDraftStore({
+    getItem: (k) => tab.get(k) ?? null,
+    setItem: (k, v) => void tab.set(k, v),
+    removeItem: (k) => void tab.delete(k),
+  });
   user = new BehaviorSubject<string | undefined>('u1');
   configure();
 });
@@ -405,118 +439,216 @@ describe('AudiencePageComponent: privacy on the rendered page', () => {
   );
 });
 
+type PreshowPage = {
+  $text: { set(s: string): void };
+  $name: { set(s: string): void };
+  send(): Promise<void>;
+  subscribeTap(): void;
+};
+
+const scheduled = (
+  preShow: PreShowFields = {},
+): Partial<LiveAnswer> & { preShow: PreShowFields } => ({
+  state: 'scheduled',
+  header: {
+    code: 'k7f2xm',
+    title: 'Test show',
+    start: new Date(Date.now() + 2 * 86_400_000 + 3_723_000).toISOString(),
+  },
+  preShow: {
+    description: 'AGENDA LINE ONE\nAGENDA LINE TWO',
+    people: [
+      { name: 'Host Person', role: 'host' },
+      {
+        name: 'Guest Speaker',
+        role: 'speaker',
+        pictureURL: 'https://example.invalid/p.png',
+      },
+    ],
+    subscribers: 128,
+    ...preShow,
+  },
+});
+
+describe('AudiencePageComponent: before the show', () => {
+  it('shows date, countdown, agenda, people, Subscribe, the calendar file and the count (≥ 10)', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    const { fixture, render } = await mount();
+    const dom = await render(1000);
+    expect(dom).toContain('When');
+    expect(dom).toContain('Starts in');
+    expect(dom).toMatch(/2 days 01:02:0\d/);
+    expect(dom).toContain('AGENDA LINE ONE');
+    expect(dom).toContain('Host Person');
+    expect(dom).toContain('Speaker');
+    expect(dom).toContain('Subscribe');
+    expect(dom).toContain('128 people subscribed');
+    const el = fixture.nativeElement as HTMLElement;
+    const ics = el.querySelector('ion-item[download]') as HTMLElement | null;
+    expect(ics?.getAttribute('download')).toBe('askstage-k7f2xm.ics');
+    expect(el.querySelector('img')?.getAttribute('alt')).toBe('Guest Speaker');
+    // Ask and vote are open in advance, signed out too.
+    expect(el.querySelector('ion-textarea')).not.toBeNull();
+    expect(dom).toContain('Sign in and send');
+  });
+
+  it('hides the count below 10 and when the host switches it off', async () => {
+    server.liveExtra = scheduled({ subscribers: 9 });
+    let { render } = await mount();
+    expect(await render(10)).not.toContain('people subscribed');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [AudiencePageComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ASKSTAGE_AUDIENCE_SOURCE, useValue: server.source() },
+        { provide: ASKSTAGE_PRESHOW_SOURCE, useValue: server.preShowSource() },
+        { provide: ASKSTAGE_TAB_DRAFTS, useValue: drafts },
+        {
+          provide: ASKSTAGE_AUDIENCE_VIEWER,
+          useValue: {
+            signedIn: of(true),
+            userID: of('u1'),
+            displayName: of('V'),
+          },
+        },
+      ],
+    });
+    server.liveExtra = scheduled({
+      subscribers: 500,
+      hideSubscriberCount: true,
+    });
+    ({ render } = await mount());
+    expect(await render(10)).not.toContain('people subscribed');
+  });
+
+  it('a typed draft survives a sign-in from the header too, without sending', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    const first = await mount();
+    const fixture = first.fixture;
+    let render = first.render;
+    await render(10);
+    const c = fixture.componentInstance as unknown as PreshowPage & {
+      onText(e: Event): void;
+    };
+    c.onText(new CustomEvent('ionInput', { detail: { value: 'TYPED ONLY' } }));
+    fixture.destroy();
+    user.next('u1');
+    ({ render } = await mount());
+    await render(50);
+    expect(server.submits).toHaveLength(0);
+    // Kept, and now the signed-in viewer's own (round 3, item 2).
+    expect(drafts.draft('k7f2xm', 'u1')?.text).toBe('TYPED ONLY');
+  });
+
+  it('anonymous questions on: a signed-out visitor sends without sign-in', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled({ anonymousQuestions: true });
+    const { fixture, render } = await mount();
+    await render(10);
+    const c = fixture.componentInstance as unknown as PreshowPage;
+    c.$text.set('ANON Q');
+    c.$name.set('Anon');
+    await c.send();
+    expect(server.submits).toHaveLength(1);
+    expect(await render()).toContain('Send question');
+  });
+
+  it('planning: a private preview with no date, no Subscribe and no advance questions', async () => {
+    server.liveExtra = {
+      state: 'planning',
+      header: { code: 'k7f2xm', title: 'Test show' },
+      preShow: { preview: true },
+    };
+    const { fixture, render } = await mount();
+    const dom = await render(10);
+    expect(dom).toContain('Preview. Only the host, organisers and moderators');
+    expect(dom).toContain('Date not set yet');
+    expect(dom).not.toContain('Subscribe');
+    expect(dom).toContain('Questions open when the show is published');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('ion-textarea'),
+    ).toBeNull();
+  });
+
+  it('cancelled: says so, with no composer, no Subscribe and no own waiting questions', async () => {
+    server.mineStatus = 'pending';
+    server.mineText = 'MY PENDING';
+    server.liveExtra = { state: 'cancelled', submissions: 'closed' };
+    const { fixture, render } = await mount();
+    const dom = await render(10);
+    expect(dom).toContain('This show was cancelled');
+    expect(dom).not.toContain('MY PENDING');
+    expect(dom).not.toContain('Get one reminder');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('ion-textarea'),
+    ).toBeNull();
+  });
+
+  it('scheduled past its start: says it is starting soon', async () => {
+    server.liveExtra = scheduled();
+    (server.liveExtra.header as { start: string }).start = new Date(
+      Date.now() - 60_000,
+    ).toISOString();
+    const { render } = await mount();
+    expect(await render(10)).toContain('Starting soon');
+  });
+});
+
 describe('N1: a signed-out visitor types and signs in at Submit', () => {
-  it('keeps the draft and request ID across a sign-in that reloads the page, then sends it once', async () => {
+  it('an explicit sign-out clears the kept question: the next visitor neither sees nor sends it (review #6 m3)', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    // A question kept from a sign-in that did not come back to this page.
+    drafts.saveDraft('k7f2xm', {
+      text: 'LEFT BEHIND',
+      name: 'Guest',
+      pressedSend: true,
+    });
+    user.next(undefined); // sign-out
+    await render(10);
+    expect(drafts.draft('k7f2xm')).toBeUndefined();
+    expect(
+      (fixture.componentInstance as unknown as { $text(): string }).$text(),
+    ).toBe('');
+    user.next('u2'); // the next visitor signs in
+    const dom = await render(50);
+    expect(server.submits).toHaveLength(0);
+    expect(dom).not.toContain('LEFT BEHIND');
+  });
+
+  it('says so when the question cannot be kept for the sign-in, and stays on the page (review #6 m4)', async () => {
+    TestBed.overrideProvider(ASKSTAGE_TAB_DRAFTS, {
+      useValue: new TabDraftStore({
+        getItem: () => null,
+        setItem: () => {
+          throw new Error('blocked');
+        },
+        removeItem: () => undefined,
+      }),
+    });
     user.next(undefined);
     const { fixture, render } = await mount();
     answerList();
-    let dom = await render();
-    // The composer is there while signed out.
-    expect(dom).toContain('Your question');
-    expect(dom).toContain('Sign in and send');
-    expect(dom).not.toContain('Sign in to ask and vote');
+    await render();
     const nav = vi
       .spyOn(TestBed.inject(Router), 'navigateByUrl')
       .mockResolvedValue(true);
     const c = fixture.componentInstance as unknown as Page;
-    c.$text.set('TYPED BEFORE SIGN-IN');
+    c.$text.set('NOT KEPT');
     c.$name.set('Guest');
     await c.send();
-    expect(server.submits).toHaveLength(0);
-    expect(nav).toHaveBeenCalledTimes(1);
-    expect(String(nav.mock.calls[0][0])).toContain('login');
-    const kept = JSON.parse(sessionStorage.getItem(PENDING_SUBMIT_KEY) ?? '{}');
-    expect(kept).toMatchObject({
-      code: 'k7f2xm',
-      text: 'TYPED BEFORE SIGN-IN',
-      displayName: 'Guest',
-    });
-    expect(kept.requestID).toMatch(/^[a-z0-9]{16}$/);
-
-    // The redirect sign-in reloads the page: a new injector, a new page,
-    // nothing in memory; only the tab's sessionStorage is left.
-    fixture.destroy();
-    TestBed.resetTestingModule();
-    user = new BehaviorSubject<string | undefined>('u1');
-    configure();
-    const again = await mount();
-    answerList();
-    dom = await again.render(10);
-    expect(server.submits).toEqual([
-      {
-        code: 'k7f2xm',
-        requestID: kept.requestID,
-        text: 'TYPED BEFORE SIGN-IN',
-        displayName: 'Guest',
-      },
-    ]);
-    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
-    expect(dom).toContain('Sent.');
-    // Not sent twice by a later viewer event.
-    await again.render(5000);
-    expect(server.submits).toHaveLength(1);
-  });
-
-  it('continues the same submit with the same request ID after a sign-in without reload', async () => {
-    user.next(undefined);
-    const { fixture, render } = await mount();
-    answerList();
-    await render();
-    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    const c = fixture.componentInstance as unknown as Page;
-    c.$text.set('Q');
-    c.$name.set('N');
-    await c.send();
-    const kept = JSON.parse(sessionStorage.getItem(PENDING_SUBMIT_KEY) ?? '{}');
-    user.next('u1');
-    const dom = await render(10);
-    expect(server.submits.map((b) => b.requestID)).toEqual([kept.requestID]);
-    expect(dom).toContain('Sent.');
-    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
-  });
-
-  it('puts a kept draft back in the composer for a visitor still signed out, and keeps its ID', async () => {
-    sessionStorage.setItem(
-      PENDING_SUBMIT_KEY,
-      JSON.stringify({
-        code: 'k7f2xm',
-        requestID: 'keptid0000000000',
-        text: 'KEPT DRAFT',
-        displayName: 'Guest',
-      }),
-    );
-    user.next(undefined);
-    const { fixture, render } = await mount();
-    answerList();
-    await render();
-    const c = fixture.componentInstance as unknown as {
-      $text(): string;
-      send(): Promise<void>;
-    };
-    expect(c.$text()).toBe('KEPT DRAFT');
-    expect(server.submits).toHaveLength(0);
-    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    await c.send();
+    const dom = await render();
+    expect(nav).not.toHaveBeenCalled();
+    expect(dom).toContain('This browser cannot keep your question');
+    // The typed question is still in the composer.
     expect(
-      JSON.parse(sessionStorage.getItem(PENDING_SUBMIT_KEY) ?? '{}').requestID,
-    ).toBe('keptid0000000000');
-  });
-
-  it('a draft kept for another show is not sent here', async () => {
-    sessionStorage.setItem(
-      PENDING_SUBMIT_KEY,
-      JSON.stringify({
-        code: 'bcdfgh',
-        requestID: 'other00000000000',
-        text: 'OTHER SHOW',
-        displayName: 'Guest',
-      }),
-    );
-    const { render } = await mount();
-    answerList();
-    const dom = await render(10);
+      (fixture.componentInstance as unknown as { $text(): string }).$text(),
+    ).toBe('NOT KEPT');
     expect(server.submits).toHaveLength(0);
-    expect(dom).not.toContain('OTHER SHOW');
   });
 });
 
@@ -674,5 +806,649 @@ describe('"Your questions" after a hide', () => {
     const dom = await render(100);
     expect(slow).toHaveBeenCalledTimes(2);
     expect(dom).toContain('Not picked for this show');
+  });
+});
+
+describe('#12 review (Gemini): viewer isolation, kept state, accessibility', () => {
+  type Review = PreshowPage & {
+    onText(e: Event): void;
+    $text(): string;
+    $name(): string;
+  };
+  const typed = (c: Review, value: string) =>
+    c.onText(new CustomEvent('ionInput', { detail: { value } }));
+
+  it('1: a direct switch u1 → u2 forgets u1’s draft, name, Subscribe tap and kept question', async () => {
+    server.liveExtra = scheduled();
+    const { fixture, render } = await mount();
+    await render(10);
+    const c = fixture.componentInstance as unknown as Review;
+    c.$name.set('U1 NAME');
+    typed(c, 'U1 DRAFT');
+    drafts.saveSubscribeIntent('k7f2xm', { requestID: 'u1sub0000000000a' });
+    user.next('u2');
+    const dom = await render(50);
+    expect(c.$text()).toBe('');
+    expect(c.$name()).not.toBe('U1 NAME');
+    expect(drafts.draft('k7f2xm')).toBeUndefined();
+    expect(drafts.subscribeIntent('k7f2xm')).toBeUndefined();
+    expect(server.submits).toHaveLength(0);
+    expect(server.subscribeCalls).toHaveLength(0);
+    expect(dom).not.toContain('U1 DRAFT');
+  });
+
+  it('2: a late subscription answer for u1 is not applied to u2', async () => {
+    server.liveExtra = scheduled();
+    const src = TestBed.inject(ASKSTAGE_PRESHOW_SOURCE);
+    let release: () => void = () => undefined;
+    vi.spyOn(src, 'subscription')
+      .mockImplementationOnce(
+        () => new Promise((r) => (release = () => r({ subscribed: true }))),
+      )
+      .mockImplementation(async () => ({ subscribed: false }));
+    const { render } = await mount();
+    await render(10);
+    user.next('u2');
+    await render(10);
+    release();
+    const dom = await render(10);
+    expect(dom).not.toContain('You are subscribed');
+  });
+
+  it('2: a late "sent" for u1 does not clear u2’s composer or say "Sent."', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    let release: () => void = () => undefined;
+    vi.spyOn(src, 'submitQuestion').mockImplementationOnce(
+      () => new Promise((r) => (release = () => r({ id: 'q' }))),
+    );
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const c = fixture.componentInstance as unknown as Review;
+    c.$text.set('U1 Q');
+    c.$name.set('N');
+    const sending = c.send();
+    await render();
+    user.next('u2');
+    await render(10);
+    c.$text.set('U2 TYPING');
+    release();
+    await sending;
+    const dom = await render(10);
+    expect(c.$text()).toBe('U2 TYPING');
+    expect(dom).not.toContain('Sent.');
+  });
+
+  it('3: a Subscribe tap that cannot be kept for the sign-in says so and stays', async () => {
+    TestBed.overrideProvider(ASKSTAGE_TAB_DRAFTS, {
+      useValue: new TabDraftStore({
+        getItem: () => null,
+        setItem: () => {
+          throw new Error('blocked');
+        },
+        removeItem: () => undefined,
+      }),
+    });
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    const nav = vi
+      .spyOn(TestBed.inject(Router), 'navigateByUrl')
+      .mockResolvedValue(true);
+    const { fixture, render } = await mount();
+    await render(10);
+    (fixture.componentInstance as unknown as Review).subscribeTap();
+    const dom = await render();
+    expect(nav).not.toHaveBeenCalled();
+    expect(dom).toContain('cannot keep your Subscribe tap');
+  });
+
+  it('5: after an unknown outcome and a reload, Send reuses the same request ID', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    const spy = vi
+      .spyOn(src, 'submitQuestion')
+      .mockRejectedValueOnce(new Error('lost'));
+    const first = await mount();
+    answerList();
+    await first.render();
+    const c = first.fixture.componentInstance as unknown as Review;
+    c.$name.set('N');
+    typed(c, 'SAME Q');
+    await c.send();
+    const firstID = spy.mock.calls[0][0].requestID;
+    // Reload: a new injector; only the tab's storage is left.
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+    configure();
+    const again = await mount();
+    answerList();
+    await again.render();
+    const c2 = again.fixture.componentInstance as unknown as Review;
+    expect(c2.$text()).toBe('SAME Q');
+    await c2.send();
+    expect(server.submits.map((b) => b.requestID)).toEqual([firstID]);
+  });
+
+  it('5: an empty kept name does not overwrite the signed-in name', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    const first = await mount();
+    await first.render(10);
+    const c = first.fixture.componentInstance as unknown as Review;
+    c.$name.set('');
+    typed(c, 'TEXT ONLY');
+    expect(drafts.draft('k7f2xm')?.name).toBe('');
+    first.fixture.destroy();
+    user.next('u1');
+    const again = await mount();
+    await again.render(50);
+    expect((again.fixture.componentInstance as unknown as Review).$name()).toBe(
+      'Viewer',
+    );
+  });
+
+  it('6: the Subscribe button keeps an accessible name while it is busy', async () => {
+    server.liveExtra = scheduled();
+    const src = TestBed.inject(ASKSTAGE_PRESHOW_SOURCE);
+    vi.spyOn(src, 'subscribe').mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    const { fixture, render } = await mount();
+    await render(10);
+    (fixture.componentInstance as unknown as Review).subscribeTap();
+    await render();
+    const btn = (fixture.nativeElement as HTMLElement).querySelector(
+      'ion-item.subscribe ion-button',
+    );
+    expect(btn?.getAttribute('aria-label')).toBe('Updating your subscription');
+  });
+
+  it('7: over the limit is said in words and marked invalid, not by colour only', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const c = fixture.componentInstance as unknown as Review;
+    c.$text.set('a'.repeat(301));
+    const dom = await render();
+    const el = fixture.nativeElement as HTMLElement;
+    const area = el.querySelector('ion-textarea');
+    expect(area?.getAttribute('aria-invalid')).toBe('true');
+    // Ionic moves a static aria-* attribute from the host to its native field.
+    expect(
+      el.querySelector(
+        'ion-textarea[aria-describedby="ask-text-count"], ion-textarea [aria-describedby="ask-text-count"]',
+      ),
+    ).not.toBeNull();
+    expect(el.querySelector('#ask-text-count')?.textContent).toContain(
+      'Too long',
+    );
+    expect(dom).toContain('Too long: shorten it to 300 characters');
+    c.$text.set('ok');
+    await render();
+    expect(area?.getAttribute('aria-invalid')).toBe('false');
+  });
+});
+
+describe('#12 review round 2 (Gemini)', () => {
+  type Review = PreshowPage & {
+    onText(e: Event): void;
+    $text(): string;
+    vote(r: { id: string }): Promise<void>;
+    scrollToAsk(): void;
+  };
+  const typed = (c: Review, value: string) =>
+    c.onText(new CustomEvent('ionInput', { detail: { value } }));
+  /** A reload: a new injector and page; only the tab's storage is left. */
+  async function reload(
+    prev: { fixture: { destroy(): void } },
+    viewer: string | undefined,
+  ) {
+    prev.fixture.destroy();
+    TestBed.resetTestingModule();
+    user = new BehaviorSubject<string | undefined>(viewer);
+    configure();
+    const m = await mount();
+    return m;
+  }
+
+  it('B1: a try_again repeat is dropped when the viewer changed during the wait (send)', async () => {
+    const spy = vi
+      .spyOn(TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE), 'submitQuestion')
+      .mockRejectedValueOnce(refusal(503, 'try_again', '2'));
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const c = fixture.componentInstance as unknown as Review;
+    c.$text.set('U1 Q');
+    c.$name.set('N');
+    const sending = c.send();
+    await vi.advanceTimersByTimeAsync(500);
+    user.next('u2');
+    await vi.advanceTimersByTimeAsync(3000);
+    await sending;
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(server.submits).toHaveLength(0);
+  });
+
+  it('B1: a try_again repeat is dropped when the viewer changed during the wait (vote)', async () => {
+    const spy = vi
+      .spyOn(TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE), 'vote')
+      .mockRejectedValueOnce(refusal(429, 'too_fast', '1'));
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const voting = (fixture.componentInstance as unknown as Review).vote({
+      id: 'q1',
+    });
+    await vi.advanceTimersByTimeAsync(200);
+    user.next(undefined);
+    await vi.advanceTimersByTimeAsync(2000);
+    await voting;
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('B2: a signed-in draft is not shown after a reload signed out, is to its owner, and is gone for another viewer', async () => {
+    let m = await mount();
+    await m.render(10);
+    typed(m.fixture.componentInstance as unknown as Review, 'U1 OWN DRAFT');
+    // Signed out in another tab: this page never saw it; then a reload.
+    m = await reload(m, undefined);
+    await m.render(10);
+    expect((m.fixture.componentInstance as unknown as Review).$text()).toBe('');
+    m = await reload(m, 'u1');
+    await m.render(10);
+    expect((m.fixture.componentInstance as unknown as Review).$text()).toBe(
+      'U1 OWN DRAFT',
+    );
+    m = await reload(m, 'u2');
+    await m.render(10);
+    expect((m.fixture.componentInstance as unknown as Review).$text()).toBe('');
+    // A known other viewer: the draft is deleted, not just hidden (round 3, item 5).
+    expect(drafts.draft('k7f2xm', 'u1')).toBeUndefined();
+  });
+
+  it('M3: anonymous questions, signed out: a reload after an unknown outcome reuses the request ID', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled({ anonymousQuestions: true });
+    const spy = vi
+      .spyOn(TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE), 'submitQuestion')
+      .mockRejectedValueOnce(new Error('lost'));
+    let m = await mount();
+    await m.render(10);
+    const c = m.fixture.componentInstance as unknown as Review;
+    c.$name.set('Anon');
+    typed(c, 'ANON SAME');
+    await c.send();
+    const firstID = spy.mock.calls[0][0].requestID;
+    m = await reload(m, undefined);
+    await m.render(10);
+    const c2 = m.fixture.componentInstance as unknown as Review;
+    expect(c2.$text()).toBe('ANON SAME');
+    await c2.send();
+    expect(server.submits.map((b) => b.requestID)).toEqual([firstID]);
+  });
+
+  it('round 1 item 8: "Ask a question" moves focus to the question field', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    const field = el.querySelector('#ask ion-textarea') as HTMLElement & {
+      setFocus?: () => Promise<void>;
+    };
+    expect(field).not.toBeNull();
+    field.setFocus = vi.fn(async () => undefined);
+    (document.getElementById('ask') as HTMLElement).scrollIntoView = vi.fn();
+    (fixture.componentInstance as unknown as Review).scrollToAsk();
+    expect(field.setFocus).toHaveBeenCalledTimes(1);
+    el.remove();
+  });
+
+  it('round 1 item 8: the subscription text is a polite live region', async () => {
+    server.liveExtra = scheduled();
+    const { fixture, render } = await mount();
+    await render(10);
+    const label = (fixture.nativeElement as HTMLElement).querySelector(
+      'ion-item.subscribe ion-label',
+    );
+    expect(label?.getAttribute('role')).toBe('status');
+    expect(label?.getAttribute('aria-live')).toBe('polite');
+  });
+});
+
+describe('#14 review: <head> and landmarks', () => {
+  const head = () => document.head;
+  const meta = (sel: string) =>
+    head().querySelector(`meta[${sel}]`)?.getAttribute('content') ?? null;
+
+  it('leaving the show page restores the defaults and drops og:url and the canonical link', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    expect(meta('property="og:url"')).toBe('https://askstage.tv/k7f2xm');
+    expect(head().querySelector('link[rel="canonical"]')).not.toBeNull();
+    fixture.destroy();
+    expect(document.title).toBe('AskStage.tv');
+    expect(meta('name="description"')).toContain('Ask and upvote questions');
+    expect(meta('property="og:title"')).toBe('AskStage.tv');
+    expect(meta('property="og:description"')).toContain(
+      'Ask and upvote questions',
+    );
+    expect(meta('property="og:url"')).toBeNull();
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+  });
+
+  it('an unknown code gets noindex and no canonical link', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    vi.spyOn(src, 'board').mockReturnValue({
+      live: () => Promise.reject({ status: 404 }),
+      list: () => new Promise<ListAnswer>(() => undefined),
+      page: () => new Promise<PageAnswer>(() => undefined),
+    });
+    const { fixture, render } = await mount();
+    await render(100);
+    expect(meta('name="robots"')).toBe('noindex');
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('the show header is a labelled section, not a second banner landmark', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('header')).toBeNull();
+    expect(el.querySelector('section.show')?.getAttribute('aria-label')).toBe(
+      'Show',
+    );
+  });
+});
+
+describe('#12 review round 3 (Gemini)', () => {
+  type Review = PreshowPage & {
+    onText(e: Event): void;
+    $text(): string;
+    withdraw(q: { id: string; withdrawable: boolean }): Promise<void>;
+    $mine(): { id: string; withdrawable: boolean }[];
+  };
+  const typed = (c: Review, value: string) =>
+    c.onText(new CustomEvent('ionInput', { detail: { value } }));
+  async function reload(
+    prev: { fixture: { destroy(): void } },
+    viewer: string | undefined,
+  ) {
+    prev.fixture.destroy();
+    TestBed.resetTestingModule();
+    user = new BehaviorSubject<string | undefined>(viewer);
+    configure();
+    return mount();
+  }
+  const nav = () =>
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+
+  it('1: a withdraw refusal for u1 is not shown to u2', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const c = fixture.componentInstance as unknown as Review;
+    c.$text.set('Q');
+    c.$name.set('N');
+    await c.send();
+    await render(10);
+    let fail: (e: unknown) => void = () => undefined;
+    vi.spyOn(
+      TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE),
+      'withdrawQuestion',
+    ).mockImplementationOnce(() => new Promise((_r, rej) => (fail = rej)));
+    const w = c.withdraw(c.$mine()[0]);
+    user.next('u2');
+    await render(10);
+    fail(refusal(404, 'question_not_found'));
+    await w;
+    expect(await render()).not.toContain(
+      'This question is no longer in the show.',
+    );
+  });
+
+  it('2: a draft typed signed out becomes the signed-in viewer’s own', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    const { fixture, render } = await mount();
+    await render(10);
+    typed(fixture.componentInstance as unknown as Review, 'MINE NOW');
+    expect(drafts.draft('k7f2xm')?.uid).toBeUndefined();
+    user.next('u1'); // signed in from the header
+    await render(10);
+    expect(drafts.draft('k7f2xm', 'u1')).toMatchObject({
+      text: 'MINE NOW',
+      uid: 'u1',
+    });
+    // …so it is no longer anyone's to pick up.
+    expect(drafts.draft('k7f2xm')).toBeUndefined();
+  });
+});
+
+describe('#12 round 5: after a sign-in the draft is kept and one tap sends it', () => {
+  type Review = PreshowPage & {
+    onText(e: Event): void;
+    $text(): string;
+  };
+  const typed = (c: Review, value: string) =>
+    c.onText(new CustomEvent('ionInput', { detail: { value } }));
+  async function reload(
+    prev: { fixture: { destroy(): void } },
+    viewer: string | undefined,
+  ) {
+    prev.fixture.destroy();
+    TestBed.resetTestingModule();
+    user = new BehaviorSubject<string | undefined>(viewer);
+    configure();
+    return mount();
+  }
+  const focused = () =>
+    vi
+      .spyOn(HTMLElement.prototype, 'focus')
+      .mockImplementation(() => undefined);
+
+  it('Send signed out → sign-in → back: the draft is there, nothing is sent, focus is on Send; one tap makes one question', async () => {
+    user.next(undefined);
+    const nav = vi
+      .spyOn(TestBed.inject(Router), 'navigateByUrl')
+      .mockResolvedValue(true);
+    let m = await mount();
+    answerList();
+    await m.render();
+    const c = m.fixture.componentInstance as unknown as Review;
+    c.$name.set('Guest');
+    typed(c, 'KEPT FOR ONE TAP');
+    await c.send();
+    expect(nav).toHaveBeenCalledTimes(1);
+    expect(server.submits).toHaveLength(0);
+    const focus = focused();
+    m = await reload(m, 'u1'); // the redirect sign-in reloads the page
+    answerList();
+    const dom = await m.render(50);
+    const c2 = m.fixture.componentInstance as unknown as Review;
+    expect(server.submits).toHaveLength(0);
+    expect(c2.$text()).toBe('KEPT FOR ONE TAP');
+    expect(dom).toContain("You're signed in. Tap Send to post your question.");
+    const hint = [
+      ...(m.fixture.nativeElement as HTMLElement).querySelectorAll(
+        '[role="status"]',
+      ),
+    ].find((e) => e.textContent?.includes('Tap Send'));
+    expect(hint?.getAttribute('aria-live')).toBe('polite');
+    expect(
+      focus.mock.contexts.some((el) =>
+        (el as HTMLElement).classList?.contains('send-button'),
+      ),
+    ).toBe(true);
+    focus.mockRestore();
+    await c2.send();
+    await c2.send(); // a second tap after "Sent." posts nothing new
+    expect(server.submits).toHaveLength(1);
+    expect(server.submits[0]).toMatchObject({ text: 'KEPT FOR ONE TAP' });
+    expect(await m.render(10)).not.toContain('Tap Send to post');
+  });
+
+  it('Subscribe signed out → sign-in → back: the button is there again, nothing is sent', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    let m = await mount();
+    await m.render(10);
+    (m.fixture.componentInstance as unknown as Review).subscribeTap();
+    const focus = focused();
+    m.fixture.destroy();
+    user.next('u1');
+    m = await mount();
+    const dom = await m.render(50);
+    expect(server.subscribeCalls).toHaveLength(0);
+    expect(dom).toContain("You're signed in. Tap Subscribe");
+    expect(
+      focus.mock.contexts.some((el) =>
+        (el as HTMLElement).classList?.contains('subscribe-button'),
+      ),
+    ).toBe(true);
+    focus.mockRestore();
+    (m.fixture.componentInstance as unknown as Review).subscribeTap();
+    await m.render(10);
+    expect(server.subscribeCalls.map((x) => x.on)).toEqual([true]);
+  });
+
+  it('A abandons, B signs in: A’s own signed-in draft is not shown; a signed-out draft is shown but never sent', async () => {
+    // A, signed in, types and leaves without signing out (shared device).
+    let m = await mount();
+    await m.render(10);
+    typed(m.fixture.componentInstance as unknown as Review, 'A SIGNED IN');
+    m = await reload(m, 'u2');
+    answerList();
+    await m.render(50);
+    expect((m.fixture.componentInstance as unknown as Review).$text()).toBe('');
+    // A, signed out, types and presses Send, then walks away; B signs in.
+    m = await reload(m, undefined);
+    answerList();
+    await m.render();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const c = m.fixture.componentInstance as unknown as Review;
+    c.$name.set('A');
+    typed(c, 'A SIGNED OUT');
+    await c.send();
+    m = await reload(m, 'u2');
+    answerList();
+    await m.render(50);
+    expect((m.fixture.componentInstance as unknown as Review).$text()).toBe(
+      'A SIGNED OUT',
+    );
+    expect(server.submits).toHaveLength(0);
+  });
+
+  it('a /login?redirect link to the show triggers nothing', async () => {
+    user.next(undefined);
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    let m = await mount();
+    answerList();
+    await m.render();
+    const c = m.fixture.componentInstance as unknown as Review;
+    c.$name.set('N');
+    typed(c, 'TYPED, NOT SENT');
+    await c.send();
+    // Arriving signed in from any login link, e.g. /login?redirect=/k7f2xm.
+    m = await reload(m, 'u1');
+    answerList();
+    await m.render(50);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.submits).toHaveLength(0);
+    expect(server.subscribeCalls).toHaveLength(0);
+  });
+});
+
+describe('#12 round 5 minors (folded into #14)', () => {
+  type Review = PreshowPage & {
+    $text(): string;
+    $mine(): { id: string; withdrawable: boolean }[];
+    withdraw(q: { id: string; withdrawable: boolean }): Promise<void>;
+  };
+
+  it('focus lands on Subscribe after the sign-in even when the show answers late', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    let m = await mount();
+    await m.render(10);
+    (m.fixture.componentInstance as unknown as Review).subscribeTap();
+    m.fixture.destroy();
+    // The show answers 2 s after the page opens: the button is not there yet.
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    const realBoard = src.board.bind(src);
+    vi.spyOn(src, 'board').mockImplementation((code: string) => {
+      const b = realBoard(code);
+      let first = true;
+      return {
+        ...b,
+        live: () => {
+          if (!first) return new Promise<LiveAnswer>(() => undefined);
+          first = false;
+          return new Promise<LiveAnswer>((r) =>
+            setTimeout(() => r(b.live()), 2000),
+          );
+        },
+      };
+    });
+    const focus = vi
+      .spyOn(HTMLElement.prototype, 'focus')
+      .mockImplementation(() => undefined);
+    user.next('u1');
+    m = await mount();
+    await m.render(10);
+    expect(
+      (m.fixture.nativeElement as HTMLElement).querySelector(
+        '.subscribe-button',
+      ),
+    ).toBeNull();
+    await m.render(2500);
+    await m.render(10);
+    expect(
+      focus.mock.contexts.some((el) =>
+        (el as HTMLElement).classList?.contains('subscribe-button'),
+      ),
+    ).toBe(true);
+    focus.mockRestore();
+  });
+
+  it('B1: a try_again repeat is dropped when the viewer changed during the wait (withdraw)', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const c = fixture.componentInstance as unknown as Review;
+    c.$text.set('Q');
+    c.$name.set('N');
+    await c.send();
+    await render(10);
+    const spy = vi
+      .spyOn(TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE), 'withdrawQuestion')
+      .mockRejectedValueOnce(refusal(503, 'try_again', '2'));
+    const w = c.withdraw(c.$mine()[0]);
+    await vi.advanceTimersByTimeAsync(500);
+    user.next('u2');
+    await vi.advanceTimersByTimeAsync(3000);
+    await w;
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(server.withdrawals).toHaveLength(0);
+  });
+
+  it('Subscribe then Unsubscribe through subscribeTap', async () => {
+    server.liveExtra = scheduled();
+    const { fixture, render } = await mount();
+    await render(10);
+    const c = fixture.componentInstance as unknown as Review;
+    c.subscribeTap();
+    let dom = await render(10);
+    expect(dom).toContain('You are subscribed');
+    expect(dom).toContain('Unsubscribe');
+    c.subscribeTap();
+    dom = await render(10);
+    expect(server.subscribeCalls.map((x) => x.on)).toEqual([true, false]);
+    expect(dom).not.toContain('You are subscribed');
   });
 });

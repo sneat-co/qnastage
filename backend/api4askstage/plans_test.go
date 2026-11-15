@@ -12,6 +12,9 @@ import (
 	"testing"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/sneat-go-core/apicore"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
@@ -88,8 +91,8 @@ func unknownCodeSignedIn(e *env) []byte {
 	return goldenOf(e.do(http.MethodGet, PathMyQuestions+"?code=zzzzzz", uidViewerA, ""))
 }
 
-// R5: the five staff routes × {anonymous, signed-in non-member, member,
-// admin, owner}. Only the owner and admins are answered; everyone else gets
+// R5: the five staff routes, the three dating routes, publish and cancel × {anonymous,
+// signed-in non-member, member, moderator, host, admin, owner}. Only the owner and admins are answered; everyone else gets
 // the unknown show's 404, byte for byte, and nothing is written.
 func TestPlanningRoutes_WhoMayAct(t *testing.T) {
 	type route struct {
@@ -107,6 +110,24 @@ func TestPlanningRoutes_WhoMayAct(t *testing.T) {
 			return PathPlanningShows + "?spaceID=" + string(spaceID), ""
 		}, 200},
 		{"show_by_code", http.MethodGet, func(_ *env, _, code string) (string, string) { return PathShowByCode + "?code=" + code, "" }, 200},
+		{"set_show_date", http.MethodPost, func(_ *env, id, _ string) (string, string) { return PathSetShowDate, dateBody(id, friSlot) }, 200},
+		{"change_show_date", http.MethodPost, func(e *env, id, _ string) (string, string) {
+			e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+			return PathChangeShowDate, dateBody(id, satSlot)
+		}, 200},
+		{"remove_show_date", http.MethodPost, func(e *env, id, _ string) (string, string) {
+			e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+			return PathRemoveShowDate, refBody(id)
+		}, 200},
+		{"publish_show", http.MethodPost, func(e *env, id, _ string) (string, string) {
+			e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+			return PathPublishShow, refBody(id)
+		}, 200},
+		{"cancel_show", http.MethodPost, func(e *env, id, _ string) (string, string) {
+			e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+			e.must(http.MethodPost, PathPublishShow, uidOwner, refBody(id))
+			return PathCancelShow, refBody(id)
+		}, 200},
 	}
 	for _, r := range routes {
 		for _, id := range []identity{{"anonymous", ""}, {"signed-in non-member", uidOutsider}, {"Space member", uidMember},
@@ -137,21 +158,78 @@ func TestPlanningRoutes_WhoMayAct(t *testing.T) {
 	}
 }
 
-// planState is what the staff routes would change: the plan, as its owner
-// sees it, and the list of plans.
+// planState is what the staff routes would change: the list of plans as
+// their owner sees it, the show's stored record (in any state, so a
+// published show's cancel counts) and its calendar entry.
 func (e *env) planState(showID string) string {
 	e.t.Helper()
 	e.noTick = true
 	defer func() { e.noTick = false }()
-	return e.do(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID), uidOwner, "").Body.String()
+	shows := e.do(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID), uidOwner, "").Body.String()
+	stored := map[string]any{}
+	if err := e.db.RunReadonlyTransaction(context.Background(), func(ctx context.Context, tx dal.ReadTransaction) error {
+		err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: showID}), &stored))
+		if record.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+	e.cal.mu.Lock()
+	defer e.cal.mu.Unlock()
+	return fmt.Sprint(shows, stored, e.cal.entries[showID], e.cal.titles[showID], e.cal.canceled[showID])
 }
 
 // R5: a plan's code and a never-claimed code answer byte-identically on every
 // built by-code route, for every identity: status, body and cache headers.
 // The plan's owner and admins included: they use show_by_code.
 func TestByCodeRoutes_APlanIsAnUnknownCode(t *testing.T) {
-	e := newEnv(t)
-	_, plan := e.plan(uidOwner, "rq-bycode-plan-0001")
+	t.Run("undated", func(t *testing.T) {
+		e := newEnv(t)
+		_, plan := e.plan(uidOwner, "rq-bycode-plan-0001")
+		byCodeMatrix(t, e, plan)
+	})
+	// Dated, and its entry has a host and a moderator: the participant roles
+	// port answers them for this plan's ID. Still an unknown code for
+	// everyone, and nothing is written.
+	t.Run("dated with role holders", func(t *testing.T) {
+		e := newEnv(t)
+		id, plan := e.plan(uidOwner, "rq-bycode-plan-0002")
+		e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+		o := options(e.clock, 3)
+		o.Happenings, o.ShowEntries = e.cal, e.cal // the entry just made
+		o.Roles = showRoles{show: id, r: participantRoles{uidModerator: {facade4askstage.ParticipantRoleModerator}, uidHost: {facade4askstage.ParticipantRoleHost}}}
+		e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+		before, entry := e.planState(id), fmt.Sprint(e.cal.entries[id], e.cal.titles[id])
+		if !strings.Contains(before, `"start":"2026-11-21T18:00:00Z"`) {
+			t.Fatalf("the plan is not dated: %s", before)
+		}
+		byCodeMatrix(t, e, plan)
+		if e.planState(id) != before || fmt.Sprint(e.cal.entries[id], e.cal.titles[id]) != entry {
+			t.Fatal("a by-code route wrote for a dated plan")
+		}
+	})
+}
+
+// showRoles is a participant roles port that answers r for one show only.
+type showRoles struct {
+	show string
+	r    participantRoles
+}
+
+func (s showRoles) ParticipantRoles(_ context.Context, sp coretypes.SpaceID, h, uid string) ([]string, error) {
+	if sp != spaceID || h != s.show {
+		return nil, nil
+	}
+	return s.r[uid], nil
+}
+
+// byCodeMatrix sends every built by-code route, as every identity, with
+// plan's code and with a code never claimed: the answers must be the same
+// bytes, and the plan stays a plan its owner still sees.
+func byCodeMatrix(t *testing.T, e *env, plan string) {
+	t.Helper()
 	const never = "zzzzzz"
 	q := `","questionID":"q_AAAAAAAAAAAAAAAAAA","requestID":"rq-1"}`
 	routes := []struct {

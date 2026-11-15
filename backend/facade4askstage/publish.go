@@ -1,0 +1,168 @@
+package facade4askstage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
+)
+
+// Publishing a free text show (backstage docs/askstage/SHOW_PUBLISH_SHEET.md,
+// Sheet 1c, P1–P3 approved by the owner 2026-11-15; docs/slice7-plan.md).
+// Publish makes a dated text plan public in one transaction, with no payment:
+// it takes over the part of revision 14's T0 that Sheet 1a left out of create
+// (the controls, the list and the public note).
+
+// Publish's own refusals.
+var (
+	// ErrVideoNotAvailable refuses a video plan's Publish (Sheet 1c, A): paid
+	// video shows need the video publish sheet. Nothing is written.
+	ErrVideoNotAvailable = errors.New("askstage: paid video shows are not available yet")
+	// ErrStartPassed refuses a plan whose start is not in the future (T-2):
+	// it must be moved first. Nothing is written.
+	ErrStartPassed = errors.New("askstage: the show's start has passed; move it first")
+)
+
+// PublishShow publishes a dated text plan (Sheet 1c, B), for the Space's owner
+// or admins (anyone else: ErrShowNotFound, whatever the show). One
+// transaction reads the show and then its calendar entry through the port
+// (2 reads), checks that the show's level is text (ErrVideoNotAvailable, in
+// any state), the show is in planning (a state that is neither planning nor
+// published: ErrInvalidState), the entry exists (ErrShowEntryNotFound), has
+// a start (else ErrCalendarUnavailable: a faulty adapter fails closed), is
+// not cancelled and has no charge on the show (ErrInvalidState) and starts
+// in the future (ErrStartPassed), and then writes: the public note (created; a
+// stamp ID clash runs the step again with a new one, at most 5 times, then
+// ErrTryAgain), the controls and the list, and the show's state (scheduled),
+// publishedAt, stampID and sweepAt (the entry's start + 24 h, slice 6's
+// invariant). The code claim and the calendar entry are not written.
+//
+// A show already published (scheduled, live, ended or cancelled) answers as
+// it is now, and nothing is written: so a repeat, or a second Publish at the
+// same time, answers the same show; without a date when its entry is gone,
+// cancelled or has no start.
+func (f *Facade) PublishShow(ctx context.Context, caller Caller, req ShowRequest) (*PlannedShow, error) {
+	show, err := f.planShow(ctx, caller, req)
+	if err != nil {
+		return nil, err
+	}
+	if f.showEntries == nil {
+		return nil, ErrCalendarUnavailable
+	}
+	for range const4askstage.ShowCodeTries {
+		if p, err := f.publishTx(ctx, show); !record.IsAlreadyExists(err) {
+			return p, err
+		}
+	}
+	return nil, ErrTryAgain
+}
+
+func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef) (p *PlannedShow, err error) {
+	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		s, err := readShow(ctx, tx, show)
+		if err != nil {
+			return err
+		}
+		if s.LevelKind() != dbo4askstage.LevelText {
+			return ErrVideoNotAvailable
+		}
+		switch s.State {
+		case dbo4askstage.ShowStatePlanning:
+		case dbo4askstage.ShowStateScheduled, dbo4askstage.ShowStateLive, dbo4askstage.ShowStateEnded, dbo4askstage.ShowStateCancelled:
+			// Already published: the show as it is now, nothing written.
+			entry, err := f.readEntry(ctx, tx, show)
+			if errors.Is(err, ErrShowEntryNotFound) || errors.Is(err, errNoStart) {
+				entry, err = nil, nil // answered without a date
+			}
+			p = publishedShow(show, s, entry)
+			return err
+		default:
+			return ErrInvalidState
+		}
+		entry, err := f.readEntry(ctx, tx, show)
+		if errors.Is(err, errNoStart) {
+			return fmt.Errorf("%w: %w", ErrCalendarUnavailable, err)
+		}
+		if err != nil {
+			return err
+		}
+		now := f.clock()
+		if entry.Canceled || s.Charge != nil {
+			return ErrInvalidState
+		}
+		if !entry.Start.After(now) {
+			return ErrStartPassed
+		}
+		stampID, err := f.newStampID()
+		if err != nil {
+			return err
+		}
+		mode := dbo4askstage.ModeListen
+		if s.Settings.Counters == const4askstage.TalliesPoll {
+			mode = dbo4askstage.ModePoll
+		}
+		// Writes, after every read.
+		stamp := &dbo4askstage.StampDbo{At: now, State: dbo4askstage.StampScheduled, Submissions: dbo4askstage.SubmissionsOpen, Mode: mode}
+		if err := tx.Insert(ctx, record.NewRecordWithData(dal4askstage.NewStampKey(stampID), stamp)); err != nil {
+			return err
+		}
+		controls := &dbo4askstage.ControlsDbo{Submissions: dbo4askstage.SubmissionsOpen, Voting: dbo4askstage.VotingOpen, StampID: stampID}
+		open := &dbo4askstage.OpenDbo{StampID: stampID, NextNumber: 1, PageChangedAt: map[string]int{}, StatusOf: map[string]string{}, Entries: []dbo4askstage.Entry{}}
+		for _, rec := range []record.Record{
+			record.NewRecordWithData(dal4askstage.NewControlsKey(show), controls),
+			record.NewRecordWithData(dal4askstage.NewOpenKey(show), open),
+		} {
+			if err := tx.Set(ctx, rec); err != nil {
+				return err
+			}
+		}
+		sweepAt := entry.Start.UTC().Add(const4askstage.NoStartAfterHours * time.Hour)
+		s.State, s.PublishedAt, s.StampID, s.SweepAt = dbo4askstage.ShowStateScheduled, &now, stampID, &sweepAt
+		if err := write(ctx, tx, dal4askstage.NewShowKey(show),
+			set(s.State, dbo4askstage.FieldState), set(now, dbo4askstage.FieldPublishedAt),
+			set(stampID, dbo4askstage.FieldStampID), set(sweepAt, dbo4askstage.FieldSweepAt)); err != nil {
+			return err
+		}
+		p = publishedShow(show, s, entry)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// errNoStart is an entry read that answered an entry without a start.
+var errNoStart = errors.New("askstage: the calendar entry has no start")
+
+// readEntry is the port's read of the show's entry, failing closed on what a
+// faulty adapter might answer: nothing and no error is no entry, and an entry
+// without a start is errNoStart.
+func (f *Facade) readEntry(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef) (*calendariusmodels.HappeningBrief, error) {
+	entry, err := f.showEntries.ShowEntryBrief(ctx, tx, show)
+	switch {
+	case err != nil:
+		return nil, err
+	case entry == nil:
+		return nil, ErrShowEntryNotFound
+	case entry.Start.IsZero():
+		return nil, errNoStart
+	}
+	return entry, nil
+}
+
+// publishedShow is the show as Publish answers it, with its date from the
+// entry it read (none when the entry is gone or cancelled).
+func publishedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, entry *calendariusmodels.HappeningBrief) *PlannedShow {
+	if entry == nil || entry.Canceled {
+		return plannedShow(show, s)
+	}
+	return datedShow(show, s, entry.Start.UTC(), entry.DurationMinutes)
+}

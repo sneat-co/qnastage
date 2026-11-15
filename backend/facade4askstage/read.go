@@ -23,11 +23,13 @@ func labelsOf(o *dbo4askstage.OpenDbo) Labels {
 }
 
 // LiveHeader is the show header of the live answer: the show's title (Sheet
-// 1a, M-4) and its calendar entry's start (Calendarius), outside the version.
+// 1a, M-4), its agenda (the description; Sheet 1c, T-7) and its calendar
+// entry's start (Calendarius), outside the version.
 type LiveHeader struct {
-	Title string    `json:"title,omitempty"`
-	Start time.Time `json:"start,omitzero"`
-	Code  string    `json:"code"`
+	Title       string    `json:"title,omitempty"`
+	Description string    `json:"description,omitempty"`
+	Start       time.Time `json:"start,omitzero"`
+	Code        string    `json:"code"`
 }
 
 // LiveAnswer is T6's answer (Appendix P, "What live contains"): counts,
@@ -49,8 +51,9 @@ type LiveAnswer struct {
 
 // Live is T6: one read-only transaction reads S, B, O and the N tallies, so
 // they are seen at one point in time; v and removedAt are open's from that
-// read. Counts leave out questions open marks hidden. It writes nothing. A
-// build from 60 s after End that finds no usage starts the count (Appendix
+// read. Counts leave out questions open marks hidden. A cancelled show reads
+// S and B only: no counts, labels from the note, no calendar read. It writes
+// nothing. A build from 60 s after End that finds no usage starts the count (Appendix
 // E, step 5) in the background, at most one per show in this instance
 // (countFlights), and answers from what it read; the first build after the
 // count has committed answers "ended". Deviation from T6's wording ("makes
@@ -69,6 +72,11 @@ func (f *Facade) Live(ctx context.Context, show dal4askstage.ShowRef) (*LiveAnsw
 	answer, s, err := f.readLive(ctx, show)
 	if err != nil {
 		return nil, err
+	}
+	if s.State == dbo4askstage.ShowStateCancelled {
+		// Appendix P, "By show state": a cancelled show answers its state, no
+		// counts, and is never asked again; no calendar read (docs/slice8-plan.md).
+		return answer, nil
 	}
 	if s.Usage == nil && countDue(s, answer.AsOf) == nil {
 		// The count runs once per show in this instance, in the background,
@@ -101,6 +109,13 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewStampKey(s.StampID), b)); err != nil {
 			return err
 		}
+		if s.State == dbo4askstage.ShowStateCancelled {
+			// Appendix P: "the state, no counts … from S alone". The labels
+			// come from the note, which every bump writes with the list's
+			// (rule S5), so the list is not read.
+			o.V, o.RemovedAt = b.V, b.RemovedAt
+			return nil
+		}
 		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o)); err != nil {
 			return err
 		}
@@ -121,7 +136,7 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 		return nil, nil, err
 	}
 	answer.Labels = labelsOf(o)
-	answer.Header.Code, answer.Header.Title = s.Code, s.Title
+	answer.Header.Code, answer.Header.Title, answer.Header.Description = s.Code, s.Title, s.Description
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(b.Current), b.Mode, s.StampID
 	return answer, s, nil
 }
@@ -157,24 +172,34 @@ type ListAnswer struct {
 	PageChangedAt map[string]int       `json:"pageChangedAt,omitempty"`
 }
 
-// List is T6b, list/{V} (rule S2): one fresh read of open at version W. If
-// W >= V the answer is that open's entries that are not hidden, statuses,
-// pageChangedAt and current, labelled W; if W < V, "not yet".
+// List is T6b, list/{V} (rule S2): one fresh read of open at version W, with
+// the show in the same read-only transaction. If W >= V the answer is that
+// open's entries that are not hidden, statuses, pageChangedAt and current,
+// labelled W; if W < V, "not yet". A cancelled show answers the labels only
+// for any V up to W ("not yet" above it, as for any show): no entries, statuses, pages or current (the owner, 2026-11-15:
+// the Cancelled page lists no questions; docs/slice8-plan.md). The records
+// are kept as they are. The show is read only when mayBeCancelled(open).
 func (f *Facade) List(ctx context.Context, show dal4askstage.ShowRef, version int) (*ListAnswer, error) {
 	if err := validateShow(show); err != nil {
 		return nil, err
 	}
-	o := new(dbo4askstage.OpenDbo)
+	o, s := new(dbo4askstage.OpenDbo), new(dbo4askstage.ShowDbo)
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-		return mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound)
+		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound); err != nil {
+			return err
+		}
+		return readIfMayBeCancelled(ctx, tx, show, o, s)
 	})
 	if err != nil {
 		return nil, err
 	}
 	answer := &ListAnswer{Labels: labelsOf(o)}
 	if o.V < version {
-		answer.NotYet = true
+		answer.NotYet = true // first, also when cancelled: never cached (S2)
 		return answer, nil
+	}
+	if s.State == dbo4askstage.ShowStateCancelled {
+		return answer, nil // no questions on a cancelled show's page: the labels only
 	}
 	answer.Current, answer.StatusOf, answer.PageChangedAt = dbo4askstage.Value(o.Current), o.StatusOf, o.PageChangedAt
 	answer.Entries = visible(o.Entries)
@@ -190,24 +215,34 @@ type PageAnswer struct {
 	Entries   []dbo4askstage.Entry `json:"entries,omitempty"`
 }
 
-// Page is T6c, page/{k}/{V} (rule S3): open and page k are read in one
-// read-only transaction, so the page and its labels come from one moment.
+// Page is T6c, page/{k}/{V} (rule S3): open, the show and page k are read in
+// one read-only transaction, so the page and its labels come from one moment.
+// A cancelled show answers "not found" for every page and V up to W ("not
+// yet" above it, as for any show), with its labels (the
+// owner, 2026-11-15: no questions on the Cancelled page). The show is read
+// only when mayBeCancelled(open).
 // Every answer, "not yet" and "not found" included, carries v and removedAt
 // from that read (S5). Not built: the instance's memory copy of pages.
 func (f *Facade) Page(ctx context.Context, show dal4askstage.ShowRef, k, version int) (*PageAnswer, error) {
 	if err := validateShow(show); err != nil {
 		return nil, err
 	}
-	o, page := new(dbo4askstage.OpenDbo), new(dbo4askstage.PageDbo)
+	o, s, page := new(dbo4askstage.OpenDbo), new(dbo4askstage.ShowDbo), new(dbo4askstage.PageDbo)
 	answer := new(PageAnswer)
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound); err != nil {
 			return err
 		}
 		answer.Labels = labelsOf(o)
+		if err := readIfMayBeCancelled(ctx, tx, show, o, s); err != nil {
+			return err
+		}
 		switch {
 		case o.V < version:
-			answer.NotYet = true
+			answer.NotYet = true // first, also when cancelled: never cached (S3)
+			return nil
+		case s.State == dbo4askstage.ShowStateCancelled:
+			answer.NotFound = true // no closed page is shown for a cancelled show
 			return nil
 		case k < 0 || k >= o.Page:
 			answer.NotFound = true
@@ -222,6 +257,27 @@ func (f *Facade) Page(ctx context.Context, show dal4askstage.ShowRef, k, version
 		answer.ChangedAt, answer.Entries = page.ChangedAt, visible(page.Entries)
 	}
 	return answer, nil
+}
+
+// mayBeCancelled tells, from open alone, whether the show can be cancelled:
+// the cancel's bump is a removal (removedAt = v), and on a cancelled show
+// every later bump is a removal too (hide, an author's removal; every step
+// that bumps without one refuses a cancelled show). So open with removedAt
+// below v is never a cancelled show's, and the list and page answers of a
+// show that changed since its last removal read no more than open (and the
+// page). Only right after a removal, or on a show not yet changed (v 0), is
+// the show read as well.
+func mayBeCancelled(o *dbo4askstage.OpenDbo) bool {
+	return o.RemovedAt == o.V
+}
+
+// readIfMayBeCancelled reads S into s when mayBeCancelled(o); otherwise it
+// leaves s as it is (not cancelled).
+func readIfMayBeCancelled(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef, o *dbo4askstage.OpenDbo, s *dbo4askstage.ShowDbo) error {
+	if !mayBeCancelled(o) {
+		return nil
+	}
+	return mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound)
 }
 
 // visible leaves out hidden entries: they carry no text and are not listed.

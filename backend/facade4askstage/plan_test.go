@@ -69,9 +69,7 @@ func TestEditShow(t *testing.T) {
 		wantErrOrNil(t, name, err, tc.want)
 	}
 	// A show past planning: the same 404, for everyone.
-	if _, err := e.f.prepareForPublish(ctx, testShow); err != nil {
-		t.Fatal(err)
-	}
+	e.publishPlan(testShow)
 	_, err = e.f.EditShow(ctx, organiser, EditShowRequest{ShowRequest: req, Title: strp("New")})
 	wantErr(t, err, ErrShowNotFound)
 
@@ -136,9 +134,7 @@ func TestDeleteShow(t *testing.T) {
 	wantErr(t, e.f.DeleteShow(ctx, organiser, otherReq), ErrInvalidState)
 	charged.Charge = nil
 	e.setRecord(dal4askstage.NewShowKey(other), charged)
-	if _, err := e.f.prepareForPublish(ctx, other); err != nil {
-		t.Fatal(err)
-	}
+	e.publishPlan(other)
 	wantErr(t, e.f.DeleteShow(ctx, organiser, otherReq), ErrShowNotFound)
 	if !exists(t, e.db, dal4askstage.NewShowKey(other)) {
 		t.Fatal("a refused delete deleted")
@@ -208,9 +204,7 @@ func TestPlanningShows(t *testing.T) {
 	}
 	d := planAs(a.CreatedAt.Add(-time.Hour), rid(3))
 	sameAsC := planAs(c.CreatedAt, rid(4))
-	if _, err := e.f.prepareForPublish(ctx, dal4askstage.ShowRef{SpaceID: b.SpaceID, ShowID: b.ID}); err != nil {
-		t.Fatal(err)
-	}
+	e.publishPlan(dal4askstage.ShowRef{SpaceID: b.SpaceID, ShowID: b.ID})
 	shows, err = e.f.PlanningShows(ctx, organiser, testShow.SpaceID)
 	if err != nil {
 		t.Fatal(err)
@@ -258,9 +252,7 @@ func TestShowByCode(t *testing.T) {
 		_, err = f.ShowByCode(ctx, organiser, p.Code)
 		wantErr(t, err, ErrShowNotFound)
 	}
-	if _, err := e.f.prepareForPublish(ctx, testShow); err != nil {
-		t.Fatal(err)
-	}
+	e.publishPlan(testShow)
 	_, err = e.f.ShowByCode(ctx, organiser, p.Code)
 	wantErr(t, err, ErrShowNotFound)
 	everyFault(t, func(e *env) {
@@ -346,45 +338,14 @@ func TestPlanningSteps_WhoMayAct(t *testing.T) {
 // A plan's code is refused by every by-code step for every identity, with the
 // unknown-code error, owners and admins included (they use ShowByCode).
 func TestByCode_APlanIsAnUnknownCodeForEveryone(t *testing.T) {
-	ctx := context.Background()
 	e := planEnv(t)
 	e.spaceRoles = planRoles()
 	e.f = e.facade(e.db)
 	p := e.plan(testRequestID)
 	q := questionID("u", "r")
-	steps := map[string]func(c Caller, code string) error{
-		"live": func(_ Caller, code string) error { _, err := e.f.LiveByCode(ctx, code); return err },
-		"list": func(_ Caller, code string) error { _, err := e.f.ListByCode(ctx, code, 0); return err },
-		"page": func(_ Caller, code string) error { _, err := e.f.PageByCode(ctx, code, 0, 0); return err },
-		"my_questions": func(c Caller, code string) error {
-			_, err := e.f.MyQuestionsByCode(ctx, c, code)
-			return err
-		},
-		"host_board": func(c Caller, code string) error { _, err := e.f.HostBoardByCode(ctx, c, code); return err },
-		"submit": func(c Caller, code string) error {
-			_, err := e.f.SubmitQuestionByCode(ctx, c, SubmitByCodeRequest{Code: code, RequestID: "r1", Text: "Hi?", DisplayName: "V"})
-			return err
-		},
-		"vote": func(c Caller, code string) error {
-			_, err := e.f.VoteByCode(ctx, c, VoteByCodeRequest{Code: code, QuestionID: q})
-			return err
-		},
-		"withdraw": func(c Caller, code string) error {
-			_, err := e.f.RemoveOwnQuestionByCode(ctx, c, QuestionByCodeRequest{Code: code, QuestionID: q})
-			return err
-		},
-		"approve": func(c Caller, code string) error {
-			_, err := e.f.ApproveQuestionByCode(ctx, c, QuestionByCodeRequest{Code: code, QuestionID: q})
-			return err
-		},
-		"set_submissions": func(c Caller, code string) error {
-			_, err := e.f.SetSubmissionsByCode(ctx, c, SetSubmissionsByCodeRequest{Code: code, Submissions: "paused"})
-			return err
-		},
-		"end": func(c Caller, code string) error { _, err := e.f.EndShowByCode(ctx, c, code); return err },
-	}
+	steps := byCodeSteps(e, q)
 	for name, step := range steps {
-		for _, c := range []Caller{{UserID: organiser.UserID}, planAdmin, planMember, planOutside} {
+		for _, c := range []Caller{{UserID: organiser.UserID}, planAdmin, planMember, planOutside, hostUser} {
 			for _, code := range []string{p.Code, "zzzzzz"} {
 				wantErrOrNil(t, name+" "+c.UserID+" "+code, step(c, code), ErrShowNotFound)
 			}

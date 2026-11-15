@@ -45,8 +45,9 @@ type ErrorBody struct {
 type ErrorDetail struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
-	// Limit is create_show's limit_reached refusal's limit: "notStarted"
-	// (20 shows not yet started) or "perDay" (50 created this UTC day).
+	// Limit is a limit_reached refusal's limit: create_show's "notStarted"
+	// (20 shows not yet started) or "perDay" (50 created this UTC day), and
+	// change_show_date's "moves" (2 start changes after Publish, Sheet 1b D4).
 	Limit string `json:"limit,omitempty"`
 }
 
@@ -77,7 +78,12 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrInvalidState}, apiError{http.StatusConflict, "invalid_state", "Not possible in the question's or the show's current state.", 0, ""}},
 	{[]error{facade4askstage.ErrNotStartedLimit}, apiError{http.StatusConflict, "limit_reached", "This Space has 20 shows not yet started.", 0, "notStarted"}},
 	{[]error{facade4askstage.ErrPerDayLimit}, apiError{http.StatusConflict, "limit_reached", "This Space created 50 shows today (UTC); try again tomorrow.", 0, "perDay"}},
-	{[]error{errNoVerifier, errShutDown}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0, ""}},
+	{[]error{facade4askstage.ErrMovesLimit}, apiError{http.StatusConflict, "limit_reached", "This show's start has changed twice since it was published.", 0, "moves"}},
+	{[]error{facade4askstage.ErrShowEntryExists}, apiError{http.StatusConflict, "already_dated", "This show already has a date", 0, ""}},
+	{[]error{facade4askstage.ErrShowEntryNotFound}, apiError{http.StatusConflict, "no_calendar_entry", "This show's calendar entry is missing", 0, ""}},
+	{[]error{facade4askstage.ErrVideoNotAvailable}, apiError{http.StatusConflict, "video_not_available", "Paid video shows are not available yet", 0, ""}},
+	{[]error{facade4askstage.ErrStartPassed}, apiError{http.StatusConflict, "start_passed", "The show's start has passed; move it to a later time first.", 0, ""}},
+	{[]error{errNoVerifier, errShutDown, facade4askstage.ErrCalendarUnavailable}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0, ""}},
 }
 
 // unavailable answers any error the table does not name: a storage or port
@@ -112,7 +118,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, cache cachePo
 		w.Header().Set("Allow", m.allow)
 	}
 	if e.RetryAfter > 0 {
+		// The browser client reads Retry-After cross-origin, so the answer
+		// names it as readable (CORS hides every other header by default).
 		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
+		w.Header().Set("Access-Control-Expose-Headers", "Retry-After")
 	}
 	writeJSON(w, e.Status, cache, ErrorBody{Error: ErrorDetail{Code: e.Code, Message: e.Message, Limit: e.Limit}})
 }
