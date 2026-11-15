@@ -1,0 +1,13 @@
+{
+  "status": 404,
+  "headers": {
+    "CDN-Cache-Control": "public, max-age=60",
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "v": 1,
+    "removedAt": 0,
+    "notFound": true
+  }
+}

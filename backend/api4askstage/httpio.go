@@ -1,0 +1,126 @@
+package api4askstage
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"strconv"
+
+	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/apicore"
+	"github.com/sneat-co/sneat-go-core/apicore/verify"
+	"github.com/sneat-co/sneat-go-core/sneatauth"
+)
+
+// MaxBodyBytes caps a request body. The largest valid body is a 300-character
+// question and a 40-character name sent entirely as \uXXXX surrogate pairs
+// (3,600 + 480 bytes) plus the code, the IDs and the keys (under 300 bytes).
+const MaxBodyBytes = 6 << 10
+
+// cachePolicy is a response's caching: the browser's Cache-Control and, when
+// cdnSeconds > 0, how long Cloudflare keeps it (CDN-Cache-Control, which
+// Cloudflare follows and leaves Cache-Control to the browser).
+type cachePolicy struct {
+	browser    string
+	cdnSeconds int
+}
+
+var (
+	// perUser is every signed-in answer and every refusal but an unknown code's.
+	perUser = cachePolicy{browser: "private, no-store"}
+	// publicNoStore is a public answer no cache keeps: "not yet" (S2, S3) and
+	// a public route's refusals other than an unknown code.
+	publicNoStore = cachePolicy{browser: "no-store"}
+	// publicText is a list or page answer: Cloudflare 60 s, browsers
+	// no-store (S4, "Who caches what"); also an unknown code's 404 ("By
+	// show state": 60 s).
+	publicText = cachePolicy{browser: "no-store", cdnSeconds: 60}
+)
+
+// liveCache is live's caching: browsers max-age=0, Cloudflare for the state's
+// period (Appendix P, "By show state").
+func liveCache(seconds int) cachePolicy {
+	return cachePolicy{browser: "public, max-age=0", cdnSeconds: seconds}
+}
+
+func writeJSON(w http.ResponseWriter, status int, cache cachePolicy, body any) {
+	b, _ := json.Marshal(body) // the answers are plain structs, maps and slices: Marshal cannot fail
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Cache-Control", cache.browser)
+	if cache.cdnSeconds > 0 {
+		h.Set("CDN-Cache-Control", "public, max-age="+strconv.Itoa(cache.cdnSeconds))
+	}
+	w.WriteHeader(status)
+	_, _ = w.Write(b)
+}
+
+// decodeBody reads one JSON object of the route's fields: at most
+// MaxBodyBytes, no unknown field, nothing after it.
+func decodeBody(w http.ResponseWriter, r *http.Request, into any) error {
+	if r.ContentLength > MaxBodyBytes {
+		return errBodyTooLarge
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(into)
+	if err == nil {
+		if _, err = dec.Token(); err == io.EOF {
+			return nil
+		}
+		if err == nil {
+			err = errors.New("data after the object")
+		}
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return errBodyTooLarge
+	}
+	return fmt.Errorf("%w: %v", errBadBody, err)
+}
+
+// signedInOptions has VerifyRequest check the origin and the token only; the
+// body's cap is decodeBody's (it also holds for a body without a length).
+var signedInOptions = verify.Request(verify.AuthenticationRequired(true), verify.MaximumContentLength(-1))
+
+// caller is the signed-in person: the user ID of the token the host's
+// verifier accepted (apicore.VerifyRequest). Nothing in a body names the
+// caller.
+func caller(w http.ResponseWriter, r *http.Request) (*http.Request, facade4askstage.Caller, error) {
+	if apicore.GetAuthTokenFromHttpRequest == nil {
+		return r, facade4askstage.Caller{}, errNoVerifier
+	}
+	ctx, err := apicore.VerifyRequest(w, r, signedInOptions)
+	if err != nil {
+		return r, facade4askstage.Caller{}, err
+	}
+	token := sneatauth.AuthTokenFromContext(ctx)
+	if token == nil || token.UID == "" {
+		return r, facade4askstage.Caller{}, facade4askstage.ErrUnauthenticated
+	}
+	return r.WithContext(ctx), facade4askstage.Caller{UserID: token.UID}, nil
+}
+
+// checkRequestID bounds a request ID the step does not need (the staff
+// commands, the vote, the withdrawal): optional, at most MaxRequestIDBytes.
+func checkRequestID(id string) error {
+	if len(id) > facade4askstage.MaxRequestIDBytes {
+		return fmt.Errorf("%w: requestID is at most %d bytes", facade4askstage.ErrBadRequest, facade4askstage.MaxRequestIDBytes)
+	}
+	return nil
+}
+
+// number is a version or a page number in a path: 0, or 1 to 9 digits
+// without a leading zero, so one value has one address.
+var number = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})$`)
+
+func pathNumber(r *http.Request, name string) (int, error) {
+	s := r.PathValue(name)
+	if !number.MatchString(s) {
+		return 0, errNoRoute
+	}
+	return strconv.Atoi(s)
+}

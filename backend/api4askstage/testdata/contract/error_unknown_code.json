@@ -1,0 +1,14 @@
+{
+  "status": 404,
+  "headers": {
+    "CDN-Cache-Control": "public, max-age=60",
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "error": {
+      "code": "show_not_found",
+      "message": "No show has this code."
+    }
+  }
+}

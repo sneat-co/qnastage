@@ -1,0 +1,489 @@
+package api4askstage
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/apicore"
+	"github.com/sneat-co/sneat-go-core/coretypes"
+	"github.com/sneat-co/sneat-go-core/facade"
+	"github.com/sneat-co/sneat-go-core/slugs"
+)
+
+// No response of any route, success or refusal, carries a Space ID, a
+// happening ID, an account ID or the code claim's target, in its body or
+// its headers.
+func TestNoInternalIDsInAnyResponse(t *testing.T) {
+	forbidden := append([]string{string(spaceID), happeningID, "uid-asker-"}, allUserIDs...)
+	responses := scenario(t)
+	if len(responses) < 30 {
+		t.Fatalf("only %d responses", len(responses))
+	}
+	routes := map[string]bool{}
+	for _, r := range responses {
+		var all bytes.Buffer
+		all.Write(r.w.Body.Bytes())
+		for k, vs := range r.w.Header() {
+			fmt.Fprintf(&all, "\n%s: %s", k, strings.Join(vs, ","))
+		}
+		for _, id := range forbidden {
+			if bytes.Contains(all.Bytes(), []byte(id)) {
+				t.Errorf("%s carries %q:\n%s", r.name, id, all.String())
+			}
+		}
+		routes[strings.SplitN(r.name, "_", 2)[0]] = true
+	}
+	// Every route answered at least once: the scan covers them all.
+	for _, name := range []string{"live", "list", "page", "submit", "vote", "withdraw", "my", "host", "approve", "reject", "hide", "present", "finish", "set", "end", "error"} {
+		if !routes[name] {
+			t.Errorf("no response of %s in the scan", name)
+		}
+	}
+}
+
+// identity of the auth matrix: a user ID, "" for anonymous.
+type identity struct{ name, uid string }
+
+var identities = []identity{
+	{"anonymous", ""}, {"signed-in non-member", uidOutsider}, {"Space member", uidMember},
+	{"moderator", uidModerator}, {"host", uidHost}, {"owner", uidOwner},
+}
+
+// The auth matrix: every route × every identity, each on a fresh database.
+// Public reads answer everyone; the audience's actions need sign-in; the
+// moderator steps need a moderator (a Space contributor with the show's
+// moderator role), the host or an organiser; the host steps need the host or
+// an organiser.
+func TestAuthMatrix(t *testing.T) {
+	const (
+		public    = "public"
+		audience  = "audience"
+		moderator = "moderator"
+		host      = "host"
+	)
+	want := map[string]map[string]int{
+		public:    {"anonymous": 200, "signed-in non-member": 200, "Space member": 200, "moderator": 200, "host": 200, "owner": 200},
+		audience:  {"anonymous": 401, "signed-in non-member": 200, "Space member": 200, "moderator": 200, "host": 200, "owner": 200},
+		moderator: {"anonymous": 401, "signed-in non-member": 403, "Space member": 403, "moderator": 200, "host": 200, "owner": 200},
+		host:      {"anonymous": 401, "signed-in non-member": 403, "Space member": 403, "moderator": 403, "host": 200, "owner": 200},
+	}
+	type route struct {
+		name, kind, method string
+		// request prepares the state and returns the path and body.
+		request func(e *env, uid string) (string, string)
+	}
+	pending := func(e *env, _ string) (string, string) {
+		return PathApproveQuestion, e.questionBody(e.submit(uidViewerA, "p1", "Waiting?"))
+	}
+	routes := []route{
+		{"live", public, http.MethodGet, func(e *env, _ string) (string, string) { return e.path(PathLive), "" }},
+		{"list", public, http.MethodGet, func(e *env, _ string) (string, string) { return e.path("board/{code}/list/0"), "" }},
+		{"page", public, http.MethodGet, func(e *env, _ string) (string, string) { return e.path("board/{code}/page/0/99"), "" }},
+		{"submit", audience, http.MethodPost, func(e *env, _ string) (string, string) {
+			return PathSubmitQuestion, `{"code":"` + e.code + `","requestID":"r","text":"Mine?","displayName":"Me"}`
+		}},
+		{"vote", audience, http.MethodPost, func(e *env, _ string) (string, string) {
+			q := e.approved("v1")
+			e.clock.t = e.clock.t.Add(6 * time.Second)
+			return PathVote, `{"code":"` + e.code + `","questionID":"` + q + `"}`
+		}},
+		{"withdraw", audience, http.MethodPost, func(e *env, uid string) (string, string) {
+			author := uid
+			if author == "" {
+				author = uidViewerA
+			}
+			return PathWithdrawQuestion, e.questionBody(e.submit(author, "w1", "Mine?"))
+		}},
+		{"my_questions", audience, http.MethodGet, func(e *env, _ string) (string, string) { return PathMyQuestions + "?code=" + e.code, "" }},
+		{"host_board", moderator, http.MethodGet, func(e *env, _ string) (string, string) { return e.path(PathHostBoard), "" }},
+		{"approve", moderator, http.MethodPost, pending},
+		{"reject", moderator, http.MethodPost, func(e *env, uid string) (string, string) {
+			_, body := pending(e, uid)
+			return PathRejectQuestion, body
+		}},
+		{"hide", moderator, http.MethodPost, func(e *env, _ string) (string, string) { return PathHideQuestion, e.questionBody(e.approved("h1")) }},
+		{"present", host, http.MethodPost, func(e *env, _ string) (string, string) {
+			return PathPresentQuestion, e.questionBody(e.approved("p1"))
+		}},
+		{"finish", host, http.MethodPost, func(e *env, _ string) (string, string) {
+			q := e.approved("f1")
+			e.command(PathPresentQuestion, uidHost, q)
+			return PathFinishQuestion, e.questionBody(q)
+		}},
+		{"set_submissions", host, http.MethodPost, func(e *env, _ string) (string, string) {
+			return PathSetSubmissions, `{"code":"` + e.code + `","submissions":"closed"}`
+		}},
+		{"end_show", host, http.MethodPost, func(e *env, _ string) (string, string) {
+			e.goLive()
+			return PathEndShow, `{"code":"` + e.code + `"}`
+		}},
+	}
+	for _, r := range routes {
+		for _, id := range identities {
+			t.Run(r.name+"/"+id.name, func(t *testing.T) {
+				e := newEnv(t)
+				path, body := r.request(e, id.uid)
+				w := e.do(r.method, path, id.uid, body)
+				if w.Code != want[r.kind][id.name] {
+					t.Fatalf("%d %s, want %d", w.Code, w.Body, want[r.kind][id.name])
+				}
+				if r.kind != public && w.Header().Get("Cache-Control") != "private, no-store" {
+					t.Fatalf("Cache-Control %q", w.Header().Get("Cache-Control"))
+				}
+			})
+		}
+	}
+	// A token the verifier refuses, or one without a user, is not a sign-in.
+	e := newEnv(t)
+	for _, auth := range []string{"Bearer forged", "Bearer tok."} {
+		r := httptest.NewRequest(http.MethodGet, RoutePrefix+PathMyQuestions+"?code="+e.code, nil)
+		r.Header.Set("Authorization", auth)
+		w := httptest.NewRecorder()
+		e.api.ServeHTTP(w, r)
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: %d %s", auth, w.Code, w.Body)
+		}
+	}
+}
+
+// Every command repeated answers the same body: the staff steps, the vote,
+// the submit and End by their state, within the same second; the withdrawal
+// after a second (its limiter token names the call).
+func TestReplays(t *testing.T) {
+	e := newEnv(t)
+	q1 := e.approved("a1")
+	q2 := e.submit(uidViewerB, "b1", "Second?")
+	q3 := e.submit(uidViewerA, "a2", "Third?")
+	e.clock.t = e.clock.t.Add(6 * time.Second)
+	submit := `{"code":"` + e.code + `","requestID":"b2","text":"Fourth?","displayName":"Viewer B"}`
+	steps := []struct{ path, uid, body string }{
+		{PathSubmitQuestion, uidViewerB, submit},
+		{PathApproveQuestion, uidModerator, e.questionBody(q1)},
+		{PathVote, uidViewerB, `{"code":"` + e.code + `","questionID":"` + q1 + `","requestID":"v"}`},
+		{PathRejectQuestion, uidModerator, e.questionBody(q2)},
+		{PathPresentQuestion, uidHost, e.questionBody(q1)},
+		{PathFinishQuestion, uidHost, e.questionBody(q1)},
+		{PathHideQuestion, uidModerator, e.questionBody(q1)},
+		{PathSetSubmissions, uidHost, `{"code":"` + e.code + `","submissions":"paused"}`},
+	}
+	for _, s := range steps {
+		first := e.must(http.MethodPost, s.path, s.uid, s.body)
+		e.noTick = true
+		again := e.must(http.MethodPost, s.path, s.uid, s.body)
+		e.noTick = false
+		if !bytes.Equal(first.Body.Bytes(), again.Body.Bytes()) {
+			t.Fatalf("%s: %s then %s", s.path, first.Body, again.Body)
+		}
+	}
+	first := e.must(http.MethodPost, PathWithdrawQuestion, uidViewerA, e.questionBody(q3))
+	e.noTick = true
+	if w := e.do(http.MethodPost, PathWithdrawQuestion, uidViewerA, e.questionBody(q3)); w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "1" {
+		t.Fatalf("a withdrawal repeated in the second: %d %s", w.Code, w.Body)
+	}
+	e.noTick = false
+	if again := e.must(http.MethodPost, PathWithdrawQuestion, uidViewerA, e.questionBody(q3)); !bytes.Equal(first.Body.Bytes(), again.Body.Bytes()) {
+		t.Fatalf("withdraw: %s then %s", first.Body, again.Body)
+	}
+	e.goLive()
+	end := `{"code":"` + e.code + `"}`
+	first = e.must(http.MethodPost, PathEndShow, uidHost, end)
+	e.noTick = true
+	if again := e.must(http.MethodPost, PathEndShow, uidHost, end); !bytes.Equal(first.Body.Bytes(), again.Body.Bytes()) {
+		t.Fatalf("end: %s then %s", first.Body, again.Body)
+	}
+	// After the count, End answers "ended".
+	e.clock.t = e.clock.t.Add(time.Minute)
+	e.must(http.MethodGet, e.path(PathLive), "", "") // starts the count in the background
+	if err := e.api.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if w := e.must(http.MethodPost, PathEndShow, uidHost, end); jsonField(t, w.Body.Bytes(), "state") != dbo4askstage.StampEnded {
+		t.Fatalf("end after the count: %s", w.Body)
+	}
+}
+
+func TestBodies(t *testing.T) {
+	e := newEnv(t)
+	q := e.approved("a1")
+	cases := []struct {
+		name, path, body string
+		status           int
+		code             string
+	}{
+		{"unknown field", PathVote, `{"code":"` + e.code + `","questionID":"` + q + `","as":"x"}`, 400, "bad_request"},
+		{"two objects", PathVote, `{"code":"` + e.code + `"} {}`, 400, "bad_request"},
+		{"trailing data", PathVote, `{"code":"` + e.code + `"}x`, 400, "bad_request"},
+		{"malformed", PathVote, `{"code":`, 400, "bad_request"},
+		{"empty", PathVote, ``, 400, "bad_request"},
+		{"null", PathVote, `null`, 400, "bad_request"},
+		{"wrong type", PathVote, `{"code":7}`, 400, "bad_request"},
+		{"trailing space is fine", PathSetSubmissions, `{"code":"` + e.code + `","submissions":"open"}` + " \n", 200, ""},
+		{"over the cap", PathVote, `{"code":"` + strings.Repeat("x", MaxBodyBytes) + `"}`, 413, "body_too_large"},
+		{"a long vote request ID", PathVote, `{"code":"` + e.code + `","questionID":"` + q + `","requestID":"` + strings.Repeat("r", 129) + `"}`, 400, "bad_request"},
+		{"a long command request ID", PathHideQuestion, `{"code":"` + e.code + `","questionID":"` + q + `","requestID":"` + strings.Repeat("r", 129) + `"}`, 400, "bad_request"},
+		{"a long submissions request ID", PathSetSubmissions, `{"code":"` + e.code + `","submissions":"open","requestID":"` + strings.Repeat("r", 129) + `"}`, 400, "bad_request"},
+		{"a long End request ID", PathEndShow, `{"code":"` + e.code + `","requestID":"` + strings.Repeat("r", 129) + `"}`, 400, "bad_request"},
+		{"unknown submissions", PathSetSubmissions, `{"code":"` + e.code + `","submissions":"later"}`, 400, "bad_request"},
+		{"a question too long", PathSubmitQuestion, `{"code":"` + e.code + `","requestID":"r","text":"` + strings.Repeat("é", 301) + `","displayName":"V"}`, 400, "bad_request"},
+		{"End before live", PathEndShow, `{"code":"` + e.code + `"}`, 409, "show_not_started"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w := e.do(http.MethodPost, c.path, uidOwner, c.body)
+			if w.Code != c.status || (c.code != "" && !strings.Contains(w.Body.String(), `"code":"`+c.code+`"`)) {
+				t.Fatalf("%d %s", w.Code, w.Body)
+			}
+		})
+	}
+	// A body without a length is capped while it is read.
+	r := httptest.NewRequest(http.MethodPost, RoutePrefix+PathVote, strings.NewReader(`{"code":"`+strings.Repeat("x", MaxBodyBytes)+`"}`))
+	r.ContentLength = -1
+	r.Header.Set("Authorization", "Bearer "+token(uidOwner))
+	w := httptest.NewRecorder()
+	e.api.ServeHTTP(w, r)
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("chunked over the cap: %d %s", w.Code, w.Body)
+	}
+	// The largest valid question fits: 300 four-byte characters as escapes,
+	// a 40-character name the same way.
+	e.clock.t = e.clock.t.Add(time.Second)
+	text := strings.Repeat(`\ud83d\ude00`, 300)
+	name := strings.Repeat(`\ud83d\ude00`, 40)
+	w = e.do(http.MethodPost, PathSubmitQuestion, uidViewerB, `{"code":"`+e.code+`","requestID":"`+strings.Repeat("r", 128)+`","text":"`+text+`","displayName":"`+name+`"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("the largest question: %d %s", w.Code, w.Body)
+	}
+	// my_questions needs its code.
+	if w := e.do(http.MethodGet, PathMyQuestions, uidViewerB, ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("my_questions without a code: %d", w.Code)
+	}
+}
+
+func TestMethodsAndPaths(t *testing.T) {
+	e := newEnv(t)
+	gets := []string{e.path(PathLive), e.path("board/{code}/list/0"), e.path("board/{code}/page/0/0"), PathMyQuestions, e.path(PathHostBoard)}
+	posts := []string{PathSubmitQuestion, PathVote, PathWithdrawQuestion, PathApproveQuestion, PathRejectQuestion, PathHideQuestion,
+		PathPresentQuestion, PathFinishQuestion, PathSetSubmissions, PathEndShow}
+	for _, p := range gets {
+		for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodHead} {
+			if w := e.do(m, p, uidOwner, "{}"); w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != http.MethodGet {
+				t.Fatalf("%s %s: %d %v", m, p, w.Code, w.Header())
+			}
+		}
+	}
+	for _, p := range posts {
+		if w := e.do(http.MethodGet, p, uidOwner, ""); w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != http.MethodPost {
+			t.Fatalf("GET %s: %d %v", p, w.Code, w.Header())
+		}
+	}
+	for _, p := range []string{"", "board", "board/" + e.code, "board/" + e.code + "/live/", "board/" + e.code + "/list", "nope",
+		"board/" + e.code + "/list/01", "board/" + e.code + "/list/-1", "board/" + e.code + "/list/abc", "board/" + e.code + "/list/1234567890",
+		"board/" + e.code + "/page/01/0", "board/" + e.code + "/page/x/0", "board/" + e.code + "/page/0/x"} {
+		w := e.do(http.MethodGet, p, "", "")
+		if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), `"not_found"`) || w.Header().Get("CDN-Cache-Control") != "" {
+			t.Fatalf("GET %q: %d %s %v", p, w.Code, w.Body, w.Header())
+		}
+	}
+}
+
+// Unknown, malformed and retired codes answer the same bytes on every public
+// route, and per-user routes the same refusal without the 60 s copy.
+func TestNotFoundIsTheSameForEveryUnknownCode(t *testing.T) {
+	e := newEnv(t)
+	retired := e.code
+	if err := e.db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return slugs.Release(ctx, tx, slugs.Namespace{ExtensionID: const4askstage.ExtensionID, Kind: const4askstage.ShowSlugKind}, retired)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var want string
+	for _, code := range []string{"zzzzzz", "ab", "ZZZZZZ", retired} {
+		for _, p := range []string{"board/" + code + "/live", "board/" + code + "/list/0", "board/" + code + "/page/0/0"} {
+			got := string(goldenOf(e.do(http.MethodGet, p, "", "")))
+			if want == "" {
+				want = got
+			}
+			if got != want || !strings.Contains(got, `"status": 404`) || !strings.Contains(got, "max-age=60") {
+				t.Fatalf("%s:\n%s\nwant\n%s", p, got, want)
+			}
+		}
+		w := e.do(http.MethodGet, PathMyQuestions+"?code="+code, uidViewerA, "")
+		if w.Code != http.StatusNotFound || w.Header().Get("Cache-Control") != "private, no-store" || w.Header().Get("CDN-Cache-Control") != "" {
+			t.Fatalf("my_questions %s: %d %v", code, w.Code, w.Header())
+		}
+	}
+}
+
+func TestLiveCacheAndTag(t *testing.T) {
+	at := time.Date(2026, 11, 20, 18, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		state string
+		start time.Time
+		want  int
+	}{
+		{dbo4askstage.StampLive, time.Time{}, 5},
+		{dbo4askstage.StampEnding, time.Time{}, 5},
+		{dbo4askstage.StampScheduled, time.Time{}, 300},
+		{dbo4askstage.StampScheduled, at.Add(time.Hour + time.Second), 300},
+		{dbo4askstage.StampScheduled, at.Add(time.Hour), 60},
+		{dbo4askstage.StampScheduled, at.Add(-time.Hour), 60},
+		{dbo4askstage.StampEnded, time.Time{}, 300},
+		{dbo4askstage.StampCancelled, time.Time{}, 300},
+	} {
+		a := &facade4askstage.LiveAnswer{State: c.state, AsOf: at, Header: facade4askstage.LiveHeader{Start: c.start}}
+		if got := liveSeconds(a); got != c.want {
+			t.Errorf("%s, start %v: %d, want %d", c.state, c.start, got, c.want)
+		}
+	}
+	// The tag leaves asOf out: two builds of the same content share it, a
+	// change of content changes it, and asOf goes in its own header.
+	e := newEnv(t)
+	w1 := e.must(http.MethodGet, e.path(PathLive), "", "")
+	w2 := e.must(http.MethodGet, e.path(PathLive), "", "")
+	if w1.Header().Get("ETag") != w2.Header().Get("ETag") || w1.Header().Get(AsOfHeader) == w2.Header().Get(AsOfHeader) ||
+		jsonField(t, w2.Body.Bytes(), "asOf") != strings.TrimSuffix(w2.Header().Get(AsOfHeader), "") {
+		t.Fatalf("tags %v / %v", w1.Header(), w2.Header())
+	}
+	e.approved("a1")
+	if w3 := e.must(http.MethodGet, e.path(PathLive), "", ""); w3.Header().Get("ETag") == w1.Header().Get("ETag") {
+		t.Fatal("a change of content kept the tag")
+	}
+}
+
+func TestErrorTable(t *testing.T) {
+	cases := []struct {
+		err        error
+		status     int
+		code       string
+		retryAfter string
+	}{
+		{facade4askstage.ErrUnauthenticated, 401, "unauthenticated", ""},
+		{fmt.Errorf("%w: x", facade.ErrUnauthorized), 401, "unauthenticated", ""},
+		{facade4askstage.ErrForbidden, 403, "forbidden", ""},
+		{facade4askstage.ErrShowNotFound, 404, "show_not_found", ""},
+		{facade4askstage.ErrHappeningNotFound, 404, "show_not_found", ""},
+		{facade4askstage.ErrQuestionNotFound, 404, "question_not_found", ""},
+		{errNoRoute, 404, "not_found", ""},
+		{errors.Join(facade4askstage.ErrBadRequest, errors.New("spaceID x")), 400, "bad_request", ""},
+		{errBadBody, 400, "bad_request", ""},
+		{errBodyTooLarge, 413, "body_too_large", ""},
+		{facade4askstage.ErrTooFast, 429, "too_fast", "1"},
+		{errors.Join(facade4askstage.ErrTryAgain, errors.New("read")), 503, "try_again", "2"},
+		{facade4askstage.ErrNoFreeCode, 503, "try_again", "2"},
+		{context.Canceled, 503, "try_again", "2"},
+		{fmt.Errorf("tx: %w", context.DeadlineExceeded), 503, "try_again", "2"},
+		{facade4askstage.ErrShowEnded, 409, "show_ended", ""},
+		{facade4askstage.ErrShowNotStarted, 409, "show_not_started", ""},
+		{facade4askstage.ErrSubmissionsClosed, 409, "submissions_closed", ""},
+		{facade4askstage.ErrTooManyWaiting, 409, "too_many_waiting", ""},
+		{facade4askstage.ErrListFull, 409, "list_full", ""},
+		{facade4askstage.ErrNotVotable, 409, "not_votable", ""},
+		{facade4askstage.ErrCountNotDue, 409, "count_not_due", ""},
+		{fmt.Errorf("%w: the question on air, q_1, is approved", facade4askstage.ErrInvalidState), 409, "invalid_state", ""},
+		{facade4askstage.ErrOnlyApprovedHidden, 409, "invalid_state", ""},
+		{facade4askstage.ErrAnotherOnAir, 409, "invalid_state", ""},
+		{errNoVerifier, 503, "unavailable", ""},
+		{errShutDown, 503, "unavailable", ""},
+		{methodNotAllowed{allow: "GET"}, 405, "method_not_allowed", ""},
+		{errors.New("firestore: deadline at spaces/" + string(spaceID)), 503, "unavailable", ""},
+	}
+	for _, c := range cases {
+		w := httptest.NewRecorder()
+		writeError(w, httptest.NewRequest(http.MethodGet, "/", nil), c.err, perUser)
+		if w.Code != c.status || jsonField(t, w.Body.Bytes(), "error") != fmt.Sprint(map[string]any{"code": c.code, "message": classify(c.err).Message}) ||
+			w.Header().Get("Retry-After") != c.retryAfter {
+			t.Errorf("%v: %d %s %q", c.err, w.Code, w.Body, w.Header().Get("Retry-After"))
+		}
+		if strings.Contains(w.Body.String(), "spaces/") || strings.Contains(w.Body.String(), "askstage:") {
+			t.Errorf("%v: the facade's text reached the body: %s", c.err, w.Body)
+		}
+	}
+	if (methodNotAllowed{}).Error() == "" {
+		t.Error("the method refusal has no text for the log")
+	}
+	// Every exported facade error is in the table (none falls to "unavailable").
+	for _, err := range []error{facade4askstage.ErrBadRequest, facade4askstage.ErrUnauthenticated, facade4askstage.ErrForbidden,
+		facade4askstage.ErrTooFast, facade4askstage.ErrTryAgain, facade4askstage.ErrShowNotFound, facade4askstage.ErrHappeningNotFound,
+		facade4askstage.ErrQuestionNotFound, facade4askstage.ErrShowEnded, facade4askstage.ErrSubmissionsClosed, facade4askstage.ErrTooManyWaiting,
+		facade4askstage.ErrListFull, facade4askstage.ErrNotVotable, facade4askstage.ErrInvalidState, facade4askstage.ErrOnlyApprovedHidden,
+		facade4askstage.ErrAnotherOnAir, facade4askstage.ErrNoFreeCode, facade4askstage.ErrCountNotDue, facade4askstage.ErrShowNotStarted} {
+		if classify(err) == unavailable {
+			t.Errorf("%v is not in the table", err)
+		}
+	}
+}
+
+// failingRoles fails every role read: the staff routes answer 503.
+type failingRoles struct{}
+
+func (failingRoles) ParticipantRoles(context.Context, coretypes.SpaceID, string, string) ([]string, error) {
+	return nil, errors.New("calendarius unavailable")
+}
+
+func TestLifecycle(t *testing.T) {
+	e := newEnv(t)
+	var registered []string
+	e.api.RegisterHttpRoutes(func(method, path string, _ http.HandlerFunc) { registered = append(registered, method+" "+path) })
+	if fmt.Sprint(registered) != "[GET /v0/askstage/*path POST /v0/askstage/*path]" {
+		t.Fatalf("registered %v", registered)
+	}
+	// A database not ready answers 503 for that request; the next one builds the facade.
+	ready := false
+	e.api = New(func(context.Context) (dal.DB, error) {
+		if !ready {
+			return nil, errors.New("not ready")
+		}
+		return e.db, nil
+	}, options(e.clock, 3))
+	w := e.do(http.MethodGet, e.path(PathLive), "", "")
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("CDN-Cache-Control") != "" {
+		t.Fatalf("not ready: %d %v", w.Code, w.Header())
+	}
+	ready = true
+	e.must(http.MethodGet, e.path(PathLive), "", "")
+	if err := e.api.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// Shut down before the first request: nothing to stop, and no facade afterwards.
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, facade4askstage.Options{Now: e.clock.now})
+	if err := e.api.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if w := e.do(http.MethodGet, e.path(PathLive), "", ""); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("after shutdown: %d", w.Code)
+	}
+	// A port that fails answers 503 "unavailable", without its text.
+	o := options(e.clock, 4)
+	o.Roles = failingRoles{}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	if w := e.do(http.MethodGet, e.path(PathHostBoard), uidHost, ""); w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "calendarius") {
+		t.Fatalf("failing port: %d %s", w.Code, w.Body)
+	}
+	// No sign-in verifier: the signed-in routes answer 503, the public ones work.
+	apicore.GetAuthTokenFromHttpRequest = nil
+	if w := e.do(http.MethodGet, PathMyQuestions+"?code="+e.code, uidViewerA, ""); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("no verifier: %d", w.Code)
+	}
+	e.must(http.MethodGet, e.path(PathLive), "", "")
+	// An origin the platform does not know is refused before anything runs.
+	r := httptest.NewRequest(http.MethodGet, RoutePrefix+e.path(PathLive), nil)
+	r.Header.Set("Origin", "https://unknown.example")
+	w = httptest.NewRecorder()
+	e.api.ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("unknown origin: %d", w.Code)
+	}
+	// The default count failure hook logs and returns.
+	logCountFailure(testShow, errors.New("x"))
+}

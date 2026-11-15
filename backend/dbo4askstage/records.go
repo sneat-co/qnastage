@@ -352,6 +352,7 @@ const (
 	FieldDecided       = "decided"
 	FieldPresentedAt   = "presentedAt"
 	FieldFinishedAt    = "finishedAt"
+	FieldSubmittedAt   = "submittedAt"
 	FieldText          = "text"
 	FieldAuthor        = "author"
 	FieldDisplayName   = "displayName"

@@ -1,0 +1,10 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "voted": true
+  }
+}

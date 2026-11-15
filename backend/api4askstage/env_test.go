@@ -1,0 +1,224 @@
+package api4askstage
+
+import (
+	"context"
+	"errors"
+	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
+	"github.com/sneat-co/sneat-go-core/apicore"
+	"github.com/sneat-co/sneat-go-core/coretypes"
+	"github.com/sneat-co/sneat-go-core/sneatauth"
+	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
+)
+
+// Distinctive IDs, so a scan of every response can find any that leaks.
+const (
+	spaceID     = coretypes.SpaceID("spacezulu7q")
+	happeningID = "hpXr7Kq"
+)
+
+var testShow = dal4askstage.ShowRef{SpaceID: spaceID, HappeningID: happeningID}
+
+// Identities of the auth matrix, by user ID. Labels are neutral.
+const (
+	uidOutsider  = "uid-outsider-k2"
+	uidMember    = "uid-member-m4"
+	uidModerator = "uid-moderator-p6"
+	uidHost      = "uid-host-r8"
+	uidOwner     = "uid-owner-t1"
+	uidViewerA   = "uid-viewer-a3"
+	uidViewerB   = "uid-viewer-b5"
+)
+
+var allUserIDs = []string{uidOutsider, uidMember, uidModerator, uidHost, uidOwner, uidViewerA, uidViewerB}
+
+// token is the bearer token the fake verifier maps to uid.
+func token(uid string) string { return "tok." + uid }
+
+type clock struct{ t time.Time }
+
+func (c *clock) now() time.Time { return c.t }
+func (c *clock) tick()          { c.t = c.t.Add(1100 * time.Millisecond) }
+
+type participantRoles map[string][]string
+
+func (r participantRoles) ParticipantRoles(_ context.Context, s coretypes.SpaceID, h, uid string) ([]string, error) {
+	if s != spaceID || h != happeningID {
+		return nil, nil
+	}
+	return r[uid], nil
+}
+
+type spaceRoles map[string][]string
+
+func (r spaceRoles) SpaceRoles(_ context.Context, uid string, s coretypes.SpaceID) ([]string, error) {
+	if s != spaceID {
+		return nil, nil
+	}
+	return r[uid], nil
+}
+
+type happenings struct{ start time.Time }
+
+func (h happenings) HappeningBrief(context.Context, coretypes.SpaceID, string) (*calendariusmodels.HappeningBrief, error) {
+	return &calendariusmodels.HappeningBrief{ID: happeningID, Title: "Studio questions", Start: h.start}, nil
+}
+
+type env struct {
+	t     *testing.T
+	db    dal.DB
+	clock *clock
+	api   *API
+	code  string
+	stamp string
+	// noTick sends the next requests without moving the clock (a replay
+	// within the second).
+	noTick bool
+}
+
+var start = time.Date(2026, 11, 20, 18, 0, 0, 0, time.UTC)
+
+func options(c *clock, seed uint64) facade4askstage.Options {
+	var key [32]byte
+	key[0] = byte(seed)
+	return facade4askstage.Options{
+		Now:        c.now,
+		Random:     rand.NewChaCha8(key),
+		Roles:      participantRoles{uidModerator: {facade4askstage.ParticipantRoleModerator}, uidHost: {facade4askstage.ParticipantRoleHost}},
+		Happenings: happenings{start: start.Add(2 * time.Hour)},
+		SpaceRoles: spaceRoles{uidOwner: {facade4askstage.SpaceRoleOwner}, uidModerator: {facade4askstage.SpaceRoleContributor}, uidMember: {facade4askstage.SpaceRoleContributor}},
+	}
+}
+
+// newEnv makes a database with one scheduled show (10 tallies, listen mode),
+// created by its Space owner, and the API over it. The clock, the random
+// bytes and so the code, the stamp ID and every question ID are fixed.
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	useFakeVerifier(t)
+	e := &env{t: t, db: sneatcoretesting.NewMemoryDB(), clock: &clock{t: start}}
+	seed := facade4askstage.NewFacade(e.db, options(e.clock, 1))
+	show, err := seed.CreateShow(context.Background(),
+		facade4askstage.Caller{UserID: uidOwner, SpaceID: spaceID, SpaceRoles: []string{facade4askstage.SpaceRoleOwner}},
+		facade4askstage.CreateShowRequest{Show: testShow, Counters: 10, CallerSeconds: 120})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.code, e.stamp = show.Code, show.StampID
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, options(e.clock, 2))
+	return e
+}
+
+// useFakeVerifier stands in for the host's token verifier: a known bearer
+// token is its user, a missing one is anonymous, any other is refused.
+func useFakeVerifier(t *testing.T) {
+	t.Helper()
+	before := apicore.GetAuthTokenFromHttpRequest
+	t.Cleanup(func() { apicore.GetAuthTokenFromHttpRequest = before })
+	apicore.GetAuthTokenFromHttpRequest = func(r *http.Request, required bool) (*sneatauth.Token, error) {
+		h := r.Header.Get("Authorization")
+		if h == "" {
+			if required {
+				return nil, errors.New("no token")
+			}
+			return nil, nil
+		}
+		uid, ok := strings.CutPrefix(strings.TrimPrefix(h, "Bearer "), "tok.")
+		if !ok {
+			return nil, errors.New("invalid token")
+		}
+		return &sneatauth.Token{UID: uid}, nil
+	}
+}
+
+// do sends one request as uid ("" for anonymous). The clock moves past the
+// one-a-second limit first, unless noTick is set.
+func (e *env) do(method, path, uid, body string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	if !e.noTick {
+		e.clock.tick()
+	}
+	var r *http.Request
+	if body == "" {
+		r = httptest.NewRequest(method, RoutePrefix+path, nil)
+	} else {
+		r = httptest.NewRequest(method, RoutePrefix+path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if uid != "" {
+		r.Header.Set("Authorization", "Bearer "+token(uid))
+	}
+	w := httptest.NewRecorder()
+	e.api.ServeHTTP(w, r)
+	return w
+}
+
+// must sends a request that must answer 200.
+func (e *env) must(method, path, uid, body string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	w := e.do(method, path, uid, body)
+	if w.Code != http.StatusOK {
+		e.t.Fatalf("%s %s as %q: %d %s", method, path, uid, w.Code, w.Body)
+	}
+	return w
+}
+
+func (e *env) path(p string) string { return strings.ReplaceAll(p, "{code}", e.code) }
+
+// update writes fields of a stored record directly, for states no built step
+// reaches (going live is not designed, U9).
+func (e *env) update(key *record.Key, updates ...update.Update) {
+	e.t.Helper()
+	if err := e.db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Update(ctx, key, updates)
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// goLive sets the show and its stamp live.
+func (e *env) goLive() {
+	e.t.Helper()
+	e.update(dal4askstage.NewShowKey(testShow), update.ByFieldName(dbo4askstage.FieldState, dbo4askstage.ShowStateLive))
+	e.update(dal4askstage.NewStampKey(e.stamp), update.ByFieldName(dbo4askstage.FieldState, dbo4askstage.StampLive))
+}
+
+// submit asks a question as uid and returns its ID.
+func (e *env) submit(uid, requestID, text string) string {
+	e.t.Helper()
+	w := e.must(http.MethodPost, PathSubmitQuestion, uid, `{"code":"`+e.code+`","requestID":"`+requestID+`","text":"`+text+`","displayName":"Viewer `+requestID+`"}`)
+	return jsonField(e.t, w.Body.Bytes(), "id")
+}
+
+// command runs a question command as uid and returns the status.
+func (e *env) command(path, uid, q string) string {
+	e.t.Helper()
+	w := e.must(http.MethodPost, path, uid, e.questionBody(q))
+	return jsonField(e.t, w.Body.Bytes(), "status")
+}
+
+func (e *env) questionBody(q string) string {
+	return `{"code":"` + e.code + `","questionID":"` + q + `","requestID":"rq-1"}`
+}
+
+// approved submits and approves a question as viewer A.
+func (e *env) approved(requestID string) string {
+	e.t.Helper()
+	q := e.submit(uidViewerA, requestID, "Question "+requestID+"?")
+	if s := e.command(PathApproveQuestion, uidModerator, q); s != dbo4askstage.QuestionApproved {
+		e.t.Fatalf("approve: %s", s)
+	}
+	return q
+}

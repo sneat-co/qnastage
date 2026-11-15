@@ -1,0 +1,15 @@
+{
+  "status": 200,
+  "headers": {
+    "CDN-Cache-Control": "public, max-age=60",
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "v": 100,
+    "removedAt": 0,
+    "pageChangedAt": {
+      "0": 100
+    }
+  }
+}

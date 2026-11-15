@@ -1,0 +1,14 @@
+{
+  "status": 429,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Retry-After": "1"
+  },
+  "body": {
+    "error": {
+      "code": "too_fast",
+      "message": "One action a second; try again."
+    }
+  }
+}

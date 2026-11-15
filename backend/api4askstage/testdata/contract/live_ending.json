@@ -1,0 +1,28 @@
+{
+  "status": 200,
+  "headers": {
+    "CDN-Cache-Control": "public, max-age=5",
+    "Cache-Control": "public, max-age=0",
+    "Content-Type": "application/json",
+    "ETag": "\"46a2e8607d050ec124e9ed2452ada080\"",
+    "X-Askstage-As-Of": "2026-11-20T18:00:33.6Z"
+  },
+  "body": {
+    "v": 7,
+    "removedAt": 5,
+    "header": {
+      "title": "Studio questions",
+      "start": "2026-11-20T20:00:00Z",
+      "code": "xjgcx2"
+    },
+    "state": "ending",
+    "submissions": "closed",
+    "mode": "listen",
+    "stampID": "st_lRmyFreIO9XhCkbxgqo7",
+    "counts": {
+      "q_VqmjO3vi33geUwA08c": 1
+    },
+    "asOf": "2026-11-20T18:00:33.6Z",
+    "pollSeconds": 5
+  }
+}

@@ -152,12 +152,12 @@ func TestByCode_Refusals(t *testing.T) {
 	show := e.createShow()
 	_, err := e.f.SubmitQuestionByCode(ctx, Caller{}, SubmitByCodeRequest{Code: show.Code, RequestID: "r", Text: "T?", DisplayName: "V"})
 	wantErr(t, err, ErrUnauthenticated)
-	_, err = e.f.VoteByCode(ctx, Caller{}, VoteByCodeRequest{Code: show.Code, QuestionID: "q_x"})
+	_, err = e.f.VoteByCode(ctx, Caller{}, VoteByCodeRequest{Code: show.Code, QuestionID: "q_" + strings.Repeat("A", 18)})
 	wantErr(t, err, ErrUnauthenticated)
 	for _, code := range []string{"", "zzzzzz"} {
 		_, err = e.f.SubmitQuestionByCode(ctx, viewer1, SubmitByCodeRequest{Code: code, RequestID: "r", Text: "T?", DisplayName: "V"})
 		wantErr(t, err, ErrShowNotFound)
-		_, err = e.f.VoteByCode(ctx, viewer1, VoteByCodeRequest{Code: code, QuestionID: "q_x"})
+		_, err = e.f.VoteByCode(ctx, viewer1, VoteByCodeRequest{Code: code, QuestionID: "q_" + strings.Repeat("A", 18)})
 		wantErr(t, err, ErrShowNotFound)
 	}
 	// A retired code the instance does not remember is not found.

@@ -1,0 +1,13 @@
+{
+  "status": 413,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "error": {
+      "code": "body_too_large",
+      "message": "The request is too large."
+    }
+  }
+}
