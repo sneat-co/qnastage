@@ -57,3 +57,5 @@ last_checked: '2026-11-15'
 
 ## Why they fit
 A numbered AMA series (#52) is the clearest recurring AMA format found; sells lessons, so growth matters; JST covers APAC.
+
+_Refreshed 2026-11-15 (run 2): X follower count re-read, unchanged._

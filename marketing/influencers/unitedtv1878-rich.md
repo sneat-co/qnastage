@@ -48,3 +48,5 @@ last_checked: '2026-11-15'
 
 ## Why they fit
 Daily Man Utd channel already running call-in shows by pasting a StreamYard link; small and growing. Europe time zone.
+
+_Refreshed 2026-11-15 (run 2): X follower count re-read, unchanged._

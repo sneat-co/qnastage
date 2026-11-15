@@ -2,7 +2,7 @@
 id: unanswered-after-ama
 theme: Questions left unanswered after AMAs and lives
 severity: 3
-frequency: 6
+frequency: 7
 platforms:
 - X
 - X / YouTube live
@@ -46,13 +46,19 @@ posts:
   platform: X / YouTube live
   severity: 2
   gist: '"You never answered my question during this stream... I asked you multiple times."'
+- url: https://x.com/digigibe/status/2121756203885764961
+  author: '@digigibe'
+  date: '2026-11-15'
+  platform: X
+  severity: 2
+  gist: 'Portuguese: viewer says the host of a live Q&A deliberately ignored the many comments asking about one topic ("IGNORAR de PROPÓSITO os comentários"); trust lost when popular questions are skipped.'
 ---
 
 # Questions left unanswered after AMAs and lives
 
 Viewers chase hosts afterwards because their AMA/live question was never answered or the session ended first.
 
-**Posts found:** 6 · **Theme severity:** 3/5
+**Posts found:** 7 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -62,3 +68,4 @@ Viewers chase hosts afterwards because their AMA/live question was never answere
 | 2026-07-31 | X Spaces | @Im_Nobod_yyyy | 2 | "Great space but you never answered my question." | [post](https://x.com/Im_Nobod_yyyy/status/2083266641165771080) |
 | 2026-09-12 | X | @DAMN_Adaobi | 2 | "You never answered my question from when you went live." | [post](https://x.com/DAMN_Adaobi/status/2098584775145766957) |
 | 2026-09-25 | X / YouTube live | @attackdog166816 | 2 | "You never answered my question during this stream... I asked you multiple times." | [post](https://x.com/attackdog166816/status/2103577613822251093) |
+| 2026-11-15 | X | @digigibe | 2 | Portuguese: viewer says the host of a live Q&A deliberately ignored the many comments asking about one topic ("IGNORAR de PROPÓSITO os comentários"); trust lost when popular questions are skipped. | [post](https://x.com/digigibe/status/2121756203885764961) |

@@ -8,6 +8,7 @@ overlap: medium
 stronger_than_askstage:
 - Multistreaming to many platforms
 - Attendee call-in via webinar add-on
+- Full chat history across platforms since 2026-11-09 (weakens 'questions lost in chat' a little, but still no question queue or upvotes)
 weaker_than_askstage:
 - Guest cap 5 free / 9 paid
 - Audience call-in requires the webinar add-on
@@ -16,6 +17,7 @@ verdict: Adjacent studio. Overlaps on guests and add-on call-ins, not on audienc
 sources:
 - https://restream.io/pricing?rf=https%3A%2F%2Frestream.io%2Fplans%2Fpricing
 - https://support.restream.io/en/articles/8540529-how-to-invite-guests-in-studio
+- https://restream.io/learn/whats-new/
 first_seen: '2026-11-15'
 last_checked: '2026-11-15'
 ---
@@ -43,3 +45,8 @@ Adjacent studio. Overlaps on guests and add-on call-ins, not on audience-driven 
 ## Sources
 - https://restream.io/pricing?rf=https%3A%2F%2Frestream.io%2Fplans%2Fpricing
 - https://support.restream.io/en/articles/8540529-how-to-invite-guests-in-studio
+
+## Updates
+- 2026-11-09: full live-chat history (every message even if chat was opened late or thousands arrived) plus YouTube/X/Kick alerts in chat
+- 2026-11-03: Instagram Live connection with Instagram comments in the unified chat
+Source: https://restream.io/learn/whats-new/
