@@ -41,6 +41,18 @@ describe('N2: refusals are translated by code', () => {
     }
   });
 
+  it('limit_reached says which limit', () => {
+    const lim = (limit?: string) =>
+      errorText(
+        httpError(409, { error: { code: 'limit_reached', limit } }),
+        'F',
+      );
+    expect(lim('notStarted')).toContain('20 shows not yet started');
+    expect(lim('perDay')).toContain('50 shows today');
+    expect(lim('other')).toContain('reached its limit');
+    expect(lim()).toContain('reached its limit');
+  });
+
   it('reads err.error.error.code, not err.error.message', () => {
     const tooMany = httpError(409, {
       error: { code: 'too_many_waiting', message: 'server text' },

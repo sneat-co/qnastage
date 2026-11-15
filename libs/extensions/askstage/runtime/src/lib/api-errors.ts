@@ -30,6 +30,7 @@ export type AskstageErrorCode =
   | 'count_not_due'
   | 'stale'
   | 'invalid_state'
+  | 'limit_reached'
   | 'unavailable';
 
 const ERROR_TEXT: Record<AskstageErrorCode, string> = {
@@ -54,7 +55,15 @@ const ERROR_TEXT: Record<AskstageErrorCode, string> = {
   stale: 'The show changed. Check it and try again.',
   invalid_state:
     'This is not possible right now. The show or the question has moved on.',
+  limit_reached: 'This space has reached its limit of shows.',
   unavailable: 'AskStage is not available right now. Try again later.',
+};
+
+/** create_show's limit_reached names its limit (`error.limit`, slice 5 goldens error_limit_*.json). */
+const LIMIT_TEXT: Record<string, string> = {
+  notStarted:
+    'This space already has 20 shows not yet started. Delete a plan, or wait until one starts.',
+  perDay: 'This space created 50 shows today (UTC). Try again tomorrow.',
 };
 
 /** The machine code of an AskStage refusal: `err.error.error.code`, if it is one we know. */
@@ -69,6 +78,12 @@ export function errorCode(err: unknown): AskstageErrorCode | undefined {
 /** The page's text for a refusal, or `fallback` when the outcome is unknown. */
 export function errorText(err: unknown, fallback: string): string {
   const code = errorCode(err);
+  if (code === 'limit_reached') {
+    const limit = (err as { error?: { error?: { limit?: unknown } } })?.error
+      ?.error?.limit;
+    if (typeof limit === 'string' && LIMIT_TEXT[limit])
+      return LIMIT_TEXT[limit];
+  }
   return code ? ERROR_TEXT[code] : fallback;
 }
 
