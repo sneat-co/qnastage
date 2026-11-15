@@ -74,7 +74,7 @@ func TestCreateShow_APlanAndItsCodeOnly(t *testing.T) {
 		t.Fatalf("CreateShow: %v, %v", err, created)
 	}
 	want := PlannedShow{ID: testShow.ShowID, SpaceID: testShow.SpaceID, State: "planning", Code: p.Code,
-		Title: "Studio Q&A", Description: "We talk about home studios.", CreatedBy: organiser.UserID, CreatedAt: e.clock.now()}
+		Title: "Studio Q&A", Description: "We talk about home studios.", Level: ShowLevel{Kind: "text"}, CreatedBy: organiser.UserID, CreatedAt: e.clock.now()}
 	if *p != want || !validCode(p.Code) {
 		t.Fatalf("planned = %+v", p)
 	}
@@ -83,10 +83,15 @@ func TestCreateShow_APlanAndItsCodeOnly(t *testing.T) {
 		*s.Channel != *req.Channel || s.Settings != (dbo4askstage.ShowSettings{Visibility: "unlisted", CallerSeconds: 120, Counters: 10}) {
 		t.Fatalf("stored show = %+v", s)
 	}
+	// The level is text, stored as its kind only (Sheet 1c, A), and the show
+	// is not published.
+	if !strings.Contains(raw(t, e.db, dal4askstage.NewShowKey(testShow)), `"level":{"kind":"text"},`) || s.PublishedAt != nil {
+		t.Fatalf("stored level %s, publishedAt %v", raw(t, e.db, dal4askstage.NewShowKey(testShow)), s.PublishedAt)
+	}
 	// Every field of the sheet's show record is stored, null where unset.
 	rawShow := raw(t, e.db, dal4askstage.NewShowKey(testShow))
 	for _, field := range []string{"kind", "title", "description", "channel", "level", "terms", "settings", "state", "outcome", "charge", "refund", "moves",
-		"room", "stream", "callInsAired", "code", "stampID", "sweepAt", "happeningCheckedAt", "usage", "endedAt", "createdBy", "createdAt"} {
+		"room", "stream", "callInsAired", "code", "stampID", "sweepAt", "happeningCheckedAt", "usage", "endedAt", "createdBy", "createdAt", "publishedAt"} {
 		if !strings.Contains(rawShow, `"`+field+`":`) {
 			t.Errorf("show record has no %q: %s", field, rawShow)
 		}
@@ -128,7 +133,7 @@ func TestCreateShow_ARepeatReturnsTheFirstShowAndWritesNothing(t *testing.T) {
 	before := e.snapshot()
 	// The same request ID with other content, within the same second.
 	other := createReq(testRequestID)
-	other.Title, other.Counters = "Another title", 200
+	other.Title, other.Counters, other.Level = "Another title", new(200), new("video")
 	again, created, err := e.f.CreateShow(ctx, organiser, other)
 	if err != nil || created || *again != *first {
 		t.Fatalf("repeat = %+v, %v, created %v", again, err, created)
@@ -139,7 +144,7 @@ func TestCreateShow_ARepeatReturnsTheFirstShowAndWritesNothing(t *testing.T) {
 	// Content a new show would refuse is not checked on a repeat ("different
 	// content returns the first show"); the request ID still is.
 	refusable := createReq(testRequestID)
-	refusable.Title, refusable.Description, refusable.Counters, refusable.CallerSeconds, refusable.Visibility = "", strings.Repeat("x", 5001), 5, 0, "public"
+	refusable.Title, refusable.Description, refusable.Counters, refusable.CallerSeconds, refusable.Visibility, refusable.Level = "", strings.Repeat("x", 5001), new(5), 0, "public", new("audio")
 	again, created, err = e.f.CreateShow(ctx, organiser, refusable)
 	if err != nil || created || *again != *first {
 		t.Fatalf("repeat with refusable content = %+v, %v, created %v", again, err, created)
@@ -156,9 +161,7 @@ func TestCreateShow_ARepeatReturnsTheFirstShowAndWritesNothing(t *testing.T) {
 		t.Fatalf("admin's show = %+v, %v", third, err)
 	}
 	// A repeat answers the show in whatever state it is now.
-	if _, err := e.f.prepareForPublish(ctx, testShow); err != nil {
-		t.Fatal(err)
-	}
+	e.publishPlan(testShow)
 	again, created, err = e.f.CreateShow(ctx, organiser, other)
 	if err != nil || created || again.State != dbo4askstage.ShowStateScheduled || e.spaceRecord().ShowsCreated.Count != 2 {
 		t.Fatalf("repeat after the state changed = %+v, %v", again, err)
@@ -195,7 +198,10 @@ func TestCreateShow_Refusals(t *testing.T) {
 			r.Channel = &dbo4askstage.ShowChannel{Platform: "youtube", Handle: long(101)}
 		}), ErrBadRequest},
 		{"visibility", organiser, with(func(r *CreateShowRequest) { r.Visibility = "public" }), ErrBadRequest},
-		{"tallies", organiser, with(func(r *CreateShowRequest) { r.Counters = 5 }), ErrBadRequest},
+		{"tallies", organiser, with(func(r *CreateShowRequest) { r.Counters = new(5) }), ErrBadRequest},
+		{"no tallies", organiser, with(func(r *CreateShowRequest) { r.Counters = new(0) }), ErrBadRequest},
+		{"level", organiser, with(func(r *CreateShowRequest) { r.Level = new("audio") }), ErrBadRequest},
+		{"empty level", organiser, with(func(r *CreateShowRequest) { r.Level = new("") }), ErrBadRequest},
 		{"caller seconds", organiser, with(func(r *CreateShowRequest) { r.CallerSeconds = 0 }), ErrBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -212,7 +218,7 @@ func TestCreateShow_Refusals(t *testing.T) {
 		with(func(r *CreateShowRequest) { r.RequestID = long(16) }),
 		with(func(r *CreateShowRequest) { r.RequestID = strings.Repeat("é", 64) }),
 		with(func(r *CreateShowRequest) {
-			r.Title, r.Description, r.Visibility, r.Counters = long(100), long(5000), "unlisted", 200
+			r.Title, r.Description, r.Visibility, r.Counters, r.Level = long(100), long(5000), "unlisted", new(200), new("video")
 			r.Channel = &dbo4askstage.ShowChannel{Platform: long(100), Handle: long(100)}
 		}),
 	} {
@@ -267,9 +273,7 @@ func TestCreateShow_TwentyNotStarted(t *testing.T) {
 		ids = append(ids, e.plan(rid(n)).ID)
 	}
 	// Scheduled (the code's "paid") counts as not started too.
-	if _, err := e.f.prepareForPublish(ctx, dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: ids[0]}); err != nil {
-		t.Fatal(err)
-	}
+	e.publishPlan(dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: ids[0]})
 	e.clock.tick()
 	before := e.snapshot()
 	_, _, err := e.f.CreateShow(ctx, organiser, createReq(rid(20)))
@@ -420,97 +424,6 @@ func TestCreateShow_EveryStorageFault(t *testing.T) {
 	everyFault(t, func(e *env) { plan(e); e.f = e.facade(e.db); e.plan(testRequestID) }, step)
 }
 
-func TestPrepareForPublish(t *testing.T) {
-	ctx := context.Background()
-	e := newEnv(t)
-	show := e.createShow()
-	if show.State != dbo4askstage.ShowStateScheduled || len(show.StampID) != 23 || show.StampID[:3] != "st_" || show.Title != "Studio Q&A" {
-		t.Fatalf("show = %+v", show)
-	}
-	stored := readRecord[dbo4askstage.ShowDbo](t, e.db, dal4askstage.NewShowKey(testShow))
-	if stored.State != show.State || stored.StampID != show.StampID {
-		t.Fatalf("stored show = %+v", stored)
-	}
-	c := e.controls()
-	if c.Submissions != "open" || c.Voting != "open" || c.Current != nil || c.Rev != 0 || c.EndedAt != nil || c.StampID != show.StampID {
-		t.Fatalf("controls = %+v", c)
-	}
-	o := e.open()
-	if o.V != 0 || o.RemovedAt != 0 || o.Current != nil || o.NextNumber != 1 || o.Page != 0 || len(o.Entries) != 0 || o.StampID != show.StampID {
-		t.Fatalf("open = %+v", o)
-	}
-	b := e.stamp()
-	if b.V != 0 || b.RemovedAt != 0 || b.State != "scheduled" || b.Submissions != "open" || b.Current != nil || b.Mode != "listen" || !b.At.Equal(e.clock.now()) {
-		t.Fatalf("stamp = %+v", b)
-	}
-	ref, err := e.f.ResolveCode(ctx, show.Code)
-	if err != nil || ref != testShow {
-		t.Fatalf("ResolveCode = %+v, %v", ref, err)
-	}
-	// Only a planning show is prepared.
-	_, err = e.f.prepareForPublish(ctx, testShow)
-	wantErr(t, err, ErrInvalidState)
-	_, err = e.f.prepareForPublish(ctx, dal4askstage.ShowRef{SpaceID: "space1", ShowID: "sh_none"})
-	wantErr(t, err, ErrShowNotFound)
-	// The test path passes T0's refusals on.
-	_, _, err = e.f.CreateShowForTests(ctx, organiser, createReq(testRequestID))
-	wantErr(t, err, ErrShowNotFound)
-}
-
-func TestPrepareForPublish_PollModeWith200Tallies(t *testing.T) {
-	e := planEnv(t)
-	e.clock.tick()
-	req := createReq(testRequestID)
-	req.Counters = 200
-	if _, _, err := e.f.CreateShowForTests(context.Background(), organiser, req); err != nil {
-		t.Fatal(err)
-	}
-	if b := e.stamp(); b.Mode != "poll" {
-		t.Fatalf("mode = %q, want poll", b.Mode)
-	}
-}
-
-func TestPrepareForPublish_StampClashes(t *testing.T) {
-	ctx := context.Background()
-	e := planEnv(t)
-	fixed := func() *Facade {
-		return newFacade(e.db, Options{Now: e.clock.now, Random: prefixReader(repeat(0, 20), repeat(0, 20)), SpaceRoles: defaultSpaceRoles()})
-	}
-	a, b := e.plan(rid(0)), e.plan(rid(1))
-	first, err := fixed().prepareForPublish(ctx, dal4askstage.ShowRef{SpaceID: a.SpaceID, ShowID: a.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The first draw clashes, the second is free.
-	f := newFacade(e.db, Options{Now: e.clock.now, Random: prefixReader(repeat(0, 20)), SpaceRoles: defaultSpaceRoles()})
-	second, err := f.prepareForPublish(ctx, dal4askstage.ShowRef{SpaceID: b.SpaceID, ShowID: b.ID})
-	if err != nil || second.StampID == first.StampID {
-		t.Fatalf("second = %+v, %v", second, err)
-	}
-	// Every draw clashes: try again.
-	c := e.plan(rid(2))
-	f = newFacade(e.db, Options{Now: e.clock.now, Random: prefixReader(repeat(0, 20*5)), SpaceRoles: defaultSpaceRoles()})
-	_, err = f.prepareForPublish(ctx, dal4askstage.ShowRef{SpaceID: c.SpaceID, ShowID: c.ID})
-	wantErr(t, err, ErrTryAgain)
-	// A failing random source fails.
-	f = newFacade(e.db, Options{Now: e.clock.now, Random: &failingReader{}})
-	_, err = f.prepareForPublish(ctx, dal4askstage.ShowRef{SpaceID: c.SpaceID, ShowID: c.ID})
-	wantErr(t, err, errFault)
-}
-
-func TestPrepareForPublish_EveryStorageFault(t *testing.T) {
-	fixed := repeat(0, 20)
-	everyFault(t, func(e *env) {
-		e.spaceRoles = defaultSpaceRoles()
-		e.random = fixed
-		e.f = e.facade(e.db)
-		e.plan(testRequestID)
-	}, func(e *env, f *Facade) error {
-		_, err := f.prepareForPublish(context.Background(), testShow)
-		return err
-	}, dal4askstage.NewStampKey("st_00000000000000000000"))
-}
-
 func TestResolveCode(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
@@ -568,9 +481,7 @@ func TestResolveCode_RefusesAPlanAndDoesNotRememberIt(t *testing.T) {
 	if _, ok := e.f.codes.get(p.Code, e.clock.now()); ok {
 		t.Fatal("a plan's code was remembered")
 	}
-	if _, err := e.f.prepareForPublish(ctx, testShow); err != nil {
-		t.Fatal(err)
-	}
+	e.publishPlan(testShow)
 	if ref, err := e.f.ResolveCode(ctx, p.Code); err != nil || ref != testShow {
 		t.Fatalf("after planning: %+v, %v", ref, err)
 	}

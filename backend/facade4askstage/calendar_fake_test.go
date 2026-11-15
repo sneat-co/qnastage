@@ -72,7 +72,7 @@ func (c *fakeCalendar) begin(ctx context.Context, tx dal.ReadwriteTransaction, o
 	c.calls = append(c.calls, op)
 	failOn := c.failOn
 	c.mu.Unlock()
-	if tx == nil || (actor == "" && op != "cancelBySystem") || show.ShowID == "" {
+	if tx == nil || (actor == "" && op != "cancelBySystem" && op != "read") || show.ShowID == "" {
 		return nil, errors.New("fake calendar: transaction, actor and show are required")
 	}
 	if failOn == op {
@@ -187,14 +187,29 @@ func (c *fakeCalendar) CancelShowEntryBySystem(ctx context.Context, tx dal.Readw
 	return c.cancel(ctx, tx, "cancelBySystem", "", "askstage", show, reason, CancelReasonNoStart, CancelReasonPaymentReturned)
 }
 
+// ShowEntryBrief reads the entry in the step's transaction (Publish's read of
+// E): its start, length and whether it is cancelled. No actor, no write.
+func (c *fakeCalendar) ShowEntryBrief(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef) (*calendariusmodels.HappeningBrief, error) {
+	e, err := c.existing(ctx, tx, "read", "", show)
+	if err != nil {
+		return nil, err
+	}
+	return e.brief(show.ShowID)
+}
+
+// brief is the entry as the calendar's brief gives it.
+func (e *fakeEntry) brief(id string) (*calendariusmodels.HappeningBrief, error) {
+	start, err := time.Parse("2006-01-02 15:04 -07:00", e.Schedule.Date+" "+e.Schedule.Time+" "+e.Schedule.UTCOffset)
+	return &calendariusmodels.HappeningBrief{ID: id, Title: e.Title, Start: start, DurationMinutes: e.Schedule.DurationMinutes, Canceled: e.Canceled != nil}, err
+}
+
 // HappeningBrief is the host's brief of the entry: its start instant and length.
 func (c *fakeCalendar) HappeningBrief(ctx context.Context, spaceID coretypes.SpaceID, id string) (*calendariusmodels.HappeningBrief, error) {
 	e := c.entry(ctx, dal4askstage.ShowRef{SpaceID: spaceID, ShowID: id})
 	if e == nil {
 		return nil, nil
 	}
-	start, err := time.Parse("2006-01-02 15:04 -07:00", e.Schedule.Date+" "+e.Schedule.Time+" "+e.Schedule.UTCOffset)
-	return &calendariusmodels.HappeningBrief{ID: id, Title: e.Title, Start: start, DurationMinutes: e.Schedule.DurationMinutes, Canceled: e.Canceled != nil}, err
+	return e.brief(id)
 }
 
 // entry reads the stored entry, nil when there is none.

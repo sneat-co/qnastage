@@ -138,3 +138,50 @@ jobs:
     with:
       working-directory: "."
       targets: "lint test build"
+
+  firestore_emulator:
+    name: Firestore emulator tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.3'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.13.0'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Configure private Go modules
+        run: git config --global url."https://x-access-token:${{ secrets.SNEAT_CI_READWRITE_TOKEN }}@github.com/".insteadOf "https://github.com/"
+      - name: Install pinned emulator CLI
+        run: npm install --global firebase-tools@15.22.4
+      - name: Run Firestore emulator tests
+        working-directory: emulatortest
+        shell: bash
+        env:
+          GCLOUD_PROJECT: demo-askstage
+          GOPRIVATE: github.com/sneat-co
+        run: |
+          set -euo pipefail
+          firebase emulators:exec --only firestore --project demo-askstage \
+            "go test -v -tags emulator -count=1 ./..." 2>&1 | tee "${{ runner.temp }}/emulator-test.log"
+      - name: Verify emulator tests ran and none were skipped
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="${{ runner.temp }}/emulator-test.log"
+          test -s "$log"
+          if ! grep -Eq '^[[:space:]]*--- PASS:' "$log"; then
+            echo "Expected at least one passing test (--- PASS:) in $log" >&2
+            exit 1
+          fi
+          if grep -Eq '^[[:space:]]*--- SKIP:' "$log"; then
+            echo "Unexpected skipped test (--- SKIP:) in $log" >&2
+            exit 1
+          fi

@@ -113,7 +113,8 @@ func TestDatingRoutes_ARoleLookupFailureRevealsNothing(t *testing.T) {
 			PathEditShow: func(s string) string {
 				return `{"spaceID":"` + string(spaceID) + `","showID":"` + s + `","title":"New"}`
 			},
-			PathDeleteShow: refBody,
+			PathDeleteShow:  refBody,
+			PathPublishShow: refBody,
 		}
 		wantBody := `{"error":{"code":"` + tc.code + `","message":"` + classify(tc.fault).Message + `"}}`
 		for _, uid := range allUserIDs {
