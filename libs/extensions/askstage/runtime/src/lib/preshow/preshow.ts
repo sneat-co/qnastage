@@ -160,7 +160,10 @@ export interface SubscribeIntent {
   readonly requestID: string;
 }
 
-type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> &
+  Partial<Pick<Storage, 'key' | 'length'>>;
+
+const KEY_PREFIXES = ['askstage.draft.', 'askstage.subscribe.'];
 
 function storage(): Store | undefined {
   try {
@@ -196,7 +199,8 @@ export class TabDraftStore {
     }
   }
 
-  private write(key: string, value: unknown | undefined): void {
+  /** Returns whether the value is kept beyond this page (in the tab's storage). */
+  private write(key: string, value: unknown | undefined): boolean {
     if (value === undefined) {
       this.memory.delete(key);
       try {
@@ -204,15 +208,37 @@ export class TabDraftStore {
       } catch {
         // memory is cleared; storage may be blocked
       }
-      return;
+      return true;
     }
     const raw = JSON.stringify(value);
     this.memory.set(key, raw);
+    if (!this.store) return false;
     try {
-      this.store?.setItem(key, raw);
+      this.store.setItem(key, raw);
+      return true;
     } catch {
-      // full or blocked: the draft lives in memory for this page
+      // full or blocked: the value lives in memory for this page only
+      return false;
     }
+  }
+
+  /**
+   * Forgets every draft and Subscribe tap of every show in this tab: on a
+   * sign-out or a switch of account (#12 review 1), so nothing passes to the
+   * next viewer.
+   */
+  clearAll(): void {
+    const keys = new Set(this.memory.keys());
+    try {
+      const n = this.store?.length ?? 0;
+      for (let i = 0; i < n; i++) {
+        const k = this.store?.key?.(i);
+        if (k && KEY_PREFIXES.some((p) => k.startsWith(p))) keys.add(k);
+      }
+    } catch {
+      // blocked storage: nothing kept there
+    }
+    for (const k of keys) this.write(k, undefined);
   }
 
   draft(code: string): QuestionDraft | undefined {
@@ -234,7 +260,8 @@ export class TabDraftStore {
     return s && typeof s.requestID === 'string' ? s : undefined;
   }
 
-  saveSubscribeIntent(code: string, s: SubscribeIntent | undefined): void {
-    this.write(this.key('subscribe', code), s);
+  /** Returns false when the tap could not be kept for a sign-in round trip. */
+  saveSubscribeIntent(code: string, s: SubscribeIntent | undefined): boolean {
+    return this.write(this.key('subscribe', code), s);
   }
 }

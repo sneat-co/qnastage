@@ -379,6 +379,27 @@ describe('HostBoardService', () => {
     expect(source.setSubmissions).toHaveBeenCalledTimes(1);
   });
 
+  it('#12 review 9: a command answer after another show was opened changes nothing there', async () => {
+    let fail: (e: unknown) => void = () => undefined;
+    const { svc, source, timers } = setup({
+      hide: vi.fn(
+        () => new Promise<{ status: 'hidden' }>((_r, rej) => (fail = rej)),
+      ),
+    });
+    svc.open('k7f2xm', undefined, timers);
+    await flush();
+    const p = svc.command('hide', 'qa2');
+    svc.open('bcdfgh', undefined, timers);
+    await flush();
+    const reads = vi.mocked(source.board).mock.calls.length;
+    fail({ status: 409, error: { error: { code: 'invalid_state' } } });
+    expect(await p).toBe(false);
+    await flush();
+    expect(svc.$error()).toBeUndefined();
+    expect(svc.$busy().has('qa2')).toBe(false);
+    expect(vi.mocked(source.board).mock.calls.length).toBe(reads);
+  });
+
   it('sends no submissions change before the board (and its rev) was read', async () => {
     const { svc, source, timers } = setup({
       board: vi.fn(() => new Promise<HostBoardAnswer>(() => undefined)),

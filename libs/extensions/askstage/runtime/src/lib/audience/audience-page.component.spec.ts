@@ -988,3 +988,192 @@ describe('"Your questions" after a hide', () => {
     expect(dom).toContain('Not picked for this show');
   });
 });
+
+describe('#12 review (Gemini): viewer isolation, kept state, accessibility', () => {
+  type Review = PreshowPage & {
+    onText(e: Event): void;
+    $text(): string;
+    $name(): string;
+  };
+  const typed = (c: Review, value: string) =>
+    c.onText(new CustomEvent('ionInput', { detail: { value } }));
+
+  it('1: a direct switch u1 → u2 forgets u1’s draft, name, Subscribe tap and kept question', async () => {
+    server.liveExtra = scheduled();
+    const { fixture, render } = await mount();
+    await render(10);
+    const c = fixture.componentInstance as unknown as Review;
+    c.$name.set('U1 NAME');
+    typed(c, 'U1 DRAFT');
+    drafts.saveSubscribeIntent('k7f2xm', { requestID: 'u1sub0000000000a' });
+    sessionStorage.setItem(
+      PENDING_SUBMIT_KEY,
+      JSON.stringify({
+        code: 'k7f2xm',
+        requestID: 'u1pend000000000a',
+        text: 'U1 DRAFT',
+        displayName: 'U1 NAME',
+      }),
+    );
+    user.next('u2');
+    const dom = await render(50);
+    expect(c.$text()).toBe('');
+    expect(c.$name()).not.toBe('U1 NAME');
+    expect(drafts.draft('k7f2xm')).toBeUndefined();
+    expect(drafts.subscribeIntent('k7f2xm')).toBeUndefined();
+    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
+    expect(server.submits).toHaveLength(0);
+    expect(server.subscribeCalls).toHaveLength(0);
+    expect(dom).not.toContain('U1 DRAFT');
+  });
+
+  it('2: a late subscription answer for u1 is not applied to u2', async () => {
+    server.liveExtra = scheduled();
+    const src = TestBed.inject(ASKSTAGE_PRESHOW_SOURCE);
+    let release: () => void = () => undefined;
+    vi.spyOn(src, 'subscription')
+      .mockImplementationOnce(
+        () => new Promise((r) => (release = () => r({ subscribed: true }))),
+      )
+      .mockImplementation(async () => ({ subscribed: false }));
+    const { render } = await mount();
+    await render(10);
+    user.next('u2');
+    await render(10);
+    release();
+    const dom = await render(10);
+    expect(dom).not.toContain('You are subscribed');
+  });
+
+  it('2: a late "sent" for u1 does not clear u2’s composer or say "Sent."', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    let release: () => void = () => undefined;
+    vi.spyOn(src, 'submitQuestion').mockImplementationOnce(
+      () => new Promise((r) => (release = () => r({ id: 'q' }))),
+    );
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const c = fixture.componentInstance as unknown as Review;
+    c.$text.set('U1 Q');
+    c.$name.set('N');
+    const sending = c.send();
+    await render();
+    user.next('u2');
+    await render(10);
+    c.$text.set('U2 TYPING');
+    release();
+    await sending;
+    const dom = await render(10);
+    expect(c.$text()).toBe('U2 TYPING');
+    expect(dom).not.toContain('Sent.');
+  });
+
+  it('3: a Subscribe tap that cannot be kept for the sign-in says so and stays', async () => {
+    TestBed.overrideProvider(ASKSTAGE_TAB_DRAFTS, {
+      useValue: new TabDraftStore({
+        getItem: () => null,
+        setItem: () => {
+          throw new Error('blocked');
+        },
+        removeItem: () => undefined,
+      }),
+    });
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    const nav = vi
+      .spyOn(TestBed.inject(Router), 'navigateByUrl')
+      .mockResolvedValue(true);
+    const { fixture, render } = await mount();
+    await render(10);
+    (fixture.componentInstance as unknown as Review).subscribeTap();
+    const dom = await render();
+    expect(nav).not.toHaveBeenCalled();
+    expect(dom).toContain('cannot keep your Subscribe tap');
+  });
+
+  it('5: after an unknown outcome and a reload, Send reuses the same request ID', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    const spy = vi
+      .spyOn(src, 'submitQuestion')
+      .mockRejectedValueOnce(new Error('lost'));
+    const first = await mount();
+    answerList();
+    await first.render();
+    const c = first.fixture.componentInstance as unknown as Review;
+    c.$name.set('N');
+    typed(c, 'SAME Q');
+    await c.send();
+    const firstID = spy.mock.calls[0][0].requestID;
+    // Reload: a new injector; only the tab's storage is left.
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+    configure();
+    const again = await mount();
+    answerList();
+    await again.render();
+    const c2 = again.fixture.componentInstance as unknown as Review;
+    expect(c2.$text()).toBe('SAME Q');
+    await c2.send();
+    expect(server.submits.map((b) => b.requestID)).toEqual([firstID]);
+  });
+
+  it('5: an empty kept name does not overwrite the signed-in name', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    const first = await mount();
+    await first.render(10);
+    const c = first.fixture.componentInstance as unknown as Review;
+    c.$name.set('');
+    typed(c, 'TEXT ONLY');
+    expect(drafts.draft('k7f2xm')?.name).toBe('');
+    first.fixture.destroy();
+    user.next('u1');
+    const again = await mount();
+    await again.render(50);
+    expect((again.fixture.componentInstance as unknown as Review).$name()).toBe(
+      'Viewer',
+    );
+  });
+
+  it('6: the Subscribe button keeps an accessible name while it is busy', async () => {
+    server.liveExtra = scheduled();
+    const src = TestBed.inject(ASKSTAGE_PRESHOW_SOURCE);
+    vi.spyOn(src, 'subscribe').mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    const { fixture, render } = await mount();
+    await render(10);
+    (fixture.componentInstance as unknown as Review).subscribeTap();
+    await render();
+    const btn = (fixture.nativeElement as HTMLElement).querySelector(
+      'ion-item.subscribe ion-button',
+    );
+    expect(btn?.getAttribute('aria-label')).toBe('Updating your subscription');
+  });
+
+  it('7: over the limit is said in words and marked invalid, not by colour only', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const c = fixture.componentInstance as unknown as Review;
+    c.$text.set('a'.repeat(301));
+    const dom = await render();
+    const el = fixture.nativeElement as HTMLElement;
+    const area = el.querySelector('ion-textarea');
+    expect(area?.getAttribute('aria-invalid')).toBe('true');
+    // Ionic moves a static aria-* attribute from the host to its native field.
+    expect(
+      el.querySelector(
+        'ion-textarea[aria-describedby="ask-text-count"], ion-textarea [aria-describedby="ask-text-count"]',
+      ),
+    ).not.toBeNull();
+    expect(el.querySelector('#ask-text-count')?.textContent).toContain(
+      'Too long',
+    );
+    expect(dom).toContain('Too long: shorten it to 300 characters');
+    c.$text.set('ok');
+    await render();
+    expect(area?.getAttribute('aria-invalid')).toBe('false');
+  });
+});
