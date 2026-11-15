@@ -85,9 +85,10 @@ type ShowDateRequest struct {
 // week, and answers the start's instant, which must be after now (N-4).
 func (v ShowSchedule) start(now time.Time) (time.Time, error) {
 	// The title is AskStage's, checked on the show; the contract requires one.
+	// A length needs the date and time, which need the zone and the offset.
 	spec := calendariusmodels.EventHappeningSpec{Title: "-", Date: v.Date, Time: v.Time, TimeZone: v.TimeZone, UTCOffset: v.UTCOffset, DurationMinutes: v.DurationMinutes}
-	if !spec.IsScheduled() || v.DurationMinutes < 1 {
-		return time.Time{}, fmt.Errorf("%w: a date needs date, time, timeZone, utcOffset and durationMinutes", ErrBadRequest)
+	if v.DurationMinutes < 1 {
+		return time.Time{}, fmt.Errorf("%w: durationMinutes is required", ErrBadRequest)
 	}
 	if err := spec.Validate(); err != nil {
 		return time.Time{}, errors.Join(ErrBadRequest, err)
