@@ -26,9 +26,9 @@ The hero art ships as `hero.webp` (1200×800) and `hero-768.webp` (768×512, for
 
 `public/_headers` sends HSTS (`max-age=31536000`, no `includeSubDomains`, no `preload`) on every path, and `X-Robots-Tag: noindex` only on the `workers.dev` host (a host-placeholder rule), so only askstage.tv is indexed.
 
-Deploys go through `.github/workflows/deploy-askstage-tv.yml` on push to `main` touching this directory. The site is served at `https://askstage.tv/` (a Workers custom domain in `wrangler.jsonc`) and still on Cloudflare's `workers.dev` URL. `www.askstage.tv` is redirected to the apex by a 301 zone Redirect Rule in the Cloudflare dashboard (Rules → Redirect Rules), with a proxied placeholder `AAAA www 100::` DNS record so the rule receives the requests. Neither lives in this repo.
+Deploys go through `.github/workflows/deploy-askstage-tv.yml` on push to `main` touching this directory. The site is served at `https://askstage.tv/` (a Workers custom domain in `wrangler.jsonc`) and still on Cloudflare's `workers.dev` URL. `www.askstage.tv` is to be redirected to the apex by a 301 zone Redirect Rule (pending: needs a dashboard change; until then www does not resolve) in the Cloudflare dashboard (Rules → Redirect Rules), with a proxied placeholder `AAAA www 100::` DNS record so the rule receives the requests. Neither lives in this repo.
 
 Placeholders, not product decisions:
 
-- "Host your first show" opens a waitlist-style dialog that collects nothing (`TODO(waitlist)` in `public/assets/site.js` and `partials/dialog.html`).
+- The "Host your AMA" and "Prepare your AMA video show now!" buttons open a waitlist-style dialog that collects nothing (`TODO(waitlist)` in `public/assets/site.js` and `partials/dialog.html`).
 - `/privacy/` and `/terms/` are marked "Draft — not legal text". The privacy page names Petamatic Limited as controller; its contact address is still to be added.

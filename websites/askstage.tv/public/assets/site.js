@@ -3,7 +3,7 @@
 (function () {
   var dialog = document.querySelector('.preview-dialog');
 
-  // "Host your first show" opens a waitlist-style placeholder dialog.
+  // The "Host your AMA" buttons open a waitlist-style placeholder dialog.
   // TODO(waitlist): no waitlist exists yet. Wire this to a real sign-up flow
   // once one is approved; until then it collects nothing and links nowhere.
   if (dialog) {
