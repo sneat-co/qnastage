@@ -218,6 +218,25 @@ func (l *actionLimiter) allow(userID, token string, now time.Time) error {
 	return nil
 }
 
+// admission remembers, for one call, that the one-a-second limit admitted
+// it. A transaction function runs again when a record it read changed; that
+// retry is the same action, so it must not be refused because the same
+// person's next action was admitted in between (docs/slice2-plan.md,
+// section 1). Every other check of the step runs again on the retry.
+type admission struct{ admitted bool }
+
+// admit applies the one-a-second limit once per call.
+func (f *Facade) admit(a *admission, userID, token string) error {
+	if a.admitted {
+		return nil
+	}
+	if err := f.limiter.allow(userID, token, f.clock()); err != nil {
+		return err
+	}
+	a.admitted = true
+	return nil
+}
+
 func validateShow(show dal4askstage.ShowRef) error {
 	if err := coretypes.ValidateSpaceID(show.SpaceID); err != nil {
 		return errors.Join(ErrBadRequest, err)

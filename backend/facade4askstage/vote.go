@@ -271,6 +271,7 @@ func (f *Facade) Vote(ctx context.Context, caller Caller, req VoteRequest) (*Vot
 	ctx, cancel := context.WithTimeout(ctx, voteTxTimeout)
 	defer cancel()
 	result := new(VoteResult)
+	var adm admission // the limit admits this call once, not each attempt
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		person, pRec, found, err := getPerson(ctx, tx, req.Show, caller.UserID, f.clock())
 		if err != nil {
@@ -281,7 +282,7 @@ func (f *Facade) Vote(ctx context.Context, caller Caller, req VoteRequest) (*Vot
 			result.AlreadyVoted = true
 			return nil
 		}
-		if err := f.limiter.allow(caller.UserID, "vote:"+req.QuestionID, f.clock()); err != nil {
+		if err := f.admit(&adm, caller.UserID, "vote:"+req.QuestionID); err != nil {
 			return err
 		}
 		n, err := f.randomInt(state.counters)

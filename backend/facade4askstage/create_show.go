@@ -70,8 +70,9 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 	if brief == nil {
 		return nil, ErrHappeningNotFound
 	}
+	var adm admission // one call: its code-clash attempts and their retries are one action
 	for range const4askstage.ShowCodeTries {
-		show, err := f.createShowTx(ctx, caller, req)
+		show, err := f.createShowTx(ctx, caller, req, &adm)
 		if err == nil {
 			return show, nil
 		}
@@ -82,7 +83,7 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 	return nil, ErrNoFreeCode
 }
 
-func (f *Facade) createShowTx(ctx context.Context, caller Caller, req CreateShowRequest) (show *dbo4askstage.ShowDbo, err error) {
+func (f *Facade) createShowTx(ctx context.Context, caller Caller, req CreateShowRequest, adm *admission) (show *dbo4askstage.ShowDbo, err error) {
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		existing := new(dbo4askstage.ShowDbo)
 		exists, err := get(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(req.Show), existing))
@@ -93,7 +94,7 @@ func (f *Facade) createShowTx(ctx context.Context, caller Caller, req CreateShow
 			show = existing
 			return nil
 		}
-		if err := f.limiter.allow(caller.UserID, "create:"+string(req.Show.SpaceID)+"/"+req.Show.HappeningID, f.clock()); err != nil {
+		if err := f.admit(adm, caller.UserID, "create:"+string(req.Show.SpaceID)+"/"+req.Show.HappeningID); err != nil {
 			return err
 		}
 		code, err := f.randomString(const4askstage.ShowCodeAlphabet, const4askstage.ShowCodeLength)

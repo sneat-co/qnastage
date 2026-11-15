@@ -28,6 +28,7 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 		return nil, err
 	}
 	var result *dbo4askstage.QuestionDbo
+	var adm admission // the limit admits this call once, not each attempt
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		c, cRec, err := getRunningControls(ctx, tx, req.Show)
 		if err != nil {
@@ -68,7 +69,7 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 				c.Current = nil
 			}
 		}
-		if err := f.limiter.allow(caller.UserID, fmt.Sprintf("t5:%t:%s", present, req.QuestionID), f.clock()); err != nil {
+		if err := f.admit(&adm, caller.UserID, fmt.Sprintf("t5:%t:%s", present, req.QuestionID)); err != nil {
 			return err
 		}
 		now := f.clock()
@@ -124,6 +125,7 @@ func (f *Facade) SetSubmissions(ctx context.Context, caller Caller, req SetSubmi
 		return nil, err
 	}
 	var result *dbo4askstage.ControlsDbo
+	var adm admission // the limit admits this call once, not each attempt
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		c, cRec, err := getRunningControls(ctx, tx, req.Show)
 		if err != nil {
@@ -140,7 +142,7 @@ func (f *Facade) SetSubmissions(ctx context.Context, caller Caller, req SetSubmi
 		if c.Submissions == dbo4askstage.SubmissionsClosed {
 			return ErrInvalidState
 		}
-		if err := f.limiter.allow(caller.UserID, "submissions:"+req.Submissions, f.clock()); err != nil {
+		if err := f.admit(&adm, caller.UserID, "submissions:"+req.Submissions); err != nil {
 			return err
 		}
 		c.Submissions = req.Submissions

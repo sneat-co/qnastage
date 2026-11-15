@@ -78,6 +78,7 @@ func (f *Facade) ApproveQuestion(ctx context.Context, caller Caller, req Questio
 		return nil, err
 	}
 	var result *dbo4askstage.QuestionDbo
+	var adm admission // the limit admits this call once, not each attempt
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		q, qRec, err := getQuestion(ctx, tx, req)
 		if err != nil {
@@ -87,7 +88,7 @@ func (f *Facade) ApproveQuestion(ctx context.Context, caller Caller, req Questio
 		if q.Status != dbo4askstage.QuestionPending {
 			return nil // no longer pending: its status is the answer
 		}
-		if err := f.limiter.allow(caller.UserID, "approve:"+req.QuestionID, f.clock()); err != nil {
+		if err := f.admit(&adm, caller.UserID, "approve:"+req.QuestionID); err != nil {
 			return err
 		}
 		if _, _, err := getRunningControls(ctx, tx, req.Show); err != nil {
@@ -153,6 +154,7 @@ func (f *Facade) RejectQuestion(ctx context.Context, caller Caller, req Question
 		return nil, err
 	}
 	var result *dbo4askstage.QuestionDbo
+	var adm admission // the limit admits this call once, not each attempt
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		q, qRec, err := getQuestion(ctx, tx, req)
 		if err != nil {
@@ -162,7 +164,7 @@ func (f *Facade) RejectQuestion(ctx context.Context, caller Caller, req Question
 		if q.Status != dbo4askstage.QuestionPending {
 			return nil
 		}
-		if err := f.limiter.allow(caller.UserID, "reject:"+req.QuestionID, f.clock()); err != nil {
+		if err := f.admit(&adm, caller.UserID, "reject:"+req.QuestionID); err != nil {
 			return err
 		}
 		if _, _, err := getRunningControls(ctx, tx, req.Show); err != nil {
@@ -266,6 +268,7 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 		return nil, err
 	}
 	var result *dbo4askstage.QuestionDbo
+	var adm admission // the limit admits this call once, not each attempt
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		q, qRec, err := getQuestion(ctx, tx, req)
 		if err != nil {
@@ -281,7 +284,7 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 		default:
 			return ErrInvalidState
 		}
-		if err := f.limiter.allow(caller.UserID, "hide:"+req.QuestionID, f.clock()); err != nil {
+		if err := f.admit(&adm, caller.UserID, "hide:"+req.QuestionID); err != nil {
 			return err
 		}
 		if _, _, err := getRunningControls(ctx, tx, req.Show); err != nil {
@@ -349,11 +352,12 @@ func (f *Facade) RemoveOwnQuestion(ctx context.Context, caller Caller, req Quest
 	if err := req.validate(); err != nil {
 		return nil, err
 	}
-	// Removal has no retry lookup, so the limiter token names this call: a
-	// retry of the transaction passes, a repeated request in the same second
-	// does not.
+	// Removal has no retry lookup, so the limiter token names this call: the
+	// same removal requested again in the same second is refused. The
+	// transaction's own retries pass through the call's admission.
 	token := "remove:" + req.QuestionID + ":" + strconv.FormatUint(f.calls.Add(1), 10)
 	var result *dbo4askstage.QuestionDbo
+	var adm admission // the limit admits this call once, not each attempt
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		q, qRec, err := getQuestion(ctx, tx, req)
 		if err != nil {
@@ -363,7 +367,7 @@ func (f *Facade) RemoveOwnQuestion(ctx context.Context, caller Caller, req Quest
 			return ErrForbidden
 		}
 		result = q
-		if err := f.limiter.allow(caller.UserID, token, f.clock()); err != nil {
+		if err := f.admit(&adm, caller.UserID, token); err != nil {
 			return err
 		}
 		now := f.clock()
