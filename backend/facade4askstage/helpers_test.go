@@ -85,6 +85,9 @@ type env struct {
 	// spaceRoles, when set, is the SpaceRoles port of every facade the env
 	// makes (e.facade): the planning steps need it.
 	spaceRoles SpaceRoles
+	// calendar, when set, is the ShowEntryPort and the Happenings port of
+	// every facade the env makes: the dating steps need it.
+	calendar *fakeCalendar
 }
 
 func newEnv(t *testing.T) *env {
@@ -98,6 +101,9 @@ func (e *env) facade(db dal.TransactionCoordinator) *Facade {
 	o := Options{Now: e.clock.now, Roles: defaultRoles(), Happenings: existingHappening(), SpaceRoles: e.spaceRoles}
 	if e.random != nil {
 		o.Random = prefixReader(e.random)
+	}
+	if e.calendar != nil {
+		o.ShowEntries, o.Happenings = e.calendar, e.calendar
 	}
 	return newFacade(db, o)
 }

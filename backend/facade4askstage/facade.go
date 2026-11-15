@@ -131,6 +131,11 @@ type Options struct {
 	// by-code entry points (bycode.go). Without it a by-code caller has the
 	// Space roles it was given (none from HTTP: fail closed).
 	SpaceRoles SpaceRoles
+	// ShowEntries keeps a show's calendar entry in step with the show
+	// (Sheet 1b; dating.go). Without it no show can be dated: the dating
+	// steps answer ErrCalendarUnavailable, and edit and delete make no
+	// calendar call (no plan can have a date).
+	ShowEntries ShowEntryPort
 	// CountFailed is told when a background count fails (the host logs it).
 	// The count is retried by a later live build after a minute, or by
 	// CountUsage.
@@ -145,10 +150,12 @@ type Facade struct {
 	roles      ParticipantRoles
 	happenings Happenings
 	spaceRoles SpaceRoles
-	limiter    *actionLimiter
-	votes      *voteStateCache
-	codes      *codeMemory
-	counts     *countFlights
+	// showEntries is Options.ShowEntries.
+	showEntries ShowEntryPort
+	limiter     *actionLimiter
+	votes       *voteStateCache
+	codes       *codeMemory
+	counts      *countFlights
 	// countFailed is Options.CountFailed.
 	countFailed func(show dal4askstage.ShowRef, err error)
 	calls       atomic.Uint64 // numbers calls, for a token a repeated request cannot share
@@ -161,7 +168,7 @@ func NewFacade(db dal.DB, o Options) *Facade {
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
-		limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
+		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed}
 	if f.now == nil {
 		f.now = time.Now

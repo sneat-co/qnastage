@@ -49,6 +49,7 @@ describe('N2: refusals are translated by code', () => {
       );
     expect(lim('notStarted')).toContain('20 shows not yet started');
     expect(lim('perDay')).toContain('50 shows today');
+    expect(lim('moves')).toContain('start time');
     expect(lim('other')).toContain('reached its limit');
     expect(lim()).toContain('reached its limit');
   });
