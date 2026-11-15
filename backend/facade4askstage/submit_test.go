@@ -49,7 +49,7 @@ func TestSubmitQuestion_WaitingAndNotPublic(t *testing.T) {
 		t.Fatalf("question ID %q is not q_ + 18 characters", q)
 	}
 	got := e.question(q)
-	if got.Text != "How do you light a small room?" || got.Status != "pending" || got.Number != 0 ||
+	if got.Text != "How do you light a small room?" || got.Status != "pending" || got.Number != nil ||
 		got.Author != (dbo4askstage.Author{UserID: viewer1.UserID, DisplayName: "Viewer u_v1"}) || !got.SubmittedAt.Equal(e.clock.now()) {
 		t.Fatalf("question = %+v", got)
 	}
@@ -197,6 +197,27 @@ func TestSetMine_DropsDecidedEntriesPast50(t *testing.T) {
 	}
 	if updates := setMine(p, "q_new", "approved"); len(p.Mine) != 50 || len(updates) != 1 { // already listed: nothing drops
 		t.Fatalf("updating a listed entry dropped one: %d, %d updates", len(p.Mine), len(updates))
+	}
+}
+
+// A pending entry never drops off the own list, whatever its ID: the
+// waiting count reads it, so dropping one would let a 4th waiting question in.
+func TestSetMine_NeverDropsAPendingEntry(t *testing.T) {
+	p := &dbo4askstage.PersonDbo{Mine: map[string]string{}, Pending: map[string]dbo4askstage.PendingText{}}
+	for _, id := range []string{"q_00", "q_01"} { // sort before every decided entry
+		p.Mine[id] = "pending"
+		p.Pending[id] = dbo4askstage.PendingText{Text: "Waiting?"}
+	}
+	for i := range 48 {
+		p.Mine[fmt.Sprintf("q_%02d", 10+i)] = "rejected"
+	}
+	setMine(p, "q_zz", "pending")
+	p.Pending["q_zz"] = dbo4askstage.PendingText{Text: "Third?"}
+	if p.Mine["q_00"] != "pending" || p.Mine["q_01"] != "pending" || len(p.Mine) != 50 || waiting(p) != 3 {
+		t.Fatalf("mine = %v, waiting %d", p.Mine, waiting(p))
+	}
+	if _, kept := p.Mine["q_10"]; kept {
+		t.Fatal("the first decided entry was not the one dropped")
 	}
 }
 

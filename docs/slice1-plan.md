@@ -30,7 +30,7 @@ field. A value the sheet shows as `null` is a pointer, stored as `null` while un
 | controls `…/board/controls` | `submissions`, `voting`, `current`, `rev`, `endedAt`, `stampID` | all | §A Controls |
 | open `…/board/open` | `v`, `removedAt`, `current`, `stampID`, `nextNumber`, `page`, `pageChangedAt`, `statusOf`, `entries[{id,n,text,name,at,hidden}]` | all | §A Open |
 | page `…/board/page-{k}` | `entries`, `changedAt` | all | §A Page |
-| question `…/questions/{q}` | `text`, `author{userID,displayName}`, `status`, `number`, `submittedAt`, `decided{by,at,action}`, `presentedAt`, `finishedAt`, `callIn{state,requestID,outcome}` | all but `callIn` | §A Question |
+| question `…/questions/{q}` | `text`, `author{userID,displayName}`, `status`, `number` (null until approved), `submittedAt`, `decided{by,at,action}`, `presentedAt`, `finishedAt`, `callIn{state,requestID,outcome}` | all but `callIn` | §A Question |
 | person `…/people/{u}` | `displayName`, `firstSeenAt`, `pending{q:{text,at}}`, `mine{q:status}`, `votes{q:true}`, `callIn{questionID,state,prompts,promptID,expiresAt}` | all but `callIn` | §A Person |
 | tally `…/voteCounts/{n}` | `counts{q:int}`, `total` | all | §A Vote tally |
 | stamp `ext/askstage/showStamps/{stampID}` | `v`, `removedAt`, `at`, `state`, `submissions`, `current`, `mode` | all | §A Stamp |
@@ -143,6 +143,8 @@ table (row 11) leans on "Hides are limited to one a second per person". Owner qu
 - The reviewers' schedules: approving a question its author removed while waiting; a submit after
   that removal fits in the freed place; a question whose text is exactly the removal phrase is still
   removed; hiding the question on air is refused with `ErrOnlyApprovedHidden` and the show goes on.
+- Fields a step does not know are kept: a field no struct knows is planted on every record, and
+  every step must leave it byte for byte (a whole-record write after a read would drop it).
 - Statement coverage 100%.
 
 ## Ambiguities in the sheet, and what I chose
@@ -152,6 +154,7 @@ table (row 11) leans on "Hides are limited to one a second per person". Owner qu
 2. **`mine`**: "50; older decided ones drop off", but `mine` is a map with no time. I drop decided
    entries in question-ID order when a 51st would be added. Owner question.
 3. **Presenting while another question is on air:** not said. I refuse until it is finished.
+   Owner question.
 4. **Code claim `targetID`:** the example is `sp_k3v9q/hp_8Fz2L`. I write `{spaceID}/{happeningID}`.
 5. **The stamp's `at`:** T3 lists it, T5 does not. I write `at` on every bump.
 6. **T6c page answer:** whether hidden entries are listed is not said for pages (T6b drops them).
@@ -161,7 +164,9 @@ table (row 11) leans on "Hides are limited to one a second per person". Owner qu
    before the one-a-second limit and before drawing a code.
 9. **A cancelled happening at T0:** the ruling asks for "exists"; a cancelled happening exists, so
    T0 accepts it. Owner question.
-10. **The T4c removal of a waiting question** is stored as `rejected` with `decided.action`
+10. **A waiting question's `number`:** "`number` counts approvals from 1"; a waiting question has
+    none, so it is stored as `null` (the sheet's form for unset values) until T3 sets it.
+11. **The T4c removal of a waiting question** is stored as `rejected` with `decided.action`
     `reject` and `decided.by` the author: the sheet has no status for "withdrawn". Owner question.
 
 ## Not built in this slice

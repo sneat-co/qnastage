@@ -144,10 +144,8 @@ func exists(t *testing.T, db dal.DB, key *record.Key) bool {
 	return raw(t, db, key) != "absent"
 }
 
-// snapshot reads every record a step of this slice can touch: the show, the
-// board, its first pages, the stamp, the claims, every question and person
-// the test made, the tallies, and any extra keys.
-func (e *env) snapshot(extra ...*record.Key) map[string]string {
+// snapshotKeys names every record a step of this slice can touch.
+func (e *env) snapshotKeys() []*record.Key {
 	e.t.Helper()
 	keys := []*record.Key{
 		dal4askstage.NewShowKey(testShow), dal4askstage.NewControlsKey(testShow), dal4askstage.NewOpenKey(testShow),
@@ -166,7 +164,15 @@ func (e *env) snapshot(extra ...*record.Key) map[string]string {
 	for n := range 10 {
 		keys = append(keys, dal4askstage.NewVoteCountKey(testShow, n))
 	}
-	keys = append(keys, extra...)
+	return keys
+}
+
+// snapshot reads every record a step of this slice can touch: the show, the
+// board, its first pages, the stamp, the claims, every question and person
+// the test made, the tallies, and any extra keys.
+func (e *env) snapshot(extra ...*record.Key) map[string]string {
+	e.t.Helper()
+	keys := append(e.snapshotKeys(), extra...)
 	snap := make(map[string]string, len(keys)+1)
 	for _, k := range keys {
 		snap[k.String()] = raw(e.t, e.db, k)

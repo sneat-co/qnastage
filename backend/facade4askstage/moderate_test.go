@@ -17,7 +17,7 @@ func TestApprove_AppendsEntryAndBumps(t *testing.T) {
 	q := e.submitAs(viewer1, "r", "Why?")
 	e.approve(q)
 	got := e.question(q)
-	if got.Status != "approved" || got.Number != 1 || got.Decided == nil || got.Decided.By != modUser.UserID || got.Decided.Action != "approve" {
+	if got.Status != "approved" || got.Number == nil || *got.Number != 1 || got.Decided == nil || got.Decided.By != modUser.UserID || got.Decided.Action != "approve" {
 		t.Fatalf("question = %+v", got)
 	}
 	p := e.person(viewer1.UserID)

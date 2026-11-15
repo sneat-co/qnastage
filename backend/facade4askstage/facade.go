@@ -35,7 +35,7 @@ var (
 	ErrTooFast            = errors.New("askstage: one action a second, try again")
 	ErrTryAgain           = errors.New("askstage: try again in 1 to 3 seconds")
 	ErrShowNotFound       = errors.New("askstage: show not found")
-	ErrHappeningNotFound  = errors.New("askstage: the Calendarius happening does not exist or is cancelled")
+	ErrHappeningNotFound  = errors.New("askstage: the Calendarius happening does not exist")
 	ErrQuestionNotFound   = errors.New("askstage: question not found")
 	ErrShowEnded          = errors.New("askstage: the show has ended")
 	ErrSubmissionsClosed  = errors.New("askstage: submissions are not open")

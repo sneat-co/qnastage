@@ -105,13 +105,14 @@ func (f *Facade) ApproveQuestion(ctx context.Context, caller Caller, req Questio
 			return ErrListFull
 		}
 		now := f.clock()
-		q.Status, q.Number = dbo4askstage.QuestionApproved, o.NextNumber
+		number := o.NextNumber
+		q.Status, q.Number = dbo4askstage.QuestionApproved, &number
 		q.Decided = &dbo4askstage.Decided{By: caller.UserID, At: now, Action: dbo4askstage.ActionApprove}
 		delete(author.Pending, req.QuestionID)
 		pUpdates := append([]update.Update{update.DeleteByFieldPath(dbo4askstage.FieldPending, req.QuestionID)},
 			setMine(author, req.QuestionID, dbo4askstage.QuestionApproved)...)
 		o.NextNumber++
-		o.Entries = append(o.Entries, dbo4askstage.Entry{ID: req.QuestionID, N: q.Number, Text: q.Text, Name: q.Author.DisplayName, At: &now})
+		o.Entries = append(o.Entries, dbo4askstage.Entry{ID: req.QuestionID, N: number, Text: q.Text, Name: q.Author.DisplayName, At: &now})
 		openUpdates, err := bump(ctx, tx, o, now, false)
 		if err != nil {
 			return err
@@ -189,10 +190,10 @@ func (f *Facade) RejectQuestion(ctx context.Context, caller Caller, req Question
 
 // closedPageOf reads page-k when the question sits on a closed page.
 func closedPageOf(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef, o *dbo4askstage.OpenDbo, q *dbo4askstage.QuestionDbo) (*dbo4askstage.PageDbo, record.Record, int, error) {
-	if q.Number == 0 || pageOf(q.Number) >= o.Page {
+	if q.Number == nil || pageOf(*q.Number) >= o.Page {
 		return nil, nil, 0, nil
 	}
-	k := pageOf(q.Number)
+	k := pageOf(*q.Number)
 	page := new(dbo4askstage.PageDbo)
 	rec := record.NewRecordWithData(dal4askstage.NewPageKey(show, k), page)
 	if err := tx.Get(ctx, rec); err != nil {

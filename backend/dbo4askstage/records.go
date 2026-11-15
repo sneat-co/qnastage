@@ -238,12 +238,13 @@ const (
 // (Appendix A, "Removal at the author's request").
 const RemovedText = "removed at the author's request"
 
-// QuestionDbo is questions/{q} (Appendix A).
+// QuestionDbo is questions/{q} (Appendix A). Number is null until approved:
+// "number counts approvals from 1", and the sheet shows unset values as null.
 type QuestionDbo struct {
 	Text        string          `json:"text" firestore:"text"`
 	Author      Author          `json:"author" firestore:"author"`
 	Status      string          `json:"status" firestore:"status"`
-	Number      int             `json:"number" firestore:"number"`
+	Number      *int            `json:"number" firestore:"number"`
 	SubmittedAt time.Time       `json:"submittedAt" firestore:"submittedAt"`
 	Decided     *Decided        `json:"decided" firestore:"decided"`
 	PresentedAt *time.Time      `json:"presentedAt" firestore:"presentedAt"`

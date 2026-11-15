@@ -260,7 +260,13 @@ func TestVoteState_SharedRefreshHoldsNoLockAcrossTheRead(t *testing.T) {
 	// ...a caller that gives up returns at once...
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := f.voteState(cancelled, testShow); err == nil {
+	gaveUp := make(chan error, 1)
+	go func() { _, err := f.voteState(cancelled, testShow); gaveUp <- err }()
+	select {
+	case err := <-gaveUp:
+		wantErr(t, err, context.Canceled)
+	case <-time.After(2 * time.Second):
+		close(db.release)
 		t.Fatal("a cancelled caller did not give up")
 	}
 	// ...and another show is not held behind it.
@@ -278,6 +284,42 @@ func TestVoteState_SharedRefreshHoldsNoLockAcrossTheRead(t *testing.T) {
 	wantErr(t, <-otherDone, ErrShowNotFound)
 	if len(db.started) != 0 {
 		t.Fatal("the waiting caller read again")
+	}
+}
+
+// A vote waiting on another caller's refresh gives up when its own context
+// is cancelled, without waiting for the refresh.
+func TestVote_WaitingVoteIsCancelled(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	q := e.approvedQuestions(1)[0]
+	db := &blockingDB{TransactionCoordinator: e.db, started: make(chan struct{}, 2), release: make(chan struct{})}
+	defer close(db.release)
+	f := e.facade(db)
+	go func() { _, _ = f.voteState(ctx, testShow) }()
+	<-db.started
+	waitCtx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.Vote(waitCtx, viewer2, VoteRequest{Show: testShow, QuestionID: q})
+		done <- err
+	}()
+	for {
+		f.votes.mu.Lock()
+		n := f.votes.shows[testShow].inflight.waiting
+		f.votes.mu.Unlock()
+		if n == 1 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		wantErr(t, err, context.Canceled)
+	case <-time.After(2 * time.Second):
+		t.Fatal("a cancelled vote kept waiting on the refresh")
 	}
 }
 
