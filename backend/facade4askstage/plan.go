@@ -17,6 +17,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/slugs"
+	"github.com/strongo/logus"
 )
 
 // The staff steps of a planning show (Sheet 1a, R4, R5): create (T0,
@@ -218,7 +219,8 @@ func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coret
 // ShowByCode is the planned page's data (R5): the planning show a code names,
 // for an owner or admin of the Space its claim names. It reads the claim and
 // the show (2 reads, never the instance memory) and then checks the caller.
-// Anyone else, and a show in any other state, gets ErrShowNotFound.
+// Anyone else, a caller whose roles cannot be read (logged), and a show in
+// any other state get ErrShowNotFound.
 func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*PlannedShow, error) {
 	if caller.UserID == "" {
 		return nil, ErrShowNotFound
@@ -228,7 +230,13 @@ func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*P
 		return nil, err
 	}
 	if err := f.planner(ctx, caller, show.SpaceID); err != nil {
-		return nil, err
+		if !errors.Is(err, ErrShowNotFound) {
+			// The Space is known only from the claim, so a failed role lookup
+			// answers as an unknown code does: a 503 here would tell a
+			// stranger that the code names a show.
+			logus.Errorf(ctx, "askstage: show_by_code: the Space roles of %s could not be read: %v", show.SpaceID, err)
+		}
+		return nil, ErrShowNotFound
 	}
 	if s.State != dbo4askstage.ShowStatePlanning {
 		return nil, ErrShowNotFound

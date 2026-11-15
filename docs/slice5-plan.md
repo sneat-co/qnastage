@@ -32,8 +32,10 @@ erasure job, the rules change in `sneat-firebase`.
 - Show ID: `sh_` + the first 20 characters of base-32 (RFC 4648, lower case, no padding) of
   SHA-256 over `spaceID`, the caller's user ID and `requestID`, each as a 4-byte big-endian length
   and its UTF-8 bytes. `requestID` is 16 to 64 characters, else 400.
-- **T0 create** (`CreateShow`), one transaction: reads S at the ID (exists → return it, write
-  nothing, 200), the space record, the Space's shows in `planning` and then in `scheduled`, at
+- **T0 create** (`CreateShow`): the Space ID, the caller's role and the request ID are checked
+  first (they make the ID). Then one transaction reads S at the ID (exists → return it, write
+  nothing, 200, whatever content the repeat carries, even content a new show would refuse); checks
+  the new show's content (400); reads the space record, the Space's shows in `planning` and then in `scheduled`, at
   most 20 records together (two equality queries on the `state` index: the in-memory adapter the
   tests run on cannot answer `in` over a list), then up to 5 claim reads for a free random code. Refuses: count today ≥ 50 → 409 `perDay`; 20 found →
   409 `notStarted`; 5 clashes → 503 `try_again`. Writes: `showsCreated.day` + `showsCreated.count`
@@ -151,6 +153,12 @@ for askstage drops the Calendarius parents. The indexes live in those definition
 - Edit, delete, list, show_by_code: each state, bounds, missing show, repeat delete, code retired.
 - Privacy: planning routes × {anonymous, signed-in non-member, member, admin, owner}, and the port
   unwired; a planning show × every by-code route × every identity → byte-identical to an unknown
-  code (status, body, headers); a plan's code is never remembered.
+  code (status, body, headers); a plan's code is never remembered. `show_by_code` with a failing
+  Space roles port (an error, a deadline, a cancel) × a plan's code vs a code never claimed →
+  byte-identical 404 (the failure is logged). The other staff routes read the caller's role from
+  the request's Space before any show read, so their answer does not depend on the plan existing.
+- Competing creates (real goroutines over the in-memory Firestore profile, held together after both
+  have read the space record): for the 20th slot and for the 50th of the day → one success, one
+  `limit_reached`, one counter step, one claim, and at least one retry.
 - Goldens for every new route and error; existing goldens unchanged.
 - Hand-made mutants ≥ 25 on new and changed lines, listed in the PR.

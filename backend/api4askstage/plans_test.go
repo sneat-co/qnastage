@@ -2,14 +2,18 @@ package api4askstage
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/sneat-go-core/apicore"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
 // createBody is a create_show body for request rid in the test Space.
@@ -271,5 +275,55 @@ func TestPlanningBodies(t *testing.T) {
 	apicore.GetAuthTokenFromHttpRequest = nil
 	if w := e.do(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID), uidOwner, ""); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no verifier: %d", w.Code)
+	}
+}
+
+// failingSpaceRoles is a SpaceRoles port whose every lookup fails.
+type failingSpaceRoles struct{ err error }
+
+func (r failingSpaceRoles) SpaceRoles(context.Context, string, coretypes.SpaceID) ([]string, error) {
+	return nil, r.err
+}
+
+// show_by_code when the Space roles cannot be read: a plan's code answers
+// exactly as a code nobody claimed, byte for byte with the same headers,
+// for every signed-in caller and every kind of failure.
+func TestShowByCode_ARoleLookupFailureIsAnUnknownCode(t *testing.T) {
+	for _, fault := range []error{errors.New("roles store down"), context.DeadlineExceeded, context.Canceled} {
+		e := newEnv(t)
+		_, plan := e.plan(uidOwner, "rq-roles-fault-0001")
+		o := options(e.clock, 3)
+		o.SpaceRoles = failingSpaceRoles{err: fault}
+		e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+		for _, uid := range allUserIDs {
+			got := e.do(http.MethodGet, PathShowByCode+"?code="+plan, uid, "")
+			want := e.do(http.MethodGet, PathShowByCode+"?code=zzzzzz", uid, "")
+			if got.Code != http.StatusNotFound || got.Code != want.Code || !bytes.Equal(got.Body.Bytes(), want.Body.Bytes()) ||
+				fmt.Sprint(got.Header()) != fmt.Sprint(want.Header()) {
+				t.Fatalf("%v as %q: a plan's code answered %d %v\n%s\nan unknown code %d %v\n%s",
+					fault, uid, got.Code, got.Header(), got.Body, want.Code, want.Header(), want.Body)
+			}
+		}
+	}
+}
+
+// A repeat of a request returns the first show, whatever content it now
+// carries, even content a new show would refuse (no title, no settings).
+func TestCreateShow_ARepeatWithRefusableContentReturnsTheFirstShow(t *testing.T) {
+	e := newEnv(t)
+	id, code := e.plan(uidOwner, "rq-repeat-empty-0001")
+	for _, body := range []string{
+		`{"spaceID":"` + string(spaceID) + `","requestID":"rq-repeat-empty-0001","title":"","settings":{"callerSeconds":120,"counters":10}}`,
+		`{"spaceID":"` + string(spaceID) + `","requestID":"rq-repeat-empty-0001","title":""}`,
+	} {
+		w := e.must(http.MethodPost, PathCreateShow, uidOwner, body)
+		if field(t, w, "id") != id || field(t, w, "code") != code || field(t, w, "title") != "AMA: home studios" {
+			t.Fatalf("repeat: %s", w.Body)
+		}
+	}
+	// The same content under a new request ID is refused.
+	if w := e.do(http.MethodPost, PathCreateShow, uidOwner,
+		`{"spaceID":"`+string(spaceID)+`","requestID":"rq-repeat-empty-0002","title":""}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("a new show without a title: %d %s", w.Code, w.Body)
 	}
 }

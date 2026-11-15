@@ -108,11 +108,12 @@ type CreateShowBody struct {
 // repeat of the same request finds, in whatever state it is now.
 func (a *API) createShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b CreateShowBody) (int, any, error) {
-		if b.Settings == nil {
-			return 0, nil, errBadBody
+		// Settings are content: a new show without them is refused by the
+		// facade (no tallies), a repeat returns the first show.
+		req := facade4askstage.CreateShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), RequestID: b.RequestID, Title: b.Title, Description: b.Description}
+		if st := b.Settings; st != nil {
+			req.Visibility, req.CallerSeconds, req.Counters = st.Visibility, st.CallerSeconds, st.Counters
 		}
-		req := facade4askstage.CreateShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), RequestID: b.RequestID, Title: b.Title, Description: b.Description,
-			Visibility: b.Settings.Visibility, CallerSeconds: b.Settings.CallerSeconds, Counters: b.Settings.Counters}
 		if b.Channel != nil {
 			req.Channel = &dbo4askstage.ShowChannel{Platform: b.Channel.Platform, Handle: b.Channel.Handle}
 		}

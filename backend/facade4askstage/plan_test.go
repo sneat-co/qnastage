@@ -251,14 +251,18 @@ func TestShowByCode(t *testing.T) {
 		_, err := e.f.ShowByCode(ctx, organiser, code)
 		wantErr(t, err, ErrShowNotFound)
 	}
+	// A role lookup that fails answers as an unknown code does (logged), for
+	// a plan the code names: the answer never tells that the plan exists.
+	for _, fault := range []error{errFault, context.DeadlineExceeded, context.Canceled} {
+		f := newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: &fakeSpaceRoles{err: fault}})
+		_, err = f.ShowByCode(ctx, organiser, p.Code)
+		wantErr(t, err, ErrShowNotFound)
+	}
 	if _, err := e.f.prepareForPublish(ctx, testShow); err != nil {
 		t.Fatal(err)
 	}
 	_, err = e.f.ShowByCode(ctx, organiser, p.Code)
 	wantErr(t, err, ErrShowNotFound)
-	f := newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: &fakeSpaceRoles{err: errFault}})
-	_, err = f.ShowByCode(ctx, organiser, p.Code)
-	wantErr(t, err, errFault)
 	everyFault(t, func(e *env) {
 		e.spaceRoles = defaultSpaceRoles()
 		e.random = repeat(0, 6)

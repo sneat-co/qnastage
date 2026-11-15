@@ -37,10 +37,18 @@ type CreateShowRequest struct {
 	CallerSeconds int
 }
 
-func (r CreateShowRequest) validate() error {
+// checkRequestID checks what the show ID is made from besides the Space: the
+// request ID, 16 to 64 characters.
+func (r CreateShowRequest) checkRequestID() error {
 	if n := utf8.RuneCountInString(r.RequestID); n < const4askstage.RequestIDMinChars || n > const4askstage.RequestIDMaxChars {
 		return fmt.Errorf("%w: requestID is %d to %d characters", ErrBadRequest, const4askstage.RequestIDMinChars, const4askstage.RequestIDMaxChars)
 	}
+	return nil
+}
+
+// validate checks the content of a new show. A repeat is not checked: it
+// returns the show its request made, whatever content it carries.
+func (r CreateShowRequest) validate() error {
 	if err := checkPlanText(&r.Title, &r.Description); err != nil { // the title is required: 1 to 100 bytes
 		return err
 	}
@@ -85,7 +93,9 @@ func showSlugNamespace() slugs.Namespace {
 // (ShowIDFor). One transaction:
 //   - reads the show at that ID: when it exists it is returned as it is now,
 //     nothing is written and created is false (a repeat, or a request ID
-//     reused with other content);
+//     reused with other content, even content a new show would refuse:
+//     "different content returns the first show");
+//   - checks the content of the new show (ErrBadRequest);
 //   - reads the AskStage space record and refuses the 51st create of the
 //     UTC day (ErrPerDayLimit), deleted shows included (R3);
 //   - reads the Space's shows in planning or scheduled (the code's name for
@@ -104,7 +114,7 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 	if err := f.planner(ctx, caller, req.SpaceID); err != nil {
 		return nil, false, err
 	}
-	if err := req.validate(); err != nil {
+	if err := req.checkRequestID(); err != nil {
 		return nil, false, err
 	}
 	show := dal4askstage.ShowRef{SpaceID: req.SpaceID, ShowID: ShowIDFor(req.SpaceID, caller.UserID, req.RequestID)}
@@ -120,6 +130,9 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 		if exists {
 			s = existing
 			return nil
+		}
+		if err := req.validate(); err != nil {
+			return err
 		}
 		if err := f.admit(&adm, caller.UserID, actionToken(show, "create")); err != nil {
 			return err

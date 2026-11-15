@@ -136,6 +136,17 @@ func TestCreateShow_ARepeatReturnsTheFirstShowAndWritesNothing(t *testing.T) {
 	if after := e.snapshot(); fmt.Sprint(after) != fmt.Sprint(before) {
 		t.Fatalf("a repeat wrote:\n%v\n%v", before, after)
 	}
+	// Content a new show would refuse is not checked on a repeat ("different
+	// content returns the first show"); the request ID still is.
+	refusable := createReq(testRequestID)
+	refusable.Title, refusable.Description, refusable.Counters, refusable.CallerSeconds, refusable.Visibility = "", strings.Repeat("x", 5001), 5, 0, "public"
+	again, created, err = e.f.CreateShow(ctx, organiser, refusable)
+	if err != nil || created || *again != *first {
+		t.Fatalf("repeat with refusable content = %+v, %v, created %v", again, err, created)
+	}
+	if after := e.snapshot(); fmt.Sprint(after) != fmt.Sprint(before) {
+		t.Fatalf("a repeat with refusable content wrote:\n%v\n%v", before, after)
+	}
 	// The same request ID from another admin is another show.
 	e.clock.tick()
 	admin := Caller{UserID: "u_admin"}
