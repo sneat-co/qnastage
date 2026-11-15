@@ -87,6 +87,32 @@ export interface StampDelivery {
   readonly fromCache: boolean;
 }
 
+/**
+ * Call-in (owner, 2026-11-15 07:24Z). No caller screen is built yet; these
+ * are the client's needs, STUBBED here for the caller-screens lane.
+ * - Full broadcast consent is given at "Offer to call in" and stored per
+ *   show (the attendee record's `consents.broadcast`, VM side). The 30 s
+ *   prompt then shows a one-line reminder and "Go on air".
+ * - "I need a moment": once per offer, +30 s, and the host is told. The
+ *   room keeps the deadline for the same promptID (sneat-work#89), so the
+ *   client asks AskStage to RE-ISSUE the prompt and AskStage sends the room
+ *   a new promptID with a fresh 30 s deadline, enforcing "once" itself.
+ *   POST askstage/request_moment {code, promptID, requestID}
+ *     → {promptID, expiresAt}; 409 already used for this offer, or the
+ *     prompt is no longer open.
+ */
+export interface MomentAnswer {
+  readonly promptID: string;
+  /** RFC 3339: the new deadline. */
+  readonly expiresAt: string;
+}
+
+/** PLACEHOLDER: the consent wording still needs the owner's approval. */
+export const BROADCAST_CONSENT_PLACEHOLDER =
+  '[PLACEHOLDER, wording not approved] If the host puts you on air, your camera, microphone and name are broadcast live in this show and its recording.';
+export const ON_AIR_REMINDER_PLACEHOLDER =
+  '[PLACEHOLDER, wording not approved] You agreed to be broadcast live.';
+
 export interface AudienceSource {
   board(code: string): BoardTransport & LiveSource;
   /** Watches the public note; returns the unsubscribe. Optional: without it the page polls. */
@@ -99,6 +125,12 @@ export interface AudienceSource {
   vote(body: VoteBody): Promise<VoteResult>;
   /** The signed-in viewer's own questions in this show. */
   myQuestions(code: string): Promise<MyQuestionsAnswer>;
+  /** STUB: "I need a moment" (see above); optional until the caller screens use it. */
+  requestMoment?(
+    code: string,
+    promptID: string,
+    requestID: string,
+  ): Promise<MomentAnswer>;
 }
 
 export const ASKSTAGE_AUDIENCE_SOURCE = new InjectionToken<AudienceSource>(
@@ -166,6 +198,20 @@ export class SneatAudienceSource implements AudienceSource {
 
   vote(body: VoteBody): Promise<VoteResult> {
     return firstValueFrom(this.api.post<VoteResult>('askstage/vote', body));
+  }
+
+  requestMoment(
+    code: string,
+    promptID: string,
+    requestID: string,
+  ): Promise<MomentAnswer> {
+    return firstValueFrom(
+      this.api.post<MomentAnswer>('askstage/request_moment', {
+        code,
+        promptID,
+        requestID,
+      }),
+    );
   }
 
   myQuestions(code: string): Promise<MyQuestionsAnswer> {
