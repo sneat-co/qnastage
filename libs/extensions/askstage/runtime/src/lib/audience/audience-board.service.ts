@@ -4,7 +4,7 @@
 // It stores nothing: everything is in memory and gone on reload.
 
 import { computed, inject, Injectable, OnDestroy, signal } from '@angular/core';
-import type { LiveAnswer } from '../board/board-answers';
+import type { LiveAnswer, StampAnswer } from '../board/board-answers';
 import { BoardSync, type BoardClock, type BoardView } from '../board/board-sync';
 import { LivePoller } from '../board/live-poller';
 import { ASKSTAGE_AUDIENCE_SOURCE } from './audience-source';
@@ -83,6 +83,20 @@ export class AudienceBoardService implements OnDestroy {
 
   ngOnDestroy(): void {
     this.close();
+  }
+
+  /**
+   * Public fields read by another answer from one read of `open` (S5), such
+   * as the staff board: taken exactly like a delivery of the public note, so
+   * the dashboard's list catches up at once after a staff command.
+   */
+  seen(fields: StampAnswer): void {
+    this.board?.onStamp(fields);
+  }
+
+  /** A "Retry now" button: every outstanding list request is sent again (P5). */
+  reconnect(): void {
+    this.board?.connectionRestored();
   }
 
   /** Listen mode: keep a realtime listener on the public note (decision 3). */

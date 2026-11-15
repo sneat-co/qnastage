@@ -1,0 +1,563 @@
+<ion-header>
+  <ion-toolbar color="light">
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/host" />
+    </ion-buttons>
+    <ion-title>
+      <div class="htitle">
+        <span class="kicker">Host dashboard</span>
+        <span class="name">{{ $title() }}</span>
+      </div>
+    </ion-title>
+    @if ($role(); as role) {
+      <ion-buttons slot="end">
+        <ion-badge class="role" color="medium">{{
+          role === 'host' ? 'Host' : 'Moderator'
+        }}</ion-badge>
+      </ion-buttons>
+    }
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <div class="page">
+    @if ($signedIn() === false || staff.$problem() === 'signed-out') {
+      <ion-card class="narrow">
+        <ion-item-divider color="light">
+          <ion-label><h3>Sign in to host</h3></ion-label>
+        </ion-item-divider>
+        <ion-list lines="none">
+          <ion-item>
+            <ion-label class="ion-text-wrap">
+              The dashboard for <strong>{{ code() }}</strong> is for the show's
+              hosts and moderators. Sign in with the account the organiser
+              added.
+            </ion-label>
+          </ion-item>
+          <ion-item>
+            <ion-button fill="solid" (click)="signIn()">Sign in</ion-button>
+          </ion-item>
+        </ion-list>
+      </ion-card>
+    } @else if (staff.$problem(); as problem) {
+      <ion-card class="narrow">
+        <ion-item-divider color="danger">
+          <ion-label>
+            <h3>
+              @switch (problem) {
+                @case ('forbidden') {
+                  You are not on this show's team
+                }
+                @case ('not-found') {
+                  We can't find this show
+                }
+                @default {
+                  We can't open this show
+                }
+              }
+            </h3>
+          </ion-label>
+        </ion-item-divider>
+        <ion-list lines="none">
+          <ion-item>
+            <ion-label class="ion-text-wrap">
+              @switch (problem) {
+                @case ('forbidden') {
+                  Only the show's hosts and moderators can open its dashboard
+                  for
+                  <strong>{{ code() }}</strong
+                  >. Ask the organiser to add you to the show.
+                }
+                @case ('not-found') {
+                  No show answers to the code <strong>{{ code() }}</strong
+                  >. Check the code and try again.
+                }
+                @default {
+                  The connection is down. Check it and try again.
+                }
+              }
+            </ion-label>
+          </ion-item>
+          <ion-item>
+            @if (problem === 'unreachable') {
+              <ion-button fill="solid" (click)="retry()">Try again</ion-button>
+            }
+            <ion-button
+              routerLink="/host"
+              [fill]="problem === 'unreachable' ? 'clear' : 'solid'"
+            >
+              Enter another code
+            </ion-button>
+          </ion-item>
+        </ion-list>
+      </ion-card>
+    } @else {
+      <div class="strip">
+        @if (staff.$loading()) {
+          <ion-skeleton-text
+            [animated]="true"
+            style="width: 220px; height: 24px"
+          />
+        } @else {
+          @switch ($state()) {
+            @case ('live') {
+              <ion-badge color="danger">LIVE</ion-badge>
+            }
+            @case ('scheduled') {
+              <ion-badge color="medium">Off air · scheduled</ion-badge>
+            }
+            @case ('ending') {
+              <ion-badge color="medium">Ending…</ion-badge>
+            }
+            @case ('ended') {
+              <ion-badge color="medium">Ended</ion-badge>
+            }
+            @case ('cancelled') {
+              <ion-badge color="medium">Cancelled</ion-badge>
+            }
+          }
+          @switch ($submissions()) {
+            @case ('open') {
+              <ion-badge color="success">Questions open</ion-badge>
+            }
+            @case ('paused') {
+              <ion-badge color="warning">Questions paused</ion-badge>
+            }
+            @case ('closed') {
+              <ion-badge color="medium">Questions closed</ion-badge>
+            }
+          }
+          <a class="share" [href]="'/' + code()" target="_blank" rel="noopener"
+            >askstage.tv/{{ code() }}</a
+          >
+          <span class="grow"></span>
+          @if ($perm().runShow && !$over()) {
+            <div class="strip-actions">
+              @if ($submissions() === 'paused') {
+                <ion-button
+                  size="small"
+                  fill="outline"
+                  [disabled]="!$subActions().resume"
+                  (click)="resume()"
+                >
+                  <ion-icon name="play-outline" slot="start" />Reopen questions
+                </ion-button>
+              } @else if ($submissions() === 'open') {
+                <ion-button
+                  size="small"
+                  fill="outline"
+                  [disabled]="!$subActions().pause"
+                  (click)="pause()"
+                >
+                  <ion-icon name="pause-outline" slot="start" />Pause questions
+                </ion-button>
+              }
+              @if ($submissions() !== 'closed') {
+                <ion-button
+                  size="small"
+                  fill="clear"
+                  color="danger"
+                  [disabled]="!$subActions().close"
+                  (click)="confirmClose()"
+                >
+                  Close questions
+                </ion-button>
+              }
+              @if (staff.$busy().has('submissions')) {
+                <ion-spinner name="dots" />
+              }
+            </div>
+          }
+        }
+      </div>
+
+      @if (!staff.$connected()) {
+        <ion-item color="warning" lines="none" class="notice">
+          <ion-icon name="cloud-offline-outline" slot="start" />
+          <ion-label class="ion-text-wrap">
+            <h3>Connection lost. Reconnecting…</h3>
+            <p>
+              Buttons are paused until we reconnect; what you see may be out of
+              date.
+            </p>
+          </ion-label>
+          <ion-button slot="end" fill="solid" color="dark" (click)="retry()"
+            >Retry now</ion-button
+          >
+        </ion-item>
+      }
+      @if ($over()) {
+        <ion-item color="light" lines="none" class="notice">
+          <ion-icon name="flag-outline" slot="start" />
+          <ion-label class="ion-text-wrap">
+            {{
+              $state() === 'cancelled'
+                ? 'This show was cancelled.'
+                : 'This show has ended.'
+            }}
+            Questions can no longer be approved, put on air or changed.
+          </ion-label>
+        </ion-item>
+      }
+      @if (staff.$error()?.command === 'submissions') {
+        <ion-item color="danger" lines="none" class="notice">
+          <ion-label class="ion-text-wrap">{{
+            staff.$error()?.text
+          }}</ion-label>
+          <ion-button
+            slot="end"
+            fill="clear"
+            color="light"
+            (click)="staff.dismissError()"
+            >OK</ion-button
+          >
+        </ion-item>
+      }
+      @if (!$perm().runShow && $role()) {
+        <ion-note class="hint"
+          >You moderate this show: approve, decline and hide questions. A host
+          puts them on air.</ion-note
+        >
+      }
+
+      <div
+        class="grid"
+        [class.tab-queue]="$tab() === 'queue'"
+        [class.tab-approved]="$tab() === 'approved'"
+      >
+        <section class="p-stage">
+          <ion-card>
+            <ion-item-divider color="light">
+              <ion-label><h3>On air</h3></ion-label>
+              @if ($groups().onAir) {
+                <ion-badge slot="end" color="danger">ON AIR</ion-badge>
+              }
+            </ion-item-divider>
+            <ion-list lines="none">
+              @if (board.$loading()) {
+                <ion-item>
+                  <ion-label>
+                    <ion-skeleton-text [animated]="true" style="width: 90%" />
+                    <ion-skeleton-text [animated]="true" style="width: 40%" />
+                  </ion-label>
+                </ion-item>
+              } @else if ($groups().onAir; as row) {
+                <ion-item>
+                  <ion-label class="ion-text-wrap">
+                    @if (row.text !== undefined) {
+                      <p class="cur-text">{{ row.text }}</p>
+                      <p>{{ row.name ?? '' }}</p>
+                    } @else {
+                      <p class="cur-text">
+                        <ion-text color="medium"
+                          >Question #{{ row.n }} · updating…</ion-text
+                        >
+                      </p>
+                    }
+                  </ion-label>
+                  @if (row.votes !== undefined) {
+                    <ion-note slot="end" class="votes"
+                      >↑ {{ row.votes }}</ion-note
+                    >
+                  }
+                </ion-item>
+                @if ($perm().runShow) {
+                  <ion-item>
+                    <ion-button
+                      [disabled]="!canFinish(row)"
+                      (click)="run('finish', row.id)"
+                    >
+                      @if (staff.$busy().has(row.id)) {
+                        <ion-spinner name="dots" />
+                      } @else {
+                        <ion-icon name="checkmark-outline" slot="start" />Mark
+                        answered
+                      }
+                    </ion-button>
+                  </ion-item>
+                }
+                @if (staff.$error(); as err) {
+                  @if (err.id === row.id) {
+                    <ion-item color="danger">
+                      <ion-label class="ion-text-wrap">{{
+                        err.text
+                      }}</ion-label>
+                    </ion-item>
+                  }
+                }
+              } @else {
+                <ion-item>
+                  <ion-label class="ion-text-wrap">
+                    <h3>No question on air</h3>
+                    <p>
+                      @if ($over()) {
+                        The show is over.
+                      } @else if ($perm().runShow) {
+                        Present one from Approved when you are ready to answer
+                        it.
+                      } @else {
+                        The host puts approved questions on air.
+                      }
+                    </p>
+                  </ion-label>
+                </ion-item>
+              }
+            </ion-list>
+          </ion-card>
+        </section>
+
+        <ion-segment class="tabs" [value]="$tab()" (ionChange)="onTab($event)">
+          <ion-segment-button value="queue">
+            <ion-label
+              >Queue{{
+                staff.$loading()
+                  ? ''
+                  : ' · ' +
+                    $queue().length +
+                    (staff.$answer()?.queueMore ? '+' : '')
+              }}</ion-label
+            >
+          </ion-segment-button>
+          <ion-segment-button value="approved">
+            <ion-label
+              >Approved{{
+                board.$loading() ? '' : ' · ' + $groups().upNext.length
+              }}</ion-label
+            >
+          </ion-segment-button>
+        </ion-segment>
+
+        <section class="p-queue">
+          <ion-card>
+            <ion-item-divider color="light">
+              <ion-label><h3>Approval queue</h3></ion-label>
+              @if (!staff.$loading()) {
+                <ion-badge slot="end" color="medium"
+                  >{{ $queue().length
+                  }}{{ staff.$answer()?.queueMore ? '+' : '' }}</ion-badge
+                >
+              }
+            </ion-item-divider>
+            <ion-list lines="full">
+              @if (staff.$loading()) {
+                @for (i of skeletonRows; track i) {
+                  <ion-item>
+                    <ion-label>
+                      <ion-skeleton-text [animated]="true" style="width: 85%" />
+                      <ion-skeleton-text [animated]="true" style="width: 35%" />
+                    </ion-label>
+                  </ion-item>
+                }
+              } @else {
+                @for (q of $queue(); track q.id) {
+                  <ion-item class="q">
+                    <ion-label class="ion-text-wrap">
+                      <p class="q-text">{{ q.text }}</p>
+                      <p>{{ q.name }} · {{ ago(q) }}</p>
+                      @if (!$over()) {
+                        <div class="qact">
+                          <ion-button
+                            size="small"
+                            [disabled]="!queueActions(q).approve"
+                            (click)="run('approve', q.id)"
+                          >
+                            @if (staff.$busy().has(q.id)) {
+                              <ion-spinner name="dots" />
+                            } @else {
+                              <ion-icon
+                                name="checkmark-outline"
+                                slot="start"
+                              />Approve
+                            }
+                          </ion-button>
+                          <ion-button
+                            size="small"
+                            fill="outline"
+                            color="medium"
+                            [disabled]="!queueActions(q).reject"
+                            (click)="run('reject', q.id)"
+                          >
+                            Decline
+                          </ion-button>
+                        </div>
+                      }
+                      @if (staff.$error(); as err) {
+                        @if (err.id === q.id) {
+                          <p class="err">
+                            <ion-text color="danger">{{ err.text }}</ion-text>
+                          </p>
+                        }
+                      }
+                    </ion-label>
+                  </ion-item>
+                } @empty {
+                  <ion-item lines="none">
+                    <ion-label class="ion-text-wrap">
+                      <h3>Queue is clear</h3>
+                      <p>
+                        New questions land here first. Nothing shows to the
+                        audience until it is approved.
+                      </p>
+                    </ion-label>
+                  </ion-item>
+                }
+                @if (staff.$answer()?.queueMore) {
+                  <ion-item lines="none">
+                    <ion-note class="ion-text-wrap"
+                      >More questions are waiting. They appear here, oldest
+                      first, as you decide these.</ion-note
+                    >
+                  </ion-item>
+                }
+              }
+            </ion-list>
+          </ion-card>
+        </section>
+
+        <section class="p-appr">
+          <ion-card>
+            <ion-item-divider color="light">
+              <ion-label><h3>Approved · by votes</h3></ion-label>
+              @if (!board.$loading()) {
+                <ion-badge slot="end" color="medium">{{
+                  $groups().upNext.length
+                }}</ion-badge>
+              }
+            </ion-item-divider>
+            @if (
+              board.$listPaused() ||
+              (board.$view()?.textShown === false && !board.$loading())
+            ) {
+              <ion-item color="warning" lines="none">
+                <ion-spinner name="dots" slot="start" />
+                <ion-label class="ion-text-wrap">List updating…</ion-label>
+              </ion-item>
+            }
+            <ion-list lines="full">
+              @if (board.$loading()) {
+                @for (i of skeletonRows; track i) {
+                  <ion-item>
+                    <ion-label>
+                      <ion-skeleton-text [animated]="true" style="width: 80%" />
+                      <ion-skeleton-text [animated]="true" style="width: 30%" />
+                    </ion-label>
+                  </ion-item>
+                }
+              } @else {
+                <ion-item-group>
+                  @for (row of $groups().upNext; track row.id; let i = $index) {
+                    <ion-item class="q">
+                      <ion-label class="ion-text-wrap">
+                        @if (row.text !== undefined) {
+                          <p class="q-text">{{ row.text }}</p>
+                        } @else {
+                          <p class="q-text">
+                            <ion-text color="medium"
+                              >Question #{{ row.n }} · updating…</ion-text
+                            >
+                          </p>
+                        }
+                        <p>
+                          <span class="rank">#{{ i + 1 }}</span>
+                          <span class="votes">↑ {{ row.votes ?? 0 }}</span>
+                          {{ row.name ?? '' }}
+                        </p>
+                        @if (approvedActions(row); as a) {
+                          @if (a.present || a.hide || a.presentBlockedBy) {
+                            <div class="qact">
+                              @if ($perm().runShow) {
+                                <ion-button
+                                  size="small"
+                                  [disabled]="!a.present"
+                                  (click)="run('present', row.id)"
+                                >
+                                  @if (staff.$busy().has(row.id)) {
+                                    <ion-spinner name="dots" />
+                                  } @else {
+                                    <ion-icon
+                                      name="radio-outline"
+                                      slot="start"
+                                    />Present
+                                  }
+                                </ion-button>
+                              }
+                              <ion-button
+                                size="small"
+                                fill="outline"
+                                color="medium"
+                                [disabled]="!a.hide"
+                                (click)="confirmHide(row)"
+                              >
+                                <ion-icon
+                                  name="eye-off-outline"
+                                  slot="start"
+                                />Hide
+                              </ion-button>
+                            </div>
+                          }
+                        }
+                        @if (staff.$error(); as err) {
+                          @if (err.id === row.id) {
+                            <p class="err">
+                              <ion-text color="danger">{{ err.text }}</ion-text>
+                            </p>
+                          }
+                        }
+                      </ion-label>
+                    </ion-item>
+                  } @empty {
+                    <ion-item lines="none">
+                      <ion-label class="ion-text-wrap">
+                        <h3>Nothing approved yet</h3>
+                        <p>
+                          Approved questions show to your audience and line up
+                          here by votes.
+                        </p>
+                      </ion-label>
+                    </ion-item>
+                  }
+                  @if (
+                    $groups().onAir &&
+                    $perm().runShow &&
+                    $groups().upNext.length
+                  ) {
+                    <ion-item lines="none">
+                      <ion-note class="ion-text-wrap"
+                        >Mark the question on air answered to present the next
+                        one.</ion-note
+                      >
+                    </ion-item>
+                  }
+                </ion-item-group>
+                @if ($groups().answered.length) {
+                  <ion-item-group>
+                    <ion-item-divider color="light">
+                      <ion-label
+                        ><h3>
+                          Answered · {{ $groups().answered.length }}
+                        </h3></ion-label
+                      >
+                    </ion-item-divider>
+                    @for (row of $groups().answered; track row.id) {
+                      <ion-item>
+                        <ion-label class="ion-text-wrap">
+                          <p class="q-text answered">
+                            {{ row.text ?? 'Question #' + row.n }}
+                          </p>
+                          <p>
+                            <span class="votes">↑ {{ row.votes ?? 0 }}</span>
+                            {{ row.name ?? '' }}
+                          </p>
+                        </ion-label>
+                      </ion-item>
+                    }
+                  </ion-item-group>
+                }
+              }
+            </ion-list>
+          </ion-card>
+        </section>
+      </div>
+    }
+  </div>
+</ion-content>

@@ -1,0 +1,255 @@
+// The host and moderator dashboard at /host/{code}: the waiting queue
+// (approve, decline), the question on air (mark answered), the approved list
+// by votes (present, hide) and the audience's questions switch (pause,
+// reopen, close). Typed questions only: no video-clip UI (clips are not
+// approved) and no AI text.
+// Flow map:
+//   side menu "Host a show" / home "Hosting a show?" ──▶ /host (enter code) ──Open──▶ this page
+//   this page ──Back──▶ /host
+//   this page (signed out) ──Sign in──▶ /login#/host/{code} ──▶ back here
+//   this page (unknown code, not staff, or no connection) ──Enter another code──▶ /host
+//   this page ──Open the audience page──▶ /{code} (new tab)
+//   every command ──▶ stays here; the lists refresh from the server
+
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  OnDestroy,
+  signal,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { Router, RouterLink } from '@angular/router';
+import { AlertController } from '@ionic/angular/alert-controller';
+import { IonBackButton } from '@ionic/angular/ion-back-button';
+import { IonBadge } from '@ionic/angular/ion-badge';
+import { IonButton } from '@ionic/angular/ion-button';
+import { IonButtons } from '@ionic/angular/ion-buttons';
+import { IonCard } from '@ionic/angular/ion-card';
+import { IonContent } from '@ionic/angular/ion-content';
+import { IonHeader } from '@ionic/angular/ion-header';
+import { IonIcon } from '@ionic/angular/ion-icon';
+import { IonItem } from '@ionic/angular/ion-item';
+import { IonItemDivider } from '@ionic/angular/ion-item-divider';
+import { IonItemGroup } from '@ionic/angular/ion-item-group';
+import { IonLabel } from '@ionic/angular/ion-label';
+import { IonList } from '@ionic/angular/ion-list';
+import { IonNote } from '@ionic/angular/ion-note';
+import { IonSegment } from '@ionic/angular/ion-segment';
+import { IonSegmentButton } from '@ionic/angular/ion-segment-button';
+import { IonSkeletonText } from '@ionic/angular/ion-skeleton-text';
+import { IonSpinner } from '@ionic/angular/ion-spinner';
+import { IonText } from '@ionic/angular/ion-text';
+import { IonTitle } from '@ionic/angular/ion-title';
+import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import { loginRedirectPath } from '@sneat/auth-core';
+import { AudienceBoardService } from '../audience/audience-board.service';
+import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
+import type { BoardRow } from '../board/board-sync';
+import { HostBoardService, type QuestionCommand } from './host-board.service';
+import {
+  agoText,
+  approvedActions,
+  canFinish,
+  groupApproved,
+  isOver,
+  orderQueue,
+  permissionsOf,
+  queueActions,
+  submissionsActions,
+  type DashboardContext,
+} from './host-dashboard';
+import type { WaitingQuestion } from './host-source';
+
+type Tab = 'queue' | 'approved';
+
+@Component({
+  selector: 'askstage-host-dashboard-page',
+  templateUrl: './host-dashboard-page.component.html',
+  styleUrl: './host-dashboard-page.component.scss',
+  providers: [AudienceBoardService, HostBoardService],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    RouterLink,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonButtons,
+    IonBackButton,
+    IonButton,
+    IonContent,
+    IonCard,
+    IonList,
+    IonItem,
+    IonItemGroup,
+    IonItemDivider,
+    IonLabel,
+    IonNote,
+    IonBadge,
+    IonIcon,
+    IonText,
+    IonSegment,
+    IonSegmentButton,
+    IonSkeletonText,
+    IonSpinner,
+  ],
+})
+export class HostDashboardPageComponent implements OnDestroy {
+  /** The show code, from the route (/host/{code}). */
+  readonly code = input.required<string>();
+
+  protected readonly board = inject(AudienceBoardService);
+  protected readonly staff = inject(HostBoardService);
+  private readonly alerts = inject(AlertController);
+  private readonly router = inject(Router);
+  private readonly viewer = inject(ASKSTAGE_AUDIENCE_VIEWER);
+
+  /** Undefined until sign-in state is known. */
+  protected readonly $signedIn = toSignal(this.viewer.signedIn);
+
+  protected readonly skeletonRows = [1, 2, 3];
+  protected readonly $tab = signal<Tab>('queue');
+  private readonly $now = signal(Date.now());
+  private readonly clockTimer = setInterval(
+    () => this.$now.set(Date.now()),
+    30_000,
+  );
+
+  protected readonly $answer = this.staff.$answer;
+  protected readonly $role = computed(() => this.$answer()?.role);
+  protected readonly $perm = computed(() => permissionsOf(this.$role()));
+  protected readonly $title = computed(
+    () => this.$answer()?.header.title || 'AskStage show',
+  );
+  // P6: the public fields from the highest version seen (BoardSync takes the
+  // staff answer's fields too), so the dashboard and the list agree.
+  protected readonly $state = computed(
+    () => this.board.$view()?.state ?? this.$answer()?.state,
+  );
+  protected readonly $submissions = computed(
+    () => this.board.$view()?.submissions ?? this.$answer()?.submissions,
+  );
+  protected readonly $over = computed(() => isOver(this.$state()));
+
+  protected readonly $groups = computed(() =>
+    groupApproved(this.board.$view()?.rows ?? [], this.board.$view()?.current),
+  );
+  protected readonly $queue = computed(() => orderQueue(this.staff.$queue()));
+
+  protected readonly $ctx = computed<DashboardContext>(() => ({
+    role: this.$role(),
+    state: this.$state(),
+    submissions: this.$submissions(),
+    onAir: this.$groups().onAir?.id ?? this.board.$view()?.current,
+    connected: this.staff.$connected(),
+    busy: this.staff.$busy(),
+  }));
+  protected readonly $subActions = computed(() =>
+    submissionsActions(this.$ctx()),
+  );
+
+  constructor() {
+    effect(() => {
+      const code = this.code();
+      if (!this.$signedIn()) return;
+      // The public list opens only once the server has accepted this person
+      // as staff, so a refused dashboard reads nothing else.
+      let boardOpen = false;
+      this.staff.open(code, (fields) => {
+        if (!boardOpen) {
+          boardOpen = true;
+          this.board.open(code);
+        }
+        this.board.seen(fields);
+      });
+    });
+  }
+
+  ngOnDestroy(): void {
+    clearInterval(this.clockTimer);
+    this.staff.close();
+    this.board.close();
+  }
+
+  protected queueActions(q: WaitingQuestion) {
+    return queueActions(this.$ctx(), q);
+  }
+
+  protected approvedActions(row: BoardRow) {
+    const a = approvedActions(this.$ctx(), row);
+    // Never act on a question whose text the page is withholding (P1).
+    return row.text === undefined ? { ...a, hide: false, present: false } : a;
+  }
+
+  protected canFinish(row: BoardRow | undefined): boolean {
+    return canFinish(this.$ctx(), row);
+  }
+
+  protected ago(q: WaitingQuestion): string {
+    return agoText(q.submittedAt, this.$now());
+  }
+
+  protected onTab(ev: Event): void {
+    const v = (ev as CustomEvent).detail?.value;
+    if (v === 'queue' || v === 'approved') this.$tab.set(v);
+  }
+
+  protected run(command: QuestionCommand, id: string): void {
+    void this.staff.command(command, id);
+  }
+
+  protected async confirmHide(row: BoardRow): Promise<void> {
+    const alert = await this.alerts.create({
+      header: 'Hide this question?',
+      message: `“${row.text ?? ''}” leaves the audience's list at once and cannot be shown again.`,
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        {
+          text: 'Hide',
+          role: 'destructive',
+          handler: () => this.run('hide', row.id),
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  protected async confirmClose(): Promise<void> {
+    const alert = await this.alerts.create({
+      header: 'Close questions?',
+      message:
+        'Nobody can send a new question for the rest of this show. Voting stays open until the show ends.',
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        {
+          text: 'Close questions',
+          role: 'destructive',
+          handler: () => void this.staff.setSubmissions('closed'),
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  protected pause(): void {
+    void this.staff.setSubmissions('paused');
+  }
+
+  protected resume(): void {
+    void this.staff.setSubmissions('open');
+  }
+
+  protected signIn(): void {
+    this.router
+      .navigateByUrl(loginRedirectPath(this.router.url))
+      .catch(console.error);
+  }
+
+  protected retry(): void {
+    void this.staff.read();
+    this.board.reconnect();
+  }
+}

@@ -28,4 +28,12 @@ describe('App', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('ion-app')).toBeTruthy();
   });
+
+  it('links the side menu to joining and hosting a show', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const items = [...host.querySelectorAll('ion-menu ion-item')].map((i) => i.textContent?.trim());
+    expect(items.slice(0, 2)).toEqual(['Join a show', 'Host a show']);
+  });
 });

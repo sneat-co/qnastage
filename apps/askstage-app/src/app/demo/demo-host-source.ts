@@ -1,0 +1,359 @@
+// An in-memory show for the host dashboard's local preview and screenshots,
+// used only on localhost with ?demo in the address, e.g.
+// http://localhost:4344/host/k7f2xm?demo. It answers both the staff board
+// (host-source.ts) and the public board (audience-source.ts) from ONE model,
+// so a staff command shows in the approved list exactly as the real page
+// logic (BoardSync, P0–P6) would see it. It is a STUB for endpoints the VM's
+// HTTP slice builds; it stores nothing.
+//
+// ?demo=live (default) | queue-empty | empty | scheduled | paused | closed |
+//       ended | loading | offline | forbidden | notfound
+// &as=moderator   the viewer is a moderator (default: host)
+// &as=signedout   the viewer is not signed in
+// &fail=<command> that command answers an error (approve, reject, hide,
+//                 present, finish, submissions)
+
+import type { Provider } from '@angular/core';
+import { of } from 'rxjs';
+import {
+  ASKSTAGE_AUDIENCE_SOURCE,
+  ASKSTAGE_AUDIENCE_VIEWER,
+  ASKSTAGE_HOST_SOURCE,
+  type AudienceSource,
+  type BoardEntry,
+  type HostBoardAnswer,
+  type HostSource,
+  type ListAnswer,
+  type LiveAnswer,
+  type PageAnswer,
+  type QuestionCommandAnswer,
+  type QuestionCommandBody,
+  type ShowState,
+  type StaffRole,
+  type Submissions,
+  type SubmissionsAnswer,
+  type SubmissionsBody,
+  type WaitingQuestion,
+} from '@sneat/extension-askstage';
+
+const APPROVED: [string, string, number][] = [
+  ['How do you plan a week of dinners for under €40?', 'Priya S.', 128],
+  ['What’s one pantry staple you’d never skip?', 'Tomás R.', 86],
+  ['Can you freeze cooked rice safely?', 'Aiko', 64],
+  ['Best knife for a beginner under €30?', 'Jonas', 41],
+  ['How do you keep herbs fresh for more than a few days?', 'Lena M.', 37],
+  ['A vegetarian protein that isn’t tofu?', 'Sam', 22],
+  ['What was the first dish you cooked on this channel?', 'Dev', 58],
+];
+
+const WAITING: [string, string, number][] = [
+  ['What do you do with leftover bread?', 'Lena M.', 70],
+  ['How do you meal-prep without getting bored by Wednesday?', 'Noor', 140],
+  ['Is a pressure cooker worth it for one person?', 'Ben K.', 200],
+  ['Can you do a cheap dessert next week??', 'Ben K.', 250],
+];
+
+interface DemoQuestion {
+  readonly id: string;
+  readonly text: string;
+  readonly name: string;
+  readonly submittedAt: string;
+  status:
+    'pending' | 'approved' | 'rejected' | 'hidden' | 'presenting' | 'finished';
+  n?: number;
+}
+
+function httpError(status: number, message?: string) {
+  return Object.assign(new Error(message ?? `HTTP ${status}`), {
+    status,
+    ...(message ? { error: { message } } : {}),
+  });
+}
+
+export class DemoHostShow implements HostSource {
+  private v = 12;
+  private removedAt = 0;
+  private nextNumber = 1;
+  private readonly questions: DemoQuestion[] = [];
+  private readonly counts: Record<string, number> = {};
+  private current?: string;
+  private state: ShowState = 'live';
+  private submissions: Submissions = 'open';
+  private boardReads = 0;
+
+  constructor(
+    private readonly scenario: string,
+    private readonly role: StaffRole,
+    private readonly fail: string | null,
+  ) {
+    const now = Date.now();
+    if (scenario !== 'empty') {
+      APPROVED.forEach(([text, name, votes], i) => {
+        const q: DemoQuestion = {
+          id: `qa${i + 1}`,
+          text,
+          name,
+          submittedAt: new Date(now - (40 - i) * 60_000).toISOString(),
+          status: 'approved',
+          n: this.nextNumber++,
+        };
+        this.questions.push(q);
+        this.counts[q.id] = votes;
+      });
+      this.byID('qa1').status = 'presenting';
+      this.current = 'qa1';
+      this.byID('qa7').status = 'finished';
+    }
+    if (scenario !== 'queue-empty') {
+      WAITING.forEach(([text, name, agoS], i) =>
+        this.questions.push({
+          id: `qw${i + 1}`,
+          text,
+          name,
+          submittedAt: new Date(now - agoS * 1000).toISOString(),
+          status: 'pending',
+        }),
+      );
+    }
+    if (scenario === 'scheduled') {
+      this.state = 'scheduled';
+      this.current = undefined;
+      this.questions
+        .filter((q) => q.status === 'presenting')
+        .forEach((q) => (q.status = 'approved'));
+    }
+    if (scenario === 'paused') this.submissions = 'paused';
+    if (scenario === 'closed') this.submissions = 'closed';
+    if (scenario === 'ended') {
+      this.state = 'ended';
+      this.submissions = 'closed';
+      this.current = undefined;
+      this.questions
+        .filter((q) => q.status === 'presenting')
+        .forEach((q) => (q.status = 'finished'));
+    }
+  }
+
+  private byID(id: string): DemoQuestion {
+    const q = this.questions.find((x) => x.id === id);
+    if (!q) throw httpError(404, 'No such question.');
+    return q;
+  }
+
+  private labels() {
+    return { v: this.v, removedAt: this.removedAt };
+  }
+
+  private later<T>(a: () => T, ms = 250): Promise<T> {
+    return new Promise<T>((resolve, reject) =>
+      setTimeout(() => {
+        try {
+          resolve(a());
+        } catch (e) {
+          reject(e);
+        }
+      }, ms),
+    );
+  }
+
+  // ---- staff board (host-source.ts)
+
+  board(code: string): Promise<HostBoardAnswer> {
+    if (this.scenario === 'loading') return new Promise(() => undefined);
+    return this.later(() => {
+      this.boardReads++;
+      if (this.scenario === 'notfound') throw httpError(404);
+      if (this.scenario === 'forbidden') throw httpError(403);
+      if (this.scenario === 'offline' && this.boardReads > 1)
+        throw httpError(0);
+      const queue: WaitingQuestion[] = this.questions
+        .filter((q) => q.status === 'pending')
+        .map(({ id, text, name, submittedAt }) => ({
+          id,
+          text,
+          name,
+          submittedAt,
+        }));
+      return {
+        ...this.labels(),
+        header: {
+          code,
+          title: 'Cooking on a budget: ask me anything',
+          start: new Date(Date.now() - 24 * 60_000).toISOString(),
+        },
+        role: this.role,
+        state: this.state,
+        submissions: this.submissions,
+        current: this.current,
+        mode: 'poll',
+        stampID: 'demo',
+        queue,
+        asOf: new Date().toISOString(),
+      };
+    });
+  }
+
+  private command(
+    name: string,
+    body: QuestionCommandBody,
+    from: DemoQuestion['status'][],
+    apply: (q: DemoQuestion) => void,
+  ): Promise<QuestionCommandAnswer> {
+    return this.later(() => {
+      if (this.fail === name) throw httpError(503);
+      if (this.state === 'ended' || this.state === 'ending')
+        throw httpError(409, 'The show has ended.');
+      const q = this.byID(body.questionID);
+      if (!from.includes(q.status))
+        return { status: q.status, ...this.labels() };
+      apply(q);
+      return { status: q.status, ...this.labels() };
+    }, 450);
+  }
+
+  approve(body: QuestionCommandBody) {
+    return this.command('approve', body, ['pending'], (q) => {
+      q.status = 'approved';
+      q.n = this.nextNumber++;
+      this.counts[q.id] = 0;
+      this.v++;
+    });
+  }
+
+  reject(body: QuestionCommandBody) {
+    return this.command(
+      'reject',
+      body,
+      ['pending'],
+      (q) => (q.status = 'rejected'),
+    );
+  }
+
+  hide(body: QuestionCommandBody) {
+    return this.command('hide', body, ['approved'], (q) => {
+      q.status = 'hidden';
+      this.v++;
+      this.removedAt = this.v;
+    });
+  }
+
+  present(body: QuestionCommandBody) {
+    return this.command('present', body, ['approved'], (q) => {
+      q.status = 'presenting';
+      this.current = q.id;
+      this.v++;
+    });
+  }
+
+  finish(body: QuestionCommandBody) {
+    return this.command('finish', body, ['presenting'], (q) => {
+      q.status = 'finished';
+      if (this.current === q.id) this.current = undefined;
+      this.v++;
+    });
+  }
+
+  setSubmissions(body: SubmissionsBody): Promise<SubmissionsAnswer> {
+    return this.later(() => {
+      if (this.fail === 'submissions') throw httpError(503);
+      if (this.submissions !== 'closed') this.submissions = body.submissions;
+      this.v++;
+      return { submissions: this.submissions, ...this.labels() };
+    }, 450);
+  }
+
+  // ---- public board (audience-source.ts), built from the same model
+
+  private publicBoard() {
+    const entries = (): BoardEntry[] =>
+      this.questions
+        .filter((q) => q.n !== undefined)
+        .sort((a, b) => (a.n ?? 0) - (b.n ?? 0))
+        .map((q) =>
+          q.status === 'hidden'
+            ? { id: q.id, n: q.n ?? 0, hidden: true }
+            : { id: q.id, n: q.n ?? 0, text: q.text, name: q.name },
+        );
+    const statusOf = () => {
+      const out: Record<string, string> = {};
+      for (const q of this.questions) {
+        if (q.status === 'presenting') out[q.id] = 'p';
+        if (q.status === 'finished') out[q.id] = 'f';
+        if (q.status === 'hidden') out[q.id] = 'h';
+      }
+      return out;
+    };
+    return {
+      live: () =>
+        this.later<LiveAnswer>(() => ({
+          ...this.labels(),
+          header: {
+            code: 'k7f2xm',
+            title: 'Cooking on a budget: ask me anything',
+          },
+          state: this.state,
+          submissions: this.submissions,
+          current: this.current,
+          mode: 'poll',
+          stampID: 'demo',
+          counts: Object.fromEntries(
+            Object.entries(this.counts).filter(
+              ([id]) => this.byID(id).status !== 'hidden',
+            ),
+          ),
+          asOf: new Date().toISOString(),
+          pollSeconds: this.state === 'ended' ? 0 : 5,
+        })),
+      list: (version: number) =>
+        this.later<ListAnswer>(() => {
+          if (this.v < version) return { ...this.labels(), notYet: true };
+          return {
+            ...this.labels(),
+            current: this.current,
+            entries: entries(),
+            statusOf: statusOf(),
+            pageChangedAt: {},
+          };
+        }, 150),
+      page: () =>
+        this.later<PageAnswer>(() => ({ ...this.labels(), notFound: true })),
+    };
+  }
+
+  /** The audience side of the same show. */
+  readonly audience: AudienceSource = {
+    board: () => this.publicBoard(),
+    submitQuestion: () =>
+      Promise.reject(httpError(400, 'Not in the host demo.')),
+    vote: () => Promise.reject(httpError(400, 'Not in the host demo.')),
+  };
+}
+
+/** Provides the host demo on localhost when the address is /host/{code}?demo. */
+export function provideDemoHostSourceIfAsked(
+  location: Pick<Location, 'hostname' | 'search' | 'pathname'> | undefined,
+): Provider[] {
+  if (!location || !['localhost', '127.0.0.1'].includes(location.hostname))
+    return [];
+  if (!location.pathname.startsWith('/host/')) return [];
+  const params = new URLSearchParams(location.search);
+  const demo = params.get('demo');
+  if (demo === null) return [];
+  const as = params.get('as');
+  const show = new DemoHostShow(
+    demo || 'live',
+    as === 'moderator' ? 'moderator' : 'host',
+    params.get('fail'),
+  );
+  return [
+    { provide: ASKSTAGE_HOST_SOURCE, useValue: show },
+    { provide: ASKSTAGE_AUDIENCE_SOURCE, useValue: show.audience },
+    {
+      provide: ASKSTAGE_AUDIENCE_VIEWER,
+      useValue: {
+        signedIn: of(as !== 'signedout'),
+        displayName: of(as === 'moderator' ? 'Chef Ana' : 'Maya'),
+      },
+    },
+  ];
+}
