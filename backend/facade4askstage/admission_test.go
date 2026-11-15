@@ -3,11 +3,11 @@ package facade4askstage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
@@ -52,7 +52,6 @@ func (d *retryOnceDB) RunReadonlyTransaction(ctx context.Context, f dal.ROTxWork
 // every other check runs again on the retry.
 func TestAdmission_TransactionRetryIsNotRefused(t *testing.T) {
 	ctx := context.Background()
-	otherShow := dal4askstage.ShowRef{SpaceID: testShow.SpaceID, HappeningID: "hpOther"}
 	var ids []string
 	approved := func(n int) func(e *env) {
 		return func(e *env) { e.createShow(); ids = e.approvedQuestions(n) }
@@ -67,8 +66,12 @@ func TestAdmission_TransactionRetryIsNotRefused(t *testing.T) {
 			e.t.Fatal(err)
 		}
 	}
+	hideOffAir := func(f *Facade) error {
+		_, err := f.HideQuestion(ctx, hostUser, qreq(ids[0]))
+		return err
+	}
 	pause := func(f *Facade) error {
-		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
+		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: revOf(f), Submissions: "paused"})
 		return err
 	}
 	for _, row := range []struct {
@@ -78,10 +81,10 @@ func TestAdmission_TransactionRetryIsNotRefused(t *testing.T) {
 		other func(f *Facade) error // the same person's action admitted in between
 	}{
 		{"T0 create", func(e *env) {}, func(f *Facade) error {
-			_, err := f.CreateShow(ctx, organiser, CreateShowRequest{Show: testShow, Counters: 10, CallerSeconds: 120})
+			_, _, err := f.CreateShow(ctx, organiser, createReq(testRequestID))
 			return err
 		}, func(f *Facade) error {
-			_, err := f.CreateShow(ctx, organiser, CreateShowRequest{Show: otherShow, Counters: 10, CallerSeconds: 120})
+			_, _, err := f.CreateShow(ctx, organiser, createReq(otherRequestID))
 			return err
 		}},
 		{"T1 submit", func(e *env) { e.createShow() }, func(f *Facade) error {
@@ -134,8 +137,27 @@ func TestAdmission_TransactionRetryIsNotRefused(t *testing.T) {
 			_, err := f.FinishQuestion(ctx, hostUser, qreq(ids[0]))
 			return err
 		}, pause},
-		{"T5 pause", approved(1), pause, func(f *Facade) error {
-			_, err := f.PresentQuestion(ctx, hostUser, qreq(ids[0]))
+		// The other action leaves the controls revision alone (a hide off
+		// air): one that moves it refuses the retry as stale, by design.
+		{"T5 pause", approved(1), pause, hideOffAir},
+		{"T5 reopen", func(e *env) {
+			approved(1)(e)
+			if err := e.submissions(hostUser, "paused"); err != nil {
+				e.t.Fatal(err)
+			}
+		}, func(f *Facade) error {
+			_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: revOf(f), Submissions: "open"})
+			return err
+		}, hideOffAir},
+		{"T5 present over the question on air", onAir, func(f *Facade) error {
+			_, err := f.PresentQuestion(ctx, hostUser, qreq(ids[1]))
+			return err
+		}, pause},
+		{"T4b hide on air", onAir, func(f *Facade) error {
+			_, err := f.HideQuestion(ctx, modUser, qreq(ids[0]))
+			return err
+		}, func(f *Facade) error {
+			_, err := f.HideQuestion(ctx, modUser, qreq(ids[1]))
 			return err
 		}},
 		{"T7 end", func(e *env) { approved(1)(e); e.goLive() }, func(f *Facade) error {
@@ -148,6 +170,7 @@ func TestAdmission_TransactionRetryIsNotRefused(t *testing.T) {
 	} {
 		t.Run(row.step, func(t *testing.T) {
 			e := newEnv(t)
+			e.spaceRoles = defaultSpaceRoles() // T0's owner check; the others ignore it for organiser and hostUser
 			row.setup(e)
 			e.clock.tick()
 			db := &retryOnceDB{inner: e.db, armed: true}
@@ -226,9 +249,10 @@ func TestAdmission_ARoleRemovedBetweenAttemptsRefusesTheRetry(t *testing.T) {
 		{"T5 present", hostUser, approved(1), func(f *Facade) error { _, err := f.PresentQuestion(ctx, hostUser, qreq(ids[0])); return err }},
 		{"T5 finish", hostUser, onAir, func(f *Facade) error { _, err := f.FinishQuestion(ctx, hostUser, qreq(ids[0])); return err }},
 		{"T5 pause", hostUser, approved(1), func(f *Facade) error {
-			_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
+			_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: revOf(f), Submissions: "paused"})
 			return err
 		}},
+		{"T4b hide on air", modUser, onAir, func(f *Facade) error { _, err := f.HideQuestion(ctx, modUser, qreq(ids[0])); return err }},
 		{"T7 end", hostUser, func(e *env) { approved(1)(e); e.goLive() }, func(f *Facade) error { _, err := f.EndShow(ctx, hostUser, testShow); return err }},
 	} {
 		t.Run(row.step, func(t *testing.T) {
@@ -250,6 +274,79 @@ func TestAdmission_ARoleRemovedBetweenAttemptsRefusesTheRetry(t *testing.T) {
 				if after[k] != v {
 					t.Fatalf("the refused retry wrote %s", k)
 				}
+			}
+		})
+	}
+}
+
+// A4, a surviving mutant of askstage#5: the retry's role check uses the
+// step's own level. A host who is also a contributor of the Space is
+// demoted to moderator between two attempts: every host step refuses the
+// retry and writes nothing; a moderator step still finishes.
+func TestAdmission_AHostDemotedToModeratorBetweenAttempts(t *testing.T) {
+	ctx := context.Background()
+	host := Caller{UserID: "u_host2", SpaceID: testShow.SpaceID, SpaceRoles: []string{SpaceRoleContributor}}
+	var ids []string
+	approved := func(n int) func(e *env) {
+		return func(e *env) { e.createShow(); ids = e.approvedQuestions(n) }
+	}
+	onAir := func(e *env) {
+		approved(2)(e)
+		if _, err := e.f.PresentQuestion(ctx, organiser, qreq(ids[0])); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	paused := func(e *env) {
+		approved(1)(e)
+		e.clock.tick()
+		if _, err := e.f.SetSubmissions(ctx, organiser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "paused"}); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	submissions := func(state string) func(f *Facade) error {
+		return func(f *Facade) error {
+			_, err := f.SetSubmissions(ctx, host, SetSubmissionsRequest{Show: testShow, Rev: revOf(f), Submissions: state})
+			return err
+		}
+	}
+	for _, row := range []struct {
+		step    string
+		setup   func(e *env)
+		call    func(f *Facade) error
+		refused bool
+	}{
+		{"T5 present", approved(1), func(f *Facade) error { _, err := f.PresentQuestion(ctx, host, qreq(ids[0])); return err }, true},
+		{"T5 present over the question on air", onAir, func(f *Facade) error { _, err := f.PresentQuestion(ctx, host, qreq(ids[1])); return err }, true},
+		{"T5 finish", onAir, func(f *Facade) error { _, err := f.FinishQuestion(ctx, host, qreq(ids[0])); return err }, true},
+		{"T5 pause", approved(1), submissions("paused"), true},
+		{"T5 reopen", paused, submissions("open"), true},
+		{"T5 close", approved(1), submissions("closed"), true},
+		{"T7 end", func(e *env) { approved(1)(e); e.goLive() }, func(f *Facade) error { _, err := f.EndShow(ctx, host, testShow); return err }, true},
+		{"T4b hide, a moderator step", onAir, func(f *Facade) error { _, err := f.HideQuestion(ctx, host, qreq(ids[0])); return err }, false},
+	} {
+		t.Run(row.step, func(t *testing.T) {
+			e := newEnv(t)
+			row.setup(e)
+			e.clock.tick()
+			before := e.snapshot()
+			db := &retryOnceDB{inner: e.db, armed: true}
+			f := e.facade(db)
+			roles := &countingRoles{fakeRoles: fakeRoles{roles: map[string][]string{host.UserID: {ParticipantRoleHost}}}}
+			f.roles = roles
+			db.between = func() { roles.roles[host.UserID] = []string{ParticipantRoleModerator} }
+			err := row.call(f)
+			if roles.checks != 2 {
+				t.Fatalf("%d role checks; want 2", roles.checks)
+			}
+			if !row.refused {
+				if err != nil {
+					t.Fatalf("a moderator step after the demotion: %v", err)
+				}
+				return
+			}
+			wantErr(t, err, ErrForbidden)
+			if fmt.Sprint(e.snapshot()) != fmt.Sprint(before) {
+				t.Fatal("the refused retry wrote")
 			}
 		})
 	}

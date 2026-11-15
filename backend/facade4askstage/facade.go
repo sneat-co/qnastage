@@ -1,5 +1,5 @@
 // Package facade4askstage holds AskStage's steps (STORAGE_SHEETS.md Appendix
-// T, backstage docs/askstage, revision 13 at a45ce170) as functions over a
+// T, backstage docs/askstage, revision 14 at 32e23bd6) as functions over a
 // dalgo database. Every write happens here, inside the step's own
 // transaction; there is no client write path. HTTP, sign-in and caching are
 // the host's.
@@ -29,30 +29,46 @@ import (
 
 // Errors a step answers with. Callers map them to their own transport.
 var (
-	ErrBadRequest         = errors.New("askstage: bad request")
-	ErrUnauthenticated    = errors.New("askstage: sign-in required")
-	ErrForbidden          = errors.New("askstage: not allowed")
-	ErrTooFast            = errors.New("askstage: one action a second, try again")
-	ErrTryAgain           = errors.New("askstage: try again in 1 to 3 seconds")
-	ErrShowNotFound       = errors.New("askstage: show not found")
-	ErrHappeningNotFound  = errors.New("askstage: the Calendarius happening does not exist")
-	ErrQuestionNotFound   = errors.New("askstage: question not found")
-	ErrShowEnded          = errors.New("askstage: the show has ended")
-	ErrSubmissionsClosed  = errors.New("askstage: submissions are not open")
-	ErrTooManyWaiting     = errors.New("askstage: too many waiting questions")
-	ErrListFull           = errors.New("askstage: list full")
-	ErrNotVotable         = errors.New("askstage: question is not open for votes")
-	ErrInvalidState       = errors.New("askstage: not allowed in the question's or show's state")
-	ErrOnlyApprovedHidden = errors.New("askstage: only an approved question can be hidden; hiding a question on air or finished waits for the owner's answer")
-	ErrAnotherOnAir       = errors.New("askstage: another question is on air")
-	ErrNoFreeCode         = errors.New("askstage: no free show code after the allowed tries")
-	ErrCountNotDue        = errors.New("askstage: the count waits 60 seconds after End")
+	ErrBadRequest      = errors.New("askstage: bad request")
+	ErrUnauthenticated = errors.New("askstage: sign-in required")
+	ErrForbidden       = errors.New("askstage: not allowed")
+	ErrTooFast         = errors.New("askstage: one action a second, try again")
+	ErrTryAgain        = errors.New("askstage: try again in 1 to 3 seconds")
+	ErrShowNotFound    = errors.New("askstage: show not found")
+	// Deprecated: ErrHappeningNotFound is no longer returned: a show is created
+	// in planning, with no calendar entry (Sheet 1a, R4).
+	ErrHappeningNotFound = errors.New("askstage: the Calendarius happening does not exist")
+	ErrQuestionNotFound  = errors.New("askstage: question not found")
+	ErrShowEnded         = errors.New("askstage: the show has ended")
+	ErrSubmissionsClosed = errors.New("askstage: submissions are not open")
+	ErrTooManyWaiting    = errors.New("askstage: too many waiting questions")
+	ErrListFull          = errors.New("askstage: list full")
+	ErrNotVotable        = errors.New("askstage: question is not open for votes")
+	ErrInvalidState      = errors.New("askstage: not allowed in the question's or show's state")
+	// ErrStale refuses a staff change made from an older view of the show's
+	// controls: the revision sent is no longer the stored one. The asker
+	// reads the board again and decides from what is now shown.
+	ErrStale = errors.New("askstage: the show changed since it was read")
+	// Deprecated: ErrOnlyApprovedHidden is no longer returned: T4b hides a
+	// question in any public state (approved 2026-11-15).
+	ErrOnlyApprovedHidden = errors.New("askstage: only an approved question can be hidden")
+	// Deprecated: ErrAnotherOnAir is no longer returned: presenting over the
+	// question on air finishes it (approved 2026-11-15).
+	ErrAnotherOnAir = errors.New("askstage: another question is on air")
+	ErrNoFreeCode   = errors.New("askstage: no free show code after the allowed tries")
+	ErrCountNotDue  = errors.New("askstage: the count waits 60 seconds after End")
 	// ErrShowNotStarted is End's refusal of a show that has not gone live:
 	// before the start a show is cancelled, not ended (the owner,
 	// 2026-11-15), so a page can offer cancelling instead.
 	ErrShowNotStarted = errors.New("askstage: the show has not gone live; before the start it is cancelled, not ended")
-	errAuthorMissing  = errors.New("askstage: the question's author record is missing")
-	errPrefixPaths    = errors.New("askstage: one field path is a prefix of another in one update")
+	// ErrNotStartedLimit refuses a create when the Space has 20 shows not yet
+	// started, planning ones included (F6).
+	ErrNotStartedLimit = errors.New("askstage: the Space has 20 shows not yet started")
+	// ErrPerDayLimit refuses a create when the Space created 50 shows this UTC
+	// day, deleted ones included (Sheet 1a, R3).
+	ErrPerDayLimit   = errors.New("askstage: the Space created 50 shows today (UTC)")
+	errAuthorMissing = errors.New("askstage: the question's author record is missing")
+	errPrefixPaths   = errors.New("askstage: one field path is a prefix of another in one update")
 )
 
 // Space roles that make an organiser or allow a moderator (D10). They are
@@ -92,13 +108,15 @@ func (c Caller) spaceRolesIn(spaceID coretypes.SpaceID) []string {
 
 // ParticipantRoles answers which Calendarius participant roles the user's
 // contact holds on a happening. The host implements it over Calendarius.
+// AskStage passes the show ID: a dated show's calendar entry has the same ID
+// (Sheet 1a, F11); an undated show has none, and so no participants.
 type ParticipantRoles interface {
 	ParticipantRoles(ctx context.Context, spaceID coretypes.SpaceID, happeningID, userID string) ([]string, error)
 }
 
 // Happenings reads a Calendarius happening through its contract. It answers
 // nil, nil when the happening does not exist. The host implements it over
-// Calendarius.
+// Calendarius. AskStage passes the show ID, the calendar entry's ID (F11).
 type Happenings interface {
 	HappeningBrief(ctx context.Context, spaceID coretypes.SpaceID, happeningID string) (*calendariusmodels.HappeningBrief, error)
 }
@@ -109,6 +127,10 @@ type Options struct {
 	Random     io.Reader
 	Roles      ParticipantRoles
 	Happenings Happenings
+	// SpaceRoles answers the caller's roles in the show's Space for the
+	// by-code entry points (bycode.go). Without it a by-code caller has the
+	// Space roles it was given (none from HTTP: fail closed).
+	SpaceRoles SpaceRoles
 	// CountFailed is told when a background count fails (the host logs it).
 	// The count is retried by a later live build after a minute, or by
 	// CountUsage.
@@ -122,6 +144,7 @@ type Facade struct {
 	random     io.Reader
 	roles      ParticipantRoles
 	happenings Happenings
+	spaceRoles SpaceRoles
 	limiter    *actionLimiter
 	votes      *voteStateCache
 	codes      *codeMemory
@@ -137,7 +160,7 @@ func NewFacade(db dal.DB, o Options) *Facade {
 }
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
-	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings,
+	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed}
 	if f.now == nil {
@@ -166,18 +189,28 @@ const (
 // authorize is the role check of Appendix B, done before the transaction
 // and again on each retry (recheck).
 // Space roles count only when the caller holds them in the show's Space.
+// With the SpaceRoles port wired, the port answers them on every check (a
+// staff command's retry is checked again by recheck; CreateShow and the
+// staff board check once, before their transaction) (the port may keep a bounded cache), and a caller's own
+// SpaceRoles are not used; without it, the caller's are.
 func (f *Facade) authorize(ctx context.Context, show dal4askstage.ShowRef, c Caller, need staffLevel) error {
 	if c.UserID == "" {
 		return ErrUnauthenticated
 	}
 	spaceRoles := c.spaceRolesIn(show.SpaceID)
+	if f.spaceRoles != nil {
+		var err error
+		if spaceRoles, err = f.spaceRoles.SpaceRoles(ctx, c.UserID, show.SpaceID); err != nil {
+			return err
+		}
+	}
 	if slices.Contains(spaceRoles, SpaceRoleOwner) || slices.Contains(spaceRoles, SpaceRoleAdmin) {
 		return nil
 	}
 	if need == levelOrganiser || f.roles == nil {
 		return ErrForbidden
 	}
-	roles, err := f.roles.ParticipantRoles(ctx, show.SpaceID, show.HappeningID, c.UserID)
+	roles, err := f.roles.ParticipantRoles(ctx, show.SpaceID, show.ShowID, c.UserID)
 	if err != nil {
 		return err
 	}
@@ -244,17 +277,53 @@ type admission struct {
 	attempts int // the call's transaction attempts so far
 }
 
-// recheck runs first in every attempt of a staff step's transaction. The
-// first attempt follows the role check made just before the transaction
-// (Appendix B, Appendix T); every later attempt checks the role again, so a
-// role removed between attempts refuses the retry before it reads or writes
-// anything.
-func (f *Facade) recheck(ctx context.Context, a *admission, show dal4askstage.ShowRef, c Caller, need staffLevel) error {
-	a.attempts++
-	if a.attempts == 1 {
+// staffCall is one staff command's call: its role check, made before the
+// transaction (Appendix B, Appendix T) and again at the start of every later
+// attempt, and its admission. The level is the step's own, fixed once for the
+// call, so a retry is never checked against another level: a host demoted to
+// moderator between two attempts is refused a host step (docs/slice3-plan.md,
+// A4).
+type staffCall struct {
+	admission
+	f      *Facade
+	ctx    context.Context // the call's context, not a transaction's
+	show   dal4askstage.ShowRef
+	caller Caller
+	need   staffLevel
+}
+
+// newStaffCall checks the caller's role for the step before its transaction.
+func (f *Facade) newStaffCall(ctx context.Context, show dal4askstage.ShowRef, caller Caller, need staffLevel) (*staffCall, error) {
+	if err := f.authorize(ctx, show, caller, need); err != nil {
+		return nil, err
+	}
+	return &staffCall{f: f, ctx: ctx, show: show, caller: caller, need: need}, nil
+}
+
+// recheck runs first in every attempt of the step's transaction. The first
+// attempt follows the check newStaffCall made; every later attempt checks the
+// role again, so a role removed between attempts refuses the retry before it
+// reads or writes anything.
+func (s *staffCall) recheck() error {
+	s.attempts++
+	if s.attempts == 1 {
 		return nil
 	}
-	return f.authorize(ctx, show, c, need)
+	return s.f.authorize(s.ctx, s.show, s.caller, s.need)
+}
+
+// admit applies the one-a-second limit to the call once.
+func (s *staffCall) admit(token string) error {
+	return s.f.admit(&s.admission, s.caller.UserID, token)
+}
+
+// actionToken names one action for the one-a-second limit: the operation,
+// the show and the parts that make it the same action (the question, the
+// target state). A token is never shared by two shows or two operations, so
+// a second action in another show, or another step on the same question, is
+// refused within the second; only the same call's retry passes.
+func actionToken(show dal4askstage.ShowRef, op string, parts ...string) string {
+	return strings.Join(append([]string{op, string(show.SpaceID), show.ShowID}, parts...), "\x1f")
 }
 
 // admit applies the one-a-second limit once per call.
@@ -273,8 +342,8 @@ func validateShow(show dal4askstage.ShowRef) error {
 	if err := coretypes.ValidateSpaceID(show.SpaceID); err != nil {
 		return errors.Join(ErrBadRequest, err)
 	}
-	if show.HappeningID == "" {
-		return errors.Join(ErrBadRequest, errors.New("happeningID is required"))
+	if show.ShowID == "" {
+		return errors.Join(ErrBadRequest, errors.New("showID is required"))
 	}
 	return nil
 }

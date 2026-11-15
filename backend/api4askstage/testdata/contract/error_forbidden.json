@@ -1,0 +1,14 @@
+{
+  "status": 403,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "error": {
+      "code": "forbidden",
+      "message": "You are not on this show's team for this action."
+    }
+  }
+}

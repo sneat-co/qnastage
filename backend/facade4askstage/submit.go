@@ -34,15 +34,24 @@ func (r *SubmitQuestionRequest) validate() error {
 	if r.RequestID == "" {
 		return fmt.Errorf("%w: requestID is required", ErrBadRequest)
 	}
-	r.Text = strings.TrimSpace(r.Text)
-	if r.Text == "" || utf8.RuneCountInString(r.Text) > const4askstage.QuestionTextMaxChars || len(r.Text) > const4askstage.QuestionTextMaxBytes {
-		return fmt.Errorf("%w: a question is 1 to %d characters", ErrBadRequest, const4askstage.QuestionTextMaxChars)
+	var err error
+	r.Text, r.DisplayName, err = questionInput(r.Text, r.DisplayName)
+	return err
+}
+
+// questionInput trims and checks a typed question's text and display name
+// (Appendix A, Limits): 1 to 300 characters and at most 1,200 bytes of text,
+// a name of 1 to 40 characters.
+func questionInput(text, name string) (string, string, error) {
+	text = strings.TrimSpace(text)
+	if text == "" || utf8.RuneCountInString(text) > const4askstage.QuestionTextMaxChars || len(text) > const4askstage.QuestionTextMaxBytes {
+		return "", "", fmt.Errorf("%w: a question is 1 to %d characters", ErrBadRequest, const4askstage.QuestionTextMaxChars)
 	}
-	r.DisplayName = strings.TrimSpace(r.DisplayName)
-	if r.DisplayName == "" || utf8.RuneCountInString(r.DisplayName) > const4askstage.DisplayNameMaxChars {
-		return fmt.Errorf("%w: a display name is 1 to %d characters", ErrBadRequest, const4askstage.DisplayNameMaxChars)
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > const4askstage.DisplayNameMaxChars {
+		return "", "", fmt.Errorf("%w: a display name is 1 to %d characters", ErrBadRequest, const4askstage.DisplayNameMaxChars)
 	}
-	return nil
+	return text, name, nil
 }
 
 // QuestionResult is a question with its ID.
@@ -70,7 +79,7 @@ func (f *Facade) SubmitQuestion(ctx context.Context, caller Caller, req SubmitQu
 		if err != nil || retry {
 			return err
 		}
-		if err := f.admit(&adm, caller.UserID, "submit:"+result.ID); err != nil {
+		if err := f.admit(&adm, caller.UserID, actionToken(req.Show, "submit", result.ID)); err != nil {
 			return err
 		}
 		controls := new(dbo4askstage.ControlsDbo)
@@ -119,9 +128,10 @@ func (f *Facade) SubmitQuestion(ctx context.Context, caller Caller, req SubmitQu
 }
 
 // waiting counts the person's questions that still hold a waiting place: a
-// waiting text whose own-list status is still pending. A waiting question
-// its author removed keeps its text, as the sheet's removal table says, but
-// no longer holds a place.
+// waiting text whose own-list status is still pending. A question approved,
+// rejected or withdrawn (mine.q withdrawn, or rejected when withdrawn before
+// that value existed) no longer holds a place, even when an older record
+// still keeps its waiting text.
 func waiting(person *dbo4askstage.PersonDbo) int {
 	n := 0
 	for id := range person.Pending {

@@ -20,6 +20,7 @@ import {
   ASKSTAGE_PRESHOW_SOURCE,
   type MyQuestion,
   type MyQuestionsAnswer,
+  type MyQuestionStatus,
   type PageAnswer,
   type SubscriptionAnswer,
   type ShowState,
@@ -181,7 +182,7 @@ export class DemoAudienceSource implements AudienceSource {
     };
   }
 
-  private readonly mine: MyQuestion[] = [];
+  private mine: MyQuestion[] = [];
 
   submitQuestion(body: { requestID: string; text: string }) {
     return new Promise<{ id: string }>((resolve) =>
@@ -224,10 +225,25 @@ export class DemoAudienceSource implements AudienceSource {
   }
 
   vote(body: { questionID: string }) {
-    return new Promise<{ alreadyVoted?: boolean }>((resolve) =>
+    return new Promise<{ voted: boolean }>((resolve) =>
       setTimeout(() => {
         this.counts[body.questionID] = (this.counts[body.questionID] ?? 0) + 1;
-        resolve({});
+        resolve({ voted: true });
+      }, 300),
+    );
+  }
+
+  withdrawQuestion(body: { questionID: string }) {
+    return new Promise<{ status: MyQuestionStatus }>((resolve) =>
+      setTimeout(() => {
+        // A waiting question becomes withdrawn, without text (#15).
+        let status: MyQuestionStatus = 'withdrawn';
+        this.mine = this.mine.map((q) => {
+          if (q.id !== body.questionID) return q;
+          status = q.status === 'pending' ? 'withdrawn' : q.status;
+          return { id: q.id, status };
+        });
+        resolve({ status });
       }, 300),
     );
   }

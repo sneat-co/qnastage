@@ -2,16 +2,13 @@
 //
 // Reads (public, no sign-in): the three cached routes of Appendix P and the
 // public note, read directly from the database (decisions 2a, 2b, 3).
-// Writes (signed in): submit a typed question (T1) and vote (T2), through
-// sneat-go endpoints.
+// Writes (signed in): submit a typed question (T1), vote (T2) and withdraw
+// one's own question (T4c), through sneat-go endpoints.
 //
-// The read side is on main since slice 2 (facade4askstage LiveByCode,
-// ListByCode, PageByCode); the HTTP routes are the VM's next (HTTP) slice.
-// STUBBED until that slice: the route prefix, the write endpoint names and
-// their bodies, and the signed-in "my questions" read. Agreed with the VM
-// (2026-11-15 04:43Z): submit and vote take the show `code` and the server
-// resolves it; "my questions" reads the caller's entries from people/{u},
-// with no new storage.
+// The routes are on main since slice 4 (backend/api4askstage, #13) and #15
+// (withdrawn); their bodies and answers match the contract goldens in
+// backend/api4askstage/testdata/contract/. Refusals are translated by code
+// (../api-errors.ts).
 
 import { HttpParams } from '@angular/common/http';
 import { inject, Injectable, InjectionToken } from '@angular/core';
@@ -55,8 +52,24 @@ export interface VoteBody {
   readonly questionID: string;
 }
 
+/** vote.json: `{"voted":true}`, a repeat answers the same. */
 export interface VoteResult {
-  readonly alreadyVoted?: boolean;
+  readonly voted: boolean;
+}
+
+/** The withdrawal's body (QuestionCommandBody). */
+export interface WithdrawBody {
+  readonly code: string;
+  readonly questionID: string;
+}
+
+/**
+ * withdraw_question.json: `{"status":"withdrawn"}` for a waiting question.
+ * A question withdrawn after approval keeps approved, presenting or finished
+ * (its text and name are erased); before #15 a waiting one read `rejected`.
+ */
+export interface WithdrawResult {
+  readonly status: MyQuestionStatus;
 }
 
 /** The author's own question, as the server knows it now (people/{u}). */
@@ -74,9 +87,11 @@ export interface MyQuestion {
   readonly status: MyQuestionStatus;
   /** Only while pending: the author's own waiting text. Never for any other status. */
   readonly text?: string;
+  /** RFC 3339, when it was sent (absent for a withdrawn one). */
+  readonly at?: string;
 }
 
-/** STUB: `GET askstage/my_questions?code=` (signed in), the VM's HTTP slice. */
+/** `GET askstage/my_questions?code=` (signed in): my_questions.json, my_questions_withdrawn.json. */
 export interface MyQuestionsAnswer {
   readonly questions: readonly MyQuestion[];
 }
@@ -88,25 +103,11 @@ export interface StampDelivery {
 }
 
 /**
- * Call-in (owner, 2026-11-15 07:24Z). No caller screen is built yet; these
- * are the client's needs, STUBBED here for the caller-screens lane.
- * - Full broadcast consent is given at "Offer to call in" and stored per
- *   show (the attendee record's `consents.broadcast`, VM side). The 30 s
- *   prompt then shows a one-line reminder and "Go on air".
- * - "I need a moment": once per offer, +30 s, and the host is told. The
- *   room keeps the deadline for the same promptID (sneat-work#89), so the
- *   client asks AskStage to RE-ISSUE the prompt and AskStage sends the room
- *   a new promptID with a fresh 30 s deadline, enforcing "once" itself.
- *   POST askstage/request_moment {code, promptID, requestID}
- *     → {promptID, expiresAt}; 409 already used for this offer, or the
- *     prompt is no longer open.
+ * Call-in (owner, 2026-11-15 07:24Z). No caller screen is built yet. The
+ * consent wordings below wait for the owner's approval. "I need a moment"
+ * has no route in the landed contract, so the client does not call one: the
+ * caller-screens lane asks the VM for it when it builds that screen.
  */
-export interface MomentAnswer {
-  readonly promptID: string;
-  /** RFC 3339: the new deadline. */
-  readonly expiresAt: string;
-}
-
 /** PLACEHOLDER: the consent wording still needs the owner's approval. */
 export const BROADCAST_CONSENT_PLACEHOLDER =
   '[PLACEHOLDER, wording not approved] If the host puts you on air, your camera, microphone and name are broadcast live in this show and its recording.';
@@ -123,14 +124,10 @@ export interface AudienceSource {
   ): () => void;
   submitQuestion(body: SubmitQuestionBody): Promise<SubmitQuestionResult>;
   vote(body: VoteBody): Promise<VoteResult>;
+  /** The author withdraws their own question (T4c), at any time. */
+  withdrawQuestion(body: WithdrawBody): Promise<WithdrawResult>;
   /** The signed-in viewer's own questions in this show. */
   myQuestions(code: string): Promise<MyQuestionsAnswer>;
-  /** STUB: "I need a moment" (see above); optional until the caller screens use it. */
-  requestMoment?(
-    code: string,
-    promptID: string,
-    requestID: string,
-  ): Promise<MomentAnswer>;
 }
 
 export const ASKSTAGE_AUDIENCE_SOURCE = new InjectionToken<AudienceSource>(
@@ -200,17 +197,9 @@ export class SneatAudienceSource implements AudienceSource {
     return firstValueFrom(this.api.post<VoteResult>('askstage/vote', body));
   }
 
-  requestMoment(
-    code: string,
-    promptID: string,
-    requestID: string,
-  ): Promise<MomentAnswer> {
+  withdrawQuestion(body: WithdrawBody): Promise<WithdrawResult> {
     return firstValueFrom(
-      this.api.post<MomentAnswer>('askstage/request_moment', {
-        code,
-        promptID,
-        requestID,
-      }),
+      this.api.post<WithdrawResult>('askstage/withdraw_question', body),
     );
   }
 

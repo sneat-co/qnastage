@@ -1,0 +1,20 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "show": {
+      "id": "sh_w2rh6vxyqudu7ui7ptux",
+      "spaceID": "spacezulu7q",
+      "state": "planning",
+      "code": "rc8zf4",
+      "title": "AMA: small rooms",
+      "description": "We talk about home studios.",
+      "createdBy": "uid-owner-t1",
+      "createdAt": "2026-11-20T18:00:01.1Z"
+    }
+  }
+}

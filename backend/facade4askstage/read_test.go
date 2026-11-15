@@ -28,7 +28,7 @@ func TestLive_CountsHeaderAndStampFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := e.clock.now().Add(30 * time.Minute)
-	f := newFacade(e.db, Options{Now: e.clock.now, Happenings: fakeHappenings{brief: &calendariusmodels.HappeningBrief{Title: "Studio Q&A", Start: start}}})
+	f := newFacade(e.db, Options{Now: e.clock.now, Happenings: fakeHappenings{brief: &calendariusmodels.HappeningBrief{Title: "The calendar entry's title", Start: start}}})
 	live, err := f.Live(ctx, testShow)
 	if err != nil {
 		t.Fatal(err)
@@ -48,13 +48,13 @@ func TestLive_CountsHeaderAndStampFields(t *testing.T) {
 	}
 
 	unknown := newFacade(e.db, Options{Now: e.clock.now, Happenings: fakeHappenings{}})
-	if live, err := unknown.Live(ctx, testShow); err != nil || live.Header.Title != "" || live.Header.Code != show.Code {
+	if live, err := unknown.Live(ctx, testShow); err != nil || live.Header.Title != "Studio Q&A" || !live.Header.Start.IsZero() || live.Header.Code != show.Code {
 		t.Fatalf("live without a happening = %+v, %v", live, err)
 	}
 	failing := newFacade(e.db, Options{Now: e.clock.now, Happenings: fakeHappenings{err: errFault}})
 	_, err = failing.Live(ctx, testShow)
 	wantErr(t, err, errFault)
-	_, err = e.f.Live(ctx, dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "none"})
+	_, err = e.f.Live(ctx, dal4askstage.ShowRef{SpaceID: "space1", ShowID: "none"})
 	wantErr(t, err, ErrShowNotFound)
 	_, err = e.f.Live(ctx, dal4askstage.ShowRef{})
 	wantErr(t, err, ErrBadRequest)
@@ -132,7 +132,7 @@ func TestList_VersionProtocol(t *testing.T) {
 	if list.StatusOf[ids[1]] != "h" || list.StatusOf[ids[0]] != "p" {
 		t.Fatalf("statusOf = %v", list.StatusOf)
 	}
-	_, err = e.f.List(ctx, dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "none"}, 0)
+	_, err = e.f.List(ctx, dal4askstage.ShowRef{SpaceID: "space1", ShowID: "none"}, 0)
 	wantErr(t, err, ErrShowNotFound)
 	_, err = e.f.List(ctx, dal4askstage.ShowRef{}, 0)
 	wantErr(t, err, ErrBadRequest)
@@ -170,7 +170,7 @@ func TestPage_VersionProtocol(t *testing.T) {
 			t.Fatalf("page/%d/%d = %+v, %v", tc.k, tc.v, a, err)
 		}
 	}
-	_, err = e.f.Page(ctx, dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "none"}, 0, 0)
+	_, err = e.f.Page(ctx, dal4askstage.ShowRef{SpaceID: "space1", ShowID: "none"}, 0, 0)
 	wantErr(t, err, ErrShowNotFound)
 	_, err = e.f.Page(ctx, dal4askstage.ShowRef{}, 0, 0)
 	wantErr(t, err, ErrBadRequest)

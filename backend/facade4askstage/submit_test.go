@@ -84,13 +84,13 @@ func TestSubmitQuestion_Refusals(t *testing.T) {
 		want   error
 	}{
 		{"signed out", Caller{}, ok, ErrUnauthenticated},
-		{"bad show", viewer1, with(func(r *SubmitQuestionRequest) { r.Show.HappeningID = "" }), ErrBadRequest},
+		{"bad show", viewer1, with(func(r *SubmitQuestionRequest) { r.Show.ShowID = "" }), ErrBadRequest},
 		{"no request ID", viewer1, with(func(r *SubmitQuestionRequest) { r.RequestID = "" }), ErrBadRequest},
 		{"empty text", viewer1, with(func(r *SubmitQuestionRequest) { r.Text = "   " }), ErrBadRequest},
 		{"301 characters", viewer1, with(func(r *SubmitQuestionRequest) { r.Text = strings.Repeat("é", 301) }), ErrBadRequest},
 		{"no name", viewer1, with(func(r *SubmitQuestionRequest) { r.DisplayName = "" }), ErrBadRequest},
 		{"41-character name", viewer1, with(func(r *SubmitQuestionRequest) { r.DisplayName = strings.Repeat("n", 41) }), ErrBadRequest},
-		{"no show", viewer1, with(func(r *SubmitQuestionRequest) { r.Show.HappeningID = "missing" }), ErrShowNotFound},
+		{"no show", viewer1, with(func(r *SubmitQuestionRequest) { r.Show.ShowID = "missing" }), ErrShowNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
