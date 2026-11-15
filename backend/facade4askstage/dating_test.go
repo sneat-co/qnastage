@@ -211,7 +211,12 @@ func TestSetShowDate_AllOrNothing(t *testing.T) {
 	if e.state() != before {
 		t.Fatal("a failed port call left a write")
 	}
-	everyFault(t, func(e *env) { e.calendar = newFakeCalendar(e.db); e.spaceRoles = defaultSpaceRoles(); e.f = e.facade(e.db); e.plan(testRequestID) },
+	everyFault(t, func(e *env) {
+		e.calendar = newFakeCalendar(e.db)
+		e.spaceRoles = defaultSpaceRoles()
+		e.f = e.facade(e.db)
+		e.plan(testRequestID)
+	},
 		func(e *env, f *Facade) error { _, err := f.SetShowDate(ctx, organiser, dateReq(fri)); return err }, entryKey(testShow))
 }
 
@@ -301,6 +306,45 @@ func TestChangeShowDate_APublishedShowMovesTwice(t *testing.T) {
 	}
 }
 
+// The rule the move count rests on (docs/slice6-plan.md, 4.1): after
+// Publish, sweepAt equals the entry's start + 24 h after every dating step,
+// accepted or refused, so sweepAt − 24 h is the current start.
+func TestChangeShowDate_SweepAtFollowsTheEntryStart(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	e.published(false)
+	check := func(step string) {
+		t.Helper()
+		brief, err := e.calendar.HappeningBrief(ctx, testShow.SpaceID, testShow.ShowID)
+		if err != nil || brief == nil {
+			t.Fatalf("%s: brief %v, %v", step, brief, err)
+		}
+		if s := e.show(); s.SweepAt == nil || !s.SweepAt.Equal(brief.Start.Add(24*time.Hour)) {
+			t.Fatalf("%s: sweepAt %v, entry start %v", step, s.SweepAt, brief.Start)
+		}
+	}
+	check("after Publish")
+	for n, s := range []ShowSchedule{
+		with(fri, func(s *ShowSchedule) { s.DurationMinutes = 90 }), // length only
+		sat, // a move
+		with(sat, func(s *ShowSchedule) { s.TimeZone, s.UTCOffset, s.Time = "Europe/Dublin", "+00:00", "20:30" }), // same instant, other zone
+		fri, // the second move
+		with(sat, func(s *ShowSchedule) { s.Time = "09:00" }), // a third: refused
+		with(fri, func(s *ShowSchedule) { s.DurationMinutes = 30 }),
+	} {
+		_, err := e.f.ChangeShowDate(ctx, organiser, dateReq(s))
+		if n == 4 {
+			wantErr(t, err, ErrMovesLimit)
+		} else if err != nil {
+			t.Fatalf("change %d: %v", n, err)
+		}
+		check(fmt.Sprintf("change %d", n))
+	}
+	if e.show().Moves.Count != 2 {
+		t.Fatalf("moves = %d", e.show().Moves.Count)
+	}
+}
+
 func TestChangeShowDate_APublishedShowWithoutSweepAtCountsAMove(t *testing.T) {
 	e := datingEnv(t)
 	e.published(true)
@@ -359,7 +403,12 @@ func TestChangeShowDate_AllOrNothing(t *testing.T) {
 		t.Fatal("a failed port call left a write")
 	}
 	// The move writes the show after the port: a fault there rolls the entry back.
-	everyFault(t, func(e *env) { e.calendar = newFakeCalendar(e.db); e.spaceRoles = defaultSpaceRoles(); e.f = e.facade(e.db); e.published(false) },
+	everyFault(t, func(e *env) {
+		e.calendar = newFakeCalendar(e.db)
+		e.spaceRoles = defaultSpaceRoles()
+		e.f = e.facade(e.db)
+		e.published(false)
+	},
 		func(e *env, f *Facade) error { _, err := f.ChangeShowDate(ctx, organiser, dateReq(sat)); return err }, entryKey(testShow))
 }
 
@@ -411,7 +460,12 @@ func TestRemoveShowDate(t *testing.T) {
 	wantErr(t, err, ErrShowNotFound)
 	_, err = e.f.RemoveShowDate(ctx, organiser, ShowRequest{SpaceID: "Bad Space", ShowID: testShow.ShowID})
 	wantErr(t, err, ErrBadRequest)
-	everyFault(t, func(e *env) { e.calendar = newFakeCalendar(e.db); e.spaceRoles = defaultSpaceRoles(); e.f = e.facade(e.db); e.datedPlan() },
+	everyFault(t, func(e *env) {
+		e.calendar = newFakeCalendar(e.db)
+		e.spaceRoles = defaultSpaceRoles()
+		e.f = e.facade(e.db)
+		e.datedPlan()
+	},
 		func(e *env, f *Facade) error { _, err := f.RemoveShowDate(ctx, organiser, req); return err }, entryKey(testShow))
 }
 
@@ -462,7 +516,12 @@ func TestEditShow_RenamesTheEntry(t *testing.T) {
 	if fmt.Sprint(e.snapshot(entryKey(otherShow), dal4askstage.NewShowKey(otherShow))) != before {
 		t.Fatal("a refused rename wrote")
 	}
-	everyFault(t, func(e *env) { e.calendar = newFakeCalendar(e.db); e.spaceRoles = defaultSpaceRoles(); e.f = e.facade(e.db); e.datedPlan() },
+	everyFault(t, func(e *env) {
+		e.calendar = newFakeCalendar(e.db)
+		e.spaceRoles = defaultSpaceRoles()
+		e.f = e.facade(e.db)
+		e.datedPlan()
+	},
 		func(e *env, f *Facade) error {
 			_, err := f.EditShow(ctx, organiser, EditShowRequest{ShowRequest: req, Title: strp("New")})
 			return err
@@ -502,7 +561,12 @@ func TestDeleteShow_DeletesTheEntry(t *testing.T) {
 	if exists(t, e.db, dal4askstage.NewShowKey(otherShow)) || fmt.Sprint(e.calendar.calls) != "[create delete delete delete]" {
 		t.Fatalf("calls = %v", e.calendar.calls)
 	}
-	everyFault(t, func(e *env) { e.calendar = newFakeCalendar(e.db); e.spaceRoles = defaultSpaceRoles(); e.f = e.facade(e.db); e.datedPlan() },
+	everyFault(t, func(e *env) {
+		e.calendar = newFakeCalendar(e.db)
+		e.spaceRoles = defaultSpaceRoles()
+		e.f = e.facade(e.db)
+		e.datedPlan()
+	},
 		func(e *env, f *Facade) error { return f.DeleteShow(ctx, organiser, req) }, entryKey(testShow))
 }
 
@@ -632,8 +696,12 @@ func TestFakeCalendar_Cancels(t *testing.T) {
 		return c.CancelShowEntryBySystem(ctx, tx, otherShow, CancelReasonNoStart)
 	}), ErrShowEntryNotFound)
 	for _, bad := range []func(tx dal.ReadwriteTransaction) error{
-		func(tx dal.ReadwriteTransaction) error { return c.CancelShowEntry(ctx, tx, organiser.UserID, testShow, CancelReasonNoStart) },
-		func(tx dal.ReadwriteTransaction) error { return c.CancelShowEntry(ctx, tx, "", testShow, CancelReasonCancelledBeforeLive) },
+		func(tx dal.ReadwriteTransaction) error {
+			return c.CancelShowEntry(ctx, tx, organiser.UserID, testShow, CancelReasonNoStart)
+		},
+		func(tx dal.ReadwriteTransaction) error {
+			return c.CancelShowEntry(ctx, tx, "", testShow, CancelReasonCancelledBeforeLive)
+		},
 		func(tx dal.ReadwriteTransaction) error {
 			return c.CancelShowEntryBySystem(ctx, tx, testShow, CancelReasonCancelledBeforeLive)
 		},
@@ -647,7 +715,9 @@ func TestFakeCalendar_Cancels(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(func(tx dal.ReadwriteTransaction) error { return c.CancelShowEntryBySystem(ctx, tx, testShow, CancelReasonPaymentReturned) }); err != nil {
+	if err := run(func(tx dal.ReadwriteTransaction) error {
+		return c.CancelShowEntryBySystem(ctx, tx, testShow, CancelReasonPaymentReturned)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.entryOf(); got.Status != "canceled" || *got.Canceled != (fakeCancel{By: organiser.UserID, Reason: CancelReasonCancelledBeforeLive}) || got.Version != 2 {

@@ -79,7 +79,9 @@ The port's own reads (SP, CM) are Calendarius's; the fake reads E only.
    current start, for "did the start move", is `sweepAt − 24 h`: Publish sets `sweepAt` = start +
    24 h (D2's table, Sheet 1c), only AskStage can move a show's entry (G9), and the change step's
    sheet reads (S; SP; E; CM) include no other read of the start. A published show with no
-   `sweepAt` counts the change as a move.
+   `sweepAt` counts the change as a move. **The rule** (accepted by the coordinator 2026-11-15):
+   after Publish, `sweepAt` always equals the entry's start + 24 h after every dating step, so
+   `sweepAt − 24 h` is the current start; a test pins the invariant over a run of changes.
 2. Sheet: the planned page and the list read the entry (+1 read per show). Code: through the
    existing `HappeningBrief` port, outside the transaction, as `Live` and the host board do. Its
    start is an instant, so the answer has `start` (UTC) and `durationMinutes`, not the time zone.
