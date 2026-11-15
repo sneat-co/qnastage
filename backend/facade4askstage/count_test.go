@@ -212,7 +212,7 @@ func TestVote_ALateVoteCannotLandAfterTheCountStarts(t *testing.T) {
 	if voteStateMaxAge != 5*time.Second || voteTxTimeout != 10*time.Second || countWait != 60*time.Second {
 		t.Fatalf("copy age %v, vote deadline %v, count wait %v; the sheet says 5 s, 10 s and 60 s", voteStateMaxAge, voteTxTimeout, countWait)
 	}
-	if !(voteStateMaxAge+voteTxTimeout < countWait) {
+	if voteStateMaxAge+voteTxTimeout >= countWait {
 		t.Fatalf("a vote may commit %v after its copy was read; the count starts %v after End", voteStateMaxAge+voteTxTimeout, countWait)
 	}
 	ctx := context.Background()
