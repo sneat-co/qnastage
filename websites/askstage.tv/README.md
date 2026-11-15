@@ -20,6 +20,12 @@ Google Analytics 4 is off until `analytics.json` has a `ga4MeasurementId` (empty
 
 `/assets/*` is cached for a day under a fixed name, so `pnpm build` adds a content hash to every CSS and JS link (`/assets/site.css?v=<hash>`). A deploy that changes the stylesheet therefore reaches visitors at once, and HTML never runs against an older stylesheet. Write plain `/assets/<file>.css` or `.js` links in `public/`; the build versions them and fails on a missing file.
 
+`sitemap.xml` lists URLs only; `pnpm build` adds each `<lastmod>` from `git log -1 --format=%cs` of that page's `public/.../index.html`. It needs full git history: a shallow clone fails the build (both workflows check out with `fetch-depth: 0`), and a page not yet committed gets no `<lastmod>`. A new page needs a one-line `<url><loc>…</loc></url>` entry.
+
+The hero art ships as `hero.webp` (1200×800) and `hero-768.webp` (768×512, for phones), chosen by `srcset`/`sizes` on each `<source>`. Both are exactly 3:2, so the `object-fit: cover` crop is the same whichever loads; a new size must keep 3:2.
+
+`public/_headers` sends HSTS (`max-age=31536000`, no `includeSubDomains`, no `preload`) on every path, and `X-Robots-Tag: noindex` only on the `workers.dev` host (a host-placeholder rule), so only askstage.tv is indexed.
+
 Deploys go through `.github/workflows/deploy-askstage-tv.yml` on push to `main` touching this directory. The site is served at `https://askstage.tv/` (a Workers custom domain in `wrangler.jsonc`) and still on Cloudflare's `workers.dev` URL. `www.askstage.tv` is redirected to the apex by a 301 zone Redirect Rule in the Cloudflare dashboard (Rules → Redirect Rules), with a proxied placeholder `AAAA www 100::` DNS record so the rule receives the requests. Neither lives in this repo.
 
 Placeholders, not product decisions:
