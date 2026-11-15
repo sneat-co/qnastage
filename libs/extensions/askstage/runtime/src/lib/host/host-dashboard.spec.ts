@@ -394,7 +394,7 @@ describe('commandErrorText (N2: by code)', () => {
       'The list is full for this show.',
     );
     expect(commandErrorText(refusal(409, 'stale'), 'x')).toMatch(
-      /Someone else changed questions/,
+      /Someone else changed whether questions are open/,
     );
     expect(commandErrorText(refusal(409, 'invalid_state'), 'x')).toMatch(
       /moved on/,

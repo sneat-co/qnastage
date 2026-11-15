@@ -4,7 +4,8 @@
 // P0–P6) runs on it. It is a STUB for the board routes and the two write
 // endpoints that slice 2 wires; it stores nothing.
 //
-// ?demo=live (default) | empty | scheduled | paused | ended | notfound | hiding
+// ?demo=live (default) | empty | scheduled | presubs (scheduled, 4 subscribers)
+//       | planning | cancelled | paused | ended | notfound | hiding
 // &as=member: a signed-in viewer (no real sign-in; for the composer's screens)
 
 import type { Provider } from '@angular/core';
@@ -16,10 +17,12 @@ import {
   type BoardEntry,
   type ListAnswer,
   type LiveAnswer,
+  ASKSTAGE_PRESHOW_SOURCE,
   type MyQuestion,
   type MyQuestionsAnswer,
   type MyQuestionStatus,
   type PageAnswer,
+  type SubscriptionAnswer,
   type ShowState,
   type Submissions,
 } from '@sneat/extension-askstage';
@@ -39,12 +42,14 @@ export class DemoAudienceSource implements AudienceSource {
   private v = 7;
   private removedAt = 0;
   private entries: BoardEntry[];
-  private readonly statusOf: Record<string, string> = {};
+  private statusOf: Record<string, string> = {};
   private readonly counts: Record<string, number> = {};
   private current?: string;
   private state: ShowState = 'live';
   private submissions: Submissions = 'open';
   private seq = 0;
+  /** Fixed when the demo starts, so the countdown runs. */
+  private readonly startAt = Date.now();
   private stale = false;
 
   constructor(private readonly scenario: string) {
@@ -65,10 +70,25 @@ export class DemoAudienceSource implements AudienceSource {
       this.statusOf['q7'] = 'f';
       this.statusOf['q8'] = 'f';
     }
-    if (scenario === 'scheduled') {
+    if (scenario === 'scheduled' || scenario === 'presubs') {
+      // Before the show: questions asked and approved in advance, none answered.
       this.state = 'scheduled';
       this.current = undefined;
-      delete this.statusOf['q1'];
+      this.statusOf = {};
+      this.entries = this.entries.slice(0, 4);
+    }
+    if (scenario === 'planning') {
+      this.state = 'planning';
+      this.current = undefined;
+      this.statusOf = {};
+      this.entries = [];
+    }
+    if (scenario === 'cancelled') {
+      this.state = 'cancelled';
+      this.submissions = 'closed';
+      this.current = undefined;
+      this.statusOf = {};
+      this.entries = this.entries.slice(0, 3);
     }
     if (scenario === 'paused') this.submissions = 'paused';
     if (scenario === 'ended') {
@@ -113,7 +133,28 @@ export class DemoAudienceSource implements AudienceSource {
             header: {
               code: 'k7f2xm',
               title: 'Cooking on a budget: ask me anything',
-              start: new Date(Date.now() + 30 * 60_000).toISOString(),
+              ...(this.state === 'planning'
+                ? {}
+                : {
+                    start: new Date(
+                      this.state === 'scheduled'
+                        ? this.startAt + (2 * 24 + 3) * 3_600_000 + 17 * 60_000
+                        : this.startAt + 30 * 60_000,
+                    ).toISOString(),
+                  }),
+            },
+            // STUB fields (preshow-source.ts): agenda, host and speakers, subscribers.
+            preShow: {
+              description:
+                'A live hour on cooking well for less.\n\n1. A week of dinners for under €40\n2. Pantry staples worth buying\n3. Your questions, by votes',
+              people: [
+                { name: 'Demo host', role: 'host' },
+                { name: 'Guest speaker', role: 'speaker' },
+              ],
+              subscribers: this.scenario === 'presubs' ? 4 : 128,
+              hideSubscriberCount: false,
+              anonymousQuestions: false,
+              preview: this.state === 'planning',
             },
             state: this.state,
             submissions: this.submissions,
@@ -157,6 +198,26 @@ export class DemoAudienceSource implements AudienceSource {
     );
   }
 
+  private subscribed = false;
+
+  subscription(): Promise<SubscriptionAnswer> {
+    return new Promise((resolve) =>
+      setTimeout(() => resolve({ subscribed: this.subscribed }), 150),
+    );
+  }
+
+  subscribe(): Promise<SubscriptionAnswer> {
+    return new Promise((resolve) =>
+      setTimeout(() => resolve({ subscribed: (this.subscribed = true) }), 300),
+    );
+  }
+
+  unsubscribe(): Promise<SubscriptionAnswer> {
+    return new Promise((resolve) =>
+      setTimeout(() => resolve({ subscribed: (this.subscribed = false) }), 300),
+    );
+  }
+
   myQuestions(): Promise<MyQuestionsAnswer> {
     return new Promise((resolve) =>
       setTimeout(() => resolve({ questions: [...this.mine] }), 150),
@@ -196,11 +257,13 @@ export function provideDemoAudienceSourceIfAsked(
     return [];
   const demo = new URLSearchParams(location.search).get('demo');
   if (demo === null) return [];
+  const source = new DemoAudienceSource(demo || 'live');
   const providers: Provider[] = [
     {
       provide: ASKSTAGE_AUDIENCE_SOURCE,
-      useValue: new DemoAudienceSource(demo || 'live'),
+      useValue: source,
     },
+    { provide: ASKSTAGE_PRESHOW_SOURCE, useValue: source },
   ];
   if (new URLSearchParams(location.search).get('as') === 'member') {
     providers.push({

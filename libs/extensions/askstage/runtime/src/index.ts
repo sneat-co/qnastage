@@ -1,5 +1,9 @@
 export { provideAskstage } from './lib/provide-askstage';
-export { askstageRoutes, hostCodeMatcher, showCodeMatcher } from './lib/askstage-routing';
+export {
+  askstageRoutes,
+  hostCodeMatcher,
+  showCodeMatcher,
+} from './lib/askstage-routing';
 export { SHOW_CODE_PATTERN, showCodeFrom } from './lib/audience/question-form';
 export {
   ASKSTAGE_AUDIENCE_SOURCE,
@@ -25,6 +29,13 @@ export {
   tryAgainDelayMs,
 } from './lib/api-errors';
 export * from './lib/board/board-answers';
+export {
+  ASKSTAGE_PRESHOW_SOURCE,
+  type PreShowFields,
+  type PreShowSource,
+  type ShowPerson,
+  type SubscriptionAnswer,
+} from './lib/preshow/preshow-source';
 export {
   ASKSTAGE_HOST_SOURCE,
   type HostBoardAnswer,

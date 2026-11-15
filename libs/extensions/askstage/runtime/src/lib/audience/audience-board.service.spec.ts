@@ -151,7 +151,7 @@ describe('AudienceBoardService', () => {
     svc.close();
   });
 
-  it('seen() takes another answer\'s public fields like a delivery of the note', async () => {
+  it("seen() takes another answer's public fields like a delivery of the note", async () => {
     await openListening();
     svc.seen({ ...stampOf(3, 2), current: 'q1' });
     expect(svc.$view()?.observed).toBe(3);
