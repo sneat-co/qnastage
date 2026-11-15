@@ -10,13 +10,15 @@ import "time"
 // ShowKind is the show record's "kind" (Appendix B).
 const ShowKind = "askstageShow"
 
-// Show states stored on the show record. The sheet does not list them (an
-// owner question, docs/slice2-plan.md); slice 1 writes ShowStateScheduled
-// before payment. ShowStateLive is read from the stamp's state being "the
+// Show states stored on the show record. ShowStatePlanning is the state at
+// creation (Sheet 1a, R1, approved 2026-11-15); a show never goes back to it.
+// slice 1 writes ShowStateScheduled where revision 14 says "paid" (Sheet 1c
+// settles the name; docs/slice5-plan.md, section 6). ShowStateLive is read from the stamp's state being "the
 // public form of the show's state" (Appendix A): going live (U9, not
 // designed) would write it, and no step does yet, so End is unreachable in
 // production until it exists.
 const (
+	ShowStatePlanning  = "planning"
 	ShowStateScheduled = "scheduled"
 	ShowStateLive      = "live"
 	ShowStateEnded     = "ended"
@@ -26,10 +28,15 @@ const (
 // ShowVisibilityUnlisted is the only visibility the sheet names.
 const ShowVisibilityUnlisted = "unlisted"
 
-// ShowDbo is the show record at
-// spaces/{space}/ext/calendarius/happenings/{show}/ext/askstage (Appendix B).
+// ShowDbo is the show record at spaces/{space}/ext/askstage/shows/{showID}
+// (Sheet 1a, R1; revision 14, Appendix B). It holds no link to its calendar
+// entry: once dated, the entry has the same ID (F11).
 type ShowDbo struct {
-	Kind               string       `json:"kind" firestore:"kind"`
+	Kind string `json:"kind" firestore:"kind"`
+	// Title and Description (the agenda) live on the show (M-4): at most 100
+	// and 5,000 bytes.
+	Title              string       `json:"title" firestore:"title"`
+	Description        string       `json:"description" firestore:"description"`
 	Channel            *ShowChannel `json:"channel" firestore:"channel"`
 	Level              *ShowLevel   `json:"level" firestore:"level"`
 	Terms              *ShowTerms   `json:"terms" firestore:"terms"`
@@ -52,6 +59,22 @@ type ShowDbo struct {
 	EndedAt   *time.Time `json:"endedAt" firestore:"endedAt"`
 	CreatedBy string     `json:"createdBy" firestore:"createdBy"`
 	CreatedAt time.Time  `json:"createdAt" firestore:"createdAt"`
+}
+
+// SpaceDbo is the AskStage space record spaces/{space}/ext/askstage
+// (revision 14, Appendix B; Sheet 1a, R3).
+type SpaceDbo struct {
+	// AutoRefunds counts automatic refunds per UTC month (T12, not built).
+	AutoRefunds map[string]int `json:"autoRefunds,omitempty" firestore:"autoRefunds,omitempty"`
+	// ShowsCreated is the creation counter of the 50-a-day limit (R3).
+	ShowsCreated *ShowsCreated `json:"showsCreated,omitempty" firestore:"showsCreated,omitempty"`
+}
+
+// ShowsCreated counts the shows a Space created on one UTC day, deleted ones
+// included (M-5, M-6).
+type ShowsCreated struct {
+	Day   string `json:"day" firestore:"day"`
+	Count int    `json:"count" firestore:"count"`
 }
 
 // ShowChannel is the show record's "channel".
@@ -379,6 +402,13 @@ const (
 	FieldEndedAt       = "endedAt"
 	FieldState         = "state"
 	FieldUsage         = "usage"
+	FieldTitle         = "title"
+	FieldDescription   = "description"
+	FieldStampID       = "stampID"
+	FieldCreatedBy     = "createdBy"
+	FieldShowsCreated  = "showsCreated"
+	FieldDay           = "day"
+	FieldCount         = "count"
 )
 
 // Str returns a pointer to s, for a nullable string field.

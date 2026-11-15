@@ -140,7 +140,7 @@ func pageScenario(t *testing.T) []recorded {
 // fails here until the files are rewritten (go test ./api4askstage -update),
 // so it shows in review and the TS client is aligned in the same change.
 func TestContract(t *testing.T) {
-	responses := scenario(t)
+	responses := append(scenario(t), planScenario(t)...)
 	dir := filepath.Join("testdata", "contract")
 	var names []string
 	for _, r := range responses {

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
@@ -53,7 +52,6 @@ func (d *retryOnceDB) RunReadonlyTransaction(ctx context.Context, f dal.ROTxWork
 // every other check runs again on the retry.
 func TestAdmission_TransactionRetryIsNotRefused(t *testing.T) {
 	ctx := context.Background()
-	otherShow := dal4askstage.ShowRef{SpaceID: testShow.SpaceID, HappeningID: "hpOther"}
 	var ids []string
 	approved := func(n int) func(e *env) {
 		return func(e *env) { e.createShow(); ids = e.approvedQuestions(n) }
@@ -83,10 +81,10 @@ func TestAdmission_TransactionRetryIsNotRefused(t *testing.T) {
 		other func(f *Facade) error // the same person's action admitted in between
 	}{
 		{"T0 create", func(e *env) {}, func(f *Facade) error {
-			_, err := f.CreateShow(ctx, organiser, CreateShowRequest{Show: testShow, Counters: 10, CallerSeconds: 120})
+			_, _, err := f.CreateShow(ctx, organiser, createReq(testRequestID))
 			return err
 		}, func(f *Facade) error {
-			_, err := f.CreateShow(ctx, organiser, CreateShowRequest{Show: otherShow, Counters: 10, CallerSeconds: 120})
+			_, _, err := f.CreateShow(ctx, organiser, createReq(otherRequestID))
 			return err
 		}},
 		{"T1 submit", func(e *env) { e.createShow() }, func(f *Facade) error {
@@ -172,6 +170,7 @@ func TestAdmission_TransactionRetryIsNotRefused(t *testing.T) {
 	} {
 		t.Run(row.step, func(t *testing.T) {
 			e := newEnv(t)
+			e.spaceRoles = defaultSpaceRoles() // T0's owner check; the others ignore it for organiser and hostUser
 			row.setup(e)
 			e.clock.tick()
 			db := &retryOnceDB{inner: e.db, armed: true}

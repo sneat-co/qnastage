@@ -185,7 +185,7 @@ func TestCount_Bounded(t *testing.T) {
 	if _, err := f.Live(ctx, testShow); err != nil { // holds the one place
 		t.Fatal(err)
 	}
-	other := dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "hpOther"}
+	other := dal4askstage.ShowRef{SpaceID: "space1", ShowID: "hpOther"}
 	_, err := f.CountUsage(ctx, other)
 	wantErr(t, err, ErrTryAgain)
 	cancelled, cancel := context.WithCancel(ctx)
@@ -200,7 +200,7 @@ func TestCount_Bounded(t *testing.T) {
 	m := newCountFlights()
 	m.max = 2
 	now := time.Date(2026, 11, 20, 18, 0, 0, 0, time.UTC)
-	a, b, c := dal4askstage.ShowRef{SpaceID: "s", HappeningID: "a"}, dal4askstage.ShowRef{SpaceID: "s", HappeningID: "b"}, dal4askstage.ShowRef{SpaceID: "s", HappeningID: "c"}
+	a, b, c := dal4askstage.ShowRef{SpaceID: "s", ShowID: "a"}, dal4askstage.ShowRef{SpaceID: "s", ShowID: "b"}, dal4askstage.ShowRef{SpaceID: "s", ShowID: "c"}
 	m.failed(a, now)
 	m.failed(b, now.Add(30*time.Second))
 	m.failed(c, now.Add(40*time.Second)) // full, none expired: not kept, but remembered as an overflow
@@ -370,7 +370,7 @@ func TestCount_BackOffHoldsWhenTheFailureMemoryIsFull(t *testing.T) {
 	db.fail.Store(true)
 	f := e.facade(db)
 	f.counts.max = 1
-	f.counts.failedAt[dal4askstage.ShowRef{SpaceID: "s", HappeningID: "full"}] = e.clock.now() // the memory is full
+	f.counts.failedAt[dal4askstage.ShowRef{SpaceID: "s", ShowID: "full"}] = e.clock.now() // the memory is full
 	build := func() {
 		t.Helper()
 		if _, err := f.Live(ctx, testShow); err != nil {
@@ -426,7 +426,7 @@ func TestShutdown_WaitsForRunningCounts(t *testing.T) {
 	if e.show().Usage == nil {
 		t.Fatal("the running count did not finish")
 	}
-	other := dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "hpOther"}
+	other := dal4askstage.ShowRef{SpaceID: "space1", ShowID: "hpOther"}
 	_, err := f.CountUsage(ctx, other)
 	wantErr(t, err, ErrTryAgain)
 }

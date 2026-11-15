@@ -126,7 +126,7 @@ func TestApprove_Refusals(t *testing.T) {
 		e := newEnv(t)
 		e.createShow()
 		q := e.submitAs(viewer1, "r", "Why?")
-		other := dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "other"}
+		other := dal4askstage.ShowRef{SpaceID: "space1", ShowID: "other"}
 		e.setRecord(dal4askstage.NewQuestionKey(other, q), e.question(q))
 		e.clock.tick()
 		_, err := e.f.ApproveQuestion(ctx, modUser, QuestionRequest{Show: other, QuestionID: q})

@@ -40,6 +40,7 @@ require (
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/strongo/decimal v0.1.5 // indirect
+	github.com/strongo/logus v0.4.8 // indirect
 	github.com/strongo/random v0.0.3 // indirect
 	github.com/strongo/validation v0.0.17 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect

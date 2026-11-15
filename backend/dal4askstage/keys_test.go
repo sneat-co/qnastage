@@ -3,15 +3,16 @@ package dal4askstage
 import "testing"
 
 func TestKeys(t *testing.T) {
-	show := ShowRef{SpaceID: "space1", HappeningID: "hp8Fz"}
-	const base = "spaces/space1/ext/calendarius/happenings/hp8Fz/ext/askstage"
+	show := ShowRef{SpaceID: "space1", ShowID: "sh_k3v9"}
+	const base = "spaces/space1/ext/askstage/shows/sh_k3v9"
 	for _, tc := range []struct {
 		name string
 		got  string
 		want string
 	}{
-		{"happening", NewHappeningKey(show.SpaceID, show.HappeningID).String(), "spaces/space1/ext/calendarius/happenings/hp8Fz"},
+		{"space record", NewSpaceRecordKey(show.SpaceID).String(), "spaces/space1/ext/askstage"},
 		{"show", NewShowKey(show).String(), base},
+		{"shows", NewShowsRef(show.SpaceID).Parent().String() + "/" + NewShowsRef(show.SpaceID).Name(), "spaces/space1/ext/askstage/shows"},
 		{"question", NewQuestionKey(show, "q_1").String(), base + "/questions/q_1"},
 		{"person", NewPersonKey(show, "u1").String(), base + "/people/u1"},
 		{"tally", NewVoteCountKey(show, 7).String(), base + "/voteCounts/7"},

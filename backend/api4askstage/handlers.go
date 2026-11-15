@@ -66,6 +66,11 @@ func (a *API) routes() *http.ServeMux {
 	post(PathFinishQuestion, a.questionCommand((*facade4askstage.Facade).FinishQuestionByCode))
 	post(PathSetSubmissions, a.setSubmissions)
 	post(PathEndShow, a.endShow)
+	get(PathPlanningShows, a.planningShows)
+	get(PathShowByCode, a.showByCode)
+	post(PathCreateShow, a.createShow)
+	post(PathEditShow, a.editShow)
+	post(PathDeleteShow, a.deleteShow)
 	// Any other path: the JSON not-found, the same for every origin.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		anyOrigin(w)
