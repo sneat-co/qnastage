@@ -44,12 +44,13 @@ func TestEditShow(t *testing.T) {
 	if edited, err = e.f.EditShow(ctx, organiser, EditShowRequest{ShowRequest: req, Description: strp("")}); err != nil || edited.Title != "AMA: home studios" || edited.Description != "" {
 		t.Fatalf("edit = %+v, %v", edited, err)
 	}
-	before := e.snapshot()
-	if _, err = e.f.EditShow(ctx, organiser, EditShowRequest{ShowRequest: req, Title: strp("AMA: home studios")}); err != nil {
+	counted := &faultyDB{inner: e.db}
+	f := e.facade(counted)
+	if _, err = f.EditShow(ctx, organiser, EditShowRequest{ShowRequest: req, Title: strp("AMA: home studios"), Description: strp("")}); err != nil {
 		t.Fatal(err)
 	}
-	if fmt.Sprint(e.snapshot()) != fmt.Sprint(before) {
-		t.Fatal("an unchanged edit wrote")
+	if counted.ops != 1 {
+		t.Fatalf("an unchanged edit made %d storage operations, want the 1 read", counted.ops)
 	}
 	for name, tc := range map[string]struct {
 		req  EditShowRequest

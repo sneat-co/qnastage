@@ -218,6 +218,10 @@ func TestCreateShow_Refusals(t *testing.T) {
 	f := newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: &fakeSpaceRoles{err: errFault}})
 	_, _, err = f.CreateShow(ctx, organiser, createReq(testRequestID))
 	wantErr(t, err, errFault)
+	// An unsigned caller is refused before the port is asked, whatever it answers.
+	f = newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: anySpace{"": {SpaceRoleOwner}}})
+	_, _, err = f.CreateShow(ctx, Caller{}, createReq(testRequestID))
+	wantErr(t, err, ErrShowNotFound)
 }
 
 func TestCreateShow_OneActionASecond(t *testing.T) {
@@ -286,6 +290,10 @@ func (r anySpace) SpaceRoles(_ context.Context, userID string, _ coretypes.Space
 
 func TestCreateShow_FiftyADayIncludingDeleted(t *testing.T) {
 	ctx := context.Background()
+	// The machine's zone is not the day's: days are UTC (M-5).
+	local := time.Local
+	time.Local = time.FixedZone("UTC+3", 3*3600)
+	t.Cleanup(func() { time.Local = local })
 	e := planEnv(t)
 	e.clock.t = time.Date(2026, 11, 20, 23, 0, 0, 0, time.UTC)
 	for n := range 50 {

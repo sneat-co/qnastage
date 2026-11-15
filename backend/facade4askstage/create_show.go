@@ -41,10 +41,7 @@ func (r CreateShowRequest) validate() error {
 	if n := utf8.RuneCountInString(r.RequestID); n < const4askstage.RequestIDMinChars || n > const4askstage.RequestIDMaxChars {
 		return fmt.Errorf("%w: requestID is %d to %d characters", ErrBadRequest, const4askstage.RequestIDMinChars, const4askstage.RequestIDMaxChars)
 	}
-	if r.Title == "" {
-		return fmt.Errorf("%w: title is required", ErrBadRequest)
-	}
-	if err := checkPlanText(&r.Title, &r.Description); err != nil {
+	if err := checkPlanText(&r.Title, &r.Description); err != nil { // the title is required: 1 to 100 bytes
 		return err
 	}
 	if c := r.Channel; c != nil && (!within(c.Platform, const4askstage.ChannelFieldMaxBytes) || !within(c.Handle, const4askstage.ChannelFieldMaxBytes)) {

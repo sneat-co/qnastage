@@ -234,7 +234,7 @@ func TestPlanningBodies(t *testing.T) {
 		t.Fatalf("null channel: %d %s", w.Code, w.Body)
 	}
 	// The largest valid agenda, sent as escapes, fits; a body over the cap does not.
-	agenda := strings.Repeat(`<`, 5000)
+	agenda := strings.Repeat(`\`+"u003c", 5000) // 6 bytes for each byte of the agenda
 	big := `{"spaceID":"` + string(spaceID) + `","requestID":"rq-bodies-test-0002","title":"T","description":"` + agenda + `","settings":{"callerSeconds":1,"counters":10}}`
 	if w := e.do(http.MethodPost, PathCreateShow, uidOwner, big); w.Code != http.StatusCreated {
 		t.Fatalf("largest agenda: %d %s", w.Code, w.Body)
