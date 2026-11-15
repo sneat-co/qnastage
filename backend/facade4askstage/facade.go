@@ -43,6 +43,10 @@ var (
 	ErrListFull          = errors.New("askstage: list full")
 	ErrNotVotable        = errors.New("askstage: question is not open for votes")
 	ErrInvalidState      = errors.New("askstage: not allowed in the question's or show's state")
+	// ErrStale refuses a staff change made from an older view of the show's
+	// controls: the revision sent is no longer the stored one. The asker
+	// reads the board again and decides from what is now shown.
+	ErrStale = errors.New("askstage: the show changed since it was read")
 	// Deprecated: ErrOnlyApprovedHidden is no longer returned: T4b hides a
 	// question in any public state (approved 2026-11-15).
 	ErrOnlyApprovedHidden = errors.New("askstage: only an approved question can be hidden")
@@ -113,6 +117,10 @@ type Options struct {
 	Random     io.Reader
 	Roles      ParticipantRoles
 	Happenings Happenings
+	// SpaceRoles answers the caller's roles in the show's Space for the
+	// by-code entry points (bycode.go). Without it a by-code caller has the
+	// Space roles it was given (none from HTTP: fail closed).
+	SpaceRoles SpaceRoles
 	// CountFailed is told when a background count fails (the host logs it).
 	// The count is retried by a later live build after a minute, or by
 	// CountUsage.
@@ -126,6 +134,7 @@ type Facade struct {
 	random     io.Reader
 	roles      ParticipantRoles
 	happenings Happenings
+	spaceRoles SpaceRoles
 	limiter    *actionLimiter
 	votes      *voteStateCache
 	codes      *codeMemory
@@ -141,7 +150,7 @@ func NewFacade(db dal.DB, o Options) *Facade {
 }
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
-	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings,
+	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed}
 	if f.now == nil {
@@ -170,11 +179,21 @@ const (
 // authorize is the role check of Appendix B, done before the transaction
 // and again on each retry (recheck).
 // Space roles count only when the caller holds them in the show's Space.
+// With the SpaceRoles port wired, the port answers them on every check (a
+// staff command's retry is checked again by recheck; CreateShow and the
+// staff board check once, before their transaction) (the port may keep a bounded cache), and a caller's own
+// SpaceRoles are not used; without it, the caller's are.
 func (f *Facade) authorize(ctx context.Context, show dal4askstage.ShowRef, c Caller, need staffLevel) error {
 	if c.UserID == "" {
 		return ErrUnauthenticated
 	}
 	spaceRoles := c.spaceRolesIn(show.SpaceID)
+	if f.spaceRoles != nil {
+		var err error
+		if spaceRoles, err = f.spaceRoles.SpaceRoles(ctx, c.UserID, show.SpaceID); err != nil {
+			return err
+		}
+	}
 	if slices.Contains(spaceRoles, SpaceRoleOwner) || slices.Contains(spaceRoles, SpaceRoleAdmin) {
 		return nil
 	}
@@ -286,6 +305,15 @@ func (s *staffCall) recheck() error {
 // admit applies the one-a-second limit to the call once.
 func (s *staffCall) admit(token string) error {
 	return s.f.admit(&s.admission, s.caller.UserID, token)
+}
+
+// actionToken names one action for the one-a-second limit: the operation,
+// the show and the parts that make it the same action (the question, the
+// target state). A token is never shared by two shows or two operations, so
+// a second action in another show, or another step on the same question, is
+// refused within the second; only the same call's retry passes.
+func actionToken(show dal4askstage.ShowRef, op string, parts ...string) string {
+	return strings.Join(append([]string{op, string(show.SpaceID), show.HappeningID}, parts...), "\x1f")
 }
 
 // admit applies the one-a-second limit once per call.

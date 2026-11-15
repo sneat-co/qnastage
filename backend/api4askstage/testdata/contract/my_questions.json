@@ -1,0 +1,18 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "questions": [
+      {
+        "id": "q_1jMykOIaCWDfTXXY5E",
+        "status": "pending",
+        "text": "How do you light a small room?",
+        "at": "2026-11-20T18:00:02.2Z"
+      }
+    ]
+  }
+}

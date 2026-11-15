@@ -77,7 +77,7 @@ func TestStepTable(t *testing.T) {
 				e.t.Fatal(err)
 			}
 		}, func(e *env) error {
-			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "open"})
+			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "open"})
 			return err
 		}, true, false},
 		{"T5 finish", func(e *env) {
@@ -90,11 +90,11 @@ func TestStepTable(t *testing.T) {
 			return err
 		}, true, false},
 		{"T5 pause", showOnly, func(e *env) error {
-			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
+			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "paused"})
 			return err
 		}, true, false},
 		{"T5 close", showOnly, func(e *env) error {
-			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
+			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "closed"})
 			return err
 		}, true, false},
 		{"T7 end", func(e *env) { approved(1)(e); e.goLive() }, func(e *env) error { _, err := e.f.EndShow(ctx, hostUser, testShow); return err }, true, false},

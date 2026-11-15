@@ -1,0 +1,384 @@
+package api4askstage
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/facade4askstage"
+)
+
+// Route paths, after RoutePrefix. The public board routes are Appendix P's;
+// the others are the names the TS client calls (audience-source.ts,
+// host-source.ts), except withdraw_question, which the client does not call
+// yet.
+const (
+	PathLive             = "board/{code}/live"
+	PathList             = "board/{code}/list/{v}"
+	PathPage             = "board/{code}/page/{k}/{v}"
+	PathSubmitQuestion   = "submit_question"
+	PathVote             = "vote"
+	PathWithdrawQuestion = "withdraw_question"
+	PathMyQuestions      = "my_questions"
+	PathHostBoard        = "host/{code}/board"
+	PathApproveQuestion  = "approve_question"
+	PathRejectQuestion   = "reject_question"
+	PathHideQuestion     = "hide_question"
+	PathPresentQuestion  = "present_question"
+	PathFinishQuestion   = "finish_question"
+	PathSetSubmissions   = "set_submissions"
+	PathEndShow          = "end_show"
+)
+
+// AsOfHeader carries live's asOf, which the ETag leaves out (Appendix P,
+// "Not modified" on live).
+const AsOfHeader = "X-Askstage-As-Of"
+
+func (a *API) routes() *http.ServeMux {
+	mux := http.NewServeMux()
+	public := func(path string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade)) {
+		mux.HandleFunc(RoutePrefix+path, a.route(http.MethodGet, h, publicNoStore, true))
+	}
+	get := func(path string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade)) {
+		mux.HandleFunc(RoutePrefix+path, a.route(http.MethodGet, h, perUser, false))
+	}
+	post := func(path string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade)) {
+		mux.HandleFunc(RoutePrefix+path, a.route(http.MethodPost, h, perUser, false))
+	}
+	public(PathLive, a.live)
+	public(PathList, a.list)
+	public(PathPage, a.page)
+	get(PathMyQuestions, a.myQuestions)
+	get(PathHostBoard, a.hostBoard)
+	post(PathSubmitQuestion, a.submitQuestion)
+	post(PathVote, a.vote)
+	post(PathWithdrawQuestion, a.questionCommand((*facade4askstage.Facade).RemoveOwnQuestionByCode))
+	post(PathApproveQuestion, a.questionCommand((*facade4askstage.Facade).ApproveQuestionByCode))
+	post(PathRejectQuestion, a.questionCommand((*facade4askstage.Facade).RejectQuestionByCode))
+	post(PathHideQuestion, a.questionCommand((*facade4askstage.Facade).HideQuestionByCode))
+	post(PathPresentQuestion, a.questionCommand((*facade4askstage.Facade).PresentQuestionByCode))
+	post(PathFinishQuestion, a.questionCommand((*facade4askstage.Facade).FinishQuestionByCode))
+	post(PathSetSubmissions, a.setSubmissions)
+	post(PathEndShow, a.endShow)
+	// Any other path: the JSON not-found, the same for every origin.
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		anyOrigin(w)
+		writeError(w, r, errNoRoute, publicNoStore)
+	})
+	return mux
+}
+
+// route sets the route's CORS answer (anyOrigin for a public read,
+// checkedOrigin for a signed-in route), checks the method and gets the
+// facade; errorCache is how the route's early refusals are cached.
+func (a *API) route(method string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade), errorCache cachePolicy, public bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if public {
+			anyOrigin(w)
+		} else if !checkedOrigin(w, r) {
+			return
+		}
+		if r.Method != method {
+			writeError(w, r, methodNotAllowed{allow: method}, errorCache)
+			return
+		}
+		f, err := a.getFacade(r.Context())
+		if err != nil {
+			writeError(w, r, err, errorCache)
+			return
+		}
+		h(w, r, f)
+	}
+}
+
+// publicError answers a public route's refusal: an unknown code's 404 is kept
+// 60 s by Cloudflare (Appendix P, "By show state"), any other refusal by no
+// cache.
+func publicError(w http.ResponseWriter, r *http.Request, err error) {
+	cache := publicNoStore
+	if errors.Is(err, facade4askstage.ErrShowNotFound) {
+		cache = publicText
+	}
+	writeError(w, r, err, cache)
+}
+
+// liveSeconds is how long Cloudflare keeps a live answer (Appendix P, "By
+// show state"): 5 s while live and ending, 60 s in the last hour before the
+// start, 5 minutes earlier, after the count and for cancelled shows.
+func liveSeconds(a *facade4askstage.LiveAnswer) int {
+	switch a.State {
+	case dbo4askstage.StampLive, dbo4askstage.StampEnding:
+		return 5
+	case dbo4askstage.StampScheduled:
+		if !a.Header.Start.IsZero() && !a.AsOf.Before(a.Header.Start.Add(-time.Hour)) {
+			return 60
+		}
+	}
+	return 300
+}
+
+// liveTag is live's "not modified" tag: computed from the answer without
+// asOf, so two builds with the same content have the same tag.
+func liveTag(a facade4askstage.LiveAnswer) string {
+	a.AsOf = time.Time{}
+	b, _ := json.Marshal(a)
+	sum := sha256.Sum256(b)
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
+}
+
+// live is T6, GET board/{code}/live (public).
+func (a *API) live(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	answer, err := f.LiveByCode(r.Context(), r.PathValue("code"))
+	if err != nil {
+		publicError(w, r, err)
+		return
+	}
+	w.Header().Set("ETag", liveTag(*answer))
+	w.Header().Set(AsOfHeader, answer.AsOf.Format(time.RFC3339Nano))
+	writeJSON(w, http.StatusOK, liveCache(liveSeconds(answer)), answer)
+}
+
+// list is T6b, GET board/{code}/list/{V} (public, rule S2).
+func (a *API) list(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	v, err := pathNumber(r, "v")
+	if err != nil {
+		publicError(w, r, err)
+		return
+	}
+	answer, err := f.ListByCode(r.Context(), r.PathValue("code"), v)
+	if err != nil {
+		publicError(w, r, err)
+		return
+	}
+	cache := publicText
+	if answer.NotYet {
+		cache = publicNoStore
+	}
+	writeJSON(w, http.StatusOK, cache, answer)
+}
+
+// page is T6c, GET board/{code}/page/{k}/{V} (public, rule S3). A page that
+// is not closed answers 404 with both labels (S5), which the client turns
+// back into an answer (labelled-error.ts).
+func (a *API) page(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	k, err := pathNumber(r, "k")
+	if err != nil {
+		publicError(w, r, err)
+		return
+	}
+	v, err := pathNumber(r, "v")
+	if err != nil {
+		publicError(w, r, err)
+		return
+	}
+	answer, err := f.PageByCode(r.Context(), r.PathValue("code"), k, v)
+	if err != nil {
+		publicError(w, r, err)
+		return
+	}
+	switch {
+	case answer.NotYet:
+		writeJSON(w, http.StatusOK, publicNoStore, answer)
+	case answer.NotFound:
+		writeJSON(w, http.StatusNotFound, publicText, answer)
+	default:
+		writeJSON(w, http.StatusOK, publicText, answer)
+	}
+}
+
+// signedInGet runs a signed-in read with its verified caller.
+func signedInGet[T any](w http.ResponseWriter, r *http.Request, read func(*http.Request, facade4askstage.Caller) (T, error)) {
+	r, c, err := caller(w, r)
+	if err != nil {
+		writeError(w, r, err, perUser)
+		return
+	}
+	answer, err := read(r, c)
+	if err != nil {
+		writeError(w, r, err, perUser)
+		return
+	}
+	writeJSON(w, http.StatusOK, perUser, answer)
+}
+
+// signedInPost decodes the body after sign-in and runs the step.
+func signedInPost[B, T any](w http.ResponseWriter, r *http.Request, step func(*http.Request, facade4askstage.Caller, B) (T, error)) {
+	r, c, err := caller(w, r)
+	if err != nil {
+		writeError(w, r, err, perUser)
+		return
+	}
+	var body B
+	if err := decodeBody(w, r, &body); err != nil {
+		writeError(w, r, err, perUser)
+		return
+	}
+	answer, err := step(r, c, body)
+	if err != nil {
+		writeError(w, r, err, perUser)
+		return
+	}
+	writeJSON(w, http.StatusOK, perUser, answer)
+}
+
+// myQuestions is GET my_questions?code= (signed in): the caller's own list.
+// It is the one answer outside the staff board that carries waiting and
+// rejected questions, and only the caller's own (the author-only exception,
+// owner-approved): the person record of the verified user and nothing else,
+// so an author sees their own waiting text and statuses; it is private and
+// never stored by a cache (private, no-store).
+func (a *API) myQuestions(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	signedInGet(w, r, func(r *http.Request, c facade4askstage.Caller) (*facade4askstage.MyQuestionsAnswer, error) {
+		code := r.URL.Query().Get("code")
+		if code == "" {
+			return nil, errBadBody
+		}
+		return f.MyQuestionsByCode(r.Context(), c, code)
+	})
+}
+
+// hostBoard is GET host/{code}/board (moderator or above). Never cached: it
+// holds waiting questions, which only staff see.
+func (a *API) hostBoard(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	signedInGet(w, r, func(r *http.Request, c facade4askstage.Caller) (*facade4askstage.HostBoardAnswer, error) {
+		return f.HostBoardByCode(r.Context(), c, r.PathValue("code"))
+	})
+}
+
+// SubmitQuestionBody is POST submit_question's body (T1).
+type SubmitQuestionBody struct {
+	Code        string `json:"code"`
+	RequestID   string `json:"requestID"`
+	Text        string `json:"text"`
+	DisplayName string `json:"displayName"`
+}
+
+// SubmitQuestionAnswer is the question's ID; a retry with the same request ID
+// answers the same.
+type SubmitQuestionAnswer struct {
+	ID string `json:"id"`
+}
+
+func (a *API) submitQuestion(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b SubmitQuestionBody) (SubmitQuestionAnswer, error) {
+		result, err := f.SubmitQuestionByCode(r.Context(), c, facade4askstage.SubmitByCodeRequest{Code: b.Code, RequestID: b.RequestID, Text: b.Text, DisplayName: b.DisplayName})
+		if err != nil {
+			return SubmitQuestionAnswer{}, err
+		}
+		return SubmitQuestionAnswer{ID: result.ID}, nil
+	})
+}
+
+// QuestionCommandBody is the body of the vote, the withdrawal and every staff
+// question command. RequestID is optional and bounded: these steps are
+// idempotent by their state, not by a request ID.
+type QuestionCommandBody struct {
+	Code       string `json:"code"`
+	QuestionID string `json:"questionID"`
+	RequestID  string `json:"requestID,omitempty"`
+}
+
+// VoteAnswer is the vote's answer: the caller has voted on the question. A
+// repeat answers the same.
+type VoteAnswer struct {
+	Voted bool `json:"voted"`
+}
+
+func (a *API) vote(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b QuestionCommandBody) (VoteAnswer, error) {
+		if err := checkRequestID(b.RequestID); err != nil {
+			return VoteAnswer{}, err
+		}
+		if _, err := f.VoteByCode(r.Context(), c, facade4askstage.VoteByCodeRequest{Code: b.Code, QuestionID: b.QuestionID}); err != nil {
+			return VoteAnswer{}, err
+		}
+		return VoteAnswer{Voted: true}, nil
+	})
+}
+
+// StatusAnswer is a question command's answer: the question's status after
+// the step.
+type StatusAnswer struct {
+	Status string `json:"status"`
+}
+
+type questionStep = func(*facade4askstage.Facade, context.Context, facade4askstage.Caller, facade4askstage.QuestionByCodeRequest) (*dbo4askstage.QuestionDbo, error)
+
+func (a *API) questionCommand(step questionStep) func(http.ResponseWriter, *http.Request, *facade4askstage.Facade) {
+	return func(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+		signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b QuestionCommandBody) (StatusAnswer, error) {
+			if err := checkRequestID(b.RequestID); err != nil {
+				return StatusAnswer{}, err
+			}
+			q, err := step(f, r.Context(), c, facade4askstage.QuestionByCodeRequest{Code: b.Code, QuestionID: b.QuestionID})
+			if err != nil {
+				return StatusAnswer{}, err
+			}
+			return StatusAnswer{Status: q.Status}, nil
+		})
+	}
+}
+
+// SetSubmissionsBody is POST set_submissions' body (T5 pause, reopen, close).
+// Rev is the controls revision the staff board showed (HostBoardAnswer.Rev);
+// it is required: a change from an older revision answers 409 "stale", so a
+// delayed repeat cannot undo a later decision. Asking for the current state
+// answers it, whatever rev.
+type SetSubmissionsBody struct {
+	Code        string `json:"code"`
+	Rev         *int   `json:"rev"`
+	Submissions string `json:"submissions"`
+	RequestID   string `json:"requestID,omitempty"`
+}
+
+// SubmissionsAnswer is the submissions state after the step.
+type SubmissionsAnswer struct {
+	Submissions string `json:"submissions"`
+}
+
+func (a *API) setSubmissions(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b SetSubmissionsBody) (SubmissionsAnswer, error) {
+		if err := checkRequestID(b.RequestID); err != nil {
+			return SubmissionsAnswer{}, err
+		}
+		if b.Rev == nil {
+			return SubmissionsAnswer{}, fmt.Errorf("%w: rev is required", errBadBody)
+		}
+		controls, err := f.SetSubmissionsByCode(r.Context(), c, facade4askstage.SetSubmissionsByCodeRequest{Code: b.Code, Rev: *b.Rev, Submissions: b.Submissions})
+		if err != nil {
+			return SubmissionsAnswer{}, err
+		}
+		return SubmissionsAnswer{Submissions: controls.Submissions}, nil
+	})
+}
+
+// ShowCommandBody is POST end_show's body (T7).
+type ShowCommandBody struct {
+	Code      string `json:"code"`
+	RequestID string `json:"requestID,omitempty"`
+}
+
+// StateAnswer is the show's public state after the step: "ending" from End
+// until the count, then "ended".
+type StateAnswer struct {
+	State string `json:"state"`
+}
+
+func (a *API) endShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b ShowCommandBody) (StateAnswer, error) {
+		if err := checkRequestID(b.RequestID); err != nil {
+			return StateAnswer{}, err
+		}
+		state, err := f.EndShowByCode(r.Context(), c, b.Code)
+		if err != nil {
+			return StateAnswer{}, err
+		}
+		return StateAnswer{State: state}, nil
+	})
+}

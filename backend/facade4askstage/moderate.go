@@ -100,7 +100,7 @@ func (f *Facade) ApproveQuestion(ctx context.Context, caller Caller, req Questio
 		if q.Status != dbo4askstage.QuestionPending {
 			return nil // no longer pending: its status is the answer
 		}
-		if err := call.admit("approve:" + req.QuestionID); err != nil {
+		if err := call.admit(actionToken(req.Show, "approve", req.QuestionID)); err != nil {
 			return err
 		}
 		if _, _, err := getRunningControls(ctx, tx, req.Show); err != nil {
@@ -179,7 +179,7 @@ func (f *Facade) RejectQuestion(ctx context.Context, caller Caller, req Question
 		if q.Status != dbo4askstage.QuestionPending {
 			return nil
 		}
-		if err := call.admit("reject:" + req.QuestionID); err != nil {
+		if err := call.admit(actionToken(req.Show, "reject", req.QuestionID)); err != nil {
 			return err
 		}
 		if _, _, err := getRunningControls(ctx, tx, req.Show); err != nil {
@@ -310,7 +310,7 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 		default:
 			return ErrInvalidState
 		}
-		if err := call.admit("hide:" + req.QuestionID); err != nil {
+		if err := call.admit(actionToken(req.Show, "hide", req.QuestionID)); err != nil {
 			return err
 		}
 		c, cRec, err := getControls(ctx, tx, req.Show) // also after End
@@ -399,7 +399,7 @@ func (f *Facade) RemoveOwnQuestion(ctx context.Context, caller Caller, req Quest
 	// Removal has no retry lookup, so the limiter token names this call: the
 	// same removal requested again in the same second is refused. The
 	// transaction's own retries pass through the call's admission.
-	token := "remove:" + req.QuestionID + ":" + strconv.FormatUint(f.calls.Add(1), 10)
+	token := actionToken(req.Show, "remove", req.QuestionID, strconv.FormatUint(f.calls.Add(1), 10))
 	var result *dbo4askstage.QuestionDbo
 	var adm admission // the limit admits this call once, not each attempt
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {

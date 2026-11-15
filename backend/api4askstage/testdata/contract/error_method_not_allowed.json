@@ -1,0 +1,15 @@
+{
+  "status": 405,
+  "headers": {
+    "Access-Control-Allow-Origin": "*",
+    "Allow": "GET",
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "error": {
+      "code": "method_not_allowed",
+      "message": "This address does not take this method."
+    }
+  }
+}

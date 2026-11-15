@@ -71,7 +71,7 @@ func (f *Facade) EndShow(ctx context.Context, caller Caller, show dal4askstage.S
 		if err != nil {
 			return err
 		}
-		if err := call.admit("end:" + string(show.SpaceID) + "/" + show.HappeningID); err != nil {
+		if err := call.admit(actionToken(show, "end")); err != nil {
 			return err
 		}
 		now := f.clock()

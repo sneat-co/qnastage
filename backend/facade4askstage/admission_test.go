@@ -68,8 +68,12 @@ func TestAdmission_TransactionRetryIsNotRefused(t *testing.T) {
 			e.t.Fatal(err)
 		}
 	}
+	hideOffAir := func(f *Facade) error {
+		_, err := f.HideQuestion(ctx, hostUser, qreq(ids[0]))
+		return err
+	}
 	pause := func(f *Facade) error {
-		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
+		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: revOf(f), Submissions: "paused"})
 		return err
 	}
 	for _, row := range []struct {
@@ -135,22 +139,18 @@ func TestAdmission_TransactionRetryIsNotRefused(t *testing.T) {
 			_, err := f.FinishQuestion(ctx, hostUser, qreq(ids[0]))
 			return err
 		}, pause},
-		{"T5 pause", approved(1), pause, func(f *Facade) error {
-			_, err := f.PresentQuestion(ctx, hostUser, qreq(ids[0]))
-			return err
-		}},
+		// The other action leaves the controls revision alone (a hide off
+		// air): one that moves it refuses the retry as stale, by design.
+		{"T5 pause", approved(1), pause, hideOffAir},
 		{"T5 reopen", func(e *env) {
 			approved(1)(e)
 			if err := e.submissions(hostUser, "paused"); err != nil {
 				e.t.Fatal(err)
 			}
 		}, func(f *Facade) error {
-			_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "open"})
+			_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: revOf(f), Submissions: "open"})
 			return err
-		}, func(f *Facade) error {
-			_, err := f.PresentQuestion(ctx, hostUser, qreq(ids[0]))
-			return err
-		}},
+		}, hideOffAir},
 		{"T5 present over the question on air", onAir, func(f *Facade) error {
 			_, err := f.PresentQuestion(ctx, hostUser, qreq(ids[1]))
 			return err
@@ -250,7 +250,7 @@ func TestAdmission_ARoleRemovedBetweenAttemptsRefusesTheRetry(t *testing.T) {
 		{"T5 present", hostUser, approved(1), func(f *Facade) error { _, err := f.PresentQuestion(ctx, hostUser, qreq(ids[0])); return err }},
 		{"T5 finish", hostUser, onAir, func(f *Facade) error { _, err := f.FinishQuestion(ctx, hostUser, qreq(ids[0])); return err }},
 		{"T5 pause", hostUser, approved(1), func(f *Facade) error {
-			_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
+			_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: revOf(f), Submissions: "paused"})
 			return err
 		}},
 		{"T4b hide on air", modUser, onAir, func(f *Facade) error { _, err := f.HideQuestion(ctx, modUser, qreq(ids[0])); return err }},
@@ -300,13 +300,13 @@ func TestAdmission_AHostDemotedToModeratorBetweenAttempts(t *testing.T) {
 	paused := func(e *env) {
 		approved(1)(e)
 		e.clock.tick()
-		if _, err := e.f.SetSubmissions(ctx, organiser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"}); err != nil {
+		if _, err := e.f.SetSubmissions(ctx, organiser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "paused"}); err != nil {
 			e.t.Fatal(err)
 		}
 	}
 	submissions := func(state string) func(f *Facade) error {
 		return func(f *Facade) error {
-			_, err := f.SetSubmissions(ctx, host, SetSubmissionsRequest{Show: testShow, Submissions: state})
+			_, err := f.SetSubmissions(ctx, host, SetSubmissionsRequest{Show: testShow, Rev: revOf(f), Submissions: state})
 			return err
 		}
 	}

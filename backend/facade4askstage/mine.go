@@ -85,10 +85,14 @@ type SubmitByCodeRequest struct {
 
 // SubmitQuestionByCode resolves the show code on the server (Sheet D, the
 // 60 s code memory) and runs T1 unchanged: the same request-ID retry, the
-// limits and the checks.
+// limits and the checks. The request ID, the text and the name are checked
+// before the code is looked up, so a request T1 would refuse reads nothing.
 func (f *Facade) SubmitQuestionByCode(ctx context.Context, caller Caller, req SubmitByCodeRequest) (*QuestionResult, error) {
 	if caller.UserID == "" {
 		return nil, ErrUnauthenticated
+	}
+	if err := checkSubmitInput(req); err != nil {
+		return nil, err
 	}
 	show, err := f.ResolveCode(ctx, req.Code)
 	if err != nil {
@@ -105,9 +109,13 @@ type VoteByCodeRequest struct {
 
 // VoteByCode resolves the show code on the server and runs T2 unchanged:
 // one vote per person and question, the 5 s copy and the 10 s deadline.
+// The question ID's form is checked before the code is looked up.
 func (f *Facade) VoteByCode(ctx context.Context, caller Caller, req VoteByCodeRequest) (*VoteResult, error) {
 	if caller.UserID == "" {
 		return nil, ErrUnauthenticated
+	}
+	if err := checkQuestionID(req.QuestionID); err != nil {
+		return nil, err
 	}
 	show, err := f.ResolveCode(ctx, req.Code)
 	if err != nil {

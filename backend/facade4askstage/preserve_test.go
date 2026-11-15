@@ -71,20 +71,20 @@ func TestEveryStepPreservesFieldsItDoesNotKnow(t *testing.T) {
 		{"T4b hide on air", func(e *env) error { _, err := e.f.HideQuestion(ctx, modUser, qreq(ids[1])); return err }},
 		{"T5 present over the question on air", func(e *env) error { _, err := e.f.PresentQuestion(ctx, hostUser, qreq(ids[2])); return err }},
 		{"T5 reopen", func(e *env) error {
-			if _, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"}); err != nil {
+			if _, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "paused"}); err != nil {
 				return err
 			}
 			e.clock.tick()
-			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "open"})
+			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "open"})
 			return err
 		}},
 		{"T5 finish", func(e *env) error { _, err := e.f.FinishQuestion(ctx, hostUser, qreq(ids[1])); return err }},
 		{"T5 pause", func(e *env) error {
-			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
+			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "paused"})
 			return err
 		}},
 		{"T5 close", func(e *env) error {
-			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
+			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Rev: e.rev(), Submissions: "closed"})
 			return err
 		}},
 		{"T4b hide on air after End", func(e *env) error {
