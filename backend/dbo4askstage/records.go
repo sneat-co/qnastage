@@ -1,0 +1,374 @@
+// Package dbo4askstage holds AskStage's stored records with every field
+// STORAGE_SHEETS.md (backstage docs/askstage, revision 13 at a45ce170) gives
+// them, including fields later slices write (the charge, call-ins, usage), so
+// reading and saving a record never drops a field. A value the sheet shows as
+// null is a pointer stored as null while unset.
+package dbo4askstage
+
+import "time"
+
+// ShowKind is the show record's "kind" (Appendix B).
+const ShowKind = "askstageShow"
+
+// Show states stored on the show record. The sheet does not list them; slice
+// 1 writes ShowStateScheduled before payment (docs/slice1-plan.md, choices).
+const (
+	ShowStateScheduled = "scheduled"
+	ShowStateEnded     = "ended"
+	ShowStateCancelled = "cancelled"
+)
+
+// ShowVisibilityUnlisted is the only visibility the sheet names.
+const ShowVisibilityUnlisted = "unlisted"
+
+// ShowDbo is the show record at
+// spaces/{space}/ext/calendarius/happenings/{show}/ext/askstage (Appendix B).
+type ShowDbo struct {
+	Kind               string       `json:"kind" firestore:"kind"`
+	Channel            *ShowChannel `json:"channel" firestore:"channel"`
+	Level              *ShowLevel   `json:"level" firestore:"level"`
+	Terms              *ShowTerms   `json:"terms" firestore:"terms"`
+	Settings           ShowSettings `json:"settings" firestore:"settings"`
+	State              string       `json:"state" firestore:"state"`
+	Outcome            *string      `json:"outcome" firestore:"outcome"`
+	Charge             *ShowCharge  `json:"charge" firestore:"charge"`
+	Refund             *ShowRefund  `json:"refund" firestore:"refund"`
+	Moves              ShowMoves    `json:"moves" firestore:"moves"`
+	Room               *string      `json:"room" firestore:"room"`
+	Stream             *ShowStream  `json:"stream" firestore:"stream"`
+	CallInsAired       int          `json:"callInsAired" firestore:"callInsAired"`
+	Code               string       `json:"code" firestore:"code"`
+	StampID            string       `json:"stampID" firestore:"stampID"`
+	SweepAt            *time.Time   `json:"sweepAt" firestore:"sweepAt"`
+	HappeningCheckedAt *time.Time   `json:"happeningCheckedAt" firestore:"happeningCheckedAt"`
+	Usage              *ShowUsage   `json:"usage" firestore:"usage"`
+	// EndedAt is written by T7 ("S (state ended, endedAt)") and indexed with
+	// kind and state for Sheet E's count; the JSON example does not show it.
+	EndedAt   *time.Time `json:"endedAt" firestore:"endedAt"`
+	CreatedBy string     `json:"createdBy" firestore:"createdBy"`
+	CreatedAt time.Time  `json:"createdAt" firestore:"createdAt"`
+}
+
+// ShowChannel is the show record's "channel".
+type ShowChannel struct {
+	Platform string `json:"platform" firestore:"platform"`
+	Handle   string `json:"handle" firestore:"handle"`
+}
+
+// ShowLevel is the show record's "level" (the price level, L23).
+type ShowLevel struct {
+	PriceMinor  int64      `json:"priceMinor" firestore:"priceMinor"`
+	Currency    string     `json:"currency" firestore:"currency"`
+	Band        string     `json:"band" firestore:"band"`
+	Source      string     `json:"source" firestore:"source"`
+	Subscribers int64      `json:"subscribers" firestore:"subscribers"`
+	ReadAt      time.Time  `json:"readAt" firestore:"readAt"`
+	ConfirmedBy *string    `json:"confirmedBy" firestore:"confirmedBy"`
+	ConfirmedAt *time.Time `json:"confirmedAt" firestore:"confirmedAt"`
+}
+
+// ShowTerms is the show record's "terms".
+type ShowTerms struct {
+	Version     string    `json:"version" firestore:"version"`
+	RefundTerms string    `json:"refundTerms" firestore:"refundTerms"`
+	By          string    `json:"by" firestore:"by"`
+	At          time.Time `json:"at" firestore:"at"`
+}
+
+// ShowSettings is the show record's "settings".
+type ShowSettings struct {
+	Visibility    string `json:"visibility" firestore:"visibility"`
+	CallerSeconds int    `json:"callerSeconds" firestore:"callerSeconds"`
+	// Counters is N, the number of vote tallies: 10 or 200 (Appendix A).
+	Counters int `json:"counters" firestore:"counters"`
+}
+
+// ShowCharge is the show record's "charge" (Paymentus direct charge).
+type ShowCharge struct {
+	ID            string `json:"id" firestore:"id"`
+	State         string `json:"state" firestore:"state"`
+	LastSeq       int64  `json:"lastSeq" firestore:"lastSeq"`
+	CancelEpisode int64  `json:"cancelEpisode" firestore:"cancelEpisode"`
+	// Dispute's shape is not defined by the sheet; it is kept as stored.
+	Dispute any `json:"dispute" firestore:"dispute"`
+}
+
+// ShowRefund is the show record's "refund", set once (T12).
+type ShowRefund struct {
+	Reason string    `json:"reason" firestore:"reason"`
+	State  string    `json:"state" firestore:"state"`
+	At     time.Time `json:"at" firestore:"at"`
+}
+
+// ShowMoves is the show record's "moves".
+type ShowMoves struct {
+	Count int `json:"count" firestore:"count"`
+}
+
+// ShowStream is the show record's "stream" (time on air, D12).
+type ShowStream struct {
+	ProviderStreamID *string             `json:"providerStreamID" firestore:"providerStreamID"`
+	Destinations     []StreamDestination `json:"destinations" firestore:"destinations"`
+	Intervals        []StreamInterval    `json:"intervals" firestore:"intervals"`
+	Measurement      string              `json:"measurement" firestore:"measurement"`
+}
+
+// StreamDestination is one of stream.destinations.
+type StreamDestination struct {
+	Label string `json:"label" firestore:"label"`
+	// Health's shape is not defined by the sheet; it is kept as stored.
+	Health any `json:"health" firestore:"health"`
+}
+
+// StreamInterval is one of stream.intervals.
+type StreamInterval struct {
+	Start       time.Time  `json:"start" firestore:"start"`
+	Stop        *time.Time `json:"stop" firestore:"stop"`
+	ConfirmedAt *time.Time `json:"confirmedAt" firestore:"confirmedAt"`
+}
+
+// ShowUsage is the show record's "usage", counted once after End (Sheet E).
+type ShowUsage struct {
+	Questions    int `json:"questions" firestore:"questions"`
+	Approved     int `json:"approved" firestore:"approved"`
+	Votes        int `json:"votes" firestore:"votes"`
+	CallIns      int `json:"callIns" firestore:"callIns"`
+	Participants int `json:"participants" firestore:"participants"`
+}
+
+// Submissions states (Appendix A, Controls). Paused and closed stop
+// submissions only.
+const (
+	SubmissionsOpen   = "open"
+	SubmissionsPaused = "paused"
+	SubmissionsClosed = "closed"
+)
+
+// VotingOpen is controls.voting until End.
+const VotingOpen = "open"
+
+// ControlsDbo is board/controls (Appendix A).
+type ControlsDbo struct {
+	Submissions string     `json:"submissions" firestore:"submissions"`
+	Voting      string     `json:"voting" firestore:"voting"`
+	Current     *string    `json:"current" firestore:"current"`
+	Rev         int        `json:"rev" firestore:"rev"`
+	EndedAt     *time.Time `json:"endedAt" firestore:"endedAt"`
+	StampID     string     `json:"stampID" firestore:"stampID"`
+}
+
+// Ended reports whether End has run.
+func (c *ControlsDbo) Ended() bool {
+	return c.EndedAt != nil
+}
+
+// Short statuses kept in open.statusOf (Appendix A, Open).
+const (
+	StatusOfPresenting = "p"
+	StatusOfFinished   = "f"
+	StatusOfHidden     = "h"
+)
+
+// OpenDbo is board/open (Appendix A): the one record each list version is
+// built from.
+type OpenDbo struct {
+	V             int               `json:"v" firestore:"v"`
+	RemovedAt     int               `json:"removedAt" firestore:"removedAt"`
+	Current       *string           `json:"current" firestore:"current"`
+	StampID       string            `json:"stampID" firestore:"stampID"`
+	NextNumber    int               `json:"nextNumber" firestore:"nextNumber"`
+	Page          int               `json:"page" firestore:"page"`
+	PageChangedAt map[string]int    `json:"pageChangedAt" firestore:"pageChangedAt"`
+	StatusOf      map[string]string `json:"statusOf" firestore:"statusOf"`
+	Entries       []Entry           `json:"entries" firestore:"entries"`
+}
+
+// SetStatusOf records q's short status, starting the map if needed.
+func (o *OpenDbo) SetStatusOf(q, status string) {
+	if o.StatusOf == nil {
+		o.StatusOf = map[string]string{}
+	}
+	o.StatusOf[q] = status
+}
+
+// SetPageChangedAt records the list version of closed page k's last change.
+func (o *OpenDbo) SetPageChangedAt(k string, v int) {
+	if o.PageChangedAt == nil {
+		o.PageChangedAt = map[string]int{}
+	}
+	o.PageChangedAt[k] = v
+}
+
+// Entry is one approved question in open.entries or a page (Appendix A). A
+// hidden entry keeps only ID, N and Hidden.
+type Entry struct {
+	ID     string     `json:"id" firestore:"id"`
+	N      int        `json:"n" firestore:"n"`
+	Text   string     `json:"text,omitempty" firestore:"text,omitempty"`
+	Name   string     `json:"name,omitempty" firestore:"name,omitempty"`
+	At     *time.Time `json:"at,omitempty" firestore:"at,omitempty"`
+	Hidden bool       `json:"hidden,omitempty" firestore:"hidden,omitempty"`
+}
+
+// PageDbo is board/page-{k} (Appendix A): 100 entries and the list version
+// of its last change.
+type PageDbo struct {
+	Entries   []Entry `json:"entries" firestore:"entries"`
+	ChangedAt int     `json:"changedAt" firestore:"changedAt"`
+}
+
+// Question statuses (Appendix A). A finished question never reopens (D1).
+const (
+	QuestionPending    = "pending"
+	QuestionApproved   = "approved"
+	QuestionRejected   = "rejected"
+	QuestionHidden     = "hidden"
+	QuestionPresenting = "presenting"
+	QuestionFinished   = "finished"
+)
+
+// Decision actions recorded in question.decided.action.
+const (
+	ActionApprove = "approve"
+	ActionReject  = "reject"
+	ActionHide    = "hide"
+)
+
+// RemovedText replaces a question's text when its author asks for removal
+// (Appendix A, "Removal at the author's request").
+const RemovedText = "removed at the author's request"
+
+// QuestionDbo is questions/{q} (Appendix A). Number is null until approved:
+// "number counts approvals from 1", and the sheet shows unset values as null.
+type QuestionDbo struct {
+	Text        string          `json:"text" firestore:"text"`
+	Author      Author          `json:"author" firestore:"author"`
+	Status      string          `json:"status" firestore:"status"`
+	Number      *int            `json:"number" firestore:"number"`
+	SubmittedAt time.Time       `json:"submittedAt" firestore:"submittedAt"`
+	Decided     *Decided        `json:"decided" firestore:"decided"`
+	PresentedAt *time.Time      `json:"presentedAt" firestore:"presentedAt"`
+	FinishedAt  *time.Time      `json:"finishedAt" firestore:"finishedAt"`
+	CallIn      *QuestionCallIn `json:"callIn" firestore:"callIn"`
+}
+
+// Author is question.author.
+type Author struct {
+	UserID      string `json:"userID" firestore:"userID"`
+	DisplayName string `json:"displayName" firestore:"displayName"`
+}
+
+// Decided is question.decided: the last decision only.
+type Decided struct {
+	By     string    `json:"by" firestore:"by"`
+	At     time.Time `json:"at" firestore:"at"`
+	Action string    `json:"action" firestore:"action"`
+}
+
+// QuestionCallIn is question.callIn (Sheet C; written by a later slice).
+type QuestionCallIn struct {
+	State     string  `json:"state" firestore:"state"`
+	RequestID string  `json:"requestID" firestore:"requestID"`
+	Outcome   *string `json:"outcome" firestore:"outcome"`
+}
+
+// PersonDbo is people/{userID} (Appendix A).
+type PersonDbo struct {
+	DisplayName string                 `json:"displayName" firestore:"displayName"`
+	FirstSeenAt time.Time              `json:"firstSeenAt" firestore:"firstSeenAt"`
+	Pending     map[string]PendingText `json:"pending" firestore:"pending"`
+	Mine        map[string]string      `json:"mine" firestore:"mine"`
+	Votes       map[string]bool        `json:"votes" firestore:"votes"`
+	CallIn      *PersonCallIn          `json:"callIn" firestore:"callIn"`
+}
+
+// PendingText is one waiting question kept on the person record.
+type PendingText struct {
+	Text string    `json:"text" firestore:"text"`
+	At   time.Time `json:"at" firestore:"at"`
+}
+
+// PersonCallIn is person.callIn (Sheet C; written by a later slice).
+type PersonCallIn struct {
+	QuestionID string    `json:"questionID" firestore:"questionID"`
+	State      string    `json:"state" firestore:"state"`
+	Prompts    int       `json:"prompts" firestore:"prompts"`
+	PromptID   string    `json:"promptID" firestore:"promptID"`
+	ExpiresAt  time.Time `json:"expiresAt" firestore:"expiresAt"`
+}
+
+// VoteCountDbo is voteCounts/{n} (Appendix A).
+type VoteCountDbo struct {
+	Counts map[string]int `json:"counts" firestore:"counts"`
+	Total  int            `json:"total" firestore:"total"`
+}
+
+// Public show states on the stamp (Appendix A, Stamp).
+const (
+	StampScheduled = "scheduled"
+	StampLive      = "live"
+	StampEnding    = "ending"
+	StampEnded     = "ended"
+	StampCancelled = "cancelled"
+)
+
+// Stamp modes, fixed when the show is created (decision 3).
+const (
+	ModeListen = "listen"
+	ModePoll   = "poll"
+)
+
+// StampDbo is ext/askstage/showStamps/{stampID} (Appendix A, decisions 2a
+// and 2b): the only AskStage record anyone may read.
+type StampDbo struct {
+	V           int       `json:"v" firestore:"v"`
+	RemovedAt   int       `json:"removedAt" firestore:"removedAt"`
+	At          time.Time `json:"at" firestore:"at"`
+	State       string    `json:"state" firestore:"state"`
+	Submissions string    `json:"submissions" firestore:"submissions"`
+	Current     *string   `json:"current" firestore:"current"`
+	Mode        string    `json:"mode" firestore:"mode"`
+}
+
+// Field names used in field updates. A step's updates never hold one path
+// that is a prefix of another (Firestore refuses that).
+const (
+	FieldV             = "v"
+	FieldRemovedAt     = "removedAt"
+	FieldAt            = "at"
+	FieldSubmissions   = "submissions"
+	FieldCurrent       = "current"
+	FieldRev           = "rev"
+	FieldStatus        = "status"
+	FieldNumber        = "number"
+	FieldDecided       = "decided"
+	FieldPresentedAt   = "presentedAt"
+	FieldFinishedAt    = "finishedAt"
+	FieldText          = "text"
+	FieldAuthor        = "author"
+	FieldDisplayName   = "displayName"
+	FieldPending       = "pending"
+	FieldMine          = "mine"
+	FieldVotes         = "votes"
+	FieldNextNumber    = "nextNumber"
+	FieldPage          = "page"
+	FieldPageChangedAt = "pageChangedAt"
+	FieldStatusOf      = "statusOf"
+	FieldEntries       = "entries"
+	FieldChangedAt     = "changedAt"
+	FieldCounts        = "counts"
+	FieldTotal         = "total"
+)
+
+// Str returns a pointer to s, for a nullable string field.
+func Str(s string) *string {
+	return &s
+}
+
+// Value returns the string a nullable field holds, or "".
+func Value(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}

@@ -1,0 +1,313 @@
+// Package facade4askstage holds AskStage's steps (STORAGE_SHEETS.md Appendix
+// T, backstage docs/askstage, revision 13 at a45ce170) as functions over a
+// dalgo database. Every write happens here, inside the step's own
+// transaction; there is no client write path. HTTP, sign-in and caching are
+// the host's.
+package facade4askstage
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
+	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
+	"github.com/sneat-co/sneat-go-core/coretypes"
+)
+
+// Errors a step answers with. Callers map them to their own transport.
+var (
+	ErrBadRequest         = errors.New("askstage: bad request")
+	ErrUnauthenticated    = errors.New("askstage: sign-in required")
+	ErrForbidden          = errors.New("askstage: not allowed")
+	ErrTooFast            = errors.New("askstage: one action a second, try again")
+	ErrTryAgain           = errors.New("askstage: try again in 1 to 3 seconds")
+	ErrShowNotFound       = errors.New("askstage: show not found")
+	ErrHappeningNotFound  = errors.New("askstage: the Calendarius happening does not exist")
+	ErrQuestionNotFound   = errors.New("askstage: question not found")
+	ErrShowEnded          = errors.New("askstage: the show has ended")
+	ErrSubmissionsClosed  = errors.New("askstage: submissions are not open")
+	ErrTooManyWaiting     = errors.New("askstage: too many waiting questions")
+	ErrListFull           = errors.New("askstage: list full")
+	ErrNotVotable         = errors.New("askstage: question is not open for votes")
+	ErrInvalidState       = errors.New("askstage: not allowed in the question's or show's state")
+	ErrOnlyApprovedHidden = errors.New("askstage: only an approved question can be hidden; hiding a question on air or finished waits for the owner's answer")
+	ErrAnotherOnAir       = errors.New("askstage: another question is on air")
+	ErrNoFreeCode         = errors.New("askstage: no free show code after the allowed tries")
+	errAuthorMissing      = errors.New("askstage: the question's author record is missing")
+	errPrefixPaths        = errors.New("askstage: one field path is a prefix of another in one update")
+)
+
+// Space roles that make an organiser or allow a moderator (D10). They are
+// the contactus member-role values (const4contactus.SpaceMemberRoleOwner,
+// ...Admin, ...Contributor).
+const (
+	SpaceRoleOwner       = "owner"
+	SpaceRoleAdmin       = "admin"
+	SpaceRoleContributor = "contributor"
+)
+
+// Calendarius participant roles AskStage reads (Sheet B, roles option B,
+// agreed for now 2026-11-14). Calendarius does not define them yet: its
+// participant_role.go lists participant, teacher, organizer and assistant.
+// Until it does, the host's ParticipantRoles port decides what to return.
+const (
+	ParticipantRoleHost      = "host"
+	ParticipantRoleModerator = "moderator"
+)
+
+// Caller is the signed-in person a step acts for. The host fills it from
+// sign-in and the user record's copy of the Space roles (Appendix B, Roles).
+// SpaceRoles are the roles in SpaceID; they count only for a show in that
+// Space.
+type Caller struct {
+	UserID     string
+	SpaceID    coretypes.SpaceID
+	SpaceRoles []string
+}
+
+func (c Caller) spaceRolesIn(spaceID coretypes.SpaceID) []string {
+	if c.SpaceID != spaceID {
+		return nil
+	}
+	return c.SpaceRoles
+}
+
+// ParticipantRoles answers which Calendarius participant roles the user's
+// contact holds on a happening. The host implements it over Calendarius.
+type ParticipantRoles interface {
+	ParticipantRoles(ctx context.Context, spaceID coretypes.SpaceID, happeningID, userID string) ([]string, error)
+}
+
+// Happenings reads a Calendarius happening through its contract. It answers
+// nil, nil when the happening does not exist. The host implements it over
+// Calendarius.
+type Happenings interface {
+	HappeningBrief(ctx context.Context, spaceID coretypes.SpaceID, happeningID string) (*calendariusmodels.HappeningBrief, error)
+}
+
+// Options configures a Facade. Zero values take the production defaults.
+type Options struct {
+	Now        func() time.Time
+	Random     io.Reader
+	Roles      ParticipantRoles
+	Happenings Happenings
+}
+
+// Facade runs AskStage's steps. Construct it with NewFacade.
+type Facade struct {
+	db         dal.TransactionCoordinator
+	now        func() time.Time
+	random     io.Reader
+	roles      ParticipantRoles
+	happenings Happenings
+	limiter    *actionLimiter
+	votes      *voteStateCache
+	calls      atomic.Uint64 // numbers calls, for a token a repeated request cannot share
+}
+
+// NewFacade constructs the AskStage facade over db.
+func NewFacade(db dal.DB, o Options) *Facade {
+	return newFacade(db, o)
+}
+
+func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
+	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings,
+		limiter: newActionLimiter(), votes: newVoteStateCache()}
+	if f.now == nil {
+		f.now = time.Now
+	}
+	if f.random == nil {
+		f.random = rand.Reader
+	}
+	return f
+}
+
+func (f *Facade) clock() time.Time {
+	return f.now().UTC()
+}
+
+// staffLevel orders the staff roles: an organiser may do what a host may, a
+// host what a moderator may.
+type staffLevel int
+
+const (
+	levelModerator staffLevel = iota
+	levelHost
+	levelOrganiser
+)
+
+// authorize is the role check of Appendix B, done before the transaction.
+// Space roles count only when the caller holds them in the show's Space.
+func (f *Facade) authorize(ctx context.Context, show dal4askstage.ShowRef, c Caller, need staffLevel) error {
+	if c.UserID == "" {
+		return ErrUnauthenticated
+	}
+	spaceRoles := c.spaceRolesIn(show.SpaceID)
+	if slices.Contains(spaceRoles, SpaceRoleOwner) || slices.Contains(spaceRoles, SpaceRoleAdmin) {
+		return nil
+	}
+	if need == levelOrganiser || f.roles == nil {
+		return ErrForbidden
+	}
+	roles, err := f.roles.ParticipantRoles(ctx, show.SpaceID, show.HappeningID, c.UserID)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(roles, ParticipantRoleHost) {
+		return nil
+	}
+	// A moderator must also be a contributor of the Space (D10).
+	if need == levelModerator && slices.Contains(roles, ParticipantRoleModerator) && slices.Contains(spaceRoles, SpaceRoleContributor) {
+		return nil
+	}
+	return ErrForbidden
+}
+
+// actionLimiter keeps "one action a second per person" (Appendix A, Limits)
+// in this instance's memory: per instance, best effort; nothing is stored.
+// A token names the request, so a transaction's own retry, or a retried
+// request, is not refused as a second action.
+type actionLimiter struct {
+	mu   sync.Mutex
+	last map[string]limiterEntry
+	max  int
+}
+
+type limiterEntry struct {
+	at    time.Time
+	token string
+}
+
+func newActionLimiter() *actionLimiter {
+	return &actionLimiter{last: make(map[string]limiterEntry), max: 10000}
+}
+
+func (l *actionLimiter) allow(userID, token string, now time.Time) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if last, ok := l.last[userID]; ok && now.Sub(last.at) < time.Second {
+		if last.token == token {
+			return nil
+		}
+		return ErrTooFast
+	}
+	if len(l.last) >= l.max {
+		for id, e := range l.last {
+			if now.Sub(e.at) >= time.Second {
+				delete(l.last, id)
+			}
+		}
+		if len(l.last) >= l.max {
+			return ErrTooFast // bounded: more people acting this second than it holds
+		}
+	}
+	l.last[userID] = limiterEntry{at: now, token: token}
+	return nil
+}
+
+func validateShow(show dal4askstage.ShowRef) error {
+	if err := coretypes.ValidateSpaceID(show.SpaceID); err != nil {
+		return errors.Join(ErrBadRequest, err)
+	}
+	if show.HappeningID == "" {
+		return errors.Join(ErrBadRequest, errors.New("happeningID is required"))
+	}
+	return nil
+}
+
+// get reads rec and reports whether it exists. Any other error is returned,
+// never swallowed.
+func get(ctx context.Context, tx dal.Getter, rec record.Record) (bool, error) {
+	if err := tx.Get(ctx, rec); err != nil {
+		if record.IsNotFound(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+// mustGet reads a record the step needs, answering notFound when it is missing.
+func mustGet(ctx context.Context, tx dal.Getter, rec record.Record, notFound error) error {
+	exists, err := get(ctx, tx, rec)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return notFound
+	}
+	return nil
+}
+
+// set is one field update: a top-level field, or a path into a map.
+func set(value any, path ...string) update.Update {
+	if len(path) == 1 {
+		return update.ByFieldName(path[0], value)
+	}
+	return update.ByFieldPath(path, value)
+}
+
+func pathOf(u update.Update) string {
+	if fp := u.FieldPath(); len(fp) > 0 {
+		return strings.Join(fp, ".")
+	}
+	return u.FieldName()
+}
+
+// checkPaths refuses an update in which one field path is a prefix of
+// another, which Firestore rejects in one write.
+func checkPaths(updates []update.Update) error {
+	for i, a := range updates {
+		for j, b := range updates {
+			pa, pb := pathOf(a), pathOf(b)
+			if i != j && (pa == pb || strings.HasPrefix(pb, pa+".")) {
+				return fmt.Errorf("%w: %q and %q", errPrefixPaths, pa, pb)
+			}
+		}
+	}
+	return nil
+}
+
+// write applies field updates to an existing record, after checking paths.
+func write(ctx context.Context, tx dal.Updater, key *record.Key, updates ...update.Update) error {
+	if err := checkPaths(updates); err != nil {
+		return err
+	}
+	return tx.Update(ctx, key, updates)
+}
+
+// bump raises the list version inside the step's transaction (Appendix T,
+// "Bump"; rule S1). o must have been read in the same transaction. It
+// writes the stamp with a field update, without reading it, and returns
+// open's updates (v, and removedAt for a removal) for the caller to write
+// together with its own. A removal (T4b, T4c) sets removedAt to the new v.
+func bump(ctx context.Context, tx dal.Updater, o *dbo4askstage.OpenDbo, now time.Time, removal bool, stampFields ...update.Update) ([]update.Update, error) {
+	o.V++
+	openUpdates := []update.Update{set(o.V, dbo4askstage.FieldV)}
+	stamp := []update.Update{set(o.V, dbo4askstage.FieldV), set(now, dbo4askstage.FieldAt)}
+	if removal {
+		o.RemovedAt = o.V
+		openUpdates = append(openUpdates, set(o.RemovedAt, dbo4askstage.FieldRemovedAt))
+		stamp = append(stamp, set(o.RemovedAt, dbo4askstage.FieldRemovedAt))
+	}
+	stamp = append(stamp, stampFields...)
+	return openUpdates, write(ctx, tx, dal4askstage.NewStampKey(o.StampID), stamp...)
+}
+
+// pageOf is the closed page a question number belongs to (Appendix A).
+func pageOf(number int) int {
+	return (number - 1) / const4askstage.EntriesPerPage
+}

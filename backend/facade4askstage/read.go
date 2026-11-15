@@ -1,0 +1,214 @@
+package facade4askstage
+
+import (
+	"context"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+)
+
+// Labels is the pair every public answer carries, both from the same read
+// of open (rule S5).
+type Labels struct {
+	V         int `json:"v"`
+	RemovedAt int `json:"removedAt"`
+}
+
+func labelsOf(o *dbo4askstage.OpenDbo) Labels {
+	return Labels{V: o.V, RemovedAt: o.RemovedAt}
+}
+
+// LiveHeader is the show header of the live answer. Title and start are the
+// happening's (Calendarius), outside the version.
+type LiveHeader struct {
+	Title string    `json:"title,omitempty"`
+	Start time.Time `json:"start,omitzero"`
+	Code  string    `json:"code"`
+}
+
+// LiveAnswer is T6's answer (Appendix P, "What live contains"): counts,
+// header, the stamp's fields and stampID, and no question text.
+type LiveAnswer struct {
+	Labels
+	Header      LiveHeader     `json:"header"`
+	State       string         `json:"state"`
+	Submissions string         `json:"submissions"`
+	Current     string         `json:"current,omitempty"`
+	Mode        string         `json:"mode"`
+	StampID     string         `json:"stampID"`
+	Counts      map[string]int `json:"counts"`
+	AsOf        time.Time      `json:"asOf"`
+	// PollSeconds is when the page asks again; 0 means never (ended,
+	// cancelled).
+	PollSeconds int `json:"pollSeconds"`
+}
+
+// Live is T6: one read-only transaction reads S, B, O and the N tallies, so
+// they are seen at one point in time; v and removedAt are open's from that
+// read. Counts leave out questions open marks hidden. It writes nothing.
+//
+// Not built: the per-instance build periods and the 60 s fallback, and the
+// count after End (Sheet E). The happening's header is read through the
+// Happenings port, outside the transaction (an accepted choice,
+// docs/slice1-plan.md); a happening the port does not find leaves it blank.
+func (f *Facade) Live(ctx context.Context, show dal4askstage.ShowRef) (*LiveAnswer, error) {
+	if err := validateShow(show); err != nil {
+		return nil, err
+	}
+	s, b, o := new(dbo4askstage.ShowDbo), new(dbo4askstage.StampDbo), new(dbo4askstage.OpenDbo)
+	answer := &LiveAnswer{Counts: map[string]int{}}
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		answer.AsOf = f.clock()
+		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
+			return err
+		}
+		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewStampKey(s.StampID), b)); err != nil {
+			return err
+		}
+		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o)); err != nil {
+			return err
+		}
+		for n := range s.Settings.Counters {
+			tally := new(dbo4askstage.VoteCountDbo)
+			if _, err := get(ctx, tx, record.NewRecordWithData(dal4askstage.NewVoteCountKey(show, n), tally)); err != nil {
+				return err
+			}
+			for q, count := range tally.Counts {
+				if o.StatusOf[q] != dbo4askstage.StatusOfHidden {
+					answer.Counts[q] += count
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	answer.Labels = labelsOf(o)
+	answer.Header.Code = s.Code
+	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(b.Current), b.Mode, s.StampID
+	if f.happenings != nil {
+		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.HappeningID)
+		if err != nil {
+			return nil, err
+		}
+		if brief != nil {
+			answer.Header.Title, answer.Header.Start = brief.Title, brief.Start
+		}
+	}
+	answer.PollSeconds = pollSeconds(b.State, s.Settings.Counters, answer.Header.Start, answer.AsOf)
+	return answer, nil
+}
+
+// pollSeconds is the page's asking period by show state (Appendix P, "By
+// show state").
+func pollSeconds(state string, counters int, start, now time.Time) int {
+	switch state {
+	case dbo4askstage.StampLive, dbo4askstage.StampEnding:
+		if counters == const4askstage.TalliesPoll {
+			return 10
+		}
+		return 5
+	case dbo4askstage.StampScheduled:
+		if !start.IsZero() && !now.Before(start.Add(-time.Hour)) {
+			return 60
+		}
+		return 300
+	default: // ended, cancelled: never
+		return 0
+	}
+}
+
+// ListAnswer is T6b's answer: built from one read of open.
+type ListAnswer struct {
+	Labels
+	// NotYet is true when open is below the asked version (S2): the answer
+	// carries only the labels and is not cached.
+	NotYet        bool                 `json:"notYet,omitempty"`
+	Current       string               `json:"current,omitempty"`
+	Entries       []dbo4askstage.Entry `json:"entries,omitempty"`
+	StatusOf      map[string]string    `json:"statusOf,omitempty"`
+	PageChangedAt map[string]int       `json:"pageChangedAt,omitempty"`
+}
+
+// List is T6b, list/{V} (rule S2): one fresh read of open at version W. If
+// W >= V the answer is that open's entries that are not hidden, statuses,
+// pageChangedAt and current, labelled W; if W < V, "not yet".
+func (f *Facade) List(ctx context.Context, show dal4askstage.ShowRef, version int) (*ListAnswer, error) {
+	if err := validateShow(show); err != nil {
+		return nil, err
+	}
+	o := new(dbo4askstage.OpenDbo)
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		return mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound)
+	})
+	if err != nil {
+		return nil, err
+	}
+	answer := &ListAnswer{Labels: labelsOf(o)}
+	if o.V < version {
+		answer.NotYet = true
+		return answer, nil
+	}
+	answer.Current, answer.StatusOf, answer.PageChangedAt = dbo4askstage.Value(o.Current), o.StatusOf, o.PageChangedAt
+	answer.Entries = visible(o.Entries)
+	return answer, nil
+}
+
+// PageAnswer is T6c's answer.
+type PageAnswer struct {
+	Labels
+	NotYet    bool                 `json:"notYet,omitempty"`
+	NotFound  bool                 `json:"notFound,omitempty"`
+	ChangedAt int                  `json:"changedAt,omitempty"`
+	Entries   []dbo4askstage.Entry `json:"entries,omitempty"`
+}
+
+// Page is T6c, page/{k}/{V} (rule S3): open and page k are read in one
+// read-only transaction, so the page and its labels come from one moment.
+// Every answer, "not yet" and "not found" included, carries v and removedAt
+// from that read (S5). Not built: the instance's memory copy of pages.
+func (f *Facade) Page(ctx context.Context, show dal4askstage.ShowRef, k, version int) (*PageAnswer, error) {
+	if err := validateShow(show); err != nil {
+		return nil, err
+	}
+	o, page := new(dbo4askstage.OpenDbo), new(dbo4askstage.PageDbo)
+	answer := new(PageAnswer)
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound); err != nil {
+			return err
+		}
+		answer.Labels = labelsOf(o)
+		switch {
+		case o.V < version:
+			answer.NotYet = true
+			return nil
+		case k < 0 || k >= o.Page:
+			answer.NotFound = true
+			return nil
+		}
+		return tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewPageKey(show, k), page))
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !answer.NotYet && !answer.NotFound {
+		answer.ChangedAt, answer.Entries = page.ChangedAt, visible(page.Entries)
+	}
+	return answer, nil
+}
+
+// visible leaves out hidden entries: they carry no text and are not listed.
+func visible(entries []dbo4askstage.Entry) []dbo4askstage.Entry {
+	out := make([]dbo4askstage.Entry, 0, len(entries))
+	for _, e := range entries {
+		if !e.Hidden {
+			out = append(out, e)
+		}
+	}
+	return out
+}

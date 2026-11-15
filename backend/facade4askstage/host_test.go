@@ -1,0 +1,166 @@
+package facade4askstage
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+)
+
+func (e *env) present(c Caller, q string) error {
+	e.clock.tick()
+	_, err := e.f.PresentQuestion(context.Background(), c, qreq(q))
+	return err
+}
+
+func (e *env) finish(c Caller, q string) error {
+	e.clock.tick()
+	_, err := e.f.FinishQuestion(context.Background(), c, qreq(q))
+	return err
+}
+
+func (e *env) submissions(c Caller, state string) error {
+	e.clock.tick()
+	_, err := e.f.SetSubmissions(context.Background(), c, SetSubmissionsRequest{Show: testShow, Submissions: state})
+	return err
+}
+
+func TestPresentAndFinish(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(2)
+	if err := e.present(hostUser, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	q, c, o, b := e.question(ids[0]), e.controls(), e.open(), e.stamp()
+	if q.Status != "presenting" || q.PresentedAt == nil || !q.PresentedAt.Equal(e.clock.now()) || dbo4askstage.Value(c.Current) != ids[0] || c.Rev != 1 ||
+		dbo4askstage.Value(o.Current) != ids[0] || o.StatusOf[ids[0]] != "p" || o.V != 3 || b.V != 3 || dbo4askstage.Value(b.Current) != ids[0] {
+		t.Fatalf("after present: question %+v controls %+v open v %d; stamp %+v", q, c, o.V, b)
+	}
+	if err := e.present(hostUser, ids[0]); err != nil || e.open().V != 3 {
+		t.Fatalf("a repeated present bumped or failed: %v", err)
+	}
+	wantErr(t, e.present(hostUser, ids[1]), ErrAnotherOnAir)
+	wantErr(t, e.finish(hostUser, ids[1]), ErrInvalidState)
+	if err := e.finish(organiser, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	q, c, o, b = e.question(ids[0]), e.controls(), e.open(), e.stamp()
+	if q.Status != "finished" || q.FinishedAt == nil || c.Current != nil || c.Rev != 2 ||
+		o.Current != nil || o.StatusOf[ids[0]] != "f" || o.V != 4 || b.V != 4 || b.Current != nil {
+		t.Fatalf("after finish: question %+v controls %+v open v %d; stamp %+v", q, c, o.V, b)
+	}
+	// Unset current is stored as null, as the sheet shows unset values.
+	for _, rec := range []string{raw(t, e.db, dal4askstage.NewControlsKey(testShow)), raw(t, e.db, dal4askstage.NewOpenKey(testShow)), raw(t, e.db, dal4askstage.NewStampKey(o.StampID))} {
+		if !strings.Contains(rec, `"current":null`) {
+			t.Fatalf("current is not stored as null: %s", rec)
+		}
+	}
+	if err := e.finish(hostUser, ids[0]); err != nil || e.open().V != 4 {
+		t.Fatalf("a repeated finish bumped or failed: %v", err)
+	}
+	wantErr(t, e.present(hostUser, ids[0]), ErrInvalidState) // finished never reopens
+}
+
+func TestFinish_QuestionNotOnAir(t *testing.T) {
+	// A presenting question that is not controls.current (state set by
+	// hand) finishes without clearing the one on air.
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(2)
+	if err := e.present(hostUser, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	q := e.question(ids[1])
+	q.Status = "presenting"
+	e.setRecord(questionKey(ids[1]), q)
+	if err := e.finish(hostUser, ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	if c := e.controls(); dbo4askstage.Value(c.Current) != ids[0] {
+		t.Fatalf("current = %v, want %q", c.Current, ids[0])
+	}
+}
+
+func TestPresent_Refusals(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(1)
+	wantErr(t, e.present(modUser, ids[0]), ErrForbidden)
+	wantErr(t, e.present(hostUser, "q_missing"), ErrQuestionNotFound)
+	pending := e.submitAs(viewer1, "p", "Waiting?")
+	wantErr(t, e.present(hostUser, pending), ErrInvalidState)
+	e.endShow()
+	wantErr(t, e.present(hostUser, ids[0]), ErrShowEnded)
+}
+
+func TestSetSubmissions(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	if err := e.submissions(hostUser, "paused"); err != nil {
+		t.Fatal(err)
+	}
+	c, o, b := e.controls(), e.open(), e.stamp()
+	if c.Submissions != "paused" || c.Rev != 1 || o.V != 1 || b.V != 1 || b.Submissions != "paused" {
+		t.Fatalf("after pause: controls %+v open v %d stamp %+v", c, o.V, b)
+	}
+	if err := e.submissions(hostUser, "paused"); err != nil || e.open().V != 1 {
+		t.Fatalf("pausing again bumped or failed: %v", err)
+	}
+	// No resume: the sheet has pause and close only.
+	wantErr(t, e.submissions(hostUser, "open"), ErrBadRequest)
+	if err := e.submissions(organiser, "closed"); err != nil || e.stamp().Submissions != "closed" || e.open().V != 2 {
+		t.Fatalf("close: %v", err)
+	}
+	if c := e.controls(); c.Voting != "open" {
+		t.Fatalf("closing submissions closed voting: %+v", c)
+	}
+	wantErr(t, e.submissions(hostUser, "paused"), ErrInvalidState)
+	wantErr(t, e.submissions(hostUser, "later"), ErrBadRequest)
+	wantErr(t, e.submissions(modUser, "paused"), ErrForbidden)
+	_, err := e.f.SetSubmissions(context.Background(), hostUser, SetSubmissionsRequest{Submissions: "paused"})
+	wantErr(t, err, ErrBadRequest)
+	e.endShow()
+	wantErr(t, e.submissions(hostUser, "paused"), ErrShowEnded)
+}
+
+func TestSetSubmissions_OneASecond(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(1)
+	if err := e.submissions(hostUser, "paused"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
+	wantErr(t, err, ErrTooFast)
+	if err := e.present(hostUser, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.f.FinishQuestion(ctx, hostUser, qreq(ids[0]))
+	wantErr(t, err, ErrTooFast)
+}
+
+func TestHostCommands_EveryStorageFault(t *testing.T) {
+	ctx := context.Background()
+	var ids []string
+	approved := func(e *env) { e.createShow(); ids = e.approvedQuestions(1) }
+	presenting := func(e *env) {
+		approved(e)
+		if err := e.present(hostUser, ids[0]); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	everyFault(t, approved, func(e *env, f *Facade) error { _, err := f.PresentQuestion(ctx, hostUser, qreq(ids[0])); return err })
+	everyFault(t, presenting, func(e *env, f *Facade) error { _, err := f.FinishQuestion(ctx, hostUser, qreq(ids[0])); return err })
+	everyFault(t, approved, func(e *env, f *Facade) error {
+		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
+		return err
+	})
+	everyFault(t, approved, func(e *env, f *Facade) error {
+		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
+		return err
+	})
+}
