@@ -30,14 +30,14 @@ func (r QuestionRequest) validate() error {
 	return nil
 }
 
-// staffPreamble is every staff command's check before its transaction: the
-// request and the role (Appendix B). The one-a-second limit runs inside the
-// transaction, after the step's retry check.
-func (f *Facade) staffPreamble(ctx context.Context, caller Caller, req QuestionRequest, need staffLevel) error {
+// staffPreamble is every question staff command's check before its
+// transaction: the request and the role (Appendix B). The one-a-second limit
+// runs inside the transaction, after the step's retry check.
+func (f *Facade) staffPreamble(ctx context.Context, caller Caller, req QuestionRequest, need staffLevel) (*staffCall, error) {
 	if err := req.validate(); err != nil {
-		return err
+		return nil, err
 	}
-	return f.authorize(ctx, req.Show, caller, need)
+	return f.newStaffCall(ctx, req.Show, caller, need)
 }
 
 // getQuestion reads Q(q), answering ErrQuestionNotFound when it is missing.
@@ -47,11 +47,20 @@ func getQuestion(ctx context.Context, tx dal.Getter, req QuestionRequest) (*dbo4
 	return q, rec, mustGet(ctx, tx, rec, ErrQuestionNotFound)
 }
 
-// getRunningControls reads C and refuses after End.
-func getRunningControls(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*dbo4askstage.ControlsDbo, record.Record, error) {
+// getControls reads C, before or after End.
+func getControls(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*dbo4askstage.ControlsDbo, record.Record, error) {
 	c := new(dbo4askstage.ControlsDbo)
 	rec := record.NewRecordWithData(dal4askstage.NewControlsKey(show), c)
 	if err := mustGet(ctx, tx, rec, ErrShowNotFound); err != nil {
+		return nil, nil, err
+	}
+	return c, rec, nil
+}
+
+// getRunningControls reads C and refuses after End.
+func getRunningControls(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*dbo4askstage.ControlsDbo, record.Record, error) {
+	c, rec, err := getControls(ctx, tx, show)
+	if err != nil {
 		return nil, nil, err
 	}
 	if c.Ended() {
@@ -74,14 +83,13 @@ func getOpen(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*db
 // as closed page k. It bumps. A question no longer pending (a retry, or a
 // question its author removed) returns with its status, writing nothing.
 func (f *Facade) ApproveQuestion(ctx context.Context, caller Caller, req QuestionRequest) (*dbo4askstage.QuestionDbo, error) {
-	if err := f.staffPreamble(ctx, caller, req, levelModerator); err != nil {
+	call, err := f.staffPreamble(ctx, caller, req, levelModerator)
+	if err != nil {
 		return nil, err
 	}
 	var result *dbo4askstage.QuestionDbo
-	var adm admission // the limit admits this call once, not each attempt
-	callCtx := ctx    // the role is checked with the call's context, not the transaction's
-	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if err := f.recheck(callCtx, &adm, req.Show, caller, levelModerator); err != nil {
+	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := call.recheck(); err != nil {
 			return err
 		}
 		q, qRec, err := getQuestion(ctx, tx, req)
@@ -92,7 +100,7 @@ func (f *Facade) ApproveQuestion(ctx context.Context, caller Caller, req Questio
 		if q.Status != dbo4askstage.QuestionPending {
 			return nil // no longer pending: its status is the answer
 		}
-		if err := f.admit(&adm, caller.UserID, "approve:"+req.QuestionID); err != nil {
+		if err := call.admit("approve:" + req.QuestionID); err != nil {
 			return err
 		}
 		if _, _, err := getRunningControls(ctx, tx, req.Show); err != nil {
@@ -154,14 +162,13 @@ func (f *Facade) ApproveQuestion(ctx context.Context, caller Caller, req Questio
 // RejectQuestion is T4 (roles): a waiting question is rejected and its
 // waiting place freed. Nothing public changes, so it does not bump.
 func (f *Facade) RejectQuestion(ctx context.Context, caller Caller, req QuestionRequest) (*dbo4askstage.QuestionDbo, error) {
-	if err := f.staffPreamble(ctx, caller, req, levelModerator); err != nil {
+	call, err := f.staffPreamble(ctx, caller, req, levelModerator)
+	if err != nil {
 		return nil, err
 	}
 	var result *dbo4askstage.QuestionDbo
-	var adm admission // the limit admits this call once, not each attempt
-	callCtx := ctx    // the role is checked with the call's context, not the transaction's
-	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if err := f.recheck(callCtx, &adm, req.Show, caller, levelModerator); err != nil {
+	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := call.recheck(); err != nil {
 			return err
 		}
 		q, qRec, err := getQuestion(ctx, tx, req)
@@ -172,7 +179,7 @@ func (f *Facade) RejectQuestion(ctx context.Context, caller Caller, req Question
 		if q.Status != dbo4askstage.QuestionPending {
 			return nil
 		}
-		if err := f.admit(&adm, caller.UserID, "reject:"+req.QuestionID); err != nil {
+		if err := call.admit("reject:" + req.QuestionID); err != nil {
 			return err
 		}
 		if _, _, err := getRunningControls(ctx, tx, req.Show); err != nil {
@@ -239,15 +246,16 @@ func removeEntryText(e *dbo4askstage.Entry) {
 // entry, bumps with removedAt = the new v (rule S1) and sets the page's changedAt
 // and open.pageChangedAt[k] to it, in the step's transaction. It returns
 // open's updates for the caller to add its own to; none when nothing public
-// changed.
+// changed. stampFields are the step's other public fields for the stamp, in
+// the same single bump.
 func stripText(ctx context.Context, tx dal.ReadwriteTransaction, q string, o *dbo4askstage.OpenDbo,
-	page *dbo4askstage.PageDbo, pageRec record.Record, k int, strip func(*dbo4askstage.Entry), now time.Time) ([]update.Update, error) {
+	page *dbo4askstage.PageDbo, pageRec record.Record, k int, strip func(*dbo4askstage.Entry), now time.Time, stampFields ...update.Update) ([]update.Update, error) {
 	inOpen := stripEntry(o.Entries, q, strip)
 	inPage := page != nil && stripEntry(page.Entries, q, strip)
 	if !inOpen && !inPage {
 		return nil, nil
 	}
-	openUpdates, err := bump(ctx, tx, o, now, true)
+	openUpdates, err := bump(ctx, tx, o, now, true, stampFields...)
 	if err != nil {
 		return nil, err
 	}
@@ -265,21 +273,29 @@ func stripText(ctx context.Context, tx dal.ReadwriteTransaction, q string, o *db
 	return openUpdates, nil
 }
 
-// HideQuestion is T4b (roles), as the approved sheet words it: "Hide an
-// approved question". A presenting or finished question is refused with
-// ErrOnlyApprovedHidden: extending T4b to them is an open question to the
-// owner (revision 13, "Also to ask"). The place and number stay; text and
-// name leave open and the closed page in this transaction, which also sets
-// removedAt. The question record keeps its text for moderation. It bumps.
+// HideQuestion is T4b (roles), extended as approved 2026-11-15: a moderator
+// hides a question in any public state, approved, on air (presenting) or
+// answered (finished). A waiting question is not public: there the action is
+// reject (ErrInvalidState). The place and number stay; text and name leave
+// open or the closed page in this transaction, which also sets removedAt.
+// The question record keeps its text for moderation. Hiding the question on
+// air takes it off air in the same transaction and the same single bump:
+// C.current and O.current and the stamp's current are cleared and C.rev goes
+// up. Hide also works after End, before and after the count (the owner,
+// 2026-11-15; the sheet's update is pending): it bumps and strips as during
+// the show, so the public page drops the text within the same bound, and it
+// changes nothing else: not the show record (its usage), not the stamp's
+// state or submissions, not the controls' closed submissions and voting. A
+// hidden question still counts as asked and approved, and its votes count,
+// so the count gives the same usage whether or not it was hidden.
 func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRequest) (*dbo4askstage.QuestionDbo, error) {
-	if err := f.staffPreamble(ctx, caller, req, levelModerator); err != nil {
+	call, err := f.staffPreamble(ctx, caller, req, levelModerator)
+	if err != nil {
 		return nil, err
 	}
 	var result *dbo4askstage.QuestionDbo
-	var adm admission // the limit admits this call once, not each attempt
-	callCtx := ctx    // the role is checked with the call's context, not the transaction's
-	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if err := f.recheck(callCtx, &adm, req.Show, caller, levelModerator); err != nil {
+	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := call.recheck(); err != nil {
 			return err
 		}
 		q, qRec, err := getQuestion(ctx, tx, req)
@@ -290,16 +306,15 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 		switch q.Status {
 		case dbo4askstage.QuestionHidden:
 			return nil
-		case dbo4askstage.QuestionApproved:
-		case dbo4askstage.QuestionPresenting, dbo4askstage.QuestionFinished:
-			return ErrOnlyApprovedHidden
+		case dbo4askstage.QuestionApproved, dbo4askstage.QuestionPresenting, dbo4askstage.QuestionFinished:
 		default:
 			return ErrInvalidState
 		}
-		if err := f.admit(&adm, caller.UserID, "hide:"+req.QuestionID); err != nil {
+		if err := call.admit("hide:" + req.QuestionID); err != nil {
 			return err
 		}
-		if _, _, err := getRunningControls(ctx, tx, req.Show); err != nil {
+		c, cRec, err := getControls(ctx, tx, req.Show) // also after End
+		if err != nil {
 			return err
 		}
 		author, pRec, err := getAuthor(ctx, tx, req.Show, q.Author.UserID)
@@ -315,20 +330,35 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 			return err
 		}
 		now := f.clock()
+		onAir := dbo4askstage.Value(c.Current) == req.QuestionID
+		var stampFields []update.Update
+		if onAir {
+			c.Current, o.Current = nil, nil
+			c.Rev++
+			stampFields = append(stampFields, set(o.Current, dbo4askstage.FieldCurrent))
+		}
 		q.Status = dbo4askstage.QuestionHidden
 		q.Decided = &dbo4askstage.Decided{By: caller.UserID, At: now, Action: dbo4askstage.ActionHide}
 		pUpdates := setMine(author, req.QuestionID, dbo4askstage.QuestionHidden)
 		o.SetStatusOf(req.QuestionID, dbo4askstage.StatusOfHidden)
-		openUpdates, err := stripText(ctx, tx, req.QuestionID, o, page, pageRec, k, hideEntry, now)
+		openUpdates, err := stripText(ctx, tx, req.QuestionID, o, page, pageRec, k, hideEntry, now, stampFields...)
 		if err != nil {
 			return err
 		}
-		if len(openUpdates) == 0 { // an approved question's entry always has text
-			return fmt.Errorf("askstage: approved question %s has no public entry", req.QuestionID)
+		if len(openUpdates) == 0 { // a public question's entry always has text
+			return fmt.Errorf("askstage: public question %s has no public entry", req.QuestionID)
 		}
 		openUpdates = append(openUpdates, set(dbo4askstage.StatusOfHidden, dbo4askstage.FieldStatusOf, req.QuestionID))
+		if onAir {
+			openUpdates = append(openUpdates, set(o.Current, dbo4askstage.FieldCurrent))
+		}
 		if err := write(ctx, tx, oRec.Key(), openUpdates...); err != nil {
 			return err
+		}
+		if onAir {
+			if err := write(ctx, tx, cRec.Key(), set(c.Current, dbo4askstage.FieldCurrent), set(c.Rev, dbo4askstage.FieldRev)); err != nil {
+				return err
+			}
 		}
 		if err := write(ctx, tx, qRec.Key(), set(q.Status, dbo4askstage.FieldStatus), set(q.Decided, dbo4askstage.FieldDecided)); err != nil {
 			return err
@@ -348,11 +378,13 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 // always applied to the question record, and the list bumps only when the
 // public entry changed, so a repeat changes nothing public and does not bump.
 //
-//   - Waiting: the question becomes rejected, decided by its author, so it
-//     leaves the moderation queue, cannot be approved, and frees its waiting
-//     place (mine.q = rejected). Its waiting text stays on the person record,
-//     as the sheet's removal table says ("kept"). Nothing public changes: no
-//     bump.
+//   - Waiting (withdrawn): the question becomes rejected, decided by its
+//     author, so it leaves the moderation queue, cannot be approved, and
+//     frees its waiting place (mine.q = rejected). Its waiting text is
+//     erased from the person record in the same transaction (the owner,
+//     2026-11-15: erase at once); mine.q keeps only the fact, so the
+//     own list shows the entry without text (docs/slice3-plan.md, D).
+//     Nothing public changes: no bump.
 //   - Rejected or hidden: only the question record changes; no bump.
 //   - Approved, presenting or finished: the entry's text and name are
 //     replaced in open or its closed page, in this transaction, which bumps
@@ -417,6 +449,7 @@ func (f *Facade) RemoveOwnQuestion(ctx context.Context, caller Caller, req Quest
 		}
 		if wasWaiting { // the author's record exists: T1 wrote it with Q
 			return write(ctx, tx, dal4askstage.NewPersonKey(req.Show, caller.UserID),
+				update.DeleteByFieldPath(dbo4askstage.FieldPending, req.QuestionID),
 				set(dbo4askstage.QuestionRejected, dbo4askstage.FieldMine, req.QuestionID))
 		}
 		return nil

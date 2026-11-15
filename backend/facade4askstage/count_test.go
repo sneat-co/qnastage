@@ -3,6 +3,10 @@ package facade4askstage
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -17,8 +21,10 @@ import (
 type scanDB struct {
 	inner   dal.TransactionCoordinator
 	queries atomic.Int32
-	gate    chan struct{} // when set, a query waits until it is closed
+	gate    chan struct{} // when set, a query waits until it is closed, or its context ends
 	fail    atomic.Bool
+	panics  atomic.Bool // the query panics, as a bug in the scan would
+	ros     atomic.Int32
 }
 
 func (d *scanDB) RunReadwriteTransaction(ctx context.Context, f dal.RWTxWorker, options ...dal.TransactionOption) error {
@@ -26,6 +32,7 @@ func (d *scanDB) RunReadwriteTransaction(ctx context.Context, f dal.RWTxWorker, 
 }
 
 func (d *scanDB) RunReadonlyTransaction(ctx context.Context, f dal.ROTxWorker, options ...dal.TransactionOption) error {
+	d.ros.Add(1)
 	return d.inner.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		return f(ctx, scanTx{ReadTransaction: tx, d: d})
 	}, options...)
@@ -39,7 +46,14 @@ type scanTx struct {
 func (tx scanTx) ExecuteQueryToRecordsReader(ctx context.Context, query dal.Query) (dal.RecordsReader, error) {
 	tx.d.queries.Add(1)
 	if tx.d.gate != nil {
-		<-tx.d.gate
+		select {
+		case <-tx.d.gate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	if tx.d.panics.Load() {
+		panic("injected panic in the scan")
 	}
 	if tx.d.fail.Load() {
 		return nil, errFault
@@ -132,7 +146,8 @@ func TestCount_AFailedCountWaitsAMinuteForTheNextBuild(t *testing.T) {
 	}
 	_, err := f.CountUsage(ctx, testShow)
 	wantErr(t, err, errFault)
-	if db.queries.Load() != 2 || len(reported) != 2 { // reported before CountUsage returned
+	f.counts.wg.Wait() // the hook runs after the result is published
+	if db.queries.Load() != 2 || len(reported) != 2 {
 		t.Fatalf("CountUsage: %d queries, reported %v", db.queries.Load(), reported)
 	}
 	e.clock.t = e.clock.t.Add(countRetryGap)
@@ -188,9 +203,9 @@ func TestCount_Bounded(t *testing.T) {
 	a, b, c := dal4askstage.ShowRef{SpaceID: "s", HappeningID: "a"}, dal4askstage.ShowRef{SpaceID: "s", HappeningID: "b"}, dal4askstage.ShowRef{SpaceID: "s", HappeningID: "c"}
 	m.failed(a, now)
 	m.failed(b, now.Add(30*time.Second))
-	m.failed(c, now.Add(40*time.Second)) // full, none expired: not kept
-	if _, kept := m.failedAt[c]; kept || len(m.failedAt) != 2 {
-		t.Fatalf("failures = %v", m.failedAt)
+	m.failed(c, now.Add(40*time.Second)) // full, none expired: not kept, but remembered as an overflow
+	if _, kept := m.failedAt[c]; kept || len(m.failedAt) != 2 || !m.overflowAt.Equal(now.Add(40*time.Second)) {
+		t.Fatalf("failures = %v, overflow at %v", m.failedAt, m.overflowAt)
 	}
 	m.failed(c, now.Add(61*time.Second)) // a expired: dropped
 	if _, kept := m.failedAt[a]; kept || len(m.failedAt) != 2 {
@@ -244,4 +259,220 @@ func TestVote_ALateVoteCannotLandAfterTheCountStarts(t *testing.T) {
 	e.clock.t = e.clock.t.Add(time.Millisecond)
 	_, err := e.f.Vote(ctx, voterOnly1, VoteRequest{Show: testShow, QuestionID: ids[1]})
 	wantErr(t, err, ErrNotVotable)
+}
+
+// A1, the review of askstage#5 (M1): a panic in the background count must
+// not end the server. It becomes an ordinary count failure: reported to the
+// hook, kept for the back-off, and the waiters are released.
+func TestCount_APanicIsAFailureNotACrash(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	dueShow(e)
+	db := &scanDB{inner: e.db}
+	db.panics.Store(true)
+	f := e.facade(db)
+	reported := make(chan error, 2)
+	f.countFailed = func(_ dal4askstage.ShowRef, err error) { reported <- err }
+	if live, err := f.Live(ctx, testShow); err != nil || live.State != "ending" {
+		t.Fatalf("live = %+v, %v", live, err)
+	}
+	f.counts.wg.Wait()
+	if err := <-reported; !errors.Is(err, errCountPanicked) || !strings.Contains(err.Error(), "injected panic") {
+		t.Fatalf("reported %v; want the panic as a count failure", err)
+	}
+	if _, kept := f.counts.failedAt[testShow]; !kept || len(f.counts.running) != 0 {
+		t.Fatalf("failures %v, running %v", f.counts.failedAt, f.counts.running)
+	}
+	_, err := f.CountUsage(ctx, testShow) // a waiter gets the panic as its error
+	wantErr(t, err, errCountPanicked)
+	f.counts.wg.Wait()
+	// The database is still usable: the panic left no transaction open.
+	db.panics.Store(false)
+	if usage, err := f.CountUsage(ctx, testShow); err != nil || usage == nil {
+		t.Fatalf("a count after the panic: %+v, %v", usage, err)
+	}
+}
+
+// A1: a panicking CountFailed hook is dropped; the waiters already have the
+// result, and the next count runs.
+func TestCount_APanickingHookIsDropped(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	dueShow(e)
+	db := &scanDB{inner: e.db}
+	db.fail.Store(true)
+	f := e.facade(db)
+	calls := 0
+	f.countFailed = func(dal4askstage.ShowRef, error) { calls++; panic("injected panic in the hook") }
+	_, err := f.CountUsage(ctx, testShow)
+	wantErr(t, err, errFault)
+	f.counts.wg.Wait()
+	db.fail.Store(false)
+	if usage, err := f.CountUsage(ctx, testShow); err != nil || usage == nil || calls != 1 {
+		t.Fatalf("after a panicking hook: %+v, %v, %d hook calls", usage, err, calls)
+	}
+}
+
+// A1, the reviewer's minor 4: the result is published before the hook runs,
+// so a hook that blocks does not hold the count's waiters.
+func TestCount_ABlockedHookDoesNotHoldWaiters(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	dueShow(e)
+	db := &scanDB{inner: e.db}
+	db.fail.Store(true)
+	f := e.facade(db)
+	release := make(chan struct{})
+	f.countFailed = func(dal4askstage.ShowRef, error) { <-release }
+	_, err := f.CountUsage(ctx, testShow)
+	wantErr(t, err, errFault)
+	close(release)
+	f.counts.wg.Wait()
+}
+
+// The child half of TestCount_APanicDoesNotEndTheProcess.
+const panicChildEnv = "ASKSTAGE_COUNT_PANIC_CHILD"
+
+// A1, as the reviewer proved M1: in a child process the count's scan panics
+// and the hook panics too. Before the fix the child exits with status 2 and
+// a goroutine trace; now it must finish normally.
+func TestCount_APanicDoesNotEndTheProcess(t *testing.T) {
+	if os.Getenv(panicChildEnv) == "1" {
+		e := newEnv(t)
+		dueShow(e)
+		db := &scanDB{inner: e.db}
+		db.panics.Store(true)
+		f := e.facade(db)
+		f.countFailed = func(dal4askstage.ShowRef, error) { panic("injected panic in the hook") }
+		if _, err := f.Live(context.Background(), testShow); err != nil {
+			t.Fatal(err)
+		}
+		f.counts.wg.Wait()
+		fmt.Println("child survived")
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCount_APanicDoesNotEndTheProcess$", "-test.count=1")
+	cmd.Env = append(os.Environ(), panicChildEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "child survived") {
+		t.Fatalf("the child process: %v\n%s", err, out)
+	}
+}
+
+// A2, the review of askstage#5 (major 1): when the failure memory is full,
+// a failure that cannot be kept still holds live builds back for a minute,
+// for every show the memory does not hold. CountUsage still counts.
+func TestCount_BackOffHoldsWhenTheFailureMemoryIsFull(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	dueShow(e)
+	db := &scanDB{inner: e.db}
+	db.fail.Store(true)
+	f := e.facade(db)
+	f.counts.max = 1
+	f.counts.failedAt[dal4askstage.ShowRef{SpaceID: "s", HappeningID: "full"}] = e.clock.now() // the memory is full
+	build := func() {
+		t.Helper()
+		if _, err := f.Live(ctx, testShow); err != nil {
+			t.Fatal(err)
+		}
+		f.counts.wg.Wait()
+	}
+	build() // fails; the failure cannot be kept
+	if _, kept := f.counts.failedAt[testShow]; kept || db.queries.Load() != 1 {
+		t.Fatalf("failures %v, queries %d", f.counts.failedAt, db.queries.Load())
+	}
+	e.clock.t = e.clock.t.Add(countRetryGap - time.Millisecond)
+	build()
+	if db.queries.Load() != 1 {
+		t.Fatal("a build scanned again within a minute of a failure the memory could not keep")
+	}
+	_, err := f.CountUsage(ctx, testShow) // the server's entry point is not held back
+	wantErr(t, err, errFault)
+	f.counts.wg.Wait()
+	if db.queries.Load() != 2 {
+		t.Fatalf("CountUsage: %d queries", db.queries.Load())
+	}
+	e.clock.t = e.clock.t.Add(countRetryGap)
+	db.fail.Store(false)
+	build() // a minute after the last failure it could not keep, builds count again
+	if e.show().Usage == nil {
+		t.Fatal("no count after the back-off")
+	}
+}
+
+// A3, the review of askstage#5 (m1): Shutdown waits for running counts, and
+// no count starts after it.
+func TestShutdown_WaitsForRunningCounts(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	dueShow(e)
+	db := &scanDB{inner: e.db, gate: make(chan struct{})}
+	f := e.facade(db)
+	if _, err := f.Live(ctx, testShow); err != nil { // starts the count, held
+		t.Fatal(err)
+	}
+	stopped := make(chan error, 1)
+	go func() { stopped <- f.Shutdown(ctx) }()
+	select {
+	case err := <-stopped:
+		t.Fatalf("Shutdown returned %v while a count was running", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(db.gate)
+	if err := <-stopped; err != nil {
+		t.Fatal(err)
+	}
+	if e.show().Usage == nil {
+		t.Fatal("the running count did not finish")
+	}
+	other := dal4askstage.ShowRef{SpaceID: "space1", HappeningID: "hpOther"}
+	_, err := f.CountUsage(ctx, other)
+	wantErr(t, err, ErrTryAgain)
+}
+
+// A3: when Shutdown's context ends first, the running counts are cancelled
+// and Shutdown answers the context's error.
+func TestShutdown_CancelsCountsWhenItsContextEnds(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	dueShow(e)
+	db := &scanDB{inner: e.db, gate: make(chan struct{})} // never opened: only cancelling ends the scan
+	f := e.facade(db)
+	reported := make(chan error, 1)
+	f.countFailed = func(_ dal4askstage.ShowRef, err error) { reported <- err }
+	if _, err := f.Live(ctx, testShow); err != nil {
+		t.Fatal(err)
+	}
+	ended, cancel := context.WithCancel(ctx)
+	cancel()
+	wantErr(t, f.Shutdown(ended), context.Canceled)
+	f.counts.wg.Wait()
+	wantErr(t, <-reported, context.Canceled)
+	if e.show().Usage != nil {
+		t.Fatal("a cancelled count wrote usage")
+	}
+	if _, err := f.Live(ctx, testShow); err != nil || db.queries.Load() != 1 {
+		t.Fatalf("a build after Shutdown: %v, %d queries", err, db.queries.Load())
+	}
+}
+
+// A5, a surviving mutant of askstage#5: once usage is set, a live build
+// starts no count flight. It runs its own read-only transaction and no other.
+func TestLive_StartsNoCountOnceUsageIsSet(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	dueShow(e)
+	if _, err := e.f.CountUsage(ctx, testShow); err != nil {
+		t.Fatal(err)
+	}
+	db := &scanDB{inner: e.db}
+	f := e.facade(db)
+	if live, err := f.Live(ctx, testShow); err != nil || live.State != "ended" {
+		t.Fatalf("live = %+v, %v", live, err)
+	}
+	f.counts.wg.Wait()
+	if got := db.ros.Load(); got != 1 {
+		t.Fatalf("%d read-only transactions; want 1 (the build's own, no count)", got)
+	}
 }
