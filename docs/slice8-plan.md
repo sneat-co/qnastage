@@ -35,9 +35,10 @@ every code this route answers.
 | repeat (cancelled) | — | `S` | — | none |
 | refused | — | `S` | — | none |
 | `live`, cancelled | `S` | `S`, `B` | — | none |
-| `list/{V}`, `page/{k}/{V}`, any show | `O` (+ page k) | `O`, `S` (+ page k, not for a cancelled show) | — | none |
+| `list/{V}`, any show | `O` (1) | `O` (1); `O`, `S` (2) when `O.removedAt` = `O.v` (right after a removal, a show not yet changed, or a cancelled show) | — | none |
+| `page/{k}/{V}`, any show | `O`, page k (2) | `O`, page k (2); `O`, `S`, page k (3) when `O.removedAt` = `O.v`; a cancelled show `O`, `S` (2) | — | none |
 | host board, cancelled | `S`, `B`, `O`, `C`, the queue, the calendar | `S`, `B`, `O`, `C` | — | none |
-| a staff step, any show | as before | as before, plus `S` (1 more read) | as before | as before; none on a cancelled show |
+| a staff step reading running controls | as before | as before; plus `S` (1 more) only when `C.submissions` is closed (a host's close or a cancel) | as before | as before; none on a cancelled show |
 
 ## 3. Sheet says X, code does Y
 
@@ -75,8 +76,12 @@ every code this route answers.
    The page shows only 'Cancelled', the title and the description." Answer: "Ok, A"). At read
    time, with no delete and no new field (the records stay): `list/{V}` answers the labels only
    and `page/{k}/{V}` "not found"; `live` has no counts or `current`; the host board has no
-   queue. `list` and `page` read `S` with `O` in their transaction to know the state: 1 read more
-   on every list and page answer of every show (Cloudflare keeps each for 60 s). The cancel's
+   queue. `list` and `page` read `O` only (not `B`), and nothing on `O` names the state, so they
+   read `S` with `O` in their transaction, but only when `O.removedAt` = `O.v`: the cancel's bump
+   is a removal, and on a cancelled show every later bump is one too (hide, an author's removal;
+   every step that bumps without a removal refuses a cancelled show), so `O.removedAt` < `O.v`
+   is never a cancelled show's. A show that changed since its last removal pays nothing more;
+   reading `B` instead of `S` would cost the same 1 read. The cancel's
    bump is a removal (`removedAt` = the new `v`, on `O` and `B`), so a page already showing the
    list stops showing question text at once (P1), drops any older answer (P3) and asks for the
    new version, which holds none; a Cloudflare copy of an older `list/{V}` (up to 60 s) is
@@ -84,9 +89,11 @@ every code this route answers.
    author's own questions, private and never cached) is not a public answer and is unchanged.
 9. **Staff steps after a cancel** (the coordinator's ruling, 2026-11-15, "same treatment as an
    ended show"): approve, reject, present, finish and set_submissions are refused with 409
-   `invalid_state`, nothing written. Nothing on `C` tells a cancel from a host's close and no
-   new field is approved, so each of these steps reads `S` in its transaction, after `C` (an
-   ended show is refused before it): 1 read more per step on a show that is not ended. A
+   `invalid_state`, nothing written. These steps read `C` (not `B`); the cancel closes
+   `C.submissions` and closed is final, so a show with open or paused submissions is not
+   cancelled. Only when `C.submissions` is closed (a host's close or a cancel; closed alone
+   does not tell them apart) does the step read `S` as well, after `C` (an ended show is refused
+   before it): 1 read more then, none otherwise. A
    question already decided still answers as it is (nothing written), as before. **Hide is not
    refused**, though the ruling names it: the owner's T4b answer (2026-11-15) is "Yes, a
    moderator can hide anything at any time", and an ended show takes hide today; refusing it
@@ -118,7 +125,9 @@ every code this route answers.
 - No question is public after a cancel: with a closed page, the list's entries, one on air, one
   waiting and a vote: `live`, `list/{V}` for any V, `page/{k}/{V}` for every page and the host
   board hold none; the cancel's `v` is a removal; a hide afterwards changes `v` and still lists
-  nothing.
+  nothing; an author's removal afterwards keeps `removedAt` = `v`.
+- Read counts pinned: list 1 and page 2 on a changed show, 2 and 3 right after a hide, 2 and 2 on a
+  cancelled show; an approval with closed submissions reads 1 more than with open ones.
 - Staff steps on a cancelled show (facade, every stored record compared; HTTP, route by route):
   409 `invalid_state`; `withdraw_question` still answers.
 - `everyFault` with the entry and the stamp in the snapshot.

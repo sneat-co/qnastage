@@ -307,4 +307,101 @@ func TestCancelShow_NoQuestionIsPublicAfterACancel(t *testing.T) {
 	if list, err := e.f.ListByCode(ctx, published.Code, o.V+1); err != nil || list.Entries != nil || list.V != o.V+1 {
 		t.Fatalf("list after a hide = %+v, %v", list, err)
 	}
+	// So does an author's removal (also a removal: removedAt stays v).
+	e.clock.tick()
+	if _, err := e.f.RemoveOwnQuestion(ctx, viewer1, QuestionRequest{Show: testShow, QuestionID: ids[1]}); err != nil {
+		t.Fatal(err)
+	}
+	if o := e.open(); o.RemovedAt != o.V || o.V != before.V+3 {
+		t.Fatalf("open after a removal: v %d, removedAt %d", o.V, o.RemovedAt)
+	}
+	if list, err := e.f.ListByCode(ctx, published.Code, 0); err != nil || list.Entries != nil {
+		t.Fatalf("list after a removal = %+v, %v", list, err)
+	}
+}
+
+// Read costs (the owner: reads cost money). list and page read the show only
+// when open's removedAt equals its v (right after a removal, or a cancelled
+// show): otherwise list reads open alone (1) and page open and the page (2).
+// A staff step reads the show only when submissions are closed.
+func TestCancelShow_ReadCounts(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	published := e.publishedShow()
+	var ids []string
+	for i := range const4askstage.EntriesPerPage + 2 {
+		ids = append(ids, e.approvedQ(fmt.Sprintf("rq-reads-%03d", i), fmt.Sprintf("Question %d?", i)))
+	}
+	reads := func(read func(f *Facade) error) int {
+		t.Helper()
+		counted := &faultyDB{inner: e.db}
+		if err := read(e.facade(counted)); err != nil {
+			t.Fatal(err)
+		}
+		return counted.ops
+	}
+	list := func(f *Facade) error { _, err := f.List(ctx, testShow, 0); return err }
+	page := func(f *Facade) error { _, err := f.Page(ctx, testShow, 0, 0); return err }
+	if l, p := reads(list), reads(page); l != 1 || p != 2 {
+		t.Fatalf("a scheduled show: list %d reads, page %d, want 1 and 2", l, p)
+	}
+	e.clock.tick()
+	if _, err := e.f.HideQuestion(ctx, organiser, QuestionRequest{Show: testShow, QuestionID: ids[0]}); err != nil {
+		t.Fatal(err)
+	}
+	if l, p := reads(list), reads(page); l != 2 || p != 3 {
+		t.Fatalf("right after a hide: list %d reads, page %d, want 2 and 3", l, p)
+	}
+	waiting := e.submitQ(viewer2, "rq-reads-waiting", "Waiting?")
+	waiting2 := e.submitQ(viewer2, "rq-reads-waiting-2", "Waiting too?")
+	waiting3 := e.submitQ(viewer2, "rq-reads-waiting-3", "Waiting as well?")
+	waiting4 := e.submitQ(viewer1, "rq-reads-waiting-4", "Waiting still?")
+	approve := func(q string) func(f *Facade) error {
+		return func(f *Facade) error {
+			e.clock.tick()
+			_, err := f.ApproveQuestion(ctx, organiser, QuestionRequest{Show: testShow, QuestionID: q})
+			return err
+		}
+	}
+	open := reads(approve(waiting))
+	if l := reads(list); l != 1 {
+		t.Fatalf("after an approval: list %d reads, want 1", l)
+	}
+	for _, state := range []string{"paused", "closed"} {
+		e.clock.tick()
+		if _, err := e.f.SetSubmissions(ctx, organiser, SetSubmissionsRequest{Show: testShow, Rev: e.controls().Rev, Submissions: state}); err != nil {
+			t.Fatal(err)
+		}
+		if state == "paused" {
+			if paused := reads(approve(waiting3)); paused != open {
+				t.Fatalf("an approval: %d reads with submissions open, %d paused", open, paused)
+			}
+		}
+	}
+	if closed := reads(approve(waiting2)); closed != open+1 {
+		t.Fatalf("an approval: %d reads with submissions open, %d closed; want 1 more when closed", open, closed)
+	}
+	// Each read of an approval with closed submissions failing, the show's
+	// included: the approval fails and the question stays waiting.
+	for failAt := 1; failAt <= open+1; failAt++ {
+		faulty := &faultyDB{inner: e.db, failAt: failAt}
+		if err := approve(waiting4)(e.facade(faulty)); err == nil || e.question(waiting4).Status != dbo4askstage.QuestionPending {
+			t.Fatalf("read %d failing: %v", failAt, err)
+		}
+	}
+	if _, err := e.cancelShow(); err != nil {
+		t.Fatal(err)
+	}
+	if l, p := reads(list), reads(page); l != 2 || p != 2 {
+		t.Fatalf("a cancelled show: list %d reads, page %d, want 2 and 2", l, p)
+	}
+	for name, read := range map[string]func(f *Facade) error{"list": list, "page": page} {
+		faulty := &faultyDB{inner: e.db, failAt: 2} // the show's read
+		if err := read(e.facade(faulty)); !errors.Is(err, errFault) {
+			t.Fatalf("%s with the show's read failing: %v", name, err)
+		}
+	}
+	if l, p := reads(func(f *Facade) error { _, err := f.ListByCode(ctx, published.Code, 0); return err }), reads(list); l != p+2 {
+		t.Fatalf("by code: %d reads, %d without the code (want the claim and the show more, once per 60 s)", l, p)
+	}
 }

@@ -178,7 +178,7 @@ type ListAnswer struct {
 // labelled W; if W < V, "not yet". A cancelled show answers the labels only,
 // whatever V: no entries, statuses, pages or current (the owner, 2026-11-15:
 // the Cancelled page lists no questions; docs/slice8-plan.md). The records
-// are kept as they are.
+// are kept as they are. The show is read only when mayBeCancelled(open).
 func (f *Facade) List(ctx context.Context, show dal4askstage.ShowRef, version int) (*ListAnswer, error) {
 	if err := validateShow(show); err != nil {
 		return nil, err
@@ -188,7 +188,7 @@ func (f *Facade) List(ctx context.Context, show dal4askstage.ShowRef, version in
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound); err != nil {
 			return err
 		}
-		return mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound)
+		return readIfMayBeCancelled(ctx, tx, show, o, s)
 	})
 	if err != nil {
 		return nil, err
@@ -218,7 +218,8 @@ type PageAnswer struct {
 // Page is T6c, page/{k}/{V} (rule S3): open, the show and page k are read in
 // one read-only transaction, so the page and its labels come from one moment.
 // A cancelled show answers "not found" for every page, with its labels (the
-// owner, 2026-11-15: no questions on the Cancelled page).
+// owner, 2026-11-15: no questions on the Cancelled page). The show is read
+// only when mayBeCancelled(open).
 // Every answer, "not yet" and "not found" included, carries v and removedAt
 // from that read (S5). Not built: the instance's memory copy of pages.
 func (f *Facade) Page(ctx context.Context, show dal4askstage.ShowRef, k, version int) (*PageAnswer, error) {
@@ -232,7 +233,7 @@ func (f *Facade) Page(ctx context.Context, show dal4askstage.ShowRef, k, version
 			return err
 		}
 		answer.Labels = labelsOf(o)
-		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
+		if err := readIfMayBeCancelled(ctx, tx, show, o, s); err != nil {
 			return err
 		}
 		switch {
@@ -255,6 +256,27 @@ func (f *Facade) Page(ctx context.Context, show dal4askstage.ShowRef, k, version
 		answer.ChangedAt, answer.Entries = page.ChangedAt, visible(page.Entries)
 	}
 	return answer, nil
+}
+
+// mayBeCancelled tells, from open alone, whether the show can be cancelled:
+// the cancel's bump is a removal (removedAt = v), and on a cancelled show
+// every later bump is a removal too (hide, an author's removal; every step
+// that bumps without one refuses a cancelled show). So open with removedAt
+// below v is never a cancelled show's, and the list and page answers of a
+// show that changed since its last removal read no more than open (and the
+// page). Only right after a removal, or on a show not yet changed (v 0), is
+// the show read as well.
+func mayBeCancelled(o *dbo4askstage.OpenDbo) bool {
+	return o.RemovedAt == o.V
+}
+
+// readIfMayBeCancelled reads S into s when mayBeCancelled(o); otherwise it
+// leaves s as it is (not cancelled).
+func readIfMayBeCancelled(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef, o *dbo4askstage.OpenDbo, s *dbo4askstage.ShowDbo) error {
+	if !mayBeCancelled(o) {
+		return nil
+	}
+	return mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound)
 }
 
 // visible leaves out hidden entries: they carry no text and are not listed.

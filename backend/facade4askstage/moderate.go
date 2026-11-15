@@ -57,8 +57,11 @@ func getControls(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) 
 	return c, rec, nil
 }
 
-// getRunningControls reads C and refuses after End (ErrShowEnded), then
-// refuses a cancelled show (refuseCancelled).
+// getRunningControls reads C and refuses after End (ErrShowEnded), then, when
+// submissions are closed, refuses a cancelled show (refuseCancelled). The
+// cancel closes submissions in its transaction, and closed is final, so a
+// show whose submissions are open or paused is not cancelled and pays no
+// read more.
 func getRunningControls(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*dbo4askstage.ControlsDbo, record.Record, error) {
 	c, rec, err := getControls(ctx, tx, show)
 	if err != nil {
@@ -67,8 +70,10 @@ func getRunningControls(ctx context.Context, tx dal.Getter, show dal4askstage.Sh
 	if c.Ended() {
 		return nil, nil, ErrShowEnded
 	}
-	if err := refuseCancelled(ctx, tx, show); err != nil {
-		return nil, nil, err
+	if c.Submissions == dbo4askstage.SubmissionsClosed {
+		if err := refuseCancelled(ctx, tx, show); err != nil {
+			return nil, nil, err
+		}
 	}
 	return c, rec, nil
 }
@@ -76,8 +81,8 @@ func getRunningControls(ctx context.Context, tx dal.Getter, show dal4askstage.Sh
 // refuseCancelled reads S and refuses a cancelled show (ErrInvalidState):
 // the coordinator's ruling of 2026-11-15 (docs/slice8-plan.md), the staff
 // steps that read running controls are refused on a cancelled show and write
-// nothing (hide is not: the owner's T4b). Nothing on C tells
-// a cancel from a host's close, so the show is read: 1 read more per step.
+// nothing (hide is not: the owner's T4b). Closed submissions on C do not tell
+// a cancel from a host's close, so the show is read: 1 read more, only then.
 func refuseCancelled(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) error {
 	s := new(dbo4askstage.ShowDbo)
 	if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
