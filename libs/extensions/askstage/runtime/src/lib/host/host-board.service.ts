@@ -82,6 +82,8 @@ export class HostBoardService implements OnDestroy {
   private timers: HostBoardTimers = browserTimers;
   private timer?: unknown;
   private reading = false;
+  /** A read asked for while one was in flight (a re-read after `stale`): it follows at once. */
+  private readAgain = false;
   private generation = 0;
   /** Called with the public fields of every staff answer (they are the stamp's, S5). */
   private onFields?: (s: StampAnswer) => void;
@@ -120,6 +122,7 @@ export class HostBoardService implements OnDestroy {
     this.timer = undefined;
     this.code = undefined;
     this.reading = false;
+    this.readAgain = false;
   }
 
   ngOnDestroy(): void {
@@ -129,7 +132,13 @@ export class HostBoardService implements OnDestroy {
   /** Reads the staff board now (also the "Retry now" button). */
   async read(): Promise<void> {
     const code = this.code;
-    if (!code || this.reading) return;
+    if (!code) return;
+    if (this.reading) {
+      // The read in flight may have started before the change that made a
+      // command stale: read again when it returns (review #8 m1).
+      this.readAgain = true;
+      return;
+    }
     const gen = this.generation;
     this.reading = true;
     if (this.timer !== undefined) this.timers.clearTimeout(this.timer);
@@ -177,7 +186,10 @@ export class HostBoardService implements OnDestroy {
     } finally {
       if (gen === this.generation) {
         this.reading = false;
-        this.schedule();
+        if (this.readAgain) {
+          this.readAgain = false;
+          void this.read();
+        } else this.schedule();
       }
     }
   }
@@ -189,6 +201,7 @@ export class HostBoardService implements OnDestroy {
   ): Promise<boolean> {
     const code = this.code;
     if (!code || this.$busy().has(questionID)) return false;
+    const gen = this.generation;
     this.setBusy(questionID, true);
     this.$error.set(undefined);
     const body: QuestionCommandBody = {
@@ -198,12 +211,15 @@ export class HostBoardService implements OnDestroy {
     };
     try {
       const a: QuestionCommandAnswer = await this.source[command](body);
+      if (gen !== this.generation) return false;
       if (command === 'approve' || command === 'reject') {
         // The question has left the queue whatever its status now is.
         this.$decided.update((d) => new Set([...d, questionID]));
       }
       return a.status === expectedStatus[command];
     } catch (err) {
+      // Another show was opened, or the board closed: the answer is not shown (#12 review 9).
+      if (gen !== this.generation) return false;
       this.$error.set({
         id: questionID,
         command,
@@ -212,7 +228,7 @@ export class HostBoardService implements OnDestroy {
       return false;
     } finally {
       this.setBusy(questionID, false);
-      void this.read();
+      if (gen === this.generation) void this.read();
     }
   }
 
@@ -228,6 +244,7 @@ export class HostBoardService implements OnDestroy {
     const rev = this.$answer()?.rev;
     if (!code || rev === undefined || this.$busy().has('submissions'))
       return false;
+    const gen = this.generation;
     this.setBusy('submissions', true);
     this.$error.set(undefined);
     try {
@@ -237,8 +254,9 @@ export class HostBoardService implements OnDestroy {
         submissions,
         requestID: newRequestID(),
       });
-      return a.submissions === submissions;
+      return gen === this.generation && a.submissions === submissions;
     } catch (err) {
+      if (gen !== this.generation) return false;
       this.$error.set({
         id: 'submissions',
         command: 'submissions',
@@ -247,7 +265,7 @@ export class HostBoardService implements OnDestroy {
       return false;
     } finally {
       this.setBusy('submissions', false);
-      void this.read();
+      if (gen === this.generation) void this.read();
     }
   }
 
@@ -280,13 +298,15 @@ export class HostBoardService implements OnDestroy {
   ): Promise<boolean> {
     const code = this.code;
     if (!code || this.$busy().has('show')) return false;
+    const gen = this.generation;
     this.setBusy('show', true);
     this.$error.set(undefined);
     let ok = false;
     try {
       ok = await send(code, newRequestID());
-      return ok;
+      return gen === this.generation && ok;
     } catch (err) {
+      if (gen !== this.generation) return false;
       this.$error.set({
         id: 'show',
         command: 'show',
@@ -295,7 +315,9 @@ export class HostBoardService implements OnDestroy {
       return false;
     } finally {
       this.setBusy('show', false);
-      if (command === 'delete' && ok) this.close();
+      if (gen !== this.generation) {
+        // another show is open now: leave it alone
+      } else if (command === 'delete' && ok) this.close();
       else void this.read();
     }
   }
