@@ -125,3 +125,12 @@ jobs:
         run: |
           go test -count=1 -coverprofile=cover.out ./...
           awk 'NR>1 && $NF==0 {print; bad=1} END{exit bad}' cover.out
+
+  # Frontend (apps/, libs/): Nx lint · test · build, including the page's
+  # version-protocol property test.
+  frontend:
+    name: frontend lint · test · build
+    uses: sneat-co/cicd/.github/workflows/nx-ci.yml@660ac0d659efa140bf92ef7d6c776b0cf10c427e
+    with:
+      working-directory: "."
+      targets: "lint test build"

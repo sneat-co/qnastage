@@ -1,0 +1,67 @@
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 0 24px;
+}
+.brand {
+  color: inherit;
+  text-decoration: none;
+  font-weight: 700;
+}
+.show {
+  padding: 16px 16px 4px;
+  h1 {
+    margin: 0 0 8px;
+    font-size: 22px;
+    overflow-wrap: anywhere;
+  }
+}
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.notice {
+  margin: 8px 16px 0;
+  border-radius: 8px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.col-side {
+  min-width: 0;
+}
+.askbar {
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+}
+.col-main {
+  min-width: 0;
+}
+.q-text {
+  color: var(--ion-text-color);
+  font-size: 16px;
+}
+.vote {
+  min-width: 64px;
+}
+.full {
+  width: 100%;
+}
+@media (min-width: 760px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    align-items: start;
+  }
+  .askbar {
+    display: none;
+  }
+  .col-side {
+    position: sticky;
+    top: 0;
+  }
+  .show h1 {
+    font-size: 28px;
+  }
+}

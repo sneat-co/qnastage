@@ -1,0 +1,95 @@
+{
+  "name": "askstage-app",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "askstage",
+  "sourceRoot": "apps/askstage-app/src",
+  "tags": [
+    "domain:askstage",
+    "layer:app"
+  ],
+  "targets": {
+    "build": {
+      "executor": "@angular/build:application",
+      "outputs": [
+        "{options.outputPath}"
+      ],
+      "options": {
+        "outputPath": "dist/apps/askstage-app",
+        "browser": "apps/askstage-app/src/main.ts",
+        "tsConfig": "apps/askstage-app/tsconfig.app.json",
+        "inlineStyleLanguage": "scss",
+        "assets": [
+          {
+            "glob": "**/*",
+            "input": "apps/askstage-app/public"
+          }
+        ],
+        "styles": [
+          "apps/askstage-app/src/styles.scss"
+        ]
+      },
+      "configurations": {
+        "production": {
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "4mb",
+              "maximumError": "6mb"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "4kb",
+              "maximumError": "8kb"
+            }
+          ],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        }
+      },
+      "defaultConfiguration": "production"
+    },
+    "serve": {
+      "continuous": true,
+      "executor": "@angular/build:dev-server",
+      "// options.prebundle": "Vite's dev-server dependency pre-bundling mishandles @ionic-native/core's partially-Ivy-compiled output, throwing 'needs to be compiled using the JIT compiler, but @angular/compiler is not available' at runtime in dev-server (production `nx build` is unaffected \u2014 it AOT-compiles the whole graph, no Vite prebundling involved).",
+      "options": {
+        "prebundle": false,
+        "port": 4341
+      },
+      "configurations": {
+        "production": {
+          "buildTarget": "askstage-app:build:production"
+        },
+        "development": {
+          "buildTarget": "askstage-app:build:development"
+        }
+      },
+      "defaultConfiguration": "development"
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "options": {
+        "watch": false,
+        "runnerConfig": "apps/askstage-app/vitest.config.ts"
+      }
+    },
+    "serve-static": {
+      "continuous": true,
+      "executor": "@nx/web:file-server",
+      "options": {
+        "buildTarget": "askstage-app:build",
+        "port": 4200,
+        "staticFilePath": "dist/apps/askstage-app/browser",
+        "spa": true
+      }
+    }
+  }
+}

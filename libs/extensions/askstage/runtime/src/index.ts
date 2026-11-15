@@ -1,0 +1,14 @@
+export { provideAskstage } from './lib/provide-askstage';
+export { askstageRoutes, showCodeMatcher } from './lib/askstage-routing';
+export { SHOW_CODE_PATTERN } from './lib/audience/question-form';
+export {
+  ASKSTAGE_AUDIENCE_SOURCE,
+  ASKSTAGE_AUDIENCE_VIEWER,
+  type AudienceViewer,
+  type AudienceSource,
+  type SubmitQuestionBody,
+  type SubmitQuestionResult,
+  type VoteBody,
+  type VoteResult,
+} from './lib/audience/audience-source';
+export * from './lib/board/board-answers';
