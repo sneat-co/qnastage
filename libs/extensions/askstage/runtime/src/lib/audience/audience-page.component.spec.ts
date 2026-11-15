@@ -33,11 +33,6 @@ import {
   type SubmitQuestionBody,
   type WithdrawBody,
 } from './audience-source';
-import {
-  PENDING_SUBMIT_KEY,
-  SIGN_IN_FOR_KEY,
-  SIGN_IN_FOR_MAX_MS,
-} from './pending-submit';
 
 /** A tiny server: versions, approvals, hides, and the viewer's own question. */
 class Server {
@@ -528,45 +523,6 @@ describe('AudiencePageComponent: before the show', () => {
     expect(await render(10)).not.toContain('people subscribed');
   });
 
-  it('sign-in at submit: the draft survives the round trip and the submit continues with the SAME request ID', async () => {
-    user.next(undefined);
-    server.liveExtra = scheduled();
-    const router = TestBed.inject(Router);
-    const nav = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-    const first = await mount();
-    const fixture = first.fixture;
-    let render = first.render;
-    await render(10);
-    const c = fixture.componentInstance as unknown as PreshowPage;
-    c.$text.set('MY DRAFT QUESTION');
-    c.$name.set('Draft Name');
-    await c.send();
-    expect(nav).toHaveBeenCalledTimes(1);
-    expect(server.submits).toHaveLength(0);
-    const kept = drafts.draft('k7f2xm');
-    expect(kept).toMatchObject({
-      text: 'MY DRAFT QUESTION',
-      name: 'Draft Name',
-    });
-    expect(kept?.requestID).toMatch(/^[a-z0-9]{16}$/);
-
-    // Back from sign-in: a new page load in the same tab, now signed in.
-    fixture.destroy();
-    user.next('u1');
-    ({ render } = await mount());
-    const dom = await render(50);
-    expect(server.submits).toEqual([
-      {
-        code: 'k7f2xm',
-        requestID: kept?.requestID,
-        text: 'MY DRAFT QUESTION',
-        displayName: 'Draft Name',
-      },
-    ]);
-    expect(dom).toContain('Sent.');
-    expect(drafts.draft('k7f2xm')).toBeUndefined();
-  });
-
   it('a typed draft survives a sign-in from the header too, without sending', async () => {
     user.next(undefined);
     server.liveExtra = scheduled();
@@ -585,33 +541,6 @@ describe('AudiencePageComponent: before the show', () => {
     expect(server.submits).toHaveLength(0);
     // Kept, and now the signed-in viewer's own (round 3, item 2).
     expect(drafts.draft('k7f2xm', 'u1')?.text).toBe('TYPED ONLY');
-  });
-
-  it('Subscribe signed out: sign in, then the subscribed state; Unsubscribe', async () => {
-    user.next(undefined);
-    server.liveExtra = scheduled();
-    const router = TestBed.inject(Router);
-    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-    let { fixture, render } = await mount();
-    await render(10);
-    (fixture.componentInstance as unknown as PreshowPage).subscribeTap();
-    const intent = drafts.subscribeIntent('k7f2xm');
-    expect(intent?.requestID).toBeDefined();
-    expect(server.subscribeCalls).toHaveLength(0);
-    fixture.destroy();
-    user.next('u1');
-    ({ fixture, render } = await mount());
-    let dom = await render(50);
-    expect(server.subscribeCalls).toEqual([
-      { on: true, requestID: intent?.requestID },
-    ]);
-    expect(dom).toContain('You are subscribed');
-    expect(dom).toContain('Unsubscribe');
-    expect(drafts.subscribeIntent('k7f2xm')).toBeUndefined();
-    (fixture.componentInstance as unknown as PreshowPage).subscribeTap();
-    dom = await render(50);
-    expect(server.subscribeCalls[1].on).toBe(false);
-    expect(dom).not.toContain('You are subscribed');
   });
 
   it('anonymous questions on: a signed-out visitor sends without sign-in', async () => {
@@ -674,18 +603,14 @@ describe('N1: a signed-out visitor types and signs in at Submit', () => {
     answerList();
     await render();
     // A question kept from a sign-in that did not come back to this page.
-    sessionStorage.setItem(
-      PENDING_SUBMIT_KEY,
-      JSON.stringify({
-        code: 'k7f2xm',
-        requestID: 'left0000000000aa',
-        text: 'LEFT BEHIND',
-        displayName: 'Guest',
-      }),
-    );
+    drafts.saveDraft('k7f2xm', {
+      text: 'LEFT BEHIND',
+      name: 'Guest',
+      pressedSend: true,
+    });
     user.next(undefined); // sign-out
     await render(10);
-    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
+    expect(drafts.draft('k7f2xm')).toBeUndefined();
     expect(
       (fixture.componentInstance as unknown as { $text(): string }).$text(),
     ).toBe('');
@@ -696,6 +621,15 @@ describe('N1: a signed-out visitor types and signs in at Submit', () => {
   });
 
   it('says so when the question cannot be kept for the sign-in, and stays on the page (review #6 m4)', async () => {
+    TestBed.overrideProvider(ASKSTAGE_TAB_DRAFTS, {
+      useValue: new TabDraftStore({
+        getItem: () => null,
+        setItem: () => {
+          throw new Error('blocked');
+        },
+        removeItem: () => undefined,
+      }),
+    });
     user.next(undefined);
     const { fixture, render } = await mount();
     answerList();
@@ -703,16 +637,10 @@ describe('N1: a signed-out visitor types and signs in at Submit', () => {
     const nav = vi
       .spyOn(TestBed.inject(Router), 'navigateByUrl')
       .mockResolvedValue(true);
-    const set = vi
-      .spyOn(Storage.prototype, 'setItem')
-      .mockImplementation(() => {
-        throw new Error('blocked');
-      });
     const c = fixture.componentInstance as unknown as Page;
     c.$text.set('NOT KEPT');
     c.$name.set('Guest');
     await c.send();
-    set.mockRestore();
     const dom = await render();
     expect(nav).not.toHaveBeenCalled();
     expect(dom).toContain('This browser cannot keep your question');
@@ -721,119 +649,6 @@ describe('N1: a signed-out visitor types and signs in at Submit', () => {
       (fixture.componentInstance as unknown as { $text(): string }).$text(),
     ).toBe('NOT KEPT');
     expect(server.submits).toHaveLength(0);
-  });
-
-  it('keeps the draft and request ID across a sign-in that reloads the page, then sends it once', async () => {
-    user.next(undefined);
-    const { fixture, render } = await mount();
-    answerList();
-    let dom = await render();
-    // The composer is there while signed out.
-    expect(dom).toContain('Your question');
-    expect(dom).toContain('Sign in and send');
-    expect(dom).not.toContain('Sign in to ask and vote');
-    const nav = vi
-      .spyOn(TestBed.inject(Router), 'navigateByUrl')
-      .mockResolvedValue(true);
-    const c = fixture.componentInstance as unknown as Page;
-    c.$text.set('TYPED BEFORE SIGN-IN');
-    c.$name.set('Guest');
-    await c.send();
-    expect(server.submits).toHaveLength(0);
-    expect(nav).toHaveBeenCalledTimes(1);
-    expect(String(nav.mock.calls[0][0])).toContain('login');
-    const kept = JSON.parse(sessionStorage.getItem(PENDING_SUBMIT_KEY) ?? '{}');
-    expect(kept).toMatchObject({
-      code: 'k7f2xm',
-      text: 'TYPED BEFORE SIGN-IN',
-      displayName: 'Guest',
-    });
-    expect(kept.requestID).toMatch(/^[a-z0-9]{16}$/);
-
-    // The redirect sign-in reloads the page: a new injector, a new page,
-    // nothing in memory; only the tab's sessionStorage is left.
-    fixture.destroy();
-    TestBed.resetTestingModule();
-    user = new BehaviorSubject<string | undefined>('u1');
-    configure();
-    const again = await mount();
-    answerList();
-    dom = await again.render(10);
-    expect(server.submits).toEqual([
-      {
-        code: 'k7f2xm',
-        requestID: kept.requestID,
-        text: 'TYPED BEFORE SIGN-IN',
-        displayName: 'Guest',
-      },
-    ]);
-    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
-    expect(dom).toContain('Sent.');
-    // Not sent twice by a later viewer event.
-    await again.render(5000);
-    expect(server.submits).toHaveLength(1);
-  });
-
-  it('continues the same submit with the same request ID after a sign-in without reload', async () => {
-    user.next(undefined);
-    const { fixture, render } = await mount();
-    answerList();
-    await render();
-    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    const c = fixture.componentInstance as unknown as Page;
-    c.$text.set('Q');
-    c.$name.set('N');
-    await c.send();
-    const kept = JSON.parse(sessionStorage.getItem(PENDING_SUBMIT_KEY) ?? '{}');
-    user.next('u1');
-    const dom = await render(10);
-    expect(server.submits.map((b) => b.requestID)).toEqual([kept.requestID]);
-    expect(dom).toContain('Sent.');
-    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
-  });
-
-  it('puts a kept draft back in the composer for a visitor still signed out, and keeps its ID', async () => {
-    sessionStorage.setItem(
-      PENDING_SUBMIT_KEY,
-      JSON.stringify({
-        code: 'k7f2xm',
-        requestID: 'keptid0000000000',
-        text: 'KEPT DRAFT',
-        displayName: 'Guest',
-      }),
-    );
-    user.next(undefined);
-    const { fixture, render } = await mount();
-    answerList();
-    await render();
-    const c = fixture.componentInstance as unknown as {
-      $text(): string;
-      send(): Promise<void>;
-    };
-    expect(c.$text()).toBe('KEPT DRAFT');
-    expect(server.submits).toHaveLength(0);
-    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    await c.send();
-    expect(
-      JSON.parse(sessionStorage.getItem(PENDING_SUBMIT_KEY) ?? '{}').requestID,
-    ).toBe('keptid0000000000');
-  });
-
-  it('a draft kept for another show is not sent here', async () => {
-    sessionStorage.setItem(
-      PENDING_SUBMIT_KEY,
-      JSON.stringify({
-        code: 'bcdfgh',
-        requestID: 'other00000000000',
-        text: 'OTHER SHOW',
-        displayName: 'Guest',
-      }),
-    );
-    const { render } = await mount();
-    answerList();
-    const dom = await render(10);
-    expect(server.submits).toHaveLength(0);
-    expect(dom).not.toContain('OTHER SHOW');
   });
 });
 
@@ -1011,22 +826,12 @@ describe('#12 review (Gemini): viewer isolation, kept state, accessibility', () 
     c.$name.set('U1 NAME');
     typed(c, 'U1 DRAFT');
     drafts.saveSubscribeIntent('k7f2xm', { requestID: 'u1sub0000000000a' });
-    sessionStorage.setItem(
-      PENDING_SUBMIT_KEY,
-      JSON.stringify({
-        code: 'k7f2xm',
-        requestID: 'u1pend000000000a',
-        text: 'U1 DRAFT',
-        displayName: 'U1 NAME',
-      }),
-    );
     user.next('u2');
     const dom = await render(50);
     expect(c.$text()).toBe('');
     expect(c.$name()).not.toBe('U1 NAME');
     expect(drafts.draft('k7f2xm')).toBeUndefined();
     expect(drafts.subscribeIntent('k7f2xm')).toBeUndefined();
-    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
     expect(server.submits).toHaveLength(0);
     expect(server.subscribeCalls).toHaveLength(0);
     expect(dom).not.toContain('U1 DRAFT');
@@ -1421,105 +1226,12 @@ describe('#12 review round 3 (Gemini)', () => {
     // …so it is no longer anyone's to pick up.
     expect(drafts.draft('k7f2xm')).toBeUndefined();
   });
-
-  it('3: a failed Subscribe after the sign-in leaves no tap to run again', async () => {
-    user.next(undefined);
-    server.liveExtra = scheduled();
-    nav();
-    let m = await mount();
-    await m.render(10);
-    (m.fixture.componentInstance as unknown as Review).subscribeTap();
-    expect(drafts.subscribeIntent('k7f2xm')).toBeDefined();
-    vi.spyOn(
-      TestBed.inject(ASKSTAGE_PRESHOW_SOURCE),
-      'subscribe',
-    ).mockRejectedValue(new Error('lost'));
-    m.fixture.destroy();
-    user.next('u1');
-    m = await mount();
-    await m.render(50);
-    expect(drafts.subscribeIntent('k7f2xm')).toBeUndefined();
-  });
-
-  it('4: an abandoned signed-out Submit is not sent for the next person who signs in later', async () => {
-    user.next(undefined);
-    nav();
-    let m = await mount();
-    answerList();
-    await m.render();
-    const c = m.fixture.componentInstance as unknown as Review;
-    c.$name.set('Person A');
-    typed(c, 'A LEFT THIS');
-    await c.send(); // A is sent to sign in… and walks away
-    await vi.advanceTimersByTimeAsync(6 * 60_000);
-    m = await reload(m, 'u2'); // B signs in on the same device
-    answerList();
-    const dom = await m.render(50);
-    expect(server.submits).toHaveLength(0);
-    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
-    // B sees it as a draft and may send it as a new question.
-    expect(dom).not.toContain('Sent.');
-    const c2 = m.fixture.componentInstance as unknown as Review;
-    expect(c2.$text()).toBe('A LEFT THIS');
-    await c2.send();
-    expect(server.submits).toHaveLength(1);
-  });
-
-  it('4: a kept Submit not started by its own sign-in here is never sent by itself', async () => {
-    sessionStorage.setItem(
-      PENDING_SUBMIT_KEY,
-      JSON.stringify({
-        code: 'k7f2xm',
-        requestID: 'nomarker00000000',
-        text: 'NO MARKER',
-        displayName: 'Guest',
-      }),
-    );
-    const { render } = await mount(); // signed in as u1, no sign-in started here
-    answerList();
-    await render(50);
-    expect(server.submits).toHaveLength(0);
-  });
-
-  it('4: an abandoned signed-out Subscribe tap is not done for the next person', async () => {
-    user.next(undefined);
-    server.liveExtra = scheduled();
-    nav();
-    let m = await mount();
-    await m.render(10);
-    (m.fixture.componentInstance as unknown as Review).subscribeTap();
-    await vi.advanceTimersByTimeAsync(6 * 60_000);
-    m = await reload(m, 'u2');
-    await m.render(50);
-    expect(server.subscribeCalls).toHaveLength(0);
-    expect(drafts.subscribeIntent('k7f2xm')).toBeUndefined();
-  });
-
-  it('4: the Submit that started the sign-in still goes through right after it', async () => {
-    user.next(undefined);
-    nav();
-    let m = await mount();
-    answerList();
-    await m.render();
-    const c = m.fixture.componentInstance as unknown as Review;
-    c.$name.set('N');
-    typed(c, 'RIGHT AWAY');
-    await c.send();
-    const kept = JSON.parse(sessionStorage.getItem(PENDING_SUBMIT_KEY) ?? '{}');
-    await vi.advanceTimersByTimeAsync(60_000); // a minute at the sign-in page
-    m = await reload(m, 'u1');
-    answerList();
-    await m.render(50);
-    expect(server.submits.map((b) => b.requestID)).toEqual([kept.requestID]);
-  });
 });
 
-describe('#12 review round 4 (Gemini): the sign-in note', () => {
+describe('#12 round 5: after a sign-in the draft is kept and one tap sends it', () => {
   type Review = PreshowPage & {
     onText(e: Event): void;
     $text(): string;
-    signIn(): void;
-    vote(r: { id: string }): Promise<void>;
   };
   const typed = (c: Review, value: string) =>
     c.onText(new CustomEvent('ionInput', { detail: { value } }));
@@ -1533,87 +1245,120 @@ describe('#12 review round 4 (Gemini): the sign-in note', () => {
     configure();
     return mount();
   }
-  async function pressSendSignedOut(text: string) {
-    user.next(undefined);
-    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    const m = await mount();
-    answerList();
-    await m.render();
-    const c = m.fixture.componentInstance as unknown as Review;
-    c.$name.set('N');
-    typed(c, text);
-    await c.send();
-    expect(sessionStorage.getItem(SIGN_IN_FOR_KEY)).not.toBeNull();
-    return { m, c };
-  }
+  const focused = () =>
+    vi
+      .spyOn(HTMLElement.prototype, 'focus')
+      .mockImplementation(() => undefined);
 
-  it('1: a sign-in from the header clears the note; the text stays a draft and is not sent', async () => {
-    const { m, c } = await pressSendSignedOut('HEADER LATER');
-    c.signIn();
-    expect(sessionStorage.getItem(SIGN_IN_FOR_KEY)).toBeNull();
-    const again = await reload(m, 'u1');
-    answerList();
-    await again.render(50);
-    expect(server.submits).toHaveLength(0);
-    expect((again.fixture.componentInstance as unknown as Review).$text()).toBe(
-      'HEADER LATER',
-    );
-  });
-
-  it('1: a sign-in from Vote clears the note too', async () => {
-    const { c } = await pressSendSignedOut('VOTE LATER');
-    await c.vote({ id: 'q1' });
-    expect(sessionStorage.getItem(SIGN_IN_FOR_KEY)).toBeNull();
-  });
-
-  it('3: editing the text signed out drops the kept Submit and its note; the edit is never replaced by the old text', async () => {
-    const { m, c } = await pressSendSignedOut('OLD TEXT');
-    typed(c, 'NEW TEXT');
-    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
-    expect(sessionStorage.getItem(SIGN_IN_FOR_KEY)).toBeNull();
-    const again = await reload(m, 'u1');
-    answerList();
-    await again.render(50);
-    expect(server.submits).toHaveLength(0);
-    expect((again.fixture.componentInstance as unknown as Review).$text()).toBe(
-      'NEW TEXT',
-    );
-  });
-
-  it('4: if the note cannot be written, the kept Submit is not left behind', async () => {
+  it('Send signed out → sign-in → back: the draft is there, nothing is sent, focus is on Send; one tap makes one question', async () => {
     user.next(undefined);
     const nav = vi
       .spyOn(TestBed.inject(Router), 'navigateByUrl')
       .mockResolvedValue(true);
-    const m = await mount();
+    let m = await mount();
     answerList();
     await m.render();
-    const real = Storage.prototype.setItem;
-    const set = vi
-      .spyOn(Storage.prototype, 'setItem')
-      .mockImplementation(function (this: Storage, k: string, v: string) {
-        if (k === SIGN_IN_FOR_KEY) throw new Error('full');
-        real.call(this, k, v);
-      });
     const c = m.fixture.componentInstance as unknown as Review;
-    c.$name.set('N');
-    typed(c, 'HALF KEPT');
+    c.$name.set('Guest');
+    typed(c, 'KEPT FOR ONE TAP');
     await c.send();
-    set.mockRestore();
-    expect(nav).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem(PENDING_SUBMIT_KEY)).toBeNull();
-    expect(await m.render()).toContain(
-      'This browser cannot keep your question',
-    );
+    expect(nav).toHaveBeenCalledTimes(1);
+    expect(server.submits).toHaveLength(0);
+    const focus = focused();
+    m = await reload(m, 'u1'); // the redirect sign-in reloads the page
+    answerList();
+    const dom = await m.render(50);
+    const c2 = m.fixture.componentInstance as unknown as Review;
+    expect(server.submits).toHaveLength(0);
+    expect(c2.$text()).toBe('KEPT FOR ONE TAP');
+    expect(dom).toContain("You're signed in. Tap Send to post your question.");
+    const hint = [
+      ...(m.fixture.nativeElement as HTMLElement).querySelectorAll(
+        '[role="status"]',
+      ),
+    ].find((e) => e.textContent?.includes('Tap Send'));
+    expect(hint?.getAttribute('aria-live')).toBe('polite');
+    expect(
+      focus.mock.contexts.some((el) =>
+        (el as HTMLElement).classList?.contains('send-button'),
+      ),
+    ).toBe(true);
+    focus.mockRestore();
+    await c2.send();
+    await c2.send(); // a second tap after "Sent." posts nothing new
+    expect(server.submits).toHaveLength(1);
+    expect(server.submits[0]).toMatchObject({ text: 'KEPT FOR ONE TAP' });
+    expect(await m.render(10)).not.toContain('Tap Send to post');
   });
 
-  it('5: the window is 5 minutes', async () => {
-    expect(SIGN_IN_FOR_MAX_MS).toBe(5 * 60_000);
-    const { m } = await pressSendSignedOut('JUST IN TIME');
-    await vi.advanceTimersByTimeAsync(4 * 60_000);
-    const again = await reload(m, 'u1');
+  it('Subscribe signed out → sign-in → back: the button is there again, nothing is sent', async () => {
+    user.next(undefined);
+    server.liveExtra = scheduled();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    let m = await mount();
+    await m.render(10);
+    (m.fixture.componentInstance as unknown as Review).subscribeTap();
+    const focus = focused();
+    m.fixture.destroy();
+    user.next('u1');
+    m = await mount();
+    const dom = await m.render(50);
+    expect(server.subscribeCalls).toHaveLength(0);
+    expect(dom).toContain("You're signed in. Tap Subscribe");
+    expect(
+      focus.mock.contexts.some((el) =>
+        (el as HTMLElement).classList?.contains('subscribe-button'),
+      ),
+    ).toBe(true);
+    focus.mockRestore();
+    (m.fixture.componentInstance as unknown as Review).subscribeTap();
+    await m.render(10);
+    expect(server.subscribeCalls.map((x) => x.on)).toEqual([true]);
+  });
+
+  it('A abandons, B signs in: A’s own signed-in draft is not shown; a signed-out draft is shown but never sent', async () => {
+    // A, signed in, types and leaves without signing out (shared device).
+    let m = await mount();
+    await m.render(10);
+    typed(m.fixture.componentInstance as unknown as Review, 'A SIGNED IN');
+    m = await reload(m, 'u2');
     answerList();
-    await again.render(50);
-    expect(server.submits).toHaveLength(1);
+    await m.render(50);
+    expect((m.fixture.componentInstance as unknown as Review).$text()).toBe('');
+    // A, signed out, types and presses Send, then walks away; B signs in.
+    m = await reload(m, undefined);
+    answerList();
+    await m.render();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const c = m.fixture.componentInstance as unknown as Review;
+    c.$name.set('A');
+    typed(c, 'A SIGNED OUT');
+    await c.send();
+    m = await reload(m, 'u2');
+    answerList();
+    await m.render(50);
+    expect((m.fixture.componentInstance as unknown as Review).$text()).toBe(
+      'A SIGNED OUT',
+    );
+    expect(server.submits).toHaveLength(0);
+  });
+
+  it('a /login?redirect link to the show triggers nothing', async () => {
+    user.next(undefined);
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    let m = await mount();
+    answerList();
+    await m.render();
+    const c = m.fixture.componentInstance as unknown as Review;
+    c.$name.set('N');
+    typed(c, 'TYPED, NOT SENT');
+    await c.send();
+    // Arriving signed in from any login link, e.g. /login?redirect=/k7f2xm.
+    m = await reload(m, 'u1');
+    answerList();
+    await m.render(50);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.submits).toHaveLength(0);
+    expect(server.subscribeCalls).toHaveLength(0);
   });
 });

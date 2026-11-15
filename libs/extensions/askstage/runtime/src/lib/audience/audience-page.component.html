@@ -206,7 +206,7 @@
                   </ion-label>
                   <ion-button
                     slot="end"
-                    class="cta"
+                    class="cta subscribe-button"
                     [fill]="$subscribed() ? 'outline' : 'solid'"
                     [disabled]="$subscribing()"
                     [attr.aria-label]="
@@ -227,6 +227,14 @@
                     }
                   </ion-button>
                 </ion-item>
+                @if ($signedInHint() === 'subscribe' && !$subscribed()) {
+                  <ion-item lines="none" role="status" aria-live="polite">
+                    <ion-label class="ion-text-wrap"
+                      >You're signed in. Tap Subscribe to get the
+                      reminder.</ion-label
+                    >
+                  </ion-item>
+                }
                 @if ($subscribeError(); as err) {
                   <ion-item color="danger" lines="none" role="alert">
                     <ion-label class="ion-text-wrap">{{ err }}</ion-label>
@@ -599,8 +607,8 @@
                   <ion-item lines="none">
                     <ion-note class="ion-text-wrap"
                       >You can write now. When you send, we ask you to sign in;
-                      your question waits here and is sent right
-                      after.</ion-note
+                      your question waits here, and one tap on Send posts
+                      it.</ion-note
                     >
                   </ion-item>
                 }
@@ -622,6 +630,14 @@
                     >
                   </ion-item>
                 }
+                @if ($signedInHint() === 'send') {
+                  <ion-item lines="none" role="status" aria-live="polite">
+                    <ion-label class="ion-text-wrap"
+                      >You're signed in. Tap Send to post your
+                      question.</ion-label
+                    >
+                  </ion-item>
+                }
                 <ion-item lines="none">
                   <ion-label>
                     <!-- The server's count; the server refuses a fourth (M4). -->
@@ -639,6 +655,7 @@
                   </ion-label>
                   <ion-button
                     slot="end"
+                    class="send-button"
                     [disabled]="$sending() || $problems().length > 0"
                     [attr.aria-label]="
                       $sending()
