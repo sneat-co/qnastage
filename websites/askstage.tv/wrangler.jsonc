@@ -11,7 +11,7 @@
   },
   // askstage.tv is on Cloudflare. The apex is a Workers custom domain; every
   // page's canonical URL is https://askstage.tv/. www.askstage.tv is NOT served
-  // here: a zone Redirect Rule sends it to the apex with a 301 (the agendum.app /
+  // here: a zone Redirect Rule is to send it to the apex with a 301 (pending: a dashboard change) (the agendum.app /
   // sneat.money pattern), backed by a proxied placeholder DNS record for www.
   // A custom domain creates its own DNS record, so the first attach needs a
   // deploy token with Zone:DNS:Edit, or a one-time dashboard step:
