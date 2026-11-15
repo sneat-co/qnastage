@@ -49,16 +49,47 @@ type LiveAnswer struct {
 
 // Live is T6: one read-only transaction reads S, B, O and the N tallies, so
 // they are seen at one point in time; v and removedAt are open's from that
-// read. Counts leave out questions open marks hidden. It writes nothing.
+// read. Counts leave out questions open marks hidden. It writes nothing. A
+// build from 60 s after End that finds no usage starts the count (Appendix
+// E, step 5) in the background, at most one per show in this instance
+// (countFlights), and answers from what it read; the first build after the
+// count has committed answers "ended". Deviation from T6's wording ("makes
+// the count first, then builds"), after review: a public read never waits
+// on the key scan (docs/slice2-plan.md).
 //
-// Not built: the per-instance build periods and the 60 s fallback, and the
-// count after End (Sheet E). The happening's header is read through the
-// Happenings port, outside the transaction (an accepted choice,
+// Not built: the per-instance build periods and the 60 s fallback (the
+// HTTP layer's, docs/slice2-plan.md). The happening's header is read through
+// the Happenings port, outside the transaction (an accepted choice,
 // docs/slice1-plan.md); a happening the port does not find leaves it blank.
 func (f *Facade) Live(ctx context.Context, show dal4askstage.ShowRef) (*LiveAnswer, error) {
 	if err := validateShow(show); err != nil {
 		return nil, err
 	}
+	answer, s, err := f.readLive(ctx, show)
+	if err != nil {
+		return nil, err
+	}
+	if s.Usage == nil && countDue(s, answer.AsOf) == nil {
+		// The count runs once per show in this instance, in the background,
+		// never on this request: the answer is the current state ("ending"),
+		// and the page keeps asking until an answer says "ended" (Appendix P).
+		f.startCount(show, true)
+	}
+	if f.happenings != nil {
+		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.HappeningID)
+		if err != nil {
+			return nil, err
+		}
+		if brief != nil {
+			answer.Header.Title, answer.Header.Start = brief.Title, brief.Start
+		}
+	}
+	answer.PollSeconds = pollSeconds(answer.State, s.Settings.Counters, answer.Header.Start, answer.AsOf)
+	return answer, nil
+}
+
+// readLive is T6's one read-only transaction.
+func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*LiveAnswer, *dbo4askstage.ShowDbo, error) {
 	s, b, o := new(dbo4askstage.ShowDbo), new(dbo4askstage.StampDbo), new(dbo4askstage.OpenDbo)
 	answer := &LiveAnswer{Counts: map[string]int{}}
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
@@ -86,22 +117,12 @@ func (f *Facade) Live(ctx context.Context, show dal4askstage.ShowRef) (*LiveAnsw
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	answer.Labels = labelsOf(o)
 	answer.Header.Code = s.Code
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(b.Current), b.Mode, s.StampID
-	if f.happenings != nil {
-		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.HappeningID)
-		if err != nil {
-			return nil, err
-		}
-		if brief != nil {
-			answer.Header.Title, answer.Header.Start = brief.Title, brief.Start
-		}
-	}
-	answer.PollSeconds = pollSeconds(b.State, s.Settings.Counters, answer.Header.Start, answer.AsOf)
-	return answer, nil
+	return answer, s, nil
 }
 
 // pollSeconds is the page's asking period by show state (Appendix P, "By

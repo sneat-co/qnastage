@@ -77,6 +77,15 @@ func TestEveryStepPreservesFieldsItDoesNotKnow(t *testing.T) {
 			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
 			return err
 		}},
+		{"T7 end, then the count", func(e *env) error {
+			e.goLive()
+			if _, err := e.f.EndShow(ctx, hostUser, testShow); err != nil {
+				return err
+			}
+			e.clock.t = e.clock.t.Add(countWait)
+			_, err := e.f.CountUsage(ctx, testShow)
+			return err
+		}},
 	} {
 		t.Run(step.name, func(t *testing.T) {
 			e := newEnv(t)
