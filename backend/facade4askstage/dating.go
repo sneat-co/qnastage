@@ -12,6 +12,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
+	"github.com/strongo/logus"
 )
 
 // Dating a show (backstage docs/askstage/SHOW_DATING_SHEET.md, Sheet 1b, D1–D5
@@ -244,16 +245,20 @@ func absentOK(err error) error {
 // withDate adds a plan's date, read from its calendar entry through the
 // Happenings port (D2: the planned page and the list, +1 read per show,
 // including finding it absent). Without the port, or without an entry, the
-// plan has no date.
-func (f *Facade) withDate(ctx context.Context, p *PlannedShow) error {
+// plan has no date. A failed read is logged and leaves that plan's date out:
+// the plans are still answered.
+func (f *Facade) withDate(ctx context.Context, p *PlannedShow) {
 	if f.happenings == nil {
-		return nil
+		return
 	}
 	brief, err := f.happenings.HappeningBrief(ctx, p.SpaceID, p.ID)
-	if err != nil || brief == nil || brief.Start.IsZero() {
-		return err
+	if err != nil {
+		logus.Errorf(ctx, "askstage: the calendar entry of %s/%s could not be read: %v", p.SpaceID, p.ID, err)
+		return
+	}
+	if brief == nil || brief.Start.IsZero() {
+		return
 	}
 	start := brief.Start.UTC()
 	p.Start, p.DurationMinutes = &start, brief.DurationMinutes
-	return nil
 }

@@ -346,45 +346,14 @@ func TestPlanningSteps_WhoMayAct(t *testing.T) {
 // A plan's code is refused by every by-code step for every identity, with the
 // unknown-code error, owners and admins included (they use ShowByCode).
 func TestByCode_APlanIsAnUnknownCodeForEveryone(t *testing.T) {
-	ctx := context.Background()
 	e := planEnv(t)
 	e.spaceRoles = planRoles()
 	e.f = e.facade(e.db)
 	p := e.plan(testRequestID)
 	q := questionID("u", "r")
-	steps := map[string]func(c Caller, code string) error{
-		"live": func(_ Caller, code string) error { _, err := e.f.LiveByCode(ctx, code); return err },
-		"list": func(_ Caller, code string) error { _, err := e.f.ListByCode(ctx, code, 0); return err },
-		"page": func(_ Caller, code string) error { _, err := e.f.PageByCode(ctx, code, 0, 0); return err },
-		"my_questions": func(c Caller, code string) error {
-			_, err := e.f.MyQuestionsByCode(ctx, c, code)
-			return err
-		},
-		"host_board": func(c Caller, code string) error { _, err := e.f.HostBoardByCode(ctx, c, code); return err },
-		"submit": func(c Caller, code string) error {
-			_, err := e.f.SubmitQuestionByCode(ctx, c, SubmitByCodeRequest{Code: code, RequestID: "r1", Text: "Hi?", DisplayName: "V"})
-			return err
-		},
-		"vote": func(c Caller, code string) error {
-			_, err := e.f.VoteByCode(ctx, c, VoteByCodeRequest{Code: code, QuestionID: q})
-			return err
-		},
-		"withdraw": func(c Caller, code string) error {
-			_, err := e.f.RemoveOwnQuestionByCode(ctx, c, QuestionByCodeRequest{Code: code, QuestionID: q})
-			return err
-		},
-		"approve": func(c Caller, code string) error {
-			_, err := e.f.ApproveQuestionByCode(ctx, c, QuestionByCodeRequest{Code: code, QuestionID: q})
-			return err
-		},
-		"set_submissions": func(c Caller, code string) error {
-			_, err := e.f.SetSubmissionsByCode(ctx, c, SetSubmissionsByCodeRequest{Code: code, Submissions: "paused"})
-			return err
-		},
-		"end": func(c Caller, code string) error { _, err := e.f.EndShowByCode(ctx, c, code); return err },
-	}
+	steps := byCodeSteps(e, q)
 	for name, step := range steps {
-		for _, c := range []Caller{{UserID: organiser.UserID}, planAdmin, planMember, planOutside} {
+		for _, c := range []Caller{{UserID: organiser.UserID}, planAdmin, planMember, planOutside, hostUser} {
 			for _, code := range []string{p.Code, "zzzzzz"} {
 				wantErrOrNil(t, name+" "+c.UserID+" "+code, step(c, code), ErrShowNotFound)
 			}

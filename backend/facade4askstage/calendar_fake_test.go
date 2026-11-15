@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"time"
 	_ "time/tzdata" // the schedule's IANA zones, whatever the machine has
 
@@ -27,8 +28,16 @@ import (
 // attempt) and fails the operation named in failOn before reading.
 type fakeCalendar struct {
 	db     dal.DB // HappeningBrief's reads, outside any step's transaction
+	mu     sync.Mutex
 	calls  []string
 	failOn string
+}
+
+// log is the calls so far, safe while steps run at once.
+func (c *fakeCalendar) log() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.calls)
 }
 
 func newFakeCalendar(db dal.DB) *fakeCalendar { return &fakeCalendar{db: db} }
@@ -59,11 +68,14 @@ func entryKey(show dal4askstage.ShowRef) *record.Key {
 // begin records the call, checks what every operation requires and reads the
 // entry: nil when there is none.
 func (c *fakeCalendar) begin(ctx context.Context, tx dal.ReadwriteTransaction, op, actor string, show dal4askstage.ShowRef) (*fakeEntry, error) {
+	c.mu.Lock()
 	c.calls = append(c.calls, op)
+	failOn := c.failOn
+	c.mu.Unlock()
 	if tx == nil || (actor == "" && op != "cancelBySystem") || show.ShowID == "" {
 		return nil, errors.New("fake calendar: transaction, actor and show are required")
 	}
-	if c.failOn == op {
+	if failOn == op {
 		return nil, errFault
 	}
 	e := new(fakeEntry)
@@ -94,8 +106,16 @@ func (c *fakeCalendar) save(ctx context.Context, tx dal.ReadwriteTransaction, sh
 	return tx.Set(ctx, record.NewRecordWithData(entryKey(show), e))
 }
 
-func complete(s ShowSchedule) bool {
-	return s.Date != "" && s.Time != "" && s.TimeZone != "" && s.UTCOffset != ""
+// validEntry runs the check the real adapter's entry gets before it is
+// written (calendarius HappeningDbo.Validate, event branch): the contract's
+// EventHappeningSpec.Validate over the title and the slot, with a complete
+// start, so the fake and Calendarius refuse the same titles and schedules.
+func validEntry(title string, s ShowSchedule) error {
+	spec := calendariusmodels.EventHappeningSpec{Title: title, Date: s.Date, Time: s.Time, TimeZone: s.TimeZone, UTCOffset: s.UTCOffset, DurationMinutes: s.DurationMinutes}
+	if !spec.IsScheduled() {
+		return errors.New("fake calendar: a show entry needs a complete start")
+	}
+	return spec.Validate()
 }
 
 func (c *fakeCalendar) CreateShowEntry(ctx context.Context, tx dal.ReadwriteTransaction, actor string, show dal4askstage.ShowRef, title string, s ShowSchedule) error {
@@ -106,8 +126,8 @@ func (c *fakeCalendar) CreateShowEntry(ctx context.Context, tx dal.ReadwriteTran
 	if e != nil {
 		return ErrShowEntryExists
 	}
-	if !complete(s) || title == "" {
-		return errors.New("fake calendar: a show entry needs a title and a complete start")
+	if err := validEntry(title, s); err != nil {
+		return err
 	}
 	return tx.Insert(ctx, record.NewRecordWithData(entryKey(show), &fakeEntry{Title: title, Schedule: s, Status: "active",
 		Ext: map[string]any{"askstage": map[string]any{"kind": "show"}}, Version: 1}))
@@ -118,8 +138,8 @@ func (c *fakeCalendar) UpdateShowEntrySchedule(ctx context.Context, tx dal.Readw
 	if err != nil {
 		return err
 	}
-	if !complete(s) {
-		return errors.New("fake calendar: a complete start is required")
+	if err := validEntry(e.Title, s); err != nil {
+		return err
 	}
 	e.Schedule = s
 	return c.save(ctx, tx, show, e)
@@ -128,6 +148,9 @@ func (c *fakeCalendar) UpdateShowEntrySchedule(ctx context.Context, tx dal.Readw
 func (c *fakeCalendar) UpdateShowEntryTitle(ctx context.Context, tx dal.ReadwriteTransaction, actor string, show dal4askstage.ShowRef, title string) error {
 	e, err := c.existing(ctx, tx, "title", actor, show)
 	if err != nil {
+		return err
+	}
+	if err := validEntry(title, e.Schedule); err != nil {
 		return err
 	}
 	e.Title = title

@@ -153,8 +153,9 @@ func (c *calendar) HappeningBrief(_ context.Context, _ coretypes.SpaceID, id str
 }
 
 // change runs op on show's entry; must says whether it must exist (true) or
-// must not (false).
-func (c *calendar) change(show dal4askstage.ShowRef, must bool, op func()) error {
+// must not (false). An entry the op would leave is checked as the real
+// adapter checks it (the contract's EventHappeningSpec.Validate).
+func (c *calendar) change(show dal4askstage.ShowRef, must bool, title *string, s *facade4askstage.ShowSchedule, op func()) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.fail != nil {
@@ -166,24 +167,37 @@ func (c *calendar) change(show dal4askstage.ShowRef, must bool, op func()) error
 		}
 		return facade4askstage.ErrShowEntryExists
 	}
+	if title != nil || s != nil {
+		t, slot := c.titles[show.ShowID], c.entries[show.ShowID]
+		if title != nil {
+			t = *title
+		}
+		if s != nil {
+			slot = *s
+		}
+		spec := calendariusmodels.EventHappeningSpec{Title: t, Date: slot.Date, Time: slot.Time, TimeZone: slot.TimeZone, UTCOffset: slot.UTCOffset, DurationMinutes: slot.DurationMinutes}
+		if err := spec.Validate(); err != nil {
+			return err
+		}
+	}
 	op()
 	return nil
 }
 
 func (c *calendar) CreateShowEntry(_ context.Context, _ dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef, title string, s facade4askstage.ShowSchedule) error {
-	return c.change(show, false, func() { c.entries[show.ShowID], c.titles[show.ShowID] = s, title })
+	return c.change(show, false, &title, &s, func() { c.entries[show.ShowID], c.titles[show.ShowID] = s, title })
 }
 
 func (c *calendar) UpdateShowEntrySchedule(_ context.Context, _ dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef, s facade4askstage.ShowSchedule) error {
-	return c.change(show, true, func() { c.entries[show.ShowID] = s })
+	return c.change(show, true, nil, &s, func() { c.entries[show.ShowID] = s })
 }
 
 func (c *calendar) UpdateShowEntryTitle(_ context.Context, _ dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef, title string) error {
-	return c.change(show, true, func() { c.titles[show.ShowID] = title })
+	return c.change(show, true, &title, nil, func() { c.titles[show.ShowID] = title })
 }
 
 func (c *calendar) DeleteShowEntry(_ context.Context, _ dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef) error {
-	return c.change(show, true, func() { delete(c.entries, show.ShowID) })
+	return c.change(show, true, nil, nil, func() { delete(c.entries, show.ShowID) })
 }
 
 func (c *calendar) CancelShowEntry(context.Context, dal.ReadwriteTransaction, string, dal4askstage.ShowRef, string) error {

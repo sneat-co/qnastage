@@ -340,8 +340,10 @@ func TestBodies(t *testing.T) {
 func TestMethodsAndPaths(t *testing.T) {
 	e := newEnv(t)
 	gets := []string{e.path(PathLive), e.path("board/{code}/list/0"), e.path("board/{code}/page/0/0"), PathMyQuestions, e.path(PathHostBoard)}
+	gets = append(gets, PathPlanningShows+"?spaceID="+string(spaceID), PathShowByCode)
 	posts := []string{PathSubmitQuestion, PathVote, PathWithdrawQuestion, PathApproveQuestion, PathRejectQuestion, PathHideQuestion,
-		PathPresentQuestion, PathFinishQuestion, PathSetSubmissions, PathEndShow}
+		PathPresentQuestion, PathFinishQuestion, PathSetSubmissions, PathEndShow,
+		PathCreateShow, PathEditShow, PathDeleteShow, PathSetShowDate, PathChangeShowDate, PathRemoveShowDate}
 	for _, p := range gets {
 		for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodHead} {
 			if w := e.do(m, p, uidOwner, "{}"); w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != http.MethodGet {
@@ -434,39 +436,50 @@ func TestErrorTable(t *testing.T) {
 		status     int
 		code       string
 		retryAfter string
+		limit      string
 	}{
-		{facade4askstage.ErrUnauthenticated, 401, "unauthenticated", ""},
-		{fmt.Errorf("%w: x", facade.ErrUnauthorized), 401, "unauthenticated", ""},
-		{facade4askstage.ErrForbidden, 403, "forbidden", ""},
-		{facade4askstage.ErrShowNotFound, 404, "show_not_found", ""},
-		{facade4askstage.ErrQuestionNotFound, 404, "question_not_found", ""},
-		{errNoRoute, 404, "not_found", ""},
-		{errors.Join(facade4askstage.ErrBadRequest, errors.New("spaceID x")), 400, "bad_request", ""},
-		{errBadBody, 400, "bad_request", ""},
-		{errBodyTooLarge, 413, "body_too_large", ""},
-		{facade4askstage.ErrTooFast, 429, "too_fast", "1"},
-		{errors.Join(facade4askstage.ErrTryAgain, errors.New("read")), 503, "try_again", "2"},
-		{facade4askstage.ErrNoFreeCode, 503, "try_again", "2"},
-		{context.Canceled, 503, "try_again", "2"},
-		{fmt.Errorf("tx: %w", context.DeadlineExceeded), 503, "try_again", "2"},
-		{facade4askstage.ErrShowEnded, 409, "show_ended", ""},
-		{facade4askstage.ErrShowNotStarted, 409, "show_not_started", ""},
-		{facade4askstage.ErrSubmissionsClosed, 409, "submissions_closed", ""},
-		{facade4askstage.ErrTooManyWaiting, 409, "too_many_waiting", ""},
-		{facade4askstage.ErrListFull, 409, "list_full", ""},
-		{facade4askstage.ErrNotVotable, 409, "not_votable", ""},
-		{facade4askstage.ErrCountNotDue, 409, "count_not_due", ""},
-		{facade4askstage.ErrStale, 409, "stale", ""},
-		{fmt.Errorf("%w: the question on air, q_1, is approved", facade4askstage.ErrInvalidState), 409, "invalid_state", ""},
-		{errNoVerifier, 503, "unavailable", ""},
-		{errShutDown, 503, "unavailable", ""},
-		{methodNotAllowed{allow: "GET"}, 405, "method_not_allowed", ""},
-		{errors.New("firestore: deadline at spaces/" + string(spaceID)), 503, "unavailable", ""},
+		{facade4askstage.ErrNotStartedLimit, 409, "limit_reached", "", "notStarted"},
+		{facade4askstage.ErrPerDayLimit, 409, "limit_reached", "", "perDay"},
+		{facade4askstage.ErrMovesLimit, 409, "limit_reached", "", "moves"},
+		{facade4askstage.ErrShowEntryExists, 409, "already_dated", "", ""},
+		{facade4askstage.ErrShowEntryNotFound, 409, "no_calendar_entry", "", ""},
+		{facade4askstage.ErrCalendarUnavailable, 503, "unavailable", "", ""},
+		{facade4askstage.ErrUnauthenticated, 401, "unauthenticated", "", ""},
+		{fmt.Errorf("%w: x", facade.ErrUnauthorized), 401, "unauthenticated", "", ""},
+		{facade4askstage.ErrForbidden, 403, "forbidden", "", ""},
+		{facade4askstage.ErrShowNotFound, 404, "show_not_found", "", ""},
+		{facade4askstage.ErrQuestionNotFound, 404, "question_not_found", "", ""},
+		{errNoRoute, 404, "not_found", "", ""},
+		{errors.Join(facade4askstage.ErrBadRequest, errors.New("spaceID x")), 400, "bad_request", "", ""},
+		{errBadBody, 400, "bad_request", "", ""},
+		{errBodyTooLarge, 413, "body_too_large", "", ""},
+		{facade4askstage.ErrTooFast, 429, "too_fast", "1", ""},
+		{errors.Join(facade4askstage.ErrTryAgain, errors.New("read")), 503, "try_again", "2", ""},
+		{facade4askstage.ErrNoFreeCode, 503, "try_again", "2", ""},
+		{context.Canceled, 503, "try_again", "2", ""},
+		{fmt.Errorf("tx: %w", context.DeadlineExceeded), 503, "try_again", "2", ""},
+		{facade4askstage.ErrShowEnded, 409, "show_ended", "", ""},
+		{facade4askstage.ErrShowNotStarted, 409, "show_not_started", "", ""},
+		{facade4askstage.ErrSubmissionsClosed, 409, "submissions_closed", "", ""},
+		{facade4askstage.ErrTooManyWaiting, 409, "too_many_waiting", "", ""},
+		{facade4askstage.ErrListFull, 409, "list_full", "", ""},
+		{facade4askstage.ErrNotVotable, 409, "not_votable", "", ""},
+		{facade4askstage.ErrCountNotDue, 409, "count_not_due", "", ""},
+		{facade4askstage.ErrStale, 409, "stale", "", ""},
+		{fmt.Errorf("%w: the question on air, q_1, is approved", facade4askstage.ErrInvalidState), 409, "invalid_state", "", ""},
+		{errNoVerifier, 503, "unavailable", "", ""},
+		{errShutDown, 503, "unavailable", "", ""},
+		{methodNotAllowed{allow: "GET"}, 405, "method_not_allowed", "", ""},
+		{errors.New("firestore: deadline at spaces/" + string(spaceID)), 503, "unavailable", "", ""},
 	}
 	for _, c := range cases {
 		w := httptest.NewRecorder()
 		writeError(w, httptest.NewRequest(http.MethodGet, "/", nil), c.err, perUser)
-		if w.Code != c.status || jsonField(t, w.Body.Bytes(), "error") != fmt.Sprint(map[string]any{"code": c.code, "message": classify(c.err).Message}) ||
+		want := map[string]any{"code": c.code, "message": classify(c.err).Message}
+		if c.limit != "" {
+			want["limit"] = c.limit
+		}
+		if w.Code != c.status || jsonField(t, w.Body.Bytes(), "error") != fmt.Sprint(want) ||
 			w.Header().Get("Retry-After") != c.retryAfter {
 			t.Errorf("%v: %d %s %q", c.err, w.Code, w.Body, w.Header().Get("Retry-After"))
 		}
@@ -483,7 +496,8 @@ func TestErrorTable(t *testing.T) {
 		facade4askstage.ErrQuestionNotFound, facade4askstage.ErrShowEnded, facade4askstage.ErrSubmissionsClosed, facade4askstage.ErrTooManyWaiting,
 		facade4askstage.ErrListFull, facade4askstage.ErrNotVotable, facade4askstage.ErrInvalidState,
 		facade4askstage.ErrNoFreeCode, facade4askstage.ErrCountNotDue, facade4askstage.ErrShowNotStarted, facade4askstage.ErrStale,
-		facade4askstage.ErrNotStartedLimit, facade4askstage.ErrPerDayLimit} {
+		facade4askstage.ErrNotStartedLimit, facade4askstage.ErrPerDayLimit,
+		facade4askstage.ErrMovesLimit, facade4askstage.ErrShowEntryExists, facade4askstage.ErrShowEntryNotFound} {
 		if classify(err) == unavailable {
 			t.Errorf("%v is not in the table", err)
 		}

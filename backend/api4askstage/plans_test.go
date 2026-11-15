@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/sneat-go-core/apicore"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
@@ -159,8 +160,51 @@ func (e *env) planState(showID string) string {
 // built by-code route, for every identity: status, body and cache headers.
 // The plan's owner and admins included: they use show_by_code.
 func TestByCodeRoutes_APlanIsAnUnknownCode(t *testing.T) {
-	e := newEnv(t)
-	_, plan := e.plan(uidOwner, "rq-bycode-plan-0001")
+	t.Run("undated", func(t *testing.T) {
+		e := newEnv(t)
+		_, plan := e.plan(uidOwner, "rq-bycode-plan-0001")
+		byCodeMatrix(t, e, plan)
+	})
+	// Dated, and its entry has a host and a moderator: the participant roles
+	// port answers them for this plan's ID. Still an unknown code for
+	// everyone, and nothing is written.
+	t.Run("dated with role holders", func(t *testing.T) {
+		e := newEnv(t)
+		id, plan := e.plan(uidOwner, "rq-bycode-plan-0002")
+		e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+		o := options(e.clock, 3)
+		o.Happenings, o.ShowEntries = e.cal, e.cal // the entry just made
+		o.Roles = showRoles{show: id, r: participantRoles{uidModerator: {facade4askstage.ParticipantRoleModerator}, uidHost: {facade4askstage.ParticipantRoleHost}}}
+		e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+		before, entry := e.planState(id), fmt.Sprint(e.cal.entries[id], e.cal.titles[id])
+		if !strings.Contains(before, `"start":"2026-11-21T18:00:00Z"`) {
+			t.Fatalf("the plan is not dated: %s", before)
+		}
+		byCodeMatrix(t, e, plan)
+		if e.planState(id) != before || fmt.Sprint(e.cal.entries[id], e.cal.titles[id]) != entry {
+			t.Fatal("a by-code route wrote for a dated plan")
+		}
+	})
+}
+
+// showRoles is a participant roles port that answers r for one show only.
+type showRoles struct {
+	show string
+	r    participantRoles
+}
+
+func (s showRoles) ParticipantRoles(_ context.Context, sp coretypes.SpaceID, h, uid string) ([]string, error) {
+	if sp != spaceID || h != s.show {
+		return nil, nil
+	}
+	return s.r[uid], nil
+}
+
+// byCodeMatrix sends every built by-code route, as every identity, with
+// plan's code and with a code never claimed: the answers must be the same
+// bytes, and the plan stays a plan its owner still sees.
+func byCodeMatrix(t *testing.T, e *env, plan string) {
+	t.Helper()
 	const never = "zzzzzz"
 	q := `","questionID":"q_AAAAAAAAAAAAAAAAAA","requestID":"rq-1"}`
 	routes := []struct {

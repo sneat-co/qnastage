@@ -85,6 +85,8 @@ The port's own reads (SP, CM) are Calendarius's; the fake reads E only.
 2. Sheet: the planned page and the list read the entry (+1 read per show). Code: through the
    existing `HappeningBrief` port, outside the transaction, as `Live` and the host board do. Its
    start is an instant, so the answer has `start` (UTC) and `durationMinutes`, not the time zone.
+   A failed entry read is logged and leaves that plan's two fields out; the plans are still
+   answered (the list had no calendar dependency before this slice).
 3. Sheet: bodies not given. Code: the port's five schedule fields, by their Calendarius names.
 4. Sheet: "Change … with a future start". Code: every set and change sends a start in the future
    (400 otherwise), also a length-only change.
@@ -104,6 +106,14 @@ The port's own reads (SP, CM) are Calendarius's; the fake reads E only.
 10. Sheet: the two 409 messages, verbatim, without a final full stop (the built messages have one).
 11. Sheet: Publish reads the entry and sets `sweepAt`. Code: Publish is not built; tests reach a
    published show by `prepareForPublish` and set `sweepAt` and the entry directly.
+12. Sheet: R1's title is 1 to 100 bytes. Code: a title must also pass the calendar contract's own
+   title rule (`EventHappeningSpec.Validate`: valid UTF-8, no leading or trailing whitespace),
+   since it becomes the entry's title on dating. A title the calendar would refuse is a 400 at
+   create and edit (refused, not trimmed), never a 503 at dating. Both fakes run the same
+   `Validate` on every entry they write.
+13. `planning_shows` does not carry `notStarted`/`limit`: the count is planning plus scheduled
+   shows, and the list queries planning only, so it would cost the scheduled query (at least one
+   billed read).
 
 ## 5. Tests (in-memory database)
 

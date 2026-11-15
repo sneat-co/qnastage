@@ -13,6 +13,7 @@ import (
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/slugs"
 )
@@ -73,10 +74,19 @@ func within(s string, max int) bool {
 }
 
 // checkPlanText checks a title and an agenda that are given (non-nil): a
-// title is 1 to 100 bytes, an agenda at most 5,000 (R1).
+// title is 1 to 100 bytes, an agenda at most 5,000 (R1). The title is also
+// the calendar entry's once the plan is dated (D1), so it must pass the
+// calendar contract's own title rule as well (valid UTF-8, no leading or
+// trailing whitespace): a title the calendar would refuse is refused here
+// (400), not at dating.
 func checkPlanText(title, description *string) error {
 	if title != nil && !within(*title, const4askstage.ShowTitleMaxBytes) {
 		return fmt.Errorf("%w: title is 1 to %d bytes", ErrBadRequest, const4askstage.ShowTitleMaxBytes)
+	}
+	if title != nil {
+		if err := (calendariusmodels.EventHappeningSpec{Title: *title}).Validate(); err != nil {
+			return errors.Join(ErrBadRequest, err)
+		}
 	}
 	if description != nil && len(*description) > const4askstage.ShowDescriptionMaxBytes {
 		return fmt.Errorf("%w: description is at most %d bytes", ErrBadRequest, const4askstage.ShowDescriptionMaxBytes)

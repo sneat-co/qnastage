@@ -68,11 +68,8 @@ func TestDatingRoutes_TheUnwiredCalendar(t *testing.T) {
 	o.ShowEntries = nil
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	for _, uid := range allUserIDs {
-		for _, path := range []string{PathSetShowDate, PathChangeShowDate, PathRemoveShowDate} {
-			w := e.do(http.MethodPost, path, uid, dateBody(id, friSlot))
-			if path == PathRemoveShowDate {
-				w = e.do(http.MethodPost, path, uid, refBody(id))
-			}
+		for path, body := range map[string]string{PathSetShowDate: dateBody(id, friSlot), PathChangeShowDate: dateBody(id, friSlot), PathRemoveShowDate: refBody(id)} {
+			w := e.do(http.MethodPost, path, uid, body)
 			if uid == uidOwner || uid == uidAdmin {
 				if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"unavailable"`) {
 					t.Fatalf("%s as %s: %d %s", path, uid, w.Code, w.Body)
@@ -92,24 +89,41 @@ func TestDatingRoutes_TheUnwiredCalendar(t *testing.T) {
 // The dating routes when the Space roles cannot be read: the answer for a
 // dated plan and for a show that never existed is the same, byte for byte.
 func TestDatingRoutes_ARoleLookupFailureRevealsNothing(t *testing.T) {
-	for _, fault := range []error{errors.New("roles store down"), context.DeadlineExceeded, context.Canceled} {
+	for _, tc := range []struct {
+		fault      error
+		code       string
+		retryAfter string
+	}{
+		{errors.New("roles store down"), "unavailable", ""},
+		{context.DeadlineExceeded, "try_again", "2"},
+		{context.Canceled, "try_again", "2"},
+	} {
 		e := newEnv(t)
 		id, _ := e.plan(uidOwner, "rq-date-roles-0001")
 		e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
 		never := facade4askstage.ShowIDFor(spaceID, uidOwner, "rq-date-never-made1")
 		o := options(e.clock, 3)
-		o.SpaceRoles = failingSpaceRoles{err: fault}
+		o.SpaceRoles = failingSpaceRoles{err: tc.fault}
+		o.Happenings, o.ShowEntries = e.cal, e.cal // the plan stays dated
 		e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 		routes := map[string]func(string) string{
 			PathSetShowDate:    func(s string) string { return dateBody(s, satSlot) },
 			PathChangeShowDate: func(s string) string { return dateBody(s, satSlot) },
 			PathRemoveShowDate: refBody,
+			PathEditShow: func(s string) string {
+				return `{"spaceID":"` + string(spaceID) + `","showID":"` + s + `","title":"New"}`
+			},
+			PathDeleteShow: refBody,
 		}
+		wantBody := `{"error":{"code":"` + tc.code + `","message":"` + classify(tc.fault).Message + `"}}`
 		for _, uid := range allUserIDs {
 			for path, body := range routes {
-				got, want := e.do(http.MethodPost, path, uid, body(id)), e.do(http.MethodPost, path, uid, body(never))
-				if !bytes.Equal(goldenOf(got), goldenOf(want)) || got.Code < 400 {
-					t.Fatalf("%v %s as %s: a dated plan\n%s\nnever made\n%s", fault, path, uid, goldenOf(got), goldenOf(want))
+				for name, show := range map[string]string{"a dated plan": id, "a show never made": never} {
+					w := e.do(http.MethodPost, path, uid, body(show))
+					if w.Code != http.StatusServiceUnavailable || w.Body.String() != wantBody || w.Header().Get("Retry-After") != tc.retryAfter ||
+						w.Header().Get("Cache-Control") != "private, no-store" {
+						t.Fatalf("%v %s as %s, %s: %d %q %v; want 503 %s", tc.fault, path, uid, name, w.Code, w.Body, w.Header(), wantBody)
+					}
 				}
 			}
 		}
@@ -157,5 +171,21 @@ func TestCreateShow_ARepeatAfterAnotherCreateWithinTheSecond(t *testing.T) {
 	w := e.do(http.MethodPost, PathCreateShow, uidOwner, createBody("rq-repeat-after-000A"))
 	if w.Code != http.StatusOK || field(t, w, "id") != a || a == b {
 		t.Fatalf("repeat of A: %d %s", w.Code, w.Body)
+	}
+}
+
+// A title the calendar would refuse is a 400 at create and at a dated plan's
+// rename, never a 503 at dating.
+func TestPlanTitles_TheCalendarWouldRefuseAreBadRequests(t *testing.T) {
+	e := newEnv(t)
+	w := e.do(http.MethodPost, PathCreateShow, uidOwner, strings.Replace(createBody("rq-title-pad-0001"), `"AMA: home studios"`, `"AMA: home studios "`, 1))
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"bad_request"`) {
+		t.Fatalf("create with a padded title: %d %s", w.Code, w.Body)
+	}
+	id, _ := e.plan(uidOwner, "rq-title-pad-0002")
+	e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+	w = e.do(http.MethodPost, PathEditShow, uidOwner, `{"spaceID":"`+string(spaceID)+`","showID":"`+id+`","title":" Renamed"}`)
+	if w.Code != http.StatusBadRequest || e.cal.titles[id] != "AMA: home studios" {
+		t.Fatalf("rename to a padded title: %d %s, entry title %q", w.Code, w.Body, e.cal.titles[id])
 	}
 }

@@ -2,6 +2,7 @@ package facade4askstage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/dal-go/record/update"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 )
 
 // Schedules after the test clock (2026-11-20 18:00 UTC).
@@ -138,8 +140,8 @@ func TestSetShowDate(t *testing.T) {
 	if e.state() != before {
 		t.Fatal("a refused set wrote")
 	}
-	if fmt.Sprint(e.calendar.calls) != "[create create]" {
-		t.Fatalf("calls = %v", e.calendar.calls)
+	if fmt.Sprint(e.calendar.log()) != "[create create]" {
+		t.Fatalf("calls = %v", e.calendar.log())
 	}
 }
 
@@ -172,8 +174,8 @@ func TestSetShowDate_Refusals(t *testing.T) {
 		before := e.state()
 		_, err := e.f.SetShowDate(ctx, organiser, tc.req)
 		wantErrOrNil(t, name, err, tc.want)
-		if e.state() != before || len(e.calendar.calls) != 0 {
-			t.Fatalf("%s: a refused set wrote or called the calendar (%v)", name, e.calendar.calls)
+		if e.state() != before || len(e.calendar.log()) != 0 {
+			t.Fatalf("%s: a refused set wrote or called the calendar (%v)", name, e.calendar.log())
 		}
 	}
 	// The start exactly now is not in the future; a minute later is.
@@ -375,10 +377,10 @@ func TestChangeShowDate_Refusals(t *testing.T) {
 	}
 	for _, state := range []string{dbo4askstage.ShowStateLive, dbo4askstage.ShowStateEnded, dbo4askstage.ShowStateCancelled, "ending"} {
 		e.showUpdate(update.ByFieldName(dbo4askstage.FieldState, state))
-		calls := len(e.calendar.calls)
+		calls := len(e.calendar.log())
 		_, err := e.f.ChangeShowDate(ctx, organiser, dateReq(sat))
 		wantErr(t, err, ErrInvalidState)
-		if len(e.calendar.calls) != calls {
+		if len(e.calendar.log()) != calls {
 			t.Fatalf("%s: the calendar was called", state)
 		}
 	}
@@ -488,8 +490,8 @@ func TestEditShow_RenamesTheEntry(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if fmt.Sprint(e.calendar.calls) != "[create title]" || e.show().Description != "Agenda 2" {
-		t.Fatalf("calls = %v", e.calendar.calls)
+	if fmt.Sprint(e.calendar.log()) != "[create title]" || e.show().Description != "Agenda 2" {
+		t.Fatalf("calls = %v", e.calendar.log())
 	}
 	// The port fails: neither title changes.
 	e.calendar.failOn = "title"
@@ -558,8 +560,8 @@ func TestDeleteShow_DeletesTheEntry(t *testing.T) {
 	if err := e.f.DeleteShow(ctx, organiser, ShowRequest{SpaceID: testShow.SpaceID, ShowID: otherShow.ShowID}); err != nil {
 		t.Fatal(err)
 	}
-	if exists(t, e.db, dal4askstage.NewShowKey(otherShow)) || fmt.Sprint(e.calendar.calls) != "[create delete delete delete]" {
-		t.Fatalf("calls = %v", e.calendar.calls)
+	if exists(t, e.db, dal4askstage.NewShowKey(otherShow)) || fmt.Sprint(e.calendar.log()) != "[create delete delete delete]" {
+		t.Fatalf("calls = %v", e.calendar.log())
 	}
 	everyFault(t, func(e *env) {
 		e.calendar = newFakeCalendar(e.db)
@@ -590,11 +592,16 @@ func TestPlannedShows_CarryTheirDate(t *testing.T) {
 		}
 		wantStart(t, s, friStart, 60)
 	}
-	broken := newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: defaultSpaceRoles(), Happenings: fakeHappenings{err: errFault}})
-	_, err = broken.PlanningShows(ctx, organiser, testShow.SpaceID)
-	wantErr(t, err, errFault)
-	_, err = broken.ShowByCode(ctx, organiser, undated.Code)
-	wantErr(t, err, errFault)
+	// A failed calendar read leaves the date out (logged); the plans are still answered.
+	broken := newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: defaultSpaceRoles(), Happenings: fakeHappenings{err: errFault, brief: &calendariusmodels.HappeningBrief{Start: friStart, DurationMinutes: 60}}})
+	listed, err := broken.PlanningShows(ctx, organiser, testShow.SpaceID)
+	if err != nil || len(listed) != 2 || listed[0].Start != nil || listed[1].Start != nil {
+		t.Fatalf("list with a failing calendar = %v, %v", listed, err)
+	}
+	byCode, err := broken.ShowByCode(ctx, organiser, e.show().Code)
+	if err != nil || byCode.ID != testShow.ShowID || byCode.Start != nil || byCode.DurationMinutes != 0 {
+		t.Fatalf("show_by_code with a failing calendar = %+v, %v", byCode, err)
+	}
 	// Without the Happenings port a plan has no date.
 	bare, err := newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: defaultSpaceRoles()}).PlanningShows(ctx, organiser, testShow.SpaceID)
 	if err != nil || bare[0].Start != nil || bare[1].Start != nil {
@@ -654,7 +661,7 @@ func TestDatingSteps_WhoMayAct(t *testing.T) {
 				if who.unwire {
 					f = newFacade(e.db, Options{Now: e.clock.now, ShowEntries: e.calendar})
 				}
-				calls := len(e.calendar.calls)
+				calls := len(e.calendar.log())
 				before := e.state()
 				err := step(f, who.caller, testShow.ShowID)
 				if who.pass {
@@ -664,7 +671,7 @@ func TestDatingSteps_WhoMayAct(t *testing.T) {
 					return
 				}
 				wantErr(t, err, ErrShowNotFound)
-				if e.state() != before || len(e.calendar.calls) != calls {
+				if e.state() != before || len(e.calendar.log()) != calls {
 					t.Fatal("a refused step wrote or called the calendar")
 				}
 			})
@@ -675,7 +682,7 @@ func TestDatingSteps_WhoMayAct(t *testing.T) {
 			f := newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: &fakeSpaceRoles{err: errFault}, ShowEntries: e.calendar})
 			before := e.state()
 			dated, never := step(f, organiser, testShow.ShowID), step(f, organiser, otherShow.ShowID)
-			if fmt.Sprint(dated) != fmt.Sprint(never) || e.state() != before {
+			if !errors.Is(dated, errFault) || !errors.Is(never, errFault) || fmt.Sprint(dated) != fmt.Sprint(never) || e.state() != before {
 				t.Fatalf("a dated plan %v, a show never made %v", dated, never)
 			}
 		})
@@ -723,7 +730,38 @@ func TestFakeCalendar_Cancels(t *testing.T) {
 	if got := e.entryOf(); got.Status != "canceled" || *got.Canceled != (fakeCancel{By: organiser.UserID, Reason: CancelReasonCancelledBeforeLive}) || got.Version != 2 {
 		t.Fatalf("entry = %+v", got)
 	}
-	if !slices.Contains(c.calls, "cancelBySystem") {
+	if !slices.Contains(c.log(), "cancelBySystem") {
 		t.Fatal("calls")
+	}
+}
+
+// A title the calendar would refuse (surrounding whitespace, invalid UTF-8) is
+// refused at create and edit (400), so a plan can always be dated and renamed
+// once dated; the fake refuses it too, as the real adapter does.
+func TestPlanTitles_AreValidCalendarTitles(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	for _, title := range []string{" AMA", "AMA ", "AMA\n", "\tAMA", "AMA \xff"} {
+		r := createReq("rq-title-check-0001")
+		r.Title = title
+		_, _, err := e.f.CreateShow(ctx, organiser, r)
+		wantErr(t, err, ErrBadRequest)
+	}
+	e.datedPlan()
+	before := e.state()
+	_, err := e.f.EditShow(ctx, organiser, EditShowRequest{ShowRequest: ShowRequest{SpaceID: testShow.SpaceID, ShowID: testShow.ShowID}, Title: strp("Renamed ")})
+	wantErr(t, err, ErrBadRequest)
+	if e.state() != before || len(e.calendar.log()) != 1 {
+		t.Fatal("a refused rename wrote or called the calendar")
+	}
+	// Inner spaces are fine on both sides.
+	if _, err := e.f.EditShow(ctx, organiser, EditShowRequest{ShowRequest: ShowRequest{SpaceID: testShow.SpaceID, ShowID: testShow.ShowID}, Title: strp("AMA:  home studios")}); err != nil {
+		t.Fatal(err)
+	}
+	if e.entryOf().Title != "AMA:  home studios" {
+		t.Fatalf("entry title %q", e.entryOf().Title)
+	}
+	if validEntry("AMA ", fri) == nil || validEntry("AMA", with(fri, func(s *ShowSchedule) { s.UTCOffset = "+05:00" })) == nil || validEntry("AMA", fri) != nil {
+		t.Fatal("the fake does not keep the contract's entry rules")
 	}
 }

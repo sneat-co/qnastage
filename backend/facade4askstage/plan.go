@@ -59,6 +59,14 @@ func checkSpaceID(spaceID coretypes.SpaceID) error {
 // them (R5). An unsigned caller, anyone else, and every caller when the port
 // is not wired (fail closed) get ErrShowNotFound. The caller's own SpaceRoles
 // are not used.
+//
+// Invariant: on the Space-addressed staff routes (create, edit, delete, the
+// list and the dating steps) the role is resolved from the request's Space
+// BEFORE any show read, so a failed lookup answers the same for an existing
+// and a never-made show, and reads nothing. The failure is returned (a
+// retryable 503 for the owner during an outage), not hidden as a 404.
+// show_by_code learns the Space from the claim it read, so it hides the
+// failure as the unknown code instead.
 func (f *Facade) planner(ctx context.Context, caller Caller, spaceID coretypes.SpaceID) error {
 	if caller.UserID == "" || f.spaceRoles == nil {
 		return ErrShowNotFound
@@ -210,7 +218,8 @@ func (f *Facade) DeleteShow(ctx context.Context, caller Caller, req ShowRequest)
 
 // PlanningShows lists a Space's plans, newest first (R5): the state index,
 // at most 20 reads (no Space has more than 20 shows not started), and each
-// plan's date from its calendar entry (Sheet 1b, D2: +1 read per plan).
+// plan's date from its calendar entry (Sheet 1b, D2: +1 read per plan; a
+// failed read leaves that plan's date out).
 func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coretypes.SpaceID) ([]*PlannedShow, error) {
 	if err := checkSpaceID(spaceID); err != nil {
 		return nil, err
@@ -229,9 +238,7 @@ func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coret
 	shows := make([]*PlannedShow, 0, len(records))
 	for _, rec := range records {
 		p := plannedShow(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: fmt.Sprint(rec.Key().ID)}, rec.Data().(*dbo4askstage.ShowDbo))
-		if err := f.withDate(ctx, p); err != nil {
-			return nil, err
-		}
+		f.withDate(ctx, p)
 		shows = append(shows, p)
 	}
 	slices.SortFunc(shows, func(a, b *PlannedShow) int {
@@ -267,8 +274,6 @@ func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*P
 		return nil, ErrShowNotFound
 	}
 	p := plannedShow(show, s)
-	if err := f.withDate(ctx, p); err != nil {
-		return nil, err
-	}
+	f.withDate(ctx, p)
 	return p, nil
 }
