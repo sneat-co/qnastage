@@ -1173,18 +1173,6 @@ describe('#12 review round 3 (Gemini)', () => {
   };
   const typed = (c: Review, value: string) =>
     c.onText(new CustomEvent('ionInput', { detail: { value } }));
-  async function reload(
-    prev: { fixture: { destroy(): void } },
-    viewer: string | undefined,
-  ) {
-    prev.fixture.destroy();
-    TestBed.resetTestingModule();
-    user = new BehaviorSubject<string | undefined>(viewer);
-    configure();
-    return mount();
-  }
-  const nav = () =>
-    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
 
   it('1: a withdraw refusal for u1 is not shown to u2', async () => {
     const { fixture, render } = await mount();
