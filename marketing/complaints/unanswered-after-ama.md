@@ -1,0 +1,64 @@
+---
+id: unanswered-after-ama
+theme: Questions left unanswered after AMAs and lives
+severity: 3
+frequency: 6
+platforms:
+- X
+- X / YouTube live
+- X Spaces
+first_seen: '2026-11-15'
+last_checked: '2026-11-15'
+posts:
+- url: https://x.com/cchronobreakk/status/2119419735003578640
+  author: '@cchronobreakk'
+  date: '2026-11-08'
+  platform: X
+  severity: 3
+  gist: 'To a host: "You never answered my question from your AMA on Friday."'
+- url: https://x.com/AugmentedRyan/status/2028642305708826679
+  author: '@AugmentedRyan'
+  date: '2026-03-03'
+  platform: X
+  severity: 3
+  gist: '"You never answered my question from the AMA" (re-asks it publicly).'
+- url: https://x.com/RAWdawwggg/status/2052792046226952632
+  author: '@RAWdawwggg'
+  date: '2026-05-08'
+  platform: X Spaces
+  severity: 3
+  gist: '"You never answered my question and just ended the space?"'
+- url: https://x.com/Im_Nobod_yyyy/status/2083266641165771080
+  author: '@Im_Nobod_yyyy'
+  date: '2026-07-31'
+  platform: X Spaces
+  severity: 2
+  gist: '"Great space but you never answered my question."'
+- url: https://x.com/DAMN_Adaobi/status/2098584775145766957
+  author: '@DAMN_Adaobi'
+  date: '2026-09-12'
+  platform: X
+  severity: 2
+  gist: '"You never answered my question from when you went live."'
+- url: https://x.com/attackdog166816/status/2103577613822251093
+  author: '@attackdog166816'
+  date: '2026-09-25'
+  platform: X / YouTube live
+  severity: 2
+  gist: '"You never answered my question during this stream... I asked you multiple times."'
+---
+
+# Questions left unanswered after AMAs and lives
+
+Viewers chase hosts afterwards because their AMA/live question was never answered or the session ended first.
+
+**Posts found:** 6 · **Theme severity:** 3/5
+
+| Date (UTC) | Platform | Author | Sev | Gist | Link |
+|---|---|---|---|---|---|
+| 2026-11-08 | X | @cchronobreakk | 3 | To a host: "You never answered my question from your AMA on Friday." | [post](https://x.com/cchronobreakk/status/2119419735003578640) |
+| 2026-03-03 | X | @AugmentedRyan | 3 | "You never answered my question from the AMA" (re-asks it publicly). | [post](https://x.com/AugmentedRyan/status/2028642305708826679) |
+| 2026-05-08 | X Spaces | @RAWdawwggg | 3 | "You never answered my question and just ended the space?" | [post](https://x.com/RAWdawwggg/status/2052792046226952632) |
+| 2026-07-31 | X Spaces | @Im_Nobod_yyyy | 2 | "Great space but you never answered my question." | [post](https://x.com/Im_Nobod_yyyy/status/2083266641165771080) |
+| 2026-09-12 | X | @DAMN_Adaobi | 2 | "You never answered my question from when you went live." | [post](https://x.com/DAMN_Adaobi/status/2098584775145766957) |
+| 2026-09-25 | X / YouTube live | @attackdog166816 | 2 | "You never answered my question during this stream... I asked you multiple times." | [post](https://x.com/attackdog166816/status/2103577613822251093) |
