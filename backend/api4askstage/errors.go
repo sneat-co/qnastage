@@ -81,6 +81,8 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrMovesLimit}, apiError{http.StatusConflict, "limit_reached", "This show's start has changed twice since it was published.", 0, "moves"}},
 	{[]error{facade4askstage.ErrShowEntryExists}, apiError{http.StatusConflict, "already_dated", "This show already has a date", 0, ""}},
 	{[]error{facade4askstage.ErrShowEntryNotFound}, apiError{http.StatusConflict, "no_calendar_entry", "This show's calendar entry is missing", 0, ""}},
+	{[]error{facade4askstage.ErrVideoNotAvailable}, apiError{http.StatusConflict, "video_not_available", "Paid video shows are not available yet", 0, ""}},
+	{[]error{facade4askstage.ErrStartPassed}, apiError{http.StatusConflict, "start_passed", "The show's start has passed; move it to a later time first.", 0, ""}},
 	{[]error{errNoVerifier, errShutDown, facade4askstage.ErrCalendarUnavailable}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0, ""}},
 }
 
@@ -116,7 +118,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, cache cachePo
 		w.Header().Set("Allow", m.allow)
 	}
 	if e.RetryAfter > 0 {
+		// The browser client reads Retry-After cross-origin, so the answer
+		// names it as readable (CORS hides every other header by default).
 		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
+		w.Header().Set("Access-Control-Expose-Headers", "Retry-After")
 	}
 	writeJSON(w, e.Status, cache, ErrorBody{Error: ErrorDetail{Code: e.Code, Message: e.Message, Limit: e.Limit}})
 }

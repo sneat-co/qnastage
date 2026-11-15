@@ -1,0 +1,14 @@
+{
+  "status": 409,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "error": {
+      "code": "video_not_available",
+      "message": "Paid video shows are not available yet"
+    }
+  }
+}

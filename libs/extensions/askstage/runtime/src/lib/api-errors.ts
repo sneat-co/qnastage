@@ -33,7 +33,9 @@ export type AskstageErrorCode =
   | 'limit_reached'
   | 'unavailable'
   | 'already_dated'
-  | 'no_calendar_entry';
+  | 'no_calendar_entry'
+  | 'video_not_available'
+  | 'start_passed';
 
 const ERROR_TEXT: Record<AskstageErrorCode, string> = {
   unauthenticated: 'Sign in to do this.',
@@ -61,6 +63,9 @@ const ERROR_TEXT: Record<AskstageErrorCode, string> = {
   unavailable: 'AskStage is not available right now. Try again later.',
   already_dated: 'This show already has a date.',
   no_calendar_entry: 'This show has no date yet.',
+  video_not_available: 'Paid video shows are not available yet.',
+  start_passed:
+    'This show’s start time has passed. Move it to a later time first.',
 };
 
 /** create_show's limit_reached names its limit (`error.limit`, slice 5 goldens error_limit_*.json). */

@@ -1,0 +1,14 @@
+{
+  "status": 409,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "error": {
+      "code": "no_calendar_entry",
+      "message": "This show's calendar entry is missing"
+    }
+  }
+}

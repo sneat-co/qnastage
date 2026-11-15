@@ -1,6 +1,7 @@
 {
   "status": 429,
   "headers": {
+    "Access-Control-Expose-Headers": "Retry-After",
     "Cache-Control": "private, no-store",
     "Content-Type": "application/json",
     "Retry-After": "1",

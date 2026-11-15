@@ -23,11 +23,13 @@ func labelsOf(o *dbo4askstage.OpenDbo) Labels {
 }
 
 // LiveHeader is the show header of the live answer: the show's title (Sheet
-// 1a, M-4) and its calendar entry's start (Calendarius), outside the version.
+// 1a, M-4), its agenda (the description; Sheet 1c, T-7) and its calendar
+// entry's start (Calendarius), outside the version.
 type LiveHeader struct {
-	Title string    `json:"title,omitempty"`
-	Start time.Time `json:"start,omitzero"`
-	Code  string    `json:"code"`
+	Title       string    `json:"title,omitempty"`
+	Description string    `json:"description,omitempty"`
+	Start       time.Time `json:"start,omitzero"`
+	Code        string    `json:"code"`
 }
 
 // LiveAnswer is T6's answer (Appendix P, "What live contains"): counts,
@@ -121,7 +123,7 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 		return nil, nil, err
 	}
 	answer.Labels = labelsOf(o)
-	answer.Header.Code, answer.Header.Title = s.Code, s.Title
+	answer.Header.Code, answer.Header.Title, answer.Header.Description = s.Code, s.Title, s.Description
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(b.Current), b.Mode, s.StampID
 	return answer, s, nil
 }
