@@ -46,8 +46,8 @@ class Server {
     'none' | 'pending' | 'approved' | 'hidden' | 'withdrawn' | 'rejected' =
     'none';
   readonly withdrawals: WithdrawBody[] = [];
-  /** What withdraw_question answers for a waiting question: `withdrawn` (#15), or `rejected` before it. */
-  withdrawAnswer: 'withdrawn' | 'rejected' = 'withdrawn';
+  /** What withdraw_question answers for a waiting question (#15). */
+  withdrawAnswer = 'withdrawn' as const;
   myQuestionsCalls = 0;
   mineText = '';
   readonly submits: SubmitQuestionBody[] = [];
@@ -834,7 +834,7 @@ describe('N2: refusals by code, Retry-After honoured', () => {
 });
 
 describe('N3: withdraw', () => {
-  it.each(['withdrawn', 'rejected'] as const)(
+  it.each(['withdrawn'] as const)(
     'withdraws a waiting question; the server answers %s and the row reads "Withdrawn" without text',
     async (answer) => {
       server.withdrawAnswer = answer;
@@ -863,6 +863,24 @@ describe('N3: withdraw', () => {
       expect(c.$mine()[0].withdrawable).toBe(false);
     },
   );
+
+  it('a question a moderator declined (rejected) reads "Not picked for this show", never "Withdrawn"', async () => {
+    const { fixture, render } = await mount();
+    answerList();
+    await render();
+    const c = fixture.componentInstance as unknown as Page;
+    c.$text.set('DECLINED TEXT');
+    c.$name.set('N');
+    await c.send();
+    expect(await render(10)).toContain('DECLINED TEXT');
+    server.mineStatus = 'rejected';
+    // The board moves (any approval): "your questions" is read again.
+    server.stamp?.(server.approve('x1', 'T', 'N'), { fromCache: false });
+    const dom = await render(3100);
+    expect(dom).toContain('Not picked for this show');
+    expect(dom).not.toContain('Withdrawn');
+    expect(dom).not.toContain('DECLINED TEXT');
+  });
 
   it('a withdrawal refusal shows its code text', async () => {
     const { fixture, render } = await mount();
