@@ -55,11 +55,35 @@ describe('N2: refusals are translated by code', () => {
         httpError(409, { error: { code: 'limit_reached', limit } }),
         'F',
       );
-    expect(lim('notStarted')).toContain('20 shows not yet started');
+    expect(lim('notStarted')).toContain('20 shows that have not started');
     expect(lim('perDay')).toContain('50 shows today');
     expect(lim('moves')).toContain('start time');
-    expect(lim('other')).toContain('reached its limit');
-    expect(lim()).toContain('reached its limit');
+    expect(lim('other')).toBe('You have reached the limit of shows.');
+    expect(lim()).toBe('You have reached the limit of shows.');
+  });
+
+  it('never says "space" (AskStage never shows that word)', () => {
+    const codes = readdirSync(CONTRACT)
+      .filter((f) => f.startsWith('error_'))
+      .map(
+        (f) =>
+          (
+            JSON.parse(readFileSync(join(CONTRACT, f), 'utf8')) as {
+              body: { error: { code: string } };
+            }
+          ).body.error.code,
+      );
+    for (const code of codes) {
+      const t = errorText(httpError(409, { error: { code } }), 'F');
+      expect(t, code).not.toMatch(/space/i);
+    }
+    for (const limit of ['notStarted', 'perDay', 'moves', undefined]) {
+      const t = errorText(
+        httpError(409, { error: { code: 'limit_reached', limit } }),
+        'F',
+      );
+      expect(t, String(limit)).not.toMatch(/space/i);
+    }
   });
 
   it('reads err.error.error.code, not err.error.message', () => {

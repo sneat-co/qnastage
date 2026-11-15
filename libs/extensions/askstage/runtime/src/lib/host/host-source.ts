@@ -16,9 +16,13 @@
 // end_show. Their bodies and answers below match the goldens field for field
 // (the server refuses an unknown field). Command answers carry no `v` or
 // `removedAt`: the dashboard re-reads the board after every command.
-// STILL STUBS (no route in the contract): set_show_date, publish_show,
-// start_show, cancel_show, and delete_show by code (slice 5's delete_show
-// takes {spaceID, showID} and belongs to the planning screens).
+// STILL STUBS (their shapes here are proposals, not the contract):
+// set_show_date, publish_show, start_show, and delete_show by code (the
+// landed set_show_date, publish_show and delete_show take {spaceID, showID}
+// and belong to the planning screens).
+// cancel_show (slice 8, #22) is the landed route: {spaceID, showID} → {show}
+// (cancel_show.json). The board answers neither ID, so the dashboard does not
+// offer Cancel; the planning screens do.
 // The dashboard sends the show code, as the audience page does, and the
 // server resolves it to the show (Sheet D's code claim) and checks the role.
 //
@@ -36,6 +40,7 @@ import type {
   ShowState,
   Submissions,
 } from '../board/board-answers';
+import type { ShowAnswer, ShowRefBody } from '../planning/planning-api';
 
 /** The caller's role for this show (Appendix B). An organiser is answered as `host`. */
 export type StaffRole = 'host' | 'moderator';
@@ -123,7 +128,7 @@ export interface SubmissionsAnswer {
   readonly submissions: Submissions;
 }
 
-/** Body of every show command (set date, publish, start, cancel, delete, end). */
+/** Body of the stubbed show commands (set date, publish, start, delete, end). */
 export interface ShowCommandBody {
   readonly code: string;
   readonly requestID: string;
@@ -208,13 +213,14 @@ export interface HostSource {
    */
   start(body: ShowCommandBody): Promise<ShowCommandAnswer>;
   /**
-   * `POST askstage/cancel_show` (ShowCommandBody → ShowCommandAnswer).
-   * Scheduled → cancelled, final. Subscribers are emailed; waiting questions
-   * are never shown. A cancelled paid show is not used (refund or allowance
-   * back, Paymentus). Refusals: 409 not scheduled (once started only End
-   * exists).
+   * `POST askstage/cancel_show` (ShowRefBody → ShowAnswer; cancel_show.json),
+   * Space owner or admin only. A published free text show that has not gone
+   * live → cancelled, final: the show page says Cancelled and lists no
+   * questions. A show already cancelled answers as it is. Refusals: 409
+   * `invalid_state` (a plan, live, ended, or not a free text show); 404
+   * `show_not_found` (not an owner or admin, or no such show).
    */
-  cancel(body: ShowCommandBody): Promise<ShowCommandAnswer>;
+  cancel(body: ShowRefBody): Promise<ShowAnswer>;
   /**
    * `POST askstage/delete_show` (ShowCommandBody → DeleteShowAnswer).
    * Planning only: removes the show. Refusals: 409 not planning.
@@ -283,7 +289,7 @@ export class SneatHostSource implements HostSource {
     return this.post('askstage/start_show', body);
   }
 
-  cancel(body: ShowCommandBody): Promise<ShowCommandAnswer> {
+  cancel(body: ShowRefBody): Promise<ShowAnswer> {
     return this.post('askstage/cancel_show', body);
   }
 

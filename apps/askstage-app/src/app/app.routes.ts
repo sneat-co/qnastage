@@ -1,6 +1,9 @@
 import { Route } from '@angular/router';
 import { sneatAuthGuard } from '@sneat/auth-core';
-import { askstageRoutes } from '@sneat/extension-askstage';
+import {
+  askstagePlanningRoutes,
+  askstageRoutes,
+} from '@sneat/extension-askstage';
 
 export const appRoutes: Route[] = [
   {
@@ -28,6 +31,10 @@ export const appRoutes: Route[] = [
     canActivate: [sneatAuthGuard],
     data: { title: 'My profile' },
   },
+  // Planning: /shows, /shows/new, /{code}/edit, and /{code} for a plan its
+  // Space's owner or admin opens. Before askstageRoutes: a plan shares the
+  // audience page's address, and everyone else falls through to it.
+  ...askstagePlanningRoutes,
   // askstage.tv/{code}: the audience's show page.
   ...askstageRoutes,
 ];

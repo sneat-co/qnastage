@@ -52,3 +52,39 @@ export {
   type SubmissionsBody,
   type WaitingQuestion,
 } from './lib/host/host-source';
+export {
+  askstagePlanningRoutes,
+  editShowMatcher,
+  plannedShowMatch,
+  plannedShowMatcher,
+  plannerGuard,
+  PlanLookup,
+} from './lib/planning/planning-routes';
+export {
+  ASKSTAGE_PLANNING_API,
+  type CreateShowBody,
+  type EditShowBody,
+  NOT_STARTED_LIMIT,
+  type PlannedShow,
+  type PlanningApi,
+  type ShowLevelKind,
+  type ShowAnswer,
+  type ShowRefBody,
+  type ShowState as PlannedShowState,
+} from './lib/planning/planning-api';
+export {
+  ASKSTAGE_PLANNING_DIALOGS,
+  type ConfirmOptions,
+  type PlanningDialogs,
+} from './lib/planning/planning-dialogs';
+export {
+  ASKSTAGE_PLANNER,
+  type Planner,
+  type PlanningSpace,
+} from './lib/planning/planner';
+export {
+  ASKSTAGE_SPACE_CREATOR,
+  type CreateSpaceBody,
+  OrganiserSpace,
+  type SpaceCreator,
+} from './lib/planning/organiser-space';

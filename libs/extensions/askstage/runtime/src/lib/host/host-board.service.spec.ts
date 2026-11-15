@@ -62,7 +62,7 @@ function setup(source: Partial<HostSource>) {
     setDate: vi.fn(async () => ({ state: 'planning' as const })),
     publish: vi.fn(async () => ({ state: 'scheduled' as const })),
     start: vi.fn(async () => ({ state: 'live' as const })),
-    cancel: vi.fn(async () => ({ state: 'cancelled' as const })),
+    cancel: vi.fn(),
     deleteShow: vi.fn(async () => ({ deleted: true as const })),
     end: vi.fn(async () => ({ state: 'ending' as const })),
     ...source,
@@ -460,7 +460,6 @@ describe('HostBoardService', () => {
   it.each([
     ['publish', 'publish'],
     ['start', 'start'],
-    ['cancel', 'cancel'],
     ['end', 'end'],
     ['delete', 'deleteShow'],
   ] as const)(
@@ -543,9 +542,9 @@ describe('HostBoardService', () => {
     await svc.showCommand('end');
     expect(svc.$error()?.text).toBe('The show was not ended. Try again.');
     const first = svc.showCommand('start');
-    expect(await svc.showCommand('cancel')).toBe(false);
+    expect(await svc.showCommand('end')).toBe(false);
     release();
     expect(await first).toBe(true);
-    expect(source.cancel).not.toHaveBeenCalled();
+    expect(source.end).toHaveBeenCalledTimes(1);
   });
 });
