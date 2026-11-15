@@ -1,5 +1,6 @@
 import { firstValueFrom } from 'rxjs';
 import {
+  type HostSource,
   ASKSTAGE_AUDIENCE_SOURCE,
   ASKSTAGE_AUDIENCE_VIEWER,
   ASKSTAGE_HOST_SOURCE,
@@ -141,7 +142,7 @@ describe('DemoHostShow', () => {
     });
   });
 
-  it('refuses commands after End, and keeps a close final', async () => {
+  it('refuses commands after End (but Hide), and keeps a close final', async () => {
     const ended = new DemoHostShow('ended', 'host', null);
     await expect(ended.approve(body('qw1'))).rejects.toMatchObject({
       status: 409,
@@ -156,6 +157,51 @@ describe('DemoHostShow', () => {
         })
       ).submissions,
     ).toBe('closed');
+  });
+
+  const show = (code = 'k7f2xm') => ({ code, requestID: 'r' });
+  // Called through the interface: the demo ignores the body.
+  const api = (x: DemoHostShow): HostSource => x;
+
+  it('planning: a private show with no date yet and no questions; publish needs a date', async () => {
+    const d = new DemoHostShow('planning', 'host', null);
+    const b = await d.board('k7f2xm');
+    expect(b.state).toBe('planning');
+    expect(b.header.start).toBeUndefined();
+    expect(b.queue).toHaveLength(0);
+    await expect(api(d).publish(show())).rejects.toMatchObject({ status: 409 });
+    expect(
+      (await d.setDate({ ...show(), start: '2026-11-20T18:00:00Z' })).state,
+    ).toBe('planning'); // setting a date does not publish
+    expect((await d.board('k7f2xm')).header.start).toBe('2026-11-20T18:00:00Z');
+    expect((await api(d).publish(show())).state).toBe('scheduled');
+  });
+
+  it('walks scheduled → live → ending, with no way back', async () => {
+    const d = new DemoHostShow('scheduled', 'host', null);
+    await expect(api(d).end(show())).rejects.toMatchObject({ status: 409 });
+    expect((await api(d).start(show())).state).toBe('live');
+    await expect(api(d).cancel(show())).rejects.toMatchObject({ status: 409 });
+    expect((await api(d).end(show())).state).toBe('ending');
+    await expect(api(d).start(show())).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('cancels only from scheduled, for good; deletes only a planning show', async () => {
+    const d = new DemoHostShow('scheduled', 'host', null);
+    expect((await api(d).cancel(show())).state).toBe('cancelled');
+    await expect(api(d).start(show())).rejects.toMatchObject({ status: 409 });
+    await expect(api(d).deleteShow(show())).rejects.toMatchObject({ status: 409 });
+    const p = new DemoHostShow('planning', 'host', null);
+    expect((await api(p).deleteShow(show())).deleted).toBe(true);
+    await expect(p.board('k7f2xm')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('opens a cancelled show read-only, and keeps Hide after End', async () => {
+    expect(
+      (await new DemoHostShow('cancelled', 'host', null).board('k7f2xm')).state,
+    ).toBe('cancelled');
+    const ended = new DemoHostShow('ended', 'host', null);
+    expect((await ended.hide(body('qa2'))).status).toBe('hidden');
   });
 
   it('refuses the staff board as asked', async () => {

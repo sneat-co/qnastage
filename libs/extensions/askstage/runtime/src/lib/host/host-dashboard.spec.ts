@@ -10,6 +10,9 @@ import {
   orderQueue,
   permissionsOf,
   queueActions,
+  showActions,
+  autoCancelAt,
+  AUTO_CANCEL_AFTER_MS,
   submissionsActions,
   type DashboardContext,
 } from './host-dashboard';
@@ -194,9 +197,9 @@ describe('approvedActions (T4b, T5 present)', () => {
       false,
     );
   });
-  it('offers nothing after End, while disconnected or while busy', () => {
+  it('offers nothing after a cancel, while disconnected or while busy', () => {
     for (const over of [
-      { state: 'ended' as const },
+      { state: 'cancelled' as const },
       { connected: false },
       { busy: new Set(['b']) },
     ]) {
@@ -268,6 +271,102 @@ describe('submissionsActions (T5 pause, close)', () => {
     expect(submissionsActions(ctx({ busy: new Set(['submissions']) }))).toEqual(
       none,
     );
+  });
+});
+
+describe('showActions (planning → scheduled → live → ended; cancelled from scheduled)', () => {
+  const none = {
+    setDate: false,
+    publish: false,
+    start: false,
+    cancel: false,
+    delete: false,
+    end: false,
+  };
+  it('planning: set date, delete, and publish only once there is a date', () => {
+    expect(showActions(ctx({ state: 'planning' }), false)).toEqual({
+      ...none,
+      setDate: true,
+      delete: true,
+    });
+    expect(showActions(ctx({ state: 'planning' }), true)).toEqual({
+      ...none,
+      setDate: true,
+      publish: true,
+      delete: true,
+    });
+  });
+  it('scheduled: start and cancel', () => {
+    expect(showActions(ctx({ state: 'scheduled' }), true)).toEqual({
+      ...none,
+      start: true,
+      cancel: true,
+    });
+  });
+  it('live: End only, no cancel once started', () => {
+    expect(showActions(ctx({ state: 'live' }), true)).toEqual({
+      ...none,
+      end: true,
+    });
+  });
+  it.each(['ending', 'ended', 'cancelled', undefined] as const)(
+    '%s: nothing, there is no way back',
+    (state) => {
+      expect(showActions(ctx({ state }), true)).toEqual(none);
+    },
+  );
+  it('offers nothing to moderators, while disconnected or while a show change is in flight', () => {
+    for (const over of [
+      { role: 'moderator' as const },
+      { connected: false },
+      { busy: new Set(['show']) },
+    ]) {
+      expect(showActions(ctx({ state: 'planning', ...over }), true)).toEqual(
+        none,
+      );
+      expect(showActions(ctx({ state: 'live', ...over }), true)).toEqual(none);
+    }
+  });
+});
+
+describe('autoCancelAt', () => {
+  it('is 24 h after the planned start; none without a date', () => {
+    expect(AUTO_CANCEL_AFTER_MS).toBe(24 * 3600_000);
+    expect(autoCancelAt('2026-11-20T18:00:00Z')).toBe(
+      Date.parse('2026-11-21T18:00:00Z'),
+    );
+    expect(autoCancelAt(undefined)).toBeUndefined();
+    expect(autoCancelAt('nope')).toBeUndefined();
+  });
+});
+
+describe('after End and in planning (owner 2026-11-15)', () => {
+  it('keeps Hide on an ended show for hosts and moderators, and nothing else', () => {
+    for (const role of ['host', 'moderator'] as const) {
+      for (const status of [undefined, 'f'] as const) {
+        expect(
+          approvedActions(ctx({ role, state: 'ended' }), row('a', 1, { status })),
+        ).toEqual({ hide: true, present: false });
+      }
+    }
+    expect(canFinish(ctx({ state: 'ended' }), row('a', 1, { status: 'p' }))).toBe(
+      false,
+    );
+  });
+  it('offers no Hide on a cancelled show (read-only)', () => {
+    expect(approvedActions(ctx({ state: 'cancelled' }), row('a', 1)).hide).toBe(
+      false,
+    );
+  });
+  it('offers no pause or close while planning', () => {
+    expect(submissionsActions(ctx({ state: 'planning' }))).toEqual({
+      pause: false,
+      resume: false,
+      close: false,
+    });
+  });
+  it('isOver is false for planning', () => {
+    expect(isOver('planning')).toBe(false);
   });
 });
 

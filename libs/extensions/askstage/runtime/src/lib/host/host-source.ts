@@ -100,6 +100,34 @@ export interface SubmissionsAnswer extends Partial<BoardLabels> {
   readonly submissions: Submissions;
 }
 
+/** Body of every show command (set date, publish, start, cancel, delete, end). */
+export interface ShowCommandBody {
+  readonly code: string;
+  readonly requestID: string;
+}
+
+/** `POST askstage/set_show_date` body. */
+export interface SetDateBody extends ShowCommandBody {
+  /** RFC 3339: the planned start. */
+  readonly start: string;
+}
+
+/**
+ * Answer of a show command: the show's state after the step. A repeat of the
+ * same request ID answers the same state. A show in the wrong state for the
+ * step is refused with 409 (listed per command below).
+ */
+export interface ShowCommandAnswer extends Partial<BoardLabels> {
+  readonly state: ShowState;
+  /** RFC 3339: the planned start after the step, if any. */
+  readonly start?: string;
+}
+
+/** `POST askstage/delete_show` answer. */
+export interface DeleteShowAnswer {
+  readonly deleted: true;
+}
+
 export interface HostSource {
   board(code: string): Promise<HostBoardAnswer>;
   /** T3. Moderator or above. Pending → approved; refused above 5,000 approved. */
@@ -126,6 +154,55 @@ export interface HostSource {
    * times; a close is final ("open" after a close answers `closed`).
    */
   setSubmissions(body: SubmissionsBody): Promise<SubmissionsAnswer>;
+
+  // ---- Show states (owner, 2026-11-15): planning → scheduled → live →
+  // ended; cancelled only from scheduled; no way back from any state. All
+  // host or organiser. STUBS: every route and shape below is a proposal; the
+  // backend has only EndShow (T7, facade4askstage/end.go) today, and where a
+  // planning show is stored is pending the owner's layout (VM 06:55Z).
+  // Shared refusals: 401 signed out; 403 not a host or organiser; 404 no such
+  // show; 429 too many changes.
+
+  /**
+   * `POST askstage/set_show_date` (SetDateBody → ShowCommandAnswer).
+   * Planning only. Sets or changes the planned start; does NOT publish (the
+   * answer stays `planning`). Refusals: 400 not a valid future time; 409 the
+   * show is no longer planning.
+   */
+  setDate(body: SetDateBody): Promise<ShowCommandAnswer>;
+  /**
+   * `POST askstage/publish_show` (ShowCommandBody → ShowCommandAnswer).
+   * Planning → scheduled: the public pre-show page appears. Payment for a
+   * pay-as-you-go show, or a show from a pack or subscription, is taken in
+   * this step by Paymentus (no money code here). Refusals: 409 no date yet,
+   * or not planning; 402 payment not taken (message says why).
+   */
+  publish(body: ShowCommandBody): Promise<ShowCommandAnswer>;
+  /**
+   * `POST askstage/start_show` (ShowCommandBody → ShowCommandAnswer).
+   * Scheduled → live. Refusals: 409 not scheduled (planning, cancelled or
+   * already started).
+   */
+  start(body: ShowCommandBody): Promise<ShowCommandAnswer>;
+  /**
+   * `POST askstage/cancel_show` (ShowCommandBody → ShowCommandAnswer).
+   * Scheduled → cancelled, final. Subscribers are emailed; waiting questions
+   * are never shown. A cancelled paid show is not used (refund or allowance
+   * back, Paymentus). Refusals: 409 not scheduled (once started only End
+   * exists).
+   */
+  cancel(body: ShowCommandBody): Promise<ShowCommandAnswer>;
+  /**
+   * `POST askstage/delete_show` (ShowCommandBody → DeleteShowAnswer).
+   * Planning only: removes the show. Refusals: 409 not planning.
+   */
+  deleteShow(body: ShowCommandBody): Promise<DeleteShowAnswer>;
+  /**
+   * `POST askstage/end_show` (ShowCommandBody → ShowCommandAnswer), T7
+   * EndShow. Live → ending, then ended after the count. Refusals: 409 not
+   * live.
+   */
+  end(body: ShowCommandBody): Promise<ShowCommandAnswer>;
 }
 
 export const ASKSTAGE_HOST_SOURCE = new InjectionToken<HostSource>(
@@ -169,6 +246,34 @@ export class SneatHostSource implements HostSource {
     return firstValueFrom(
       this.api.post<SubmissionsAnswer>('askstage/set_submissions', body),
     );
+  }
+
+  setDate(body: SetDateBody): Promise<ShowCommandAnswer> {
+    return this.post('askstage/set_show_date', body);
+  }
+
+  publish(body: ShowCommandBody): Promise<ShowCommandAnswer> {
+    return this.post('askstage/publish_show', body);
+  }
+
+  start(body: ShowCommandBody): Promise<ShowCommandAnswer> {
+    return this.post('askstage/start_show', body);
+  }
+
+  cancel(body: ShowCommandBody): Promise<ShowCommandAnswer> {
+    return this.post('askstage/cancel_show', body);
+  }
+
+  deleteShow(body: ShowCommandBody): Promise<DeleteShowAnswer> {
+    return this.post('askstage/delete_show', body);
+  }
+
+  end(body: ShowCommandBody): Promise<ShowCommandAnswer> {
+    return this.post('askstage/end_show', body);
+  }
+
+  private post<T>(endpoint: string, body: unknown): Promise<T> {
+    return firstValueFrom(this.api.post<T>(endpoint, body));
   }
 
   private command(

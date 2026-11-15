@@ -58,6 +58,12 @@ function setup(source: Partial<HostSource>) {
     present: vi.fn(async () => ({ status: 'presenting' as const })),
     finish: vi.fn(async () => ({ status: 'finished' as const })),
     setSubmissions: vi.fn(async (b) => ({ submissions: b.submissions })),
+    setDate: vi.fn(async () => ({ state: 'planning' as const })),
+    publish: vi.fn(async () => ({ state: 'scheduled' as const })),
+    start: vi.fn(async () => ({ state: 'live' as const })),
+    cancel: vi.fn(async () => ({ state: 'cancelled' as const })),
+    deleteShow: vi.fn(async () => ({ deleted: true as const })),
+    end: vi.fn(async () => ({ state: 'ending' as const })),
     ...source,
   };
   TestBed.configureTestingModule({
@@ -318,5 +324,96 @@ describe('HostBoardService', () => {
     expect(svc.$answer()).toBeUndefined();
     expect(timers.pending.size).toBe(0);
     svc.ngOnDestroy();
+  });
+
+  it.each([
+    ['publish', 'publish'],
+    ['start', 'start'],
+    ['cancel', 'cancel'],
+    ['end', 'end'],
+    ['delete', 'deleteShow'],
+  ] as const)(
+    'sends the show command %s with the code and a fresh request ID, then re-reads',
+    async (command, method) => {
+      const { svc, source, timers } = setup({});
+      svc.open('k7f2xm', undefined, timers);
+      await flush();
+      const p = svc.showCommand(command);
+      expect(svc.$busy().has('show')).toBe(true);
+      expect(await p).toBe(true);
+      expect(svc.$busy().has('show')).toBe(false);
+      const body = (source[method] as ReturnType<typeof vi.fn>).mock
+        .calls[0][0] as { code: string; requestID: string };
+      expect(body.code).toBe('k7f2xm');
+      expect(body.requestID).toMatch(/^[a-z0-9]{16}$/);
+      await flush();
+      expect(source.board).toHaveBeenCalledTimes(command === 'delete' ? 1 : 2);
+    },
+  );
+
+  it('sets the date with the start time', async () => {
+    const { svc, source, timers } = setup({});
+    svc.open('k7f2xm', undefined, timers);
+    await flush();
+    expect(await svc.setDate('2026-11-20T18:00:00.000Z')).toBe(true);
+    expect(source.setDate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'k7f2xm',
+        start: '2026-11-20T18:00:00.000Z',
+      }),
+    );
+  });
+
+  it('answers false when the show is already in another state, without an error', async () => {
+    const { svc, timers } = setup({
+      start: vi.fn(async () => ({ state: 'cancelled' as const })),
+    });
+    svc.open('k7f2xm', undefined, timers);
+    await flush();
+    expect(await svc.showCommand('start')).toBe(false);
+    expect(svc.$error()).toBeUndefined();
+  });
+
+  it('shows a refused show command (publish without payment) as a show error', async () => {
+    const { svc, timers } = setup({
+      publish: vi.fn(async () =>
+        Promise.reject({
+          status: 402,
+          error: { message: 'Payment was not taken.' },
+        }),
+      ),
+    });
+    svc.open('k7f2xm', undefined, timers);
+    await flush();
+    expect(await svc.showCommand('publish')).toBe(false);
+    expect(svc.$error()).toEqual({
+      id: 'show',
+      command: 'show',
+      text: 'Payment was not taken.',
+    });
+  });
+
+  it('uses a plain fallback for a failed show command, and refuses one before open or while one is in flight', async () => {
+    let release: () => void = () => undefined;
+    const { svc, source, timers } = setup({
+      end: vi.fn(() => Promise.reject(new Error('x'))),
+      start: vi.fn(
+        () =>
+          new Promise<{ state: 'live' }>(
+            (r) => (release = () => r({ state: 'live' })),
+          ),
+      ),
+    });
+    expect(await svc.showCommand('start')).toBe(false);
+    expect(await svc.setDate('2026-11-20T18:00:00Z')).toBe(false);
+    svc.open('k7f2xm', undefined, timers);
+    await flush();
+    await svc.showCommand('end');
+    expect(svc.$error()?.text).toBe('The show was not ended. Try again.');
+    const first = svc.showCommand('start');
+    expect(await svc.showCommand('cancel')).toBe(false);
+    release();
+    expect(await first).toBe(true);
+    expect(source.cancel).not.toHaveBeenCalled();
   });
 });

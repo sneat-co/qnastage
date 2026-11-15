@@ -6,12 +6,14 @@
 // logic (BoardSync, P0–P6) would see it. It is a STUB for endpoints the VM's
 // HTTP slice builds; it stores nothing.
 //
-// ?demo=live (default) | queue-empty | empty | scheduled | paused | closed |
-//       ended | loading | offline | forbidden | notfound
+// ?demo=live (default) | queue-empty | empty | planning | planning-dated |
+//       scheduled | paused | closed | ended | cancelled | loading | offline |
+//       forbidden | notfound
 // &as=moderator   the viewer is a moderator (default: host)
 // &as=signedout   the viewer is not signed in
 // &fail=<command> that command answers an error (approve, reject, hide,
-//                 present, finish, submissions)
+//                 present, finish, submissions, setDate, publish, start,
+//                 cancel, delete, end)
 
 import type { Provider } from '@angular/core';
 import { of } from 'rxjs';
@@ -28,6 +30,9 @@ import {
   type PageAnswer,
   type QuestionCommandAnswer,
   type QuestionCommandBody,
+  type DeleteShowAnswer,
+  type SetDateBody,
+  type ShowCommandAnswer,
   type ShowState,
   type StaffRole,
   type Submissions,
@@ -80,6 +85,8 @@ export class DemoHostShow implements HostSource {
   private state: ShowState = 'live';
   private submissions: Submissions = 'open';
   private boardReads = 0;
+  private startAt?: string;
+  private deleted = false;
 
   constructor(
     private readonly scenario: string,
@@ -87,6 +94,16 @@ export class DemoHostShow implements HostSource {
     private readonly fail: string | null,
   ) {
     const now = Date.now();
+    this.startAt = new Date(now - 24 * 60_000).toISOString();
+    if (scenario === 'planning' || scenario === 'planning-dated') {
+      // A private preview: no questions yet, maybe no date yet.
+      this.state = 'planning';
+      this.startAt =
+        scenario === 'planning-dated'
+          ? new Date(now + 3 * 24 * 3600_000).toISOString()
+          : undefined;
+      return;
+    }
     if (scenario !== 'empty') {
       APPROVED.forEach(([text, name, votes], i) => {
         const q: DemoQuestion = {
@@ -115,8 +132,10 @@ export class DemoHostShow implements HostSource {
         }),
       );
     }
-    if (scenario === 'scheduled') {
-      this.state = 'scheduled';
+    if (scenario === 'scheduled' || scenario === 'cancelled') {
+      this.state = scenario;
+      this.startAt = new Date(now + 2 * 3600_000).toISOString();
+      if (scenario === 'cancelled') this.submissions = 'closed';
       this.current = undefined;
       this.questions
         .filter((q) => q.status === 'presenting')
@@ -162,7 +181,7 @@ export class DemoHostShow implements HostSource {
     if (this.scenario === 'loading') return new Promise(() => undefined);
     return this.later(() => {
       this.boardReads++;
-      if (this.scenario === 'notfound') throw httpError(404);
+      if (this.scenario === 'notfound' || this.deleted) throw httpError(404);
       if (this.scenario === 'forbidden') throw httpError(403);
       if (this.scenario === 'offline' && this.boardReads > 1)
         throw httpError(0);
@@ -179,7 +198,7 @@ export class DemoHostShow implements HostSource {
         header: {
           code,
           title: 'Cooking on a budget: ask me anything',
-          start: new Date(Date.now() - 24 * 60_000).toISOString(),
+          ...(this.startAt ? { start: this.startAt } : {}),
         },
         role: this.role,
         state: this.state,
@@ -201,7 +220,10 @@ export class DemoHostShow implements HostSource {
   ): Promise<QuestionCommandAnswer> {
     return this.later(() => {
       if (this.fail === name) throw httpError(503);
-      if (this.state === 'ended' || this.state === 'ending')
+      if (this.state === 'cancelled')
+        throw httpError(409, 'The show was cancelled.');
+      // Hide stays possible after End; nothing else does.
+      if ((this.state === 'ended' || this.state === 'ending') && name !== 'hide')
         throw httpError(409, 'The show has ended.');
       const q = this.byID(body.questionID);
       if (!from.includes(q.status))
@@ -270,6 +292,70 @@ export class DemoHostShow implements HostSource {
       this.v++;
       return { submissions: this.submissions, ...this.labels() };
     }, 450);
+  }
+
+  // ---- show states: planning → scheduled → live → ended; cancelled from
+  // scheduled; no way back
+
+  private step(
+    name: string,
+    from: ShowState[],
+    apply: () => void,
+    refusal = 'The show cannot do that now.',
+  ): Promise<ShowCommandAnswer> {
+    return this.later(() => {
+      if (this.fail === name) throw httpError(503);
+      if (!from.includes(this.state)) throw httpError(409, refusal);
+      apply();
+      this.v++;
+      return {
+        state: this.state,
+        ...(this.startAt ? { start: this.startAt } : {}),
+        ...this.labels(),
+      };
+    }, 450);
+  }
+
+  setDate(body: SetDateBody) {
+    return this.step('setDate', ['planning'], () => (this.startAt = body.start));
+  }
+
+  publish() {
+    if (this.state === 'planning' && !this.startAt)
+      return Promise.reject(httpError(409, 'Set a date first.'));
+    return this.step('publish', ['planning'], () => (this.state = 'scheduled'));
+  }
+
+  start() {
+    return this.step('start', ['scheduled'], () => (this.state = 'live'));
+  }
+
+  cancel() {
+    return this.step(
+      'cancel',
+      ['scheduled'],
+      () => {
+        this.state = 'cancelled';
+        this.submissions = 'closed';
+      },
+      'Once a show has started, it can only be ended.',
+    );
+  }
+
+  end() {
+    return this.step('end', ['live'], () => {
+      this.state = 'ending';
+      this.current = undefined;
+      this.questions
+        .filter((q) => q.status === 'presenting')
+        .forEach((q) => (q.status = 'finished'));
+    });
+  }
+
+  deleteShow(): Promise<DeleteShowAnswer> {
+    return this.step('delete', ['planning'], () => (this.deleted = true)).then(
+      () => ({ deleted: true as const }),
+    );
   }
 
   // ---- public board (audience-source.ts), built from the same model

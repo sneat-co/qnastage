@@ -6,12 +6,18 @@
 import { computed, inject, Injectable, OnDestroy, signal } from '@angular/core';
 import type { StampAnswer, Submissions } from '../board/board-answers';
 import { newRequestID } from '../audience/question-form';
-import { commandErrorText, HOST_BOARD_POLL_MS, isOver } from './host-dashboard';
+import {
+  commandErrorText,
+  HOST_BOARD_POLL_MS,
+  isOver,
+  type ShowCommand,
+} from './host-dashboard';
 import {
   ASKSTAGE_HOST_SOURCE,
   type HostBoardAnswer,
   type QuestionCommandAnswer,
   type QuestionCommandBody,
+  type ShowCommandAnswer,
   type WaitingQuestion,
 } from './host-source';
 
@@ -25,9 +31,29 @@ export type HostBoardProblem =
 /** The last refused or failed command, shown next to the list it came from. */
 export interface CommandError {
   readonly id: string;
-  readonly command: QuestionCommand | 'submissions';
+  readonly command: QuestionCommand | 'submissions' | 'show';
   readonly text: string;
 }
+
+const SHOW_FAILED_TEXT: Record<ShowCommand | 'setDate', string> = {
+  setDate: 'The date was not set. Try again.',
+  publish: 'The show was not published. Try again.',
+  start: 'The show was not started. Try again.',
+  cancel: 'The show was not cancelled. Try again.',
+  delete: 'The show was not deleted. Try again.',
+  end: 'The show was not ended. Try again.',
+};
+
+const SHOW_STATE_AFTER: Record<
+  Exclude<ShowCommand, 'delete'> | 'setDate',
+  ShowCommandAnswer['state']
+> = {
+  setDate: 'planning',
+  publish: 'scheduled',
+  start: 'live',
+  cancel: 'cancelled',
+  end: 'ending',
+};
 
 const FAILED_TEXT: Record<QuestionCommand | 'submissions', string> = {
   approve: 'The question was not approved. Try again.',
@@ -209,6 +235,55 @@ export class HostBoardService implements OnDestroy {
     } finally {
       this.setBusy('submissions', false);
       void this.read();
+    }
+  }
+
+  /**
+   * Sends one show command (publish, start, cancel, delete, end). Returns
+   * true when the server took it. After a delete there is no show to read.
+   */
+  showCommand(command: ShowCommand): Promise<boolean> {
+    return this.runShow(command, async (code, requestID) => {
+      if (command === 'delete') {
+        const a = await this.source.deleteShow({ code, requestID });
+        return a.deleted === true;
+      }
+      const a = await this.source[command]({ code, requestID });
+      return a.state === SHOW_STATE_AFTER[command];
+    });
+  }
+
+  /** Planning: sets the planned start (RFC 3339). Does not publish. */
+  setDate(start: string): Promise<boolean> {
+    return this.runShow('setDate', async (code, requestID) => {
+      const a = await this.source.setDate({ code, requestID, start });
+      return a.state === SHOW_STATE_AFTER.setDate;
+    });
+  }
+
+  private async runShow(
+    command: ShowCommand | 'setDate',
+    send: (code: string, requestID: string) => Promise<boolean>,
+  ): Promise<boolean> {
+    const code = this.code;
+    if (!code || this.$busy().has('show')) return false;
+    this.setBusy('show', true);
+    this.$error.set(undefined);
+    let ok = false;
+    try {
+      ok = await send(code, newRequestID());
+      return ok;
+    } catch (err) {
+      this.$error.set({
+        id: 'show',
+        command: 'show',
+        text: commandErrorText(err, SHOW_FAILED_TEXT[command]),
+      });
+      return false;
+    } finally {
+      this.setBusy('show', false);
+      if (command === 'delete' && ok) this.close();
+      else void this.read();
     }
   }
 

@@ -5,8 +5,14 @@
 // - Roles (Appendix T): approve (T3), reject (T4) and hide (T4b) need a
 //   moderator or above; present, finish, pause and close (T5) need a host or
 //   organiser. The server checks again; the page only hides what would fail.
-// - After End (T7) every one of these commands is refused, so the page offers
-//   none of them once the public state is ending, ended or cancelled.
+// - Show states (owner, 2026-11-15): planning → scheduled → live → ended;
+//   cancelled only from scheduled; no way back from any state. Planning is a
+//   private preview with maybe no date yet (setting one does not publish):
+//   Set date, Publish (needs a date; payment is taken then), Delete.
+//   Scheduled: Start, Cancel (final). Live: End only. A scheduled show not
+//   started 24 h after its planned time is cancelled automatically.
+// - After End (T7) every question command but Hide is refused: Hide stays on
+//   an ended show's list. A cancelled show is read-only.
 // - T4b hides an approved, a presenting (on air) or a finished (answered)
 //   question; hiding the one on air takes it off air in the same step.
 // - Present while another question is on air finishes the current one and
@@ -25,6 +31,9 @@ import type { StaffRole, WaitingQuestion } from './host-source';
 
 /** Approved questions per show (Appendix A, Limits). */
 export const APPROVED_QUESTIONS_PER_SHOW = 5_000;
+
+/** A scheduled show not started this long after its planned time is cancelled automatically. */
+export const AUTO_CANCEL_AFTER_MS = 24 * 3600_000;
 
 /** How often the dashboard re-reads the staff board while open. */
 export const HOST_BOARD_POLL_MS = 5_000;
@@ -102,6 +111,48 @@ export function queueActions(
   return { approve: ok, reject: ok };
 }
 
+/** When a scheduled show with this planned start is cancelled automatically. */
+export function autoCancelAt(start: string | undefined): number | undefined {
+  const t = start === undefined ? NaN : Date.parse(start);
+  return Number.isNaN(t) ? undefined : t + AUTO_CANCEL_AFTER_MS;
+}
+
+/** The show's own commands (stubs in host-source.ts). */
+export type ShowCommand = 'publish' | 'start' | 'cancel' | 'delete' | 'end';
+
+export interface ShowActions {
+  /** Planning: give or change the date. Does not publish. */
+  readonly setDate: boolean;
+  /** Planning, with a date: → scheduled. Payment is taken then. */
+  readonly publish: boolean;
+  /** Scheduled: → live. */
+  readonly start: boolean;
+  /** Scheduled: → cancelled, final. */
+  readonly cancel: boolean;
+  /** Planning: removes the show. */
+  readonly delete: boolean;
+  /** Live: → ending → ended (T7). */
+  readonly end: boolean;
+}
+
+export function showActions(
+  ctx: DashboardContext,
+  hasDate: boolean,
+): ShowActions {
+  const ok =
+    permissionsOf(ctx.role).runShow && ctx.connected && !ctx.busy.has('show');
+  const planning = ok && ctx.state === 'planning';
+  const scheduled = ok && ctx.state === 'scheduled';
+  return {
+    setDate: planning,
+    publish: planning && hasDate,
+    start: scheduled,
+    cancel: scheduled,
+    delete: planning,
+    end: ok && ctx.state === 'live',
+  };
+}
+
 export interface ApprovedActions {
   /** Hide (T4b): moderator or above, on an approved, on-air or answered question. */
   readonly hide: boolean;
@@ -116,12 +167,19 @@ export function approvedActions(
   row: BoardRow,
 ): ApprovedActions {
   const perm = permissionsOf(ctx.role);
-  const ok = usable(ctx) && !ctx.busy.has(row.id);
+  const free = !ctx.busy.has(row.id);
+  const ok = usable(ctx) && free;
   const hidable = !row.status || row.status === 'p' || row.status === 'f';
+  // Hide stays on an ended show's list (owner, 2026-11-15); not on a cancelled one.
+  const hideOK =
+    free &&
+    ctx.connected &&
+    !!ctx.state &&
+    ctx.state !== 'cancelled';
   const present = perm.runShow && ok && !row.status;
   const otherOnAir = !!ctx.onAir && ctx.onAir !== row.id;
   return {
-    hide: perm.moderate && ok && hidable,
+    hide: perm.moderate && hideOK && hidable,
     present,
     ...(present && otherOnAir ? { presentFinishesCurrent: true as const } : {}),
   };
@@ -152,6 +210,7 @@ export function submissionsActions(ctx: DashboardContext): SubmissionsActions {
   const ok =
     permissionsOf(ctx.role).runShow &&
     usable(ctx) &&
+    ctx.state !== 'planning' &&
     !ctx.busy.has('submissions');
   return {
     pause: ok && ctx.submissions === 'open',

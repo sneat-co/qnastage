@@ -100,6 +100,9 @@
           />
         } @else {
           @switch ($state()) {
+            @case ('planning') {
+              <ion-badge color="medium">Planning · private</ion-badge>
+            }
             @case ('live') {
               <ion-badge color="danger">LIVE</ion-badge>
             }
@@ -116,6 +119,9 @@
               <ion-badge color="medium">Cancelled</ion-badge>
             }
           }
+          @if ($state() === 'planning' || $state() === 'scheduled') {
+            <span class="when">{{ $startText() }}</span>
+          }
           @switch ($submissions()) {
             @case ('open') {
               <ion-badge color="success">Questions open</ion-badge>
@@ -131,7 +137,74 @@
             >askstage.tv/{{ code() }}</a
           >
           <span class="grow"></span>
-          @if ($perm().runShow && !$over()) {
+          @if ($perm().runShow && $state() !== 'cancelled') {
+            <div class="strip-actions">
+              @switch ($state()) {
+                @case ('planning') {
+                  <ion-button
+                    size="small"
+                    fill="outline"
+                    [disabled]="!$show().setDate"
+                    (click)="askDate()"
+                  >
+                    <ion-icon name="calendar-outline" slot="start" />{{
+                      $hasDate() ? 'Change date' : 'Set date'
+                    }}
+                  </ion-button>
+                  <ion-button
+                    size="small"
+                    [disabled]="!$show().publish"
+                    (click)="confirmPublish()"
+                  >
+                    <ion-icon name="megaphone-outline" slot="start" />Publish
+                  </ion-button>
+                  <ion-button
+                    size="small"
+                    fill="clear"
+                    color="danger"
+                    [disabled]="!$show().delete"
+                    (click)="confirmDelete()"
+                  >
+                    Delete
+                  </ion-button>
+                }
+                @case ('scheduled') {
+                  <ion-button
+                    size="small"
+                    [disabled]="!$show().start"
+                    (click)="startShow()"
+                  >
+                    <ion-icon name="radio-outline" slot="start" />Start show
+                  </ion-button>
+                  <ion-button
+                    size="small"
+                    fill="clear"
+                    color="danger"
+                    [disabled]="!$show().cancel"
+                    (click)="confirmCancel()"
+                  >
+                    Cancel show
+                  </ion-button>
+                }
+                @case ('live') {
+                  <ion-button
+                    size="small"
+                    fill="outline"
+                    color="danger"
+                    [disabled]="!$show().end"
+                    (click)="confirmEnd()"
+                  >
+                    <ion-icon name="stop-circle-outline" slot="start" />End
+                    show
+                  </ion-button>
+                }
+              }
+              @if (staff.$busy().has('show')) {
+                <ion-spinner name="dots" />
+              }
+            </div>
+          }
+          @if ($perm().runShow && !$over() && $state() !== 'planning') {
             <div class="strip-actions">
               @if ($submissions() === 'paused') {
                 <ion-button
@@ -190,13 +263,43 @@
         <ion-item color="light" lines="none" class="notice">
           <ion-icon name="flag-outline" slot="start" />
           <ion-label class="ion-text-wrap">
-            {{
-              $state() === 'cancelled'
-                ? 'This show was cancelled.'
-                : 'This show has ended.'
-            }}
-            Questions can no longer be approved, put on air or changed.
+            @if ($state() === 'cancelled') {
+              This show was cancelled.
+            } @else {
+              This show has ended. Questions can no longer be approved or put
+              on air; you can still hide one.
+            }
           </ion-label>
+        </ion-item>
+      }
+      @if ($state() === 'planning') {
+        <ion-note class="hint"
+          >Only this show's hosts, organisers and moderators can see it.
+          Setting a date does not publish it.
+          @if ($perm().runShow) {
+            Publish needs a date; payment, or a show from your pack or
+            subscription, is taken when you publish.
+          }</ion-note
+        >
+      }
+      @if ($state() === 'scheduled') {
+        <ion-note class="hint"
+          >A show not started within 24 hours of its planned time is cancelled
+          automatically.</ion-note
+        >
+      }
+      @if (staff.$error()?.command === 'show') {
+        <ion-item color="danger" lines="none" class="notice">
+          <ion-label class="ion-text-wrap">{{
+            staff.$error()?.text
+          }}</ion-label>
+          <ion-button
+            slot="end"
+            fill="clear"
+            color="light"
+            (click)="staff.dismissError()"
+            >OK</ion-button
+          >
         </ion-item>
       }
       @if (staff.$error()?.command === 'submissions') {
