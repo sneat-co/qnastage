@@ -122,6 +122,21 @@ func TestStepTable(t *testing.T) {
 			_, err := e.f.RemoveOwnQuestion(ctx, Caller{UserID: "u_000"}, qreq(ids[0]))
 			return err
 		}, true, true},
+		{"T4b hide after End (the owner, 2026-11-15)", func(e *env) { approved(1)(e); e.endShow() }, func(e *env) error {
+			_, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0]))
+			return err
+		}, true, true},
+		{"T4b hide after the count", func(e *env) {
+			approved(1)(e)
+			e.endShow()
+			e.clock.t = e.clock.t.Add(countWait)
+			if _, err := e.f.CountUsage(ctx, testShow); err != nil {
+				e.t.Fatal(err)
+			}
+		}, func(e *env) error {
+			_, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0]))
+			return err
+		}, true, true},
 		{"T7 repeated", func(e *env) { approved(1)(e); e.endShow() }, func(e *env) error { _, err := e.f.EndShow(ctx, hostUser, testShow); return err }, false, false},
 		{"T6 live", approved(1), func(e *env) error { _, err := e.f.Live(ctx, testShow); return err }, false, false},
 		{"T6b list", approved(1), func(e *env) error { _, err := e.f.List(ctx, testShow, 0); return err }, false, false},

@@ -47,11 +47,20 @@ func getQuestion(ctx context.Context, tx dal.Getter, req QuestionRequest) (*dbo4
 	return q, rec, mustGet(ctx, tx, rec, ErrQuestionNotFound)
 }
 
-// getRunningControls reads C and refuses after End.
-func getRunningControls(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*dbo4askstage.ControlsDbo, record.Record, error) {
+// getControls reads C, before or after End.
+func getControls(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*dbo4askstage.ControlsDbo, record.Record, error) {
 	c := new(dbo4askstage.ControlsDbo)
 	rec := record.NewRecordWithData(dal4askstage.NewControlsKey(show), c)
 	if err := mustGet(ctx, tx, rec, ErrShowNotFound); err != nil {
+		return nil, nil, err
+	}
+	return c, rec, nil
+}
+
+// getRunningControls reads C and refuses after End.
+func getRunningControls(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*dbo4askstage.ControlsDbo, record.Record, error) {
+	c, rec, err := getControls(ctx, tx, show)
+	if err != nil {
 		return nil, nil, err
 	}
 	if c.Ended() {
@@ -272,8 +281,13 @@ func stripText(ctx context.Context, tx dal.ReadwriteTransaction, q string, o *db
 // The question record keeps its text for moderation. Hiding the question on
 // air takes it off air in the same transaction and the same single bump:
 // C.current and O.current and the stamp's current are cleared and C.rev goes
-// up. After End hide is refused (ErrShowEnded): hide after End is still to
-// ask (the sheet's item 10).
+// up. Hide also works after End, before and after the count (the owner,
+// 2026-11-15; the sheet's update is pending): it bumps and strips as during
+// the show, so the public page drops the text within the same bound, and it
+// changes nothing else: not the show record (its usage), not the stamp's
+// state or submissions, not the controls' closed submissions and voting. A
+// hidden question still counts as asked and approved, and its votes count,
+// so the count gives the same usage whether or not it was hidden.
 func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRequest) (*dbo4askstage.QuestionDbo, error) {
 	call, err := f.staffPreamble(ctx, caller, req, levelModerator)
 	if err != nil {
@@ -299,7 +313,7 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 		if err := call.admit("hide:" + req.QuestionID); err != nil {
 			return err
 		}
-		c, cRec, err := getRunningControls(ctx, tx, req.Show)
+		c, cRec, err := getControls(ctx, tx, req.Show) // also after End
 		if err != nil {
 			return err
 		}

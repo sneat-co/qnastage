@@ -87,6 +87,15 @@ func TestEveryStepPreservesFieldsItDoesNotKnow(t *testing.T) {
 			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
 			return err
 		}},
+		{"T4b hide on air after End", func(e *env) error {
+			e.goLive()
+			if _, err := e.f.EndShow(ctx, hostUser, testShow); err != nil {
+				return err
+			}
+			e.clock.tick()
+			_, err := e.f.HideQuestion(ctx, modUser, qreq(ids[1]))
+			return err
+		}},
 		{"T7 end, then the count", func(e *env) error {
 			e.goLive()
 			if _, err := e.f.EndShow(ctx, hostUser, testShow); err != nil {

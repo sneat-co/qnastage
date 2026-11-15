@@ -43,8 +43,21 @@ question is on air), `P(author)`, `O`, `page-{k}` if q is on a closed page. Writ
 - **if q is the question on air (`C.current` = q):** `C.current` = null and `C.rev` + 1, `O.current`
   = null, the stamp's `current` = null, all in the same transaction and the same single bump.
 
-4–5 reads; 3–4 writes plus the stamp, 4–5 when q is on air (the sheet's count). After End hide is
-still refused (`ErrShowEnded`): hide after End is the sheet's item 10, still to ask.
+4–5 reads; 3–4 writes plus the stamp, 4–5 when q is on air (the sheet's count).
+
+**Hide after End: owner answer 2026-11-15, sheet update pending.** The owner answered the sheet's
+item 10 with "A": "hiding stays possible after the show ended — host or moderator can hide any
+question from the ended show's public page; nothing else can change; the end-of-show numbers stay
+as counted". So T4b reads `C` without the End check (every other staff step still refuses after
+End) and works before and after the count, with the same strip, bump, `removedAt` and page markers
+as during the show, so the public page drops the text within the same bound. The question on air at
+End goes off air as above (`C.current`, `O.current`, the stamp's `current`). It writes nothing else:
+not the show record (`usage`, `state`, `endedAt`), not the stamp's `state` or `submissions`, not the
+controls' closed `submissions` and `voting`. A hidden question still counts as asked and approved
+and its votes still count (the count reads keys, `O.nextNumber` and the tallies), so hiding before
+the count, after it, or not at all gives the same `usage`, and a hide never restarts the count
+(tests: `TestHide_AfterEnd`, `TestHide_AfterEndLeavesTheCountAsIs`). No new write shape: the
+emulator scenario's hide on air covers it.
 
 T5 refuses `present` and `finish` of a hidden question (`ErrInvalidState`) and writes nothing; after
 hiding the one on air, nothing is on air, so a stale "finish" changes nothing.
@@ -109,6 +122,7 @@ the vote's 5 s copy and 10 s deadline. Sign-in is checked before the code is loo
 | T5 present over the one on air | `v` + 1 (once) | `v`, `at`, `current` = Y |
 | T5 reopen | `v` + 1 | `v`, `at`, `submissions` = open |
 | T4c withdraw a waiting question | none | none |
+| T4b hide after End, and after the count | `v` + 1, `removedAt` | `v`, `removedAt`, `at`; `state` stays |
 
 ## Tests (written first for each item)
 
@@ -128,7 +142,6 @@ the vote's 5 s copy and 10 s deadline. Sign-in is checked before the code is loo
    Example: a viewer submits "Is the replay free?", withdraws it, reloads the page, and sees one
    entry marked "rejected" with no text. Is that acceptable, or should the list say "withdrawn"
    (a new value in the person record and the question record, which needs your approval)?
-2. **Hide after End** (the sheet's item 10, unchanged): hide is still refused after End.
 
 ## Not verified
 

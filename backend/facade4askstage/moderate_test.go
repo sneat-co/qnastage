@@ -249,12 +249,12 @@ func TestHide_Refusals(t *testing.T) {
 	e.clock.tick()
 	_, err = e.f.HideQuestion(ctx, modUser, qreq(q)) // a rejected question was never public
 	wantErr(t, err, ErrInvalidState)
+	// A waiting question is still not hideable after End.
 	q2 := e.submitAs(viewer2, "r2", "Why not?")
-	e.approve(q2)
 	e.endShow()
 	e.clock.tick()
 	_, err = e.f.HideQuestion(ctx, modUser, qreq(q2))
-	wantErr(t, err, ErrShowEnded)
+	wantErr(t, err, ErrInvalidState)
 }
 
 // T4b extended (approved 2026-11-15): a moderator hides the question on
@@ -373,21 +373,106 @@ func TestHide_PresentingButNotOnAir(t *testing.T) {
 	}
 }
 
-// Hide after End is still refused, on air included: the owner's item 10.
-func TestHide_AfterEndStillRefused(t *testing.T) {
+// The owner, 2026-11-15 (sheet update pending): a host or moderator can
+// hide any question of an ended show, before or after the count. The hide
+// bumps and strips as during the show, so the public page drops the text
+// within the same bound; the one on air at End goes off air. Nothing else
+// changes: the show record, the stamp's state and submissions, and the
+// controls' closed submissions and voting stay as End and the count left
+// them.
+func TestHide_AfterEnd(t *testing.T) {
+	ctx := context.Background()
 	e := newEnv(t)
-	e.createShow()
-	ids := e.approvedQuestions(1)
-	if err := e.present(hostUser, ids[0]); err != nil {
-		t.Fatal(err)
-	}
-	e.endShow()
+	ids := e.countedShow() // ended; ids[0] on air at End, ids[2] approved
+	s, cBefore, oBefore := raw(t, e.db, dal4askstage.NewShowKey(testShow)), e.controls(), e.open()
 	e.clock.tick()
-	before := e.snapshot()
-	_, err := e.f.HideQuestion(context.Background(), modUser, qreq(ids[0]))
-	wantErr(t, err, ErrShowEnded)
-	if fmt.Sprint(e.snapshot()) != fmt.Sprint(before) {
-		t.Fatal("a refused hide wrote")
+	if _, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0])); err != nil {
+		t.Fatalf("hide on air after End: %v", err)
+	}
+	c, o, b := e.controls(), e.open(), e.stamp()
+	if o.V != oBefore.V+1 || o.RemovedAt != o.V || b.V != o.V || b.RemovedAt != o.V || o.StatusOf[ids[0]] != "h" || o.Current != nil || b.Current != nil {
+		t.Fatalf("open v %d removedAt %d statusOf %v current %v; stamp %+v", o.V, o.RemovedAt, o.StatusOf, o.Current, b)
+	}
+	if c.Current != nil || c.Rev != cBefore.Rev+1 || c.Submissions != "closed" || c.Voting != "closed" || c.EndedAt == nil || !c.EndedAt.Equal(*cBefore.EndedAt) {
+		t.Fatalf("controls %+v", c)
+	}
+	if b.State != dbo4askstage.StampEnding || b.Submissions != "closed" {
+		t.Fatalf("stamp %+v", b)
+	}
+	if raw(t, e.db, dal4askstage.NewShowKey(testShow)) != s {
+		t.Fatal("a hide after End changed the show record")
+	}
+	// Hiding by a host also works; other staff steps stay refused.
+	e.clock.tick()
+	if _, err := e.f.HideQuestion(ctx, hostUser, qreq(ids[2])); err != nil {
+		t.Fatalf("a host hiding after End: %v", err)
+	}
+	wantErr(t, e.present(hostUser, ids[2]), ErrShowEnded)
+	_, err := e.f.HideQuestion(ctx, viewer1, qreq(ids[2]))
+	wantErr(t, err, ErrForbidden)
+}
+
+// The owner, 2026-11-15: the end-of-show numbers stay as counted. A hidden
+// question still counts as asked and approved, and its votes still count,
+// so hiding before the count, hiding after it, and not hiding give the same
+// usage; a hide after the count does not touch usage or restart the count.
+func TestHide_AfterEndLeavesTheCountAsIs(t *testing.T) {
+	ctx := context.Background()
+	count := func(e *env) *dbo4askstage.ShowUsage {
+		e.t.Helper()
+		e.clock.t = e.clock.t.Add(countWait)
+		usage, err := e.f.CountUsage(ctx, testShow)
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		return usage
+	}
+	hideAll := func(e *env, ids []string) {
+		e.t.Helper()
+		for _, q := range []string{ids[0], ids[2]} {
+			e.clock.tick()
+			if _, err := e.f.HideQuestion(ctx, modUser, qreq(q)); err != nil {
+				e.t.Fatalf("hide %s: %v", q, err)
+			}
+		}
+	}
+	plain := newEnv(t)
+	plain.countedShow()
+	want := count(plain)
+
+	before := newEnv(t)
+	hideAll(before, before.countedShow())
+	if got := count(before); *got != *want {
+		t.Fatalf("hidden before the count: usage %+v, want %+v", got, want)
+	}
+	if b := before.stamp(); b.State != dbo4askstage.StampEnded {
+		t.Fatalf("stamp after the count = %+v", b)
+	}
+
+	after := newEnv(t)
+	ids := after.countedShow()
+	if got := count(after); *got != *want {
+		t.Fatalf("usage %+v, want %+v", got, want)
+	}
+	s, v := raw(t, after.db, dal4askstage.NewShowKey(testShow)), after.open().V
+	db := &scanDB{inner: after.db}
+	after.f = after.facade(db)
+	hideAll(after, ids)
+	if raw(t, after.db, dal4askstage.NewShowKey(testShow)) != s {
+		t.Fatal("a hide after the count changed the show record (usage)")
+	}
+	if o, b := after.open(), after.stamp(); o.V != v+2 || b.State != dbo4askstage.StampEnded || o.Current != nil || b.Current != nil {
+		t.Fatalf("open v %d -> %d; stamp %+v", v, o.V, b)
+	}
+	if live, err := after.f.Live(ctx, testShow); err != nil || live.State != "ended" {
+		t.Fatalf("live after the hides = %+v, %v", live, err)
+	}
+	after.f.counts.wg.Wait()
+	if db.queries.Load() != 0 {
+		t.Fatalf("the hides or the next build restarted the count: %d scan queries", db.queries.Load())
+	}
+	if got, err := after.f.CountUsage(ctx, testShow); err != nil || *got != *want {
+		t.Fatalf("the count after the hides = %+v, %v; want %+v", got, err, want)
 	}
 }
 
@@ -633,6 +718,17 @@ func TestModeration_EveryStorageFault(t *testing.T) {
 		return err
 	})
 	everyFault(t, pending, func(e *env, f *Facade) error { _, err := f.RemoveOwnQuestion(ctx, viewer1, qreq(last())); return err })
+	// Hide after End (the owner, 2026-11-15): on air at End, and after the count.
+	ended := func(e *env) { ids = e.countedShow() }
+	everyFault(t, ended, func(e *env, f *Facade) error { _, err := f.HideQuestion(ctx, modUser, qreq(ids[0])); return err })
+	counted := func(e *env) {
+		ids = e.countedShow()
+		e.clock.t = e.clock.t.Add(countWait)
+		if _, err := e.f.CountUsage(ctx, testShow); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	everyFault(t, counted, func(e *env, f *Facade) error { _, err := f.HideQuestion(ctx, modUser, qreq(ids[2])); return err })
 	onAir := func(e *env) {
 		approved(1)(e)
 		if err := e.present(hostUser, ids[0]); err != nil {
