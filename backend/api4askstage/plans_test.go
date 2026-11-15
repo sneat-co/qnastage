@@ -327,3 +327,19 @@ func TestCreateShow_ARepeatWithRefusableContentReturnsTheFirstShow(t *testing.T)
 		t.Fatalf("a new show without a title: %d %s", w.Code, w.Body)
 	}
 }
+
+// A repeat within the same second is a retry, not a second action: it
+// answers 200 with the first show, not 429.
+func TestCreateShow_ARepeatWithinTheSecondIsNotLimited(t *testing.T) {
+	e := newEnv(t)
+	id, _ := e.plan(uidOwner, "rq-repeat-second-0001")
+	e.noTick = true
+	w := e.do(http.MethodPost, PathCreateShow, uidOwner, createBody("rq-repeat-second-0001"))
+	if w.Code != http.StatusOK || field(t, w, "id") != id {
+		t.Fatalf("a repeat within the second: %d %s", w.Code, w.Body)
+	}
+	// A new request within the same second is a second action.
+	if w := e.do(http.MethodPost, PathCreateShow, uidOwner, createBody("rq-repeat-second-0002")); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("a new create within the second: %d %s", w.Code, w.Body)
+	}
+}

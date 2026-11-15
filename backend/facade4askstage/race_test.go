@@ -10,6 +10,7 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
@@ -146,5 +147,78 @@ func TestCreateShow_TwoCompeteForTheFiftiethOfTheDay(t *testing.T) {
 	}
 	if n := d.attempts.Load(); n < 3 {
 		t.Fatalf("attempts = %d: the two creates did not compete (no retry)", n)
+	}
+}
+
+// countingDB counts the records its read-write transactions' queries return.
+type countingDB struct {
+	inner   dal.TransactionCoordinator
+	records int
+}
+
+func (d *countingDB) RunReadwriteTransaction(ctx context.Context, f dal.RWTxWorker, options ...dal.TransactionOption) error {
+	return d.inner.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return f(ctx, countingTx{ReadwriteTransaction: tx, d: d})
+	}, options...)
+}
+
+func (d *countingDB) RunReadonlyTransaction(ctx context.Context, f dal.ROTxWorker, options ...dal.TransactionOption) error {
+	return d.inner.RunReadonlyTransaction(ctx, f, options...)
+}
+
+type countingTx struct {
+	dal.ReadwriteTransaction
+	d *countingDB
+}
+
+func (tx countingTx) ExecuteQueryToRecordsReader(ctx context.Context, query dal.Query) (dal.RecordsReader, error) {
+	r, err := tx.ReadwriteTransaction.ExecuteQueryToRecordsReader(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return countingReader{RecordsReader: r, d: tx.d}, nil
+}
+
+type countingReader struct {
+	dal.RecordsReader
+	d *countingDB
+}
+
+func (r countingReader) Next() (record.Record, error) {
+	rec, err := r.RecordsReader.Next()
+	if err == nil {
+		r.d.records++
+	}
+	return rec, err
+}
+
+// T0's count of shows not started reads at most 20 records in all: the
+// second query asks only for what the first left (20 - n), however many
+// scheduled shows the Space holds.
+func TestCreateShow_TheNotStartedCountReadsAtMost20(t *testing.T) {
+	ctx := context.Background()
+	e := planEnv(t)
+	for n := range 5 {
+		e.plan(rid(n))
+	}
+	// 20 scheduled shows, written directly (no create could pass 20).
+	if err := e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		for n := range 20 {
+			ref := dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: ShowIDFor(testShow.SpaceID, "u_seed", rid(100+n))}
+			s := &dbo4askstage.ShowDbo{Kind: dbo4askstage.ShowKind, State: dbo4askstage.ShowStateScheduled, CreatedAt: e.clock.t}
+			if err := tx.Insert(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(ref), s)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d := &countingDB{inner: e.db}
+	e.clock.tick()
+	_, _, err := newFacade(d, Options{Now: e.clock.now, SpaceRoles: defaultSpaceRoles()}).CreateShow(ctx, organiser, createReq(rid(50)))
+	wantErr(t, err, ErrNotStartedLimit)
+	if d.records != const4askstage.ShowsNotStarted {
+		t.Fatalf("the count read %d records, want %d (5 planning, then 15 scheduled)", d.records, const4askstage.ShowsNotStarted)
 	}
 }
