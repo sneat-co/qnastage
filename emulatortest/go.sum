@@ -56,8 +56,7 @@ github.com/planetscale/vtprotobuf v0.6.1-0.20240319094008-0393e58bdf10 h1:GFCKgm
 github.com/planetscale/vtprotobuf v0.6.1-0.20240319094008-0393e58bdf10/go.mod h1:t/avpk3KcrXxUnYOhZhMXJlSEyie6gQbtLq5NM3loB8=
 github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0 h1:4mMCFWqu8Ettkb4FfUMfouHr/dPM3jaE+Gmrf/1q2MQ=
 github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0/go.mod h1:yE5S8JhFE5tx2iu29TiVUfeni1ZL8bNNEsHhilfENK8=
-github.com/sneat-co/sneat-go-core v0.78.1 h1:wuElx3CopJM5xzdYWk9oDI8QlaPAnad+JoQ5baYqPQw=
-github.com/sneat-co/sneat-go-core v0.78.1/go.mod h1:jmA8mkOj7sVWUOi4io5g25peuf7YEtWeMubaRPqdZ6M=
+github.com/sneat-co/sneat-go-core v0.79.0 h1:6q8S3mu8S+FXD29ukYiFxPfMIWvbbrAPHxFWZWpQpz0=
 github.com/sneat-co/sneat-go-core v0.79.0/go.mod h1:jmA8mkOj7sVWUOi4io5g25peuf7YEtWeMubaRPqdZ6M=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
