@@ -22,6 +22,8 @@ Google Analytics 4 is off until `analytics.json` has a `ga4MeasurementId` (empty
 
 `sitemap.xml` lists URLs only; `pnpm build` adds each `<lastmod>` from `git log -1 --format=%cs` of that page's `public/.../index.html`. It needs full git history: a shallow clone fails the build (both workflows check out with `fetch-depth: 0`), and a page not yet committed gets no `<lastmod>`. A new page needs a one-line `<url><loc>…</loc></url>` entry.
 
+The How it works page loads `assets/flow-demo.js` for its flow demo (one question from asking to on air, on the viewer's page and the host's queue). It steps only while on screen, has a Pause/Play button, and does not play by itself under `prefers-reduced-motion`; its states are `data-on="<steps>"` attributes shown by the `data-step` of `.flow`. It is an illustration and sends nothing.
+
 The hero art ships as `hero.webp` (1200×800) and `hero-768.webp` (768×512, for phones), chosen by `srcset`/`sizes` on each `<source>`. Both are exactly 3:2, so the `object-fit: cover` crop is the same whichever loads; a new size must keep 3:2.
 
 `public/_headers` sends HSTS (`max-age=31536000`, no `includeSubDomains`, no `preload`) on every path, and `X-Robots-Tag: noindex` only on the `workers.dev` host (a host-placeholder rule), so only askstage.tv is indexed.
