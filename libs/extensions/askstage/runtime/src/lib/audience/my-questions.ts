@@ -55,9 +55,11 @@ export interface HeldMyQuestions {
 
 /**
  * `withdrawnHere`: questions this page withdrew. The server answers a waiting
- * one `withdrawn` (#15), but one withdrawn before #15 reads `rejected`, and
- * one withdrawn after approval keeps its status: the page knows better for
- * its own, and labels them by what the author did.
+ * one `withdrawn` (#15); one withdrawn after approval keeps its approved,
+ * presenting or finished status with the text erased, so the page labels
+ * those "Removed at your request". A stored `rejected` ALWAYS means a
+ * moderator declined it (VM ruling 2026-11-15: nothing is live, so there are
+ * no pre-#15 records) and reads as declined, never "Withdrawn".
  */
 export function myQuestionRows(
   held: HeldMyQuestions | undefined,
@@ -70,12 +72,10 @@ export function myQuestionRows(
     const mine = withdrawnHere.has(q.id);
     const label = !mine
       ? (LABELS[q.status] ?? 'Sent')
-      : q.status === 'pending' ||
-          q.status === 'rejected' ||
-          q.status === 'withdrawn'
+      : q.status === 'pending' || q.status === 'withdrawn'
         ? LABELS.withdrawn
-        : q.status === 'hidden'
-          ? LABELS.hidden
+        : q.status === 'rejected' || q.status === 'hidden'
+          ? LABELS[q.status]
           : REMOVED_LABEL;
     return {
       id: q.id,
