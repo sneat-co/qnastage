@@ -9,6 +9,17 @@ export function utf8Bytes(s: string): number {
   return new TextEncoder().encode(s).length;
 }
 
+/**
+ * What is left of a field, in bytes as the server counts them, shown to
+ * people as characters (review finding 5): "12 characters left". Emoji and
+ * accented letters use up more than one.
+ */
+export function leftText(value: string, maxBytes: number): string {
+  const left = maxBytes - utf8Bytes(value.trim());
+  if (left < 0) return `${-left} character${left === -1 ? '' : 's'} too many`;
+  return `${left} character${left === 1 ? '' : 's'} left`;
+}
+
 export interface PlanDraft {
   readonly title: string;
   readonly description: string;
@@ -20,11 +31,9 @@ export function planProblems(d: PlanDraft): string[] {
   const title = d.title.trim();
   if (!title) problems.push('Give the show a title.');
   else if (utf8Bytes(title) > TITLE_MAX_BYTES)
-    problems.push(`The title is too long (at most ${TITLE_MAX_BYTES} bytes).`);
+    problems.push('The title is too long. Shorten it a little.');
   if (utf8Bytes(d.description.trim()) > AGENDA_MAX_BYTES)
-    problems.push(
-      `The agenda is too long (at most ${AGENDA_MAX_BYTES} bytes).`,
-    );
+    problems.push('The agenda is too long. Shorten it a little.');
   return problems;
 }
 

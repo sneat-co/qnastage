@@ -136,6 +136,9 @@ export function provideDemoPlanning(mode = ''): Provider[] {
       provide: ASKSTAGE_PLANNER,
       useValue: {
         signedIn: of(true),
+        userID: of('demo-planner'),
+        account: of('ready'),
+        retry: () => undefined,
         spaces,
         memberSpaces: of(mode === 'member' ? 1 : 0),
         displayName: of('Demo Organiser'),

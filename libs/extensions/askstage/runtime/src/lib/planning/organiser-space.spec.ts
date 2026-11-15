@@ -10,7 +10,9 @@ import {
   ORGANISER_SPACE_REQUEST_ID,
   ORGANISER_SPACE_TITLE_KEY,
   ORGANISER_SPACE_WAIT_MS,
+  isReplayWithOtherTitle,
   OrganiserSpace,
+  REPLAY_WITH_OTHER_TITLE,
   OrganiserSpaceError,
   silentSpace,
 } from './organiser-space';
@@ -25,6 +27,7 @@ import {
   FakeSpaceServer,
   memoryStore,
   NO_ANSWER,
+  replayWithOtherTitle,
 } from './planning-fakes.testing';
 
 /** One browser tab: its own planner view of the user record and its own sessionStorage. */
@@ -64,7 +67,9 @@ describe('OrganiserSpace: the creator ends up as owner', () => {
       id: 'grp_askstage-organiser-space',
       title: 'Ada Organiser',
     });
-    expect(store.data[ORGANISER_SPACE_TITLE_KEY]).toBe('Ada Organiser');
+    expect(store.data[`${ORGANISER_SPACE_TITLE_KEY}.uid-a`]).toBe(
+      'Ada Organiser',
+    );
   });
 
   it('uses the new Space only once the user record lists it with an owner or admin role', async () => {
@@ -161,11 +166,106 @@ describe('OrganiserSpace: never a second Space', () => {
     expect(server.spaces.size).toBe(1);
   });
 
-  it('treats only a 400 as "already exists"', async () => {
+  it('treats only the replay-with-another-title 400 as "already exists"; any other 400 fails at once', async () => {
+    vi.useFakeTimers();
+    for (const err of [
+      new HttpErrorResponse({ status: 403 }),
+      new HttpErrorResponse({
+        status: 400,
+        error: { error: { message: 'bad request: title is required' } },
+      }),
+      new HttpErrorResponse({ status: 400, error: null }),
+    ]) {
+      const server = new FakeSpaceServer();
+      server.failNext = err;
+      const { organiser } = tab(server);
+      // No wait for the user record: the refusal comes back at once.
+      await expect(organiser.ensure()).rejects.toBe(err);
+    }
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("recognises spaceus' replay 400 by its words only", () => {
+    expect(isReplayWithOtherTitle(replayWithOtherTitle('r'))).toBe(true);
+    expect(
+      isReplayWithOtherTitle(
+        new HttpErrorResponse({
+          status: 400,
+          error: `requestID "r" ${REPLAY_WITH_OTHER_TITLE}`,
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      isReplayWithOtherTitle(
+        new HttpErrorResponse({ status: 409, error: REPLAY_WITH_OTHER_TITLE }),
+      ),
+    ).toBe(false);
+    expect(isReplayWithOtherTitle(new Error(REPLAY_WITH_OTHER_TITLE))).toBe(
+      false,
+    );
+  });
+});
+
+describe('OrganiserSpace: another user in the same tab (review finding 1)', () => {
+  it("A plans, signs out, B signs in: B's create_space carries B's name, and A's title is gone", async () => {
     const server = new FakeSpaceServer();
-    server.failNext = new HttpErrorResponse({ status: 403 });
-    const { organiser } = tab(server);
-    await expect(organiser.ensure()).rejects.toBeInstanceOf(HttpErrorResponse);
+    const planner = fakePlanner([], true, 0, 'Ada Organiser', 'uid-a');
+    const { organiser, store } = tab(server, planner);
+    await organiser.ensure();
+    expect(store.data['askstage.organiserSpaceTitle.uid-a']).toBe(
+      'Ada Organiser',
+    );
+    // A signs out: the tab forgets A's title.
+    planner.userID.next(undefined);
+    planner.spaces.next([]);
+    expect(store.data['askstage.organiserSpaceTitle.uid-a']).toBeUndefined();
+    // B signs in, in the same tab, with no Space yet.
+    planner.displayName.next('Bea Booker');
+    planner.userID.next('uid-b');
+    server.spaces.clear(); // B's request ID maps to B's own Space on the server
+    await organiser.ensure();
+    expect(server.calls.map((c) => c.title)).toEqual([
+      'Ada Organiser',
+      'Bea Booker',
+    ]);
+    expect(store.data['askstage.organiserSpaceTitle.uid-b']).toBe('Bea Booker');
+  });
+
+  it("even with A's title still stored, B never sends it (titles are kept per user)", async () => {
+    const server = new FakeSpaceServer();
+    const store = memoryStore({
+      'askstage.organiserSpaceTitle.uid-a': 'Ada Organiser',
+    });
+    const { organiser } = tab(
+      server,
+      fakePlanner([], true, 0, 'Bea Booker', 'uid-b'),
+      store,
+    );
+    await organiser.ensure();
+    expect(server.calls[0].title).toBe('Bea Booker');
+  });
+
+  it('refuses while signed out', async () => {
+    const server = new FakeSpaceServer();
+    const planner = fakePlanner([]);
+    planner.userID.next(undefined);
+    const { organiser } = tab(server, planner);
+    await expect(organiser.ensure()).rejects.toBeInstanceOf(
+      OrganiserSpaceError,
+    );
+    expect(server.calls).toEqual([]);
+  });
+});
+
+describe('OrganiserSpace: only on a user record that was read (review finding 2)', () => {
+  it('a failed user-record read never creates a Space', async () => {
+    const server = new FakeSpaceServer();
+    const planner = fakePlanner('pending');
+    const { organiser } = tab(server, planner);
+    const p = organiser.ensure();
+    planner.account.next('failed');
+    await expect(p).rejects.toBeInstanceOf(OrganiserSpaceError);
+    expect(server.calls).toEqual([]);
   });
 });
 
@@ -183,9 +283,10 @@ describe('OrganiserSpace: never for an invited member', () => {
 describe('helpers', () => {
   it('counts member-only Spaces and finds the organiser name', () => {
     const spaces = {
-      a: { title: 'A', roles: ['owner'] },
-      b: { title: 'B', roles: ['member', 'contributor'] },
-      c: { title: 'C' },
+      a: { title: 'A', type: 'group', roles: ['owner'] },
+      b: { title: 'B', type: 'group', roles: ['member', 'contributor'] },
+      c: { title: 'C', type: 'group' },
+      f: { title: 'F', type: 'family', roles: ['member'] },
     };
     expect(planningSpaces(spaces).map((s) => s.id)).toEqual(['a']);
     expect(memberOnlySpaces(spaces)).toBe(2);

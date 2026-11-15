@@ -30,7 +30,12 @@ import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { IonTextarea } from '@ionic/angular/ion-textarea';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
-import { AGENDA_MAX_BYTES, planProblems, TITLE_MAX_BYTES } from './plan-form';
+import {
+  AGENDA_MAX_BYTES,
+  leftText,
+  planProblems,
+  TITLE_MAX_BYTES,
+} from './plan-form';
 import {
   ASKSTAGE_PLANNING_API,
   type EditShowBody,
@@ -134,6 +139,7 @@ type PageState =
                   <ion-input
                     data-test="title"
                     label="Title"
+                    [helperText]="$titleLeft()"
                     labelPlacement="stacked"
                     [value]="$title()"
                     [disabled]="$sending()"
@@ -144,6 +150,7 @@ type PageState =
                   <ion-textarea
                     data-test="agenda"
                     label="Agenda"
+                    [helperText]="$agendaLeft()"
                     labelPlacement="stacked"
                     [autoGrow]="true"
                     [rows]="3"
@@ -151,12 +158,6 @@ type PageState =
                     [disabled]="$sending()"
                     (ionInput)="$agenda.set($any($event).detail.value ?? '')"
                   />
-                </ion-item>
-                <ion-item lines="none">
-                  <ion-note class="hint"
-                    >Title up to {{ titleMax }} bytes, agenda up to
-                    {{ agendaMax }}.</ion-note
-                  >
                 </ion-item>
               </ion-list>
             </ion-card>
@@ -213,14 +214,18 @@ export class EditShowPageComponent {
 
   readonly code = input.required<string>();
 
-  protected readonly titleMax = TITLE_MAX_BYTES;
-  protected readonly agendaMax = AGENDA_MAX_BYTES;
   protected readonly $state = signal<PageState>({ kind: 'loading' });
   protected readonly $title = signal('');
   protected readonly $agenda = signal('');
   protected readonly $sending = signal(false);
   protected readonly $error = signal<string | undefined>(undefined);
   private readonly $tried = signal(false);
+  protected readonly $titleLeft = computed(() =>
+    leftText(this.$title(), TITLE_MAX_BYTES),
+  );
+  protected readonly $agendaLeft = computed(() =>
+    leftText(this.$agenda(), AGENDA_MAX_BYTES),
+  );
   protected readonly $shownProblems = computed(() =>
     this.$tried()
       ? planProblems({ title: this.$title(), description: this.$agenda() })

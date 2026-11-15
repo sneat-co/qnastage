@@ -23,7 +23,8 @@
 // No new storage, route or field.
 
 import { HttpErrorResponse } from '@angular/common/http';
-import { inject, Injectable, InjectionToken } from '@angular/core';
+import { DestroyRef, inject, Injectable, InjectionToken } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SneatApiService } from '@sneat/api';
 import { filter, firstValueFrom, map, timeout } from 'rxjs';
 import { ASKSTAGE_PLANNER, type PlanningSpace } from './planner';
@@ -34,8 +35,34 @@ export const ORGANISER_SPACE_REQUEST_ID = 'askstage-organiser-space';
 /** The title when the user record has no name. */
 export const ORGANISER_SPACE_FALLBACK_TITLE = 'My shows';
 
-/** The tab's memory of the title it sent, for an identical replay. */
+/**
+ * The tab's memory of the title it sent, for an identical replay. Kept per
+ * user (`<key>.<uid>`) and dropped when that user signs out, so another user
+ * in the same tab never sends it (review finding 1).
+ */
 export const ORGANISER_SPACE_TITLE_KEY = 'askstage.organiserSpaceTitle';
+
+export function organiserTitleKey(uid: string): string {
+  return `${ORGANISER_SPACE_TITLE_KEY}.${uid}`;
+}
+
+/**
+ * The words of spaceus' 400 for a request ID replayed with another title
+ * (facade4spaceus validateIdempotentSpaceReplay). spaceus sends no machine
+ * code for it, only this message; every other 400 is a real refusal.
+ */
+export const REPLAY_WITH_OTHER_TITLE =
+  'was already used for a different space creation request';
+
+/** True for the create_space 400 that means "your Space exists, with another title". */
+export function isReplayWithOtherTitle(err: unknown): boolean {
+  if (!(err instanceof HttpErrorResponse) || err.status !== 400) return false;
+  const body = err.error as { error?: { message?: unknown } } | string | null;
+  const message = typeof body === 'string' ? body : body?.error?.message;
+  return (
+    typeof message === 'string' && message.includes(REPLAY_WITH_OTHER_TITLE)
+  );
+}
 
 /** How long to wait for the user record to list the new Space as owned. */
 export const ORGANISER_SPACE_WAIT_MS = 15_000;
@@ -75,6 +102,7 @@ export const ASKSTAGE_SPACE_CREATOR = new InjectionToken<SpaceCreator>(
 export interface TabStore {
   get(key: string): string | undefined;
   set(key: string, value: string): void;
+  remove(key: string): void;
 }
 
 function webStore(which: 'sessionStorage' | 'localStorage'): TabStore {
@@ -91,6 +119,13 @@ function webStore(which: 'sessionStorage' | 'localStorage'): TabStore {
         globalThis[which]?.setItem(key, value);
       } catch {
         // A private window: the replay falls back to the 400 path.
+      }
+    },
+    remove: (key) => {
+      try {
+        globalThis[which]?.removeItem(key);
+      } catch {
+        // Nothing stored.
       }
     },
   };
@@ -132,6 +167,18 @@ export class OrganiserSpace {
   private readonly tab = inject(ASKSTAGE_TAB_STORE);
   private inFlight?: Promise<PlanningSpace>;
 
+  constructor() {
+    // Sign-out or another user: forget the previous user's title.
+    let previous: string | undefined;
+    this.planner.userID
+      .pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe((uid) => {
+        if (previous && previous !== uid)
+          this.tab.remove(organiserTitleKey(previous));
+        previous = uid;
+      });
+  }
+
   /**
    * The Space a first plan goes into: one the user owns or administers, made
    * now if there is none. Concurrent calls (a double click) share one run.
@@ -150,6 +197,14 @@ export class OrganiserSpace {
   }
 
   private async run(): Promise<PlanningSpace> {
+    // Only on a user record that was read: a failed or missing one could hide
+    // an invited member's group (review finding 2).
+    const account = await firstValueFrom(
+      this.planner.account.pipe(filter((a) => a !== 'loading')),
+    );
+    if (account !== 'ready') throw new OrganiserSpaceError('account not read');
+    const uid = await firstValueFrom(this.planner.userID);
+    if (!uid) throw new OrganiserSpaceError('signed out');
     const owned = await this.ownedNow();
     if (owned.length) return owned[0];
     if (
@@ -161,11 +216,12 @@ export class OrganiserSpace {
       // An invited member: never made a Space of their own here.
       throw new OrganiserSpaceError('member only');
 
+    const key = organiserTitleKey(uid);
     const title =
-      this.tab.get(ORGANISER_SPACE_TITLE_KEY) ??
+      this.tab.get(key) ??
       (await firstValueFrom(this.planner.displayName)) ??
       ORGANISER_SPACE_FALLBACK_TITLE;
-    this.tab.set(ORGANISER_SPACE_TITLE_KEY, title);
+    this.tab.set(key, title);
 
     let createdID: string | undefined;
     try {
@@ -176,8 +232,8 @@ export class OrganiserSpace {
         requestID: ORGANISER_SPACE_REQUEST_ID,
       });
     } catch (err) {
-      // 400 on a replay with another title: the Space exists already.
-      if (!(err instanceof HttpErrorResponse && err.status === 400)) throw err;
+      // Only the replay-with-another-title 400 means the Space exists already.
+      if (!isReplayWithOtherTitle(err)) throw err;
     }
 
     // Use it only once the user record lists it with an owner or admin role.

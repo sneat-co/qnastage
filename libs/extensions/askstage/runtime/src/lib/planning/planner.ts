@@ -7,6 +7,13 @@
 //
 // AskStage never says "Space" (owner, 2026-11-15 13:49Z): an organiser with
 // none gets one made on their first "Plan a show" (organiser-space.ts).
+//
+// Only GROUP Spaces count (owner-default ruling on review finding 3,
+// reversible): plans go into a group the user owns or administers; family
+// and personal Spaces are ignored, so a user who has only those (or is only a
+// family member) gets the organiser group made the normal way. "Ask your
+// team's owner" is only for a member of a group without owner or admin
+// rights there.
 
 import { inject, InjectionToken } from '@angular/core';
 import { SneatAuthStateService, SneatUserService } from '@sneat/auth-core';
@@ -17,14 +24,26 @@ export interface PlanningSpace {
   readonly title: string;
 }
 
+/**
+ * The user record as planning needs it: `ready` only when it was read
+ * (`userRecordStatus === 'ready'` with a record); `failed` when the read
+ * failed or found no record. Nothing is ever created unless `ready`.
+ */
+export type AccountState = 'loading' | 'ready' | 'failed';
+
 export interface Planner {
   /** `undefined` while sign-in is still being decided. */
   readonly signedIn: Observable<boolean | undefined>;
-  /** Spaces where the user is an owner or admin. `undefined` while the user record loads. */
+  /** The signed-in user's ID: tab memory is kept per user. */
+  readonly userID: Observable<string | undefined>;
+  readonly account: Observable<AccountState>;
+  /** Reads the user record again after `failed`. */
+  retry(): void;
+  /** Group Spaces where the user is an owner or admin. `undefined` unless the account is `ready`. */
   readonly spaces: Observable<readonly PlanningSpace[] | undefined>;
   /**
-   * How many Spaces the user belongs to WITHOUT an owner or admin role, e.g.
-   * a team they were invited to. `undefined` while the user record loads.
+   * How many GROUP Spaces the user belongs to without an owner or admin role
+   * (a team they were invited to). `undefined` unless the account is `ready`.
    */
   readonly memberSpaces: Observable<number | undefined>;
   /** The name a new organiser Space is given (never shown in AskStage). */
@@ -36,27 +55,33 @@ export const PLANNING_ROLES: readonly string[] = ['owner', 'admin'];
 
 interface SpaceBrief {
   readonly title?: string;
+  readonly type?: string;
   readonly roles?: readonly string[];
 }
 
+/** The only Space type AskStage plans in (see the header). */
+export const PLANNING_SPACE_TYPE = 'group';
+
+const isGroup = (b: SpaceBrief | undefined) => b?.type === PLANNING_SPACE_TYPE;
 const plans = (b: SpaceBrief | undefined) =>
   !!b?.roles?.some((r) => PLANNING_ROLES.includes(r));
 
-/** The Spaces whose brief carries an owner or admin role, by title. */
+/** The group Spaces whose brief carries an owner or admin role, by title. */
 export function planningSpaces(
   spaces: Readonly<Record<string, SpaceBrief>> | undefined,
 ): PlanningSpace[] {
   return Object.entries(spaces ?? {})
-    .filter(([, b]) => plans(b))
+    .filter(([, b]) => isGroup(b) && plans(b))
     .map(([id, b]) => ({ id, title: b.title || id }))
     .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }
 
-/** How many Spaces the user is in without an owner or admin role. */
+/** How many group Spaces the user is in without an owner or admin role. */
 export function memberOnlySpaces(
   spaces: Readonly<Record<string, SpaceBrief>> | undefined,
 ): number {
-  return Object.values(spaces ?? {}).filter((b) => !plans(b)).length;
+  return Object.values(spaces ?? {}).filter((b) => isGroup(b) && !plans(b))
+    .length;
 }
 
 interface UserRecordLike {
@@ -65,7 +90,7 @@ interface UserRecordLike {
   readonly spaces?: Readonly<Record<string, SpaceBrief>>;
 }
 
-/** The organiser's name for a new Space: display name, else first name. */
+/** The organiser's name for a new Space: display name, else full or first name. */
 export function organiserName(
   record: UserRecordLike | null | undefined,
 ): string | undefined {
@@ -76,6 +101,19 @@ export function organiserName(
   return n || undefined;
 }
 
+interface UserStateLike {
+  readonly record?: UserRecordLike | null;
+  readonly userRecordStatus?: 'loading' | 'ready' | 'failed';
+}
+
+/** The account state of one user-state emission (review finding 2). */
+export function accountState(s: UserStateLike): AccountState {
+  if (s.userRecordStatus === 'ready' && s.record) return 'ready';
+  if (s.userRecordStatus === 'failed') return 'failed';
+  if (s.record === null && s.userRecordStatus !== 'loading') return 'failed';
+  return 'loading';
+}
+
 export const ASKSTAGE_PLANNER = new InjectionToken<Planner>(
   'ASKSTAGE_PLANNER',
   {
@@ -83,17 +121,13 @@ export const ASKSTAGE_PLANNER = new InjectionToken<Planner>(
     factory: () => {
       const auth = inject(SneatAuthStateService);
       const user = inject(SneatUserService);
-      const settled = <T>(
-        read: (r: UserRecordLike | undefined) => T,
-        none: T,
-      ) =>
-        user.userState.pipe(
+      const state = user.userState as Observable<UserStateLike>;
+      const whenReady = <T>(read: (r: UserRecordLike) => T) =>
+        state.pipe(
           map((s) =>
-            s.record
-              ? read(s.record as UserRecordLike)
-              : s.record === null || s.userRecordStatus === 'failed'
-                ? none
-                : undefined,
+            accountState(s) === 'ready' && s.record
+              ? read(s.record)
+              : undefined,
           ),
         );
       return {
@@ -102,11 +136,12 @@ export const ASKSTAGE_PLANNER = new InjectionToken<Planner>(
             s === 'authenticating' ? undefined : s === 'authenticated',
           ),
         ),
-        spaces: settled((r) => planningSpaces(r?.spaces), []),
-        memberSpaces: settled((r) => memberOnlySpaces(r?.spaces), 0),
-        displayName: user.userState.pipe(
-          map((s) => organiserName(s.record as UserRecordLike | undefined)),
-        ),
+        userID: auth.authUser.pipe(map((u) => u?.uid ?? undefined)),
+        account: state.pipe(map(accountState)),
+        retry: () => user.retryUserRecordInitialization(),
+        spaces: whenReady((r) => planningSpaces(r.spaces)),
+        memberSpaces: whenReady((r) => memberOnlySpaces(r.spaces)),
+        displayName: state.pipe(map((s) => organiserName(s.record))),
       };
     },
   },

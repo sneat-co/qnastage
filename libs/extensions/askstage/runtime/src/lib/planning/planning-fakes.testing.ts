@@ -10,7 +10,7 @@ import type {
   SpaceCreator,
   TabStore,
 } from './organiser-space';
-import type { PlanningSpace } from './planner';
+import type { AccountState, PlanningSpace } from './planner';
 import type {
   CreateShowBody,
   EditShowBody,
@@ -172,8 +172,16 @@ export function fakePlanner(
   memberSpaces = 0,
   /** `null`: the user record has no name. */
   displayName: string | null = 'Ada Organiser',
+  uid = 'uid-a',
 ) {
+  const retries: number[] = [];
   return {
+    retries,
+    retry: () => retries.push(1),
+    userID: new BehaviorSubject<string | undefined>(uid),
+    account: new BehaviorSubject<AccountState>(
+      spaces === 'pending' ? 'loading' : 'ready',
+    ),
     signedIn: new BehaviorSubject<boolean | undefined>(
       signedIn === 'pending' ? undefined : signedIn,
     ),
@@ -183,7 +191,9 @@ export function fakePlanner(
     memberSpaces: new BehaviorSubject<number | undefined>(
       spaces === 'pending' ? undefined : memberSpaces,
     ),
-    displayName: new BehaviorSubject<string | undefined>(displayName ?? undefined),
+    displayName: new BehaviorSubject<string | undefined>(
+      displayName ?? undefined,
+    ),
   };
 }
 
@@ -198,7 +208,24 @@ export function memoryStore(init: Record<string, string> = {}): TabStore & {
     set: (k, v) => {
       data[k] = v;
     },
+    remove: (k) => {
+      delete data[k];
+    },
   };
+}
+
+/** spaceus' 400 for a request ID replayed with another title (httpserver.HandleError body). */
+export function replayWithOtherTitle(requestID: string): HttpErrorResponse {
+  return new HttpErrorResponse({
+    status: 400,
+    error: {
+      error: {
+        from: 'ReturnJSON',
+        message: `bad request: requestID "${requestID}" was already used for a different space creation request`,
+        type: '*errors.errorString',
+      },
+    },
+  });
 }
 
 /**
@@ -229,7 +256,7 @@ export class FakeSpaceServer implements SpaceCreator {
     const found = this.spaces.get(id);
     if (found) {
       if (found.title !== body.title)
-        throw new HttpErrorResponse({ status: 400, error: 'requestID reused' });
+        throw replayWithOtherTitle(body.requestID);
       return id;
     }
     this.spaces.set(id, { id, title: body.title });

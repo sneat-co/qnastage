@@ -132,6 +132,21 @@ describe('NewShowPageComponent', () => {
     expect(api.creates).toHaveLength(0);
   });
 
+  it('shows a live "N characters left" counted in bytes', async () => {
+    const { fixture } = setup('spacezulu7q');
+    await settle(fixture);
+    const title = el(fixture, 'title') as HTMLElement & { helperText?: string };
+    const agenda = el(fixture, 'agenda') as HTMLElement & {
+      helperText?: string;
+    };
+    expect(title.helperText).toBe('100 characters left');
+    expect(agenda.helperText).toBe('5000 characters left');
+    typeInto(fixture, 'title', 'ééé');
+    await settle(fixture);
+    expect(title.helperText).toBe('94 characters left');
+    expect(fixture.nativeElement.textContent).not.toMatch(/bytes/);
+  });
+
   it('refuses an empty title and a title over 100 bytes without calling the server', async () => {
     const { fixture } = setup('spacezulu7q');
     await settle(fixture);

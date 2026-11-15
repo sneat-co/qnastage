@@ -89,7 +89,27 @@ type ListState =
         @let spaces = $spaces();
         @let st = $state();
         @let members = $memberSpaces();
-        @if (spaces === undefined || members === undefined) {
+        @if ($account() === 'failed') {
+          <ion-card data-test="account-failed">
+            <ion-item-divider color="light">
+              <ion-label><h2>We could not load your account</h2></ion-label>
+            </ion-item-divider>
+            <ion-list lines="none">
+              <ion-item>
+                <ion-label class="ion-text-wrap"
+                  >Check the connection and try again.</ion-label
+                >
+                <ion-button
+                  slot="end"
+                  fill="outline"
+                  data-test="account-retry"
+                  (click)="retryAccount()"
+                  >Retry</ion-button
+                >
+              </ion-item>
+            </ion-list>
+          </ion-card>
+        } @else if (spaces === undefined || members === undefined) {
           <ion-card>
             <ion-list lines="none">
               <ion-item
@@ -239,6 +259,12 @@ export class MyShowsPageComponent {
   protected readonly $spaces = toSignal(this.planner.spaces, {
     initialValue: undefined,
   });
+  protected readonly $account = toSignal(this.planner.account, {
+    initialValue: 'loading' as const,
+  });
+  protected retryAccount(): void {
+    this.planner.retry();
+  }
   protected readonly $memberSpaces = toSignal(this.planner.memberSpaces, {
     initialValue: undefined,
   });

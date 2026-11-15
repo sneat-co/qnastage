@@ -8,13 +8,19 @@ import { TestBed } from '@angular/core/testing';
 import { SneatAuthStateService, SneatUserService } from '@sneat/auth-core';
 import {
   AGENDA_MAX_BYTES,
+  leftText,
   newPlanRequestID,
   planProblems,
   TITLE_MAX_BYTES,
   utf8Bytes,
 } from './plan-form';
 import { MockPlanPublishing, videoNotAvailable } from './plan-publishing';
-import { ASKSTAGE_PLANNER, planningSpaces } from './planner';
+import {
+  accountState,
+  ASKSTAGE_PLANNER,
+  memberOnlySpaces,
+  planningSpaces,
+} from './planner';
 import { isNoSuchShow, planningErrorText } from './planning-errors';
 import { NO_ANSWER, refusal } from './planning-fakes.testing';
 
@@ -44,6 +50,17 @@ describe('plan form bounds (slice 5: title 1–100 bytes, agenda ≤ 5,000 bytes
     ).toHaveLength(1);
   });
 
+  it('counts what is left in bytes, says characters', () => {
+    expect(leftText('', TITLE_MAX_BYTES)).toBe('100 characters left');
+    expect(leftText(' ab ', 3)).toBe('1 character left');
+    expect(leftText('é', 2)).toBe('0 characters left');
+    expect(leftText('éé', 3)).toBe('1 character too many');
+    expect(leftText('ééé', 3)).toBe('3 characters too many');
+    expect(planProblems({ title: 'é'.repeat(51), description: '' })).toEqual([
+      'The title is too long. Shorten it a little.',
+    ]);
+  });
+
   it('draws 20-character request IDs (the server takes 16–64)', () => {
     expect(newPlanRequestID()).toMatch(/^[a-z0-9]{20}$/);
     expect(newPlanRequestID()).not.toBe(newPlanRequestID());
@@ -52,14 +69,17 @@ describe('plan form bounds (slice 5: title 1–100 bytes, agenda ≤ 5,000 bytes
 });
 
 describe('planningSpaces (owner or admin only, Sheet 1a R5)', () => {
-  it('keeps owner and admin Spaces, by title', () => {
+  it('keeps group Spaces with an owner or admin role, by title; family and personal are ignored', () => {
     expect(
       planningSpaces({
-        s3: { title: 'Zulu', roles: ['owner'] },
-        s1: { title: 'Alpha', roles: ['admin', 'contributor'] },
-        s2: { title: 'Member only', roles: ['contributor'] },
-        s4: { roles: ['owner'] },
-        s5: { title: 'No roles' },
+        s3: { title: 'Zulu', type: 'group', roles: ['owner'] },
+        s1: { title: 'Alpha', type: 'group', roles: ['admin', 'contributor'] },
+        s2: { title: 'Member only', type: 'group', roles: ['contributor'] },
+        s4: { type: 'group', roles: ['owner'] },
+        s5: { title: 'No roles', type: 'group' },
+        f: { title: 'Family', type: 'family', roles: ['owner'] },
+        p: { title: 'Personal', type: 'personal', roles: ['owner'] },
+        c: { title: 'Company', type: 'company', roles: ['owner'] },
       }),
     ).toEqual([
       { id: 's1', title: 'Alpha' },
@@ -69,31 +89,69 @@ describe('planningSpaces (owner or admin only, Sheet 1a R5)', () => {
     expect(planningSpaces(undefined)).toEqual([]);
   });
 
-  it("reads sign-in and the user record's Spaces", async () => {
-    const states = [
-      { record: undefined },
-      { record: null },
-      { record: undefined, userRecordStatus: 'failed' },
-      { record: { spaces: { s1: { title: 'A', roles: ['owner'] } } } },
+  it('counts only group memberships without owner or admin as "ask the owner"', () => {
+    expect(
+      memberOnlySpaces({
+        g: { type: 'group', roles: ['member'] },
+        f: { type: 'family', roles: ['member'] },
+        p: { type: 'personal', roles: ['member'] },
+        o: { type: 'group', roles: ['owner'] },
+      }),
+    ).toBe(1);
+  });
+
+  it('reads the account state: ready only for a read record (review finding 2)', () => {
+    expect(accountState({ userRecordStatus: 'ready', record: {} })).toBe(
+      'ready',
+    );
+    expect(accountState({ userRecordStatus: 'ready', record: null })).toBe(
+      'failed',
+    );
+    expect(accountState({ userRecordStatus: 'failed', record: {} })).toBe(
+      'failed',
+    );
+    expect(accountState({ userRecordStatus: 'failed' })).toBe('failed');
+    expect(accountState({ record: null })).toBe('failed');
+    expect(accountState({ userRecordStatus: 'loading', record: null })).toBe(
+      'loading',
+    );
+    expect(accountState({ userRecordStatus: 'loading' })).toBe('loading');
+    expect(accountState({ record: {} })).toBe('loading');
+    expect(accountState({})).toBe('loading');
+  });
+
+  it('the real planner gives Spaces only for a ready record, and reads sign-in and the user ID', async () => {
+    const cases: [object, unknown][] = [
+      [{ record: undefined }, undefined],
+      [{ record: null }, undefined],
+      [{ userRecordStatus: 'failed' }, undefined],
+      [
+        {
+          userRecordStatus: 'ready',
+          record: {
+            spaces: { s1: { title: 'A', type: 'group', roles: ['owner'] } },
+          },
+        },
+        [{ id: 's1', title: 'A' }],
+      ],
     ];
-    for (const [i, expected] of [
-      undefined,
-      [],
-      [],
-      [{ id: 's1', title: 'A' }],
-    ].entries()) {
+    for (const [state, expected] of cases) {
       TestBed.configureTestingModule({
         providers: [
           {
             provide: SneatAuthStateService,
-            useValue: { authStatus: of('authenticating') },
+            useValue: {
+              authStatus: of('authenticating'),
+              authUser: of({ uid: 'u1' }),
+            },
           },
-          { provide: SneatUserService, useValue: { userState: of(states[i]) } },
+          { provide: SneatUserService, useValue: { userState: of(state) } },
         ],
       });
       const planner = TestBed.inject(ASKSTAGE_PLANNER);
       expect(await firstValueFrom(planner.spaces)).toEqual(expected);
       expect(await firstValueFrom(planner.signedIn)).toBeUndefined();
+      expect(await firstValueFrom(planner.userID)).toBe('u1');
       TestBed.resetTestingModule();
     }
     for (const [status, signedIn] of [
@@ -104,14 +162,14 @@ describe('planningSpaces (owner or admin only, Sheet 1a R5)', () => {
         providers: [
           {
             provide: SneatAuthStateService,
-            useValue: { authStatus: of(status) },
+            useValue: { authStatus: of(status), authUser: of(null) },
           },
           { provide: SneatUserService, useValue: { userState: of({}) } },
         ],
       });
-      expect(
-        await firstValueFrom(TestBed.inject(ASKSTAGE_PLANNER).signedIn),
-      ).toBe(signedIn);
+      const planner = TestBed.inject(ASKSTAGE_PLANNER);
+      expect(await firstValueFrom(planner.signedIn)).toBe(signedIn);
+      expect(await firstValueFrom(planner.userID)).toBeUndefined();
       TestBed.resetTestingModule();
     }
   });

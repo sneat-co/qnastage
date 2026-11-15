@@ -48,6 +48,7 @@ import {
 import { AUDIENCE_TEXT, LEVEL_TEXT } from './plan-labels';
 import {
   AGENDA_MAX_BYTES,
+  leftText,
   newPlanRequestID,
   planProblems,
   TITLE_MAX_BYTES,
@@ -106,7 +107,27 @@ import { PlanLookup } from './planning-routes';
       <div class="page">
         <header class="head"><h1>Plan a show</h1></header>
         @let mode = $mode();
-        @if (mode === 'ask-owner') {
+        @if (mode === 'account-failed') {
+          <ion-card data-test="account-failed">
+            <ion-item-divider color="light">
+              <ion-label><h2>We could not load your account</h2></ion-label>
+            </ion-item-divider>
+            <ion-list lines="none">
+              <ion-item>
+                <ion-label class="ion-text-wrap"
+                  >Check the connection and try again.</ion-label
+                >
+                <ion-button
+                  slot="end"
+                  fill="outline"
+                  data-test="account-retry"
+                  (click)="retryAccount()"
+                  >Retry</ion-button
+                >
+              </ion-item>
+            </ion-list>
+          </ion-card>
+        } @else if (mode === 'ask-owner') {
           <ion-card data-test="ask-owner">
             <ion-item-divider color="light">
               <ion-label><h2>Ask your team's owner</h2></ion-label>
@@ -149,6 +170,7 @@ import { PlanLookup } from './planning-routes';
                 <ion-input
                   data-test="title"
                   label="Title"
+                  [helperText]="$titleLeft()"
                   labelPlacement="stacked"
                   placeholder="AMA: home studios"
                   [value]="$title()"
@@ -160,6 +182,7 @@ import { PlanLookup } from './planning-routes';
                 <ion-textarea
                   data-test="agenda"
                   label="Agenda"
+                  [helperText]="$agendaLeft()"
                   labelPlacement="stacked"
                   placeholder="What the show is about (optional)"
                   [autoGrow]="true"
@@ -168,12 +191,6 @@ import { PlanLookup } from './planning-routes';
                   [disabled]="$sending()"
                   (ionInput)="$agenda.set($any($event).detail.value ?? '')"
                 />
-              </ion-item>
-              <ion-item lines="none">
-                <ion-note class="hint"
-                  >Title up to {{ titleMax }} bytes, agenda up to
-                  {{ agendaMax }}.</ion-note
-                >
               </ion-item>
             </ion-list>
           </ion-card>
@@ -304,14 +321,18 @@ export class NewShowPageComponent {
   /** `?space=`: the Space to plan in. */
   readonly space = input<string | undefined>(undefined);
 
-  protected readonly titleMax = TITLE_MAX_BYTES;
-  protected readonly agendaMax = AGENDA_MAX_BYTES;
   protected readonly levelText = LEVEL_TEXT;
   protected readonly audienceText = AUDIENCE_TEXT;
 
   protected readonly $spaces = toSignal(this.planner.spaces, {
     initialValue: undefined,
   });
+  protected readonly $account = toSignal(this.planner.account, {
+    initialValue: 'loading' as const,
+  });
+  protected retryAccount(): void {
+    this.planner.retry();
+  }
   protected readonly $memberSpaces = toSignal(this.planner.memberSpaces, {
     initialValue: undefined,
   });
@@ -326,11 +347,15 @@ export class NewShowPageComponent {
     return silentSpace(spaces, this.space(), this.remembered);
   });
   /**
-   * loading: the user record is not read yet; ask-owner: an invited member
+   * loading: the user record is not read yet; account-failed: it could not
+   * be read (nothing is ever created then); ask-owner: an invited member
    * with no owner or admin role; auto: no Space at all, Create makes one;
    * pick: several, none chosen yet; ready.
    */
   protected readonly $mode = computed(() => {
+    const account = this.$account();
+    if (account === 'failed') return 'account-failed';
+    if (account !== 'ready') return 'loading';
     const spaces = this.$spaces();
     const members = this.$memberSpaces();
     if (spaces === undefined || members === undefined) return 'loading';
@@ -348,6 +373,12 @@ export class NewShowPageComponent {
   protected readonly $sending = signal(false);
   protected readonly $error = signal<string | undefined>(undefined);
   private readonly $tried = signal(false);
+  protected readonly $titleLeft = computed(() =>
+    leftText(this.$title(), TITLE_MAX_BYTES),
+  );
+  protected readonly $agendaLeft = computed(() =>
+    leftText(this.$agenda(), AGENDA_MAX_BYTES),
+  );
   protected readonly $shownProblems = computed(() =>
     this.$tried()
       ? planProblems({ title: this.$title(), description: this.$agenda() })
