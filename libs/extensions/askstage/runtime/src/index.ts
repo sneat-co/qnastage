@@ -1,5 +1,9 @@
 export { provideAskstage } from './lib/provide-askstage';
-export { askstageRoutes, hostCodeMatcher, showCodeMatcher } from './lib/askstage-routing';
+export {
+  askstageRoutes,
+  hostCodeMatcher,
+  showCodeMatcher,
+} from './lib/askstage-routing';
 export { SHOW_CODE_PATTERN, showCodeFrom } from './lib/audience/question-form';
 export {
   ASKSTAGE_AUDIENCE_SOURCE,

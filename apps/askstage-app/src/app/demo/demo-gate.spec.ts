@@ -28,6 +28,7 @@ describe('demo gate', () => {
       at('localhost', '?demo', '/host/k7f2xm'),
     )) as { provide: unknown }[];
     expect(p.map((x) => x.provide)).toContain(ASKSTAGE_HOST_SOURCE);
-    expect(p.length).toBe(4);
+    // The audience demo now also provides the pre-show source (#12): one more than before.
+    expect(p.length).toBe(5);
   });
 });
