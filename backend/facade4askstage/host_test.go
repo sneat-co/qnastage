@@ -2,6 +2,7 @@ package facade4askstage
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -42,8 +43,7 @@ func TestPresentAndFinish(t *testing.T) {
 	if err := e.present(hostUser, ids[0]); err != nil || e.open().V != 3 {
 		t.Fatalf("a repeated present bumped or failed: %v", err)
 	}
-	wantErr(t, e.present(hostUser, ids[1]), ErrAnotherOnAir)
-	wantErr(t, e.finish(hostUser, ids[1]), ErrInvalidState)
+	wantErr(t, e.finish(hostUser, ids[1]), ErrInvalidState) // not on air
 	if err := e.finish(organiser, ids[0]); err != nil {
 		t.Fatal(err)
 	}
@@ -62,6 +62,63 @@ func TestPresentAndFinish(t *testing.T) {
 		t.Fatalf("a repeated finish bumped or failed: %v", err)
 	}
 	wantErr(t, e.present(hostUser, ids[0]), ErrInvalidState) // finished never reopens
+}
+
+// T5 (approved 2026-11-15, answer "A"): presenting Y while X is on air
+// finishes X and puts Y on air in one transaction, with one bump.
+func TestPresent_OverTheQuestionOnAir(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(3)
+	if err := e.present(hostUser, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	cBefore, vBefore := e.controls(), e.open().V
+	if err := e.present(hostUser, ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	x, y, c, o, b := e.question(ids[0]), e.question(ids[1]), e.controls(), e.open(), e.stamp()
+	now := e.clock.now()
+	if x.Status != "finished" || x.FinishedAt == nil || !x.FinishedAt.Equal(now) {
+		t.Fatalf("the one on air before: %+v", x)
+	}
+	if y.Status != "presenting" || y.PresentedAt == nil || !y.PresentedAt.Equal(now) {
+		t.Fatalf("the one presented: %+v", y)
+	}
+	if dbo4askstage.Value(c.Current) != ids[1] || c.Rev != cBefore.Rev+1 || dbo4askstage.Value(o.Current) != ids[1] ||
+		o.StatusOf[ids[0]] != "f" || o.StatusOf[ids[1]] != "p" || o.V != vBefore+1 || b.V != vBefore+1 || dbo4askstage.Value(b.Current) != ids[1] || o.RemovedAt != 0 {
+		t.Fatalf("controls %+v; open v %d current %v statusOf %v; stamp %+v", c, o.V, o.Current, o.StatusOf, b)
+	}
+	// A retry or repeat of the same present writes nothing.
+	before := e.snapshot()
+	if err := e.present(hostUser, ids[1]); err != nil || fmt.Sprint(e.snapshot()) != fmt.Sprint(before) {
+		t.Fatalf("a repeated present: %v, or it wrote", err)
+	}
+	// The one finished never reopens.
+	wantErr(t, e.present(hostUser, ids[0]), ErrInvalidState)
+}
+
+// If the record of the question on air is not presenting (no step leaves
+// that state), presenting over it is refused and writes nothing.
+func TestPresent_OverAnInconsistentQuestionOnAir(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(2)
+	if err := e.present(hostUser, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	q := e.question(ids[0])
+	q.Status = "approved"
+	e.setRecord(questionKey(ids[0]), q)
+	before := e.snapshot()
+	wantErr(t, e.present(hostUser, ids[1]), ErrInvalidState)
+	if fmt.Sprint(e.snapshot()) != fmt.Sprint(before) {
+		t.Fatal("a refused present wrote")
+	}
+	c := e.controls()
+	c.Current = dbo4askstage.Str("q_gone")
+	e.setRecord(dal4askstage.NewControlsKey(testShow), c)
+	wantErr(t, e.present(hostUser, ids[1]), ErrQuestionNotFound)
 }
 
 func TestFinish_QuestionNotOnAir(t *testing.T) {
@@ -109,10 +166,28 @@ func TestSetSubmissions(t *testing.T) {
 	if err := e.submissions(hostUser, "paused"); err != nil || e.open().V != 1 {
 		t.Fatalf("pausing again bumped or failed: %v", err)
 	}
-	// No resume: the sheet has pause and close only.
-	wantErr(t, e.submissions(hostUser, "open"), ErrBadRequest)
-	if err := e.submissions(organiser, "closed"); err != nil || e.stamp().Submissions != "closed" || e.open().V != 2 {
+	// Reopen (approved 2026-11-15): open and paused any number of times,
+	// each change bumping like pause.
+	for i, state := range []string{"open", "paused", "open"} {
+		if err := e.submissions(hostUser, state); err != nil {
+			t.Fatal(err)
+		}
+		c, o, b := e.controls(), e.open(), e.stamp()
+		if c.Submissions != state || c.Rev != 2+i || o.V != 2+i || b.V != 2+i || b.Submissions != state || !b.At.Equal(e.clock.now()) {
+			t.Fatalf("after %s: controls %+v open v %d stamp %+v", state, c, o.V, b)
+		}
+	}
+	if _, err := e.f.SubmitQuestion(context.Background(), viewer1, SubmitQuestionRequest{Show: testShow, RequestID: "reopened", Text: "Open again?", DisplayName: "V"}); err != nil {
+		t.Fatalf("a submit after reopening: %v", err)
+	}
+	if err := e.submissions(organiser, "closed"); err != nil || e.stamp().Submissions != "closed" || e.open().V != 5 {
 		t.Fatalf("close: %v", err)
+	}
+	// Closed is final.
+	before := e.snapshot()
+	wantErr(t, e.submissions(hostUser, "open"), ErrInvalidState)
+	if fmt.Sprint(e.snapshot()) != fmt.Sprint(before) {
+		t.Fatal("a refused reopen wrote")
 	}
 	if c := e.controls(); c.Voting != "open" {
 		t.Fatalf("closing submissions closed voting: %+v", c)
@@ -163,4 +238,38 @@ func TestHostCommands_EveryStorageFault(t *testing.T) {
 		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
 		return err
 	})
+	paused := func(e *env) {
+		approved(e)
+		if err := e.submissions(hostUser, "paused"); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	everyFault(t, paused, func(e *env, f *Facade) error {
+		_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "open"})
+		return err
+	})
+	twoOneOnAir := func(e *env) {
+		e.createShow()
+		ids = e.approvedQuestions(2)
+		if err := e.present(hostUser, ids[0]); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	everyFault(t, twoOneOnAir, func(e *env, f *Facade) error { _, err := f.PresentQuestion(ctx, hostUser, qreq(ids[1])); return err })
+	everyFault(t, twoOneOnAir, func(e *env, f *Facade) error { _, err := f.HideQuestion(ctx, modUser, qreq(ids[0])); return err })
+	finished := func(e *env) {
+		twoOneOnAir(e)
+		if err := e.finish(hostUser, ids[0]); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	everyFault(t, finished, func(e *env, f *Facade) error { _, err := f.HideQuestion(ctx, modUser, qreq(ids[0])); return err })
+	onAirOnAPage := func(e *env) {
+		e.createShow()
+		ids = e.approvedQuestions(101)
+		if err := e.present(hostUser, ids[0]); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	everyFault(t, onAirOnAPage, func(e *env, f *Facade) error { _, err := f.HideQuestion(ctx, modUser, qreq(ids[0])); return err })
 }

@@ -3,7 +3,9 @@ package facade4askstage
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
@@ -240,18 +242,26 @@ func TestHide_Refusals(t *testing.T) {
 	wantErr(t, err, ErrQuestionNotFound)
 	_, err = e.f.HideQuestion(ctx, viewer2, qreq(q))
 	wantErr(t, err, ErrForbidden)
-	e.approve(q)
+	e.clock.tick()
+	if _, err := e.f.RejectQuestion(ctx, modUser, qreq(q)); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.tick()
+	_, err = e.f.HideQuestion(ctx, modUser, qreq(q)) // a rejected question was never public
+	wantErr(t, err, ErrInvalidState)
+	q2 := e.submitAs(viewer2, "r2", "Why not?")
+	e.approve(q2)
 	e.endShow()
 	e.clock.tick()
-	_, err = e.f.HideQuestion(ctx, modUser, qreq(q))
+	_, err = e.f.HideQuestion(ctx, modUser, qreq(q2))
 	wantErr(t, err, ErrShowEnded)
 }
 
-// T4b hides an approved question only, as the approved sheet words it; the
-// extension to questions on air or finished waits for the owner. So the
-// question on air cannot be hidden, and the show can never be left with a
-// hidden question on air that nothing can finish.
-func TestHide_RefusesAQuestionOnAirOrFinished(t *testing.T) {
+// T4b extended (approved 2026-11-15): a moderator hides the question on
+// air. In the same transaction and the same single bump it goes off air:
+// C.current and O.current and the stamp's current are cleared and C.rev
+// goes up, with the strip, statusOf h and removedAt.
+func TestHide_TheQuestionOnAirGoesOffAir(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
 	e.createShow()
@@ -259,22 +269,125 @@ func TestHide_RefusesAQuestionOnAirOrFinished(t *testing.T) {
 	if err := e.present(hostUser, ids[0]); err != nil {
 		t.Fatal(err)
 	}
-	before := e.snapshot()
+	cBefore, oBefore := e.controls(), e.open()
 	e.clock.tick()
-	_, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0]))
-	wantErr(t, err, ErrOnlyApprovedHidden)
-	if after := e.snapshot(); fmt.Sprint(after) != fmt.Sprint(before) {
-		t.Fatal("a refused hide wrote")
+	got, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0]))
+	if err != nil || got.Status != "hidden" || got.Decided.Action != "hide" || got.Decided.By != modUser.UserID {
+		t.Fatalf("hide on air = %+v, %v", got, err)
 	}
-	// The show goes on: finish, then the next question goes on air.
+	c, o, b := e.controls(), e.open(), e.stamp()
+	want := oBefore.V + 1
+	if c.Current != nil || c.Rev != cBefore.Rev+1 || o.Current != nil || b.Current != nil {
+		t.Fatalf("still on air: controls %+v, open current %v, stamp current %v", c, o.Current, b.Current)
+	}
+	if o.V != want || o.RemovedAt != want || b.V != want || b.RemovedAt != want || !b.At.Equal(e.clock.now()) || o.StatusOf[ids[0]] != "h" {
+		t.Fatalf("open v %d removedAt %d statusOf %v; stamp %+v; want v %d", o.V, o.RemovedAt, o.StatusOf, b, want)
+	}
+	if o.Entries[0] != (dbo4askstage.Entry{ID: ids[0], N: 1, Hidden: true}) {
+		t.Fatalf("hidden entry kept text: %+v", o.Entries[0])
+	}
+	if q := e.question(ids[0]); q.Text != "Question 0?" || q.PresentedAt == nil {
+		t.Fatalf("question = %+v (keeps its text for moderation)", q)
+	}
+	if p := e.person("u_000"); p.Mine[ids[0]] != "hidden" {
+		t.Fatalf("mine = %v", p.Mine)
+	}
+	for _, rec := range []string{raw(t, e.db, dal4askstage.NewControlsKey(testShow)), raw(t, e.db, dal4askstage.NewOpenKey(testShow)), raw(t, e.db, dal4askstage.NewStampKey(o.StampID))} {
+		if !strings.Contains(rec, `"current":null`) {
+			t.Fatalf("current is not stored as null: %s", rec)
+		}
+	}
+	// Votes stop for the hidden question; the counts leave it out.
+	e.clock.t = e.clock.t.Add(voteStateMaxAge + time.Second)
+	_, err = e.vote(viewer2, ids[0])
+	wantErr(t, err, ErrNotVotable)
+	// T5 refuses a stale finish or present of the hidden question, writing nothing.
+	before := e.snapshot()
+	wantErr(t, e.finish(hostUser, ids[0]), ErrInvalidState)
+	wantErr(t, e.present(hostUser, ids[0]), ErrInvalidState)
+	if fmt.Sprint(e.snapshot()) != fmt.Sprint(before) {
+		t.Fatal("a refused T5 on a hidden question wrote")
+	}
+	// The show goes on: the next question goes on air.
+	if err := e.present(hostUser, ids[1]); err != nil || dbo4askstage.Value(e.controls().Current) != ids[1] {
+		t.Fatalf("present after hiding the one on air: %v", err)
+	}
+	// A repeated hide answers the status and writes nothing.
+	e.clock.tick()
+	before = e.snapshot()
+	if got, err := e.f.HideQuestion(ctx, modUser, qreq(ids[0])); err != nil || got.Status != "hidden" || fmt.Sprint(e.snapshot()) != fmt.Sprint(before) {
+		t.Fatalf("a repeated hide: %+v, %v, or it wrote", got, err)
+	}
+}
+
+// T4b extended: an answered (finished) question is hidden like an approved
+// one; nothing is on air, so controls are not written.
+func TestHide_AFinishedQuestion(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(2)
+	if err := e.present(hostUser, ids[0]); err != nil {
+		t.Fatal(err)
+	}
 	if err := e.finish(hostUser, ids[0]); err != nil {
 		t.Fatal(err)
 	}
-	e.clock.tick()
-	_, err = e.f.HideQuestion(ctx, modUser, qreq(ids[0]))
-	wantErr(t, err, ErrOnlyApprovedHidden)
 	if err := e.present(hostUser, ids[1]); err != nil {
 		t.Fatal(err)
+	}
+	cBefore, v := raw(t, e.db, dal4askstage.NewControlsKey(testShow)), e.open().V
+	e.clock.tick()
+	if _, err := e.f.HideQuestion(context.Background(), modUser, qreq(ids[0])); err != nil {
+		t.Fatal(err)
+	}
+	o, b := e.open(), e.stamp()
+	if o.StatusOf[ids[0]] != "h" || o.V != v+1 || o.RemovedAt != v+1 || b.RemovedAt != v+1 || dbo4askstage.Value(o.Current) != ids[1] || dbo4askstage.Value(b.Current) != ids[1] {
+		t.Fatalf("open v %d removedAt %d statusOf %v current %v; stamp %+v", o.V, o.RemovedAt, o.StatusOf, o.Current, b)
+	}
+	if raw(t, e.db, dal4askstage.NewControlsKey(testShow)) != cBefore {
+		t.Fatal("hiding a question not on air wrote controls")
+	}
+	if e.question(ids[0]).Status != "hidden" {
+		t.Fatal("not hidden")
+	}
+}
+
+// A presenting question that is not controls.current (state set by hand)
+// is hidden without taking the one on air off air.
+func TestHide_PresentingButNotOnAir(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(2)
+	if err := e.present(hostUser, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	q := e.question(ids[1])
+	q.Status = "presenting"
+	e.setRecord(questionKey(ids[1]), q)
+	e.clock.tick()
+	if _, err := e.f.HideQuestion(context.Background(), modUser, qreq(ids[1])); err != nil {
+		t.Fatal(err)
+	}
+	if c, o := e.controls(), e.open(); dbo4askstage.Value(c.Current) != ids[0] || dbo4askstage.Value(o.Current) != ids[0] || c.Rev != 1 {
+		t.Fatalf("controls %+v, open current %v", c, o.Current)
+	}
+}
+
+// Hide after End is still refused, on air included: the owner's item 10.
+func TestHide_AfterEndStillRefused(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(1)
+	if err := e.present(hostUser, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	e.endShow()
+	e.clock.tick()
+	before := e.snapshot()
+	_, err := e.f.HideQuestion(context.Background(), modUser, qreq(ids[0]))
+	wantErr(t, err, ErrShowEnded)
+	if fmt.Sprint(e.snapshot()) != fmt.Sprint(before) {
+		t.Fatal("a refused hide wrote")
 	}
 }
 
@@ -391,7 +504,8 @@ func TestRemoveOwn_HiddenAndRejectedQuestionsDoNotBump(t *testing.T) {
 // The reviewers' schedule: an author removes a waiting question. Nothing
 // public changed, so there is no bump and no removedAt; the question leaves
 // the queue, cannot be approved, and frees its waiting place. Its waiting
-// text stays on the person record, as the sheet's removal table says.
+// text is erased from the person record in the same transaction (the owner,
+// 2026-11-15: "yes" to erasing at once); mine.q keeps only the fact.
 func TestRemoveOwn_WaitingQuestion(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
@@ -414,8 +528,21 @@ func TestRemoveOwn_WaitingQuestion(t *testing.T) {
 	if o, b := e.open(), e.stamp(); o.V != 0 || o.RemovedAt != 0 || b.V != 0 || b.RemovedAt != 0 {
 		t.Fatalf("a waiting removal bumped: open v %d removedAt %d, stamp v %d removedAt %d", o.V, o.RemovedAt, b.V, b.RemovedAt)
 	}
-	if p := e.person(viewer1.UserID); p.Mine[waiting[0]] != "rejected" || p.Pending[waiting[0]].Text != "Waiting 0?" {
+	if p := e.person(viewer1.UserID); p.Mine[waiting[0]] != "rejected" || len(p.Pending) != 2 {
 		t.Fatalf("person = %+v", p)
+	}
+	if pRaw := raw(t, e.db, dal4askstage.NewPersonKey(testShow, viewer1.UserID)); strings.Contains(pRaw, "Waiting 0?") {
+		t.Fatalf("the withdrawn text is still stored: %s", pRaw)
+	}
+	// The own list shows the entry, without its text.
+	mine, err := e.f.MyQuestions(ctx, viewer1, testShow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range mine.Questions {
+		if m.ID == waiting[0] && (m.Status != "rejected" || m.Text != "") {
+			t.Fatalf("own list entry = %+v", m)
+		}
 	}
 	// Not approvable: the approval answers its status and writes nothing.
 	e.clock.tick()
