@@ -16,6 +16,7 @@ describe('showMeta', () => {
       description: 'A live hour on cooking well for less.',
       url: 'https://askstage.tv/k7f2xm',
       noindex: false,
+      canonical: true,
     });
   });
 
@@ -58,5 +59,21 @@ describe('showMeta', () => {
     const m = showMeta({ code: 'zzz', notFound: true });
     expect(m.noindex).toBe(true);
     expect(m.title).toBe('Show not found · AskStage.tv');
+    // #14 review: no canonical link for a code that answers no show.
+    expect(m.canonical).toBe(false);
+  });
+
+  it('defaults match index.html, so leaving the show page restores them', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { SITE_META_DEFAULTS } = await import('./show-meta');
+    const html = readFileSync(
+      join(__dirname, '../../../../../../../apps/askstage-app/src/index.html'),
+      'utf8',
+    ).replace(/\s+/g, ' ');
+    expect(html).toContain(`content="${SITE_META_DEFAULTS.description}"`);
+    expect(html).toContain(
+      `property="og:title" content="${SITE_META_DEFAULTS.title}"`,
+    );
   });
 });

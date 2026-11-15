@@ -13,22 +13,28 @@
 .show {
   margin: 12px 10px 4px;
   padding: 20px 16px 18px;
-  border-radius: 22px;
+  border-radius: var(--askstage-radius);
   background: var(--askstage-hero);
+  /* site.css .hands h1: line-height 1.02, letter-spacing -0.055em. */
   h1 {
     margin: 6px 0 12px;
     font-size: 28px;
     font-weight: 700;
-    line-height: 1.08;
-    letter-spacing: -0.045em;
+    line-height: 1.02;
+    letter-spacing: -0.055em;
     overflow-wrap: anywhere;
   }
 }
-.eyebrow,
 .chip,
 .code {
   font: 700 11px/1.4 var(--askstage-mono);
   letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+/* site.css .eyebrow: 600 11px/1.4 mono, letter-spacing .16em. */
+.eyebrow {
+  font: 600 11px/1.4 var(--askstage-mono);
+  letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 .eyebrow {
@@ -144,7 +150,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   ion-card {
-    animation: preshow-in 240ms ease-out both;
+    animation: preshow-in 240ms var(--askstage-ease-out) both;
   }
 }
 .when {

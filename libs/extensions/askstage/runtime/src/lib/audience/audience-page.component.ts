@@ -49,7 +49,11 @@ import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import { loginRedirectPath } from '@sneat/auth-core';
 import { AskstageSiteFooterComponent } from '../brand/askstage-site-footer.component';
 import { AskstageWordmarkComponent } from '../brand/askstage-wordmark.component';
-import { SHOW_META_IMAGE, showMeta } from '../brand/show-meta';
+import {
+  SHOW_META_IMAGE,
+  SITE_META_DEFAULTS,
+  showMeta,
+} from '../brand/show-meta';
 import {
   DISPLAY_NAME_MAX_CHARS,
   QUESTION_TEXT_MAX_CHARS,
@@ -411,7 +415,23 @@ export class AudiencePageComponent implements OnDestroy {
     clearInterval(this.secondTicker);
     if (this.mineTimer) clearTimeout(this.mineTimer);
     this.board.close();
-    this.titleService.setTitle('AskStage.tv');
+    // Leaving the show page: index.html's defaults come back, and nothing
+    // of this show stays in <head> (#14 review).
+    this.titleService.setTitle(SITE_META_DEFAULTS.title);
+    const d = SITE_META_DEFAULTS.description;
+    this.meta.updateTag(
+      { name: 'description', content: d },
+      'name="description"',
+    );
+    this.meta.updateTag(
+      { property: 'og:title', content: SITE_META_DEFAULTS.title },
+      'property="og:title"',
+    );
+    this.meta.updateTag(
+      { property: 'og:description', content: d },
+      'property="og:description"',
+    );
+    this.meta.removeTag('property="og:url"');
     this.meta.removeTag('name="robots"');
     this.document.head.querySelector('link[rel="canonical"]')?.remove();
   }
@@ -434,6 +454,10 @@ export class AudiencePageComponent implements OnDestroy {
     let link = this.document.head.querySelector<HTMLLinkElement>(
       'link[rel="canonical"]',
     );
+    if (!m.canonical) {
+      link?.remove();
+      return;
+    }
     if (!link) {
       link = this.document.createElement('link');
       link.rel = 'canonical';

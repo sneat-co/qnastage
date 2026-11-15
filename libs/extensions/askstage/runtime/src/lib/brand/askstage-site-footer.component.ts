@@ -25,19 +25,24 @@ export const ASKSTAGE_FOOTER_LINKS: readonly {
   imports: [AskstageWordmarkComponent],
   template: `<footer class="footer">
     <askstage-wordmark />
-    <ul aria-label="AskStage.tv">
-      @for (l of links; track l.path) {
-        <li>
-          <a [href]="site + l.path">{{ l.label }}</a>
-        </li>
-      }
-    </ul>
+    <nav aria-label="AskStage.tv">
+      <ul>
+        @for (l of links; track l.path) {
+          <li>
+            <a [href]="site + l.path">{{ l.label }}</a>
+          </li>
+        }
+      </ul>
+    </nav>
     <p>A room full of people. A conversation together.</p>
   </footer>`,
   styles: `
     :host {
       display: block;
-      --askstage-wordmark-size: 20px;
+      /* site.css .footer .wordmark: 22px (23px under 700px); .footer .logo-mark 28px. */
+      --askstage-wordmark-size: 22px;
+      --askstage-wordmark-size-narrow: 23px;
+      --askstage-mark-size: 28px;
     }
     .footer {
       display: flex;
@@ -45,7 +50,8 @@ export const ASKSTAGE_FOOTER_LINKS: readonly {
       align-items: center;
       gap: 4px 24px;
       margin-top: 24px;
-      padding: 16px;
+      /* site.css .footer: padding-block 30px (25px under 700px). */
+      padding: 30px 16px;
       border-top: 1px solid var(--askstage-line);
     }
     ul {
@@ -61,7 +67,7 @@ export const ASKSTAGE_FOOTER_LINKS: readonly {
       align-items: center;
       min-height: 44px;
       color: var(--askstage-muted);
-      font: 12px var(--askstage-mono);
+      font: 11px var(--askstage-mono);
       text-decoration: underline;
       text-underline-offset: 4px;
     }
@@ -72,11 +78,16 @@ export const ASKSTAGE_FOOTER_LINKS: readonly {
       flex: 1 0 100%;
       margin: 0;
       color: var(--askstage-muted);
-      font: 12px var(--askstage-mono);
+      font: 11px var(--askstage-mono);
     }
     @media (min-width: 760px) {
-      ul {
+      nav {
         margin-left: auto;
+      }
+    }
+    @media (max-width: 700px) {
+      .footer {
+        padding-block: 25px;
       }
     }
   `,

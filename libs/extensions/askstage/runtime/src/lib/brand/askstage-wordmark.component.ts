@@ -61,11 +61,12 @@ export const ASKSTAGE_SITE_URL = 'https://askstage.tv';
     .wordmark {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      /* site.css .wordmark / .hands .wordmark: gap 10px, 28px (25px under 700px). */
+      gap: 10px;
       min-height: 44px;
       color: var(--askstage-ink, #2e1845);
       text-decoration: none;
-      font: 400 var(--askstage-wordmark-size, 24px) / 1 var(--askstage-sans);
+      font: 400 var(--askstage-wordmark-size, 28px) / 1 var(--askstage-sans);
       letter-spacing: -0.6px;
       white-space: nowrap;
     }
@@ -77,9 +78,10 @@ export const ASKSTAGE_SITE_URL = 'https://askstage.tv';
       color: var(--askstage-accent, #653c87);
       letter-spacing: -0.3px;
     }
+    /* site.css .logo-mark: 36px; 28px in the footer. */
     .mark {
-      width: 1.35em;
-      height: 1.35em;
+      width: var(--askstage-mark-size, 36px);
+      height: var(--askstage-mark-size, 36px);
       flex: none;
       transition: transform 0.25s ease;
     }
@@ -97,6 +99,11 @@ export const ASKSTAGE_SITE_URL = 'https://askstage.tv';
     .wordmark:focus-visible {
       outline: 3px solid var(--askstage-accent, #653c87);
       outline-offset: 4px;
+    }
+    @media (max-width: 700px) {
+      .wordmark {
+        font-size: var(--askstage-wordmark-size-narrow, 25px);
+      }
     }
     @media (prefers-reduced-motion: reduce) {
       .mark,

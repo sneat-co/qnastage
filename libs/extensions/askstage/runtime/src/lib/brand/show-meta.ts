@@ -19,7 +19,16 @@ export interface ShowMeta {
   readonly url: string;
   /** Planning previews and unknown codes are not for search engines. */
   readonly noindex: boolean;
+  /** An unknown code has no canonical page (no `<link rel="canonical">`). */
+  readonly canonical: boolean;
 }
+
+/** index.html's defaults, restored when the show page is left. Keep them in step. */
+export const SITE_META_DEFAULTS = {
+  title: 'AskStage.tv',
+  description:
+    'Ask and upvote questions for a live Ask Me Anything (AMA) video show on AskStage.tv.',
+} as const;
 
 export const SHOW_META_SUFFIX = ' · AskStage.tv';
 export const SHOW_META_DESCRIPTION_MAX = 160;
@@ -44,6 +53,7 @@ export function showMeta(input: ShowMetaInput): ShowMeta {
       description: 'No AskStage.tv show answers to this code.',
       url,
       noindex: true,
+      canonical: false,
     };
   }
   const name = input.title?.trim() || 'Live AMA video show';
@@ -61,5 +71,6 @@ export function showMeta(input: ShowMetaInput): ShowMeta {
     description: clip(lead + about, SHOW_META_DESCRIPTION_MAX),
     url,
     noindex: input.state === 'planning',
+    canonical: true,
   };
 }

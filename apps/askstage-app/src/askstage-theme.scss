@@ -30,38 +30,44 @@
   --askstage-serif: Georgia, serif;
   --askstage-mono: 'Courier New', monospace;
   --askstage-ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* site.css .hands --phonesub: the landing's placeholder and small text;
+   * 6.5:1 on --askstage-bg, so it meets WCAG AA (4.5:1). */
+  --askstage-sub: #6a5271;
+  /* site.css panels: 26–28px corners; the feature-art hover shadow. */
+  --askstage-radius: 26px;
+  --askstage-shadow: 0 14px 30px #59366b1f;
 
   /* Ionic base */
   --ion-font-family: var(--askstage-sans);
-  --ion-background-color: #fff8ee;
+  --ion-background-color: var(--askstage-bg);
   --ion-background-color-rgb: 255, 248, 238;
-  --ion-text-color: #2e1845;
+  --ion-text-color: var(--askstage-ink);
   --ion-text-color-rgb: 46, 24, 69;
   --ion-card-background: var(--askstage-surface);
   --ion-item-background: var(--askstage-surface);
-  --ion-border-color: #eadfea;
+  --ion-border-color: var(--askstage-line);
   --ion-toolbar-background: var(--askstage-bg);
   --ion-toolbar-color: var(--askstage-ink);
-  --ion-placeholder-color: #8a7891;
+  --ion-placeholder-color: var(--askstage-sub);
 
   /* Ionic palette: primary = the landing's accent; secondary/dark = its ink. */
-  --ion-color-primary: #653c87;
+  --ion-color-primary: var(--askstage-accent);
   --ion-color-primary-rgb: 101, 60, 135;
-  --ion-color-primary-contrast: #fff8ee;
+  --ion-color-primary-contrast: var(--askstage-bg);
   --ion-color-primary-contrast-rgb: 255, 248, 238;
   --ion-color-primary-shade: #593577;
   --ion-color-primary-tint: #745093;
 
-  --ion-color-secondary: #2e1845;
+  --ion-color-secondary: var(--askstage-ink);
   --ion-color-secondary-rgb: 46, 24, 69;
-  --ion-color-secondary-contrast: #fff8ee;
+  --ion-color-secondary-contrast: var(--askstage-bg);
   --ion-color-secondary-contrast-rgb: 255, 248, 238;
   --ion-color-secondary-shade: #28153d;
   --ion-color-secondary-tint: #432f58;
 
-  --ion-color-tertiary: #8c4e73;
+  --ion-color-tertiary: var(--askstage-plum);
   --ion-color-tertiary-rgb: 140, 78, 115;
-  --ion-color-tertiary-contrast: #fff8ee;
+  --ion-color-tertiary-contrast: var(--askstage-bg);
   --ion-color-tertiary-contrast-rgb: 255, 248, 238;
   --ion-color-tertiary-shade: #7b4565;
   --ion-color-tertiary-tint: #986081;
@@ -74,39 +80,39 @@
   --ion-color-success-tint: #438a66;
 
   /* The logo's gold, with ink text. */
-  --ion-color-warning: #f6d38a;
+  --ion-color-warning: var(--askstage-gold);
   --ion-color-warning-rgb: 246, 211, 138;
-  --ion-color-warning-contrast: #2e1845;
+  --ion-color-warning-contrast: var(--askstage-ink);
   --ion-color-warning-contrast-rgb: 46, 24, 69;
   --ion-color-warning-shade: #d8ba79;
   --ion-color-warning-tint: #f7d796;
 
   /* The landing's LIVE badge red. */
-  --ion-color-danger: #a92e21;
+  --ion-color-danger: var(--askstage-live);
   --ion-color-danger-rgb: 169, 46, 33;
   --ion-color-danger-contrast: #ffffff;
   --ion-color-danger-contrast-rgb: 255, 255, 255;
   --ion-color-danger-shade: #95281d;
   --ion-color-danger-tint: #b24337;
 
-  --ion-color-medium: #66516f;
+  --ion-color-medium: var(--askstage-muted);
   --ion-color-medium-rgb: 102, 81, 111;
-  --ion-color-medium-contrast: #fff8ee;
+  --ion-color-medium-contrast: var(--askstage-bg);
   --ion-color-medium-contrast-rgb: 255, 248, 238;
   --ion-color-medium-shade: #5a4762;
   --ion-color-medium-tint: #75627d;
 
   /* Card headers (ion-item-divider color="light") read as the landing's lilac panel. */
-  --ion-color-light: #f1e8f5;
+  --ion-color-light: var(--askstage-panel);
   --ion-color-light-rgb: 241, 232, 245;
-  --ion-color-light-contrast: #2e1845;
+  --ion-color-light-contrast: var(--askstage-ink);
   --ion-color-light-contrast-rgb: 46, 24, 69;
   --ion-color-light-shade: #d4ccd8;
   --ion-color-light-tint: #f2eaf6;
 
-  --ion-color-dark: #2e1845;
+  --ion-color-dark: var(--askstage-ink);
   --ion-color-dark-rgb: 46, 24, 69;
-  --ion-color-dark-contrast: #fff8ee;
+  --ion-color-dark-contrast: var(--askstage-bg);
   --ion-color-dark-contrast-rgb: 255, 248, 238;
   --ion-color-dark-shade: #28153d;
   --ion-color-dark-tint: #432f58;
@@ -122,9 +128,9 @@ ion-button {
 }
 
 ion-card {
-  border: 1px solid #eadfea;
-  border-radius: 18px;
-  box-shadow: 0 14px 36px rgba(89, 54, 107, 0.08);
+  border: 1px solid var(--askstage-line);
+  border-radius: var(--askstage-radius);
+  box-shadow: var(--askstage-shadow);
 }
 
 /* Toolbar buttons keep Ionic's 2px corners unless shape="round" is set.

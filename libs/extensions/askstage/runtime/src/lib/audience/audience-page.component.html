@@ -38,7 +38,7 @@
         </ion-list>
       </ion-card>
     } @else {
-      <header class="show">
+      <section class="show" aria-label="Show">
         <div class="show-in">
           <p class="eyebrow">
             <span class="dot" aria-hidden="true"></span>Live AMA video show
@@ -81,7 +81,7 @@
             <span class="code">askstage.tv/{{ code() }}</span>
           </div>
         </div>
-      </header>
+      </section>
 
       @if (
         board.$listPaused() ||
