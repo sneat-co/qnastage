@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
+      emulator: ${{ steps.filter.outputs.emulator }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,6 +35,10 @@ jobs:
         with:
           filters: |
             backend:
+              - 'backend/**'
+              - '.github/workflows/ci.yml'
+            emulator:
+              - 'emulatortest/**'
               - 'backend/**'
               - '.github/workflows/ci.yml'
 
@@ -141,6 +146,8 @@ jobs:
 
   firestore_emulator:
     name: Firestore emulator tests
+    needs: changes
+    if: needs.changes.outputs.emulator == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -150,6 +157,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.3'
+          cache: true
+          cache-dependency-path: emulatortest/go.sum
       - uses: actions/setup-node@v7
         with:
           node-version: '26.13.0'
@@ -161,6 +170,11 @@ jobs:
         run: git config --global url."https://x-access-token:${{ secrets.SNEAT_CI_READWRITE_TOKEN }}@github.com/".insteadOf "https://github.com/"
       - name: Install pinned emulator CLI
         run: npm install --global firebase-tools@15.22.4
+      - name: Cache Firebase emulator jar
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: ${{ runner.os }}-firebase-emulators-15.22.4
       - name: Run Firestore emulator tests
         working-directory: emulatortest
         shell: bash
@@ -173,12 +187,16 @@ jobs:
             "go test -v -tags emulator -count=1 ./..." 2>&1 | tee "${{ runner.temp }}/emulator-test.log"
       - name: Verify emulator tests ran and none were skipped
         shell: bash
+        env:
+          # Raise this minimum count whenever emulator tests are added.
+          MIN_EMULATOR_PASSES: '8'
         run: |
           set -euo pipefail
           log="${{ runner.temp }}/emulator-test.log"
           test -s "$log"
-          if ! grep -Eq '^[[:space:]]*--- PASS:' "$log"; then
-            echo "Expected at least one passing test (--- PASS:) in $log" >&2
+          pass_count="$(grep -Ec '^[[:space:]]*--- PASS:' "$log" || true)"
+          if [ "$pass_count" -lt "$MIN_EMULATOR_PASSES" ]; then
+            echo "Expected at least $MIN_EMULATOR_PASSES passing tests (--- PASS:) in $log, got $pass_count" >&2
             exit 1
           fi
           if grep -Eq '^[[:space:]]*--- SKIP:' "$log"; then
