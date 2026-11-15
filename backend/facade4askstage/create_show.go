@@ -84,6 +84,9 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 }
 
 func (f *Facade) createShowTx(ctx context.Context, caller Caller, req CreateShowRequest, adm *admission) (show *dbo4askstage.ShowDbo, err error) {
+	// No role re-check on a retry: T0's role is a Space role (owner or admin)
+	// that comes with the caller's sign-in, the same on every attempt of the
+	// call. The staff steps re-check their Calendarius roles (recheck).
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		existing := new(dbo4askstage.ShowDbo)
 		exists, err := get(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(req.Show), existing))

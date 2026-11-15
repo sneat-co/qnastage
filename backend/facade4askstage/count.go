@@ -86,10 +86,10 @@ func (f *Facade) startCount(show dal4askstage.ShowRef, afterFailureGap bool) *co
 			m.failed(show, f.clock())
 		}
 		m.mu.Unlock()
-		close(fl.done)
 		if fl.err != nil && !isAnswer(fl.err) && f.countFailed != nil {
-			f.countFailed(show, fl.err)
+			f.countFailed(show, fl.err) // before the waiters are released
 		}
+		close(fl.done)
 	}()
 	return fl
 }

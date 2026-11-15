@@ -23,12 +23,24 @@ runs a new transaction per code), T1, T2, T3, T4, T4b, T4c, T5 present, finish, 
 and the new T7. The count (below) is the server's and has no person, so no limit.
 
 **The fix.** Each call keeps an `admission`: once the limiter admits the call, its later
-transaction attempts skip the limiter. Everything else is re-checked on every attempt: the role
-check before the transaction is the caller's and does not change between attempts, and every
-check inside the transaction (the author of T4c, the question's state, the show not ended) runs
-again on each attempt. Tests first: a database wrapper runs each step's transaction once,
+transaction attempts skip the limiter, **and only the limiter**. Everything else is evaluated on
+every attempt:
+
+- **The role.** A Calendarius role can be removed between two attempts (the review of #5 did it
+  for present, End and hide, and each retry committed). The role is checked just before the
+  transaction, as Appendix T says, and checked again at the start of every later attempt, before
+  the attempt reads or writes anything. A role removed in between refuses the retry with
+  `ErrForbidden`, and nothing is written. This covers every staff step with a Calendarius role:
+  T3, T4, T4b, T5 present, finish, pause and close, and T7. T0 needs the Space's owner or admin
+  role, which comes with the caller's sign-in and is the same on every attempt of one call, so
+  there is nothing to check again. T1, T2 and T4c need no role (T4c's author check is inside the
+  transaction).
+- **Every check inside the transaction** (the author of T4c, the question's state, the show not
+  ended) runs again on each attempt. Tests first: a database wrapper runs each step's transaction once,
 discards it as a contention retry would, runs a second action of the same person 1.1 s later, and
 then retries at 1.2 s. Before the fix every step's retry is refused; after it, every step finishes.
+A second test removes the caller's role between the two attempts of each staff step: the retry is
+refused, the role is checked twice, and every record is unchanged.
 
 ## 2. The steps after T6c
 
@@ -40,7 +52,7 @@ then retries at 1.2 s. Before the fix every step's retry is refused; after it, e
 | Cancelling before the start (the owner, 2026-11-15: "it should be cancel instead of end before show start") | no | the sheet cancels only in money steps (T13, T14, T16: state cancelled plus the refund decision of T12). Cancelling an unpaid show is not described. Owner question 1 |
 | T7 "by the server by rule" | no | the rules that end a show are host absence (D4, from the video room's join records) and the hourly check (T14); neither is built |
 | The 5-minute sweep's count, and the host's summary | no | the sweep is a scheduled task (no scheduler, no HTTP in this slice); the summary has no step in the sheet. Both can call `CountUsage` when built |
-| Removal requests that wait for the count (Appendix E step 6; Appendix A removal table, "after usage is counted") | no | no step in the sheet, and nothing stored says which requests wait. Owner question 5 |
+| Removal requests that wait for the count (Appendix E step 6; Appendix A removal table, "after usage is counted") | no | no step in the sheet, and nothing stored says which requests wait. Owner question 4 |
 | T8 prompt, T9 accept, T10 off air, T11 remove a person | no | the video room (Sheet C); its Meetingus layout is not built, and it waits for decision B (U8), U5 and the room questions |
 | T12 refund decision | no | money: waits for the Paymentus direct-charge work |
 | T13 a Paymentus message | no | money |
@@ -53,13 +65,15 @@ then retries at 1.2 s. Before the fix every step's retry is refused; after it, e
 ### T7 `EndShow` (roles: host or organiser)
 
 One transaction reads S, C and O. If C has `endedAt`, the show has ended: it returns S and writes
-nothing (a retry or a repeat; no limit). **A show whose `state` is not `live` is refused
-(`ErrInvalidState`)**: the owner answered (2026-11-15) that before the show starts it is cancelled,
-not ended. The value `live` comes from the sheet's bump table ("Going live (U9, not yet designed)
+nothing (a retry or a repeat; no limit). That check comes first, so a retry never writes. A
+cancelled show is refused as before (`ErrInvalidState`). **Any other show whose `state` is not
+`live` is refused with its own error, `ErrShowNotStarted`**, so a page can offer cancelling
+instead: the owner answered (2026-11-15) that before the show starts it is cancelled, not ended. The value `live` comes from the sheet's bump table ("Going live (U9, not yet designed)
 | `state` = `live`") and Appendix A (the stamp's `state` is "the public form of the show's state":
 `scheduled`, `live`, `ending`, `ended`, `cancelled`); the sheet does not list the show record's own
 states (owner question 2). **Nothing in production reaches End yet**: going live is not designed (U9), so no step writes
-`live`; the tests set S `state` = live directly. Otherwise, after the one-a-second limit:
+`live`; the tests and the emulator scenario set S `state` = live directly and end a started show.
+Otherwise, after the one-a-second limit:
 
 - C: `submissions` = closed, `voting` = closed, `endedAt` = now (field updates);
 - S: `state` = ended, `endedAt` = now (field updates);
@@ -84,18 +98,25 @@ Appendix E, Sheet E. It refuses a show that has not ended, and before 60 s after
    - bump: O `v` + 1 and `current` = null; the stamp `v`, `at`, `state` = ended, `current` = null.
 
 Between the two transactions no question can be added (T1 reads C) and T4c changes a question
-record, never adds one. A person record is created only by T1 or a vote. Votes are checked against
-a copy of the controls at most 5 s old and are given 10 s, so they are expected saved within about
-15 s of End, which the 60 s wait covers. That is the sheet's TARGET (Appendix E), not a guarantee:
-a vote saved later than the count is in its tally but not in `usage.votes`, and a first vote saved
-between the two transactions is in no `participants`. The sheet accepts this; nothing recounts.
+record, never adds one. A person record is created only by T1 or a vote, and a vote is the one
+write that could land in between. If one did, it would be half counted: in `usage.votes` (the
+tallies are read in the second transaction) but its voter missing from `participants` (read in
+the first). **The count is correct only because of the vote's timing**, which nothing else
+enforces: a vote is checked against a copy of the controls at most 5 s old and its transaction is
+given a 10 s deadline, so a vote whose copy was read before End cannot commit later than about
+End + 15 s (plus the commit's network time if it is in flight at the deadline), and the count may
+start only at End + 60 s. `TestVote_ALateVoteCannotLandAfterTheCountStarts` pins that ordering:
+the constants (5 s + 10 s < 60 s), the latest late vote accepted, its transaction's deadline, and
+the next vote refused. Changing either vote limit, or the 60 s wait, fails that test.
 
 **Cost deviation (owner question 3).** The sheet prices the count at N + 45 reads, which is
 Firestore's count aggregation (one read per 1,000 index entries). `dalgo2firestore` v0.11.0 does
 not run aggregation queries ("not supported by dalgo2firestore", `reader.go`), so the two counts
 read every key: one read per question and per person. At the sheet's sizes: 60 + 150 = 210 reads
 ($0.0001) at the typical pilot, 1,300 ($0.0008) at the large pilot, 35,000 ($0.021) at the design
-case, once per show.
+case, per count. An instance runs at most one count of a show at a time (section "T6 and the
+count"), so a show is counted once per instance that serves its `live` page at End + 60 s, plus
+one more per minute on an instance whose count failed.
 
 ### T6 and the count: once per show per instance, in the background (after review)
 
@@ -120,8 +141,9 @@ full key scan on their own request path. Now:
   when full, `live` starts nothing and `CountUsage` answers `ErrTryAgain`.
 - **Test.** Twenty concurrent `Live` calls, with the scan held until all of them have answered:
   every one answers "ending" at once, a `CountUsage` joins, and the queries counted are exactly two
-  (questions and people: one count). Real goroutines; the race detector was not run (no C
-  compiler on the VM, and CI does not use `-race`).
+  (questions and people: one count); a later `CountUsage` finds `usage` and scans nothing. Real
+  goroutines; the race detector does not run locally (no C compiler on the VM), and CI's coverage
+  job now runs every backend test with `-race`.
 
 **What remains: duplication across instances.** Each server instance still counts on its own; two
 instances can each read every key once. Only the read-write transaction makes sure `usage` is
@@ -137,10 +159,9 @@ written once. Sharing the count across instances needs the scheduler or the HTTP
 | T4c after End and after the count | `v` + 1, `removedAt` | `v`, `removedAt`, `at`; `state` stays | step table |
 | T7 repeated, count repeated | none | none | idempotence tests |
 
-**Reading (owner question 4).** Appendix A says that after the show the stamp "holds only `v`,
-`at`, `state` and `mode`". But rule S5 says every answer of any kind, the stamp included, carries
-`v` and `removedAt`, and T4c after End writes `removedAt` to the stamp. I keep `removedAt` and
-`submissions` (closed) on the stamp; the count clears only `current`.
+**Sheet erratum for Appendix A** (the coordinator corrects the sheet): "after the show the stamp
+holds only `v`, `at`, `state` and `mode`" conflicts with S5 and Appendix E; the stamp keeps
+`removedAt` and `submissions`, and the count clears only `current`, as built.
 
 ## 3. The read side for the public page (facade functions, no HTTP)
 
@@ -189,7 +210,8 @@ sorted map keys), so two servers give the same bytes for the same W.
 - T6's 60 s fallback to the last `live` answer, the instance's page copy keyed by `changedAt`
   (optional in T6c), and the per-visitor lookup limits (60 a minute, 20 unknown codes an hour),
   which need the visitor's address;
-- sign-in and the Space roles for the staff commands.
+- sign-in and the Space roles for the staff commands, and for End's `ErrShowNotStarted` a reply
+  the page can turn into "cancel instead" (once a cancel step exists, owner question 1).
 
 ## 4. Firestore emulator test
 
@@ -254,22 +276,19 @@ stored fields, which need his approval. The comparison, for his decision:
    writes `scheduled` (slice 1, before payment), `ended` (End) and checks `cancelled`; End needs
    `live`, which nothing writes until going live is designed. Example: is the list `scheduled`,
    `live`, `ended`, `cancelled`, or are there more (for example a paid but not yet started show)?
-3. **The count's cost.** The database adapter cannot count records, so the count reads every
-   question and person once: about 35,000 reads ($0.02) at the largest show, not the sheet's
-   about 245. Accept for now, or wait for the adapter to gain a count?
-4. **The stamp after the show.** Appendix A says it then holds only `v`, `at`, `state` and
-   `mode`; rule S5 says every answer carries `removedAt` too. I keep `removedAt` and `submissions`
-   and clear only `current` (the count's own updates in Appendix E clear only `current`).
-   Example: after the count the stamp reads
-   `{v: 52, removedAt: 40, state: "ended", submissions: "closed", current: null, mode: "listen"}`.
-   Should `submissions` be removed then, and should the Appendix A wording change?
-5. **Removal after the count.** The removal table says that after usage is counted
+3. **The count's cost.** The database adapter cannot count records, so a count reads every
+   question and person key once: about 35,000 reads ($0.02) per count at the largest show, not
+   the sheet's about 245. An instance runs at most one count of a show at a time, so a show is
+   counted about once per server instance serving it at End + 60 s (two instances: about 70,000
+   reads, $0.04). Accept for now, or wait for the adapter to gain a count?
+4. **Removal after the count.** The removal table says that after usage is counted
    `author.userID` becomes "erased" and the person record is deleted, and Appendix E says removal
    requests that wait for the count are then carried out. No step says which requests wait, and
    nothing is stored to tell. Example: an author removes their question during the show; after the
    count, should their user ID on that question be replaced by "erased", and should their whole
-   person record (their votes on other questions too) be deleted? Not built: today the count
-   changes no question or person.
+   person record (their votes on other questions too) be deleted? Not built: until it is
+   answered, person records and `author.userID` are kept after the count, which the removal
+   table says go.
 
 ## Not verified
 
@@ -277,11 +296,18 @@ stored fields, which need his approval. The comparison, for his decision:
   latency, the read-only option in the real service).
 - The emulator comparison shows the two databases agree on the updates the steps make. It is not
   a guard against every wrong update: a mutant that wrote `votes.q` as one dotted field name
-  instead of a field path passed, because both databases read the dots the same way.
+  instead of a field path passed, because both databases read the dots the same way (the review
+  of #5 found it equivalent for the current ID alphabet: the Go client splits a dotted path into
+  the same field path).
+- The vote's 10 s deadline is the client's. A commit in flight at the deadline may still be
+  applied by Firestore a little later; the 45 s margin to the count covers that, but it is not
+  measured.
+- A read-only keys-only scan of 35,000 documents on production Firestore (its limits and
+  duration within the count's 2-minute deadline).
 - Counts on several instances at once are safe (the read-write transaction writes `usage` once)
   but each pays the key reads; that is tested only by interleaving
   (`TestCountUsage_AnotherCountWroteFirst`), not with real instances. Concurrency within one
-  instance is tested with real goroutines, without the race detector.
+  instance is tested with real goroutines, under the race detector in CI only.
 - The fault tests fail each storage call; they do not fail a query's iterator part-way or a commit
   whose result is unknown.
 - Everything the sheet marks TARGET or leaves to the load test (U3).

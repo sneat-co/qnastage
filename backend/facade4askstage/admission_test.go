@@ -8,6 +8,7 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
 var errDiscardAttempt = errors.New("attempt discarded, as a contention retry would")
@@ -180,4 +181,76 @@ func TestAdmission_ASecondCallIsStillLimited(t *testing.T) {
 	}
 	_, err := e.f.HideQuestion(context.Background(), modUser, qreq(ids[1]))
 	wantErr(t, err, ErrTooFast)
+}
+
+// countingRoles answers like defaultRoles and counts the checks.
+type countingRoles struct {
+	fakeRoles
+	checks int
+}
+
+func (r *countingRoles) ParticipantRoles(ctx context.Context, space coretypes.SpaceID, happening, userID string) ([]string, error) {
+	r.checks++
+	return r.fakeRoles.ParticipantRoles(ctx, space, happening, userID)
+}
+
+// The review of askstage#5: remembering the admission skips only the limit.
+// A Calendarius role removed between two attempts of a staff step's
+// transaction refuses the retry (ErrForbidden), and nothing is written.
+// (Space roles come with the caller and cannot change within a call.)
+func TestAdmission_ARoleRemovedBetweenAttemptsRefusesTheRetry(t *testing.T) {
+	ctx := context.Background()
+	var ids []string
+	approved := func(n int) func(e *env) {
+		return func(e *env) { e.createShow(); ids = e.approvedQuestions(n) }
+	}
+	waiting := func(e *env) {
+		e.createShow()
+		ids = []string{e.submitAs(viewer1, "r1", "One?")}
+	}
+	onAir := func(e *env) {
+		approved(1)(e)
+		if err := e.present(hostUser, ids[0]); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	for _, row := range []struct {
+		step  string
+		user  Caller
+		setup func(e *env)
+		call  func(f *Facade) error
+	}{
+		{"T3 approve", modUser, waiting, func(f *Facade) error { _, err := f.ApproveQuestion(ctx, modUser, qreq(ids[0])); return err }},
+		{"T4 reject", modUser, waiting, func(f *Facade) error { _, err := f.RejectQuestion(ctx, modUser, qreq(ids[0])); return err }},
+		{"T4b hide", modUser, approved(1), func(f *Facade) error { _, err := f.HideQuestion(ctx, modUser, qreq(ids[0])); return err }},
+		{"T5 present", hostUser, approved(1), func(f *Facade) error { _, err := f.PresentQuestion(ctx, hostUser, qreq(ids[0])); return err }},
+		{"T5 finish", hostUser, onAir, func(f *Facade) error { _, err := f.FinishQuestion(ctx, hostUser, qreq(ids[0])); return err }},
+		{"T5 pause", hostUser, approved(1), func(f *Facade) error {
+			_, err := f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "paused"})
+			return err
+		}},
+		{"T7 end", hostUser, func(e *env) { approved(1)(e); e.goLive() }, func(f *Facade) error { _, err := f.EndShow(ctx, hostUser, testShow); return err }},
+	} {
+		t.Run(row.step, func(t *testing.T) {
+			e := newEnv(t)
+			row.setup(e)
+			e.clock.tick()
+			before := e.snapshot()
+			db := &retryOnceDB{inner: e.db, armed: true}
+			f := e.facade(db)
+			roles := &countingRoles{fakeRoles: defaultRoles()}
+			f.roles = roles
+			db.between = func() { delete(roles.roles, row.user.UserID) }
+			wantErr(t, row.call(f), ErrForbidden)
+			if roles.checks != 2 {
+				t.Fatalf("%d role checks; want 2 (before the transaction, and on the retry)", roles.checks)
+			}
+			after := e.snapshot()
+			for k, v := range before {
+				if after[k] != v {
+					t.Fatalf("the refused retry wrote %s", k)
+				}
+			}
+		})
+	}
 }

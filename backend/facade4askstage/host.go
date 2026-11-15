@@ -29,7 +29,11 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 	}
 	var result *dbo4askstage.QuestionDbo
 	var adm admission // the limit admits this call once, not each attempt
+	callCtx := ctx    // the role is checked with the call's context, not the transaction's
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := f.recheck(callCtx, &adm, req.Show, caller, levelHost); err != nil {
+			return err
+		}
 		c, cRec, err := getRunningControls(ctx, tx, req.Show)
 		if err != nil {
 			return err
@@ -126,7 +130,11 @@ func (f *Facade) SetSubmissions(ctx context.Context, caller Caller, req SetSubmi
 	}
 	var result *dbo4askstage.ControlsDbo
 	var adm admission // the limit admits this call once, not each attempt
+	callCtx := ctx    // the role is checked with the call's context, not the transaction's
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := f.recheck(callCtx, &adm, req.Show, caller, levelHost); err != nil {
+			return err
+		}
 		c, cRec, err := getRunningControls(ctx, tx, req.Show)
 		if err != nil {
 			return err

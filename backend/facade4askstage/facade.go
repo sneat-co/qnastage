@@ -47,8 +47,12 @@ var (
 	ErrAnotherOnAir       = errors.New("askstage: another question is on air")
 	ErrNoFreeCode         = errors.New("askstage: no free show code after the allowed tries")
 	ErrCountNotDue        = errors.New("askstage: the count waits 60 seconds after End")
-	errAuthorMissing      = errors.New("askstage: the question's author record is missing")
-	errPrefixPaths        = errors.New("askstage: one field path is a prefix of another in one update")
+	// ErrShowNotStarted is End's refusal of a show that has not gone live:
+	// before the start a show is cancelled, not ended (the owner,
+	// 2026-11-15), so a page can offer cancelling instead.
+	ErrShowNotStarted = errors.New("askstage: the show has not gone live; before the start it is cancelled, not ended")
+	errAuthorMissing  = errors.New("askstage: the question's author record is missing")
+	errPrefixPaths    = errors.New("askstage: one field path is a prefix of another in one update")
 )
 
 // Space roles that make an organiser or allow a moderator (D10). They are
@@ -159,7 +163,8 @@ const (
 	levelOrganiser
 )
 
-// authorize is the role check of Appendix B, done before the transaction.
+// authorize is the role check of Appendix B, done before the transaction
+// and again on each retry (recheck).
 // Space roles count only when the caller holds them in the show's Space.
 func (f *Facade) authorize(ctx context.Context, show dal4askstage.ShowRef, c Caller, need staffLevel) error {
 	if c.UserID == "" {
@@ -232,8 +237,25 @@ func (l *actionLimiter) allow(userID, token string, now time.Time) error {
 // it. A transaction function runs again when a record it read changed; that
 // retry is the same action, so it must not be refused because the same
 // person's next action was admitted in between (docs/slice2-plan.md,
-// section 1). Every other check of the step runs again on the retry.
-type admission struct{ admitted bool }
+// section 1). Only the limit is skipped: the role is checked again on every
+// retry (recheck), and every check inside the transaction runs again.
+type admission struct {
+	admitted bool
+	attempts int // the call's transaction attempts so far
+}
+
+// recheck runs first in every attempt of a staff step's transaction. The
+// first attempt follows the role check made just before the transaction
+// (Appendix B, Appendix T); every later attempt checks the role again, so a
+// role removed between attempts refuses the retry before it reads or writes
+// anything.
+func (f *Facade) recheck(ctx context.Context, a *admission, show dal4askstage.ShowRef, c Caller, need staffLevel) error {
+	a.attempts++
+	if a.attempts == 1 {
+		return nil
+	}
+	return f.authorize(ctx, show, c, need)
+}
 
 // admit applies the one-a-second limit once per call.
 func (f *Facade) admit(a *admission, userID, token string) error {

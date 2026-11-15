@@ -20,9 +20,10 @@ const countWait = 60 * time.Second
 // O; closes submissions and voting and sets endedAt on C; sets S's state to
 // ended with endedAt; and bumps, the stamp getting state "ending" and
 // submissions closed. A show that has ended already is returned as it is,
-// writing nothing (a retry or a repeat). A show that is not live is refused
-// (ErrInvalidState): before it starts, the owner's answer is to cancel it,
-// not end it (docs/slice2-plan.md). Until going live is designed (U9),
+// writing nothing (a retry or a repeat); that check comes first, so a
+// retry never writes. A cancelled show is refused (ErrInvalidState), and any
+// other show that is not live too (ErrShowNotStarted): before it starts,
+// the owner's answer is to cancel it, not end it (docs/slice2-plan.md). Until going live is designed (U9),
 // nothing in production reaches the live state, so End cannot run there.
 //
 // From End, T1, T3, T4, T4b and T5 refuse (each reads C in its own
@@ -38,7 +39,11 @@ func (f *Facade) EndShow(ctx context.Context, caller Caller, show dal4askstage.S
 	}
 	var adm admission // the limit admits this call once, not each attempt
 	var result *dbo4askstage.ShowDbo
+	callCtx := ctx // the role is checked with the call's context, not the transaction's
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := f.recheck(callCtx, &adm, show, caller, levelHost); err != nil {
+			return err
+		}
 		s := new(dbo4askstage.ShowDbo)
 		sRec := record.NewRecordWithData(dal4askstage.NewShowKey(show), s)
 		if err := mustGet(ctx, tx, sRec, ErrShowNotFound); err != nil {
@@ -53,11 +58,15 @@ func (f *Facade) EndShow(ctx context.Context, caller Caller, show dal4askstage.S
 		if c.Ended() {
 			return nil // ended already: its record is the answer
 		}
-		if s.State != dbo4askstage.ShowStateLive {
+		switch s.State {
+		case dbo4askstage.ShowStateLive:
+		case dbo4askstage.ShowStateCancelled:
+			return fmt.Errorf("%w: a cancelled show cannot be ended", ErrInvalidState)
+		default:
 			// The owner (2026-11-15): before the show starts it is cancelled,
 			// not ended. Going live is not designed (U9), so no show reaches
 			// "live" in production yet.
-			return fmt.Errorf("%w: only a show that went live can be ended; before it starts it is cancelled", ErrInvalidState)
+			return ErrShowNotStarted
 		}
 		o, oRec, err := getOpen(ctx, tx, show)
 		if err != nil {

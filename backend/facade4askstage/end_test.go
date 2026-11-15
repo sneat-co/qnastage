@@ -108,7 +108,7 @@ func TestEndShow_Refusals(t *testing.T) {
 		{"no show", func(e *env) {}, hostUser, testShow, ErrShowNotFound},
 		{"no controls", func(e *env) { e.createShow(); e.delete(dal4askstage.NewControlsKey(testShow)) }, hostUser, testShow, ErrShowNotFound},
 		{"no open", func(e *env) { e.createShow(); e.goLive(); e.delete(dal4askstage.NewOpenKey(testShow)) }, hostUser, testShow, ErrShowNotFound},
-		{"not live: before the start it is cancelled, not ended", func(e *env) { e.createShow() }, hostUser, testShow, ErrInvalidState},
+		{"not live: before the start it is cancelled, not ended", func(e *env) { e.createShow() }, hostUser, testShow, ErrShowNotStarted},
 		{"cancelled", func(e *env) {
 			e.createShow()
 			e.update(dal4askstage.NewShowKey(testShow), update.ByFieldName("state", dbo4askstage.ShowStateCancelled))
@@ -197,8 +197,9 @@ func (d *afterReadDB) RunReadonlyTransaction(ctx context.Context, f dal.ROTxWork
 }
 
 // countedShow: three approved questions (one hidden later, its vote still
-// counts), one waiting and one rejected question, three votes, one on air at
-// End, and two call-ins recorded on the show; then End.
+// counts), one waiting and one rejected question, five votes (two by people
+// who asked nothing, so 7 people for 5 questions), one on air at End, and two
+// call-ins recorded on the show; then End.
 func (e *env) countedShow() []string {
 	e.t.Helper()
 	ctx := context.Background()
@@ -213,11 +214,12 @@ func (e *env) countedShow() []string {
 	for _, v := range []struct {
 		c Caller
 		q string
-	}{{viewer1, ids[0]}, {viewer1, ids[1]}, {viewer2, ids[0]}} {
+	}{{viewer1, ids[0]}, {viewer1, ids[1]}, {viewer2, ids[0]}, {voterOnly1, ids[2]}, {voterOnly2, ids[2]}} {
 		if _, err := e.vote(v.c, v.q); err != nil {
 			e.t.Fatal(err)
 		}
 	}
+	e.users = append(e.users, voterOnly1.UserID, voterOnly2.UserID)
 	e.clock.tick()
 	if _, err := e.f.HideQuestion(ctx, modUser, qreq(ids[1])); err != nil {
 		e.t.Fatal(err)
@@ -258,20 +260,18 @@ func TestCountUsage_CountsOnceAndBumps(t *testing.T) {
 	e := newEnv(t)
 	ids := e.countedShow()
 	before := e.open()
-	// Votes are the tallies' totals: one tally's total is raised by 7 with
-	// no count to match, so a sum of anything else would differ.
-	for n := range 10 {
-		if key := dal4askstage.NewVoteCountKey(testShow, n); exists(t, e.db, key) {
-			e.update(key, update.ByFieldName("total", readRecord[dbo4askstage.VoteCountDbo](t, e.db, key).Total+7))
-			break
-		}
-	}
+	// Votes are the sum of every tally's total. Each of the 10 tallies is
+	// given its own power of two, with no counts to match: a sum that left
+	// out any tally, or added anything else, would differ from 1023. The
+	// other numbers all differ too: 5 questions, 3 approved, 2 call-ins, 7
+	// people.
+	setTallies(t, e.db, func(n int) int { return 1 << n })
 	e.clock.t = e.clock.t.Add(countWait)
 	usage, err := e.f.CountUsage(ctx, testShow)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := dbo4askstage.ShowUsage{Questions: 5, Approved: 3, Votes: 10, CallIns: 2, Participants: 5}
+	want := dbo4askstage.ShowUsage{Questions: 5, Approved: 3, Votes: 1023, CallIns: 2, Participants: 7}
 	if *usage != want {
 		t.Fatalf("usage = %+v, want %+v", *usage, want)
 	}
@@ -330,7 +330,7 @@ func TestCountUsage_AnotherCountWroteFirst(t *testing.T) {
 func TestLive_MakesTheCountFrom60sAfterEnd(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
-	e.countedShow()
+	ids := e.countedShow()
 	e.clock.t = e.clock.t.Add(30 * time.Second)
 	live, err := e.f.Live(ctx, testShow)
 	if err != nil || live.State != "ending" || live.PollSeconds != 5 || e.show().Usage != nil {
@@ -355,7 +355,8 @@ func TestLive_MakesTheCountFrom60sAfterEnd(t *testing.T) {
 	if live.State != "ended" || live.PollSeconds != 0 || live.Current != "" || live.V != o.V || live.RemovedAt != o.RemovedAt || e.show().Usage == nil {
 		t.Fatalf("after the count: live = %+v, open v %d", live, o.V)
 	}
-	if len(live.Counts) != 1 || live.Counts[e.qids[0]] != 2 {
+	// ids[1] is hidden, so its vote is left out of the counts.
+	if len(live.Counts) != 2 || live.Counts[ids[0]] != 2 || live.Counts[ids[2]] != 2 {
 		t.Fatalf("final counts = %v", live.Counts)
 	}
 	// Later builds find the count and write nothing.
@@ -419,5 +420,25 @@ func TestEndAndCount_EveryStorageFault(t *testing.T) {
 				t.Fatalf("fault at operation %d left a partial write in %s", n, k)
 			}
 		}
+	}
+}
+
+var (
+	voterOnly1 = Caller{UserID: "u_vo1"}
+	voterOnly2 = Caller{UserID: "u_vo2"}
+)
+
+// setTallies writes every one of testShow's 10 tallies with the given total.
+func setTallies(t *testing.T, db dal.DB, total func(n int) int) {
+	t.Helper()
+	if err := db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		for n := range 10 {
+			if err := tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewVoteCountKey(testShow, n), &dbo4askstage.VoteCountDbo{Counts: map[string]int{}, Total: total(n)})); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

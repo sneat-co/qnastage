@@ -79,7 +79,11 @@ func (f *Facade) ApproveQuestion(ctx context.Context, caller Caller, req Questio
 	}
 	var result *dbo4askstage.QuestionDbo
 	var adm admission // the limit admits this call once, not each attempt
+	callCtx := ctx    // the role is checked with the call's context, not the transaction's
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := f.recheck(callCtx, &adm, req.Show, caller, levelModerator); err != nil {
+			return err
+		}
 		q, qRec, err := getQuestion(ctx, tx, req)
 		if err != nil {
 			return err
@@ -155,7 +159,11 @@ func (f *Facade) RejectQuestion(ctx context.Context, caller Caller, req Question
 	}
 	var result *dbo4askstage.QuestionDbo
 	var adm admission // the limit admits this call once, not each attempt
+	callCtx := ctx    // the role is checked with the call's context, not the transaction's
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := f.recheck(callCtx, &adm, req.Show, caller, levelModerator); err != nil {
+			return err
+		}
 		q, qRec, err := getQuestion(ctx, tx, req)
 		if err != nil {
 			return err
@@ -269,7 +277,11 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 	}
 	var result *dbo4askstage.QuestionDbo
 	var adm admission // the limit admits this call once, not each attempt
+	callCtx := ctx    // the role is checked with the call's context, not the transaction's
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := f.recheck(callCtx, &adm, req.Show, caller, levelModerator); err != nil {
+			return err
+		}
 		q, qRec, err := getQuestion(ctx, tx, req)
 		if err != nil {
 			return err

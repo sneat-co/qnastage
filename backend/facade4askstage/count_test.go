@@ -91,6 +91,10 @@ func TestCount_ConcurrentBuildsScanOnce(t *testing.T) {
 	if e.show().Usage == nil || e.open().V != v+1 {
 		t.Fatalf("usage %v, open v %d -> %d", e.show().Usage, v, e.open().V)
 	}
+	// Counted: a later count reads the show and scans nothing.
+	if _, err := f.CountUsage(ctx, testShow); err != nil || db.queries.Load() != 2 {
+		t.Fatalf("a count after usage was set: %v, %d scan queries", err, db.queries.Load())
+	}
 }
 
 // A failed count is reported, and a build does not start another for a
@@ -107,6 +111,7 @@ func TestCount_AFailedCountWaitsAMinuteForTheNextBuild(t *testing.T) {
 		if show != testShow {
 			t.Errorf("reported for %+v", show)
 		}
+		time.Sleep(20 * time.Millisecond) // a slow hook: waiters must still find it done
 		reported = append(reported, err)
 	}
 	build := func() {
@@ -127,8 +132,8 @@ func TestCount_AFailedCountWaitsAMinuteForTheNextBuild(t *testing.T) {
 	}
 	_, err := f.CountUsage(ctx, testShow)
 	wantErr(t, err, errFault)
-	if db.queries.Load() != 2 {
-		t.Fatal("CountUsage did not count")
+	if db.queries.Load() != 2 || len(reported) != 2 { // reported before CountUsage returned
+		t.Fatalf("CountUsage: %d queries, reported %v", db.queries.Load(), reported)
 	}
 	e.clock.t = e.clock.t.Add(countRetryGap)
 	db.fail.Store(false)
@@ -191,4 +196,52 @@ func TestCount_Bounded(t *testing.T) {
 	if _, kept := m.failedAt[a]; kept || len(m.failedAt) != 2 {
 		t.Fatalf("failures = %v", m.failedAt)
 	}
+}
+
+// The review of askstage#5: the count's two transactions read people and
+// tallies apart, so a vote landing between them would be in usage.votes but
+// its voter missing from participants. That cannot happen only because of
+// the timing the sheet sets: a vote is checked against a copy at most 5 s
+// old and its transaction is given 10 s, so a vote whose copy was read
+// before End cannot commit later than about End + 15 s, well before the
+// count may start at End + 60 s. This test pins that ordering: the latest
+// accepted late vote, its transaction's deadline, and the next vote
+// refused.
+func TestVote_ALateVoteCannotLandAfterTheCountStarts(t *testing.T) {
+	// The sheet's values (T2, Appendix E), and their ordering.
+	if voteStateMaxAge != 5*time.Second || voteTxTimeout != 10*time.Second || countWait != 60*time.Second {
+		t.Fatalf("copy age %v, vote deadline %v, count wait %v; the sheet says 5 s, 10 s and 60 s", voteStateMaxAge, voteTxTimeout, countWait)
+	}
+	if !(voteStateMaxAge+voteTxTimeout < countWait) {
+		t.Fatalf("a vote may commit %v after its copy was read; the count starts %v after End", voteStateMaxAge+voteTxTimeout, countWait)
+	}
+	ctx := context.Background()
+	e := newEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(2)
+	e.goLive()
+	e.clock.tick()
+	if _, err := e.vote(viewer1, ids[0]); err != nil { // reads the copy, before End
+		t.Fatal(err)
+	}
+	copyReadAt := e.clock.now()
+	e.endShow()
+	endedAt := *e.show().EndedAt
+	db := &deadlineDB{TransactionCoordinator: e.db}
+	e.f.db = db // the same facade: its copy read before End
+	// The latest vote the copy still accepts: exactly 5 s after its read.
+	e.clock.t = copyReadAt.Add(voteStateMaxAge)
+	if _, err := e.f.Vote(ctx, viewer2, VoteRequest{Show: testShow, QuestionID: ids[1]}); err != nil {
+		t.Fatalf("the latest late vote: %v", err)
+	}
+	if returned := time.Now(); !db.ok || db.deadline.After(returned.Add(voteTxTimeout)) {
+		t.Fatalf("the vote's transaction deadline is %v after it returned (set %t); want at most %v", db.deadline.Sub(returned), db.ok, voteTxTimeout)
+	}
+	if latest := copyReadAt.Add(voteStateMaxAge + voteTxTimeout); !latest.Before(endedAt.Add(countWait)) {
+		t.Fatalf("the late vote may commit at %v, not before the count may start at %v", latest, endedAt.Add(countWait))
+	}
+	// A moment later the copy is too old; the fresh one shows the show ended.
+	e.clock.t = e.clock.t.Add(time.Millisecond)
+	_, err := e.f.Vote(ctx, voterOnly1, VoteRequest{Show: testShow, QuestionID: ids[1]})
+	wantErr(t, err, ErrNotVotable)
 }
