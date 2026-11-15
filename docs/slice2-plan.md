@@ -36,10 +36,11 @@ then retries at 1.2 s. Before the fix every step's retry is refused; after it, e
 |---|---|---|
 | T7 End | **yes** | no money, no video |
 | The count (Appendix E, Sheet E) | **yes** | no money, no video |
-| T6's count trigger (a `live` build from 60 s after End that finds no `usage` counts first) | **yes** | part of T6 and Appendix E step 5 |
+| T6's count trigger (a `live` build from 60 s after End that finds no `usage` starts the count) | **yes** | part of T6 and Appendix E step 5; runs in the background, once per show per instance (below) |
+| Cancelling before the start (the owner, 2026-11-15: "it should be cancel instead of end before show start") | no | the sheet cancels only in money steps (T13, T14, T16: state cancelled plus the refund decision of T12). Cancelling an unpaid show is not described. Owner question 1 |
 | T7 "by the server by rule" | no | the rules that end a show are host absence (D4, from the video room's join records) and the hourly check (T14); neither is built |
 | The 5-minute sweep's count, and the host's summary | no | the sweep is a scheduled task (no scheduler, no HTTP in this slice); the summary has no step in the sheet. Both can call `CountUsage` when built |
-| Removal requests that wait for the count (Appendix E step 6; Appendix A removal table, "after usage is counted") | no | no step in the sheet, and nothing stored says which requests wait. Owner question 4 |
+| Removal requests that wait for the count (Appendix E step 6; Appendix A removal table, "after usage is counted") | no | no step in the sheet, and nothing stored says which requests wait. Owner question 5 |
 | T8 prompt, T9 accept, T10 off air, T11 remove a person | no | the video room (Sheet C); its Meetingus layout is not built, and it waits for decision B (U8), U5 and the room questions |
 | T12 refund decision | no | money: waits for the Paymentus direct-charge work |
 | T13 a Paymentus message | no | money |
@@ -52,8 +53,13 @@ then retries at 1.2 s. Before the fix every step's retry is refused; after it, e
 ### T7 `EndShow` (roles: host or organiser)
 
 One transaction reads S, C and O. If C has `endedAt`, the show has ended: it returns S and writes
-nothing (a retry or a repeat; no limit). A cancelled show is refused. Otherwise, after the
-one-a-second limit:
+nothing (a retry or a repeat; no limit). **A show whose `state` is not `live` is refused
+(`ErrInvalidState`)**: the owner answered (2026-11-15) that before the show starts it is cancelled,
+not ended. The value `live` comes from the sheet's bump table ("Going live (U9, not yet designed)
+| `state` = `live`") and Appendix A (the stamp's `state` is "the public form of the show's state":
+`scheduled`, `live`, `ending`, `ended`, `cancelled`); the sheet does not list the show record's own
+states (owner question 2). **Nothing in production reaches End yet**: going live is not designed (U9), so no step writes
+`live`; the tests set S `state` = live directly. Otherwise, after the one-a-second limit:
 
 - C: `submissions` = closed, `voting` = closed, `endedAt` = now (field updates);
 - S: `state` = ended, `endedAt` = now (field updates);
@@ -77,22 +83,50 @@ Appendix E, Sheet E. It refuses a show that has not ended, and before 60 s after
      `total`, `callIns` = `S.callInsAired`, `participants`};
    - bump: O `v` + 1 and `current` = null; the stamp `v`, `at`, `state` = ended, `current` = null.
 
-Questions and people cannot change between the two transactions: from End no question is
-submitted (T1 reads C) and a person record is created only by T1 or a vote, and votes stop 5 s
-after End (the count waits 60 s). T4c changes a question record, never adds one.
+Between the two transactions no question can be added (T1 reads C) and T4c changes a question
+record, never adds one. A person record is created only by T1 or a vote. Votes are checked against
+a copy of the controls at most 5 s old and are given 10 s, so they are expected saved within about
+15 s of End, which the 60 s wait covers. That is the sheet's TARGET (Appendix E), not a guarantee:
+a vote saved later than the count is in its tally but not in `usage.votes`, and a first vote saved
+between the two transactions is in no `participants`. The sheet accepts this; nothing recounts.
 
-**Cost deviation (owner question 2).** The sheet prices the count at N + 45 reads, which is
+**Cost deviation (owner question 3).** The sheet prices the count at N + 45 reads, which is
 Firestore's count aggregation (one read per 1,000 index entries). `dalgo2firestore` v0.11.0 does
 not run aggregation queries ("not supported by dalgo2firestore", `reader.go`), so the two counts
 read every key: one read per question and per person. At the sheet's sizes: 60 + 150 = 210 reads
 ($0.0001) at the typical pilot, 1,300 ($0.0008) at the large pilot, 35,000 ($0.021) at the design
 case, once per show.
 
-### T6 and the count
+### T6 and the count: once per show per instance, in the background (after review)
 
 `Live` reads as in slice 1. When that read shows an ended show with no `usage` and 60 s have
-passed since End, it makes the count first and then builds its answer from records read after it
-(Appendix E step 5; T6). An error of the count is the answer's error.
+passed since End, it **starts** the count and answers from what it read (state "ending"); it does
+not wait. The page keeps asking every 5 s while the state is "ending" (Appendix P), and the first
+build after the count has committed answers "ended". **Deviation from T6's wording** ("makes the
+count first, then builds"): the first review found that concurrent `live` requests each ran the
+full key scan on their own request path. Now:
+
+- **Single flight.** An instance runs at most one count per show at a time; every `live` build and
+  every `CountUsage` call in that instance joins the running one. The count re-reads `usage` in
+  both of its transactions, so a count started after another wrote `usage` reads one record and
+  stops.
+- **Off the request.** The count runs in its own goroutine with its own deadline (2 minutes), not
+  the caller's context. `CountUsage` (for the sweep and the summary, when built) waits for the
+  running count; its context bounds only the wait.
+- **Failures.** A failed count is reported to `Options.CountFailed` (the host logs it) and a
+  `live` build does not start another for 60 s on that instance; `CountUsage` may. A refusal (not
+  ended, not due) is an answer, not a failure.
+- **Bounded.** At most 1,000 shows counting at once and 1,000 remembered failures per instance;
+  when full, `live` starts nothing and `CountUsage` answers `ErrTryAgain`.
+- **Test.** Twenty concurrent `Live` calls, with the scan held until all of them have answered:
+  every one answers "ending" at once, a `CountUsage` joins, and the queries counted are exactly two
+  (questions and people: one count). Real goroutines; the race detector was not run (no C
+  compiler on the VM, and CI does not use `-race`).
+
+**What remains: duplication across instances.** Each server instance still counts on its own; two
+instances can each read every key once. Only the read-write transaction makes sure `usage` is
+written once. Sharing the count across instances needs the scheduler or the HTTP slice (the
+5-minute sweep counting ahead of the first `live` build, or a lease); it is not in this slice.
 
 ### Every bump and stamp rule of Appendix T
 
@@ -103,7 +137,7 @@ passed since End, it makes the count first and then builds its answer from recor
 | T4c after End and after the count | `v` + 1, `removedAt` | `v`, `removedAt`, `at`; `state` stays | step table |
 | T7 repeated, count repeated | none | none | idempotence tests |
 
-**Reading (owner question 3).** Appendix A says that after the show the stamp "holds only `v`,
+**Reading (owner question 4).** Appendix A says that after the show the stamp "holds only `v`,
 `at`, `state` and `mode`". But rule S5 says every answer of any kind, the stamp included, carries
 `v` and `removedAt`, and T4c after End writes `removedAt` to the stamp. I keep `removedAt` and
 `submissions` (closed) on the stamp; the count clears only `current`.
@@ -119,9 +153,12 @@ the routes of Appendix P need:
 - **The 60 s code memory** (Appendix D: "A found code is kept in the instance's memory for 60 s.
   Unknown codes are not remembered"). Instance memory, nothing stored. Bounded at 10,000 codes:
   when full, expired entries are dropped, and if it is still full the code is answered without
-  being kept. A retired code is answered for at most 60 s more by an instance that kept it, which
-  the sheet accepts.
-- **The count trigger in `Live`** (section 2).
+  being kept. **The 60 s run from when the read began** (after review), not from its answer: a
+  read that found the code claimed, overlapped its retirement and answered late keeps the code
+  only until 60 s after it began; a read that took 60 s keeps nothing; an older read finishing
+  after a newer one does not move the start back. So a retired code is answered for at most 60 s
+  after the last read that found it claimed, which the sheet accepts.
+- **The count trigger in `Live`** (section 2): in the background, once per show per instance.
 
 What every answer carries (rules S1–S5):
 
@@ -145,10 +182,10 @@ sorted map keys), so two servers give the same bytes for the same W.
   `live` kept by Cloudflare for the period of its state (5 s live and ending, 60 s in the last
   hour, 5 minutes before that, after the count and for cancelled shows) with `max-age=0` for
   browsers; the "not modified" tag on `live` (computed without `asOf`, `asOf` sent in a header);
-- T6's build periods per instance (at most one build per period, waiting requests share it). This
-  one matters for cost: without it, every `live` request reaching the server in the moments after
-  End + 60 s starts its own count, and each count reads every question and person key until the
-  first one commits (the others then find `usage` and stop). With it, an instance counts once;
+- T6's build periods per instance (at most one build per period, waiting requests share it). The
+  count no longer depends on it (it runs once per show per instance, section 2), but each build
+  is still one read-only transaction of S, the stamp, O and the N tallies;
+- a call to the facade's wait for running counts on shutdown, and the `CountFailed` log;
 - T6's 60 s fallback to the last `live` answer, the instance's page copy keyed by `changedAt`
   (optional in T6c), and the per-visitor lookup limits (60 a minute, 20 unknown codes an hour),
   which need the visitor's address;
@@ -183,21 +220,50 @@ What it proves:
    `pageChangedAt.0`), votes (`votes.q`, `counts.q`, `total`), a hide, a removal, End and the
    count (the keys-only queries). Every record must come out the same on both.
 
+## Asked by the owner, not built: keep a running count instead of the scan
+
+The owner asked (2026-11-15): "Can we count and store the count on change?" **Not built**: it adds
+stored fields, which need his approval. The comparison, for his decision:
+
+- `approved`, `callIns` and `votes` are already kept as things change (`O.nextNumber`,
+  `S.callInsAired`, the tallies' `total`). Only `questions` and `participants` need the scan.
+- **The proposal.** Two counter fields, `questions` and `people`, on one of the N tallies
+  (`voteCounts/{n}`, picked at random like a vote), so no single record takes every write. T1 adds
+  1 to `questions` (+1 read, +1 write on every submit); a step that creates a person record adds 1
+  to `people` (no extra write on T2, which already writes a tally; +1 read and +1 write on a first
+  submit).
+- **Cost.** The count would read about 2 + N records instead of every key (about 202 instead of
+  35,000 at the design case), saving about $0.021 per show; submits would cost about $0.012 more
+  and first-time askers up to $0.072 more at the design case. It also makes T1's transaction
+  touch one more contended record.
+- **Recommendation: keep the scan.** It is cheaper at every size the sheet prices, adds nothing to
+  the hot path, and writes no new field. **Alternative:** add count aggregation to
+  `dalgo2firestore` (Firestore's count costs one read per 1,000 keys, the sheet's N + 45), which
+  removes the deviation without any stored change. The owner has the comparison and has not
+  decided.
+
 ## Owner questions (also in the PR)
 
-1. **End before going live.** Going live is not designed yet, so every show is "scheduled" and
-   End accepts it. Example: a host presses End at 17:55 for an 18:00 show that never started; the
-   show ends and its usage is counted. Should End refuse a show that never went live (and leave
-   only cancelling)?
-2. **The count's cost.** The database adapter cannot count records, so the count reads every
+1. **Cancelling an unpaid show before the start.** You answered that before the start a show is
+   cancelled, not ended, so End now refuses a show that has not gone live. The sheet cancels only
+   in the money steps (a Paymentus message, the hourly check, answering "paid"), each with a
+   refund decision. Example: an organiser creates an 18:00 show, never pays, and at 17:30 wants it
+   gone. Should a cancel step exist for that show, written as: show `state` = cancelled,
+   submissions closed, the code retired, the stamp `state` = cancelled, and no refund? Not built.
+2. **The list of show states.** The sheet names no values for the show record's `state`. The code
+   writes `scheduled` (slice 1, before payment), `ended` (End) and checks `cancelled`; End needs
+   `live`, which nothing writes until going live is designed. Example: is the list `scheduled`,
+   `live`, `ended`, `cancelled`, or are there more (for example a paid but not yet started show)?
+3. **The count's cost.** The database adapter cannot count records, so the count reads every
    question and person once: about 35,000 reads ($0.02) at the largest show, not the sheet's
    about 245. Accept for now, or wait for the adapter to gain a count?
-3. **The stamp after the show.** Appendix A says it then holds only `v`, `at`, `state` and
+4. **The stamp after the show.** Appendix A says it then holds only `v`, `at`, `state` and
    `mode`; rule S5 says every answer carries `removedAt` too. I keep `removedAt` and `submissions`
-   and clear only `current`. Example: after the count the stamp reads
+   and clear only `current` (the count's own updates in Appendix E clear only `current`).
+   Example: after the count the stamp reads
    `{v: 52, removedAt: 40, state: "ended", submissions: "closed", current: null, mode: "listen"}`.
-   Is that right?
-4. **Removal after the count.** The removal table says that after usage is counted
+   Should `submissions` be removed then, and should the Appendix A wording change?
+5. **Removal after the count.** The removal table says that after usage is counted
    `author.userID` becomes "erased" and the person record is deleted, and Appendix E says removal
    requests that wait for the count are then carried out. No step says which requests wait, and
    nothing is stored to tell. Example: an author removes their question during the show; after the
@@ -212,7 +278,10 @@ What it proves:
 - The emulator comparison shows the two databases agree on the updates the steps make. It is not
   a guard against every wrong update: a mutant that wrote `votes.q` as one dotted field name
   instead of a field path passed, because both databases read the dots the same way.
-- Concurrent counts of one show (several instances, or several `live` requests at once) are safe
-  (the read-write transaction writes `usage` once), but each pays the key reads; tested only in
-  sequence (`TestCountUsage_AnotherCountWroteFirst`).
+- Counts on several instances at once are safe (the read-write transaction writes `usage` once)
+  but each pays the key reads; that is tested only by interleaving
+  (`TestCountUsage_AnotherCountWroteFirst`), not with real instances. Concurrency within one
+  instance is tested with real goroutines, without the race detector.
+- The fault tests fail each storage call; they do not fail a query's iterator part-way or a commit
+  whose result is unknown.
 - Everything the sheet marks TARGET or leaves to the load test (U3).

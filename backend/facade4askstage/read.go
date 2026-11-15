@@ -49,10 +49,13 @@ type LiveAnswer struct {
 
 // Live is T6: one read-only transaction reads S, B, O and the N tallies, so
 // they are seen at one point in time; v and removedAt are open's from that
-// read. Counts leave out questions open marks hidden. A build from 60 s
-// after End that finds no usage makes the count first (CountUsage), then
-// builds from records read after it (Appendix E, step 5); otherwise it
-// writes nothing.
+// read. Counts leave out questions open marks hidden. It writes nothing. A
+// build from 60 s after End that finds no usage starts the count (Appendix
+// E, step 5) in the background, at most one per show in this instance
+// (countFlights), and answers from what it read; the first build after the
+// count has committed answers "ended". Deviation from T6's wording ("makes
+// the count first, then builds"), after review: a public read never waits
+// on the key scan (docs/slice2-plan.md).
 //
 // Not built: the per-instance build periods and the 60 s fallback (the
 // HTTP layer's, docs/slice2-plan.md). The happening's header is read through
@@ -67,12 +70,10 @@ func (f *Facade) Live(ctx context.Context, show dal4askstage.ShowRef) (*LiveAnsw
 		return nil, err
 	}
 	if s.Usage == nil && countDue(s, answer.AsOf) == nil {
-		if _, err := f.CountUsage(ctx, show); err != nil {
-			return nil, err
-		}
-		if answer, s, err = f.readLive(ctx, show); err != nil {
-			return nil, err
-		}
+		// The count runs once per show in this instance, in the background,
+		// never on this request: the answer is the current state ("ending"),
+		// and the page keeps asking until an answer says "ended" (Appendix P).
+		f.startCount(show, true)
 	}
 	if f.happenings != nil {
 		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.HappeningID)

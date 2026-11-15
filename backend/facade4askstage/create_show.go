@@ -167,8 +167,10 @@ func (f *Facade) createShowTx(ctx context.Context, caller Caller, req CreateShow
 
 // ResolveCode finds the show a code names (Sheet D, 1 read). A retired code
 // answers ErrShowNotFound. A found code is kept in this instance's memory
-// for 60 s, so a code retired in that time is still answered until it
-// expires (Appendix D); unknown codes are not remembered.
+// for 60 s from the moment its read began, so a code retired in that time
+// is still answered until it expires (Appendix D), and never for more than
+// 60 s after a read that found it claimed, however long the read took or
+// how many reads overlapped; unknown codes are not remembered.
 func (f *Facade) ResolveCode(ctx context.Context, code string) (show dal4askstage.ShowRef, err error) {
 	if !validCode(code) {
 		return show, ErrShowNotFound
@@ -176,6 +178,7 @@ func (f *Facade) ResolveCode(ctx context.Context, code string) (show dal4askstag
 	if kept, ok := f.codes.get(code, f.clock()); ok {
 		return kept, nil
 	}
+	readAt := f.clock() // the memory's 60 s run from here, not from the answer
 	var info *slugs.ClaimInfo
 	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
 		info, err = slugs.Resolve(ctx, tx, showSlugNamespace(), code)
@@ -195,6 +198,6 @@ func (f *Facade) ResolveCode(ctx context.Context, code string) (show dal4askstag
 		return show, errors.New("askstage: malformed show code target")
 	}
 	show.SpaceID, show.HappeningID = spaceID, happeningID
-	f.codes.put(code, show, f.clock())
+	f.codes.put(code, show, readAt, f.clock())
 	return show, nil
 }

@@ -68,13 +68,14 @@ func TestStepTable(t *testing.T) {
 			_, err := e.f.SetSubmissions(ctx, hostUser, SetSubmissionsRequest{Show: testShow, Submissions: "closed"})
 			return err
 		}, true, false},
-		{"T7 end", approved(1), func(e *env) error { _, err := e.f.EndShow(ctx, hostUser, testShow); return err }, true, false},
+		{"T7 end", func(e *env) { approved(1)(e); e.goLive() }, func(e *env) error { _, err := e.f.EndShow(ctx, hostUser, testShow); return err }, true, false},
 		{"the count", func(e *env) { approved(1)(e); e.endShow(); e.clock.t = e.clock.t.Add(countWait) }, func(e *env) error {
 			_, err := e.f.CountUsage(ctx, testShow)
 			return err
 		}, true, false},
-		{"T6 live from 60 s after End: the count", func(e *env) { approved(1)(e); e.endShow(); e.clock.t = e.clock.t.Add(countWait) }, func(e *env) error {
+		{"T6 live from 60 s after End: the count, in the background", func(e *env) { approved(1)(e); e.endShow(); e.clock.t = e.clock.t.Add(countWait) }, func(e *env) error {
 			_, err := e.f.Live(ctx, testShow)
+			e.f.counts.wg.Wait()
 			return err
 		}, true, false},
 		{"T4c remove after End", func(e *env) { approved(1)(e); e.endShow() }, func(e *env) error {

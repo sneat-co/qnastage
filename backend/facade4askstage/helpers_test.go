@@ -221,9 +221,21 @@ func (e *env) setRecord(key *record.Key, data any) {
 	}
 }
 
-// endShow runs T7 as the organiser.
+// goLive sets the show's state to live directly: going live is not designed
+// (U9), and End needs a show that went live.
+func (e *env) goLive() {
+	e.t.Helper()
+	if err := e.db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Update(ctx, dal4askstage.NewShowKey(testShow), []update.Update{update.ByFieldName("state", dbo4askstage.ShowStateLive)})
+	}); err != nil {
+		e.t.Fatalf("go live: %v", err)
+	}
+}
+
+// endShow sets the show live and runs T7 as the organiser.
 func (e *env) endShow() {
 	e.t.Helper()
+	e.goLive()
 	e.clock.tick()
 	if _, err := e.f.EndShow(context.Background(), organiser, testShow); err != nil {
 		e.t.Fatalf("EndShow: %v", err)

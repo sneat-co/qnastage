@@ -105,6 +105,10 @@ type Options struct {
 	Random     io.Reader
 	Roles      ParticipantRoles
 	Happenings Happenings
+	// CountFailed is told when a background count fails (the host logs it).
+	// The count is retried by a later live build after a minute, or by
+	// CountUsage.
+	CountFailed func(show dal4askstage.ShowRef, err error)
 }
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
@@ -117,7 +121,10 @@ type Facade struct {
 	limiter    *actionLimiter
 	votes      *voteStateCache
 	codes      *codeMemory
-	calls      atomic.Uint64 // numbers calls, for a token a repeated request cannot share
+	counts     *countFlights
+	// countFailed is Options.CountFailed.
+	countFailed func(show dal4askstage.ShowRef, err error)
+	calls       atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 }
 
 // NewFacade constructs the AskStage facade over db.
@@ -127,7 +134,8 @@ func NewFacade(db dal.DB, o Options) *Facade {
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings,
-		limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory()}
+		limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
+		counts: newCountFlights(), countFailed: o.CountFailed}
 	if f.now == nil {
 		f.now = time.Now
 	}

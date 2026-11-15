@@ -20,7 +20,10 @@ const countWait = 60 * time.Second
 // O; closes submissions and voting and sets endedAt on C; sets S's state to
 // ended with endedAt; and bumps, the stamp getting state "ending" and
 // submissions closed. A show that has ended already is returned as it is,
-// writing nothing (a retry or a repeat). A cancelled show is refused.
+// writing nothing (a retry or a repeat). A show that is not live is refused
+// (ErrInvalidState): before it starts, the owner's answer is to cancel it,
+// not end it (docs/slice2-plan.md). Until going live is designed (U9),
+// nothing in production reaches the live state, so End cannot run there.
 //
 // From End, T1, T3, T4, T4b and T5 refuse (each reads C in its own
 // transaction), votes stop within 5 s (T2's copy), and T4c still works. The
@@ -50,8 +53,11 @@ func (f *Facade) EndShow(ctx context.Context, caller Caller, show dal4askstage.S
 		if c.Ended() {
 			return nil // ended already: its record is the answer
 		}
-		if s.State == dbo4askstage.ShowStateCancelled {
-			return fmt.Errorf("%w: a cancelled show cannot be ended", ErrInvalidState)
+		if s.State != dbo4askstage.ShowStateLive {
+			// The owner (2026-11-15): before the show starts it is cancelled,
+			// not ended. Going live is not designed (U9), so no show reaches
+			// "live" in production yet.
+			return fmt.Errorf("%w: only a show that went live can be ended; before it starts it is cancelled", ErrInvalidState)
 		}
 		o, oRec, err := getOpen(ctx, tx, show)
 		if err != nil {
@@ -106,20 +112,21 @@ func countRecords(ctx context.Context, qe dal.QueryExecutor, ref dal.CollectionR
 	return len(records), err
 }
 
-// CountUsage is the count of Sheet E and Appendix E (the server): once, from
-// 60 s after End. A read-only transaction reads S and counts the question
-// and person records; one read-write transaction then reads S again, O and
-// the N tallies, writes S.usage, and bumps: O.current is cleared, and the
-// stamp gets state "ended" and current cleared. A count that finds usage
-// set returns it unchanged, writing nothing.
+// countUsage is the count of Sheet E and Appendix E: once, from 60 s after
+// End. A read-only transaction reads S (a count already written, or a show
+// not yet due, answers at once) and counts the question and person records;
+// one read-write transaction then reads S again (another count may have
+// written it), O and the N tallies, writes S.usage, and bumps: O.current is
+// cleared, and the stamp gets state "ended" and current cleared. A count
+// that finds usage set returns it unchanged, writing nothing.
 //
-// Questions and people do not change between the two transactions: from End
-// no question is submitted, a person record is made only by a submit or a
-// vote, and votes stop 5 s after End.
-func (f *Facade) CountUsage(ctx context.Context, show dal4askstage.ShowRef) (*dbo4askstage.ShowUsage, error) {
-	if err := validateShow(show); err != nil {
-		return nil, err
-	}
+// Between the two transactions no question can be submitted (T1 reads C)
+// and a person record is made only by a submit or a vote. Votes are checked
+// against a copy at most 5 s old and given 10 s, so all of them are expected
+// saved within about 15 s of End, a TARGET the 60 s wait covers (Appendix
+// E): a vote saved later than that is in the tallies but can be missing
+// from usage, as the sheet accepts.
+func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*dbo4askstage.ShowUsage, error) {
 	var questions, people int
 	var counted *dbo4askstage.ShowUsage
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {

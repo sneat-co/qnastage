@@ -78,6 +78,7 @@ func TestEveryStepPreservesFieldsItDoesNotKnow(t *testing.T) {
 			return err
 		}},
 		{"T7 end, then the count", func(e *env) error {
+			e.goLive()
 			if _, err := e.f.EndShow(ctx, hostUser, testShow); err != nil {
 				return err
 			}

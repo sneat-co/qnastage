@@ -27,6 +27,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/dalgo2firestore"
 	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/facade4askstage"
@@ -293,12 +294,19 @@ func scenario(t *testing.T, db dal.DB) map[string]string {
 		_, err := f.RemoveOwnQuestion(ctx, facade4askstage.Caller{UserID: "u_a"}, q)
 		return err
 	}, a1)
+	// Going live is not designed (U9): the state is set directly, as the
+	// backend's tests do, so End accepts the show.
+	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Update(ctx, dal4askstage.NewShowKey(sh), []update.Update{update.ByFieldName("state", dbo4askstage.ShowStateLive)})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	c.tick()
 	if _, err := f.EndShow(ctx, host, sh); err != nil {
 		t.Fatal(err)
 	}
 	c.add(60 * time.Second)
-	if _, err := f.Live(ctx, sh); err != nil { // makes the count
+	if _, err := f.CountUsage(ctx, sh); err != nil { // the keys-only queries
 		t.Fatal(err)
 	}
 

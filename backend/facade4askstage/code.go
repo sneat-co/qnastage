@@ -45,9 +45,18 @@ func (m *codeMemory) get(code string, now time.Time) (dal4askstage.ShowRef, bool
 	return e.show, true
 }
 
-func (m *codeMemory) put(code string, show dal4askstage.ShowRef, now time.Time) {
+// put keeps a code found by a read that began at readAt, until readAt+60 s.
+// A read that took 60 s or more keeps nothing, and a slower read never
+// moves an entry's start back to before a later one's.
+func (m *codeMemory) put(code string, show dal4askstage.ShowRef, readAt, now time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if now.Sub(readAt) >= codeMemoryTTL {
+		return
+	}
+	if e, ok := m.codes[code]; ok && !e.at.Before(readAt) {
+		return
+	}
 	if len(m.codes) >= m.max {
 		for c, e := range m.codes {
 			if now.Sub(e.at) >= codeMemoryTTL {
@@ -58,7 +67,7 @@ func (m *codeMemory) put(code string, show dal4askstage.ShowRef, now time.Time) 
 			return
 		}
 	}
-	m.codes[code] = codeEntry{show: show, at: now}
+	m.codes[code] = codeEntry{show: show, at: readAt}
 }
 
 // LiveByCode answers the route board/{code}/live (Appendix P): the show

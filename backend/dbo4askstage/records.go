@@ -10,10 +10,15 @@ import "time"
 // ShowKind is the show record's "kind" (Appendix B).
 const ShowKind = "askstageShow"
 
-// Show states stored on the show record. The sheet does not list them; slice
-// 1 writes ShowStateScheduled before payment (docs/slice1-plan.md, choices).
+// Show states stored on the show record. The sheet does not list them (an
+// owner question, docs/slice2-plan.md); slice 1 writes ShowStateScheduled
+// before payment. ShowStateLive is read from the stamp's state being "the
+// public form of the show's state" (Appendix A): going live (U9, not
+// designed) would write it, and no step does yet, so End is unreachable in
+// production until it exists.
 const (
 	ShowStateScheduled = "scheduled"
+	ShowStateLive      = "live"
 	ShowStateEnded     = "ended"
 	ShowStateCancelled = "cancelled"
 )

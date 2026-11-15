@@ -49,6 +49,7 @@ func TestEndShow_ClosesSubmissionsAndVotingAndBumps(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, controlsBefore := e.open(), e.controls()
+	e.goLive()
 	e.clock.tick()
 	got, err := e.f.EndShow(context.Background(), hostUser, testShow)
 	now := e.clock.now()
@@ -106,13 +107,15 @@ func TestEndShow_Refusals(t *testing.T) {
 		{"a bad show", func(e *env) {}, hostUser, dal4askstage.ShowRef{SpaceID: "space1"}, ErrBadRequest},
 		{"no show", func(e *env) {}, hostUser, testShow, ErrShowNotFound},
 		{"no controls", func(e *env) { e.createShow(); e.delete(dal4askstage.NewControlsKey(testShow)) }, hostUser, testShow, ErrShowNotFound},
-		{"no open", func(e *env) { e.createShow(); e.delete(dal4askstage.NewOpenKey(testShow)) }, hostUser, testShow, ErrShowNotFound},
+		{"no open", func(e *env) { e.createShow(); e.goLive(); e.delete(dal4askstage.NewOpenKey(testShow)) }, hostUser, testShow, ErrShowNotFound},
+		{"not live: before the start it is cancelled, not ended", func(e *env) { e.createShow() }, hostUser, testShow, ErrInvalidState},
 		{"cancelled", func(e *env) {
 			e.createShow()
 			e.update(dal4askstage.NewShowKey(testShow), update.ByFieldName("state", dbo4askstage.ShowStateCancelled))
 		}, hostUser, testShow, ErrInvalidState},
 		{"too fast", func(e *env) {
 			e.createShow()
+			e.goLive()
 			if err := e.submissions(hostUser, "paused"); err != nil {
 				e.t.Fatal(err)
 			}
@@ -334,13 +337,23 @@ func TestLive_MakesTheCountFrom60sAfterEnd(t *testing.T) {
 		t.Fatalf("at 30 s: live = %+v, %v", live, err)
 	}
 	e.clock.t = e.clock.t.Add(30 * time.Second)
+	// From 60 s the build answers the current state and starts the count in
+	// the background; the next build answers "ended".
+	live, err = e.f.Live(ctx, testShow)
+	if err != nil || live.State != "ending" {
+		t.Fatalf("at 60 s: live = %+v, %v", live, err)
+	}
+	e.f.counts.wg.Wait()
+	if e.show().Usage == nil {
+		t.Fatal("no count after the build at 60 s")
+	}
 	live, err = e.f.Live(ctx, testShow)
 	if err != nil {
 		t.Fatal(err)
 	}
 	o := e.open()
 	if live.State != "ended" || live.PollSeconds != 0 || live.Current != "" || live.V != o.V || live.RemovedAt != o.RemovedAt || e.show().Usage == nil {
-		t.Fatalf("at 60 s: live = %+v, open v %d", live, o.V)
+		t.Fatalf("after the count: live = %+v, open v %d", live, o.V)
 	}
 	if len(live.Counts) != 1 || live.Counts[e.qids[0]] != 2 {
 		t.Fatalf("final counts = %v", live.Counts)
@@ -367,6 +380,7 @@ func TestEndAndCount_EveryStorageFault(t *testing.T) {
 		if err := e.present(hostUser, ids[0]); err != nil {
 			e.t.Fatal(err)
 		}
+		e.goLive()
 	}
 	everyFault(t, onAir, func(e *env, f *Facade) error { _, err := f.EndShow(ctx, hostUser, testShow); return err })
 	due := func(e *env) {
@@ -374,50 +388,35 @@ func TestEndAndCount_EveryStorageFault(t *testing.T) {
 		e.clock.t = e.clock.t.Add(countWait)
 	}
 	everyFault(t, due, func(e *env, f *Facade) error { _, err := f.CountUsage(ctx, testShow); return err })
-	// Live makes the count, its own step, and then builds. A fault in the
-	// build after the count has committed leaves the whole count (the next
-	// build uses it); any other fault leaves every record as before.
-	seeded := func() *env { // the same random draws, so two runs store the same bytes
-		e := newEnv(t)
-		e.random = repeat(7, 200)
-		e.f = e.facade(e.db)
-		return e
-	}
+	// Live reads, then starts the count in the background. A fault in its
+	// own reads comes back from Live; a fault in the count reaches the
+	// CountFailed hook. Either way every record is as before: the count
+	// writes all of its records in one transaction or none.
 	for n := 1; ; n++ {
-		e := seeded()
+		e := newEnv(t)
 		due(e)
 		e.clock.tick()
 		before := e.snapshot()
 		db := &faultyDB{inner: e.db, failAt: n}
-		_, err := e.facade(db).Live(ctx, testShow)
+		f := e.facade(db)
+		var countErr error
+		f.countFailed = func(_ dal4askstage.ShowRef, err error) { countErr = err }
+		_, err := f.Live(ctx, testShow)
+		f.counts.wg.Wait()
 		if db.ops < n {
-			if err != nil || n == 1 {
-				t.Fatalf("without a fault: %v after %d operations", err, db.ops)
+			if err != nil || countErr != nil || n == 1 || e.show().Usage == nil {
+				t.Fatalf("without a fault: %v, %v after %d operations", err, countErr, db.ops)
 			}
 			break
 		}
+		if err == nil {
+			err = countErr
+		}
 		wantErr(t, err, errFault)
 		after := e.snapshot()
-		if e.show().Usage == nil {
-			for k, v := range before {
-				if after[k] != v {
-					t.Fatalf("fault at operation %d left a partial write in %s", n, k)
-				}
-			}
-			continue
-		}
-		clean := seeded()
-		due(clean)
-		clean.clock.tick()
-		if _, err := clean.f.CountUsage(ctx, testShow); err != nil {
-			t.Fatal(err)
-		}
-		for k, v := range clean.snapshot() {
-			if k == "claims" { // claimedAt is the slugs package's own clock
-				v = before[k]
-			}
+		for k, v := range before {
 			if after[k] != v {
-				t.Fatalf("fault at operation %d after the count: %s differs from a clean count:\nclean %s\nafter %s", n, k, v, after[k])
+				t.Fatalf("fault at operation %d left a partial write in %s", n, k)
 			}
 		}
 	}
