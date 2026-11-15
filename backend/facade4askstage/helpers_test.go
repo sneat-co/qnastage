@@ -114,13 +114,7 @@ func createReq(rid string) CreateShowRequest {
 	return CreateShowRequest{SpaceID: testShow.SpaceID, RequestID: rid, Title: "Studio Q&A", CallerSeconds: 120}
 }
 
-// planFacade is e.f with the Space roles port, drawing from e.f's random
-// source, so a show it creates draws what e.f would.
-func (e *env) planFacade() *Facade {
-	return newFacade(e.db, Options{Now: e.clock.now, Random: e.f.random, Roles: defaultRoles(), Happenings: existingHappening(), SpaceRoles: defaultSpaceRoles()})
-}
-
-// publisher is planFacade with a calendar port (e.calendar, or one of its
+// publisher is e.f with the Space roles port and a calendar port (e.calendar, or one of its
 // own over e.db), drawing from e.f's random source: so a show it creates and
 // publishes draws the code and the stamp ID e.f would.
 func (e *env) publisher() *Facade {
