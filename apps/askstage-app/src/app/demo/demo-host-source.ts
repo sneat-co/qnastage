@@ -68,10 +68,11 @@ interface DemoQuestion {
   n?: number;
 }
 
-function httpError(status: number, message?: string) {
-  return Object.assign(new Error(message ?? `HTTP ${status}`), {
+/** An AskStage refusal as HttpClient delivers it: `{"error":{"code","message"}}` (goldens error_*.json). */
+function httpError(status: number, code?: string) {
+  return Object.assign(new Error(code ?? `HTTP ${status}`), {
     status,
-    ...(message ? { error: { message } } : {}),
+    ...(code ? { error: { error: { code, message: code } } } : {}),
   });
 }
 
@@ -84,6 +85,8 @@ export class DemoHostShow implements HostSource {
   private current?: string;
   private state: ShowState = 'live';
   private submissions: Submissions = 'open';
+  /** controls.rev: set_submissions from an older revision is refused `stale`. */
+  private rev = 0;
   private boardReads = 0;
   private startAt?: string;
   private deleted = false;
@@ -155,7 +158,7 @@ export class DemoHostShow implements HostSource {
 
   private byID(id: string): DemoQuestion {
     const q = this.questions.find((x) => x.id === id);
-    if (!q) throw httpError(404, 'No such question.');
+    if (!q) throw httpError(404, 'question_not_found');
     return q;
   }
 
@@ -181,8 +184,9 @@ export class DemoHostShow implements HostSource {
     if (this.scenario === 'loading') return new Promise(() => undefined);
     return this.later(() => {
       this.boardReads++;
-      if (this.scenario === 'notfound' || this.deleted) throw httpError(404);
-      if (this.scenario === 'forbidden') throw httpError(403);
+      if (this.scenario === 'notfound' || this.deleted)
+        throw httpError(404, 'show_not_found');
+      if (this.scenario === 'forbidden') throw httpError(403, 'forbidden');
       if (this.scenario === 'offline' && this.boardReads > 1)
         throw httpError(0);
       const queue: WaitingQuestion[] = this.questions
@@ -206,6 +210,7 @@ export class DemoHostShow implements HostSource {
         current: this.current,
         mode: 'poll',
         stampID: 'demo',
+        rev: this.rev,
         queue,
         asOf: new Date().toISOString(),
       };
@@ -219,17 +224,18 @@ export class DemoHostShow implements HostSource {
     apply: (q: DemoQuestion) => void,
   ): Promise<QuestionCommandAnswer> {
     return this.later(() => {
-      if (this.fail === name) throw httpError(503);
-      if (this.state === 'cancelled')
-        throw httpError(409, 'The show was cancelled.');
+      if (this.fail === name) throw httpError(503, 'try_again');
+      if (this.state === 'cancelled') throw httpError(409, 'invalid_state');
       // Hide stays possible after End; nothing else does.
-      if ((this.state === 'ended' || this.state === 'ending') && name !== 'hide')
-        throw httpError(409, 'The show has ended.');
+      if (
+        (this.state === 'ended' || this.state === 'ending') &&
+        name !== 'hide'
+      )
+        throw httpError(409, 'show_ended');
       const q = this.byID(body.questionID);
-      if (!from.includes(q.status))
-        return { status: q.status, ...this.labels() };
+      if (!from.includes(q.status)) return { status: q.status };
       apply(q);
-      return { status: q.status, ...this.labels() };
+      return { status: q.status };
     }, 450);
   }
 
@@ -286,11 +292,18 @@ export class DemoHostShow implements HostSource {
 
   setSubmissions(body: SubmissionsBody): Promise<SubmissionsAnswer> {
     return this.later(() => {
-      if (this.fail === 'submissions') throw httpError(503);
+      if (this.fail === 'submissions') throw httpError(503, 'try_again');
+      // Asking for the current state answers it, whatever rev.
+      if (body.submissions === this.submissions)
+        return { submissions: this.submissions };
+      if (body.rev !== this.rev) throw httpError(409, 'stale');
       // A pause reopens any number of times; a close is final.
-      if (this.submissions !== 'closed') this.submissions = body.submissions;
+      if (this.submissions !== 'closed') {
+        this.submissions = body.submissions;
+        this.rev++;
+      }
       this.v++;
-      return { submissions: this.submissions, ...this.labels() };
+      return { submissions: this.submissions };
     }, 450);
   }
 
@@ -301,28 +314,31 @@ export class DemoHostShow implements HostSource {
     name: string,
     from: ShowState[],
     apply: () => void,
-    refusal = 'The show cannot do that now.',
+    refusal = 'invalid_state',
   ): Promise<ShowCommandAnswer> {
     return this.later(() => {
-      if (this.fail === name) throw httpError(503);
+      if (this.fail === name) throw httpError(503, 'try_again');
       if (!from.includes(this.state)) throw httpError(409, refusal);
       apply();
       this.v++;
       return {
         state: this.state,
         ...(this.startAt ? { start: this.startAt } : {}),
-        ...this.labels(),
       };
     }, 450);
   }
 
   setDate(body: SetDateBody) {
-    return this.step('setDate', ['planning'], () => (this.startAt = body.start));
+    return this.step(
+      'setDate',
+      ['planning'],
+      () => (this.startAt = body.start),
+    );
   }
 
   publish() {
     if (this.state === 'planning' && !this.startAt)
-      return Promise.reject(httpError(409, 'Set a date first.'));
+      return Promise.reject(httpError(409, 'invalid_state'));
     return this.step('publish', ['planning'], () => (this.state = 'scheduled'));
   }
 
@@ -338,7 +354,7 @@ export class DemoHostShow implements HostSource {
         this.state = 'cancelled';
         this.submissions = 'closed';
       },
-      'Once a show has started, it can only be ended.',
+      'invalid_state',
     );
   }
 
@@ -419,9 +435,9 @@ export class DemoHostShow implements HostSource {
   /** The audience side of the same show. */
   readonly audience: AudienceSource = {
     board: () => this.publicBoard(),
-    submitQuestion: () =>
-      Promise.reject(httpError(400, 'Not in the host demo.')),
-    vote: () => Promise.reject(httpError(400, 'Not in the host demo.')),
+    submitQuestion: () => Promise.reject(httpError(400, 'bad_request')),
+    vote: () => Promise.reject(httpError(400, 'bad_request')),
+    withdrawQuestion: () => Promise.reject(httpError(400, 'bad_request')),
     myQuestions: () => Promise.resolve({ questions: [] }),
   };
 }

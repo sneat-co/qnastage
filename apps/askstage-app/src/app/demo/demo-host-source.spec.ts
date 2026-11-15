@@ -109,12 +109,34 @@ describe('DemoHostShow', () => {
 
   it('reopens a pause any number of times', async () => {
     const show = new DemoHostShow('paused', 'host', null);
-    const set = (submissions: 'open' | 'paused') =>
-      show.setSubmissions({ code: 'k7f2xm', submissions, requestID: 'r' });
+    // Each change sends the rev the board shows, as the dashboard does.
+    const set = async (submissions: 'open' | 'paused') => {
+      const { rev } = await show.board('k7f2xm');
+      return show.setSubmissions({
+        code: 'k7f2xm',
+        rev,
+        submissions,
+        requestID: 'r',
+      });
+    };
     for (let i = 0; i < 3; i++) {
       expect((await set('open')).submissions).toBe('open');
       expect((await set('paused')).submissions).toBe('paused');
     }
+  });
+
+  it('refuses a change from an older rev as stale, like the server', async () => {
+    const show = new DemoHostShow('live', 'host', null);
+    const { rev } = await show.board('k7f2xm');
+    const send = (submissions: 'open' | 'paused' | 'closed') =>
+      show.setSubmissions({ code: 'k7f2xm', rev, submissions, requestID: 'r' });
+    expect((await send('paused')).submissions).toBe('paused');
+    await expect(send('closed')).rejects.toMatchObject({
+      status: 409,
+      error: { error: { code: 'stale' } },
+    });
+    // Asking for the current state answers it, whatever rev.
+    expect((await send('paused')).submissions).toBe('paused');
   });
 
   it('uses neutral labels for names, never person-like ones', async () => {
@@ -152,6 +174,7 @@ describe('DemoHostShow', () => {
       (
         await closed.setSubmissions({
           code: 'k7f2xm',
+          rev: (await closed.board('k7f2xm')).rev,
           submissions: 'open',
           requestID: 'r',
         })
@@ -190,7 +213,9 @@ describe('DemoHostShow', () => {
     const d = new DemoHostShow('scheduled', 'host', null);
     expect((await api(d).cancel(show())).state).toBe('cancelled');
     await expect(api(d).start(show())).rejects.toMatchObject({ status: 409 });
-    await expect(api(d).deleteShow(show())).rejects.toMatchObject({ status: 409 });
+    await expect(api(d).deleteShow(show())).rejects.toMatchObject({
+      status: 409,
+    });
     const p = new DemoHostShow('planning', 'host', null);
     expect((await api(p).deleteShow(show())).deleted).toBe(true);
     await expect(p.board('k7f2xm')).rejects.toMatchObject({ status: 404 });

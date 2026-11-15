@@ -24,6 +24,7 @@
 //   (audienceSections): on air comes ONLY from `current`.
 // - At most 5,000 approved questions per show; the server refuses the 5,001st.
 
+import { type AskstageErrorCode, errorCode, errorText } from '../api-errors';
 import type { ShowState, Submissions } from '../board/board-answers';
 import type { BoardRow, BoardView } from '../board/board-sync';
 import { audienceSections } from '../audience/audience-sections';
@@ -172,10 +173,7 @@ export function approvedActions(
   const hidable = !row.status || row.status === 'p' || row.status === 'f';
   // Hide stays on an ended show's list (owner, 2026-11-15); not on a cancelled one.
   const hideOK =
-    free &&
-    ctx.connected &&
-    !!ctx.state &&
-    ctx.state !== 'cancelled';
+    free && ctx.connected && !!ctx.state && ctx.state !== 'cancelled';
   const present = perm.runShow && ok && !row.status;
   const otherOnAir = !!ctx.onAir && ctx.onAir !== row.id;
   return {
@@ -233,15 +231,28 @@ export function agoText(iso: string, now: number): string {
   return `${Math.floor(m / 60)} h ago`;
 }
 
-/** A plain-language error for a refused or failed command. */
+/**
+ * A plain-language error for a refused or failed command, by the refusal's
+ * code (../api-errors.ts; owner 2026-11-15). Staff wording for the codes the
+ * dashboard meets most; `fallback` when the outcome is unknown.
+ */
 export function commandErrorText(err: unknown, fallback: string): string {
-  const e = err as
-    { status?: number; error?: { message?: string } } | undefined;
-  const msg = e?.error?.message;
-  if (typeof msg === 'string' && msg) return msg;
-  if (e?.status === 403)
-    return 'You are not a host or moderator of this show any more.';
-  if (e?.status === 429)
-    return 'Too many changes at once. Wait a second and try again.';
-  return fallback;
+  const code = errorCode(err);
+  if (code && STAFF_TEXT[code]) return STAFF_TEXT[code];
+  if (!code) {
+    // An answer without an AskStage body (a proxy, or the network).
+    const status = (err as { status?: number } | undefined)?.status;
+    if (status === 403) return STAFF_TEXT.forbidden as string;
+    if (status === 429) return STAFF_TEXT.too_fast as string;
+  }
+  return errorText(err, fallback);
 }
+
+const STAFF_TEXT: Partial<Record<AskstageErrorCode, string>> = {
+  forbidden: 'You are not a host or moderator of this show any more.',
+  too_fast: 'Too many changes at once. Wait a second and try again.',
+  stale:
+    'Someone else changed questions for this show. The dashboard shows the current state; check it and choose again.',
+  invalid_state:
+    'Not possible now: the question or the show has moved on. The dashboard shows the current state.',
+};

@@ -10,8 +10,15 @@
 // `moderator` by the owner, admins or the show's host. This page grants
 // nothing.
 //
-// STUBBED until the VM's HTTP slice builds them: every route name, request
-// and answer below is this file's proposal. None exists on the backend yet.
+// LANDED (slice 4, #13; contract goldens in backend/api4askstage/testdata/
+// contract/): host/{code}/board, approve_question, reject_question,
+// hide_question, present_question, finish_question, set_submissions and
+// end_show. Their bodies and answers below match the goldens field for field
+// (the server refuses an unknown field). Command answers carry no `v` or
+// `removedAt`: the dashboard re-reads the board after every command.
+// STILL STUBS (no route in the contract): set_show_date, publish_show,
+// start_show, cancel_show, and delete_show by code (slice 5's delete_show
+// takes {spaceID, showID} and belongs to the planning screens).
 // The dashboard sends the show code, as the audience page does, and the
 // server resolves it to the show (Sheet D's code claim) and checks the role.
 //
@@ -35,7 +42,13 @@ export type StaffRole = 'host' | 'moderator';
 
 /** Question status (Appendix A, Question record). */
 export type QuestionStatus =
-  'pending' | 'approved' | 'rejected' | 'hidden' | 'presenting' | 'finished';
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'hidden'
+  | 'presenting'
+  | 'finished'
+  | 'withdrawn';
 
 /** One waiting question (`status` = pending), from the question record. */
 export interface WaitingQuestion {
@@ -64,6 +77,11 @@ export interface HostBoardAnswer extends BoardLabels {
   readonly current?: string;
   readonly mode: BoardMode;
   readonly stampID: string;
+  /**
+   * The controls revision (controls.rev), staff-only: set_submissions sends it
+   * back, and a change from an older revision is refused 409 `stale`.
+   */
+  readonly rev: number;
   /** Waiting questions, oldest first, at most 50. */
   readonly queue: readonly WaitingQuestion[];
   /** True when more than the 50 returned are waiting. */
@@ -72,7 +90,7 @@ export interface HostBoardAnswer extends BoardLabels {
   readonly asOf: string;
 }
 
-/** Body of every question command. Every endpoint takes a request ID (Appendix T). */
+/** Body of every question command (QuestionCommandBody; requestID optional on the server). */
 export interface QuestionCommandBody {
   readonly code: string;
   readonly questionID: string;
@@ -80,23 +98,28 @@ export interface QuestionCommandBody {
 }
 
 /**
- * Answer of every question command: the question's status after the step.
- * A command on a question that is no longer in the right status answers its
- * current status instead of an error (T3: "If Q(q) is no longer pending, it
- * returns its status").
+ * Answer of every question command (approve_question.json, present_question.json):
+ * `{"status"}`, the question's status after the step. A wrong-state step is
+ * refused 409 `invalid_state`.
  */
-export interface QuestionCommandAnswer extends Partial<BoardLabels> {
+export interface QuestionCommandAnswer {
   readonly status: QuestionStatus;
 }
 
-/** `POST askstage/set_submissions` body (T5 pause, close; "open" reopens a pause, never a close). */
+/**
+ * `POST askstage/set_submissions` body (SetSubmissionsBody; T5 pause, close;
+ * "open" reopens a pause, never a close). `rev` is the board's `rev` and is
+ * required: from an older revision the server answers 409 `stale`.
+ */
 export interface SubmissionsBody {
   readonly code: string;
+  readonly rev: number;
   readonly submissions: Submissions;
   readonly requestID: string;
 }
 
-export interface SubmissionsAnswer extends Partial<BoardLabels> {
+/** set_submissions.json: `{"submissions"}`. */
+export interface SubmissionsAnswer {
   readonly submissions: Submissions;
 }
 
@@ -113,11 +136,11 @@ export interface SetDateBody extends ShowCommandBody {
 }
 
 /**
- * Answer of a show command: the show's state after the step. A repeat of the
- * same request ID answers the same state. A show in the wrong state for the
- * step is refused with 409 (listed per command below).
+ * Answer of a show command: the show's state after the step (end_show.json:
+ * `{"state":"ending"}`). A show in the wrong state for the step is refused
+ * 409 `invalid_state`. `start` is only in the stubbed set_show_date answer.
  */
-export interface ShowCommandAnswer extends Partial<BoardLabels> {
+export interface ShowCommandAnswer {
   readonly state: ShowState;
   /** RFC 3339: the planned start after the step, if any. */
   readonly start?: string;

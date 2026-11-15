@@ -252,9 +252,7 @@ describe('submissionsActions (T5 pause, close)', () => {
       expect(submissionsActions(ctx({ submissions: 'paused' })).resume).toBe(
         true,
       );
-      expect(submissionsActions(ctx({ submissions: 'open' })).pause).toBe(
-        true,
-      );
+      expect(submissionsActions(ctx({ submissions: 'open' })).pause).toBe(true);
     }
   });
   it('offers nothing once closed: a close is final', () => {
@@ -345,13 +343,16 @@ describe('after End and in planning (owner 2026-11-15)', () => {
     for (const role of ['host', 'moderator'] as const) {
       for (const status of [undefined, 'f'] as const) {
         expect(
-          approvedActions(ctx({ role, state: 'ended' }), row('a', 1, { status })),
+          approvedActions(
+            ctx({ role, state: 'ended' }),
+            row('a', 1, { status }),
+          ),
         ).toEqual({ hide: true, present: false });
       }
     }
-    expect(canFinish(ctx({ state: 'ended' }), row('a', 1, { status: 'p' }))).toBe(
-      false,
-    );
+    expect(
+      canFinish(ctx({ state: 'ended' }), row('a', 1, { status: 'p' })),
+    ).toBe(false);
   });
   it('offers no Hide on a cancelled show (read-only)', () => {
     expect(approvedActions(ctx({ state: 'cancelled' }), row('a', 1)).hide).toBe(
@@ -383,13 +384,29 @@ describe('agoText', () => {
   });
 });
 
-describe('commandErrorText', () => {
-  it('prefers the server message', () => {
+describe('commandErrorText (N2: by code)', () => {
+  const refusal = (status: number, code: string) => ({
+    status,
+    error: { error: { code, message: 'server wording, never shown' } },
+  });
+  it('translates by err.error.error.code, never the server message', () => {
+    expect(commandErrorText(refusal(409, 'list_full'), 'x')).toBe(
+      'The list is full for this show.',
+    );
+    expect(commandErrorText(refusal(409, 'stale'), 'x')).toMatch(
+      /Someone else changed questions/,
+    );
+    expect(commandErrorText(refusal(409, 'invalid_state'), 'x')).toMatch(
+      /moved on/,
+    );
+    expect(commandErrorText(refusal(403, 'forbidden'), 'x')).toMatch(
+      /not a host or moderator/,
+    );
     expect(commandErrorText({ error: { message: 'List full.' } }, 'x')).toBe(
-      'List full.',
+      'x',
     );
   });
-  it('explains a lost role and a rate limit', () => {
+  it('explains a lost role and a rate limit without an AskStage body', () => {
     expect(commandErrorText({ status: 403 }, 'x')).toMatch(
       /not a host or moderator/,
     );

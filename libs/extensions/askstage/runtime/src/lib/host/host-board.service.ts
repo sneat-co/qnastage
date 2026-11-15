@@ -5,6 +5,7 @@
 
 import { computed, inject, Injectable, OnDestroy, signal } from '@angular/core';
 import type { StampAnswer, Submissions } from '../board/board-answers';
+import { errorCode } from '../api-errors';
 import { newRequestID } from '../audience/question-form';
 import {
   commandErrorText,
@@ -159,13 +160,16 @@ export class HostBoardService implements OnDestroy {
       if (this.$answer()) {
         this.$connected.set(false);
       } else {
+        // By code (show_not_found, forbidden, unauthenticated); the status
+        // is the fallback for an answer without an AskStage body.
+        const code = errorCode(err);
         const status = (err as { status?: number })?.status;
         this.$problem.set(
-          status === 404
+          code === 'show_not_found' || (!code && status === 404)
             ? 'not-found'
-            : status === 403
+            : code === 'forbidden' || (!code && status === 403)
               ? 'forbidden'
-              : status === 401
+              : code === 'unauthenticated' || (!code && status === 401)
                 ? 'signed-out'
                 : 'unreachable',
         );
@@ -213,14 +217,23 @@ export class HostBoardService implements OnDestroy {
   }
 
   /** T5 pause or close, or reopening a pause. */
+  /**
+   * Sends the board's `rev`, as read: a change made from an older board is
+   * refused 409 `stale`. Then the board is read again and the host chooses
+   * again; nothing is repeated by itself, so a delayed click cannot undo a
+   * later decision.
+   */
   async setSubmissions(submissions: Submissions): Promise<boolean> {
     const code = this.code;
-    if (!code || this.$busy().has('submissions')) return false;
+    const rev = this.$answer()?.rev;
+    if (!code || rev === undefined || this.$busy().has('submissions'))
+      return false;
     this.setBusy('submissions', true);
     this.$error.set(undefined);
     try {
       const a = await this.source.setSubmissions({
         code,
+        rev,
         submissions,
         requestID: newRequestID(),
       });

@@ -20,6 +20,7 @@ const answer = (over: Partial<HostBoardAnswer> = {}): HostBoardAnswer => ({
   current: 'qa1',
   mode: 'poll',
   stampID: 'st_x',
+  rev: 3,
   queue: [
     { id: 'q1', text: 'one', name: 'A', submittedAt: '2026-11-20T18:00:00Z' },
     { id: 'q2', text: 'two', name: 'B', submittedAt: '2026-11-20T18:01:00Z' },
@@ -227,7 +228,7 @@ describe('HostBoardService', () => {
       hide: vi.fn(async () =>
         Promise.reject({
           status: 409,
-          error: { message: 'The show has ended.' },
+          error: { error: { code: 'show_ended', message: 'x' } },
         }),
       ),
     });
@@ -240,7 +241,7 @@ describe('HostBoardService', () => {
     expect(svc.$error()).toEqual({
       id: 'qa2',
       command: 'hide',
-      text: 'The show has ended.',
+      text: 'This show has ended.',
     });
     svc.dismissError();
     expect(svc.$error()).toBeUndefined();
@@ -290,11 +291,78 @@ describe('HostBoardService', () => {
     svc.open('k7f2xm', undefined, timers);
     await flush();
     expect(await svc.setSubmissions('paused')).toBe(true);
-    expect(source.setSubmissions).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'k7f2xm', submissions: 'paused' }),
-    );
+    // Exactly set_submissions' fields, with the board's rev (#13 contract).
+    const sent = vi.mocked(source.setSubmissions).mock.calls[0][0];
+    expect(Object.keys(sent).sort()).toEqual([
+      'code',
+      'requestID',
+      'rev',
+      'submissions',
+    ]);
+    expect(sent).toMatchObject({
+      code: 'k7f2xm',
+      rev: 3,
+      submissions: 'paused',
+    });
     expect(await svc.setSubmissions('open')).toBe(true);
     expect(await svc.setSubmissions('closed')).toBe(true);
+  });
+
+  it('a 409 stale re-reads the board, says so, and is not repeated by itself', async () => {
+    let rev = 3;
+    const { svc, source, timers } = setup({
+      board: vi.fn(async () => answer({ rev, submissions: 'paused' })),
+      setSubmissions: vi.fn(async () =>
+        Promise.reject({
+          status: 409,
+          error: { error: { code: 'stale', message: 'x' } },
+        }),
+      ),
+    });
+    svc.open('k7f2xm', undefined, timers);
+    await flush();
+    rev = 4; // another host changed the controls meanwhile
+    const reads = vi.mocked(source.board).mock.calls.length;
+    expect(await svc.setSubmissions('open')).toBe(false);
+    await flush();
+    expect(source.setSubmissions).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(source.board).mock.calls.length).toBe(reads + 1);
+    expect(svc.$answer()?.rev).toBe(4);
+    expect(svc.$error()?.text).toMatch(/Someone else changed questions/);
+    // The next choice sends the new rev.
+    vi.mocked(source.setSubmissions).mockResolvedValueOnce({
+      submissions: 'open',
+    });
+    expect(await svc.setSubmissions('open')).toBe(true);
+    expect(vi.mocked(source.setSubmissions).mock.calls[1][0].rev).toBe(4);
+  });
+
+  it('sends no submissions change before the board (and its rev) was read', async () => {
+    const { svc, source, timers } = setup({
+      board: vi.fn(() => new Promise<HostBoardAnswer>(() => undefined)),
+    });
+    svc.open('k7f2xm', undefined, timers);
+    expect(await svc.setSubmissions('paused')).toBe(false);
+    expect(source.setSubmissions).not.toHaveBeenCalled();
+  });
+
+  it('maps first-read refusals by code', async () => {
+    for (const [code, problem] of [
+      ['show_not_found', 'not-found'],
+      ['forbidden', 'forbidden'],
+      ['unauthenticated', 'signed-out'],
+      ['unavailable', 'unreachable'],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const { svc, timers } = setup({
+        board: vi.fn(async () =>
+          Promise.reject({ status: 418, error: { error: { code } } }),
+        ),
+      });
+      svc.open('k7f2xm', undefined, timers);
+      await flush();
+      expect(svc.$problem(), code).toBe(problem);
+    }
   });
 
   it('reports a failed submissions change', async () => {
@@ -389,7 +457,8 @@ describe('HostBoardService', () => {
     expect(svc.$error()).toEqual({
       id: 'show',
       command: 'show',
-      text: 'Payment was not taken.',
+      // A stub route with no code in the contract: the plain fallback (N2).
+      text: 'The show was not published. Try again.',
     });
   });
 
