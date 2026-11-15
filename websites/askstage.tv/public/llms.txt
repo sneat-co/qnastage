@@ -6,4 +6,8 @@ AskStage.tv turns a creator's live stream into a live Ask Me Anything (AMA) call
 - https://askstage.tv/how-it-works/ — a show, step by step
 - https://askstage.tv/pricing/ — price per show by channel size
 - https://askstage.tv/for-your-audience/ — what viewers, voters, callers and guests see
+- https://askstage.tv/guides/ — guides to hosting a live AMA
+- https://askstage.tv/guides/regular-ama-grow-channel-faster/ — why regular AMAs help a channel grow faster
+- https://askstage.tv/guides/live-ama-tips/ — 7 tips for a successful live AMA video session
+- https://askstage.tv/guides/bring-viewers-on-air-live-ama/ — how to bring viewers on air in a live AMA
 - https://askstage.tv/about/tech-stack/ — current website technology
