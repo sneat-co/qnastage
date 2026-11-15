@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 // A service spec imports @sneat/api, which transitively pulls @ionic/angular.
 // @ionic/angular does a bare directory import of '@ionic/core/components' that
@@ -14,6 +14,8 @@ export default defineConfig({
     ],
   },
   test: {
+    // The large fixed-seed property run has its own target (test-property-big).
+    exclude: [...configDefaults.exclude, '**/*.big.spec.ts'],
     pool: 'forks',
     isolate: true,
     environment: 'jsdom',

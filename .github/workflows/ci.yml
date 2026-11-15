@@ -118,12 +118,16 @@ jobs:
           cache-dependency-path: backend/go.sum
       - name: Configure private Go modules
         run: git config --global url."https://x-access-token:${{ secrets.SNEAT_CI_READWRITE_TOKEN }}@github.com/".insteadOf "https://github.com/"
-      - name: Fail on any statement with zero coverage
+      # -race: the facade runs counts and vote-state refreshes on goroutines
+      # shared by concurrent callers; GitHub's runners have the C toolchain
+      # the race detector needs (the VM's local runs do not).
+      - name: Fail on any statement with zero coverage (with the race detector)
         working-directory: backend
         env:
           GOPRIVATE: github.com/sneat-co
+          CGO_ENABLED: '1'
         run: |
-          go test -count=1 -coverprofile=cover.out ./...
+          go test -race -count=1 -coverprofile=cover.out ./...
           awk 'NR>1 && $NF==0 {print; bad=1} END{exit bad}' cover.out
 
   # Frontend (apps/, libs/): Nx lint · test · build, including the page's

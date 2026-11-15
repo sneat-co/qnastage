@@ -16,20 +16,22 @@ import {
   type BoardEntry,
   type ListAnswer,
   type LiveAnswer,
+  type MyQuestion,
+  type MyQuestionsAnswer,
   type PageAnswer,
   type ShowState,
   type Submissions,
 } from '@sneat/extension-askstage';
 
 const QUESTIONS: [string, string][] = [
-  ['How do you plan a week of dinners for under €40?', 'Priya S.'],
-  ['What’s one pantry staple you’d never skip?', 'Tomás R.'],
-  ['Can you freeze cooked rice safely?', 'Aiko'],
-  ['Best knife for a beginner under €30?', 'Jonas'],
-  ['How do you keep herbs fresh for more than a few days?', 'Lena M.'],
-  ['A vegetarian protein that isn’t tofu?', 'Sam'],
-  ['What was the first dish you cooked on this channel?', 'Dev'],
-  ['Cast iron or non-stick for a first pan?', 'Mira'],
+  ['How do you plan a week of dinners for under €40?', 'Viewer 1'],
+  ['What’s one pantry staple you’d never skip?', 'Viewer 2'],
+  ['Can you freeze cooked rice safely?', 'Viewer 3'],
+  ['Best knife for a beginner under €30?', 'Viewer 4'],
+  ['How do you keep herbs fresh for more than a few days?', 'Viewer 5'],
+  ['A vegetarian protein that isn’t tofu?', 'Viewer 6'],
+  ['What was the first dish you cooked on this channel?', 'Viewer 7'],
+  ['Cast iron or non-stick for a first pan?', 'Viewer 8'],
 ];
 
 export class DemoAudienceSource implements AudienceSource {
@@ -48,7 +50,12 @@ export class DemoAudienceSource implements AudienceSource {
     this.entries =
       scenario === 'empty'
         ? []
-        : QUESTIONS.map(([text, name], i) => ({ id: `q${i + 1}`, n: i + 1, text, name }));
+        : QUESTIONS.map(([text, name], i) => ({
+            id: `q${i + 1}`,
+            n: i + 1,
+            text,
+            name,
+          }));
     const votes = [128, 86, 64, 41, 37, 22, 58, 49];
     this.entries.forEach((e, i) => (this.counts[e.id] = votes[i]));
     if (this.entries.length) {
@@ -133,9 +140,25 @@ export class DemoAudienceSource implements AudienceSource {
     };
   }
 
-  submitQuestion() {
+  private readonly mine: MyQuestion[] = [];
+
+  submitQuestion(body: { requestID: string; text: string }) {
     return new Promise<{ id: string }>((resolve) =>
-      setTimeout(() => resolve({ id: `mine${++this.seq}` }), 400),
+      setTimeout(() => {
+        // The same request ID finds the same question (T1).
+        const id = `mine-${body.requestID}`;
+        if (!this.mine.some((q) => q.id === id)) {
+          this.mine.push({ id, status: 'pending', text: body.text });
+          this.seq++;
+        }
+        resolve({ id });
+      }, 400),
+    );
+  }
+
+  myQuestions(): Promise<MyQuestionsAnswer> {
+    return new Promise((resolve) =>
+      setTimeout(() => resolve({ questions: [...this.mine] }), 150),
     );
   }
 
@@ -153,16 +176,24 @@ export class DemoAudienceSource implements AudienceSource {
 export function provideDemoAudienceSourceIfAsked(
   location: Pick<Location, 'hostname' | 'search'> | undefined,
 ): Provider[] {
-  if (!location || !['localhost', '127.0.0.1'].includes(location.hostname)) return [];
+  if (!location || !['localhost', '127.0.0.1'].includes(location.hostname))
+    return [];
   const demo = new URLSearchParams(location.search).get('demo');
   if (demo === null) return [];
   const providers: Provider[] = [
-    { provide: ASKSTAGE_AUDIENCE_SOURCE, useValue: new DemoAudienceSource(demo || 'live') },
+    {
+      provide: ASKSTAGE_AUDIENCE_SOURCE,
+      useValue: new DemoAudienceSource(demo || 'live'),
+    },
   ];
   if (new URLSearchParams(location.search).get('as') === 'member') {
     providers.push({
       provide: ASKSTAGE_AUDIENCE_VIEWER,
-      useValue: { signedIn: of(true), displayName: of('Lena M.') },
+      useValue: {
+        signedIn: of(true),
+        userID: of('demo-viewer'),
+        displayName: of('Demo viewer'),
+      },
     });
   }
   return providers;

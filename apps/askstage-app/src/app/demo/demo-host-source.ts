@@ -37,20 +37,20 @@ import {
 } from '@sneat/extension-askstage';
 
 const APPROVED: [string, string, number][] = [
-  ['How do you plan a week of dinners for under €40?', 'Priya S.', 128],
-  ['What’s one pantry staple you’d never skip?', 'Tomás R.', 86],
-  ['Can you freeze cooked rice safely?', 'Aiko', 64],
-  ['Best knife for a beginner under €30?', 'Jonas', 41],
-  ['How do you keep herbs fresh for more than a few days?', 'Lena M.', 37],
-  ['A vegetarian protein that isn’t tofu?', 'Sam', 22],
-  ['What was the first dish you cooked on this channel?', 'Dev', 58],
+  ['How do you plan a week of dinners for under €40?', 'Viewer 1', 128],
+  ['What’s one pantry staple you’d never skip?', 'Viewer 2', 86],
+  ['Can you freeze cooked rice safely?', 'Viewer 3', 64],
+  ['Best knife for a beginner under €30?', 'Viewer 4', 41],
+  ['How do you keep herbs fresh for more than a few days?', 'Viewer 5', 37],
+  ['A vegetarian protein that isn’t tofu?', 'Viewer 6', 22],
+  ['What was the first dish you cooked on this channel?', 'Viewer 7', 58],
 ];
 
 const WAITING: [string, string, number][] = [
-  ['What do you do with leftover bread?', 'Lena M.', 70],
-  ['How do you meal-prep without getting bored by Wednesday?', 'Noor', 140],
-  ['Is a pressure cooker worth it for one person?', 'Ben K.', 200],
-  ['Can you do a cheap dessert next week??', 'Ben K.', 250],
+  ['What do you do with leftover bread?', 'Viewer 5', 70],
+  ['How do you meal-prep without getting bored by Wednesday?', 'Viewer 8', 140],
+  ['Is a pressure cooker worth it for one person?', 'Viewer 9', 200],
+  ['Can you do a cheap dessert next week??', 'Viewer 9', 250],
 ];
 
 interface DemoQuestion {
@@ -230,15 +230,24 @@ export class DemoHostShow implements HostSource {
   }
 
   hide(body: QuestionCommandBody) {
-    return this.command('hide', body, ['approved'], (q) => {
-      q.status = 'hidden';
-      this.v++;
-      this.removedAt = this.v;
-    });
+    return this.command(
+      'hide',
+      body,
+      ['approved', 'presenting', 'finished'],
+      (q) => {
+        // Hiding the question on air takes it off air in the same step.
+        if (this.current === q.id) this.current = undefined;
+        q.status = 'hidden';
+        this.v++;
+        this.removedAt = this.v;
+      },
+    );
   }
 
   present(body: QuestionCommandBody) {
     return this.command('present', body, ['approved'], (q) => {
+      // Present over an on-air question finishes the current one (no 409).
+      if (this.current) this.byID(this.current).status = 'finished';
       q.status = 'presenting';
       this.current = q.id;
       this.v++;
@@ -256,6 +265,7 @@ export class DemoHostShow implements HostSource {
   setSubmissions(body: SubmissionsBody): Promise<SubmissionsAnswer> {
     return this.later(() => {
       if (this.fail === 'submissions') throw httpError(503);
+      // A pause reopens any number of times; a close is final.
       if (this.submissions !== 'closed') this.submissions = body.submissions;
       this.v++;
       return { submissions: this.submissions, ...this.labels() };
@@ -326,6 +336,7 @@ export class DemoHostShow implements HostSource {
     submitQuestion: () =>
       Promise.reject(httpError(400, 'Not in the host demo.')),
     vote: () => Promise.reject(httpError(400, 'Not in the host demo.')),
+    myQuestions: () => Promise.resolve({ questions: [] }),
   };
 }
 
@@ -352,7 +363,14 @@ export function provideDemoHostSourceIfAsked(
       provide: ASKSTAGE_AUDIENCE_VIEWER,
       useValue: {
         signedIn: of(as !== 'signedout'),
-        displayName: of(as === 'moderator' ? 'Chef Ana' : 'Maya'),
+        userID: of(as === 'signedout' ? undefined : 'demo-staff'),
+        displayName: of(
+          as === 'signedout'
+            ? undefined
+            : as === 'moderator'
+              ? 'Demo moderator'
+              : 'Demo host',
+        ),
       },
     },
   ];

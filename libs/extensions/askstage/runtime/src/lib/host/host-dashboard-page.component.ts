@@ -1,7 +1,7 @@
 // The host and moderator dashboard at /host/{code}: the waiting queue
-// (approve, decline), the question on air (mark answered), the approved list
-// by votes (present, hide) and the audience's questions switch (pause,
-// reopen, close). Typed questions only: no video-clip UI (clips are not
+// (approve, decline), the question on air (mark answered, hide), the approved
+// list by votes (present, hide), the answered list (hide) and the audience's
+// questions switch (pause, reopen any number of times, close for good). Typed questions only: no video-clip UI (clips are not
 // approved) and no AI text.
 // Flow map:
 //   side menu "Host a show" / home "Hosting a show?" ──▶ /host (enter code) ──Open──▶ this page
@@ -135,7 +135,7 @@ export class HostDashboardPageComponent implements OnDestroy {
   protected readonly $over = computed(() => isOver(this.$state()));
 
   protected readonly $groups = computed(() =>
-    groupApproved(this.board.$view()?.rows ?? [], this.board.$view()?.current),
+    groupApproved(this.board.$view()),
   );
   protected readonly $queue = computed(() => orderQueue(this.staff.$queue()));
 
@@ -143,7 +143,7 @@ export class HostDashboardPageComponent implements OnDestroy {
     role: this.$role(),
     state: this.$state(),
     submissions: this.$submissions(),
-    onAir: this.$groups().onAir?.id ?? this.board.$view()?.current,
+    onAir: this.board.$view()?.current,
     connected: this.staff.$connected(),
     busy: this.staff.$busy(),
   }));
@@ -202,9 +202,12 @@ export class HostDashboardPageComponent implements OnDestroy {
   }
 
   protected async confirmHide(row: BoardRow): Promise<void> {
+    const onAir = row.id === this.board.$view()?.current;
     const alert = await this.alerts.create({
-      header: 'Hide this question?',
-      message: `“${row.text ?? ''}” leaves the audience's list at once and cannot be shown again.`,
+      header: onAir ? 'Hide the question on air?' : 'Hide this question?',
+      message: onAir
+        ? `“${row.text ?? ''}” goes off air and leaves the audience's list at once. It cannot be shown again.`
+        : `“${row.text ?? ''}” leaves the audience's list at once and cannot be shown again.`,
       buttons: [
         { text: 'Cancel', role: 'cancel' },
         {

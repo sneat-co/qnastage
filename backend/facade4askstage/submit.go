@@ -63,13 +63,14 @@ func (f *Facade) SubmitQuestion(ctx context.Context, caller Caller, req SubmitQu
 		return nil, err
 	}
 	result := &QuestionResult{ID: questionID(caller.UserID, req.RequestID), Question: new(dbo4askstage.QuestionDbo)}
+	var adm admission // the limit admits this call once, not each attempt
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		qRec := record.NewRecordWithData(dal4askstage.NewQuestionKey(req.Show, result.ID), result.Question)
 		retry, err := get(ctx, tx, qRec)
 		if err != nil || retry {
 			return err
 		}
-		if err := f.limiter.allow(caller.UserID, "submit:"+result.ID, f.clock()); err != nil {
+		if err := f.admit(&adm, caller.UserID, "submit:"+result.ID); err != nil {
 			return err
 		}
 		controls := new(dbo4askstage.ControlsDbo)

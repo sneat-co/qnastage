@@ -85,21 +85,34 @@ describe('groupApproved', () => {
       row('f', 6, { status: 'f' }),
       row('g', 7),
     ];
-    const g = groupApproved(rows, 'a');
+    const g = groupApproved({ rows, current: 'a' });
     expect(g.onAir?.id).toBe('a');
     expect(g.upNext.map((r) => r.id)).toEqual(['c', 'b', 'd', 'g']);
     expect(g.answered.map((r) => r.id)).toEqual(['f', 'e']);
   });
 
-  it('falls back to a presenting status when current is not known yet', () => {
-    expect(
-      groupApproved([row('a', 1, { status: 'p' }), row('b', 2)], undefined)
-        .onAir?.id,
-    ).toBe('a');
+  it('puts on air ONLY the question named by current, as the audience page does (audienceSections)', () => {
+    const g = groupApproved({
+      rows: [row('a', 1, { status: 'p' }), row('b', 2)],
+      current: undefined,
+    });
+    expect(g.onAir).toBeUndefined();
+    expect(g.upNext.map((r) => r.id)).toEqual(['a', 'b']);
+  });
+
+  it('never lists a hidden question', () => {
+    const g = groupApproved({
+      rows: [row('a', 1, { status: 'h' }), row('b', 2)],
+      current: 'b',
+    });
+    expect(g.onAir?.id).toBe('b');
+    expect(g.upNext).toHaveLength(0);
+    expect(g.answered).toHaveLength(0);
   });
 
   it('has nothing on air when nothing is presenting', () => {
-    const g = groupApproved([row('a', 1)], undefined);
+    const g = groupApproved({ rows: [row('a', 1)], current: undefined });
+    expect(groupApproved(undefined).upNext).toEqual([]);
     expect(g.onAir).toBeUndefined();
     expect(g.upNext).toHaveLength(1);
   });
@@ -157,21 +170,27 @@ describe('approvedActions (T4b, T5 present)', () => {
     });
     expect(
       approvedActions(ctx({ role: 'moderator', onAir: 'a' }), row('b', 2))
-        .presentBlockedBy,
+        .presentFinishesCurrent,
     ).toBeUndefined();
   });
-  it('does not present while another question is on air, and says why', () => {
+  it('presents while another question is on air, and says the current one gets finished', () => {
     expect(approvedActions(ctx({ onAir: 'a' }), row('b', 2))).toEqual({
       hide: true,
-      present: false,
-      presentBlockedBy: 'on-air',
+      present: true,
+      presentFinishesCurrent: true,
     });
   });
-  it('does not hide presenting or finished questions (T4b covers approved only)', () => {
-    expect(approvedActions(ctx(), row('a', 1, { status: 'p' })).hide).toBe(
-      false,
-    );
-    expect(approvedActions(ctx(), row('a', 1, { status: 'f' })).hide).toBe(
+  it('hides presenting and finished questions too, for hosts and moderators (T4b)', () => {
+    for (const role of ['host', 'moderator'] as const) {
+      for (const status of ['p', 'f'] as const) {
+        expect(
+          approvedActions(ctx({ role, onAir: 'a' }), row('a', 1, { status })),
+        ).toEqual({ hide: true, present: false });
+      }
+    }
+  });
+  it('never presents a presenting or finished question', () => {
+    expect(approvedActions(ctx(), row('a', 1, { status: 'f' })).present).toBe(
       false,
     );
   });
@@ -225,7 +244,17 @@ describe('submissionsActions (T5 pause, close)', () => {
       close: true,
     });
   });
-  it('offers nothing once closed', () => {
+  it('reopens a pause any number of times', () => {
+    for (let i = 0; i < 3; i++) {
+      expect(submissionsActions(ctx({ submissions: 'paused' })).resume).toBe(
+        true,
+      );
+      expect(submissionsActions(ctx({ submissions: 'open' })).pause).toBe(
+        true,
+      );
+    }
+  });
+  it('offers nothing once closed: a close is final', () => {
     expect(submissionsActions(ctx({ submissions: 'closed' }))).toEqual({
       pause: false,
       resume: false,

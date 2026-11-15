@@ -70,8 +70,9 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 	if brief == nil {
 		return nil, ErrHappeningNotFound
 	}
+	var adm admission // one call: its code-clash attempts and their retries are one action
 	for range const4askstage.ShowCodeTries {
-		show, err := f.createShowTx(ctx, caller, req)
+		show, err := f.createShowTx(ctx, caller, req, &adm)
 		if err == nil {
 			return show, nil
 		}
@@ -82,7 +83,10 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 	return nil, ErrNoFreeCode
 }
 
-func (f *Facade) createShowTx(ctx context.Context, caller Caller, req CreateShowRequest) (show *dbo4askstage.ShowDbo, err error) {
+func (f *Facade) createShowTx(ctx context.Context, caller Caller, req CreateShowRequest, adm *admission) (show *dbo4askstage.ShowDbo, err error) {
+	// No role re-check on a retry: T0's role is a Space role (owner or admin)
+	// that comes with the caller's sign-in, the same on every attempt of the
+	// call. The staff steps re-check their Calendarius roles (recheck).
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		existing := new(dbo4askstage.ShowDbo)
 		exists, err := get(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(req.Show), existing))
@@ -93,7 +97,7 @@ func (f *Facade) createShowTx(ctx context.Context, caller Caller, req CreateShow
 			show = existing
 			return nil
 		}
-		if err := f.limiter.allow(caller.UserID, "create:"+string(req.Show.SpaceID)+"/"+req.Show.HappeningID, f.clock()); err != nil {
+		if err := f.admit(adm, caller.UserID, "create:"+string(req.Show.SpaceID)+"/"+req.Show.HappeningID); err != nil {
 			return err
 		}
 		code, err := f.randomString(const4askstage.ShowCodeAlphabet, const4askstage.ShowCodeLength)
@@ -164,12 +168,20 @@ func (f *Facade) createShowTx(ctx context.Context, caller Caller, req CreateShow
 	return show, nil
 }
 
-// ResolveCode finds the show a code names (Sheet D). A retired code answers
-// ErrShowNotFound.
+// ResolveCode finds the show a code names (Sheet D, 1 read). A retired code
+// answers ErrShowNotFound. A found code is kept in this instance's memory
+// for 60 s from the moment its read began, so a code retired in that time
+// is still answered until it expires (Appendix D), and never for more than
+// 60 s after a read that found it claimed, however long the read took or
+// how many reads overlapped; unknown codes are not remembered.
 func (f *Facade) ResolveCode(ctx context.Context, code string) (show dal4askstage.ShowRef, err error) {
 	if !validCode(code) {
 		return show, ErrShowNotFound
 	}
+	if kept, ok := f.codes.get(code, f.clock()); ok {
+		return kept, nil
+	}
+	readAt := f.clock() // the memory's 60 s run from here, not from the answer
 	var info *slugs.ClaimInfo
 	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
 		info, err = slugs.Resolve(ctx, tx, showSlugNamespace(), code)
@@ -189,5 +201,6 @@ func (f *Facade) ResolveCode(ctx context.Context, code string) (show dal4askstag
 		return show, errors.New("askstage: malformed show code target")
 	}
 	show.SpaceID, show.HappeningID = spaceID, happeningID
+	f.codes.put(code, show, readAt, f.clock())
 	return show, nil
 }

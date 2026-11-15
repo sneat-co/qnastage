@@ -85,6 +85,54 @@ describe('DemoHostShow', () => {
     });
   });
 
+  it('hides an approved, an on-air and an answered question; hiding the on-air one takes it off air', async () => {
+    const show = new DemoHostShow('live', 'host', null);
+    expect((await show.hide(body('qa7'))).status).toBe('hidden'); // finished
+    expect((await show.hide(body('qa1'))).status).toBe('hidden'); // presenting
+    const s = await show.board('k7f2xm');
+    expect(s.current).toBeUndefined();
+    const list = await show.audience.board('k7f2xm').list(s.v);
+    expect(list.current).toBeUndefined();
+    expect(list.statusOf?.['qa1']).toBe('h');
+  });
+
+  it('presents over the on-air question: the current one is finished in the same step', async () => {
+    const show = new DemoHostShow('live', 'host', null);
+    expect((await show.present(body('qa2'))).status).toBe('presenting');
+    const s = await show.board('k7f2xm');
+    expect(s.current).toBe('qa2');
+    const list = await show.audience.board('k7f2xm').list(s.v);
+    expect(list.statusOf?.['qa1']).toBe('f');
+    expect(list.statusOf?.['qa2']).toBe('p');
+  });
+
+  it('reopens a pause any number of times', async () => {
+    const show = new DemoHostShow('paused', 'host', null);
+    const set = (submissions: 'open' | 'paused') =>
+      show.setSubmissions({ code: 'k7f2xm', submissions, requestID: 'r' });
+    for (let i = 0; i < 3; i++) {
+      expect((await set('open')).submissions).toBe('open');
+      expect((await set('paused')).submissions).toBe('paused');
+    }
+  });
+
+  it('uses neutral labels for names, never person-like ones', async () => {
+    const show = new DemoHostShow('live', 'host', null);
+    const s = await show.board('k7f2xm');
+    const list = await show.audience.board('k7f2xm').list(s.v);
+    for (const n of [
+      ...s.queue.map((q) => q.name),
+      ...(list.entries ?? []).map((e) => e.name ?? ''),
+    ])
+      expect(n).toMatch(/^Viewer \d+$/);
+    const p = provideDemoHostSourceIfAsked(
+      at('/host/k7f2xm', '?demo&as=moderator'),
+    ) as { useValue: { displayName: import('rxjs').Observable<string> } }[];
+    expect(await firstValueFrom(p[2].useValue.displayName)).toBe(
+      'Demo moderator',
+    );
+  });
+
   it('answers the current status for a question in the wrong status, and fails on request', async () => {
     const show = new DemoHostShow('live', 'host', 'present');
     expect((await show.finish(body('qa2'))).status).toBe('approved');

@@ -314,14 +314,14 @@ func TestRemoveOwn_ReplacesTextEverywhereAndSetsRemovedAt(t *testing.T) {
 	e.createShow()
 	ids := e.approvedQuestions(102)
 	author := Caller{UserID: "u_101"}
-	e.endShow() // also after End
+	e.endShow() // also after End, which bumps to 103
 	e.clock.tick()
 	got, err := e.f.RemoveOwnQuestion(ctx, author, qreq(ids[101]))
 	if err != nil || got.Text != dbo4askstage.RemovedText || got.Author.DisplayName != "" || got.Author.UserID != author.UserID {
 		t.Fatalf("remove = %+v, %v", got, err)
 	}
 	o, b := e.open(), e.stamp()
-	if o.V != 103 || o.RemovedAt != 103 || b.V != 103 || b.RemovedAt != 103 {
+	if o.V != 104 || o.RemovedAt != 104 || b.V != 104 || b.RemovedAt != 104 || b.State != dbo4askstage.StampEnding {
 		t.Fatalf("open v %d removedAt %d; stamp v %d removedAt %d", o.V, o.RemovedAt, b.V, b.RemovedAt)
 	}
 	if e := o.Entries[1]; e.Text != dbo4askstage.RemovedText || e.Name != "" || e.N != 102 {
@@ -333,7 +333,7 @@ func TestRemoveOwn_ReplacesTextEverywhereAndSetsRemovedAt(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, o := e.page(0), e.open()
-	if p.Entries[7].Text != dbo4askstage.RemovedText || p.Entries[7].Name != "" || p.ChangedAt != 104 || o.PageChangedAt["0"] != 104 || o.RemovedAt != 104 {
+	if p.Entries[7].Text != dbo4askstage.RemovedText || p.Entries[7].Name != "" || p.ChangedAt != 105 || o.PageChangedAt["0"] != 105 || o.RemovedAt != 105 {
 		t.Fatalf("page entry %+v changedAt %d; open pageChangedAt %v removedAt %d", p.Entries[7], p.ChangedAt, o.PageChangedAt, o.RemovedAt)
 	}
 	// A repeat changes nothing public: no bump, and no record changes at all

@@ -261,18 +261,28 @@
                     >
                   }
                 </ion-item>
-                @if ($perm().runShow) {
+                @if ($perm().moderate && !$over()) {
                   <ion-item>
+                    @if ($perm().runShow) {
+                      <ion-button
+                        [disabled]="!canFinish(row)"
+                        (click)="run('finish', row.id)"
+                      >
+                        @if (staff.$busy().has(row.id)) {
+                          <ion-spinner name="dots" />
+                        } @else {
+                          <ion-icon name="checkmark-outline" slot="start" />Mark
+                          answered
+                        }
+                      </ion-button>
+                    }
                     <ion-button
-                      [disabled]="!canFinish(row)"
-                      (click)="run('finish', row.id)"
+                      fill="outline"
+                      color="medium"
+                      [disabled]="!approvedActions(row).hide"
+                      (click)="confirmHide(row)"
                     >
-                      @if (staff.$busy().has(row.id)) {
-                        <ion-spinner name="dots" />
-                      } @else {
-                        <ion-icon name="checkmark-outline" slot="start" />Mark
-                        answered
-                      }
+                      <ion-icon name="eye-off-outline" slot="start" />Hide
                     </ion-button>
                   </ion-item>
                 }
@@ -463,7 +473,7 @@
                           {{ row.name ?? '' }}
                         </p>
                         @if (approvedActions(row); as a) {
-                          @if (a.present || a.hide || a.presentBlockedBy) {
+                          @if (a.present || a.hide) {
                             <div class="qact">
                               @if ($perm().runShow) {
                                 <ion-button
@@ -477,7 +487,11 @@
                                     <ion-icon
                                       name="radio-outline"
                                       slot="start"
-                                    />Present
+                                    />{{
+                                      a.presentFinishesCurrent
+                                        ? 'Present (finishes the current one)'
+                                        : 'Present'
+                                    }}
                                   }
                                 </ion-button>
                               }
@@ -516,18 +530,6 @@
                       </ion-label>
                     </ion-item>
                   }
-                  @if (
-                    $groups().onAir &&
-                    $perm().runShow &&
-                    $groups().upNext.length
-                  ) {
-                    <ion-item lines="none">
-                      <ion-note class="ion-text-wrap"
-                        >Mark the question on air answered to present the next
-                        one.</ion-note
-                      >
-                    </ion-item>
-                  }
                 </ion-item-group>
                 @if ($groups().answered.length) {
                   <ion-item-group>
@@ -548,6 +550,32 @@
                             <span class="votes">↑ {{ row.votes ?? 0 }}</span>
                             {{ row.name ?? '' }}
                           </p>
+                          @if (approvedActions(row).hide) {
+                            <div class="qact">
+                              <ion-button
+                                size="small"
+                                fill="outline"
+                                color="medium"
+                                (click)="confirmHide(row)"
+                              >
+                                @if (staff.$busy().has(row.id)) {
+                                  <ion-spinner name="dots" />
+                                } @else {
+                                  <ion-icon
+                                    name="eye-off-outline"
+                                    slot="start"
+                                  />Hide
+                                }
+                              </ion-button>
+                            </div>
+                          }
+                          @if (staff.$error(); as err) {
+                            @if (err.id === row.id) {
+                              <p class="err">
+                                <ion-text color="danger">{{ err.text }}</ion-text>
+                              </p>
+                            }
+                          }
                         </ion-label>
                       </ion-item>
                     }

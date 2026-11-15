@@ -46,8 +46,13 @@ var (
 	ErrOnlyApprovedHidden = errors.New("askstage: only an approved question can be hidden; hiding a question on air or finished waits for the owner's answer")
 	ErrAnotherOnAir       = errors.New("askstage: another question is on air")
 	ErrNoFreeCode         = errors.New("askstage: no free show code after the allowed tries")
-	errAuthorMissing      = errors.New("askstage: the question's author record is missing")
-	errPrefixPaths        = errors.New("askstage: one field path is a prefix of another in one update")
+	ErrCountNotDue        = errors.New("askstage: the count waits 60 seconds after End")
+	// ErrShowNotStarted is End's refusal of a show that has not gone live:
+	// before the start a show is cancelled, not ended (the owner,
+	// 2026-11-15), so a page can offer cancelling instead.
+	ErrShowNotStarted = errors.New("askstage: the show has not gone live; before the start it is cancelled, not ended")
+	errAuthorMissing  = errors.New("askstage: the question's author record is missing")
+	errPrefixPaths    = errors.New("askstage: one field path is a prefix of another in one update")
 )
 
 // Space roles that make an organiser or allow a moderator (D10). They are
@@ -104,6 +109,10 @@ type Options struct {
 	Random     io.Reader
 	Roles      ParticipantRoles
 	Happenings Happenings
+	// CountFailed is told when a background count fails (the host logs it).
+	// The count is retried by a later live build after a minute, or by
+	// CountUsage.
+	CountFailed func(show dal4askstage.ShowRef, err error)
 }
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
@@ -115,7 +124,11 @@ type Facade struct {
 	happenings Happenings
 	limiter    *actionLimiter
 	votes      *voteStateCache
-	calls      atomic.Uint64 // numbers calls, for a token a repeated request cannot share
+	codes      *codeMemory
+	counts     *countFlights
+	// countFailed is Options.CountFailed.
+	countFailed func(show dal4askstage.ShowRef, err error)
+	calls       atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 }
 
 // NewFacade constructs the AskStage facade over db.
@@ -125,7 +138,8 @@ func NewFacade(db dal.DB, o Options) *Facade {
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings,
-		limiter: newActionLimiter(), votes: newVoteStateCache()}
+		limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
+		counts: newCountFlights(), countFailed: o.CountFailed}
 	if f.now == nil {
 		f.now = time.Now
 	}
@@ -149,7 +163,8 @@ const (
 	levelOrganiser
 )
 
-// authorize is the role check of Appendix B, done before the transaction.
+// authorize is the role check of Appendix B, done before the transaction
+// and again on each retry (recheck).
 // Space roles count only when the caller holds them in the show's Space.
 func (f *Facade) authorize(ctx context.Context, show dal4askstage.ShowRef, c Caller, need staffLevel) error {
 	if c.UserID == "" {
@@ -215,6 +230,42 @@ func (l *actionLimiter) allow(userID, token string, now time.Time) error {
 		}
 	}
 	l.last[userID] = limiterEntry{at: now, token: token}
+	return nil
+}
+
+// admission remembers, for one call, that the one-a-second limit admitted
+// it. A transaction function runs again when a record it read changed; that
+// retry is the same action, so it must not be refused because the same
+// person's next action was admitted in between (docs/slice2-plan.md,
+// section 1). Only the limit is skipped: the role is checked again on every
+// retry (recheck), and every check inside the transaction runs again.
+type admission struct {
+	admitted bool
+	attempts int // the call's transaction attempts so far
+}
+
+// recheck runs first in every attempt of a staff step's transaction. The
+// first attempt follows the role check made just before the transaction
+// (Appendix B, Appendix T); every later attempt checks the role again, so a
+// role removed between attempts refuses the retry before it reads or writes
+// anything.
+func (f *Facade) recheck(ctx context.Context, a *admission, show dal4askstage.ShowRef, c Caller, need staffLevel) error {
+	a.attempts++
+	if a.attempts == 1 {
+		return nil
+	}
+	return f.authorize(ctx, show, c, need)
+}
+
+// admit applies the one-a-second limit once per call.
+func (f *Facade) admit(a *admission, userID, token string) error {
+	if a.admitted {
+		return nil
+	}
+	if err := f.limiter.allow(userID, token, f.clock()); err != nil {
+		return err
+	}
+	a.admitted = true
 	return nil
 }
 

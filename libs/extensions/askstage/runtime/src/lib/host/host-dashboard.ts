@@ -7,15 +7,20 @@
 //   organiser. The server checks again; the page only hides what would fail.
 // - After End (T7) every one of these commands is refused, so the page offers
 //   none of them once the public state is ending, ended or cancelled.
-// - T4b hides an APPROVED question. Presenting and finished questions are not
-//   hidable until the owner says yes to the T4b correction (sheet, "Also to
-//   ask"), so the page does not offer it for them.
+// - T4b hides an approved, a presenting (on air) or a finished (answered)
+//   question; hiding the one on air takes it off air in the same step.
+// - Present while another question is on air finishes the current one and
+//   puts the new one on air in one step, so Present is never blocked by it.
 // - A finished question never reopens (D1).
 // - "Paused" and "closed" stop submissions only; voting stays open until End.
+//   A pause reopens any number of times; a close is final.
+// - The on-air / up-next / answered split is the audience page's
+//   (audienceSections): on air comes ONLY from `current`.
 // - At most 5,000 approved questions per show; the server refuses the 5,001st.
 
 import type { ShowState, Submissions } from '../board/board-answers';
-import type { BoardRow } from '../board/board-sync';
+import type { BoardRow, BoardView } from '../board/board-sync';
+import { audienceSections } from '../audience/audience-sections';
 import type { StaffRole, WaitingQuestion } from './host-source';
 
 /** Approved questions per show (Appendix A, Limits). */
@@ -45,27 +50,19 @@ export function isOver(state: ShowState | undefined): boolean {
 
 /** The approved list split as the dashboard shows it. */
 export interface ApprovedGroups {
-  /** The question on air, if the list holds it. */
+  /** The question named by `current`, if the list holds it. */
   readonly onAir?: BoardRow;
-  /** Approved, not yet presented: by votes, ties by approval order. */
+  /** Every other question not finished or hidden: by votes, ties by approval order. */
   readonly upNext: readonly BoardRow[];
   /** Finished: newest approval first. */
   readonly answered: readonly BoardRow[];
 }
 
 export function groupApproved(
-  rows: readonly BoardRow[],
-  current: string | undefined,
+  view: Pick<BoardView, 'rows' | 'current'> | undefined,
 ): ApprovedGroups {
-  const onAir =
-    rows.find((r) => r.id === current) ?? rows.find((r) => r.status === 'p');
-  const upNext = rows
-    .filter((r) => r !== onAir && !r.status)
-    .sort((a, b) => (b.votes ?? 0) - (a.votes ?? 0) || a.n - b.n);
-  const answered = rows
-    .filter((r) => r !== onAir && r.status === 'f')
-    .sort((a, b) => b.n - a.n);
-  return { onAir, upNext, answered };
+  const s = audienceSections(view as BoardView | undefined);
+  return { onAir: s.onAir[0], upNext: s.upNext, answered: s.answered };
 }
 
 /** Waiting questions, oldest first (the order the server's index gives). */
@@ -106,12 +103,12 @@ export function queueActions(
 }
 
 export interface ApprovedActions {
-  /** Hide: moderator or above, approved (not presenting or finished). */
+  /** Hide (T4b): moderator or above, on an approved, on-air or answered question. */
   readonly hide: boolean;
-  /** Present: host, approved, and nothing else on air. */
+  /** Present: host, on a plain approved question, even while another is on air. */
   readonly present: boolean;
-  /** Why present is not offered when the role allows it; shown as a hint. */
-  readonly presentBlockedBy?: 'on-air';
+  /** Present also finishes the question on air now; the button says so. */
+  readonly presentFinishesCurrent?: true;
 }
 
 export function approvedActions(
@@ -119,14 +116,14 @@ export function approvedActions(
   row: BoardRow,
 ): ApprovedActions {
   const perm = permissionsOf(ctx.role);
-  const ok = usable(ctx) && !ctx.busy.has(row.id) && !row.status;
+  const ok = usable(ctx) && !ctx.busy.has(row.id);
+  const hidable = !row.status || row.status === 'p' || row.status === 'f';
+  const present = perm.runShow && ok && !row.status;
   const otherOnAir = !!ctx.onAir && ctx.onAir !== row.id;
   return {
-    hide: perm.moderate && ok,
-    present: perm.runShow && ok && !otherOnAir,
-    ...(perm.runShow && otherOnAir
-      ? { presentBlockedBy: 'on-air' as const }
-      : {}),
+    hide: perm.moderate && ok && hidable,
+    present,
+    ...(present && otherOnAir ? { presentFinishesCurrent: true as const } : {}),
   };
 }
 
@@ -146,7 +143,7 @@ export function canFinish(
 
 export interface SubmissionsActions {
   readonly pause: boolean;
-  /** Reopen a pause. A close is final for the show (open question to the VM). */
+  /** Reopen a pause, any number of times. A close is final for the show. */
   readonly resume: boolean;
   readonly close: boolean;
 }

@@ -6,6 +6,9 @@
 // Appendix A ("Controls", "Limits", "Indexes") and Appendix T, steps T3–T5.
 // Roles (Sheet B, Appendix B): organisers (the Space's owner and admins) and
 // hosts may do everything here; moderators may approve, reject and hide only.
+// Granting: `host` is granted or removed only by the Space owner or admins;
+// `moderator` by the owner, admins or the show's host. This page grants
+// nothing.
 //
 // STUBBED until the VM's HTTP slice builds them: every route name, request
 // and answer below is this file's proposal. None exists on the backend yet.
@@ -86,7 +89,7 @@ export interface QuestionCommandAnswer extends Partial<BoardLabels> {
   readonly status: QuestionStatus;
 }
 
-/** `POST askstage/set_submissions` body (T5 pause, close; and reopening a pause). */
+/** `POST askstage/set_submissions` body (T5 pause, close; "open" reopens a pause, never a close). */
 export interface SubmissionsBody {
   readonly code: string;
   readonly submissions: Submissions;
@@ -103,13 +106,25 @@ export interface HostSource {
   approve(body: QuestionCommandBody): Promise<QuestionCommandAnswer>;
   /** T4. Moderator or above. Pending → rejected; frees the author's waiting place. */
   reject(body: QuestionCommandBody): Promise<QuestionCommandAnswer>;
-  /** T4b. Moderator or above. Approved → hidden; strips the text from the public list. */
+  /**
+   * T4b. Moderator or above. Approved, presenting or finished → hidden;
+   * strips the text from the public list. Hiding the presenting question
+   * takes it off air (clears `current`) in the same step.
+   */
   hide(body: QuestionCommandBody): Promise<QuestionCommandAnswer>;
-  /** T5 present. Host or organiser. Approved → presenting; sets the question on air. */
+  /**
+   * T5 present. Host or organiser. Approved → presenting; sets the question
+   * on air. With another question on air, that one is finished in the same
+   * step (no 409).
+   */
   present(body: QuestionCommandBody): Promise<QuestionCommandAnswer>;
   /** T5 finish. Host or organiser. Presenting → finished; never reopens. */
   finish(body: QuestionCommandBody): Promise<QuestionCommandAnswer>;
-  /** T5 pause, close. Host or organiser. Stops submissions only; voting stays open. */
+  /**
+   * T5 pause, close; "open" reopens a pause. Host or organiser. Stops
+   * submissions only; voting stays open. A pause reopens any number of
+   * times; a close is final ("open" after a close answers `closed`).
+   */
   setSubmissions(body: SubmissionsBody): Promise<SubmissionsAnswer>;
 }
 

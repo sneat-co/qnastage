@@ -1,0 +1,49 @@
+---
+id: live-lobby
+name: Live Lobby
+url: https://livelobby.io
+category: call-in control room for Twitch/YouTube
+pricing: Solo $19/mo ($205/yr), 2 guests on stage; Studio $49/mo ($529/yr), up to 10
+overlap: high
+stronger_than_askstage:
+- Directly targets bringing viewers on stage from Twitch/YouTube
+- Green room, approval of cameras, scoped moderators, 18+ gate
+- Join by chat command, link or QR code
+weaker_than_askstage:
+- Subscription, not per show
+- Debate/panel focus; no question submission or upvote queue (only !vote polls)
+- Requires OBS/Meld browser source setup
+- Adults only
+verdict: Most direct call-in competitor found. AskStage differs on questions-first flow (type or video, upvotes) and per-show pricing from EUR 9. Watch closely; it replies to creators on X.
+sources:
+- https://livelobby.io
+- https://x.com/LiveLobbyIO/status/2114809674742837559
+first_seen: '2026-11-15'
+last_checked: '2026-11-15'
+---
+
+# Live Lobby
+
+**What it does:** Viewers type !debate in Twitch/YouTube chat or open a link, wait in a green room with camera on, host puts them on stage with one click; OBS overlay; moderator roles; Storm mode on Twitch.
+
+**Pricing (as published, checked 2026-11-15):** Solo $19/mo ($205/yr), 2 guests on stage; Studio $49/mo ($529/yr), up to 10
+
+**Overlap with AskStage:** high
+
+## Where it is stronger
+- Directly targets bringing viewers on stage from Twitch/YouTube
+- Green room, approval of cameras, scoped moderators, 18+ gate
+- Join by chat command, link or QR code
+
+## Where it is weaker
+- Subscription, not per show
+- Debate/panel focus; no question submission or upvote queue (only !vote polls)
+- Requires OBS/Meld browser source setup
+- Adults only
+
+## Verdict
+Most direct call-in competitor found. AskStage differs on questions-first flow (type or video, upvotes) and per-show pricing from EUR 9. Watch closely; it replies to creators on X.
+
+## Sources
+- https://livelobby.io
+- https://x.com/LiveLobbyIO/status/2114809674742837559
