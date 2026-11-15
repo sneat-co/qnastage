@@ -3,6 +3,8 @@
 // Under prefers-reduced-motion (or without IntersectionObserver) nothing is armed, so every
 // figure simply shows its final, static frame. Illustration only; sends nothing.
 (() => {
+  const T = window.ASKSTAGE_T || {}; // translated pages only; English falls back to the key
+  const t = (s) => T[s] || s;
   const figs = document.querySelectorAll('.gg-anim');
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!figs.length || reduce || !('IntersectionObserver' in window)) return;
@@ -21,7 +23,7 @@
     const b = f.querySelector('.gg-replay');
     if (b) {
       b.hidden = false;
-      b.setAttribute('aria-label', 'Replay this animation');
+      b.setAttribute('aria-label', t('Replay this animation'));
       b.addEventListener('click', () => { io.unobserve(f); play(f); });
     }
     io.observe(f);

@@ -3,6 +3,9 @@
    Under prefers-reduced-motion it does not play by itself; the steps stay as text
    and each one can be opened by its button. */
 (function () {
+  // Translated pages set window.ASKSTAGE_T (built from i18n/<locale>/common.json); English falls back to the key.
+  var T = window.ASKSTAGE_T || {};
+  var t = function (s) { return T[s] || s; };
   var root = document.querySelector('.flow');
   if (!root) return;
   var buttons = [].slice.call(root.querySelectorAll('.flow-step'));
@@ -47,8 +50,8 @@
     playing = p;
     root.classList.toggle('is-paused', !p);
     toggle.querySelector('[data-icon]').textContent = p ? '❚❚' : '▶';
-    toggle.querySelector('[data-label]').textContent = p ? 'Pause' : 'Play';
-    toggle.setAttribute('aria-label', p ? 'Pause the demo' : 'Play the demo');
+    toggle.querySelector('[data-label]').textContent = p ? t('Pause') : t('Play');
+    toggle.setAttribute('aria-label', p ? t('Pause the demo') : t('Play the demo'));
     schedule();
   };
 

@@ -2,82 +2,280 @@
 // and <!--@prices--> / {{bands}} (prices.json) at build time. No dependencies.
 // <!--@include analytics--> is Google Analytics: it expands to nothing while
 // analytics.json has an empty ga4MeasurementId.
+// Every English page is also written in each locale of i18n.mjs (dist/<locale>/...),
+// translated from i18n/<locale>/*.json; a missing or stale translation fails the build.
+// `node build.mjs todo` adds missing keys (empty) to the tables and drops unused ones.
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LOCALES, SITE, jsKeys, keysOf, loadTable, pageFile, plain, translateHtml, translateLd } from './i18n.mjs';
 
 process.chdir(path.dirname(fileURLToPath(import.meta.url))); // run from any directory
+const TODO = process.argv[2] === 'todo';
+// `node build.mjs check <locale>`: translate that locale only and report, writing nothing
+// (for translators). ASKSTAGE_I18N_DIR points the build at another copy of i18n/.
+const CHECK = process.argv[2] === 'check' ? process.argv[3] : null;
+const I18N = process.env.ASKSTAGE_I18N_DIR || 'i18n';
 
 const read = (f) => fs.readFileSync(f, 'utf8');
 const bands = JSON.parse(read('prices.json'));
-const priceList = '<dl class="price-list">' + bands.map((b, i) =>
-  `<div class="price-row"><dt><small>${String(i + 1).padStart(2, '0')}</small>${b.label}</dt><dd>€${b.price}<span>/ show</span></dd></div>`).join('') + '</dl>';
 // GA4 measurement ID: one place, analytics.json. Empty = no gtag script, no banner.
 const gaId = JSON.parse(read('analytics.json')).ga4MeasurementId || '';
 if (gaId && !/^G-[A-Z0-9]+$/.test(gaId)) throw new Error(`analytics.json: bad ga4MeasurementId ${gaId}`);
 const llmsBands = bands.map((b) => `${b.label.replace(/–/g, '-').replace(/^Up/, 'up')} €${b.price}`).join('; ');
 
-fs.rmSync('dist', { recursive: true, force: true });
-fs.cpSync('public', 'dist', { recursive: true });
+// The price table. English keeps "€9" and "1,000–9,999"; a locale formats the numbers
+// its own way (Intl) and translates "Up to" and "/ show".
+const priceList = (loc, t) => {
+  const num = new Intl.NumberFormat(loc.lang);
+  const eur = new Intl.NumberFormat(loc.lang, { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  return '<dl class="price-list">' + bands.map((b, i) => {
+    const label = loc.path ? b.label.replace(/\d[\d,]*/g, (n) => num.format(Number(n.replace(/,/g, '')))).replace(/^Up to/, t('Up to')) : b.label;
+    const price = loc.path ? eur.format(b.price) : `€${b.price}`;
+    return `<div class="price-row"><dt><small>${String(i + 1).padStart(2, '0')}</small>${label}</dt><dd>${price}<span>${loc.path ? t('/ show') : '/ show'}</span></dd></div>`;
+  }).join('') + '</dl>';
+};
+// strings the build itself writes into locale pages
+const BUILD_KEYS = ['Up to', '/ show', 'Language', 'The legal text is available in English only for now.'];
+// Legal pages are never machine-translated: in every locale their <main> stays the
+// English text (lang="en"), under a one-line note in the locale's language. Drafted
+// translations wait, unpublished, in i18n-drafts/ until the owner approves a language.
+const LEGAL = ['/privacy/', '/terms/'];
+const legalSkip = (html, url) => LEGAL.includes(url) ? html.replace('<main id="main">', '<main id="main" lang="en" data-i18n-skip>') : html;
+// <time datetime="YYYY-MM-DD"> shows the date in the locale's own format (Intl)
+const localDates = (html, loc) => html.replace(/(<time datetime="(\d{4}-\d{2}-\d{2})">)[^<]*(<\/time>)/g, (_, a, iso, z) => {
+  const parts = new Intl.DateTimeFormat(loc.lang, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).formatToParts(new Date(iso + 'T00:00:00Z'));
+  const last = parts.findLastIndex((p) => p.type !== 'literal');
+  return a + parts.slice(0, last + 1).map((p) => p.value).join('') + z;
+});
 
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+const urlOf = (f, root) => '/' + path.relative(root, f).split(path.sep).join('/').replace(/index\.html$/, '');
+const NAV = ['/how-it-works/', '/pricing/', '/for-your-audience/', '/guides/'];
 
-for (const f of walk('dist')) {
-  if (!/\.(html|txt)$/.test(f)) continue;
-  const url = '/' + path.relative('dist', f).replace(/index\.html$/, '');
-  const out = read(f)
-    .replace(/<!--@include analytics-->\n?/g, () => gaId ? read('partials/analytics.html').replaceAll('GA_MEASUREMENT_ID', gaId) : '')
-    .replace(/<!--@include (\w+)-->/g, (_, name) => {
-      let html = read(`partials/${name}.html`).replace(/\n$/, '');
-      // the footer "Cookie settings" link only exists when GA does
-      if (name === 'footer' && !gaId) html = html.replace(/<li hidden><a [^>]*data-cookie-settings[^>]*>[^<]*<\/a><\/li>/, '');
-      // mark the nav link to the current page
-      return name === 'nav' ? html.replace(`<a href="${url}">`, `<a href="${url}" aria-current="page">`) : html;
-    })
-    .replaceAll(/<!--@prices-->|\{\{bands\}\}/g, (m, i, all) => {
-      if (all.indexOf(m) !== i) throw new Error(`${f}: duplicate marker ${m}`);
-      return m === '{{bands}}' ? llmsBands : priceList;
-    });
+// English page with partials expanded (prices still a marker)
+const expand = (src, url) => src
+  .replace(/<!--@include analytics-->\n?/g, () => gaId ? read('partials/analytics.html').replaceAll('GA_MEASUREMENT_ID', gaId) : '')
+  .replace(/<!--@include (\w+)-->/g, (_, name) => {
+    let html = read(`partials/${name}.html`).replace(/\n$/, '');
+    // the footer "Cookie settings" link only exists when GA does
+    if (name === 'footer' && !gaId) html = html.replace(/<li hidden><a [^>]*data-cookie-settings[^>]*>[^<]*<\/a><\/li>/, '');
+    // mark the nav link to the current page
+    return name === 'nav' ? html.replace(`<a href="${url}">`, `<a href="${url}" aria-current="page">`) : html;
+  });
+
+const htmlPages = walk('public').filter((f) => f.endsWith('.html')).sort();
+const pageUrls = new Set(htmlPages.map((f) => urlOf(f, 'public')).filter((u) => u.endsWith('/')));
+
+// every key that belongs in common.json: partials, scripts, build strings
+const scriptSources = () => [...walk('public/assets').filter((f) => f.endsWith('.js')), 'partials/analytics.html'];
+const commonKeys = () => [...new Set([
+  ...fs.readdirSync('partials').filter((f) => f.endsWith('.html')).flatMap((f) => keysOf(read(`partials/${f}`)).map((k) => k.key)),
+  ...scriptSources().flatMap((f) => jsKeys(read(f))),
+  ...BUILD_KEYS,
+])];
+
+if (TODO) {
+  const common = commonKeys(), commonSet = new Set(common);
+  for (const loc of LOCALES.filter((l) => l.path)) {
+    const dir = path.join(I18N, loc.path);
+    const files = { common };
+    for (const f of htmlPages) {
+      const url = urlOf(f, 'public');
+      files[pageFile(url)] = [...new Set(keysOf(legalSkip(expand(read(f), url), url)).map((k) => k.key))].filter((k) => !commonSet.has(k));
+    }
+    for (const [file, keys] of Object.entries(files)) {
+      const old = loadTable(dir, file), next = {};
+      for (const k of keys) next[k] = old[k] ?? '';
+      const out = path.join(dir, file + '.json');
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      fs.writeFileSync(out, JSON.stringify(next, null, 1) + '\n');
+      const empty = Object.values(next).filter((v) => !v).length;
+      if (empty) console.log(`${out}: ${empty} to translate`);
+    }
+  }
+  process.exit(0);
+}
+
+if (!CHECK) {
+  fs.rmSync('dist', { recursive: true, force: true });
+  fs.cpSync('public', 'dist', { recursive: true });
+}
+const ACTIVE = CHECK ? LOCALES.filter((l) => l.path === CHECK) : LOCALES;
+if (!ACTIVE.length) throw new Error(`check: unknown locale ${CHECK}`);
+
+// The language selector: a <details> menu of plain links (works without JS; site.js
+// adds Escape, outside click, arrow keys and remembers the choice for the app).
+const href = (loc, url) => (loc.path ? `/${loc.path}` : '') + url;
+const langMenu = (cur, url, label) => {
+  const target = (l) => href(l, pageUrls.has(url) ? url : '/'); // 404: each language's home
+  return `<details class="lang-menu"><summary class="lang-btn" aria-label="${label}: ${cur.name}"><span class="lang-full">${cur.name}</span><span class="lang-short" aria-hidden="true">${cur.short}</span><svg class="lang-chev" viewBox="0 0 10 6" aria-hidden="true" focusable="false"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>` +
+    `<ul class="lang-list" role="menu" aria-label="${label}">` + LOCALES.map((l) =>
+      `<li role="none"><a role="menuitem" href="${target(l)}" hreflang="${l.lang}" lang="${l.lang}" data-lang="${l.lang}"${l === cur ? ' aria-current="page"' : ''}>${l.name}</a></li>`).join('') + '</ul></details>';
+};
+
+// <head>: hreflang alternates after the canonical, og:locale after og:type
+const seoHead = (html, loc, url) => {
+  if (pageUrls.has(url)) {
+    const alts = LOCALES.map((l) => `<link rel="alternate" hreflang="${l.lang}" href="${SITE}${href(l, url)}">`).join('\n') +
+      `\n<link rel="alternate" hreflang="x-default" href="${SITE}${url}">`;
+    html = html.replace(/(<link rel="canonical" href=")[^"]*(">)/, (_, a, z) => `${a}${SITE}${href(loc, url)}${z}\n${alts}`);
+  }
+  const og = `<meta property="og:locale" content="${loc.og}">` + LOCALES.filter((l) => l !== loc).map((l) => `\n<meta property="og:locale:alternate" content="${l.og}">`).join('');
+  return html.replace(/(<meta property="og:type" content="[^"]*">)/, `$1\n${og}`);
+};
+
+// Internal links in a locale page point at that locale's copy. /app and /app/* belong
+// to the app, never get a prefix, and carry ?lang=<code> instead (on every locale).
+const isApp = (p) => p === '/app' || p.startsWith('/app/') || p.startsWith('/app?') || p.startsWith('/app#');
+const withLang = (p, loc) => { const [base, hash = ''] = p.split('#'); return `${base}${base.includes('?') ? '&' : '?'}lang=${loc.lang}${hash ? '#' + hash : ''}`; };
+const rewriteLinks = (html, loc, file) => html.replace(/(\shref=")(\/[^"]*)(")/g, (all, a, p, z) => {
+  if (isApp(p)) return /[?&]lang=/.test(p) ? all : a + withLang(p, loc) + z;
+  if (!loc.path) return all;
+  const page = p.replace(/[?#].*$/, '');
+  if (pageUrls.has(page)) return a + `/${loc.path}` + p + z;
+  if (/\.[a-z0-9]+$/i.test(page)) return all; // a file: /assets/..., /favicon.svg
+  throw new Error(`${file}: link ${p} is not a page of this site`);
+});
+
+const stamp = (html, f) => html.replace(/(["'])\/assets\/([\w.-]+\.(?:css|js))\1/g, (_, q, name) => {
+  // /assets/* is cached for a day under a fixed name, so a deploy could pair new HTML
+  // with yesterday's CSS. Give every CSS/JS link a content hash so each deploy busts it.
+  const file = path.join('public', 'assets', name);
+  if (!fs.existsSync(file)) throw new Error(`${f}: missing asset /assets/${name}`);
+  const v = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 10);
+  return `${q}/assets/${name}?v=${v}${q}`;
+});
+
+const check = (out, f, url) => {
   // fail the build on any marker left unexpanded (typo, odd spacing, unknown name)
   const left = out.match(/<!--\s*@[^>]*-->|<!--\s*@|\{\{/);
   if (left) throw new Error(`${f}: unexpanded marker ${left[0]}`);
-  // aria-current must land on exactly the four pages linked from the nav
-  const want = ['/how-it-works/', '/pricing/', '/for-your-audience/', '/guides/'].includes(url) ? 1 : 0;
-  if (f.endsWith('.html') && out.split('aria-current="page"').length - 1 !== want) throw new Error(`${f}: expected ${want} aria-current`);
+  if (!f.endsWith('.html')) return;
+  // aria-current: on the nav link of the four nav pages, plus the current language
+  const want = (NAV.includes(url) ? 1 : 0) + 1;
+  if (out.split('aria-current="page"').length - 1 !== want) throw new Error(`${f}: expected ${want} aria-current`);
   // every page carries GA exactly when an ID is set, and nothing of it otherwise
-  if (f.endsWith('.html') && out.includes('googletagmanager.com') !== Boolean(gaId)) throw new Error(`${f}: Google Analytics ${gaId ? 'missing' : 'present without an ID'}`);
+  if (out.includes('googletagmanager.com') !== Boolean(gaId)) throw new Error(`${f}: Google Analytics ${gaId ? 'missing' : 'present without an ID'}`);
   // with no ID, no page may keep any trace of the consent UI (the footer strip is a regex)
-  if (f.endsWith('.html') && !gaId && /ga-consent|data-cookie-settings|>Cookie settings<\/a>/.test(out)) throw new Error(`${f}: consent UI present without an ID`);
-  // /assets/* is cached for a day under a fixed name, so a deploy could pair new HTML
-  // with yesterday's CSS. Give every CSS/JS link a content hash so each deploy busts it.
-  fs.writeFileSync(f, out.replace(/(["'])\/assets\/([\w.-]+\.(?:css|js))\1/g, (_, q, name) => {
-    const file = path.join('public', 'assets', name);
-    if (!fs.existsSync(file)) throw new Error(`${f}: missing asset /assets/${name}`);
-    const v = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 10);
-    return `${q}/assets/${name}?v=${v}${q}`;
-  }));
+  if (!gaId && /ga-consent|data-cookie-settings|>Cookie settings<\/a>|data-cookie-settings>[^<]*<\/a>/.test(out)) throw new Error(`${f}: consent UI present without an ID`);
+};
+
+// every locale page must have these, or the build fails
+const checkLocale = (out, f, loc, url) => {
+  const need = [[`<html lang="${loc.lang}">`, 'lang attribute'], ['class="lang-menu"', 'language selector']];
+  if (pageUrls.has(url)) {
+    need.push([`<link rel="canonical" href="${SITE}${href(loc, url)}">`, 'self canonical']);
+    for (const l of LOCALES) need.push([`<link rel="alternate" hreflang="${l.lang}" href="${SITE}${href(l, url)}">`, `hreflang ${l.lang}`]);
+    need.push([`<link rel="alternate" hreflang="x-default" href="${SITE}${url}">`, 'hreflang x-default']);
+  }
+  need.push([`<meta property="og:locale" content="${loc.og}">`, 'og:locale']);
+  for (const [s, what] of need) if (!out.includes(s)) throw new Error(`${f}: missing ${what}`);
+  if (loc.path) {
+    const title = plain(out.match(/<title>([^<]*)<\/title>/)[1]);
+    const desc = (out.match(/<meta name="description" content="([^"]*)"/) || [])[1] || '';
+    if (title.length > 70) throw new Error(`${f}: <title> is ${title.length} characters (keep it near 60)`);
+    if (desc.length > 170) throw new Error(`${f}: meta description is ${desc.length} characters (keep it near 160)`);
+  }
+};
+
+const tables = Object.fromEntries(LOCALES.filter((l) => l.path).map((l) => [l.path, { common: loadTable(path.join(I18N, l.path), 'common') }]));
+const commonSet = new Set(commonKeys());
+const problems = [], missing = [];
+for (const l of ACTIVE.filter((x) => x.path))
+  for (const k of Object.keys(tables[l.path].common)) if (!commonSet.has(k)) problems.push(`i18n/${l.path}/common.json: unused key ${JSON.stringify(k)}`);
+const jsStrings = [...new Set(scriptSources().flatMap((f) => jsKeys(read(f))))];
+
+for (const f of walk('public')) {
+  if (!/\.(html|txt)$/.test(f)) continue;
+  const url = urlOf(f, 'public');
+  const english = expand(read(f), url);
+  for (const loc of f.endsWith('.html') ? ACTIVE : [LOCALES[0]]) {
+    let out = english, t = (k) => k;
+    if (loc.path) {
+      const page = loadTable(path.join(I18N, loc.path), pageFile(url)), common = tables[loc.path].common, used = new Set();
+      t = (k) => { used.add(k); return page[k] || common[k] || undefined; };
+      const tr = translateHtml(legalSkip(out, url), t);
+      missing.push(...tr.missing.map((m) => ({ ...m, loc: loc.path, file: `${I18N}/${loc.path}/${pageFile(url)}.json` })));
+      problems.push(...tr.problems.map((p) => `${loc.path}${url}: ${p}`));
+      out = translateLd(tr.html, (k) => { const v = t(k); if (!v) missing.push({ key: k, where: 'json-ld', loc: loc.path, file: `${I18N}/${loc.path}/${pageFile(url)}.json` }); return v; },
+        (u) => u.startsWith(SITE + '/') && pageUrls.has(u.slice(SITE.length)) ? SITE + href(loc, u.slice(SITE.length)) : u, loc.lang);
+      for (const k of Object.keys(page)) if (!used.has(k)) problems.push(`i18n/${loc.path}/${pageFile(url)}.json: unused key ${JSON.stringify(k)}`);
+      const tt = (k) => t(k) || (missing.push({ key: k, where: 'build', loc: loc.path, file: `${I18N}/${loc.path}/common.json` }), k);
+      out = out.replace('<html lang="en">', `<html lang="${loc.lang}">`)
+        .replace(/(<meta property="og:url" content=")https:\/\/askstage\.tv(\/[^"]*)(">)/, (all, a, u, z) => pageUrls.has(u) ? a + SITE + href(loc, u) + z : a + SITE + `/${loc.path}` + u + z)
+        .replace(/<!--@prices-->/g, () => priceList(loc, tt));
+      if (LEGAL.includes(url)) out = out.replace(' data-i18n-skip>', '>').replace('<div class="prose">', `<div class="prose"><p class="draft-flag" role="note" lang="${loc.lang}">${tt('The legal text is available in English only for now.')}</p>`);
+      out = localDates(out, loc);
+      // strings for scripts (site.js etc. read window.ASKSTAGE_T through their t())
+      const js = Object.fromEntries(jsStrings.map((k) => [k, tt(k)]));
+      out = out.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<script>window.ASKSTAGE_T=${JSON.stringify(js).replace(/</g, '\\u003c')}</script>`);
+      out = rewriteLinks(out, loc, f);
+    } else {
+      out = rewriteLinks(out, loc, f);
+    }
+    if (f.endsWith('.html')) {
+      out = out.replace('<!--@langmenu-->', () => langMenu(loc, url, loc.path ? t('Language') || 'Language' : 'Language'));
+      out = seoHead(out, loc, url);
+    }
+    out = out.replaceAll(/<!--@prices-->|\{\{bands\}\}/g, (m, i, all) => {
+      if (all.indexOf(m) !== i) throw new Error(`${f}: duplicate marker ${m}`);
+      return m === '{{bands}}' ? llmsBands : priceList(loc, (k) => k);
+    });
+    check(out, f, url);
+    if (f.endsWith('.html')) checkLocale(out, f, loc, url);
+    if (CHECK) continue;
+    const dest = path.join('dist', loc.path, path.relative('public', f));
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, stamp(out, f));
+  }
 }
+if (missing.length || problems.length) {
+  const byFile = {};
+  for (const m of missing) (byFile[commonSet.has(m.key) ? path.join(I18N, m.loc, "common.json") : m.file] ??= new Set()).add(m.key);
+  const lines = Object.entries(byFile).map(([file, keys]) => `  ${file}: ${keys.size} missing, e.g. ${JSON.stringify([...keys][0])}`);
+  throw new Error(`translations incomplete (run \`node build.mjs todo\`, then fill the empty values):\n${lines.join('\n')}\n${problems.map((p) => '  ' + p).join('\n')}`);
+}
+if (CHECK) { console.log(`${CHECK}: all translations present and well-formed`); process.exit(0); }
+
+// Every English page exists in every locale (the loop above writes them; this proves it).
+for (const f of htmlPages) for (const loc of LOCALES.filter((l) => l.path)) {
+  const dest = path.join('dist', loc.path, path.relative('public', f));
+  if (!fs.existsSync(dest)) throw new Error(`${dest}: missing locale page`);
+}
+// /app and /app/* belong to the app on this origin: the landing never writes there.
+for (const l of LOCALES) if (fs.existsSync(path.join('dist', l.path, 'app'))) throw new Error(`dist/${l.path ? l.path + '/' : ''}app: the landing must never write under /app (the app owns it)`);
 
 // Sitemap <lastmod>: the date of the last commit touching each page's source file
-// in public/. A shallow clone would give every page the same wrong date, so it and
-// a missing git fail the build; a page with no commit yet (new, uncommitted) gets
-// no <lastmod> rather than an invented one.
+// in public/ (and, for a locale URL, its translation table). A shallow clone would
+// give every page the same wrong date, so it and a missing git fail the build; a page
+// with no commit yet (new, uncommitted) gets no <lastmod> rather than an invented one.
+// public/sitemap.xml lists English URLs only; the build adds each locale's URL with
+// xhtml:link alternates.
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 if (git('rev-parse', '--is-shallow-repository') !== 'false') throw new Error('sitemap lastmod: shallow git clone; fetch full history (actions/checkout fetch-depth: 0)');
 let pages = 0;
 const sitemapSrc = read('dist/sitemap.xml');
-const sitemap = sitemapSrc.replace(/<url><loc>https:\/\/askstage\.tv(\/[^<]*)<\/loc><\/url>/g, (all, url) => {
-  pages++;
-  const src = path.join('public', url, 'index.html');
-  if (!url.endsWith('/') || !fs.existsSync(src)) throw new Error(`sitemap.xml: no page source ${src} for ${url}`);
-  const date = git('log', '-1', '--format=%cs', '--', src);
-  if (!date) { console.warn(`sitemap.xml: ${src} has no commit yet; ${url} gets no <lastmod>`); return all; }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`sitemap.xml: bad git date ${date} for ${src}`);
-  return `<url><loc>https://askstage.tv${url}</loc><lastmod>${date}</lastmod></url>`;
-});
+const sitemap = sitemapSrc
+  .replace('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">')
+  .replace(/<url><loc>https:\/\/askstage\.tv(\/[^<]*)<\/loc><\/url>/g, (all, url) => {
+    pages++;
+    const src = path.join('public', url, 'index.html');
+    if (!url.endsWith('/') || !fs.existsSync(src)) throw new Error(`sitemap.xml: no page source ${src} for ${url}`);
+    const alts = LOCALES.map((l) => `<xhtml:link rel="alternate" hreflang="${l.lang}" href="${SITE}${href(l, url)}"/>`).join('') +
+      `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${url}"/>`;
+    return LOCALES.map((loc) => {
+      const srcs = [src, ...(loc.path ? [path.join('i18n', loc.path, pageFile(url) + '.json')] : [])];
+      const dates = srcs.map((s) => git('log', '-1', '--format=%cs', '--', s)).filter(Boolean);
+      if (dates.length < srcs.length) console.warn(`sitemap.xml: ${srcs.join(' + ')} not all committed yet; ${href(loc, url)} gets no <lastmod>`);
+      for (const d of dates) if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error(`sitemap.xml: bad git date ${d} for ${src}`);
+      const lastmod = dates.length === srcs.length ? `<lastmod>${dates.sort().at(-1)}</lastmod>` : '';
+      return `<url><loc>${SITE}${href(loc, url)}</loc>${lastmod}${alts}</url>`;
+    }).join('\n  ');
+  });
 // every <url> entry must be the one-line shape above, or it would silently miss its date
 if (pages === 0 || pages !== sitemapSrc.split('<url>').length - 1) throw new Error('sitemap.xml: entry not in the one-line <url><loc>…</loc></url> shape');
 fs.writeFileSync('dist/sitemap.xml', sitemap);
