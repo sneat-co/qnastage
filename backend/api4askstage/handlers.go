@@ -74,6 +74,7 @@ func (a *API) routes() *http.ServeMux {
 	post(PathSetShowDate, dateRoute((*facade4askstage.Facade).SetShowDate))
 	post(PathChangeShowDate, dateRoute((*facade4askstage.Facade).ChangeShowDate))
 	post(PathRemoveShowDate, a.removeShowDate)
+	post(PathPublishShow, a.publishShow)
 	// Any other path: the JSON not-found, the same for every origin.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		anyOrigin(w)

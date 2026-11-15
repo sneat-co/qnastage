@@ -34,17 +34,27 @@ type PlannedShow struct {
 	Code        string            `json:"code"`
 	Title       string            `json:"title"`
 	Description string            `json:"description"`
-	CreatedBy   string            `json:"createdBy"`
-	CreatedAt   time.Time         `json:"createdAt"`
+	// Level is the show's level (Sheet 1c, P1).
+	Level     ShowLevel `json:"level"`
+	CreatedBy string    `json:"createdBy"`
+	CreatedAt time.Time `json:"createdAt"`
+	// PublishedAt is set once the show is published (P2), left out before.
+	PublishedAt *time.Time `json:"publishedAt,omitempty"`
 	// Start and DurationMinutes are a dated show's, from its calendar entry
 	// (Sheet 1b, D2); both are left out while the show has no date.
 	Start           *time.Time `json:"start,omitempty"`
 	DurationMinutes int        `json:"durationMinutes,omitempty"`
 }
 
+// ShowLevel is a show's level as answered: text or video.
+type ShowLevel struct {
+	Kind string `json:"kind"`
+}
+
 func plannedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) *PlannedShow {
 	return &PlannedShow{ID: show.ShowID, SpaceID: show.SpaceID, State: s.State, Code: s.Code,
-		Title: s.Title, Description: s.Description, CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt}
+		Title: s.Title, Description: s.Description, Level: ShowLevel{Kind: s.LevelKind()},
+		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, PublishedAt: s.PublishedAt}
 }
 
 // checkSpaceID refuses a Space ID that is not one, before any read.
@@ -116,16 +126,21 @@ func (f *Facade) planShow(ctx context.Context, caller Caller, req ShowRequest) (
 	return dal4askstage.ShowRef{SpaceID: req.SpaceID, ShowID: req.ShowID}, nil
 }
 
-// EditShowRequest changes a plan's title and/or agenda; nil leaves a field.
+// EditShowRequest changes a plan's title, agenda and/or level kind; nil
+// leaves a field.
 type EditShowRequest struct {
 	ShowRequest
 	Title       *string
 	Description *string
+	// Level is text or video (Sheet 1c, P1: changed freely while planning).
+	Level *string
 }
 
-// EditShow changes a planning show's title and/or agenda (R4). One
-// transaction reads the show (1 read), checks it is in planning, and writes
-// the fields that changed (1 write, none when nothing changed). A changed
+// EditShow changes a planning show's title, agenda and/or level kind (R4;
+// Sheet 1c, A). One transaction reads the show (1 read), checks it is in
+// planning, and writes the fields that changed (1 write, none when nothing
+// changed). The level is fixed at Publish: a published show is not a plan,
+// and gets ErrShowNotFound like every show past planning. A changed
 // title is also the calendar entry's, when the plan has one (Sheet 1b,
 // "Rename"): the port copies it after the show's read and before its write.
 func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowRequest) (*PlannedShow, error) {
@@ -134,6 +149,9 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 		return nil, err
 	}
 	if err := checkPlanText(req.Title, req.Description); err != nil {
+		return nil, err
+	}
+	if err := checkLevel(req.Level); err != nil {
 		return nil, err
 	}
 	var s *dbo4askstage.ShowDbo
@@ -154,6 +172,10 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 		if req.Description != nil && *req.Description != s.Description {
 			s.Description = *req.Description
 			updates = append(updates, set(s.Description, dbo4askstage.FieldDescription))
+		}
+		if req.Level != nil && *req.Level != s.LevelKind() {
+			s.Level = &dbo4askstage.ShowLevel{Kind: *req.Level}
+			updates = append(updates, set(s.Level.Kind, dbo4askstage.FieldLevel, dbo4askstage.FieldKind))
 		}
 		if len(updates) == 0 {
 			return nil

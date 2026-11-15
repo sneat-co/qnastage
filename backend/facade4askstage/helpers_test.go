@@ -108,10 +108,10 @@ func (e *env) facade(db dal.TransactionCoordinator) *Facade {
 	return newFacade(db, o)
 }
 
-// createReq is organiser's create request rid in testShow's Space, with 10
-// tallies.
+// createReq is organiser's create request rid in testShow's Space: a text
+// show with 10 tallies, the defaults (Sheet 1c, P3, T-1).
 func createReq(rid string) CreateShowRequest {
-	return CreateShowRequest{SpaceID: testShow.SpaceID, RequestID: rid, Title: "Studio Q&A", Counters: 10, CallerSeconds: 120}
+	return CreateShowRequest{SpaceID: testShow.SpaceID, RequestID: rid, Title: "Studio Q&A", CallerSeconds: 120}
 }
 
 // planFacade is e.f with the Space roles port, drawing from e.f's random
@@ -120,23 +120,58 @@ func (e *env) planFacade() *Facade {
 	return newFacade(e.db, Options{Now: e.clock.now, Random: e.f.random, Roles: defaultRoles(), Happenings: existingHappening(), SpaceRoles: defaultSpaceRoles()})
 }
 
-// createShow makes testShow and takes it past planning (CreateShowForTests),
-// as slices 1–4's T0 did: a scheduled show with 10 tallies.
+// publisher is planFacade with a calendar port (e.calendar, or one of its
+// own over e.db), drawing from e.f's random source: so a show it creates and
+// publishes draws the code and the stamp ID e.f would.
+func (e *env) publisher() *Facade {
+	cal := e.calendar
+	if cal == nil {
+		cal = newFakeCalendar(e.db)
+	}
+	return newFacade(e.db, Options{Now: e.clock.now, Random: e.f.random, Roles: defaultRoles(), Happenings: existingHappening(),
+		SpaceRoles: defaultSpaceRoles(), ShowEntries: cal})
+}
+
+// createShow makes testShow and publishes it through the real steps (create,
+// set date, publish): slices 1–4's scheduled show with 10 tallies.
 func (e *env) createShow() *dbo4askstage.ShowDbo {
 	e.t.Helper()
 	_, show := e.createShowWith(testRequestID)
 	return show
 }
 
-// createShowWith makes organiser's show of request rid, past planning.
+// createShowWith makes organiser's show of request rid, and publishes it.
 func (e *env) createShowWith(rid string) (dal4askstage.ShowRef, *dbo4askstage.ShowDbo) {
 	e.t.Helper()
+	return e.createShowFrom(createReq(rid))
+}
+
+// createShowFrom makes organiser's show of req, and publishes it.
+func (e *env) createShowFrom(req CreateShowRequest) (dal4askstage.ShowRef, *dbo4askstage.ShowDbo) {
+	e.t.Helper()
 	e.clock.tick()
-	ref, show, err := e.planFacade().CreateShowForTests(context.Background(), organiser, createReq(rid))
+	p, _, err := e.publisher().CreateShow(context.Background(), organiser, req)
 	if err != nil {
-		e.t.Fatalf("CreateShowForTests: %v", err)
+		e.t.Fatalf("CreateShow: %v", err)
 	}
-	return ref, show
+	ref := dal4askstage.ShowRef{SpaceID: p.SpaceID, ShowID: p.ID}
+	return ref, e.publishPlan(ref)
+}
+
+// publishPlan publishes the plan show through the real steps, as the
+// organiser: dated fri first unless it has a date. It answers the stored show.
+func (e *env) publishPlan(show dal4askstage.ShowRef) *dbo4askstage.ShowDbo {
+	e.t.Helper()
+	ctx := context.Background()
+	f := e.publisher()
+	req := ShowRequest{SpaceID: show.SpaceID, ShowID: show.ShowID}
+	if _, err := f.SetShowDate(ctx, organiser, ShowDateRequest{ShowRequest: req, Schedule: fri}); err != nil && !errors.Is(err, ErrShowEntryExists) {
+		e.t.Fatalf("SetShowDate: %v", err)
+	}
+	if _, err := f.PublishShow(ctx, organiser, req); err != nil {
+		e.t.Fatalf("PublishShow: %v", err)
+	}
+	return readRecord[dbo4askstage.ShowDbo](e.t, e.db, dal4askstage.NewShowKey(show))
 }
 
 func readRecord[T any](t *testing.T, db dal.DB, key *record.Key) *T {

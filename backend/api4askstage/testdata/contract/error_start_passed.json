@@ -1,0 +1,14 @@
+{
+  "status": 409,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "error": {
+      "code": "start_passed",
+      "message": "The show's start has passed; move it to a later time first."
+    }
+  }
+}

@@ -69,9 +69,7 @@ func TestEditShow(t *testing.T) {
 		wantErrOrNil(t, name, err, tc.want)
 	}
 	// A show past planning: the same 404, for everyone.
-	if _, err := e.f.prepareForPublish(ctx, testShow); err != nil {
-		t.Fatal(err)
-	}
+	e.publishPlan(testShow)
 	_, err = e.f.EditShow(ctx, organiser, EditShowRequest{ShowRequest: req, Title: strp("New")})
 	wantErr(t, err, ErrShowNotFound)
 
@@ -136,9 +134,7 @@ func TestDeleteShow(t *testing.T) {
 	wantErr(t, e.f.DeleteShow(ctx, organiser, otherReq), ErrInvalidState)
 	charged.Charge = nil
 	e.setRecord(dal4askstage.NewShowKey(other), charged)
-	if _, err := e.f.prepareForPublish(ctx, other); err != nil {
-		t.Fatal(err)
-	}
+	e.publishPlan(other)
 	wantErr(t, e.f.DeleteShow(ctx, organiser, otherReq), ErrShowNotFound)
 	if !exists(t, e.db, dal4askstage.NewShowKey(other)) {
 		t.Fatal("a refused delete deleted")
@@ -208,9 +204,7 @@ func TestPlanningShows(t *testing.T) {
 	}
 	d := planAs(a.CreatedAt.Add(-time.Hour), rid(3))
 	sameAsC := planAs(c.CreatedAt, rid(4))
-	if _, err := e.f.prepareForPublish(ctx, dal4askstage.ShowRef{SpaceID: b.SpaceID, ShowID: b.ID}); err != nil {
-		t.Fatal(err)
-	}
+	e.publishPlan(dal4askstage.ShowRef{SpaceID: b.SpaceID, ShowID: b.ID})
 	shows, err = e.f.PlanningShows(ctx, organiser, testShow.SpaceID)
 	if err != nil {
 		t.Fatal(err)
@@ -258,9 +252,7 @@ func TestShowByCode(t *testing.T) {
 		_, err = f.ShowByCode(ctx, organiser, p.Code)
 		wantErr(t, err, ErrShowNotFound)
 	}
-	if _, err := e.f.prepareForPublish(ctx, testShow); err != nil {
-		t.Fatal(err)
-	}
+	e.publishPlan(testShow)
 	_, err = e.f.ShowByCode(ctx, organiser, p.Code)
 	wantErr(t, err, ErrShowNotFound)
 	everyFault(t, func(e *env) {

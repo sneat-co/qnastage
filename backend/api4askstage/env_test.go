@@ -120,10 +120,11 @@ func (r spaceRoles) SpaceRoles(_ context.Context, uid string, s coretypes.SpaceI
 	return r[uid], nil
 }
 
-// calendar stands in for the host's Calendarius ports. The seeded show's
-// brief has a fixed start (it reaches past planning without dating, as
-// Publish is not built); every other show's entry is the one the dating routes
-// keep through the ShowEntryPort. This HTTP-level fake keeps the port's
+// calendar stands in for the host's Calendarius ports. The seeded show is
+// dated at seeded through the port and published; its brief keeps that
+// start with the entry's title of slices 1–4, so their goldens are unchanged.
+// Every other show's entry is the one the dating routes keep through the
+// ShowEntryPort. This HTTP-level fake keeps the port's
 // answers (same ID, one create, missing entries) in a map; the facade's
 // tests cover the transaction with a fake inside the database.
 type calendar struct {
@@ -184,6 +185,20 @@ func (c *calendar) change(show dal4askstage.ShowRef, must bool, title *string, s
 	return nil
 }
 
+func (c *calendar) ShowEntryBrief(_ context.Context, _ dal.ReadwriteTransaction, show dal4askstage.ShowRef) (*calendariusmodels.HappeningBrief, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.fail != nil {
+		return nil, c.fail
+	}
+	s, ok := c.entries[show.ShowID]
+	if !ok {
+		return nil, facade4askstage.ErrShowEntryNotFound
+	}
+	start, err := time.Parse("2006-01-02 15:04 -07:00", s.Date+" "+s.Time+" "+s.UTCOffset)
+	return &calendariusmodels.HappeningBrief{ID: show.ShowID, Title: c.titles[show.ShowID], Start: start, DurationMinutes: s.DurationMinutes}, err
+}
+
 func (c *calendar) CreateShowEntry(_ context.Context, _ dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef, title string, s facade4askstage.ShowSchedule) error {
 	return c.change(show, false, &title, &s, func() { c.entries[show.ShowID], c.titles[show.ShowID] = s, title })
 }
@@ -238,24 +253,40 @@ func options(c *clock, seed uint64) facade4askstage.Options {
 	}
 }
 
+// seededSlot is the seeded show's date: start + 2 h, as its brief says.
+var seededSlot = facade4askstage.ShowSchedule{Date: "2026-11-20", Time: "20:00", TimeZone: "Europe/Dublin", UTCOffset: "+00:00", DurationMinutes: 60}
+
 // newEnv makes a database with one scheduled show (10 tallies, listen mode,
-// titled "Studio questions"), created by its Space owner and taken past
-// planning (CreateShowForTests: Publish is not built), and the API over it.
-// The clock, the random bytes and so the code, the stamp ID and every
-// question ID are fixed.
+// titled "Studio questions"), created by its Space owner, dated and
+// published through the real steps, and the API over it. The clock, the
+// random bytes and so the code, the stamp ID and every question ID are fixed.
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	useFakeVerifier(t)
 	e := &env{t: t, db: sneatcoretesting.NewMemoryDB(), clock: &clock{t: start}}
-	seed := facade4askstage.NewFacade(e.db, options(e.clock, 1))
-	_, show, err := seed.CreateShowForTests(context.Background(), facade4askstage.Caller{UserID: uidOwner},
-		facade4askstage.CreateShowRequest{SpaceID: spaceID, RequestID: seedRequestID, Title: "Studio questions", Counters: 10, CallerSeconds: 120})
-	if err != nil {
+	o := options(e.clock, 2)
+	e.cal = o.ShowEntries.(*calendar)
+	seedOptions := options(e.clock, 1)
+	seedOptions.ShowEntries, seedOptions.Happenings = e.cal, e.cal
+	seed := facade4askstage.NewFacade(e.db, seedOptions)
+	ctx, owner := context.Background(), facade4askstage.Caller{UserID: uidOwner}
+	if _, _, err := seed.CreateShow(ctx, owner, facade4askstage.CreateShowRequest{SpaceID: spaceID, RequestID: seedRequestID, Title: "Studio questions", CallerSeconds: 120}); err != nil {
+		t.Fatal(err)
+	}
+	ref := facade4askstage.ShowRequest{SpaceID: spaceID, ShowID: showID}
+	if _, err := seed.SetShowDate(ctx, owner, facade4askstage.ShowDateRequest{ShowRequest: ref, Schedule: seededSlot}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seed.PublishShow(ctx, owner, ref); err != nil {
+		t.Fatal(err)
+	}
+	show := new(dbo4askstage.ShowDbo)
+	if err := e.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		return tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(testShow), show))
+	}); err != nil {
 		t.Fatal(err)
 	}
 	e.code, e.stamp = show.Code, show.StampID
-	o := options(e.clock, 2)
-	e.cal = o.ShowEntries.(*calendar)
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	return e
 }

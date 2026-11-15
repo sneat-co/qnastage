@@ -40,8 +40,13 @@ type ShowSchedule struct {
 // Each operation reads the entry and then writes it, so a step calls at most
 // one, after its own reads and before its own writes. The person operations
 // check the actor's Space membership; CancelShowEntryBySystem has no person and
-// stores AskStage as the canceller (D5).
+// stores AskStage as the canceller (D5). ShowEntryBrief reads the entry only
+// (Publish's read of E, Sheet 1c, B): its start, length and whether it is
+// cancelled, in the caller's transaction, so a date change that commits
+// first makes the caller run again; it checks no membership (the caller has
+// checked the owner or admin) and writes nothing.
 type ShowEntryPort interface {
+	ShowEntryBrief(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef) (*calendariusmodels.HappeningBrief, error)
 	CreateShowEntry(ctx context.Context, tx dal.ReadwriteTransaction, actorUserID string, show dal4askstage.ShowRef, title string, schedule ShowSchedule) error
 	UpdateShowEntrySchedule(ctx context.Context, tx dal.ReadwriteTransaction, actorUserID string, show dal4askstage.ShowRef, schedule ShowSchedule) error
 	UpdateShowEntryTitle(ctx context.Context, tx dal.ReadwriteTransaction, actorUserID string, show dal4askstage.ShowRef, title string) error
@@ -68,7 +73,8 @@ var (
 
 // The reasons the calendar stores on a show entry's cancel (D5): AskStage's
 // own cancels (CancelShowEntryBySystem) and a host's or organiser's
-// (CancelShowEntry). No cancel step is built yet (docs/slice6-plan.md, 4.8).
+// (CancelShowEntry). No cancel step is built yet (docs/slice6-plan.md, 4.8;
+// docs/slice7-plan.md, section 5).
 const (
 	CancelReasonNoStart             = "no_start"
 	CancelReasonPaymentReturned     = "payment_returned"

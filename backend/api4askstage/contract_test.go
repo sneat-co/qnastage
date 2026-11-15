@@ -24,7 +24,7 @@ type recorded struct {
 }
 
 // contractHeaders are the headers the contract pins.
-var contractHeaders = []string{"Access-Control-Allow-Credentials", "Access-Control-Allow-Origin", "Allow", "CDN-Cache-Control", "Cache-Control", "Content-Type", "ETag", "Retry-After", "Vary", AsOfHeader}
+var contractHeaders = []string{"Access-Control-Allow-Credentials", "Access-Control-Allow-Origin", "Access-Control-Expose-Headers", "Allow", "CDN-Cache-Control", "Cache-Control", "Content-Type", "ETag", "Retry-After", "Vary", AsOfHeader}
 
 // golden is a response as its contract file holds it.
 type golden struct {
@@ -140,7 +140,7 @@ func pageScenario(t *testing.T) []recorded {
 // fails here until the files are rewritten (go test ./api4askstage -update),
 // so it shows in review and the TS client is aligned in the same change.
 func TestContract(t *testing.T) {
-	responses := append(append(scenario(t), planScenario(t)...), datingScenario(t)...)
+	responses := append(append(append(scenario(t), planScenario(t)...), datingScenario(t)...), publishScenario(t)...)
 	dir := filepath.Join("testdata", "contract")
 	var names []string
 	for _, r := range responses {

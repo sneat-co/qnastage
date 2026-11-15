@@ -47,9 +47,33 @@ var (
 	host      = facade4askstage.Caller{UserID: "u_host", SpaceID: "space1", SpaceRoles: []string{facade4askstage.SpaceRoleOwner}}
 )
 
-// createReq is the owner's create request rid in space1.
+// createReq is the owner's create request rid in space1: a text show,
+// "small" (the defaults).
 func createReq(rid string) facade4askstage.CreateShowRequest {
-	return facade4askstage.CreateShowRequest{SpaceID: "space1", RequestID: rid, Title: "Studio Q&A", Counters: 10, CallerSeconds: 120}
+	return facade4askstage.CreateShowRequest{SpaceID: "space1", RequestID: rid, Title: "Studio Q&A", CallerSeconds: 120}
+}
+
+// friday is the date every published show of these tests gets: after the
+// test clock (2026-11-20 18:00 UTC).
+var friday = facade4askstage.ShowSchedule{Date: "2026-11-21", Time: "18:00", TimeZone: "Europe/Dublin", UTCOffset: "+00:00", DurationMinutes: 60}
+
+// publish creates the owner's show of request rid, dates it and publishes it,
+// through the real steps (Sheet 1c), and answers it with its stored record.
+func publish(t *testing.T, ctx context.Context, f *facade4askstage.Facade, db dal.DB, rid string, schedule facade4askstage.ShowSchedule) (dal4askstage.ShowRef, *dbo4askstage.ShowDbo) {
+	t.Helper()
+	p, _, err := f.CreateShow(ctx, organiser, createReq(rid))
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	req := facade4askstage.ShowRequest{SpaceID: p.SpaceID, ShowID: p.ID}
+	if _, err := f.SetShowDate(ctx, organiser, facade4askstage.ShowDateRequest{ShowRequest: req, Schedule: schedule}); err != nil {
+		t.Fatalf("set date: %v", err)
+	}
+	if _, err := f.PublishShow(ctx, organiser, req); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	ref := dal4askstage.ShowRef{SpaceID: p.SpaceID, ShowID: p.ID}
+	return ref, read[dbo4askstage.ShowDbo](t, db, dal4askstage.NewShowKey(ref))
 }
 
 // showOf is the show the owner's request rid makes in space1.
@@ -129,7 +153,7 @@ func (happenings) HappeningBrief(_ context.Context, _ coretypes.SpaceID, id stri
 }
 
 func newFacade(db dal.DB, c *clock, random io.Reader) *facade4askstage.Facade {
-	return facade4askstage.NewFacade(db, facade4askstage.Options{Now: c.now, Random: random, Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}})
+	return facade4askstage.NewFacade(db, facade4askstage.Options{Now: c.now, Random: random, Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}, ShowEntries: showEntries{}})
 }
 
 func start() *clock { return &clock{t: time.Date(2026, 11, 20, 18, 0, 0, 0, time.UTC)} }
@@ -177,14 +201,14 @@ func fixed(b byte, n int) []byte { return bytes.Repeat([]byte{b}, n) }
 // A transactional insert is only queued; on Firestore the clash surfaces
 // when the transaction commits, not from the insert. A code already claimed
 // is seen by T0's read of its claim, so T0 draws again in the same
-// transaction. A stamp ID already taken surfaces at prepareForPublish's
-// commit as "already exists", and the step retries with a new stamp ID.
+// transaction. A stamp ID already taken surfaces at Publish's commit as
+// "already exists", and the step retries with a new stamp ID.
 func TestCreateShow_ClashesDrawAgain(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name   string
 		second []byte // the second show's first code bytes, then its stamp ID bytes
-		// stampRetry: prepareForPublish's first commit clashes.
+		// stampRetry: Publish's first commit clashes.
 		stampRetry bool
 	}{
 		{"the code", append(fixed(0, 6), fixed(1, 26)...), false},
@@ -193,10 +217,7 @@ func TestCreateShow_ClashesDrawAgain(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			db := emulatorDB(t)
 			c := start()
-			firstRef, first, err := newFacade(db, c, bytes.NewReader(fixed(0, 26))).CreateShowForTests(ctx, organiser, createReq("rq-emulator-clash-a"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			firstRef, first := publish(t, ctx, newFacade(db, c, bytes.NewReader(fixed(0, 26))), db, "rq-emulator-clash-a", friday)
 			if first.Code != "222222" || first.StampID != "st_00000000000000000000" {
 				t.Fatalf("first show code %q stamp %q", first.Code, first.StampID)
 			}
@@ -204,16 +225,13 @@ func TestCreateShow_ClashesDrawAgain(t *testing.T) {
 
 			c.tick()
 			rec := &recordingDB{DB: db}
-			secondRef, second, err := newFacade(rec, c, io.MultiReader(bytes.NewReader(tc.second), rand.Reader)).CreateShowForTests(ctx, organiser, createReq("rq-emulator-clash-b"))
-			if err != nil {
-				t.Fatalf("the second show: %v", err)
-			}
-			want := 2 // T0, then prepareForPublish
+			secondRef, second := publish(t, ctx, newFacade(rec, c, io.MultiReader(bytes.NewReader(tc.second), rand.Reader)), db, "rq-emulator-clash-b", friday)
+			want := 3 // T0, set date, then Publish
 			if tc.stampRetry {
-				want = 3
+				want = 4
 			}
-			if len(rec.txErrs) != want || rec.txErrs[0] != nil || rec.txErrs[want-1] != nil ||
-				(tc.stampRetry && !record.IsAlreadyExists(rec.txErrs[1])) {
+			if len(rec.txErrs) != want || rec.txErrs[0] != nil || rec.txErrs[1] != nil || rec.txErrs[want-1] != nil ||
+				(tc.stampRetry && !record.IsAlreadyExists(rec.txErrs[2])) {
 				t.Fatalf("transactions ended with %v", rec.txErrs)
 			}
 			for i, err := range rec.insertErrs {
@@ -262,10 +280,7 @@ func scenario(t *testing.T, db dal.DB) map[string]string {
 	c := start()
 	f := newFacade(db, c, seededReader())
 	c.tick()
-	sh, created, err := f.CreateShowForTests(ctx, organiser, createReq("rq-emulator-scenario"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	sh, created := publish(t, ctx, f, db, "rq-emulator-scenario", friday)
 	var ids []string
 	submit := func(u, requestID string) string {
 		t.Helper()
@@ -522,6 +537,31 @@ func (showEntries) CreateShowEntry(ctx context.Context, tx dal.ReadwriteTransact
 	return tx.Insert(ctx, record.NewRecordWithData(entryKey(show), &showEntry{Title: title, Schedule: s}))
 }
 
+// ShowEntryBrief reads the entry in the step's transaction, as the host's
+// adapter must (Publish's read of E).
+func (showEntries) ShowEntryBrief(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef) (*calendariusmodels.HappeningBrief, error) {
+	e := new(showEntry)
+	if err := tx.Get(ctx, record.NewRecordWithData(entryKey(show), e)); err != nil {
+		if record.IsNotFound(err) {
+			return nil, facade4askstage.ErrShowEntryNotFound
+		}
+		return nil, err
+	}
+	start, err := time.Parse("2006-01-02 15:04 -07:00", e.Schedule.Date+" "+e.Schedule.Time+" "+e.Schedule.UTCOffset)
+	return &calendariusmodels.HappeningBrief{ID: show.ShowID, Title: e.Title, Start: start, DurationMinutes: e.Schedule.DurationMinutes}, err
+}
+
+// DeleteShowEntry deletes the entry, if any (a plan's delete).
+func (showEntries) DeleteShowEntry(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef) error {
+	if err := tx.Get(ctx, record.NewRecordWithData(entryKey(show), new(showEntry))); err != nil {
+		if record.IsNotFound(err) {
+			return facade4askstage.ErrShowEntryNotFound
+		}
+		return err
+	}
+	return tx.Delete(ctx, entryKey(show))
+}
+
 func (showEntries) UpdateShowEntrySchedule(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef, s facade4askstage.ShowSchedule) error {
 	e := new(showEntry)
 	rec := record.NewRecordWithData(entryKey(show), e)
@@ -535,37 +575,30 @@ func (showEntries) UpdateShowEntrySchedule(ctx context.Context, tx dal.Readwrite
 	return tx.Set(ctx, rec)
 }
 
-// moves dates a published show (as Publish would leave it), moves its start
-// twice through ChangeShowDate (moves.count and sweepAt by field path, on a
-// show record without "moves" at first), changes only its length, and has a
-// third start move refused. It returns the show and entry records' JSON.
+// moves publishes a show dated 2026-11-25 (sweepAt a day later), moves its
+// start twice through ChangeShowDate (moves.count and sweepAt by field path),
+// changes only its length, and has a third start move refused. It returns the show and entry records' JSON.
 func moves(t *testing.T, db dal.DB) map[string]string {
 	t.Helper()
 	ctx := context.Background()
 	c := start()
 	f := facade4askstage.NewFacade(db, facade4askstage.Options{Now: c.now, Random: seededReader(), Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}, ShowEntries: showEntries{}})
 	c.tick()
-	sh, _, err := f.CreateShowForTests(ctx, organiser, createReq("rq-emulator-moves"))
-	if err != nil {
-		t.Fatal(err)
+	slot := func(date, at string, minutes int) facade4askstage.ShowSchedule {
+		return facade4askstage.ShowSchedule{Date: date, Time: at, TimeZone: "Europe/Dublin", UTCOffset: "+00:00", DurationMinutes: minutes}
 	}
-	slot := func(date, at string, minutes int) facade4askstage.ShowDateRequest {
-		return facade4askstage.ShowDateRequest{ShowRequest: facade4askstage.ShowRequest{SpaceID: sh.SpaceID, ShowID: sh.ShowID},
-			Schedule: facade4askstage.ShowSchedule{Date: date, Time: at, TimeZone: "Europe/Dublin", UTCOffset: "+00:00", DurationMinutes: minutes}}
+	sh, _ := publish(t, ctx, f, db, "rq-emulator-moves", slot("2026-11-25", "18:00", 60))
+	move := func(s facade4askstage.ShowSchedule) facade4askstage.ShowDateRequest {
+		return facade4askstage.ShowDateRequest{ShowRequest: facade4askstage.ShowRequest{SpaceID: sh.SpaceID, ShowID: sh.ShowID}, Schedule: s}
 	}
-	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		return showEntries{}.CreateShowEntry(ctx, tx, organiser.UserID, sh, "Studio Q&A", slot("2026-11-25", "18:00", 60).Schedule)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range []facade4askstage.ShowDateRequest{slot("2026-11-26", "18:00", 60), slot("2026-11-26", "18:00", 90), slot("2026-11-27", "19:30", 90)} {
+	for _, r := range []facade4askstage.ShowDateRequest{move(slot("2026-11-26", "18:00", 60)), move(slot("2026-11-26", "18:00", 90)), move(slot("2026-11-27", "19:30", 90))} {
 		c.tick()
 		if _, err := f.ChangeShowDate(ctx, organiser, r); err != nil {
 			t.Fatalf("move to %+v: %v", r.Schedule, err)
 		}
 	}
 	c.tick()
-	if _, err := f.ChangeShowDate(ctx, organiser, slot("2026-11-28", "18:00", 90)); !errors.Is(err, facade4askstage.ErrMovesLimit) {
+	if _, err := f.ChangeShowDate(ctx, organiser, move(slot("2026-11-28", "18:00", 90))); !errors.Is(err, facade4askstage.ErrMovesLimit) {
 		t.Fatalf("a third move: %v", err)
 	}
 	out := map[string]string{}
@@ -594,5 +627,89 @@ func TestPublishedMovesMatchTheInMemoryDatabase(t *testing.T) {
 	}
 	if s.Moves.Count != 2 || s.SweepAt == nil || !s.SweepAt.Equal(time.Date(2026, 11, 28, 19, 30, 0, 0, time.UTC)) {
 		t.Fatalf("show after the moves: moves %+v, sweepAt %v", s.Moves, s.SweepAt)
+	}
+}
+
+// freeTextShow runs a free text show end to end through the real steps only
+// (Sheet 1c): create a plan (text and "small" by default), date it, publish
+// it, then, by its code, submit a question, approve it, vote, present and
+// finish it. End answers ErrShowNotStarted: no step takes a show live yet.
+// It returns every record the run wrote, as JSON.
+func freeTextShow(t *testing.T, db dal.DB) map[string]string {
+	t.Helper()
+	ctx := context.Background()
+	c := start()
+	f := newFacade(db, c, seededReader())
+	if _, err := f.ResolveCode(ctx, "zzzzzz"); !errors.Is(err, facade4askstage.ErrShowNotFound) {
+		t.Fatalf("an unknown code: %v", err)
+	}
+	c.tick()
+	sh, s := publish(t, ctx, f, db, "rq-emulator-free-text", friday)
+	if ref, err := f.ResolveCode(ctx, s.Code); err != nil || ref != sh {
+		t.Fatalf("the published code resolves to %+v, %v", ref, err)
+	}
+	viewer := facade4askstage.Caller{UserID: "u_viewer"}
+	c.tick()
+	q, err := f.SubmitQuestionByCode(ctx, viewer, facade4askstage.SubmitByCodeRequest{Code: s.Code, RequestID: "rq-1", Text: "What mic do you use?", DisplayName: "Viewer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byCode := facade4askstage.QuestionByCodeRequest{Code: s.Code, QuestionID: q.ID}
+	steps := []func() error{
+		func() error { _, err := f.ApproveQuestionByCode(ctx, organiser, byCode); return err },
+		func() error {
+			_, err := f.VoteByCode(ctx, facade4askstage.Caller{UserID: "u_voter"}, facade4askstage.VoteByCodeRequest{Code: s.Code, QuestionID: q.ID})
+			return err
+		},
+		func() error { _, err := f.PresentQuestionByCode(ctx, organiser, byCode); return err },
+		func() error { _, err := f.FinishQuestionByCode(ctx, organiser, byCode); return err },
+	}
+	for i, step := range steps {
+		c.tick()
+		if err := step(); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	c.tick()
+	if _, err := f.EndShowByCode(ctx, organiser, s.Code); !errors.Is(err, facade4askstage.ErrShowNotStarted) {
+		t.Fatalf("End of a show not started: %v", err)
+	}
+	out := map[string]string{}
+	put := func(key *record.Key, data any) {
+		b, err := json.Marshal(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[key.String()] = string(b)
+	}
+	put(dal4askstage.NewShowKey(sh), read[dbo4askstage.ShowDbo](t, db, dal4askstage.NewShowKey(sh)))
+	put(dal4askstage.NewControlsKey(sh), read[dbo4askstage.ControlsDbo](t, db, dal4askstage.NewControlsKey(sh)))
+	put(dal4askstage.NewOpenKey(sh), read[dbo4askstage.OpenDbo](t, db, dal4askstage.NewOpenKey(sh)))
+	put(dal4askstage.NewStampKey(s.StampID), read[dbo4askstage.StampDbo](t, db, dal4askstage.NewStampKey(s.StampID)))
+	put(dal4askstage.NewQuestionKey(sh, q.ID), read[dbo4askstage.QuestionDbo](t, db, dal4askstage.NewQuestionKey(sh, q.ID)))
+	put(entryKey(sh), read[showEntry](t, db, entryKey(sh)))
+	return out
+}
+
+// The free text show end to end leaves the same records on the emulator as
+// in memory, and is published as Sheet 1c says: scheduled, text, no charge,
+// sweepAt the start + 24 h.
+func TestFreeTextShowEndToEnd(t *testing.T) {
+	onEmulator, inMemory := freeTextShow(t, emulatorDB(t)), freeTextShow(t, memoryDB())
+	if len(inMemory) != 6 || len(onEmulator) != len(inMemory) {
+		t.Fatalf("%d records on the emulator, %d in memory", len(onEmulator), len(inMemory))
+	}
+	for k, want := range inMemory {
+		if got := onEmulator[k]; got != want {
+			t.Errorf("%s differs:\nemulator  %s\nin memory %s", k, got, want)
+		}
+	}
+	var s dbo4askstage.ShowDbo
+	if err := json.Unmarshal([]byte(inMemory[dal4askstage.NewShowKey(showOf("rq-emulator-free-text")).String()]), &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.State != dbo4askstage.ShowStateScheduled || s.LevelKind() != dbo4askstage.LevelText || s.Charge != nil || s.Settings.Counters != 10 ||
+		s.SweepAt == nil || !s.SweepAt.Equal(time.Date(2026, 11, 22, 18, 0, 0, 0, time.UTC)) || s.PublishedAt == nil {
+		t.Fatalf("the published show: %+v", s)
 	}
 }
