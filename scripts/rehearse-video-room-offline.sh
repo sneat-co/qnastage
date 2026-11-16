@@ -17,9 +17,8 @@ if [[ $(git -C "$meetingus_root" rev-parse HEAD) != "$meetingus_head" ]] ||
 fi
 
 askstage_revisions=(
-  5da45fa606b71641a1830fba59945383f25de4ae
-  9eb2e384df47750ec0bb520bab40d1c9f28222a6
-  e968a8b375b99810edb4b5593970c50bd674c64c
+  3f89a02edb7f50361c2d2c2ea684ab6ff4be3c85
+  72760cc7281a5c377c5bec0c3a53633c717d5f51
 )
 for revision in "${askstage_revisions[@]}"; do
   if ! git -C "$askstage_root" merge-base --is-ancestor "$revision" HEAD; then
@@ -31,6 +30,13 @@ done
 export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off
 go_bin=${GO_BIN:-go}
 wb_bin=${WB_BIN:-wb}
+
+printf '%s\n' 'AskStage HTTP room entry and End with test-only room and stream ports'
+(
+  cd "$askstage_root"
+  "$wb_bin" run -- "$go_bin" -C backend test -race -count=1 -v ./api4askstage \
+    -run '^(TestVideoRoomHTTPRehearsal|TestRoomEnter(Admitted|RefusedAndPending|MalformedPass|Errors|RequestIDBounds))$'
+)
 
 printf '%s\n' 'AskStage facade rehearsal with test-only room and stream ports'
 (
