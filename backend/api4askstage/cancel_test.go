@@ -165,7 +165,7 @@ func TestCancelShow_EndToEnd(t *testing.T) {
 		t.Fatalf("vote: %d %s", vote.Code, vote.Body)
 	}
 	s := e.storedShow(id)
-	if s.State != dbo4askstage.ShowStateCancelled || s.Charge != nil || s.Refund != nil || s.SweepAt == nil {
+	if s.State != dbo4askstage.ShowStateCancelled || s.Charge != nil || s.Refund != nil || s.SweepAt != nil {
 		t.Fatalf("stored show: %+v", s)
 	}
 	// End is refused: a cancelled show is not ended.
