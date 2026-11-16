@@ -185,6 +185,12 @@ describe('planningErrorText', () => {
     ).toBe('Paid video shows are not available yet.');
   });
 
+  it('words a 404 on change-date by its real causes', () => {
+    expect(
+      planningErrorText(refusal(404, 'show_not_found'), 'F', 'change-date'),
+    ).toBe('This show no longer exists, or you can no longer manage it.');
+  });
+
   it('words invalid_state and a 404 by the step that was refused', () => {
     const conflict = refusal(409, 'invalid_state');
     expect(planningErrorText(conflict, 'F', 'publish')).toContain(

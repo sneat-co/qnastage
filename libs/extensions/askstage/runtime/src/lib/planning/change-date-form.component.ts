@@ -103,6 +103,11 @@ import { planningErrorText } from './planning-errors';
           publishing.</ion-note
         >
       </ion-item>
+      <ion-item lines="none">
+        <ion-note class="ion-text-wrap hint" data-test="public-note"
+          >The public show page shows the new date as soon as you save.</ion-note
+        >
+      </ion-item>
       @if ($tried()) {
         @for (p of $problems(); track p) {
           <ion-item lines="none" animate.enter="enter" animate.leave="leave">
