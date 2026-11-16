@@ -109,3 +109,8 @@ ion-segment {
   display: block;
   padding: 0 16px 16px;
 }
+// The date form: date, start time and length side by side where they fit.
+.date-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}

@@ -1,7 +1,9 @@
 // Local preview of the planning screens (localhost with ?demo-plan only): a
 // signed-in planner with two invented Spaces and an in-memory planning API
 // that answers like the contract goldens (publish needs a date and a text
-// level; cancel takes a published text show). Loaded with a dynamic import
+// level; cancel takes a published text show; dates are set, changed and
+// removed like set_show_date, change_show_date and remove_show_date, with
+// two start moves after Publish). Loaded with a dynamic import
 // (demo-planning-gate.ts), so a deployed page never downloads it.
 
 import type { Provider } from '@angular/core';
@@ -16,6 +18,7 @@ import {
   type EditShowBody,
   type PlannedShow,
   type PlanningApi,
+  type ShowDateBody,
   type ShowRefBody,
 } from '@sneat/extension-askstage';
 import { BehaviorSubject, of } from 'rxjs';
@@ -36,8 +39,16 @@ const conflict = (code: string) =>
 
 const CODE_ALPHABET = '23456789bcdfghjkmnpqrstvwxz';
 
+const dateOf = (b: ShowDateBody) => ({
+  start: new Date(`${b.date}T${b.time}:00${b.utcOffset}`)
+    .toISOString()
+    .replace('.000Z', 'Z'),
+  durationMinutes: b.durationMinutes,
+});
+
 export class DemoPlanningApi implements PlanningApi {
   private n = 0;
+  private readonly moves = new Map<string, number>();
   readonly shows: PlannedShow[] = [
     {
       id: 'sh_demo0000000000000001',
@@ -132,6 +143,55 @@ export class DemoPlanningApi implements PlanningApi {
       start: undefined,
       durationMinutes: undefined,
     };
+    return this.shows[i];
+  }
+
+  private at(showID: string): number {
+    const i = this.shows.findIndex((s) => s.id === showID);
+    if (i < 0) throw notFound();
+    return i;
+  }
+
+  async setShowDate(body: ShowDateBody): Promise<PlannedShow> {
+    const i = this.at(body.showID);
+    const s = this.shows[i];
+    if (s.state !== 'planning') throw conflict('invalid_state');
+    if (s.start) throw conflict('already_dated');
+    this.shows[i] = { ...s, ...dateOf(body) };
+    return this.shows[i];
+  }
+
+  async changeShowDate(body: ShowDateBody): Promise<PlannedShow> {
+    const i = this.at(body.showID);
+    const s = this.shows[i];
+    if (s.state !== 'planning' && s.state !== 'scheduled')
+      throw conflict('invalid_state');
+    if (!s.start) throw conflict('no_calendar_entry');
+    const next = dateOf(body);
+    if (s.state === 'scheduled' && next.start !== s.start) {
+      const n = this.moves.get(s.id) ?? 0;
+      if (n >= 2)
+        throw new HttpErrorResponse({
+          status: 409,
+          error: {
+            error: {
+              code: 'limit_reached',
+              message: 'demo refusal',
+              limit: 'moves',
+            },
+          },
+        });
+      this.moves.set(s.id, n + 1);
+    }
+    this.shows[i] = { ...s, ...next };
+    return this.shows[i];
+  }
+
+  async removeShowDate(body: ShowRefBody): Promise<PlannedShow> {
+    const i = this.at(body.showID);
+    const s = this.shows[i];
+    if (s.state !== 'planning') throw conflict('invalid_state');
+    this.shows[i] = { ...s, start: undefined, durationMinutes: undefined };
     return this.shows[i];
   }
 

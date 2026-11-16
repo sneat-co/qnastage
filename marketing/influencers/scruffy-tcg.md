@@ -9,9 +9,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 1132
+  count: 1135
   source: https://x.com/JoeYoursTruly
-  as_of: '2026-11-15'
+  as_of: '2026-11-16'
 - platform: YouTube
   count: 226
   source: https://www.youtube.com/@Scruffy_TCG
@@ -30,7 +30,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Small audience.
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-16'
 ---
 
 # Scruffy TCG
@@ -51,3 +51,5 @@ Small, hungry creator whose first livestream was a live Q&A chosen by audience v
 
 ## Flags
 Small audience.
+
+_Refreshed 2026-11-16 (run 3): X followers re-read: 1,135 (was 1,132)._
