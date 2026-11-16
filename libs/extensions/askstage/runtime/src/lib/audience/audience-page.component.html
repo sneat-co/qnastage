@@ -189,58 +189,6 @@
                 </ion-item>
               }
               @if ($scheduled()) {
-                <ion-item class="subscribe">
-                  <ion-label
-                    class="ion-text-wrap"
-                    role="status"
-                    aria-live="polite"
-                  >
-                    @if ($subscribed()) {
-                      <h3>You are subscribed</h3>
-                      <p>We email you once before the show.</p>
-                    } @else {
-                      <p>Get one reminder email before the show.</p>
-                    }
-                    @if ($subscriberCount(); as n) {
-                      <p class="count">{{ n }} people subscribed</p>
-                    }
-                  </ion-label>
-                  <ion-button
-                    slot="end"
-                    class="cta subscribe-button"
-                    [fill]="$subscribed() ? 'outline' : 'solid'"
-                    [disabled]="$subscribing()"
-                    [attr.aria-label]="
-                      $subscribing()
-                        ? 'Updating your subscription'
-                        : $subscribed()
-                          ? 'Unsubscribe'
-                          : 'Subscribe'
-                    "
-                    (click)="subscribeTap()"
-                  >
-                    @if ($subscribing()) {
-                      <ion-spinner name="dots" />
-                    } @else if ($subscribed()) {
-                      Unsubscribe
-                    } @else {
-                      Subscribe
-                    }
-                  </ion-button>
-                </ion-item>
-                @if ($signedInHint() === 'subscribe' && !$subscribed()) {
-                  <ion-item lines="none" role="status" aria-live="polite">
-                    <ion-label class="ion-text-wrap"
-                      >You're signed in. Tap Subscribe to get the
-                      reminder.</ion-label
-                    >
-                  </ion-item>
-                }
-                @if ($subscribeError(); as err) {
-                  <ion-item color="danger" lines="none" role="alert">
-                    <ion-label class="ion-text-wrap">{{ err }}</ion-label>
-                  </ion-item>
-                }
                 @if ($icsURL(); as ics) {
                   <ion-item
                     lines="none"

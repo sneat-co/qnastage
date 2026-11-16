@@ -128,3 +128,56 @@ describe('N2: refusals are translated by code', () => {
     expect(tryAgainDelayMs(undefined, () => 0.9999)).toBe(2999);
   });
 });
+
+describe('every route NAME the client calls has a backend contract golden', () => {
+  // Names only: this does not prove a request's shape or a response's shape.
+  const roots = [
+    join(__dirname, '..'),
+    join(__dirname, '../../../../../../apps/askstage-app/src'),
+  ];
+
+  const sources = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) return sources(p);
+      return /\.ts$/.test(e.name) && !/\.spec\.ts$/.test(e.name) ? [p] : [];
+    });
+
+  // Template routes (`askstage/<root>/${code}/...`): the root, and the goldens
+  // that stand for it (a golden name is `<root>_*` or one of the listed ones).
+  const TEMPLATE_GOLDENS: Record<string, readonly string[]> = {
+    host: ['host_board_host.json'],
+    board: ['live_live.json', 'list.json', 'page.json'],
+  };
+
+  const scan = () => {
+    const routes = new Set<string>();
+    const templateRoots = new Set<string>();
+    for (const file of roots.flatMap(sources)) {
+      const text = readFileSync(file, 'utf8');
+      for (const m of text.matchAll(/'askstage\/([a-z_]+)'/g)) routes.add(m[1]);
+      for (const m of text.matchAll(/`askstage\/([a-z_]+)\/\$\{/g))
+        templateRoots.add(m[1]);
+    }
+    return { routes, templateRoots };
+  };
+
+  it('finds no client route without a golden in backend/api4askstage/testdata/contract', () => {
+    const { routes, templateRoots } = scan();
+    expect(routes.size).toBeGreaterThan(10);
+    // The planning screens' date routes are plain literals in planning-api.ts.
+    for (const r of ['set_show_date', 'change_show_date', 'remove_show_date'])
+      expect(routes).toContain(r);
+    expect([...templateRoots].sort()).toEqual(['board', 'host']);
+    const goldens = readdirSync(CONTRACT);
+    const missing = [
+      ...[...routes].filter((r) => !goldens.includes(`${r}.json`)),
+      ...[...templateRoots].flatMap((r) =>
+        (TEMPLATE_GOLDENS[r] ?? [`${r}_*`]).filter(
+          (g) => !goldens.includes(g),
+        ),
+      ),
+    ];
+    expect(missing).toEqual([]);
+  });
+});

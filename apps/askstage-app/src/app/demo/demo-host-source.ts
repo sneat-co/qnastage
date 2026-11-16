@@ -12,8 +12,8 @@
 // &as=moderator   the viewer is a moderator (default: host)
 // &as=signedout   the viewer is not signed in
 // &fail=<command> that command answers an error (approve, reject, hide,
-//                 present, finish, submissions, setDate, publish, start,
-//                 cancel (by IDs), delete, end)
+//                 present, finish, submissions,
+//                 cancel (by IDs), end)
 
 import type { Provider } from '@angular/core';
 import { of } from 'rxjs';
@@ -30,8 +30,6 @@ import {
   type PageAnswer,
   type QuestionCommandAnswer,
   type QuestionCommandBody,
-  type DeleteShowAnswer,
-  type SetDateBody,
   type ShowCommandAnswer,
   type ShowState,
   type StaffRole,
@@ -91,7 +89,6 @@ export class DemoHostShow implements HostSource {
   private rev = 0;
   private boardReads = 0;
   private startAt?: string;
-  private deleted = false;
 
   constructor(
     private readonly scenario: string,
@@ -186,8 +183,7 @@ export class DemoHostShow implements HostSource {
     if (this.scenario === 'loading') return new Promise(() => undefined);
     return this.later(() => {
       this.boardReads++;
-      if (this.scenario === 'notfound' || this.deleted)
-        throw httpError(404, 'show_not_found');
+      if (this.scenario === 'notfound') throw httpError(404, 'show_not_found');
       if (this.scenario === 'forbidden') throw httpError(403, 'forbidden');
       if (this.scenario === 'offline' && this.boardReads > 1)
         throw httpError(0);
@@ -330,24 +326,6 @@ export class DemoHostShow implements HostSource {
     }, 450);
   }
 
-  setDate(body: SetDateBody) {
-    return this.step(
-      'setDate',
-      ['planning'],
-      () => (this.startAt = body.start),
-    );
-  }
-
-  publish() {
-    if (this.state === 'planning' && !this.startAt)
-      return Promise.reject(httpError(409, 'invalid_state'));
-    return this.step('publish', ['planning'], () => (this.state = 'scheduled'));
-  }
-
-  start() {
-    return this.step('start', ['scheduled'], () => (this.state = 'live'));
-  }
-
   // cancel_show takes {spaceID, showID} and answers {show} (cancel_show.json).
   // The dashboard does not offer it (the board has neither ID); the demo
   // still answers it like the route.
@@ -384,12 +362,6 @@ export class DemoHostShow implements HostSource {
         .filter((q) => q.status === 'presenting')
         .forEach((q) => (q.status = 'finished'));
     });
-  }
-
-  deleteShow(): Promise<DeleteShowAnswer> {
-    return this.step('delete', ['planning'], () => (this.deleted = true)).then(
-      () => ({ deleted: true as const }),
-    );
   }
 
   // ---- public board (audience-source.ts), built from the same model

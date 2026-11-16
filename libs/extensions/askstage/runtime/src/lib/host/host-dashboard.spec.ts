@@ -274,33 +274,16 @@ describe('submissionsActions (T5 pause, close)', () => {
 
 describe('showActions (planning → scheduled → live → ended; cancelled from scheduled)', () => {
   const none = {
-    setDate: false,
-    publish: false,
-    start: false,
-    delete: false,
     end: false,
   };
-  it('planning: set date, delete, and publish only once there is a date', () => {
-    expect(showActions(ctx({ state: 'planning' }), false)).toEqual({
-      ...none,
-      setDate: true,
-      delete: true,
-    });
-    expect(showActions(ctx({ state: 'planning' }), true)).toEqual({
-      ...none,
-      setDate: true,
-      publish: true,
-      delete: true,
-    });
+  it('planning: nothing (dates are set on the planning screens)', () => {
+    expect(showActions(ctx({ state: 'planning' }))).toEqual(none);
   });
-  it('scheduled: start only (Cancel is on the planning screens: cancel_show takes IDs the board lacks)', () => {
-    expect(showActions(ctx({ state: 'scheduled' }), true)).toEqual({
-      ...none,
-      start: true,
-    });
+  it('scheduled: nothing (Cancel is on the planning screens: cancel_show takes IDs the board lacks)', () => {
+    expect(showActions(ctx({ state: 'scheduled' }))).toEqual(none);
   });
   it('live: End only, no cancel once started', () => {
-    expect(showActions(ctx({ state: 'live' }), true)).toEqual({
+    expect(showActions(ctx({ state: 'live' }))).toEqual({
       ...none,
       end: true,
     });
@@ -308,7 +291,7 @@ describe('showActions (planning → scheduled → live → ended; cancelled from
   it.each(['ending', 'ended', 'cancelled', undefined] as const)(
     '%s: nothing, there is no way back',
     (state) => {
-      expect(showActions(ctx({ state }), true)).toEqual(none);
+      expect(showActions(ctx({ state }))).toEqual(none);
     },
   );
   it('offers nothing to moderators, while disconnected or while a show change is in flight', () => {
@@ -317,10 +300,8 @@ describe('showActions (planning → scheduled → live → ended; cancelled from
       { connected: false },
       { busy: new Set(['show']) },
     ]) {
-      expect(showActions(ctx({ state: 'planning', ...over }), true)).toEqual(
-        none,
-      );
-      expect(showActions(ctx({ state: 'live', ...over }), true)).toEqual(none);
+      expect(showActions(ctx({ state: 'planning', ...over }))).toEqual(none);
+      expect(showActions(ctx({ state: 'live', ...over }))).toEqual(none);
     }
   });
 });
