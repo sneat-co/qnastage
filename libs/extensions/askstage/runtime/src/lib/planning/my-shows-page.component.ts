@@ -67,7 +67,12 @@ import { CANCEL_CONFIRM, cancelErrorText } from './planning-actions';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { planningErrorText } from './planning-errors';
 import { ChangeDateFormComponent } from './change-date-form.component';
-import { canGoLive, goLiveClock, goLiveFromText } from './go-live';
+import {
+  canGoLive,
+  goLiveClock,
+  goLiveClosed,
+  goLiveFromText,
+} from './go-live';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
 
 type ListState =
@@ -260,19 +265,22 @@ type ListState =
                           } @else {
                             @let open = canStart(show, $now());
                             @let busy = $rowBusy() === show.id;
+                            @let closed = isClosed(show, $now());
                             <div class="row-actions">
-                              <ion-button
-                                size="small"
-                                data-test="row-go-live"
-                                [disabled]="!open || busy"
-                                (click)="startShow(show)"
-                              >
-                                @if ($starting() === show.id) {
-                                  <ion-spinner name="dots" />
-                                } @else {
-                                  Go live
-                                }
-                              </ion-button>
+                              @if (!closed) {
+                                <ion-button
+                                  size="small"
+                                  data-test="row-go-live"
+                                  [disabled]="!open || busy"
+                                  (click)="startShow(show)"
+                                >
+                                  @if ($starting() === show.id) {
+                                    <ion-spinner name="dots" />
+                                  } @else {
+                                    Go live
+                                  }
+                                </ion-button>
+                              }
                               <ion-button
                                 fill="clear"
                                 size="small"
@@ -291,7 +299,7 @@ type ListState =
                                 >Cancel show</ion-button
                               >
                             </div>
-                            @if (!open) {
+                            @if (!open && !closed) {
                               <p class="hint" data-test="row-go-live-from">
                                 {{ goLiveFromText(show, $now()) }}
                               </p>
@@ -433,6 +441,7 @@ export class MyShowsPageComponent {
     return st.kind === 'ready' ? st.shows : [];
   });
   protected readonly canStart = canGoLive;
+  protected readonly isClosed = goLiveClosed;
   protected readonly goLiveFromText = goLiveFromText;
   /** The row whose Go live is on its way. */
   protected readonly $starting = signal<string | undefined>(undefined);

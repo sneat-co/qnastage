@@ -77,7 +77,12 @@ import {
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { isNoSuchShow, planningErrorText } from './planning-errors';
 import { PlanLookup } from './planning-routes';
-import { canGoLive, goLiveClock, goLiveFromText } from './go-live';
+import {
+  canGoLive,
+  goLiveClock,
+  goLiveClosed,
+  goLiveFromText,
+} from './go-live';
 
 type PageState =
   | { readonly kind: 'loading' }
@@ -560,17 +565,19 @@ type Busy =
                 </ion-button>
               }
               @if (show.state === 'scheduled') {
-                <ion-button
-                  data-test="go-live"
-                  [disabled]="!!$busy() || !canStart(show, $now())"
-                  (click)="startShow(show)"
-                >
-                  @if ($busy() === 'start') {
-                    <ion-spinner name="dots" />
-                  } @else {
-                    Go live
-                  }
-                </ion-button>
+                @if (!closed(show, $now())) {
+                  <ion-button
+                    data-test="go-live"
+                    [disabled]="!!$busy() || !canStart(show, $now())"
+                    (click)="startShow(show)"
+                  >
+                    @if ($busy() === 'start') {
+                      <ion-spinner name="dots" />
+                    } @else {
+                      Go live
+                    }
+                  </ion-button>
+                }
                 <ion-button
                   fill="outline"
                   color="danger"
@@ -586,7 +593,11 @@ type Busy =
                 </ion-button>
               }
             </div>
-            @if (show.state === 'scheduled' && !canStart(show, $now())) {
+            @if (
+              show.state === 'scheduled' &&
+              !canStart(show, $now()) &&
+              !closed(show, $now())
+            ) {
               <ion-note
                 class="ion-text-wrap hint no-date"
                 data-test="go-live-from"
@@ -656,6 +667,7 @@ export class PlannedShowPageComponent {
     return show ? [show] : [];
   });
   protected readonly canStart = canGoLive;
+  protected readonly closed = goLiveClosed;
   protected readonly goLiveFromText = goLiveFromText;
 
   constructor() {

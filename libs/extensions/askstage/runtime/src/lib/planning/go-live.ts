@@ -10,6 +10,27 @@ import type { PlannedShow } from './planning-api';
 /** Go live opens this long before the planned start. */
 export const GO_LIVE_EARLY_MS = 30 * 60_000;
 
+/** Go live closes this long after the planned start. */
+export const GO_LIVE_LATE_MS = 24 * 60 * 60_000;
+
+/** When Go live closes for a show (ms since the epoch), or undefined without a valid start. */
+export function goLiveUntil(show: {
+  readonly start?: string;
+}): number | undefined {
+  if (!show.start) return undefined;
+  const t = Date.parse(show.start);
+  return Number.isNaN(t) ? undefined : t + GO_LIVE_LATE_MS;
+}
+
+/** True once the Go live window has closed for a show at `now`. */
+export function goLiveClosed(
+  show: { readonly start?: string },
+  now: number,
+): boolean {
+  const until = goLiveUntil(show);
+  return until !== undefined && now >= until;
+}
+
 /** When Go live opens for a show (ms since the epoch), or undefined without a valid start. */
 export function goLiveFrom(show: {
   readonly start?: string;
@@ -22,7 +43,12 @@ export function goLiveFrom(show: {
 /** True once Go live is open for a published show at `now`. */
 export function canGoLive(show: PlannedShow, now: number): boolean {
   const from = goLiveFrom(show);
-  return show.state === 'scheduled' && from !== undefined && now >= from;
+  return (
+    show.state === 'scheduled' &&
+    from !== undefined &&
+    now >= from &&
+    !goLiveClosed(show, now)
+  );
 }
 
 /**
@@ -53,7 +79,7 @@ const MAX_WAIT_MS = 2 ** 31 - 1;
 
 /**
  * The clock the Go live buttons read: a signal of now that moves when the
- * next of the given shows' buttons opens (and no more often). Call in an
+ * next of the given shows' buttons opens or closes (and no more often). Call in an
  * injection context.
  */
 export function goLiveClock(
@@ -72,13 +98,14 @@ export function goLiveClock(
     let next: number | undefined;
     for (const s of shows()) {
       if (s.state !== 'scheduled') continue;
-      const from = goLiveFrom(s);
-      if (
-        from !== undefined &&
-        from > at &&
-        (next === undefined || from < next)
-      )
-        next = from;
+      for (const edge of [goLiveFrom(s), goLiveUntil(s)]) {
+        if (
+          edge !== undefined &&
+          edge > at &&
+          (next === undefined || edge < next)
+        )
+          next = edge;
+      }
     }
     if (next === undefined) return;
     timer = setTimeout(
