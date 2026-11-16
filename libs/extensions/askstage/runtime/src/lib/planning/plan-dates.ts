@@ -132,6 +132,12 @@ export function todayIn(zone: string, now: Date = new Date()): string {
   return wallOf(now, zone).date;
 }
 
+/** False for a wall time a clock change skips (01:30 on the spring-forward night). */
+function existsOnWall(start: Date, d: DateDraft, zone: string): boolean {
+  const w = wallOf(start, zone);
+  return w.date === d.date && w.time === d.time;
+}
+
 /** What stops the draft from being sent, in the form's own words; empty when it can be sent. */
 export function dateProblems(
   d: DateDraft,
@@ -141,6 +147,10 @@ export function dateProblems(
   const at = wallStart(d.date, d.time, zone);
   const problems: string[] = [];
   if (!at) problems.push('Pick a date and a start time.');
+  else if (!existsOnWall(at.start, d, zone))
+    problems.push(
+      'That time does not exist on this day — clocks go forward. Pick another time.',
+    );
   else if (at.start.getTime() <= now.getTime())
     problems.push('Pick a start in the future.');
   if (

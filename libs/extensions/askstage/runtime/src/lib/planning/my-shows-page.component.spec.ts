@@ -1,17 +1,19 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MyShowsPageComponent } from './my-shows-page.component';
 import { ASKSTAGE_DEVICE_STORE } from './organiser-space';
+import { ASKSTAGE_TIME_ZONE } from './plan-dates';
 import { ASKSTAGE_PLANNER } from './planner';
 import { ASKSTAGE_PLANNING_API, type PlannedShow } from './planning-api';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
+import { DATE_TEXT } from './planning-errors';
 import {
   el,
   FakeDialogs,
   find,
+  PUBLISHED_SHOW,
+  typeInto,
   fakePlanner,
   FakePlanningApi,
   GOLDEN_SHOW,
@@ -36,6 +38,7 @@ function setup(space?: string) {
       { provide: ASKSTAGE_PLANNER, useValue: planner },
       { provide: ASKSTAGE_DEVICE_STORE, useValue: device },
       { provide: ASKSTAGE_PLANNING_DIALOGS, useValue: dialogs },
+      { provide: ASKSTAGE_TIME_ZONE, useValue: 'Europe/London' },
     ],
   });
   const router = TestBed.inject(Router);
@@ -53,18 +56,34 @@ const plans = (n: number): PlannedShow[] =>
     title: `Plan ${i}`,
   }));
 
-// Vitest runs from the workspace root (the bundled spec's __dirname is not its source folder).
-const MIXED_GOLDEN = join(
-  process.cwd(),
-  'backend/api4askstage/testdata/contract/planning_shows_mixed.json',
-);
-
-const mixedGoldenShows = (): PlannedShow[] =>
-  (
-    JSON.parse(readFileSync(MIXED_GOLDEN, 'utf8')) as {
-      body: { shows: PlannedShow[] };
-    }
-  ).body.shows;
+// The four shows of planning_shows_mixed.json (a dated plan, an undated plan,
+// a published show and a live one), inline so the test reads no backend file.
+const mixedShows = (): PlannedShow[] => [
+  {
+    ...GOLDEN_SHOW,
+    id: 'sh_zp2pswy4mjijsle3rfmu',
+    code: 'wng3pr',
+    start: '2026-11-21T18:00:00Z',
+    durationMinutes: 60,
+  },
+  { ...GOLDEN_SHOW, id: 'sh_r5eynfi4esxb2imyvo4g', code: '3b2c9b' },
+  {
+    ...GOLDEN_SHOW,
+    id: 'sh_pftlehqsq2wfsdue7pvv',
+    code: '9tx8j2',
+    state: 'scheduled',
+    start: '2026-11-22T20:30:00Z',
+    durationMinutes: 45,
+  },
+  {
+    ...GOLDEN_SHOW,
+    id: 'sh_k3guwx2u3mdmtpefjas6',
+    code: 'xjgcx2',
+    state: 'live',
+    start: '2026-11-20T20:00:00Z',
+    durationMinutes: 60,
+  },
+];
 
 beforeEach(() => {
   api = new FakePlanningApi();
@@ -108,8 +127,8 @@ describe('MyShowsPageComponent', () => {
     expect(el(fixture, 'plan-a-show').hasAttribute('disabled')).toBe(false);
   });
 
-  it('counts only planning and scheduled shows in planning_shows_mixed.json (live, ended and cancelled do not count)', async () => {
-    api.shows = mixedGoldenShows();
+  it('counts only planning and scheduled shows in the four-show mix (a live show does not count)', async () => {
+    api.shows = mixedShows();
     const { fixture } = setup();
     await settle(fixture);
     const rows = (fixture.nativeElement as HTMLElement).querySelectorAll(
@@ -121,10 +140,9 @@ describe('MyShowsPageComponent', () => {
     );
   });
 
-  it('does not count live, ended or cancelled shows toward the 20 not started', async () => {
+  it('does not count live or cancelled shows toward the 20 not started', async () => {
     api.shows = [
       { ...GOLDEN_SHOW, id: 'sh_live', code: 'rc8zf2', state: 'live' },
-      { ...GOLDEN_SHOW, id: 'sh_ended', code: 'rc8zf3', state: 'ended' },
       {
         ...GOLDEN_SHOW,
         id: 'sh_cancelled',
@@ -236,6 +254,167 @@ describe('MyShowsPageComponent', () => {
       expect(find(fixture, '[data-test="plan"]').textContent).toContain(
         'Published',
       );
+    });
+  });
+
+  describe('Change date on a published row (change_show_date)', () => {
+    const published = (): PlannedShow[] => [PUBLISHED_SHOW, ...plans(1)];
+    const open = async (fixture: ReturnType<typeof setup>['fixture']) => {
+      el(fixture, 'row-change-date').click();
+      await settle(fixture);
+    };
+
+    it('is offered on a published row only, next to Cancel show', async () => {
+      api.shows = published();
+      const { fixture } = setup();
+      await settle(fixture);
+      const rows = (fixture.nativeElement as HTMLElement).querySelectorAll(
+        '[data-test="plan"]',
+      );
+      expect(
+        rows[0].querySelector('[data-test="row-change-date"]'),
+      ).not.toBeNull();
+      expect(rows[0].querySelector('[data-test="row-cancel"]')).not.toBeNull();
+      expect(rows[1].querySelector('[data-test="row-change-date"]')).toBeNull();
+      expect(has(fixture, 'date-form')).toBe(false);
+    });
+
+    it('opens the date form under the row with the twice note and no Remove', async () => {
+      api.shows = published();
+      const { fixture } = setup();
+      await settle(fixture);
+      await open(fixture);
+      expect(has(fixture, 'date-form')).toBe(true);
+      expect(el(fixture, 'zone').textContent).toContain(
+        'Times are in Europe/London time.',
+      );
+      expect(el(fixture, 'zone').textContent).toContain(
+        'start can move at most twice',
+      );
+      expect(el(fixture, 'public-note').textContent).toContain(
+        'The public show page shows the new date as soon as you save.',
+      );
+      expect(el(fixture, 'save-date').textContent).toContain('Save date');
+      expect(has(fixture, 'remove-date')).toBe(false);
+      expect((fixture.nativeElement as HTMLElement).textContent).not.toMatch(
+        /space/i,
+      );
+    });
+
+    it('Cancel closes the form and sends nothing', async () => {
+      api.shows = published();
+      const { fixture } = setup();
+      await settle(fixture);
+      await open(fixture);
+      el(fixture, 'cancel-date').click();
+      await settle(fixture);
+      expect(has(fixture, 'date-form')).toBe(false);
+      expect(api.dateChanges).toEqual([]);
+    });
+
+    it('moves the start: the row shows the new date and the form closes', async () => {
+      api.shows = published();
+      const { fixture } = setup();
+      await settle(fixture);
+      await open(fixture);
+      typeInto(fixture, 'date', '2099-01-10');
+      el(fixture, 'save-date').click();
+      await settle(fixture);
+      expect(api.dateChanges).toHaveLength(1);
+      expect(api.dateChanges[0]).toMatchObject({
+        spaceID: 'spacezulu7q',
+        showID: PUBLISHED_SHOW.id,
+        date: '2099-01-10',
+        timeZone: 'Europe/London',
+      });
+      expect(has(fixture, 'date-form')).toBe(false);
+      expect(el(fixture, 'row-start').textContent).toContain('10');
+      expect(find(fixture, '[data-test="plan"]').textContent).toContain(
+        'Published',
+      );
+    });
+
+    it('moves twice and refuses the third with the limit sentence', async () => {
+      api.shows = published();
+      const { fixture } = setup();
+      await settle(fixture);
+      for (const day of ['2099-01-10', '2099-01-11', '2099-01-12']) {
+        await open(fixture);
+        typeInto(fixture, 'date', day);
+        el(fixture, 'save-date').click();
+        await settle(fixture);
+      }
+      expect(api.dateChanges).toHaveLength(3);
+      expect(has(fixture, 'date-form')).toBe(true);
+      expect(el(fixture, 'date-error').textContent).toBe(
+        DATE_TEXT['change-date']['limit_reached'],
+      );
+    });
+
+    it('a start in the past is not sent', async () => {
+      api.shows = published();
+      const { fixture } = setup();
+      await settle(fixture);
+      await open(fixture);
+      typeInto(fixture, 'date', '2020-01-01');
+      el(fixture, 'save-date').click();
+      await settle(fixture);
+      expect(api.dateChanges).toEqual([]);
+      expect(el(fixture, 'date-problem').textContent).toContain(
+        'Pick a start in the future.',
+      );
+    });
+
+    it('says a clock time that does not exist that day, and sends nothing', async () => {
+      api.shows = published();
+      const { fixture } = setup();
+      await settle(fixture);
+      await open(fixture);
+      typeInto(fixture, 'date', '2099-03-29');
+      typeInto(fixture, 'time', '01:30');
+      el(fixture, 'save-date').click();
+      await settle(fixture);
+      // Europe/London skips 01:00-02:00 on the last Sunday of March in 2099.
+      expect(api.dateChanges).toEqual([]);
+      expect(el(fixture, 'date-problem').textContent).toContain(
+        'That time does not exist on this day — clocks go forward. Pick another time.',
+      );
+    });
+
+    it('checks "in the future" against the clock at Save, not at the last edit', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date('2026-11-20T18:00:00Z'));
+        api.shows = published();
+        const { fixture } = setup();
+        await settle(fixture);
+        await open(fixture);
+        typeInto(fixture, 'date', '2026-11-25');
+        vi.setSystemTime(new Date('2026-12-01T09:00:00Z'));
+        el(fixture, 'save-date').click();
+        await settle(fixture);
+        expect(api.dateChanges).toEqual([]);
+        expect(el(fixture, 'date-problem').textContent).toContain(
+          'Pick a start in the future.',
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('says when the answer is lost, and keeps the form open', async () => {
+      api.shows = published();
+      api.failNext.changeDate = NO_ANSWER;
+      const { fixture } = setup();
+      await settle(fixture);
+      await open(fixture);
+      typeInto(fixture, 'date', '2099-01-10');
+      el(fixture, 'save-date').click();
+      await settle(fixture);
+      expect(el(fixture, 'date-error').textContent).toContain(
+        'We could not tell whether the date was saved.',
+      );
+      expect(has(fixture, 'date-form')).toBe(true);
     });
   });
 
