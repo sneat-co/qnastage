@@ -161,6 +161,7 @@ p{color:var(--muted)}
 .hands .feature:nth-child(3) .feature-art{border-radius:40% 50% 40% 50%;background:#f5dfd2}
 .hands .feature h3{font-weight:700;font-size:29px}
 .hands .pricing{border-top:0;background:#f1e7f3;padding:65px;border-radius:28px;margin-bottom:80px;gap:80px}
+.hands .hero-shell+.pricing{margin-top:100px}
 .hands .pricing-copy h2{font-size:48px;line-height:1.04}
 .hands .price-row dd{font-family:Georgia,serif}
 .hands .closing{background:linear-gradient(125deg,#f9d6bb,#e5ceec,#b7a0dc);border:0;border-radius:50% 50% 0 0 / 12% 12% 0 0}
@@ -175,6 +176,7 @@ p{color:var(--muted)}
 .section{padding-block:75px}
 .pricing{gap:55px}
 .hands .pricing{padding:45px;gap:45px}
+.hands .hero-shell+.pricing{margin-top:75px}
 .hands .hero-art{margin-right:0;height:500px}
 .features{gap:22px}
 .steps-grid{gap:30px}
@@ -263,6 +265,7 @@ p{color:var(--muted)}
 .hands .steps-top h2{font-size:34px!important}
 .hands .step-number{font-size:14px}
 .hands .pricing{width:calc(100% - 24px);padding:38px 24px;margin-bottom:50px;border-radius:20px}
+.hands .hero-shell+.pricing{margin-top:60px}
 .hands .pricing-copy h2{font-size:39px!important}
 .hands .closing{border-radius:45% 45% 0 0 / 6% 6% 0 0}
 .hands .closing:before{font-size:50px;left:3%;top:9%}
