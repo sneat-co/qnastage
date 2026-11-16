@@ -7,20 +7,10 @@ import {
   countdownText,
   icsDataURL,
   initials,
-  publicSubscriberCount,
   startText,
   TabDraftStore,
 } from './preshow';
 import { preShowOf } from './preshow-source';
-
-describe('subscriber count (owner 06:18Z)', () => {
-  it('is public only at 10 or more, and never when the host hides it', () => {
-    expect(publicSubscriberCount(undefined, false)).toBeUndefined();
-    expect(publicSubscriberCount(9, false)).toBeUndefined();
-    expect(publicSubscriberCount(10, false)).toBe(10);
-    expect(publicSubscriberCount(250, true)).toBeUndefined();
-  });
-});
 
 describe('countdown and start time', () => {
   it('counts down to the start and stops at it', () => {
@@ -98,8 +88,6 @@ describe('pre-show fields from the live answer', () => {
     expect(preShowOf(undefined)).toEqual({
       description: '',
       people: [],
-      subscribers: undefined,
-      hideSubscriberCount: false,
       anonymousQuestions: false,
       preview: false,
     });
@@ -110,8 +98,6 @@ describe('pre-show fields from the live answer', () => {
       preShow: {
         description: 'Agenda',
         people: [{ name: 'Host', role: 'host' }, { name: '' }, null],
-        subscribers: 12,
-        hideSubscriberCount: true,
         anonymousQuestions: true,
         preview: true,
       },
@@ -119,8 +105,6 @@ describe('pre-show fields from the live answer', () => {
     expect(preShowOf(live)).toEqual({
       description: 'Agenda',
       people: [{ name: 'Host', role: 'host' }],
-      subscribers: 12,
-      hideSubscriberCount: true,
       anonymousQuestions: true,
       preview: true,
     });
@@ -128,14 +112,12 @@ describe('pre-show fields from the live answer', () => {
       preShow: {
         description: 3,
         people: 'x',
-        subscribers: -1,
         anonymousQuestions: 'yes',
       },
     } as unknown as LiveAnswer;
     expect(preShowOf(bad)).toMatchObject({
       description: '',
       people: [],
-      subscribers: undefined,
       anonymousQuestions: false,
     });
   });
@@ -173,17 +155,6 @@ describe('the draft survives the sign-in round trip (owner 06:09Z)', () => {
     expect(s.m.size).toBe(0);
   });
 
-  it('keeps a subscribe intent', () => {
-    const s = fakeStorage();
-    const st = new TabDraftStore(s);
-    st.saveSubscribeIntent('k7f2xm', { requestID: 'r9' });
-    expect(new TabDraftStore(s).subscribeIntent('k7f2xm')).toEqual({
-      requestID: 'r9',
-    });
-    st.saveSubscribeIntent('k7f2xm', undefined);
-    expect(new TabDraftStore(s).subscribeIntent('k7f2xm')).toBeUndefined();
-  });
-
   it('works in memory when storage is blocked or broken', () => {
     const throwing = {
       getItem: () => {
@@ -204,8 +175,6 @@ describe('the draft survives the sign-in round trip (owner 06:09Z)', () => {
     expect(new TabDraftStore(undefined).draft('x')).toBeUndefined();
     const junk = fakeStorage();
     junk.setItem('askstage.draft.k7f2xm', '{not json');
-    junk.setItem('askstage.subscribe.k7f2xm', '{"requestID":3}');
     expect(new TabDraftStore(junk).draft('k7f2xm')).toBeUndefined();
-    expect(new TabDraftStore(junk).subscribeIntent('k7f2xm')).toBeUndefined();
   });
 });
