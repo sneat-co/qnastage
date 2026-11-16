@@ -173,17 +173,6 @@ describe('the draft survives the sign-in round trip (owner 06:09Z)', () => {
     expect(s.m.size).toBe(0);
   });
 
-  it('keeps a subscribe intent', () => {
-    const s = fakeStorage();
-    const st = new TabDraftStore(s);
-    st.saveSubscribeIntent('k7f2xm', { requestID: 'r9' });
-    expect(new TabDraftStore(s).subscribeIntent('k7f2xm')).toEqual({
-      requestID: 'r9',
-    });
-    st.saveSubscribeIntent('k7f2xm', undefined);
-    expect(new TabDraftStore(s).subscribeIntent('k7f2xm')).toBeUndefined();
-  });
-
   it('works in memory when storage is blocked or broken', () => {
     const throwing = {
       getItem: () => {
@@ -204,8 +193,6 @@ describe('the draft survives the sign-in round trip (owner 06:09Z)', () => {
     expect(new TabDraftStore(undefined).draft('x')).toBeUndefined();
     const junk = fakeStorage();
     junk.setItem('askstage.draft.k7f2xm', '{not json');
-    junk.setItem('askstage.subscribe.k7f2xm', '{"requestID":3}');
     expect(new TabDraftStore(junk).draft('k7f2xm')).toBeUndefined();
-    expect(new TabDraftStore(junk).subscribeIntent('k7f2xm')).toBeUndefined();
   });
 });

@@ -126,3 +126,32 @@ describe('N2: refusals are translated by code', () => {
     expect(tryAgainDelayMs(undefined, () => 0.9999)).toBe(2999);
   });
 });
+
+describe('every route the client calls has a backend contract golden', () => {
+  // Vitest runs from the workspace root.
+  const roots = [
+    join(process.cwd(), 'libs/extensions/askstage/runtime/src'),
+    join(process.cwd(), 'apps/askstage-app/src'),
+  ];
+
+  const sources = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) return sources(p);
+      return /\.ts$/.test(e.name) && !/\.spec\.ts$/.test(e.name) ? [p] : [];
+    });
+
+  it('finds no client route without a golden in backend/api4askstage/testdata/contract', () => {
+    const routes = new Set<string>();
+    for (const file of roots.flatMap(sources))
+      for (const m of readFileSync(file, 'utf8').matchAll(
+        /'askstage\/([a-z_]+)'/g,
+      ))
+        routes.add(m[1]);
+    expect(routes.size).toBeGreaterThan(10);
+    const missing = [...routes].filter(
+      (r) => !readdirSync(CONTRACT).includes(`${r}.json`),
+    );
+    expect(missing).toEqual([]);
+  });
+});

@@ -17,12 +17,10 @@ import {
   type BoardEntry,
   type ListAnswer,
   type LiveAnswer,
-  ASKSTAGE_PRESHOW_SOURCE,
   type MyQuestion,
   type MyQuestionsAnswer,
   type MyQuestionStatus,
   type PageAnswer,
-  type SubscriptionAnswer,
   type ShowState,
   type Submissions,
 } from '@sneat/extension-askstage';
@@ -198,26 +196,6 @@ export class DemoAudienceSource implements AudienceSource {
     );
   }
 
-  private subscribed = false;
-
-  subscription(): Promise<SubscriptionAnswer> {
-    return new Promise((resolve) =>
-      setTimeout(() => resolve({ subscribed: this.subscribed }), 150),
-    );
-  }
-
-  subscribe(): Promise<SubscriptionAnswer> {
-    return new Promise((resolve) =>
-      setTimeout(() => resolve({ subscribed: (this.subscribed = true) }), 300),
-    );
-  }
-
-  unsubscribe(): Promise<SubscriptionAnswer> {
-    return new Promise((resolve) =>
-      setTimeout(() => resolve({ subscribed: (this.subscribed = false) }), 300),
-    );
-  }
-
   myQuestions(): Promise<MyQuestionsAnswer> {
     return new Promise((resolve) =>
       setTimeout(() => resolve({ questions: [...this.mine] }), 150),
@@ -263,7 +241,6 @@ export function provideDemoAudienceSourceIfAsked(
       provide: ASKSTAGE_AUDIENCE_SOURCE,
       useValue: source,
     },
-    { provide: ASKSTAGE_PRESHOW_SOURCE, useValue: source },
   ];
   if (new URLSearchParams(location.search).get('as') === 'member') {
     providers.push({

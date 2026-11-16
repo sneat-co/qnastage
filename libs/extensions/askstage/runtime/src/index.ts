@@ -30,11 +30,8 @@ export {
 } from './lib/api-errors';
 export * from './lib/board/board-answers';
 export {
-  ASKSTAGE_PRESHOW_SOURCE,
   type PreShowFields,
-  type PreShowSource,
   type ShowPerson,
-  type SubscriptionAnswer,
 } from './lib/preshow/preshow-source';
 export {
   ASKSTAGE_HOST_SOURCE,
@@ -43,7 +40,6 @@ export {
   type QuestionCommandAnswer,
   type QuestionCommandBody,
   type QuestionStatus,
-  type DeleteShowAnswer,
   type SetDateBody,
   type ShowCommandAnswer,
   type ShowCommandBody,

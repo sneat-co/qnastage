@@ -151,31 +151,6 @@
                       $hasDate() ? 'Change date' : 'Set date'
                     }}
                   </ion-button>
-                  <ion-button
-                    size="small"
-                    [disabled]="!$show().publish"
-                    (click)="confirmPublish()"
-                  >
-                    <ion-icon name="megaphone-outline" slot="start" />Publish
-                  </ion-button>
-                  <ion-button
-                    size="small"
-                    fill="clear"
-                    color="danger"
-                    [disabled]="!$show().delete"
-                    (click)="confirmDelete()"
-                  >
-                    Delete
-                  </ion-button>
-                }
-                @case ('scheduled') {
-                  <ion-button
-                    size="small"
-                    [disabled]="!$show().start"
-                    (click)="startShow()"
-                  >
-                    <ion-icon name="radio-outline" slot="start" />Start show
-                  </ion-button>
                 }
                 @case ('live') {
                   <ion-button
@@ -185,8 +160,7 @@
                     [disabled]="!$show().end"
                     (click)="confirmEnd()"
                   >
-                    <ion-icon name="stop-circle-outline" slot="start" />End
-                    show
+                    <ion-icon name="stop-circle-outline" slot="start" />End show
                   </ion-button>
                 }
               }
@@ -257,20 +231,16 @@
             @if ($state() === 'cancelled') {
               This show was cancelled.
             } @else {
-              This show has ended. Questions can no longer be approved or put
-              on air; you can still hide one.
+              This show has ended. Questions can no longer be approved or put on
+              air; you can still hide one.
             }
           </ion-label>
         </ion-item>
       }
       @if ($state() === 'planning') {
         <ion-note class="hint"
-          >Only this show's hosts, organisers and moderators can see it.
-          Setting a date does not publish it.
-          @if ($perm().runShow) {
-            Publish needs a date; payment, or a show from your pack or
-            subscription, is taken when you publish.
-          }</ion-note
+          >Only this show's hosts, organisers and moderators can see it. Setting
+          a date does not publish it.</ion-note
         >
       }
       @if ($state() === 'scheduled') {
@@ -666,7 +636,9 @@
                           @if (staff.$error(); as err) {
                             @if (err.id === row.id) {
                               <p class="err">
-                                <ion-text color="danger">{{ err.text }}</ion-text>
+                                <ion-text color="danger">{{
+                                  err.text
+                                }}</ion-text>
                               </p>
                             }
                           }

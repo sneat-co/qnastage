@@ -164,15 +164,10 @@ export interface QuestionDraft {
   readonly pressedSend?: boolean;
 }
 
-/** A signed-out Subscribe tap, continued after sign-in. */
-export interface SubscribeIntent {
-  readonly requestID: string;
-}
-
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> &
   Partial<Pick<Storage, 'key' | 'length'>>;
 
-const KEY_PREFIXES = ['askstage.draft.', 'askstage.subscribe.'];
+const KEY_PREFIXES = ['askstage.draft.'];
 
 function storage(): Store | undefined {
   try {
@@ -187,7 +182,7 @@ export class TabDraftStore {
 
   constructor(private readonly store: Store | undefined = storage()) {}
 
-  private key(kind: 'draft' | 'subscribe', code: string): string {
+  private key(kind: 'draft', code: string): string {
     return `askstage.${kind}.${code}`;
   }
 
@@ -232,7 +227,7 @@ export class TabDraftStore {
   }
 
   /**
-   * Forgets every draft and Subscribe tap of every show in this tab: on a
+   * Forgets every draft of every show in this tab: on a
    * sign-out or a switch of account (#12 review 1), so nothing passes to the
    * next viewer.
    */
@@ -271,15 +266,5 @@ export class TabDraftStore {
       this.key('draft', code),
       d && (d.text || d.name || d.requestID) ? d : undefined,
     );
-  }
-
-  subscribeIntent(code: string): SubscribeIntent | undefined {
-    const s = this.read<SubscribeIntent>(this.key('subscribe', code));
-    return s && typeof s.requestID === 'string' ? s : undefined;
-  }
-
-  /** Returns false when the tap could not be kept for a sign-in round trip. */
-  saveSubscribeIntent(code: string, s: SubscribeIntent | undefined): boolean {
-    return this.write(this.key('subscribe', code), s);
   }
 }

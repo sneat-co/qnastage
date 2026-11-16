@@ -16,10 +16,8 @@
 // end_show. Their bodies and answers below match the goldens field for field
 // (the server refuses an unknown field). Command answers carry no `v` or
 // `removedAt`: the dashboard re-reads the board after every command.
-// STILL STUBS (their shapes here are proposals, not the contract):
-// set_show_date, publish_show, start_show, and delete_show by code (the
-// landed set_show_date, publish_show and delete_show take {spaceID, showID}
-// and belong to the planning screens).
+// STILL A STUB (its shape here is a proposal, not the contract):
+// set_show_date by code (the landed one takes {spaceID, showID}).
 // cancel_show (slice 8, #22) is the landed route: {spaceID, showID} → {show}
 // (cancel_show.json). The board answers neither ID, so the dashboard does not
 // offer Cancel; the planning screens do.
@@ -128,7 +126,7 @@ export interface SubmissionsAnswer {
   readonly submissions: Submissions;
 }
 
-/** Body of the stubbed show commands (set date, publish, start, delete, end). */
+/** Body of the stubbed show commands (set date, end). */
 export interface ShowCommandBody {
   readonly code: string;
   readonly requestID: string;
@@ -149,11 +147,6 @@ export interface ShowCommandAnswer {
   readonly state: ShowState;
   /** RFC 3339: the planned start after the step, if any. */
   readonly start?: string;
-}
-
-/** `POST askstage/delete_show` answer. */
-export interface DeleteShowAnswer {
-  readonly deleted: true;
 }
 
 export interface HostSource {
@@ -199,20 +192,6 @@ export interface HostSource {
    */
   setDate(body: SetDateBody): Promise<ShowCommandAnswer>;
   /**
-   * `POST askstage/publish_show` (ShowCommandBody → ShowCommandAnswer).
-   * Planning → scheduled: the public pre-show page appears. Payment for a
-   * pay-as-you-go show, or a show from a pack or subscription, is taken in
-   * this step by Paymentus (no money code here). Refusals: 409 no date yet,
-   * or not planning; 402 payment not taken (message says why).
-   */
-  publish(body: ShowCommandBody): Promise<ShowCommandAnswer>;
-  /**
-   * `POST askstage/start_show` (ShowCommandBody → ShowCommandAnswer).
-   * Scheduled → live. Refusals: 409 not scheduled (planning, cancelled or
-   * already started).
-   */
-  start(body: ShowCommandBody): Promise<ShowCommandAnswer>;
-  /**
    * `POST askstage/cancel_show` (ShowRefBody → ShowAnswer; cancel_show.json),
    * Space owner or admin only. A published free text show that has not gone
    * live → cancelled, final: the show page says Cancelled and lists no
@@ -221,11 +200,6 @@ export interface HostSource {
    * `show_not_found` (not an owner or admin, or no such show).
    */
   cancel(body: ShowRefBody): Promise<ShowAnswer>;
-  /**
-   * `POST askstage/delete_show` (ShowCommandBody → DeleteShowAnswer).
-   * Planning only: removes the show. Refusals: 409 not planning.
-   */
-  deleteShow(body: ShowCommandBody): Promise<DeleteShowAnswer>;
   /**
    * `POST askstage/end_show` (ShowCommandBody → ShowCommandAnswer), T7
    * EndShow. Live → ending, then ended after the count. Refusals: 409 not
@@ -281,20 +255,8 @@ export class SneatHostSource implements HostSource {
     return this.post('askstage/set_show_date', body);
   }
 
-  publish(body: ShowCommandBody): Promise<ShowCommandAnswer> {
-    return this.post('askstage/publish_show', body);
-  }
-
-  start(body: ShowCommandBody): Promise<ShowCommandAnswer> {
-    return this.post('askstage/start_show', body);
-  }
-
   cancel(body: ShowRefBody): Promise<ShowAnswer> {
     return this.post('askstage/cancel_show', body);
-  }
-
-  deleteShow(body: ShowCommandBody): Promise<DeleteShowAnswer> {
-    return this.post('askstage/delete_show', body);
   }
 
   end(body: ShowCommandBody): Promise<ShowCommandAnswer> {

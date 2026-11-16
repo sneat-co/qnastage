@@ -38,19 +38,14 @@ export interface CommandError {
 
 const SHOW_FAILED_TEXT: Record<ShowCommand | 'setDate', string> = {
   setDate: 'The date was not set. Try again.',
-  publish: 'The show was not published. Try again.',
-  start: 'The show was not started. Try again.',
-  delete: 'The show was not deleted. Try again.',
   end: 'The show was not ended. Try again.',
 };
 
 const SHOW_STATE_AFTER: Record<
-  Exclude<ShowCommand, 'delete'> | 'setDate',
+  ShowCommand | 'setDate',
   ShowCommandAnswer['state']
 > = {
   setDate: 'planning',
-  publish: 'scheduled',
-  start: 'live',
   end: 'ending',
 };
 
@@ -268,15 +263,10 @@ export class HostBoardService implements OnDestroy {
   }
 
   /**
-   * Sends one show command (publish, start, delete, end). Returns
-   * true when the server took it. After a delete there is no show to read.
+   * Sends one show command (end). Returns true when the server took it.
    */
   showCommand(command: ShowCommand): Promise<boolean> {
     return this.runShow(command, async (code, requestID) => {
-      if (command === 'delete') {
-        const a = await this.source.deleteShow({ code, requestID });
-        return a.deleted === true;
-      }
       const a = await this.source[command]({ code, requestID });
       return a.state === SHOW_STATE_AFTER[command];
     });
@@ -299,9 +289,8 @@ export class HostBoardService implements OnDestroy {
     const gen = this.generation;
     this.setBusy('show', true);
     this.$error.set(undefined);
-    let ok = false;
     try {
-      ok = await send(code, newRequestID());
+      const ok = await send(code, newRequestID());
       return gen === this.generation && ok;
     } catch (err) {
       if (gen !== this.generation) return false;
@@ -313,10 +302,7 @@ export class HostBoardService implements OnDestroy {
       return false;
     } finally {
       this.setBusy('show', false);
-      if (gen !== this.generation) {
-        // another show is open now: leave it alone
-      } else if (command === 'delete' && ok) this.close();
-      else void this.read();
+      if (gen === this.generation) void this.read();
     }
   }
 

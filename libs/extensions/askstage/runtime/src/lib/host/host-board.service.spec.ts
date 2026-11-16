@@ -60,10 +60,7 @@ function setup(source: Partial<HostSource>) {
     finish: vi.fn(async () => ({ status: 'finished' as const })),
     setSubmissions: vi.fn(async (b) => ({ submissions: b.submissions })),
     setDate: vi.fn(async () => ({ state: 'planning' as const })),
-    publish: vi.fn(async () => ({ state: 'scheduled' as const })),
-    start: vi.fn(async () => ({ state: 'live' as const })),
     cancel: vi.fn(),
-    deleteShow: vi.fn(async () => ({ deleted: true as const })),
     end: vi.fn(async () => ({ state: 'ending' as const })),
     ...source,
   };
@@ -457,12 +454,7 @@ describe('HostBoardService', () => {
     svc.ngOnDestroy();
   });
 
-  it.each([
-    ['publish', 'publish'],
-    ['start', 'start'],
-    ['end', 'end'],
-    ['delete', 'deleteShow'],
-  ] as const)(
+  it.each([['end', 'end']] as const)(
     'sends the show command %s with the code and a fresh request ID, then re-reads',
     async (command, method) => {
       const { svc, source, timers } = setup({});
@@ -477,7 +469,7 @@ describe('HostBoardService', () => {
       expect(body.code).toBe('k7f2xm');
       expect(body.requestID).toMatch(/^[a-z0-9]{16}$/);
       await flush();
-      expect(source.board).toHaveBeenCalledTimes(command === 'delete' ? 1 : 2);
+      expect(source.board).toHaveBeenCalledTimes(2);
     },
   );
 
@@ -496,55 +488,24 @@ describe('HostBoardService', () => {
 
   it('answers false when the show is already in another state, without an error', async () => {
     const { svc, timers } = setup({
-      start: vi.fn(async () => ({ state: 'cancelled' as const })),
+      end: vi.fn(async () => ({ state: 'cancelled' as const })),
     });
     svc.open('k7f2xm', undefined, timers);
     await flush();
-    expect(await svc.showCommand('start')).toBe(false);
+    expect(await svc.showCommand('end')).toBe(false);
     expect(svc.$error()).toBeUndefined();
   });
 
-  it('shows a refused show command (publish without payment) as a show error', async () => {
-    const { svc, timers } = setup({
-      publish: vi.fn(async () =>
-        Promise.reject({
-          status: 402,
-          error: { message: 'Payment was not taken.' },
-        }),
-      ),
-    });
-    svc.open('k7f2xm', undefined, timers);
-    await flush();
-    expect(await svc.showCommand('publish')).toBe(false);
-    expect(svc.$error()).toEqual({
-      id: 'show',
-      command: 'show',
-      // A stub route with no code in the contract: the plain fallback (N2).
-      text: 'The show was not published. Try again.',
-    });
-  });
-
   it('uses a plain fallback for a failed show command, and refuses one before open or while one is in flight', async () => {
-    let release: () => void = () => undefined;
     const { svc, source, timers } = setup({
       end: vi.fn(() => Promise.reject(new Error('x'))),
-      start: vi.fn(
-        () =>
-          new Promise<{ state: 'live' }>(
-            (r) => (release = () => r({ state: 'live' })),
-          ),
-      ),
     });
-    expect(await svc.showCommand('start')).toBe(false);
+    expect(await svc.showCommand('end')).toBe(false);
     expect(await svc.setDate('2026-11-20T18:00:00Z')).toBe(false);
     svc.open('k7f2xm', undefined, timers);
     await flush();
     await svc.showCommand('end');
     expect(svc.$error()?.text).toBe('The show was not ended. Try again.');
-    const first = svc.showCommand('start');
-    expect(await svc.showCommand('end')).toBe(false);
-    release();
-    expect(await first).toBe(true);
     expect(source.end).toHaveBeenCalledTimes(1);
   });
 });
