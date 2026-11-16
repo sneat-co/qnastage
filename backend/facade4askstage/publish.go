@@ -70,8 +70,8 @@ func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef) (p *P
 		if err != nil {
 			return err
 		}
-		if s.LevelKind() != dbo4askstage.LevelText {
-			return ErrVideoNotAvailable
+		if s.LevelKind() != dbo4askstage.LevelText && (s.LevelKind() != dbo4askstage.LevelVideo || !f.unpaidVideo(show.SpaceID)) {
+			return ErrVideoNotAvailable // paid video waits for Paymentus; unpaid only in founder test Spaces (Q8)
 		}
 		switch s.State {
 		case dbo4askstage.ShowStatePlanning:

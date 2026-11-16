@@ -144,6 +144,17 @@ type Options struct {
 	// Room enters a person into a show's video room, in process
 	// (room_enter.go). Without it no one enters a room by code.
 	Room RoomGate
+	// UnpaidVideoSpaces are the founder test Spaces where a video show may
+	// publish and go live unpaid (owner, Q8, 2026-11-16). Everywhere else a
+	// video show waits for Paymentus (ErrVideoNotAvailable).
+	UnpaidVideoSpaces []coretypes.SpaceID
+	// ShowRoom and Streamer are the video ports (video.go): without them no
+	// video show goes live.
+	ShowRoom ShowRoom
+	Streamer ShowStreamer
+	// VideoFailed is told when End could not stop a video show's stream or
+	// close its room (the host logs and alerts).
+	VideoFailed func(show dal4askstage.ShowRef, err error)
 	// CountFailed is told when a background count fails (the host logs it).
 	// The count is retried by a later live build after a minute, or by
 	// CountUsage.
@@ -169,8 +180,13 @@ type Facade struct {
 	// contacts is Options.Contacts.
 	contacts SpaceContacts
 	// room is Options.Room.
-	room  RoomGate
-	calls atomic.Uint64 // numbers calls, for a token a repeated request cannot share
+	room RoomGate
+	// unpaidVideoSpaces, showRoom, streamer and videoFailed are Options'.
+	unpaidVideoSpaces []coretypes.SpaceID
+	showRoom          ShowRoom
+	streamer          ShowStreamer
+	videoFailed       func(show dal4askstage.ShowRef, err error)
+	calls             atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 	// sweepQuery, when set, replaces the sweep's query (tests only: the
 	// in-memory adapter cannot continue a query ordered by a field).
 	sweepQuery func(ctx context.Context, now time.Time, after dal.Cursor) ([]record.Record, dal.Cursor, error)
@@ -184,7 +200,8 @@ func NewFacade(db dal.DB, o Options) *Facade {
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
-		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room}
+		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
+		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, streamer: o.Streamer, videoFailed: o.VideoFailed}
 	if f.now == nil {
 		f.now = time.Now
 	}
