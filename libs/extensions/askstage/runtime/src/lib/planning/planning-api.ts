@@ -1,7 +1,9 @@
 // The staff routes of a show (backend/api4askstage/plans.go): the planning
 // routes (slice 5; backstage docs/askstage/SHOW_RECORD_SHEET.md, Sheet 1a,
 // R1–R6), the level and Publish (slice 7; SHOW_PUBLISH_SHEET.md, Sheet 1c) and
-// the organiser's Cancel before live (slice 8, docs/slice8-plan.md).
+// the organiser's Cancel before live (slice 8, docs/slice8-plan.md) and Go
+// live (slice 10; SHOW_GO_LIVE_SHEET.md, Sheet 1d, A: start_show.json,
+// start_show_repeat.json, error_start_*.json).
 //
 // Bodies and answers follow the landed contract goldens exactly
 // (backend/api4askstage/testdata/contract/create_show.json, edit_show.json,
@@ -94,7 +96,7 @@ export interface EditShowBody {
   readonly level?: { readonly kind: ShowLevelKind };
 }
 
-/** POST askstage/delete_show, publish_show and cancel_show (ShowRefBody). */
+/** POST askstage/delete_show, publish_show, cancel_show and start_show (ShowRefBody). */
 export interface ShowRefBody {
   readonly spaceID: string;
   readonly showID: string;
@@ -125,7 +127,10 @@ export interface ShowsAnswer {
   readonly shows: readonly PlannedShow[];
 }
 
-/** A Space's limit of shows not yet started: plans and published shows together (owner, Sheet 1a Q1). */
+/**
+ * A Space's limit of shows: plans, published and live shows together (owner,
+ * Sheet 1a Q1; live shows count too since Go live, Sheet 1d C-3).
+ */
 export const NOT_STARTED_LIMIT = 20;
 
 export interface PlanningApi {
@@ -151,6 +156,14 @@ export interface PlanningApi {
    * `invalid_state` (a plan, live, ended, or not a free text show).
    */
   cancelShow(body: ShowRefBody): Promise<PlannedShow>;
+  /**
+   * Go live: a published free text show → `live` (start_show.json), from 30
+   * minutes before its start until a day after it; a live show answers as it
+   * is (start_show_repeat.json). Refusals: 409 `invalid_state` (too early,
+   * too late, not published, cancelled, not a free text show),
+   * `no_calendar_entry`; 503 `unavailable`; 404 `show_not_found`.
+   */
+  startShow(body: ShowRefBody): Promise<PlannedShow>;
   /**
    * A plan gets its date (set_show_date.json). Refusals: 409 `already_dated`
    * (it has one), `invalid_state` (no longer a plan); 400 `bad_request` (a
@@ -211,6 +224,10 @@ export class SneatPlanningApi implements PlanningApi {
       this.api.post<ShowAnswer>('askstage/cancel_show', body),
     );
     return a.show;
+  }
+
+  async startShow(body: ShowRefBody): Promise<PlannedShow> {
+    return this.postShow('askstage/start_show', body);
   }
 
   async setShowDate(body: ShowDateBody): Promise<PlannedShow> {

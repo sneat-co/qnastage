@@ -225,4 +225,23 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
     expect(show.state).toBe('cancelled');
     expect(show.start).toBeUndefined();
   });
+
+  it.each(['start_show', 'start_show_repeat'])(
+    'POST askstage/start_show {spaceID, showID}: answers the live {show} with its date (%s.json)',
+    async (name) => {
+      const { api, calls } = setup(golden(name));
+      const body = {
+        spaceID: 'spacezulu7q',
+        showID: 'sh_d73eyjf7izjv7pymjh67',
+      };
+      const show = await api.startShow(body);
+      expect(calls).toEqual([
+        { method: 'post', path: 'askstage/start_show', body },
+      ]);
+      expect(show).toEqual((golden(name) as { show: unknown }).show);
+      expect(show.state).toBe('live');
+      expect(show.start).toBe('2026-11-21T18:00:00Z');
+      expect(show.durationMinutes).toBe(60);
+    },
+  );
 });

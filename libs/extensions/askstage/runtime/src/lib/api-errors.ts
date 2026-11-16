@@ -69,10 +69,13 @@ const ERROR_TEXT: Record<AskstageErrorCode, string> = {
     'This show’s start time has passed. Move it to a later time first.',
 };
 
-/** create_show's limit_reached names its limit (`error.limit`, slice 5 goldens error_limit_*.json). */
+/**
+ * create_show's limit_reached names its limit (`error.limit`, slice 5 goldens
+ * error_limit_*.json). `notStarted` counts live shows too (Sheet 1d C-3).
+ */
 const LIMIT_TEXT: Record<string, string> = {
   notStarted:
-    'You already have 20 shows that have not started. Delete a plan, or wait until one starts.',
+    'You already have 20 planned, published or live shows. Delete a plan, cancel a published show, or end a live show first.',
   perDay: 'You created 50 shows today (UTC). Try again tomorrow.',
   moves: 'The start time can’t be changed again.',
 };

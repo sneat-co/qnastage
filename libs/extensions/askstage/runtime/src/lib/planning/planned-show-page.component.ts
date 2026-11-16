@@ -7,7 +7,10 @@
 // Stays here: the date (set_show_date, change_show_date, remove_show_date),
 // the level (edit_show), Publish (publish_show: the badge turns "Published";
 // off until the plan has a date) and, once published, Cancel (cancel_show,
-// confirmed: the badge turns "Cancelled"). A published show's date can still
+// confirmed: the badge turns "Cancelled") and Go live (start_show: off,
+// saying "You can go live from HH:MM", until 30 minutes before the start; on
+// at that moment without a reload; the badge turns "Live" and "Host board" →
+// /host/{code}, where End is). A published show's date can still
 // change here (at most two moves of the start); its date can't be removed.
 //
 // Dates are read and written in the browser's time zone, named in words
@@ -74,6 +77,7 @@ import {
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { isNoSuchShow, planningErrorText } from './planning-errors';
 import { PlanLookup } from './planning-routes';
+import { canGoLive, goLiveClock, goLiveFromText } from './go-live';
 
 type PageState =
   | { readonly kind: 'loading' }
@@ -82,7 +86,8 @@ type PageState =
   | { readonly kind: 'deleted' }
   | { readonly kind: 'show'; readonly show: PlannedShow };
 
-type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
+type Busy =
+  'level' | 'date' | 'publish' | 'delete' | 'cancel' | 'start' | undefined;
 
 @Component({
   selector: 'askstage-planned-show-page',
@@ -216,6 +221,26 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                       }}
                       opens to everyone within about a minute.
                     </ion-label>
+                  </ion-item>
+                </ion-list>
+              </ion-card>
+            }
+            @if (show.state === 'live') {
+              <ion-card data-test="live" animate.enter="enter">
+                <ion-item-divider color="light">
+                  <ion-label><h2>Live</h2></ion-label>
+                </ion-item-divider>
+                <ion-list lines="none">
+                  <ion-item>
+                    <ion-label class="ion-text-wrap">
+                      The show is live. Run it, and end it, from the host board.
+                    </ion-label>
+                    <ion-button
+                      slot="end"
+                      data-test="host-board"
+                      [routerLink]="['/host', show.code]"
+                      >Host board</ion-button
+                    >
                   </ion-item>
                 </ion-list>
               </ion-card>
@@ -536,6 +561,17 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
               }
               @if (show.state === 'scheduled') {
                 <ion-button
+                  data-test="go-live"
+                  [disabled]="!!$busy() || !canStart(show, $now())"
+                  (click)="startShow(show)"
+                >
+                  @if ($busy() === 'start') {
+                    <ion-spinner name="dots" />
+                  } @else {
+                    Go live
+                  }
+                </ion-button>
+                <ion-button
                   fill="outline"
                   color="danger"
                   data-test="cancel-show"
@@ -556,6 +592,14 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                 >My shows</ion-button
               >
             </div>
+            @if (show.state === 'scheduled' && !canStart(show, $now())) {
+              <ion-note
+                class="ion-text-wrap hint no-date"
+                data-test="go-live-from"
+                animate.enter="enter"
+                >{{ goLiveFromText(show) }}</ion-note
+              >
+            }
             @if (planning && !show.start) {
               <ion-note
                 class="ion-text-wrap hint no-date"
@@ -604,6 +648,13 @@ export class PlannedShowPageComponent {
     const st = this.$state();
     return st.kind === 'show' ? st.show : undefined;
   });
+  /** Moves when this show's Go live opens. */
+  protected readonly $now = goLiveClock(() => {
+    const show = this.$show();
+    return show ? [show] : [];
+  });
+  protected readonly canStart = canGoLive;
+  protected readonly goLiveFromText = goLiveFromText;
 
   constructor() {
     effect(() => {
@@ -768,6 +819,29 @@ export class PlannedShowPageComponent {
           err,
           'We could not tell whether the show was published. Reload the page to check.',
           'publish',
+        ),
+      );
+    } finally {
+      this.$busy.set(undefined);
+    }
+  }
+
+  protected async startShow(show: PlannedShow): Promise<void> {
+    if (this.$busy()) return;
+    this.$busy.set('start');
+    this.setError(undefined);
+    try {
+      const live = await this.api.startShow({
+        spaceID: show.spaceID,
+        showID: show.id,
+      });
+      this.$state.set({ kind: 'show', show: live });
+    } catch (err) {
+      this.setError(
+        planningErrorText(
+          err,
+          'We could not tell whether the show went live. Reload the page to check.',
+          'start',
         ),
       );
     } finally {

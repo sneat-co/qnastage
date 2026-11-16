@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ASKSTAGE_TIME_ZONE } from './plan-dates';
-import { DATE_TEXT } from './planning-errors';
+import { DATE_TEXT, START_TEXT } from './planning-errors';
 import { PlannedShowPageComponent } from './planned-show-page.component';
 import { ASKSTAGE_PLANNING_API } from './planning-api';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
@@ -502,6 +502,80 @@ describe('PlannedShowPageComponent', () => {
       expect(el(fixture, 'error').textContent).toContain(words);
       expect(el(fixture, 'state').textContent).toContain('Published');
       expect(has(fixture, 'offer-delete')).toBe(false);
+    });
+  });
+
+  describe('Go live in place, the visit that published (start_show)', () => {
+    // DATED_SHOW starts 2026-11-22T20:30Z; Go live opens at 20:00Z.
+    beforeEach(() => {
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout'],
+        shouldAdvanceTime: true,
+      });
+      vi.setSystemTime(new Date('2026-11-22T19:50:00Z'));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    async function published() {
+      const r = setup();
+      await settle(r.fixture);
+      el(r.fixture, 'publish').click();
+      await settle(r.fixture);
+      return r;
+    }
+    const disabled = (e: HTMLElement) =>
+      !!(e as unknown as { disabled?: boolean }).disabled;
+
+    it('is off with "You can go live from HH:MM", turns on at that moment, and goes live with a host board link', async () => {
+      const { fixture } = await published();
+      expect(disabled(el(fixture, 'go-live'))).toBe(true);
+      const opens = new Date('2026-11-22T20:00:00Z').toLocaleTimeString(
+        undefined,
+        { hour: '2-digit', minute: '2-digit' },
+      );
+      expect(el(fixture, 'go-live-from').textContent?.trim()).toBe(
+        `You can go live from ${opens}`,
+      );
+      vi.advanceTimersByTime(10 * 60_000);
+      await settle(fixture);
+      expect(disabled(el(fixture, 'go-live'))).toBe(false);
+      expect(has(fixture, 'go-live-from')).toBe(false);
+      el(fixture, 'go-live').click();
+      await settle(fixture);
+      expect(api.starts).toEqual([
+        { spaceID: 'spacezulu7q', showID: 'sh_w2rh6vxyqudu7ui7ptux' },
+      ]);
+      expect(el(fixture, 'state').textContent).toContain('Live');
+      expect(has(fixture, 'live')).toBe(true);
+      expect(has(fixture, 'host-board')).toBe(true);
+      expect(has(fixture, 'cancel-show')).toBe(false);
+      expect(has(fixture, 'go-live')).toBe(false);
+    });
+
+    it.each([
+      ['invalid_state', 409],
+      ['no_calendar_entry', 409],
+      ['unavailable', 503],
+      ['show_not_found', 404],
+    ])('says why Go live is refused: %s', async (code, status) => {
+      vi.setSystemTime(new Date('2026-11-22T20:10:00Z'));
+      const { fixture } = await published();
+      api.failNext.start = refusal(status, code);
+      el(fixture, 'go-live').click();
+      await settle(fixture);
+      expect(el(fixture, 'error').textContent?.trim()).toBe(START_TEXT[code]);
+      expect(el(fixture, 'state').textContent).toContain('Published');
+    });
+
+    it('says when the answer is lost', async () => {
+      vi.setSystemTime(new Date('2026-11-22T20:10:00Z'));
+      const { fixture } = await published();
+      api.failNext.start = NO_ANSWER;
+      el(fixture, 'go-live').click();
+      await settle(fixture);
+      expect(el(fixture, 'error').textContent).toContain(
+        'We could not tell whether the show went live.',
+      );
     });
   });
 

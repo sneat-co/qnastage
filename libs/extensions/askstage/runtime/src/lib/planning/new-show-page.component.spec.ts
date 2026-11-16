@@ -166,7 +166,7 @@ describe('NewShowPageComponent', () => {
   it.each([
     [
       refusal(409, 'limit_reached', { limit: 'notStarted' }),
-      'You already have 20 shows that have not started. Delete a plan, or wait until one starts.',
+      'You already have 20 planned, published or live shows. Delete a plan, cancel a published show, or end a live show first.',
     ],
     [
       refusal(409, 'limit_reached', { limit: 'perDay' }),

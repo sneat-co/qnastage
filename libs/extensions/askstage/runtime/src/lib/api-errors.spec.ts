@@ -55,7 +55,9 @@ describe('N2: refusals are translated by code', () => {
         httpError(409, { error: { code: 'limit_reached', limit } }),
         'F',
       );
-    expect(lim('notStarted')).toContain('20 shows that have not started');
+    expect(lim('notStarted')).toBe(
+      'You already have 20 planned, published or live shows. Delete a plan, cancel a published show, or end a live show first.',
+    );
     expect(lim('perDay')).toContain('50 shows today');
     expect(lim('moves')).toContain('start time');
     expect(lim('other')).toBe('You have reached the limit of shows.');

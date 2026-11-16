@@ -4,16 +4,21 @@
 // to see the team's owner.
 // Entry: the side menu's "My shows"; the planned page's "My shows"; after a
 // delete. Exits: "Plan a show" → /shows/new?space=; a show → /{code}.
-// Stays here: "Cancel show" on a published row (confirmed; the row turns
-// "Cancelled"), and "Change date" on a published row, which opens the date
-// form under it (change_show_date; the start can move at most twice).
+// Stays here: "Go live" on a published row (start_show; off, saying "You
+// can go live from HH:MM", until 30 minutes before the start, and on at that
+// moment without a reload; the row turns "Live"), "Cancel show" on a
+// published row (confirmed; the row turns "Cancelled"; hidden once live), and
+// "Change date" on a published row, which opens the date form under it
+// (change_show_date; the start can move at most twice). A live row's "Host
+// board" → /host/{code}, where End is.
 // /{code} of a published show is the public page, so this is the organiser's
 // way back to its date.
 //
 // The list is what planning_shows answers: planning, scheduled and live
 // shows of the Space (a show that has ended or been cancelled leaves it,
-// bar one cancelled this visit, whose row turns "Cancelled"). Under the list, "N of 20 not started" counts
-// planning and scheduled shows toward the server's limit. "Plan a show" stays
+// bar one cancelled this visit, whose row turns "Cancelled"). Under the list,
+// "N of 20 planned, published or live" counts planning, scheduled and live
+// shows toward the server's limit (Sheet 1d C-3). "Plan a show" stays
 // on, and a refused create says which limit it hit.
 
 import {
@@ -61,6 +66,8 @@ import { CANCEL_CONFIRM, cancelErrorText } from './planning-actions';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { planningErrorText } from './planning-errors';
 import { ChangeDateFormComponent } from './change-date-form.component';
+import { canGoLive, goLiveClock, goLiveFromText } from './go-live';
+import { IonSpinner } from '@ionic/angular/ion-spinner';
 
 type ListState =
   | { readonly kind: 'loading' }
@@ -89,6 +96,7 @@ type ListState =
     IonSelect,
     IonSelectOption,
     IonSkeletonText,
+    IonSpinner,
     IonTitle,
     IonToolbar,
   ],
@@ -209,7 +217,7 @@ type ListState =
                 }
                 @case ('ready') {
                   @for (show of st.shows; track show.id) {
-                    @if (show.state === 'scheduled') {
+                    @if (show.state === 'scheduled' || show.state === 'live') {
                       <ion-item
                         data-test="plan"
                         animate.enter="enter"
@@ -227,25 +235,55 @@ type ListState =
                           @if (startOf(show); as when) {
                             <p data-test="row-start">{{ when }}</p>
                           }
-                          <div class="row-actions">
-                            <ion-button
-                              fill="clear"
-                              size="small"
-                              data-test="row-change-date"
-                              [disabled]="$cancelling() === show.id"
-                              (click)="openDate(show)"
-                              >Change date</ion-button
-                            >
-                            <ion-button
-                              fill="clear"
-                              color="danger"
-                              size="small"
-                              data-test="row-cancel"
-                              [disabled]="$cancelling() === show.id"
-                              (click)="cancelShow(show)"
-                              >Cancel show</ion-button
-                            >
-                          </div>
+                          @if (show.state === 'live') {
+                            <div class="row-actions">
+                              <ion-button
+                                size="small"
+                                data-test="row-host-board"
+                                [routerLink]="['/host', show.code]"
+                                >Host board</ion-button
+                              >
+                            </div>
+                          } @else {
+                            @let open = canStart(show, $now());
+                            @let busy = $rowBusy() === show.id;
+                            <div class="row-actions">
+                              <ion-button
+                                size="small"
+                                data-test="row-go-live"
+                                [disabled]="!open || busy"
+                                (click)="startShow(show)"
+                              >
+                                @if ($starting() === show.id) {
+                                  <ion-spinner name="dots" />
+                                } @else {
+                                  Go live
+                                }
+                              </ion-button>
+                              <ion-button
+                                fill="clear"
+                                size="small"
+                                data-test="row-change-date"
+                                [disabled]="busy"
+                                (click)="openDate(show)"
+                                >Change date</ion-button
+                              >
+                              <ion-button
+                                fill="clear"
+                                color="danger"
+                                size="small"
+                                data-test="row-cancel"
+                                [disabled]="busy"
+                                (click)="cancelShow(show)"
+                                >Cancel show</ion-button
+                              >
+                            </div>
+                            @if (!open) {
+                              <p class="hint" data-test="row-go-live-from">
+                                {{ goLiveFromText(show) }}
+                              </p>
+                            }
+                          }
                         </ion-label>
                         @for (s of [show.state]; track s) {
                           <ion-badge
@@ -316,14 +354,15 @@ type ListState =
               @if (notStarted !== undefined) {
                 <ion-item lines="none">
                   <ion-note class="ion-text-wrap hint count" data-test="count"
-                    >{{ notStarted }} of {{ limit }} not started</ion-note
+                    >{{ notStarted }} of {{ limit }} planned, published or
+                    live</ion-note
                   >
                 </ion-item>
               }
               <ion-item lines="none">
                 <ion-note class="ion-text-wrap hint" data-test="limit-note">
-                  You can have up to {{ limit }} shows that have not started
-                  yet, plans and published shows together. Text shows are free.
+                  You can have up to {{ limit }} planned, published or live
+                  shows together. Text shows are free.
                 </ion-note>
               </ion-item>
             </ion-list>
@@ -380,9 +419,23 @@ export class MyShowsPageComponent {
     const st = this.$state();
     if (st.kind !== 'ready') return undefined;
     return st.shows.filter(
-      (s) => s.state === 'planning' || s.state === 'scheduled',
+      (s) =>
+        s.state === 'planning' || s.state === 'scheduled' || s.state === 'live',
     ).length;
   });
+  /** Moves when the next row's Go live opens. */
+  protected readonly $now = goLiveClock(() => {
+    const st = this.$state();
+    return st.kind === 'ready' ? st.shows : [];
+  });
+  protected readonly canStart = canGoLive;
+  protected readonly goLiveFromText = goLiveFromText;
+  /** The row whose Go live is on its way. */
+  protected readonly $starting = signal<string | undefined>(undefined);
+  /** The row with a Go live or a Cancel on its way: its actions are off. */
+  protected readonly $rowBusy = computed(
+    () => this.$starting() ?? this.$cancelling(),
+  );
   protected readonly stateText = STATE_TEXT;
   protected readonly startOf = startText;
   /** The published row whose date form is open. */
@@ -422,18 +475,47 @@ export class MyShowsPageComponent {
 
   protected dateMoved(moved: PlannedShow): void {
     this.$dating.set(undefined);
+    this.replace(moved);
+  }
+
+  protected async startShow(show: PlannedShow): Promise<void> {
+    if (this.$rowBusy()) return;
+    this.$rowError.set(undefined);
+    this.$starting.set(show.id);
+    this.$dating.set(undefined);
+    try {
+      const live = await this.api.startShow({
+        spaceID: show.spaceID,
+        showID: show.id,
+      });
+      this.replace(live);
+    } catch (err) {
+      this.$rowError.set({
+        id: show.id,
+        text: planningErrorText(
+          err,
+          'We could not tell whether the show went live. Reload the page to check.',
+          'start',
+        ),
+      });
+    } finally {
+      this.$starting.set(undefined);
+    }
+  }
+
+  private replace(next: PlannedShow): void {
     this.$state.update((st) =>
       st.kind === 'ready'
         ? {
             kind: 'ready',
-            shows: st.shows.map((s) => (s.id === moved.id ? moved : s)),
+            shows: st.shows.map((s) => (s.id === next.id ? next : s)),
           }
         : st,
     );
   }
 
   protected async cancelShow(show: PlannedShow): Promise<void> {
-    if (this.$cancelling()) return;
+    if (this.$rowBusy()) return;
     this.$rowError.set(undefined);
     if (!(await this.dialogs.confirm(CANCEL_CONFIRM))) return;
     this.$cancelling.set(show.id);
@@ -443,14 +525,7 @@ export class MyShowsPageComponent {
         spaceID: show.spaceID,
         showID: show.id,
       });
-      this.$state.update((st) =>
-        st.kind === 'ready'
-          ? {
-              kind: 'ready',
-              shows: st.shows.map((s) => (s.id === show.id ? cancelled : s)),
-            }
-          : st,
-      );
+      this.replace(cancelled);
     } catch (err) {
       this.$rowError.set({
         id: show.id,

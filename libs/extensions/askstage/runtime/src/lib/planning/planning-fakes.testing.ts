@@ -73,6 +73,7 @@ export class FakePlanningApi implements PlanningApi {
   readonly byCodeCalls: string[] = [];
   readonly publishes: ShowRefBody[] = [];
   readonly cancels: ShowRefBody[] = [];
+  readonly starts: ShowRefBody[] = [];
   readonly dateSets: ShowDateBody[] = [];
   readonly dateChanges: ShowDateBody[] = [];
   readonly dateRemoves: ShowRefBody[] = [];
@@ -89,6 +90,7 @@ export class FakePlanningApi implements PlanningApi {
       | 'byCode'
       | 'publish'
       | 'cancel'
+      | 'start'
       | 'setDate'
       | 'changeDate'
       | 'removeDate',
@@ -179,6 +181,23 @@ export class FakePlanningApi implements PlanningApi {
         start: undefined,
         durationMinutes: undefined,
       });
+    });
+  }
+
+  /** Like start_show: a published free text show, from start − 30 min to start + 24 h. */
+  startShow(body: ShowRefBody): Promise<PlannedShow> {
+    this.starts.push(body);
+    return this.run('start', async () => {
+      const s = this.find(body.showID);
+      if (s.level.kind !== 'text') throw refusal(409, 'invalid_state');
+      if (s.state === 'live') return s;
+      if (s.state !== 'scheduled') throw refusal(409, 'invalid_state');
+      if (!s.start) throw refusal(409, 'no_calendar_entry');
+      const start = Date.parse(s.start);
+      const now = Date.now();
+      if (now < start - 30 * 60_000 || now >= start + 86_400_000)
+        throw refusal(409, 'invalid_state');
+      return this.store({ ...s, state: 'live' });
     });
   }
 

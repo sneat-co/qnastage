@@ -7,7 +7,7 @@ import { ASKSTAGE_TIME_ZONE } from './plan-dates';
 import { ASKSTAGE_PLANNER } from './planner';
 import { ASKSTAGE_PLANNING_API, type PlannedShow } from './planning-api';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
-import { DATE_TEXT } from './planning-errors';
+import { DATE_TEXT, START_TEXT } from './planning-errors';
 import {
   el,
   FakeDialogs,
@@ -108,26 +108,26 @@ describe('MyShowsPageComponent', () => {
     expect(rows[0].textContent).toContain('askstage.tv/rc8zf2');
     expect(rows[0].textContent).toContain('Planned');
     expect(el(fixture, 'count').textContent?.trim()).toBe(
-      '3 of 20 not started',
+      '3 of 20 planned, published or live',
     );
     expect(el(fixture, 'limit-note').textContent).toContain(
-      'plans and published shows together. Text shows are free.',
+      'planned, published or live shows together. Text shows are free.',
     );
     expect(text).not.toContain('no other cap');
   });
 
-  it('says there are no plans yet, shows 0 of 20 not started, and offers to plan one', async () => {
+  it('says there are no plans yet, shows 0 of 20, and offers to plan one', async () => {
     api.shows = [];
     const { fixture } = setup();
     await settle(fixture);
     expect(has(fixture, 'empty')).toBe(true);
     expect(el(fixture, 'count').textContent?.trim()).toBe(
-      '0 of 20 not started',
+      '0 of 20 planned, published or live',
     );
     expect(el(fixture, 'plan-a-show').hasAttribute('disabled')).toBe(false);
   });
 
-  it('counts only planning and scheduled shows in the four-show mix (a live show does not count)', async () => {
+  it('counts planning, scheduled and live shows in the four-show mix (Sheet 1d C-3)', async () => {
     api.shows = mixedShows();
     const { fixture } = setup();
     await settle(fixture);
@@ -136,11 +136,11 @@ describe('MyShowsPageComponent', () => {
     );
     expect(rows).toHaveLength(4);
     expect(el(fixture, 'count').textContent?.trim()).toBe(
-      '3 of 20 not started',
+      '4 of 20 planned, published or live',
     );
   });
 
-  it('does not count live or cancelled shows toward the 20 not started', async () => {
+  it('counts a live show toward the 20, but not a cancelled one', async () => {
     api.shows = [
       { ...GOLDEN_SHOW, id: 'sh_live', code: 'rc8zf2', state: 'live' },
       {
@@ -153,16 +153,16 @@ describe('MyShowsPageComponent', () => {
     const { fixture } = setup();
     await settle(fixture);
     expect(el(fixture, 'count').textContent?.trim()).toBe(
-      '0 of 20 not started',
+      '1 of 20 planned, published or live',
     );
   });
 
-  it('shows 20 of 20 not started and keeps "Plan a show" on at 20 plans (review M1)', async () => {
+  it('shows 20 of 20 and keeps "Plan a show" on at 20 plans (review M1)', async () => {
     api.shows = plans(20);
     const { fixture } = setup();
     await settle(fixture);
     expect(el(fixture, 'count').textContent?.trim()).toBe(
-      '20 of 20 not started',
+      '20 of 20 planned, published or live',
     );
     expect(
       (el(fixture, 'plan-a-show') as unknown as { disabled?: boolean })
@@ -219,7 +219,7 @@ describe('MyShowsPageComponent', () => {
       expect(row.textContent).toContain('Cancelled');
       expect(row.querySelector('[data-test="row-cancel"]')).toBeNull();
       expect(el(fixture, 'count').textContent?.trim()).toBe(
-        '1 of 20 not started',
+        '1 of 20 planned, published or live',
       );
     });
 
@@ -254,6 +254,113 @@ describe('MyShowsPageComponent', () => {
       expect(find(fixture, '[data-test="plan"]').textContent).toContain(
         'Published',
       );
+    });
+  });
+
+  describe('Go live on a published row (start_show)', () => {
+    const NOW = new Date('2026-11-22T17:00:00Z');
+    const startingIn = (minutes: number): PlannedShow[] => [
+      {
+        ...PUBLISHED_SHOW,
+        start: new Date(NOW.getTime() + minutes * 60_000).toISOString(),
+      },
+      ...plans(1),
+    ];
+    const row = (fixture: Parameters<typeof find>[0]) =>
+      find(fixture, '[data-test="plan"]');
+    const disabled = (e: HTMLElement) =>
+      !!(e as unknown as { disabled?: boolean }).disabled;
+
+    beforeEach(() => {
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout'],
+        shouldAdvanceTime: true,
+      });
+      vi.setSystemTime(NOW);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('is on within 30 minutes of the start; pressed, the row turns Live, Cancel is hidden and the host board is offered', async () => {
+      api.shows = startingIn(20);
+      const { fixture } = setup();
+      await settle(fixture);
+      expect(disabled(el(fixture, 'row-go-live'))).toBe(false);
+      expect(has(fixture, 'row-go-live-from')).toBe(false);
+      el(fixture, 'row-go-live').click();
+      await settle(fixture);
+      expect(api.starts).toEqual([
+        { spaceID: 'spacezulu7q', showID: 'sh_w2rh6vxyqudu7ui7ptux' },
+      ]);
+      expect(row(fixture).textContent).toContain('Live');
+      expect(has(fixture, 'row-cancel')).toBe(false);
+      expect(has(fixture, 'row-change-date')).toBe(false);
+      expect(has(fixture, 'row-go-live')).toBe(false);
+      expect(has(fixture, 'row-host-board')).toBe(true);
+      expect(el(fixture, 'count').textContent?.trim()).toBe(
+        '2 of 20 planned, published or live',
+      );
+    });
+
+    it('is off with "You can go live from HH:MM" earlier, and turns on at that moment without a reload', async () => {
+      api.shows = startingIn(45);
+      const { fixture } = setup();
+      await settle(fixture);
+      expect(disabled(el(fixture, 'row-go-live'))).toBe(true);
+      const opens = new Date(NOW.getTime() + 15 * 60_000).toLocaleTimeString(
+        undefined,
+        { hour: '2-digit', minute: '2-digit' },
+      );
+      expect(el(fixture, 'row-go-live-from').textContent?.trim()).toBe(
+        `You can go live from ${opens}`,
+      );
+      vi.advanceTimersByTime(15 * 60_000);
+      await settle(fixture);
+      expect(disabled(el(fixture, 'row-go-live'))).toBe(false);
+      expect(has(fixture, 'row-go-live-from')).toBe(false);
+      expect(api.listCalls).toHaveLength(1);
+    });
+
+    it.each([
+      ['invalid_state', 409],
+      ['no_calendar_entry', 409],
+      ['unavailable', 503],
+      ['show_not_found', 404],
+    ])(
+      'says under the row why Go live is refused: %s',
+      async (code, status) => {
+        api.shows = startingIn(10);
+        api.failNext.start = refusal(status, code);
+        const { fixture } = setup();
+        await settle(fixture);
+        el(fixture, 'row-go-live').click();
+        await settle(fixture);
+        expect(el(fixture, 'row-error').textContent?.trim()).toBe(
+          START_TEXT[code],
+        );
+        expect(row(fixture).textContent).toContain('Published');
+      },
+    );
+
+    it('says when the answer is lost', async () => {
+      api.shows = startingIn(10);
+      api.failNext.start = NO_ANSWER;
+      const { fixture } = setup();
+      await settle(fixture);
+      el(fixture, 'row-go-live').click();
+      await settle(fixture);
+      expect(el(fixture, 'row-error').textContent).toContain(
+        'We could not tell whether the show went live.',
+      );
+    });
+
+    it('a live row from the list has no Cancel, no Go live, and links to the host board', async () => {
+      api.shows = [{ ...PUBLISHED_SHOW, state: 'live' }];
+      const { fixture } = setup();
+      await settle(fixture);
+      expect(row(fixture).textContent).toContain('Live');
+      expect(has(fixture, 'row-cancel')).toBe(false);
+      expect(has(fixture, 'row-go-live')).toBe(false);
+      expect(has(fixture, 'row-host-board')).toBe(true);
     });
   });
 

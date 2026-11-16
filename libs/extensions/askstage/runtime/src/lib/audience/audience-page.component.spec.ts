@@ -579,7 +579,13 @@ describe('AudiencePageComponent: before the show', () => {
     server.liveExtra = { state: 'cancelled', submissions: 'closed' };
     const { fixture, render } = await mount();
     const dom = await render(10);
-    expect(dom).toContain('This show was cancelled');
+    expect(
+      (fixture.nativeElement as HTMLElement)
+        .querySelector('[data-test="cancelled-text"]')
+        ?.textContent?.trim(),
+    ).toBe('This show was cancelled.');
+    // Neutral: true for the host's cancel and the automatic one (Sheet 1d).
+    expect(dom).not.toMatch(/email|subscriber|host cancelled/i);
     expect(dom).not.toContain('MY PENDING');
     expect(dom).not.toContain('Get one reminder');
     expect(

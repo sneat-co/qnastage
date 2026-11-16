@@ -1,13 +1,13 @@
 // The planning screens' text for a refusal, by its code. Every code uses the
 // shared table (../api-errors.ts, which never says "space"); the planning
-// routes give `show_not_found` their own meaning, and Publish, Cancel and the
-// three date steps give their refusals theirs (DATE_TEXT).
+// routes give `show_not_found` their own meaning, and Publish, Cancel, Go live
+// (START_TEXT) and the three date steps (DATE_TEXT) give their refusals theirs.
 
 import { errorCode, errorText } from '../api-errors';
 
 /** The step a refusal answered, when its meaning depends on it. */
 export type PlanningStep =
-  'publish' | 'cancel' | 'set-date' | 'change-date' | 'remove-date';
+  'publish' | 'cancel' | 'start' | 'set-date' | 'change-date' | 'remove-date';
 
 /** The date steps (set_show_date, change_show_date, remove_show_date). */
 export type DateStep = Extract<
@@ -50,6 +50,21 @@ export const DATE_TEXT: Readonly<
   },
 };
 
+/**
+ * Go live's sentences, by refusal code (start_show; Sheet 1d, A; goldens
+ * error_start_*.json). `invalid_state` covers too early, more than a day
+ * late, not published (a plan, ended, cancelled) and not a free text show.
+ */
+export const START_TEXT: Readonly<Record<string, string>> = {
+  invalid_state:
+    'This show can’t go live now. Go live opens 30 minutes before the start and closes a day after it, and only for a published free text show. Reload the page to see where it is now.',
+  no_calendar_entry:
+    'This show has lost its date, so it can’t go live. Reload the page to check it.',
+  unavailable:
+    'Going live isn’t possible right now. Try again in a few minutes.',
+  show_not_found: 'No such show, or you cannot manage it.',
+};
+
 // The planning routes answer 404 to everyone who is not an owner or admin of
 // the Space, and for a plan that was deleted or published meanwhile.
 const NO_SUCH_SHOW = 'No such show. It may have been deleted or published.';
@@ -75,11 +90,12 @@ export function planningErrorText(
   step?: PlanningStep,
 ): string {
   const code = errorCode(err);
+  if (step === 'start' && code && START_TEXT[code]) return START_TEXT[code];
   if (code === 'show_not_found')
     return (step && NOT_FOUND[step]) || NO_SUCH_SHOW;
   if (step === 'publish' || step === 'cancel') {
     if (code === 'invalid_state') return INVALID_STATE[step];
-  } else if (step && code && DATE_TEXT[step][code])
+  } else if (step && step !== 'start' && code && DATE_TEXT[step][code])
     return DATE_TEXT[step][code];
   return errorText(err, fallback);
 }

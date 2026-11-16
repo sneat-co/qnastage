@@ -3,6 +3,7 @@
 
 import { firstValueFrom, of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { SneatAuthStateService, SneatUserService } from '@sneat/auth-core';
 import {
@@ -21,7 +22,10 @@ import {
 } from './planner';
 import { startText } from './plan-labels';
 import { cancelErrorText } from './planning-actions';
-import { isNoSuchShow, planningErrorText } from './planning-errors';
+import { isNoSuchShow, planningErrorText, START_TEXT } from './planning-errors';
+import { canGoLive, goLiveFrom, goLiveFromText } from './go-live';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { GOLDEN_SHOW, NO_ANSWER, refusal } from './planning-fakes.testing';
 
 describe('plan form bounds (slice 5: title 1–100 bytes, agenda ≤ 5,000 bytes)', () => {
@@ -249,5 +253,75 @@ describe('startText', () => {
     expect(
       startText({ start: '2026-11-22T20:30:00Z', durationMinutes: 45 }),
     ).toContain('45 min');
+  });
+});
+
+// Vitest runs from the workspace root.
+const CONTRACT = join(process.cwd(), 'backend/api4askstage/testdata/contract');
+
+describe('planningErrorText for Go live (start step, error_start_*.json)', () => {
+  const goldens = readdirSync(CONTRACT).filter((f) =>
+    f.startsWith('error_start_'),
+  );
+
+  it('has a sentence for every code start_show answers, never the server text or "space"', () => {
+    expect(goldens.length).toBeGreaterThanOrEqual(8);
+    const codes = new Set<string>();
+    for (const f of goldens) {
+      const g = JSON.parse(readFileSync(join(CONTRACT, f), 'utf8')) as {
+        status: number;
+        body: { error: { code: string; message: string } };
+      };
+      // error_start_passed.json is Publish's (start_passed), not Go live's.
+      if (g.body.error.code === 'start_passed') continue;
+      codes.add(g.body.error.code);
+      const text = planningErrorText(
+        new HttpErrorResponse({ status: g.status, error: g.body }),
+        'F',
+        'start',
+      );
+      expect(text, f).toBe(START_TEXT[g.body.error.code]);
+      expect(text).not.toContain(g.body.error.message);
+      expect(text).not.toMatch(/space/i);
+    }
+    expect([...codes].sort()).toEqual([
+      'invalid_state',
+      'no_calendar_entry',
+      'show_not_found',
+      'unavailable',
+    ]);
+  });
+
+  it('falls back when the answer is lost', () => {
+    expect(planningErrorText(NO_ANSWER, 'F', 'start')).toBe('F');
+  });
+});
+
+describe('Go live window (Sheet 1d G1, C-5)', () => {
+  const show = {
+    ...GOLDEN_SHOW,
+    state: 'scheduled' as const,
+    start: '2026-11-22T18:00:00Z',
+  };
+  const at = (iso: string) => Date.parse(iso);
+
+  it('opens 30 minutes before the start', () => {
+    expect(goLiveFrom(show)).toBe(at('2026-11-22T17:30:00Z'));
+    expect(canGoLive(show, at('2026-11-22T17:29:59Z'))).toBe(false);
+    expect(canGoLive(show, at('2026-11-22T17:30:00Z'))).toBe(true);
+    expect(canGoLive(show, at('2026-11-23T10:00:00Z'))).toBe(true);
+  });
+
+  it('is never open for a plan, a live show or one without a start', () => {
+    const late = at('2026-11-23T00:00:00Z');
+    expect(canGoLive({ ...show, state: 'planning' }, late)).toBe(false);
+    expect(canGoLive({ ...show, state: 'live' }, late)).toBe(false);
+    expect(canGoLive({ ...show, start: undefined }, late)).toBe(false);
+    expect(goLiveFrom({ start: 'not a time' })).toBeUndefined();
+    expect(goLiveFromText({})).toBe('');
+  });
+
+  it('says when it opens, as HH:MM', () => {
+    expect(goLiveFromText(show)).toMatch(/^You can go live from \d\d:\d\d/);
   });
 });

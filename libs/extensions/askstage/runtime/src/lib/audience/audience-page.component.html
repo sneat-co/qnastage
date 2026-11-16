@@ -131,13 +131,14 @@
       @if ($cancelled()) {
         <ion-card class="state-card">
           <ion-item-divider color="light">
-            <ion-label><h2>This show was cancelled</h2></ion-label>
+            <ion-label><h2>Cancelled</h2></ion-label>
           </ion-item-divider>
           <ion-list lines="none">
             <ion-item>
-              <ion-label class="ion-text-wrap"
-                >The host cancelled it before it started. Subscribers were told
-                by email.</ion-label
+              <!-- True for a host's cancel and for the automatic one 24 h
+                   after an unstarted show's time (Sheet 1d). -->
+              <ion-label class="ion-text-wrap" data-test="cancelled-text"
+                >This show was cancelled.</ion-label
               >
             </ion-item>
           </ion-list>

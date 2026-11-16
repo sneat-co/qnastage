@@ -1,7 +1,8 @@
 // Local preview of the planning screens (localhost with ?demo-plan only): a
 // signed-in planner with two invented Spaces and an in-memory planning API
 // that answers like the contract goldens (publish needs a date and a text
-// level; cancel takes a published text show; dates are set, changed and
+// level; cancel takes a published text show; Go live takes a published text
+// show from 30 minutes before its start until a day after; dates are set, changed and
 // removed like set_show_date, change_show_date and remove_show_date, with
 // two start moves after Publish). Loaded with a dynamic import
 // (demo-planning-gate.ts), so a deployed page never downloads it.
@@ -143,6 +144,21 @@ export class DemoPlanningApi implements PlanningApi {
       start: undefined,
       durationMinutes: undefined,
     };
+    return this.shows[i];
+  }
+
+  async startShow(body: ShowRefBody): Promise<PlannedShow> {
+    const i = this.at(body.showID);
+    const s = this.shows[i];
+    if (s.state === 'live') return s;
+    if (s.state !== 'scheduled' || s.level.kind !== 'text')
+      throw conflict('invalid_state');
+    if (!s.start) throw conflict('no_calendar_entry');
+    const start = Date.parse(s.start);
+    const now = Date.now();
+    if (now < start - 30 * 60_000 || now >= start + 86_400_000)
+      throw conflict('invalid_state');
+    this.shows[i] = { ...s, state: 'live' };
     return this.shows[i];
   }
 
