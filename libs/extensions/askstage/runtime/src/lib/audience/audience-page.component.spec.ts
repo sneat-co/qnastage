@@ -16,6 +16,7 @@ import type {
   PageAnswer,
   StampAnswer,
 } from '../board/board-answers';
+import { ASKSTAGE_SUPPORT_EMAIL } from '../report/report-link';
 import { TabDraftStore } from '../preshow/preshow';
 import {
   ASKSTAGE_TAB_DRAFTS,
@@ -1229,5 +1230,44 @@ describe('#12 round 5 minors (folded into #14)', () => {
     await w;
     expect(spy).toHaveBeenCalledTimes(1);
     expect(server.withdrawals).toHaveLength(0);
+  });
+});
+
+describe('D22: report links', () => {
+  const links = (el: HTMLElement, id: string) =>
+    Array.from(el.querySelectorAll(`[data-testid="${id}"]`)).map((a) =>
+      a.getAttribute('href'),
+    );
+
+  it('puts a report link on the show page and on every question when an inbox is set', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ASKSTAGE_SUPPORT_EMAIL, useValue: 'help@example.test' },
+      ],
+    });
+    server.approve('q1', 'First question', 'Ann');
+    server.approve('q2', 'Second question', 'Bo');
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(links(el, 'report-show')).toEqual([
+      'mailto:help@example.test?subject=Report%3A%20show%20k7f2xm',
+    ]);
+    expect(links(el, 'report-question').sort()).toEqual([
+      'mailto:help@example.test?subject=Report%3A%20question%20q1%20on%20show%20k7f2xm',
+      'mailto:help@example.test?subject=Report%3A%20question%20q2%20on%20show%20k7f2xm',
+    ]);
+    expect(el.textContent).not.toMatch(/\bspace\b/i);
+  });
+
+  it('shows no report link while no inbox is configured (off by default)', async () => {
+    server.approve('q1', 'First question', 'Ann');
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('First question');
+    expect(el.querySelector('.report')).toBeNull();
   });
 });

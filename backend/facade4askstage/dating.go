@@ -74,7 +74,8 @@ var (
 // The reasons the calendar stores on a show entry's cancel (D5): AskStage's
 // own cancels (CancelShowEntryBySystem) and a host's or organiser's
 // (CancelShowEntry). CancelShow (cancel.go, docs/slice8-plan.md) is the
-// organiser's cancel; AskStage's own cancels are not built yet.
+// organiser's cancel; the sweep's no-start rule (sweep.go, Sheet 1d, B) is
+// AskStage's own, with CancelReasonNoStart.
 const (
 	CancelReasonNoStart             = "no_start"
 	CancelReasonPaymentReturned     = "payment_returned"

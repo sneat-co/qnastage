@@ -1,0 +1,441 @@
+{
+ "voiceId": "MFZUKuGQUsGJPQjTS4wC",
+ "voiceName": "Jon - Warm & Grounded Storyteller",
+ "modelId": "eleven_v4",
+ "lines": {
+  "hook": {
+   "file": "narration/en/hook.mp3",
+   "text": "Your audience has more to say.",
+   "length": 2.08,
+   "words": [
+    {
+     "w": "Your",
+     "t": 0
+    },
+    {
+     "w": "audience",
+     "t": 0.32
+    },
+    {
+     "w": "has",
+     "t": 0.92
+    },
+    {
+     "w": "more",
+     "t": 1.12
+    },
+    {
+     "w": "to",
+     "t": 1.36
+    },
+    {
+     "w": "say.",
+     "t": 1.52
+    }
+   ]
+  },
+  "stage": {
+   "file": "narration/en/stage.mp3",
+   "text": "Turn your next stream into a live Ask Me Anything.",
+   "length": 3.44,
+   "words": [
+    {
+     "w": "Turn",
+     "t": 0
+    },
+    {
+     "w": "your",
+     "t": 0.32
+    },
+    {
+     "w": "next",
+     "t": 0.48
+    },
+    {
+     "w": "stream",
+     "t": 0.8
+    },
+    {
+     "w": "into",
+     "t": 1.2
+    },
+    {
+     "w": "a",
+     "t": 1.48
+    },
+    {
+     "w": "live",
+     "t": 1.6
+    },
+    {
+     "w": "Ask",
+     "t": 2.08
+    },
+    {
+     "w": "Me",
+     "t": 2.4
+    },
+    {
+     "w": "Anything.",
+     "t": 2.92
+    }
+   ]
+  },
+  "link": {
+   "file": "narration/en/link.mp3",
+   "text": "With Ask Stage, keep streaming on your channel. Share one link.",
+   "length": 4.72,
+   "words": [
+    {
+     "w": "With",
+     "t": 0
+    },
+    {
+     "w": "Ask",
+     "t": 0.24
+    },
+    {
+     "w": "Stage,",
+     "t": 0.56
+    },
+    {
+     "w": "keep",
+     "t": 1.36
+    },
+    {
+     "w": "streaming",
+     "t": 1.68
+    },
+    {
+     "w": "on",
+     "t": 2.16
+    },
+    {
+     "w": "your",
+     "t": 2.32
+    },
+    {
+     "w": "channel.",
+     "t": 2.6
+    },
+    {
+     "w": "Share",
+     "t": 3.36
+    },
+    {
+     "w": "one",
+     "t": 3.76
+    },
+    {
+     "w": "link.",
+     "t": 4
+    }
+   ]
+  },
+  "vote": {
+   "file": "narration/en/vote.mp3",
+   "text": "They ask by video, or type. They vote for what they want to hear.",
+   "length": 4.64,
+   "words": [
+    {
+     "w": "They",
+     "t": 0
+    },
+    {
+     "w": "ask",
+     "t": 0.32
+    },
+    {
+     "w": "by",
+     "t": 0.68
+    },
+    {
+     "w": "video,",
+     "t": 1.12
+    },
+    {
+     "w": "or",
+     "t": 1.547
+    },
+    {
+     "w": "type.",
+     "t": 1.68
+    },
+    {
+     "w": "They",
+     "t": 2.48
+    },
+    {
+     "w": "vote",
+     "t": 2.72
+    },
+    {
+     "w": "for",
+     "t": 3.04
+    },
+    {
+     "w": "what",
+     "t": 3.2
+    },
+    {
+     "w": "they",
+     "t": 3.36
+    },
+    {
+     "w": "want",
+     "t": 3.52
+    },
+    {
+     "w": "to",
+     "t": 3.64
+    },
+    {
+     "w": "hear.",
+     "t": 3.76
+    }
+   ]
+  },
+  "choose": {
+   "file": "narration/en/choose.mp3",
+   "text": "You choose the next question.",
+   "length": 1.84,
+   "words": [
+    {
+     "w": "You",
+     "t": 0
+    },
+    {
+     "w": "choose",
+     "t": 0.24
+    },
+    {
+     "w": "the",
+     "t": 0.56
+    },
+    {
+     "w": "next",
+     "t": 0.76
+    },
+    {
+     "w": "question.",
+     "t": 0.96
+    }
+   ]
+  },
+  "request": {
+   "file": "narration/en/request.mp3",
+   "text": "And when someone wants to join the conversation, you’re in control.",
+   "length": 4,
+   "words": [
+    {
+     "w": "And",
+     "t": 0
+    },
+    {
+     "w": "when",
+     "t": 0.16
+    },
+    {
+     "w": "someone",
+     "t": 0.4
+    },
+    {
+     "w": "wants",
+     "t": 0.68
+    },
+    {
+     "w": "to",
+     "t": 0.96
+    },
+    {
+     "w": "join",
+     "t": 1.12
+    },
+    {
+     "w": "the",
+     "t": 1.36
+    },
+    {
+     "w": "conversation,",
+     "t": 1.92
+    },
+    {
+     "w": "you’re",
+     "t": 2.6
+    },
+    {
+     "w": "in",
+     "t": 2.88
+    },
+    {
+     "w": "control.",
+     "t": 3.44
+    }
+   ]
+  },
+  "approve": {
+   "file": "narration/en/approve.mp3",
+   "text": "Approve their request. They join backstage. Bring them on air.",
+   "length": 4.4,
+   "words": [
+    {
+     "w": "Approve",
+     "t": 0
+    },
+    {
+     "w": "their",
+     "t": 0.48
+    },
+    {
+     "w": "request.",
+     "t": 1.04
+    },
+    {
+     "w": "They",
+     "t": 1.627
+    },
+    {
+     "w": "join",
+     "t": 1.76
+    },
+    {
+     "w": "backstage.",
+     "t": 2.08
+    },
+    {
+     "w": "Bring",
+     "t": 3.12
+    },
+    {
+     "w": "them",
+     "t": 3.36
+    },
+    {
+     "w": "on",
+     "t": 3.52
+    },
+    {
+     "w": "air.",
+     "t": 3.68
+    }
+   ]
+  },
+  "exchange": {
+   "file": "narration/en/exchange.mp3",
+   "text": "One question becomes a real exchange.",
+   "length": 2.8,
+   "words": [
+    {
+     "w": "One",
+     "t": 0
+    },
+    {
+     "w": "question",
+     "t": 0.32
+    },
+    {
+     "w": "becomes",
+     "t": 0.8
+    },
+    {
+     "w": "a",
+     "t": 1.2
+    },
+    {
+     "w": "real",
+     "t": 1.44
+    },
+    {
+     "w": "exchange.",
+     "t": 1.68
+    }
+   ]
+  },
+  "together": {
+   "file": "narration/en/together.mp3",
+   "text": "Your channel. Your audience. A show together.",
+   "length": 3.92,
+   "words": [
+    {
+     "w": "Your",
+     "t": 0
+    },
+    {
+     "w": "channel.",
+     "t": 0.32
+    },
+    {
+     "w": "Your",
+     "t": 1.24
+    },
+    {
+     "w": "audience.",
+     "t": 1.44
+    },
+    {
+     "w": "A",
+     "t": 2.36
+    },
+    {
+     "w": "show",
+     "t": 2.56
+    },
+    {
+     "w": "together.",
+     "t": 2.88
+    }
+   ]
+  },
+  "brand": {
+   "file": "narration/en/brand.mp3",
+   "text": "Ask Stage dot TV.",
+   "length": 2,
+   "words": [
+    {
+     "w": "Ask",
+     "t": 0
+    },
+    {
+     "w": "Stage",
+     "t": 0.4
+    },
+    {
+     "w": "dot",
+     "t": 0.96
+    },
+    {
+     "w": "TV.",
+     "t": 1.2
+    }
+   ]
+  },
+  "audience": {
+   "file": "narration/en/audience.mp3",
+   "text": "What would you do differently?",
+   "voiceId": "kdmDKE6EkgrWrrykO9Qt",
+   "length": 1.92,
+   "words": [
+    {
+     "w": "What",
+     "t": 0
+    },
+    {
+     "w": "would",
+     "t": 0.32
+    },
+    {
+     "w": "you",
+     "t": 0.56
+    },
+    {
+     "w": "do",
+     "t": 0.8
+    },
+    {
+     "w": "differently?",
+     "t": 1
+    }
+   ]
+  }
+ }
+}

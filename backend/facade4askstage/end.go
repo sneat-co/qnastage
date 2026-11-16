@@ -23,13 +23,14 @@ const countWait = 60 * time.Second
 // writing nothing (a retry or a repeat); that check comes first, so a
 // retry never writes. A cancelled show is refused (ErrInvalidState), and any
 // other show that is not live too (ErrShowNotStarted): before it starts,
-// the owner's answer is to cancel it, not end it (docs/slice2-plan.md). Until going live is designed (U9),
-// nothing in production reaches the live state, so End cannot run there.
+// the owner's answer is to cancel it, not end it (docs/slice2-plan.md).
 //
 // From End, T1, T3, T4, T4b and T5 refuse (each reads C in its own
 // transaction), votes stop within 5 s (T2's copy), and T4c still works. The
-// count follows from 60 s after End (CountUsage). Ending by rule (host
-// absence, the hourly check) is not built (docs/slice2-plan.md).
+// count follows from 60 s after End (CountUsage, or the sweep's third rule:
+// End sets the show's sweepAt to the end time + 60 s, Sheet 1d, C-5). The
+// sweep's forgotten-End rule ends a live show 6 hours after it went live
+// through the same write (endLive).
 func (f *Facade) EndShow(ctx context.Context, caller Caller, show dal4askstage.ShowRef) (*dbo4askstage.ShowDbo, error) {
 	if err := validateShow(show); err != nil {
 		return nil, err
@@ -43,60 +44,75 @@ func (f *Facade) EndShow(ctx context.Context, caller Caller, show dal4askstage.S
 		if err := call.recheck(); err != nil {
 			return err
 		}
-		s := new(dbo4askstage.ShowDbo)
-		sRec := record.NewRecordWithData(dal4askstage.NewShowKey(show), s)
-		if err := mustGet(ctx, tx, sRec, ErrShowNotFound); err != nil {
+		s, err := readShow(ctx, tx, show)
+		if err != nil {
 			return err
 		}
 		result = s
-		c := new(dbo4askstage.ControlsDbo)
-		cRec := record.NewRecordWithData(dal4askstage.NewControlsKey(show), c)
-		if err := mustGet(ctx, tx, cRec, ErrShowNotFound); err != nil {
-			return err
-		}
-		if c.Ended() {
-			return nil // ended already: its record is the answer
-		}
-		switch s.State {
-		case dbo4askstage.ShowStateLive:
-		case dbo4askstage.ShowStateCancelled:
-			return fmt.Errorf("%w: a cancelled show cannot be ended", ErrInvalidState)
-		default:
-			// The owner (2026-11-15): before the show starts it is cancelled,
-			// not ended. Going live is not designed (U9), so no show reaches
-			// "live" in production yet.
-			return ErrShowNotStarted
-		}
-		o, oRec, err := getOpen(ctx, tx, show)
-		if err != nil {
-			return err
-		}
-		if err := call.admit(actionToken(show, "end")); err != nil {
-			return err
-		}
-		now := f.clock()
-		openUpdates, err := bump(ctx, tx, o, now, false,
-			set(dbo4askstage.StampEnding, dbo4askstage.FieldState),
-			set(dbo4askstage.SubmissionsClosed, dbo4askstage.FieldSubmissions))
-		if err != nil {
-			return err
-		}
-		if err := write(ctx, tx, oRec.Key(), openUpdates...); err != nil {
-			return err
-		}
-		if err := write(ctx, tx, cRec.Key(),
-			set(dbo4askstage.SubmissionsClosed, dbo4askstage.FieldSubmissions),
-			set(dbo4askstage.VotingClosed, dbo4askstage.FieldVoting),
-			set(now, dbo4askstage.FieldEndedAt)); err != nil {
-			return err
-		}
-		s.State, s.EndedAt = dbo4askstage.ShowStateEnded, &now
-		return write(ctx, tx, sRec.Key(), set(s.State, dbo4askstage.FieldState), set(now, dbo4askstage.FieldEndedAt))
+		return endLive(ctx, tx, show, s, f.clock, func() error { return call.admit(actionToken(show, "end")) })
 	})
 	if err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+// endLive is End's write, shared by EndShow and the sweep's forgotten-End
+// rule (Sheet 1d, B: "through the SAME write helper"). s is the show the
+// caller read in tx. It reads C: a show that has ended already is left as it
+// is (nil, nothing written); a cancelled show is ErrInvalidState and any
+// other show that is not live ErrShowNotStarted. Then it reads O, runs admit
+// (EndShow's one-a-second limit; nil for the sweep), reads now from the clock
+// and writes: the bump (stamp "ending", submissions closed), C closed with
+// endedAt, and S ended with endedAt and sweepAt = endedAt + 60 s, when the
+// count is due.
+func endLive(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo,
+	clock func() time.Time, admit func() error) error {
+	c, cRec, err := getControls(ctx, tx, show)
+	if err != nil {
+		return err
+	}
+	if c.Ended() {
+		return nil // ended already: its record is the answer
+	}
+	switch s.State {
+	case dbo4askstage.ShowStateLive:
+	case dbo4askstage.ShowStateCancelled:
+		return fmt.Errorf("%w: a cancelled show cannot be ended", ErrInvalidState)
+	default:
+		// The owner (2026-11-15): before the show starts it is cancelled,
+		// not ended.
+		return ErrShowNotStarted
+	}
+	o, oRec, err := getOpen(ctx, tx, show)
+	if err != nil {
+		return err
+	}
+	if admit != nil {
+		if err := admit(); err != nil {
+			return err
+		}
+	}
+	now := clock()
+	openUpdates, err := bump(ctx, tx, o, now, false,
+		set(dbo4askstage.StampEnding, dbo4askstage.FieldState),
+		set(dbo4askstage.SubmissionsClosed, dbo4askstage.FieldSubmissions))
+	if err != nil {
+		return err
+	}
+	if err := write(ctx, tx, oRec.Key(), openUpdates...); err != nil {
+		return err
+	}
+	if err := write(ctx, tx, cRec.Key(),
+		set(dbo4askstage.SubmissionsClosed, dbo4askstage.FieldSubmissions),
+		set(dbo4askstage.VotingClosed, dbo4askstage.FieldVoting),
+		set(now, dbo4askstage.FieldEndedAt)); err != nil {
+		return err
+	}
+	sweepAt := now.Add(countWait)
+	s.State, s.EndedAt, s.SweepAt = dbo4askstage.ShowStateEnded, &now, &sweepAt
+	return write(ctx, tx, dal4askstage.NewShowKey(show),
+		set(s.State, dbo4askstage.FieldState), set(now, dbo4askstage.FieldEndedAt), set(sweepAt, dbo4askstage.FieldSweepAt))
 }
 
 // countDue refuses a count before End and in the 60 s after it.
@@ -198,7 +214,9 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 		if err := write(ctx, tx, oRec.Key(), append(openUpdates, set(o.Current, dbo4askstage.FieldCurrent))...); err != nil {
 			return err
 		}
-		if err := write(ctx, tx, sRec.Key(), set(usage, dbo4askstage.FieldUsage)); err != nil {
+		// The count finishes the End: nothing more for the sweep to look at
+		// (Sheet 1d, C-5; owner, 2026-11-16).
+		if err := write(ctx, tx, sRec.Key(), set(usage, dbo4askstage.FieldUsage), set(nil, dbo4askstage.FieldSweepAt)); err != nil {
 			return err
 		}
 		counted = usage

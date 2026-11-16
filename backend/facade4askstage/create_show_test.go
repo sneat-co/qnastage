@@ -281,11 +281,16 @@ func TestCreateShow_TwentyNotStarted(t *testing.T) {
 	if fmt.Sprint(e.snapshot()) != fmt.Sprint(before) || len(e.claims()) != 20 {
 		t.Fatal("a refused create wrote")
 	}
-	// Live, ended and cancelled shows do not count.
-	for i, state := range []string{dbo4askstage.ShowStateLive, dbo4askstage.ShowStateEnded, dbo4askstage.ShowStateCancelled} {
-		e.setState(dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: ids[i]}, state)
-		e.plan(rid(20 + i))
-	}
+	// Live shows count inside the same limit (Sheet 1d, C-3): going live
+	// changes no count, so the limit still refuses.
+	e.setState(dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: ids[0]}, dbo4askstage.ShowStateLive)
+	_, _, err = e.f.CreateShow(ctx, organiser, createReq(rid(20)))
+	wantErr(t, err, ErrNotStartedLimit)
+	// Ended and cancelled shows do not count: each frees one slot.
+	e.setState(dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: ids[0]}, dbo4askstage.ShowStateEnded)
+	e.plan(rid(20))
+	e.setState(dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: ids[1]}, dbo4askstage.ShowStateCancelled)
+	e.plan(rid(21))
 	// Another Space's shows do not count.
 	e.clock.tick()
 	other := createReq(rid(30))

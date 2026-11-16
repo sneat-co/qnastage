@@ -1,0 +1,94 @@
+{
+  "voice": {
+    "id": "MFZUKuGQUsGJPQjTS4wC",
+    "name": "Jon - Warm & Grounded Storyteller",
+    "model": "eleven_v4",
+    "language": "en",
+    "settings": {
+      "speed": 1.1,
+      "stability": 0.55,
+      "similarityBoost": 0.8
+    }
+  },
+  "lines": [
+    {
+      "id": "hook",
+      "text": "Your audience has more to say.",
+      "speaker": "Narrator"
+    },
+    {
+      "id": "stage",
+      "text": "Turn your next stream into a live Ask Me Anything.",
+      "speaker": "Narrator"
+    },
+    {
+      "id": "link",
+      "text": "With AskStage, keep streaming on your channel. Share one link.",
+      "say": "With Ask Stage, keep streaming on your channel. Share one link.",
+      "speaker": "Narrator",
+      "gap": 0.25
+    },
+    {
+      "id": "vote",
+      "text": "They ask by video, or type. They vote for what they want to hear.",
+      "speaker": "Narrator",
+      "gap": 0.2
+    },
+    {
+      "id": "choose",
+      "text": "You choose the next question.",
+      "speaker": "Narrator"
+    },
+    {
+      "id": "request",
+      "text": "And when someone wants to join the conversation, you’re in control.",
+      "speaker": "Narrator",
+      "gap": 0.4
+    },
+    {
+      "id": "approve",
+      "text": "Approve their request. They join backstage. Bring them on air.",
+      "speaker": "Narrator",
+      "gap": 0.18
+    },
+    {
+      "id": "exchange",
+      "text": "One question becomes a real exchange.",
+      "speaker": "Narrator",
+      "only": "baseline"
+    },
+    {
+      "id": "audience",
+      "text": "What would you do differently?",
+      "speaker": "Caller",
+      "only": "audience",
+      "gap": 0.39
+    },
+    {
+      "id": "together",
+      "text": "Your channel. Your audience. A show together.",
+      "speaker": "Narrator",
+      "gap": 0.2
+    },
+    {
+      "id": "brand",
+      "text": "AskStage.tv",
+      "say": "Ask Stage dot TV.",
+      "speaker": "Narrator"
+    }
+  ],
+  "lead": 0.16,
+  "gap": 0.18,
+  "hold": 1.95,
+  "audienceVoice": {
+    "id": "kdmDKE6EkgrWrrykO9Qt",
+    "name": "Alexandra - Conversational and Natural",
+    "model": "eleven_v4",
+    "language": "en",
+    "settings": {
+      "speed": 1.0,
+      "stability": 0.47,
+      "similarityBoost": 0.8
+    }
+  }
+}

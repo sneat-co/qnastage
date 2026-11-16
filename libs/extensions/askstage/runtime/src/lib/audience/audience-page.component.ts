@@ -64,6 +64,7 @@ import {
 } from '../board/board-answers';
 import type { BoardRow } from '../board/board-sync';
 import { errorText, isTryAgain, tryAgainDelayMs } from '../api-errors';
+import { ASKSTAGE_SUPPORT_EMAIL, reportHref } from '../report/report-link';
 import { AudienceBoardService } from './audience-board.service';
 import { audienceSections, votable } from './audience-sections';
 import {
@@ -146,6 +147,11 @@ export class AudiencePageComponent implements OnDestroy {
   /** The show code, from the route (askstage.tv/{code}). */
   readonly code = input.required<string>();
 
+  /** D22: the mailto report link, or undefined while no inbox is configured. */
+  protected reportHref(questionID?: string): string | undefined {
+    return reportHref(this.supportEmail, this.code(), questionID);
+  }
+
   protected readonly board = inject(AudienceBoardService);
   private readonly source = inject(ASKSTAGE_AUDIENCE_SOURCE);
   private readonly router = inject(Router);
@@ -155,6 +161,7 @@ export class AudiencePageComponent implements OnDestroy {
   private readonly titleService = inject(Title);
   private readonly meta = inject(Meta);
   private readonly document = inject(DOCUMENT);
+  private readonly supportEmail = inject(ASKSTAGE_SUPPORT_EMAIL);
 
   protected readonly maxText = QUESTION_TEXT_MAX_CHARS;
   protected readonly maxName = DISPLAY_NAME_MAX_CHARS;

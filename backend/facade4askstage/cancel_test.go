@@ -38,8 +38,9 @@ func (e *env) publishedShow() *PlannedShow {
 // the list's v and removedAt (a removal: the owner's "A", no questions on
 // the Cancelled page); the note's v, removedAt, at, state and submissions
 // (current is cleared: TestCancelShow_ClearsTheQuestionOnAir); the entry cancelled
-// by the organiser with reason cancelled_before_live. The claim, sweepAt and
-// every other field are untouched, and the answer has no date.
+// by the organiser with reason cancelled_before_live; the show's sweepAt
+// cleared (Sheet 1d, C-5). The claim and every other field are untouched,
+// and the answer has no date.
 func TestCancelShow_TheWrites(t *testing.T) {
 	ctx := context.Background()
 	e := datingEnv(t)
@@ -57,8 +58,11 @@ func TestCancelShow_TheWrites(t *testing.T) {
 		t.Fatalf("answer = %+v, want %+v", p, want)
 	}
 	s := e.readShow()
-	beforeShow.State = "cancelled"
-	if jsonOf(t, s) != jsonOf(t, beforeShow) || s.SweepAt == nil || !s.SweepAt.Equal(friStart.Add(24*time.Hour)) {
+	if beforeShow.SweepAt == nil || !beforeShow.SweepAt.Equal(friStart.Add(24*time.Hour)) {
+		t.Fatalf("published sweepAt = %v", beforeShow.SweepAt)
+	}
+	beforeShow.State, beforeShow.SweepAt = "cancelled", nil
+	if jsonOf(t, s) != jsonOf(t, beforeShow) {
 		t.Fatalf("show:\n%+v\nwant\n%+v", s, beforeShow)
 	}
 	beforeControls.Submissions = "closed"
