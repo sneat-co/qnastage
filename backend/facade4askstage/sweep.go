@@ -25,6 +25,11 @@ const (
 	// (500 shows), continued with a cursor.
 	sweepPageSize = 100
 	sweepPagesMax = 5
+	// sweepRetryAfter is how far a skipped or failed show's sweepAt moves on
+	// (the VM's ruling on askstage#37): shows that never leave the due set by
+	// themselves cannot hold the first 500 places on every tick and starve
+	// the shows behind them.
+	sweepRetryAfter = time.Hour
 )
 
 // SweepSummary is what one tick did, for the host's cron log. Cancelled:
@@ -121,7 +126,8 @@ func (f *Facade) sweepRecord(ctx context.Context, rec record.Record, sum *SweepS
 // re-reads S and acts only if the state is still found, sweepAt is set and
 // not after the clock read inside the attempt, and the show is a free text
 // show (level text, no charge, no refund; a paid show is skipped, never
-// cancelled or ended). Then, by state: scheduled is cancelled through
+// cancelled or ended; its sweepAt moves an hour on, so it does not hold a
+// place in every tick's 500). Then, by state: scheduled is cancelled through
 // Cancel's write (cancelScheduled) with the calendar entry cancelled by the
 // system, reason no_start (without the calendar port the step fails, so a
 // show is never cancelled while its entry stays active); live is ended
@@ -129,7 +135,9 @@ func (f *Facade) sweepRecord(ctx context.Context, rec record.Record, sum *SweepS
 // limit; ended without a count runs the count after the transaction
 // (CountUsage, which clears sweepAt); any other state (records written
 // before slice 11) gets sweepAt cleared and nothing else. After a cancel or
-// an end this instance's vote copy forgets the show.
+// an end this instance's vote copy forgets the show. A show whose step
+// fails gets its sweepAt moved an hour on in a transaction of its own
+// (retryLater), and the failure is answered.
 func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found string) (sweepOutcome, error) {
 	var outcome sweepOutcome
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
@@ -144,7 +152,7 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 			return nil // changed since the query found it
 		case s.Charge != nil || s.Refund != nil || s.LevelKind() != dbo4askstage.LevelText:
 			outcome = sweepSkipped
-			return nil
+			return writeRetryAt(ctx, tx, show, now)
 		case s.State == dbo4askstage.ShowStateScheduled:
 			if f.showEntries == nil {
 				return ErrCalendarUnavailable
@@ -165,7 +173,7 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 		return write(ctx, tx, dal4askstage.NewShowKey(show), set(nil, dbo4askstage.FieldSweepAt))
 	})
 	if err != nil {
-		return sweepNothing, err
+		return sweepNothing, f.retryLater(ctx, show, found, err)
 	}
 	switch outcome {
 	case sweepCancelled, sweepEnded:
@@ -175,10 +183,37 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 			if errors.Is(err, ErrCountNotDue) {
 				return sweepNothing, nil
 			}
-			return sweepNothing, err
+			return sweepNothing, f.retryLater(ctx, show, found, err)
 		}
 	}
 	return outcome, nil
+}
+
+// retryLater moves a failed show's sweepAt an hour on, in its own
+// transaction, under the same guard as the step (the state still found,
+// sweepAt set and due on the attempt's clock), and answers the step's
+// failure; a failure of this write too is joined to it.
+func (f *Facade) retryLater(ctx context.Context, show dal4askstage.ShowRef, found string, failure error) error {
+	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		s, err := readShow(ctx, tx, show)
+		if err != nil {
+			return err
+		}
+		now := f.clock()
+		if s.State != found || s.SweepAt == nil || s.SweepAt.After(now) {
+			return nil
+		}
+		return writeRetryAt(ctx, tx, show, now)
+	})
+	if err != nil {
+		return errors.Join(failure, fmt.Errorf("moving sweepAt on: %w", err))
+	}
+	return failure
+}
+
+// writeRetryAt sets the show's sweepAt to now + 1 hour: its only write.
+func writeRetryAt(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, now time.Time) error {
+	return write(ctx, tx, dal4askstage.NewShowKey(show), set(now.Add(sweepRetryAfter), dbo4askstage.FieldSweepAt))
 }
 
 // sweepPage is one page of the due-show query; a field so the tests can page

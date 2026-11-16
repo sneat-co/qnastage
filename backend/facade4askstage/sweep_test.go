@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,6 +49,18 @@ func (e *env) showAt(key *record.Key, state string, sweepAt *time.Time) {
 }
 
 func at(t time.Time) *time.Time { return &t }
+
+// retried reports whether the only change since before (e.state()) is
+// testShow's sweepAt, moved from was to an hour past the clock (retryLater,
+// writeRetryAt). It puts was back to compare the rest.
+func (e *env) retried(before string, was time.Time) bool {
+	e.t.Helper()
+	if s := e.readShow(); s.SweepAt == nil || !s.SweepAt.Equal(e.clock.now().Add(sweepRetryAfter)) {
+		return false
+	}
+	e.update(dal4askstage.NewShowKey(testShow), update.ByFieldName(dbo4askstage.FieldSweepAt, was))
+	return e.state() == before
+}
 
 // The query of the approved index (kind + sweepAt on the collection group
 // shows) on the in-memory adapter the unit tests use: it returns only shows
@@ -196,8 +209,12 @@ func TestSweep_NoStartCancels(t *testing.T) {
 	}
 	e.clock.t = friStart.Add(24 * time.Hour)
 	calls := len(e.calendar.log())
+	e.f.votes.shows[testShow] = &voteEntry{state: &voteState{}, usedAt: e.clock.now()}
 	if sum := e.sweep(); sum != (SweepSummary{Cancelled: 1}) {
 		t.Fatalf("summary = %+v", sum)
+	}
+	if _, ok := e.f.votes.shows[testShow]; ok {
+		t.Fatal("the vote copy kept the cancelled show")
 	}
 	if s := e.readShow(); s.State != dbo4askstage.ShowStateCancelled || s.SweepAt != nil {
 		t.Fatalf("show = %+v", s)
@@ -243,16 +260,16 @@ func TestSweep_NoStartWithoutAnActiveEntry(t *testing.T) {
 }
 
 // Without the calendar port the no-start step fails: a show is never
-// cancelled while its entry stays active. The failure is counted and the run
-// goes on.
+// cancelled while its entry stays active. The failure is counted, the run
+// goes on, and the show's sweepAt moves an hour on.
 func TestSweep_NoStartWithoutTheCalendarFails(t *testing.T) {
 	e := datingEnv(t)
 	e.publishedShow()
 	e.clock.t = friStart.Add(24 * time.Hour)
 	before := e.state()
 	sum, err := newFacade(e.db, Options{Now: e.clock.now}).SweepShows(context.Background(), e.clock.now())
-	if err != nil || sum != (SweepSummary{Failed: 1}) || e.state() != before {
-		t.Fatalf("summary = %+v, %v; state changed %v", sum, err, e.state() != before)
+	if err != nil || sum != (SweepSummary{Failed: 1}) || !e.retried(before, e.clock.now()) {
+		t.Fatalf("summary = %+v, %v; sweepAt %v", sum, err, e.readShow().SweepAt)
 	}
 }
 
@@ -332,8 +349,8 @@ func TestSweep_Guards(t *testing.T) {
 			e.update(dal4askstage.NewShowKey(testShow), paid)
 			e.clock.t = due
 			before := e.state()
-			if sum := e.sweep(); sum != (SweepSummary{Skipped: 1}) || e.state() != before {
-				t.Fatalf("summary = %+v", sum)
+			if sum := e.sweep(); sum != (SweepSummary{Skipped: 1}) || !e.retried(before, due) {
+				t.Fatalf("summary = %+v, sweepAt %v", sum, e.readShow().SweepAt)
 			}
 		})
 	}
@@ -397,14 +414,16 @@ func TestSweep_TheCountRule(t *testing.T) {
 	if err := e.f.Shutdown(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if sum := e.sweep(); sum != (SweepSummary{Failed: 1}) {
-		t.Fatalf("after Shutdown: %+v", sum)
+	before := e.state()
+	if sum := e.sweep(); sum != (SweepSummary{Failed: 1}) || !e.retried(before, e.clock.now().Add(-countWait)) {
+		t.Fatalf("after Shutdown: %+v, sweepAt %v", sum, e.readShow().SweepAt)
 	}
 }
 
 // A fault at any storage operation of a show's transaction is that show's
-// failure, logged and counted; nothing is left half written, and the run
-// goes on to the next show.
+// failure, logged and counted; nothing is left half written (only the
+// show's sweepAt moves an hour on, in its own transaction), and the run goes
+// on to the next show.
 func TestSweep_EveryStorageFaultIsAFailedShow(t *testing.T) {
 	for name, setup := range map[string]func(e *env){
 		"no start": func(e *env) { e.clock.t = friStart.Add(24 * time.Hour) },
@@ -421,7 +440,7 @@ func TestSweep_EveryStorageFaultIsAFailedShow(t *testing.T) {
 				e := datingEnv(t)
 				e.publishedShow()
 				setup(e)
-				before := e.state()
+				before, was := e.state(), *e.readShow().SweepAt
 				db := &faultyDB{inner: e.db, failAt: n}
 				sum, err := e.facade(db).SweepShows(context.Background(), e.clock.now())
 				if err != nil {
@@ -433,8 +452,8 @@ func TestSweep_EveryStorageFaultIsAFailedShow(t *testing.T) {
 					}
 					return
 				}
-				if sum != (SweepSummary{Failed: 1}) || e.state() != before {
-					t.Fatalf("fault at %d: %+v, state changed %v", n, sum, e.state() != before)
+				if sum != (SweepSummary{Failed: 1}) || !e.retried(before, was) {
+					t.Fatalf("fault at %d: %+v, sweepAt %v", n, sum, e.readShow().SweepAt)
 				}
 			}
 		})
@@ -569,5 +588,181 @@ func TestDueShowsQuery(t *testing.T) {
 	}
 	if reflect.TypeOf(q.IntoRecord().Data()) != reflect.TypeOf(new(dbo4askstage.ShowDbo)) {
 		t.Fatal("into")
+	}
+}
+
+// cursorQuery is the due query on the in-memory database with Firestore's
+// cursor meaning: each page reads the due shows as they are now, ordered by
+// sweepAt and then the document, and continues strictly after the last
+// position returned (the in-memory adapter cannot continue a field-ordered
+// query itself).
+func cursorQuery(db dal.DB) func(context.Context, time.Time, dal.Cursor) ([]record.Record, dal.Cursor, error) {
+	position := func(rec record.Record) string {
+		return fmt.Sprintf("%020d|%s", rec.Data().(*dbo4askstage.ShowDbo).SweepAt.UnixNano(), rec.Key())
+	}
+	return func(ctx context.Context, now time.Time, after dal.Cursor) ([]record.Record, dal.Cursor, error) {
+		var all []record.Record
+		err := db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
+			all, err = dal.ExecuteQueryAndReadAllToRecords(ctx, DueShowsQuery(now, 1_000_000, ""), tx)
+			return err
+		})
+		var page []record.Record
+		for _, rec := range all {
+			if position(rec) > string(after) && len(page) < sweepPageSize {
+				page = append(page, rec)
+			}
+		}
+		var next dal.Cursor
+		if len(page) == sweepPageSize {
+			next = dal.Cursor(position(page[len(page)-1]))
+		}
+		return page, next, err
+	}
+}
+
+// More than 500 due shows that never leave the due set by themselves (paid
+// shows, which the job skips, and shows whose step fails: here their
+// controls are missing) are due before a free show. Each skipped or failed
+// show's sweepAt moves one hour on, so the free show is still swept within
+// two runs at the same time (the VM's ruling on askstage#37, DeepSeek's
+// major), and the next runs find nothing more due.
+func TestSweep_ShowsThatNeverLeaveCannotStarveTheRest(t *testing.T) {
+	e := datingEnv(t)
+	e.publishedShow()
+	due := friStart.Add(24 * time.Hour)
+	earlier := due.Add(-time.Hour)
+	stuck := func(i int) dal4askstage.ShowRef {
+		return dal4askstage.ShowRef{SpaceID: "space2", ShowID: fmt.Sprintf("stuck%03d", i)}
+	}
+	for i := range 550 {
+		s := &dbo4askstage.ShowDbo{Kind: dbo4askstage.ShowKind, State: dbo4askstage.ShowStateScheduled, SweepAt: at(earlier)}
+		if i%2 == 0 {
+			s.Level = &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo} // paid: skipped
+		} // else free, with no controls: its step fails
+		e.setRecord(dal4askstage.NewShowKey(stuck(i)), s)
+	}
+	e.clock.t = due
+	e.f.sweepQuery = cursorQuery(e.db)
+	var runs []SweepSummary
+	for len(runs) < 2 && e.readShow().State != dbo4askstage.ShowStateCancelled {
+		runs = append(runs, e.sweep())
+	}
+	if e.readShow().State != dbo4askstage.ShowStateCancelled {
+		t.Fatalf("the free show was not swept in %d runs: %+v", len(runs), runs)
+	}
+	if runs[0] != (SweepSummary{Skipped: 250, Failed: 250}) || runs[1] != (SweepSummary{Cancelled: 1, Skipped: 25, Failed: 25}) {
+		t.Fatalf("runs = %+v", runs)
+	}
+	for _, i := range []int{0, 1, 548, 549} {
+		if s := readRecord[dbo4askstage.ShowDbo](t, e.db, dal4askstage.NewShowKey(stuck(i))); s.SweepAt == nil || !s.SweepAt.Equal(due.Add(time.Hour)) ||
+			s.State != dbo4askstage.ShowStateScheduled {
+			t.Fatalf("stuck %d: state %s sweepAt %v", i, s.State, s.SweepAt)
+		}
+	}
+	if sum := e.sweep(); sum != (SweepSummary{}) {
+		t.Fatalf("a third run at the same time: %+v", sum)
+	}
+}
+
+// retryLater answers the step's failure. It moves nothing when the show
+// changed since it was found, and a failure of its own write is joined to
+// the step's.
+func TestRetryLater(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	e.publishedShow()
+	e.clock.t = friStart.Add(24 * time.Hour)
+	before := e.state()
+	if err := e.f.retryLater(ctx, testShow, dbo4askstage.ShowStateLive, errFault); err != errFault || e.state() != before {
+		t.Fatalf("changed since found: %v, state changed %v", err, e.state() != before)
+	}
+	e.clock.t = friStart
+	if err := e.f.retryLater(ctx, testShow, dbo4askstage.ShowStateScheduled, errFault); err != errFault || e.state() != before {
+		t.Fatalf("not due: %v", err)
+	}
+	stepErr := errors.New("the step")
+	err := e.facade(&faultyDB{inner: e.db, failAt: 1}).retryLater(ctx, testShow, dbo4askstage.ShowStateScheduled, stepErr)
+	if !errors.Is(err, stepErr) || !errors.Is(err, errFault) || e.state() != before {
+		t.Fatalf("its own failure: %v", err)
+	}
+}
+
+// A transaction attempt that loses to another step is run again from the
+// start: the outcome of the lost attempt is not kept (StartShow won between
+// the attempts here, so the retry finds the show live, not the scheduled
+// show it was found as, and does nothing: no cancel counted, the vote copy
+// kept), and the retry reads the clock again (an End's stamp at, endedAt and
+// sweepAt are the retry's time).
+func TestSweep_ARetriedAttemptStartsAfresh(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	e.publishedShow()
+	e.clock.t = friStart.Add(24 * time.Hour)
+	d := &retryOnceDB{inner: e.db, armed: true, between: func() {
+		e.update(dal4askstage.NewShowKey(testShow), update.ByFieldName(dbo4askstage.FieldState, dbo4askstage.ShowStateLive))
+	}}
+	f := e.facade(d)
+	f.votes.shows[testShow] = &voteEntry{state: &voteState{}, usedAt: e.clock.now()}
+	if sum, err := f.SweepShows(ctx, e.clock.now()); err != nil || sum != (SweepSummary{}) {
+		t.Fatalf("summary = %+v, %v", sum, err)
+	}
+	if _, ok := f.votes.shows[testShow]; !ok || e.readShow().State != dbo4askstage.ShowStateLive {
+		t.Fatal("the lost attempt's cancel was kept")
+	}
+
+	e = datingEnv(t)
+	e.liveShow()
+	e.clock.t = friStart.Add(6 * time.Hour)
+	d = &retryOnceDB{inner: e.db, armed: true, between: func() { e.clock.t = e.clock.t.Add(time.Second) }}
+	if sum, err := e.facade(d).SweepShows(ctx, friStart.Add(6*time.Hour)); err != nil || sum != (SweepSummary{Ended: 1}) {
+		t.Fatalf("summary = %+v, %v", sum, err)
+	}
+	retry := e.clock.now()
+	if s, b := e.readShow(), e.stamp(); !s.EndedAt.Equal(retry) || !s.SweepAt.Equal(retry.Add(countWait)) || !b.At.Equal(retry) {
+		t.Fatalf("endedAt %v sweepAt %v stamp at %v, want the retry's %v", s.EndedAt, s.SweepAt, b.At, retry)
+	}
+}
+
+// Two sweeps at once, and a sweep at once with the host's End, held
+// together after both read the show: the show is ended once (one bump),
+// and the sweeps count it once between them.
+func TestSweep_ForgottenEndRaces(t *testing.T) {
+	for name, other := range map[string]func(f *Facade) (int, error){
+		"a second sweep": func(f *Facade) (int, error) {
+			sum, err := f.SweepShows(context.Background(), friStart.Add(6*time.Hour))
+			return sum.Ended, err
+		},
+		"the host's End": func(f *Facade) (int, error) {
+			_, err := f.EndShow(context.Background(), organiser, testShow)
+			return 0, err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := datingEnv(t)
+			e.liveShow()
+			e.clock.t = friStart.Add(6 * time.Hour)
+			v := e.open().V
+			d := newMeetingDB(e.db, dal4askstage.NewShowKey(testShow))
+			fs := e.raceFacades(d)
+			var sum SweepSummary
+			var ended int
+			var errs [2]error
+			var wg sync.WaitGroup
+			wg.Go(func() { sum, errs[0] = fs[0].SweepShows(context.Background(), e.clock.now()) })
+			wg.Go(func() { ended, errs[1] = other(fs[1]) })
+			wg.Wait()
+			if errs[0] != nil || errs[1] != nil || sum.Failed != 0 || sum.Ended+ended > 1 {
+				t.Fatalf("summary %+v, other ended %d, %v", sum, ended, errs)
+			}
+			if name == "a second sweep" && sum.Ended+ended != 1 {
+				t.Fatalf("ended %d times", sum.Ended+ended)
+			}
+			if e.readShow().State != dbo4askstage.ShowStateEnded || e.open().V != v+1 {
+				t.Fatalf("state %s, open v %d -> %d", e.readShow().State, v, e.open().V)
+			}
+			if n := d.attempts.Load(); n < 3 || d.timedOut.Load() {
+				t.Fatalf("attempts = %d, timed out %v: the two did not compete", n, d.timedOut.Load())
+			}
+		})
 	}
 }

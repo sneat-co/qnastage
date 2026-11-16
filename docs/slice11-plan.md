@@ -45,6 +45,11 @@ Each value is set in the write to S the step already makes.
   state → `sweepAt` cleared.
 - **Failures.** A show whose step fails is logged and counted in `failed`; the run goes on. The
   sweep answers an error only when the query fails.
+- **No starvation** (the VM's ruling on askstage#37): a skipped show (paid) gets its `sweepAt`
+  moved one hour on in its guard transaction (its only write), and a failed show in a small
+  transaction of its own (`retryLater`, under the same guard). So shows that never leave the due set
+  by themselves cannot hold the first 500 places on every tick. A key of another shape is not
+  AskStage's record and is not written.
 - **Summary:** `cancelled`, `ended`, `counted`, `cleared`, `skipped`, `failed`.
 
 `askstageext.SweepShows(ctx, now) (any, error)` has the shape of the host's cron sweep, for the host
@@ -65,9 +70,11 @@ push to main), so it lands only when the deployment is approved; the sweep is re
   count; every guard; legacy states; a fault at every storage operation is one failed show and
   nothing half written; paging, the 5-page cap, bad keys and the deadline (the in-memory adapter
   cannot continue a field-ordered query, so paging is tested through a query seam there and on the
-  driver in the emulator).
+  driver in the emulator); more than 500 paid and failing due shows ahead of a free show, which is
+  still swept by the second run; a retried attempt starts afresh (outcome and clock); two sweeps,
+  and a sweep with the host's End, at once.
 - Existing tests now prove `sweepAt`: End sets end + 60 s, the count and Cancel clear it.
 - Emulator (`emulatortest`): `TestDueShowsQuery_NeverReturnsNullSweepAt` (a plan, a cancelled show and a
   counted show are never returned, on the emulator and in memory) and
-  `TestSweepShows_PagesPastSkippedShows` (101 paid shows due at the same instant fill the first page;
-  the free show after them is reached through Firestore's cursor and cancelled).
+  `TestSweepShows_PagesPastSkippedShows` (501 paid shows due at the same instant fill all 5 pages of
+  the first run through Firestore's cursor; the second run reaches the free show and cancels it).

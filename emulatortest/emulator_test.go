@@ -896,10 +896,12 @@ func TestDueShowsQuery_NeverReturnsNullSweepAt(t *testing.T) {
 	}
 }
 
-// The sweep pages with Firestore's cursor: 101 paid shows due at the same
-// instant (skipped, never written) fill the first page and more; the free
-// show due after them is still reached on the second page and cancelled by
-// the no-start rule, its entry cancelled with reason no_start.
+// The sweep pages with Firestore's cursor, and shows that never leave the due
+// set cannot starve the rest: 501 paid shows due at the same instant
+// (skipped) fill all 5 pages of the first run, and each skipped show's
+// sweepAt moves an hour on; the second run at the same time reaches the
+// free show due after them and cancels it by the no-start rule, its entry
+// cancelled with reason no_start.
 func TestSweepShows_PagesPastSkippedShows(t *testing.T) {
 	ctx := context.Background()
 	db := emulatorDB(t)
@@ -908,29 +910,39 @@ func TestSweepShows_PagesPastSkippedShows(t *testing.T) {
 	c.tick()
 	sh, s := publish(t, ctx, f, db, "rq-emulator-sweep-paged", friday)
 	paidDue := s.SweepAt.Add(-time.Hour)
-	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		for i := range 101 {
-			paid := dal4askstage.ShowRef{SpaceID: "space3", ShowID: fmt.Sprintf("paid%03d", i)}
-			if err := tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(paid), &dbo4askstage.ShowDbo{
-				Kind: dbo4askstage.ShowKind, State: dbo4askstage.ShowStateScheduled, SweepAt: &paidDue,
-				Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}})); err != nil {
-				return err
+	paid := func(i int) dal4askstage.ShowRef {
+		return dal4askstage.ShowRef{SpaceID: "space3", ShowID: fmt.Sprintf("paid%03d", i)}
+	}
+	for from := 0; from < 501; from += 250 { // a transaction writes at most 500 records
+		if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			for i := from; i < min(from+250, 501); i++ {
+				if err := tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(paid(i)), &dbo4askstage.ShowDbo{
+					Kind: dbo4askstage.ShowKind, State: dbo4askstage.ShowStateScheduled, SweepAt: &paidDue,
+					Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}})); err != nil {
+					return err
+				}
 			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
 		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
 	}
 	c.t = *s.SweepAt
-	sum, err := f.SweepShows(ctx, c.t)
-	if err != nil || sum != (facade4askstage.SweepSummary{Cancelled: 1, Skipped: 101}) {
-		t.Fatalf("SweepShows = %+v, %v", sum, err)
+	first, err := f.SweepShows(ctx, c.t)
+	if err != nil || first != (facade4askstage.SweepSummary{Skipped: 500}) {
+		t.Fatalf("first run = %+v, %v", first, err)
+	}
+	second, err := f.SweepShows(ctx, c.t)
+	if err != nil || second != (facade4askstage.SweepSummary{Cancelled: 1, Skipped: 1}) {
+		t.Fatalf("second run = %+v, %v", second, err)
 	}
 	got := read[dbo4askstage.ShowDbo](t, db, dal4askstage.NewShowKey(sh))
 	if got.State != dbo4askstage.ShowStateCancelled || got.SweepAt != nil || read[showEntry](t, db, entryKey(sh)).Canceled != facade4askstage.CancelReasonNoStart {
 		t.Fatalf("show %+v", got)
 	}
-	if paid := read[dbo4askstage.ShowDbo](t, db, dal4askstage.NewShowKey(dal4askstage.ShowRef{SpaceID: "space3", ShowID: "paid100"})); paid.SweepAt == nil || paid.State != dbo4askstage.ShowStateScheduled {
-		t.Fatalf("a paid show was written: %+v", paid)
+	for _, i := range []int{0, 499, 500} {
+		if p := read[dbo4askstage.ShowDbo](t, db, dal4askstage.NewShowKey(paid(i))); p.SweepAt == nil || !p.SweepAt.Equal(c.t.Add(time.Hour)) || p.State != dbo4askstage.ShowStateScheduled {
+			t.Fatalf("paid %d: %+v", i, p)
+		}
 	}
 }

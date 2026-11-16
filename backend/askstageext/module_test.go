@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/sneat-co/askstage/backend/api4askstage"
+	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 
 	"github.com/sneat-co/askstage/backend/const4askstage"
@@ -70,18 +72,29 @@ func TestOptions(t *testing.T) {
 	Extension(WithParticipantRoles(ports{}))
 }
 
-// SweepShows, the host's cron sweep, runs on the last Extension's facade;
-// before Extension there is nothing to sweep.
+// SweepShows, the host's cron sweep, runs on the last Extension's facade
+// over the host's database, with the tick's now; before Extension there is
+// nothing to sweep.
 func TestSweepShows(t *testing.T) {
 	current.Store(nil)
 	if _, err := SweepShows(context.Background(), time.Now()); !errors.Is(err, errNoExtension) {
 		t.Fatalf("before Extension: %v", err)
 	}
-	api := api4askstage.New(func(context.Context) (dal.DB, error) { return sneatcoretesting.NewMemoryDB(), nil }, facade4askstage.Options{})
-	current.Store(api)
+	db := sneatcoretesting.NewMemoryDB()
+	due := time.Now().Add(-time.Hour).UTC()
+	key := dal4askstage.NewShowKey(dal4askstage.ShowRef{SpaceID: "space1", ShowID: "sh_due"})
+	if err := db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(key, &dbo4askstage.ShowDbo{Kind: dbo4askstage.ShowKind, State: dbo4askstage.ShowStateCancelled, SweepAt: &due}))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	Extension()
 	defer current.Store(nil)
-	sum, err := SweepShows(context.Background(), time.Now())
-	if err != nil || sum != (facade4askstage.SweepSummary{}) {
-		t.Fatalf("SweepShows = %+v, %v", sum, err)
+	ctx := facade.WithSneatDB(context.Background(), db)
+	if sum, err := SweepShows(ctx, due.Add(-time.Second)); err != nil || sum != (facade4askstage.SweepSummary{}) {
+		t.Fatalf("before due = %+v, %v", sum, err)
+	}
+	if sum, err := SweepShows(ctx, due); err != nil || sum != (facade4askstage.SweepSummary{Cleared: 1}) {
+		t.Fatalf("at due = %+v, %v", sum, err)
 	}
 }
