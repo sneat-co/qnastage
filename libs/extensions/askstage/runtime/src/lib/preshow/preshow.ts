@@ -1,18 +1,5 @@
 // Pure pieces of the pre-show page: the countdown, the start time in the
-// visitor's time zone, the calendar file, the public subscriber-count rule
-// and the question draft that survives the sign-in round trip.
-
-/** The public page shows the count only at 10 or more, unless the host hides it (owner, 06:18Z). */
-export const PUBLIC_SUBSCRIBER_MIN = 10;
-
-export function publicSubscriberCount(
-  count: number | undefined,
-  hidden: boolean,
-): number | undefined {
-  return !hidden && count !== undefined && count >= PUBLIC_SUBSCRIBER_MIN
-    ? count
-    : undefined;
-}
+// visitor's time zone, the calendar file and the question draft that survives the sign-in round trip.
 
 export interface Countdown {
   readonly days: number;
@@ -164,15 +151,10 @@ export interface QuestionDraft {
   readonly pressedSend?: boolean;
 }
 
-/** A signed-out Subscribe tap, continued after sign-in. */
-export interface SubscribeIntent {
-  readonly requestID: string;
-}
-
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> &
   Partial<Pick<Storage, 'key' | 'length'>>;
 
-const KEY_PREFIXES = ['askstage.draft.', 'askstage.subscribe.'];
+const KEY_PREFIXES = ['askstage.draft.'];
 
 function storage(): Store | undefined {
   try {
@@ -187,7 +169,7 @@ export class TabDraftStore {
 
   constructor(private readonly store: Store | undefined = storage()) {}
 
-  private key(kind: 'draft' | 'subscribe', code: string): string {
+  private key(kind: 'draft', code: string): string {
     return `askstage.${kind}.${code}`;
   }
 
@@ -232,7 +214,7 @@ export class TabDraftStore {
   }
 
   /**
-   * Forgets every draft and Subscribe tap of every show in this tab: on a
+   * Forgets every draft of every show in this tab: on a
    * sign-out or a switch of account (#12 review 1), so nothing passes to the
    * next viewer.
    */
@@ -271,15 +253,5 @@ export class TabDraftStore {
       this.key('draft', code),
       d && (d.text || d.name || d.requestID) ? d : undefined,
     );
-  }
-
-  subscribeIntent(code: string): SubscribeIntent | undefined {
-    const s = this.read<SubscribeIntent>(this.key('subscribe', code));
-    return s && typeof s.requestID === 'string' ? s : undefined;
-  }
-
-  /** Returns false when the tap could not be kept for a sign-in round trip. */
-  saveSubscribeIntent(code: string, s: SubscribeIntent | undefined): boolean {
-    return this.write(this.key('subscribe', code), s);
   }
 }
