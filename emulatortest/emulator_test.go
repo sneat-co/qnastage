@@ -862,17 +862,17 @@ func nullSweepAt(t *testing.T, db dal.DB) (atDeadline, before []string) {
 	c := start()
 	f := newFacade(db, c, seededReader())
 	c.tick()
-	if _, _, err := f.CreateShow(ctx, organiser, createReq("rq-null-plan")); err != nil {
+	if _, _, err := f.CreateShow(ctx, organiser, createReq("rq-emulator-null-plan")); err != nil {
 		t.Fatal(err)
 	}
 	c.tick()
-	cancelled, _ := publish(t, ctx, f, db, "rq-null-cancelled", friday)
+	cancelled, _ := publish(t, ctx, f, db, "rq-emulator-null-cancelled", friday)
 	c.tick()
 	if _, err := f.CancelShow(ctx, organiser, facade4askstage.ShowRequest{SpaceID: cancelled.SpaceID, ShowID: cancelled.ShowID}); err != nil {
 		t.Fatal(err)
 	}
 	c.tick()
-	_, s := publish(t, ctx, f, db, "rq-null-due", friday)
+	_, s := publish(t, ctx, f, db, "rq-emulator-null-due", friday)
 	counted := dal4askstage.ShowRef{SpaceID: "space2", ShowID: "counted"}
 	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(counted),
@@ -887,7 +887,7 @@ func nullSweepAt(t *testing.T, db dal.DB) (atDeadline, before []string) {
 // askstageShow and sweepAt <= now never returns a show whose sweepAt is null
 // (a plan, a cancelled show, a counted show), on the emulator as in memory.
 func TestDueShowsQuery_NeverReturnsNullSweepAt(t *testing.T) {
-	due := dal4askstage.NewShowKey(showOf("rq-null-due")).String()
+	due := dal4askstage.NewShowKey(showOf("rq-emulator-null-due")).String()
 	for name, db := range map[string]dal.DB{"emulator": emulatorDB(t), "memory": memoryDB()} {
 		atDeadline, before := nullSweepAt(t, db)
 		if len(atDeadline) != 1 || atDeadline[0] != due || len(before) != 0 {
@@ -906,7 +906,7 @@ func TestSweepShows_PagesPastSkippedShows(t *testing.T) {
 	c := start()
 	f := newFacade(db, c, seededReader())
 	c.tick()
-	sh, s := publish(t, ctx, f, db, "rq-sweep-paged", friday)
+	sh, s := publish(t, ctx, f, db, "rq-emulator-sweep-paged", friday)
 	paidDue := s.SweepAt.Add(-time.Hour)
 	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		for i := range 101 {
