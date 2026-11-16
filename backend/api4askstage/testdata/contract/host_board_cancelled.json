@@ -11,6 +11,9 @@
     "header": {
       "title": "AMA: home studios",
       "description": "We talk about home studios.",
+      "languages": [
+        "en"
+      ],
       "code": "rc8zf4"
     },
     "role": "host",

@@ -16,6 +16,9 @@
       "level": {
         "kind": "text"
       },
+      "languages": [
+        "en"
+      ],
       "createdBy": "uid-owner-t1",
       "createdAt": "2026-11-20T18:00:01.1Z",
       "start": "2026-11-21T18:00:00Z",

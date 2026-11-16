@@ -3,6 +3,7 @@ package facade4askstage
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -74,8 +75,8 @@ func TestCreateShow_APlanAndItsCodeOnly(t *testing.T) {
 		t.Fatalf("CreateShow: %v, %v", err, created)
 	}
 	want := PlannedShow{ID: testShow.ShowID, SpaceID: testShow.SpaceID, State: "planning", Code: p.Code,
-		Title: "Studio Q&A", Description: "We talk about home studios.", Level: ShowLevel{Kind: "text"}, CreatedBy: organiser.UserID, CreatedAt: e.clock.now()}
-	if *p != want || !validCode(p.Code) {
+		Title: "Studio Q&A", Description: "We talk about home studios.", Level: ShowLevel{Kind: "text"}, Languages: []string{"en"}, CreatedBy: organiser.UserID, CreatedAt: e.clock.now()}
+	if !reflect.DeepEqual(*p, want) || !validCode(p.Code) {
 		t.Fatalf("planned = %+v", p)
 	}
 	s := readRecord[dbo4askstage.ShowDbo](t, e.db, dal4askstage.NewShowKey(testShow))
@@ -135,7 +136,7 @@ func TestCreateShow_ARepeatReturnsTheFirstShowAndWritesNothing(t *testing.T) {
 	other := createReq(testRequestID)
 	other.Title, other.Counters, other.Level = "Another title", new(200), new("video")
 	again, created, err := e.f.CreateShow(ctx, organiser, other)
-	if err != nil || created || *again != *first {
+	if err != nil || created || !reflect.DeepEqual(again, first) {
 		t.Fatalf("repeat = %+v, %v, created %v", again, err, created)
 	}
 	if after := e.snapshot(); fmt.Sprint(after) != fmt.Sprint(before) {
@@ -146,7 +147,7 @@ func TestCreateShow_ARepeatReturnsTheFirstShowAndWritesNothing(t *testing.T) {
 	refusable := createReq(testRequestID)
 	refusable.Title, refusable.Description, refusable.Counters, refusable.CallerSeconds, refusable.Visibility, refusable.Level = "", strings.Repeat("x", 5001), new(5), 0, "public", new("audio")
 	again, created, err = e.f.CreateShow(ctx, organiser, refusable)
-	if err != nil || created || *again != *first {
+	if err != nil || created || !reflect.DeepEqual(again, first) {
 		t.Fatalf("repeat with refusable content = %+v, %v, created %v", again, err, created)
 	}
 	if after := e.snapshot(); fmt.Sprint(after) != fmt.Sprint(before) {

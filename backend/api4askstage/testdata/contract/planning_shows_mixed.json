@@ -17,6 +17,9 @@
         "level": {
           "kind": "text"
         },
+        "languages": [
+          "en"
+        ],
         "createdBy": "uid-owner-t1",
         "createdAt": "2026-11-20T18:00:13.2Z",
         "start": "2026-11-21T18:00:00Z",
@@ -32,6 +35,9 @@
         "level": {
           "kind": "text"
         },
+        "languages": [
+          "en"
+        ],
         "createdBy": "uid-owner-t1",
         "createdAt": "2026-11-20T18:00:12.1Z"
       },
@@ -45,6 +51,9 @@
         "level": {
           "kind": "text"
         },
+        "languages": [
+          "en"
+        ],
         "createdBy": "uid-owner-t1",
         "createdAt": "2026-11-20T18:00:08.8Z",
         "publishedAt": "2026-11-20T18:00:11Z",
@@ -61,6 +70,9 @@
         "level": {
           "kind": "text"
         },
+        "languages": [
+          "en"
+        ],
         "createdBy": "uid-owner-t1",
         "createdAt": "2026-11-20T18:00:00Z",
         "publishedAt": "2026-11-20T18:00:00Z",

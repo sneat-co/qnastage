@@ -35,7 +35,10 @@ type PlannedShow struct {
 	Title       string            `json:"title"`
 	Description string            `json:"description"`
 	// Level is the show's level (Sheet 1c, P1).
-	Level     ShowLevel `json:"level"`
+	Level ShowLevel `json:"level"`
+	// Languages are the show's languages, the primary first; never null,
+	// empty for a show stored before languages existed ("not set").
+	Languages []string  `json:"languages"`
 	CreatedBy string    `json:"createdBy"`
 	CreatedAt time.Time `json:"createdAt"`
 	// PublishedAt is set once the show is published (P2), left out before.
@@ -53,7 +56,7 @@ type ShowLevel struct {
 
 func plannedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) *PlannedShow {
 	return &PlannedShow{ID: show.ShowID, SpaceID: show.SpaceID, State: s.State, Code: s.Code,
-		Title: s.Title, Description: s.Description, Level: ShowLevel{Kind: s.LevelKind()},
+		Title: s.Title, Description: s.Description, Level: ShowLevel{Kind: s.LevelKind()}, Languages: s.LanguagesOrNone(),
 		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, PublishedAt: s.PublishedAt}
 }
 
@@ -134,9 +137,26 @@ type EditShowRequest struct {
 	Description *string
 	// Level is text or video (Sheet 1c, P1: changed freely while planning).
 	Level *string
+	// Languages replace the plan's whole list when given (non-nil), by
+	// CreateShowRequest's rules; EditShow normalises them first.
+	Languages []string
 }
 
-// EditShow changes a planning show's title, agenda and/or level kind (R4;
+// Validate checks the fields an edit gives: the title, the agenda, the level
+// kind and the languages (every rule, as on create).
+func (r EditShowRequest) Validate() error {
+	if err := checkPlanText(r.Title, r.Description); err != nil {
+		return err
+	}
+	if r.Languages != nil {
+		if err := checkLanguages(r.Languages); err != nil {
+			return err
+		}
+	}
+	return checkLevel(r.Level)
+}
+
+// EditShow changes a planning show's title, agenda, level kind and/or languages (R4;
 // Sheet 1c, A). One transaction reads the show (1 read), checks it is in
 // planning, and writes the fields that changed (1 write, none when nothing
 // changed). The level is fixed at Publish: a published show is not a plan,
@@ -148,10 +168,8 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 	if err != nil {
 		return nil, err
 	}
-	if err := checkPlanText(req.Title, req.Description); err != nil {
-		return nil, err
-	}
-	if err := checkLevel(req.Level); err != nil {
+	req.Languages = dbo4askstage.NormalizeShowLanguages(req.Languages)
+	if err := req.Validate(); err != nil {
 		return nil, err
 	}
 	var s *dbo4askstage.ShowDbo
@@ -177,6 +195,10 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 			s.Level = &dbo4askstage.ShowLevel{Kind: *req.Level}
 			updates = append(updates, set(s.Level.Kind, dbo4askstage.FieldLevel, dbo4askstage.FieldKind))
 		}
+		if req.Languages != nil && !slices.Equal(req.Languages, s.Languages) {
+			s.Languages = req.Languages
+			updates = append(updates, set(s.Languages, dbo4askstage.FieldLanguages))
+		}
 		if len(updates) == 0 {
 			return nil
 		}
@@ -185,12 +207,24 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 				return err
 			}
 		}
-		return write(ctx, tx, dal4askstage.NewShowKey(show), updates...)
+		return writeShow(ctx, tx, show, s, updates...)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return plannedShow(show, s), nil
+}
+
+// writeShow writes a show's changed fields after the edited record's
+// Validate. A show stored before languages existed has none (nil) and is
+// edited without them until an edit sets them (no migration).
+func writeShow(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, updates ...update.Update) error {
+	if s.Languages != nil {
+		if err := s.Validate(); err != nil {
+			return errors.Join(ErrBadRequest, err)
+		}
+	}
+	return write(ctx, tx, dal4askstage.NewShowKey(show), updates...)
 }
 
 // DeleteShow deletes a planning show (R4, F7). One transaction reads the show
@@ -252,11 +286,28 @@ var listedStates = []string{dbo4askstage.ShowStatePlanning, dbo4askstage.ShowSta
 // failed read leaves that show's date out). A published show has no date
 // while its entry is cancelled or gone, as Publish answers it.
 func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coretypes.SpaceID) ([]*PlannedShow, error) {
+	return f.PlanningShowsInLanguage(ctx, caller, spaceID, "")
+}
+
+// PlanningShowsInLanguage is PlanningShows with an optional language filter
+// (the owner, 2026-11-16): language "" lists every show; a code (any case)
+// lists only the shows whose languages hold it, and a show stored before
+// languages existed holds none. An unknown code is ErrBadRequest, checked
+// after the caller. The filter runs in memory over the bounded result (at
+// most 20 per state), before the calendar reads, so a filtered-out show
+// costs none; no query or index changes (docs/slice10-plan.md).
+func (f *Facade) PlanningShowsInLanguage(ctx context.Context, caller Caller, spaceID coretypes.SpaceID, language string) ([]*PlannedShow, error) {
 	if err := checkSpaceID(spaceID); err != nil {
 		return nil, err
 	}
 	if err := f.planner(ctx, caller, spaceID); err != nil {
 		return nil, err
+	}
+	language = strings.ToLower(language)
+	if language != "" {
+		if err := dbo4askstage.ValidateShowLanguage(language); err != nil {
+			return nil, errors.Join(ErrBadRequest, err)
+		}
 	}
 	var records []record.Record
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
@@ -275,7 +326,11 @@ func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coret
 	}
 	shows := make([]*PlannedShow, 0, len(records))
 	for _, rec := range records {
-		p := plannedShow(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: fmt.Sprint(rec.Key().ID)}, rec.Data().(*dbo4askstage.ShowDbo))
+		s := rec.Data().(*dbo4askstage.ShowDbo)
+		if language != "" && !s.HasLanguage(language) {
+			continue
+		}
+		p := plannedShow(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: fmt.Sprint(rec.Key().ID)}, s)
 		f.withDate(ctx, p)
 		shows = append(shows, p)
 	}

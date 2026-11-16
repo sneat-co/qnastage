@@ -303,6 +303,7 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	answer.Labels = labelsOf(o)
 	answer.Rev = c.Rev
 	answer.Header.Code, answer.Header.Title, answer.Header.Description = s.Code, s.Title, s.Description
+	answer.Header.Languages = s.LanguagesOrNone()
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(o.Current), b.Mode, s.StampID
 	if f.happenings != nil && s.State != dbo4askstage.ShowStateCancelled {
 		// A cancelled show has no start, as in live: the calendar is not read.

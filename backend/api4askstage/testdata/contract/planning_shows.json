@@ -17,6 +17,9 @@
         "level": {
           "kind": "text"
         },
+        "languages": [
+          "en"
+        ],
         "createdBy": "uid-owner-t1",
         "createdAt": "2026-11-20T18:00:01.1Z"
       },
@@ -30,6 +33,9 @@
         "level": {
           "kind": "text"
         },
+        "languages": [
+          "en"
+        ],
         "createdBy": "uid-owner-t1",
         "createdAt": "2026-11-20T18:00:00Z",
         "publishedAt": "2026-11-20T18:00:00Z",

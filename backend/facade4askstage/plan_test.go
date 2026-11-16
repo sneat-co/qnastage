@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -218,7 +219,7 @@ func TestPlanningShows(t *testing.T) {
 	for _, s := range shows {
 		got = append(got, s.ID)
 	}
-	if fmt.Sprint(got) != fmt.Sprint(want) || *shows[3] != *a {
+	if fmt.Sprint(got) != fmt.Sprint(want) || !reflect.DeepEqual(shows[3], a) {
 		t.Fatalf("plans = %v, want %v", got, want)
 	}
 	_, err = e.f.PlanningShows(ctx, organiser, "Bad Space")
@@ -237,7 +238,7 @@ func TestShowByCode(t *testing.T) {
 	e := planEnv(t)
 	p := e.plan(testRequestID)
 	got, err := e.f.ShowByCode(ctx, organiser, p.Code)
-	if err != nil || *got != *p {
+	if err != nil || !reflect.DeepEqual(got, p) {
 		t.Fatalf("show_by_code = %+v, %v", got, err)
 	}
 	// Never the memory: a retired code is refused at once.

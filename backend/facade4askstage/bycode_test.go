@@ -336,7 +336,7 @@ func TestHostBoard_RolesAndPorts(t *testing.T) {
 	for _, h := range []Happenings{fakeHappenings{}, nil, fakeHappenings{brief: &calendariusmodels.HappeningBrief{Title: "T", Start: start}}} {
 		f = newFacade(e.db, Options{Now: e.clock.now, Roles: defaultRoles(), Happenings: h, SpaceRoles: ports})
 		board, err := f.HostBoardByCode(ctx, uidOnly(hostUser), show.Code)
-		want := LiveHeader{Code: show.Code, Title: "Studio Q&A"}
+		want := LiveHeader{Code: show.Code, Title: "Studio Q&A", Languages: []string{"en"}}
 		if b, ok := h.(fakeHappenings); ok && b.brief != nil {
 			want.Start = start // the entry's title "T" is not the show's
 		}

@@ -5,7 +5,7 @@
     "CDN-Cache-Control": "public, max-age=5",
     "Cache-Control": "public, max-age=0",
     "Content-Type": "application/json",
-    "ETag": "\"5c681f20377ee17ac32c00d3f35b14a0\"",
+    "ETag": "\"61d01dd7d806deee2102035d74ccf491\"",
     "X-Askstage-As-Of": "2026-11-20T18:00:32.5Z"
   },
   "body": {
@@ -14,6 +14,9 @@
     "header": {
       "title": "Studio questions",
       "description": "Home studios: microphones, rooms and cables.",
+      "languages": [
+        "en"
+      ],
       "start": "2026-11-20T20:00:00Z",
       "code": "xjgcx2"
     },

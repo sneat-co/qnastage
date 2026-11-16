@@ -35,10 +35,14 @@ type ShowDbo struct {
 	Kind string `json:"kind" firestore:"kind"`
 	// Title and Description (the agenda) live on the show (M-4): at most 100
 	// and 5,000 bytes.
-	Title        string       `json:"title" firestore:"title"`
-	Description  string       `json:"description" firestore:"description"`
-	Channel      *ShowChannel `json:"channel" firestore:"channel"`
-	Level        *ShowLevel   `json:"level" firestore:"level"`
+	Title       string       `json:"title" firestore:"title"`
+	Description string       `json:"description" firestore:"description"`
+	Channel     *ShowChannel `json:"channel" firestore:"channel"`
+	Level       *ShowLevel   `json:"level" firestore:"level"`
+	// Languages are the show's languages, the primary first (languages.go):
+	// left out of a record stored before they existed, which reads as "not
+	// set".
+	Languages    []string     `json:"languages,omitempty" firestore:"languages,omitempty"`
 	Terms        *ShowTerms   `json:"terms" firestore:"terms"`
 	Settings     ShowSettings `json:"settings" firestore:"settings"`
 	State        string       `json:"state" firestore:"state"`
@@ -441,6 +445,8 @@ const (
 	FieldLevel       = "level"
 	FieldKind        = "kind"
 	FieldPublishedAt = "publishedAt"
+	// FieldLanguages is edit's whole languages list.
+	FieldLanguages = "languages"
 )
 
 // Str returns a pointer to s, for a nullable string field.

@@ -11,6 +11,9 @@
     "header": {
       "title": "Studio questions",
       "description": "Home studios: microphones, rooms and cables.",
+      "languages": [
+        "en"
+      ],
       "start": "2026-11-20T20:00:00Z",
       "code": "xjgcx2"
     },

@@ -826,3 +826,69 @@ func TestCancelledShowEndToEnd(t *testing.T) {
 		t.Fatalf("show %+v, stamp %+v, entry %+v", s, b, e)
 	}
 }
+
+// languages creates two plans, one in German and English and one with the
+// old client's default, edits the first, and lists the plans in each
+// language. It returns the stored shows, as JSON, and the IDs each filter
+// listed.
+func languages(t *testing.T, db dal.DB) (map[string]string, map[string][]string) {
+	t.Helper()
+	ctx := context.Background()
+	c := start()
+	f := newFacade(db, c, seededReader())
+	c.tick()
+	req := createReq("rq-emulator-languages")
+	req.Languages = []string{"DE", "en", "de"}
+	deEn, _, err := f.CreateShow(ctx, organiser, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.tick()
+	en, _, err := f.CreateShow(ctx, organiser, createReq("rq-emulator-default"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.tick()
+	if _, err := f.EditShow(ctx, organiser, facade4askstage.EditShowRequest{ShowRequest: facade4askstage.ShowRequest{SpaceID: deEn.SpaceID, ShowID: deEn.ID}, Languages: []string{"de", "pt"}}); err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string][]string{}
+	for _, lang := range []string{"", "de", "en", "pt", "fr"} {
+		shows, err := f.PlanningShowsInLanguage(ctx, organiser, "space1", lang)
+		if err != nil {
+			t.Fatalf("language %q: %v", lang, err)
+		}
+		listed[lang] = []string{}
+		for _, s := range shows {
+			listed[lang] = append(listed[lang], s.ID+fmt.Sprint(s.Languages))
+		}
+	}
+	out := map[string]string{}
+	for _, p := range []*facade4askstage.PlannedShow{deEn, en} {
+		key := dal4askstage.NewShowKey(dal4askstage.ShowRef{SpaceID: p.SpaceID, ShowID: p.ID})
+		b, err := json.Marshal(read[dbo4askstage.ShowDbo](t, db, key))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[key.String()] = string(b)
+	}
+	return out, listed
+}
+
+// The show's languages (a []string field) are stored, edited and filtered
+// on the emulator as in memory; the filter runs over the listed records.
+func TestShowLanguagesMatchTheInMemoryDatabase(t *testing.T) {
+	onEmulator, emulatorLists := languages(t, emulatorDB(t))
+	inMemory, memoryLists := languages(t, memoryDB())
+	if len(inMemory) != 2 || fmt.Sprint(onEmulator) != fmt.Sprint(inMemory) {
+		t.Fatalf("records differ:\nemulator  %v\nin memory %v", onEmulator, inMemory)
+	}
+	if fmt.Sprint(emulatorLists) != fmt.Sprint(memoryLists) {
+		t.Fatalf("lists differ:\nemulator  %v\nin memory %v", emulatorLists, memoryLists)
+	}
+	de, en := showOf("rq-emulator-languages").ShowID, showOf("rq-emulator-default").ShowID
+	want := map[string][]string{"": {en + "[en]", de + "[de pt]"}, "de": {de + "[de pt]"}, "en": {en + "[en]"}, "pt": {de + "[de pt]"}, "fr": {}}
+	if fmt.Sprint(emulatorLists) != fmt.Sprint(want) {
+		t.Fatalf("lists = %v, want %v", emulatorLists, want)
+	}
+}

@@ -209,7 +209,7 @@ func TestCreateShow_TheNotStartedCountReadsAtMost20(t *testing.T) {
 	if err := e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		for n := range 20 {
 			ref := dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: ShowIDFor(testShow.SpaceID, "u_seed", rid(100+n))}
-			s := &dbo4askstage.ShowDbo{Kind: dbo4askstage.ShowKind, State: dbo4askstage.ShowStateScheduled, CreatedAt: e.clock.t}
+			s := &dbo4askstage.ShowDbo{Kind: dbo4askstage.ShowKind, State: dbo4askstage.ShowStateScheduled, Languages: []string{"en"}, CreatedAt: e.clock.t}
 			if err := tx.Insert(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(ref), s)); err != nil {
 				return err
 			}

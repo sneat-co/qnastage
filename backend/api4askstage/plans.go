@@ -119,7 +119,9 @@ func (b *LevelBody) kind() *string {
 }
 
 // CreateShowBody is POST create_show's body (T0, R4). Level is optional:
-// left out it is text (T-1).
+// left out it is text (T-1). Languages are optional for an old client: left
+// out they are ["en"]; given, 1 to 5 ISO 639-1 codes, lower-cased and without
+// repeats by the facade.
 type CreateShowBody struct {
 	SpaceID     string        `json:"spaceID"`
 	RequestID   string        `json:"requestID"`
@@ -128,6 +130,7 @@ type CreateShowBody struct {
 	Channel     *ChannelBody  `json:"channel,omitempty"`
 	Settings    *SettingsBody `json:"settings"`
 	Level       *LevelBody    `json:"level,omitempty"`
+	Languages   []string      `json:"languages,omitempty"`
 }
 
 // createShow is POST create_show: 201 with a new plan, 200 with the show a
@@ -136,7 +139,7 @@ func (a *API) createShow(w http.ResponseWriter, r *http.Request, f *facade4askst
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b CreateShowBody) (int, any, error) {
 		// Settings are content: a new show without them is refused by the
 		// facade (no tallies), a repeat returns the first show.
-		req := facade4askstage.CreateShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), RequestID: b.RequestID, Title: b.Title, Description: b.Description, Level: b.Level.kind()}
+		req := facade4askstage.CreateShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), RequestID: b.RequestID, Title: b.Title, Description: b.Description, Level: b.Level.kind(), Languages: b.Languages}
 		if st := b.Settings; st != nil {
 			req.Visibility, req.CallerSeconds, req.Counters = st.Visibility, st.CallerSeconds, st.Counters
 		}
@@ -152,19 +155,21 @@ func (a *API) createShow(w http.ResponseWriter, r *http.Request, f *facade4askst
 	})
 }
 
-// EditShowBody is POST edit_show's body: a field left out is kept.
+// EditShowBody is POST edit_show's body: a field left out is kept; given
+// languages replace the plan's whole list.
 type EditShowBody struct {
 	SpaceID     string     `json:"spaceID"`
 	ShowID      string     `json:"showID"`
 	Title       *string    `json:"title,omitempty"`
 	Description *string    `json:"description,omitempty"`
 	Level       *LevelBody `json:"level,omitempty"`
+	Languages   []string   `json:"languages,omitempty"`
 }
 
 func (a *API) editShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b EditShowBody) (int, any, error) {
 		show, err := f.EditShow(r.Context(), c, facade4askstage.EditShowRequest{
-			ShowRequest: facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID}, Title: b.Title, Description: b.Description, Level: b.Level.kind()})
+			ShowRequest: facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID}, Title: b.Title, Description: b.Description, Level: b.Level.kind(), Languages: b.Languages})
 		return http.StatusOK, ShowAnswer{Show: show}, err
 	})
 }
@@ -183,10 +188,12 @@ func (a *API) deleteShow(w http.ResponseWriter, r *http.Request, f *facade4askst
 	})
 }
 
-// planningShows is GET planning_shows?spaceID=.
+// planningShows is GET planning_shows?spaceID=[&language=]: language, one
+// ISO 639-1 code, keeps only the shows that have it.
 func (a *API) planningShows(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planGet(w, r, func(r *http.Request, c facade4askstage.Caller) (ShowsAnswer, error) {
-		shows, err := f.PlanningShows(r.Context(), c, coretypes.SpaceID(r.URL.Query().Get("spaceID")))
+		q := r.URL.Query()
+		shows, err := f.PlanningShowsInLanguage(r.Context(), c, coretypes.SpaceID(q.Get("spaceID")), q.Get("language"))
 		return ShowsAnswer{Shows: shows}, err
 	})
 }

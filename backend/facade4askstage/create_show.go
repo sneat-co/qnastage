@@ -42,6 +42,29 @@ type CreateShowRequest struct {
 	// Level is the show's level kind, text or video (Sheet 1c, P1); nil
 	// takes text, a new plan's level (T-1).
 	Level *string
+	// Languages are the show's languages, the primary first: 1 to 5
+	// lower-case ISO 639-1 codes without repeats (dbo4askstage, languages.go).
+	// CreateShow lower-cases them and drops repeats first, and takes
+	// ["en"] when they are left out (nil: an old client).
+	Languages []string
+}
+
+// normalized is the request with its languages lower-cased, without
+// repeats, and ["en"] when it names none.
+func (r CreateShowRequest) normalized() CreateShowRequest {
+	if r.Languages == nil {
+		r.Languages = []string{dbo4askstage.DefaultShowLanguage}
+	}
+	r.Languages = dbo4askstage.NormalizeShowLanguages(r.Languages)
+	return r
+}
+
+// checkLanguages refuses languages that break a rule, as a bad request.
+func checkLanguages(languages []string) error {
+	if err := dbo4askstage.ValidateShowLanguages(languages); err != nil {
+		return errors.Join(ErrBadRequest, err)
+	}
+	return nil
 }
 
 // counters is the audience choice asked for, or "small".
@@ -77,9 +100,11 @@ func (r CreateShowRequest) checkRequestID() error {
 	return nil
 }
 
-// validate checks the content of a new show. A repeat is not checked: it
-// returns the show its request made, whatever content it carries.
-func (r CreateShowRequest) validate() error {
+// Validate checks the content of a new show, its languages included (every
+// rule: 1 to 5, on the allow-list, lower case, no repeats). CreateShow
+// normalises the request first. A repeat is not checked: it returns the show
+// its request made, whatever content it carries.
+func (r CreateShowRequest) Validate() error {
 	if err := checkPlanText(&r.Title, &r.Description); err != nil { // the title is required: 1 to 100 bytes
 		return err
 	}
@@ -94,6 +119,9 @@ func (r CreateShowRequest) validate() error {
 	}
 	if r.CallerSeconds <= 0 {
 		return fmt.Errorf("%w: callerSeconds must be positive", ErrBadRequest)
+	}
+	if err := checkLanguages(r.Languages); err != nil {
+		return err
 	}
 	return checkLevel(r.Level)
 }
@@ -172,7 +200,7 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 			s = existing
 			return nil
 		}
-		if err := req.validate(); err != nil {
+		if err := req.normalized().Validate(); err != nil {
 			return err
 		}
 		if err := f.admit(&adm, caller.UserID, actionToken(show, "create")); err != nil {
@@ -226,12 +254,13 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 				Counters:      req.counters(),
 			},
 			Level:     &dbo4askstage.ShowLevel{Kind: req.level()},
+			Languages: req.normalized().Languages,
 			State:     dbo4askstage.ShowStatePlanning,
 			Code:      code,
 			CreatedBy: caller.UserID,
 			CreatedAt: now,
 		}
-		if err := tx.Insert(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s)); err != nil {
+		if err := insertShow(ctx, tx, show, s); err != nil {
 			return err
 		}
 		if _, err := slugs.Claim(ctx, tx, showSlugNamespace(), code, showTarget(show), const4askstage.ShowSlugKind, slugs.WithClaimedBy(caller.UserID)); err != nil {
@@ -244,6 +273,15 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 		return nil, false, err
 	}
 	return plannedShow(show, s), created, nil
+}
+
+// insertShow creates the show record after its Validate (the record's own
+// rules, whatever the request checked).
+func insertShow(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) error {
+	if err := s.Validate(); err != nil {
+		return errors.Join(ErrBadRequest, err)
+	}
+	return tx.Insert(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s))
 }
 
 // notStarted counts the Space's shows not yet started, up to the limit, by
