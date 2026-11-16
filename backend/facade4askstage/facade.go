@@ -97,6 +97,10 @@ type Caller struct {
 	UserID     string
 	SpaceID    coretypes.SpaceID
 	SpaceRoles []string
+	// InterfaceLanguage is the language of the caller's interface (the
+	// Accept-Language header's first tag), "" when unknown. Create takes it
+	// as a new show's language when the request names none.
+	InterfaceLanguage string
 }
 
 func (c Caller) spaceRolesIn(spaceID coretypes.SpaceID) []string {

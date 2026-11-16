@@ -2,7 +2,6 @@ package api4askstage
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -30,8 +29,7 @@ func languagesOf(t *testing.T, w *httptest.ResponseRecorder) []string {
 }
 
 // languageScenario records the show languages' answers (the owner,
-// 2026-11-16): a create and an edit with languages, the filtered list with
-// and without a match, and the two refusals.
+// 2026-11-16): a create and an edit with languages, and the refusal.
 func languageScenario(t *testing.T) []recorded {
 	e := newEnv(t)
 	var out []recorded
@@ -42,10 +40,7 @@ func languageScenario(t *testing.T) []recorded {
 	w := rec("create_show_languages", e.created(createBodyIn("rq-lang-golden-0001", `["de","EN","de"]`)))
 	id := field(t, w, "id")
 	rec("edit_show_languages", e.must(http.MethodPost, PathEditShow, uidOwner, `{"spaceID":"`+string(spaceID)+`","showID":"`+id+`","languages":["de","pt"]}`))
-	rec("planning_shows_language", e.must(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID)+"&language=pt", uidAdmin, ""))
-	rec("planning_shows_language_none", e.must(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID)+"&language=fr", uidAdmin, ""))
 	rec("error_bad_request_languages", e.do(http.MethodPost, PathCreateShow, uidOwner, createBodyIn("rq-lang-golden-0002", `["en","xx"]`)))
-	rec("error_bad_request_language_filter", e.do(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID)+"&language=xx", uidAdmin, ""))
 	return out
 }
 
@@ -54,16 +49,24 @@ func languageScenario(t *testing.T) []recorded {
 func TestRoutes_Languages(t *testing.T) {
 	e := newEnv(t)
 	badRequest := goldenOf(e.do(http.MethodPost, PathEditShow, uidOwner, `{"spaceID":"`+string(spaceID)+`","showID":"`+showID+`","title":""}`))
-	// Left out (an old client): ["en"].
+	// Left out (an old client): ["en"]; with an Accept-Language, its
+	// first tag when supported.
 	w := e.created(createBody("rq-lang-route-0001"))
 	if got := languagesOf(t, w); !reflect.DeepEqual(got, []string{"en"}) {
 		t.Fatalf("default = %v", got)
 	}
+	for i, tc := range []struct{ header, want string }{{"de-DE,de;q=0.9,en;q=0.8", "de"}, {"PT-br", "pt"}, {"xx", "en"}, {"*", "en"}} {
+		e.acceptLanguage = tc.header
+		if got := languagesOf(t, e.created(createBody("rq-lang-hdr-000"+string(rune('1'+i))))); !reflect.DeepEqual(got, []string{tc.want}) {
+			t.Fatalf("Accept-Language %q: %v, want %q", tc.header, got, tc.want)
+		}
+	}
+	e.acceptLanguage = ""
 	en := field(t, w, "id")
 	for name, langs := range map[string]string{
 		"empty":        `[]`,
 		"unknown code": `["en","xx"]`,
-		"too many":     `["en","de","fr","es","it","pt"]`,
+		"too many":     `["en","de","fr","es"]`,
 		"region":       `["pt-BR"]`,
 		"not a string": `[1]`,
 		"null entry":   `[null]`,
@@ -91,20 +94,6 @@ func TestRoutes_Languages(t *testing.T) {
 	e.must(http.MethodPost, PathEditShow, uidOwner, `{"spaceID":"`+string(spaceID)+`","showID":"`+pt+`","languages":["pt","DE"]}`)
 	if got := languagesOf(t, e.must(http.MethodGet, PathShowByCode+"?code="+code, uidOwner, "")); !reflect.DeepEqual(got, []string{"pt", "de"}) {
 		t.Fatalf("after edit = %v", got)
-	}
-	// The filter, any case; the seeded (published) show is English too.
-	for lang, want := range map[string][]string{"en": {en, showID}, "EN": {en, showID}, "de": {pt}, "fr": {}, "": {pt, en, showID}} {
-		var got []string
-		for _, s := range showsOf(t, e.must(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID)+"&language="+lang, uidOwner, "")) {
-			got = append(got, fmt.Sprint(s["id"]))
-		}
-		if fmt.Sprint(got) != fmt.Sprint(want) {
-			t.Fatalf("language %q: %v, want %v", lang, got, want)
-		}
-	}
-	// A stranger gets the unknown show's 404 before the filter is checked.
-	if w := e.do(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID)+"&language=xx", uidMember, ""); w.Code != http.StatusNotFound {
-		t.Fatalf("stranger: %d", w.Code)
 	}
 }
 

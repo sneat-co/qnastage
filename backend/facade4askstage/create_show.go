@@ -42,18 +42,21 @@ type CreateShowRequest struct {
 	// Level is the show's level kind, text or video (Sheet 1c, P1); nil
 	// takes text, a new plan's level (T-1).
 	Level *string
-	// Languages are the show's languages, the primary first: 1 to 5
+	// Languages are the show's languages, the primary first: 1 to 3
 	// lower-case ISO 639-1 codes without repeats (dbo4askstage, languages.go).
-	// CreateShow lower-cases them and drops repeats first, and takes
-	// ["en"] when they are left out (nil: an old client).
+	// CreateShow lower-cases them and drops repeats first, and when they
+	// are left out (nil) takes the creator's interface language
+	// (Caller.InterfaceLanguage), or "en" when that is unknown or not on
+	// the allow-list.
 	Languages []string
 }
 
 // normalized is the request with its languages lower-cased, without
-// repeats, and ["en"] when it names none.
-func (r CreateShowRequest) normalized() CreateShowRequest {
+// repeats, and the creator's interface language (else "en") when it names
+// none.
+func (r CreateShowRequest) normalized(interfaceLanguage string) CreateShowRequest {
 	if r.Languages == nil {
-		r.Languages = []string{dbo4askstage.DefaultShowLanguage}
+		r.Languages = []string{dbo4askstage.DefaultShowLanguageFor(interfaceLanguage)}
 	}
 	r.Languages = dbo4askstage.NormalizeShowLanguages(r.Languages)
 	return r
@@ -101,7 +104,7 @@ func (r CreateShowRequest) checkRequestID() error {
 }
 
 // Validate checks the content of a new show, its languages included (every
-// rule: 1 to 5, on the allow-list, lower case, no repeats). CreateShow
+// rule: 1 to 3, on the allow-list, lower case, no repeats). CreateShow
 // normalises the request first. A repeat is not checked: it returns the show
 // its request made, whatever content it carries.
 func (r CreateShowRequest) Validate() error {
@@ -200,7 +203,7 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 			s = existing
 			return nil
 		}
-		if err := req.normalized().Validate(); err != nil {
+		if err := req.normalized(caller.InterfaceLanguage).Validate(); err != nil {
 			return err
 		}
 		if err := f.admit(&adm, caller.UserID, actionToken(show, "create")); err != nil {
@@ -254,7 +257,7 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 				Counters:      req.counters(),
 			},
 			Level:     &dbo4askstage.ShowLevel{Kind: req.level()},
-			Languages: req.normalized().Languages,
+			Languages: req.normalized(caller.InterfaceLanguage).Languages,
 			State:     dbo4askstage.ShowStatePlanning,
 			Code:      code,
 			CreatedBy: caller.UserID,

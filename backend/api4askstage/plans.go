@@ -120,7 +120,7 @@ func (b *LevelBody) kind() *string {
 
 // CreateShowBody is POST create_show's body (T0, R4). Level is optional:
 // left out it is text (T-1). Languages are optional for an old client: left
-// out they are ["en"]; given, 1 to 5 ISO 639-1 codes, lower-cased and without
+// out they are the creator's interface language (Accept-Language), else ["en"]; given, 1 to 3 ISO 639-1 codes, lower-cased and without
 // repeats by the facade.
 type CreateShowBody struct {
 	SpaceID     string        `json:"spaceID"`
@@ -188,12 +188,11 @@ func (a *API) deleteShow(w http.ResponseWriter, r *http.Request, f *facade4askst
 	})
 }
 
-// planningShows is GET planning_shows?spaceID=[&language=]: language, one
-// ISO 639-1 code, keeps only the shows that have it.
+// planningShows is GET planning_shows?spaceID=: every show, unfiltered (the
+// browser filters by language).
 func (a *API) planningShows(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planGet(w, r, func(r *http.Request, c facade4askstage.Caller) (ShowsAnswer, error) {
-		q := r.URL.Query()
-		shows, err := f.PlanningShowsInLanguage(r.Context(), c, coretypes.SpaceID(q.Get("spaceID")), q.Get("language"))
+		shows, err := f.PlanningShows(r.Context(), c, coretypes.SpaceID(r.URL.Query().Get("spaceID")))
 		return ShowsAnswer{Shows: shows}, err
 	})
 }

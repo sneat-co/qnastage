@@ -186,7 +186,17 @@ func caller(w http.ResponseWriter, r *http.Request) (*http.Request, facade4askst
 	if token == nil || token.UID == "" {
 		return r, facade4askstage.Caller{}, facade4askstage.ErrUnauthenticated
 	}
-	return r.WithContext(ctx), facade4askstage.Caller{UserID: token.UID}, nil
+	return r.WithContext(ctx), facade4askstage.Caller{UserID: token.UID, InterfaceLanguage: interfaceLanguage(r)}, nil
+}
+
+// interfaceLanguage is the first tag of the Accept-Language header, lower
+// case with its region cut ("pt-BR,en;q=0.8" is "pt"); "" when absent.
+// Whether it is a supported show language is the facade's call.
+func interfaceLanguage(r *http.Request) string {
+	first, _, _ := strings.Cut(r.Header.Get("Accept-Language"), ",")
+	tag, _, _ := strings.Cut(first, ";")
+	primary, _, _ := strings.Cut(strings.TrimSpace(tag), "-")
+	return strings.ToLower(primary)
 }
 
 // checkRequestID bounds a request ID the step does not need (the staff

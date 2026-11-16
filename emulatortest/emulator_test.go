@@ -828,10 +828,9 @@ func TestCancelledShowEndToEnd(t *testing.T) {
 }
 
 // languages creates two plans, one in German and English and one with the
-// old client's default, edits the first, and lists the plans in each
-// language. It returns the stored shows, as JSON, and the IDs each filter
-// listed.
-func languages(t *testing.T, db dal.DB) (map[string]string, map[string][]string) {
+// old client's default, edits the first, and lists the plans. It returns the
+// stored shows, as JSON, and the list's IDs with their languages.
+func languages(t *testing.T, db dal.DB) (map[string]string, []string) {
 	t.Helper()
 	ctx := context.Background()
 	c := start()
@@ -852,16 +851,13 @@ func languages(t *testing.T, db dal.DB) (map[string]string, map[string][]string)
 	if _, err := f.EditShow(ctx, organiser, facade4askstage.EditShowRequest{ShowRequest: facade4askstage.ShowRequest{SpaceID: deEn.SpaceID, ShowID: deEn.ID}, Languages: []string{"de", "pt"}}); err != nil {
 		t.Fatal(err)
 	}
-	listed := map[string][]string{}
-	for _, lang := range []string{"", "de", "en", "pt", "fr"} {
-		shows, err := f.PlanningShowsInLanguage(ctx, organiser, "space1", lang)
-		if err != nil {
-			t.Fatalf("language %q: %v", lang, err)
-		}
-		listed[lang] = []string{}
-		for _, s := range shows {
-			listed[lang] = append(listed[lang], s.ID+fmt.Sprint(s.Languages))
-		}
+	shows, err := f.PlanningShows(ctx, organiser, "space1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := []string{}
+	for _, s := range shows {
+		listed = append(listed, s.ID+fmt.Sprint(s.Languages))
 	}
 	out := map[string]string{}
 	for _, p := range []*facade4askstage.PlannedShow{deEn, en} {
@@ -875,8 +871,8 @@ func languages(t *testing.T, db dal.DB) (map[string]string, map[string][]string)
 	return out, listed
 }
 
-// The show's languages (a []string field) are stored, edited and filtered
-// on the emulator as in memory; the filter runs over the listed records.
+// The show's languages (a []string field) are stored, edited and listed on
+// the emulator as in memory (the organiser list is filtered in the browser).
 func TestShowLanguagesMatchTheInMemoryDatabase(t *testing.T) {
 	onEmulator, emulatorLists := languages(t, emulatorDB(t))
 	inMemory, memoryLists := languages(t, memoryDB())
@@ -887,7 +883,7 @@ func TestShowLanguagesMatchTheInMemoryDatabase(t *testing.T) {
 		t.Fatalf("lists differ:\nemulator  %v\nin memory %v", emulatorLists, memoryLists)
 	}
 	de, en := showOf("rq-emulator-languages").ShowID, showOf("rq-emulator-default").ShowID
-	want := map[string][]string{"": {en + "[en]", de + "[de pt]"}, "de": {de + "[de pt]"}, "en": {en + "[en]"}, "pt": {de + "[de pt]"}, "fr": {}}
+	want := []string{en + "[en]", de + "[de pt]"}
 	if fmt.Sprint(emulatorLists) != fmt.Sprint(want) {
 		t.Fatalf("lists = %v, want %v", emulatorLists, want)
 	}
