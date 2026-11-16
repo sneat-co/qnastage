@@ -20,7 +20,7 @@ describe('demo gate', () => {
     ).toEqual([]);
     expect(
       (await demoProviders(at('localhost', '?demo&as=member'))).length,
-    ).toBe(3); // audience source, pre-show source, member viewer
+    ).toBe(2); // audience source, member viewer
   });
 
   it('adds the host demo on /host/{code}, last so its public board wins', async () => {
@@ -28,7 +28,6 @@ describe('demo gate', () => {
       at('localhost', '?demo', '/host/k7f2xm'),
     )) as { provide: unknown }[];
     expect(p.map((x) => x.provide)).toContain(ASKSTAGE_HOST_SOURCE);
-    // The audience demo now also provides the pre-show source (#12): one more than before.
-    expect(p.length).toBe(5);
+    expect(p.length).toBe(4);
   });
 });

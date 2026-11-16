@@ -32,31 +32,16 @@ afterEach(() => {
 });
 
 describe('#12 review 1: a viewer’s kept state is theirs only', () => {
-  it('clearAll forgets drafts and taps of every show, also ones written by an earlier page', () => {
+  it('clearAll forgets drafts of every show, also ones written by an earlier page', () => {
     const tab = new MemoryStorage();
     tab.setItem('askstage.draft.bcdfgh', '{"text":"x","name":"y"}');
     tab.setItem('other.app.key', 'keep');
     const d = new TabDraftStore(tab);
     d.saveDraft('k7f2xm', { text: 'a', name: 'b' });
-    expect(d.saveSubscribeIntent('k7f2xm', { requestID: 'r' })).toBe(true);
     d.clearAll();
     expect(d.draft('k7f2xm')).toBeUndefined();
     expect(d.draft('bcdfgh')).toBeUndefined();
-    expect(d.subscribeIntent('k7f2xm')).toBeUndefined();
     expect(tab.getItem('other.app.key')).toBe('keep');
-  });
-
-  it('#12 review 3: saveSubscribeIntent reports a tap it could not keep', () => {
-    const blocked = new TabDraftStore({
-      getItem: () => null,
-      setItem: () => {
-        throw new Error('blocked');
-      },
-      removeItem: () => undefined,
-    });
-    expect(blocked.saveSubscribeIntent('k7f2xm', { requestID: 'r' })).toBe(
-      false,
-    );
   });
 
   it('the app-wide guard forgets on a sign-out or a switch, never on a sign-in', () => {
