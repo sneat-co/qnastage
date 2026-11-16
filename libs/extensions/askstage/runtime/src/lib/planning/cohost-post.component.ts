@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonCard } from '@ionic/angular/ion-card';
+import { IonIcon } from '@ionic/angular/ion-icon';
 import { IonItem } from '@ionic/angular/ion-item';
 import { IonItemDivider } from '@ionic/angular/ion-item-divider';
 import { IonLabel } from '@ionic/angular/ion-label';
@@ -28,6 +29,7 @@ import type { PlannedShow } from './planning-api';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     IonButton,
+    IonIcon,
     IonCard,
     IonItem,
     IonItemDivider,
@@ -36,19 +38,27 @@ import type { PlannedShow } from './planning-api';
     IonNote,
   ],
   styles: `
-    .post {
-      display: block;
+    .panel {
+      position: relative;
       box-sizing: border-box;
       width: 100%;
-      padding: 12px 14px;
+      padding: 12px 48px 12px 14px;
       border-radius: 12px;
       background: var(--askstage-panel, var(--ion-color-light));
       color: var(--ion-color-light-contrast, inherit);
+    }
+    .post {
       white-space: pre-wrap;
       overflow-wrap: anywhere;
       margin: 0;
       font: inherit;
       font-size: 14px;
+    }
+    .copy {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      margin: 0;
     }
     .enter {
       animation: cohost-enter 180ms ease-out both;
@@ -97,17 +107,28 @@ import type { PlannedShow } from './planning-api';
           </ion-item>
           @if ($open()) {
             <ion-item class="enter" data-test="cohost-open">
-              <ion-label>
+              <div class="panel">
+                <ion-button
+                  class="copy"
+                  fill="clear"
+                  size="small"
+                  data-test="cohost-copy"
+                  [attr.data-state]="$copied() ? 'copied' : 'idle'"
+                  [attr.aria-label]="$copied() ? 'Copied' : 'Copy job post'"
+                  (click)="copy()"
+                >
+                  <ion-icon
+                    slot="icon-only"
+                    [name]="$copied() ? 'checkmark-outline' : 'copy-outline'"
+                  />
+                </ion-button>
                 <pre class="post" data-test="cohost-text">{{ text() }}</pre>
-              </ion-label>
+              </div>
             </ion-item>
             <ion-item class="enter">
               <ion-note class="ion-text-wrap" data-test="cohost-hint"
                 >Post it on any freelance site.</ion-note
               >
-              <ion-button slot="end" data-test="cohost-copy" (click)="copy()">{{
-                $copied() ? 'Copied' : 'Copy'
-              }}</ion-button>
             </ion-item>
             @if ($copyFailed()) {
               <ion-item>
@@ -129,6 +150,8 @@ export class CohostPostComponent {
   private readonly zone = inject(ASKSTAGE_TIME_ZONE);
 
   readonly show = input.required<PlannedShow>();
+
+  private copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly $open = signal(false);
   protected readonly $copied = signal(false);
@@ -152,6 +175,8 @@ export class CohostPostComponent {
     try {
       await navigator.clipboard.writeText(this.text());
       this.$copied.set(true);
+      clearTimeout(this.copiedTimer);
+      this.copiedTimer = setTimeout(() => this.$copied.set(false), 2000);
     } catch {
       this.$copied.set(false);
       this.$copyFailed.set(true);

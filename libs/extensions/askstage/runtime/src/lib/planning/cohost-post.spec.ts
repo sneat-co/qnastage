@@ -131,7 +131,38 @@ describe('CohostPostComponent', () => {
     el(fixture, 'cohost-copy').click();
     await settle(fixture);
     expect(writeText).toHaveBeenCalledWith(shown);
-    expect(el(fixture, 'cohost-copy').textContent).toContain('Copied');
+    expect(el(fixture, 'cohost-copy').getAttribute('aria-label')).toBe(
+      'Copied',
+    );
+  });
+
+  it('the copy icon button sits inside the post panel, is labelled, and swaps back after 2 s', async () => {
+    vi.stubGlobal('navigator', {
+      language: 'en-GB',
+      clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    const fixture = mount(DATED_SHOW);
+    await open(fixture);
+    const btn = el(fixture, 'cohost-copy');
+    // Ionic moves aria-label from the host to its inner button, so the state
+    // is read from data-state.
+    expect(btn.dataset['state']).toBe('idle');
+    expect(btn.closest('.panel')).toBe(
+      el(fixture, 'cohost-text').parentElement,
+    );
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      btn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+      expect(btn.dataset['state']).toBe('copied');
+      vi.advanceTimersByTime(2000);
+      fixture.detectChanges();
+      expect(btn.dataset['state']).toBe('idle');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a refused copy says so instead of failing silently', async () => {
