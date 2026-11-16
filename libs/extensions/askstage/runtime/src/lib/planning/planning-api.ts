@@ -16,6 +16,10 @@ import { HttpParams } from '@angular/common/http';
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom } from 'rxjs';
+import {
+  ASKSTAGE_REFERRAL_CONFIG,
+  createShowReferralBody,
+} from './referral-client';
 
 /** A show's level (Sheet 1c, P1): `text` is free, `video` is paid. */
 export type ShowLevelKind = 'text' | 'video';
@@ -180,10 +184,16 @@ export const ASKSTAGE_PLANNING_API = new InjectionToken<PlanningApi>(
 @Injectable({ providedIn: 'root' })
 export class SneatPlanningApi implements PlanningApi {
   private readonly api = inject(SneatApiService);
+  private readonly referrals = inject(ASKSTAGE_REFERRAL_CONFIG, {
+    optional: true,
+  });
 
   async createShow(body: CreateShowBody): Promise<PlannedShow> {
     const a = await firstValueFrom(
-      this.api.post<ShowAnswer>('askstage/create_show', body),
+      this.api.post<ShowAnswer>(
+        'askstage/create_show',
+        createShowReferralBody(body, this.referrals),
+      ),
     );
     return a.show;
   }
