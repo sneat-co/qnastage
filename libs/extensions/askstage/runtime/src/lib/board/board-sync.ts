@@ -200,15 +200,30 @@ export class BoardSync {
     const statusOf = this.list?.statusOf ?? {};
     const add = (e: BoardEntry, page?: number) => {
       if (e.hidden) return;
-      rows.push({
-        id: e.id,
-        n: e.n,
-        ...(textShown ? { text: e.text, name: e.name } : {}),
-        at: e.at,
-        page,
-        status: statusOf[e.id],
-        votes: this.counts[e.id],
-      });
+      // Two literals, not an object spread: the Angular test build lowers a
+      // spread to slow descriptor-copying helpers, which made this loop most
+      // of the property run's time. Same keys, same order.
+      rows.push(
+        textShown
+          ? {
+              id: e.id,
+              n: e.n,
+              text: e.text,
+              name: e.name,
+              at: e.at,
+              page,
+              status: statusOf[e.id],
+              votes: this.counts[e.id],
+            }
+          : {
+              id: e.id,
+              n: e.n,
+              at: e.at,
+              page,
+              status: statusOf[e.id],
+              votes: this.counts[e.id],
+            },
+      );
     };
     if (this.list && !cancelled) {
       // Only the closed pages the shown list names (a page it no longer
