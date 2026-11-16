@@ -61,12 +61,6 @@ type ShowDbo struct {
 	EndedAt   *time.Time `json:"endedAt" firestore:"endedAt"`
 	CreatedBy string     `json:"createdBy" firestore:"createdBy"`
 	CreatedAt time.Time  `json:"createdAt" firestore:"createdAt"`
-
-	// The video-question counters (video.go; VIDEO_QUESTIONS_SHEET.md
-	// Sheet V2): waiting or approved, waiting, and recordings given AI text.
-	ClipsHeld    int `json:"clipsHeld,omitempty" firestore:"clipsHeld,omitempty"`
-	ClipsWaiting int `json:"clipsWaiting,omitempty" firestore:"clipsWaiting,omitempty"`
-	AIRuns       int `json:"aiRuns,omitempty" firestore:"aiRuns,omitempty"`
 }
 
 // SpaceDbo is the AskStage space record spaces/{space}/ext/askstage

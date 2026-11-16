@@ -5,7 +5,9 @@ package dbo4askstage
 // 2026-11-15) and its limits (decision 4, approved 2026-11-15). No step
 // writes these fields yet: the steps (V1 choose, V3 check, V5 send, V7
 // approve and the rest of Appendix VT) are still proposals of that sheet.
-// A typed question, person or show stores none of them.
+// A typed question or person stores none of them. The show-level counters
+// (waiting, held, AI runs per show) are not part of decision 2 and are left
+// out until the route sheet that writes them is approved.
 
 import (
 	"errors"
@@ -34,13 +36,6 @@ const (
 	RecordingsPerPerson = 5
 	// AITextsPerPerson is how many recordings per person get AI text.
 	AITextsPerPerson = 2
-	// ClipsWaitingPerShow is how many video questions may wait for a moderator
-	// at once.
-	ClipsWaitingPerShow = 30
-	// ClipsHeldPerShow is how many video questions may be waiting or approved.
-	ClipsHeldPerShow = 300
-	// AIRunsPerShow is how many recordings per show get AI text.
-	AIRunsPerShow = 400
 	// ClipRetentionDays: approved clips are deleted this long after the show.
 	ClipRetentionDays = 30
 	// ClipPubChars is the length of a clip's public name (Sheet V2, `pub`).
@@ -254,23 +249,6 @@ func (d *ClipDraft) Validate() error {
 			return invalid("AI text comes after the check")
 		}
 		return validText("the AI's text", d.AIText)
-	}
-	return nil
-}
-
-// Validate checks the show record's video counters (decision 4): at most 30
-// waiting and 300 waiting or approved video questions, waiting within held,
-// and AI text for at most 400 recordings. The show's other limits are checked
-// by the planning steps that write them.
-func (s *ShowDbo) Validate() error {
-	if s.ClipsHeld < 0 || s.ClipsHeld > ClipsHeldPerShow {
-		return invalid("a show holds at most %d video questions", ClipsHeldPerShow)
-	}
-	if s.ClipsWaiting < 0 || s.ClipsWaiting > ClipsWaitingPerShow || s.ClipsWaiting > s.ClipsHeld {
-		return invalid("at most %d video questions wait at once", ClipsWaitingPerShow)
-	}
-	if s.AIRuns < 0 || s.AIRuns > AIRunsPerShow {
-		return invalid("a show gets AI text for at most %d recordings", AIRunsPerShow)
 	}
 	return nil
 }
