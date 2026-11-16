@@ -34,7 +34,7 @@ func TestVideoFieldsRoundTrip(t *testing.T) {
 		DisplayName: "Viewer 12", FirstSeenAt: at, Recordings: 2, AITexts: 1, NoVideo: true,
 		Draft:   &dbo4askstage.ClipDraft{UploadID: "up_1", State: dbo4askstage.DraftChecking, Attempt: "at_1", ClaimedAt: &at, ExpiresAt: at.Add(time.Hour)},
 		Pending: map[string]dbo4askstage.PendingText{"q_v": {Text: "video", At: at, V: true}},
-		Mine:    map[string]string{"q_v": dbo4askstage.QuestionPending}, Votes: map[string]bool{},
+		Mine:    map[string]string{"q_v": dbo4askstage.QuestionApproved}, Votes: map[string]bool{},
 	}
 	typed := &dbo4askstage.QuestionDbo{Text: "Typed?", Status: dbo4askstage.QuestionPending, SubmittedAt: at}
 	for _, r := range []any{video, person, typed} {
