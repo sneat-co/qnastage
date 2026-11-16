@@ -11,7 +11,7 @@ status: Draft
 
 ## Summary
 
-Paid video shows get a hard length limit: 2 hours included at every price level, optional paid extensions up to 4 hours of live time, host warnings and a 2-minute wrap-up, and the same limits enforced at the video provider so a forgotten room cannot run away. The planning screen is capped to match. The loss per show is bounded: the typical show is profitable, and only a worst-case unextended 9 EUR show can cost more than it earned.
+Paid video shows get a hard length limit: 2 hours included at every price level, optional paid extensions up to 4 hours of live time, host warnings and a 2-minute wrap-up, and the same limits enforced at the video provider so a forgotten room cannot run away. The planning screen is capped to match. The loss per show is bounded: the typical show is profitable, and the unextended 9 EUR show can cost more than it earned (with recording on, a once-extended one can too).
 
 ## Problem
 
@@ -50,22 +50,21 @@ Notes from the report: an empty room bills $0 (CONFIRMED, a 2019 provider blog p
 
 Net per 9 EUR show after payment fees ≈ 8.50 EUR. This is an assumption; the payment-fee figure is not yet confirmed. At ≈ 1.07 USD per EUR.
 
-Typical case — 5 people, on time, no recording, 2 h live plus the 2-minute wrap-up (122 minutes):
+Typical case — 5 people, on time, no recording, 2 h live plus the 2-minute wrap-up (122 minutes): participants 5 × 122 × $0.004 = $2.44; streaming 122 × $0.015 = $1.83; total **$4.27 ≈ 3.99 EUR**, leaving ≈ 4.51 EUR of the net.
 
-- Participants 5 × 122 × $0.004 = $2.44.
-- Streaming 122 × $0.015 = $1.83.
-- Total **$4.27 ≈ 3.99 EUR**, leaving ≈ 4.51 EUR of the ≈ 8.50 EUR net.
+Worst legitimate show — 10 people, the full 90-minute pre-live, streaming on, and the whole live time plus the 2-minute wrap-up. Participants bill for the room's whole time (pre-live plus live plus wrap-up); streaming and recording bill from go-live through the wrap-up. Each extension adds 30 minutes of live time and 4 EUR gross; an extension's own payment fee is not confirmed, so its net is up to 4 EUR less than gross.
 
-Worst legitimate unextended 9 EUR show — 10 people, the full 90-minute pre-live, 2 h live plus the 2-minute wrap-up (212 minutes of room occupancy), streaming on, no recording:
+| Extensions | Gross | No recording | With recording |
+|---|---|---|---|
+| 0 | 9 EUR | $10.31 ≈ 9.64 EUR | $12.32 ≈ 11.51 EUR |
+| 1 | 13 EUR | $11.96 ≈ 11.18 EUR | $14.47 ≈ 13.52 EUR |
+| 2 | 17 EUR | $13.61 ≈ 12.72 EUR | $16.61 ≈ 15.52 EUR |
+| 3 | 21 EUR | $15.26 ≈ 14.26 EUR | $18.76 ≈ 17.53 EUR |
+| 4 | 25 EUR | $16.91 ≈ 15.80 EUR | $20.90 ≈ 19.53 EUR |
 
-- Participants 10 × 212 × $0.004 = $8.48.
-- Streaming 122 × $0.015 = $1.83.
-- Total **$10.31 ≈ 9.64 EUR** — more than the ≈ 8.50 EUR net and the 9.00 EUR gross.
-- With recording, counted for the live 122 minutes (recording starts at go-live and is capped at the live time): + 122 × $0.01649 = $2.01, giving **$12.32 ≈ 11.51 EUR**.
+Per row: participants 10 × (90 + live + 2) × $0.004; streaming (live + 2) × $0.015; recording, when on, (live + 2) × $0.01649; live is 120 + 30 × extensions.
 
-A 4-hour show sells for 25 EUR gross (9 EUR + four 4 EUR extensions). Its worst legitimate case stays under the gross: 10 people, 90 minutes pre-live, 242 minutes streaming = 10 × 332 × $0.004 + 242 × $0.015 = $13.28 + $3.63 = **$16.91 ≈ 15.80 EUR**.
-
-The loss per show is bounded, not zero. The room, stream and recording each have a hard bound, so no show can run away; only the unextended 9 EUR show with 10 people can cost more than it earned, and by a bounded amount.
+The loss per show is bounded, not zero: the room, stream and recording each have a hard bound, so no show can run away. Without recording, only the unextended 9 EUR show with 10 people costs more than its gross (and its net). With recording, the unextended and once-extended 9 EUR shows cost more than their gross, and the twice-extended one costs about its net; three and four extensions stay under their gross.
 
 ### Competitor limits
 
@@ -122,27 +121,27 @@ Example: a room holding host + 1 caller on air + 8 backstage (10 people) accepts
 
 #### REQ: recording-off
 
-Recording is off unless the host asks for it.
+Recording is off unless the host asks for it; when on, it is capped at the granted live limit plus the 2-minute wrap-up (Decision 5).
 
-Example: a show records nothing unless the host turns recording on.
+Example: a show records nothing unless the host turns recording on; recording stops at the live limit plus the wrap-up.
 
 #### REQ: idle-rules
 
-The room opens 30 minutes before the planned time, not earlier. It closes if the host is not connected for 10 minutes in a row during a live show (the show ends). It closes if the show has not gone live 60 minutes after the planned time.
+The room opens 30 minutes before the planned time, not earlier. It closes if the host is not connected for 10 minutes in a row during a live show (the show ends). It closes if the show has not gone live 60 minutes after the planned time, and a video show cannot go live after that (Decision 2: the organiser moves the date first).
 
-Example: a show planned for 19:00 opens its room at 18:30; a host disconnected for 10 straight minutes mid-show ends the show; a room whose show is not live by 20:00 closes.
+Example: a show planned for 19:00 opens its room at 18:30; a host disconnected for 10 straight minutes mid-show ends the show; a room whose show is not live by 20:00 closes, and that show cannot go live until its date is moved.
 
 #### REQ: per-day-guard
 
-Abuse guard: per account per day at most 3 video shows. Paid extensions do not count toward the guard (they are paid separately and are profitable). The earlier "8 show-hours" rule is dropped (owner, 2026-11-16).
+Abuse guard: per account per day at most 3 video shows, where "per account" is per Space (Decision 1). Paid extensions do not count toward the guard (they are paid separately and are profitable). The earlier "8 show-hours" rule is dropped (owner, 2026-11-16).
 
-Example: an account that already ran 3 video shows today is refused a 4th; a show extended to 4 hours still counts as one show.
+Example: a Space that already ran 3 video shows today is refused a 4th; a show extended to 4 hours still counts as one show.
 
 #### REQ: enforcement-two-layers
 
-The limits above are enforced in two layers: by AskStage's own clock and by the video provider, so that a failure of AskStage's code cannot leave a room or a stream running past its limit.
+The limits above are enforced in two layers: by AskStage's own clock and by the video provider, so that a failure of AskStage's code cannot leave a room, a stream or a recording running past its limit.
 
-Example: a room whose provider-side limit has passed ends even if AskStage's clock is dead; an 11th person is refused at the provider; streaming stops at the provider even if AskStage cannot reach it.
+Example: a room whose provider-side limit has passed ends even if AskStage's clock is dead; an 11th person is refused at the provider; streaming and recording stop at the provider even if AskStage cannot reach it.
 
 ## Part 2 — Buildable now: planned-length cap (normative)
 
@@ -158,14 +157,14 @@ Example: the planning routes refuse a video show planned for 5 hours and accept 
 
 The length dropdown offers, for every level, 15, 30, 45, 60, 90, 120, 180 and 240 minutes — the list that already exists and already stops at 4 hours, so video needs no new choices. A stored length that is not one of the choices is still shown; for a video plan that length is then refused on save.
 
-Example: the video plan's dropdown stops at 4 h; a text plan carrying a stored 5-hour length still shows it, and switching that plan to video is refused until the length is shortened.
+Example: the video plan's dropdown stops at 4 h; a text plan carrying a stored 5-hour length still shows it, switching that plan to video is allowed, and the 5-hour length is refused the next time the date is saved (the form names the 4-hour cap).
 
 ### The routes and the screen (verified against the code)
 
-- `set_show_date` and `change_show_date` (`backend/facade4askstage/dating.go`): the owner-or-admin check runs first (`planner`, answering 404 `show_not_found` to everyone else), so no length check can leak a show. Inside the transaction, after the show is read, a video show whose requested length exceeds 240 minutes is refused with 400 `bad_request` and nothing is written. A text show keeps the week limit.
-- `edit_show` (`backend/facade4askstage/plan.go`): when the request switches the level to video and the show's stored length — read from its calendar entry through `ShowEntryBrief` — exceeds 240 minutes, the switch is refused with 409 `invalid_state`; the stored date and level stay as they were. An undated plan has no stored length, so the switch is allowed.
-- `publish_show` (`backend/facade4askstage/publish.go`): still refuses every video plan today with 409 `video_not_available`, before any length check; the future video publish will refuse a video plan over 240 minutes.
-- Screen (`planned-show-page.component.ts`, `plan-dates.ts`, `planning-errors.ts`): the dropdown offers the same choices for text and video. When an undated plan is switched to video, an unsaved draft length over 240 minutes is reset (not kept in the dropdown). The date-step error names the level's cap — "a length of up to 4 hours" for video, "up to a week" for text — instead of the hardcoded "up to a week", and a refused level switch explains the 4-hour cap.
+- `set_show_date` / `change_show_date` (`backend/facade4askstage/dating.go`): `dateShow` runs `planShow` first (dating.go:114) — `planner` answers 404 `show_not_found` to everyone but the owner/admin before any show read — then the schedule's 1-to-a-week check (dating.go:121). The one change: inside the transaction, after `readShow` (dating.go:150, 184), a video show whose requested length exceeds 240 minutes is refused 400 `bad_request` and nothing is written; a text show keeps the week limit.
+- `edit_show` (`backend/facade4askstage/plan.go`): it does **not** check the stored length. Today it runs `planShow` (plan.go:147), `checkPlanText` (plan.go:151), `checkLevel` (plan.go:154), then in the transaction `mustGet` (plan.go:160) and `s.State != planning` (plan.go:163), both 404 `show_not_found`, before the write; it reads the calendar entry only for a rename, guarded by `f.showEntries != nil` (plan.go:183). So a dated text plan over 240 minutes switched to video is **allowed**: the level becomes video and the stored date and length are unchanged. The length is checked only when the date is next set/changed (above) and at the future video publish. No calendar read is added, so the unwired-calendar case stays as it is (plan.go:183: no title update, the edit still succeeds) and a non-owner and a published show keep 404 `show_not_found` — no 404/409 oracle.
+- `publish_show` (`backend/facade4askstage/publish.go`): today it refuses every video plan with 409 `video_not_available` before any length check (publish.go:73-75); the future video publish will refuse a video plan over 240 minutes.
+- Screen (`planned-show-page.component.ts`, `plan-dates.ts`, `planning-errors.ts`, `edit-show-page.component.ts`): the dropdown offers the same choices for text and video, and a stored length outside them is still shown. Today `dateProblems` caps every draft at a week with "Pick how long the show runs." (plan-dates.ts:147-151), so a video draft over 240 would reach the API uncaught; and `edit_show` answers without `start`/`durationMinutes` (`edit_show_level.json`), so `setLevel` (planned-show-page.component.ts:739) and the edit page's save (edit-show-page.component.ts:301) would drop a dated plan's date on screen. Smallest change: `dateProblems` takes the show's level and, for video, caps at 240 with a message naming the 4-hour cap, so `saveDate` (planned-show-page.component.ts:674) stops before the API; `DATE_TEXT`'s 400 stays "up to a week" (planning-errors.ts:32, 42) for the text week limit and other bad slots; and `setLevel` and the edit page's save keep the `start`/`durationMinutes` they already had (no reset on a level switch or Remove — the stored length stays in the dropdown until the owner shortens it).
 
 ### Acceptance criteria
 
@@ -173,25 +172,25 @@ Example: the video plan's dropdown stops at 4 h; a text plan carrying a stored 5
 
 **Requirements:** show-length-limit#req:planned-length-cap
 
-`set_show_date` and `change_show_date` accept a video show at exactly 240 minutes and refuse 241 minutes with 400 `bad_request`; a text show at 241 minutes and up to a week is accepted.
+`set_show_date` and `change_show_date` accept a video show at exactly 240 minutes and refuse 241 minutes with 400 `bad_request`, writing nothing; a text show at 241 minutes and up to a week is accepted. Test: `backend/facade4askstage/dating_test.go`.
 
 #### AC: planned-length-no-leak
 
 **Requirements:** show-length-limit#req:planned-length-cap
 
-A non-owner calling `set_show_date` or `change_show_date` for a video show over 4 hours still gets 404 `show_not_found` — the owner-or-admin check runs first, so the length refusal never reveals the show.
+A non-owner calling `set_show_date` or `change_show_date` for a video show over 4 hours gets 404 `show_not_found` — the owner-or-admin check runs first (dating.go:114), so the length refusal never reveals the show. `edit_show` answers no length refusal, so a non-owner and a published show keep their 404 `show_not_found` (plan.go:80-92, 163-165). Tests: `backend/facade4askstage/dating_test.go` (`TestDatingSteps_WhoMayAct`) and `backend/facade4askstage/plan_test.go`.
 
 #### AC: planned-length-level-switch
 
 **Requirements:** show-length-limit#req:planned-length-cap
 
-`edit_show` switching a dated plan to video is refused with 409 `invalid_state` when the stored length exceeds 240 minutes, and the plan keeps its date and text level; switching an undated plan to video succeeds.
+`edit_show` switching a dated text plan to video succeeds and keeps the stored date and length (at exactly 240 and at over 240); the over-long length is refused only at the next `set_show_date`/`change_show_date` and at the future video publish. Tests: `backend/facade4askstage/plan_test.go` (the switch keeps the date) and `backend/facade4askstage/dating_test.go` (the next date change refuses).
 
 #### AC: planned-length-screen
 
 **Requirements:** show-length-limit#req:planned-length-screen
 
-The dropdown offers 15 to 240 minutes for both levels; a stored length outside that list is still shown; on an undated plan, switching to video resets an unsaved draft length over 240 minutes; the date-step error for a video plan over 4 hours names the 4-hour cap, and a refused level switch names it too.
+The dropdown offers 15 to 240 minutes for both levels and a stored length outside that list is still shown; for a video plan, `dateProblems` names the 4-hour cap and `saveDate` does not call the API; `setLevel` and the edit page's save keep the `start`/`durationMinutes` that `edit_show` left out. Tests: `planning-dates.spec.ts` (dateProblems with the level), `planned-show-page.component.spec.ts` (level switch keeps the date; save blocked with the cap message), `edit-show-page.component.spec.ts` (save keeps the date).
 
 ## Part 3 — For the video room slices (not normative yet)
 
@@ -202,16 +201,16 @@ This part is not normative now: there is no video room to enforce it against. It
 Each is one sentence, derived from the rules in Part 1.
 
 - **C1.** The length clock runs from go-live, not from when the room opens.
-- **C2.** Before go-live a room may be occupied for at most 90 minutes: it opens at planned − 30 minutes and closes at planned + 60 minutes if the show is not live.
+- **C2.** Before go-live a room may be occupied for at most 90 minutes: it opens at planned − 30 minutes, closes at planned + 60 minutes if the show is not live, and the show cannot go live after that (Decision 2).
 - **C3.** After an accepted extension, neither the room nor the stream may end before the new limit plus the wrap-up.
 - **C4.** A show's stream must not outlive its room, the room must not outlive the latest time the rules allow, and a stream or recording must not run on after everyone has left.
-- **C5.** Streaming and any recording start only at go-live; recording stays off unless the host asked and is capped at the live time.
+- **C5.** Streaming and any recording start only at go-live and run at most the granted live limit plus the 2-minute wrap-up; recording stays off unless the host asked.
 - **C6.** At every early close — a host's End, the end of the wrap-up, 10 minutes of host absence, not live at planned + 60, or a cancellation — the room, stream and recording stop together, and a cancelled show never opens its room.
 - **C7.** At most 10 people may be connected, enforced at the provider too; a person joins or rejoins only with a fresh short-lived token and only while they still hold active admission.
-- **C8.** The host-absence and not-live timers run on a presence signal, and once the wrap-up starts host absence does not cut it short.
-- **C9.** The daily guard counts each video show once and never an extension; its subject follows Decision 1 (default the Space), and the room slice resolves its day boundary.
+- **C8.** The host-absence timer runs on a presence signal; the not-live timer runs on the clock and the show's go-live state (planned + 60), and once the wrap-up starts host absence does not cut it short.
+- **C9.** The daily guard counts each video show once and never an extension; its subject is the Space (Decision 1), and the room slice resolves its day boundary.
 - **C10.** The host board shows the warnings, the wrap-up countdown and the extension offer (only below 4 hours and only to the authorized buyer); the audience page shows no countdown, is never told the limit or that an extension happened, and ends through the existing "ending" then "ended" states.
-- **C11.** No public or by-code answer may reveal the limit, the wrap-up, that an extension happened, or a Space or show identifier, and the extension route must not create a way to tell whether a private show exists.
+- **C11.** The limit, the wrap-up and that an extension happened appear only on the staff host board and the extension route, never on a public (`board/{code}/*`) or audience by-code (`my_questions`, `submit_question`, `vote`, `withdraw_question`) answer; no public, audience or staff answer carries a Space or show identifier; and the extension route must not create a way to tell whether a private show exists.
 - **C12.** Going live sets the room's end time to go-live plus the granted limit plus the wrap-up and reads it back, failing closed on a mismatch; each accepted extension sets the new end time as an absolute value, idempotently.
 - **C13.** Unused included or extended time is never refunded pro-rata; the existing non-delivery refund for a show live under 10 minutes still applies.
 
@@ -223,13 +222,13 @@ Each is phrased so a fake clock and a fake provider can prove it later, and mark
 - **AC-C2.** With a fake clock, no one can join before planned − 30 minutes, and a room whose show is not live at planned + 60 minutes is closed. *(to be made exact by the room slice's own sheet)*
 - **AC-C3.** With a fake clock and a fake provider, after an accepted extension the room and the stream both stay up until the new limit plus the wrap-up. *(to be made exact by the room slice's own sheet)*
 - **AC-C4.** With a fake provider, a show's stream is stopped no later than its room, the room ends no later than the latest time the rules allow, and neither a stream nor a recording runs after everyone has left. *(to be made exact by the room slice's own sheet)*
-- **AC-C5.** With a fake clock and a fake provider, recording is off unless the host asked, starts no earlier than go-live, and stops at the live time's limit plus the wrap-up. *(to be made exact by the room slice's own sheet)*
+- **AC-C5.** With a fake clock and a fake provider, recording is off unless the host asked, starts no earlier than go-live, and stops at the granted live limit plus the wrap-up. *(to be made exact by the room slice's own sheet)*
 - **AC-C6.** With a fake clock, each early close — host End, wrap-up end, 10 minutes of host absence, not live at planned + 60, cancellation — stops the room, stream and recording together, and a cancelled show never opens its room. *(to be made exact by the room slice's own sheet)*
 - **AC-C7.** With a fake provider, an 11th person is refused, and a person without active admission is refused a fresh token. *(to be made exact by the room slice's own sheet)*
 - **AC-C8.** With a fake presence signal, 10 consecutive minutes of host absence ends the show, and host absence during the wrap-up does not shorten it. *(to be made exact by the room slice's own sheet)*
 - **AC-C9.** With a fake clock, the 4th video show of a day is refused, a show extended to 4 hours counts once, and an extension is never counted. *(to be made exact by the room slice's own sheet)*
 - **AC-C10.** With a fake clock, the host board shows the warnings, wrap-up countdown and extension offer as specified while the audience page shows none of them, and the show ends through "ending" then "ended". *(to be made exact by the room slice's own sheet)*
-- **AC-C11.** No public or by-code answer carries the limit, the wrap-up, an extension field, or a Space or show identifier, and the extension route answers identically whether or not a private show exists. *(to be made exact by the room slice's own sheet)*
+- **AC-C11.** The public board and audience by-code answers carry no limit, wrap-up or extension field; the host board and the extension route carry them only to staff; no public, audience or staff answer carries a Space or show identifier; and the extension route answers identically whether or not a private show exists. *(to be made exact by the room slice's own sheet)*
 - **AC-C12.** With a fake provider, going live sets and reads back the end time, failing closed on mismatch, and two accepted extensions with the same value change the end time once. *(to be made exact by the room slice's own sheet)*
 - **AC-C13.** Ending early produces no pro-rata refund, and a show live under 10 minutes still follows the existing non-delivery refund. *(to be made exact by the room slice's own sheet)*
 
@@ -293,7 +292,7 @@ Each item is a real product choice the approved rules leave open. The resolution
 
 ### Decision 3: the bounded worst-case loss at the lowest price
 
-**Context:** A legitimate unextended 9 EUR show with 10 people, the full 90-minute pre-live and streaming costs $10.31 ≈ 9.64 EUR; with recording $12.32 ≈ 11.51 EUR. The typical show (5 people, on time, no recording) costs ≈ 3.99 EUR and is profitable.
+**Context:** The margin table above shows a legitimate 9 EUR show with 10 people (the full 90-minute pre-live, streaming on) can cost more than it earned: without recording only unextended, with recording unextended and once-extended, and twice-extended about its net. The typical show (5 people, on time, no recording) is profitable.
 
 **Options:**
 - (a) Accept a bounded loss on the worst legitimate 9 EUR show and document it.
@@ -342,7 +341,7 @@ Each item is a real product choice the approved rules leave open. The resolution
 - Which presence signal drives the idle rule (webhooks, polling, or both), and how late it may be.
 - Confirm with the provider whether there is any account-level spending cap or usage alert, and whether streaming keeps billing with nobody connected. The report could not confirm either.
 - VAT treatment of the extension charge: it follows the existing decision for charges — do not re-open that decision.
-- Whether the ≈ 8.50 EUR net after payment fees is right (confirm the payment-fee figure).
+- Whether the ≈ 8.50 EUR net after payment fees and the fee on each 4 EUR extension are right (confirm the payment-fee figure).
 
 The owner decisions above (Decisions 1 through 5) are open until the owner answers them.
 

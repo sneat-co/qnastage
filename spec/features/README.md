@@ -11,7 +11,7 @@ the product docs below stay in `sneat-co/backstage` and are linked, not copied.
 
 | Feature | Status | Description |
 |---------|--------|-------------|
-| [Show length limit for paid video shows](show-length-limit/README.md) | Draft | Paid video shows get a hard length limit: 2 hours included at every price level, optional paid extensions up to 4 hours of live time, host warnings and a 2-minute wrap-up, and the same limits enforced at the video provider so a forgotten room cannot run away. The planning screen is capped to match. The loss per show is bounded: the typical show is profitable, and only a worst-case unextended 9 EUR show can cost more than it earned. |
+| [Show length limit for paid video shows](show-length-limit/README.md) | Draft | Paid video shows get a hard length limit: 2 hours included at every price level, optional paid extensions up to 4 hours of live time, host warnings and a 2-minute wrap-up, and the same limits enforced at the video provider so a forgotten room cannot run away. The planning screen is capped to match. The loss per show is bounded: the typical show is profitable, and the unextended 9 EUR show can cost more than it earned (with recording on, a once-extended one can too). |
 
 ## Product Docs
 
