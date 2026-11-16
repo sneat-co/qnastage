@@ -16,9 +16,9 @@ audience:
   as_of: '2026-11-15'
   note: from YouTube channel search listing
 - platform: X
-  count: 6628
+  count: 6627
   source: https://x.com/Jared_Cullum
-  as_of: '2026-11-15'
+  as_of: '2026-11-16'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/Jared_Cullum/status/2093083286092329469
@@ -33,7 +33,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: null
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-16'
 ---
 
 # Jared Cullum
@@ -51,3 +51,5 @@ last_checked: '2026-11-15'
 
 ## Why they fit
 Award-winning cartoonist doing live Q&A launches across three platforms; book launches are a natural AMA moment.
+
+_Refreshed 2026-11-16 (run 3): X followers re-read: 6,627 (was 6,628)._

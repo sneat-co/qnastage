@@ -18,8 +18,9 @@ sources:
 - https://restream.io/pricing?rf=https%3A%2F%2Frestream.io%2Fplans%2Fpricing
 - https://support.restream.io/en/articles/8540529-how-to-invite-guests-in-studio
 - https://restream.io/learn/whats-new/
+- https://x.com/TheTekShow/status/2122181207412928787
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-16'
 ---
 
 # Restream Studio
@@ -50,3 +51,4 @@ Adjacent studio. Overlaps on guests and add-on call-ins, not on audience-driven 
 - 2026-11-09: full live-chat history (every message even if chat was opened late or thousands arrived) plus YouTube/X/Kick alerts in chat
 - 2026-11-03: Instagram Live connection with Instagram comments in the unified chat
 Source: https://restream.io/learn/whats-new/
+- 2026-11-16: user praise: @TheTekShow (9,670 X followers) "officially used @restream new instagram connection and it's awesome! Would love to see the TikTok chat added too!" (https://x.com/TheTekShow/status/2122181207412928787)
