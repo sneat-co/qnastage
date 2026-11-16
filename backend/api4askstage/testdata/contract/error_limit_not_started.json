@@ -8,7 +8,7 @@
   "body": {
     "error": {
       "code": "limit_reached",
-      "message": "This Space has 20 shows not yet started.",
+      "message": "This Space has 20 shows planned, published or live.",
       "limit": "notStarted"
     }
   }
