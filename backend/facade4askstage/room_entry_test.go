@@ -20,13 +20,16 @@ type fakeContacts struct {
 	err error
 }
 
-func (c fakeContacts) ContactID(_ context.Context, _ coretypes.SpaceID, userID string) (string, error) {
+func (c fakeContacts) MemberContactID(_ context.Context, spaceID coretypes.SpaceID, userID string) (string, error) {
+	if spaceID != videoShow.SpaceID {
+		return "", c.err
+	}
 	return c.ids[userID], c.err
 }
 
 func allContacts() fakeContacts {
 	return fakeContacts{ids: map[string]string{organiser.UserID: "c-org", hostUser.UserID: "c-host", modUser.UserID: "c-mod",
-		"u_plain": "c-plain", "u_modnc": "c-modnc", "u_spk": "c-spk"}}
+		"u_admin": "c-admin", "u_plain": "c-plain", "u_modnc": "c-modnc", "u_spk": "c-spk", "u_contributor": "c-contributor"}}
 }
 
 var videoShow = dal4askstage.ShowRef{SpaceID: "space1", ShowID: "show_video_1"}
@@ -43,6 +46,9 @@ func roomEnv(t *testing.T, level, state string) (*env, *Facade) {
 	sr.roles[hostUser.UserID] = []string{"member"}
 	sr.roles["u_plain"] = []string{"member"}
 	sr.roles["u_modnc"] = []string{"member"}
+	sr.roles["u_spk"] = []string{"member"}
+	sr.roles["u_admin"] = []string{SpaceRoleAdmin}
+	sr.roles["u_contributor"] = []string{SpaceRoleContributor}
 	f := newFacade(e.db, Options{Now: e.clock.now, Roles: roles, SpaceRoles: sr, Contacts: allContacts()})
 	putShow(t, e.db, videoShow, &dbo4askstage.ShowDbo{Kind: dbo4askstage.ShowKind, Level: &dbo4askstage.ShowLevel{Kind: level}, State: state})
 	return e, f
@@ -72,7 +78,6 @@ func TestRoomEntryDecisionValidate(t *testing.T) {
 	good := []RoomEntryDecision{
 		{Allowed: true, Kind: RoomKindHost, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
 		{Allowed: true, Kind: RoomKindModerator, ContactID: "c1", ValidUntil: at, MaxDevices: RoomMaxDevices},
-		{Allowed: true, Kind: RoomKindSpeaker, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
 		{Allowed: true, Kind: RoomKindOrganizer, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
 		{Reason: RoomRefusedNotFound}, {Reason: RoomRefusedCancelled}, {Reason: RoomRefusedEnded},
 	}
@@ -82,6 +87,7 @@ func TestRoomEntryDecisionValidate(t *testing.T) {
 		}
 	}
 	bad := []RoomEntryDecision{
+		{Allowed: true, Kind: ParticipantRoleSpeaker, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
 		{Allowed: true, Kind: "caller", ContactID: "c1", ValidUntil: at, MaxDevices: 1},
 		{Allowed: true, Kind: RoomKindHost, ValidUntil: at, MaxDevices: 1},
 		{Allowed: true, Kind: RoomKindHost, ContactID: "c1", MaxDevices: 1},
@@ -100,14 +106,14 @@ func TestRoomEntryDecisionValidate(t *testing.T) {
 }
 
 // Who enters a video show's room: the kind mirrors the contact's show role
-// (the roles rule): host, a moderator who is a contributor (D10), a speaker;
+// (the roles rule): host or a moderator who is a contributor (D10).
 // an organiser with no show role enters as organizer (backstage, owner Q2).
 func TestRoomEntryStaff(t *testing.T) {
 	for _, state := range []string{dbo4askstage.ShowStateScheduled, dbo4askstage.ShowStateLive} {
 		e, f := roomEnv(t, dbo4askstage.LevelVideo, state)
 		for uid, want := range map[string]struct{ kind, contact string }{
 			organiser.UserID: {RoomKindOrganizer, "c-org"},
-			"u_spk":          {RoomKindSpeaker, "c-spk"},
+			"u_admin":        {RoomKindOrganizer, "c-admin"},
 			hostUser.UserID:  {RoomKindHost, "c-host"},
 			modUser.UserID:   {RoomKindModerator, "c-mod"},
 		} {
@@ -123,12 +129,77 @@ func TestRoomEntryStaff(t *testing.T) {
 // Everyone else is refused not_found, the same answer as a missing show.
 func TestRoomEntryRefusesEveryoneElse(t *testing.T) {
 	e, f := roomEnv(t, dbo4askstage.LevelVideo, dbo4askstage.ShowStateLive)
-	for _, uid := range []string{"", "u_plain", "u_modnc", "u_stranger"} {
+	for _, uid := range []string{"", "u_plain", "u_modnc", "u_stranger", "u_spk", "u_contributor"} {
 		d, err := decide(t, e, f, uid)
 		if err != nil || d.Allowed || d.Reason != RoomRefusedNotFound || d.Validate() != nil {
 			t.Fatalf("%q: %+v %v", uid, d, err)
 		}
 	}
+}
+
+func TestRoomEntryTerminalStateRequiresEligibility(t *testing.T) {
+	for _, state := range []string{dbo4askstage.ShowStateCancelled, dbo4askstage.ShowStateEnded} {
+		t.Run(state, func(t *testing.T) {
+			e, f := roomEnv(t, dbo4askstage.LevelVideo, state)
+			for _, userID := range []string{"u_stranger", "u_contributor"} {
+				if d, err := decide(t, e, f, userID); err != nil || d != refuse(RoomRefusedNotFound) {
+					t.Fatalf("unqualified user %s: %+v %v", userID, d, err)
+				}
+			}
+			contacts := allContacts()
+			delete(contacts.ids, hostUser.UserID)
+			f.contacts = contacts
+			if d, err := decide(t, e, f, hostUser.UserID); err != nil || d != refuse(RoomRefusedNotFound) {
+				t.Fatalf("staff without an active member contact: %+v %v", d, err)
+			}
+			f.contacts = allContacts()
+			otherShow := dal4askstage.ShowRef{SpaceID: "space2", ShowID: videoShow.ShowID}
+			putShow(t, e.db, otherShow, &dbo4askstage.ShowDbo{
+				Kind: dbo4askstage.ShowKind, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}, State: state,
+			})
+			if err := e.db.RunReadonlyTransaction(context.Background(), func(ctx context.Context, tx dal.ReadTransaction) error {
+				d, err := f.RoomEntry(ctx, tx, otherShow, hostUser.UserID)
+				if err != nil || d != refuse(RoomRefusedNotFound) {
+					t.Fatalf("staff in another Space: %+v %v", d, err)
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestRoomEntryValidatesShowBeforeReading(t *testing.T) {
+	_, f := roomEnv(t, dbo4askstage.LevelVideo, dbo4askstage.ShowStateLive)
+	for _, show := range []dal4askstage.ShowRef{
+		{ShowID: videoShow.ShowID},
+		{SpaceID: videoShow.SpaceID},
+	} {
+		d, err := f.RoomEntry(context.Background(), failingGet{}, show, hostUser.UserID)
+		if !errors.Is(err, ErrBadRequest) || d != (RoomEntryDecision{}) {
+			t.Fatalf("%+v: %+v %v", show, d, err)
+		}
+	}
+}
+
+func TestRoomEntryRefusesFormerHost(t *testing.T) {
+	t.Run("stale Space roles", func(t *testing.T) {
+		e, f := roomEnv(t, dbo4askstage.LevelVideo, dbo4askstage.ShowStateLive)
+		contacts := allContacts()
+		delete(contacts.ids, hostUser.UserID)
+		f.contacts = contacts
+		if d, err := decide(t, e, f, hostUser.UserID); err != nil || d != refuse(RoomRefusedNotFound) {
+			t.Fatal(d, err)
+		}
+	})
+	t.Run("stale contact", func(t *testing.T) {
+		e, f := roomEnv(t, dbo4askstage.LevelVideo, dbo4askstage.ShowStateLive)
+		delete(f.spaceRoles.(*fakeSpaceRoles).roles, hostUser.UserID)
+		if d, err := decide(t, e, f, hostUser.UserID); err != nil || d != refuse(RoomRefusedNotFound) {
+			t.Fatal(d, err)
+		}
+	})
 }
 
 func TestRoomEntryByShowState(t *testing.T) {
@@ -164,19 +235,22 @@ func TestRoomEntryPortsFailClosed(t *testing.T) {
 	if d, err := decide(t, e, f, hostUser.UserID); err != nil || d.Reason != RoomRefusedNotFound {
 		t.Fatal(d, err)
 	}
-	down := errors.New("down")
-	f.contacts = fakeContacts{err: down}
-	if _, err := decide(t, e, f, hostUser.UserID); !errors.Is(err, down) {
-		t.Fatal(err)
+	contactErr := errors.New("contact lookup failed")
+	f.contacts = fakeContacts{err: contactErr}
+	if d, err := decide(t, e, f, hostUser.UserID); !errors.Is(err, contactErr) || d != (RoomEntryDecision{}) {
+		t.Fatal(d, err)
 	}
 	f.contacts = allContacts()
-	f.roles = fakeRoles{err: down}
-	if _, err := decide(t, e, f, hostUser.UserID); !errors.Is(err, down) {
-		t.Fatal(err)
+	roleErr := errors.New("participant role lookup failed")
+	f.roles = fakeRoles{err: roleErr}
+	if d, err := decide(t, e, f, hostUser.UserID); !errors.Is(err, roleErr) || d != (RoomEntryDecision{}) {
+		t.Fatal(d, err)
 	}
-	f.spaceRoles = &fakeSpaceRoles{err: down}
-	if _, err := decide(t, e, f, hostUser.UserID); !errors.Is(err, down) {
-		t.Fatal(err)
+	f.roles = defaultRoles()
+	spaceErr := errors.New("Space role lookup failed")
+	f.spaceRoles = &fakeSpaceRoles{err: spaceErr}
+	if d, err := decide(t, e, f, hostUser.UserID); !errors.Is(err, spaceErr) || d != (RoomEntryDecision{}) {
+		t.Fatal(d, err)
 	}
 	for name, g := range map[string]*Facade{
 		"no Space roles": newFacade(e.db, Options{Now: e.clock.now, Roles: defaultRoles(), Contacts: allContacts()}),
@@ -198,8 +272,8 @@ func TestRoomEntryShowReadFails(t *testing.T) {
 	e, f := roomEnv(t, dbo4askstage.LevelVideo, dbo4askstage.ShowStateLive)
 	err := e.db.RunReadonlyTransaction(context.Background(), func(ctx context.Context, tx dal.ReadTransaction) error {
 		d, err := f.RoomEntry(ctx, failingGet{tx}, videoShow, hostUser.UserID)
-		if d.Allowed {
-			t.Fatal("admitted")
+		if d != (RoomEntryDecision{}) {
+			t.Fatal(d)
 		}
 		return err
 	})
@@ -211,12 +285,12 @@ func TestRoomEntryShowReadFails(t *testing.T) {
 // Removing the role blocks re-entry: the next decision refuses.
 func TestRoomEntryFollowsTheRole(t *testing.T) {
 	e, f := roomEnv(t, dbo4askstage.LevelVideo, dbo4askstage.ShowStateLive)
-	if d, err := decide(t, e, f, "u_spk"); err != nil || d.Kind != RoomKindSpeaker {
+	if d, err := decide(t, e, f, modUser.UserID); err != nil || d.Kind != RoomKindModerator {
 		t.Fatal(d, err)
 	}
 	roles := f.roles.(fakeRoles)
-	delete(roles.roles, "u_spk")
-	if d, err := decide(t, e, f, "u_spk"); err != nil || d.Allowed || d.Reason != RoomRefusedNotFound {
+	delete(roles.roles, modUser.UserID)
+	if d, err := decide(t, e, f, modUser.UserID); err != nil || d.Allowed || d.Reason != RoomRefusedNotFound {
 		t.Fatal(d, err)
 	}
 	// an organiser who holds host enters as host, not organizer
