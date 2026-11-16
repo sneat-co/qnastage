@@ -19,6 +19,10 @@ room.long.enter store.live room.short.enter room.short.apply stream.stop.apply E
 room.long.enter room.long.apply stream.start.enter store.live room.short.enter room.short.apply stream.stop.apply End.return store.ended barrier.release stream.start.apply Start.return
 ```
 
+The test logs `store.live` after Start reaches the selected provider barrier
+and the test reads Live. It logs `store.ended` after End returns and the test
+reads back the ended show, controls and stamp. The tokens mark those readbacks.
+
 In the first sequence the late retime replaced the 18:01:02 UTC deadline with
 20:02:00 UTC and stale Start then launched the stream. In the second the short
 deadline held and the earlier stream request applied after stop. Both left the
@@ -80,9 +84,10 @@ without provider calls. These observations establish facade ordering with fakes.
    needs a shared transaction boundary for those checks and the reservation.
    If it cannot prove that boundary or the binding, refuse dispatch. Keep
    provider I/O outside retriable transaction callbacks.
-2. **End wins at commit.** The existing End transaction closes future
-   reservations and makes cleanup of the original binding durably discoverable
-   as part of that commit. Every Start completion rechecks terminal state,
+2. **End wins at commit.** The proposal extends the End transaction. Its
+   terminal state write must close future reservations and make cleanup of the
+   original binding durably discoverable in the same commit. The durable facts
+   below remain pending owner approval. Every Start completion rechecks terminal state,
    expected epoch and command ownership before storing the long gate deadline,
    advancing, reporting Live, or writing a failure to the show. If End won
    before finalization, return a stale/invalid-state result and leave the End
@@ -94,10 +99,13 @@ without provider calls. These observations establish facade ordering with fakes.
 3. **Compensate on the original epoch.** An already reserved command may
    still apply. End can attempt its short retime and independent stop promptly,
    but those attempts cannot clear a competing command. After a late long
-   retime settles, reassert the original End deadline while it is future and
-   verify provider expiry after settlement. The equal-time fast path cannot
-   supply that readback. Once the deadline passes, use no substitute future
-   deadline. Keep room cleanup pending for confirmed closure or absence on
+   retime settles, reassert the original End deadline only while it is future
+   and only through an operation fenced to the original epoch. The current
+   Subject-only `RoomTiming.Retime` follows `RoomRecord.CurrentEpoch` and
+   cannot provide that guarantee. A separate epoch read can race a rollover.
+   Verify provider expiry after settlement. The equal-time fast path cannot
+   supply that readback. If epoch-fenced retime is unavailable or the deadline
+   has passed, keep room cleanup pending for confirmed closure or absence on
    the original epoch. [#63's corrected close proposal] at
    `0197c16f943b0fb7f9cf686215f901d29dc7faa4` is pending.
    It would reuse Meetingus closing, sweep and credential retirement after
