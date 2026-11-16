@@ -163,6 +163,32 @@ const check = (out, f, url) => {
   if (out.includes('googletagmanager.com') !== Boolean(gaId)) throw new Error(`${f}: Google Analytics ${gaId ? 'missing' : 'present without an ID'}`);
   // with no ID, no page may keep any trace of the consent UI (the footer strip is a regex)
   if (!gaId && /ga-consent|data-cookie-settings|>Cookie settings<\/a>/.test(out)) throw new Error(`${f}: consent UI present without an ID`);
+  // every JSON-LD block must parse
+  for (const m of out.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+    try { JSON.parse(m[1]); } catch (e) { throw new Error(`${f}: JSON-LD does not parse: ${e.message}`); }
+  }
+};
+
+// Core pages carry WebPage + BreadcrumbList JSON-LD that matches the page's own <title>,
+// description, canonical and language (Home > page), in every locale.
+const CORE = ['/how-it-works/', '/pricing/', '/for-your-audience/', '/about/tech-stack/'];
+const checkCoreLd = (out, f, loc, url) => {
+  if (!CORE.includes(url)) return;
+  const lds = [...out.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  const page = lds.find((d) => d['@type'] === 'WebPage'), crumbs = lds.find((d) => d['@type'] === 'BreadcrumbList');
+  if (!page || !crumbs) throw new Error(`${f} (${loc.lang}): missing ${page ? 'BreadcrumbList' : 'WebPage'} JSON-LD`);
+  const self = `${SITE}${href(loc, url)}`, home = `${SITE}${href(loc, '/')}`;
+  const title = plain(out.match(/<title>([^<]*)<\/title>/)[1]);
+  const desc = (out.match(/<meta name="description" content="([^"]*)"/) || [])[1];
+  const bad = [];
+  if (`${page.name} — AskStage.tv` !== title) bad.push('name is not the <title> without " — AskStage.tv"');
+  if (page.description !== desc) bad.push('description is not the meta description');
+  if (page.url !== self) bad.push(`url is not ${self}`);
+  if (page.inLanguage !== loc.lang) bad.push(`inLanguage is not ${loc.lang}`);
+  if (page.isPartOf?.['@id'] !== `${SITE}/#website` || page.publisher?.['@id'] !== `${SITE}/#organization`) bad.push('isPartOf/publisher must reference the home WebSite/Organization @id');
+  const items = crumbs.itemListElement || [];
+  if (items.length !== 2 || items[0].item !== home || items[1].item !== self || items.some((it, i) => it.position !== i + 1 || !it.name)) bad.push('BreadcrumbList must be Home > this page');
+  if (bad.length) throw new Error(`${f} (${loc.lang}): ${bad.join('; ')}`);
 };
 
 // every locale page must have these, or the build fails
@@ -227,7 +253,7 @@ for (const f of walk('public')) {
       return m === '{{bands}}' ? llmsBands : priceList(loc, (k) => k);
     });
     check(out, f, url);
-    if (f.endsWith('.html')) checkLocale(out, f, loc, url);
+    if (f.endsWith('.html')) { checkLocale(out, f, loc, url); checkCoreLd(out, f, loc, url); }
     if (CHECK) continue;
     const dest = path.join('dist', loc.path, path.relative('public', f));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
