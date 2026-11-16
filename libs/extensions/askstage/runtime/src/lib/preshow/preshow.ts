@@ -1,18 +1,5 @@
 // Pure pieces of the pre-show page: the countdown, the start time in the
-// visitor's time zone, the calendar file, the public subscriber-count rule
-// and the question draft that survives the sign-in round trip.
-
-/** The public page shows the count only at 10 or more, unless the host hides it (owner, 06:18Z). */
-export const PUBLIC_SUBSCRIBER_MIN = 10;
-
-export function publicSubscriberCount(
-  count: number | undefined,
-  hidden: boolean,
-): number | undefined {
-  return !hidden && count !== undefined && count >= PUBLIC_SUBSCRIBER_MIN
-    ? count
-    : undefined;
-}
+// visitor's time zone, the calendar file and the question draft that survives the sign-in round trip.
 
 export interface Countdown {
   readonly days: number;

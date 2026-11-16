@@ -445,7 +445,6 @@ const scheduled = (
         pictureURL: 'https://example.invalid/p.png',
       },
     ],
-    subscribers: 128,
     ...preShow,
   },
 });

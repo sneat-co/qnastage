@@ -4,7 +4,7 @@
 // P0–P6) runs on it. It is a STUB for the board routes and the two write
 // endpoints that slice 2 wires; it stores nothing.
 //
-// ?demo=live (default) | empty | scheduled | presubs (scheduled, 4 subscribers)
+// ?demo=live (default) | empty | scheduled
 //       | planning | cancelled | paused | ended | notfound | hiding
 // &as=member: a signed-in viewer (no real sign-in; for the composer's screens)
 
@@ -141,7 +141,7 @@ export class DemoAudienceSource implements AudienceSource {
                     ).toISOString(),
                   }),
             },
-            // STUB fields (preshow-source.ts): agenda, host and speakers, subscribers.
+            // STUB fields (preshow-source.ts): agenda, host and speakers.
             preShow: {
               description:
                 'A live hour on cooking well for less.\n\n1. A week of dinners for under €40\n2. Pantry staples worth buying\n3. Your questions, by votes',
@@ -149,8 +149,6 @@ export class DemoAudienceSource implements AudienceSource {
                 { name: 'Demo host', role: 'host' },
                 { name: 'Guest speaker', role: 'speaker' },
               ],
-              subscribers: this.scenario === 'presubs' ? 4 : 128,
-              hideSubscriberCount: false,
               anonymousQuestions: false,
               preview: this.state === 'planning',
             },

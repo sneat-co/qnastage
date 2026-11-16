@@ -12,8 +12,8 @@
 // &as=moderator   the viewer is a moderator (default: host)
 // &as=signedout   the viewer is not signed in
 // &fail=<command> that command answers an error (approve, reject, hide,
-//                 present, finish, submissions, setDate, publish, start,
-//                 cancel (by IDs), delete, end)
+//                 present, finish, submissions, setDate,
+//                 cancel (by IDs), end)
 
 import type { Provider } from '@angular/core';
 import { of } from 'rxjs';

@@ -7,20 +7,10 @@ import {
   countdownText,
   icsDataURL,
   initials,
-  publicSubscriberCount,
   startText,
   TabDraftStore,
 } from './preshow';
 import { preShowOf } from './preshow-source';
-
-describe('subscriber count (owner 06:18Z)', () => {
-  it('is public only at 10 or more, and never when the host hides it', () => {
-    expect(publicSubscriberCount(undefined, false)).toBeUndefined();
-    expect(publicSubscriberCount(9, false)).toBeUndefined();
-    expect(publicSubscriberCount(10, false)).toBe(10);
-    expect(publicSubscriberCount(250, true)).toBeUndefined();
-  });
-});
 
 describe('countdown and start time', () => {
   it('counts down to the start and stops at it', () => {
@@ -98,8 +88,6 @@ describe('pre-show fields from the live answer', () => {
     expect(preShowOf(undefined)).toEqual({
       description: '',
       people: [],
-      subscribers: undefined,
-      hideSubscriberCount: false,
       anonymousQuestions: false,
       preview: false,
     });
@@ -110,8 +98,6 @@ describe('pre-show fields from the live answer', () => {
       preShow: {
         description: 'Agenda',
         people: [{ name: 'Host', role: 'host' }, { name: '' }, null],
-        subscribers: 12,
-        hideSubscriberCount: true,
         anonymousQuestions: true,
         preview: true,
       },
@@ -119,8 +105,6 @@ describe('pre-show fields from the live answer', () => {
     expect(preShowOf(live)).toEqual({
       description: 'Agenda',
       people: [{ name: 'Host', role: 'host' }],
-      subscribers: 12,
-      hideSubscriberCount: true,
       anonymousQuestions: true,
       preview: true,
     });
@@ -128,14 +112,12 @@ describe('pre-show fields from the live answer', () => {
       preShow: {
         description: 3,
         people: 'x',
-        subscribers: -1,
         anonymousQuestions: 'yes',
       },
     } as unknown as LiveAnswer;
     expect(preShowOf(bad)).toMatchObject({
       description: '',
       people: [],
-      subscribers: undefined,
       anonymousQuestions: false,
     });
   });
