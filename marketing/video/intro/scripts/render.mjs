@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { timing, stills, hasAudience } from './timing.mjs';
+import { scanFrames } from './frame-check.mjs';
 import { FPS } from '../src/timeline.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -62,8 +63,19 @@ if (values.stills) {
 
 const raw = resolve(temp, `raw-${composition}-${values.scale}-${frames ?? 'full'}.mp4`);
 const { scale, concurrency } = values;
-if (!values.finish) remotion('render', bundle, composition, raw, `--scale=${scale}`, `--concurrency=${concurrency}`,
-  scale === '2' ? '--crf=14' : '--crf=18', ...(frames ? [`--frames=${frames}`] : []), ...browserFlag);
+const render = (workers) => remotion('render', bundle, composition, raw, `--scale=${scale}`,
+  `--concurrency=${workers}`, scale === '2' ? '--crf=14' : '--crf=18',
+  ...(frames ? [`--frames=${frames}`] : []), ...browserFlag);
+if (!values.finish) render(concurrency);
+if (!frames) {
+  let flat = scanFrames(raw, includedFrames);
+  if (flat.length && !values.finish) {
+    console.warn(`Flat frames ${flat.join(', ')}; retrying the render with one worker.`);
+    render('1');
+    flat = scanFrames(raw, includedFrames);
+  }
+  if (flat.length) throw new Error(`Render contains flat frames: ${flat.join(', ')}`);
+}
 const ffmpeg = (args, extra = {}) => execFileSync('ffmpeg', ['-hide_banner', '-nostats', ...args], extra);
 const result = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', raw, '-af',
   'loudnorm=I=-16:TP=-2:LRA=11:print_format=json', '-f', 'null', '-'], { encoding: 'utf8' });

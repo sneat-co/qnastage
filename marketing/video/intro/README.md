@@ -147,3 +147,6 @@ before the card travels to the guest’s hand. In the private backstage,
   `sneat-co/commitius` checkout
   `31011c25611c2b7a27ec05164bcb4ccca4e01f1e`, under
   `marketing/video/intro/`.
+
+Full renders scan every decoded frame for near-flat single-color output. A
+failed scan retries once with one render worker before mastering audio.
