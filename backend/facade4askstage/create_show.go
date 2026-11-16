@@ -42,6 +42,9 @@ type CreateShowRequest struct {
 	// Level is the show's level kind, text or video (Sheet 1c, P1); nil
 	// takes text, a new plan's level (T-1).
 	Level *string
+	// ReferralCodes are the public referral codes the creator's browser kept
+	// (at most MaxReferralCodes; referral.go). Optional.
+	ReferralCodes ReferralCodes
 }
 
 // counters is the audience choice asked for, or "small".
@@ -95,6 +98,9 @@ func (r CreateShowRequest) validate() error {
 	if r.CallerSeconds <= 0 {
 		return fmt.Errorf("%w: callerSeconds must be positive", ErrBadRequest)
 	}
+	if err := r.ReferralCodes.Validate(); err != nil {
+		return err
+	}
 	return checkLevel(r.Level)
 }
 
@@ -143,10 +149,12 @@ func showSlugNamespace() slugs.Namespace {
 //     (ErrNotStartedLimit; F6);
 //   - reads the claim of a new random code, at most 5 codes in all
 //     (ErrNoFreeCode after 5 clashes, nothing written);
+//   - with the Referrals port, lets it read what fixes the creator's
+//     referrer at their first new show (referral.go);
 //
 // then writes the counter (or creates the space record), creates the show in
 // planning with its code and its level (Sheet 1c, A: text unless asked), and
-// creates the code's claim. Nothing else is made: the controls, the list and
+// creates the code's claim, then the port's referral write if any. Nothing else is made: the controls, the list and
 // the public note come with Publish (publish.go).
 func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRequest) (planned *PlannedShow, created bool, err error) {
 	if err := checkSpaceID(req.SpaceID); err != nil {
@@ -203,6 +211,11 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 		if err != nil {
 			return err
 		}
+		// The creator's first new show fixes their referrer (referral.go).
+		writeReferral, err := f.prepareReferral(ctx, tx, caller.UserID, req.ReferralCodes, now)
+		if err != nil {
+			return err
+		}
 		// Writes, after every read.
 		if spaceExists {
 			err = write(ctx, tx, spaceRec.Key(),
@@ -236,6 +249,11 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 		}
 		if _, err := slugs.Claim(ctx, tx, showSlugNamespace(), code, showTarget(show), const4askstage.ShowSlugKind, slugs.WithClaimedBy(caller.UserID)); err != nil {
 			return err
+		}
+		if writeReferral != nil {
+			if err := writeReferral(ctx, tx); err != nil {
+				return err
+			}
 		}
 		created = true
 		return nil
