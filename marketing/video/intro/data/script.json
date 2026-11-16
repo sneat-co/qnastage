@@ -10,59 +10,85 @@
       "similarityBoost": 0.8
     }
   },
-  "duration": 47.5,
   "lines": [
     {
       "id": "hook",
-      "at": 0.55,
-      "text": "Your audience has more to say."
+      "text": "Your audience has more to say.",
+      "speaker": "Narrator"
     },
     {
       "id": "stage",
-      "at": 4.1,
-      "text": "Turn your next stream into a live Ask Me Anything."
+      "text": "Turn your next stream into a live Ask Me Anything.",
+      "speaker": "Narrator"
     },
     {
       "id": "link",
-      "at": 8.15,
       "text": "With AskStage, keep streaming on your channel. Share one link.",
-      "say": "With Ask Stage, keep streaming on your channel. Share one link."
+      "say": "With Ask Stage, keep streaming on your channel. Share one link.",
+      "speaker": "Narrator",
+      "gap": 0.25
     },
     {
       "id": "vote",
-      "at": 14.15,
-      "text": "They ask by video, or type. They vote for what they want to hear."
+      "text": "They ask by video, or type. They vote for what they want to hear.",
+      "speaker": "Narrator",
+      "gap": 0.2
     },
     {
       "id": "choose",
-      "at": 22.05,
-      "text": "You choose the next question."
+      "text": "You choose the next question.",
+      "speaker": "Narrator"
     },
     {
       "id": "request",
-      "at": 25.05,
-      "text": "And when someone wants to join the conversation, you’re in control."
+      "text": "And when someone wants to join the conversation, you’re in control.",
+      "speaker": "Narrator",
+      "gap": 0.4
     },
     {
       "id": "approve",
-      "at": 30,
-      "text": "Approve their request. They join backstage. Bring them on air."
+      "text": "Approve their request. They join backstage. Bring them on air.",
+      "speaker": "Narrator",
+      "gap": 0.18
     },
     {
       "id": "exchange",
-      "at": 36.05,
-      "text": "One question becomes a real exchange."
+      "text": "One question becomes a real exchange.",
+      "speaker": "Narrator",
+      "only": "baseline"
+    },
+    {
+      "id": "audience",
+      "text": "What would you do differently?",
+      "speaker": "Caller",
+      "only": "audience",
+      "gap": 0.39
     },
     {
       "id": "together",
-      "at": 40,
-      "text": "Your channel. Your audience. A show together."
+      "text": "Your channel. Your audience. A show together.",
+      "speaker": "Narrator",
+      "gap": 0.2
     },
     {
       "id": "brand",
-      "at": 44,
       "text": "AskStage.tv",
-      "say": "Ask Stage dot TV."
+      "say": "Ask Stage dot TV.",
+      "speaker": "Narrator"
     }
-  ]
+  ],
+  "lead": 0.16,
+  "gap": 0.18,
+  "hold": 1.95,
+  "audienceVoice": {
+    "id": "kdmDKE6EkgrWrrykO9Qt",
+    "name": "Alexandra - Conversational and Natural",
+    "model": "eleven_v4",
+    "language": "en",
+    "settings": {
+      "speed": 1.0,
+      "stability": 0.47,
+      "similarityBoost": 0.8
+    }
+  }
 }

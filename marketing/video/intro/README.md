@@ -4,7 +4,7 @@ English creator-facing film. A question travels from the audience, through the
 vote ranking and host selection, into one opted-in caller’s on-air exchange.
 Viewers continue watching on the creator’s channel. The cards illustrate the
 product flow. The source package includes the approved script, cue-aligned
-narration, original score, artwork, and fonts.
+narration for the narrator-only and caller-dialogue cuts, original score, artwork, and fonts. See [script.md](script.md) for the complete timecoded film script.
 
 ## Render
 
@@ -17,28 +17,32 @@ unavailable. Its command uses a temporary local listener during each render.
 npm ci
 npm run render -- out/preview --scale 1 --concurrency 3
 npm run review -- out/preview.mp4
+node scripts/transitions.mjs out/preview.mp4
 npm run render -- out/askstage-intro-en --scale 2 --concurrency 3
 ```
 
 The full render produces an H.264 MP4, English SRT, and WebP poster. Scale 1 is
 1920×1080, scale 2 is native 3840×2160, and both are 30 fps. FFmpeg finishes the
 audio with two-pass loudness normalization targeting −16 LUFS, a −2 dBTP
-pre-encode ceiling, and 48 kHz stereo AAC. Review exports ten stills, a contact
-sheet, two motion excerpts, and a local HTML video index. Open `review.html`
+pre-encode ceiling, and 48 kHz stereo AAC. Review exports twelve stills, a contact
+sheet, two motion excerpts, and a muted local HTML video index. The transition
+script samples the encoded MP4 around the four principal handoffs. Open `review.html`
 with its sibling MP4 and SRT in the same directory.
 
-- `npm run render -- out/quick --scale 0.5 --frames 900-1184` previews only the call-in sequence.
+- `npm run render -- out/quick --scale 0.5 --excerpt barrier` previews the call-in sequence.
+- Add `--baseline` to render the narrator-only comparison. Use `--excerpt voice` for either cut's dialogue comparison. Pass `--baseline` to the review and transition scripts when reading the baseline cut.
 - `npm run render -- out/draft --stills` renders review stills directly from Remotion.
 - `npm run studio` opens interactive Remotion Studio.
-- `npm run score` rebuilds the score after cue or narration edits.
+- `npm run score` rebuilds both sound mixes after cue or narration edits.
+- `node scripts/script.mjs` regenerates the timecoded working script for both cuts.
 - `npm run narration -- --only stage --transcribe` regenerates and transcribes a single line using the configured ElevenLabs account. Use this only when you intend to call the paid API. Rendering needs no ElevenLabs key.
 
 ## Reuse the animation kit
 
 Import from `src/kit.js` in a React/Remotion composition. Copy `src/fonts`
 alongside it and put the images from `public/art` under the new project's
-Remotion public directory for `Art`, `BackstageSeat`, and `BrandLockup`. The
-kit imports its own font stylesheet. Position components in the frame with
+Remotion public directory for `Art`, `BackstageSeat`, and `BrandLockup`. Add the clean plate and separate transparent walker if using
+`WalkingSprite` or the full illustrated stage. The kit imports its own font stylesheet. Position components in the frame with
 `SafeArea`, and use `snap` to turn a cue in seconds into an eased progress
 value.
 
@@ -62,8 +66,12 @@ export function QuestionBeat() {
 `RankedQuestionList`, `StreamFrame`, `StatusBadge`, `BackstageSeat`,
 `OnAirSplit`, `SceneTransition`, `EndCard`, `Caption` and `SafeArea` are
 independent of this film’s narration. The film schedule and art direction live
-in `src/Film.jsx` and `src/scenes.jsx`. Editable copy and clip starts live in
-`data/script.json`. Word timings in `src/narration.json` drive the effect cues.
+in `src/Film.jsx` and `src/scenes.jsx`. Editable copy and gap lengths live in
+`data/script.json`. The frame-aligned scheduler, `src/timeline.mjs`, uses word
+timings in `src/narration.json` to build the picture, captions and script.
+`CardSweep`, `DirectionalReveal` and `PanelMatch` can carry a question or panel
+between scenes. `QuestionHandoff`, `VelvetBarrier` and `WalkingSprite` take explicit
+coordinates and progress inside a matching SVG stage view box.
 
 ## Media provenance
 
@@ -74,6 +82,15 @@ in `src/Film.jsx` and `src/scenes.jsx`. Editable copy and clip starts live in
   `websites/askstage.tv/public/assets/`. The supplied illustration sources
   are 1200×800. The finished type, transitions, and composition render at
   the requested output resolution.
+- The animated artwork was created with OpenAI ImageGen on 2026-11-16
+  using the existing `backstage.webp` as the visual reference. The clean
+  plate takes out the foreground walker and her card and preserves the lit
+  path, stage, recipient and curtain. The separate transparent walker is a
+  full-body painted pose without the card. The source outputs are
+  `public/art/backstage-clean.png` (1536×1024) and
+  `public/art/backstage-walker.png` (1024×1536). The runtime SVG rig softens
+  the walker’s residual alpha halo and assembles her animated legs, gold
+  question and rotating velvet gate.
 - Split-screen portraits and question overlays are original illustrations for
   this film. They depict example participants using the product.
 - Inter, Instrument Serif, and IBM Plex Mono are vendored Latin WOFF2 files
@@ -83,6 +100,8 @@ in `src/Film.jsx` and `src/scenes.jsx`. Editable copy and clip starts live in
   Storyteller” using `eleven_v4` at 1.1×. The revised stage line and the
   final brand line were checked with ElevenLabs Scribe. Scribe returned
   “Turn your next stream into a live ask me anything” and “Askstage.tv”.
+  The one caller line uses public library voice “Alexandra - Conversational and Natural”
+  with `eleven_v4` at 1.0×. Scribe returned “What would you do differently?”
 - The original 116 BPM score in `scripts/score.mjs` uses synthesized
   plucks, kicks, claps, shaker, bass, and a voice ducking envelope. It uses
   no samples. Narration and export tooling follows the CommittedMe intro in

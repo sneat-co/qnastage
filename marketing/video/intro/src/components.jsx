@@ -78,7 +78,7 @@ export function StreamFrame({ children, label, live = false, style }) {
   </div>;
 }
 
-function Portrait({ person, t }) {
+function Portrait({ person, t, callerWoman }) {
   const gradient = useId();
   const host = person === 'host';
   const tilt = Math.sin(t * (host ? 2.1 : 1.8)) * 2;
@@ -99,6 +99,13 @@ function Portrait({ person, t }) {
         <path d="M211 156q11-32 57-27 40 12 37 54-5 54-53 60-35-8-41-48Z" fill="#c68986" />
         <path d="M203 165q16 6 52-33 19 20 49 24l-5-28-53-19-43 20Z" fill="#2f1a32" />
         <path d="M218 209q-33 36-22 73l20 6 13-62m67-27q8 38 29 66l-25 14-18-44" fill="#2f1a32" />
+      </> : callerWoman ? <>
+        <path d="M222 226v39q33 29 63-8l-5-42" fill="#955570" />
+        <path d="M210 150q20-35 64-22 35 10 34 54-7 47-54 58-40-10-44-49Z" fill="#ad7284" />
+        <path d="M202 169q-11-20 9-43 31-43 74-13 34 19 23 55-25-6-44-32-17 23-62 33Z" fill="#321c35" />
+        <circle cx="206" cy="128" r="28" fill="#321c35" stroke="#db996f" strokeWidth="2" />
+        <circle cx="195" cy="146" r="17" fill="#321c35" />
+        <path d="M190 137q44-39 92-6" fill="none" stroke="#d9a2aa" strokeWidth="2" opacity=".56" />
       </> : <>
         <path d="M227 230v36q36 28 62-7l-6-42" fill="#86516b" />
         <path d="M205 161q21-61 79-30 30 17 25 58-7 52-54 58-43-8-50-56Z" fill="#ae7180" />
@@ -120,14 +127,14 @@ export function BackstageSeat({ t, live = false }) {
   </StreamFrame>;
 }
 
-export function OnAirSplit({ t, title = 'CALLER · ON AIR' }) {
-  const hostSpeaking = Math.floor(t / 1.28) % 2 === 0;
+export function OnAirSplit({ t, title = 'CALLER · ON AIR', callerWoman = false, activeSpeaker }) {
+  const speaker = activeSpeaker === undefined ? (Math.floor(t / 1.28) % 2 === 0 ? 'host' : 'caller') : activeSpeaker;
   return <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
     {['host', 'caller'].map((person) => {
-      const active = (person === 'host') === hostSpeaking;
+      const active = person === speaker;
       return <StreamFrame key={person} style={{ height: 429, borderColor: active ? C.apricot : '#f8e0ff40',
         boxShadow: active ? '0 0 20px #ffc78e35' : 'none' }} label={person === 'host' ? 'HOST' : title} live={person === 'caller'}>
-        <Portrait person={person} t={t} />
+        <Portrait person={person} t={t} callerWoman={callerWoman} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, position: 'absolute', bottom: 22, right: 25,
           height: 31, opacity: active ? 0.95 : 0.28 }}>
           {Array.from({ length: 7 }, (_, i) => <span key={i} style={{ width: 4, borderRadius: 3, background: C.apricot,

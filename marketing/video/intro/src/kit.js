@@ -6,3 +6,5 @@ export {
   VoteCounter, mix, snap,
 } from './components.jsx';
 export { C, mono, sans, serif } from './theme.js';
+
+export { CardSweep, DirectionalReveal, PanelMatch, QuestionHandoff, QuestionToken, VelvetBarrier, WalkingSprite } from './motion.jsx';

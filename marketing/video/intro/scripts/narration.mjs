@@ -38,14 +38,15 @@ const voiced = script.lines.filter((l) => l.dur === undefined);
 for (const [i, line] of voiced.entries()) {
   if (only && !only.includes(line.id)) continue;
   // Neighbouring lines go in as context, so separate clips keep one continuous tone.
-  const body = await client.textToSpeech.convertWithTimestamps(script.voice.id, {
+  const voice = line.speaker === 'Caller' ? script.audienceVoice : script.voice;
+  const body = await client.textToSpeech.convertWithTimestamps(voice.id, {
     text: spoken(line),
-    modelId: script.voice.model,
+    modelId: voice.model,
     outputFormat: 'mp3_44100_128',
-    languageCode: script.voice.language,
-    previousText: spoken(voiced[i - 1]),
-    nextText: spoken(voiced[i + 1]),
-    ...(script.voice.settings ? { voiceSettings: script.voice.settings } : {}),
+    languageCode: voice.language,
+    previousText: voiced[i - 1]?.speaker === line.speaker ? spoken(voiced[i - 1]) : undefined,
+    nextText: voiced[i + 1]?.speaker === line.speaker ? spoken(voiced[i + 1]) : undefined,
+    ...(voice.settings ? { voiceSettings: voice.settings } : {}),
   });
   const audio = Buffer.from(body.audioBase64, 'base64');
   writeFileSync(join(root, 'public', sub, `${line.id}.mp3`), audio);
@@ -63,11 +64,11 @@ for (const [i, line] of voiced.entries()) {
     }
   });
   if (word) words.push({ w: word, t: start });
-  manifest.lines[line.id] = { file: `${sub}/${line.id}.mp3`, text: spoken(line), length: a.characterEndTimesSeconds.at(-1), words };
+  manifest.lines[line.id] = { file: `${sub}/${line.id}.mp3`, text: spoken(line), voiceId: voice.id, length: a.characterEndTimesSeconds.at(-1), words };
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 1)}\n`);
   console.log(`${line.id}: ${manifest.lines[line.id].length.toFixed(2)} s`);
   if (transcribe) {
-    const heard = await client.speechToText.convert({ file: new Blob([audio], { type: 'audio/mpeg' }), modelId: 'scribe_v1', languageCode: script.voice.language });
+    const heard = await client.speechToText.convert({ file: new Blob([audio], { type: 'audio/mpeg' }), modelId: 'scribe_v1', languageCode: voice.language });
     console.log(`  heard: ${heard.text}`);
   }
 }

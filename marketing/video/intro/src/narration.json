@@ -408,6 +408,34 @@
      "t": 1.2
     }
    ]
+  },
+  "audience": {
+   "file": "narration/en/audience.mp3",
+   "text": "What would you do differently?",
+   "voiceId": "kdmDKE6EkgrWrrykO9Qt",
+   "length": 1.92,
+   "words": [
+    {
+     "w": "What",
+     "t": 0
+    },
+    {
+     "w": "would",
+     "t": 0.32
+    },
+    {
+     "w": "you",
+     "t": 0.56
+    },
+    {
+     "w": "do",
+     "t": 0.8
+    },
+    {
+     "w": "differently?",
+     "t": 1
+    }
+   ]
   }
  }
 }

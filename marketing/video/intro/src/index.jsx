@@ -1,9 +1,15 @@
 import React from 'react';
 import { Composition, registerRoot } from 'remotion';
 import { Film } from './Film.jsx';
-import { FPS, duration } from './clock.js';
+import { buildTimeline, FPS } from './timeline.mjs';
+import script from '../data/script.json';
+import narration from './narration.json';
 
 function Root() {
-  return <Composition id="AskStageIntro" component={Film} width={1920} height={1080} fps={FPS} durationInFrames={Math.round(duration * FPS)} />;
+  return [false, true].filter((audience) => !audience || narration.lines.audience).map((audience) => (
+    <Composition key={String(audience)} id={audience ? 'AskStageIntro' : 'AskStageIntroBaseline'} component={Film}
+      defaultProps={{ audience }} width={1920} height={1080} fps={FPS}
+      durationInFrames={buildTimeline(script, narration, audience).durationFrames} />
+  ));
 }
 registerRoot(Root);
