@@ -98,9 +98,12 @@ func scenario(t *testing.T) []recorded {
 	rec("error_stale", e.do(http.MethodPost, PathSetSubmissions, uidOwner, `{"code":"`+e.code+`","rev":`+rev+`,"submissions":"open","requestID":"rq-s2"}`))
 	e.goLive()
 	rec("live_live", e.must(http.MethodGet, e.path(PathLive), "", ""))
+	rec("host_board_host_live", e.must(http.MethodGet, e.path(PathHostBoard), uidHost, ""))
 	rec("end_show", e.must(http.MethodPost, PathEndShow, uidOwner, `{"code":"`+e.code+`","requestID":"rq-e1"}`))
 	rec("host_board_host", e.must(http.MethodGet, e.path(PathHostBoard), uidHost, ""))
 	rec("live_ending", e.must(http.MethodGet, e.path(PathLive), "", ""))
+	e.countUsage()
+	rec("host_board_host_ended", e.must(http.MethodGet, e.path(PathHostBoard), uidHost, ""))
 
 	// Refusals.
 	rec("error_unknown_code", e.do(http.MethodGet, "board/zzzzzz/live", "", ""))

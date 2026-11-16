@@ -5,7 +5,10 @@
 // null is a pointer stored as null while unset.
 package dbo4askstage
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // ShowKind is the show record's "kind" (Appendix B).
 const ShowKind = "askstageShow"
@@ -185,6 +188,20 @@ type ShowUsage struct {
 	Votes        int `json:"votes" firestore:"votes"`
 	CallIns      int `json:"callIns" firestore:"callIns"`
 	Participants int `json:"participants" firestore:"participants"`
+}
+
+// Validate checks what the figures alone settle: none is negative and no more
+// questions are approved than were asked.
+func (u *ShowUsage) Validate() error {
+	for i, n := range []int{u.Questions, u.Approved, u.Votes, u.CallIns, u.Participants} {
+		if n < 0 {
+			return fmt.Errorf("usage.%s is negative: %d", [...]string{"questions", "approved", "votes", "callIns", "participants"}[i], n)
+		}
+	}
+	if u.Approved > u.Questions {
+		return fmt.Errorf("usage.approved %d is more than usage.questions %d", u.Approved, u.Questions)
+	}
+	return nil
 }
 
 // Submissions states (Appendix A, Controls). Paused and closed stop

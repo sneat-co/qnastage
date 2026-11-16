@@ -1,0 +1,40 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "v": 8,
+    "removedAt": 5,
+    "header": {
+      "title": "Studio questions",
+      "description": "Home studios: microphones, rooms and cables.",
+      "start": "2026-11-20T20:00:00Z",
+      "code": "xjgcx2"
+    },
+    "role": "host",
+    "state": "ended",
+    "submissions": "closed",
+    "mode": "listen",
+    "stampID": "st_lRmyFreIO9XhCkbxgqo7",
+    "rev": 3,
+    "queue": [
+      {
+        "id": "q_6dBDFCrqQG0C0VRYgB",
+        "text": "Still waiting?",
+        "name": "Viewer rq-b3",
+        "submittedAt": "2026-11-20T18:00:22.6Z"
+      }
+    ],
+    "usage": {
+      "questions": 5,
+      "approved": 2,
+      "votes": 2,
+      "callIns": 0,
+      "participants": 2
+    },
+    "asOf": "2026-11-20T18:01:39Z"
+  }
+}

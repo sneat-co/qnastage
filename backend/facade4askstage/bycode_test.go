@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dal-go/record/update"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
@@ -411,5 +413,32 @@ func TestValidQuestionID(t *testing.T) {
 		if validQuestionID(id) {
 			t.Fatalf("%q is valid", id)
 		}
+	}
+}
+
+// The counted usage reaches the host and the organiser, never a moderator,
+// and only once it exists.
+func TestHostBoard_Usage(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	show := e.createShow()
+	f := e.byCode(defaultSpaceRoles())
+	for _, c := range []Caller{hostUser, organiser, modUser} {
+		board, err := f.HostBoardByCode(ctx, uidOnly(c), show.Code)
+		if err != nil || board.Usage != nil {
+			t.Fatalf("%s before the count: usage %+v, %v", c.UserID, board.Usage, err)
+		}
+	}
+	want := dbo4askstage.ShowUsage{Questions: 5, Approved: 3, Votes: 1023, CallIns: 2, Participants: 7}
+	e.update(dal4askstage.NewShowKey(testShow), update.ByFieldName(dbo4askstage.FieldUsage, &want))
+	for _, c := range []Caller{hostUser, organiser} {
+		board, err := f.HostBoardByCode(ctx, uidOnly(c), show.Code)
+		if err != nil || board.Usage == nil || *board.Usage != want {
+			t.Fatalf("%s after the count: usage %+v, %v", c.UserID, board.Usage, err)
+		}
+	}
+	board, err := f.HostBoardByCode(ctx, uidOnly(modUser), show.Code)
+	if err != nil || board.Usage != nil {
+		t.Fatalf("a moderator sees usage %+v, %v", board.Usage, err)
 	}
 }

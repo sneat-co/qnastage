@@ -400,3 +400,13 @@ func (e *env) approved(requestID string) string {
 	}
 	return q
 }
+
+// countUsage runs the count after End, once its 60 s have passed.
+func (e *env) countUsage() {
+	e.t.Helper()
+	e.clock.t = e.clock.t.Add(61 * time.Second)
+	f := facade4askstage.NewFacade(e.db, options(e.clock, 3))
+	if _, err := f.CountUsage(context.Background(), testShow); err != nil {
+		e.t.Fatal(err)
+	}
+}

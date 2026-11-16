@@ -214,7 +214,12 @@ type HostBoardAnswer struct {
 	Rev       int               `json:"rev"`
 	Queue     []WaitingQuestion `json:"queue"`
 	QueueMore bool              `json:"queueMore,omitempty"`
-	AsOf      time.Time         `json:"asOf"`
+	// Usage is the show's counted usage (questions, votes, call-ins,
+	// question-page participants), for the host and the organiser only, once
+	// the count after End has written it. It is from the show record this
+	// read already holds, and is in no public answer.
+	Usage *dbo4askstage.ShowUsage `json:"usage,omitempty"`
+	AsOf  time.Time               `json:"asOf"`
 }
 
 // staffLevelOf answers the caller's staff level on the show: host (an
@@ -302,6 +307,9 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	}
 	answer.Labels = labelsOf(o)
 	answer.Rev = c.Rev
+	if level > levelModerator {
+		answer.Usage = s.Usage
+	}
 	answer.Header.Code, answer.Header.Title, answer.Header.Description = s.Code, s.Title, s.Description
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(o.Current), b.Mode, s.StampID
 	if f.happenings != nil && s.State != dbo4askstage.ShowStateCancelled {

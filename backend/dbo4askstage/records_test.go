@@ -40,3 +40,24 @@ func TestLevelKind(t *testing.T) {
 		t.Fatalf("a video level reads %q", k)
 	}
 }
+
+func TestShowUsageValidate(t *testing.T) {
+	if err := (&ShowUsage{Questions: 5, Approved: 3, Votes: 9, CallIns: 2, Participants: 7}).Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&ShowUsage{}).Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for name, u := range map[string]ShowUsage{
+		"negative questions":    {Questions: -1},
+		"negative approved":     {Approved: -1},
+		"negative votes":        {Votes: -1},
+		"negative call-ins":     {CallIns: -1},
+		"negative participants": {Participants: -1},
+		"approved > questions":  {Questions: 2, Approved: 3},
+	} {
+		if err := u.Validate(); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
