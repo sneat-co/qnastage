@@ -60,6 +60,7 @@ import {
   todayIn,
   zoneWords,
 } from './plan-dates';
+import { CohostPostComponent } from './cohost-post.component';
 import { LEVEL_TEXT, startText, STATE_TEXT } from './plan-labels';
 import {
   ASKSTAGE_PLANNING_API,
@@ -89,6 +90,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './planning-page.scss',
   imports: [
+    CohostPostComponent,
     RouterLink,
     IonBadge,
     IonButton,
@@ -445,6 +447,8 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                 }
               </ion-card>
             }
+
+            <askstage-cohost-post [show]="show" />
 
             @if (planning) {
               <ion-card>
