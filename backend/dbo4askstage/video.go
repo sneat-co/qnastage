@@ -146,6 +146,9 @@ func publicStatus(status string) bool {
 // keeps the AI's text only when it differs, holds a clip of at most 30 s and
 // 8 MB, and has a public name only once approved and while not purging.
 func (q *QuestionDbo) Validate() error {
+	if err := validRecordSize(q); err != nil {
+		return err
+	}
 	if err := validText("a question", q.Text); err != nil {
 		return err
 	}
@@ -206,6 +209,9 @@ func validSource(source, aiText string) error {
 // 2 AI texts (never more AI texts than recordings), one video question at a
 // time (a draft or a waiting one), and a well-formed draft.
 func (p *PersonDbo) Validate() error {
+	if err := validRecordSize(p); err != nil {
+		return err
+	}
 	if p.Recordings < 0 || p.Recordings > RecordingsPerPerson {
 		return invalid("a person makes at most %d recordings", RecordingsPerPerson)
 	}

@@ -5,6 +5,7 @@ package emulatortest
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,5 +71,32 @@ func TestVideoFieldsRoundTrip(t *testing.T) {
 		if _, stored := raw[field]; stored {
 			t.Errorf("a typed question stores %q", field)
 		}
+	}
+	// Independently exercise the real serializer and document store with
+	// opaque fields near the physical limit. Leave 8 KiB for the fixture's
+	// remaining fields plus the validator's maximum document-name reserve.
+	// This does not claim the sheet's much smaller approximate size targets.
+	large := strings.Repeat("x", (1<<20)-8192)
+	video.Video.ClipKey, person.Draft.UploadID = large, large
+	for _, r := range []interface{ Validate() error }{video, person} {
+		if err := r.Validate(); err != nil {
+			t.Fatalf("near-limit fixture rejected: %v", err)
+		}
+	}
+	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		for _, rec := range []record.Record{record.NewRecordWithData(vKey, video), record.NewRecordWithData(pKey, person)} {
+			if err := tx.Set(ctx, rec); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read[dbo4askstage.QuestionDbo](t, db, vKey); got.Video.ClipKey != large {
+		t.Fatal("near-limit question did not round-trip")
+	}
+	if got := read[dbo4askstage.PersonDbo](t, db, pKey); got.Draft.UploadID != large {
+		t.Fatal("near-limit person did not round-trip")
 	}
 }
