@@ -56,14 +56,17 @@ import {
   showActions,
   canFinish,
   groupApproved,
+  isFinished,
   isOver,
   orderQueue,
   permissionsOf,
   queueActions,
   submissionsActions,
+  usageSummary,
   type DashboardContext,
 } from './host-dashboard';
 import type { WaitingQuestion } from './host-source';
+import { UsageSummaryComponent } from './usage-summary.component';
 
 type Tab = 'queue' | 'approved';
 
@@ -96,6 +99,7 @@ type Tab = 'queue' | 'approved';
     IonSegmentButton,
     IonSkeletonText,
     IonSpinner,
+    UsageSummaryComponent,
   ],
 })
 export class HostDashboardPageComponent implements OnDestroy {
@@ -134,6 +138,13 @@ export class HostDashboardPageComponent implements OnDestroy {
     () => this.board.$view()?.submissions ?? this.$answer()?.submissions,
   );
   protected readonly $over = computed(() => isOver(this.$state()));
+
+  /** Step 12: the creator sees the summary once End has run. */
+  protected readonly $summary = computed(() =>
+    isFinished(this.$state()) && this.$perm().runShow
+      ? usageSummary(this.board.$view()?.rows ?? [])
+      : undefined,
+  );
 
   protected readonly $groups = computed(() =>
     groupApproved(this.board.$view()),

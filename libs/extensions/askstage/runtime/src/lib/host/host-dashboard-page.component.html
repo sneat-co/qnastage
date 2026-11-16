@@ -225,6 +225,12 @@
           </ion-label>
         </ion-item>
       }
+      @if ($summary(); as sum) {
+        <askstage-usage-summary
+          [summary]="sum"
+          [ending]="$state() === 'ending'"
+        />
+      }
       @if ($state() === 'planning') {
         <ion-note class="hint"
           >Only this show's hosts, organisers and moderators can see it. Setting

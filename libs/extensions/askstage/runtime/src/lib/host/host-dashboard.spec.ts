@@ -12,6 +12,8 @@ import {
   queueActions,
   showActions,
   autoCancelAt,
+  isFinished,
+  usageSummary,
   AUTO_CANCEL_AFTER_MS,
   submissionsActions,
   type DashboardContext,
@@ -394,5 +396,34 @@ describe('commandErrorText (N2: by code)', () => {
   it('falls back otherwise', () => {
     expect(commandErrorText(new Error('boom'), 'fallback')).toBe('fallback');
     expect(commandErrorText(undefined, 'fallback')).toBe('fallback');
+  });
+});
+
+describe('usageSummary and isFinished (journey step 12, X3)', () => {
+  it('counts the questions on the list and adds up their votes', () => {
+    const s = usageSummary([
+      row('a', 1, { votes: 4 }),
+      row('b', 2, { votes: 0 }),
+      row('c', 3),
+    ]);
+    expect(s.questions).toBe(3);
+    expect(s.votes).toBe(4);
+  });
+  it('has no votes figure while none was read, not a zero', () => {
+    expect(usageSummary([row('a', 1)]).votes).toBeUndefined();
+    expect(usageSummary([]).questions).toBe(0);
+  });
+  it('lists the figures no route returns yet', () => {
+    expect(usageSummary([]).missing).toEqual([
+      'call-ins',
+      'question-page participants',
+    ]);
+  });
+  it('applies from End: ending and ended, not live or cancelled', () => {
+    expect(isFinished('ending')).toBe(true);
+    expect(isFinished('ended')).toBe(true);
+    expect(isFinished('live')).toBe(false);
+    expect(isFinished('cancelled')).toBe(false);
+    expect(isFinished(undefined)).toBe(false);
   });
 });

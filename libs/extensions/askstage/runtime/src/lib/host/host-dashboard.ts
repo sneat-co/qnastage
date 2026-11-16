@@ -239,3 +239,37 @@ const STAFF_TEXT: Partial<Record<AskstageErrorCode, string>> = {
   invalid_state:
     'Not possible now: the question or the show has moved on. The dashboard shows the current state.',
 };
+
+/**
+ * The creator's "after the show" summary (PHASED_PLAN journey step 12, X3):
+ * questions, votes, call-ins and question-page participants.
+ *
+ * Only what the client can already read is counted here. The backend counts
+ * all four once after End (`usage` on the show record) but no route returns
+ * it yet, so call-ins and participants have no figure: they are listed in
+ * `missing` and the page says so rather than showing a zero.
+ */
+export interface UsageSummary {
+  /** Approved questions still on the list (hidden ones are not on it). */
+  readonly questions: number;
+  /** Votes on those questions; undefined while no vote count has been read. */
+  readonly votes: number | undefined;
+  /** Figures of the plan's summary that no route returns yet. */
+  readonly missing: readonly ('call-ins' | 'question-page participants')[];
+}
+
+export function isFinished(state: ShowState | undefined): boolean {
+  return state === 'ending' || state === 'ended';
+}
+
+export function usageSummary(rows: readonly BoardRow[]): UsageSummary {
+  let votes: number | undefined;
+  for (const r of rows) {
+    if (r.votes !== undefined) votes = (votes ?? 0) + r.votes;
+  }
+  return {
+    questions: rows.length,
+    votes,
+    missing: ['call-ins', 'question-page participants'],
+  };
+}
