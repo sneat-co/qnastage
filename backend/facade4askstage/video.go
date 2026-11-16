@@ -194,8 +194,11 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 
 var errTerminalRoomCloseUnconfirmed = errors.New("askstage: terminal room close cannot be confirmed through retime")
 
+const endStreamStopTimeout = 10 * time.Second
+
 // endVideo requests a room retime first while the deadline derived from the
 // stored end is still future. It then attempts the stream stop on every End.
+// Stream stop gets a fresh cleanup budget even if the request was canceled.
 // VideoFailed reports individual failures after both attempts.
 func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) {
 	if s.LevelKind() != dbo4askstage.LevelVideo {
@@ -213,7 +216,9 @@ func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo
 	}
 	var stopErr error
 	if f.streamer != nil {
-		stopErr = f.streamer.StopStream(ctx, show)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
+		stopErr = f.streamer.StopStream(stopCtx, show)
+		cancel()
 	}
 	if f.videoFailed != nil {
 		for _, err := range []error{stopErr, roomErr} {
