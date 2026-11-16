@@ -11,7 +11,7 @@ the product docs below stay in `sneat-co/backstage` and are linked, not copied.
 
 | Feature | Status | Description |
 |---------|--------|-------------|
-| [Co-host seat — one show's board for a person outside the Space](co-host-seat/README.md) | Draft | An organiser adds a co-host (for example a freelancer hired from a job post) to one dated show: picks or creates a contact, picks host or moderator, copies a link. The co-host opens the link, signs in, and gets that show's board. They never join the Space. The role stays on the show's calendar entry keyed by contact; the person's user ID is listed on that entry's `userIDs`. The invite is a token only: the role on the entry decides, so removing the role kills the link with no invite lookup. |
+| [Co-host seat — one show's board for a person outside the Space](co-host-seat/README.md) | Draft | An organiser adds a co-host (for example a freelancer hired from a job post) to one dated show: picks or creates a contact, picks host or moderator, copies a link. The co-host opens the link, signs in, and gets that show's board. They never join the Space. The role stays on the show's calendar entry keyed by contact; the person's user ID is listed on that entry's `userIDs`. The role key carries a seat: a random ID made at grant (the link is derived from it) and, once claimed, the contact's binding epoch. Removing the role removes the seat, so the link is dead for ever; any later change to the contact's binding, status or membership changes the epoch, so the seat is dead for ever. |
 
 ## Product Docs
 
