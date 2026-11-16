@@ -208,3 +208,16 @@
     align-items: start;
   }
 }
+
+.report {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ion-color-medium);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.report-show {
+  margin: 8px 16px 0;
+}

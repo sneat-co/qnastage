@@ -629,6 +629,13 @@
         </aside>
       </div>
     }
+    @if (reportHref(); as href) {
+      <p class="report-show">
+        <a class="report" [href]="href" data-testid="report-show"
+          >Report this show</a
+        >
+      </p>
+    }
     <askstage-site-footer />
   </div>
 </ion-content>
@@ -647,6 +654,13 @@
       @if (row.text !== undefined) {
         <p class="q-text">{{ row.text }}</p>
         <p>#{{ row.n }}{{ row.name ? ' · ' + row.name : '' }}</p>
+        @if (reportHref(row.id); as href) {
+          <p>
+            <a class="report" [href]="href" data-testid="report-question"
+              >Report</a
+            >
+          </p>
+        }
       } @else {
         <p class="q-text">
           <ion-text color="medium">Question #{{ row.n }} · updating…</ion-text>
