@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,12 +62,16 @@ func startScenario(t *testing.T) []recorded {
 	e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(late, friSlot))
 	e.must(http.MethodPost, PathPublishShow, uidOwner, refBody(late))
 
+	// The clock defaults to inside the window (the planned start), so each
+	// refusal is reached for its own reason; only "too early" and "too late"
+	// move it.
+	e.noTick = true
+	e.clock.t = time.Date(2026, 11, 21, 18, 0, 0, 0, time.UTC) // friSlot's start, in the window
+
 	// The calls, in the sheet's table order.
 	rec("error_start_planning", e.do(http.MethodPost, PathStartShow, uidOwner, refBody(plan)))
 	rec("error_start_video", e.do(http.MethodPost, PathStartShow, uidAdmin, refBody(video)))
 
-	e.noTick = true
-	e.clock.t = time.Date(2026, 11, 21, 18, 0, 0, 0, time.UTC) // the window is open
 	rec("start_show", e.must(http.MethodPost, PathStartShow, uidAdmin, refBody(id)))
 	rec("start_show_repeat", e.must(http.MethodPost, PathStartShow, uidOwner, refBody(id)))
 	e.noTick = false
@@ -75,12 +80,12 @@ func startScenario(t *testing.T) []recorded {
 	rec("error_start_entry_cancelled", e.do(http.MethodPost, PathStartShow, uidOwner, refBody(cancelledEntry)))
 
 	e.noTick = true
-	e.clock.t = time.Date(2026, 11, 21, 17, 29, 59, 0, time.UTC)
+	e.clock.t = time.Date(2026, 11, 21, 17, 29, 59, 0, time.UTC) // the window opens 30 minutes before the start
 	rec("error_start_too_early", e.do(http.MethodPost, PathStartShow, uidOwner, refBody(early)))
 	e.noTick = false
 
 	e.noTick = true
-	e.clock.t = time.Date(2026, 11, 22, 18, 0, 0, 0, time.UTC)
+	e.clock.t = time.Date(2026, 11, 22, 18, 0, 0, 0, time.UTC) // the window closes at start + 24 h
 	rec("error_start_too_late", e.do(http.MethodPost, PathStartShow, uidOwner, refBody(late)))
 	e.noTick = false
 
@@ -185,5 +190,49 @@ func TestStartShow_NonAdmin404IsByteIdenticalWithAndWithoutCalendar(t *testing.T
 		if want := unknownCodeSignedIn(e); !bytes.Equal(got, want) {
 			t.Fatalf("wired %v: got\n%s\nwant\n%s", wired, got, want)
 		}
+	}
+}
+
+// start_show's address and body: the literal path "start_show" starts a show,
+// an unknown body field is refused 400, and the body cap is MaxBodyBytes
+// (6 KiB), not create_show's 40 KiB.
+func TestStartShow_AddressAndBody(t *testing.T) {
+	e := newEnv(t)
+	id, _ := e.plan(uidOwner, "rq-start-bodies-01")
+	e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+	e.must(http.MethodPost, PathPublishShow, uidOwner, refBody(id))
+	e.clock.t = time.Date(2026, 11, 21, 18, 0, 0, 0, time.UTC)
+
+	// An unknown field is refused 400, before any show read.
+	if w := e.do(http.MethodPost, "start_show", uidOwner, `{"spaceID":"`+string(spaceID)+`","showID":"`+id+`","userID":"`+uidOwner+`"}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("an unknown field: %d %s", w.Code, w.Body)
+	}
+	// The body cap is MaxBodyBytes, not create_show's MaxPlanBodyBytes.
+	if w := e.do(http.MethodPost, "start_show", uidOwner, `{"showID":"`+strings.Repeat("x", MaxBodyBytes)+`"}`); w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("over the cap: %d", w.Code)
+	}
+	// The literal path starts the show.
+	if w := e.must(http.MethodPost, "start_show", uidOwner, refBody(id)); field(t, w, "state") != dbo4askstage.ShowStateLive {
+		t.Fatalf("start_show: %s", w.Body)
+	}
+}
+
+// One flow over HTTP: start_show goes live, the public live answer says
+// "live", and end_show then succeeds.
+func TestStartShow_AFlowLiveThenEnd(t *testing.T) {
+	e := newEnv(t)
+	id, code := e.plan(uidOwner, "rq-start-flow-01")
+	e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+	e.must(http.MethodPost, PathPublishShow, uidOwner, refBody(id))
+	e.clock.t = time.Date(2026, 11, 21, 18, 0, 0, 0, time.UTC)
+
+	if w := e.do(http.MethodPost, "start_show", uidOwner, refBody(id)); w.Code != http.StatusOK || field(t, w, "state") != dbo4askstage.ShowStateLive {
+		t.Fatalf("start_show: %d %s", w.Code, w.Body)
+	}
+	if w := e.must(http.MethodGet, "board/"+code+"/live", "", ""); jsonField(t, w.Body.Bytes(), "state") != dbo4askstage.ShowStateLive {
+		t.Fatalf("the public live answer: %s", w.Body)
+	}
+	if w := e.do(http.MethodPost, PathEndShow, uidOwner, `{"code":"`+code+`","requestID":"rq-start-flow-end"}`); w.Code != http.StatusOK {
+		t.Fatalf("end_show: %d %s", w.Code, w.Body)
 	}
 }

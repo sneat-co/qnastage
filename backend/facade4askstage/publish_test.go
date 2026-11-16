@@ -614,3 +614,22 @@ func TestPublishShow_ByState(t *testing.T) {
 		t.Fatalf("repeat with a cancelled entry = %+v, %v", p, err)
 	}
 }
+
+// A cancelled entry without a start reaches Publish's repeat branch as a
+// non-nil entry (readEntry answers cancelled before "no start"): the answer
+// is still without a date, never a zero date, and nothing is written.
+func TestPublishShow_ARepeatWithACancelledEntryWithoutAStart(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	e.publishedShow()
+	before := e.state()
+	f := newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: defaultSpaceRoles(),
+		ShowEntries: briefPort{e.calendar, &calendariusmodels.HappeningBrief{ID: testShow.ShowID, Canceled: true}}})
+	p, err := f.PublishShow(ctx, organiser, testReq)
+	if err != nil || p.State != dbo4askstage.ShowStateScheduled || p.Start != nil || p.DurationMinutes != 0 {
+		t.Fatalf("a repeat with a cancelled, dateless entry = %+v, %v", p, err)
+	}
+	if e.state() != before {
+		t.Fatal("a publish repeat wrote")
+	}
+}
