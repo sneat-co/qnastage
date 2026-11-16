@@ -585,12 +585,6 @@ type Busy =
                   }
                 </ion-button>
               }
-              <ion-button
-                fill="clear"
-                [routerLink]="['/shows']"
-                [queryParams]="{ space: show.spaceID }"
-                >My shows</ion-button
-              >
             </div>
             @if (show.state === 'scheduled' && !canStart(show, $now())) {
               <ion-note
@@ -608,6 +602,14 @@ type Busy =
                 >Set a date to publish</ion-note
               >
             }
+            <div class="actions">
+              <ion-button
+                fill="clear"
+                [routerLink]="['/shows']"
+                [queryParams]="{ space: show.spaceID }"
+                >My shows</ion-button
+              >
+            </div>
           }
         }
       </div>

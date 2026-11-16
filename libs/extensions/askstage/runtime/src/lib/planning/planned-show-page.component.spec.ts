@@ -536,6 +536,12 @@ describe('PlannedShowPageComponent', () => {
       expect(el(fixture, 'go-live-from').textContent?.trim()).toBe(
         `You can go live from ${opens}`,
       );
+      const html = (fixture.nativeElement as HTMLElement).innerHTML;
+      const at = (t: string) => html.indexOf(t);
+      expect(at('data-test="cancel-show"')).toBeLessThan(
+        at('data-test="go-live-from"'),
+      );
+      expect(at('data-test="go-live-from"')).toBeLessThan(at('My shows'));
       vi.advanceTimersByTime(10 * 60_000);
       await settle(fixture);
       expect(disabled(el(fixture, 'go-live'))).toBe(false);
