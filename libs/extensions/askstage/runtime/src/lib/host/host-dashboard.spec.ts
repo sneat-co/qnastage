@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BoardRow } from '../board/board-sync';
+import type { BoardRow, BoardView } from '../board/board-sync';
 import {
   agoText,
   approvedActions,
@@ -399,22 +399,62 @@ describe('commandErrorText (N2: by code)', () => {
   });
 });
 
+function boardView(
+  rows: ReturnType<typeof row>[],
+  extra: Partial<BoardView> = {},
+): BoardView {
+  return {
+    textShown: true,
+    updating: false,
+    rows,
+    pagesPending: [],
+    observed: 1,
+    removed: 0,
+    listVersion: 1,
+    ...extra,
+  };
+}
+
 describe('usageSummary and isFinished (journey step 12, X3)', () => {
   it('counts the questions on the list and adds up their votes', () => {
-    const s = usageSummary([
-      row('a', 1, { votes: 4 }),
-      row('b', 2, { votes: 0 }),
-      row('c', 3),
-    ]);
+    const s = usageSummary(
+      boardView([
+        row('a', 1, { votes: 4 }),
+        row('b', 2, { votes: 0 }),
+        row('c', 3),
+      ]),
+    );
+    expect(s.status).toBe('loaded');
     expect(s.questions).toBe(3);
     expect(s.votes).toBe(4);
   });
   it('has no votes figure while none was read, not a zero', () => {
-    expect(usageSummary([row('a', 1)]).votes).toBeUndefined();
-    expect(usageSummary([]).questions).toBe(0);
+    expect(usageSummary(boardView([row('a', 1)])).votes).toBeUndefined();
+  });
+  it('counts read but naming no row is zero votes', () => {
+    const s = usageSummary(boardView([row('a', 1)], { countsAsOf: 5 }));
+    expect(s.votes).toBe(0);
+    expect(usageSummary(boardView([], { countsAsOf: 5 })).questions).toBe(0);
+  });
+  it('loading: no board yet, or no list yet, has no figures (never a fake 0)', () => {
+    for (const v of [undefined, boardView([], { listVersion: -1 })]) {
+      const s = usageSummary(v);
+      expect(s.status).toBe('loading');
+      expect(s.questions).toBeUndefined();
+      expect(s.votes).toBeUndefined();
+    }
+  });
+  it('failed: the list never arrived and the board reports trouble', () => {
+    const s = usageSummary(boardView([], { listVersion: -1 }), true);
+    expect(s.status).toBe('failed');
+    expect(s.questions).toBeUndefined();
+    expect(usageSummary(undefined, true).status).toBe('failed');
+  });
+  it('a loaded list stays loaded when the board later reports trouble', () => {
+    expect(usageSummary(boardView([row('a', 1)]), true).status).toBe('loaded');
   });
   it('lists the figures no route returns yet', () => {
-    expect(usageSummary([]).missing).toEqual([
+    expect(usageSummary(undefined).missing).toEqual([
       'call-ins',
       'question-page participants',
     ]);

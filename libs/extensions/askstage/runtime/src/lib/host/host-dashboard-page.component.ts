@@ -142,7 +142,10 @@ export class HostDashboardPageComponent implements OnDestroy {
   /** Step 12: the creator sees the summary once End has run. */
   protected readonly $summary = computed(() =>
     isFinished(this.$state()) && this.$perm().runShow
-      ? usageSummary(this.board.$view()?.rows ?? [])
+      ? usageSummary(
+          this.board.$view(),
+          this.board.$liveError() || this.board.$listPaused(),
+        )
       : undefined,
   );
 

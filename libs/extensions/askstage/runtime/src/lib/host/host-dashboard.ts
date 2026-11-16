@@ -250,26 +250,52 @@ const STAFF_TEXT: Partial<Record<AskstageErrorCode, string>> = {
  * `missing` and the page says so rather than showing a zero.
  */
 export interface UsageSummary {
-  /** Approved questions still on the list (hidden ones are not on it). */
-  readonly questions: number;
-  /** Votes on those questions; undefined while no vote count has been read. */
+  /**
+   * `loading`: the public list has not arrived yet; `failed`: it has not
+   * arrived and the board reports trouble reading. Neither shows a figure.
+   */
+  readonly status: 'loading' | 'loaded' | 'failed';
+  /** Approved questions still on the list; undefined unless `loaded`. */
+  readonly questions: number | undefined;
+  /** Votes on those questions; undefined until a vote count has been read. */
   readonly votes: number | undefined;
   /** Figures of the plan's summary that no route returns yet. */
-  readonly missing: readonly ('call-ins' | 'question-page participants')[];
+  readonly missing: readonly UsageMissing[];
 }
+
+export type UsageMissing = 'call-ins' | 'question-page participants';
 
 export function isFinished(state: ShowState | undefined): boolean {
   return state === 'ending' || state === 'ended';
 }
 
-export function usageSummary(rows: readonly BoardRow[]): UsageSummary {
+/**
+ * `view` is the audience board's view; `readFailed` is true when the board
+ * reports it cannot read (counts error, or the list trailing for long). A
+ * question count of 0 is only ever shown for a list that has really loaded.
+ */
+export function usageSummary(
+  view: BoardView | undefined,
+  readFailed = false,
+): UsageSummary {
+  const missing: readonly UsageMissing[] = [
+    'call-ins',
+    'question-page participants',
+  ];
+  if (!view || view.listVersion < 0) {
+    return {
+      status: readFailed ? 'failed' : 'loading',
+      questions: undefined,
+      votes: undefined,
+      missing,
+    };
+  }
   let votes: number | undefined;
-  for (const r of rows) {
+  for (const r of view.rows) {
     if (r.votes !== undefined) votes = (votes ?? 0) + r.votes;
   }
-  return {
-    questions: rows.length,
-    votes,
-    missing: ['call-ins', 'question-page participants'],
-  };
+  // The backend keys counts only for questions with votes, so counts that
+  // were read but name no row mean zero votes, not "not counted yet".
+  if (votes === undefined && view.countsAsOf !== undefined) votes = 0;
+  return { status: 'loaded', questions: view.rows.length, votes, missing };
 }
