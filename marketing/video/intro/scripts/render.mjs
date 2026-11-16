@@ -1,0 +1,66 @@
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    scale: { type: 'string', default: '1' },
+    concurrency: { type: 'string', default: '3' },
+    frames: { type: 'string' },
+    stills: { type: 'boolean' },
+    finish: { type: 'boolean' },
+    bundle: { type: 'boolean', default: true },
+  },
+  allowNegative: true,
+});
+if (positionals.length !== 1 || positionals[0].endsWith('.mp4') || !['0.5', '1', '2'].includes(values.scale)
+  || !/^[1-4]$/.test(values.concurrency)) throw new Error('Usage: npm run render -- <output-base> [--scale 0.5|1|2] [--concurrency 1–4] [--frames a-b] [--stills]');
+const base = resolve(positionals[0]);
+const temp = resolve(root, 'out');
+const bundle = resolve(temp, 'bundle');
+mkdirSync(temp, { recursive: true });
+mkdirSync(dirname(base), { recursive: true });
+const remotion = (...args) => execFileSync(resolve(root, 'node_modules/.bin/remotion'), args, { cwd: root, stdio: 'inherit' });
+const browser = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const browserFlag = existsSync(browser) ? [`--browser-executable=${browser}`, '--chrome-mode=chrome-for-testing'] : [];
+if (values.bundle) remotion('bundle', 'src/index.jsx', `--out-dir=${bundle}`, '--log=error');
+if (values.stills) {
+  const seconds = [2.8, 6.7, 12.7, 15.9, 19.5, 23.8, 27.6, 32.4, 37.9, 45.2];
+  const stillDir = `${base}-stills`;
+  mkdirSync(stillDir, { recursive: true });
+  for (const [index, time] of seconds.entries()) {
+    remotion('still', bundle, 'AskStageIntro', `${stillDir}/${String(index + 1).padStart(2, '0')}-${time}s.png`,
+      `--frame=${Math.round(time * 30)}`, '--scale=0.5', '--log=error', ...browserFlag);
+  }
+  process.exit(0);
+}
+
+const raw = resolve(temp, `raw-${values.scale}.mp4`);
+const { scale, concurrency, frames } = values;
+if (!values.finish) remotion('render', bundle, 'AskStageIntro', raw, `--scale=${scale}`, `--concurrency=${concurrency}`,
+  scale === '2' ? '--crf=14' : '--crf=18', ...(frames ? [`--frames=${frames}`] : []), ...browserFlag);
+const ffmpeg = (args, extra = {}) => execFileSync('ffmpeg', ['-hide_banner', '-nostats', ...args], extra);
+const result = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', raw, '-af',
+  'loudnorm=I=-16:TP=-2:LRA=11:print_format=json', '-f', 'null', '-'], { encoding: 'utf8' });
+if (result.error) throw result.error;
+if (result.status !== 0) throw new Error(result.stderr);
+const report = result.stderr.match(/\{\s*"input_i"[\s\S]*?\}/);
+if (!report) throw new Error('FFmpeg did not return loudness measurements');
+const m = JSON.parse(report[0]);
+const filter = `loudnorm=I=-16:TP=-2:LRA=11:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`;
+const script = JSON.parse(readFileSync(new URL('../data/script.json', import.meta.url)));
+const durationLimit = frames ? [] : ['-t', String(script.duration)];
+ffmpeg(['-loglevel', 'error', '-y', '-i', raw, ...durationLimit, '-c:v', 'copy', '-af', filter, '-ar', '48000', '-c:a', 'aac',
+  '-b:a', '192k', '-movflags', '+faststart', `${base}.mp4`], { stdio: 'inherit' });
+
+if (!frames) {
+  const { srt } = await import('./srt.mjs');
+  writeFileSync(`${base}.srt`, srt());
+  const poster = resolve(temp, 'poster.png');
+  remotion('still', bundle, 'AskStageIntro', poster, '--frame=84', '--scale=1', '--log=error', ...browserFlag);
+  execFileSync('cwebp', ['-quiet', '-q', '84', '-resize', '1280', '0', poster, '-o', `${base}-poster.webp`], { stdio: 'inherit' });
+}

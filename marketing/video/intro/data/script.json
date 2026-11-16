@@ -1,0 +1,68 @@
+{
+  "voice": {
+    "id": "MFZUKuGQUsGJPQjTS4wC",
+    "name": "Jon - Warm & Grounded Storyteller",
+    "model": "eleven_v4",
+    "language": "en",
+    "settings": {
+      "speed": 1.1,
+      "stability": 0.55,
+      "similarityBoost": 0.8
+    }
+  },
+  "duration": 47.5,
+  "lines": [
+    {
+      "id": "hook",
+      "at": 0.55,
+      "text": "Your audience has more to say."
+    },
+    {
+      "id": "stage",
+      "at": 4.1,
+      "text": "Turn your next stream into a live Ask Me Anything."
+    },
+    {
+      "id": "link",
+      "at": 8.15,
+      "text": "With AskStage, keep streaming on your channel. Share one link.",
+      "say": "With Ask Stage, keep streaming on your channel. Share one link."
+    },
+    {
+      "id": "vote",
+      "at": 14.15,
+      "text": "They ask by video, or type. They vote for what they want to hear."
+    },
+    {
+      "id": "choose",
+      "at": 22.05,
+      "text": "You choose the next question."
+    },
+    {
+      "id": "request",
+      "at": 25.05,
+      "text": "And when someone wants to join the conversation, you’re in control."
+    },
+    {
+      "id": "approve",
+      "at": 30,
+      "text": "Approve their request. They join backstage. Bring them on air."
+    },
+    {
+      "id": "exchange",
+      "at": 36.05,
+      "text": "One question becomes a real exchange."
+    },
+    {
+      "id": "together",
+      "at": 40,
+      "text": "Your channel. Your audience. A show together."
+    },
+    {
+      "id": "brand",
+      "at": 44,
+      "text": "AskStage.tv",
+      "say": "Ask Stage dot TV."
+    }
+  ]
+}

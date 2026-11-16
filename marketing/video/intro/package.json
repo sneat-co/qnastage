@@ -1,0 +1,26 @@
+{
+  "name": "askstage-intro-film",
+  "version": "0.0.0",
+  "private": true,
+  "description": "AskStage.tv English intro film and Remotion components",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "narration": "node scripts/narration.mjs",
+    "score": "node scripts/score.mjs",
+    "studio": "remotion studio src/index.jsx",
+    "render": "node scripts/render.mjs",
+    "review": "node scripts/review.mjs"
+  },
+  "dependencies": {
+    "@elevenlabs/elevenlabs-js": "2.75.0",
+    "@remotion/bundler": "4.0.539",
+    "@remotion/cli": "4.0.539",
+    "@remotion/renderer": "4.0.539",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.539"
+  }
+}
