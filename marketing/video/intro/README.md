@@ -30,6 +30,8 @@ script samples the encoded MP4 around the five principal handoffs. Open `review.
 with its sibling MP4 and SRT in the same directory.
 
 - `npm run render -- out/quick --scale 0.5 --excerpt barrier` previews the call-in sequence.
+- Use `--excerpt share` to review the live panel, single card flight, and audience-link flyout.
+- Use `--excerpt faces` to review the caller’s recorded question and guest reactions.
 - Use `--excerpt backstage` to preview the private caller checks and tile expansion.
 - Add `--baseline` to render the narrator-only comparison. Use `--excerpt voice` for either cut's dialogue comparison. Pass `--baseline` to the review and transition scripts when reading the baseline cut.
 - `npm run render -- out/draft --stills` renders review stills directly from Remotion.
@@ -43,7 +45,9 @@ with its sibling MP4 and SRT in the same directory.
 Import from `src/kit.js` in a React/Remotion composition. Copy `src/fonts`
 alongside it and put the images from `public/art` under the new project's
 Remotion public directory for `Art`, `BackstageSeat`, and `BrandLockup`. `OnAirConversation` uses the camera-facing caller and guest
-plates by default and accepts replacement asset paths. Add the clean plate and separate transparent walker if using
+plates by default and accepts replacement asset paths. Pass a `face` pose
+from `conversationFace(t, timing)` to animate the included plates. Replacement
+portraits stay static unless given their own landmark geometry. Add the clean plate and separate transparent walker if using
 `WalkingSprite` or the full illustrated stage. The kit imports its own font stylesheet. Position components in the frame with
 `SafeArea`, and use `snap` to turn a cue in seconds into an eased progress
 value.
@@ -79,6 +83,8 @@ foot’s planted position between the two main steps and a short closing step.
 The gate draws behind the walker, swings to the right, and clears the path
 before the card travels to the guest’s hand. In the private backstage,
 `PanelMatch` expands the selected portrait into `OnAirConversation` on the host’s cue.
+`LiveCrowd` renders the stream artwork and its gesture and card movement;
+`SharedStream` pairs that animation with a cue-driven audience-link flyout.
 
 ## Media provenance
 
@@ -89,6 +95,12 @@ before the card travels to the guest’s hand. In the private backstage,
   `websites/askstage.tv/public/assets/`. The supplied illustration sources
   are 1200×800. The finished type, transitions, and composition render at
   the requested output resolution.
+- `public/art/stream-crowd-clean.png` is a 1536×1024 OpenAI ImageGen removal
+  edit of the existing hero illustration. It removes the baked flying card,
+  its trail, and the one card to be animated. The remotion SVG uses a single
+  cubic Bézier for both the glowing stroke and the animated card position,
+  with separate local warps for gesture movement. The source hero used by the
+  opening and AMA scenes stays original.
 - The animated artwork was created with OpenAI ImageGen on 2026-11-16
   using the existing `backstage.webp` as the visual reference. The clean
   plate takes out the foreground walker and her card and preserves the lit
@@ -104,6 +116,10 @@ before the card travels to the guest’s hand. In the private backstage,
   backstage art. The production plates are unmirrored, retain original
   microphone and headset placement, and depict fictional participants.
   Backstage checks, co-host briefing and going live are illustrative scenes.
+  The on-air animation uses fixed-boundary meshes to move pixels from those
+  same caller and guest portraits. The caller lip rig uses recorded word
+  timings and hand-staged in-word shapes. The guest blinks and nods;
+  the original audio, framing and film duration are preserved.
 - Inter, Instrument Serif, and IBM Plex Mono are vendored Latin WOFF2 files
   from Fontsource 5.3.0 distributions with their license files in
   `src/fonts`.

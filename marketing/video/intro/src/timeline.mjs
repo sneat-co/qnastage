@@ -42,7 +42,10 @@ export function buildTimeline(script, narration, includeAudience = false) {
   };
 
   const action = {
-    streamLink: cue('link', 'share') - 0.06,
+    streamKeep: cue('link', 'keep'),
+    streamLink: cue('link', 'share'),
+    streamCardStart: at.link + 0.42,
+    streamCardEnd: cue('link', 'link') + 0.21,
     video: cue('vote', 'video') - 0.23,
     typed: cue('vote', 'text') - 0.06,
     vote: cue('vote', 'vote') - 0.07,

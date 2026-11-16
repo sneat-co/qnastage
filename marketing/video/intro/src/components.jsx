@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { AbsoluteFill, Easing, Img, interpolate, staticFile } from 'remotion';
 import { C, mono, sans, serif } from './theme.js';
+import { PaintedPortrait } from './facial-portrait.jsx';
 
 const smooth = Easing.bezier(0.22, 0.7, 0.25, 1);
 export const snap = (time, start, length = 0.36) => interpolate(time, [start, start + length], [0, 1], {
@@ -152,27 +153,35 @@ export function EndCard({ progress }) {
   </div>;
 }
 
-export function CallerPortrait({ t, progress = 0, asset = 'art/on-air-caller.png' }) {
+export function CallerPortrait({ t, progress = 0, asset = 'art/on-air-caller.png', mouth }) {
+  const width = `${mix(100, 107, progress)}%`;
+  const left = `${mix(0, -7, progress)}%`;
+  const top = `${mix(49, 27, progress)}%`;
+  if (mouth && asset === 'art/on-air-caller.png') return <PaintedPortrait asset={asset} mouth={mouth} style={{
+    display: 'block', position: 'absolute', width, height: 'auto', left, top,
+    transform: `translateY(-${top}) scale(${1 + 0.013 * progress})`,
+  }} />;
   const drift = Math.sin(t * 0.85) * 2 * progress;
   return <Img src={staticFile(asset)} style={{
-    position: 'absolute', width: `${mix(100, 107, progress)}%`, height: '100%', left: `${mix(0, -7, progress)}%`,
-    objectFit: 'cover', objectPosition: `center ${mix(49, 27, progress)}%`,
+    position: 'absolute', width, height: '100%', left,
+    objectFit: 'cover', objectPosition: `center ${top}`,
     transform: `translateY(${drift}px) scale(${1 + 0.013 * progress})`,
   }} />;
 }
 
 export function OnAirConversation({
   t, caption, caller = 'art/on-air-caller.png', guest = 'art/on-air-guest.png', fill = false,
-  cropProgress = 1, chrome = 1,
+  cropProgress = 1, chrome = 1, face,
 }) {
   return <StreamFrame style={{ height: fill ? '100%' : 692, borderRadius: fill ? 0 : 25 }}>
-    <CallerPortrait t={t} progress={cropProgress} asset={caller} />
+    <CallerPortrait t={t} progress={cropProgress} asset={caller} mouth={face?.caller} />
     <AbsoluteFill style={{ opacity: chrome }}>
       <div style={{ position: 'absolute', top: 23, left: 24 }}><StatusBadge live>CALLER · ON AIR</StatusBadge></div>
       <div style={{ position: 'absolute', right: 32, top: 31, width: '27%', aspectRatio: '16 / 9', overflow: 'hidden',
         borderRadius: 17, border: '2px solid #ffe4bf9c', background: C.plum, boxShadow: '0 10px 30px #21132970' }}>
-        <Img src={staticFile(guest)} style={{ width: '100%', height: '100%', objectFit: 'cover',
-          transform: `scale(${1.01 + 0.005 * Math.cos(t * 0.9)})` }} />
+        {face?.listener && guest === 'art/on-air-guest.png'
+          ? <PaintedPortrait asset={guest} listener={face.listener} style={{ width: '100%', height: '100%', display: 'block' }} />
+          : <Img src={staticFile(guest)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
       </div>
       {caption && <div style={{
         position: 'absolute', bottom: 0, left: 0, right: 0,

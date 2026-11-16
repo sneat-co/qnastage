@@ -1,16 +1,16 @@
 import React from 'react';
 import { AbsoluteFill } from 'remotion';
-import { C, mono, sans } from './theme.js';
+import { C } from './theme.js';
 import {
-  Art, BrandLockup, Caption, EndCard, KineticHeadline,
+  Art, Caption, EndCard, KineticHeadline,
   OnAirConversation, QuestionCard, RankedQuestionList, SafeArea, StatusBadge, mix, snap,
 } from './components.jsx';
 import { Backstage, liveCallerFrame, nextCallerFrame } from './backstage.jsx';
 import { PanelMatch, QuestionToken } from './motion.jsx';
+import { conversationFace } from './facial-cues.mjs';
 
 const prompt = 'What would you do differently?';
 const center = { display: 'grid', placeItems: 'center' };
-const copy = { font: `550 38px/1.35 ${sans}`, letterSpacing: -1.4 };
 
 function IllustrationLabel({ light = false }) {
   return <Caption color={light ? '#fdeedc' : C.wine} style={{ position: 'absolute', right: 0, bottom: 0, fontSize: 17, letterSpacing: 2 }}>Illustrative sequence</Caption>;
@@ -45,47 +45,6 @@ export function AMA({ t, timing }) {
         <KineticHeadline progress={p} size={150}>Ask Me{' '}<em style={{ color: C.apricot, marginLeft: '0.06em' }}>Anything.</em></KineticHeadline>
       </div>
     </SafeArea>
-  </>;
-}
-
-export function Link({ t, timing }) {
-  const { action, scene } = timing;
-  const shrink = snap(t, scene.stream, 0.46);
-  const leaveTitle = snap(t, scene.stream, 0.23);
-  const show = snap(t, action.streamLink, 0.43);
-  return <>
-    <SafeArea>
-      <Caption color={C.wine}>For your next stream</Caption>
-      <KineticHeadline progress={snap(t, scene.stream + 0.16)} color={C.dark} size={106} style={{ marginTop: 24 }}>Share one link.</KineticHeadline>
-      <div style={{ position: 'absolute', left: 778, top: 473, width: 105 }}>
-        <svg viewBox="0 0 105 44" width="105"><path d="M12 22H91m-12-11 12 11-12 11" stroke={C.wine} strokeWidth="3"
-          fill="none" strokeLinecap="round" strokeLinejoin="round" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - show} /></svg>
-      </div>
-      <div style={{ position: 'absolute', left: 883, top: 254, width: 781, height: 450, background: '#e9d9f3', border: '2px solid #bb9bc9',
-        borderRadius: 24, padding: 37, opacity: show, transform: `translateX(${mix(33, 0, show)}px)` }}>
-        <BrandLockup size={47} color={C.dark} accent={C.wine} />
-        <div style={{ ...copy, color: C.dark, margin: '42px 0 29px' }}>Your audience question page</div>
-        <Caption color={C.wine} style={{ fontSize: 18, marginBottom: 10, letterSpacing: 2 }}>Example link</Caption>
-        <div style={{ font: `30px/1.1 ${mono}`, color: C.dark, background: C.cream, borderRadius: 12, padding: 25 }}>askstage.tv/your-show</div>
-        <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 13, color: C.plum, font: `600 21px/1 ${sans}` }}>
-          <QuestionToken size={42} /> Audience questions
-        </div>
-      </div>
-      <IllustrationLabel />
-    </SafeArea>
-    <PanelMatch progress={shrink} from={{ x: 0, y: 0, w: 1920, h: 1080, r: 0 }} to={{ x: 128, y: 342, w: 778, h: 450, r: 25 }}>
-      <Art name="hero.png" position="center 48%" scale={1.12 - shrink * 0.06} opacity={mix(0.55, 1, shrink)} />
-      <AbsoluteFill style={{ opacity: 1 - shrink, background: 'radial-gradient(ellipse at 50% 42%,#21132935,#211329bc 64%,#211329)' }} />
-      {leaveTitle < 1 && <AbsoluteFill style={{ ...center, opacity: 1 - leaveTitle }}>
-        <div style={{ textAlign: 'center', marginTop: 155, transform: `scale(${1 - shrink * 0.49})` }}>
-          <Caption style={{ marginBottom: 22 }}>Live AMA</Caption>
-          <KineticHeadline size={150}>Ask Me{' '}<em style={{ color: C.apricot, marginLeft: '0.06em' }}>Anything.</em></KineticHeadline>
-        </div>
-      </AbsoluteFill>}
-      <AbsoluteFill style={{ background: 'linear-gradient(0deg,#211329d8,transparent 50%)' }} />
-      <div style={{ position: 'absolute', left: 24, top: 23, opacity: shrink }}><StatusBadge live>LIVE ON YOUR CHANNEL</StatusBadge></div>
-      <div style={{ position: 'absolute', bottom: 28, left: 28, ...copy, color: C.cream, opacity: shrink }}>Your live stream</div>
-    </PanelMatch>
   </>;
 }
 
@@ -133,7 +92,7 @@ export function Exchange({ t, timing }) {
     </SafeArea>
     <PanelMatch progress={progress} from={nextCallerFrame} to={liveCallerFrame}>
       <OnAirConversation t={t - scene.exchange} caption={prompt}
-        fill cropProgress={progress} chrome={chrome} />
+        fill cropProgress={progress} chrome={chrome} face={conversationFace(t, timing)} />
     </PanelMatch>
   </>;
 }
@@ -143,7 +102,7 @@ export function Together({ t, timing }) {
   const compress = snap(t, scene.together, 0.46);
   return <><div style={{ position: 'absolute', left: 128, top: 193, width: 1664, opacity: 1 - compress,
     transformOrigin: '52% 50%', transform: `translateY(${compress * 41}px) scale(${mix(1, 0.08, compress)})` }}>
-    <OnAirConversation t={t - scene.exchange} caption={prompt} />
+    <OnAirConversation t={t - scene.exchange} caption={prompt} face={conversationFace(t, timing)} />
   </div><SafeArea style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 14 }}>
     <KineticHeadline size={143} progress={snap(t, at.together)} color={C.dark}>Your channel.</KineticHeadline>
     <KineticHeadline size={143} progress={snap(t, cue('together', 'audience') - 0.15)} color={C.dark}>Your audience.</KineticHeadline>

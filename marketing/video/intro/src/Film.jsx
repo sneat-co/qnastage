@@ -5,9 +5,10 @@ import { buildTimeline, FPS } from './timeline.mjs';
 import script from '../data/script.json';
 import narration from './narration.json';
 import { Backstage } from './backstage.jsx';
+import { audienceFlyoutFrame, SharedStream } from './live-stream.jsx';
 import { mix, snap } from './components.jsx';
 import { C, serif } from './theme.js';
-import { AMA, Brand, Exchange, Hook, Link, Questions, Together } from './scenes.jsx';
+import { AMA, Brand, Exchange, Hook, Questions, Together } from './scenes.jsx';
 import { IllustratedStage } from './illustrated-stage.jsx';
 import { CardSweep, DirectionalReveal } from './motion.jsx';
 
@@ -18,7 +19,7 @@ export function Film({ audience = false }) {
   const schedule = [
     [scene.hook, C.dark, Hook, 'cut'],
     [scene.ama, C.dark, AMA, 'sweep'],
-    [scene.stream, C.cream, Link, 'cut'],
+    [scene.stream, C.cream, SharedStream, 'cut'],
     [scene.questions, '#f5e8f0', Questions, 'page'],
     [scene.walk, C.dark, IllustratedStage, 'walk'],
     [scene.backstage, C.dark, Backstage, 'backstage'],
@@ -31,8 +32,11 @@ export function Film({ audience = false }) {
   const cut = transition === 'cut';
   const progress = cut ? 1 : snap(t, start, 0.42);
   const Previous = index > 0 ? schedule[index - 1][2] : null;
+  const flyout = audienceFlyoutFrame;
+  const pageEdges = [flyout.y / 1080, (1920 - flyout.x - flyout.w) / 1920, (1080 - flyout.y - flyout.h) / 1080, flyout.x / 1920];
+  const inset = pageEdges.map((edge) => `${mix(edge * 100, 0, progress)}%`).join(' ');
   const clips = {
-    page: `inset(${mix(32, 0, progress)}% ${mix(7, 0, progress)}% ${mix(27, 0, progress)}% ${mix(53, 0, progress)}% round ${mix(26, 0, progress)}px)`,
+    page: `inset(${inset} round ${mix(flyout.r, 0, progress)}px)`,
     walk: `circle(${mix(0, 120, progress)}% at 65% 38%)`,
     backstage: `circle(${mix(0, 118, progress)}% at 67% 23%)`,
     brand: `circle(${mix(0, 115, progress)}% at 49% 49%)`,

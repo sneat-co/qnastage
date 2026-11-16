@@ -53,7 +53,7 @@ button:focus-visible{outline:2px solid #ffc78e}
 a{color:#ffc78e}
 </style>
 <main><h1>${title}</h1><video muted playsinline controls preload="metadata" src="${file}"></video>
-<nav aria-label="Review scenes">${buttons}<button id="pause">Pause</button></nav>
+<nav aria-label="Review scenes">${buttons}${values.clip ? '<button data-time="0" data-rate="0.25">Slow ¼ speed</button>' : ''}<button id="pause">Pause</button></nav>
 ${values.clip ? '' : `<p><a href="${captions}">English captions</a></p>`}</main>
 <script>
 const player = document.querySelector('video');
@@ -61,6 +61,7 @@ player.defaultMuted = true;
 player.muted = true;
 document.querySelector('#pause').addEventListener('click', () => player.pause());
 document.querySelectorAll('[data-time]').forEach((button) => button.addEventListener('click', () => {
+  player.playbackRate = Number(button.dataset.rate ?? 1);
   player.currentTime = Number(button.dataset.time);
   player.muted = true;
   player.play().catch(() => {});
