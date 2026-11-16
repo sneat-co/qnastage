@@ -23,7 +23,13 @@ import {
 import { startText } from './plan-labels';
 import { cancelErrorText } from './planning-actions';
 import { isNoSuchShow, planningErrorText, START_TEXT } from './planning-errors';
-import { canGoLive, goLiveFrom, goLiveFromText } from './go-live';
+import {
+  canGoLive,
+  goLiveClosed,
+  goLiveFrom,
+  goLiveFromText,
+  goLiveUntil,
+} from './go-live';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GOLDEN_SHOW, NO_ANSWER, refusal } from './planning-fakes.testing';
@@ -316,6 +322,16 @@ describe('Go live window (Sheet 1d G1, C-5)', () => {
     expect(canGoLive(show, at('2026-11-22T17:29:59Z'))).toBe(false);
     expect(canGoLive(show, at('2026-11-22T17:30:00Z'))).toBe(true);
     expect(canGoLive(show, at('2026-11-23T10:00:00Z'))).toBe(true);
+  });
+
+  it('closes 24 hours after the start', () => {
+    expect(goLiveUntil(show)).toBe(at('2026-11-23T18:00:00Z'));
+    expect(canGoLive(show, at('2026-11-23T17:59:59Z'))).toBe(true);
+    expect(goLiveClosed(show, at('2026-11-23T17:59:59Z'))).toBe(false);
+    expect(canGoLive(show, at('2026-11-23T18:00:00Z'))).toBe(false);
+    expect(goLiveClosed(show, at('2026-11-23T18:00:00Z'))).toBe(true);
+    expect(goLiveUntil({})).toBeUndefined();
+    expect(goLiveClosed({ start: 'x' }, 0)).toBe(false);
   });
 
   it('is never open for a plan, a live show or one without a start', () => {

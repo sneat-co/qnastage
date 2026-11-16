@@ -536,6 +536,12 @@ describe('PlannedShowPageComponent', () => {
       expect(el(fixture, 'go-live-from').textContent?.trim()).toBe(
         `You can go live from ${opens}`,
       );
+      const html = (fixture.nativeElement as HTMLElement).innerHTML;
+      const at = (t: string) => html.indexOf(t);
+      expect(at('data-test="cancel-show"')).toBeLessThan(
+        at('data-test="go-live-from"'),
+      );
+      expect(at('data-test="go-live-from"')).toBeLessThan(at('My shows'));
       vi.advanceTimersByTime(10 * 60_000);
       await settle(fixture);
       expect(disabled(el(fixture, 'go-live'))).toBe(false);
@@ -550,6 +556,28 @@ describe('PlannedShowPageComponent', () => {
       expect(has(fixture, 'host-board')).toBe(true);
       expect(has(fixture, 'cancel-show')).toBe(false);
       expect(has(fixture, 'go-live')).toBe(false);
+    });
+
+    it('closes 24 h after the start: the button and the hint go without a reload, Cancel stays', async () => {
+      // start 2026-11-22T20:30Z; closes 2026-11-23T20:30Z.
+      vi.setSystemTime(new Date('2026-11-23T20:29:00Z'));
+      const { fixture } = await published();
+      expect(disabled(el(fixture, 'go-live'))).toBe(false);
+      vi.advanceTimersByTime(59_000);
+      await settle(fixture);
+      expect(has(fixture, 'go-live')).toBe(true);
+      vi.advanceTimersByTime(1_000);
+      await settle(fixture);
+      expect(has(fixture, 'go-live')).toBe(false);
+      expect(has(fixture, 'go-live-from')).toBe(false);
+      expect(has(fixture, 'cancel-show')).toBe(true);
+    });
+
+    it('stays closed when the page opens after the window', async () => {
+      vi.setSystemTime(new Date('2026-11-23T20:30:00Z'));
+      const { fixture } = await published();
+      expect(has(fixture, 'go-live')).toBe(false);
+      expect(has(fixture, 'go-live-from')).toBe(false);
     });
 
     it.each([

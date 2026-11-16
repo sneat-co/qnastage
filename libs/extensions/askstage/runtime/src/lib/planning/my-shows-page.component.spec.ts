@@ -301,6 +301,21 @@ describe('MyShowsPageComponent', () => {
       );
     });
 
+    it('closes 24 h after the start: button and hint go without a reload, just before keeps it', async () => {
+      api.shows = startingIn(-24 * 60 + 1);
+      const { fixture } = setup();
+      await settle(fixture);
+      expect(disabled(el(fixture, 'row-go-live'))).toBe(false);
+      vi.advanceTimersByTime(59_000);
+      await settle(fixture);
+      expect(has(fixture, 'row-go-live')).toBe(true);
+      vi.advanceTimersByTime(1_000);
+      await settle(fixture);
+      expect(has(fixture, 'row-go-live')).toBe(false);
+      expect(has(fixture, 'row-go-live-from')).toBe(false);
+      expect(has(fixture, 'row-cancel')).toBe(true);
+    });
+
     it('is off with "You can go live from HH:MM" earlier, and turns on at that moment without a reload', async () => {
       api.shows = startingIn(45);
       const { fixture } = setup();
