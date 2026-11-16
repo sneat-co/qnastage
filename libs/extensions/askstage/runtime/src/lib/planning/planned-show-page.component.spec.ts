@@ -367,6 +367,42 @@ describe('PlannedShowPageComponent', () => {
       );
     });
 
+    it('checks "in the future" against the clock at Save, not at the last edit', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date('2026-11-20T18:00:00Z'));
+        const { fixture } = setup();
+        await settle(fixture);
+        el(fixture, 'change-date').click();
+        await settle(fixture);
+        typeInto(fixture, 'date', '2026-11-25');
+        vi.setSystemTime(new Date('2026-12-01T09:00:00Z'));
+        el(fixture, 'save-date').click();
+        await settle(fixture);
+        expect(api.dateChanges).toEqual([]);
+        expect(el(fixture, 'date-problem').textContent).toContain(
+          'Pick a start in the future.',
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('says a clock time that does not exist on a clock-change day', async () => {
+      const { fixture } = setup();
+      await settle(fixture);
+      el(fixture, 'change-date').click();
+      await settle(fixture);
+      typeInto(fixture, 'date', '2099-03-29');
+      typeInto(fixture, 'time', '01:30');
+      el(fixture, 'save-date').click();
+      await settle(fixture);
+      expect(api.dateChanges).toEqual([]);
+      expect(el(fixture, 'date-problem').textContent).toContain(
+        'That time does not exist on this day — clocks go forward. Pick another time.',
+      );
+    });
+
     it('keeps the form open and says so when the answer is lost', async () => {
       api.shows = [GOLDEN_SHOW];
       api.failNext.setDate = NO_ANSWER;

@@ -5,10 +5,14 @@
 // Entry: the side menu's "My shows"; the planned page's "My shows"; after a
 // delete. Exits: "Plan a show" → /shows/new?space=; a show → /{code}.
 // Stays here: "Cancel show" on a published row (confirmed; the row turns
-// "Cancelled").
+// "Cancelled"), and "Change date" on a published row, which opens the date
+// form under it (change_show_date; the start can move at most twice).
+// /{code} of a published show is the public page, so this is the organiser's
+// way back to its date.
 //
-// The list is what planning_shows answers: plans, scheduled, live, ended and
-// cancelled shows of the Space. Under the list, "N of 20 not started" counts
+// The list is what planning_shows answers: planning, scheduled and live
+// shows of the Space (a show that has ended or been cancelled leaves it,
+// bar one cancelled this visit, whose row turns "Cancelled"). Under the list, "N of 20 not started" counts
 // planning and scheduled shows toward the server's limit. "Plan a show" stays
 // on, and a refused create says which limit it hit.
 
@@ -47,7 +51,7 @@ import {
   silentSpace,
 } from './organiser-space';
 import { ASKSTAGE_PLANNER } from './planner';
-import { STATE_TEXT } from './plan-labels';
+import { startText, STATE_TEXT } from './plan-labels';
 import {
   ASKSTAGE_PLANNING_API,
   NOT_STARTED_LIMIT,
@@ -56,6 +60,7 @@ import {
 import { CANCEL_CONFIRM, cancelErrorText } from './planning-actions';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { planningErrorText } from './planning-errors';
+import { ChangeDateFormComponent } from './change-date-form.component';
 
 type ListState =
   | { readonly kind: 'loading' }
@@ -67,6 +72,7 @@ type ListState =
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './planning-page.scss',
   imports: [
+    ChangeDateFormComponent,
     RouterLink,
     IonBadge,
     IonButton,
@@ -209,7 +215,7 @@ type ListState =
                         animate.enter="enter"
                         animate.leave="leave"
                       >
-                        <ion-label>
+                        <ion-label class="ion-text-wrap">
                           <h3>
                             <a
                               class="row-link"
@@ -218,6 +224,28 @@ type ListState =
                             >
                           </h3>
                           <p>askstage.tv/{{ show.code }}</p>
+                          @if (startOf(show); as when) {
+                            <p data-test="row-start">{{ when }}</p>
+                          }
+                          <div class="row-actions">
+                            <ion-button
+                              fill="clear"
+                              size="small"
+                              data-test="row-change-date"
+                              [disabled]="$cancelling() === show.id"
+                              (click)="openDate(show)"
+                              >Change date</ion-button
+                            >
+                            <ion-button
+                              fill="clear"
+                              color="danger"
+                              size="small"
+                              data-test="row-cancel"
+                              [disabled]="$cancelling() === show.id"
+                              (click)="cancelShow(show)"
+                              >Cancel show</ion-button
+                            >
+                          </div>
                         </ion-label>
                         @for (s of [show.state]; track s) {
                           <ion-badge
@@ -228,16 +256,6 @@ type ListState =
                             >{{ stateText[s].label }}</ion-badge
                           >
                         }
-                        <ion-button
-                          slot="end"
-                          fill="clear"
-                          color="danger"
-                          size="small"
-                          data-test="row-cancel"
-                          [disabled]="$cancelling() === show.id"
-                          (click)="cancelShow(show)"
-                          >Cancel show</ion-button
-                        >
                       </ion-item>
                     } @else {
                       <ion-item
@@ -261,6 +279,13 @@ type ListState =
                           >
                         }
                       </ion-item>
+                    }
+                    @if ($dating() === show.id) {
+                      <askstage-change-date-form
+                        [show]="show"
+                        (saved)="dateMoved($event)"
+                        (closed)="$dating.set(undefined)"
+                      />
                     }
                     @if ($rowError()?.id === show.id) {
                       <ion-item
@@ -359,6 +384,9 @@ export class MyShowsPageComponent {
     ).length;
   });
   protected readonly stateText = STATE_TEXT;
+  protected readonly startOf = startText;
+  /** The published row whose date form is open. */
+  protected readonly $dating = signal<string | undefined>(undefined);
   private readonly dialogs = inject(ASKSTAGE_PLANNING_DIALOGS);
   /** The row whose Cancel is on its way. */
   protected readonly $cancelling = signal<string | undefined>(undefined);
@@ -387,11 +415,29 @@ export class MyShowsPageComponent {
     if (spaceID) this.load(spaceID);
   }
 
+  protected openDate(show: PlannedShow): void {
+    this.$rowError.set(undefined);
+    this.$dating.set(show.id);
+  }
+
+  protected dateMoved(moved: PlannedShow): void {
+    this.$dating.set(undefined);
+    this.$state.update((st) =>
+      st.kind === 'ready'
+        ? {
+            kind: 'ready',
+            shows: st.shows.map((s) => (s.id === moved.id ? moved : s)),
+          }
+        : st,
+    );
+  }
+
   protected async cancelShow(show: PlannedShow): Promise<void> {
     if (this.$cancelling()) return;
     this.$rowError.set(undefined);
     if (!(await this.dialogs.confirm(CANCEL_CONFIRM))) return;
     this.$cancelling.set(show.id);
+    this.$dating.set(undefined);
     try {
       const cancelled = await this.api.cancelShow({
         spaceID: show.spaceID,
