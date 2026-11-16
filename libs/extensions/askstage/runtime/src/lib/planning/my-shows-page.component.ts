@@ -7,10 +7,10 @@
 // Stays here: "Cancel show" on a published row (confirmed; the row turns
 // "Cancelled").
 //
-// The list is what planning_shows answers. Today that is the Space's plans
-// only, so no "N of 20" count is shown: the server's limit also counts
-// published shows that have not started, which this list cannot see. "Plan a
-// show" stays on, and a refused create says which limit it hit.
+// The list is what planning_shows answers: plans, scheduled, live, ended and
+// cancelled shows of the Space. Under the list, "N of 20 not started" counts
+// planning and scheduled shows toward the server's limit. "Plan a show" stays
+// on, and a refused create says which limit it hit.
 
 import {
   ChangeDetectionStrategy,
@@ -287,6 +287,14 @@ type ListState =
                   }
                 }
               }
+              @let notStarted = $notStarted();
+              @if (notStarted !== undefined) {
+                <ion-item lines="none">
+                  <ion-note class="ion-text-wrap hint count" data-test="count"
+                    >{{ notStarted }} of {{ limit }} not started</ion-note
+                  >
+                </ion-item>
+              }
               <ion-item lines="none">
                 <ion-note class="ion-text-wrap hint" data-test="limit-note">
                   You can have up to {{ limit }} shows that have not started
@@ -343,6 +351,13 @@ export class MyShowsPageComponent {
     );
   });
   protected readonly $state = signal<ListState>({ kind: 'loading' });
+  protected readonly $notStarted = computed(() => {
+    const st = this.$state();
+    if (st.kind !== 'ready') return undefined;
+    return st.shows.filter(
+      (s) => s.state === 'planning' || s.state === 'scheduled',
+    ).length;
+  });
   protected readonly stateText = STATE_TEXT;
   private readonly dialogs = inject(ASKSTAGE_PLANNING_DIALOGS);
   /** The row whose Cancel is on its way. */

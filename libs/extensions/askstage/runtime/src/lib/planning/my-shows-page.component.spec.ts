@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MyShowsPageComponent } from './my-shows-page.component';
 import { ASKSTAGE_DEVICE_STORE } from './organiser-space';
@@ -51,6 +53,19 @@ const plans = (n: number): PlannedShow[] =>
     title: `Plan ${i}`,
   }));
 
+// Vitest runs from the workspace root (the bundled spec's __dirname is not its source folder).
+const MIXED_GOLDEN = join(
+  process.cwd(),
+  'backend/api4askstage/testdata/contract/planning_shows_mixed.json',
+);
+
+const mixedGoldenShows = (): PlannedShow[] =>
+  (
+    JSON.parse(readFileSync(MIXED_GOLDEN, 'utf8')) as {
+      body: { shows: PlannedShow[] };
+    }
+  ).body.shows;
+
 beforeEach(() => {
   api = new FakePlanningApi();
   planner = fakePlanner();
@@ -61,7 +76,7 @@ beforeEach(() => {
 afterEach(() => TestBed.resetTestingModule());
 
 describe('MyShowsPageComponent', () => {
-  it("lists the space's plans with their links and state, and no count it cannot know (review M1)", async () => {
+  it("lists the space's plans with their links, state, and the not-started count", async () => {
     api.shows = plans(3);
     const { fixture } = setup();
     const text = await settle(fixture);
@@ -73,26 +88,64 @@ describe('MyShowsPageComponent', () => {
     expect(rows[0].textContent).toContain('Plan 0');
     expect(rows[0].textContent).toContain('askstage.tv/rc8zf2');
     expect(rows[0].textContent).toContain('Planned');
-    expect(has(fixture, 'count')).toBe(false);
-    expect(text).not.toMatch(/\d+ of 20/);
+    expect(el(fixture, 'count').textContent?.trim()).toBe(
+      '3 of 20 not started',
+    );
     expect(el(fixture, 'limit-note').textContent).toContain(
       'plans and published shows together. Text shows are free.',
     );
     expect(text).not.toContain('no other cap');
   });
 
-  it('says there are no plans yet, and offers to plan one', async () => {
+  it('says there are no plans yet, shows 0 of 20 not started, and offers to plan one', async () => {
     api.shows = [];
     const { fixture } = setup();
     await settle(fixture);
     expect(has(fixture, 'empty')).toBe(true);
+    expect(el(fixture, 'count').textContent?.trim()).toBe(
+      '0 of 20 not started',
+    );
     expect(el(fixture, 'plan-a-show').hasAttribute('disabled')).toBe(false);
   });
 
-  it('keeps "Plan a show" on at 20 plans: the server counts published shows too, and says which limit a create hit (review M1)', async () => {
+  it('counts only planning and scheduled shows in planning_shows_mixed.json (live, ended and cancelled do not count)', async () => {
+    api.shows = mixedGoldenShows();
+    const { fixture } = setup();
+    await settle(fixture);
+    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll(
+      '[data-test="plan"]',
+    );
+    expect(rows).toHaveLength(4);
+    expect(el(fixture, 'count').textContent?.trim()).toBe(
+      '3 of 20 not started',
+    );
+  });
+
+  it('does not count live, ended or cancelled shows toward the 20 not started', async () => {
+    api.shows = [
+      { ...GOLDEN_SHOW, id: 'sh_live', code: 'rc8zf2', state: 'live' },
+      { ...GOLDEN_SHOW, id: 'sh_ended', code: 'rc8zf3', state: 'ended' },
+      {
+        ...GOLDEN_SHOW,
+        id: 'sh_cancelled',
+        code: 'rc8zf5',
+        state: 'cancelled',
+      },
+    ];
+    const { fixture } = setup();
+    await settle(fixture);
+    expect(el(fixture, 'count').textContent?.trim()).toBe(
+      '0 of 20 not started',
+    );
+  });
+
+  it('shows 20 of 20 not started and keeps "Plan a show" on at 20 plans (review M1)', async () => {
     api.shows = plans(20);
     const { fixture } = setup();
     await settle(fixture);
+    expect(el(fixture, 'count').textContent?.trim()).toBe(
+      '20 of 20 not started',
+    );
     expect(
       (el(fixture, 'plan-a-show') as unknown as { disabled?: boolean })
         .disabled,
@@ -147,6 +200,9 @@ describe('MyShowsPageComponent', () => {
       const row = find(fixture, '[data-test="plan"]');
       expect(row.textContent).toContain('Cancelled');
       expect(row.querySelector('[data-test="row-cancel"]')).toBeNull();
+      expect(el(fixture, 'count').textContent?.trim()).toBe(
+        '1 of 20 not started',
+      );
     });
 
     it('"Keep the show" sends nothing', async () => {
