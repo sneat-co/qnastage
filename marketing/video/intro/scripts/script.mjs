@@ -1,12 +1,13 @@
 import { writeFileSync } from 'node:fs';
 import { hasAudience, timing } from './timing.mjs';
+import { streamHandLowerTime } from '../src/stream-flight.mjs';
 import { questionSpeech, questionVisemes } from '../src/facial-cues.mjs';
 
 const stamp = (seconds) => `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toFixed(2).padStart(5, '0')}`;
 const details = {
   hook: ['Your audience has more to say.', 'Painted crowd pushes in. A gold question card sweeps close past the lens.'],
   stage: ['Live AMA · Ask Me Anything.', 'The card sweep reveals the AMA title over the same painted stage.'],
-  link: ['Keep streaming. · Live · Your channel · Share one link. · Invite your audience · askstage.tv/your-show', 'The illustrated stage shrinks to the creator’s live stream frame. Hands and held cards wave independently while a gold card lifts from a viewer’s hand and follows one glowing route into the guest’s hand. The Share control opens a rightward flyout with the link to the AskStage audience question page.'],
+  link: ['Keep streaming. · Live · Your channel · Share one link. · Invite your audience · askstage.tv/your-show', 'The illustrated stage shrinks to the creator’s live stream frame. Nearby viewers gently move their hands, held cards, and heads at different rhythms. A gold card lifts from the cap viewer’s fingertip and follows one glowing route into the guest’s hand. The cap viewer lowers his empty hand behind his shoulder only after the whole card clears his fingertip. The Share control opens a rightward flyout with the link to the AskStage audience question page.'],
   vote: ['Ask. Upvote. · Video question · Typed question', 'The question page expands into the audience queue. The narrator describes video, text and optional live invitations; the gold question climbs when votes accumulate.'],
   choose: ['You pick what’s next. · Selected by host', 'The host selects the ranked question. An iris near the card reveals the painted path, and the illustrated gold token settles in the woman’s raised hand.'],
   request: ['Ask to join the conversation. · You’re in control.', 'The woman follows the lit stones with the question in her raised hand. A brief closing step brings both feet onto the same stone. The velvet barrier blocks the next stone behind her, toward the stage.'],
@@ -34,7 +35,7 @@ function variant(title, audience) {
     '| Speech window | Speaker | Spoken line | On-screen text | Picture and transition |',
     '| --- | --- | --- | --- | --- |', ...table, '',
     `**The call-in sequence** · ${cues}.`, '',
-    `**Share scene cues** · ${stamp(action.streamKeep)} Keep streaming. · ${stamp(action.streamCardStart)} Card leaves the viewer · ${stamp(action.streamLink)} Share one link and audience-link flyout · ${stamp(action.streamCardEnd)} Card arrives at the stage.`, '',
+    `**Share scene cues** · ${stamp(action.streamKeep)} Keep streaming. · ${stamp(action.streamCardStart)} Card leaves the viewer · ${stamp(streamHandLowerTime(action.streamCardStart, action.streamCardEnd))} Viewer lowers hand · ${stamp(action.streamLink)} Share one link and audience-link flyout · ${stamp(action.streamCardEnd)} Card arrives at the stage.`, '',
     `**Brand hold** · ${stamp(end.brand)}–${stamp(duration)}.`, '',
   ];
 }

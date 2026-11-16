@@ -99,8 +99,14 @@ before the card travels to the guest’s hand. In the private backstage,
   edit of the existing hero illustration. It removes the baked flying card,
   its trail, and the one card to be animated. The remotion SVG uses a single
   cubic Bézier for both the glowing stroke and the animated card position,
-  with independent local arm waves and quieter head movement. The source hero used by the
-  opening and AMA scenes stays original.
+  while the source hero used by the opening and AMA scenes stays original.
+- In the live stream panel, `crowd-expanded-clean.png` is the cumulative
+  ImageGen edit with the moving foreground limbs, cards, and two foreground heads removed.
+  `crowd-pilot-actor.png` and `crowd-pilot-cap-arm.png` provide the original
+  pilot woman's cutout and the cap viewer's release arm. The other arms and heads
+  are clipped from `crowd-pilot-cap-clean.png`. `CrowdSpriteRig` rotates
+  the parts at their joints with independent phases. The cap viewer waits
+  until the card is in flight, then lowers his hand behind his silhouette.
 - The animated artwork was created with OpenAI ImageGen on 2026-11-16
   using the existing `backstage.webp` as the visual reference. The clean
   plate takes out the foreground walker and her card and preserves the lit

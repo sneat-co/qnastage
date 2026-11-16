@@ -15,3 +15,5 @@ export { ImageMesh, PaintedPortrait } from './facial-portrait.jsx';
 export { conversationFace, questionVisemes } from './facial-cues.mjs';
 
 export { LiveCrowd, SharedStream } from './live-stream.jsx';
+
+export { CrowdSpriteRig } from './crowd-sprite.jsx';

@@ -1,105 +1,82 @@
 import React, { useId } from 'react';
-import { AbsoluteFill, Img, interpolate, staticFile } from 'remotion';
+import { AbsoluteFill, Img, staticFile } from 'remotion';
 import { Caption, KineticHeadline, SafeArea, mix, snap } from './components.jsx';
-import { ImageMesh } from './facial-portrait.jsx';
+import { crowdActors, crowdHeads } from './crowd-actors.js';
+import { CrowdSpriteRig } from './crowd-sprite.jsx';
 import { PanelMatch, QuestionToken } from './motion.jsx';
+import { streamCardPose, streamHandLowerTime, streamTrail } from './stream-flight.mjs';
 import { C, mono, sans } from './theme.js';
 
 const streamFrame = { x: 128, y: 342, w: 778, h: 450, r: 25 };
 export const audienceFlyoutFrame = { x: 973, y: 342, w: 819, h: 450, r: 24 };
 
-const route = [[818, 467], [985, 359], [885, 128], [610, 215]];
-const path = `M${route[0].join(' ')} C${route.slice(1).map((point) => point.join(' ')).join(' ')}`;
+const artPoint = ([x, y]) => [x * 1200 / 1536, y * 800 / 1024];
+const artLayer = (...clip) => ({ clip: clip.map(artPoint) });
 
-function pointOnRoute(p) {
-  const q = 1 - p;
-  const weights = [q * q * q, 3 * q * q * p, 3 * q * p * p, p * p * p];
-  return route.reduce(({ x, y }, [routeX, routeY], index) => ({
-    x: x + weights[index] * routeX, y: y + weights[index] * routeY,
-  }), { x: 0, y: 0 });
-}
+const pilot = {
+  asset: 'art/crowd-pilot-actor.png',
+  frame: { x: 0, y: 0, w: 1200, h: 800 },
+  spine: artPoint([492, 1024]),
+  neck: artPoint([480, 902]),
+  shoulder: artPoint([566, 932]),
+  elbow: artPoint([610, 813]),
+  body: artLayer([233, 881], [432, 838], [513, 867], [523, 914], [607, 933], [685, 1007], [692, 1024], [229, 1024]),
+  head: artLayer([226, 675], [567, 675], [570, 843], [543, 908], [532, 1024], [219, 1024]),
+  upperArm: artLayer([515, 907], [573, 798], [625, 784], [669, 812], [652, 863], [622, 944], [539, 960], [511, 924]),
+  forearm: artLayer([541, 557], [584, 568], [605, 618], [599, 675], [663, 799], [670, 826], [641, 854], [582, 837], [556, 766], [534, 697], [516, 635]),
+  cardLayer: artLayer([440, 502], [444, 495], [455, 491], [615, 466], [626, 468], [632, 477],
+    [645, 575], [645, 583], [638, 590], [466, 614], [456, 611], [451, 602]),
+};
 
-const arms = [
-  { pivot: [13, 388], degrees: 10, speed: 1.02, phase: 0.08,
-    xs: [0, 19, 43, 68, 92, 117, 144], ys: [130, 169, 205, 239, 276, 323, 377, 451] },
-  { pivot: [116, 495], degrees: 9, speed: 0.79, phase: 0.31,
-    xs: [91, 117, 145, 177, 212, 250, 284, 322], ys: [218, 254, 285, 321, 351, 388, 435, 484, 551] },
-  { pivot: [471, 629], degrees: 10, speed: 0.91, phase: 0.72,
-    xs: [302, 331, 362, 394, 429, 466, 504, 538, 569], ys: [317, 353, 385, 425, 465, 508, 554, 613, 689] },
-  { pivot: [986, 615], degrees: 9, speed: 0.67, phase: 0.48,
-    xs: [898, 927, 963, 1001, 1038, 1072, 1108, 1142], ys: [223, 259, 294, 333, 374, 417, 470, 521, 582, 656] },
-  { pivot: [1191, 420], degrees: 6.5, speed: 1.12, phase: 0.87,
-    xs: [1105, 1130, 1156, 1177, 1191, 1200], ys: [210, 242, 277, 312, 345, 385, 451] },
-];
-
-const heads = [
-  { xs: [19, 50, 84, 124, 165, 213], ys: [484, 516, 554, 597, 642, 685, 737, 793], speed: 0.56, phase: 0.22 },
-  { xs: [558, 598, 638, 677, 721, 767], ys: [331, 376, 414, 459, 505, 539, 581], speed: 0.74, phase: 0.57 },
-  { xs: [836, 867, 896, 927, 954, 987], ys: [375, 413, 454, 490, 528, 564, 618], speed: 0.63, phase: 0.10 },
-];
-
-function envelope(position, edges, margin) {
-  const blend = Math.min(1, (position - edges[0]) / margin, (edges.at(-1) - position) / margin);
-  return blend * blend * (3 - 2 * blend);
-}
-
-function CrowdWave({ id, t, arm }) {
-  const { pivot: [px, py], degrees, speed, phase, xs, ys } = arm;
-  const angle = Math.sin((t * speed + phase) * 2 * Math.PI) * degrees * Math.PI / 180;
-  return <ImageMesh imageId={id} xs={xs} ys={ys} move={(x, y) => {
-    const bounds = envelope(x, xs, 29) * envelope(y, ys, 37);
-    const spread = angle * bounds;
-    const dx = x - px;
-    const dy = y - py;
-    const offsetX = dx * (Math.cos(spread) - 1) - dy * Math.sin(spread);
-    const offsetY = dx * Math.sin(spread) + dy * (Math.cos(spread) - 1);
-    const pinch = (offset, value, stops) => Math.max((stops[0] - value) * 0.83, Math.min((stops.at(-1) - value) * 0.83, offset));
-    return { x: x + pinch(offsetX, x, xs), y: y + pinch(offsetY, y, ys) };
-  }} />;
-}
-
-function CrowdReaction({ id, t, actor }) {
-  const { xs, ys, speed, phase } = actor;
-  const angle = (t * speed + phase) * 2 * Math.PI;
-  return <ImageMesh imageId={id} xs={xs} ys={ys} move={(x, y) => {
-    const weight = envelope(x, xs, 31) * envelope(y, ys, 33);
-    return { x: x + 6.2 * Math.sin(angle) * weight, y: y + 4.2 * Math.cos(angle + 0.3) * weight };
-  }} />;
-}
+const capArm = {
+  asset: 'art/crowd-pilot-cap-arm.png',
+  frame: pilot.frame,
+  spine: [0, 0],
+  shoulder: artPoint([1053, 847]),
+  elbow: artPoint([1053, 744]),
+  upperArm: artLayer([1033, 728], [1054, 721], [1081, 731], [1089, 843],
+    [1083, 864], [1064, 869], [1029, 869], [1013, 858], [1022, 784]),
+  forearm: artLayer([1040, 596], [1054, 592], [1060, 626], [1080, 627], [1098, 647],
+    [1102, 671], [1090, 696], [1077, 708], [1082, 742], [1071, 759], [1053, 766],
+    [1035, 759], [1026, 743], [1034, 713], [1030, 692], [1021, 676],
+    [1019, 657], [1031, 636], [1036, 619]),
+};
 
 export function LiveCrowd({ t, timing, opacity }) {
-  const imageId = useId();
   const glow = useId();
+  const capSilhouette = useId();
+  const capPlate = staticFile('art/crowd-pilot-cap-clean.png');
+  const crowdPlate = staticFile('art/crowd-expanded-clean.png');
   const { action } = timing;
-  const raw = interpolate(t, [action.streamCardStart, action.streamCardEnd], [0, 1], {
-    extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
-  });
-  const progress = raw * raw * (3 - 2 * raw);
-  const { x, y } = pointOnRoute(progress);
-  const future = pointOnRoute(Math.min(1, progress + 0.01));
-  const tangent = Math.atan2(future.y - y, future.x - x) * 180 / Math.PI;
-  const active = raw > 0 && raw < 1;
-  const turn = active ? 10 * Math.sin(tangent * Math.PI / 180) : raw === 0 ? -12 : 8;
-  const size = mix(117, 55, progress);
+  const elapsed = (t - action.streamCardStart) / (action.streamCardEnd - action.streamCardStart);
+  const { x, y, size, turn, progress } = streamCardPose(elapsed);
   const routeAlpha = snap(t, action.streamCardStart - 0.1, 0.6);
-  const lift = snap(t, action.streamCardStart, 0.42);
-  const cardAnchor = mix(48 / 66, 24 / 66, lift);
+  const lower = snap(t, streamHandLowerTime(action.streamCardStart, action.streamCardEnd), 1.18);
 
   return <svg viewBox="0 0 1200 800" role="presentation" style={{
     position: 'absolute', width: '100%', height: 'auto', left: 0, top: '48%',
     display: 'block', transform: 'translateY(-48%) scale(1.06)', opacity,
   }}>
-    <defs><filter id={glow}><feGaussianBlur stdDeviation="5" /></filter></defs>
-    <image href={staticFile('art/stream-crowd-clean.png')} id={imageId} width="1200" height="800" />
-    {heads.map((actor) => <CrowdReaction key={actor.phase} id={imageId} t={t - timing.scene.stream} actor={actor} />)}
-    {arms.map((arm) => <CrowdWave key={arm.phase} id={imageId} t={t - timing.scene.stream} arm={arm} />)}
+    <defs>
+      <filter id={glow}><feGaussianBlur stdDeviation="5" /></filter>
+      <clipPath id={capSilhouette}>
+        <path transform="scale(.78125)" d="M685 1024 Q711 957 842 923 L842 901 Q822 915 805 897 Q797 884 806 868 Q772 838 767 803 Q761 760 791 726 Q840 680 902 707 Q940 678 961 701 Q990 731 941 769 L943 787 Q961 789 955 807 L953 847 Q950 863 926 873 L926 910 Q1000 844 1048 843 Q1109 844 1103 909 L1064 1024 Z" />
+      </clipPath>
+    </defs>
+    <image href={crowdPlate} width="1200" height="800" />
+    {[...crowdActors, ...crowdHeads].map((actor) => <CrowdSpriteRig key={actor.id} t={t - timing.scene.stream} actor={actor} />)}
+    <CrowdSpriteRig t={t - timing.scene.stream} actor={pilot} />
+    <g opacity={1 - snap(lower, 0.85, 0.15)}>
+      <CrowdSpriteRig t={0} actor={capArm} shoulderAngle={-145 * lower} elbowAngle={-25 * lower} />
+    </g>
+    <image href={capPlate} width="1200" height="800" clipPath={`url(#${capSilhouette})`} />
     <g opacity={routeAlpha}>
-      <path d={path} pathLength="1" fill="none" stroke="#ffca78" strokeWidth="11" opacity=".63" filter={`url(#${glow})`} />
-      <path d={path} pathLength="1" fill="none" stroke="#ffdf9d" strokeWidth="2.6" opacity=".66" />
-      <path d={path} pathLength="1" fill="none" stroke="#fff0b8" strokeWidth="4" strokeDasharray="1" strokeDashoffset={1 - progress} opacity=".9" />
+      <path d={streamTrail} pathLength="1" fill="none" stroke="#ffca78" strokeWidth="11" opacity=".63" filter={`url(#${glow})`} />
+      <path d={streamTrail} pathLength="1" fill="none" stroke="#ffdf9d" strokeWidth="2.6" opacity=".66" />
+      <path d={streamTrail} pathLength="1" fill="none" stroke="#fff0b8" strokeWidth="4" strokeDasharray="1" strokeDashoffset={1 - progress} opacity=".9" />
     </g>
     <g transform={`translate(${x} ${y}) rotate(${turn})`}>
-      <g transform={`translate(${-size / 2} ${-size * cardAnchor})`}>
+      <g transform={`translate(${-size / 2} ${-size * 24 / 66})`}>
         <QuestionToken size={size} style={{ filter: 'drop-shadow(0 0 8px #ffc76ea0)' }} />
       </g>
     </g>

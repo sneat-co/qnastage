@@ -9,7 +9,7 @@ English. 16:9 at 30 fps. Speech windows and motion cues come from the frame-alig
 | --- | --- | --- | --- | --- |
 | 00:00.17–00:02.27 | Narrator | Your audience has more to say. | Your audience has more to say. | Painted crowd pushes in. A gold question card sweeps close past the lens. |
 | 00:02.43–00:05.90 | Narrator | Turn your next stream into a live Ask Me Anything. | Live AMA · Ask Me Anything. | The card sweep reveals the AMA title over the same painted stage. |
-| 00:06.07–00:10.80 | Narrator | With AskStage, keep streaming on your channel. Share one link. | Keep streaming. · Live · Your channel · Share one link. · Invite your audience · askstage.tv/your-show | The illustrated stage shrinks to the creator’s live stream frame. Hands and held cards wave independently while a gold card lifts from a viewer’s hand and follows one glowing route into the guest’s hand. The Share control opens a rightward flyout with the link to the AskStage audience question page. |
+| 00:06.07–00:10.80 | Narrator | With AskStage, keep streaming on your channel. Share one link. | Keep streaming. · Live · Your channel · Share one link. · Invite your audience · askstage.tv/your-show | The illustrated stage shrinks to the creator’s live stream frame. Nearby viewers gently move their hands, held cards, and heads at different rhythms. A gold card lifts from the cap viewer’s fingertip and follows one glowing route into the guest’s hand. The cap viewer lowers his empty hand behind his shoulder only after the whole card clears his fingertip. The Share control opens a rightward flyout with the link to the AskStage audience question page. |
 | 00:11.07–00:18.67 | Narrator | They submit a video question or send a text. You can even invite them live on air. They vote for what they want to hear. | Ask. Upvote. · Video question · Typed question | The question page expands into the audience queue. The narrator describes video, text and optional live invitations; the gold question climbs when votes accumulate. |
 | 00:18.87–00:20.73 | Narrator | You choose the next question. | You pick what’s next. · Selected by host | The host selects the ranked question. An iris near the card reveals the painted path, and the illustrated gold token settles in the woman’s raised hand. |
 | 00:20.90–00:24.90 | Narrator | And when someone wants to join the conversation, you’re in control. | Ask to join the conversation. · You’re in control. | The woman follows the lit stones with the question in her raised hand. A brief closing step brings both feet onto the same stone. The velvet barrier blocks the next stone behind her, toward the stage. |
@@ -20,7 +20,7 @@ English. 16:9 at 30 fps. Speech windows and motion cues come from the frame-alig
 
 **The call-in sequence** · 00:21.98 Woman requests to join · 00:24.02 Gate blocks the path · 00:25.35 Host approves · 00:25.98 Card lifts from hand · 00:26.67 Guest catches card · 00:27.02 Caller joins off air · 00:27.48 Private queue opens · 00:28.58 Caller checks microphone · 00:29.42 Caller checks camera · 00:30.18 Co-host briefs caller · 00:32.34 Host brings caller on air · 00:32.87 Caller tile expands on air.
 
-**Share scene cues** · 00:07.43 Keep streaming. · 00:06.49 Card leaves the viewer · 00:09.43 Share one link and audience-link flyout · 00:10.28 Card arrives at the stage.
+**Share scene cues** · 00:07.43 Keep streaming. · 00:06.49 Card leaves the viewer · 00:07.33 Viewer lowers hand · 00:09.43 Share one link and audience-link flyout · 00:10.28 Card arrives at the stage.
 
 **Brand hold** · 00:42.27–00:44.23.
 
@@ -30,7 +30,7 @@ English. 16:9 at 30 fps. Speech windows and motion cues come from the frame-alig
 | --- | --- | --- | --- | --- |
 | 00:00.17–00:02.27 | Narrator | Your audience has more to say. | Your audience has more to say. | Painted crowd pushes in. A gold question card sweeps close past the lens. |
 | 00:02.43–00:05.90 | Narrator | Turn your next stream into a live Ask Me Anything. | Live AMA · Ask Me Anything. | The card sweep reveals the AMA title over the same painted stage. |
-| 00:06.07–00:10.80 | Narrator | With AskStage, keep streaming on your channel. Share one link. | Keep streaming. · Live · Your channel · Share one link. · Invite your audience · askstage.tv/your-show | The illustrated stage shrinks to the creator’s live stream frame. Hands and held cards wave independently while a gold card lifts from a viewer’s hand and follows one glowing route into the guest’s hand. The Share control opens a rightward flyout with the link to the AskStage audience question page. |
+| 00:06.07–00:10.80 | Narrator | With AskStage, keep streaming on your channel. Share one link. | Keep streaming. · Live · Your channel · Share one link. · Invite your audience · askstage.tv/your-show | The illustrated stage shrinks to the creator’s live stream frame. Nearby viewers gently move their hands, held cards, and heads at different rhythms. A gold card lifts from the cap viewer’s fingertip and follows one glowing route into the guest’s hand. The cap viewer lowers his empty hand behind his shoulder only after the whole card clears his fingertip. The Share control opens a rightward flyout with the link to the AskStage audience question page. |
 | 00:11.07–00:18.67 | Narrator | They submit a video question or send a text. You can even invite them live on air. They vote for what they want to hear. | Ask. Upvote. · Video question · Typed question | The question page expands into the audience queue. The narrator describes video, text and optional live invitations; the gold question climbs when votes accumulate. |
 | 00:18.87–00:20.73 | Narrator | You choose the next question. | You pick what’s next. · Selected by host | The host selects the ranked question. An iris near the card reveals the painted path, and the illustrated gold token settles in the woman’s raised hand. |
 | 00:20.90–00:24.90 | Narrator | And when someone wants to join the conversation, you’re in control. | Ask to join the conversation. · You’re in control. | The woman follows the lit stones with the question in her raised hand. A brief closing step brings both feet onto the same stone. The velvet barrier blocks the next stone behind her, toward the stage. |
@@ -41,7 +41,7 @@ English. 16:9 at 30 fps. Speech windows and motion cues come from the frame-alig
 
 **The call-in sequence** · 00:21.98 Woman requests to join · 00:24.02 Gate blocks the path · 00:25.35 Host approves · 00:25.98 Card lifts from hand · 00:26.67 Guest catches card · 00:27.02 Caller joins off air · 00:27.48 Private queue opens · 00:28.58 Caller checks microphone · 00:29.42 Caller checks camera · 00:30.18 Co-host briefs caller · 00:32.34 Host brings caller on air · 00:32.87 Caller tile expands on air.
 
-**Share scene cues** · 00:07.43 Keep streaming. · 00:06.49 Card leaves the viewer · 00:09.43 Share one link and audience-link flyout · 00:10.28 Card arrives at the stage.
+**Share scene cues** · 00:07.43 Keep streaming. · 00:06.49 Card leaves the viewer · 00:07.33 Viewer lowers hand · 00:09.43 Share one link and audience-link flyout · 00:10.28 Card arrives at the stage.
 
 **Brand hold** · 00:42.90–00:44.87.
 
