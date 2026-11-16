@@ -163,6 +163,9 @@ describe('every route NAME the client calls has a backend contract golden', () =
   it('finds no client route without a golden in backend/api4askstage/testdata/contract', () => {
     const { routes, templateRoots } = scan();
     expect(routes.size).toBeGreaterThan(10);
+    // The planning screens' date routes are plain literals in planning-api.ts.
+    for (const r of ['set_show_date', 'change_show_date', 'remove_show_date'])
+      expect(routes).toContain(r);
     expect([...templateRoots].sort()).toEqual(['board', 'host']);
     const goldens = readdirSync(CONTRACT);
     const missing = [
