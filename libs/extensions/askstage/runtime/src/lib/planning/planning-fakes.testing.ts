@@ -1,6 +1,6 @@
 // Fakes for the planning screens' tests: a planning API that answers like the
 // contract goldens (create, edit with level, delete, list, show_by_code,
-// publish, cancel), dialogs, a planner, and refusals shaped like
+// publish, cancel, set/change/remove date), dialogs, a planner, and refusals shaped like
 // HttpErrorResponse (`err.error.error.code`).
 
 import { HttpErrorResponse } from '@angular/common/http';
@@ -17,6 +17,7 @@ import type {
   EditShowBody,
   PlannedShow,
   PlanningApi,
+  ShowDateBody,
   ShowRefBody,
 } from './planning-api';
 import type { ConfirmOptions, PlanningDialogs } from './planning-dialogs';
@@ -72,11 +73,25 @@ export class FakePlanningApi implements PlanningApi {
   readonly byCodeCalls: string[] = [];
   readonly publishes: ShowRefBody[] = [];
   readonly cancels: ShowRefBody[] = [];
+  readonly dateSets: ShowDateBody[] = [];
+  readonly dateChanges: ShowDateBody[] = [];
+  readonly dateRemoves: ShowRefBody[] = [];
+  /** Start moves since Publish, by show ID (Sheet 1b, D4: at most 2). */
+  readonly moves = new Map<string, number>();
   shows: PlannedShow[] = [GOLDEN_SHOW];
   /** Set to make the next call of that kind fail (taken once). */
   failNext: Partial<
     Record<
-      'create' | 'edit' | 'delete' | 'list' | 'byCode' | 'publish' | 'cancel',
+      | 'create'
+      | 'edit'
+      | 'delete'
+      | 'list'
+      | 'byCode'
+      | 'publish'
+      | 'cancel'
+      | 'setDate'
+      | 'changeDate'
+      | 'removeDate',
       unknown
     >
   > = {};
@@ -167,6 +182,45 @@ export class FakePlanningApi implements PlanningApi {
     });
   }
 
+  /** Like set_show_date: a plan without a date. */
+  setShowDate(body: ShowDateBody): Promise<PlannedShow> {
+    this.dateSets.push(body);
+    return this.run('setDate', async () => {
+      const s = this.find(body.showID);
+      if (s.state !== 'planning') throw refusal(409, 'invalid_state');
+      if (s.start) throw refusal(409, 'already_dated');
+      return this.store({ ...s, ...dateOf(body) });
+    });
+  }
+
+  /** Like change_show_date: a dated plan, or a published show (two moves). */
+  changeShowDate(body: ShowDateBody): Promise<PlannedShow> {
+    this.dateChanges.push(body);
+    return this.run('changeDate', async () => {
+      const s = this.find(body.showID);
+      if (s.state !== 'planning' && s.state !== 'scheduled')
+        throw refusal(409, 'invalid_state');
+      if (!s.start) throw refusal(409, 'no_calendar_entry');
+      const next = dateOf(body);
+      if (s.state === 'scheduled' && next.start !== s.start) {
+        const n = this.moves.get(s.id) ?? 0;
+        if (n >= 2) throw refusal(409, 'limit_reached', { limit: 'moves' });
+        this.moves.set(s.id, n + 1);
+      }
+      return this.store({ ...s, ...next });
+    });
+  }
+
+  /** Like remove_show_date: a plan; success also without a date. */
+  removeShowDate(body: ShowRefBody): Promise<PlannedShow> {
+    this.dateRemoves.push(body);
+    return this.run('removeDate', async () => {
+      const s = this.find(body.showID);
+      if (s.state !== 'planning') throw refusal(409, 'invalid_state');
+      return this.store({ ...s, start: undefined, durationMinutes: undefined });
+    });
+  }
+
   deleteShow(body: ShowRefBody): Promise<void> {
     this.deletes.push(body);
     return this.run('delete', async () => undefined);
@@ -187,6 +241,18 @@ export class FakePlanningApi implements PlanningApi {
       return s;
     });
   }
+}
+
+/** The `start` and `durationMinutes` a dating answer has (set_show_date.json). */
+export function dateOf(body: ShowDateBody): {
+  start: string;
+  durationMinutes: number;
+} {
+  const t = new Date(`${body.date}T${body.time}:00${body.utcOffset}`);
+  return {
+    start: t.toISOString().replace('.000Z', 'Z'),
+    durationMinutes: body.durationMinutes,
+  };
 }
 
 /** The dialogs: every confirm answers `answer`, and is recorded. */
