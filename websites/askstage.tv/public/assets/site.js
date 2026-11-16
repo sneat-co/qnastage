@@ -6,9 +6,10 @@
   var t = function (s) { return T[s] || s; };
   var dialog = document.querySelector('.preview-dialog');
 
-  // The "Host your AMA" buttons open a waitlist-style placeholder dialog.
-  // TODO(waitlist): no waitlist exists yet. Wire this to a real sign-up flow
-  // once one is approved; until then it collects nothing and links nowhere.
+  // The "Host your AMA" buttons open the demo + pilot-host application dialog.
+  // There is no form backend on this static site: submit opens a prefilled
+  // mailto to hello@sneat.co (the only published contact in this repo).
+  var SUPPORT_INBOX = 'hello@sneat.co';
   if (dialog) {
     document.querySelectorAll('[data-host]').forEach(function (button) {
       button.addEventListener('click', function () { dialog.showModal(); });
@@ -21,6 +22,37 @@
       var r = e.currentTarget.getBoundingClientRect();
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.currentTarget.close();
     });
+    var apply = dialog.querySelector('[data-host-apply]');
+    if (apply) {
+      apply.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (typeof apply.reportValidity === 'function' && !apply.reportValidity()) return;
+        var val = function (id) {
+          var el = apply.querySelector('#' + id);
+          return el ? String(el.value).trim() : '';
+        };
+        var name = val('host-apply-name');
+        var email = val('host-apply-email');
+        var channel = val('host-apply-channel');
+        var audience = val('host-apply-audience');
+        var show = val('host-apply-show');
+        var lines = [
+          'Name: ' + name,
+          'Email: ' + email,
+          'Channel: ' + channel,
+          'Audience size: ' + audience
+        ];
+        if (show) lines.push('What they would run: ' + show);
+        var href = 'mailto:' + SUPPORT_INBOX
+          + '?subject=' + encodeURIComponent('Pilot host application')
+          + '&body=' + encodeURIComponent(lines.join('\n'));
+        window.location.href = href;
+        var status = apply.querySelector('.form-status');
+        if (status) {
+          status.textContent = t('Your email app should open with the application ready to send. If it does not, email hello@sneat.co with the same details.');
+        }
+      });
+    }
   }
 
   // Language menu: a disclosure (<details>: <summary> toggles a list of plain links), so it

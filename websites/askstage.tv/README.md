@@ -12,7 +12,7 @@ python3 -m http.server 4330 --directory dist # local preview
 
 ## Editing shared parts
 
-The header/nav, footer and early-access dialog are one copy each in `partials/` (`nav.html`, `footer.html`, `dialog.html`). Pages in `public/` hold a marker line such as `<!--@include nav-->`, and `pnpm build` expands it into `dist/`. To change one, edit the partial and rebuild; never edit the expanded copy in `dist/`. The nav link to the current page gets `aria-current="page"` automatically. A new partial is a new `partials/<name>.html` plus `<!--@include <name>-->` in the pages.
+The header/nav, footer and pilot-host application dialog are one copy each in `partials/` (`nav.html`, `footer.html`, `dialog.html`). Pages in `public/` hold a marker line such as `<!--@include nav-->`, and `pnpm build` expands it into `dist/`. To change one, edit the partial and rebuild; never edit the expanded copy in `dist/`. The nav link to the current page gets `aria-current="page"` automatically. A new partial is a new `partials/<name>.html` plus `<!--@include <name>-->` in the pages.
 
 The six price bands live only in `prices.json`. `<!--@prices-->` (home and pricing pages) and `{{bands}}` (`public/llms.txt`) are rendered from it at build time. Prices quoted in prose, such as "From €9", are still written by hand.
 
@@ -30,10 +30,7 @@ The hero art ships as `hero.webp` (1200×800) and `hero-768.webp` (768×512, for
 
 Deploys go through `.github/workflows/deploy-askstage-tv.yml` on push to `main` touching this directory. The site is served at `https://askstage.tv/` (a Workers custom domain in `wrangler.jsonc`) and still on Cloudflare's `workers.dev` URL. `www.askstage.tv` is to be redirected to the apex by a 301 zone Redirect Rule (pending: needs a dashboard change; until then www does not resolve) in the Cloudflare dashboard (Rules → Redirect Rules), with a proxied placeholder `AAAA www 100::` DNS record so the rule receives the requests. Neither lives in this repo.
 
-Placeholders, not product decisions:
-
-- The "Host your AMA" and "Prepare your AMA video show now!" buttons open a waitlist-style dialog that collects nothing (`TODO(waitlist)` in `public/assets/site.js` and `partials/dialog.html`).
-- `/privacy/` and `/terms/` are marked "Draft — not legal text". The privacy page names Petamatic Limited as controller; its contact address is still to be added.
+The "Host your AMA" and "Prepare your AMA video show now!" buttons open the dialog in `partials/dialog.html`: an invitation to see AskStage at a demo, plus a short pilot-host application (name, email, YouTube or Twitch channel link, rough audience size, and optionally what they would run). This static site has no form backend, so submit opens a prefilled mailto to `hello@sneat.co` (the only published contact address in this repo, on sneat.co; askstage.tv has no support address and no MX records). `/privacy/` and `/terms/` are marked "Draft — not legal text". The privacy page names Petamatic Limited as controller; its contact address is still to be added.
 
 ## Languages
 
