@@ -118,7 +118,7 @@ Here, break-even is the number of shows a month from which a competitor's monthl
 
 Reading: at level 01, four shows on AskStage (€36) cost less than every paid plan in the table except Live Lobby Solo and StreamYard Core billed yearly. At level 02, a weekly host (€76) pays more than on Live Lobby, Q&A With Me Workshop, StreamYard Core or Slido Professional, and less than on StreamYard Advanced billed monthly (€80.52; the yearly rate is €62.42), Riverside Webinar or the Restream combination. From level 03 up, four shows on AskStage cost more than any monthly plan in the table (the Slido one-time Professional event at €240 is still more expensive per event).
 
-## 6. Recommendation: hybrid, per show first [proposal]
+## 6. Recommendation: hybrid, per show first (decided 16 Nov 2026, relayed via Grobot)
 
 **Keep per show as the default and the headline.** Reasons:
 - It is the decided MVP model (L09) and the viability test (L10). The first paid shows test willingness to pay per show, and a second model would blur that signal.
@@ -140,9 +140,9 @@ Why a pass rather than a subscription:
 - **Payments:** a pass is one more one-off charge, which the rail can do. It needs: a "pass" entitlement that counts shows used; refund rules per show inside a pass (how D12 "not delivered" and the D19 cap of 2 automatic refunds a month apply); and a decision on unused shows at day 30. Expiry needs a legal check, like the credit rules (DECISIONS.md LEGAL). Paymentus owns the money (S15).
 - **B098:** a pass that costs less per show than single shows is a volume discount, which B098 / R9.13 rules out for the MVP. **Decided 16 Nov 2026, relayed via Grobot:** lift B098 for the pass only, once checkout has launched and pilots show repeat use. No other volume discounts.
 
-**Alternative if B098 stays:** a 4-show pack at full price (€36 / €76 / €116 / €156). It is convenient, with one payment and a predictable cost, but it has no price advantage, so it does nothing for competitiveness.
+**Alternative that was not chosen** (a full-price pack if B098 had stayed on the pass): a 4-show pack at full price (€36 / €76 / €116 / €156). It is convenient, with one payment and a predictable cost, but it has no price advantage, so it does nothing for competitiveness.
 
-**Alexander's own show (Format A):** he does not pay himself, so the price does not apply to him. But his weekly cadence is the use case this pass is for. His episodes are the place to tell the "one price per show" story, and later "or a pass for weekly hosts".
+**Alexander's own show (Format A):** he does not pay himself, so the price does not apply to him. The name, slot, length, language and channel are still open. A weekly cadence, if he adopts one, is the use case this pass is for. His episodes are the place to tell the "one price per show" story, and later "or a pass for weekly hosts".
 
 **Pilot:** **Decided 16 Nov 2026, relayed via Grobot, in his words: “No free pilot shows, pilots pay.”** Pilot hosts pay at an approved price level (€9–€59). The opening offer is pending his choice among the paid options in backstage `ASKSTAGE_GTM_PLAN.md` section 5.1. Measure how many pilot hosts book a third and fourth show within 30 days; that evidence, once checkout has launched, is when the 30-day pass may be offered. The pass is not part of the opening offer.
 
