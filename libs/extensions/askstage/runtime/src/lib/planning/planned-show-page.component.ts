@@ -4,9 +4,15 @@
 // Entry: create (replaceUrl), the /shows list, a deep link, Save or Cancel
 // on the edit page. Exits: Edit → /{code}/edit; Delete (confirmed) →
 // /shows?space= (replaceUrl); "My shows" → /shows?space=.
-// Stays here: the level (edit_show), Publish (publish_show: the badge turns
-// "Published") and, once published, Cancel (cancel_show, confirmed: the
-// badge turns "Cancelled").
+// Stays here: the date (set_show_date, change_show_date, remove_show_date),
+// the level (edit_show), Publish (publish_show: the badge turns "Published";
+// off until the plan has a date) and, once published, Cancel (cancel_show,
+// confirmed: the badge turns "Cancelled"). A published show's date can still
+// change here (at most two moves of the start); its date can't be removed.
+//
+// Dates are read and written in the browser's time zone, named in words
+// ("Europe/London time"): the show's answer carries only the UTC start, not
+// the zone it was dated in.
 //
 // show_by_code answers plans only, so a published show is on this page only
 // in the visit that published it; reloaded, its address is the public page.
@@ -27,6 +33,7 @@ import { IonButton } from '@ionic/angular/ion-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
 import { IonCard } from '@ionic/angular/ion-card';
 import { IonContent } from '@ionic/angular/ion-content';
+import { IonInput } from '@ionic/angular/ion-input';
 import { IonHeader } from '@ionic/angular/ion-header';
 import { IonItem } from '@ionic/angular/ion-item';
 import { IonItemDivider } from '@ionic/angular/ion-item-divider';
@@ -36,10 +43,23 @@ import { IonMenuButton } from '@ionic/angular/ion-menu-button';
 import { IonNote } from '@ionic/angular/ion-note';
 import { IonSegment } from '@ionic/angular/ion-segment';
 import { IonSegmentButton } from '@ionic/angular/ion-segment-button';
+import { IonSelect } from '@ionic/angular/ion-select';
+import { IonSelectOption } from '@ionic/angular/ion-select-option';
 import { IonSkeletonText } from '@ionic/angular/ion-skeleton-text';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import {
+  ASKSTAGE_TIME_ZONE,
+  type DateDraft,
+  dateProblems,
+  draftOf,
+  durationChoices,
+  durationText,
+  slotOf,
+  todayIn,
+  zoneWords,
+} from './plan-dates';
 import { LEVEL_TEXT, startText, STATE_TEXT } from './plan-labels';
 import {
   ASKSTAGE_PLANNING_API,
@@ -62,7 +82,7 @@ type PageState =
   | { readonly kind: 'deleted' }
   | { readonly kind: 'show'; readonly show: PlannedShow };
 
-type Busy = 'level' | 'publish' | 'delete' | 'cancel' | undefined;
+type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
 
 @Component({
   selector: 'askstage-planned-show-page',
@@ -76,6 +96,7 @@ type Busy = 'level' | 'publish' | 'delete' | 'cancel' | undefined;
     IonCard,
     IonContent,
     IonHeader,
+    IonInput,
     IonItem,
     IonItemDivider,
     IonLabel,
@@ -84,6 +105,8 @@ type Busy = 'level' | 'publish' | 'delete' | 'cancel' | undefined;
     IonNote,
     IonSegment,
     IonSegmentButton,
+    IonSelect,
+    IonSelectOption,
     IonSkeletonText,
     IonSpinner,
     IonTitle,
@@ -251,6 +274,178 @@ type Busy = 'level' | 'publish' | 'delete' | 'cancel' | undefined;
               </ion-list>
             </ion-card>
 
+            @if (planning || show.state === 'scheduled') {
+              @let editing = $dateEditing() || (planning && !show.start);
+              <ion-card data-test="date-card">
+                <ion-item-divider color="light">
+                  <ion-label><h2>Date and time</h2></ion-label>
+                  @if (!editing) {
+                    <ion-button
+                      slot="end"
+                      fill="clear"
+                      size="small"
+                      data-test="change-date"
+                      [disabled]="!!$busy()"
+                      (click)="openDateForm(show)"
+                      >Change</ion-button
+                    >
+                  }
+                </ion-item-divider>
+                @if (editing) {
+                  @let d = $draft();
+                  <ion-list
+                    lines="none"
+                    data-test="date-form"
+                    animate.enter="enter"
+                  >
+                    <div class="date-grid">
+                      <ion-item>
+                        <ion-input
+                          type="date"
+                          label="Date"
+                          labelPlacement="stacked"
+                          data-test="date"
+                          [min]="today()"
+                          [value]="d.date"
+                          [disabled]="!!$busy()"
+                          (ionInput)="
+                            setDraft({ date: $any($event).detail.value ?? '' })
+                          "
+                        />
+                      </ion-item>
+                      <ion-item>
+                        <ion-input
+                          type="time"
+                          label="Start time"
+                          labelPlacement="stacked"
+                          data-test="time"
+                          [value]="d.time"
+                          [disabled]="!!$busy()"
+                          (ionInput)="
+                            setDraft({ time: $any($event).detail.value ?? '' })
+                          "
+                        />
+                      </ion-item>
+                      <ion-item>
+                        <ion-select
+                          label="Length"
+                          labelPlacement="stacked"
+                          interface="popover"
+                          data-test="duration"
+                          [value]="d.durationMinutes"
+                          [disabled]="!!$busy()"
+                          (ionChange)="
+                            setDraft({
+                              durationMinutes: +$any($event).detail.value,
+                            })
+                          "
+                        >
+                          @for (m of durations(d.durationMinutes); track m) {
+                            <ion-select-option [value]="m">{{
+                              durationOf(m)
+                            }}</ion-select-option>
+                          }
+                        </ion-select>
+                      </ion-item>
+                    </div>
+                    <ion-item>
+                      <ion-note class="ion-text-wrap hint" data-test="zone"
+                        >Times are in {{ zoneText }}.</ion-note
+                      >
+                    </ion-item>
+                    @if ($dateTried()) {
+                      @for (p of $dateProblems(); track p) {
+                        <ion-item animate.enter="enter" animate.leave="leave">
+                          <ion-label
+                            class="ion-text-wrap problem"
+                            data-test="date-problem"
+                            >{{ p }}</ion-label
+                          >
+                        </ion-item>
+                      }
+                    }
+                    <div class="actions">
+                      <ion-button
+                        data-test="save-date"
+                        [disabled]="!!$busy()"
+                        (click)="saveDate(show)"
+                      >
+                        @if ($busy() === 'date') {
+                          <ion-spinner name="dots" />
+                        } @else if (show.start) {
+                          Save date
+                        } @else {
+                          Set date
+                        }
+                      </ion-button>
+                      @if (show.start) {
+                        <ion-button
+                          fill="clear"
+                          data-test="cancel-date"
+                          [disabled]="!!$busy()"
+                          (click)="closeDateForm()"
+                          >Cancel</ion-button
+                        >
+                      }
+                    </div>
+                  </ion-list>
+                } @else {
+                  <ion-list
+                    lines="none"
+                    data-test="date-view"
+                    animate.enter="enter"
+                  >
+                    <ion-item>
+                      <ion-label class="ion-text-wrap">
+                        <h3 data-test="date-text">{{ startOf(show) }}</h3>
+                        <p data-test="zone">{{ zoneText }}</p>
+                      </ion-label>
+                      @if (planning) {
+                        <ion-button
+                          slot="end"
+                          fill="clear"
+                          color="danger"
+                          data-test="remove-date"
+                          [disabled]="!!$busy()"
+                          (click)="removeDate(show)"
+                        >
+                          @if ($busy() === 'date') {
+                            <ion-spinner name="dots" />
+                          } @else {
+                            Remove
+                          }
+                        </ion-button>
+                      }
+                    </ion-item>
+                    @if (show.state === 'scheduled') {
+                      <ion-item>
+                        <ion-note class="ion-text-wrap hint"
+                          >After publishing, the start can move at most twice.
+                          The length can change any time before the
+                          show.</ion-note
+                        >
+                      </ion-item>
+                    }
+                  </ion-list>
+                }
+                @if ($dateError(); as e) {
+                  <ion-list
+                    lines="none"
+                    animate.enter="enter"
+                    animate.leave="leave"
+                  >
+                    <ion-item>
+                      <ion-label
+                        class="ion-text-wrap problem"
+                        data-test="date-error"
+                        >{{ e }}</ion-label
+                      >
+                    </ion-item>
+                  </ion-list>
+                }
+              </ion-card>
+            }
+
             @if (planning) {
               <ion-card>
                 <ion-item-divider color="light">
@@ -362,9 +557,11 @@ type Busy = 'level' | 'publish' | 'delete' | 'cancel' | undefined;
               >
             </div>
             @if (planning && !show.start) {
-              <ion-note class="ion-text-wrap hint no-date" data-test="no-date"
-                >Publishing needs a date and time for the show. Setting one here
-                is coming soon.</ion-note
+              <ion-note
+                class="ion-text-wrap hint no-date"
+                data-test="no-date"
+                animate.enter="enter"
+                >Set a date to publish</ion-note
               >
             }
           }
@@ -378,6 +575,7 @@ export class PlannedShowPageComponent {
   private readonly dialogs = inject(ASKSTAGE_PLANNING_DIALOGS);
   private readonly lookup = inject(PlanLookup);
   private readonly router = inject(Router);
+  private readonly zone = inject(ASKSTAGE_TIME_ZONE);
 
   /** The show code from the address. */
   readonly code = input.required<string>();
@@ -385,7 +583,20 @@ export class PlannedShowPageComponent {
   protected readonly levelText = LEVEL_TEXT;
   protected readonly stateText = STATE_TEXT;
   protected readonly startOf = startText;
+  protected readonly zoneText = zoneWords(this.zone);
+  protected readonly durations = durationChoices;
+  protected readonly durationOf = durationText;
+  protected readonly today = () => todayIn(this.zone);
   protected readonly $state = signal<PageState>({ kind: 'loading' });
+  /** The date form of a dated show is open (an undated plan always shows it). */
+  protected readonly $dateEditing = signal(false);
+  protected readonly $draft = signal<DateDraft>(draftOf({}, this.zone));
+  /** Save was pressed: the form's problems show from then on. */
+  protected readonly $dateTried = signal(false);
+  protected readonly $dateError = signal<string | undefined>(undefined);
+  protected readonly $dateProblems = computed(() =>
+    dateProblems(this.$draft(), this.zone),
+  );
   protected readonly $busy = signal<Busy>(undefined);
   protected readonly $error = signal<string | undefined>(undefined);
   /** cancel_show answered that the show is still a plan: offer Delete. */
@@ -434,6 +645,83 @@ export class PlannedShowPageComponent {
     this.$state.set(
       show.state === 'planning' ? { kind: 'show', show } : { kind: 'missing' },
     );
+    this.$draft.set(draftOf(show, this.zone));
+  }
+
+  protected setDraft(change: Partial<DateDraft>): void {
+    this.$draft.update((d) => ({ ...d, ...change }));
+  }
+
+  protected openDateForm(show: PlannedShow): void {
+    if (this.$busy()) return;
+    this.$draft.set(draftOf(show, this.zone));
+    this.$dateTried.set(false);
+    this.$dateError.set(undefined);
+    this.$dateEditing.set(true);
+  }
+
+  protected closeDateForm(): void {
+    this.$dateEditing.set(false);
+    this.$dateTried.set(false);
+    this.$dateError.set(undefined);
+  }
+
+  /** set_show_date for an undated plan, change_show_date for a dated show. */
+  protected async saveDate(show: PlannedShow): Promise<void> {
+    if (this.$busy()) return;
+    this.$dateTried.set(true);
+    this.$dateError.set(undefined);
+    if (this.$dateProblems().length) return;
+    const step = show.start ? 'change-date' : 'set-date';
+    const body = {
+      spaceID: show.spaceID,
+      showID: show.id,
+      ...slotOf(this.$draft(), this.zone),
+    };
+    this.$busy.set('date');
+    try {
+      const dated = show.start
+        ? await this.api.changeShowDate(body)
+        : await this.api.setShowDate(body);
+      this.$state.set({ kind: 'show', show: dated });
+      this.closeDateForm();
+    } catch (err) {
+      this.$dateError.set(
+        planningErrorText(
+          err,
+          'We could not tell whether the date was saved. Reload the page to check.',
+          step,
+        ),
+      );
+    } finally {
+      this.$busy.set(undefined);
+    }
+  }
+
+  /** remove_show_date: the plan is undated again, and its form keeps the old date to set it back. */
+  protected async removeDate(show: PlannedShow): Promise<void> {
+    if (this.$busy()) return;
+    this.$dateError.set(undefined);
+    this.$busy.set('date');
+    try {
+      const undated = await this.api.removeShowDate({
+        spaceID: show.spaceID,
+        showID: show.id,
+      });
+      this.$draft.set(draftOf(show, this.zone));
+      this.$dateTried.set(false);
+      this.$state.set({ kind: 'show', show: undated });
+    } catch (err) {
+      this.$dateError.set(
+        planningErrorText(
+          err,
+          'We could not tell whether the date was removed. Reload the page to check.',
+          'remove-date',
+        ),
+      );
+    } finally {
+      this.$busy.set(undefined);
+    }
   }
 
   protected async setLevel(kind: ShowLevelKind): Promise<void> {

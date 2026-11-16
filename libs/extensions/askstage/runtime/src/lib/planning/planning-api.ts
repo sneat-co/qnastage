@@ -6,13 +6,11 @@
 // Bodies and answers follow the landed contract goldens exactly
 // (backend/api4askstage/testdata/contract/create_show.json, edit_show.json,
 // edit_show_level.json, delete_show.json, planning_shows.json,
-// show_by_code.json, publish_show.json, cancel_show.json). Every route is
-// signed in. Anyone who is not an owner or admin of the show's Space gets 404
+// show_by_code.json, publish_show.json, cancel_show.json) and the dating
+// routes (slice 6; SHOW_DATING_SHEET.md, Sheet 1b: set_show_date.json,
+// change_show_date.json, remove_show_date.json). Every route is signed in.
+// Anyone who is not an owner or admin of the show's Space gets 404
 // `show_not_found`, the same answer as an unknown code.
-//
-// Not here: the dating routes (set_show_date, change_show_date,
-// remove_show_date). Publish needs a date, so a plan without one cannot be
-// published from these screens yet.
 
 import { HttpParams } from '@angular/common/http';
 import { inject, Injectable, InjectionToken } from '@angular/core';
@@ -102,6 +100,23 @@ export interface ShowRefBody {
   readonly showID: string;
 }
 
+/**
+ * POST askstage/set_show_date and change_show_date (ShowDateBody): the
+ * calendar entry's one slot, by Calendarius's names (Sheet 1b, D1).
+ */
+export interface ShowDateBody extends ShowRefBody {
+  /** YYYY-MM-DD, the start's local date. */
+  readonly date: string;
+  /** HH:MM, the start's local time. */
+  readonly time: string;
+  /** IANA, e.g. Europe/London. */
+  readonly timeZone: string;
+  /** ±HH:MM, the zone's offset at that wall time. */
+  readonly utcOffset: string;
+  /** 1 minute to a week. */
+  readonly durationMinutes: number;
+}
+
 export interface ShowAnswer {
   readonly show: PlannedShow;
 }
@@ -136,6 +151,25 @@ export interface PlanningApi {
    * `invalid_state` (a plan, live, ended, or not a free text show).
    */
   cancelShow(body: ShowRefBody): Promise<PlannedShow>;
+  /**
+   * A plan gets its date (set_show_date.json). Refusals: 409 `already_dated`
+   * (it has one), `invalid_state` (no longer a plan); 400 `bad_request` (a
+   * start not in the future, a bad slot); 503 `unavailable`.
+   */
+  setShowDate(body: ShowDateBody): Promise<PlannedShow>;
+  /**
+   * A dated plan, or a published show that has not started, gets a new date,
+   * time or length (change_show_date.json). Refusals: 409 `no_calendar_entry`
+   * (no date to change), `limit_reached` with limit `moves` (the start moved
+   * twice since Publish), `invalid_state` (live, ended or cancelled); 400
+   * `bad_request`; 503 `unavailable`.
+   */
+  changeShowDate(body: ShowDateBody): Promise<PlannedShow>;
+  /**
+   * A plan loses its date (remove_show_date.json); success also when it had
+   * none. Refusals: 409 `invalid_state` (no longer a plan); 503 `unavailable`.
+   */
+  removeShowDate(body: ShowRefBody): Promise<PlannedShow>;
 }
 
 export const ASKSTAGE_PLANNING_API = new InjectionToken<PlanningApi>(
@@ -176,6 +210,23 @@ export class SneatPlanningApi implements PlanningApi {
     const a = await firstValueFrom(
       this.api.post<ShowAnswer>('askstage/cancel_show', body),
     );
+    return a.show;
+  }
+
+  async setShowDate(body: ShowDateBody): Promise<PlannedShow> {
+    return this.postShow('askstage/set_show_date', body);
+  }
+
+  async changeShowDate(body: ShowDateBody): Promise<PlannedShow> {
+    return this.postShow('askstage/change_show_date', body);
+  }
+
+  async removeShowDate(body: ShowRefBody): Promise<PlannedShow> {
+    return this.postShow('askstage/remove_show_date', body);
+  }
+
+  private async postShow(path: string, body: object): Promise<PlannedShow> {
+    const a = await firstValueFrom(this.api.post<ShowAnswer>(path, body));
     return a.show;
   }
 

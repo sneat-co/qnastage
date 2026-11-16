@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ASKSTAGE_TIME_ZONE } from './plan-dates';
+import { DATE_TEXT } from './planning-errors';
 import { PlannedShowPageComponent } from './planned-show-page.component';
 import { ASKSTAGE_PLANNING_API } from './planning-api';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
@@ -17,6 +19,7 @@ import {
   PUBLISHED_SHOW,
   refusal,
   settle,
+  typeInto,
 } from './planning-fakes.testing';
 import { PlanLookup } from './planning-routes';
 
@@ -30,6 +33,7 @@ function setup(code = 'rc8zf4', held?: typeof GOLDEN_SHOW) {
       provideRouter([]),
       { provide: ASKSTAGE_PLANNING_API, useValue: api },
       { provide: ASKSTAGE_PLANNING_DIALOGS, useValue: dialogs },
+      { provide: ASKSTAGE_TIME_ZONE, useValue: 'Europe/London' },
     ],
   });
   if (held) TestBed.inject(PlanLookup).hold(held);
@@ -188,9 +192,193 @@ describe('PlannedShowPageComponent', () => {
     expect(
       (el(fixture, 'publish') as unknown as { disabled: boolean }).disabled,
     ).toBe(true);
-    expect(el(fixture, 'no-date').textContent).toContain(
-      'Publishing needs a date and time',
+    expect(el(fixture, 'no-date').textContent?.trim()).toBe(
+      'Set a date to publish',
     );
+  });
+
+  describe('Date and time (set_show_date, change_show_date, remove_show_date)', () => {
+    const disabled = (e: HTMLElement) =>
+      (e as unknown as { disabled: boolean }).disabled;
+
+    it('opens an undated plan on its date form, in the zone named in words', async () => {
+      api.shows = [GOLDEN_SHOW];
+      const { fixture } = setup();
+      const text = await settle(fixture);
+      expect(has(fixture, 'date-form')).toBe(true);
+      expect(el(fixture, 'zone').textContent).toContain(
+        'Times are in Europe/London time.',
+      );
+      expect(el(fixture, 'save-date').textContent).toContain('Set date');
+      expect(has(fixture, 'cancel-date')).toBe(false);
+      expect(text).not.toMatch(/space/i);
+    });
+
+    it('sets a date: set_show_date with the zone and its offset, then Publish is on', async () => {
+      api.shows = [GOLDEN_SHOW];
+      const { fixture } = setup();
+      await settle(fixture);
+      typeInto(fixture, 'date', '2099-07-01');
+      typeInto(fixture, 'time', '19:30');
+      choose(fixture, 'duration', '90');
+      el(fixture, 'save-date').click();
+      await settle(fixture);
+      expect(api.dateSets).toEqual([
+        {
+          spaceID: 'spacezulu7q',
+          showID: 'sh_w2rh6vxyqudu7ui7ptux',
+          date: '2099-07-01',
+          time: '19:30',
+          timeZone: 'Europe/London',
+          utcOffset: '+01:00',
+          durationMinutes: 90,
+        },
+      ]);
+      expect(has(fixture, 'date-form')).toBe(false);
+      expect(el(fixture, 'date-text').textContent).toContain('90 min');
+      expect(el(fixture, 'zone').textContent).toContain('Europe/London time');
+      expect(disabled(el(fixture, 'publish'))).toBe(false);
+      expect(has(fixture, 'no-date')).toBe(false);
+    });
+
+    it('says what is wrong instead of sending a start in the past', async () => {
+      api.shows = [GOLDEN_SHOW];
+      const { fixture } = setup();
+      await settle(fixture);
+      typeInto(fixture, 'date', '2020-01-01');
+      el(fixture, 'save-date').click();
+      await settle(fixture);
+      expect(api.dateSets).toEqual([]);
+      expect(el(fixture, 'date-problem').textContent).toContain(
+        'Pick a start in the future.',
+      );
+    });
+
+    it('changes a date: change_show_date, Cancel closes the form unchanged', async () => {
+      const { fixture } = setup();
+      await settle(fixture);
+      expect(has(fixture, 'date-form')).toBe(false);
+      el(fixture, 'change-date').click();
+      await settle(fixture);
+      expect(el(fixture, 'save-date').textContent).toContain('Save date');
+      el(fixture, 'cancel-date').click();
+      await settle(fixture);
+      expect(has(fixture, 'date-form')).toBe(false);
+      el(fixture, 'change-date').click();
+      await settle(fixture);
+      typeInto(fixture, 'date', '2099-01-10');
+      el(fixture, 'save-date').click();
+      await settle(fixture);
+      expect(api.dateChanges).toHaveLength(1);
+      expect(api.dateChanges[0]).toMatchObject({
+        date: '2099-01-10',
+        time: '20:30',
+        utcOffset: '+00:00',
+        durationMinutes: 45,
+      });
+      expect(api.dateSets).toEqual([]);
+      expect(api.shows[0].start).toBe('2099-01-10T20:30:00Z');
+    });
+
+    it('removes a date: remove_show_date, back to the form with the old date, Publish off', async () => {
+      const { fixture } = setup();
+      await settle(fixture);
+      el(fixture, 'remove-date').click();
+      await settle(fixture);
+      expect(api.dateRemoves).toEqual([
+        { spaceID: 'spacezulu7q', showID: 'sh_w2rh6vxyqudu7ui7ptux' },
+      ]);
+      expect(has(fixture, 'date-form')).toBe(true);
+      expect(disabled(el(fixture, 'publish'))).toBe(true);
+      expect(el(fixture, 'no-date').textContent?.trim()).toBe(
+        'Set a date to publish',
+      );
+    });
+
+    it.each([
+      ['setDate', 'already_dated', 'set-date', GOLDEN_SHOW, {}],
+      ['setDate', 'invalid_state', 'set-date', GOLDEN_SHOW, {}],
+      ['changeDate', 'no_calendar_entry', 'change-date', DATED_SHOW, {}],
+      ['changeDate', 'invalid_state', 'change-date', DATED_SHOW, {}],
+      [
+        'changeDate',
+        'limit_reached',
+        'change-date',
+        DATED_SHOW,
+        { limit: 'moves' },
+      ],
+    ] as const)(
+      'says why when %s answers 409 %s',
+      async (kind, code, step, show, extra) => {
+        api.shows = [show];
+        api.failNext[kind] = refusal(409, code, extra);
+        const { fixture } = setup();
+        await settle(fixture);
+        if (show.start) {
+          el(fixture, 'change-date').click();
+          await settle(fixture);
+        }
+        typeInto(fixture, 'date', '2099-01-10');
+        el(fixture, 'save-date').click();
+        await settle(fixture);
+        expect(el(fixture, 'date-error').textContent).toBe(
+          DATE_TEXT[step][code],
+        );
+        expect(has(fixture, 'date-form')).toBe(true);
+      },
+    );
+
+    it('says why when remove_show_date answers 409, and on a lost answer', async () => {
+      api.failNext.removeDate = refusal(409, 'invalid_state');
+      const { fixture } = setup();
+      await settle(fixture);
+      el(fixture, 'remove-date').click();
+      await settle(fixture);
+      expect(el(fixture, 'date-error').textContent).toBe(
+        DATE_TEXT['remove-date']['invalid_state'],
+      );
+      api.failNext.removeDate = NO_ANSWER;
+      el(fixture, 'remove-date').click();
+      await settle(fixture);
+      expect(el(fixture, 'date-error').textContent).toContain(
+        'We could not tell whether the date was removed.',
+      );
+    });
+
+    it('a published show: the date can change (two moves), not be removed', async () => {
+      const { fixture } = setup();
+      await settle(fixture);
+      el(fixture, 'publish').click();
+      await settle(fixture);
+      expect(has(fixture, 'remove-date')).toBe(false);
+      expect(el(fixture, 'date-card').textContent).toContain(
+        'the start can move at most twice',
+      );
+      for (const day of ['2099-01-10', '2099-01-11', '2099-01-12']) {
+        el(fixture, 'change-date').click();
+        await settle(fixture);
+        typeInto(fixture, 'date', day);
+        el(fixture, 'save-date').click();
+        await settle(fixture);
+      }
+      expect(api.dateChanges).toHaveLength(3);
+      expect(el(fixture, 'date-error').textContent).toBe(
+        DATE_TEXT['change-date']['limit_reached'],
+      );
+    });
+
+    it('keeps the form open and says so when the answer is lost', async () => {
+      api.shows = [GOLDEN_SHOW];
+      api.failNext.setDate = NO_ANSWER;
+      const { fixture } = setup();
+      await settle(fixture);
+      typeInto(fixture, 'date', '2099-01-10');
+      el(fixture, 'save-date').click();
+      await settle(fixture);
+      expect(el(fixture, 'date-error').textContent).toContain(
+        'We could not tell whether the date was saved.',
+      );
+    });
   });
 
   it.each([
