@@ -2,12 +2,10 @@ package dbo4askstage
 
 // Video questions: the record layout of backstage
 // docs/askstage/VIDEO_QUESTIONS_SHEET.md, Sheet V2 (decision 2, approved
-// 2026-11-15) and its limits (decision 4, approved 2026-11-15). No step
-// writes these fields yet: the steps (V1 choose, V3 check, V5 send, V7
-// approve and the rest of Appendix VT) are still proposals of that sheet.
-// A typed question or person stores none of them. The show-level counters
-// (waiting, held, AI runs per show) are not part of decision 2 and are left
-// out until the route sheet that writes them is approved.
+// 2026-11-15) and its limits (decision 4, approved 2026-11-15). The steps
+// that write them (Appendix VT: V1, V1b, V3, V5, V7, V9, V9b, V10, V11, V13)
+// and the three show counters were approved 2026-11-16 (facade4askstage,
+// video*.go). A typed question, person or show stores none of them.
 
 import (
 	"errors"
@@ -36,12 +34,37 @@ const (
 	RecordingsPerPerson = 5
 	// AITextsPerPerson is how many recordings per person get AI text.
 	AITextsPerPerson = 2
+	// ClipsWaitingPerShow is how many video questions may wait for a moderator
+	// at once.
+	ClipsWaitingPerShow = 30
+	// ClipsHeldPerShow is how many video questions may be waiting or approved.
+	ClipsHeldPerShow = 300
+	// AIRunsPerShow is how many recordings per show get AI text.
+	AIRunsPerShow = 400
 	// ClipRetentionDays: approved clips are deleted this long after the show.
 	ClipRetentionDays = 30
 	// ClipPubChars is the length of a clip's public name (Sheet V2, `pub`).
 	ClipPubChars = 32
 	// ClipShaHexChars is a SHA-256 in lower-case hex.
 	ClipShaHexChars = 64
+	// ClipReadMaxSeconds is the longest track V3 accepts (Sheet V5: refused
+	// over 31 s); the stored length is whole seconds capped at ClipMaxSeconds.
+	ClipReadMaxSeconds = ClipMaxSeconds + 1
+	// StillMaxBytes and StillMaxPixels bound the still picture (Sheet V5).
+	StillMaxBytes  = 200 << 10
+	StillMaxPixels = 1280
+)
+
+// The video steps' times (Appendix VT).
+const (
+	// DraftLifetime: an unsent recording is deleted after an hour (V1).
+	DraftLifetime = time.Hour
+	// UploadLinkLifetime: a write link is usable for 5 minutes (V1).
+	UploadLinkLifetime = 5 * time.Minute
+	// CheckClaimLifetime: a check attempt older than this can be taken over (V3).
+	CheckClaimLifetime = 60 * time.Second
+	// AITextTimeout: no AI text after 15 s means the viewer types (Sheet V4).
+	AITextTimeout = 15 * time.Second
 )
 
 // Who wrote a video question's text (question.textSource, entry.src).
@@ -74,7 +97,10 @@ type QuestionVideo struct {
 
 // ClipDraft is person.draft: the one unsent recording.
 type ClipDraft struct {
-	UploadID  string     `json:"uploadID" firestore:"uploadID"`
+	UploadID string `json:"uploadID" firestore:"uploadID"`
+	// RequestID is V1's request ID r: a retry of V1 finds its draft by it
+	// (Appendix VT, V1).
+	RequestID string     `json:"requestID,omitempty" firestore:"requestID,omitempty"`
 	State     string     `json:"state" firestore:"state"`
 	Attempt   string     `json:"attempt,omitempty" firestore:"attempt,omitempty"`
 	ClaimedAt *time.Time `json:"claimedAt,omitempty" firestore:"claimedAt,omitempty"`
@@ -221,6 +247,15 @@ func (p *PersonDbo) Validate() error {
 	if videos > VideoQuestionsPerPerson {
 		return invalid("a person has at most %d video question at a time", VideoQuestionsPerPerson)
 	}
+	waiting := 0
+	for id := range p.Pending {
+		if p.Mine[id] == QuestionPending {
+			waiting++
+		}
+	}
+	if waiting > const4askstage.WaitingQuestionsPerPerson {
+		return invalid("a person has at most %d questions waiting", const4askstage.WaitingQuestionsPerPerson)
+	}
 	return nil
 }
 
@@ -249,6 +284,23 @@ func (d *ClipDraft) Validate() error {
 			return invalid("AI text comes after the check")
 		}
 		return validText("the AI's text", d.AIText)
+	}
+	return nil
+}
+
+// Validate checks the show record's video counters (decision 4): at most 30
+// waiting and 300 waiting or approved video questions, waiting within held,
+// and AI text for at most 400 recordings. The show's other limits are checked
+// by the planning steps that write them.
+func (s *ShowDbo) Validate() error {
+	if s.ClipsHeld < 0 || s.ClipsHeld > ClipsHeldPerShow {
+		return invalid("a show holds at most %d video questions", ClipsHeldPerShow)
+	}
+	if s.ClipsWaiting < 0 || s.ClipsWaiting > ClipsWaitingPerShow || s.ClipsWaiting > s.ClipsHeld {
+		return invalid("at most %d video questions wait at once", ClipsWaitingPerShow)
+	}
+	if s.AIRuns < 0 || s.AIRuns > AIRunsPerShow {
+		return invalid("a show gets AI text for at most %d recordings", AIRunsPerShow)
 	}
 	return nil
 }

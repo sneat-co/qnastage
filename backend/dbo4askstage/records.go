@@ -61,6 +61,12 @@ type ShowDbo struct {
 	EndedAt   *time.Time `json:"endedAt" firestore:"endedAt"`
 	CreatedBy string     `json:"createdBy" firestore:"createdBy"`
 	CreatedAt time.Time  `json:"createdAt" firestore:"createdAt"`
+
+	// The video-question counters (video.go; VIDEO_QUESTIONS_SHEET.md
+	// Sheet V2): waiting or approved, waiting, and recordings given AI text.
+	ClipsHeld    int `json:"clipsHeld,omitempty" firestore:"clipsHeld,omitempty"`
+	ClipsWaiting int `json:"clipsWaiting,omitempty" firestore:"clipsWaiting,omitempty"`
+	AIRuns       int `json:"aiRuns,omitempty" firestore:"aiRuns,omitempty"`
 }
 
 // SpaceDbo is the AskStage space record spaces/{space}/ext/askstage
@@ -463,6 +469,19 @@ const (
 	FieldLevel       = "level"
 	FieldKind        = "kind"
 	FieldPublishedAt = "publishedAt"
+	// The video questions' fields (video.go).
+	FieldDraft        = "draft"
+	FieldRecordings   = "recordings"
+	FieldAITexts      = "aiTexts"
+	FieldNoVideo      = "noVideo"
+	FieldVideo        = "video"
+	FieldPub          = "pub"
+	FieldPurge        = "purge"
+	FieldAIText       = "aiText"
+	FieldTextSource   = "textSource"
+	FieldClipsHeld    = "clipsHeld"
+	FieldClipsWaiting = "clipsWaiting"
+	FieldAIRuns       = "aiRuns"
 )
 
 // Str returns a pointer to s, for a nullable string field.

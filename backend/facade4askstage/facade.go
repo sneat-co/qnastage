@@ -97,6 +97,10 @@ type Caller struct {
 	UserID     string
 	SpaceID    coretypes.SpaceID
 	SpaceRoles []string
+	// FullSignIn is a full account's sign-in, not an anonymous or guest one.
+	// Only it may record a video question (decision 4). The host sets it from
+	// the verified token; unset, the caller cannot record (fail closed).
+	FullSignIn bool
 }
 
 func (c Caller) spaceRolesIn(spaceID coretypes.SpaceID) []string {
@@ -136,6 +140,9 @@ type Options struct {
 	// steps answer ErrCalendarUnavailable, and edit and delete make no
 	// calendar call (no plan can have a date).
 	ShowEntries ShowEntryPort
+	// Video switches video questions on (video_ports.go). Nil: every video
+	// step answers ErrVideoOff.
+	Video *VideoOptions
 	// CountFailed is told when a background count fails (the host logs it).
 	// The count is retried by a later live build after a minute, or by
 	// CountUsage.
@@ -156,6 +163,8 @@ type Facade struct {
 	votes       *voteStateCache
 	codes       *codeMemory
 	counts      *countFlights
+	// video is Options.Video when usable, else nil.
+	video *VideoOptions
 	// countFailed is Options.CountFailed.
 	countFailed func(show dal4askstage.ShowRef, err error)
 	calls       atomic.Uint64 // numbers calls, for a token a repeated request cannot share
@@ -170,6 +179,9 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed}
+	if o.Video.usable() {
+		f.video = o.Video
+	}
 	if f.now == nil {
 		f.now = time.Now
 	}

@@ -51,8 +51,14 @@ func wantInvalid(t *testing.T, name string, err error) {
 func TestVideoLimits(t *testing.T) {
 	// Decision 4, approved 2026-11-15, as one set.
 	if ClipMaxSeconds != 30 || ClipMaxBytes != 8<<20 || RecordingsPerPerson != 5 || AITextsPerPerson != 2 ||
-		VideoQuestionsPerPerson != 1 || ClipRetentionDays != 30 || ClipPubChars != 32 {
+		VideoQuestionsPerPerson != 1 || ClipsWaitingPerShow != 30 || ClipsHeldPerShow != 300 ||
+		AIRunsPerShow != 400 || ClipRetentionDays != 30 || ClipPubChars != 32 {
 		t.Fatal("a video limit differs from decision 4")
+	}
+	// Sheet V5 and Appendix VT.
+	if ClipReadMaxSeconds != 31 || StillMaxBytes != 200<<10 || StillMaxPixels != 1280 || DraftLifetime != time.Hour ||
+		UploadLinkLifetime != 5*time.Minute || CheckClaimLifetime != time.Minute || AITextTimeout != 15*time.Second {
+		t.Fatal("a video step limit differs from the sheet")
 	}
 }
 
@@ -175,6 +181,11 @@ func TestPersonValidate(t *testing.T) {
 			p.Pending = map[string]PendingText{"a": {V: true}, "b": {V: true}}
 			p.Mine = map[string]string{"a": QuestionPending, "b": QuestionPending}
 		},
+		"four waiting": func(p *PersonDbo) {
+			p.Draft = nil
+			p.Pending = map[string]PendingText{"a": {}, "b": {}, "c": {}, "d": {}}
+			p.Mine = map[string]string{"a": QuestionPending, "b": QuestionPending, "c": QuestionPending, "d": QuestionPending}
+		},
 		"no upload ID":         func(p *PersonDbo) { p.Draft.UploadID = "" },
 		"unknown draft state":  func(p *PersonDbo) { p.Draft.State = "sent" },
 		"no expiry":            func(p *PersonDbo) { p.Draft.ExpiresAt = time.Time{} },
@@ -191,6 +202,22 @@ func TestPersonValidate(t *testing.T) {
 		p := &PersonDbo{Draft: checkedDraft(), Recordings: 2, AITexts: 1}
 		change(p)
 		wantInvalid(t, name, p.Validate())
+	}
+}
+
+func TestShowValidate_VideoCounters(t *testing.T) {
+	wantValid(t, "no video", (&ShowDbo{}).Validate())
+	wantValid(t, "at the limits", (&ShowDbo{ClipsHeld: ClipsHeldPerShow, ClipsWaiting: ClipsWaitingPerShow, AIRuns: AIRunsPerShow}).Validate())
+	for name, s := range map[string]*ShowDbo{
+		"negative held":    {ClipsHeld: -1},
+		"301 held":         {ClipsHeld: ClipsHeldPerShow + 1},
+		"negative waiting": {ClipsWaiting: -1},
+		"31 waiting":       {ClipsHeld: 40, ClipsWaiting: ClipsWaitingPerShow + 1},
+		"waiting > held":   {ClipsHeld: 1, ClipsWaiting: 2},
+		"negative AI runs": {AIRuns: -1},
+		"401 AI runs":      {AIRuns: AIRunsPerShow + 1},
+	} {
+		wantInvalid(t, name, s.Validate())
 	}
 }
 

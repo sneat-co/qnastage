@@ -83,6 +83,15 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrShowEntryNotFound}, apiError{http.StatusConflict, "no_calendar_entry", "This show's calendar entry is missing", 0, ""}},
 	{[]error{facade4askstage.ErrVideoNotAvailable}, apiError{http.StatusConflict, "video_not_available", "Paid video shows are not available yet", 0, ""}},
 	{[]error{facade4askstage.ErrStartPassed}, apiError{http.StatusConflict, "start_passed", "The show's start has passed; move it to a later time first.", 0, ""}},
+	{[]error{facade4askstage.ErrVideoOff}, apiError{http.StatusNotFound, "video_off", "Video questions are not available.", 0, ""}},
+	{[]error{facade4askstage.ErrGuestCannotRecord}, apiError{http.StatusForbidden, "full_sign_in_required", "Sign in with a full account to record a video question.", 0, ""}},
+	{[]error{facade4askstage.ErrNoVideo}, apiError{http.StatusForbidden, "no_video", "You cannot send video questions in this show; you can still type.", 0, ""}},
+	{[]error{facade4askstage.ErrVideoLimit}, apiError{http.StatusConflict, "limit_reached", "A video question limit is reached.", 0, "video"}},
+	{[]error{facade4askstage.ErrNoDraft}, apiError{http.StatusConflict, "no_recording", "There is no recording to use; record again.", 0, ""}},
+	{[]error{facade4askstage.ErrStillChecking}, apiError{http.StatusConflict, "still_checking", "Still checking the recording; try again.", 2, ""}},
+	{[]error{facade4askstage.ErrClipChanged}, apiError{http.StatusConflict, "clip_changed", "The clip changed since it was loaded; load it again.", 0, ""}},
+	{[]error{facade4askstage.ErrClipRefused}, apiError{http.StatusUnprocessableEntity, "clip_refused", "", 0, ""}},
+	{[]error{facade4askstage.ErrClipMissing}, apiError{http.StatusNotFound, "question_not_found", "No such question in this show.", 0, ""}},
 	{[]error{errNoVerifier, errShutDown, facade4askstage.ErrCalendarUnavailable}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0, ""}},
 }
 
@@ -122,6 +131,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, cache cachePo
 		// names it as readable (CORS hides every other header by default).
 		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
 		w.Header().Set("Access-Control-Expose-Headers", "Retry-After")
+	}
+	var refused *facade4askstage.ClipRefusal
+	if errors.As(err, &refused) {
+		e.Message = refused.Reason // one of the sheet's fixed messages (Sheet V3)
 	}
 	writeJSON(w, e.Status, cache, ErrorBody{Error: ErrorDetail{Code: e.Code, Message: e.Message, Limit: e.Limit}})
 }
