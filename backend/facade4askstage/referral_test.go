@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -61,11 +60,12 @@ func TestCreateShow_FirstShowReachesTheReferralPort(t *testing.T) {
 	port := &fakeReferrals{show: testShow}
 	f := referralEnv(t, port)
 	req := createReq(testRequestID)
-	req.ReferralCodes = ReferralCodes{refCode(1), refCode(2)}
+	req.ReferralCodes = ReferralCodes{refCode(1), {Code: "invalid observation"}, refCode(2)}
 	if _, created, err := f.CreateShow(context.Background(), organiser, req); err != nil || !created {
 		t.Fatalf("CreateShow: %v, %v", err, created)
 	}
-	if port.prepared != 1 || port.written != 1 || port.userID != organiser.UserID || len(port.codes) != 2 {
+	if port.prepared != 1 || port.written != 1 || port.userID != organiser.UserID ||
+		len(port.codes) != 3 || port.codes[2] != refCode(2) {
 		t.Fatalf("port calls = %+v", port)
 	}
 	if !record.IsNotFound(port.showAtPrepare) {
@@ -112,38 +112,13 @@ func TestCreateShow_RetriesWithoutReferralOnPortFailure(t *testing.T) {
 }
 
 func TestReferralCodes_Validate(t *testing.T) {
-	var ten ReferralCodes
-	for i := 0; i < MaxReferralCodes; i++ {
-		ten = append(ten, refCode(i))
-	}
-	if err := ten.Validate(); err != nil {
-		t.Fatalf("%d codes must be valid: %v", MaxReferralCodes, err)
-	}
-	noSource := refCode(1)
-	noSource.Source = ""
-	if err := (ReferralCodes{noSource}).Validate(); err != nil {
-		t.Fatalf("a code without a source is valid: %v", err)
-	}
-	for name, tc := range map[string]struct {
-		codes ReferralCodes
-		want  string
-	}{
-		"eleven":    {append(append(ReferralCodes(nil), ten...), refCode(10)), "at most"},
-		"bad code":  {ReferralCodes{{Code: "mi_short", At: refCode(1).At}}, "not a referral code"},
-		"with pin":  {ReferralCodes{{Code: "mi_" + strings.Repeat("a", 28) + "&pin", At: refCode(1).At}}, "not a referral code"},
-		"source":    {ReferralCodes{{Code: refCode(1).Code, Source: "Bad!", At: refCode(1).At}}, "source"},
-		"no time":   {ReferralCodes{{Code: refCode(1).Code}}, "at is required"},
-		"duplicate": {ReferralCodes{refCode(1), refCode(1)}, "duplicate"},
-	} {
-		err := tc.codes.Validate()
-		if !errors.Is(err, ErrBadRequest) || !strings.Contains(err.Error(), tc.want) {
-			t.Errorf("%s: want a bad request naming %q, got %v", name, tc.want, err)
-		}
-	}
-	// create_show checks them with the rest of the content.
 	req := createReq(testRequestID)
-	req.ReferralCodes = ReferralCodes{{Code: "bad"}}
+	req.ReferralCodes = make(ReferralCodes, MaxReferralCodes)
+	if err := req.validate(); err != nil {
+		t.Fatalf("expected a bounded list to reach Invitus for per-entry validation: %v", err)
+	}
+	req.ReferralCodes = append(req.ReferralCodes, refCode(10))
 	if err := req.validate(); !errors.Is(err, ErrBadRequest) {
-		t.Fatalf("invalid referral codes must fail create_show: %v", err)
+		t.Fatalf("expected an oversized list to fail before reaching Invitus: %v", err)
 	}
 }

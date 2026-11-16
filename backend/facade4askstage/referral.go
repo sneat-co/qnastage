@@ -3,7 +3,6 @@ package facade4askstage
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -16,20 +15,8 @@ import (
 // create_show; the Referrals port, wired by the host over Invitus, fixes the
 // last valid one. Without the port nothing is read or written.
 
-// Limits of the referral codes create_show accepts.
-const (
-	// MaxReferralCodes is the most codes one create_show may present.
-	MaxReferralCodes = 10
-	// MaxReferralSourceBytes is the longest channel tag, e.g. "whatsapp".
-	MaxReferralSourceBytes = 32
-)
-
-var (
-	// A referral code is a reserved Invitus mass invite ID: "mi_" + 32
-	// URL-safe base64 characters.
-	referralCodePattern   = regexp.MustCompile(`^mi_[A-Za-z0-9_-]{32}$`)
-	referralSourcePattern = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
-)
+// MaxReferralCodes is the most referral observations one create_show may present.
+const MaxReferralCodes = 10
 
 // ReferralCode is one public referral code the creator opened before.
 type ReferralCode struct {
@@ -41,25 +28,11 @@ type ReferralCode struct {
 // ReferralCodes is the list a client presents, oldest first.
 type ReferralCodes []ReferralCode
 
-// Validate enforces at most MaxReferralCodes well-formed, distinct codes.
-// Refused values are not echoed: they are untrusted client text.
+// Validate limits the whole request. Invitus validates each observation
+// independently so a rejected candidate does not discard the others.
 func (v ReferralCodes) Validate() error {
 	if len(v) > MaxReferralCodes {
 		return fmt.Errorf("%w: at most %d referral codes", ErrBadRequest, MaxReferralCodes)
-	}
-	seen := make(map[string]bool, len(v))
-	for i, c := range v {
-		switch {
-		case !referralCodePattern.MatchString(c.Code):
-			return fmt.Errorf("%w: referralCodes[%d] is not a referral code", ErrBadRequest, i)
-		case c.Source != "" && !referralSourcePattern.MatchString(c.Source):
-			return fmt.Errorf("%w: referralCodes[%d].source is 1 to %d characters of [a-z0-9_-]", ErrBadRequest, i, MaxReferralSourceBytes)
-		case c.At.IsZero():
-			return fmt.Errorf("%w: referralCodes[%d].at is required", ErrBadRequest, i)
-		case seen[c.Code]:
-			return fmt.Errorf("%w: referralCodes[%d] is a duplicate", ErrBadRequest, i)
-		}
-		seen[c.Code] = true
 	}
 	return nil
 }

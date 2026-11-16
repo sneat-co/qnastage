@@ -429,18 +429,18 @@ func TestCreateShow_ARepeatWithinTheSecondIsNotLimited(t *testing.T) {
 	}
 }
 
-// CreateShow accepts valid referral codes and rejects ambiguous or malformed
-// code entries before calling the facade.
+// CreateShow accepts structurally valid observations for Invitus to evaluate
+// and rejects ambiguous or malformed JSON before calling the facade.
 func TestCreateShow_ReferralCodesInTheBody(t *testing.T) {
 	e := newEnv(t)
 	code := "mi_" + strings.Repeat("a", 32)
-	good := strings.Replace(createBody("rq-referral-ok-0001"), `}}`, `},"referralCodes":[{"code":"`+code+`","source":"x","at":"2026-11-18T09:00:00Z"}]}`, 1)
+	good := strings.Replace(createBody("rq-referral-ok-0001"), `}}`, `},"referralCodes":[{"code":"mi_short"},{"code":"`+code+`","source":"x","at":"2026-11-18T09:00:00Z"}]}`, 1)
 	if w := e.do(http.MethodPost, PathCreateShow, uidOwner, good); w.Code != http.StatusCreated {
 		t.Fatalf("referral codes: %d %s", w.Code, w.Body)
 	}
 	for _, body := range []string{
 		strings.Replace(createBody("rq-referral-bad-001"), `}}`, `},"referralCodes":[{"code":"`+code+`","pin":"4821","at":"2026-11-18T09:00:00Z"}]}`, 1),
-		strings.Replace(createBody("rq-referral-bad-002"), `}}`, `},"referralCodes":[{"code":"mi_short","at":"2026-11-18T09:00:00Z"}]}`, 1),
+		strings.Replace(createBody("rq-referral-bad-002"), `}}`, `},"referralCodes":[{"code":"`+code+`","at":"not a timestamp"}]}`, 1),
 		strings.Replace(createBody("rq-referral-bad-003"), `}}`, `},"referralCodes":[{"code":"`+code+`","source":"x","source":"y","at":"2026-11-18T09:00:00Z"}]}`, 1),
 		strings.Replace(createBody("rq-referral-bad-004"), `}}`, `},"referralCodes":{"code":"`+code+`"}}`, 1),
 	} {
