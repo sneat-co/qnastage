@@ -144,9 +144,7 @@ var errNoStart = errors.New("askstage: the calendar entry has no start")
 
 // readEntry is the port's read of the show's entry, failing closed on what a
 // faulty adapter might answer: nothing and no error is no entry, and an entry
-// without a start is errNoStart. A cancelled entry is answered first, even one
-// the adapter left without a start: cancelled is checked before "no start", so
-// the caller refuses the cancellation (ErrInvalidState) rather than the fault.
+// without a start is errNoStart.
 func (f *Facade) readEntry(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef) (*calendariusmodels.HappeningBrief, error) {
 	entry, err := f.showEntries.ShowEntryBrief(ctx, tx, show)
 	switch {
@@ -154,8 +152,6 @@ func (f *Facade) readEntry(ctx context.Context, tx dal.ReadwriteTransaction, sho
 		return nil, err
 	case entry == nil:
 		return nil, ErrShowEntryNotFound
-	case entry.Canceled:
-		return entry, nil
 	case entry.Start.IsZero():
 		return nil, errNoStart
 	}

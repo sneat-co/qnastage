@@ -222,9 +222,26 @@ func TestStartShow_ACancelledEntryWithoutAStartIsCancelled(t *testing.T) {
 	}
 }
 
+// A port that answers no entry and no error is a missing entry on the
+// scheduled path: ErrShowEntryNotFound, and nothing is written.
+func TestStartShow_ANilEntryIsMissing(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	e.publishedShow()
+	before := e.state()
+	f := newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: defaultSpaceRoles(),
+		ShowEntries: briefPort{e.calendar, nil}})
+	_, err := f.StartShow(ctx, organiser, testReq)
+	wantErr(t, err, ErrShowEntryNotFound)
+	if e.state() != before {
+		t.Fatal("a refused start wrote")
+	}
+}
+
 // A cancelled entry without a start reaches the live repeat branch as a
-// non-nil entry (readEntry answers cancelled before "no start"): the answer
-// is still without a date, never a zero date, and nothing is written.
+// non-nil entry (readEntryBrief leaves the no-start refusal to the caller):
+// the answer is still without a date, never a zero date, and nothing is
+// written.
 func TestStartShow_ALiveRepeatWithACancelledEntryWithoutAStart(t *testing.T) {
 	ctx := context.Background()
 	e := datingEnv(t)
