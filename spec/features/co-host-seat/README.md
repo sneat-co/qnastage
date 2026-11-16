@@ -11,7 +11,7 @@ status: Draft
 
 ## Summary
 
-An organiser adds a co-host (for example a freelancer hired from a job post) to one dated show: picks or creates a contact, picks host or moderator, copies a link. The co-host opens the link, signs in, and gets that show's board. They never join the Space. The role stays on the show's calendar entry keyed by contact; the person's user ID is listed on that entry's `userIDs`. The role key carries a seat: a random ID made at grant (the link is derived from it) and, once claimed, the contact's binding epoch. Removing the role removes the seat, so the link is dead for ever; any later change to the contact's binding, status or membership changes the epoch, so the seat is dead for ever.
+An organiser adds a co-host (for example a freelancer hired from a job post) to one dated show: picks or creates a contact, picks host or moderator, copies a link. The co-host opens the link, signs in, and gets that show's board. They never join the Space. The role stays on the show's calendar entry keyed by contact; the person's user ID is listed on that entry's `userIDs`. The role key carries a seat: a random ID made at grant (the link is derived from it) and the contact's binding epoch, recorded at grant and re-recorded when the claim binds the contact. Removing the role removes the seat, so the link is dead for ever; any later change to the contact's binding, status or membership changes the epoch, so the seat is dead for ever, claimed or not. A well-known Space role added to the contact only suspends the seat: removing it again revives the seat (no epoch change).
 
 ## Problem
 
@@ -26,15 +26,15 @@ Today host and moderator must be Space members (`calendarius` `show_role_grants.
 
 ### Facts that shape the design
 
-contactus PR 152 = `contactus-sync-user-roles`, head a627a6f9 (round 5, unmerged). Other repositories: origin/main.
+contactus PR 152 = `contactus-sync-user-roles`, head bad76d1 (round 6, unmerged). Other repositories: origin/main.
 
 | # | Fact | Consequence |
 |---|---|---|
 | F1 | Every new happening copies the Space's `userIDs` (`happening_create.go:140`), the show entry too (`show_entries.go:105`); `HappeningDbo.Validate` requires a non-empty list and `WithUserIDs.Validate` refuses only empty and blank IDs, not duplicates (`sneat-go-core` `with_user_ids.go:16-26`). | Show entries stop copying; validation changes for them only; duplicate refusal is new. |
-| F2 | PR 152: `update_contact` that leaves no well-known Space role ends the membership through `endMemberships`: the brief stays, authority roles are stripped, the user leaves `space.userIDs` and the module `userIDs`, the epochs rotate (`membership_end.go:20-29,279-283,310`; description items 1, 4, 5). No `excluded`/`ex-member` is added. | A former member ends up bound, active, briefed, with no Space role: without a further rule they would look like a fresh outsider (B2). |
+| F2 | PR 152: `update_contact` that leaves no well-known Space role ends the membership through `endMemberships`: the brief stays, authority roles are stripped, the user leaves `space.userIDs` and the module `userIDs`, the epochs rotate (`membership_end.go:20-29,279-283,310`; description items 1, 4, 5). Round 6: a bound contact so ended gets `ex-member` on both copies (`update_contact_roles.go:200-207`); `remove_space_member` and archive add none. | After `remove_space_member` and a brief rebuild, or archive and reactivate, a former member is bound, active, briefed, with no Space role: without a further rule they look like a fresh outsider (B2). |
 | F3 | No AskStage show entry exists in production (host wiring is sneat-go PR 1399, unmerged; the owner approved one read-only query to confirm zero before deploy). | No migration. |
 | F4 | PR 152: archive, delete and status archived/deleted remove the brief for every contact of the cascade; `archive_contact` is `set_contacts_status archived` (item 2); `remove_space_member` removes the brief; giving a brief back (reactivate, `update_contact` rebuild) needs a membership manager (items 12-13); one brief per user (`refuseSecondUserBinding`, `user_binding.go:116-137`); a binding split between document and brief is read the safest way, `bindingOf`/`ownedBy`/`namesAnotherUser` (invariant 4); `ContactUserResolver` returns "" for an inactive, briefless, excluded or split contact (item 21). | Outsider checks read the binding the PR 152 way. |
-| F5 | `RotateAuthorityGenerations` writes two fresh crypto/rand 16-byte epochs (`briefs4contactus/authority_generation.go:12-19`). contactus rotates them on every change of the contact's user, status or `member` role (`contact_worker.go:66-74`, `authority_events.go:284-290`) and in `endMemberships` whenever a bound user loses access (`membership_end.go:25-29,310`); in contactus only `endMemberships` removes a user from `space.userIDs` (`:283`). An authority event needs both epochs valid (`contract4contactus/authority_event.go:45-53`). | The contact's `bindingGeneration` recorded at claim changes on any later membership transition: it carries B2 with no new contactus field. A binding written through contactus's own update path gives a legacy contact both epochs. |
+| F5 | `RotateAuthorityGenerations` writes two fresh crypto/rand 16-byte epochs (`briefs4contactus/authority_generation.go:12-19`). contactus rotates them on every change of the contact's user, status or `member` role (`contact_worker.go:66-74`, `authority_events.go:284-290`) and in `endMemberships` whenever a bound user loses access (`membership_end.go:25-29,310`); in contactus only `endMemberships` removes a user from `space.userIDs` (`:283`). An authority event needs both epochs valid (`contract4contactus/authority_event.go:45-53`). | The contact's `bindingGeneration` recorded on the seat changes on any later membership transition: it carries B2 with no new contactus field. A binding written through contactus's own update path gives a legacy contact both epochs. |
 | F6 | No contactus function binds a user without making them a member; the invite claim path appends the user to the contactus module `userIDs` (`claim_personal_invite.go:504-516`), and that list grants browser read of the whole contact roster (`firestore.rules:51-59,161-168`). | One new contactus operation (K1) that must never write that list. |
 | F7 | CommittedMe mints spaceless MASS invites with a product-owned `targetType`, an HMAC-derived reserved ID, a 10-letter PIN, `Limit` 1, through `CreateMassInviteWithID` (`sneat-go` `committedme_cm_invites.go:32-53,133-143,392-411`). Public routes cannot reach them (`claim_personal_invite.go:766-771`, `get_personal_invite.go:87`, `join_info.go:32`, `create_mass_invite.go:105`); invites are not browser-readable (`firestore.rules:278-301`). | AskStage copies this. |
 | F8 | `ClaimInvite` opens its own transaction around the unexported `claimInviteTx`, which takes an already-read invite (`claim_invite.go:59-130,165-169`); `validateClaimable` consumes the single use for the first user (`:142-163`). | Exporting the tx form lets the whole claim be one transaction: a refused claim consumes nothing. |
@@ -77,7 +77,7 @@ A user holds the role their contact holds on a show entry as an outsider only wh
 | Person | Can do |
 |---|---|
 | Listed outsider passing (1)-(6) | Their level on that one show, nothing else. |
-| Outsider later made a member, then leaving by any route | Member path while a member. Leaving rotates the epoch (F5), so (6) fails for good; a new seat needs Remove, Add and a new link. |
+| Outsider (seat claimed or not) later made a member, then leaving by any route | Member path while a member. Leaving rotates the epoch (F5), so (6) and the claim fail for good; a new seat needs Remove, Add and a new link. |
 | Ex-member hired as co-host | Only on a contact with no Space role, through a new link. A contact holding `ex-member` is refused at Add. |
 | Never-member with no seat | Nothing. |
 
@@ -93,11 +93,11 @@ An outsider moderator passes the moderator level of that show without the contri
 
 #### REQ: seat
 
-`RelationshipRole` gains one optional field `seat: {id, gen}` (A7). `id`: 32 lowercase hex characters from crypto/rand, written only by `AddCohost` when it creates the key. `gen`: the contact's `bindingGeneration` (32 lowercase hex), written only by the claim, once; never changed. `RelationshipRole.Validate` checks both formats and refuses `gen` without `id`. Every writer other than `AddCohost` and the claim refuses a request that carries `seat`, and keeps an existing key's `seat` unchanged. Removing the key removes the seat; a new key always gets a new `id`.
+`RelationshipRole` gains one optional field `seat: {id, gen}` (A7). `id`: 32 lowercase hex characters from crypto/rand, written only by `AddCohost` when it creates the key. `gen`: the contact document's `bindingGeneration` (32 lowercase hex), written by `AddCohost` with `id` (absent only for an old contact that has none), and rewritten once by the claim when K1 binds the contact, to the epoch K1 returns; never changed otherwise. `RelationshipRole.Validate` checks both formats and refuses `gen` without `id`. Every writer other than `AddCohost` and the claim refuses a request that carries `seat`, and keeps an existing key's `seat` unchanged. Removing the key removes the seat; a new key always gets a new `id`.
 
 #### REQ: grant
 
-A new calendarius port operation `AddCohost(tx, ref, actor, contactID, role)` is the only path that gives host or moderator to a non-member. AskStage reads the show first and refuses unless it is planning (dated), scheduled or live. The operation applies the who-may table (F10). The target is either the member contact of a Space member (today's rule, no seat), or a contact that is active, has a brief, holds no well-known Space role on either copy, and is unbound or owned (both copies) by a user who is not in `space.userIDs` and has no other brief. It refuses when the 20-contact cap is full or the contact already holds that role. It writes the key with `created` (`stampShowRoles`) and a new `seat.id` through `SaveHappeningUpdates` (relatedIDs rebuilt, version +1, `worker.go:154-162`). It never lists a user (Decision 3).
+A new calendarius port operation `AddCohost(tx, ref, actor, contactID, role)` is the only path that gives host or moderator to a non-member. AskStage reads the show first and refuses unless it is planning (dated), scheduled or live. The operation applies the who-may table (F10). The target is either the member contact of a Space member (today's rule, no seat), or a contact that is active, has a brief, holds no well-known Space role on either copy, and is unbound or owned (both copies) by a user who is not in `space.userIDs` and has no other brief. It refuses when the 20-contact cap is full or the contact already holds that role. It writes the key with `created` (`stampShowRoles`), a new `seat.id` and `seat.gen` = the target contact's `bindingGeneration` through `SaveHappeningUpdates` (relatedIDs rebuilt, version +1, `worker.go:154-162`). It never lists a user (Decision 3).
 
 #### REQ: invite-envelope
 
@@ -113,11 +113,11 @@ The claim is ONE AskStage transaction; every read comes before the first write a
 
 | Reads | Refuses when (each: "no longer valid", nothing written) | Writes |
 |---|---|---|
-| invite, show, entry, space, contactus record, contact doc (6) | invite-check fails; invitus rules (`claimInviteTx`: revoked, used by another user); user in `space.userIDs`; another brief bound to the user; either copy of the contact names another user; contact inactive, briefless or holding a well-known Space role; `seat.gen` set and not equal to the contact's `bindingGeneration`; listing would exceed 20 | invitus `ClaimInviteTx`: `acceptedByUserIDs`, `acceptedCount`. contactus K1 (unbound contact only). calendarius `ListCohostUser`: user into entry `userIDs`, `seat.gen` = the contact's `bindingGeneration` after K1, via `SaveHappeningUpdates`. The same user again with `seat.gen` equal: nothing. |
+| invite, show, entry, space, contactus record, contact doc (6) | invite-check fails; invitus rules (`claimInviteTx`: revoked, used by another user); user in `space.userIDs`; another brief bound to the user; either copy of the contact names another user; contact inactive, briefless or holding a well-known Space role; the contact's `bindingGeneration` not equal to `seat.gen` (absent equals only absent; any transition since the grant rotated it, F5); a contact already owned by the user with no `bindingGeneration` (old data); listing would exceed 20 | invitus `ClaimInviteTx`: `acceptedByUserIDs`, `acceptedCount`. contactus K1 (unbound contact only). calendarius `ListCohostUser`: user into entry `userIDs`, and `seat.gen` = the epoch K1 returned when K1 bound the contact, via `SaveHappeningUpdates`. The same user already listed with `seat.gen` equal: nothing. |
 
 #### REQ: k1-bind
 
-contactus `BindContactUserTx(ctx, tx, spaceID, contactID, userID)` is in-process only (no route); its authority is the claim transaction's checks, since the claimant is not a Space member (PR 152 invariant 1 governs contacts bound to another user; K1 never touches one). It refuses a contact that is inactive, briefless, holds a well-known Space role on either copy, or whose either copy names another user, and a user who has another brief (`refuseSecondUserBinding`). It writes only: the document's and the brief's `userID`, both epochs through contactus's update path (`applyContactUpdates`, so a legacy contact gets both, F5), and the authority event. It never writes `space.userIDs`, the contactus module `userIDs`, `users/{uid}`, roles or status. A contact already owned by the user: nothing.
+contactus `BindContactUserTx(ctx, tx, spaceID, contactID, userID) (bindingGeneration string, err error)` is in-process only (no route) and returns the contact's `bindingGeneration` after its own write, from the record it updated in memory (Firestore allows no read after a write in the transaction); its authority is the claim transaction's checks, since the claimant is not a Space member (PR 152 invariant 1 governs contacts bound to another user; K1 never touches one). It refuses a contact that is inactive, briefless, holds a well-known Space role on either copy, or whose either copy names another user, and a user who has another brief (`refuseSecondUserBinding`). It writes only: the document's and the brief's `userID`, both epochs through contactus's update path (`applyContactUpdates`, so a legacy contact gets both, F5), and the authority event. It never writes `space.userIDs`, the contactus module `userIDs`, `users/{uid}`, roles or status. A contact already owned by the user: nothing written; it returns the current epoch.
 
 #### REQ: removal
 
@@ -145,8 +145,8 @@ Calendarius `RemoveCohost(tx, ref, actor, contactID)` reads the entry, space, co
 
 | Change (PR 152 round 5) | Effect on a seat |
 |---|---|
-| Archive, delete, status, `remove_space_member`, `excluded`/`ex-member`, last Space role removed, made a member, reactivated, re-bound | The epoch rotates (F5): (6) fails for good. |
-| A Space role added without `member` (no rotation) | (4) fails while held. |
+| Archive, delete, status, `remove_space_member`, `excluded`/`ex-member`, last Space role removed, made a member, reactivated, re-bound | The epoch rotates (F5): (6) and the claim fail for good, the seat claimed or not. |
+| A Space role added without `member` (no rotation; `NewContactAuthorityState` tracks only user, status, `member`) | Reversible suspension: (4) and the claim fail while held; removing the role revives the seat with no new grant. For a bound contact, removing its last Space role adds `ex-member` (F2), which holds until a manager removes it. |
 | Name or other profile edit | None. |
 | Another brief bound to the same user | Refused (`refuseSecondUserBinding`). |
 | A plain member archives an unbound invited contact | Possible (PR 152 gates bound contacts only); the pending seat dies. Denial only. |
@@ -173,7 +173,7 @@ For date D: roles(D) = (series roles plus `related(D)`) minus every role of a co
 |---|---|---|---|
 | `spaces/{s}/ext/calendarius/happenings/{showID}` | `userIDs` | EXISTING field; NEEDS APPROVAL A1 (show entries: starts empty, means "claimed outsiders") | R access, claim, removal; W claim, removal |
 | same | `related.contactus.contacts.{c}.rolesOfItem.host\|moderator` | EXISTING; NEEDS APPROVAL A2 (may name a non-member contact) | R access, link, preview, claim; W grant, removal |
-| same | `….rolesOfItem.{role}.seat` `{id, gen}` | NEEDS APPROVAL A7 (new optional field on the shared role-key type) | R access, preview, claim; W grant (`id`), claim (`gen`) |
+| same | `….rolesOfItem.{role}.seat` `{id, gen}` | NEEDS APPROVAL A7 (new optional field on the shared role-key type; `gen` written at grant and at claim) | R access, preview, claim; W grant (`id`, `gen`), claim (`gen`) |
 | same | `relatedIDs`, `version` | EXISTING | W on every role or listing write |
 | `spaces/{s}/ext/contactus` | `contacts.{c}.userID` | EXISTING; NEEDS APPROVAL A3 (bound contact, no Space role; approved in principle 2026-11-16 for video-room callers) | R identity; W claim (K1) |
 | `spaces/{s}/ext/contactus` | `userIDs` | EXISTING, never written here | — |
@@ -215,7 +215,7 @@ No new collection, index or Firestore rules change (Decision 4 default). One new
 | Link sent to the generic personal claim or join_info | F7: mass type refused; non-numeric PIN refused before any read. |
 | Forged or guessed invite | ID must be the HMAC of its targets; 10-letter PIN, constant-time compare; one answer for all refusals. |
 | Old link after Remove and re-add (even in the same second) | The new key has a new random `seat.id`; the old invite names the old one. |
-| Former member regains a seat through an old listing | Leaving rotates the epoch; (6) fails; a replayed link cannot re-record `gen`. |
+| Former member regains a seat through an old listing or an old unclaimed link | Leaving rotates the epoch; (6) fails, and the claim refuses because `seat.gen` (recorded at grant) differs; a replayed link cannot re-record `gen`. |
 | Link forwarded, or opened by a wrong or ineligible account | `limit` 1; an ineligible claim is refused inside the one transaction and consumes nothing. |
 | Claim leaks the contact roster | K1 never writes the module `userIDs` (F6). |
 | Binding a user to an owner/admin contact | Grant, claim and K1 require a contact with no Space role. |
@@ -225,15 +225,15 @@ No new collection, index or Firestore rules change (Decision 4 default). One new
 
 ## Build split
 
-Prerequisites: contactus PR 152 (head a627a6f9); sneat-go PR 1399 (`askstage-wiring`). Each step lands safely alone; steps 1-6 are the first usable slice (a hired co-host runs one single text show).
+Prerequisites: contactus PR 152 (head bad76d1); sneat-go PR 1399 (`askstage-wiring`). Each step lands safely alone; steps 1-6 are the first usable slice (a hired co-host runs one single text show).
 
 | Step | Repo | Content | Needs |
 |---|---|---|---|
 | 1 | sneat-core-modules | `RelationshipRole.seat` + Validate; invitus `askstage_cohost` and `ClaimInviteTx` | A4, A7 |
 | 2 | calendarius | show-entry-userids, outsider-path + port `outsider`, AddCohost, ListCohostUser, RemoveCohost, `seat` refusal in other writers, `remove_participants` cleanup, co-host list reader | step 1, A1, A2 |
 | 3 | contactus | K1 `BindContactUserTx` | PR 152 merged, A3 |
-| 4 | askstage backend | ports, routes (add, list, link, remove, preview, claim), D10 with `outsider`, all against fakes | 1-3 for wiring only |
-| 5 | sneat-go | wire ports and invite adapter; HMAC key | PR 1399, A6, steps 1-4 |
+| 4 | askstage backend | ports, routes (add, list, link, remove, preview, claim), D10 with `outsider`, all against fakes; invite-check calls the invite port's ID check (no key in AskStage) | 1-3 for wiring only |
+| 5 | sneat-go | wire ports; the invite adapter mints and checks the ID (HMAC) with the key injected from the host secret, as CommittedMe's adapter does | PR 1399, A6, steps 1-4 |
 | 6 | askstage frontend | add step, list with states, Copy link, preview, Enter code, claim landing | step 5 deployed |
 | 7 | calendarius | per-date fields, rules and preserve | A5, A8 |
 | 8 | askstage | per-date co-host screens, `userIDs(D)` writer | recurring AskStage shows (not planned) |
@@ -250,7 +250,7 @@ Prerequisites: contactus PR 152 (head a627a6f9); sneat-go PR 1399 (`askstage-wir
 
 #### AC: add
 **Requirements:** co-host-seat#req:add-cohost, co-host-seat#req:grant
-(Every AC runs against in-memory fakes of the database and ports.) Owner/admin adds host or moderator to a dated planning, scheduled or live show; a Space member's contact gets the role at once with no seat; any other eligible contact is invited and its key gets a new `seat.id`. Refused, writing nothing: undated, cancelled, ended; a non-organiser; on the outsider branch, a target with any well-known Space role on either copy, inactive, briefless, split between two users, or bound to a user who has another brief or is a member; a 21st outsider contact.
+(Every AC runs against in-memory fakes of the database and ports.) Owner/admin adds host or moderator to a dated planning, scheduled or live show; a Space member's contact gets the role at once with no seat; any other eligible contact is invited and its key gets a new `seat.id` and `seat.gen` = the contact's `bindingGeneration`. Refused, writing nothing: undated, cancelled, ended; a non-organiser; on the outsider branch, a target with any well-known Space role on either copy, inactive, briefless, split between two users, or bound to a user who has another brief or is a member; a 21st outsider contact.
 
 #### AC: link-and-preview
 **Requirements:** co-host-seat#req:cohost-preview, co-host-seat#req:invite-envelope, co-host-seat#req:invite-check
@@ -270,7 +270,7 @@ K1 on an unbound legacy contact with neither epoch writes both epochs and a vali
 
 #### AC: stale-listing
 **Requirements:** co-host-seat#req:outsider-path, co-host-seat#req:contact-changes
-A claimed outsider is made a member, then leaves through each of `remove_space_member` (then a manager rebuilds the brief), `update_contact` removing the last Space role, archive and reactivate: each time the board refuses them and replaying their link gets "no longer valid". A name edit keeps the seat. A rules test: a listed user reads the entry until Remove and not after.
+A claimed outsider is made a member, then leaves through each of `remove_space_member` (then a manager rebuilds the brief), `update_contact` removing the last Space role, archive and reactivate: each time the board refuses them and replaying their link gets "no longer valid". A seat granted and never claimed (unbound contact, and an old contact with no epoch): the contact is made a member and leaves through each route, then the old link gets "no longer valid" and lists no one. A Space role added then removed suspends then revives the seat. Decision 3 re-add (contact owned by Sam): the new link lists Sam. A name edit keeps the seat. A rules test: a listed user reads the entry until Remove and not after.
 
 #### AC: board
 **Requirements:** co-host-seat#req:cohost-board
