@@ -413,6 +413,9 @@ describe('MyShowsPageComponent', () => {
       expect(el(fixture, 'zone').textContent).toContain(
         'start can move at most twice',
       );
+      expect(el(fixture, 'public-note').textContent).toContain(
+        'The public show page shows the new date as soon as you save.',
+      );
       expect(el(fixture, 'save-date').textContent).toContain('Save date');
       expect(has(fixture, 'remove-date')).toBe(false);
       expect((fixture.nativeElement as HTMLElement).textContent).not.toMatch(

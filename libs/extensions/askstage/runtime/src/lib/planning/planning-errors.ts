@@ -81,6 +81,8 @@ const INVALID_STATE: Record<'publish' | 'cancel', string> = {
 const NOT_FOUND: Partial<Record<PlanningStep, string>> = {
   publish: NO_SUCH_SHOW,
   cancel: 'No such show, or you cannot manage it.',
+  'change-date':
+    'This show no longer exists, or you can no longer manage it.',
 };
 
 /** The planning screens' text for a refusal, or `fallback` when the outcome is unknown. */

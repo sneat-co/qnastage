@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
@@ -127,6 +128,12 @@ func TestPlanningRoutes_WhoMayAct(t *testing.T) {
 			e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
 			e.must(http.MethodPost, PathPublishShow, uidOwner, refBody(id))
 			return PathCancelShow, refBody(id)
+		}, 200},
+		{"start_show", http.MethodPost, func(e *env, id, _ string) (string, string) {
+			e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+			e.must(http.MethodPost, PathPublishShow, uidOwner, refBody(id))
+			e.clock.t = time.Date(2026, 11, 21, 18, 0, 0, 0, time.UTC) // the window
+			return PathStartShow, refBody(id)
 		}, 200},
 	}
 	for _, r := range routes {

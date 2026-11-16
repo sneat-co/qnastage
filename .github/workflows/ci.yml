@@ -143,6 +143,9 @@ jobs:
     with:
       working-directory: "."
       targets: "lint test build"
+      # The job runs ~19.5 min (ext-askstage-runtime:test alone is ~18.7 min on
+      # the 2-core runner); the shared default of 20 cancelled it at random.
+      timeout-minutes: 30
 
   firestore_emulator:
     name: Firestore emulator tests
@@ -189,7 +192,7 @@ jobs:
         shell: bash
         env:
           # Raise this minimum count whenever emulator tests are added.
-          MIN_EMULATOR_PASSES: '8'
+          MIN_EMULATOR_PASSES: '10'
         run: |
           set -euo pipefail
           log="${{ runner.temp }}/emulator-test.log"

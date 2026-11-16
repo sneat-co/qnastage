@@ -2,7 +2,7 @@ module github.com/sneat-co/askstage/emulatortest
 
 go 1.26.0
 
-toolchain go1.27.3
+toolchain go1.27.4
 
 // The backend under test, from this checkout.
 replace github.com/sneat-co/askstage/backend => ../backend

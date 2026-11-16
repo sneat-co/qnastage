@@ -4,14 +4,14 @@ format: https://specscore.md/features-index-specification
 
 # AskStage.tv Features
 
-Feature specifications for AskStage.tv. None is written here yet: the product is
-specified in the product docs listed below, which stay in `sneat-co/backstage` and
-are linked, not copied.
+Feature specifications for AskStage.tv. Each feature's specification lives here;
+the product docs below stay in `sneat-co/backstage` and are linked, not copied.
 
 ## Index
 
 | Feature | Status | Description |
 |---------|--------|-------------|
+| [Show length limit for paid video shows](show-length-limit/README.md) | Draft | Paid video shows get a hard length limit: 2 hours included at every price level, optional paid extensions up to 4 hours of live time, host warnings and a 2-minute wrap-up, and the same limits enforced at the video provider so a forgotten room cannot run away. The planning screen is capped to match. The loss per show is bounded: the typical show is profitable, and the unextended 9 EUR show can cost more than it earned (with recording on, a once-extended one can too). |
 
 ## Product Docs
 
