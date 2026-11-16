@@ -89,4 +89,12 @@ const (
 	// NoStartAfterHours is the no-start deadline after the scheduled start
 	// (D15): a published show's sweepAt is its start plus this.
 	NoStartAfterHours = 24
+	// StartLiveWindowMinutes is how early the host may press Go live
+	// (Sheet 1d, C-5): from the planned start minus this. Go live checks both
+	// ends itself, so the rule holds whether or not the sweep job has run.
+	StartLiveWindowMinutes = 30
+	// LiveSweepAfterHours is how long after going live a live show ends by
+	// itself (Sheet 1d, G2): a live show's sweepAt is the time it went live
+	// plus this.
+	LiveSweepAfterHours = 6
 )

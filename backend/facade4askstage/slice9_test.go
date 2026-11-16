@@ -3,12 +3,13 @@ package facade4askstage
 import (
 	"context"
 	"fmt"
-	"github.com/dal-go/dalgo/dal"
-	"github.com/dal-go/record/update"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
@@ -243,11 +244,11 @@ func TestPlanningShows_ReadCounts(t *testing.T) {
 }
 
 // Each query is bounded by the not-started limit: more than 20 live shows
-// (nothing else bounds them) are cut at 20 by the query, not read in full.
-// It proves the cut and nothing else: the 20 kept are the first 20 by the
-// index's own order (document name), NOT the 20 newest. A Space with more than
-// 20 live shows would not list its newest; that is why the go-live slice must
-// bound live shows per Space (docs/slice9-plan.md, section 4).
+// are cut at 20 by the query, not read in full. It proves the cut and
+// nothing else: the 20 kept are the first 20 by the index's own order
+// (document name), NOT the 20 newest. With C-3 live shows count inside the
+// same limit, so the extra shows are written directly (no create could add
+// them past the limit).
 func TestPlanningShows_QueriesAreBounded(t *testing.T) {
 	ctx := context.Background()
 	e := datingEnv(t)
@@ -256,14 +257,23 @@ func TestPlanningShows_QueriesAreBounded(t *testing.T) {
 	for n := range const4askstage.ShowsNotStarted {
 		created = append(created, e.plan(rid(n)))
 	}
-	// Make every plan live: no step limits live shows, and the not-started
-	// limit does not count them.
+	// Make every plan live.
 	for _, p := range created {
 		e.setState(ref(p), dbo4askstage.ShowStateLive)
 	}
-	for n := range 5 {
-		p := e.plan(rid(100 + n))
-		e.setState(ref(p), dbo4askstage.ShowStateLive)
+	// Five more live shows, written directly: no step would let a Space hold
+	// more than 20 planning, scheduled or live shows at once.
+	if err := e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		for n := range 5 {
+			ref := dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: ShowIDFor(testShow.SpaceID, "u_seed", rid(100+n))}
+			s := &dbo4askstage.ShowDbo{Kind: dbo4askstage.ShowKind, State: dbo4askstage.ShowStateLive, CreatedAt: e.clock.t}
+			if err := tx.Insert(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(ref), s)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 	shows, err := e.f.PlanningShows(ctx, organiser, testShow.SpaceID)
 	if err != nil || len(shows) != const4askstage.ShowsNotStarted {
