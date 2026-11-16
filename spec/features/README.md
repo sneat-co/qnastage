@@ -12,6 +12,7 @@ are linked, not copied.
 
 | Feature | Status | Description |
 |---------|--------|-------------|
+| [Show length limit for paid video shows](show-length-limit/README.md) | Draft | Paid video shows get a hard length limit: 2 hours included at every price level, optional paid extensions up to 4 hours total, host warnings and a 2-minute wrap-up, and matching limits enforced at the video provider so a forgotten room cannot run away. The planning screen is capped to match. |
 
 ## Product Docs
 
