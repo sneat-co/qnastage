@@ -24,12 +24,13 @@ npm run render -- out/askstage-intro-en --scale 2 --concurrency 3
 The full render produces an H.264 MP4, English SRT, and WebP poster. Scale 1 is
 1920×1080, scale 2 is native 3840×2160, and both are 30 fps. FFmpeg finishes the
 audio with two-pass loudness normalization targeting −16 LUFS, a −2 dBTP
-pre-encode ceiling, and 48 kHz stereo AAC. Review exports twelve stills, a contact
+pre-encode ceiling, and 48 kHz stereo AAC. Review exports fifteen stills, a contact
 sheet, two motion excerpts, and a muted local HTML video index. The transition
-script samples the encoded MP4 around the four principal handoffs. Open `review.html`
+script samples the encoded MP4 around the five principal handoffs. Open `review.html`
 with its sibling MP4 and SRT in the same directory.
 
 - `npm run render -- out/quick --scale 0.5 --excerpt barrier` previews the call-in sequence.
+- Use `--excerpt backstage` to preview the private caller checks and tile expansion.
 - Add `--baseline` to render the narrator-only comparison. Use `--excerpt voice` for either cut's dialogue comparison. Pass `--baseline` to the review and transition scripts when reading the baseline cut.
 - `npm run render -- out/draft --stills` renders review stills directly from Remotion.
 - `npm run studio` opens interactive Remotion Studio.
@@ -41,7 +42,8 @@ with its sibling MP4 and SRT in the same directory.
 
 Import from `src/kit.js` in a React/Remotion composition. Copy `src/fonts`
 alongside it and put the images from `public/art` under the new project's
-Remotion public directory for `Art`, `BackstageSeat`, and `BrandLockup`. Add the clean plate and separate transparent walker if using
+Remotion public directory for `Art`, `BackstageSeat`, and `BrandLockup`. `OnAirConversation` uses the camera-facing caller and guest
+plates by default and accepts replacement asset paths. Add the clean plate and separate transparent walker if using
 `WalkingSprite` or the full illustrated stage. The kit imports its own font stylesheet. Position components in the frame with
 `SafeArea`, and use `snap` to turn a cue in seconds into an eased progress
 value.
@@ -71,7 +73,12 @@ in `src/Film.jsx` and `src/scenes.jsx`. Editable copy and gap lengths live in
 timings in `src/narration.json` to build the picture, captions and script.
 `CardSweep`, `DirectionalReveal` and `PanelMatch` can carry a question or panel
 between scenes. `QuestionHandoff`, `VelvetBarrier` and `WalkingSprite` take explicit
-coordinates and progress inside a matching SVG stage view box.
+coordinates and progress inside a matching SVG stage view box. For example,
+`<WalkingSprite pose={walkingPose(seconds, start, stop)} />` preserves each
+foot’s planted position between the two main steps and a short closing step.
+The gate draws behind the walker, swings to the right, and clears the path
+before the card travels to the guest’s hand. In the private backstage,
+`PanelMatch` expands the selected portrait into `OnAirConversation` on the host’s cue.
 
 ## Media provenance
 
@@ -91,8 +98,12 @@ coordinates and progress inside a matching SVG stage view box.
   `public/art/backstage-walker.png` (1024×1536). The runtime SVG rig softens
   the walker’s residual alpha halo and assembles her animated legs, gold
   question and rotating velvet gate.
-- Split-screen portraits and question overlays are original illustrations for
-  this film. They depict example participants using the product.
+- The 1672×941 camera-facing caller, guest, and co-host plates were produced
+  with OpenAI ImageGen on 2026-11-16. They are direct-gaze edits of illustrated
+  studies informed by the original film’s on-air still and the painted
+  backstage art. The production plates are unmirrored, retain original
+  microphone and headset placement, and depict fictional participants.
+  Backstage checks, co-host briefing and going live are illustrative scenes.
 - Inter, Instrument Serif, and IBM Plex Mono are vendored Latin WOFF2 files
   from Fontsource 5.3.0 distributions with their license files in
   `src/fonts`.
@@ -100,6 +111,10 @@ coordinates and progress inside a matching SVG stage view box.
   Storyteller” using `eleven_v4` at 1.1×. The revised stage line and the
   final brand line were checked with ElevenLabs Scribe. Scribe returned
   “Turn your next stream into a live ask me anything” and “Askstage.tv”.
+  The 7.60-second submission and vote line, and 8.32-second private
+  backstage line, were rerecorded at the same settings for the polish cut.
+  Scribe transcribed both approved texts, allowing for punctuation.
+  English SRT captions split these takes at the actual sentence cues.
   The one caller line uses public library voice “Alexandra - Conversational and Natural”
   with `eleven_v4` at 1.0×. Scribe returned “What would you do differently?”
 - The original 116 BPM score in `scripts/score.mjs` uses synthesized

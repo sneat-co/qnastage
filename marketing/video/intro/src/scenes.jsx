@@ -3,8 +3,9 @@ import { AbsoluteFill } from 'remotion';
 import { C, mono, sans } from './theme.js';
 import {
   Art, BrandLockup, Caption, EndCard, KineticHeadline,
-  OnAirSplit, QuestionCard, RankedQuestionList, SafeArea, StatusBadge, mix, snap,
+  OnAirConversation, QuestionCard, RankedQuestionList, SafeArea, StatusBadge, mix, snap,
 } from './components.jsx';
+import { Backstage, liveCallerFrame, nextCallerFrame } from './backstage.jsx';
 import { PanelMatch, QuestionToken } from './motion.jsx';
 
 const prompt = 'What would you do differently?';
@@ -119,29 +120,30 @@ export function Questions({ t, timing }) {
 }
 
 export function Exchange({ t, timing }) {
-  const { scene, at, end } = timing;
-  const show = snap(t, scene.exchange, 0.34);
-  return <SafeArea>
-    <Caption style={{ marginBottom: 21 }}>One caller on air</Caption>
-    <KineticHeadline progress={snap(t, scene.exchange + 0.16)} size={99}>
-      One question.{' '}<em style={{ color: C.apricot, marginLeft: '0.06em' }}>A real exchange.</em>
-    </KineticHeadline>
-    <div style={{ marginTop: 41, opacity: show, transform: `translateY(${mix(14, 0, show)}px)` }}>
-      <OnAirSplit t={t - scene.exchange} callerWoman activeSpeaker={at.audience ? (t >= at.audience && t < end.audience ? "caller" : null) : undefined} />
-    </div>
-    <div style={{ display: 'flex', justifyContent: 'center', marginTop: 23 }}>
-      <QuestionCard text={prompt} width={960} type="video" featured progress={snap(t, scene.exchange + 0.22)} />
-    </div>
-    <IllustrationLabel light />
-  </SafeArea>;
+  const { scene } = timing;
+  const progress = snap(t, scene.exchange, 0.53);
+  const chrome = snap(t, scene.exchange + 0.21, 0.32);
+  return <>
+    {progress < 1 && <Backstage t={t} timing={timing} hideCaller opacity={1 - progress} />}
+    <SafeArea>
+      <KineticHeadline progress={chrome} size={76}>
+        One question.{' '}<em style={{ color: C.apricot, marginLeft: '0.06em' }}>A real exchange.</em>
+      </KineticHeadline>
+      {chrome > 0.6 && <IllustrationLabel light />}
+    </SafeArea>
+    <PanelMatch progress={progress} from={nextCallerFrame} to={liveCallerFrame}>
+      <OnAirConversation t={t - scene.exchange} caption={prompt}
+        fill cropProgress={progress} chrome={chrome} />
+    </PanelMatch>
+  </>;
 }
 
 export function Together({ t, timing }) {
   const { scene, at, cue } = timing;
   const compress = snap(t, scene.together, 0.46);
-  return <><div style={{ position: 'absolute', left: 128, top: 282, width: 1664, opacity: 1 - compress,
+  return <><div style={{ position: 'absolute', left: 128, top: 193, width: 1664, opacity: 1 - compress,
     transformOrigin: '52% 50%', transform: `translateY(${compress * 41}px) scale(${mix(1, 0.08, compress)})` }}>
-    <OnAirSplit t={t - scene.exchange} callerWoman activeSpeaker={null} />
+    <OnAirConversation t={t - scene.exchange} caption={prompt} />
   </div><SafeArea style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 14 }}>
     <KineticHeadline size={143} progress={snap(t, at.together)} color={C.dark}>Your channel.</KineticHeadline>
     <KineticHeadline size={143} progress={snap(t, cue('together', 'audience') - 0.15)} color={C.dark}>Your audience.</KineticHeadline>

@@ -1,6 +1,6 @@
 import React, { useId } from 'react';
 import { AbsoluteFill, Easing, interpolate, staticFile } from 'remotion';
-import { C } from './theme.js';
+import { kneeFor } from './gait.js';
 import { mix, snap } from './components.jsx';
 
 const clamped = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' };
@@ -61,16 +61,23 @@ export function QuestionHandoff({ t, start, end, from, to, arch = 72, scale = 1 
 }
 
 export function VelvetBarrier({ closed = 1, open = 0, opacity = 1 }) {
-  const moving = mix(646, 585, open);
-  const bottom = mix(423, 394, open);
-  const stroke = mix(moving, 589, 1 - closed);
+  const hinge = { x: 638, y: 429 };
+  const arm = { x: 552 - hinge.x, y: 386 - hinge.y };
+  const angle = open * Math.PI / 2;
+  const tip = {
+    x: hinge.x + arm.x * Math.cos(angle) - arm.y * Math.sin(angle),
+    y: hinge.y + arm.x * Math.sin(angle) + arm.y * Math.cos(angle),
+  };
+  const center = { x: (tip.x + hinge.x) / 2, y: (tip.y + hinge.y) / 2 };
+  const length = Math.hypot(arm.x, arm.y);
+  const shadowAngle = Math.atan2(tip.y - hinge.y, tip.x - hinge.x) * 180 / Math.PI;
+  const rope = (offset) => `M${tip.x} ${tip.y - 40 + offset} Q${(tip.x + hinge.x) / 2} ${(tip.y + hinge.y) / 2 - 40 + 11 + offset} ${hinge.x} ${hinge.y - 40 + offset}`;
   return <g opacity={opacity}>
-    <ellipse cx="600" cy="405" rx="60" ry="10" fill="#391f49" opacity=".28" />
-    <path d={`M559 356 Q${(559 + stroke) / 2} ${mix(403, 369, open)} ${stroke} ${bottom - 37}`} fill="none"
-      stroke="#462444" strokeWidth="7" strokeLinecap="round" />
-    <path d={`M559 355 Q${(559 + stroke) / 2} ${mix(401, 367, open)} ${stroke} ${bottom - 38}`} fill="none"
-      stroke="#ec9c6b" strokeWidth="2" strokeLinecap="round" />
-    {[[559, 393], [moving, bottom]].map(([x, y], i) => <g key={i} transform={`translate(${x} ${y})`}>
+    <ellipse cx={center.x} cy={center.y} rx={length / 2 + 5} ry="8" fill="#391f49" opacity=".28"
+      transform={`rotate(${shadowAngle} ${center.x} ${center.y})`} />
+    <path d={rope(0)} fill="none" stroke="#462444" strokeWidth="7" strokeLinecap="round" opacity={closed} />
+    <path d={rope(-1.6)} fill="none" stroke="#ec9c6b" strokeWidth="2" strokeLinecap="round" opacity={closed} />
+    {[tip, hinge].map(({ x, y }, i) => <g key={i} transform={`translate(${x} ${y})`}>
       <ellipse cy="0" rx="13" ry="4" fill="#582e5b" />
       <path d="M0 0v-39" stroke="#5c365b" strokeWidth="6" strokeLinecap="round" />
       <path d="M1 0v-38" stroke="#f4b779" strokeWidth="1.6" strokeLinecap="round" />
@@ -79,23 +86,48 @@ export function VelvetBarrier({ closed = 1, open = 0, opacity = 1 }) {
   </g>;
 }
 
-export function WalkingSprite({ x, y, size, stride, lift, sprite = 'art/backstage-walker.png' }) {
+const source = {
+  hip: { x: 10, y: -94 }, knee: { x: -11, y: -53 },
+  ankle: { x: -28, y: -15 }, sole: { x: -28, y: -1 },
+};
+
+function fitBone(from, to, a, b) {
+  const original = Math.atan2(to.y - from.y, to.x - from.x);
+  const next = Math.atan2(b.y - a.y, b.x - a.x);
+  const ratio = Math.hypot(b.x - a.x, b.y - a.y) / Math.hypot(to.x - from.x, to.y - from.y);
+  return `translate(${a.x} ${a.y}) rotate(${next * 180 / Math.PI}) scale(${ratio} 1) rotate(${-original * 180 / Math.PI}) translate(${-from.x} ${-from.y})`;
+}
+
+export function WalkingSprite({ pose, sprite = 'art/backstage-walker.png' }) {
   const id = useId();
+  const { hip, feet, size, tilt } = pose;
   const image = () => <image href={staticFile(sprite)} x="-82" y="-232" width="171" height="257" />;
-  return <g transform={`translate(${x} ${y}) scale(${size})`}>
+  const piece = (name, transform) => <g transform={transform}><g clipPath={`url(#${id}-${name})`}>{image()}</g></g>;
+  return <g transform={`translate(${hip.x} ${hip.y}) scale(${size})`}>
     <defs>
-      <filter id={`${id}-edge`} x="-10%" y="-10%" width="120%" height="120%">
+      <filter id={`${id}-edge`} x="-20%" y="-20%" width="140%" height="140%">
         <feComponentTransfer><feFuncA type="linear" slope="1.19" intercept="-0.15" /></feComponentTransfer>
       </filter>
-      <clipPath id={`${id}-body`}><path d="M-63-232H81V-92H-37V-79H-63Z" /></clipPath>
-      <clipPath id={`${id}-left-leg`}><path d="M-59-101H17L8-70L-4-26L-8 9H-60Z" /></clipPath>
-      <clipPath id={`${id}-right-leg`}><path d="M17-101H61V9H-8L-4-26L8-70Z" /></clipPath>
+      <clipPath id={`${id}-body`}><path d="M-63-232H81V-100H30L17-87H-19L-36-94V-74H-63Z" /></clipPath>
+      <clipPath id={`${id}-thigh`}><path d="M-26-107H25L16-80L2-47L-28-52L-33-81Z" /></clipPath>
+      <clipPath id={`${id}-shin`}><path d="M-29-59L8-60L-5-21L-23-14L-42-20L-53-23Z" /></clipPath>
+      <clipPath id={`${id}-shoe`}><path d="M-36-26L-15-20L-11 7H-49L-45-18Z" /></clipPath>
     </defs>
-    <ellipse cy="-2" rx="29" ry="7" fill="#4c245c" opacity=".35" />
-    <g transform={`translate(0 ${-lift * 4})`} filter={`url(#${id}-edge)`}>
-      <g transform={`rotate(${-stride * 15},10,-99)`} clipPath={`url(#${id}-right-leg)`}>{image()}</g>
-      <g transform={`rotate(${stride * 16},5,-99)`} clipPath={`url(#${id}-left-leg)`}>{image()}</g>
-      <g clipPath={`url(#${id}-body)`}>{image()}</g>
+    {feet.map(({ x, y }, index) => <ellipse key={index} cx={(x - hip.x) / size} cy={(y - hip.y) / size} rx="13" ry="3.5" fill="#4c245c" opacity=".24" />)}
+    <g filter={`url(#${id}-edge)`}>
+      {feet.map(({ x, y, pitch }, index) => {
+        const joint = { x: index === 0 ? 8 : 3, y: 0 };
+        const sole = { x: (x - hip.x) / size, y: (y - hip.y) / size };
+        const rad = pitch * Math.PI / 180;
+        const ankle = { x: sole.x + 14 * Math.sin(rad), y: sole.y - 14 * Math.cos(rad) };
+        const knee = kneeFor(joint, ankle, 43, 45);
+        return <g key={index} style={index === 0 ? { filter: 'brightness(0.83)' } : undefined}>
+          {piece('shoe', `translate(${sole.x} ${sole.y}) rotate(${pitch}) translate(${-source.sole.x} ${-source.sole.y})`)}
+          {piece('shin', fitBone(source.knee, source.ankle, knee, ankle))}
+          {piece('thigh', fitBone(source.hip, source.knee, joint, knee))}
+        </g>;
+      })}
+      {piece('body', `rotate(${tilt}) translate(${-source.hip.x} ${-source.hip.y})`)}
     </g>
   </g>;
 }

@@ -22,13 +22,13 @@ const { values, positionals } = parseArgs({
   allowNegative: true,
 });
 if (positionals.length !== 1 || positionals[0].endsWith('.mp4') || !['0.5', '1', '2'].includes(values.scale)
-  || !/^[1-3]$/.test(values.concurrency)) throw new Error('Usage: npm run render -- <output-base> [--scale 0.5|1|2] [--concurrency 1–3] [--frames a-b | --excerpt barrier|voice] [--baseline] [--stills]');
+  || !/^[1-3]$/.test(values.concurrency)) throw new Error('Usage: npm run render -- <output-base> [--scale 0.5|1|2] [--concurrency 1–3] [--frames a-b | --excerpt barrier|backstage|voice] [--baseline] [--stills]');
 const audience = hasAudience && !values.baseline;
 const composition = audience ? 'AskStageIntro' : 'AskStageIntroBaseline';
 const timeline = timing(audience);
 const { scene, action, duration } = timeline;
 const frameRange = (start, end) => `${Math.round(start * FPS)}-${Math.round(end * FPS) - 1}`;
-const excerpts = { barrier: frameRange(scene.walk - 0.25, scene.exchange + 0.9), voice: frameRange(action.release - 0.2, scene.together + 0.34) };
+const excerpts = { barrier: frameRange(scene.walk - 0.25, scene.backstage - 0.03), backstage: frameRange(scene.backstage - 0.35, scene.exchange + 2.0), voice: frameRange(action.release - 0.2, scene.together + 0.34) };
 if (values.excerpt && (!excerpts[values.excerpt] || values.frames)) throw new Error('Choose one valid excerpt or frame range');
 const frames = values.frames ?? excerpts[values.excerpt];
 if (frames && !/^\d+-\d+$/.test(frames)) throw new Error('Frame range must use start-end');

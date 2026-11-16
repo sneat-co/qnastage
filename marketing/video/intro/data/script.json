@@ -30,7 +30,7 @@
     },
     {
       "id": "vote",
-      "text": "They ask by video, or type. They vote for what they want to hear.",
+      "text": "They submit a video question or send a text. You can even invite them live on air. They vote for what they want to hear.",
       "speaker": "Narrator",
       "gap": 0.2
     },
@@ -47,7 +47,7 @@
     },
     {
       "id": "approve",
-      "text": "Approve their request. They join backstage. Bring them on air.",
+      "text": "Approve their request. Backstage, they check their mic and camera. Your co-host briefs them. Then bring them on air.",
       "speaker": "Narrator",
       "gap": 0.18
     },
@@ -86,7 +86,7 @@
     "model": "eleven_v4",
     "language": "en",
     "settings": {
-      "speed": 1.0,
+      "speed": 1,
       "stability": 0.47,
       "similarityBoost": 0.8
     }

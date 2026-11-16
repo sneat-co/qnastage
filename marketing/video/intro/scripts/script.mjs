@@ -6,18 +6,18 @@ const details = {
   hook: ['Your audience has more to say.', 'Painted crowd pushes in. A gold question card sweeps close past the lens.'],
   stage: ['Live AMA · Ask Me Anything.', 'The card sweep reveals the AMA title over the same painted stage.'],
   link: ['Share one link. · Live on your channel · Your audience question page', 'The illustrated stage shrinks to the creator’s stream frame. A line draws toward the AskStage question page.'],
-  vote: ['Ask. Upvote. · Video question · Typed question', 'The question page expands into the audience queue. The gold question climbs as votes accumulate.'],
+  vote: ['Ask. Upvote. · Video question · Typed question', 'The question page expands into the audience queue. The narrator describes video, text and optional live invitations; the gold question climbs when votes accumulate.'],
   choose: ['You pick what’s next. · Selected by host', 'The host selects the ranked question. An iris near the card reveals the painted path, and the illustrated gold token settles in the woman’s raised hand.'],
-  request: ['Ask to join the conversation. · You’re in control.', 'The woman follows the lit stones with the question in her raised hand. She slows and stops on the near side of a closing velvet barrier.'],
-  approve: ['Approve their question. · Host approves call-in · Caller agrees & joins · Off air', 'On approval the gate swings open. The card lifts from her hand, arcs to the guest, and settles in their open hand. The caller agrees and joins backstage; the host takes one caller on air.'],
-  exchange: ['One question. A real exchange. · What would you do differently?', 'The guest area opens into the two-person live split. The selected question follows as the lower third.'],
-  audience: ['One question. A real exchange. · What would you do differently?', 'The guest area opens into the two-person split. The woman asks her question after the on-air badge appears. The host listens.'],
-  together: ['Your channel. Your audience. A show together.', 'The live panels compress. Three lines of type land on the narrator’s words.'],
+  request: ['Ask to join the conversation. · You’re in control.', 'The woman follows the lit stones with the question in her raised hand. A brief closing step brings both feet onto the same stone. The velvet barrier blocks the next stone behind her, toward the stage.'],
+  approve: ['Approve their question. · Host approves call-in · Caller agrees & joins · Off air · 01 Up next · 02 and 03 Waiting · Caller checks · Co-host briefing · Host brings on air', 'On approval the gate makes a full quarter turn around its fixed right post and parks alongside the steps. The card lifts from her hand, arcs to the guest, and settles in their open hand. The caller agrees and joins the private backstage. The illustrated queue shows the selected caller first, checking the mic and camera, with a co-host briefing her. A deliberate host cue expands her tile onto the live stage.'],
+  exchange: ['One question. A real exchange. · What would you do differently?', 'The selected caller fills the live picture; the guest appears in an upper-right inset. Her submitted question is displayed inside the live picture.'],
+  audience: ['One question. A real exchange. · What would you do differently?', 'The selected caller fills the live picture; the guest appears in an upper-right inset. The woman asks her submitted question after the on-air badge appears. The guest listens.'],
+  together: ['Your channel. Your audience. A show together.', 'The live frame compresses. Three lines of type land on the narrator’s words.'],
   brand: ['AskStage.tv · A show together.', 'The AskStage mark and wordmark resolve over plum. The card and music tail hold before the cut.'],
 };
 
 function variant(title, audience) {
-  const { lines, duration, action, end } = timing(audience);
+  const { lines, duration, action, scene, end } = timing(audience);
   const table = lines.map(({ speaker, id, text, at, end }) => {
     const [screen, picture] = details[id];
     return `| ${stamp(at)}–${stamp(end)} | ${speaker} | ${text} | ${screen} | ${picture} |`;
@@ -25,7 +25,8 @@ function variant(title, audience) {
   const cues = [
     ['Woman requests to join', action.request], ['Gate blocks the path', action.control], ['Host approves', action.approval],
     ['Card lifts from hand', action.release], ['Guest catches card', action.arrive], ['Caller joins off air', action.join],
-    ['Host takes caller on air', action.onAir],
+    ['Private queue opens', scene.backstage], ['Caller checks microphone', action.mic], ['Caller checks camera', action.camera],
+    ['Co-host briefs caller', action.briefing], ['Host brings caller on air', action.bring], ['Caller tile expands on air', action.onAir],
   ].map(([label, seconds]) => `${stamp(seconds)} ${label}`).join(' · ');
   return [
     `## ${title} · ${duration.toFixed(3)} seconds`, '',

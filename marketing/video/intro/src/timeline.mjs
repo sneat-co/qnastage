@@ -35,7 +35,8 @@ export function buildTimeline(script, narration, includeAudience = false) {
     questions: at.vote - 0.22,
     choose: at.choose - 0.07,
     walk: at.request - 0.18,
-    exchange: Math.max(cue('approve', 'air') + 0.12, at.audience ? at.audience - 0.24 : 0),
+    backstage: cue('approve', 'backstage') + 0.34,
+    exchange: cue('approve', 'air') + 0.05,
     together: at.together - 0.10,
     brand: at.brand - 0.13,
   };
@@ -43,17 +44,21 @@ export function buildTimeline(script, narration, includeAudience = false) {
   const action = {
     streamLink: cue('link', 'share') - 0.06,
     video: cue('vote', 'video') - 0.23,
-    typed: cue('vote', 'type') - 0.06,
+    typed: cue('vote', 'text') - 0.06,
     vote: cue('vote', 'vote') - 0.07,
     rank: cue('vote', 'hear') - 0.56,
     pick: cue('choose', 'choose') + 0.04,
     request: cue('request', 'join') - 0.04,
     control: cue('request', 'control') - 0.32,
     approval: at.approve + 0.05,
-    release: cue('approve', 'request') - 0.18,
-    arrive: cue('approve', 'join') + 0.10,
-    join: cue('approve', 'backstage') + 0.13,
-    onAir: cue('approve', 'air'),
+    release: cue('approve', 'request') + 0.04,
+    arrive: cue('approve', 'backstage') - 0.47,
+    join: cue('approve', 'backstage') - 0.12,
+    mic: cue('approve', 'mic'),
+    camera: cue('approve', 'camera'),
+    briefing: cue('approve', 'co-host'),
+    bring: cue('approve', 'bring') + 0.08,
+    onAir: cue('approve', 'air') + 0.05,
   };
 
   return { lines, duration: durationFrames / FPS, durationFrames, at, end, cue, scene, action };

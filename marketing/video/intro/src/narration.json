@@ -134,64 +134,109 @@
   },
   "vote": {
    "file": "narration/en/vote.mp3",
-   "text": "They ask by video, or type. They vote for what they want to hear.",
-   "length": 4.64,
+   "text": "They submit a video question or send a text. You can even invite them live on air. They vote for what they want to hear.",
+   "voiceId": "MFZUKuGQUsGJPQjTS4wC",
+   "length": 7.6,
    "words": [
     {
      "w": "They",
      "t": 0
     },
     {
-     "w": "ask",
-     "t": 0.32
+     "w": "submit",
+     "t": 0.24
     },
     {
-     "w": "by",
-     "t": 0.68
+     "w": "a",
+     "t": 0.56
     },
     {
-     "w": "video,",
-     "t": 1.12
+     "w": "video",
+     "t": 0.8
+    },
+    {
+     "w": "question",
+     "t": 1.04
     },
     {
      "w": "or",
-     "t": 1.547
-    },
-    {
-     "w": "type.",
      "t": 1.68
     },
     {
-     "w": "They",
-     "t": 2.48
+     "w": "send",
+     "t": 1.92
     },
     {
-     "w": "vote",
-     "t": 2.72
+     "w": "a",
+     "t": 2.08
     },
     {
-     "w": "for",
-     "t": 3.04
+     "w": "text.",
+     "t": 2.36
     },
     {
-     "w": "what",
-     "t": 3.2
+     "w": "You",
+     "t": 3
     },
     {
-     "w": "they",
-     "t": 3.36
+     "w": "can",
+     "t": 3.12
     },
     {
-     "w": "want",
+     "w": "even",
+     "t": 3.28
+    },
+    {
+     "w": "invite",
      "t": 3.52
     },
     {
+     "w": "them",
+     "t": 3.92
+    },
+    {
+     "w": "live",
+     "t": 4.16
+    },
+    {
+     "w": "on",
+     "t": 4.48
+    },
+    {
+     "w": "air.",
+     "t": 4.64
+    },
+    {
+     "w": "They",
+     "t": 5.44
+    },
+    {
+     "w": "vote",
+     "t": 5.68
+    },
+    {
+     "w": "for",
+     "t": 6
+    },
+    {
+     "w": "what",
+     "t": 6.16
+    },
+    {
+     "w": "they",
+     "t": 6.32
+    },
+    {
+     "w": "want",
+     "t": 6.56
+    },
+    {
      "w": "to",
-     "t": 3.64
+     "t": 6.72
     },
     {
      "w": "hear.",
-     "t": 3.76
+     "t": 6.88
     }
    ]
   },
@@ -275,8 +320,9 @@
   },
   "approve": {
    "file": "narration/en/approve.mp3",
-   "text": "Approve their request. They join backstage. Bring them on air.",
-   "length": 4.4,
+   "text": "Approve their request. Backstage, they check their mic and camera. Your co-host briefs them. Then bring them on air.",
+   "voiceId": "MFZUKuGQUsGJPQjTS4wC",
+   "length": 8.32,
    "words": [
     {
      "w": "Approve",
@@ -288,35 +334,71 @@
     },
     {
      "w": "request.",
-     "t": 1.04
+     "t": 0.64
     },
     {
-     "w": "They",
-     "t": 1.627
+     "w": "Backstage,",
+     "t": 1.84
     },
     {
-     "w": "join",
-     "t": 1.76
+     "w": "they",
+     "t": 2.72
     },
     {
-     "w": "backstage.",
-     "t": 2.08
+     "w": "check",
+     "t": 2.92
     },
     {
-     "w": "Bring",
+     "w": "their",
      "t": 3.12
     },
     {
+     "w": "mic",
+     "t": 3.28
+    },
+    {
+     "w": "and",
+     "t": 3.6
+    },
+    {
+     "w": "camera.",
+     "t": 4.12
+    },
+    {
+     "w": "Your",
+     "t": 4.64
+    },
+    {
+     "w": "co-host",
+     "t": 4.88
+    },
+    {
+     "w": "briefs",
+     "t": 5.48
+    },
+    {
+     "w": "them.",
+     "t": 6
+    },
+    {
+     "w": "Then",
+     "t": 6.48
+    },
+    {
+     "w": "bring",
+     "t": 6.96
+    },
+    {
      "w": "them",
-     "t": 3.36
+     "t": 7.2
     },
     {
      "w": "on",
-     "t": 3.52
+     "t": 7.36
     },
     {
      "w": "air.",
-     "t": 3.68
+     "t": 7.52
     }
    ]
   },

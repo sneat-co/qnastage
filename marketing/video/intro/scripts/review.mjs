@@ -27,7 +27,7 @@ if (!values.clip) {
     const name = `${String(i).padStart(2, '0')}-${seconds}s.png`;
     ffmpeg(['-ss', String(seconds), '-i', input, '-frames:v', '1', '-vf', 'scale=960:540', resolve(stillDir, name)]);
   }
-  ffmpeg(['-pattern_type', 'glob', '-i', `${stillDir}/*.png`, '-vf', 'scale=480:270,tile=2x6',
+  ffmpeg(['-pattern_type', 'glob', '-i', `${stillDir}/*.png`, '-vf', 'scale=480:270,tile=3x5',
     '-frames:v', '1', resolve(dir, `${stem}-contact.png`)]);
   for (const [name, start, end] of [['vote', scene.questions, scene.walk + 0.45], ['on-air', action.control - 0.6, scene.together + 0.3]]) {
     ffmpeg(['-ss', String(start), '-i', input, '-t', String(end - start), '-c:v', 'libx264', '-preset', 'fast', '-threads', '2',

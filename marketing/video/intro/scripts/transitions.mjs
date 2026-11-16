@@ -14,7 +14,8 @@ const beats = [
   ['1-stage-into-stream', scene.stream],
   ['2-page-into-queue', scene.questions],
   ['3-chosen-card-into-walk', scene.walk],
-  ['4-stage-into-live', scene.exchange],
+  ['4-stage-into-backstage', scene.backstage],
+  ['5-up-next-into-live', scene.exchange],
 ];
 const ffmpeg = (...args) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { stdio: 'inherit' });
 const offsets = [-0.2, -0.06, 0.07, 0.20, 0.36, 0.60];

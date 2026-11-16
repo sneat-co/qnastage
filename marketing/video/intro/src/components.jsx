@@ -151,3 +151,34 @@ export function EndCard({ progress }) {
     <div style={{ font: `italic 57px/1 ${serif}`, color: C.lilac }}>A show together.</div>
   </div>;
 }
+
+export function CallerPortrait({ t, progress = 0, asset = 'art/on-air-caller.png' }) {
+  const drift = Math.sin(t * 0.85) * 2 * progress;
+  return <Img src={staticFile(asset)} style={{
+    position: 'absolute', width: `${mix(100, 107, progress)}%`, height: '100%', left: `${mix(0, -7, progress)}%`,
+    objectFit: 'cover', objectPosition: `center ${mix(49, 27, progress)}%`,
+    transform: `translateY(${drift}px) scale(${1 + 0.013 * progress})`,
+  }} />;
+}
+
+export function OnAirConversation({
+  t, caption, caller = 'art/on-air-caller.png', guest = 'art/on-air-guest.png', fill = false,
+  cropProgress = 1, chrome = 1,
+}) {
+  return <StreamFrame style={{ height: fill ? '100%' : 692, borderRadius: fill ? 0 : 25 }}>
+    <CallerPortrait t={t} progress={cropProgress} asset={caller} />
+    <AbsoluteFill style={{ opacity: chrome }}>
+      <div style={{ position: 'absolute', top: 23, left: 24 }}><StatusBadge live>CALLER · ON AIR</StatusBadge></div>
+      <div style={{ position: 'absolute', right: 32, top: 31, width: '27%', aspectRatio: '16 / 9', overflow: 'hidden',
+        borderRadius: 17, border: '2px solid #ffe4bf9c', background: C.plum, boxShadow: '0 10px 30px #21132970' }}>
+        <Img src={staticFile(guest)} style={{ width: '100%', height: '100%', objectFit: 'cover',
+          transform: `scale(${1.01 + 0.005 * Math.cos(t * 0.9)})` }} />
+      </div>
+      {caption && <div style={{
+        position: 'absolute', bottom: 0, left: 0, right: 0,
+        background: 'linear-gradient(transparent,#211329eb)', color: C.cream,
+        padding: '77px 38px 31px', font: `580 48px/1.15 ${sans}`, letterSpacing: '-0.03em',
+      }}>{caption}</div>}
+    </AbsoluteFill>
+  </StreamFrame>;
+}

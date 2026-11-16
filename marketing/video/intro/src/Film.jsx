@@ -4,6 +4,7 @@ import './fonts/fonts.css';
 import { buildTimeline, FPS } from './timeline.mjs';
 import script from '../data/script.json';
 import narration from './narration.json';
+import { Backstage } from './backstage.jsx';
 import { mix, snap } from './components.jsx';
 import { C, serif } from './theme.js';
 import { AMA, Brand, Exchange, Hook, Link, Questions, Together } from './scenes.jsx';
@@ -20,7 +21,8 @@ export function Film({ audience = false }) {
     [scene.stream, C.cream, Link, 'cut'],
     [scene.questions, '#f5e8f0', Questions, 'page'],
     [scene.walk, C.dark, IllustratedStage, 'walk'],
-    [scene.exchange, C.dark, Exchange, 'exchange'],
+    [scene.backstage, C.dark, Backstage, 'backstage'],
+    [scene.exchange, C.dark, Exchange, 'cut'],
     [scene.together, C.apricot, Together, 'cut'],
     [scene.brand, C.dark, Brand, 'brand'],
   ];
@@ -32,7 +34,7 @@ export function Film({ audience = false }) {
   const clips = {
     page: `inset(${mix(32, 0, progress)}% ${mix(7, 0, progress)}% ${mix(27, 0, progress)}% ${mix(53, 0, progress)}% round ${mix(26, 0, progress)}px)`,
     walk: `circle(${mix(0, 120, progress)}% at 65% 38%)`,
-    exchange: `circle(${mix(0, 118, progress)}% at 67% 23%)`,
+    backstage: `circle(${mix(0, 118, progress)}% at 67% 23%)`,
     brand: `circle(${mix(0, 115, progress)}% at 49% 49%)`,
   };
 
