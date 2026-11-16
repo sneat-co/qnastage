@@ -151,7 +151,6 @@ export class HostDashboardPageComponent implements OnDestroy {
   protected readonly $subActions = computed(() =>
     submissionsActions(this.$ctx()),
   );
-  protected readonly $hasDate = computed(() => !!this.$answer()?.header.start);
   protected readonly $show = computed(() => showActions(this.$ctx()));
   protected readonly $startText = computed(() => {
     const start = this.$answer()?.header.start;
