@@ -2,6 +2,7 @@ package facade4askstage
 
 import (
 	"context"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
@@ -26,8 +27,9 @@ import (
 // list's v and current (cleared, as End's count does), the controls'
 // submissions (closed) and the show's state (cancelled). After the commit
 // this instance drops its vote copy of the show. The code claim, the show's
-// sweepAt and every other field are not written (docs/slice8-plan.md,
-// section 3).
+// show's state (cancelled) and sweepAt (null: nothing more to look at, Sheet
+// 1d, C-5). The code claim and every other field are not written
+// (docs/slice8-plan.md, section 3).
 //
 // Only a free show is this route's: a show with a charge, a refund or a
 // level other than text is refused in any state, cancelled included
@@ -59,41 +61,9 @@ func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest)
 		case s.State != dbo4askstage.ShowStateScheduled:
 			return ErrInvalidState
 		}
-		c, cRec, err := getControls(ctx, tx, show)
-		if err != nil {
-			return err
-		}
-		o, oRec, err := getOpen(ctx, tx, show)
-		if err != nil {
-			return err
-		}
-		// The calendar's read and write, after every read of AskStage's.
-		if err := absentOK(f.showEntries.CancelShowEntry(ctx, tx, caller.UserID, show, CancelReasonCancelledBeforeLive)); err != nil {
-			return err
-		}
-		// Nothing stays on air: the list and the note clear current, as the
-		// count does after End (a question can be presented before the show
-		// goes live). The bump is a removal (removedAt = the new v): the
-		// owner's answer of 2026-11-15 ("A": a cancelled show's page lists no
-		// questions), so every page stops showing question text at once
-		// (Appendix P, P1) and asks again; the answers then hold none.
-		o.Current = nil
-		openUpdates, err := bump(ctx, tx, o, f.clock(), true,
-			set(dbo4askstage.StampCancelled, dbo4askstage.FieldState),
-			set(dbo4askstage.SubmissionsClosed, dbo4askstage.FieldSubmissions),
-			set(o.Current, dbo4askstage.FieldCurrent))
-		if err != nil {
-			return err
-		}
-		if err := write(ctx, tx, oRec.Key(), append(openUpdates, set(o.Current, dbo4askstage.FieldCurrent))...); err != nil {
-			return err
-		}
-		c.Submissions = dbo4askstage.SubmissionsClosed
-		if err := write(ctx, tx, cRec.Key(), set(c.Submissions, dbo4askstage.FieldSubmissions)); err != nil {
-			return err
-		}
-		s.State = dbo4askstage.ShowStateCancelled
-		return write(ctx, tx, dal4askstage.NewShowKey(show), set(s.State, dbo4askstage.FieldState))
+		return cancelScheduled(ctx, tx, show, s, f.clock, func() error {
+			return f.showEntries.CancelShowEntry(ctx, tx, caller.UserID, show, CancelReasonCancelledBeforeLive)
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -104,4 +74,51 @@ func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest)
 	f.votes.forget(show)
 	// A cancelled show has no date (slice 7's rule for a cancelled entry).
 	return plannedShow(show, s), nil
+}
+
+// cancelScheduled is the cancel's write, shared by CancelShow and the sweep's
+// no-start rule (Sheet 1d, B: "through the SAME write helper"). s is the
+// scheduled free show the caller read in tx. It reads the controls and the
+// list, then cancelEntry cancels the calendar entry (after every read of
+// AskStage's; a missing entry is no calendar write and the cancel goes
+// ahead), then writes: one bump with removal, current cleared on the list and
+// the note, the note cancelled with submissions closed, the controls'
+// submissions closed, and the show cancelled with sweepAt null. now is read
+// once, after the calendar call, inside the caller's attempt.
+func cancelScheduled(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo,
+	now func() time.Time, cancelEntry func() error) error {
+	c, cRec, err := getControls(ctx, tx, show)
+	if err != nil {
+		return err
+	}
+	o, oRec, err := getOpen(ctx, tx, show)
+	if err != nil {
+		return err
+	}
+	if err := absentOK(cancelEntry()); err != nil {
+		return err
+	}
+	// Nothing stays on air: the list and the note clear current, as the
+	// count does after End (a question can be presented before the show
+	// goes live). The bump is a removal (removedAt = the new v): the
+	// owner's answer of 2026-11-15 ("A": a cancelled show's page lists no
+	// questions), so every page stops showing question text at once
+	// (Appendix P, P1) and asks again; the answers then hold none.
+	o.Current = nil
+	openUpdates, err := bump(ctx, tx, o, now(), true,
+		set(dbo4askstage.StampCancelled, dbo4askstage.FieldState),
+		set(dbo4askstage.SubmissionsClosed, dbo4askstage.FieldSubmissions),
+		set(o.Current, dbo4askstage.FieldCurrent))
+	if err != nil {
+		return err
+	}
+	if err := write(ctx, tx, oRec.Key(), append(openUpdates, set(o.Current, dbo4askstage.FieldCurrent))...); err != nil {
+		return err
+	}
+	c.Submissions = dbo4askstage.SubmissionsClosed
+	if err := write(ctx, tx, cRec.Key(), set(c.Submissions, dbo4askstage.FieldSubmissions)); err != nil {
+		return err
+	}
+	s.State, s.SweepAt = dbo4askstage.ShowStateCancelled, nil
+	return write(ctx, tx, dal4askstage.NewShowKey(show), set(s.State, dbo4askstage.FieldState), set(nil, dbo4askstage.FieldSweepAt))
 }

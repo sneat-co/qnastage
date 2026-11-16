@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"path"
 	"sync"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
@@ -143,4 +144,15 @@ func (a *API) Shutdown(ctx context.Context) error {
 		return nil
 	}
 	return f.Shutdown(ctx)
+}
+
+// SweepShows runs the facade's sweep job (facade4askstage.Facade.SweepShows;
+// Sheet 1d, B) on the instance's facade, building it on first use, so the
+// job shares the vote copy and the count flights with the routes.
+func (a *API) SweepShows(ctx context.Context, now time.Time) (facade4askstage.SweepSummary, error) {
+	f, err := a.getFacade(ctx)
+	if err != nil {
+		return facade4askstage.SweepSummary{}, err
+	}
+	return f.SweepShows(ctx, now)
 }

@@ -6,7 +6,9 @@ package askstageext
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
+	"time"
 
 	"github.com/sneat-co/askstage/backend/api4askstage"
 	"github.com/sneat-co/askstage/backend/const4askstage"
@@ -66,6 +68,25 @@ func Extension(options ...Option) extension.Config {
 	api := api4askstage.New(facade.GetSneatDB, o)
 	current.Store(api)
 	return extension.NewExtension(const4askstage.ExtensionID, extension.RegisterRoutes(api.RegisterHttpRoutes))
+}
+
+// errNoExtension is SweepShows before Extension: nothing is wired to sweep.
+var errNoExtension = errors.New("askstage: the sweep ran before the extension was configured")
+
+// SweepShows is AskStage's background job (Sheet 1d, B: the no-start cancel,
+// the forgotten End and the count that finishes an End), in the shape of the
+// host's cron sweep, func(ctx, now) (summary, error), for the host to
+// register under one name (for example "askstage-shows") on its cron
+// dispatcher. It runs on the facade of the last Extension call. Its error is
+// only a failed query (or no database); a failing show is counted in the
+// summary and logged. Register it only after the index kind + sweepAt on the
+// collection group shows is deployed, or every tick fails.
+func SweepShows(ctx context.Context, now time.Time) (any, error) {
+	api := current.Load()
+	if api == nil {
+		return nil, errNoExtension
+	}
+	return api.SweepShows(ctx, now)
 }
 
 // Shutdown stops new counts and waits for the running ones, until ctx ends

@@ -159,6 +159,9 @@ type Facade struct {
 	// countFailed is Options.CountFailed.
 	countFailed func(show dal4askstage.ShowRef, err error)
 	calls       atomic.Uint64 // numbers calls, for a token a repeated request cannot share
+	// sweepQuery, when set, replaces the sweep's query (tests only: the
+	// in-memory adapter cannot continue a query ordered by a field).
+	sweepQuery func(ctx context.Context, now time.Time, after dal.Cursor) ([]record.Record, dal.Cursor, error)
 }
 
 // NewFacade constructs the AskStage facade over db.

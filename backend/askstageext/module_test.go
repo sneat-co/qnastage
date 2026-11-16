@@ -2,8 +2,14 @@ package askstageext
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/api4askstage"
+	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
@@ -62,4 +68,20 @@ func TestOptions(t *testing.T) {
 		t.Fatalf("options %+v", o)
 	}
 	Extension(WithParticipantRoles(ports{}))
+}
+
+// SweepShows, the host's cron sweep, runs on the last Extension's facade;
+// before Extension there is nothing to sweep.
+func TestSweepShows(t *testing.T) {
+	current.Store(nil)
+	if _, err := SweepShows(context.Background(), time.Now()); !errors.Is(err, errNoExtension) {
+		t.Fatalf("before Extension: %v", err)
+	}
+	api := api4askstage.New(func(context.Context) (dal.DB, error) { return sneatcoretesting.NewMemoryDB(), nil }, facade4askstage.Options{})
+	current.Store(api)
+	defer current.Store(nil)
+	sum, err := SweepShows(context.Background(), time.Now())
+	if err != nil || sum != (facade4askstage.SweepSummary{}) {
+		t.Fatalf("SweepShows = %+v, %v", sum, err)
+	}
 }
