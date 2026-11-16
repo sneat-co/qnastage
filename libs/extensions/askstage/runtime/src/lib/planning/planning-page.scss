@@ -114,3 +114,13 @@ ion-segment {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 }
+// A published row's actions sit under its text, so a phone keeps the title's width.
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  margin: 4px 0 0 -8px;
+}
+.date-panel {
+  border-bottom: 1px solid var(--ion-border-color, #d7d8da);
+}
