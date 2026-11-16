@@ -4,7 +4,7 @@
 // P0–P6) runs on it. It is a STUB for the board routes and the two write
 // endpoints that slice 2 wires; it stores nothing.
 //
-// ?demo=live (default) | empty | scheduled | presubs (scheduled, 4 subscribers)
+// ?demo=live (default) | empty | scheduled
 //       | planning | cancelled | paused | ended | notfound | hiding
 // &as=member: a signed-in viewer (no real sign-in; for the composer's screens)
 
@@ -17,12 +17,10 @@ import {
   type BoardEntry,
   type ListAnswer,
   type LiveAnswer,
-  ASKSTAGE_PRESHOW_SOURCE,
   type MyQuestion,
   type MyQuestionsAnswer,
   type MyQuestionStatus,
   type PageAnswer,
-  type SubscriptionAnswer,
   type ShowState,
   type Submissions,
 } from '@sneat/extension-askstage';
@@ -70,7 +68,7 @@ export class DemoAudienceSource implements AudienceSource {
       this.statusOf['q7'] = 'f';
       this.statusOf['q8'] = 'f';
     }
-    if (scenario === 'scheduled' || scenario === 'presubs') {
+    if (scenario === 'scheduled') {
       // Before the show: questions asked and approved in advance, none answered.
       this.state = 'scheduled';
       this.current = undefined;
@@ -143,7 +141,7 @@ export class DemoAudienceSource implements AudienceSource {
                     ).toISOString(),
                   }),
             },
-            // STUB fields (preshow-source.ts): agenda, host and speakers, subscribers.
+            // STUB fields (preshow-source.ts): agenda, host and speakers.
             preShow: {
               description:
                 'A live hour on cooking well for less.\n\n1. A week of dinners for under €40\n2. Pantry staples worth buying\n3. Your questions, by votes',
@@ -151,8 +149,6 @@ export class DemoAudienceSource implements AudienceSource {
                 { name: 'Demo host', role: 'host' },
                 { name: 'Guest speaker', role: 'speaker' },
               ],
-              subscribers: this.scenario === 'presubs' ? 4 : 128,
-              hideSubscriberCount: false,
               anonymousQuestions: false,
               preview: this.state === 'planning',
             },
@@ -195,26 +191,6 @@ export class DemoAudienceSource implements AudienceSource {
         }
         resolve({ id });
       }, 400),
-    );
-  }
-
-  private subscribed = false;
-
-  subscription(): Promise<SubscriptionAnswer> {
-    return new Promise((resolve) =>
-      setTimeout(() => resolve({ subscribed: this.subscribed }), 150),
-    );
-  }
-
-  subscribe(): Promise<SubscriptionAnswer> {
-    return new Promise((resolve) =>
-      setTimeout(() => resolve({ subscribed: (this.subscribed = true) }), 300),
-    );
-  }
-
-  unsubscribe(): Promise<SubscriptionAnswer> {
-    return new Promise((resolve) =>
-      setTimeout(() => resolve({ subscribed: (this.subscribed = false) }), 300),
     );
   }
 
@@ -263,7 +239,6 @@ export function provideDemoAudienceSourceIfAsked(
       provide: ASKSTAGE_AUDIENCE_SOURCE,
       useValue: source,
     },
-    { provide: ASKSTAGE_PRESHOW_SOURCE, useValue: source },
   ];
   if (new URLSearchParams(location.search).get('as') === 'member') {
     providers.push({
