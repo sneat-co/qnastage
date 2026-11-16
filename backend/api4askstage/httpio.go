@@ -115,10 +115,9 @@ func fieldNames(t reflect.Type) map[string]reflect.Type {
 }
 
 // oneObject checks that b is exactly one JSON object whose keys are each one
-// of fields, byte for byte, none twice, and nothing after it. A member whose
-// field is a struct (create_show's channel and settings) is checked the same
-// way, unless it is null; any other member's value is skipped whole, and the
-// decoder refuses a nested value for a field that takes none.
+// of fields, byte for byte, none twice, and nothing after it. Nested structs
+// and struct elements of arrays and slices receive the same checks. The body
+// decoder validates the types of the remaining values.
 func oneObject(b []byte, fields map[string]reflect.Type) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	tok, err := dec.Token()
@@ -146,13 +145,8 @@ func oneObject(b []byte, fields map[string]reflect.Type) error {
 		if err := dec.Decode(&value); err != nil {
 			return err
 		}
-		if ft.Kind() == reflect.Pointer {
-			ft = ft.Elem()
-		}
-		if ft.Kind() == reflect.Struct && string(value) != "null" {
-			if err := oneObject(value, fieldNames(ft)); err != nil {
-				return fmt.Errorf("%s: %w", key, err)
-			}
+		if err := checkObjectValue(value, ft); err != nil {
+			return fmt.Errorf("%s: %w", key, err)
 		}
 	}
 	if _, err := dec.Token(); err != nil {
@@ -165,6 +159,39 @@ func oneObject(b []byte, fields map[string]reflect.Type) error {
 		return err
 	}
 	return nil
+}
+
+func checkObjectValue(value json.RawMessage, fieldType reflect.Type) error {
+	if fieldType.Kind() == reflect.Pointer {
+		fieldType = fieldType.Elem()
+	}
+	switch fieldType.Kind() {
+	case reflect.Struct:
+		if string(value) != "null" && isJSONObject(fieldType) {
+			return oneObject(value, fieldNames(fieldType))
+		}
+	case reflect.Array, reflect.Slice:
+		elementType := fieldType.Elem()
+		if !isJSONObject(elementType) {
+			return nil
+		}
+		var elements []json.RawMessage
+		if err := json.Unmarshal(value, &elements); err != nil {
+			return err
+		}
+		fields := fieldNames(elementType)
+		for index, element := range elements {
+			if err := oneObject(element, fields); err != nil {
+				return fmt.Errorf("element %d: %w", index, err)
+			}
+		}
+	}
+	return nil
+}
+
+func isJSONObject(t reflect.Type) bool {
+	// Types with custom JSON decoding can use a scalar, such as time.Time.
+	return t.Kind() == reflect.Struct && !reflect.PointerTo(t).Implements(reflect.TypeFor[json.Unmarshaler]())
 }
 
 // signedInOptions has VerifyRequest check the origin and the token only; the

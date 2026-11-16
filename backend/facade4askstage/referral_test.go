@@ -28,6 +28,7 @@ type fakeReferrals struct {
 	show              dal4askstage.ShowRef
 	prepareErr        error
 	writeErr          error
+	stagedWrite       record.Record
 }
 
 func (r *fakeReferrals) PrepareFirstShowReferral(ctx context.Context, tx dal.ReadSession, userID string, codes ReferralCodes, _ time.Time) (ReferralWriter, error) {
@@ -37,8 +38,13 @@ func (r *fakeReferrals) PrepareFirstShowReferral(ctx context.Context, tx dal.Rea
 	if r.prepareErr != nil {
 		return nil, r.prepareErr
 	}
-	return func(context.Context, dal.ReadwriteTransaction) error {
+	return func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		r.written++
+		if r.stagedWrite != nil {
+			if err := tx.Insert(ctx, r.stagedWrite); err != nil {
+				return err
+			}
+		}
 		return r.writeErr
 	}, nil
 }
@@ -74,14 +80,33 @@ func TestCreateShow_FirstShowReachesTheReferralPort(t *testing.T) {
 	}
 }
 
-func TestCreateShow_ReferralPortFailuresFailTheCreate(t *testing.T) {
+func TestCreateShow_RetriesWithoutReferralOnPortFailure(t *testing.T) {
+	type stagedData struct{ State string }
+	staged := record.NewRecordWithData(
+		record.NewKeyWithID("referral_test", "partial"),
+		&stagedData{State: "uncommitted"},
+	)
 	for name, port := range map[string]*fakeReferrals{
 		"prepare": {show: testShow, prepareErr: errors.New("read failed")},
-		"write":   {show: testShow, writeErr: errors.New("write failed")},
+		"write":   {show: testShow, writeErr: errors.New("write failed"), stagedWrite: staged},
 	} {
 		f := referralEnv(t, port)
-		if _, created, err := f.CreateShow(context.Background(), organiser, createReq(testRequestID)); err == nil || created {
-			t.Errorf("%s: want an error, got created=%v err=%v", name, created, err)
+		req := createReq(testRequestID)
+		show, created, err := f.CreateShow(context.Background(), organiser, req)
+		if err != nil || !created || show == nil || port.prepared != 1 {
+			t.Fatalf("%s: expected one referral attempt and a saved show, got created=%v err=%v calls=%d", name, created, err, port.prepared)
+		}
+		if again, created, err := f.CreateShow(context.Background(), organiser, req); err != nil || created || again == nil || again.ID != show.ID {
+			t.Fatalf("%s: repeat did not return the initial show: created=%v err=%v", name, created, err)
+		}
+		if port.prepared != 1 {
+			t.Fatalf("%s: repeat reached the referral port: %+v", name, port)
+		}
+		err = f.db.RunReadonlyTransaction(context.Background(), func(ctx context.Context, tx dal.ReadTransaction) error {
+			return tx.Get(ctx, record.NewRecordWithData(staged.Key(), new(stagedData)))
+		})
+		if !record.IsNotFound(err) {
+			t.Fatalf("%s: a staging write survived the aborted transaction: %v", name, err)
 		}
 	}
 }

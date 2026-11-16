@@ -70,8 +70,13 @@ type ReferralWriter = func(ctx context.Context, tx dal.ReadwriteTransaction) err
 // Referrals fixes a creator's referrer at their first new show. The host
 // implements it over Invitus (sneat-go wiring). It is called for every new
 // show, before any write: it may read, must not write, and returns the writer
-// to run after the show is written, or nil. It fixes only once per account
-// (later shows read one record and write nothing).
+// to run after the show is written, or nil. An error from either step aborts
+// that transaction, then AskStage retries without this port.
+//
+// Before wiring this port, the host must verify first-ever show eligibility
+// using durable product history in the same transaction. An account whose
+// first show succeeded without referral work remains ineligible on later
+// shows even if no attribution record was written.
 type Referrals interface {
 	PrepareFirstShowReferral(ctx context.Context, tx dal.ReadSession, userID string, codes ReferralCodes, now time.Time) (ReferralWriter, error)
 }

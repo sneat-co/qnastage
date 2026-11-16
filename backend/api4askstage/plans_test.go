@@ -429,8 +429,8 @@ func TestCreateShow_ARepeatWithinTheSecondIsNotLimited(t *testing.T) {
 	}
 }
 
-// create_show takes the browser's referral codes; a code carrying any other
-// key (a PIN, say) or a malformed one is a bad request.
+// CreateShow accepts valid referral codes and rejects ambiguous or malformed
+// code entries before calling the facade.
 func TestCreateShow_ReferralCodesInTheBody(t *testing.T) {
 	e := newEnv(t)
 	code := "mi_" + strings.Repeat("a", 32)
@@ -441,6 +441,8 @@ func TestCreateShow_ReferralCodesInTheBody(t *testing.T) {
 	for _, body := range []string{
 		strings.Replace(createBody("rq-referral-bad-001"), `}}`, `},"referralCodes":[{"code":"`+code+`","pin":"4821","at":"2026-11-18T09:00:00Z"}]}`, 1),
 		strings.Replace(createBody("rq-referral-bad-002"), `}}`, `},"referralCodes":[{"code":"mi_short","at":"2026-11-18T09:00:00Z"}]}`, 1),
+		strings.Replace(createBody("rq-referral-bad-003"), `}}`, `},"referralCodes":[{"code":"`+code+`","source":"x","source":"y","at":"2026-11-18T09:00:00Z"}]}`, 1),
+		strings.Replace(createBody("rq-referral-bad-004"), `}}`, `},"referralCodes":{"code":"`+code+`"}}`, 1),
 	} {
 		if w := e.do(http.MethodPost, PathCreateShow, uidOwner, body); w.Code != http.StatusBadRequest {
 			t.Fatalf("%s: %d %s", body, w.Code, w.Body)
