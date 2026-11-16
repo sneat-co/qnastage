@@ -229,20 +229,10 @@ export class FakePlanningApi implements PlanningApi {
     return this.run('delete', async () => undefined);
   }
 
-  readonly listLanguages: (string | undefined)[] = [];
-
-  planningShows(
-    spaceID: string,
-    language?: string,
-  ): Promise<readonly PlannedShow[]> {
+  planningShows(spaceID: string): Promise<readonly PlannedShow[]> {
     this.listCalls.push(spaceID);
-    this.listLanguages.push(language);
     return this.run('list', async () =>
-      this.shows.filter(
-        (s) =>
-          s.spaceID === spaceID &&
-          (!language || s.languages.includes(language)),
-      ),
+      this.shows.filter((s) => s.spaceID === spaceID),
     );
   }
 

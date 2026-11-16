@@ -253,20 +253,7 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
     expect(show.languages.length).toBeGreaterThan(0);
   });
 
-  it('GET askstage/planning_shows?language=: sends the code and answers the matching shows (planning_shows_language.json)', async () => {
-    const { api, calls } = setup(golden('planning_shows_language'));
-    const shows = await api.planningShows('spacezulu7q', 'de');
-    expect(calls[0].params).toEqual({ spaceID: 'spacezulu7q', language: 'de' });
-    expect(shows.length).toBeGreaterThan(0);
-    for (const s of shows) expect(s.languages).toContain('de');
-  });
-
-  it('GET askstage/planning_shows?language= with no match answers an empty list (planning_shows_language_none.json)', async () => {
-    const { api } = setup(golden('planning_shows_language_none'));
-    expect(await api.planningShows('spacezulu7q', 'ja')).toEqual([]);
-  });
-
-  it('GET askstage/planning_shows without a language sends no language parameter', async () => {
+  it('GET askstage/planning_shows sends the space only (the browser filters by language)', async () => {
     const { api, calls } = setup(golden('planning_shows'));
     await api.planningShows('spacezulu7q');
     expect(calls[0].params).toEqual({ spaceID: 'spacezulu7q' });

@@ -79,10 +79,10 @@ describe('ShowLanguagesPickerComponent', () => {
     expect(has(f, 'remove-language')).toBe(false);
   });
 
-  it('stops offering more at five', async () => {
-    const f = setup(['de', 'fr', 'it', 'es', 'pt']);
+  it('stops offering more at three', async () => {
+    const f = setup(['de', 'fr', 'it']);
     await settle(f);
     expect(has(f, 'add-language')).toBe(false);
-    expect(el(f, 'languages-full').textContent).toContain('up to 5');
+    expect(el(f, 'languages-full').textContent).toContain('up to 3');
   });
 });

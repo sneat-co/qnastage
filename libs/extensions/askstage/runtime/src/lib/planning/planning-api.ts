@@ -143,11 +143,8 @@ export interface PlanningApi {
   editShow(body: EditShowBody): Promise<PlannedShow>;
   /** Success also when the plan is already gone. */
   deleteShow(body: ShowRefBody): Promise<void>;
-  /** The Space's plans, newest first; with `language`, only shows that have it. */
-  planningShows(
-    spaceID: string,
-    language?: string,
-  ): Promise<readonly PlannedShow[]>;
+  /** The Space's plans, newest first (unfiltered: the browser filters by language). */
+  planningShows(spaceID: string): Promise<readonly PlannedShow[]>;
   /** The planned page's data; 404 `show_not_found` to everyone but the Space's owner and admins. */
   showByCode(code: string): Promise<PlannedShow>;
   /**
@@ -242,16 +239,11 @@ export class SneatPlanningApi implements PlanningApi {
     return a.show;
   }
 
-  async planningShows(
-    spaceID: string,
-    language?: string,
-  ): Promise<readonly PlannedShow[]> {
+  async planningShows(spaceID: string): Promise<readonly PlannedShow[]> {
     const a = await firstValueFrom(
       this.api.get<ShowsAnswer>(
         'askstage/planning_shows',
-        new HttpParams({
-          fromObject: { spaceID, ...(language ? { language } : {}) },
-        }),
+        new HttpParams({ fromObject: { spaceID } }),
       ),
     );
     return a.shows ?? [];

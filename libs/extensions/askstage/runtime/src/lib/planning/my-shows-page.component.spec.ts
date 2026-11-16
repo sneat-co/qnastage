@@ -549,7 +549,7 @@ describe('MyShowsPageComponent: languages', () => {
     expect(rows[3].querySelector('[data-test="row-languages"]')).toBeNull();
   });
 
-  it('offers the languages the shows have, plus All, and calls planning_shows with the chosen one', async () => {
+  it('offers the languages the shows have, plus All, and filters the list in the browser, with no new request', async () => {
     api.shows = mixed();
     const { fixture } = setup();
     await settle(fixture);
@@ -562,7 +562,7 @@ describe('MyShowsPageComponent: languages', () => {
 
     choose(fixture, 'language-filter', 'de');
     await settle(fixture);
-    expect(api.listLanguages).toEqual([undefined, 'de']);
+    expect(api.listCalls).toHaveLength(1);
     expect(rowTitles(fixture)).toEqual(['A', 'B']);
     // The count and the choices stay those of the whole list.
     expect(el(fixture, 'count').textContent?.trim()).toBe(
@@ -578,7 +578,7 @@ describe('MyShowsPageComponent: languages', () => {
 
     choose(fixture, 'language-filter', '');
     await settle(fixture);
-    expect(api.listLanguages).toEqual([undefined, 'de', 'fr']); // All needs no call
+    expect(api.listCalls).toHaveLength(1); // the filter never asks again
     expect(rowTitles(fixture)).toEqual(['A', 'B', 'C', 'D']);
   });
 

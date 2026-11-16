@@ -464,8 +464,17 @@ export class MyShowsPageComponent {
     const language = code || '';
     if (language === this.$language()) return;
     this.$language.set(language);
-    const spaceID = this.$spaceID();
-    if (spaceID) this.load(spaceID, false);
+    // The list is filtered here, in the browser: no request.
+    if (this.$state().kind === 'ready')
+      this.$state.set({ kind: 'ready', shows: this.filtered() });
+  }
+
+  /** Every show of the Space, or the ones that have the chosen language. */
+  private filtered(): readonly PlannedShow[] {
+    const language = this.$language();
+    return language
+      ? this.$all().filter((s) => s.languages.includes(language))
+      : this.$all();
   }
 
   /**
@@ -544,11 +553,8 @@ export class MyShowsPageComponent {
         this.$language.set('');
         this.$all.set(await this.api.planningShows(spaceID));
       }
-      const language = this.$language();
-      const shows = language
-        ? await this.api.planningShows(spaceID, language)
-        : this.$all();
-      if (gen === this.generation) this.$state.set({ kind: 'ready', shows });
+      if (gen === this.generation)
+        this.$state.set({ kind: 'ready', shows: this.filtered() });
     } catch (err) {
       if (gen === this.generation)
         this.$state.set({

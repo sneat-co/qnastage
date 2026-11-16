@@ -47,7 +47,7 @@ describe('show languages: the backend contract', () => {
         ...base,
         languages: ['en', 'de', 'fr', 'es', 'it', 'pt'],
       }),
-    ).toEqual(['Choose at most 5 languages.']);
+    ).toEqual(['Choose at most 3 languages.']);
     expect(planProblems(base)).toEqual([]);
   });
 });

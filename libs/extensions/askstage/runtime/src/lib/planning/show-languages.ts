@@ -6,7 +6,7 @@
 // People never see codes: names come from Intl.DisplayNames in the viewer's
 // own locale.
 
-export const MAX_SHOW_LANGUAGES = 5;
+export const MAX_SHOW_LANGUAGES = 3;
 
 /** The backend's fixed allow-list of ISO 639-1 codes. */
 export const SHOW_LANGUAGE_CODES: readonly string[] = `
