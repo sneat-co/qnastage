@@ -63,10 +63,10 @@ func TestExtension(t *testing.T) {
 func TestOptions(t *testing.T) {
 	var o facade4askstage.Options
 	failed := func(dal4askstage.ShowRef, error) {}
-	for _, option := range []Option{WithParticipantRoles(ports{}), WithSpaceRoles(ports{}), WithHappenings(ports{}), WithShowEntries(entries{}), WithCountFailed(failed)} {
+	for _, option := range []Option{WithParticipantRoles(ports{}), WithSpaceRoles(ports{}), WithHappenings(ports{}), WithShowEntries(entries{}), WithCountFailed(failed), WithReferrals(referrals{})} {
 		option(&o)
 	}
-	if o.Roles == nil || o.SpaceRoles == nil || o.Happenings == nil || o.ShowEntries == nil || o.CountFailed == nil {
+	if o.Roles == nil || o.SpaceRoles == nil || o.Happenings == nil || o.ShowEntries == nil || o.CountFailed == nil || o.Referrals == nil {
 		t.Fatalf("options %+v", o)
 	}
 	Extension(WithParticipantRoles(ports{}))
@@ -97,4 +97,11 @@ func TestSweepShows(t *testing.T) {
 	if sum, err := SweepShows(ctx, due); err != nil || sum != (facade4askstage.SweepSummary{Cleared: 1}) {
 		t.Fatalf("at due = %+v, %v", sum, err)
 	}
+}
+
+// referrals is a Referrals port that fixes nothing.
+type referrals struct{}
+
+func (referrals) PrepareFirstShowReferral(context.Context, dal.ReadSession, string, facade4askstage.ReferralCodes, time.Time) (facade4askstage.ReferralWriter, error) {
+	return nil, nil
 }

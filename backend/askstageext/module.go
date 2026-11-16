@@ -55,6 +55,13 @@ func WithCountFailed(fn func(show dal4askstage.ShowRef, err error)) Option {
 	return func(o *facade4askstage.Options) { o.CountFailed = fn }
 }
 
+// WithReferrals sets the referral port (facade4askstage.Referrals): the
+// creator's first new show fixes their referrer. Without it create_show reads
+// and writes nothing for referrals.
+func WithReferrals(r facade4askstage.Referrals) Option {
+	return func(o *facade4askstage.Options) { o.Referrals = r }
+}
+
 // current is the API of the last Extension call, for Shutdown.
 var current atomic.Pointer[api4askstage.API]
 
