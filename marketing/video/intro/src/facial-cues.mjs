@@ -69,11 +69,17 @@ export function conversationFace(t, timing) {
   }
 
   return {
-    caller,
+    caller: {
+      ...caller,
+      lean: line ? pulse(speech, -0.2, 0.38, 2.12) : 0,
+      tilt: line ? pulse(speech, 0.02, 0.82, 2.15) : 0,
+      brow: line ? pulse(speech, 0.04, 0.24, 0.56) : 0,
+    },
     listener: {
       blink: pulse(reaction, 0.38, 0.46, 0.56),
       nod: pulse(reaction, 1.18, 1.63, 2.36),
       breath: 0.5 - 0.5 * Math.cos(Math.max(0, elapsed) * 2.3),
+      smile: line ? smooth((reaction - 1.44) / 0.44) : 0,
     },
   };
 }

@@ -99,7 +99,7 @@ before the card travels to the guest’s hand. In the private backstage,
   edit of the existing hero illustration. It removes the baked flying card,
   its trail, and the one card to be animated. The remotion SVG uses a single
   cubic Bézier for both the glowing stroke and the animated card position,
-  with separate local warps for gesture movement. The source hero used by the
+  with independent local arm waves and quieter head movement. The source hero used by the
   opening and AMA scenes stays original.
 - The animated artwork was created with OpenAI ImageGen on 2026-11-16
   using the existing `backstage.webp` as the visual reference. The clean
@@ -118,8 +118,10 @@ before the card travels to the guest’s hand. In the private backstage,
   Backstage checks, co-host briefing and going live are illustrative scenes.
   The on-air animation uses fixed-boundary meshes to move pixels from those
   same caller and guest portraits. The caller lip rig uses recorded word
-  timings and hand-staged in-word shapes. The guest blinks and nods;
-  the original audio, framing and film duration are preserved.
+  timings and hand-staged in-word shapes. The caller leans in and the
+  guest blinks, nods and smiles as the question ends. The larger guest inset
+  and leftward caller framing preserve both faces. The original audio and
+  film duration are preserved.
 - Inter, Instrument Serif, and IBM Plex Mono are vendored Latin WOFF2 files
   from Fontsource 5.3.0 distributions with their license files in
   `src/fonts`.

@@ -6,13 +6,13 @@ const stamp = (seconds) => `${Math.floor(seconds / 60).toString().padStart(2, '0
 const details = {
   hook: ['Your audience has more to say.', 'Painted crowd pushes in. A gold question card sweeps close past the lens.'],
   stage: ['Live AMA · Ask Me Anything.', 'The card sweep reveals the AMA title over the same painted stage.'],
-  link: ['Keep streaming. · Live · Your channel · Share one link. · Invite your audience · askstage.tv/your-show', 'The illustrated stage shrinks to the creator’s live stream frame. A gold card lifts from a viewer’s hand, follows one glowing route to the stage and arrives in the guest’s hand. The Share control opens a rightward flyout with the link to the AskStage audience question page.'],
+  link: ['Keep streaming. · Live · Your channel · Share one link. · Invite your audience · askstage.tv/your-show', 'The illustrated stage shrinks to the creator’s live stream frame. Hands and held cards wave independently while a gold card lifts from a viewer’s hand and follows one glowing route into the guest’s hand. The Share control opens a rightward flyout with the link to the AskStage audience question page.'],
   vote: ['Ask. Upvote. · Video question · Typed question', 'The question page expands into the audience queue. The narrator describes video, text and optional live invitations; the gold question climbs when votes accumulate.'],
   choose: ['You pick what’s next. · Selected by host', 'The host selects the ranked question. An iris near the card reveals the painted path, and the illustrated gold token settles in the woman’s raised hand.'],
   request: ['Ask to join the conversation. · You’re in control.', 'The woman follows the lit stones with the question in her raised hand. A brief closing step brings both feet onto the same stone. The velvet barrier blocks the next stone behind her, toward the stage.'],
   approve: ['Approve their question. · Host approves call-in · Caller agrees & joins · Off air · 01 Up next · 02 and 03 Waiting · Caller checks · Co-host briefing · Host brings on air', 'On approval the gate makes a full quarter turn around its fixed right post and parks alongside the steps. The card lifts from her hand, arcs to the guest, and settles in their open hand. The caller agrees and joins the private backstage. The illustrated queue shows the selected caller first, checking the mic and camera, with a co-host briefing her. A deliberate host cue expands her tile onto the live stage.'],
   exchange: ['One question. A real exchange. · What would you do differently?', 'The selected caller fills the live picture; the guest appears in an upper-right inset. Her submitted question is displayed inside the live picture.'],
-  audience: ['One question. A real exchange. · What would you do differently?', 'The selected caller fills the live picture; the guest appears in an upper-right inset. The woman asks her submitted question after the on-air badge appears. Her mouth follows the recorded speech, and the guest blinks and nods softly.'],
+  audience: ['One question. A real exchange. · What would you do differently?', 'The selected caller fills the live picture; the guest appears in an upper-right inset. The woman asks her submitted question after the on-air badge appears. She leans in as her mouth follows the recorded speech. The guest blinks, nods, and gives a warm smile as the question ends.'],
   together: ['Your channel. Your audience. A show together.', 'The live frame compresses. Three lines of type land on the narrator’s words.'],
   brand: ['AskStage.tv · A show together.', 'The AskStage mark and wordmark resolve over plum. The card and music tail hold before the cut.'],
 };
@@ -46,9 +46,9 @@ function faceNotes() {
   const cues = questionVisemes(caller).map(({ at: time, shape }) => `${at(time)} ${shape}`).join(' · ');
   return [
     '## On-air facial motion', '',
-    `The caller settles into a soft resting mouth as her tile expands. Mouth movement follows the audible portion of her existing recording, ${at(questionSpeech.start)}–${at(questionSpeech.end)}. Word-relative mouth cues are manually staged within that window.`, '',
+    `The caller settles into a soft resting mouth as her tile expands. Mouth movement follows the audible portion of her existing recording, ${at(questionSpeech.start)}–${at(questionSpeech.end)}. Word-relative mouth cues are manually staged within that window. The slight head lean, tilt and brow lift ease into neutral after the question.`, '',
     `**Caller mouth cues** · ${cues}.`, '',
-    `**Guest reactions** · Blink ${at(0.38)}–${at(0.56)}. Attentive nod from ${at(1.18)} with the return starting at ${at(1.63)}. The original painted background stays still.`, '',
+    `**Guest reactions** · Blink ${at(0.38)}–${at(0.56)}. Attentive nod from ${at(1.18)} with the return starting at ${at(1.63)}. Her smile and small head lift start at ${at(1.44)}, then hold as the picture fades. The painted room stays still while the portraits move.`, '',
   ];
 }
 

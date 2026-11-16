@@ -19,11 +19,51 @@ function pointOnRoute(p) {
   }), { x: 0, y: 0 });
 }
 
-function CrowdWave({ id, t, xs, ys, delay }) {
-  const phase = (t + delay) * 2.3;
-  return <ImageMesh imageId={id} xs={xs} ys={ys} move={(x, y, row, column) => {
-    const lift = Math.sin(row * Math.PI / (ys.length - 1)) * Math.sin(column * Math.PI / (xs.length - 1));
-    return { x: x + lift * Math.sin(phase) * 9, y: y + lift * Math.cos(phase * 0.85) * 3.2 };
+const arms = [
+  { pivot: [13, 388], degrees: 10, speed: 1.02, phase: 0.08,
+    xs: [0, 19, 43, 68, 92, 117, 144], ys: [130, 169, 205, 239, 276, 323, 377, 451] },
+  { pivot: [116, 495], degrees: 9, speed: 0.79, phase: 0.31,
+    xs: [91, 117, 145, 177, 212, 250, 284, 322], ys: [218, 254, 285, 321, 351, 388, 435, 484, 551] },
+  { pivot: [471, 629], degrees: 10, speed: 0.91, phase: 0.72,
+    xs: [302, 331, 362, 394, 429, 466, 504, 538, 569], ys: [317, 353, 385, 425, 465, 508, 554, 613, 689] },
+  { pivot: [986, 615], degrees: 9, speed: 0.67, phase: 0.48,
+    xs: [898, 927, 963, 1001, 1038, 1072, 1108, 1142], ys: [223, 259, 294, 333, 374, 417, 470, 521, 582, 656] },
+  { pivot: [1191, 420], degrees: 6.5, speed: 1.12, phase: 0.87,
+    xs: [1105, 1130, 1156, 1177, 1191, 1200], ys: [210, 242, 277, 312, 345, 385, 451] },
+];
+
+const heads = [
+  { xs: [19, 50, 84, 124, 165, 213], ys: [484, 516, 554, 597, 642, 685, 737, 793], speed: 0.56, phase: 0.22 },
+  { xs: [558, 598, 638, 677, 721, 767], ys: [331, 376, 414, 459, 505, 539, 581], speed: 0.74, phase: 0.57 },
+  { xs: [836, 867, 896, 927, 954, 987], ys: [375, 413, 454, 490, 528, 564, 618], speed: 0.63, phase: 0.10 },
+];
+
+function envelope(position, edges, margin) {
+  const blend = Math.min(1, (position - edges[0]) / margin, (edges.at(-1) - position) / margin);
+  return blend * blend * (3 - 2 * blend);
+}
+
+function CrowdWave({ id, t, arm }) {
+  const { pivot: [px, py], degrees, speed, phase, xs, ys } = arm;
+  const angle = Math.sin((t * speed + phase) * 2 * Math.PI) * degrees * Math.PI / 180;
+  return <ImageMesh imageId={id} xs={xs} ys={ys} move={(x, y) => {
+    const bounds = envelope(x, xs, 29) * envelope(y, ys, 37);
+    const spread = angle * bounds;
+    const dx = x - px;
+    const dy = y - py;
+    const offsetX = dx * (Math.cos(spread) - 1) - dy * Math.sin(spread);
+    const offsetY = dx * Math.sin(spread) + dy * (Math.cos(spread) - 1);
+    const pinch = (offset, value, stops) => Math.max((stops[0] - value) * 0.83, Math.min((stops.at(-1) - value) * 0.83, offset));
+    return { x: x + pinch(offsetX, x, xs), y: y + pinch(offsetY, y, ys) };
+  }} />;
+}
+
+function CrowdReaction({ id, t, actor }) {
+  const { xs, ys, speed, phase } = actor;
+  const angle = (t * speed + phase) * 2 * Math.PI;
+  return <ImageMesh imageId={id} xs={xs} ys={ys} move={(x, y) => {
+    const weight = envelope(x, xs, 31) * envelope(y, ys, 33);
+    return { x: x + 6.2 * Math.sin(angle) * weight, y: y + 4.2 * Math.cos(angle + 0.3) * weight };
   }} />;
 }
 
@@ -51,9 +91,8 @@ export function LiveCrowd({ t, timing, opacity }) {
   }}>
     <defs><filter id={glow}><feGaussianBlur stdDeviation="5" /></filter></defs>
     <image href={staticFile('art/stream-crowd-clean.png')} id={imageId} width="1200" height="800" />
-    <CrowdWave id={imageId} t={t} delay={0.08} xs={[0, 30, 64, 97, 132]} ys={[146, 199, 247, 306, 404]} />
-    <CrowdWave id={imageId} t={t} delay={0.48} xs={[946, 979, 1030, 1083, 1134]} ys={[270, 327, 390, 456, 609]} />
-    <CrowdWave id={imageId} t={t} delay={0.93} xs={[1118, 1143, 1172, 1191, 1200]} ys={[232, 275, 313, 355, 411]} />
+    {heads.map((actor) => <CrowdReaction key={actor.phase} id={imageId} t={t - timing.scene.stream} actor={actor} />)}
+    {arms.map((arm) => <CrowdWave key={arm.phase} id={imageId} t={t - timing.scene.stream} arm={arm} />)}
     <g opacity={routeAlpha}>
       <path d={path} pathLength="1" fill="none" stroke="#ffca78" strokeWidth="11" opacity=".63" filter={`url(#${glow})`} />
       <path d={path} pathLength="1" fill="none" stroke="#ffdf9d" strokeWidth="2.6" opacity=".66" />

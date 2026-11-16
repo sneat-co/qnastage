@@ -157,10 +157,13 @@ export function CallerPortrait({ t, progress = 0, asset = 'art/on-air-caller.png
   const width = `${mix(100, 107, progress)}%`;
   const left = `${mix(0, -7, progress)}%`;
   const top = `${mix(49, 27, progress)}%`;
-  if (mouth && asset === 'art/on-air-caller.png') return <PaintedPortrait asset={asset} mouth={mouth} style={{
-    display: 'block', position: 'absolute', width, height: 'auto', left, top,
-    transform: `translateY(-${top}) scale(${1 + 0.013 * progress})`,
-  }} />;
+  if (mouth && asset === 'art/on-air-caller.png') {
+    const framing = `${mix(49, 10, progress)}%`;
+    return <PaintedPortrait asset={asset} mouth={mouth} layoutProgress={progress} style={{
+      display: 'block', position: 'absolute', width, height: 'auto', left, top: framing,
+      transform: `translateY(-${framing}) scale(${1 + 0.013 * progress})`,
+    }} />;
+  }
   const drift = Math.sin(t * 0.85) * 2 * progress;
   return <Img src={staticFile(asset)} style={{
     position: 'absolute', width, height: '100%', left,
@@ -177,7 +180,7 @@ export function OnAirConversation({
     <CallerPortrait t={t} progress={cropProgress} asset={caller} mouth={face?.caller} />
     <AbsoluteFill style={{ opacity: chrome }}>
       <div style={{ position: 'absolute', top: 23, left: 24 }}><StatusBadge live>CALLER · ON AIR</StatusBadge></div>
-      <div style={{ position: 'absolute', right: 32, top: 31, width: '27%', aspectRatio: '16 / 9', overflow: 'hidden',
+      <div style={{ position: 'absolute', right: 32, top: 31, width: '36.8%', aspectRatio: '16 / 9', overflow: 'hidden',
         borderRadius: 17, border: '2px solid #ffe4bf9c', background: C.plum, boxShadow: '0 10px 30px #21132970' }}>
         {face?.listener && guest === 'art/on-air-guest.png'
           ? <PaintedPortrait asset={guest} listener={face.listener} style={{ width: '100%', height: '100%', display: 'block' }} />
