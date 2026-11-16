@@ -2,7 +2,7 @@
 id: trolls-screening-moderation
 theme: Trolls, caller screening and moderation load
 severity: 4
-frequency: 5
+frequency: 6
 platforms:
 - Reddit
 - X / StreamYard
@@ -10,7 +10,7 @@ platforms:
 - X / Twitch
 - X / YouTube
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-16'
 posts:
 - url: https://x.com/NYJets_Media/status/2114747882360152380
   author: '@NYJets_Media (host)'
@@ -42,13 +42,19 @@ posts:
   platform: X / TikTok LIVE
   severity: 2
   gist: Hates TikTok guest requests from strangers vibrating her phone; unfollowed the host.
+- url: https://www.reddit.com/r/Twitch/comments/1r48795/how_do_you_all_handle_live_audience_interaction/
+  author: u/FerretBomb, u/sadgirlttv, u/JrodOhio1 (r/Twitch)
+  date: '2026-02-14'
+  platform: Reddit
+  severity: 4
+  gist: Asked about taking live viewer calls, streamers said "Hard no. You'll get trolls saying stuff that will get you banned"; "There's no dump button ... The streamer is responsible for ALL content"; callers "yell a bunch of slurs to get the streamer banned". One commenter said a paid "payphone"/voicemail tool kept trolls away.
 ---
 
 # Trolls, caller screening and moderation load
 
 Hosts get trolled on call-in shows, lack a way to vet callers behind a public link, and mis-moderate under pressure.
 
-**Posts found:** 5 · **Theme severity:** 4/5
+**Posts found:** 6 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -57,3 +63,4 @@ Hosts get trolled on call-in shows, lack a way to vet callers behind a public li
 | 2026-07-22 | X / Twitch | @NRActual (streamer) | 3 | Streamer life: "Accidentally ban/timeout the wrong person because sometimes chat moves too fast." | [post](https://x.com/NRActual/status/2079949554313511231) |
 | ~2025-11 ("1y ago") | Reddit | r/NewTubers poster (username not shown in fetch) | 3 | Planning a live call-in YouTube show; wants voicemail-style screening for language, worried about channel takedown, no budget. | [post](https://www.reddit.com/r/NewTubers/comments/1n58074/live_call_in_youtube_show/) |
 | 2026-10-26 | X / TikTok LIVE | @Anie_Mayx | 2 | Hates TikTok guest requests from strangers vibrating her phone; unfollowed the host. | [post](https://x.com/Anie_Mayx/status/2114603921968873829) |
+| 2026-02-14 | Reddit | u/FerretBomb, u/sadgirlttv, u/JrodOhio1 (r/Twitch) | 4 | Asked about taking live viewer calls, streamers said "Hard no. You'll get trolls saying stuff that will get you banned"; "There's no dump button ... The streamer is responsible for ALL content"; callers "yell a bunch of slurs to get the streamer banned". One commenter said a paid "payphone"/voicemail tool kept trolls away. | [post](https://www.reddit.com/r/Twitch/comments/1r48795/how_do_you_all_handle_live_audience_interaction/) |
