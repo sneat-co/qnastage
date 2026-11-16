@@ -603,9 +603,8 @@ export class PlannedShowPageComponent {
   /** Save was pressed: the form's problems show from then on. */
   protected readonly $dateTried = signal(false);
   protected readonly $dateError = signal<string | undefined>(undefined);
-  protected readonly $dateProblems = computed(() =>
-    dateProblems(this.$draft(), this.zone),
-  );
+  /** The draft's problems, checked when it changes and again, with a fresh clock, on Save. */
+  protected readonly $dateProblems = signal<string[]>([]);
   protected readonly $busy = signal<Busy>(undefined);
   protected readonly $error = signal<string | undefined>(undefined);
   /** cancel_show answered that the show is still a plan: offer Delete. */
@@ -667,15 +666,18 @@ export class PlannedShowPageComponent {
       show.state === 'planning' ? { kind: 'show', show } : { kind: 'missing' },
     );
     this.$draft.set(draftOf(show, this.zone));
+    this.$dateProblems.set(dateProblems(this.$draft(), this.zone));
   }
 
   protected setDraft(change: Partial<DateDraft>): void {
     this.$draft.update((d) => ({ ...d, ...change }));
+    this.$dateProblems.set(dateProblems(this.$draft(), this.zone));
   }
 
   protected openDateForm(show: PlannedShow): void {
     if (this.$busy()) return;
     this.$draft.set(draftOf(show, this.zone));
+    this.$dateProblems.set(dateProblems(this.$draft(), this.zone));
     this.$dateTried.set(false);
     this.$dateError.set(undefined);
     this.$dateEditing.set(true);
@@ -692,6 +694,8 @@ export class PlannedShowPageComponent {
     if (this.$busy()) return;
     this.$dateTried.set(true);
     this.$dateError.set(undefined);
+    // Fresh at submit time: the start can pass while the form sits open.
+    this.$dateProblems.set(dateProblems(this.$draft(), this.zone, new Date()));
     if (this.$dateProblems().length) return;
     const step = show.start ? 'change-date' : 'set-date';
     const body = {
@@ -730,6 +734,7 @@ export class PlannedShowPageComponent {
         showID: show.id,
       });
       this.$draft.set(draftOf(show, this.zone));
+      this.$dateProblems.set(dateProblems(this.$draft(), this.zone));
       this.$dateTried.set(false);
       this.$state.set({ kind: 'show', show: undated });
     } catch (err) {
