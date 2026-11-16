@@ -51,7 +51,8 @@ func wantInvalid(t *testing.T, name string, err error) {
 func TestVideoLimits(t *testing.T) {
 	// Decision 4, approved 2026-11-15, as one set.
 	if ClipMaxSeconds != 30 || ClipMaxBytes != 8<<20 || RecordingsPerPerson != 5 || AITextsPerPerson != 2 ||
-		VideoQuestionsPerPerson != 1 || ClipRetentionDays != 30 || ClipPubChars != 32 {
+		VideoQuestionsPerPerson != 1 || ClipRetentionDays != 30 || ClipPubChars != 32 ||
+		ClipsWaitingPerShow != 30 || ClipsHeldPerShow != 300 || AITextsPerShow != 400 {
 		t.Fatal("a video limit differs from decision 4")
 	}
 }
@@ -217,5 +218,77 @@ func TestEntryValidate(t *testing.T) {
 		"AI text, no source":   {ID: "q_1", Text: "t", AI: "a"},
 	} {
 		wantInvalid(t, name, e.Validate())
+	}
+}
+
+// The AI version is public both before and after the clip's retention ends.
+// It must fit the same approved text budget in either form of list entry.
+func TestEntryAITextBoundaries(t *testing.T) {
+	for _, clip := range []string{"", testPub} {
+		for _, tc := range []struct {
+			name  string
+			text  string
+			valid bool
+		}{
+			{"absent", "", true},
+			{"one character", "a", true},
+			{"300 ASCII characters", strings.Repeat("a", 300), true},
+			{"300 characters and 1200 bytes", strings.Repeat("😀", 300), true},
+			{"blank", " ", false},
+			{"301 ASCII characters", strings.Repeat("a", 301), false},
+			{"1201 bytes", strings.Repeat("😀", 300) + "a", false},
+			{"one MiB", strings.Repeat("a", 1<<20), false},
+		} {
+			t.Run(tc.name+"/"+clip, func(t *testing.T) {
+				e := &Entry{ID: "q_1", Text: "Edited question", Src: TextSourceViewer, AI: tc.text, Clip: clip}
+				if clip != "" {
+					e.Sec = ClipMaxSeconds
+				}
+				if tc.valid {
+					wantValid(t, tc.name, e.Validate())
+				} else {
+					wantInvalid(t, tc.name, e.Validate())
+				}
+			})
+		}
+	}
+}
+
+func TestClipDurationAndSizeBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		seconds int
+		bytes   int64
+		valid   bool
+	}{
+		{"minimum", 1, 1, true},
+		{"just below maximum", ClipMaxSeconds - 1, ClipMaxBytes - 1, true},
+		{"maximum", ClipMaxSeconds, ClipMaxBytes, true},
+		{"zero seconds", 0, 1, false},
+		{"negative seconds", -1, 1, false},
+		{"above seconds", ClipMaxSeconds + 1, 1, false},
+		{"zero bytes", 1, 0, false},
+		{"negative bytes", 1, -1, false},
+		{"above bytes", 1, ClipMaxBytes + 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q, d := videoQuestion(QuestionPending), checkedDraft()
+			q.Video.Seconds, q.Video.Bytes = tc.seconds, tc.bytes
+			d.Seconds, d.Bytes = tc.seconds, tc.bytes
+			for name, err := range map[string]error{"question": q.Validate(), "draft": d.Validate()} {
+				if tc.valid {
+					wantValid(t, name, err)
+				} else {
+					wantInvalid(t, name, err)
+				}
+			}
+			// A public entry contains seconds, but never the private file size.
+			e := &Entry{ID: "q_1", Text: "Question", Src: TextSourceViewer, Clip: testPub, Sec: tc.seconds}
+			if tc.seconds >= 1 && tc.seconds <= ClipMaxSeconds {
+				wantValid(t, "entry", e.Validate())
+			} else {
+				wantInvalid(t, "entry", e.Validate())
+			}
+		})
 	}
 }

@@ -36,6 +36,12 @@ const (
 	RecordingsPerPerson = 5
 	// AITextsPerPerson is how many recordings per person get AI text.
 	AITextsPerPerson = 2
+	// ClipsWaitingPerShow is the maximum awaiting a moderator at once.
+	ClipsWaitingPerShow = 30
+	// ClipsHeldPerShow is the maximum waiting or approved clips.
+	ClipsHeldPerShow = 300
+	// AITextsPerShow is the maximum recordings given AI text per show.
+	AITextsPerShow = 400
 	// ClipRetentionDays: approved clips are deleted this long after the show.
 	ClipRetentionDays = 30
 	// ClipPubChars is the length of a clip's public name (Sheet V2, `pub`).
@@ -271,7 +277,12 @@ func (e *Entry) Validate() error {
 		return invalid("seconds come with a clip")
 	}
 	if e.Clip != "" || e.Src != "" || e.AI != "" {
-		return validSource(e.Src, e.AI)
+		if err := validSource(e.Src, e.AI); err != nil {
+			return err
+		}
+	}
+	if e.AI != "" {
+		return validText("the AI's text", e.AI)
 	}
 	return nil
 }
