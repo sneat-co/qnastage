@@ -19,6 +19,73 @@ type rehearsalRoomGate struct {
 	admissions int
 }
 
+func TestEndVideoSlowStopPreservesRoomRetime(t *testing.T) {
+	ctx := context.Background()
+	v := newVideoEnv(t)
+	if _, err := v.f.StartVideoShow(ctx, organiser, v.req()); err != nil {
+		t.Fatal(err)
+	}
+	v.clock.t = friStart.Add(time.Minute + 300*time.Millisecond)
+	v.stream.beforeStop = func() { v.clock.t = v.clock.t.Add(3 * time.Second) }
+
+	ended, err := v.f.EndShow(ctx, hostUser, v.show)
+	if err != nil || ended == nil || ended.EndedAt == nil || ended.State != dbo4askstage.ShowStateEnded {
+		t.Fatalf("End = %v, %v", ended, err)
+	}
+	wantClose := friStart.Add(time.Minute + 2*time.Second)
+	if len(v.room.closes) != 2 || !v.room.closes[1].Equal(wantClose) || v.stream.stops != 1 || len(v.failed) != 0 {
+		t.Fatalf("first End must retime at %v before the slow stop: closes = %v, stops = %d, failures = %v",
+			wantClose, v.room.closes, v.stream.stops, v.failed)
+	}
+
+	replay, err := v.f.EndShow(ctx, hostUser, v.show)
+	if err != nil || replay == nil || replay.EndedAt == nil || !replay.EndedAt.Equal(*ended.EndedAt) {
+		t.Fatalf("late End = %v, %v", replay, err)
+	}
+	if v.stream.stops != 2 || len(v.room.closes) != 2 || len(v.stream.starts) != 1 {
+		t.Fatalf("late End must stop again without retiming or restarting: closes = %v, stops = %d, starts = %d",
+			v.room.closes, v.stream.stops, len(v.stream.starts))
+	}
+	if len(v.failed) != 1 || !errors.Is(v.failed[0], errTerminalRoomCloseUnconfirmed) {
+		t.Fatalf("late End must report an unconfirmed room close: %v", v.failed)
+	}
+}
+
+func TestEndVideoCleanupFailuresAreIndependent(t *testing.T) {
+	ctx := context.Background()
+	failure := errors.New("cleanup failed")
+	for _, tc := range []struct {
+		name    string
+		roomErr error
+		stopErr error
+	}{
+		{name: "retime fails", roomErr: failure},
+		{name: "stop fails", stopErr: failure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newVideoEnv(t)
+			if _, err := v.f.StartVideoShow(ctx, organiser, v.req()); err != nil {
+				t.Fatal(err)
+			}
+			v.clock.t = friStart.Add(time.Minute)
+			v.room.err, v.stream.err = tc.roomErr, tc.stopErr
+			v.f.videoFailed = func(_ dal4askstage.ShowRef, err error) {
+				if len(v.room.closes) != 2 || v.stream.stops != 1 {
+					t.Fatal("cleanup was reported before both ports had been attempted")
+				}
+				v.failed = append(v.failed, err)
+			}
+			ended, err := v.f.EndShow(ctx, hostUser, v.show)
+			if err != nil || ended == nil || ended.State != dbo4askstage.ShowStateEnded {
+				t.Fatalf("End = %v, %v", ended, err)
+			}
+			if len(v.failed) != 1 || !errors.Is(v.failed[0], failure) {
+				t.Fatalf("expected one cleanup failure, got %v", v.failed)
+			}
+		})
+	}
+}
+
 func TestEndVideoRetryAfterRoomDeadline(t *testing.T) {
 	ctx := context.Background()
 	v := newVideoEnv(t)

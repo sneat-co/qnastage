@@ -29,9 +29,10 @@ func (r *fakeShowRoom) SetRoomClose(_ context.Context, _ dal4askstage.ShowRef, a
 }
 
 type fakeStreamer struct {
-	starts []VideoStream
-	stops  int
-	err    error
+	starts     []VideoStream
+	stops      int
+	err        error
+	beforeStop func()
 }
 
 func (s *fakeStreamer) StartStream(_ context.Context, _ dal4askstage.ShowRef, v VideoStream) error {
@@ -41,6 +42,9 @@ func (s *fakeStreamer) StartStream(_ context.Context, _ dal4askstage.ShowRef, v 
 
 func (s *fakeStreamer) StopStream(context.Context, dal4askstage.ShowRef) error {
 	s.stops++
+	if s.beforeStop != nil {
+		s.beforeStop()
+	}
 	return s.err
 }
 

@@ -194,32 +194,32 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 
 var errTerminalRoomCloseUnconfirmed = errors.New("askstage: terminal room close cannot be confirmed through retime")
 
-// endVideo attempts to stop a video stream on every End. It only requests a
-// room retime while the deadline derived from the stored end is still future.
-// The host receives failures through VideoFailed.
+// endVideo requests a room retime first while the deadline derived from the
+// stored end is still future. It then attempts the stream stop on every End.
+// VideoFailed reports individual failures after both attempts.
 func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) {
 	if s.LevelKind() != dbo4askstage.LevelVideo {
 		return
 	}
-	report := func(err error) {
-		if err != nil && f.videoFailed != nil {
-			f.videoFailed(show, err)
+	var roomErr error
+	if f.showRoom != nil {
+		roomErr = errTerminalRoomCloseUnconfirmed
+		if s.EndedAt != nil {
+			closesAt := s.EndedAt.Truncate(time.Second).Add(2 * time.Second)
+			if closesAt.After(f.clock()) {
+				roomErr = f.showRoom.SetRoomClose(ctx, show, closesAt)
+			}
 		}
 	}
+	var stopErr error
 	if f.streamer != nil {
-		report(f.streamer.StopStream(ctx, show))
+		stopErr = f.streamer.StopStream(ctx, show)
 	}
-	if f.showRoom == nil {
-		return
+	if f.videoFailed != nil {
+		for _, err := range []error{stopErr, roomErr} {
+			if err != nil {
+				f.videoFailed(show, err)
+			}
+		}
 	}
-	if s.EndedAt == nil {
-		report(errTerminalRoomCloseUnconfirmed)
-		return
-	}
-	closesAt := s.EndedAt.Truncate(time.Second).Add(2 * time.Second)
-	if !closesAt.After(f.clock()) {
-		report(errTerminalRoomCloseUnconfirmed)
-		return
-	}
-	report(f.showRoom.SetRoomClose(ctx, show, closesAt))
 }
