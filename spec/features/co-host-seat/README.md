@@ -113,11 +113,11 @@ Preview and claim refuse revoked invites and refuse unless the invite's ID is th
 
 #### REQ: claim-transaction
 
-The claim is ONE AskStage transaction in two steps (F12). Read step, in this order: invite (invite port), show, entry (calendarius `ReadCohostEntryTx`), then space, contactus record and contact doc (K1 read step) — six base records. Contactus caller-binding integrity validation may additionally read each contact document whose brief names the claimant, including the target again; these required reads also finish in this step. Do not promise exactly six database reads. Every refusal is decided before the first write. Write step: each writer takes the records the read step returned and reads nothing. A refused claim writes nothing and preserves the invite's pre-request claim state, including an earlier claimant and count.
+The claim is ONE AskStage transaction in two steps (F12). Read step, in this order: invite (invite port), show, entry (calendarius `ReadCohostEntryTx`), then space, contactus record and contact doc (K1 read step) — six base records. Contactus caller-binding integrity validation may additionally read each contact document whose brief names the claimant, including the target again; these required reads also finish in this step. Do not promise exactly six database reads. Read-step checks finish before the write step. Its first writer, `ClaimInviteTx`, checks its own refusal rules before mutating the invite. Write step: each writer takes the records the read step returned and reads nothing. A refused claim writes nothing and preserves the invite's pre-request claim state, including an earlier claimant and count.
 
 | Refuses when (each: "no longer valid", nothing written) | Writes, in order |
 |---|---|
-| invite-check fails; invitus rules (`claimInviteTx`: revoked, used by another user); K1 read step refusals (user in `space.userIDs`, another brief bound to the user, either copy names another user, contact inactive, briefless or holding a user-space role, contact owned by the user with no `bindingGeneration`); the epoch K1 read not equal to `seat.gen` (absent equals only absent; any transition since the grant rotated it, F5); listing would exceed 20 | invitus `ClaimInviteTx` on the read invite: `acceptedByUserIDs`, `acceptedCount`. K1 write step (unbound contact only). calendarius `ListCohostUser` on the read entry: user into `userIDs`; when K1 bound the contact, `seat.gen` = K1's new epoch on the keys REQ seat names; via `SaveHappeningUpdates`. The same user already listed with `seat.gen` equal: nothing. |
+| invite-check fails; invitus rules (`claimInviteTx`: revoked, used by another user); K1 read step refusals (user in `space.userIDs`, another brief bound to the user, either copy names another user, contact inactive, briefless or holding a user-space role, contact owned by the user with no `bindingGeneration`); the epoch K1 read not equal to `seat.gen` (absent equals only absent; any transition since the grant rotated it, F5); listing would exceed 20 | invitus `ClaimInviteTx` on the read invite: `acceptedByUserIDs`, `acceptedCount`. K1 write step (unbound contact only). calendarius `ListCohostUser` on the read entry: user into `userIDs`; when K1 bound the contact, `seat.gen` = K1's new epoch on the keys REQ seat names; via `SaveHappeningUpdates`. The same user already listed with `seat.gen` equal: no entry/contact/seat writes; a separate unclaimed invite is still consumed by `ClaimInviteTx`. |
 
 #### REQ: k1-bind
 
@@ -180,15 +180,15 @@ For date D: roles(D) = (series roles plus `related(D)`) minus every role of a co
 | same | `related.contactus.contacts.{c}.rolesOfItem.host\|moderator` | EXISTING; NEEDS APPROVAL A2 (may name a non-member contact) | R access, link, preview, claim; W grant, removal |
 | same | `….rolesOfItem.{role}.seat` `{id, gen}` | NEEDS APPROVAL A7 (new optional field on the shared role-key type; `gen` written at grant and, on every key of the contact on the entry, at the binding claim; the raw epoch, readable by every listed co-host) | R access, preview, claim; W grant (`id`, `gen`), claim (`gen`) |
 | same | `relatedIDs`, `version` | EXISTING | W on every role or listing write |
-| `spaces/{s}/ext/contactus` | `contacts.{c}.userID` | EXISTING; NEEDS APPROVAL A3 (bound contact with no user-space role, `customer` allowed; approved in principle 2026-11-16 for video-room callers; the binding is permanent and Space-wide, Security) | R identity; W claim (K1) |
+| `spaces/{s}/ext/contactus` | `contacts.{c}.userID` | EXISTING; NEEDS APPROVAL A3 (bound contact with no user-space role, `customer` allowed; approved in principle 2026-11-16 for video-room callers; the binding is permanent and Space-wide, Security) | R identity, preview; W claim (K1) |
 | `spaces/{s}/ext/contactus` | `userIDs` | EXISTING, never written here | — |
-| `spaces/{s}/ext/contactus/contacts/{c}` | `userID`, `membershipGeneration`, `bindingGeneration` | EXISTING (A3) | R identity, seat; W claim (K1) |
-| contact document and brief | `roles` (`ex-member`) | EXISTING; NEEDS APPROVAL A9 (PR 152 R1, R2: `ex-member` only on a real membership end; a manager may remove it alone) | R access, grant, claim; W contactus only |
+| `spaces/{s}/ext/contactus/contacts/{c}` | `userID`, `membershipGeneration`, `bindingGeneration` | EXISTING (A3) | R identity, seat, preview; W claim (K1) |
+| contact document and brief | `roles` (`ex-member`) | EXISTING; NEEDS APPROVAL A9 (PR 152 R1, R2: `ex-member` only on a real membership end; a manager may remove it alone) | R access, grant, preview, claim; W contactus only |
 | contact document | existing `bindingGeneration` on transition into `excluded` | NEEDS APPROVAL A10 (R3: meaning change for never-members; no new field) | R access, preview, claim; W contactus only |
 | `spaces/{s}/ext/contactus/authorityEvents/{id}` | record | EXISTING | W claim (K1) |
 | `ext/invitus/invites/{id}` | mass invite, `targetType: askstage_cohost` | EXISTING record; NEEDS APPROVAL A4 (new invite kind) | R preview, claim; W link (first), claim |
 | `spaces/{s}/ext/askstage/shows/{showID}` | `state`, `title` | EXISTING | R grant, preview, claim, removal |
-| `spaces/{s}`, `users/{uid}` | — | never written here (`space.userIDs` read) | R access, grant, claim |
+| `spaces/{s}`, `users/{uid}` | — | never written here (`space.userIDs` read) | R access, grant, claim; preview (`spaces/{s}` only) |
 | `spaces/{s}/ext/calendarius/days/{date}` → `happeningAdjustments.{h}` | `related`, `userIDs`, `notParticipating` | APPROVED 2026-11-16; NEEDS APPROVAL A5 (comment readable by members, Decision 5) and A8 (precedence) | per-date slice only |
 
 Example (after Sam claims a moderator seat):
@@ -209,7 +209,7 @@ Example (after Sam claims a moderator seat):
 | Copy link | 3: show, entry, invite (plus today's organiser check) | 1 invite (first time only) |
 | Preview | 6 in one read-only transaction: invite, show, entry, Space, contactus (eligibility and granter's name), contact document (current epoch/status/binding) | 0 |
 | List (page) | 4: show, entry, space, contactus, plus 1 contact doc per non-member co-host contact (≤20) | 0 |
-| Claim (one transaction) | 6 base records plus contactus caller-binding integrity reads; all before writes | 5: invite, contact doc, contactus, authority event, entry (repeat: 0) |
+| Claim (one transaction) | 6 base records plus contactus caller-binding integrity reads; all before writes | 5: invite, contact doc, contactus, authority event, entry (same-invite repeat: 0; first claim of a separate invite for an already-current seat: 1 invite) |
 | Board check per staff call | member 4 (as today); outsider 5 (+ contact doc) | 0 |
 | Remove | 6 | 1 entry |
 | Per-date role check (later) | +1: `days/{D}` | 0 |
@@ -274,11 +274,11 @@ With a frozen clock: grant, copy link, claim, Remove, re-grant the same contact 
 
 #### AC: claim
 **Requirements:** co-host-seat#req:cohost-claim, co-host-seat#req:claim-transaction
-Claim binds, lists and records `seat.gen` in one transaction; `space.userIDs`, the contactus module `userIDs`, contact roles and `users/{uid}` are unchanged. The same user repeats with success and no writes. Each refusal in the table, alone, preserves every pre-request record: an unclaimed invite keeps `acceptedCount` 0, and an already-claimed invite keeps count 1 and its original claimant; in particular a wrong account opening a link whose contact is bound to Sam, and a Space member opening an unclaimed link, are refused and Sam then claims. A second user after a claim is refused. The claim that would list a 21st user is refused. A planning show lands on "board opens when published".
+Claim binds, lists and records `seat.gen` in one transaction; `space.userIDs`, the contactus module `userIDs`, contact roles and `users/{uid}` are unchanged. The same user repeats the same invite with success and no writes. Each refusal in the table, alone, preserves every pre-request record: an unclaimed invite keeps `acceptedCount` 0, and an already-claimed invite keeps count 1 and its original claimant; in particular a wrong account opening a link whose contact is bound to Sam, and a Space member opening an unclaimed link, are refused and Sam then claims. A second user after a claim is refused. The claim that would list a 21st user is refused. A planning show lands on "board opens when published".
 
 #### AC: two-seats
 **Requirements:** co-host-seat#req:seat, co-host-seat#req:add-cohost
-Two seats granted before the first claim, on an unbound contact. Host and moderator on one show: after the host link is claimed both roles work and the moderator link lands on the board, writing nothing. Seats on shows A and B: after A is claimed, B's page shows "link expired — re-add" and B's link gets "no longer valid"; Re-add gives a new link that Sam claims with no epoch change, and A still works.
+Two seats granted before the first claim, on an unbound contact. Host and moderator on one show: after the host link is claimed both roles work and the moderator link lands on the board without entry/contact/seat writes; its separate invite is consumed, with `acceptedCount` changing from 0 to 1 and Sam recorded in `acceptedByUserIDs`. Repeating that moderator link writes nothing. Seats on shows A and B: after A is claimed, B's page shows "link expired — re-add" and B's link gets "no longer valid"; Re-add gives a new link that Sam claims with no epoch change, and A still works.
 
 #### AC: wiring
 **Requirements:** co-host-seat#req:claim-transaction, co-host-seat#req:k1-bind
