@@ -11,7 +11,7 @@ the product docs below stay in `sneat-co/backstage` and are linked, not copied.
 
 | Feature | Status | Description |
 |---------|--------|-------------|
-| [Co-host seat — one show's board for a person outside the Space](co-host-seat/README.md) | Draft | A co-host — for example a freelancer hired through a job post — gets the question board of one show without becoming a member of the Space. The organiser adds a co-host from the planned show page, picks or creates a contact, chooses a role, and gets a single-use link to send. The co-host opens the link, sees the show and who invited them, signs in, and lands on that show's host board. Roles stay keyed by contact on the happening, as today; access is granted by listing the user in the happening's `userIDs`, not by joining the Space. |
+| [Co-host seat — one show's board for a person outside the Space](co-host-seat/README.md) | Draft | A co-host — for example a freelancer hired through a job post — gets the question board of one show without becoming a member of the Space. The organiser adds a co-host from the planned show page, picks or creates a contact, chooses a role, and gets a single-use link to send. The co-host opens the link, sees the show and who invited them, signs in, and lands on that show's host board. |
 
 ## Product Docs
 
