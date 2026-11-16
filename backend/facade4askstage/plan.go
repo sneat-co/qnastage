@@ -286,28 +286,11 @@ var listedStates = []string{dbo4askstage.ShowStatePlanning, dbo4askstage.ShowSta
 // failed read leaves that show's date out). A published show has no date
 // while its entry is cancelled or gone, as Publish answers it.
 func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coretypes.SpaceID) ([]*PlannedShow, error) {
-	return f.PlanningShowsInLanguage(ctx, caller, spaceID, "")
-}
-
-// PlanningShowsInLanguage is PlanningShows with an optional language filter
-// (the owner, 2026-11-16): language "" lists every show; a code (any case)
-// lists only the shows whose languages hold it, and a show stored before
-// languages existed holds none. An unknown code is ErrBadRequest, checked
-// after the caller. The filter runs in memory over the bounded result (at
-// most 20 per state), before the calendar reads, so a filtered-out show
-// costs none; no query or index changes (docs/slice10-plan.md).
-func (f *Facade) PlanningShowsInLanguage(ctx context.Context, caller Caller, spaceID coretypes.SpaceID, language string) ([]*PlannedShow, error) {
 	if err := checkSpaceID(spaceID); err != nil {
 		return nil, err
 	}
 	if err := f.planner(ctx, caller, spaceID); err != nil {
 		return nil, err
-	}
-	language = strings.ToLower(language)
-	if language != "" {
-		if err := dbo4askstage.ValidateShowLanguage(language); err != nil {
-			return nil, errors.Join(ErrBadRequest, err)
-		}
 	}
 	var records []record.Record
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
@@ -327,9 +310,6 @@ func (f *Facade) PlanningShowsInLanguage(ctx context.Context, caller Caller, spa
 	shows := make([]*PlannedShow, 0, len(records))
 	for _, rec := range records {
 		s := rec.Data().(*dbo4askstage.ShowDbo)
-		if language != "" && !s.HasLanguage(language) {
-			continue
-		}
 		p := plannedShow(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: fmt.Sprint(rec.Key().ID)}, s)
 		f.withDate(ctx, p)
 		shows = append(shows, p)

@@ -8,15 +8,16 @@ import (
 )
 
 // The show's languages (the owner, 2026-11-16: "Show must have language
-// settings and be filterable by language"): 1 to 5 lower-case ISO 639-1
+// settings and be filterable by language"): 1 to 3 lower-case ISO 639-1
 // codes, the base of a BCP 47 tag ("en", "de", "pt"), without repeats, the
 // first being the show's primary language. A show stored before this field
 // existed has none and reads as "not set"; it is not migrated.
 const (
 	MinShowLanguages = 1
-	MaxShowLanguages = 5
+	MaxShowLanguages = 3
 	// DefaultShowLanguage is a new show's language when its request names
-	// none (an old client).
+	// none and the creator's interface language is unknown or not on the
+	// allow-list.
 	DefaultShowLanguage = "en"
 )
 
@@ -48,7 +49,7 @@ func ValidateShowLanguage(code string) error {
 	return nil
 }
 
-// ValidateShowLanguages enforces every rule of a show's languages: 1 to 5
+// ValidateShowLanguages enforces every rule of a show's languages: 1 to 3
 // codes, each on the allow-list (so lower case), none repeated.
 func ValidateShowLanguages(languages []string) error {
 	if n := len(languages); n < MinShowLanguages || n > MaxShowLanguages {
@@ -82,11 +83,23 @@ func NormalizeShowLanguages(languages []string) []string {
 	return out
 }
 
+// DefaultShowLanguageFor is the language a new show takes when its request
+// names none: the creator's interface language when it is on the allow-list
+// (any case, a region subtag is cut), else DefaultShowLanguage.
+func DefaultShowLanguageFor(interfaceLanguage string) string {
+	code, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(interfaceLanguage)), "-")
+	if ShowLanguageCodes[code] {
+		return code
+	}
+	return DefaultShowLanguage
+}
+
 // Validate checks the show record before it is written. It enforces the
 // languages rules (the owner, 2026-11-16); the other fields are checked by
-// the steps that set them. dalgo2firestore runs it on every insert (create);
-// field updates (edit) call it themselves (facade writeShow). A record
-// stored before languages existed is never written whole again by any step.
+// the steps that set them. Neither dalgo2firestore nor dalgo2memory calls it
+// on writes: create (facade insertShow) and edit (facade writeShow) call it
+// themselves. A record stored before languages existed is never written
+// whole again by any step.
 func (s *ShowDbo) Validate() error {
 	return ValidateShowLanguages(s.Languages)
 }
@@ -95,9 +108,4 @@ func (s *ShowDbo) Validate() error {
 // a show stored before languages existed ("not set").
 func (s *ShowDbo) LanguagesOrNone() []string {
 	return append([]string{}, s.Languages...)
-}
-
-// HasLanguage reports whether the show's languages hold code.
-func (s *ShowDbo) HasLanguage(code string) bool {
-	return slices.Contains(s.Languages, code)
 }

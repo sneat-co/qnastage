@@ -242,6 +242,8 @@ type env struct {
 	// noTick sends the next requests without moving the clock (a replay
 	// within the second).
 	noTick bool
+	// acceptLanguage is sent as the Accept-Language header when set.
+	acceptLanguage string
 }
 
 var start = time.Date(2026, 11, 20, 18, 0, 0, 0, time.UTC)
@@ -337,6 +339,9 @@ func (e *env) do(method, path, uid, body string) *httptest.ResponseRecorder {
 	}
 	if uid != "" {
 		r.Header.Set("Authorization", "Bearer "+token(uid))
+	}
+	if e.acceptLanguage != "" {
+		r.Header.Set("Accept-Language", e.acceptLanguage)
 	}
 	w := httptest.NewRecorder()
 	e.api.ServeHTTP(w, r)

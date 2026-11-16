@@ -21,7 +21,8 @@ func TestRequests_ValidateLanguages(t *testing.T) {
 		ok    bool
 	}{
 		"one":          {[]string{"en"}, true},
-		"five":         {[]string{"en", "de", "fr", "es", "it"}, true},
+		"three":        {[]string{"en", "de", "fr"}, true},
+		"four":         {[]string{"en", "de", "fr", "es"}, false},
 		"empty":        {[]string{}, false},
 		"too many":     {[]string{"en", "de", "fr", "es", "it", "pt"}, false},
 		"unknown code": {[]string{"en", "xx"}, false},
@@ -43,7 +44,7 @@ func TestRequests_ValidateLanguages(t *testing.T) {
 	if err := createReq(rid(0)).Validate(); !errors.Is(err, ErrBadRequest) {
 		t.Fatalf("create without languages: %v", err)
 	}
-	if err := createReq(rid(0)).normalized().Validate(); err != nil {
+	if err := createReq(rid(0)).normalized("").Validate(); err != nil {
 		t.Fatalf("create normalised: %v", err)
 	}
 	edit.Languages = nil
@@ -90,6 +91,18 @@ func TestCreateShow_Languages(t *testing.T) {
 	if !reflect.DeepEqual(p.Languages, []string{"en"}) {
 		t.Fatalf("default languages = %v", p.Languages)
 	}
+	// Left out, with an interface language: that language (case and region
+	// ignored); one off the allow-list falls back to English.
+	for i, tc := range []struct{ interfaceLang, want string }{{"de", "de"}, {"PT-br", "pt"}, {"zz", "en"}, {"", "en"}} {
+		req := createReq(rid(10 + i))
+		e.clock.tick()
+		c := organiser
+		c.InterfaceLanguage = tc.interfaceLang
+		p, _, err := e.f.CreateShow(ctx, c, req)
+		if err != nil || !reflect.DeepEqual(p.Languages, []string{tc.want}) {
+			t.Fatalf("interface %q: %v, %v, want %q", tc.interfaceLang, p, err, tc.want)
+		}
+	}
 	// Given: normalised, stored and answered in its order.
 	req := createReq(rid(1))
 	req.Languages = []string{"PT", "en", "pt"}
@@ -103,7 +116,7 @@ func TestCreateShow_Languages(t *testing.T) {
 		t.Fatalf("stored languages = %v", s.Languages)
 	}
 	// Refused, nothing made.
-	for name, langs := range map[string][]string{"empty": {}, "unknown": {"zz"}, "too many": {"en", "de", "fr", "es", "it", "nl"}} {
+	for name, langs := range map[string][]string{"empty": {}, "unknown": {"zz"}, "too many": {"en", "de", "fr", "es"}} {
 		req := createReq(rid(2))
 		req.Languages = langs
 		e.clock.tick()
@@ -139,7 +152,7 @@ func TestEditShow_Languages(t *testing.T) {
 	if _, err = e.facade(counted).EditShow(ctx, organiser, EditShowRequest{ShowRequest: req, Languages: []string{"de", "FR", "de"}}); err != nil || counted.ops != 1 {
 		t.Fatalf("an unchanged edit: %v, %d storage operations, want the 1 read", err, counted.ops)
 	}
-	for name, langs := range map[string][]string{"empty": {}, "unknown": {"xx"}, "too many": {"en", "de", "fr", "es", "it", "nl"}} {
+	for name, langs := range map[string][]string{"empty": {}, "unknown": {"xx"}, "too many": {"en", "de", "fr", "es"}} {
 		_, err := e.f.EditShow(ctx, organiser, EditShowRequest{ShowRequest: req, Languages: langs})
 		if !errors.Is(err, ErrBadRequest) {
 			t.Fatalf("%s: %v", name, err)
@@ -169,9 +182,6 @@ func TestLanguages_OldRecordReadsAsNotSet(t *testing.T) {
 	if err != nil || len(shows) != 1 || shows[0].Languages == nil || len(shows[0].Languages) != 0 {
 		t.Fatalf("planning_shows = %v, %v", shows, err)
 	}
-	if shows, err := e.f.PlanningShowsInLanguage(ctx, organiser, testShow.SpaceID, "en"); err != nil || len(shows) != 0 {
-		t.Fatalf("an old show matched a language: %v, %v", shows, err)
-	}
 	// An edit that leaves the languages keeps them unset.
 	if edited, err := e.f.EditShow(ctx, organiser, EditShowRequest{ShowRequest: ShowRequest{SpaceID: testShow.SpaceID, ShowID: p.ID}, Title: strp("Renamed")}); err != nil || len(edited.Languages) != 0 {
 		t.Fatalf("title edit of an old show = %+v, %v", edited, err)
@@ -200,70 +210,10 @@ func TestLive_HeaderCarriesLanguages(t *testing.T) {
 	}
 }
 
-func TestPlanningShowsInLanguage(t *testing.T) {
-	ctx := context.Background()
-	e := planEnv(t)
-	mk := func(n int, langs ...string) *PlannedShow {
-		req := createReq(rid(n))
-		req.Languages = langs
-		e.clock.tick()
-		p, _, err := e.f.CreateShow(ctx, organiser, req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
-	en := mk(0, "en")
-	deEn := mk(1, "de", "en")
-	pt := mk(2, "pt")
-	e.publishPlan(dal4askstage.ShowRef{SpaceID: deEn.SpaceID, ShowID: deEn.ID}) // a scheduled show is filtered too
-	ids := func(lang string) []string {
-		t.Helper()
-		shows, err := e.f.PlanningShowsInLanguage(ctx, organiser, testShow.SpaceID, lang)
-		if err != nil || shows == nil {
-			t.Fatalf("language %q: %v, %v", lang, shows, err)
-		}
-		var got []string
-		for _, s := range shows {
-			got = append(got, s.ID)
-		}
-		return got
-	}
-	for lang, want := range map[string][]string{
-		"":   {pt.ID, deEn.ID, en.ID},
-		"en": {deEn.ID, en.ID},
-		"EN": {deEn.ID, en.ID},
-		"de": {deEn.ID},
-		"pt": {pt.ID},
-		"fr": nil, // no match: an empty list
-	} {
-		if got := ids(lang); !reflect.DeepEqual(got, want) {
-			t.Fatalf("language %q: %v, want %v", lang, got, want)
-		}
-	}
-	for _, bad := range []string{"xx", "en-US", "english", " en"} {
-		_, err := e.f.PlanningShowsInLanguage(ctx, organiser, testShow.SpaceID, bad)
-		wantErr(t, err, ErrBadRequest)
-		if strings.Contains(err.Error(), bad) {
-			t.Fatalf("the error %q echoes %q", err, bad)
-		}
-	}
-	// The filter is checked after the caller: a stranger learns nothing from it.
-	if _, err := e.f.PlanningShowsInLanguage(ctx, Caller{UserID: "u_stranger"}, testShow.SpaceID, "xx"); !errors.Is(err, ErrShowNotFound) {
-		t.Fatalf("stranger: %v", err)
-	}
-	// A filtered-out show costs no calendar read.
-	counted := &countingHappenings{inner: newFakeCalendar(e.db)}
-	f := newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: defaultSpaceRoles(), Happenings: counted})
-	if shows, err := f.PlanningShowsInLanguage(ctx, organiser, testShow.SpaceID, "pt"); err != nil || len(shows) != 1 || !reflect.DeepEqual(counted.asked, []string{pt.ID}) {
-		t.Fatalf("filtered list: %v, %v, calendar reads %v", shows, err, counted.asked)
-	}
-}
-
 // dropLanguages rewrites testShow as a record stored before languages
-// existed. The memory store runs a record's Validate on writes (as
-// dalgo2firestore does on inserts), and the record refuses no languages, so
-// the old record is written as a plain map without the field.
+// existed. A record with no languages is refused by
+// Validate, and the writers call Validate themselves, so the old record is
+// written as a plain map without the field.
 func (e *env) dropLanguages() {
 	e.t.Helper()
 	var m map[string]any
