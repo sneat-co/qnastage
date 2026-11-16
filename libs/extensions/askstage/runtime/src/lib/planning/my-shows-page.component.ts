@@ -4,6 +4,7 @@
 // to see the team's owner.
 // Entry: the side menu's "My shows"; the planned page's "My shows"; after a
 // delete. Exits: "Plan a show" → /shows/new?space=; a show → /{code}.
+// Coming back to this page (Ionic keeps it alive) re-reads the list quietly.
 // Stays here: "Go live" on a published row (start_show; off, saying "You
 // can go live from HH:MM", until 30 minutes before the start, and on at that
 // moment without a reload; the row turns "Live"), "Cancel show" on a
@@ -280,7 +281,7 @@ type ListState =
                             </div>
                             @if (!open) {
                               <p class="hint" data-test="row-go-live-from">
-                                {{ goLiveFromText(show) }}
+                                {{ goLiveFromText(show, $now()) }}
                               </p>
                             }
                           }
@@ -463,6 +464,21 @@ export class MyShowsPageComponent {
       .catch(console.error);
   }
 
+  private entered = false;
+
+  /**
+   * Ionic keeps this page alive under a plan page; coming back (after a
+   * Publish or a date change there) re-reads the list quietly, so the rows
+   * and Go live are current.
+   */
+  ionViewWillEnter(): void {
+    const again = this.entered;
+    this.entered = true;
+    const spaceID = this.$spaceID();
+    if (again && spaceID && this.$state().kind === 'ready')
+      void this.load(spaceID, true);
+  }
+
   protected reload(): void {
     const spaceID = this.$spaceID();
     if (spaceID) this.load(spaceID);
@@ -536,14 +552,14 @@ export class MyShowsPageComponent {
     }
   }
 
-  private async load(spaceID: string): Promise<void> {
+  private async load(spaceID: string, quiet = false): Promise<void> {
     const gen = ++this.generation;
-    this.$state.set({ kind: 'loading' });
+    if (!quiet) this.$state.set({ kind: 'loading' });
     try {
       const shows = await this.api.planningShows(spaceID);
       if (gen === this.generation) this.$state.set({ kind: 'ready', shows });
     } catch (err) {
-      if (gen === this.generation)
+      if (gen === this.generation && !quiet)
         this.$state.set({
           kind: 'failed',
           text: planningErrorText(

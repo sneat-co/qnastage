@@ -25,15 +25,27 @@ export function canGoLive(show: PlannedShow, now: number): boolean {
   return show.state === 'scheduled' && from !== undefined && now >= from;
 }
 
-/** "You can go live from HH:MM", in the organiser's own time zone. */
-export function goLiveFromText(show: { readonly start?: string }): string {
+/**
+ * "You can go live from HH:MM" in the organiser's own time zone, with the
+ * weekday when that is not today at `now`.
+ */
+export function goLiveFromText(
+  show: { readonly start?: string },
+  now: number = Date.now(),
+): string {
   const from = goLiveFrom(show);
   if (from === undefined) return '';
-  const hhmm = new Date(from).toLocaleTimeString(undefined, {
+  const at = new Date(from);
+  const hhmm = at.toLocaleTimeString(undefined, {
     hour: '2-digit',
     minute: '2-digit',
   });
-  return `You can go live from ${hhmm}`;
+  // HH:MM alone reads as today; another day gets its weekday ("Thu 17:30").
+  const today = new Date(now).toDateString() === at.toDateString();
+  const day = today
+    ? ''
+    : `${at.toLocaleDateString(undefined, { weekday: 'short' })} `;
+  return `You can go live from ${day}${hhmm}`;
 }
 
 // setTimeout takes at most 2^31 − 1 ms; a later opening waits in steps.

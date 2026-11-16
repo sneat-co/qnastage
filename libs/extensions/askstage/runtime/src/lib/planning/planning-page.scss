@@ -121,6 +121,11 @@ ion-segment {
   gap: 0 8px;
   margin: 4px 0 0 -8px;
 }
+// The pull-left suits the text-only buttons; a filled one (Go live, Host
+// board) at the start keeps its edge in line with the title.
+.row-actions ion-button:not([fill='clear']):first-child {
+  margin-inline-start: 8px;
+}
 .date-panel {
   border-bottom: 1px solid var(--ion-border-color, #d7d8da);
 }

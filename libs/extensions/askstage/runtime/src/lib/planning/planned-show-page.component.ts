@@ -597,7 +597,7 @@ type Busy =
                 class="ion-text-wrap hint no-date"
                 data-test="go-live-from"
                 animate.enter="enter"
-                >{{ goLiveFromText(show) }}</ion-note
+                >{{ goLiveFromText(show, $now()) }}</ion-note
               >
             }
             @if (planning && !show.start) {

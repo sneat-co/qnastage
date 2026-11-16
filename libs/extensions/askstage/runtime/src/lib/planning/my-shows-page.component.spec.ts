@@ -353,6 +353,21 @@ describe('MyShowsPageComponent', () => {
       );
     });
 
+    it('re-reads the list quietly when the page is entered again (Ionic keeps it alive)', async () => {
+      api.shows = startingIn(45);
+      const { fixture } = setup();
+      await settle(fixture);
+      const page = fixture.componentInstance;
+      page.ionViewWillEnter();
+      expect(api.listCalls).toHaveLength(1);
+      api.shows = [{ ...api.shows[0], state: 'live' }];
+      page.ionViewWillEnter();
+      expect(has(fixture, 'loading')).toBe(false);
+      await settle(fixture);
+      expect(api.listCalls).toHaveLength(2);
+      expect(find(fixture, '[data-test="plan"]').textContent).toContain('Live');
+    });
+
     it('a live row from the list has no Cancel, no Go live, and links to the host board', async () => {
       api.shows = [{ ...PUBLISHED_SHOW, state: 'live' }];
       const { fixture } = setup();

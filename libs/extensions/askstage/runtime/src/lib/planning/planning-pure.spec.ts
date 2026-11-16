@@ -322,6 +322,21 @@ describe('Go live window (Sheet 1d G1, C-5)', () => {
   });
 
   it('says when it opens, as HH:MM', () => {
-    expect(goLiveFromText(show)).toMatch(/^You can go live from \d\d:\d\d/);
+    const hhmm = new Date('2026-11-22T17:30:00Z').toLocaleTimeString(
+      undefined,
+      { hour: '2-digit', minute: '2-digit' },
+    );
+    expect(goLiveFromText(show, at('2026-11-22T17:00:00Z'))).toBe(
+      `You can go live from ${hhmm}`,
+    );
+  });
+
+  it('adds the weekday when it opens on another day', () => {
+    const wd = new Date('2026-11-22T17:30:00Z').toLocaleDateString(undefined, {
+      weekday: 'short',
+    });
+    expect(goLiveFromText(show, at('2026-11-19T09:00:00Z'))).toMatch(
+      new RegExp(`^You can go live from ${wd} `),
+    );
   });
 });
