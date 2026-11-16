@@ -36,7 +36,7 @@ printf '%s\n' 'AskStage facade rehearsal with test-only room and stream ports'
 (
   cd "$askstage_root"
   "$wb_bin" run -- "$go_bin" -C backend test -race -count=1 -v ./facade4askstage ./showclock4askstage \
-    -run '^(TestOfflineVideoRoomRehearsal|TestStartVideoShowPortFailures|TestEndVideoShow|TestCanExtendOnlyDuringLiveGrant|TestHostAbsence)$'
+    -run '^(TestOfflineVideoRoomRehearsal|TestStartVideoShowPortFailures|TestEndVideoShow|TestEndVideoRetryAfterRoomDeadline|TestEndVideoStopDoesNotDependOnRoomPort|TestCanExtendOnlyDuringLiveGrant|TestHostAbsence)$'
 )
 
 printf '%s\n' 'Meetingus stage stream and room policy with in-process provider fakes'

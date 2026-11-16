@@ -2,6 +2,7 @@ package facade4askstage
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -16,6 +17,60 @@ import (
 type rehearsalRoomGate struct {
 	facade     *Facade
 	admissions int
+}
+
+func TestEndVideoRetryAfterRoomDeadline(t *testing.T) {
+	ctx := context.Background()
+	v := newVideoEnv(t)
+	if _, err := v.f.StartVideoShow(ctx, organiser, v.req()); err != nil {
+		t.Fatal(err)
+	}
+	v.clock.t = friStart.Add(time.Minute)
+	stopFailure := errors.New("stop failed")
+	roomFailure := errors.New("room retime failed")
+	v.stream.err, v.room.err = stopFailure, roomFailure
+	ended, err := v.f.EndShow(ctx, hostUser, v.show)
+	if err != nil || ended == nil || ended.EndedAt == nil {
+		t.Fatalf("End = %v, %v", ended, err)
+	}
+	if len(v.failed) != 2 || !errors.Is(v.failed[0], stopFailure) || !errors.Is(v.failed[1], roomFailure) {
+		t.Fatalf("initial cleanup failures = %v", v.failed)
+	}
+	v.clock.t = v.clock.t.Add(2 * time.Second)
+	v.stream.err, v.room.err = nil, nil
+	repeated, err := v.f.EndShow(ctx, hostUser, v.show)
+	if err != nil || repeated == nil || repeated.EndedAt == nil || !repeated.EndedAt.Equal(*ended.EndedAt) {
+		t.Fatalf("late End = %v, %v", repeated, err)
+	}
+	if v.stream.stops != 2 || len(v.stream.starts) != 1 || len(v.room.closes) != 2 {
+		t.Fatal("late replay must retry stop and avoid issuing an expired or extended room retime")
+	}
+	if len(v.failed) != 3 || !errors.Is(v.failed[2], errTerminalRoomCloseUnconfirmed) {
+		t.Fatalf("late replay must surface unconfirmed room closure: %v", v.failed)
+	}
+}
+
+func TestEndVideoStopDoesNotDependOnRoomPort(t *testing.T) {
+	ctx := context.Background()
+	v := newVideoEnv(t)
+	if _, err := v.f.StartVideoShow(ctx, organiser, v.req()); err != nil {
+		t.Fatal(err)
+	}
+	v.clock.tick()
+	v.f.showRoom = nil
+	if _, err := v.f.EndShow(ctx, hostUser, v.show); err != nil {
+		t.Fatal(err)
+	}
+	if v.stream.stops != 1 || len(v.room.closes) != 1 {
+		t.Fatal("a missing room port blocked the stream stop")
+	}
+	v.f.showRoom, v.f.streamer = v.room, nil
+	incomplete := v.stored()
+	incomplete.EndedAt = nil
+	v.f.endVideo(ctx, v.show, incomplete)
+	if len(v.room.closes) != 1 || len(v.failed) != 1 || !errors.Is(v.failed[0], errTerminalRoomCloseUnconfirmed) {
+		t.Fatal("a missing terminal timestamp must surface an unconfirmed room close")
+	}
 }
 
 func (g *rehearsalRoomGate) EnterRoom(ctx context.Context, show dal4askstage.ShowRef, userID, _ string) (pass RoomPass, err error) {
@@ -83,11 +138,9 @@ func TestOfflineVideoRoomRehearsal(t *testing.T) {
 		t.Fatalf("repeated End changed the original end = %v, %v", repeated, err)
 	}
 	if len(v.room.closes) != 3 || !v.room.closes[1].Before(v.room.closes[0]) ||
-		v.stream.stops != 2 || len(v.stream.starts) != 1 {
+		!v.room.closes[2].Equal(v.room.closes[1]) || v.stream.stops != 2 || len(v.stream.starts) != 1 {
 		t.Fatal("End and its replay must request cleanup without restarting the stream")
 	}
-	// The draft computes a fresh room expiry on retry. Production terminal
-	// cleanup still needs a close operation that cannot move the deadline out.
 	pass, err = v.f.EnterRoomByCode(ctx, hostUser, roomRequest)
 	if err != nil || pass == nil || pass.Outcome != RoomRefused || pass.Reason != RoomRefusedEnded || gate.admissions != 1 {
 		t.Fatalf("post-End host entry = %v, %v; admission calls = %d", pass, err, gate.admissions)

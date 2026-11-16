@@ -18,7 +18,7 @@ their existing network guards.
 
 | Suite | Verified behavior |
 | --- | --- |
-| AskStage | By-code entry uses the actual room decision in a test-only adapter. The host passes and an ineligible viewer is refused. Go-live sends the granted deadline to the room and stream ports. End and its replay stop the stream and request room cleanup without changing the original end time. A later host entry is refused. |
+| AskStage | By-code entry uses the actual room decision in a test-only adapter. The host passes and an ineligible viewer is refused. Go-live sends the granted deadline to the room and stream ports. End replay retries the stream stop and reuses the original room deadline while it is still valid. A late replay reports unconfirmed room closure. A later host entry is refused. |
 | Meetingus | The real stage streamer sends the selected connected sessions, excludes revoked and ejected participants, stops on an empty or truncated selection, and refuses to start a replacement when an earlier stream fails to stop. A cancelled update still attempts cleanup. |
 
 The host adapter connecting AskStage's room and stream ports to Meetingus
@@ -26,10 +26,18 @@ is still needed. The two suites exercise their respective components
 through fakes. Sharing one show lifecycle across both components remains
 an integration test for that adapter.
 
-Repeated End currently requests a room retime using the current clock.
-The provider retime contract accepts future deadlines only. A dedicated
-terminal close and recovery path is needed so retries cannot move an
-earlier close deadline out or lose cleanup after interruption.
+The retime deadline is derived from the stored `endedAt`. The provider
+retime contract accepts future deadlines only. If the stream stop and
+room retime fail on End, then the retry arrives after that deadline,
+AskStage retries the stream stop and reports room closure as unconfirmed.
+It cannot confirm or close the room through the retime port at that point.
+
+A narrow follow-up contract could be
+`CloseRoom(ctx context.Context, show dal4askstage.ShowRef) error`. The
+host adapter would bind the show to its active room epoch. The operation
+would confirm the bound epoch is closed or already absent and remain
+retryable if provider closure cannot be confirmed. Recovering cleanup
+after a crash still requires the separately reviewed lifecycle design.
 
 Production route mounting, organizer and outsider policy, paid publication,
 and live provider verification retain their separate approval gates.
