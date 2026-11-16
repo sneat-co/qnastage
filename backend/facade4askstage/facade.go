@@ -141,6 +141,9 @@ type Options struct {
 	// Contacts answers a user's member contact for room entry (room_entry.go).
 	// Without it nobody enters a show's room.
 	Contacts SpaceContacts
+	// Room enters a person into a show's video room, in process
+	// (room_enter.go). Without it no one enters a room by code.
+	Room RoomGate
 	// CountFailed is told when a background count fails (the host logs it).
 	// The count is retried by a later live build after a minute, or by
 	// CountUsage.
@@ -165,7 +168,9 @@ type Facade struct {
 	countFailed func(show dal4askstage.ShowRef, err error)
 	// contacts is Options.Contacts.
 	contacts SpaceContacts
-	calls    atomic.Uint64 // numbers calls, for a token a repeated request cannot share
+	// room is Options.Room.
+	room  RoomGate
+	calls atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 	// sweepQuery, when set, replaces the sweep's query (tests only: the
 	// in-memory adapter cannot continue a query ordered by a field).
 	sweepQuery func(ctx context.Context, now time.Time, after dal.Cursor) ([]record.Record, dal.Cursor, error)
@@ -179,7 +184,7 @@ func NewFacade(db dal.DB, o Options) *Facade {
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
-		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts}
+		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room}
 	if f.now == nil {
 		f.now = time.Now
 	}
