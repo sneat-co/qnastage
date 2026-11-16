@@ -37,6 +37,13 @@ import type { PlannedShow } from './planning-api';
   ],
   styles: `
     .post {
+      display: block;
+      box-sizing: border-box;
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--askstage-panel, var(--ion-color-light));
+      color: var(--ion-color-light-contrast, inherit);
       white-space: pre-wrap;
       overflow-wrap: anywhere;
       margin: 0;
