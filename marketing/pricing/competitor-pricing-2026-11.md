@@ -2,12 +2,12 @@
 
 - **Asked by:** Alexander, 15 Nov 2026 (relayed by Grobot): "Make someone to do competitors pricing analysis. Should we have monthly plans to stay competitive or per show is fine?"
 - **Prepared by:** Marketer. Prices read on **2026-11-15** (Europe/Dublin, UTC+0) from the public pages linked below. Scout's baseline (`marketing/competitors/`, `marketing/scouting/2026-11-15.md`, PR #7) was the starting list.
-- **Status:** analysis and proposals only. Nothing here changes a live price, the site or the decided price list (backstage `docs/askstage/DECISIONS.md` L14–L16). Every new price below is marked **[proposal]** and needs Alexander's decision.
+- **Status:** analysis, with P1–P8 decided 16 Nov 2026, relayed via Grobot (section 7). Nothing here changes a live price or the site. The decided per-show list (backstage `docs/askstage/DECISIONS.md` L14–L16) is unchanged. The 30-day pass is decided policy, not yet on the site: it waits until checkout launches and pilots show repeat use, and needs a legal check on unused shows.
 - **Currency:** USD converted at the ECB euro reference rate of **13 Nov 2026: €1 = $1.1052** (the latest published rate on 15 Nov; [ECB daily XML](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml)). EUR figures for USD plans are conversions, rounded to the cent.
 
 ## 1. Headline
 
-Per show is right for occasional hosts, and for small channels it is the cheapest call-in option we found. It is not competitive for the regular weekly host that our own guides and Alexander's show format promote. A weekly host at 1,000–9,999 subscribers pays €76 a month on AskStage. Live Lobby Solo, the most direct call-in rival, costs about €17 a month ($19), Q&A With Me's 4-event plan about €53 ($59), and the free YouTube Q&A plus a free upvote tool cost nothing. **Recommendation: a hybrid.** Keep per show as the headline and the only price at checkout launch. Then add a prepaid **30-day pass that does not renew** ("pay for 3 shows, run up to 5") [proposal]. It gives weekly hosts a predictable monthly cost without a subscription and without recurring billing, which Paymentus does not have yet.
+Per show is right for occasional hosts, and for small channels it is the cheapest call-in option we found. It is not competitive for the regular weekly host that our own guides and Alexander's show format promote. A weekly host at 1,000–9,999 subscribers pays €76 a month on AskStage. Live Lobby Solo, the most direct call-in rival, costs about €17 a month ($19), Q&A With Me's 4-event plan about €53 ($59), and the free YouTube Q&A plus a free upvote tool cost nothing. **Recommendation: a hybrid.** Keep per show as the headline and the only price at checkout launch. Then add a prepaid **30-day pass that does not renew** ("pay for 3 shows, run up to 5"). **Decided 16 Nov 2026, relayed via Grobot.** It gives weekly hosts a predictable monthly cost without a subscription and without recurring billing, which Paymentus does not have yet. The pass is an exception to B098 for the pass only, and is not yet on the site.
 
 ## 2. AskStage's current model (verified)
 
@@ -127,9 +127,9 @@ Reading: at level 01, four shows on AskStage (€36) cost less than every paid p
 
 **Do not add classic monthly subscription plans.** They would remove the "no subscription" message, need recurring billing, and still lose on price to Live Lobby Solo ($19). AskStage cannot win a flat-fee race against a $19 tool. Its case is questions, upvotes and call-ins on the creator's own channel, in one place.
 
-**Add a prepaid 30-day show pass for regular hosts, after checkout takes payments (G5) and once the pilot shows repeat use** [proposal]:
+**Add a prepaid 30-day show pass for regular hosts, after checkout takes payments (G5) and once the pilot shows repeat use** (decided 16 Nov 2026, relayed via Grobot):
 - **Rule:** "Pay for 3 shows, run up to 5 within 30 days." The price is three times the level's show price, charged once, with no auto-renewal.
-- **Prices [proposal, not live]:** level 01 €27; 02 €57; 03 €87; 04 €117; 05 €147; 06 €177.
+- **Prices (decided 16 Nov 2026, relayed via Grobot; not live):** level 01 €27; 02 €57; 03 €87; 04 €117; 05 €147; 06 €177.
 - **Effective price per show** at 4 shows: €6.75 / €14.25 / €21.75 / €29.25; at 5 shows: €5.40 / €11.40 / €17.40 / €23.40.
 - **Break-even against per show:** the pass pays off from the 4th show in 30 days at every level, which is exactly the weekly host.
 - **Against rivals:** level 01 at €27 sits next to Q&A With Me Starter (€26.24). Level 02 at €57 sits next to Q&A With Me Workshop (€53.38 for 4 events; the pass covers 5) and Live Lobby Studio (€44.34). Levels 03–04 stay above flat-fee rivals, consistent with pricing by audience size (L16).
@@ -138,28 +138,30 @@ Why a pass rather than a subscription:
 - **Positioning:** "No subscription" stays true. The copy becomes "One price per show, or a 30-day pass for weekly hosts. Nothing renews."
 - **Creator psychology:** Per show suits the first AMA because it is a low commitment with no subscription to cancel. But a meter that runs on every show makes the fourth weekly show feel like a cost, which works against the pilot's primary KPI of a second AMA within 60 days (B172) and the GTM plan's habit loop. A pass turns the next shows into ones the host has already paid for. A pass that does not renew avoids subscription fatigue and surprise renewals.
 - **Payments:** a pass is one more one-off charge, which the rail can do. It needs: a "pass" entitlement that counts shows used; refund rules per show inside a pass (how D12 "not delivered" and the D19 cap of 2 automatic refunds a month apply); and a decision on unused shows at day 30. Expiry needs a legal check, like the credit rules (DECISIONS.md LEGAL). Paymentus owns the money (S15).
-- **Conflict to resolve:** a pass that costs less per show than single shows is a volume discount, which B098 / R9.13 rules out for the MVP. **Alexander has to lift B098 for the pass** (and only for the pass), or the pass waits until after the MVP.
+- **B098:** a pass that costs less per show than single shows is a volume discount, which B098 / R9.13 rules out for the MVP. **Decided 16 Nov 2026, relayed via Grobot:** lift B098 for the pass only, once checkout has launched and pilots show repeat use. No other volume discounts.
 
 **Alternative if B098 stays:** a 4-show pack at full price (€36 / €76 / €116 / €156). It is convenient, with one payment and a predictable cost, but it has no price advantage, so it does nothing for competitiveness.
 
 **Alexander's own show (Format A):** he does not pay himself, so the price does not apply to him. But his weekly cadence is the use case this pass is for. His episodes are the place to tell the "one price per show" story, and later "or a pass for weekly hosts".
 
-**Pilot:** keep the GTM plan's pilot terms (no-charge pilot shows only while checkout cannot take payment, then a booked next show at the listed price; GTM plan D6, pending Alexander). Measure how many pilot hosts book a third and fourth show within 30 days. That is the evidence for or against the pass.
+**Pilot:** **Decided 16 Nov 2026, relayed via Grobot, in his words: “No free pilot shows, pilots pay.”** Pilot hosts pay at an approved price level (€9–€59). The opening offer is pending his choice among the paid options in backstage `ASKSTAGE_GTM_PLAN.md` section 5.1. Measure how many pilot hosts book a third and fourth show within 30 days; that evidence, once checkout has launched, is when the 30-day pass may be offered. The pass is not part of the opening offer.
 
 **Site copy, once VAT is confirmed:** add "incl. VAT" next to the prices, because rivals show ex-VAT prices and an EU creator comparing them should see that AskStage's price is final. Only after Paymentus confirms the VAT reading (G5).
 
-## 7. Decisions for Alexander
+## 7. Decisions (decided 16 Nov 2026, relayed via Grobot)
 
-| # | Decision | Recommendation |
+Alexander answered on 16 Nov 2026, relayed via Grobot. Each item below is decided as recommended. None of these changes a live price or the site in this PR.
+
+| # | Decision | Decided |
 |---|---|---|
 | P1 | Monthly subscription plans? | **No.** Keep per show, with no subscription |
-| P2 | Add a prepaid 30-day show pass ("pay for 3, run up to 5", no auto-renew) after G5 and once the pilot shows repeat use? | **Yes, as a proposal to test** |
-| P3 | Pass prices: 3× the show price (€27 / €57 / €87 / €117 / €147 / €177), or another multiple (for example 2.5×) | 3× |
-| P4 | Lift B098 (no volume discounts in the MVP) for the pass only, or wait until after the MVP | Lift for the pass only, once G5 is passed |
-| P5 | Unused pass shows at day 30: lapse, or carry over (needs a legal check either way) | Lapse, stated clearly at checkout, after the legal check |
-| P6 | Show "incl. VAT" on the pricing page once Paymentus confirms the VAT reading | Yes |
-| P7 | Keep the level 01 €9 floor (cheapest paid call-in option found, supports L15) | Keep |
-| P8 | Ask Scout to recheck these prices monthly (Live Lobby and Q&A With Me first) and flag any change | Yes |
+| P2 | Add a prepaid 30-day show pass ("pay for 3, run up to 5", no auto-renew) after checkout launches and once the pilot shows repeat use? | **Yes.** Not on the site until then |
+| P3 | Pass prices: 3× the show price (€27 / €57 / €87 / €117 / €147 / €177), or another multiple (for example 2.5×) | **3×** (€27 / €57 / €87 / €117 / €147 / €177), when the pass launches |
+| P4 | Lift B098 (no volume discounts in the MVP) for the pass only, or wait until after the MVP | **Lift for the pass only**, once checkout has launched and pilots show repeat use. No other volume discounts |
+| P5 | Unused pass shows at day 30: lapse, or carry over (needs a legal check either way) | **Lapse at day 30**, stated clearly at checkout, **pending a legal check** |
+| P6 | Show "incl. VAT" on the pricing page once Paymentus confirms the VAT reading | **Yes**, once Paymentus confirms |
+| P7 | Keep the level 01 €9 floor (cheapest paid call-in option found, supports L15) | **Keep** |
+| P8 | Ask Scout to recheck these prices monthly (Live Lobby and Q&A With Me first) and flag any change | **Yes.** Scout rechecks competitor prices monthly |
 
 ## 8. Sources and method
 
