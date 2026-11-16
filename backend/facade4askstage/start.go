@@ -10,6 +10,7 @@ import (
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 )
 
 // Going live for a free text show (Sheet 1d, G1 and C-5, approved by the
@@ -60,8 +61,8 @@ func (f *Facade) StartShow(ctx context.Context, caller Caller, req ShowRequest) 
 		case s.State == dbo4askstage.ShowStateLive:
 			// Already live: the show as it is now, nothing written. A repeat,
 			// or a second Go live at the same time, is not an error.
-			entry, err := f.readEntry(ctx, tx, show)
-			if errors.Is(err, ErrShowEntryNotFound) || errors.Is(err, errNoStart) {
+			entry, err := f.readEntryBrief(ctx, tx, show)
+			if errors.Is(err, ErrShowEntryNotFound) || (entry != nil && entry.Start.IsZero()) {
 				entry, err = nil, nil // answered without a date
 			}
 			p = publishedShow(show, s, entry)
@@ -71,16 +72,16 @@ func (f *Facade) StartShow(ctx context.Context, caller Caller, req ShowRequest) 
 			// state: not startable.
 			return ErrInvalidState
 		}
-		entry, err := f.readEntry(ctx, tx, show)
-		if errors.Is(err, errNoStart) {
-			return fmt.Errorf("%w: %w", ErrCalendarUnavailable, err)
-		}
+		entry, err := f.readEntryBrief(ctx, tx, show)
 		if err != nil {
 			return err
 		}
 		now := f.clock()
 		if entry.Canceled {
 			return ErrInvalidState
+		}
+		if entry.Start.IsZero() {
+			return fmt.Errorf("%w: %w", ErrCalendarUnavailable, errNoStart)
 		}
 		if now.Before(entry.Start.Add(-const4askstage.StartLiveWindowMinutes * time.Minute)) {
 			return ErrInvalidState
@@ -114,4 +115,19 @@ func (f *Facade) StartShow(ctx context.Context, caller Caller, req ShowRequest) 
 		return nil, err
 	}
 	return p, nil
+}
+
+// readEntryBrief is StartShow's read of the show's entry, without the
+// no-start refusal readEntry adds for Publish: it answers a missing entry as
+// ErrShowEntryNotFound but returns a dateless brief as it is, so StartShow
+// checks the entry in its own order (cancelled first, then no start).
+func (f *Facade) readEntryBrief(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef) (*calendariusmodels.HappeningBrief, error) {
+	entry, err := f.showEntries.ShowEntryBrief(ctx, tx, show)
+	if err != nil {
+		return nil, err
+	}
+	if entry == nil {
+		return nil, ErrShowEntryNotFound
+	}
+	return entry, nil
 }
