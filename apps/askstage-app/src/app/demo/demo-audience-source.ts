@@ -13,6 +13,7 @@ import { of } from 'rxjs';
 import {
   ASKSTAGE_AUDIENCE_SOURCE,
   ASKSTAGE_AUDIENCE_VIEWER,
+  ASKSTAGE_SUPPORT_EMAIL,
   type AudienceSource,
   type BoardEntry,
   type ListAnswer,
@@ -239,6 +240,8 @@ export function provideDemoAudienceSourceIfAsked(
       provide: ASKSTAGE_AUDIENCE_SOURCE,
       useValue: source,
     },
+    // An invented inbox, so the demo shows the D22 report links.
+    { provide: ASKSTAGE_SUPPORT_EMAIL, useValue: 'support@example.test' },
   ];
   if (new URLSearchParams(location.search).get('as') === 'member') {
     providers.push({
