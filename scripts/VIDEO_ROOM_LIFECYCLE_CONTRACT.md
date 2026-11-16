@@ -8,33 +8,79 @@ the same cleanup.
 
 ## Offline evidence
 
-AskStage draft [#61 at `1e94ccfa`](https://github.com/sneat-co/askstage/pull/61)
-commits End before calling either cleanup port. Its only room command is
-`ShowRoom.SetRoomClose`. It requests the whole-second deadline derived from the
-stored End plus two seconds, and sends that request only while the deadline is
-in the future. At or after the deadline, the repeat still attempts stream stop
-and reports room closure as unconfirmed. [End](../backend/facade4askstage/end.go)
-and [room and stream cleanup](../backend/facade4askstage/video.go).
+### AskStage End
+
+At `1e94ccfaaaa23c905073303fa0f51fa0c8aa69d1`, End commits before calling
+either cleanup port. Its only room command is `ShowRoom.SetRoomClose`. It
+truncates the stored End to a whole second, adds two seconds, and retimes only
+while that deadline is in the future. At or after the deadline, the repeat
+attempts stream stop and reports room closure as unconfirmed.
+[#61](https://github.com/sneat-co/askstage/pull/61) ·
+[End](../backend/facade4askstage/end.go) ·
+[Cleanup](../backend/facade4askstage/video.go)
 
 The existing `TestEndVideoRetryAfterRoomDeadline` exercises the late replay.
-A stateful in-process fake in a disposable copy of that revision also tracked
-the accepted expiry separately from attempted retimes. It accepted go-live's
-expiry at +2h02m, rejected the short retime at +1m02s before applying it, and
-retained +2h02m after replay at +1m02.001s. The repeat returned the original
-stored End at +1m, retried stream stop, and issued no further room command.
-This shows a possible failure path with a definite refusal. An ambiguous
-retime error can leave the actual expiry uncertain.
-[Existing fixture](../backend/facade4askstage/video_rehearsal_test.go).
+A separate disposable AskStage fixture tracked the accepted expiry. It
+accepted go-live's +2h02m expiry and deliberately injected a refusal of the
++1m02s retime before applying it. At +1m02.001s, the expiry remained +2h02m
+and replay returned the original End at +1m, retried stream stop, and issued
+no room command. The fixture demonstrates a definite failure path. An
+ambiguous retime error leaves the actual expiry uncertain.
+[Checked-in replay test](../backend/facade4askstage/video_rehearsal_test.go)
 
-Meetingus `RoomTiming.Retime` serves open rooms and accepts future deadlines.
-The shared lifecycle already moves a gate through closing to closed, waits for
-unresolved creation, and closes the bound provider room. Provider cleanup
-checks the account and mode and confirms absence through readback before
-finishing the epoch. The existing product-facing lifecycle methods are for
-schedule changes, cancellations, and misconduct revocation.
-[Timing port](https://github.com/sneat-co/sneat-work/blob/bb73aaf355d05b42b0bb1786b0dec5679c9f6dd1/backend/pkg/extensions/meetingus/contract4meetingus/retime.go)
-· [Lifecycle port](https://github.com/sneat-co/sneat-work/blob/bb73aaf355d05b42b0bb1786b0dec5679c9f6dd1/backend/pkg/extensions/meetingus/contract4meetingus/lifecycle.go)
-· [Shared close implementation](https://github.com/sneat-co/sneat-work/blob/bb73aaf355d05b42b0bb1786b0dec5679c9f6dd1/backend/pkg/extensions/meetingus/room4meetingus/lifecycle.go).
+### Meetingus source and test receipt
+
+At Sneat Work `bb73aaf355d05b42b0bb1786b0dec5679c9f6dd1`, `Service.Retime`
+requires a bound, opted-in product, a valid subject, a whole-second target
+after the Unix epoch and strictly after now, at most 24 hours ahead, and a
+current open gate before its existing close. The target may shorten the
+prior deadline. An equal target returns without a provider call. A changed
+target requires a successful provider expiry update and readback, then a
+transaction that still finds the same open epoch. The Daily adapter validates
+the target against its own clock, requires a live group-room profile, and
+checks the complete profile in readback. The AskStage fixture injected the
+refusal at its fake port. Live shortening remains unverified.
+[`Service.Retime`](https://github.com/sneat-co/sneat-work/blob/bb73aaf355d05b42b0bb1786b0dec5679c9f6dd1/backend/pkg/extensions/meetingus/room4meetingus/retime.go#L15-L88) ·
+[Retime input](https://github.com/sneat-co/sneat-work/blob/bb73aaf355d05b42b0bb1786b0dec5679c9f6dd1/backend/pkg/extensions/meetingus/contract4meetingus/retime.go) ·
+[`Client.SetRoomExpiry`](https://github.com/sneat-co/sneat-work/blob/bb73aaf355d05b42b0bb1786b0dec5679c9f6dd1/backend/pkg/extensions/meetingus/daily4meetingus/client.go#L401-L446)
+
+The shared closing lifecycle waits on outstanding creation claims.
+`Service.cleanup` checks account and mode before provider calls. For an epoch
+that may have a provider room, a successful delete must be followed by a
+readback that confirms absence before close can finish. An epoch that never
+claimed a room can finish without provider calls. The existing product-facing
+lifecycle methods cover schedule changes, cancellations, and misconduct
+revocation.
+[Lifecycle port](https://github.com/sneat-co/sneat-work/blob/bb73aaf355d05b42b0bb1786b0dec5679c9f6dd1/backend/pkg/extensions/meetingus/contract4meetingus/lifecycle.go) ·
+[`Service.cleanup`](https://github.com/sneat-co/sneat-work/blob/bb73aaf355d05b42b0bb1786b0dec5679c9f6dd1/backend/pkg/extensions/meetingus/room4meetingus/lifecycle.go#L616-L675)
+
+Seven focused tests passed in a disposable archive of that exact Sneat Work
+revision with Go 1.27.4, the race detector, and in-process provider fakes:
+
+- `TestRetimeRefusals`
+- `TestRetimeProviderFailureStoresNothing`
+- `TestRetimeEpochChangedMeanwhile`
+- `TestCleanupFailuresAreRetried`
+- `TestCleanupWaitsForAnUnknownCreate`
+- `TestCleanupRefusesAnotherAccount`
+- `TestEpochWithoutProviderRoomClosesWithoutProviderCalls`
+
+From the archive's `backend` directory, set `GO_BIN` to Go 1.27.4 and use
+cached dependencies:
+
+```sh
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOWORK=off \
+  wb run -- "$GO_BIN" test -mod=readonly -race -count=1 -v \
+  ./pkg/extensions/meetingus/room4meetingus \
+  -run '^(TestRetime(Refusals|ProviderFailureStoresNothing|EpochChangedMeanwhile)|TestCleanup(FailuresAreRetried|WaitsForAnUnknownCreate|RefusesAnotherAccount)|TestEpochWithoutProviderRoomClosesWithoutProviderCalls)$'
+```
+
+The separate #61 rehearsal pins Sneat Work
+`c9a2165fe35a80a0d38f6bb7789622bec1cbc5d9` and runs the seven stream and
+presence cases listed in [its harness](rehearse-video-room-offline.sh). The
+two runs establish offline behavior at their respective pins. Live provider
+shortening and close readback, the host adapter, and the proposed terminal
+operation remain unverified.
 
 ## Proposed contract
 
@@ -66,5 +112,4 @@ retry ownership, and recovery after a crash still need design review. Any new
 stored field, stored state meaning, or change to the show response requires the
 applicable owner approval. The proposed close must first be tested with fakes
 for confirmed absence, lost close or readback responses, pending creation, and
-a replacement epoch that appears before retry. The offline evidence here covers
-the gap and the underlying Meetingus primitives.
+a replacement epoch that appears before retry.
