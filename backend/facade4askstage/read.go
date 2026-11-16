@@ -184,21 +184,24 @@ func (f *Facade) List(ctx context.Context, show dal4askstage.ShowRef, version in
 		return nil, err
 	}
 	o, s := new(dbo4askstage.OpenDbo), new(dbo4askstage.ShowDbo)
+	answer := new(ListAnswer)
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		// A retried transaction answers from its last attempt alone.
+		*o, *s, *answer = dbo4askstage.OpenDbo{}, dbo4askstage.ShowDbo{}, ListAnswer{}
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound); err != nil {
 			return err
+		}
+		answer.Labels = labelsOf(o)
+		if o.V < version {
+			answer.NotYet = true // first, also when cancelled: never cached (S2); the show is not read
+			return nil
 		}
 		return readIfMayBeCancelled(ctx, tx, show, o, s)
 	})
 	if err != nil {
 		return nil, err
 	}
-	answer := &ListAnswer{Labels: labelsOf(o)}
-	if o.V < version {
-		answer.NotYet = true // first, also when cancelled: never cached (S2)
-		return answer, nil
-	}
-	if s.State == dbo4askstage.ShowStateCancelled {
+	if answer.NotYet || s.State == dbo4askstage.ShowStateCancelled {
 		return answer, nil // no questions on a cancelled show's page: the labels only
 	}
 	answer.Current, answer.StatusOf, answer.PageChangedAt = dbo4askstage.Value(o.Current), o.StatusOf, o.PageChangedAt
@@ -230,22 +233,26 @@ func (f *Facade) Page(ctx context.Context, show dal4askstage.ShowRef, k, version
 	o, s, page := new(dbo4askstage.OpenDbo), new(dbo4askstage.ShowDbo), new(dbo4askstage.PageDbo)
 	answer := new(PageAnswer)
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		// A retried transaction answers from its last attempt alone.
+		*o, *s, *page, *answer = dbo4askstage.OpenDbo{}, dbo4askstage.ShowDbo{}, dbo4askstage.PageDbo{}, PageAnswer{}
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound); err != nil {
 			return err
 		}
 		answer.Labels = labelsOf(o)
-		if err := readIfMayBeCancelled(ctx, tx, show, o, s); err != nil {
-			return err
-		}
 		switch {
 		case o.V < version:
 			answer.NotYet = true // first, also when cancelled: never cached (S3)
 			return nil
-		case s.State == dbo4askstage.ShowStateCancelled:
-			answer.NotFound = true // no closed page is shown for a cancelled show
-			return nil
 		case k < 0 || k >= o.Page:
 			answer.NotFound = true
+			return nil
+		}
+		// Only now does the answer depend on the show.
+		if err := readIfMayBeCancelled(ctx, tx, show, o, s); err != nil {
+			return err
+		}
+		if s.State == dbo4askstage.ShowStateCancelled {
+			answer.NotFound = true // no closed page is shown for a cancelled show
 			return nil
 		}
 		return tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewPageKey(show, k), page))

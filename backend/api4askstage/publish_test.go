@@ -149,8 +149,9 @@ func TestPublishShow_TheCodeAnswersAtOnce(t *testing.T) {
 		e.must(http.MethodGet, "board/"+code+"/list/0", uid, "")
 	}
 	e.must(http.MethodGet, "host/"+code+"/board", uidOwner, "")
-	// The plan is no longer a plan: the staff routes for plans give the 404.
-	if w := e.do(http.MethodGet, PathShowByCode+"?code="+code, uidOwner, ""); w.Code != http.StatusNotFound {
+	// The plan is no longer a plan: the organiser's page answers it as scheduled (slice 9);
+	// the plan-only staff steps give the 404.
+	if w := e.must(http.MethodGet, PathShowByCode+"?code="+code, uidOwner, ""); field(t, w, "state") != "scheduled" {
 		t.Fatalf("show_by_code after Publish: %d %s", w.Code, w.Body)
 	}
 	if w := e.do(http.MethodPost, PathEditShow, uidOwner, levelBody(id, "video")); w.Code != http.StatusNotFound {
