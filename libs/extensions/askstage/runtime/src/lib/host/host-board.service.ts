@@ -40,10 +40,7 @@ const SHOW_FAILED_TEXT: Record<ShowCommand, string> = {
   end: 'The show was not ended. Try again.',
 };
 
-const SHOW_STATE_AFTER: Record<
-  ShowCommand,
-  ShowCommandAnswer['state']
-> = {
+const SHOW_STATE_AFTER: Record<ShowCommand, ShowCommandAnswer['state']> = {
   end: 'ending',
 };
 

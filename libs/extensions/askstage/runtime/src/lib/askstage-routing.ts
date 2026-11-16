@@ -31,14 +31,18 @@ export const askstageRoutes: Route[] = [
     pathMatch: 'full',
     data: { title: 'Host a show' },
     loadComponent: () =>
-      import('./host/host-entry-page.component').then((m) => m.HostEntryPageComponent),
+      import('./host/host-entry-page.component').then(
+        (m) => m.HostEntryPageComponent,
+      ),
   },
   {
     // The host and moderator dashboard of one show.
     matcher: hostCodeMatcher,
     data: { title: 'Host dashboard' },
     loadComponent: () =>
-      import('./host/host-dashboard-page.component').then((m) => m.HostDashboardPageComponent),
+      import('./host/host-dashboard-page.component').then(
+        (m) => m.HostDashboardPageComponent,
+      ),
   },
   {
     // The audience's show page. Public: reading needs no sign-in; asking and
@@ -46,6 +50,8 @@ export const askstageRoutes: Route[] = [
     matcher: showCodeMatcher,
     data: { title: 'Show' },
     loadComponent: () =>
-      import('./audience/audience-page.component').then((m) => m.AudiencePageComponent),
+      import('./audience/audience-page.component').then(
+        (m) => m.AudiencePageComponent,
+      ),
   },
 ];

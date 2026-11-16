@@ -226,4 +226,60 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
     expect(show.state).toBe('cancelled');
     expect(show.start).toBeUndefined();
   });
+
+  it('POST askstage/create_show: sends languages in order and answers them (create_show_languages.json)', async () => {
+    const { api, calls } = setup(golden('create_show_languages'));
+    const body = {
+      spaceID: 'spacezulu7q',
+      requestID: 'abcdefghij0123456789',
+      title: 'AMA: home studios',
+      settings: { callerSeconds: 120, counters: 10 as const },
+      languages: ['de', 'en'],
+    };
+    const show = await api.createShow(body);
+    expect(calls[0].body).toEqual(body);
+    expect(show.languages).toEqual(['de', 'en']);
+  });
+
+  it('POST askstage/edit_show: sends the new languages (edit_show_languages.json)', async () => {
+    const { api, calls } = setup(golden('edit_show_languages'));
+    const body = {
+      spaceID: 'spacezulu7q',
+      showID: 'sh_w2rh6vxyqudu7ui7ptux',
+      languages: ['pt'],
+    };
+    const show = await api.editShow(body);
+    expect(calls[0].body).toEqual(body);
+    expect(show.languages.length).toBeGreaterThan(0);
+  });
+
+  it('GET askstage/planning_shows?language=: sends the code and answers the matching shows (planning_shows_language.json)', async () => {
+    const { api, calls } = setup(golden('planning_shows_language'));
+    const shows = await api.planningShows('spacezulu7q', 'de');
+    expect(calls[0].params).toEqual({ spaceID: 'spacezulu7q', language: 'de' });
+    expect(shows.length).toBeGreaterThan(0);
+    for (const s of shows) expect(s.languages).toContain('de');
+  });
+
+  it('GET askstage/planning_shows?language= with no match answers an empty list (planning_shows_language_none.json)', async () => {
+    const { api } = setup(golden('planning_shows_language_none'));
+    expect(await api.planningShows('spacezulu7q', 'ja')).toEqual([]);
+  });
+
+  it('GET askstage/planning_shows without a language sends no language parameter', async () => {
+    const { api, calls } = setup(golden('planning_shows'));
+    await api.planningShows('spacezulu7q');
+    expect(calls[0].params).toEqual({ spaceID: 'spacezulu7q' });
+  });
+
+  it('every show of the goldens carries languages (an array, never missing)', () => {
+    for (const name of ['create_show', 'planning_shows', 'show_by_code']) {
+      const b = golden(name) as {
+        show?: { languages: unknown };
+        shows?: { languages: unknown }[];
+      };
+      for (const s of b.shows ?? [b.show])
+        expect(Array.isArray(s?.languages)).toBe(true);
+    }
+  });
 });

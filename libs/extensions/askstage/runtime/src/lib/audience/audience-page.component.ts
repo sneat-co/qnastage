@@ -48,6 +48,7 @@ import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { IonText } from '@ionic/angular/ion-text';
 import { IonTextarea } from '@ionic/angular/ion-textarea';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import { languagesText } from '../planning/show-languages';
 import { loginRedirectPath } from '@sneat/auth-core';
 import { AskstageSiteFooterComponent } from '../brand/askstage-site-footer.component';
 import { AskstageWordmarkComponent } from '../brand/askstage-wordmark.component';
@@ -272,6 +273,10 @@ export class AudiencePageComponent implements OnDestroy {
     () => this.$preShow().anonymousQuestions,
   );
 
+  /** The show's languages in words, in the viewer's locale; empty when none is set. */
+  protected readonly $languages = computed(() =>
+    languagesText(this.$live()?.header.languages),
+  );
   protected readonly $title = computed(
     () => this.$live()?.header.title || 'AskStage show',
   );

@@ -1231,3 +1231,32 @@ describe('#12 round 5 minors (folded into #14)', () => {
     expect(server.withdrawals).toHaveLength(0);
   });
 });
+
+describe('AudiencePageComponent: the show languages', () => {
+  it('shows the languages in words, in the viewer locale, next to the link', async () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('en');
+    server.liveExtra = {
+      header: { code: 'k7f2xm', title: 'Test show', languages: ['de', 'en'] },
+    };
+    const { fixture, render } = await mount();
+    await render(10);
+    const t =
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-test="languages"]',
+      )?.textContent ?? '';
+    expect(t).toBe('German, English');
+  });
+
+  it('shows nothing for a show with no languages set', async () => {
+    server.liveExtra = {
+      header: { code: 'k7f2xm', title: 'Test show', languages: [] },
+    };
+    const { fixture, render } = await mount();
+    await render(10);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-test="languages"]',
+      ),
+    ).toBeNull();
+  });
+});

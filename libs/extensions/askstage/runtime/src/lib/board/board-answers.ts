@@ -52,6 +52,8 @@ export interface LiveHeader {
   readonly title?: string;
   /** The show's agenda (Sheet 1c, T-7); absent when the show has none. */
   readonly description?: string;
+  /** ISO 639-1 codes, the first primary; `[]` for a show made before languages existed. */
+  readonly languages?: readonly string[];
   /** RFC 3339; absent (Go omitzero) when the happening is not found. */
   readonly start?: string;
   readonly code: string;

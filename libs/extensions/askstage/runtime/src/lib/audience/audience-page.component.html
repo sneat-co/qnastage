@@ -79,6 +79,9 @@
               }
             }
             <span class="code">askstage.tv/{{ code() }}</span>
+            @if ($languages(); as langs) {
+              <span class="code" data-test="languages">{{ langs }}</span>
+            }
           </div>
         </div>
       </section>

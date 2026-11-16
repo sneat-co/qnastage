@@ -1,6 +1,11 @@
 // Hand-driven clock and transport for the rule-by-rule tests.
 
-import type { ListAnswer, LiveAnswer, PageAnswer, StampAnswer } from './board-answers';
+import type {
+  ListAnswer,
+  LiveAnswer,
+  PageAnswer,
+  StampAnswer,
+} from './board-answers';
 import type { BoardClock, BoardTransport } from './board-sync';
 
 export class FakeClock implements BoardClock {
@@ -20,14 +25,17 @@ export class FakeClock implements BoardClock {
     this.timers.delete(handle as number);
   }
   pending(): number[] {
-    return [...this.timers.values()].map((x) => x.at - this.t).sort((a, b) => a - b);
+    return [...this.timers.values()]
+      .map((x) => x.at - this.t)
+      .sort((a, b) => a - b);
   }
   /** Runs every timer due up to now + ms, in time order. */
   async advance(ms: number): Promise<void> {
     const end = this.t + ms;
     for (;;) {
       let next: [number, { at: number; fn: () => void }] | undefined;
-      for (const e of this.timers) if (e[1].at <= end && (!next || e[1].at < next[1].at)) next = e;
+      for (const e of this.timers)
+        if (e[1].at <= end && (!next || e[1].at < next[1].at)) next = e;
       if (!next) break;
       this.timers.delete(next[0]);
       this.t = next[1].at;
@@ -53,21 +61,30 @@ export class FakeTransport implements BoardTransport {
   readonly pages: Pending<PageAnswer>[] = [];
 
   list(version: number): Promise<ListAnswer> {
-    return new Promise((resolve, reject) => this.lists.push({ args: [version], resolve, reject }));
+    return new Promise((resolve, reject) =>
+      this.lists.push({ args: [version], resolve, reject }),
+    );
   }
   page(k: number, version: number): Promise<PageAnswer> {
-    return new Promise((resolve, reject) => this.pages.push({ args: [k, version], resolve, reject }));
+    return new Promise((resolve, reject) =>
+      this.pages.push({ args: [k, version], resolve, reject }),
+    );
   }
   lastList(): Pending<ListAnswer> {
     return this.lists[this.lists.length - 1];
   }
   lastPage(k?: number): Pending<PageAnswer> {
-    const ps = k === undefined ? this.pages : this.pages.filter((p) => p.args[0] === k);
+    const ps =
+      k === undefined ? this.pages : this.pages.filter((p) => p.args[0] === k);
     return ps[ps.length - 1];
   }
 }
 
-export const stamp = (v: number, removedAt: number, extra: Partial<StampAnswer> = {}): StampAnswer => ({
+export const stamp = (
+  v: number,
+  removedAt: number,
+  extra: Partial<StampAnswer> = {},
+): StampAnswer => ({
   v,
   removedAt,
   state: 'live',
@@ -76,7 +93,11 @@ export const stamp = (v: number, removedAt: number, extra: Partial<StampAnswer> 
   ...extra,
 });
 
-export const live = (v: number, removedAt: number, extra: Partial<LiveAnswer> = {}): LiveAnswer => ({
+export const live = (
+  v: number,
+  removedAt: number,
+  extra: Partial<LiveAnswer> = {},
+): LiveAnswer => ({
   v,
   removedAt,
   header: { code: 'k7f2xm' },
@@ -90,4 +111,9 @@ export const live = (v: number, removedAt: number, extra: Partial<LiveAnswer> = 
   ...extra,
 });
 
-export const entry = (n: number) => ({ id: `q${n}`, n, text: `text ${n}`, name: `name ${n}` });
+export const entry = (n: number) => ({
+  id: `q${n}`,
+  n,
+  text: `text ${n}`,
+  name: `name ${n}`,
+});

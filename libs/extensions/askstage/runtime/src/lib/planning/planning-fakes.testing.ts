@@ -31,6 +31,7 @@ export const GOLDEN_SHOW: PlannedShow = {
   title: 'AMA: home studios',
   description: 'We talk about home studios.',
   level: { kind: 'text' },
+  languages: ['en'],
   createdBy: 'uid-owner-t1',
   createdAt: '2026-11-20T18:00:01.1Z',
 };
@@ -119,6 +120,7 @@ export class FakePlanningApi implements PlanningApi {
       title: body.title,
       description: body.description ?? '',
       level: body.level ?? { kind: 'text' },
+      languages: body.languages ?? ['en'],
     }));
   }
 
@@ -133,6 +135,7 @@ export class FakePlanningApi implements PlanningApi {
           ? { description: body.description }
           : {}),
         ...(body.level !== undefined ? { level: body.level } : {}),
+        ...(body.languages !== undefined ? { languages: body.languages } : {}),
       };
     });
   }
@@ -226,10 +229,20 @@ export class FakePlanningApi implements PlanningApi {
     return this.run('delete', async () => undefined);
   }
 
-  planningShows(spaceID: string): Promise<readonly PlannedShow[]> {
+  readonly listLanguages: (string | undefined)[] = [];
+
+  planningShows(
+    spaceID: string,
+    language?: string,
+  ): Promise<readonly PlannedShow[]> {
     this.listCalls.push(spaceID);
+    this.listLanguages.push(language);
     return this.run('list', async () =>
-      this.shows.filter((s) => s.spaceID === spaceID),
+      this.shows.filter(
+        (s) =>
+          s.spaceID === spaceID &&
+          (!language || s.languages.includes(language)),
+      ),
     );
   }
 

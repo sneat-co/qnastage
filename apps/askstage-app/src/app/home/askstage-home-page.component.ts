@@ -1,4 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
@@ -67,13 +73,19 @@ export const codeFrom = showCodeFrom;
                 [value]="$input()"
                 (ionInput)="onInput($event)"
                 (keyup.enter)="go()"
-                [errorText]="$touched() && !$code() ? 'A show code is 6 letters and digits, like k7f2xm.' : ''"
+                [errorText]="
+                  $touched() && !$code()
+                    ? 'A show code is 6 letters and digits, like k7f2xm.'
+                    : ''
+                "
                 [class.ion-invalid]="$touched() && !$code()"
                 [class.ion-touched]="$touched()"
               />
             </ion-item>
             <ion-item>
-              <ion-button [disabled]="!$code()" (click)="go()">Open the show</ion-button>
+              <ion-button [disabled]="!$code()" (click)="go()"
+                >Open the show</ion-button
+              >
               <ion-note slot="end">Read and vote on the questions</ion-note>
             </ion-item>
           </ion-list>
@@ -86,7 +98,10 @@ export const codeFrom = showCodeFrom;
             <ion-item routerLink="/host" [detail]="true">
               <ion-label class="ion-text-wrap">
                 <h3>Open the host dashboard</h3>
-                <p>Approve questions and put them on air. For the show's hosts and moderators.</p>
+                <p>
+                  Approve questions and put them on air. For the show's hosts
+                  and moderators.
+                </p>
               </ion-label>
             </ion-item>
           </ion-list>

@@ -56,6 +56,8 @@ import {
   TITLE_MAX_BYTES,
 } from './plan-form';
 import { ASKSTAGE_PLANNER } from './planner';
+import { defaultLanguages } from './show-languages';
+import { ShowLanguagesPickerComponent } from './show-languages-picker.component';
 import {
   ASKSTAGE_PLANNING_API,
   type AudienceSize,
@@ -75,6 +77,7 @@ import { PlanLookup } from './planning-routes';
   styleUrl: './planning-page.scss',
   imports: [
     RouterLink,
+    ShowLanguagesPickerComponent,
     IonButton,
     IonButtons,
     IonCard,
@@ -191,6 +194,24 @@ import { PlanLookup } from './planning-routes';
                   [disabled]="$sending()"
                   (ionInput)="$agenda.set($any($event).detail.value ?? '')"
                 />
+              </ion-item>
+            </ion-list>
+          </ion-card>
+
+          <ion-card>
+            <ion-item-divider color="light">
+              <ion-label><h2>Languages</h2></ion-label>
+            </ion-item-divider>
+            <askstage-show-languages-picker
+              [(value)]="$languages"
+              [disabled]="$sending()"
+            />
+            <ion-list lines="none">
+              <ion-item>
+                <ion-note class="ion-text-wrap hint"
+                  >The first language is the main one. Viewers see these on the
+                  show's page.</ion-note
+                >
               </ion-item>
             </ion-list>
           </ion-card>
@@ -375,6 +396,8 @@ export class NewShowPageComponent {
   protected readonly $agenda = signal('');
   protected readonly $level = signal<ShowLevelKind>(DEFAULT_LEVEL);
   protected readonly $audience = signal<AudienceSize>('small');
+  /** The browser's language when the list has it; the first is the primary. */
+  protected readonly $languages = signal<readonly string[]>(defaultLanguages());
   protected readonly $sending = signal(false);
   protected readonly $error = signal<string | undefined>(undefined);
   private readonly $tried = signal(false);
@@ -386,7 +409,11 @@ export class NewShowPageComponent {
   );
   protected readonly $shownProblems = computed(() =>
     this.$tried()
-      ? planProblems({ title: this.$title(), description: this.$agenda() })
+      ? planProblems({
+          title: this.$title(),
+          description: this.$agenda(),
+          languages: this.$languages(),
+        })
       : [],
   );
 
@@ -401,7 +428,11 @@ export class NewShowPageComponent {
     if (!this.$canCreate() || this.$sending()) return;
     this.$tried.set(true);
     this.$error.set(undefined);
-    const draft = { title: this.$title(), description: this.$agenda() };
+    const draft = {
+      title: this.$title(),
+      description: this.$agenda(),
+      languages: this.$languages(),
+    };
     if (planProblems(draft).length) return;
     this.$sending.set(true);
     let spaceID = this.$spaceID();
@@ -438,6 +469,7 @@ export class NewShowPageComponent {
           counters: COUNTERS_OF[this.$audience()],
         },
         level: { kind: this.$level() },
+        languages: draft.languages,
       });
       this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);
       this.lookup.hold(show);

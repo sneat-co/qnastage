@@ -171,9 +171,7 @@ describe('every route NAME the client calls has a backend contract golden', () =
     const missing = [
       ...[...routes].filter((r) => !goldens.includes(`${r}.json`)),
       ...[...templateRoots].flatMap((r) =>
-        (TEMPLATE_GOLDENS[r] ?? [`${r}_*`]).filter(
-          (g) => !goldens.includes(g),
-        ),
+        (TEMPLATE_GOLDENS[r] ?? [`${r}_*`]).filter((g) => !goldens.includes(g)),
       ),
     ];
     expect(missing).toEqual([]);

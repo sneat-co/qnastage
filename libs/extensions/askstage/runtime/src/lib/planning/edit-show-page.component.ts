@@ -42,6 +42,8 @@ import {
 } from './planning-api';
 import { isNoSuchShow, planningErrorText } from './planning-errors';
 import { PlanLookup } from './planning-routes';
+import { defaultLanguages } from './show-languages';
+import { ShowLanguagesPickerComponent } from './show-languages-picker.component';
 
 type PageState =
   | { readonly kind: 'loading' }
@@ -55,6 +57,7 @@ type PageState =
   styleUrl: './planning-page.scss',
   imports: [
     RouterLink,
+    ShowLanguagesPickerComponent,
     IonButton,
     IonButtons,
     IonCard,
@@ -165,6 +168,15 @@ type PageState =
                 </ion-item>
               </ion-list>
             </ion-card>
+            <ion-card>
+              <ion-item-divider color="light">
+                <ion-label><h2>Languages</h2></ion-label>
+              </ion-item-divider>
+              <askstage-show-languages-picker
+                [(value)]="$languages"
+                [disabled]="$sending()"
+              />
+            </ion-card>
             @if ($shownProblems().length || $error()) {
               <ion-list
                 lines="none"
@@ -226,6 +238,7 @@ export class EditShowPageComponent {
   protected readonly $state = signal<PageState>({ kind: 'loading' });
   protected readonly $title = signal('');
   protected readonly $agenda = signal('');
+  protected readonly $languages = signal<readonly string[]>([]);
   protected readonly $sending = signal(false);
   protected readonly $error = signal<string | undefined>(undefined);
   private readonly $tried = signal(false);
@@ -237,7 +250,11 @@ export class EditShowPageComponent {
   );
   protected readonly $shownProblems = computed(() =>
     this.$tried()
-      ? planProblems({ title: this.$title(), description: this.$agenda() })
+      ? planProblems({
+          title: this.$title(),
+          description: this.$agenda(),
+          languages: this.$languages(),
+        })
       : [],
   );
 
@@ -262,6 +279,10 @@ export class EditShowPageComponent {
       }
       this.$title.set(show.title);
       this.$agenda.set(show.description ?? '');
+      // A show made before languages existed has none: offer the browser's.
+      this.$languages.set(
+        show.languages.length ? show.languages : defaultLanguages(),
+      );
       this.$state.set({ kind: 'ready', show });
     } catch (err) {
       this.$state.set(
@@ -284,18 +305,20 @@ export class EditShowPageComponent {
     this.$error.set(undefined);
     const title = this.$title().trim();
     const description = this.$agenda().trim();
-    if (planProblems({ title, description }).length) return;
+    const languages = this.$languages();
+    if (planProblems({ title, description, languages }).length) return;
     // A field left out is kept (EditShowBody): send only what changed.
     const body: EditShowBody = {
       spaceID: show.spaceID,
       showID: show.id,
       ...(title !== show.title ? { title } : {}),
       ...(description !== (show.description ?? '') ? { description } : {}),
+      ...(languages.join() !== show.languages.join() ? { languages } : {}),
     };
     this.$sending.set(true);
     try {
       const saved =
-        'title' in body || 'description' in body
+        'title' in body || 'description' in body || 'languages' in body
           ? await this.api.editShow(body)
           : show;
       this.lookup.hold(saved);

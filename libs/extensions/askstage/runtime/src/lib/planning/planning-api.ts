@@ -46,6 +46,11 @@ export interface PlannedShow {
   readonly description: string;
   /** Changes freely while planning; fixed at Publish (Sheet 1c, P1). */
   readonly level: { readonly kind: ShowLevelKind };
+  /**
+   * ISO 639-1 codes, the first primary; always present. A show made before
+   * languages existed answers `[]`: "not set".
+   */
+  readonly languages: readonly string[];
   readonly createdBy: string;
   /** RFC 3339. */
   readonly createdAt: string;
@@ -82,6 +87,8 @@ export interface CreateShowBody {
   };
   /** Left out: text (Sheet 1c T-1). */
   readonly level?: { readonly kind: ShowLevelKind };
+  /** 1 to 5 codes, the first primary; left out, the server stores `["en"]`. */
+  readonly languages?: readonly string[];
 }
 
 /** POST askstage/edit_show (EditShowBody): a field left out is kept. */
@@ -92,6 +99,8 @@ export interface EditShowBody {
   readonly description?: string;
   /** While planning only (edit_show_level.json). */
   readonly level?: { readonly kind: ShowLevelKind };
+  /** Replaces the whole list while planning; left out, it is kept. */
+  readonly languages?: readonly string[];
 }
 
 /** POST askstage/delete_show, publish_show and cancel_show (ShowRefBody). */
@@ -134,8 +143,11 @@ export interface PlanningApi {
   editShow(body: EditShowBody): Promise<PlannedShow>;
   /** Success also when the plan is already gone. */
   deleteShow(body: ShowRefBody): Promise<void>;
-  /** The Space's plans, newest first. */
-  planningShows(spaceID: string): Promise<readonly PlannedShow[]>;
+  /** The Space's plans, newest first; with `language`, only shows that have it. */
+  planningShows(
+    spaceID: string,
+    language?: string,
+  ): Promise<readonly PlannedShow[]>;
   /** The planned page's data; 404 `show_not_found` to everyone but the Space's owner and admins. */
   showByCode(code: string): Promise<PlannedShow>;
   /**
@@ -230,11 +242,16 @@ export class SneatPlanningApi implements PlanningApi {
     return a.show;
   }
 
-  async planningShows(spaceID: string): Promise<readonly PlannedShow[]> {
+  async planningShows(
+    spaceID: string,
+    language?: string,
+  ): Promise<readonly PlannedShow[]> {
     const a = await firstValueFrom(
       this.api.get<ShowsAnswer>(
         'askstage/planning_shows',
-        new HttpParams({ fromObject: { spaceID } }),
+        new HttpParams({
+          fromObject: { spaceID, ...(language ? { language } : {}) },
+        }),
       ),
     );
     return a.shows ?? [];

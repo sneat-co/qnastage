@@ -61,6 +61,7 @@ import {
   zoneWords,
 } from './plan-dates';
 import { LEVEL_TEXT, startText, STATE_TEXT } from './plan-labels';
+import { languagesText } from './show-languages';
 import {
   ASKSTAGE_PLANNING_API,
   type PlannedShow,
@@ -197,6 +198,11 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                   >
                 }
                 <ion-note>askstage.tv/{{ show.code }}</ion-note>
+                @if (languagesOf(show); as langs) {
+                  <ion-note data-test="languages">{{ langs }}</ion-note>
+                } @else if (planning) {
+                  <ion-note data-test="languages">Language not set</ion-note>
+                }
                 @if (startOf(show); as when) {
                   <ion-note data-test="start">{{ when }}</ion-note>
                 }
@@ -581,6 +587,9 @@ export class PlannedShowPageComponent {
   readonly code = input.required<string>();
 
   protected readonly levelText = LEVEL_TEXT;
+  protected languagesOf(show: PlannedShow): string {
+    return languagesText(show.languages);
+  }
   protected readonly stateText = STATE_TEXT;
   protected readonly startOf = startText;
   protected readonly zoneText = zoneWords(this.zone);
@@ -615,6 +624,18 @@ export class PlannedShowPageComponent {
 
   protected reload(): void {
     this.load(this.code());
+  }
+
+  /**
+   * Ionic keeps this page in its stack while Edit is open and shows the same
+   * instance again on Save, so it takes what Edit held (or asks again): the
+   * saved title, agenda and languages show at once. The first entry is
+   * already loading, so it does nothing.
+   */
+  ionViewWillEnter(): void {
+    if (this.$state().kind !== 'show') return;
+    const code = this.code();
+    this.load(code, this.lookup.take(code));
   }
 
   private setError(text: string | undefined, offerDelete = false): void {

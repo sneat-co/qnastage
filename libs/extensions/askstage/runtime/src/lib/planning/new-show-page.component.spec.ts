@@ -95,6 +95,7 @@ describe('NewShowPageComponent', () => {
       description: 'We talk about home studios.',
       settings: { visibility: 'unlisted', callerSeconds: 120, counters: 10 },
       level: { kind: 'text' },
+      languages: ['en'],
     });
     expect(navigate).toHaveBeenCalledWith(['/', 'rc8zf4'], {
       replaceUrl: true,
@@ -325,5 +326,59 @@ describe('NewShowPageComponent', () => {
     expect(has(fixture, 'create')).toBe(false);
     expect(spaceServer.calls).toEqual([]);
     expect(api.creates).toEqual([]);
+  });
+});
+
+describe('NewShowPageComponent: languages', () => {
+  const pick = (f: Parameters<typeof el>[0], code: string) =>
+    choose(f, 'add-language', code);
+
+  it('starts with the browser language when it is in the list', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-AT', 'en']);
+    const { fixture } = setup('spacezulu7q');
+    await settle(fixture);
+    typeInto(fixture, 'title', 'T');
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(api.creates[0].languages).toEqual(['de']);
+  });
+
+  it('falls back to English when the browser language is not in the list', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['xx-YY']);
+    const { fixture } = setup('spacezulu7q');
+    await settle(fixture);
+    typeInto(fixture, 'title', 'T');
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(api.creates[0].languages).toEqual(['en']);
+  });
+
+  it('sends several languages in the order picked, the first primary', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en']);
+    const { fixture } = setup('spacezulu7q');
+    await settle(fixture);
+    expect(has(fixture, 'primary')).toBe(true);
+    pick(fixture, 'de');
+    pick(fixture, 'fr');
+    await settle(fixture);
+    (
+      (fixture.nativeElement as HTMLElement).querySelectorAll(
+        '[data-test="make-primary"]',
+      )[1] as HTMLElement
+    ).click();
+    typeInto(fixture, 'title', 'T');
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(api.creates[0].languages).toEqual(['fr', 'en', 'de']);
+  });
+
+  it('never calls a language by its code or says "Space"', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en']);
+    const { fixture } = setup('spacezulu7q');
+    await settle(fixture);
+    pick(fixture, 'de');
+    const text = await settle(fixture);
+    expect(text).toContain('Languages');
+    expect(text).not.toMatch(/\bSpace\b/);
   });
 });

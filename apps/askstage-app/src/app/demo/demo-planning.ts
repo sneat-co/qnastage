@@ -59,6 +59,7 @@ export class DemoPlanningApi implements PlanningApi {
       description:
         'We talk about home studios: rooms, microphones and light.\nBring your questions.',
       level: { kind: 'text' },
+      languages: ['en', 'de'],
       createdBy: 'demo-planner',
       createdAt: '2026-11-15T10:00:00Z',
       start: new Date(Date.now() + 3 * 86_400_000).toISOString(),
@@ -72,6 +73,7 @@ export class DemoPlanningApi implements PlanningApi {
       title: 'Mixing vocals, live',
       description: '',
       level: { kind: 'text' },
+      languages: ['en'],
       createdBy: 'demo-planner',
       createdAt: '2026-11-14T10:00:00Z',
     },
@@ -94,6 +96,7 @@ export class DemoPlanningApi implements PlanningApi {
       title: body.title,
       description: body.description ?? '',
       level: body.level ?? { kind: 'text' },
+      languages: body.languages ?? ['en'],
       createdBy: 'demo-planner',
       createdAt: new Date().toISOString(),
     };
@@ -111,6 +114,7 @@ export class DemoPlanningApi implements PlanningApi {
         ? { description: body.description }
         : {}),
       ...(body.level !== undefined ? { level: body.level } : {}),
+      ...(body.languages !== undefined ? { languages: body.languages } : {}),
     };
     return this.shows[i];
   }
@@ -200,8 +204,14 @@ export class DemoPlanningApi implements PlanningApi {
     if (i >= 0) this.shows.splice(i, 1);
   }
 
-  async planningShows(spaceID: string): Promise<readonly PlannedShow[]> {
-    return this.shows.filter((s) => s.spaceID === spaceID);
+  async planningShows(
+    spaceID: string,
+    language?: string,
+  ): Promise<readonly PlannedShow[]> {
+    return this.shows.filter(
+      (s) =>
+        s.spaceID === spaceID && (!language || s.languages.includes(language)),
+    );
   }
 
   async showByCode(code: string): Promise<PlannedShow> {

@@ -2,6 +2,8 @@
 // title 1–100 bytes, description at most 5,000 bytes, UTF-8) and the
 // request ID that makes a create safe to repeat.
 
+import { MAX_SHOW_LANGUAGES } from './show-languages';
+
 export const TITLE_MAX_BYTES = 100;
 export const AGENDA_MAX_BYTES = 5000;
 
@@ -23,6 +25,8 @@ export function leftText(value: string, maxBytes: number): string {
 export interface PlanDraft {
   readonly title: string;
   readonly description: string;
+  /** Left out where the form has no language choice. */
+  readonly languages?: readonly string[];
 }
 
 /** What stops the draft from being sent, in the form's own words; empty when it can be sent. */
@@ -34,6 +38,11 @@ export function planProblems(d: PlanDraft): string[] {
     problems.push('The title is too long. Shorten it a little.');
   if (utf8Bytes(d.description.trim()) > AGENDA_MAX_BYTES)
     problems.push('The agenda is too long. Shorten it a little.');
+  if (d.languages) {
+    if (!d.languages.length) problems.push('Choose at least one language.');
+    else if (d.languages.length > MAX_SHOW_LANGUAGES)
+      problems.push(`Choose at most ${MAX_SHOW_LANGUAGES} languages.`);
+  }
   return problems;
 }
 

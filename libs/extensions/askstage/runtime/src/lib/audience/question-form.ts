@@ -71,6 +71,7 @@ export const SHOW_CODE_PATTERN = /^[2-9bcdfghjkmnpqrstvwxz]{6}$/;
 
 /** Accepts "k7f2xm", "askstage.tv/k7f2xm" or a full link; returns the code or undefined. */
 export function showCodeFrom(input: string): string | undefined {
-  const last = input.trim().toLowerCase().replace(/\/+$/, '').split('/').pop() ?? '';
+  const last =
+    input.trim().toLowerCase().replace(/\/+$/, '').split('/').pop() ?? '';
   return SHOW_CODE_PATTERN.test(last) ? last : undefined;
 }

@@ -48,6 +48,7 @@ import {
 } from './organiser-space';
 import { ASKSTAGE_PLANNER } from './planner';
 import { STATE_TEXT } from './plan-labels';
+import { languageName, languagesText, viewerLocale } from './show-languages';
 import {
   ASKSTAGE_PLANNING_API,
   NOT_STARTED_LIMIT,
@@ -185,6 +186,24 @@ type ListState =
                   </ion-select>
                 </ion-item>
               }
+              @if ($languageOptions(); as options) {
+                <ion-item>
+                  <ion-select
+                    data-test="language-filter"
+                    label="Language"
+                    interface="popover"
+                    [value]="$language()"
+                    (ionChange)="chooseLanguage($any($event).detail.value)"
+                  >
+                    <ion-select-option value="">All</ion-select-option>
+                    @for (o of options; track o.code) {
+                      <ion-select-option [value]="o.code">{{
+                        o.name
+                      }}</ion-select-option>
+                    }
+                  </ion-select>
+                </ion-item>
+              }
               @switch (st.kind) {
                 @case ('loading') {
                   <ion-item lines="none"
@@ -217,7 +236,14 @@ type ListState =
                               >{{ show.title }}</a
                             >
                           </h3>
-                          <p>askstage.tv/{{ show.code }}</p>
+                          <p>
+                            askstage.tv/{{ show.code }}
+                            @if (languagesOf(show); as langs) {
+                              <span data-test="row-languages">
+                                · {{ langs }}</span
+                              >
+                            }
+                          </p>
                         </ion-label>
                         @for (s of [show.state]; track s) {
                           <ion-badge
@@ -249,7 +275,14 @@ type ListState =
                       >
                         <ion-label>
                           <h3>{{ show.title }}</h3>
-                          <p>askstage.tv/{{ show.code }}</p>
+                          <p>
+                            askstage.tv/{{ show.code }}
+                            @if (languagesOf(show); as langs) {
+                              <span data-test="row-languages">
+                                · {{ langs }}</span
+                              >
+                            }
+                          </p>
                         </ion-label>
                         @for (s of [show.state]; track s) {
                           <ion-badge
@@ -354,10 +387,27 @@ export class MyShowsPageComponent {
   protected readonly $notStarted = computed(() => {
     const st = this.$state();
     if (st.kind !== 'ready') return undefined;
-    return st.shows.filter(
+    // Counted over every show of the Space, whatever the language filter shows.
+    return this.$all().filter(
       (s) => s.state === 'planning' || s.state === 'scheduled',
     ).length;
   });
+  /** Every show of the Space, unfiltered: the limit count and the filter's choices come from it. */
+  private readonly $all = signal<readonly PlannedShow[]>([]);
+  /** The chosen language code; '' is All. */
+  protected readonly $language = signal('');
+  /** The languages the Space's shows have, named in the viewer's locale; `undefined` when fewer than two (nothing to choose). */
+  protected readonly $languageOptions = computed(() => {
+    const codes = [...new Set(this.$all().flatMap((s) => s.languages))];
+    if (codes.length < 2) return undefined;
+    const locale = viewerLocale();
+    return codes
+      .map((code) => ({ code, name: languageName(code, locale) }))
+      .sort((a, b) => a.name.localeCompare(b.name, locale));
+  });
+  protected languagesOf(show: PlannedShow): string {
+    return languagesText(show.languages);
+  }
   protected readonly stateText = STATE_TEXT;
   private readonly dialogs = inject(ASKSTAGE_PLANNING_DIALOGS);
   /** The row whose Cancel is on its way. */
@@ -382,6 +432,26 @@ export class MyShowsPageComponent {
       .catch(console.error);
   }
 
+  protected chooseLanguage(code: string): void {
+    const language = code || '';
+    if (language === this.$language()) return;
+    this.$language.set(language);
+    const spaceID = this.$spaceID();
+    if (spaceID) this.load(spaceID, false);
+  }
+
+  /**
+   * Ionic keeps this page in its stack while a show is planned or edited and
+   * shows the same instance again afterwards, so it reads the list again: a
+   * new or edited show appears with its languages. The first entry is already
+   * loading, so it does nothing.
+   */
+  ionViewWillEnter(): void {
+    if (this.$state().kind !== 'ready') return;
+    const spaceID = this.$spaceID();
+    if (spaceID) this.load(spaceID);
+  }
+
   protected reload(): void {
     const spaceID = this.$spaceID();
     if (spaceID) this.load(spaceID);
@@ -397,11 +467,14 @@ export class MyShowsPageComponent {
         spaceID: show.spaceID,
         showID: show.id,
       });
+      const swap = (list: readonly PlannedShow[]) =>
+        list.map((s) => (s.id === show.id ? cancelled : s));
+      this.$all.update(swap);
       this.$state.update((st) =>
         st.kind === 'ready'
           ? {
               kind: 'ready',
-              shows: st.shows.map((s) => (s.id === show.id ? cancelled : s)),
+              shows: swap(st.shows),
             }
           : st,
       );
@@ -415,11 +488,22 @@ export class MyShowsPageComponent {
     }
   }
 
-  private async load(spaceID: string): Promise<void> {
+  /**
+   * `fresh`: another Space or a retry, so the filter starts at All and the
+   * whole list is read; otherwise only the filtered list is asked for.
+   */
+  private async load(spaceID: string, fresh = true): Promise<void> {
     const gen = ++this.generation;
     this.$state.set({ kind: 'loading' });
     try {
-      const shows = await this.api.planningShows(spaceID);
+      if (fresh) {
+        this.$language.set('');
+        this.$all.set(await this.api.planningShows(spaceID));
+      }
+      const language = this.$language();
+      const shows = language
+        ? await this.api.planningShows(spaceID, language)
+        : this.$all();
       if (gen === this.generation) this.$state.set({ kind: 'ready', shows });
     } catch (err) {
       if (gen === this.generation)

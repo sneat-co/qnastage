@@ -13,6 +13,7 @@ import {
   refusal,
   settle,
   typeInto,
+  choose,
 } from './planning-fakes.testing';
 import { PlanLookup } from './planning-routes';
 
@@ -137,5 +138,48 @@ describe('EditShowPageComponent', () => {
     find(fixture, '[data-test="failed"] ion-button').click();
     await settle(fixture);
     expect(has(fixture, 'save')).toBe(true);
+  });
+});
+
+describe('EditShowPageComponent: languages', () => {
+  it('shows the chosen languages and sends the new list only when it changed', async () => {
+    api.shows = [{ ...GOLDEN_SHOW, languages: ['en', 'de'] }];
+    const { fixture } = setup();
+    await settle(fixture);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelectorAll(
+        '[data-test="language"]',
+      ),
+    ).toHaveLength(2);
+    el(fixture, 'save').click();
+    await settle(fixture);
+    expect(api.edits).toEqual([]);
+  });
+
+  it('sends the whole new list when a language is added', async () => {
+    api.shows = [{ ...GOLDEN_SHOW, languages: ['en', 'de'] }];
+    const again = setup();
+    await settle(again.fixture);
+    choose(again.fixture, 'add-language', 'fr');
+    await settle(again.fixture);
+    el(again.fixture, 'save').click();
+    await settle(again.fixture);
+    expect(api.edits).toEqual([
+      {
+        spaceID: 'spacezulu7q',
+        showID: 'sh_w2rh6vxyqudu7ui7ptux',
+        languages: ['en', 'de', 'fr'],
+      },
+    ]);
+  });
+
+  it('offers the browser language for a show that has none, and saves it', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['pt-BR']);
+    api.shows = [{ ...GOLDEN_SHOW, languages: [] }];
+    const { fixture } = setup();
+    await settle(fixture);
+    el(fixture, 'save').click();
+    await settle(fixture);
+    expect(api.edits[0].languages).toEqual(['pt']);
   });
 });

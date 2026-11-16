@@ -348,6 +348,7 @@ export class DemoHostShow implements HostSource {
         title: 'Cooking on a budget: ask me anything',
         description: '',
         level: { kind: 'text' },
+        languages: ['en'],
         createdBy: 'demo-host',
         createdAt: '2026-11-15T10:00:00Z',
       },

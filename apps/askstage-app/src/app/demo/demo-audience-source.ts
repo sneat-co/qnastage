@@ -131,6 +131,7 @@ export class DemoAudienceSource implements AudienceSource {
             header: {
               code: 'k7f2xm',
               title: 'Cooking on a budget: ask me anything',
+              languages: ['en', 'es'],
               ...(this.state === 'planning'
                 ? {}
                 : {

@@ -114,3 +114,9 @@ ion-segment {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 }
+
+.primary {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 0.8em;
+}

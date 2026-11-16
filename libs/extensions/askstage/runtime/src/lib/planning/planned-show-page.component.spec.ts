@@ -519,3 +519,49 @@ describe('PlannedShowPageComponent', () => {
     expect(el(fixture, 'agenda').textContent).toContain('No agenda yet.');
   });
 });
+
+describe('PlannedShowPageComponent: languages', () => {
+  it('shows the languages in words next to the link', async () => {
+    api.shows = [{ ...DATED_SHOW, languages: ['en', 'de'] }];
+    const { fixture } = setup();
+    await settle(fixture);
+    const t = el(fixture, 'languages').textContent ?? '';
+    expect(t).toContain('English');
+    expect(t).toMatch(/German|Deutsch/);
+    expect(t).not.toMatch(/\b(en|de)\b/);
+  });
+
+  it('says "Language not set" for a plan made before languages existed', async () => {
+    api.shows = [{ ...DATED_SHOW, languages: [] }];
+    const { fixture } = setup();
+    await settle(fixture);
+    expect(el(fixture, 'languages').textContent).toContain('Language not set');
+  });
+
+  it('shows nothing for a published show with none set', async () => {
+    api.shows = [{ ...PUBLISHED_SHOW, languages: [] }];
+    const { fixture } = setup();
+    await settle(fixture);
+    expect(has(fixture, 'languages')).toBe(false);
+  });
+
+  it('shows the saved languages when Ionic enters the page again after Edit', async () => {
+    api.shows = [{ ...DATED_SHOW, languages: ['en'] }];
+    const { fixture } = setup();
+    await settle(fixture);
+    expect(el(fixture, 'languages').textContent).toContain('English');
+    const saved = { ...DATED_SHOW, languages: ['de', 'en'] };
+    TestBed.inject(PlanLookup).hold(saved);
+    fixture.componentInstance.ionViewWillEnter();
+    await settle(fixture);
+    expect(el(fixture, 'languages').textContent).toMatch(/German|Deutsch/);
+    expect(api.byCodeCalls).toEqual(['rc8zf4']); // held: no second read
+  });
+
+  it('does nothing on the first entry, while the plan is still loading', async () => {
+    const { fixture } = setup();
+    fixture.componentInstance.ionViewWillEnter();
+    await settle(fixture);
+    expect(api.byCodeCalls).toEqual(['rc8zf4']);
+  });
+});

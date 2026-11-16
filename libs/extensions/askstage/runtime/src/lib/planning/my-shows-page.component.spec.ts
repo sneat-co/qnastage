@@ -17,6 +17,7 @@ import {
   GOLDEN_SHOW,
   memoryStore,
   has,
+  choose,
   NO_ANSWER,
   refusal,
   settle,
@@ -322,5 +323,121 @@ describe('MyShowsPageComponent', () => {
     await settle(fixture);
     expect(has(fixture, 'no-space')).toBe(false);
     expect(api.listCalls).toEqual([]);
+  });
+});
+
+describe('MyShowsPageComponent: languages', () => {
+  const mixed = (): PlannedShow[] => [
+    {
+      ...GOLDEN_SHOW,
+      id: 'sh_a',
+      code: 'rc8zf2',
+      title: 'A',
+      languages: ['en', 'de'],
+    },
+    {
+      ...GOLDEN_SHOW,
+      id: 'sh_b',
+      code: 'rc8zf3',
+      title: 'B',
+      languages: ['de'],
+    },
+    {
+      ...GOLDEN_SHOW,
+      id: 'sh_c',
+      code: 'rc8zf5',
+      title: 'C',
+      languages: ['fr'],
+    },
+    { ...GOLDEN_SHOW, id: 'sh_d', code: 'rc8zf6', title: 'D', languages: [] },
+  ];
+  const rowTitles = (f: Parameters<typeof el>[0]) =>
+    [
+      ...(f.nativeElement as HTMLElement).querySelectorAll(
+        '[data-test="plan"] h3',
+      ),
+    ].map((h) => h.textContent?.trim());
+
+  it("shows each row's languages in words, and nothing for a show with none set", async () => {
+    api.shows = mixed();
+    const { fixture } = setup();
+    await settle(fixture);
+    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll(
+      '[data-test="plan"]',
+    );
+    expect(rows[0].textContent).toContain('English, ');
+    expect(rows[2].textContent).toContain('French');
+    expect(rows[3].querySelector('[data-test="row-languages"]')).toBeNull();
+  });
+
+  it('offers the languages the shows have, plus All, and calls planning_shows with the chosen one', async () => {
+    api.shows = mixed();
+    const { fixture } = setup();
+    await settle(fixture);
+    const options = [
+      ...el(fixture, 'language-filter').querySelectorAll('ion-select-option'),
+    ].map((o) => o.textContent?.trim());
+    expect(options[0]).toBe('All');
+    expect(options).toHaveLength(4); // All, English, German, French
+    expect(options.join(' ')).not.toMatch(/Spanish/);
+
+    choose(fixture, 'language-filter', 'de');
+    await settle(fixture);
+    expect(api.listLanguages).toEqual([undefined, 'de']);
+    expect(rowTitles(fixture)).toEqual(['A', 'B']);
+    // The count and the choices stay those of the whole list.
+    expect(el(fixture, 'count').textContent?.trim()).toBe(
+      '4 of 20 not started',
+    );
+    expect(
+      el(fixture, 'language-filter').querySelectorAll('ion-select-option'),
+    ).toHaveLength(4);
+
+    choose(fixture, 'language-filter', 'fr');
+    await settle(fixture);
+    expect(rowTitles(fixture)).toEqual(['C']);
+
+    choose(fixture, 'language-filter', '');
+    await settle(fixture);
+    expect(api.listLanguages).toEqual([undefined, 'de', 'fr']); // All needs no call
+    expect(rowTitles(fixture)).toEqual(['A', 'B', 'C', 'D']);
+  });
+
+  it('says so when no show has the language, and leaves the filter out when there is nothing to choose', async () => {
+    api.shows = mixed()
+      .slice(0, 2)
+      .map((s) => ({ ...s, languages: ['de'] }));
+    const { fixture } = setup();
+    await settle(fixture);
+    expect(has(fixture, 'language-filter')).toBe(false);
+  });
+
+  it('reads the list again when Ionic enters the page again, so a new show appears with its languages', async () => {
+    api.shows = [{ ...GOLDEN_SHOW, id: 'sh_a', title: 'A', languages: ['en'] }];
+    const { fixture } = setup();
+    await settle(fixture);
+    expect(api.listCalls).toHaveLength(1);
+    api.shows = [
+      ...api.shows,
+      {
+        ...GOLDEN_SHOW,
+        id: 'sh_b',
+        code: 'rc8zf3',
+        title: 'B',
+        languages: ['fr'],
+      },
+    ];
+    fixture.componentInstance.ionViewWillEnter();
+    await settle(fixture);
+    expect(api.listCalls).toHaveLength(2);
+    expect(rowTitles(fixture)).toEqual(['A', 'B']);
+    expect(has(fixture, 'language-filter')).toBe(true);
+  });
+
+  it('does nothing on the first entry, while the list is still loading', async () => {
+    const { fixture } = setup();
+    fixture.componentInstance.ionViewWillEnter();
+    await settle(fixture);
+    expect(api.listCalls).toHaveLength(1);
   });
 });
