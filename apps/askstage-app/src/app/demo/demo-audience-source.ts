@@ -68,7 +68,7 @@ export class DemoAudienceSource implements AudienceSource {
       this.statusOf['q7'] = 'f';
       this.statusOf['q8'] = 'f';
     }
-    if (scenario === 'scheduled' || scenario === 'presubs') {
+    if (scenario === 'scheduled') {
       // Before the show: questions asked and approved in advance, none answered.
       this.state = 'scheduled';
       this.current = undefined;

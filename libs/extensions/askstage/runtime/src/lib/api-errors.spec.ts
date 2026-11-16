@@ -127,11 +127,11 @@ describe('N2: refusals are translated by code', () => {
   });
 });
 
-describe('every route the client calls has a backend contract golden', () => {
-  // Vitest runs from the workspace root.
+describe('every route NAME the client calls has a backend contract golden', () => {
+  // Names only: this does not prove a request's shape or a response's shape.
   const roots = [
-    join(process.cwd(), 'libs/extensions/askstage/runtime/src'),
-    join(process.cwd(), 'apps/askstage-app/src'),
+    join(__dirname, '..'),
+    join(__dirname, '../../../../../../apps/askstage-app/src'),
   ];
 
   const sources = (dir: string): string[] =>
@@ -141,17 +141,38 @@ describe('every route the client calls has a backend contract golden', () => {
       return /\.ts$/.test(e.name) && !/\.spec\.ts$/.test(e.name) ? [p] : [];
     });
 
-  it('finds no client route without a golden in backend/api4askstage/testdata/contract', () => {
+  // Template routes (`askstage/<root>/${code}/...`): the root, and the goldens
+  // that stand for it (a golden name is `<root>_*` or one of the listed ones).
+  const TEMPLATE_GOLDENS: Record<string, readonly string[]> = {
+    host: ['host_board_host.json'],
+    board: ['live_live.json', 'list.json', 'page.json'],
+  };
+
+  const scan = () => {
     const routes = new Set<string>();
-    for (const file of roots.flatMap(sources))
-      for (const m of readFileSync(file, 'utf8').matchAll(
-        /'askstage\/([a-z_]+)'/g,
-      ))
-        routes.add(m[1]);
+    const templateRoots = new Set<string>();
+    for (const file of roots.flatMap(sources)) {
+      const text = readFileSync(file, 'utf8');
+      for (const m of text.matchAll(/'askstage\/([a-z_]+)'/g)) routes.add(m[1]);
+      for (const m of text.matchAll(/`askstage\/([a-z_]+)\/\$\{/g))
+        templateRoots.add(m[1]);
+    }
+    return { routes, templateRoots };
+  };
+
+  it('finds no client route without a golden in backend/api4askstage/testdata/contract', () => {
+    const { routes, templateRoots } = scan();
     expect(routes.size).toBeGreaterThan(10);
-    const missing = [...routes].filter(
-      (r) => !readdirSync(CONTRACT).includes(`${r}.json`),
-    );
+    expect([...templateRoots].sort()).toEqual(['board', 'host']);
+    const goldens = readdirSync(CONTRACT);
+    const missing = [
+      ...[...routes].filter((r) => !goldens.includes(`${r}.json`)),
+      ...[...templateRoots].flatMap((r) =>
+        (TEMPLATE_GOLDENS[r] ?? [`${r}_*`]).filter(
+          (g) => !goldens.includes(g),
+        ),
+      ),
+    ];
     expect(missing).toEqual([]);
   });
 });

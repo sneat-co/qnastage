@@ -132,21 +132,13 @@ export interface ShowCommandBody {
   readonly requestID: string;
 }
 
-/** `POST askstage/set_show_date` body. */
-export interface SetDateBody extends ShowCommandBody {
-  /** RFC 3339: the planned start. */
-  readonly start: string;
-}
-
 /**
  * Answer of a show command: the show's state after the step (end_show.json:
  * `{"state":"ending"}`). A show in the wrong state for the step is refused
- * 409 `invalid_state`. `start` is only in the stubbed set_show_date answer.
+ * 409 `invalid_state`.
  */
 export interface ShowCommandAnswer {
   readonly state: ShowState;
-  /** RFC 3339: the planned start after the step, if any. */
-  readonly start?: string;
 }
 
 export interface HostSource {
@@ -184,13 +176,6 @@ export interface HostSource {
   // Shared refusals: 401 signed out; 403 not a host or organiser; 404 no such
   // show; 429 too many changes.
 
-  /**
-   * `POST askstage/set_show_date` (SetDateBody → ShowCommandAnswer).
-   * Planning only. Sets or changes the planned start; does NOT publish (the
-   * answer stays `planning`). Refusals: 400 not a valid future time; 409 the
-   * show is no longer planning.
-   */
-  setDate(body: SetDateBody): Promise<ShowCommandAnswer>;
   /**
    * `POST askstage/cancel_show` (ShowRefBody → ShowAnswer; cancel_show.json),
    * Space owner or admin only. A published free text show that has not gone
@@ -249,10 +234,6 @@ export class SneatHostSource implements HostSource {
     return firstValueFrom(
       this.api.post<SubmissionsAnswer>('askstage/set_submissions', body),
     );
-  }
-
-  setDate(body: SetDateBody): Promise<ShowCommandAnswer> {
-    return this.post('askstage/set_show_date', body);
   }
 
   cancel(body: ShowRefBody): Promise<ShowAnswer> {

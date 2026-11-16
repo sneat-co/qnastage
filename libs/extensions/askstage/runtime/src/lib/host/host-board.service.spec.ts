@@ -59,7 +59,6 @@ function setup(source: Partial<HostSource>) {
     present: vi.fn(async () => ({ status: 'presenting' as const })),
     finish: vi.fn(async () => ({ status: 'finished' as const })),
     setSubmissions: vi.fn(async (b) => ({ submissions: b.submissions })),
-    setDate: vi.fn(async () => ({ state: 'planning' as const })),
     cancel: vi.fn(),
     end: vi.fn(async () => ({ state: 'ending' as const })),
     ...source,
@@ -473,19 +472,6 @@ describe('HostBoardService', () => {
     },
   );
 
-  it('sets the date with the start time', async () => {
-    const { svc, source, timers } = setup({});
-    svc.open('k7f2xm', undefined, timers);
-    await flush();
-    expect(await svc.setDate('2026-11-20T18:00:00.000Z')).toBe(true);
-    expect(source.setDate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        code: 'k7f2xm',
-        start: '2026-11-20T18:00:00.000Z',
-      }),
-    );
-  });
-
   it('answers false when the show is already in another state, without an error', async () => {
     const { svc, timers } = setup({
       end: vi.fn(async () => ({ state: 'cancelled' as const })),
@@ -501,7 +487,6 @@ describe('HostBoardService', () => {
       end: vi.fn(() => Promise.reject(new Error('x'))),
     });
     expect(await svc.showCommand('end')).toBe(false);
-    expect(await svc.setDate('2026-11-20T18:00:00Z')).toBe(false);
     svc.open('k7f2xm', undefined, timers);
     await flush();
     await svc.showCommand('end');

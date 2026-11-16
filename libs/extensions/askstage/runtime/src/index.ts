@@ -40,7 +40,6 @@ export {
   type QuestionCommandAnswer,
   type QuestionCommandBody,
   type QuestionStatus,
-  type SetDateBody,
   type ShowCommandAnswer,
   type ShowCommandBody,
   type StaffRole,

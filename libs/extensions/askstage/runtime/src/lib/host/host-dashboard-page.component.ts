@@ -252,28 +252,6 @@ export class HostDashboardPageComponent implements OnDestroy {
     await alert.present();
   }
 
-  /** Set date: a stub picker until the calendar flow is wired (owner 06:55Z: a date creates the calendar entry). */
-  protected async askDate(): Promise<void> {
-    const alert = await this.alerts.create({
-      header: this.$hasDate() ? 'Change the date' : 'Set the date',
-      message: 'Setting a date does not publish the show.',
-      inputs: [{ name: 'start', type: 'datetime-local' }],
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        {
-          text: 'Save',
-          handler: (v: { start?: string }) => {
-            const t = v.start ? Date.parse(v.start) : NaN;
-            if (Number.isNaN(t)) return false;
-            void this.staff.setDate(new Date(t).toISOString());
-            return true;
-          },
-        },
-      ],
-    });
-    await alert.present();
-  }
-
   protected async confirmEnd(): Promise<void> {
     await this.confirm(
       'End the show?',

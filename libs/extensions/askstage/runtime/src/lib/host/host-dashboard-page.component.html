@@ -140,18 +140,6 @@
           @if ($perm().runShow && $state() !== 'cancelled') {
             <div class="strip-actions">
               @switch ($state()) {
-                @case ('planning') {
-                  <ion-button
-                    size="small"
-                    fill="outline"
-                    [disabled]="!$show().setDate"
-                    (click)="askDate()"
-                  >
-                    <ion-icon name="calendar-outline" slot="start" />{{
-                      $hasDate() ? 'Change date' : 'Set date'
-                    }}
-                  </ion-button>
-                }
                 @case ('live') {
                   <ion-button
                     size="small"

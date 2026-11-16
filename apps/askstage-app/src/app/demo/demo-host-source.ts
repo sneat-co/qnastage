@@ -12,7 +12,7 @@
 // &as=moderator   the viewer is a moderator (default: host)
 // &as=signedout   the viewer is not signed in
 // &fail=<command> that command answers an error (approve, reject, hide,
-//                 present, finish, submissions, setDate,
+//                 present, finish, submissions,
 //                 cancel (by IDs), end)
 
 import type { Provider } from '@angular/core';
@@ -30,7 +30,6 @@ import {
   type PageAnswer,
   type QuestionCommandAnswer,
   type QuestionCommandBody,
-  type SetDateBody,
   type ShowCommandAnswer,
   type ShowState,
   type StaffRole,
@@ -325,14 +324,6 @@ export class DemoHostShow implements HostSource {
         ...(this.startAt ? { start: this.startAt } : {}),
       };
     }, 450);
-  }
-
-  setDate(body: SetDateBody) {
-    return this.step(
-      'setDate',
-      ['planning'],
-      () => (this.startAt = body.start),
-    );
   }
 
   // cancel_show takes {spaceID, showID} and answers {show} (cancel_show.json).

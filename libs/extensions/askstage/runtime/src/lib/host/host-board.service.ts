@@ -36,16 +36,14 @@ export interface CommandError {
   readonly text: string;
 }
 
-const SHOW_FAILED_TEXT: Record<ShowCommand | 'setDate', string> = {
-  setDate: 'The date was not set. Try again.',
+const SHOW_FAILED_TEXT: Record<ShowCommand, string> = {
   end: 'The show was not ended. Try again.',
 };
 
 const SHOW_STATE_AFTER: Record<
-  ShowCommand | 'setDate',
+  ShowCommand,
   ShowCommandAnswer['state']
 > = {
-  setDate: 'planning',
   end: 'ending',
 };
 
@@ -272,16 +270,8 @@ export class HostBoardService implements OnDestroy {
     });
   }
 
-  /** Planning: sets the planned start (RFC 3339). Does not publish. */
-  setDate(start: string): Promise<boolean> {
-    return this.runShow('setDate', async (code, requestID) => {
-      const a = await this.source.setDate({ code, requestID, start });
-      return a.state === SHOW_STATE_AFTER.setDate;
-    });
-  }
-
   private async runShow(
-    command: ShowCommand | 'setDate',
+    command: ShowCommand,
     send: (code: string, requestID: string) => Promise<boolean>,
   ): Promise<boolean> {
     const code = this.code;

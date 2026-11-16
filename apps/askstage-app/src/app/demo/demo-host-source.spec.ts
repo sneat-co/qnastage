@@ -193,10 +193,6 @@ describe('DemoHostShow', () => {
     expect(b.state).toBe('planning');
     expect(b.header.start).toBeUndefined();
     expect(b.queue).toHaveLength(0);
-    expect(
-      (await d.setDate({ ...show(), start: '2026-11-20T18:00:00Z' })).state,
-    ).toBe('planning'); // setting a date does not publish
-    expect((await d.board('k7f2xm')).header.start).toBe('2026-11-20T18:00:00Z');
   });
 
   it('ends only a live show, with no way back', async () => {

@@ -274,14 +274,10 @@ describe('submissionsActions (T5 pause, close)', () => {
 
 describe('showActions (planning → scheduled → live → ended; cancelled from scheduled)', () => {
   const none = {
-    setDate: false,
     end: false,
   };
-  it('planning: set date only', () => {
-    expect(showActions(ctx({ state: 'planning' }))).toEqual({
-      ...none,
-      setDate: true,
-    });
+  it('planning: nothing (dates are set on the planning screens)', () => {
+    expect(showActions(ctx({ state: 'planning' }))).toEqual(none);
   });
   it('scheduled: nothing (Cancel is on the planning screens: cancel_show takes IDs the board lacks)', () => {
     expect(showActions(ctx({ state: 'scheduled' }))).toEqual(none);

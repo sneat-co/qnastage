@@ -8,7 +8,7 @@
 // - Show states (owner, 2026-11-15): planning → scheduled → live → ended;
 //   cancelled only from scheduled; no way back from any state. Planning is a
 //   private preview with maybe no date yet (setting one does not publish):
-//   Set date. Live: End only. A scheduled show not
+//   Dates are set on the planning screens. Live: End only. A scheduled show not
 //   started 24 h after its planned time is cancelled automatically.
 // - After End (T7) every question command but Hide is refused: Hide stays on
 //   an ended show's list. A cancelled show is read-only.
@@ -125,8 +125,6 @@ export function autoCancelAt(start: string | undefined): number | undefined {
 export type ShowCommand = 'end';
 
 export interface ShowActions {
-  /** Planning: give or change the date. Does not publish. */
-  readonly setDate: boolean;
   /** Live: → ending → ended (T7). */
   readonly end: boolean;
 }
@@ -134,9 +132,7 @@ export interface ShowActions {
 export function showActions(ctx: DashboardContext): ShowActions {
   const ok =
     permissionsOf(ctx.role).runShow && ctx.connected && !ctx.busy.has('show');
-  const planning = ok && ctx.state === 'planning';
   return {
-    setDate: planning,
     end: ok && ctx.state === 'live',
   };
 }
