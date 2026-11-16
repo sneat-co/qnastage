@@ -10,7 +10,7 @@ audience:
 - platform: X
   count: 2403
   source: https://x.com/HeadFirst_Pod
-  as_of: '2026-11-15'
+  as_of: '2026-11-16'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/HeadFirst_Pod/status/2046586069794357726
@@ -25,7 +25,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Intent only; verify they ran it.
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-16'
 ---
 
 # The Head First Podcast
@@ -46,3 +46,5 @@ College-baseball podcast actively planning a call-in Q&A show: intent signal, no
 
 ## Flags
 Intent only; verify they ran it.
+
+_Refreshed 2026-11-16 (run 3): X followers re-read: 2,403 (was 2,403)._

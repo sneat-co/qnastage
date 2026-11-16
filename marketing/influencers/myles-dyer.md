@@ -9,9 +9,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 36126
+  count: 36125
   source: https://x.com/MylesDyer
-  as_of: '2026-11-15'
+  as_of: '2026-11-16'
 - platform: YouTube
   count: 49500
   source: https://www.youtube.com/@Myles
@@ -31,7 +31,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: null
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-16'
 ---
 
 # Myles Dyer
@@ -49,3 +49,5 @@ last_checked: '2026-11-15'
 
 ## Why they fit
 Monthly YouTube AMA by an award-winning YouTube veteran (VR/PlayStation); recurring format in Europe.
+
+_Refreshed 2026-11-16 (run 3): X followers re-read: 36,125 (was 36,126)._

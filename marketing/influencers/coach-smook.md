@@ -8,9 +8,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 6555
+  count: 6554
   source: https://x.com/CoachSmook
-  as_of: '2026-11-15'
+  as_of: '2026-11-16'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/CoachSmook/status/2051467339137245337
@@ -25,7 +25,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: null
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-16'
 ---
 
 # Coach Smook
@@ -43,3 +43,5 @@ last_checked: '2026-11-15'
 
 ## Why they fit
 College-football call-in shows with open lines; deals with trolls.
+
+_Refreshed 2026-11-16 (run 3): X followers re-read: 6,554 (was 6,555)._
