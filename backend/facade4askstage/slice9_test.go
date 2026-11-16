@@ -2,7 +2,9 @@ package facade4askstage
 
 import (
 	"context"
+	"fmt"
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record/update"
 	"strings"
 	"sync"
 	"testing"
@@ -242,6 +244,10 @@ func TestPlanningShows_ReadCounts(t *testing.T) {
 
 // Each query is bounded by the not-started limit: more than 20 live shows
 // (nothing else bounds them) are cut at 20 by the query, not read in full.
+// It proves the cut and nothing else: the 20 kept are the first 20 by the
+// index's own order (document name), NOT the 20 newest. A Space with more than
+// 20 live shows would not list its newest; that is why the go-live slice must
+// bound live shows per Space (docs/slice9-plan.md, section 4).
 func TestPlanningShows_QueriesAreBounded(t *testing.T) {
 	ctx := context.Background()
 	e := datingEnv(t)
@@ -365,5 +371,164 @@ func TestPage_NotYetComesBeforeOutOfRange(t *testing.T) {
 	p, err := e.f.Page(context.Background(), testShow, 0, v)
 	if err != nil || p.NotYet || !p.NotFound {
 		t.Fatalf("page 0: %+v, %v", p, err)
+	}
+}
+
+// betweenAttemptsDB runs each read-only transaction's worker twice and runs
+// between after the first attempt: a database that retries a transaction
+// after the data moved on.
+type betweenAttemptsDB struct {
+	dal.TransactionCoordinator
+	between func()
+}
+
+func (d betweenAttemptsDB) RunReadonlyTransaction(ctx context.Context, f dal.ROTxWorker, options ...dal.TransactionOption) error {
+	if err := d.TransactionCoordinator.RunReadonlyTransaction(ctx, f, options...); err != nil {
+		return err
+	}
+	d.between()
+	return d.TransactionCoordinator.RunReadonlyTransaction(ctx, f, options...)
+}
+
+// A retried transaction answers from its last attempt alone: "not yet" set by
+// an attempt that read an older version is not carried into the attempt that
+// read the version asked for.
+func TestListAndPage_ARetryAnswersFromItsLastAttemptAlone(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	e.publishedShow()
+	for i := range const4askstage.EntriesPerPage + 2 {
+		e.approvedQ(fmt.Sprintf("rq-retry-%03d", i), fmt.Sprintf("Question %d?", i))
+	}
+	v := e.open().V
+	retried := func() *Facade {
+		return e.facade(betweenAttemptsDB{e.db, func() {
+			e.showUpdateOpen(update.ByFieldName(dbo4askstage.FieldV, v+1))
+		}})
+	}
+	list, err := retried().List(ctx, testShow, v+1)
+	if err != nil || list.NotYet || list.V != v+1 || len(list.Entries) == 0 {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	e.showUpdateOpen(update.ByFieldName(dbo4askstage.FieldV, v)) // as before
+	page, err := retried().Page(ctx, testShow, 0, v+1)
+	if err != nil || page.NotYet || page.NotFound || page.V != v+1 || len(page.Entries) == 0 {
+		t.Fatalf("page = %+v, %v", page, err)
+	}
+}
+
+func (e *env) showUpdateOpen(updates ...update.Update) {
+	e.t.Helper()
+	if err := e.db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Update(ctx, dal4askstage.NewOpenKey(testShow), updates)
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// The state is checked before the role lookup: a show that is ended, or in a
+// state the route does not know (corrupt data), is the unknown code for
+// everyone, whoever asks, and costs no role lookup. Everyone gets the same
+// error value, so the answer reveals nothing the claim and show reads did not
+// already cost (the timing of the two reads is the same for every state).
+func TestShowByCode_AnUnansweredStateIsTheUnknownCodeWithoutARoleLookup(t *testing.T) {
+	ctx := context.Background()
+	m := newMix(t)
+	for _, state := range []string{dbo4askstage.ShowStateEnded, "", "paid"} {
+		m.e.setState(ref(m.scheduled), state)
+		for _, c := range []Caller{organiser, planAdmin, planMember, planOutside, {}} {
+			roles := planRoles()
+			f := newFacade(m.e.db, Options{Now: m.e.clock.now, SpaceRoles: roles, Happenings: m.e.calendar})
+			got, err := f.ShowByCode(ctx, c, m.scheduled.Code)
+			if got != nil || err != ErrShowNotFound || roles.calls != 0 {
+				t.Fatalf("state %q as %q: %+v, %v, %d role lookups", state, c.UserID, got, err, roles.calls)
+			}
+		}
+	}
+	// A failing role port is never reached for them either (no spurious error).
+	f := newFacade(m.e.db, Options{Now: m.e.clock.now, SpaceRoles: &fakeSpaceRoles{err: errFault}})
+	if _, err := f.ShowByCode(ctx, organiser, m.scheduled.Code); err != ErrShowNotFound {
+		t.Fatal(err)
+	}
+	// And the states it answers do look the role up, once.
+	m.e.setState(ref(m.scheduled), dbo4askstage.ShowStateScheduled)
+	roles := planRoles()
+	if _, err := newFacade(m.e.db, Options{Now: m.e.clock.now, SpaceRoles: roles, Happenings: m.e.calendar}).ShowByCode(ctx, organiser, m.scheduled.Code); err != nil || roles.calls != 1 {
+		t.Fatalf("%d role lookups, %v", roles.calls, err)
+	}
+}
+
+// Read costs of the refused and unanswered cases: the facts the plan states.
+func TestShowByCode_ReadCostsOfRefusedAndUnansweredCodes(t *testing.T) {
+	ctx := context.Background()
+	m := newMix(t)
+	cost := func(c Caller, code string) (storage, calendar, roles int) {
+		counted, cal, r := &faultyDB{inner: m.e.db}, &countingHappenings{inner: m.e.calendar}, planRoles()
+		f := newFacade(counted, Options{Now: m.e.clock.now, SpaceRoles: r, Happenings: cal})
+		_, _ = f.ShowByCode(ctx, c, code)
+		return counted.ops, len(cal.asked), r.calls
+	}
+	want := func(name string, c Caller, code string, storage, calendar, roles int) {
+		t.Helper()
+		if s, k, r := cost(c, code); s != storage || k != calendar || r != roles {
+			t.Fatalf("%s: %d storage reads, %d calendar reads, %d role lookups; want %d, %d, %d", name, s, k, r, storage, calendar, roles)
+		}
+	}
+	want("ended, owner", organiser, m.ended.Code, 2, 0, 0)
+	want("ended, outsider", planOutside, m.ended.Code, 2, 0, 0)
+	want("unknown code (the claim only)", organiser, "zzzzzz", 1, 0, 0)
+	want("bad code (none)", organiser, "bad", 0, 0, 0)
+	want("scheduled, outsider (claim, show, role)", planOutside, m.scheduled.Code, 2, 0, 1)
+	want("scheduled, member", planMember, m.scheduled.Code, 2, 0, 1)
+	want("scheduled, signed out", Caller{}, m.scheduled.Code, 0, 0, 0)
+	want("scheduled, owner", organiser, m.scheduled.Code, 2, 1, 1)
+	// The list: a refused caller reads no storage and no calendar.
+	for _, c := range []Caller{{}, planOutside, planMember} {
+		counted, cal, r := &faultyDB{inner: m.e.db}, &countingHappenings{inner: m.e.calendar}, planRoles()
+		_, _ = newFacade(counted, Options{Now: m.e.clock.now, SpaceRoles: r, Happenings: cal}).PlanningShows(ctx, c, testShow.SpaceID)
+		if counted.ops != 0 || len(cal.asked) != 0 {
+			t.Fatalf("list as %q: %d storage reads, %d calendar reads", c.UserID, counted.ops, len(cal.asked))
+		}
+	}
+}
+
+// A failing calendar read leaves the date out and answers the show, the same
+// for a scheduled and a live show: no error that differs by state.
+func TestShowByCode_AFailingCalendarAnswersWithoutADate(t *testing.T) {
+	ctx := context.Background()
+	m := newMix(t)
+	f := newFacade(m.e.db, Options{Now: m.e.clock.now, SpaceRoles: planRoles(), Happenings: fakeHappenings{err: errFault, brief: &calendariusmodels.HappeningBrief{Start: friStart, DurationMinutes: 60}}})
+	for state, p := range map[string]*PlannedShow{"scheduled": m.scheduled, "live": m.live, "planning": m.dated} {
+		got, err := f.ShowByCode(ctx, organiser, p.Code)
+		if err != nil || got.State != state || got.Start != nil || got.DurationMinutes != 0 || got.ID != p.ID {
+			t.Fatalf("%s: %+v, %v", state, got, err)
+		}
+	}
+}
+
+// The show record missing while the list's record exists (a fault): what
+// List and Page answer. A future version is "not yet" and an out-of-range
+// page "not found", each from open alone; an answer that needs the show says
+// ErrShowNotFound.
+func TestListAndPage_AMissingShowRecord(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	e.publishedShow() // open: v 0, removedAt 0, page 0: the show would be read
+	if err := e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Delete(ctx, dal4askstage.NewShowKey(testShow))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := e.f.List(ctx, testShow, 1); err != nil || !l.NotYet {
+		t.Fatalf("list, future version: %+v, %v", l, err)
+	}
+	if _, err := e.f.List(ctx, testShow, 0); err != ErrShowNotFound {
+		t.Fatalf("list, reached version: %v", err)
+	}
+	if p, err := e.f.Page(ctx, testShow, 0, 1); err != nil || !p.NotYet {
+		t.Fatalf("page, future version: %+v, %v", p, err)
+	}
+	if p, err := e.f.Page(ctx, testShow, 0, 0); err != nil || !p.NotFound || p.NotYet {
+		t.Fatalf("page, out of range: %+v, %v", p, err)
 	}
 }

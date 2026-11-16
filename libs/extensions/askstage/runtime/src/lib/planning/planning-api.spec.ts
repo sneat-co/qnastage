@@ -109,7 +109,7 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
     expect(shows[1].state).toBe('scheduled');
     expect(shows[1].publishedAt).toBe('2026-11-20T18:00:00Z');
     expect(shows[1].start).toBe('2026-11-20T20:00:00Z');
-    expect(shows[1].durationMinutes).toBeUndefined(); // the seeded entry has no length
+    expect(shows[1].durationMinutes).toBe(60);
   });
 
   it('GET askstage/planning_shows: a mixed list (planning_shows_mixed.json)', async () => {
@@ -126,20 +126,22 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
     expect(shows[2].durationMinutes).toBe(45);
     expect(shows[2].publishedAt).toBeDefined();
     expect(shows[3].publishedAt).toBeDefined();
+    expect(shows[3].durationMinutes).toBe(60); // live
   });
 
   it.each([
-    ['show_by_code_scheduled', 'scheduled', true],
-    ['show_by_code_live', 'live', true],
-    ['show_by_code_cancelled', 'cancelled', false],
+    ['show_by_code_scheduled', 'scheduled', 45],
+    ['show_by_code_live', 'live', 60],
+    ['show_by_code_cancelled', 'cancelled', undefined],
   ])(
     'GET askstage/show_by_code: a published show (%s)',
-    async (name, state, dated) => {
+    async (name, state, minutes) => {
       const { api } = setup(golden(name));
       const show = await api.showByCode('any');
       expect(show.state).toBe(state);
       expect(show.publishedAt).toBeDefined();
-      expect(show.start !== undefined).toBe(dated); // a cancelled show has no date
+      expect(show.durationMinutes).toBe(minutes);
+      expect(show.start !== undefined).toBe(minutes !== undefined); // a cancelled show has no date
     },
   );
 

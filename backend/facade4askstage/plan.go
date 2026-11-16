@@ -291,7 +291,7 @@ func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coret
 // instance memory) and then checks the caller, and reads the date from the
 // show's calendar entry (Sheet 1b, D2; 1 more read; none for a cancelled
 // show, which has no date). Anyone else, a caller whose roles cannot be read
-// (logged), and a show in any other state (ended) get ErrShowNotFound.
+// (logged), and a show in any other state (ended, or a state this route does not know) get ErrShowNotFound; the state is checked first, so those cost no role lookup.
 func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*PlannedShow, error) {
 	if caller.UserID == "" {
 		return nil, ErrShowNotFound
@@ -299,6 +299,14 @@ func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*P
 	show, s, err := f.readByCode(ctx, code)
 	if err != nil {
 		return nil, err
+	}
+	switch s.State {
+	case dbo4askstage.ShowStatePlanning, dbo4askstage.ShowStateScheduled, dbo4askstage.ShowStateLive, dbo4askstage.ShowStateCancelled:
+	default:
+		// Ended, or a state this route does not answer: the unknown code's
+		// answer for everyone, so the role lookup is not paid (nor its
+		// failure logged).
+		return nil, ErrShowNotFound
 	}
 	if err := f.planner(ctx, caller, show.SpaceID); err != nil {
 		if !errors.Is(err, ErrShowNotFound) {
@@ -309,13 +317,9 @@ func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*P
 		}
 		return nil, ErrShowNotFound
 	}
-	switch s.State {
-	case dbo4askstage.ShowStateCancelled:
-		return plannedShow(show, s), nil // no date: its entry is cancelled with it
-	case dbo4askstage.ShowStatePlanning, dbo4askstage.ShowStateScheduled, dbo4askstage.ShowStateLive:
-		p := plannedShow(show, s)
+	p := plannedShow(show, s)
+	if s.State != dbo4askstage.ShowStateCancelled { // a cancelled show has no date: its entry is cancelled with it
 		f.withDate(ctx, p)
-		return p, nil
 	}
-	return nil, ErrShowNotFound
+	return p, nil
 }

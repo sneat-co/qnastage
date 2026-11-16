@@ -33,7 +33,8 @@
         "createdBy": "uid-owner-t1",
         "createdAt": "2026-11-20T18:00:00Z",
         "publishedAt": "2026-11-20T18:00:00Z",
-        "start": "2026-11-20T20:00:00Z"
+        "start": "2026-11-20T20:00:00Z",
+        "durationMinutes": 60
       }
     ]
   }

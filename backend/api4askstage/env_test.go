@@ -143,7 +143,7 @@ func newCalendar(seeded time.Time) *calendar {
 
 func (c *calendar) HappeningBrief(_ context.Context, _ coretypes.SpaceID, id string) (*calendariusmodels.HappeningBrief, error) {
 	if id == showID {
-		return &calendariusmodels.HappeningBrief{ID: showID, Title: "The calendar entry's title", Start: c.seeded}, nil
+		return &calendariusmodels.HappeningBrief{ID: showID, Title: "The calendar entry's title", Start: c.seeded, DurationMinutes: seededSlot.DurationMinutes}, nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()

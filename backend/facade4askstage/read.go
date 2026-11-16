@@ -186,6 +186,8 @@ func (f *Facade) List(ctx context.Context, show dal4askstage.ShowRef, version in
 	o, s := new(dbo4askstage.OpenDbo), new(dbo4askstage.ShowDbo)
 	answer := new(ListAnswer)
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		// A retried transaction answers from its last attempt alone.
+		*o, *s, *answer = dbo4askstage.OpenDbo{}, dbo4askstage.ShowDbo{}, ListAnswer{}
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound); err != nil {
 			return err
 		}
@@ -231,6 +233,8 @@ func (f *Facade) Page(ctx context.Context, show dal4askstage.ShowRef, k, version
 	o, s, page := new(dbo4askstage.OpenDbo), new(dbo4askstage.ShowDbo), new(dbo4askstage.PageDbo)
 	answer := new(PageAnswer)
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		// A retried transaction answers from its last attempt alone.
+		*o, *s, *page, *answer = dbo4askstage.OpenDbo{}, dbo4askstage.ShowDbo{}, dbo4askstage.PageDbo{}, PageAnswer{}
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewOpenKey(show), o), ErrShowNotFound); err != nil {
 			return err
 		}

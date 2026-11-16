@@ -2,7 +2,12 @@ package api4askstage
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -94,31 +99,97 @@ func TestPlanningShows_Mixed(t *testing.T) {
 	}
 }
 
-// Everyone but the owner and admins gets, for a show in any state, the very
-// bytes of an unknown code, so the answer never tells that a show exists; the
-// ended show's code answers the same for the owner.
-func TestShowByCode_TheUnknownCodeForEveryoneElse(t *testing.T) {
+// hostEverywhere gives the host and the moderator their roles on every show
+// of the Space, so a route that admitted a show's host or moderator would show.
+type hostEverywhere struct{}
+
+func (hostEverywhere) ParticipantRoles(_ context.Context, s coretypes.SpaceID, _, uid string) ([]string, error) {
+	if s != spaceID {
+		return nil, nil
+	}
+	switch uid {
+	case uidHost:
+		return []string{facade4askstage.ParticipantRoleHost}, nil
+	case uidModerator:
+		return []string{facade4askstage.ParticipantRoleModerator}, nil
+	}
+	return nil, nil
+}
+
+// withRolesOnEveryShow is newOrganiserShows with the host and the moderator
+// holding their roles on all five shows.
+func withRolesOnEveryShow(t *testing.T) *organiserShows {
 	o := newOrganiserShows(t)
+	opts := options(o.e.clock, 2)
+	opts.Roles = hostEverywhere{}
+	opts.ShowEntries, opts.Happenings = o.e.cal, o.e.cal
+	o.e.api = New(func(context.Context) (dal.DB, error) { return o.e.db, nil }, opts)
+	return o
+}
+
+func isStaff(uid string) bool { return uid == uidOwner || uid == uidAdmin }
+
+// Everyone but the owner and admins (signed out, outsider, member, moderator
+// and host with their roles on every show, viewers) gets, for a show in any
+// state, the very bytes of an unknown code on both routes, so the answer
+// never tells that a show exists. planning_shows answers such a caller as it
+// did on main and as every staff route does: 404 show_not_found (the planner
+// refusal), never 403 and never an empty 200. The ended show's code is the
+// unknown code for the owner and an admin too.
+func TestOrganiserRoutes_TheUnknownCodeForEveryoneElse(t *testing.T) {
+	o := withRolesOnEveryShow(t)
 	e := o.e
+	codes := map[string]string{"dated": o.datedCode, "scheduled": o.scheduledCode, "live": o.liveCode, "cancelled": o.cancelledCode, "ended": o.endedCode}
 	for _, uid := range append(allUserIDs, "") {
-		unknown := goldenOf(e.do(http.MethodGet, PathShowByCode+"?code=zzzzzz", uid, ""))
-		for _, code := range []string{o.datedCode, o.scheduledCode, o.liveCode, o.cancelledCode, o.endedCode} {
-			if uid == uidOwner || uid == uidAdmin {
-				continue
+		unknown := e.do(http.MethodGet, PathShowByCode+"?code=zzzzzz", uid, "")
+		if isStaff(uid) {
+			for name, code := range codes {
+				got := e.do(http.MethodGet, PathShowByCode+"?code="+code, uid, "")
+				if name == "ended" && !bytes.Equal(goldenOf(got), goldenOf(unknown)) {
+					t.Fatalf("ended as %q:\n%s\nwant\n%s", uid, goldenOf(got), goldenOf(unknown))
+				}
+				if name != "ended" && got.Code != http.StatusOK {
+					t.Fatalf("%s as %q: %d %s", name, uid, got.Code, got.Body)
+				}
 			}
-			if got := goldenOf(e.do(http.MethodGet, PathShowByCode+"?code="+code, uid, "")); !bytes.Equal(got, unknown) {
-				t.Fatalf("%q, %s:\n%s\nwant the unknown code's\n%s", uid, code, got, unknown)
+			continue
+		}
+		if unknown.Code != http.StatusNotFound && uid != "" {
+			t.Fatalf("an unknown code as %q: %d", uid, unknown.Code)
+		}
+		for name, code := range codes {
+			if got := e.do(http.MethodGet, PathShowByCode+"?code="+code, uid, ""); !bytes.Equal(goldenOf(got), goldenOf(unknown)) {
+				t.Fatalf("%s as %q:\n%s\nwant the unknown code's\n%s", name, uid, goldenOf(got), goldenOf(unknown))
 			}
 		}
-		if uid != uidOwner && uid != uidAdmin {
-			list := goldenOf(e.do(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID), uid, ""))
-			if uid != "" && !bytes.Equal(list, goldenOf(e.do(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID), uidOutsider, ""))) {
-				t.Fatalf("list as %q differs from a non-member's", uid)
-			}
+		list := e.do(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID), uid, "")
+		if !bytes.Equal(goldenOf(list), goldenOf(unknown)) {
+			t.Fatalf("planning_shows as %q:\n%s\nwant the unknown code's\n%s", uid, goldenOf(list), goldenOf(unknown))
+		}
+		if uid != "" && list.Code != http.StatusNotFound {
+			t.Fatalf("planning_shows as %q: %d", uid, list.Code)
 		}
 	}
-	// The owner's ended code and an unknown code are the same bytes.
-	if got, want := goldenOf(e.do(http.MethodGet, PathShowByCode+"?code="+o.endedCode, uidOwner, "")), goldenOf(e.do(http.MethodGet, PathShowByCode+"?code=zzzzzz", uidOwner, "")); !bytes.Equal(got, want) {
-		t.Fatalf("ended:\n%s\nunknown:\n%s", got, want)
+}
+
+// A Space roles lookup that fails answers the code of a show in any state
+// exactly as an unknown code does, for every identity and every kind of failure.
+func TestShowByCode_ARoleLookupFailureIsAnUnknownCodeInEveryState(t *testing.T) {
+	for _, fault := range []error{errors.New("roles store down"), context.DeadlineExceeded, context.Canceled} {
+		o := newOrganiserShows(t)
+		e := o.e
+		opts := options(e.clock, 3)
+		opts.SpaceRoles = failingSpaceRoles{err: fault}
+		opts.ShowEntries, opts.Happenings = e.cal, e.cal
+		e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
+		for _, code := range []string{o.datedCode, o.scheduledCode, o.liveCode, o.cancelledCode, o.endedCode} {
+			for _, uid := range allUserIDs {
+				got := e.do(http.MethodGet, PathShowByCode+"?code="+code, uid, "")
+				want := e.do(http.MethodGet, PathShowByCode+"?code=zzzzzz", uid, "")
+				if got.Code != http.StatusNotFound || !bytes.Equal(goldenOf(got), goldenOf(want)) {
+					t.Fatalf("%v, %s as %q: %d\n%s\nwant\n%s", fault, code, uid, got.Code, got.Body, want.Body)
+				}
+			}
+		}
 	}
 }
