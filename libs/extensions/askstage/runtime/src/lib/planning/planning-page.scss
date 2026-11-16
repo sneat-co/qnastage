@@ -114,6 +114,20 @@ ion-segment {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 }
+// A published or live row: title left, state badge right, on one line.
+.row-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  h3 {
+    margin: 0;
+    min-width: 0;
+  }
+  ion-badge {
+    flex: none;
+  }
+}
 // A published row's actions sit under its text, so a phone keeps the title's width.
 .row-actions {
   display: flex;

@@ -225,13 +225,25 @@ type ListState =
                         animate.leave="leave"
                       >
                         <ion-label class="ion-text-wrap">
-                          <h3>
-                            <a
-                              class="row-link"
-                              [routerLink]="['/', show.code]"
-                              >{{ show.title }}</a
-                            >
-                          </h3>
+                          <!-- The badge sits beside the title, so the actions
+                               below get the row's full width. -->
+                          <div class="row-head">
+                            <h3>
+                              <a
+                                class="row-link"
+                                [routerLink]="['/', show.code]"
+                                >{{ show.title }}</a
+                              >
+                            </h3>
+                            @for (s of [show.state]; track s) {
+                              <ion-badge
+                                class="badge-swap"
+                                data-test="row-state"
+                                [color]="stateText[s].color"
+                                >{{ stateText[s].label }}</ion-badge
+                              >
+                            }
+                          </div>
                           <p>askstage.tv/{{ show.code }}</p>
                           @if (startOf(show); as when) {
                             <p data-test="row-start">{{ when }}</p>
@@ -286,15 +298,6 @@ type ListState =
                             }
                           }
                         </ion-label>
-                        @for (s of [show.state]; track s) {
-                          <ion-badge
-                            slot="end"
-                            class="badge-swap"
-                            data-test="row-state"
-                            [color]="stateText[s].color"
-                            >{{ stateText[s].label }}</ion-badge
-                          >
-                        }
                       </ion-item>
                     } @else {
                       <ion-item
