@@ -67,9 +67,11 @@ func (p RoomPass) Validate() error {
 	case RoomAdmitted:
 		ok = p.Token != "" && p.RoomURL != "" && !p.ExpiresAt.IsZero() && p.Reason == "" && p.RetryAfter == 0
 	case RoomRefused:
-		ok = p.Reason != "" && len(p.Reason) <= MaxRoomReasonBytes && p.Token == "" && p.RoomURL == ""
+		ok = p.Reason != "" && len(p.Reason) <= MaxRoomReasonBytes && p.Token == "" && p.RoomURL == "" &&
+			p.ExpiresAt.IsZero() && p.RetryAfter == 0
 	case RoomPending:
-		ok = p.RetryAfter >= 0 && p.RetryAfter <= MaxRoomRetryAfter && p.Token == "" && p.RoomURL == ""
+		ok = p.RetryAfter >= 0 && p.RetryAfter <= MaxRoomRetryAfter && p.Token == "" && p.RoomURL == "" &&
+			p.Reason == "" && p.ExpiresAt.IsZero()
 	}
 	if !ok {
 		return ErrInvalidRoomPass

@@ -35,7 +35,14 @@ func roomCodeEnv(t *testing.T, g RoomGate) (*env, *Facade, string) {
 }
 
 func TestRoomPassValidate(t *testing.T) {
-	good := []RoomPass{admitted, {Outcome: RoomRefused, Reason: "not_found"}, {Outcome: RoomPending, RetryAfter: time.Second}}
+	good := []RoomPass{
+		admitted,
+		{Outcome: RoomRefused, Reason: "not_found"},
+		{Outcome: RoomRefused, Reason: strings.Repeat("r", MaxRoomReasonBytes)},
+		{Outcome: RoomPending},
+		{Outcome: RoomPending, RetryAfter: time.Second},
+		{Outcome: RoomPending, RetryAfter: MaxRoomRetryAfter},
+	}
 	for _, p := range good {
 		if err := p.Validate(); err != nil {
 			t.Errorf("%+v: %v", p, err)
@@ -50,6 +57,24 @@ func TestRoomPassValidate(t *testing.T) {
 		if err := p.Validate(); !errors.Is(err, ErrInvalidRoomPass) {
 			t.Errorf("%+v accepted: %v", p, err)
 		}
+	}
+}
+
+func TestRoomPassValidateMixedShapes(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pass RoomPass
+	}{
+		{"refused_expiry", RoomPass{Outcome: RoomRefused, Reason: "not_found", ExpiresAt: admitted.ExpiresAt}},
+		{"refused_delay", RoomPass{Outcome: RoomRefused, Reason: "not_found", RetryAfter: time.Second}},
+		{"pending_reason", RoomPass{Outcome: RoomPending, RetryAfter: time.Second, Reason: "not_found"}},
+		{"pending_expiry", RoomPass{Outcome: RoomPending, RetryAfter: time.Second, ExpiresAt: admitted.ExpiresAt}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.pass.Validate(); !errors.Is(err, ErrInvalidRoomPass) {
+				t.Fatalf("Validate() = %v, want %v", err, ErrInvalidRoomPass)
+			}
+		})
 	}
 }
 
