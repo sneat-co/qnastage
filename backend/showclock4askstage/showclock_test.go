@@ -82,7 +82,7 @@ func TestBeforeGoLive(t *testing.T) {
 			t.Errorf("go live at %v: %v", at, got)
 		}
 	}
-	if !c.LimitAt().IsZero() || c.CanExtend() {
+	if !c.LimitAt().IsZero() || c.CanExtend(planned) {
 		t.Fatal("no limit before go-live")
 	}
 	if live := (ShowClock{Planned: planned, LiveAt: planned}); live.CanGoLive(planned) {
@@ -98,12 +98,29 @@ func TestLiveLimitsAndExtensions(t *testing.T) {
 		c := ShowClock{Planned: planned, LiveAt: live, Extensions: ext}
 		limit := 2*time.Hour + time.Duration(ext)*30*time.Minute
 		if c.Limit() != limit || !c.LimitAt().Equal(live.Add(limit)) || !c.ClosesAt().Equal(live.Add(limit+2*time.Minute)) ||
-			c.StreamMaxDuration() != limit+2*time.Minute || c.CanExtend() != (ext < MaxExtensions) {
-			t.Fatalf("ext %d: %v %v %v %v", ext, c.Limit(), c.LimitAt(), c.ClosesAt(), c.CanExtend())
+			c.StreamMaxDuration() != limit+2*time.Minute || c.CanExtend(live) != (ext < MaxExtensions) {
+			t.Fatalf("ext %d: %v %v %v %v", ext, c.Limit(), c.LimitAt(), c.ClosesAt(), c.CanExtend(live))
 		}
 	}
 	if (ShowClock{Planned: planned, LiveAt: live, Extensions: MaxExtensions}).StreamMaxDuration() != 4*time.Hour+2*time.Minute {
 		t.Fatal("the longest stream is 242 minutes")
+	}
+}
+
+func TestCanExtendOnlyDuringLiveGrant(t *testing.T) {
+	c := ShowClock{Planned: planned, LiveAt: planned}
+	for now, want := range map[time.Time]bool{
+		c.LiveAt.Add(-time.Second):    false,
+		c.LiveAt:                      true,
+		c.LimitAt().Add(-time.Second): true,
+		c.LimitAt():                   false,
+		c.LimitAt().Add(time.Second):  false,
+		c.ClosesAt():                  false,
+		c.ClosesAt().Add(time.Second): false,
+	} {
+		if got := c.CanExtend(now); got != want {
+			t.Errorf("CanExtend at %v = %v, want %v", now.Sub(c.LiveAt), got, want)
+		}
 	}
 }
 
@@ -150,6 +167,25 @@ func TestHostAbsence(t *testing.T) {
 	}
 	if (ShowClock{Planned: planned}).HostAbsenceEnds(planned, planned.Add(30*time.Minute)) {
 		t.Fatal("not live: the not-live close applies instead")
+	}
+	preLiveAbsence := planned.Add(-15 * time.Minute)
+	for _, now := range []time.Time{
+		planned.Add(-time.Second),
+		planned,
+		planned.Add(10*time.Minute - time.Second),
+	} {
+		if c.HostAbsenceEnds(preLiveAbsence, now) {
+			t.Errorf("pre-live absence ended the show at %v relative to go-live", now.Sub(planned))
+		}
+	}
+	if !c.HostAbsenceEnds(preLiveAbsence, planned.Add(10*time.Minute)) {
+		t.Error("ten minutes of live absence should end the show")
+	}
+	if c.HostAbsenceEnds(gone, gone.Add(-time.Second)) || c.HostAbsenceEnds(gone, gone) {
+		t.Error("a future or current absence timestamp cannot end the show")
+	}
+	if c.HostAbsenceEnds(wrap.Add(-20*time.Minute), wrap) {
+		t.Error("host absence cannot end the show at the start of wrap-up")
 	}
 }
 

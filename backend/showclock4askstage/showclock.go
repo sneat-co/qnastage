@@ -11,12 +11,14 @@ package showclock4askstage
 import (
 	"errors"
 	"time"
+
+	"github.com/sneat-co/askstage/backend/const4askstage"
 )
 
 // The rules.
 const (
 	// RoomOpensBefore: the room opens 30 minutes before the planned time.
-	RoomOpensBefore = 30 * time.Minute
+	RoomOpensBefore = const4askstage.StartLiveWindowMinutes * time.Minute
 	// NotLiveCloseAfter: a show not live 60 minutes after the planned time
 	// closes its room and can no longer go live.
 	NotLiveCloseAfter = 60 * time.Minute
@@ -34,8 +36,8 @@ const (
 	// FirstWarning and SecondWarning are before the limit.
 	FirstWarning  = 10 * time.Minute
 	SecondWarning = 2 * time.Minute
-	// HostAbsenceLimit: a live show ends when its host is not connected this
-	// long in a row (REQ idle-rules; owner question Q7 may change it).
+	// HostAbsenceLimit is the consecutive live time without a host or a
+	// co-host holding the host role before the show ends (REQ idle-rules).
 	HostAbsenceLimit = 10 * time.Minute
 	// MaxVideoShowsPerDay is the per-Space guard (REQ per-day-guard), per
 	// UTC day (owner question Q4's default).
@@ -104,8 +106,14 @@ func (c ShowClock) ClosesAt() time.Time {
 // granted limit plus the wrap-up (C5), never more.
 func (c ShowClock) StreamMaxDuration() time.Duration { return c.Limit() + WrapUp }
 
-// CanExtend reports whether a live show may still be extended.
-func (c ShowClock) CanExtend() bool { return c.live() && c.Limit() < MaxLimit }
+func (c ShowClock) liveBeforeLimit(now time.Time) bool {
+	return c.live() && !now.Before(c.LiveAt) && now.Before(c.LimitAt())
+}
+
+// CanExtend reports whether the show is live and below its extension cap at now.
+func (c ShowClock) CanExtend(now time.Time) bool {
+	return c.liveBeforeLimit(now) && c.Limit() < MaxLimit
+}
 
 // Phase is where a show is in its timeline.
 type Phase string
@@ -143,11 +151,18 @@ func (c ShowClock) Phase(now time.Time) Phase {
 	return PhaseOver
 }
 
-// HostAbsenceEnds reports whether the host's absence since absentSince
-// (zero: the host is connected) ends the live show at now. It never ends a
-// show before go-live or during the wrap-up.
+// HostAbsenceEnds reports whether absence ends the live show at now.
+// The caller supplies the start of confirmed absence for all people holding
+// the host role, or zero while that absence is unconfirmed. Pre-live time
+// does not count.
 func (c ShowClock) HostAbsenceEnds(absentSince, now time.Time) bool {
-	return c.live() && !absentSince.IsZero() && now.Before(c.LimitAt()) && now.Sub(absentSince) >= HostAbsenceLimit
+	if absentSince.IsZero() || !c.liveBeforeLimit(now) {
+		return false
+	}
+	if absentSince.Before(c.LiveAt) {
+		absentSince = c.LiveAt
+	}
+	return now.Sub(absentSince) >= HostAbsenceLimit
 }
 
 // DayKey is the UTC day a go-live counts on, "2006-01-02".
