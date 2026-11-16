@@ -52,14 +52,13 @@ function tab(
 afterEach(() => vi.useRealTimers());
 
 describe('OrganiserSpace: the creator ends up as owner', () => {
-  it('creates a group (general) Space titled with the organiser name, with the fixed request ID', async () => {
+  it('registers an askstage team Space titled with the organiser name, with the fixed request ID', async () => {
     const server = new FakeSpaceServer();
     const { organiser, store } = tab(server);
     const space = await organiser.ensure();
     expect(server.calls).toEqual([
       {
-        type: 'group',
-        groupKind: 'general',
+        extensionID: 'askstage',
         title: 'Ada Organiser',
         requestID: ORGANISER_SPACE_REQUEST_ID,
       },
@@ -93,6 +92,20 @@ describe('OrganiserSpace: the creator ends up as owner', () => {
     expect(server.calls).toEqual([]);
   });
 
+  it('reuses an AskStage team Space (company) the user already owns: no second one', async () => {
+    const server = new FakeSpaceServer();
+    const { organiser } = tab(
+      server,
+      fakePlanner(
+        planningSpaces({
+          t: { title: 'Studio', type: 'company', roles: ['owner'] },
+        }),
+      ),
+    );
+    expect(await organiser.ensure()).toEqual({ id: 't', title: 'Studio' });
+    expect(server.calls).toEqual([]);
+  });
+
   it('falls back to "My shows" when the user record has no name', async () => {
     const server = new FakeSpaceServer();
     const { organiser } = tab(server, fakePlanner([], true, 0, null));
@@ -102,7 +115,7 @@ describe('OrganiserSpace: the creator ends up as owner', () => {
 });
 
 describe('OrganiserSpace: never a second Space', () => {
-  it('a double click (two concurrent calls in one tab) sends one create_space', async () => {
+  it('a double click (two concurrent calls in one tab) sends one register_space', async () => {
     const server = new FakeSpaceServer();
     let release!: () => void;
     server.gate = new Promise((r) => (release = r));
@@ -158,7 +171,7 @@ describe('OrganiserSpace: never a second Space', () => {
     expect(server.spaces.size).toBe(1);
   });
 
-  it('passes on any other create_space failure, and the next call tries again', async () => {
+  it('passes on any other register_space failure, and the next call tries again', async () => {
     const server = new FakeSpaceServer();
     server.failNext = NO_ANSWER;
     const { organiser } = tab(server);
@@ -220,7 +233,7 @@ describe('OrganiserSpace: never a second Space', () => {
 });
 
 describe('OrganiserSpace: another user in the same tab (review finding 1)', () => {
-  it("A plans, signs out, B signs in: B's create_space carries B's name, and A's title is gone", async () => {
+  it("A plans, signs out, B signs in: B's register_space carries B's name, and A's title is gone", async () => {
     const server = new FakeSpaceServer();
     const planner = fakePlanner([], true, 0, 'Ada Organiser', 'uid-a');
     const { organiser, store } = tab(server, planner);
@@ -283,7 +296,7 @@ describe('OrganiserSpace: only on a user record that was read (review finding 2)
 });
 
 describe('OrganiserSpace: never for an invited member', () => {
-  it('a member with no owner or admin role anywhere gets an error and no create_space', async () => {
+  it('a member with no owner or admin role anywhere gets an error and no register_space', async () => {
     const server = new FakeSpaceServer();
     const { organiser } = tab(server, fakePlanner([], true, 1));
     await expect(organiser.ensure()).rejects.toBeInstanceOf(
@@ -300,9 +313,13 @@ describe('helpers', () => {
       b: { title: 'B', type: 'group', roles: ['member', 'contributor'] },
       c: { title: 'C', type: 'group' },
       f: { title: 'F', type: 'family', roles: ['member'] },
+      t: { title: 'T', type: 'company', roles: ['admin'] },
+      u: { title: 'U', type: 'company', roles: ['member'] },
+      p: { title: 'P', type: 'personal', roles: ['owner'] },
+      x: { title: 'X', roles: ['owner'] },
     };
-    expect(planningSpaces(spaces).map((s) => s.id)).toEqual(['a']);
-    expect(memberOnlySpaces(spaces)).toBe(2);
+    expect(planningSpaces(spaces).map((s) => s.id)).toEqual(['a', 't']);
+    expect(memberOnlySpaces(spaces)).toBe(3);
     expect(memberOnlySpaces(undefined)).toBe(0);
     expect(organiserName({ title: ' Ada ' })).toBe('Ada');
     expect(organiserName({ names: { fullName: 'Ada L' } })).toBe('Ada L');

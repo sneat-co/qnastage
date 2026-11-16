@@ -252,8 +252,7 @@ describe('NewShowPageComponent', () => {
     await settle(fixture);
     expect(spaceServer.calls).toEqual([
       {
-        type: 'group',
-        groupKind: 'general',
+        extensionID: 'askstage',
         title: 'Ada Organiser',
         requestID: 'askstage-organiser-space',
       },

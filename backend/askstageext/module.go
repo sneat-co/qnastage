@@ -14,9 +14,30 @@ import (
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/extension"
 	"github.com/sneat-co/sneat-go-core/facade"
 )
+
+// SpaceRegistrationProfile declares what registering an AskStage team Space
+// means (sneat-specs decision 0006, unified space registration; owner answer
+// O-24: the creator's first "New show" registers it). The client posts
+// POST /v0/spaces/register_space {extensionID: "askstage", title, requestID}
+// and the platform does the rest from this row:
+//
+//   - `company`: the team (hosts and moderators) are members, the audience is
+//     the public and never joins the Space (decision 0006 rule 1, the same
+//     choice CommittedMe's workforce profile makes).
+//   - No SlugKind: a team has no public address. Show codes are claimed per
+//     show in their own namespace (const4askstage.ShowSlugKind).
+//   - No CreatorRoles: the creator is made member, creator, owner and
+//     contributor, and an owner already plans shows (Sheet 1a, R5).
+//
+// What marks the Space as AskStage's is the extension id in SpaceDbo.Modules,
+// which register_space writes; nothing here adds a stored field.
+var SpaceRegistrationProfile = extension.SpaceRegistrationProfile{
+	SpaceType: coretypes.SpaceTypeCompany,
+}
 
 // Option sets one of the host's ports.
 type Option func(*facade4askstage.Options)
@@ -67,7 +88,10 @@ func Extension(options ...Option) extension.Config {
 	}
 	api := api4askstage.New(facade.GetSneatDB, o)
 	current.Store(api)
-	return extension.NewExtension(const4askstage.ExtensionID, extension.RegisterRoutes(api.RegisterHttpRoutes))
+	return extension.NewExtension(const4askstage.ExtensionID,
+		extension.RegisterRoutes(api.RegisterHttpRoutes),
+		extension.RegisterSpaceProfile(SpaceRegistrationProfile),
+	)
 }
 
 // errNoExtension is SweepShows before Extension: nothing is wired to sweep.

@@ -1,15 +1,23 @@
-// The organiser's Space, made silently on the first "Plan a show" (owner,
-// 2026-11-15 13:49Z: "Their Space is created silently on the first 'Plan a
-// show'. They never see the word 'Space' unless they add a team later.").
-// Design approved by the VM at 13:55Z (the "askstage#18 auto-Space note").
+// The organiser's team Space, registered silently on the first "Plan a show"
+// (owner, 2026-11-15 13:49Z: "Their Space is created silently on the first
+// 'Plan a show'. They never see the word 'Space' unless they add a team
+// later."; O-24, 2026-11-16: the first "New show" creates the creator's team
+// Space automatically, "Yes.").
 //
-// - Type `group`, groupKind `general`, through the existing
-//   POST spaces/create_space. The server makes the creator member, creator,
-//   OWNER and contributor in one transaction (sneat-core-modules
-//   spaceus/facade4spaceus/create_space_test.go "group space"). The client
-//   still uses the Space only once the user record lists it with an owner or
-//   admin role, so a Space without one is never planned in.
-// - Titled with the organiser's name. It shows in other Sneat apps as a group
+// - Through the platform's unified space registration (sneat-specs decision
+//   0006): POST spaces/register_space {extensionID: "askstage", title,
+//   requestID}. The type is not sent: it comes from AskStage's registration
+//   profile (backend askstageext.SpaceRegistrationProfile, `company`: the team
+//   are members, the audience is not). The server makes the creator member,
+//   creator, OWNER and contributor, and writes "askstage" into the Space's
+//   modules (sneat-core-modules spaceus/facade4spaceus/register_space.go). The
+//   client still uses the Space only once the user record lists it with an
+//   owner or admin role, so a Space without one is never planned in.
+// - Creating the Space and writing its module marker are two transactions on
+//   the server (register_space's own "Atomicity" note: a Space worker cannot
+//   read a Space before it exists); a replay with the same request ID re-runs
+//   the second and converges.
+// - Titled with the organiser's name. It shows in other Sneat apps as a team
 //   with that name.
 // - One Space per user: a FIXED request ID. The server derives the Space ID
 //   from the user ID and the request ID, so a double click, a second tab or a
@@ -18,6 +26,8 @@
 //   A replay that still differs (another device, a renamed user) answers 400
 //   `request_id_reused: ...`: the Space exists, so the client re-reads the
 //   user record and uses it.
+// - A creator who already owns or administers a team Space gets no second
+//   one: it is used instead (planner.ts, which Spaces count).
 // - Never for an invited member without an owner or admin role anywhere:
 //   they are asked to see their team's owner instead (the callers).
 //
@@ -61,7 +71,7 @@ export const REQUEST_ID_REUSED = 'request_id_reused: ';
 export const REPLAY_WITH_OTHER_TITLE =
   'was already used for a different space creation request';
 
-/** True for the create_space 400 that means "your Space exists, with another title". */
+/** True for the register_space (create-space) 400 that means "your Space exists, with another title". */
 export function isReplayWithOtherTitle(err: unknown): boolean {
   if (!(err instanceof HttpErrorResponse) || err.status !== 400) return false;
   const body = err.error as { error?: { message?: unknown } } | string | null;
@@ -79,17 +89,22 @@ export function isReplayWithOtherTitle(err: unknown): boolean {
 /** How long to wait for the user record to list the new Space as owned. */
 export const ORGANISER_SPACE_WAIT_MS = 15_000;
 
-/** POST spaces/create_space's body (dto4spaceus.CreateSpaceRequest). */
-export interface CreateSpaceBody {
-  readonly type: 'group';
-  readonly groupKind: 'general';
+/** The extension the organiser's Space is registered for (const4askstage.ExtensionID). */
+export const ASKSTAGE_EXTENSION_ID = 'askstage';
+
+/** The unified space-registration route (sneat-core-modules api4spaceus). */
+export const REGISTER_SPACE_PATH = 'spaces/register_space';
+
+/** POST spaces/register_space's body (dto4spaceus.RegisterSpaceRequest). */
+export interface RegisterSpaceBody {
+  readonly extensionID: typeof ASKSTAGE_EXTENSION_ID;
   readonly title: string;
   readonly requestID: string;
 }
 
 export interface SpaceCreator {
   /** The new (or replayed) Space's ID. */
-  createSpace(body: CreateSpaceBody): Promise<string>;
+  registerSpace(body: RegisterSpaceBody): Promise<string>;
 }
 
 export const ASKSTAGE_SPACE_CREATOR = new InjectionToken<SpaceCreator>(
@@ -99,11 +114,12 @@ export const ASKSTAGE_SPACE_CREATOR = new InjectionToken<SpaceCreator>(
     factory: () => {
       const api = inject(SneatApiService);
       return {
-        createSpace: async (body) => {
+        registerSpace: async (body) => {
+          // dto4spaceus.RegisterSpaceResponse: {spaceID, modules, publicSlug?}.
           const a = await firstValueFrom(
-            api.post<{ space?: { id?: string } }>('spaces/create_space', body),
+            api.post<{ spaceID?: string }>(REGISTER_SPACE_PATH, body),
           );
-          return a?.space?.id ?? '';
+          return a?.spaceID ?? '';
         },
       };
     },
@@ -237,9 +253,8 @@ export class OrganiserSpace {
 
     let createdID: string | undefined;
     try {
-      createdID = await this.creator.createSpace({
-        type: 'group',
-        groupKind: 'general',
+      createdID = await this.creator.registerSpace({
+        extensionID: ASKSTAGE_EXTENSION_ID,
         title,
         requestID: ORGANISER_SPACE_REQUEST_ID,
       });

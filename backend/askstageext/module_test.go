@@ -60,6 +60,23 @@ func TestExtension(t *testing.T) {
 	}
 }
 
+// The team Space the creator's first "New show" registers (O-24): the
+// platform's register_space reads this profile by the extension id, so the
+// type comes from here and never from the browser (decision 0006).
+func TestSpaceRegistrationProfile(t *testing.T) {
+	cfg := Extension()
+	if got := cfg.SpaceProfile(); got == nil || got.SpaceType != coretypes.SpaceTypeCompany || got.SlugKind != "" || len(got.CreatorRoles) != 0 {
+		t.Fatalf("SpaceProfile() = %+v", got)
+	}
+	got, ok := extension.LookupSpaceProfile(const4askstage.ExtensionID)
+	if !ok || got.SpaceType != coretypes.SpaceTypeCompany || got.SlugKind != "" || len(got.CreatorRoles) != 0 {
+		t.Fatalf("LookupSpaceProfile(askstage) = %+v, %v", got, ok)
+	}
+	if err := SpaceRegistrationProfile.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+}
+
 func TestOptions(t *testing.T) {
 	var o facade4askstage.Options
 	failed := func(dal4askstage.ShowRef, error) {}

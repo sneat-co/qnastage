@@ -214,7 +214,7 @@ export class DemoPlanningApi implements PlanningApi {
 /**
  * `?demo-plan` (or `=many`): a planner with two Spaces. `?demo-plan=none`: a
  * new organiser with no Space, whose first Create makes one (an in-memory
- * create_space). `?demo-plan=member`: an invited member, not an admin.
+ * register_space). `?demo-plan=member`: an invited member, not an admin.
  */
 export function provideDemoPlanning(mode = ''): Provider[] {
   const api = new DemoPlanningApi();
@@ -227,7 +227,7 @@ export function provideDemoPlanning(mode = ''): Provider[] {
   );
   if (mode === 'none') api.shows.length = 0;
   const creator: SpaceCreator = {
-    createSpace: async (body) => {
+    registerSpace: async (body) => {
       const id = `demo-${body.requestID}`;
       setTimeout(() => spaces.next([{ id, title: body.title }]), 300);
       return id;

@@ -8,12 +8,14 @@
 // AskStage never says "Space" (owner, 2026-11-15 13:49Z): an organiser with
 // none gets one made on their first "Plan a show" (organiser-space.ts).
 //
-// Only GROUP Spaces count (owner-default ruling on review finding 3,
-// reversible): plans go into a group the user owns or administers; family
-// and personal Spaces are ignored, so a user who has only those (or is only a
-// family member) gets the organiser group made the normal way. "Ask your
-// team's owner" is only for a member of a group without owner or admin
-// rights there.
+// Only TEAM Spaces count: `company` (what AskStage registers, decision 0006)
+// and `group` (owner-default ruling on review finding 3, reversible; also any
+// organiser Space made before register_space). Plans go into a team the user
+// owns or administers, so a creator who already has one gets no second one;
+// family and personal Spaces are ignored, so a user who has only those (or is
+// only a family member) gets the organiser Space registered the normal way.
+// "Ask your team's owner" is only for a member of a team without owner or
+// admin rights there.
 
 import { inject, InjectionToken } from '@angular/core';
 import { SneatAuthStateService, SneatUserService } from '@sneat/auth-core';
@@ -39,10 +41,10 @@ export interface Planner {
   readonly account: Observable<AccountState>;
   /** Reads the user record again after `failed`. */
   retry(): void;
-  /** Group Spaces where the user is an owner or admin. `undefined` unless the account is `ready`. */
+  /** Team Spaces where the user is an owner or admin. `undefined` unless the account is `ready`. */
   readonly spaces: Observable<readonly PlanningSpace[] | undefined>;
   /**
-   * How many GROUP Spaces the user belongs to without an owner or admin role
+   * How many team Spaces the user belongs to without an owner or admin role
    * (a team they were invited to). `undefined` unless the account is `ready`.
    */
   readonly memberSpaces: Observable<number | undefined>;
@@ -59,28 +61,32 @@ interface SpaceBrief {
   readonly roles?: readonly string[];
 }
 
-/** The only Space type AskStage plans in (see the header). */
-export const PLANNING_SPACE_TYPE = 'group';
+/**
+ * The Space types AskStage plans in (see the header): `company` first, the
+ * type AskStage's registration profile gives a new organiser Space.
+ */
+export const PLANNING_SPACE_TYPES: readonly string[] = ['company', 'group'];
 
-const isGroup = (b: SpaceBrief | undefined) => b?.type === PLANNING_SPACE_TYPE;
+const isTeam = (b: SpaceBrief | undefined) =>
+  !!b?.type && PLANNING_SPACE_TYPES.includes(b.type);
 const plans = (b: SpaceBrief | undefined) =>
   !!b?.roles?.some((r) => PLANNING_ROLES.includes(r));
 
-/** The group Spaces whose brief carries an owner or admin role, by title. */
+/** The team Spaces whose brief carries an owner or admin role, by title. */
 export function planningSpaces(
   spaces: Readonly<Record<string, SpaceBrief>> | undefined,
 ): PlanningSpace[] {
   return Object.entries(spaces ?? {})
-    .filter(([, b]) => isGroup(b) && plans(b))
+    .filter(([, b]) => isTeam(b) && plans(b))
     .map(([id, b]) => ({ id, title: b.title || id }))
     .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }
 
-/** How many group Spaces the user is in without an owner or admin role. */
+/** How many team Spaces the user is in without an owner or admin role. */
 export function memberOnlySpaces(
   spaces: Readonly<Record<string, SpaceBrief>> | undefined,
 ): number {
-  return Object.values(spaces ?? {}).filter((b) => isGroup(b) && !plans(b))
+  return Object.values(spaces ?? {}).filter((b) => isTeam(b) && !plans(b))
     .length;
 }
 

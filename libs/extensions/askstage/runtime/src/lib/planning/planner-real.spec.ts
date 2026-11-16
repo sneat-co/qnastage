@@ -66,7 +66,7 @@ function setup<T>(component: Type<T>) {
       {
         provide: ASKSTAGE_SPACE_CREATOR,
         useValue: {
-          createSpace: async (body: { title: string }) => {
+          registerSpace: async (body: { title: string }) => {
             creates.push(body);
             const id = 'grp_new';
             userState.next(
@@ -75,7 +75,7 @@ function setup<T>(component: Type<T>) {
                   {}),
                 [id]: {
                   title: body.title,
-                  type: 'group',
+                  type: 'company', // askstageext.SpaceRegistrationProfile
                   roles: ['member', 'creator', 'owner', 'contributor'],
                 },
               }),
@@ -106,7 +106,7 @@ describe('the real planner: a user record that could not be read', () => {
     ['a null record', { record: null }],
     ['a null record marked ready', { userRecordStatus: 'ready', record: null }],
   ] as const) {
-    it(`${name}: "could not load your account", Retry, and never create_space`, async () => {
+    it(`${name}: "could not load your account", Retry, and never register_space`, async () => {
       userState = new BehaviorSubject<UserState>(state as UserState);
       const fixture = setup(NewShowPageComponent);
       const text = await settle(fixture);
@@ -141,8 +141,8 @@ describe('the real planner: a user record that could not be read', () => {
   });
 });
 
-describe('the real planner: who plans where (only group Spaces count)', () => {
-  it('an invited member of a group without owner or admin: "Ask your team\'s owner", never create_space', async () => {
+describe('the real planner: who plans where (only team Spaces count)', () => {
+  it('an invited member of a group without owner or admin: "Ask your team\'s owner", never register_space', async () => {
     userState = new BehaviorSubject(
       ready({ g1: { title: 'Crew', type: 'group', roles: ['member'] } }),
     );
@@ -170,8 +170,7 @@ describe('the real planner: who plans where (only group Spaces count)', () => {
     await settle(fixture);
     expect(creates).toEqual([
       {
-        type: 'group',
-        groupKind: 'general',
+        extensionID: 'askstage',
         title: 'Ada Organiser',
         requestID: 'askstage-organiser-space',
       },
@@ -192,7 +191,7 @@ describe('the real planner: who plans where (only group Spaces count)', () => {
     expect(creates).toHaveLength(1);
   });
 
-  it('a group owner plans in that group, with no create_space', async () => {
+  it('a group owner plans in that group, with no register_space', async () => {
     userState = new BehaviorSubject(
       ready({
         g: { title: 'My crew', type: 'group', roles: ['owner'] },
@@ -207,5 +206,68 @@ describe('the real planner: who plans where (only group Spaces count)', () => {
     await settle(fixture);
     expect(creates).toEqual([]);
     expect(api.creates.map((c) => c.spaceID)).toEqual(['g']);
+  });
+});
+
+describe('the real planner: an AskStage team Space (company, O-24)', () => {
+  it('an owner of a company Space plans in it: no second Space is registered', async () => {
+    userState = new BehaviorSubject(
+      ready({ t: { title: 'Studio', type: 'company', roles: ['owner'] } }),
+    );
+    const fixture = setup(NewShowPageComponent);
+    await settle(fixture);
+    expect(has(fixture, 'plan-for')).toBe(false);
+    typeInto(fixture, 'title', 'T');
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(creates).toEqual([]);
+    expect(api.creates.map((c) => c.spaceID)).toEqual(['t']);
+  });
+
+  it('a company and a group the user runs: asks once "Plan for", no registration', async () => {
+    userState = new BehaviorSubject(
+      ready({
+        t: { title: 'Studio', type: 'company', roles: ['admin'] },
+        g: { title: 'Crew', type: 'group', roles: ['owner'] },
+      }),
+    );
+    const fixture = setup(NewShowPageComponent);
+    await settle(fixture);
+    expect(has(fixture, 'plan-for')).toBe(true);
+    expect(creates).toEqual([]);
+  });
+
+  it('a member of a company without owner or admin: "Ask your team\'s owner", never register_space', async () => {
+    userState = new BehaviorSubject(
+      ready({ t: { title: 'Studio', type: 'company', roles: ['member'] } }),
+    );
+    const fixture = setup(NewShowPageComponent);
+    await settle(fixture);
+    expect(has(fixture, 'ask-owner')).toBe(true);
+    expect(creates).toEqual([]);
+  });
+
+  it('the first Create registers one team Space, then the next plan reuses it', async () => {
+    userState = new BehaviorSubject(ready({}));
+    const fixture = setup(NewShowPageComponent);
+    await settle(fixture);
+    typeInto(fixture, 'title', 'First show');
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(creates).toEqual([
+      {
+        extensionID: 'askstage',
+        title: 'Ada Organiser',
+        requestID: 'askstage-organiser-space',
+      },
+    ]);
+    TestBed.resetTestingModule();
+    const again = setup(NewShowPageComponent);
+    await settle(again);
+    typeInto(again, 'title', 'Second show');
+    el(again, 'create').click();
+    await settle(again);
+    expect(creates).toHaveLength(1);
+    expect(api.creates.map((c) => c.spaceID)).toEqual(['grp_new', 'grp_new']);
   });
 });

@@ -81,7 +81,7 @@ export {
 } from './lib/planning/planner';
 export {
   ASKSTAGE_SPACE_CREATOR,
-  type CreateSpaceBody,
+  type RegisterSpaceBody,
   OrganiserSpace,
   type SpaceCreator,
 } from './lib/planning/organiser-space';

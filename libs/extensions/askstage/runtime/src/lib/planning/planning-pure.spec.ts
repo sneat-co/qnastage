@@ -69,7 +69,7 @@ describe('plan form bounds (slice 5: title 1–100 bytes, agenda ≤ 5,000 bytes
 });
 
 describe('planningSpaces (owner or admin only, Sheet 1a R5)', () => {
-  it('keeps group Spaces with an owner or admin role, by title; family and personal are ignored', () => {
+  it('keeps team Spaces (company, group) with an owner or admin role, by title; family and personal are ignored', () => {
     expect(
       planningSpaces({
         s3: { title: 'Zulu', type: 'group', roles: ['owner'] },
@@ -83,6 +83,7 @@ describe('planningSpaces (owner or admin only, Sheet 1a R5)', () => {
       }),
     ).toEqual([
       { id: 's1', title: 'Alpha' },
+      { id: 'c', title: 'Company' },
       { id: 's4', title: 's4' },
       { id: 's3', title: 'Zulu' },
     ]);
