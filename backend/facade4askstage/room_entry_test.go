@@ -20,13 +20,13 @@ type fakeContacts struct {
 	err error
 }
 
-func (c fakeContacts) MemberContactID(_ context.Context, _ coretypes.SpaceID, userID string) (string, error) {
+func (c fakeContacts) ContactID(_ context.Context, _ coretypes.SpaceID, userID string) (string, error) {
 	return c.ids[userID], c.err
 }
 
 func allContacts() fakeContacts {
 	return fakeContacts{ids: map[string]string{organiser.UserID: "c-org", hostUser.UserID: "c-host", modUser.UserID: "c-mod",
-		"u_plain": "c-plain", "u_modnc": "c-modnc"}}
+		"u_plain": "c-plain", "u_modnc": "c-modnc", "u_spk": "c-spk"}}
 }
 
 var videoShow = dal4askstage.ShowRef{SpaceID: "space1", ShowID: "show_video_1"}
@@ -38,6 +38,7 @@ func roomEnv(t *testing.T, level, state string) (*env, *Facade) {
 	e := newEnv(t)
 	roles := defaultRoles()
 	roles.roles["u_modnc"] = []string{ParticipantRoleModerator} // a moderator who is not a contributor
+	roles.roles["u_spk"] = []string{ParticipantRoleSpeaker}
 	sr := defaultSpaceRoles()
 	sr.roles[hostUser.UserID] = []string{"member"}
 	sr.roles["u_plain"] = []string{"member"}
@@ -71,6 +72,8 @@ func TestRoomEntryDecisionValidate(t *testing.T) {
 	good := []RoomEntryDecision{
 		{Allowed: true, Kind: RoomKindHost, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
 		{Allowed: true, Kind: RoomKindModerator, ContactID: "c1", ValidUntil: at, MaxDevices: RoomMaxDevices},
+		{Allowed: true, Kind: RoomKindSpeaker, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
+		{Allowed: true, Kind: RoomKindOrganizer, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
 		{Reason: RoomRefusedNotFound}, {Reason: RoomRefusedCancelled}, {Reason: RoomRefusedEnded},
 	}
 	for _, d := range good {
@@ -79,7 +82,7 @@ func TestRoomEntryDecisionValidate(t *testing.T) {
 		}
 	}
 	bad := []RoomEntryDecision{
-		{Allowed: true, Kind: "speaker", ContactID: "c1", ValidUntil: at, MaxDevices: 1},
+		{Allowed: true, Kind: "caller", ContactID: "c1", ValidUntil: at, MaxDevices: 1},
 		{Allowed: true, Kind: RoomKindHost, ValidUntil: at, MaxDevices: 1},
 		{Allowed: true, Kind: RoomKindHost, ContactID: "c1", MaxDevices: 1},
 		{Allowed: true, Kind: RoomKindHost, ContactID: "c1", ValidUntil: at},
@@ -96,14 +99,15 @@ func TestRoomEntryDecisionValidate(t *testing.T) {
 	}
 }
 
-// Who enters a video show's room, by the existing staff rules (Appendix B,
-// D10): organisers (backstage, as moderator: owner question Q2's default),
-// the show's host, and a moderator who is also a contributor.
+// Who enters a video show's room: the kind mirrors the contact's show role
+// (the roles rule): host, a moderator who is a contributor (D10), a speaker;
+// an organiser with no show role enters as organizer (backstage, owner Q2).
 func TestRoomEntryStaff(t *testing.T) {
 	for _, state := range []string{dbo4askstage.ShowStateScheduled, dbo4askstage.ShowStateLive} {
 		e, f := roomEnv(t, dbo4askstage.LevelVideo, state)
 		for uid, want := range map[string]struct{ kind, contact string }{
-			organiser.UserID: {RoomKindModerator, "c-org"},
+			organiser.UserID: {RoomKindOrganizer, "c-org"},
+			"u_spk":          {RoomKindSpeaker, "c-spk"},
 			hostUser.UserID:  {RoomKindHost, "c-host"},
 			modUser.UserID:   {RoomKindModerator, "c-mod"},
 		} {
@@ -201,5 +205,23 @@ func TestRoomEntryShowReadFails(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("no error")
+	}
+}
+
+// Removing the role blocks re-entry: the next decision refuses.
+func TestRoomEntryFollowsTheRole(t *testing.T) {
+	e, f := roomEnv(t, dbo4askstage.LevelVideo, dbo4askstage.ShowStateLive)
+	if d, err := decide(t, e, f, "u_spk"); err != nil || d.Kind != RoomKindSpeaker {
+		t.Fatal(d, err)
+	}
+	roles := f.roles.(fakeRoles)
+	delete(roles.roles, "u_spk")
+	if d, err := decide(t, e, f, "u_spk"); err != nil || d.Allowed || d.Reason != RoomRefusedNotFound {
+		t.Fatal(d, err)
+	}
+	// an organiser who holds host enters as host, not organizer
+	roles.roles[organiser.UserID] = []string{ParticipantRoleHost}
+	if d, err := decide(t, e, f, organiser.UserID); err != nil || d.Kind != RoomKindHost {
+		t.Fatal(d, err)
 	}
 }

@@ -19,16 +19,26 @@ import (
 // a decision only: it stores nothing and imports nothing from Meetingus. The
 // host adapts it to the room's entry authority port (wiring, slice 12).
 //
-// Built here: the staff path (organisers, the show's host, a moderator who
-// is a contributor, D10). NOT built, because each waits on something not yet
-// approved or landed: the outsider co-host path (askstage PR 42, contactus PR
-// 152, sneat-go PR 1399) and the speaker path (owner question Q6 and the
-// caller contact, storage screen item 5).
+// The roles rule (owner, 2026-11-16, "Yes, roles rule"): the room kind
+// MIRRORS the role the person's contact holds on the show in Calendarius
+// (rolesOfItem), read through the ParticipantRoles port, which the host
+// implements over the Calendarius show-role resolver (ShowEntryRoles). The
+// room asks again on every step and reconnect, so removing the role blocks
+// re-entry. Space owners and admins without a show role enter backstage as
+// "organizer" (Q2). D10 still applies: a moderator must be a contributor.
+//
+// Not reachable yet: a speaker who is not a Space member. The resolver's
+// identity rule resolves members only, so a caller's ordinary Space contact
+// (owner, Q6) holds no role through it until Calendarius accepts it (with the
+// co-host seat's outsider path: askstage PR 42, contactus PR 152, sneat-go
+// PR 1399).
 
-// Room kinds AskStage decides, as Meetingus names them (Calendarius roles).
+// Room kinds: the Calendarius show roles the room mirrors, plus organizer.
 const (
-	RoomKindHost      = "host"
-	RoomKindModerator = "moderator"
+	RoomKindHost      = ParticipantRoleHost
+	RoomKindModerator = ParticipantRoleModerator
+	RoomKindSpeaker   = ParticipantRoleSpeaker
+	RoomKindOrganizer = "organizer"
 )
 
 // Room entry refusals, as Meetingus names them.
@@ -66,7 +76,7 @@ type RoomEntryDecision struct {
 // a validity, 1..RoomMaxDevices devices, no reason) or a bare known refusal.
 func (d RoomEntryDecision) Validate() error {
 	if d.Allowed {
-		if (d.Kind != RoomKindHost && d.Kind != RoomKindModerator) || d.ContactID == "" || d.ValidUntil.IsZero() ||
+		if !slices.Contains([]string{RoomKindHost, RoomKindModerator, RoomKindSpeaker, RoomKindOrganizer}, d.Kind) || d.ContactID == "" || d.ValidUntil.IsZero() ||
 			d.MaxDevices < 1 || d.MaxDevices > RoomMaxDevices || d.Reason != "" {
 			return ErrInvalidRoomDecision
 		}
@@ -79,11 +89,11 @@ func (d RoomEntryDecision) Validate() error {
 	return nil
 }
 
-// SpaceContacts answers the user's one active member contact in the Space
-// ("" when there is none or more than one). The host implements it over
-// Contactus.
+// SpaceContacts answers the one active contact in the Space bound to the user
+// ("" when there is none or more than one), member or not (a caller's contact
+// has no Space role: owner, Q6). The host implements it over Contactus.
 type SpaceContacts interface {
-	MemberContactID(ctx context.Context, spaceID coretypes.SpaceID, userID string) (string, error)
+	ContactID(ctx context.Context, spaceID coretypes.SpaceID, userID string) (string, error)
 }
 
 func refuse(reason string) RoomEntryDecision { return RoomEntryDecision{Reason: reason} }
@@ -115,7 +125,7 @@ func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 	if err != nil || kind == "" {
 		return refuse(RoomRefusedNotFound), err
 	}
-	contactID, err := f.contacts.MemberContactID(ctx, show.SpaceID, userID)
+	contactID, err := f.contacts.ContactID(ctx, show.SpaceID, userID)
 	if err != nil || contactID == "" {
 		return refuse(RoomRefusedNotFound), err
 	}
@@ -123,9 +133,9 @@ func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 		ValidUntil: f.clock().Add(RoomEntryTTL), MaxDevices: RoomMaxDevices}, nil
 }
 
-// roomKind is the staff rule of authorize (Appendix B) as a room kind: the
-// show's host is host; an organiser who is not its host, and a moderator who
-// is a contributor (D10), are moderator (backstage); anyone else is "".
+// roomKind mirrors the person's show role (the roles rule): host; a
+// moderator who is a contributor (D10); a speaker; else a Space owner or
+// admin enters as organizer (backstage); anyone else is "".
 func (f *Facade) roomKind(ctx context.Context, show dal4askstage.ShowRef, userID string) (string, error) {
 	spaceRoles, err := f.spaceRoles.SpaceRoles(ctx, userID, show.SpaceID)
 	if err != nil {
@@ -138,10 +148,12 @@ func (f *Facade) roomKind(ctx context.Context, show dal4askstage.ShowRef, userID
 	switch {
 	case slices.Contains(roles, ParticipantRoleHost):
 		return RoomKindHost, nil
-	case slices.Contains(spaceRoles, SpaceRoleOwner) || slices.Contains(spaceRoles, SpaceRoleAdmin):
-		return RoomKindModerator, nil
 	case slices.Contains(roles, ParticipantRoleModerator) && slices.Contains(spaceRoles, SpaceRoleContributor):
 		return RoomKindModerator, nil
+	case slices.Contains(roles, ParticipantRoleSpeaker):
+		return RoomKindSpeaker, nil
+	case slices.Contains(spaceRoles, SpaceRoleOwner) || slices.Contains(spaceRoles, SpaceRoleAdmin):
+		return RoomKindOrganizer, nil
 	}
 	return "", nil
 }

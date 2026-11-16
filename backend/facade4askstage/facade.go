@@ -87,6 +87,8 @@ const (
 const (
 	ParticipantRoleHost      = "host"
 	ParticipantRoleModerator = "moderator"
+	// ParticipantRoleSpeaker may be in the show's video room now.
+	ParticipantRoleSpeaker = "speaker"
 )
 
 // Caller is the signed-in person a step acts for. The host fills it from
