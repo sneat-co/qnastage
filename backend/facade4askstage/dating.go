@@ -262,8 +262,8 @@ func (f *Facade) withDate(ctx context.Context, p *PlannedShow) {
 		logus.Errorf(ctx, "askstage: the calendar entry of %s/%s could not be read: %v", p.SpaceID, p.ID, err)
 		return
 	}
-	if brief == nil || brief.Start.IsZero() {
-		return
+	if brief == nil || brief.Start.IsZero() || (brief.Canceled && p.State != dbo4askstage.ShowStatePlanning) {
+		return // a published show has no date once its entry is cancelled (as publishedShow)
 	}
 	start := brief.Start.UTC()
 	p.Start, p.DurationMinutes = &start, brief.DurationMinutes

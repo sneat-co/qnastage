@@ -103,8 +103,47 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
         params: { spaceID: 'spacezulu7q' },
       },
     ]);
-    expect(shows.map((s) => s.code)).toEqual(['rc8zf4']);
+    // The plan, then the published show (slice 9): one list, told apart by state.
+    expect(shows.map((s) => s.code)).toEqual(['rc8zf4', 'xjgcx2']);
+    expect(shows[0].state).toBe('planning');
+    expect(shows[1].state).toBe('scheduled');
+    expect(shows[1].publishedAt).toBe('2026-11-20T18:00:00Z');
+    expect(shows[1].start).toBe('2026-11-20T20:00:00Z');
+    expect(shows[1].durationMinutes).toBe(60);
   });
+
+  it('GET askstage/planning_shows: a mixed list (planning_shows_mixed.json)', async () => {
+    const { api } = setup(golden('planning_shows_mixed'));
+    const shows = await api.planningShows('spacezulu7q');
+    expect(shows.map((s) => s.state)).toEqual([
+      'planning',
+      'planning',
+      'scheduled',
+      'live',
+    ]);
+    expect(shows[0].start).toBe('2026-11-21T18:00:00Z');
+    expect(shows[1].start).toBeUndefined();
+    expect(shows[2].durationMinutes).toBe(45);
+    expect(shows[2].publishedAt).toBeDefined();
+    expect(shows[3].publishedAt).toBeDefined();
+    expect(shows[3].durationMinutes).toBe(60); // live
+  });
+
+  it.each([
+    ['show_by_code_scheduled', 'scheduled', 45],
+    ['show_by_code_live', 'live', 60],
+    ['show_by_code_cancelled', 'cancelled', undefined],
+  ])(
+    'GET askstage/show_by_code: a published show (%s)',
+    async (name, state, minutes) => {
+      const { api } = setup(golden(name));
+      const show = await api.showByCode('any');
+      expect(show.state).toBe(state);
+      expect(show.publishedAt).toBeDefined();
+      expect(show.durationMinutes).toBe(minutes);
+      expect(show.start !== undefined).toBe(minutes !== undefined); // a cancelled show has no date
+    },
+  );
 
   it('GET askstage/planning_shows: an answer without shows is an empty list', async () => {
     const { api } = setup({});

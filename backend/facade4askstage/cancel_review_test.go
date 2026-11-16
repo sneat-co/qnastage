@@ -353,6 +353,15 @@ func TestCancelShow_ReadCounts(t *testing.T) {
 	if l, p := reads(list), reads(page); l != 2 || p != 3 {
 		t.Fatalf("right after a hide: list %d reads, page %d, want 2 and 3", l, p)
 	}
+	// Slice 9: the cheap checks (not yet; a page out of range) come before the
+	// show's read, so those answers never pay for it, even right after a removal.
+	notYet := func(f *Facade) error { _, err := f.List(ctx, testShow, e.open().V+1); return err }
+	pageNotYet := func(f *Facade) error { _, err := f.Page(ctx, testShow, 0, e.open().V+1); return err }
+	pastLast := func(f *Facade) error { _, err := f.Page(ctx, testShow, e.open().Page, 0); return err }
+	negative := func(f *Facade) error { _, err := f.Page(ctx, testShow, -1, 0); return err }
+	if a, b, c, d := reads(notYet), reads(pageNotYet), reads(pastLast), reads(negative); a != 1 || b != 1 || c != 1 || d != 1 {
+		t.Fatalf("right after a hide: list not yet %d reads, page not yet %d, page past the last %d, page -1 %d; want 1 each", a, b, c, d)
+	}
 	waiting := e.submitQ(viewer2, "rq-reads-waiting", "Waiting?")
 	waiting2 := e.submitQ(viewer2, "rq-reads-waiting-2", "Waiting too?")
 	waiting3 := e.submitQ(viewer2, "rq-reads-waiting-3", "Waiting as well?")
@@ -395,6 +404,10 @@ func TestCancelShow_ReadCounts(t *testing.T) {
 	}
 	if l, p := reads(list), reads(page); l != 2 || p != 2 {
 		t.Fatalf("a cancelled show: list %d reads, page %d, want 2 and 2", l, p)
+	}
+	// A cancelled show too: the cheap answers do not read the show.
+	if a, b, c, d := reads(notYet), reads(pageNotYet), reads(pastLast), reads(negative); a != 1 || b != 1 || c != 1 || d != 1 {
+		t.Fatalf("a cancelled show: list not yet %d reads, page not yet %d, page past the last %d, page -1 %d; want 1 each", a, b, c, d)
 	}
 	for name, read := range map[string]func(f *Facade) error{"list": list, "page": page} {
 		faulty := &faultyDB{inner: e.db, failAt: 2} // the show's read

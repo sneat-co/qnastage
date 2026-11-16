@@ -238,10 +238,19 @@ func (f *Facade) DeleteShow(ctx context.Context, caller Caller, req ShowRequest)
 	})
 }
 
-// PlanningShows lists a Space's plans, newest first (R5): the state index,
-// at most 20 reads (no Space has more than 20 shows not started), and each
-// plan's date from its calendar entry (Sheet 1b, D2: +1 read per plan; a
-// failed read leaves that plan's date out).
+// listedStates are the states PlanningShows lists, each by its own equality
+// query on the state index (R2): the shows an organiser can still act on.
+// Cancelled and ended shows are not listed (docs/slice9-plan.md).
+var listedStates = []string{dbo4askstage.ShowStatePlanning, dbo4askstage.ShowStateScheduled, dbo4askstage.ShowStateLive}
+
+// PlanningShows lists a Space's plans, scheduled and live shows, newest first
+// (R5), as one list whose items carry their state. One equality query per
+// state on the state index (3 storage reads in all, each at most 20 records:
+// planning and scheduled together never exceed 20, the not-started limit; no
+// step limits live shows, so they are cut at the same 20), and each show's
+// date from its calendar entry (Sheet 1b, D2: +1 read per listed show; a
+// failed read leaves that show's date out). A published show has no date
+// while its entry is cancelled or gone, as Publish answers it.
 func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coretypes.SpaceID) ([]*PlannedShow, error) {
 	if err := checkSpaceID(spaceID); err != nil {
 		return nil, err
@@ -250,9 +259,16 @@ func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coret
 		return nil, err
 	}
 	var records []record.Record
-	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
-		records, err = queryShows(ctx, tx, spaceID, dbo4askstage.ShowStatePlanning, const4askstage.ShowsNotStarted)
-		return err
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		records = records[:0]
+		for _, state := range listedStates {
+			found, err := queryShows(ctx, tx, spaceID, state, const4askstage.ShowsNotStarted)
+			if err != nil {
+				return err
+			}
+			records = append(records, found...)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -269,12 +285,13 @@ func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coret
 	return shows, nil
 }
 
-// ShowByCode is the planned page's data (R5): the planning show a code names,
-// for an owner or admin of the Space its claim names. It reads the claim and
-// the show (2 reads, never the instance memory) and then checks the caller,
-// and reads the plan's date from its calendar entry (Sheet 1b, D2).
-// Anyone else, a caller whose roles cannot be read (logged), and a show in
-// any other state get ErrShowNotFound.
+// ShowByCode is the organiser page's data (R5): the show a code names, in
+// state planning, scheduled, live or cancelled, for an owner or admin of the
+// Space its claim names. It reads the claim and the show (2 reads, never the
+// instance memory) and then checks the caller, and reads the date from the
+// show's calendar entry (Sheet 1b, D2; 1 more read; none for a cancelled
+// show, which has no date). Anyone else, a caller whose roles cannot be read
+// (logged), and a show in any other state (ended, or a state this route does not know) get ErrShowNotFound; the state is checked first, so those cost no role lookup.
 func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*PlannedShow, error) {
 	if caller.UserID == "" {
 		return nil, ErrShowNotFound
@@ -282,6 +299,14 @@ func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*P
 	show, s, err := f.readByCode(ctx, code)
 	if err != nil {
 		return nil, err
+	}
+	switch s.State {
+	case dbo4askstage.ShowStatePlanning, dbo4askstage.ShowStateScheduled, dbo4askstage.ShowStateLive, dbo4askstage.ShowStateCancelled:
+	default:
+		// Ended, or a state this route does not answer: the unknown code's
+		// answer for everyone, so the role lookup is not paid (nor its
+		// failure logged).
+		return nil, ErrShowNotFound
 	}
 	if err := f.planner(ctx, caller, show.SpaceID); err != nil {
 		if !errors.Is(err, ErrShowNotFound) {
@@ -292,10 +317,9 @@ func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*P
 		}
 		return nil, ErrShowNotFound
 	}
-	if s.State != dbo4askstage.ShowStatePlanning {
-		return nil, ErrShowNotFound
-	}
 	p := plannedShow(show, s)
-	f.withDate(ctx, p)
+	if s.State != dbo4askstage.ShowStateCancelled { // a cancelled show has no date: its entry is cancelled with it
+		f.withDate(ctx, p)
+	}
 	return p, nil
 }

@@ -213,12 +213,12 @@ func TestPlanningShows(t *testing.T) {
 	if strings.Compare(sameAsC.ID, c.ID) > 0 {
 		newest = []string{sameAsC.ID, c.ID}
 	}
-	want := append(newest, a.ID, d.ID)
+	want := append(newest, b.ID, a.ID, d.ID) // b is published (scheduled), and listed since slice 9
 	var got []string
 	for _, s := range shows {
 		got = append(got, s.ID)
 	}
-	if fmt.Sprint(got) != fmt.Sprint(want) || *shows[2] != *a {
+	if fmt.Sprint(got) != fmt.Sprint(want) || *shows[3] != *a {
 		t.Fatalf("plans = %v, want %v", got, want)
 	}
 	_, err = e.f.PlanningShows(ctx, organiser, "Bad Space")
@@ -252,9 +252,12 @@ func TestShowByCode(t *testing.T) {
 		_, err = f.ShowByCode(ctx, organiser, p.Code)
 		wantErr(t, err, ErrShowNotFound)
 	}
+	// A published show is answered too (slice 9): state and publishedAt.
 	e.publishPlan(testShow)
-	_, err = e.f.ShowByCode(ctx, organiser, p.Code)
-	wantErr(t, err, ErrShowNotFound)
+	published, err := e.f.ShowByCode(ctx, organiser, p.Code)
+	if err != nil || published.State != dbo4askstage.ShowStateScheduled || published.PublishedAt == nil || published.ID != p.ID {
+		t.Fatalf("a published show = %+v, %v", published, err)
+	}
 	everyFault(t, func(e *env) {
 		e.spaceRoles = defaultSpaceRoles()
 		e.random = repeat(0, 6)
