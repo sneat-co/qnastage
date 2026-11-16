@@ -614,3 +614,40 @@ func TestPublishShow_ByState(t *testing.T) {
 		t.Fatalf("repeat with a cancelled entry = %+v, %v", p, err)
 	}
 }
+
+// A planning show whose calendar entry is cancelled and has no start answers
+// ErrCalendarUnavailable (the faulty adapter fails closed), never
+// ErrInvalidState: Publish checks the entry's start before the cancellation.
+// Nothing is written.
+func TestPublishShow_APlanningShowWithACancelledEntryWithoutAStart(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	e.datedPlan()
+	before := e.state()
+	f := newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: defaultSpaceRoles(),
+		ShowEntries: briefPort{e.calendar, &calendariusmodels.HappeningBrief{ID: testShow.ShowID, Canceled: true}}})
+	_, err := f.PublishShow(ctx, organiser, testReq)
+	wantErr(t, err, ErrCalendarUnavailable)
+	if e.state() != before {
+		t.Fatal("a refused publish wrote")
+	}
+}
+
+// A cancelled entry without a start answers Publish's repeat branch without a
+// date: readEntry answers errNoStart (a dateless entry, cancelled or not),
+// the repeat branch swallows it, and nothing is written.
+func TestPublishShow_ARepeatWithACancelledEntryWithoutAStart(t *testing.T) {
+	ctx := context.Background()
+	e := datingEnv(t)
+	e.publishedShow()
+	before := e.state()
+	f := newFacade(e.db, Options{Now: e.clock.now, SpaceRoles: defaultSpaceRoles(),
+		ShowEntries: briefPort{e.calendar, &calendariusmodels.HappeningBrief{ID: testShow.ShowID, Canceled: true}}})
+	p, err := f.PublishShow(ctx, organiser, testReq)
+	if err != nil || p.State != dbo4askstage.ShowStateScheduled || p.Start != nil || p.DurationMinutes != 0 {
+		t.Fatalf("a repeat with a cancelled, dateless entry = %+v, %v", p, err)
+	}
+	if e.state() != before {
+		t.Fatal("a publish repeat wrote")
+	}
+}

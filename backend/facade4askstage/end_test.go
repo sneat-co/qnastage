@@ -56,8 +56,10 @@ func TestEndShow_ClosesSubmissionsAndVotingAndBumps(t *testing.T) {
 	if err != nil || got.State != dbo4askstage.ShowStateEnded || got.EndedAt == nil || !got.EndedAt.Equal(now) {
 		t.Fatalf("EndShow = %+v, %v", got, err)
 	}
-	if s := e.show(); s.State != dbo4askstage.ShowStateEnded || !s.EndedAt.Equal(now) || s.Usage != nil {
-		t.Fatalf("show = state %q endedAt %v usage %v", s.State, s.EndedAt, s.Usage)
+	// sweepAt is when the count is due: End + 60 s (Sheet 1d, C-5).
+	if s := e.show(); s.State != dbo4askstage.ShowStateEnded || !s.EndedAt.Equal(now) || s.Usage != nil ||
+		s.SweepAt == nil || !s.SweepAt.Equal(now.Add(60*time.Second)) || got.SweepAt == nil || !got.SweepAt.Equal(*s.SweepAt) {
+		t.Fatalf("show = state %q endedAt %v usage %v sweepAt %v", s.State, s.EndedAt, s.Usage, s.SweepAt)
 	}
 	c := e.controls()
 	if c.Submissions != "closed" || c.Voting != "closed" || !c.EndedAt.Equal(now) ||
@@ -279,8 +281,9 @@ func TestCountUsage_CountsOnceAndBumps(t *testing.T) {
 	if *usage != want {
 		t.Fatalf("usage = %+v, want %+v", *usage, want)
 	}
-	if s := e.show(); s.Usage == nil || *s.Usage != want {
-		t.Fatalf("stored usage = %+v", s.Usage)
+	// The count finishes the End: sweepAt is cleared (Sheet 1d, C-5).
+	if s := e.show(); s.Usage == nil || *s.Usage != want || s.SweepAt != nil {
+		t.Fatalf("stored usage = %+v, sweepAt %v", s.Usage, s.SweepAt)
 	}
 	o, b := e.open(), e.stamp()
 	if o.V != before.V+1 || o.Current != nil || o.RemovedAt != before.RemovedAt || dbo4askstage.Value(e.controls().Current) != ids[0] {

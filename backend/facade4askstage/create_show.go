@@ -247,13 +247,14 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 }
 
 // notStarted counts the Space's shows not yet started, up to the limit, by
-// the state index (R2): planning, then scheduled (the code's name for "paid")
-// for the rest, so the two reads stop at 20 records together. Two equality
-// queries, not one "in": the in-memory adapter the tests run on does not
-// answer "in" over a list of values.
+// the state index (R2): planning, then scheduled (the code's name for "paid"),
+// then live (Sheet 1d, C-3: live shows count inside the same limit, going
+// live changes no count), for the rest, so the reads stop at 20 records
+// together. Three equality queries, not one "in": the in-memory adapter the
+// tests run on does not answer "in" over a list of values.
 func (f *Facade) notStarted(ctx context.Context, tx dal.ReadTransaction, spaceID coretypes.SpaceID) (int, error) {
 	n := 0
-	for _, state := range []string{dbo4askstage.ShowStatePlanning, dbo4askstage.ShowStateScheduled} {
+	for _, state := range []string{dbo4askstage.ShowStatePlanning, dbo4askstage.ShowStateScheduled, dbo4askstage.ShowStateLive} {
 		records, err := queryShows(ctx, tx, spaceID, state, const4askstage.ShowsNotStarted-n)
 		if err != nil {
 			return 0, err

@@ -571,6 +571,12 @@ func (showEntries) CancelShowEntry(ctx context.Context, tx dal.ReadwriteTransact
 	return tx.Set(ctx, rec)
 }
 
+// CancelShowEntryBySystem is AskStage's own cancel (the sweep's no_start):
+// the same write, with no person.
+func (p showEntries) CancelShowEntryBySystem(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, reason string) error {
+	return p.CancelShowEntry(ctx, tx, "", show, reason)
+}
+
 // DeleteShowEntry deletes the entry, if any (a plan's delete).
 func (showEntries) DeleteShowEntry(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4askstage.ShowRef) error {
 	if err := tx.Get(ctx, record.NewRecordWithData(entryKey(show), new(showEntry))); err != nil {
@@ -824,5 +830,119 @@ func TestCancelledShowEndToEnd(t *testing.T) {
 	if s.State != dbo4askstage.ShowStateCancelled || s.Charge != nil || s.Refund != nil || b.State != dbo4askstage.StampCancelled ||
 		b.Submissions != dbo4askstage.SubmissionsClosed || b.V != 2 || e.Canceled != facade4askstage.CancelReasonCancelledBeforeLive {
 		t.Fatalf("show %+v, stamp %+v, entry %+v", s, b, e)
+	}
+}
+
+// dueShows runs the sweep's query (facade4askstage.DueShowsQuery, on the
+// index kind + sweepAt) and answers the paths it returns, in order.
+func dueShows(t *testing.T, db dal.DB, now time.Time) []string {
+	t.Helper()
+	var paths []string
+	if err := db.RunReadonlyTransaction(context.Background(), func(ctx context.Context, tx dal.ReadTransaction) error {
+		records, err := dal.ExecuteQueryAndReadAllToRecords(ctx, facade4askstage.DueShowsQuery(now, 100, ""), tx)
+		paths = paths[:0]
+		for _, rec := range records {
+			paths = append(paths, rec.Key().String())
+		}
+		return err
+	}); err != nil {
+		t.Fatalf("the due query: %v", err)
+	}
+	return paths
+}
+
+// nullSweepAt writes, through the real steps, a plan (sweepAt null from
+// create), a cancelled show (Cancel clears it) and a published show (sweepAt
+// = start + 24 h), plus a show of the shape a count leaves (ended, sweepAt
+// null), and answers what the sweep's query returns at the published show's
+// deadline and a second before it.
+func nullSweepAt(t *testing.T, db dal.DB) (atDeadline, before []string) {
+	t.Helper()
+	ctx := context.Background()
+	c := start()
+	f := newFacade(db, c, seededReader())
+	c.tick()
+	if _, _, err := f.CreateShow(ctx, organiser, createReq("rq-emulator-null-plan")); err != nil {
+		t.Fatal(err)
+	}
+	c.tick()
+	cancelled, _ := publish(t, ctx, f, db, "rq-emulator-null-cancelled", friday)
+	c.tick()
+	if _, err := f.CancelShow(ctx, organiser, facade4askstage.ShowRequest{SpaceID: cancelled.SpaceID, ShowID: cancelled.ShowID}); err != nil {
+		t.Fatal(err)
+	}
+	c.tick()
+	_, s := publish(t, ctx, f, db, "rq-emulator-null-due", friday)
+	counted := dal4askstage.ShowRef{SpaceID: "space2", ShowID: "counted"}
+	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(counted),
+			&dbo4askstage.ShowDbo{Kind: dbo4askstage.ShowKind, State: dbo4askstage.ShowStateEnded, Usage: &dbo4askstage.ShowUsage{}}))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return dueShows(t, db, *s.SweepAt), dueShows(t, db, s.SweepAt.Add(-time.Second))
+}
+
+// The sweep's query at the driver level (Sheet 1d, "Not verified"): kind =
+// askstageShow and sweepAt <= now never returns a show whose sweepAt is null
+// (a plan, a cancelled show, a counted show), on the emulator as in memory.
+func TestDueShowsQuery_NeverReturnsNullSweepAt(t *testing.T) {
+	due := dal4askstage.NewShowKey(showOf("rq-emulator-null-due")).String()
+	for name, db := range map[string]dal.DB{"emulator": emulatorDB(t), "memory": memoryDB()} {
+		atDeadline, before := nullSweepAt(t, db)
+		if len(atDeadline) != 1 || atDeadline[0] != due || len(before) != 0 {
+			t.Errorf("%s: at the deadline %v, a second before %v; want only %s", name, atDeadline, before, due)
+		}
+	}
+}
+
+// The sweep pages with Firestore's cursor, and shows that never leave the due
+// set cannot starve the rest: 501 paid shows due at the same instant
+// (skipped) fill all 5 pages of the first run, and each skipped show's
+// sweepAt moves an hour on; the second run at the same time reaches the
+// free show due after them and cancels it by the no-start rule, its entry
+// cancelled with reason no_start.
+func TestSweepShows_PagesPastSkippedShows(t *testing.T) {
+	ctx := context.Background()
+	db := emulatorDB(t)
+	c := start()
+	f := newFacade(db, c, seededReader())
+	c.tick()
+	sh, s := publish(t, ctx, f, db, "rq-emulator-sweep-paged", friday)
+	paidDue := s.SweepAt.Add(-time.Hour)
+	paid := func(i int) dal4askstage.ShowRef {
+		return dal4askstage.ShowRef{SpaceID: "space3", ShowID: fmt.Sprintf("paid%03d", i)}
+	}
+	for from := 0; from < 501; from += 250 { // a transaction writes at most 500 records
+		if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			for i := from; i < min(from+250, 501); i++ {
+				if err := tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(paid(i)), &dbo4askstage.ShowDbo{
+					Kind: dbo4askstage.ShowKind, State: dbo4askstage.ShowStateScheduled, SweepAt: &paidDue,
+					Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}})); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.t = *s.SweepAt
+	first, err := f.SweepShows(ctx, c.t)
+	if err != nil || first != (facade4askstage.SweepSummary{Skipped: 500}) {
+		t.Fatalf("first run = %+v, %v", first, err)
+	}
+	second, err := f.SweepShows(ctx, c.t)
+	if err != nil || second != (facade4askstage.SweepSummary{Cancelled: 1, Skipped: 1}) {
+		t.Fatalf("second run = %+v, %v", second, err)
+	}
+	got := read[dbo4askstage.ShowDbo](t, db, dal4askstage.NewShowKey(sh))
+	if got.State != dbo4askstage.ShowStateCancelled || got.SweepAt != nil || read[showEntry](t, db, entryKey(sh)).Canceled != facade4askstage.CancelReasonNoStart {
+		t.Fatalf("show %+v", got)
+	}
+	for _, i := range []int{0, 499, 500} {
+		if p := read[dbo4askstage.ShowDbo](t, db, dal4askstage.NewShowKey(paid(i))); p.SweepAt == nil || !p.SweepAt.Equal(c.t.Add(time.Hour)) || p.State != dbo4askstage.ShowStateScheduled {
+			t.Fatalf("paid %d: %+v", i, p)
+		}
 	}
 }

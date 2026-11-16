@@ -76,7 +76,7 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrCountNotDue}, apiError{http.StatusConflict, "count_not_due", "The count waits a minute after the show ends.", 0, ""}},
 	{[]error{facade4askstage.ErrStale}, apiError{http.StatusConflict, "stale", "The show changed; check and try again.", 0, ""}},
 	{[]error{facade4askstage.ErrInvalidState}, apiError{http.StatusConflict, "invalid_state", "Not possible in the question's or the show's current state.", 0, ""}},
-	{[]error{facade4askstage.ErrNotStartedLimit}, apiError{http.StatusConflict, "limit_reached", "This Space has 20 shows not yet started.", 0, "notStarted"}},
+	{[]error{facade4askstage.ErrNotStartedLimit}, apiError{http.StatusConflict, "limit_reached", "This Space has 20 shows planned, published or live.", 0, "notStarted"}},
 	{[]error{facade4askstage.ErrPerDayLimit}, apiError{http.StatusConflict, "limit_reached", "This Space created 50 shows today (UTC); try again tomorrow.", 0, "perDay"}},
 	{[]error{facade4askstage.ErrMovesLimit}, apiError{http.StatusConflict, "limit_reached", "This show's start has changed twice since it was published.", 0, "moves"}},
 	{[]error{facade4askstage.ErrShowEntryExists}, apiError{http.StatusConflict, "already_dated", "This show already has a date", 0, ""}},
