@@ -119,20 +119,13 @@ p{color:var(--muted)}
 .footer{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-block:30px}
 .footer p,.footer a:last-child{font:10px var(--mono);color:var(--muted)}
 .footer .wordmark{font-size:22px}
-.preview-dialog{position:fixed;inset:0;z-index:50;width:min(520px,calc(100% - 40px));max-height:calc(100% - 32px);overflow:auto;height:fit-content;margin:auto;background:var(--panel);color:var(--ink);border:1px solid var(--accent);padding:34px 34px 28px;box-shadow:0 30px 120px #0007}
+.preview-dialog{position:fixed;inset:0;z-index:50;width:min(470px,calc(100% - 40px));height:fit-content;margin:auto;background:var(--panel);color:var(--ink);border:1px solid var(--accent);padding:34px;box-shadow:0 30px 120px #0007}
 .preview-dialog::backdrop{background:#000a;backdrop-filter:blur(5px)}
-.preview-dialog h2{font-size:30px;margin:12px 0 10px}
-.preview-dialog p{font-size:14px;margin-bottom:16px}
+.preview-dialog h2{font-size:34px;margin:15px 0}
+.preview-dialog p{font-size:14px;margin-bottom:24px}
 .preview-dialog .button{width:100%}
 .preview-dialog small{font-size:11px;color:var(--muted)}
 .dialog-close{position:absolute;right:12px;top:8px;border:0;background:transparent;color:var(--ink);font-size:25px;padding:8px}
-.host-apply{display:grid;gap:12px;margin-top:4px}
-.host-field label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}
-.host-field .optional{font-weight:400;color:var(--muted)}
-.host-apply input,.host-apply textarea{display:block;width:100%;border:1px solid var(--line);background:#fff;color:var(--ink);padding:10px 12px;border-radius:8px;font-size:14px}
-.host-apply textarea{min-height:72px;resize:vertical}
-.host-apply-note{margin:0}
-.host-apply .form-status{font-size:12px;color:var(--muted);margin:0;min-height:1.2em}
 .soft-glow{animation:glow 4s ease-in-out infinite}
 @keyframes glow{50%{opacity:.6}}
 .hands{--bg:#fff8ee;--panel:#f1e8f5;--ink:#2e1845;--muted:#66516f;--accent:#653c87;--buttonink:#fff8ee;--line:#d9c9dc;--sans:'Trebuchet MS',Arial,sans-serif;--display:'Trebuchet MS',Arial,sans-serif;--mono:'Courier New',monospace;--phone:#fff8ee;--phoneink:#2e1845;--phoneborder:#3e2555;--phoneline:#d9c9dc;--phonesub:#6a5271;--votebg:#e7dbf4;--voteink:#2e1845}
