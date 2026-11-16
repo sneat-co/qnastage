@@ -10,7 +10,6 @@
 //   this page (unknown code, not staff, or no connection) ──Enter another code──▶ /host
 //   this page ──Open the audience page──▶ /{code} (new tab)
 //   every command ──▶ stays here; the lists refresh from the server
-//   Delete (planning show) ──▶ /host (replaceUrl): the show no longer exists
 
 import {
   ChangeDetectionStrategy,
@@ -152,12 +151,8 @@ export class HostDashboardPageComponent implements OnDestroy {
   protected readonly $subActions = computed(() =>
     submissionsActions(this.$ctx()),
   );
-  protected readonly $hasDate = computed(
-    () => !!this.$answer()?.header.start,
-  );
-  protected readonly $show = computed(() =>
-    showActions(this.$ctx(), this.$hasDate()),
-  );
+  protected readonly $hasDate = computed(() => !!this.$answer()?.header.start);
+  protected readonly $show = computed(() => showActions(this.$ctx()));
   protected readonly $startText = computed(() => {
     const start = this.$answer()?.header.start;
     const t = start ? Date.parse(start) : NaN;
@@ -257,59 +252,12 @@ export class HostDashboardPageComponent implements OnDestroy {
     await alert.present();
   }
 
-  /** Set date: a stub picker until the calendar flow is wired (owner 06:55Z: a date creates the calendar entry). */
-  protected async askDate(): Promise<void> {
-    const alert = await this.alerts.create({
-      header: this.$hasDate() ? 'Change the date' : 'Set the date',
-      message: 'Setting a date does not publish the show.',
-      inputs: [{ name: 'start', type: 'datetime-local' }],
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        {
-          text: 'Save',
-          handler: (v: { start?: string }) => {
-            const t = v.start ? Date.parse(v.start) : NaN;
-            if (Number.isNaN(t)) return false;
-            void this.staff.setDate(new Date(t).toISOString());
-            return true;
-          },
-        },
-      ],
-    });
-    await alert.present();
-  }
-
-  protected async confirmPublish(): Promise<void> {
-    await this.confirm(
-      'Publish this show?',
-      'Its public page appears and people can subscribe. Payment, or a show from your pack or subscription, is taken now.',
-      'Publish',
-      () => this.staff.showCommand('publish'),
-    );
-  }
-
-  protected startShow(): void {
-    void this.staff.showCommand('start');
-  }
-
   protected async confirmEnd(): Promise<void> {
     await this.confirm(
       'End the show?',
       'Nothing can be put on air after this. Votes are counted; you can still hide a question.',
       'End show',
       () => this.staff.showCommand('end'),
-    );
-  }
-
-  protected async confirmDelete(): Promise<void> {
-    await this.confirm(
-      'Delete this show?',
-      'It has not been published. It is removed for good.',
-      'Delete',
-      async () => {
-        if (await this.staff.showCommand('delete'))
-          await this.router.navigateByUrl('/host', { replaceUrl: true });
-      },
     );
   }
 
@@ -327,7 +275,7 @@ export class HostDashboardPageComponent implements OnDestroy {
         { text: cancel, role: 'cancel' },
         {
           text: ok,
-          role: ok === 'Publish' ? undefined : 'destructive',
+          role: 'destructive',
           handler: () => void run().catch(console.error),
         },
       ],

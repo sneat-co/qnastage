@@ -288,4 +288,31 @@ describe('plan-dates', () => {
       dateProblems({ ...ok, durationMinutes: 0 }, 'UTC', NOW),
     ).toHaveLength(1);
   });
+
+  it('says a clock time skipped by a clock change does not exist, and accepts its neighbours', () => {
+    const skipped = {
+      date: '2027-03-28',
+      time: '01:30',
+      durationMinutes: 60,
+    };
+    const NIGHT = new Date('2027-03-01T12:00:00Z');
+    expect(dateProblems(skipped, 'Europe/London', NIGHT)).toEqual([
+      'That time does not exist on this day — clocks go forward. Pick another time.',
+    ]);
+    expect(
+      dateProblems({ ...skipped, time: '00:30' }, 'Europe/London', NIGHT),
+    ).toEqual([]);
+    expect(
+      dateProblems({ ...skipped, time: '02:30' }, 'Europe/London', NIGHT),
+    ).toEqual([]);
+    // The same wall time in a zone with no change that night is fine; so is the repeated hour in autumn.
+    expect(dateProblems(skipped, 'UTC', NIGHT)).toEqual([]);
+    expect(
+      dateProblems(
+        { date: '2027-10-31', time: '01:30', durationMinutes: 60 },
+        'Europe/London',
+        NIGHT,
+      ),
+    ).toEqual([]);
+  });
 });

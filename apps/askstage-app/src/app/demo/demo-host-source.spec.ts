@@ -187,39 +187,28 @@ describe('DemoHostShow', () => {
   const api = (x: DemoHostShow): HostSource => x;
   const ids = { spaceID: 'demo-space', showID: 'sh_demo' };
 
-  it('planning: a private show with no date yet and no questions; publish needs a date', async () => {
+  it('planning: a private show with no date yet and no questions', async () => {
     const d = new DemoHostShow('planning', 'host', null);
     const b = await d.board('k7f2xm');
     expect(b.state).toBe('planning');
     expect(b.header.start).toBeUndefined();
     expect(b.queue).toHaveLength(0);
-    await expect(api(d).publish(show())).rejects.toMatchObject({ status: 409 });
-    expect(
-      (await d.setDate({ ...show(), start: '2026-11-20T18:00:00Z' })).state,
-    ).toBe('planning'); // setting a date does not publish
-    expect((await d.board('k7f2xm')).header.start).toBe('2026-11-20T18:00:00Z');
-    expect((await api(d).publish(show())).state).toBe('scheduled');
   });
 
-  it('walks scheduled → live → ending, with no way back', async () => {
-    const d = new DemoHostShow('scheduled', 'host', null);
-    await expect(api(d).end(show())).rejects.toMatchObject({ status: 409 });
-    expect((await api(d).start(show())).state).toBe('live');
+  it('ends only a live show, with no way back', async () => {
+    await expect(
+      api(new DemoHostShow('scheduled', 'host', null)).end(show()),
+    ).rejects.toMatchObject({ status: 409 });
+    const d = new DemoHostShow('live', 'host', null);
     await expect(api(d).cancel(ids)).rejects.toMatchObject({ status: 409 });
     expect((await api(d).end(show())).state).toBe('ending');
-    await expect(api(d).start(show())).rejects.toMatchObject({ status: 409 });
+    await expect(api(d).end(show())).rejects.toMatchObject({ status: 409 });
   });
 
-  it('cancels only from scheduled, for good; deletes only a planning show', async () => {
+  it('cancels only from scheduled, for good', async () => {
     const d = new DemoHostShow('scheduled', 'host', null);
     expect((await api(d).cancel(ids)).show.state).toBe('cancelled');
-    await expect(api(d).start(show())).rejects.toMatchObject({ status: 409 });
-    await expect(api(d).deleteShow(show())).rejects.toMatchObject({
-      status: 409,
-    });
-    const p = new DemoHostShow('planning', 'host', null);
-    expect((await api(p).deleteShow(show())).deleted).toBe(true);
-    await expect(p.board('k7f2xm')).rejects.toMatchObject({ status: 404 });
+    await expect(api(d).cancel(ids)).rejects.toMatchObject({ status: 409 });
   });
 
   it('opens a cancelled show read-only, and keeps Hide after End', async () => {

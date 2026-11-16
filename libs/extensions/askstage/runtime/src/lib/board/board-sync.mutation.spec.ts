@@ -110,8 +110,8 @@ describe('privacy mutants are caught by the simulator', () => {
     // Claude review: the display name rendered while text is withheld.
     [
       'P1-name-leaks: the name shown while text is withheld',
-      '...(textShown ? { text: e.text, name: e.name } : {}),',
-      '...(textShown ? { text: e.text, name: e.name } : { name: e.name }),',
+      '          : {\n              id: e.id,\n              n: e.n,\n              at: e.at,',
+      '          : {\n              id: e.id,\n              n: e.n,\n              name: e.name,\n              at: e.at,',
     ],
     [
       'P3: no blanking of a changed closed page',

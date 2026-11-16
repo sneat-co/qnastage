@@ -84,20 +84,14 @@ import {
   countdownText,
   icsDataURL,
   initials,
-  publicSubscriberCount,
   type QuestionDraft,
   startText,
   visitorTimeZone,
 } from '../preshow/preshow';
-import {
-  ASKSTAGE_PRESHOW_SOURCE,
-  ASKSTAGE_TAB_DRAFTS,
-  preShowOf,
-} from '../preshow/preshow-source';
+import { ASKSTAGE_TAB_DRAFTS, preShowOf } from '../preshow/preshow-source';
 import { forgetViewerDrafts } from './viewer-drafts';
 import {
   charCount,
-  newRequestID,
   questionProblems,
   type Submission,
   submissionFor,
@@ -110,8 +104,6 @@ const MINE_WHILE_WAITING_MS = 30_000;
 /** Automatic repeats of a "try again" answer before the page asks the visitor. */
 const TRY_AGAIN_REPEATS = 3;
 /** Shown when the question cannot be kept across the sign-in. */
-export const SUBSCRIBE_NOT_KEPT_TEXT =
-  'This browser cannot keep your Subscribe tap while you sign in. Sign in with the button at the top, then tap Subscribe.';
 export const DRAFT_NOT_KEPT_TEXT =
   'This browser cannot keep your question while you sign in. Copy it, sign in with the button at the top, then paste it and send.';
 /** The counts' age is shown; past 30 s during the show the page says it is behind (Appendix P). */
@@ -158,7 +150,6 @@ export class AudiencePageComponent implements OnDestroy {
   private readonly source = inject(ASKSTAGE_AUDIENCE_SOURCE);
   private readonly router = inject(Router);
   private readonly viewer = inject(ASKSTAGE_AUDIENCE_VIEWER);
-  private readonly preShowSource = inject(ASKSTAGE_PRESHOW_SOURCE);
   /** The draft and a Subscribe tap survive the sign-in round trip (memory + this tab). */
   private readonly drafts = inject(ASKSTAGE_TAB_DRAFTS);
   private readonly titleService = inject(Title);
@@ -207,13 +198,9 @@ export class AudiencePageComponent implements OnDestroy {
   private destroyed = false;
   private readonly injector = inject(Injector);
   /** The hinted button still to be focused once it renders. */
-  private readonly $focusPending = signal<'send' | 'subscribe' | undefined>(
-    undefined,
-  );
-  /** After a sign-in started by Send or Subscribe: the button to tap now (round 5). */
-  protected readonly $signedInHint = signal<'send' | 'subscribe' | undefined>(
-    undefined,
-  );
+  private readonly $focusPending = signal<'send' | undefined>(undefined);
+  /** After a sign-in started by Send: the button to tap now (round 5). */
+  protected readonly $signedInHint = signal<'send' | undefined>(undefined);
   /** The viewer seen last: signed in → signed out is an explicit sign-out. */
   private lastUserID?: string;
 
@@ -279,20 +266,11 @@ export class AudiencePageComponent implements OnDestroy {
       ),
     );
   });
-  protected readonly $subscriberCount = computed(() =>
-    publicSubscriberCount(
-      this.$preShow().subscribers,
-      this.$preShow().hideSubscriberCount,
-    ),
-  );
   protected readonly initials = initials;
   /** Whether a signed-out visitor may send (the per-show switch; default: sign-in required). */
   protected readonly $anonymousOK = computed(
     () => this.$preShow().anonymousQuestions,
   );
-  protected readonly $subscribed = signal<boolean | undefined>(undefined);
-  protected readonly $subscribing = signal(false);
-  protected readonly $subscribeError = signal<string | undefined>(undefined);
 
   protected readonly $title = computed(
     () => this.$live()?.header.title || 'AskStage show',
@@ -352,7 +330,7 @@ export class AudiencePageComponent implements OnDestroy {
   constructor() {
     effect(() => {
       // Re-run when the page changes what it shows (the show answers, the
-      // state moves): the Subscribe button exists only for a scheduled show.
+      // state moves): the Send button exists only for a live show.
       const next = this.$focusPending();
       this.$view();
       this.$live();
@@ -401,11 +379,6 @@ export class AudiencePageComponent implements OnDestroy {
           this.afterSignIn(user);
         }
       });
-    });
-    effect(() => {
-      // The subscription is read once the show is known to be scheduled.
-      if (this.$scheduled() && this.$userID())
-        untracked(() => void this.readSubscription());
     });
     effect(() => {
       // The board moved (approve, hide, …): read "your questions" again soon,
@@ -498,8 +471,6 @@ export class AudiencePageComponent implements OnDestroy {
     this.submission = undefined;
     this.$signedInHint.set(undefined);
     this.$focusPending.set(undefined);
-    this.$subscribed.set(undefined);
-    this.$subscribeError.set(undefined);
     if (newShow) {
       // A draft kept for this show in this tab comes back (sign-in round trip,
       // or a reload after an unknown outcome).
@@ -533,8 +504,7 @@ export class AudiencePageComponent implements OnDestroy {
    * After any sign-in (round 5: nothing runs by itself). The draft typed
    * signed out comes back in the question box as this viewer's own; if Send
    * was pressed before the sign-in, focus goes to Send and a short line says
-   * one tap posts it. A Subscribe tapped signed out shows the button again,
-   * with a line to tap it. Nothing is sent without a tap made signed in.
+   * one tap posts it. Nothing is sent without a tap made signed in.
    */
   private afterSignIn(user: string): void {
     const code = this.code();
@@ -551,13 +521,9 @@ export class AudiencePageComponent implements OnDestroy {
         if (d.pressedSend) this.showSignedInHint('send');
       } else this.restoreSubmission(d);
     }
-    if (this.drafts.subscribeIntent(code)) {
-      this.drafts.saveSubscribeIntent(code, undefined);
-      this.showSignedInHint('subscribe');
-    }
   }
 
-  private showSignedInHint(next: 'send' | 'subscribe'): void {
+  private showSignedInHint(next: 'send'): void {
     this.$signedInHint.set(next);
     // Focus follows to the button the hint names once it is on the page
     // (the focus effect in the constructor; #12 round 5 minor).
@@ -565,11 +531,11 @@ export class AudiencePageComponent implements OnDestroy {
   }
 
   /** Focuses the hinted button after the render that shows it; retried on every later change until it exists. */
-  private focusWhenShown(next: 'send' | 'subscribe'): void {
+  private focusWhenShown(next: 'send'): void {
     afterNextRender(
       () => {
         if (this.destroyed || this.$focusPending() !== next) return;
-        const sel = next === 'send' ? '#ask .send-button' : '.subscribe-button';
+        const sel = '#ask .send-button';
         const el = globalThis.document?.querySelector(
           sel,
         ) as HTMLElement | null;
@@ -579,67 +545,6 @@ export class AudiencePageComponent implements OnDestroy {
       },
       { injector: this.injector },
     );
-  }
-
-  private async readSubscription(): Promise<void> {
-    const code = this.code();
-    const user = this.$userID();
-    try {
-      const a = await this.preShowSource.subscription(code);
-      if (this.sameViewer(code, user) && this.$subscribed() === undefined)
-        this.$subscribed.set(a.subscribed);
-    } catch {
-      // The button stays; a tap tries again.
-    }
-  }
-
-  protected subscribeTap(): void {
-    if (!this.$signedIn()) {
-      // Signed out: sign in, then come back subscribed. If the tab cannot
-      // keep the tap, say so and stay (#12 review 3).
-      const kept = this.drafts.saveSubscribeIntent(this.code(), {
-        requestID: newRequestID(),
-      });
-      if (!kept) {
-        this.drafts.saveSubscribeIntent(this.code(), undefined);
-        this.$subscribeError.set(SUBSCRIBE_NOT_KEPT_TEXT);
-        return;
-      }
-      this.signIn();
-      return;
-    }
-    this.$signedInHint.set(undefined);
-    void this.setSubscribed(!this.$subscribed(), newRequestID());
-  }
-
-  private async setSubscribed(on: boolean, requestID: string): Promise<void> {
-    if (this.$subscribing()) return;
-    const code = this.code();
-    const user = this.$userID();
-    this.$subscribing.set(true);
-    this.$subscribeError.set(undefined);
-    try {
-      const a = on
-        ? await this.preShowSource.subscribe(code, requestID)
-        : await this.preShowSource.unsubscribe(code, requestID);
-      if (!this.sameViewer(code, user)) return;
-      this.$subscribed.set(a.subscribed);
-      this.drafts.saveSubscribeIntent(code, undefined);
-    } catch (err) {
-      // A failed tap is not kept to be tried again later (round 3, item 3).
-      this.drafts.saveSubscribeIntent(code, undefined);
-      if (this.sameViewer(code, user))
-        this.$subscribeError.set(
-          errorText(
-            err,
-            on
-              ? 'We could not confirm the subscription. Try again.'
-              : 'We could not confirm that. Try again.',
-          ),
-        );
-    } finally {
-      this.$subscribing.set(false);
-    }
   }
 
   /** Reads "your questions" after `delay` ms, unless a read is already due sooner. */
