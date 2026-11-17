@@ -343,7 +343,7 @@ func TestMethodsAndPaths(t *testing.T) {
 	gets = append(gets, PathPlanningShows+"?spaceID="+string(spaceID), PathShowByCode)
 	posts := []string{PathSubmitQuestion, PathVote, PathWithdrawQuestion, PathApproveQuestion, PathRejectQuestion, PathHideQuestion,
 		PathPresentQuestion, PathFinishQuestion, PathSetSubmissions, PathEndShow,
-		PathCreateShow, PathEditShow, PathDeleteShow, PathSetShowDate, PathChangeShowDate, PathRemoveShowDate, PathPublishShow, PathCancelShow, PathStartShow}
+		PathCreateShow, PathEditShow, PathDeleteShow, PathSetShowDate, PathChangeShowDate, PathRemoveShowDate, PathPublishShow, PathCancelShow, PathStartShow, PathStartVideoShow}
 	for _, p := range gets {
 		for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodHead} {
 			if w := e.do(m, p, uidOwner, "{}"); w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != http.MethodGet {

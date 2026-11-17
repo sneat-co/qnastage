@@ -2,7 +2,6 @@ package api4askstage
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -107,33 +106,30 @@ func TestVideoRoomHTTPRehearsal(t *testing.T) {
 	e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
 	e.must(http.MethodPost, PathPublishShow, uidOwner, refBody(id))
 
-	// Video Go-live has no HTTP route. The facade makes the role decision
-	// using the fixture role port. Room entry and End go through real HTTP
-	// handlers with the fixture's bearer verifier.
+	// Exercise video Go-live through HTTP with fake ports; production wiring
+	// and the facade's provisional timing policy are separate gates.
 	e.noTick = true
 	liveAt := time.Date(2026, 11, 21, 18, 0, 0, 0, time.UTC)
 	e.clock.t = liveAt
-	startReq := facade4askstage.VideoStartRequest{
-		ShowRequest: facade4askstage.ShowRequest{SpaceID: spaceID, ShowID: id},
-		Target:      facade4askstage.StreamTarget{URL: "rtmp://stream.example.test/live", Key: "offline-fixture"},
-	}
+	startBody := fmt.Sprintf(`{"spaceID":%q,"showID":%q,"target":{"url":"rtmp://stream.example.test/live","key":"offline-fixture"}}`, spaceID, id)
 	assertStartRefused := func(uid string) {
 		t.Helper()
-		caller := facade4askstage.Caller{UserID: uid}
-		if show, err := room.facade.StartVideoShow(ctx, caller, startReq); show != nil || !errors.Is(err, facade4askstage.ErrShowNotFound) {
-			t.Fatalf("video Start as %q = %+v, %v", uid, show, err)
+		w := e.do(http.MethodPost, "start_video_show", uid, startBody)
+		if w.Code != http.StatusNotFound || w.Body.String() != `{"error":{"code":"show_not_found","message":"No show has this code."}}` {
+			t.Fatalf("video Start refusal = %d %s", w.Code, w.Body)
 		}
 	}
-	assertStartRefused("")
-	assertStartRefused(uidOutsider)
+	for _, uid := range []string{"", uidOutsider, uidMember} {
+		assertStartRefused(uid)
+	}
+
 	if stored := e.storedShow(id); stored.State != dbo4askstage.ShowStateScheduled || stored.LiveAt != nil ||
 		len(room.closes) != 0 || len(room.starts) != 0 || room.stops != 0 {
 		t.Fatal("denied video Start changed show state or reached a room/stream port")
 	}
-
-	admin := facade4askstage.Caller{UserID: uidAdmin}
-	if _, err := room.facade.StartVideoShow(ctx, admin, startReq); err != nil {
-		t.Fatal(err)
+	w := e.must(http.MethodPost, "start_video_show", uidAdmin, startBody)
+	if w.Header().Get("Cache-Control") != "private, no-store" || w.Header().Get("CDN-Cache-Control") != "" {
+		t.Fatal("video Start must be private and uncacheable")
 	}
 	limit := showclock4askstage.IncludedLimit + showclock4askstage.WrapUp
 	if len(room.closes) != 1 || !room.closes[0].Equal(liveAt.Add(limit)) ||

@@ -79,6 +79,7 @@ func (a *API) routes() *http.ServeMux {
 	post(PathPublishShow, a.publishShow)
 	post(PathCancelShow, a.cancelShow)
 	post(PathStartShow, a.startShow)
+	post(PathStartVideoShow, a.startVideoShow)
 	// Any other path: the JSON not-found, the same for every origin.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		anyOrigin(w)
