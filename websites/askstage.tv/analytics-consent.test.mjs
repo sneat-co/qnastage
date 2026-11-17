@@ -8,7 +8,7 @@ const code = partial.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
-function fixture({ choice, hasFetch = true } = {}) {
+function fixture({ choice, hasFetch = true, storageFailures = [] } = {}) {
   const window = {};
   const timers = new Map();
   const storage = new Map(choice === undefined ? [] : [['ga-consent', choice]]);
@@ -27,6 +27,9 @@ function fixture({ choice, hasFetch = true } = {}) {
   let banner = null;
   let resolve, reject;
   let cookie = '_ga=fixture; _ga_stream=fixture; other=x';
+  function checkStorage(operation) {
+    if (storageFailures.includes(operation)) throw new Error(`synthetic ${operation} failure`);
+  }
   const trace = new Promise((res, rej) => {
     resolve = res;
     reject = rej;
@@ -53,9 +56,18 @@ function fixture({ choice, hasFetch = true } = {}) {
   const context = {
     window, document, AbortController, location: { hostname: 'askstage.test' },
     localStorage: {
-      getItem(key) { return storage.get(key) ?? null; },
-      setItem(key, value) { storage.set(key, value); },
-      removeItem(key) { storage.delete(key); },
+      getItem(key) {
+        checkStorage('getItem');
+        return storage.get(key) ?? null;
+      },
+      setItem(key, value) {
+        checkStorage('setItem');
+        storage.set(key, value);
+      },
+      removeItem(key) {
+        checkStorage('removeItem');
+        storage.delete(key);
+      },
     },
     fetch(url, opts) {
       assert.equal(url, '/cdn-cgi/trace');
@@ -202,4 +214,46 @@ test('reopening Cookie settings outranks a pending non-gated default', async () 
   assert.deepEqual(f.consentSequence(), ['default:denied', 'update:denied', 'config']);
   f.click('accept');
   assert.equal(f.consentSequence().at(-1), 'update:granted');
+});
+
+test('asks for consent when a saved choice cannot be read and the lookup is unknown', async () => {
+  const f = fixture({ choice: 'granted', storageFailures: ['getItem'] });
+  assert.equal(f.fetched(), 1);
+  assert.deepEqual(f.consentSequence(), ['default:denied']);
+  f.reply('loc=XX\n');
+  await turn();
+  assert.equal(f.showing(), true);
+  assert.deepEqual(f.consentSequence(), ['default:denied', 'config']);
+});
+
+test('applies the current-page decline when removing or writing the saved choice fails', () => {
+  const f = fixture({ choice: 'granted', storageFailures: ['removeItem', 'setItem'] });
+  assert.deepEqual(f.consentSequence(), ['default:denied', 'update:granted', 'config']);
+
+  f.reopen();
+  assert.equal(f.showing(), true);
+  assert.equal(f.consentSequence().at(-1), 'update:denied');
+  assert.equal(f.storage.get('ga-consent'), 'granted');
+
+  f.click('decline');
+  assert.equal(f.showing(), false);
+  assert.deepEqual(f.consentSequence(), [
+    'default:denied', 'update:granted', 'config', 'update:denied', 'update:denied',
+  ]);
+  assert.ok(f.cookieWrites.some((value) => value.startsWith('_ga=')));
+  assert.equal(f.storage.get('ga-consent'), 'granted');
+});
+
+test('an explicit decline outranks a later verified non-gated country', async () => {
+  const f = fixture();
+  f.reopen();
+  f.click('decline');
+  assert.equal(f.showing(), false);
+  assert.equal(f.storage.get('ga-consent'), 'denied');
+  assert.deepEqual(f.consentSequence(), ['default:denied', 'update:denied', 'update:denied']);
+
+  f.reply('loc=US\n');
+  await turn();
+  assert.equal(f.showing(), false);
+  assert.deepEqual(f.consentSequence(), ['default:denied', 'update:denied', 'update:denied', 'config']);
 });
