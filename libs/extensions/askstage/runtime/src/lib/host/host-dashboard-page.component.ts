@@ -10,6 +10,7 @@
 //   this page (unknown code, not staff, or no connection) ──Enter another code──▶ /host
 //   this page ──Open the audience page──▶ /{code} (new tab)
 //   every command ──▶ stays here; the lists refresh from the server
+//   this page ──Open video room──▶ shared room panel ──Back──▶ dashboard
 
 import {
   ChangeDetectionStrategy,
@@ -64,6 +65,7 @@ import {
   type DashboardContext,
 } from './host-dashboard';
 import type { WaitingQuestion } from './host-source';
+import { ShowRoomPanelComponent } from '../room/show-room-panel.component';
 
 type Tab = 'queue' | 'approved';
 
@@ -96,6 +98,7 @@ type Tab = 'queue' | 'approved';
     IonSegmentButton,
     IonSkeletonText,
     IonSpinner,
+    ShowRoomPanelComponent,
   ],
 })
 export class HostDashboardPageComponent implements OnDestroy {
@@ -110,6 +113,8 @@ export class HostDashboardPageComponent implements OnDestroy {
 
   /** Undefined until sign-in state is known. */
   protected readonly $signedIn = toSignal(this.viewer.signedIn);
+  private readonly $userID = toSignal(this.viewer.userID);
+  protected readonly $roomOpen = signal(false);
 
   protected readonly skeletonRows = [1, 2, 3];
   protected readonly $tab = signal<Tab>('queue');
@@ -167,6 +172,16 @@ export class HostDashboardPageComponent implements OnDestroy {
   });
 
   constructor() {
+    effect(() => {
+      // Changing identity/show or losing access closes the media view.
+      // Restored access requires another explicit Open/Join action.
+      this.code();
+      this.$userID();
+      this.$signedIn();
+      this.staff.$problem();
+      this.$over();
+      this.$roomOpen.set(false);
+    });
     effect(() => {
       const code = this.code();
       if (!this.$signedIn()) return;

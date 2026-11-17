@@ -137,6 +137,15 @@
             >askstage.tv/{{ code() }}</a
           >
           <span class="grow"></span>
+          @if (!$over()) {
+            <ion-button
+              size="small"
+              fill="outline"
+              (click)="$roomOpen.set(true)"
+            >
+              Open video room
+            </ion-button>
+          }
           @if ($perm().runShow && $state() !== 'cancelled') {
             <div class="strip-actions">
               @switch ($state()) {
@@ -196,6 +205,13 @@
           }
         }
       </div>
+
+      @if ($roomOpen()) {
+        <askstage-show-room-panel
+          [code]="code()"
+          (closed)="$roomOpen.set(false)"
+        />
+      }
 
       @if (!staff.$connected()) {
         <ion-item color="warning" lines="none" class="notice">

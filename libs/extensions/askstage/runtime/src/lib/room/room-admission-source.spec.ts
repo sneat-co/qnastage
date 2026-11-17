@@ -3,7 +3,7 @@ import { Injector } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { of, throwError } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   type RoomAdmissionResponse,
@@ -26,6 +26,30 @@ function setup(answer: unknown) {
 }
 
 describe('SneatRoomAdmissionSource', () => {
+  it('does not send a cancelled request and unsubscribes an in-flight HTTP request on cancellation', async () => {
+    const stop = vi.fn();
+    const post = vi.fn(() => new Observable<RoomAdmissionResponse>(() => stop));
+    const injector = Injector.create({
+      providers: [
+        { provide: SneatApiService, useValue: { post } },
+        SneatRoomAdmissionSource,
+      ],
+    });
+    const source = injector.get(SneatRoomAdmissionSource);
+    const cancelled = new AbortController();
+    cancelled.abort();
+    await expect(source.enter(request, cancelled.signal)).rejects.toMatchObject(
+      { name: 'AbortError' },
+    );
+    expect(post).not.toHaveBeenCalled();
+    const active = new AbortController();
+    const result = expect(
+      source.enter(request, active.signal),
+    ).rejects.toThrow();
+    active.abort();
+    await result;
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
   it('does not request a pass on injection and sends only the public code and request ID', async () => {
     const admitted = {
       outcome: 'admitted',

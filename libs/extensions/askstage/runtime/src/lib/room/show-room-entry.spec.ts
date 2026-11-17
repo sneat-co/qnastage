@@ -1,0 +1,153 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HttpErrorResponse } from '@angular/common/http';
+import { createShowRoomEntry } from './show-room-entry';
+
+const pass = () => ({
+  outcome: 'admitted' as const,
+  token: 'private-credential',
+  roomURL: 'https://example.daily.co/staff-room',
+  expiresAt: new Date(Date.now() + 60_000).toISOString(),
+});
+
+afterEach(() => vi.useRealTimers());
+
+describe('AskStage shared room entry', () => {
+  it('requests only on Join, uses public code, and obtains a fresh pass on reconnect', async () => {
+    const enter = vi.fn().mockResolvedValue(pass());
+    const request = createShowRoomEntry({ enter }, 'rc8zf4');
+    expect(enter).not.toHaveBeenCalled();
+    const signal = new AbortController().signal;
+    expect(await request(signal)).toEqual({
+      credential: 'private-credential',
+      roomUrl: 'https://example.daily.co/staff-room',
+    });
+    await request(signal);
+    expect(enter.mock.calls[0][0]).toEqual({
+      code: 'rc8zf4',
+      requestID: expect.any(String),
+    });
+    expect(enter.mock.calls[1][0].requestID).not.toBe(
+      enter.mock.calls[0][0].requestID,
+    );
+    expect(enter.mock.calls[0][1]).toBe(signal);
+  });
+
+  it('does not retry pending admission automatically and respects its delay on the next press', async () => {
+    vi.useFakeTimers();
+    const enter = vi
+      .fn()
+      .mockResolvedValueOnce({ outcome: 'pending', retryAfter: 2 })
+      .mockResolvedValue(pass());
+    const request = createShowRoomEntry({ enter }, 'rc8zf4');
+    const signal = new AbortController().signal;
+    await expect(request(signal)).rejects.toMatchObject({
+      reason: 'entry-refused',
+      retryable: true,
+    });
+    expect(enter).toHaveBeenCalledTimes(1);
+    const retry = request(signal);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(enter).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(retry).resolves.toHaveProperty(
+      'credential',
+      'private-credential',
+    );
+    expect(enter).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels a pending wait without another admission call', async () => {
+    vi.useFakeTimers();
+    const enter = vi
+      .fn()
+      .mockResolvedValue({ outcome: 'pending', retryAfter: 60 });
+    const request = createShowRoomEntry({ enter }, 'rc8zf4');
+    await expect(request(new AbortController().signal)).rejects.toMatchObject({
+      reason: 'entry-refused',
+    });
+    const ac = new AbortController();
+    const rejected = expect(request(ac.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    ac.abort();
+    await rejected;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(enter).toHaveBeenCalledTimes(1);
+  });
+
+  it('discards a late pass after cancellation and never joins a pre-cancelled request', async () => {
+    let resolve!: (value: ReturnType<typeof pass>) => void;
+    const enter = vi.fn(
+      () =>
+        new Promise<ReturnType<typeof pass>>((r) => {
+          resolve = r;
+        }),
+    );
+    const request = createShowRoomEntry({ enter }, 'rc8zf4');
+    const ac = new AbortController();
+    const promise = request(ac.signal);
+    await Promise.resolve();
+    ac.abort();
+    resolve(pass());
+    await expect(promise).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(request(ac.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(enter).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['not_found', 'cancelled', 'ended', 'private-credential'])(
+    'renders refusal %s without echoing provider data',
+    async (reason) => {
+      const request = createShowRoomEntry(
+        { enter: vi.fn().mockResolvedValue({ outcome: 'refused', reason }) },
+        'rc8zf4',
+      );
+      await expect(request(new AbortController().signal)).rejects.toMatchObject(
+        { reason: 'entry-refused', retryable: false },
+      );
+      await request(new AbortController().signal).catch((e) =>
+        expect(e.message).not.toContain('private-credential'),
+      );
+    },
+  );
+
+  it.each([401, 403, 404, 503])(
+    'sanitizes HTTP %s and preserves a useful next action',
+    async (status) => {
+      const request = createShowRoomEntry(
+        {
+          enter: vi
+            .fn()
+            .mockRejectedValue(
+              new HttpErrorResponse({ status, error: 'private-credential' }),
+            ),
+        },
+        'rc8zf4',
+      );
+      await expect(request(new AbortController().signal)).rejects.toMatchObject({
+        message: expect.not.stringContaining('private-credential'),
+        retryable: status === 503,
+      });
+    },
+  );
+
+  it.each([
+    { ...pass(), expiresAt: '2000-01-01T00:00:00Z' },
+    { ...pass(), expiresAt: 'invalid' },
+    { ...pass(), token: '' },
+    { ...pass(), roomURL: '' },
+    { outcome: 'pending', retryAfter: 61 },
+    { outcome: 'pending', retryAfter: -1 },
+    { outcome: 'unexpected' },
+    null,
+  ])('fails closed for a malformed or expired pass', async (answer) => {
+    const request = createShowRoomEntry(
+      { enter: vi.fn().mockResolvedValue(answer) },
+      'rc8zf4',
+    );
+    await expect(request(new AbortController().signal)).rejects.toMatchObject({
+      reason: 'provider-unavailable',
+    });
+  });
+});

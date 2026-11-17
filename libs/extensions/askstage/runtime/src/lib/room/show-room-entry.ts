@@ -1,0 +1,94 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { MeetingEntryError, type IMeetingRoomEntry } from '@sneat/ext-meeting';
+import type { SneatRoomAdmissionSource } from './room-admission-source';
+
+/** One mounted show's entry callback; reconnect asks again, never reuses a pass. */
+export function createShowRoomEntry(
+  source: Pick<SneatRoomAdmissionSource, 'enter'>,
+  code: string,
+): (signal: AbortSignal) => Promise<IMeetingRoomEntry> {
+  let retryAt = 0;
+  return async (signal) => {
+    checkActive(signal);
+    if (retryAt > Date.now()) await wait(retryAt - Date.now(), signal);
+    checkActive(signal);
+    let pass;
+    try {
+      pass = await source.enter(
+        { code, requestID: crypto.randomUUID() },
+        signal,
+      );
+    } catch (error) {
+      checkActive(signal);
+      const status = error instanceof HttpErrorResponse ? error.status : 0;
+      throw new MeetingEntryError(
+        status === 401 || status === 403 || status === 404
+          ? 'entry-refused'
+          : 'provider-unavailable',
+        status === 401
+          ? 'Sign in before joining the video room.'
+          : 'The video room is not available to you right now. Return to the dashboard or try again later.',
+        status !== 401 && status !== 403 && status !== 404,
+      );
+    }
+    checkActive(signal);
+    // This boundary consumes JSON, not trusted TypeScript values. Never echo
+    // errors/refusal strings: a provider error can contain the credential.
+    if (
+      pass?.outcome === 'admitted' &&
+      typeof pass.token === 'string' &&
+      pass.token &&
+      typeof pass.roomURL === 'string' &&
+      pass.roomURL &&
+      typeof pass.expiresAt === 'string' &&
+      Date.parse(pass.expiresAt) > Date.now()
+    ) {
+      retryAt = 0;
+      return { credential: pass.token, roomUrl: pass.roomURL };
+    }
+    if (pass?.outcome === 'pending') {
+      const seconds = pass.retryAfter ?? 1;
+      // The existing server contract bounds pending waits to sixty seconds.
+      if (Number.isInteger(seconds) && seconds >= 0 && seconds <= 60) {
+        retryAt = Date.now() + Math.max(1, seconds) * 1000;
+        throw new MeetingEntryError(
+          'entry-refused',
+          'Room entry is still pending. Try again shortly.',
+          true,
+        );
+      }
+    }
+    if (pass?.outcome === 'refused') {
+      const message =
+        pass.reason === 'ended' || pass.reason === 'cancelled'
+          ? 'This show is over. Return to the dashboard.'
+          : 'You cannot enter this video room. Return to the dashboard.';
+      throw new MeetingEntryError('entry-refused', message, false);
+    }
+    throw new MeetingEntryError(
+      'provider-unavailable',
+      'We could not obtain a current room pass. Try again.',
+      true,
+    );
+  };
+}
+
+function checkActive(signal: AbortSignal): void {
+  if (signal.aborted)
+    throw new DOMException('Room entry cancelled', 'AbortError');
+}
+
+function wait(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    function abort() {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', abort);
+      reject(new DOMException('Room entry cancelled', 'AbortError'));
+    }
+    signal.addEventListener('abort', abort, { once: true });
+  });
+}
