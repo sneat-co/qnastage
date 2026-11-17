@@ -83,6 +83,8 @@ func (a *API) routes() *http.ServeMux {
 	post(PathSetSubmissions, a.setSubmissions)
 	post(PathEndShow, a.endShow)
 	post(PathRoomEnter, a.roomEnter)
+	get(PathHostBroadcastStatus, a.hostBroadcastStatus)
+	post(PathHostBroadcastEnter, a.hostBroadcastEnter)
 	get(PathPlanningShows, a.planningShows)
 	get(PathShowByCode, a.showByCode)
 	post(PathCreateShow, a.createShow)

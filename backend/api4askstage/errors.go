@@ -74,6 +74,8 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrListFull}, apiError{http.StatusConflict, "list_full", "The list is full.", 0, ""}},
 	{[]error{facade4askstage.ErrNotVotable}, apiError{http.StatusConflict, "not_votable", "This question is not open for votes.", 0, ""}},
 	{[]error{facade4askstage.ErrCountNotDue}, apiError{http.StatusConflict, "count_not_due", "The count waits a minute after the show ends.", 0, ""}},
+	{[]error{facade4askstage.ErrHostBroadcastStale}, apiError{http.StatusConflict, "host_broadcast_stale", "Broadcast consent or room state changed; check again before choosing to join the broadcast.", 0, ""}},
+	{[]error{facade4askstage.ErrHostBroadcastNotReady}, apiError{http.StatusConflict, "host_broadcast_not_ready", "The room is not ready for broadcast entry.", 0, ""}},
 	{[]error{facade4askstage.ErrStale}, apiError{http.StatusConflict, "stale", "The show changed; check and try again.", 0, ""}},
 	{[]error{facade4askstage.ErrInvalidState}, apiError{http.StatusConflict, "invalid_state", "Not possible in the question's or the show's current state.", 0, ""}},
 	{[]error{facade4askstage.ErrNotStartedLimit}, apiError{http.StatusConflict, "limit_reached", "This Space has 20 shows planned, published or live.", 0, "notStarted"}},
