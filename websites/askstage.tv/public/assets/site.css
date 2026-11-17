@@ -112,7 +112,7 @@ p{color:var(--muted)}
 .price-comparison thead th{vertical-align:bottom}
 .price-comparison thead small{display:block;margin-top:4px;font-size:inherit;font-weight:400;color:var(--muted)}
 .price-comparison td{white-space:nowrap;font:clamp(15px,2vw,23px)/1 Georgia,serif}
-.price-choice{display:block;width:max-content;max-width:100%;padding-block:6px 1px;font-size:12px;line-height:1.4;text-underline-offset:3px}
+.price-choice{display:block;width:max-content;max-width:100%;padding-block:6px 1px;font-size:12px;line-height:1.4;text-decoration:underline;text-underline-offset:3px}
 .closing{text-align:center;padding:85px 20px 95px;position:relative;overflow:hidden;border-block:1px solid var(--line);isolation:isolate}
 .closing .eyebrow{justify-content:center}
 .closing h2{font-size:clamp(40px,5vw,70px);margin:22px 0 27px}
