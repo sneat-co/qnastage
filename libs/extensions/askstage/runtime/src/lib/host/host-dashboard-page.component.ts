@@ -14,6 +14,7 @@
 
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   computed,
   effect,
@@ -110,6 +111,7 @@ export class HostDashboardPageComponent implements OnDestroy {
   private readonly alerts = inject(AlertController);
   private readonly router = inject(Router);
   private readonly viewer = inject(ASKSTAGE_AUDIENCE_VIEWER);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   /** Undefined until sign-in state is known. */
   protected readonly $signedIn = toSignal(this.viewer.signedIn);
@@ -196,6 +198,14 @@ export class HostDashboardPageComponent implements OnDestroy {
         this.board.seen(fields);
       });
     });
+  }
+
+  ionViewWillLeave(): void {
+    // Ionic caches routed pages and detaches their change detectors before
+    // this event. Destroy the child now: a signal-only update could leave
+    // admission or media alive until the cached page becomes visible again.
+    this.$roomOpen.set(false);
+    this.changeDetector.detectChanges();
   }
 
   ngOnDestroy(): void {
