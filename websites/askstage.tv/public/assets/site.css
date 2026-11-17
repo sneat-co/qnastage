@@ -112,6 +112,19 @@ p{color:var(--muted)}
 .price-comparison thead th{vertical-align:bottom}
 .price-comparison thead small{display:block;margin-top:4px;font-size:inherit;font-weight:400;color:var(--muted)}
 .price-comparison td{white-space:nowrap;font:clamp(15px,2vw,23px)/1 Georgia,serif}
+.price-comparison th.price-recommended,.price-comparison td.price-recommended{background:#eadbf0;border-inline-start:1px solid #b18cbb;padding-inline-end:clamp(4px,1vw,12px)}
+.price-comparison td.price-recommended{font-weight:700}
+.price-comparison .price-plan-heading{vertical-align:top}
+.price-plan-heading:not(.price-recommended)::before{content:''}
+.price-plan-heading:not(.price-recommended)::before,.price-recommendation{display:block;block-size:20px}
+.price-plan-name{display:block}
+.price-recommendation{color:var(--accent);font:700 clamp(9px,1.1vw,11px)/1.2 var(--sans)}
+.pricing-page .price-comparison :is(th,td):nth-child(3){padding-inline-end:clamp(8px,1.5vw,22px)}
+@media(max-width:400px){
+.hands .pricing.section{padding-inline:14px}
+.price-comparison th:first-child{width:30%}
+.price-comparison th.price-recommended{width:76px}
+}
 .price-choice{display:block;width:max-content;max-width:100%;padding-block:6px 1px;font-size:12px;line-height:1.4;text-decoration:underline;text-underline-offset:3px}
 .closing{text-align:center;padding:85px 20px 95px;position:relative;overflow:hidden;border-block:1px solid var(--line);isolation:isolate}
 .closing .eyebrow{justify-content:center}
@@ -162,6 +175,9 @@ p{color:var(--muted)}
 .hands .feature:nth-child(3) .feature-art{border-radius:40% 50% 40% 50%;background:#f5dfd2}
 .hands .feature h3{font-weight:700;font-size:29px}
 .hands .pricing{border-top:0;background:#f1e7f3;padding:65px;border-radius:28px;margin-bottom:80px;gap:80px}
+.hands .pricing.pricing-page{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(24px,4vw,48px)}
+.pricing-page .pricing-copy{position:static;padding-top:0}
+.pricing-page .price-table{margin-top:0}
 .hands .hero-shell+.pricing{margin-top:100px}
 .hands .pricing-copy h2{font-size:48px;line-height:1.04}
 .hands .closing{background:linear-gradient(125deg,#f9d6bb,#e5ceec,#b7a0dc);border:0;border-radius:50% 50% 0 0 / 12% 12% 0 0}
@@ -395,6 +411,10 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 .includes li:before{content:'✓';position:absolute;left:2px;top:14px;color:#8c4e73}
 .includes li span{display:block;font-weight:400;color:var(--muted)}
 .includes li .mark-text{white-space:pre}
+.pricing-page .includes{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(20px,4vw,50px);margin:0}
+@media(max-width:600px){
+.pricing-page .includes{grid-template-columns:minmax(0,1fr)}
+}
 .faq{max-width:760px}
 .faq details{border-top:1px solid var(--line)}
 .faq details:last-child{border-bottom:1px solid var(--line)}
