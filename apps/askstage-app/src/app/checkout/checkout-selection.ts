@@ -24,11 +24,11 @@ export function checkoutSelection(query: ParamMap) {
   const tierValues = query.getAll('tier');
   const planValues = query.getAll('plan');
   const tier = tierValues[0];
-  const plan = planValues[0];
+  const plan = planValues.length === 0 ? 'single' : planValues[0];
   const prices = tiers.get(tier);
   if (
     tierValues.length !== 1 ||
-    planValues.length !== 1 ||
+    planValues.length > 1 ||
     !prices ||
     !isCheckoutPlan(plan)
   ) {

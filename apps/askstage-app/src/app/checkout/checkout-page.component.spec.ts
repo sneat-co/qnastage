@@ -32,7 +32,6 @@ describe('AskStage checkout offer amounts', () => {
 
   it.each([
     {},
-    { tier: '0' },
     { plan: 'weekly' },
     { tier: '', plan: 'weekly' },
     { tier: '01', plan: 'weekly' },
@@ -108,11 +107,24 @@ describe('public AskStage checkout route', () => {
     ).toContain('€696');
   });
 
+  it.each(['/checkout', '/app/checkout'])(
+    'defaults an omitted plan to Single at %s',
+    async (path) => {
+      const harness = await RouterTestingHarness.create(`${path}?tier=0`);
+      expect(TestBed.inject(Router).url).toBe('/checkout?tier=0');
+      const total = harness.routeNativeElement?.querySelector('.total');
+      expect(total?.textContent).toContain('€19');
+      expect(total?.textContent).toContain('one-time payment');
+    },
+  );
+
   it.each([
     '/checkout?tier=0&plan=single&plan=weekly',
     '/app/checkout?tier=0&tier=0&plan=single',
     '/checkout?tier=6&plan=single',
-    '/checkout?tier=0',
+    '/checkout?tier=0&plan=',
+    '/app/checkout?tier=0&plan=pack',
+    '/checkout',
   ])('shows a recoverable error for %s', async (url) => {
     const harness = await RouterTestingHarness.create(url);
     const page = harness.routeNativeElement;
