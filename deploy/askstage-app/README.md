@@ -257,3 +257,63 @@ freeze the exact artifact selector, qualify the runtime/config contract and
 route precedence, and receive explicit deployment authorization. Shared auth
 return URLs, root short links, and live room/provider wiring retain their own
 release and integration gates.
+
+## Manual preparation of an authenticated main build
+
+`app-artifact-prepare.yml` is an explicitly dispatched, preparation-only workflow.
+It has no push trigger, build, selected-source script execution, Cloudflare
+credentials, deployment command or approval environment. It runs only for this
+private repository on `refs/heads/main`, checking out `github.workflow_sha` with
+persisted Git credentials disabled. Checkout and upload actions use full official
+v7 commit pins. The helper verifies its checkout and four tool/workflow file
+bytes against that trusted commit before making an authenticated request.
+
+The operator supplies eight immutable selectors: `run_id`, `run_attempt`,
+`artifact_id`, `producer_job_id`, `source_sha`, `source_tree`,
+`expected_worker_sha256` and `expected_config_sha256`. Inputs enter Python through
+environment variables, never shell interpolation. The source policy is fixed to
+`main-push`: a successful same-repository CI push on main with the current
+selected attempt. Source and reviewed selectors are the same commit/tree in
+this policy; that equality does **not** establish human review or permission to
+land or deploy. Producer job association remains attempt membership plus creation
+time correlation, not cryptographic job attestation. Older attempts fail closed;
+no run is rebuilt or retried automatically.
+
+The unchanged verifier authenticates the outer archive and producer first. The
+unchanged stager then validates and extracts the payload. Only afterward does the
+helper read the complete selected Git tree and exactly two fixed Git blobs:
+`deploy/askstage-app/worker.mjs` and `deploy/askstage-app/wrangler.jsonc`. These
+files must be ordinary mode-100644 blobs; their Git object IDs, sizes and supplied
+SHA256 values must match. They are copied as inert bytes, never checked out,
+imported or executed. Each blob is capped at 256 KiB. API metadata remains capped
+at 1 MiB, so an oversized/truncated tree is refused. A source without the runtime
+config is ineligible; a later reviewed composition must contain it. No stale
+runtime config or artifact is substituted.
+
+The complete bundle is atomically published in a private directory, with:
+
+- `deploy/askstage-app/{worker.mjs,wrangler.jsonc}` exactly from selected source;
+- `dist/askstage-app-staged/browser/` containing the original browser bytes;
+- the staging receipt and license outside that browser directory;
+- `provenance/original/{archive.zip,selection.json,verification.json}`;
+- `provenance/preparation.json` recording the trusted workflow commit/tree/run,
+  tool hashes, source commit/tree, runtime blob identities and evidence hashes.
+
+The directory layout preserves the runtime config's relative assets path. The
+receipt explicitly leaves human-review and deployment authorization false. No
+raw API responses, personal metadata, tokens or signed storage URLs are retained.
+Failures discard partial output; upload runs only after successful preparation.
+The fixed artifact name includes the preparation run and attempt and is retained
+for seven days in the same private repository. Repository collaborators with
+Actions artifact access can read it; it is not an additional secret store.
+
+Network behavior and its limits are inherited unchanged from the verifier:
+fixed authenticated GitHub origin, one vetted credential-free storage redirect,
+32 MiB archive cap, progress/deadline checks and socket inactivity timeout. These
+are not a hard wall-clock guarantee for DNS or response headers; the workflow
+also has a five-minute job timeout. The workflow is not dispatched by tests.
+Offline injected fixtures exercise real verifier/stager composition, ordering,
+closed receipts, blob/hash/mode refusal, trusted checkout identity and atomic
+cleanup. CI discovers all Python suites and measures full executable-line
+coverage for all three Python tools; that is not branch coverage or a live
+workflow/deployment acceptance claim.

@@ -7,6 +7,7 @@ on:
       - 'apps/askstage-app/project.json'
       - 'scripts/test-room-access-loss.cjs'
       - '.github/workflows/app-delivery-checks.yml'
+      - '.github/workflows/app-artifact-prepare.yml'
   workflow_dispatch:
 
 permissions:
@@ -35,7 +36,8 @@ jobs:
             --module unittest discover -s deploy/askstage-app -p 'test_*.py'
           test -s "$coverage_dir/stage_artifact.cover"
           test -s "$coverage_dir/verify_producer.cover"
-          if grep -n '^>>>>>>' "$coverage_dir/stage_artifact.cover" "$coverage_dir/verify_producer.cover"; then
-            echo 'Uncovered staging or producer verification source lines' >&2
+          test -s "$coverage_dir/prepare_artifact.cover"
+          if grep -n '^>>>>>>' "$coverage_dir/stage_artifact.cover" "$coverage_dir/verify_producer.cover" "$coverage_dir/prepare_artifact.cover"; then
+            echo 'Uncovered staging, verification or preparation source lines' >&2
             exit 1
           fi
