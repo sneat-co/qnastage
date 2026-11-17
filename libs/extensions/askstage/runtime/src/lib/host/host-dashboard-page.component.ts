@@ -10,7 +10,7 @@
 //   this page (unknown code, not staff, or no connection) ──Enter another code──▶ /host
 //   this page ──Open the audience page──▶ /{code} (new tab)
 //   every command ──▶ stays here; the lists refresh from the server
-//   this page ──Open video room──▶ shared room panel ──Back──▶ dashboard
+//   this page (staff confirmed) ──Open video room──▶ shared room panel ──Back──▶ dashboard
 
 import {
   ChangeDetectionStrategy,
@@ -72,6 +72,7 @@ import { SneatRoomAdmissionSource } from '../room/room-admission-source';
 import { createShowRoomEntry } from '../room/show-room-entry';
 
 type Tab = 'queue' | 'approved';
+type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
 
 @Component({
   selector: 'askstage-host-dashboard-page',
@@ -128,14 +129,35 @@ export class HostDashboardPageComponent implements OnDestroy {
     ).pipe(scan((generation) => generation + 1, 0)),
     { initialValue: 0 },
   );
-  protected readonly $roomOpen = signal(false);
+  // Keep a distinct identity even when the route returns to the same code
+  // before an effect can run. Room access loss does not change the poll scope.
+  private readonly $staffScope = computed(() => {
+    this.$authGeneration();
+    return { code: this.code() };
+  });
+  // Open intent belongs to the exact entry approved when the button was pressed.
+  private readonly $openedRoomEntry = signal<ShowRoomEntry | undefined>(
+    undefined,
+  );
+  protected readonly $roomOpen = computed(
+    () => this.$openedRoomEntry() === this.$roomEntry(),
+  );
   private readonly roomAdmission = inject(SneatRoomAdmissionSource);
   // Keep the server's pending deadline across panel close/reopen, but never
   // carry a previous identity/show's retry state into a new room session.
-  protected readonly $roomEntry = computed(() => {
-    this.$authGeneration();
-    return createShowRoomEntry(this.roomAdmission, this.code());
+  protected readonly $roomEntry = computed<ShowRoomEntry>(() => {
+    const { code } = this.$staffScope();
+    this.staff.$accessGeneration();
+    const entry: ShowRoomEntry = createShowRoomEntry(
+      this.roomAdmission,
+      code,
+      () => this.$roomOpen() && this.canOpenRoom(entry),
+    );
+    return entry;
   });
+  private readonly $confirmedRoomEntry = signal<ShowRoomEntry | undefined>(
+    undefined,
+  );
 
   protected readonly skeletonRows = [1, 2, 3];
   protected readonly $tab = signal<Tab>('queue');
@@ -160,6 +182,9 @@ export class HostDashboardPageComponent implements OnDestroy {
     () => this.board.$view()?.submissions ?? this.$answer()?.submissions,
   );
   protected readonly $over = computed(() => isOver(this.$state()));
+  protected readonly $canOpenRoom = computed(() =>
+    this.canOpenRoom(this.$roomEntry()),
+  );
 
   protected readonly $groups = computed(() =>
     groupApproved(this.board.$view()),
@@ -196,22 +221,29 @@ export class HostDashboardPageComponent implements OnDestroy {
     effect(() => {
       // Changing identity/show or losing access closes the media view.
       // Restored access requires another explicit Open/Join action.
-      this.code();
-      this.$authGeneration();
+      this.$staffScope();
       this.staff.$problem();
       this.$over();
-      this.$roomOpen.set(false);
+      this.closeRoom();
     });
     effect(() => {
-      const code = this.code();
-      if (!this.$signedIn()) return;
+      const scope = this.$staffScope();
+      this.$confirmedRoomEntry.set(undefined);
+      this.board.close();
+      if (!this.$signedIn()) {
+        this.staff.close();
+        return;
+      }
       // The public list opens only once the server has accepted this person
       // as staff, so a refused dashboard reads nothing else.
       let boardOpen = false;
-      this.staff.open(code, (fields) => {
+      this.staff.open(scope.code, (fields) => {
+        // The route or auth signal can change before this effect reopens the board.
+        if (scope !== this.$staffScope() || this.$signedIn() !== true) return;
+        this.$confirmedRoomEntry.set(this.$roomEntry());
         if (!boardOpen) {
           boardOpen = true;
-          this.board.open(code);
+          this.board.open(scope.code);
         }
         this.board.seen(fields);
       });
@@ -222,7 +254,7 @@ export class HostDashboardPageComponent implements OnDestroy {
     // Ionic caches routed pages and detaches their change detectors before
     // this event. Destroy the child now: a signal-only update could leave
     // admission or media alive until the cached page becomes visible again.
-    this.$roomOpen.set(false);
+    this.closeRoom();
     this.changeDetector.detectChanges();
   }
 
@@ -230,6 +262,27 @@ export class HostDashboardPageComponent implements OnDestroy {
     clearInterval(this.clockTimer);
     this.staff.close();
     this.board.close();
+  }
+
+  private isCurrentStaff(entry: ShowRoomEntry): boolean {
+    return (
+      this.$signedIn() === true &&
+      this.$roomEntry() === entry &&
+      this.$confirmedRoomEntry() === entry &&
+      this.$answer() !== undefined
+    );
+  }
+
+  private canOpenRoom(entry: ShowRoomEntry): boolean {
+    return this.isCurrentStaff(entry) && !this.$over();
+  }
+
+  protected openRoom(entry: ShowRoomEntry): void {
+    if (this.canOpenRoom(entry)) this.$openedRoomEntry.set(entry);
+  }
+
+  protected closeRoom(): void {
+    this.$openedRoomEntry.set(undefined);
   }
 
   protected queueActions(q: WaitingQuestion) {
@@ -259,47 +312,40 @@ export class HostDashboardPageComponent implements OnDestroy {
     void this.staff.command(command, id);
   }
 
-  protected async confirmHide(row: BoardRow): Promise<void> {
+  protected confirmHide(row: BoardRow): Promise<void> {
     const onAir = row.id === this.board.$view()?.current;
-    const alert = await this.alerts.create({
-      header: onAir ? 'Hide the question on air?' : 'Hide this question?',
-      message: onAir
+    return this.confirm(
+      onAir ? 'Hide the question on air?' : 'Hide this question?',
+      onAir
         ? `“${row.text ?? ''}” goes off air and leaves the audience's list at once. It cannot be shown again.`
         : `“${row.text ?? ''}” leaves the audience's list at once and cannot be shown again.`,
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        {
-          text: 'Hide',
-          role: 'destructive',
-          handler: () => this.run('hide', row.id),
-        },
-      ],
-    });
-    await alert.present();
+      'Hide',
+      () => {
+        const current = this.board
+          .$view()
+          ?.rows.find(({ id }) => id === row.id);
+        return current !== undefined && this.approvedActions(current).hide;
+      },
+      () => this.staff.command('hide', row.id),
+    );
   }
 
-  protected async confirmClose(): Promise<void> {
-    const alert = await this.alerts.create({
-      header: 'Close questions?',
-      message:
-        'Nobody can send a new question for the rest of this show. Voting stays open until the show ends.',
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        {
-          text: 'Close questions',
-          role: 'destructive',
-          handler: () => void this.staff.setSubmissions('closed'),
-        },
-      ],
-    });
-    await alert.present();
+  protected confirmClose(): Promise<void> {
+    return this.confirm(
+      'Close questions?',
+      'Nobody can send a new question for the rest of this show. Voting stays open until the show ends.',
+      'Close questions',
+      () => this.$subActions().close,
+      () => this.staff.setSubmissions('closed'),
+    );
   }
 
-  protected async confirmEnd(): Promise<void> {
-    await this.confirm(
+  protected confirmEnd(): Promise<void> {
+    return this.confirm(
       'End the show?',
       'Nothing can be put on air after this. Votes are counted; you can still hide a question.',
       'End show',
+      () => this.$show().end,
       () => this.staff.showCommand('end'),
     );
   }
@@ -308,22 +354,31 @@ export class HostDashboardPageComponent implements OnDestroy {
     header: string,
     message: string,
     ok: string,
+    allowed: () => boolean,
     run: () => Promise<unknown>,
-    cancel = 'Cancel',
   ): Promise<void> {
+    const entry = this.$roomEntry();
+    const generation = this.staff.authorityGeneration;
+    const canConfirm = () =>
+      this.isCurrentStaff(entry) &&
+      this.staff.authorityGeneration === generation &&
+      allowed();
+    if (!canConfirm()) return;
     const alert = await this.alerts.create({
       header,
       message,
       buttons: [
-        { text: cancel, role: 'cancel' },
+        { text: 'Cancel', role: 'cancel' },
         {
           text: ok,
           role: 'destructive',
-          handler: () => void run().catch(console.error),
+          handler: () => {
+            if (canConfirm()) void run().catch(console.error);
+          },
         },
       ],
     });
-    await alert.present();
+    if (canConfirm()) await alert.present();
   }
 
   protected pause(): void {

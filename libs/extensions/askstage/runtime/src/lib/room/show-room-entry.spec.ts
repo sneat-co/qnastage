@@ -75,6 +75,28 @@ describe('AskStage shared room entry', () => {
     expect(enter).toHaveBeenCalledTimes(1);
   });
 
+  it('rechecks the current scope before sending a delayed retry', async () => {
+    vi.useFakeTimers();
+    const enter = vi
+      .fn()
+      .mockResolvedValueOnce({ outcome: 'pending', retryAfter: 2 })
+      .mockResolvedValue(pass());
+    let current = true;
+    const request = createShowRoomEntry({ enter }, 'rc8zf4', () => current);
+    const signal = new AbortController().signal;
+    await expect(request(signal)).rejects.toMatchObject({
+      reason: 'entry-refused',
+    });
+    const retry = expect(request(signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    current = false;
+    await vi.advanceTimersByTimeAsync(2000);
+    await retry;
+    expect(signal.aborted).toBe(false);
+    expect(enter).toHaveBeenCalledTimes(1);
+  });
+
   it('discards a late pass after cancellation and never joins a pre-cancelled request', async () => {
     let resolve!: (value: ReturnType<typeof pass>) => void;
     const enter = vi.fn(

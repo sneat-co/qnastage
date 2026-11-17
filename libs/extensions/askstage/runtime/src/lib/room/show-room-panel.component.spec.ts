@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { AlertController } from '@ionic/angular/alert-controller';
 import { MEETING_MEDIA_ADAPTER_FACTORY } from '@sneat/ext-meeting';
@@ -49,10 +50,21 @@ const staffAnswer = (): HostBoardAnswer => ({
 
 async function mount(
   enter = vi.fn().mockResolvedValue(admitted()),
-  readBoard?: () => Promise<HostBoardAnswer>,
+  readBoard: (code: string) => Promise<HostBoardAnswer> = async (code) => {
+    const answer = staffAnswer();
+    return { ...answer, header: { ...answer.header, code } };
+  },
 ) {
   const user = new BehaviorSubject<string | undefined>('staff-user');
   const adapters: FakeMeetingMediaAdapter[] = [];
+  const alert = vi
+    .fn<
+      (options: Parameters<AlertController['create']>[0]) => Promise<{
+        present: () => Promise<void>;
+      }>
+    >()
+    .mockResolvedValue({ present: async () => undefined });
+  const endShow = vi.fn().mockResolvedValue({ state: 'ending' });
   const board = {
     $view: signal(undefined),
     $listPaused: signal(false),
@@ -61,28 +73,11 @@ async function mount(
     close: vi.fn(),
     seen: vi.fn(),
   };
-  const staff = {
-    $answer: signal({
-      role: 'host',
-      header: { title: 'Staff show' },
-      state: 'live',
-      submissions: 'open',
-      queue: [],
-    }),
-    $problem: signal(undefined),
-    $queue: signal([]),
-    $connected: signal(true),
-    $busy: signal(new Set()),
-    $loading: signal(false),
-    $error: signal(undefined),
-    open: vi.fn(),
-    close: vi.fn(),
-  };
   TestBed.configureTestingModule({
     imports: [HostDashboardPageComponent],
     providers: [
       provideRouter([]),
-      { provide: AlertController, useValue: {} },
+      { provide: AlertController, useValue: { create: alert } },
       { provide: SneatRoomAdmissionSource, useValue: { enter } },
       {
         provide: ASKSTAGE_AUDIENCE_VIEWER,
@@ -98,12 +93,11 @@ async function mount(
     set: {
       providers: [
         { provide: AudienceBoardService, useValue: board },
-        ...(readBoard
-          ? [
-              HostBoardService,
-              { provide: ASKSTAGE_HOST_SOURCE, useValue: { board: readBoard } },
-            ]
-          : [{ provide: HostBoardService, useValue: staff }]),
+        HostBoardService,
+        {
+          provide: ASKSTAGE_HOST_SOURCE,
+          useValue: { board: readBoard, end: endShow },
+        },
       ],
     },
   });
@@ -140,19 +134,341 @@ async function mount(
     expect(button, `control ${text}`).toBeDefined();
     button?.click();
   }
+  async function openEndConfirmation() {
+    click('End show');
+    await render();
+    const calls = alert.mock.calls;
+    const action = calls[calls.length - 1]?.[0]?.buttons?.find(
+      (button) => typeof button !== 'string' && button.role === 'destructive',
+    );
+    if (typeof action === 'string' || !action?.handler) {
+      throw new Error('Expected the End confirmation button');
+    }
+    const handler = action.handler;
+    return () => handler(undefined);
+  }
   await render();
   return {
     fixture,
     user,
+    board,
+    endShow,
     adapters,
     enter,
     render,
     click,
+    openEndConfirmation,
     staff: fixture.debugElement.injector.get(HostBoardService),
   };
 }
 
 describe('Host dashboard shared video room', () => {
+  it('keeps a captured End confirmation tied to its original show', async () => {
+    const page = await mount();
+    const confirm = await page.openEndConfirmation();
+
+    page.fixture.componentRef.setInput('code', 'abcdef');
+    await page.render();
+    expect(page.staff.$answer()?.header.code).toBe('abcdef');
+    confirm();
+    expect(page.endShow).not.toHaveBeenCalled();
+
+    const confirmCurrent = await page.openEndConfirmation();
+    confirmCurrent();
+    expect(page.endShow).toHaveBeenCalledExactlyOnceWith({
+      code: 'abcdef',
+      requestID: expect.any(String),
+    });
+  });
+
+  it.each([401, 403, 404])(
+    'keeps a captured End confirmation invalid after staff denial %s and recovery',
+    async (status) => {
+      const readBoard = vi.fn().mockResolvedValue(staffAnswer());
+      const page = await mount(undefined, readBoard);
+      const confirm = await page.openEndConfirmation();
+
+      readBoard.mockRejectedValueOnce({ status });
+      await page.staff.read();
+      expect(page.staff.$answer()).toBeUndefined();
+      await page.staff.read();
+      expect(page.staff.$answer()?.role).toBe('host');
+      confirm();
+      expect(page.endShow).not.toHaveBeenCalled();
+
+      const confirmCurrent = await page.openEndConfirmation();
+      confirmCurrent();
+      expect(page.endShow).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('keeps a captured End confirmation invalid after a moderator downgrade and host recovery', async () => {
+    const readBoard = vi.fn().mockResolvedValue(staffAnswer());
+    const page = await mount(undefined, readBoard);
+    const confirm = await page.openEndConfirmation();
+
+    readBoard.mockResolvedValueOnce({ ...staffAnswer(), role: 'moderator' });
+    await page.staff.read();
+    expect(page.staff.$answer()?.role).toBe('moderator');
+    confirm();
+    expect.soft(page.endShow).not.toHaveBeenCalled();
+
+    await page.staff.read();
+    expect(page.staff.$answer()?.role).toBe('host');
+    confirm();
+    expect(page.endShow).not.toHaveBeenCalled();
+  });
+
+  it('allows a captured End confirmation after same-role reads and recovery from a transient outage', async () => {
+    const readBoard = vi.fn().mockResolvedValue(staffAnswer());
+    const page = await mount(undefined, readBoard);
+    const confirm = await page.openEndConfirmation();
+
+    await page.staff.read();
+    readBoard.mockRejectedValueOnce({ status: 503 });
+    await page.staff.read();
+    expect(page.staff.$answer()?.role).toBe('host');
+    expect(page.staff.$connected()).toBe(false);
+    confirm();
+    expect(page.endShow).not.toHaveBeenCalled();
+    await page.staff.read();
+    expect(page.staff.$connected()).toBe(true);
+    confirm();
+    expect(page.endShow).toHaveBeenCalledExactlyOnceWith({
+      code: 'rc8zf4',
+      requestID: expect.any(String),
+    });
+  });
+
+  it.each(['show', 'staff account', 'staff denial'] as const)(
+    'refuses an old Join callback and its pending pass before rendering a new %s',
+    async (change) => {
+      let resolveEntry!: (answer: ReturnType<typeof admitted>) => void;
+      const enter = vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise<ReturnType<typeof admitted>>((resolve) => {
+              resolveEntry = resolve;
+            }),
+        )
+        .mockResolvedValue(admitted());
+      const readBoard = vi.fn().mockResolvedValue(staffAnswer());
+      const page = await mount(enter, readBoard);
+      page.click('Open video room');
+      await page.render();
+      const panel = page.fixture.debugElement.query(
+        By.directive(ShowRoomPanelComponent),
+      );
+      const entry = panel.injector.get(ShowRoomPanelComponent).requestEntry();
+      const signal = new AbortController().signal;
+      const pending = entry(signal);
+      expect(enter).toHaveBeenCalledTimes(1);
+
+      if (change === 'show') {
+        page.fixture.componentRef.setInput('code', 'abcdef');
+      } else if (change === 'staff account') {
+        page.user.next('other-staff');
+      } else {
+        readBoard.mockRejectedValueOnce({ status: 403 });
+        await page.staff.read();
+      }
+
+      // The original panel and signal are still live. The admission callback
+      // must enforce the current scope without depending on child teardown.
+      expect(signal.aborted).toBe(false);
+      expect(
+        page.fixture.nativeElement.querySelector('askstage-show-room-panel'),
+      ).toBe(panel.nativeElement);
+      const stale = entry(signal);
+      resolveEntry(admitted());
+      const [latePass, lateJoin] = await Promise.allSettled([pending, stale]);
+      expect.soft(latePass).toMatchObject({
+        status: 'rejected',
+        reason: { name: 'AbortError' },
+      });
+      expect.soft(lateJoin).toMatchObject({
+        status: 'rejected',
+        reason: { name: 'AbortError' },
+      });
+      expect(enter).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('keeps a pending pass and captured Join invalid after staff recovery and a fresh Open', async () => {
+    let resolveEntry!: (answer: ReturnType<typeof admitted>) => void;
+    const enter = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<ReturnType<typeof admitted>>((resolve) => {
+            resolveEntry = resolve;
+          }),
+      )
+      .mockResolvedValue(admitted());
+    const readBoard = vi.fn().mockResolvedValue(staffAnswer());
+    const page = await mount(enter, readBoard);
+    page.click('Open video room');
+    await page.render();
+    const panel = page.fixture.debugElement.query(
+      By.directive(ShowRoomPanelComponent),
+    );
+    const entry = panel.injector.get(ShowRoomPanelComponent).requestEntry();
+    const signal = new AbortController().signal;
+    const pending = entry(signal);
+    expect(enter).toHaveBeenCalledTimes(1);
+
+    readBoard.mockRejectedValueOnce({ status: 403 });
+    await page.staff.read();
+    expect(page.staff.$answer()).toBeUndefined();
+    await page.staff.read();
+    expect(page.staff.$answer()?.role).toBe('host');
+    await page.render();
+    expect(readBoard).toHaveBeenCalledTimes(3);
+    expect(page.board.open).toHaveBeenCalledTimes(1);
+    expect(
+      page.fixture.nativeElement.querySelector('askstage-show-room-panel'),
+    ).toBeNull();
+    page.click('Open video room');
+    await page.render();
+    expect(signal.aborted).toBe(false);
+
+    const stale = entry(signal);
+    resolveEntry(admitted());
+    const [latePass, lateJoin] = await Promise.allSettled([pending, stale]);
+    expect.soft(latePass).toMatchObject({
+      status: 'rejected',
+      reason: { name: 'AbortError' },
+    });
+    expect.soft(lateJoin).toMatchObject({
+      status: 'rejected',
+      reason: { name: 'AbortError' },
+    });
+    expect(enter).toHaveBeenCalledTimes(1);
+
+    page.click('Join');
+    await page.render();
+    expect(enter).toHaveBeenCalledTimes(2);
+    expect(page.adapters[1].joinRequests).toHaveLength(1);
+  });
+
+  it.each(['show', 'staff account'] as const)(
+    'requires a fresh staff read before opening the room after the %s changes',
+    async (change) => {
+      let resolveInitial!: (answer: HostBoardAnswer) => void;
+      let resolveEarlier!: (answer: HostBoardAnswer) => void;
+      let resolveCurrent!: (answer: HostBoardAnswer) => void;
+      const initial = new Promise<HostBoardAnswer>((resolve) => {
+        resolveInitial = resolve;
+      });
+      const current = new Promise<HostBoardAnswer>((resolve) => {
+        resolveCurrent = resolve;
+      });
+      const earlier = new Promise<HostBoardAnswer>((resolve) => {
+        resolveEarlier = resolve;
+      });
+      const readBoard = vi
+        .fn()
+        .mockReturnValueOnce(initial)
+        .mockReturnValueOnce(earlier)
+        .mockReturnValue(current);
+      const page = await mount(undefined, readBoard);
+      const dashboard: HTMLElement = page.fixture.nativeElement;
+      expect(dashboard.textContent).not.toContain('Open video room');
+
+      resolveInitial(staffAnswer());
+      await page.render();
+      page.click('Open video room');
+      await page.render();
+      expect(dashboard.querySelector('sneat-meeting-room')).not.toBeNull();
+      expect(page.enter).not.toHaveBeenCalled();
+
+      const earlierRead = page.staff.read();
+      const code = change === 'show' ? 'abcdef' : 'rc8zf4';
+      if (change === 'show') page.fixture.componentRef.setInput('code', code);
+      else {
+        page.user.next('other-staff');
+        // Settle the old read before the fixture runs the rekey effect.
+        resolveEarlier(staffAnswer());
+        await earlierRead;
+        expect(readBoard).toHaveBeenCalledTimes(2);
+        expect(page.board.seen).toHaveBeenCalledTimes(1);
+      }
+      await page.render();
+      expect(dashboard.querySelector('sneat-meeting-room')).toBeNull();
+      expect(dashboard.textContent).not.toContain('Open video room');
+      expect(readBoard.mock.calls).toEqual([['rc8zf4'], ['rc8zf4'], [code]]);
+      expect(page.staff.$answer()).toBeUndefined();
+
+      if (change === 'show') {
+        resolveEarlier(staffAnswer());
+        await earlierRead;
+        await page.render();
+      }
+      expect(page.staff.$answer()).toBeUndefined();
+      expect(page.board.seen).toHaveBeenCalledTimes(1);
+      expect(dashboard.textContent).not.toContain('Open video room');
+
+      const answer = staffAnswer();
+      resolveCurrent({ ...answer, header: { ...answer.header, code } });
+      await page.render();
+      expect(dashboard.querySelector('sneat-meeting-room')).toBeNull();
+      page.click('Open video room');
+      await page.render();
+      expect(page.enter).not.toHaveBeenCalled();
+      page.click('Join');
+      await page.render();
+      expect(page.enter).toHaveBeenCalledExactlyOnceWith(
+        { code, requestID: expect.any(String) },
+        expect.any(AbortSignal),
+      );
+    },
+  );
+
+  it('ignores an earlier staff response when the show changes and returns before render', async () => {
+    let resolveEarlier!: (answer: HostBoardAnswer) => void;
+    let resolveCurrent!: (answer: HostBoardAnswer) => void;
+    const earlier = new Promise<HostBoardAnswer>((resolve) => {
+      resolveEarlier = resolve;
+    });
+    const current = new Promise<HostBoardAnswer>((resolve) => {
+      resolveCurrent = resolve;
+    });
+    const readBoard = vi
+      .fn()
+      .mockResolvedValueOnce(staffAnswer())
+      .mockReturnValueOnce(earlier)
+      .mockReturnValue(current);
+    const page = await mount(undefined, readBoard);
+    const dashboard: HTMLElement = page.fixture.nativeElement;
+    expect(dashboard.textContent).toContain('Open video room');
+    expect(page.board.seen).toHaveBeenCalledTimes(1);
+
+    const earlierRead = page.staff.read();
+    page.fixture.componentRef.setInput('code', 'abcdef');
+    page.fixture.componentRef.setInput('code', 'rc8zf4');
+    resolveEarlier(staffAnswer());
+    await earlierRead;
+    // The previous read settled before Angular started the replacement.
+    expect(readBoard).toHaveBeenCalledTimes(2);
+    expect(page.board.seen).toHaveBeenCalledTimes(1);
+    expect(page.board.open).toHaveBeenCalledTimes(1);
+
+    await page.render();
+    expect(readBoard.mock.calls).toEqual([['rc8zf4'], ['rc8zf4'], ['rc8zf4']]);
+    expect(dashboard.textContent).not.toContain('Open video room');
+    expect(page.board.seen).toHaveBeenCalledTimes(1);
+
+    resolveCurrent(staffAnswer());
+    await page.render();
+    expect(page.board.open).toHaveBeenCalledTimes(2);
+    expect(page.board.seen).toHaveBeenCalledTimes(2);
+    page.click('Open video room');
+    await page.render();
+    expect(dashboard.querySelector('sneat-meeting-room')).not.toBeNull();
+    expect(page.enter).not.toHaveBeenCalled();
+  });
+
   it('opens the real shared room only on request, joins with a pass, and exits back to the dashboard', async () => {
     const page = await mount();
     expect(page.enter).not.toHaveBeenCalled();

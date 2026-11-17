@@ -13,6 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudienceBoardService } from '../audience/audience-board.service';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import { HostBoardService } from '../host/host-board.service';
+import {
+  ASKSTAGE_HOST_SOURCE,
+  type HostBoardAnswer,
+} from '../host/host-source';
 import { HostDashboardPageComponent } from '../host/host-dashboard-page.component';
 import {
   SneatRoomAdmissionSource,
@@ -68,23 +72,19 @@ async function mount(enter = vi.fn().mockResolvedValue(admitted())) {
     close: vi.fn(),
     seen: vi.fn(),
   };
-  const staff = {
-    $answer: signal({
-      role: 'host',
-      header: { title: 'Staff show' },
-      state: 'live',
-      submissions: 'open',
-      queue: [],
-    }),
-    $problem: signal(undefined),
-    $queue: signal([]),
-    $connected: signal(true),
-    $busy: signal(new Set()),
-    $loading: signal(false),
-    $error: signal(undefined),
-    open: vi.fn(),
-    close: vi.fn(),
-  };
+  const readBoard = async (code: string): Promise<HostBoardAnswer> => ({
+    v: 1,
+    removedAt: 0,
+    header: { code, title: 'Staff show' },
+    role: 'host',
+    state: 'live',
+    submissions: 'open',
+    mode: 'poll',
+    stampID: 'stamp',
+    rev: 1,
+    queue: [],
+    asOf: new Date().toISOString(),
+  });
   TestBed.configureTestingModule({
     imports: [HostDashboardPageComponent, TestOutletComponent],
     providers: [
@@ -112,7 +112,8 @@ async function mount(enter = vi.fn().mockResolvedValue(admitted())) {
     set: {
       providers: [
         { provide: AudienceBoardService, useValue: board },
-        { provide: HostBoardService, useValue: staff },
+        HostBoardService,
+        { provide: ASKSTAGE_HOST_SOURCE, useValue: { board: readBoard } },
       ],
     },
   });
