@@ -165,12 +165,14 @@
     var labels = rows.map(function (row) { return row.querySelector('.q-body small'); });
     var leading = labels[0].textContent;
     var queued = labels[1].textContent;
+    var revealDuration = 730, promotionDuration = 700;
+    var revealHold = 800, voteHold = 420, promotionHold = 880;
     var steps = [
-      { at: .08, shown: 2, totals: [129, 86, 42], hold: 300 },
-      { at: .24, shown: 2, totals: [132, 107, 42], hold: 240 },
-      { at: .40, shown: 2, totals: [134, 140, 42], promote: 1, hold: 520 },
-      { at: .58, shown: 3, totals: [135, 144, 117], hold: 300 },
-      { at: .73, shown: 3, totals: [137, 147, 132], hold: 240 },
+      { at: .08, shown: 2, totals: [129, 86, 42], hold: revealHold },
+      { at: .24, shown: 2, totals: [132, 107, 42], hold: voteHold },
+      { at: .40, shown: 2, totals: [134, 140, 42], promote: 1, hold: promotionHold },
+      { at: .58, shown: 3, totals: [135, 144, 117], hold: revealHold },
+      { at: .73, shown: 3, totals: [137, 147, 132], hold: voteHold },
       { at: .90, shown: 3, totals: [138, 153, 145], promote: 2 },
     ];
     var frame = 0, hold = 0, stepIndex = -1, furthestStep = -1;
@@ -266,7 +268,7 @@
       var toHeight = phone.offsetHeight;
       if (Math.abs(toHeight - fromHeight) > 1) {
         heightMotion = animate(phone, { height: [fromHeight + 'px', toHeight + 'px'] },
-          { duration: 520, easing: ease });
+          { duration: revealDuration, easing: ease });
       }
 
       rows.forEach(function (row) {
@@ -276,12 +278,12 @@
             { opacity: 0, transform: 'translateY(34px) scale(.96)' },
             { opacity: 1, transform: 'translateY(-2px)', offset: .76 },
             { opacity: 1, transform: 'none' },
-          ], { duration: 520, easing: ease });
+          ], { duration: revealDuration, easing: ease });
         } else if (promoted) {
           var offset = before.get(row) - row.getBoundingClientRect().top;
           if (Math.abs(offset) > 1) {
             var slide = animate(row, { transform: ['translateY(' + offset + 'px)', 'none'] },
-              { duration: 500, easing: ease });
+              { duration: promotionDuration, easing: ease });
             if (row === promoted) {
               row.classList.add('is-promoting');
               var lower = function () { row.classList.remove('is-promoting'); };
