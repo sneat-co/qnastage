@@ -33,7 +33,7 @@ Deploys go through `.github/workflows/deploy-askstage-tv.yml` on push to `main` 
 Placeholders, not product decisions:
 
 - The "Host your AMA" and "Prepare your AMA video show now!" buttons open a waitlist-style dialog that collects nothing (`TODO(waitlist)` in `public/assets/site.js` and `partials/dialog.html`).
-- `/privacy/` and `/terms/` are marked "Draft — not legal text". The privacy page names Petamatic Limited as controller; its contact address is still to be added.
+- `/privacy/` and `/terms/` are marked "Draft — not legal text". The privacy page names Petamatic Limited as controller and lists privacy@askstage.tv for privacy questions.
 
 ## Languages
 
