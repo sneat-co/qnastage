@@ -1,3 +1,4 @@
+import { ASKSTAGE_APP_HOME } from '../app-home';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -95,6 +96,20 @@ beforeEach(() => {
 afterEach(() => TestBed.resetTestingModule());
 
 describe('MyShowsPageComponent', () => {
+  it.each([undefined, '/app'])(
+    'renders the planning home link for %s',
+    async (home) => {
+      if (home) TestBed.overrideProvider(ASKSTAGE_APP_HOME, { useValue: home });
+      const { fixture } = setup();
+      await settle(fixture);
+      const brand = (fixture.nativeElement as HTMLElement).querySelector(
+        'a.brand',
+      ) as HTMLAnchorElement;
+      expect(brand.getAttribute('href')).toBe(home ?? '/');
+      expect(new URL(brand.href).pathname).toBe(home ?? '/');
+    },
+  );
+
   it("lists the space's plans with their links, state, and the not-started count", async () => {
     api.shows = plans(3);
     const { fixture } = setup();

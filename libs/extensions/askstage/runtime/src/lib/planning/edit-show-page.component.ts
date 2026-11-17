@@ -2,6 +2,7 @@
 // Entry: the planned page's Edit. Exits: Save → /{code} (replaceUrl), with
 // the saved plan; Cancel → /{code}. A refusal stays here with its text.
 
+import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -76,7 +77,9 @@ type PageState =
     <ion-header>
       <ion-toolbar color="light">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
-        <ion-title><a routerLink="/" class="brand">AskStage.tv</a></ion-title>
+        <ion-title
+          ><a [routerLink]="appHome" class="brand">AskStage.tv</a></ion-title
+        >
       </ion-toolbar>
     </ion-header>
     <ion-content>
@@ -217,6 +220,7 @@ type PageState =
   `,
 })
 export class EditShowPageComponent {
+  protected readonly appHome = inject(ASKSTAGE_APP_HOME);
   private readonly api = inject(ASKSTAGE_PLANNING_API);
   private readonly lookup = inject(PlanLookup);
   private readonly router = inject(Router);

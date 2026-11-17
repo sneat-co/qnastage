@@ -9,6 +9,7 @@ import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, map, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ASKSTAGE_APP_HOME } from '../app-home';
 import type {
   BoardEntry,
   ListAnswer,
@@ -1016,6 +1017,28 @@ describe('#14 review: <head> and landmarks', () => {
     expect(meta('property="og:url"')).toBeNull();
     expect(head().querySelector('link[rel="canonical"]')).toBeNull();
   });
+
+  it.each([undefined, '/app'])(
+    'renders the error recovery home link for %s',
+    async (home) => {
+      if (home) TestBed.overrideProvider(ASKSTAGE_APP_HOME, { useValue: home });
+      const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+      vi.spyOn(src, 'board').mockReturnValue({
+        live: () => Promise.reject({ status: 404 }),
+        list: () => new Promise<ListAnswer>(() => undefined),
+        page: () => new Promise<PageAnswer>(() => undefined),
+      });
+      const { fixture, render } = await mount();
+      await render(100);
+      const recovery = [
+        ...(fixture.nativeElement as HTMLElement).querySelectorAll(
+          'ion-button',
+        ),
+      ].find((button) => button.textContent?.includes('Enter another code'));
+      expect(recovery?.getAttribute('href')).toBe(home ?? '/');
+      fixture.destroy();
+    },
+  );
 
   it('an unknown code gets noindex and no canonical link', async () => {
     const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);

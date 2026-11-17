@@ -1,3 +1,4 @@
+export { ASKSTAGE_APP_HOME } from './lib/app-home';
 export { provideAskstage } from './lib/provide-askstage';
 export {
   askstageRoutes,

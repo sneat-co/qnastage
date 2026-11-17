@@ -10,6 +10,7 @@ import {
   withComponentInputBinding,
 } from '@angular/router';
 import { authRoutes } from '@sneat/auth-ui';
+import { ASKSTAGE_APP_HOME } from '@sneat/extension-askstage';
 import { appRoutes } from './app.routes';
 
 // Only the consumed registered route is redirected. Keep query, fragment and
@@ -50,6 +51,7 @@ export function provideAskstageRouter(): (Provider | EnvironmentProviders)[] {
     // Assets use document <base href="/app/">. Navigation remains origin-root
     // so opening /{code} never becomes /app/{code} during initialNavigation.
     { provide: APP_BASE_HREF, useValue: '/' },
+    { provide: ASKSTAGE_APP_HOME, useValue: '/app' },
     provideRouter(askstageRouterRoutes, withComponentInputBinding()),
   ];
 }

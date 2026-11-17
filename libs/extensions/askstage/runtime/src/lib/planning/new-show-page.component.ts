@@ -10,6 +10,7 @@
 // once. With none, the first Create makes one (organiser-space.ts); an
 // invited member without an owner or admin role is asked to see the owner.
 
+import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -100,7 +101,9 @@ import { PlanLookup } from './planning-routes';
     <ion-header>
       <ion-toolbar color="light">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
-        <ion-title><a routerLink="/" class="brand">AskStage.tv</a></ion-title>
+        <ion-title
+          ><a [routerLink]="appHome" class="brand">AskStage.tv</a></ion-title
+        >
       </ion-toolbar>
     </ion-header>
     <ion-content>
@@ -315,6 +318,7 @@ import { PlanLookup } from './planning-routes';
   `,
 })
 export class NewShowPageComponent {
+  protected readonly appHome = inject(ASKSTAGE_APP_HOME);
   private readonly api = inject(ASKSTAGE_PLANNING_API);
   private readonly dialogs = inject(ASKSTAGE_PLANNING_DIALOGS);
   private readonly lookup = inject(PlanLookup);

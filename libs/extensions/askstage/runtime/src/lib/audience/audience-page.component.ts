@@ -11,6 +11,7 @@
 //   this page ──Withdraw (own question)──▶ stays; the row reads "Withdrawn"
 //   this page (unknown code or no connection) ──Enter another code──▶ home page
 
+import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -144,6 +145,7 @@ const COUNTS_STALE_MS = 30_000;
   ],
 })
 export class AudiencePageComponent implements OnDestroy {
+  protected readonly appHome = inject(ASKSTAGE_APP_HOME);
   /** The show code, from the route (askstage.tv/{code}). */
   readonly code = input.required<string>();
 

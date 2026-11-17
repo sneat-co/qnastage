@@ -17,6 +17,7 @@
 // show_by_code answers plans only, so a published show is on this page only
 // in the visit that published it; reloaded, its address is the public page.
 
+import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -116,7 +117,9 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
     <ion-header>
       <ion-toolbar color="light">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
-        <ion-title><a routerLink="/" class="brand">AskStage.tv</a></ion-title>
+        <ion-title
+          ><a [routerLink]="appHome" class="brand">AskStage.tv</a></ion-title
+        >
       </ion-toolbar>
     </ion-header>
     <ion-content>
@@ -571,6 +574,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
   `,
 })
 export class PlannedShowPageComponent {
+  protected readonly appHome = inject(ASKSTAGE_APP_HOME);
   private readonly api = inject(ASKSTAGE_PLANNING_API);
   private readonly dialogs = inject(ASKSTAGE_PLANNING_DIALOGS);
   private readonly lookup = inject(PlanLookup);

@@ -1,8 +1,13 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { getStandardSneatProviders } from '@sneat/app';
 import { askstageAppEnvironmentConfig } from '../environments/environment';
 import { App } from './app';
+import { provideAskstageRouter } from './app-router';
+
+@Component({ template: '' })
+class MenuRoutePage {}
 
 describe('App', () => {
   beforeEach(() =>
@@ -33,7 +38,45 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
-    const items = [...host.querySelectorAll('ion-menu ion-item')].map((i) => i.textContent?.trim());
+    const items = [...host.querySelectorAll('ion-menu ion-item')].map((i) =>
+      i.textContent?.trim(),
+    );
     expect(items.slice(0, 2)).toEqual(['Join a show', 'Host a show']);
+  });
+
+  it('keeps the root home href when no app-home override is provided', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const brand = (fixture.nativeElement as HTMLElement).querySelector(
+      'a.brand',
+    );
+    expect(brand?.getAttribute('href')).toBe('/');
+  });
+
+  it('renders app home hrefs and marks Join active only on the configured home', async () => {
+    TestBed.configureTestingModule({ providers: provideAskstageRouter() });
+    const router = TestBed.inject(Router);
+    router.resetConfig([
+      { path: 'app', component: MenuRoutePage },
+      { path: 'host', component: MenuRoutePage },
+    ]);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const brand = host.querySelector('a.brand') as HTMLAnchorElement;
+    const join = host.querySelector('ion-menu ion-item') as HTMLElement;
+    expect(brand.getAttribute('href')).toBe('/app');
+    expect(new URL(brand.href).pathname).toBe('/app');
+    expect(join.getAttribute('href')).toBe('/app');
+
+    await router.navigateByUrl('/app');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(join.classList.contains('active')).toBe(true);
+
+    await router.navigateByUrl('/host');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(join.classList.contains('active')).toBe(false);
   });
 });
