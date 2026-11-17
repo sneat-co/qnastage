@@ -43,10 +43,9 @@ const priceTable = (loc, t) => {
     const choose = `<a class="price-choice" href="/checkout?tier=${tier}&amp;plan=single" aria-label="${choosePlan} · ${label}">${choosePlan}</a>`;
     return `<tr><th scope="row">${label.replace('–', '–<wbr>')}${choose}</th><td>${single}</td><td>${weekly}</td><td class="price-recommended">${monthly}</td></tr>`;
   }).join('');
-  return `<table class="price-comparison">
-<caption>${t('Price per show')}</caption>
+  return `<table class="price-comparison" aria-labelledby="prices-per-show">
 <thead><tr>
-<th scope="col">${t('Subscribers or followers')}</th>
+<th scope="col" class="price-plan-heading">${t('Subscribers or followers')}<small id="prices-per-show">${t('Prices per show')}</small></th>
 <th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('Single show')}</span><small>${t('One-time payment')}</small></th>
 <th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('Weekly show')}</span><small>${t('Billed every 4 weeks')}</small></th>
 <th scope="col" class="price-plan-heading price-recommended"><span class="price-recommendation">${t('Recommended')}</span><span class="price-plan-name">${t('Monthly show')}</span><small>${t('Billed yearly')}</small></th>
@@ -54,7 +53,7 @@ const priceTable = (loc, t) => {
 <tbody>${rows}</tbody></table>`;
 };
 // strings the build itself writes into locale pages
-const BUILD_KEYS = ['Up to', 'Price per show', 'Subscribers or followers', 'Single show', 'One-time payment', 'Weekly show', 'Billed every 4 weeks', 'Monthly show', 'Billed yearly', 'Recommended', 'Choose plan', 'Language', 'The legal text is available in English only for now.'];
+const BUILD_KEYS = ['Up to', 'Prices per show', 'Subscribers or followers', 'Single show', 'One-time payment', 'Weekly show', 'Billed every 4 weeks', 'Monthly show', 'Billed yearly', 'Recommended', 'Choose plan', 'Language', 'The legal text is available in English only for now.'];
 // Legal pages are never machine-translated: in every locale their <main> stays the
 // English text (lang="en"), under a one-line note in the locale's language. Drafted
 // translations wait, unpublished, in i18n-drafts/ until the owner approves a language.

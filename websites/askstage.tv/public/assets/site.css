@@ -104,7 +104,6 @@ p{color:var(--muted)}
 .pricing-copy>p{font-size:14px;max-width:290px}
 .pricing-note{font-size:12px!important;margin-top:25px;line-height:1.8;max-width:290px!important}
 .price-comparison{width:100%;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}
-.price-comparison caption{text-align:left;padding-bottom:10px;font:600 13px var(--sans)}
 .price-comparison th,.price-comparison td{text-align:right;padding:14px 5px;border-bottom:1px solid var(--line)}
 .price-comparison th:first-child{width:32%;text-align:left;padding-left:0}
 .price-comparison th:last-child,.price-comparison td:last-child{padding-right:0}
