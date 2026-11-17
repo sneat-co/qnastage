@@ -267,7 +267,7 @@ func TestCallInPromptRejectsUnsafeCommands(t *testing.T) {
 }
 func TestCallInPromptPrivateReads(t *testing.T) {
 	for _, host := range []bool{false, true} {
-		for _, mode := range []string{"valid", "empty", "other-caller", "signed-out", "unconfigured", "unknown-code", "ended", "stage-error", "bad-id", "bad-owner", "missing-question", "bad-mirror", "withdrawn", "presenting-mismatch"} {
+		for _, mode := range []string{"valid", "empty", "other-caller", "signed-out", "unconfigured", "unknown-code", "ended", "stage-error", "bad-id", "bad-owner", "missing-question", "bad-mirror", "withdrawn", "presenting-mismatch", "outcome"} {
 			t.Run(fmt.Sprintf("%v/%s", host, mode), func(t *testing.T) {
 				e, c, port, r := callerPromptEnv(t)
 				if _, err := e.f.PromptCallInByCode(t.Context(), hostUser, r); err != nil {
@@ -309,6 +309,11 @@ func TestCallInPromptPrivateReads(t *testing.T) {
 					e.setRecord(dal4askstage.NewPersonKey(testShow, viewer1.UserID), p)
 				case "withdrawn":
 					c.state.Yes = false
+				case "outcome":
+					q := e.question(r.QuestionID)
+					outcome := "removed"
+					q.CallIn.Outcome = &outcome
+					e.setRecord(questionKey(r.QuestionID), q)
 				case "presenting-mismatch":
 					q := e.question(r.QuestionID)
 					q.Status = dbo4askstage.QuestionPresenting
@@ -322,7 +327,11 @@ func TestCallInPromptPrivateReads(t *testing.T) {
 				} else {
 					got, err = e.f.MyCallInPromptByCode(t.Context(), caller, r.Code)
 				}
-				success := mode == "valid" || mode == "empty" || (mode == "other-caller" && !host)
+				retired := host && (mode == "bad-id" || mode == "bad-owner" || mode == "missing-question" || mode == "bad-mirror" || mode == "withdrawn" || mode == "presenting-mismatch" || mode == "outcome")
+				success := mode == "valid" || mode == "empty" || (mode == "other-caller" && !host) || retired
+				if retired && (got == nil || got.StageRev != port.st.Rev) {
+					t.Fatal("lost authoritative revision", got, err)
+				}
 				if (err == nil) != success {
 					t.Fatal(got, err)
 				}
@@ -403,10 +412,15 @@ func TestCallInPromptMirrorAndPresentingStorageFailures(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	for _, op := range []string{"prompt", "offers"} {
+	for _, op := range []string{"prompt", "offers", "host-read"} {
 		t.Run(op, func(t *testing.T) {
 			for n := 1; n < 20; n++ {
 				e, c, port, r := callerPromptEnv(t)
+				if op == "host-read" {
+					if _, err := e.f.PromptCallInByCode(t.Context(), hostUser, r); err != nil {
+						t.Fatal(err)
+					}
+				}
 				e.clock.tick()
 				if _, err := e.f.PresentQuestion(t.Context(), hostUser, QuestionRequest{Show: testShow, QuestionID: r.QuestionID}); err != nil {
 					t.Fatal(err)
@@ -420,6 +434,8 @@ func TestCallInPromptMirrorAndPresentingStorageFailures(t *testing.T) {
 				var err error
 				if op == "prompt" {
 					_, err = fac.PromptCallInByCode(t.Context(), hostUser, r)
+				} else if op == "host-read" {
+					_, err = fac.HostCallInPromptByCode(t.Context(), hostUser, r.Code)
 				} else {
 					_, err = fac.CallInOffersByCode(t.Context(), hostUser, r.Code, "")
 				}
