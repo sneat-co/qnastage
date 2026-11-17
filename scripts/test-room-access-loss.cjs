@@ -151,6 +151,8 @@ async function seedAuth(page) {
 }
 
 async function run() {
+  const { default: appWorker } =
+    await import('../deploy/askstage-app/worker.mjs');
   const [host, denied, live, list, stats, index] = await Promise.all([
     contract('host_board_host'),
     contract('error_forbidden'),
@@ -170,29 +172,54 @@ async function run() {
   );
   assert.equal(outputs.length, 1, 'expected exactly one lazy Daily SDK bundle');
   const sdkFile = path.basename(outputs[0][0]);
+  assert.match(
+    index.toString(),
+    /<base href="\/app\/">/,
+    'build must use the production /app/ base',
+  );
+  const assets = {
+    async fetch(request) {
+      const pathname = decodeURIComponent(new URL(request.url).pathname);
+      const file = path.resolve(browserRoot, '.' + pathname);
+      if (!file.startsWith(browserRoot + path.sep))
+        return new Response(null, { status: 404 });
+      try {
+        const content =
+          path.basename(file) === sdkFile ? dailyFixture : await readFile(file);
+        return new Response(content, {
+          headers: {
+            'Content-Type':
+              mime.get(path.extname(file)) || 'application/octet-stream',
+          },
+        });
+      } catch (error) {
+        if (error.code === 'ENOENT' || error.code === 'EISDIR')
+          return new Response(null, { status: 404 });
+        throw error;
+      }
+    },
+  };
   const server = createServer(async (request, response) => {
     try {
-      const pathname = decodeURIComponent(
-        new URL(request.url, 'http://127.0.0.1').pathname,
+      const url = new URL(
+        request.url,
+        'http://127.0.0.1:' + server.address().port,
       );
-      const file = path.extname(pathname)
-        ? path.resolve(browserRoot, '.' + pathname)
-        : path.join(browserRoot, 'index.html');
-      if (pathname === '/fixture-auth') {
+      if (url.pathname === '/fixture-auth') {
         response
           .writeHead(200, { 'Content-Type': 'text/html' })
           .end('<!doctype html>');
-      } else if (file.startsWith(browserRoot + path.sep)) {
-        const content =
-          path.basename(file) === sdkFile ? dailyFixture : await readFile(file);
-        response
-          .writeHead(200, {
-            'Content-Type':
-              mime.get(path.extname(file)) || 'application/octet-stream',
-          })
-          .end(content);
       } else {
-        response.writeHead(404).end();
+        const result = await appWorker.fetch(
+          new Request(url, {
+            method: request.method,
+            headers: request.headers,
+          }),
+          { ASSETS: assets },
+        );
+        response
+          .writeHead(result.status, Object.fromEntries(result.headers))
+          .end(Buffer.from(await result.arrayBuffer()));
       }
     } catch {
       response.writeHead(404).end();
@@ -206,6 +233,23 @@ async function run() {
       server.listen(0, '127.0.0.1', resolve);
     });
     const origin = 'http://127.0.0.1:' + server.address().port;
+    const redirect = await fetch(origin + '/app?return=%2Fmy', {
+      redirect: 'manual',
+    });
+    assert.equal(redirect.status, 308);
+    assert.equal(
+      redirect.headers.get('location'),
+      origin + '/app/?return=%2Fmy',
+    );
+    const missing = await fetch(origin + '/app/missing-lazy-chunk.js', {
+      headers: { Accept: 'text/html' },
+    });
+    assert.equal(missing.status, 404);
+    const deep = await fetch(origin + '/app/host/' + code, {
+      headers: { Accept: 'text/html' },
+    });
+    assert.equal(deep.status, 200);
+    assert.deepEqual(Buffer.from(await deep.arrayBuffer()), index);
     browser = await chromium.launch({
       args: [
         '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
@@ -304,7 +348,12 @@ async function run() {
     };
     await page.goto(origin + '/fixture-auth');
     await seedAuth(page);
-    await Promise.all([observeBoard(200), page.goto(origin + '/host/' + code)]);
+    await Promise.all([
+      observeBoard(200),
+      page.goto(origin + '/app/host/' + code),
+    ]);
+    await Promise.all([observeBoard(200), page.reload()]);
+    assert.equal(new URL(page.url()).pathname, '/app/host/' + code);
 
     const open = page.getByText('Open video room', { exact: true });
     const room = page.locator('sneat-meeting-room');
@@ -378,12 +427,16 @@ async function run() {
       JSON.stringify(
         {
           chromium: browser.version(),
+          servedPrefix: '/app/',
           indexSHA256: sha256(index),
           statsSHA256: sha256(stats),
           sdkFile,
           blockedOrigins: [...blocked].sort(),
           entries: entries.length,
           checks: [
+            '/app redirect retains query and loopback port',
+            'missing lazy asset returns 404',
+            'deep navigation serves unchanged index and reloads',
             '503 retained active room and track',
             '403 removed room and destroyed track',
             'restored access did not reopen or readmit',

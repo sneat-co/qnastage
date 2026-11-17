@@ -1,0 +1,74 @@
+// ASSETS must use html_handling="none", not_found_handling="none", and
+// run_worker_first=true. The deployment/routing activation is a separate gate.
+// Mirrors main.ts appRoutes + @sneat/auth-ui 0.27.51 authRoutes/ssoRoutes.
+// Keep static names case-sensitive, matching Angular; only show codes fold case.
+const pages = new Set([
+  '/',
+  '/signed-out',
+  '/my',
+  '/shows',
+  '/shows/new',
+  '/host',
+  '/login',
+  '/sign-in-from-email-link',
+  '/sso',
+  '/sso/callback',
+  '/sso/setup',
+]);
+const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
+const showRoute = new RegExp(`^/(?:${code}(?:/edit)?|host/${code})$`);
+const ssoRoute = /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (path !== '/app' && !path.startsWith('/app/')) {
+      return new Response(null, { status: 404 });
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response(null, {
+        status: 405,
+        headers: { Allow: 'GET, HEAD' },
+      });
+    }
+    if (path === '/app') {
+      url.pathname = '/app/';
+      return Response.redirect(url, 308);
+    }
+    // Encoded separators/dots must not become a different route in ASSETS.
+    // Auth pages such as /app/login remain ordinary Angular navigation; API
+    // and Firebase handler namespaces are never application fallbacks.
+    const relative = path.slice('/app'.length);
+    let decoded;
+    try {
+      decoded = decodeURIComponent(relative);
+    } catch {
+      return new Response(null, { status: 404 });
+    }
+    if (
+      /%(?:2f|5c|2e|00)/i.test(relative) ||
+      /[\\\x00]/.test(relative) ||
+      /^\/(?:__|v0|api)(?:\/|$)/.test(decoded)
+    ) {
+      return new Response(null, { status: 404 });
+    }
+    url.pathname = relative === '/' ? '/index.html' : relative;
+    let response = await env.ASSETS.fetch(new Request(url, request));
+    const navigation = request.headers
+      .get('Accept')
+      ?.split(',')
+      .some(
+        (part) =>
+          /^text\/html(?:\s*;|\s*$)/i.test(part.trim()) &&
+          !/;\s*q=0(?:\.0*)?(?:\s*;|\s*$)/i.test(part),
+      );
+    const registered =
+      pages.has(decoded) || showRoute.test(decoded) || ssoRoute.test(decoded);
+    if (response.status === 404 && navigation && registered) {
+      url.pathname = '/index.html';
+      response = await env.ASSETS.fetch(new Request(url, request));
+    }
+    return request.method === 'HEAD' ? new Response(null, response) : response;
+  },
+};
