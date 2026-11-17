@@ -1,0 +1,338 @@
+// Copyright (c) 2026 Sneat Co.
+package facade4askstage
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"slices"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-go-core/slugs"
+)
+
+// BroadcastConsentSnapshot is detached owning evidence, never client input or
+// stored product state. Log copies the complete existing bounded consent log;
+// it is not a monotonic generation or proof against arbitrary historical ABA.
+type BroadcastConsentSnapshot struct {
+	Present bool
+	Answer  string
+	At      time.Time
+	Wording string
+	Log     []BroadcastConsentLogEntry
+}
+
+// BroadcastConsentLogEntry is a value-only copy of one owning consent log leaf.
+type BroadcastConsentLogEntry struct {
+	Purpose string
+	Answer  string
+	At      time.Time
+	Wording string
+}
+
+func validBroadcastConsent(answer string, at time.Time, wording string) bool {
+	return (answer == "yes" || answer == "withdrawn") && !at.IsZero() && at.Year() >= 1 && at.Year() <= 9999 && callInID.MatchString(wording)
+}
+
+func (v BroadcastConsentSnapshot) valid() bool {
+	if len(v.Log) > 10 {
+		return false
+	}
+	for _, entry := range v.Log {
+		if entry.Purpose != "broadcast" || !validBroadcastConsent(entry.Answer, entry.At, entry.Wording) {
+			return false
+		}
+	}
+	if !v.Present {
+		return v.Answer == "" && v.At.IsZero() && v.Wording == ""
+	}
+	return validBroadcastConsent(v.Answer, v.At, v.Wording)
+}
+
+// Compare timestamp instants, ignoring process-local monotonic/location data
+// that cannot survive storage. Keep every bounded log leaf and its order.
+func (v BroadcastConsentSnapshot) equal(other BroadcastConsentSnapshot) bool {
+	if v.Present != other.Present || v.Answer != other.Answer || !v.At.Round(0).Equal(other.At.Round(0)) || v.Wording != other.Wording || len(v.Log) != len(other.Log) {
+		return false
+	}
+	for i, entry := range v.Log {
+		o := other.Log[i]
+		if entry.Purpose != o.Purpose || entry.Answer != o.Answer || !entry.At.Round(0).Equal(o.At.Round(0)) || entry.Wording != o.Wording {
+			return false
+		}
+	}
+	return true
+}
+
+type BroadcastWithdrawalWrite struct {
+	Saved BroadcastConsentSnapshot
+	Apply func(context.Context) error
+}
+
+// BroadcastConsentWithdrawal owns consent reads/preparation through the supplied
+// transaction. Apply is write-only and cannot be moved to a different tx.
+type BroadcastConsentWithdrawal interface {
+	PrepareSelfWithdrawal(context.Context, dal.ReadwriteTransaction, dal4askstage.ShowRef, string) (BroadcastWithdrawalWrite, error)
+	ReadOwnConsent(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (BroadcastConsentSnapshot, error)
+}
+type BroadcastWithdrawalCleanup struct {
+	Scope string `json:"scope"`
+	State string `json:"state"`
+}
+type BroadcastWithdrawalAnswer struct {
+	Consent string                     `json:"consent"`
+	Cleanup BroadcastWithdrawalCleanup `json:"cleanup"`
+}
+type broadcastWithdrawalUnavailable struct{ cause error }
+
+func (broadcastWithdrawalUnavailable) Error() string { return "broadcast withdrawal unavailable" }
+
+// WithdrawBroadcastConsentByCode saves self-consent independently of stage,
+// roles and provider operations. A cleanup failure cannot roll back this save.
+// It takes no video/provider operation lock and imposes no privacy-action quota.
+func (f *Facade) WithdrawBroadcastConsentByCode(ctx context.Context, caller Caller, code string) (*BroadcastWithdrawalAnswer, error) {
+	if caller.UserID == "" {
+		return nil, ErrUnauthenticated
+	}
+	if !validCode(code) || !callInID.MatchString(caller.UserID) {
+		return nil, ErrBadRequest
+	}
+	if f.broadcastWithdrawal == nil {
+		return nil, broadcastWithdrawalUnavailable{ErrCallInUnavailable}
+	}
+	var show dal4askstage.ShowRef
+	var saved BroadcastConsentSnapshot
+	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		show, saved = dal4askstage.ShowRef{}, BroadcastConsentSnapshot{}
+		var err error
+		show, err = resolveBroadcastShow(ctx, tx, code)
+		if err != nil {
+			return err
+		}
+		plan, err := f.broadcastWithdrawal.PrepareSelfWithdrawal(ctx, tx, show, caller.UserID)
+		if err != nil {
+			return broadcastWithdrawalUnavailable{err}
+		}
+		if !plan.Saved.valid() || (plan.Saved.Present && plan.Saved.Answer != "withdrawn") || plan.Apply == nil {
+			return broadcastWithdrawalUnavailable{ErrInvalidState}
+		}
+		if err = plan.Apply(ctx); err != nil {
+			return broadcastWithdrawalUnavailable{err}
+		}
+		saved = plan.Saved
+		saved.Log = slices.Clone(plan.Saved.Log)
+		return nil
+	})
+	if err != nil {
+		var refusal staffGrantRefusal
+		if errors.As(err, &refusal) {
+			return nil, refusal.cause
+		}
+		return nil, broadcastWithdrawalUnavailable{err}
+	}
+	answer := &BroadcastWithdrawalAnswer{Consent: "absent", Cleanup: BroadcastWithdrawalCleanup{Scope: "current_call_in", State: "not_needed"}}
+	f.notifyVideoInvalidated(ctx, show)
+	if saved.Present {
+		answer.Consent = "withdrawn"
+	}
+	answer.Cleanup.State = f.cleanupWithdrawnTurn(ctx, show, caller, code, saved)
+	return answer, nil
+}
+
+// Observers are best-effort hints only. Assembly must make them nonblocking;
+// a panic cannot undo a committed privacy change or turn it into HTTP failure.
+func (f *Facade) notifyVideoInvalidated(ctx context.Context, show dal4askstage.ShowRef) {
+	if f.videoInvalidated == nil {
+		return
+	}
+	defer func() { _ = recover() }()
+	f.videoInvalidated(ctx, show)
+}
+
+func (f *Facade) cleanupWithdrawnTurn(ctx context.Context, show dal4askstage.ShowRef, caller Caller, code string, saved BroadcastConsentSnapshot) string {
+	if f.callInTurns == nil || f.callInEntitlements == nil {
+		return "pending"
+	}
+	state := "pending"
+	var target *CallInTurnStage
+	var targetQuestion string
+	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		state = "pending"
+		current, err := f.broadcastWithdrawal.ReadOwnConsent(ctx, tx, show, caller.UserID)
+		if err != nil {
+			return err
+		}
+		if !current.valid() {
+			return ErrInvalidState
+		}
+		if !current.equal(saved) {
+			state = "superseded"
+			return nil
+		}
+		stage, err := f.callInTurns.Read(ctx, tx, show)
+		if err != nil {
+			return err
+		}
+		if target != nil && !reflect.DeepEqual(*target, stage) {
+			state = "superseded"
+			return nil
+		}
+		if target == nil {
+			captured := cloneCallInTurnStage(stage)
+			target = &captured
+		}
+		if stage.Turn == nil || stage.Turn.UserID != caller.UserID {
+			state = "not_needed"
+			if stage.Prompt != nil && stage.Prompt.UserID == caller.UserID {
+				plan, err := f.prepareWithdrawnPrompt(ctx, tx, show, caller, code, saved, *target)
+				if err != nil {
+					return err
+				}
+				if err = plan.Apply(ctx); err != nil {
+					return err
+				}
+				state = "complete"
+				if plan.CleanupPending {
+					state = "pending"
+				}
+			}
+			return nil
+		}
+		req := CallInPromptRequest{Code: code, PromptID: stage.Turn.PromptID, Rev: stage.Rev}
+		p, _, _, err := getPerson(ctx, tx, show, caller.UserID, time.Time{})
+		if err != nil {
+			return err
+		}
+		if p.CallIn == nil {
+			return ErrInvalidState
+		}
+		req.QuestionID = p.CallIn.QuestionID
+		if targetQuestion != "" && targetQuestion != req.QuestionID {
+			state = "superseded"
+			return nil
+		}
+		targetQuestion = req.QuestionID
+		proof := func(ctx context.Context, actual dal.ReadwriteTransaction, ref dal4askstage.ShowRef, uid string) error {
+			if actual != tx || ref != show || uid != caller.UserID {
+				return ErrForbidden
+			}
+			consent, err := f.broadcastWithdrawal.ReadOwnConsent(ctx, actual, show, uid)
+			if err != nil {
+				return err
+			}
+			if !consent.valid() || !consent.equal(saved) {
+				return ErrStale
+			}
+			st, _, err := f.endSnapshot(ctx, actual, show, caller, req, false, nil)
+			if err != nil {
+				return err
+			}
+			if !reflect.DeepEqual(st, *target) {
+				return ErrStale
+			}
+			return nil
+		}
+		// Explicitly prove before preparation; the Calendar port repeats this proof
+		// in its supplied transaction before exposing removal identity outcomes.
+		if err = proof(ctx, tx, show, caller.UserID); err != nil {
+			return err
+		}
+		plan, err := f.prepareCallInEndWrites(ctx, tx, show, stage, caller.UserID, caller.UserID, proof)
+		if err != nil {
+			return err
+		}
+		if err = plan.Apply(ctx); err != nil {
+			return err
+		}
+		state = "complete"
+		if plan.CleanupPending {
+			state = "pending"
+		}
+		return nil
+	})
+	if err != nil {
+		return "pending"
+	}
+	if state == "complete" || state == "pending" {
+		f.notifyVideoInvalidated(ctx, show)
+	}
+	return state
+}
+
+func resolveBroadcastShow(ctx context.Context, tx dal.ReadSession, code string) (dal4askstage.ShowRef, error) {
+	info, err := slugs.Resolve(ctx, staffSlugGetter{tx}, showSlugNamespace(), code)
+	if slugs.IsSlugNotFound(err) {
+		return dal4askstage.ShowRef{}, staffGrantRefusal{ErrShowNotFound}
+	}
+	if err != nil {
+		return dal4askstage.ShowRef{}, broadcastWithdrawalUnavailable{err}
+	}
+	if info.Tombstoned {
+		return dal4askstage.ShowRef{}, staffGrantRefusal{ErrShowNotFound}
+	}
+	space, id, ok := cutTarget(info.TargetID)
+	if !ok || info.TargetKind != const4askstage.ShowSlugKind {
+		return dal4askstage.ShowRef{}, broadcastWithdrawalUnavailable{errMalformedTarget}
+	}
+	show := dal4askstage.ShowRef{SpaceID: space, ShowID: id}
+	s := new(dbo4askstage.ShowDbo)
+	rec := record.NewRecordWithData(dal4askstage.NewShowKey(show), s)
+	if err = tx.GetMulti(ctx, []record.Record{rec}); err != nil {
+		return dal4askstage.ShowRef{}, broadcastWithdrawalUnavailable{err}
+	}
+	if !rec.Exists() || s.Code != code {
+		return dal4askstage.ShowRef{}, staffGrantRefusal{ErrShowNotFound}
+	}
+	return show, nil
+}
+
+type MyBroadcastConsentAnswer struct {
+	Consent string `json:"consent"`
+}
+
+// MyBroadcastConsentByCode is a private owning read with no affirmative-wording,
+// membership or live-show gate and no consent/history mutations.
+func (f *Facade) MyBroadcastConsentByCode(ctx context.Context, caller Caller, code string) (*MyBroadcastConsentAnswer, error) {
+	if caller.UserID == "" {
+		return nil, ErrUnauthenticated
+	}
+	if !validCode(code) || !callInID.MatchString(caller.UserID) {
+		return nil, ErrBadRequest
+	}
+	if f.broadcastWithdrawal == nil {
+		return nil, broadcastWithdrawalUnavailable{ErrCallInUnavailable}
+	}
+	var answer *MyBroadcastConsentAnswer
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		answer = nil
+		show, err := resolveBroadcastShow(ctx, tx, code)
+		if err != nil {
+			return err
+		}
+		v, err := f.broadcastWithdrawal.ReadOwnConsent(ctx, tx, show, caller.UserID)
+		if err != nil {
+			return broadcastWithdrawalUnavailable{err}
+		}
+		if !v.valid() {
+			return broadcastWithdrawalUnavailable{ErrInvalidState}
+		}
+		answer = &MyBroadcastConsentAnswer{Consent: "absent"}
+		if v.Present {
+			answer.Consent = v.Answer
+		}
+		return nil
+	})
+	if err != nil {
+		var refusal staffGrantRefusal
+		if errors.As(err, &refusal) {
+			return nil, refusal.cause
+		}
+		return nil, broadcastWithdrawalUnavailable{err}
+	}
+	return answer, nil
+}

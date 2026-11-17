@@ -219,6 +219,7 @@ func (f *Facade) AcceptCallInByCode(ctx context.Context, caller Caller, r CallIn
 			return nil, err
 		}
 		if reconcile == nil {
+			f.notifyVideoInvalidated(ctx, show)
 			return answer, nil
 		}
 		if attempt != 0 {

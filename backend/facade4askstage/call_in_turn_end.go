@@ -166,5 +166,6 @@ func (f *Facade) endCallIn(ctx context.Context, show dal4askstage.ShowRef, calle
 	if err != nil {
 		return nil, err
 	}
+	f.notifyVideoInvalidated(ctx, show)
 	return answer, nil
 }

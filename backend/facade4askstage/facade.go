@@ -125,6 +125,10 @@ type Happenings interface {
 
 // Options configures a Facade. Zero values take the production defaults.
 type Options struct {
+	BroadcastConsentWithdrawal BroadcastConsentWithdrawal
+	BroadcastInvitationRemoval BroadcastInvitationRemoval
+	// VideoInvalidated is a nonblocking best-effort hint after privacy/stage commits.
+	VideoInvalidated func(context.Context, dal4askstage.ShowRef)
 	StaffGrants      StaffGrants
 	RoomStaffAccess  RoomStaffAccessReader
 	RoomMemberAccess RoomMemberAccessReader
@@ -179,21 +183,24 @@ type Options struct {
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
 type Facade struct {
-	videoOps           videoOperations
-	staffGrants        StaffGrants
-	roomStaffAccess    RoomStaffAccessReader
-	roomMemberAccess   RoomMemberAccessReader
-	callInWording      string
-	callInConsents     CallInConsents
-	callInPrompts      CallInPrompts
-	callInTurns        CallInTurns
-	callInEntitlements CallInEntitlements
-	db                 dal.TransactionCoordinator
-	now                func() time.Time
-	random             io.Reader
-	roles              ParticipantRoles
-	happenings         Happenings
-	spaceRoles         SpaceRoles
+	broadcastWithdrawal        BroadcastConsentWithdrawal
+	broadcastInvitationRemoval BroadcastInvitationRemoval
+	videoInvalidated           func(context.Context, dal4askstage.ShowRef)
+	videoOps                   videoOperations
+	staffGrants                StaffGrants
+	roomStaffAccess            RoomStaffAccessReader
+	roomMemberAccess           RoomMemberAccessReader
+	callInWording              string
+	callInConsents             CallInConsents
+	callInPrompts              CallInPrompts
+	callInTurns                CallInTurns
+	callInEntitlements         CallInEntitlements
+	db                         dal.TransactionCoordinator
+	now                        func() time.Time
+	random                     io.Reader
+	roles                      ParticipantRoles
+	happenings                 Happenings
+	spaceRoles                 SpaceRoles
 	// showEntries is Options.ShowEntries.
 	showEntries ShowEntryPort
 	limiter     *actionLimiter
@@ -227,7 +234,7 @@ func NewFacade(db dal.DB, o Options) *Facade {
 }
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
-	f := &Facade{roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+	f := &Facade{broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
 		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, videoFailed: o.VideoFailed,

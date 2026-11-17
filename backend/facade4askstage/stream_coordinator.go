@@ -51,8 +51,10 @@ const (
 )
 
 type StreamObligation struct {
-	Show  dal4askstage.ShowRef
-	State StreamCoordinatorState
+	Show       dal4askstage.ShowRef
+	State      StreamCoordinatorState
+	RetryAfter time.Time
+	Diagnostic string
 }
 
 // StreamShutdown is a detached snapshot, not a provider/fleet absence proof.
@@ -70,8 +72,10 @@ type StreamCoordinator struct {
 	limits          StreamCoordinatorLimits
 	op              chan struct{}
 	mu              sync.Mutex
-	entries         map[dal4askstage.ShowRef]StreamCoordinatorState
+	entries         map[dal4askstage.ShowRef]*streamEntry
 	closing, closed bool
+	worker          *StreamWorker
+	used            bool
 }
 
 func NewStreamCoordinator(driver StreamDriver, limits StreamCoordinatorLimits) (*StreamCoordinator, error) {
@@ -81,7 +85,7 @@ func NewStreamCoordinator(driver StreamDriver, limits StreamCoordinatorLimits) (
 	if err := limits.Validate(); err != nil {
 		return nil, err
 	}
-	x := &StreamCoordinator{driver: driver, limits: limits, op: make(chan struct{}, 1), entries: map[dal4askstage.ShowRef]StreamCoordinatorState{}}
+	x := &StreamCoordinator{driver: driver, limits: limits, op: make(chan struct{}, 1), entries: map[dal4askstage.ShowRef]*streamEntry{}}
 	x.op <- struct{}{}
 	return x, nil
 }
@@ -94,7 +98,7 @@ func (x *StreamCoordinator) acquire(ctx context.Context) (func(), error) {
 		return nil, ctx.Err()
 	case <-x.op:
 	}
-	release := func() { x.op <- struct{}{} }
+	release := func() { x.op <- struct{}{}; x.wakeWorker() }
 	if err := ctx.Err(); err != nil {
 		release()
 		return nil, err
@@ -104,9 +108,13 @@ func (x *StreamCoordinator) acquire(ctx context.Context) (func(), error) {
 func (x *StreamCoordinator) state(show dal4askstage.ShowRef) (StreamCoordinatorState, bool) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	return x.entries[show], x.closing
+	entry := x.entries[show]
+	if entry == nil {
+		return "", x.closing
+	}
+	return entry.state, x.closing
 }
-func (x *StreamCoordinator) reserve(show dal4askstage.ShowRef, state StreamCoordinatorState) error {
+func (x *StreamCoordinator) reserve(show dal4askstage.ShowRef, state StreamCoordinatorState, starting bool) error {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if x.closed {
@@ -115,7 +123,15 @@ func (x *StreamCoordinator) reserve(show dal4askstage.ShowRef, state StreamCoord
 	if _, ok := x.entries[show]; !ok && len(x.entries) >= x.limits.MaxTrackedLocations {
 		return ErrStreamCoordinatorCapacity
 	}
-	x.entries[show] = state
+	entry := x.entries[show]
+	if entry == nil {
+		entry = &streamEntry{}
+		x.entries[show] = entry
+	}
+	entry.state = state
+	entry.starting = starting
+	entry.markDirty()
+	x.used = true
 	return nil
 }
 func (x *StreamCoordinator) forget(show dal4askstage.ShowRef) {
@@ -151,7 +167,7 @@ func (x *StreamCoordinator) stopLocked(ctx context.Context, show dal4askstage.Sh
 		return errors.Join(ErrStreamRecoveryRequired, err)
 	}
 	if err != nil {
-		_ = x.reserve(show, StreamCleanupRequired)
+		_ = x.reserve(show, StreamCleanupRequired, false)
 		return errors.Join(ErrStreamCleanupRequired, err)
 	}
 	x.forget(show)
@@ -173,6 +189,9 @@ func (x *StreamCoordinator) StartStream(ctx context.Context, show dal4askstage.S
 	if closing {
 		return ErrStreamCoordinatorClosing
 	}
+	if !x.admitWorkerUse() {
+		return ErrStreamWorkerNotReady
+	}
 	if state == StreamRecoveryRequired {
 		return ErrStreamRecoveryRequired
 	}
@@ -187,13 +206,14 @@ func (x *StreamCoordinator) StartStream(ctx context.Context, show dal4askstage.S
 		return err
 	}
 	// Reserve before any potentially applied send; do not store s or its target.
-	if err := x.reserve(show, StreamCleanupRequired); err != nil {
+	if err := x.reserve(show, StreamCleanupRequired, true); err != nil {
 		return err
 	}
+	defer x.setStarting(show, false)
 	if err := opaqueStreamError(x.driver.StartStream(ctx, show, s)); err != nil {
 		return errors.Join(err, x.stopLocked(ctx, show))
 	}
-	_ = x.reserve(show, StreamRunning)
+	_ = x.reserve(show, StreamRunning, false)
 	return nil
 }
 func (x *StreamCoordinator) SyncStream(ctx context.Context, show dal4askstage.ShowRef, overlay string) error {
@@ -205,6 +225,10 @@ func (x *StreamCoordinator) SyncStream(ctx context.Context, show dal4askstage.Sh
 		return errors.Join(ErrVideoSyncUnresolved, err)
 	}
 	defer release()
+	return x.syncLocked(ctx, show, overlay)
+}
+
+func (x *StreamCoordinator) syncLocked(ctx context.Context, show dal4askstage.ShowRef, overlay string) error {
 	state, closing := x.state(show)
 	if state == StreamRecoveryRequired {
 		return ErrStreamRecoveryRequired
@@ -240,7 +264,7 @@ func (x *StreamCoordinator) RecoverKnownLocation(ctx context.Context, show dal4a
 		return errors.Join(ErrStreamRecoveryRequired, err)
 	}
 	defer release()
-	if err := x.reserve(show, StreamRecoveryRequired); err != nil {
+	if err := x.reserve(show, StreamRecoveryRequired, false); err != nil {
 		return err
 	}
 	if err := opaqueStreamError(x.driver.RecoverStream(ctx, show)); err != nil {
@@ -255,8 +279,8 @@ func (x *StreamCoordinator) Snapshot() StreamShutdown {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	out := StreamShutdown{Closed: x.closed, Obligations: make([]StreamObligation, 0, len(x.entries))}
-	for show, state := range x.entries {
-		out.Obligations = append(out.Obligations, StreamObligation{Show: show, State: state})
+	for show, entry := range x.entries {
+		out.Obligations = append(out.Obligations, StreamObligation{Show: show, State: entry.state, RetryAfter: entry.retryAfter, Diagnostic: entry.diagnostic})
 	}
 	sort.Slice(out.Obligations, func(i, j int) bool {
 		a, b := out.Obligations[i].Show, out.Obligations[j].Show
@@ -274,7 +298,13 @@ func (x *StreamCoordinator) Snapshot() StreamShutdown {
 func (x *StreamCoordinator) Shutdown(ctx context.Context) (StreamShutdown, error) {
 	x.mu.Lock()
 	x.closing = true
+	worker := x.worker
 	x.mu.Unlock()
+	if worker != nil {
+		if err := worker.drain(ctx); err != nil {
+			return x.Snapshot(), errors.Join(ErrVideoSyncUnresolved, err)
+		}
+	}
 	release, err := x.acquire(ctx)
 	if err != nil {
 		return x.Snapshot(), errors.Join(ErrVideoSyncUnresolved, err)

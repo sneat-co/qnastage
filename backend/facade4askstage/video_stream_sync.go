@@ -28,6 +28,13 @@ var ErrVideoSyncUnresolved = errors.New("video synchronization remains unresolve
 // as Start/End. It grants no caller authority and must not be publicly mounted.
 // Failures before dispatch attempt explicit Stop, never an update with stale data.
 func (f *Facade) SyncVideoStream(ctx context.Context, show dal4askstage.ShowRef) error {
+	return f.syncVideoStream(ctx, show, nil, nil)
+}
+
+// A worker reservation is fenced after videoOps admission and remains fenced
+// through canonical reads and provider dispatch, including fail-closed cleanup.
+// Lock order stays videoOps -> coordinator operations -> coordinator metadata.
+func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef, owner *StreamCoordinator, work *streamWork) error {
 	if err := validateShow(show); err != nil {
 		return err
 	}
@@ -36,6 +43,19 @@ func (f *Facade) SyncVideoStream(ctx context.Context, show dal4askstage.ShowRef)
 		return errors.Join(ErrVideoSyncUnresolved, err)
 	}
 	defer release()
+	if work != nil {
+		unlock, acquireErr := owner.acquire(ctx)
+		if acquireErr != nil {
+			return errors.Join(ErrVideoSyncUnresolved, acquireErr)
+		}
+		defer unlock()
+		owner.mu.Lock()
+		current := owner.entries[show] == work.entry
+		owner.mu.Unlock()
+		if !current {
+			return nil // retired work cannot touch a replacement reservation
+		}
+	}
 	var overlay string
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		if f.showEntries == nil {
@@ -71,11 +91,19 @@ func (f *Facade) SyncVideoStream(ctx context.Context, show dal4askstage.ShowRef)
 		}
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
 		defer cancel()
-		stopErr := f.streamer.StopStream(cleanup, show)
+		var stopErr error
+		if work != nil {
+			stopErr = owner.stopLocked(cleanup, show)
+		} else {
+			stopErr = f.streamer.StopStream(cleanup, show)
+		}
 		if stopErr != nil {
 			return errors.Join(ErrVideoSyncUnresolved, err, stopErr)
 		}
 		return err
+	}
+	if work != nil {
+		return owner.syncLocked(ctx, show, overlay)
 	}
 	return f.videoSynchronizer.SyncStream(ctx, show, overlay)
 }
