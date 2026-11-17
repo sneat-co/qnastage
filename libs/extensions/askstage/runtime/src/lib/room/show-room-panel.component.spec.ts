@@ -14,6 +14,10 @@ import {
   type CallInPromptSource,
 } from '../call-in/call-in-prompt-source';
 import {
+  ASKSTAGE_CALL_IN_TURN_SOURCE,
+  type CallInTurnSource,
+} from '../call-in/call-in-turn-source';
+import {
   ASKSTAGE_CALL_IN_CONSENT,
   ASKSTAGE_CALL_IN_SOURCE,
   type CallInOffersPage,
@@ -80,6 +84,12 @@ describe('private host call-in offer list', () => {
       prompt: null,
     }));
     const invite = vi.fn<CallInPromptSource['send']>();
+    const readTurn = vi.fn<CallInTurnSource['read']>(async () => ({
+      serverTime: new Date().toISOString(),
+      stageRev: 0,
+      turn: null,
+    }));
+    const changeTurn = vi.fn<CallInTurnSource['send']>();
     TestBed.configureTestingModule({
       providers: [
         {
@@ -94,9 +104,13 @@ describe('private host call-in offer list', () => {
           provide: ASKSTAGE_CALL_IN_PROMPT_SOURCE,
           useValue: { read: readPrompt, send: invite },
         },
+        {
+          provide: ASKSTAGE_CALL_IN_TURN_SOURCE,
+          useValue: { read: readTurn, send: changeTurn },
+        },
       ],
     });
-    return { offers, readPrompt, invite };
+    return { offers, readPrompt, invite, readTurn, changeTurn };
   }
 
   it('offers an explicit invitation for a server-eligible expired first invite only', async () => {
@@ -179,6 +193,66 @@ describe('private host call-in offer list', () => {
     expect(root.textContent).toContain('The caller asked for more time.');
     expect(root.textContent).not.toContain('private-invite');
     expect(invite).not.toHaveBeenCalled();
+  });
+
+  it('keeps authorized Stop and explicit role cleanup after End while retiring live Offers', async () => {
+    const { readTurn, changeTurn, readPrompt } = source();
+    const serverTime = new Date().toISOString();
+    const turn = {
+      questionID: pending.questionID,
+      promptID: 'private-active-turn',
+      endsAt: new Date(Date.now() + 60000).toISOString(),
+      expired: false,
+    };
+    readTurn.mockResolvedValueOnce({ serverTime, stageRev: 2, turn });
+    const readBoard = vi.fn().mockResolvedValue(staffAnswer());
+    const page = await mount(undefined, readBoard);
+    const root: HTMLElement = page.fixture.nativeElement;
+    expect(root.textContent).toContain('Stop call-in turn');
+    expect(root.querySelector('askstage-host-call-in-offers')).not.toBeNull();
+    readBoard.mockResolvedValueOnce({ ...staffAnswer(), state: 'ended' });
+    await page.staff.read();
+    await page.render();
+    expect(root.querySelector('askstage-host-call-in-offers')).toBeNull();
+    expect(root.textContent).toContain('Stop call-in turn');
+    expect(readPrompt).toHaveBeenCalledTimes(1);
+    expect(changeTurn).not.toHaveBeenCalled();
+    changeTurn.mockResolvedValueOnce({
+      serverTime,
+      stageRev: 3,
+      turn: null,
+      rolesCleanupPending: true,
+    });
+    page.click('Stop call-in turn');
+    await page.render();
+    expect(changeTurn).toHaveBeenCalledExactlyOnceWith(
+      'stop',
+      {
+        code: 'rc8zf4',
+        questionID: turn.questionID,
+        promptID: turn.promptID,
+        rev: 2,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(root.textContent).toContain('Role cleanup is still pending.');
+    expect(root.textContent).not.toMatch(/disconnect|private-active-turn/i);
+    readTurn.mockResolvedValueOnce({ serverTime, stageRev: 3, turn: null });
+    changeTurn.mockResolvedValueOnce({ serverTime, stageRev: 3, turn: null });
+    page.click('Retry role cleanup');
+    await page.render();
+    expect(changeTurn).toHaveBeenLastCalledWith(
+      'stop',
+      {
+        code: 'rc8zf4',
+        questionID: turn.questionID,
+        promptID: turn.promptID,
+        rev: 3,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(root.textContent).toContain('The call-in turn ended.');
+    expect(root.textContent).not.toContain('Retry role cleanup');
   });
 
   it.each([false, true])(

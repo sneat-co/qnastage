@@ -6,6 +6,7 @@ import {
   ASKSTAGE_CALL_IN_PROMPT_SOURCE,
   type CallInPrompt,
   type CallInPromptAnswer,
+  type CallInPromptBody,
   type PromptAudience,
 } from './call-in-prompt-source';
 
@@ -231,6 +232,29 @@ export class CallInPromptService implements OnDestroy {
       { questionID: prompt.questionID, promptID: prompt.promptID },
       () => true,
     );
+  }
+
+  acceptance(): CallInPromptBody | undefined {
+    const session = this.session;
+    const prompt = this.$prompt();
+    const rev = this.$stageRevision();
+    if (
+      session?.audience !== 'caller' ||
+      !this.current(session) ||
+      !prompt ||
+      this.$expired() ||
+      rev === undefined ||
+      this.$busy() ||
+      this.$retry() ||
+      (this.deadlineDifference(performance.now()) ?? -1) < 0
+    )
+      return undefined;
+    return {
+      code: session.scope.code,
+      questionID: prompt.questionID,
+      promptID: prompt.promptID,
+      rev,
+    };
   }
 
   private async run(

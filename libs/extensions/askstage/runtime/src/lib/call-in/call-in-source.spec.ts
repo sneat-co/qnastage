@@ -9,6 +9,10 @@ import {
   type CallInPromptAnswer,
 } from './call-in-prompt-source';
 import {
+  SneatCallInTurnSource,
+  type CallInTurnAnswer,
+} from './call-in-turn-source';
+import {
   type CallInOffersPage,
   type CallInStatus,
   SneatCallInSource,
@@ -223,5 +227,83 @@ describe('frozen AskStage call-in invitation HTTP', () => {
     running.abort();
     await result;
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('frozen AskStage call-in turn HTTP', () => {
+  it('matches the five private Go goldens and sends only the approved revision and invitation identity', async () => {
+    const accept = golden('accept_call_in');
+    const stop = golden('stop_call_in');
+    const leave = golden('leave_call_in');
+    const own = golden('my_call_in_turn');
+    const host = golden('call_in_turn');
+    const turn = {
+      questionID: status.questionID,
+      promptID: 'prompt-one',
+      endsAt: '2026-11-20T18:02:05.5Z',
+      expired: false,
+    };
+    const expected = [
+      { serverTime: '2026-11-20T18:00:05.5Z', stageRev: 2, turn },
+      { serverTime: '2026-11-20T18:00:06.6Z', stageRev: 3, turn: null },
+      { serverTime: '2026-11-20T18:00:08.8Z', stageRev: 3, turn: null },
+      { serverTime: '2026-11-20T18:00:06.6Z', stageRev: 2, turn },
+      { serverTime: '2026-11-20T18:00:07.7Z', stageRev: 2, turn },
+    ] satisfies CallInTurnAnswer[];
+    expect([accept, stop, leave, own, host]).toStrictEqual(expected);
+    const post = vi
+      .fn()
+      .mockReturnValueOnce(of(accept))
+      .mockReturnValueOnce(of(stop))
+      .mockReturnValueOnce(of(leave));
+    const get = vi
+      .fn()
+      .mockReturnValueOnce(of(own))
+      .mockReturnValueOnce(of(host));
+    const source = Injector.create({
+      providers: [
+        { provide: SneatApiService, useValue: { post, get } },
+        SneatCallInTurnSource,
+      ],
+    }).get(SneatCallInTurnSource);
+    const { signal } = new AbortController();
+    const body = {
+      code: 'k7f2xm',
+      questionID: turn.questionID,
+      promptID: turn.promptID,
+      rev: 1,
+    };
+    const supplied = {
+      ...body,
+      userID: 'ignored',
+      role: 'ignored',
+      endsAt: 'ignored',
+    };
+    await expect(
+      source.send('accept', supplied, signal),
+    ).resolves.toStrictEqual(expected[0]);
+    await expect(
+      source.send('stop', { ...supplied, rev: 2 }, signal),
+    ).resolves.toStrictEqual(expected[1]);
+    await expect(
+      source.send('leave', { ...supplied, rev: 2 }, signal),
+    ).resolves.toStrictEqual(expected[2]);
+    expect(post.mock.calls).toStrictEqual([
+      ['askstage/accept_call_in', body],
+      ['askstage/stop_call_in', { ...body, rev: 2 }],
+      ['askstage/leave_call_in', { ...body, rev: 2 }],
+    ]);
+    await expect(
+      source.read('caller', 'k7f2xm', signal),
+    ).resolves.toStrictEqual(expected[3]);
+    await expect(source.read('host', 'k7f2xm', signal)).resolves.toStrictEqual(
+      expected[4],
+    );
+    expect(
+      get.mock.calls.map(([route, params]) => [route, params.toString()]),
+    ).toStrictEqual([
+      ['askstage/my_call_in_turn', 'code=k7f2xm'],
+      ['askstage/host/k7f2xm/call_in_turn', ''],
+    ]);
   });
 });

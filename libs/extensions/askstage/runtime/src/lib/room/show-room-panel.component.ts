@@ -24,13 +24,13 @@ import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-label="Video room">
-      <ion-button fill="clear" (click)="closed.emit()"
-        >Back to dashboard</ion-button
-      >
-      <p>Join this show's video room. Joining does not start a broadcast.</p>
+      <ion-button fill="clear" (click)="closed.emit()">{{
+        backLabel() ?? 'Back to dashboard'
+      }}</ion-button>
+      <p>{{ description() }}</p>
       @for (session of sessions(); track session) {
         <sneat-meeting-room
-          [labels]="labels"
+          [labels]="labels()"
           [requestEntry]="session.enter"
           [entryTimeoutMs]="65000"
           (back)="closed.emit()"
@@ -42,8 +42,17 @@ import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
 export class ShowRoomPanelComponent {
   readonly requestEntry =
     input.required<(signal: AbortSignal) => Promise<IMeetingRoomEntry>>();
+  readonly backLabel = input<string>();
+  readonly description = input(
+    "Join this show's video room. Joining does not start a broadcast.",
+  );
   readonly closed = output<void>();
-  protected readonly labels = MEETING_ROOM_LABELS_EN;
+  protected readonly labels = computed(() => {
+    const label = this.backLabel();
+    return label
+      ? { ...MEETING_ROOM_LABELS_EN, backToSession: label }
+      : MEETING_ROOM_LABELS_EN;
+  });
   // A different identity/show callback remounts the room. It cannot inherit an old credential,
   // admission request, countdown, device preview or connected adapter.
   protected readonly sessions = computed(() => [

@@ -5,6 +5,7 @@
 // "Your questions" included, once the page was given the hide's removedAt.
 
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, map, of } from 'rxjs';
@@ -22,6 +23,15 @@ import {
   ASKSTAGE_CALL_IN_PROMPT_SOURCE,
   type CallInPromptSource,
 } from '../call-in/call-in-prompt-source';
+import {
+  ASKSTAGE_CALL_IN_TURN_SOURCE,
+  type CallInTurnAnswer,
+  type CallInTurnSource,
+} from '../call-in/call-in-turn-source';
+import { SneatRoomAdmissionSource } from '../room/room-admission-source';
+import { ShowRoomPanelComponent } from '../room/show-room-panel.component';
+import { MEETING_MEDIA_ADAPTER_FACTORY } from '@sneat/ext-meeting';
+import { FakeMeetingMediaAdapter } from '@sneat/ext-meeting/testing';
 import {
   ASKSTAGE_CALL_IN_CONSENT,
   ASKSTAGE_CALL_IN_SOURCE,
@@ -283,6 +293,13 @@ describe('private audience call-in Offer', () => {
       prompt: null,
     }));
     const extend = vi.fn<CallInPromptSource['send']>();
+    const readTurn = vi.fn<CallInTurnSource['read']>(async () => ({
+      serverTime: new Date().toISOString(),
+      stageRev: 0,
+      turn: null,
+    }));
+    const changeTurn = vi.fn<CallInTurnSource['send']>();
+    const enter = vi.fn<SneatRoomAdmissionSource['enter']>();
     TestBed.configureTestingModule({
       providers: [
         { provide: ASKSTAGE_CALL_IN_SOURCE, useValue: { own, offer } },
@@ -290,6 +307,11 @@ describe('private audience call-in Offer', () => {
           provide: ASKSTAGE_CALL_IN_PROMPT_SOURCE,
           useValue: { read: readPrompt, send: extend },
         },
+        {
+          provide: ASKSTAGE_CALL_IN_TURN_SOURCE,
+          useValue: { read: readTurn, send: changeTurn },
+        },
+        { provide: SneatRoomAdmissionSource, useValue: { enter } },
         ...(approved
           ? [
               {
@@ -300,8 +322,27 @@ describe('private audience call-in Offer', () => {
           : []),
       ],
     });
+    TestBed.overrideComponent(ShowRoomPanelComponent, {
+      set: {
+        providers: [
+          {
+            provide: MEETING_MEDIA_ADAPTER_FACTORY,
+            useValue: () => new FakeMeetingMediaAdapter(),
+          },
+        ],
+      },
+    });
     server.mineStatus = 'approved';
-    return { own, offer, save, readPrompt, extend };
+    return {
+      own,
+      offer,
+      save,
+      readPrompt,
+      extend,
+      readTurn,
+      changeTurn,
+      enter,
+    };
   }
 
   function click(root: HTMLElement, label: string) {
@@ -320,7 +361,168 @@ describe('private audience call-in Offer', () => {
     expect(source.offer).not.toHaveBeenCalled();
     expect(source.readPrompt).not.toHaveBeenCalled();
     expect(source.extend).not.toHaveBeenCalled();
+    expect(source.readTurn).not.toHaveBeenCalled();
+    expect(source.changeTurn).not.toHaveBeenCalled();
+    expect(source.enter).not.toHaveBeenCalled();
   });
+
+  it('accepts a current invitation, enters through explicit Open and Join, and leaves the turn', async () => {
+    const source = callIn();
+    source.save({ ...sample, state: 'prompted', eligible: false });
+    const prompt = {
+      questionID: 'mine',
+      promptID: 'private-turn-invite',
+      expiresAt: new Date(Date.now() + 30000).toISOString(),
+      extended: false,
+      expired: false,
+    };
+    const serverTime = new Date().toISOString();
+    const accepted: CallInTurnAnswer = {
+      serverTime,
+      stageRev: 5,
+      turn: {
+        questionID: 'mine',
+        promptID: prompt.promptID,
+        endsAt: new Date(Date.now() + 120000).toISOString(),
+        expired: false,
+      },
+    };
+    source.readPrompt.mockResolvedValueOnce({
+      serverTime,
+      stageRev: 4,
+      prompt,
+    });
+    source.readTurn.mockResolvedValueOnce({
+      serverTime,
+      stageRev: 4,
+      turn: null,
+    });
+    source.changeTurn.mockResolvedValueOnce(accepted);
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    expect(root.textContent).toContain('Accept invitation');
+    expect(source.changeTurn).not.toHaveBeenCalled();
+    click(root, 'Accept invitation');
+    expect(await page.render()).toContain('Your call-in turn is active.');
+    expect(source.changeTurn).toHaveBeenCalledExactlyOnceWith(
+      'accept',
+      { code: 'k7f2xm', questionID: 'mine', promptID: prompt.promptID, rev: 4 },
+      expect.any(AbortSignal),
+    );
+    expect(source.enter).not.toHaveBeenCalled();
+    expect(root.querySelector('askstage-show-room-panel')).toBeNull();
+    source.readTurn.mockResolvedValueOnce(accepted);
+    click(root, 'Open video room');
+    await page.render(50);
+    const panel = page.fixture.debugElement.query(
+      By.directive(ShowRoomPanelComponent),
+    );
+    expect(panel).not.toBeNull();
+    expect(source.enter).not.toHaveBeenCalled();
+    source.enter.mockResolvedValueOnce({
+      outcome: 'admitted',
+      token: 'private-fixture-pass',
+      roomURL: 'https://example.invalid/room',
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+    });
+    click(root, 'Join');
+    await page.render(50);
+    expect(source.enter).toHaveBeenCalledExactlyOnceWith(
+      { code: 'k7f2xm', requestID: expect.any(String) },
+      expect.any(AbortSignal),
+    );
+    expect(root.textContent).not.toContain('private-fixture-pass');
+    const staleEntry = panel.componentInstance.requestEntry();
+    source.changeTurn.mockResolvedValueOnce({
+      serverTime,
+      stageRev: 6,
+      turn: null,
+    });
+    click(root, 'Leave call-in turn');
+    expect(await page.render()).toContain('The call-in turn ended.');
+    expect(source.changeTurn).toHaveBeenLastCalledWith(
+      'leave',
+      { code: 'k7f2xm', questionID: 'mine', promptID: prompt.promptID, rev: 5 },
+      expect.any(AbortSignal),
+    );
+    expect(root.querySelector('askstage-show-room-panel')).toBeNull();
+    await expect(
+      staleEntry(new AbortController().signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(source.enter).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Open and Join separate and rechecks own authority before mounting the room', async () => {
+    const source = callIn();
+    source.save({ ...sample, state: 'accepted', eligible: false });
+    source.readTurn.mockResolvedValueOnce({
+      serverTime: new Date().toISOString(),
+      stageRev: 5,
+      turn: {
+        questionID: 'mine',
+        promptID: 'restored',
+        endsAt: new Date(Date.now() + 60000).toISOString(),
+        expired: false,
+      },
+    });
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    expect(root.textContent).toContain('Open video room');
+    source.readTurn.mockRejectedValueOnce(refusal(403, 'forbidden'));
+    click(root, 'Open video room');
+    expect(await page.render()).toContain(
+      'Call-in access is no longer available to you.',
+    );
+    expect(root.querySelector('askstage-show-room-panel')).toBeNull();
+    expect(root.textContent).not.toContain('Leave call-in turn');
+    expect(source.enter).not.toHaveBeenCalled();
+    expect(source.changeTurn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [403, 'forbidden', 'Call-in access is no longer available to you.'],
+    [409, 'invalid_state', 'This is not possible right now.'],
+  ] as const)(
+    'retires a still-positive invitation after own-turn HTTP %s',
+    async (status, code, message) => {
+      const source = callIn();
+      source.save({ ...sample, state: 'prompted', eligible: false });
+      const serverTime = new Date().toISOString();
+      const prompt = {
+        questionID: 'mine',
+        promptID: 'synthetic-still-positive',
+        expiresAt: new Date(Date.now() + 30000).toISOString(),
+        extended: false,
+        expired: false,
+      };
+      source.readPrompt.mockResolvedValue({ serverTime, stageRev: 7, prompt });
+      source.readTurn.mockResolvedValue({
+        serverTime,
+        stageRev: 7,
+        turn: null,
+      });
+      const page = await mount();
+      const root: HTMLElement = page.fixture.nativeElement;
+      const cachedExtension = [
+        ...root.querySelectorAll<HTMLElement>('ion-button'),
+      ].find((button) => button.textContent?.trim() === 'I need a moment');
+      expect(cachedExtension).toBeDefined();
+      expect(root.textContent).toContain('Accept invitation');
+
+      source.readTurn.mockRejectedValueOnce(refusal(status, code));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(source.readPrompt).toHaveBeenCalledTimes(2);
+      expect(source.readTurn).toHaveBeenCalledTimes(2);
+      cachedExtension?.click();
+      const rendered = await page.render();
+      expect(rendered).toContain(message);
+      expect(rendered).not.toMatch(
+        /Your call-in invitation|The host has invited you|Accept invitation|I need a moment/,
+      );
+      expect(source.extend).not.toHaveBeenCalled();
+      expect(source.changeTurn).not.toHaveBeenCalled();
+    },
+  );
 
   it('shows a private invitation in an open live view and allows only one explicit extension', async () => {
     const source = callIn();
