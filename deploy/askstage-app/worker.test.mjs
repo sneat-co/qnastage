@@ -42,6 +42,7 @@ test('exact prefix, canonical redirect and query preservation', async () => {
     '/app2',
     '/v0/foo',
     '/__/auth/handler',
+    '/checkout',
   ]) {
     assert.equal((await worker.fetch(request(path), env)).status, 404);
   }
@@ -117,6 +118,23 @@ test('root, assets and lazy navigation preserve method, headers and bytes', asyn
   }
 });
 
+test('checkout serves the document and preserves the selected tier and plan', async () => {
+  const suffix = '?tier=5&plan=pack10';
+  for (const method of ['GET', 'HEAD']) {
+    const { calls, env } = harness();
+    const response = await worker.fetch(
+      request('/app/checkout' + suffix, method),
+      env,
+    );
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), method === 'GET' ? 'APP' : '');
+    assert.deepEqual(calls, [
+      ['/checkout', suffix, method],
+      ['/index.html', suffix, method],
+    ]);
+  }
+});
+
 test('missing assets, API/auth namespaces and errors never become HTML success', async () => {
   for (const path of [
     '/app/missing.js',
@@ -130,6 +148,8 @@ test('missing assets, API/auth namespaces and errors never become HTML success',
     '/app/host/abc',
     '/app/shows/new/extra',
     '/app/Host/bcdf23',
+    '/app/Checkout',
+    '/app/checkout/review',
     '/app/spaces/x/settings/sso/extra',
   ]) {
     const h = harness();
