@@ -19,129 +19,90 @@ type rehearsalRoomGate struct {
 	admissions int
 }
 
-func TestEndVideoSlowStopPreservesRoomRetime(t *testing.T) {
-	ctx := context.Background()
+func TestEndVideoSlowStopPreservesTerminalRetry(t *testing.T) {
 	v := newVideoEnv(t)
-	if _, err := v.f.StartVideoShow(ctx, organiser, v.req()); err != nil {
+	if _, err := v.f.StartVideoShow(t.Context(), organiser, v.req()); err != nil {
 		t.Fatal(err)
 	}
 	v.clock.t = friStart.Add(time.Minute + 300*time.Millisecond)
 	v.stream.beforeStop = func() { v.clock.t = v.clock.t.Add(3 * time.Second) }
-
-	ended, err := v.f.EndShow(ctx, hostUser, v.show)
-	if err != nil || ended == nil || ended.EndedAt == nil || ended.State != dbo4askstage.ShowStateEnded {
-		t.Fatalf("End = %v, %v", ended, err)
+	ended, err := v.f.EndShow(t.Context(), hostUser, v.show)
+	if err != nil || ended.EndedAt == nil {
+		t.Fatal(ended, err)
 	}
-	wantClose := friStart.Add(time.Minute + 2*time.Second)
-	if len(v.room.closes) != 2 || !v.room.closes[1].Equal(wantClose) || v.stream.stops != 1 || len(v.failed) != 0 {
-		t.Fatalf("first End must retime at %v before the slow stop: closes = %v, stops = %d, failures = %v",
-			wantClose, v.room.closes, v.stream.stops, v.failed)
-	}
-
-	replay, err := v.f.EndShow(ctx, hostUser, v.show)
-	if err != nil || replay == nil || replay.EndedAt == nil || !replay.EndedAt.Equal(*ended.EndedAt) {
-		t.Fatalf("late End = %v, %v", replay, err)
-	}
-	if v.stream.stops != 2 || len(v.room.closes) != 2 || len(v.stream.starts) != 1 {
-		t.Fatalf("late End must stop again without retiming or restarting: closes = %v, stops = %d, starts = %d",
-			v.room.closes, v.stream.stops, len(v.stream.starts))
-	}
-	if len(v.failed) != 1 || !errors.Is(v.failed[0], errTerminalRoomCloseUnconfirmed) {
-		t.Fatalf("late End must report an unconfirmed room close: %v", v.failed)
+	repeated, err := v.f.EndShow(t.Context(), hostUser, v.show)
+	if err != nil || !repeated.EndedAt.Equal(*ended.EndedAt) || v.room.terminalCalls != 2 || len(v.room.closes) != 1 || v.stream.stops != 2 || len(v.failed) != 0 {
+		t.Fatal(repeated, err, v.failed)
 	}
 }
-
 func TestEndVideoCleanupFailuresAreIndependent(t *testing.T) {
-	ctx := context.Background()
 	failure := errors.New("cleanup failed")
-	for _, tc := range []struct {
-		name    string
-		roomErr error
-		stopErr error
-	}{
-		{name: "retime fails", roomErr: failure},
-		{name: "stop fails", stopErr: failure},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, which := range []string{"room", "stop"} {
+		t.Run(which, func(t *testing.T) {
 			v := newVideoEnv(t)
-			if _, err := v.f.StartVideoShow(ctx, organiser, v.req()); err != nil {
+			if _, err := v.f.StartVideoShow(t.Context(), organiser, v.req()); err != nil {
 				t.Fatal(err)
 			}
-			v.clock.t = friStart.Add(time.Minute)
-			v.room.err, v.stream.err = tc.roomErr, tc.stopErr
+			v.clock.tick()
+			if which == "room" {
+				v.room.err = failure
+			} else {
+				v.stream.err = failure
+			}
 			v.f.videoFailed = func(_ dal4askstage.ShowRef, err error) {
-				if len(v.room.closes) != 2 || v.stream.stops != 1 {
-					t.Fatal("cleanup was reported before both ports had been attempted")
+				if v.room.terminalCalls != 1 || v.stream.stops != 1 {
+					t.Fatal("reported before both ports")
 				}
 				v.failed = append(v.failed, err)
 			}
-			ended, err := v.f.EndShow(ctx, hostUser, v.show)
-			if err != nil || ended == nil || ended.State != dbo4askstage.ShowStateEnded {
-				t.Fatalf("End = %v, %v", ended, err)
-			}
-			if len(v.failed) != 1 || !errors.Is(v.failed[0], failure) {
-				t.Fatalf("expected one cleanup failure, got %v", v.failed)
+			if _, err := v.f.EndShow(t.Context(), hostUser, v.show); err != nil || len(v.failed) != 1 || !errors.Is(v.failed[0], failure) {
+				t.Fatal(err, v.failed)
 			}
 		})
 	}
 }
-
 func TestEndVideoRetryAfterRoomDeadline(t *testing.T) {
-	ctx := context.Background()
 	v := newVideoEnv(t)
-	if _, err := v.f.StartVideoShow(ctx, organiser, v.req()); err != nil {
-		t.Fatal(err)
-	}
-	v.clock.t = friStart.Add(time.Minute)
-	stopFailure := errors.New("stop failed")
-	roomFailure := errors.New("room retime failed")
-	v.stream.err, v.room.err = stopFailure, roomFailure
-	ended, err := v.f.EndShow(ctx, hostUser, v.show)
-	if err != nil || ended == nil || ended.EndedAt == nil {
-		t.Fatalf("End = %v, %v", ended, err)
-	}
-	if len(v.failed) != 2 || !errors.Is(v.failed[0], stopFailure) || !errors.Is(v.failed[1], roomFailure) {
-		t.Fatalf("initial cleanup failures = %v", v.failed)
-	}
-	v.clock.t = v.clock.t.Add(2 * time.Second)
-	v.stream.err, v.room.err = nil, nil
-	repeated, err := v.f.EndShow(ctx, hostUser, v.show)
-	if err != nil || repeated == nil || repeated.EndedAt == nil || !repeated.EndedAt.Equal(*ended.EndedAt) {
-		t.Fatalf("late End = %v, %v", repeated, err)
-	}
-	if v.stream.stops != 2 || len(v.stream.starts) != 1 || len(v.room.closes) != 2 {
-		t.Fatal("late replay must retry stop and avoid issuing an expired or extended room retime")
-	}
-	if len(v.failed) != 3 || !errors.Is(v.failed[2], errTerminalRoomCloseUnconfirmed) {
-		t.Fatalf("late replay must surface unconfirmed room closure: %v", v.failed)
-	}
-}
-
-func TestEndVideoStopDoesNotDependOnRoomPort(t *testing.T) {
-	ctx := context.Background()
-	v := newVideoEnv(t)
-	if _, err := v.f.StartVideoShow(ctx, organiser, v.req()); err != nil {
+	if _, err := v.f.StartVideoShow(t.Context(), organiser, v.req()); err != nil {
 		t.Fatal(err)
 	}
 	v.clock.tick()
-	v.f.showRoom = nil
-	if _, err := v.f.EndShow(ctx, hostUser, v.show); err != nil {
+	v.stream.err = errors.New("stop")
+	v.room.err = errors.New("room")
+	ended, err := v.f.EndShow(t.Context(), hostUser, v.show)
+	if err != nil || len(v.failed) != 2 {
+		t.Fatal(err, v.failed)
+	}
+	v.clock.t = v.clock.t.Add(time.Hour)
+	v.stream.err = nil
+	v.room.err = nil
+	repeated, err := v.f.EndShow(t.Context(), hostUser, v.show)
+	if err != nil || !repeated.EndedAt.Equal(*ended.EndedAt) || v.room.terminalCalls != 2 || len(v.room.closes) != 1 || v.stream.stops != 2 || len(v.failed) != 2 {
+		t.Fatal(err, v.failed)
+	}
+}
+func TestEndVideoStopDoesNotDependOnRoomPort(t *testing.T) {
+	v := newVideoEnv(t)
+	if _, err := v.f.StartVideoShow(t.Context(), organiser, v.req()); err != nil {
 		t.Fatal(err)
 	}
-	if v.stream.stops != 1 || len(v.room.closes) != 1 {
-		t.Fatal("a missing room port blocked the stream stop")
+	v.clock.tick()
+	v.f.terminalRoom = nil
+	if _, err := v.f.EndShow(t.Context(), hostUser, v.show); err != nil || v.stream.stops != 1 || len(v.failed) != 1 || !errors.Is(v.failed[0], ErrRoomUnavailable) || v.room.terminalCalls != 0 || len(v.room.closes) != 1 {
+		t.Fatal(err, v.failed)
 	}
-	v.f.showRoom, v.f.streamer = v.room, nil
+	v.f.terminalRoom = v.room
+	v.f.streamer = nil
 	incomplete := v.stored()
 	incomplete.EndedAt = nil
-	unlock, err := v.f.videoOps.acquire(ctx, v.show)
+	unlock, err := v.f.videoOps.acquire(t.Context(), v.show)
 	if err != nil {
 		t.Fatal(err)
 	}
-	failures := v.f.endVideo(ctx, v.show, incomplete)
+	failures := v.f.endVideo(t.Context(), v.show, incomplete)
 	unlock()
-	if len(v.room.closes) != 1 || len(v.failed) != 0 || len(failures) != 1 || !errors.Is(failures[0], errTerminalRoomCloseUnconfirmed) {
-		t.Fatal("a missing terminal timestamp must surface an unconfirmed room close")
+	if len(failures) != 0 || v.room.terminalCalls != 1 || len(v.room.closes) != 1 {
+		t.Fatal("terminal owner verifies stored state, no timestamp invented", failures)
 	}
 }
 
@@ -209,8 +170,7 @@ func TestOfflineVideoRoomRehearsal(t *testing.T) {
 	if err != nil || repeated == nil || repeated.EndedAt == nil || !repeated.EndedAt.Equal(*ended.EndedAt) {
 		t.Fatalf("repeated End changed the original end = %v, %v", repeated, err)
 	}
-	if len(v.room.closes) != 3 || !v.room.closes[1].Before(v.room.closes[0]) ||
-		!v.room.closes[2].Equal(v.room.closes[1]) || v.stream.stops != 2 || len(v.stream.starts) != 1 {
+	if len(v.room.closes) != 1 || v.room.terminalCalls != 2 || v.stream.stops != 2 || len(v.stream.starts) != 1 {
 		t.Fatal("End and its replay must request cleanup without restarting the stream")
 	}
 	pass, err = v.f.EnterRoomByCode(ctx, hostUser, roomRequest)

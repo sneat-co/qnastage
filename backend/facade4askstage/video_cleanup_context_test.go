@@ -32,15 +32,17 @@ func TestEndVideoStopHasOwnCleanupContext(t *testing.T) {
 	}
 	v.clock.t = friStart.Add(time.Minute + 300*time.Millisecond)
 	endedAt := v.clock.t
-	wantClose := endedAt.Truncate(time.Second).Add(2 * time.Second)
 
 	type requestValueKey struct{}
 	request, cancel := context.WithCancel(context.WithValue(context.Background(), requestValueKey{}, "fixture"))
 	t.Cleanup(cancel)
 	var retimeFinished time.Time
-	v.f.showRoom = endTestRetime(func(ctx context.Context, show dal4askstage.ShowRef, at time.Time) error {
-		if ctx != request || show != v.show || !at.Equal(wantClose) {
-			t.Fatalf("unexpected request to retime %v at %v", show, at)
+	v.f.terminalRoom = terminalTestPort(func(ctx context.Context, show dal4askstage.ShowRef) (TerminalRoomOutcome, error) {
+		if ctx == request || ctx.Err() != nil || show != v.show {
+			t.Fatal("terminal needs fresh context", show)
+		}
+		if _, ok := ctx.Deadline(); !ok {
+			t.Fatal("unbounded terminal context")
 		}
 		stored := v.stored()
 		if stored.State != dbo4askstage.ShowStateEnded || stored.EndedAt == nil || !stored.EndedAt.Equal(endedAt) {
@@ -48,7 +50,7 @@ func TestEndVideoStopHasOwnCleanupContext(t *testing.T) {
 		}
 		cancel()
 		retimeFinished = time.Now()
-		return ctx.Err()
+		return TerminalRoomOutcome{}, context.Canceled
 	})
 
 	stopFailure := errors.New("stream stop failed")

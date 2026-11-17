@@ -19,13 +19,19 @@ import (
 
 // fakeShowRoom and fakeStreamer stand in for the host's Meetingus ports.
 type fakeShowRoom struct {
-	closes []time.Time
-	err    error
+	closes        []time.Time
+	terminalCalls int
+	err           error
 }
 
 func (r *fakeShowRoom) SetRoomClose(_ context.Context, _ dal4askstage.ShowRef, at time.Time) error {
 	r.closes = append(r.closes, at)
 	return r.err
+}
+
+func (r *fakeShowRoom) CloseTerminalRoom(context.Context, dal4askstage.ShowRef) (TerminalRoomOutcome, error) {
+	r.terminalCalls++
+	return TerminalRoomOutcome{State: TerminalCurrentEpochClosed, Epoch: 1}, r.err
 }
 
 type fakeStreamer struct {
@@ -72,7 +78,7 @@ func newVideoEnv(t *testing.T, unpaid ...coretypes.SpaceID) *videoEnv {
 	cal := newFakeCalendar(e.db)
 	e.calendar = cal
 	v.f = newFacade(e.db, Options{Now: e.clock.now, Random: e.f.random, Roles: defaultRoles(), Happenings: cal, SpaceRoles: defaultSpaceRoles(),
-		ShowEntries: cal, UnpaidVideoSpaces: unpaid, ShowRoom: v.room, Streamer: v.stream,
+		ShowEntries: cal, UnpaidVideoSpaces: unpaid, ShowRoom: v.room, TerminalRoom: v.room, Streamer: v.stream,
 		VideoFailed: func(_ dal4askstage.ShowRef, err error) { v.failed = append(v.failed, err) }})
 	kind := dbo4askstage.LevelVideo
 	req := createReq(testRequestID)
@@ -209,13 +215,13 @@ func TestStartVideoShowRefusals(t *testing.T) {
 	if _, err := noPorts.StartVideoShow(ctx, organiser, v.req()); !errors.Is(err, ErrRoomUnavailable) {
 		t.Fatal(err)
 	}
-	noCal := newFacade(v.db, Options{Now: v.clock.now, Roles: defaultRoles(), SpaceRoles: defaultSpaceRoles(), ShowRoom: v.room, Streamer: v.stream})
+	noCal := newFacade(v.db, Options{Now: v.clock.now, Roles: defaultRoles(), SpaceRoles: defaultSpaceRoles(), ShowRoom: v.room, TerminalRoom: v.room, Streamer: v.stream})
 	if _, err := noCal.StartVideoShow(ctx, organiser, v.req()); !errors.Is(err, ErrCalendarUnavailable) {
 		t.Fatal(err)
 	}
 	// a text show, or a Space that is not a founder test Space
 	notTest := newFacade(v.db, Options{Now: v.clock.now, Roles: defaultRoles(), SpaceRoles: defaultSpaceRoles(), ShowEntries: v.calendar,
-		ShowRoom: v.room, Streamer: v.stream})
+		ShowRoom: v.room, TerminalRoom: v.room, Streamer: v.stream})
 	if _, err := notTest.StartVideoShow(ctx, organiser, v.req()); !errors.Is(err, ErrVideoNotAvailable) {
 		t.Fatal(err)
 	}
@@ -223,7 +229,7 @@ func TestStartVideoShowRefusals(t *testing.T) {
 	textShow := text.createShow()
 	_ = textShow
 	tf := newFacade(text.db, Options{Now: text.clock.now, Roles: defaultRoles(), SpaceRoles: defaultSpaceRoles(), ShowEntries: newFakeCalendar(text.db),
-		UnpaidVideoSpaces: []coretypes.SpaceID{testShow.SpaceID}, ShowRoom: v.room, Streamer: v.stream})
+		UnpaidVideoSpaces: []coretypes.SpaceID{testShow.SpaceID}, ShowRoom: v.room, TerminalRoom: v.room, Streamer: v.stream})
 	if _, err := tf.StartVideoShow(ctx, organiser, VideoStartRequest{ShowRequest: testReq, Target: target}); !errors.Is(err, ErrVideoNotAvailable) {
 		t.Fatal(err)
 	}
@@ -269,7 +275,7 @@ func TestEndVideoShow(t *testing.T) {
 	if err != nil || s.State != dbo4askstage.ShowStateEnded {
 		t.Fatal(s, err)
 	}
-	if v.stream.stops != 1 || len(v.room.closes) != 2 || !v.room.closes[1].Equal(friStart.Add(30*time.Minute+2*time.Second)) {
+	if v.stream.stops != 1 || len(v.room.closes) != 1 || v.room.terminalCalls != 1 {
 		t.Fatal(v.stream.stops, v.room.closes)
 	}
 	// failures are reported, not returned
@@ -301,12 +307,12 @@ func TestEndVideoShow(t *testing.T) {
 	tx.createShow()
 	tx.goLive()
 	room, stream := &fakeShowRoom{}, &fakeStreamer{}
-	tf := newFacade(tx.db, Options{Now: tx.clock.now, Roles: defaultRoles(), SpaceRoles: defaultSpaceRoles(), ShowRoom: room, Streamer: stream})
+	tf := newFacade(tx.db, Options{Now: tx.clock.now, Roles: defaultRoles(), SpaceRoles: defaultSpaceRoles(), ShowRoom: room, TerminalRoom: room, Streamer: stream})
 	tx.clock.tick()
 	if _, err := tf.EndShow(ctx, hostUser, testShow); err != nil {
 		t.Fatal(err)
 	}
-	if stream.stops != 0 || len(room.closes) != 0 {
+	if stream.stops != 0 || len(room.closes) != 0 || room.terminalCalls != 0 {
 		t.Fatal("a text show reached a video port")
 	}
 }
@@ -333,7 +339,7 @@ func TestStartVideoShow_EveryStorageFault(t *testing.T) {
 			before, _ := json.Marshal(v.stored())
 			db := &faultyDB{inner: v.db, failAt: n}
 			f := newFacade(db, Options{Now: v.clock.now, Roles: defaultRoles(), SpaceRoles: defaultSpaceRoles(), ShowEntries: v.calendar,
-				UnpaidVideoSpaces: []coretypes.SpaceID{v.show.SpaceID}, ShowRoom: v.room, Streamer: v.stream})
+				UnpaidVideoSpaces: []coretypes.SpaceID{v.show.SpaceID}, ShowRoom: v.room, TerminalRoom: v.room, Streamer: v.stream})
 			_, err := f.StartVideoShow(context.Background(), organiser, v.req())
 			if db.ops < n {
 				if n == 1 {

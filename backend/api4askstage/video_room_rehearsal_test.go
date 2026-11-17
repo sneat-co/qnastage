@@ -24,17 +24,18 @@ const (
 // The fixture asks AskStage for eligibility as a host adapter would, then
 // stands in for the room and stream providers without opening a connection.
 type videoRoomRehearsal struct {
-	facade    *facade4askstage.Facade
-	db        dal.DB
-	clock     *clock
-	show      dal4askstage.ShowRef
-	requestID string
-	entries   int
-	admitted  facade4askstage.RoomEntryDecision
-	closes    []time.Time
-	starts    []facade4askstage.VideoStream
-	stops     int
-	failures  []error
+	facade        *facade4askstage.Facade
+	db            dal.DB
+	clock         *clock
+	show          dal4askstage.ShowRef
+	requestID     string
+	entries       int
+	admitted      facade4askstage.RoomEntryDecision
+	closes        []time.Time
+	starts        []facade4askstage.VideoStream
+	stops         int
+	terminalCalls int
+	failures      []error
 }
 
 func (r *videoRoomRehearsal) EnterRoom(ctx context.Context, show dal4askstage.ShowRef, userID, requestID string) (pass facade4askstage.RoomPass, err error) {
@@ -72,6 +73,11 @@ func (r *videoRoomRehearsal) SetRoomClose(_ context.Context, _ dal4askstage.Show
 	return nil
 }
 
+func (r *videoRoomRehearsal) CloseTerminalRoom(context.Context, dal4askstage.ShowRef) (facade4askstage.TerminalRoomOutcome, error) {
+	r.terminalCalls++
+	return facade4askstage.TerminalRoomOutcome{State: facade4askstage.TerminalCurrentEpochClosed, Epoch: 1}, nil
+}
+
 func (r *videoRoomRehearsal) StartStream(_ context.Context, _ dal4askstage.ShowRef, stream facade4askstage.VideoStream) error {
 	r.starts = append(r.starts, stream)
 	return nil
@@ -92,6 +98,7 @@ func TestVideoRoomHTTPRehearsal(t *testing.T) {
 	opts.SpaceRoles = roles
 	opts.ShowEntries, opts.Happenings = e.cal, e.cal
 	opts.Room, opts.Contacts, opts.ShowRoom, opts.Streamer = room, room, room, room
+	opts.TerminalRoom = room
 	opts.UnpaidVideoSpaces = []coretypes.SpaceID{spaceID}
 	opts.VideoFailed = func(_ dal4askstage.ShowRef, err error) { room.failures = append(room.failures, err) }
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
@@ -191,12 +198,11 @@ func TestVideoRoomHTTPRehearsal(t *testing.T) {
 	}
 
 	e.must(http.MethodPost, PathEndShow, uidOwner, endBody)
-	wantClose := endedAt.Truncate(time.Second).Add(2 * time.Second)
 	if stored := e.storedShow(id); stored.State != dbo4askstage.ShowStateEnded || stored.EndedAt == nil || !stored.EndedAt.Equal(endedAt) {
 		t.Fatal("End did not persist the terminal state and timestamp")
 	}
-	if len(room.closes) != 2 || !room.closes[1].Equal(wantClose) || room.stops != 1 || len(room.failures) != 0 {
-		t.Fatalf("End did not retime before the slow stop: closes=%v stops=%d failures=%v", room.closes, room.stops, room.failures)
+	if len(room.closes) != 1 || room.terminalCalls != 1 || room.stops != 1 || len(room.failures) != 0 {
+		t.Fatalf("End did not reconcile terminal room before the slow stop: closes=%v stops=%d failures=%v", room.closes, room.stops, room.failures)
 	}
 	assertEntry(uidOwner, http.StatusOK, `{"outcome":"refused","reason":"ended"}`)
 	assertEntry(uidOutsider, http.StatusOK, notFound)
@@ -208,8 +214,8 @@ func TestVideoRoomHTTPRehearsal(t *testing.T) {
 	if stored := e.storedShow(id); stored.EndedAt == nil || !stored.EndedAt.Equal(endedAt) {
 		t.Fatal("late replay changed the stored end timestamp")
 	}
-	if len(room.closes) != 2 || room.stops != 2 || len(room.starts) != 1 || len(room.failures) != 1 {
-		t.Fatalf("late replay did not retry only the stop and report unconfirmed closure: closes=%v stops=%d failures=%v",
+	if len(room.closes) != 1 || room.terminalCalls != 2 || room.stops != 2 || len(room.starts) != 1 || len(room.failures) != 0 {
+		t.Fatalf("late replay did not retry terminal cleanup and stop: closes=%v stops=%d failures=%v",
 			room.closes, room.stops, room.failures)
 	}
 }

@@ -232,27 +232,26 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	return p, nil
 }
 
-var errTerminalRoomCloseUnconfirmed = errors.New("askstage: terminal room close cannot be confirmed through retime")
-
 const endStreamStopTimeout = 10 * time.Second
 
-// endVideo requests a room retime first while the deadline derived from the
-// stored end is still future. It then attempts the stream stop on every End.
-// Stream stop gets a fresh cleanup budget even if the request was canceled.
-// The caller reports individual failures after both attempts and unlocking.
-// Caller holds videoOps; reporting runs only after the caller releases it.
+// endVideo requests canonical terminal room cleanup and independently stops
+// the stream. Each gets its own fresh bounded cleanup context. Caller holds
+// videoOps and reports returned failures only after releasing that lock.
 func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) []error {
 	if s.LevelKind() != dbo4askstage.LevelVideo {
 		return nil
 	}
-	var roomErr error
-	if f.showRoom != nil {
-		roomErr = errTerminalRoomCloseUnconfirmed
-		if s.EndedAt != nil {
-			closesAt := s.EndedAt.Truncate(time.Second).Add(2 * time.Second)
-			if closesAt.After(f.clock()) {
-				roomErr = f.showRoom.SetRoomClose(ctx, show, closesAt)
-			}
+	roomErr := ErrRoomUnavailable
+	if f.terminalRoom != nil {
+		roomCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
+		outcome, err := f.terminalRoom.CloseTerminalRoom(roomCtx, show)
+		cancel()
+		roomErr = err
+		if roomErr == nil {
+			roomErr = outcome.Validate()
+		}
+		if roomErr == nil && outcome.State == TerminalCleanupPending {
+			roomErr = ErrRoomCleanupPending
 		}
 	}
 	var stopErr error
