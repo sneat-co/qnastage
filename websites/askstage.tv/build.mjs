@@ -241,6 +241,8 @@ for (const f of walk('public')) {
       const js = Object.fromEntries(jsStrings.map((k) => [k, tt(k)]));
       out = out.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<script>window.ASKSTAGE_T=${JSON.stringify(js).replace(/</g, '\\u003c')}</script>`);
       out = rewriteLinks(out, loc, f);
+      out = out.replace(/(href="https:\/\/committedme\.com\/)en(\/articles\/[^"]+" data-committedme-locale)/g,
+        (_, prefix, article) => prefix + loc.path + article);
     } else {
       out = rewriteLinks(out, loc, f);
     }
