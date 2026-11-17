@@ -128,6 +128,7 @@ type Options struct {
 	// CallInWording must identify approved copy; empty disables call-in writes.
 	CallInWording  string
 	CallInConsents CallInConsents
+	CallInPrompts  CallInPrompts
 	Now            func() time.Time
 	Random         io.Reader
 	Roles          ParticipantRoles
@@ -172,6 +173,7 @@ type Options struct {
 type Facade struct {
 	callInWording  string
 	callInConsents CallInConsents
+	callInPrompts  CallInPrompts
 	db             dal.TransactionCoordinator
 	now            func() time.Time
 	random         io.Reader
@@ -209,7 +211,7 @@ func NewFacade(db dal.DB, o Options) *Facade {
 }
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
-	f := &Facade{callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+	f := &Facade{callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
 		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, streamer: o.Streamer, videoFailed: o.VideoFailed,
