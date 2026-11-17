@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strings"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
@@ -159,7 +160,7 @@ func (f *Facade) OfferCallInByCode(ctx context.Context, caller Caller, req Offer
 			result, err = f.eligibleCallIn(ctx, tx, show, q, p, req.QuestionID)
 			return err
 		}
-		if q.Status != dbo4askstage.QuestionApproved {
+		if q.Status != dbo4askstage.QuestionApproved || !callInQuestionNamed(q) {
 			return ErrInvalidState
 		}
 		consent, apply, err := f.callInConsents.PrepareYes(ctx, tx, show, caller.UserID, req.Wording)
@@ -190,4 +191,12 @@ func (f *Facade) OfferCallInByCode(ctx context.Context, caller Caller, req Offer
 		return nil, err
 	}
 	return result, nil
+}
+
+// callInQuestionNamed checks the canonical submission/removal invariant:
+// questionInput requires a nonblank author name; RemoveOwnQuestion clears it
+// even when approved/presenting status is retained. Missing/malformed names
+// fail closed. RemovedText itself is legal question text and is not a marker.
+func callInQuestionNamed(q *dbo4askstage.QuestionDbo) bool {
+	return strings.TrimSpace(q.Author.DisplayName) != ""
 }

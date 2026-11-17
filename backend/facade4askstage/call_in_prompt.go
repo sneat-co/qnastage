@@ -222,6 +222,9 @@ func (f *Facade) changeCallInPrompt(ctx context.Context, caller Caller, r CallIn
 // Initial Offer creation is approved-only; an already offered question remains
 // actionable while the host presents it, until it is finished or removed.
 func callInQuestionActive(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, q *dbo4askstage.QuestionDbo, id string) (bool, error) {
+	if !callInQuestionNamed(q) {
+		return false, nil
+	}
 	if q.Status == dbo4askstage.QuestionApproved {
 		return true, nil
 	}
