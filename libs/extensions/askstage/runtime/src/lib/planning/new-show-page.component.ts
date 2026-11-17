@@ -14,12 +14,13 @@ import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   inject,
   input,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
@@ -371,8 +372,9 @@ export class NewShowPageComponent {
     if (!spaces.length) return members ? 'ask-owner' : 'auto';
     return this.$spaceID() ? 'ready' : 'pick';
   });
-  protected readonly $canCreate = computed(() =>
-    ['auto', 'ready'].includes(this.$mode()),
+  private readonly $userID = toSignal(this.planner.userID);
+  protected readonly $canCreate = computed(
+    () => !!this.$userID() && ['auto', 'ready'].includes(this.$mode()),
   );
 
   protected readonly $title = signal('');
@@ -395,12 +397,47 @@ export class NewShowPageComponent {
   );
 
   /**
-   * Drawn once for this form. A retry after a lost answer sends the same one,
+   * Drawn once for this form and renewed when its identity/lifetime changes. A retry after a lost answer sends the same one,
    * and the server answers the plan it already made (create_show_repeat.json).
    */
-  private readonly requestID = newPlanRequestID();
+  private requestID = newPlanRequestID();
+  private generation = 0;
+  private navigatingGeneration?: number;
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => this.invalidate());
+    let previous: string | undefined;
+    this.planner.userID
+      .pipe(takeUntilDestroyed(destroyRef))
+      .subscribe((uid) => {
+        if (previous !== uid) this.invalidate();
+        previous = uid;
+      });
+  }
+
+  private invalidate(): void {
+    this.generation++;
+    this.requestID = newPlanRequestID();
+    this.$title.set('');
+    this.$agenda.set('');
+    this.$chosen.set(undefined);
+    this.$level.set(DEFAULT_LEVEL);
+    this.$audience.set('small');
+    this.$tried.set(false);
+    this.$error.set(undefined);
+    this.$sending.set(false);
+  }
+
+  ionViewWillLeave(): void {
+    // The successful create navigates away itself before offering its link.
+    // Other cached-page departures retire pending work immediately.
+    if (this.navigatingGeneration !== this.generation) this.invalidate();
+  }
 
   protected async create(): Promise<void> {
+    const generation = this.generation;
+    const current = () => generation === this.generation;
     const mode = this.$mode();
     if (!this.$canCreate() || this.$sending()) return;
     this.$tried.set(true);
@@ -413,6 +450,7 @@ export class NewShowPageComponent {
       try {
         spaceID = (await this.organiserSpace.ensure()).id;
       } catch (err) {
+        if (!current()) return;
         this.$error.set(
           err instanceof OrganiserSpaceError
             ? 'We could not set up your shows. Try again.'
@@ -425,6 +463,7 @@ export class NewShowPageComponent {
         return;
       }
     }
+    if (!current()) return;
     if (!spaceID) {
       this.$sending.set(false);
       return;
@@ -443,12 +482,18 @@ export class NewShowPageComponent {
         },
         level: { kind: this.$level() },
       });
+      if (!current()) return;
       this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);
       this.lookup.hold(show);
-      await this.router.navigate(['/', show.code], { replaceUrl: true });
+      this.navigatingGeneration = generation;
+      const navigated = await this.router.navigate(['/', show.code], {
+        replaceUrl: true,
+      });
+      if (!current() || !navigated) return;
       // The link is the first thing an organiser wants (review suggestion 1).
       this.dialogs.shareLink(show.code).catch(console.error);
     } catch (err) {
+      if (!current()) return;
       this.$error.set(
         planningErrorText(
           err,
@@ -456,7 +501,9 @@ export class NewShowPageComponent {
         ),
       );
     } finally {
-      this.$sending.set(false);
+      if (this.navigatingGeneration === generation)
+        this.navigatingGeneration = undefined;
+      if (current()) this.$sending.set(false);
     }
   }
 }

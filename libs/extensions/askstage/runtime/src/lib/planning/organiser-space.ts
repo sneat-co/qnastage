@@ -27,7 +27,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, inject, Injectable, InjectionToken } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SneatApiService } from '@sneat/api';
-import { filter, firstValueFrom, map, timeout } from 'rxjs';
+import {
+  filter,
+  firstValueFrom,
+  map,
+  Observable,
+  ReplaySubject,
+  takeUntil,
+  timeout,
+} from 'rxjs';
 import { ASKSTAGE_PLANNER, type PlanningSpace } from './planner';
 
 /** One Space per user: the server's Space ID is derived from user ID + this. */
@@ -177,14 +185,29 @@ export class OrganiserSpace {
   private readonly planner = inject(ASKSTAGE_PLANNER);
   private readonly creator = inject(ASKSTAGE_SPACE_CREATOR);
   private readonly tab = inject(ASKSTAGE_TAB_STORE);
-  private inFlight?: Promise<PlanningSpace>;
+  private generation = 0;
+  private inFlight?: { promise: Promise<PlanningSpace>; cancel: () => void };
+
+  private invalidate(): void {
+    this.generation++;
+    this.inFlight?.cancel();
+    this.inFlight = undefined;
+  }
+
+  private assertCurrent(generation: number): void {
+    if (generation !== this.generation)
+      throw new OrganiserSpaceError('account changed');
+  }
 
   constructor() {
     // Sign-out or another user: forget the previous user's title.
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => this.invalidate());
     let previous: string | undefined;
     this.planner.userID
-      .pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .pipe(takeUntilDestroyed(destroyRef))
       .subscribe((uid) => {
+        if (previous !== uid) this.invalidate();
         if (previous && previous !== uid)
           this.tab.remove(organiserTitleKey(previous));
         previous = uid;
@@ -196,31 +219,54 @@ export class OrganiserSpace {
    * now if there is none. Concurrent calls (a double click) share one run.
    */
   ensure(): Promise<PlanningSpace> {
-    this.inFlight ??= this.run().finally(() => (this.inFlight = undefined));
-    return this.inFlight;
+    if (this.inFlight) return this.inFlight.promise;
+    // Capture before the first readiness wait, including sign-out/sign-in to
+    // the same uid. Cancellation stops waits, not an already dispatched write.
+    const generation = this.generation;
+    const cancelled = new ReplaySubject<void>(1);
+    const invalidated = firstValueFrom(cancelled).then(() => {
+      throw new OrganiserSpaceError('account changed');
+    });
+    const promise = Promise.race([
+      this.run(generation, cancelled),
+      invalidated,
+    ]).finally(() => {
+      cancelled.complete();
+      // An old operation must not clear the next account's pending promise.
+      if (this.inFlight?.promise === promise) this.inFlight = undefined;
+    });
+    this.inFlight = { promise, cancel: () => cancelled.next() };
+    return promise;
   }
 
-  private ownedNow(): Promise<readonly PlanningSpace[]> {
-    return firstValueFrom(
-      this.planner.spaces.pipe(
-        filter((s): s is readonly PlanningSpace[] => s !== undefined),
-      ),
-    );
-  }
-
-  private async run(): Promise<PlanningSpace> {
+  private async run(
+    generation: number,
+    cancelled: Observable<void>,
+  ): Promise<PlanningSpace> {
+    const read = async <T>(source: Observable<T>): Promise<T> => {
+      const value = await firstValueFrom(source.pipe(takeUntil(cancelled)));
+      this.assertCurrent(generation);
+      return value;
+    };
     // Only on a user record that was read: a failed or missing one could hide
     // an invited member's group (review finding 2).
-    const account = await firstValueFrom(
+    const account = await read(
       this.planner.account.pipe(filter((a) => a !== 'loading')),
     );
     if (account !== 'ready') throw new OrganiserSpaceError('account not read');
-    const uid = await firstValueFrom(this.planner.userID);
+    const uid = await read(this.planner.userID);
     if (!uid) throw new OrganiserSpaceError('signed out');
-    const owned = await this.ownedNow();
+    const owned = await read(
+      this.planner.spaces.pipe(
+        filter(
+          (spaces): spaces is readonly PlanningSpace[] => spaces !== undefined,
+        ),
+      ),
+    );
+    this.assertCurrent(generation);
     if (owned.length) return owned[0];
     if (
-      (await firstValueFrom(
+      (await read(
         this.planner.memberSpaces.pipe(filter((n) => n !== undefined)),
       )) ??
       0
@@ -231,8 +277,9 @@ export class OrganiserSpace {
     const key = organiserTitleKey(uid);
     const title =
       this.tab.get(key) ??
-      (await firstValueFrom(this.planner.displayName)) ??
+      (await read(this.planner.displayName)) ??
       ORGANISER_SPACE_FALLBACK_TITLE;
+    this.assertCurrent(generation);
     this.tab.set(key, title);
 
     let createdID: string | undefined;
@@ -244,13 +291,16 @@ export class OrganiserSpace {
         requestID: ORGANISER_SPACE_REQUEST_ID,
       });
     } catch (err) {
+      this.assertCurrent(generation);
       // Only the replay-with-another-title 400 means the Space exists already.
       if (!isReplayWithOtherTitle(err)) throw err;
     }
 
+    this.assertCurrent(generation);
+
     // Use it only once the user record lists it with an owner or admin role.
     try {
-      return await firstValueFrom(
+      return await read(
         this.planner.spaces.pipe(
           map((spaces) =>
             spaces?.length
@@ -262,6 +312,7 @@ export class OrganiserSpace {
         ),
       );
     } catch {
+      this.assertCurrent(generation);
       throw new OrganiserSpaceError('not confirmed as owner');
     }
   }
