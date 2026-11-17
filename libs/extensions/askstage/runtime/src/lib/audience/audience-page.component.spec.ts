@@ -20,6 +20,10 @@ import type {
 } from '../board/board-answers';
 import { ASKSTAGE_SUPPORT_EMAIL } from '../report/report-link';
 import {
+  ASKSTAGE_BROADCAST_CONSENT_SOURCE,
+  type BroadcastConsentSource,
+} from '../call-in/broadcast-consent-source';
+import {
   ASKSTAGE_CALL_IN_PROMPT_SOURCE,
   type CallInPromptSource,
 } from '../call-in/call-in-prompt-source';
@@ -37,7 +41,6 @@ import {
   ASKSTAGE_CALL_IN_SOURCE,
   type CallInSource,
   type CallInStatus,
-  type OfferCallInBody,
 } from '../call-in/call-in-source';
 import { TabDraftStore } from '../preshow/preshow';
 import {
@@ -182,6 +185,18 @@ let server: Server;
 let user: BehaviorSubject<string | undefined>;
 let drafts: TabDraftStore;
 let tab: Map<string, string>;
+const consentRead = vi.fn<BroadcastConsentSource['read']>();
+const consentWithdraw = vi.fn<BroadcastConsentSource['withdraw']>();
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
 
 async function mount() {
   const fixture = TestBed.createComponent(AudiencePageComponent);
@@ -209,6 +224,10 @@ function configure(source: AudienceSource = server.source()) {
       { provide: ASKSTAGE_AUDIENCE_SOURCE, useValue: source },
       { provide: ASKSTAGE_TAB_DRAFTS, useValue: drafts },
       {
+        provide: ASKSTAGE_BROADCAST_CONSENT_SOURCE,
+        useValue: { read: consentRead, withdraw: consentWithdraw },
+      },
+      {
         provide: ASKSTAGE_AUDIENCE_VIEWER,
         useValue: {
           signedIn: user.pipe(map((u) => !!u)),
@@ -222,6 +241,8 @@ function configure(source: AudienceSource = server.source()) {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  consentRead.mockReset().mockResolvedValue({ consent: 'yes' });
+  consentWithdraw.mockReset();
   sessionStorage.clear();
   server = new Server();
   tab = new Map();
@@ -280,7 +301,7 @@ describe('private audience call-in Offer', () => {
     const own = vi.fn<CallInSource['own']>(async () => ({
       callIn: saved,
     }));
-    const offer = vi.fn(async (body: OfferCallInBody) => {
+    const offer = vi.fn<CallInSource['offer']>(async (body) => {
       saved = { ...sample, requestID: body.requestID };
       return saved;
     });
@@ -322,12 +343,17 @@ describe('private audience call-in Offer', () => {
           : []),
       ],
     });
+    const adapters: FakeMeetingMediaAdapter[] = [];
     TestBed.overrideComponent(ShowRoomPanelComponent, {
       set: {
         providers: [
           {
             provide: MEETING_MEDIA_ADAPTER_FACTORY,
-            useValue: () => new FakeMeetingMediaAdapter(),
+            useValue: () => {
+              const adapter = new FakeMeetingMediaAdapter();
+              adapters.push(adapter);
+              return adapter;
+            },
           },
         ],
       },
@@ -342,6 +368,7 @@ describe('private audience call-in Offer', () => {
       readTurn,
       changeTurn,
       enter,
+      adapters,
     };
   }
 
@@ -364,6 +391,234 @@ describe('private audience call-in Offer', () => {
     expect(source.readTurn).not.toHaveBeenCalled();
     expect(source.changeTurn).not.toHaveBeenCalled();
     expect(source.enter).not.toHaveBeenCalled();
+  });
+
+  it('reads cold consent and saves withdrawal on an ended show without affirmative wording', async () => {
+    server.liveExtra = { state: 'ended', submissions: 'closed' };
+    const source = callIn(false);
+    const cold = deferred<unknown>();
+    consentRead.mockReturnValueOnce(cold.promise);
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    expect(root.textContent).toContain('Your broadcast consent');
+    expect(root.textContent).not.toMatch(
+      /Withdraw broadcast consent|Offer to call in/,
+    );
+    expect(consentRead).toHaveBeenCalledExactlyOnceWith(
+      'k7f2xm',
+      expect.any(AbortSignal),
+    );
+    cold.resolve({ consent: 'yes' });
+    expect(await page.render()).toContain('Broadcast consent is recorded');
+    consentWithdraw.mockResolvedValueOnce({
+      consent: 'withdrawn',
+      cleanup: { scope: 'current_call_in', state: 'pending' },
+    });
+    click(root, 'Withdraw broadcast consent');
+    const text = await page.render();
+    expect(text).toContain('Your broadcast consent is withdrawn.');
+    expect(text).toContain('Current call-in cleanup is still pending.');
+    expect(text).not.toContain('Offer to call in');
+    expect(source.own).not.toHaveBeenCalled();
+    expect(source.changeTurn).not.toHaveBeenCalled();
+    expect(consentWithdraw).toHaveBeenCalledExactlyOnceWith(
+      'k7f2xm',
+      expect.any(AbortSignal),
+    );
+  });
+
+  it.each(['account', 'show'] as const)(
+    'drops a delayed withdrawal reply after a %s switch',
+    async (change) => {
+      callIn(false);
+      const pending = deferred<unknown>();
+      consentWithdraw.mockReturnValueOnce(pending.promise);
+      const page = await mount();
+      const root: HTMLElement = page.fixture.nativeElement;
+      click(root, 'Withdraw broadcast consent');
+      const oldSignal = consentWithdraw.mock.calls[0][1];
+      consentRead.mockResolvedValue({ consent: 'absent' });
+      if (change === 'account') {
+        user.next('u2');
+      } else {
+        server.liveExtra = {
+          header: { code: 'bcdf23', title: 'Another show' },
+        };
+        page.fixture.componentRef.setInput('code', 'bcdf23');
+      }
+      expect(await page.render(25)).toContain(
+        'No broadcast consent is recorded',
+      );
+      const nextCode = change === 'account' ? 'k7f2xm' : 'bcdf23';
+      expect(consentRead).toHaveBeenLastCalledWith(
+        nextCode,
+        expect.any(AbortSignal),
+      );
+      expect(oldSignal.aborted).toBe(true);
+      pending.resolve({
+        consent: 'withdrawn',
+        cleanup: { scope: 'current_call_in', state: 'complete' },
+      });
+      expect(await page.render()).not.toMatch(
+        /consent is withdrawn|cleanup is complete/,
+      );
+      expect(consentWithdraw).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('releases the active room before calling withdrawal and keeps old entry fenced after a lost write', async () => {
+    const source = callIn();
+    source.save({ ...sample, state: 'accepted', eligible: false });
+    const turn: CallInTurnAnswer = {
+      serverTime: new Date().toISOString(),
+      stageRev: 5,
+      turn: {
+        questionID: 'mine',
+        promptID: 'private-turn-invite',
+        endsAt: new Date(Date.now() + 120000).toISOString(),
+        expired: false,
+      },
+    };
+    source.readTurn.mockResolvedValue(turn);
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    click(root, 'Open video room');
+    await page.render();
+    const panel = page.fixture.debugElement.query(
+      By.directive(ShowRoomPanelComponent),
+    );
+    expect(panel).not.toBeNull();
+    source.enter.mockResolvedValueOnce({
+      outcome: 'admitted',
+      token: 'private-fixture-pass',
+      roomURL: 'https://example.invalid/room',
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+    });
+    click(root, 'Join');
+    await page.render(50);
+    expect(source.enter).toHaveBeenCalledTimes(1);
+    const staleEntry = panel.componentInstance.requestEntry();
+    const pending = deferred<unknown>();
+    let panelAtWithdrawal: Element | null | undefined;
+    consentWithdraw.mockImplementationOnce(() => {
+      panelAtWithdrawal = root.querySelector('askstage-show-room-panel');
+      return pending.promise;
+    });
+    click(root, 'Withdraw broadcast consent');
+    expect(consentWithdraw).toHaveBeenCalledTimes(1);
+    expect(panelAtWithdrawal).toBeNull();
+    await page.render();
+    expect(source.adapters[0].destroyCount).toBe(1);
+    await expect(
+      staleEntry(new AbortController().signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    pending.reject(refusal(503, 'unavailable'));
+    expect(await page.render()).toContain(
+      'Could not confirm that withdrawal was saved.',
+    );
+    expect(root.textContent).not.toMatch(
+      /consent is withdrawn|cleanup is complete|Open video room/,
+    );
+    click(root, 'Check broadcast consent');
+    expect(await page.render()).toContain('Broadcast consent is recorded');
+    expect(root.textContent).not.toMatch(/Open video room|Accept invitation/);
+    expect(root.textContent).toContain(
+      'Current call-in cleanup has not been confirmed.',
+    );
+    consentRead.mockResolvedValue({ consent: 'withdrawn' });
+    click(root, 'Check broadcast consent');
+    expect(await page.render()).toContain(
+      'Your broadcast consent is withdrawn.',
+    );
+    expect(root.textContent).toContain(
+      'Current call-in cleanup has not been confirmed.',
+    );
+    expect(source.changeTurn).not.toHaveBeenCalled();
+    expect(source.enter).toHaveBeenCalledTimes(1);
+    expect(consentWithdraw).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores an Accept result that arrives after explicit withdrawal', async () => {
+    const source = callIn();
+    source.save({ ...sample, state: 'prompted', eligible: false });
+    const serverTime = new Date().toISOString();
+    source.readPrompt.mockResolvedValue({
+      serverTime,
+      stageRev: 4,
+      prompt: {
+        questionID: 'mine',
+        promptID: 'old-invite',
+        expiresAt: new Date(Date.now() + 30000).toISOString(),
+        extended: false,
+        expired: false,
+      },
+    });
+    source.readTurn.mockResolvedValue({ serverTime, stageRev: 4, turn: null });
+    const accept = deferred<CallInTurnAnswer>();
+    source.changeTurn.mockReturnValueOnce(accept.promise);
+    const withdrawal = deferred<unknown>();
+    consentWithdraw.mockReturnValueOnce(withdrawal.promise);
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    click(root, 'Accept invitation');
+    await page.render();
+    expect(source.changeTurn).toHaveBeenCalledTimes(1);
+    const acceptSignal = source.changeTurn.mock.calls[0][2];
+    click(root, 'Withdraw broadcast consent');
+    expect(acceptSignal.aborted).toBe(true);
+    accept.resolve({
+      serverTime,
+      stageRev: 5,
+      turn: {
+        questionID: 'mine',
+        promptID: 'old-invite',
+        endsAt: new Date(Date.now() + 120000).toISOString(),
+        expired: false,
+      },
+    });
+    expect(await page.render()).not.toMatch(
+      /Accept invitation|Open video room|Your call-in turn is active/,
+    );
+    withdrawal.resolve({
+      consent: 'withdrawn',
+      cleanup: { scope: 'current_call_in', state: 'superseded' },
+    });
+    const text = await page.render();
+    expect(text).toContain('Your broadcast consent is withdrawn.');
+    expect(text).toContain(
+      'The current call-in changed before cleanup could be completed.',
+    );
+    expect(text).not.toContain('Current call-in cleanup is complete.');
+    expect(source.enter).not.toHaveBeenCalled();
+  });
+
+  it('requires deliberate affirmative Offer and fresh own consent before restoring call-in after withdrawal', async () => {
+    const source = callIn();
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    consentWithdraw.mockResolvedValueOnce({
+      consent: 'withdrawn',
+      cleanup: { scope: 'current_call_in', state: 'not_needed' },
+    });
+    click(root, 'Withdraw broadcast consent');
+    expect(await page.render()).toContain(
+      'Your broadcast consent is withdrawn.',
+    );
+    click(root, 'Offer to call in');
+    expect(await page.render()).toContain(copy);
+    expect(source.offer).not.toHaveBeenCalled();
+    consentRead.mockRejectedValueOnce(refusal(503, 'unavailable'));
+    click(root, 'Agree and offer');
+    expect(await page.render()).toContain(
+      'Could not check your broadcast consent.',
+    );
+    expect(source.offer).toHaveBeenCalledTimes(1);
+    expect(source.readTurn).not.toHaveBeenCalled();
+    click(root, 'Check broadcast consent');
+    expect(await page.render()).toContain('Waiting for the host.');
+    expect(source.readTurn).toHaveBeenCalledTimes(1);
+    expect(source.offer).toHaveBeenCalledTimes(1);
+    expect(consentWithdraw).toHaveBeenCalledTimes(1);
   });
 
   it('accepts a current invitation, enters through explicit Open and Join, and leaves the turn', async () => {
@@ -637,28 +892,184 @@ describe('private audience call-in Offer', () => {
     expect(text).not.toMatch(/Waiting for the host|Offer to call in/);
   });
 
-  it.each([
-    [503, 'unavailable'],
-    [401, 'unauthenticated'],
-  ] as const)(
-    'does not replay or claim success after HTTP %s',
-    async (status, code) => {
+  it('preserves the deliberate re-Offer until its delayed receipt despite an early consent check', async () => {
+    const source = callIn();
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    consentWithdraw.mockResolvedValueOnce({
+      consent: 'withdrawn',
+      cleanup: { scope: 'current_call_in', state: 'not_needed' },
+    });
+    click(root, 'Withdraw broadcast consent');
+    await page.render();
+    click(root, 'Offer to call in');
+    await page.render();
+    const delayed = deferred<CallInStatus>();
+    source.offer.mockReturnValueOnce(delayed.promise);
+    click(root, 'Agree and offer');
+    await page.render();
+    const [body, signal] = source.offer.mock.calls[0];
+    consentRead.mockResolvedValue({ consent: 'yes' });
+    const before = consentRead.mock.calls.length;
+    const check = [
+      ...root.querySelectorAll<HTMLButtonElement>('ion-button'),
+    ].find((item) => item.textContent?.trim() === 'Check broadcast consent');
+    expect.soft(check?.disabled).toBe(true);
+    check?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await page.render();
+    expect.soft(consentRead).toHaveBeenCalledTimes(before);
+    expect.soft(signal.aborted).toBe(false);
+    expect(source.readTurn).not.toHaveBeenCalled();
+
+    delayed.resolve({ ...sample, requestID: body.requestID });
+    expect(await page.render()).toContain('Waiting for the host.');
+    expect(consentRead).toHaveBeenCalledTimes(before + 1);
+    expect(source.readTurn).toHaveBeenCalledTimes(1);
+    expect(source.offer).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])(
+    'reconciles a structured 503 and only confirms an exact private offer match (%s)',
+    async (matches) => {
       const source = callIn();
-      source.offer.mockRejectedValueOnce(refusal(status, code));
       const page = await mount();
       const root: HTMLElement = page.fixture.nativeElement;
+      consentWithdraw.mockResolvedValueOnce({
+        consent: 'withdrawn',
+        cleanup: { scope: 'current_call_in', state: 'not_needed' },
+      });
+      click(root, 'Withdraw broadcast consent');
+      await page.render();
       click(root, 'Offer to call in');
       await page.render();
+      const ownCalls = source.own.mock.calls.length;
+      const consentCalls = consentRead.mock.calls.length;
+
+      source.offer.mockImplementationOnce(async (body) => {
+        source.save({
+          ...sample,
+          requestID: matches ? body.requestID : 'some-other-request',
+        });
+        throw refusal(503, 'unavailable');
+      });
+      source.own.mockRejectedValueOnce(refusal(503, 'unavailable'));
+      consentRead.mockResolvedValue({ consent: 'yes' });
       click(root, 'Agree and offer');
-      const text = await page.render(3000);
-      expect(text).not.toMatch(/Waiting for the host|Retry offer/);
-      expect(text).toMatch(
-        status === 401 ? /Sign in to do this/ : /not available right now/,
-      );
+      expect(await page.render()).not.toContain('Waiting for the host.');
+      expect.soft(source.own).toHaveBeenCalledTimes(ownCalls + 1);
       expect(source.offer).toHaveBeenCalledTimes(1);
-      expect(source.own).toHaveBeenCalledTimes(1);
+
+      click(root, 'Check status');
+      const text = await page.render();
+      expect(text).toContain('Waiting for the host.');
+      expect(text.includes('Showing an existing offer.')).toBe(!matches);
+      expect(consentRead).toHaveBeenCalledTimes(consentCalls + Number(matches));
+      expect(source.readTurn).toHaveBeenCalledTimes(Number(matches));
+      expect(source.offer).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('withdraws during a delayed re-Offer and treats the saved answer as a point-in-time receipt', async () => {
+    const source = callIn();
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    consentWithdraw.mockResolvedValueOnce({
+      consent: 'withdrawn',
+      cleanup: { scope: 'current_call_in', state: 'not_needed' },
+    });
+    click(root, 'Withdraw broadcast consent');
+    await page.render();
+    click(root, 'Offer to call in');
+    await page.render();
+    const delayedOffer = deferred<CallInStatus>();
+    source.offer.mockReturnValueOnce(delayedOffer.promise);
+    click(root, 'Agree and offer');
+    await page.render();
+    const [body, offerSignal] = source.offer.mock.calls[0];
+
+    const pendingWithdrawal = deferred<unknown>();
+    consentWithdraw.mockReturnValueOnce(pendingWithdrawal.promise);
+    click(root, 'Retry broadcast withdrawal');
+    expect(offerSignal.aborted).toBe(true);
+    expect(consentWithdraw).toHaveBeenCalledTimes(2);
+    pendingWithdrawal.resolve({
+      consent: 'absent',
+      cleanup: { scope: 'current_call_in', state: 'not_needed' },
+    });
+    const receipt = await page.render();
+    expect(receipt).toContain(
+      'No broadcast consent was recorded when this withdrawal was processed.',
+    );
+    expect(receipt).toContain('An earlier offer was unresolved.');
+    expect(receipt).toContain('Retry broadcast withdrawal');
+    expect(receipt).not.toContain(
+      'No broadcast consent is recorded for you on this show.',
+    );
+
+    const existing = { ...sample, requestID: body.requestID };
+    source.save(existing);
+    delayedOffer.resolve(existing);
+    consentRead.mockResolvedValue({ consent: 'yes' });
+    await page.render();
+    click(root, 'Check broadcast consent');
+    const checked = await page.render();
+    expect(checked).toContain('Broadcast consent is recorded for this show.');
+    expect(checked).not.toMatch(/Accept invitation|Open video room|Join/);
+    expect(source.readTurn).not.toHaveBeenCalled();
+    expect(source.offer).toHaveBeenCalledTimes(1);
+    expect(consentWithdraw).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows withdrawal from last-known absent consent when the attempted Offer and its own read are both unavailable', async () => {
+    const source = callIn();
+    consentRead.mockResolvedValue({ consent: 'absent' });
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    expect(root.textContent).not.toContain('Withdraw broadcast consent');
+    click(root, 'Offer to call in');
+    await page.render();
+    source.offer.mockRejectedValueOnce(refusal(503, 'unavailable'));
+    source.own.mockRejectedValueOnce(refusal(503, 'unavailable'));
+    click(root, 'Agree and offer');
+    expect(await page.render()).toContain('not available right now');
+    expect(source.offer).toHaveBeenCalledTimes(1);
+
+    consentWithdraw.mockRejectedValueOnce(refusal(503, 'unavailable'));
+    click(root, 'Withdraw broadcast consent');
+    const unknown = await page.render();
+    expect(unknown).toContain('Could not confirm that withdrawal was saved.');
+    expect(unknown).not.toMatch(/consent is withdrawn|cleanup is complete/);
+    expect(source.readTurn).not.toHaveBeenCalled();
+    expect(source.offer).toHaveBeenCalledTimes(1);
+    expect(consentWithdraw).toHaveBeenCalledTimes(1);
+    consentWithdraw.mockResolvedValueOnce({
+      consent: 'withdrawn',
+      cleanup: { scope: 'current_call_in', state: 'complete' },
+    });
+    click(root, 'Retry broadcast withdrawal');
+    const confirmed = await page.render();
+    expect(confirmed).toContain(
+      'Broadcast consent was withdrawn when this request was processed.',
+    );
+    expect(confirmed).toContain('Current call-in cleanup is complete.');
+    expect(source.offer).toHaveBeenCalledTimes(1);
+    expect(consentWithdraw).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not reconcile or replay a definitive unauthenticated Offer refusal', async () => {
+    const source = callIn();
+    source.offer.mockRejectedValueOnce(refusal(401, 'unauthenticated'));
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    click(root, 'Offer to call in');
+    await page.render();
+    click(root, 'Agree and offer');
+    const text = await page.render(3000);
+    expect(text).not.toMatch(/Waiting for the host|Retry offer/);
+    expect(text).toContain('Sign in to do this.');
+    expect(source.offer).toHaveBeenCalledTimes(1);
+    expect(source.own).toHaveBeenCalledTimes(1);
+  });
 
   it('reconciles a lost response through the private read without replaying it', async () => {
     const source = callIn();

@@ -34,6 +34,7 @@ export class AudienceCallInService {
     ? inject(ASKSTAGE_CALL_IN_SOURCE)
     : undefined;
   private session?: Session;
+  private readonly $submitting = signal(false);
   readonly $status = signal<CallInStatus | null | undefined>(undefined);
   readonly $problem = signal<string | undefined>(undefined);
   readonly $busy = signal(false);
@@ -56,6 +57,7 @@ export class AudienceCallInService {
   close(): void {
     this.session?.abort.abort();
     this.session = undefined;
+    this.$submitting.set(false);
     this.$status.set(undefined);
     this.$problem.set(undefined);
     this.$busy.set(false);
@@ -66,6 +68,16 @@ export class AudienceCallInService {
 
   private current(session: Session): boolean {
     return this.session === session && session.scope.current();
+  }
+
+  hasUnresolvedOffer(scope: AudienceCallInScope): boolean {
+    const session = this.session;
+    return (
+      !!session &&
+      session.scope === scope &&
+      this.current(session) &&
+      (this.$submitting() || !!this.$retry())
+    );
   }
 
   canOffer(questionID: string): boolean {
@@ -100,18 +112,20 @@ export class AudienceCallInService {
     else void this.check();
   }
 
-  async check(): Promise<void> {
+  async check(): Promise<boolean> {
     const session = this.session;
-    if (!session || !this.current(session) || this.$busy()) return;
+    if (!session || !this.current(session) || this.$busy()) return false;
+    const attempt = this.$retry();
     this.$busy.set(true);
     try {
-      await this.read(session, this.$retry());
+      const read = await this.read(session, attempt);
+      return read && !!attempt && this.confirmed(session, attempt);
     } finally {
       this.settled(session);
     }
   }
 
-  async submit(questionID: string, approved: () => boolean): Promise<void> {
+  async submit(questionID: string, approved: () => boolean): Promise<boolean> {
     const session = this.session;
     const retry = this.$retry();
     if (
@@ -120,27 +134,38 @@ export class AudienceCallInService {
       !approved() ||
       (!retry && this.$confirming() !== questionID)
     )
-      return;
+      return false;
     this.cancel();
     this.$busy.set(true);
     const attempt = retry ?? { questionID, requestID: crypto.randomUUID() };
+    this.$submitting.set(true);
     try {
       // An explicit retry first checks whether the earlier offer took effect.
-      if (
-        retry &&
-        (!(await this.read(session, retry)) || this.$status() !== null)
-      )
-        return;
+      if (retry) {
+        if (!(await this.read(session, retry))) return false;
+        if (this.$status() !== null) return this.confirmed(session, attempt);
+      }
       if (
         !this.current(session) ||
         session.scope.withdrawn(questionID) ||
         !approved()
       )
-        return;
-      await this.send(session, attempt);
+        return false;
+      return await this.send(session, attempt);
     } finally {
+      if (this.current(session)) this.$submitting.set(false);
       this.settled(session);
     }
+  }
+
+  private confirmed(session: Session, attempt: Attempt): boolean {
+    const status = this.$status();
+    return (
+      this.current(session) &&
+      !session.scope.withdrawn(attempt.questionID) &&
+      status?.questionID === attempt.questionID &&
+      status.requestID === attempt.requestID
+    );
   }
 
   private settled(session: Session): void {
@@ -210,8 +235,8 @@ export class AudienceCallInService {
     }
   }
 
-  private async send(session: Session, attempt: Attempt): Promise<void> {
-    if (!this.source || !this.consent) return;
+  private async send(session: Session, attempt: Attempt): Promise<boolean> {
+    if (!this.source || !this.consent) return false;
     this.$problem.set(undefined);
     try {
       const status = await this.source.offer(
@@ -219,11 +244,12 @@ export class AudienceCallInService {
         session.abort.signal,
       );
       if (!this.current(session) || session.scope.withdrawn(attempt.questionID))
-        return;
+        return false;
       this.showStatus(session, status, attempt);
+      return this.confirmed(session, attempt);
     } catch (error) {
       if (!this.current(session) || session.scope.withdrawn(attempt.questionID))
-        return;
+        return false;
       const code = errorCode(error);
       const http = (error as { status?: number })?.status;
       if (
@@ -235,21 +261,21 @@ export class AudienceCallInService {
         this.$status.set(undefined);
         this.$retry.set(undefined);
         this.$problem.set(errorText(error, 'Call-in access changed.'));
-        return;
+        return false;
       }
       if (code === 'too_fast' || code === 'try_again' || http === 429) {
         this.$retry.set(attempt);
         this.$problem.set(errorText(error, 'Try offering again in a moment.'));
-        return;
+        return false;
       }
       if (
-        code ||
+        (code && code !== 'unavailable') ||
         (http !== undefined && http >= 400 && http < 500 && http !== 408)
       ) {
         this.$retry.set(undefined);
         this.$status.set(undefined);
         this.$problem.set(errorText(error, 'This offer could not be sent.'));
-        return;
+        return false;
       }
       this.$retry.set(attempt);
       // Recover by reading only. This never replays the mutation.
@@ -261,6 +287,7 @@ export class AudienceCallInService {
         this.$status() === null
       )
         this.$problem.set(unknownOffer);
+      return read && this.confirmed(session, attempt);
     }
   }
 }

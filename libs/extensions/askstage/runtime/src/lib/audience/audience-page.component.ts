@@ -50,6 +50,8 @@ import {
   AudienceCallInService,
   type AudienceCallInScope,
 } from '../call-in/audience-call-in.service';
+import { AudienceBroadcastConsentService } from '../call-in/audience-broadcast-consent.service';
+import type { CallInScope } from '../call-in/call-in-source';
 import {
   CallerPromptComponent,
   type CallerPromptScope,
@@ -125,7 +127,11 @@ const COUNTS_STALE_MS = 30_000;
   selector: 'askstage-audience-page',
   templateUrl: './audience-page.component.html',
   styleUrl: './audience-page.component.scss',
-  providers: [AudienceBoardService, AudienceCallInService],
+  providers: [
+    AudienceBoardService,
+    AudienceCallInService,
+    AudienceBroadcastConsentService,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     NgTemplateOutlet,
@@ -176,6 +182,7 @@ export class AudiencePageComponent implements OnDestroy {
   private readonly document = inject(DOCUMENT);
   private readonly supportEmail = inject(ASKSTAGE_SUPPORT_EMAIL);
   protected readonly callIn = inject(AudienceCallInService);
+  protected readonly broadcast = inject(AudienceBroadcastConsentService);
   private readonly changeDetector = inject(ChangeDetectorRef);
 
   protected readonly maxText = QUESTION_TEXT_MAX_CHARS;
@@ -204,18 +211,27 @@ export class AudiencePageComponent implements OnDestroy {
     ReturnType<typeof this.$privateScope> | undefined
   >(undefined);
   private readonly $callInVisible = signal(true);
-  protected readonly $callInScope = computed<AudienceCallInScope>(() => {
+  protected readonly $broadcastScope = computed<CallInScope>(() => {
     const scope = this.$privateScope();
     return {
       code: scope.code,
-      withdrawn: (questionID) => this.$withdrawnHere().has(questionID),
       current: () =>
         scope === this.$privateScope() &&
         !!scope.user &&
         this.$signedIn() &&
         this.$callInVisible() &&
-        this.$state() === 'live' &&
         this.$live()?.header.code === scope.code,
+    };
+  });
+  protected readonly $callInScope = computed<AudienceCallInScope>(() => {
+    const scope = this.$broadcastScope();
+    return {
+      code: scope.code,
+      withdrawn: (questionID) => this.$withdrawnHere().has(questionID),
+      current: () =>
+        scope.current() &&
+        this.$state() === 'live' &&
+        this.broadcast.canOffer(scope),
     };
   });
   private readonly $promptQuestionID = computed(
@@ -224,19 +240,18 @@ export class AudiencePageComponent implements OnDestroy {
   protected readonly $promptScopes = computed<readonly CallerPromptScope[]>(
     () => {
       const scope = this.$callInScope();
+      const broadcastScope = this.$broadcastScope();
       const questionID = this.$promptQuestionID();
-      if (!questionID) return [];
-      return [
-        {
-          code: scope.code,
-          questionID,
-          current: () =>
-            scope.current() &&
-            this.$callInScope() === scope &&
-            this.$promptQuestionID() === questionID &&
-            !scope.withdrawn(questionID),
-        },
-      ];
+      if (!questionID || !this.broadcast.canEnter(broadcastScope)) return [];
+      const promptScope: CallerPromptScope = {
+        code: scope.code,
+        questionID,
+        current: () =>
+          scope.current() &&
+          this.$promptScopes()[0] === promptScope &&
+          !scope.withdrawn(questionID),
+      };
+      return [promptScope];
     },
   );
 
@@ -430,6 +445,11 @@ export class AudiencePageComponent implements OnDestroy {
       });
     });
     effect(() => {
+      const scope = this.$broadcastScope();
+      const active = scope.current();
+      untracked(() => this.broadcast.open(active ? scope : undefined));
+    });
+    effect(() => {
       const scope = this.$callInScope();
       const active = this.callIn.consent && scope.current();
       untracked(() => this.callIn.open(active ? scope : undefined));
@@ -478,6 +498,7 @@ export class AudiencePageComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.broadcast.close();
     this.callIn.close();
     this.destroyed = true;
     clearInterval(this.ticker);
@@ -683,13 +704,16 @@ export class AudiencePageComponent implements OnDestroy {
   ionViewWillLeave(): void {
     this.$callInVisible.set(false);
     this.callIn.close();
+    this.broadcast.close();
     // Ionic can detach this view before the leave event.
     this.changeDetector.detectChanges();
   }
 
   protected canOffer(questionID: string): boolean {
     return (
-      this.approvedForOffer(questionID) && this.callIn.canOffer(questionID)
+      !this.broadcast.$busy() &&
+      this.approvedForOffer(questionID) &&
+      this.callIn.canOffer(questionID)
     );
   }
 
@@ -711,10 +735,52 @@ export class AudiencePageComponent implements OnDestroy {
     );
   }
 
-  protected submitOffer(questionID: string): void {
-    void this.callIn.submit(questionID, () =>
-      this.approvedForOffer(questionID),
+  protected broadcastCheckBlocked(): boolean {
+    return (
+      this.broadcast.$busy() ||
+      (this.$callInScope().current() &&
+        (this.callIn.$busy() ||
+          (!!this.callIn.$retry() && !this.callIn.$unsupported())))
     );
+  }
+
+  protected checkBroadcastConsent(scope: CallInScope): void {
+    if (!this.broadcastCheckBlocked()) void this.broadcast.check(scope);
+  }
+
+  protected async checkOfferStatus(): Promise<void> {
+    const scope = this.$broadcastScope();
+    if (await this.callIn.check()) await this.broadcast.confirmOffer(scope);
+  }
+
+  protected async submitOffer(questionID: string): Promise<void> {
+    if (!this.canOffer(questionID)) return;
+    const scope = this.$broadcastScope();
+    if (
+      await this.callIn.submit(questionID, () =>
+        this.approvedForOffer(questionID),
+      )
+    ) {
+      await this.broadcast.confirmOffer(scope);
+    }
+  }
+
+  private unresolvedOffer(scope: CallInScope): boolean {
+    return (
+      this.$broadcastScope() === scope &&
+      this.callIn.hasUnresolvedOffer(this.$callInScope())
+    );
+  }
+
+  protected canWithdrawBroadcast(scope: CallInScope): boolean {
+    return this.broadcast.canWithdraw(scope, this.unresolvedOffer(scope));
+  }
+
+  protected withdrawBroadcast(scope: CallInScope): void {
+    void this.broadcast.withdraw(scope, this.unresolvedOffer(scope), () => {
+      this.callIn.close();
+      this.changeDetector.detectChanges();
+    });
   }
 
   protected signIn(): void {
