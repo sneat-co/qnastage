@@ -2,6 +2,7 @@ package api4askstage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -88,6 +89,8 @@ func TestVideoRoomHTTPRehearsal(t *testing.T) {
 	e := newEnv(t)
 	room := &videoRoomRehearsal{db: e.db, clock: e.clock}
 	opts := options(e.clock, 3)
+	roles := spaceRoles{uidOwner: {facade4askstage.SpaceRoleOwner}, uidAdmin: {facade4askstage.SpaceRoleAdmin}}
+	opts.SpaceRoles = roles
 	opts.ShowEntries, opts.Happenings = e.cal, e.cal
 	opts.Room, opts.Contacts, opts.ShowRoom, opts.Streamer = room, room, room, room
 	opts.UnpaidVideoSpaces = []coretypes.SpaceID{spaceID}
@@ -104,17 +107,32 @@ func TestVideoRoomHTTPRehearsal(t *testing.T) {
 	e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
 	e.must(http.MethodPost, PathPublishShow, uidOwner, refBody(id))
 
-	// Go-live's video command is available through the facade. Room entry
-	// and End go through the same API instance and its per-instance facade.
+	// Video Go-live has no HTTP route. The facade makes the role decision
+	// using the fixture role port. Room entry and End go through real HTTP
+	// handlers with the fixture's bearer verifier.
 	e.noTick = true
 	liveAt := time.Date(2026, 11, 21, 18, 0, 0, 0, time.UTC)
 	e.clock.t = liveAt
-	owner := facade4askstage.Caller{UserID: uidOwner}
 	startReq := facade4askstage.VideoStartRequest{
 		ShowRequest: facade4askstage.ShowRequest{SpaceID: spaceID, ShowID: id},
 		Target:      facade4askstage.StreamTarget{URL: "rtmp://stream.example.test/live", Key: "offline-fixture"},
 	}
-	if _, err := room.facade.StartVideoShow(ctx, owner, startReq); err != nil {
+	assertStartRefused := func(uid string) {
+		t.Helper()
+		caller := facade4askstage.Caller{UserID: uid}
+		if show, err := room.facade.StartVideoShow(ctx, caller, startReq); show != nil || !errors.Is(err, facade4askstage.ErrShowNotFound) {
+			t.Fatalf("video Start as %q = %+v, %v", uid, show, err)
+		}
+	}
+	assertStartRefused("")
+	assertStartRefused(uidOutsider)
+	if stored := e.storedShow(id); stored.State != dbo4askstage.ShowStateScheduled || stored.LiveAt != nil ||
+		len(room.closes) != 0 || len(room.starts) != 0 || room.stops != 0 {
+		t.Fatal("denied video Start changed show state or reached a room/stream port")
+	}
+
+	admin := facade4askstage.Caller{UserID: uidAdmin}
+	if _, err := room.facade.StartVideoShow(ctx, admin, startReq); err != nil {
 		t.Fatal(err)
 	}
 	limit := showclock4askstage.IncludedLimit + showclock4askstage.WrapUp
@@ -136,7 +154,8 @@ func TestVideoRoomHTTPRehearsal(t *testing.T) {
 		}
 	}
 	const notFound = `{"outcome":"refused","reason":"not_found"}`
-	assertEntry("", http.StatusUnauthorized, `{"error":{"code":"unauthenticated","message":"Sign in to do this."}}`)
+	const unauthenticated = `{"error":{"code":"unauthenticated","message":"Sign in to do this."}}`
+	assertEntry("", http.StatusUnauthorized, unauthenticated)
 	if room.entries != 0 {
 		t.Fatal("unsigned request reached the room")
 	}
@@ -151,6 +170,30 @@ func TestVideoRoomHTTPRehearsal(t *testing.T) {
 	endedAt := liveAt.Add(time.Minute + 300*time.Millisecond)
 	e.clock.t = endedAt
 	endBody := fmt.Sprintf(`{"code":%q,"requestID":"rq-http-room-end"}`, code)
+	// An administrator's already-live Start is retryable only while the
+	// role port still approves the caller. Use the same caller and request.
+	roles[uidAdmin] = []string{facade4askstage.SpaceRoleContributor}
+	assertStartRefused(uidAdmin)
+	const forbidden = `{"error":{"code":"forbidden","message":"You are not on this show's team for this action."}}`
+	for _, tc := range []struct {
+		uid    string
+		status int
+		body   string
+	}{
+		{uid: "", status: http.StatusUnauthorized, body: unauthenticated},
+		{uid: uidOutsider, status: http.StatusForbidden, body: forbidden},
+		{uid: uidAdmin, status: http.StatusForbidden, body: forbidden},
+	} {
+		w := e.do(http.MethodPost, PathEndShow, tc.uid, endBody)
+		if w.Code != tc.status || w.Body.String() != tc.body || w.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("denied End as %q = %d %s, headers %v", tc.uid, w.Code, w.Body, w.Header())
+		}
+	}
+	if stored := e.storedShow(id); stored.State != dbo4askstage.ShowStateLive || stored.EndedAt != nil ||
+		len(room.closes) != 1 || len(room.starts) != 1 || room.stops != 0 {
+		t.Fatal("denied video command changed show state or reached a room/stream port")
+	}
+
 	e.must(http.MethodPost, PathEndShow, uidOwner, endBody)
 	wantClose := endedAt.Truncate(time.Second).Add(2 * time.Second)
 	if stored := e.storedShow(id); stored.State != dbo4askstage.ShowStateEnded || stored.EndedAt == nil || !stored.EndedAt.Equal(endedAt) {
