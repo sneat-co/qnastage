@@ -713,3 +713,77 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 .hands .nav .button{padding:10px 9px;font-size:11px}
 .wordmark,.hands .wordmark{font-size:21px}
 }
+
+/* The artwork and loaded player share the same hero footprint. */
+.hands .hero-intro-controls {
+  position: absolute;
+  inset-inline: 12px;
+  bottom: 46px;
+  display: flex;
+  justify-content: center;
+}
+.hands .hero-intro-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 9px 15px;
+  border: 1px solid #fff8ee;
+  border-radius: 999px;
+  background: #fff8ee;
+  color: #2e1845;
+  font: 700 14px/1.25 var(--sans);
+  text-align: center;
+  text-decoration: none;
+  box-shadow: 0 8px 24px #2e18454d;
+}
+.hands .hero-intro-link:hover { background: #f6d38a; }
+.hands .hero-intro-link:focus-visible { outline-color: #fff8ee; }
+.hands .hero-intro-time { margin-inline-start: 5px; color: #653c87; white-space: nowrap; }
+.hands .hero-intro-play {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #2e1845;
+}
+.hands .hero-intro-play::before {
+  content: "";
+  margin-inline-start: 2px;
+  border-block: 5px solid transparent;
+  border-inline-start: 8px solid #fff8ee;
+}
+.hands .hero-intro-external,
+.hands .hero-art[data-intro-active] > picture,
+.hands .hero-art[data-intro-active] > .art-caption,
+.hands .hero-art[data-intro-active] .hero-intro-preview,
+.hands .hero-art[data-intro-active] .hero-intro-play { display: none; }
+.hands .hero-art[data-intro-active] { background: #211329; border-radius: 16px; }
+.hands .hero-intro-screen {
+  position: absolute;
+  inset: 0 0 44px;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.hands .hero-intro-player {
+  display: block;
+  width: 100%;
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  height: auto;
+  max-height: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+}
+.hands .hero-art[data-intro-active] .hero-intro-controls { bottom: 4px; }
+.hands .hero-art[data-intro-active] .hero-intro-link {
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: #fff8ee;
+  text-decoration: underline;
+  box-shadow: none;
+}
+.hands .hero-art[data-intro-active] .hero-intro-external { display: inline; }

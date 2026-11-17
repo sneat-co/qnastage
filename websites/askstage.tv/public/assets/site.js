@@ -23,6 +23,33 @@
     });
   }
 
+  // Start with a working YouTube link. Only load the player after activation.
+  var intro = document.querySelector('[data-intro-video]');
+  if (intro) {
+    intro.addEventListener('click', function (e) {
+      var art = intro.closest('.hero-art');
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
+          art.hasAttribute('data-intro-active')) return;
+      var id = new URL(intro.href).searchParams.get('v');
+      if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+
+      e.preventDefault();
+      var player = document.createElement('iframe');
+      player.className = 'hero-intro-player';
+      player.title = intro.title;
+      player.referrerPolicy = 'strict-origin-when-cross-origin';
+      player.allow = 'encrypted-media; picture-in-picture; fullscreen';
+      player.allowFullscreen = true;
+      player.src = 'https://www.youtube-nocookie.com/embed/' + id;
+      var screen = document.createElement('div');
+      screen.className = 'hero-intro-screen';
+      screen.append(player);
+      art.prepend(screen);
+      art.setAttribute('data-intro-active', '');
+      player.focus({ preventScroll: true });
+    });
+  }
+
   // Language menu: a disclosure (<details>: <summary> toggles a list of plain links), so it
   // works without JS. Here Escape and an outside click close it, and the choice is kept on
   // this origin as localStorage "sneat.lang" (en|es|de|ru|fr|pt-BR) for the app at /app/.
