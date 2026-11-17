@@ -60,6 +60,7 @@ func callerPromptEnv(t *testing.T) (*env, *callInConsentFake, *promptFake, CallI
 	}
 	p := &promptFake{now: e.clock.now}
 	e.f.callInPrompts = p
+	installTurnFakes(e.f, p)
 	e.clock.tick()
 	return e, c, p, CallInPromptRequest{Code: offer.Code, QuestionID: offer.QuestionID, PromptID: "prompt-one"}
 }
@@ -366,6 +367,8 @@ func TestCallInPromptStorageFailures(t *testing.T) {
 				fac.callInConsents = c
 				fac.callInWording = "synthetic-v1"
 				fac.callInPrompts = port
+				fac.callInTurns = e.f.callInTurns
+				fac.callInEntitlements = e.f.callInEntitlements
 				var err error
 				switch op {
 				case "prompt":
@@ -429,6 +432,8 @@ func TestCallInPromptMirrorAndPresentingStorageFailures(t *testing.T) {
 				db := callInROFault{&faultyDB{inner: e.db, failAt: n}}
 				fac := e.facade(db)
 				fac.callInPrompts = port
+				fac.callInTurns = e.f.callInTurns
+				fac.callInEntitlements = e.f.callInEntitlements
 				fac.callInConsents = c
 				fac.callInWording = "synthetic-v1"
 				var err error

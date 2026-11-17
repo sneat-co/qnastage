@@ -36,6 +36,7 @@ const (
 	RoomKindHost      = ParticipantRoleHost
 	RoomKindModerator = ParticipantRoleModerator
 	RoomKindOrganizer = "organizer"
+	RoomKindSpeaker   = ParticipantRoleSpeaker
 )
 
 // Room entry refusals, as Meetingus names them.
@@ -73,7 +74,7 @@ type RoomEntryDecision struct {
 // a validity, 1..RoomMaxDevices devices, no reason) or a bare known refusal.
 func (d RoomEntryDecision) Validate() error {
 	if d.Allowed {
-		if !slices.Contains([]string{RoomKindHost, RoomKindModerator, RoomKindOrganizer}, d.Kind) || d.ContactID == "" || d.ValidUntil.IsZero() ||
+		if !slices.Contains([]string{RoomKindHost, RoomKindModerator, RoomKindOrganizer, RoomKindSpeaker}, d.Kind) || d.ContactID == "" || d.ValidUntil.IsZero() ||
 			d.MaxDevices < 1 || d.MaxDevices > RoomMaxDevices || d.Reason != "" {
 			return ErrInvalidRoomDecision
 		}
@@ -102,7 +103,7 @@ func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 	if err := validateShow(show); err != nil {
 		return RoomEntryDecision{}, err
 	}
-	if userID == "" || f.spaceRoles == nil || f.roles == nil || f.contacts == nil {
+	if userID == "" || ((f.spaceRoles == nil || f.roles == nil || f.contacts == nil) && f.turnsReady() != nil) {
 		return refuse(RoomRefusedNotFound), nil
 	}
 	s := new(dbo4askstage.ShowDbo)
@@ -118,12 +119,28 @@ func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 	default:
 		return refuse(RoomRefusedNotFound), nil
 	}
-	kind, err := f.roomKind(ctx, show, userID)
-	if err != nil {
-		return RoomEntryDecision{}, err
+	// A current dedicated speaker is resolved entirely through the supplied
+	// transaction. A caller-specific refusal/error must not gate legacy staff.
+	var speakerReadErr error
+	if f.turnsReady() == nil && f.callInReady() == nil {
+		access, readErr := f.callInEntitlements.Read(ctx, tx, show, userID)
+		speakerReadErr = readErr
+		if readErr == nil && slices.Contains(access.Roles, ParticipantRoleSpeaker) && !access.CanHost && !slices.Contains(access.Roles, ParticipantRoleModerator) {
+			return f.speakerRoomEntry(ctx, tx, show, userID, s)
+		}
+	}
+	var kind string
+	if f.spaceRoles != nil && f.roles != nil && f.contacts != nil {
+		kind, err = f.roomKind(ctx, show, userID)
+		if err != nil {
+			return RoomEntryDecision{}, err
+		}
 	}
 	if kind == "" {
-		return refuse(RoomRefusedNotFound), nil
+		if speakerReadErr != nil {
+			return RoomEntryDecision{}, speakerReadErr
+		}
+		return f.speakerRoomEntry(ctx, tx, show, userID, s)
 	}
 	contactID, err := f.contacts.MemberContactID(ctx, show.SpaceID, userID)
 	if err != nil {

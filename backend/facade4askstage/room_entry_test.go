@@ -76,6 +76,7 @@ func decide(t *testing.T, e *env, f *Facade, userID string) (RoomEntryDecision, 
 func TestRoomEntryDecisionValidate(t *testing.T) {
 	at := time.Date(2026, 11, 20, 18, 5, 0, 0, time.UTC)
 	good := []RoomEntryDecision{
+		{Allowed: true, Kind: RoomKindSpeaker, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
 		{Allowed: true, Kind: RoomKindHost, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
 		{Allowed: true, Kind: RoomKindModerator, ContactID: "c1", ValidUntil: at, MaxDevices: RoomMaxDevices},
 		{Allowed: true, Kind: RoomKindOrganizer, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
@@ -87,7 +88,7 @@ func TestRoomEntryDecisionValidate(t *testing.T) {
 		}
 	}
 	bad := []RoomEntryDecision{
-		{Allowed: true, Kind: ParticipantRoleSpeaker, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
+
 		{Allowed: true, Kind: "caller", ContactID: "c1", ValidUntil: at, MaxDevices: 1},
 		{Allowed: true, Kind: RoomKindHost, ValidUntil: at, MaxDevices: 1},
 		{Allowed: true, Kind: RoomKindHost, ContactID: "c1", MaxDevices: 1},
