@@ -1,8 +1,6 @@
-<script async src="https://www.googletagmanager.com/gtag/js?id=GA_MEASUREMENT_ID"></script>
 <script>
-// Google Analytics 4 with Consent Mode v2 (house pattern from websites/sneat.family).
-// Analytics storage is denied by default in the EEA/UK and the banner is shown only there
-// (country from Cloudflare's /cdn-cgi/trace). Google Signals and ad personalisation are off.
+// Google Analytics 4 with Consent Mode v2. A single Cloudflare country lookup
+// controls both analytics storage and the prompt. Unknown locations ask first.
 // The visitor's choice is kept in localStorage ("ga-consent"). Emitted only when
 // analytics.json has a measurement ID.
 (function () {
@@ -10,19 +8,52 @@
   var T = window.ASKSTAGE_T || {}; // translated pages only (i18n/<locale>/common.json)
   var t = function (s) { return T[s] || s; };
   var GATED = ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB'];
+  var UNKNOWN = ['XX','ZZ','EU','EZ','QO','UN'];
   window.dataLayer = window.dataLayer || [];
-  function gtag() { dataLayer.push(arguments); }
+  function gtag() { window.dataLayer.push(arguments); }
   window.gtag = gtag;
+  gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
   gtag('js', new Date());
-  gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
-  gtag('consent', 'default', { analytics_storage: 'denied', region: GATED, wait_for_update: 500 });
   // A saved choice is applied before config so it holds for the first page view.
   // Anything other than "granted" or "denied" counts as no choice.
   var stored = null;
   try { stored = localStorage.getItem('ga-consent'); } catch (e) {}
   if (stored !== 'granted' && stored !== 'denied') stored = null;
-  if (stored) gtag('consent', 'update', { analytics_storage: stored });
-  gtag('config', GA_ID, { allow_google_signals: false, allow_ad_personalization_signals: false });
+  var visitorDecided = Boolean(stored);
+
+  function countryFromTrace() {
+    if (typeof fetch !== 'function' || typeof AbortController !== 'function' || typeof Intl.DisplayNames !== 'function') return Promise.resolve(null);
+    return new Promise(function (resolve) {
+      var request = new AbortController();
+      var timer = setTimeout(function () { resolve(null); request.abort(); }, 500);
+      function complete(country) { clearTimeout(timer); resolve(country); }
+      fetch('/cdn-cgi/trace', { cache: 'no-store', redirect: 'error', signal: request.signal })
+        .then(function (response) { return response.ok ? response.text() : ''; })
+        .then(function (trace) {
+          var matches = trace.match(/^loc=[A-Z]{2}\r?$/gm);
+          var country = matches && matches.length === 1 ? matches[0].slice(4, 6) : null;
+          var names = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
+          complete(country && UNKNOWN.indexOf(country) === -1 && names.of(country) ? country : null);
+        }).catch(function () { complete(null); });
+    });
+  }
+
+  function configureAnalytics() {
+    gtag('config', GA_ID, { allow_google_signals: false, allow_ad_personalization_signals: false });
+  }
+
+  var needsChoice = null;
+  if (stored) {
+    gtag('consent', 'update', { analytics_storage: stored });
+    configureAnalytics();
+  } else {
+    needsChoice = countryFromTrace().then(function (country) {
+      var ask = !country || GATED.indexOf(country) !== -1;
+      if (!visitorDecided && !ask) gtag('consent', 'update', { analytics_storage: 'granted' });
+      configureAnalytics();
+      return ask;
+    });
+  }
 
   // Decline: delete the _ga* cookies this site could have set (host and parent domains).
   function deleteGaCookies() {
@@ -43,6 +74,7 @@
     t.focus();
   }
   function setConsent(v) {
+    visitorDecided = true;
     try { localStorage.setItem('ga-consent', v); } catch (e) {}
     gtag('consent', 'update', { analytics_storage: v });
     if (v === 'denied') deleteGaCookies();
@@ -67,6 +99,7 @@
   }
   // Footer "Cookie settings": forget the stored choice, keep cookies off, and ask again.
   window.askstageCookieSettings = function (from) {
+    visitorDecided = true;
     opener = from || null;
     try { localStorage.removeItem('ga-consent'); } catch (e) {}
     gtag('consent', 'update', { analytics_storage: 'denied' });
@@ -78,11 +111,10 @@
       link.closest('li').hidden = false;
       link.addEventListener('click', function (e) { e.preventDefault(); window.askstageCookieSettings(link); });
     }
-    if (stored) return;
-    fetch('/cdn-cgi/trace').then(function (r) { return r.text(); }).then(function (t) {
-      var m = /(?:^|\n)loc=([A-Z]{2})/.exec(t);
-      if (m && GATED.indexOf(m[1]) !== -1) showBanner();
-    }).catch(function () {});
+    if (needsChoice) needsChoice.then(function (ask) {
+      if (!visitorDecided && ask) showBanner();
+    });
   });
 })();
 </script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=GA_MEASUREMENT_ID"></script>
