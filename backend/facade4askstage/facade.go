@@ -162,6 +162,8 @@ type Options struct {
 	ShowRoom     ShowRoom
 	TerminalRoom TerminalShowRoom
 	Streamer     ShowStreamer
+	// VideoSynchronizer must share the Streamer coordinator; no background delivery is implied.
+	VideoSynchronizer ShowStreamSynchronizer
 	// VideoFailed is told when End could not stop a video show's stream or
 	// close its room (the host logs and alerts).
 	VideoFailed func(show dal4askstage.ShowRef, err error)
@@ -209,6 +211,7 @@ type Facade struct {
 	showRoom          ShowRoom
 	terminalRoom      TerminalShowRoom
 	streamer          ShowStreamer
+	videoSynchronizer ShowStreamSynchronizer
 	videoFailed       func(show dal4askstage.ShowRef, err error)
 	// referrals is Options.Referrals.
 	referrals Referrals
@@ -227,7 +230,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	f := &Facade{roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
-		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoFailed: o.VideoFailed,
+		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, videoFailed: o.VideoFailed,
 		referrals: o.Referrals}
 	if f.now == nil {
 		f.now = time.Now
