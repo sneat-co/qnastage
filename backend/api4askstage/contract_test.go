@@ -152,6 +152,7 @@ func TestContract(t *testing.T) {
 	}
 	responses = append(responses, recorded{name: "start_video_show", w: started})
 	responses = append(responses, callInScenario(t)...)
+	responses = append(responses, promptScenario(t)...)
 	dir := filepath.Join("testdata", "contract")
 	var names []string
 	for _, r := range responses {

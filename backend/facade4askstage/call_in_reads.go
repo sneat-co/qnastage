@@ -28,7 +28,12 @@ func (f *Facade) eligibleCallIn(ctx context.Context, tx dal.ReadSession, show da
 	if err != nil {
 		return nil, err
 	}
-	status.Eligible = status.State == callInRequested && q.CallIn.Outcome == nil && q.Status == dbo4askstage.QuestionApproved && p.CallIn.Prompts < 2 && !consent.Removed && !consent.Revoked && consent.Yes && consent.Wording == f.callInWording
+	active, err := callInQuestionActive(ctx, tx, show, q, id)
+	if err != nil {
+		return nil, err
+	}
+	canPrompt := status.State == callInRequested || (status.State == "prompted" && f.clock().After(p.CallIn.ExpiresAt))
+	status.Eligible = canPrompt && q.CallIn.Outcome == nil && active && p.CallIn.Prompts < 2 && !consent.Removed && !consent.Revoked && consent.Yes && consent.Wording == f.callInWording
 	return status, nil
 }
 func (f *Facade) MyCallInByCode(ctx context.Context, caller Caller, code string) (*MyCallInAnswer, error) {
@@ -139,7 +144,7 @@ func (f *Facade) CallInOffersByCode(ctx context.Context, caller Caller, code, af
 		for _, rec := range records {
 			q := rec.Data().(*dbo4askstage.QuestionDbo)
 			id := fmt.Sprint(rec.Key().ID)
-			if q.CallIn == nil || q.CallIn.State != callInRequested || q.Status != dbo4askstage.QuestionApproved || !callInID.MatchString(q.Author.UserID) {
+			if q.CallIn == nil || q.CallIn.State != callInRequested || (q.Status != dbo4askstage.QuestionApproved && q.Status != dbo4askstage.QuestionPresenting) || !callInID.MatchString(q.Author.UserID) {
 				continue
 			}
 			p, _, _, err := getPerson(ctx, tx, show, q.Author.UserID, time.Time{})
