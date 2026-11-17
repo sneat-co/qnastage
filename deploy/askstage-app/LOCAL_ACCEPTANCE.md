@@ -88,6 +88,7 @@ wb run -- node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { get as httpGet } from 'node:http';
 
 const origin = 'http://127.0.0.1:8791';
 const get = (path, method = 'GET', accept = 'text/html') => fetch(origin + path, {
@@ -140,8 +141,32 @@ for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS']) {
   assert.equal(response.status, 405, method);
   assert.equal(response.headers.get('allow'), 'GET, HEAD');
 }
+
+// Use raw HTTP for browser navigation headers: fetch implementations manage
+// Sec-Fetch-Mode themselves. These requests also exercise workerd's navigation
+// asset preference, which an Accept-only request does not establish.
+const navigate = (path) => new Promise((resolve, reject) => {
+  const request = httpGet(origin + path, {
+    signal: AbortSignal.timeout(10000),
+    headers: { Accept: 'text/html', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' },
+  }, (response) => {
+    const chunks = [];
+    response.on('data', (chunk) => chunks.push(chunk));
+    response.on('error', reject);
+    response.on('end', () => resolve({ status: response.statusCode, body: Buffer.concat(chunks) }));
+  });
+  request.on('error', reject);
+});
+const navigationChecks = [];
+for (const [path, status] of [['/app/host/bcdf23', 200], ['/app/missing-lazy-chunk.js', 404], ['/', 404]]) {
+  const result = await navigate(path);
+  assert.equal(result.status, status, path);
+  if (status === 200) assert.equal(hash(result.body), hash(index), path);
+  navigationChecks.push({ path, status: result.status });
+}
 console.log(JSON.stringify({ origin, indexSHA256: hash(index),
   asset: asset.pathname, assetSHA256: hash(assetBytes),
+  navigationChecks,
   checks: ['redirect/query', 'registered deep navigation', 'unchanged asset/index bytes',
     'GET/HEAD', 'missing assets404', 'prefix/API/auth boundaries', 'unsupported methods405'],
 }, null, 2));
