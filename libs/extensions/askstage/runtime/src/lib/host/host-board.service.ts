@@ -25,7 +25,7 @@ import {
 export type QuestionCommand =
   'approve' | 'reject' | 'hide' | 'present' | 'finish';
 
-/** Why the dashboard cannot open at all (first read refused). */
+/** Why the dashboard cannot open, including access revoked after a good read. */
 export type HostBoardProblem =
   'not-found' | 'forbidden' | 'signed-out' | 'unreachable';
 
@@ -40,10 +40,7 @@ const SHOW_FAILED_TEXT: Record<ShowCommand, string> = {
   end: 'The show was not ended. Try again.',
 };
 
-const SHOW_STATE_AFTER: Record<
-  ShowCommand,
-  ShowCommandAnswer['state']
-> = {
+const SHOW_STATE_AFTER: Record<ShowCommand, ShowCommandAnswer['state']> = {
   end: 'ending',
 };
 
@@ -157,22 +154,26 @@ export class HostBoardService implements OnDestroy {
       });
     } catch (err) {
       if (gen !== this.generation) return;
-      if (this.$answer()) {
-        this.$connected.set(false);
-      } else {
-        // By code (show_not_found, forbidden, unauthenticated); the status
-        // is the fallback for an answer without an AskStage body.
-        const code = errorCode(err);
-        const status = (err as { status?: number })?.status;
-        this.$problem.set(
-          code === 'show_not_found' || (!code && status === 404)
-            ? 'not-found'
-            : code === 'forbidden' || (!code && status === 403)
-              ? 'forbidden'
-              : code === 'unauthenticated' || (!code && status === 401)
-                ? 'signed-out'
-                : 'unreachable',
-        );
+      // A definitive refusal revokes the old staff answer even after a
+      // successful read. An unknown body code must not hide HTTP 401/403/404.
+      const code = errorCode(err);
+      const status = (err as { status?: number })?.status;
+      const problem: HostBoardProblem =
+        code === 'show_not_found' || status === 404
+          ? 'not-found'
+          : code === 'forbidden' || status === 403
+            ? 'forbidden'
+            : code === 'unauthenticated' || status === 401
+              ? 'signed-out'
+              : 'unreachable';
+      this.$connected.set(false);
+      if (problem !== 'unreachable') {
+        this.$answer.set(undefined);
+        this.$problem.set(problem);
+      } else if (!this.$answer() && !this.$problem()) {
+        // A transient outage does not revoke a last successful read or
+        // replace a denial. Only a successful staff read restores access.
+        this.$problem.set('unreachable');
       }
     } finally {
       if (gen === this.generation) {

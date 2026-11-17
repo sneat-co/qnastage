@@ -67,6 +67,8 @@ import {
 } from './host-dashboard';
 import type { WaitingQuestion } from './host-source';
 import { ShowRoomPanelComponent } from '../room/show-room-panel.component';
+import { SneatRoomAdmissionSource } from '../room/room-admission-source';
+import { createShowRoomEntry } from '../room/show-room-entry';
 
 type Tab = 'queue' | 'approved';
 
@@ -117,6 +119,14 @@ export class HostDashboardPageComponent implements OnDestroy {
   protected readonly $signedIn = toSignal(this.viewer.signedIn);
   private readonly $userID = toSignal(this.viewer.userID);
   protected readonly $roomOpen = signal(false);
+  private readonly roomAdmission = inject(SneatRoomAdmissionSource);
+  // Keep the server's pending deadline across panel close/reopen, but never
+  // carry a previous identity/show's retry state into a new room session.
+  protected readonly $roomEntry = computed(() => {
+    this.$userID();
+    this.$signedIn();
+    return createShowRoomEntry(this.roomAdmission, this.code());
+  });
 
   protected readonly skeletonRows = [1, 2, 3];
   protected readonly $tab = signal<Tab>('queue');

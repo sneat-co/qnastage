@@ -165,6 +165,36 @@ describe('HostBoardService', () => {
     expect(svc.$connected()).toBe(true);
   });
 
+  it.each([
+    ['show_not_found', 'not-found'],
+    ['forbidden', 'forbidden'],
+    ['unauthenticated', 'signed-out'],
+  ] as const)(
+    'clears privileged cached data after a definitive %s refusal',
+    async (code, problem) => {
+      const board = vi.fn().mockResolvedValue(answer());
+      const { svc, timers } = setup({ board });
+      svc.open('k7f2xm', undefined, timers);
+      await flush();
+      expect(svc.$queue()).not.toHaveLength(0);
+      board.mockRejectedValue({ error: { error: { code } } });
+      await svc.read();
+      expect(svc.$answer()).toBeUndefined();
+      expect(svc.$queue()).toEqual([]);
+      expect(svc.$problem()).toBe(problem);
+      expect(svc.$connected()).toBe(false);
+      board.mockRejectedValue({ status: 503 });
+      await svc.read();
+      expect(svc.$answer()).toBeUndefined();
+      expect(svc.$problem()).toBe(problem);
+      board.mockResolvedValue(answer());
+      await svc.read();
+      expect(svc.$answer()).toEqual(answer());
+      expect(svc.$problem()).toBeUndefined();
+      expect(svc.$connected()).toBe(true);
+    },
+  );
+
   it('sends a command with the code, the question and a fresh request ID, then re-reads', async () => {
     const { svc, source, timers } = setup({});
     svc.open('k7f2xm', undefined, timers);

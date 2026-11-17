@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  inject,
   input,
   output,
 } from '@angular/core';
@@ -10,10 +9,9 @@ import { IonButton } from '@ionic/angular/ion-button';
 import {
   MEETING_ROOM_LABELS_EN,
   MeetingRoomComponent,
+  type IMeetingRoomEntry,
 } from '@sneat/ext-meeting';
 import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
-import { SneatRoomAdmissionSource } from './room-admission-source';
-import { createShowRoomEntry } from './show-room-entry';
 
 /** Dashboard → Open video room → explicit Join → Back to dashboard.
  * Mounting this panel never asks for a pass or accesses devices. The shared
@@ -42,13 +40,13 @@ import { createShowRoomEntry } from './show-room-entry';
   `,
 })
 export class ShowRoomPanelComponent {
-  readonly code = input.required<string>();
+  readonly requestEntry =
+    input.required<(signal: AbortSignal) => Promise<IMeetingRoomEntry>>();
   readonly closed = output<void>();
   protected readonly labels = MEETING_ROOM_LABELS_EN;
-  private readonly source = inject(SneatRoomAdmissionSource);
-  // A different code remounts the room. It cannot inherit an old credential,
+  // A different identity/show callback remounts the room. It cannot inherit an old credential,
   // admission request, countdown, device preview or connected adapter.
   protected readonly sessions = computed(() => [
-    { enter: createShowRoomEntry(this.source, this.code()) },
+    { enter: this.requestEntry() },
   ]);
 }

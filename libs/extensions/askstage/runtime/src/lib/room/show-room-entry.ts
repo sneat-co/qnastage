@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { MeetingEntryError, type IMeetingRoomEntry } from '@sneat/ext-meeting';
 import type { SneatRoomAdmissionSource } from './room-admission-source';
 
-/** One mounted show's entry callback; reconnect asks again, never reuses a pass. */
+/** One identity/show's callback; panel reopen retains only the retry deadline. */
 export function createShowRoomEntry(
   source: Pick<SneatRoomAdmissionSource, 'enter'>,
   code: string,
@@ -36,6 +36,8 @@ export function createShowRoomEntry(
     // errors/refusal strings: a provider error can contain the credential.
     if (
       pass?.outcome === 'admitted' &&
+      !('reason' in pass) &&
+      !('retryAfter' in pass) &&
       typeof pass.token === 'string' &&
       pass.token &&
       typeof pass.roomURL === 'string' &&
@@ -46,8 +48,14 @@ export function createShowRoomEntry(
       retryAt = 0;
       return { credential: pass.token, roomUrl: pass.roomURL };
     }
-    if (pass?.outcome === 'pending') {
-      const seconds = pass.retryAfter ?? 1;
+    if (
+      pass?.outcome === 'pending' &&
+      !('token' in pass) &&
+      !('roomURL' in pass) &&
+      !('expiresAt' in pass) &&
+      !('reason' in pass)
+    ) {
+      const seconds = pass.retryAfter === undefined ? 1 : pass.retryAfter;
       // The existing server contract bounds pending waits to sixty seconds.
       if (Number.isInteger(seconds) && seconds >= 0 && seconds <= 60) {
         retryAt = Date.now() + Math.max(1, seconds) * 1000;
@@ -58,7 +66,16 @@ export function createShowRoomEntry(
         );
       }
     }
-    if (pass?.outcome === 'refused') {
+    if (
+      pass?.outcome === 'refused' &&
+      typeof pass.reason === 'string' &&
+      pass.reason !== '' &&
+      new TextEncoder().encode(pass.reason).length <= 64 &&
+      !('token' in pass) &&
+      !('roomURL' in pass) &&
+      !('expiresAt' in pass) &&
+      !('retryAfter' in pass)
+    ) {
       const message =
         pass.reason === 'ended' || pass.reason === 'cancelled'
           ? 'This show is over. Return to the dashboard.'

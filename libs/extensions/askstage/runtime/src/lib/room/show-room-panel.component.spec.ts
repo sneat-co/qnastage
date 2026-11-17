@@ -9,6 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudienceBoardService } from '../audience/audience-board.service';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import { HostBoardService } from '../host/host-board.service';
+import {
+  ASKSTAGE_HOST_SOURCE,
+  type HostBoardAnswer,
+} from '../host/host-source';
 import { HostDashboardPageComponent } from '../host/host-dashboard-page.component';
 import {
   SneatRoomAdmissionSource,
@@ -29,7 +33,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function mount(enter = vi.fn().mockResolvedValue(admitted())) {
+const staffAnswer = (): HostBoardAnswer => ({
+  v: 1,
+  removedAt: 0,
+  header: { code: 'rc8zf4', title: 'Staff show' },
+  role: 'host',
+  state: 'live',
+  submissions: 'open',
+  mode: 'poll',
+  stampID: 'stamp',
+  rev: 1,
+  queue: [],
+  asOf: new Date().toISOString(),
+});
+
+async function mount(
+  enter = vi.fn().mockResolvedValue(admitted()),
+  readBoard?: () => Promise<HostBoardAnswer>,
+) {
   const user = new BehaviorSubject<string | undefined>('staff-user');
   const adapters: FakeMeetingMediaAdapter[] = [];
   const board = {
@@ -77,7 +98,12 @@ async function mount(enter = vi.fn().mockResolvedValue(admitted())) {
     set: {
       providers: [
         { provide: AudienceBoardService, useValue: board },
-        { provide: HostBoardService, useValue: staff },
+        ...(readBoard
+          ? [
+              HostBoardService,
+              { provide: ASKSTAGE_HOST_SOURCE, useValue: { board: readBoard } },
+            ]
+          : [{ provide: HostBoardService, useValue: staff }]),
       ],
     },
   });
@@ -115,7 +141,15 @@ async function mount(enter = vi.fn().mockResolvedValue(admitted())) {
     button?.click();
   }
   await render();
-  return { fixture, user, adapters, enter, render, click };
+  return {
+    fixture,
+    user,
+    adapters,
+    enter,
+    render,
+    click,
+    staff: fixture.debugElement.injector.get(HostBoardService),
+  };
 }
 
 describe('Host dashboard shared video room', () => {
@@ -178,6 +212,159 @@ describe('Host dashboard shared video room', () => {
       await vi.advanceTimersByTimeAsync(1);
       expect(page.adapters[0].joinRequests).toHaveLength(0);
       expect(page.adapters[0].destroyCount).toBe(1);
+    },
+  );
+
+  it.each([401, 403, 404])(
+    'revokes a loaded room on HTTP %s and requires restored access plus explicit Open/Join',
+    async (status) => {
+      for (const pending of [false, true]) {
+        let release!: (answer: ReturnType<typeof admitted>) => void;
+        const enter = pending
+          ? vi.fn(
+              () =>
+                new Promise((resolve) => {
+                  release = resolve;
+                }),
+            )
+          : vi.fn().mockResolvedValue(admitted());
+        const read = vi.fn().mockResolvedValue(staffAnswer());
+        const page = await mount(enter, read);
+        page.click('Open video room');
+        await page.render();
+        page.click('Join');
+        await page.render();
+        const originalRequest = enter.mock.calls[0];
+        // A nonempty body code must not mask the definitive HTTP denial.
+        read.mockRejectedValue({
+          status,
+          error: { error: { code: 'unavailable' } },
+        });
+        await page.staff.read();
+        await page.render();
+        expect(page.staff.$answer()).toBeUndefined();
+        expect(page.staff.$queue()).toEqual([]);
+        expect(
+          page.fixture.nativeElement.querySelector('sneat-meeting-room'),
+        ).toBeNull();
+        expect(page.fixture.nativeElement.textContent).not.toContain(
+          'Open video room',
+        );
+        expect(page.adapters[0].destroyCount).toBe(1);
+        if (pending) {
+          expect((originalRequest[1] as AbortSignal).aborted).toBe(true);
+          release(admitted());
+          await page.render();
+          expect(page.adapters[0].joinRequests).toHaveLength(0);
+        }
+        read.mockRejectedValue({ status: 0 });
+        await page.staff.read();
+        await page.render();
+        expect(page.staff.$answer()).toBeUndefined();
+        expect(page.fixture.nativeElement.textContent).not.toContain(
+          'Open video room',
+        );
+        read.mockResolvedValue(staffAnswer());
+        await page.staff.read();
+        await page.render();
+        expect(page.staff.$problem()).toBeUndefined();
+        expect(
+          page.fixture.nativeElement.querySelector('sneat-meeting-room'),
+        ).toBeNull();
+        expect(enter).toHaveBeenCalledTimes(1);
+        page.click('Open video room');
+        await page.render();
+        expect(enter).toHaveBeenCalledTimes(1);
+        enter.mockResolvedValue(admitted());
+        page.click('Join');
+        await page.render();
+        expect(enter).toHaveBeenCalledTimes(2);
+        expect(enter.mock.calls[1][0].requestID).not.toBe(
+          originalRequest[0].requestID,
+        );
+        page.fixture.destroy();
+        TestBed.resetTestingModule();
+      }
+    },
+  );
+
+  it('keeps a loaded active room during a transient board outage', async () => {
+    const read = vi.fn().mockResolvedValue(staffAnswer());
+    const page = await mount(undefined, read);
+    page.click('Open video room');
+    await page.render();
+    page.click('Join');
+    await page.render();
+    read.mockRejectedValue({ status: 503 });
+    await page.staff.read();
+    await page.render();
+    expect(page.staff.$answer()).toBeDefined();
+    expect(page.staff.$problem()).toBeUndefined();
+    expect(page.staff.$connected()).toBe(false);
+    expect(
+      page.fixture.nativeElement.querySelector('sneat-meeting-room'),
+    ).not.toBeNull();
+    expect(page.adapters[0].destroyCount).toBe(0);
+    expect(page.enter).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the same show pending deadline across closing and reopening the room', async () => {
+    const enter = vi
+      .fn()
+      .mockResolvedValueOnce({ outcome: 'pending', retryAfter: 2 })
+      .mockResolvedValue(admitted());
+    const page = await mount(enter);
+    page.click('Open video room');
+    await page.render();
+    page.click('Join');
+    await page.render();
+    page.click('Back to dashboard');
+    await page.render();
+    page.click('Open video room');
+    await page.render();
+    page.click('Join');
+    await page.render();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(enter).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1100);
+    await page.render();
+    expect(enter).toHaveBeenCalledTimes(2);
+    expect(page.adapters[1].joinRequests).toHaveLength(1);
+  });
+
+  it.each(['identity', 'code', 'signout'] as const)(
+    'does not carry an old pending deadline across %s changes',
+    async (change) => {
+      const enter = vi
+        .fn()
+        .mockResolvedValueOnce({ outcome: 'pending', retryAfter: 60 })
+        .mockResolvedValue(admitted());
+      const page = await mount(enter);
+      page.click('Open video room');
+      await page.render();
+      page.click('Join');
+      await page.render();
+      if (change === 'identity') page.user.next('other-staff');
+      if (change === 'code')
+        page.fixture.componentRef.setInput('code', 'abcdef');
+      if (change === 'signout') {
+        page.user.next(undefined);
+        await page.render();
+        page.user.next('staff-user');
+      }
+      await page.render();
+      expect(
+        page.fixture.nativeElement.querySelector('sneat-meeting-room'),
+      ).toBeNull();
+      page.click('Open video room');
+      await page.render();
+      page.click('Join');
+      await page.render();
+      expect(enter).toHaveBeenCalledTimes(2);
+      expect(page.adapters[1].joinRequests).toHaveLength(1);
+      expect(enter.mock.calls[1][0].code).toBe(
+        change === 'code' ? 'abcdef' : 'rc8zf4',
+      );
     },
   );
 

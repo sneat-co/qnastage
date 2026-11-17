@@ -208,7 +208,7 @@
 
       @if ($roomOpen()) {
         <askstage-show-room-panel
-          [code]="code()"
+          [requestEntry]="$roomEntry()"
           (closed)="$roomOpen.set(false)"
         />
       }

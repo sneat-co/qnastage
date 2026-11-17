@@ -96,21 +96,26 @@ describe('AskStage shared room entry', () => {
     expect(enter).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['not_found', 'cancelled', 'ended', 'private-credential'])(
-    'renders refusal %s without echoing provider data',
-    async (reason) => {
-      const request = createShowRoomEntry(
-        { enter: vi.fn().mockResolvedValue({ outcome: 'refused', reason }) },
-        'rc8zf4',
-      );
-      await expect(request(new AbortController().signal)).rejects.toMatchObject(
-        { reason: 'entry-refused', retryable: false },
-      );
-      await request(new AbortController().signal).catch((e) =>
-        expect(e.message).not.toContain('private-credential'),
-      );
-    },
-  );
+  it.each([
+    'not_found',
+    'cancelled',
+    'ended',
+    'private-credential',
+    'x'.repeat(64),
+    '😀'.repeat(16),
+  ])('renders refusal %s without echoing provider data', async (reason) => {
+    const request = createShowRoomEntry(
+      { enter: vi.fn().mockResolvedValue({ outcome: 'refused', reason }) },
+      'rc8zf4',
+    );
+    await expect(request(new AbortController().signal)).rejects.toMatchObject({
+      reason: 'entry-refused',
+      retryable: false,
+    });
+    await request(new AbortController().signal).catch((e) =>
+      expect(e.message).not.toContain('private-credential'),
+    );
+  });
 
   it.each([401, 403, 404, 503])(
     'sanitizes HTTP %s and preserves a useful next action',
@@ -125,16 +130,38 @@ describe('AskStage shared room entry', () => {
         },
         'rc8zf4',
       );
-      await expect(request(new AbortController().signal)).rejects.toMatchObject({
-        message: expect.not.stringContaining('private-credential'),
-        retryable: status === 503,
-      });
+      await expect(request(new AbortController().signal)).rejects.toMatchObject(
+        {
+          message: expect.not.stringContaining('private-credential'),
+          retryable: status === 503,
+        },
+      );
     },
   );
 
   it.each([
     { ...pass(), expiresAt: '2000-01-01T00:00:00Z' },
     { ...pass(), expiresAt: 'invalid' },
+    { ...pass(), reason: 'forbidden' },
+    { ...pass(), retryAfter: 2 },
+    { ...pass(), retryAfter: 0 },
+    { outcome: 'pending', token: 'private-credential' },
+    { outcome: 'pending', reason: 'forbidden' },
+    { outcome: 'pending', roomURL: 'https://example.daily.co/room' },
+    { outcome: 'pending', expiresAt: pass().expiresAt },
+    { outcome: 'pending', retryAfter: null },
+    { outcome: 'refused', reason: 'forbidden', token: 'private-credential' },
+    { outcome: 'refused', reason: 'forbidden', retryAfter: 1 },
+    { outcome: 'refused' },
+    { outcome: 'refused', reason: '' },
+    { outcome: 'refused', reason: 'x'.repeat(65) },
+    { outcome: 'refused', reason: '😀'.repeat(17) },
+    {
+      outcome: 'refused',
+      reason: 'forbidden',
+      roomURL: 'https://example.daily.co/room',
+    },
+    { outcome: 'refused', reason: 'forbidden', expiresAt: pass().expiresAt },
     { ...pass(), token: '' },
     { ...pass(), roomURL: '' },
     { outcome: 'pending', retryAfter: 61 },
