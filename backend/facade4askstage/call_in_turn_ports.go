@@ -17,6 +17,8 @@ type CallInRoomTurn struct {
 
 type CallInTurnStage struct {
 	CallInStage
+	By    string
+	At    time.Time
 	OnAir []string
 	Turn  *CallInRoomTurn
 }

@@ -4,7 +4,6 @@ package facade4askstage
 import (
 	"context"
 	"reflect"
-	"slices"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -146,50 +145,22 @@ func (f *Facade) endCallIn(ctx context.Context, show dal4askstage.ShowRef, calle
 			}
 			return nil
 		}
-		roles, err := f.callInEntitlements.PrepareEnd(ctx, tx, show, uid, proof)
+		plan, err := f.prepareCallInEndWrites(ctx, tx, show, st, uid, caller.UserID, proof)
 		if err != nil {
 			return err
-		}
-		if (roles.Write == nil) == !roles.IdentityUnavailable {
-			return ErrCallInUnavailable
-		}
-		if st.Turn == nil {
-			if roles.Write != nil {
-				if err = roles.Write.Apply(ctx); err != nil {
-					return err
-				}
-			}
-			answer = turnAnswer(st, qid, f.clock())
-			answer.RolesCleanupPending = roles.IdentityUnavailable
-			return nil
-		}
-		next := st
-		next.Turn = nil
-		next.OnAir = slices.DeleteFunc(slices.Clone(st.OnAir), func(id string) bool { return id == uid })
-		sw, err := f.callInTurns.Prepare(ctx, tx, show, st.Rev, caller.UserID, next)
-		if err != nil {
-			return err
-		}
-		if sw.Apply == nil || sw.Stage.Rev != st.Rev+1 || sw.Stage.Turn != nil || !reflect.DeepEqual(sw.Stage.Prompt, st.Prompt) || !reflect.DeepEqual(sw.Stage.OnAir, next.OnAir) {
-			return ErrInvalidState
 		}
 		// An automatic expiry reconciliation is part of the original Accept call;
 		// its final acceptance owns the rate-limit admission, not a second action.
-		if expired == nil {
+		if expired == nil && st.Turn != nil {
 			if err = f.admit(&adm, caller.UserID, actionToken(show, "end-call-in", qid, r.PromptID)); err != nil {
 				return err
 			}
 		}
-		if err = sw.Apply(ctx); err != nil {
+		if err = plan.Apply(ctx); err != nil {
 			return err
 		}
-		if roles.Write != nil {
-			if err = roles.Write.Apply(ctx); err != nil {
-				return err
-			}
-		}
-		answer = turnAnswer(sw.Stage, qid, f.clock())
-		answer.RolesCleanupPending = roles.IdentityUnavailable
+		answer = turnAnswer(plan.Stage, qid, f.clock())
+		answer.RolesCleanupPending = plan.CleanupPending
 		return nil
 	})
 	if err != nil {
