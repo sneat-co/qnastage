@@ -7,8 +7,14 @@ import {
 
 export const appRoutes: Route[] = [
   {
-    // Public landing: enter the show code seen on the stream.
+    // In-app Home stays in the application; the public site owns origin '/'.
     path: '',
+    pathMatch: 'full',
+    redirectTo: '/app',
+  },
+  {
+    // Public code entry, independent of the document's asset base.
+    path: 'app',
     pathMatch: 'full',
     loadComponent: () =>
       import('./home/askstage-home-page.component').then(
@@ -19,7 +25,7 @@ export const appRoutes: Route[] = [
     // sneat-auth-menu-item navigates here on sign-out.
     path: 'signed-out',
     pathMatch: 'full',
-    redirectTo: '',
+    redirectTo: '/app',
   },
   {
     // User profile (linked auth accounts, country), from the side menu.

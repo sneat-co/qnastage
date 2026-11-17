@@ -1,15 +1,13 @@
 // Main entry point for the AskStage app (askstage.tv).
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { provideAppInfo, provideRolesByType } from '@sneat/app';
 import type { SneatApp } from '@sneat/core';
-import { authRoutes } from '@sneat/auth-ui';
 import {
   ASKSTAGE_SUPPORT_EMAIL,
   provideAskstage,
 } from '@sneat/extension-askstage';
 import { App } from './app/app';
-import { appRoutes } from './app/app.routes';
+import { provideAskstageRouter } from './app/app-router';
 import { askstageAppProviders } from './app/askstage-providers';
 import { withoutAnalytics } from './app/no-analytics';
 import { demoProviders } from './app/demo/demo-gate';
@@ -44,10 +42,7 @@ Promise.all([
           appId: 'askstage' as SneatApp,
           appTitle: 'AskStage.tv',
         }),
-        provideRouter(
-          [...appRoutes, ...authRoutes],
-          withComponentInputBinding(),
-        ),
+        ...provideAskstageRouter(),
         provideRolesByType(undefined),
       ]),
     }),
