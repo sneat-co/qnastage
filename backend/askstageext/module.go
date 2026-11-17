@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/sneat-co/askstage/backend/api4askstage"
-	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/sneat-go-core/extension"
@@ -72,9 +71,9 @@ func Extension(options ...Option) extension.Config {
 	for _, option := range options {
 		option(&o)
 	}
-	api := api4askstage.New(facade.GetSneatDB, o)
-	current.Store(api)
-	return extension.NewExtension(const4askstage.ExtensionID, extension.RegisterRoutes(api.RegisterHttpRoutes))
+	runtime := NewRuntime(facade.GetSneatDB, o)
+	current.Store(runtime.api)
+	return runtime.Extension()
 }
 
 // errNoExtension is SweepShows before Extension: nothing is wired to sweep.

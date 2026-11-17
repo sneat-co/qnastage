@@ -241,7 +241,12 @@ func TestReplays(t *testing.T) {
 	// After the count, End answers "ended".
 	e.clock.t = e.clock.t.Add(time.Minute)
 	e.must(http.MethodGet, e.path(PathLive), "", "") // starts the count in the background
-	if err := e.api.Shutdown(context.Background()); err != nil {
+	// Drain counts only: shutting down the API now correctly rejects later HTTP.
+	f, err := e.api.Facade(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Shutdown(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if w := e.must(http.MethodPost, PathEndShow, uidHost, end); jsonField(t, w.Body.Bytes(), "state") != dbo4askstage.StampEnded {
