@@ -1,8 +1,6 @@
-<script async src="https://www.googletagmanager.com/gtag/js?id=GA_MEASUREMENT_ID"></script>
 <script>
-// Google Analytics 4 with Consent Mode v2 (house pattern from websites/sneat.family).
-// Analytics storage is denied by default in the EEA/UK and the banner is shown only there
-// (country from Cloudflare's /cdn-cgi/trace). Google Signals and ad personalisation are off.
+// Google Analytics 4 with Consent Mode v2. A single Cloudflare country lookup
+// controls both analytics storage and the prompt. Unknown locations ask first.
 // The visitor's choice is kept in localStorage ("ga-consent"). Emitted only when
 // analytics.json has a measurement ID.
 (function () {
@@ -10,19 +8,64 @@
   var T = window.ASKSTAGE_T || {}; // translated pages only (i18n/<locale>/common.json)
   var t = function (s) { return T[s] || s; };
   var GATED = ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB'];
+  // ISO 3166-1 alpha-2 codes from IANA tzdata's iso3166.tab. Cloudflare
+  // special values (such as XX and T1) and aliases are not country matches.
+  var COUNTRIES = new Set((
+    'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ ' +
+    'BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM ' +
+    'DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS ' +
+    'GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN ' +
+    'KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ ' +
+    'MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM ' +
+    'PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV ' +
+    'SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI ' +
+    'VN VU WF WS YE YT ZA ZM ZW'
+  ).split(' '));
   window.dataLayer = window.dataLayer || [];
-  function gtag() { dataLayer.push(arguments); }
+  function gtag() { window.dataLayer.push(arguments); }
   window.gtag = gtag;
+  gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
   gtag('js', new Date());
-  gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
-  gtag('consent', 'default', { analytics_storage: 'denied', region: GATED, wait_for_update: 500 });
   // A saved choice is applied before config so it holds for the first page view.
   // Anything other than "granted" or "denied" counts as no choice.
   var stored = null;
   try { stored = localStorage.getItem('ga-consent'); } catch (e) {}
   if (stored !== 'granted' && stored !== 'denied') stored = null;
-  if (stored) gtag('consent', 'update', { analytics_storage: stored });
-  gtag('config', GA_ID, { allow_google_signals: false, allow_ad_personalization_signals: false });
+  var visitorDecided = Boolean(stored);
+
+  function countryFromTrace() {
+    if (typeof fetch !== 'function' || typeof AbortController !== 'function') return Promise.resolve(null);
+    return new Promise(function (resolve) {
+      var request = new AbortController();
+      var timer = setTimeout(function () { resolve(null); request.abort(); }, 500);
+      function complete(country) { clearTimeout(timer); resolve(country); }
+      fetch('/cdn-cgi/trace', { cache: 'no-store', redirect: 'error', signal: request.signal })
+        .then(function (response) { return response.ok ? response.text() : ''; })
+        .then(function (trace) {
+          var locationFields = trace.split(/\r?\n/).filter(function (line) { return /^\s*loc\s*=/i.test(line); });
+          var field = locationFields.length === 1 ? locationFields[0] : '';
+          var country = field.indexOf('loc=') === 0 ? field.slice(4) : '';
+          complete(COUNTRIES.has(country) ? country : null);
+        }).catch(function () { complete(null); });
+    });
+  }
+
+  function configureAnalytics() {
+    gtag('config', GA_ID, { allow_google_signals: false, allow_ad_personalization_signals: false });
+  }
+
+  var needsChoice = null;
+  if (stored) {
+    gtag('consent', 'update', { analytics_storage: stored });
+    configureAnalytics();
+  } else {
+    needsChoice = countryFromTrace().then(function (country) {
+      var ask = !country || GATED.indexOf(country) !== -1;
+      if (!visitorDecided && !ask) gtag('consent', 'update', { analytics_storage: 'granted' });
+      configureAnalytics();
+      return ask;
+    });
+  }
 
   // Decline: delete the _ga* cookies this site could have set (host and parent domains).
   function deleteGaCookies() {
@@ -43,6 +86,7 @@
     t.focus();
   }
   function setConsent(v) {
+    visitorDecided = true;
     try { localStorage.setItem('ga-consent', v); } catch (e) {}
     gtag('consent', 'update', { analytics_storage: v });
     if (v === 'denied') deleteGaCookies();
@@ -67,6 +111,7 @@
   }
   // Footer "Cookie settings": forget the stored choice, keep cookies off, and ask again.
   window.askstageCookieSettings = function (from) {
+    visitorDecided = true;
     opener = from || null;
     try { localStorage.removeItem('ga-consent'); } catch (e) {}
     gtag('consent', 'update', { analytics_storage: 'denied' });
@@ -78,11 +123,10 @@
       link.closest('li').hidden = false;
       link.addEventListener('click', function (e) { e.preventDefault(); window.askstageCookieSettings(link); });
     }
-    if (stored) return;
-    fetch('/cdn-cgi/trace').then(function (r) { return r.text(); }).then(function (t) {
-      var m = /(?:^|\n)loc=([A-Z]{2})/.exec(t);
-      if (m && GATED.indexOf(m[1]) !== -1) showBanner();
-    }).catch(function () {});
+    if (needsChoice) needsChoice.then(function (ask) {
+      if (!visitorDecided && ask) showBanner();
+    });
   });
 })();
 </script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=GA_MEASUREMENT_ID"></script>
