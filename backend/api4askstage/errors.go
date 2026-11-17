@@ -83,7 +83,7 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrShowEntryNotFound}, apiError{http.StatusConflict, "no_calendar_entry", "This show's calendar entry is missing", 0, ""}},
 	{[]error{facade4askstage.ErrVideoNotAvailable}, apiError{http.StatusConflict, "video_not_available", "Paid video shows are not available yet", 0, ""}},
 	{[]error{facade4askstage.ErrStartPassed}, apiError{http.StatusConflict, "start_passed", "The show's start has passed; move it to a later time first.", 0, ""}},
-	{[]error{errNoVerifier, errShutDown, facade4askstage.ErrCalendarUnavailable, facade4askstage.ErrRoomUnavailable}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0, ""}},
+	{[]error{errNoVerifier, errShutDown, facade4askstage.ErrCallInUnavailable, facade4askstage.ErrCalendarUnavailable, facade4askstage.ErrRoomUnavailable}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0, ""}},
 }
 
 // unavailable answers any error the table does not name: a storage or port

@@ -151,6 +151,7 @@ func TestContract(t *testing.T) {
 		t.Fatal("video Start contract did not exercise both provider ports")
 	}
 	responses = append(responses, recorded{name: "start_video_show", w: started})
+	responses = append(responses, callInScenario(t)...)
 	dir := filepath.Join("testdata", "contract")
 	var names []string
 	for _, r := range responses {

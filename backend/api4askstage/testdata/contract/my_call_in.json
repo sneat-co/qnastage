@@ -1,0 +1,16 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "callIn": {
+      "questionID": "q_S5423gAJQKYd5XjTNB",
+      "requestID": "offer-one",
+      "state": "requested",
+      "eligible": true
+    }
+  }
+}

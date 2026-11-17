@@ -125,10 +125,13 @@ type Happenings interface {
 
 // Options configures a Facade. Zero values take the production defaults.
 type Options struct {
-	Now        func() time.Time
-	Random     io.Reader
-	Roles      ParticipantRoles
-	Happenings Happenings
+	// CallInWording must identify approved copy; empty disables call-in writes.
+	CallInWording  string
+	CallInConsents CallInConsents
+	Now            func() time.Time
+	Random         io.Reader
+	Roles          ParticipantRoles
+	Happenings     Happenings
 	// SpaceRoles answers the caller's roles in the show's Space for the
 	// by-code entry points (bycode.go). Without it a by-code caller has the
 	// Space roles it was given (none from HTTP: fail closed).
@@ -167,12 +170,14 @@ type Options struct {
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
 type Facade struct {
-	db         dal.TransactionCoordinator
-	now        func() time.Time
-	random     io.Reader
-	roles      ParticipantRoles
-	happenings Happenings
-	spaceRoles SpaceRoles
+	callInWording  string
+	callInConsents CallInConsents
+	db             dal.TransactionCoordinator
+	now            func() time.Time
+	random         io.Reader
+	roles          ParticipantRoles
+	happenings     Happenings
+	spaceRoles     SpaceRoles
 	// showEntries is Options.ShowEntries.
 	showEntries ShowEntryPort
 	limiter     *actionLimiter
@@ -204,7 +209,7 @@ func NewFacade(db dal.DB, o Options) *Facade {
 }
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
-	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+	f := &Facade{callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
 		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, streamer: o.Streamer, videoFailed: o.VideoFailed,
