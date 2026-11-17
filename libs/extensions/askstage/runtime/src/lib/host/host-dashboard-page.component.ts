@@ -48,6 +48,7 @@ import { IonText } from '@ionic/angular/ion-text';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import { loginRedirectPath } from '@sneat/auth-core';
+import { distinctUntilChanged, merge, scan } from 'rxjs';
 import { AudienceBoardService } from '../audience/audience-board.service';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import type { BoardRow } from '../board/board-sync';
@@ -117,14 +118,22 @@ export class HostDashboardPageComponent implements OnDestroy {
 
   /** Undefined until sign-in state is known. */
   protected readonly $signedIn = toSignal(this.viewer.signedIn);
-  private readonly $userID = toSignal(this.viewer.userID);
+  // Count distinct stream transitions before signals can coalesce a quick
+  // sign-out/sign-in back to the same identity. Duplicate auth emissions
+  // must not close a room or bypass its pending retry deadline.
+  private readonly $authGeneration = toSignal(
+    merge(
+      this.viewer.signedIn.pipe(distinctUntilChanged()),
+      this.viewer.userID.pipe(distinctUntilChanged()),
+    ).pipe(scan((generation) => generation + 1, 0)),
+    { initialValue: 0 },
+  );
   protected readonly $roomOpen = signal(false);
   private readonly roomAdmission = inject(SneatRoomAdmissionSource);
   // Keep the server's pending deadline across panel close/reopen, but never
   // carry a previous identity/show's retry state into a new room session.
   protected readonly $roomEntry = computed(() => {
-    this.$userID();
-    this.$signedIn();
+    this.$authGeneration();
     return createShowRoomEntry(this.roomAdmission, this.code());
   });
 
@@ -188,8 +197,7 @@ export class HostDashboardPageComponent implements OnDestroy {
       // Changing identity/show or losing access closes the media view.
       // Restored access requires another explicit Open/Join action.
       this.code();
-      this.$userID();
-      this.$signedIn();
+      this.$authGeneration();
       this.staff.$problem();
       this.$over();
       this.$roomOpen.set(false);

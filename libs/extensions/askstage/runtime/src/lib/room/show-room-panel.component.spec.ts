@@ -368,6 +368,108 @@ describe('Host dashboard shared video room', () => {
     },
   );
 
+  it('discards a closed panel deadline after sign-out and same-account sign-in without rendering between events', async () => {
+    const enter = vi
+      .fn()
+      .mockResolvedValueOnce({ outcome: 'pending', retryAfter: 60 })
+      .mockResolvedValue(admitted());
+    const page = await mount(enter);
+    page.click('Open video room');
+    await page.render();
+    page.click('Join');
+    await page.render();
+    page.click('Back to dashboard');
+    await page.render();
+    page.user.next(undefined);
+    page.user.next('staff-user');
+    await page.render();
+    page.click('Open video room');
+    await page.render();
+    page.click('Join');
+    await page.render();
+    expect(enter).toHaveBeenCalledTimes(2);
+    expect(page.adapters[1].joinRequests).toHaveLength(1);
+  });
+
+  it.each(['pending', 'joined'] as const)(
+    'tears down %s entry after sign-out and same-account sign-in without rendering between events',
+    async (state) => {
+      let release!: (answer: ReturnType<typeof admitted>) => void;
+      const enter = vi
+        .fn<
+          (
+            request: RoomAdmissionRequest,
+            signal?: AbortSignal,
+          ) => Promise<unknown>
+        >()
+        .mockImplementationOnce(() =>
+          state === 'pending'
+            ? new Promise((resolve) => {
+                release = resolve;
+              })
+            : Promise.resolve(admitted()),
+        )
+        .mockResolvedValue(admitted());
+      const page = await mount(enter);
+      page.click('Open video room');
+      await page.render();
+      page.click('Join');
+      await page.render();
+      const abort = enter.mock.calls[0][1] as AbortSignal;
+      page.user.next(undefined);
+      page.user.next('staff-user');
+      await page.render();
+      expect(
+        page.fixture.nativeElement.querySelector('sneat-meeting-room'),
+      ).toBeNull();
+      if (state === 'pending') {
+        expect(abort.aborted).toBe(true);
+        release(admitted());
+        await page.render();
+        expect(page.adapters[0].joinRequests).toHaveLength(0);
+      }
+      expect(page.adapters[0].destroyCount).toBe(1);
+      expect(enter).toHaveBeenCalledTimes(1);
+      page.click('Open video room');
+      await page.render();
+      expect(enter).toHaveBeenCalledTimes(1);
+      page.click('Join');
+      await page.render();
+      expect(enter).toHaveBeenCalledTimes(2);
+      expect(page.adapters[1].joinRequests).toHaveLength(1);
+    },
+  );
+
+  it('retains a pending deadline and the open room on duplicate auth emissions', async () => {
+    const enter = vi
+      .fn()
+      .mockResolvedValueOnce({ outcome: 'pending', retryAfter: 60 })
+      .mockImplementation(async () => admitted());
+    const page = await mount(enter);
+    page.click('Open video room');
+    await page.render();
+    page.click('Join');
+    await page.render();
+    page.user.next('staff-user');
+    page.user.next('staff-user');
+    await page.render();
+    expect(
+      page.fixture.nativeElement.querySelector('sneat-meeting-room'),
+    ).not.toBeNull();
+    expect(page.adapters[0].destroyCount).toBe(0);
+    page.click('Back to dashboard');
+    await page.render();
+    page.click('Open video room');
+    await page.render();
+    page.click('Join');
+    await page.render();
+    expect(enter).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60000);
+    await page.render();
+    expect(enter).toHaveBeenCalledTimes(2);
+    expect(page.adapters[1].joinRequests).toHaveLength(1);
+  });
+
   it('asks for a fresh pass when the shared room reconnects after a lost connection', async () => {
     const page = await mount();
     page.click('Open video room');
