@@ -22,6 +22,15 @@ export const appRoutes: Route[] = [
       ),
   },
   {
+    path: 'checkout',
+    pathMatch: 'full',
+    data: { title: 'Checkout' },
+    loadComponent: () =>
+      import('./checkout/checkout-page.component').then(
+        (m) => m.CheckoutPageComponent,
+      ),
+  },
+  {
     // sneat-auth-menu-item navigates here on sign-out.
     path: 'signed-out',
     pathMatch: 'full',
