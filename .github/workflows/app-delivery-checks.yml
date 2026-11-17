@@ -26,15 +26,16 @@ jobs:
         run: >-
           node --test --experimental-test-coverage --test-coverage-lines=100
           --test-coverage-functions=100 deploy/askstage-app/worker.test.mjs
-      - name: Safe archive staging tests with full executable-line coverage
+      - name: Archive and producer tests with full executable-line coverage
         shell: bash
         run: |
           set -euo pipefail
           coverage_dir="${RUNNER_TEMP}/app-stage-coverage"
           python3 -m trace --count --missing --ignore-dir /usr --coverdir "$coverage_dir" \
-            --module unittest discover -s deploy/askstage-app -p test_stage_artifact.py
+            --module unittest discover -s deploy/askstage-app -p 'test_*.py'
           test -s "$coverage_dir/stage_artifact.cover"
-          if grep -n '^>>>>>>' "$coverage_dir/stage_artifact.cover"; then
-            echo 'Uncovered artifact staging source lines' >&2
+          test -s "$coverage_dir/verify_producer.cover"
+          if grep -n '^>>>>>>' "$coverage_dir/stage_artifact.cover" "$coverage_dir/verify_producer.cover"; then
+            echo 'Uncovered staging or producer verification source lines' >&2
             exit 1
           fi
