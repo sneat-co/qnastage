@@ -139,16 +139,18 @@ type CreateShowBody struct {
 
 // ReferralCodeBody is one of create_show's referral codes.
 type ReferralCodeBody struct {
-	Code   string    `json:"code"`
-	Source string    `json:"source,omitempty"`
-	At     time.Time `json:"at"`
+	Code   string `json:"code"`
+	Source string `json:"source,omitempty"`
+	At     string `json:"at"`
 }
 
-// referralCodes maps the body's codes to the facade's.
+// referralCodes preserves the raw list length for the facade's cap. A bad
+// timestamp leaves a zero time, which the facade omits from referral work.
 func referralCodes(body []ReferralCodeBody) facade4askstage.ReferralCodes {
 	var codes facade4askstage.ReferralCodes
 	for _, c := range body {
-		codes = append(codes, facade4askstage.ReferralCode{Code: c.Code, Source: c.Source, At: c.At})
+		at, _ := time.Parse(time.RFC3339, c.At)
+		codes = append(codes, facade4askstage.ReferralCode{Code: c.Code, Source: c.Source, At: at})
 	}
 	return codes
 }

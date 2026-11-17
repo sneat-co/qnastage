@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -429,23 +430,72 @@ func TestCreateShow_ARepeatWithinTheSecondIsNotLimited(t *testing.T) {
 	}
 }
 
+func referralBody(requestID, observations string) string {
+	return strings.TrimSuffix(createBody(requestID), "}") + `,"referralCodes":` + observations + "}"
+}
+
 // CreateShow accepts structurally valid observations for Invitus to evaluate
 // and rejects ambiguous or malformed JSON before calling the facade.
 func TestCreateShow_ReferralCodesInTheBody(t *testing.T) {
 	e := newEnv(t)
 	code := "mi_" + strings.Repeat("a", 32)
-	good := strings.Replace(createBody("rq-referral-ok-0001"), `}}`, `},"referralCodes":[{"code":"mi_short"},{"code":"`+code+`","source":"x","at":"2026-11-18T09:00:00Z"}]}`, 1)
+	good := referralBody("rq-referral-ok-0001", `[{"code":"mi_short"},{"code":"`+code+`","source":"x","at":"2026-11-18T09:00:00Z"}]`)
 	if w := e.do(http.MethodPost, PathCreateShow, uidOwner, good); w.Code != http.StatusCreated {
 		t.Fatalf("referral codes: %d %s", w.Code, w.Body)
 	}
-	for _, body := range []string{
-		strings.Replace(createBody("rq-referral-bad-001"), `}}`, `},"referralCodes":[{"code":"`+code+`","pin":"4821","at":"2026-11-18T09:00:00Z"}]}`, 1),
-		strings.Replace(createBody("rq-referral-bad-002"), `}}`, `},"referralCodes":[{"code":"`+code+`","at":"not a timestamp"}]}`, 1),
-		strings.Replace(createBody("rq-referral-bad-003"), `}}`, `},"referralCodes":[{"code":"`+code+`","source":"x","source":"y","at":"2026-11-18T09:00:00Z"}]}`, 1),
-		strings.Replace(createBody("rq-referral-bad-004"), `}}`, `},"referralCodes":{"code":"`+code+`"}}`, 1),
+	invalid := `{"code":"` + code + `","at":"not a timestamp"}`
+	invalidTimestamp := referralBody("rq-referral-bad-date-001", "["+invalid+"]")
+	if w := e.do(http.MethodPost, PathCreateShow, uidOwner, invalidTimestamp); w.Code != http.StatusCreated {
+		t.Errorf("an invalid optional timestamp blocked show creation: %d %s", w.Code, w.Body)
+	}
+	for i, observations := range []string{
+		`[{"code":"` + code + `","pin":"4821","at":"2026-11-18T09:00:00Z"}]`,
+		`[{"code":"` + code + `","at":123}]`,
+		`[{"code":"` + code + `","source":"x","source":"y","at":"2026-11-18T09:00:00Z"}]`,
+		`{"code":"` + code + `"}`,
+		`[false]`,
+		`[{"code":"` + code + `","at":]`,
+		"[" + strings.Repeat(invalid+",", facade4askstage.MaxReferralCodes) + invalid + "]",
 	} {
+		body := referralBody(fmt.Sprintf("rq-referral-bad-%03d", i), observations)
 		if w := e.do(http.MethodPost, PathCreateShow, uidOwner, body); w.Code != http.StatusBadRequest {
 			t.Fatalf("%s: %d %s", body, w.Code, w.Body)
 		}
+	}
+}
+
+type recordedReferrals struct {
+	calls int
+	codes facade4askstage.ReferralCodes
+}
+
+func (r *recordedReferrals) PrepareFirstShowReferral(_ context.Context, _ dal.ReadSession, _ string, codes facade4askstage.ReferralCodes, _ time.Time) (facade4askstage.ReferralWriter, error) {
+	r.calls++
+	r.codes = codes
+	return nil, nil
+}
+
+func TestCreateShow_ReferralTimestampsPreserveValidObservations(t *testing.T) {
+	e := newEnv(t)
+	port := &recordedReferrals{}
+	opts := options(e.clock, 2)
+	opts.Referrals = port
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
+
+	first, last := "mi_"+strings.Repeat("a", 32), "mi_"+strings.Repeat("b", 32)
+	body := referralBody("rq-referral-mixed-dates", `[
+		{"code":"`+first+`","source":"one","at":"2026-11-18T09:00:00.123Z"},
+		{"code":"mi_short","at":"not a timestamp"},
+		{"code":"`+last+`","source":"two","at":"2026-11-18T09:01:00Z"}
+	]`)
+	if w := e.do(http.MethodPost, PathCreateShow, uidOwner, body); w.Code != http.StatusCreated {
+		t.Fatalf("mixed timestamps: %d %s", w.Code, w.Body)
+	}
+	want := facade4askstage.ReferralCodes{
+		{Code: first, Source: "one", At: time.Date(2026, 11, 18, 9, 0, 0, 123_000_000, time.UTC)},
+		{Code: last, Source: "two", At: time.Date(2026, 11, 18, 9, 1, 0, 0, time.UTC)},
+	}
+	if port.calls != 1 || !slices.Equal(port.codes, want) {
+		t.Fatalf("referral port called %d times with %v, want one call with %v", port.calls, port.codes, want)
 	}
 }

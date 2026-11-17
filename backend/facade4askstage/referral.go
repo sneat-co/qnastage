@@ -22,7 +22,7 @@ const MaxReferralCodes = 10
 type ReferralCode struct {
 	Code   string
 	Source string
-	At     time.Time
+	At     time.Time // zero for an absent or invalid timestamp
 }
 
 // ReferralCodes is the list a client presents, oldest first.
@@ -59,5 +59,11 @@ func (f *Facade) prepareReferral(ctx context.Context, tx dal.ReadSession, userID
 	if f.referrals == nil {
 		return nil, nil
 	}
-	return f.referrals.PrepareFirstShowReferral(ctx, tx, userID, codes, now)
+	var dated ReferralCodes
+	for _, code := range codes {
+		if !code.At.IsZero() {
+			dated = append(dated, code)
+		}
+	}
+	return f.referrals.PrepareFirstShowReferral(ctx, tx, userID, dated, now)
 }

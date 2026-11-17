@@ -60,7 +60,7 @@ func TestCreateShow_FirstShowReachesTheReferralPort(t *testing.T) {
 	port := &fakeReferrals{show: testShow}
 	f := referralEnv(t, port)
 	req := createReq(testRequestID)
-	req.ReferralCodes = ReferralCodes{refCode(1), {Code: "invalid observation"}, refCode(2)}
+	req.ReferralCodes = ReferralCodes{refCode(1), {Code: "invalid code", At: refCode(1).At}, refCode(2)}
 	if _, created, err := f.CreateShow(context.Background(), organiser, req); err != nil || !created {
 		t.Fatalf("CreateShow: %v, %v", err, created)
 	}
