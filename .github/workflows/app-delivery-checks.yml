@@ -32,8 +32,19 @@ jobs:
         run: |
           set -euo pipefail
           coverage_dir="${RUNNER_TEMP}/app-stage-coverage"
-          python3 -m trace --count --missing --ignore-dir /usr --coverdir "$coverage_dir" \
-            --module unittest discover -s deploy/askstage-app -p 'test_*.py'
+          python3 - "$coverage_dir" <<'PY'
+          import sys
+          import sysconfig
+          import trace
+          import unittest
+
+          tracer = trace.Trace(count=True, trace=False, ignoredirs=[sysconfig.get_path('stdlib')])
+          suite = tracer.runfunc(unittest.defaultTestLoader.discover, 'deploy/askstage-app', pattern='test_*.py')
+          result = tracer.runfunc(unittest.TextTestRunner().run, suite)
+          if not result.wasSuccessful():
+              raise SystemExit(1)
+          tracer.results().write_results(show_missing=True, coverdir=sys.argv[1])
+          PY
           test -s "$coverage_dir/stage_artifact.cover"
           test -s "$coverage_dir/verify_producer.cover"
           test -s "$coverage_dir/prepare_artifact.cover"
