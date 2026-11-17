@@ -46,7 +46,14 @@
  "Decline": "Ablehnen",
  "Accept": "Zustimmen",
  "Up to": "Bis",
- "/ show": "/ Show",
+ "Price per show": "Preis pro Show",
+ "Subscribers or followers": "Abonnenten oder Follower",
+ "Single show": "Einzelshow",
+ "Weekly show": "Wöchentlich",
+ "Billed every 4 weeks": "Abrechnung alle 4 Wochen",
+ "Monthly show": "Monatlich",
+ "Billed yearly": "Jährliche Abrechnung",
+ "Choose plan": "Tarif wählen",
  "Language": "Sprache",
  "The legal text is available in English only for now.": "Der Rechtstext ist vorerst nur auf Englisch verfügbar."
 }

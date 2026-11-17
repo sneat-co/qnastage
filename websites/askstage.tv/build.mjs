@@ -1,5 +1,5 @@
 // Build: copy public/ to dist/, then expand <!--@include name--> (partials/name.html)
-// and <!--@prices--> / {{bands}} (prices.json) at build time. No dependencies.
+// and the price table and references (prices.json) at build time. No dependencies.
 // <!--@include analytics--> is Google Analytics: it expands to nothing while
 // analytics.json has an empty ga4MeasurementId.
 // Every English page is also written in each locale of i18n.mjs (dist/<locale>/...),
@@ -24,21 +24,37 @@ const bands = JSON.parse(read('prices.json'));
 // GA4 measurement ID: one place, analytics.json. Empty = no gtag script, no banner.
 const gaId = JSON.parse(read('analytics.json')).ga4MeasurementId || '';
 if (gaId && !/^G-[A-Z0-9]+$/.test(gaId)) throw new Error(`analytics.json: bad ga4MeasurementId ${gaId}`);
-const llmsBands = bands.map((b) => `${b.label.replace(/–/g, '-').replace(/^Up/, 'up')} €${b.price}`).join('; ');
+const showPrices = (b) => [b.single, b.weeklyTotal / 4, b.yearlyTotal / 12];
+const llmsBands = bands.map((b) => {
+  const [single, weekly, monthly] = showPrices(b);
+  return `${b.label.replace(/–/g, '-')}: €${single} single, €${weekly} weekly, €${monthly} monthly`;
+}).join('; ');
+const euro = (loc) => new Intl.NumberFormat(loc.lang, {
+  style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2,
+});
 
-// The price table. English keeps "€9" and "1,000–9,999"; a locale formats the numbers
-// its own way (Intl) and translates "Up to" and "/ show".
-const priceList = (loc, t) => {
+const priceTable = (loc, t) => {
   const num = new Intl.NumberFormat(loc.lang, { useGrouping: 'always' }); // es would write 1000 but 10.000
-  const eur = new Intl.NumberFormat(loc.lang, { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 0 });
-  return '<dl class="price-list">' + bands.map((b, i) => {
-    const label = loc.path ? b.label.replace(/\d[\d,]*/g, (n) => num.format(Number(n.replace(/,/g, '')))).replace(/^Up to/, t('Up to')) : b.label;
-    const price = loc.path ? eur.format(b.price) : `€${b.price}`;
-    return `<div class="price-row"><dt><small>${String(i + 1).padStart(2, '0')}</small>${label}</dt><dd>${price}<span>${loc.path ? t('/ show') : '/ show'}</span></dd></div>`;
-  }).join('') + '</dl>';
+  const eur = euro(loc);
+  const choosePlan = t('Choose plan');
+  const rows = bands.map((b, tier) => {
+    const label = b.label.replace(/\d[\d,]*/g, (n) => num.format(Number(n.replace(/,/g, '')))).replace(/^Up to/, t('Up to'));
+    const prices = showPrices(b).map((price) => `<td>${eur.format(price)}</td>`).join('');
+    const choose = `<a class="price-choice" href="/checkout?tier=${tier}&amp;plan=single" aria-label="${choosePlan} · ${label}">${choosePlan}</a>`;
+    return `<tr><th scope="row">${label.replace('–', '–<wbr>')}${choose}</th>${prices}</tr>`;
+  }).join('');
+  return `<table class="price-comparison">
+<caption>${t('Price per show')}</caption>
+<thead><tr>
+<th scope="col">${t('Subscribers or followers')}</th>
+<th scope="col">${t('Single show')}</th>
+<th scope="col">${t('Weekly show')}<small>${t('Billed every 4 weeks')}</small></th>
+<th scope="col">${t('Monthly show')}<small>${t('Billed yearly')}</small></th>
+</tr></thead>
+<tbody>${rows}</tbody></table>`;
 };
 // strings the build itself writes into locale pages
-const BUILD_KEYS = ['Up to', '/ show', 'Language', 'The legal text is available in English only for now.'];
+const BUILD_KEYS = ['Up to', 'Price per show', 'Subscribers or followers', 'Single show', 'Weekly show', 'Billed every 4 weeks', 'Monthly show', 'Billed yearly', 'Choose plan', 'Language', 'The legal text is available in English only for now.'];
 // Legal pages are never machine-translated: in every locale their <main> stays the
 // English text (lang="en"), under a one-line note in the locale's language. Drafted
 // translations wait, unpublished, in i18n-drafts/ until the owner approves a language.
@@ -221,7 +237,7 @@ for (const f of walk('public')) {
   const url = urlOf(f, 'public');
   const english = expand(read(f), url);
   for (const loc of f.endsWith('.html') ? ACTIVE : [LOCALES[0]]) {
-    let out = english, t = (k) => k;
+    let out = english, t = (k) => k, translateBuild = (k) => k;
     if (loc.path) {
       const page = loadTable(path.join(I18N, loc.path), pageFile(url)), common = tables[loc.path].common, used = new Set();
       t = (k) => { used.add(k); return page[k] || common[k] || undefined; };
@@ -231,14 +247,13 @@ for (const f of walk('public')) {
       out = translateLd(tr.html, (k) => { const v = t(k); if (!v) missing.push({ key: k, where: 'json-ld', loc: loc.path, file: `${I18N}/${loc.path}/${pageFile(url)}.json` }); return v; },
         (u) => u.startsWith(SITE + '/') && pageUrls.has(u.slice(SITE.length)) ? SITE + href(loc, u.slice(SITE.length)) : u, loc.lang);
       for (const k of Object.keys(page)) if (!used.has(k)) problems.push(`i18n/${loc.path}/${pageFile(url)}.json: unused key ${JSON.stringify(k)}`);
-      const tt = (k) => t(k) || (missing.push({ key: k, where: 'build', loc: loc.path, file: `${I18N}/${loc.path}/common.json` }), k);
+      translateBuild = (k) => t(k) || (missing.push({ key: k, where: 'build', loc: loc.path, file: `${I18N}/${loc.path}/common.json` }), k);
       out = out.replace('<html lang="en">', `<html lang="${loc.lang}">`)
-        .replace(/(<meta property="og:url" content=")https:\/\/askstage\.tv(\/[^"]*)(">)/, (all, a, u, z) => pageUrls.has(u) ? a + SITE + href(loc, u) + z : a + SITE + `/${loc.path}` + u + z)
-        .replace(/<!--@prices-->/g, () => priceList(loc, tt));
-      if (LEGAL.includes(url)) out = out.replace(' data-i18n-skip>', '>').replace('<div class="prose">', `<div class="prose"><p class="draft-flag" role="note" lang="${loc.lang}">${tt('The legal text is available in English only for now.')}</p>`);
+        .replace(/(<meta property="og:url" content=")https:\/\/askstage\.tv(\/[^"]*)(">)/, (all, a, u, z) => pageUrls.has(u) ? a + SITE + href(loc, u) + z : a + SITE + `/${loc.path}` + u + z);
+      if (LEGAL.includes(url)) out = out.replace(' data-i18n-skip>', '>').replace('<div class="prose">', `<div class="prose"><p class="draft-flag" role="note" lang="${loc.lang}">${translateBuild('The legal text is available in English only for now.')}</p>`);
       out = localDates(out, loc);
       // strings for scripts (site.js etc. read window.ASKSTAGE_T through their t())
-      const js = Object.fromEntries(jsStrings.map((k) => [k, tt(k)]));
+      const js = Object.fromEntries(jsStrings.map((k) => [k, translateBuild(k)]));
       out = out.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<script>window.ASKSTAGE_T=${JSON.stringify(js).replace(/</g, '\\u003c')}</script>`);
       out = rewriteLinks(out, loc, f);
       out = out.replace(/(href="https:\/\/committedme\.com\/)en(\/articles\/[^"]+" data-committedme-locale)/g,
@@ -252,8 +267,10 @@ for (const f of walk('public')) {
     }
     out = out.replaceAll(/<!--@prices-->|\{\{bands\}\}/g, (m, i, all) => {
       if (all.indexOf(m) !== i) throw new Error(`${f}: duplicate marker ${m}`);
-      return m === '{{bands}}' ? llmsBands : priceList(loc, (k) => k);
+      // Pricing links point to the app checkout, outside the localized marketing pages.
+      return m === '{{bands}}' ? llmsBands : priceTable(loc, translateBuild);
     });
+    out = out.replaceAll('{{singleStart}}', () => euro(loc).format(bands[0].single));
     check(out, f, url);
     if (f.endsWith('.html')) { checkLocale(out, f, loc, url); checkCoreLd(out, f, loc, url); }
     if (CHECK) continue;
