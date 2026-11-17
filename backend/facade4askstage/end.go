@@ -54,6 +54,7 @@ func (f *Facade) EndShow(ctx context.Context, caller Caller, show dal4askstage.S
 	if err != nil {
 		return nil, err
 	}
+	f.endVideo(ctx, show, result)
 	return result, nil
 }
 

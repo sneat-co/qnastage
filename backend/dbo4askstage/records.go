@@ -58,9 +58,15 @@ type ShowDbo struct {
 	Usage              *ShowUsage `json:"usage" firestore:"usage"`
 	// EndedAt is written by T7 ("S (state ended, endedAt)") and indexed with
 	// kind and state for Sheet E's count; the JSON example does not show it.
-	EndedAt   *time.Time `json:"endedAt" firestore:"endedAt"`
-	CreatedBy string     `json:"createdBy" firestore:"createdBy"`
-	CreatedAt time.Time  `json:"createdAt" firestore:"createdAt"`
+	EndedAt *time.Time `json:"endedAt" firestore:"endedAt"`
+	// The video timing fields (storage screen item 6, approved by the owner
+	// 2026-11-16): when the show went live, its granted live minutes and the
+	// number of applied extensions. Left out of a text show's record.
+	LiveAt         *time.Time `json:"liveAt,omitempty" firestore:"liveAt,omitempty"`
+	GrantedMinutes int        `json:"grantedMinutes,omitempty" firestore:"grantedMinutes,omitempty"`
+	Extensions     int        `json:"extensions,omitempty" firestore:"extensions,omitempty"`
+	CreatedBy      string     `json:"createdBy" firestore:"createdBy"`
+	CreatedAt      time.Time  `json:"createdAt" firestore:"createdAt"`
 }
 
 // SpaceDbo is the AskStage space record spaces/{space}/ext/askstage
@@ -162,6 +168,9 @@ type ShowStream struct {
 	Destinations     []StreamDestination `json:"destinations" firestore:"destinations"`
 	Intervals        []StreamInterval    `json:"intervals" firestore:"intervals"`
 	Measurement      string              `json:"measurement" firestore:"measurement"`
+	// LastError is the stream's last failure (storage screen item 6): a
+	// fixed code, never a provider message (it may echo the stream key).
+	LastError string `json:"lastError,omitempty" firestore:"lastError,omitempty"`
 }
 
 // StreamDestination is one of stream.destinations.
@@ -436,6 +445,12 @@ const (
 	// (Sheet 1b, D4): moves.count and sweepAt, never moves itself.
 	FieldMoves   = "moves"
 	FieldSweepAt = "sweepAt"
+	// FieldLiveAt, FieldGrantedMinutes and FieldExtensions are the video
+	// timing fields; FieldStream is the stream (Sheet B).
+	FieldLiveAt         = "liveAt"
+	FieldGrantedMinutes = "grantedMinutes"
+	FieldExtensions     = "extensions"
+	FieldStream         = "stream"
 	// FieldLevel and FieldKind are edit's level.kind (Sheet 1c, A), never
 	// level itself; FieldPublishedAt is Publish's (P2).
 	FieldLevel       = "level"
