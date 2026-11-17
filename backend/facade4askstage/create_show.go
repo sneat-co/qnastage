@@ -16,6 +16,7 @@ import (
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/slugs"
+	"github.com/strongo/logus"
 )
 
 // CreateShowRequest asks T0 to create a planning show (Sheet 1a, R4).
@@ -42,6 +43,9 @@ type CreateShowRequest struct {
 	// Level is the show's level kind, text or video (Sheet 1c, P1); nil
 	// takes text, a new plan's level (T-1).
 	Level *string
+	// ReferralCodes are the public referral codes the creator's browser kept
+	// (at most MaxReferralCodes; referral.go). Optional.
+	ReferralCodes ReferralCodes
 }
 
 // counters is the audience choice asked for, or "small".
@@ -95,6 +99,9 @@ func (r CreateShowRequest) validate() error {
 	if r.CallerSeconds <= 0 {
 		return fmt.Errorf("%w: callerSeconds must be positive", ErrBadRequest)
 	}
+	if err := r.ReferralCodes.Validate(); err != nil {
+		return err
+	}
 	return checkLevel(r.Level)
 }
 
@@ -128,6 +135,8 @@ func showSlugNamespace() slugs.Namespace {
 	return slugs.Namespace{ExtensionID: const4askstage.ExtensionID, Kind: const4askstage.ShowSlugKind}
 }
 
+var errReferralTransaction = errors.New("optional referral work aborted show transaction")
+
 // CreateShow is T0 (Sheet 1a, R4), for the Space's owner or admins (R5;
 // anyone else: ErrShowNotFound). The show ID is made from the request
 // (ShowIDFor). One transaction:
@@ -143,11 +152,16 @@ func showSlugNamespace() slugs.Namespace {
 //     (ErrNotStartedLimit; F6);
 //   - reads the claim of a new random code, at most 5 codes in all
 //     (ErrNoFreeCode after 5 clashes, nothing written);
+//   - with the Referrals port, lets it read what fixes the creator's
+//     referrer at their first new show (referral.go);
 //
 // then writes the counter (or creates the space record), creates the show in
 // planning with its code and its level (Sheet 1c, A: text unless asked), and
-// creates the code's claim. Nothing else is made: the controls, the list and
-// the public note come with Publish (publish.go).
+// creates the code's claim, then the port's referral write if any. If the
+// referral prepare or writer fails, the transaction aborts and show creation
+// is retried once without referral work. Other transaction failures retain
+// their usual behavior. The controls, the list and the public note come
+// with Publish (publish.go).
 func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRequest) (planned *PlannedShow, created bool, err error) {
 	if err := checkSpaceID(req.SpaceID); err != nil {
 		return nil, false, err
@@ -161,7 +175,8 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 	show := dal4askstage.ShowRef{SpaceID: req.SpaceID, ShowID: ShowIDFor(req.SpaceID, caller.UserID, req.RequestID)}
 	var adm admission // one call: a transaction's retry is the same action
 	var s *dbo4askstage.ShowDbo
-	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+	withReferral := true
+	create := func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		created = false
 		existing := new(dbo4askstage.ShowDbo)
 		exists, err := get(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), existing))
@@ -203,6 +218,14 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 		if err != nil {
 			return err
 		}
+		// The creator's first new show fixes their referrer (referral.go).
+		var writeReferral ReferralWriter
+		if withReferral {
+			writeReferral, err = f.prepareReferral(ctx, tx, caller.UserID, req.ReferralCodes, now)
+			if err != nil {
+				return errors.Join(errReferralTransaction, err)
+			}
+		}
 		// Writes, after every read.
 		if spaceExists {
 			err = write(ctx, tx, spaceRec.Key(),
@@ -237,9 +260,20 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 		if _, err := slugs.Claim(ctx, tx, showSlugNamespace(), code, showTarget(show), const4askstage.ShowSlugKind, slugs.WithClaimedBy(caller.UserID)); err != nil {
 			return err
 		}
+		if writeReferral != nil {
+			if err := writeReferral(ctx, tx); err != nil {
+				return errors.Join(errReferralTransaction, err)
+			}
+		}
 		created = true
 		return nil
-	})
+	}
+	err = f.db.RunReadwriteTransaction(ctx, create)
+	if errors.Is(err, errReferralTransaction) {
+		withReferral = false
+		logus.Warningf(ctx, "askstage: retrying show creation after optional referral transaction failed")
+		err = f.db.RunReadwriteTransaction(ctx, create)
+	}
 	if err != nil {
 		return nil, false, err
 	}

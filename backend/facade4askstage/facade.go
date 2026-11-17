@@ -159,6 +159,10 @@ type Options struct {
 	// The count is retried by a later live build after a minute, or by
 	// CountUsage.
 	CountFailed func(show dal4askstage.ShowRef, err error)
+	// Referrals fixes a creator's referrer at their first new show
+	// (referral.go). Without it create_show reads and writes nothing for
+	// referrals.
+	Referrals Referrals
 }
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
@@ -186,7 +190,9 @@ type Facade struct {
 	showRoom          ShowRoom
 	streamer          ShowStreamer
 	videoFailed       func(show dal4askstage.ShowRef, err error)
-	calls             atomic.Uint64 // numbers calls, for a token a repeated request cannot share
+	// referrals is Options.Referrals.
+	referrals Referrals
+	calls     atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 	// sweepQuery, when set, replaces the sweep's query (tests only: the
 	// in-memory adapter cannot continue a query ordered by a field).
 	sweepQuery func(ctx context.Context, now time.Time, after dal.Cursor) ([]record.Record, dal.Cursor, error)
@@ -201,7 +207,8 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
-		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, streamer: o.Streamer, videoFailed: o.VideoFailed}
+		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, streamer: o.Streamer, videoFailed: o.VideoFailed,
+		referrals: o.Referrals}
 	if f.now == nil {
 		f.now = time.Now
 	}

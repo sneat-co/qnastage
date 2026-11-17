@@ -70,6 +70,13 @@ export {
 } from './lib/planning/planning-api';
 export { ASKSTAGE_TIME_ZONE } from './lib/planning/plan-dates';
 export {
+  ASKSTAGE_REFERRAL_CONFIG,
+  captureAskstageReferral,
+  type AskstageReferralConfig,
+  type ReferralDeviceStore,
+  type ReferralObservation,
+} from './lib/planning/referral-client';
+export {
   ASKSTAGE_PLANNING_DIALOGS,
   type ConfirmOptions,
   type PlanningDialogs,
