@@ -35,6 +35,11 @@ func (f *Facade) EndShow(ctx context.Context, caller Caller, show dal4askstage.S
 	if err := validateShow(show); err != nil {
 		return nil, err
 	}
+	unlock, err := f.videoOps.acquire(ctx, show)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	call, err := f.newStaffCall(ctx, show, caller, levelHost)
 	if err != nil {
 		return nil, err
@@ -54,7 +59,13 @@ func (f *Facade) EndShow(ctx context.Context, caller Caller, show dal4askstage.S
 	if err != nil {
 		return nil, err
 	}
-	f.endVideo(ctx, show, result)
+	failures := f.endVideo(ctx, show, result)
+	unlock()
+	if f.videoFailed != nil {
+		for _, failure := range failures {
+			f.videoFailed(show, failure)
+		}
+	}
 	return result, nil
 }
 

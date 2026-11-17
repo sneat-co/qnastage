@@ -176,6 +176,7 @@ type Options struct {
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
 type Facade struct {
+	videoOps           videoOperations
 	staffGrants        StaffGrants
 	roomStaffAccess    RoomStaffAccessReader
 	roomMemberAccess   RoomMemberAccessReader

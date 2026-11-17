@@ -134,8 +134,13 @@ func TestEndVideoStopDoesNotDependOnRoomPort(t *testing.T) {
 	v.f.showRoom, v.f.streamer = v.room, nil
 	incomplete := v.stored()
 	incomplete.EndedAt = nil
-	v.f.endVideo(ctx, v.show, incomplete)
-	if len(v.room.closes) != 1 || len(v.failed) != 1 || !errors.Is(v.failed[0], errTerminalRoomCloseUnconfirmed) {
+	unlock, err := v.f.videoOps.acquire(ctx, v.show)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failures := v.f.endVideo(ctx, v.show, incomplete)
+	unlock()
+	if len(v.room.closes) != 1 || len(v.failed) != 0 || len(failures) != 1 || !errors.Is(failures[0], errTerminalRoomCloseUnconfirmed) {
 		t.Fatal("a missing terminal timestamp must surface an unconfirmed room close")
 	}
 }

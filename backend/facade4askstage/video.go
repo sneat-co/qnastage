@@ -115,23 +115,56 @@ func streamMark(code string, ch *dbo4askstage.ShowChannel) string {
 // the retry after a port failure. A stream failure is kept on the show
 // (stream.lastError) and answered ErrStreamFailed.
 func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoStartRequest) (*PlannedShow, error) {
-	show, err := f.planShow(ctx, caller, req.ShowRequest)
+	if err := checkSpaceID(req.SpaceID); err != nil {
+		return nil, err
+	}
+	show := dal4askstage.ShowRef{SpaceID: req.SpaceID, ShowID: req.ShowID}
+	// Acquire before any role lookup; an authorization made while waiting could
+	// otherwise be stale by the time this operation begins.
+	unlock, err := f.videoOps.acquire(ctx, show)
 	if err != nil {
 		return nil, err
 	}
-	if err := req.Target.Validate(); err != nil {
-		return nil, err
+	defer unlock()
+	configured := f.roomMemberAccess != nil
+	if configured {
+		if caller.UserID == "" || !validShowID(req.ShowID) {
+			return nil, ErrShowNotFound
+		}
+	} else {
+		if show, err = f.planShow(ctx, caller, req.ShowRequest); err != nil {
+			return nil, err
+		}
 	}
-	if f.showEntries == nil {
-		return nil, ErrCalendarUnavailable
+	checkPorts := func() error {
+		if err := req.Target.Validate(); err != nil {
+			return err
+		}
+		if f.showEntries == nil {
+			return ErrCalendarUnavailable
+		}
+		if f.showRoom == nil || f.streamer == nil {
+			return ErrRoomUnavailable
+		}
+		return nil
 	}
-	if f.showRoom == nil || f.streamer == nil {
-		return nil, ErrRoomUnavailable
+	if !configured {
+		if err := checkPorts(); err != nil {
+			return nil, err
+		}
 	}
 	var p *PlannedShow
 	var clock showclock4askstage.ShowClock
 	var s *dbo4askstage.ShowDbo
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if configured {
+			if err := f.videoStartAuthority(ctx, tx, show, caller); err != nil {
+				return err
+			}
+			if err := checkPorts(); err != nil {
+				return err
+			}
+		}
 		if s, err = readShow(ctx, tx, show); err != nil {
 			return err
 		}
@@ -180,6 +213,13 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	if err := f.showRoom.SetRoomClose(ctx, show, clock.ClosesAt()); err != nil {
 		return nil, err
 	}
+	s, p, err = f.videoDispatchSnapshot(ctx, caller, show, clock)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	stream := VideoStream{Target: req.Target, MaxDuration: clock.StreamMaxDuration(), Overlay: streamMark(s.Code, s.Channel)}
 	if err := f.streamer.StartStream(ctx, show, stream); err != nil {
 		if werr := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
@@ -199,10 +239,11 @@ const endStreamStopTimeout = 10 * time.Second
 // endVideo requests a room retime first while the deadline derived from the
 // stored end is still future. It then attempts the stream stop on every End.
 // Stream stop gets a fresh cleanup budget even if the request was canceled.
-// VideoFailed reports individual failures after both attempts.
-func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) {
+// The caller reports individual failures after both attempts and unlocking.
+// Caller holds videoOps; reporting runs only after the caller releases it.
+func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) []error {
 	if s.LevelKind() != dbo4askstage.LevelVideo {
-		return
+		return nil
 	}
 	var roomErr error
 	if f.showRoom != nil {
@@ -220,11 +261,11 @@ func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo
 		stopErr = f.streamer.StopStream(stopCtx, show)
 		cancel()
 	}
-	if f.videoFailed != nil {
-		for _, err := range []error{stopErr, roomErr} {
-			if err != nil {
-				f.videoFailed(show, err)
-			}
+	var failures []error
+	for _, err := range []error{stopErr, roomErr} {
+		if err != nil {
+			failures = append(failures, err)
 		}
 	}
+	return failures
 }
