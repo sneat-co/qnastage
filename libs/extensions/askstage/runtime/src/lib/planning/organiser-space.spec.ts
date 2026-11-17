@@ -323,3 +323,87 @@ describe('helpers', () => {
     expect(silentSpace([two[0]], undefined, undefined)).toBe('a');
   });
 });
+
+describe('OrganiserSpace account changes while pending', () => {
+  it.each(['uid-b', 'uid-a'])(
+    'retires a pre-dispatch operation after sign-out then %s',
+    async (nextUID) => {
+      const server = new FakeSpaceServer();
+      const planner = fakePlanner([]);
+      planner.memberSpaces.next(undefined);
+      const { organiser, store } = tab(server, planner);
+      const outcome = organiser.ensure().then(
+        () => 'completed',
+        () => 'cancelled',
+      );
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+      expect(server.calls).toHaveLength(0);
+      planner.userID.next(undefined);
+      planner.userID.next(nextUID);
+      planner.displayName.next('Next account');
+      planner.memberSpaces.next(0);
+      const result = await outcome;
+      expect(result).toBe('cancelled');
+      expect(server.calls).toHaveLength(0);
+      expect(store.data[`${ORGANISER_SPACE_TITLE_KEY}.uid-a`]).toBeUndefined();
+    },
+  );
+
+  it('does not share an unresolved create or its completion with the next account', async () => {
+    const server = new FakeSpaceServer();
+    let finish!: (id: string) => void;
+    vi.spyOn(server, 'createSpace').mockReturnValue(
+      new Promise((resolve) => (finish = resolve)),
+    );
+    const planner = fakePlanner([]);
+    const { organiser } = tab(server, planner);
+    const first = organiser.ensure();
+    const outcome = first.then(
+      () => 'completed',
+      () => 'cancelled',
+    );
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    planner.userID.next(undefined);
+    planner.userID.next('uid-b');
+    planner.spaces.next([{ id: 'b-space', title: 'B' }]);
+    const second = organiser.ensure();
+    finish('a-space');
+    expect(second).not.toBe(first);
+    expect(await outcome).toBe('cancelled');
+    expect(await second).toEqual({ id: 'b-space', title: 'B' });
+  });
+});
+
+describe('OrganiserSpace operation lifetime', () => {
+  it('captures identity before account readiness and does not reuse the next pending run', async () => {
+    const server = new FakeSpaceServer();
+    const planner = fakePlanner('pending');
+    const { organiser } = tab(server, planner);
+    const first = organiser.ensure();
+    const firstResult = first.then(
+      () => 'completed',
+      () => 'cancelled',
+    );
+    planner.userID.next(undefined);
+    planner.userID.next('uid-a');
+    let finish!: (id: string) => void;
+    let entered!: () => void;
+    const dispatched = new Promise<void>((resolve) => (entered = resolve));
+    vi.spyOn(server, 'createSpace').mockImplementation(() => {
+      entered();
+      return new Promise((resolve) => (finish = resolve));
+    });
+    planner.spaces.next([]);
+    planner.memberSpaces.next(0);
+    planner.account.next('ready');
+    const second = organiser.ensure();
+    await dispatched;
+    expect(await firstResult).toBe('cancelled');
+    // In particular A's finally must not clear the new session's deduplication.
+    expect(organiser.ensure()).toBe(second);
+    expect(server.createSpace).toHaveBeenCalledOnce();
+    planner.spaces.next([{ id: 'new-space', title: 'New' }]);
+    finish('new-space');
+    expect(await second).toEqual({ id: 'new-space', title: 'New' });
+  });
+});
