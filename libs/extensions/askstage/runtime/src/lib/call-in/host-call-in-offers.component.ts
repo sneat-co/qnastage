@@ -14,6 +14,7 @@ import { IonItemDivider } from '@ionic/angular/ion-item-divider';
 import { IonLabel } from '@ionic/angular/ion-label';
 import { IonList } from '@ionic/angular/ion-list';
 import { errorCode, errorText } from '../api-errors';
+import { CallInPromptService } from './call-in-prompt.service';
 import {
   ASKSTAGE_CALL_IN_SOURCE,
   type CallInOffer,
@@ -24,6 +25,7 @@ import {
   selector: 'askstage-host-call-in-offers',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [IonButton, IonCard, IonItem, IonItemDivider, IonLabel, IonList],
+  providers: [CallInPromptService],
   template: `
     @if (!$unsupported()) {
       <ion-card>
@@ -31,12 +33,63 @@ import {
           <ion-label><h2>Call-in offers</h2></ion-label>
         </ion-item-divider>
         <ion-list lines="full">
+          @if (invitations.$problem(); as problem) {
+            <ion-item role="alert" color="danger">
+              <ion-label class="ion-text-wrap">{{ problem }}</ion-label>
+            </ion-item>
+          }
+          @if (invitations.$prompt(); as prompt) {
+            @if (!prompt.expired) {
+              <ion-item role="status">
+                <ion-label class="ion-text-wrap">
+                  @if (prompt.extended) {
+                    The caller asked for more time.
+                  } @else {
+                    Waiting for the invited caller.
+                  }
+                </ion-label>
+              </ion-item>
+            }
+          }
+          @if (invitations.$retry()) {
+            <ion-item>
+              <ion-button
+                type="button"
+                fill="clear"
+                [disabled]="invitations.$busy()"
+                (click)="invitations.discardHostRetry()"
+              >
+                Discard pending retry
+              </ion-button>
+            </ion-item>
+          }
           @for (offer of $rows(); track offer.questionID) {
             <ion-item>
               <ion-label class="ion-text-wrap">
                 <h3>{{ offer.name }}</h3>
                 <p>{{ offer.text }}</p>
               </ion-label>
+              <ion-button
+                type="button"
+                slot="end"
+                fill="outline"
+                [attr.aria-label]="
+                  (invitations.$retry()?.questionID === offer.questionID
+                    ? 'Retry invitation for '
+                    : 'Invite to call in: ') + offer.name
+                "
+                [disabled]="
+                  !eligible(offer.questionID) ||
+                  !invitations.canInvite(offer.questionID)
+                "
+                (click)="invite(offer.questionID)"
+              >
+                {{
+                  invitations.$retry()?.questionID === offer.questionID
+                    ? 'Retry invitation'
+                    : 'Invite to call in'
+                }}
+              </ion-button>
             </ion-item>
           }
           @if ($problem(); as problem) {
@@ -61,7 +114,11 @@ import {
             </ion-item>
           }
           <ion-item lines="none">
-            <ion-button fill="clear" [disabled]="$loading()" (click)="read()">
+            <ion-button
+              fill="clear"
+              [disabled]="$loading()"
+              (click)="refresh()"
+            >
               Refresh offers
             </ion-button>
             @if ($next(); as next) {
@@ -83,7 +140,9 @@ import {
 export class HostCallInOffersComponent {
   readonly scope = input.required<CallInScope>();
   private readonly source = inject(ASKSTAGE_CALL_IN_SOURCE);
+  protected readonly invitations = inject(CallInPromptService);
   private abort?: AbortController;
+  private readonly $listStage = signal<string | undefined>(undefined);
   private readonly visited = new Set<string>();
   protected readonly $rows = signal<readonly CallInOffer[]>([]);
   protected readonly $next = signal<string | undefined>(undefined);
@@ -98,16 +157,64 @@ export class HostCallInOffersComponent {
       untracked(() => {
         this.abort = new AbortController();
         this.clear();
+        this.$listStage.set(undefined);
         this.$problem.set(undefined);
         this.$unsupported.set(false);
         this.$loading.set(false);
-        if (scope.current()) void this.read();
+        if (scope.current()) {
+          this.invitations.open(scope, 'host');
+          void this.read();
+        }
       });
       onCleanup(() => {
         this.abort?.abort();
+        this.invitations.close();
         this.clear();
       });
     });
+    effect(() => {
+      const scope = this.scope();
+      const stage = this.stage();
+      if (stage === undefined) return;
+      untracked(() => {
+        if (!scope.current()) return;
+        const previous = this.$listStage();
+        this.$listStage.set(stage);
+        if (previous === undefined || previous === stage) return;
+        // A new phase can remove an old offer or make an expired first offer eligible.
+        this.abort?.abort();
+        this.abort = new AbortController();
+        this.clear();
+        this.$loading.set(false);
+        void this.read();
+      });
+    });
+  }
+
+  private stage(): string | undefined {
+    const revision = this.invitations.$stageRevision();
+    return revision === undefined
+      ? undefined
+      : `${revision}:${this.invitations.$prompt()?.expired ?? 'no-invitation'}`;
+  }
+
+  protected eligible(questionID: string): boolean {
+    return (
+      this.scope().current() &&
+      this.stage() === this.$listStage() &&
+      !this.$loading() &&
+      !this.$problem() &&
+      this.$rows().some((row) => row.questionID === questionID)
+    );
+  }
+
+  protected invite(questionID: string): void {
+    void this.invitations.invite(questionID, () => this.eligible(questionID));
+  }
+
+  protected refresh(): void {
+    void this.invitations.refresh();
+    void this.read();
   }
 
   private clear(): void {
@@ -137,7 +244,10 @@ export class HostCallInOffersComponent {
         this.$rows().map((offer) => [offer.questionID, offer]),
       );
       for (const offer of page.offers) {
-        if (offer.eligible && offer.state === 'requested')
+        if (
+          offer.eligible &&
+          (offer.state === 'requested' || offer.state === 'prompted')
+        )
           rows.set(offer.questionID, offer);
       }
       this.$rows.set([...rows.values()]);

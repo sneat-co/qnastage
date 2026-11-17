@@ -536,6 +536,14 @@
             }
           }
 
+          @if (callIn.consent && !callIn.$unsupported()) {
+            @for (scope of $promptScopes(); track scope) {
+              @if (scope.current()) {
+                <askstage-caller-prompt [scope]="scope" />
+              }
+            }
+          }
+
           <ion-card id="ask">
             <ion-item-divider color="light">
               <ion-label><h2>Ask a question</h2></ion-label>

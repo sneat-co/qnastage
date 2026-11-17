@@ -19,6 +19,10 @@ import type {
 } from '../board/board-answers';
 import { ASKSTAGE_SUPPORT_EMAIL } from '../report/report-link';
 import {
+  ASKSTAGE_CALL_IN_PROMPT_SOURCE,
+  type CallInPromptSource,
+} from '../call-in/call-in-prompt-source';
+import {
   ASKSTAGE_CALL_IN_CONSENT,
   ASKSTAGE_CALL_IN_SOURCE,
   type CallInSource,
@@ -273,9 +277,19 @@ describe('private audience call-in Offer', () => {
     const save = (status: CallInStatus) => {
       saved = status;
     };
+    const readPrompt = vi.fn<CallInPromptSource['read']>(async () => ({
+      serverTime: new Date().toISOString(),
+      stageRev: 0,
+      prompt: null,
+    }));
+    const extend = vi.fn<CallInPromptSource['send']>();
     TestBed.configureTestingModule({
       providers: [
         { provide: ASKSTAGE_CALL_IN_SOURCE, useValue: { own, offer } },
+        {
+          provide: ASKSTAGE_CALL_IN_PROMPT_SOURCE,
+          useValue: { read: readPrompt, send: extend },
+        },
         ...(approved
           ? [
               {
@@ -287,7 +301,7 @@ describe('private audience call-in Offer', () => {
       ],
     });
     server.mineStatus = 'approved';
-    return { own, offer, save };
+    return { own, offer, save, readPrompt, extend };
   }
 
   function click(root: HTMLElement, label: string) {
@@ -304,6 +318,65 @@ describe('private audience call-in Offer', () => {
     expect(await render()).not.toMatch(/Offer to call in|Your call-in offer/);
     expect(source.own).not.toHaveBeenCalled();
     expect(source.offer).not.toHaveBeenCalled();
+    expect(source.readPrompt).not.toHaveBeenCalled();
+    expect(source.extend).not.toHaveBeenCalled();
+  });
+
+  it('shows a private invitation in an open live view and allows only one explicit extension', async () => {
+    const source = callIn();
+    source.save({ ...sample, state: 'prompted', eligible: false });
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    const invitation = () => root.querySelector('askstage-caller-prompt');
+    expect(invitation()?.textContent?.trim()).toBe('');
+    const serverTime = new Date().toISOString();
+    const prompt = {
+      questionID: 'mine',
+      promptID: 'synthetic-invite',
+      expiresAt: new Date(Date.now() + 30000).toISOString(),
+      extended: false,
+      expired: false,
+    };
+    source.readPrompt.mockResolvedValueOnce({
+      serverTime,
+      stageRev: 7,
+      prompt,
+    });
+    await page.render(5000);
+    expect(invitation()?.textContent).toContain(
+      'The host has invited you to call in',
+    );
+    expect(invitation()?.textContent).toContain(
+      'You already gave broadcast consent when you offered to call in.',
+    );
+    expect(invitation()?.textContent).not.toContain(prompt.promptID);
+    expect(root.querySelector('main')?.textContent).not.toContain(
+      'Your call-in invitation',
+    );
+    expect(source.extend).not.toHaveBeenCalled();
+    source.extend.mockResolvedValueOnce({
+      serverTime,
+      stageRev: 8,
+      prompt: {
+        ...prompt,
+        expiresAt: new Date(Date.now() + 55000).toISOString(),
+        extended: true,
+      },
+    });
+    click(root, 'I need a moment');
+    expect(await page.render()).toContain(
+      'Extra time added. The host can see the extension.',
+    );
+    expect(source.extend).toHaveBeenCalledExactlyOnceWith(
+      'caller',
+      { code: 'k7f2xm', questionID: 'mine', promptID: prompt.promptID, rev: 7 },
+      expect.any(AbortSignal),
+    );
+    expect(invitation()?.textContent).not.toMatch(
+      /I need a moment|Retry extra time|Join/,
+    );
+    page.fixture.componentInstance.ionViewWillLeave();
+    expect(await page.render()).not.toContain('Your call-in invitation');
   });
 
   it('requires the signed-in, approved own question and one deliberate consent, then restores the private status on reload', async () => {

@@ -10,6 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudienceBoardService } from '../audience/audience-board.service';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import {
+  ASKSTAGE_CALL_IN_PROMPT_SOURCE,
+  type CallInPromptSource,
+} from '../call-in/call-in-prompt-source';
+import {
   ASKSTAGE_CALL_IN_CONSENT,
   ASKSTAGE_CALL_IN_SOURCE,
   type CallInOffersPage,
@@ -70,6 +74,12 @@ describe('private host call-in offer list', () => {
     const offers = vi.fn<CallInSource['offers']>(async () => ({
       offers: [pending],
     }));
+    const readPrompt = vi.fn<CallInPromptSource['read']>(async () => ({
+      serverTime: new Date().toISOString(),
+      stageRev: 0,
+      prompt: null,
+    }));
+    const invite = vi.fn<CallInPromptSource['send']>();
     TestBed.configureTestingModule({
       providers: [
         {
@@ -80,13 +90,178 @@ describe('private host call-in offer list', () => {
           },
         },
         { provide: ASKSTAGE_CALL_IN_SOURCE, useValue: { offers } },
+        {
+          provide: ASKSTAGE_CALL_IN_PROMPT_SOURCE,
+          useValue: { read: readPrompt, send: invite },
+        },
       ],
     });
-    return offers;
+    return { offers, readPrompt, invite };
   }
 
+  it('offers an explicit invitation for a server-eligible expired first invite only', async () => {
+    const { offers, invite, readPrompt } = source();
+    offers.mockResolvedValueOnce({
+      offers: [
+        { ...pending, state: 'prompted' },
+        {
+          ...pending,
+          questionID: 'withdrawn',
+          eligible: false,
+          text: 'Removed offer',
+        },
+      ],
+    });
+    readPrompt.mockResolvedValueOnce({
+      serverTime: new Date().toISOString(),
+      stageRev: 9,
+      prompt: null,
+    });
+    invite.mockImplementationOnce(
+      async (_audience, { questionID, promptID }) => ({
+        serverTime: new Date().toISOString(),
+        stageRev: 10,
+        prompt: {
+          questionID,
+          promptID,
+          expiresAt: new Date(Date.now() + 30000).toISOString(),
+          expired: false,
+          extended: false,
+        },
+      }),
+    );
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    expect(root.textContent).toContain(pending.text);
+    expect(root.textContent).not.toContain('Removed offer');
+    const action = [...root.querySelectorAll('ion-button')].find(
+      (element) => element.textContent?.trim() === 'Invite to call in',
+    );
+    const nativeButton = action?.shadowRoot?.querySelector('button');
+    expect(
+      nativeButton?.getAttribute('aria-label') ??
+        action?.getAttribute('aria-label'),
+    ).toBe('Invite to call in: Synthetic viewer');
+    expect(invite).not.toHaveBeenCalled();
+    offers.mockResolvedValueOnce({ offers: [] });
+    page.click('Invite to call in');
+    await page.render();
+    expect(invite).toHaveBeenCalledExactlyOnceWith(
+      'host',
+      {
+        code: 'rc8zf4',
+        questionID: pending.questionID,
+        promptID: expect.any(String),
+        rev: 9,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(root.textContent).toContain('Waiting for the invited caller.');
+    expect(offers).toHaveBeenCalledTimes(2);
+    expect(root.textContent).not.toContain(pending.text);
+  });
+
+  it('shows the caller extension from an authoritative private reload', async () => {
+    const { invite, readPrompt } = source();
+    readPrompt.mockResolvedValueOnce({
+      serverTime: new Date().toISOString(),
+      stageRev: 10,
+      prompt: {
+        questionID: pending.questionID,
+        promptID: 'private-invite',
+        expiresAt: new Date(Date.now() + 30000).toISOString(),
+        expired: false,
+        extended: true,
+      },
+    });
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    expect(root.textContent).toContain('The caller asked for more time.');
+    expect(root.textContent).not.toContain('private-invite');
+    expect(invite).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    'requires successful stage readback to discard an off-page pending invitation (initial read failure: %s)',
+    async (failed) => {
+      const { offers, invite, readPrompt } = source();
+      const page = await mount();
+      const root: HTMLElement = page.fixture.nativeElement;
+      const other = {
+        ...pending,
+        questionID: 'q_other',
+        text: 'Another viewer’s question',
+      };
+      const otherAction = () =>
+        [...root.querySelectorAll('ion-button')].find(
+          (element) => element.textContent?.trim() === 'Invite to call in',
+        ) as (HTMLElement & { disabled: boolean }) | undefined;
+      invite.mockRejectedValueOnce({ status: 0 });
+      page.click('Invite to call in');
+      await page.render();
+      offers.mockResolvedValueOnce({ offers: [other], next: 'q_later' });
+      page.click('Refresh offers');
+      await page.render();
+      expect(root.textContent).toContain(other.text);
+      expect(root.textContent).not.toContain(pending.text);
+      expect(root.textContent).toContain('Load more');
+      expect(root.textContent).toContain('Discard pending retry');
+      expect(otherAction()?.disabled).toBe(true);
+      expect(invite).toHaveBeenCalledTimes(1);
+
+      if (failed) {
+        readPrompt.mockRejectedValueOnce({
+          status: 503,
+          error: { error: { code: 'unavailable' } },
+        });
+        page.click('Discard pending retry');
+        await page.render();
+        expect(root.textContent).toContain('Discard pending retry');
+        expect(root.textContent).toContain('not available right now');
+        expect(otherAction()?.disabled).toBe(true);
+        expect(invite).toHaveBeenCalledTimes(1);
+      }
+
+      const beforeDiscard = readPrompt.mock.calls.length;
+      page.click('Discard pending retry');
+      await page.render();
+      expect(readPrompt).toHaveBeenCalledTimes(beforeDiscard + 1);
+      expect(readPrompt).toHaveBeenLastCalledWith(
+        'host',
+        'rc8zf4',
+        expect.any(AbortSignal),
+      );
+      expect(root.textContent).not.toContain('Discard pending retry');
+      expect(otherAction()?.disabled).toBe(false);
+      expect(invite).toHaveBeenCalledTimes(1);
+      invite.mockImplementationOnce(
+        async (_audience, { questionID, promptID }) => ({
+          serverTime: new Date().toISOString(),
+          stageRev: 1,
+          prompt: {
+            questionID,
+            promptID,
+            expiresAt: new Date(Date.now() + 30000).toISOString(),
+            expired: false,
+            extended: false,
+          },
+        }),
+      );
+      page.click('Invite to call in');
+      await page.render();
+      const first = invite.mock.calls[0][1];
+      const second = invite.mock.calls[1][1];
+      expect(second).toMatchObject({
+        code: 'rc8zf4',
+        questionID: other.questionID,
+        rev: 0,
+      });
+      expect(second.promptID).not.toBe(first.promptID);
+    },
+  );
+
   it('honors a cursor even when the first filtered page is empty', async () => {
-    const offers = source();
+    const { offers } = source();
     offers.mockResolvedValueOnce({ offers: [], next: 'q_next' });
     const page = await mount();
     const root: HTMLElement = page.fixture.nativeElement;
@@ -106,7 +281,7 @@ describe('private host call-in offer list', () => {
   });
 
   it('reports an unavailable staff list and does not invent an empty result', async () => {
-    const offers = source();
+    const { offers } = source();
     offers.mockRejectedValueOnce({
       status: 503,
       error: { error: { code: 'unavailable' } },
@@ -122,7 +297,7 @@ describe('private host call-in offer list', () => {
   });
 
   it('replaces a previous host row when a fresh private read omits it', async () => {
-    const offers = source();
+    const { offers } = source();
     const page = await mount();
     const root: HTMLElement = page.fixture.nativeElement;
     const list = root.querySelector('askstage-host-call-in-offers');
@@ -145,7 +320,7 @@ describe('private host call-in offer list', () => {
   });
 
   it('retires the host list on role downgrade and leaves moderator board access intact', async () => {
-    const offers = source();
+    const { offers } = source();
     const readBoard = vi.fn().mockResolvedValue(staffAnswer());
     const page = await mount(undefined, readBoard);
     const root: HTMLElement = page.fixture.nativeElement;
@@ -160,7 +335,7 @@ describe('private host call-in offer list', () => {
   });
 
   it('aborts a private list on cached leave and drops its late result', async () => {
-    const offers = source();
+    const { offers } = source();
     let resolve!: (page: CallInOffersPage) => void;
     offers.mockReturnValueOnce(
       new Promise((done) => {

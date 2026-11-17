@@ -50,6 +50,10 @@ import {
   AudienceCallInService,
   type AudienceCallInScope,
 } from '../call-in/audience-call-in.service';
+import {
+  CallerPromptComponent,
+  type CallerPromptScope,
+} from '../call-in/caller-prompt.component';
 import { IonSkeletonText } from '@ionic/angular/ion-skeleton-text';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { IonText } from '@ionic/angular/ion-text';
@@ -148,6 +152,7 @@ const COUNTS_STALE_MS = 30_000;
     IonSpinner,
     AskstageWordmarkComponent,
     AskstageSiteFooterComponent,
+    CallerPromptComponent,
   ],
 })
 export class AudiencePageComponent implements OnDestroy {
@@ -213,6 +218,27 @@ export class AudiencePageComponent implements OnDestroy {
         this.$live()?.header.code === scope.code,
     };
   });
+  private readonly $promptQuestionID = computed(
+    () => this.callIn.$status()?.questionID,
+  );
+  protected readonly $promptScopes = computed<readonly CallerPromptScope[]>(
+    () => {
+      const scope = this.$callInScope();
+      const questionID = this.$promptQuestionID();
+      if (!questionID) return [];
+      return [
+        {
+          code: scope.code,
+          questionID,
+          current: () =>
+            scope.current() &&
+            this.$callInScope() === scope &&
+            this.$promptQuestionID() === questionID &&
+            !scope.withdrawn(questionID),
+        },
+      ];
+    },
+  );
 
   protected readonly $text = signal('');
   protected readonly $name = signal('');

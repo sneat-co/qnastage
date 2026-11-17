@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { Observable, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  SneatCallInPromptSource,
+  type CallInPromptAnswer,
+} from './call-in-prompt-source';
+import {
   type CallInOffersPage,
   type CallInStatus,
   SneatCallInSource,
@@ -102,6 +106,119 @@ describe('frozen AskStage call-in HTTP', () => {
     const running = new AbortController();
     const result = expect(
       source.own('k7f2xm', running.signal),
+    ).rejects.toThrow();
+    running.abort();
+    await result;
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('frozen AskStage call-in invitation HTTP', () => {
+  it('matches all four private Go goldens and sends only signed-in contract fields', async () => {
+    const invitation = golden('prompt_call_in');
+    const extension = golden('extend_call_in_prompt');
+    const own = golden('my_call_in_prompt');
+    const host = golden('call_in_prompt');
+    const base = {
+      questionID: status.questionID,
+      promptID: 'prompt-one',
+      expiresAt: '2026-11-20T18:00:34.4Z',
+      extended: false,
+      expired: false,
+    };
+    const extended = {
+      ...base,
+      expiresAt: '2026-11-20T18:01:04.4Z',
+      extended: true,
+    };
+    const expected = [
+      { serverTime: '2026-11-20T18:00:04.4Z', stageRev: 1, prompt: base },
+      { serverTime: '2026-11-20T18:00:06.6Z', stageRev: 2, prompt: extended },
+      { serverTime: '2026-11-20T18:00:05.5Z', stageRev: 1, prompt: base },
+      { serverTime: '2026-11-20T18:00:07.7Z', stageRev: 2, prompt: extended },
+    ] satisfies CallInPromptAnswer[];
+    expect([invitation, extension, own, host]).toStrictEqual(expected);
+    const post = vi
+      .fn()
+      .mockReturnValueOnce(of(invitation))
+      .mockReturnValueOnce(of(extension));
+    const get = vi
+      .fn()
+      .mockReturnValueOnce(of(own))
+      .mockReturnValueOnce(of(host));
+    const source = Injector.create({
+      providers: [
+        { provide: SneatApiService, useValue: { post, get } },
+        SneatCallInPromptSource,
+      ],
+    }).get(SneatCallInPromptSource);
+    const { signal } = new AbortController();
+    const body = {
+      code: 'k7f2xm',
+      questionID: base.questionID,
+      promptID: base.promptID,
+      rev: 0,
+    };
+    const supplied = {
+      ...body,
+      userID: 'wrong',
+      role: 'host',
+      requestID: 'wrong',
+      extended: true,
+      expiresAt: 'wrong',
+    };
+    await expect(source.send('host', supplied, signal)).resolves.toStrictEqual(
+      expected[0],
+    );
+    await expect(
+      source.send('caller', { ...supplied, rev: 1 }, signal),
+    ).resolves.toStrictEqual(expected[1]);
+    expect(post.mock.calls).toStrictEqual([
+      ['askstage/prompt_call_in', body],
+      ['askstage/extend_call_in_prompt', { ...body, rev: 1 }],
+    ]);
+    await expect(
+      source.read('caller', 'k7f2xm', signal),
+    ).resolves.toStrictEqual(expected[2]);
+    await expect(source.read('host', 'k7f2xm', signal)).resolves.toStrictEqual(
+      expected[3],
+    );
+    expect(
+      get.mock.calls.map(([route, params]) => [route, params.toString()]),
+    ).toStrictEqual([
+      ['askstage/my_call_in_prompt', 'code=k7f2xm'],
+      ['askstage/host/k7f2xm/call_in_prompt', ''],
+    ]);
+  });
+
+  it('does not start an aborted mutation and unsubscribes from a private read', async () => {
+    const unsubscribe = vi.fn();
+    const post = vi.fn();
+    const get = vi.fn(() => new Observable(() => unsubscribe));
+    const source = Injector.create({
+      providers: [
+        { provide: SneatApiService, useValue: { post, get } },
+        SneatCallInPromptSource,
+      ],
+    }).get(SneatCallInPromptSource);
+    const done = new AbortController();
+    done.abort();
+    await expect(
+      source.send(
+        'caller',
+        {
+          code: 'k7f2xm',
+          questionID: status.questionID,
+          promptID: 'synthetic',
+          rev: 2,
+        },
+        done.signal,
+      ),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(post).not.toHaveBeenCalled();
+    const running = new AbortController();
+    const result = expect(
+      source.read('host', 'k7f2xm', running.signal),
     ).rejects.toThrow();
     running.abort();
     await result;
