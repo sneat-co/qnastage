@@ -37,8 +37,7 @@ export function buildTimeline(script, narration, includeAudience = false) {
     walk: at.request - 0.18,
     backstage: cue('approve', 'backstage') + 0.34,
     exchange: cue('approve', 'air') + 0.05,
-    together: at.together - 0.10,
-    brand: at.brand - 0.13,
+    brand: at.brand - 0.55,
   };
 
   const action = {

@@ -8,14 +8,13 @@ const details = {
   hook: ['Your audience has more to say.', 'Painted crowd pushes in. A gold question card sweeps close past the lens.'],
   stage: ['Live AMA · Ask Me Anything.', 'The card sweep reveals the AMA title over the same painted stage.'],
   link: ['Keep streaming. · Live · Your channel · Share one link. · Invite your audience · askstage.tv/your-show', 'The illustrated stage shrinks to the creator’s live stream frame. Nearby viewers gently move their hands, held cards, and heads at different rhythms. A gold card lifts from the cap viewer’s fingertip and follows one glowing route into the guest’s hand. The cap viewer lowers his empty hand behind his shoulder only after the whole card clears his fingertip. The Share control opens a rightward flyout with the link to the AskStage audience question page.'],
-  vote: ['Ask. Upvote. · Video question · Typed question', 'The question page expands into the audience queue. The narrator describes video, text and optional live invitations; the gold question climbs when votes accumulate.'],
-  choose: ['You pick what’s next. · Selected by host', 'The host selects the ranked question. An iris near the card reveals the painted path, and the illustrated gold token settles in the woman’s raised hand.'],
+  vote: ['Ask. Upvote. · Video question · Typed question', 'The link flyout expands into the audience page, and the link row moves into the first question card slot. The narrator describes video, text and optional live invitations; the gold question climbs when votes accumulate.'],
+  choose: ['You pick what’s next. · Selected by host', 'The audience titles fade into host titles while the ranked cards stay in place. The host selects the question with a gradual highlight. An iris near the card reveals the painted path, and the illustrated gold token settles in the woman’s raised hand.'],
   request: ['Ask to join the conversation. · You’re in control.', 'The woman follows the lit stones with the question in her raised hand. A brief closing step brings both feet onto the same stone. The velvet barrier blocks the next stone behind her, toward the stage.'],
   approve: ['Approve their question. · Host approves call-in · Caller agrees & joins · Off air · 01 Up next · 02 and 03 Waiting · Caller checks · Co-host briefing · Host brings on air', 'On approval the gate makes a full quarter turn around its fixed right post and parks alongside the steps. The card lifts from her hand, arcs to the guest, and settles in their open hand. The caller agrees and joins the private backstage. The illustrated queue shows the selected caller first, checking the mic and camera, with a co-host briefing her. A deliberate host cue expands her tile onto the live stage.'],
   exchange: ['One question. A real exchange. · What would you do differently?', 'The selected caller fills the live picture; the guest appears in an upper-right inset. Her submitted question is displayed inside the live picture.'],
   audience: ['One question. A real exchange. · What would you do differently?', 'The selected caller fills the live picture; the guest appears in an upper-right inset. The woman asks her submitted question after the on-air badge appears. She leans in as her mouth follows the recorded speech. The guest blinks, nods, and gives a warm smile as the question ends.'],
-  together: ['Your channel. Your audience. A show together.', 'The live frame compresses. Three lines of type land on the narrator’s words.'],
-  brand: ['AskStage.tv · A show together.', 'The AskStage mark and wordmark resolve over plum. The card and music tail hold before the cut.'],
+  brand: ['AskStage.tv · Now you can make the show together.', 'The live picture eases inward. The unclipped AskStage mark fades in, and the wordmark builds left to right just before the name is spoken. The centered tagline fades in with the spoken phrase. The resolved picture holds before the cut.'],
 };
 
 function variant(title, audience) {
@@ -61,7 +60,7 @@ const doc = [
   ...variant('Narrator-only comparison', false),
   ...(hasAudience ? faceNotes() : []),
   '## Music', '',
-  'Original synthesized music at 116 BPM. Plucked notes follow the opening card and the panel reveal. Kick, bass and shaker enter on the stream beat. The gate closure uses a lower pluck. Rising notes follow card release and arrival, with a separate on-air accent. The score ducks under both speakers and resolves under the wordmark.', '',
+  'Original synthesized music at 116 BPM. Plucked notes follow the opening card and the stream reveal. Kick, bass and shaker enter on the stream beat. The gate closure uses a lower pluck. Rising notes follow card release and arrival, with a separate on-air accent. A sustained chord bed continues under the queue and host transitions. Ducking holds across short narration gaps and releases gradually under the wordmark.', '',
 ].join('\n');
 
 writeFileSync(process.argv[2] ?? new URL('../script.md', import.meta.url), doc);

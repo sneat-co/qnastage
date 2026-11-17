@@ -29,7 +29,7 @@ if (!values.clip) {
   }
   ffmpeg(['-pattern_type', 'glob', '-i', `${stillDir}/*.png`, '-vf', 'scale=480:270,tile=3x5',
     '-frames:v', '1', resolve(dir, `${stem}-contact.png`)]);
-  for (const [name, start, end] of [['vote', scene.questions, scene.walk + 0.45], ['on-air', action.control - 0.6, scene.together + 0.3]]) {
+  for (const [name, start, end] of [['vote', scene.questions, scene.walk + 0.45], ['on-air', action.control - 0.6, scene.brand + 0.3]]) {
     ffmpeg(['-ss', String(start), '-i', input, '-t', String(end - start), '-c:v', 'libx264', '-preset', 'fast', '-threads', '2',
       '-crf', '19', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', resolve(dir, `${stem}-${name}.mp4`)]);
   }

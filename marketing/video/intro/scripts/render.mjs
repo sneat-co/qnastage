@@ -32,8 +32,8 @@ const frameRange = (start, end) => `${Math.round(start * FPS)}-${Math.round(end 
 const excerpts = {
   barrier: frameRange(scene.walk - 0.25, scene.backstage - 0.03),
   backstage: frameRange(scene.backstage - 0.35, scene.exchange + 2.0),
-  voice: frameRange(action.release - 0.2, scene.together + 0.34),
-  faces: frameRange(scene.exchange - 0.34, scene.together + 0.36),
+  voice: frameRange(action.release - 0.2, scene.brand + 0.34),
+  faces: frameRange(scene.exchange - 0.34, scene.brand + 0.36),
   share: frameRange(scene.stream - 0.18, scene.questions + 0.66),
 };
 if (values.excerpt && (!excerpts[values.excerpt] || values.frames)) throw new Error('Choose one valid excerpt or frame range');

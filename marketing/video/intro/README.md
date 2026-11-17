@@ -92,8 +92,8 @@ before the card travels to the guest’s hand. In the private backstage,
   `mark.svg`, and `guides/bring-viewers-on-air-live-ama.webp` from
   `sneat-co/sneat-sites` checkout
   `09b1086a4681a5485d4e2892421c8b328b1eaf02`, under
-  `websites/askstage.tv/public/assets/`. The supplied illustration sources
-  are 1200×800. The finished type, transitions, and composition render at
+  `websites/askstage.tv/public/assets/`. The film mark preserves those paths and adds
+  room in the viewBox for the rotated badge. The supplied illustrations are 1200×800. The finished type, transitions, and composition render at
   the requested output resolution.
 - `public/art/stream-crowd-clean.png` is a 1536×1024 OpenAI ImageGen removal
   edit of the existing hero illustration. It removes the baked flying card,
@@ -126,15 +126,14 @@ before the card travels to the guest’s hand. In the private backstage,
   same caller and guest portraits. The caller lip rig uses recorded word
   timings and hand-staged in-word shapes. The caller leans in and the
   guest blinks, nods and smiles as the question ends. The larger guest inset
-  and leftward caller framing preserve both faces. The original audio and
-  film duration are preserved.
+  and leftward caller framing preserve both faces. The performance uses the original question audio.
 - Inter, Instrument Serif, and IBM Plex Mono are vendored Latin WOFF2 files
   from Fontsource 5.3.0 distributions with their license files in
   `src/fonts`.
 - English voice is ElevenLabs public library voice “Jon - Warm & Grounded
-  Storyteller” using `eleven_v4` at 1.1×. The revised stage line and the
-  final brand line were checked with ElevenLabs Scribe. Scribe returned
-  “Turn your next stream into a live ask me anything” and “Askstage.tv”.
+  Storyteller” using `eleven_v4` at 1.1×. ElevenLabs Scribe returned “Turn your
+  next stream into a live ask me anything” and “AskStage.tv. Now you can make
+  the show together” for the stage and closing lines.
   The 7.60-second submission and vote line, and 8.32-second private
   backstage line, were rerecorded at the same settings for the polish cut.
   Scribe transcribed both approved texts, allowing for punctuation.
@@ -142,8 +141,9 @@ before the card travels to the guest’s hand. In the private backstage,
   The one caller line uses public library voice “Alexandra - Conversational and Natural”
   with `eleven_v4` at 1.0×. Scribe returned “What would you do differently?”
 - The original 116 BPM score in `scripts/score.mjs` uses synthesized
-  plucks, kicks, claps, shaker, bass, and a voice ducking envelope. It uses
-  no samples. Narration and export tooling follows the CommittedMe intro in
+  plucks, kicks, claps, shaker, bass, and a sustained chord bed. The music
+  holds its attenuation across short speech gaps. The last chord carries
+  the closing narration and fades into the final hold. Narration and export tooling follows the CommittedMe intro in
   `sneat-co/commitius` checkout
   `31011c25611c2b7a27ec05164bcb4ccca4e01f1e`, under
   `marketing/video/intro/`.

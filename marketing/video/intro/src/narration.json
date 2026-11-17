@@ -433,45 +433,11 @@
     }
    ]
   },
-  "together": {
-   "file": "narration/en/together.mp3",
-   "text": "Your channel. Your audience. A show together.",
-   "length": 3.92,
-   "words": [
-    {
-     "w": "Your",
-     "t": 0
-    },
-    {
-     "w": "channel.",
-     "t": 0.32
-    },
-    {
-     "w": "Your",
-     "t": 1.24
-    },
-    {
-     "w": "audience.",
-     "t": 1.44
-    },
-    {
-     "w": "A",
-     "t": 2.36
-    },
-    {
-     "w": "show",
-     "t": 2.56
-    },
-    {
-     "w": "together.",
-     "t": 2.88
-    }
-   ]
-  },
   "brand": {
    "file": "narration/en/brand.mp3",
-   "text": "Ask Stage dot TV.",
-   "length": 2,
+   "text": "Ask Stage dot TV. Now you can make the show together.",
+   "voiceId": "MFZUKuGQUsGJPQjTS4wC",
+   "length": 4.16,
    "words": [
     {
      "w": "Ask",
@@ -488,6 +454,34 @@
     {
      "w": "TV.",
      "t": 1.2
+    },
+    {
+     "w": "Now",
+     "t": 2.16
+    },
+    {
+     "w": "you",
+     "t": 2.64
+    },
+    {
+     "w": "can",
+     "t": 2.8
+    },
+    {
+     "w": "make",
+     "t": 2.96
+    },
+    {
+     "w": "the",
+     "t": 3.08
+    },
+    {
+     "w": "show",
+     "t": 3.2
+    },
+    {
+     "w": "together.",
+     "t": 3.44
     }
    ]
   },

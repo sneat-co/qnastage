@@ -10,6 +10,11 @@ import { PanelMatch, QuestionToken } from './motion.jsx';
 import { conversationFace } from './facial-cues.mjs';
 
 const prompt = 'What would you do differently?';
+export const firstQuestionFrame = { x: 858, y: 387.625, w: 808, h: 137, r: 23 };
+
+export function FirstQuestion({ progress = 1, width = firstQuestionFrame.w }) {
+  return <QuestionCard text={prompt} type="video" votes={8} width={width} progress={progress} />;
+}
 const center = { display: 'grid', placeItems: 'center' };
 
 function IllustrationLabel({ light = false }) {
@@ -48,27 +53,37 @@ export function AMA({ t, timing }) {
   </>;
 }
 
-export function Questions({ t, timing }) {
+export function Questions({ t, timing, hideVideo = false }) {
   const { action, scene } = timing;
-  const choosing = t >= scene.choose;
-  const video = snap(t, scene.questions - 0.03, 0.36);
+  const exitAudience = snap(t, scene.choose, 0.21);
+  const enterHost = snap(t, scene.choose + 0.15, 0.32);
+  const video = snap(t, scene.questions + 0.19, 0.46);
   const typed = snap(t, action.typed);
   const vote = snap(t, action.vote, 0.95);
   const pick = snap(t, action.pick);
   const ranked = snap(t, action.rank, 0.35);
   const drop = snap(t, action.typed, 0.33) * (1 - ranked);
   return <SafeArea style={{ display: 'grid', gridTemplateColumns: '630px 1fr', gap: 100, alignItems: 'center' }}>
-    <div style={{ alignSelf: 'center' }}>
-      <Caption color={C.wine} style={{ marginBottom: 23 }}>{choosing ? 'Host view' : 'Audience view'}</Caption>
-      <KineticHeadline progress={snap(t, choosing ? scene.choose : scene.questions + 0.18)} color={C.dark} size={103}>
-        {choosing ? <>You pick<br />what’s next.</> : <>Ask.<br /><em style={{ color: C.wine }}>Upvote.</em></>}
-      </KineticHeadline>
+    <div style={{ display: 'grid', alignSelf: 'center', opacity: snap(t, scene.questions + 0.43, 0.22) }}>
+      <div style={{ gridArea: '1 / 1', opacity: 1 - exitAudience, transform: `translateY(${-32 * exitAudience}px)` }}>
+        <Caption color={C.wine} style={{ marginBottom: 23 }}>Audience view</Caption>
+        <KineticHeadline progress={snap(t, scene.questions + 0.28, 0.40)} color={C.dark} size={103}>
+          Ask.<br /><em style={{ color: C.wine }}>Upvote.</em>
+        </KineticHeadline>
+      </div>
+      <div style={{ gridArea: '1 / 1', opacity: enterHost, transform: `translateY(${32 * (1 - enterHost)}px)` }}>
+        <Caption color={C.wine} style={{ marginBottom: 23 }}>Host view</Caption>
+        <KineticHeadline color={C.dark} size={103}>You pick<br />what’s next.</KineticHeadline>
+      </div>
     </div>
     <div style={{ position: 'relative', paddingTop: 12 }}>
-      <Caption color={C.wine} style={{ marginBottom: 32 }}>{choosing ? 'Choose a question' : 'Questions for the show'}</Caption>
+      <div style={{ display: 'grid', marginBottom: 32 }}>
+        <Caption color={C.wine} style={{ gridArea: '1 / 1', opacity: 1 - exitAudience }}>Questions for the show</Caption>
+        <Caption color={C.wine} style={{ gridArea: '1 / 1', opacity: enterHost }}>Choose a question</Caption>
+      </div>
       <RankedQuestionList items={[
         { id: 'text', y: mix(0, 166, ranked), text: 'How did you get started?', votes: 18, width: 808, progress: typed },
-        { id: 'video', y: 166 * drop, text: prompt, type: 'video', votes: Math.round(mix(8, 32, vote)), width: 808, progress: video, featured: pick > 0.6 },
+        ...(hideVideo ? [] : [{ id: 'video', y: 166 * drop, text: prompt, type: 'video', votes: Math.round(mix(8, 32, vote)), width: 808, progress: video, featured: pick, offsetX: 52 * (1 - video) }]),
       ]} />
       <div style={{ height: 58, marginTop: 15, opacity: pick }}>
         <StatusBadge live>✓ SELECTED BY HOST</StatusBadge>
@@ -97,22 +112,15 @@ export function Exchange({ t, timing }) {
   </>;
 }
 
-export function Together({ t, timing }) {
-  const { scene, at, cue } = timing;
-  const compress = snap(t, scene.together, 0.46);
-  return <><div style={{ position: 'absolute', left: 128, top: 193, width: 1664, opacity: 1 - compress,
-    transformOrigin: '52% 50%', transform: `translateY(${compress * 41}px) scale(${mix(1, 0.08, compress)})` }}>
-    <OnAirConversation t={t - scene.exchange} caption={prompt} face={conversationFace(t, timing)} />
-  </div><SafeArea style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 14 }}>
-    <KineticHeadline size={143} progress={snap(t, at.together)} color={C.dark}>Your channel.</KineticHeadline>
-    <KineticHeadline size={143} progress={snap(t, cue('together', 'audience') - 0.15)} color={C.dark}>Your audience.</KineticHeadline>
-    <KineticHeadline size={143} progress={snap(t, cue('together', 'show') - 0.19)} color={C.wine}><em>A show together.</em></KineticHeadline>
-  </SafeArea></>;
-}
-
 export function Brand({ t, timing }) {
-  const { scene } = timing;
+  const { scene, cue } = timing;
+  const settle = snap(t, scene.brand, 0.54);
+  const tagline = snap(t, cue('brand', 'now') - 0.18, 0.58);
   return <AbsoluteFill style={{ ...center, background: 'radial-gradient(ellipse at 50% 48%,#4e2b5b,#211329 71%)' }}>
-    <EndCard progress={snap(t, scene.brand, 0.38)} />
+    {settle < 1 && <div style={{ position: 'absolute', inset: 0, opacity: 1 - settle,
+      transform: `scale(${mix(1, 0.34, settle)})` }}>
+      <Exchange t={t} timing={timing} />
+    </div>}
+    <EndCard progress={1} tagline={tagline} elapsed={t - scene.brand} />
   </AbsoluteFill>;
 }

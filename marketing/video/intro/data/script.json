@@ -62,18 +62,12 @@
       "text": "What would you do differently?",
       "speaker": "Caller",
       "only": "audience",
-      "gap": 0.39
-    },
-    {
-      "id": "together",
-      "text": "Your channel. Your audience. A show together.",
-      "speaker": "Narrator",
-      "gap": 0.2
+      "gap": 0.49
     },
     {
       "id": "brand",
-      "text": "AskStage.tv",
-      "say": "Ask Stage dot TV.",
+      "text": "AskStage.tv. Now you can make the show together.",
+      "say": "Ask Stage dot TV. Now you can make the show together.",
       "speaker": "Narrator"
     }
   ],

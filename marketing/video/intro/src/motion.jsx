@@ -35,10 +35,10 @@ export function DirectionalReveal({ progress, fromRight = true, children }) {
   </AbsoluteFill>;
 }
 
-export function PanelMatch({ progress, from, to, children }) {
+export function PanelMatch({ progress, from, to, children, style }) {
   const lerp = (key) => mix(from[key], to[key], progress);
   return <div style={{ position: 'absolute', left: lerp('x'), top: lerp('y'), width: lerp('w'), height: lerp('h'),
-    overflow: 'hidden', borderRadius: lerp('r') }}>
+    overflow: 'hidden', borderRadius: lerp('r'), ...style }}>
     {children}
   </div>;
 }

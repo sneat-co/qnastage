@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { AbsoluteFill, Easing, Img, interpolate, staticFile } from 'remotion';
+import { AbsoluteFill, Easing, Img, interpolate, interpolateColors, staticFile } from 'remotion';
 import { C, mono, sans, serif } from './theme.js';
 import { PaintedPortrait } from './facial-portrait.jsx';
 
@@ -28,10 +28,15 @@ export function KineticHeadline({ children, progress = 1, size = 100, color = C.
     transform: `translateY(${mix(24, 0, progress)}px)`, ...style }}>{children}</div>;
 }
 
-export function BrandLockup({ size = 100, color = C.cream, accent = C.apricot }) {
+export function BrandLockup({ size = 100, color = C.cream, accent = C.apricot, elapsed }) {
+  const mark = 'AskStage.tv';
+  const icon = elapsed === undefined ? 1 : snap(elapsed, 0, 0.32);
   return <div style={{ display: 'flex', alignItems: 'center', gap: size * 0.23 }}>
-    <Img src={staticFile('art/mark.svg')} style={{ width: size * 0.8, height: size * 0.8 }} />
-    <div style={{ font: `650 ${size}px/1 ${sans}`, color, letterSpacing: '-0.07em' }}>AskStage<span style={{ color: accent }}>.tv</span></div>
+    <Img src={staticFile('art/mark.svg')} style={{ width: size * 0.8, height: size * 0.8, opacity: icon }} />
+    <div aria-label={mark} style={{ font: `650 ${size}px/1 ${sans}`, color, letterSpacing: '-0.07em' }}>
+      {[...mark].map((letter, index) => <span key={index} aria-hidden="true"
+        style={{ color: index >= 8 ? accent : color, opacity: elapsed === undefined ? 1 : snap(elapsed, 0.15 + 0.04 * index, 0.18) }}>{letter}</span>)}
+    </div>
   </div>;
 }
 
@@ -45,15 +50,16 @@ export function StatusBadge({ children, live = false }) {
 
 export function VoteCounter({ votes, active = false, progress = 1 }) {
   return <div style={{ minWidth: 101, textAlign: 'center', padding: '13px 14px', borderRadius: 20,
-    background: active ? C.plum : '#eee3f1', color: active ? C.cream : C.plum, font: `700 27px/1 ${sans}`,
+    background: interpolateColors(Number(active), [0, 1], ['#eee3f1', C.plum]),
+    color: interpolateColors(Number(active), [0, 1], [C.plum, C.cream]), font: `700 27px/1 ${sans}`,
     transform: `scale(${mix(0.92, 1, progress)})` }}>↑ {votes}</div>;
 }
 
-export function QuestionCard({ text, type = 'text', votes, featured = false, width = 760, progress = 1 }) {
+export function QuestionCard({ text, type = 'text', votes, featured = false, width = 760, progress = 1, offsetX = 0 }) {
   return <div style={{ width, minHeight: 137, padding: '25px 31px', display: 'flex', alignItems: 'center', gap: 23,
-    background: featured ? '#ffe1b6' : C.cream, color: C.dark, borderRadius: 23,
-    border: `2px solid ${featured ? C.apricot : '#e1d0e6'}`, boxShadow: '0 18px 35px #21132924',
-    opacity: progress, transform: `translateY(${mix(21, 0, progress)}px)` }}>
+    background: interpolateColors(Number(featured), [0, 1], [C.cream, '#ffe1b6']), color: C.dark, borderRadius: 23,
+    border: `2px solid ${interpolateColors(Number(featured), [0, 1], ['#e1d0e6', C.apricot])}`, boxShadow: '0 18px 35px #21132924',
+    opacity: progress, transform: `translate(${offsetX}px, ${mix(21, 0, progress)}px)` }}>
     <div style={{ width: 70, height: 70, flex: '0 0 auto', display: 'grid', placeItems: 'center', borderRadius: 13,
       background: type === 'video' ? C.plum : '#e5d2ef', color: type === 'video' ? C.apricot : C.plum, font: `700 31px ${sans}` }}>
       {type === 'video' ? '▶' : 'Aa'}
@@ -146,10 +152,10 @@ export function OnAirSplit({ t, title = 'CALLER · ON AIR', callerWoman = false,
   </div>;
 }
 
-export function EndCard({ progress }) {
+export function EndCard({ progress, tagline = progress, elapsed }) {
   return <div style={{ display: 'grid', justifyItems: 'center', gap: 38, opacity: progress, transform: `translateY(${mix(12, 0, progress)}px)` }}>
-    <BrandLockup size={171} />
-    <div style={{ font: `italic 57px/1 ${serif}`, color: C.lilac }}>A show together.</div>
+    <BrandLockup size={171} elapsed={elapsed} />
+    <div style={{ textAlign: 'center', font: `italic 57px/1.04 ${serif}`, color: C.lilac, opacity: tagline }}>Now you can make the show <span style={{ color: C.apricot }}>together.</span></div>
   </div>;
 }
 

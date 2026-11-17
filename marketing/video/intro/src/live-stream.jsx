@@ -9,6 +9,7 @@ import { C, mono, sans } from './theme.js';
 
 const streamFrame = { x: 128, y: 342, w: 778, h: 450, r: 25 };
 export const audienceFlyoutFrame = { x: 973, y: 342, w: 819, h: 450, r: 24 };
+export const audienceLinkFrame = { x: 1014, y: 555, w: 737, h: 87, r: 14 };
 
 const artPoint = ([x, y]) => [x * 1200 / 1536, y * 800 / 1024];
 const artLayer = (...clip) => ({ clip: clip.map(artPoint) });
@@ -102,13 +103,13 @@ function ShareControl({ open }) {
   </div>;
 }
 
-export function SharedStream({ t, timing }) {
+export function SharedStream({ t, timing, hideFlyout = false, headingOpacity = 1 }) {
   const { action, scene } = timing;
   const shrink = snap(t, scene.stream, 0.46);
   const leaveTitle = snap(t, scene.stream, 0.23);
   const clean = snap(t, scene.stream + 0.09, 0.33);
   const show = snap(t, action.streamLink, 0.48);
-  const headings = { position: 'absolute', top: 57, width: 812 };
+  const headings = { opacity: headingOpacity, position: 'absolute', top: 57, width: 812 };
   return <>
     <SafeArea>
       <div style={{ ...headings, left: 0 }}>
@@ -144,21 +145,30 @@ export function SharedStream({ t, timing }) {
         <path d="M3 83h32q27 0 27-31V20q0-13 25-13" fill="none" stroke="#8a517a" strokeWidth="2.6"
           strokeLinecap="round" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - show} />
       </svg>
-      <PanelMatch progress={show} from={{ x: 884, y: 720, w: 18, h: 45, r: 14 }} to={audienceFlyoutFrame}>
-        <div style={{ width: audienceFlyoutFrame.w, height: audienceFlyoutFrame.h, border: '2px solid #bd9ac6', borderRadius: 24,
-          padding: '41px 39px', background: '#e9d9f3', color: C.dark }}>
-          <div style={{ font: `650 45px/1.08 ${sans}`, letterSpacing: '-0.035em' }}>Invite your audience</div>
-          <div style={{ font: `520 28px/1.35 ${sans}`, marginTop: 19 }}>Send them your AskStage question page.</div>
-          <Caption color={C.wine} style={{ fontSize: 18, marginTop: 32, marginBottom: 10, letterSpacing: 2 }}>Example link</Caption>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 17, padding: 15, borderRadius: 14, background: C.cream }}>
-            <div style={{ flex: 1, minWidth: 0, font: `27px/1.1 ${mono}`, padding: '0 9px' }}>askstage.tv/your-show</div>
-            <div style={{ color: C.cream, background: C.plum, borderRadius: 10, padding: '16px 19px', font: `650 23px ${sans}` }}>Copy link</div>
-          </div>
-          <div style={{ marginTop: 25, display: 'flex', alignItems: 'center', gap: 13, color: C.plum, font: `600 21px/1 ${sans}` }}>
-            <QuestionToken size={41} /> Audience questions
-          </div>
-        </div>
-      </PanelMatch>
+      {!hideFlyout && <PanelMatch progress={show} from={{ x: 884, y: 720, w: 18, h: 45, r: 14 }} to={audienceFlyoutFrame}>
+        <AudienceInvite />
+      </PanelMatch>}
     </>}
   </>;
+}
+
+export function AudienceLinkControl() {
+  return <div style={{ display: 'flex', alignItems: 'center', gap: 17, padding: 15, borderRadius: 14, background: C.cream, color: C.dark }}>
+    <div style={{ flex: 1, minWidth: 0, font: `27px/1.1 ${mono}`, padding: '0 9px' }}>askstage.tv/your-show</div>
+    <div style={{ color: C.cream, background: C.plum, borderRadius: 10, padding: '16px 19px', font: `650 23px ${sans}` }}>Copy link</div>
+  </div>;
+}
+
+export function AudienceInvite({ inPanel = false }) {
+  return <div style={{ width: audienceFlyoutFrame.w, height: audienceFlyoutFrame.h, padding: '41px 39px',
+    border: `2px solid ${inPanel ? 'transparent' : '#bd9ac6'}`, borderRadius: 24,
+    background: inPanel ? 'transparent' : '#e9d9f3', color: C.dark }}>
+    <div style={{ font: `650 45px/1.08 ${sans}`, letterSpacing: '-0.035em' }}>Invite your audience</div>
+    <div style={{ font: `520 28px/1.35 ${sans}`, marginTop: 19 }}>Send them your AskStage question page.</div>
+    <Caption color={C.wine} style={{ fontSize: 18, marginTop: 32, marginBottom: 10, letterSpacing: 2 }}>Example link</Caption>
+    {inPanel ? <div style={{ height: audienceLinkFrame.h }} /> : <AudienceLinkControl />}
+    <div style={{ marginTop: 25, display: 'flex', alignItems: 'center', gap: 13, color: C.plum, font: `600 21px/1 ${sans}` }}>
+      <QuestionToken size={41} /> Audience questions
+    </div>
+  </div>;
 }
