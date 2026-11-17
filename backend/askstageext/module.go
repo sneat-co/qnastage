@@ -20,6 +20,11 @@ import (
 // Option sets one of the host's ports.
 type Option func(*facade4askstage.Options)
 
+// WithStaffGrants binds the owning same-transaction Calendar staff command.
+func WithStaffGrants(p facade4askstage.StaffGrants) Option {
+	return func(o *facade4askstage.Options) { o.StaffGrants = p }
+}
+
 // WithParticipantRoles sets the Calendarius participant roles port (host and
 // moderator of a show). Without it only the Space's owner and admins pass the
 // staff steps.
