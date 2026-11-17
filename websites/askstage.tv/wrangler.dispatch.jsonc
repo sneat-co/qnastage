@@ -17,6 +17,6 @@
     "not_found_handling": "404-page"
   },
   "services": [
-    { "binding": "ASKSTAGE_APP", "service": "askstage-app-dispatch-preview" }
+    { "binding": "ASKSTAGE_APP", "service": "askstage-app" }
   ]
 }
