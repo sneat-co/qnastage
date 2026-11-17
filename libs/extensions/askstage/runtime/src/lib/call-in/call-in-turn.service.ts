@@ -404,8 +404,12 @@ export class CallInTurnService implements OnDestroy {
         if (this.current(session, operation)) {
           const code = errorCode(error);
           const status = (error as { status?: number })?.status;
+          const unavailable = status === 503 && code === 'unavailable';
           if (
-            (code && code !== 'try_again' && code !== 'too_fast') ||
+            (code &&
+              code !== 'try_again' &&
+              code !== 'too_fast' &&
+              !unavailable) ||
             (status !== undefined &&
               status >= 400 &&
               status < 500 &&

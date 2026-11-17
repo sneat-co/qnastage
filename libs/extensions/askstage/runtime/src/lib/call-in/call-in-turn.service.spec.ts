@@ -86,29 +86,36 @@ describe('private caller turn', () => {
     );
   });
 
-  it('requires explicit retry with the original Accept body and a fresh matched read', async () => {
-    const { service, read, send } = controller(answer(2));
-    const body = { ...identity, rev: 2 };
-    service.open(activeScope, 'caller', activeTurn.questionID);
-    await settle();
-    send.mockRejectedValueOnce({ status: 0 });
-    await service.accept(body, () => body);
-    await service.refresh();
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(
-      await service.accept(body, () => ({
-        ...body,
-        promptID: 'replaced-invite',
-      })),
-    ).toBe(false);
-    expect(send).toHaveBeenCalledTimes(1);
-    send.mockResolvedValueOnce(answer(3, activeTurn));
-    await service.accept(body, () => body);
-    expect(
-      read.mock.invocationCallOrder[read.mock.calls.length - 1],
-    ).toBeLessThan(send.mock.invocationCallOrder[1]);
-    expect(send.mock.calls[1][1]).toStrictEqual(send.mock.calls[0][1]);
-  });
+  it.each([
+    ['a lost response', { status: 0 }],
+    ['structured 503 unavailable', refusal(503, 'unavailable')],
+  ])(
+    'requires explicit retry with the original Accept body after %s',
+    async (_failure, error) => {
+      const { service, read, send } = controller(answer(2));
+      const body = { ...identity, rev: 2 };
+      service.open(activeScope, 'caller', activeTurn.questionID);
+      await settle();
+      send.mockRejectedValueOnce(error);
+      await service.accept(body, () => body);
+      await service.refresh();
+      expect(service.$acceptPending()).toBe(true);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(
+        await service.accept(body, () => ({
+          ...body,
+          promptID: 'replaced-invite',
+        })),
+      ).toBe(false);
+      expect(send).toHaveBeenCalledTimes(1);
+      send.mockResolvedValueOnce(answer(3, activeTurn));
+      await service.accept(body, () => body);
+      expect(
+        read.mock.invocationCallOrder[read.mock.calls.length - 1],
+      ).toBeLessThan(send.mock.invocationCallOrder[1]);
+      expect(send.mock.calls[1][1]).toStrictEqual(send.mock.calls[0][1]);
+    },
+  );
 
   it('does not turn prior-caller cleanup into a new acceptance or infer an eligible turn', async () => {
     const { service, send } = controller(answer(2));
@@ -185,6 +192,32 @@ describe('private caller turn', () => {
     expect(service.$notice()).toContain('could be confirmed');
     expect(await service.end({ ...identity, rev: 3 })).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains confirmed cleanup identity after a structured 503 and waits for explicit retry', async () => {
+    const { service, read, send } = controller(answer(2, activeTurn));
+    const cleanup = { ...identity, rev: 3 };
+    service.open(activeScope, 'host');
+    await settle();
+    send.mockResolvedValueOnce({ ...answer(3), rolesCleanupPending: true });
+    expect(await service.end({ ...identity, rev: 2 })).toBe(true);
+
+    read.mockResolvedValue(answer(3));
+    send.mockRejectedValueOnce(refusal(503, 'unavailable'));
+    expect(await service.end(cleanup)).toBe(false);
+    await service.refresh();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(service.$cleanupPending()).toBe(true);
+    expect(service.$endRequest()).toStrictEqual(cleanup);
+
+    send.mockResolvedValueOnce(answer(3));
+    expect(await service.end(cleanup)).toBe(true);
+    expect(send.mock.calls[2]).toEqual([
+      'stop',
+      cleanup,
+      expect.any(AbortSignal),
+    ]);
+    expect(service.$cleanupPending()).toBe(false);
   });
 
   it('does not retain a late Accept across a hidden tab or a new question scope', async () => {
