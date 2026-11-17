@@ -10,6 +10,7 @@ AskStage.tv turns a creator's live stream into a live Ask Me Anything (AMA) call
 - https://askstage.tv/guides/regular-ama-grow-channel-faster/ — why regular AMAs help a channel grow faster
 - https://askstage.tv/guides/live-ama-tips/ — 7 tips for a successful live AMA video session
 - https://askstage.tv/guides/bring-viewers-on-air-live-ama/ — how to bring viewers on air in a live AMA
+- https://askstage.tv/guides/host-ama-youtube-live/ — how to host an AMA on YouTube Live
 - https://askstage.tv/about/tech-stack/ — current website technology
 
 Translations: every page above also exists in Spanish, German, French, Brazilian Portuguese and Russian under a language prefix, same path after it (e.g. https://askstage.tv/de/pricing/). English is the original; the privacy and terms pages stay in English in every language.
