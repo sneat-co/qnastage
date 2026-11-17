@@ -67,6 +67,23 @@ async function contract(name) {
   ).body;
 }
 
+async function withinDeadline(operation, label) {
+  let timer;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(label + ' timed out')),
+          15_000,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function seedAuth(page) {
   const now = Math.floor(Date.now() / 1000);
   const encode = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
@@ -96,34 +113,40 @@ async function seedAuth(page) {
     apiKey: 'emulator-does-not-need-api-key',
     appName: '[DEFAULT]',
   };
-  await page.evaluate(
-    (user) =>
-      new Promise((resolve, reject) => {
-        const request = indexedDB.open('firebaseLocalStorageDb', 1);
-        request.onupgradeneeded = () => {
-          request.result.createObjectStore('firebaseLocalStorage', {
-            keyPath: 'fbase_key',
-          });
-        };
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const db = request.result;
-          const tx = db.transaction('firebaseLocalStorage', 'readwrite');
-          tx.objectStore('firebaseLocalStorage').put({
-            fbase_key: 'firebase:authUser:' + user.apiKey + ':' + user.appName,
-            value: user,
-          });
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
+  await withinDeadline(
+    page.evaluate(
+      (user) =>
+        new Promise((resolve, reject) => {
+          const request = indexedDB.open('firebaseLocalStorageDb', 1);
+          request.onupgradeneeded = () => {
+            request.result.createObjectStore('firebaseLocalStorage', {
+              keyPath: 'fbase_key',
+            });
           };
-          tx.onabort = () => {
-            db.close();
-            reject(tx.error);
+          request.onerror = () => reject(request.error);
+          request.onblocked = () =>
+            reject(new Error('fixture auth database is blocked'));
+          request.onsuccess = () => {
+            const db = request.result;
+            const tx = db.transaction('firebaseLocalStorage', 'readwrite');
+            tx.objectStore('firebaseLocalStorage').put({
+              fbase_key:
+                'firebase:authUser:' + user.apiKey + ':' + user.appName,
+              value: user,
+            });
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            tx.onabort = () => {
+              db.close();
+              reject(tx.error);
+            };
           };
-        };
-      }),
-    user,
+        }),
+      user,
+    ),
+    'seed synthetic authentication',
   );
 }
 
@@ -266,20 +289,36 @@ async function run() {
       if (message.type() === 'error' || message.type() === 'warning')
         browserWarnings.push(message.text());
     });
+    const observeBoard = (status) =>
+      page.waitForResponse(
+        (response) =>
+          response.url() === apiOrigin + boardPath &&
+          response.request().method() === 'GET' &&
+          response.status() === status,
+        { timeout: 12_000 },
+      );
+    const changeBoard = async (status) => {
+      const observed = observeBoard(status);
+      boardStatus = status;
+      await observed;
+    };
     await page.goto(origin + '/fixture-auth');
     await seedAuth(page);
-    await page.goto(origin + '/host/' + code);
+    await Promise.all([observeBoard(200), page.goto(origin + '/host/' + code)]);
 
     const open = page.getByText('Open video room', { exact: true });
     const room = page.locator('sneat-meeting-room');
     const join = room.getByRole('button', { name: 'Join', exact: true });
     const callState = () =>
-      page.evaluate(() =>
-        (window.fixtureCalls ?? []).map(({ joined, destroyed, track }) => ({
-          joined,
-          destroyed,
-          track: track.readyState,
-        })),
+      withinDeadline(
+        page.evaluate(() =>
+          (window.fixtureCalls ?? []).map(({ joined, destroyed, track }) => ({
+            joined,
+            destroyed,
+            track: track.readyState,
+          })),
+        ),
+        'read synthetic room state',
       );
     const active = { joined: true, destroyed: false, track: 'live' };
     const closed = { joined: true, destroyed: true, track: 'ended' };
@@ -301,7 +340,7 @@ async function run() {
     }
     assert.equal(entries.length, 1);
 
-    boardStatus = 503;
+    await changeBoard(503);
     await expect(
       page.getByText('Connection lost. Reconnecting…', { exact: true }),
     ).toBeVisible({ timeout: 12_000 });
@@ -309,7 +348,7 @@ async function run() {
     assert.deepEqual(await callState(), [active]);
     assert.equal(entries.length, 1);
 
-    boardStatus = 403;
+    await changeBoard(403);
     await expect(
       page.getByText("You are not on this show's team", { exact: true }),
     ).toBeVisible({ timeout: 12_000 });
@@ -317,14 +356,10 @@ async function run() {
     await expect.poll(callState).toEqual([closed]);
     assert.equal(entries.length, 1);
 
-    boardStatus = 200;
+    await changeBoard(200);
     await expect(open).toBeVisible({ timeout: 12_000 });
     // Observe a further successful poll before touching the recovered page.
-    await page.waitForResponse(
-      (response) =>
-        response.url() === apiOrigin + boardPath && response.status() === 200,
-      { timeout: 12_000 },
-    );
+    await observeBoard(200);
     await expect(room).toHaveCount(0);
     assert.deepEqual(await callState(), [closed]);
     assert.equal(entries.length, 1);
@@ -360,9 +395,17 @@ async function run() {
       ),
     );
   } finally {
-    if (browser) await browser.close();
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
+    try {
+      if (browser) await withinDeadline(browser.close(), 'close Chromium');
+    } finally {
+      if (server.listening) {
+        const closed = new Promise((resolve, reject) => {
+          server.close((error) => (error ? reject(error) : resolve()));
+        });
+        server.closeAllConnections();
+        await withinDeadline(closed, 'close loopback server');
+      }
+    }
   }
 }
 

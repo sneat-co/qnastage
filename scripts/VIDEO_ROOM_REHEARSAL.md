@@ -52,3 +52,29 @@ provider-command boundary before mounting.
 
 Production route mounting, organizer and outsider policy, paid publication,
 and live provider verification retain their separate approval gates.
+
+## Browser access loss and recovery
+
+From the AskStage repository root, install the frozen workspace dependencies
+and the workspace Playwright version's Chromium. Build and run the rehearsal
+from the same checkout.
+
+```sh
+wb run -- pnpm exec nx run askstage-app:build:production --stats-json
+wb run -- node scripts/test-room-access-loss.cjs
+```
+
+The script serves the production browser bundle on an ephemeral loopback
+port. It reads the host-board and public-board HTTP fixtures in
+`backend/api4askstage/testdata/contract` and intercepts Firebase Auth and
+AskStage API calls with synthetic responses. Build statistics identify the
+lazy Daily SDK chunk. The test serves a synthetic SDK in its place and runs
+the shipped room component and Daily adapter against a browser-generated
+track. Unmapped HTTP requests and all WebSocket connections are blocked.
+
+The browser checks that a 503 keeps the joined room and track active, a 403
+removes the room and ends the track, and restored access leaves the room
+closed across another poll. Opening the panel alone sends no admission
+request. The next explicit Join sends a fresh request and starts a new track.
+The script reports the browser and build hashes. Rapid same-turn
+authentication transitions are covered by the room component unit tests.
