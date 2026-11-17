@@ -1,0 +1,372 @@
+// From the repo root, build askstage-app:build:production --stats-json,
+// then run node scripts/test-room-access-loss.cjs with Chromium installed.
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const { readFile } = require('node:fs/promises');
+const { createServer } = require('node:http');
+const path = require('node:path');
+const { chromium, expect } = require('@playwright/test');
+
+const build = path.resolve('dist/apps/askstage-app');
+const browserRoot = path.join(build, 'browser');
+const contracts = path.resolve('backend/api4askstage/testdata/contract');
+const apiOrigin = 'https://sneat-api.dev.localhost:4300';
+const authOrigin = 'http://127.0.0.1:9099';
+const uid = 'fixture-host';
+const token = 'fixture-room-token';
+const roomURL = 'https://askstage-fixture.daily.co/local-browser-test';
+const mime = new Map([
+  ['.html', 'text/html'],
+  ['.js', 'text/javascript'],
+  ['.css', 'text/css'],
+  ['.json', 'application/json'],
+  ['.svg', 'image/svg+xml'],
+  ['.woff2', 'font/woff2'],
+]);
+
+// Serve the real Daily adapter with a local SDK test double. A browser-generated
+// track is live until the adapter destroys its call, with no physical devices.
+const dailyFixture = `
+  let instance;
+  export default {
+    supportedBrowser() { return { supported: true }; },
+    getCallInstance() { return instance; },
+    createCallObject() {
+      const canvas = document.createElement('canvas');
+      const track = canvas.captureStream().getVideoTracks()[0];
+      const calls = window.fixtureCalls ??= [];
+      const state = { track, joined: false, destroyed: false };
+      calls.push(state);
+      instance = {
+        on() {},
+        off() {},
+        async join(options) {
+          if (options.token !== ${JSON.stringify(token)} || options.url !== ${JSON.stringify(roomURL)}) {
+            throw new Error('fixture received the wrong room credential');
+          }
+          state.joined = true;
+        },
+        participants() { return {}; },
+        participantCounts() { return { present: 0 }; },
+        async enumerateDevices() { return { devices: [] }; },
+        async getInputDevices() { return {}; },
+        async destroy() {
+          track.stop();
+          state.destroyed = true;
+          instance = undefined;
+        },
+      };
+      return instance;
+    },
+  };
+`;
+
+async function contract(name) {
+  return JSON.parse(
+    await readFile(path.join(contracts, name + '.json'), 'utf8'),
+  ).body;
+}
+
+async function seedAuth(page) {
+  const now = Math.floor(Date.now() / 1000);
+  const encode = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
+  const accessToken = [
+    encode({ alg: 'none', typ: 'JWT' }),
+    encode({
+      sub: uid,
+      user_id: uid,
+      iat: now,
+      exp: now + 3600,
+      auth_time: now,
+      firebase: { sign_in_provider: 'password' },
+    }),
+    '',
+  ].join('.');
+  const user = {
+    uid,
+    email: 'fixture-host@example.invalid',
+    emailVerified: true,
+    isAnonymous: false,
+    providerData: [],
+    stsTokenManager: {
+      accessToken,
+      refreshToken: 'fixture-refresh',
+      expirationTime: (now + 3600) * 1000,
+    },
+    apiKey: 'emulator-does-not-need-api-key',
+    appName: '[DEFAULT]',
+  };
+  await page.evaluate(
+    (user) =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open('firebaseLocalStorageDb', 1);
+        request.onupgradeneeded = () => {
+          request.result.createObjectStore('firebaseLocalStorage', {
+            keyPath: 'fbase_key',
+          });
+        };
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction('firebaseLocalStorage', 'readwrite');
+          tx.objectStore('firebaseLocalStorage').put({
+            fbase_key: 'firebase:authUser:' + user.apiKey + ':' + user.appName,
+            value: user,
+          });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onabort = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+      }),
+    user,
+  );
+}
+
+async function run() {
+  const [host, denied, live, list, stats, index] = await Promise.all([
+    contract('host_board_host'),
+    contract('error_forbidden'),
+    contract('live_live'),
+    contract('list'),
+    readFile(path.join(build, 'browser-stats.json'), 'utf8'),
+    readFile(path.join(browserRoot, 'index.html')),
+  ]);
+  const code = host.header.code;
+  const boardPath = '/v0/askstage/host/' + code + '/board';
+  const admissionPath = '/v0/askstage/room_enter';
+  const outputs = Object.entries(JSON.parse(stats).outputs).filter(
+    ([, output]) =>
+      /\/@daily-co\/daily-js\/dist\/daily-esm\.js$/.test(
+        output.entryPoint ?? '',
+      ),
+  );
+  assert.equal(outputs.length, 1, 'expected exactly one lazy Daily SDK bundle');
+  const sdkFile = path.basename(outputs[0][0]);
+  const server = createServer(async (request, response) => {
+    try {
+      const pathname = decodeURIComponent(
+        new URL(request.url, 'http://127.0.0.1').pathname,
+      );
+      const file = path.extname(pathname)
+        ? path.resolve(browserRoot, '.' + pathname)
+        : path.join(browserRoot, 'index.html');
+      if (pathname === '/fixture-auth') {
+        response
+          .writeHead(200, { 'Content-Type': 'text/html' })
+          .end('<!doctype html>');
+      } else if (file.startsWith(browserRoot + path.sep)) {
+        const content =
+          path.basename(file) === sdkFile ? dailyFixture : await readFile(file);
+        response
+          .writeHead(200, {
+            'Content-Type':
+              mime.get(path.extname(file)) || 'application/octet-stream',
+          })
+          .end(content);
+      } else {
+        response.writeHead(404).end();
+      }
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+
+  let browser;
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    browser = await chromium.launch({
+      args: [
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
+      ],
+    });
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    await context.routeWebSocket('**/*', (socket) => socket.close());
+    let boardStatus = 200;
+    const entries = [];
+    const blocked = new Set();
+    await context.route('**/*', async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (url.origin === origin) return route.continue();
+      const headers = {
+        'access-control-allow-origin': origin,
+        'access-control-allow-methods': 'GET, POST, OPTIONS',
+        'access-control-allow-headers':
+          req.headers()['access-control-request-headers'] ||
+          'authorization,content-type',
+      };
+      if (
+        [authOrigin, apiOrigin].includes(url.origin) &&
+        req.method() === 'OPTIONS'
+      ) {
+        return route.fulfill({ status: 204, headers });
+      }
+      const reply = (status, json) => route.fulfill({ status, headers, json });
+      if (
+        url.origin === authOrigin &&
+        url.pathname.endsWith('/accounts:lookup')
+      ) {
+        return reply(200, {
+          users: [
+            {
+              localId: uid,
+              email: 'fixture-host@example.invalid',
+              emailVerified: true,
+              passwordHash: 'fixture',
+              providerUserInfo: [],
+            },
+          ],
+        });
+      }
+      if (url.origin === apiOrigin) {
+        if (url.pathname === boardPath) {
+          assert.match(req.headers().authorization ?? '', /^Bearer /);
+          if (boardStatus === 403) return reply(403, denied);
+          if (boardStatus === 503)
+            return reply(503, { error: { code: 'unavailable' } });
+          return reply(200, { ...host, state: 'live' });
+        }
+        if (url.pathname === admissionPath) {
+          assert.equal(req.method(), 'POST');
+          assert.match(req.headers().authorization ?? '', /^Bearer /);
+          const entry = req.postDataJSON();
+          assert.equal(entry.code, code);
+          assert.match(entry.requestID, /^[A-Za-z0-9_-]{16,64}$/);
+          entries.push(entry.requestID);
+          return reply(200, {
+            outcome: 'admitted',
+            roomURL,
+            token,
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          });
+        }
+        if (url.pathname.endsWith('/live')) return reply(200, live);
+        if (url.pathname.includes('/list/')) return reply(200, list);
+        if (url.pathname === '/v0/users/askstage/init_user_record')
+          return reply(200, {});
+      }
+      blocked.add(url.origin);
+      return route.abort();
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    const pageErrors = [];
+    const browserWarnings = [];
+    page.on('pageerror', (error) => pageErrors.push(String(error)));
+    page.on('console', (message) => {
+      if (message.type() === 'error' || message.type() === 'warning')
+        browserWarnings.push(message.text());
+    });
+    await page.goto(origin + '/fixture-auth');
+    await seedAuth(page);
+    await page.goto(origin + '/host/' + code);
+
+    const open = page.getByText('Open video room', { exact: true });
+    const room = page.locator('sneat-meeting-room');
+    const join = room.getByRole('button', { name: 'Join', exact: true });
+    const callState = () =>
+      page.evaluate(() =>
+        (window.fixtureCalls ?? []).map(({ joined, destroyed, track }) => ({
+          joined,
+          destroyed,
+          track: track.readyState,
+        })),
+      );
+    const active = { joined: true, destroyed: false, track: 'live' };
+    const closed = { joined: true, destroyed: true, track: 'ended' };
+
+    await open.click();
+    assert.equal(entries.length, 0);
+    await join.click();
+    try {
+      await expect.poll(callState).toEqual([active]);
+    } catch (error) {
+      console.error({
+        entries: entries.length,
+        roomText: await room.textContent(),
+        blocked: [...blocked],
+        pageErrors,
+        browserWarnings,
+      });
+      throw error;
+    }
+    assert.equal(entries.length, 1);
+
+    boardStatus = 503;
+    await expect(
+      page.getByText('Connection lost. Reconnecting…', { exact: true }),
+    ).toBeVisible({ timeout: 12_000 });
+    await expect(room).toBeVisible();
+    assert.deepEqual(await callState(), [active]);
+    assert.equal(entries.length, 1);
+
+    boardStatus = 403;
+    await expect(
+      page.getByText("You are not on this show's team", { exact: true }),
+    ).toBeVisible({ timeout: 12_000 });
+    await expect(room).toHaveCount(0);
+    await expect.poll(callState).toEqual([closed]);
+    assert.equal(entries.length, 1);
+
+    boardStatus = 200;
+    await expect(open).toBeVisible({ timeout: 12_000 });
+    // Observe a further successful poll before touching the recovered page.
+    await page.waitForResponse(
+      (response) =>
+        response.url() === apiOrigin + boardPath && response.status() === 200,
+      { timeout: 12_000 },
+    );
+    await expect(room).toHaveCount(0);
+    assert.deepEqual(await callState(), [closed]);
+    assert.equal(entries.length, 1);
+
+    await open.click();
+    await expect(join).toBeVisible();
+    assert.equal(entries.length, 1);
+    await join.click();
+    await expect.poll(callState).toEqual([closed, active]);
+    assert.equal(entries.length, 2);
+    assert.notEqual(entries[0], entries[1]);
+    assert.deepEqual(pageErrors, []);
+    const sha256 = (content) =>
+      createHash('sha256').update(content).digest('hex');
+    console.log(
+      JSON.stringify(
+        {
+          chromium: browser.version(),
+          indexSHA256: sha256(index),
+          statsSHA256: sha256(stats),
+          sdkFile,
+          blockedOrigins: [...blocked].sort(),
+          entries: entries.length,
+          checks: [
+            '503 retained active room and track',
+            '403 removed room and destroyed track',
+            'restored access did not reopen or readmit',
+            'explicit reopen and join readmitted',
+          ],
+        },
+        null,
+        2,
+      ),
+    );
+  } finally {
+    if (browser) await browser.close();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
