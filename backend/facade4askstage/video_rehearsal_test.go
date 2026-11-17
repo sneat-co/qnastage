@@ -171,7 +171,7 @@ func TestOfflineVideoRoomRehearsal(t *testing.T) {
 	spaceRoles.roles[hostUser.UserID] = []string{"member"}
 	v.f.spaceRoles = spaceRoles
 
-	roomRequest := RoomEnterByCodeRequest{Code: v.code, RequestID: "rehearsal-entry"}
+	roomRequest := RoomEnterByCodeRequest{Code: v.code, RequestID: "rehearsal-entry-1"}
 	pass, err := v.f.EnterRoomByCode(ctx, viewer1, roomRequest)
 	if err != nil || pass == nil || pass.Outcome != RoomRefused || pass.Reason != RoomRefusedNotFound || gate.admissions != 0 {
 		t.Fatalf("ineligible viewer entry = %v, %v; admission calls = %d", pass, err, gate.admissions)

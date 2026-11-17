@@ -44,7 +44,7 @@ func admittedRoomEntry(t *testing.T) (*httptest.ResponseRecorder, *fakeRoomGate)
 	exp := time.Date(2026, 11, 20, 19, 1, 0, 0, time.FixedZone("UTC+1", 3600))
 	e, g := roomAPI(t, facade4askstage.RoomPass{Outcome: facade4askstage.RoomAdmitted, Token: "eyJ.room.sig",
 		RoomURL: "https://fake.daily.test/grpt-x", ExpiresAt: exp})
-	return e.must(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+e.code+`","requestID":"rq-room-1"}`), g
+	return e.must(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+e.code+`","requestID":"rq-room-contract"}`), g
 }
 
 func TestRoomEnterAdmitted(t *testing.T) {
@@ -64,11 +64,11 @@ func TestRoomEnterAdmitted(t *testing.T) {
 
 func TestRoomEnterRefusedAndPending(t *testing.T) {
 	e, _ := roomAPI(t, facade4askstage.RoomPass{Outcome: facade4askstage.RoomRefused, Reason: "not_found"})
-	if got := e.must(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+e.code+`","requestID":"rq-room-1"}`).Body.String(); got != `{"outcome":"refused","reason":"not_found"}` {
+	if got := e.must(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+e.code+`","requestID":"rq-room-contract"}`).Body.String(); got != `{"outcome":"refused","reason":"not_found"}` {
 		t.Errorf("refused body = %q", got)
 	}
 	e2, _ := roomAPI(t, facade4askstage.RoomPass{Outcome: facade4askstage.RoomPending, RetryAfter: 1500 * time.Millisecond})
-	if got := e2.must(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+e2.code+`","requestID":"rq-room-1"}`).Body.String(); got != `{"outcome":"pending","retryAfter":2}` {
+	if got := e2.must(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+e2.code+`","requestID":"rq-room-contract"}`).Body.String(); got != `{"outcome":"pending","retryAfter":2}` {
 		t.Errorf("pending body = %q", got)
 	}
 }
@@ -90,7 +90,7 @@ func TestRoomEnterMalformedPass(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, g := roomAPI(t, tc.pass)
-			rec := e.do(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+e.code+`","requestID":"rq-room-1"}`)
+			rec := e.do(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+e.code+`","requestID":"rq-room-contract"}`)
 			if g.got != testShow {
 				t.Fatalf("room received show %v, want %v", g.got, testShow)
 			}
@@ -110,48 +110,66 @@ func TestRoomEnterMalformedPass(t *testing.T) {
 
 func TestRoomEnterErrors(t *testing.T) {
 	e, g := roomAPI(t, facade4askstage.RoomPass{Outcome: facade4askstage.RoomPending})
-	if rec := e.do(http.MethodPost, PathRoomEnter, "", `{"code":"`+e.code+`","requestID":"rq-room-1"}`); rec.Code != http.StatusUnauthorized {
+	if rec := e.do(http.MethodPost, PathRoomEnter, "", `{"code":"`+e.code+`","requestID":"rq-room-contract"}`); rec.Code != http.StatusUnauthorized {
 		t.Fatal(rec.Code)
 	}
-	if rec := e.do(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+e.code+`","requestID":"rq-room-1","spaceID":"s"}`); rec.Code != http.StatusBadRequest {
+	if rec := e.do(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+e.code+`","requestID":"rq-room-contract","spaceID":"s"}`); rec.Code != http.StatusBadRequest {
 		t.Fatal("an unknown field is refused", rec.Code)
 	}
-	if rec := e.do(http.MethodPost, PathRoomEnter, uidHost, `{"code":"ZZZZZZ","requestID":"rq-room-1"}`); rec.Code != http.StatusNotFound {
+	if rec := e.do(http.MethodPost, PathRoomEnter, uidHost, `{"code":"ZZZZZZ","requestID":"rq-room-contract"}`); rec.Code != http.StatusNotFound {
 		t.Fatal(rec.Code)
 	}
 	if g.got != (dal4askstage.ShowRef{}) {
 		t.Fatal("the room was asked for an invalid request")
 	}
 	plain := newEnv(t) // no room wired
-	if rec := plain.do(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+plain.code+`","requestID":"rq-room-1"}`); rec.Code != http.StatusServiceUnavailable || rec.Body.String() != roomUnavailableBody {
+	if rec := plain.do(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+plain.code+`","requestID":"rq-room-contract"}`); rec.Code != http.StatusServiceUnavailable || rec.Body.String() != roomUnavailableBody {
 		t.Errorf("response = %d %s, want 503 %s", rec.Code, rec.Body, roomUnavailableBody)
 	}
 }
 
 func TestRoomEnterRequestIDBounds(t *testing.T) {
 	e, g := roomAPI(t, facade4askstage.RoomPass{Outcome: facade4askstage.RoomPending})
-	const max = facade4askstage.MaxRequestIDBytes
+	const badRequestBody = `{"error":{"code":"bad_request","message":"The request is not valid."}}`
 	for _, tc := range []struct {
-		size   int
+		name   string
+		id     string
 		status int
 	}{
-		{0, http.StatusBadRequest},
-		{max + 1, http.StatusBadRequest},
-		{1, http.StatusOK},
-		{max, http.StatusOK},
+		{"empty", "", http.StatusBadRequest},
+		{"15 bytes", strings.Repeat("r", 15), http.StatusBadRequest},
+		{"65 bytes", strings.Repeat("r", 65), http.StatusBadRequest},
+		{"128 bytes", strings.Repeat("r", 128), http.StatusBadRequest},
+		{"unicode", strings.Repeat("r", 15) + "é", http.StatusBadRequest},
+		{"slash", strings.Repeat("r", 15) + "/", http.StatusBadRequest},
+		{"space", strings.Repeat("r", 15) + " ", http.StatusBadRequest},
+		{"UUID", "a2f5361b-693c-4e4c-8350-3391c4ce6c80", http.StatusOK},
+		{"16 bytes", "Abcdefghijk-12_3", http.StatusOK},
+		{"64 bytes", strings.Repeat("Aa0_-234", 8), http.StatusOK},
 	} {
-		id := strings.Repeat("r", tc.size)
-		g.requestID = ""
-		rec := e.do(http.MethodPost, PathRoomEnter, uidHost, fmt.Sprintf(`{"code":%q,"requestID":%q}`, e.code, id))
-		if rec.Code != tc.status {
-			t.Errorf("request ID of %d bytes: status = %d, want %d", tc.size, rec.Code, tc.status)
-		}
-		wantID := ""
-		if tc.status == http.StatusOK {
-			wantID = id
-		}
-		if g.requestID != wantID {
-			t.Errorf("request ID of %d bytes: room received %q, want %q", tc.size, g.requestID, wantID)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			g.requestID, g.got = "", dal4askstage.ShowRef{}
+			rec := e.do(http.MethodPost, PathRoomEnter, uidHost, fmt.Sprintf(`{"code":%q,"requestID":%q}`, e.code, tc.id))
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.status)
+			}
+			if tc.status == http.StatusOK {
+				if g.requestID != tc.id || g.got != testShow {
+					t.Fatalf("room received %q for %v, want %q for %v", g.requestID, g.got, tc.id, testShow)
+				}
+				return
+			}
+			if g.got != (dal4askstage.ShowRef{}) || g.requestID != "" {
+				t.Fatal("an invalid request ID reached the room")
+			}
+			if rec.Body.String() != badRequestBody || rec.Header().Get("Cache-Control") != "private, no-store" {
+				t.Fatalf("response = %q, Cache-Control = %q", rec.Body.String(), rec.Header().Get("Cache-Control"))
+			}
+		})
+	}
+	// With both fields invalid, the request-ID check still wins over show lookup.
+	rec := e.do(http.MethodPost, PathRoomEnter, uidHost, `{"code":"ZZZZZZ","requestID":"short"}`)
+	if rec.Code != http.StatusBadRequest || rec.Body.String() != badRequestBody {
+		t.Fatalf("invalid ID with unknown code: response = %d %s", rec.Code, rec.Body.String())
 	}
 }

@@ -397,7 +397,8 @@ func (a *API) endShow(w http.ResponseWriter, r *http.Request, f *facade4askstage
 }
 
 // RoomEnterBody is POST room_enter's body: the show's public code and the
-// client's request ID (the room's idempotency key). No Space or show ID.
+// client's request ID, the room's idempotency key (16–64 ASCII letters,
+// digits, underscores or hyphens). No Space or show ID.
 type RoomEnterBody struct {
 	Code      string `json:"code"`
 	RequestID string `json:"requestID"`

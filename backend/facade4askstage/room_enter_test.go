@@ -26,6 +26,8 @@ func (g *fakeGate) EnterRoom(_ context.Context, show dal4askstage.ShowRef, userI
 var admitted = RoomPass{Outcome: RoomAdmitted, Token: "eyJ.room.sig", RoomURL: "https://fake.daily.test/grpt-x",
 	ExpiresAt: time.Date(2026, 11, 20, 18, 1, 0, 0, time.UTC)}
 
+const roomRequestIDForTest = "rq-room-contract"
+
 func roomCodeEnv(t *testing.T, g RoomGate) (*env, *Facade, string) {
 	t.Helper()
 	e := newEnv(t)
@@ -91,11 +93,11 @@ func TestRoomTokenIsRedacted(t *testing.T) {
 func TestEnterRoomByCode(t *testing.T) {
 	g := &fakeGate{pass: admitted}
 	_, f, code := roomCodeEnv(t, g)
-	p, err := f.EnterRoomByCode(context.Background(), hostUser, RoomEnterByCodeRequest{Code: code, RequestID: "rq-1"})
+	p, err := f.EnterRoomByCode(context.Background(), hostUser, RoomEnterByCodeRequest{Code: code, RequestID: roomRequestIDForTest})
 	if err != nil || *p != admitted {
 		t.Fatal(p, err)
 	}
-	if len(g.got) != 1 || !strings.HasSuffix(g.got[0], "/"+hostUser.UserID+"/rq-1") || !strings.HasPrefix(g.got[0], "space1/") {
+	if len(g.got) != 1 || !strings.HasSuffix(g.got[0], "/"+hostUser.UserID+"/"+roomRequestIDForTest) || !strings.HasPrefix(g.got[0], "space1/") {
 		t.Fatal(g.got)
 	}
 }
@@ -104,15 +106,15 @@ func TestEnterRoomByCodeRefusals(t *testing.T) {
 	ctx := context.Background()
 	g := &fakeGate{pass: admitted}
 	_, f, code := roomCodeEnv(t, g)
-	if _, err := f.EnterRoomByCode(ctx, Caller{}, RoomEnterByCodeRequest{Code: code, RequestID: "rq-1"}); !errors.Is(err, ErrUnauthenticated) {
+	if _, err := f.EnterRoomByCode(ctx, Caller{}, RoomEnterByCodeRequest{Code: code, RequestID: roomRequestIDForTest}); !errors.Is(err, ErrUnauthenticated) {
 		t.Fatal(err)
 	}
-	for _, rid := range []string{"", strings.Repeat("r", MaxRequestIDBytes+1)} {
+	for _, rid := range []string{"", strings.Repeat("r", 15), strings.Repeat("r", 65)} {
 		if _, err := f.EnterRoomByCode(ctx, hostUser, RoomEnterByCodeRequest{Code: code, RequestID: rid}); !errors.Is(err, ErrBadRequest) {
 			t.Fatal(rid, err)
 		}
 	}
-	if _, err := f.EnterRoomByCode(ctx, hostUser, RoomEnterByCodeRequest{Code: "ZZZZZZ", RequestID: "rq-1"}); !errors.Is(err, ErrShowNotFound) {
+	if _, err := f.EnterRoomByCode(ctx, hostUser, RoomEnterByCodeRequest{Code: "ZZZZZZ", RequestID: roomRequestIDForTest}); !errors.Is(err, ErrShowNotFound) {
 		t.Fatal(err)
 	}
 	if len(g.got) != 0 {
@@ -120,16 +122,16 @@ func TestEnterRoomByCodeRefusals(t *testing.T) {
 	}
 	down := errors.New("room down")
 	g.err = down
-	if _, err := f.EnterRoomByCode(ctx, hostUser, RoomEnterByCodeRequest{Code: code, RequestID: "rq-1"}); !errors.Is(err, down) {
+	if _, err := f.EnterRoomByCode(ctx, hostUser, RoomEnterByCodeRequest{Code: code, RequestID: roomRequestIDForTest}); !errors.Is(err, down) {
 		t.Fatal(err)
 	}
 	g.err, g.pass = nil, RoomPass{Outcome: RoomAdmitted} // a malformed pass from the room: fail closed
-	if _, err := f.EnterRoomByCode(ctx, hostUser, RoomEnterByCodeRequest{Code: code, RequestID: "rq-1"}); !errors.Is(err, ErrRoomUnavailable) {
+	if _, err := f.EnterRoomByCode(ctx, hostUser, RoomEnterByCodeRequest{Code: code, RequestID: roomRequestIDForTest}); !errors.Is(err, ErrRoomUnavailable) {
 		t.Fatal(err)
 	}
 	e := newEnv(t)
 	noRoom := newFacade(e.db, Options{Now: e.clock.now})
-	if _, err := noRoom.EnterRoomByCode(ctx, hostUser, RoomEnterByCodeRequest{Code: code, RequestID: "rq-1"}); !errors.Is(err, ErrRoomUnavailable) {
+	if _, err := noRoom.EnterRoomByCode(ctx, hostUser, RoomEnterByCodeRequest{Code: code, RequestID: roomRequestIDForTest}); !errors.Is(err, ErrRoomUnavailable) {
 		t.Fatal(err)
 	}
 }

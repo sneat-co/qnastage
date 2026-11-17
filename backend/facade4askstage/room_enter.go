@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
@@ -87,9 +88,12 @@ type RoomGate interface {
 
 // RoomEnterByCodeRequest is a room entry by the show's public code.
 type RoomEnterByCodeRequest struct {
-	Code      string
+	Code string
+	// RequestID uses Meetingus's 16–64 ASCII URL-safe characters.
 	RequestID string
 }
+
+var roomEnterRequestIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 // EnterRoomByCode checks sign-in and the request ID, resolves the code (a
 // planning show is unknown) and asks the room. Who may enter is the room's
@@ -98,8 +102,8 @@ func (f *Facade) EnterRoomByCode(ctx context.Context, caller Caller, req RoomEnt
 	if err := signedIn(caller); err != nil {
 		return nil, err
 	}
-	if req.RequestID == "" || len(req.RequestID) > MaxRequestIDBytes {
-		return nil, fmt.Errorf("%w: requestID is 1 to %d bytes", ErrBadRequest, MaxRequestIDBytes)
+	if !roomEnterRequestIDPattern.MatchString(req.RequestID) {
+		return nil, fmt.Errorf("%w: requestID must contain 16 to 64 ASCII letters, digits, underscores or hyphens", ErrBadRequest)
 	}
 	if f.room == nil {
 		return nil, ErrRoomUnavailable
