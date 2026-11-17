@@ -304,6 +304,37 @@ describe('HostBoardService', () => {
     expect(source.finish).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the current question busy when a command on an earlier board finishes', async () => {
+    const release: Array<() => void> = [];
+    const finish = vi.fn(
+      () =>
+        new Promise<{ status: 'finished' }>((resolve) => {
+          release.push(() => resolve({ status: 'finished' }));
+        }),
+    );
+    const { svc, timers } = setup({ finish });
+    svc.open('k7f2xm', undefined, timers);
+    await flush();
+    const earlier = svc.command('finish', 'qa1');
+    expect(svc.$busy().has('qa1')).toBe(true);
+
+    svc.open('abcdef', undefined, timers);
+    expect(svc.$busy().has('qa1')).toBe(false);
+    await flush();
+    const current = svc.command('finish', 'qa1');
+    expect(finish).toHaveBeenCalledTimes(2);
+
+    release[0]();
+    expect(await earlier).toBe(false);
+    expect(svc.$busy().has('qa1')).toBe(true);
+    expect(await svc.command('finish', 'qa1')).toBe(false);
+    expect(finish).toHaveBeenCalledTimes(2);
+
+    release[1]();
+    expect(await current).toBe(true);
+    expect(svc.$busy().has('qa1')).toBe(false);
+  });
+
   it('does nothing before open', async () => {
     const { svc, source } = setup({});
     expect(await svc.command('approve', 'q1')).toBe(false);

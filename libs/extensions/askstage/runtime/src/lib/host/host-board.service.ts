@@ -73,6 +73,8 @@ export class HostBoardService implements OnDestroy {
   /** A read asked for while one was in flight (a re-read after `stale`): it follows at once. */
   private readAgain = false;
   private generation = 0;
+  private staffAuthorityGeneration = 0;
+  private readonly $staffAccessGeneration = signal(0);
   /** Called with the public fields of every staff answer (they are the stamp's, S5). */
   private onFields?: (s: StampAnswer) => void;
 
@@ -90,6 +92,14 @@ export class HostBoardService implements OnDestroy {
     const decided = this.$decided();
     return (this.$answer()?.queue ?? []).filter((q) => !decided.has(q.id));
   });
+
+  /** Invalidates confirmations on a definitive loss of staff access or role change. */
+  get authorityGeneration(): number {
+    return this.staffAuthorityGeneration;
+  }
+
+  /** Changes when a confirmed staff read is definitively revoked. */
+  readonly $accessGeneration = this.$staffAccessGeneration.asReadonly();
 
   open(
     code: string,
@@ -109,8 +119,15 @@ export class HostBoardService implements OnDestroy {
     if (this.timer !== undefined) this.timers.clearTimeout(this.timer);
     this.timer = undefined;
     this.code = undefined;
+    this.onFields = undefined;
     this.reading = false;
     this.readAgain = false;
+    this.$answer.set(undefined);
+    this.$problem.set(undefined);
+    this.$connected.set(true);
+    this.$busy.set(new Set());
+    this.$error.set(undefined);
+    this.$decided.set(new Set());
   }
 
   ngOnDestroy(): void {
@@ -134,6 +151,9 @@ export class HostBoardService implements OnDestroy {
     try {
       const a = await this.source.board(code);
       if (gen !== this.generation) return;
+      const role = this.$answer()?.role;
+      if (role !== undefined && role !== a.role)
+        this.staffAuthorityGeneration++;
       this.$answer.set(a);
       this.$problem.set(undefined);
       this.$connected.set(true);
@@ -168,6 +188,10 @@ export class HostBoardService implements OnDestroy {
               : 'unreachable';
       this.$connected.set(false);
       if (problem !== 'unreachable') {
+        if (this.$answer() !== undefined) {
+          this.staffAuthorityGeneration++;
+          this.$staffAccessGeneration.update((generation) => generation + 1);
+        }
         this.$answer.set(undefined);
         this.$problem.set(problem);
       } else if (!this.$answer() && !this.$problem()) {
@@ -219,8 +243,10 @@ export class HostBoardService implements OnDestroy {
       });
       return false;
     } finally {
-      this.setBusy(questionID, false);
-      if (gen === this.generation) void this.read();
+      if (gen === this.generation) {
+        this.setBusy(questionID, false);
+        void this.read();
+      }
     }
   }
 
@@ -256,8 +282,10 @@ export class HostBoardService implements OnDestroy {
       });
       return false;
     } finally {
-      this.setBusy('submissions', false);
-      if (gen === this.generation) void this.read();
+      if (gen === this.generation) {
+        this.setBusy('submissions', false);
+        void this.read();
+      }
     }
   }
 
@@ -292,8 +320,10 @@ export class HostBoardService implements OnDestroy {
       });
       return false;
     } finally {
-      this.setBusy('show', false);
-      if (gen === this.generation) void this.read();
+      if (gen === this.generation) {
+        this.setBusy('show', false);
+        void this.read();
+      }
     }
   }
 

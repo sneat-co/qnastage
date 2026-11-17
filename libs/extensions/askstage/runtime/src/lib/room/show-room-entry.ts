@@ -6,12 +6,13 @@ import type { SneatRoomAdmissionSource } from './room-admission-source';
 export function createShowRoomEntry(
   source: Pick<SneatRoomAdmissionSource, 'enter'>,
   code: string,
+  isCurrent?: () => boolean,
 ): (signal: AbortSignal) => Promise<IMeetingRoomEntry> {
   let retryAt = 0;
   return async (signal) => {
-    checkActive(signal);
+    checkActive(signal, isCurrent);
     if (retryAt > Date.now()) await wait(retryAt - Date.now(), signal);
-    checkActive(signal);
+    checkActive(signal, isCurrent);
     let pass;
     try {
       pass = await source.enter(
@@ -19,7 +20,7 @@ export function createShowRoomEntry(
         signal,
       );
     } catch (error) {
-      checkActive(signal);
+      checkActive(signal, isCurrent);
       const status = error instanceof HttpErrorResponse ? error.status : 0;
       throw new MeetingEntryError(
         status === 401 || status === 403 || status === 404
@@ -31,7 +32,7 @@ export function createShowRoomEntry(
         status !== 401 && status !== 403 && status !== 404,
       );
     }
-    checkActive(signal);
+    checkActive(signal, isCurrent);
     // This boundary consumes JSON, not trusted TypeScript values. Never echo
     // errors/refusal strings: a provider error can contain the credential.
     if (
@@ -90,8 +91,8 @@ export function createShowRoomEntry(
   };
 }
 
-function checkActive(signal: AbortSignal): void {
-  if (signal.aborted)
+function checkActive(signal: AbortSignal, isCurrent?: () => boolean): void {
+  if (signal.aborted || isCurrent?.() === false)
     throw new DOMException('Room entry cancelled', 'AbortError');
 }
 

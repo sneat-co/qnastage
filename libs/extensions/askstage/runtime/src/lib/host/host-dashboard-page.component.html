@@ -137,11 +137,11 @@
             >askstage.tv/{{ code() }}</a
           >
           <span class="grow"></span>
-          @if (!$over()) {
+          @if ($canOpenRoom() && $roomEntry(); as roomEntry) {
             <ion-button
               size="small"
               fill="outline"
-              (click)="$roomOpen.set(true)"
+              (click)="openRoom(roomEntry)"
             >
               Open video room
             </ion-button>
@@ -206,10 +206,10 @@
         }
       </div>
 
-      @if ($roomOpen()) {
+      @if ($roomOpen() && $canOpenRoom()) {
         <askstage-show-room-panel
           [requestEntry]="$roomEntry()"
-          (closed)="$roomOpen.set(false)"
+          (closed)="closeRoom()"
         />
       }
 
