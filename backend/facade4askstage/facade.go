@@ -125,6 +125,7 @@ type Happenings interface {
 
 // Options configures a Facade. Zero values take the production defaults.
 type Options struct {
+	StaffGrants     StaffGrants
 	RoomStaffAccess RoomStaffAccessReader
 	// CallInWording must identify approved copy; empty disables call-in writes.
 	CallInWording      string
@@ -174,6 +175,7 @@ type Options struct {
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
 type Facade struct {
+	staffGrants        StaffGrants
 	roomStaffAccess    RoomStaffAccessReader
 	callInWording      string
 	callInConsents     CallInConsents
@@ -217,7 +219,7 @@ func NewFacade(db dal.DB, o Options) *Facade {
 }
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
-	f := &Facade{roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+	f := &Facade{staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
 		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, streamer: o.Streamer, videoFailed: o.VideoFailed,

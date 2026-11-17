@@ -58,6 +58,7 @@ func (a *API) routes() *http.ServeMux {
 	get(PathMyQuestions, a.myQuestions)
 	get(PathMyCallIn, a.myCallIn)
 	get(PathCallInOffers, a.callInOffers)
+	post(PathGrantStaffRole, a.grantStaffRole)
 	post(PathOfferCallIn, a.offerCallIn)
 	post(PathPromptCallIn, a.promptCallIn)
 	post(PathExtendCallInPrompt, a.extendCallInPrompt)
