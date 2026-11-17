@@ -109,6 +109,16 @@ function fixture({ choice, hasFetch = true, storageFailures = [] } = {}) {
   };
 }
 
+function assertAnalyticsCookiesExpired(cookieWrites) {
+  const expiration = 'expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  assert.deepEqual([...cookieWrites].sort(), [
+    `_ga=; ${expiration}`,
+    `_ga=; ${expiration}; domain=askstage.test`,
+    `_ga_stream=; ${expiration}`,
+    `_ga_stream=; ${expiration}; domain=askstage.test`,
+  ].sort());
+}
+
 test('initializes the consent queue before loading the Google tag', () => {
   const defaultConsent = partial.indexOf("gtag('consent', 'default'");
   const tag = partial.indexOf('https://www.googletagmanager.com/');
@@ -183,9 +193,7 @@ test('applies the verified non-gated default and lets the visitor decline', asyn
   assert.equal(f.storage.get('ga-consent'), 'denied');
   assert.equal(f.showing(), false);
   assert.equal(f.consentSequence().at(-1), 'update:denied');
-  assert.ok(f.cookieWrites.some((value) => value.startsWith('_ga=')));
-  assert.ok(f.cookieWrites.some((value) => value.startsWith('_ga_stream=')));
-  assert.ok(f.cookieWrites.every((value) => !value.startsWith('other=')));
+  assertAnalyticsCookiesExpired(f.cookieWrites);
 });
 
 for (const choice of ['granted', 'denied']) {
@@ -240,7 +248,7 @@ test('applies the current-page decline when removing or writing the saved choice
   assert.deepEqual(f.consentSequence(), [
     'default:denied', 'update:granted', 'config', 'update:denied', 'update:denied',
   ]);
-  assert.ok(f.cookieWrites.some((value) => value.startsWith('_ga=')));
+  assertAnalyticsCookiesExpired(f.cookieWrites);
   assert.equal(f.storage.get('ga-consent'), 'granted');
 });
 
