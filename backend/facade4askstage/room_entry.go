@@ -28,7 +28,9 @@ import (
 // "organizer" under the draft Q2 mapping. D10 requires a moderator to be
 // a contributor.
 //
-// Legacy staff require an active member contact. A separate same-transaction
+// Configured RoomMemberAccess replaces legacy room reads with owning same-session
+// reciprocal membership and event roles. Legacy staff require an active member
+// contact when this optional port is absent. A separate same-transaction
 // authority may admit validated event-only outsider hosts and moderators.
 // Speaker entry needs
 // its own admission path, including the accepted turn and broadcast consent.
@@ -105,7 +107,7 @@ func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 	if err := validateShow(show); err != nil {
 		return RoomEntryDecision{}, err
 	}
-	if userID == "" || ((f.spaceRoles == nil || f.roles == nil || f.contacts == nil) && f.turnsReady() != nil && f.roomStaffAccess == nil) {
+	if userID == "" || ((f.spaceRoles == nil || f.roles == nil || f.contacts == nil) && f.turnsReady() != nil && f.roomStaffAccess == nil && f.roomMemberAccess == nil) {
 		return refuse(RoomRefusedNotFound), nil
 	}
 	s := new(dbo4askstage.ShowDbo)
@@ -121,24 +123,41 @@ func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 	default:
 		return refuse(RoomRefusedNotFound), nil
 	}
+	var kind, contactID string
+	verifiedMember := false
+	if f.roomMemberAccess != nil {
+		access, readErr := f.roomMemberAccess.ReadRoomMemberAccess(ctx, tx, show, userID)
+		if readErr != nil {
+			return RoomEntryDecision{}, readErr
+		}
+		if err := access.Validate(); err != nil {
+			return RoomEntryDecision{}, err
+		}
+		verifiedMember = access.Member
+		if verifiedMember {
+			kind = memberRoomKind(access)
+			contactID = access.ContactID
+			if kind == "" {
+				return f.speakerRoomEntry(ctx, tx, show, userID, s)
+			}
+		}
+	}
 	// A current dedicated speaker is resolved entirely through the supplied
 	// transaction. A caller-specific refusal/error must not gate legacy staff.
 	var speakerReadErr error
-	if f.turnsReady() == nil && f.callInReady() == nil {
+	if !verifiedMember && f.turnsReady() == nil && f.callInReady() == nil {
 		access, readErr := f.callInEntitlements.Read(ctx, tx, show, userID)
 		speakerReadErr = readErr
 		if readErr == nil && slices.Contains(access.Roles, ParticipantRoleSpeaker) && !access.CanHost && !slices.Contains(access.Roles, ParticipantRoleModerator) {
 			return f.speakerRoomEntry(ctx, tx, show, userID, s)
 		}
 	}
-	var kind string
-	if f.spaceRoles != nil && f.roles != nil && f.contacts != nil {
+	if f.roomMemberAccess == nil && f.spaceRoles != nil && f.roles != nil && f.contacts != nil {
 		kind, err = f.roomKind(ctx, show, userID)
 		if err != nil {
 			return RoomEntryDecision{}, err
 		}
 	}
-	var contactID string
 	if kind == "" && f.roomStaffAccess != nil {
 		access, readErr := f.roomStaffAccess.ReadRoomStaffAccess(ctx, tx, show, userID)
 		if readErr != nil {

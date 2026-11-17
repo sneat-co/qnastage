@@ -125,8 +125,9 @@ type Happenings interface {
 
 // Options configures a Facade. Zero values take the production defaults.
 type Options struct {
-	StaffGrants     StaffGrants
-	RoomStaffAccess RoomStaffAccessReader
+	StaffGrants      StaffGrants
+	RoomStaffAccess  RoomStaffAccessReader
+	RoomMemberAccess RoomMemberAccessReader
 	// CallInWording must identify approved copy; empty disables call-in writes.
 	CallInWording      string
 	CallInConsents     CallInConsents
@@ -146,8 +147,8 @@ type Options struct {
 	// steps answer ErrCalendarUnavailable, and edit and delete make no
 	// calendar call (no plan can have a date).
 	ShowEntries ShowEntryPort
-	// Contacts answers a user's member contact for room entry (room_entry.go).
-	// Without it nobody enters a show's room.
+	// Contacts supplies the legacy room member contact. RoomMemberAccess, when
+	// configured, replaces this room-only read along with legacy role reads.
 	Contacts SpaceContacts
 	// Room enters a person into a show's video room, in process
 	// (room_enter.go). Without it no one enters a room by code.
@@ -177,6 +178,7 @@ type Options struct {
 type Facade struct {
 	staffGrants        StaffGrants
 	roomStaffAccess    RoomStaffAccessReader
+	roomMemberAccess   RoomMemberAccessReader
 	callInWording      string
 	callInConsents     CallInConsents
 	callInPrompts      CallInPrompts
@@ -219,7 +221,7 @@ func NewFacade(db dal.DB, o Options) *Facade {
 }
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
-	f := &Facade{staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+	f := &Facade{roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
 		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, streamer: o.Streamer, videoFailed: o.VideoFailed,

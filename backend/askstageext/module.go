@@ -20,6 +20,12 @@ import (
 // Option sets one of the host's ports.
 type Option func(*facade4askstage.Options)
 
+// WithRoomMemberAccess opts room entry into owning same-session member reads.
+// It does not mount or construct a room runtime.
+func WithRoomMemberAccess(p facade4askstage.RoomMemberAccessReader) Option {
+	return func(o *facade4askstage.Options) { o.RoomMemberAccess = p }
+}
+
 // WithStaffGrants binds the owning same-transaction Calendar staff command.
 func WithStaffGrants(p facade4askstage.StaffGrants) Option {
 	return func(o *facade4askstage.Options) { o.StaffGrants = p }
