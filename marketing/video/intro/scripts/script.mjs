@@ -60,7 +60,7 @@ const doc = [
   ...variant('Narrator-only comparison', false),
   ...(hasAudience ? faceNotes() : []),
   '## Music', '',
-  'Original synthesized music at 116 BPM. Plucked notes follow the opening card and the stream reveal. Kick, bass and shaker enter on the stream beat. The gate closure uses a lower pluck. Rising notes follow card release and arrival, with a separate on-air accent. A sustained chord bed continues under the queue and host transitions. Ducking holds across short narration gaps and releases gradually under the wordmark.', '',
+  'Original synthesized music at 116 BPM. Plucked notes follow the opening card and the stream reveal. Kick, bass and shaker enter on the stream beat. The gate closure uses a lower pluck. Rising notes follow card release and arrival, with a separate on-air accent. A sustained chord bed continues under the queue and host transitions. Ducking holds across short narration gaps. Existing short-decay notes taper away under the wordmark, with a quiet final hold.', '',
 ].join('\n');
 
 writeFileSync(process.argv[2] ?? new URL('../script.md', import.meta.url), doc);

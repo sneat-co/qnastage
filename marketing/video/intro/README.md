@@ -142,8 +142,8 @@ before the card travels to the guest’s hand. In the private backstage,
   with `eleven_v4` at 1.0×. Scribe returned “What would you do differently?”
 - The original 116 BPM score in `scripts/score.mjs` uses synthesized
   plucks, kicks, claps, shaker, bass, and a sustained chord bed. The music
-  holds its attenuation across short speech gaps. The last chord carries
-  the closing narration and fades into the final hold. Narration and export tooling follows the CommittedMe intro in
+  holds its attenuation across short speech gaps. The existing short-decay notes taper under the closing narration. Music
+  gain never rises in the closing scene, and the final hold is quiet. Narration and export tooling follows the CommittedMe intro in
   `sneat-co/commitius` checkout
   `31011c25611c2b7a27ec05164bcb4ccca4e01f1e`, under
   `marketing/video/intro/`.

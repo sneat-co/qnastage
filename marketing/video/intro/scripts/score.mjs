@@ -11,7 +11,7 @@ const beat = 60 / bpm;
 for (const audience of hasAudience ? [false, true] : [false]) renderScore(audience);
 
 function renderScore(audience) {
-  const { duration, lines, scene, action } = timing(audience);
+  const { duration, lines, scene, action, end } = timing(audience);
   const frames = Math.round(rate * duration);
   const left = new Float32Array(frames);
   const right = new Float32Array(frames);
@@ -78,7 +78,7 @@ function renderScore(audience) {
   // on the same beat grid, so a visual cut never changes the score's floor.
   for (let bar = 0; bar * 8 * beat < scene.brand; bar += 1) {
     const start = 0.12 + bar * 8 * beat;
-    const length = Math.min(8 * beat + 0.36, scene.brand - start + 0.78);
+    const length = Math.min(8 * beat + 0.36, scene.brand - start);
     const chord = harmony[bar % harmony.length];
     for (const [i, pitch] of chord.notes.slice(0, 3).entries()) {
       const frequency = hz(pitch - 12);
@@ -90,14 +90,18 @@ function renderScore(audience) {
     }
   }
 
-  for (let step = 0; step * beat < scene.brand - 0.3; step += 1) {
+  const lastNote = end.brand - 1.45;
+  for (let step = 0; ; step += 1) {
     const start = 0.12 + step * beat;
+    if (start >= lastNote) break;
     const index = step % 4;
     const chord = harmony[Math.floor(step / 8) % harmony.length];
     const full = start >= scene.stream - 0.3;
-    bass(start, chord.bass + (index === 3 ? 12 : 0), full ? 0.12 : 0.065);
-    pluck(start + (index === 2 ? beat / 2 : 0), chord.notes[[0, 2, 1, 3][index]], full ? 0.095 : 0.081, index % 2 ? 0.6 : -0.56);
-    if (full) {
+    const closing = start >= scene.brand - 0.3;
+    bass(start, chord.bass + (index === 3 ? 12 : 0), closing ? 0.05 : full ? 0.12 : 0.065);
+    const pitch = chord.notes[[0, 2, 1, 3][index]] - (closing ? 12 : 0);
+    pluck(start + (index === 2 ? beat / 2 : 0), pitch, closing ? 0.031 : full ? 0.095 : 0.081, index % 2 ? 0.6 : -0.56);
+    if (full && !closing) {
       if (index === 0 || index === 2) drum(start, 'kick', 0.18);
       if (index === 1 || index === 3) drum(start, 'clap', 0.068);
       drum(start + beat / 2, 'shake', index % 2 ? 0.035 : 0.026);
@@ -107,17 +111,9 @@ function renderScore(audience) {
   for (const [time, pitches] of [
     [scene.ama, [76, 81]], [scene.stream, [72, 79]], [action.rank, [74, 81]],
     [scene.walk, [74, 81]], [action.control, [57, 69]], [action.approval, [72, 76]],
-    [action.release, [72, 76, 81]], [action.arrive, [81, 84]], [action.onAir, [76, 84]], [scene.brand, [69, 76, 81]],
+    [action.release, [72, 76, 81]], [action.arrive, [81, 84]], [action.onAir, [76, 84]],
   ]) {
     for (const [i, pitch] of pitches.entries()) pluck(time + i * 0.075, pitch, 0.12, -0.58 + i * 0.53);
-  }
-
-  const resolution = scene.brand - 0.13;
-  for (const [index, pitch] of [57, 64, 69].entries()) {
-    note(resolution, duration - resolution, (index - 1) * 0.4, (t) => {
-      const fadeIn = Math.min(1, t / 0.78);
-      return 0.027 * fadeIn * Math.sin(tau * hz(pitch) * t);
-    });
   }
 
   const speech = lines.map(({ at, end, speaker }) => [at - 0.08, end + 0.13, speaker === 'Caller' ? 0.29 : 0.45]);
@@ -130,12 +126,16 @@ function renderScore(audience) {
   }
   const delay = Math.floor(rate * 0.119);
   const pcm = Buffer.alloc(frames * 4);
+  const tailEnd = end.brand + 0.34;
   let duck = 1;
   for (let i = 0; i < frames; i += 1) {
     const t = i / rate;
     const voice = speech.find(([start, end]) => t >= start && t <= end);
-    duck += ((voice ? voice[2] : 1) - duck) * (voice ? 0.00040 : 0.00011);
-    const fade = Math.max(0, Math.min(1, t * 10, (duration - t) / 0.8));
+    const closing = t >= scene.brand;
+    const target = closing ? Math.min(duck, 0.45) : voice ? voice[2] : 1;
+    duck += (target - duck) * (voice || closing ? 0.00040 : 0.00011);
+    const tail = Math.max(0, Math.min(1, (tailEnd - t) / (tailEnd - scene.brand)));
+    const fade = Math.min(1, t * 10) * tail;
     const spreadLeft = i >= delay ? right[i - delay] * 0.16 : 0;
     const spreadRight = i >= delay ? left[i - delay] * 0.16 : 0;
     pcm.writeInt16LE(Math.round(Math.tanh((left[i] + spreadLeft) * duck * fade) * 32767), i * 4);
