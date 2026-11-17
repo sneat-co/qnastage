@@ -1,0 +1,82 @@
+name: Prepare verified app artifact (no deployment)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful main-push producer run ID
+        required: true
+        type: string
+      run_attempt:
+        description: Current successful producer attempt
+        required: true
+        type: string
+      artifact_id:
+        description: Exact production artifact ID
+        required: true
+        type: string
+      producer_job_id:
+        description: Successful frontend producer job ID
+        required: true
+        type: string
+      source_sha:
+        description: Exact main-push source commit
+        required: true
+        type: string
+      source_tree:
+        description: Exact source tree
+        required: true
+        type: string
+      expected_worker_sha256:
+        description: Reviewed Worker file SHA256
+        required: true
+        type: string
+      expected_config_sha256:
+        description: Reviewed runtime config SHA256
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  prepare:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'sneat-co/askstage' && github.event.repository.private == true &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'sneat-co/askstage/.github/workflows/app-artifact-prepare.yml@refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out trusted workflow tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Verify and prepare immutable bytes
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          INPUT_RUN_ID: ${{ inputs.run_id }}
+          INPUT_RUN_ATTEMPT: ${{ inputs.run_attempt }}
+          INPUT_ARTIFACT_ID: ${{ inputs.artifact_id }}
+          INPUT_PRODUCER_JOB_ID: ${{ inputs.producer_job_id }}
+          INPUT_SOURCE_SHA: ${{ inputs.source_sha }}
+          INPUT_SOURCE_TREE: ${{ inputs.source_tree }}
+          INPUT_EXPECTED_WORKER_SHA256: ${{ inputs.expected_worker_sha256 }}
+          INPUT_EXPECTED_CONFIG_SHA256: ${{ inputs.expected_config_sha256 }}
+          PREPARATION_OUTPUT: ${{ runner.temp }}/app-preparation/bundle
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -m 700 "${RUNNER_TEMP}/app-preparation"
+          python3 deploy/askstage-app/prepare_artifact.py
+      - name: Retain private preparation evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: askstage-app-preparation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/app-preparation/bundle
+          if-no-files-found: error
+          retention-days: 7
