@@ -2,6 +2,7 @@ const documentPaths = new Set([
   '/host',
   '/shows',
   '/shows/new',
+  '/checkout',
   '/my',
   '/signed-out',
   '/login',

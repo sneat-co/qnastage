@@ -89,6 +89,45 @@ test('forwards both home forms, preserves the upstream redirect, and negotiates 
   }
 });
 
+test('forwards checkout documents with their tier and plan on GET and HEAD', async () => {
+  const query = '?tier=fixture%2Dtier&plan=fixture+plan';
+  for (const path of ['/checkout', '/app/checkout', '/app/checkout/']) {
+    for (const method of ['GET', 'HEAD']) {
+      const headers = method === 'GET'
+        ? { Accept: 'text/html,application/xhtml+xml', 'Sec-Fetch-Mode': 'navigate' }
+        : { Accept: '*/*' };
+      const request = new Request(origin + path + query, { method, headers });
+      const env = bindings((forwarded) => {
+        assert.equal(forwarded.url, origin + '/app/checkout' + query);
+        assert.equal(forwarded.method, method);
+        assert.equal(forwarded.headers.get('Accept'), method === 'GET' ? headers.Accept : 'text/html');
+        assert.equal(forwarded.headers.get('Sec-Fetch-Mode'), request.headers.get('Sec-Fetch-Mode'));
+        return new Response(method === 'GET' ? html : null, {
+          headers: { 'Content-Type': 'text/html' },
+        });
+      }, () => assert.fail(`marketing received ${method} ${path}`));
+      const response = await dispatcher.fetch(request, env);
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), method === 'GET' ? html : '');
+      assert.equal(request.url, origin + path + query);
+    }
+  }
+});
+
+test('keeps an upstream checkout miss terminal', async () => {
+  const missing = new Response('not found', {
+    status: 404,
+    headers: { 'Content-Type': 'text/html' },
+  });
+  const request = new Request(origin + '/checkout', { headers: { Accept: 'text/html' } });
+  const env = bindings((forwarded) => {
+    assert.equal(forwarded.url, origin + '/app/checkout');
+    return missing;
+  }, () => assert.fail('a checkout document miss must not fall through to marketing'));
+  assert.equal(await dispatcher.fetch(request, env), missing);
+  assert.equal(missing.headers.get('Permissions-Policy'), null);
+});
+
 test('preserves a non-HTML Accept value and serves no media policy on non-document responses', async () => {
   for (const [status, type] of [[200, 'application/json'], [404, 'text/html'], [503, null]]) {
     const response = new Response('upstream', {
@@ -113,6 +152,7 @@ test('delegates app files and unknown app lookups to the manifest without changi
     ['/app/assets/spaced%20name.woff2', 200],
     ['/app/stale-chunk.js', 404],
     ['/app/unregistered-child', 404],
+    ['/app/checkout/extra', 404],
   ]) {
     const request = new Request(origin + path);
     const response = new Response(null, { status, headers: { 'X-App-Asset': 'fixture' } });
@@ -142,6 +182,8 @@ test('passes marketing, exclusions and unsupported methods to the original asset
     ['GET', '/k7f2xmm', 404],
     ['GET', '/spaces/a/settings/sso/extra', 404],
     ['GET', '/es/app/login', 404],
+    ['GET', '/checkout/', 404],
+    ['GET', '/checkout/extra', 404],
     ['GET', '/v0/askstage/room_enter', 404],
     ['GET', '/api/askstage/room_enter', 404],
     ['GET', '/__/auth/handler?flow=fixture', 404],
@@ -158,6 +200,7 @@ test('passes marketing, exclusions and unsupported methods to the original asset
     ['GET', '/app/%69ndex.html', 404],
     ['GET', '/app/nested/deep.html', 404],
     ['POST', '/k7f2xm/edit', 405],
+    ['POST', '/checkout', 405],
     ['OPTIONS', '/app/login', 405],
   ]) {
     const request = new Request(origin + path, { method });
