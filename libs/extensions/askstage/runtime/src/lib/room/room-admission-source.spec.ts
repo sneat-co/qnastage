@@ -12,7 +12,7 @@ import {
 
 const request = { code: 'rc8zf4', requestID: 'rq-room-1' };
 
-function setup(answer: RoomAdmissionResponse | HttpErrorResponse) {
+function setup(answer: unknown) {
   const post = vi.fn(() =>
     answer instanceof HttpErrorResponse ? throwError(() => answer) : of(answer),
   );
@@ -27,7 +27,13 @@ function setup(answer: RoomAdmissionResponse | HttpErrorResponse) {
 
 describe('SneatRoomAdmissionSource', () => {
   it('does not request a pass on injection and sends only the public code and request ID', async () => {
-    const { body } = JSON.parse(
+    const admitted = {
+      outcome: 'admitted',
+      token: 'eyJ.room.sig',
+      roomURL: 'https://fake.daily.test/grpt-x',
+      expiresAt: '2026-11-20T18:01:00Z',
+    } satisfies RoomAdmissionResponse;
+    const { body: goldenBody }: { body: unknown } = JSON.parse(
       readFileSync(
         join(
           process.cwd(),
@@ -35,13 +41,13 @@ describe('SneatRoomAdmissionSource', () => {
         ),
         'utf8',
       ),
-    ) as { body: RoomAdmissionResponse };
-    expect(body.outcome).toBe('admitted');
-    const { source, post } = setup(body);
+    );
+    expect(goldenBody).toStrictEqual(admitted);
+    const { source, post } = setup(goldenBody);
     expect(post).not.toHaveBeenCalled();
 
     const callerBody = { ...request, spaceID: 'internal-space', role: 'host' };
-    await expect(source.enter(callerBody)).resolves.toEqual(body);
+    await expect(source.enter(callerBody)).resolves.toStrictEqual(admitted);
     expect(post.mock.calls).toEqual([['askstage/room_enter', request]]);
   });
 
