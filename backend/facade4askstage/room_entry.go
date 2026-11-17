@@ -28,7 +28,9 @@ import (
 // "organizer" under the draft Q2 mapping. D10 requires a moderator to be
 // a contributor.
 //
-// This slice admits staff with an active member contact. Speaker entry needs
+// Legacy staff require an active member contact. A separate same-transaction
+// authority may admit validated event-only outsider hosts and moderators.
+// Speaker entry needs
 // its own admission path, including the accepted turn and broadcast consent.
 
 // Room kinds: the Calendarius show roles the room mirrors, plus organizer.
@@ -97,13 +99,13 @@ type SpaceContacts interface {
 func refuse(reason string) RoomEntryDecision { return RoomEntryDecision{Reason: reason} }
 
 // RoomEntry decides whether userID may enter the video show's room, reading
-// the show through tx (the room's transaction). Without the Space roles,
-// roles or contacts ports nobody enters. Errors always carry a zero decision.
+// the show through tx (the room's transaction). Missing authority fails closed.
+// Errors always carry a zero decision.
 func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, userID string) (RoomEntryDecision, error) {
 	if err := validateShow(show); err != nil {
 		return RoomEntryDecision{}, err
 	}
-	if userID == "" || ((f.spaceRoles == nil || f.roles == nil || f.contacts == nil) && f.turnsReady() != nil) {
+	if userID == "" || ((f.spaceRoles == nil || f.roles == nil || f.contacts == nil) && f.turnsReady() != nil && f.roomStaffAccess == nil) {
 		return refuse(RoomRefusedNotFound), nil
 	}
 	s := new(dbo4askstage.ShowDbo)
@@ -136,18 +138,36 @@ func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 			return RoomEntryDecision{}, err
 		}
 	}
+	var contactID string
+	if kind == "" && f.roomStaffAccess != nil {
+		access, readErr := f.roomStaffAccess.ReadRoomStaffAccess(ctx, tx, show, userID)
+		if readErr != nil {
+			return RoomEntryDecision{}, readErr
+		}
+		if access.Outsider && access.ContactID != "" {
+			switch {
+			case slices.Contains(access.Roles, ParticipantRoleHost):
+				kind = RoomKindHost
+			case slices.Contains(access.Roles, ParticipantRoleModerator):
+				kind = RoomKindModerator
+			}
+			contactID = access.ContactID
+		}
+	}
 	if kind == "" {
 		if speakerReadErr != nil {
 			return RoomEntryDecision{}, speakerReadErr
 		}
 		return f.speakerRoomEntry(ctx, tx, show, userID, s)
 	}
-	contactID, err := f.contacts.MemberContactID(ctx, show.SpaceID, userID)
-	if err != nil {
-		return RoomEntryDecision{}, err
-	}
 	if contactID == "" {
-		return refuse(RoomRefusedNotFound), nil
+		contactID, err = f.contacts.MemberContactID(ctx, show.SpaceID, userID)
+		if err != nil {
+			return RoomEntryDecision{}, err
+		}
+		if contactID == "" {
+			return refuse(RoomRefusedNotFound), nil
+		}
 	}
 	switch s.State {
 	case dbo4askstage.ShowStateCancelled:
