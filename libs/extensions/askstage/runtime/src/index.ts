@@ -1,4 +1,8 @@
 export { ASKSTAGE_APP_HOME } from './lib/app-home';
+export {
+  ASKSTAGE_CALL_IN_CONSENT,
+  type CallInConsent,
+} from './lib/call-in/call-in-source';
 export { provideAskstage } from './lib/provide-askstage';
 export {
   askstageRoutes,

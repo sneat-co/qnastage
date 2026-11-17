@@ -72,6 +72,9 @@ import {
   type VideoStartContext,
 } from './video-start-panel.component';
 import { ShowRoomPanelComponent } from '../room/show-room-panel.component';
+import { HostCallInOffersComponent } from '../call-in/host-call-in-offers.component';
+import { HostCallInTurnComponent } from '../call-in/host-call-in-turn.component';
+import { type CallInScope, readCallInConsent } from '../call-in/call-in-source';
 import { SneatRoomAdmissionSource } from '../room/room-admission-source';
 import { createShowRoomEntry } from '../room/show-room-entry';
 
@@ -109,6 +112,8 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
     IonSpinner,
     ShowRoomPanelComponent,
     VideoStartPanelComponent,
+    HostCallInOffersComponent,
+    HostCallInTurnComponent,
   ],
 })
 export class HostDashboardPageComponent implements OnDestroy {
@@ -192,6 +197,43 @@ export class HostDashboardPageComponent implements OnDestroy {
   );
 
   private readonly $videoVisible = signal(true);
+  private readonly callInEnabled = !!readCallInConsent();
+  private readonly $offerAuthority = computed(() => {
+    this.$answer();
+    return this.staff.authorityGeneration;
+  });
+  protected readonly $offerScopes = computed<readonly CallInScope[]>(() => {
+    const entry = this.$roomEntry();
+    const authority = this.$offerAuthority();
+    return [
+      {
+        code: this.code(),
+        current: () =>
+          this.callInEnabled &&
+          this.$videoVisible() &&
+          this.isCurrentStaff(entry) &&
+          this.$offerAuthority() === authority &&
+          this.$role() === 'host' &&
+          this.$state() === 'live',
+      },
+    ];
+  });
+  protected readonly $turnScopes = computed<readonly CallInScope[]>(() => {
+    const entry = this.$roomEntry();
+    const authority = this.$offerAuthority();
+    return [
+      {
+        code: this.code(),
+        current: () =>
+          this.callInEnabled &&
+          this.$videoVisible() &&
+          this.isCurrentStaff(entry) &&
+          this.$offerAuthority() === authority &&
+          this.$role() === 'host' &&
+          (this.$state() === 'live' || this.$over()),
+      },
+    ];
+  });
   protected readonly $canPrepareVideo = computed(
     () =>
       this.$videoVisible() &&

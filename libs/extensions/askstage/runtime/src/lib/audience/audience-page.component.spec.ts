@@ -5,6 +5,7 @@
 // "Your questions" included, once the page was given the hide's removedAt.
 
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, map, of } from 'rxjs';
@@ -18,6 +19,26 @@ import type {
   StampAnswer,
 } from '../board/board-answers';
 import { ASKSTAGE_SUPPORT_EMAIL } from '../report/report-link';
+import {
+  ASKSTAGE_CALL_IN_PROMPT_SOURCE,
+  type CallInPromptSource,
+} from '../call-in/call-in-prompt-source';
+import {
+  ASKSTAGE_CALL_IN_TURN_SOURCE,
+  type CallInTurnAnswer,
+  type CallInTurnSource,
+} from '../call-in/call-in-turn-source';
+import { SneatRoomAdmissionSource } from '../room/room-admission-source';
+import { ShowRoomPanelComponent } from '../room/show-room-panel.component';
+import { MEETING_MEDIA_ADAPTER_FACTORY } from '@sneat/ext-meeting';
+import { FakeMeetingMediaAdapter } from '@sneat/ext-meeting/testing';
+import {
+  ASKSTAGE_CALL_IN_CONSENT,
+  ASKSTAGE_CALL_IN_SOURCE,
+  type CallInSource,
+  type CallInStatus,
+  type OfferCallInBody,
+} from '../call-in/call-in-source';
 import { TabDraftStore } from '../preshow/preshow';
 import {
   ASKSTAGE_TAB_DRAFTS,
@@ -243,6 +264,554 @@ function refusal(
       : new HttpHeaders(),
   });
 }
+
+describe('private audience call-in Offer', () => {
+  const wording = 'synthetic-v1';
+  const copy = 'Synthetic consent used only by this test.';
+  const sample: CallInStatus = {
+    questionID: 'mine',
+    requestID: 'stored-offer',
+    state: 'requested',
+    eligible: true,
+  };
+
+  function callIn(approved = true) {
+    let saved: CallInStatus | null = null;
+    const own = vi.fn<CallInSource['own']>(async () => ({
+      callIn: saved,
+    }));
+    const offer = vi.fn(async (body: OfferCallInBody) => {
+      saved = { ...sample, requestID: body.requestID };
+      return saved;
+    });
+    const save = (status: CallInStatus) => {
+      saved = status;
+    };
+    const readPrompt = vi.fn<CallInPromptSource['read']>(async () => ({
+      serverTime: new Date().toISOString(),
+      stageRev: 0,
+      prompt: null,
+    }));
+    const extend = vi.fn<CallInPromptSource['send']>();
+    const readTurn = vi.fn<CallInTurnSource['read']>(async () => ({
+      serverTime: new Date().toISOString(),
+      stageRev: 0,
+      turn: null,
+    }));
+    const changeTurn = vi.fn<CallInTurnSource['send']>();
+    const enter = vi.fn<SneatRoomAdmissionSource['enter']>();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ASKSTAGE_CALL_IN_SOURCE, useValue: { own, offer } },
+        {
+          provide: ASKSTAGE_CALL_IN_PROMPT_SOURCE,
+          useValue: { read: readPrompt, send: extend },
+        },
+        {
+          provide: ASKSTAGE_CALL_IN_TURN_SOURCE,
+          useValue: { read: readTurn, send: changeTurn },
+        },
+        { provide: SneatRoomAdmissionSource, useValue: { enter } },
+        ...(approved
+          ? [
+              {
+                provide: ASKSTAGE_CALL_IN_CONSENT,
+                useValue: { wording, text: copy },
+              },
+            ]
+          : []),
+      ],
+    });
+    TestBed.overrideComponent(ShowRoomPanelComponent, {
+      set: {
+        providers: [
+          {
+            provide: MEETING_MEDIA_ADAPTER_FACTORY,
+            useValue: () => new FakeMeetingMediaAdapter(),
+          },
+        ],
+      },
+    });
+    server.mineStatus = 'approved';
+    return {
+      own,
+      offer,
+      save,
+      readPrompt,
+      extend,
+      readTurn,
+      changeTurn,
+      enter,
+    };
+  }
+
+  function click(root: HTMLElement, label: string) {
+    const button = [
+      ...root.querySelectorAll<HTMLElement>('ion-button,button'),
+    ].find((el) => el.textContent?.trim() === label);
+    expect(button, label).toBeDefined();
+    button?.click();
+  }
+
+  it('stays dormant without approved consent and sends no request', async () => {
+    const source = callIn(false);
+    const { render } = await mount();
+    expect(await render()).not.toMatch(/Offer to call in|Your call-in offer/);
+    expect(source.own).not.toHaveBeenCalled();
+    expect(source.offer).not.toHaveBeenCalled();
+    expect(source.readPrompt).not.toHaveBeenCalled();
+    expect(source.extend).not.toHaveBeenCalled();
+    expect(source.readTurn).not.toHaveBeenCalled();
+    expect(source.changeTurn).not.toHaveBeenCalled();
+    expect(source.enter).not.toHaveBeenCalled();
+  });
+
+  it('accepts a current invitation, enters through explicit Open and Join, and leaves the turn', async () => {
+    const source = callIn();
+    source.save({ ...sample, state: 'prompted', eligible: false });
+    const prompt = {
+      questionID: 'mine',
+      promptID: 'private-turn-invite',
+      expiresAt: new Date(Date.now() + 30000).toISOString(),
+      extended: false,
+      expired: false,
+    };
+    const serverTime = new Date().toISOString();
+    const accepted: CallInTurnAnswer = {
+      serverTime,
+      stageRev: 5,
+      turn: {
+        questionID: 'mine',
+        promptID: prompt.promptID,
+        endsAt: new Date(Date.now() + 120000).toISOString(),
+        expired: false,
+      },
+    };
+    source.readPrompt.mockResolvedValueOnce({
+      serverTime,
+      stageRev: 4,
+      prompt,
+    });
+    source.readTurn.mockResolvedValueOnce({
+      serverTime,
+      stageRev: 4,
+      turn: null,
+    });
+    source.changeTurn.mockResolvedValueOnce(accepted);
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    expect(root.textContent).toContain('Accept invitation');
+    expect(source.changeTurn).not.toHaveBeenCalled();
+    click(root, 'Accept invitation');
+    expect(await page.render()).toContain('Your call-in turn is active.');
+    expect(source.changeTurn).toHaveBeenCalledExactlyOnceWith(
+      'accept',
+      { code: 'k7f2xm', questionID: 'mine', promptID: prompt.promptID, rev: 4 },
+      expect.any(AbortSignal),
+    );
+    expect(source.enter).not.toHaveBeenCalled();
+    expect(root.querySelector('askstage-show-room-panel')).toBeNull();
+    source.readTurn.mockResolvedValueOnce(accepted);
+    click(root, 'Open video room');
+    await page.render(50);
+    const panel = page.fixture.debugElement.query(
+      By.directive(ShowRoomPanelComponent),
+    );
+    expect(panel).not.toBeNull();
+    expect(source.enter).not.toHaveBeenCalled();
+    source.enter.mockResolvedValueOnce({
+      outcome: 'admitted',
+      token: 'private-fixture-pass',
+      roomURL: 'https://example.invalid/room',
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+    });
+    click(root, 'Join');
+    await page.render(50);
+    expect(source.enter).toHaveBeenCalledExactlyOnceWith(
+      { code: 'k7f2xm', requestID: expect.any(String) },
+      expect.any(AbortSignal),
+    );
+    expect(root.textContent).not.toContain('private-fixture-pass');
+    const staleEntry = panel.componentInstance.requestEntry();
+    source.changeTurn.mockResolvedValueOnce({
+      serverTime,
+      stageRev: 6,
+      turn: null,
+    });
+    click(root, 'Leave call-in turn');
+    expect(await page.render()).toContain('The call-in turn ended.');
+    expect(source.changeTurn).toHaveBeenLastCalledWith(
+      'leave',
+      { code: 'k7f2xm', questionID: 'mine', promptID: prompt.promptID, rev: 5 },
+      expect.any(AbortSignal),
+    );
+    expect(root.querySelector('askstage-show-room-panel')).toBeNull();
+    await expect(
+      staleEntry(new AbortController().signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(source.enter).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Open and Join separate and rechecks own authority before mounting the room', async () => {
+    const source = callIn();
+    source.save({ ...sample, state: 'accepted', eligible: false });
+    source.readTurn.mockResolvedValueOnce({
+      serverTime: new Date().toISOString(),
+      stageRev: 5,
+      turn: {
+        questionID: 'mine',
+        promptID: 'restored',
+        endsAt: new Date(Date.now() + 60000).toISOString(),
+        expired: false,
+      },
+    });
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    expect(root.textContent).toContain('Open video room');
+    source.readTurn.mockRejectedValueOnce(refusal(403, 'forbidden'));
+    click(root, 'Open video room');
+    expect(await page.render()).toContain(
+      'Call-in access is no longer available to you.',
+    );
+    expect(root.querySelector('askstage-show-room-panel')).toBeNull();
+    expect(root.textContent).not.toContain('Leave call-in turn');
+    expect(source.enter).not.toHaveBeenCalled();
+    expect(source.changeTurn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [403, 'forbidden', 'Call-in access is no longer available to you.'],
+    [409, 'invalid_state', 'This is not possible right now.'],
+  ] as const)(
+    'retires a still-positive invitation after own-turn HTTP %s',
+    async (status, code, message) => {
+      const source = callIn();
+      source.save({ ...sample, state: 'prompted', eligible: false });
+      const serverTime = new Date().toISOString();
+      const prompt = {
+        questionID: 'mine',
+        promptID: 'synthetic-still-positive',
+        expiresAt: new Date(Date.now() + 30000).toISOString(),
+        extended: false,
+        expired: false,
+      };
+      source.readPrompt.mockResolvedValue({ serverTime, stageRev: 7, prompt });
+      source.readTurn.mockResolvedValue({
+        serverTime,
+        stageRev: 7,
+        turn: null,
+      });
+      const page = await mount();
+      const root: HTMLElement = page.fixture.nativeElement;
+      const cachedExtension = [
+        ...root.querySelectorAll<HTMLElement>('ion-button'),
+      ].find((button) => button.textContent?.trim() === 'I need a moment');
+      expect(cachedExtension).toBeDefined();
+      expect(root.textContent).toContain('Accept invitation');
+
+      source.readTurn.mockRejectedValueOnce(refusal(status, code));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(source.readPrompt).toHaveBeenCalledTimes(2);
+      expect(source.readTurn).toHaveBeenCalledTimes(2);
+      cachedExtension?.click();
+      const rendered = await page.render();
+      expect(rendered).toContain(message);
+      expect(rendered).not.toMatch(
+        /Your call-in invitation|The host has invited you|Accept invitation|I need a moment/,
+      );
+      expect(source.extend).not.toHaveBeenCalled();
+      expect(source.changeTurn).not.toHaveBeenCalled();
+    },
+  );
+
+  it('shows a private invitation in an open live view and allows only one explicit extension', async () => {
+    const source = callIn();
+    source.save({ ...sample, state: 'prompted', eligible: false });
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    const invitation = () => root.querySelector('askstage-caller-prompt');
+    expect(invitation()?.textContent?.trim()).toBe('');
+    const serverTime = new Date().toISOString();
+    const prompt = {
+      questionID: 'mine',
+      promptID: 'synthetic-invite',
+      expiresAt: new Date(Date.now() + 30000).toISOString(),
+      extended: false,
+      expired: false,
+    };
+    source.readPrompt.mockResolvedValueOnce({
+      serverTime,
+      stageRev: 7,
+      prompt,
+    });
+    await page.render(5000);
+    expect(invitation()?.textContent).toContain(
+      'The host has invited you to call in',
+    );
+    expect(invitation()?.textContent).toContain(
+      'You already gave broadcast consent when you offered to call in.',
+    );
+    expect(invitation()?.textContent).not.toContain(prompt.promptID);
+    expect(root.querySelector('main')?.textContent).not.toContain(
+      'Your call-in invitation',
+    );
+    expect(source.extend).not.toHaveBeenCalled();
+    source.extend.mockResolvedValueOnce({
+      serverTime,
+      stageRev: 8,
+      prompt: {
+        ...prompt,
+        expiresAt: new Date(Date.now() + 55000).toISOString(),
+        extended: true,
+      },
+    });
+    click(root, 'I need a moment');
+    expect(await page.render()).toContain(
+      'Extra time added. The host can see the extension.',
+    );
+    expect(source.extend).toHaveBeenCalledExactlyOnceWith(
+      'caller',
+      { code: 'k7f2xm', questionID: 'mine', promptID: prompt.promptID, rev: 7 },
+      expect.any(AbortSignal),
+    );
+    expect(invitation()?.textContent).not.toMatch(
+      /I need a moment|Retry extra time|Join/,
+    );
+    page.fixture.componentInstance.ionViewWillLeave();
+    expect(await page.render()).not.toContain('Your call-in invitation');
+  });
+
+  it('requires the signed-in, approved own question and one deliberate consent, then restores the private status on reload', async () => {
+    const source = callIn();
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    const opener = () =>
+      root.querySelector<HTMLButtonElement>('button.call-in-toggle');
+    const trigger = opener();
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+    click(root, 'Offer to call in');
+    expect(await page.render()).toContain(copy);
+    expect(opener()).toBe(trigger);
+    expect(trigger?.getAttribute('aria-expanded')).toBe('true');
+    expect(source.offer).not.toHaveBeenCalled();
+    click(root, 'Cancel');
+    expect(await page.render()).not.toContain(copy);
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+    click(root, 'Offer to call in');
+    await page.render();
+    click(root, 'Agree and offer');
+    expect(await page.render()).toContain('Waiting for the host.');
+    expect(source.offer).toHaveBeenCalledExactlyOnceWith(
+      {
+        code: 'k7f2xm',
+        questionID: 'mine',
+        requestID: expect.any(String),
+        wording,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(root.querySelector('main')?.textContent).not.toMatch(
+      /Waiting for the host|Synthetic consent/,
+    );
+    page.fixture.destroy();
+    const reloaded = await mount();
+    expect(await reloaded.render()).toContain('Waiting for the host.');
+    expect(source.offer).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not offer while signed out, for a waiting question, or after a previous offer became ineligible', async () => {
+    const source = callIn();
+    user.next(undefined);
+    const page = await mount();
+    expect(await page.render()).not.toContain('Offer to call in');
+    expect(source.own).not.toHaveBeenCalled();
+    server.mineStatus = 'pending';
+    user.next('u1');
+    expect(await page.render(20)).not.toContain('Offer to call in');
+    source.save({ ...sample, eligible: false });
+    page.fixture.destroy();
+    const reloaded = await mount();
+    const text = await reloaded.render();
+    expect(text).toContain('Your call-in offer is no longer waiting.');
+    expect(text).not.toMatch(/Waiting for the host|Offer to call in/);
+  });
+
+  it.each([
+    [503, 'unavailable'],
+    [401, 'unauthenticated'],
+  ] as const)(
+    'does not replay or claim success after HTTP %s',
+    async (status, code) => {
+      const source = callIn();
+      source.offer.mockRejectedValueOnce(refusal(status, code));
+      const page = await mount();
+      const root: HTMLElement = page.fixture.nativeElement;
+      click(root, 'Offer to call in');
+      await page.render();
+      click(root, 'Agree and offer');
+      const text = await page.render(3000);
+      expect(text).not.toMatch(/Waiting for the host|Retry offer/);
+      expect(text).toMatch(
+        status === 401 ? /Sign in to do this/ : /not available right now/,
+      );
+      expect(source.offer).toHaveBeenCalledTimes(1);
+      expect(source.own).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('reconciles a lost response through the private read without replaying it', async () => {
+    const source = callIn();
+    source.offer.mockImplementationOnce(async (body) => {
+      source.save({ ...sample, requestID: body.requestID });
+      throw new HttpErrorResponse({ status: 0 });
+    });
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    click(root, 'Offer to call in');
+    await page.render();
+    click(root, 'Agree and offer');
+    expect(await page.render()).toContain('Waiting for the host.');
+    expect(source.offer).toHaveBeenCalledTimes(1);
+    expect(source.own).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['questionID', 'requestID'] as const)(
+    'shows an existing offer without confirming a lost request with a different %s',
+    async (different) => {
+      const source = callIn();
+      source.offer.mockImplementationOnce(async (body) => {
+        const existing = {
+          ...sample,
+          questionID: body.questionID,
+          requestID: body.requestID,
+        };
+        existing[different] = 'different-' + different;
+        source.save(existing);
+        throw new HttpErrorResponse({ status: 0 });
+      });
+      const page = await mount();
+      const root: HTMLElement = page.fixture.nativeElement;
+      click(root, 'Offer to call in');
+      await page.render();
+      click(root, 'Agree and offer');
+      const text = await page.render();
+      expect(text).toContain('Showing an existing offer.');
+      expect(text).toContain('We could not confirm the request you just sent.');
+      expect(text).toContain('Waiting for the host.');
+      expect(text).not.toContain('Retry offer');
+      expect(source.offer).toHaveBeenCalledTimes(1);
+      expect(source.own).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('retires the visible offer on withdrawal and ignores an in-flight active read', async () => {
+    const source = callIn();
+    source.save(sample);
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    expect(await page.render()).toContain('Waiting for the host.');
+    let resolve!: (answer: { callIn: CallInStatus }) => void;
+    source.own.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    click(root, 'Check status');
+    await page.render();
+    click(root, 'Withdraw');
+    await page.render();
+    click(root, 'Yes, withdraw');
+    const withdrawn = await page.render();
+    expect(server.withdrawals).toHaveLength(1);
+    expect(withdrawn).not.toContain('Waiting for the host.');
+    expect(withdrawn).toContain('Your call-in offer is no longer waiting.');
+    expect(source.own).toHaveBeenCalledTimes(2);
+
+    resolve({ callIn: sample });
+    const reconciled = await page.render();
+    expect(source.own).toHaveBeenCalledTimes(3);
+    expect(reconciled).not.toMatch(
+      /Waiting for the host|Offer to call in|Retry offer/,
+    );
+    expect(reconciled).toContain('Your call-in offer is no longer waiting.');
+    expect(source.offer).not.toHaveBeenCalled();
+  });
+
+  it('lets the visitor explicitly retry after throttling and keeps the original request ID', async () => {
+    const source = callIn();
+    source.offer.mockRejectedValueOnce(refusal(429, 'too_fast'));
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    click(root, 'Offer to call in');
+    await page.render();
+    click(root, 'Agree and offer');
+    const refused = await page.render(3000);
+    expect(refused).toContain('Wait a moment');
+    expect(refused).not.toContain('Waiting for the host.');
+    expect(source.offer).toHaveBeenCalledTimes(1);
+    click(root, 'Retry offer');
+    expect(await page.render()).toContain('Waiting for the host.');
+    expect(source.own).toHaveBeenCalledTimes(2);
+    expect(source.offer.mock.calls[1][0]).toEqual(
+      source.offer.mock.calls[0][0],
+    );
+  });
+
+  it('clears consent and drops private responses on identity change and cached leave', async () => {
+    const source = callIn();
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    click(root, 'Offer to call in');
+    expect(await page.render()).toContain(copy);
+    user.next('u2');
+    user.next('u1');
+    click(root, 'Agree and offer');
+    expect(await page.render()).not.toContain(copy);
+    expect(source.offer).not.toHaveBeenCalled();
+
+    let resolve!: (answer: { callIn: CallInStatus | null }) => void;
+    source.own.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    user.next('u3');
+    await page.render();
+    const calls = source.own.mock.calls;
+    const current = calls[calls.length - 1][1];
+    page.fixture.componentInstance.ionViewWillLeave();
+    expect(current.aborted).toBe(true);
+    resolve({ callIn: sample });
+    expect(await page.render()).not.toMatch(
+      /Waiting for the host|Offer to call in/,
+    );
+  });
+
+  it('rekeys the private read for a different show with the same viewer', async () => {
+    const source = callIn();
+    let resolve!: (answer: { callIn: CallInStatus | null }) => void;
+    source.own.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const page = await mount();
+    const initial = source.own.mock.calls[0][1];
+    server.liveExtra = { header: { code: 'bcdf23', title: 'Another show' } };
+    page.fixture.componentRef.setInput('code', 'bcdf23');
+    await page.render(20);
+    expect(initial.aborted).toBe(true);
+    expect(source.own).toHaveBeenLastCalledWith(
+      'bcdf23',
+      expect.any(AbortSignal),
+    );
+    resolve({ callIn: sample });
+    const text = await page.render();
+    expect(text).not.toContain('Waiting for the host.');
+    expect(text).toContain('Offer to call in');
+  });
+});
 
 /** Answers the newest list request with the server's current list. */
 function answerList() {

@@ -222,6 +222,17 @@
         />
       }
 
+      @for (scope of $offerScopes(); track scope) {
+        @if (scope.current()) {
+          <askstage-host-call-in-offers [scope]="scope" />
+        }
+      }
+      @for (scope of $turnScopes(); track scope) {
+        @if (scope.current()) {
+          <askstage-host-call-in-turn [scope]="scope" />
+        }
+      }
+
       @if (!staff.$connected()) {
         <ion-item color="warning" lines="none" class="notice">
           <ion-icon name="cloud-offline-outline" slot="start" />

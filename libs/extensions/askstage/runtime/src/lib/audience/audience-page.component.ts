@@ -14,6 +14,7 @@
 import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   afterNextRender,
+  ChangeDetectorRef,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -29,6 +30,7 @@ import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { Meta, Title } from '@angular/platform-browser';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { distinctUntilChanged, merge, scan } from 'rxjs';
 import { IonAvatar } from '@ionic/angular/ion-avatar';
 import { IonBadge } from '@ionic/angular/ion-badge';
 import { IonButton } from '@ionic/angular/ion-button';
@@ -44,6 +46,14 @@ import { IonItemDivider } from '@ionic/angular/ion-item-divider';
 import { IonLabel } from '@ionic/angular/ion-label';
 import { IonList } from '@ionic/angular/ion-list';
 import { IonNote } from '@ionic/angular/ion-note';
+import {
+  AudienceCallInService,
+  type AudienceCallInScope,
+} from '../call-in/audience-call-in.service';
+import {
+  CallerPromptComponent,
+  type CallerPromptScope,
+} from '../call-in/caller-prompt.component';
 import { IonSkeletonText } from '@ionic/angular/ion-skeleton-text';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { IonText } from '@ionic/angular/ion-text';
@@ -115,7 +125,7 @@ const COUNTS_STALE_MS = 30_000;
   selector: 'askstage-audience-page',
   templateUrl: './audience-page.component.html',
   styleUrl: './audience-page.component.scss',
-  providers: [AudienceBoardService],
+  providers: [AudienceBoardService, AudienceCallInService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     NgTemplateOutlet,
@@ -142,6 +152,7 @@ const COUNTS_STALE_MS = 30_000;
     IonSpinner,
     AskstageWordmarkComponent,
     AskstageSiteFooterComponent,
+    CallerPromptComponent,
   ],
 })
 export class AudiencePageComponent implements OnDestroy {
@@ -164,6 +175,8 @@ export class AudiencePageComponent implements OnDestroy {
   private readonly meta = inject(Meta);
   private readonly document = inject(DOCUMENT);
   private readonly supportEmail = inject(ASKSTAGE_SUPPORT_EMAIL);
+  protected readonly callIn = inject(AudienceCallInService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   protected readonly maxText = QUESTION_TEXT_MAX_CHARS;
   protected readonly maxName = DISPLAY_NAME_MAX_CHARS;
@@ -176,6 +189,56 @@ export class AudiencePageComponent implements OnDestroy {
   });
   private readonly $userID = toSignal(this.viewer.userID);
   private readonly displayName = toSignal(this.viewer.displayName);
+  private readonly $viewerGeneration = toSignal(
+    merge(
+      this.viewer.signedIn.pipe(distinctUntilChanged()),
+      this.viewer.userID.pipe(distinctUntilChanged()),
+    ).pipe(scan((generation) => generation + 1, 0)),
+    { initialValue: 0 },
+  );
+  private readonly $privateScope = computed(() => {
+    this.$viewerGeneration();
+    return { code: this.code(), user: this.$userID() };
+  });
+  private readonly $mineScope = signal<
+    ReturnType<typeof this.$privateScope> | undefined
+  >(undefined);
+  private readonly $callInVisible = signal(true);
+  protected readonly $callInScope = computed<AudienceCallInScope>(() => {
+    const scope = this.$privateScope();
+    return {
+      code: scope.code,
+      withdrawn: (questionID) => this.$withdrawnHere().has(questionID),
+      current: () =>
+        scope === this.$privateScope() &&
+        !!scope.user &&
+        this.$signedIn() &&
+        this.$callInVisible() &&
+        this.$state() === 'live' &&
+        this.$live()?.header.code === scope.code,
+    };
+  });
+  private readonly $promptQuestionID = computed(
+    () => this.callIn.$status()?.questionID,
+  );
+  protected readonly $promptScopes = computed<readonly CallerPromptScope[]>(
+    () => {
+      const scope = this.$callInScope();
+      const questionID = this.$promptQuestionID();
+      if (!questionID) return [];
+      return [
+        {
+          code: scope.code,
+          questionID,
+          current: () =>
+            scope.current() &&
+            this.$callInScope() === scope &&
+            this.$promptQuestionID() === questionID &&
+            !scope.withdrawn(questionID),
+        },
+      ];
+    },
+  );
 
   protected readonly $text = signal('');
   protected readonly $name = signal('');
@@ -363,7 +426,13 @@ export class AudiencePageComponent implements OnDestroy {
         // Private state belongs to one show: nothing carries to the next (review B1 / m7).
         this.resetPrivate(true);
         this.board.open(code);
+        if (this.$userID()) this.askMine(0);
       });
+    });
+    effect(() => {
+      const scope = this.$callInScope();
+      const active = this.callIn.consent && scope.current();
+      untracked(() => this.callIn.open(active ? scope : undefined));
     });
     effect(() => {
       const user = this.$userID();
@@ -409,6 +478,7 @@ export class AudiencePageComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.callIn.close();
     this.destroyed = true;
     clearInterval(this.ticker);
     clearInterval(this.secondTicker);
@@ -470,6 +540,7 @@ export class AudiencePageComponent implements OnDestroy {
     this.mineTimer = undefined;
     this.mineAgain = false;
     this.$mineHeld.set(undefined);
+    this.$mineScope.set(undefined);
     this.$withdrawnHere.set(new Set());
     this.$confirmWithdraw.set(undefined);
     this.$withdrawError.set(undefined);
@@ -574,16 +645,17 @@ export class AudiencePageComponent implements OnDestroy {
       this.mineAgain = true;
       return;
     }
-    const code = this.code();
-    const user = this.$userID();
+    const scope = this.$privateScope();
+    const { code } = scope;
     const askedAtRemoved = this.$view()?.removed ?? 0;
     this.mineAsking = true;
     try {
       const answer = await this.source.myQuestions(code);
       // A late answer for another show or viewer is dropped.
-      if (this.destroyed || code !== this.code() || user !== this.$userID())
-        return;
-      this.$mineHeld.set({ answer, askedAtRemoved });
+      if (!this.destroyed && scope === this.$privateScope()) {
+        this.$mineHeld.set({ answer, askedAtRemoved });
+        this.$mineScope.set(scope);
+      }
     } catch {
       // Keeps the previous answer; the next board change or the 30 s read tries again.
     } finally {
@@ -602,6 +674,47 @@ export class AudiencePageComponent implements OnDestroy {
     const field = ask?.querySelector('ion-textarea') as
       (HTMLElement & { setFocus?: () => Promise<void> }) | null | undefined;
     void field?.setFocus?.();
+  }
+
+  ionViewWillEnter(): void {
+    this.$callInVisible.set(true);
+  }
+
+  ionViewWillLeave(): void {
+    this.$callInVisible.set(false);
+    this.callIn.close();
+    // Ionic can detach this view before the leave event.
+    this.changeDetector.detectChanges();
+  }
+
+  protected canOffer(questionID: string): boolean {
+    return (
+      this.approvedForOffer(questionID) && this.callIn.canOffer(questionID)
+    );
+  }
+
+  protected toggleOffer(questionID: string): void {
+    if (!this.canOffer(questionID)) return;
+    if (this.callIn.$confirming() === questionID) this.callIn.cancel();
+    else this.callIn.ask(questionID);
+  }
+
+  private approvedForOffer(questionID: string): boolean {
+    const held = this.$mineHeld();
+    return (
+      this.$mineScope() === this.$privateScope() &&
+      held !== undefined &&
+      held.askedAtRemoved >= (this.$view()?.removed ?? 0) &&
+      this.$mine().some(
+        (q) => q.id === questionID && q.status === 'approved' && q.withdrawable,
+      )
+    );
+  }
+
+  protected submitOffer(questionID: string): void {
+    void this.callIn.submit(questionID, () =>
+      this.approvedForOffer(questionID),
+    );
   }
 
   protected signIn(): void {
@@ -771,8 +884,9 @@ export class AudiencePageComponent implements OnDestroy {
     if (this.$withdrawing() || !q.withdrawable) return;
     this.$withdrawing.set(q.id);
     this.$withdrawError.set(undefined);
-    const code = this.code();
-    const user = this.$userID();
+    const scope = this.$privateScope();
+    const { code } = scope;
+    const current = () => !this.destroyed && scope === this.$privateScope();
     try {
       let status: MyQuestionStatus = q.status;
       for (let attempt = 0; ; attempt++) {
@@ -791,17 +905,18 @@ export class AudiencePageComponent implements OnDestroy {
             throw err;
           await new Promise((r) => setTimeout(r, tryAgainDelayMs(err)));
           // The viewer or show changed during the wait: no repeat for them (round 2, B1).
-          if (!this.sameViewer(code, user)) return;
+          if (!current()) return;
         }
       }
-      if (code !== this.code() || user !== this.$userID()) return;
+      if (!current()) return;
       this.$withdrawnHere.update((s) => new Set([...s, q.id]));
+      this.callIn.confirmedWithdrawal(q.id);
       this.$mineHeld.update((h) => afterWithdraw(h, q.id, status));
       this.$confirmWithdraw.set(undefined);
       this.askMine(0);
     } catch (err) {
       // The viewer changed meanwhile: not shown to the next one (round 3, item 1).
-      if (this.sameViewer(code, user))
+      if (current())
         this.$withdrawError.set(
           errorText(
             err,
