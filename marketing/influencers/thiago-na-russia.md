@@ -8,9 +8,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 7363
+  count: 7364
   source: https://x.com/vemamimlinguaru
-  as_of: '2026-11-16'
+  as_of: '2026-11-17'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/vemamimlinguaru/status/2121938411585933344
@@ -25,7 +25,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Splits time between Brazil and Russia, so the live slot's time zone varies; YouTube subscriber count not yet read
 first_seen: '2026-11-16'
-last_checked: '2026-11-16'
+last_checked: '2026-11-17'
 ---
 
 # Thiago de Melo (Vem a mim língua russa)
@@ -46,3 +46,5 @@ Russian teacher and travel YouTuber for Brazilians who runs live Q&A broadcasts;
 
 ## Flags
 Splits time between Brazil and Russia, so the live slot's time zone varies; YouTube subscriber count not yet read
+
+_Refreshed 2026-11-17 (run 4): X followers re-read: 7,364 (was 7,363)._

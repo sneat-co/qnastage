@@ -8,9 +8,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 2722
+  count: 2724
   source: https://x.com/NYJAfterburners
-  as_of: '2026-11-16'
+  as_of: '2026-11-17'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/NYJAfterburners/status/2122140361690616245
@@ -25,7 +25,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Location not stated in profile (time zone inferred from team/show timing); YouTube subscriber count not yet read
 first_seen: '2026-11-16'
-last_checked: '2026-11-16'
+last_checked: '2026-11-17'
 ---
 
 # Jets Afterburners Podcast
@@ -46,3 +46,5 @@ Weekly post-game fan call-in show on YouTube after every Jets game: emotional ca
 
 ## Flags
 Location not stated in profile (time zone inferred from team/show timing); YouTube subscriber count not yet read
+
+_Refreshed 2026-11-17 (run 4): X followers re-read: 2,724 (was 2,722)._

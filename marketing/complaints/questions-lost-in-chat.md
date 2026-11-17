@@ -2,7 +2,7 @@
 id: questions-lost-in-chat
 theme: Questions lost in fast-moving chat
 severity: 4
-frequency: 9
+frequency: 11
 platforms:
 - Reddit
 - X
@@ -10,7 +10,7 @@ platforms:
 - X / StreamYard + YouTube
 - X / TikTok LIVE
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-17'
 posts:
 - url: https://x.com/Juangcruz20/status/2108703826123640872
   author: '@Juangcruz20'
@@ -66,13 +66,25 @@ posts:
   platform: Reddit
   severity: 2
   gist: '"How do you manage questions coming in during your livestream... How do you prioritize which ones to answer?"'
+- url: https://www.reddit.com/r/Twitch/comments/1we4cwv/does_anyone_else_feel_like_real_questions_get/
+  author: u/OpenAstronaut4756 (OP), u/juliexfett (reply)
+  date: '2026-09-12'
+  platform: Reddit
+  severity: 3
+  gist: '"if someone actually asks a genuine question in there, it just scrolls past and the streamer never sees it." Viewer reply: "my question or comment usually gets buried... I''ll leave it 5 or so minutes before reposting. 3rd time I just give up."'
+- url: https://www.reddit.com/r/Twitch/comments/1kgusxz/twitch_chat_goes_too_fast_how_do_you_all_keep_up/
+  author: OP n/a; u/kissmyAlexibuns, u/FerretBomb (replies)
+  date: '2025-05-07'
+  platform: Reddit
+  severity: 3
+  gist: '"Twitch chat goes too fast — how do you all keep up with questions while streaming?" Replies: "if I miss a comment or question just repeat it in a bit"; one uses a Chatty highlights window "as a question-catcher".'
 ---
 
 # Questions lost in fast-moving chat
 
 Viewers' questions scroll away before the host sees them; hosts apologise for missing them; studio tools do not show every incoming comment.
 
-**Posts found:** 9 · **Theme severity:** 4/5
+**Posts found:** 11 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -85,3 +97,5 @@ Viewers' questions scroll away before the host sees them; hosts apologise for mi
 | 2026-03-16 | X / StreamYard + YouTube | @20gdawg | 3 | Comments from one viewer not showing in another's YouTube chat; only visible if the host displayed them from StreamYard. | [post](https://x.com/20gdawg/status/2033604319929360551) |
 | ~2026-03 ("8mo ago") | Reddit | r/Twitch_DE poster (username not shown in fetch) | 4 | Stream admin building QuestBoard: good questions get lost in chat, mods collect them elsewhere, streamer jumps between chat, notes and overlay. | [post](https://www.reddit.com/r/Twitch_DE/comments/1rulj8i/ich_baue_gerade_ein_tool_damit_chatfragen_im/) |
 | ~2022 ("4y ago") | Reddit | r/streaming poster (username not shown in fetch) | 2 | "How do you manage questions coming in during your livestream... How do you prioritize which ones to answer?" | [post](https://www.reddit.com/r/streaming/comments/vy7ukl/how_do_you_manage_questions/) |
+| 2026-09-12 | Reddit | u/OpenAstronaut4756 (OP), u/juliexfett (reply) | 3 | "if someone actually asks a genuine question in there, it just scrolls past and the streamer never sees it." Viewer reply: "my question or comment usually gets buried... I'll leave it 5 or so minutes before reposting. 3rd time I just give up." | [post](https://www.reddit.com/r/Twitch/comments/1we4cwv/does_anyone_else_feel_like_real_questions_get/) |
+| 2025-05-07 | Reddit | OP n/a; u/kissmyAlexibuns, u/FerretBomb (replies) | 3 | "Twitch chat goes too fast — how do you all keep up with questions while streaming?" Replies: "if I miss a comment or question just repeat it in a bit"; one uses a Chatty highlights window "as a question-catcher". | [post](https://www.reddit.com/r/Twitch/comments/1kgusxz/twitch_chat_goes_too_fast_how_do_you_all_keep_up/) |

@@ -8,9 +8,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 4146
+  count: 4148
   source: https://x.com/ScottieMcClue
-  as_of: '2026-11-16'
+  as_of: '2026-11-17'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/ScottieMcClue/status/2121841546811101685
@@ -25,7 +25,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: 'Provocative talk-show persona: check content fit before outreach; YouTube size not yet read'
 first_seen: '2026-11-16'
-last_checked: '2026-11-16'
+last_checked: '2026-11-17'
 ---
 
 # Scottie McClue
@@ -46,3 +46,5 @@ Veteran broadcaster running a weekly phone-in talk show online from Glasgow: the
 
 ## Flags
 Provocative talk-show persona: check content fit before outreach; YouTube size not yet read
+
+_Refreshed 2026-11-17 (run 4): X followers re-read: 4,148 (was 4,146)._

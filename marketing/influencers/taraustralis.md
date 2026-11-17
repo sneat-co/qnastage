@@ -8,9 +8,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 17231
+  count: 17233
   source: https://x.com/Taraustralis
-  as_of: '2026-11-16'
+  as_of: '2026-11-17'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/Taraustralis/status/2122078034551595046
@@ -25,7 +25,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: AMA planned as a recorded video, not a live stream (yet); YouTube channel size not yet read
 first_seen: '2026-11-16'
-last_checked: '2026-11-16'
+last_checked: '2026-11-17'
 ---
 
 # Taraustralis
@@ -46,3 +46,5 @@ Sydney TV producer/editor collecting audience questions for a YouTube AMA on the
 
 ## Flags
 AMA planned as a recorded video, not a live stream (yet); YouTube channel size not yet read
+
+_Refreshed 2026-11-17 (run 4): X followers re-read: 17,233 (was 17,231)._

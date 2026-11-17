@@ -2,7 +2,7 @@
 id: trolls-screening-moderation
 theme: Trolls, caller screening and moderation load
 severity: 4
-frequency: 6
+frequency: 8
 platforms:
 - Reddit
 - X / StreamYard
@@ -10,7 +10,7 @@ platforms:
 - X / Twitch
 - X / YouTube
 first_seen: '2026-11-15'
-last_checked: '2026-11-16'
+last_checked: '2026-11-17'
 posts:
 - url: https://x.com/NYJets_Media/status/2114747882360152380
   author: '@NYJets_Media (host)'
@@ -48,13 +48,25 @@ posts:
   platform: Reddit
   severity: 4
   gist: Asked about taking live viewer calls, streamers said "Hard no. You'll get trolls saying stuff that will get you banned"; "There's no dump button ... The streamer is responsible for ALL content"; callers "yell a bunch of slurs to get the streamer banned". One commenter said a paid "payphone"/voicemail tool kept trolls away.
+- url: https://www.reddit.com/r/streaming/comments/zoi8vw/afraid_to_do_a_live_callin_show/
+  author: u/halfwayokay
+  date: '2022-12-17'
+  platform: Reddit
+  severity: 4
+  gist: '"I want to do a live call-in show, but I am afraid of trolls calling in and slinging hate speech" ... "how is there not a dump button plug-in for OBS??"'
+- url: https://www.reddit.com/r/Twitch/comments/icl5m5/live_call_in_trolls/
+  author: u/Freckles182
+  date: '2020-08-19'
+  platform: Reddit
+  severity: 3
+  gist: 'Asks how to do call-ins without trolls; reply: "You''re responsible for every single thing you broadcast... Allow only people you trust on the stream."'
 ---
 
 # Trolls, caller screening and moderation load
 
 Hosts get trolled on call-in shows, lack a way to vet callers behind a public link, and mis-moderate under pressure.
 
-**Posts found:** 6 · **Theme severity:** 4/5
+**Posts found:** 8 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -64,3 +76,5 @@ Hosts get trolled on call-in shows, lack a way to vet callers behind a public li
 | ~2025-11 ("1y ago") | Reddit | r/NewTubers poster (username not shown in fetch) | 3 | Planning a live call-in YouTube show; wants voicemail-style screening for language, worried about channel takedown, no budget. | [post](https://www.reddit.com/r/NewTubers/comments/1n58074/live_call_in_youtube_show/) |
 | 2026-10-26 | X / TikTok LIVE | @Anie_Mayx | 2 | Hates TikTok guest requests from strangers vibrating her phone; unfollowed the host. | [post](https://x.com/Anie_Mayx/status/2114603921968873829) |
 | 2026-02-14 | Reddit | u/FerretBomb, u/sadgirlttv, u/JrodOhio1 (r/Twitch) | 4 | Asked about taking live viewer calls, streamers said "Hard no. You'll get trolls saying stuff that will get you banned"; "There's no dump button ... The streamer is responsible for ALL content"; callers "yell a bunch of slurs to get the streamer banned". One commenter said a paid "payphone"/voicemail tool kept trolls away. | [post](https://www.reddit.com/r/Twitch/comments/1r48795/how_do_you_all_handle_live_audience_interaction/) |
+| 2022-12-17 | Reddit | u/halfwayokay | 4 | "I want to do a live call-in show, but I am afraid of trolls calling in and slinging hate speech" ... "how is there not a dump button plug-in for OBS??" | [post](https://www.reddit.com/r/streaming/comments/zoi8vw/afraid_to_do_a_live_callin_show/) |
+| 2020-08-19 | Reddit | u/Freckles182 | 3 | Asks how to do call-ins without trolls; reply: "You're responsible for every single thing you broadcast... Allow only people you trust on the stream." | [post](https://www.reddit.com/r/Twitch/comments/icl5m5/live_call_in_trolls/) |
