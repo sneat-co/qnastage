@@ -47,10 +47,14 @@ The rules are simple: nobody is contacted from this repo, `outreach_status` chan
 | audience_band | by largest platform: `1k-50k` (target), `50k-100k` (only with strong signals), never over 100k |
 | ama_evidence[] | `url`, `date`, `note`: public posts showing AMA / live Q&A / call-ins |
 | contact_route | pointer only (e.g. "link in X bio"); never a message |
-| timezone, region | IANA-style zone and Europe / Americas / LatAm / APAC |
+| timezone, region | IANA-style zone and Europe / Americas / LatAm / APAC / Africa |
 | why_fit | why AskStage fits them |
 | priority | high / medium |
 | top10_rank | 1-10 or null |
 | outreach_status | `not_contacted` by default; changed only by Alexander |
 | flags | brand-safety or verification notes |
+| cohost_candidate, cohost_note | optional: `true` when the creator could also be hired to co-host or interview Alexander on his AMA show |
 | first_seen, last_checked | dates |
+
+### influencers with `role: cohost`
+Paid co-host / interviewer candidates for Alexander's own AMA show (not pilot hosts; excluded from pilot counts). Files are named `cohost-<id>.md`. Fields: `id`, `name`, `role: cohost`, `cohost_candidate: true`, `track_record[]` (evidence links), `rates` (only as published, with source and date), `timezone`, `region`, `contact_route` (pointer only), `why_fit`, `outreach_status`, `flags`, `first_seen`, `last_checked`.

@@ -9,9 +9,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 36181
+  count: 36196
   source: https://x.com/JLeeAUSports
-  as_of: '2026-11-16'
+  as_of: '2026-11-17'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/JLeeAUSports/status/2122124711660548368
@@ -26,7 +26,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Senior Recruiting Editor at a publication; the show may be owned by the outlet, not by him personally
 first_seen: '2026-11-16'
-last_checked: '2026-11-16'
+last_checked: '2026-11-17'
 ---
 
 # Jeffrey Lee (The Corner Call-In Show)
@@ -47,3 +47,5 @@ Runs a live Auburn football call-in show taking callers over a phone number: Ask
 
 ## Flags
 Senior Recruiting Editor at a publication; the show may be owned by the outlet, not by him personally
+
+_Refreshed 2026-11-17 (run 4): X followers re-read: 36,196 (was 36,181)._

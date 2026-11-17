@@ -9,9 +9,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 9584
+  count: 9580
   source: https://x.com/KenLayne
-  as_of: '2026-11-16'
+  as_of: '2026-11-17'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/KenLayne/status/2121826761407385766
@@ -26,7 +26,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Call-ins happen on FM radio today, not YouTube/Twitch
 first_seen: '2026-11-16'
-last_checked: '2026-11-16'
+last_checked: '2026-11-17'
 ---
 
 # Ken Layne (Desert Oracle Radio)
@@ -47,3 +47,5 @@ Runs hour-long call-in broadcasts (radio + podcast) with a loyal niche audience;
 
 ## Flags
 Call-ins happen on FM radio today, not YouTube/Twitch
+
+_Refreshed 2026-11-17 (run 4): X followers re-read: 9,580 (was 9,584)._

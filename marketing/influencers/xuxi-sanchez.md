@@ -8,9 +8,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 1066
+  count: 1067
   source: https://x.com/XuxiSanchez
-  as_of: '2026-11-16'
+  as_of: '2026-11-17'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/XuxiSanchez/status/2121866598449557996
@@ -25,7 +25,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Crypto trading content (reputational care); bottom of the core band
 first_seen: '2026-11-16'
-last_checked: '2026-11-16'
+last_checked: '2026-11-17'
 ---
 
 # XuxiSanchez (Bitcoin con Wyckoff)
@@ -46,3 +46,5 @@ Spanish-language crypto analyst streaming from Bangkok with live viewer question
 
 ## Flags
 Crypto trading content (reputational care); bottom of the core band
+
+_Refreshed 2026-11-17 (run 4): X followers re-read: 1,067 (was 1,066)._

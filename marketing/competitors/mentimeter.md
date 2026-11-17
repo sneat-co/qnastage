@@ -12,8 +12,9 @@ weaker_than_askstage:
 verdict: Low overlap; mentioned for completeness.
 sources:
 - https://elysiantechbridge.com/compare/ahaslides-vs-mentimeter-vs-slido/
+- https://mentimeter.canny.io/changelog/product-updates-november-2026
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-17'
 ---
 
 # Mentimeter
@@ -35,3 +36,6 @@ Low overlap; mentioned for completeness.
 
 ## Sources
 - https://elysiantechbridge.com/compare/ahaslides-vs-mentimeter-vs-slido/
+
+## Updates
+- 2026-11 product updates: Menti Live results page lists past sessions of a recurring presentation; participants can personalise voting (language, dark theme, dyslexia-friendly font); a Menti Form can be embedded as a slide; AI assistant on mobile; question titles up to 250 characters. No price change found. Not creator-stream related.
