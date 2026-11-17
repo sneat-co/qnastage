@@ -42,7 +42,10 @@ func promptAPIEnv(t *testing.T) (*env, string) {
 	o := options(e.clock, 2)
 	o.CallInWording = "synthetic-v1"
 	o.CallInConsents = syntheticCallInConsent{}
-	o.CallInPrompts = &syntheticPromptPort{clock: e.clock}
+	p := &syntheticPromptPort{clock: e.clock}
+	o.CallInPrompts = p
+	o.CallInTurns = &syntheticTurns{p: p}
+	o.CallInEntitlements = &syntheticEntitlements{roles: map[string][]string{}}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	return e, fmt.Sprintf(`{"code":%q,"questionID":%q,"promptID":"prompt-one","rev":0}`, e.code, qid)
 }

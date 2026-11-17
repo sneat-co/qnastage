@@ -3,6 +3,7 @@ package facade4askstage
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -90,7 +91,8 @@ func (f *Facade) promptSafe(ctx context.Context, tx dal.ReadSession, show dal4as
 }
 
 // PromptCallInByCode creates one host invitation. PromptID is its stable retry
-// identity; it is not a role grant, consent replacement or room admission.
+// identity. The owning Calendar caller grant and stage/person mirror commit
+// atomically; this is not speaker acceptance or room admission.
 func (f *Facade) PromptCallInByCode(ctx context.Context, caller Caller, r CallInPromptRequest) (*CallInPromptAnswer, error) {
 	return f.changeCallInPrompt(ctx, caller, r, false)
 }
@@ -107,6 +109,11 @@ func (f *Facade) changeCallInPrompt(ctx context.Context, caller Caller, r CallIn
 	if err := f.promptReady(); err != nil {
 		return nil, err
 	}
+	if !extend {
+		if err := f.turnsReady(); err != nil {
+			return nil, err
+		}
+	}
 	show, err := f.ResolveCode(ctx, r.Code)
 	if err != nil {
 		return nil, err
@@ -114,9 +121,13 @@ func (f *Facade) changeCallInPrompt(ctx context.Context, caller Caller, r CallIn
 	var answer *CallInPromptAnswer
 	var adm admission
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if !extend { // Existing role port is rechecked per attempt, outside DAL snapshot.
-			if err := f.authorize(ctx, show, caller, levelHost); err != nil {
+		if !extend {
+			access, err := f.callInEntitlements.Read(ctx, tx, show, caller.UserID)
+			if err != nil {
 				return err
+			}
+			if !access.CanHost {
+				return ErrForbidden
 			}
 		}
 		if err := callInShow(ctx, tx, show, r.Code); err != nil {
@@ -164,6 +175,13 @@ func (f *Facade) changeCallInPrompt(ctx context.Context, caller Caller, r CallIn
 				if !promptMatches(p.CallIn, st.Prompt, q.Author.UserID) {
 					return ErrInvalidState
 				}
+				access, err := f.callInEntitlements.Read(ctx, tx, show, q.Author.UserID)
+				if err != nil {
+					return err
+				}
+				if access.ContactID == "" || !slices.Contains(access.Roles, "caller") {
+					return ErrForbidden
+				}
 				answer = promptAnswer(st, now)
 				return nil
 			}
@@ -191,7 +209,7 @@ func (f *Facade) changeCallInPrompt(ctx context.Context, caller Caller, r CallIn
 		if extend {
 			st, err = f.callInPrompts.Extend(ctx, tx, show, r.Rev, caller.UserID, desired)
 		} else {
-			st, err = f.callInPrompts.Prompt(ctx, tx, show, r.Rev, caller.UserID, desired)
+			st, err = f.prepareCallerPrompt(ctx, tx, show, r.Rev, caller.UserID, desired)
 		}
 		if err != nil {
 			return err
