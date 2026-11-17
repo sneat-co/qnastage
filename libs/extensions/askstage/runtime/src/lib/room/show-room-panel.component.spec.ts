@@ -121,6 +121,29 @@ describe('private host call-in offer list', () => {
     expect(offers).toHaveBeenCalledTimes(1);
   });
 
+  it('replaces a previous host row when a fresh private read omits it', async () => {
+    const offers = source();
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    const list = root.querySelector('askstage-host-call-in-offers');
+    expect(list?.textContent).toContain(pending.text);
+    expect(list?.textContent).toContain(pending.name);
+
+    offers.mockResolvedValueOnce({ offers: [] });
+    page.click('Refresh offers');
+    await page.render();
+    expect(offers).toHaveBeenCalledTimes(2);
+    expect(offers).toHaveBeenLastCalledWith(
+      'rc8zf4',
+      undefined,
+      expect.any(AbortSignal),
+    );
+    expect(list?.textContent).not.toContain(pending.text);
+    expect(list?.textContent).not.toContain(pending.name);
+    expect(list?.textContent).toContain('No pending call-in offers.');
+    expect(list?.textContent).not.toContain('Load more');
+  });
+
   it('retires the host list on role downgrade and leaves moderator board access intact', async () => {
     const offers = source();
     const readBoard = vi.fn().mockResolvedValue(staffAnswer());
