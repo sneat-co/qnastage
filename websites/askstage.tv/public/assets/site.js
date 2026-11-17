@@ -38,9 +38,9 @@
       player.className = 'hero-intro-player';
       player.title = intro.title;
       player.referrerPolicy = 'strict-origin-when-cross-origin';
-      player.allow = 'encrypted-media; picture-in-picture; fullscreen';
+      player.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
       player.allowFullscreen = true;
-      player.src = 'https://www.youtube-nocookie.com/embed/' + id;
+      player.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1';
       var screen = document.createElement('div');
       screen.className = 'hero-intro-screen';
       screen.append(player);

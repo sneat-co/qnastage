@@ -755,15 +755,17 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
   border-block: 5px solid transparent;
   border-inline-start: 8px solid #fff8ee;
 }
-.hands .hero-intro-external,
 .hands .hero-art[data-intro-active] > picture,
 .hands .hero-art[data-intro-active] > .art-caption,
-.hands .hero-art[data-intro-active] .hero-intro-preview,
-.hands .hero-art[data-intro-active] .hero-intro-play { display: none; }
-.hands .hero-art[data-intro-active] { background: #211329; border-radius: 16px; }
+.hands .hero-art[data-intro-active] > .hero-intro-controls { display: none; }
+.hands .hero-art[data-intro-active] {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
 .hands .hero-intro-screen {
   position: absolute;
-  inset: 0 0 44px;
+  inset: 0;
   display: grid;
   place-items: center;
   container-type: size;
@@ -777,13 +779,3 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
   aspect-ratio: 16 / 9;
   border: 0;
 }
-.hands .hero-art[data-intro-active] .hero-intro-controls { bottom: 4px; }
-.hands .hero-art[data-intro-active] .hero-intro-link {
-  min-height: 36px;
-  border: 0;
-  background: transparent;
-  color: #fff8ee;
-  text-decoration: underline;
-  box-shadow: none;
-}
-.hands .hero-art[data-intro-active] .hero-intro-external { display: inline; }
