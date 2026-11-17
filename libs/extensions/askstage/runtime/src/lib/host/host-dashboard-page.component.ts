@@ -67,6 +67,10 @@ import {
   type DashboardContext,
 } from './host-dashboard';
 import type { WaitingQuestion } from './host-source';
+import {
+  VideoStartPanelComponent,
+  type VideoStartContext,
+} from './video-start-panel.component';
 import { ShowRoomPanelComponent } from '../room/show-room-panel.component';
 import { SneatRoomAdmissionSource } from '../room/room-admission-source';
 import { createShowRoomEntry } from '../room/show-room-entry';
@@ -104,6 +108,7 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
     IonSkeletonText,
     IonSpinner,
     ShowRoomPanelComponent,
+    VideoStartPanelComponent,
   ],
 })
 export class HostDashboardPageComponent implements OnDestroy {
@@ -186,6 +191,34 @@ export class HostDashboardPageComponent implements OnDestroy {
     this.canOpenRoom(this.$roomEntry()),
   );
 
+  private readonly $videoVisible = signal(true);
+  protected readonly $canPrepareVideo = computed(
+    () =>
+      this.$videoVisible() &&
+      this.isCurrentStaff(this.$roomEntry()) &&
+      this.staff.$connected() &&
+      this.$perm().runShow &&
+      ['scheduled', 'live'].includes(this.$state() ?? ''),
+  );
+  // Stable identity: board polls update permissions/answers but must not erase an open form.
+  protected readonly $videoContexts = computed<readonly VideoStartContext[]>(
+    () => {
+      const entry = this.$roomEntry();
+      return [
+        {
+          code: this.code(),
+          current: () => this.$canPrepareVideo() && this.isCurrentStaff(entry),
+        },
+      ];
+    },
+  );
+  protected videoAttempted(): void {
+    void this.staff.read();
+  }
+  ionViewWillEnter(): void {
+    this.$videoVisible.set(true);
+  }
+
   protected readonly $groups = computed(() =>
     groupApproved(this.board.$view()),
   );
@@ -251,6 +284,7 @@ export class HostDashboardPageComponent implements OnDestroy {
   }
 
   ionViewWillLeave(): void {
+    this.$videoVisible.set(false);
     // Ionic caches routed pages and detaches their change detectors before
     // this event. Destroy the child now: a signal-only update could leave
     // admission or media alive until the cached page becomes visible again.

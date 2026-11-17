@@ -22,6 +22,8 @@ import {
   SneatRoomAdmissionSource,
   type RoomAdmissionRequest,
 } from './room-admission-source';
+import { VideoStartSource } from '../host/video-start-source';
+import { VideoStartPanelComponent } from '../host/video-start-panel.component';
 import { ShowRoomPanelComponent } from './show-room-panel.component';
 
 const admitted = () => ({
@@ -96,6 +98,19 @@ async function mount(enter = vi.fn().mockResolvedValue(admitted())) {
         ],
         withComponentInputBinding(),
       ),
+      {
+        provide: VideoStartSource,
+        useValue: {
+          resolve: async () => ({
+            id: 'show',
+            spaceID: 'space',
+            code: 'rc8zf4',
+            state: 'live',
+            level: { kind: 'video' },
+          }),
+          start: vi.fn(),
+        },
+      },
       { provide: AlertController, useValue: {} },
       { provide: SneatRoomAdmissionSource, useValue: { enter } },
       {
@@ -187,6 +202,10 @@ describe('Host dashboard Ionic cached navigation', () => {
       const dashboard = page.fixture.debugElement.query(
         By.directive(HostDashboardPageComponent),
       );
+      const video = dashboard.query(By.directive(VideoStartPanelComponent))
+        .componentInstance as VideoStartPanelComponent;
+      await video.prepare();
+      video.$key.set('volatile-stream-key');
       const destroy = vi.spyOn(dashboard.componentInstance, 'ngOnDestroy');
       page.click('Open video room');
       await page.render();
@@ -212,6 +231,10 @@ describe('Host dashboard Ionic cached navigation', () => {
       );
       await page.navigate('/away');
       expect(releasedAtLeave).toBe(true);
+      expect(video.$key()).toBe('');
+      expect(
+        dashboard.query(By.directive(VideoStartPanelComponent)),
+      ).toBeNull();
       // This is a real Ionic forward transition: the old page is hidden,
       // cached, and detached from Angular change detection, not destroyed.
       expect(destroy).not.toHaveBeenCalled();

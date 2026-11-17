@@ -206,6 +206,15 @@
         }
       </div>
 
+      @if ($canPrepareVideo()) {
+        @for (context of $videoContexts(); track context) {
+          <askstage-video-start-panel
+            [context]="context"
+            (attempted)="videoAttempted()"
+          />
+        }
+      }
+
       @if ($roomOpen() && $canOpenRoom()) {
         <askstage-show-room-panel
           [requestEntry]="$roomEntry()"

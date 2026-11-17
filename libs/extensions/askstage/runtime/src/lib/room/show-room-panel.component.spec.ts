@@ -19,6 +19,8 @@ import {
   SneatRoomAdmissionSource,
   type RoomAdmissionRequest,
 } from './room-admission-source';
+import { VideoStartSource } from '../host/video-start-source';
+import { VideoStartPanelComponent } from '../host/video-start-panel.component';
 import { ShowRoomPanelComponent } from './show-room-panel.component';
 
 const admitted = () => ({
@@ -55,6 +57,16 @@ async function mount(
     return { ...answer, header: { ...answer.header, code } };
   },
 ) {
+  const video = {
+    resolve: vi.fn().mockResolvedValue({
+      id: 'show',
+      spaceID: 'space',
+      code: 'rc8zf4',
+      state: 'live',
+      level: { kind: 'video' },
+    }),
+    start: vi.fn(),
+  };
   const user = new BehaviorSubject<string | undefined>('staff-user');
   const adapters: FakeMeetingMediaAdapter[] = [];
   const alert = vi
@@ -77,6 +89,7 @@ async function mount(
     imports: [HostDashboardPageComponent],
     providers: [
       provideRouter([]),
+      { provide: VideoStartSource, useValue: video },
       { provide: AlertController, useValue: { create: alert } },
       { provide: SneatRoomAdmissionSource, useValue: { enter } },
       {
@@ -150,6 +163,7 @@ async function mount(
   await render();
   return {
     fixture,
+    video,
     user,
     board,
     endShow,
@@ -815,5 +829,77 @@ describe('Host dashboard shared video room', () => {
       response.outcome === 'pending' ? /pending/ : /cannot enter/,
     );
     expect(page.enter).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Host dashboard video Start authority lifetime', () => {
+  it('preserves setup and a dispatched request across unchanged board polls', async () => {
+    const page = await mount();
+    const panel = () =>
+      page.fixture.debugElement.query(By.directive(VideoStartPanelComponent))
+        ?.componentInstance as VideoStartPanelComponent | undefined;
+    const initial = panel();
+    if (!initial) throw new Error('Expected video setup');
+    await initial.prepare();
+    initial.$url.set('rtmps://example.test/live');
+    initial.$key.set('secret-key');
+    await page.staff.read();
+    await page.render();
+    expect(panel()).toBe(initial);
+    expect(initial.$key()).toBe('secret-key');
+    let finish!: (value: unknown) => void;
+    page.video.start.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const started = initial.start();
+    await page.render();
+    await page.staff.read();
+    await page.render();
+    expect(panel()).toBe(initial);
+    expect(page.video.start).toHaveBeenCalledOnce();
+    expect(page.video.start.mock.calls[0][2].aborted).toBe(false);
+    finish({ id: 'show', spaceID: 'space', code: 'rc8zf4', state: 'live' });
+    await started;
+    expect(initial.$key()).toBe('');
+  });
+  it('destroys setup when identity changes and when leaving the cached page', async () => {
+    const page = await mount();
+    const first = page.fixture.debugElement.query(
+      By.directive(VideoStartPanelComponent),
+    ).componentInstance as VideoStartPanelComponent;
+    await first.prepare();
+    first.$key.set('secret-key');
+    page.user.next('other-staff');
+    await page.render();
+    expect(first.$key()).toBe('');
+    const second = page.fixture.debugElement.query(
+      By.directive(VideoStartPanelComponent),
+    ).componentInstance as VideoStartPanelComponent;
+    expect(second).not.toBe(first);
+    await second.prepare();
+    second.$key.set('other-secret');
+    page.fixture.componentInstance.ionViewWillLeave();
+    expect(second.$key()).toBe('');
+    expect(
+      page.fixture.debugElement.query(By.directive(VideoStartPanelComponent)),
+    ).toBeNull();
+  });
+  it('removes setup on role loss', async () => {
+    let answer = staffAnswer();
+    const page = await mount(undefined, async () => answer);
+    const panel = page.fixture.debugElement.query(
+      By.directive(VideoStartPanelComponent),
+    ).componentInstance as VideoStartPanelComponent;
+    await panel.prepare();
+    panel.$key.set('secret-key');
+    answer = { ...answer, role: 'moderator' };
+    await page.staff.read();
+    await page.render();
+    expect(panel.$key()).toBe('');
+    expect(
+      page.fixture.debugElement.query(By.directive(VideoStartPanelComponent)),
+    ).toBeNull();
   });
 });
