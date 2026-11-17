@@ -1115,6 +1115,69 @@ describe('private audience call-in Offer', () => {
     },
   );
 
+  it.each(['withdraw', 'absent', 'withdrawn'] as const)(
+    'keeps withdrawal available for a returning viewer after a failed consent refresh (%s)',
+    async (next) => {
+      server.liveExtra = { state: 'ended', submissions: 'closed' };
+      const source = callIn(false);
+      const page = await mount();
+      const root: HTMLElement = page.fixture.nativeElement;
+      expect(root.textContent).toContain(
+        'Broadcast consent is recorded for this show.',
+      );
+      expect(root.textContent).toContain('Withdraw broadcast consent');
+      consentRead.mockRejectedValueOnce(refusal(503, 'unavailable'));
+      click(root, 'Check broadcast consent');
+      const uncertain = await page.render();
+      expect(uncertain).toContain('Could not check your broadcast consent.');
+      expect(uncertain).not.toMatch(
+        /Broadcast consent is recorded for this show|Accept invitation|Open video room|Join/,
+      );
+      expect(uncertain).toContain('Withdraw broadcast consent');
+      expect(consentRead).toHaveBeenCalledTimes(2);
+      expect(source.offer).not.toHaveBeenCalled();
+      expect(source.readTurn).not.toHaveBeenCalled();
+
+      if (next === 'withdraw') {
+        consentWithdraw.mockResolvedValueOnce({
+          consent: 'withdrawn',
+          cleanup: { scope: 'current_call_in', state: 'complete' },
+        });
+        click(root, 'Withdraw broadcast consent');
+        expect(await page.render()).toContain(
+          'Your broadcast consent is withdrawn.',
+        );
+        expect(consentWithdraw).toHaveBeenCalledExactlyOnceWith(
+          'k7f2xm',
+          expect.any(AbortSignal),
+        );
+        return;
+      }
+
+      consentRead.mockResolvedValueOnce({ consent: next });
+      click(root, 'Check broadcast consent');
+      expect(await page.render()).not.toContain('Withdraw broadcast consent');
+      consentRead.mockRejectedValueOnce(refusal(503, 'unavailable'));
+      click(root, 'Check broadcast consent');
+      expect(await page.render()).not.toContain('Withdraw broadcast consent');
+      expect(consentWithdraw).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not enable withdrawal or room entry on a cold failed consent read', async () => {
+    const source = callIn();
+    consentRead.mockRejectedValueOnce(refusal(503, 'unavailable'));
+    const { render } = await mount();
+    const text = await render();
+    expect(text).toContain('Could not check your broadcast consent.');
+    expect(text).not.toMatch(
+      /Broadcast consent is recorded for this show|Withdraw broadcast consent|Offer to call in|Open video room/,
+    );
+    expect(source.offer).not.toHaveBeenCalled();
+    expect(source.readTurn).not.toHaveBeenCalled();
+    expect(consentWithdraw).not.toHaveBeenCalled();
+  });
+
   it('does not reconcile or replay a definitive unauthenticated Offer refusal', async () => {
     const source = callIn();
     source.offer.mockRejectedValueOnce(refusal(401, 'unauthenticated'));

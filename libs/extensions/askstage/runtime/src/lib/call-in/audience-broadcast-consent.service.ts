@@ -52,9 +52,7 @@ export class AudienceBroadcastConsentService {
   private readonly $fenced = signal<Withdrawal | undefined>(undefined);
   private operation?: Promise<void>;
   private confirmedOffer?: { readonly withdrawal: Withdrawal };
-  private readonly $offerMayHaveConsent = signal<CallInScope | undefined>(
-    undefined,
-  );
+  private readonly $mayHaveConsent = signal<CallInScope | undefined>(undefined);
   readonly $consent = signal<Consent | undefined>(undefined);
   private readonly $consentFromWithdrawal = signal(false);
   private readonly $currentWithdrawal = computed(() => {
@@ -78,8 +76,7 @@ export class AudienceBroadcastConsentService {
     this.close();
     if (!scope?.current()) return;
     if (this.$fenced()?.scope !== scope) this.$fenced.set(undefined);
-    if (this.$offerMayHaveConsent() !== scope)
-      this.$offerMayHaveConsent.set(undefined);
+    if (this.$mayHaveConsent() !== scope) this.$mayHaveConsent.set(undefined);
     const session = { scope, abort: new AbortController() };
     this.$session.set(session);
     void this.check(scope);
@@ -133,7 +130,7 @@ export class AudienceBroadcastConsentService {
       !!this.sessionFor(scope) &&
       !this.$busy() &&
       (unresolvedOffer ||
-        this.$offerMayHaveConsent() === scope ||
+        this.$mayHaveConsent() === scope ||
         this.$consent() === 'yes' ||
         (this.$fenced()?.scope === scope &&
           (this.$earlierOfferUnresolved() ||
@@ -151,7 +148,7 @@ export class AudienceBroadcastConsentService {
         if (!this.current(session)) return;
         this.$consentFromWithdrawal.set(false);
         this.$consent.set(consent);
-        if (consent !== 'yes') this.$offerMayHaveConsent.set(undefined);
+        this.$mayHaveConsent.set(consent === 'yes' ? scope : undefined);
         if (offer && this.confirmedOffer === offer) {
           this.confirmedOffer = undefined;
           if (consent === 'yes' && this.$fenced() === offer.withdrawal) {
@@ -173,7 +170,7 @@ export class AudienceBroadcastConsentService {
     await this.operation;
     if (!this.current(original) || this.$fenced() !== withdrawal) return;
     // An exact Offer permits explicit withdrawal while consent is unknown.
-    this.$offerMayHaveConsent.set(scope);
+    this.$mayHaveConsent.set(scope);
     // A plain status check can confirm a matched explicit Offer after a
     // read failure; it cannot lift a withdrawal fence by itself.
     if (withdrawal) this.confirmedOffer = { withdrawal };
@@ -190,7 +187,7 @@ export class AudienceBroadcastConsentService {
       const earlierOfferUnresolved =
         unresolvedOffer || this.$earlierOfferUnresolved();
       this.confirmedOffer = undefined;
-      this.$offerMayHaveConsent.set(undefined);
+      this.$mayHaveConsent.set(undefined);
       const withdrawal = { scope, earlierOfferUnresolved };
       this.$fenced.set({ ...withdrawal, cleanup: 'unknown' });
       this.$consentFromWithdrawal.set(false);
