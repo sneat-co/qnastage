@@ -141,6 +141,8 @@ func pageScenario(t *testing.T) []recorded {
 // so it shows in review and the TS client is aligned in the same change.
 func TestContract(t *testing.T) {
 	responses := append(append(append(append(append(append(scenario(t), planScenario(t)...), datingScenario(t)...), publishScenario(t)...), cancelScenario(t)...), startScenario(t)...), organiserScenario(t)...)
+	entry, _ := admittedRoomEntry(t)
+	responses = append(responses, recorded{name: "room_enter", w: entry})
 	dir := filepath.Join("testdata", "contract")
 	var names []string
 	for _, r := range responses {

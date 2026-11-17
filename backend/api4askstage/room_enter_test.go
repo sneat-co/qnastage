@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -38,11 +39,16 @@ func roomAPI(t *testing.T, pass facade4askstage.RoomPass) (*env, *fakeRoomGate) 
 
 const roomUnavailableBody = `{"error":{"code":"unavailable","message":"The service is not available; try again later."}}`
 
-func TestRoomEnterAdmitted(t *testing.T) {
+func admittedRoomEntry(t *testing.T) (*httptest.ResponseRecorder, *fakeRoomGate) {
+	t.Helper()
 	exp := time.Date(2026, 11, 20, 19, 1, 0, 0, time.FixedZone("UTC+1", 3600))
 	e, g := roomAPI(t, facade4askstage.RoomPass{Outcome: facade4askstage.RoomAdmitted, Token: "eyJ.room.sig",
 		RoomURL: "https://fake.daily.test/grpt-x", ExpiresAt: exp})
-	rec := e.must(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+e.code+`","requestID":"rq-room-1"}`)
+	return e.must(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+e.code+`","requestID":"rq-room-1"}`), g
+}
+
+func TestRoomEnterAdmitted(t *testing.T) {
+	rec, g := admittedRoomEntry(t)
 	const want = `{"outcome":"admitted","token":"eyJ.room.sig","roomURL":"https://fake.daily.test/grpt-x","expiresAt":"2026-11-20T18:01:00Z"}`
 	if got := rec.Body.String(); got != want {
 		t.Errorf("body = %q, want %q", got, want)
