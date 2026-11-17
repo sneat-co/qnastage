@@ -9,6 +9,12 @@ import { BehaviorSubject, map, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudienceBoardService } from '../audience/audience-board.service';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
+import {
+  ASKSTAGE_CALL_IN_CONSENT,
+  ASKSTAGE_CALL_IN_SOURCE,
+  type CallInOffersPage,
+  type CallInSource,
+} from '../call-in/call-in-source';
 import { HostBoardService } from '../host/host-board.service';
 import {
   ASKSTAGE_HOST_SOURCE,
@@ -48,6 +54,106 @@ const staffAnswer = (): HostBoardAnswer => ({
   rev: 1,
   queue: [],
   asOf: new Date().toISOString(),
+});
+
+describe('private host call-in offer list', () => {
+  const pending = {
+    questionID: 'q_synthetic',
+    requestID: 'private-request-never-rendered',
+    state: 'requested' as const,
+    eligible: true,
+    text: 'A private staff question',
+    name: 'Synthetic viewer',
+  };
+
+  function source() {
+    const offers = vi.fn<CallInSource['offers']>(async () => ({
+      offers: [pending],
+    }));
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: ASKSTAGE_CALL_IN_CONSENT,
+          useValue: {
+            wording: 'synthetic-v1',
+            text: 'Synthetic test consent.',
+          },
+        },
+        { provide: ASKSTAGE_CALL_IN_SOURCE, useValue: { offers } },
+      ],
+    });
+    return offers;
+  }
+
+  it('honors a cursor even when the first filtered page is empty', async () => {
+    const offers = source();
+    offers.mockResolvedValueOnce({ offers: [], next: 'q_next' });
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    expect(root.textContent).toContain('No offer on this page.');
+    expect(root.textContent).not.toContain('No pending call-in offers.');
+    expect(offers).toHaveBeenCalledTimes(1);
+    page.click('Load more');
+    await page.render();
+    expect(offers).toHaveBeenLastCalledWith(
+      'rc8zf4',
+      'q_next',
+      expect.any(AbortSignal),
+    );
+    expect(root.textContent).toContain(pending.text);
+    expect(root.textContent).not.toContain(pending.requestID);
+    expect(root.textContent).not.toContain('Load more');
+  });
+
+  it('reports an unavailable staff list and does not invent an empty result', async () => {
+    const offers = source();
+    offers.mockRejectedValueOnce({
+      status: 503,
+      error: { error: { code: 'unavailable' } },
+    });
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    const list = root.querySelector('askstage-host-call-in-offers');
+    expect(list?.querySelector('[role=alert]')?.textContent).toContain(
+      'not available right now',
+    );
+    expect(list?.textContent).not.toContain('No pending call-in offers.');
+    expect(offers).toHaveBeenCalledTimes(1);
+  });
+
+  it('retires the host list on role downgrade and leaves moderator board access intact', async () => {
+    const offers = source();
+    const readBoard = vi.fn().mockResolvedValue(staffAnswer());
+    const page = await mount(undefined, readBoard);
+    const root: HTMLElement = page.fixture.nativeElement;
+    expect(root.textContent).toContain(pending.text);
+    readBoard.mockResolvedValueOnce({ ...staffAnswer(), role: 'moderator' });
+    await page.staff.read();
+    await page.render();
+    expect(root.querySelector('askstage-host-call-in-offers')).toBeNull();
+    expect(root.textContent).not.toContain(pending.text);
+    expect(page.staff.$answer()?.role).toBe('moderator');
+    expect(offers).toHaveBeenCalledTimes(1);
+  });
+
+  it('aborts a private list on cached leave and drops its late result', async () => {
+    const offers = source();
+    let resolve!: (page: CallInOffersPage) => void;
+    offers.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const page = await mount();
+    const root: HTMLElement = page.fixture.nativeElement;
+    const initial = offers.mock.calls[0][2];
+    expect(root.textContent).toContain('Loading call-in offers');
+    page.fixture.componentInstance.ionViewWillLeave();
+    expect(initial.aborted).toBe(true);
+    resolve({ offers: [pending] });
+    await page.render();
+    expect(root.textContent).not.toContain(pending.text);
+  });
 });
 
 async function mount(
