@@ -21,7 +21,7 @@ var ErrPurchaseQuoteChanged = errors.New("purchase audience or price changed")
 var checkoutRequestPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 func ValidCheckoutRequestID(id string) bool {
-	return checkoutRequestPattern.MatchString(id) && !(strings.HasPrefix(id, "__") && strings.HasSuffix(id, "__"))
+	return checkoutRequestPattern.MatchString(id) && (!strings.HasPrefix(id, "__") || !strings.HasSuffix(id, "__"))
 }
 
 type ChannelLocator struct {
