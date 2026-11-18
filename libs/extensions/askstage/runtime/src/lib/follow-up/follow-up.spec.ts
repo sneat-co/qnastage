@@ -13,6 +13,7 @@ import {
 } from './caller-follow-up.component';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import { FollowUpPageComponent } from './follow-up-page.component';
+import { FollowUpLinkComponent } from './follow-up-link.component';
 import { FollowUpBoardComponent } from './follow-up-board.component';
 import {
   defaultThanks,
@@ -84,11 +85,19 @@ describe('private follow-up transport and completion', () => {
   it('shows thanks only for a confirmed personal completion and prioritises a private invitation', () => {
     expect(callerClosing(board)).toBeUndefined();
     expect(callerClosing({ ...board, ownOnAir: true })).toBeUndefined();
-    expect(callerClosing({ ...board, ownOnAir: false })).toEqual({
+    expect(callerClosing({ ...board, ownOnAir: false })).toBeUndefined();
+    expect(
+      callerClosing({ ...board, ownOnAir: false, callerTurnEnded: true }),
+    ).toEqual({
       message: board.thankYouMessage,
     });
     expect(
-      callerClosing({ ...board, ownOnAir: false, thankYouMessage: ' ' }),
+      callerClosing({
+        ...board,
+        ownOnAir: false,
+        callerTurnEnded: true,
+        thankYouMessage: ' ',
+      }),
     ).toEqual({ message: defaultThanks });
     expect(
       callerClosing({
@@ -391,8 +400,37 @@ describe('follow-up permissions, retries and private media', () => {
     expect(ui['pendingLeave']()).toBeUndefined();
   });
 
+  it('separates assigning a team member from editing the message across role changes', async () => {
+    const { ui, api, fixture } = await setup(board);
+    expect(fixture.nativeElement.textContent).toContain('Caller thank-you');
+    expect(fixture.nativeElement.textContent).not.toContain(
+      'Assign a follow-upper',
+    );
+    ui['contact'].set('member');
+    await ui.grant();
+    expect(api.grant).not.toHaveBeenCalled();
+    api.status.mockResolvedValue({
+      ...board,
+      canTransfer: false,
+      canEditThanks: false,
+      canGrantFollowUpper: true,
+    });
+    await ui.refresh();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Caller thank-you');
+    expect(fixture.nativeElement.textContent).toContain(
+      'Assign a follow-upper',
+    );
+    await ui.grant();
+    expect(api.grant).toHaveBeenCalledWith(
+      code,
+      'member',
+      expect.any(AbortSignal),
+    );
+  });
+
   it('restores the default message and shows a backend refusal on role assignment', async () => {
-    const { ui, api } = await setup();
+    const { ui, api } = await setup({ ...board, canGrantFollowUpper: true });
     ui['thanks'].set(' ');
     await ui.saveThanks();
     expect(api.thanks).toHaveBeenCalledWith(code, '', expect.any(AbortSignal));
@@ -408,6 +446,70 @@ describe('follow-up permissions, retries and private media', () => {
 
 describe('follow-up page visibility', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('links only after current personal or staff authority and cancels obsolete identity reads', async () => {
+    const user = new BehaviorSubject<string | undefined>(undefined);
+    const status = vi.fn<FollowUpSource['status']>();
+    const denied = { ...board, canTransfer: false, canEditThanks: false };
+    TestBed.configureTestingModule({
+      imports: [FollowUpLinkComponent],
+      providers: [
+        provideRouter([]),
+        { provide: FollowUpSource, useValue: { status } },
+        {
+          provide: ASKSTAGE_AUDIENCE_VIEWER,
+          useValue: { signedIn: of(true), userID: user },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(FollowUpLinkComponent);
+    fixture.componentRef.setInput('code', code);
+    fixture.componentRef.setInput('phase', 'live');
+    const link = () => fixture.nativeElement.querySelector('a');
+    const render = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await render();
+    expect(status).not.toHaveBeenCalled();
+    let resolveOld!: (s: FollowUpStatus) => void;
+    const pending = new Promise<FollowUpStatus>((r) => {
+      resolveOld = r;
+    });
+    status.mockImplementationOnce(() => pending);
+    user.next('old-viewer');
+    fixture.detectChanges();
+    TestBed.tick();
+    await Promise.resolve();
+    expect(status).toHaveBeenCalledTimes(1);
+    status.mockResolvedValueOnce(denied);
+    user.next('new-viewer');
+    await render();
+    expect(status.mock.calls[0][1].aborted).toBe(true);
+    resolveOld(board);
+    await render();
+    expect(link()).toBeNull();
+    status.mockResolvedValueOnce({
+      ...denied,
+      invitation: { roomID: 'own', name: 'Private room' },
+    });
+    fixture.componentRef.setInput('phase', 'ended');
+    await render();
+    expect(link()?.getAttribute('href')).toBe('/follow-up/' + code);
+    expect(link()?.textContent).toContain('your private follow-up invitation');
+    user.next(undefined);
+    await render();
+    expect(link()).toBeNull();
+    status.mockResolvedValueOnce({ ...denied, canGrantFollowUpper: true });
+    user.next('account-with-grant-authority');
+    await render();
+    expect(link()).not.toBeNull();
+    status.mockRejectedValueOnce(new Error('role read unavailable'));
+    fixture.componentRef.setInput('code', 'other');
+    await render();
+    expect(link()).toBeNull();
+  });
 
   it('tears down the real organizer board on Ionic leave and reauthorizes on return', async () => {
     vi.useFakeTimers();
@@ -453,9 +555,11 @@ describe('follow-up page visibility', () => {
     expect(status.mock.calls[2][1].aborted).toBe(true);
   });
 
-  it('backs off idle caller reads, clears the timer after personal completion, and stops on destroy', async () => {
+  it('keeps following a live caller after confirmed completion until a later invitation or the end of the show', async () => {
     vi.useFakeTimers();
-    const status = vi.fn<FollowUpSource['status']>().mockResolvedValue(board);
+    const status = vi
+      .fn<FollowUpSource['status']>()
+      .mockResolvedValue({ ...board, liveFollowUp: true, ownOnAir: true });
     TestBed.configureTestingModule({
       imports: [CallerFollowUpComponent],
       providers: [
@@ -468,26 +572,38 @@ describe('follow-up page visibility', () => {
     fixture.detectChanges();
     await Promise.resolve();
     expect(status).toHaveBeenCalledTimes(1);
-    for (const [delay, before] of [
-      [8000, 1],
-      [16000, 2],
-      [32000, 3],
-      [60000, 4],
-      [60000, 5],
-    ]) {
-      await vi.advanceTimersByTimeAsync(delay - 1);
-      expect(status).toHaveBeenCalledTimes(before);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(status).toHaveBeenCalledTimes(before + 1);
-    }
-    status.mockResolvedValue({ ...board, ownOnAir: false });
-    await vi.advanceTimersByTimeAsync(60000);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(status).toHaveBeenCalledTimes(2);
+    expect(fixture.nativeElement.textContent).not.toContain(
+      board.thankYouMessage,
+    );
+    status.mockResolvedValue({
+      ...board,
+      liveFollowUp: true,
+      ownOnAir: false,
+      callerTurnEnded: true,
+    });
+    await vi.advanceTimersByTimeAsync(8000);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain(board.thankYouMessage);
+    status.mockResolvedValue({
+      ...board,
+      liveFollowUp: true,
+      invitation: { roomID: 'one', name: 'Sponsors' },
+    });
+    await vi.advanceTimersByTimeAsync(8000);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'Your follow-up invitation',
+    );
+    status.mockResolvedValue({
+      ...board,
+      ownOnAir: false,
+      callerTurnEnded: true,
+    });
+    await vi.advanceTimersByTimeAsync(8000);
     await vi.advanceTimersByTimeAsync(120000);
-    expect(status).toHaveBeenCalledTimes(7);
+    expect(status).toHaveBeenCalledTimes(5);
     fixture.destroy();
-    await vi.advanceTimersByTimeAsync(120000);
-    expect(status).toHaveBeenCalledTimes(7);
   });
 });

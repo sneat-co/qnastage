@@ -22,7 +22,7 @@ export function callerClosing(status: FollowUpStatus) {
       invitation: status.invitation.name,
       message: status.thankYouMessage.trim() || defaultThanks,
     };
-  if (status.ownOnAir === false)
+  if (status.callerTurnEnded === true && status.ownOnAir === false)
     return { message: status.thankYouMessage.trim() || defaultThanks };
   return undefined;
 }
@@ -99,9 +99,13 @@ export class CallerFollowUpComponent implements OnInit {
     clearTimeout(this.timer);
     const op = new AbortController();
     this.active = op;
+    let live = false;
+    let received = false;
     try {
       const status = await this.api.status(this.code(), op.signal);
       if (op.signal.aborted) return;
+      live = status.liveFollowUp === true;
+      received = true;
       this.problem.set(false);
       this.closing.set(callerClosing(status));
     } catch {
@@ -114,10 +118,13 @@ export class CallerFollowUpComponent implements OnInit {
         this.active = undefined;
         if (
           !this.disposed &&
-          (!this.closing()?.message || !!this.closing()?.invitation) &&
+          (!received ||
+            live ||
+            !!this.closing()?.invitation ||
+            this.closing()?.leaving === true) &&
           !this.doc.hidden
         ) {
-          const delay = this.closing() ? 8000 : this.nextIdleDelay;
+          const delay = live || this.closing() ? 8000 : this.nextIdleDelay;
           this.nextIdleDelay = this.closing()
             ? 8000
             : Math.min(delay * 2, 60000);

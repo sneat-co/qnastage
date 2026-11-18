@@ -11,6 +11,7 @@
 //   this page ──Withdraw (own question)──▶ stays; the row reads "Withdrawn"
 //   this page (unknown code or no connection) ──Enter another code──▶ home page
 
+import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import { CallerFollowUpComponent } from '../follow-up/caller-follow-up.component';
 import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
@@ -137,6 +138,7 @@ type AudienceUserScope = { code: string; user: string | undefined };
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FollowUpLinkComponent,
     NgTemplateOutlet,
     RouterLink,
     IonHeader,
@@ -214,7 +216,7 @@ export class AudiencePageComponent implements OnDestroy {
   private readonly $mineScope = signal<AudienceUserScope | undefined>(
     undefined,
   );
-  private readonly $callInVisible = signal(true);
+  protected readonly $callInVisible = signal(true);
   private readonly $turnHere = signal<
     | {
         scope: AudienceUserScope;

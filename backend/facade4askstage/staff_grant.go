@@ -101,7 +101,12 @@ func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r Staf
 		default:
 			return staffGrantRefusal{ErrInvalidState}
 		}
-		plan, e := f.prepareStaffGrant(ctx, tx, show, caller.UserID, r)
+		var plan StaffGrantWrite
+		if r.Role == ParticipantRoleFollowUpper && (s.LevelKind() != dbo4askstage.LevelVideo || f.followUpMedia == nil) {
+			e = staffGrantRefusal{ErrRoomUnavailable}
+		} else {
+			plan, e = f.prepareStaffGrant(ctx, tx, show, caller.UserID, r)
+		}
 		if e != nil {
 			if s.State == dbo4askstage.ShowStatePlanning {
 				return privateStaffGrantFailure{error: e, spaceID: show.SpaceID}
