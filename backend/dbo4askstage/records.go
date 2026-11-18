@@ -111,7 +111,7 @@ type ShowLevel struct {
 	Currency    string     `json:"currency,omitempty" firestore:"currency,omitempty"`
 	Band        string     `json:"band,omitempty" firestore:"band,omitempty"`
 	Source      string     `json:"source,omitempty" firestore:"source,omitempty"`
-	Subscribers int64      `json:"subscribers,omitempty" firestore:"subscribers,omitempty"`
+	Subscribers *int64     `json:"subscribers,omitempty" firestore:"subscribers,omitempty"`
 	ReadAt      time.Time  `json:"readAt,omitzero" firestore:"readAt,omitempty"`
 	ConfirmedBy *string    `json:"confirmedBy,omitempty" firestore:"confirmedBy,omitempty"`
 	ConfirmedAt *time.Time `json:"confirmedAt,omitempty" firestore:"confirmedAt,omitempty"`
