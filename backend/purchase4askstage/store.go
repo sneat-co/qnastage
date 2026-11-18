@@ -55,6 +55,9 @@ func validScope(scope s.Scope) bool {
 	return scope.PayerUserID != "" && coretypes.ValidateSpaceID(coretypes.SpaceID(scope.SpaceID)) == nil
 }
 func (store *Store) OpenOrder(ctx context.Context, scope s.Scope, key string, offer s.Offer) (s.Order, error) {
+	if !validScope(scope) {
+		return s.Order{}, s.ErrInvalid
+	}
 	return store.funding.OpenOrder(ctx, scope, key, offer)
 }
 func (store *Store) Order(ctx context.Context, id string) (s.Order, error) {
