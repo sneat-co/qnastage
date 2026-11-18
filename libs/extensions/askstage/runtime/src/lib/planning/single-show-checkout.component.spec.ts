@@ -14,6 +14,7 @@ import { DATED_SHOW, settle } from './planning-fakes.testing';
 import { SneatApiService } from '@sneat/api';
 import { BehaviorSubject, of } from 'rxjs';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
+import { ASKSTAGE_SINGLE_SHOW_RETURN_STORE } from './single-show-checkout-return';
 
 const show = {
   ...DATED_SHOW,
@@ -42,6 +43,10 @@ let api: { quote: ReturnType<typeof vi.fn>; open: ReturnType<typeof vi.fn> };
 let navigate: ReturnType<typeof vi.fn>;
 let signedIn: BehaviorSubject<boolean>;
 let userID: BehaviorSubject<string | undefined>;
+let returnStore: {
+  save: ReturnType<typeof vi.fn>;
+  read: ReturnType<typeof vi.fn>;
+};
 
 function setup(enabled?: boolean) {
   TestBed.configureTestingModule({
@@ -50,6 +55,7 @@ function setup(enabled?: boolean) {
       { provide: ASKSTAGE_SINGLE_SHOW_CHECKOUT_API, useValue: api },
       { provide: ASKSTAGE_SINGLE_SHOW_CHECKOUT_NAVIGATE, useValue: navigate },
       { provide: ASKSTAGE_AUDIENCE_VIEWER, useValue: { signedIn, userID } },
+      { provide: ASKSTAGE_SINGLE_SHOW_RETURN_STORE, useValue: returnStore },
       ...(enabled === undefined
         ? []
         : [
@@ -83,15 +89,42 @@ beforeEach(() => {
       state: 'awaiting_payment',
       terms: offer.terms,
       url: 'https://checkout.stripe.com/c/pay/cs_test_fixture',
+      returnPath: `/${show.code}?singleTier=${offer.tier}&space=${show.spaceID}&show=${show.id}`,
     }),
   };
   navigate = vi.fn();
   signedIn = new BehaviorSubject(true);
   userID = new BehaviorSubject<string | undefined>('organizer-a');
+  returnStore = { save: vi.fn(), read: vi.fn() };
 });
 afterEach(() => TestBed.resetTestingModule());
 
 describe('organizer single-show TEST checkout', () => {
+  it('ignores the old opening if the show input changes before effects run', async () => {
+    let release!: (value: unknown) => void;
+    api.open.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const f = setup(true);
+    await settle(f);
+    consent(f);
+    click(f, 'open-single-show-checkout');
+    await settle(f);
+    f.componentRef.setInput('show', { ...show, id: 'different-show' });
+    release({
+      spaceID: offer.spaceID,
+      showID: offer.showID,
+      chargeID: 'charge-a',
+      state: 'awaiting_payment',
+      terms: offer.terms,
+      url: 'https://checkout.stripe.com/c/pay/cs_test_a',
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(navigate).not.toHaveBeenCalled();
+  });
   it.each(['signout', 'account-switch', 'leave', 'destroy'])(
     'ignores an outstanding opening after %s',
     async (change) => {
@@ -204,6 +237,45 @@ describe('organizer single-show TEST checkout', () => {
     expect(navigate).toHaveBeenCalledWith(
       'https://checkout.stripe.com/c/pay/cs_test_fixture',
     );
+    expect(returnStore.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userID: 'organizer-a',
+        spaceID: show.spaceID,
+        showID: show.id,
+        code: show.code,
+        tier: '2',
+        chargeID: 'charge1',
+      }),
+    );
+  });
+  it('stays on the show if private per-tab return storage is blocked', async () => {
+    returnStore.save.mockImplementationOnce(() => {
+      throw new Error('Blocked storage');
+    });
+    const f = setup(true);
+    await settle(f);
+    consent(f);
+    click(f, 'open-single-show-checkout');
+    expect(await settle(f)).toContain('Checkout could not be opened');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+  it('rejects a checkout return path that points at a different show', async () => {
+    api.open.mockResolvedValueOnce({
+      spaceID: offer.spaceID,
+      showID: offer.showID,
+      chargeID: 'charge-a',
+      state: 'awaiting_payment',
+      terms: offer.terms,
+      url: 'https://checkout.stripe.com/c/pay/cs_test_a',
+      returnPath: '//evil.test/',
+    });
+    const f = setup(true);
+    await settle(f);
+    consent(f);
+    click(f, 'open-single-show-checkout');
+    expect(await settle(f)).toContain('Checkout could not be opened');
+    expect(returnStore.save).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
   });
   it.each([
     { quoteRevision: 'b'.repeat(64) },

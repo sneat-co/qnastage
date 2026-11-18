@@ -17,6 +17,10 @@ import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { combineLatest, distinctUntilChanged } from 'rxjs';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
+import {
+  ASKSTAGE_SINGLE_SHOW_RETURN_STORE,
+  matchingSingleShowReturnPath,
+} from './single-show-checkout-return';
 import type { PlannedShow } from './planning-api';
 import {
   ASKSTAGE_SINGLE_SHOW_CHECKOUT_API,
@@ -167,6 +171,7 @@ export class SingleShowCheckoutComponent {
   private readonly api = inject(ASKSTAGE_SINGLE_SHOW_CHECKOUT_API);
   private readonly navigate = inject(ASKSTAGE_SINGLE_SHOW_CHECKOUT_NAVIGATE);
   private readonly viewer = inject(ASKSTAGE_AUDIENCE_VIEWER);
+  private readonly returnStore = inject(ASKSTAGE_SINGLE_SHOW_RETURN_STORE);
   protected readonly principal = signal<string | undefined>(undefined);
   protected readonly audiences = SINGLE_SHOW_AUDIENCE;
   protected readonly policyURL = singleShowPolicyURL;
@@ -227,9 +232,12 @@ export class SingleShowCheckoutComponent {
     this.message.set(undefined);
   }
 
-  private current(generation: number): boolean {
+  private current(generation: number, show: PlannedShow): boolean {
     return (
-      generation === this.generation && this.active() && !!this.principal()
+      generation === this.generation &&
+      this.show() === show &&
+      this.active() &&
+      !!this.principal()
     );
   }
 
@@ -248,31 +256,34 @@ export class SingleShowCheckoutComponent {
         spaceID: show.spaceID,
         showID: show.id,
       });
-      if (!this.current(generation)) return;
+      if (!this.current(generation, show)) return;
       if (
         !validSingleShowQuote(offer, { spaceID: show.spaceID, showID: show.id })
       )
         throw new Error('Incomplete offer');
       this.quote.set(offer);
     } catch {
-      if (this.current(generation))
+      if (this.current(generation, show))
         this.error.set(
           'The current offer is unavailable. Check the show’s date and channel, then refresh to retry.',
         );
     } finally {
-      if (this.current(generation)) this.busy.set(false);
+      if (this.current(generation, show)) this.busy.set(false);
     }
   }
 
   protected async open(): Promise<void> {
     const offer = this.quote();
+    const show = this.show();
     if (
       !this.enabled ||
       !this.active() ||
       !this.principal() ||
       this.busy() ||
       !this.accepted() ||
-      !offer
+      !offer ||
+      offer.spaceID !== show.spaceID ||
+      offer.showID !== show.id
     )
       return;
     const generation = this.generation;
@@ -283,7 +294,7 @@ export class SingleShowCheckoutComponent {
       const ref = { spaceID: offer.spaceID, showID: offer.showID };
       // Recheck membership, calendar and audience immediately before opening.
       const fresh = await this.api.quote(ref);
-      if (!this.current(generation)) return;
+      if (!this.current(generation, show)) return;
       if (!validSingleShowQuote(fresh, ref))
         throw new Error('Incomplete offer');
       if (singleShowQuoteIdentity(fresh) !== singleShowQuoteIdentity(offer)) {
@@ -307,7 +318,7 @@ export class SingleShowCheckoutComponent {
           refundTerms: fresh.terms.refundTerms,
         },
       });
-      if (!this.current(generation)) return;
+      if (!this.current(generation, show)) return;
       if (
         checkout.spaceID !== ref.spaceID ||
         checkout.showID !== ref.showID ||
@@ -319,7 +330,21 @@ export class SingleShowCheckoutComponent {
       if (checkout.url) {
         if (checkout.state !== 'awaiting_payment')
           throw new Error('Checkout is not payable');
-        this.navigate(singleShowTestCheckoutURL(checkout.url));
+        if (!matchingSingleShowReturnPath(checkout.returnPath, show, fresh))
+          throw new Error('Invalid return context');
+        const userID = this.principal();
+        if (!userID) return;
+        const url = singleShowTestCheckoutURL(checkout.url);
+        this.returnStore.save({
+          userID,
+          spaceID: fresh.spaceID,
+          showID: fresh.showID,
+          code: show.code,
+          tier: fresh.tier,
+          chargeID: checkout.chargeID,
+          createdAt: Date.now(),
+        });
+        this.navigate(url);
       } else {
         this.accepted.set(false);
         this.quote.set(undefined);
@@ -328,7 +353,7 @@ export class SingleShowCheckoutComponent {
         );
       }
     } catch {
-      if (this.current(generation)) {
+      if (this.current(generation, show)) {
         this.accepted.set(false);
         this.quote.set(undefined);
         this.error.set(
@@ -336,7 +361,7 @@ export class SingleShowCheckoutComponent {
         );
       }
     } finally {
-      if (this.current(generation)) this.busy.set(false);
+      if (this.current(generation, show)) this.busy.set(false);
     }
   }
 }
