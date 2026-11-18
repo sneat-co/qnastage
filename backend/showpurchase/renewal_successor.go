@@ -21,14 +21,22 @@ type RenewalSuccessor struct {
 // the same product transaction that records authorization. Repeated preparation
 // yields the same order ID. Preparation alone never submits a provider request.
 func (r *Renewals) PrepareSuccessor(ctx context.Context, scope Scope, invoice string, keys *QuoteKeys, account string) (RenewalSuccessor, error) {
+	child, _, err := r.PrepareReviewedSuccessor(ctx, scope, invoice, keys, account)
+	return child, err
+}
+
+// PrepareReviewedSuccessor also returns the committed commercial quote when a
+// changed price needs the original buyer's approval. No second audience read
+// is needed to notify them about that exact revision.
+func (r *Renewals) PrepareReviewedSuccessor(ctx context.Context, scope Scope, invoice string, keys *QuoteKeys, account string) (RenewalSuccessor, RenewalQuote, error) {
 	if err := r.admission.Check(); err != nil {
-		return RenewalSuccessor{}, err
+		return RenewalSuccessor{}, RenewalQuote{}, err
 	}
 	if keys == nil {
-		return RenewalSuccessor{}, ErrInvalid
+		return RenewalSuccessor{}, RenewalQuote{}, ErrInvalid
 	}
 	var child RenewalSuccessor
-	_, err := r.authorize(ctx, scope, invoice, func(p Purchase, offer Offer, _ bool) error {
+	quote, err := r.authorize(ctx, scope, invoice, func(p Purchase, offer Offer, _ bool) error {
 		o := Order{ID: NextRenewalOrderID(p), Scope: p.Scope, Offer: offer}
 		ref := ProviderRenewalReference{Channel: *p.RenewalReference, PreviousInvoice: p.ID}
 		token, err := keys.SealRenewalReference("test", account, o, ref)
@@ -39,7 +47,7 @@ func (r *Renewals) PrepareSuccessor(ctx context.Context, scope Scope, invoice st
 		return nil
 	})
 	if err != nil {
-		return RenewalSuccessor{}, err
+		return RenewalSuccessor{}, quote, err
 	}
-	return child, nil
+	return child, quote, nil
 }

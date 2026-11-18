@@ -20,7 +20,8 @@ func TestRenewalWorkerRequiresCurrentPayerAcceptanceAndRecoversPartialInventory(
 	now := e.lot.End.Add(-time.Minute)
 	e.now = func() time.Time { return now }
 	e.funding = &renewalFunding{}
-	reviews, err := s.NewRenewals(e.Store, &renewalReader{now: now, count: 1000}, e.now, 5*time.Minute)
+	reader := &renewalReader{now: now, count: 1000}
+	reviews, err := s.NewRenewals(e.Store, reader, e.now, 5*time.Minute)
 	require.NoError(t, err)
 	keys, err := s.NewQuoteKeys("k", map[string][]byte{"k": make([]byte, 32)})
 	require.NoError(t, err)
@@ -59,7 +60,21 @@ func TestRenewalWorkerRequiresCurrentPayerAcceptanceAndRecoversPartialInventory(
 	require.ErrorIs(t, err, s.ErrRenewalUnavailable)
 	_, err = w.Accept(ctx, other, e.lot.ID, "")
 	require.ErrorIs(t, err, s.ErrRenewalUnavailable)
+	var notified []RenewalNotice
+	deliveryErr := errors.New("inbox temporarily unavailable")
+	w = w.WithPriceChangeNotice(func(ctx context.Context, scope s.Scope, quote s.RenewalQuote) error {
+		require.Equal(t, scope.PayerUserID, ctx.Value(verifiedPayer{}))
+		n, err := NewRenewalNotice(scope, quote)
+		require.NoError(t, err)
+		notified = append(notified, n)
+		return deliveryErr
+	})
+	require.ErrorIs(t, w.Run(ctx), deliveryErr)
+	deliveryErr = nil
 	require.ErrorIs(t, w.Run(ctx), s.ErrInvalid)
+	require.Len(t, notified, 2)
+	require.Equal(t, notified[0], notified[1])
+	require.Equal(t, e.lot.Scope.PayerUserID, notified[0].PayerID)
 	require.Empty(t, posted)
 	q, err := w.Review(ctx, e.lot.Scope, e.lot.ID)
 	require.NoError(t, err)
@@ -74,6 +89,24 @@ func TestRenewalWorkerRequiresCurrentPayerAcceptanceAndRecoversPartialInventory(
 	require.ErrorIs(t, w.Run(ctx), s.ErrInvalid)
 	require.Len(t, posted, 2)
 	require.Equal(t, posted[0], posted[1])
+	require.Len(t, notified, 2)
+	// A fresh pending period at its original band follows the ordinary grant
+	// path without asking the payer to approve the same price.
+	e.save(t)
+	reader.count = 20
+	// The inventory window may be wider than the channel freshness required to
+	// authorize a charge. An unchanged early review must stay quiet.
+	now = e.lot.End.Add(-8 * time.Minute)
+	reader.now = now
+	w.window = 10 * time.Minute
+	require.ErrorIs(t, w.Run(ctx), s.ErrInvalid)
+	require.Len(t, posted, 2)
+	require.Len(t, notified, 2)
+	now = e.lot.End.Add(-time.Minute)
+	reader.now = now
+	require.ErrorIs(t, w.Run(ctx), s.ErrInvalid)
+	require.Len(t, posted, 3)
+	require.Len(t, notified, 2)
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	require.ErrorIs(t, w.Run(cancelled), context.Canceled)

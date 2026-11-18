@@ -17,6 +17,7 @@ import (
 // window in explicitly enrolled Spaces. Paymentus owns financial admission,
 // duplicate dispatch and signed payment reconciliation.
 type RenewalWorker struct {
+	notify  func(context.Context, s.Scope, s.RenewalQuote) error
 	store   *Store
 	reviews *s.Renewals
 	spaces  []coretypes.SpaceID
@@ -41,6 +42,13 @@ func NewRenewalWorker(store *Store, reviews *s.Renewals, spaces []coretypes.Spac
 	return &RenewalWorker{store: store, reviews: reviews, spaces: slices.Compact(allowed), keys: keys, account: account, window: window, asPayer: asPayer, submit: submit}, nil
 }
 
+// WithPriceChangeNotice binds an idempotent delivery to the buyer. A failed
+// delivery is retried on the next sweep while the same revision awaits consent.
+func (w RenewalWorker) WithPriceChangeNotice(notify func(context.Context, s.Scope, s.RenewalQuote) error) *RenewalWorker {
+	w.notify = notify
+	return &w
+}
+
 func (w *RenewalWorker) Run(ctx context.Context) error {
 	now := w.store.now()
 	var issues []error
@@ -54,8 +62,16 @@ func (w *RenewalWorker) Run(ctx context.Context) error {
 		}
 		for _, p := range periods {
 			payer := w.asPayer(ctx, p.Scope.PayerUserID)
-			child, e := w.reviews.PrepareSuccessor(payer, p.Scope, p.ID, w.keys, w.account)
-			if errors.Is(e, s.ErrRenewalNeedsAcceptance) || errors.Is(e, s.ErrRenewalTooEarly) {
+			child, quote, e := w.reviews.PrepareReviewedSuccessor(payer, p.Scope, p.ID, w.keys, w.account)
+			if errors.Is(e, s.ErrRenewalNeedsAcceptance) {
+				if w.notify != nil && quote.CurrentAmountMinor != quote.AmountMinor {
+					if err := w.notify(payer, p.Scope, quote); err != nil {
+						issues = append(issues, err)
+					}
+				}
+				continue
+			}
+			if errors.Is(e, s.ErrRenewalTooEarly) {
 				continue
 			}
 			if e == nil {

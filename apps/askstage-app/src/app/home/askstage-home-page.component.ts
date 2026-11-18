@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { RenewalNoticesComponent } from './renewal-notices.component';
 import { Router, RouterLink } from '@angular/router';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
@@ -27,6 +28,7 @@ export const codeFrom = showCodeFrom;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
+    RenewalNoticesComponent,
     IonHeader,
     IonToolbar,
     IonTitle,
@@ -53,6 +55,7 @@ export const codeFrom = showCodeFrom;
     </ion-header>
     <ion-content>
       <div class="page">
+        @if (visible()) { <askstage-renewal-notices /> }
         <ion-card>
           <ion-item-divider color="light">
             <ion-label><h3>Join a show</h3></ion-label>
@@ -97,6 +100,16 @@ export const codeFrom = showCodeFrom;
   styles: '.page { max-width: 560px; margin: 0 auto; }',
 })
 export class AskstageHomePageComponent {
+  // Ionic retains pages in its router outlet. Drop the private inbox listener
+  // when Home is hidden and reacquire it against the current signed-in user.
+  protected readonly visible = signal(true);
+  ionViewWillEnter() {
+    this.visible.set(true);
+  }
+  ionViewWillLeave() {
+    this.visible.set(false);
+  }
+
   private readonly router = inject(Router);
   protected readonly $input = signal('');
   protected readonly $touched = signal(false);
