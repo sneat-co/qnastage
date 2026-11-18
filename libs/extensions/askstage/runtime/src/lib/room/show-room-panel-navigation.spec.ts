@@ -12,6 +12,7 @@ import { BehaviorSubject, map, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudienceBoardService } from '../audience/audience-board.service';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
+import { ASKSTAGE_BROADCAST_CONSENT_SOURCE } from '../call-in/broadcast-consent-source';
 import { HostBoardService } from '../host/host-board.service';
 import {
   ASKSTAGE_HOST_SOURCE,
@@ -113,6 +114,10 @@ async function mount(enter = vi.fn().mockResolvedValue(admitted())) {
       },
       { provide: AlertController, useValue: {} },
       { provide: SneatRoomAdmissionSource, useValue: { enter } },
+      {
+        provide: ASKSTAGE_BROADCAST_CONSENT_SOURCE,
+        useValue: { read: async () => ({ consent: 'absent' }) },
+      },
       {
         provide: ASKSTAGE_AUDIENCE_VIEWER,
         useValue: {

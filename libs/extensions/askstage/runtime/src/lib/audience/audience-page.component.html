@@ -396,6 +396,52 @@
                       >
                     }
                   </ion-item>
+                  @if (canOffer(q.id)) {
+                    @if (callIn.$retry()) {
+                      <ion-item lines="none">
+                        <ion-button fill="outline" (click)="submitOffer(q.id)"
+                          >Retry offer</ion-button
+                        >
+                      </ion-item>
+                    } @else {
+                      <ion-item lines="none">
+                        <button
+                          #offerToggle
+                          type="button"
+                          class="call-in-toggle"
+                          [attr.aria-expanded]="callIn.$confirming() === q.id"
+                          [attr.aria-controls]="
+                            callIn.$confirming() === q.id
+                              ? 'call-in-consent-' + q.id
+                              : null
+                          "
+                          (click)="toggleOffer(q.id)"
+                        >
+                          Offer to call in
+                        </button>
+                      </ion-item>
+                      @if (
+                        callIn.$confirming() === q.id && callIn.consent;
+                        as consent
+                      ) {
+                        <ion-item lines="none" [id]="'call-in-consent-' + q.id">
+                          <ion-label class="ion-text-wrap">{{
+                            consent.text
+                          }}</ion-label>
+                        </ion-item>
+                        <ion-item lines="none">
+                          <ion-button
+                            fill="clear"
+                            (click)="callIn.cancel(); offerToggle.focus()"
+                            >Cancel</ion-button
+                          >
+                          <ion-button slot="end" (click)="submitOffer(q.id)"
+                            >Agree and offer</ion-button
+                          >
+                        </ion-item>
+                      }
+                    }
+                  }
                   @if (q.withdrawable && $confirmWithdraw() === q.id) {
                     <ion-item lines="none" class="confirm-withdraw">
                       <ion-label class="ion-text-wrap">
@@ -443,6 +489,168 @@
                 }
               </ion-list>
             </ion-card>
+          }
+
+          @if (
+            callIn.consent && $callInScope().current() && !callIn.$unsupported()
+          ) {
+            @if (callIn.$status() || callIn.$problem() || callIn.$busy()) {
+              <ion-card>
+                <ion-item-divider color="light">
+                  <ion-label><h2>Your call-in offer</h2></ion-label>
+                </ion-item-divider>
+                <ion-list lines="none">
+                  @if (callIn.$status(); as status) {
+                    <ion-item role="status">
+                      <ion-label class="ion-text-wrap">
+                        @if (status.eligible && status.state === 'requested') {
+                          Waiting for the host.
+                        } @else {
+                          Your call-in offer is no longer waiting.
+                        }
+                      </ion-label>
+                    </ion-item>
+                  }
+                  @if (callIn.$busy()) {
+                    <ion-item role="status"
+                      ><ion-label>Checking call-in status…</ion-label></ion-item
+                    >
+                  } @else if (callIn.$problem(); as problem) {
+                    <ion-item role="alert" color="danger">
+                      <ion-label class="ion-text-wrap">{{ problem }}</ion-label>
+                    </ion-item>
+                  }
+                  @if (callIn.$status() || callIn.$problem()) {
+                    <ion-item>
+                      <ion-button
+                        fill="clear"
+                        [disabled]="callIn.$busy()"
+                        (click)="checkOfferStatus()"
+                      >
+                        Check status
+                      </ion-button>
+                    </ion-item>
+                  }
+                </ion-list>
+              </ion-card>
+            }
+          }
+
+          @if (callIn.consent && !callIn.$unsupported()) {
+            @for (scope of $promptScopes(); track scope) {
+              @if (scope.current()) {
+                <askstage-caller-prompt [scope]="scope" />
+              }
+            }
+          }
+
+          @if ($broadcastScope(); as scope) {
+            @if (scope.current()) {
+              <ion-card>
+                <ion-item-divider color="light">
+                  <ion-label><h2>Your broadcast consent</h2></ion-label>
+                </ion-item-divider>
+                <ion-list lines="none">
+                  @if (broadcast.$consent(); as consent) {
+                    <ion-item role="status">
+                      <ion-label class="ion-text-wrap">
+                        @switch (consent) {
+                          @case ('yes') {
+                            Broadcast consent is recorded for this show.
+                          }
+                          @case ('withdrawn') {
+                            {{
+                              broadcast.$pointInTimeReceipt()
+                                ? 'Broadcast consent was withdrawn when this request was processed.'
+                                : 'Your broadcast consent is withdrawn.'
+                            }}
+                          }
+                          @case ('absent') {
+                            {{
+                              broadcast.$pointInTimeReceipt()
+                                ? 'No broadcast consent was recorded when this withdrawal was processed.'
+                                : 'No broadcast consent is recorded for you on this show.'
+                            }}
+                          }
+                        }
+                      </ion-label>
+                    </ion-item>
+                  } @else if (broadcast.$busy()) {
+                    <ion-item role="status">
+                      <ion-label class="ion-text-wrap"
+                        >Updating your broadcast consent…</ion-label
+                      >
+                    </ion-item>
+                  }
+                  @if (broadcast.$cleanup(); as cleanup) {
+                    @if (!broadcast.$busy()) {
+                      <ion-item role="status">
+                        <ion-label class="ion-text-wrap">
+                          @switch (cleanup) {
+                            @case ('complete') {
+                              Current call-in cleanup is complete.
+                            }
+                            @case ('not_needed') {
+                              No matching current call-in needed cleanup.
+                            }
+                            @case ('pending') {
+                              Current call-in cleanup is still pending.
+                            }
+                            @case ('superseded') {
+                              The current call-in changed before cleanup could
+                              be completed.
+                            }
+                            @case ('unknown') {
+                              Current call-in cleanup has not been confirmed.
+                            }
+                          }
+                        </ion-label>
+                      </ion-item>
+                    }
+                  }
+                  @if (broadcast.$earlierOfferUnresolved()) {
+                    <ion-item role="status">
+                      <ion-label class="ion-text-wrap">
+                        An earlier offer was unresolved. Call-in access stays
+                        closed here. Check broadcast consent again to see the
+                        latest saved state.
+                      </ion-label>
+                    </ion-item>
+                  }
+                  @if (broadcast.$problem(); as problem) {
+                    <ion-item role="alert" color="danger">
+                      <ion-label class="ion-text-wrap">{{ problem }}</ion-label>
+                    </ion-item>
+                  }
+                  <ion-item>
+                    <ion-button
+                      type="button"
+                      fill="clear"
+                      [disabled]="broadcastCheckBlocked()"
+                      (click)="checkBroadcastConsent(scope)"
+                    >
+                      Check broadcast consent
+                    </ion-button>
+                  </ion-item>
+                  @if (canWithdrawBroadcast(scope)) {
+                    <ion-item>
+                      <ion-button
+                        type="button"
+                        fill="outline"
+                        color="danger"
+                        (click)="withdrawBroadcast(scope)"
+                      >
+                        {{
+                          broadcast.$cleanup()
+                            ? 'Retry broadcast withdrawal'
+                            : 'Withdraw broadcast consent'
+                        }}
+                      </ion-button>
+                    </ion-item>
+                  }
+                </ion-list>
+              </ion-card>
+            }
           }
 
           <ion-card id="ask">

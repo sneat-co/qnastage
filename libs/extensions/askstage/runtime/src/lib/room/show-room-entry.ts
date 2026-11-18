@@ -7,11 +7,11 @@ export function createShowRoomEntry(
   source: Pick<SneatRoomAdmissionSource, 'enter'>,
   code: string,
   isCurrent?: () => boolean,
+  retry = { at: 0 },
 ): (signal: AbortSignal) => Promise<IMeetingRoomEntry> {
-  let retryAt = 0;
   return async (signal) => {
     checkActive(signal, isCurrent);
-    if (retryAt > Date.now()) await wait(retryAt - Date.now(), signal);
+    if (retry.at > Date.now()) await wait(retry.at - Date.now(), signal);
     checkActive(signal, isCurrent);
     let pass;
     try {
@@ -46,7 +46,7 @@ export function createShowRoomEntry(
       typeof pass.expiresAt === 'string' &&
       Date.parse(pass.expiresAt) > Date.now()
     ) {
-      retryAt = 0;
+      retry.at = 0;
       return { credential: pass.token, roomUrl: pass.roomURL };
     }
     if (
@@ -59,7 +59,7 @@ export function createShowRoomEntry(
       const seconds = pass.retryAfter === undefined ? 1 : pass.retryAfter;
       // The existing server contract bounds pending waits to sixty seconds.
       if (Number.isInteger(seconds) && seconds >= 0 && seconds <= 60) {
-        retryAt = Date.now() + Math.max(1, seconds) * 1000;
+        retry.at = Date.now() + Math.max(1, seconds) * 1000;
         throw new MeetingEntryError(
           'entry-refused',
           'Room entry is still pending. Try again shortly.',

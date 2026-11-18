@@ -22,6 +22,7 @@ import {
   input,
   OnDestroy,
   signal,
+  untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
@@ -71,7 +72,15 @@ import {
   VideoStartPanelComponent,
   type VideoStartContext,
 } from './video-start-panel.component';
+import {
+  HostBroadcastPanelComponent,
+  type HostBroadcastContext,
+} from './host-broadcast-panel.component';
 import { ShowRoomPanelComponent } from '../room/show-room-panel.component';
+import { AudienceBroadcastConsentService } from '../call-in/audience-broadcast-consent.service';
+import { HostCallInOffersComponent } from '../call-in/host-call-in-offers.component';
+import { HostCallInTurnComponent } from '../call-in/host-call-in-turn.component';
+import { type CallInScope, readCallInConsent } from '../call-in/call-in-source';
 import { SneatRoomAdmissionSource } from '../room/room-admission-source';
 import { createShowRoomEntry } from '../room/show-room-entry';
 
@@ -83,6 +92,7 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
   templateUrl: './host-dashboard-page.component.html',
   styleUrl: './host-dashboard-page.component.scss',
   providers: [AudienceBoardService, HostBoardService],
+  viewProviders: [AudienceBroadcastConsentService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
@@ -109,6 +119,9 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
     IonSpinner,
     ShowRoomPanelComponent,
     VideoStartPanelComponent,
+    HostBroadcastPanelComponent,
+    HostCallInOffersComponent,
+    HostCallInTurnComponent,
   ],
 })
 export class HostDashboardPageComponent implements OnDestroy {
@@ -121,9 +134,11 @@ export class HostDashboardPageComponent implements OnDestroy {
   private readonly router = inject(Router);
   private readonly viewer = inject(ASKSTAGE_AUDIENCE_VIEWER);
   private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly broadcastConsent = inject(AudienceBroadcastConsentService);
 
   /** Undefined until sign-in state is known. */
   protected readonly $signedIn = toSignal(this.viewer.signedIn);
+  private readonly $viewerID = toSignal(this.viewer.userID);
   // Count distinct stream transitions before signals can coalesce a quick
   // sign-out/sign-in back to the same identity. Duplicate auth emissions
   // must not close a room or bypass its pending retry deadline.
@@ -148,15 +163,21 @@ export class HostDashboardPageComponent implements OnDestroy {
     () => this.$openedRoomEntry() === this.$roomEntry(),
   );
   private readonly roomAdmission = inject(SneatRoomAdmissionSource);
-  // Keep the server's pending deadline across panel close/reopen, but never
-  // carry a previous identity/show's retry state into a new room session.
+  private readonly $roomRetirement = signal(0);
+  // Keep this actor/show's pending deadline while retiring local credentials.
+  private readonly $roomRetry = computed(() => {
+    this.$staffScope();
+    this.staff.$accessGeneration();
+    return { at: 0 };
+  });
   protected readonly $roomEntry = computed<ShowRoomEntry>(() => {
     const { code } = this.$staffScope();
-    this.staff.$accessGeneration();
+    this.$roomRetirement();
     const entry: ShowRoomEntry = createShowRoomEntry(
       this.roomAdmission,
       code,
       () => this.$roomOpen() && this.canOpenRoom(entry),
+      this.$roomRetry(),
     );
     return entry;
   });
@@ -192,6 +213,88 @@ export class HostDashboardPageComponent implements OnDestroy {
   );
 
   private readonly $videoVisible = signal(true);
+  private readonly callInEnabled = !!readCallInConsent();
+  private readonly $offerAuthority = computed(() => {
+    this.$answer();
+    return this.staff.authorityGeneration;
+  });
+  private readonly $hostBroadcastStage = computed<CallInScope>(() => {
+    const staffScope = this.$staffScope();
+    const authority = this.$offerAuthority();
+    return {
+      code: staffScope.code,
+      current: () =>
+        this.$staffScope() === staffScope &&
+        this.$offerAuthority() === authority &&
+        this.$role() === 'host' &&
+        this.$canPrepareVideo(),
+    };
+  });
+
+  private readonly $unresolvedHostBroadcastScope = signal<
+    ReturnType<typeof this.$staffScope> | undefined
+  >(undefined);
+  protected readonly $hostBroadcastScopes = computed<
+    readonly HostBroadcastContext[]
+  >(() => {
+    const scope = this.$staffScope();
+    return [
+      {
+        code: scope.code,
+        current: () =>
+          this.$staffScope() === scope &&
+          this.$signedIn() === true &&
+          !!this.$viewerID() &&
+          this.$videoVisible(),
+        stage: () => this.$hostBroadcastStage(),
+        retireRoom: () => this.retireRoomForBroadcastWithdrawal(),
+        unresolvedStageWrite: () =>
+          this.$unresolvedHostBroadcastScope() === scope,
+        setUnresolvedStageWrite: (unresolved) => {
+          if (this.$staffScope() === scope)
+            this.$unresolvedHostBroadcastScope.set(
+              unresolved ? scope : undefined,
+            );
+        },
+      },
+    ];
+  });
+  private readonly $broadcastRoomBlocked = computed(() =>
+    this.broadcastConsent.blocksBackstage(this.$hostBroadcastScopes()[0]),
+  );
+
+  protected readonly $offerScopes = computed<readonly CallInScope[]>(() => {
+    const entry = this.$roomEntry();
+    const authority = this.$offerAuthority();
+    return [
+      {
+        code: this.code(),
+        current: () =>
+          this.callInEnabled &&
+          this.$videoVisible() &&
+          this.isCurrentStaff(entry) &&
+          this.$offerAuthority() === authority &&
+          this.$role() === 'host' &&
+          this.$state() === 'live',
+      },
+    ];
+  });
+  protected readonly $turnScopes = computed<readonly CallInScope[]>(() => {
+    const entry = this.$roomEntry();
+    const authority = this.$offerAuthority();
+    return [
+      {
+        code: this.code(),
+        current: () =>
+          this.callInEnabled &&
+          this.$videoVisible() &&
+          this.isCurrentStaff(entry) &&
+          this.$offerAuthority() === authority &&
+          this.$role() === 'host' &&
+          (this.$state() === 'live' || this.$over()),
+      },
+    ];
+  });
   protected readonly $canPrepareVideo = computed(
     () =>
       this.$videoVisible() &&
@@ -260,7 +363,16 @@ export class HostDashboardPageComponent implements OnDestroy {
       this.closeRoom();
     });
     effect(() => {
+      if (this.$broadcastRoomBlocked()) {
+        untracked(() => this.retireRoomEntry());
+      }
+    });
+    effect(() => {
       const scope = this.$staffScope();
+      untracked(() => {
+        if (this.$unresolvedHostBroadcastScope() !== scope)
+          this.$unresolvedHostBroadcastScope.set(undefined);
+      });
       this.$confirmedRoomEntry.set(undefined);
       this.board.close();
       if (!this.$signedIn()) {
@@ -285,6 +397,7 @@ export class HostDashboardPageComponent implements OnDestroy {
 
   ionViewWillLeave(): void {
     this.$videoVisible.set(false);
+    this.broadcastConsent.close();
     // Ionic caches routed pages and detaches their change detectors before
     // this event. Destroy the child now: a signal-only update could leave
     // admission or media alive until the cached page becomes visible again.
@@ -294,6 +407,7 @@ export class HostDashboardPageComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     clearInterval(this.clockTimer);
+    this.broadcastConsent.close();
     this.staff.close();
     this.board.close();
   }
@@ -308,11 +422,29 @@ export class HostDashboardPageComponent implements OnDestroy {
   }
 
   private canOpenRoom(entry: ShowRoomEntry): boolean {
-    return this.isCurrentStaff(entry) && !this.$over();
+    return (
+      this.$videoVisible() &&
+      this.isCurrentStaff(entry) &&
+      !this.$over() &&
+      !this.$broadcastRoomBlocked()
+    );
   }
 
   protected openRoom(entry: ShowRoomEntry): void {
     if (this.canOpenRoom(entry)) this.$openedRoomEntry.set(entry);
+  }
+
+  private retireRoomEntry(): void {
+    const wasCurrent = this.isCurrentStaff(this.$roomEntry());
+    this.closeRoom();
+    this.$roomRetirement.update((generation) => generation + 1);
+    if (wasCurrent) this.$confirmedRoomEntry.set(this.$roomEntry());
+  }
+
+  private retireRoomForBroadcastWithdrawal(): void {
+    this.retireRoomEntry();
+    // Destroy the active panel and abort its admission before sending withdrawal.
+    this.changeDetector.detectChanges();
   }
 
   protected closeRoom(): void {
