@@ -57,12 +57,10 @@ github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINE
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/rogpeppe/go-internal v1.9.0 h1:73kH8U+JUqXU8lRuOHeVHaa/SZPifC7BkcraZVejAe8=
 github.com/rogpeppe/go-internal v1.9.0/go.mod h1:WtVeX8xhTBvf0smdhujwtBcq4Qrzq/fJaraNFVN+nFs=
-github.com/sneat-co/paymentus/backend v0.76.3-0.20261118084143-67b792000844 h1:AxUktkOX/qB/KgG+WVHemudDliweU5Vtl3bbbJgumsM=
-github.com/sneat-co/paymentus/backend v0.76.3-0.20261118084143-67b792000844/go.mod h1:08p/5xNJ3bRujEuVSm0XQgDc4PbOoWQiQyqeqX4EXTk=
-github.com/sneat-co/paymentus/backend v0.77.2-0.20261118093427-37454f50538c h1:qhqu87/yf3ilklZvyFuljR+lZ5B7hbKOsCsEfSwI4oc=
-github.com/sneat-co/paymentus/backend v0.77.2-0.20261118093427-37454f50538c/go.mod h1:08p/5xNJ3bRujEuVSm0XQgDc4PbOoWQiQyqeqX4EXTk=
-github.com/sneat-co/sneat-core-modules v0.120.10-0.20261118074236-a37d7501dbca h1:8tQy+mxgvlI/zkrcef/rP8/cLFPchoEBW30/ZOWRpq4=
-github.com/sneat-co/sneat-core-modules v0.120.10-0.20261118074236-a37d7501dbca/go.mod h1:TgzpfoPP6cd6X2Vm2vlbC910dNCqBz2d1xjVeiYyJUQ=
+github.com/sneat-co/paymentus/backend v0.78.0 h1:J7PbijJ8MQZOoRCa6n3GYItJSez6Q3MhiprXAGLNAX0=
+github.com/sneat-co/paymentus/backend v0.78.0/go.mod h1:08p/5xNJ3bRujEuVSm0XQgDc4PbOoWQiQyqeqX4EXTk=
+github.com/sneat-co/sneat-core-modules v0.121.0 h1:0ygP66W/aSPc2ZCYM657LNG2VfuKEd5rnDFpI5oPN5U=
+github.com/sneat-co/sneat-core-modules v0.121.0/go.mod h1:TgzpfoPP6cd6X2Vm2vlbC910dNCqBz2d1xjVeiYyJUQ=
 github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0 h1:4mMCFWqu8Ettkb4FfUMfouHr/dPM3jaE+Gmrf/1q2MQ=
 github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0/go.mod h1:yE5S8JhFE5tx2iu29TiVUfeni1ZL8bNNEsHhilfENK8=
 github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261115060709-e43f72be49fe h1:sfX9HQZrnOZDEruM8YizS4KST5YB5V+3igjDtKmzguw=

@@ -225,7 +225,7 @@ func (r *payments) LoadPurchaseReturn(ctx context.Context, tx dal.ReadTransactio
 		snap.ClosedBy = &q
 		return snap, nil
 	}
-	if lot.Pending == nil || lot.Restricted || (lot.Offer.Recurring() && lot.StoppedAt == nil) {
+	if lot.Pending == nil || (lot.Offer.Recurring() && lot.StoppedAt == nil) {
 		return snap, s.ErrConflict
 	}
 	if err = r.funding.CheckFunding(ctx, tx, scope, lot.OrderID, lot.ID, lot.PaymentID); err != nil {
