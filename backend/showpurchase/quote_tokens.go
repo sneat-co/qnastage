@@ -36,10 +36,11 @@ func NewQuoteKeys(active string, secrets map[string][]byte) (*QuoteKeys, error) 
 // Only commitments and public prices are exposed. Operator and payer identities
 // and the private request ID are absent from the bearer-visible payload.
 type quoteClaims struct {
-	Binding string `json:"b"`
-	Terms   string `json:"t"`
-	Offer   Offer  `json:"o"`
-	Expires int64  `json:"e"`
+	Reference *RenewalReference `json:"r,omitempty"`
+	Binding   string            `json:"b"`
+	Terms     string            `json:"t"`
+	Offer     Offer             `json:"o"`
+	Expires   int64             `json:"e"`
 }
 
 func requestBinding(scope Scope, locator ChannelLocator, plan, request string) string {

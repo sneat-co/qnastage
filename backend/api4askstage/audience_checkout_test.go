@@ -43,6 +43,10 @@ func (a *testAudienceOrders) AdmitAudienceOrder(_ context.Context, scope s.Scope
 func (a *testAudienceOrders) Checkout(ctx context.Context, o s.Order) (string, error) {
 	return a.commerce.OpenCheckout(ctx, o.Scope, o.ID, o.Offer)
 }
+func (a *testAudienceOrders) CheckoutReviewedSubscription(ctx context.Context, o s.Order, _ s.RenewalReference) (string, error) {
+	return a.Checkout(ctx, o)
+}
+
 func confirmedPurchaseBody(t *testing.T, e *env, plan, request string) string {
 	t.Helper()
 	const channel = `"channel":{"platform":"youtube","handle":"@test"}`

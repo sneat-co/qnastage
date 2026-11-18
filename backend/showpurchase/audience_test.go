@@ -41,6 +41,9 @@ func (a *authorityProbe) Checkout(_ context.Context, o Order) (string, error) {
 	a.posted = append(a.posted, o)
 	return "hosted", nil
 }
+func (a *authorityProbe) CheckoutReviewedSubscription(ctx context.Context, o Order, _ RenewalReference) (string, error) {
+	return a.Checkout(ctx, o)
+}
 func audienceEnv(t *testing.T) (*AudienceCheckout, *authorityProbe, Scope, ChannelLocator) {
 	t.Helper()
 	a := &authorityProbe{evidence: VerifiedAudience{Platform: "youtube", ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa", Handle: "@creator", Subscribers: 999, MeasuredAt: time.Now().UTC(), Source: "read"}}

@@ -19,7 +19,7 @@ func storedQuote(q *s.Quote) *dbo4askstage.PurchaseReturn {
 	return &dbo4askstage.PurchaseReturn{Revision: q.Revision, RefundCents: q.RefundCents, Remaining: q.Remaining}
 }
 func fromPurchase(p s.Purchase) *dbo4askstage.PurchaseDbo {
-	r := &dbo4askstage.PurchaseDbo{PayerUserID: p.Scope.PayerUserID, OrderID: p.OrderID, PaymentID: p.PaymentID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Units: p.Offer.Units, PaidCents: p.Offer.PaidCents, SingleCents: p.Offer.SingleCents, PaidAt: p.PaidAt, PeriodStart: p.Start, PeriodEnd: p.End, Revision: int64(p.Revision), Restricted: p.Restricted, Closed: p.Closed, StoppedAt: p.StoppedAt, PendingReturn: storedQuote(p.Pending), ReturnReceipt: storedQuote(p.Receipt), Uses: make([]dbo4askstage.PurchaseUse, 0, len(p.Uses))}
+	r := &dbo4askstage.PurchaseDbo{RenewalReference: (*dbo4askstage.PurchaseRenewalReference)(p.RenewalReference), NextRenewal: (*dbo4askstage.PurchaseNextRenewal)(p.NextRenewal), PayerUserID: p.Scope.PayerUserID, OrderID: p.OrderID, PaymentID: p.PaymentID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Units: p.Offer.Units, PaidCents: p.Offer.PaidCents, SingleCents: p.Offer.SingleCents, PaidAt: p.PaidAt, PeriodStart: p.Start, PeriodEnd: p.End, Revision: int64(p.Revision), Restricted: p.Restricted, Closed: p.Closed, StoppedAt: p.StoppedAt, PendingReturn: storedQuote(p.Pending), ReturnReceipt: storedQuote(p.Receipt), Uses: make([]dbo4askstage.PurchaseUse, 0, len(p.Uses))}
 	for _, u := range p.Uses {
 		r.Uses = append(r.Uses, dbo4askstage.PurchaseUse{ShowID: u.ShowID, Delivered: u.Delivered})
 		if u.Delivered {
@@ -40,6 +40,11 @@ func toPurchase(spaceID, id string, r *dbo4askstage.PurchaseDbo) (s.Purchase, er
 		return s.Purchase{}, err
 	}
 	p := b[0]
+	p.RenewalReference = (*s.RenewalReference)(r.RenewalReference)
+	p.NextRenewal = (*s.NextRenewal)(r.NextRenewal)
+	if !p.ValidRenewalState() {
+		return s.Purchase{}, s.ErrInvalid
+	}
 	p.Revision = uint64(r.Revision)
 	p.Closed, p.Restricted, p.StoppedAt = r.Closed, r.Restricted, r.StoppedAt
 	p.Receipt, p.Pending = domainQuote(r.ReturnReceipt), domainQuote(r.PendingReturn)

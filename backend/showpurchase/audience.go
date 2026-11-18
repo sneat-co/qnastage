@@ -91,6 +91,13 @@ type HostedCheckout interface {
 	Checkout(context.Context, Order) (string, error)
 }
 
+// BoundedRenewalCheckout must ensure the first schedule expires after one paid
+// period before Stripe can charge. Recovered checkouts preserve the first
+// signed provider reference and never replace it with a later equivalent quote.
+type BoundedRenewalCheckout interface {
+	CheckoutReviewedSubscription(context.Context, Order, RenewalReference) (string, error)
+}
+
 type AudienceCheckout struct {
 	resolver       PurchaseAudienceResolver
 	orders         AudienceOrderAuthority
@@ -110,7 +117,10 @@ func NewAudienceCheckout(r PurchaseAudienceResolver, o AudienceOrderAuthority, p
 func audienceRevision(scope Scope, locator ChannelLocator, evidence VerifiedAudience, offer Offer) string {
 	// A new sample or small change within the agreed band may have the same price.
 	// A different underlying channel, payer, locator, plan or price requires a new confirmation.
-	payload, _ := json.Marshal([]any{"askstage-purchase-audience", scope, locator, evidence.Platform, evidence.ChannelID, offer})
+	return commitment([]any{"askstage-purchase-audience", scope, locator, evidence.Platform, evidence.ChannelID, offer})
+}
+func commitment(parts []any) string {
+	payload, _ := json.Marshal(parts)
 	sum := sha256.Sum256(payload)
 	return hex.EncodeToString(sum[:])
 }
@@ -146,8 +156,14 @@ func (c *AudienceCheckout) verified(ctx context.Context, scope Scope, locator Ch
 	if scope.SpaceID == "" || scope.PayerUserID == "" || !locator.Valid() {
 		return AudienceOrder{}, ErrInvalid
 	}
-	if _, err := SelectOffer(plan, "0"); err != nil {
+	offer, err := SelectOffer(plan, "0")
+	if err != nil {
 		return AudienceOrder{}, err
+	}
+	if offer.Recurring() {
+		if _, ok := c.payments.(BoundedRenewalCheckout); !ok {
+			return AudienceOrder{}, ErrCheckoutPlanUnavailable
+		}
 	}
 	if availability, ok := c.orders.(interface{ CheckCheckoutPlan(string) error }); ok {
 		if err := availability.CheckCheckoutPlan(plan); err != nil {
@@ -163,7 +179,7 @@ func (c *AudienceCheckout) verified(ctx context.Context, scope Scope, locator Ch
 		return AudienceOrder{}, err
 	}
 	_, tier := const4askstage.AudienceBand(a.Subscribers)
-	offer, _ := SelectOffer(plan, tier)
+	offer, _ = SelectOffer(plan, tier)
 	return AudienceOrder{Order: Order{Scope: scope, Offer: offer}, Locator: locator, Audience: a, Revision: audienceRevision(scope, locator, a, offer)}, nil
 }
 
@@ -175,7 +191,11 @@ func (c *AudienceCheckout) Quote(ctx context.Context, scope Scope, locator Chann
 	if err != nil {
 		return AudienceQuote{}, err
 	}
-	token := c.keys.sign(quoteClaims{Binding: requestBinding(scope, locator, plan, request), Terms: o.Revision, Offer: o.Offer, Expires: o.Audience.MeasuredAt.Add(c.maxEvidenceAge).UnixNano()})
+	claims := quoteClaims{Binding: requestBinding(scope, locator, plan, request), Terms: o.Revision, Offer: o.Offer, Expires: o.Audience.MeasuredAt.Add(c.maxEvidenceAge).UnixNano()}
+	if o.Offer.Recurring() {
+		claims.Reference = &RenewalReference{Platform: o.Audience.Platform, ChannelID: o.Audience.ChannelID}
+	}
+	token := c.keys.sign(claims)
 	return AudienceQuote{Platform: o.Audience.Platform, Handle: o.Audience.Handle, Subscribers: o.Audience.Subscribers, Tier: o.Offer.Tier, AmountMinor: o.Offer.PaidCents, Currency: "EUR", Plan: plan, Revision: token}, nil
 }
 
@@ -189,6 +209,10 @@ func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator Cha
 	}
 	if claims.Binding != requestBinding(scope, locator, plan, key) || claims.Offer.Plan != plan {
 		return "", ErrPurchaseQuoteChanged
+	}
+	bounded, ok := c.payments.(BoundedRenewalCheckout)
+	if claims.Offer.Recurring() && (!ok || claims.Reference == nil || !claims.Reference.Valid()) {
+		return "", ErrCheckoutPlanUnavailable
 	}
 	order, found, err := c.orders.OriginalAudienceOrder(ctx, scope, key)
 	if err != nil {
@@ -215,6 +239,9 @@ func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator Cha
 	}
 	if order.ID == "" || order.Scope != scope || order.Offer != claims.Offer {
 		return "", ErrPurchaseQuoteChanged
+	}
+	if order.Offer.Recurring() {
+		return bounded.CheckoutReviewedSubscription(ctx, order, *claims.Reference)
 	}
 	return c.payments.Checkout(ctx, order)
 }

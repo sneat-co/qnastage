@@ -129,6 +129,9 @@ func (store *Store) Read(ctx context.Context, scope s.Scope) (b s.Book, err erro
 	return
 }
 func (store *Store) ApplyPaid(ctx context.Context, order s.Order, paid s.Invoice, apply func(*s.Book) error) error {
+	return store.applyPaid(ctx, order, paid, nil, apply)
+}
+func (store *Store) applyPaid(ctx context.Context, order s.Order, paid s.Invoice, ref *s.ProviderRenewalReference, apply func(*s.Book) error) error {
 	if !validScope(order.Scope) || !validID(paid.ID) || order.ID != paid.OrderID || apply == nil {
 		return s.ErrInvalid
 	}
@@ -143,6 +146,15 @@ func (store *Store) ApplyPaid(ctx context.Context, order s.Order, paid s.Invoice
 		b, err := readList(ctx, tx, order.Scope, "orderID", order.ID)
 		if err != nil {
 			return err
+		}
+		if ref != nil && ref.PreviousInvoice != "" {
+			previous, e := readScoped(ctx, tx, order.Scope, ref.PreviousInvoice)
+			if e != nil {
+				return e
+			}
+			if !s.MatchesAuthorizedRenewal(previous, order, paid, *ref) {
+				return s.ErrConflict
+			}
 		}
 		before := len(b)
 		if err = apply(&b); err != nil {
