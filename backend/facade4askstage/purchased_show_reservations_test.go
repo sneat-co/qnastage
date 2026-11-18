@@ -81,6 +81,9 @@ func newPaidPlan(t *testing.T) *paidShowFixture {
 		Now: e.clock.now, Roles: defaultRoles(), SpaceRoles: defaultSpaceRoles(),
 		Happenings: e.calendar, ShowEntries: e.calendar, RoomMemberAccess: member,
 		ShowRoom: v.room, TerminalRoom: v.room, Streamer: v.stream, PurchasedShows: r,
+		RedemptionAudience: &RedemptionAudience{MaxAge: time.Minute, Resolver: redemptionResolver(func(_ context.Context, _ showpurchase.Scope, locator showpurchase.ChannelLocator) (showpurchase.VerifiedAudience, error) {
+			return showpurchase.VerifiedAudience{Platform: locator.Platform, ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa", Handle: locator.Handle, Subscribers: 2_000, MeasuredAt: e.clock.now(), Source: "read"}, nil
+		})},
 	})
 	k := dbo4askstage.LevelVideo
 	req := createReq(testRequestID)

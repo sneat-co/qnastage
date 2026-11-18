@@ -60,6 +60,9 @@ var errorTable = []struct {
 	errs []error
 	e    apiError
 }{
+	{[]error{showpurchase.ErrRedemptionAudienceExceedsBand}, apiError{http.StatusConflict, "redemption_audience_exceeds_band", "The available shows cover a smaller audience. Choose another purchase or channel.", 0, ""}},
+	{[]error{showpurchase.ErrRedemptionAudienceUnverified}, apiError{http.StatusConflict, "redemption_audience_unverified", "We need to verify this show's audience before using a show.", 0, ""}},
+	{[]error{showpurchase.ErrRedemptionAudienceUnavailable}, apiError{http.StatusServiceUnavailable, "redemption_audience_unavailable", "Audience verification is temporarily unavailable. Please try again.", 1, ""}},
 	{[]error{facade4askstage.ErrUnauthenticated, facade.ErrUnauthorized}, apiError{http.StatusUnauthorized, "unauthenticated", "Sign in to do this.", 0, ""}},
 	{[]error{facade4askstage.ErrForbidden}, apiError{http.StatusForbidden, "forbidden", "You are not on this show's team for this action.", 0, ""}},
 	{[]error{facade4askstage.ErrShowNotFound}, apiError{http.StatusNotFound, "show_not_found", "No show has this code.", 0, ""}},
@@ -81,6 +84,9 @@ var errorTable = []struct {
 	{[]error{showpurchase.ErrCheckoutExpiredUnpaid}, apiError{http.StatusConflict, "checkout_expired_unpaid", "The unpaid checkout expired. Start a new checkout.", 0, ""}},
 	{[]error{showpurchase.ErrConflict}, apiError{http.StatusConflict, "purchase_conflict", "The purchase changed or cannot be used for this action.", 0, ""}},
 	{[]error{facade4askstage.ErrStale}, apiError{http.StatusConflict, "stale", "The show changed; check and try again.", 0, ""}},
+	{[]error{showpurchase.ErrAudienceUnavailable}, apiError{http.StatusServiceUnavailable, "purchase_audience_unavailable", "Channel verification is unavailable. Retry or request a manual check.", 0, ""}},
+	{[]error{showpurchase.ErrAudienceUnverified}, apiError{http.StatusConflict, "purchase_audience_unverified", "The channel audience needs verification.", 0, ""}},
+	{[]error{showpurchase.ErrPurchaseQuoteChanged}, apiError{http.StatusConflict, "purchase_quote_changed", "The verified channel or price has changed. Review the new quote.", 0, ""}},
 	{[]error{facade4askstage.ErrInvalidState}, apiError{http.StatusConflict, "invalid_state", "Not possible in the question's or the show's current state.", 0, ""}},
 	{[]error{facade4askstage.ErrNotStartedLimit}, apiError{http.StatusConflict, "limit_reached", "This Space has 20 shows planned, published or live.", 0, "notStarted"}},
 	{[]error{facade4askstage.ErrPerDayLimit}, apiError{http.StatusConflict, "limit_reached", "This Space created 50 shows today (UTC); try again tomorrow.", 0, "perDay"}},

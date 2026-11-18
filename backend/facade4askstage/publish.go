@@ -8,6 +8,7 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
@@ -56,15 +57,22 @@ func (f *Facade) PublishShow(ctx context.Context, caller Caller, req ShowRequest
 	if f.showEntries == nil {
 		return nil, ErrCalendarUnavailable
 	}
+	var evidence *redemptionSample
 	for range const4askstage.ShowCodeTries {
-		if p, err := f.publishTx(ctx, show, caller); !record.IsAlreadyExists(err) {
+		p, err := f.publishTx(ctx, show, caller, evidence)
+		var needed *redemptionLookup
+		if errors.As(err, &needed) {
+			evidence = f.redemptionAudience.measure(ctx, show, caller, needed.channel)
+			p, err = f.publishTx(ctx, show, caller, evidence)
+		}
+		if !record.IsAlreadyExists(err) {
 			return p, err
 		}
 	}
 	return nil, ErrTryAgain
 }
 
-func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef, caller Caller) (p *PlannedShow, err error) {
+func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef, caller Caller, evidence *redemptionSample) (p *PlannedShow, err error) {
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		s, err := readShow(ctx, tx, show)
 		if err != nil {
@@ -100,21 +108,28 @@ func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef, calle
 		if !entry.Start.After(now) {
 			return ErrStartPassed
 		}
-		stampID, err := f.newStampID()
-		if err != nil {
-			return err
-		}
 		mode := dbo4askstage.ModeListen
 		if s.Settings.Counters == const4askstage.TalliesPoll {
 			mode = dbo4askstage.ModePoll
 		}
-		if f.purchasedVideo(show, s) {
+		paidVideo := f.purchasedVideo(show, s)
+		if evidence != nil && !paidVideo {
+			return ErrStale
+		}
+		if paidVideo {
 			if err := f.CheckPurchaseCheckout(show.SpaceID); err != nil {
+				return err
+			}
+			if err := f.redemptionAudience.apply(s, evidence, now); err != nil {
 				return err
 			}
 			if err := f.purchasedShows.Reserve(ctx, tx, show, caller, s, now, entry.Start); err != nil {
 				return err
 			}
+		}
+		stampID, err := f.newStampID()
+		if err != nil {
+			return err
 		}
 		// Writes, after every read.
 		stamp := &dbo4askstage.StampDbo{At: now, State: dbo4askstage.StampScheduled, Submissions: dbo4askstage.SubmissionsOpen, Mode: mode}
@@ -133,9 +148,12 @@ func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef, calle
 		}
 		sweepAt := entry.Start.UTC().Add(const4askstage.NoStartAfterHours * time.Hour)
 		s.State, s.PublishedAt, s.StampID, s.SweepAt = dbo4askstage.ShowStateScheduled, &now, stampID, &sweepAt
-		if err := write(ctx, tx, dal4askstage.NewShowKey(show),
-			set(s.State, dbo4askstage.FieldState), set(now, dbo4askstage.FieldPublishedAt),
-			set(stampID, dbo4askstage.FieldStampID), set(sweepAt, dbo4askstage.FieldSweepAt)); err != nil {
+		writes := []update.Update{set(s.State, dbo4askstage.FieldState), set(now, dbo4askstage.FieldPublishedAt),
+			set(stampID, dbo4askstage.FieldStampID), set(sweepAt, dbo4askstage.FieldSweepAt)}
+		if evidence != nil {
+			writes = append(writes, set(s.Level, dbo4askstage.FieldLevel))
+		}
+		if err := write(ctx, tx, dal4askstage.NewShowKey(show), writes...); err != nil {
 			return err
 		}
 		p = publishedShow(show, s, entry)

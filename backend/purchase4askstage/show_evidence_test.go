@@ -11,6 +11,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	d "github.com/sneat-co/askstage/backend/dbo4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	s "github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,7 +20,7 @@ func TestRecordedAudienceBandsAndSources(t *testing.T) {
 	level := &d.ShowLevel{Kind: d.LevelVideo, Source: "read", ReadAt: at}
 	show := &d.ShowDbo{Level: level, Channel: &d.ShowChannel{Platform: "youtube", Handle: "@pilot"}}
 	read := func() (string, error) {
-		return (RecordedShowEvidence{}).AudienceTier(t.Context(), nil, dal4askstage.ShowRef{}, show)
+		return (RecordedShowEvidence{MaxAudienceAge: time.Hour}).AudienceTier(t.Context(), nil, dal4askstage.ShowRef{}, show)
 	}
 	audienceBands := [...]struct {
 		minimum int64
@@ -117,7 +118,7 @@ func TestRecordedDeliverySettlesPartiallyUsedPack(t *testing.T) {
 	// Simulate the independent destination observer completing after End.
 	final := false
 	observerErr := errors.New("destination has not finalized")
-	evidence := RecordedShowEvidence{VerifyFinalMeasurement: func(_ context.Context, tx dal.ReadTransaction, ref dal4askstage.ShowRef, snapshot *d.ShowDbo) error {
+	evidence := RecordedShowEvidence{Now: func() time.Time { return e.now().Add(30 * time.Minute) }, MaxAudienceAge: time.Hour, VerifyFinalMeasurement: func(_ context.Context, tx dal.ReadTransaction, ref dal4askstage.ShowRef, snapshot *d.ShowDbo) error {
 		require.Equal(t, d.ShowStateEnded, snapshot.State)
 		require.Len(t, snapshot.Stream.Intervals, 1)
 		require.NotNil(t, tx)
@@ -143,7 +144,7 @@ func TestRecordedDeliverySettlesPartiallyUsedPack(t *testing.T) {
 	}
 	for _, id := range []string{"one", "two", "three", "short"} {
 		ref.ShowID = id
-		show = &d.ShowDbo{State: d.ShowStatePlanning, Level: &d.ShowLevel{Kind: d.LevelVideo, Source: "read", ReadAt: start, Band: "Up to 999", Subscribers: new(int64(250))}, Channel: &d.ShowChannel{Platform: "youtube", Handle: "@pilot"}}
+		show = &d.ShowDbo{State: d.ShowStatePlanning, Level: &d.ShowLevel{Kind: d.LevelVideo, Source: "read", ReadAt: start, Band: "Up to 999", Subscribers: new(int64(250))}, Channel: &d.ShowChannel{Platform: "youtube", Handle: "@channel-" + id}}
 		save()
 		require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 			rec := record.NewRecordWithData(dal4askstage.NewShowKey(ref), new(d.ShowDbo))
@@ -195,7 +196,7 @@ func TestRecordedEvidenceRejectsFutureFacts(t *testing.T) {
 	e := newPaymentSetup(t, "pack5")
 	now := e.now()
 	ahead := now.Add(time.Second)
-	r := RecordedShowEvidence{Now: func() time.Time { return now }}
+	r := RecordedShowEvidence{MaxAudienceAge: time.Hour, Now: func() time.Time { return now }}
 	show := &d.ShowDbo{State: d.ShowStateEnded, LiveAt: &now, EndedAt: &ahead, Channel: &d.ShowChannel{Platform: "youtube", Handle: "@pilot"}, Level: &d.ShowLevel{Kind: d.LevelVideo, Source: "read", Subscribers: new(int64(999)), Band: "Up to 999", ReadAt: ahead}}
 	ref := dal4askstage.ShowRef{SpaceID: "spaceabc", ShowID: "future"}
 	_, err := r.AudienceTier(t.Context(), nil, ref, show)
@@ -213,4 +214,17 @@ func TestRecordedEvidenceRejectsFutureFacts(t *testing.T) {
 func TestMeasurementRequiresEndedVideo(t *testing.T) {
 	_, err := measuredDelivery(&d.ShowDbo{})
 	require.ErrorIs(t, err, ErrShowEvidencePending)
+}
+
+func TestUnverifiedRedemptionPreservesAllPurchasedShows(t *testing.T) {
+	at := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
+	stamp := at.Add(-time.Hour)
+	level := &d.ShowLevel{Kind: d.LevelVideo, Source: "confirmed", ConfirmedBy: new("operator"), ConfirmedAt: &stamp, Band: "up to 999", Subscribers: new(int64(10))}
+	show := &d.ShowDbo{Level: level, Channel: &d.ShowChannel{Platform: "youtube", Handle: "@pilot"}}
+	c := newStoreCase(t)
+	e := RecordedShowEvidence{Now: func() time.Time { return at }, MaxAudienceAge: time.Hour}
+	b := bookings{c.Store, e}
+	_, err := b.ReadForPublish(t.Context(), nil, dal4askstage.ShowRef{SpaceID: "spacealpha", ShowID: "show"}, f.Caller{UserID: "payerA"}, show)
+	require.ErrorIs(t, err, ErrShowEvidencePending)
+	require.ErrorIs(t, err, s.ErrRedemptionAudienceUnverified)
 }

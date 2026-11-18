@@ -63,6 +63,7 @@ func (a *API) routes() *http.ServeMux {
 		}
 	}
 	if a.options.ShowPurchases != nil {
+		post(PathQuotePurchaseCheckout, a.quotePurchaseCheckout)
 		post(PathPurchaseCheckout, a.purchaseCheckout)
 		get(PathShowPurchases, a.showPurchases)
 		get(PathShowBillingSubscriptions, a.showBillingSubscriptions)

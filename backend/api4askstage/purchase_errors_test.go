@@ -29,9 +29,10 @@ func TestOrganizerPurchaseRefusals(t *testing.T) {
 	e, o := purchaseEnv(t)
 	commerce := &refusedPurchase{}
 	o.ShowPurchases = commerce
+	o.PurchaseAudienceCheckout = newTestAudienceCheckout(t, commerce)
 	db := func(context.Context) (dal.DB, error) { return e.db, nil }
 	e.api = New(db, o)
-	const order = `{"spaceID":"spacezulu7q","plan":"weekly","tier":"0","requestID":"checkout"}`
+	order := confirmedPurchaseBody(t, e, "weekly", "checkout")
 	for _, route := range []string{PathQuoteShowReturn, PathReturnShowPurchase, PathStopShowRenewal, PathPurchaseCheckout} {
 		require.Equal(t, 400, e.do(http.MethodPost, route, uidOwner, `{"spaceID":"!"}`).Code, route)
 		require.Equal(t, 400, e.do(http.MethodPost, route, uidOwner, `{"spaceID":"spacezulu7q"}`).Code, route)

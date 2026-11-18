@@ -2,6 +2,7 @@ package purchase4askstage
 
 import (
 	"context"
+	"errors"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
@@ -50,6 +51,9 @@ func (b *bookings) ReadForPublish(ctx context.Context, tx dal.ReadwriteTransacti
 		return f.Booking{}, s.ErrConflict
 	}
 	tier, err := b.AudienceTier(ctx, tx, show, stored)
+	if errors.Is(err, ErrShowEvidencePending) {
+		return f.Booking{}, errors.Join(err, s.ErrRedemptionAudienceUnverified)
+	}
 	if err != nil {
 		return f.Booking{}, err
 	}
