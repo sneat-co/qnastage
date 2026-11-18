@@ -395,3 +395,60 @@ func TestByCode_APlanIsAnUnknownCodeForEveryone(t *testing.T) {
 		t.Fatal("a by-code step wrote for a plan")
 	}
 }
+
+func TestEditPlanningVideoReplacesLocatorAndClearsPriorEvidence(t *testing.T) {
+	e := planEnv(t)
+	p := e.plan(testRequestID)
+	req := EditShowRequest{ShowRequest: ShowRequest{SpaceID: testShow.SpaceID, ShowID: p.ID}, Channel: &dbo4askstage.ShowChannel{Platform: "youtube", Handle: "@next"}}
+	key := dal4askstage.NewShowKey(testShow)
+	obj := readRecord[dbo4askstage.ShowDbo](t, e.db, key)
+	prior := &dbo4askstage.ShowChannel{Platform: "youtube", Handle: "@prior"}
+	count := int64(950)
+	obj.Channel = prior
+	obj.Level = &dbo4askstage.ShowLevel{Kind: "video", Subscribers: &count, Band: "0", Source: "manual", PriceMinor: 1900, Currency: "EUR"}
+	store := func() { e.setRecord(key, obj) }
+	edit := func(c Caller, r EditShowRequest, want error) {
+		t.Helper()
+		_, err := e.f.EditShow(t.Context(), c, r)
+		wantErrOrNil(t, "edit", err, want)
+	}
+	store()
+	edit(planOutside, req, ErrShowNotFound)
+	bad := req
+	bad.Channel = &dbo4askstage.ShowChannel{Handle: "@next"}
+	edit(organiser, bad, ErrBadRequest)
+	same := req
+	same.Channel = prior
+	edit(organiser, same, nil)
+	if after := readRecord[dbo4askstage.ShowDbo](t, e.db, key); after.Level.Subscribers == nil {
+		t.Fatal("unchanged locator lost its evidence")
+	}
+	for _, state := range []string{"booked", "charged", "scheduled", "text"} {
+		switch state {
+		case "booked":
+			obj.PurchaseID = "purchase"
+		case "charged":
+			obj.Charge = &dbo4askstage.ShowCharge{ID: "dc"}
+		case "scheduled":
+			obj.State = "scheduled"
+		case "text":
+			obj.Level.Kind = "text"
+		}
+		store()
+		want := ErrInvalidState
+		if state == "scheduled" {
+			want = ErrShowNotFound
+		}
+		edit(organiser, req, want)
+		obj.PurchaseID = ""
+		obj.Charge = nil
+		obj.State = "planning"
+		obj.Level.Kind = "video"
+	}
+	store()
+	edit(organiser, req, nil)
+	after := readRecord[dbo4askstage.ShowDbo](t, e.db, key)
+	if *after.Channel != *req.Channel || *after.Level != (dbo4askstage.ShowLevel{Kind: "video"}) {
+		t.Fatalf("edited channel evidence: %+v, %+v", after.Channel, after.Level)
+	}
+}

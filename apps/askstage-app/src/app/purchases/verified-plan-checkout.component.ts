@@ -122,6 +122,7 @@ export class VerifiedPlanCheckoutComponent {
   protected readonly manual = signal(false);
   protected readonly message = signal('');
   private generation = 0;
+  private reviewedRequestID?: string;
   protected readonly locator = computed<PurchaseChannel>(() => ({
     platform: (this.platform() === 'other'
       ? this.otherPlatform()
@@ -169,6 +170,53 @@ export class VerifiedPlanCheckoutComponent {
       !!q.revision.trim()
     );
   }
+  private async attemptKey(
+    userID: string,
+    spaceID: string,
+    plan: PurchasePlan,
+    channel: PurchaseChannel,
+  ) {
+    const fingerprint = JSON.stringify([
+      userID,
+      spaceID,
+      plan,
+      channel.platform,
+      channel.handle,
+    ]);
+    const digest = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(fingerprint),
+    );
+    return (
+      'askstage.plan-checkout.' +
+      Array.from(new Uint8Array(digest), (b) =>
+        b.toString(16).padStart(2, '0'),
+      ).join('')
+    );
+  }
+  private readAttempt(
+    key: string,
+  ): { id: string; quote: VerifiedPurchaseQuote } | undefined {
+    const saved = sessionStorage.getItem(key);
+    if (!saved) return undefined;
+    const attempt = JSON.parse(saved);
+    if (
+      !attempt ||
+      typeof attempt.id !== 'string' ||
+      !attempt.id ||
+      !this.accept(attempt.quote)
+    ) {
+      throw new Error('Unresolved checkout');
+    }
+    return attempt;
+  }
+  private showOriginal(id: string, q: VerifiedPurchaseQuote) {
+    this.reviewedRequestID = id;
+    this.verified.set(q);
+    this.message.set(
+      'Your previous checkout may still be open. Continue to resume the original price and payment.',
+    );
+  }
   protected async check() {
     const { spaceID, plan } = this.scope();
     const channel = this.locator();
@@ -185,9 +233,23 @@ export class VerifiedPlanCheckoutComponent {
     this.manual.set(false);
     this.verified.set(undefined);
     try {
-      const q = await this.api.quoteCheckout(spaceID, channel, plan);
+      const key = await this.attemptKey(
+        this.scope().userID,
+        spaceID,
+        plan,
+        channel,
+      );
+      if (!this.current(generation)) return;
+      const original = this.readAttempt(key);
+      if (original) {
+        this.showOriginal(original.id, original.quote);
+        return;
+      }
+      const requestID = crypto.randomUUID();
+      const q = await this.api.quoteCheckout(spaceID, channel, plan, requestID);
       if (!this.current(generation)) return;
       if (!this.accept(q)) throw new Error('Incomplete purchase quote');
+      this.reviewedRequestID = requestID;
       this.verified.set(q);
     } catch (err) {
       if (!this.current(generation)) return;
@@ -210,33 +272,23 @@ export class VerifiedPlanCheckoutComponent {
   }
   protected async buy() {
     const q = this.verified();
-    if (!q || this.busy() || !this.scope().current()) return;
+    const reviewedID = this.reviewedRequestID;
+    if (!q || !reviewedID || this.busy() || !this.scope().current()) return;
     const generation = this.generation;
     const { userID, spaceID, plan } = this.scope();
     const channel = this.locator();
-    const fingerprint = JSON.stringify([
-      userID,
-      spaceID,
-      plan,
-      channel.platform,
-      channel.handle,
-      q.revision,
-    ]);
     this.busy.set(true);
     this.message.set('');
     try {
-      const digest = await crypto.subtle.digest(
-        'SHA-256',
-        new TextEncoder().encode(fingerprint),
-      );
+      const key = await this.attemptKey(userID, spaceID, plan, channel);
       if (!this.current(generation)) return;
-      const key =
-        'askstage.plan-checkout.' +
-        Array.from(new Uint8Array(digest), (b) =>
-          b.toString(16).padStart(2, '0'),
-        ).join('');
-      const id = sessionStorage.getItem(key) || crypto.randomUUID();
-      sessionStorage.setItem(key, id);
+      const original = this.readAttempt(key);
+      if (original && original.quote.revision !== q.revision) {
+        this.showOriginal(original.id, original.quote);
+        return;
+      }
+      const id = original?.id ?? reviewedID;
+      sessionStorage.setItem(key, JSON.stringify({ id, quote: q }));
       try {
         const response = await this.api.checkout(
           spaceID,
@@ -257,7 +309,7 @@ export class VerifiedPlanCheckoutComponent {
         if (
           expired ||
           businessCode(err, 'purchase_quote_changed') ||
-          needsVerification
+          businessCode(err, 'purchase_audience_unverified')
         ) {
           sessionStorage.removeItem(key);
           this.verified.set(undefined);

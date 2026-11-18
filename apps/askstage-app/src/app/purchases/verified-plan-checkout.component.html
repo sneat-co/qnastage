@@ -147,14 +147,20 @@
       }
     }
     <p>
-      Shows already paid for stay usable if your audience grows. If you return
-      unused shows, the original single-show price is deducted for each
-      delivered show.
+      Use these shows on any of your channels in this team. When you publish, we
+      check that channel’s current audience against the paid band. A smaller
+      channel also qualifies. If the audience is too large or cannot be
+      verified, you keep the credit.
+    </p>
+    <p>
+      If you return unused shows, the original single-show price is deducted for
+      each delivered show.
     </p>
     @if (q.plan === 'weekly' || q.plan === 'monthly') {
       <p>
-        Unused shows expire at the end of the paid period. An early return ends
-        the period and its remaining grants.
+        Before renewal we recheck the audience and ask you to accept any new
+        price. Unused shows expire at the end of the paid period. An early
+        return ends the period and its remaining grants.
       </p>
     }
     <button class="confirm" type="button" [disabled]="busy()" (click)="buy()">

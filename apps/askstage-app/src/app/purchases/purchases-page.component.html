@@ -104,7 +104,28 @@
             <p>You have no show purchases for this team.</p>
           }
           @if (list.length) {
-            <p>{{ available() }} shows available across your purchases.</p>
+            <section aria-labelledby="available-shows">
+              <h2 id="available-shows">Available shows</h2>
+              @if (availableBands().length > 1) {
+                <p>
+                  {{ availableTotal() }} shows available across your purchases.
+                </p>
+              }
+              @for (band of availableBands(); track band.id) {
+                <p>
+                  {{ band.label }} — {{ band.count }}
+                  {{ band.count === 1 ? 'show' : 'shows' }}
+                </p>
+              } @empty {
+                <p>0 shows available across your purchases.</p>
+              }
+              @if (availableBands().length) {
+                <p>
+                  Each credit covers any of your channels in this team at or
+                  below its paid audience band.
+                </p>
+              }
+            </section>
           }
           @for (p of list; track p.purchaseID) {
             <section>

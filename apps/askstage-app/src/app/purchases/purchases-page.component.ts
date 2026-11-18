@@ -165,15 +165,32 @@ export class PurchasesPageComponent implements OnDestroy {
     const listing = this.listing();
     return listing && listing.scope === this.scope() ? listing.rows : undefined;
   });
-  protected readonly available = computed(() =>
-    this.purchases()?.reduce(
-      (total, p) =>
-        total +
-        (p.closed || p.expired || p.restricted || p.pendingReturn
-          ? 0
-          : p.available),
-      0,
-    ),
+  protected readonly availableBands = computed(() => {
+    const totals = new Map<string, number>();
+    for (const purchase of this.purchases() ?? []) {
+      if (
+        purchase.closed ||
+        purchase.expired ||
+        purchase.restricted ||
+        purchase.pendingReturn ||
+        !Number.isSafeInteger(purchase.available) ||
+        purchase.available <= 0
+      )
+        continue;
+      totals.set(
+        purchase.tier,
+        (totals.get(purchase.tier) ?? 0) + purchase.available,
+      );
+    }
+    return checkoutTiers
+      .map((tier) => ({
+        ...tier,
+        count: totals.get(tier.id) ?? 0,
+      }))
+      .filter((band) => band.count > 0);
+  });
+  protected readonly availableTotal = computed(() =>
+    this.availableBands().reduce((n, band) => n + band.count, 0),
   );
   protected audience(tier: string) {
     return checkoutTiers.find((t) => t.id === tier)?.label;

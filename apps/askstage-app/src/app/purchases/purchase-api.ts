@@ -163,9 +163,15 @@ export class PurchaseApi {
     );
   }
 
-  quoteCheckout(spaceID: string, channel: PurchaseChannel, plan: PurchasePlan) {
+  quoteCheckout(
+    spaceID: string,
+    channel: PurchaseChannel,
+    plan: PurchasePlan,
+    requestID: string,
+  ) {
     return firstValueFrom(
       this.api.post<VerifiedPurchaseQuote>('askstage/quote_purchase_checkout', {
+        requestID,
         spaceID,
         channel,
         plan,

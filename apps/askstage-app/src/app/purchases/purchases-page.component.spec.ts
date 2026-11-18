@@ -277,6 +277,72 @@ describe('organizer purchase management', () => {
       'Your paid period continues',
     );
   });
+  it('groups only currently available shows once under their paid audience band', async () => {
+    api.list.mockResolvedValue({
+      purchases: [
+        {
+          ...bought,
+          purchaseID: 'pack1',
+          tier: '1',
+          available: 1,
+          reserved: 1,
+        },
+        {
+          ...bought,
+          purchaseID: 'current',
+          tier: '1',
+          available: 1,
+          scheduledGrants: ['2030-12-10'],
+        },
+        { ...bought, purchaseID: 'larger', tier: '2', available: 3 },
+        {
+          ...bought,
+          purchaseID: 'pending',
+          tier: '1',
+          available: 8,
+          pendingReturn: { remaining: 8, refundCents: 20, revision: 'a' },
+        },
+        {
+          ...bought,
+          purchaseID: 'hold',
+          tier: '1',
+          available: 8,
+          restricted: true,
+        },
+        {
+          ...bought,
+          purchaseID: 'ended',
+          tier: '2',
+          available: 8,
+          closed: true,
+        },
+        {
+          ...bought,
+          purchaseID: 'expired',
+          tier: '2',
+          available: 8,
+          expired: true,
+        },
+        { ...bought, purchaseID: 'locked', tier: '3', available: 0 },
+      ],
+    });
+    const h = await RouterTestingHarness.create('/purchases?space=a');
+    await settle(h);
+    const summary = () =>
+      h.routeNativeElement?.querySelector(
+        'section[aria-labelledby="available-shows"]',
+      )?.textContent;
+    expect(summary()).toContain('1,000–9,999 — 2 shows');
+    expect(summary()).toContain('10,000–99,999 — 3 shows');
+    expect(summary()).not.toContain('100,000–999,999');
+    api.list.mockResolvedValue({
+      purchases: [{ ...bought, tier: '1', available: 1 }],
+    });
+    click(h, 'Refresh purchases');
+    await settle(h);
+    expect(summary()).toContain('1,000–9,999 — 1 show');
+    expect(summary()).not.toContain('10,000–99,999');
+  });
   it('shows the exact expiry and removes actions for an expired period', async () => {
     record = { ...record, expired: true, available: 1 };
     const h = await RouterTestingHarness.create('/purchases?space=a');
@@ -367,7 +433,14 @@ describe('organizer purchase management', () => {
   }
   async function reviewPrice(h: RouterTestingHarness) {
     click(h, 'Verify audience and price');
-    await settle(h);
+    await vi.waitFor(async () => {
+      await settle(h);
+      expect(
+        h.routeNativeElement?.querySelector(
+          'askstage-verified-plan-checkout [role=status]',
+        ),
+      ).toBeNull();
+    });
   }
   it('prices the selected channel at purchase for a first-time creator and ignores the public tier', async () => {
     api.list.mockResolvedValue({ purchases: [] });
@@ -384,6 +457,7 @@ describe('organizer purchase management', () => {
       'a',
       { platform: 'youtube', handle: '@creator' },
       'pack5',
+      expect.any(String),
     );
     const visible = h.routeNativeElement?.textContent;
     for (const evidence of [
@@ -452,6 +526,7 @@ describe('organizer purchase management', () => {
       'a',
       { platform: 'twitch', handle: '@original' },
       'pack10',
+      expect.any(String),
     );
   });
   it('retains an ambiguous order until a definite expiry; then verifies again', async () => {
@@ -465,6 +540,26 @@ describe('organizer purchase management', () => {
     click(h, 'Continue to payment');
     await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(1));
     await settle(h);
+    await h.navigateByUrl('/purchases?space=b');
+    await settle(h);
+    await h.navigateByUrl('/purchases?space=a&tier=0&plan=pack5');
+    await settle(h);
+    await enterChannel(h);
+    api.quoteCheckout.mockImplementationOnce(async (_space, channel, plan) => ({
+      ...channel,
+      plan,
+      revision: 'changed',
+      amountMinor: 17500,
+      currency: 'EUR',
+      subscribers: 20000,
+      tier: '2',
+    }));
+    await reviewPrice(h);
+    expect(h.routeNativeElement?.textContent).toContain(
+      'previous checkout may still be open',
+    );
+    expect(h.routeNativeElement?.textContent).toContain('€125.00');
+    expect(api.quoteCheckout).toHaveBeenCalledTimes(1);
     api.checkout.mockRejectedValueOnce(
       new HttpErrorResponse({
         status: 409,
@@ -474,6 +569,9 @@ describe('organizer purchase management', () => {
     click(h, 'Continue to payment');
     await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(2));
     await settle(h);
+    expect(api.checkout.mock.calls[0][1]).toBe(
+      api.quoteCheckout.mock.calls[0][3],
+    );
     expect(api.checkout.mock.calls[0][1]).toBe(api.checkout.mock.calls[1][1]);
     expect(button(h, 'Continue to payment')).toBeUndefined();
     expect(h.routeNativeElement?.textContent).toContain(
@@ -564,6 +662,7 @@ describe('organizer purchase management', () => {
       'a',
       { platform: 'youtube', handle: '@zero' },
       'pack5',
+      'request',
     );
     api.quoteCheckout.mockResolvedValueOnce({
       ...base,
@@ -590,6 +689,7 @@ describe('organizer purchase management', () => {
         }),
     );
     click(h, 'Verify audience and price');
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
     user.next(undefined);
     finish(base);
     await settle(h);
@@ -622,12 +722,12 @@ describe('signed-in purchase quote transport', () => {
     });
     const api = TestBed.inject(PurchaseApi);
     const channel = { platform: 'youtube', handle: '@channel' };
-    await api.quoteCheckout('team', channel, 'weekly');
+    await api.quoteCheckout('team', channel, 'weekly', 'request');
     await api.checkout('team', 'request', channel, 'weekly', 'review-id');
     expect(post.mock.calls).toEqual([
       [
         'askstage/quote_purchase_checkout',
-        { spaceID: 'team', channel, plan: 'weekly' },
+        { spaceID: 'team', channel, plan: 'weekly', requestID: 'request' },
       ],
       [
         'askstage/purchase_checkout',
