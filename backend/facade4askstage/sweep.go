@@ -183,6 +183,8 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 		switch {
 		case s.State != found || s.SweepAt == nil || s.SweepAt.After(now):
 			return nil // changed since the query found it
+		case approved != nil && s.Charge == nil:
+			return ErrInvalidState
 		case f.singleShowLifecycle != nil && f.singleShowLifecycle.SpaceID == show.SpaceID && s.Charge != nil:
 			if _, err := f.singleShowOriginal(show, s); err != nil {
 				return err
@@ -195,22 +197,36 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 				pending, err = f.savedIndividualCancellation(show, s)
 				return err
 			case dbo4askstage.ShowStateScheduled:
-				if f.showEntries == nil {
+				reader, ok := f.showEntries.(PaidShowEntryReader)
+				if !ok {
 					return ErrCalendarUnavailable
 				}
-				entry, err := f.readEntryBrief(ctx, tx, show)
-				if err != nil {
+				entry, err := reader.ShowEntryForPayment(ctx, tx, show)
+				missing := errors.Is(err, ErrShowEntryNotFound)
+				if err != nil && !missing {
 					return err
 				}
-				if entry.ID != show.ShowID || entry.Start.IsZero() || entry.Canceled {
+				if missing != (entry == nil) || (entry != nil && entry.ID != show.ShowID) {
 					return ErrCalendarUnavailable
 				}
-				due := entry.Start.UTC().Add(const4askstage.NoStartAfterHours * time.Hour)
-				if due.After(now) {
-					return write(ctx, tx, dal4askstage.NewShowKey(show), set(due, dbo4askstage.FieldSweepAt))
+				reason := "happening_deleted"
+				cancelEntry := func() error { return nil }
+				if !missing {
+					reason = CancelReasonCancelledBeforeLive
+					if !entry.Canceled {
+						if entry.Start.IsZero() {
+							return ErrCalendarUnavailable
+						}
+						due := entry.Start.UTC().Add(const4askstage.NoStartAfterHours * time.Hour)
+						if due.After(now) {
+							return write(ctx, tx, dal4askstage.NewShowKey(show), set(due, dbo4askstage.FieldSweepAt))
+						}
+						reason = CancelReasonNoStart
+						cancelEntry = func() error { return f.showEntries.CancelShowEntryBySystem(ctx, tx, show, reason) }
+					}
 				}
 				outcome = sweepCancelled
-				pending, err = f.cancelIndividual(ctx, tx, show, s, approved, func() error { return f.showEntries.CancelShowEntryBySystem(ctx, tx, show, CancelReasonNoStart) }, CancelReasonNoStart)
+				pending, err = f.cancelIndividual(ctx, tx, show, s, approved, cancelEntry, reason)
 				return err
 			case dbo4askstage.ShowStateLive:
 				individual = s
@@ -280,6 +296,11 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 				return sweepNothing, nil
 			}
 			return sweepNothing, f.retryLater(ctx, show, found, err)
+		}
+		if individual != nil {
+			if err := f.resolveIndividualDelivery(ctx, show); err != nil {
+				return sweepNothing, f.retryLater(ctx, show, dbo4askstage.ShowStateEnded, err)
+			}
 		}
 		if paid != nil {
 			err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {

@@ -19,6 +19,8 @@ import (
 // until AskStage can establish the audience tier or delivery from its own facts.
 var ErrShowEvidencePending = errors.New("verified show evidence is unavailable")
 
+var errIncompleteMeasurement = errors.Join(ErrShowEvidencePending, errors.New("destination measurement incomplete"))
+
 var errShowAudiencePending = errors.Join(ErrShowEvidencePending, showpurchase.ErrAudienceUnverified)
 
 // RecordedShowEvidence consumes the server-owned snapshot. The provider
@@ -167,7 +169,7 @@ func measuredDelivery(show *dbo4askstage.ShowDbo) (bool, error) {
 		}
 	}
 	if stream.Measurement != "complete" {
-		return false, ErrShowEvidencePending
+		return false, errIncompleteMeasurement
 	}
 	return false, nil
 }

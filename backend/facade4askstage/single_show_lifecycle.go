@@ -17,6 +17,7 @@ type TestSingleShowLifecycle struct {
 	SpaceID      coretypes.SpaceID
 	Funding      p.DirectChargeServiceFunding
 	Cancellation TestSingleShowCancellation
+	Delivery     SingleShowDeliveryReader
 }
 
 // TestSingleShowCancellation records a stable cancellation declaration together

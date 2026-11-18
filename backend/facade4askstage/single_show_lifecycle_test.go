@@ -173,6 +173,7 @@ func TestIndividualPaidDueShowCancelsOrEndsAndCounts(t *testing.T) {
 			v.f.singleShowLifecycle.Cancellation = d
 			ctx := t.Context()
 			if live {
+				v.f.singleShowLifecycle.Delivery = testIndividualMeasurement{decision: SingleShowDelivered}
 				_, err := v.f.StartVideoShow(ctx, organiser, v.req())
 				require.NoError(t, err)
 				_, err = v.f.CancelShow(ctx, organiser, v.req().ShowRequest)
@@ -195,6 +196,97 @@ func TestIndividualPaidDueShowCancelsOrEndsAndCounts(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, v.stored().Usage)
 			require.Empty(t, d.saved)
+		})
+	}
+}
+
+type testIndividualMeasurement struct {
+	decision SingleShowDelivery
+	err      error
+}
+
+func (m testIndividualMeasurement) SingleShowDelivery(_ context.Context, _ dal.ReadTransaction, _ dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) (SingleShowMeasurement, error) {
+	fact := SingleShowMeasurement{Decision: m.decision, Intervals: []dbo4askstage.StreamInterval{}, Quality: "complete"}
+	if m.decision == SingleShowMeasurementIncomplete {
+		fact.Quality = "incomplete"
+	}
+	if m.decision == SingleShowDelivered {
+		end := s.LiveAt.Add(10 * time.Minute)
+		fact.Intervals = []dbo4askstage.StreamInterval{{Start: *s.LiveAt, Stop: &end}}
+	}
+	return fact, m.err
+}
+
+func TestIndividualPaidEndedDeliveryResolvesCountAndRefundOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		previous int
+		decision SingleShowDelivery
+		result   string
+		after    int
+	}{
+		{"ten minutes", 0, SingleShowDelivered, "", 0},
+		{"first in space", 0, SingleShowUndelivered, "declared", 1},
+		{"last allowance", 1, SingleShowUndelivered, "declared", 2},
+		{"above cap", 2, SingleShowUndelivered, "toOperator", 2},
+		{"incomplete", 0, SingleShowMeasurementIncomplete, "toOperator", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v, a := individualVideo(t)
+			d := &testedServiceCancellation{funding: a, saved: make(map[string]p.DirectChargeCancelRequest)}
+			v.f.singleShowLifecycle.Cancellation = d
+			v.f.singleShowLifecycle.Delivery = testIndividualMeasurement{err: errFault}
+			ctx := t.Context()
+			_, err := v.f.StartVideoShow(ctx, organiser, v.req())
+			require.NoError(t, err)
+			v.clock.t = v.clock.t.Add(12 * time.Minute)
+			_, err = v.f.EndShow(ctx, organiser, v.show)
+			require.NoError(t, err)
+			v.clock.t = v.stored().SweepAt.Add(time.Second)
+			// A public count can race the worker; it must preserve the monetary work.
+			_, err = v.f.CountUsage(ctx, v.show)
+			require.NoError(t, err)
+			require.NotNil(t, v.stored().SweepAt)
+			_, err = v.f.sweepShow(ctx, v.show, dbo4askstage.ShowStateEnded)
+			require.ErrorIs(t, err, errFault)
+			require.Nil(t, v.stored().Refund)
+			v.clock.t = v.stored().SweepAt.Add(time.Second)
+			month := v.clock.t.UTC().Format("2006-01")
+			old := v.clock.t.UTC().AddDate(-2, 0, 0).Format("2006-01")
+			key := dal4askstage.NewSpaceRecordKey(v.show.SpaceID)
+			v.setRecord(key, &dbo4askstage.SpaceDbo{AutoRefunds: map[string]int{month: tc.previous, old: 1}})
+			v.f.singleShowLifecycle.Delivery = testIndividualMeasurement{decision: tc.decision}
+			d.fail = tc.result == "declared"
+			_, err = v.f.sweepShow(ctx, v.show, dbo4askstage.ShowStateEnded)
+			if d.fail {
+				require.ErrorIs(t, err, errFault)
+				require.Equal(t, "toDeclare", v.stored().Refund.State)
+				at := v.stored().Refund.At
+				v.clock.t = v.stored().SweepAt.Add(time.Second)
+				d.fail = false
+				_, err = v.f.sweepShow(ctx, v.show, dbo4askstage.ShowStateEnded)
+				require.NoError(t, err)
+				require.Equal(t, at, v.stored().Refund.At)
+			} else {
+				require.NoError(t, err)
+			}
+			require.Nil(t, v.stored().SweepAt)
+			require.NotNil(t, v.stored().Usage)
+			if tc.result == "" {
+				require.Nil(t, v.stored().Refund)
+			} else {
+				require.Equal(t, tc.result, v.stored().Refund.State)
+				require.Equal(t, "not_delivered", v.stored().Refund.Reason)
+			}
+			require.NoError(t, v.f.resolveIndividualDelivery(ctx, v.show))
+			saved := readRecord[dbo4askstage.SpaceDbo](t, v.db, key).AutoRefunds
+			require.Equal(t, tc.after, saved[month])
+			if tc.result == "declared" {
+				require.NotContains(t, saved, old)
+				require.Equal(t, p.DirectChargeCancelRequest{Key: "askstage:cancel", Reason: "not_delivered"}, d.saved[a.original.ChargeID])
+			} else {
+				require.Empty(t, d.saved)
+			}
 		})
 	}
 }

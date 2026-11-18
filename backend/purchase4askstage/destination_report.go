@@ -181,3 +181,32 @@ func (read FinalDestinationReader) projection(ctx context.Context, tx dal.ReadTr
 	}
 	return intervals, quality, nil
 }
+
+// SingleShowDelivery evaluates the same sealed report in the decision
+// transaction used for an individual paid show. Incomplete evidence with
+// fewer than ten confirmed minutes must go to human review.
+func (read FinalDestinationReader) SingleShowDelivery(ctx context.Context, tx dal.ReadTransaction, ref dal4askstage.ShowRef, show *d.ShowDbo) (f.SingleShowMeasurement, error) {
+	intervals, quality, err := read.projection(ctx, tx, ref, show)
+	if err != nil {
+		return f.SingleShowMeasurement{}, err
+	}
+	measured := *show
+	stream := *show.Stream
+	stream.Intervals, stream.Measurement = intervals, quality
+	measured.Stream = &stream
+	held, err := measuredDelivery(&measured)
+	result := f.SingleShowMeasurement{Intervals: intervals, Quality: quality}
+	if errors.Is(err, errIncompleteMeasurement) {
+		result.Decision = f.SingleShowMeasurementIncomplete
+		return result, nil
+	}
+	if err != nil {
+		return f.SingleShowMeasurement{}, err
+	}
+	if held {
+		result.Decision = f.SingleShowDelivered
+		return result, nil
+	}
+	result.Decision = f.SingleShowUndelivered
+	return result, nil
+}

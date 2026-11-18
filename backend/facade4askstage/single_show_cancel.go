@@ -20,7 +20,12 @@ func (f *Facade) savedIndividualCancellation(show dal4askstage.ShowRef, s *dbo4a
 	if err != nil {
 		return nil, err
 	}
-	if s.State != dbo4askstage.ShowStateCancelled || s.LiveAt != nil || s.Refund == nil || s.Refund.At.IsZero() {
+	if s.Refund == nil || s.Refund.At.IsZero() {
+		return nil, ErrInvalidState
+	}
+	ended := s.State == dbo4askstage.ShowStateEnded && s.LiveAt != nil && s.Usage != nil && s.Refund.Reason == "not_delivered"
+	unstarted := s.State == dbo4askstage.ShowStateCancelled && s.LiveAt == nil && s.Refund.Reason != "not_delivered"
+	if !ended && !unstarted {
 		return nil, ErrInvalidState
 	}
 	decision, err := storedCancelDecision(s.Refund)

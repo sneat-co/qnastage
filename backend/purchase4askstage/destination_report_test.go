@@ -39,6 +39,19 @@ func TestSealedDestinationProjection(t *testing.T) {
 		require.Equal(t, ref, got)
 		return report, sourceError
 	})
+	assertSingle := func(want f.SingleShowDelivery, failure error) {
+		t.Helper()
+		err := e.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+			fact, err := read.SingleShowDelivery(ctx, tx, ref, show)
+			if err != nil {
+				return err
+			}
+			require.Equal(t, want, fact.Decision)
+			require.NotNil(t, fact.Intervals)
+			return nil
+		})
+		require.ErrorIs(t, err, failure)
+	}
 	decision := func() (delivered bool, err error) {
 		err = e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 			delivered, err = (RecordedShowEvidence{VerifyFinalMeasurement: read.VerifyFinalMeasurement}).Delivered(ctx, tx, ref)
@@ -54,6 +67,7 @@ func TestSealedDestinationProjection(t *testing.T) {
 	delivered, err := decision()
 	require.NoError(t, err)
 	require.True(t, delivered)
+	assertSingle(f.SingleShowDelivered, nil)
 	require.NoError(t, e.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		return tx.Get(ctx, record.NewRecordWithData(key, show))
 	}))
@@ -68,7 +82,9 @@ func TestSealedDestinationProjection(t *testing.T) {
 	delivered, err = decision()
 	require.NoError(t, err)
 	require.False(t, delivered)
+	assertSingle(f.SingleShowUndelivered, nil)
 	report.Destinations[1].Complete = false
+	assertSingle(f.SingleShowMeasurementIncomplete, nil)
 	require.NoError(t, read.Project(ctx, e.db, ref))
 	_, err = decision()
 	require.ErrorIs(t, err, ErrShowEvidencePending)
@@ -78,6 +94,7 @@ func TestSealedDestinationProjection(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, delivered)
 	report.Sealed = false
+	assertSingle("", ErrShowEvidencePending)
 	_, err = decision()
 	require.ErrorIs(t, err, ErrShowEvidencePending)
 	report.Sealed = true
