@@ -124,6 +124,23 @@ export class AudienceBroadcastConsentService {
     );
   }
 
+  /** A verified host status may establish withdrawal eligibility while the own read is unavailable. */
+  notePossibleConsent(scope: CallInScope): void {
+    const own = this.$consent();
+    if (this.sessionFor(scope) && own !== 'absent' && own !== 'withdrawn') {
+      this.$mayHaveConsent.set(scope);
+    }
+  }
+
+  blocksBackstage(scope: CallInScope): boolean {
+    const consent = this.$consent();
+    return (
+      this.$fenced()?.scope === scope &&
+      (this.$pointInTimeReceipt() ||
+        (consent !== 'absent' && consent !== 'withdrawn'))
+    );
+  }
+
   canWithdraw(scope: CallInScope, unresolvedOffer: boolean): boolean {
     const cleanup = this.$cleanup();
     return (

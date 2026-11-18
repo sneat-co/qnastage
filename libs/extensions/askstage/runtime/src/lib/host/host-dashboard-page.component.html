@@ -82,6 +82,11 @@
             @if (problem === 'unreachable') {
               <ion-button fill="solid" (click)="retry()">Try again</ion-button>
             }
+            @if (problem === 'forbidden') {
+              <ion-button [routerLink]="['/', code()]" fill="clear">
+                Open the audience page
+              </ion-button>
+            }
             <ion-button
               routerLink="/host"
               [fill]="problem === 'unreachable' ? 'clear' : 'solid'"
@@ -212,6 +217,14 @@
             [context]="context"
             (attempted)="videoAttempted()"
           />
+        }
+      }
+
+      @if ($answer()) {
+        @for (scope of $hostBroadcastScopes(); track scope) {
+          @if (scope.current()) {
+            <askstage-host-broadcast-panel [context]="scope" />
+          }
         }
       }
 
