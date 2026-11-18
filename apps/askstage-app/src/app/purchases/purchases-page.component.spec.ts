@@ -15,6 +15,7 @@ import {
   hostedCheckoutURL,
   PurchaseApi,
   type ReturnQuote,
+  type RenewalQuote,
   type ShowPurchase,
 } from './purchase-api';
 import { PurchasesPageComponent } from './purchases-page.component';
@@ -37,6 +38,17 @@ describe('organizer purchase management', () => {
   let record: ShowPurchase;
   let user: BehaviorSubject<string | undefined>;
   let api: ReturnType<typeof createApi>;
+  const renewal: RenewalQuote = {
+    purchaseID: 'p1',
+    periodStart: '2027-01-01T00:00:00Z',
+    plan: 'monthly',
+    currentAmountMinor: 9600,
+    amountMinor: 21600,
+    currency: 'EUR',
+    tier: '1',
+    decision: 'awaiting_acceptance',
+    revision: 'a'.repeat(64),
+  };
   function createApi() {
     return {
       withdrawals: vi.fn<PurchaseApi['withdrawals']>(async () => ({
@@ -44,6 +56,13 @@ describe('organizer purchase management', () => {
       })),
       subscriptions: vi.fn<PurchaseApi['subscriptions']>(async () => ({
         subscriptions: [record],
+      })),
+      reviewRenewal: vi.fn<PurchaseApi['reviewRenewal']>(async () => ({
+        ...renewal,
+      })),
+      acceptRenewal: vi.fn<PurchaseApi['acceptRenewal']>(async () => ({
+        ...renewal,
+        decision: 'accepted',
       })),
       list: vi.fn(async () => ({ purchases: [record] })),
       quote: vi.fn(async (): Promise<ReturnQuote> => ({
@@ -368,6 +387,78 @@ describe('organizer purchase management', () => {
     expect(button(h, 'Get refund (up to €39)')).toBeUndefined();
     expect(button(h, 'Stop renewal')).toBeUndefined();
     expect(h.routeNativeElement?.querySelector('li')).toBeNull();
+  });
+  function reviewedSubscription() {
+    api.subscriptions.mockImplementation(async () => ({
+      subscriptions: [{ ...record, renewalDecision: 'awaiting_acceptance' }],
+    }));
+  }
+  it('opens the paid plan without accepting, shows exact next-period terms, and sends only the selected revision', async () => {
+    reviewedSubscription();
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=former&billing=1',
+    );
+    await settle(h);
+    expect(api.acceptRenewal).not.toHaveBeenCalled();
+    expect(api.reviewRenewal).not.toHaveBeenCalled();
+    click(h, 'Review next renewal');
+    await settle(h);
+    expect(api.reviewRenewal).toHaveBeenCalledWith('former', 'p1');
+    expect(h.routeNativeElement?.textContent).toContain('€96.00');
+    expect(h.routeNativeElement?.textContent).toContain('€216.00');
+    expect(api.acceptRenewal).not.toHaveBeenCalled();
+    click(h, 'Accept €216.00 for next period');
+    await settle(h);
+    expect(api.acceptRenewal).toHaveBeenCalledExactlyOnceWith(
+      'former',
+      'p1',
+      renewal.revision,
+    );
+    expect(h.routeNativeElement?.textContent).toContain(
+      'You accepted this price for the next period.',
+    );
+  });
+  it('declines a changed price through the original stop operation and retains the paid period', async () => {
+    reviewedSubscription();
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=former&billing=1',
+    );
+    await settle(h);
+    click(h, 'Review next renewal');
+    await settle(h);
+    click(h, 'Decline and stop renewal');
+    await settle(h);
+    expect(api.stop).toHaveBeenCalledWith('former', 'p1', expect.any(String));
+    expect(api.acceptRenewal).not.toHaveBeenCalled();
+    expect(h.routeNativeElement?.textContent).toContain(
+      'Renewal stopped. Your paid period continues.',
+    );
+  });
+  it('asks for a new review after a changed or ambiguous acceptance and never silently confirms an expired offer', async () => {
+    reviewedSubscription();
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=former&billing=1',
+    );
+    await settle(h);
+    click(h, 'Review next renewal');
+    await settle(h);
+    api.acceptRenewal.mockRejectedValueOnce(
+      new Error('changed or interrupted'),
+    );
+    click(h, 'Accept €216.00 for next period');
+    await settle(h);
+    expect(button(h, 'Accept €216.00 for next period')).toBeUndefined();
+    expect(h.routeNativeElement?.textContent).toContain(
+      'Review the current renewal price again',
+    );
+    api.reviewRenewal.mockResolvedValueOnce({
+      ...renewal,
+      periodStart: '2020-01-01T00:00:00Z',
+    });
+    click(h, 'Review next renewal');
+    await settle(h);
+    expect(button(h, 'Accept €216.00 for next period')).toBeUndefined();
+    expect(api.acceptRenewal).toHaveBeenCalledTimes(1);
   });
   it('lets the original payer manage billing for a former team without requesting team usage', async () => {
     const h = await RouterTestingHarness.create(

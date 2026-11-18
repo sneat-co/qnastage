@@ -33,13 +33,82 @@
       }
       @if (subscriptions(); as rows) {
         @for (row of rows; track row.purchaseID) {
-          <section>
+          <section [id]="'plan-' + row.purchaseID">
             <h3>{{ names[row.plan] }}</h3>
             <p>Paid through {{ row.periodEnd | date: 'medium' : 'UTC' }} UTC</p>
             @if (row.renewing) {
+              @if (row.renewalDecision) {
+                @let offer = renewal();
+                @if (offer && offer.purchaseID === row.purchaseID) {
+                  <p>
+                    Your current
+                    {{ row.plan === 'weekly' ? 'four-week' : 'annual' }} price
+                    is
+                    <strong>{{
+                      offer.currentAmountMinor / 100 | currency: 'EUR'
+                    }}</strong
+                    >. The next period starts
+                    {{ offer.periodStart | date: 'medium' : 'UTC' }} UTC at
+                    <strong>{{
+                      offer.amountMinor / 100 | currency: 'EUR'
+                    }}</strong>
+                    for {{ audience(offer.tier) }} subscribers or followers.
+                  </p>
+                  @switch (offer.decision) {
+                    @case ('awaiting_acceptance') {
+                      <p>The new price needs your approval before renewal.</p>
+                      <button
+                        class="confirm"
+                        [disabled]="busy()"
+                        (click)="acceptRenewal(row)"
+                      >
+                        Accept
+                        {{ offer.amountMinor / 100 | currency: 'EUR' }} for next
+                        period
+                      </button>
+                    }
+                    @case ('unchanged') {
+                      <p>
+                        Your price is unchanged. The plan can renew at this
+                        price.
+                      </p>
+                    }
+                    @case ('accepted') {
+                      <p role="status">
+                        You accepted this price for the next period.
+                      </p>
+                    }
+                    @case ('authorized') {
+                      <p role="status">
+                        This price is authorized for the next period.
+                      </p>
+                    }
+                  }
+                } @else {
+                  @if (row.renewalDecision === 'awaiting_acceptance') {
+                    <p>A new renewal price needs your approval.</p>
+                  }
+                  <button [disabled]="busy()" (click)="reviewRenewal(row)">
+                    Review next renewal
+                  </button>
+                }
+              }
               <p>Stopping renewal keeps your shows through this paid period.</p>
               <button [disabled]="busy()" (click)="stop(row)">
-                Stop renewal
+                {{
+                  renewal()?.purchaseID === row.purchaseID &&
+                  renewal()?.decision === 'awaiting_acceptance'
+                    ? 'Decline and stop renewal'
+                    : 'Stop renewal'
+                }}
+              </button>
+            } @else if (row.renewalDecision === 'payment_unconfirmed') {
+              <p>
+                Your paid period ended. Payment for the next period is still
+                unconfirmed.
+              </p>
+              <button [disabled]="busy()" (click)="reload()">
+                Refresh billing status
               </button>
             } @else {
               <p>Renewal stopped</p>
@@ -186,6 +255,14 @@
                   </ul>
                 }
                 @if (p.renewing) {
+                  <p>
+                    <a
+                      routerLink="/purchases"
+                      [queryParams]="{ billing: '1', space: space() }"
+                      [fragment]="'plan-' + p.purchaseID"
+                      >Manage this plan’s renewal</a
+                    >
+                  </p>
                   <p>
                     Stopping renewal keeps shows scheduled through the end of
                     this paid period.
