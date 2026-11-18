@@ -149,7 +149,7 @@ func TestClosedCardReturnsUsesSingleSpaceAndOriginalPayerReceipt(t *testing.T) {
 	e.save(t)
 	got, err = e.ClosedCardReturns(t.Context(), scope.SpaceID)
 	require.ErrorIs(t, err, s.ErrInvalid)
-	require.Empty(t, got)
+	require.Equal(t, []p.PurchaseReturnQuote{paymentQuote(productRef(scope, "in_1"), q)}, got)
 }
 
 type closedInventoryReader struct {
@@ -179,6 +179,12 @@ func TestClosedReceiptInventoryValidatesStoredEvidence(t *testing.T) {
 	bad.Units = -1
 	badReceipt := fromPurchase(lot)
 	badReceipt.ReturnReceipt.RefundCents++
+	for _, rows := range [][]record.Record{{rec(lot.Scope.SpaceID, badReceipt), rec(lot.Scope.SpaceID, valid)}, {rec(lot.Scope.SpaceID, valid), rec(lot.Scope.SpaceID, badReceipt)}} {
+		store := Store{db: closedInventoryReader{tx: corruptReadTx{rows: rows}}}
+		qs, e := store.ClosedCardReturns(t.Context(), lot.Scope.SpaceID)
+		require.ErrorIs(t, e, s.ErrInvalid)
+		require.Equal(t, []p.PurchaseReturnQuote{paymentQuote(productRef(lot.Scope, lot.ID), q)}, qs)
+	}
 	for _, tc := range []struct {
 		name          string
 		rows          []record.Record

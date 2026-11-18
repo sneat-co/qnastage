@@ -295,6 +295,7 @@ export class CardWithdrawalComponent implements OnInit {
       if (!validOperation(op) || op.amountMinor !== q.amountMinor)
         throw new Error();
       this.accept(op);
+      this.remember(op, id);
       sessionStorage.removeItem(this.key);
       this.pendingRequest.set(false);
       this.edit('');
@@ -327,6 +328,7 @@ export class CardWithdrawalComponent implements OnInit {
       if (!this.current) return;
       if (!validOperation(op)) throw new Error();
       this.accept(op);
+      this.remember(op, id.split('.')[0]);
       sessionStorage.removeItem(this.key);
       this.pendingRequest.set(false);
       this.recovering.set(false);
@@ -364,15 +366,45 @@ export class CardWithdrawalComponent implements OnInit {
     );
   }
 
-  protected async update(op: CardWithdrawal, cancel: boolean): Promise<void> {
-    if (this.busy() || (cancel && op.status !== 'reserved')) return;
+  private remember(op: CardWithdrawal, requestID: string): void {
+    const key = this.key + '.' + op.operationID;
+    if (op.status === 'processing' || op.status === 'reserved') {
+      sessionStorage.setItem(key, requestID);
+    } else {
+      sessionStorage.removeItem(key);
+    }
+  }
+
+  protected retryRequest(op: CardWithdrawal): string | null {
+    if (op.status !== 'reserved' && op.status !== 'processing') return null;
+    try {
+      return sessionStorage.getItem(this.key + '.' + op.operationID);
+    } catch {
+      return null;
+    }
+  }
+
+  protected async update(
+    op: CardWithdrawal,
+    action: 'check' | 'cancel' | 'retry',
+  ): Promise<void> {
+    const requestID = this.retryRequest(op);
+    if (
+      this.busy() ||
+      (action === 'cancel' && op.status !== 'reserved') ||
+      (action === 'retry' && !requestID)
+    )
+      return;
     this.busy.set(true);
     this.error.set('');
     this.message.set('');
     try {
-      const result = cancel
-        ? await this.api.cancelWithdrawal(op.operationID)
-        : await this.api.withdrawalStatus({ operationID: op.operationID });
+      const result =
+        action === 'retry' && requestID
+          ? await this.api.resumeWithdrawal(requestID, op.operationID)
+          : action === 'cancel'
+            ? await this.api.cancelWithdrawal(op.operationID)
+            : await this.api.withdrawalStatus({ operationID: op.operationID });
       if (!this.current) return;
       if (
         !validOperation(result) ||
@@ -381,6 +413,7 @@ export class CardWithdrawalComponent implements OnInit {
       )
         throw new Error();
       this.accept(result);
+      if (requestID) this.remember(result, requestID);
       this.message.set(this.labels[result.status]);
       await this.refresh();
     } catch {

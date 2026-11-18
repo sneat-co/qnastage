@@ -114,7 +114,7 @@
             @switch (op.status) {
               @case ('reserved') {
                 <p>You can cancel before the payment is sent.</p>
-                <button [disabled]="busy()" (click)="update(op, true)">
+                <button [disabled]="busy()" (click)="update(op, 'cancel')">
                   Cancel withdrawal
                 </button>
               }
@@ -161,7 +161,12 @@
               op.status === 'processing' ||
               op.status === 'succeeded'
             ) {
-              <button [disabled]="busy()" (click)="update(op, false)">
+              @if (retryRequest(op)) {
+                <button [disabled]="busy()" (click)="update(op, 'retry')">
+                  Retry original withdrawal
+                </button>
+              }
+              <button [disabled]="busy()" (click)="update(op, 'check')">
                 Check status
               </button>
             }

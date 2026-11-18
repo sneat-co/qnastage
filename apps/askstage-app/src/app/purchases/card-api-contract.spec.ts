@@ -54,6 +54,10 @@ describe('signed-in card HTTP contract', () => {
       quoted.selected?.sourceID ?? '',
     );
     expect(op.status).toBe('processing');
+    name = 'resume_card_withdrawal';
+    expect(
+      (await api.resumeWithdrawal('request_a', op.operationID)).status,
+    ).toBe('succeeded');
     name = 'card_withdrawal_status';
     expect(
       (await api.withdrawalStatus({ requestID: 'request_a' })).status,
