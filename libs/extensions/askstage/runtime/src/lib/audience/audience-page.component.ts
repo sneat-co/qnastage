@@ -276,11 +276,26 @@ export class AudiencePageComponent implements OnDestroy {
     this.$turnHere.set({ scope, questionID, promptID });
   }
 
+  private readonly $confirmedCaller = signal<AudienceUserScope | undefined>(
+    undefined,
+  );
+
+  protected restoreCaller(actor: { code: string; user: string }) {
+    const scope = this.$privateScope();
+    if (
+      scope.code === actor.code &&
+      scope.user === actor.user &&
+      this.$signedIn()
+    )
+      this.$confirmedCaller.set(scope);
+  }
+
   protected readonly $followUpScopes = computed(() => {
     const scope = this.$privateScope();
     if (!scope.user || !this.$signedIn() || !this.$callInVisible()) return [];
     const tab = this.$tabTurn();
     const remembered =
+      this.$confirmedCaller() === scope ||
       this.$turnHere()?.scope === scope ||
       (tab?.scope === scope && tab.remembered);
     return remembered ? [scope] : [];

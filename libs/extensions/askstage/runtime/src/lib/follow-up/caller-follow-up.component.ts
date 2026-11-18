@@ -12,6 +12,7 @@ import { RouterLink } from '@angular/router';
 import {
   FollowUpSource,
   defaultThanks,
+  hasFollowUpControls,
   type FollowUpStatus,
 } from './follow-up-source';
 
@@ -55,6 +56,9 @@ export function callerClosing(status: FollowUpStatus) {
         <button (click)="refresh()">Check again</button>
       </p>
     }
+    @if (showStaffLink()) {
+      <a [routerLink]="['/follow-up', code()]">Private follow-up</a>
+    }
   `,
   styles: [
     'section{margin:1rem 0;padding:1rem;border-inline-start:3px solid var(--ion-color-primary);background:var(--ion-background-color,#fff)}section p{white-space:pre-line;overflow-wrap:anywhere}',
@@ -70,6 +74,7 @@ export class CallerFollowUpComponent implements OnInit {
   private disposed = false;
   private nextIdleDelay = 8000;
   protected readonly problem = signal(false);
+  protected readonly showStaffLink = signal(false);
   protected readonly closing =
     signal<ReturnType<typeof callerClosing>>(undefined);
   ngOnInit() {
@@ -82,6 +87,7 @@ export class CallerFollowUpComponent implements OnInit {
         this.active?.abort();
         this.active = undefined;
         this.closing.set(undefined);
+        this.showStaffLink.set(false);
       }
     };
     this.doc.addEventListener('visibilitychange', visibility);
@@ -108,9 +114,15 @@ export class CallerFollowUpComponent implements OnInit {
       received = true;
       this.problem.set(false);
       this.closing.set(callerClosing(status));
+      this.showStaffLink.set(
+        hasFollowUpControls(status) &&
+          !status.invitation &&
+          !status.leavingRoomID,
+      );
     } catch {
       if (!op.signal.aborted) {
         this.closing.set(undefined);
+        this.showStaffLink.set(false);
         this.problem.set(true);
       }
     } finally {

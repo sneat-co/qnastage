@@ -2399,6 +2399,46 @@ describe('D22: report links', () => {
 });
 
 describe('caller follow-up tab memory', () => {
+  it.each([
+    { callerTurnEnded: true, ownOnAir: false },
+    { callerTurnEnded: true, ownOnAir: false, canTransfer: true },
+    { invitation: { roomID: 'room1', name: 'Maple' } },
+  ])(
+    'restores the signed caller’s closing without tab memory: %o',
+    async (proof) => {
+      const status = vi.fn().mockResolvedValue({
+        ...proof,
+        liveFollowUp: true,
+        thankYouMessage: 'Thank you for sharing.',
+      });
+      TestBed.overrideProvider(FollowUpSource, { useValue: { status } });
+      const { fixture, render } = await mount();
+      answerList();
+      expect(await render(20)).toContain('Thank you for sharing.');
+      const page = fixture.nativeElement as HTMLElement;
+      expect(page.textContent?.includes('Open private follow-up')).toBe(
+        'invitation' in proof,
+      );
+
+      const links = Array.from(page.querySelectorAll('a')).map((a) =>
+        a.textContent?.trim(),
+      );
+      expect(links.includes('Private follow-up')).toBe('canTransfer' in proof);
+      status.mockResolvedValue({
+        ownOnAir: false,
+        thankYouMessage: 'Private text',
+      });
+      user.next('unrelated-viewer');
+      await render();
+      expect(page.querySelector('askstage-caller-follow-up')).toBeNull();
+      expect(page.textContent).not.toContain('Thank you for sharing.');
+      expect(page.textContent).not.toContain('Private text');
+      const readCount = status.mock.calls.length;
+      await render(20000);
+      expect(status.mock.calls).toHaveLength(readCount);
+    },
+  );
+
   it('migrates only the matching user/show marker and never mounts a caller panel for another visitor', async () => {
     const status = vi
       .fn()

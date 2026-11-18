@@ -67,6 +67,15 @@ export interface FollowUpStatus {
   } | null;
   readonly thankYouMessage: string;
 }
+export function hasFollowUpControls(status: FollowUpStatus): boolean {
+  return !!(
+    status.canTransfer ||
+    status.canFollowUp ||
+    status.canEditThanks ||
+    status.canGrantFollowUpper
+  );
+}
+
 export type TransferBody = {
   code: string;
   stageVersion: number;

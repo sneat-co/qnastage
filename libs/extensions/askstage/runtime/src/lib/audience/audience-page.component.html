@@ -8,7 +8,11 @@
         !$followUpScopes().length &&
         ($state() === 'live' || $ended())
       ) {
-        <askstage-follow-up-link [code]="code()" [phase]="$state() ?? ''" />
+        <askstage-follow-up-link
+          [code]="code()"
+          [phase]="$state() ?? ''"
+          (callerIdentified)="restoreCaller($event)"
+        />
       }
       @if (!$signedIn()) {
         <ion-button
