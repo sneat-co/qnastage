@@ -44,11 +44,13 @@ type ReceivedSpan struct{ Start, End time.Time }
 // DestinationReservations is the host binding for purchased video shows.
 // End and the existing sweep both use ResolveEnded. Until a qualified observer
 // supplies the exact sealed report, neither can irreversibly resolve a booking.
-func (store *Store) DestinationReservations(read FinalDestinationReader) (f.PurchasedShows, error) {
-	if read == nil {
+func (store *Store) DestinationReservations(read FinalDestinationReader, maxAudienceAge time.Duration) (f.PurchasedShows, error) {
+	if read == nil || maxAudienceAge <= 0 {
 		return nil, ErrShowEvidencePending
 	}
-	bookings, err := store.ShowReservations(RecordedShowEvidence{Now: store.now, VerifyFinalMeasurement: read.VerifyFinalMeasurement})
+	bookings, err := store.ShowReservations(RecordedShowEvidence{
+		Now: store.now, MaxAudienceAge: maxAudienceAge, VerifyFinalMeasurement: read.VerifyFinalMeasurement,
+	})
 	if err != nil {
 		return nil, err
 	}

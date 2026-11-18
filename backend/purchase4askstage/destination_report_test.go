@@ -170,13 +170,22 @@ func TestEndReconcilesSealedDeliveryOnce(t *testing.T) {
 	observer := FinalDestinationReader(func(context.Context, dal.ReadTransaction, dal4askstage.ShowRef) (FinalDestinationReport, error) {
 		return FinalDestinationReport{Show: ref, StampID: "stamp", ProviderStreamID: "instance", LiveAt: start, EndedAt: end, Sealed: true, Destinations: []DestinationReceipt{{Label: "one", OriginalID: "private-event", ReceiverID: "private-event", Complete: true, Received: []ReceivedSpan{{start, end}}}}}, readerErr
 	})
-	_, err := e.DestinationReservations(nil)
+	_, err := e.DestinationReservations(nil, time.Hour)
 	require.ErrorIs(t, err, ErrShowEvidencePending)
-	_, err = (&Store{}).DestinationReservations(observer)
+	_, err = e.DestinationReservations(observer, 0)
+	require.ErrorIs(t, err, ErrShowEvidencePending)
+	_, err = (&Store{}).DestinationReservations(observer, time.Hour)
 	require.Error(t, err)
 	e.now = func() time.Time { return end }
-	bookings, err := e.DestinationReservations(observer)
+	bookings, err := e.DestinationReservations(observer, time.Hour)
 	require.NoError(t, err)
+	show.Level.ReadAt = end.Add(-time.Hour)
+	setShow()
+	require.ErrorIs(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return bookings.Reserve(ctx, tx, ref, f.Caller{UserID: e.lot.Scope.PayerUserID}, show, start, start)
+	}), ErrShowEvidencePending)
+	show.Level.ReadAt = start
+	setShow()
 	require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		return bookings.Reserve(ctx, tx, ref, f.Caller{UserID: e.lot.Scope.PayerUserID}, show, start, start)
 	}))
