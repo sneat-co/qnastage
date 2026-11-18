@@ -1,0 +1,13 @@
+{
+  "serverOnlyExtension": "askstage",
+  "indexes": [
+    {
+      "collectionGroup": "shows",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "kind", "order": "ASCENDING" },
+        { "fieldPath": "sweepAt", "order": "ASCENDING" }
+      ]
+    }
+  ]
+}
