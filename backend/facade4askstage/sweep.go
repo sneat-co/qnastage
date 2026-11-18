@@ -38,12 +38,13 @@ const (
 // cleared; Skipped: a paid show or a key of another shape, logged and left;
 // Failed: a show whose step failed, logged and tried again next tick.
 type SweepSummary struct {
-	Cancelled int `json:"cancelled"`
-	Ended     int `json:"ended"`
-	Counted   int `json:"counted"`
-	Cleared   int `json:"cleared"`
-	Skipped   int `json:"skipped"`
-	Failed    int `json:"failed"`
+	FollowUpFailures int `json:"followUpFailures,omitempty"`
+	Cancelled        int `json:"cancelled"`
+	Ended            int `json:"ended"`
+	Counted          int `json:"counted"`
+	Cleared          int `json:"cleared"`
+	Skipped          int `json:"skipped"`
+	Failed           int `json:"failed"`
 }
 
 // sweepOutcome is what one show's step did.
@@ -69,6 +70,22 @@ const (
 // sweep answers an error only when the query fails, so one bad show never
 // makes the shared scheduler retry every module's sweep.
 func (f *Facade) SweepShows(ctx context.Context, now time.Time) (SweepSummary, error) {
+	sum, err := f.sweepDueShows(ctx, now)
+	// An ended show's lifecycle deadline can already have been cleared. Use
+	// the trusted pilot inventory even if the separate due-show query failed.
+	for _, show := range f.followUpRecoveryShows {
+		if ctx.Err() != nil {
+			break
+		}
+		if recoveryErr := f.RecoverFollowUpDepartures(ctx, show); recoveryErr != nil {
+			sum.FollowUpFailures++
+			logus.Errorf(ctx, "askstage: follow-up departure recovery incomplete for %s/%s", show.SpaceID, show.ShowID)
+		}
+	}
+	return sum, err
+}
+
+func (f *Facade) sweepDueShows(ctx context.Context, now time.Time) (SweepSummary, error) {
 	var sum SweepSummary
 	var cursor dal.Cursor
 	for range sweepPagesMax {
@@ -90,6 +107,7 @@ func (f *Facade) SweepShows(ctx context.Context, now time.Time) (SweepSummary, e
 		}
 		cursor = next
 	}
+
 	return sum, nil
 }
 
