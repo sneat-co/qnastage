@@ -42,18 +42,22 @@ type Payments interface {
 	Stop(context.Context, Scope, string, string) error
 }
 type Service struct {
-	store    Store
-	payments Payments
-	now      func() time.Time
+	store     Store
+	payments  Payments
+	now       func() time.Time
+	admission AdmissionPolicy
 }
 
-func NewService(s Store, p Payments, now func() time.Time) (*Service, error) {
+func NewService(s Store, p Payments, now func() time.Time, admission ...AdmissionPolicy) (*Service, error) {
 	if s == nil || p == nil || now == nil {
 		return nil, ErrInvalid
 	}
-	return &Service{s, p, now}, nil
+	return &Service{s, p, now, admissionPolicy(admission)}, nil
 }
 func (s *Service) OpenCheckout(ctx context.Context, scope Scope, requestID string, offer Offer) (string, error) {
+	if err := s.admission.Check(); err != nil {
+		return "", err
+	}
 	if scope.SpaceID == "" || scope.PayerUserID == "" || requestID == "" {
 		return "", ErrInvalid
 	}
