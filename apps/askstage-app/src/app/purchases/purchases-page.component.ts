@@ -16,6 +16,7 @@ import { IonContent } from '@ionic/angular/ion-content';
 import { IonHeader } from '@ionic/angular/ion-header';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import { SingleShowPickerComponent } from './single-show-picker.component';
 import { ASKSTAGE_PLANNER } from '@sneat/extension-askstage';
 import {
   checkoutTiers,
@@ -33,6 +34,7 @@ import {
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SingleShowPickerComponent,
     CurrencyPipe,
     DatePipe,
     RouterLink,
@@ -101,7 +103,7 @@ export class PurchasesPageComponent implements OnDestroy {
       (!requested && choices?.length === 1 ? choices[0].id : undefined)
     );
   });
-  private readonly scope = computed(() => {
+  protected readonly scope = computed(() => {
     const userID = this.uid();
     const spaceID = this.space();
     return this.active() &&
@@ -113,6 +115,17 @@ export class PurchasesPageComponent implements OnDestroy {
       : undefined;
   });
   protected readonly offer = computed(() => checkoutSelection(this.params()));
+  protected readonly single = computed(
+    () => !this.billing() && this.offer()?.plan === 'single',
+  );
+  protected readonly requestedShow = computed(() => {
+    const q = this.params();
+    return q.getAll('space').length === 1 &&
+      q.get('space') === this.space() &&
+      q.getAll('show').length === 1
+      ? q.get('show')
+      : null;
+  });
   protected readonly names = planNames;
   private readonly listing = signal<
     | { scope: { userID: string; spaceID: string }; rows: ShowPurchase[] }
@@ -153,6 +166,7 @@ export class PurchasesPageComponent implements OnDestroy {
   constructor() {
     effect(() => {
       this.scope();
+      this.single();
       untracked(() => this.reload());
     });
   }
@@ -178,7 +192,7 @@ export class PurchasesPageComponent implements OnDestroy {
     const space = (event.target as HTMLSelectElement).value;
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { space },
+      queryParams: { space, show: null },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
@@ -193,7 +207,7 @@ export class PurchasesPageComponent implements OnDestroy {
     this.listing.set(undefined);
     this.billingListing.set(undefined);
     this.busy.set(false);
-    if (!scope) return;
+    if (!scope || this.single()) return;
     try {
       if (scope.billing) {
         const result = await this.api.subscriptions(scope.spaceID);

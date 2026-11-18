@@ -6,8 +6,8 @@
 <ion-content>
   <main>
     <a routerLink="/shows" [queryParams]="{ space: space() }">My shows</a>
-    <h1>Show purchases</h1>
-    @if (!billing()) {
+    <h1>{{ single() ? 'Single-show checkout' : 'Show purchases' }}</h1>
+    @if (!billing() && !single()) {
       <p>
         <a
           routerLink="/purchases"
@@ -60,7 +60,13 @@
       <p role="status">Loading teams…</p>
     } @else if (!spaces()?.length) {
       <p>You need an organizer team to purchase or manage shows.</p>
-      <a routerLink="/shows">Open My shows to set up or select your team</a>
+      @if (single()) {
+        <a routerLink="/shows/new" [queryParams]="{ singleTier: offer()?.tier }"
+          >Plan your first video show</a
+        >
+      } @else {
+        <a routerLink="/shows">Open My shows to set up or select your team</a>
+      }
     } @else {
       <label
         >Organizer team
@@ -71,7 +77,19 @@
           }
         </select>
       </label>
-      @if (space()) {
+      @if (single()) {
+        @if (scope(); as organizer) {
+          @if (offer(); as selected) {
+            <askstage-single-show-picker
+              [organizer]="organizer"
+              [tier]="selected.tier"
+              [audience]="selected.audience"
+              [price]="selected.total"
+              [requestedShow]="requestedShow()"
+            />
+          }
+        }
+      } @else if (space()) {
         @if (error()) {
           <p role="alert">{{ error() }}</p>
         }

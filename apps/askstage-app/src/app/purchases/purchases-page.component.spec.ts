@@ -2,7 +2,11 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { ASKSTAGE_PLANNER } from '@sneat/extension-askstage';
+import {
+  ASKSTAGE_PLANNER,
+  ASKSTAGE_PLANNING_API,
+  type PlannedShow,
+} from '@sneat/extension-askstage';
 import { BehaviorSubject, of } from 'rxjs';
 import { appRoutes } from '../app.routes';
 import { sneatAuthGuard } from '@sneat/auth-core';
@@ -56,7 +60,26 @@ describe('organizer purchase management', () => {
       })),
     };
   }
+  let planningShows = vi.fn<(space: string) => Promise<PlannedShow[]>>();
+  function draft(spaceID: string, id: string): PlannedShow {
+    return {
+      spaceID,
+      id,
+      code: 'rc8zf4',
+      title: 'Friday conversation',
+      state: 'planning',
+      level: { kind: 'video' },
+      createdBy: 'u1',
+      createdAt: '2026-11-18T10:00:00Z',
+      description: '',
+    };
+  }
   beforeEach(() => {
+    planningShows = vi.fn(async (space: string) => [
+      draft(space, 'draft'),
+      { ...draft('other', 'foreign') },
+      { ...draft(space, 'already'), state: 'scheduled' as const },
+    ]);
     sessionStorage.clear();
     record = { ...bought };
     user = new BehaviorSubject<string | undefined>('u1');
@@ -79,11 +102,55 @@ describe('organizer purchase management', () => {
           },
         },
         { provide: PurchaseApi, useValue: api },
+        { provide: ASKSTAGE_PLANNING_API, useValue: { planningShows } },
       ],
     });
   });
   afterEach(() => TestBed.resetTestingModule());
 
+  it('selects only an editable plan in the authenticated team and carries all three source identifiers', async () => {
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&plan=single&tier=2',
+    );
+    await settle(h);
+    const picker = h.routeNativeElement?.querySelector(
+      'askstage-single-show-picker',
+    );
+    if (!picker) throw new Error('Missing organizer show picker');
+    expect(picker.textContent).toContain('€39');
+    expect(
+      Array.from(picker.querySelectorAll('option'), (o) => o.value),
+    ).toEqual(['', 'draft']);
+    const select = picker.querySelector('select');
+    if (!select) throw new Error('Missing draft show selection');
+    select.value = 'draft';
+    select.dispatchEvent(new Event('change'));
+    await settle(h);
+    expect(picker.querySelector('a')?.getAttribute('href')).toBe(
+      '/rc8zf4?singleTier=2&space=a&show=draft',
+    );
+    expect(picker.querySelector('[href*=new]')?.getAttribute('href')).toBe(
+      '/shows/new?space=a&singleTier=2',
+    );
+    expect(api.list).not.toHaveBeenCalled();
+    expect(api.checkout).not.toHaveBeenCalled();
+  });
+  it('cannot turn an unscoped or out-of-team show URL into a payment handoff', async () => {
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&plan=single&tier=1&show=foreign',
+    );
+    await settle(h);
+    expect(h.routeNativeElement?.textContent).toContain(
+      'unavailable for checkout in this team',
+    );
+    expect(h.routeNativeElement?.querySelector('a[href*="rc8zf4"]')).toBeNull();
+    await h.navigateByUrl('/purchases?plan=single&tier=1&show=draft');
+    await settle(h);
+    expect(
+      h.routeNativeElement?.querySelector('askstage-single-show-picker'),
+    ).toBeNull();
+    expect(api.checkout).not.toHaveBeenCalled();
+  });
   function button(h: RouterTestingHarness, label: string) {
     return Array.from(
       h.routeNativeElement?.querySelectorAll('button') ?? [],
