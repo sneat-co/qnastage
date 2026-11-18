@@ -70,9 +70,10 @@ func purchaseError(err error) error {
 }
 
 type purchaseAudienceBody struct {
-	SpaceID coretypes.SpaceID           `json:"spaceID"`
-	Channel showpurchase.ChannelLocator `json:"channel"`
-	Plan    string                      `json:"plan"`
+	RequestID string                      `json:"requestID"`
+	SpaceID   coretypes.SpaceID           `json:"spaceID"`
+	Channel   showpurchase.ChannelLocator `json:"channel"`
+	Plan      string                      `json:"plan"`
 }
 
 func (a *API) quotePurchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
@@ -84,13 +85,13 @@ func (a *API) quotePurchaseCheckout(w http.ResponseWriter, r *http.Request, f *f
 		if err := f.CheckPurchaseCheckout(b.SpaceID); err != nil {
 			return 0, nil, err
 		}
-		if !b.Channel.Valid() {
+		if !b.Channel.Valid() || !showpurchase.ValidCheckoutRequestID(b.RequestID) {
 			return 0, nil, facade4askstage.ErrBadRequest
 		}
 		if a.options.PurchaseAudienceCheckout == nil || !a.options.RedemptionAudience.Ready() {
 			return 0, nil, errPurchasesUnavailable
 		}
-		q, err := a.options.PurchaseAudienceCheckout.Quote(r.Context(), scope, b.Channel, b.Plan)
+		q, err := a.options.PurchaseAudienceCheckout.Quote(r.Context(), scope, b.Channel, b.Plan, b.RequestID)
 		return http.StatusOK, q, purchaseError(err)
 	})
 }
@@ -104,7 +105,7 @@ func (a *API) purchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade
 		if err := f.CheckPurchaseCheckout(b.SpaceID); err != nil {
 			return 0, nil, err
 		}
-		if !b.Channel.Valid() || b.Revision == "" || !purchaseIDPattern.MatchString(b.RequestID) {
+		if !b.Channel.Valid() || b.Revision == "" || !showpurchase.ValidCheckoutRequestID(b.RequestID) {
 			return 0, nil, facade4askstage.ErrBadRequest
 		}
 		if a.options.PurchaseAudienceCheckout == nil || !a.options.RedemptionAudience.Ready() {

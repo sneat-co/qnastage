@@ -8,6 +8,7 @@ import (
 	"time"
 )
 
+var ErrCheckoutPlanUnavailable = errors.New("plan checkout unavailable")
 var ErrInvalid = errors.New("invalid show purchase")
 var ErrCheckoutExpiredUnpaid = errors.New("checkout expired before payment")
 var ErrConflict = errors.New("show purchase changed or unavailable")

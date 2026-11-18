@@ -9,33 +9,36 @@ import (
 	s "github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/stretchr/testify/require"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
 
 type testAudienceOrders struct {
-	orders   map[string]s.AudienceOrder
+	orders   map[string]s.Order
 	commerce s.Commerce
 }
 
 func newTestAudienceCheckout(t *testing.T, commerce s.Commerce) *s.AudienceCheckout {
 	t.Helper()
-	backend := &testAudienceOrders{map[string]s.AudienceOrder{}, commerce}
-	x, err := s.NewAudienceCheckout(backend, backend, backend, time.Now, 10*time.Minute)
+	backend := &testAudienceOrders{map[string]s.Order{}, commerce}
+	keys, err := s.NewQuoteKeys("test", map[string][]byte{"test": []byte(strings.Repeat("q", 32))})
+	require.NoError(t, err)
+	x, err := s.NewAudienceCheckout(backend, backend, backend, func() time.Time { return start }, 10*time.Minute, keys)
 	require.NoError(t, err)
 	return x
 }
 func (a *testAudienceOrders) ResolvePurchaseAudience(context.Context, s.Scope, s.ChannelLocator) (s.VerifiedAudience, error) {
-	return s.VerifiedAudience{Platform: "youtube", ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa", Handle: "@test", Subscribers: 900, MeasuredAt: time.Now().UTC(), Source: "read"}, nil
+	return s.VerifiedAudience{Platform: "youtube", ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa", Handle: "@test", Subscribers: 900, MeasuredAt: start, Source: "read"}, nil
 }
-func (a *testAudienceOrders) OriginalAudienceOrder(_ context.Context, scope s.Scope, key string) (s.AudienceOrder, bool, error) {
+func (a *testAudienceOrders) OriginalAudienceOrder(_ context.Context, scope s.Scope, key string) (s.Order, bool, error) {
 	o, found := a.orders[scope.SpaceID+"/"+scope.PayerUserID+"/"+key]
 	return o, found, nil
 }
-func (a *testAudienceOrders) AdmitAudienceOrder(_ context.Context, scope s.Scope, key string, want s.AudienceOrder) (s.AudienceOrder, error) {
+func (a *testAudienceOrders) AdmitAudienceOrder(_ context.Context, scope s.Scope, key string, want s.AudienceOrder) (s.Order, error) {
 	want.ID = key
-	a.orders[scope.SpaceID+"/"+scope.PayerUserID+"/"+key] = want
-	return want, nil
+	a.orders[scope.SpaceID+"/"+scope.PayerUserID+"/"+key] = want.Order
+	return want.Order, nil
 }
 func (a *testAudienceOrders) Checkout(ctx context.Context, o s.Order) (string, error) {
 	return a.commerce.OpenCheckout(ctx, o.Scope, o.ID, o.Offer)
@@ -43,7 +46,7 @@ func (a *testAudienceOrders) Checkout(ctx context.Context, o s.Order) (string, e
 func confirmedPurchaseBody(t *testing.T, e *env, plan, request string) string {
 	t.Helper()
 	const channel = `"channel":{"platform":"youtube","handle":"@test"}`
-	preview := e.must(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, fmt.Sprintf(`{"spaceID":%q,%s,"plan":%q}`, spaceID, channel, plan))
+	preview := e.must(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, fmt.Sprintf(`{"spaceID":%q,%s,"plan":%q,"requestID":%q}`, spaceID, channel, plan, request))
 	var q s.AudienceQuote
 	require.NoError(t, json.Unmarshal(preview.Body.Bytes(), &q))
 	require.NotEmpty(t, q.Revision)
@@ -55,7 +58,7 @@ func TestCheckoutRequiresServerAudienceEvidence(t *testing.T) {
 	o.ShowPurchases = contractPurchases{}
 	db := func(context.Context) (dal.DB, error) { return e.db, nil }
 	e.api = New(db, o)
-	const valid = `{"spaceID":"spacezulu7q","channel":{"platform":"youtube","handle":"@test"},"plan":"pack5"}`
+	const valid = `{"spaceID":"spacezulu7q","channel":{"platform":"youtube","handle":"@test"},"plan":"pack5","requestID":"attempt"}`
 	const confirm = `{"spaceID":"spacezulu7q","channel":{"platform":"youtube","handle":"@test"},"plan":"pack5","requestID":"attempt","revision":"anything"}`
 	require.Equal(t, 404, e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOutsider, valid).Code)
 	require.Equal(t, 400, e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, `{"spaceID":"spacezulu7q","plan":"pack5"}`).Code)
@@ -73,7 +76,7 @@ type refusingAudienceQuote struct {
 	err   error
 }
 
-func (r *refusingAudienceQuote) Quote(context.Context, s.Scope, s.ChannelLocator, string) (s.AudienceQuote, error) {
+func (r *refusingAudienceQuote) Quote(context.Context, s.Scope, s.ChannelLocator, string, string) (s.AudienceQuote, error) {
 	r.calls++
 	return s.AudienceQuote{}, r.err
 }
@@ -82,7 +85,7 @@ func TestAudienceVerificationEndpointGatesQuotaAndReportsManualOption(t *testing
 	o.ShowPurchases = contractPurchases{}
 	reader := &refusingAudienceQuote{err: s.ErrAudienceUnavailable}
 	o.PurchaseAudienceCheckout = reader
-	body := fmt.Sprintf(`{"spaceID":%q,"channel":{"platform":"youtube","handle":"@test"},"plan":"pack5"}`, spaceID)
+	body := fmt.Sprintf(`{"spaceID":%q,"channel":{"platform":"youtube","handle":"@test"},"plan":"pack5","requestID":"attempt"}`, spaceID)
 	db := func(context.Context) (dal.DB, error) { return e.db, nil }
 	blocked := o
 	blocked.UnpaidVideoSpaces = append(blocked.UnpaidVideoSpaces, spaceID)

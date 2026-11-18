@@ -59,7 +59,7 @@ func purchaseScenario(t *testing.T) []recorded {
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	ref := fmt.Sprintf(`"spaceID":%q,"purchaseID":"in_fixture"`, spaceID)
 	return []recorded{
-		{PathQuotePurchaseCheckout, e.must(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, fmt.Sprintf(`{"spaceID":%q,"plan":"weekly","channel":{"platform":"youtube","handle":"@test"}}`, spaceID))},
+		{PathQuotePurchaseCheckout, e.must(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, fmt.Sprintf(`{"spaceID":%q,"plan":"weekly","requestID":"sample","channel":{"platform":"youtube","handle":"@test"}}`, spaceID))},
 		{PathPurchaseCheckout, e.must(http.MethodPost, PathPurchaseCheckout, uidOwner, confirmedPurchaseBody(t, e, "weekly", "checkout"))},
 		{PathShowBillingSubscriptions, e.must(http.MethodGet, PathShowBillingSubscriptions+"?spaceID="+string(spaceID), uidOwner, "")},
 		{PathShowPurchases, e.must(http.MethodGet, PathShowPurchases+"?spaceID="+string(spaceID), uidOwner, "")},
