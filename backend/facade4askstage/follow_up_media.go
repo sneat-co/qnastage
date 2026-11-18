@@ -1,0 +1,297 @@
+package facade4askstage
+
+import (
+	"context"
+	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"slices"
+	"time"
+)
+
+// The host binds this to a dedicated private Meetingus subject. Both operations
+// recheck product authority and physical provider exclusion outside DAL retries.
+type FollowUpMedia interface {
+	EnterFollowUp(ctx context.Context, show dal4askstage.ShowRef, roomID, userID, requestID string) (RoomPass, error)
+	LeaveFollowUp(ctx context.Context, show dal4askstage.ShowRef, roomID, userID string) error
+}
+
+// FollowUpSchedule binds an occurrence to one private room. An abandoned room
+// inherits the show's existing maximum unattended lifetime.
+func (f *Facade) FollowUpSchedule(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, roomID string) (RoomSchedule, error) {
+	if validateShow(show) != nil || !followUpID.MatchString(roomID) || tx == nil {
+		return RoomSchedule{}, ErrBadRequest
+	}
+	room, _, ok, err := readFollowUp(ctx, tx, show, roomID)
+	if err != nil {
+		return RoomSchedule{}, err
+	}
+	if !ok {
+		return RoomSchedule{}, ErrShowNotFound
+	}
+	if room.OpenedAt.IsZero() {
+		return RoomSchedule{}, ErrInvalidState
+	}
+	return RoomSchedule{OccurrenceRevision: roomID, OpensAt: room.OpenedAt, StartsAt: room.OpenedAt, EndsAt: followUpDeadline(room), Cancelled: !room.Open}, nil
+}
+
+func followUpDeadline(r *dbo4askstage.FollowUpRoom) time.Time {
+	return r.OpenedAt.Add(const4askstage.LiveSweepAfterHours * time.Hour)
+}
+
+func (f *Facade) FollowUpFence(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, roomID, userID string) (time.Time, time.Time, error) {
+	var zero time.Time
+	if validateShow(show) != nil || !followUpID.MatchString(roomID) || !callInID.MatchString(userID) || tx == nil {
+		return zero, zero, ErrBadRequest
+	}
+	p, _, _, err := getPerson(ctx, tx, show, userID, zero)
+	if err != nil {
+		return zero, zero, err
+	}
+	if p.FollowUpRoomID != roomID {
+		return zero, zero, ErrForbidden
+	}
+	room, _, ok, err := readFollowUp(ctx, tx, show, roomID)
+	if err != nil {
+		return zero, zero, err
+	}
+	m, member := room.Members[userID]
+	if !ok || !member || m.SourceBlockedSince.IsZero() {
+		return zero, zero, ErrForbidden
+	}
+	return m.SourceBlockedSince, m.PrivateBlockedSince, nil
+}
+
+func (f *Facade) FollowUpAccess(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, roomID, userID string) (RoomEntryDecision, error) {
+	reject := refuse(RoomRefusedNotFound)
+	if validateShow(show) != nil || !followUpID.MatchString(roomID) || !callInID.MatchString(userID) || tx == nil {
+		return reject, ErrBadRequest
+	}
+	p, _, _, err := getPerson(ctx, tx, show, userID, time.Time{})
+	if err != nil {
+		return reject, err
+	}
+	if p.FollowUpRoomID != roomID {
+		return reject, nil
+	}
+	room, _, found, err := readFollowUp(ctx, tx, show, roomID)
+	if err != nil {
+		return reject, err
+	}
+	m, member := room.Members[userID]
+	deadline := followUpDeadline(room)
+	if !found || !room.Open || !member || m.SourceBlockedSince.IsZero() || !m.PrivateBlockedSince.IsZero() || !f.clock().Before(deadline) {
+		return reject, nil
+	}
+	a, err := f.followUpRoles(ctx, tx, show, userID)
+	if err != nil {
+		return reject, err
+	}
+	if m.Staff && !a.followUpper {
+		return reject, nil
+	}
+	contact := a.contactID
+	if contact == "" {
+		if f.callInEntitlements == nil {
+			return reject, ErrCalendarUnavailable
+		}
+		identity, err := f.callInEntitlements.Read(ctx, tx, show, userID)
+		if err != nil {
+			return reject, err
+		}
+		contact = identity.ContactID
+	}
+	if contact == "" {
+		return reject, nil
+	}
+	kind := RoomKindSpeaker
+	if m.Staff {
+		kind = RoomKindOrganizer
+	}
+	until := f.clock().Add(RoomEntryTTL)
+	if until.After(deadline) {
+		until = deadline
+	}
+	return RoomEntryDecision{Allowed: true, Kind: kind, ContactID: contact, ValidUntil: until, MaxDevices: RoomMaxDevices}, nil
+}
+
+type FollowUpEnterRequest struct {
+	Code     string `json:"code"`
+	RoomID   string `json:"roomID"`
+	DeviceID string `json:"deviceID"`
+}
+
+func (f *Facade) EnterFollowUpByCode(ctx context.Context, c Caller, r FollowUpEnterRequest) (RoomPass, error) {
+	var zero RoomPass
+	if err := callInCaller(c); err != nil {
+		return zero, err
+	}
+	if !validCode(r.Code) || !followUpID.MatchString(r.RoomID) || !roomEnterRequestIDPattern.MatchString(r.DeviceID) {
+		return zero, ErrBadRequest
+	}
+	if f.followUpMedia == nil || f.callInTurns == nil {
+		return zero, ErrRoomUnavailable
+	}
+	show, err := f.ResolveCode(ctx, r.Code)
+	if err != nil {
+		return zero, err
+	}
+	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		s, err := followUpShow(ctx, tx, show, r.Code)
+		if err != nil {
+			return err
+		}
+		if s.State != dbo4askstage.ShowStateLive && s.State != dbo4askstage.ShowStateEnded {
+			return ErrInvalidState
+		}
+		p, pr, _, err := getPerson(ctx, tx, show, c.UserID, f.clock())
+		if err != nil {
+			return err
+		}
+		if p.FollowUpRoomID == r.RoomID {
+			decision, err := f.FollowUpAccess(ctx, tx, show, r.RoomID, c.UserID)
+			if err != nil {
+				return err
+			}
+			if !decision.Allowed {
+				return ErrForbidden
+			}
+			return nil
+		}
+		a, err := f.followUpRoles(ctx, tx, show, c.UserID)
+		if err != nil {
+			return err
+		}
+		if !a.followUpper {
+			return ErrForbidden
+		}
+		if p.FollowUpRoomID != "" {
+			return ErrInvalidState
+		}
+		st, err := f.callInTurns.Read(ctx, tx, show)
+		if err != nil {
+			return err
+		}
+		if slices.Contains(st.OnAir, c.UserID) {
+			return ErrInvalidState
+		}
+		room, rec, ok, err := readFollowUp(ctx, tx, show, r.RoomID)
+		if err != nil {
+			return err
+		}
+		if !ok || !room.Open || !f.clock().Before(followUpDeadline(room)) {
+			return ErrInvalidState
+		}
+		if room.Members == nil {
+			return ErrInvalidState
+		}
+		if _, exists := room.Members[c.UserID]; !exists && len(room.Members) >= 256 {
+			return ErrInvalidState
+		}
+		room.Members[c.UserID] = dbo4askstage.FollowUpMember{Staff: true, SourceBlockedSince: f.clock().UTC()}
+		p.FollowUpRoomID = r.RoomID
+		if err = tx.Set(ctx, pr); err != nil {
+			return err
+		}
+		return tx.Set(ctx, rec)
+	})
+	if err != nil {
+		return zero, err
+	}
+	pass, err := f.followUpMedia.EnterFollowUp(ctx, show, r.RoomID, c.UserID, r.DeviceID)
+	if err != nil {
+		return zero, err
+	}
+	if pass.Validate() != nil {
+		return zero, ErrRoomUnavailable
+	}
+	return pass, nil
+}
+
+type FollowUpLeaveRequest struct {
+	Code   string `json:"code"`
+	RoomID string `json:"roomID"`
+}
+
+func (f *Facade) LeaveFollowUpByCode(ctx context.Context, c Caller, r FollowUpLeaveRequest) error {
+	if err := callInCaller(c); err != nil {
+		return err
+	}
+	if !validCode(r.Code) || !followUpID.MatchString(r.RoomID) {
+		return ErrBadRequest
+	}
+	if f.followUpMedia == nil {
+		return ErrRoomUnavailable
+	}
+	show, err := f.ResolveCode(ctx, r.Code)
+	if err != nil {
+		return err
+	}
+	var blocked time.Time
+	// Fence private admission before touching the provider. Keep the source
+	// blocked until the provider confirms departure, even if this request dies.
+	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		blocked = time.Time{}
+		p, _, _, err := getPerson(ctx, tx, show, c.UserID, time.Time{})
+		if err != nil {
+			return err
+		}
+		if p.FollowUpRoomID == "" {
+			return nil
+		}
+		if p.FollowUpRoomID != r.RoomID {
+			return ErrStale
+		}
+		room, rec, ok, err := readFollowUp(ctx, tx, show, r.RoomID)
+		if err != nil {
+			return err
+		}
+		m, member := room.Members[c.UserID]
+		if !ok || !member {
+			return ErrInvalidState
+		}
+		blocked = m.PrivateBlockedSince
+		if !blocked.IsZero() {
+			return nil
+		}
+		blocked = f.clock().UTC().Truncate(time.Microsecond)
+		m.PrivateBlockedSince = blocked
+		room.Members[c.UserID] = m
+		return tx.Set(ctx, rec)
+	})
+	if err != nil || blocked.IsZero() {
+		return err
+	}
+	if err = f.followUpMedia.LeaveFollowUp(ctx, show, r.RoomID, c.UserID); err != nil {
+		return err
+	}
+	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		p, pr, _, err := getPerson(ctx, tx, show, c.UserID, time.Time{})
+		if err != nil {
+			return err
+		}
+		if p.FollowUpRoomID == "" {
+			return nil
+		}
+		if p.FollowUpRoomID != r.RoomID {
+			return ErrStale
+		}
+		room, rec, ok, err := readFollowUp(ctx, tx, show, r.RoomID)
+		if err != nil {
+			return err
+		}
+		if !ok || !room.Members[c.UserID].PrivateBlockedSince.Equal(blocked) {
+			return ErrStale
+		}
+		delete(room.Members, c.UserID)
+		if len(room.Members) == 0 {
+			room.Open = false
+		}
+		p.FollowUpRoomID = ""
+		if err = tx.Set(ctx, pr); err != nil {
+			return err
+		}
+		return tx.Set(ctx, rec)
+	})
+}
