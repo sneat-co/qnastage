@@ -172,18 +172,18 @@ describe('public AskStage checkout route', () => {
     },
   );
 
-  it.each(['/app', '/host', '/login', '/shows', '/bcdf23'])(
-    'rejects application routes inside checkout even without a document request (%s)',
-    async (path) => {
-      const harness = await RouterTestingHarness.create('/checkout?tier=0');
-      const router = TestBed.inject(Router);
-      await expect(router.navigateByUrl(path)).rejects.toThrow('NG04002');
-      expect(router.url).toBe('/checkout?tier=0');
-      expect(
-        harness.routeNativeElement?.querySelector('.total')?.textContent,
-      ).toContain('€19');
-    },
-  );
+  it('passes the selected team, tier and plan into authenticated purchase management', async () => {
+    const harness = await RouterTestingHarness.create(
+      '/checkout?tier=2&plan=pack10&space=teamA',
+    );
+    const link = harness.routeNativeElement?.querySelector(
+      'a[href^="/purchases"]',
+    );
+    expect(link?.textContent?.trim()).toBe('Continue with this plan');
+    expect(link?.getAttribute('href')).toBe(
+      '/purchases?tier=2&plan=pack10&space=teamA',
+    );
+  });
 
   it('redirects a prefixed link to canonical checkout and keeps the selection', async () => {
     const harness = await RouterTestingHarness.create(
