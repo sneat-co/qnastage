@@ -1,5 +1,6 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   computed,
   inject,
@@ -54,6 +55,7 @@ export class FollowUpPageComponent {
   private readonly signed = toSignal(this.viewer.signedIn);
   private readonly uid = toSignal(this.viewer.userID);
   private readonly active = signal(true);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly generation = toSignal(
     merge(
       this.viewer.signedIn.pipe(distinctUntilChanged()),
@@ -79,6 +81,8 @@ export class FollowUpPageComponent {
   });
   ionViewWillLeave() {
     this.active.set(false);
+    // Ionic can detach a cached page before it delivers this event.
+    this.changeDetector.detectChanges();
   }
   ionViewWillEnter() {
     this.active.set(true);
