@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Injector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -211,6 +212,38 @@ describe('follow-up permissions, retries and private media', () => {
     await ui.grant();
     expect(api.grant).not.toHaveBeenCalled();
   });
+  it.each([401, 403, 404])(
+    'keeps an admitted call through temporary failures and disconnects on %s',
+    async (status) => {
+      const { ui, api, fixture } = await setup({
+        ...board,
+        invitation: { roomID: 'one', name: 'Sponsors' },
+      });
+      ui.open('one', 'Sponsors');
+      const room = ui['session']();
+      if (!room) throw Error('room missing');
+      await room.enter(new AbortController().signal);
+      for (const temporary of [503, 0]) {
+        api.status.mockRejectedValueOnce(
+          new HttpErrorResponse({ status: temporary }),
+        );
+        await ui.refresh();
+        expect(ui['session']()).toBe(room);
+        expect(ui['pendingLeave']()).toBeUndefined();
+      }
+      await ui.refresh();
+      expect(ui['error']()).toBe('');
+      expect(ui['session']()).toBe(room);
+      api.status.mockRejectedValueOnce(new HttpErrorResponse({ status }));
+      await ui.refresh();
+      fixture.detectChanges();
+      expect(ui['session']()).toBeUndefined();
+      expect(ui['data']()).toBeUndefined();
+      expect(ui['pendingLeave']()).toBeUndefined();
+      fixture.destroy();
+      expect(api.leave).not.toHaveBeenCalled();
+    },
+  );
   it('pins staff entry to the old version and leaves only the confirmed visit', async () => {
     const { ui, api } = await setup({ ...board, canFollowUp: true });
     ui.open('one', 'Sponsors');
