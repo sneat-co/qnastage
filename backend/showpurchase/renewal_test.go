@@ -94,6 +94,19 @@ func TestRenewalConsentFollowsFreshPriceAndOnlyOneDispatch(t *testing.T) {
 	require.ErrorIs(t, err, receipt.commitFailure)
 	require.False(t, indeterminate.FirstSend)
 	receipt.commitFailure = nil
+	_, err = service.PrepareSuccessor(ctx, scope, id, nil, "acct_one")
+	require.ErrorIs(t, err, ErrInvalid)
+	keys, err := NewQuoteKeys("active", map[string][]byte{"active": make([]byte, 32)})
+	require.NoError(t, err)
+	_, err = service.PrepareSuccessor(ctx, scope, id, new(QuoteKeys), "acct_one")
+	require.ErrorIs(t, err, ErrQuoteKeyUnavailable)
+	require.Equal(t, RenewalAccepted, receipt.paid.NextRenewal.Decision)
+	_, err = service.PrepareSuccessor(ctx, scope, id, keys, "wrong")
+	require.ErrorIs(t, err, ErrInvalid)
+	disabled := *service
+	disabled.admission.Stopped = true
+	_, err = disabled.PrepareSuccessor(ctx, scope, id, keys, "acct_one")
+	require.ErrorIs(t, err, ErrAdmissionStopped)
 	first, err := service.Authorize(ctx, scope, id)
 	require.NoError(t, err)
 	require.True(t, first.FirstSend)
@@ -105,6 +118,19 @@ func TestRenewalConsentFollowsFreshPriceAndOnlyOneDispatch(t *testing.T) {
 	child := Order{ID: NextRenewalOrderID(receipt.paid), Scope: scope, Offer: next}
 	invoice := Invoice{OrderID: child.ID, Start: receipt.paid.End}
 	ref := ProviderRenewalReference{Channel: *receipt.paid.RenewalReference, PreviousInvoice: id}
+	prepared, err := service.PrepareSuccessor(ctx, scope, id, keys, "acct_one")
+	require.NoError(t, err)
+	require.Equal(t, child, prepared.Order)
+	require.Equal(t, receipt.paid.OrderID, prepared.PreviousOrderID)
+	require.Equal(t, id, prepared.PreviousInvoice)
+	require.Equal(t, receipt.paid.End, prepared.StartsAt)
+	require.Equal(t, first.Revision, prepared.Revision)
+	decoded, err := keys.OpenRenewalReference("test", "acct_one", child, prepared.Reference)
+	require.NoError(t, err)
+	require.Equal(t, ref, decoded)
+	repeated, err := service.PrepareSuccessor(ctx, scope, id, keys, "acct_one")
+	require.NoError(t, err)
+	require.Equal(t, prepared, repeated)
 	require.True(t, MatchesAuthorizedRenewal(receipt.paid, child, invoice, ref))
 	lostConsent := *receipt.paid.NextRenewal
 	lostConsent.AcceptedAt, lostConsent.AcceptedBy = nil, ""

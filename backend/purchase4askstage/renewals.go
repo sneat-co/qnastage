@@ -2,6 +2,7 @@ package purchase4askstage
 
 import (
 	"context"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record/update"
@@ -81,4 +82,18 @@ func (store *Store) ApplyReviewedPayment(ctx context.Context, order s.Order, pai
 // Paymentus admission classification in the same transaction as grant.
 func (store *Store) ApplyLegacyRecurringPayment(ctx context.Context, order s.Order, paid s.Invoice, apply func(*s.Book) error) error {
 	return store.applyPaid(ctx, order, paid, nil, apply)
+}
+
+// ProveRenewalConsent checks the retained commercial authorization in the
+// financial authority's own transaction. Financial write eligibility, payment
+// finality and any stop fence are independently checked by Paymentus.
+func (store *Store) ProveRenewalConsent(ctx context.Context, tx dal.ReadTransaction, child s.Order, previousInvoice string, start time.Time, reference s.ProviderRenewalReference) error {
+	parent, err := readScoped(ctx, tx, child.Scope, previousInvoice)
+	if err != nil {
+		return err
+	}
+	if !s.MatchesAuthorizedRenewal(parent, child, s.Invoice{OrderID: child.ID, Start: start}, reference) {
+		return s.ErrConflict
+	}
+	return nil
 }

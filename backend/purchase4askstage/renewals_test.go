@@ -122,6 +122,13 @@ func TestBoundedRenewalRechecksAndAcceptsOnlyOneChangedPricePeriod(t *testing.T)
 			funding.orders[child.ID] = child
 			paid := s.Invoice{ID: "in_second", PaymentID: "pi_second", OrderID: child.ID, Currency: "EUR", AmountCents: next.PaidCents, PaidAt: end, Start: end, End: end.AddDate(0, 0, 28)}
 			successor := s.ProviderRenewalReference{Channel: ref.Channel, PreviousInvoice: current.ID}
+			prove := func(o s.Order, previous string, start time.Time) error {
+				return db.RunReadonlyTransaction(ctx, func(txCtx context.Context, tx dal.ReadTransaction) error {
+					return store.ProveRenewalConsent(txCtx, tx, o, previous, start, successor)
+				})
+			}
+			require.ErrorIs(t, prove(child, current.ID, end), s.ErrConflict)
+			require.ErrorIs(t, prove(child, "in_missing", end), s.ErrConflict)
 			require.ErrorIs(t, service.SettleReviewed(ctx, paid, successor), s.ErrConflict)
 			require.ErrorIs(t, store.UpdateRenewal(ctx, scope, current.ID, nil), s.ErrInvalid)
 			require.ErrorIs(t, store.UpdateRenewal(ctx, scope, current.ID, func(p *s.Purchase) error { p.NextRenewal = nil; return nil }), s.ErrConflict)
@@ -147,6 +154,11 @@ func TestBoundedRenewalRechecksAndAcceptsOnlyOneChangedPricePeriod(t *testing.T)
 			require.False(t, replayed.FirstSend)
 			require.Equal(t, permit.RenewalQuote, replayed.RenewalQuote)
 			require.ErrorIs(t, service.Settle(ctx, paid), s.ErrConflict)
+			require.NoError(t, prove(child, current.ID, end))
+			require.ErrorIs(t, prove(child, current.ID, end.Add(time.Minute)), s.ErrConflict)
+			spliced := child
+			spliced.Scope.PayerUserID = "another"
+			require.ErrorIs(t, prove(spliced, current.ID, end), s.ErrConflict)
 			require.NoError(t, service.SettleReviewed(ctx, paid, successor))
 			require.NoError(t, service.SettleReviewed(ctx, paid, successor))
 			now = end.Add(time.Hour)
