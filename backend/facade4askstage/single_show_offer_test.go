@@ -40,7 +40,7 @@ func TestSingleShowOfferForOrganizer(t *testing.T) {
 
 func TestSingleShowOfferRefusals(t *testing.T) {
 	failure := errors.New("tier lookup unavailable")
-	for _, name := range []string{"actor", "missing", "tier", "mismatch", "authority", "tier error", "founder", "calendar", "wrong entry", "cancelled entry", "past", "text", "closed", "charged", "covered", "refund"} {
+	for _, name := range []string{"actor", "removed organizer", "unbound membership", "missing", "tier", "mismatch", "authority", "tier error", "founder", "calendar", "wrong entry", "cancelled entry", "past", "text", "closed", "charged", "covered", "refund"} {
 		t.Run(name, func(t *testing.T) {
 			v := newPaidPlan(t)
 			req, user, selected := testReq, organiser, "0"
@@ -50,6 +50,16 @@ func TestSingleShowOfferRefusals(t *testing.T) {
 			case "actor":
 				user = Caller{}
 				want = ErrShowNotFound
+			case "removed organizer":
+				v.f.roomMemberAccess = memberReadFunc(func(_ context.Context, session dal.ReadSession, _ dal4askstage.ShowRef, _ string) (RoomMemberAccess, error) {
+					_, actualTransaction := session.(dal.ReadwriteTransaction)
+					require.True(t, actualTransaction)
+					return RoomMemberAccess{}, nil
+				})
+				want = ErrShowNotFound
+			case "unbound membership":
+				v.f.roomMemberAccess = nil
+				want = ErrVideoNotAvailable
 			case "missing":
 				req.ShowID = "sh_aaaaaaaaaaaaaaaaaaaa"
 				want = ErrShowNotFound

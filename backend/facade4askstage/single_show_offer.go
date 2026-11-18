@@ -44,8 +44,12 @@ func (f *Facade) SingleShowOfferTx(ctx context.Context, tx dal.ReadwriteTransact
 	if err != nil {
 		return zero, err
 	}
-	if tx == nil || evidence == nil || f.showEntries == nil || f.unpaidVideo(show.SpaceID) {
+	if tx == nil || evidence == nil || f.showEntries == nil || f.roomMemberAccess == nil || f.unpaidVideo(show.SpaceID) {
 		return zero, ErrVideoNotAvailable
+	}
+	// Recheck the organizer against current membership in this transaction.
+	if err = f.videoStartAuthority(ctx, tx, show, caller); err != nil {
+		return zero, err
 	}
 	price, err := showpurchase.SingleShowCents(selectedTier)
 	if err != nil {
