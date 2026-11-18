@@ -53,10 +53,10 @@ func TestHostSetsAndClearsFollowUpThanks(t *testing.T) {
 
 type testFollowUpMedia struct{ leaving error }
 
-func (*testFollowUpMedia) EnterFollowUp(context.Context, dal4askstage.ShowRef, string, string, string) (f.RoomPass, error) {
+func (*testFollowUpMedia) EnterFollowUp(context.Context, dal4askstage.ShowRef, string, string, string, int) (f.RoomPass, error) {
 	return f.RoomPass{Outcome: f.RoomPending}, nil
 }
-func (m *testFollowUpMedia) LeaveFollowUp(context.Context, dal4askstage.ShowRef, string, string) error {
+func (m *testFollowUpMedia) LeaveFollowUp(context.Context, dal4askstage.ShowRef, string, string, int) error {
 	return m.leaving
 }
 

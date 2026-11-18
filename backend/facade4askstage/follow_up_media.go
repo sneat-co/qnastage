@@ -13,8 +13,8 @@ import (
 // The host binds this to a dedicated private Meetingus subject. Both operations
 // recheck product authority and physical provider exclusion outside DAL retries.
 type FollowUpMedia interface {
-	EnterFollowUp(ctx context.Context, show dal4askstage.ShowRef, roomID, userID, requestID string) (RoomPass, error)
-	LeaveFollowUp(ctx context.Context, show dal4askstage.ShowRef, roomID, userID string) error
+	EnterFollowUp(ctx context.Context, show dal4askstage.ShowRef, roomID, userID, requestID string, placementVersion int) (RoomPass, error)
+	LeaveFollowUp(ctx context.Context, show dal4askstage.ShowRef, roomID, userID string, placementVersion int) error
 }
 
 // FollowUpSchedule binds an occurrence to one private room. An abandoned room
@@ -40,27 +40,27 @@ func followUpDeadline(r *dbo4askstage.FollowUpRoom) time.Time {
 	return r.OpenedAt.Add(const4askstage.LiveSweepAfterHours * time.Hour)
 }
 
-func (f *Facade) FollowUpFence(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, roomID, userID string) (time.Time, time.Time, error) {
+func (f *Facade) FollowUpFence(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, roomID, userID string) (time.Time, time.Time, int, error) {
 	var zero time.Time
 	if validateShow(show) != nil || !followUpID.MatchString(roomID) || !callInID.MatchString(userID) || tx == nil {
-		return zero, zero, ErrBadRequest
+		return zero, zero, 0, ErrBadRequest
 	}
 	p, _, _, err := getPerson(ctx, tx, show, userID, zero)
 	if err != nil {
-		return zero, zero, err
+		return zero, zero, 0, err
 	}
 	if p.FollowUpRoomID != roomID {
-		return zero, zero, ErrForbidden
+		return zero, zero, 0, ErrForbidden
 	}
 	room, _, ok, err := readFollowUp(ctx, tx, show, roomID)
 	if err != nil {
-		return zero, zero, err
+		return zero, zero, 0, err
 	}
 	m, member := room.Members[userID]
 	if !ok || !member || m.SourceBlockedSince.IsZero() {
-		return zero, zero, ErrForbidden
+		return zero, zero, 0, ErrForbidden
 	}
-	return m.SourceBlockedSince, m.PrivateBlockedSince, nil
+	return m.SourceBlockedSince, m.PrivateBlockedSince, p.FollowUpRevision, nil
 }
 
 func (f *Facade) FollowUpAccess(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, roomID, userID string) (RoomEntryDecision, error) {
@@ -138,6 +138,7 @@ func (f *Facade) EnterFollowUpByCode(ctx context.Context, c Caller, r FollowUpEn
 	if err != nil {
 		return zero, err
 	}
+	var committedVersion int
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		s, err := followUpShow(ctx, tx, show, r.Code)
 		if err != nil {
@@ -164,6 +165,7 @@ func (f *Facade) EnterFollowUpByCode(ctx context.Context, c Caller, r FollowUpEn
 			}
 		}
 		if p.FollowUpRoomID == r.RoomID {
+			committedVersion = p.FollowUpRevision
 			decision, err := f.FollowUpAccess(ctx, tx, show, r.RoomID, c.UserID)
 			if err != nil {
 				return err
@@ -206,6 +208,7 @@ func (f *Facade) EnterFollowUpByCode(ctx context.Context, c Caller, r FollowUpEn
 		room.Members[c.UserID] = dbo4askstage.FollowUpMember{Staff: true, EntryRequest: r.DeviceID, SourceBlockedSince: f.clock().UTC()}
 		p.FollowUpRoomID = r.RoomID
 		p.FollowUpRevision++
+		committedVersion = p.FollowUpRevision
 		if err = tx.Set(ctx, pr); err != nil {
 			return err
 		}
@@ -214,7 +217,7 @@ func (f *Facade) EnterFollowUpByCode(ctx context.Context, c Caller, r FollowUpEn
 	if err != nil {
 		return zero, err
 	}
-	pass, err := f.followUpMedia.EnterFollowUp(ctx, show, r.RoomID, c.UserID, r.DeviceID)
+	pass, err := f.followUpMedia.EnterFollowUp(ctx, show, r.RoomID, c.UserID, r.DeviceID, committedVersion)
 	if err != nil {
 		return zero, err
 	}
@@ -279,7 +282,7 @@ func (f *Facade) LeaveFollowUpByCode(ctx context.Context, c Caller, r FollowUpLe
 	if err != nil || blocked.IsZero() {
 		return err
 	}
-	if err = f.followUpMedia.LeaveFollowUp(ctx, show, r.RoomID, c.UserID); err != nil {
+	if err = f.followUpMedia.LeaveFollowUp(ctx, show, r.RoomID, c.UserID, *r.PlacementVersion); err != nil {
 		return err
 	}
 	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
