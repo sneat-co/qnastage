@@ -5,6 +5,7 @@ const { createHash } = require('node:crypto');
 const { readFile } = require('node:fs/promises');
 const { createServer } = require('node:http');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { chromium, expect } = require('@playwright/test');
 
 const build = path.resolve('dist/apps/askstage-app');
@@ -199,6 +200,16 @@ async function run() {
       }
     },
   };
+  // An owning-site checkout can supply the exact public dispatcher for a
+  // two-Worker rehearsal, while the app-only fixture remains self-contained.
+  const publicWorker = process.env.ASKSTAGE_TEST_PUBLIC_WORKER
+    ? (
+        await import(
+          pathToFileURL(path.resolve(process.env.ASKSTAGE_TEST_PUBLIC_WORKER))
+            .href
+        )
+      ).default
+    : undefined;
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(
@@ -213,18 +224,27 @@ async function run() {
         // The public Worker forwards canonical documents to this binding under
         // /app. Angular canonicalizes a prefixed document before a reload.
         if (
+          !publicWorker &&
           ['/host/' + code, '/follow-up/' + code, '/' + code].includes(
             url.pathname,
           )
         )
           url.pathname = '/app' + url.pathname;
-        const result = await appWorker.fetch(
-          new Request(url, {
-            method: request.method,
-            headers: request.headers,
-          }),
-          { ASSETS: assets },
-        );
+        const incoming = new Request(url, {
+          method: request.method,
+          headers: request.headers,
+        });
+        const appBinding = {
+          fetch: (req) => appWorker.fetch(req, { ASSETS: assets }),
+        };
+        const result = publicWorker
+          ? await publicWorker.fetch(incoming, {
+              ASKSTAGE_APP: appBinding,
+              MARKETING_ASSETS: {
+                fetch: () => new Response('Marketing fixture', { status: 404 }),
+              },
+            })
+          : await appBinding.fetch(incoming);
         response
           .writeHead(result.status, Object.fromEntries(result.headers))
           .end(Buffer.from(await result.arrayBuffer()));
@@ -500,7 +520,9 @@ async function run() {
     await expect(
       page.getByRole('heading', { name: 'Move callers into follow-up' }),
     ).toBeVisible();
-    await page.reload();
+    const followUpReload = await page.reload();
+    assert.equal(followUpReload.status(), 200);
+    assert.equal(new URL(page.url()).pathname, '/follow-up/' + code);
     await page.getByRole('checkbox', { name: 'Ali' }).check();
     await page.getByRole('checkbox', { name: 'Bea' }).check();
     await page.getByLabel('New room name').fill('Green room');
