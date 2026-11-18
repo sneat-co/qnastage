@@ -37,7 +37,7 @@ def check(path, cut, end):
     # separately removing each track's offset. Keep every decoded video frame.
     start = float(probe(path, "-show_format")["format"].get("start_time", 0))
     stamps = probe(path, "-select_streams", "v:0", "-read_intervals", f"%+{end+2}",
-                   "-show_frames", "-show_entries", "frame=best_effort_timestamp_time")["frames"]
+                   "-show_frames", "-show_entries", "frame=best_effort_timestamp_time,duration_time")["frames"]
     times = [float(f["best_effort_timestamp_time"])-start for f in stamps]
     pixels = decode(path, end, ["-map","0:v:0","-vf","scale=64:36:flags=area","-fps_mode",
                                 "passthrough","-pix_fmt","rgb24","-f","rawvideo"])
@@ -49,7 +49,12 @@ def check(path, cut, end):
     counts = {phase: {who: collections.Counter() for who in MARKERS} for phase in ("before","after")}
     totals = {phase: collections.Counter() for phase in counts}
     faults = set()
-    if times[0] > .15 or times[-1] < end-.15 or any(b <= a or b-a > .15 for a,b in zip(times,times[1:])):
+    durations = [float(frame.get("duration_time", 0)) for frame in stamps[:nframes]]
+    # One millisecond accommodates timestamp rounding in a Matroska timebase.
+    # Each frame must cover its displayed interval, even for variable frame rates.
+    if (times[0] > .0011 or times[-1] + durations[-1] < end - .0011
+        or any(d <= 0 for d in durations)
+        or any(b <= a or b > a + d + .0011 for a, b, d in zip(times, times[1:], durations))):
         faults.add("incomplete video timeline")
     for i, time in enumerate(times):
         phase = "before" if time < cut else "after"
@@ -68,7 +73,7 @@ def check(path, cut, end):
     channels = audio[0]["channels"]
     pcm = array("h", decode(path, end, ["-map","0:a:0","-ar",str(RATE),"-f","s16le"]))
     offset = float(audio[0].get("start_time",start))-start
-    if offset > .1 or offset + len(pcm)/(channels*RATE) < end-.04:
+    if offset > .0011 or offset + len(pcm)/(channels*RATE) < end - .0011:
         faults.add("incomplete audio timeline")
     audio_frames = probe(
         path, "-select_streams", "a:0", "-read_intervals", f"%+{end+2}",
@@ -77,11 +82,13 @@ def check(path, cut, end):
     expected = offset
     for frame in audio_frames:
         position = float(frame["best_effort_timestamp_time"]) - start
-        if abs(position - expected) > .004:
+        if abs(position - expected) > .0011:
             faults.add("incomplete audio timeline")
         expected = position + int(frame["nb_samples"]) / int(audio[0]["sample_rate"])
         if expected >= end:
             break
+    if expected < end - .0011:
+        faults.add("incomplete audio timeline")
     # Never downmix stereo: opposing channel phases can cancel a real leak.
     samples = [pcm[i::channels] for i in range(channels)]
     for phase, lo, hi in (("before",0,cut),("after",cut,end)):
@@ -110,7 +117,8 @@ def check(path, cut, end):
     with path.open("rb") as raw:
         digest = hashlib.file_digest(raw,"sha256").hexdigest()
     return {"sha256":digest,"cutSeconds":cut,"endSeconds":end,"totals":totals,
-            "hits":counts,"failures":sorted(faults)}
+            "hits":counts,"videoInterval":[times[0],times[-1]+durations[-1]],
+            "audioInterval":[offset,expected],"timestampToleranceSeconds":.0011,"failures":sorted(faults)}
 
 
 def check_set(items):

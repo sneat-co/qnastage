@@ -128,6 +128,26 @@ def run(receipt):
         if late != ["after: unexpected caller-b audio"]:
             raise RuntimeError(("late audio", late))
         report["controls"]["lateAudio"] = late
+        for kind, args in (
+            ("video", ["-vf", "trim=end=5.92", "-c:v", "libx264", "-c:a", "copy"]),
+            ("audio", ["-af", "atrim=end=5.97", "-c:v", "copy", "-c:a", "pcm_s16le"]),
+        ):
+            shortened = out / f"short-{kind}.mkv"
+            ff("-i", source, *args, shortened)
+            missing = check(shortened, stage["cutSeconds"], DURATION)["failures"]
+            if f"incomplete {kind} timeline" not in missing:
+                raise RuntimeError(("missing tail", kind, missing))
+            report["controls"][f"short-{kind}"] = missing
+        for kind, args in (
+            ("video", ["-vf", "setpts=PTS+0.14/TB", "-fps_mode", "passthrough", "-c:v", "libx264", "-c:a", "copy"]),
+            ("audio", ["-af", "asetpts=PTS+0.08/TB", "-c:v", "copy", "-c:a", "pcm_s16le"]),
+        ):
+            delayed = out / f"late-start-{kind}.mkv"
+            ff("-i", source, *args, delayed)
+            missing = check(delayed, stage["cutSeconds"], DURATION)["failures"]
+            if f"incomplete {kind} timeline" not in missing:
+                raise RuntimeError(("missing prefix", kind, missing))
+            report["controls"][f"delayed-{kind}"] = missing
         truncated=check(source,stage["cutSeconds"],DURATION+2)["failures"]
         if not {"incomplete audio timeline","incomplete video timeline"}.issubset(truncated):
             raise RuntimeError(("truncation",truncated))
