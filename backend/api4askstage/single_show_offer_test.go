@@ -2,43 +2,61 @@ package api4askstage
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/sneat-co/askstage/backend/dal4askstage"
-	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	f "github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/askstage/backend/purchase4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/stretchr/testify/require"
 )
 
-type knownShowTier string
-
-func (tier knownShowTier) AudienceTier(context.Context, dal.ReadTransaction, dal4askstage.ShowRef, *dbo4askstage.ShowDbo) (string, error) {
-	return string(tier), nil
-}
-
 func singleShowScenario(t *testing.T) recorded {
 	e, o := purchaseEnv(t)
-	o.SingleShowAudience = knownShowTier("0")
+	route := PathSingleShowOffer
+	require.Equal(t, http.StatusNotFound, e.do(http.MethodPost, route, uidOwner, "{}").Code)
+	o.SingleShowAudience = purchase4askstage.RecordedShowEvidence{MaxAudienceAge: time.Hour, Now: e.clock.now}
+	o.RequireAudienceOperator = func(_ context.Context, _ dal.ReadTransaction, uid string, space coretypes.SpaceID, role string) error {
+		if uid == "operator" && space == "askstage" && role == "audience_verifier" {
+			return nil
+		}
+		return f.ErrForbidden
+	}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	id, _ := e.plan(uidOwner, "rq-single-show-offer")
 	e.must(http.MethodPost, PathEditShow, uidOwner, levelBody(id, "video"))
 	e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
 	body := fmt.Sprintf(`{"spaceID":%q,"showID":%q,"tier":"0"}`, spaceID, id)
-	for _, uid := range []string{"", uidMember} {
-		require.NotEqual(t, http.StatusOK, e.do(http.MethodPost, PathSingleShowOffer, uid, body).Code)
+	for _, uid := range []string{"", uidMember, uidHost} {
+		require.Equal(t, http.StatusNotFound, e.do(http.MethodPost, route, uid, body).Code)
 	}
-	mismatch := fmt.Sprintf(`{"spaceID":%q,"showID":%q,"tier":"1"}`, spaceID, id)
-	require.Equal(t, http.StatusConflict, e.do(http.MethodPost, PathSingleShowOffer, uidOwner, mismatch).Code)
-	reply := e.must(http.MethodPost, PathSingleShowOffer, uidOwner, body)
-	o.SingleShowAudience = purchase4askstage.RecordedShowEvidence{MaxAudienceAge: time.Hour}
-	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
-	unverified := e.do(http.MethodPost, PathSingleShowOffer, uidOwner, body)
+	unverified := e.do(http.MethodPost, route, uidOwner, body)
 	require.Equal(t, http.StatusConflict, unverified.Code)
 	require.Contains(t, unverified.Body.String(), "purchase_audience_unverified")
+	confirmation := fmt.Sprintf(`{"spaceID":%q,"showID":%q,"channel":{"platform":"youtube","handle":"@example-channel"},"subscribers":250}`, spaceID, id)
+	e.must(http.MethodPost, PathConfirmShowAudience, "operator", confirmation)
+	reply := e.must(http.MethodPost, route, uidOwner, body)
+	higherSelection := fmt.Sprintf(`{"spaceID":%q,"showID":%q,"tier":"1"}`, spaceID, id)
+	stale := e.do(http.MethodPost, route, uidOwner, higherSelection)
+	require.Equal(t, http.StatusConflict, stale.Code)
+	require.Contains(t, stale.Body.String(), "purchase_quote_changed")
+	fresh := e.must(http.MethodPost, route, uidAdmin, refBody(id))
+	var quote singleShowQuote
+	require.NoError(t, json.Unmarshal(fresh.Body.Bytes(), &quote))
+	require.Equal(t, "0", quote.Tier)
+	require.Equal(t, 1900, quote.PriceCents)
 	require.Nil(t, e.storedShow(id).Charge)
-	return recorded{PathSingleShowOffer, reply}
+	return recorded{route, reply}
+}
+
+func TestRedemptionAudienceRefusalKeepsItsOwnCode(t *testing.T) {
+	_, err := (purchase4askstage.RecordedShowEvidence{}).AudienceTier(t.Context(), nil, testShow, nil)
+	require.ErrorIs(t, err, showpurchase.ErrAudienceUnverified)
+	require.Equal(t, "redemption_audience_unverified", classify(errors.Join(err, showpurchase.ErrRedemptionAudienceUnverified)).Code)
 }

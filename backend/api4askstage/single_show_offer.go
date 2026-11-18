@@ -30,7 +30,7 @@ func (a *API) singleShowOffer(w http.ResponseWriter, r *http.Request, f *facade4
 			return 0, nil, err
 		}
 		return http.StatusOK, singleShowQuote{
-			singleShowSelection: b,
+			singleShowSelection: singleShowSelection{SpaceID: offer.Show.SpaceID, ShowID: offer.Show.ShowID, Tier: offer.Tier},
 			PriceCents:          offer.PriceCents,
 			Currency:            offer.Currency,
 			ScheduledStart:      offer.ScheduledStart,

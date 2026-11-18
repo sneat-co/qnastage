@@ -39,6 +39,17 @@ type SingleShowOffer struct {
 // transaction. Call again at preparation if an earlier transaction displayed
 // a preview. A quote alone cannot fund, reserve, publish or mutate the show.
 func (f *Facade) SingleShowOfferTx(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, req ShowRequest, selectedTier string, evidence ShowAudienceTier) (SingleShowOffer, error) {
+	if _, err := showpurchase.SingleShowCents(selectedTier); err != nil {
+		return SingleShowOffer{}, ErrBadRequest
+	}
+	offer, err := f.readSingleShowOffer(ctx, tx, caller, req, evidence)
+	if err == nil && offer.Tier != selectedTier {
+		return SingleShowOffer{}, showpurchase.ErrPurchaseQuoteChanged
+	}
+	return offer, err
+}
+
+func (f *Facade) readSingleShowOffer(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, req ShowRequest, evidence ShowAudienceTier) (SingleShowOffer, error) {
 	var zero SingleShowOffer
 	show, err := f.planShow(ctx, caller, req)
 	if err != nil {
@@ -50,10 +61,6 @@ func (f *Facade) SingleShowOfferTx(ctx context.Context, tx dal.ReadwriteTransact
 	// Recheck the organizer against current membership in this transaction.
 	if err = f.videoStartAuthority(ctx, tx, show, caller); err != nil {
 		return zero, err
-	}
-	price, err := showpurchase.SingleShowCents(selectedTier)
-	if err != nil {
-		return zero, ErrBadRequest
 	}
 	s, err := readShow(ctx, tx, show)
 	if err != nil {
@@ -79,8 +86,9 @@ func (f *Facade) SingleShowOfferTx(ctx context.Context, tx dal.ReadwriteTransact
 	if err != nil {
 		return zero, err
 	}
-	if actualTier != selectedTier {
-		return zero, showpurchase.ErrConflict
+	price, err := showpurchase.SingleShowCents(actualTier)
+	if err != nil {
+		return zero, showpurchase.ErrAudienceUnverified
 	}
 	return SingleShowOffer{
 		Show:           show,
@@ -94,11 +102,16 @@ func (f *Facade) SingleShowOfferTx(ctx context.Context, tx dal.ReadwriteTransact
 }
 
 // QuoteSingleShow reads a fresh organizer price without opening checkout.
+// Omit the tier to retrieve the current price, including after an audience change.
 func (f *Facade) QuoteSingleShow(ctx context.Context, caller Caller, req ShowRequest, tier string, evidence ShowAudienceTier) (SingleShowOffer, error) {
 	var offer SingleShowOffer
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		var readErr error
-		offer, readErr = f.SingleShowOfferTx(ctx, tx, caller, req, tier, evidence)
+		if tier == "" {
+			offer, readErr = f.readSingleShowOffer(ctx, tx, caller, req, evidence)
+		} else {
+			offer, readErr = f.SingleShowOfferTx(ctx, tx, caller, req, tier, evidence)
+		}
 		return readErr
 	})
 	if err != nil {

@@ -40,7 +40,7 @@ func TestSingleShowOfferForOrganizer(t *testing.T) {
 
 func TestSingleShowOfferRefusals(t *testing.T) {
 	failure := errors.New("tier lookup unavailable")
-	for _, name := range []string{"actor", "removed organizer", "unbound membership", "missing", "tier", "mismatch", "authority", "tier error", "founder", "calendar", "wrong entry", "cancelled entry", "past", "text", "closed", "charged", "covered", "refund"} {
+	for _, name := range []string{"actor", "removed organizer", "unbound membership", "missing", "tier", "mismatch", "authority", "tier error", "invalid evidence tier", "founder", "calendar", "wrong entry", "cancelled entry", "past", "text", "closed", "charged", "covered", "refund"} {
 		t.Run(name, func(t *testing.T) {
 			v := newPaidPlan(t)
 			req, user, selected := testReq, organiser, "0"
@@ -68,7 +68,10 @@ func TestSingleShowOfferRefusals(t *testing.T) {
 				want = ErrBadRequest
 			case "mismatch":
 				selected = "1"
-				want = showpurchase.ErrConflict
+				want = showpurchase.ErrPurchaseQuoteChanged
+			case "invalid evidence tier":
+				evidence = singleTierEvidence{tier: "6"}
+				want = showpurchase.ErrAudienceUnverified
 			case "authority":
 				evidence = nil
 				want = ErrVideoNotAvailable
