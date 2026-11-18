@@ -36,7 +36,8 @@ type Payments interface {
 	// receipt on replay. The host's Paymentus store credits the shared wallet,
 	// applies Purchase.ApplyReturn and records cancellation of future renewal.
 	Confirm(context.Context, Scope, string, string, string) (Quote, error)
-	// The billing owner reconciles provider stop and local renewal state.
+	// Stop targets the original order across all its invoices. The billing owner
+	// verifies the original payer, acknowledges provider stop, then records it.
 	Stop(context.Context, Scope, string, string) error
 }
 type Service struct {
@@ -113,5 +114,16 @@ func (s *Service) ConfirmReturn(ctx context.Context, scope Scope, id, key, rev s
 	return s.payments.Confirm(ctx, scope, id, key, rev)
 }
 func (s *Service) StopRenewal(ctx context.Context, scope Scope, id, key string) error {
-	return s.payments.Stop(ctx, scope, id, key)
+	book, err := s.store.Read(ctx, scope)
+	if err != nil {
+		return err
+	}
+	purchase, err := book.Find(scope, id)
+	if err != nil {
+		return err
+	}
+	if !purchase.Offer.Recurring() {
+		return ErrConflict
+	}
+	return s.payments.Stop(ctx, scope, purchase.OrderID, key)
 }

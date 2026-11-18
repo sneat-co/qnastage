@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"time"
 
 	"github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/askstage/backend/showpurchase"
@@ -157,24 +156,15 @@ func (a *API) showBillingSubscriptions(w http.ResponseWriter, r *http.Request, _
 		if err != nil {
 			return nil, err
 		}
-		purchases, err := a.options.ShowPurchases.Purchases(r.Context(), scope)
+		items, err := a.options.ShowPurchases.BillingSubscriptions(r.Context(), scope)
 		if err != nil {
 			return nil, purchaseError(err)
 		}
-		type billingSubscription struct {
-			PurchaseID string    `json:"purchaseID"`
-			Plan       string    `json:"plan"`
-			Renewing   bool      `json:"renewing"`
-			PeriodEnd  time.Time `json:"periodEnd"`
-		}
-		items := []billingSubscription{}
-		for _, p := range purchases {
-			if p.Plan == "weekly" || p.Plan == "monthly" {
-				items = append(items, billingSubscription{p.PurchaseID, p.Plan, p.Renewing, p.PeriodEnd})
-			}
+		if items == nil {
+			items = []showpurchase.BillingSubscription{}
 		}
 		return struct {
-			Subscriptions []billingSubscription `json:"subscriptions"`
+			Subscriptions []showpurchase.BillingSubscription `json:"subscriptions"`
 		}{items}, nil
 	})
 }
