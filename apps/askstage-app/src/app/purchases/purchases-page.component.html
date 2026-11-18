@@ -167,48 +167,52 @@
                     Stop renewal
                   </button>
                 }
+                @let q = quote();
                 @if (p.reserved > 0) {
                   <p>Resolve open bookings before requesting a return.</p>
-                } @else if (quote(); as q) {
-                  @if (q.purchaseID === p.purchaseID) {
-                    @if (q.refundCents > 0) {
+                } @else if (q && q.purchaseID === p.purchaseID) {
+                  @if (q.refundCents > 0) {
+                    <p>
+                      Return all {{ q.remaining }} remaining shows for
+                      {{ q.refundCents / 100 | currency: 'EUR' }} in your shared
+                      euro balance?
+                    </p>
+                    @if (p.plan === 'weekly' || p.plan === 'monthly') {
                       <p>
-                        Return all {{ q.remaining }} remaining shows for
-                        {{ q.refundCents / 100 | currency: 'EUR' }} in your
-                        shared euro balance?
-                      </p>
-                      @if (p.plan === 'weekly' || p.plan === 'monthly') {
-                        <p>
-                          Confirming ends this paid period, cancels future show
-                          grants and stops renewal.
-                        </p>
-                      }
-                      <button
-                        [disabled]="busy()"
-                        (click)="quote.set(undefined)"
-                      >
-                        Keep shows
-                      </button>
-                      <button
-                        class="confirm"
-                        [disabled]="busy()"
-                        (click)="confirm(p)"
-                      >
-                        Confirm return
-                      </button>
-                    } @else {
-                      <p>
-                        The return value is €0. You keep your remaining shows.
+                        Confirming ends this paid period, cancels future show
+                        grants and stops renewal.
                       </p>
                     }
-                  } @else {
-                    <button [disabled]="busy()" (click)="preview(p)">
-                      Check return amount
+                    <button [disabled]="busy()" (click)="quote.set(undefined)">
+                      Keep shows
                     </button>
+                    <button
+                      class="confirm"
+                      [disabled]="busy()"
+                      (click)="confirm(p)"
+                    >
+                      Confirm return
+                    </button>
+                  } @else {
+                    <p>
+                      The return value is €0. You keep your remaining shows.
+                    </p>
                   }
                 } @else {
                   <button [disabled]="busy()" (click)="preview(p)">
-                    Check return amount
+                    @if (p.refundEstimateCents === 0) {
+                      See refund calculation
+                    } @else if (
+                      p.refundEstimateCents && p.refundEstimateCents > 0
+                    ) {
+                      Get refund (up to
+                      {{
+                        p.refundEstimateCents / 100
+                          | currency: 'EUR' : 'symbol' : '1.0-2'
+                      }})
+                    } @else {
+                      Check refund amount
+                    }
                   </button>
                 }
               }

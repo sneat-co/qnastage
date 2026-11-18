@@ -21,6 +21,7 @@ const bought: ShowPurchase = {
   available: 0,
   reserved: 0,
   delivered: 3,
+  refundEstimateCents: 3900,
   renewing: true,
   closed: false,
   expired: false,
@@ -115,7 +116,7 @@ describe('organizer purchase management', () => {
   it('shows the whole current-period surrender and reuses the request ID after ambiguous failure', async () => {
     const h = await RouterTestingHarness.create('/purchases?space=a');
     await settle(h);
-    click(h, 'Check return amount');
+    click(h, 'Get refund (up to €39)');
     await settle(h);
     expect(h.routeNativeElement?.textContent).toContain('€39.00');
     expect(h.routeNativeElement?.textContent).toContain('9 remaining shows');
@@ -131,7 +132,18 @@ describe('organizer purchase management', () => {
     expect(api.confirm.mock.calls[1]).toEqual(['a', 'p1', key, 'rev-1']);
     expect(h.routeNativeElement?.textContent).toContain('Closed');
   });
+  it('asks for the current quote when an older purchase list omits the estimate', async () => {
+    delete record.refundEstimateCents;
+    const h = await RouterTestingHarness.create('/purchases?space=a');
+    await settle(h);
+    click(h, 'Check refund amount');
+    await settle(h);
+    expect(api.quote).toHaveBeenCalledWith('a', 'p1');
+    expect(button(h, 'Confirm return')).toBeDefined();
+    expect(api.confirm).not.toHaveBeenCalled();
+  });
   it('retains shows on a zero quote and lets the customer stop only renewal', async () => {
+    record = { ...record, refundEstimateCents: 0 };
     api.quote.mockResolvedValueOnce({
       refundCents: 0,
       remaining: 6,
@@ -139,7 +151,7 @@ describe('organizer purchase management', () => {
     });
     const h = await RouterTestingHarness.create('/purchases?space=a');
     await settle(h);
-    click(h, 'Check return amount');
+    click(h, 'See refund calculation');
     await settle(h);
     expect(button(h, 'Confirm return')).toBeUndefined();
     expect(h.routeNativeElement?.textContent).toContain(
@@ -166,7 +178,7 @@ describe('organizer purchase management', () => {
     expect(text).toContain('Expired');
     expect(text).toMatch(/Jan 1, 2027.*12:00:00\sAM UTC/);
     expect(text).toContain('0 shows available across your purchases');
-    expect(button(h, 'Check return amount')).toBeUndefined();
+    expect(button(h, 'Get refund (up to €39)')).toBeUndefined();
     expect(button(h, 'Stop renewal')).toBeUndefined();
     expect(h.routeNativeElement?.querySelector('li')).toBeNull();
   });
@@ -194,7 +206,7 @@ describe('organizer purchase management', () => {
     };
     const h = await RouterTestingHarness.create('/purchases?space=a');
     await settle(h);
-    expect(button(h, 'Check return amount')).toBeUndefined();
+    expect(button(h, 'Get refund (up to €39)')).toBeUndefined();
     click(h, 'Resume return');
     await settle(h);
     expect(api.confirm).toHaveBeenCalledWith(
@@ -211,7 +223,7 @@ describe('organizer purchase management', () => {
     record = { ...record, available: 1, restricted: true };
     const h = await RouterTestingHarness.create('/purchases?space=a');
     await settle(h);
-    expect(button(h, 'Check return amount')).toBeUndefined();
+    expect(button(h, 'Get refund (up to €39)')).toBeUndefined();
     expect(h.routeNativeElement?.textContent).toContain('0 shows available');
     expect(h.routeNativeElement?.textContent).toContain('payment is reviewed');
   });
@@ -219,7 +231,7 @@ describe('organizer purchase management', () => {
     record = { ...record, reserved: 1 };
     const h = await RouterTestingHarness.create('/purchases?space=a');
     await settle(h);
-    expect(button(h, 'Check return amount')).toBeUndefined();
+    expect(button(h, 'Get refund (up to €39)')).toBeUndefined();
     record = { ...record, reserved: 0 };
     click(h, 'Refresh purchases');
     await settle(h);
@@ -230,7 +242,7 @@ describe('organizer purchase management', () => {
           finish = r;
         }),
     );
-    click(h, 'Check return amount');
+    click(h, 'Get refund (up to €39)');
     user.next(undefined);
     finish({ refundCents: 3900, remaining: 9, revision: 'late' });
     await settle(h);

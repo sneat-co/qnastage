@@ -24,6 +24,7 @@ export interface ShowPurchase {
   closed: boolean;
   expired: boolean;
   restricted?: boolean;
+  refundEstimateCents?: number;
   pendingReturn?: ReturnQuote;
   scheduledGrants?: readonly string[];
 }
