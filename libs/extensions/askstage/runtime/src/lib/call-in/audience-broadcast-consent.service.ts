@@ -8,6 +8,7 @@ type Cleanup = 'complete' | 'not_needed' | 'pending' | 'superseded' | 'unknown';
 interface Session {
   readonly scope: CallInScope;
   readonly abort: AbortController;
+  hostEvidenceRevision: number;
 }
 
 interface Withdrawal {
@@ -77,7 +78,11 @@ export class AudienceBroadcastConsentService {
     if (!scope?.current()) return;
     if (this.$fenced()?.scope !== scope) this.$fenced.set(undefined);
     if (this.$mayHaveConsent() !== scope) this.$mayHaveConsent.set(undefined);
-    const session = { scope, abort: new AbortController() };
+    const session = {
+      scope,
+      abort: new AbortController(),
+      hostEvidenceRevision: 0,
+    };
     this.$session.set(session);
     void this.check(scope);
   }
@@ -124,12 +129,12 @@ export class AudienceBroadcastConsentService {
     );
   }
 
-  /** A verified host status may establish withdrawal eligibility while the own read is unavailable. */
+  /** A verified current host status can supply evidence for withdrawal. */
   notePossibleConsent(scope: CallInScope): void {
-    const own = this.$consent();
-    if (this.sessionFor(scope) && own !== 'absent' && own !== 'withdrawn') {
-      this.$mayHaveConsent.set(scope);
-    }
+    const session = this.sessionFor(scope);
+    if (!session) return;
+    session.hostEvidenceRevision++;
+    this.$mayHaveConsent.set(scope);
   }
 
   blocksBackstage(scope: CallInScope): boolean {
@@ -137,6 +142,7 @@ export class AudienceBroadcastConsentService {
     return (
       this.$fenced()?.scope === scope &&
       (this.$pointInTimeReceipt() ||
+        this.$mayHaveConsent() === scope ||
         (consent !== 'absent' && consent !== 'withdrawn'))
     );
   }
@@ -160,9 +166,16 @@ export class AudienceBroadcastConsentService {
   check(scope: CallInScope): Promise<void> {
     return this.run(scope, async (session) => {
       const offer = this.confirmedOffer;
+      const hostEvidenceAtStart = session.hostEvidenceRevision;
       try {
         const consent = await this.read(session);
         if (!this.current(session)) return;
+        // The own read can overlap a host-status read on dashboard entry.
+        if (
+          consent !== 'yes' &&
+          session.hostEvidenceRevision !== hostEvidenceAtStart
+        )
+          return;
         this.$consentFromWithdrawal.set(false);
         this.$consent.set(consent);
         this.$mayHaveConsent.set(consent === 'yes' ? scope : undefined);

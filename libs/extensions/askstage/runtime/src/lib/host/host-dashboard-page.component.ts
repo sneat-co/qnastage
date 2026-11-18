@@ -360,8 +360,12 @@ export class HostDashboardPageComponent implements OnDestroy {
       this.$staffScope();
       this.staff.$problem();
       this.$over();
-      this.$broadcastRoomBlocked();
       this.closeRoom();
+    });
+    effect(() => {
+      if (this.$broadcastRoomBlocked()) {
+        untracked(() => this.retireRoomEntry());
+      }
     });
     effect(() => {
       const scope = this.$staffScope();
@@ -430,11 +434,15 @@ export class HostDashboardPageComponent implements OnDestroy {
     if (this.canOpenRoom(entry)) this.$openedRoomEntry.set(entry);
   }
 
-  private retireRoomForBroadcastWithdrawal(): void {
+  private retireRoomEntry(): void {
     const wasCurrent = this.isCurrentStaff(this.$roomEntry());
     this.closeRoom();
     this.$roomRetirement.update((generation) => generation + 1);
     if (wasCurrent) this.$confirmedRoomEntry.set(this.$roomEntry());
+  }
+
+  private retireRoomForBroadcastWithdrawal(): void {
+    this.retireRoomEntry();
     // Destroy the active panel and abort its admission before sending withdrawal.
     this.changeDetector.detectChanges();
   }

@@ -765,10 +765,179 @@ describe('private host broadcast consent and stage selection', () => {
       'No broadcast consent is recorded for you on this show.',
     );
     expect(root.textContent).not.toContain('Withdraw broadcast consent');
+    expect(own.withdraw).not.toHaveBeenCalled();
+  });
+
+  it.each(['absent', 'withdrawn'] as const)(
+    'keeps withdrawal reachable when a fresh host yes follows earlier own %s',
+    async (priorConsent) => {
+      const source = stage();
+      const own = {
+        read: vi.fn().mockResolvedValue({ consent: priorConsent }),
+        withdraw: vi.fn<BroadcastConsentSource['withdraw']>(),
+      };
+      const page = await mount(undefined, undefined, own);
+      const root = rootOf(page);
+      const positive = { ...status('2'), consent: 'yes', selected: true };
+      expect(root.textContent).not.toContain('Withdraw broadcast consent');
+
+      source.read.mockResolvedValueOnce(positive);
+      page.click('Check stage selection');
+      await page.render();
+      expect(root.textContent).toContain('You are selected on the stage.');
+      expect(root.textContent).toContain('Withdraw broadcast consent');
+      expect(root.textContent).not.toContain(
+        'Broadcast consent is recorded for this show.',
+      );
+      expect(root.querySelector('askstage-show-room-panel')).toBeNull();
+      expect(own.read).toHaveBeenCalledTimes(1);
+      expect(page.enter).not.toHaveBeenCalled();
+      expect(page.video.start).not.toHaveBeenCalled();
+
+      page.click('Check broadcast consent');
+      await page.render();
+      expect(root.textContent).not.toContain('Withdraw broadcast consent');
+      source.read.mockResolvedValueOnce(positive);
+      page.click('Check stage selection');
+      await page.render();
+      own.withdraw.mockImplementationOnce(async () => ({
+        consent: 'withdrawn',
+        cleanup: { scope: 'current_call_in', state: 'not_needed' },
+      }));
+      page.click('Withdraw broadcast consent');
+      await page.render();
+      expect(own.withdraw).toHaveBeenCalledExactlyOnceWith(
+        'rc8zf4',
+        expect.any(AbortSignal),
+      );
+      expect(root.textContent).toContain(
+        'Your broadcast consent is withdrawn.',
+      );
+      expect(root.textContent).not.toContain('You are selected on the stage.');
+      expect(root.querySelector('askstage-show-room-panel')).toBeNull();
+      expect(source.enter).not.toHaveBeenCalled();
+      expect(page.enter).not.toHaveBeenCalled();
+      expect(page.video.start).not.toHaveBeenCalled();
+    },
+  );
+
+  it('retires an already-open backstage room on host yes after a prior withdrawal and own negative', async () => {
+    const source = stage();
+    const own = {
+      read: vi.fn().mockResolvedValue({ consent: 'yes' }),
+      withdraw: vi.fn().mockResolvedValue({
+        consent: 'withdrawn',
+        cleanup: { scope: 'current_call_in', state: 'not_needed' },
+      }),
+    };
+    const page = await mount(undefined, undefined, own);
+    const root = rootOf(page);
+    page.click('Withdraw broadcast consent');
+    await page.render();
+    own.read.mockResolvedValue({ consent: 'withdrawn' });
+    page.click('Check broadcast consent');
+    await page.render();
+
+    page.click('Open video room');
+    await page.render();
+    const panel = page.fixture.debugElement.query(
+      By.directive(ShowRoomPanelComponent),
+    );
+    const oldEntry = panel.componentInstance.requestEntry();
+    page.click('Join');
+    await page.render();
+    expect(page.enter).toHaveBeenCalledTimes(1);
+
+    source.read.mockResolvedValueOnce({
+      ...status('2'),
+      consent: 'yes',
+      selected: true,
+    });
     page.click('Check stage selection');
     await page.render();
-    expect(root.textContent).not.toContain('Withdraw broadcast consent');
-    expect(own.withdraw).not.toHaveBeenCalled();
+    expect(root.textContent).toContain('You are selected on the stage.');
+    expect(root.textContent).not.toContain('Open video room');
+    expect(root.querySelector('askstage-show-room-panel')).toBeNull();
+    expect(page.adapters[0].destroyCount).toBe(1);
+    await expect(oldEntry(new AbortController().signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+
+    page.click('Check broadcast consent');
+    await page.render();
+    expect(root.textContent).toContain('Open video room');
+    expect(root.querySelector('askstage-show-room-panel')).toBeNull();
+    page.click('Open video room');
+    await page.render();
+    expect(root.querySelector('askstage-show-room-panel')).not.toBeNull();
+    await expect(oldEntry(new AbortController().signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(page.enter).toHaveBeenCalledTimes(1);
+    expect(source.enter).not.toHaveBeenCalled();
+    expect(page.video.start).not.toHaveBeenCalled();
+  });
+
+  it('keeps newer host yes when an older automatic own negative settles after cached reentry', async () => {
+    const source = stage();
+    const own = {
+      read: vi.fn().mockResolvedValue({ consent: 'yes' }),
+      withdraw: vi.fn().mockResolvedValue({
+        consent: 'withdrawn',
+        cleanup: { scope: 'current_call_in', state: 'not_needed' },
+      }),
+    };
+    const page = await mount(undefined, undefined, own);
+    const root = rootOf(page);
+    page.click('Withdraw broadcast consent');
+    await page.render();
+    expect(root.textContent).toContain('Your broadcast consent is withdrawn.');
+    page.fixture.componentInstance.ionViewWillLeave();
+
+    let settleOwn!: (answer: unknown) => void;
+    own.read.mockReturnValueOnce(
+      new Promise((resolve) => {
+        settleOwn = resolve;
+      }),
+    );
+    source.read.mockResolvedValueOnce({
+      ...status('2'),
+      consent: 'yes',
+      selected: true,
+    });
+    page.fixture.componentInstance.ionViewWillEnter();
+    await page.render();
+    expect(own.read).toHaveBeenCalledTimes(2);
+    expect(source.read).toHaveBeenCalledTimes(2);
+    expect(own.read.mock.invocationCallOrder[1]).toBeLessThan(
+      source.read.mock.invocationCallOrder[1],
+    );
+    expect(root.textContent).toContain('You are selected on the stage.');
+    expect(root.textContent).not.toContain('Open video room');
+
+    settleOwn({ consent: 'withdrawn' });
+    await page.render();
+    expect(root.textContent).toContain('Retry broadcast withdrawal');
+    expect(root.textContent).not.toContain('Open video room');
+    expect(root.textContent).not.toContain(
+      'Your broadcast consent is withdrawn.',
+    );
+    expect(root.querySelector('askstage-show-room-panel')).toBeNull();
+
+    own.read.mockResolvedValueOnce({ consent: 'withdrawn' });
+    page.click('Check broadcast consent');
+    await page.render();
+    expect(root.textContent).toContain('Your broadcast consent is withdrawn.');
+    expect(root.textContent).not.toContain('Retry broadcast withdrawal');
+    expect(root.textContent).toContain('Open video room');
+    expect(root.querySelector('askstage-show-room-panel')).toBeNull();
+    page.click('Open video room');
+    await page.render();
+    expect(root.querySelector('askstage-show-room-panel')).not.toBeNull();
+    expect(own.withdraw).toHaveBeenCalledTimes(1);
+    expect(source.enter).not.toHaveBeenCalled();
+    expect(page.enter).not.toHaveBeenCalled();
+    expect(page.video.start).not.toHaveBeenCalled();
   });
 
   it('keeps independent withdrawal on an ended dashboard without approved host wording', async () => {
