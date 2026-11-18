@@ -1,8 +1,38 @@
-import { HttpParams } from '@angular/common/http';
+import { HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom, fromEvent, takeUntil, type Observable } from 'rxjs';
 import type { RoomAdmissionResponse } from '../room/room-admission-source';
+
+export function isTemporaryFollowUpFailure(error: unknown): boolean {
+  return (
+    error instanceof HttpErrorResponse &&
+    (error.status === 0 ||
+      error.status === 408 ||
+      error.status === 429 ||
+      error.status >= 500)
+  );
+}
+
+// Clear both the deadline and the parent listener as soon as the request settles.
+export async function withFollowUpDeadline<T>(
+  timeoutMs: number,
+  parent: AbortSignal | undefined,
+  request: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (parent?.aborted) abort();
+  else parent?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(abort, timeoutMs);
+  try {
+    controller.signal.throwIfAborted();
+    return await request(controller.signal);
+  } finally {
+    clearTimeout(timer);
+    parent?.removeEventListener('abort', abort);
+  }
+}
 
 export const defaultThanks = 'Thank you for joining the show!';
 export interface RoomRef {
