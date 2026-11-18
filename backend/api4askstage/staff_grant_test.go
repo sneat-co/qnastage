@@ -86,7 +86,7 @@ func (p *planGrantState) CalendarState(_ context.Context, _ dal.ReadSession, sho
 }
 
 func (p *planGrantState) Prepare(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, actor, contact, role string) (f.StaffGrantWrite, error) {
-	if actor != uidOwner && actor != uidAdmin && !(actor == uidHost && role == "moderator") {
+	if actor != uidOwner && actor != uidAdmin && (actor != uidHost || role != "moderator") {
 		return nil, f.ErrForbidden
 	}
 	return p.staffHTTPPort.Prepare(ctx, tx, show, actor, contact, role)
