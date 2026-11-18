@@ -126,7 +126,7 @@ func TestAudienceAuthorityRejectsInvalidEvidence(t *testing.T) {
 	_, err = c.Confirm(t.Context(), scope, loc, "weekly", "bad", "R")
 	require.ErrorIs(t, err, ErrInvalid)
 	original := a.evidence
-	for _, mutate := range []func(*VerifiedAudience){func(v *VerifiedAudience) { v.ChannelID = "" }, func(v *VerifiedAudience) { v.MeasuredAt = time.Now().Add(time.Hour) }, func(v *VerifiedAudience) { v.Subscribers = -1 }, func(v *VerifiedAudience) { v.Platform = "other" }, func(v *VerifiedAudience) { v.Source = "guessed" }, func(v *VerifiedAudience) { v.OperatorID = "unexpected" }} {
+	for _, mutate := range []func(*VerifiedAudience){func(v *VerifiedAudience) { v.ChannelID = "" }, func(v *VerifiedAudience) { v.ChannelID = "@display-handle" }, func(v *VerifiedAudience) { v.MeasuredAt = time.Now().Add(time.Hour) }, func(v *VerifiedAudience) { v.Subscribers = -1 }, func(v *VerifiedAudience) { v.Platform = "other" }, func(v *VerifiedAudience) { v.Source = "guessed" }, func(v *VerifiedAudience) { v.OperatorID = "unexpected" }} {
 		a.evidence = original
 		mutate(&a.evidence)
 		_, err = c.Quote(t.Context(), scope, loc, "weekly")

@@ -382,3 +382,30 @@ func TestReserveFundedEqualStartUsesOriginalInvoiceID(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "a", id)
 }
+
+func TestAudienceReadFailureNeverReassignsAPurchase(t *testing.T) {
+	at := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	scope := Scope{"s", "payer"}
+	offer, err := SelectOffer("pack5", "0")
+	require.NoError(t, err)
+	var b Book
+	for _, id := range []string{"A", "B"} {
+		require.NoError(t, b.ApplySettlement(Settlement{ID: id, PaymentID: "pi" + id, OrderID: "order" + id, Scope: scope, Offer: offer, Start: at, End: at.AddDate(1, 0, 0), PaidAt: at}))
+	}
+	ok := func(*Purchase) error { return nil }
+	unavailable := errors.New("channel authority offline")
+	fail := func(*Purchase) (bool, error) { return false, unavailable }
+	_, err = b.ReserveMatching(scope, "show", at, at, fail, ok)
+	require.ErrorIs(t, err, unavailable)
+	require.Empty(t, b[0].Uses)
+	require.Empty(t, b[1].Uses)
+	chosen, err := b.ReserveMatching(scope, "show", at, at, func(*Purchase) (bool, error) { return true, nil }, ok)
+	require.NoError(t, err)
+	require.Equal(t, "A", chosen.ID)
+	_, err = b.ReserveMatching(scope, "show", at, at, fail, ok)
+	require.ErrorIs(t, err, unavailable)
+	_, err = b.ReserveMatching(scope, "show", at, at, func(p *Purchase) (bool, error) { return p.ID == "B", nil }, ok)
+	require.ErrorIs(t, err, ErrConflict)
+	require.Len(t, b[0].Uses, 1)
+	require.Empty(t, b[1].Uses)
+}

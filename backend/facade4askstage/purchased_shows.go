@@ -68,10 +68,11 @@ func (f *Facade) cancelWithPurchase(ctx context.Context, tx dal.ReadwriteTransac
 // Booking identifies the authoritative payer, audience tier and original
 // purchase binding for a show. Units and payment facts are read under tx.
 type Booking struct {
-	Scope            showpurchase.Scope
-	Tier, PurchaseID string
-	Book             showpurchase.Book
-	Released         bool
+	Scope                   showpurchase.Scope
+	Tier, PurchaseID        string
+	Book                    showpurchase.Book
+	MatchesPurchaseAudience func(*showpurchase.Purchase) (bool, error)
+	Released                bool
 }
 
 // ShowBookingStore is the storage and evidence adapter supplied by the host.
@@ -121,7 +122,11 @@ func (r *showReservations) Reserve(ctx context.Context, tx dal.ReadwriteTransact
 	if b.Scope.SpaceID != string(show.SpaceID) || b.Scope.PayerUserID != c.UserID {
 		return ErrShowNotFound
 	}
-	p, err := b.Book.ReserveFunded(b.Scope, show.ShowID, b.Tier, now, scheduled, func(p *showpurchase.Purchase) error {
+	match := b.MatchesPurchaseAudience
+	if match == nil {
+		match = func(p *showpurchase.Purchase) (bool, error) { return p.Offer.Tier == b.Tier, nil }
+	}
+	p, err := b.Book.ReserveMatching(b.Scope, show.ShowID, now, scheduled, match, func(p *showpurchase.Purchase) error {
 		return r.checkFunding(ctx, tx, p)
 	})
 	if err != nil {

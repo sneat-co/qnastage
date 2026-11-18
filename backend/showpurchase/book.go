@@ -172,7 +172,14 @@ var ErrFundingRestricted = fmt.Errorf("%w: original payment restricted", ErrConf
 // transaction. A replay verifies its original binding and cannot switch payer
 // or funding source.
 func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time.Time, check func(*Purchase) error) (*Purchase, error) {
-	if showID == "" || at.IsZero() || scheduled.IsZero() || check == nil {
+	return b.ReserveMatching(scope, showID, at, scheduled, func(p *Purchase) (bool, error) { return p.Offer.Tier == tier, nil }, check)
+}
+
+// ReserveMatching evaluates each unspent lot in its original chronological order.
+// A known channel mismatch skips the lot. A failed authority read aborts the
+// transaction, and a replay cannot move a booked show onto a different lot.
+func (b Book) ReserveMatching(scope Scope, showID string, at, scheduled time.Time, eligible func(*Purchase) (bool, error), check func(*Purchase) error) (*Purchase, error) {
+	if showID == "" || at.IsZero() || scheduled.IsZero() || eligible == nil || check == nil {
 		return nil, ErrInvalid
 	}
 	var candidates []*Purchase
@@ -180,7 +187,14 @@ func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time
 		p := &b[i]
 		for _, u := range p.Uses {
 			if u.ShowID == showID && p.Scope.SpaceID == scope.SpaceID {
-				if p.Scope != scope || p.Offer.Tier != tier || !p.Covers(scheduled) || p.Restricted || p.Closed || p.Pending != nil {
+				if p.Scope != scope || !p.Covers(scheduled) || p.Restricted || p.Closed || p.Pending != nil {
+					return nil, ErrConflict
+				}
+				ok, err := eligible(p)
+				if err != nil {
+					return nil, err
+				}
+				if !ok {
 					return nil, ErrConflict
 				}
 				if err := check(p); err != nil {
@@ -189,7 +203,7 @@ func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time
 				return p, nil
 			}
 		}
-		if p.Scope == scope && p.Offer.Tier == tier && p.Summary(at).Available > 0 && p.Covers(scheduled) {
+		if p.Scope == scope && p.Summary(at).Available > 0 && p.Covers(scheduled) {
 			candidates = append(candidates, p)
 		}
 	}
@@ -200,6 +214,13 @@ func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time
 		return strings.Compare(a.ID, b.ID)
 	})
 	for _, p := range candidates {
+		ok, err := eligible(p)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
 		if err := check(p); err != nil {
 			if errors.Is(err, ErrFundingRestricted) {
 				continue

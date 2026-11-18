@@ -102,7 +102,7 @@ func audienceRevision(scope Scope, locator ChannelLocator, evidence VerifiedAudi
 }
 
 func (a VerifiedAudience) validate(locator ChannelLocator, now time.Time) error {
-	if a.Platform != locator.Platform || !channelText(a.ChannelID) || !channelText(a.Handle) || a.Subscribers < 0 || a.MeasuredAt.IsZero() || a.MeasuredAt.After(now) {
+	if a.Platform != locator.Platform || !(ChannelIdentity{Platform: a.Platform, ID: a.ChannelID}).Valid() || !channelText(a.Handle) || a.Subscribers < 0 || a.MeasuredAt.IsZero() || a.MeasuredAt.After(now) {
 		return ErrAudienceUnverified
 	}
 	switch a.Source {

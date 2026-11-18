@@ -27,8 +27,15 @@ func (b *bookings) CheckShowFunding(ctx context.Context, tx dal.ReadTransaction,
 	return b.funding.CheckFunding(ctx, tx, p.Scope, p.OrderID, p.ID, p.PaymentID)
 }
 func (store *Store) ShowReservations(e ShowEvidence) (f.PurchasedShows, error) {
-	switch evidence := e.(type) {
-	case nil:
+	checked := e
+	if evidence, ok := e.(*ChannelBookingEvidence); ok {
+		if evidence == nil || evidence.Channels == nil {
+			return nil, s.ErrInvalid
+		}
+		checked = evidence.ShowEvidence
+	}
+	switch evidence := checked.(type) {
+	case nil, *ChannelBookingEvidence:
 		return nil, s.ErrInvalid
 	case RecordedShowEvidence:
 		if evidence.VerifyFinalMeasurement == nil {
@@ -48,6 +55,11 @@ func (b *bookings) ReadForPublish(ctx context.Context, tx dal.ReadwriteTransacti
 	}
 	if stored.PurchaseID != "" {
 		return f.Booking{}, s.ErrConflict
+	}
+	if verified, ok := b.ShowEvidence.(*ChannelBookingEvidence); ok {
+		book, err := readList(ctx, tx, scope, "payerUserID", actor.UserID)
+		match := func(p *s.Purchase) (bool, error) { return verified.matches(ctx, tx, show, stored, p) }
+		return f.Booking{Scope: scope, Book: book, MatchesPurchaseAudience: match}, err
 	}
 	tier, err := b.AudienceTier(ctx, tx, show, stored)
 	if err != nil {
