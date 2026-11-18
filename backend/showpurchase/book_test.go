@@ -117,6 +117,33 @@ func TestOldestEligiblePurchase(t *testing.T) {
 	if _, err := b.Reserve(scope, "free", "1", at, at); err == nil {
 		t.Fatal("another tier")
 	}
+
+	// The account has both packs. Every completed show must charge the
+	// five-show pack it reserved, including after a repeated delivery event.
+	for _, showID := range []string{"show", "second", "third"} {
+		id, err := b.Reserve(scope, showID, "0", at, at)
+		require.NoError(t, err)
+		require.Equal(t, "p1", id)
+		require.NoError(t, b.Finish(scope, id, showID, true))
+		require.NoError(t, b.Finish(scope, id, showID, true))
+	}
+	small, err := b.Find(scope, "p1")
+	require.NoError(t, err)
+	require.Equal(t, 2, small.Summary(at).Available)
+	require.Equal(t, int64(1800), *small.refundEstimate(at))
+	facts, err := small.ReturnFacts(at)
+	require.NoError(t, err)
+	quote := Quote{Revision: facts.Revision, Remaining: 2, RefundCents: 1800}
+	require.NoError(t, small.ApplyReturn(quote, at))
+	require.True(t, small.Closed)
+
+	large, err := b.Find(scope, "p2")
+	require.NoError(t, err)
+	require.Equal(t, 10, large.Summary(at).Available)
+	require.Equal(t, int64(11000), *large.refundEstimate(at))
+	id, err := b.Reserve(scope, "after-refund", "0", at, at)
+	require.NoError(t, err)
+	require.Equal(t, "p2", id)
 }
 
 func TestRenewalHistoryAndStopBoundary(t *testing.T) {
