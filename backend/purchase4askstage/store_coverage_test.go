@@ -62,6 +62,22 @@ type storeCase struct {
 	purchase s.Purchase
 }
 
+func TestOpenOrderRejectsInvalidScopeBeforeFunding(t *testing.T) {
+	for name, scope := range map[string]s.Scope{
+		"noncanonical space": {SpaceID: "space-alpha", PayerUserID: "payerA"},
+		"missing payer":      {SpaceID: "spacealpha"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newStoreCase(t)
+			c.auth.original.Scope = scope
+			order, err := c.OpenOrder(t.Context(), scope, "retry-A", c.auth.original.Offer)
+			require.Empty(t, c.auth.key, "invalid checkout reached the funding authority")
+			require.ErrorIs(t, err, s.ErrInvalid)
+			require.Equal(t, s.Order{}, order)
+		})
+	}
+}
+
 func newStoreCase(t *testing.T) *storeCase {
 	t.Helper()
 	at := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
