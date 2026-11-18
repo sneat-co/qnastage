@@ -52,6 +52,13 @@ func (a *API) routes() *http.ServeMux {
 	post := func(path string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade)) {
 		mux.HandleFunc(RoutePrefix+path, a.route(http.MethodPost, h, perUser, false))
 	}
+	get("card_withdrawals", a.customerCards("card_withdrawals"))
+	if a.options.TestCustomerCards != nil {
+		get("card_withdrawal_status", a.customerCards("card_withdrawal_status"))
+		for _, action := range []string{"quote_card_withdrawal", "confirm_card_withdrawal", "cancel_card_withdrawal"} {
+			post(action, a.customerCards(action))
+		}
+	}
 	if a.options.ShowPurchases != nil {
 		post(PathPurchaseCheckout, a.purchaseCheckout)
 		get(PathShowPurchases, a.showPurchases)
