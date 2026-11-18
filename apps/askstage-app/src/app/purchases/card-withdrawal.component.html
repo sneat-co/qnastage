@@ -136,18 +136,18 @@
                       >Contact support about this withdrawal</a
                     >
                   }
-                  <details>
-                    <summary>Withdrawal reference</summary>
-                    <code style="overflow-wrap: anywhere">{{
-                      op.operationID
-                    }}</code>
-                  </details>
                 } @else {
                   <p>
                     Your withdrawal is being processed. The amount is still
                     held.
                   </p>
                 }
+                <details>
+                  <summary>Withdrawal reference</summary>
+                  <code style="overflow-wrap: anywhere">{{
+                    op.operationID
+                  }}</code>
+                </details>
               }
               @case ('canceled') {
                 <p>The reserved amount was released to your balance.</p>
