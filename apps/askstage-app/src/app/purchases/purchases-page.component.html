@@ -28,18 +28,33 @@
         <p role="alert">{{ error() }}</p>
         <button (click)="reload()">Retry</button>
       }
-      @if (notice()) {
-        <p role="status">{{ notice() }}</p>
+      <p role="status" aria-live="polite">{{ notice() }}</p>
+      @if (missingRequestedPlan()) {
+        <p role="status">
+          This plan is unavailable to your billing account for this team.
+        </p>
       }
       @if (subscriptions(); as rows) {
         @for (row of rows; track row.purchaseID) {
-          <section [id]="'plan-' + row.purchaseID">
-            <h3>{{ names[row.plan] }}</h3>
+          <section
+            tabindex="-1"
+            [id]="'plan-' + row.purchaseID"
+            [attr.aria-labelledby]="'plan-name-' + row.purchaseID"
+          >
+            <h3 [id]="'plan-name-' + row.purchaseID">{{ names[row.plan] }}</h3>
             <p>Paid through {{ row.periodEnd | date: 'medium' : 'UTC' }} UTC</p>
-            @if (row.renewing) {
-              @if (row.renewalDecision) {
-                @let offer = renewal();
-                @if (offer && offer.purchaseID === row.purchaseID) {
+            @if (row.renewalDecision === 'payment_unconfirmed') {
+              <p>
+                Your paid period ended. Payment for the next period is still
+                unconfirmed.
+              </p>
+              <button [disabled]="busy()" (click)="reload()">
+                Refresh billing status
+              </button>
+            } @else if (row.renewing) {
+              @if (canReview(row)) {
+                @let offer = renewals()[row.purchaseID];
+                @if (offer) {
                   <p>
                     Your current
                     {{ row.plan === 'weekly' ? 'four-week' : 'annual' }} price
@@ -56,10 +71,14 @@
                   </p>
                   @switch (offer.decision) {
                     @case ('awaiting_acceptance') {
-                      <p>The new price needs your approval before renewal.</p>
+                      <p>
+                        If you do not accept before the next period starts, this
+                        plan will end after the paid period.
+                      </p>
                       <button
                         class="confirm"
                         [disabled]="busy()"
+                        [attr.aria-describedby]="'plan-name-' + row.purchaseID"
                         (click)="acceptRenewal(row)"
                       >
                         Accept
@@ -86,29 +105,40 @@
                   }
                 } @else {
                   @if (row.renewalDecision === 'awaiting_acceptance') {
-                    <p>A new renewal price needs your approval.</p>
+                    <p>
+                      A new renewal price needs your approval before the paid
+                      period ends. Without acceptance, the plan ends then.
+                    </p>
                   }
-                  <button [disabled]="busy()" (click)="reviewRenewal(row)">
+                  <button
+                    [disabled]="busy()"
+                    [attr.aria-label]="
+                      'Review next renewal for ' + names[row.plan]
+                    "
+                    (click)="reviewRenewal(row)"
+                  >
                     Review next renewal
                   </button>
                 }
               }
+              @if (row.renewalDecision && !canReview(row)) {
+                <p>Renewal review is unavailable for this period.</p>
+                <button [disabled]="busy()" (click)="reload()">
+                  Refresh billing status
+                </button>
+              }
               <p>Stopping renewal keeps your shows through this paid period.</p>
-              <button [disabled]="busy()" (click)="stop(row)">
+              <button
+                [disabled]="busy()"
+                [attr.aria-describedby]="'plan-name-' + row.purchaseID"
+                (click)="stop(row)"
+              >
                 {{
-                  renewal()?.purchaseID === row.purchaseID &&
-                  renewal()?.decision === 'awaiting_acceptance'
+                  (renewals()[row.purchaseID]?.decision ??
+                    row.renewalDecision) === 'awaiting_acceptance'
                     ? 'Decline and stop renewal'
                     : 'Stop renewal'
                 }}
-              </button>
-            } @else if (row.renewalDecision === 'payment_unconfirmed') {
-              <p>
-                Your paid period ended. Payment for the next period is still
-                unconfirmed.
-              </p>
-              <button [disabled]="busy()" (click)="reload()">
-                Refresh billing status
               </button>
             } @else {
               <p>Renewal stopped</p>
