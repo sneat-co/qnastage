@@ -96,7 +96,7 @@ export class FollowUpBoardComponent implements OnInit {
         // only while this is still the identity that requested the pass.
         void this.api
           .leave(this.code(), this.attemptedRoom, AbortSignal.timeout(10000))
-          .catch(() => {});
+          .catch(() => undefined);
       }
       this.reading?.abort();
       clearTimeout(this.timer);
@@ -206,10 +206,11 @@ export class FollowUpBoardComponent implements OnInit {
     }
   }
   async transfer() {
-    if (!this.canSend()) return;
+    const board = this.data();
+    if (!board || !this.canSend()) return;
     const body = {
       code: this.code(),
-      stageVersion: this.data()!.stageVersion,
+      stageVersion: board.stageVersion,
       participantIDs: [...this.selected()].sort(),
       ...(this.destination()
         ? { roomID: this.destination() }

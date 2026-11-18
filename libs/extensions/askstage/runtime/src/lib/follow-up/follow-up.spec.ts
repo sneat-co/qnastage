@@ -185,7 +185,9 @@ describe('follow-up permissions, retries and private media', () => {
     expect(widget.startCameraOn()).toBe(false);
     expect(widget.startMicOn()).toBe(false);
     expect(api.enter).not.toHaveBeenCalled();
-    const enter = ui['session']()!.enter;
+    const session = ui['session']();
+    if (!session) throw new Error('expected a private room');
+    const enter = session.enter;
     await expect(enter(new AbortController().signal)).resolves.toMatchObject({
       credential: 'private-pass',
     });
