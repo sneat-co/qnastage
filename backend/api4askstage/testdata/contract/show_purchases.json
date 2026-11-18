@@ -1,0 +1,33 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "purchases": [
+      {
+        "purchaseID": "in_fixture",
+        "plan": "weekly",
+        "tier": "0",
+        "available": 0,
+        "reserved": 0,
+        "delivered": 1,
+        "renewing": true,
+        "closed": false,
+        "periodEnd": "2026-12-18T18:00:00Z",
+        "periodStart": "2026-11-20T18:00:00Z",
+        "scheduledGrants": [
+          "2026-11-27T18:00:00Z",
+          "2026-12-04T18:00:00Z",
+          "2026-12-11T18:00:00Z"
+        ],
+        "nextGrantAt": "2026-11-27T18:00:00Z",
+        "expired": false,
+        "restricted": false,
+        "totalUnits": 4
+      }
+    ]
+  }
+}

@@ -2,6 +2,7 @@ package facade4askstage
 
 import (
 	"context"
+	"errors"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
@@ -98,8 +99,14 @@ func (f *Facade) videoDispatchSnapshot(ctx context.Context, caller Caller, show 
 		if err != nil {
 			return err
 		}
-		if s.State != dbo4askstage.ShowStateLive || s.LevelKind() != dbo4askstage.LevelVideo || s.LiveAt == nil || s.Charge != nil || !f.unpaidVideo(show.SpaceID) || entry.Canceled {
+		if s.State != dbo4askstage.ShowStateLive || s.LevelKind() != dbo4askstage.LevelVideo || s.LiveAt == nil || entry.Canceled {
 			return ErrInvalidState
+		}
+		if err := f.videoPurchaseGate(ctx, tx, show, s); err != nil {
+			if errors.Is(err, ErrVideoNotAvailable) {
+				return ErrInvalidState
+			}
+			return err
 		}
 		current := showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second), LiveAt: s.LiveAt.UTC(), Extensions: s.Extensions}
 		// These are current stored grant facts, not a new go-live cutoff policy.

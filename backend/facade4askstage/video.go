@@ -168,12 +168,17 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		if s, err = readShow(ctx, tx, show); err != nil {
 			return err
 		}
-		if s.LevelKind() != dbo4askstage.LevelVideo || s.Charge != nil || !f.unpaidVideo(show.SpaceID) {
-			return ErrVideoNotAvailable
+		if err := f.videoPurchaseGate(ctx, tx, show, s); err != nil {
+			return err
 		}
 		entry, err := f.readEntryBrief(ctx, tx, show)
 		if err != nil {
 			return err
+		}
+		if f.purchasedVideo(show, s) {
+			if err := f.purchasedShows.CheckReserved(ctx, tx, show, entry.Start); err != nil {
+				return err
+			}
 		}
 		clock = showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second)}
 		if s.State == dbo4askstage.ShowStateLive && s.LiveAt != nil {

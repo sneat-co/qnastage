@@ -189,6 +189,11 @@ func (f *Facade) ChangeShowDate(ctx context.Context, caller Caller, req ShowDate
 		switch s.State {
 		case dbo4askstage.ShowStatePlanning:
 		case dbo4askstage.ShowStateScheduled:
+			if f.purchasedVideo(show, s) {
+				if err := f.purchasedShows.CheckReserved(ctx, tx, show, start); err != nil {
+					return err
+				}
+			}
 			if moved = s.SweepAt == nil || !s.SweepAt.Equal(sweepAt); moved && s.Moves.Count >= const4askstage.MovesAfterPublish {
 				return ErrMovesLimit
 			}

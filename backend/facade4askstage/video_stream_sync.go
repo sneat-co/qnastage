@@ -69,8 +69,14 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 		if err != nil {
 			return err
 		}
-		if s.State != dbo4askstage.ShowStateLive || s.LevelKind() != dbo4askstage.LevelVideo || s.LiveAt == nil || s.Charge != nil || !f.unpaidVideo(show.SpaceID) || entry.Canceled {
+		if s.State != dbo4askstage.ShowStateLive || s.LevelKind() != dbo4askstage.LevelVideo || s.LiveAt == nil || entry.Canceled {
 			return ErrInvalidState
+		}
+		if err := f.videoPurchaseGate(ctx, tx, show, s); err != nil {
+			if errors.Is(err, ErrVideoNotAvailable) {
+				return ErrInvalidState
+			}
+			return err
 		}
 		clock := showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second), LiveAt: s.LiveAt.UTC(), Extensions: s.Extensions}
 		if clock.Planned.IsZero() || clock.LiveAt.IsZero() || clock.LiveAt.Nanosecond() != 0 || clock.Extensions < 0 || clock.Extensions > showclock4askstage.MaxExtensions || s.GrantedMinutes != int(clock.Limit()/time.Minute) || !clock.ClosesAt().After(f.clock()) {
