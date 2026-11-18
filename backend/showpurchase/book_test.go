@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestPurchasePeriodsAndBooking(t *testing.T) {
@@ -214,4 +216,76 @@ func TestPaidRenewalRacingOriginalPeriodReturn(t *testing.T) {
 			t.Fatal("lost the paid second period")
 		}
 	}
+}
+
+func TestPurchaseRefusesMalformedAndRestrictedGrants(t *testing.T) {
+	at := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
+	scope := Scope{"space", "buyer"}
+	_, err := SelectOffer("pack5", "6")
+	require.ErrorIs(t, err, ErrInvalid)
+	_, err = SelectOffer("single", "0")
+	require.ErrorIs(t, err, ErrInvalid)
+	offer, err := SelectOffer("weekly", "0")
+	require.NoError(t, err)
+	invoice := Settlement{OrderID: "order", ID: "first", PaymentID: "cash1", Scope: scope, Offer: offer, PaidAt: at, Start: at, End: at.AddDate(0, 0, 28)}
+	for _, tc := range []struct {
+		name   string
+		change func(*Settlement)
+	}{
+		{"missing payment identity", func(p *Settlement) { p.PaymentID = "" }},
+		{"wrong billing cadence", func(p *Settlement) { p.End = p.End.AddDate(0, 0, 1) }},
+		{"wrong number of shows", func(p *Settlement) { p.Offer.Units++ }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var book Book
+			bad := invoice
+			tc.change(&bad)
+			require.ErrorIs(t, book.ApplySettlement(bad), ErrInvalid)
+			require.Empty(t, book)
+		})
+	}
+	var book Book
+	require.NoError(t, book.ApplySettlement(invoice))
+	book[0].Restricted = true
+	next := invoice
+	next.ID, next.PaymentID = "next", "cash2"
+	next.Start, next.End = invoice.End, invoice.End.AddDate(0, 0, 28)
+	require.ErrorIs(t, book.ApplySettlement(next), ErrConflict)
+	require.Len(t, book, 1)
+	_, err = book[0].ReturnFacts(at)
+	require.ErrorIs(t, err, ErrConflict)
+	require.ErrorIs(t, book[0].PrepareReturn(Quote{Revision: "1", RefundCents: 3600, Remaining: 4}, at), ErrConflict)
+}
+
+func TestReservationReleaseAndFinalizedReceipts(t *testing.T) {
+	at := time.Date(2026, 2, 28, 12, 0, 0, 0, time.UTC)
+	scope := Scope{"space", "buyer"}
+	offer, err := SelectOffer("pack5", "0")
+	require.NoError(t, err)
+	invoice := Settlement{OrderID: "pack", ID: "one", PaymentID: "cash", Scope: scope, Offer: offer, PaidAt: at, Start: at, End: anniversary(at, 12)}
+	var book Book
+	require.NoError(t, book.ApplySettlement(invoice))
+	_, err = book.Reserve(scope, "", "0", at, at)
+	require.ErrorIs(t, err, ErrInvalid)
+	require.ErrorIs(t, book.Finish(scope, "other", "show", true), ErrConflict)
+	require.ErrorIs(t, book.Finish(scope, "one", "unbooked", true), ErrConflict)
+	require.NoError(t, book.Finish(scope, "one", "released", false))
+	_, err = book.Reserve(scope, "delivered", "0", at, at)
+	require.NoError(t, err)
+	require.NoError(t, book.Finish(scope, "one", "delivered", true))
+	require.ErrorIs(t, book.Finish(scope, "one", "delivered", false), ErrConflict)
+	receipt := Quote{Revision: "3", RefundCents: 5600, Remaining: 4}
+	require.NoError(t, book[0].ApplyReturn(receipt, at))
+	require.NoError(t, book[0].PrepareReturn(receipt, at))
+	require.Equal(t, receipt, *book[0].Receipt)
+	require.ErrorIs(t, book.StopOrder(scope, "pack", at), ErrInvalid)
+	require.ErrorIs(t, book.StopOrder(scope, "missing", at), ErrConflict)
+	require.ErrorIs(t, book.StopOrder(scope, "pack", time.Time{}), ErrInvalid)
+	weekly, err := SelectOffer("weekly", "0")
+	require.NoError(t, err)
+	sub := Settlement{OrderID: "sub", ID: "two", PaymentID: "paid", Scope: scope, Offer: weekly, PaidAt: at, Start: at, End: at.AddDate(0, 0, 28)}
+	require.NoError(t, book.ApplySettlement(sub))
+	require.NoError(t, book.StopOrder(scope, sub.OrderID, at))
+	require.NoError(t, book.StopOrder(scope, sub.OrderID, at.Add(time.Hour)))
+	require.Equal(t, &at, book[1].StoppedAt)
 }
