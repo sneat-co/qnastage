@@ -187,6 +187,9 @@ func (f *Facade) EnterFollowUpByCode(ctx context.Context, c Caller, r FollowUpEn
 		if !a.followUpper {
 			return ErrForbidden
 		}
+		if !f.allowsNewFollowUpPlacement(show) {
+			return ErrRoomUnavailable
+		}
 		if p.FollowUpRoomID != "" {
 			return ErrInvalidState
 		}
