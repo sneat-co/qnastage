@@ -85,7 +85,7 @@ func (f *Facade) FollowUpStatusByCode(ctx context.Context, c Caller, code string
 			if !ok || !invited {
 				return ErrInvalidState
 			}
-			if !member.PrivateBlockedSince.IsZero() || !room.Open || !f.clock().Before(followUpDeadline(room)) || member.Staff && !a.followUpper {
+			if f.followUpMedia == nil || !member.PrivateBlockedSince.IsZero() || !room.Open || !f.clock().Before(followUpDeadline(room)) || member.Staff && !a.followUpper {
 				status.LeavingRoomID = p.FollowUpRoomID
 			} else {
 				status.Invitation = &FollowUpInvitation{RoomID: p.FollowUpRoomID, Name: room.Name}

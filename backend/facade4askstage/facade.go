@@ -132,6 +132,10 @@ type TestCustomerCards interface {
 	ServeAuthenticatedCardWithdrawal(http.ResponseWriter, *http.Request, string, string)
 }
 type Options struct {
+	// FollowUpRecoveryShows is the explicit inventory for the trusted pilot cron.
+	FollowUpRecoveryShows []dal4askstage.ShowRef
+	// FollowUpCleanupOnly retains the original media binding for departure while disabling new admission.
+	FollowUpCleanupOnly        bool
 	FollowUpMedia              FollowUpMedia
 	RequireAudienceOperator    AudienceOperatorCheck
 	TestCustomerCards          TestCustomerCards
@@ -199,6 +203,8 @@ type Options struct {
 // Facade runs AskStage's steps. Construct it with NewFacade.
 type Facade struct {
 	redemptionAudience         *RedemptionAudience
+	followUpRecoveryShows      []dal4askstage.ShowRef
+	followUpDeparture          FollowUpDeparture
 	followUpMedia              FollowUpMedia
 	requireAudienceOperator    AudienceOperatorCheck
 	purchasedShows             PurchasedShows
@@ -254,11 +260,18 @@ func NewFacade(db dal.DB, o Options) *Facade {
 }
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
-	f := &Facade{redemptionAudience: o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+	f := &Facade{
+		followUpRecoveryShows: slices.Clone(o.FollowUpRecoveryShows),
+		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
 		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, videoFailed: o.VideoFailed,
 		referrals: o.Referrals}
+	if o.FollowUpCleanupOnly {
+		f.followUpDeparture = f.followUpMedia
+		f.followUpMedia = nil
+	}
+
 	if f.now == nil {
 		f.now = time.Now
 	}
