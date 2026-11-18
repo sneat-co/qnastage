@@ -348,13 +348,14 @@ type QuestionCallIn struct {
 
 // PersonDbo is people/{userID} (Appendix A).
 type PersonDbo struct {
-	FollowUpRoomID string                 `json:"followUpRoomID,omitempty" firestore:"followUpRoomID,omitempty"`
-	DisplayName    string                 `json:"displayName" firestore:"displayName"`
-	FirstSeenAt    time.Time              `json:"firstSeenAt" firestore:"firstSeenAt"`
-	Pending        map[string]PendingText `json:"pending" firestore:"pending"`
-	Mine           map[string]string      `json:"mine" firestore:"mine"`
-	Votes          map[string]bool        `json:"votes" firestore:"votes"`
-	CallIn         *PersonCallIn          `json:"callIn" firestore:"callIn"`
+	FollowUpRevision int                    `json:"followUpRevision,omitempty" firestore:"followUpRevision,omitempty"`
+	FollowUpRoomID   string                 `json:"followUpRoomID,omitempty" firestore:"followUpRoomID,omitempty"`
+	DisplayName      string                 `json:"displayName" firestore:"displayName"`
+	FirstSeenAt      time.Time              `json:"firstSeenAt" firestore:"firstSeenAt"`
+	Pending          map[string]PendingText `json:"pending" firestore:"pending"`
+	Mine             map[string]string      `json:"mine" firestore:"mine"`
+	Votes            map[string]bool        `json:"votes" firestore:"votes"`
+	CallIn           *PersonCallIn          `json:"callIn" firestore:"callIn"`
 }
 
 // PendingText is one waiting question kept on the person record.

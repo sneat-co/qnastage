@@ -117,9 +117,10 @@ func (f *Facade) FollowUpAccess(ctx context.Context, tx dal.ReadSession, show da
 }
 
 type FollowUpEnterRequest struct {
-	Code     string `json:"code"`
-	RoomID   string `json:"roomID"`
-	DeviceID string `json:"deviceID"`
+	PlacementVersion *int   `json:"placementVersion"`
+	Code             string `json:"code"`
+	RoomID           string `json:"roomID"`
+	DeviceID         string `json:"deviceID"`
 }
 
 func (f *Facade) EnterFollowUpByCode(ctx context.Context, c Caller, r FollowUpEnterRequest) (RoomPass, error) {
@@ -127,7 +128,7 @@ func (f *Facade) EnterFollowUpByCode(ctx context.Context, c Caller, r FollowUpEn
 	if err := callInCaller(c); err != nil {
 		return zero, err
 	}
-	if !validCode(r.Code) || !followUpID.MatchString(r.RoomID) || !roomEnterRequestIDPattern.MatchString(r.DeviceID) {
+	if r.PlacementVersion == nil || *r.PlacementVersion < 0 || !validCode(r.Code) || !followUpID.MatchString(r.RoomID) || !roomEnterRequestIDPattern.MatchString(r.DeviceID) {
 		return zero, ErrBadRequest
 	}
 	if f.followUpMedia == nil || f.callInTurns == nil {
@@ -148,6 +149,19 @@ func (f *Facade) EnterFollowUpByCode(ctx context.Context, c Caller, r FollowUpEn
 		p, pr, _, err := getPerson(ctx, tx, show, c.UserID, f.clock())
 		if err != nil {
 			return err
+		}
+		if p.FollowUpRevision != *r.PlacementVersion {
+			// A lost reply to the claim can be retried only for that same active claim.
+			if p.FollowUpRoomID != r.RoomID || p.FollowUpRevision-1 != *r.PlacementVersion {
+				return ErrStale
+			}
+			room, _, found, err := readFollowUp(ctx, tx, show, r.RoomID)
+			if err != nil {
+				return err
+			}
+			if !found || room.Members[c.UserID].EntryRequest != r.DeviceID {
+				return ErrStale
+			}
 		}
 		if p.FollowUpRoomID == r.RoomID {
 			decision, err := f.FollowUpAccess(ctx, tx, show, r.RoomID, c.UserID)
@@ -186,11 +200,12 @@ func (f *Facade) EnterFollowUpByCode(ctx context.Context, c Caller, r FollowUpEn
 		if room.Members == nil {
 			return ErrInvalidState
 		}
-		if _, exists := room.Members[c.UserID]; !exists && len(room.Members) >= 256 {
+		if _, exists := room.Members[c.UserID]; !exists && len(room.Members)+len(room.Transfers) >= maxFollowUpEntries {
 			return ErrInvalidState
 		}
-		room.Members[c.UserID] = dbo4askstage.FollowUpMember{Staff: true, SourceBlockedSince: f.clock().UTC()}
+		room.Members[c.UserID] = dbo4askstage.FollowUpMember{Staff: true, EntryRequest: r.DeviceID, SourceBlockedSince: f.clock().UTC()}
 		p.FollowUpRoomID = r.RoomID
+		p.FollowUpRevision++
 		if err = tx.Set(ctx, pr); err != nil {
 			return err
 		}
@@ -210,15 +225,16 @@ func (f *Facade) EnterFollowUpByCode(ctx context.Context, c Caller, r FollowUpEn
 }
 
 type FollowUpLeaveRequest struct {
-	Code   string `json:"code"`
-	RoomID string `json:"roomID"`
+	PlacementVersion *int   `json:"placementVersion"`
+	Code             string `json:"code"`
+	RoomID           string `json:"roomID"`
 }
 
 func (f *Facade) LeaveFollowUpByCode(ctx context.Context, c Caller, r FollowUpLeaveRequest) error {
 	if err := callInCaller(c); err != nil {
 		return err
 	}
-	if !validCode(r.Code) || !followUpID.MatchString(r.RoomID) {
+	if r.PlacementVersion == nil || *r.PlacementVersion < 0 || !validCode(r.Code) || !followUpID.MatchString(r.RoomID) {
 		return ErrBadRequest
 	}
 	if f.followUpMedia == nil {
@@ -240,7 +256,7 @@ func (f *Facade) LeaveFollowUpByCode(ctx context.Context, c Caller, r FollowUpLe
 		if p.FollowUpRoomID == "" {
 			return nil
 		}
-		if p.FollowUpRoomID != r.RoomID {
+		if p.FollowUpRoomID != r.RoomID || p.FollowUpRevision != *r.PlacementVersion {
 			return ErrStale
 		}
 		room, rec, ok, err := readFollowUp(ctx, tx, show, r.RoomID)
@@ -274,7 +290,7 @@ func (f *Facade) LeaveFollowUpByCode(ctx context.Context, c Caller, r FollowUpLe
 		if p.FollowUpRoomID == "" {
 			return nil
 		}
-		if p.FollowUpRoomID != r.RoomID {
+		if p.FollowUpRoomID != r.RoomID || p.FollowUpRevision != *r.PlacementVersion {
 			return ErrStale
 		}
 		room, rec, ok, err := readFollowUp(ctx, tx, show, r.RoomID)
@@ -289,6 +305,7 @@ func (f *Facade) LeaveFollowUpByCode(ctx context.Context, c Caller, r FollowUpLe
 			room.Open = false
 		}
 		p.FollowUpRoomID = ""
+		p.FollowUpRevision++
 		if err = tx.Set(ctx, pr); err != nil {
 			return err
 		}

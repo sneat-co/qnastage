@@ -21,23 +21,24 @@ type FollowUpParticipant struct {
 type FollowUpRoomSummary struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
-	WaitingCount int    `json:"waitingCount"`
+	InvitedCount int    `json:"invitedCount"`
 }
 type FollowUpInvitation struct {
 	RoomID string `json:"roomID"`
 	Name   string `json:"name"`
 }
 type FollowUpStatus struct {
-	LeavingRoomID   string                `json:"leavingRoomID,omitempty"`
-	CanTransfer     bool                  `json:"canTransfer"`
-	CanEditThanks   bool                  `json:"canEditThanks"`
-	CanFollowUp     bool                  `json:"canFollowUp"`
-	StageVersion    int                   `json:"stageVersion"`
-	OnAir           []FollowUpParticipant `json:"onAir"`
-	OwnOnAir        *bool                 `json:"ownOnAir,omitempty"`
-	Rooms           []FollowUpRoomSummary `json:"rooms"`
-	Invitation      *FollowUpInvitation   `json:"invitation,omitempty"`
-	ThankYouMessage string                `json:"thankYouMessage"`
+	PlacementVersion int                   `json:"placementVersion"`
+	LeavingRoomID    string                `json:"leavingRoomID,omitempty"`
+	CanTransfer      bool                  `json:"canTransfer"`
+	CanEditThanks    bool                  `json:"canEditThanks"`
+	CanFollowUp      bool                  `json:"canFollowUp"`
+	StageVersion     int                   `json:"stageVersion"`
+	OnAir            []FollowUpParticipant `json:"onAir"`
+	OwnOnAir         *bool                 `json:"ownOnAir,omitempty"`
+	Rooms            []FollowUpRoomSummary `json:"rooms"`
+	Invitation       *FollowUpInvitation   `json:"invitation,omitempty"`
+	ThankYouMessage  string                `json:"thankYouMessage"`
 }
 
 func (f *Facade) FollowUpStatusByCode(ctx context.Context, c Caller, code string) (*FollowUpStatus, error) {
@@ -69,6 +70,7 @@ func (f *Facade) FollowUpStatusByCode(ctx context.Context, c Caller, code string
 		if err != nil {
 			return err
 		}
+		status.PlacementVersion = p.FollowUpRevision
 		if p.FollowUpRoomID != "" {
 			if !followUpID.MatchString(p.FollowUpRoomID) {
 				return ErrInvalidState

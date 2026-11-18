@@ -13,6 +13,7 @@ type FollowUpRoom struct {
 }
 
 type FollowUpMember struct {
+	EntryRequest        string    `json:"entryRequest,omitempty" firestore:"entryRequest,omitempty"`
 	SourceBlockedSince  time.Time `json:"sourceBlockedSince" firestore:"sourceBlockedSince"`
 	PrivateBlockedSince time.Time `json:"privateBlockedSince,omitempty" firestore:"privateBlockedSince,omitempty"`
 	Staff               bool      `json:"staff,omitempty" firestore:"staff,omitempty"`

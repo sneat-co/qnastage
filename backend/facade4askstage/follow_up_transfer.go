@@ -20,6 +20,8 @@ import (
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
 
+const maxFollowUpEntries = 256
+
 var followUpID = regexp.MustCompile("^[0-9a-f]{32}$")
 
 type FollowUpTransfer struct {
@@ -160,7 +162,7 @@ func (f *Facade) TransferFollowUp(ctx context.Context, c Caller, r FollowUpTrans
 			room.Members = map[string]dbo4askstage.FollowUpMember{}
 			room.Transfers = map[string]string{}
 		}
-		if room.Members == nil || room.Transfers == nil || len(room.Transfers) >= 256 {
+		if room.Members == nil || room.Transfers == nil {
 			return ErrInvalidState
 		}
 		st, err := f.callInTurns.Read(ctx, tx, show)
@@ -185,10 +187,11 @@ func (f *Facade) TransferFollowUp(ctx context.Context, c Caller, r FollowUpTrans
 				return ErrStale
 			}
 			p.FollowUpRoomID = dest
+			p.FollowUpRevision++
 			people = append(people, pr)
 			room.Members[uid] = dbo4askstage.FollowUpMember{SourceBlockedSince: now}
 		}
-		if len(room.Members) > 256 {
+		if len(room.Members)+len(room.Transfers)+1 > maxFollowUpEntries {
 			return ErrInvalidState
 		}
 		var roles CallInRoleWrite
