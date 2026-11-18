@@ -87,7 +87,11 @@ def check(path, cut, end):
     for phase, lo, hi in (("before",0,cut),("after",cut,end)):
         first=max(0,round((lo-offset)*RATE))
         last=min(len(samples[0]),round((hi-offset)*RATE))
-        for idx in range(first,last-BLOCK+1,BLOCK//2):
+        stop = last - BLOCK
+        starts = list(range(first, stop + 1, BLOCK // 2))
+        if starts and starts[-1] != stop:
+            starts.append(stop)
+        for idx in starts:
             totals[phase]["audio"] += 1
             for who, kernel in KERNEL.items():
                 peak = max(2*abs(sum(s*z for s,z in zip(ch[idx:idx+BLOCK],kernel)))/(32768*BLOCK) for ch in samples)

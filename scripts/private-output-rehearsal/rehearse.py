@@ -119,6 +119,15 @@ def run(receipt):
                 if found!=[f"after: unexpected {who} {kind}"]:
                     raise RuntimeError((case,found))
                 report["controls"][case]=found
+        # The last 30 ms fall beyond the final hop-aligned window for this cut.
+        tail = out / "late-audio.mkv"
+        ff("-i", source, "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=0.03",
+           "-filter_complex", "[1:a]volume=4,adelay=5970[late];[0:a][late]amix=normalize=0:duration=first[sum]",
+           "-map", "0:v", "-map", "[sum]", "-c:v", "copy", "-c:a", "pcm_s16le", tail)
+        late = check(tail, 3.01, DURATION)["failures"]
+        if late != ["after: unexpected caller-b audio"]:
+            raise RuntimeError(("late audio", late))
+        report["controls"]["lateAudio"] = late
         truncated=check(source,stage["cutSeconds"],DURATION+2)["failures"]
         if not {"incomplete audio timeline","incomplete video timeline"}.issubset(truncated):
             raise RuntimeError(("truncation",truncated))
