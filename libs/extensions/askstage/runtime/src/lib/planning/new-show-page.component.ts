@@ -28,6 +28,7 @@ import { IonButtons } from '@ionic/angular/ion-buttons';
 import { IonCard } from '@ionic/angular/ion-card';
 import { IonContent } from '@ionic/angular/ion-content';
 import { IonHeader } from '@ionic/angular/ion-header';
+import { ShowChannelFieldsComponent } from './show-channel-fields.component';
 import { IonInput } from '@ionic/angular/ion-input';
 import { IonItem } from '@ionic/angular/ion-item';
 import { IonItemDivider } from '@ionic/angular/ion-item-divider';
@@ -84,6 +85,7 @@ import { PlanLookup } from './planning-routes';
     IonContent,
     IonHeader,
     IonInput,
+    ShowChannelFieldsComponent,
     IonItem,
     IonItemDivider,
     IonLabel,
@@ -243,6 +245,13 @@ import { PlanLookup } from './planning-routes';
                   You can change the level until you publish.
                 </ion-note>
               </ion-item>
+              @if ($level() === 'video') {
+                <askstage-show-channel-fields
+                  [(platform)]="$platform"
+                  [(handle)]="$handle"
+                  [disabled]="$sending()"
+                />
+              }
             </ion-list>
           </ion-card>
 
@@ -399,6 +408,8 @@ export class NewShowPageComponent {
   );
 
   protected readonly $title = signal('');
+  protected readonly $platform = signal('youtube');
+  protected readonly $handle = signal('');
   protected readonly $agenda = signal('');
   protected readonly $level = linkedSignal<ShowLevelKind>(() =>
     this.checkoutTier() ? 'video' : DEFAULT_LEVEL,
@@ -446,6 +457,8 @@ export class NewShowPageComponent {
   private invalidate(): void {
     this.generation++;
     this.requestID = newPlanRequestID();
+    this.$platform.set('youtube');
+    this.$handle.set('');
     this.$title.set('');
     this.$agenda.set('');
     this.$chosen.set(undefined);
@@ -471,6 +484,17 @@ export class NewShowPageComponent {
     this.$error.set(undefined);
     const draft = { title: this.$title(), description: this.$agenda() };
     if (planProblems(draft).length) return;
+    const channel =
+      this.$level() === 'video' && this.$handle().trim()
+        ? {
+            platform: this.$platform().trim().toLowerCase(),
+            handle: this.$handle().trim(),
+          }
+        : undefined;
+    if (channel && !channel.platform) {
+      this.$error.set('Enter the platform for this channel.');
+      return;
+    }
     this.$sending.set(true);
     let spaceID = this.$spaceID();
     if (mode === 'auto') {
@@ -502,6 +526,7 @@ export class NewShowPageComponent {
         requestID: this.requestID,
         title: draft.title.trim(),
         ...(description ? { description } : {}),
+        ...(channel ? { channel } : {}),
         settings: {
           visibility: DEFAULT_VISIBILITY,
           callerSeconds: DEFAULT_CALLER_SECONDS,

@@ -136,6 +136,8 @@ describe('NewShowPageComponent', () => {
     await settle(fixture);
     typeInto(fixture, 'title', 'Mixing');
     choose(fixture, 'level', 'video');
+    await settle(fixture);
+    typeInto(fixture, 'channel-handle', '@second');
     choose(fixture, 'audience', 'large');
     const text = await settle(fixture);
     expect(text).toContain('your team can run a show at this audience tier');
@@ -144,6 +146,10 @@ describe('NewShowPageComponent', () => {
     await settle(fixture);
     expect(api.creates[0].settings.counters).toBe(200);
     expect('description' in api.creates[0]).toBe(false);
+    expect(api.creates[0].channel).toEqual({
+      platform: 'youtube',
+      handle: '@second',
+    });
     expect(api.creates[0].level).toEqual({ kind: 'video' }); // B1: sent with create_show
   });
 

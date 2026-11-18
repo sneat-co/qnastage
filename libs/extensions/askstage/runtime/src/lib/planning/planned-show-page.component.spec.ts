@@ -445,6 +445,33 @@ describe('PlannedShowPageComponent', () => {
     },
   );
 
+  it.each([
+    [409, 'redemption_audience_exceeds_band', false],
+    [409, 'redemption_audience_unverified', true],
+    [503, 'redemption_audience_unavailable', true],
+  ] as const)(
+    'preserves the balance on a definitive %s %s redemption refusal',
+    async (status, code, manual) => {
+      api.shows = [{ ...DATED_SHOW, level: { kind: 'video' } }];
+      api.failNext.publish = refusal(status, code);
+      const { fixture } = setup();
+      await settle(fixture);
+      el(fixture, 'publish').click();
+      await settle(fixture);
+      expect(el(fixture, 'error').textContent).toContain(
+        'credit balance is unchanged',
+      );
+      expect(
+        fixture.nativeElement.querySelector(
+          'a[href="/purchases?space=' + DATED_SHOW.spaceID + '"]',
+        ),
+      ).toBeTruthy();
+      expect(!!fixture.nativeElement.querySelector('a[href^="mailto:"]')).toBe(
+        manual,
+      );
+      expect(has(fixture, 'published')).toBe(false);
+    },
+  );
   describe('Cancel (cancel_show, askstage#22)', () => {
     async function published() {
       const r = setup();

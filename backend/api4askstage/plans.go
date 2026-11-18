@@ -180,16 +180,17 @@ func (a *API) createShow(w http.ResponseWriter, r *http.Request, f *facade4askst
 
 // EditShowBody is POST edit_show's body: a field left out is kept.
 type EditShowBody struct {
-	SpaceID     string     `json:"spaceID"`
-	ShowID      string     `json:"showID"`
-	Title       *string    `json:"title,omitempty"`
-	Description *string    `json:"description,omitempty"`
-	Level       *LevelBody `json:"level,omitempty"`
+	Channel     *dbo4askstage.ShowChannel `json:"channel,omitempty"`
+	SpaceID     string                    `json:"spaceID"`
+	ShowID      string                    `json:"showID"`
+	Title       *string                   `json:"title,omitempty"`
+	Description *string                   `json:"description,omitempty"`
+	Level       *LevelBody                `json:"level,omitempty"`
 }
 
 func (a *API) editShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b EditShowBody) (int, any, error) {
-		show, err := f.EditShow(r.Context(), c, facade4askstage.EditShowRequest{
+		show, err := f.EditShow(r.Context(), c, facade4askstage.EditShowRequest{Channel: b.Channel,
 			ShowRequest: facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID}, Title: b.Title, Description: b.Description, Level: b.Level.kind()})
 		return http.StatusOK, ShowAnswer{Show: show}, err
 	})

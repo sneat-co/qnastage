@@ -7,6 +7,10 @@
   },
   "body": {
     "show": {
+      "channel": {
+        "platform": "youtube",
+        "handle": "@example-channel"
+      },
       "id": "sh_m4pduajye6masxnjnl3z",
       "spaceID": "spacezulu7q",
       "state": "planning",

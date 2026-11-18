@@ -28,12 +28,14 @@ import (
 
 // PlannedShow is a planning show as the staff routes answer it (R5).
 type PlannedShow struct {
-	ID          string            `json:"id"`
-	SpaceID     coretypes.SpaceID `json:"spaceID"`
-	State       string            `json:"state"`
-	Code        string            `json:"code"`
-	Title       string            `json:"title"`
-	Description string            `json:"description"`
+	// Channel is an optional locator for the authorized draft list; never a purchase-time count.
+	Channel     *dbo4askstage.ShowChannel `json:"channel,omitempty"`
+	ID          string                    `json:"id"`
+	SpaceID     coretypes.SpaceID         `json:"spaceID"`
+	State       string                    `json:"state"`
+	Code        string                    `json:"code"`
+	Title       string                    `json:"title"`
+	Description string                    `json:"description"`
 	// Level is the show's level (Sheet 1c, P1).
 	Level     ShowLevel `json:"level"`
 	CreatedBy string    `json:"createdBy"`
@@ -52,9 +54,13 @@ type ShowLevel struct {
 }
 
 func plannedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) *PlannedShow {
-	return &PlannedShow{ID: show.ShowID, SpaceID: show.SpaceID, State: s.State, Code: s.Code,
+	p := &PlannedShow{ID: show.ShowID, SpaceID: show.SpaceID, State: s.State, Code: s.Code,
 		Title: s.Title, Description: s.Description, Level: ShowLevel{Kind: s.LevelKind()},
 		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, PublishedAt: s.PublishedAt}
+	if s.State == dbo4askstage.ShowStatePlanning && s.LevelKind() == dbo4askstage.LevelVideo {
+		p.Channel = s.Channel
+	}
+	return p
 }
 
 // checkSpaceID refuses a Space ID that is not one, before any read.
@@ -129,6 +135,7 @@ func (f *Facade) planShow(ctx context.Context, caller Caller, req ShowRequest) (
 // EditShowRequest changes a plan's title, agenda and/or level kind; nil
 // leaves a field.
 type EditShowRequest struct {
+	Channel *dbo4askstage.ShowChannel
 	ShowRequest
 	Title       *string
 	Description *string
@@ -147,6 +154,9 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 	show, err := f.planShow(ctx, caller, req.ShowRequest)
 	if err != nil {
 		return nil, err
+	}
+	if c := req.Channel; c != nil && (!within(c.Platform, const4askstage.ChannelFieldMaxBytes) || !within(c.Handle, const4askstage.ChannelFieldMaxBytes)) {
+		return nil, ErrBadRequest
 	}
 	if err := checkPlanText(req.Title, req.Description); err != nil {
 		return nil, err
@@ -173,12 +183,22 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 			s.Description = *req.Description
 			updates = append(updates, set(s.Description, dbo4askstage.FieldDescription))
 		}
-		if req.Level != nil && *req.Level != s.LevelKind() {
-			if s.PurchaseID != "" || s.Charge != nil {
+		kind := s.LevelKind()
+		if req.Level != nil {
+			kind = *req.Level
+		}
+		replaceChannel := req.Channel != nil && (s.Channel == nil || *req.Channel != *s.Channel)
+		if replaceChannel || kind != s.LevelKind() {
+			if s.PurchaseID != "" || s.Charge != nil || (replaceChannel && kind != dbo4askstage.LevelVideo) {
 				return ErrInvalidState
 			}
-			s.Level = &dbo4askstage.ShowLevel{Kind: *req.Level}
+			// A different channel needs its own pricing and audience evidence.
+			s.Level = &dbo4askstage.ShowLevel{Kind: kind}
 			updates = append(updates, set(s.Level, dbo4askstage.FieldLevel))
+			if replaceChannel {
+				s.Channel = req.Channel
+				updates = append(updates, set(s.Channel, "channel"))
+			}
 		}
 		if len(updates) == 0 {
 			return nil
@@ -278,7 +298,8 @@ func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coret
 	}
 	shows := make([]*PlannedShow, 0, len(records))
 	for _, rec := range records {
-		p := plannedShow(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: fmt.Sprint(rec.Key().ID)}, rec.Data().(*dbo4askstage.ShowDbo))
+		data := rec.Data().(*dbo4askstage.ShowDbo)
+		p := plannedShow(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: fmt.Sprint(rec.Key().ID)}, data)
 		f.withDate(ctx, p)
 		shows = append(shows, p)
 	}

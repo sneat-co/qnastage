@@ -1,5 +1,4 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -17,6 +16,7 @@ import { IonContent } from '@ionic/angular/ion-content';
 import { IonHeader } from '@ionic/angular/ion-header';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import { VerifiedPlanCheckoutComponent } from './verified-plan-checkout.component';
 import { CardWithdrawalComponent } from './card-withdrawal.component';
 import { SingleShowPickerComponent } from './single-show-picker.component';
 import { ASKSTAGE_PLANNER } from '@sneat/extension-askstage';
@@ -25,7 +25,6 @@ import {
   checkoutSelection,
 } from '../checkout/checkout-selection';
 import {
-  hostedCheckoutURL,
   planNames,
   PurchaseApi,
   type ShowPurchase,
@@ -37,6 +36,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     SingleShowPickerComponent,
+    VerifiedPlanCheckoutComponent,
     CardWithdrawalComponent,
     CurrencyPipe,
     DatePipe,
@@ -56,6 +56,26 @@ import {
     section {
       border-block-start: 1px solid var(--ion-color-light-shade);
       padding-block: 0.75rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th,
+    td {
+      text-align: start;
+      padding: 0.4rem 0;
+    }
+    thead {
+      border-block-end: 1px solid var(--ion-color-light-shade);
+    }
+    tbody th {
+      font-weight: normal;
+    }
+    th:last-child,
+    td {
+      text-align: end;
+      font-variant-numeric: tabular-nums;
     }
     label,
     select {
@@ -136,6 +156,19 @@ export class PurchasesPageComponent implements OnDestroy {
       ? q.get('show')
       : null;
   });
+  protected readonly checkouts = computed(() => {
+    const scope = this.scope();
+    const offer = this.offer();
+    if (!scope || scope.billing || !offer || offer.plan === 'single') return [];
+    return [
+      {
+        spaceID: scope.spaceID,
+        userID: scope.userID,
+        plan: offer.plan,
+        current: () => scope === this.scope() && offer === this.offer(),
+      },
+    ];
+  });
   protected readonly names = planNames;
   private readonly listing = signal<
     | { scope: { userID: string; spaceID: string }; rows: ShowPurchase[] }
@@ -152,15 +185,32 @@ export class PurchasesPageComponent implements OnDestroy {
     const listing = this.listing();
     return listing && listing.scope === this.scope() ? listing.rows : undefined;
   });
-  protected readonly available = computed(() =>
-    this.purchases()?.reduce(
-      (total, p) =>
-        total +
-        (p.closed || p.expired || p.restricted || p.pendingReturn
-          ? 0
-          : p.available),
-      0,
-    ),
+  protected readonly availableBands = computed(() => {
+    const totals = new Map<string, number>();
+    for (const purchase of this.purchases() ?? []) {
+      if (
+        purchase.closed ||
+        purchase.expired ||
+        purchase.restricted ||
+        purchase.pendingReturn ||
+        !Number.isSafeInteger(purchase.available) ||
+        purchase.available <= 0
+      )
+        continue;
+      totals.set(
+        purchase.tier,
+        (totals.get(purchase.tier) ?? 0) + purchase.available,
+      );
+    }
+    return checkoutTiers
+      .map((tier) => ({
+        ...tier,
+        count: totals.get(tier.id) ?? 0,
+      }))
+      .filter((band) => band.count > 0);
+  });
+  protected readonly availableTotal = computed(() =>
+    this.availableBands().reduce((n, band) => n + band.count, 0),
   );
   protected audience(tier: string) {
     return checkoutTiers.find((t) => t.id === tier)?.label;
@@ -274,37 +324,6 @@ export class PurchasesPageComponent implements OnDestroy {
       sessionStorage.setItem(key, id);
     }
     return { id, done: () => sessionStorage.removeItem(key) };
-  }
-
-  protected buy(): Promise<void> {
-    const offer = this.offer();
-    if (!offer || offer.plan === 'single') return Promise.resolve();
-    const { tier, plan } = offer;
-    return this.run(async (space, current, user) => {
-      const op = this.operation([user, space, 'checkout', tier, plan]);
-      let result: { checkoutURL: string };
-      try {
-        result = await this.api.checkout(space, op.id, tier, plan);
-      } catch (err) {
-        if (
-          err instanceof HttpErrorResponse &&
-          err.status === 409 &&
-          err.error?.error?.code === 'checkout_expired_unpaid'
-        ) {
-          op.done();
-          if (current())
-            this.notice.set(
-              'Your checkout expired without payment. Choose Continue to payment to start a new checkout.',
-            );
-          return;
-        }
-        throw err;
-      }
-      const url = hostedCheckoutURL(result.checkoutURL);
-      if (!current() || this.offer() !== offer) return;
-      window.location.assign(url);
-      op.done();
-    });
   }
 
   protected preview(purchase: ShowPurchase): Promise<void> {

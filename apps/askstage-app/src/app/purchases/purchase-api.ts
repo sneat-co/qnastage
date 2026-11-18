@@ -12,6 +12,20 @@ export const planNames: Record<PurchasePlan, string> = {
   monthly: 'Monthly plan',
 };
 
+export interface PurchaseChannel {
+  platform: string;
+  handle: string;
+}
+
+export interface VerifiedPurchaseQuote extends PurchaseChannel {
+  subscribers: number;
+  tier: string;
+  amountMinor: number;
+  currency: 'EUR';
+  plan: PurchasePlan;
+  revision: string;
+}
+
 export interface ShowPurchase {
   purchaseID: string;
   plan: PurchasePlan;
@@ -149,18 +163,36 @@ export class PurchaseApi {
     );
   }
 
+  quoteCheckout(
+    spaceID: string,
+    channel: PurchaseChannel,
+    plan: PurchasePlan,
+    requestID: string,
+  ) {
+    return firstValueFrom(
+      this.api.post<VerifiedPurchaseQuote>('askstage/quote_purchase_checkout', {
+        requestID,
+        spaceID,
+        channel,
+        plan,
+      }),
+    );
+  }
+
   checkout(
     spaceID: string,
     requestID: string,
-    tier: string,
+    channel: PurchaseChannel,
     plan: PurchasePlan,
+    revision: string,
   ) {
     return firstValueFrom(
       this.api.post<{ checkoutURL: string }>('askstage/purchase_checkout', {
         spaceID,
         requestID,
-        tier,
+        channel,
         plan,
+        revision,
       }),
     );
   }

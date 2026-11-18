@@ -61,6 +61,27 @@ describe('EditShowPageComponent', () => {
     );
   });
 
+  it('saves a new locator on a video draft without submitting an audience count', async () => {
+    api.shows = [
+      {
+        ...GOLDEN_SHOW,
+        level: { kind: 'video' },
+        channel: { platform: 'youtube', handle: '@prior' },
+      },
+    ];
+    const { fixture } = setup();
+    await settle(fixture);
+    typeInto(fixture, 'channel-handle', '@updated');
+    el(fixture, 'save').click();
+    await settle(fixture);
+    expect(api.edits).toEqual([
+      {
+        spaceID: GOLDEN_SHOW.spaceID,
+        showID: GOLDEN_SHOW.id,
+        channel: { platform: 'youtube', handle: '@updated' },
+      },
+    ]);
+  });
   it('sends an emptied agenda as an empty description', async () => {
     const { fixture } = setup();
     await settle(fixture);

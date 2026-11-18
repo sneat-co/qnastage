@@ -529,6 +529,28 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
               </ion-list>
             }
 
+            @if ($redemptionHelp(); as help) {
+              <p>
+                <a
+                  routerLink="/purchases"
+                  [queryParams]="{ space: show.spaceID }"
+                  >View available shows by audience band</a
+                >
+              </p>
+              <p>
+                <a [routerLink]="['/', show.code, 'edit']"
+                  >Change this show’s channel</a
+                >
+              </p>
+              @if (help === 'verification') {
+                <p>
+                  <a
+                    href="mailto:support@askstage.tv?subject=Channel%20audience%20verification"
+                    >Request manual audience verification</a
+                  >
+                </p>
+              }
+            }
             <div class="actions">
               @if (planning) {
                 @if (
@@ -693,6 +715,9 @@ export class PlannedShowPageComponent {
   protected readonly $error = signal<string | undefined>(undefined);
   /** cancel_show answered that the show is still a plan: offer Delete. */
   protected readonly $offerDelete = signal(false);
+  protected readonly $redemptionHelp = signal<
+    'band' | 'verification' | undefined
+  >(undefined);
   protected readonly $show = computed(() => {
     const st = this.$state();
     return st.kind === 'show' ? st.show : undefined;
@@ -711,6 +736,7 @@ export class PlannedShowPageComponent {
 
   private setError(text: string | undefined, offerDelete = false): void {
     this.$error.set(text);
+    this.$redemptionHelp.set(undefined);
     this.$offerDelete.set(offerDelete);
   }
 
@@ -856,6 +882,29 @@ export class PlannedShowPageComponent {
       });
       this.$state.set({ kind: 'show', show: published });
     } catch (err) {
+      if (this.$show() !== show) return;
+      const status = (err as { status?: number })?.status;
+      const code = (err as { error?: { error?: { code?: string } } })?.error
+        ?.error?.code;
+      if (show.level.kind === 'video') {
+        if (status === 409 && code === 'redemption_audience_exceeds_band') {
+          this.setError(
+            'This channel’s audience is larger than your available show credits cover. Your credit balance is unchanged.',
+          );
+          this.$redemptionHelp.set('band');
+          return;
+        }
+        if (
+          (status === 409 && code === 'redemption_audience_unverified') ||
+          (status === 503 && code === 'redemption_audience_unavailable')
+        ) {
+          this.setError(
+            'We couldn’t verify this channel’s current audience. Your credit balance is unchanged. Retry or request a manual check.',
+          );
+          this.$redemptionHelp.set('verification');
+          return;
+        }
+      }
       this.setError(
         planningErrorText(
           err,

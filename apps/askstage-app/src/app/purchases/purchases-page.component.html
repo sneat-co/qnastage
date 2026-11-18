@@ -97,41 +97,50 @@
           <p role="status">{{ notice() }}</p>
         }
         @if (purchases(); as list) {
-          @if (offer(); as selected) {
-            @if (selected.plan !== 'single') {
-              <section>
-                <h2>{{ names[selected.plan] }}</h2>
-                <p>
-                  {{ selected.audience }} subscribers or followers ·
-                  {{ selected.total | currency: 'EUR' }}
-                  @switch (selected.plan) {
-                    @case ('weekly') {
-                      every four weeks
-                    }
-                    @case ('monthly') {
-                      per year
-                    }
-                    @default {
-                      once
-                    }
-                  }
-                </p>
-                <p>
-                  <a href="/payment-and-refund-policy/"
-                    >Payment and refund policy and FAQ</a
-                  >
-                </p>
-                <button class="confirm" [disabled]="busy()" (click)="buy()">
-                  Continue to payment
-                </button>
-              </section>
-            }
+          @for (checkout of checkouts(); track checkout) {
+            <askstage-verified-plan-checkout [scope]="checkout" />
           }
           @if (!list.length) {
             <p>You have no show purchases for this team.</p>
           }
           @if (list.length) {
-            <p>{{ available() }} shows available across your purchases.</p>
+            <section aria-labelledby="available-shows">
+              <h2 id="available-shows">Available shows</h2>
+              @if (availableBands().length > 1) {
+                <p>
+                  {{ availableTotal() }} shows available across your purchases.
+                </p>
+                <table aria-labelledby="available-shows">
+                  <thead>
+                    <tr>
+                      <th scope="col">Subscribers or followers</th>
+                      <th scope="col">Shows</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (band of availableBands(); track band.id) {
+                      <tr>
+                        <th scope="row">{{ band.label }}</th>
+                        <td>{{ band.count }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              } @else if (availableBands()[0]; as band) {
+                <p>
+                  {{ band.label }} — {{ band.count }}
+                  {{ band.count === 1 ? 'show' : 'shows' }}
+                </p>
+              } @else {
+                <p>0 shows available across your purchases.</p>
+              }
+              @if (availableBands().length) {
+                <p>
+                  Each credit covers any of your channels in this team at or
+                  below its paid audience band.
+                </p>
+              }
+            </section>
           }
           @for (p of list; track p.purchaseID) {
             <section>

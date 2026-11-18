@@ -74,6 +74,10 @@ describe('signed-in TEST card withdrawal', () => {
     amount('18.00');
     click('Review withdrawal');
     await settle();
+    await vi.waitFor(() => {
+      page.detectChanges();
+      expect(dom().textContent).not.toContain('Checking withdrawal…');
+    });
   }
 
   beforeEach(() => {
@@ -126,6 +130,9 @@ describe('signed-in TEST card withdrawal', () => {
     api.withdrawals.mockResolvedValueOnce(wallet([op], 0));
     click('Confirm withdrawal');
     click('Confirm withdrawal');
+    await vi.waitFor(() =>
+      expect(api.confirmWithdrawal).toHaveBeenCalledTimes(1),
+    );
     await settle();
     expect(api.confirmWithdrawal).toHaveBeenCalledTimes(1);
     expect(api.confirmWithdrawal).toHaveBeenCalledWith(
@@ -145,6 +152,9 @@ describe('signed-in TEST card withdrawal', () => {
     await review();
     api.confirmWithdrawal.mockRejectedValueOnce(new Error('lost response'));
     click('Confirm withdrawal');
+    await vi.waitFor(() =>
+      expect(api.confirmWithdrawal).toHaveBeenCalledTimes(1),
+    );
     await settle();
     const id = api.confirmWithdrawal.mock.calls[0][0];
     expect(dom().textContent).toContain('Check original request');
@@ -162,6 +172,9 @@ describe('signed-in TEST card withdrawal', () => {
     await review();
     api.confirmWithdrawal.mockRejectedValueOnce(new Error());
     click('Confirm withdrawal');
+    await vi.waitFor(() =>
+      expect(api.confirmWithdrawal).toHaveBeenCalledTimes(1),
+    );
     await settle();
     const id = api.confirmWithdrawal.mock.calls[0][0];
     api.withdrawalStatus.mockRejectedValueOnce(
@@ -172,6 +185,9 @@ describe('signed-in TEST card withdrawal', () => {
     expect(dom().textContent).toContain('No withdrawal was recorded');
     await review();
     click('Confirm withdrawal');
+    await vi.waitFor(() =>
+      expect(api.confirmWithdrawal).toHaveBeenCalledTimes(2),
+    );
     await settle();
     expect(api.confirmWithdrawal.mock.calls[1][0]).toBe(id);
   });
@@ -245,6 +261,9 @@ describe('signed-in TEST card withdrawal', () => {
       new Error('unacknowledged original'),
     );
     click('Confirm withdrawal');
+    await vi.waitFor(() =>
+      expect(api.confirmWithdrawal).toHaveBeenCalledTimes(1),
+    );
     await settle();
     const id = api.confirmWithdrawal.mock.calls[0][0];
     page.destroy();
