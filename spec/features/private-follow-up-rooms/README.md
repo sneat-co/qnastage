@@ -11,7 +11,7 @@ status: Draft
 
 ## Summary
 
-A host or moderator can move selected on-air participants into a private group follow-up. A caller whose turn ends sees a thank-you and can join an invitation or leave.
+Private follow-up rooms are required for the AskStage MVP. A host or moderator can move selected on-air participants into a private group follow-up. A caller whose turn ends sees a thank-you and can join an invitation or leave.
 
 ## Problem
 
