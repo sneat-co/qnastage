@@ -13,21 +13,29 @@ import (
 // Production room/stream wiring and timing/recovery approval remain separate.
 const PathStartVideoShow = "start_video_show"
 
-// VideoStartBody carries an ephemeral destination; it is never stored or logged.
+type videoTargetBody struct {
+	URL string `json:"url"`
+	Key string `json:"key"`
+}
+
+// VideoStartBody carries ephemeral destinations; it is never stored or logged.
 type VideoStartBody struct {
-	SpaceID string `json:"spaceID"`
-	ShowID  string `json:"showID"`
-	Target  struct {
-		URL string `json:"url"`
-		Key string `json:"key"`
-	} `json:"target"`
+	SpaceID      string           `json:"spaceID"`
+	ShowID       string           `json:"showID"`
+	Target       videoTargetBody  `json:"target"`
+	SecondTarget *videoTargetBody `json:"secondTarget,omitempty"`
 }
 
 func (a *API) startVideoShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planPost(w, r, MaxBodyBytes, func(r *http.Request, c facade4askstage.Caller, b VideoStartBody) (int, any, error) {
+		var second *facade4askstage.StreamTarget
+		if b.SecondTarget != nil {
+			second = &facade4askstage.StreamTarget{URL: b.SecondTarget.URL, Key: b.SecondTarget.Key}
+		}
 		show, err := f.StartVideoShow(r.Context(), c, facade4askstage.VideoStartRequest{
-			ShowRequest: facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID},
-			Target:      facade4askstage.StreamTarget{URL: b.Target.URL, Key: b.Target.Key},
+			ShowRequest:  facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID},
+			Target:       facade4askstage.StreamTarget{URL: b.Target.URL, Key: b.Target.Key},
+			SecondTarget: second,
 		})
 		// An arbitrary port/storage error may contain destination credentials.
 		// Preserve its public unavailable answer without logging the raw error.

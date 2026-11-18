@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -66,12 +67,39 @@ func (t StreamTarget) Validate() error {
 	return nil
 }
 
+// A streamer opts into receiving a second destination. An older host driver
+// must refuse a two-destination start before the show goes live.
+type simulcastCapability interface {
+	ValidateSimulcast(first, second StreamTarget) error
+}
+
+func validateVideoTargets(first StreamTarget, second *StreamTarget, streamer ShowStreamer) error {
+	if err := first.Validate(); err != nil {
+		return err
+	}
+	if second == nil {
+		return nil
+	}
+	if err := second.Validate(); err != nil {
+		return err
+	}
+	if strings.TrimRight(first.URL, "/")+"/"+first.Key == strings.TrimRight(second.URL, "/")+"/"+second.Key {
+		return fmt.Errorf("%w: %w", ErrBadRequest, errStreamTarget)
+	}
+	supported, ok := streamer.(simulcastCapability)
+	if !ok {
+		return ErrRoomUnavailable
+	}
+	return supported.ValidateSimulcast(first, *second)
+}
+
 // VideoStream is one stream start: where, for how long at most (the granted
 // limit plus the wrap-up, C5) and the on-stream mark (D7).
 type VideoStream struct {
-	Target      StreamTarget
-	MaxDuration time.Duration
-	Overlay     string
+	Target       StreamTarget
+	SecondTarget *StreamTarget
+	MaxDuration  time.Duration
+	Overlay      string
 }
 
 // ShowRoom moves a show's room close (the host: Meetingus RoomTiming).
@@ -89,7 +117,8 @@ type ShowStreamer interface {
 // VideoStartRequest is a video go-live: the show and the creator's target.
 type VideoStartRequest struct {
 	ShowRequest
-	Target StreamTarget
+	Target       StreamTarget
+	SecondTarget *StreamTarget
 }
 
 func (f *Facade) unpaidVideo(space coretypes.SpaceID) bool {
@@ -137,7 +166,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		}
 	}
 	checkPorts := func() error {
-		if err := req.Target.Validate(); err != nil {
+		if err := validateVideoTargets(req.Target, req.SecondTarget, f.streamer); err != nil {
 			return err
 		}
 		if f.showEntries == nil {
@@ -225,7 +254,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	stream := VideoStream{Target: req.Target, MaxDuration: clock.StreamMaxDuration(), Overlay: streamMark(s.Code, s.Channel)}
+	stream := VideoStream{Target: req.Target, SecondTarget: req.SecondTarget, MaxDuration: clock.StreamMaxDuration(), Overlay: streamMark(s.Code, s.Channel)}
 	if err := f.streamer.StartStream(ctx, show, stream); err != nil {
 		if werr := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 			return write(ctx, tx, dal4askstage.NewShowKey(show), set(StreamErrorStart, dbo4askstage.FieldStream, "lastError"))

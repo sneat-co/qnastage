@@ -201,3 +201,44 @@ func TestVideoStartHTTPRejectsPaid(t *testing.T) {
 		t.Fatal("paid show crossed founder-test boundary")
 	}
 }
+
+type twoVideoStartPorts struct{ *videoStartPorts }
+
+func (p twoVideoStartPorts) ValidateSimulcast(_, _ facade4askstage.StreamTarget) error { return nil }
+
+func TestVideoStartWithSecondTarget(t *testing.T) {
+	for _, tc := range []struct {
+		name, second string
+		status       int
+		legacy       bool
+	}{
+		{"two destinations", `{"url":"rtmps://second.example.test/live","key":"second-secret"}`, 200, false},
+		{"older host", `{"url":"rtmps://second.example.test/live","key":"second-secret"}`, 503, true},
+		{"duplicate destination", `{"url":"rtmps://synthetic-secret.invalid/live/","key":"synthetic-secret-key"}`, 400, false},
+		{"incomplete destination", `{"url":"rtmps://second.example.test/live"}`, 400, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, ports, opts, id, body := videoStartEnv(t)
+			if !tc.legacy {
+				opts.Streamer = twoVideoStartPorts{ports}
+			}
+			e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
+			body = strings.TrimSuffix(body, "}") + `,"secondTarget":` + tc.second + "}"
+			before, _ := json.Marshal(e.storedShow(id))
+			res := e.do(http.MethodPost, PathStartVideoShow, uidOwner, body)
+			after, _ := json.Marshal(e.storedShow(id))
+			if res.Code != tc.status || strings.Contains(res.Body.String(), "second-secret") || strings.Contains(string(after), "second-secret") {
+				t.Fatalf("unexpected status or secret exposure, status %d", res.Code)
+			}
+			if tc.status != 200 {
+				if len(ports.starts) != 0 || !bytes.Equal(before, after) {
+					t.Fatal("rejected request changed the show or submitted a start")
+				}
+				return
+			}
+			if len(ports.starts) != 1 || ports.starts[0].SecondTarget == nil || ports.starts[0].Target.Key != "synthetic-secret-key" || ports.starts[0].SecondTarget.Key != "second-secret" {
+				t.Fatal("both destinations must reach a single start")
+			}
+		})
+	}
+}

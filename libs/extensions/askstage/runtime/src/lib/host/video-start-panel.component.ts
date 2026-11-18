@@ -94,11 +94,53 @@ export function validVideoTarget(url: string, key: string): boolean {
               [disabled]="$busy()"
               (ionInput)="$key.set($any($event).detail.value ?? '')"
           /></ion-item>
+          @if ($second()) {
+            <ion-item
+              ><ion-input
+                data-test="second-stream-url"
+                label="Second RTMP ingest URL"
+                labelPlacement="stacked"
+                type="url"
+                autocomplete="off"
+                [value]="$secondURL()"
+                [disabled]="$busy()"
+                (ionInput)="$secondURL.set($any($event).detail.value ?? '')"
+            /></ion-item>
+            <ion-item
+              ><ion-input
+                data-test="second-stream-key"
+                label="Second stream key"
+                labelPlacement="stacked"
+                type="password"
+                autocomplete="off"
+                [value]="$secondKey()"
+                [disabled]="$busy()"
+                (ionInput)="$secondKey.set($any($event).detail.value ?? '')"
+            /></ion-item>
+            <ion-item
+              ><ion-button
+                fill="clear"
+                [disabled]="$busy()"
+                (click)="removeSecond()"
+                >Remove second destination</ion-button
+              ></ion-item
+            >
+          } @else {
+            <ion-item
+              ><ion-button
+                fill="clear"
+                [disabled]="$busy()"
+                (click)="$second.set(true)"
+                >Add a second destination</ion-button
+              ></ion-item
+            >
+          }
           <ion-item
             ><ion-label class="ion-text-wrap"
-              >Starting sends the broadcast to this destination. These details
-              are kept only while this form is open. If a previous attempt was
-              uncertain, check your destination before trying again.</ion-label
+              >Starting sends the broadcast to the destinations you enter. These
+              details are kept only while this form is open. If a previous
+              attempt was uncertain, check each destination before trying
+              again.</ion-label
             ></ion-item
           >
           <ion-item
@@ -113,8 +155,8 @@ export function validVideoTarget(url: string, key: string): boolean {
         @if ($show() && ($url() || $key()) && !$validTarget()) {
           <ion-item
             ><ion-label role="status"
-              >Enter a valid RTMP or RTMPS destination and stream
-              key.</ion-label
+              >Enter a valid RTMP or RTMPS URL and key for each distinct
+              destination.</ion-label
             ></ion-item
           >
         }
@@ -157,10 +199,18 @@ export class VideoStartPanelComponent implements OnDestroy {
   readonly $show = signal<PlannedShow | undefined>(undefined);
   readonly $url = signal('');
   readonly $key = signal('');
+  readonly $second = signal(false);
+  readonly $secondURL = signal('');
+  readonly $secondKey = signal('');
   readonly $busy = signal(false);
   readonly $sent = signal(false);
-  readonly $validTarget = computed(() =>
-    validVideoTarget(this.$url(), this.$key()),
+  readonly $validTarget = computed(
+    () =>
+      validVideoTarget(this.$url(), this.$key()) &&
+      (!this.$second() ||
+        (validVideoTarget(this.$secondURL(), this.$secondKey()) &&
+          this.$url().replace(/\/+$/, '') + '/' + this.$key() !==
+            this.$secondURL().replace(/\/+$/, '') + '/' + this.$secondKey())),
   );
   readonly $message = signal('');
   private controller?: AbortController;
@@ -219,15 +269,19 @@ export class VideoStartPanelComponent implements OnDestroy {
     const context = this.context();
     const selected = this.$show();
     if (!selected || this.$busy() || !context.current()) return;
-    if (!validVideoTarget(this.$url(), this.$key())) {
+    if (!this.$validTarget()) {
       this.$message.set(
-        'Enter a valid RTMP or RTMPS destination and stream key.',
+        'Enter a valid RTMP or RTMPS URL and key for each distinct destination.',
       );
       return;
     }
     const controller = (this.controller = new AbortController());
     this.$busy.set(true);
     this.$message.set('');
+    const target = { url: this.$url(), key: this.$key() };
+    const secondTarget = this.$second()
+      ? { url: this.$secondURL(), key: this.$secondKey() }
+      : undefined;
     let sent = false;
     try {
       // Re-resolve current organiser access; the write still reauthorizes on the server.
@@ -247,8 +301,9 @@ export class VideoStartPanelComponent implements OnDestroy {
       this.$sent.set(true);
       const result = await this.source.start(
         show,
-        { url: this.$url(), key: this.$key() },
+        target,
         controller.signal,
+        secondTarget,
       );
       if (!this.current(context, controller)) return;
       this.clearTarget();
@@ -258,7 +313,7 @@ export class VideoStartPanelComponent implements OnDestroy {
           result.spaceID === show.spaceID &&
           result.code === show.code &&
           result.state === 'live'
-          ? 'The server accepted video Start. Check your streaming destination for the broadcast.'
+          ? 'The server accepted video Start. Check each streaming destination for the broadcast.'
           : UNKNOWN_VIDEO_START,
       );
     } catch {
@@ -281,7 +336,13 @@ export class VideoStartPanelComponent implements OnDestroy {
     }
   }
 
+  removeSecond(): void {
+    this.$second.set(false);
+    this.$secondURL.set('');
+    this.$secondKey.set('');
+  }
   private clearTarget(): void {
+    this.removeSecond();
     this.$url.set('');
     this.$key.set('');
   }
