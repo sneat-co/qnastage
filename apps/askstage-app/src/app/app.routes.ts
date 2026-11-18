@@ -31,6 +31,16 @@ export const appRoutes: Route[] = [
       ),
   },
   {
+    path: 'purchases',
+    pathMatch: 'full',
+    canActivate: [sneatAuthGuard],
+    data: { title: 'Show purchases' },
+    loadComponent: () =>
+      import('./purchases/purchases-page.component').then(
+        (m) => m.PurchasesPageComponent,
+      ),
+  },
+  {
     // sneat-auth-menu-item navigates here on sign-out.
     path: 'signed-out',
     pathMatch: 'full',

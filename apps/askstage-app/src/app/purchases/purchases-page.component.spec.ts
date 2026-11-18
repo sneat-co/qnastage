@@ -1,0 +1,202 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { ASKSTAGE_PLANNER } from '@sneat/extension-askstage';
+import { BehaviorSubject, of } from 'rxjs';
+import { appRoutes } from '../app.routes';
+import { sneatAuthGuard } from '@sneat/auth-core';
+import {
+  hostedCheckoutURL,
+  PurchaseApi,
+  type ReturnQuote,
+  type ShowPurchase,
+} from './purchase-api';
+import { PurchasesPageComponent } from './purchases-page.component';
+
+const bought: ShowPurchase = {
+  purchaseID: 'p1',
+  plan: 'monthly',
+  tier: '0',
+  available: 0,
+  reserved: 0,
+  delivered: 3,
+  renewing: true,
+  closed: false,
+  periodEnd: '2027-01-01T00:00:00Z',
+};
+describe('organizer purchase management', () => {
+  let record: ShowPurchase;
+  let user: BehaviorSubject<string | undefined>;
+  let api: ReturnType<typeof createApi>;
+  function createApi() {
+    return {
+      list: vi.fn(async () => ({ purchases: [record] })),
+      quote: vi.fn(async (): Promise<ReturnQuote> => ({
+        refundCents: 3900,
+        remaining: 9,
+        revision: 'rev-1',
+      })),
+      confirm: vi.fn<PurchaseApi['confirm']>(async () => {
+        record = { ...record, closed: true, renewing: false };
+        return { refundCents: 3900, remaining: 9, revision: 'rev-2' };
+      }),
+      stop: vi.fn(async () => {
+        record = { ...record, renewing: false };
+        return { renewing: false };
+      }),
+      checkout: vi.fn(async () => ({
+        checkoutURL: 'https://example.test/fake',
+      })),
+    };
+  }
+  beforeEach(() => {
+    sessionStorage.clear();
+    record = { ...bought };
+    user = new BehaviorSubject<string | undefined>('u1');
+    api = createApi();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'purchases', component: PurchasesPageComponent },
+        ]),
+        {
+          provide: ASKSTAGE_PLANNER,
+          useValue: {
+            signedIn: of(true),
+            account: of('ready'),
+            spaces: of([
+              { id: 'a', title: 'A' },
+              { id: 'b', title: 'B' },
+            ]),
+            userID: user,
+          },
+        },
+        { provide: PurchaseApi, useValue: api },
+      ],
+    });
+  });
+  afterEach(() => TestBed.resetTestingModule());
+
+  function button(h: RouterTestingHarness, label: string) {
+    return Array.from(
+      h.routeNativeElement?.querySelectorAll('button') ?? [],
+    ).find((b) => b.textContent?.trim() === label);
+  }
+  function click(h: RouterTestingHarness, label: string) {
+    const action = button(h, label);
+    if (!action) throw new Error('Missing action ' + label);
+    action.click();
+  }
+  async function settle(h: RouterTestingHarness) {
+    await h.fixture.whenStable();
+    h.detectChanges();
+  }
+  it('guards purchase management and requires an authorized team choice', async () => {
+    expect(appRoutes.find((r) => r.path === 'purchases')?.canActivate).toEqual([
+      sneatAuthGuard,
+    ]);
+    const h = await RouterTestingHarness.create('/purchases?space=foreign');
+    await settle(h);
+    expect(api.list).not.toHaveBeenCalled();
+    const select = h.routeNativeElement?.querySelector('select');
+    if (!select) throw new Error('Missing team chooser');
+    select.value = 'b';
+    select.dispatchEvent(new Event('change'));
+    await settle(h);
+    expect(api.list).toHaveBeenCalledWith('b');
+    expect(api.checkout).not.toHaveBeenCalled();
+  });
+  it('shows the whole current-period surrender and reuses the request ID after ambiguous failure', async () => {
+    const h = await RouterTestingHarness.create('/purchases?space=a');
+    await settle(h);
+    click(h, 'Check return amount');
+    await settle(h);
+    expect(h.routeNativeElement?.textContent).toContain('€39.00');
+    expect(h.routeNativeElement?.textContent).toContain('9 remaining shows');
+    expect(api.confirm).not.toHaveBeenCalled();
+    api.confirm.mockRejectedValueOnce(new Error('network'));
+    click(h, 'Confirm return');
+    await settle(h);
+    expect(h.routeNativeElement?.querySelector('[role=alert]')).toBeTruthy();
+    click(h, 'Confirm return');
+    await settle(h);
+    const key = api.confirm.mock.calls[0][2];
+    expect(key).toBeTruthy();
+    expect(api.confirm.mock.calls[1]).toEqual(['a', 'p1', key, 'rev-1']);
+    expect(h.routeNativeElement?.textContent).toContain('Closed');
+  });
+  it('retains shows on a zero quote and lets the customer stop only renewal', async () => {
+    api.quote.mockResolvedValueOnce({
+      refundCents: 0,
+      remaining: 6,
+      revision: 'v2',
+    });
+    const h = await RouterTestingHarness.create('/purchases?space=a');
+    await settle(h);
+    click(h, 'Check return amount');
+    await settle(h);
+    expect(button(h, 'Confirm return')).toBeUndefined();
+    expect(h.routeNativeElement?.textContent).toContain(
+      'You keep your remaining shows',
+    );
+    click(h, 'Stop renewal');
+    await settle(h);
+    expect(api.stop).toHaveBeenCalledOnce();
+    expect(api.confirm).not.toHaveBeenCalled();
+    expect(h.routeNativeElement?.textContent).toContain(
+      'Your paid period continues',
+    );
+  });
+  it('blocks returns with reservations and hides a delayed quote after sign-out', async () => {
+    record = { ...record, reserved: 1 };
+    const h = await RouterTestingHarness.create('/purchases?space=a');
+    await settle(h);
+    expect(button(h, 'Check return amount')).toBeUndefined();
+    record = { ...record, reserved: 0 };
+    click(h, 'Refresh purchases');
+    await settle(h);
+    let finish!: (q: ReturnQuote) => void;
+    api.quote.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          finish = r;
+        }),
+    );
+    click(h, 'Check return amount');
+    user.next(undefined);
+    finish({ refundCents: 3900, remaining: 9, revision: 'late' });
+    await settle(h);
+    expect(button(h, 'Confirm return')).toBeUndefined();
+    expect(api.confirm).not.toHaveBeenCalled();
+  });
+  it('rejects an unexpected checkout destination and waits for an explicit purchase action', async () => {
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&tier=0&plan=pack5',
+    );
+    await settle(h);
+    expect(api.checkout).not.toHaveBeenCalled();
+    click(h, 'Continue to payment');
+    await settle(h);
+    expect(api.checkout).toHaveBeenCalledWith(
+      'a',
+      expect.any(String),
+      '0',
+      'pack5',
+    );
+    expect(h.routeNativeElement?.querySelector('[role=alert]')).toBeTruthy();
+  });
+});
+
+describe('hosted checkout destination', () => {
+  it.each([
+    'javascript:alert(1)',
+    'http://checkout.stripe.com/a',
+    'https://checkout.stripe.com.example.com/a',
+    'https://u:p@checkout.stripe.com/a',
+    'https://checkout.stripe.com:444/a',
+  ])('rejects %s', (url) => expect(() => hostedCheckoutURL(url)).toThrow());
+  it('accepts HTTPS Stripe Checkout', () =>
+    expect(
+      hostedCheckoutURL('https://checkout.stripe.com/c/pay/cs_test_1'),
+    ).toBe('https://checkout.stripe.com/c/pay/cs_test_1'));
+});

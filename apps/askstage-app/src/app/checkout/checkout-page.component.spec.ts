@@ -1,18 +1,23 @@
 import { TestBed } from '@angular/core/testing';
-import { NavigationEnd, Router, convertToParamMap } from '@angular/router';
+import {
+  NavigationEnd,
+  Router,
+  convertToParamMap,
+  provideRouter,
+} from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { filter, firstValueFrom } from 'rxjs';
-import { provideAskstageRouter } from '../app-router';
+import { askstageRouterRoutes } from '../app-router';
 import { checkoutSelection } from './checkout-selection';
 
 describe('AskStage checkout offer amounts', () => {
   const expected = [
-    { single: 19, pack4: 34, pack10: 81, weekly: 36, monthly: 96 },
-    { single: 29, pack4: 72, pack10: 171, weekly: 76, monthly: 216 },
-    { single: 39, pack4: 110, pack10: 261, weekly: 116, monthly: 336 },
-    { single: 49, pack4: 148, pack10: 351, weekly: 156, monthly: 456 },
-    { single: 59, pack4: 186, pack10: 441, weekly: 196, monthly: 576 },
-    { single: 69, pack4: 224, pack10: 531, weekly: 236, monthly: 696 },
+    { single: 19, pack5: 75, pack10: 110, weekly: 36, monthly: 96 },
+    { single: 29, pack5: 125, pack10: 210, weekly: 76, monthly: 216 },
+    { single: 39, pack5: 175, pack10: 310, weekly: 116, monthly: 336 },
+    { single: 49, pack5: 225, pack10: 410, weekly: 156, monthly: 456 },
+    { single: 59, pack5: 275, pack10: 510, weekly: 196, monthly: 576 },
+    { single: 69, pack5: 325, pack10: 610, weekly: 236, monthly: 696 },
   ];
 
   it.each(expected.map((amounts, tier) => [String(tier), amounts] as const))(
@@ -40,6 +45,7 @@ describe('AskStage checkout offer amounts', () => {
     { tier: 'large', plan: 'weekly' },
     { tier: '3', plan: '' },
     { tier: '3', plan: 'pack' },
+    { tier: '3', plan: 'pack4' },
     { tier: '3', plan: 'Weekly' },
     { tier: ['0', '1'], plan: 'single' },
     { tier: '0', plan: ['single', 'single'] },
@@ -50,7 +56,9 @@ describe('AskStage checkout offer amounts', () => {
 
 describe('public AskStage checkout route', () => {
   beforeEach(() =>
-    TestBed.configureTestingModule({ providers: provideAskstageRouter() }),
+    TestBed.configureTestingModule({
+      providers: [provideRouter(askstageRouterRoutes)],
+    }),
   );
   afterEach(() => TestBed.resetTestingModule());
 
@@ -60,7 +68,9 @@ describe('public AskStage checkout route', () => {
     );
     const router = TestBed.inject(Router);
     const page = harness.routeNativeElement;
-    expect(page?.textContent).toContain('1,000–9,999 subscribers or followers');
+    expect(page?.querySelector('ion-select')?.textContent).toContain(
+      '1,000–9,999 subscribers or followers',
+    );
     expect(page?.querySelector('.total')?.textContent).toContain('€29');
     expect(page?.querySelector('.total')?.textContent).toContain(
       'one-time payment',
@@ -76,8 +86,8 @@ describe('public AskStage checkout route', () => {
     expect(heading?.textContent).toBe('Choose a plan');
 
     for (const [plan, amount, cadence] of [
-      ['pack4', '€72', 'one-time payment'],
-      ['pack10', '€171', 'one-time payment'],
+      ['pack5', '€125', 'one-time payment'],
+      ['pack10', '€210', 'one-time payment'],
       ['weekly', '€76', 'every 4 weeks'],
       ['monthly', '€216', 'billed yearly'],
     ]) {
@@ -90,10 +100,90 @@ describe('public AskStage checkout route', () => {
       await navigated;
       harness.detectChanges();
       expect(router.url).toBe(`/checkout?tier=1&plan=${plan}`);
+      const selected = page?.querySelectorAll('.plan-row--selected ion-radio');
+      expect(selected).toHaveLength(1);
+      expect(selected?.[0].getAttribute('value')).toBe(plan);
       expect(page?.querySelector('.total')?.textContent).toContain(amount);
       expect(page?.querySelector('.total')?.textContent).toContain(cadence);
     }
   });
+
+  it.each([
+    ['0', ['€19', '€15', '€11', '€9', '€8']],
+    ['1', ['€29', '€25', '€21', '€19', '€18']],
+    ['2', ['€39', '€35', '€31', '€29', '€28']],
+    ['3', ['€49', '€45', '€41', '€39', '€38']],
+    ['4', ['€59', '€55', '€51', '€49', '€48']],
+    ['5', ['€69', '€65', '€61', '€59', '€58']],
+  ] as const)(
+    'shows the price per show in every option for tier %s',
+    async (tier, amounts) => {
+      const harness = await RouterTestingHarness.create(
+        `/checkout?tier=${tier}&plan=pack5`,
+      );
+      const rows = harness.routeNativeElement?.querySelectorAll(
+        'ion-radio .per-show',
+      );
+      expect(Array.from(rows ?? [], (row) => row.textContent?.trim())).toEqual(
+        amounts.map((amount) => `${amount} per show`),
+      );
+    },
+  );
+
+  it.each([
+    ['/checkout?tier=0&plan=pack5', 'pack5', '€125'],
+    ['/checkout?tier=unknown', 'single', '€29'],
+  ] as const)('changes audience size from %s', async (url, plan, total) => {
+    const harness = await RouterTestingHarness.create(url);
+    const router = TestBed.inject(Router);
+    const select = harness.routeNativeElement?.querySelector('ion-select');
+    expect(select?.querySelectorAll('ion-select-option')).toHaveLength(6);
+    const navigated = firstValueFrom(
+      router.events.pipe(filter((event) => event instanceof NavigationEnd)),
+    );
+    select?.dispatchEvent(
+      new CustomEvent('ionChange', { detail: { value: '1' } }),
+    );
+    await navigated;
+    harness.detectChanges();
+    expect(router.url).toBe(`/checkout?tier=1&plan=${plan}`);
+    expect(
+      harness.routeNativeElement?.querySelector('.total strong')?.textContent,
+    ).toBe(total);
+  });
+
+  it.each([
+    ['0', 'pack5', 'return them for €18'],
+    ['0', 'pack10', 'return them for €15'],
+    ['1', 'pack5', 'return them for €38'],
+    ['5', 'pack10', 'return them for €265'],
+    ['0', 'weekly', 'each week'],
+    ['0', 'monthly', 'each month'],
+  ])(
+    'shows the return or renewal terms for tier %s %s',
+    async (tier, plan, expected) => {
+      const harness = await RouterTestingHarness.create(
+        `/checkout?tier=${tier}&plan=${plan}`,
+      );
+      const terms = harness.routeNativeElement?.querySelector(
+        'section[aria-labelledby="return-terms"], section[aria-labelledby="renewal-terms"]',
+      );
+      expect(terms?.textContent?.replace(/\s+/g, ' ')).toContain(expected);
+    },
+  );
+
+  it.each(['/app', '/host', '/login', '/shows', '/bcdf23'])(
+    'rejects application routes inside checkout even without a document request (%s)',
+    async (path) => {
+      const harness = await RouterTestingHarness.create('/checkout?tier=0');
+      const router = TestBed.inject(Router);
+      await expect(router.navigateByUrl(path)).rejects.toThrow('NG04002');
+      expect(router.url).toBe('/checkout?tier=0');
+      expect(
+        harness.routeNativeElement?.querySelector('.total')?.textContent,
+      ).toContain('€19');
+    },
+  );
 
   it('redirects a prefixed link to canonical checkout and keeps the selection', async () => {
     const harness = await RouterTestingHarness.create(

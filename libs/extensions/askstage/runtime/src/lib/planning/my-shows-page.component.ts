@@ -105,6 +105,13 @@ type ListState =
     <ion-content>
       <div class="page">
         <header class="head"><h1>My shows</h1></header>
+        @if ($spaceID()) {
+          <p>
+            <a routerLink="/purchases" [queryParams]="{ space: $spaceID() }"
+              >Manage show purchases</a
+            >
+          </p>
+        }
         @let spaces = $spaces();
         @let st = $state();
         @let members = $memberSpaces();

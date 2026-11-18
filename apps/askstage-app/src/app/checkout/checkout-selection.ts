@@ -1,20 +1,25 @@
 import type { ParamMap } from '@angular/router';
 
-const plans = ['single', 'pack4', 'pack10', 'weekly', 'monthly'] as const;
+const plans = ['single', 'pack5', 'pack10', 'weekly', 'monthly'] as const;
 export type CheckoutPlan = (typeof plans)[number];
 
+const showsPerPlan = {
+  single: 1,
+  pack5: 5,
+  pack10: 10,
+  weekly: 4,
+  monthly: 12,
+} satisfies Record<CheckoutPlan, number>;
+
 // Product prices in whole euros. This is a preview of commercial terms.
-const tiers = new Map([
-  ['0', { audience: 'Up to 999', single: 19, pack4: 34, pack10: 81 }],
-  ['1', { audience: '1,000–9,999', single: 29, pack4: 72, pack10: 171 }],
-  ['2', { audience: '10,000–99,999', single: 39, pack4: 110, pack10: 261 }],
-  ['3', { audience: '100,000–999,999', single: 49, pack4: 148, pack10: 351 }],
-  [
-    '4',
-    { audience: '1,000,000–9,999,999', single: 59, pack4: 186, pack10: 441 },
-  ],
-  ['5', { audience: '10,000,000+', single: 69, pack4: 224, pack10: 531 }],
-]);
+export const checkoutTiers = [
+  { id: '0', label: 'Up to 999', single: 19 },
+  { id: '1', label: '1,000–9,999', single: 29 },
+  { id: '2', label: '10,000–99,999', single: 39 },
+  { id: '3', label: '100,000–999,999', single: 49 },
+  { id: '4', label: '1,000,000–9,999,999', single: 59 },
+  { id: '5', label: '10,000,000+', single: 69 },
+] as const;
 
 export function isCheckoutPlan(value: unknown): value is CheckoutPlan {
   return plans.some((plan) => plan === value);
@@ -25,7 +30,7 @@ export function checkoutSelection(query: ParamMap) {
   const planValues = query.getAll('plan');
   const tier = tierValues[0];
   const plan = planValues.length === 0 ? 'single' : planValues[0];
-  const prices = tiers.get(tier);
+  const prices = checkoutTiers.find(({ id }) => id === tier);
   if (
     tierValues.length !== 1 ||
     planValues.length > 1 ||
@@ -35,12 +40,30 @@ export function checkoutSelection(query: ParamMap) {
     return undefined;
   }
 
-  const totals = {
+  const perShow = {
     single: prices.single,
-    pack4: prices.pack4,
-    pack10: prices.pack10,
-    weekly: (prices.single - 10) * 4,
-    monthly: (prices.single - 11) * 12,
+    pack5: prices.single - 4,
+    pack10: prices.single - 8,
+    weekly: prices.single - 10,
+    monthly: prices.single - 11,
   };
-  return { tier, plan, audience: prices.audience, total: totals[plan] };
+  const total = perShow[plan] * showsPerPlan[plan];
+  // Illustrative checkout copy. Paymentus calculates any actual refund
+  // from the original purchase and its confirmed usage.
+  const exampleUsed = plan === 'pack5' ? 3 : plan === 'pack10' ? 5 : 0;
+  const packReturnExample = exampleUsed
+    ? {
+        used: exampleUsed,
+        remaining: showsPerPlan[plan] - exampleUsed,
+        refund: Math.max(0, total - exampleUsed * prices.single),
+      }
+    : undefined;
+  return {
+    tier,
+    plan,
+    audience: prices.label,
+    total,
+    perShow,
+    packReturnExample,
+  };
 }

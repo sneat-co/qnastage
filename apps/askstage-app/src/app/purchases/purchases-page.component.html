@@ -1,0 +1,155 @@
+<ion-header
+  ><ion-toolbar color="light"
+    ><ion-title>Show purchases</ion-title></ion-toolbar
+  ></ion-header
+>
+<ion-content>
+  <main>
+    <a routerLink="/shows" [queryParams]="{ space: space() }">My shows</a>
+    <h1>Show purchases</h1>
+    @if (account() === 'failed') {
+      <p role="alert">Your teams could not be loaded.</p>
+      <button (click)="planner.retry()">Retry</button>
+    } @else if (!spaces()) {
+      <p role="status">Loading teams…</p>
+    } @else if (!spaces()?.length) {
+      <p>You need an organizer team to purchase or manage shows.</p>
+      <a routerLink="/shows">Open My shows to set up or select your team</a>
+    } @else {
+      <label
+        >Organizer team
+        <select [value]="space() ?? ''" (change)="choose($event)">
+          <option value="" disabled>Choose your team</option>
+          @for (team of spaces(); track team.id) {
+            <option [value]="team.id">{{ team.title }}</option>
+          }
+        </select>
+      </label>
+      @if (space()) {
+        @if (error()) {
+          <p role="alert">{{ error() }}</p>
+        }
+        @if (notice()) {
+          <p role="status">{{ notice() }}</p>
+        }
+        @if (purchases(); as list) {
+          @if (offer(); as selected) {
+            @if (selected.plan !== 'single') {
+              <section>
+                <h2>{{ names[selected.plan] }}</h2>
+                <p>
+                  {{ selected.audience }} subscribers or followers ·
+                  {{ selected.total | currency: 'EUR' }}
+                  @switch (selected.plan) {
+                    @case ('weekly') {
+                      every four weeks
+                    }
+                    @case ('monthly') {
+                      per year
+                    }
+                    @default {
+                      once
+                    }
+                  }
+                </p>
+                <button class="confirm" [disabled]="busy()" (click)="buy()">
+                  Continue to payment
+                </button>
+              </section>
+            }
+          }
+          @if (!list.length) {
+            <p>You have no show purchases for this team.</p>
+          }
+          @if (list.length) {
+            <p>{{ available() }} shows available across your purchases.</p>
+          }
+          @for (p of list; track p.purchaseID) {
+            <section>
+              <h2>{{ names[p.plan] }}</h2>
+              <p>{{ audience(p.tier) }} subscribers or followers</p>
+              <p>
+                {{ p.available }} available · {{ p.reserved }} reserved ·
+                {{ p.delivered }} delivered
+              </p>
+              @if (p.periodEnd) {
+                <p>
+                  Valid through
+                  {{ p.periodEnd | date: 'mediumDate' : 'UTC' }} UTC
+                </p>
+              }
+              @if (p.closed) {
+                <p>Closed</p>
+              } @else {
+                @if (p.renewing) {
+                  <p>
+                    Stopping renewal keeps shows scheduled through the end of
+                    this paid period.
+                  </p>
+                  <button [disabled]="busy()" (click)="stop(p)">
+                    Stop renewal
+                  </button>
+                }
+                @if (p.reserved > 0) {
+                  <p>Resolve open bookings before requesting a return.</p>
+                } @else if (quote(); as q) {
+                  @if (q.purchaseID === p.purchaseID) {
+                    @if (q.refundCents > 0) {
+                      <p>
+                        Return all {{ q.remaining }} remaining shows for
+                        {{ q.refundCents / 100 | currency: 'EUR' }}?
+                      </p>
+                      @if (p.plan === 'weekly' || p.plan === 'monthly') {
+                        <p>
+                          Confirming ends this paid period, cancels future show
+                          grants and stops renewal.
+                        </p>
+                      }
+                      <button
+                        [disabled]="busy()"
+                        (click)="quote.set(undefined)"
+                      >
+                        Keep shows
+                      </button>
+                      <button
+                        class="confirm"
+                        [disabled]="busy()"
+                        (click)="confirm(p)"
+                      >
+                        Confirm return
+                      </button>
+                    } @else {
+                      <p>
+                        The return value is €0. You keep your remaining shows.
+                      </p>
+                    }
+                  } @else {
+                    <button [disabled]="busy()" (click)="preview(p)">
+                      Check return amount
+                    </button>
+                  }
+                } @else {
+                  <button [disabled]="busy()" (click)="preview(p)">
+                    Check return amount
+                  </button>
+                }
+              }
+            </section>
+          }
+          <a
+            routerLink="/checkout"
+            [queryParams]="{ tier: '0', space: space() }"
+            >Choose a show plan</a
+          >
+        } @else if (!error()) {
+          <p role="status">Loading purchases…</p>
+        }
+        <p>
+          <button [disabled]="busy()" (click)="reload()">
+            Refresh purchases
+          </button>
+        </p>
+      }
+    }
+  </main>
+</ion-content>
