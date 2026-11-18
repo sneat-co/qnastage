@@ -63,6 +63,24 @@ func followUpShow(ctx context.Context, tx dal.ReadSession, show dal4askstage.Sho
 	return s, nil
 }
 
+// Resolve staff and show together so an unpublished planning code can be
+// used by the assigned host without disclosing the plan to anyone else.
+func (f *Facade) followUpControls(ctx context.Context, tx dal.ReadSession, code, userID string) (dal4askstage.ShowRef, *dbo4askstage.ShowDbo, followUpAuthority, error) {
+	s := new(dbo4askstage.ShowDbo)
+	ref, err := resolvePrivateShow(ctx, tx, code, s)
+	if err != nil {
+		return ref, nil, followUpAuthority{}, err
+	}
+	a, err := f.followUpRoles(ctx, tx, ref, userID)
+	if s.State == dbo4askstage.ShowStatePlanning && (err != nil || !a.host) {
+		err = ErrShowNotFound
+	}
+	if err == nil && s.LevelKind() != dbo4askstage.LevelVideo {
+		err = ErrInvalidState
+	}
+	return ref, s, a, err
+}
+
 func thankYouMessage(settings dbo4askstage.ShowSettings) string {
 	if settings.ThankYouMessage == "" {
 		return DefaultThankYouMessage
@@ -83,16 +101,8 @@ func (f *Facade) SetFollowUpThanks(ctx context.Context, c Caller, r FollowUpThan
 	if !validCode(r.Code) || utf8.RuneCountInString(message) > 300 || strings.IndexFunc(message, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) >= 0 {
 		return ErrBadRequest
 	}
-	show, err := f.ResolveCode(ctx, r.Code)
-	if err != nil {
-		return err
-	}
 	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		s, err := followUpShow(ctx, tx, show, r.Code)
-		if err != nil {
-			return err
-		}
-		a, err := f.followUpRoles(ctx, tx, show, c.UserID)
+		show, s, a, err := f.followUpControls(ctx, tx, r.Code, c.UserID)
 		if err != nil {
 			return err
 		}

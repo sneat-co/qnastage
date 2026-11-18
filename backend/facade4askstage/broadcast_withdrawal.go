@@ -265,28 +265,38 @@ func (f *Facade) cleanupWithdrawnTurn(ctx context.Context, show dal4askstage.Sho
 }
 
 func resolveBroadcastShow(ctx context.Context, tx dal.ReadSession, code string) (dal4askstage.ShowRef, error) {
-	info, err := slugs.Resolve(ctx, staffSlugGetter{tx}, showSlugNamespace(), code)
-	if slugs.IsSlugNotFound(err) {
-		return dal4askstage.ShowRef{}, staffGrantRefusal{ErrShowNotFound}
+	show, err := resolvePrivateShow(ctx, tx, code, new(dbo4askstage.ShowDbo))
+	if err == ErrShowNotFound {
+		return show, staffGrantRefusal{err}
 	}
 	if err != nil {
-		return dal4askstage.ShowRef{}, broadcastWithdrawalUnavailable{err}
+		return show, broadcastWithdrawalUnavailable{err}
+	}
+	return show, nil
+}
+
+func resolvePrivateShow(ctx context.Context, tx dal.ReadSession, code string, s *dbo4askstage.ShowDbo) (dal4askstage.ShowRef, error) {
+	info, err := slugs.Resolve(ctx, staffSlugGetter{tx}, showSlugNamespace(), code)
+	if slugs.IsSlugNotFound(err) {
+		return dal4askstage.ShowRef{}, ErrShowNotFound
+	}
+	if err != nil {
+		return dal4askstage.ShowRef{}, err
 	}
 	if info.Tombstoned {
-		return dal4askstage.ShowRef{}, staffGrantRefusal{ErrShowNotFound}
+		return dal4askstage.ShowRef{}, ErrShowNotFound
 	}
 	space, id, ok := cutTarget(info.TargetID)
 	if !ok || info.TargetKind != const4askstage.ShowSlugKind {
-		return dal4askstage.ShowRef{}, broadcastWithdrawalUnavailable{errMalformedTarget}
+		return dal4askstage.ShowRef{}, errMalformedTarget
 	}
 	show := dal4askstage.ShowRef{SpaceID: space, ShowID: id}
-	s := new(dbo4askstage.ShowDbo)
 	rec := record.NewRecordWithData(dal4askstage.NewShowKey(show), s)
 	if err = tx.GetMulti(ctx, []record.Record{rec}); err != nil {
-		return dal4askstage.ShowRef{}, broadcastWithdrawalUnavailable{err}
+		return dal4askstage.ShowRef{}, err
 	}
 	if !rec.Exists() || s.Code != code {
-		return dal4askstage.ShowRef{}, staffGrantRefusal{ErrShowNotFound}
+		return dal4askstage.ShowRef{}, ErrShowNotFound
 	}
 	return show, nil
 }
