@@ -8,40 +8,35 @@ import {
   type WithdrawalWallet,
 } from './purchase-api';
 
-const card = { sourceID: 'source_a', last4: '4242', maxMinor: 1800 };
-const op: CardWithdrawal = {
-  operationID: 'operation_a',
-  createdAt: '2026-11-18T12:00:00Z',
-  amountMinor: 1800,
-  status: 'processing',
-};
+import { cardFixture } from '../../../test/card-http-fixtures';
+
+const enabledWallet = cardFixture('card_withdrawals').body as Extract<
+  WithdrawalWallet,
+  { enabled: true }
+>;
+const op = cardFixture('confirm_card_withdrawal').body as CardWithdrawal;
+const quote = cardFixture('quote_card_withdrawal').body as WithdrawalQuote;
+const card = quote.options[0];
 const wallet = (
   operations: CardWithdrawal[] = [],
-  availableMinor = 1800,
-): WithdrawalWallet => ({
-  enabled: true,
-  currency: 'EUR',
-  availableMinor,
-  operations,
-});
-const quote: WithdrawalQuote = {
-  currency: 'EUR',
-  availableMinor: 1800,
-  amountMinor: 1800,
-  options: [card],
-  selected: card,
-};
+  availableMinor = enabledWallet.availableMinor,
+): WithdrawalWallet => ({ ...enabledWallet, operations, availableMinor });
+
+function withdrawalError({ status, body }: { status: number; body: unknown }) {
+  return new HttpErrorResponse({ status, error: body });
+}
 
 function fixtureApi() {
   return {
     withdrawals: vi.fn<PurchaseApi['withdrawals']>(async () => wallet()),
     quoteWithdrawal: vi.fn<PurchaseApi['quoteWithdrawal']>(async () => quote),
     confirmWithdrawal: vi.fn<PurchaseApi['confirmWithdrawal']>(async () => op),
-    withdrawalStatus: vi.fn<PurchaseApi['withdrawalStatus']>(async () => op),
-    cancelWithdrawal: vi.fn<PurchaseApi['cancelWithdrawal']>(async () => ({
-      ...op,
-      status: 'canceled',
-    })),
+    withdrawalStatus: vi.fn<PurchaseApi['withdrawalStatus']>(
+      async () => cardFixture('card_withdrawal_status').body as CardWithdrawal,
+    ),
+    cancelWithdrawal: vi.fn<PurchaseApi['cancelWithdrawal']>(
+      async () => cardFixture('cancel_card_withdrawal').body as CardWithdrawal,
+    ),
   };
 }
 
@@ -92,13 +87,25 @@ describe('signed-in TEST card withdrawal', () => {
 
   it('hides the panel on a disabled or unavailable backend', async () => {
     api.withdrawals
-      .mockResolvedValueOnce({ enabled: false })
-      .mockRejectedValueOnce(new Error());
+      .mockResolvedValueOnce(
+        cardFixture('card_withdrawals_disabled').body as WithdrawalWallet,
+      )
+      .mockRejectedValueOnce(
+        withdrawalError(cardFixture('card_withdrawal_unavailable')),
+      );
     await open();
     expect(dom().querySelector('section')).toBeNull();
     page.destroy();
     await open();
     expect(dom().querySelector('section')).toBeNull();
+  });
+
+  it('renders the enabled wallet and dated operation returned by the authenticated route', async () => {
+    api.withdrawals.mockResolvedValueOnce(enabledWallet);
+    await open();
+    expect(dom().textContent).toContain('€18.00');
+    expect(dom().textContent).toContain('Processing');
+    expect(dom().querySelector('time')?.dateTime).toBe(op.createdAt);
   });
 
   it('requires an exact amount and verified masked original before confirming', async () => {
@@ -158,7 +165,7 @@ describe('signed-in TEST card withdrawal', () => {
     await settle();
     const id = api.confirmWithdrawal.mock.calls[0][0];
     api.withdrawalStatus.mockRejectedValueOnce(
-      new HttpErrorResponse({ status: 404 }),
+      withdrawalError(cardFixture('card_withdrawal_not_found')),
     );
     click('Check original request');
     await settle();
@@ -242,7 +249,7 @@ describe('signed-in TEST card withdrawal', () => {
     const id = api.confirmWithdrawal.mock.calls[0][0];
     page.destroy();
     api.withdrawalStatus.mockRejectedValueOnce(
-      new HttpErrorResponse({ status: 404 }),
+      withdrawalError(cardFixture('card_withdrawal_not_found')),
     );
     await open();
     const other = { ...card, sourceID: 'second_source', last4: '4444' };
@@ -259,7 +266,16 @@ describe('signed-in TEST card withdrawal', () => {
     api.quoteWithdrawal.mockResolvedValueOnce({ ...quote, amountMinor: 1000 });
     amount('10');
     click('Review withdrawal');
-    await settle();
+    // The saved request is bound with WebCrypto, outside Angular's tracked
+    // work. Wait for this quote's completed render before checking recovery.
+    await vi.waitFor(() => {
+      page.detectChanges();
+      expect(dom().textContent).toContain('Withdraw €10.00');
+      const recover = Array.from(dom().querySelectorAll('button')).find(
+        (button) => button.textContent.trim() === 'Check original request',
+      );
+      expect(recover?.disabled).toBe(false);
+    });
     expect(dom().textContent).not.toContain('Confirm withdrawal');
     // The original request arrives after the negative lookup.
     api.withdrawals.mockResolvedValueOnce(wallet([op], 0));

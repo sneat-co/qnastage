@@ -1,0 +1,25 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "currency": "EUR",
+    "amountMinor": 1800,
+    "availableMinor": 1800,
+    "options": [
+      {
+        "sourceID": "source_a",
+        "last4": "4242",
+        "maxMinor": 1800
+      }
+    ],
+    "selected": {
+      "sourceID": "source_a",
+      "last4": "4242",
+      "maxMinor": 1800
+    }
+  }
+}

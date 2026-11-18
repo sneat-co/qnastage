@@ -1,0 +1,11 @@
+{
+  "status": 400,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "code": "invalid_request"
+  }
+}
