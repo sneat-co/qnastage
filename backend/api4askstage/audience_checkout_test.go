@@ -20,12 +20,12 @@ type testAudienceOrders struct {
 func newTestAudienceCheckout(t *testing.T, commerce s.Commerce) *s.AudienceCheckout {
 	t.Helper()
 	backend := &testAudienceOrders{map[string]s.AudienceOrder{}, commerce}
-	x, err := s.NewAudienceCheckout(backend, backend, backend, time.Now)
+	x, err := s.NewAudienceCheckout(backend, backend, backend, time.Now, 10*time.Minute)
 	require.NoError(t, err)
 	return x
 }
 func (a *testAudienceOrders) ResolvePurchaseAudience(context.Context, s.Scope, s.ChannelLocator) (s.VerifiedAudience, error) {
-	return s.VerifiedAudience{Platform: "youtube", ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa", Handle: "@test", Subscribers: 900, MeasuredAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Source: "read"}, nil
+	return s.VerifiedAudience{Platform: "youtube", ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa", Handle: "@test", Subscribers: 900, MeasuredAt: time.Now().UTC(), Source: "read"}, nil
 }
 func (a *testAudienceOrders) OriginalAudienceOrder(_ context.Context, scope s.Scope, key string) (s.AudienceOrder, bool, error) {
 	o, found := a.orders[scope.SpaceID+"/"+scope.PayerUserID+"/"+key]
@@ -64,4 +64,37 @@ func TestCheckoutRequiresServerAudienceEvidence(t *testing.T) {
 	for _, evidence := range []error{s.ErrAudienceUnverified, s.ErrPurchaseQuoteChanged} {
 		require.ErrorIs(t, purchaseError(evidence), evidence)
 	}
+}
+
+type refusingAudienceQuote struct {
+	s.VerifiedCheckout
+	calls int
+	err   error
+}
+
+func (r *refusingAudienceQuote) Quote(context.Context, s.Scope, s.ChannelLocator, string) (s.AudienceQuote, error) {
+	r.calls++
+	return s.AudienceQuote{}, r.err
+}
+func TestAudienceVerificationEndpointGatesQuotaAndReportsManualOption(t *testing.T) {
+	e, o := purchaseEnv(t)
+	o.ShowPurchases = contractPurchases{}
+	reader := &refusingAudienceQuote{err: s.ErrAudienceUnavailable}
+	o.PurchaseAudienceCheckout = reader
+	body := fmt.Sprintf(`{"spaceID":%q,"channel":{"platform":"youtube","handle":"@test"},"plan":"pack5"}`, spaceID)
+	db := func(context.Context) (dal.DB, error) { return e.db, nil }
+	blocked := o
+	blocked.UnpaidVideoSpaces = append(blocked.UnpaidVideoSpaces, spaceID)
+	e.api = New(db, blocked)
+	require.Equal(t, 409, e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, body).Code)
+	require.Zero(t, reader.calls)
+	e.api = New(db, o)
+	r := e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, body)
+	require.Equal(t, 503, r.Code)
+	require.Contains(t, r.Body.String(), "purchase_audience_unavailable")
+	require.Contains(t, r.Body.String(), "manual")
+	reader.err = s.ErrAudienceUnverified
+	r = e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, body)
+	require.Equal(t, 409, r.Code)
+	require.Contains(t, r.Body.String(), "purchase_audience_unverified")
 }

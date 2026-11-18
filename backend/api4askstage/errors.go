@@ -81,6 +81,7 @@ var errorTable = []struct {
 	{[]error{showpurchase.ErrCheckoutExpiredUnpaid}, apiError{http.StatusConflict, "checkout_expired_unpaid", "The unpaid checkout expired. Start a new checkout.", 0, ""}},
 	{[]error{showpurchase.ErrConflict}, apiError{http.StatusConflict, "purchase_conflict", "The purchase changed or cannot be used for this action.", 0, ""}},
 	{[]error{facade4askstage.ErrStale}, apiError{http.StatusConflict, "stale", "The show changed; check and try again.", 0, ""}},
+	{[]error{showpurchase.ErrAudienceUnavailable}, apiError{http.StatusServiceUnavailable, "purchase_audience_unavailable", "Channel verification is unavailable. Retry or request a manual check.", 0, ""}},
 	{[]error{showpurchase.ErrAudienceUnverified}, apiError{http.StatusConflict, "purchase_audience_unverified", "The channel audience needs verification.", 0, ""}},
 	{[]error{showpurchase.ErrPurchaseQuoteChanged}, apiError{http.StatusConflict, "purchase_quote_changed", "The verified channel or price has changed. Review the new quote.", 0, ""}},
 	{[]error{facade4askstage.ErrInvalidState}, apiError{http.StatusConflict, "invalid_state", "Not possible in the question's or the show's current state.", 0, ""}},

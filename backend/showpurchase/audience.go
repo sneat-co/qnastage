@@ -14,6 +14,7 @@ import (
 )
 
 var ErrAudienceUnverified = errors.New("purchase audience requires verification")
+var ErrAudienceUnavailable = errors.New("purchase audience service unavailable")
 var ErrPurchaseQuoteChanged = errors.New("purchase audience or price changed")
 
 type ChannelLocator struct {
@@ -78,17 +79,18 @@ type HostedCheckout interface {
 }
 
 type AudienceCheckout struct {
-	resolver PurchaseAudienceResolver
-	orders   AudienceOrderAuthority
-	payments HostedCheckout
-	now      func() time.Time
+	resolver       PurchaseAudienceResolver
+	orders         AudienceOrderAuthority
+	payments       HostedCheckout
+	now            func() time.Time
+	maxEvidenceAge time.Duration
 }
 
-func NewAudienceCheckout(r PurchaseAudienceResolver, o AudienceOrderAuthority, p HostedCheckout, now func() time.Time) (*AudienceCheckout, error) {
-	if r == nil || o == nil || p == nil || now == nil {
+func NewAudienceCheckout(r PurchaseAudienceResolver, o AudienceOrderAuthority, p HostedCheckout, now func() time.Time, maxEvidenceAge time.Duration) (*AudienceCheckout, error) {
+	if r == nil || o == nil || p == nil || now == nil || maxEvidenceAge <= 0 {
 		return nil, ErrInvalid
 	}
-	return &AudienceCheckout{r, o, p, now}, nil
+	return &AudienceCheckout{r, o, p, now, maxEvidenceAge}, nil
 }
 
 func audienceRevision(scope Scope, locator ChannelLocator, evidence VerifiedAudience, offer Offer) string {
@@ -129,7 +131,11 @@ func (c *AudienceCheckout) verified(ctx context.Context, scope Scope, locator Ch
 	if err != nil {
 		return AudienceOrder{}, err
 	}
-	if err := a.validate(locator, c.now()); err != nil {
+	at := c.now()
+	if !at.Before(a.MeasuredAt.Add(c.maxEvidenceAge)) {
+		return AudienceOrder{}, ErrAudienceUnverified
+	}
+	if err := a.validate(locator, at); err != nil {
 		return AudienceOrder{}, err
 	}
 	_, tier := const4askstage.AudienceBand(a.Subscribers)

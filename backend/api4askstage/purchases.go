@@ -54,6 +54,8 @@ func purchaseError(err error) error {
 		return nil
 	case errors.Is(err, showpurchase.ErrCheckoutExpiredUnpaid):
 		return showpurchase.ErrCheckoutExpiredUnpaid
+	case errors.Is(err, showpurchase.ErrAudienceUnavailable):
+		return showpurchase.ErrAudienceUnavailable
 	case errors.Is(err, showpurchase.ErrAudienceUnverified):
 		return showpurchase.ErrAudienceUnverified
 	case errors.Is(err, showpurchase.ErrPurchaseQuoteChanged):
@@ -77,6 +79,9 @@ func (a *API) quotePurchaseCheckout(w http.ResponseWriter, r *http.Request, f *f
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b purchaseAudienceBody) (int, any, error) {
 		scope, err := f.PurchaseScope(r.Context(), c, b.SpaceID)
 		if err != nil {
+			return 0, nil, err
+		}
+		if err := f.CheckPurchaseCheckout(b.SpaceID); err != nil {
 			return 0, nil, err
 		}
 		if !b.Channel.Valid() {
