@@ -34,7 +34,7 @@ describe('organizer purchase management', () => {
   let api: ReturnType<typeof createApi>;
   function createApi() {
     return {
-      subscriptions: vi.fn(async (_space: string) => ({
+      subscriptions: vi.fn<PurchaseApi['subscriptions']>(async () => ({
         subscriptions: [record],
       })),
       list: vi.fn(async () => ({ purchases: [record] })),
