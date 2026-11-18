@@ -51,6 +51,7 @@ export type BillingSubscription = Pick<
     | 'review_due'
     | 'review_unavailable'
     | 'payment_unconfirmed'
+    | 'stopped'
     | RenewalQuote['decision'];
 };
 
