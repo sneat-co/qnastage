@@ -214,10 +214,10 @@ describe('organizer purchase management', () => {
       ...bought,
       plan: 'pack5',
       delivered: 5,
-      refundEstimateCents: 0,
       renewing: false,
       scheduledGrants: [],
     };
+    delete record.refundEstimateCents;
     api.quote.mockResolvedValueOnce({
       refundCents: 0,
       remaining: 0,
@@ -225,7 +225,7 @@ describe('organizer purchase management', () => {
     });
     const h = await RouterTestingHarness.create('/purchases?space=a');
     await settle(h);
-    click(h, 'See refund calculation');
+    click(h, 'Check refund amount');
     await settle(h);
     expect(h.routeNativeElement?.textContent).toContain(
       'The return value is €0. This purchase has no shows left to return.',
