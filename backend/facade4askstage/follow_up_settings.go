@@ -44,7 +44,7 @@ func (f *Facade) followUpRoles(ctx context.Context, tx dal.ReadSession, show dal
 		return a, err
 	}
 	if outside.Outsider && outside.ContactID != "" {
-		a = followUpAuthority{outside.ContactID, slices.Contains(outside.Roles, ParticipantRoleHost), slices.Contains(outside.Roles, ParticipantRoleModerator), slices.Contains(outside.Roles, ParticipantRoleFollowUpper)}
+		a = followUpAuthority{contactID: outside.ContactID, host: slices.Contains(outside.Roles, ParticipantRoleHost), moderator: slices.Contains(outside.Roles, ParticipantRoleModerator)}
 	}
 	return a, nil
 }
