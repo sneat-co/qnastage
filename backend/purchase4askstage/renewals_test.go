@@ -223,3 +223,46 @@ func TestLegacyRecurringPaymentMustBeProvenInsideOriginalTransaction(t *testing.
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 }
+
+func TestPerOrderReadKeepsIndependentPacksAndRecurringOrdersInOneSpace(t *testing.T) {
+	ctx := t.Context()
+	at := time.Now().UTC()
+	scope := s.Scope{SpaceID: "spacealpha", PayerUserID: "payer"}
+	funding := &renewalFunding{orders: map[string]s.Order{}}
+	store, err := NewStore(sneatcoretesting.NewInMemoryTestDB(), funding, func() time.Time { return at })
+	require.NoError(t, err)
+	svc, err := s.NewService(store, inertPayments{}, func() time.Time { return at })
+	require.NoError(t, err)
+	for _, plan := range []string{"weekly", "pack5", "monthly"} {
+		offer, err := s.SelectOffer(plan, "0")
+		require.NoError(t, err)
+		o := s.Order{ID: "order_" + plan, Scope: scope, Offer: offer}
+		funding.orders[o.ID] = o
+		inv := s.Invoice{ID: "in_" + plan, PaymentID: "pi_" + plan, OrderID: o.ID, AmountCents: offer.PaidCents, Currency: "EUR", PaidAt: at}
+		if offer.Recurring() {
+			inv.Start = at
+			inv.End = at.AddDate(0, 0, 28)
+			channel := "UCaaaaaaaaaaaaaaaaaaaaaa"
+			if plan == "monthly" {
+				inv.End = at.AddDate(1, 0, 0)
+				channel = "UCbbbbbbbbbbbbbbbbbbbbbb"
+			}
+			ref := s.ProviderRenewalReference{Channel: s.RenewalReference{Platform: "youtube", ChannelID: channel}}
+			require.NoError(t, svc.SettleReviewed(ctx, inv, ref))
+			require.NoError(t, svc.SettleReviewed(ctx, inv, ref))
+		} else {
+			require.NoError(t, svc.Settle(ctx, inv))
+			require.NoError(t, svc.Settle(ctx, inv))
+		}
+	}
+	book, err := store.Read(ctx, scope)
+	require.NoError(t, err)
+	require.Len(t, book, 3)
+	for _, v := range book {
+		require.Equal(t, "order_"+v.Offer.Plan, v.OrderID)
+		require.Equal(t, v.Offer.Recurring(), v.RenewalReference != nil)
+	}
+	rows, err := svc.BillingSubscriptions(ctx, scope)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+}
