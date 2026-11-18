@@ -244,6 +244,17 @@ describe('follow-up permissions, retries and private media', () => {
       expect(api.leave).not.toHaveBeenCalled();
     },
   );
+  it('keeps the confirmed invitation available after this device leaves the page', async () => {
+    const state = { ...board, invitation: { roomID: 'one', name: 'Sponsors' } };
+    const { ui, api, fixture } = await setup(state);
+    ui.open('one', 'Sponsors');
+    const room = ui['session']();
+    if (!room) throw Error('room missing');
+    await room.enter(new AbortController().signal);
+    fixture.destroy();
+    expect(api.leave).not.toHaveBeenCalled();
+    await expect(room.enter(new AbortController().signal)).rejects.toThrow();
+  });
   it('pins staff entry to the old version and leaves only the confirmed visit', async () => {
     const { ui, api } = await setup({ ...board, canFollowUp: true });
     ui.open('one', 'Sponsors');

@@ -107,18 +107,8 @@ export class FollowUpBoardComponent implements OnInit {
       if (room?.attempt && !this.admittedVisit) this.unsettledClaims.add(room);
       if (this.unsettledClaims.size && this.sameActor()())
         void this.releaseClaimsAfterNavigation([...this.unsettledClaims]);
-      if (this.admittedVisit && this.sameActor()()) {
-        // Page navigation destroys Daily locally. Release the server membership
-        // only while this is still the identity that requested the pass.
-        void this.api
-          .leave(
-            this.code(),
-            this.admittedVisit.id,
-            this.admittedVisit.version,
-            AbortSignal.timeout(10000),
-          )
-          .catch(() => undefined);
-      }
+      // The widget disconnects this device on navigation. Keep the confirmed
+      // invitation for refresh and other tabs until the participant chooses Leave.
       this.reading?.abort();
       clearTimeout(this.timer);
       this.doc.removeEventListener('visibilitychange', visibility);
