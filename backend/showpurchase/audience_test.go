@@ -312,7 +312,9 @@ func TestQuoteTokenRejectsForgeryAndUnknownKey(t *testing.T) {
 	q, err := c.Quote(t.Context(), scope, loc, "pack5", "nonce")
 	require.NoError(t, err)
 	parts := strings.Split(q.Revision, ".")
-	for _, tok := range []string{"other." + parts[1] + "." + parts[2], parts[0] + "." + parts[1] + ".bad", parts[0] + "." + parts[1] + "x." + parts[2]} {
+	_, err = c.Confirm(t.Context(), scope, loc, "pack5", "other."+parts[1]+"."+parts[2], "nonce")
+	require.ErrorIs(t, err, ErrQuoteKeyUnavailable)
+	for _, tok := range []string{parts[0] + "." + parts[1] + ".bad", parts[0] + "." + parts[1] + "x." + parts[2]} {
 		_, err = c.Confirm(t.Context(), scope, loc, "pack5", tok, "nonce")
 		require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 	}
