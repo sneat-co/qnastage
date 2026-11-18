@@ -140,7 +140,11 @@ func followUpJourney(t *testing.T) []recorded {
 	require.Equal(t, 200, w.Code, w.Body.String())
 	w = post(PathFollowUpEnter, uidModerator, staffEnter)
 	require.Equal(t, 200, w.Code, w.Body.String())
-	require.Equal(t, 1, status(uidModerator).PlacementVersion)
+	claimed := status(uidModerator)
+	require.Equal(t, 1, claimed.PlacementVersion)
+	require.Equal(t, staffEnter.DeviceID, claimed.Invitation.EntryRequestID)
+	require.Empty(t, status(uidViewerA).Invitation.EntryRequestID)
+	require.NotContains(t, e.must(http.MethodGet, PathFollowUpStatus+"?code="+e.code, uidHost, "").Body.String(), staffEnter.DeviceID)
 	staffLeave := f.FollowUpLeaveRequest{Code: e.code, RoomID: dest.RoomID, PlacementVersion: &first}
 	require.Equal(t, 200, post(PathFollowUpLeave, uidModerator, staffLeave).Code)
 	require.Equal(t, 409, post(PathFollowUpEnter, uidModerator, staffEnter).Code)

@@ -24,8 +24,9 @@ type FollowUpRoomSummary struct {
 	InvitedCount int    `json:"invitedCount"`
 }
 type FollowUpInvitation struct {
-	RoomID string `json:"roomID"`
-	Name   string `json:"name"`
+	EntryRequestID string `json:"entryRequestID,omitempty"`
+	RoomID         string `json:"roomID"`
+	Name           string `json:"name"`
 }
 type FollowUpStatus struct {
 	PlacementVersion int                   `json:"placementVersion"`
@@ -86,7 +87,10 @@ func (f *Facade) FollowUpStatusByCode(ctx context.Context, c Caller, code string
 			if !member.PrivateBlockedSince.IsZero() || !room.Open || !f.clock().Before(followUpDeadline(room)) || member.Staff && !a.followUpper {
 				status.LeavingRoomID = p.FollowUpRoomID
 			} else {
-				status.Invitation = &FollowUpInvitation{p.FollowUpRoomID, room.Name}
+				status.Invitation = &FollowUpInvitation{RoomID: p.FollowUpRoomID, Name: room.Name}
+				if member.Staff {
+					status.Invitation.EntryRequestID = member.EntryRequest
+				}
 			}
 		}
 		if s.State == dbo4askstage.ShowStateEnded || s.State == dbo4askstage.ShowStateCancelled {
