@@ -1,8 +1,46 @@
-import { HttpParams } from '@angular/common/http';
+import { HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom, fromEvent, takeUntil, type Observable } from 'rxjs';
 import type { RoomAdmissionResponse } from '../room/room-admission-source';
+
+export function isTemporaryFollowUpFailure(error: unknown): boolean {
+  return (
+    error instanceof HttpErrorResponse &&
+    (error.status === 0 ||
+      error.status === 408 ||
+      error.status === 429 ||
+      error.status >= 500)
+  );
+}
+
+// Clear both the deadline and the parent listener as soon as the request settles.
+export async function withFollowUpDeadline<T>(
+  timeoutMs: number,
+  parent: AbortSignal | undefined,
+  request: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  if (parent?.aborted) throw new DOMException('Request aborted', 'AbortError');
+  let abort: () => void;
+  const interrupted = new Promise<never>((_, reject) => {
+    abort = () => {
+      reject(new DOMException('Request aborted', 'AbortError'));
+      controller.abort();
+    };
+  });
+  const cancel = () => abort();
+  parent?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, timeoutMs);
+  try {
+    // Keep navigation cleanup bounded even when a transport ignores cancellation.
+    const attempt = async () => request(controller.signal);
+    return await Promise.race([interrupted, attempt()]);
+  } finally {
+    clearTimeout(timer);
+    parent?.removeEventListener('abort', cancel);
+  }
+}
 
 export const defaultThanks = 'Thank you for joining the show!';
 export interface RoomRef {
@@ -10,6 +48,9 @@ export interface RoomRef {
   readonly name: string;
 }
 export interface FollowUpStatus {
+  readonly canGrantFollowUpper?: boolean;
+  readonly callerTurnEnded?: boolean;
+  readonly liveFollowUp?: boolean;
   readonly canTransfer: boolean;
   readonly canFollowUp: boolean;
   readonly canEditThanks: boolean;
@@ -52,7 +93,12 @@ export class FollowUpSource {
       ![v.canTransfer, v.canFollowUp, v.canEditThanks].every(
         (x) => typeof x === 'boolean',
       ) ||
-      (v.ownOnAir !== undefined && typeof v.ownOnAir !== 'boolean') ||
+      [
+        v.canGrantFollowUpper,
+        v.callerTurnEnded,
+        v.liveFollowUp,
+        v.ownOnAir,
+      ].some((x) => x !== undefined && typeof x !== 'boolean') ||
       (v.leavingRoomID !== undefined &&
         (typeof v.leavingRoomID !== 'string' || !v.leavingRoomID)) ||
       !Number.isSafeInteger(v.placementVersion) ||

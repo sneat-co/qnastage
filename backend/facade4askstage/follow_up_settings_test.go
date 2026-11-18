@@ -15,6 +15,7 @@ import (
 
 func TestPlanningFollowUpControlsArePrivateAndPersistThanks(t *testing.T) {
 	db, f, _, code := hostBroadcastEnv(t)
+	f.followUpMedia = unusedTransferMedia{}
 	ctx := t.Context()
 	putShow(t, db, testShow, &dbo4askstage.ShowDbo{Code: code, State: dbo4askstage.ShowStatePlanning, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}})
 	f.roomMemberAccess = memberReadFunc(func(_ context.Context, _ dal.ReadSession, _ dal4askstage.ShowRef, uid string) (RoomMemberAccess, error) {
@@ -38,8 +39,10 @@ func TestPlanningFollowUpControlsArePrivateAndPersistThanks(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, message, status.ThankYouMessage)
 	status, err = f.FollowUpStatusByCode(ctx, viewer1, code)
-	require.ErrorIs(t, err, ErrShowNotFound)
-	require.Nil(t, status)
+	require.NoError(t, err)
+	require.True(t, status.CanGrantFollowUpper)
+	require.False(t, status.CanEditThanks)
+	require.Empty(t, status.ThankYouMessage)
 	require.ErrorIs(t, f.SetFollowUpThanks(ctx, viewer1, req), ErrShowNotFound)
 	require.NoError(t, f.SetFollowUpThanks(ctx, organiser, FollowUpThanksRequest{Code: code}))
 	status, err = f.FollowUpStatusByCode(ctx, organiser, code)
@@ -49,6 +52,7 @@ func TestPlanningFollowUpControlsArePrivateAndPersistThanks(t *testing.T) {
 
 func TestFollowUpThanksValidationAndPermissions(t *testing.T) {
 	db, f, _, code := hostBroadcastEnv(t)
+	f.followUpMedia = unusedTransferMedia{}
 	ctx := t.Context()
 	req := FollowUpThanksRequest{Code: code, Message: "Thanks"}
 	require.ErrorIs(t, f.SetFollowUpThanks(ctx, Caller{}, req), ErrUnauthenticated)
@@ -139,4 +143,109 @@ func TestFollowUpShowRechecksResolvedReference(t *testing.T) {
 			}))
 		})
 	}
+}
+
+func TestFollowUpGrantCapabilityUsesCurrentCalendarAndMedia(t *testing.T) {
+	db, f, _, code := hostBroadcastEnv(t)
+	port := f.staffGrants.(*staffFixture)
+	ctx := t.Context()
+	req := StaffGrantRequest{Code: code, ContactID: "recipient", Role: ParticipantRoleFollowUpper}
+	status, err := f.FollowUpStatusByCode(ctx, organiser, code)
+	require.NoError(t, err)
+	require.False(t, status.CanGrantFollowUpper)
+	require.False(t, status.CanEditThanks)
+	require.ErrorIs(t, f.SetFollowUpThanks(ctx, organiser, FollowUpThanksRequest{Code: code}), ErrRoomUnavailable)
+	_, err = f.GrantStaffRoleByCode(ctx, organiser, req)
+	require.ErrorIs(t, err, ErrRoomUnavailable)
+	require.Zero(t, port.applied)
+	f.followUpMedia = unusedTransferMedia{}
+	for _, actor := range []RoomMemberAccess{
+		{Member: true, ContactID: "own", Owner: true}, {Member: true, ContactID: "adm", Admin: true},
+		{Member: true, ContactID: "hst", Roles: []string{ParticipantRoleHost}},
+		{Member: true, ContactID: "mod", Contributor: true, Roles: []string{ParticipantRoleModerator}},
+		{Member: true, ContactID: "team", Roles: []string{ParticipantRoleFollowUpper}},
+		{Member: true, ContactID: "guest"},
+	} {
+		f.roomMemberAccess = memberReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error) {
+			return actor, nil
+		})
+		status, err = f.FollowUpStatusByCode(ctx, organiser, code)
+		require.NoError(t, err)
+		require.Equal(t, actor.Owner || actor.Admin || actor.ContactID == "hst", status.CanGrantFollowUpper, actor)
+	}
+	f.roomMemberAccess = memberReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error) {
+		return RoomMemberAccess{}, nil
+	})
+	f.roomStaffAccess = staffReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomStaffAccess, error) {
+		return RoomStaffAccess{Outsider: true, ContactID: "outside", Roles: []string{ParticipantRoleHost}}, nil
+	})
+	status, err = f.FollowUpStatusByCode(ctx, organiser, code)
+	require.NoError(t, err)
+	require.True(t, status.CanEditThanks)
+	require.False(t, status.CanGrantFollowUpper)
+
+	f.roomMemberAccess = memberReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error) {
+		return RoomMemberAccess{Member: true, ContactID: "own", Owner: true}, nil
+	})
+	_, err = f.GrantStaffRoleByCode(ctx, organiser, req)
+	require.NoError(t, err)
+	require.Equal(t, 1, port.applied)
+	port.canceled = true
+	status, err = f.FollowUpStatusByCode(ctx, organiser, code)
+	require.NoError(t, err)
+	require.False(t, status.CanGrantFollowUpper)
+	port.canceled = false
+	port.readErr = errFault
+	status, err = f.FollowUpStatusByCode(ctx, organiser, code)
+	require.NoError(t, err)
+	require.False(t, status.CanGrantFollowUpper)
+	s := &dbo4askstage.ShowDbo{Code: code, State: dbo4askstage.ShowStatePlanning, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}}
+	putShow(t, db, testShow, s)
+	_, err = f.FollowUpStatusByCode(ctx, organiser, code)
+	require.ErrorIs(t, err, ErrShowNotFound)
+	port.readErr = nil
+	port.exists = false
+	_, err = f.FollowUpStatusByCode(ctx, organiser, code)
+	require.ErrorIs(t, err, ErrShowNotFound)
+	s.State = dbo4askstage.ShowStateScheduled
+	s.Level = nil
+	putShow(t, db, testShow, s)
+	_, err = f.GrantStaffRoleByCode(ctx, organiser, req)
+	require.ErrorIs(t, err, ErrRoomUnavailable)
+	require.Equal(t, 1, port.applied)
+}
+
+func TestFollowUpClosingReflectsPersonalAcceptedTurnAndDeparture(t *testing.T) {
+	e, _, stage, req := callerPromptEnv(t)
+	f := e.f
+	f.followUpMedia = unusedTransferMedia{}
+	f.roomMemberAccess = memberReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error) {
+		return RoomMemberAccess{}, nil
+	})
+	f.roomStaffAccess = staffReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomStaffAccess, error) {
+		return RoomStaffAccess{}, nil
+	})
+	check := func(c Caller, on, ended bool) {
+		t.Helper()
+		status, err := f.FollowUpStatusByCode(t.Context(), c, req.Code)
+		require.NoError(t, err)
+		require.NotNil(t, status.OwnOnAir)
+		require.Equal(t, on, *status.OwnOnAir)
+		require.Equal(t, ended, status.CallerTurnEnded)
+	}
+	_, err := f.PromptCallInByCode(t.Context(), hostUser, req)
+	require.NoError(t, err)
+	check(viewer1, false, false)
+	req.Rev = stage.st.Rev
+	_, err = f.AcceptCallInByCode(t.Context(), viewer1, req)
+	require.NoError(t, err)
+	check(viewer1, true, false)
+	check(viewer2, false, false)
+	e.clock.tick()
+	req.Rev = stage.st.Rev
+	_, err = f.LeaveCallInByCode(t.Context(), viewer1, req)
+	require.NoError(t, err)
+	check(viewer1, false, true)
+	f.followUpMedia = nil
+	check(viewer1, false, false)
 }

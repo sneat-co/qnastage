@@ -29,17 +29,20 @@ type FollowUpInvitation struct {
 	Name           string `json:"name"`
 }
 type FollowUpStatus struct {
-	PlacementVersion int                   `json:"placementVersion"`
-	LeavingRoomID    string                `json:"leavingRoomID,omitempty"`
-	CanTransfer      bool                  `json:"canTransfer"`
-	CanEditThanks    bool                  `json:"canEditThanks"`
-	CanFollowUp      bool                  `json:"canFollowUp"`
-	StageVersion     int                   `json:"stageVersion"`
-	OnAir            []FollowUpParticipant `json:"onAir"`
-	OwnOnAir         *bool                 `json:"ownOnAir,omitempty"`
-	Rooms            []FollowUpRoomSummary `json:"rooms"`
-	Invitation       *FollowUpInvitation   `json:"invitation,omitempty"`
-	ThankYouMessage  string                `json:"thankYouMessage"`
+	CanGrantFollowUpper bool                  `json:"canGrantFollowUpper,omitempty"`
+	CallerTurnEnded     bool                  `json:"callerTurnEnded,omitempty"`
+	LiveFollowUp        bool                  `json:"liveFollowUp,omitempty"`
+	PlacementVersion    int                   `json:"placementVersion"`
+	LeavingRoomID       string                `json:"leavingRoomID,omitempty"`
+	CanTransfer         bool                  `json:"canTransfer"`
+	CanEditThanks       bool                  `json:"canEditThanks"`
+	CanFollowUp         bool                  `json:"canFollowUp"`
+	StageVersion        int                   `json:"stageVersion"`
+	OnAir               []FollowUpParticipant `json:"onAir"`
+	OwnOnAir            *bool                 `json:"ownOnAir,omitempty"`
+	Rooms               []FollowUpRoomSummary `json:"rooms"`
+	Invitation          *FollowUpInvitation   `json:"invitation,omitempty"`
+	ThankYouMessage     string                `json:"thankYouMessage"`
 }
 
 func (f *Facade) FollowUpStatusByCode(ctx context.Context, c Caller, code string) (*FollowUpStatus, error) {
@@ -51,12 +54,18 @@ func (f *Facade) FollowUpStatusByCode(ctx context.Context, c Caller, code string
 	}
 	var status FollowUpStatus
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-		show, s, a, err := f.followUpControls(ctx, tx, code, c.UserID)
+		show, s, a, err := f.followUpControls(ctx, tx, code, c.UserID, true)
 		if err != nil {
 			return err
 		}
 		status = FollowUpStatus{OnAir: []FollowUpParticipant{}, Rooms: []FollowUpRoomSummary{}, ThankYouMessage: thankYouMessage(s.Settings)}
-		status.CanEditThanks = a.host && (s.State == dbo4askstage.ShowStateLive || s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStatePlanning)
+		status.CanGrantFollowUpper = a.grantCandidate
+		status.LiveFollowUp = s.State == dbo4askstage.ShowStateLive && f.followUpMedia != nil
+		if s.State == dbo4askstage.ShowStatePlanning && !a.host {
+			status.ThankYouMessage = ""
+			return nil
+		}
+		status.CanEditThanks = f.followUpMedia != nil && a.host && (s.State == dbo4askstage.ShowStateLive || s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStatePlanning)
 		status.CanTransfer = (a.host || a.moderator) && s.State == dbo4askstage.ShowStateLive && f.followUpMedia != nil && f.callInTurns != nil
 		status.CanFollowUp = a.followUpper && f.followUpMedia != nil
 		p, _, _, err := getPerson(ctx, tx, show, c.UserID, time.Time{})
@@ -76,7 +85,7 @@ func (f *Facade) FollowUpStatusByCode(ctx context.Context, c Caller, code string
 			if !ok || !invited {
 				return ErrInvalidState
 			}
-			if !member.PrivateBlockedSince.IsZero() || !room.Open || !f.clock().Before(followUpDeadline(room)) || member.Staff && !a.followUpper {
+			if f.followUpMedia == nil || !member.PrivateBlockedSince.IsZero() || !room.Open || !f.clock().Before(followUpDeadline(room)) || member.Staff && !a.followUpper {
 				status.LeavingRoomID = p.FollowUpRoomID
 			} else {
 				status.Invitation = &FollowUpInvitation{RoomID: p.FollowUpRoomID, Name: room.Name}
@@ -114,6 +123,8 @@ func (f *Facade) FollowUpStatusByCode(ctx context.Context, c Caller, code string
 				}
 			}
 		}
+		status.CallerTurnEnded = f.followUpMedia != nil && status.OwnOnAir != nil && !*status.OwnOnAir &&
+			p.CallIn != nil && p.CallIn.State == "accepted" && validQuestionID(p.CallIn.QuestionID) && callInID.MatchString(p.CallIn.PromptID)
 		if status.CanTransfer || status.CanFollowUp {
 			q := dal.NewQueryBuilder(dal.From(dal4askstage.NewFollowUpsRef(show))).WhereField("open", dal.Equal, true).SelectIntoRecord(func() record.Record {
 				return record.NewRecordWithIncompleteKey(const4askstage.FollowUpsCollection, reflect.String, new(dbo4askstage.FollowUpRoom))

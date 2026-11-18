@@ -18,7 +18,10 @@ import (
 )
 
 func TestHostSetsAndClearsFollowUpThanks(t *testing.T) {
-	e, _ := hostBroadcastEnv(t)
+	e, _ := callInAPIEnv(t)
+	o := options(e.clock, 2)
+	o.RoomMemberAccess, o.RoomStaffAccess, o.FollowUpMedia = hostHTTPAuthority{}, hostHTTPAuthority{}, new(testFollowUpMedia)
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	send := func(user, message string) int {
 		b, err := json.Marshal(f.FollowUpThanksRequest{Code: e.code, Message: message})
 		require.NoError(t, err)
@@ -206,5 +209,34 @@ func TestFollowUpStatusRequiresOneShowCode(t *testing.T) {
 		resp := e.do(http.MethodGet, PathFollowUpStatus+"?"+query, uidViewerA, "")
 		require.Equal(t, http.StatusBadRequest, resp.Code, query)
 		require.Contains(t, resp.Body.String(), `"bad_request"`, query)
+	}
+}
+
+func TestFollowUpRoutesConcealPlanningShow(t *testing.T) {
+	e, _ := callInAPIEnv(t)
+	cfg := e.api.options
+	cfg.FollowUpMedia = new(testFollowUpMedia)
+	cfg.CallInTurns = &syntheticTurns{p: &syntheticPromptPort{clock: e.clock}}
+	cfg.RoomStaffAccess, cfg.RoomMemberAccess = followUpTestAuthority{}, followUpTestAuthority{}
+	e.api = New(e.api.db, cfg)
+	_, code := e.plan(uidOwner, "private-plan-followup")
+	const roomID = "0123456789abcdef0123456789abcdef"
+	for _, tc := range []struct{ method, path, body string }{
+		{http.MethodGet, PathFollowUpStatus + "?code=CODE", ""},
+		{http.MethodPost, PathFollowUpThanks, `{"code":"CODE","message":"Private closing"}`},
+		{http.MethodPost, PathFollowUpTransfer, `{"code":"CODE","stageVersion":1,"requestID":"request-0123456789","newRoomName":"Private","participantIDs":["` + roomID + `"]}`},
+		{http.MethodPost, PathFollowUpEnter, `{"code":"CODE","roomID":"` + roomID + `","placementVersion":0,"deviceID":"device-0123456789"}`},
+		{http.MethodPost, PathFollowUpLeave, `{"code":"CODE","roomID":"` + roomID + `","placementVersion":0}`},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			request := func(code string) *httptest.ResponseRecorder {
+				return e.do(tc.method, strings.ReplaceAll(tc.path, "CODE", code), uidViewerA, strings.ReplaceAll(tc.body, "CODE", code))
+			}
+			unknown, plan := request("cccccc"), request(code)
+			require.Equal(t, http.StatusNotFound, unknown.Code)
+			require.Equal(t, unknown.Code, plan.Code)
+			require.Equal(t, unknown.Body.String(), plan.Body.String())
+			require.Equal(t, unknown.Header().Get("Cache-Control"), plan.Header().Get("Cache-Control"))
+		})
 	}
 }

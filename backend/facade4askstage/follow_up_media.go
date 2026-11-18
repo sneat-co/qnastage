@@ -13,7 +13,12 @@ import (
 // The host binds this to a dedicated private Meetingus subject. Both operations
 // recheck product authority and physical provider exclusion outside DAL retries.
 type FollowUpMedia interface {
+	FollowUpDeparture
 	EnterFollowUp(ctx context.Context, show dal4askstage.ShowRef, roomID, userID, requestID string, placementVersion int) (RoomPass, error)
+}
+
+// FollowUpDeparture confirms physical absence across all devices for this exact visit.
+type FollowUpDeparture interface {
 	LeaveFollowUp(ctx context.Context, show dal4askstage.ShowRef, roomID, userID string, placementVersion int) error
 }
 
@@ -72,7 +77,7 @@ func (f *Facade) FollowUpAccess(ctx context.Context, tx dal.ReadSession, show da
 	if err != nil {
 		return reject, err
 	}
-	if p.FollowUpRoomID != roomID {
+	if f.followUpMedia == nil || p.FollowUpRoomID != roomID {
 		return reject, nil
 	}
 	room, _, found, err := readFollowUp(ctx, tx, show, roomID)
@@ -240,70 +245,91 @@ func (f *Facade) LeaveFollowUpByCode(ctx context.Context, c Caller, r FollowUpLe
 	if r.PlacementVersion == nil || *r.PlacementVersion < 0 || !validCode(r.Code) || !followUpID.MatchString(r.RoomID) {
 		return ErrBadRequest
 	}
-	if f.followUpMedia == nil {
-		return ErrRoomUnavailable
-	}
 	show, err := f.ResolveCode(ctx, r.Code)
 	if err != nil {
 		return err
 	}
+	return f.leaveFollowUp(ctx, show, r.RoomID, c.UserID, *r.PlacementVersion, true)
+}
+
+// Recovery can release an original visit that is leaving, closed, expired,
+// or held by a staff member whose show-specific role has been revoked.
+func (f *Facade) leaveFollowUp(ctx context.Context, show dal4askstage.ShowRef, roomID, userID string, version int, explicit bool) error {
 	var blocked time.Time
 	// Fence private admission before touching the provider. Keep the source
 	// blocked until the provider confirms departure, even if this request dies.
-	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		blocked = time.Time{}
-		p, _, _, err := getPerson(ctx, tx, show, c.UserID, time.Time{})
+		p, _, _, err := getPerson(ctx, tx, show, userID, time.Time{})
 		if err != nil {
 			return err
 		}
 		if p.FollowUpRoomID == "" {
 			return nil
 		}
-		if p.FollowUpRoomID != r.RoomID || p.FollowUpRevision != *r.PlacementVersion {
+		if p.FollowUpRoomID != roomID || p.FollowUpRevision != version {
 			return ErrStale
 		}
-		room, rec, ok, err := readFollowUp(ctx, tx, show, r.RoomID)
+		room, rec, ok, err := readFollowUp(ctx, tx, show, roomID)
 		if err != nil {
 			return err
 		}
-		m, member := room.Members[c.UserID]
-		if !ok || !member {
+		m, member := room.Members[userID]
+		if !ok || !member || m.SourceBlockedSince.IsZero() || version < 1 {
 			return ErrInvalidState
 		}
 		blocked = m.PrivateBlockedSince
 		if !blocked.IsZero() {
 			return nil
 		}
+		if !explicit && room.Open && (room.OpenedAt.IsZero() || f.clock().Before(followUpDeadline(room))) {
+			if !m.Staff {
+				return nil
+			}
+			// Read current staff authority in the same transaction as the fence.
+			// A failed membership read cannot establish that the role was revoked.
+			authority, err := f.followUpRoles(ctx, tx, show, userID)
+			if err != nil || authority.followUpper {
+				return err
+			}
+		}
 		blocked = f.clock().UTC().Truncate(time.Microsecond)
 		m.PrivateBlockedSince = blocked
-		room.Members[c.UserID] = m
+		room.Members[userID] = m
 		return tx.Set(ctx, rec)
 	})
 	if err != nil || blocked.IsZero() {
 		return err
 	}
-	if err = f.followUpMedia.LeaveFollowUp(ctx, show, r.RoomID, c.UserID, *r.PlacementVersion); err != nil {
+	departure := f.followUpDeparture
+	if departure == nil {
+		departure = f.followUpMedia
+	}
+	if departure == nil {
+		return ErrRoomUnavailable
+	}
+	if err = departure.LeaveFollowUp(ctx, show, roomID, userID, version); err != nil {
 		return err
 	}
 	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		p, pr, _, err := getPerson(ctx, tx, show, c.UserID, time.Time{})
+		p, pr, _, err := getPerson(ctx, tx, show, userID, time.Time{})
 		if err != nil {
 			return err
 		}
 		if p.FollowUpRoomID == "" {
 			return nil
 		}
-		if p.FollowUpRoomID != r.RoomID || p.FollowUpRevision != *r.PlacementVersion {
+		if p.FollowUpRoomID != roomID || p.FollowUpRevision != version {
 			return ErrStale
 		}
-		room, rec, ok, err := readFollowUp(ctx, tx, show, r.RoomID)
+		room, rec, ok, err := readFollowUp(ctx, tx, show, roomID)
 		if err != nil {
 			return err
 		}
-		if !ok || !room.Members[c.UserID].PrivateBlockedSince.Equal(blocked) {
+		if !ok || !room.Members[userID].PrivateBlockedSince.Equal(blocked) {
 			return ErrStale
 		}
-		delete(room.Members, c.UserID)
+		delete(room.Members, userID)
 		if len(room.Members) == 0 {
 			room.Open = false
 		}

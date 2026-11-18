@@ -19,8 +19,8 @@ const ParticipantRoleFollowUpper = "follow-upper"
 const DefaultThankYouMessage = "Thank you for joining the show!"
 
 type followUpAuthority struct {
-	contactID                    string
-	host, moderator, followUpper bool
+	contactID                                    string
+	host, moderator, followUpper, grantCandidate bool
 }
 
 func (f *Facade) followUpRoles(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, uid string) (followUpAuthority, error) {
@@ -37,7 +37,12 @@ func (f *Facade) followUpRoles(ctx context.Context, tx dal.ReadSession, show dal
 	}
 	if member.Member {
 		kind := memberRoomKind(member)
-		return followUpAuthority{member.ContactID, kind == RoomKindHost, kind == RoomKindModerator, slices.Contains(member.Roles, ParticipantRoleFollowUpper)}, nil
+		return followUpAuthority{
+			contactID: member.ContactID,
+			host:      kind == RoomKindHost, moderator: kind == RoomKindModerator,
+			followUpper:    slices.Contains(member.Roles, ParticipantRoleFollowUpper),
+			grantCandidate: member.Owner || member.Admin || kind == RoomKindHost,
+		}, nil
 	}
 	outside, err := f.roomStaffAccess.ReadRoomStaffAccess(ctx, tx, show, uid)
 	if err != nil {
@@ -63,16 +68,26 @@ func followUpShow(ctx context.Context, tx dal.ReadSession, show dal4askstage.Sho
 	return s, nil
 }
 
-// Resolve staff and show together so an unpublished planning code can be
-// used by the assigned host without disclosing the plan to anyone else.
-func (f *Facade) followUpControls(ctx context.Context, tx dal.ReadSession, code, userID string) (dal4askstage.ShowRef, *dbo4askstage.ShowDbo, followUpAuthority, error) {
+// Only the host can read private planning settings. Calendar lets a Space owner
+// or admin assign follow-uppers on a dated show, so they can see that control.
+// Calendar checks the actor and the chosen recipient again on every grant.
+func (f *Facade) followUpControls(ctx context.Context, tx dal.ReadSession, code, userID string, grantStatus bool) (dal4askstage.ShowRef, *dbo4askstage.ShowDbo, followUpAuthority, error) {
 	s := new(dbo4askstage.ShowDbo)
 	ref, err := resolvePrivateShow(ctx, tx, code, s)
 	if err != nil {
 		return ref, nil, followUpAuthority{}, err
 	}
 	a, err := f.followUpRoles(ctx, tx, ref, userID)
-	if s.State == dbo4askstage.ShowStatePlanning && (err != nil || !a.host) {
+	if grantStatus && err == nil && a.grantCandidate {
+		a.grantCandidate = false
+		if s.LevelKind() == dbo4askstage.LevelVideo && f.staffGrants != nil && f.followUpMedia != nil && (s.State == dbo4askstage.ShowStatePlanning || s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStateLive) {
+			exists, canceled, e := f.staffGrants.CalendarState(ctx, tx, ref)
+			// An unavailable grant check must not hide an independently proven invitation or departure.
+			a.grantCandidate = e == nil && exists && !canceled
+		}
+	}
+	canSeePlanning := a.host || grantStatus && a.grantCandidate
+	if s.State == dbo4askstage.ShowStatePlanning && (err != nil || !canSeePlanning) {
 		err = ErrShowNotFound
 	}
 	if err == nil && s.LevelKind() != dbo4askstage.LevelVideo {
@@ -102,9 +117,12 @@ func (f *Facade) SetFollowUpThanks(ctx context.Context, c Caller, r FollowUpThan
 		return ErrBadRequest
 	}
 	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		show, s, a, err := f.followUpControls(ctx, tx, r.Code, c.UserID)
+		show, s, a, err := f.followUpControls(ctx, tx, r.Code, c.UserID, false)
 		if err != nil {
 			return err
+		}
+		if f.followUpMedia == nil {
+			return ErrRoomUnavailable
 		}
 		if !a.host {
 			return ErrForbidden

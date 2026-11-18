@@ -1,3 +1,6 @@
+import { of } from 'rxjs';
+import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
+import { FollowUpSource } from '../follow-up/follow-up-source';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,6 +34,19 @@ function setup(code = 'rc8zf4', held?: typeof GOLDEN_SHOW) {
     imports: [PlannedShowPageComponent],
     providers: [
       provideRouter([]),
+      {
+        provide: ASKSTAGE_AUDIENCE_VIEWER,
+        useValue: { userID: of('planner'), signedIn: of(true) },
+      },
+      {
+        provide: FollowUpSource,
+        useValue: {
+          status: async () => ({
+            canEditThanks: false,
+            canGrantFollowUpper: false,
+          }),
+        },
+      },
       { provide: ASKSTAGE_PLANNING_API, useValue: api },
       { provide: ASKSTAGE_PLANNING_DIALOGS, useValue: dialogs },
       { provide: ASKSTAGE_TIME_ZONE, useValue: 'Europe/London' },

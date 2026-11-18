@@ -12,6 +12,7 @@
 //   every command ──▶ stays here; the lists refresh from the server
 //   this page (staff confirmed) ──Open video room──▶ shared room panel ──Back──▶ dashboard
 
+import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -95,6 +96,7 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
   viewProviders: [AudienceBroadcastConsentService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FollowUpLinkComponent,
     RouterLink,
     IonHeader,
     IonToolbar,
@@ -212,7 +214,7 @@ export class HostDashboardPageComponent implements OnDestroy {
     this.canOpenRoom(this.$roomEntry()),
   );
 
-  private readonly $videoVisible = signal(true);
+  protected readonly $videoVisible = signal(true);
   private readonly callInEnabled = !!readCallInConsent();
   private readonly $offerAuthority = computed(() => {
     this.$answer();
