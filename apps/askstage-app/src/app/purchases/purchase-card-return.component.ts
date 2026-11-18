@@ -186,12 +186,15 @@ export class PurchaseCardReturnComponent {
             !!o.sourceID &&
             /^\d{4}$/.test(o.last4) &&
             Number.isSafeInteger(o.maxMinor) &&
-            o.maxMinor >= q.refundCents,
+            o.maxMinor > 0,
         )
       )
         throw Error();
+      const eligibleCards = q.options.filter(
+        (card) => card.maxMinor >= q.refundCents,
+      );
       if (
-        !q.options.some(
+        !eligibleCards.some(
           (o) =>
             o.sourceID === q.selected?.sourceID &&
             o.last4 === q.selected.last4 &&
@@ -207,7 +210,7 @@ export class PurchaseCardReturnComponent {
         (saved.operationID !== q.operationID ||
           saved.fingerprint !== (await this.fingerprint(q)))
       ) {
-        for (const card of q.options) {
+        for (const card of eligibleCards) {
           if (
             card.sourceID !== q.selected.sourceID &&
             saved.operationID === q.operationID &&
@@ -224,7 +227,8 @@ export class PurchaseCardReturnComponent {
           );
         return;
       }
-      if (this.current(key, n)) this.offer.set(q);
+      if (this.current(key, n))
+        this.offer.set({ ...q, options: eligibleCards });
     } catch {
       if (this.current(key, n))
         this.notice.set('Card options could not be verified. Try again.');

@@ -114,6 +114,27 @@ describe('return unused shows to a card', () => {
       ),
     );
   });
+  it('offers a covering card even when another original payment can only cover €5', async () => {
+    const small = { sourceID: 'small', last4: '0012', maxMinor: 500 };
+    api.quoteCardReturn.mockResolvedValueOnce({
+      ...options(),
+      options: [small, original, alternate],
+    });
+    await open();
+    const choices = Array.from(
+      (page.nativeElement as HTMLElement).querySelectorAll('option'),
+      (x) => x.value,
+    );
+    expect(choices).toEqual([original.sourceID, alternate.sourceID]);
+    click('Confirm return and card refund');
+    await vi.waitFor(() =>
+      expect(api.confirmCardReturn).toHaveBeenCalledWith(
+        'space',
+        'in_pack',
+        'signed-payment-a',
+      ),
+    );
+  });
   it('requires affirmative stopped renewal for a paid period and rejects blocked pack states', async () => {
     for (const p of [
       { ...pack, plan: 'weekly' as const },
