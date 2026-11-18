@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	paymentus "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
@@ -193,7 +194,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	var p *PlannedShow
 	var clock showclock4askstage.ShowClock
 	var s *dbo4askstage.ShowDbo
-	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+	err = f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *paymentus.DirectChargeFundingRequest) error {
 		if configured {
 			if err := f.videoStartAuthority(ctx, tx, show, caller); err != nil {
 				return err
@@ -205,12 +206,15 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		if s, err = readShow(ctx, tx, show); err != nil {
 			return err
 		}
-		if err := f.videoPurchaseGate(ctx, tx, show, s); err != nil {
+		if err := f.videoPurchaseGate(ctx, tx, show, s, approved); err != nil {
 			return err
 		}
 		entry, err := f.readEntryBrief(ctx, tx, show)
 		if err != nil {
 			return err
+		}
+		if approved != nil && (entry.ID != show.ShowID || entry.Canceled) {
+			return ErrInvalidState
 		}
 		if f.purchasedVideo(show, s) {
 			if err := f.purchasedShows.CheckReserved(ctx, tx, show, entry.Start); err != nil {

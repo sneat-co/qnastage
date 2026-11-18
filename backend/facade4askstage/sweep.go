@@ -12,6 +12,7 @@ import (
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/strongo/logus"
 )
@@ -158,18 +159,19 @@ func (f *Facade) sweepRecord(ctx context.Context, rec record.Record, sum *SweepS
 // (retryLater), and the failure is answered.
 func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found string) (sweepOutcome, error) {
 	var outcome sweepOutcome
-	var paid *dbo4askstage.ShowDbo
+	var paid, individual *dbo4askstage.ShowDbo
+	var pending *singleCancellation
 	// Serialize any paid video terminal transition and its cleanup with Start.
-	if f.purchasedShows != nil {
+	if f.purchasedShows != nil || f.singleShowLifecycle != nil {
 		unlock, err := f.videoOps.acquire(ctx, show)
 		if err != nil {
 			return sweepNothing, err
 		}
 		defer unlock()
 	}
-	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+	err := f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *p.DirectChargeFundingRequest) error {
 		outcome = sweepNothing
-		paid = nil
+		paid, individual, pending = nil, nil, nil
 		s, err := readShow(ctx, tx, show)
 		if err != nil {
 			return err
@@ -181,6 +183,46 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 		switch {
 		case s.State != found || s.SweepAt == nil || s.SweepAt.After(now):
 			return nil // changed since the query found it
+		case f.singleShowLifecycle != nil && f.singleShowLifecycle.SpaceID == show.SpaceID && s.Charge != nil:
+			if _, err := f.singleShowOriginal(show, s); err != nil {
+				return err
+			}
+			switch s.State {
+			case dbo4askstage.ShowStateCancelled:
+				if f.singleShowLifecycle.Cancellation == nil {
+					return ErrInvalidState
+				}
+				pending, err = f.savedIndividualCancellation(show, s)
+				return err
+			case dbo4askstage.ShowStateScheduled:
+				if f.showEntries == nil {
+					return ErrCalendarUnavailable
+				}
+				entry, err := f.readEntryBrief(ctx, tx, show)
+				if err != nil {
+					return err
+				}
+				if entry.ID != show.ShowID || entry.Start.IsZero() || entry.Canceled {
+					return ErrCalendarUnavailable
+				}
+				due := entry.Start.UTC().Add(const4askstage.NoStartAfterHours * time.Hour)
+				if due.After(now) {
+					return write(ctx, tx, dal4askstage.NewShowKey(show), set(due, dbo4askstage.FieldSweepAt))
+				}
+				outcome = sweepCancelled
+				pending, err = f.cancelIndividual(ctx, tx, show, s, approved, func() error { return f.showEntries.CancelShowEntryBySystem(ctx, tx, show, CancelReasonNoStart) }, CancelReasonNoStart)
+				return err
+			case dbo4askstage.ShowStateLive:
+				individual = s
+				outcome = sweepEnded
+				return endLive(ctx, tx, show, s, f.clock, nil)
+			case dbo4askstage.ShowStateEnded:
+				individual = s
+				outcome = sweepCounted
+				return nil
+			default:
+				return ErrInvalidState
+			}
 		case s.Charge != nil || s.Refund != nil || (s.LevelKind() != dbo4askstage.LevelText && !f.purchasedVideo(show, s)):
 			outcome = sweepSkipped
 			return writeRetryAt(ctx, tx, show, now)
@@ -210,6 +252,16 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 	})
 	if err != nil {
 		return sweepNothing, f.retryLater(ctx, show, found, err)
+	}
+	if pending != nil {
+		if err := f.declareIndividual(ctx, show, *pending); err != nil {
+			return sweepNothing, f.retryLater(ctx, show, dbo4askstage.ShowStateCancelled, err)
+		}
+	}
+	if individual != nil {
+		if failures := f.endVideo(ctx, show, individual); len(failures) > 0 {
+			return sweepNothing, f.retryLater(ctx, show, dbo4askstage.ShowStateEnded, errors.Join(failures...))
+		}
 	}
 	if paid != nil && (outcome == sweepEnded || outcome == sweepCounted) {
 		if failures := f.endVideo(ctx, show, paid); len(failures) > 0 {

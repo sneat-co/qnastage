@@ -7,6 +7,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/showclock4askstage"
+	paymentus "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"sync"
 	"time"
 )
@@ -87,7 +88,7 @@ func (f *Facade) videoDispatchSnapshot(ctx context.Context, caller Caller, show 
 	if err = ctx.Err(); err != nil {
 		return
 	}
-	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+	err = f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *paymentus.DirectChargeFundingRequest) error {
 		if err := f.videoStartAuthority(ctx, tx, show, caller); err != nil {
 			return err
 		}
@@ -99,10 +100,13 @@ func (f *Facade) videoDispatchSnapshot(ctx context.Context, caller Caller, show 
 		if err != nil {
 			return err
 		}
+		if approved != nil && (entry.ID != show.ShowID || entry.Canceled) {
+			return ErrInvalidState
+		}
 		if s.State != dbo4askstage.ShowStateLive || s.LevelKind() != dbo4askstage.LevelVideo || s.LiveAt == nil || entry.Canceled {
 			return ErrInvalidState
 		}
-		if err := f.videoPurchaseGate(ctx, tx, show, s); err != nil {
+		if err := f.videoPurchaseGate(ctx, tx, show, s, approved); err != nil {
 			if errors.Is(err, ErrVideoNotAvailable) {
 				return ErrInvalidState
 			}
