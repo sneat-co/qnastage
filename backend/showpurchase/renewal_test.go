@@ -254,4 +254,9 @@ func TestExpiredAuthorizedReceiptDoesNotReportAConfirmedRenewal(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, rows[0].Renewing)
 	require.Equal(t, "review_unavailable", rows[0].RenewalDecision)
+	f.book[0].StoppedAt = &now
+	rows, err = service.BillingSubscriptions(t.Context(), scope)
+	require.NoError(t, err)
+	require.False(t, rows[0].Renewing)
+	require.Equal(t, "stopped", rows[0].RenewalDecision)
 }
