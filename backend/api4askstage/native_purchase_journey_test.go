@@ -31,8 +31,11 @@ func (h *syntheticHost) CheckFunding(ctx context.Context, tx dal.ReadTransaction
 	if err != nil {
 		return err
 	}
-	if h.order.Scope != scope || r.Fenced || r.Payment == nil || r.OrderID != orderID || r.InvoiceID != invoiceID || r.PaymentID != paymentID {
+	if h.order.Scope != scope || r.Payment == nil || r.OrderID != orderID || r.InvoiceID != invoiceID || r.PaymentID != paymentID {
 		return s.ErrConflict
+	}
+	if r.Fenced {
+		return s.ErrFundingRestricted
 	}
 	return nil
 }

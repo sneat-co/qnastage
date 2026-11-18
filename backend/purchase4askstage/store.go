@@ -28,6 +28,9 @@ type FundingAuthority interface {
 	// any writes. Apply must be write-only, idempotent and share this tx.
 	PrepareGrant(context.Context, dal.ReadwriteTransaction, s.Order, s.Invoice) (func() error, error)
 	// CheckFunding reads the original retained payment and its durable fence.
+	// Only an exact matching, settled payment conclusively fenced by its
+	// authority returns showpurchase.ErrFundingRestricted. All other errors
+	// prevent booking even if a different purchase appears available.
 	CheckFunding(context.Context, dal.ReadTransaction, s.Scope, string, string, string) error
 }
 type Store struct {

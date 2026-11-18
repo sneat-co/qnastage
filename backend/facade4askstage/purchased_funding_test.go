@@ -42,3 +42,27 @@ func TestFundingFenceControlsReservationAndStartButAllowsCleanup(t *testing.T) {
 		return r.CheckForCleanup(ctx, tx, v.show)
 	}))
 }
+
+type auditedPackFunding struct{ *reservationStore }
+
+func (a auditedPackFunding) CheckShowFunding(_ context.Context, _ dal.ReadTransaction, p showpurchase.Purchase) error {
+	if p.ID == "purchase" {
+		return showpurchase.ErrFundingRestricted
+	}
+	return nil
+}
+func TestIndependentPackStillFundsBooking(t *testing.T) {
+	v := newPaidPlan(t)
+	b := v.booking()
+	second := b.Book[0].Settlement
+	second.ID, second.PaymentID, second.OrderID = "second", "secondpayment", "secondorder"
+	require.NoError(t, b.Book.ApplySettlement(second))
+	v.setRecord(reservationKey(v.show), b)
+	r, err := NewShowReservations(v.db, auditedPackFunding{v.store})
+	require.NoError(t, err)
+	err = v.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return r.Reserve(ctx, tx, v.show, organiser, &dbo4askstage.ShowDbo{}, v.clock.now(), v.clock.now())
+	})
+	require.NoError(t, err, "unbound show can use the independent funded pack")
+	require.Equal(t, "second", v.booking().PurchaseID)
+}
