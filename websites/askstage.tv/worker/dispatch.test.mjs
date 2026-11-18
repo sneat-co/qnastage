@@ -19,6 +19,7 @@ const expectedDocuments = [
   '/K7F2XM/edit',
   '/host',
   '/host/K7F2XM',
+  '/follow-up/K7F2XM',
   '/shows',
   '/shows/new',
   '/my',
