@@ -119,6 +119,21 @@ test('root, assets and lazy navigation preserve method, headers and bytes', asyn
   }
 });
 
+test('private follow-up deep link serves the app for valid show codes', async () => {
+  for (const method of ['GET', 'HEAD']) {
+    const { env } = harness();
+    assert.equal(
+      (
+        await worker.fetch(
+          request('/app/follow-up/BcDf23', method, 'text/html'),
+          env,
+        )
+      ).status,
+      200,
+    );
+  }
+});
+
 test('checkout serves the document and preserves the selected tier and plan', async () => {
   const suffix = '?tier=5&plan=pack10';
   for (const method of ['GET', 'HEAD']) {
@@ -147,6 +162,8 @@ test('missing assets, API/auth namespaces and errors never become HTML success',
     '/app/verify-email',
     '/app/abcdef',
     '/app/host/abc',
+    '/app/follow-up/abc',
+    '/app/follow-up/bcdf23/extra',
     '/app/shows/new/extra',
     '/app/Host/bcdf23',
     '/app/Checkout',

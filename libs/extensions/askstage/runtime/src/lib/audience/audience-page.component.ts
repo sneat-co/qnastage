@@ -11,6 +11,7 @@
 //   this page ──Withdraw (own question)──▶ stays; the row reads "Withdrawn"
 //   this page (unknown code or no connection) ──Enter another code──▶ home page
 
+import { CallerFollowUpComponent } from '../follow-up/caller-follow-up.component';
 import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   afterNextRender,
@@ -159,6 +160,7 @@ const COUNTS_STALE_MS = 30_000;
     AskstageWordmarkComponent,
     AskstageSiteFooterComponent,
     CallerPromptComponent,
+    CallerFollowUpComponent,
   ],
 })
 export class AudiencePageComponent implements OnDestroy {
@@ -211,6 +213,44 @@ export class AudiencePageComponent implements OnDestroy {
     ReturnType<typeof this.$privateScope> | undefined
   >(undefined);
   private readonly $callInVisible = signal(true);
+  private readonly $turnHere = signal<
+    { key: string; questionID: string; promptID?: string } | undefined
+  >(undefined);
+  private turnKey() {
+    const { code, user } = this.$privateScope();
+    return user ? 'askstage.turn.' + JSON.stringify([user, code]) : '';
+  }
+  protected rememberTurn(questionID: string, promptID?: string) {
+    const key = this.turnKey();
+    if (!key || !this.$signedIn()) return;
+    const previous = this.$turnHere();
+    if (
+      previous?.key === key &&
+      previous.questionID === questionID &&
+      (!promptID || previous.promptID === promptID)
+    )
+      return;
+    this.$turnHere.set({ key, questionID, promptID });
+    try {
+      this.document.defaultView?.sessionStorage.setItem(key, '1');
+    } catch {
+      /* In-memory participation still works. */
+    }
+  }
+  protected readonly $followUpScopes = computed(() => {
+    const scope = this.$privateScope();
+    if (!scope.user || !this.$signedIn() || !this.$callInVisible()) return [];
+    const key = this.turnKey();
+    let hadTurn = this.$turnHere()?.key === key;
+    if (!hadTurn)
+      try {
+        hadTurn =
+          this.document.defaultView?.sessionStorage.getItem(key) === '1';
+      } catch {
+        /* Optional tab memory. */
+      }
+    return hadTurn ? [{ code: scope.code }] : [];
+  });
   protected readonly $broadcastScope = computed<CallInScope>(() => {
     const scope = this.$privateScope();
     return {
@@ -415,6 +455,11 @@ export class AudiencePageComponent implements OnDestroy {
   );
 
   constructor() {
+    effect(() => {
+      const scope = this.$callInScope();
+      const questionID = this.callIn.acceptedTurnQuestion(scope);
+      if (questionID) untracked(() => this.rememberTurn(questionID));
+    });
     effect(() => {
       // Re-run when the page changes what it shows (the show answers, the
       // state moves): the Send button exists only for a live show.
