@@ -1,0 +1,25 @@
+{
+  "name": "@sneat/askstage-firestore-tests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test private-paths.test.mjs show-sweep-index.test.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.0.0"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.6",
+    "@opentelemetry/core": "^3.0.0",
+    "basic-ftp": "^6.2.3",
+    "csv-parse": "^7.0.2",
+    "qs": "^6.16.0",
+    "stream-json": "^3.5.0",
+    "uuid": "^14.0.0"
+  },
+  "engines": {
+    "node": ">=24.12.0"
+  }
+}
