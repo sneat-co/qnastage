@@ -1,0 +1,215 @@
+package api4askstage
+
+import (
+	"context"
+	"fmt"
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	a "github.com/sneat-co/askstage/backend/purchase4askstage"
+	s "github.com/sneat-co/askstage/backend/showpurchase"
+	rail "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
+	"github.com/sneat-co/sneat-core-modules/wallet/facade4wallet"
+	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/briefs4contactus"
+	"github.com/sneat-co/sneat-go-core/facade"
+	"github.com/sneat-co/sneat-go-core/models/dbmodels"
+	"github.com/stretchr/testify/require"
+	"github.com/strongo/strongoapp/person"
+	"github.com/strongo/strongoapp/with"
+	"net/http"
+	"testing"
+	"time"
+)
+
+func (h *syntheticHost) AudienceTier(context.Context, dal.ReadTransaction, dal4askstage.ShowRef, *dbo4askstage.ShowDbo) (string, error) {
+	return "0", nil
+}
+func (h *syntheticHost) CheckFunding(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, orderID, invoiceID, paymentID string) error {
+	r, err := readRail(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if h.order.Scope != scope || r.Payment == nil || r.OrderID != orderID || r.InvoiceID != invoiceID || r.PaymentID != paymentID {
+		return s.ErrConflict
+	}
+	if r.Fenced {
+		return s.ErrFundingRestricted
+	}
+	return nil
+}
+func (h *syntheticHost) PrepareGrant(ctx context.Context, tx dal.ReadwriteTransaction, o s.Order, invoice s.Invoice) (func() error, error) {
+	r, err := readRail(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Fenced || o != h.order || h.paid.OrderID != o.ID || h.paid.InvoiceID != invoice.ID || h.paid.PaymentID != invoice.PaymentID {
+		return nil, s.ErrConflict
+	}
+	if r.Payment != nil {
+		if r.PaymentID != invoice.PaymentID || r.InvoiceID != invoice.ID {
+			return nil, s.ErrConflict
+		}
+		return func() error { return nil }, nil
+	}
+	paid := h.paid
+	r.OrderID, r.InvoiceID, r.PaymentID, r.Payment = o.ID, invoice.ID, invoice.PaymentID, &paid
+	return func() error { return tx.Set(ctx, record.NewRecordWithData(railKey(), &r)) }, nil
+}
+func (h *syntheticHost) PrepareStop(ctx context.Context, tx dal.ReadwriteTransaction, scope s.Scope, id string) (time.Time, func() error, error) {
+	if scope != h.order.Scope || h.order.ID != id {
+		return time.Time{}, nil, s.ErrConflict
+	}
+	if _, err := readRail(ctx, tx); err != nil {
+		return time.Time{}, nil, err
+	}
+	return h.now(), func() error { return nil }, nil
+}
+func TestNativePurchaseStoreJourney(t *testing.T) {
+	for _, scenario := range []string{"pack5", "weekly", "before-settlement", "grant-during-fence", "reserved-reversal", "live-reversal"} {
+		plan := "pack5"
+		if scenario == "weekly" {
+			plan = "weekly"
+		}
+		t.Run(scenario, func(t *testing.T) {
+			e := newEnv(t)
+			ctx := t.Context()
+			at := time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
+			h := &syntheticHost{db: e.db, now: e.clock.now}
+			h.setupProvider(t, plan, at)
+			u := dbo4userus.NewUserEntry(uidOwner)
+			u.Data.ContactBase = briefs4contactus.ContactBase{ContactBrief: briefs4contactus.ContactBrief{Type: briefs4contactus.ContactTypePerson, Gender: "unknown", AgeGroup: "unknown", Names: &person.NameFields{FirstName: "Test"}}, Status: briefs4contactus.ContactStatusActive}
+			u.Data.CountryID = with.UnknownCountryID
+			u.Data.CreatedAt = at
+			u.Data.CreatedBy = uidOwner
+			u.Data.Created = dbmodels.CreatedInfo{Client: dbmodels.RemoteClientInfo{HostOrApp: "test", RemoteAddr: "127.0.0.1"}}
+			require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+				if err := tx.Insert(ctx, u.Record); err != nil {
+					return err
+				}
+				return tx.Insert(ctx, record.NewRecordWithData(railKey(), &fixtureRail{}))
+			}))
+			services, err := a.NewServices(e.db, h, h, h.hosted, h, func(ctx context.Context, tx dal.ReadwriteTransaction, q rail.PurchaseReturnQuote, key string) error {
+				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
+				return err
+			}, e.clock.now)
+			require.NoError(t, err)
+			h.actual, h.service = services.Store, services.Commerce
+			opts := options(e.clock, 3)
+			opts.ShowEntries, opts.Happenings = journeyCalendar{e.cal}, e.cal
+			ports := &videoStartPorts{videoRoomRehearsal: videoRoomRehearsal{clock: e.clock}}
+			opts.ShowRoom, opts.Streamer, opts.TerminalRoom = ports, ports, ports
+			opts.RoomMemberAccess = hostHTTPAuthority{}
+			opts.PurchasedShows, opts.ShowPurchases = services.Bookings, services.Commerce
+			e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
+			post := func(path, body string) string { return e.must(http.MethodPost, path, uidOwner, body).Body.String() }
+			e.clock.t = at
+			post(PathPurchaseCheckout, fmt.Sprintf(`{"spaceID":%q,"requestID":"order","tier":"0","plan":%q}`, spaceID, plan))
+			if scenario == "before-settlement" {
+				h.revokeFunding(t)
+				raw, sig := h.paidEvent(t)
+				require.Error(t, h.hosted.HandleWebhook(ctx, raw, sig))
+				book, err := services.Store.Read(ctx, h.order.Scope)
+				require.NoError(t, err)
+				require.Empty(t, book)
+				return
+			}
+			if scenario == "grant-during-fence" {
+				h.afterMissing = func() { h.completePayment(t) }
+				h.revokeFunding(t)
+			} else {
+				h.completePayment(t)
+			}
+			book, err := services.Store.Read(ctx, h.order.Scope)
+			require.NoError(t, err)
+			require.Len(t, book, 1)
+			key := dal4askstage.NewPurchaseKey(spaceID, "in_one")
+			getLot := func() *dbo4askstage.PurchaseDbo {
+				row := new(dbo4askstage.PurchaseDbo)
+				require.NoError(t, e.db.Get(ctx, record.NewRecordWithData(key, row)))
+				return row
+			}
+			require.Equal(t, "order", getLot().OrderID)
+			day := at.AddDate(0, 0, 1)
+			day = time.Date(day.Year(), day.Month(), day.Day(), 18, 0, 0, 0, time.UTC)
+			e.clock.t = day.Add(-time.Hour)
+			id, code := e.plan(uidOwner, "rq-durable-00000001")
+			post(PathEditShow, levelBody(id, "video"))
+			slot := fmt.Sprintf(`"date":%q,"time":"18:00","timeZone":"UTC","utcOffset":"+00:00","durationMinutes":60`, day.Format("2006-01-02"))
+			post(PathSetShowDate, dateBody(id, slot))
+			if scenario == "grant-during-fence" {
+				require.True(t, getLot().Restricted)
+				require.Equal(t, 409, e.do(http.MethodPost, PathPublishShow, uidOwner, refBody(id)).Code)
+				require.Empty(t, e.storedShow(id).PurchaseID)
+				return
+			}
+			post(PathPublishShow, refBody(id))
+			require.Equal(t, "in_one", e.storedShow(id).PurchaseID)
+			require.Equal(t, 1, getLot().Reserved)
+			list := func() string {
+				return e.must(http.MethodGet, PathShowPurchases+"?spaceID="+string(spaceID), uidOwner, "").Body.String()
+			}
+			require.NotContains(t, list(), "refundEstimateCents")
+			ref := fmt.Sprintf(`"spaceID":%q,"purchaseID":"in_one"`, spaceID)
+			require.Equal(t, 409, e.do(http.MethodPost, PathQuoteShowReturn, uidOwner, "{"+ref+"}").Code)
+			e.clock.t = day
+			startBody := fmt.Sprintf(`{"spaceID":%q,"showID":%q,"target":{"url":"rtmps://synthetic.invalid/live","key":"fixture"}}`, spaceID, id)
+			if scenario == "reserved-reversal" {
+				// Funding fence alone denies Start even before the local purchase
+				// quarantine appears. Terminating a reservation remains safe.
+				require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+					r, err := readRail(ctx, tx)
+					if err != nil {
+						return err
+					}
+					r.Fenced = true
+					return tx.Set(ctx, record.NewRecordWithData(railKey(), &r))
+				}))
+				require.False(t, getLot().Restricted)
+				require.Equal(t, 409, e.do(http.MethodPost, PathStartVideoShow, uidOwner, startBody).Code)
+				h.revokeFunding(t)
+				post(PathCancelShow, refBody(id))
+				require.Zero(t, getLot().Reserved)
+				require.True(t, getLot().Restricted)
+				return
+			}
+			post(PathStartVideoShow, startBody)
+			if scenario == "live-reversal" {
+				h.revokeFunding(t)
+			}
+			e.clock.t = day.Add(11 * time.Minute)
+			post(PathEndShow, fmt.Sprintf(`{"code":%q}`, code))
+			post(PathEndShow, fmt.Sprintf(`{"code":%q}`, code))
+			require.Equal(t, 1, getLot().Delivered)
+			require.Zero(t, getLot().Reserved)
+			if scenario == "live-reversal" {
+				require.True(t, getLot().Restricted)
+				require.Equal(t, 409, e.do(http.MethodPost, PathQuoteShowReturn, uidOwner, "{"+ref+"}").Code)
+				return
+			}
+			q := post(PathQuoteShowReturn, "{"+ref+"}")
+			amount := int64(5600)
+			if plan == "weekly" {
+				amount = 1700
+			}
+			require.Contains(t, list(), fmt.Sprintf(`"refundEstimateCents":%d`, amount))
+			require.Contains(t, q, fmt.Sprintf(`"refundCents":%d`, amount))
+			body := "{" + ref + fmt.Sprintf(`,"requestID":"confirm","revision":"%d"}`, getLot().Revision)
+			post(PathReturnShowPurchase, body)
+			post(PathReturnShowPurchase, body)
+			lot := getLot()
+			require.True(t, lot.Closed)
+			require.NotContains(t, list(), "refundEstimateCents")
+			require.Nil(t, lot.PendingReturn)
+			require.Equal(t, amount, lot.ReturnReceipt.RefundCents)
+			fresh := dbo4userus.NewUserEntry(uidOwner)
+			require.NoError(t, e.db.Get(ctx, fresh.Record))
+			require.Equal(t, int(amount), fresh.Data.Wallet["EUR"].Balance)
+			if plan == "weekly" {
+				require.NotNil(t, lot.StoppedAt)
+				require.Equal(t, 1, h.wire.stopped)
+			}
+		})
+	}
+}

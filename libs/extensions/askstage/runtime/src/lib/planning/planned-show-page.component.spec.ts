@@ -555,3 +555,35 @@ describe('PlannedShowPageComponent', () => {
     expect(el(fixture, 'agenda').textContent).toContain('No agenda yet.');
   });
 });
+
+describe('direct single-show handoff', () => {
+  it.each([true, false])(
+    'binds the current server-authorized show and keeps ordinary publish separate (match %s)',
+    async (match) => {
+      const { fixture } = setup(DATED_SHOW.code, {
+        ...DATED_SHOW,
+        level: { kind: 'video' },
+      });
+      fixture.componentRef.setInput('singleTier', '2');
+      fixture.componentRef.setInput('show', match ? DATED_SHOW.id : 'another');
+      fixture.componentRef.setInput('space', DATED_SHOW.spaceID);
+      const text = await settle(fixture);
+      expect(has(fixture, 'publish')).toBe(false);
+      if (match) {
+        expect(text).toContain('Your draft is saved');
+        expect(
+          el(fixture, 'single-show-handoff')
+            .querySelector('a')
+            ?.getAttribute('href'),
+        ).toBe(
+          '/checkout?tier=2&plan=single&space=' +
+            DATED_SHOW.spaceID +
+            '&show=' +
+            DATED_SHOW.id,
+        );
+      } else {
+        expect(text).toContain('does not match this show');
+      }
+    },
+  );
+});

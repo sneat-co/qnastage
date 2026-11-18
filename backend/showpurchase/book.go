@@ -1,0 +1,338 @@
+package showpurchase
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Settlement comes from the authenticated Paymentus settlement consumer,
+// matched to the original checkout payer, Space and immutable offer. A
+// recurring invoice is one purchase period with a distinct ID. No HTTP
+// handler accepts settlement or delivery assertions from the buyer.
+type Settlement struct {
+	OrderID            string
+	ID                 string
+	PaymentID          string
+	Scope              Scope
+	Offer              Offer
+	PaidAt, Start, End time.Time
+}
+type Use struct {
+	ShowID    string
+	Delivered bool
+}
+type Purchase struct {
+	Settlement
+	Receipt    *Quote
+	Pending    *Quote
+	Restricted bool
+	StoppedAt  *time.Time
+	Uses       []Use
+	Closed     bool
+	Renewing   bool
+	Revision   uint64
+}
+type Summary struct {
+	PurchaseID          string      `json:"purchaseID"`
+	Plan                string      `json:"plan"`
+	Tier                string      `json:"tier"`
+	Available           int         `json:"available"`
+	Reserved            int         `json:"reserved"`
+	Delivered           int         `json:"delivered"`
+	Renewing            bool        `json:"renewing"`
+	Closed              bool        `json:"closed"`
+	PeriodEnd           time.Time   `json:"periodEnd"`
+	PeriodStart         time.Time   `json:"periodStart"`
+	ScheduledGrants     []time.Time `json:"scheduledGrants"`
+	NextGrantAt         *time.Time  `json:"nextGrantAt,omitempty"`
+	Expired             bool        `json:"expired"`
+	RefundEstimateCents *int64      `json:"refundEstimateCents,omitempty"`
+	PendingReturn       *Quote      `json:"pendingReturn,omitempty"`
+	Restricted          bool        `json:"restricted"`
+	TotalUnits          int         `json:"totalUnits"`
+}
+type Book []Purchase
+
+// ApplySettlement is called inside the owning store's serialized transaction.
+// Never re-price a historical purchase from today's catalogue on a retry.
+func (b *Book) ApplySettlement(s Settlement) error {
+	if s.OrderID == "" || s.ID == "" || s.PaymentID == "" || s.Scope.SpaceID == "" || s.Scope.PayerUserID == "" || s.PaidAt.IsZero() || s.Start.IsZero() || !s.End.After(s.Start) {
+		return ErrInvalid
+	}
+	s.PaidAt, s.Start, s.End = s.PaidAt.UTC(), s.Start.UTC(), s.End.UTC()
+	end := anniversary(s.Start, 12)
+	if s.Offer.Plan == "weekly" {
+		end = s.Start.AddDate(0, 0, 28)
+	}
+	// A verified yearly provider renewal can restore a leap-day anchor.
+	leapAnchor := s.Offer.Plan == "monthly" && s.Start.Month() == time.February && s.Start.Day() == 28 && end.AddDate(0, 0, 1).Day() == 29 && s.End.Equal(end.AddDate(0, 0, 1))
+	if !s.End.Equal(end) && !leapAnchor {
+		return ErrInvalid
+	}
+	for _, p := range *b {
+		if p.ID == s.ID || p.PaymentID == s.PaymentID {
+			if p.Settlement != s {
+				return ErrConflict
+			}
+			return nil
+		}
+	}
+	// A second provider receipt must not grant an order or billing period twice.
+	var stop *time.Time
+	for _, p := range *b {
+		if p.OrderID != s.OrderID {
+			continue
+		}
+		if p.Restricted {
+			return ErrConflict
+		}
+		if p.StoppedAt != nil {
+			stop = p.StoppedAt
+			if !s.Start.Before(p.End) && !s.PaidAt.Before(*stop) {
+				return ErrConflict
+			}
+		}
+		if p.Scope != s.Scope || p.Offer != s.Offer || !p.Offer.Recurring() || (s.Start.Before(p.End) && p.Start.Before(s.End)) {
+			return ErrConflict
+		}
+	}
+	// The host has already verified these frozen commercial terms against the
+	// initiating order, including the amount, currency, and period of the invoice.
+	units := map[string]int{"pack5": 5, "pack10": 10, "weekly": 4, "monthly": 12}
+	if units[s.Offer.Plan] == 0 || s.Offer.Units != units[s.Offer.Plan] || s.Offer.SingleCents <= 0 || s.Offer.PaidCents <= 0 || len(s.Offer.Tier) != 1 || s.Offer.Tier[0] < '0' || s.Offer.Tier[0] > '5' {
+		return ErrInvalid
+	}
+	*b = append(*b, Purchase{Settlement: s, Revision: 1, Renewing: s.Offer.Recurring() && stop == nil, StoppedAt: stop})
+	return nil
+}
+
+func (p Purchase) Covers(at time.Time) bool { return !at.Before(p.Start) && at.Before(p.End) }
+
+func (p Purchase) Summary(at time.Time) Summary {
+	s := Summary{PurchaseID: p.ID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Renewing: p.Renewing && !at.Before(p.Start) && at.Before(p.End), Closed: p.Closed, PeriodEnd: p.End, PeriodStart: p.Start, Expired: !at.Before(p.End), TotalUnits: p.Offer.Units, PendingReturn: p.Pending, Restricted: p.Restricted, ScheduledGrants: []time.Time{}}
+	for _, u := range p.Uses {
+		if u.Delivered {
+			s.Delivered++
+		} else {
+			s.Reserved++
+		}
+	}
+	if p.Closed || p.Restricted || p.Pending != nil || at.Before(p.Start) || !at.Before(p.End) {
+		return s
+	}
+	unlocked := p.Offer.Units
+	if p.Offer.Recurring() {
+		unlocked = 1
+		for i := 1; i < p.Offer.Units; i++ {
+			next := p.Start.AddDate(0, 0, 7*i)
+			if p.Offer.Plan == "monthly" {
+				next = anniversary(p.Start, i)
+			}
+			if at.Before(next) {
+				if s.NextGrantAt == nil {
+					s.NextGrantAt = &next
+				}
+				s.ScheduledGrants = append(s.ScheduledGrants, next)
+				continue
+			}
+			unlocked++
+		}
+	}
+	s.Available = max(0, unlocked-len(p.Uses))
+	return s
+}
+
+// Reserve binds a show to its oldest eligible purchase in the same transaction
+// as booking. Retrying a reservation returns its original source. The caller
+// obtains showID and tier from the authorized show, never from a participant.
+func (b Book) Reserve(scope Scope, showID, tier string, at, scheduled time.Time) (string, error) {
+	p, err := b.ReservePurchase(scope, showID, tier, at, scheduled)
+	if err != nil {
+		return "", err
+	}
+	return p.ID, nil
+}
+
+// ReservePurchase returns the bound purchase so its funding can be verified
+// before the caller commits the reservation.
+func (b Book) ReservePurchase(scope Scope, showID, tier string, at, scheduled time.Time) (*Purchase, error) {
+	return b.ReserveFunded(scope, showID, tier, at, scheduled, func(*Purchase) error { return nil })
+}
+
+// ErrFundingRestricted identifies a confirmed reversal or quarantine of the
+// exact original payment. A missing receipt, mismatched identity or failed read
+// cannot establish this result.
+var ErrFundingRestricted = fmt.Errorf("%w: original payment restricted", ErrConflict)
+
+// ReserveFunded checks eligible candidates in purchase order inside the show
+// transaction. A replay verifies its original binding and cannot switch payer
+// or funding source.
+func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time.Time, check func(*Purchase) error) (*Purchase, error) {
+	if showID == "" || at.IsZero() || scheduled.IsZero() || check == nil {
+		return nil, ErrInvalid
+	}
+	var candidates []*Purchase
+	for i := range b {
+		p := &b[i]
+		for _, u := range p.Uses {
+			if u.ShowID == showID && p.Scope.SpaceID == scope.SpaceID {
+				if p.Scope != scope || p.Offer.Tier != tier || !p.Covers(scheduled) || p.Restricted || p.Closed || p.Pending != nil {
+					return nil, ErrConflict
+				}
+				if err := check(p); err != nil {
+					return nil, err
+				}
+				return p, nil
+			}
+		}
+		if p.Scope == scope && p.Offer.Tier == tier && p.Summary(at).Available > 0 && p.Covers(scheduled) {
+			candidates = append(candidates, p)
+		}
+	}
+	slices.SortFunc(candidates, func(a, b *Purchase) int {
+		if order := a.Start.Compare(b.Start); order != 0 {
+			return order
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	for _, p := range candidates {
+		if err := check(p); err != nil {
+			if errors.Is(err, ErrFundingRestricted) {
+				continue
+			}
+			return nil, err
+		}
+		p.Uses = append(p.Uses, Use{ShowID: showID})
+		p.Revision++
+		return p, nil
+	}
+	return nil, ErrConflict
+}
+
+// Finish applies the authoritative outcome of the reserved show. The owning
+// show transaction fences terminal outcomes so an old cancellation cannot
+// race a later booking of the same show. A delivered unit cannot be restored.
+func (b Book) Finish(scope Scope, purchaseID, showID string, delivered bool) error {
+	for i := range b {
+		p := &b[i]
+		if p.ID != purchaseID || p.Scope != scope {
+			continue
+		}
+		for j, u := range p.Uses {
+			if u.ShowID != showID {
+				continue
+			}
+			if u.Delivered {
+				if delivered {
+					return nil
+				}
+				return ErrConflict
+			}
+			if delivered {
+				p.Uses[j].Delivered = true
+			} else {
+				p.Uses = slices.Delete(p.Uses, j, j+1)
+			}
+			p.Revision++
+			return nil
+		}
+		if !delivered {
+			return nil
+		}
+	}
+	return ErrConflict
+}
+
+// Find confines every operation to the purchase's Space and original payer.
+func (b Book) Find(scope Scope, id string) (*Purchase, error) {
+	for i := range b {
+		if b[i].ID == id && b[i].Scope == scope {
+			return &b[i], nil
+		}
+	}
+	return nil, ErrConflict
+}
+
+// ReturnFacts contains authoritative commercial terms for a Paymentus quote.
+// The revision changes with each booking, delivery, release or renewal change.
+// The host must additionally prove this settled payment is still eligible.
+type ReturnFacts struct {
+	PaidCents, SingleCents, Units, Delivered, Reserved int64
+	Revision                                           string
+	Recurring                                          bool
+}
+
+func (p Purchase) ReturnFacts(now time.Time) (ReturnFacts, error) {
+	if p.Closed || p.Restricted || (p.Pending == nil && !p.Covers(now)) {
+		return ReturnFacts{}, ErrConflict
+	}
+	u := p.Summary(now)
+	return ReturnFacts{int64(p.Offer.PaidCents), int64(p.Offer.SingleCents), int64(p.Offer.Units), int64(u.Delivered), int64(u.Reserved), strconv.FormatUint(p.Revision, 10), p.Offer.Recurring()}, nil
+}
+
+// PrepareReturn pins a validated Paymentus quote while its external provider
+// stop and wallet settlement are reconciled. Bookings, renewal and unrelated
+// confirmations cannot consume or change the locked entitlement.
+func (p *Purchase) PrepareReturn(q Quote, now time.Time) error {
+	if p.Closed && p.Receipt != nil && *p.Receipt == q {
+		return nil
+	}
+	facts, err := p.ReturnFacts(now)
+	if err != nil {
+		return err
+	}
+	if (p.Pending != nil && *p.Pending != q) || q.Revision != facts.Revision || facts.Reserved != 0 || q.RefundCents <= 0 || q.Remaining != facts.Units-facts.Delivered || q.Remaining <= 0 {
+		return ErrConflict
+	}
+	p.Pending = &q
+	return nil
+}
+
+// ApplyReturn finalizes the confirmed Paymentus credit together with retirement.
+func (p *Purchase) ApplyReturn(confirmed Quote, now time.Time) error {
+	if p.Closed && p.Receipt != nil && *p.Receipt == confirmed {
+		return nil
+	}
+	if err := p.PrepareReturn(confirmed, now); err != nil {
+		return err
+	}
+	p.Closed, p.Renewing, p.Receipt, p.Pending = true, false, &confirmed, nil
+	p.Revision++
+	return nil
+}
+
+// StopOrder records the provider's acknowledged cut-off on the entire
+// subscription without changing any paid invoice's entitlement window.
+func (b Book) StopOrder(scope Scope, id string, at time.Time) error {
+	if at.IsZero() {
+		return ErrInvalid
+	}
+	found := false
+	for i := range b {
+		p := &b[i]
+		if p.Scope != scope || p.OrderID != id {
+			continue
+		}
+		if !p.Offer.Recurring() {
+			return ErrInvalid
+		}
+		found = true
+		if p.StoppedAt != nil {
+			continue
+		}
+		utc := at.UTC()
+		p.StoppedAt = &utc
+		p.Renewing = false
+		if p.Pending == nil && !p.Closed {
+			p.Revision++
+		}
+	}
+	if !found {
+		return ErrConflict
+	}
+	return nil
+}

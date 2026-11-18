@@ -1,0 +1,66 @@
+package purchase4askstage
+
+import (
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	s "github.com/sneat-co/askstage/backend/showpurchase"
+	"math"
+)
+
+func domainQuote(q *dbo4askstage.PurchaseReturn) *s.Quote {
+	if q == nil {
+		return nil
+	}
+	return &s.Quote{Revision: q.Revision, RefundCents: q.RefundCents, Remaining: q.Remaining}
+}
+func storedQuote(q *s.Quote) *dbo4askstage.PurchaseReturn {
+	if q == nil {
+		return nil
+	}
+	return &dbo4askstage.PurchaseReturn{Revision: q.Revision, RefundCents: q.RefundCents, Remaining: q.Remaining}
+}
+func fromPurchase(p s.Purchase) *dbo4askstage.PurchaseDbo {
+	r := &dbo4askstage.PurchaseDbo{PayerUserID: p.Scope.PayerUserID, OrderID: p.OrderID, PaymentID: p.PaymentID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Units: p.Offer.Units, PaidCents: p.Offer.PaidCents, SingleCents: p.Offer.SingleCents, PaidAt: p.PaidAt, PeriodStart: p.Start, PeriodEnd: p.End, Revision: int64(p.Revision), Restricted: p.Restricted, Closed: p.Closed, StoppedAt: p.StoppedAt, PendingReturn: storedQuote(p.Pending), ReturnReceipt: storedQuote(p.Receipt), Uses: make([]dbo4askstage.PurchaseUse, 0, len(p.Uses))}
+	for _, u := range p.Uses {
+		r.Uses = append(r.Uses, dbo4askstage.PurchaseUse{ShowID: u.ShowID, Delivered: u.Delivered})
+		if u.Delivered {
+			r.Delivered++
+		} else {
+			r.Reserved++
+		}
+	}
+	return r
+}
+func toPurchase(spaceID, id string, r *dbo4askstage.PurchaseDbo) (s.Purchase, error) {
+	if !validID(id) || r.Revision < 1 || r.Revision == math.MaxInt64 || r.Delivered < 0 || r.Reserved < 0 || r.Reserved+r.Delivered != len(r.Uses) || len(r.Uses) > r.Units {
+		return s.Purchase{}, s.ErrInvalid
+	}
+	st := s.Settlement{OrderID: r.OrderID, ID: id, PaymentID: r.PaymentID, Scope: s.Scope{SpaceID: spaceID, PayerUserID: r.PayerUserID}, Offer: s.Offer{Plan: r.Plan, Tier: r.Tier, Units: r.Units, PaidCents: r.PaidCents, SingleCents: r.SingleCents}, PaidAt: r.PaidAt, Start: r.PeriodStart, End: r.PeriodEnd}
+	var b s.Book
+	if err := b.ApplySettlement(st); err != nil {
+		return s.Purchase{}, err
+	}
+	p := b[0]
+	p.Revision = uint64(r.Revision)
+	p.Closed, p.Restricted, p.StoppedAt = r.Closed, r.Restricted, r.StoppedAt
+	p.Receipt, p.Pending = domainQuote(r.ReturnReceipt), domainQuote(r.PendingReturn)
+	p.Renewing = p.Offer.Recurring() && !p.Closed && p.StoppedAt == nil
+	if p.Closed != (p.Receipt != nil) || (p.Closed && p.Pending != nil) {
+		return s.Purchase{}, s.ErrInvalid
+	}
+	delivered := 0
+	seen := map[string]bool{}
+	for _, u := range r.Uses {
+		if !validID(u.ShowID) || seen[u.ShowID] {
+			return s.Purchase{}, s.ErrInvalid
+		}
+		seen[u.ShowID] = true
+		p.Uses = append(p.Uses, s.Use{ShowID: u.ShowID, Delivered: u.Delivered})
+		if u.Delivered {
+			delivered++
+		}
+	}
+	if delivered != r.Delivered {
+		return s.Purchase{}, s.ErrInvalid
+	}
+	return p, nil
+}

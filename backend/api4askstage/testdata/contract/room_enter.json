@@ -1,0 +1,14 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "outcome": "admitted",
+    "token": "eyJ.room.sig",
+    "roomURL": "https://fake.daily.test/grpt-x",
+    "expiresAt": "2026-11-20T18:01:00Z"
+  }
+}

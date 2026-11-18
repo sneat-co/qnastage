@@ -23,6 +23,7 @@ import (
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
@@ -87,6 +88,8 @@ const (
 const (
 	ParticipantRoleHost      = "host"
 	ParticipantRoleModerator = "moderator"
+	// ParticipantRoleSpeaker may be in the show's video room now.
+	ParticipantRoleSpeaker = "speaker"
 )
 
 // Caller is the signed-in person a step acts for. The host fills it from
@@ -123,10 +126,26 @@ type Happenings interface {
 
 // Options configures a Facade. Zero values take the production defaults.
 type Options struct {
-	Now        func() time.Time
-	Random     io.Reader
-	Roles      ParticipantRoles
-	Happenings Happenings
+	PurchasedShows             PurchasedShows
+	ShowPurchases              showpurchase.Commerce
+	HostBroadcastRoom          HostBroadcastRoom
+	BroadcastConsentWithdrawal BroadcastConsentWithdrawal
+	BroadcastInvitationRemoval BroadcastInvitationRemoval
+	// VideoInvalidated is a nonblocking best-effort hint after privacy/stage commits.
+	VideoInvalidated func(context.Context, dal4askstage.ShowRef)
+	StaffGrants      StaffGrants
+	RoomStaffAccess  RoomStaffAccessReader
+	RoomMemberAccess RoomMemberAccessReader
+	// CallInWording must identify approved copy; empty disables call-in writes.
+	CallInWording      string
+	CallInConsents     CallInConsents
+	CallInPrompts      CallInPrompts
+	CallInTurns        CallInTurns
+	CallInEntitlements CallInEntitlements
+	Now                func() time.Time
+	Random             io.Reader
+	Roles              ParticipantRoles
+	Happenings         Happenings
 	// SpaceRoles answers the caller's roles in the show's Space for the
 	// by-code entry points (bycode.go). Without it a by-code caller has the
 	// Space roles it was given (none from HTTP: fail closed).
@@ -136,20 +155,58 @@ type Options struct {
 	// steps answer ErrCalendarUnavailable, and edit and delete make no
 	// calendar call (no plan can have a date).
 	ShowEntries ShowEntryPort
+	// Contacts supplies the legacy room member contact. RoomMemberAccess, when
+	// configured, replaces this room-only read along with legacy role reads.
+	Contacts SpaceContacts
+	// Room enters a person into a show's video room, in process
+	// (room_enter.go). Without it no one enters a room by code.
+	Room RoomGate
+	// UnpaidVideoSpaces are the founder test Spaces where a video show may
+	// publish and go live unpaid (owner, Q8, 2026-11-16). Everywhere else a
+	// video show waits for Paymentus (ErrVideoNotAvailable).
+	UnpaidVideoSpaces []coretypes.SpaceID
+	// ShowRoom and Streamer are the video ports (video.go): without them no
+	// video show goes live.
+	ShowRoom     ShowRoom
+	TerminalRoom TerminalShowRoom
+	Streamer     ShowStreamer
+	// VideoSynchronizer must share the Streamer coordinator; no background delivery is implied.
+	VideoSynchronizer ShowStreamSynchronizer
+	// VideoFailed is told when End could not stop a video show's stream or
+	// close its room (the host logs and alerts).
+	VideoFailed func(show dal4askstage.ShowRef, err error)
 	// CountFailed is told when a background count fails (the host logs it).
 	// The count is retried by a later live build after a minute, or by
 	// CountUsage.
 	CountFailed func(show dal4askstage.ShowRef, err error)
+	// Referrals fixes a creator's referrer at their first new show
+	// (referral.go). Without it create_show reads and writes nothing for
+	// referrals.
+	Referrals Referrals
 }
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
 type Facade struct {
-	db         dal.TransactionCoordinator
-	now        func() time.Time
-	random     io.Reader
-	roles      ParticipantRoles
-	happenings Happenings
-	spaceRoles SpaceRoles
+	purchasedShows             PurchasedShows
+	hostBroadcastRoom          HostBroadcastRoom
+	broadcastWithdrawal        BroadcastConsentWithdrawal
+	broadcastInvitationRemoval BroadcastInvitationRemoval
+	videoInvalidated           func(context.Context, dal4askstage.ShowRef)
+	videoOps                   videoOperations
+	staffGrants                StaffGrants
+	roomStaffAccess            RoomStaffAccessReader
+	roomMemberAccess           RoomMemberAccessReader
+	callInWording              string
+	callInConsents             CallInConsents
+	callInPrompts              CallInPrompts
+	callInTurns                CallInTurns
+	callInEntitlements         CallInEntitlements
+	db                         dal.TransactionCoordinator
+	now                        func() time.Time
+	random                     io.Reader
+	roles                      ParticipantRoles
+	happenings                 Happenings
+	spaceRoles                 SpaceRoles
 	// showEntries is Options.ShowEntries.
 	showEntries ShowEntryPort
 	limiter     *actionLimiter
@@ -158,7 +215,20 @@ type Facade struct {
 	counts      *countFlights
 	// countFailed is Options.CountFailed.
 	countFailed func(show dal4askstage.ShowRef, err error)
-	calls       atomic.Uint64 // numbers calls, for a token a repeated request cannot share
+	// contacts is Options.Contacts.
+	contacts SpaceContacts
+	// room is Options.Room.
+	room RoomGate
+	// unpaidVideoSpaces, showRoom, streamer and videoFailed are Options'.
+	unpaidVideoSpaces []coretypes.SpaceID
+	showRoom          ShowRoom
+	terminalRoom      TerminalShowRoom
+	streamer          ShowStreamer
+	videoSynchronizer ShowStreamSynchronizer
+	videoFailed       func(show dal4askstage.ShowRef, err error)
+	// referrals is Options.Referrals.
+	referrals Referrals
+	calls     atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 	// sweepQuery, when set, replaces the sweep's query (tests only: the
 	// in-memory adapter cannot continue a query ordered by a field).
 	sweepQuery func(ctx context.Context, now time.Time, after dal.Cursor) ([]record.Record, dal.Cursor, error)
@@ -170,9 +240,11 @@ func NewFacade(db dal.DB, o Options) *Facade {
 }
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
-	f := &Facade{db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+	f := &Facade{purchasedShows: o.PurchasedShows, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
-		counts: newCountFlights(), countFailed: o.CountFailed}
+		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
+		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, videoFailed: o.VideoFailed,
+		referrals: o.Referrals}
 	if f.now == nil {
 		f.now = time.Now
 	}

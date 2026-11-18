@@ -165,6 +165,36 @@ describe('HostBoardService', () => {
     expect(svc.$connected()).toBe(true);
   });
 
+  it.each([
+    ['show_not_found', 'not-found'],
+    ['forbidden', 'forbidden'],
+    ['unauthenticated', 'signed-out'],
+  ] as const)(
+    'clears privileged cached data after a definitive %s refusal',
+    async (code, problem) => {
+      const board = vi.fn().mockResolvedValue(answer());
+      const { svc, timers } = setup({ board });
+      svc.open('k7f2xm', undefined, timers);
+      await flush();
+      expect(svc.$queue()).not.toHaveLength(0);
+      board.mockRejectedValue({ error: { error: { code } } });
+      await svc.read();
+      expect(svc.$answer()).toBeUndefined();
+      expect(svc.$queue()).toEqual([]);
+      expect(svc.$problem()).toBe(problem);
+      expect(svc.$connected()).toBe(false);
+      board.mockRejectedValue({ status: 503 });
+      await svc.read();
+      expect(svc.$answer()).toBeUndefined();
+      expect(svc.$problem()).toBe(problem);
+      board.mockResolvedValue(answer());
+      await svc.read();
+      expect(svc.$answer()).toEqual(answer());
+      expect(svc.$problem()).toBeUndefined();
+      expect(svc.$connected()).toBe(true);
+    },
+  );
+
   it('sends a command with the code, the question and a fresh request ID, then re-reads', async () => {
     const { svc, source, timers } = setup({});
     svc.open('k7f2xm', undefined, timers);
@@ -272,6 +302,37 @@ describe('HostBoardService', () => {
     release();
     expect(await first).toBe(true);
     expect(source.finish).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the current question busy when a command on an earlier board finishes', async () => {
+    const release: Array<() => void> = [];
+    const finish = vi.fn(
+      () =>
+        new Promise<{ status: 'finished' }>((resolve) => {
+          release.push(() => resolve({ status: 'finished' }));
+        }),
+    );
+    const { svc, timers } = setup({ finish });
+    svc.open('k7f2xm', undefined, timers);
+    await flush();
+    const earlier = svc.command('finish', 'qa1');
+    expect(svc.$busy().has('qa1')).toBe(true);
+
+    svc.open('abcdef', undefined, timers);
+    expect(svc.$busy().has('qa1')).toBe(false);
+    await flush();
+    const current = svc.command('finish', 'qa1');
+    expect(finish).toHaveBeenCalledTimes(2);
+
+    release[0]();
+    expect(await earlier).toBe(false);
+    expect(svc.$busy().has('qa1')).toBe(true);
+    expect(await svc.command('finish', 'qa1')).toBe(false);
+    expect(finish).toHaveBeenCalledTimes(2);
+
+    release[1]();
+    expect(await current).toBe(true);
+    expect(svc.$busy().has('qa1')).toBe(false);
   });
 
   it('does nothing before open', async () => {

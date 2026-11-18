@@ -6,6 +6,7 @@
 //   this page ──Open the dashboard──▶ /host/{code}
 //   this page ──Back──▶ / (home)
 
+import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -53,7 +54,7 @@ import { showCodeFrom } from '../audience/question-form';
     <ion-header>
       <ion-toolbar color="light">
         <ion-buttons slot="start">
-          <ion-back-button defaultHref="/" />
+          <ion-back-button [defaultHref]="appHome" />
         </ion-buttons>
         <ion-title>Host a show</ion-title>
       </ion-toolbar>
@@ -97,6 +98,7 @@ import { showCodeFrom } from '../audience/question-form';
   styles: '.page { max-width: 560px; margin: 0 auto; }',
 })
 export class HostEntryPageComponent {
+  protected readonly appHome = inject(ASKSTAGE_APP_HOME);
   private readonly router = inject(Router);
   protected readonly $input = signal('');
   protected readonly $touched = signal(false);

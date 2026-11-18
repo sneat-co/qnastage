@@ -140,17 +140,30 @@ func (f *Facade) sweepRecord(ctx context.Context, rec record.Record, sum *SweepS
 // (retryLater), and the failure is answered.
 func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found string) (sweepOutcome, error) {
 	var outcome sweepOutcome
+	var paid *dbo4askstage.ShowDbo
+	// Serialize any paid video terminal transition and its cleanup with Start.
+	if f.purchasedShows != nil {
+		unlock, err := f.videoOps.acquire(ctx, show)
+		if err != nil {
+			return sweepNothing, err
+		}
+		defer unlock()
+	}
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		outcome = sweepNothing
+		paid = nil
 		s, err := readShow(ctx, tx, show)
 		if err != nil {
 			return err
+		}
+		if f.purchasedVideo(show, s) {
+			paid = s
 		}
 		now := f.clock()
 		switch {
 		case s.State != found || s.SweepAt == nil || s.SweepAt.After(now):
 			return nil // changed since the query found it
-		case s.Charge != nil || s.Refund != nil || s.LevelKind() != dbo4askstage.LevelText:
+		case s.Charge != nil || s.Refund != nil || (s.LevelKind() != dbo4askstage.LevelText && !f.purchasedVideo(show, s)):
 			outcome = sweepSkipped
 			return writeRetryAt(ctx, tx, show, now)
 		case s.State == dbo4askstage.ShowStateScheduled:
@@ -158,13 +171,18 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 				return ErrCalendarUnavailable
 			}
 			outcome = sweepCancelled
-			return cancelScheduled(ctx, tx, show, s, f.clock, func() error {
+			return f.cancelWithPurchase(ctx, tx, show, s, func() error {
 				return f.showEntries.CancelShowEntryBySystem(ctx, tx, show, CancelReasonNoStart)
 			})
 		case s.State == dbo4askstage.ShowStateLive:
+			if paid != nil {
+				if err := f.purchasedShows.CheckForCleanup(ctx, tx, show); err != nil {
+					return err
+				}
+			}
 			outcome = sweepEnded
 			return endLive(ctx, tx, show, s, f.clock, nil)
-		case s.State == dbo4askstage.ShowStateEnded && s.Usage == nil:
+		case s.State == dbo4askstage.ShowStateEnded && (s.Usage == nil || paid != nil):
 			outcome = sweepCounted // run after this transaction
 			return nil
 		}
@@ -175,6 +193,14 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 	if err != nil {
 		return sweepNothing, f.retryLater(ctx, show, found, err)
 	}
+	if paid != nil && (outcome == sweepEnded || outcome == sweepCounted) {
+		if failures := f.endVideo(ctx, show, paid); len(failures) > 0 {
+			return sweepNothing, f.retryLater(ctx, show, dbo4askstage.ShowStateEnded, errors.Join(failures...))
+		}
+		if err := f.purchasedShows.ResolveEnded(ctx, show); err != nil {
+			return sweepNothing, f.retryLater(ctx, show, dbo4askstage.ShowStateEnded, err)
+		}
+	}
 	switch outcome {
 	case sweepCancelled, sweepEnded:
 		f.votes.forget(show)
@@ -184,6 +210,21 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 				return sweepNothing, nil
 			}
 			return sweepNothing, f.retryLater(ctx, show, found, err)
+		}
+		if paid != nil {
+			err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+				s, err := readShow(ctx, tx, show)
+				if err != nil {
+					return err
+				}
+				if s.State != dbo4askstage.ShowStateEnded || s.Usage == nil {
+					return ErrInvalidState
+				}
+				return write(ctx, tx, dal4askstage.NewShowKey(show), set(nil, dbo4askstage.FieldSweepAt))
+			})
+			if err != nil {
+				return sweepNothing, f.retryLater(ctx, show, found, err)
+			}
 		}
 	}
 	return outcome, nil

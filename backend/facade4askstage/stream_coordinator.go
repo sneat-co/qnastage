@@ -1,0 +1,327 @@
+// Copyright 2026 Sneat.co
+package facade4askstage
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+)
+
+// StreamDriver is a consumer-owned boundary. The host binds one shared stage
+// streamer, not raw competing provider sends. Errors MUST be opaque, without
+// target/credential text. The coordinator additionally discards arbitrary errors.
+type StreamDriver interface {
+	ShowStreamer
+	ShowStreamSynchronizer
+	RecoverStream(context.Context, dal4askstage.ShowRef) error
+}
+
+type StreamCoordinatorLimits struct {
+	MaxTrackedLocations int
+	CleanupBudget       time.Duration
+}
+
+func (l StreamCoordinatorLimits) Validate() error {
+	if l.MaxTrackedLocations <= 0 || l.CleanupBudget <= 0 {
+		return ErrStreamCoordinatorConfig
+	}
+	return nil
+}
+
+var (
+	ErrStreamCoordinatorConfig   = errors.New("invalid stream coordinator configuration")
+	ErrStreamCoordinatorCapacity = errors.New("stream coordinator capacity exhausted")
+	ErrStreamCoordinatorClosing  = errors.New("stream coordinator is closing")
+	ErrStreamOperation           = errors.New("stream operation failed")
+	ErrStreamCleanupRequired     = errors.New("stream cleanup remains required")
+	ErrStreamRecoveryRequired    = errors.New("known-location stream recovery remains required")
+	ErrStreamNotRunning          = errors.New("stream requires an explicit start")
+)
+
+type StreamCoordinatorState string
+
+const (
+	StreamRunning          StreamCoordinatorState = "running"
+	StreamCleanupRequired  StreamCoordinatorState = "cleanup_required"
+	StreamRecoveryRequired StreamCoordinatorState = "recovery_required"
+)
+
+type StreamObligation struct {
+	Show       dal4askstage.ShowRef
+	State      StreamCoordinatorState
+	RetryAfter time.Time
+	Diagnostic string
+}
+
+// StreamShutdown is a detached snapshot, not a provider/fleet absence proof.
+type StreamShutdown struct {
+	Closed      bool
+	Obligations []StreamObligation
+}
+
+// StreamCoordinator owns one process's bounded stream registry. It is not a
+// worker, durable delivery mechanism or cross-replica fence. Do not mount until
+// single-owner lifetime, recovery discovery and event synchronization are proved.
+// Metadata mutex is never held during driver calls; op serializes all sends.
+type StreamCoordinator struct {
+	driver          StreamDriver
+	limits          StreamCoordinatorLimits
+	op              chan struct{}
+	mu              sync.Mutex
+	entries         map[dal4askstage.ShowRef]*streamEntry
+	closing, closed bool
+	worker          *StreamWorker
+	used            bool
+}
+
+func NewStreamCoordinator(driver StreamDriver, limits StreamCoordinatorLimits) (*StreamCoordinator, error) {
+	if driver == nil {
+		return nil, ErrStreamCoordinatorConfig
+	}
+	if err := limits.Validate(); err != nil {
+		return nil, err
+	}
+	x := &StreamCoordinator{driver: driver, limits: limits, op: make(chan struct{}, 1), entries: map[dal4askstage.ShowRef]*streamEntry{}}
+	x.op <- struct{}{}
+	return x, nil
+}
+func (x *StreamCoordinator) acquire(ctx context.Context) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-x.op:
+	}
+	release := func() { x.op <- struct{}{}; x.wakeWorker() }
+	if err := ctx.Err(); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
+}
+func (x *StreamCoordinator) state(show dal4askstage.ShowRef) (StreamCoordinatorState, bool) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	entry := x.entries[show]
+	if entry == nil {
+		return "", x.closing
+	}
+	return entry.state, x.closing
+}
+func (x *StreamCoordinator) reserve(show dal4askstage.ShowRef, state StreamCoordinatorState, starting bool) error {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.closed {
+		return ErrStreamCoordinatorClosing
+	}
+	if _, ok := x.entries[show]; !ok && len(x.entries) >= x.limits.MaxTrackedLocations {
+		return ErrStreamCoordinatorCapacity
+	}
+	entry := x.entries[show]
+	if entry == nil {
+		entry = &streamEntry{}
+		x.entries[show] = entry
+	}
+	entry.state = state
+	entry.starting = starting
+	entry.markDirty()
+	x.used = true
+	return nil
+}
+func (x *StreamCoordinator) forget(show dal4askstage.ShowRef) {
+	x.mu.Lock()
+	delete(x.entries, show)
+	x.mu.Unlock()
+}
+func opaqueStreamError(err error) error {
+	if err == nil {
+		return nil
+	}
+	// Never wrap the supplied error: even an otherwise classified provider error
+	// may contain a target in its message or an unsafe Unwrap payload.
+	if errors.Is(err, context.Canceled) {
+		return errors.Join(ErrStreamOperation, context.Canceled)
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return errors.Join(ErrStreamOperation, context.DeadlineExceeded)
+	}
+	return ErrStreamOperation
+}
+
+// stopLocked retains recovery barriers even when an ordinary Stop succeeds.
+func (x *StreamCoordinator) stopLocked(ctx context.Context, show dal4askstage.ShowRef) error {
+	state, _ := x.state(show)
+	if state == "" {
+		return nil
+	}
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), x.limits.CleanupBudget)
+	defer cancel()
+	err := opaqueStreamError(x.driver.StopStream(cleanup, show))
+	if state == StreamRecoveryRequired {
+		return errors.Join(ErrStreamRecoveryRequired, err)
+	}
+	if err != nil {
+		_ = x.reserve(show, StreamCleanupRequired, false)
+		return errors.Join(ErrStreamCleanupRequired, err)
+	}
+	x.forget(show)
+	return nil
+}
+func (x *StreamCoordinator) StartStream(ctx context.Context, show dal4askstage.ShowRef, s VideoStream) error {
+	if err := validateShow(show); err != nil {
+		return err
+	}
+	if err := s.Target.Validate(); err != nil {
+		return err
+	}
+	release, err := x.acquire(ctx)
+	if err != nil {
+		return errors.Join(ErrVideoSyncUnresolved, err)
+	}
+	defer release()
+	state, closing := x.state(show)
+	if closing {
+		return ErrStreamCoordinatorClosing
+	}
+	if !x.admitWorkerUse() {
+		return ErrStreamWorkerNotReady
+	}
+	if state == StreamRecoveryRequired {
+		return ErrStreamRecoveryRequired
+	}
+	if state == StreamCleanupRequired {
+		if err := x.stopLocked(ctx, show); err != nil {
+			return err
+		}
+	}
+	// Cleanup deliberately ignores request cancellation. Recheck before a new
+	// send so a successful cleanup cannot lead to Start on an expired request.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Reserve before any potentially applied send; do not store s or its target.
+	if err := x.reserve(show, StreamCleanupRequired, true); err != nil {
+		return err
+	}
+	defer x.setStarting(show, false)
+	if err := opaqueStreamError(x.driver.StartStream(ctx, show, s)); err != nil {
+		return errors.Join(err, x.stopLocked(ctx, show))
+	}
+	_ = x.reserve(show, StreamRunning, false)
+	return nil
+}
+func (x *StreamCoordinator) SyncStream(ctx context.Context, show dal4askstage.ShowRef, overlay string) error {
+	if err := validateShow(show); err != nil {
+		return err
+	}
+	release, err := x.acquire(ctx)
+	if err != nil {
+		return errors.Join(ErrVideoSyncUnresolved, err)
+	}
+	defer release()
+	return x.syncLocked(ctx, show, overlay)
+}
+
+func (x *StreamCoordinator) syncLocked(ctx context.Context, show dal4askstage.ShowRef, overlay string) error {
+	state, closing := x.state(show)
+	if state == StreamRecoveryRequired {
+		return ErrStreamRecoveryRequired
+	}
+	if state == "" {
+		return ErrStreamNotRunning
+	}
+	if closing || state == StreamCleanupRequired {
+		return errors.Join(ErrStreamNotRunning, x.stopLocked(ctx, show))
+	}
+	if err := opaqueStreamError(x.driver.SyncStream(ctx, show, overlay)); err != nil {
+		return errors.Join(err, x.stopLocked(ctx, show))
+	}
+	return nil
+}
+func (x *StreamCoordinator) StopStream(ctx context.Context, show dal4askstage.ShowRef) error {
+	if err := validateShow(show); err != nil {
+		return err
+	}
+	release, err := x.acquire(ctx)
+	if err != nil {
+		return errors.Join(ErrVideoSyncUnresolved, err)
+	}
+	defer release()
+	return x.stopLocked(ctx, show)
+}
+func (x *StreamCoordinator) RecoverKnownLocation(ctx context.Context, show dal4askstage.ShowRef) error {
+	if err := validateShow(show); err != nil {
+		return err
+	}
+	release, err := x.acquire(ctx)
+	if err != nil {
+		return errors.Join(ErrStreamRecoveryRequired, err)
+	}
+	defer release()
+	if err := x.reserve(show, StreamRecoveryRequired, false); err != nil {
+		return err
+	}
+	if err := opaqueStreamError(x.driver.RecoverStream(ctx, show)); err != nil {
+		return errors.Join(ErrStreamRecoveryRequired, err)
+	}
+	x.forget(show)
+	return nil
+}
+
+// Snapshot never waits for a provider call and contains no credential/error text.
+func (x *StreamCoordinator) Snapshot() StreamShutdown {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	out := StreamShutdown{Closed: x.closed, Obligations: make([]StreamObligation, 0, len(x.entries))}
+	for show, entry := range x.entries {
+		out.Obligations = append(out.Obligations, StreamObligation{Show: show, State: entry.state, RetryAfter: entry.retryAfter, Diagnostic: entry.diagnostic})
+	}
+	sort.Slice(out.Obligations, func(i, j int) bool {
+		a, b := out.Obligations[i].Show, out.Obligations[j].Show
+		if a.SpaceID != b.SpaceID {
+			return a.SpaceID < b.SpaceID
+		}
+		return a.ShowID < b.ShowID
+	})
+	return out
+}
+
+// Shutdown closes Start admission immediately. A timeout never detaches an
+// active call or discards obligations. Retain this object and dependencies until
+// cleanup/recovery succeeds; a process exit still loses this memory.
+func (x *StreamCoordinator) Shutdown(ctx context.Context) (StreamShutdown, error) {
+	x.mu.Lock()
+	x.closing = true
+	worker := x.worker
+	x.mu.Unlock()
+	if worker != nil {
+		if err := worker.drain(ctx); err != nil {
+			return x.Snapshot(), errors.Join(ErrVideoSyncUnresolved, err)
+		}
+	}
+	release, err := x.acquire(ctx)
+	if err != nil {
+		return x.Snapshot(), errors.Join(ErrVideoSyncUnresolved, err)
+	}
+	defer release()
+	var failures []error
+	for _, o := range x.Snapshot().Obligations {
+		if err := ctx.Err(); err != nil {
+			failures = append(failures, err)
+			break
+		}
+		if err := x.stopLocked(ctx, o.Show); err != nil {
+			failures = append(failures, err)
+		}
+	}
+	x.mu.Lock()
+	x.closed = len(x.entries) == 0
+	x.mu.Unlock()
+	return x.Snapshot(), errors.Join(failures...)
+}

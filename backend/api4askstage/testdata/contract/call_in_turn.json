@@ -1,0 +1,18 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "serverTime": "2026-11-20T18:00:07.7Z",
+    "stageRev": 2,
+    "turn": {
+      "questionID": "q_S5423gAJQKYd5XjTNB",
+      "promptID": "prompt-one",
+      "endsAt": "2026-11-20T18:02:05.5Z",
+      "expired": false
+    }
+  }
+}

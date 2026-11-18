@@ -1,0 +1,260 @@
+<ion-header
+  ><ion-toolbar color="light"
+    ><ion-title>Show purchases</ion-title></ion-toolbar
+  ></ion-header
+>
+<ion-content>
+  <main>
+    <a routerLink="/shows" [queryParams]="{ space: space() }">My shows</a>
+    <h1>{{ single() ? 'Single-show checkout' : 'Show purchases' }}</h1>
+    @if (!billing() && !single()) {
+      <p>
+        <a
+          routerLink="/purchases"
+          [queryParams]="{ billing: '1', space: space() ?? null }"
+          >Manage my subscription billing</a
+        >
+      </p>
+    }
+    @if (billing()) {
+      <h2>My subscription billing</h2>
+      <form (submit)="$event.preventDefault(); openBilling(teamRef.value)">
+        <label
+          >Team reference <input #teamRef required [value]="space() ?? ''"
+        /></label>
+        <button type="submit">Find my subscriptions</button>
+      </form>
+      @if (error()) {
+        <p role="alert">{{ error() }}</p>
+        <button (click)="reload()">Retry</button>
+      }
+      @if (notice()) {
+        <p role="status">{{ notice() }}</p>
+      }
+      @if (subscriptions(); as rows) {
+        @for (row of rows; track row.purchaseID) {
+          <section>
+            <h3>{{ names[row.plan] }}</h3>
+            <p>Paid through {{ row.periodEnd | date: 'medium' : 'UTC' }} UTC</p>
+            @if (row.renewing) {
+              <p>Stopping renewal keeps your shows through this paid period.</p>
+              <button [disabled]="busy()" (click)="stop(row)">
+                Stop renewal
+              </button>
+            } @else {
+              <p>Renewal stopped</p>
+            }
+          </section>
+        } @empty {
+          <p>
+            No subscriptions found for your account and this team reference.
+          </p>
+        }
+      } @else if (space() && !error()) {
+        <p role="status">Loading subscriptions…</p>
+      }
+    } @else if (account() === 'failed') {
+      <p role="alert">Your teams could not be loaded.</p>
+      <button (click)="planner.retry()">Retry</button>
+    } @else if (!spaces()) {
+      <p role="status">Loading teams…</p>
+    } @else if (!spaces()?.length) {
+      <p>You need an organizer team to purchase or manage shows.</p>
+      @if (single()) {
+        <a routerLink="/shows/new" [queryParams]="{ singleTier: offer()?.tier }"
+          >Plan your first video show</a
+        >
+      } @else {
+        <a routerLink="/shows">Open My shows to set up or select your team</a>
+      }
+    } @else {
+      <label
+        >Organizer team
+        <select [value]="space() ?? ''" (change)="choose($event)">
+          <option value="" disabled>Choose your team</option>
+          @for (team of spaces(); track team.id) {
+            <option [value]="team.id">{{ team.title }}</option>
+          }
+        </select>
+      </label>
+      @if (single()) {
+        @if (scope(); as organizer) {
+          @if (offer(); as selected) {
+            <askstage-single-show-picker
+              [organizer]="organizer"
+              [tier]="selected.tier"
+              [audience]="selected.audience"
+              [price]="selected.total"
+              [requestedShow]="requestedShow()"
+            />
+          }
+        }
+      } @else if (space()) {
+        @if (error()) {
+          <p role="alert">{{ error() }}</p>
+        }
+        @if (notice()) {
+          <p role="status">{{ notice() }}</p>
+        }
+        @if (purchases(); as list) {
+          @if (offer(); as selected) {
+            @if (selected.plan !== 'single') {
+              <section>
+                <h2>{{ names[selected.plan] }}</h2>
+                <p>
+                  {{ selected.audience }} subscribers or followers ·
+                  {{ selected.total | currency: 'EUR' }}
+                  @switch (selected.plan) {
+                    @case ('weekly') {
+                      every four weeks
+                    }
+                    @case ('monthly') {
+                      per year
+                    }
+                    @default {
+                      once
+                    }
+                  }
+                </p>
+                <p>
+                  <a href="/payment-and-refund-policy/"
+                    >Payment and refund policy and FAQ</a
+                  >
+                </p>
+                <button class="confirm" [disabled]="busy()" (click)="buy()">
+                  Continue to payment
+                </button>
+              </section>
+            }
+          }
+          @if (!list.length) {
+            <p>You have no show purchases for this team.</p>
+          }
+          @if (list.length) {
+            <p>{{ available() }} shows available across your purchases.</p>
+          }
+          @for (p of list; track p.purchaseID) {
+            <section>
+              <h2>{{ names[p.plan] }}</h2>
+              <p>{{ audience(p.tier) }} subscribers or followers</p>
+              <p>
+                {{
+                  p.closed || p.expired || p.restricted || p.pendingReturn
+                    ? 0
+                    : p.available
+                }}
+                available · {{ p.reserved }} reserved ·
+                {{ p.delivered }} delivered
+              </p>
+              @if (p.periodEnd) {
+                <p>
+                  Valid through
+                  {{ p.periodEnd | date: 'medium' : 'UTC' }} UTC
+                </p>
+              }
+              @if (p.closed) {
+                <p>Closed</p>
+              } @else if (p.restricted) {
+                <p>This purchase is on hold while its payment is reviewed.</p>
+              } @else if (p.pendingReturn; as pending) {
+                <p>
+                  Your return of
+                  {{ pending.refundCents / 100 | currency: 'EUR' }} to your
+                  shared euro balance is pending.
+                </p>
+                <button [disabled]="busy()" (click)="confirm(p)">
+                  Resume return
+                </button>
+              } @else if (p.expired) {
+                <p>Expired</p>
+              } @else {
+                @if (p.scheduledGrants?.length) {
+                  <p>Your next shows become available on these dates</p>
+                  <ul>
+                    @for (at of p.scheduledGrants; track at) {
+                      <li>{{ at | date: 'medium' : 'UTC' }} UTC</li>
+                    }
+                  </ul>
+                }
+                @if (p.renewing) {
+                  <p>
+                    Stopping renewal keeps shows scheduled through the end of
+                    this paid period.
+                  </p>
+                  <button [disabled]="busy()" (click)="stop(p)">
+                    Stop renewal
+                  </button>
+                }
+                @let q = quote();
+                @if (p.reserved > 0) {
+                  <p>Resolve open bookings before requesting a return.</p>
+                } @else if (q && q.purchaseID === p.purchaseID) {
+                  @if (q.refundCents > 0) {
+                    <p>
+                      Return all {{ q.remaining }} remaining shows for
+                      {{ q.refundCents / 100 | currency: 'EUR' }} in your shared
+                      euro balance?
+                    </p>
+                    @if (p.plan === 'weekly' || p.plan === 'monthly') {
+                      <p>
+                        Confirming ends this paid period, cancels future show
+                        grants and stops renewal.
+                      </p>
+                    }
+                    <button [disabled]="busy()" (click)="quote.set(undefined)">
+                      Keep shows
+                    </button>
+                    <button
+                      class="confirm"
+                      [disabled]="busy()"
+                      (click)="confirm(p)"
+                    >
+                      Confirm return
+                    </button>
+                  } @else if (q.remaining === 0) {
+                    <p>
+                      The return value is €0. This purchase has no shows left to
+                      return.
+                    </p>
+                  } @else {
+                    <p>
+                      The return value is €0. You keep your remaining shows.
+                    </p>
+                  }
+                } @else {
+                  <button [disabled]="busy()" (click)="preview(p)">
+                    @if (p.refundEstimateCents === 0) {
+                      See refund calculation
+                    } @else if (
+                      p.refundEstimateCents && p.refundEstimateCents > 0
+                    ) {
+                      Get refund (up to
+                      {{
+                        p.refundEstimateCents / 100
+                          | currency: 'EUR' : 'symbol' : '1.0-2'
+                      }})
+                    } @else {
+                      Check refund amount
+                    }
+                  </button>
+                }
+              }
+            </section>
+          }
+          <a
+            routerLink="/checkout"
+            [queryParams]="{ tier: '0', space: space() }"
+            >Choose a show plan</a
+          >
+        } @else if (!error()) {
+          <p role="status">Loading purchases…</p>
+        }
+        <p>
+          <button [disabled]="busy()" (click)="reload()">
+            Refresh purchases
+          </button>
+        </p>
+      }
+    }
+  </main>
+</ion-content>

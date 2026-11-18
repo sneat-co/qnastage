@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { IonIcon } from '@ionic/angular/ion-icon';
 import { IonItem } from '@ionic/angular/ion-item';
@@ -12,6 +12,7 @@ import { IonRouterOutlet } from '@ionic/angular/ion-router-outlet';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import { BaseAppComponent } from '@sneat/app';
+import { ASKSTAGE_APP_HOME } from '@sneat/extension-askstage';
 import { AuthMenuItemComponent } from '@sneat/auth-ui';
 
 // Extends BaseAppComponent for the shared app lifecycle (redirect sign-in
@@ -27,22 +28,37 @@ import { AuthMenuItemComponent } from '@sneat/auth-ui';
       <ion-menu menuId="mainMenu" contentId="main" #menu>
         <ion-header>
           <ion-toolbar color="light">
-            <ion-title [routerLink]="'/'" tappable (click)="menu.close()">
-              AskStage.tv
+            <ion-title>
+              <a class="brand" [routerLink]="appHome" (click)="menu.close()"
+                >AskStage.tv</a
+              >
             </ion-title>
           </ion-toolbar>
         </ion-header>
         <ion-content>
           <ion-list lines="none">
-            <ion-item routerLink="/" [routerLinkActiveOptions]="{ exact: true }" routerLinkActive="active" (click)="menu.close()">
+            <ion-item
+              [routerLink]="appHome"
+              [routerLinkActiveOptions]="{ exact: true }"
+              routerLinkActive="active"
+              (click)="menu.close()"
+            >
               <ion-icon name="people-outline" slot="start" />
               <ion-label>Join a show</ion-label>
             </ion-item>
-            <ion-item routerLink="/host" routerLinkActive="active" (click)="menu.close()">
+            <ion-item
+              routerLink="/host"
+              routerLinkActive="active"
+              (click)="menu.close()"
+            >
               <ion-icon name="mic-outline" slot="start" />
               <ion-label>Host a show</ion-label>
             </ion-item>
-            <ion-item routerLink="/shows" routerLinkActive="active" (click)="menu.close()">
+            <ion-item
+              routerLink="/shows"
+              routerLinkActive="active"
+              (click)="menu.close()"
+            >
               <ion-icon name="calendar-outline" slot="start" />
               <ion-label>My shows</ion-label>
             </ion-item>
@@ -53,6 +69,7 @@ import { AuthMenuItemComponent } from '@sneat/auth-ui';
       <ion-router-outlet id="main" />
     </ion-app>
   `,
+  styles: '.brand { color: inherit; text-decoration: none; }',
   imports: [
     IonApp,
     IonMenu,
@@ -70,4 +87,6 @@ import { AuthMenuItemComponent } from '@sneat/auth-ui';
     AuthMenuItemComponent,
   ],
 })
-export class App extends BaseAppComponent {}
+export class App extends BaseAppComponent {
+  protected readonly appHome = inject(ASKSTAGE_APP_HOME);
+}

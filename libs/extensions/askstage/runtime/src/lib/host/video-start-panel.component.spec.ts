@@ -1,0 +1,220 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PlannedShow } from '../planning/planning-api';
+import {
+  VideoStartPanelComponent,
+  validVideoTarget,
+} from './video-start-panel.component';
+import { UNKNOWN_VIDEO_START, VideoStartSource } from './video-start-source';
+
+const show: PlannedShow = {
+  id: 'show-1',
+  spaceID: 'space-1',
+  code: 'rc8zf4',
+  title: 'Video',
+  description: '',
+  createdAt: '',
+  createdBy: 'owner',
+  state: 'scheduled',
+  level: { kind: 'video' },
+};
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+function mount() {
+  const source = {
+    resolve: vi.fn().mockResolvedValue(show),
+    start: vi.fn().mockResolvedValue({ ...show, state: 'live' }),
+  };
+  TestBed.configureTestingModule({
+    imports: [VideoStartPanelComponent],
+    providers: [{ provide: VideoStartSource, useValue: source }],
+  });
+  const fixture = TestBed.createComponent(VideoStartPanelComponent);
+  let current = true;
+  fixture.componentRef.setInput('context', {
+    code: show.code,
+    current: () => current,
+  });
+  fixture.detectChanges();
+  const panel = fixture.componentInstance;
+  const attempted = vi.fn();
+  panel.attempted.subscribe(attempted);
+  function input(name: string, value: string) {
+    fixture.nativeElement
+      .querySelector(`[data-test="${name}"]`)
+      .dispatchEvent(new CustomEvent('ionInput', { detail: { value } }));
+    fixture.detectChanges();
+  }
+  async function prepare() {
+    await panel.prepare();
+    fixture.detectChanges();
+    input('stream-url', 'rtmps://example.test/live');
+    input('stream-key', 'secret-key');
+  }
+  return {
+    fixture,
+    panel,
+    source,
+    attempted,
+    input,
+    prepare,
+    revoke: () => {
+      current = false;
+    },
+  };
+}
+afterEach(() => TestBed.resetTestingModule());
+describe('explicit video Start UI', () => {
+  it('renders validated inputs and starts once with fresh organizer resolution', async () => {
+    const h = mount();
+    expect(h.source.resolve).not.toHaveBeenCalled();
+    await h.panel.prepare();
+    h.fixture.detectChanges();
+    expect(
+      h.fixture.nativeElement.querySelector('[data-test="start-video"]')
+        .disabled,
+    ).toBe(true);
+    h.input('stream-url', 'https://example.test');
+    h.input('stream-key', 'secret-key');
+    expect(
+      h.fixture.nativeElement.querySelector('[data-test="start-video"]')
+        .disabled,
+    ).toBe(true);
+    h.input('stream-url', 'rtmps://example.test/live');
+    expect(
+      h.fixture.nativeElement.querySelector('[data-test="start-video"]')
+        .disabled,
+    ).toBe(false);
+    await h.panel.start();
+    h.fixture.detectChanges();
+    expect(h.source.resolve).toHaveBeenCalledTimes(2);
+    expect(h.source.start).toHaveBeenCalledTimes(1);
+    expect(h.source.start.mock.calls[0][1]).toEqual({
+      url: 'rtmps://example.test/live',
+      key: 'secret-key',
+    });
+    expect(h.attempted).toHaveBeenCalledOnce();
+    expect(h.panel.$key()).toBe('');
+    expect(h.fixture.nativeElement.textContent).toContain('server accepted');
+  });
+  it('does not cancel a dispatched write or suggest that cancellation stops broadcasting', async () => {
+    const h = mount();
+    await h.prepare();
+    const pending = deferred<PlannedShow>();
+    h.source.start.mockReturnValue(pending.promise);
+    const started = h.panel.start();
+    await Promise.resolve();
+    h.fixture.detectChanges();
+    expect(h.source.start).toHaveBeenCalledOnce();
+    expect(
+      h.fixture.nativeElement.querySelector('[data-test="cancel-video"]')
+        .disabled,
+    ).toBe(true);
+    h.panel.cancel();
+    await h.panel.start();
+    expect(h.source.start).toHaveBeenCalledOnce();
+    expect(h.source.start.mock.calls[0][2].aborted).toBe(false);
+    pending.reject(new Error('secret-key rtmps://credential-bearing-error'));
+    await started;
+    h.fixture.detectChanges();
+    expect(h.panel.$message()).toBe(UNKNOWN_VIDEO_START);
+    expect(h.attempted).toHaveBeenCalledOnce();
+    expect(h.fixture.nativeElement.textContent).not.toContain('secret-key');
+    expect(h.panel.$key()).toBe('');
+  });
+  it('cancels pending preflight without dispatching a late response', async () => {
+    const h = mount();
+    await h.prepare();
+    const pending = deferred<PlannedShow>();
+    h.source.resolve.mockReturnValue(pending.promise);
+    const started = h.panel.start();
+    h.panel.cancel();
+    pending.resolve(show);
+    await started;
+    expect(h.source.start).not.toHaveBeenCalled();
+    expect(h.panel.$key()).toBe('');
+  });
+  it('clears volatile target and suppresses stale results on destruction', async () => {
+    const h = mount();
+    await h.prepare();
+    const pending = deferred<PlannedShow>();
+    h.source.start.mockReturnValue(pending.promise);
+    const started = h.panel.start();
+    await Promise.resolve();
+    h.fixture.destroy();
+    pending.resolve({ ...show, state: 'live' });
+    await started;
+    expect(h.source.start.mock.calls[0][2].aborted).toBe(true);
+    expect(h.panel.$key()).toBe('');
+    expect(h.attempted).not.toHaveBeenCalled();
+  });
+  it('does not dispatch after authority changes during fresh lookup', async () => {
+    const h = mount();
+    await h.prepare();
+    const pending = deferred<PlannedShow>();
+    h.source.resolve.mockReturnValue(pending.promise);
+    const started = h.panel.start();
+    h.revoke();
+    pending.resolve(show);
+    await started;
+    expect(h.source.start).not.toHaveBeenCalled();
+  });
+  it.each(['text', 'ended', 'changed', 'denied'])(
+    'refuses %s metadata without a write',
+    async (kind) => {
+      const h = mount();
+      if (kind === 'denied')
+        h.source.resolve.mockRejectedValue(new Error('private-url secret-key'));
+      else
+        h.source.resolve.mockResolvedValue({
+          ...show,
+          ...(kind === 'text'
+            ? { level: { kind: 'text' } }
+            : kind === 'ended'
+              ? { state: 'ended' }
+              : { code: 'other-code' }),
+        });
+      await h.panel.prepare();
+      await h.panel.start();
+      h.fixture.detectChanges();
+      expect(h.source.start).not.toHaveBeenCalled();
+      expect(h.panel.$show()).toBeUndefined();
+      expect(h.fixture.nativeElement.textContent).not.toContain('secret-key');
+    },
+  );
+  it('does not start a different internal show returned by the fresh lookup', async () => {
+    const h = mount();
+    await h.prepare();
+    h.source.resolve.mockResolvedValue({ ...show, id: 'replacement' });
+    await h.panel.start();
+    expect(h.source.start).not.toHaveBeenCalled();
+    expect(h.panel.$key()).toBe('');
+  });
+  it('treats an unexpected success body as unknown and refreshes without retry', async () => {
+    const h = mount();
+    await h.prepare();
+    h.source.start.mockResolvedValue({ ...show, id: 'other' });
+    await h.panel.start();
+    expect(h.panel.$message()).toBe(UNKNOWN_VIDEO_START);
+    expect(h.attempted).toHaveBeenCalledOnce();
+    expect(h.source.start).toHaveBeenCalledOnce();
+  });
+  it('validates the server target bounds without trimming credentials', () => {
+    expect(validVideoTarget('rtmp://example.test/live', 'x')).toBe(true);
+    expect(validVideoTarget('rtmps://example.test/live', 'é'.repeat(256))).toBe(
+      true,
+    );
+    expect(validVideoTarget('rtmps://example.test/live', 'é'.repeat(257))).toBe(
+      false,
+    );
+    expect(validVideoTarget('rtmps://example.test/live', '')).toBe(false);
+    expect(validVideoTarget('not a URL', 'x')).toBe(false);
+  });
+});

@@ -1,0 +1,37 @@
+package dbo4askstage
+
+import "time"
+
+// PurchaseDbo is the Space-private entitlement from one paid invoice.
+// The parent identifies the Space and the document ID identifies the invoice.
+type PurchaseDbo struct {
+	PayerUserID   string          `json:"payerUserID" firestore:"payerUserID"`
+	OrderID       string          `json:"orderID" firestore:"orderID"`
+	PaymentID     string          `json:"paymentID" firestore:"paymentID"`
+	Plan          string          `json:"plan" firestore:"plan"`
+	Tier          string          `json:"tier" firestore:"tier"`
+	Units         int             `json:"units" firestore:"units"`
+	PaidCents     int             `json:"paidCents" firestore:"paidCents"`
+	SingleCents   int             `json:"singleCents" firestore:"singleCents"`
+	PaidAt        time.Time       `json:"paidAt" firestore:"paidAt"`
+	PeriodStart   time.Time       `json:"periodStart" firestore:"periodStart"`
+	PeriodEnd     time.Time       `json:"periodEnd" firestore:"periodEnd"`
+	Reserved      int             `json:"reserved" firestore:"reserved"`
+	Delivered     int             `json:"delivered" firestore:"delivered"`
+	Uses          []PurchaseUse   `json:"uses" firestore:"uses"`
+	Revision      int64           `json:"revision" firestore:"revision"`
+	Restricted    bool            `json:"restricted" firestore:"restricted"`
+	Closed        bool            `json:"closed" firestore:"closed"`
+	StoppedAt     *time.Time      `json:"stoppedAt,omitempty" firestore:"stoppedAt,omitempty"`
+	PendingReturn *PurchaseReturn `json:"pendingReturn,omitempty" firestore:"pendingReturn,omitempty"`
+	ReturnReceipt *PurchaseReturn `json:"returnReceipt,omitempty" firestore:"returnReceipt,omitempty"`
+}
+type PurchaseUse struct {
+	ShowID    string `json:"showID" firestore:"showID"`
+	Delivered bool   `json:"delivered" firestore:"delivered"`
+}
+type PurchaseReturn struct {
+	Revision    string `json:"revision" firestore:"revision"`
+	RefundCents int64  `json:"refundCents" firestore:"refundCents"`
+	Remaining   int64  `json:"remaining" firestore:"remaining"`
+}

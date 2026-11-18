@@ -37,7 +37,12 @@ const RoutePrefix = "/v0/askstage/"
 // facade.GetSneatDB.
 type DBProvider = func(ctx context.Context) (dal.DB, error)
 
-var errShutDown = errors.New("askstage: the API was shut down before its first request")
+// ErrShutDown refuses new HTTP, sweep and trusted access after shutdown.
+var ErrShutDown = errors.New("askstage: the API was shut down")
+
+var errShutDown = ErrShutDown // existing HTTP error mapping
+
+var errDatabaseUnavailable = errors.New("askstage: database unavailable")
 
 // API serves AskStage's routes over one facade per instance: the facade keeps
 // the one-a-second limiter, the 60 s code memory, the vote copy and the count
@@ -118,18 +123,31 @@ func checkedOrigin(w http.ResponseWriter, r *http.Request) bool {
 func (a *API) getFacade(ctx context.Context) (*facade4askstage.Facade, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.shutDown {
+		return nil, ErrShutDown
+	}
 	if a.facade != nil {
 		return a.facade, nil
 	}
-	if a.shutDown {
-		return nil, errShutDown
+	if a.db == nil {
+		return nil, errDatabaseUnavailable
 	}
 	db, err := a.db(ctx)
 	if err != nil {
 		return nil, err
 	}
+	if db == nil {
+		return nil, errDatabaseUnavailable
+	}
 	a.facade = facade4askstage.NewFacade(db, a.options)
 	return a.facade, nil
+}
+
+// Facade gives trusted host callbacks the same lazy instance as HTTP and sweeps.
+// Call it per operation, not as a replacement cache. Shutdown rejects subsequent
+// access; operations that already acquired the facade retain their semantics.
+func (a *API) Facade(ctx context.Context) (*facade4askstage.Facade, error) {
+	return a.getFacade(ctx)
 }
 
 // Shutdown stops new counts and waits for the running ones

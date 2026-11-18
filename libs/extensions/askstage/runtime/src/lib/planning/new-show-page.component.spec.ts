@@ -77,6 +77,31 @@ describe('NewShowPageComponent', () => {
     expect(text).toContain('about 2 seconds');
   });
 
+  it('refuses a stale checkout team instead of creating a draft in another team', async () => {
+    const { fixture } = setup('removed');
+    fixture.componentRef.setInput('singleTier', '0');
+    const text = await settle(fixture);
+    expect(text).toContain('team is unavailable');
+    expect(has(fixture, 'create')).toBe(false);
+    expect(api.creates).toHaveLength(0);
+  });
+  it('creates a video draft from single-show checkout and opens the exact returned show', async () => {
+    const { fixture, navigate } = setup('spacezulu7q');
+    fixture.componentRef.setInput('singleTier', '2');
+    await settle(fixture);
+    typeInto(fixture, 'title', 'Friday conversation');
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(api.creates[0].level?.kind).toBe('video');
+    expect(navigate).toHaveBeenCalledWith(['/', 'rc8zf4'], {
+      replaceUrl: true,
+      queryParams: {
+        singleTier: '2',
+        space: 'spacezulu7q',
+        show: 'sh_w2rh6vxyqudu7ui7ptux',
+      },
+    });
+  });
   it('creates a plan with the contract body and opens its page, replacing the form', async () => {
     const { fixture, navigate } = setup('spacezulu7q');
     await settle(fixture);
@@ -113,7 +138,7 @@ describe('NewShowPageComponent', () => {
     choose(fixture, 'level', 'video');
     choose(fixture, 'audience', 'large');
     const text = await settle(fixture);
-    expect(text).toContain('Paid video shows are not available yet');
+    expect(text).toContain('your team can run a show at this audience tier');
     expect(text).toContain('15–20 seconds');
     el(fixture, 'create').click();
     await settle(fixture);
@@ -325,5 +350,171 @@ describe('NewShowPageComponent', () => {
     expect(has(fixture, 'create')).toBe(false);
     expect(spaceServer.calls).toEqual([]);
     expect(api.creates).toEqual([]);
+  });
+});
+
+describe('NewShowPageComponent pending account changes', () => {
+  function switchAccount(uid: string) {
+    planner.userID.next(undefined);
+    planner.signedIn.next(false);
+    planner.account.next('loading');
+    planner.spaces.next(undefined);
+    planner.userID.next(uid);
+    planner.signedIn.next(true);
+    planner.spaces.next([{ id: 'b-space', title: 'B' }]);
+    planner.memberSpaces.next(0);
+    planner.account.next('ready');
+  }
+
+  it.each(['uid-b', 'uid-a'])(
+    'does not send the old draft after pending space creation and sign-out then %s',
+    async (uid) => {
+      planner = fakePlanner([]);
+      let finish!: (id: string) => void;
+      vi.spyOn(spaceServer, 'createSpace').mockReturnValue(
+        new Promise((resolve) => (finish = resolve)),
+      );
+      const { fixture, navigate } = setup();
+      await settle(fixture);
+      typeInto(fixture, 'title', 'Private draft A');
+      el(fixture, 'create').click();
+      for (let i = 0; i < 12; i++) await Promise.resolve();
+      expect(spaceServer.createSpace).toHaveBeenCalledOnce();
+      switchAccount(uid);
+      finish('a-space');
+      await settle(fixture);
+      expect(api.creates).toHaveLength(0);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(dialogs.shared).toEqual([]);
+      expect(
+        (el(fixture, 'title') as HTMLElement & { value: string }).value,
+      ).toBe('');
+      expect(has(fixture, 'error')).toBe(false);
+    },
+  );
+
+  it.each(['success', 'failure'])(
+    'ignores a stale createShow %s and permits a fresh account draft',
+    async (result) => {
+      let finish!: () => void;
+      api.hold = new Promise<void>((resolve) => (finish = resolve));
+      if (result === 'failure') api.failNext.create = NO_ANSWER;
+      const { fixture, navigate } = setup('spacezulu7q');
+      await settle(fixture);
+      typeInto(fixture, 'title', 'Private draft A');
+      el(fixture, 'create').click();
+      expect(api.creates).toHaveLength(1);
+      const oldRequest = api.creates[0].requestID;
+      switchAccount('uid-b');
+      finish();
+      await settle(fixture);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(dialogs.shared).toEqual([]);
+      expect(device.data['askstage.lastPlanningSpace']).toBeUndefined();
+      expect(TestBed.inject(PlanLookup).take('rc8zf4')).toBeUndefined();
+      expect(has(fixture, 'error')).toBe(false);
+      expect(
+        (el(fixture, 'title') as HTMLElement & { value: string }).value,
+      ).toBe('');
+      api.hold = undefined;
+      typeInto(fixture, 'title', 'Draft B');
+      el(fixture, 'create').click();
+      await settle(fixture);
+      expect(api.creates).toHaveLength(2);
+      expect(api.creates[1].requestID).not.toBe(oldRequest);
+      expect(api.creates[1].title).toBe('Draft B');
+      expect(navigate).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('does not open a stale share dialog after navigation finishes for a replaced account', async () => {
+    const { fixture, navigate } = setup('spacezulu7q');
+    let finish!: (value: boolean) => void;
+    navigate.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await settle(fixture);
+    typeInto(fixture, 'title', 'Draft A');
+    el(fixture, 'create').click();
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(navigate).toHaveBeenCalledOnce();
+    switchAccount('uid-b');
+    finish(true);
+    await settle(fixture);
+    expect(dialogs.shared).toEqual([]);
+  });
+});
+
+describe('NewShowPageComponent view lifetime', () => {
+  it.each(['leave', 'destroy'])(
+    'retires an unresolved show request on %s',
+    async (event) => {
+      let finish!: () => void;
+      api.hold = new Promise<void>((resolve) => (finish = resolve));
+      const { fixture, navigate } = setup('spacezulu7q');
+      await settle(fixture);
+      typeInto(fixture, 'title', 'Private draft');
+      el(fixture, 'create').click();
+      expect(api.creates).toHaveLength(1);
+      if (event === 'leave') fixture.componentInstance.ionViewWillLeave();
+      else fixture.destroy();
+      finish();
+      // No UI settling is possible on the destroyed view; drain the dispatched promise.
+      await api.hold;
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(dialogs.shared).toEqual([]);
+      expect(device.data['askstage.lastPlanningSpace']).toBeUndefined();
+    },
+  );
+
+  it.each([true, false])(
+    'shares only after successful own navigation: %s',
+    async (navigated) => {
+      const { fixture, navigate } = setup('spacezulu7q');
+      navigate.mockImplementation(async () => {
+        fixture.componentInstance.ionViewWillLeave();
+        return navigated;
+      });
+      await settle(fixture);
+      typeInto(fixture, 'title', 'Draft');
+      el(fixture, 'create').click();
+      await settle(fixture);
+      expect(navigate).toHaveBeenCalledOnce();
+      expect(dialogs.shared).toEqual(navigated ? ['rc8zf4'] : []);
+    },
+  );
+
+  it('keeps the new account sending when the previous request fails late', async () => {
+    let rejectOld!: (error: unknown) => void;
+    let finishNew!: () => void;
+    const original = api.createShow.bind(api);
+    vi.spyOn(api, 'createShow')
+      .mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (rejectOld = reject)),
+      )
+      .mockImplementationOnce((body) =>
+        new Promise<void>((resolve) => (finishNew = resolve)).then(() =>
+          original(body),
+        ),
+      );
+    const { fixture, navigate } = setup('spacezulu7q');
+    await settle(fixture);
+    typeInto(fixture, 'title', 'A');
+    el(fixture, 'create').click();
+    planner.userID.next(undefined);
+    planner.userID.next('uid-b');
+    planner.spaces.next([{ id: 'b-space', title: 'B' }]);
+    await settle(fixture);
+    typeInto(fixture, 'title', 'B');
+    el(fixture, 'create').click();
+    rejectOld(NO_ANSWER);
+    await settle(fixture);
+    expect(
+      (el(fixture, 'create') as HTMLElement & { disabled: boolean }).disabled,
+    ).toBe(true);
+    expect(has(fixture, 'error')).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+    finishNew();
+    await settle(fixture);
+    expect(navigate).toHaveBeenCalledOnce();
   });
 });

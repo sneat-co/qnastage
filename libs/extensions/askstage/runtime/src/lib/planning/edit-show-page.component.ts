@@ -2,6 +2,7 @@
 // Entry: the planned page's Edit. Exits: Save → /{code} (replaceUrl), with
 // the saved plan; Cancel → /{code}. A refusal stays here with its text.
 
+import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -76,7 +77,9 @@ type PageState =
     <ion-header>
       <ion-toolbar color="light">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
-        <ion-title><a routerLink="/" class="brand">AskStage.tv</a></ion-title>
+        <ion-title
+          ><a [routerLink]="appHome" class="brand">AskStage.tv</a></ion-title
+        >
       </ion-toolbar>
     </ion-header>
     <ion-content>
@@ -207,6 +210,7 @@ type PageState =
                 data-test="cancel"
                 [disabled]="$sending()"
                 [routerLink]="['/', st.show.code]"
+                [queryParams]="checkoutQuery()"
                 >Cancel</ion-button
               >
             </div>
@@ -217,11 +221,24 @@ type PageState =
   `,
 })
 export class EditShowPageComponent {
+  protected readonly appHome = inject(ASKSTAGE_APP_HOME);
   private readonly api = inject(ASKSTAGE_PLANNING_API);
   private readonly lookup = inject(PlanLookup);
   private readonly router = inject(Router);
 
   readonly code = input.required<string>();
+  readonly singleTier = input<string>();
+  readonly space = input<string>();
+  readonly show = input<string>();
+  protected readonly checkoutQuery = computed(() =>
+    this.singleTier() === undefined
+      ? null
+      : {
+          singleTier: this.singleTier(),
+          space: this.space(),
+          show: this.show(),
+        },
+  );
 
   protected readonly $state = signal<PageState>({ kind: 'loading' });
   protected readonly $title = signal('');
@@ -299,7 +316,10 @@ export class EditShowPageComponent {
           ? await this.api.editShow(body)
           : show;
       this.lookup.hold(saved);
-      await this.router.navigate(['/', saved.code], { replaceUrl: true });
+      await this.router.navigate(['/', saved.code], {
+        replaceUrl: true,
+        ...(this.checkoutQuery() ? { queryParams: this.checkoutQuery() } : {}),
+      });
     } catch (err) {
       this.$error.set(
         planningErrorText(

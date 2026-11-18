@@ -141,6 +141,22 @@ func pageScenario(t *testing.T) []recorded {
 // so it shows in review and the TS client is aligned in the same change.
 func TestContract(t *testing.T) {
 	responses := append(append(append(append(append(append(scenario(t), planScenario(t)...), datingScenario(t)...), publishScenario(t)...), cancelScenario(t)...), startScenario(t)...), organiserScenario(t)...)
+	entry, _ := admittedRoomEntry(t)
+	responses = append(responses, recorded{name: "room_enter", w: entry})
+	// Record the production video Start handler with synthetic ports and an
+	// authorized unpaid-pilot owner; the golden must pin its actual HTTP reply.
+	video, ports, _, _, body := videoStartEnv(t)
+	started := video.must(http.MethodPost, PathStartVideoShow, uidOwner, body)
+	if len(ports.closes) != 1 || len(ports.starts) != 1 {
+		t.Fatal("video Start contract did not exercise both provider ports")
+	}
+	responses = append(responses, recorded{name: "start_video_show", w: started})
+	responses = append(responses, callInScenario(t)...)
+	responses = append(responses, promptScenario(t)...)
+	responses = append(responses, turnScenario(t)...)
+	responses = append(responses, staffGrantScenario(t)...)
+	responses = append(responses, broadcastJourney(t)...)
+	responses = append(responses, purchaseScenario(t)...)
 	dir := filepath.Join("testdata", "contract")
 	var names []string
 	for _, r := range responses {

@@ -7,8 +7,14 @@ import {
 
 export const appRoutes: Route[] = [
   {
-    // Public landing: enter the show code seen on the stream.
+    // In-app Home stays in the application; the public site owns origin '/'.
     path: '',
+    pathMatch: 'full',
+    redirectTo: '/app',
+  },
+  {
+    // Public code entry, independent of the document's asset base.
+    path: 'app',
     pathMatch: 'full',
     loadComponent: () =>
       import('./home/askstage-home-page.component').then(
@@ -16,10 +22,29 @@ export const appRoutes: Route[] = [
       ),
   },
   {
+    path: 'checkout',
+    pathMatch: 'full',
+    data: { title: 'Checkout' },
+    loadComponent: () =>
+      import('./checkout/checkout-page.component').then(
+        (m) => m.CheckoutPageComponent,
+      ),
+  },
+  {
+    path: 'purchases',
+    pathMatch: 'full',
+    canActivate: [sneatAuthGuard],
+    data: { title: 'Show purchases' },
+    loadComponent: () =>
+      import('./purchases/purchases-page.component').then(
+        (m) => m.PurchasesPageComponent,
+      ),
+  },
+  {
     // sneat-auth-menu-item navigates here on sign-out.
     path: 'signed-out',
     pathMatch: 'full',
-    redirectTo: '',
+    redirectTo: '/app',
   },
   {
     // User profile (linked auth accounts, country), from the side menu.

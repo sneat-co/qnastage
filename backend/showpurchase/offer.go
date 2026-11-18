@@ -1,0 +1,51 @@
+// Package showpurchase defines organizer show entitlements. Paymentus owns
+// provider settlement, balance credits and return amounts.
+package showpurchase
+
+import (
+	"errors"
+	"time"
+)
+
+var ErrInvalid = errors.New("invalid show purchase")
+var ErrCheckoutExpiredUnpaid = errors.New("checkout expired before payment")
+var ErrConflict = errors.New("show purchase changed or unavailable")
+
+type Scope struct{ SpaceID, PayerUserID string }
+type Offer struct {
+	Plan, Tier                    string
+	Units, PaidCents, SingleCents int
+}
+
+// SelectOffer is the server-side catalogue. Client-supplied amounts never
+// determine a checkout, grant or refundable value.
+func SelectOffer(plan, tier string) (Offer, error) {
+	if len(tier) != 1 || tier[0] < '0' || tier[0] > '5' {
+		return Offer{}, ErrInvalid
+	}
+	single := 1900 + 1000*int(tier[0]-'0')
+	units, discount := 0, 0
+	switch plan {
+	case "pack5":
+		units, discount = 5, 400
+	case "pack10":
+		units, discount = 10, 800
+	case "weekly":
+		units, discount = 4, 1000
+	case "monthly":
+		units, discount = 12, 1100
+	default:
+		return Offer{}, ErrInvalid
+	}
+	return Offer{Plan: plan, Tier: tier, Units: units, PaidCents: units * (single - discount), SingleCents: single}, nil
+}
+
+func (o Offer) Recurring() bool { return o.Plan == "weekly" || o.Plan == "monthly" }
+
+// anniversary preserves the original UTC day where possible, clamping Jan 31
+// to Feb 28/29 rather than accidentally unlocking March's show in March twice.
+func anniversary(start time.Time, months int) time.Time {
+	first := start.AddDate(0, 0, 1-start.Day()).AddDate(0, months, 0)
+	last := first.AddDate(0, 1, -1).Day()
+	return first.AddDate(0, 0, min(start.Day(), last)-1)
+}

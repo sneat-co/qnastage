@@ -25,7 +25,7 @@ import {
 export type QuestionCommand =
   'approve' | 'reject' | 'hide' | 'present' | 'finish';
 
-/** Why the dashboard cannot open at all (first read refused). */
+/** Why the dashboard cannot open, including access revoked after a good read. */
 export type HostBoardProblem =
   'not-found' | 'forbidden' | 'signed-out' | 'unreachable';
 
@@ -40,10 +40,7 @@ const SHOW_FAILED_TEXT: Record<ShowCommand, string> = {
   end: 'The show was not ended. Try again.',
 };
 
-const SHOW_STATE_AFTER: Record<
-  ShowCommand,
-  ShowCommandAnswer['state']
-> = {
+const SHOW_STATE_AFTER: Record<ShowCommand, ShowCommandAnswer['state']> = {
   end: 'ending',
 };
 
@@ -76,6 +73,8 @@ export class HostBoardService implements OnDestroy {
   /** A read asked for while one was in flight (a re-read after `stale`): it follows at once. */
   private readAgain = false;
   private generation = 0;
+  private staffAuthorityGeneration = 0;
+  private readonly $staffAccessGeneration = signal(0);
   /** Called with the public fields of every staff answer (they are the stamp's, S5). */
   private onFields?: (s: StampAnswer) => void;
 
@@ -93,6 +92,14 @@ export class HostBoardService implements OnDestroy {
     const decided = this.$decided();
     return (this.$answer()?.queue ?? []).filter((q) => !decided.has(q.id));
   });
+
+  /** Invalidates confirmations on a definitive loss of staff access or role change. */
+  get authorityGeneration(): number {
+    return this.staffAuthorityGeneration;
+  }
+
+  /** Changes when a confirmed staff read is definitively revoked. */
+  readonly $accessGeneration = this.$staffAccessGeneration.asReadonly();
 
   open(
     code: string,
@@ -112,8 +119,15 @@ export class HostBoardService implements OnDestroy {
     if (this.timer !== undefined) this.timers.clearTimeout(this.timer);
     this.timer = undefined;
     this.code = undefined;
+    this.onFields = undefined;
     this.reading = false;
     this.readAgain = false;
+    this.$answer.set(undefined);
+    this.$problem.set(undefined);
+    this.$connected.set(true);
+    this.$busy.set(new Set());
+    this.$error.set(undefined);
+    this.$decided.set(new Set());
   }
 
   ngOnDestroy(): void {
@@ -137,6 +151,9 @@ export class HostBoardService implements OnDestroy {
     try {
       const a = await this.source.board(code);
       if (gen !== this.generation) return;
+      const role = this.$answer()?.role;
+      if (role !== undefined && role !== a.role)
+        this.staffAuthorityGeneration++;
       this.$answer.set(a);
       this.$problem.set(undefined);
       this.$connected.set(true);
@@ -157,22 +174,30 @@ export class HostBoardService implements OnDestroy {
       });
     } catch (err) {
       if (gen !== this.generation) return;
-      if (this.$answer()) {
-        this.$connected.set(false);
-      } else {
-        // By code (show_not_found, forbidden, unauthenticated); the status
-        // is the fallback for an answer without an AskStage body.
-        const code = errorCode(err);
-        const status = (err as { status?: number })?.status;
-        this.$problem.set(
-          code === 'show_not_found' || (!code && status === 404)
-            ? 'not-found'
-            : code === 'forbidden' || (!code && status === 403)
-              ? 'forbidden'
-              : code === 'unauthenticated' || (!code && status === 401)
-                ? 'signed-out'
-                : 'unreachable',
-        );
+      // A definitive refusal revokes the old staff answer even after a
+      // successful read. An unknown body code must not hide HTTP 401/403/404.
+      const code = errorCode(err);
+      const status = (err as { status?: number })?.status;
+      const problem: HostBoardProblem =
+        code === 'show_not_found' || status === 404
+          ? 'not-found'
+          : code === 'forbidden' || status === 403
+            ? 'forbidden'
+            : code === 'unauthenticated' || status === 401
+              ? 'signed-out'
+              : 'unreachable';
+      this.$connected.set(false);
+      if (problem !== 'unreachable') {
+        if (this.$answer() !== undefined) {
+          this.staffAuthorityGeneration++;
+          this.$staffAccessGeneration.update((generation) => generation + 1);
+        }
+        this.$answer.set(undefined);
+        this.$problem.set(problem);
+      } else if (!this.$answer() && !this.$problem()) {
+        // A transient outage does not revoke a last successful read or
+        // replace a denial. Only a successful staff read restores access.
+        this.$problem.set('unreachable');
       }
     } finally {
       if (gen === this.generation) {
@@ -218,8 +243,10 @@ export class HostBoardService implements OnDestroy {
       });
       return false;
     } finally {
-      this.setBusy(questionID, false);
-      if (gen === this.generation) void this.read();
+      if (gen === this.generation) {
+        this.setBusy(questionID, false);
+        void this.read();
+      }
     }
   }
 
@@ -255,8 +282,10 @@ export class HostBoardService implements OnDestroy {
       });
       return false;
     } finally {
-      this.setBusy('submissions', false);
-      if (gen === this.generation) void this.read();
+      if (gen === this.generation) {
+        this.setBusy('submissions', false);
+        void this.read();
+      }
     }
   }
 
@@ -291,8 +320,10 @@ export class HostBoardService implements OnDestroy {
       });
       return false;
     } finally {
-      this.setBusy('show', false);
-      if (gen === this.generation) void this.read();
+      if (gen === this.generation) {
+        this.setBusy('show', false);
+        void this.read();
+      }
     }
   }
 

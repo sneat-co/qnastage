@@ -1,0 +1,54 @@
+name: App delivery preparation checks
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/askstage-app/**'
+      - 'apps/askstage-app/project.json'
+      - 'scripts/test-room-access-loss.cjs'
+      - '.github/workflows/app-delivery-checks.yml'
+      - '.github/workflows/app-artifact-prepare.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: Prefix handler and archive safety
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.23.5'
+      - name: Prefix handler tests with full coverage
+        run: >-
+          node --test --experimental-test-coverage --test-coverage-lines=100
+          --test-coverage-functions=100 deploy/askstage-app/worker.test.mjs
+      - name: Archive and producer tests with full executable-line coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          coverage_dir="${RUNNER_TEMP}/app-stage-coverage"
+          python3 - "$coverage_dir" <<'PY'
+          import sys
+          import sysconfig
+          import trace
+          import unittest
+
+          tracer = trace.Trace(count=True, trace=False, ignoredirs=[sysconfig.get_path('stdlib')])
+          suite = tracer.runfunc(unittest.defaultTestLoader.discover, 'deploy/askstage-app', pattern='test_*.py')
+          result = tracer.runfunc(unittest.TextTestRunner().run, suite)
+          if not result.wasSuccessful():
+              raise SystemExit(1)
+          tracer.results().write_results(show_missing=True, coverdir=sys.argv[1])
+          PY
+          test -s "$coverage_dir/stage_artifact.cover"
+          test -s "$coverage_dir/verify_producer.cover"
+          test -s "$coverage_dir/prepare_artifact.cover"
+          if grep -n '^>>>>>>' "$coverage_dir/stage_artifact.cover" "$coverage_dir/verify_producer.cover" "$coverage_dir/prepare_artifact.cover"; then
+            echo 'Uncovered staging, verification or preparation source lines' >&2
+            exit 1
+          fi

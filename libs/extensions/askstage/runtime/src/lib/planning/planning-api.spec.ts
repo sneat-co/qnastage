@@ -6,6 +6,10 @@ import { join } from 'node:path';
 import { of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import { SneatPlanningApi } from './planning-api';
+import {
+  ASKSTAGE_REFERRAL_CONFIG,
+  type AskstageReferralConfig,
+} from './referral-client';
 
 // Vitest runs from the workspace root (the bundled spec's __dirname is not its source folder).
 const CONTRACT = join(process.cwd(), 'backend/api4askstage/testdata/contract');
@@ -24,7 +28,7 @@ interface Call {
   params?: Record<string, string>;
 }
 
-function setup(answer: unknown) {
+function setup(answer: unknown, referrals?: AskstageReferralConfig) {
   const calls: Call[] = [];
   const fake = {
     post: (path: string, body: unknown) => {
@@ -42,6 +46,9 @@ function setup(answer: unknown) {
     providers: [
       { provide: SneatApiService, useValue: fake },
       { provide: SneatPlanningApi, useClass: SneatPlanningApi },
+      ...(referrals
+        ? [{ provide: ASKSTAGE_REFERRAL_CONFIG, useValue: referrals }]
+        : []),
     ],
   });
   return { api: injector.get(SneatPlanningApi), calls };
@@ -65,9 +72,50 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
     expect(calls).toEqual([
       { method: 'post', path: 'askstage/create_show', body },
     ]);
+    expect(calls[0].body).toBe(body);
     expect(show).toEqual((golden('create_show') as { show: unknown }).show);
     expect(show.code).toBe('rc8zf4');
     expect(show.state).toBe('planning');
+  });
+
+  it('POST askstage/create_show adds referralCodes only to an explicitly eligible first request', async () => {
+    const code = 'mi_00000000000000000000000000000001';
+    const observation = { code, at: '2026-11-16T20:00:00.000Z' };
+    const requestID = 'abcdefghij0123456789';
+    const { api, calls } = setup(golden('create_show'), {
+      serverAcceptsReferralCodes: true,
+      landing: new URL('https://askstage.example/approved-referral'),
+      isFirstNewShowRequest: (id) => id === requestID,
+      store: {
+        isReferralCode: (value): value is string => value === code,
+        captureReferralFromUrl: () => false,
+        readReferralCodes: () => [observation],
+      },
+    });
+    const first = {
+      spaceID: 'spacezulu7q',
+      requestID,
+      title: 'AMA: home studios',
+      settings: { callerSeconds: 120, counters: 10 as const },
+    };
+    const later = { ...first, requestID: 'later-request-0123456789' };
+    await api.createShow(first);
+    await api.createShow(first);
+    await api.createShow(later);
+    expect(calls).toEqual([
+      {
+        method: 'post',
+        path: 'askstage/create_show',
+        body: { ...first, referralCodes: [observation] },
+      },
+      {
+        method: 'post',
+        path: 'askstage/create_show',
+        body: { ...first, referralCodes: [observation] },
+      },
+      { method: 'post', path: 'askstage/create_show', body: later },
+    ]);
+    expect(calls[2].body).toBe(later);
   });
 
   it('POST askstage/edit_show: answers the edited {show}', async () => {

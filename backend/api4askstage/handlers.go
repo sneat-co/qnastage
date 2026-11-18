@@ -34,6 +34,7 @@ const (
 	PathFinishQuestion   = "finish_question"
 	PathSetSubmissions   = "set_submissions"
 	PathEndShow          = "end_show"
+	PathRoomEnter        = "room_enter"
 )
 
 // AsOfHeader carries live's asOf, which the ETag leaves out (Appendix P,
@@ -51,10 +52,33 @@ func (a *API) routes() *http.ServeMux {
 	post := func(path string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade)) {
 		mux.HandleFunc(RoutePrefix+path, a.route(http.MethodPost, h, perUser, false))
 	}
+	if a.options.ShowPurchases != nil {
+		post(PathPurchaseCheckout, a.purchaseCheckout)
+		get(PathShowPurchases, a.showPurchases)
+		get(PathShowBillingSubscriptions, a.showBillingSubscriptions)
+		post(PathQuoteShowReturn, a.quoteShowReturn)
+		post(PathReturnShowPurchase, a.returnShowPurchase)
+		post(PathStopShowRenewal, a.stopShowRenewal)
+	}
 	public(PathLive, a.live)
 	public(PathList, a.list)
 	public(PathPage, a.page)
 	get(PathMyQuestions, a.myQuestions)
+	get(PathMyCallIn, a.myCallIn)
+	get(PathCallInOffers, a.callInOffers)
+	post(PathGrantStaffRole, a.grantStaffRole)
+	post(PathWithdrawBroadcastConsent, a.withdrawBroadcastConsent)
+	get(PathMyBroadcastConsent, a.myBroadcastConsent)
+	post(PathOfferCallIn, a.offerCallIn)
+	post(PathPromptCallIn, a.promptCallIn)
+	post(PathExtendCallInPrompt, a.extendCallInPrompt)
+	get(PathMyCallInPrompt, a.myCallInPrompt)
+	get(PathHostCallInPrompt, a.hostCallInPrompt)
+	post(PathAcceptCallIn, a.acceptCallIn)
+	post(PathStopCallIn, a.stopCallIn)
+	post(PathLeaveCallIn, a.leaveCallIn)
+	get(PathMyCallInTurn, a.myCallInTurn)
+	get(PathHostCallInTurn, a.hostCallInTurn)
 	get(PathHostBoard, a.hostBoard)
 	post(PathSubmitQuestion, a.submitQuestion)
 	post(PathVote, a.vote)
@@ -66,6 +90,9 @@ func (a *API) routes() *http.ServeMux {
 	post(PathFinishQuestion, a.questionCommand((*facade4askstage.Facade).FinishQuestionByCode))
 	post(PathSetSubmissions, a.setSubmissions)
 	post(PathEndShow, a.endShow)
+	post(PathRoomEnter, a.roomEnter)
+	get(PathHostBroadcastStatus, a.hostBroadcastStatus)
+	post(PathHostBroadcastEnter, a.hostBroadcastEnter)
 	get(PathPlanningShows, a.planningShows)
 	get(PathShowByCode, a.showByCode)
 	post(PathCreateShow, a.createShow)
@@ -77,6 +104,7 @@ func (a *API) routes() *http.ServeMux {
 	post(PathPublishShow, a.publishShow)
 	post(PathCancelShow, a.cancelShow)
 	post(PathStartShow, a.startShow)
+	post(PathStartVideoShow, a.startVideoShow)
 	// Any other path: the JSON not-found, the same for every origin.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		anyOrigin(w)
@@ -391,5 +419,42 @@ func (a *API) endShow(w http.ResponseWriter, r *http.Request, f *facade4askstage
 			return StateAnswer{}, err
 		}
 		return StateAnswer{State: state}, nil
+	})
+}
+
+// RoomEnterBody is POST room_enter's body: the show's public code and the
+// client's request ID, the room's idempotency key (16–64 ASCII letters,
+// digits, underscores or hyphens). No Space or show ID.
+type RoomEnterBody struct {
+	Code      string `json:"code"`
+	RequestID string `json:"requestID"`
+}
+
+// RoomEnterAnswer is the room's answer: admitted with the token, the room URL
+// and the token's expiry; refused with a reason; or pending with a wait in
+// seconds. It names neither the Space nor the show (show-length C11).
+type RoomEnterAnswer struct {
+	Outcome    string     `json:"outcome"`
+	Reason     string     `json:"reason,omitempty"`
+	Token      string     `json:"token,omitempty"`
+	RoomURL    string     `json:"roomURL,omitempty"`
+	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
+	RetryAfter int64      `json:"retryAfter,omitempty"`
+}
+
+// roomEnter is POST room_enter (signed in): enter the show's video room.
+func (a *API) roomEnter(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b RoomEnterBody) (RoomEnterAnswer, error) {
+		p, err := f.EnterRoomByCode(r.Context(), c, facade4askstage.RoomEnterByCodeRequest{Code: b.Code, RequestID: b.RequestID})
+		if err != nil {
+			return RoomEnterAnswer{}, err
+		}
+		out := RoomEnterAnswer{Outcome: p.Outcome, Reason: p.Reason, Token: p.Token.Reveal(), RoomURL: p.RoomURL,
+			RetryAfter: int64((p.RetryAfter + time.Second - 1) / time.Second)}
+		if !p.ExpiresAt.IsZero() {
+			exp := p.ExpiresAt.UTC()
+			out.ExpiresAt = &exp
+		}
+		return out, nil
 	})
 }

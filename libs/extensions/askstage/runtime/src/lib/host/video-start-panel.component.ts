@@ -1,0 +1,302 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  OnDestroy,
+  output,
+  signal,
+} from '@angular/core';
+import { IonButton } from '@ionic/angular/ion-button';
+import { IonCard } from '@ionic/angular/ion-card';
+import { IonInput } from '@ionic/angular/ion-input';
+import { IonItem } from '@ionic/angular/ion-item';
+import { IonItemDivider } from '@ionic/angular/ion-item-divider';
+import { IonLabel } from '@ionic/angular/ion-label';
+import { IonList } from '@ionic/angular/ion-list';
+import { IonSpinner } from '@ionic/angular/ion-spinner';
+import type { PlannedShow } from '../planning/planning-api';
+import { UNKNOWN_VIDEO_START, VideoStartSource } from './video-start-source';
+
+export interface VideoStartContext {
+  readonly code: string;
+  /** Rechecked immediately before dispatch and after every await. Not server authority. */
+  readonly current: () => boolean;
+}
+
+export function validVideoTarget(url: string, key: string): boolean {
+  const size = (s: string) => new TextEncoder().encode(s).length;
+  if (!key || size(key) > 512 || size(url) > 512) return false;
+  try {
+    const target = new URL(url);
+    return ['rtmp:', 'rtmps:'].includes(target.protocol) && !!target.host;
+  } catch {
+    return false;
+  }
+}
+
+/** Parent remounts this volatile form on show, identity or access-generation changes. */
+@Component({
+  selector: 'askstage-video-start-panel',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    IonButton,
+    IonCard,
+    IonInput,
+    IonItem,
+    IonItemDivider,
+    IonLabel,
+    IonList,
+    IonSpinner,
+  ],
+  template: `
+    <ion-card>
+      <ion-item-divider color="light"
+        ><ion-label><h2>Video broadcast</h2></ion-label></ion-item-divider
+      >
+      <ion-list lines="none">
+        <ion-item
+          ><ion-label class="ion-text-wrap"
+            >Joining the room does not start a broadcast. The organiser starts
+            it separately.</ion-label
+          ></ion-item
+        >
+        @if (!$show()) {
+          <ion-item
+            ><ion-button
+              data-test="prepare-video"
+              [disabled]="$busy()"
+              (click)="prepare()"
+              >Prepare video broadcast</ion-button
+            ></ion-item
+          >
+        } @else {
+          <ion-item
+            ><ion-input
+              data-test="stream-url"
+              label="RTMP ingest URL"
+              labelPlacement="stacked"
+              type="url"
+              autocomplete="off"
+              [value]="$url()"
+              [disabled]="$busy()"
+              (ionInput)="$url.set($any($event).detail.value ?? '')"
+          /></ion-item>
+          <ion-item
+            ><ion-input
+              data-test="stream-key"
+              label="Stream key"
+              labelPlacement="stacked"
+              type="password"
+              autocomplete="off"
+              [value]="$key()"
+              [disabled]="$busy()"
+              (ionInput)="$key.set($any($event).detail.value ?? '')"
+          /></ion-item>
+          <ion-item
+            ><ion-label class="ion-text-wrap"
+              >Starting sends the broadcast to this destination. These details
+              are kept only while this form is open. If a previous attempt was
+              uncertain, check your destination before trying again.</ion-label
+            ></ion-item
+          >
+          <ion-item
+            ><ion-button
+              data-test="start-video"
+              [disabled]="$busy() || !$validTarget()"
+              (click)="start()"
+              >Start video broadcast</ion-button
+            ></ion-item
+          >
+        }
+        @if ($show() && ($url() || $key()) && !$validTarget()) {
+          <ion-item
+            ><ion-label role="status"
+              >Enter a valid RTMP or RTMPS destination and stream
+              key.</ion-label
+            ></ion-item
+          >
+        }
+        @if ($busy()) {
+          <ion-item
+            ><ion-spinner name="dots" /><ion-label
+              >Checking the broadcast…</ion-label
+            ></ion-item
+          >
+        }
+        @if ($message()) {
+          <ion-item
+            ><ion-label
+              class="ion-text-wrap"
+              role="status"
+              data-test="video-message"
+              >{{ $message() }}</ion-label
+            ></ion-item
+          >
+        }
+        @if ($show() || $busy() || $message()) {
+          <ion-item
+            ><ion-button
+              fill="clear"
+              data-test="cancel-video"
+              [disabled]="$sent()"
+              (click)="cancel()"
+              >Cancel video setup</ion-button
+            ></ion-item
+          >
+        }
+      </ion-list>
+    </ion-card>
+  `,
+})
+export class VideoStartPanelComponent implements OnDestroy {
+  readonly context = input.required<VideoStartContext>();
+  readonly attempted = output<void>();
+  private readonly source = inject(VideoStartSource);
+  readonly $show = signal<PlannedShow | undefined>(undefined);
+  readonly $url = signal('');
+  readonly $key = signal('');
+  readonly $busy = signal(false);
+  readonly $sent = signal(false);
+  readonly $validTarget = computed(() =>
+    validVideoTarget(this.$url(), this.$key()),
+  );
+  readonly $message = signal('');
+  private controller?: AbortController;
+  private destroyed = false;
+
+  private current(
+    context: VideoStartContext,
+    controller: AbortController,
+  ): boolean {
+    return (
+      !this.destroyed &&
+      this.context() === context &&
+      context.current() &&
+      this.controller === controller &&
+      !controller.signal.aborted
+    );
+  }
+
+  private eligible(show: PlannedShow, code: string): boolean {
+    return (
+      show?.code === code &&
+      !!show.id &&
+      !!show.spaceID &&
+      show.level?.kind === 'video' &&
+      (show.state === 'scheduled' || show.state === 'live')
+    );
+  }
+
+  async prepare(): Promise<void> {
+    const context = this.context();
+    if (this.$busy() || !context.current()) return;
+    this.cancel();
+    const controller = (this.controller = new AbortController());
+    this.$busy.set(true);
+    try {
+      const show = await this.source.resolve(context.code, controller.signal);
+      if (!this.current(context, controller)) return;
+      if (!this.eligible(show, context.code)) {
+        this.$message.set(
+          'Only a scheduled or live video show can use this setup.',
+        );
+        return;
+      }
+      this.$show.set(show);
+    } catch {
+      if (this.current(context, controller))
+        this.$message.set(
+          'We could not prepare this broadcast. Only the organiser can start it; check your access and connection.',
+        );
+    } finally {
+      if (this.current(context, controller)) this.$busy.set(false);
+    }
+  }
+
+  async start(): Promise<void> {
+    const context = this.context();
+    const selected = this.$show();
+    if (!selected || this.$busy() || !context.current()) return;
+    if (!validVideoTarget(this.$url(), this.$key())) {
+      this.$message.set(
+        'Enter a valid RTMP or RTMPS destination and stream key.',
+      );
+      return;
+    }
+    const controller = (this.controller = new AbortController());
+    this.$busy.set(true);
+    this.$message.set('');
+    let sent = false;
+    try {
+      // Re-resolve current organiser access; the write still reauthorizes on the server.
+      const show = await this.source.resolve(context.code, controller.signal);
+      if (!this.current(context, controller)) return;
+      if (
+        !this.eligible(show, context.code) ||
+        show.id !== selected.id ||
+        show.spaceID !== selected.spaceID
+      ) {
+        this.clearTarget();
+        this.$show.set(undefined);
+        this.$message.set('The show changed. Prepare the broadcast again.');
+        return;
+      }
+      sent = true;
+      this.$sent.set(true);
+      const result = await this.source.start(
+        show,
+        { url: this.$url(), key: this.$key() },
+        controller.signal,
+      );
+      if (!this.current(context, controller)) return;
+      this.clearTarget();
+      this.$show.set(undefined);
+      this.$message.set(
+        result?.id === show.id &&
+          result.spaceID === show.spaceID &&
+          result.code === show.code &&
+          result.state === 'live'
+          ? 'The server accepted video Start. Check your streaming destination for the broadcast.'
+          : UNKNOWN_VIDEO_START,
+      );
+    } catch {
+      // Never display or log transport errors, even if a future source includes the body.
+      if (this.current(context, controller)) {
+        this.clearTarget();
+        this.$show.set(undefined);
+        this.$message.set(
+          sent
+            ? UNKNOWN_VIDEO_START
+            : 'Access could not be confirmed. Prepare the broadcast again.',
+        );
+      }
+    } finally {
+      if (this.current(context, controller)) {
+        this.$busy.set(false);
+        this.$sent.set(false);
+        if (sent) this.attempted.emit();
+      }
+    }
+  }
+
+  private clearTarget(): void {
+    this.$url.set('');
+    this.$key.set('');
+  }
+  cancel(): void {
+    if (this.$sent() && !this.destroyed) return;
+    this.controller?.abort();
+    this.controller = undefined;
+    this.clearTarget();
+    this.$show.set(undefined);
+    this.$message.set('');
+    this.$busy.set(false);
+    this.$sent.set(false);
+  }
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    this.cancel();
+  }
+}

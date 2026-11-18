@@ -1,0 +1,52 @@
+// Copyright (c) 2026 Sneat.co
+package facade4askstage
+
+import (
+	"context"
+	"errors"
+	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"slices"
+)
+
+// RoomMemberAccess combines owning reciprocal membership facts with current
+// event roles, read through one supplied session. Member=false means verified
+// nonmembership, never a storage/identity failure. Errors forbid all fallbacks.
+type RoomMemberAccess struct {
+	Member, Contributor, Owner, Admin bool
+	ContactID                         string
+	Roles                             []string
+}
+
+var ErrInvalidRoomMemberAccess = errors.New("askstage: invalid member room authority")
+
+func (a RoomMemberAccess) Validate() error {
+	if a.Member {
+		if a.ContactID == "" {
+			return ErrInvalidRoomMemberAccess
+		}
+	} else if a.Contributor || a.Owner || a.Admin || len(a.Roles) != 0 {
+		return ErrInvalidRoomMemberAccess
+	}
+	return nil
+}
+
+// RoomMemberAccessReader is optional. When configured it replaces ONLY the
+// legacy room membership/role reads; it never falls back to those readers.
+// Implementations must return detached values and use the supplied session.
+type RoomMemberAccessReader interface {
+	ReadRoomMemberAccess(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error)
+}
+
+func memberRoomKind(a RoomMemberAccess) string {
+	switch {
+	case slices.Contains(a.Roles, ParticipantRoleHost):
+		return RoomKindHost
+	case slices.Contains(a.Roles, ParticipantRoleModerator) && a.Contributor:
+		return RoomKindModerator
+	case a.Owner || a.Admin:
+		return RoomKindOrganizer
+	default:
+		return ""
+	}
+}

@@ -7,16 +7,18 @@ import (
 	"strconv"
 
 	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/strongo/logus"
 )
 
 // Errors of the HTTP layer itself.
 var (
-	errBadBody      = errors.New("askstage: the body is not one JSON object of the route's fields")
-	errBodyTooLarge = errors.New("askstage: the body is over the cap")
-	errNoRoute      = errors.New("askstage: no such route")
-	errNoVerifier   = errors.New("askstage: the host has no sign-in verifier")
+	errPurchasesUnavailable = errors.New("askstage: purchase service unavailable")
+	errBadBody              = errors.New("askstage: the body is not one JSON object of the route's fields")
+	errBodyTooLarge         = errors.New("askstage: the body is over the cap")
+	errNoRoute              = errors.New("askstage: no such route")
+	errNoVerifier           = errors.New("askstage: the host has no sign-in verifier")
 )
 
 // methodNotAllowed is a known path asked with another method.
@@ -63,7 +65,7 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrShowNotFound}, apiError{http.StatusNotFound, "show_not_found", "No show has this code.", 0, ""}},
 	{[]error{facade4askstage.ErrQuestionNotFound}, apiError{http.StatusNotFound, "question_not_found", "No such question in this show.", 0, ""}},
 	{[]error{errNoRoute}, apiError{http.StatusNotFound, "not_found", "No such address.", 0, ""}},
-	{[]error{facade4askstage.ErrBadRequest, errBadBody}, apiError{http.StatusBadRequest, "bad_request", "The request is not valid.", 0, ""}},
+	{[]error{facade4askstage.ErrBadRequest, errBadBody, showpurchase.ErrInvalid}, apiError{http.StatusBadRequest, "bad_request", "The request is not valid.", 0, ""}},
 	{[]error{errBodyTooLarge}, apiError{http.StatusRequestEntityTooLarge, "body_too_large", "The request is too large.", 0, ""}},
 	{[]error{facade4askstage.ErrTooFast}, apiError{http.StatusTooManyRequests, "too_fast", "One action a second; try again.", 1, ""}},
 	{[]error{facade4askstage.ErrTryAgain, facade4askstage.ErrNoFreeCode, context.Canceled, context.DeadlineExceeded}, apiError{http.StatusServiceUnavailable, "try_again", "Busy; try again in a few seconds.", 2, ""}},
@@ -74,6 +76,10 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrListFull}, apiError{http.StatusConflict, "list_full", "The list is full.", 0, ""}},
 	{[]error{facade4askstage.ErrNotVotable}, apiError{http.StatusConflict, "not_votable", "This question is not open for votes.", 0, ""}},
 	{[]error{facade4askstage.ErrCountNotDue}, apiError{http.StatusConflict, "count_not_due", "The count waits a minute after the show ends.", 0, ""}},
+	{[]error{facade4askstage.ErrHostBroadcastStale}, apiError{http.StatusConflict, "host_broadcast_stale", "Broadcast consent or room state changed; check again before choosing to join the broadcast.", 0, ""}},
+	{[]error{facade4askstage.ErrHostBroadcastNotReady}, apiError{http.StatusConflict, "host_broadcast_not_ready", "The room is not ready for broadcast entry.", 0, ""}},
+	{[]error{showpurchase.ErrCheckoutExpiredUnpaid}, apiError{http.StatusConflict, "checkout_expired_unpaid", "The unpaid checkout expired. Start a new checkout.", 0, ""}},
+	{[]error{showpurchase.ErrConflict}, apiError{http.StatusConflict, "purchase_conflict", "The purchase changed or cannot be used for this action.", 0, ""}},
 	{[]error{facade4askstage.ErrStale}, apiError{http.StatusConflict, "stale", "The show changed; check and try again.", 0, ""}},
 	{[]error{facade4askstage.ErrInvalidState}, apiError{http.StatusConflict, "invalid_state", "Not possible in the question's or the show's current state.", 0, ""}},
 	{[]error{facade4askstage.ErrNotStartedLimit}, apiError{http.StatusConflict, "limit_reached", "This Space has 20 shows planned, published or live.", 0, "notStarted"}},
@@ -83,7 +89,7 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrShowEntryNotFound}, apiError{http.StatusConflict, "no_calendar_entry", "This show's calendar entry is missing", 0, ""}},
 	{[]error{facade4askstage.ErrVideoNotAvailable}, apiError{http.StatusConflict, "video_not_available", "Paid video shows are not available yet", 0, ""}},
 	{[]error{facade4askstage.ErrStartPassed}, apiError{http.StatusConflict, "start_passed", "The show's start has passed; move it to a later time first.", 0, ""}},
-	{[]error{errNoVerifier, errShutDown, facade4askstage.ErrCalendarUnavailable}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0, ""}},
+	{[]error{errNoVerifier, errShutDown, facade4askstage.ErrCallInUnavailable, facade4askstage.ErrCalendarUnavailable, facade4askstage.ErrRoomUnavailable}, apiError{http.StatusServiceUnavailable, "unavailable", "The service is not available; try again later.", 0, ""}},
 }
 
 // unavailable answers any error the table does not name: a storage or port

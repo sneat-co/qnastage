@@ -82,6 +82,11 @@
             @if (problem === 'unreachable') {
               <ion-button fill="solid" (click)="retry()">Try again</ion-button>
             }
+            @if (problem === 'forbidden') {
+              <ion-button [routerLink]="['/', code()]" fill="clear">
+                Open the audience page
+              </ion-button>
+            }
             <ion-button
               routerLink="/host"
               [fill]="problem === 'unreachable' ? 'clear' : 'solid'"
@@ -137,6 +142,15 @@
             >askstage.tv/{{ code() }}</a
           >
           <span class="grow"></span>
+          @if ($canOpenRoom() && $roomEntry(); as roomEntry) {
+            <ion-button
+              size="small"
+              fill="outline"
+              (click)="openRoom(roomEntry)"
+            >
+              Open video room
+            </ion-button>
+          }
           @if ($perm().runShow && $state() !== 'cancelled') {
             <div class="strip-actions">
               @switch ($state()) {
@@ -196,6 +210,41 @@
           }
         }
       </div>
+
+      @if ($canPrepareVideo()) {
+        @for (context of $videoContexts(); track context) {
+          <askstage-video-start-panel
+            [context]="context"
+            (attempted)="videoAttempted()"
+          />
+        }
+      }
+
+      @if ($answer()) {
+        @for (scope of $hostBroadcastScopes(); track scope) {
+          @if (scope.current()) {
+            <askstage-host-broadcast-panel [context]="scope" />
+          }
+        }
+      }
+
+      @if ($roomOpen() && $canOpenRoom()) {
+        <askstage-show-room-panel
+          [requestEntry]="$roomEntry()"
+          (closed)="closeRoom()"
+        />
+      }
+
+      @for (scope of $offerScopes(); track scope) {
+        @if (scope.current()) {
+          <askstage-host-call-in-offers [scope]="scope" />
+        }
+      }
+      @for (scope of $turnScopes(); track scope) {
+        @if (scope.current()) {
+          <askstage-host-call-in-turn [scope]="scope" />
+        }
+      }
 
       @if (!staff.$connected()) {
         <ion-item color="warning" lines="none" class="notice">

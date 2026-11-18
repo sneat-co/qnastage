@@ -1,0 +1,18 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "subscriptions": [
+      {
+        "purchaseID": "in_fixture",
+        "plan": "weekly",
+        "renewing": true,
+        "periodEnd": "2026-12-18T18:00:00Z"
+      }
+    ]
+  }
+}

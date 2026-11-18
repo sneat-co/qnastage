@@ -26,11 +26,13 @@
           }
         ],
         "styles": [
+          "node_modules/@sneat/ext-meeting/styles/meeting-room-theme.css",
           "apps/askstage-app/src/styles.scss"
         ]
       },
       "configurations": {
         "production": {
+          "baseHref": "/app/",
           "budgets": [
             {
               "type": "initial",

@@ -1,12 +1,13 @@
 // Main entry point for the AskStage app (askstage.tv).
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { provideAppInfo, provideRolesByType } from '@sneat/app';
 import type { SneatApp } from '@sneat/core';
-import { authRoutes } from '@sneat/auth-ui';
-import { provideAskstage } from '@sneat/extension-askstage';
+import {
+  ASKSTAGE_SUPPORT_EMAIL,
+  provideAskstage,
+} from '@sneat/extension-askstage';
 import { App } from './app/app';
-import { appRoutes } from './app/app.routes';
+import { provideAskstageRouter } from './app/app-router';
 import { askstageAppProviders } from './app/askstage-providers';
 import { withoutAnalytics } from './app/no-analytics';
 import { demoProviders } from './app/demo/demo-gate';
@@ -28,6 +29,7 @@ Promise.all([
       providers: withoutAnalytics([
         ...askstageAppProviders(askstageAppEnvironmentConfig),
         ...provideAskstage(),
+        { provide: ASKSTAGE_SUPPORT_EMAIL, useValue: 'support@askstage.tv' },
         // Local preview only (localhost with ?demo): an in-memory show instead of
         // the board and host routes, which the HTTP slices add; on /host/{code}
         // the host demo also answers the public board.
@@ -40,10 +42,7 @@ Promise.all([
           appId: 'askstage' as SneatApp,
           appTitle: 'AskStage.tv',
         }),
-        provideRouter(
-          [...appRoutes, ...authRoutes],
-          withComponentInputBinding(),
-        ),
+        ...provideAskstageRouter(),
         provideRolesByType(undefined),
       ]),
     }),

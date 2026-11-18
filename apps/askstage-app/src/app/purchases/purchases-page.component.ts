@@ -1,0 +1,381 @@
+import { CurrencyPipe, DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  type OnDestroy,
+  signal,
+  untracked,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { IonContent } from '@ionic/angular/ion-content';
+import { IonHeader } from '@ionic/angular/ion-header';
+import { IonTitle } from '@ionic/angular/ion-title';
+import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import { SingleShowPickerComponent } from './single-show-picker.component';
+import { ASKSTAGE_PLANNER } from '@sneat/extension-askstage';
+import {
+  checkoutTiers,
+  checkoutSelection,
+} from '../checkout/checkout-selection';
+import {
+  hostedCheckoutURL,
+  planNames,
+  PurchaseApi,
+  type ShowPurchase,
+  type BillingSubscription,
+  type ReturnQuote,
+} from './purchase-api';
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    SingleShowPickerComponent,
+    CurrencyPipe,
+    DatePipe,
+    RouterLink,
+    IonContent,
+    IonHeader,
+    IonTitle,
+    IonToolbar,
+  ],
+  templateUrl: './purchases-page.component.html',
+  styles: `
+    main {
+      max-width: 40rem;
+      margin: auto;
+      padding: 1.25rem;
+    }
+    section {
+      border-block-start: 1px solid var(--ion-color-light-shade);
+      padding-block: 0.75rem;
+    }
+    label,
+    select {
+      display: block;
+      margin-block: 0.5rem;
+    }
+    button,
+    select {
+      font: inherit;
+      min-height: 44px;
+      padding: 0.5rem 0.85rem;
+    }
+    button {
+      margin: 0.25rem 0.5rem 0.25rem 0;
+      border-radius: 0.45rem;
+    }
+    .confirm {
+      background: var(--ion-color-primary);
+      color: var(--ion-color-primary-contrast);
+    }
+    [role='alert'] {
+      color: var(--ion-color-danger-shade);
+    }
+  `,
+})
+export class PurchasesPageComponent implements OnDestroy {
+  protected readonly planner = inject(ASKSTAGE_PLANNER);
+  private readonly api = inject(PurchaseApi);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly params = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap,
+  });
+  private readonly uid = toSignal(this.planner.userID);
+  private readonly signedIn = toSignal(this.planner.signedIn);
+  protected readonly spaces = toSignal(this.planner.spaces);
+  protected readonly account = toSignal(this.planner.account);
+  private readonly active = signal(true);
+  protected readonly billing = computed(
+    () => this.params().get('billing') === '1',
+  );
+  protected readonly space = computed(() => {
+    const choices = this.spaces();
+    const requested = this.params().get('space');
+    if (this.billing()) return requested || undefined;
+    return (
+      choices?.find((s) => s.id === requested)?.id ??
+      (!requested && choices?.length === 1 ? choices[0].id : undefined)
+    );
+  });
+  protected readonly scope = computed(() => {
+    const userID = this.uid();
+    const spaceID = this.space();
+    return this.active() &&
+      this.signedIn() &&
+      (this.billing() || this.account() === 'ready') &&
+      userID &&
+      spaceID
+      ? { userID, spaceID, billing: this.billing() }
+      : undefined;
+  });
+  protected readonly offer = computed(() => checkoutSelection(this.params()));
+  protected readonly single = computed(
+    () => !this.billing() && this.offer()?.plan === 'single',
+  );
+  protected readonly requestedShow = computed(() => {
+    const q = this.params();
+    return q.getAll('space').length === 1 &&
+      q.get('space') === this.space() &&
+      q.getAll('show').length === 1
+      ? q.get('show')
+      : null;
+  });
+  protected readonly names = planNames;
+  private readonly listing = signal<
+    | { scope: { userID: string; spaceID: string }; rows: ShowPurchase[] }
+    | undefined
+  >(undefined);
+  private readonly billingListing = signal<
+    { scope: object; rows: BillingSubscription[] } | undefined
+  >(undefined);
+  protected readonly subscriptions = computed(() => {
+    const result = this.billingListing();
+    return result && result.scope === this.scope() ? result.rows : undefined;
+  });
+  protected readonly purchases = computed(() => {
+    const listing = this.listing();
+    return listing && listing.scope === this.scope() ? listing.rows : undefined;
+  });
+  protected readonly available = computed(() =>
+    this.purchases()?.reduce(
+      (total, p) =>
+        total +
+        (p.closed || p.expired || p.restricted || p.pendingReturn
+          ? 0
+          : p.available),
+      0,
+    ),
+  );
+  protected audience(tier: string) {
+    return checkoutTiers.find((t) => t.id === tier)?.label;
+  }
+  protected readonly quote = signal<
+    (ReturnQuote & { purchaseID: string }) | undefined
+  >(undefined);
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  protected readonly notice = signal('');
+  private sequence = 0;
+
+  constructor() {
+    effect(() => {
+      this.scope();
+      this.single();
+      untracked(() => this.reload());
+    });
+  }
+
+  ionViewWillLeave(): void {
+    this.active.set(false);
+  }
+  ionViewWillEnter(): void {
+    this.active.set(true);
+  }
+  ngOnDestroy(): void {
+    this.active.set(false);
+  }
+
+  protected openBilling(space: string): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { billing: '1', space: space.trim() || undefined },
+    });
+  }
+
+  protected choose(event: Event): void {
+    const space = (event.target as HTMLSelectElement).value;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { space, show: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  protected async reload(keepNotice = false): Promise<void> {
+    const version = ++this.sequence;
+    const scope = this.scope();
+    this.quote.set(undefined);
+    this.error.set('');
+    if (!keepNotice) this.notice.set('');
+    this.listing.set(undefined);
+    this.billingListing.set(undefined);
+    this.busy.set(false);
+    if (!scope || this.single()) return;
+    try {
+      if (scope.billing) {
+        const result = await this.api.subscriptions(scope.spaceID);
+        if (!Array.isArray(result.subscriptions))
+          throw new Error('Missing subscriptions');
+        if (scope === this.scope() && version === this.sequence)
+          this.billingListing.set({ scope, rows: result.subscriptions });
+        return;
+      }
+      const result = await this.api.list(scope.spaceID);
+      if (!Array.isArray(result.purchases))
+        throw new Error('Missing purchases');
+      if (scope === this.scope() && version === this.sequence)
+        this.listing.set({ scope, rows: result.purchases });
+    } catch {
+      if (scope === this.scope() && version === this.sequence)
+        this.error.set('Your purchases could not be loaded. Try again.');
+    }
+  }
+
+  private async run(
+    action: (
+      space: string,
+      current: () => boolean,
+      user: string,
+    ) => Promise<void>,
+  ): Promise<void> {
+    const scope = this.scope();
+    if (!scope || this.busy() || (!this.purchases() && !this.subscriptions()))
+      return;
+    const version = this.sequence;
+    const current = () => scope === this.scope() && version === this.sequence;
+    this.busy.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
+      await action(scope.spaceID, current, scope.userID);
+    } catch {
+      if (current())
+        this.error.set(
+          'The action could not be confirmed. Retry or refresh your purchases.',
+        );
+    } finally {
+      if (current()) this.busy.set(false);
+    }
+  }
+
+  // Keep the same operation key across an ambiguous reply and browser refresh.
+  private operation(parts: string[]) {
+    const key = 'askstage.purchase.' + JSON.stringify(parts);
+    let id = sessionStorage.getItem(key);
+    if (!id) {
+      id = crypto.randomUUID();
+      sessionStorage.setItem(key, id);
+    }
+    return { id, done: () => sessionStorage.removeItem(key) };
+  }
+
+  protected buy(): Promise<void> {
+    const offer = this.offer();
+    if (!offer || offer.plan === 'single') return Promise.resolve();
+    const { tier, plan } = offer;
+    return this.run(async (space, current, user) => {
+      const op = this.operation([user, space, 'checkout', tier, plan]);
+      let result: { checkoutURL: string };
+      try {
+        result = await this.api.checkout(space, op.id, tier, plan);
+      } catch (err) {
+        if (
+          err instanceof HttpErrorResponse &&
+          err.status === 409 &&
+          err.error?.error?.code === 'checkout_expired_unpaid'
+        ) {
+          op.done();
+          if (current())
+            this.notice.set(
+              'Your checkout expired without payment. Choose Continue to payment to start a new checkout.',
+            );
+          return;
+        }
+        throw err;
+      }
+      const url = hostedCheckoutURL(result.checkoutURL);
+      if (!current() || this.offer() !== offer) return;
+      window.location.assign(url);
+      op.done();
+    });
+  }
+
+  protected preview(purchase: ShowPurchase): Promise<void> {
+    this.quote.set(undefined);
+    if (
+      purchase.closed ||
+      purchase.expired ||
+      purchase.restricted ||
+      purchase.pendingReturn ||
+      purchase.reserved > 0
+    )
+      return Promise.resolve();
+    return this.run(async (space, current) => {
+      const result = await this.api.quote(space, purchase.purchaseID);
+      if (
+        !Number.isSafeInteger(result.refundCents) ||
+        result.refundCents < 0 ||
+        !Number.isSafeInteger(result.remaining) ||
+        result.remaining < 0 ||
+        !result.revision
+      )
+        throw new Error('Invalid quote');
+      if (current())
+        this.quote.set({ ...result, purchaseID: purchase.purchaseID });
+    });
+  }
+
+  protected confirm(purchase: ShowPurchase): Promise<void> {
+    const quote = purchase.pendingReturn
+      ? { ...purchase.pendingReturn, purchaseID: purchase.purchaseID }
+      : this.quote();
+    if (
+      !quote ||
+      quote.purchaseID !== purchase.purchaseID ||
+      quote.refundCents <= 0 ||
+      purchase.closed ||
+      (purchase.expired && !purchase.pendingReturn) ||
+      purchase.restricted ||
+      purchase.reserved > 0
+    )
+      return Promise.resolve();
+    return this.run(async (space, current, user) => {
+      const op = this.operation([
+        user,
+        space,
+        'return',
+        purchase.purchaseID,
+        quote.revision,
+      ]);
+      const result = await this.api.confirm(
+        space,
+        purchase.purchaseID,
+        op.id,
+        quote.revision,
+      );
+      if (result.refundCents !== quote.refundCents)
+        throw new Error('Unconfirmed amount');
+      op.done();
+      if (!current()) return;
+      this.notice.set(
+        'Return confirmed. The amount has been credited to your shared euro balance.',
+      );
+      await this.reload(true);
+    });
+  }
+
+  protected stop(purchase: BillingSubscription): Promise<void> {
+    if (!purchase.renewing) return Promise.resolve();
+    return this.run(async (space, current, user) => {
+      const op = this.operation([
+        user,
+        space,
+        'stop-renewal',
+        purchase.purchaseID,
+      ]);
+      const result = await this.api.stop(space, purchase.purchaseID, op.id);
+      if (result.renewing !== false) throw new Error('Unconfirmed renewal');
+      op.done();
+      if (!current()) return;
+      this.notice.set('Renewal stopped. Your paid period continues.');
+      await this.reload(true);
+    });
+  }
+}

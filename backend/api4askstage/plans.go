@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/facade4askstage"
@@ -131,6 +132,27 @@ type CreateShowBody struct {
 	Channel     *ChannelBody  `json:"channel,omitempty"`
 	Settings    *SettingsBody `json:"settings"`
 	Level       *LevelBody    `json:"level,omitempty"`
+	// ReferralCodes are the public referral codes the browser kept: at most
+	// 10, never a join invite or a PIN (the facade checks them).
+	ReferralCodes []ReferralCodeBody `json:"referralCodes,omitempty"`
+}
+
+// ReferralCodeBody is one of create_show's referral codes.
+type ReferralCodeBody struct {
+	Code   string `json:"code"`
+	Source string `json:"source,omitempty"`
+	At     string `json:"at"`
+}
+
+// referralCodes preserves the raw list length for the facade's cap. A bad
+// timestamp leaves a zero time, which the facade omits from referral work.
+func referralCodes(body []ReferralCodeBody) facade4askstage.ReferralCodes {
+	var codes facade4askstage.ReferralCodes
+	for _, c := range body {
+		at, _ := time.Parse(time.RFC3339, c.At)
+		codes = append(codes, facade4askstage.ReferralCode{Code: c.Code, Source: c.Source, At: at})
+	}
+	return codes
 }
 
 // createShow is POST create_show: 201 with a new plan, 200 with the show a
@@ -139,7 +161,8 @@ func (a *API) createShow(w http.ResponseWriter, r *http.Request, f *facade4askst
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b CreateShowBody) (int, any, error) {
 		// Settings are content: a new show without them is refused by the
 		// facade (no tallies), a repeat returns the first show.
-		req := facade4askstage.CreateShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), RequestID: b.RequestID, Title: b.Title, Description: b.Description, Level: b.Level.kind()}
+		req := facade4askstage.CreateShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), RequestID: b.RequestID, Title: b.Title, Description: b.Description, Level: b.Level.kind(),
+			ReferralCodes: referralCodes(b.ReferralCodes)}
 		if st := b.Settings; st != nil {
 			req.Visibility, req.CallerSeconds, req.Counters = st.Visibility, st.CallerSeconds, st.Counters
 		}

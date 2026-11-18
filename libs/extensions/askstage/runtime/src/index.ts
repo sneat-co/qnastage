@@ -1,3 +1,8 @@
+export { ASKSTAGE_APP_HOME } from './lib/app-home';
+export {
+  ASKSTAGE_CALL_IN_CONSENT,
+  type CallInConsent,
+} from './lib/call-in/call-in-source';
 export { provideAskstage } from './lib/provide-askstage';
 export {
   askstageRoutes,
@@ -70,6 +75,13 @@ export {
 } from './lib/planning/planning-api';
 export { ASKSTAGE_TIME_ZONE } from './lib/planning/plan-dates';
 export {
+  ASKSTAGE_REFERRAL_CONFIG,
+  captureAskstageReferral,
+  type AskstageReferralConfig,
+  type ReferralDeviceStore,
+  type ReferralObservation,
+} from './lib/planning/referral-client';
+export {
   ASKSTAGE_PLANNING_DIALOGS,
   type ConfirmOptions,
   type PlanningDialogs,
@@ -86,3 +98,8 @@ export {
   type SpaceCreator,
 } from './lib/planning/organiser-space';
 export { ASKSTAGE_SUPPORT_EMAIL } from './lib/report/report-link';
+export {
+  SneatRoomAdmissionSource,
+  type RoomAdmissionRequest,
+  type RoomAdmissionResponse,
+} from './lib/room/room-admission-source';

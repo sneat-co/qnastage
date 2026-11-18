@@ -11,15 +11,36 @@ import (
 	"time"
 
 	"github.com/sneat-co/askstage/backend/api4askstage"
-	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/sneat-co/sneat-go-core/extension"
 	"github.com/sneat-co/sneat-go-core/facade"
 )
 
 // Option sets one of the host's ports.
 type Option func(*facade4askstage.Options)
+
+// WithShowPurchases enables the signed-in organizer commerce routes.
+func WithShowPurchases(p showpurchase.Commerce) Option {
+	return func(o *facade4askstage.Options) { o.ShowPurchases = p }
+}
+
+// WithPurchasedShows binds verified booking and delivery for paid video.
+func WithPurchasedShows(p facade4askstage.PurchasedShows) Option {
+	return func(o *facade4askstage.Options) { o.PurchasedShows = p }
+}
+
+// WithRoomMemberAccess opts room entry into owning same-session member reads.
+// It does not mount or construct a room runtime.
+func WithRoomMemberAccess(p facade4askstage.RoomMemberAccessReader) Option {
+	return func(o *facade4askstage.Options) { o.RoomMemberAccess = p }
+}
+
+// WithStaffGrants binds the owning same-transaction Calendar staff command.
+func WithStaffGrants(p facade4askstage.StaffGrants) Option {
+	return func(o *facade4askstage.Options) { o.StaffGrants = p }
+}
 
 // WithParticipantRoles sets the Calendarius participant roles port (host and
 // moderator of a show). Without it only the Space's owner and admins pass the
@@ -55,6 +76,13 @@ func WithCountFailed(fn func(show dal4askstage.ShowRef, err error)) Option {
 	return func(o *facade4askstage.Options) { o.CountFailed = fn }
 }
 
+// WithReferrals sets the referral port (facade4askstage.Referrals): the
+// creator's first new show fixes their referrer. Without it create_show reads
+// and writes nothing for referrals.
+func WithReferrals(r facade4askstage.Referrals) Option {
+	return func(o *facade4askstage.Options) { o.Referrals = r }
+}
+
 // current is the API of the last Extension call, for Shutdown.
 var current atomic.Pointer[api4askstage.API]
 
@@ -65,9 +93,9 @@ func Extension(options ...Option) extension.Config {
 	for _, option := range options {
 		option(&o)
 	}
-	api := api4askstage.New(facade.GetSneatDB, o)
-	current.Store(api)
-	return extension.NewExtension(const4askstage.ExtensionID, extension.RegisterRoutes(api.RegisterHttpRoutes))
+	runtime := NewRuntime(facade.GetSneatDB, o)
+	current.Store(runtime.api)
+	return runtime.Extension()
 }
 
 // errNoExtension is SweepShows before Extension: nothing is wired to sweep.

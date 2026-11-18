@@ -17,6 +17,7 @@
 // show_by_code answers plans only, so a published show is on this page only
 // in the visit that published it; reloaded, its address is the public page.
 
+import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -60,7 +61,12 @@ import {
   todayIn,
   zoneWords,
 } from './plan-dates';
-import { LEVEL_TEXT, startText, STATE_TEXT } from './plan-labels';
+import {
+  LEVEL_TEXT,
+  startText,
+  STATE_TEXT,
+  singleShowTier,
+} from './plan-labels';
 import {
   ASKSTAGE_PLANNING_API,
   type PlannedShow,
@@ -116,7 +122,9 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
     <ion-header>
       <ion-toolbar color="light">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
-        <ion-title><a routerLink="/" class="brand">AskStage.tv</a></ion-title>
+        <ion-title
+          ><a [routerLink]="appHome" class="brand">AskStage.tv</a></ion-title
+        >
       </ion-toolbar>
     </ion-header>
     <ion-content>
@@ -247,6 +255,15 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                     data-test="edit"
                     [disabled]="!!$busy()"
                     [routerLink]="['/', show.code, 'edit']"
+                    [queryParams]="
+                      singleTier() === undefined
+                        ? null
+                        : {
+                            singleTier: singleTier(),
+                            space: space(),
+                            show: this.show(),
+                          }
+                    "
                     >Edit</ion-button
                   >
                 }
@@ -507,19 +524,81 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
 
             <div class="actions">
               @if (planning) {
-                <ion-button
-                  data-test="publish"
-                  [disabled]="!!$busy() || !show.start"
-                  (click)="publish(show)"
-                >
-                  @if ($busy() === 'publish') {
-                    <ion-spinner name="dots" />
-                  } @else if (show.level.kind === 'video') {
-                    Publish
-                  } @else {
-                    Publish for free
+                @if (
+                  singleTier() !== undefined &&
+                  (!checkoutTier() ||
+                    space() !== show.spaceID ||
+                    this.show() !== show.id)
+                ) {
+                  <p role="alert">
+                    This checkout link does not match this show.
+                    <a
+                      routerLink="/checkout"
+                      [queryParams]="{
+                        tier: checkoutTier() ?? '0',
+                        plan: 'single',
+                      }"
+                      >Choose a show</a
+                    >
+                  </p>
+                } @else if (checkoutTier(); as tier) {
+                  <section data-test="single-show-handoff">
+                    <h2>Single-show checkout</h2>
+                    @if (show.level.kind === 'text') {
+                      <p>
+                        Text shows are free. Select Video above to prepare a
+                        paid show.
+                      </p>
+                    } @else if (!show.start) {
+                      <p>Set a date for this video show.</p>
+                    }
+                    <p>
+                      Payment for {{ show.title }} is not open yet. Your draft
+                      is saved.
+                    </p>
+                    <a
+                      routerLink="/checkout"
+                      [queryParams]="{
+                        tier,
+                        plan: 'single',
+                        space: show.spaceID,
+                        show: show.id,
+                      }"
+                      >Review single-show pricing</a
+                    >
+                    <p>
+                      <a [routerLink]="['/', show.code]"
+                        >Return to regular publishing</a
+                      >
+                    </p>
+                  </section>
+                } @else {
+                  <ion-button
+                    data-test="publish"
+                    [disabled]="!!$busy() || !show.start"
+                    (click)="publish(show)"
+                  >
+                    @if ($busy() === 'publish') {
+                      <ion-spinner name="dots" />
+                    } @else if (show.level.kind === 'video') {
+                      Publish
+                    } @else {
+                      Publish for free
+                    }
+                  </ion-button>
+                  @if (show.level.kind === 'video') {
+                    <a
+                      routerLink="/checkout"
+                      [queryParams]="{
+                        tier: '0',
+                        plan: 'single',
+                        space: show.spaceID,
+                        show: show.id,
+                      }"
+                      >Single-show pricing</a
+                    >
                   }
-                </ion-button>
+                }
                 <ion-button
                   fill="outline"
                   color="danger"
@@ -571,6 +650,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
   `,
 })
 export class PlannedShowPageComponent {
+  protected readonly appHome = inject(ASKSTAGE_APP_HOME);
   private readonly api = inject(ASKSTAGE_PLANNING_API);
   private readonly dialogs = inject(ASKSTAGE_PLANNING_DIALOGS);
   private readonly lookup = inject(PlanLookup);
@@ -579,6 +659,12 @@ export class PlannedShowPageComponent {
 
   /** The show code from the address. */
   readonly code = input.required<string>();
+  readonly singleTier = input<string>();
+  readonly space = input<string>();
+  readonly show = input<string>();
+  protected readonly checkoutTier = computed(() =>
+    singleShowTier(this.singleTier()),
+  );
 
   protected readonly levelText = LEVEL_TEXT;
   protected readonly stateText = STATE_TEXT;
