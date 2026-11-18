@@ -21,6 +21,9 @@ func TestPublicAdmissionStopPreservesPurchaseServicingAndReopens(t *testing.T) {
 	backend := new(backedReview)
 	o.PurchaseRenewals = backend
 	o.PurchaseAdmission = s.AdmissionPolicy{Stopped: true}
+	refunds := new(immediateCardSpy)
+	o.ImmediateCardReturns = refunds
+	o.TestCustomerCards = cardHandler(func(http.ResponseWriter, *http.Request, string, string) { t.Fatal("unexpected standalone withdrawal") })
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	renewal := fmt.Sprintf(`{"spaceID":%q,"purchaseID":"paid","revision":%q}`, spaceID, strings.Repeat("a", 64))
 	quote := fmt.Sprintf(`{"spaceID":%q,"channel":{"platform":"youtube","handle":"@creator"},"plan":"weekly","requestID":"request"}`, spaceID)
@@ -34,6 +37,17 @@ func TestPublicAdmissionStopPreservesPurchaseServicingAndReopens(t *testing.T) {
 	for _, path := range []string{PathShowPurchases, PathShowBillingSubscriptions} {
 		require.Equal(t, http.StatusOK, e.do(http.MethodGet, path+"?spaceID="+string(spaceID), uidOwner, "").Code)
 	}
+	// A buyer can still confirm a return to a chosen card while sales are stopped.
+	returnQuote := fmt.Sprintf(`{"spaceID":%q,"purchaseID":"in_one","sourceID":"original"}`, spaceID)
+	preview := e.must(http.MethodPost, PathQuotePurchaseCardReturn, uidOwner, returnQuote)
+	require.Equal(t, "original", refunds.source)
+	confirmation := jsonField(t, preview.Body.Bytes(), "confirmation")
+	returnRequest := fmt.Sprintf(`{"spaceID":%q,"purchaseID":"in_one","confirmation":%q}`, spaceID, confirmation)
+	result := e.must(http.MethodPost, PathConfirmPurchaseCardReturn, uidOwner, returnRequest)
+	require.Equal(t, "processing", jsonField(t, result.Body.Bytes(), "status"))
+	require.Equal(t, uidOwner, refunds.ref.PayerUserID)
+	require.Equal(t, confirmation, refunds.token)
+
 	o.PurchaseAdmission = s.AdmissionPolicy{}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	require.Equal(t, http.StatusOK, e.do(http.MethodPost, PathPurchaseCheckout, uidOwner, checkout).Code)
