@@ -26,6 +26,7 @@ import {
   planNames,
   PurchaseApi,
   type ShowPurchase,
+  type BillingSubscription,
   type ReturnQuote,
 } from './purchase-api';
 
@@ -88,9 +89,13 @@ export class PurchasesPageComponent implements OnDestroy {
   protected readonly spaces = toSignal(this.planner.spaces);
   protected readonly account = toSignal(this.planner.account);
   private readonly active = signal(true);
+  protected readonly billing = computed(
+    () => this.params().get('billing') === '1',
+  );
   protected readonly space = computed(() => {
     const choices = this.spaces();
     const requested = this.params().get('space');
+    if (this.billing()) return requested || undefined;
     return (
       choices?.find((s) => s.id === requested)?.id ??
       (!requested && choices?.length === 1 ? choices[0].id : undefined)
@@ -101,10 +106,10 @@ export class PurchasesPageComponent implements OnDestroy {
     const spaceID = this.space();
     return this.active() &&
       this.signedIn() &&
-      this.account() === 'ready' &&
+      (this.billing() || this.account() === 'ready') &&
       userID &&
       spaceID
-      ? { userID, spaceID }
+      ? { userID, spaceID, billing: this.billing() }
       : undefined;
   });
   protected readonly offer = computed(() => checkoutSelection(this.params()));
@@ -113,13 +118,24 @@ export class PurchasesPageComponent implements OnDestroy {
     | { scope: { userID: string; spaceID: string }; rows: ShowPurchase[] }
     | undefined
   >(undefined);
+  private readonly billingListing = signal<
+    { scope: object; rows: BillingSubscription[] } | undefined
+  >(undefined);
+  protected readonly subscriptions = computed(() => {
+    const result = this.billingListing();
+    return result && result.scope === this.scope() ? result.rows : undefined;
+  });
   protected readonly purchases = computed(() => {
     const listing = this.listing();
     return listing && listing.scope === this.scope() ? listing.rows : undefined;
   });
   protected readonly available = computed(() =>
     this.purchases()?.reduce(
-      (total, p) => total + (p.closed || p.expired ? 0 : p.available),
+      (total, p) =>
+        total +
+        (p.closed || p.expired || p.restricted || p.pendingReturn
+          ? 0
+          : p.available),
       0,
     ),
   );
@@ -151,6 +167,13 @@ export class PurchasesPageComponent implements OnDestroy {
     this.active.set(false);
   }
 
+  protected openBilling(space: string): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { billing: '1', space: space.trim() || undefined },
+    });
+  }
+
   protected choose(event: Event): void {
     const space = (event.target as HTMLSelectElement).value;
     void this.router.navigate([], {
@@ -168,9 +191,18 @@ export class PurchasesPageComponent implements OnDestroy {
     this.error.set('');
     if (!keepNotice) this.notice.set('');
     this.listing.set(undefined);
+    this.billingListing.set(undefined);
     this.busy.set(false);
     if (!scope) return;
     try {
+      if (scope.billing) {
+        const result = await this.api.subscriptions(scope.spaceID);
+        if (!Array.isArray(result.subscriptions))
+          throw new Error('Missing subscriptions');
+        if (scope === this.scope() && version === this.sequence)
+          this.billingListing.set({ scope, rows: result.subscriptions });
+        return;
+      }
       const result = await this.api.list(scope.spaceID);
       if (!Array.isArray(result.purchases))
         throw new Error('Missing purchases');
@@ -190,7 +222,8 @@ export class PurchasesPageComponent implements OnDestroy {
     ) => Promise<void>,
   ): Promise<void> {
     const scope = this.scope();
-    if (!scope || this.busy() || !this.purchases()) return;
+    if (!scope || this.busy() || (!this.purchases() && !this.subscriptions()))
+      return;
     const version = this.sequence;
     const current = () => scope === this.scope() && version === this.sequence;
     this.busy.set(true);
@@ -252,7 +285,13 @@ export class PurchasesPageComponent implements OnDestroy {
 
   protected preview(purchase: ShowPurchase): Promise<void> {
     this.quote.set(undefined);
-    if (purchase.closed || purchase.expired || purchase.reserved > 0)
+    if (
+      purchase.closed ||
+      purchase.expired ||
+      purchase.restricted ||
+      purchase.pendingReturn ||
+      purchase.reserved > 0
+    )
       return Promise.resolve();
     return this.run(async (space, current) => {
       const result = await this.api.quote(space, purchase.purchaseID);
@@ -270,13 +309,16 @@ export class PurchasesPageComponent implements OnDestroy {
   }
 
   protected confirm(purchase: ShowPurchase): Promise<void> {
-    const quote = this.quote();
+    const quote = purchase.pendingReturn
+      ? { ...purchase.pendingReturn, purchaseID: purchase.purchaseID }
+      : this.quote();
     if (
       !quote ||
       quote.purchaseID !== purchase.purchaseID ||
       quote.refundCents <= 0 ||
       purchase.closed ||
-      purchase.expired ||
+      (purchase.expired && !purchase.pendingReturn) ||
+      purchase.restricted ||
       purchase.reserved > 0
     )
       return Promise.resolve();
@@ -305,9 +347,8 @@ export class PurchasesPageComponent implements OnDestroy {
     });
   }
 
-  protected stop(purchase: ShowPurchase): Promise<void> {
-    if (!purchase.renewing || purchase.closed || purchase.expired)
-      return Promise.resolve();
+  protected stop(purchase: BillingSubscription): Promise<void> {
+    if (!purchase.renewing) return Promise.resolve();
     return this.run(async (space, current, user) => {
       const op = this.operation([
         user,

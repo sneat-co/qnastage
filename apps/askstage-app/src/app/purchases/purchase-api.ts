@@ -23,8 +23,15 @@ export interface ShowPurchase {
   periodEnd: string;
   closed: boolean;
   expired: boolean;
+  restricted?: boolean;
+  pendingReturn?: ReturnQuote;
   scheduledGrants?: readonly string[];
 }
+
+export type BillingSubscription = Pick<
+  ShowPurchase,
+  'purchaseID' | 'plan' | 'renewing' | 'periodEnd'
+>;
 
 export interface ReturnQuote {
   refundCents: number;
@@ -52,6 +59,15 @@ export class PurchaseApi {
     return firstValueFrom(
       this.api.get<{ purchases: ShowPurchase[] }>(
         'askstage/show_purchases',
+        new HttpParams({ fromObject: { spaceID } }),
+      ),
+    );
+  }
+
+  subscriptions(spaceID: string) {
+    return firstValueFrom(
+      this.api.get<{ subscriptions: BillingSubscription[] }>(
+        'askstage/show_billing_subscriptions',
         new HttpParams({ fromObject: { spaceID } }),
       ),
     );

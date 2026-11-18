@@ -33,6 +33,9 @@ describe('organizer purchase management', () => {
   let api: ReturnType<typeof createApi>;
   function createApi() {
     return {
+      subscriptions: vi.fn(async (_space: string) => ({
+        subscriptions: [record],
+      })),
       list: vi.fn(async () => ({ purchases: [record] })),
       quote: vi.fn(async (): Promise<ReturnQuote> => ({
         refundCents: 3900,
@@ -166,6 +169,51 @@ describe('organizer purchase management', () => {
     expect(button(h, 'Check return amount')).toBeUndefined();
     expect(button(h, 'Stop renewal')).toBeUndefined();
     expect(h.routeNativeElement?.querySelector('li')).toBeNull();
+  });
+  it('lets the original payer manage billing for a former team without requesting team usage', async () => {
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=former&billing=1',
+    );
+    await settle(h);
+    expect(api.subscriptions).toHaveBeenCalledWith('former');
+    expect(api.list).not.toHaveBeenCalled();
+    expect(h.routeNativeElement?.textContent).not.toContain('delivered');
+    click(h, 'Stop renewal');
+    await settle(h);
+    expect(api.stop).toHaveBeenCalledWith('former', 'p1', expect.any(String));
+    expect(button(h, 'Stop renewal')).toBeUndefined();
+    user.next(undefined);
+    await settle(h);
+    expect(h.routeNativeElement?.textContent).not.toContain('Monthly plan');
+  });
+  it('resumes a positive accepted return after expiry with the original revision', async () => {
+    record = {
+      ...record,
+      expired: true,
+      pendingReturn: { refundCents: 3900, remaining: 9, revision: 'original' },
+    };
+    const h = await RouterTestingHarness.create('/purchases?space=a');
+    await settle(h);
+    expect(button(h, 'Check return amount')).toBeUndefined();
+    click(h, 'Resume return');
+    await settle(h);
+    expect(api.confirm).toHaveBeenCalledWith(
+      'a',
+      'p1',
+      expect.any(String),
+      'original',
+    );
+    expect(h.routeNativeElement?.textContent).toContain(
+      'credited to your shared euro balance',
+    );
+  });
+  it('blocks use and return for a payment under review', async () => {
+    record = { ...record, available: 1, restricted: true };
+    const h = await RouterTestingHarness.create('/purchases?space=a');
+    await settle(h);
+    expect(button(h, 'Check return amount')).toBeUndefined();
+    expect(h.routeNativeElement?.textContent).toContain('0 shows available');
+    expect(h.routeNativeElement?.textContent).toContain('payment is reviewed');
   });
   it('blocks returns with reservations and hides a delayed quote after sign-out', async () => {
     record = { ...record, reserved: 1 };

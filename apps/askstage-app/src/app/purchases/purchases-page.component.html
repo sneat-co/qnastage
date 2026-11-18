@@ -7,7 +7,53 @@
   <main>
     <a routerLink="/shows" [queryParams]="{ space: space() }">My shows</a>
     <h1>Show purchases</h1>
-    @if (account() === 'failed') {
+    @if (!billing()) {
+      <p>
+        <a
+          routerLink="/purchases"
+          [queryParams]="{ billing: '1', space: space() ?? null }"
+          >Manage my subscription billing</a
+        >
+      </p>
+    }
+    @if (billing()) {
+      <h2>My subscription billing</h2>
+      <form (submit)="$event.preventDefault(); openBilling(teamRef.value)">
+        <label
+          >Team reference <input #teamRef required [value]="space() ?? ''"
+        /></label>
+        <button type="submit">Find my subscriptions</button>
+      </form>
+      @if (error()) {
+        <p role="alert">{{ error() }}</p>
+        <button (click)="reload()">Retry</button>
+      }
+      @if (notice()) {
+        <p role="status">{{ notice() }}</p>
+      }
+      @if (subscriptions(); as rows) {
+        @for (row of rows; track row.purchaseID) {
+          <section>
+            <h3>{{ names[row.plan] }}</h3>
+            <p>Paid through {{ row.periodEnd | date: 'medium' : 'UTC' }} UTC</p>
+            @if (row.renewing) {
+              <p>Stopping renewal keeps your shows through this paid period.</p>
+              <button [disabled]="busy()" (click)="stop(row)">
+                Stop renewal
+              </button>
+            } @else {
+              <p>Renewal stopped</p>
+            }
+          </section>
+        } @empty {
+          <p>
+            No subscriptions found for your account and this team reference.
+          </p>
+        }
+      } @else if (space() && !error()) {
+        <p role="status">Loading subscriptions…</p>
+      }
+    } @else if (account() === 'failed') {
       <p role="alert">Your teams could not be loaded.</p>
       <button (click)="planner.retry()">Retry</button>
     } @else if (!spaces()) {
@@ -69,8 +115,13 @@
               <h2>{{ names[p.plan] }}</h2>
               <p>{{ audience(p.tier) }} subscribers or followers</p>
               <p>
-                {{ p.closed || p.expired ? 0 : p.available }} available ·
-                {{ p.reserved }} reserved · {{ p.delivered }} delivered
+                {{
+                  p.closed || p.expired || p.restricted || p.pendingReturn
+                    ? 0
+                    : p.available
+                }}
+                available · {{ p.reserved }} reserved ·
+                {{ p.delivered }} delivered
               </p>
               @if (p.periodEnd) {
                 <p>
@@ -80,6 +131,17 @@
               }
               @if (p.closed) {
                 <p>Closed</p>
+              } @else if (p.restricted) {
+                <p>This purchase is on hold while its payment is reviewed.</p>
+              } @else if (p.pendingReturn; as pending) {
+                <p>
+                  Your return of
+                  {{ pending.refundCents / 100 | currency: 'EUR' }} to your
+                  shared euro balance is pending.
+                </p>
+                <button [disabled]="busy()" (click)="confirm(p)">
+                  Resume return
+                </button>
               } @else if (p.expired) {
                 <p>Expired</p>
               } @else {
