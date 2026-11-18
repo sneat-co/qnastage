@@ -36,7 +36,7 @@ func TestFollowUpCronReleasesOnlyProvedOriginalDeparturesOnFirestore(t *testing.
 	s.State = dbo4askstage.ShowStateEnded
 	s.SweepAt = nil
 	const roomID = "03210123456789abcdeffedcba987654"
-	const original = "testcaller"
+	const original = "caller-with-a-dash"
 	roomKey := dal4askstage.NewFollowUpKey(show, roomID)
 	personKey := dal4askstage.NewPersonKey(show, original)
 	foreign := show

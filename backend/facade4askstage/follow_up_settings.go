@@ -68,8 +68,9 @@ func followUpShow(ctx context.Context, tx dal.ReadSession, show dal4askstage.Sho
 	return s, nil
 }
 
-// Only the host can read private planning settings. A current Calendar grantor
-// may also see their own role-assignment control on a dated video plan.
+// Only the host can read private planning settings. Calendar lets a Space owner
+// or admin assign follow-uppers on a dated show, so they can see that control.
+// Calendar checks the actor and the chosen recipient again on every grant.
 func (f *Facade) followUpControls(ctx context.Context, tx dal.ReadSession, code, userID string, grantStatus bool) (dal4askstage.ShowRef, *dbo4askstage.ShowDbo, followUpAuthority, error) {
 	s := new(dbo4askstage.ShowDbo)
 	ref, err := resolvePrivateShow(ctx, tx, code, s)

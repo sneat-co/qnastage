@@ -252,8 +252,8 @@ func (f *Facade) LeaveFollowUpByCode(ctx context.Context, c Caller, r FollowUpLe
 	return f.leaveFollowUp(ctx, show, r.RoomID, c.UserID, *r.PlacementVersion, true)
 }
 
-// Recovery must prove the original visit still has a pending departure, or its
-// room is closed or expired. Only the authenticated user can leave an active visit.
+// Recovery can release an original visit that is leaving, closed, expired,
+// or held by a staff member whose show-specific role has been revoked.
 func (f *Facade) leaveFollowUp(ctx context.Context, show dal4askstage.ShowRef, roomID, userID string, version int, explicit bool) error {
 	var blocked time.Time
 	// Fence private admission before touching the provider. Keep the source
@@ -282,10 +282,16 @@ func (f *Facade) leaveFollowUp(ctx context.Context, show dal4askstage.ShowRef, r
 		if !blocked.IsZero() {
 			return nil
 		}
-		// Recovery may start departure only after a room closes or reaches its deadline.
-		// Ordinary active visits without a committed leave intent remain untouched.
 		if !explicit && room.Open && (room.OpenedAt.IsZero() || f.clock().Before(followUpDeadline(room))) {
-			return nil
+			if !m.Staff {
+				return nil
+			}
+			// Read current staff authority in the same transaction as the fence.
+			// A failed membership read cannot establish that the role was revoked.
+			authority, err := f.followUpRoles(ctx, tx, show, userID)
+			if err != nil || authority.followUpper {
+				return err
+			}
 		}
 		blocked = f.clock().UTC().Truncate(time.Microsecond)
 		m.PrivateBlockedSince = blocked

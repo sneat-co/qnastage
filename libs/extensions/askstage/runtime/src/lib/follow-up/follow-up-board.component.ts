@@ -23,6 +23,8 @@ import { createShowRoomEntry } from '../room/show-room-entry';
 import {
   FollowUpSource,
   defaultThanks,
+  isTemporaryFollowUpFailure,
+  withFollowUpDeadline,
   type FollowUpStatus,
   type TransferBody,
 } from './follow-up-source';
@@ -119,18 +121,19 @@ export class FollowUpBoardComponent implements OnInit {
     try {
       await Promise.allSettled(claims.map((claim) => claim.attempt));
       if (!this.sameActor()()) return;
-      const signal = AbortSignal.timeout(10000);
-      const state = await this.api.status(this.code(), signal);
-      const claim = claims.find((candidate) =>
-        this.matchesClaim(candidate, state),
-      );
-      if (this.sameActor()() && claim)
-        await this.api.leave(
-          this.code(),
-          claim.id,
-          claim.activeVersion,
-          signal,
+      await withFollowUpDeadline(10000, undefined, async (signal) => {
+        const state = await this.api.status(this.code(), signal);
+        const claim = claims.find((candidate) =>
+          this.matchesClaim(candidate, state),
         );
+        if (this.sameActor()() && claim)
+          await this.api.leave(
+            this.code(),
+            claim.id,
+            claim.activeVersion,
+            signal,
+          );
+      });
     } catch {
       /* The authenticated status page still offers Leave after reconnect. */
     }
@@ -182,6 +185,7 @@ export class FollowUpBoardComponent implements OnInit {
     const op = new AbortController();
     this.reading = op;
     const readNumber = ++this.readsStarted;
+    let repeat = true;
     try {
       const next = await this.api.status(this.code(), op.signal);
       if (op.signal.aborted || !this.sameActor()()) return;
@@ -242,11 +246,8 @@ export class FollowUpBoardComponent implements OnInit {
       if (op.signal.aborted || !this.sameActor()()) return;
       const status =
         error instanceof HttpErrorResponse ? error.status : undefined;
-      const temporary =
-        status === 0 ||
-        status === 408 ||
-        status === 429 ||
-        (status !== undefined && status >= 500);
+      const temporary = isTemporaryFollowUpFailure(error);
+      repeat = temporary;
       const denied = status === 401 || status === 403 || status === 404;
       if (!temporary || !this.admittedVisit || !this.session()) {
         this.data.set(undefined);
@@ -262,11 +263,14 @@ export class FollowUpBoardComponent implements OnInit {
       this.error.set(
         denied
           ? 'You no longer have access to this private follow-up.'
-          : 'Private follow-up status is unavailable. Retrying…',
+          : temporary
+            ? 'Private follow-up status is unavailable. Retrying…'
+            : 'Could not confirm your private follow-up status. Check again.',
       );
     } finally {
       if (this.reading === op) this.reading = undefined;
       if (
+        repeat &&
         !this.life.signal.aborted &&
         !this.busy() &&
         this.doc.visibilityState !== 'hidden'
@@ -387,12 +391,11 @@ export class FollowUpBoardComponent implements OnInit {
             const signal = s ?? this.life.signal;
             // Closing the media widget aborts its local join immediately. Keep
             // the originating claim observable so a committed pending visit can be released.
-            room.attempt = this.api.enter(
-              this.code(),
-              id,
-              device,
-              initialVersion,
-              AbortSignal.any([this.life.signal, AbortSignal.timeout(65000)]),
+            room.attempt = withFollowUpDeadline(
+              65000,
+              this.life.signal,
+              (signal) =>
+                this.api.enter(this.code(), id, device, initialVersion, signal),
             );
             const pass = await room.attempt.catch((error) => {
               const refusal = errorCode(error);
