@@ -1,11 +1,3 @@
-import enabled from '../../../../../backend/api4askstage/testdata/contract/card_withdrawals.json';
-import confirmation from '../../../../../backend/api4askstage/testdata/contract/confirm_card_withdrawal.json';
-import preview from '../../../../../backend/api4askstage/testdata/contract/quote_card_withdrawal.json';
-import statusReply from '../../../../../backend/api4askstage/testdata/contract/card_withdrawal_status.json';
-import cancellation from '../../../../../backend/api4askstage/testdata/contract/cancel_card_withdrawal.json';
-import disabled from '../../../../../backend/api4askstage/testdata/contract/card_withdrawals_disabled.json';
-import unavailable from '../../../../../backend/api4askstage/testdata/contract/card_withdrawal_unavailable.json';
-import missing from '../../../../../backend/api4askstage/testdata/contract/card_withdrawal_not_found.json';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CardWithdrawalComponent } from './card-withdrawal.component';
@@ -16,25 +8,21 @@ import {
   type WithdrawalWallet,
 } from './purchase-api';
 
-const enabledWallet = enabled.body as Extract<
+import { cardFixture } from './card-http-fixtures.spec-data';
+
+const enabledWallet = cardFixture('card_withdrawals').body as Extract<
   WithdrawalWallet,
   { enabled: true }
 >;
-const op = confirmation.body as CardWithdrawal;
-const quote = preview.body as WithdrawalQuote;
+const op = cardFixture('confirm_card_withdrawal').body as CardWithdrawal;
+const quote = cardFixture('quote_card_withdrawal').body as WithdrawalQuote;
 const card = quote.options[0];
 const wallet = (
   operations: CardWithdrawal[] = [],
   availableMinor = enabledWallet.availableMinor,
 ): WithdrawalWallet => ({ ...enabledWallet, operations, availableMinor });
 
-function withdrawalError({
-  status,
-  body,
-}: {
-  status: number;
-  body: { code: string };
-}) {
+function withdrawalError({ status, body }: { status: number; body: unknown }) {
   return new HttpErrorResponse({ status, error: body });
 }
 
@@ -44,10 +32,10 @@ function fixtureApi() {
     quoteWithdrawal: vi.fn<PurchaseApi['quoteWithdrawal']>(async () => quote),
     confirmWithdrawal: vi.fn<PurchaseApi['confirmWithdrawal']>(async () => op),
     withdrawalStatus: vi.fn<PurchaseApi['withdrawalStatus']>(
-      async () => statusReply.body as CardWithdrawal,
+      async () => cardFixture('card_withdrawal_status').body as CardWithdrawal,
     ),
     cancelWithdrawal: vi.fn<PurchaseApi['cancelWithdrawal']>(
-      async () => cancellation.body as CardWithdrawal,
+      async () => cardFixture('cancel_card_withdrawal').body as CardWithdrawal,
     ),
   };
 }
@@ -99,8 +87,12 @@ describe('signed-in TEST card withdrawal', () => {
 
   it('hides the panel on a disabled or unavailable backend', async () => {
     api.withdrawals
-      .mockResolvedValueOnce(disabled.body as WithdrawalWallet)
-      .mockRejectedValueOnce(withdrawalError(unavailable));
+      .mockResolvedValueOnce(
+        cardFixture('card_withdrawals_disabled').body as WithdrawalWallet,
+      )
+      .mockRejectedValueOnce(
+        withdrawalError(cardFixture('card_withdrawal_unavailable')),
+      );
     await open();
     expect(dom().querySelector('section')).toBeNull();
     page.destroy();
@@ -172,7 +164,9 @@ describe('signed-in TEST card withdrawal', () => {
     click('Confirm withdrawal');
     await settle();
     const id = api.confirmWithdrawal.mock.calls[0][0];
-    api.withdrawalStatus.mockRejectedValueOnce(withdrawalError(missing));
+    api.withdrawalStatus.mockRejectedValueOnce(
+      withdrawalError(cardFixture('card_withdrawal_not_found')),
+    );
     click('Check original request');
     await settle();
     expect(dom().textContent).toContain('No withdrawal was recorded');
@@ -254,7 +248,9 @@ describe('signed-in TEST card withdrawal', () => {
     await settle();
     const id = api.confirmWithdrawal.mock.calls[0][0];
     page.destroy();
-    api.withdrawalStatus.mockRejectedValueOnce(withdrawalError(missing));
+    api.withdrawalStatus.mockRejectedValueOnce(
+      withdrawalError(cardFixture('card_withdrawal_not_found')),
+    );
     await open();
     const other = { ...card, sourceID: 'second_source', last4: '4444' };
     api.quoteWithdrawal.mockResolvedValueOnce({

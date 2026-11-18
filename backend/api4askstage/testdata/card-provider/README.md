@@ -1,6 +1,6 @@
 # Customer-card HTTP contract
 
-`exchanges.json` is a byte-for-byte copy of `backend/contract4paymentus/testdata/customer_card_exchanges.json` from sneat-co/paymentus at `2fb40331650695d6d83a8eee341d7f2a2def8040`. Its Go test calls the actual TEST HTTP handler with synthetic wallet, quote and operation results. No card processor or credentials are needed.
+`exchanges.json` is a byte-for-byte copy of `backend/contract4paymentus/testdata/customer_card_exchanges.json` from sneat-co/paymentus at `a43b06e33fd86106e6f62cf9f7c79122dcdb8b8a`. Its Go test calls the actual TEST HTTP handler with synthetic wallet, quote and operation results. No card processor or credentials are needed.
 
 With both repositories checked out at the matching revisions, run from the AskStage root:
 

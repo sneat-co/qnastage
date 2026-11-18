@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { SneatApiService } from '@sneat/api';
 import { of, throwError } from 'rxjs';
-import exchanges from '../../../../../backend/api4askstage/testdata/card-provider/exchanges.json';
+import { cardExchanges } from './card-http-fixtures.spec-data';
 import { PurchaseApi } from './purchase-api';
 
 describe('signed-in card HTTP contract', () => {
@@ -11,7 +11,7 @@ describe('signed-in card HTTP contract', () => {
   it('sends the same methods, locators and JSON that the native Paymentus handler decoded', async () => {
     let name = '';
     function send(method: string, path: string, body?: unknown) {
-      const native = exchanges.find((x) => x.Name === name);
+      const native = cardExchanges().find((x) => x.Name === name);
       if (!native) throw new Error('Missing native exchange: ' + name);
       expect(method).toBe(native.Method);
       expect(path).toBe('askstage/' + native.Route);
@@ -51,7 +51,7 @@ describe('signed-in card HTTP contract', () => {
     const op = await api.confirmWithdrawal(
       'request_a',
       quoted.amountMinor,
-      quoted.selected!.sourceID,
+      quoted.selected?.sourceID ?? '',
     );
     expect(op.status).toBe('processing');
     name = 'card_withdrawal_status';
