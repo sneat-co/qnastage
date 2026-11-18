@@ -44,6 +44,8 @@ func TestImmediateCardReturnEndpoints(t *testing.T) {
 		require.GreaterOrEqual(t, e.do("POST", tc.route, tc.uid, tc.body).Code, 400)
 		require.Empty(t, spy.ref)
 	}
+	require.GreaterOrEqual(t, e.do("POST", PathConfirmPurchaseCardReturn, uidOutsider, "{"+ref+`,"confirmation":"signed"}`).Code, 400)
+	require.Empty(t, spy.ref)
 	response := e.must("POST", PathQuotePurchaseCardReturn, uidOwner, body)
 	require.JSONEq(t, `{"revision":"4","remaining":2,"currency":"EUR","refundCents":1800,"options":[{"sourceID":"original","last4":"4242","maxMinor":1800}],"selected":{"sourceID":"original","last4":"4242","maxMinor":1800},"confirmation":"signed","operationID":"return-op"}`, response.Body.String())
 	require.Equal(t, p.PurchaseReturnRef{ProductID: "askstage", SpaceID: string(spaceID), PayerUserID: uidOwner, PurchaseID: "in_one"}, spy.ref)

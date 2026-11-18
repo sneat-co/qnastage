@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	s "github.com/sneat-co/askstage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/stretchr/testify/require"
@@ -148,4 +150,57 @@ func TestClosedCardReturnsUsesSingleSpaceAndOriginalPayerReceipt(t *testing.T) {
 	got, err = e.ClosedCardReturns(t.Context(), scope.SpaceID)
 	require.ErrorIs(t, err, s.ErrInvalid)
 	require.Empty(t, got)
+}
+
+type closedInventoryReader struct {
+	dal.DB
+	tx corruptReadTx
+}
+
+func (db closedInventoryReader) RunReadonlyTransaction(ctx context.Context, read dal.ROTxWorker, _ ...dal.TransactionOption) error {
+	return read(ctx, db.tx)
+}
+
+func TestClosedReceiptInventoryValidatesStoredEvidence(t *testing.T) {
+	e := newPaymentSetup(t, "weekly")
+	lot := e.lot
+	q, err := e.Quote(t.Context(), lot.Scope, lot.ID)
+	require.NoError(t, err)
+	lot.StoppedAt = &lot.Start
+	lot.Closed = true
+	lot.Receipt = &q
+	lot.Revision++
+	rec := func(space string, r *dbo4askstage.PurchaseDbo) record.Record {
+		return record.NewRecordWithData(purchaseKey(space, lot.ID), r)
+	}
+	valid := fromPurchase(lot)
+	open := fromPurchase(e.lot)
+	bad := fromPurchase(lot)
+	bad.Units = -1
+	badReceipt := fromPurchase(lot)
+	badReceipt.ReturnReceipt.RefundCents++
+	for _, tc := range []struct {
+		name          string
+		rows          []record.Record
+		failure, want error
+	}{
+		{"read unavailable", nil, errRail, errRail},
+		{"different Space", []record.Record{rec("otherspace", valid)}, nil, s.ErrInvalid},
+		{"corrupted counts", []record.Record{rec(lot.Scope.SpaceID, bad)}, nil, s.ErrInvalid},
+		{"open row returned", []record.Record{rec(lot.Scope.SpaceID, open)}, nil, s.ErrInvalid},
+		{"wrong money", []record.Record{rec(lot.Scope.SpaceID, badReceipt)}, nil, s.ErrInvalid},
+		{"actual stopped paid period", []record.Record{rec(lot.Scope.SpaceID, valid)}, nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := Store{db: closedInventoryReader{tx: corruptReadTx{err: tc.failure, rows: tc.rows}}}
+			receipts, err := store.ClosedCardReturns(t.Context(), lot.Scope.SpaceID)
+			if tc.want != nil {
+				require.ErrorIs(t, err, tc.want)
+				require.Empty(t, receipts)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, []p.PurchaseReturnQuote{paymentQuote(productRef(lot.Scope, lot.ID), q)}, receipts)
+		})
+	}
 }
