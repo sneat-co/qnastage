@@ -161,7 +161,7 @@ func TestPackCheckoutSharesOriginalRequestWithSubscription(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, o.ID, url)
 	weekly, _ := SelectOffer("weekly", "0")
-	want.Order.Offer = weekly
+	want.Offer = weekly
 	want.Audience = VerifiedAudience{Platform: "youtube", ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa"}
 	_, err = b.AdmitAudienceOrder(t.Context(), scope, "req", want)
 	require.ErrorIs(t, err, ErrConflict)
