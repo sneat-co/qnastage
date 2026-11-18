@@ -217,7 +217,7 @@ func verifyPaidShowCode(ctx context.Context, tx dal.ReadwriteTransaction, show d
 	if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewStampKey(s.StampID), &stamp)); err != nil {
 		return err
 	}
-	if stamp.State != s.State && !(s.State == dbo4askstage.ShowStateEnded && stamp.State == dbo4askstage.StampEnding) {
+	if stamp.State != s.State && (s.State != dbo4askstage.ShowStateEnded || stamp.State != dbo4askstage.StampEnding) {
 		return ErrInvalidState
 	}
 	return nil
