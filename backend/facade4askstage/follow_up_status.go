@@ -66,8 +66,9 @@ func (f *Facade) FollowUpStatusByCode(ctx context.Context, c Caller, code string
 			return nil
 		}
 		status.CanEditThanks = f.followUpMedia != nil && a.host && (s.State == dbo4askstage.ShowStateLive || s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStatePlanning)
-		status.CanTransfer = (a.host || a.moderator) && s.State == dbo4askstage.ShowStateLive && f.followUpMedia != nil && f.callInTurns != nil
-		status.CanFollowUp = a.followUpper && f.followUpMedia != nil
+		newPlacement := f.allowsNewFollowUpPlacement(show)
+		status.CanTransfer = newPlacement && (a.host || a.moderator) && s.State == dbo4askstage.ShowStateLive && f.followUpMedia != nil && f.callInTurns != nil
+		status.CanFollowUp = newPlacement && a.followUpper && f.followUpMedia != nil
 		p, _, _, err := getPerson(ctx, tx, show, c.UserID, time.Time{})
 		if err != nil {
 			return err
