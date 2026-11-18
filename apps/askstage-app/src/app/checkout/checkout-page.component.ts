@@ -249,21 +249,24 @@ import {
               >Payment and refund policy and FAQ</a
             >
           </p>
-          @if (selection.plan === 'single') {
-            <p>Payment is currently unavailable.</p>
-          } @else {
-            <p>
-              <a
-                routerLink="/purchases"
-                [queryParams]="{
-                  tier: selection.tier,
-                  plan: selection.plan,
-                  space: $query().get('space'),
-                }"
-                >Continue with this plan</a
-              >
-            </p>
-          }
+          <p>
+            <a
+              routerLink="/purchases"
+              [queryParams]="{
+                tier: selection.tier,
+                plan: selection.plan,
+                space: $query().get('space'),
+                show: selection.plan === 'single' ? scopedShow() : null,
+              }"
+              >{{
+                selection.plan === 'single'
+                  ? scopedShow()
+                    ? 'Continue with this show'
+                    : 'Choose a show'
+                  : 'Continue with this plan'
+              }}</a
+            >
+          </p>
         } @else {
           <p role="alert">
             This link has an invalid audience level or plan. Choose an audience
@@ -353,6 +356,14 @@ export class CheckoutPageComponent {
     checkoutSelection(this.$query()),
   );
 
+  protected readonly scopedShow = computed(() => {
+    const q = this.$query();
+    return q.getAll('space').length === 1 &&
+      q.get('space') &&
+      q.getAll('show').length === 1
+      ? q.get('show')
+      : null;
+  });
   protected readonly tiers = checkoutTiers;
 
   protected formatPerShow(price: number): string {
@@ -381,7 +392,12 @@ export class CheckoutPageComponent {
   private updateSelection(tier: string, plan: CheckoutPlan): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { tier, plan, space: this.$query().get('space') },
+      queryParams: {
+        tier,
+        plan,
+        space: this.$query().get('space'),
+        show: this.scopedShow(),
+      },
       replaceUrl: true,
     });
   }

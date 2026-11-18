@@ -18,6 +18,7 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -49,7 +50,7 @@ import {
   OrganiserSpaceError,
   silentSpace,
 } from './organiser-space';
-import { AUDIENCE_TEXT, LEVEL_TEXT } from './plan-labels';
+import { AUDIENCE_TEXT, LEVEL_TEXT, singleShowTier } from './plan-labels';
 import {
   AGENDA_MAX_BYTES,
   leftText,
@@ -131,6 +132,13 @@ import { PlanLookup } from './planning-routes';
               </ion-item>
             </ion-list>
           </ion-card>
+        } @else if (mode === 'missing-team') {
+          <p role="alert">This team is unavailable for single-show checkout.</p>
+          <a
+            routerLink="/purchases"
+            [queryParams]="{ plan: 'single', tier: checkoutTier() }"
+            >Choose your team</a
+          >
         } @else if (mode === 'ask-owner') {
           <ion-card data-test="ask-owner">
             <ion-item-divider color="light">
@@ -309,8 +317,12 @@ import { PlanLookup } from './planning-routes';
               fill="clear"
               data-test="cancel"
               [disabled]="$sending()"
-              [routerLink]="['/shows']"
-              [queryParams]="{ space: $spaceID() }"
+              [routerLink]="checkoutTier() ? '/purchases' : '/shows'"
+              [queryParams]="
+                checkoutTier()
+                  ? { space: $spaceID(), tier: checkoutTier(), plan: 'single' }
+                  : { space: $spaceID() }
+              "
               >Cancel</ion-button
             >
           </div>
@@ -331,6 +343,7 @@ export class NewShowPageComponent {
 
   /** `?space=`: the Space to plan in. */
   readonly space = input<string | undefined>(undefined);
+  readonly singleTier = input<string>();
 
   protected readonly levelText = LEVEL_TEXT;
   protected readonly audienceText = AUDIENCE_TEXT;
@@ -370,6 +383,13 @@ export class NewShowPageComponent {
     const spaces = this.$spaces();
     const members = this.$memberSpaces();
     if (spaces === undefined || members === undefined) return 'loading';
+    const requested = this.space();
+    if (
+      this.checkoutTier() &&
+      requested &&
+      !spaces.some((s) => s.id === requested)
+    )
+      return 'missing-team';
     if (!spaces.length) return members ? 'ask-owner' : 'auto';
     return this.$spaceID() ? 'ready' : 'pick';
   });
@@ -380,7 +400,9 @@ export class NewShowPageComponent {
 
   protected readonly $title = signal('');
   protected readonly $agenda = signal('');
-  protected readonly $level = signal<ShowLevelKind>(DEFAULT_LEVEL);
+  protected readonly $level = linkedSignal<ShowLevelKind>(() =>
+    this.checkoutTier() ? 'video' : DEFAULT_LEVEL,
+  );
   protected readonly $audience = signal<AudienceSize>('small');
   protected readonly $sending = signal(false);
   protected readonly $error = signal<string | undefined>(undefined);
@@ -417,13 +439,17 @@ export class NewShowPageComponent {
       });
   }
 
+  protected checkoutTier(): string | undefined {
+    return singleShowTier(this.singleTier());
+  }
+
   private invalidate(): void {
     this.generation++;
     this.requestID = newPlanRequestID();
     this.$title.set('');
     this.$agenda.set('');
     this.$chosen.set(undefined);
-    this.$level.set(DEFAULT_LEVEL);
+    this.$level.set(this.checkoutTier() ? 'video' : DEFAULT_LEVEL);
     this.$audience.set('small');
     this.$tried.set(false);
     this.$error.set(undefined);
@@ -489,6 +515,15 @@ export class NewShowPageComponent {
       this.navigatingGeneration = generation;
       const navigated = await this.router.navigate(['/', show.code], {
         replaceUrl: true,
+        ...(this.checkoutTier()
+          ? {
+              queryParams: {
+                singleTier: this.checkoutTier(),
+                space: show.spaceID,
+                show: show.id,
+              },
+            }
+          : {}),
       });
       if (!current() || !navigated) return;
       // The link is the first thing an organiser wants (review suggestion 1).

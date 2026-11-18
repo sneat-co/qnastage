@@ -52,3 +52,12 @@ export function startText(show: {
   });
   return show.durationMinutes ? `${when} · ${show.durationMinutes} min` : when;
 }
+
+/** A public pricing tier can guide navigation only; the host verifies its own offer. */
+export function singleShowTier(value: unknown): string | undefined {
+  return typeof value === 'string' &&
+    value.length === 1 &&
+    '012345'.includes(value)
+    ? value
+    : undefined;
+}

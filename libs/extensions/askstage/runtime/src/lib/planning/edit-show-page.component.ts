@@ -210,6 +210,7 @@ type PageState =
                 data-test="cancel"
                 [disabled]="$sending()"
                 [routerLink]="['/', st.show.code]"
+                [queryParams]="checkoutQuery()"
                 >Cancel</ion-button
               >
             </div>
@@ -226,6 +227,18 @@ export class EditShowPageComponent {
   private readonly router = inject(Router);
 
   readonly code = input.required<string>();
+  readonly singleTier = input<string>();
+  readonly space = input<string>();
+  readonly show = input<string>();
+  protected readonly checkoutQuery = computed(() =>
+    this.singleTier() === undefined
+      ? null
+      : {
+          singleTier: this.singleTier(),
+          space: this.space(),
+          show: this.show(),
+        },
+  );
 
   protected readonly $state = signal<PageState>({ kind: 'loading' });
   protected readonly $title = signal('');
@@ -303,7 +316,10 @@ export class EditShowPageComponent {
           ? await this.api.editShow(body)
           : show;
       this.lookup.hold(saved);
-      await this.router.navigate(['/', saved.code], { replaceUrl: true });
+      await this.router.navigate(['/', saved.code], {
+        replaceUrl: true,
+        ...(this.checkoutQuery() ? { queryParams: this.checkoutQuery() } : {}),
+      });
     } catch (err) {
       this.$error.set(
         planningErrorText(

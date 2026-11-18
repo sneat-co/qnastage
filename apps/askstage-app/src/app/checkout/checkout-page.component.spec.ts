@@ -75,7 +75,9 @@ describe('public AskStage checkout route', () => {
     expect(page?.querySelector('.total')?.textContent).toContain(
       'one-time payment',
     );
-    expect(page?.textContent).toContain('Payment is currently unavailable.');
+    expect(
+      page?.querySelector('a[href*=purchases]')?.getAttribute('href'),
+    ).toBe('/purchases?tier=1&plan=single');
     expect(page?.querySelector('a')?.getAttribute('href')).toBe('/pricing/');
     expect(page?.querySelector('[type=submit]')).toBeNull();
     const plans = page?.querySelector('ion-radio-group');

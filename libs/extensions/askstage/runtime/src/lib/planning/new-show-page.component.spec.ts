@@ -77,6 +77,31 @@ describe('NewShowPageComponent', () => {
     expect(text).toContain('about 2 seconds');
   });
 
+  it('refuses a stale checkout team instead of creating a draft in another team', async () => {
+    const { fixture } = setup('removed');
+    fixture.componentRef.setInput('singleTier', '0');
+    const text = await settle(fixture);
+    expect(text).toContain('team is unavailable');
+    expect(has(fixture, 'create')).toBe(false);
+    expect(api.creates).toHaveLength(0);
+  });
+  it('creates a video draft from single-show checkout and opens the exact returned show', async () => {
+    const { fixture, navigate } = setup('spacezulu7q');
+    fixture.componentRef.setInput('singleTier', '2');
+    await settle(fixture);
+    typeInto(fixture, 'title', 'Friday conversation');
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(api.creates[0].level?.kind).toBe('video');
+    expect(navigate).toHaveBeenCalledWith(['/', 'rc8zf4'], {
+      replaceUrl: true,
+      queryParams: {
+        singleTier: '2',
+        space: 'spacezulu7q',
+        show: 'sh_w2rh6vxyqudu7ui7ptux',
+      },
+    });
+  });
   it('creates a plan with the contract body and opens its page, replacing the form', async () => {
     const { fixture, navigate } = setup('spacezulu7q');
     await settle(fixture);
