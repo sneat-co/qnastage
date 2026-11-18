@@ -16,7 +16,7 @@ import {
   type IMeetingRoomEntry,
 } from '@sneat/ext-meeting';
 import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
-import { errorText } from '../api-errors';
+import { errorCode, errorText } from '../api-errors';
 import type { RoomAdmissionResponse } from '../room/room-admission-source';
 import { createShowRoomEntry } from '../room/show-room-entry';
 import {
@@ -35,6 +35,7 @@ interface RoomSession {
   name: string;
   device: string;
   attempt?: Promise<RoomAdmissionResponse>;
+  firstReadAfterRefusal?: number;
   initialVersion: number;
   activeVersion: number;
   enter: (signal: AbortSignal) => Promise<IMeetingRoomEntry>;
@@ -56,6 +57,8 @@ export class FollowUpBoardComponent implements OnInit {
   private readonly doc = inject(DOCUMENT);
   private readonly life = new AbortController();
   private readonly destroy = inject(DestroyRef);
+  private readonly unsettledClaims = new Set<RoomSession>();
+  private readsStarted = 0;
   private reading?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
   protected readonly data = signal<FollowUpStatus | undefined>(undefined);
@@ -99,9 +102,10 @@ export class FollowUpBoardComponent implements OnInit {
     this.doc.addEventListener('visibilitychange', visibility);
     this.destroy.onDestroy(() => {
       this.life.abort();
-      const claim = this.closingClaim() ?? this.session();
-      if (!this.admittedVisit && claim?.attempt && this.sameActor()())
-        void this.releaseClaimAfterNavigation(claim);
+      const room = this.session();
+      if (room?.attempt && !this.admittedVisit) this.unsettledClaims.add(room);
+      if (this.unsettledClaims.size && this.sameActor()())
+        void this.releaseClaimsAfterNavigation([...this.unsettledClaims]);
       if (this.admittedVisit && this.sameActor()()) {
         // Page navigation destroys Daily locally. Release the server membership
         // only while this is still the identity that requested the pass.
@@ -120,18 +124,16 @@ export class FollowUpBoardComponent implements OnInit {
     });
     void this.refresh();
   }
-  private async releaseClaimAfterNavigation(claim: RoomSession) {
+  private async releaseClaimsAfterNavigation(claims: RoomSession[]) {
     try {
-      await claim.attempt?.catch(() => undefined);
+      await Promise.allSettled(claims.map((claim) => claim.attempt));
       if (!this.sameActor()()) return;
       const signal = AbortSignal.timeout(10000);
       const state = await this.api.status(this.code(), signal);
-      if (
-        this.sameActor()() &&
-        state.placementVersion === claim.activeVersion &&
-        state.invitation?.roomID === claim.id &&
-        state.invitation.entryRequestID === claim.device
-      )
+      const claim = claims.find((candidate) =>
+        this.matchesClaim(candidate, state),
+      );
+      if (this.sameActor()() && claim)
         await this.api.leave(
           this.code(),
           claim.id,
@@ -140,6 +142,41 @@ export class FollowUpBoardComponent implements OnInit {
         );
     } catch {
       /* The authenticated status page still offers Leave after reconnect. */
+    }
+  }
+  private matchesClaim(claim: RoomSession, state: FollowUpStatus) {
+    return (
+      state.placementVersion === claim.activeVersion &&
+      state.invitation?.roomID === claim.id &&
+      state.invitation.entryRequestID === claim.device
+    );
+  }
+  protected backToQueue() {
+    this.closingClaim.set(undefined);
+    this.feedback.set('We will keep checking your previous room request.');
+  }
+  private settleClaims(state: FollowUpStatus, readNumber: number) {
+    for (const claim of this.unsettledClaims) {
+      const matches = this.matchesClaim(claim, state);
+      const declined =
+        claim.firstReadAfterRefusal !== undefined &&
+        readNumber >= claim.firstReadAfterRefusal &&
+        state.placementVersion === claim.initialVersion;
+      if (!declined && state.placementVersion < claim.activeVersion) continue;
+      this.unsettledClaims.delete(claim);
+      if (this.closingClaim() === claim) {
+        this.closingClaim.set(undefined);
+        if (!matches)
+          this.feedback.set(
+            declined
+              ? 'Room entry was declined. You can select another room.'
+              : 'The private placement changed. Check your current invitation.',
+          );
+      }
+      if (matches && !this.leavePending) {
+        this.leavePending = { id: claim.id, version: claim.activeVersion };
+        queueMicrotask(() => void this.leave(claim.id, claim.activeVersion));
+      }
     }
   }
   async refresh() {
@@ -153,6 +190,7 @@ export class FollowUpBoardComponent implements OnInit {
     clearTimeout(this.timer);
     const op = new AbortController();
     this.reading = op;
+    const readNumber = ++this.readsStarted;
     try {
       const next = await this.api.status(this.code(), op.signal);
       if (op.signal.aborted || !this.sameActor()()) return;
@@ -191,28 +229,7 @@ export class FollowUpBoardComponent implements OnInit {
       )
         this.leavePending = undefined;
       this.data.set(next);
-      const closing = this.closingClaim();
-      if (closing && !this.leavePending) {
-        const matches =
-          next.invitation?.roomID === closing.id &&
-          next.invitation.entryRequestID === closing.device;
-        if (next.placementVersion === closing.activeVersion && matches) {
-          this.closingClaim.set(undefined);
-          this.leavePending = {
-            id: closing.id,
-            version: next.placementVersion,
-          };
-          queueMicrotask(
-            () => void this.leave(closing.id, closing.activeVersion),
-          );
-        } else if (next.placementVersion >= closing.activeVersion) {
-          this.closingClaim.set(undefined);
-          this.feedback.set(
-            'The private placement changed. Check your current invitation.',
-          );
-        }
-      }
-      if (next.leavingRoomID) this.closingClaim.set(undefined);
+      this.settleClaims(next, readNumber);
       this.error.set('');
       const room = this.session();
       if (
@@ -370,7 +387,23 @@ export class FollowUpBoardComponent implements OnInit {
               initialVersion,
               AbortSignal.any([this.life.signal, AbortSignal.timeout(65000)]),
             );
-            const pass = await room.attempt;
+            const pass = await room.attempt.catch((error) => {
+              const refusal = errorCode(error);
+              if (
+                refusal &&
+                [
+                  'forbidden',
+                  'stale',
+                  'bad_request',
+                  'invalid_state',
+                  'show_ended',
+                  'show_not_found',
+                  'unauthenticated',
+                ].includes(refusal)
+              )
+                room.firstReadAfterRefusal = this.readsStarted + 1;
+              throw error;
+            });
             signal.throwIfAborted();
             if (pass?.outcome === 'admitted') {
               const confirmed = await this.api.status(this.code(), signal);
@@ -408,6 +441,7 @@ export class FollowUpBoardComponent implements OnInit {
     if (room.attempt) {
       // An organiser's first entry commits its role before asking for media,
       // including when the provider returns pending or the HTTP reply is lost.
+      this.unsettledClaims.add(room);
       this.closingClaim.set(room);
       await room.attempt.catch(() => undefined);
     }

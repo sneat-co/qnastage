@@ -16,6 +16,7 @@
   <ion-button [disabled]="busy()" (click)="refresh()"
     >Check departure</ion-button
   >
+  <ion-button fill="clear" (click)="backToQueue()">Back to queue</ion-button>
 } @else if (session(); as room) {
   <section>
     <h1>{{ room.name }}</h1>

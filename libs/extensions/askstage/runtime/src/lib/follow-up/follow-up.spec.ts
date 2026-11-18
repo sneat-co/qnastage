@@ -286,6 +286,58 @@ describe('follow-up permissions, retries and private media', () => {
       );
     },
   );
+  it.each(['forbidden', 'invalid_state'])(
+    'opens another room after an authoritative %s without a placement',
+    async (code) => {
+      const state = {
+        ...board,
+        canFollowUp: true,
+        rooms: [...board.rooms, { id: 'two', name: 'News', invitedCount: 1 }],
+      };
+      const { ui, api } = await setup(state);
+      ui.open('one', 'Sponsors');
+      const room = ui['session']();
+      if (!room) throw Error('no room');
+      api.enter.mockRejectedValueOnce({ error: { error: { code } } });
+      await expect(room.enter(new AbortController().signal)).rejects.toThrow();
+      await ui.closeRoom(room);
+      expect(ui['closingClaim']()).toBeUndefined();
+      ui.open('two', 'News');
+      expect(ui['session']()?.id).toBe('two');
+      expect(api.leave).not.toHaveBeenCalled();
+    },
+  );
+  it('keeps an ambiguous late claim under observation after returning to the queue', async () => {
+    const { ui, api } = await setup({ ...board, canFollowUp: true });
+    ui.open('one', 'Sponsors');
+    const room = ui['session']();
+    if (!room) throw Error('no room');
+    api.enter.mockRejectedValueOnce(Error('network'));
+    await expect(room.enter(new AbortController().signal)).rejects.toThrow();
+    await ui.closeRoom(room);
+    expect(ui['closingClaim']()).toBe(room);
+    ui['backToQueue']();
+    expect(ui['closingClaim']()).toBeUndefined();
+    api.status.mockResolvedValue({
+      ...board,
+      canFollowUp: true,
+      placementVersion: 1,
+      invitation: {
+        roomID: 'one',
+        name: 'Sponsors',
+        entryRequestID: room.device,
+      },
+    });
+    await ui.refresh();
+    await vi.waitFor(() =>
+      expect(api.leave).toHaveBeenCalledWith(
+        code,
+        'one',
+        1,
+        expect.any(AbortSignal),
+      ),
+    );
+  });
   it('keeps a contemporaneous claim by another device untouched on an unknown staff reply', async () => {
     const { ui, api } = await setup({ ...board, canFollowUp: true });
     ui.open('one', 'Sponsors');
