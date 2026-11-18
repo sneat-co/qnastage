@@ -209,6 +209,30 @@ describe('organizer purchase management', () => {
     expect(button(h, 'Confirm return')).toBeDefined();
     expect(api.confirm).not.toHaveBeenCalled();
   });
+  it('explains a zero quote when all five shows in a pack were delivered', async () => {
+    record = {
+      ...bought,
+      plan: 'pack5',
+      delivered: 5,
+      refundEstimateCents: 0,
+      renewing: false,
+      scheduledGrants: [],
+    };
+    api.quote.mockResolvedValueOnce({
+      refundCents: 0,
+      remaining: 0,
+      revision: 'fully-used',
+    });
+    const h = await RouterTestingHarness.create('/purchases?space=a');
+    await settle(h);
+    click(h, 'See refund calculation');
+    await settle(h);
+    expect(h.routeNativeElement?.textContent).toContain(
+      'The return value is €0. This purchase has no shows left to return.',
+    );
+    expect(button(h, 'Confirm return')).toBeUndefined();
+    expect(api.confirm).not.toHaveBeenCalled();
+  });
   it('retains shows on a zero quote and lets the customer stop only renewal', async () => {
     record = { ...record, refundEstimateCents: 0 };
     api.quote.mockResolvedValueOnce({
