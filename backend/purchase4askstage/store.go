@@ -28,6 +28,9 @@ type FundingAuthority interface {
 	// any writes. Apply must be write-only, idempotent and share this tx.
 	PrepareGrant(context.Context, dal.ReadwriteTransaction, s.Order, s.Invoice) (func() error, error)
 	// CheckFunding reads the original retained payment and its durable fence.
+	// Only an exact matching, settled payment conclusively fenced by its
+	// authority returns showpurchase.ErrFundingRestricted. All other errors
+	// prevent booking even if a different purchase appears available.
 	CheckFunding(context.Context, dal.ReadTransaction, s.Scope, string, string, string) error
 }
 type Store struct {
@@ -46,7 +49,7 @@ func NewStore(db dal.DB, funding FundingAuthority, now func() time.Time) (*Store
 var segmentPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 func validID(id string) bool {
-	return segmentPattern.MatchString(id) && !(strings.HasPrefix(id, "__") && strings.HasSuffix(id, "__"))
+	return segmentPattern.MatchString(id) && (!strings.HasPrefix(id, "__") || !strings.HasSuffix(id, "__"))
 }
 func validScope(scope s.Scope) bool {
 	return scope.PayerUserID != "" && coretypes.ValidateSpaceID(coretypes.SpaceID(scope.SpaceID)) == nil

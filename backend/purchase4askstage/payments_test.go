@@ -234,7 +234,7 @@ func TestSubscriptionStopRequiresAckAndDurablePeriods(t *testing.T) {
 			if name == "confirmed retry" {
 				require.NoError(t, err)
 				require.NoError(t, e.Stop(ctx, scope, order, "retry"))
-				book, err := e.Store.Read(ctx, scope)
+				book, err := e.Read(ctx, scope)
 				require.NoError(t, err)
 				require.Len(t, book, 1)
 				require.Equal(t, e.a.at, *book[0].StoppedAt)
@@ -290,7 +290,7 @@ func TestOriginalInvoicePeriodAndExpiry(t *testing.T) {
 	require.EqualValues(t, 3600, q.RefundCents)
 	require.Equal(t, e.lot.Start, e.a.verified.Start)
 	require.Equal(t, e.lot.End, e.a.verified.End)
-	e.Store.now = func() time.Time { return e.lot.End }
+	e.now = func() time.Time { return e.lot.End }
 	_, err = e.Quote(t.Context(), e.lot.Scope, e.lot.ID)
 	require.ErrorIs(t, err, s.ErrConflict)
 }
@@ -307,7 +307,7 @@ func TestConcurrentBookingAndReturnCannotBothConsumePurchase(t *testing.T) {
 			require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 				return tx.Insert(ctx, record.NewRecordWithData(key, &dbo4askstage.ShowDbo{State: dbo4askstage.ShowStatePlanning}))
 			}))
-			booking, err := e.Store.ShowReservations(&contentionAuthority{})
+			booking, err := e.ShowReservations(&contentionAuthority{})
 			require.NoError(t, err)
 			book := func(ctx context.Context) error {
 				return e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
@@ -359,7 +359,7 @@ func TestConcurrentBookingAndReturnCannotBothConsumePurchase(t *testing.T) {
 				t.Fatal(ctx.Err())
 			}
 			require.ErrorIs(t, err, s.ErrConflict)
-			lots, err := e.Store.Read(ctx, scope)
+			lots, err := e.Read(ctx, scope)
 			require.NoError(t, err)
 			require.Len(t, lots, 1)
 			var stored dbo4askstage.ShowDbo

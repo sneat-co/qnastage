@@ -1,8 +1,11 @@
 package showpurchase
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -157,33 +160,57 @@ func (b Book) Reserve(scope Scope, showID, tier string, at, scheduled time.Time)
 // ReservePurchase returns the bound purchase so its funding can be verified
 // before the caller commits the reservation.
 func (b Book) ReservePurchase(scope Scope, showID, tier string, at, scheduled time.Time) (*Purchase, error) {
-	if showID == "" || at.IsZero() || scheduled.IsZero() {
+	return b.ReserveFunded(scope, showID, tier, at, scheduled, func(*Purchase) error { return nil })
+}
+
+// ErrFundingRestricted identifies a confirmed reversal or quarantine of the
+// exact original payment. A missing receipt, mismatched identity or failed read
+// cannot establish this result.
+var ErrFundingRestricted = fmt.Errorf("%w: original payment restricted", ErrConflict)
+
+// ReserveFunded checks eligible candidates in purchase order inside the show
+// transaction. A replay verifies its original binding and cannot switch payer
+// or funding source.
+func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time.Time, check func(*Purchase) error) (*Purchase, error) {
+	if showID == "" || at.IsZero() || scheduled.IsZero() || check == nil {
 		return nil, ErrInvalid
 	}
-	var chosen *Purchase
+	var candidates []*Purchase
 	for i := range b {
 		p := &b[i]
 		for _, u := range p.Uses {
 			if u.ShowID == showID && p.Scope.SpaceID == scope.SpaceID {
-				if p.Scope != scope || p.Offer.Tier != tier || !p.Covers(scheduled) {
+				if p.Scope != scope || p.Offer.Tier != tier || !p.Covers(scheduled) || p.Restricted || p.Closed || p.Pending != nil {
 					return nil, ErrConflict
+				}
+				if err := check(p); err != nil {
+					return nil, err
 				}
 				return p, nil
 			}
 		}
-		if p.Scope != scope || p.Offer.Tier != tier || p.Summary(at).Available == 0 || !p.Covers(scheduled) {
-			continue
-		}
-		if chosen == nil || p.Start.Before(chosen.Start) || (p.Start.Equal(chosen.Start) && p.ID < chosen.ID) {
-			chosen = p
+		if p.Scope == scope && p.Offer.Tier == tier && p.Summary(at).Available > 0 && p.Covers(scheduled) {
+			candidates = append(candidates, p)
 		}
 	}
-	if chosen == nil {
-		return nil, ErrConflict
+	slices.SortFunc(candidates, func(a, b *Purchase) int {
+		if order := a.Start.Compare(b.Start); order != 0 {
+			return order
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	for _, p := range candidates {
+		if err := check(p); err != nil {
+			if errors.Is(err, ErrFundingRestricted) {
+				continue
+			}
+			return nil, err
+		}
+		p.Uses = append(p.Uses, Use{ShowID: showID})
+		p.Revision++
+		return p, nil
 	}
-	chosen.Uses = append(chosen.Uses, Use{ShowID: showID})
-	chosen.Revision++
-	return chosen, nil
+	return nil, ErrConflict
 }
 
 // Finish applies the authoritative outcome of the reserved show. The owning

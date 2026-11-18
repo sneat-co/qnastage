@@ -116,7 +116,7 @@ func TestRuntimeDatabaseReadinessRetry(t *testing.T) {
 			db := sneatcoretesting.NewMemoryDB()
 			calls := 0
 			fault := errors.New("not ready")
-			var provider api4askstage.DBProvider = func(context.Context) (dal.DB, error) {
+			var provider = func(context.Context) (dal.DB, error) {
 				calls++
 				if calls == 1 {
 					if mode == "error" {

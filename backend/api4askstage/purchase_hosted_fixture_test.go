@@ -174,7 +174,7 @@ func (h *syntheticHost) paidEvent(t *testing.T) ([]byte, string) {
 	}
 	raw, err := json.Marshal(map[string]any{"object": "event", "id": "evt_one", "type": eventType, "account": "acct_one", "livemode": false, "data": map[string]any{"object": obj}})
 	require.NoError(t, err)
-	return raw, webhookSignature(raw)
+	return raw, webhookSignature(t, raw)
 }
 
 func (h *syntheticHost) FindTestHostedPayment(ctx context.Context, id string) (payment p.TestHostedPayment, found bool, err error) {
@@ -220,13 +220,15 @@ func (h *syntheticHost) FenceTestHostedPayment(ctx context.Context, orderID, inv
 	})
 }
 
-func webhookSignature(raw []byte) string {
+func webhookSignature(t *testing.T, raw []byte) string {
+	t.Helper()
 	ts := time.Now().Unix()
 	mac := hmac.New(sha256.New, []byte(testSecret))
-	fmt.Fprintf(mac, "%d.%s", ts, raw)
+	_, err := fmt.Fprintf(mac, "%d.%s", ts, raw)
+	require.NoError(t, err)
 	return fmt.Sprintf("t=%d,v1=%x", ts, mac.Sum(nil))
 }
 func (h *syntheticHost) revokeFunding(t *testing.T) {
 	raw := []byte(`{"id":"evt_reversed","object":"event","type":"charge.refunded","account":"acct_one","livemode":false,"data":{"object":{"object":"charge","id":"ch_one","payment_intent":"pi_one"}}}`)
-	require.NoError(t, h.hosted.HandleWebhook(t.Context(), raw, webhookSignature(raw)))
+	require.NoError(t, h.hosted.HandleWebhook(t.Context(), raw, webhookSignature(t, raw)))
 }

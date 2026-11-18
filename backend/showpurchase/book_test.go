@@ -316,3 +316,69 @@ func TestReservationReleaseAndFinalizedReceipts(t *testing.T) {
 	require.NoError(t, book.StopOrder(scope, sub.OrderID, at.Add(time.Hour)))
 	require.Equal(t, &at, book[1].StoppedAt)
 }
+
+func TestReserveFundedSkipsOnlyConclusiveRestrictions(t *testing.T) {
+	at := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
+	scope := Scope{"space", "payer"}
+	offer, err := SelectOffer("pack5", "0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		replay  bool
+		failure error
+		want    string
+	}{
+		{"oldest fenced, next wins", false, ErrFundingRestricted, "second"},
+		{"ambiguous conflict aborts", false, ErrConflict, ""},
+		{"failed read aborts", false, errors.New("funding lookup failed"), ""},
+		{"fenced replay keeps binding", true, ErrFundingRestricted, ""},
+		{"healthy replay keeps binding", true, nil, "oldest"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var b Book
+			for i, id := range []string{"latest", "second", "oldest"} {
+				start := at.AddDate(0, 0, -i)
+				if err := b.ApplySettlement(Settlement{OrderID: "order" + id, ID: id, PaymentID: "pay" + id, Scope: scope, Offer: offer, PaidAt: start, Start: start, End: start.AddDate(1, 0, 0)}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.replay {
+				b[2].Uses = []Use{{ShowID: "target"}}
+			}
+			var calls []string
+			p, err := b.ReserveFunded(scope, "target", "0", at, at, func(p *Purchase) error {
+				calls = append(calls, p.ID)
+				if p.ID == "oldest" {
+					return tc.failure
+				}
+				return nil
+			})
+			if tc.want == "" {
+				if p != nil || !errors.Is(err, tc.failure) || len(calls) != 1 || len(b[1].Uses) != 0 {
+					t.Fatalf("source=%v err=%v calls=%v", p, err, calls)
+				}
+			} else if err != nil || p.ID != tc.want {
+				t.Fatalf("source=%v err=%v calls=%v", p, err, calls)
+			}
+			if !tc.replay && len(b[2].Uses) != 0 {
+				t.Fatal("rejected source mutated")
+			}
+		})
+	}
+}
+
+func TestReserveFundedEqualStartUsesOriginalInvoiceID(t *testing.T) {
+	at := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
+	scope := Scope{"space", "payer"}
+	offer, err := SelectOffer("pack5", "0")
+	require.NoError(t, err)
+	var b Book
+	for _, id := range []string{"b", "a"} {
+		require.NoError(t, b.ApplySettlement(Settlement{OrderID: "order" + id, ID: id, PaymentID: "pay" + id, Scope: scope, Offer: offer, PaidAt: at, Start: at, End: at.AddDate(1, 0, 0)}))
+	}
+	id, err := b.Reserve(scope, "target", "0", at, at)
+	require.NoError(t, err)
+	require.Equal(t, "a", id)
+}

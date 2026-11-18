@@ -45,7 +45,7 @@ func (e staffGrantRefusal) Error() string { return e.cause.Error() }
 type staffSlugGetter struct{ dal.ReadSession }
 
 func (g staffSlugGetter) Get(ctx context.Context, r record.Record) error {
-	if e := g.ReadSession.GetMulti(ctx, []record.Record{r}); e != nil {
+	if e := g.GetMulti(ctx, []record.Record{r}); e != nil {
 		return staffGrantUnavailable{e}
 	}
 	if !r.Exists() {
