@@ -224,7 +224,7 @@ func TestPrivateMediaFirstStaffAdmissionAndRefusals(t *testing.T) {
 	require.ErrorIs(t, x.leave(modUser, -1), ErrBadRequest)
 	require.NoError(t, x.leave(modUser, 0))
 	x.f.followUpMedia = nil
-	require.ErrorIs(t, x.leave(modUser, 0), ErrRoomUnavailable)
+	require.NoError(t, x.leave(modUser, 0), "an already absent visit is idempotent even during an outage")
 	x.f.followUpMedia = x.media
 	x.retire(privateShowCode)
 	x.f.codes = newCodeMemory()
