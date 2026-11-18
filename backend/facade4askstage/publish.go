@@ -57,20 +57,20 @@ func (f *Facade) PublishShow(ctx context.Context, caller Caller, req ShowRequest
 		return nil, ErrCalendarUnavailable
 	}
 	for range const4askstage.ShowCodeTries {
-		if p, err := f.publishTx(ctx, show); !record.IsAlreadyExists(err) {
+		if p, err := f.publishTx(ctx, show, caller); !record.IsAlreadyExists(err) {
 			return p, err
 		}
 	}
 	return nil, ErrTryAgain
 }
 
-func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef) (p *PlannedShow, err error) {
+func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef, caller Caller) (p *PlannedShow, err error) {
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		s, err := readShow(ctx, tx, show)
 		if err != nil {
 			return err
 		}
-		if s.LevelKind() != dbo4askstage.LevelText && (s.LevelKind() != dbo4askstage.LevelVideo || !f.unpaidVideo(show.SpaceID)) {
+		if s.LevelKind() != dbo4askstage.LevelText && (s.LevelKind() != dbo4askstage.LevelVideo || (!f.unpaidVideo(show.SpaceID) && !f.purchasedVideo(show, s))) {
 			return ErrVideoNotAvailable // paid video waits for Paymentus; unpaid only in founder test Spaces (Q8)
 		}
 		switch s.State {
@@ -107,6 +107,14 @@ func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef) (p *P
 		mode := dbo4askstage.ModeListen
 		if s.Settings.Counters == const4askstage.TalliesPoll {
 			mode = dbo4askstage.ModePoll
+		}
+		if f.purchasedVideo(show, s) {
+			if err := f.CheckPurchaseCheckout(show.SpaceID); err != nil {
+				return err
+			}
+			if err := f.purchasedShows.Reserve(ctx, tx, show, caller, s, now, entry.Start); err != nil {
+				return err
+			}
 		}
 		// Writes, after every read.
 		stamp := &dbo4askstage.StampDbo{At: now, State: dbo4askstage.StampScheduled, Submissions: dbo4askstage.SubmissionsOpen, Mode: mode}

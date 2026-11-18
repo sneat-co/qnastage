@@ -52,6 +52,14 @@ func (a *API) routes() *http.ServeMux {
 	post := func(path string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade)) {
 		mux.HandleFunc(RoutePrefix+path, a.route(http.MethodPost, h, perUser, false))
 	}
+	if a.options.ShowPurchases != nil {
+		post(PathPurchaseCheckout, a.purchaseCheckout)
+		get(PathShowPurchases, a.showPurchases)
+		get(PathShowBillingSubscriptions, a.showBillingSubscriptions)
+		post(PathQuoteShowReturn, a.quoteShowReturn)
+		post(PathReturnShowPurchase, a.returnShowPurchase)
+		post(PathStopShowRenewal, a.stopShowRenewal)
+	}
 	public(PathLive, a.live)
 	public(PathList, a.list)
 	public(PathPage, a.page)

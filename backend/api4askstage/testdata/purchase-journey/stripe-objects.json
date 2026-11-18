@@ -1,0 +1,224 @@
+{
+  "/v1/account": {
+    "id": "acct_one"
+  },
+  "/v1/subscriptions/sub_one": {
+    "id": "sub_one",
+    "customer": {
+      "id": "cus_one"
+    },
+    "livemode": false,
+    "status": "active",
+    "currency": "eur",
+    "collection_method": "charge_automatically",
+    "created": 1791400000,
+    "latest_invoice": "in_one",
+    "cancel_at": null,
+    "canceled_at": null,
+    "ended_at": null,
+    "cancel_at_period_end": false,
+    "trial_start": null,
+    "trial_end": null,
+    "pause_collection": null,
+    "pending_update": null,
+    "schedule": null,
+    "discounts": null,
+    "metadata": {
+      "space": "space-one"
+    },
+    "items": {
+      "has_more": false,
+      "data": [
+        {
+          "id": "si_one",
+          "subscription": "sub_one",
+          "price": {
+            "id": "price_one"
+          },
+          "quantity": 1
+        }
+      ]
+    }
+  },
+  "/v1/customers/cus_one": {
+    "id": "cus_one",
+    "livemode": false,
+    "metadata": {
+      "space": "space-one"
+    },
+    "email": "private@example.invalid",
+    "name": "Private buyer"
+  },
+  "/v1/prices/price_one": {
+    "id": "price_one",
+    "livemode": false,
+    "active": true,
+    "currency": "eur",
+    "unit_amount": "AMOUNT",
+    "lookup_key": "business_month_v1",
+    "type": "recurring",
+    "billing_scheme": "per_unit",
+    "tax_behavior": "inclusive",
+    "transform_quantity": null,
+    "recurring": {
+      "interval": "month",
+      "interval_count": 1,
+      "usage_type": "licensed",
+      "trial_period_days": null
+    },
+    "product": {
+      "id": "prod_one",
+      "active": true,
+      "tax_code": "txcd_10103001",
+      "metadata": {
+        "sneat_catalog": "generic-business-v1"
+      }
+    }
+  },
+  "/v1/payment_intents/pi_one": {
+    "id": "pi_one",
+    "customer": "cus_one",
+    "latest_charge": "ch_one",
+    "livemode": false,
+    "currency": "eur",
+    "status": "succeeded",
+    "created": 1791499990,
+    "amount": "AMOUNT",
+    "amount_received": "AMOUNT"
+  },
+  "/v1/charges/ch_one": {
+    "id": "ch_one",
+    "customer": "cus_one",
+    "payment_intent": "pi_one",
+    "livemode": false,
+    "currency": "eur",
+    "status": "succeeded",
+    "created": 1791499995,
+    "amount": "AMOUNT",
+    "amount_captured": "AMOUNT",
+    "amount_refunded": 0,
+    "paid": true,
+    "captured": true,
+    "refunded": false,
+    "disputed": false
+  },
+  "/v1/invoice_payments": {
+    "has_more": false,
+    "data": [
+      {
+        "id": "ip_one",
+        "invoice": "in_one",
+        "livemode": false,
+        "currency": "eur",
+        "status": "paid",
+        "created": 1791500000,
+        "amount_paid": "AMOUNT",
+        "amount_requested": "AMOUNT",
+        "payment": {
+          "type": "payment_intent",
+          "payment_intent": "pi_one"
+        },
+        "status_transitions": {
+          "paid_at": 1791500010,
+          "canceled_at": null
+        }
+      }
+    ]
+  },
+  "/v1/refunds": {
+    "has_more": false,
+    "data": []
+  },
+  "/v1/disputes": {
+    "has_more": false,
+    "data": []
+  },
+  "/v1/invoices/in_one": {
+    "id": "in_one",
+    "customer": "cus_one",
+    "livemode": false,
+    "currency": "eur",
+    "status": "paid",
+    "created": 1791499999,
+    "total": "AMOUNT",
+    "amount_due": "AMOUNT",
+    "amount_paid": "AMOUNT",
+    "amount_remaining": 0,
+    "pre_payment_credit_notes_amount": 0,
+    "post_payment_credit_notes_amount": 0,
+    "paid_out_of_band": false,
+    "total_discount_amounts": [],
+    "total_pretax_credit_amounts": null,
+    "total_taxes": [],
+    "shipping_cost": null,
+    "automatic_tax": {
+      "enabled": true,
+      "status": "complete"
+    },
+    "status_transitions": {
+      "paid_at": 1791500011,
+      "voided_at": null,
+      "marked_uncollectible_at": null
+    },
+    "parent": {
+      "type": "subscription_details",
+      "subscription_details": {
+        "subscription": "sub_one"
+      }
+    },
+    "lines": {
+      "has_more": false,
+      "data": [
+        {
+          "id": "il_one",
+          "amount": "AMOUNT",
+          "quantity": 1,
+          "currency": "eur",
+          "discount_amounts": [],
+          "discounts": [],
+          "pretax_credit_amounts": null,
+          "period": {
+            "start": 1790812800,
+            "end": 1793491200
+          },
+          "pricing": {
+            "type": "price_details",
+            "price_details": {
+              "price": "price_one"
+            }
+          },
+          "parent": {
+            "type": "subscription_item_details",
+            "subscription_item_details": {
+              "subscription": "sub_one",
+              "proration": false
+            }
+          }
+        }
+      ]
+    },
+    "payments": {
+      "has_more": false,
+      "data": [
+        {
+          "id": "ip_one",
+          "invoice": "in_one",
+          "livemode": false,
+          "currency": "eur",
+          "status": "paid",
+          "created": 1791500000,
+          "amount_paid": "AMOUNT",
+          "amount_requested": "AMOUNT",
+          "payment": {
+            "type": "payment_intent",
+            "payment_intent": "pi_one"
+          },
+          "status_transitions": {
+            "paid_at": 1791500010,
+            "canceled_at": null
+          }
+        }
+      ]
+    }
+  }
+}

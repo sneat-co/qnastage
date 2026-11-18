@@ -13,12 +13,23 @@ import (
 	"github.com/sneat-co/askstage/backend/api4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/sneat-co/sneat-go-core/extension"
 	"github.com/sneat-co/sneat-go-core/facade"
 )
 
 // Option sets one of the host's ports.
 type Option func(*facade4askstage.Options)
+
+// WithShowPurchases enables the signed-in organizer commerce routes.
+func WithShowPurchases(p showpurchase.Commerce) Option {
+	return func(o *facade4askstage.Options) { o.ShowPurchases = p }
+}
+
+// WithPurchasedShows binds verified booking and delivery for paid video.
+func WithPurchasedShows(p facade4askstage.PurchasedShows) Option {
+	return func(o *facade4askstage.Options) { o.PurchasedShows = p }
+}
 
 // WithRoomMemberAccess opts room entry into owning same-session member reads.
 // It does not mount or construct a room runtime.
