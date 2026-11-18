@@ -49,7 +49,7 @@ func (hostHTTPConsent) ReadOwnConsent(context.Context, dal.ReadSession, dal4asks
 func (hostHTTPConsent) PrepareSelfWithdrawal(context.Context, dal.ReadwriteTransaction, dal4askstage.ShowRef, string) (f.BroadcastWithdrawalWrite, error) {
 	panic("not withdrawal")
 }
-func TestHostBroadcastHTTPContract(t *testing.T) {
+func hostBroadcastEnv(t *testing.T) (*env, *hostHTTPRoom) {
 	e, _ := callInAPIEnv(t)
 	p := &hostHTTPRoom{turns: &syntheticTurns{p: &syntheticPromptPort{clock: e.clock}}}
 	o := options(e.clock, 2)
@@ -61,6 +61,11 @@ func TestHostBroadcastHTTPContract(t *testing.T) {
 	o.CallInTurns = p.turns
 	o.BroadcastConsentWithdrawal = hostHTTPConsent{}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	return e, p
+}
+
+func TestHostBroadcastHTTPContract(t *testing.T) {
+	e, p := hostBroadcastEnv(t)
 	path := PathHostBroadcastStatus + "?code=" + e.code
 	w := e.must(http.MethodGet, path, uidHost, "")
 	require.Contains(t, w.Header().Get("Cache-Control"), "no-store")

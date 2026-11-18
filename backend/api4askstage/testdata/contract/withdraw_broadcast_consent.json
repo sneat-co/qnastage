@@ -1,0 +1,15 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "consent": "withdrawn",
+    "cleanup": {
+      "scope": "current_call_in",
+      "state": "pending"
+    }
+  }
+}
