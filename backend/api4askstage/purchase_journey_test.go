@@ -1,6 +1,4 @@
-// Overlay this file into api4askstage for a cross-repository test with the
-// companion Paymentus and core wallet revisions. The synthetic provider, order
-// store and isolated test keys below must never be used in a running service.
+// Cross-product organizer journey using an isolated test administration and provider.
 package api4askstage
 
 import (
@@ -20,6 +18,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	a "github.com/sneat-co/askstage/backend/purchase4askstage"
 	s "github.com/sneat-co/askstage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
@@ -33,6 +32,8 @@ import (
 )
 
 type syntheticHost struct {
+	afterMissing    func()
+	actual          *a.Store
 	hosted          *p.TestHostedCheckout
 	wire            *testTransport
 	admitted        p.TestHostedOrder

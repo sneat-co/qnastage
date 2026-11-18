@@ -16,6 +16,9 @@ const (
 	// spaces/{space}/ext/askstage/shows/{showID} (Sheet 1a, R1).
 	ShowsCollection = "shows"
 
+	// PurchasesCollection holds settled packs and settled subscription periods.
+	PurchasesCollection = "purchases"
+
 	// QuestionsCollection holds one record per question (Sheet A).
 	QuestionsCollection = "questions"
 	// PeopleCollection holds one record per person who asks or votes (Sheet A).

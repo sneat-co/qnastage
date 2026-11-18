@@ -103,7 +103,9 @@ func (s *Service) Purchases(ctx context.Context, scope Scope) ([]Summary, error)
 		if p.Scope != scope {
 			return nil, ErrConflict
 		}
-		out = append(out, p.Summary(now))
+		summary := p.Summary(now)
+		summary.RefundEstimateCents = p.refundEstimate(now)
+		out = append(out, summary)
 	}
 	return out, nil
 }

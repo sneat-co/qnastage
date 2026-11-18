@@ -36,6 +36,15 @@ func NewShowKey(show ShowRef) *record.Key {
 	return record.NewKeyWithParentAndID(NewSpaceRecordKey(show.SpaceID), const4askstage.ShowsCollection, show.ShowID)
 }
 
+// NewPurchaseKey identifies one settled purchase inside the original Space.
+func NewPurchaseKey(spaceID coretypes.SpaceID, purchaseID string) *record.Key {
+	return record.NewKeyWithParentAndID(NewSpaceRecordKey(spaceID), const4askstage.PurchasesCollection, purchaseID)
+}
+
+func NewPurchasesRef(spaceID coretypes.SpaceID) dal.CollectionRef {
+	return dal.NewCollectionRef(const4askstage.PurchasesCollection, "", NewSpaceRecordKey(spaceID))
+}
+
 // NewShowsRef is the collection spaces/{space}/ext/askstage/shows, for T0's
 // count of shows not started and the list of plans (Sheet 1a, R2: the state
 // index).

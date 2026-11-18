@@ -51,6 +51,9 @@ func (f *testTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 			path = testSession
 			meta := map[string]any{"hosted_order": r.PostForm.Get("metadata[hosted_order]"), "hosted_binding": r.PostForm.Get("metadata[hosted_binding]")}
 			f.objects[path]["metadata"] = meta
+			if !f.recurring {
+				f.objects["/v1/payment_intents/pi_one"]["metadata"] = meta
+			}
 			if f.recurring {
 				f.objects["/v1/invoices/in_one"]["parent"].(map[string]any)["subscription_details"].(map[string]any)["metadata"] = meta
 				f.objects["/v1/subscriptions/sub_one"]["metadata"] = meta
@@ -152,6 +155,14 @@ func (h *syntheticHost) ApplyTestHostedPayment(ctx context.Context, paid p.TestH
 }
 func (h *syntheticHost) completePayment(t *testing.T) {
 	t.Helper()
+	raw, sig := h.paidEvent(t)
+	require.Error(t, h.hosted.HandleWebhook(t.Context(), raw, "invalid"))
+	for range 2 {
+		require.NoError(t, h.hosted.HandleWebhook(t.Context(), raw, sig))
+	}
+}
+func (h *syntheticHost) paidEvent(t *testing.T) ([]byte, string) {
+	t.Helper()
 	sess := h.wire.objects[testSession]
 	sess["status"], sess["payment_status"], sess["amount_total"] = "complete", "paid", h.admitted.AmountMinor
 	sess["automatic_tax"].(map[string]any)["status"] = "complete"
@@ -163,11 +174,7 @@ func (h *syntheticHost) completePayment(t *testing.T) {
 	}
 	raw, err := json.Marshal(map[string]any{"object": "event", "id": "evt_one", "type": eventType, "account": "acct_one", "livemode": false, "data": map[string]any{"object": obj}})
 	require.NoError(t, err)
-	signature := webhookSignature(raw)
-	require.Error(t, h.hosted.HandleWebhook(t.Context(), raw, "invalid"))
-	for range 2 {
-		require.NoError(t, h.hosted.HandleWebhook(t.Context(), raw, signature))
-	}
+	return raw, webhookSignature(raw)
 }
 
 func (h *syntheticHost) FindTestHostedPayment(ctx context.Context, id string) (payment p.TestHostedPayment, found bool, err error) {
@@ -181,6 +188,11 @@ func (h *syntheticHost) FindTestHostedPayment(ctx context.Context, id string) (p
 		}
 		return nil
 	})
+	if err == nil && !found && h.afterMissing != nil {
+		act := h.afterMissing
+		h.afterMissing = nil
+		act()
+	}
 	return
 }
 func (h *syntheticHost) RestrictTestHostedPayment(ctx context.Context, payment p.TestHostedPayment) error {
@@ -197,6 +209,11 @@ func (h *syntheticHost) FenceTestHostedPayment(ctx context.Context, orderID, inv
 		}
 		if r.OrderID != "" && (r.OrderID != orderID || r.InvoiceID != invoiceID || r.PaymentID != paymentID) {
 			return s.ErrConflict
+		}
+		if h.actual != nil {
+			if err = h.actual.RestrictTx(ctx, tx, h.order.Scope, orderID, invoiceID, paymentID); err != nil {
+				return err
+			}
 		}
 		r.OrderID, r.InvoiceID, r.PaymentID, r.Fenced = orderID, invoiceID, paymentID, true
 		return tx.Set(ctx, record.NewRecordWithData(railKey(), &r))

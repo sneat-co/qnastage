@@ -25,6 +25,7 @@
         ],
         "nextGrantAt": "2026-11-27T18:00:00Z",
         "expired": false,
+        "refundEstimateCents": 1700,
         "restricted": false,
         "totalUnits": 4
       }

@@ -52,7 +52,8 @@ func purchaseEnv(t *testing.T) (*env, f.Options) {
 func purchaseScenario(t *testing.T) []recorded {
 	e, o := purchaseEnv(t)
 	next := start.Add(7 * 24 * time.Hour)
-	o.ShowPurchases = contractPurchases{s.Summary{PurchaseID: "in_fixture", Plan: "weekly", Tier: "0", TotalUnits: 4, Delivered: 1, Renewing: true, PeriodStart: start, PeriodEnd: start.AddDate(0, 0, 28), NextGrantAt: &next, ScheduledGrants: []time.Time{next, start.AddDate(0, 0, 14), start.AddDate(0, 0, 21)}}, s.Quote{RefundCents: 1700, Remaining: 3, Revision: "3"}}
+	estimate := int64(1700)
+	o.ShowPurchases = contractPurchases{s.Summary{PurchaseID: "in_fixture", Plan: "weekly", Tier: "0", TotalUnits: 4, RefundEstimateCents: &estimate, Delivered: 1, Renewing: true, PeriodStart: start, PeriodEnd: start.AddDate(0, 0, 28), NextGrantAt: &next, ScheduledGrants: []time.Time{next, start.AddDate(0, 0, 14), start.AddDate(0, 0, 21)}}, s.Quote{RefundCents: 1700, Remaining: 3, Revision: "3"}}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	ref := fmt.Sprintf(`"spaceID":%q,"purchaseID":"in_fixture"`, spaceID)
 	return []recorded{
