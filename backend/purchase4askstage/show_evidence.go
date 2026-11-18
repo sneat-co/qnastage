@@ -67,14 +67,14 @@ func (r RecordedShowEvidence) AudienceTier(_ context.Context, _ dal.ReadTransact
 }
 
 func (r RecordedShowEvidence) Delivered(ctx context.Context, tx dal.ReadwriteTransaction, ref dal4askstage.ShowRef) (bool, error) {
-	var show dbo4askstage.ShowDbo
-	if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(ref), &show)); err != nil {
+	show, err := readMeasuredShow(ctx, tx, ref)
+	if err != nil {
 		return false, err
 	}
 	if show.EndedAt != nil && show.EndedAt.After(r.now()) {
 		return false, ErrShowEvidencePending
 	}
-	delivered, err := measuredDelivery(&show)
+	delivered, err := measuredDelivery(show)
 	if err != nil {
 		return false, err
 	}
@@ -83,10 +83,32 @@ func (r RecordedShowEvidence) Delivered(ctx context.Context, tx dal.ReadwriteTra
 	if r.VerifyFinalMeasurement == nil {
 		return false, ErrShowEvidencePending
 	}
-	if err = r.VerifyFinalMeasurement(ctx, tx, ref, &show); err != nil {
+	if err = r.VerifyFinalMeasurement(ctx, tx, ref, show); err != nil {
 		return false, err
 	}
 	return delivered, nil
+}
+
+// The Firestore decoder maps an empty stored array to a nil typed slice.
+// Only an explicit array can establish a measured zero. Missing and null leave
+// the reservation intact. The raw field is read in the same transaction.
+func readMeasuredShow(ctx context.Context, tx dal.ReadTransaction, ref dal4askstage.ShowRef) (*dbo4askstage.ShowDbo, error) {
+	key := dal4askstage.NewShowKey(ref)
+	show := new(dbo4askstage.ShowDbo)
+	if err := tx.Get(ctx, record.NewRecordWithData(key, show)); err != nil {
+		return nil, err
+	}
+	if show.Stream != nil && show.Stream.Intervals == nil {
+		var raw map[string]any
+		if err := tx.Get(ctx, record.NewRecordWithData(key, &raw)); err != nil {
+			return nil, err
+		}
+		stream, _ := raw["stream"].(map[string]any)
+		if intervals, ok := stream["intervals"].([]any); ok && intervals != nil && len(intervals) == 0 {
+			show.Stream.Intervals = []dbo4askstage.StreamInterval{}
+		}
+	}
+	return show, nil
 }
 
 func measuredDelivery(show *dbo4askstage.ShowDbo) (bool, error) {
