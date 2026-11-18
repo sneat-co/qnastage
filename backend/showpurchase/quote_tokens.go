@@ -6,8 +6,11 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strings"
 )
+
+var ErrQuoteKeyUnavailable = errors.New("original checkout verification key is unavailable")
 
 // QuoteKeys is scoped by the host to one product and provider environment.
 // Retain verification keys while original admitted checkout retries are supported.
@@ -68,8 +71,11 @@ func (k *QuoteKeys) verify(token string) (quoteClaims, error) {
 		return c, ErrInvalid
 	}
 	key := k.secrets[p[0]]
+	if len(key) == 0 {
+		return c, ErrQuoteKeyUnavailable
+	}
 	sig, err := tokenEncoding.DecodeString(p[2])
-	if err != nil || len(key) == 0 || !hmac.Equal(sig, quoteMAC(key, p[0]+"."+p[1])) {
+	if err != nil || !hmac.Equal(sig, quoteMAC(key, p[0]+"."+p[1])) {
 		return c, ErrPurchaseQuoteChanged
 	}
 	raw, err := tokenEncoding.DecodeString(p[1])

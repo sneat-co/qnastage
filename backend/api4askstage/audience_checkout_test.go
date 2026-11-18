@@ -65,6 +65,7 @@ func TestCheckoutRequiresServerAudienceEvidence(t *testing.T) {
 	require.Equal(t, 503, e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, valid).Code)
 	require.Equal(t, 503, e.do(http.MethodPost, PathPurchaseCheckout, uidOwner, confirm).Code)
 	require.Equal(t, 400, e.do(http.MethodPost, PathPurchaseCheckout, uidOwner, `{"spaceID":"spacezulu7q","requestID":"attempt","tier":"0","plan":"pack5"}`).Code)
+	require.ErrorIs(t, purchaseError(s.ErrQuoteKeyUnavailable), errPurchasesUnavailable)
 	for _, evidence := range []error{s.ErrAudienceUnverified, s.ErrPurchaseQuoteChanged} {
 		require.ErrorIs(t, purchaseError(evidence), evidence)
 	}
