@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/dal-go/dalgo/dal"
+	f "github.com/sneat-co/askstage/backend/facade4askstage"
 	s "github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/stretchr/testify/require"
 	"net/http"
@@ -88,6 +89,11 @@ func TestAudienceVerificationEndpointGatesQuotaAndReportsManualOption(t *testing
 	e.api = New(db, blocked)
 	require.Equal(t, 409, e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, body).Code)
 	require.Zero(t, reader.calls)
+	unwired := o
+	unwired.RedemptionAudience = nil
+	e.api = New(db, unwired)
+	require.Equal(t, 503, e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, body).Code)
+	require.Zero(t, reader.calls)
 	e.api = New(db, o)
 	r := e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, body)
 	require.Equal(t, 503, r.Code)
@@ -97,4 +103,19 @@ func TestAudienceVerificationEndpointGatesQuotaAndReportsManualOption(t *testing
 	r = e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, body)
 	require.Equal(t, 409, r.Code)
 	require.Contains(t, r.Body.String(), "purchase_audience_unverified")
+}
+
+type testRedemptionReader struct {
+	now    func() time.Time
+	manual bool
+}
+
+func (r testRedemptionReader) ResolvePurchaseAudience(_ context.Context, _ s.Scope, locator s.ChannelLocator) (s.VerifiedAudience, error) {
+	if r.manual {
+		return s.VerifiedAudience{}, s.ErrAudienceUnverified
+	}
+	return s.VerifiedAudience{Platform: locator.Platform, Handle: locator.Handle, ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa", Subscribers: 900, MeasuredAt: r.now(), Source: "read"}, nil
+}
+func testRedemption(now func() time.Time, manual bool) *f.RedemptionAudience {
+	return &f.RedemptionAudience{Resolver: testRedemptionReader{now, manual}, MaxAge: time.Hour}
 }

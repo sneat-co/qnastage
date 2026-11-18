@@ -87,7 +87,7 @@ func (a *API) quotePurchaseCheckout(w http.ResponseWriter, r *http.Request, f *f
 		if !b.Channel.Valid() {
 			return 0, nil, facade4askstage.ErrBadRequest
 		}
-		if a.options.PurchaseAudienceCheckout == nil {
+		if a.options.PurchaseAudienceCheckout == nil || !a.options.RedemptionAudience.Ready() {
 			return 0, nil, errPurchasesUnavailable
 		}
 		q, err := a.options.PurchaseAudienceCheckout.Quote(r.Context(), scope, b.Channel, b.Plan)
@@ -107,7 +107,7 @@ func (a *API) purchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade
 		if !b.Channel.Valid() || b.Revision == "" || !purchaseIDPattern.MatchString(b.RequestID) {
 			return 0, nil, facade4askstage.ErrBadRequest
 		}
-		if a.options.PurchaseAudienceCheckout == nil {
+		if a.options.PurchaseAudienceCheckout == nil || !a.options.RedemptionAudience.Ready() {
 			return 0, nil, errPurchasesUnavailable
 		}
 		raw, err := a.options.PurchaseAudienceCheckout.Confirm(r.Context(), scope, b.Channel, b.Plan, b.Revision, b.RequestID)

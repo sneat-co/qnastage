@@ -120,10 +120,8 @@ func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef, calle
 			if err := f.CheckPurchaseCheckout(show.SpaceID); err != nil {
 				return err
 			}
-			if f.redemptionAudience != nil {
-				if err := f.redemptionAudience.apply(s, evidence, now); err != nil {
-					return err
-				}
+			if err := f.redemptionAudience.apply(s, evidence, now); err != nil {
+				return err
 			}
 			if err := f.purchasedShows.Reserve(ctx, tx, show, caller, s, now, entry.Start); err != nil {
 				return err

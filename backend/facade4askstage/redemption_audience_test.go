@@ -69,6 +69,20 @@ func TestPublishChecksActualChannelOnceAtRedemption(t *testing.T) {
 	require.Equal(t, 4, calls)
 	require.Len(t, v.booking().Book[0].Uses, 1)
 }
+func TestPaidPublishRequiresVerifierBeforeFirstBookingOnly(t *testing.T) {
+	v := newPaidPlan(t)
+	reader := v.f.redemptionAudience
+	v.f.redemptionAudience = nil
+	_, err := v.f.PublishShow(t.Context(), organiser, v.req().ShowRequest)
+	require.ErrorIs(t, err, s.ErrRedemptionAudienceUnavailable)
+	require.Empty(t, v.booking().Book[0].Uses)
+	v.f.redemptionAudience = reader
+	v.publish()
+	v.f.redemptionAudience = nil
+	v.publish()
+	v.start()
+	require.Len(t, v.booking().Book[0].Uses, 1)
+}
 func TestRedemptionRebindAndFreshManualEvidence(t *testing.T) {
 	now := time.Now().UTC()
 	locator := s.ChannelLocator{Platform: "youtube", Handle: "@creator"}

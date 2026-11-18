@@ -110,6 +110,7 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 				}
 				return nil
 			}
+			opts.RedemptionAudience = testRedemption(e.clock.now, true)
 			opts.PurchaseAudienceCheckout = newTestAudienceCheckout(t, opts.ShowPurchases)
 			e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 			post := func(path, body string) string { return e.must(http.MethodPost, path, uidOwner, body).Body.String() }

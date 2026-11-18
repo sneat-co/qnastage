@@ -19,6 +19,11 @@ type RedemptionAudience struct {
 	MaxAge   time.Duration
 }
 
+// Ready reports whether a new paid customer can verify the audience at delivery.
+func (r *RedemptionAudience) Ready() bool {
+	return r != nil && r.Resolver != nil && r.MaxAge > 0
+}
+
 type redemptionLookup struct{ channel s.ChannelLocator }
 
 func (*redemptionLookup) Error() string { return "show audience lookup required" }
@@ -35,7 +40,7 @@ func (r *RedemptionAudience) measure(ctx context.Context, show dal4askstage.Show
 	return &redemptionSample{channel: channel, audience: a, err: err}
 }
 func (r *RedemptionAudience) apply(show *dbo4askstage.ShowDbo, sample *redemptionSample, now time.Time) error {
-	if r.Resolver == nil || r.MaxAge <= 0 {
+	if !r.Ready() {
 		return s.ErrRedemptionAudienceUnavailable
 	}
 	if show.Channel == nil {

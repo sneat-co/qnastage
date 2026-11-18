@@ -46,6 +46,7 @@ func purchaseEnv(t *testing.T) (*env, f.Options) {
 	o.ShowRoom, o.Streamer, o.TerminalRoom = ports, ports, ports
 	o.RoomMemberAccess = hostHTTPAuthority{}
 	o.PurchasedShows = contractBookings{}
+	o.RedemptionAudience = testRedemption(e.clock.now, false)
 	return e, o
 }
 
