@@ -14,6 +14,9 @@ import { IonItem } from '@ionic/angular/ion-item';
 import { IonLabel } from '@ionic/angular/ion-label';
 import { IonList } from '@ionic/angular/ion-list';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { combineLatest, distinctUntilChanged } from 'rxjs';
+import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import type { PlannedShow } from './planning-api';
 import {
   ASKSTAGE_SINGLE_SHOW_CHECKOUT_API,
@@ -48,11 +51,17 @@ import {
       width: 100%;
       min-height: 44px;
     }
+    ion-checkbox::part(label) {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
   `,
   template: `
-    @if (enabled) {
+    @if (enabled && active()) {
       <p>TEST checkout · No real payment</p>
-      @if (show().level.kind !== 'video') {
+      @if (!principal()) {
+        <p>Sign in to review this show’s current offer.</p>
+      } @else if (show().level.kind !== 'video') {
         <p>Text shows are free. Select Video above to prepare a paid show.</p>
       } @else if (!show().start) {
         <p>Set a date for this video show.</p>
@@ -150,11 +159,15 @@ import {
 })
 export class SingleShowCheckoutComponent {
   readonly show = input.required<PlannedShow>();
+  /** Ionic can cache this page after leaving it; destruction alone is insufficient. */
+  readonly active = input(true);
   protected readonly enabled = inject(
     ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED,
   );
   private readonly api = inject(ASKSTAGE_SINGLE_SHOW_CHECKOUT_API);
   private readonly navigate = inject(ASKSTAGE_SINGLE_SHOW_CHECKOUT_NAVIGATE);
+  private readonly viewer = inject(ASKSTAGE_AUDIENCE_VIEWER);
+  protected readonly principal = signal<string | undefined>(undefined);
   protected readonly audiences = SINGLE_SHOW_AUDIENCE;
   protected readonly policyURL = singleShowPolicyURL;
   protected readonly price = (cents: number) =>
@@ -175,17 +188,27 @@ export class SingleShowCheckoutComponent {
     inject(DestroyRef).onDestroy(() => {
       this.generation++;
     });
+    combineLatest([this.viewer.signedIn, this.viewer.userID])
+      .pipe(
+        distinctUntilChanged(([a, u], [b, v]) => a === b && u === v),
+        takeUntilDestroyed(),
+      )
+      .subscribe(([signedIn, userID]) => {
+        // Invalidate synchronously on auth emission, before a queued effect
+        // or an in-flight checkout continuation can act for the previous user.
+        this.invalidate();
+        this.principal.set(signedIn ? userID : undefined);
+      });
     effect(() => {
       const show = this.show();
+      const active = this.active();
+      const principal = this.principal();
       untracked(() => {
-        this.generation++;
-        this.quote.set(undefined);
-        this.accepted.set(false);
-        this.busy.set(false);
-        this.error.set(undefined);
-        this.message.set(undefined);
+        this.invalidate();
         if (
           this.enabled &&
+          active &&
+          principal &&
           show.state === 'planning' &&
           show.level.kind === 'video' &&
           show.start
@@ -195,8 +218,24 @@ export class SingleShowCheckoutComponent {
     });
   }
 
+  private invalidate(): void {
+    this.generation++;
+    this.quote.set(undefined);
+    this.accepted.set(false);
+    this.busy.set(false);
+    this.error.set(undefined);
+    this.message.set(undefined);
+  }
+
+  private current(generation: number): boolean {
+    return (
+      generation === this.generation && this.active() && !!this.principal()
+    );
+  }
+
   protected async refresh(): Promise<void> {
-    if (!this.enabled || this.busy()) return;
+    if (!this.enabled || !this.active() || !this.principal() || this.busy())
+      return;
     const show = this.show();
     const generation = ++this.generation;
     this.accepted.set(false);
@@ -209,25 +248,33 @@ export class SingleShowCheckoutComponent {
         spaceID: show.spaceID,
         showID: show.id,
       });
-      if (generation !== this.generation) return;
+      if (!this.current(generation)) return;
       if (
         !validSingleShowQuote(offer, { spaceID: show.spaceID, showID: show.id })
       )
         throw new Error('Incomplete offer');
       this.quote.set(offer);
     } catch {
-      if (generation === this.generation)
+      if (this.current(generation))
         this.error.set(
           'The current offer is unavailable. Check the show’s date and channel, then refresh to retry.',
         );
     } finally {
-      if (generation === this.generation) this.busy.set(false);
+      if (this.current(generation)) this.busy.set(false);
     }
   }
 
   protected async open(): Promise<void> {
     const offer = this.quote();
-    if (!this.enabled || this.busy() || !this.accepted() || !offer) return;
+    if (
+      !this.enabled ||
+      !this.active() ||
+      !this.principal() ||
+      this.busy() ||
+      !this.accepted() ||
+      !offer
+    )
+      return;
     const generation = this.generation;
     this.busy.set(true);
     this.error.set(undefined);
@@ -236,7 +283,7 @@ export class SingleShowCheckoutComponent {
       const ref = { spaceID: offer.spaceID, showID: offer.showID };
       // Recheck membership, calendar and audience immediately before opening.
       const fresh = await this.api.quote(ref);
-      if (generation !== this.generation) return;
+      if (!this.current(generation)) return;
       if (!validSingleShowQuote(fresh, ref))
         throw new Error('Incomplete offer');
       if (singleShowQuoteIdentity(fresh) !== singleShowQuoteIdentity(offer)) {
@@ -260,7 +307,7 @@ export class SingleShowCheckoutComponent {
           refundTerms: fresh.terms.refundTerms,
         },
       });
-      if (generation !== this.generation) return;
+      if (!this.current(generation)) return;
       if (
         checkout.spaceID !== ref.spaceID ||
         checkout.showID !== ref.showID ||
@@ -281,7 +328,7 @@ export class SingleShowCheckoutComponent {
         );
       }
     } catch {
-      if (generation === this.generation) {
+      if (this.current(generation)) {
         this.accepted.set(false);
         this.quote.set(undefined);
         this.error.set(
@@ -289,7 +336,7 @@ export class SingleShowCheckoutComponent {
         );
       }
     } finally {
-      if (generation === this.generation) this.busy.set(false);
+      if (this.current(generation)) this.busy.set(false);
     }
   }
 }

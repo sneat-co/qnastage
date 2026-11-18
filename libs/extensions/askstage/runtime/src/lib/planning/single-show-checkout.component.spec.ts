@@ -12,7 +12,8 @@ import {
 } from './single-show-checkout-api';
 import { DATED_SHOW, settle } from './planning-fakes.testing';
 import { SneatApiService } from '@sneat/api';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
+import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 
 const show = {
   ...DATED_SHOW,
@@ -39,6 +40,8 @@ const offer: SingleShowQuote = {
 };
 let api: { quote: ReturnType<typeof vi.fn>; open: ReturnType<typeof vi.fn> };
 let navigate: ReturnType<typeof vi.fn>;
+let signedIn: BehaviorSubject<boolean>;
+let userID: BehaviorSubject<string | undefined>;
 
 function setup(enabled?: boolean) {
   TestBed.configureTestingModule({
@@ -46,6 +49,7 @@ function setup(enabled?: boolean) {
     providers: [
       { provide: ASKSTAGE_SINGLE_SHOW_CHECKOUT_API, useValue: api },
       { provide: ASKSTAGE_SINGLE_SHOW_CHECKOUT_NAVIGATE, useValue: navigate },
+      { provide: ASKSTAGE_AUDIENCE_VIEWER, useValue: { signedIn, userID } },
       ...(enabled === undefined
         ? []
         : [
@@ -82,10 +86,73 @@ beforeEach(() => {
     }),
   };
   navigate = vi.fn();
+  signedIn = new BehaviorSubject(true);
+  userID = new BehaviorSubject<string | undefined>('organizer-a');
 });
 afterEach(() => TestBed.resetTestingModule());
 
 describe('organizer single-show TEST checkout', () => {
+  it.each(['signout', 'account-switch', 'leave', 'destroy'])(
+    'ignores an outstanding opening after %s',
+    async (change) => {
+      let release!: (value: unknown) => void;
+      api.open.mockReturnValueOnce(
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      );
+      const f = setup(true);
+      await settle(f);
+      consent(f);
+      click(f, 'open-single-show-checkout');
+      await settle(f);
+      expect(api.open).toHaveBeenCalledTimes(1);
+      if (change === 'signout') signedIn.next(false);
+      if (change === 'account-switch') userID.next('organizer-b');
+      if (change === 'leave') f.componentRef.setInput('active', false);
+      if (change === 'destroy') f.destroy();
+      else await settle(f);
+      release({
+        spaceID: offer.spaceID,
+        showID: offer.showID,
+        chargeID: 'charge-a',
+        state: 'awaiting_payment',
+        terms: offer.terms,
+        url: 'https://checkout.stripe.com/c/pay/cs_test_a',
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(navigate).not.toHaveBeenCalled();
+      if (change === 'account-switch')
+        expect(f.nativeElement.querySelector('ion-checkbox').checked).toBe(
+          false,
+        );
+    },
+  );
+  it('invalidates an outstanding response immediately when the account changes before rendering', async () => {
+    let release!: (value: unknown) => void;
+    api.open.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const f = setup(true);
+    await settle(f);
+    consent(f);
+    click(f, 'open-single-show-checkout');
+    await settle(f);
+    userID.next('organizer-b');
+    release({
+      spaceID: offer.spaceID,
+      showID: offer.showID,
+      chargeID: 'charge-a',
+      state: 'awaiting_payment',
+      terms: offer.terms,
+      url: 'https://checkout.stripe.com/c/pay/cs_test_a',
+    });
+    await Promise.resolve();
+    expect(navigate).not.toHaveBeenCalled();
+  });
   it('defaults off and makes no quote or opening call', async () => {
     const f = setup();
     expect(await settle(f)).toBe('');

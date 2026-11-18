@@ -250,7 +250,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
               </ion-card>
             }
 
-            @if (followUpVisible() && show.level.kind === 'video') {
+            @if (pageActive() && show.level.kind === 'video') {
               <askstage-follow-up-link
                 [code]="show.code"
                 [phase]="show.state"
@@ -580,7 +580,10 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                   <section data-test="single-show-handoff">
                     <h2>Single-show checkout</h2>
                     @if (singleShowTestCheckoutEnabled) {
-                      <askstage-single-show-checkout [show]="show" />
+                      <askstage-single-show-checkout
+                        [show]="show"
+                        [active]="pageActive()"
+                      />
                     } @else {
                       @if (show.level.kind === 'text') {
                         <p>
@@ -693,12 +696,12 @@ export class PlannedShowPageComponent {
     ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED,
   );
   private readonly changeDetector = inject(ChangeDetectorRef);
-  protected readonly followUpVisible = signal(true);
+  protected readonly pageActive = signal(true);
   ionViewWillEnter() {
-    this.followUpVisible.set(true);
+    this.pageActive.set(true);
   }
   ionViewWillLeave() {
-    this.followUpVisible.set(false);
+    this.pageActive.set(false);
     this.changeDetector.detectChanges();
   }
   protected readonly appHome = inject(ASKSTAGE_APP_HOME);
