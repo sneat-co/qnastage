@@ -10,6 +10,7 @@ import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, map, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FollowUpSource } from '../follow-up/follow-up-source';
 import { ASKSTAGE_APP_HOME } from '../app-home';
 import type {
   BoardEntry,
@@ -2394,5 +2395,65 @@ describe('D22: report links', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('First question');
     expect(el.querySelector('.report')).toBeNull();
+  });
+});
+
+describe('caller follow-up tab memory', () => {
+  it('migrates only the matching user/show marker and never mounts a caller panel for another visitor', async () => {
+    const status = vi
+      .fn()
+      .mockResolvedValue({ ownOnAir: true, thankYouMessage: '' });
+    TestBed.overrideProvider(FollowUpSource, { useValue: { status } });
+    const digest = vi.fn(
+      async (_algorithm: string, bytes: Uint8Array) =>
+        new Uint8Array(32).fill(
+          new TextDecoder().decode(bytes).includes('"u1"') ? 3 : 4,
+        ).buffer,
+    );
+    const native = globalThis.crypto;
+    vi.stubGlobal('crypto', {
+      subtle: { digest },
+      randomUUID: () => native.randomUUID(),
+    });
+    try {
+      const legacy = 'askstage.turn.' + JSON.stringify(['u1', 'k7f2xm']);
+      sessionStorage.setItem(legacy, '1');
+      const { fixture, render } = await mount();
+      const ui = fixture.componentInstance;
+      expect(digest.mock.calls[0][0]).toBe('SHA-256');
+      expect(new TextDecoder().decode(digest.mock.calls[0][1])).toBe(
+        JSON.stringify(['u1', 'k7f2xm']),
+      );
+      expect(ui['$followUpScopes']()).toHaveLength(1);
+      expect(sessionStorage.getItem(legacy)).toBeNull();
+      expect(sessionStorage.getItem('askstage.turn.' + '03'.repeat(32))).toBe(
+        '1',
+      );
+      user.next('u2');
+      await render();
+      expect(ui['$followUpScopes']()).toEqual([]);
+      expect(
+        sessionStorage.getItem('askstage.turn.' + '04'.repeat(32)),
+      ).toBeNull();
+      ui['rememberTurn']('own-question');
+      await render();
+      expect(sessionStorage.getItem('askstage.turn.' + '04'.repeat(32))).toBe(
+        '1',
+      );
+      expect(
+        Object.keys(sessionStorage).some(
+          (k) => k.includes('u2') || k.includes('k7f2xm'),
+        ),
+      ).toBe(false);
+      ui.ionViewWillLeave();
+      await render();
+      expect(ui['$followUpScopes']()).toEqual([]);
+      user.next(undefined);
+      ui.ionViewWillEnter();
+      await render();
+      expect(ui['$followUpScopes']()).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
