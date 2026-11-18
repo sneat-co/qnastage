@@ -49,17 +49,9 @@ func (f *Facade) FollowUpStatusByCode(ctx context.Context, c Caller, code string
 	if !validCode(code) {
 		return nil, ErrBadRequest
 	}
-	show, err := f.ResolveCode(ctx, code)
-	if err != nil {
-		return nil, err
-	}
 	var status FollowUpStatus
-	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-		s, err := followUpShow(ctx, tx, show, code)
-		if err != nil {
-			return err
-		}
-		a, err := f.followUpRoles(ctx, tx, show, c.UserID)
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		show, s, a, err := f.followUpControls(ctx, tx, code, c.UserID)
 		if err != nil {
 			return err
 		}
