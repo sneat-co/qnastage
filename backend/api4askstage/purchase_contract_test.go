@@ -23,6 +23,9 @@ func (c contractPurchases) OpenCheckout(context.Context, s.Scope, string, s.Offe
 func (c contractPurchases) Purchases(context.Context, s.Scope) ([]s.Summary, error) {
 	return []s.Summary{c.summary}, nil
 }
+func (c contractPurchases) BillingSubscriptions(context.Context, s.Scope) ([]s.BillingSubscription, error) {
+	return []s.BillingSubscription{{PurchaseID: c.summary.PurchaseID, Plan: c.summary.Plan, Renewing: c.summary.Renewing, PeriodEnd: c.summary.PeriodEnd}}, nil
+}
 func (c contractPurchases) QuoteReturn(context.Context, s.Scope, string) (s.Quote, error) {
 	return c.quote, nil
 }

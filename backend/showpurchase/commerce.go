@@ -14,6 +14,7 @@ type Quote struct {
 type Commerce interface {
 	OpenCheckout(context.Context, Scope, string, Offer) (string, error)
 	Purchases(context.Context, Scope) ([]Summary, error)
+	BillingSubscriptions(context.Context, Scope) ([]BillingSubscription, error)
 	QuoteReturn(context.Context, Scope, string) (Quote, error)
 	// ConfirmReturn verifies the quoted revision, checks eligibility under the
 	// same transaction as bookings, and retires units only against a successful

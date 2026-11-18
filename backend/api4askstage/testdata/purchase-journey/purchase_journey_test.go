@@ -289,30 +289,8 @@ func returnError(err error) error {
 	}
 	return err
 }
-func (h *syntheticHost) Stop(ctx context.Context, scope s.Scope, id, key string) error {
-	if scope != h.order.Scope || id != "in_one" {
-		return s.ErrConflict
-	}
-	if err := h.hosted.StopRenewal(ctx, h.order.ID); err != nil {
-		return err
-	}
-	return h.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		b, receipt, err := h.load(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if receipt != nil {
-			return s.ErrConflict
-		}
-		p, err := b.Find(scope, id)
-		if err != nil {
-			return err
-		}
-		if err = b.StopOrder(scope, p.OrderID, h.now()); err != nil {
-			return err
-		}
-		return h.save(ctx, tx, b)
-	})
+func (h *syntheticHost) Stop(ctx context.Context, scope s.Scope, orderID, key string) error {
+	return h.StopOrder(ctx, scope, orderID)
 }
 func (h *syntheticHost) LoadPurchaseReturn(ctx context.Context, tx dal.ReadTransaction, ref p.PurchaseReturnRef) (snap p.PurchaseReturnSnapshot, err error) {
 	b, receipt, err := h.load(ctx, tx)
@@ -361,11 +339,25 @@ func (h *syntheticHost) Delivered(context.Context, dal.ReadwriteTransaction, dal
 } // synthetic destination evidence
 func TestOrganizerPaymentJourney(t *testing.T) {
 	for _, tc := range []struct {
-		plan   string
-		used   int
-		refund int64
-	}{{"pack5", 3, 1800}, {"pack10", 5, 1500}, {"pack10", 0, 0}, {"weekly", 1, 1700}, {"weekly", 2, 0}, {"monthly", 3, 3900}, {"pack5", 4, 0}} {
-		t.Run(fmt.Sprintf("%s-%d-used", tc.plan, tc.used), func(t *testing.T) {
+		plan       string
+		used       int
+		refund     int64
+		expiryStop bool
+	}{
+		{plan: "pack5", used: 3, refund: 1800},
+		{plan: "pack10", used: 5, refund: 1500},
+		{plan: "pack10"},
+		{plan: "weekly", expiryStop: true},
+		{plan: "weekly", used: 1, refund: 1700},
+		{plan: "weekly", used: 2},
+		{plan: "monthly", used: 3, refund: 3900},
+		{plan: "pack5", used: 4},
+	} {
+		name := fmt.Sprintf("%s-%d-used", tc.plan, tc.used)
+		if tc.expiryStop {
+			name = "weekly-stop-after-expiry"
+		}
+		t.Run(name, func(t *testing.T) {
 			e := newEnv(t)
 			ctx := t.Context()
 			h := &syntheticHost{db: e.db, now: e.clock.now, key: record.NewKeyWithID("testShowPurchases", "only")}
@@ -439,12 +431,21 @@ func TestOrganizerPaymentJourney(t *testing.T) {
 				session["status"], session["invoice"], session["payment_intent"] = "open", "in_one", "pi_one"
 			}
 			h.completePayment(t)
-			if tc.used == 0 {
+			if tc.plan == "pack10" && tc.used == 0 {
 				testRestrictedCleanup(t, e, h, paidAt)
 				return
 			}
 
 			ref := fmt.Sprintf(`"spaceID":%q,"purchaseID":"in_one"`, spaceID)
+			if tc.expiryStop {
+				e.clock.t = paidAt.AddDate(0, 0, 29)
+				listPath := PathShowBillingSubscriptions + "?spaceID=" + string(spaceID)
+				require.Contains(t, e.must(http.MethodGet, listPath, uidOwner, "").Body.String(), `"renewing":true`)
+				require.Contains(t, post(PathStopShowRenewal, "{"+ref+`,"requestID":"stop-expired"}`), `"renewing":false`)
+				require.Equal(t, 1, h.wire.stopped)
+				require.Contains(t, e.must(http.MethodGet, listPath, uidOwner, "").Body.String(), `"renewing":false`)
+				return
+			}
 			for i := 0; i <= tc.used; i++ {
 				day := paidAt.AddDate(0, 0, i+1)
 				if tc.plan == "weekly" && i >= 2 {

@@ -11,7 +11,7 @@ The fixture sends requests through the organizer HTTP handlers, opens hosted che
 | Five shows, €75 | 4 | €0 | One show stays redeemable |
 | Weekly, €36 for four weeks | 2 | €0 | Future releases and auto-renewal preserved |
 
-The test also exercises a separate three-booking reversal scenario. One live show ends through the sweep, one reserved show cancels manually, and the third reservation releases through the no-start sweep.
+A separate weekly-plan scenario expires the latest paid period while the provider still renews. The payer can then stop the original subscription and the billing list reflects the acknowledged stop. The test also exercises a three-booking reversal scenario. One live show ends through the sweep, one reserved show cancels manually, and the third reservation releases through the no-start sweep.
 
 ## Reproduce
 
