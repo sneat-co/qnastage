@@ -266,7 +266,16 @@ describe('signed-in TEST card withdrawal', () => {
     api.quoteWithdrawal.mockResolvedValueOnce({ ...quote, amountMinor: 1000 });
     amount('10');
     click('Review withdrawal');
-    await settle();
+    // The saved request is bound with WebCrypto, outside Angular's tracked
+    // work. Wait for this quote's completed render before checking recovery.
+    await vi.waitFor(() => {
+      page.detectChanges();
+      expect(dom().textContent).toContain('Withdraw €10.00');
+      const recover = Array.from(dom().querySelectorAll('button')).find(
+        (button) => button.textContent.trim() === 'Check original request',
+      );
+      expect(recover?.disabled).toBe(false);
+    });
     expect(dom().textContent).not.toContain('Confirm withdrawal');
     // The original request arrives after the negative lookup.
     api.withdrawals.mockResolvedValueOnce(wallet([op], 0));
