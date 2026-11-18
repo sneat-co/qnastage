@@ -10,9 +10,10 @@ import (
 )
 
 type reviewReceipt struct {
-	paid         Purchase
-	readError    error
-	beforeUpdate func()
+	paid          Purchase
+	readError     error
+	beforeUpdate  func()
+	commitFailure error
 }
 
 func (s *reviewReceipt) ReadRenewal(context.Context, Scope, string) (Purchase, error) {
@@ -29,6 +30,9 @@ func (s *reviewReceipt) UpdateRenewal(_ context.Context, _ Scope, _ string, edit
 	}
 	if err := edit(&copy); err != nil {
 		return err
+	}
+	if s.commitFailure != nil {
+		return s.commitFailure
 	}
 	s.paid = copy
 	return nil
@@ -85,6 +89,11 @@ func TestRenewalConsentFollowsFreshPriceAndOnlyOneDispatch(t *testing.T) {
 	q, err = service.Accept(ctx, scope, id, q.Revision)
 	require.NoError(t, err)
 	require.Equal(t, RenewalAccepted, q.Decision)
+	receipt.commitFailure = errors.New("commit outcome unknown")
+	indeterminate, err := service.Authorize(ctx, scope, id)
+	require.ErrorIs(t, err, receipt.commitFailure)
+	require.False(t, indeterminate.FirstSend)
+	receipt.commitFailure = nil
 	first, err := service.Authorize(ctx, scope, id)
 	require.NoError(t, err)
 	require.True(t, first.FirstSend)
@@ -186,4 +195,63 @@ func TestRecurringAdmissionRequiresBoundedProviderForQuoteAndReplay(t *testing.T
 	_, err = c.Confirm(ctx, scope, locator, "weekly", q.Revision, "renewal")
 	require.ErrorIs(t, err, ErrCheckoutPlanUnavailable)
 	require.Len(t, a.posted, 1)
+}
+
+type legacyProjectionFixture struct{ *checkoutFixture }
+
+func (f *legacyProjectionFixture) ApplyLegacyRecurringPayment(_ context.Context, _ Order, _ Invoice, apply func(*Book) error) error {
+	return apply(&f.book)
+}
+
+func TestGenericCheckoutCannotOpenOrSettleAnUnclassifiedRecurringOrder(t *testing.T) {
+	a := time.Now().UTC()
+	scope := Scope{"team", "payer"}
+	o, _ := SelectOffer("weekly", "0")
+	f := &checkoutFixture{order: Order{"order", scope, o}}
+	service, _ := NewService(f, f, time.Now)
+	_, err := service.OpenCheckout(t.Context(), scope, "key", o)
+	require.ErrorIs(t, err, ErrCheckoutPlanUnavailable)
+	require.Empty(t, f.openKey)
+	i := Invoice{ID: "in_paid", PaymentID: "pi_paid", OrderID: "order", PaidAt: a, Currency: "EUR", Start: a, End: a.AddDate(0, 0, 28), AmountCents: o.PaidCents}
+	require.ErrorIs(t, service.Settle(t.Context(), i), ErrConflict)
+	require.Empty(t, f.book)
+	legacy, _ := NewService(&legacyProjectionFixture{f}, f, time.Now)
+	require.NoError(t, legacy.Settle(t.Context(), i))
+	require.Len(t, f.book, 1)
+}
+func TestCompetingSamePriceRecurringLocatorCannotReplaceOriginalSignedBinding(t *testing.T) {
+	c, p, scope, loc := audienceEnv(t)
+	key := "same-key"
+	q, err := c.Quote(t.Context(), scope, loc, "weekly", key)
+	require.NoError(t, err)
+	_, err = c.Confirm(t.Context(), scope, loc, "weekly", q.Revision, key)
+	require.NoError(t, err)
+	p.evidence.ChannelID = "UCbbbbbbbbbbbbbbbbbbbbbb"
+	other, err := c.Quote(t.Context(), scope, loc, "weekly", key)
+	require.NoError(t, err)
+	_, err = c.Confirm(t.Context(), scope, loc, "weekly", other.Revision, key)
+	require.ErrorIs(t, err, ErrConflict)
+	require.Len(t, p.posted, 1)
+	p.bindErr = errors.New("terms unavailable")
+	_, err = c.Confirm(t.Context(), scope, loc, "weekly", q.Revision, key)
+	require.ErrorIs(t, err, p.bindErr)
+	require.Len(t, p.posted, 1)
+}
+func TestExpiredAuthorizedReceiptDoesNotReportAConfirmedRenewal(t *testing.T) {
+	now := time.Now().UTC()
+	offer, _ := SelectOffer("weekly", "0")
+	scope := Scope{"space", "payer"}
+	p := Purchase{Settlement: Settlement{OrderID: "order", ID: "period", Scope: scope, Offer: offer, Start: now.Add(-time.Hour), End: now}, Renewing: true, RenewalReference: &RenewalReference{"youtube", "UCaaaaaaaaaaaaaaaaaaaaaa"}}
+	p.NextRenewal = &NextRenewal{PeriodStart: p.End, Decision: RenewalAuthorized, QuotedRevision: renewalRevision(p, *p.RenewalReference, offer)}
+	f := &checkoutFixture{book: Book{p}}
+	service, _ := NewService(f, f, func() time.Time { return now })
+	rows, err := service.BillingSubscriptions(t.Context(), scope)
+	require.NoError(t, err)
+	require.False(t, rows[0].Renewing)
+	require.Equal(t, "payment_unconfirmed", rows[0].RenewalDecision)
+	f.book[0].NextRenewal.QuotedRevision = "damaged"
+	rows, err = service.BillingSubscriptions(t.Context(), scope)
+	require.NoError(t, err)
+	require.False(t, rows[0].Renewing)
+	require.Equal(t, "review_unavailable", rows[0].RenewalDecision)
 }

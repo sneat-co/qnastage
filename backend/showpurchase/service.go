@@ -61,6 +61,9 @@ func (s *Service) OpenCheckout(ctx context.Context, scope Scope, requestID strin
 	if err != nil || current != offer {
 		return "", ErrInvalid
 	}
+	if offer.Recurring() {
+		return "", ErrCheckoutPlanUnavailable
+	}
 	order, err := s.store.OpenOrder(ctx, scope, requestID, offer)
 	if err != nil {
 		return "", err
@@ -82,6 +85,10 @@ func (s *Service) SettleReviewed(ctx context.Context, paid Invoice, ref Provider
 	return s.settle(ctx, paid, &ref)
 }
 
+// Only the historical payment owner can attest the original unbounded rail.
+type legacyRecurringStore interface {
+	ApplyLegacyRecurringPayment(context.Context, Order, Invoice, func(*Book) error) error
+}
 type reviewedSettlementStore interface {
 	ApplyReviewedPayment(context.Context, Order, Invoice, ProviderRenewalReference, func(*Book) error) error
 }
@@ -130,6 +137,13 @@ func (s *Service) settle(ctx context.Context, paid Invoice, ref *ProviderRenewal
 			return ErrRenewalUnavailable
 		}
 		return store.ApplyReviewedPayment(ctx, order, paid, *ref, apply)
+	}
+	if order.Offer.Recurring() {
+		legacy, ok := s.store.(legacyRecurringStore)
+		if !ok {
+			return ErrConflict
+		}
+		return legacy.ApplyLegacyRecurringPayment(ctx, order, paid, apply)
 	}
 	return s.store.ApplyPaid(ctx, order, paid, apply)
 }

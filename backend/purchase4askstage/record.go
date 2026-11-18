@@ -42,9 +42,8 @@ func toPurchase(spaceID, id string, r *dbo4askstage.PurchaseDbo) (s.Purchase, er
 	p := b[0]
 	p.RenewalReference = (*s.RenewalReference)(r.RenewalReference)
 	p.NextRenewal = (*s.NextRenewal)(r.NextRenewal)
-	if !p.ValidRenewalState() {
-		return s.Purchase{}, s.ErrInvalid
-	}
+	// Optional next-period data is validated by the renewal authority. Keep
+	// the original paid entitlement readable for booking, returns and stopping.
 	p.Revision = uint64(r.Revision)
 	p.Closed, p.Restricted, p.StoppedAt = r.Closed, r.Restricted, r.StoppedAt
 	p.Receipt, p.Pending = domainQuote(r.ReturnReceipt), domainQuote(r.PendingReturn)

@@ -129,6 +129,9 @@ func (store *Store) Read(ctx context.Context, scope s.Scope) (b s.Book, err erro
 	return
 }
 func (store *Store) ApplyPaid(ctx context.Context, order s.Order, paid s.Invoice, apply func(*s.Book) error) error {
+	if order.Offer.Recurring() {
+		return s.ErrConflict
+	}
 	return store.applyPaid(ctx, order, paid, nil, apply)
 }
 func (store *Store) applyPaid(ctx context.Context, order s.Order, paid s.Invoice, ref *s.ProviderRenewalReference, apply func(*s.Book) error) error {
@@ -136,6 +139,17 @@ func (store *Store) applyPaid(ctx context.Context, order s.Order, paid s.Invoice
 		return s.ErrInvalid
 	}
 	return store.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if ref == nil && order.Offer.Recurring() {
+			owner, ok := store.funding.(interface {
+				VerifyLegacyRecurringPayment(context.Context, dal.ReadTransaction, s.Order, s.Invoice) error
+			})
+			if !ok {
+				return s.ErrConflict
+			}
+			if err := owner.VerifyLegacyRecurringPayment(ctx, tx, order, paid); err != nil {
+				return err
+			}
+		}
 		commit, err := store.funding.PrepareGrant(ctx, tx, order, paid)
 		if err != nil {
 			return err

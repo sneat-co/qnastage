@@ -64,7 +64,9 @@ func (s *Service) BillingSubscriptions(ctx context.Context, scope Scope) ([]Bill
 			row.PeriodEnd, row.PurchaseID = purchase.End, purchase.ID
 			if purchase.RenewalReference != nil {
 				row.RenewalDecision = "review_due"
-				if purchase.NextRenewal != nil {
+				if !purchase.ValidRenewalState() {
+					row.RenewalDecision = "review_unavailable"
+				} else if purchase.NextRenewal != nil {
 					row.RenewalDecision = purchase.NextRenewal.Decision
 				}
 			}
@@ -79,7 +81,10 @@ func (s *Service) BillingSubscriptions(ctx context.Context, scope Scope) ([]Bill
 	// end of its latest paid phase even when no webhook or runner responds.
 	for i := range rows {
 		row := &rows[i]
-		if row.RenewalDecision != "" && row.RenewalDecision != RenewalAuthorized && !s.now().Before(row.PeriodEnd) {
+		if row.RenewalDecision != "" && !s.now().Before(row.PeriodEnd) {
+			if row.Renewing && row.RenewalDecision == RenewalAuthorized {
+				row.RenewalDecision = "payment_unconfirmed"
+			}
 			row.Renewing = false
 		}
 	}

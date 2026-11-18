@@ -95,6 +95,9 @@ type HostedCheckout interface {
 // period before Stripe can charge. Recovered checkouts preserve the first
 // signed provider reference and never replace it with a later equivalent quote.
 type BoundedRenewalCheckout interface {
+	// BindRenewalReference atomically retains or reads the first signed original
+	// setup terms on the Paymentus order. A retry cannot replace that channel.
+	BindRenewalReference(context.Context, Order, RenewalReference) (RenewalReference, error)
 	CheckoutReviewedSubscription(context.Context, Order, RenewalReference) (string, error)
 }
 
@@ -241,7 +244,14 @@ func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator Cha
 		return "", ErrPurchaseQuoteChanged
 	}
 	if order.Offer.Recurring() {
-		return bounded.CheckoutReviewedSubscription(ctx, order, *claims.Reference)
+		original, err := bounded.BindRenewalReference(ctx, order, *claims.Reference)
+		if err != nil {
+			return "", err
+		}
+		if original != *claims.Reference {
+			return "", ErrConflict
+		}
+		return bounded.CheckoutReviewedSubscription(ctx, order, original)
 	}
 	return c.payments.Checkout(ctx, order)
 }

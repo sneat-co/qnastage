@@ -163,6 +163,11 @@ func TestBoundedRenewalRechecksAndAcceptsOnlyOneChangedPricePeriod(t *testing.T)
 			require.Equal(t, next, two.Offer)
 			require.Equal(t, ref.Channel, *two.RenewalReference)
 			require.Nil(t, two.NextRenewal)
+			reserved, e := lots.ReservePurchase(scope, "portable-second-period-show", "0", now, now)
+			require.NoError(t, e)
+			require.Equal(t, paid.ID, reserved.ID)
+			require.NoError(t, lots.Finish(scope, paid.ID, "portable-second-period-show", true))
+			require.Equal(t, 1, reserved.Summary(now).Delivered)
 			subscriptions, err := service.BillingSubscriptions(ctx, scope)
 			require.NoError(t, err)
 			require.Len(t, subscriptions, 1)
@@ -171,10 +176,50 @@ func TestBoundedRenewalRechecksAndAcceptsOnlyOneChangedPricePeriod(t *testing.T)
 	}
 }
 
-func TestRejectsRenewalTermsOnStoredPack(t *testing.T) {
+func TestMalformedRenewalTermsPreservePaidPack(t *testing.T) {
 	c := newStoreCase(t)
 	row := fromPurchase(c.purchase)
 	row.RenewalReference = (*dbo4askstage.PurchaseRenewalReference)(&s.RenewalReference{Platform: "youtube", ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa"})
-	_, err := toPurchase(c.purchase.Scope.SpaceID, c.purchase.ID, row)
-	require.ErrorIs(t, err, s.ErrInvalid)
+	paid, err := toPurchase(c.purchase.Scope.SpaceID, c.purchase.ID, row)
+	require.NoError(t, err)
+	require.False(t, paid.ValidRenewalState())
+	require.Equal(t, c.purchase.Offer, paid.Offer)
+}
+
+type priorRecurringRail struct {
+	*renewalFunding
+	allow bool
+}
+
+func (r priorRecurringRail) VerifyLegacyRecurringPayment(_ context.Context, _ dal.ReadTransaction, o s.Order, i s.Invoice) error {
+	if !r.allow || r.orders[o.ID] != o || i.OrderID != o.ID {
+		return s.ErrConflict
+	}
+	return nil
+}
+func TestLegacyRecurringPaymentMustBeProvenInsideOriginalTransaction(t *testing.T) {
+	ctx := t.Context()
+	db := sneatcoretesting.NewInMemoryTestDB()
+	at := time.Now().UTC()
+	scope := s.Scope{SpaceID: "spacealpha", PayerUserID: "payer"}
+	offer, _ := s.SelectOffer("weekly", "0")
+	order := s.Order{ID: "order", Scope: scope, Offer: offer}
+	inv := s.Invoice{ID: "invoice", OrderID: order.ID, PaymentID: "payment", Currency: "EUR", AmountCents: offer.PaidCents, PaidAt: at, Start: at, End: at.AddDate(0, 0, 28)}
+	funding := &renewalFunding{orders: map[string]s.Order{"order": order}}
+	store, err := NewStore(db, funding, time.Now)
+	require.NoError(t, err)
+	service, _ := s.NewService(store, inertPayments{}, time.Now)
+	require.ErrorIs(t, store.ApplyPaid(ctx, order, inv, nil), s.ErrConflict)
+	require.ErrorIs(t, service.Settle(ctx, inv), s.ErrConflict)
+	store.funding = priorRecurringRail{funding, false}
+	require.ErrorIs(t, service.Settle(ctx, inv), s.ErrConflict)
+	rows, err := store.Read(ctx, scope)
+	require.NoError(t, err)
+	require.Empty(t, rows)
+	store.funding = priorRecurringRail{funding, true}
+	require.NoError(t, service.Settle(ctx, inv))
+	require.NoError(t, service.Settle(ctx, inv))
+	rows, err = store.Read(ctx, scope)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
 }

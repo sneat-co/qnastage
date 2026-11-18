@@ -111,7 +111,7 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 				return nil
 			}
 			opts.RedemptionAudience = testRedemption(e.clock.now, true)
-			opts.PurchaseAudienceCheckout = newTestAudienceCheckout(t, opts.ShowPurchases)
+			opts.PurchaseAudienceCheckout = newTestAudienceCheckout(t, opts.ShowPurchases, h)
 			e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 			post := func(path, body string) string { return e.must(http.MethodPost, path, uidOwner, body).Body.String() }
 			e.clock.t = at
@@ -233,4 +233,18 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			}
 		})
 	}
+}
+
+// These regression fixtures explicitly import the original hosted-payment rail.
+func (h *syntheticHost) VerifyLegacyRecurringPayment(_ context.Context, _ dal.ReadTransaction, o s.Order, i s.Invoice) error {
+	if o != h.order || i.ID != h.paid.InvoiceID || i.PaymentID != h.paid.PaymentID || i.OrderID != h.admitted.ID || h.admitted.Interval == "" {
+		return s.ErrConflict
+	}
+	return nil
+}
+func (h *syntheticHost) ApplyLegacyRecurringPayment(ctx context.Context, o s.Order, i s.Invoice, apply func(*s.Book) error) error {
+	if err := h.VerifyLegacyRecurringPayment(ctx, nil, o, i); err != nil {
+		return err
+	}
+	return h.ApplyPaid(ctx, o, i, apply)
 }

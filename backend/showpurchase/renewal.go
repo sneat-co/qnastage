@@ -18,6 +18,7 @@ const (
 )
 
 var ErrRenewalUnavailable = errors.New("reviewed renewal is unavailable")
+var ErrRenewalTooEarly = fmt.Errorf("%w: eligibility must be rechecked closer to the end of the period", ErrConflict)
 var ErrRenewalNeedsAcceptance = fmt.Errorf("%w: the next price needs acceptance", ErrConflict)
 
 // RenewalReference is the original channel to measure before another billing
@@ -171,7 +172,7 @@ func (r *Renewals) apply(ctx context.Context, scope Scope, id, action, accepted 
 		if action == "authorize" && (n.Decision == RenewalAccepted || n.Decision == RenewalUnchanged) {
 			// A current recheck is required close to the upcoming charge.
 			if p.End.Sub(at) > r.maxAge {
-				return ErrConflict
+				return ErrRenewalTooEarly
 			}
 			n.Decision = RenewalAuthorized
 			*first = true
@@ -206,6 +207,9 @@ func (r *Renewals) Authorize(ctx context.Context, scope Scope, id string) (Renew
 	q, err := r.apply(ctx, scope, id, "authorize", "", &first)
 	if err == nil && q.Decision != RenewalAuthorized {
 		err = ErrRenewalNeedsAcceptance
+	}
+	if err != nil {
+		first = false
 	}
 	return RenewalPermit{q, first}, err
 }

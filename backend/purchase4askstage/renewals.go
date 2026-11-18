@@ -76,3 +76,9 @@ func (store *Store) ApplyReviewedPayment(ctx context.Context, order s.Order, pai
 	}
 	return store.applyPaid(ctx, order, paid, &ref, apply)
 }
+
+// ApplyLegacyRecurringPayment requires a positive original, pre-bounded
+// Paymentus admission classification in the same transaction as grant.
+func (store *Store) ApplyLegacyRecurringPayment(ctx context.Context, order s.Order, paid s.Invoice, apply func(*s.Book) error) error {
+	return store.applyPaid(ctx, order, paid, nil, apply)
+}

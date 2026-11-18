@@ -400,7 +400,7 @@ func TestOrganizerPaymentJourney(t *testing.T) {
 			opts.PurchasedShows = booking
 			opts.ShowPurchases = h.service
 			opts.RedemptionAudience = testRedemption(e.clock.now, false)
-			opts.PurchaseAudienceCheckout = newTestAudienceCheckout(t, opts.ShowPurchases)
+			opts.PurchaseAudienceCheckout = newTestAudienceCheckout(t, opts.ShowPurchases, h)
 			e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 			post := func(path, body string) string { return e.must(http.MethodPost, path, uidOwner, body).Body.String() }
 			purchase := confirmedPurchaseBody(t, e, tc.plan, "order")
