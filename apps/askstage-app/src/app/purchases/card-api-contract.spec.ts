@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { SneatApiService } from '@sneat/api';
 import { of, throwError } from 'rxjs';
-import { cardExchanges } from './card-http-fixtures.spec-data';
+import { cardExchanges } from '../../../test/card-http-fixtures';
 import { PurchaseApi } from './purchase-api';
 
 describe('signed-in card HTTP contract', () => {

@@ -8,7 +8,7 @@ import {
   type WithdrawalWallet,
 } from './purchase-api';
 
-import { cardFixture } from './card-http-fixtures.spec-data';
+import { cardFixture } from '../../../test/card-http-fixtures';
 
 const enabledWallet = cardFixture('card_withdrawals').body as Extract<
   WithdrawalWallet,
