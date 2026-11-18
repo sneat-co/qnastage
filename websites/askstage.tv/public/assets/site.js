@@ -144,6 +144,200 @@
     });
   }
 
+  // The homepage demo follows the reader once. Direct interaction makes the
+  // entire queue available immediately and lets the visitor take over.
+  var experience = document.getElementById('experience-title');
+  var phoneColumn = experience && experience.closest('section').querySelector('.phone-column');
+  if (phoneColumn) {
+    if (!calm.matches && typeof Element.prototype.animate === 'function') {
+      startPhoneDemo(phoneColumn);
+    } else {
+      phoneColumn.querySelector('.phone').classList.add('is-in');
+    }
+    return;
+  }
+
+  function startPhoneDemo(column) {
+    var phone = column.querySelector('.phone');
+    var list = phone.querySelector('.phone-questions');
+    var rows = Array.from(list.querySelectorAll('.question'));
+    var votes = rows.map(function (row) { return row.querySelector('.vote'); });
+    var labels = rows.map(function (row) { return row.querySelector('.q-body small'); });
+    var leading = labels[0].textContent;
+    var queued = labels[1].textContent;
+    var revealDuration = 730, promotionDuration = 700;
+    var revealHold = 800, voteHold = 420, promotionHold = 880;
+    var steps = [
+      { at: .08, shown: 2, totals: [129, 86, 42], hold: revealHold },
+      { at: .24, shown: 2, totals: [132, 107, 42], hold: voteHold },
+      { at: .40, shown: 2, totals: [134, 140, 42], promote: 1, hold: promotionHold },
+      { at: .58, shown: 3, totals: [135, 144, 117], hold: revealHold },
+      { at: .73, shown: 3, totals: [137, 147, 132], hold: voteHold },
+      { at: .90, shown: 3, totals: [138, 153, 145], promote: 2 },
+    ];
+    var frame = 0, hold = 0, stepIndex = -1, furthestStep = -1;
+    var heightMotion, pointerInput = false, pointerRelease = 0, ended = false;
+    var ease = 'cubic-bezier(.2,.7,.2,1)';
+    var running = new Set();
+
+    phone.classList.add('is-in', 'phone-scroll');
+    column.classList.add('phone-scroll-column');
+    rows[0].classList.add('is-leading');
+    rows.slice(1).forEach(function (row) { row.hidden = true; });
+
+    function animate(element, keyframes, options) {
+      var motion = element.animate(keyframes, options);
+      running.add(motion);
+      motion.onfinish = motion.oncancel = function () { running.delete(motion); };
+      return motion;
+    }
+
+    function stopWatching() {
+      ended = true;
+      cancelAnimationFrame(frame);
+      clearTimeout(hold);
+      cancelAnimationFrame(pointerRelease);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('keydown', clearPointerInput, true);
+      window.removeEventListener('pointerup', onPointerUp, true);
+      window.removeEventListener('pointercancel', clearPointerInput, true);
+      phone.removeEventListener('pointerdown', onPointerDown);
+      phone.removeEventListener('focusin', onFocus);
+      phone.removeEventListener('click', onControlClick);
+    }
+
+    function takeOver() {
+      stopWatching();
+      running.forEach(function (motion) { motion.cancel(); });
+      rows.forEach(function (row) { row.hidden = false; });
+    }
+
+    function onPointerDown() {
+      cancelAnimationFrame(pointerRelease);
+      pointerInput = true;
+    }
+
+    function onPointerUp() {
+      if (pointerInput) pointerRelease = requestAnimationFrame(clearPointerInput);
+    }
+
+    function clearPointerInput() {
+      cancelAnimationFrame(pointerRelease);
+      pointerInput = false;
+    }
+
+    function onFocus() {
+      // A pointer can focus a field before the click completes. Keep its
+      // position stable until the visitor activates the control.
+      if (!pointerInput) takeOver();
+    }
+
+    function onControlClick(event) {
+      clearPointerInput();
+      if (event.target.closest('button, textarea')) takeOver();
+    }
+
+    function showStep(step) {
+      var fromHeight = parseFloat(getComputedStyle(phone).height);
+      var before = new Map(rows.filter(function (row) { return !row.hidden; })
+        .map(function (row) { return [row, row.getBoundingClientRect().top]; }));
+      if (heightMotion) heightMotion.cancel();
+
+      rows.forEach(function (row, i) {
+        row.hidden = i >= step.shown;
+        if (row.hidden) return;
+        var count = votes[i].querySelector('[data-count]');
+        var total = step.totals[i] + (votes[i].getAttribute('aria-pressed') === 'true' ? 1 : 0);
+        if (Number(count.textContent) !== total) {
+          count.textContent = total;
+          tick(votes[i]);
+        }
+      });
+
+      var promoted = rows[step.promote];
+      if (promoted) {
+        list.insertBefore(promoted, list.children[step.promote - 1]);
+        rows.forEach(function (row, i) {
+          var isLeading = row === list.firstElementChild;
+          row.classList.toggle('is-leading', isLeading);
+          labels[i].textContent = isLeading ? leading : queued;
+        });
+      }
+
+      var toHeight = phone.offsetHeight;
+      if (Math.abs(toHeight - fromHeight) > 1) {
+        heightMotion = animate(phone, { height: [fromHeight + 'px', toHeight + 'px'] },
+          { duration: revealDuration, easing: ease });
+      }
+
+      rows.forEach(function (row) {
+        if (row.hidden) return;
+        if (!before.has(row)) {
+          animate(row, [
+            { opacity: 0, transform: 'translateY(34px) scale(.96)' },
+            { opacity: 1, transform: 'translateY(-2px)', offset: .76 },
+            { opacity: 1, transform: 'none' },
+          ], { duration: revealDuration, easing: ease });
+        } else if (promoted) {
+          var offset = before.get(row) - row.getBoundingClientRect().top;
+          if (Math.abs(offset) > 1) {
+            var slide = animate(row, { transform: ['translateY(' + offset + 'px)', 'none'] },
+              { duration: promotionDuration, easing: ease });
+            if (row === promoted) {
+              row.classList.add('is-promoting');
+              var lower = function () { row.classList.remove('is-promoting'); };
+              slide.addEventListener('finish', lower, { once: true });
+              slide.addEventListener('cancel', lower, { once: true });
+            }
+          }
+        }
+      });
+    }
+
+    function update() {
+      frame = 0;
+      if (stepIndex === -1 && window.scrollY === 0) return;
+      var viewport = window.innerHeight;
+      var top = column.getBoundingClientRect().top;
+      var progress = (.72 * viewport - top) / (.64 * viewport);
+      while (furthestStep + 1 < steps.length && progress >= steps[furthestStep + 1].at) {
+        furthestStep++;
+      }
+      if (hold || stepIndex >= furthestStep) return;
+
+      // Keep the two rank changes distinct even when a quick flick crosses
+      // more than one threshold in a frame.
+      var step = steps[++stepIndex];
+      showStep(step);
+      if (!step.hold) {
+        stopWatching();
+      } else {
+        hold = window.setTimeout(function () {
+          hold = 0;
+          if (stepIndex < furthestStep) schedule();
+        }, step.hold);
+      }
+    }
+
+    function schedule() {
+      if (!ended && !frame) frame = requestAnimationFrame(update);
+    }
+
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    window.addEventListener('keydown', clearPointerInput, true);
+    window.addEventListener('pointerup', onPointerUp, true);
+    window.addEventListener('pointercancel', clearPointerInput, true);
+    phone.addEventListener('pointerdown', onPointerDown, { passive: true });
+    phone.addEventListener('focusin', onFocus);
+    phone.addEventListener('click', onControlClick);
+    calm.addEventListener('change', function (event) {
+      if (event.matches) takeOver();
+    });
+    schedule();
+  }
+
   // Motion: questions rise in when the phone is seen; occasional upvote ticks.
   // Skipped under reduced motion.
   var phone = document.querySelector('.phone');

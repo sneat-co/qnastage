@@ -1,14 +1,20 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "askstage-tv",
+  "main": "worker/dispatch.mjs",
   "compatibility_date": "2025-01-01",
-  // Static-only landing: serve ./dist (public/ copied by `pnpm build`) as
-  // Workers Static Assets, matching websites/agendum.app.
+  // Serve existing marketing assets first. A missing navigation must reach
+  // the dispatcher before the marketing 404 so the app can serve its routes.
+  "compatibility_flags": ["assets_navigation_has_no_effect"],
   "assets": {
     "directory": "./dist",
+    "binding": "MARKETING_ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },
+  "services": [
+    { "binding": "ASKSTAGE_APP", "service": "askstage-app" }
+  ],
   // askstage.tv is on Cloudflare. The apex is a Workers custom domain; every
   // page's canonical URL is https://askstage.tv/. www.askstage.tv is NOT served
   // here: a zone Redirect Rule is to send it to the apex with a 301 (pending: a dashboard change) (the agendum.app /
