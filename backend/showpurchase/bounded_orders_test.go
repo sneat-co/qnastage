@@ -121,3 +121,49 @@ func TestBoundedOriginalOrderAdmission(t *testing.T) {
 	_, err = b.BindRenewalReference(ctx, o, ch)
 	require.Error(t, err)
 }
+
+type testCombinedRail struct{ testBoundedRail }
+
+func (r *testCombinedRail) AdmitPackOrder(ctx context.Context, o Order) (Order, error) {
+	return r.AdmitBoundedOrder(ctx, o, "")
+}
+func (r *testCombinedRail) OpenPackCheckout(ctx context.Context, id string) (string, error) {
+	return r.OpenBoundedSetup(ctx, id)
+}
+
+func TestPackCheckoutSharesOriginalRequestWithSubscription(t *testing.T) {
+	r := &testCombinedRail{}
+	keys, err := NewQuoteKeys("k", map[string][]byte{"k": bytes.Repeat([]byte{1}, 32)})
+	require.NoError(t, err)
+	b, err := NewBoundedOrders(r, keys, "test", "acct_one", time.Now)
+	require.NoError(t, err)
+	require.NoError(t, b.CheckCheckoutPlan("pack10"))
+	require.ErrorIs(t, b.CheckCheckoutPlan("single"), ErrCheckoutPlanUnavailable)
+	scope := Scope{"space", "payer"}
+	offer, err := SelectOffer("pack5", "0")
+	require.NoError(t, err)
+	want := AudienceOrder{Order: Order{Scope: scope, Offer: offer}, AdmitBefore: time.Now().Add(time.Minute)}
+	r.fail = errors.New("offline")
+	_, err = b.AdmitAudienceOrder(t.Context(), scope, "req", want)
+	require.ErrorIs(t, err, r.fail)
+	r.fail = nil
+	r.mismatch = true
+	_, err = b.AdmitAudienceOrder(t.Context(), scope, "req", want)
+	require.ErrorIs(t, err, ErrConflict)
+	r.mismatch = false
+	o, err := b.AdmitAudienceOrder(t.Context(), scope, "req", want)
+	require.NoError(t, err)
+	got, found, err := b.OriginalAudienceOrder(t.Context(), scope, "req")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, o, got)
+	url, err := b.Checkout(t.Context(), o)
+	require.NoError(t, err)
+	require.Equal(t, o.ID, url)
+	weekly, _ := SelectOffer("weekly", "0")
+	want.Order.Offer = weekly
+	want.Audience = VerifiedAudience{Platform: "youtube", ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa"}
+	_, err = b.AdmitAudienceOrder(t.Context(), scope, "req", want)
+	require.ErrorIs(t, err, ErrConflict)
+	require.Equal(t, o, r.order)
+}
