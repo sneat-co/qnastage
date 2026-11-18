@@ -54,11 +54,8 @@ func (f *Facade) TestSingleShowPaidReceiver(space coretypes.SpaceID) (func(conte
 // its durable cancellation decision. A transaction error never acknowledges payment.
 func (f *Facade) applyTestSingleShowPayment(ctx context.Context, e SingleShowPayment) (SingleShowPaidDecision, error) {
 	retry := SingleShowPaidDecision{Answer: "retry_later"}
-	prefix := "show:" + e.SpaceID + ":"
-	show := dal4askstage.ShowRef{SpaceID: coretypes.SpaceID(e.SpaceID), ShowID: strings.TrimSuffix(strings.TrimPrefix(e.ProductKey, prefix), ":pay")}
-	if validateShow(show) != nil || !validShowID(show.ShowID) || e.ProductKey != prefix+show.ShowID+":pay" ||
-		e.Mode != "test" || e.Consumer != SingleShowChargeConsumer || e.ChargeID == "" || e.Seq <= 0 ||
-		e.EventID != e.ChargeID+":"+strconv.FormatInt(e.Seq, 10) || e.Currency != "EUR" || e.AmountMinor <= 0 {
+	show, err := e.originalShow()
+	if err != nil || e.Currency != "EUR" || e.AmountMinor <= 0 {
 		return retry, ErrBadRequest
 	}
 	for range const4askstage.ShowCodeTries {
@@ -77,6 +74,26 @@ func (f *Facade) applyTestSingleShowPayment(ctx context.Context, e SingleShowPay
 		return decision, nil
 	}
 	return retry, ErrTryAgain
+}
+
+// SingleShowChargeKey returns the commercial key shared by original charge preparation and feedback.
+func SingleShowChargeKey(show dal4askstage.ShowRef) (string, error) {
+	if validateShow(show) != nil || !validShowID(show.ShowID) {
+		return "", ErrBadRequest
+	}
+	return "show:" + string(show.SpaceID) + ":" + show.ShowID + ":pay", nil
+}
+
+func (e SingleShowPayment) originalShow() (dal4askstage.ShowRef, error) {
+	prefix := "show:" + e.SpaceID + ":"
+	show := dal4askstage.ShowRef{SpaceID: coretypes.SpaceID(e.SpaceID), ShowID: strings.TrimSuffix(strings.TrimPrefix(e.ProductKey, prefix), ":pay")}
+	key, err := SingleShowChargeKey(show)
+	if err != nil || e.ProductKey != key ||
+		e.Mode != "test" || e.Consumer != SingleShowChargeConsumer || e.ChargeID == "" || e.Seq <= 0 ||
+		e.EventID != e.ChargeID+":"+strconv.FormatInt(e.Seq, 10) {
+		return dal4askstage.ShowRef{}, ErrBadRequest
+	}
+	return show, nil
 }
 
 func (f *Facade) applyPaidTx(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, e SingleShowPayment) (SingleShowPaidDecision, error) {
