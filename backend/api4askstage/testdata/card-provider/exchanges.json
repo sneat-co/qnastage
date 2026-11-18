@@ -1,0 +1,192 @@
+[
+  {
+    "Name": "card_withdrawals",
+    "Method": "GET",
+    "Route": "card_withdrawals",
+    "Status": 200,
+    "CacheControl": "private, no-store",
+    "ContentType": "application/json",
+    "Response": {
+      "enabled": true,
+      "currency": "EUR",
+      "availableMinor": 1800,
+      "operations": [
+        {
+          "createdAt": "2026-11-18T12:00:00Z",
+          "operationID": "operation_a",
+          "amountMinor": 1800,
+          "status": "processing"
+        }
+      ]
+    }
+  },
+  {
+    "Name": "quote_card_withdrawal",
+    "Method": "POST",
+    "Route": "quote_card_withdrawal",
+    "Request": {
+      "amountMinor": 1800,
+      "sourceID": "source_a"
+    },
+    "Status": 200,
+    "CacheControl": "private, no-store",
+    "ContentType": "application/json",
+    "Response": {
+      "currency": "EUR",
+      "amountMinor": 1800,
+      "availableMinor": 1800,
+      "options": [
+        {
+          "sourceID": "source_a",
+          "last4": "4242",
+          "maxMinor": 1800
+        }
+      ],
+      "selected": {
+        "sourceID": "source_a",
+        "last4": "4242",
+        "maxMinor": 1800
+      }
+    }
+  },
+  {
+    "Name": "quote_card_withdrawal_options",
+    "Method": "POST",
+    "Route": "quote_card_withdrawal",
+    "Request": {
+      "amountMinor": 1800
+    },
+    "Status": 200,
+    "CacheControl": "private, no-store",
+    "ContentType": "application/json",
+    "Response": {
+      "currency": "EUR",
+      "amountMinor": 1800,
+      "availableMinor": 1800,
+      "options": [
+        {
+          "sourceID": "source_a",
+          "last4": "4242",
+          "maxMinor": 1800
+        }
+      ]
+    }
+  },
+  {
+    "Name": "confirm_card_withdrawal",
+    "Method": "POST",
+    "Route": "confirm_card_withdrawal",
+    "Request": {
+      "requestID": "request_a",
+      "amountMinor": 1800,
+      "sourceID": "source_a"
+    },
+    "Status": 200,
+    "CacheControl": "private, no-store",
+    "ContentType": "application/json",
+    "Response": {
+      "createdAt": "2026-11-18T12:00:00Z",
+      "operationID": "operation_a",
+      "amountMinor": 1800,
+      "status": "processing"
+    }
+  },
+  {
+    "Name": "card_withdrawal_status",
+    "Method": "GET",
+    "Route": "card_withdrawal_status?requestID=request_a",
+    "Status": 200,
+    "CacheControl": "private, no-store",
+    "ContentType": "application/json",
+    "Response": {
+      "createdAt": "2026-11-18T12:00:00Z",
+      "operationID": "operation_a",
+      "amountMinor": 1800,
+      "status": "succeeded"
+    }
+  },
+  {
+    "Name": "card_withdrawal_status_operation",
+    "Method": "GET",
+    "Route": "card_withdrawal_status?operationID=operation_a",
+    "Status": 200,
+    "CacheControl": "private, no-store",
+    "ContentType": "application/json",
+    "Response": {
+      "createdAt": "2026-11-18T12:00:00Z",
+      "operationID": "operation_a",
+      "amountMinor": 1800,
+      "status": "succeeded"
+    }
+  },
+  {
+    "Name": "cancel_card_withdrawal",
+    "Method": "POST",
+    "Route": "cancel_card_withdrawal",
+    "Request": {
+      "operationID": "operation_a"
+    },
+    "Status": 200,
+    "CacheControl": "private, no-store",
+    "ContentType": "application/json",
+    "Response": {
+      "createdAt": "2026-11-18T12:00:00Z",
+      "operationID": "operation_a",
+      "amountMinor": 1800,
+      "status": "canceled"
+    }
+  },
+  {
+    "Name": "card_withdrawal_invalid",
+    "Method": "POST",
+    "Route": "quote_card_withdrawal",
+    "Request": {
+      "payerID": "spoofed",
+      "amountMinor": 1800
+    },
+    "Status": 400,
+    "CacheControl": "private, no-store",
+    "ContentType": "application/json",
+    "Response": {
+      "code": "invalid_request"
+    }
+  },
+  {
+    "Name": "card_withdrawal_not_found",
+    "Method": "GET",
+    "Route": "card_withdrawal_status?requestID=request_a",
+    "Status": 404,
+    "CacheControl": "private, no-store",
+    "ContentType": "application/json",
+    "Response": {
+      "code": "not_found"
+    }
+  },
+  {
+    "Name": "card_withdrawal_changed",
+    "Method": "POST",
+    "Route": "confirm_card_withdrawal",
+    "Request": {
+      "requestID": "request_a",
+      "amountMinor": 1800,
+      "sourceID": "source_a"
+    },
+    "Status": 409,
+    "CacheControl": "private, no-store",
+    "ContentType": "application/json",
+    "Response": {
+      "code": "card_withdrawal_changed"
+    }
+  },
+  {
+    "Name": "card_withdrawal_unavailable",
+    "Method": "GET",
+    "Route": "card_withdrawals",
+    "Status": 503,
+    "CacheControl": "private, no-store",
+    "ContentType": "application/json",
+    "Response": {
+      "code": "card_withdrawal_unavailable"
+    }
+  }
+]
