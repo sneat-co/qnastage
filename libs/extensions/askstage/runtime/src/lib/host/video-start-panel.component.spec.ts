@@ -72,6 +72,27 @@ function mount() {
 }
 afterEach(() => TestBed.resetTestingModule());
 describe('explicit video Start UI', () => {
+  it('requires two distinct destinations and clears all keys after a two-target attempt', async () => {
+    const h = mount();
+    await h.prepare();
+    h.panel.$second.set(true);
+    h.fixture.detectChanges();
+    h.input('second-stream-url', 'RTMPS://EXAMPLE.TEST/live/');
+    h.input('second-stream-key', 'secret-key');
+    await h.panel.start();
+    expect(h.source.start).not.toHaveBeenCalled();
+    h.input('second-stream-key', 'other-secret');
+    h.source.start.mockRejectedValueOnce(new Error('other-secret'));
+    await h.panel.start();
+    expect(h.source.start.mock.calls[0][3]).toEqual({
+      url: 'RTMPS://EXAMPLE.TEST/live/',
+      key: 'other-secret',
+    });
+    expect(h.panel.$secondURL()).toBe('');
+    expect(h.panel.$secondKey()).toBe('');
+    expect(h.panel.$key()).toBe('');
+    expect(h.panel.$message()).toBe(UNKNOWN_VIDEO_START);
+  });
   it('renders validated inputs and starts once with fresh organizer resolution', async () => {
     const h = mount();
     expect(h.source.resolve).not.toHaveBeenCalled();

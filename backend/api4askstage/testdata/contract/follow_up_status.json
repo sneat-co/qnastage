@@ -1,0 +1,33 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "liveFollowUp": true,
+    "placementVersion": 0,
+    "canTransfer": true,
+    "canEditThanks": true,
+    "canFollowUp": false,
+    "stageVersion": 0,
+    "onAir": [
+      {
+        "id": "8315419a0870fb6f2ad6fb6a26608873",
+        "name": "Viewer offer-question"
+      },
+      {
+        "id": "91f82cbb428ef7a6f8a572e1c2c5aef6",
+        "name": "On-air participant 2"
+      },
+      {
+        "id": "ae97dbfc89fd83f190e308debfdf43c5",
+        "name": "On-air participant 3"
+      }
+    ],
+    "ownOnAir": true,
+    "rooms": [],
+    "thankYouMessage": "Thank you for joining the show!"
+  }
+}

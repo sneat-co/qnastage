@@ -12,6 +12,20 @@ export const planNames: Record<PurchasePlan, string> = {
   monthly: 'Monthly plan',
 };
 
+export interface PurchaseChannel {
+  platform: string;
+  handle: string;
+}
+
+export interface VerifiedPurchaseQuote extends PurchaseChannel {
+  subscribers: number;
+  tier: string;
+  amountMinor: number;
+  currency: 'EUR';
+  plan: PurchasePlan;
+  revision: string;
+}
+
 export interface ShowPurchase {
   purchaseID: string;
   plan: PurchasePlan;
@@ -20,6 +34,7 @@ export interface ShowPurchase {
   reserved: number;
   delivered: number;
   renewing: boolean;
+  renewalStopped?: boolean;
   periodEnd: string;
   closed: boolean;
   expired: boolean;
@@ -32,13 +47,74 @@ export interface ShowPurchase {
 export type BillingSubscription = Pick<
   ShowPurchase,
   'purchaseID' | 'plan' | 'renewing' | 'periodEnd'
->;
+> & {
+  renewalDecision?:
+    | 'review_due'
+    | 'review_unavailable'
+    | 'payment_unconfirmed'
+    | 'stopped'
+    | RenewalQuote['decision'];
+};
+
+export interface RenewalQuote {
+  purchaseID: string;
+  periodStart: string;
+  currentAmountMinor: number;
+  amountMinor: number;
+  currency: 'EUR';
+  plan: 'weekly' | 'monthly';
+  tier: string;
+  decision: 'awaiting_acceptance' | 'unchanged' | 'accepted' | 'authorized';
+  revision: string;
+}
 
 export interface ReturnQuote {
   refundCents: number;
   remaining: number;
   revision: string;
 }
+
+export type WithdrawalStatus =
+  'reserved' | 'processing' | 'succeeded' | 'canceled' | 'failed';
+
+export interface CardWithdrawal {
+  operationID: string;
+  needsReview?: boolean;
+  createdAt?: string;
+  status: WithdrawalStatus;
+  amountMinor: number;
+}
+
+export interface WithdrawalSource {
+  sourceID: string;
+  last4: string;
+  maxMinor: number;
+}
+
+export interface PurchaseCardQuote extends ReturnQuote {
+  currency: 'EUR';
+  options: WithdrawalSource[];
+  selected?: WithdrawalSource;
+  confirmation?: string;
+  operationID?: string;
+}
+
+export interface WithdrawalQuote {
+  amountMinor: number;
+  availableMinor: number;
+  currency: 'EUR';
+  options: WithdrawalSource[];
+  selected?: WithdrawalSource;
+}
+
+export type WithdrawalWallet =
+  | { enabled: false }
+  | {
+      enabled: true;
+      currency: 'EUR';
+      availableMinor: number;
+      operations: CardWithdrawal[];
+    };
 
 export function hostedCheckoutURL(value: string): string {
   const url = new URL(value);
@@ -56,9 +132,83 @@ export function hostedCheckoutURL(value: string): string {
 export class PurchaseApi {
   private readonly api = inject(SneatApiService);
 
+  withdrawals() {
+    return firstValueFrom(
+      this.api.get<WithdrawalWallet>('askstage/card_withdrawals'),
+    );
+  }
+
+  quoteWithdrawal(amountMinor: number, sourceID?: string) {
+    return firstValueFrom(
+      this.api.post<WithdrawalQuote>('askstage/quote_card_withdrawal', {
+        amountMinor,
+        ...(sourceID ? { sourceID } : {}),
+      }),
+    );
+  }
+
+  confirmWithdrawal(requestID: string, amountMinor: number, sourceID: string) {
+    return firstValueFrom(
+      this.api.post<CardWithdrawal>('askstage/confirm_card_withdrawal', {
+        requestID,
+        amountMinor,
+        sourceID,
+      }),
+    );
+  }
+
+  resumeWithdrawal(requestID: string, operationID: string) {
+    return firstValueFrom(
+      this.api.post<CardWithdrawal>('askstage/confirm_card_withdrawal', {
+        requestID,
+        operationID,
+      }),
+    );
+  }
+
+  withdrawalStatus(key: { operationID: string } | { requestID: string }) {
+    return firstValueFrom(
+      this.api.get<CardWithdrawal>(
+        'askstage/card_withdrawal_status',
+        new HttpParams({ fromObject: key }),
+      ),
+    );
+  }
+
+  cancelWithdrawal(operationID: string) {
+    return firstValueFrom(
+      this.api.post<CardWithdrawal>('askstage/cancel_card_withdrawal', {
+        operationID,
+      }),
+    );
+  }
+
+  quoteCardReturn(spaceID: string, purchaseID: string, sourceID?: string) {
+    return firstValueFrom(
+      this.api.post<PurchaseCardQuote>('askstage/quote_purchase_card_return', {
+        spaceID,
+        purchaseID,
+        ...(sourceID ? { sourceID } : {}),
+      }),
+    );
+  }
+
+  confirmCardReturn(spaceID: string, purchaseID: string, confirmation: string) {
+    return firstValueFrom(
+      this.api.post<CardWithdrawal>('askstage/confirm_purchase_card_return', {
+        spaceID,
+        purchaseID,
+        confirmation,
+      }),
+    );
+  }
+
   list(spaceID: string) {
     return firstValueFrom(
-      this.api.get<{ purchases: ShowPurchase[] }>(
+      this.api.get<{
+        purchases: ShowPurchase[];
+        immediateCardReturns?: boolean;
+      }>(
         'askstage/show_purchases',
         new HttpParams({ fromObject: { spaceID } }),
       ),
@@ -74,18 +224,55 @@ export class PurchaseApi {
     );
   }
 
+  quoteCheckout(
+    spaceID: string,
+    channel: PurchaseChannel,
+    plan: PurchasePlan,
+    requestID: string,
+  ) {
+    return firstValueFrom(
+      this.api.post<VerifiedPurchaseQuote>('askstage/quote_purchase_checkout', {
+        requestID,
+        spaceID,
+        channel,
+        plan,
+      }),
+    );
+  }
+
   checkout(
     spaceID: string,
     requestID: string,
-    tier: string,
+    channel: PurchaseChannel,
     plan: PurchasePlan,
+    revision: string,
   ) {
     return firstValueFrom(
       this.api.post<{ checkoutURL: string }>('askstage/purchase_checkout', {
         spaceID,
         requestID,
-        tier,
+        channel,
         plan,
+        revision,
+      }),
+    );
+  }
+
+  reviewRenewal(spaceID: string, purchaseID: string) {
+    return firstValueFrom(
+      this.api.post<RenewalQuote>('askstage/review_show_renewal', {
+        spaceID,
+        purchaseID,
+      }),
+    );
+  }
+
+  acceptRenewal(spaceID: string, purchaseID: string, revision: string) {
+    return firstValueFrom(
+      this.api.post<RenewalQuote>('askstage/accept_show_renewal', {
+        spaceID,
+        purchaseID,
+        revision,
       }),
     );
   }

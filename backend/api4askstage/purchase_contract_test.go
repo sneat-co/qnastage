@@ -46,6 +46,7 @@ func purchaseEnv(t *testing.T) (*env, f.Options) {
 	o.ShowRoom, o.Streamer, o.TerminalRoom = ports, ports, ports
 	o.RoomMemberAccess = hostHTTPAuthority{}
 	o.PurchasedShows = contractBookings{}
+	o.RedemptionAudience = testRedemption(e.clock.now, false)
 	return e, o
 }
 
@@ -54,10 +55,12 @@ func purchaseScenario(t *testing.T) []recorded {
 	next := start.Add(7 * 24 * time.Hour)
 	estimate := int64(1700)
 	o.ShowPurchases = contractPurchases{s.Summary{PurchaseID: "in_fixture", Plan: "weekly", Tier: "0", TotalUnits: 4, RefundEstimateCents: &estimate, Delivered: 1, Renewing: true, PeriodStart: start, PeriodEnd: start.AddDate(0, 0, 28), NextGrantAt: &next, ScheduledGrants: []time.Time{next, start.AddDate(0, 0, 14), start.AddDate(0, 0, 21)}}, s.Quote{RefundCents: 1700, Remaining: 3, Revision: "3"}}
+	o.PurchaseAudienceCheckout = newTestAudienceCheckout(t, o.ShowPurchases)
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	ref := fmt.Sprintf(`"spaceID":%q,"purchaseID":"in_fixture"`, spaceID)
 	return []recorded{
-		{PathPurchaseCheckout, e.must(http.MethodPost, PathPurchaseCheckout, uidOwner, fmt.Sprintf(`{"spaceID":%q,"plan":"weekly","tier":"0","requestID":"checkout"}`, spaceID))},
+		{PathQuotePurchaseCheckout, e.must(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, fmt.Sprintf(`{"spaceID":%q,"plan":"weekly","requestID":"sample","channel":{"platform":"youtube","handle":"@test"}}`, spaceID))},
+		{PathPurchaseCheckout, e.must(http.MethodPost, PathPurchaseCheckout, uidOwner, confirmedPurchaseBody(t, e, "weekly", "checkout"))},
 		{PathShowBillingSubscriptions, e.must(http.MethodGet, PathShowBillingSubscriptions+"?spaceID="+string(spaceID), uidOwner, "")},
 		{PathShowPurchases, e.must(http.MethodGet, PathShowPurchases+"?spaceID="+string(spaceID), uidOwner, "")},
 		{PathQuoteShowReturn, e.must(http.MethodPost, PathQuoteShowReturn, uidOwner, "{"+ref+"}")},

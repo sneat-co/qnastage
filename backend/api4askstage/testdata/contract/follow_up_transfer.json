@@ -1,0 +1,11 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "roomID": "6f818b7242c087bff975cb8bba1b31cd"
+  }
+}

@@ -2,6 +2,7 @@ package showpurchase
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -41,24 +42,31 @@ type Payments interface {
 	Stop(context.Context, Scope, string, string) error
 }
 type Service struct {
-	store    Store
-	payments Payments
-	now      func() time.Time
+	store     Store
+	payments  Payments
+	now       func() time.Time
+	admission AdmissionPolicy
 }
 
-func NewService(s Store, p Payments, now func() time.Time) (*Service, error) {
+func NewService(s Store, p Payments, now func() time.Time, admission ...AdmissionPolicy) (*Service, error) {
 	if s == nil || p == nil || now == nil {
 		return nil, ErrInvalid
 	}
-	return &Service{s, p, now}, nil
+	return &Service{s, p, now, admissionPolicy(admission)}, nil
 }
 func (s *Service) OpenCheckout(ctx context.Context, scope Scope, requestID string, offer Offer) (string, error) {
+	if err := s.admission.Check(); err != nil {
+		return "", err
+	}
 	if scope.SpaceID == "" || scope.PayerUserID == "" || requestID == "" {
 		return "", ErrInvalid
 	}
 	current, err := SelectOffer(offer.Plan, offer.Tier)
 	if err != nil || current != offer {
 		return "", ErrInvalid
+	}
+	if offer.Recurring() {
+		return "", ErrCheckoutPlanUnavailable
 	}
 	order, err := s.store.OpenOrder(ctx, scope, requestID, offer)
 	if err != nil {
@@ -69,13 +77,36 @@ func (s *Service) OpenCheckout(ctx context.Context, scope Scope, requestID strin
 	}
 	return s.payments.Checkout(ctx, order)
 }
-func (s *Service) Settle(ctx context.Context, paid Invoice) error {
+func (s *Service) Settle(ctx context.Context, paid Invoice) error { return s.settle(ctx, paid, nil) }
+
+// SettleReviewed consumes a verified native, bounded subscription payment.
+// The host verifies the original merchant, signature, period, price and funding
+// from Stripe and opens its signed reference before calling this operation.
+func (s *Service) SettleReviewed(ctx context.Context, paid Invoice, ref ProviderRenewalReference) error {
+	if !ref.Channel.Valid() {
+		return ErrInvalid
+	}
+	return s.settle(ctx, paid, &ref)
+}
+
+// Only the historical payment owner can attest the original unbounded rail.
+type legacyRecurringStore interface {
+	ApplyLegacyRecurringPayment(context.Context, Order, Invoice, func(*Book) error) error
+}
+type reviewedSettlementStore interface {
+	ApplyReviewedPayment(context.Context, Order, Invoice, ProviderRenewalReference, func(*Book) error) error
+}
+
+func (s *Service) settle(ctx context.Context, paid Invoice, ref *ProviderRenewalReference) error {
 	if paid.Currency != "EUR" || paid.OrderID == "" || paid.ID == "" || paid.PaymentID == "" || paid.PaidAt.IsZero() {
 		return ErrInvalid
 	}
 	order, err := s.store.Order(ctx, paid.OrderID)
 	if err != nil {
 		return err
+	}
+	if strings.HasPrefix(order.ID, "askstage_cycle_") != (ref != nil && ref.PreviousInvoice != "") {
+		return ErrConflict
 	}
 	if order.ID != paid.OrderID || paid.AmountCents != order.Offer.PaidCents {
 		return ErrConflict
@@ -88,9 +119,37 @@ func (s *Service) Settle(ctx context.Context, paid Invoice) error {
 		paid.Start = paid.PaidAt.UTC()
 		paid.End = anniversary(paid.Start, 12)
 	}
-	return s.store.ApplyPaid(ctx, order, paid, func(b *Book) error {
-		return b.ApplySettlement(Settlement{OrderID: order.ID, ID: paid.ID, PaymentID: paid.PaymentID, Scope: order.Scope, Offer: order.Offer, PaidAt: paid.PaidAt, Start: paid.Start, End: paid.End})
-	})
+	apply := func(b *Book) error {
+		before := len(*b)
+		for _, p := range *b {
+			if p.RenewalReference != nil && (ref == nil || p.ID != paid.ID || *p.RenewalReference != ref.Channel) {
+				return ErrConflict
+			}
+			if p.ID == paid.ID && ref != nil && p.RenewalReference == nil {
+				return ErrConflict
+			}
+		}
+		err := b.ApplySettlement(Settlement{OrderID: order.ID, ID: paid.ID, PaymentID: paid.PaymentID, Scope: order.Scope, Offer: order.Offer, PaidAt: paid.PaidAt, Start: paid.Start, End: paid.End})
+		if err == nil && ref != nil && len(*b) > before {
+			(*b)[before].RenewalReference = &ref.Channel
+		}
+		return err
+	}
+	if ref != nil {
+		store, ok := s.store.(reviewedSettlementStore)
+		if !ok || !order.Offer.Recurring() {
+			return ErrRenewalUnavailable
+		}
+		return store.ApplyReviewedPayment(ctx, order, paid, *ref, apply)
+	}
+	if order.Offer.Recurring() {
+		legacy, ok := s.store.(legacyRecurringStore)
+		if !ok {
+			return ErrConflict
+		}
+		return legacy.ApplyLegacyRecurringPayment(ctx, order, paid, apply)
+	}
+	return s.store.ApplyPaid(ctx, order, paid, apply)
 }
 func (s *Service) Purchases(ctx context.Context, scope Scope) ([]Summary, error) {
 	book, err := s.store.Read(ctx, scope)

@@ -173,11 +173,21 @@ func (x *StreamCoordinator) stopLocked(ctx context.Context, show dal4askstage.Sh
 	x.forget(show)
 	return nil
 }
+
+// ValidateSimulcast checks the concrete driver before the go-live transaction commits.
+func (x *StreamCoordinator) ValidateSimulcast(first, second StreamTarget) error {
+	d, ok := x.driver.(simulcastCapability)
+	if !ok {
+		return ErrRoomUnavailable
+	}
+	return d.ValidateSimulcast(first, second)
+}
+
 func (x *StreamCoordinator) StartStream(ctx context.Context, show dal4askstage.ShowRef, s VideoStream) error {
 	if err := validateShow(show); err != nil {
 		return err
 	}
-	if err := s.Target.Validate(); err != nil {
+	if err := validateVideoTargets(s.Target, s.SecondTarget, x.driver); err != nil {
 		return err
 	}
 	release, err := x.acquire(ctx)

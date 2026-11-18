@@ -1,0 +1,69 @@
+:host {
+  display: block;
+}
+section {
+  padding-block: clamp(1rem, 3vw, 1.75rem);
+  border-block-start: 1px solid var(--ion-color-step-200, #d6d1d9);
+}
+h1,
+h2 {
+  margin: 0 0 0.65rem;
+  line-height: 1.2;
+}
+p,
+small {
+  line-height: 1.5;
+}
+fieldset {
+  margin: 1rem 0;
+  padding: 0;
+  border: 0;
+}
+legend,
+.field {
+  font-weight: 600;
+}
+.choice {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 44px;
+}
+.field {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+input:not([type='checkbox']),
+select,
+textarea {
+  width: 100%;
+  padding: 0.7rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--ion-color-step-450, #817987);
+  color: inherit;
+  background: var(--ion-background-color, #fff);
+  font: inherit;
+}
+small {
+  display: block;
+  margin-block: 0.25rem 0.65rem;
+}
+ul {
+  list-style: none;
+  padding: 0;
+}
+li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0;
+}
+li strong,
+.choice {
+  overflow-wrap: anywhere;
+}
+.error {
+  color: var(--ion-color-danger, #a61e2c);
+}

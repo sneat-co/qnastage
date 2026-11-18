@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -24,6 +25,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/showpurchase"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
@@ -125,11 +127,33 @@ type Happenings interface {
 }
 
 // Options configures a Facade. Zero values take the production defaults.
+// TestCustomerCards is the optional Paymentus TEST handler for a host-verified
+// payer. Provider configuration and all monetary decisions belong to Paymentus.
+type TestCustomerCards interface {
+	ServeAuthenticatedCardWithdrawal(http.ResponseWriter, *http.Request, string, string)
+}
 type Options struct {
 	// SingleShowAudience enables the organizer's show-bound quote when its tier can be verified.
-	SingleShowAudience         ShowAudienceTier
+	SingleShowAudience ShowAudienceTier
+	// RecoverImmediateCardReturns is host-bound scheduled reconciliation.
+	// It has no HTTP handler and is disabled when unset.
+	RecoverImmediateCardReturns func(context.Context) error
+	// ProcessDueRenewals advances eligible paid periods on the trusted scheduler.
+	ProcessDueRenewals func(context.Context) error
+	// FollowUpRecoveryShows is the explicit inventory for the trusted pilot cron.
+	FollowUpRecoveryShows []dal4askstage.ShowRef
+	// FollowUpCleanupOnly retains the original media binding for departure while disabling new admission.
+	FollowUpCleanupOnly        bool
+	FollowUpMedia              FollowUpMedia
+	RequireAudienceOperator    AudienceOperatorCheck
+	TestCustomerCards          TestCustomerCards
+	ImmediateCardReturns       p.ImmediateCardReturns
 	PurchasedShows             PurchasedShows
 	ShowPurchases              showpurchase.Commerce
+	PurchaseAudienceCheckout   showpurchase.VerifiedCheckout
+	PurchaseRenewals           showpurchase.RenewalReviews
+	PurchaseAdmission          showpurchase.AdmissionPolicy
+	RedemptionAudience         *RedemptionAudience
 	HostBroadcastRoom          HostBroadcastRoom
 	BroadcastConsentWithdrawal BroadcastConsentWithdrawal
 	BroadcastInvitationRemoval BroadcastInvitationRemoval
@@ -185,10 +209,24 @@ type Options struct {
 	// (referral.go). Without it create_show reads and writes nothing for
 	// referrals.
 	Referrals Referrals
+
+	limitFollowUpPlacements bool
+}
+
+// SetFollowUpPilotShows limits new private placements to the explicit list
+// used by this host's recovery sweep. An empty pilot admits no new placements.
+func (o *Options) SetFollowUpPilotShows(shows []dal4askstage.ShowRef) {
+	o.FollowUpRecoveryShows = slices.Clone(shows)
+	o.limitFollowUpPlacements = true
 }
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
 type Facade struct {
+	redemptionAudience         *RedemptionAudience
+	followUpRecoveryShows      []dal4askstage.ShowRef
+	followUpDeparture          FollowUpDeparture
+	followUpMedia              FollowUpMedia
+	requireAudienceOperator    AudienceOperatorCheck
 	purchasedShows             PurchasedShows
 	hostBroadcastRoom          HostBroadcastRoom
 	broadcastWithdrawal        BroadcastConsentWithdrawal
@@ -234,6 +272,8 @@ type Facade struct {
 	// sweepQuery, when set, replaces the sweep's query (tests only: the
 	// in-memory adapter cannot continue a query ordered by a field).
 	sweepQuery func(ctx context.Context, now time.Time, after dal.Cursor) ([]record.Record, dal.Cursor, error)
+
+	limitFollowUpPlacements bool
 }
 
 // NewFacade constructs the AskStage facade over db.
@@ -242,11 +282,19 @@ func NewFacade(db dal.DB, o Options) *Facade {
 }
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
-	f := &Facade{purchasedShows: o.PurchasedShows, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+	f := &Facade{
+		followUpRecoveryShows: slices.Clone(o.FollowUpRecoveryShows),
+		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
 		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, videoFailed: o.VideoFailed,
 		referrals: o.Referrals}
+	f.limitFollowUpPlacements = o.limitFollowUpPlacements
+	if o.FollowUpCleanupOnly {
+		f.followUpDeparture = f.followUpMedia
+		f.followUpMedia = nil
+	}
+
 	if f.now == nil {
 		f.now = time.Now
 	}

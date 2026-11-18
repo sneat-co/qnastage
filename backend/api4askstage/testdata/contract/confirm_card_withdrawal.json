@@ -1,0 +1,14 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "createdAt": "2026-11-18T12:00:00Z",
+    "operationID": "operation_a",
+    "amountMinor": 1800,
+    "status": "processing"
+  }
+}

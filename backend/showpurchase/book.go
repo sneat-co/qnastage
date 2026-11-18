@@ -26,6 +26,8 @@ type Use struct {
 	Delivered bool
 }
 type Purchase struct {
+	RenewalReference *RenewalReference
+	NextRenewal      *NextRenewal
 	Settlement
 	Receipt    *Quote
 	Pending    *Quote
@@ -37,6 +39,7 @@ type Purchase struct {
 	Revision   uint64
 }
 type Summary struct {
+	RenewalStopped      bool        `json:"renewalStopped,omitempty"`
 	PurchaseID          string      `json:"purchaseID"`
 	Plan                string      `json:"plan"`
 	Tier                string      `json:"tier"`
@@ -113,7 +116,7 @@ func (b *Book) ApplySettlement(s Settlement) error {
 func (p Purchase) Covers(at time.Time) bool { return !at.Before(p.Start) && at.Before(p.End) }
 
 func (p Purchase) Summary(at time.Time) Summary {
-	s := Summary{PurchaseID: p.ID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Renewing: p.Renewing && !at.Before(p.Start) && at.Before(p.End), Closed: p.Closed, PeriodEnd: p.End, PeriodStart: p.Start, Expired: !at.Before(p.End), TotalUnits: p.Offer.Units, PendingReturn: p.Pending, Restricted: p.Restricted, ScheduledGrants: []time.Time{}}
+	s := Summary{RenewalStopped: p.StoppedAt != nil, PurchaseID: p.ID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Renewing: p.Renewing && !at.Before(p.Start) && at.Before(p.End), Closed: p.Closed, PeriodEnd: p.End, PeriodStart: p.Start, Expired: !at.Before(p.End), TotalUnits: p.Offer.Units, PendingReturn: p.Pending, Restricted: p.Restricted, ScheduledGrants: []time.Time{}}
 	for _, u := range p.Uses {
 		if u.Delivered {
 			s.Delivered++
@@ -175,12 +178,15 @@ func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time
 	if showID == "" || at.IsZero() || scheduled.IsZero() || check == nil {
 		return nil, ErrInvalid
 	}
-	var candidates []*Purchase
+	if !(Offer{Tier: "5"}).CoversTier(tier) {
+		return nil, ErrRedemptionAudienceUnverified
+	}
+	var candidates, smaller []*Purchase
 	for i := range b {
 		p := &b[i]
 		for _, u := range p.Uses {
 			if u.ShowID == showID && p.Scope.SpaceID == scope.SpaceID {
-				if p.Scope != scope || p.Offer.Tier != tier || !p.Covers(scheduled) || p.Restricted || p.Closed || p.Pending != nil {
+				if p.Scope != scope || !p.Offer.CoversTier(tier) || !p.Covers(scheduled) || p.Restricted || p.Closed || p.Pending != nil {
 					return nil, ErrConflict
 				}
 				if err := check(p); err != nil {
@@ -189,8 +195,12 @@ func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time
 				return p, nil
 			}
 		}
-		if p.Scope == scope && p.Offer.Tier == tier && p.Summary(at).Available > 0 && p.Covers(scheduled) {
-			candidates = append(candidates, p)
+		if p.Scope == scope && p.Summary(at).Available > 0 && p.Covers(scheduled) {
+			if p.Offer.CoversTier(tier) {
+				candidates = append(candidates, p)
+			} else {
+				smaller = append(smaller, p)
+			}
 		}
 	}
 	slices.SortFunc(candidates, func(a, b *Purchase) int {
@@ -209,6 +219,15 @@ func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time
 		p.Uses = append(p.Uses, Use{ShowID: showID})
 		p.Revision++
 		return p, nil
+	}
+	for _, p := range smaller {
+		if err := check(p); err != nil {
+			if errors.Is(err, ErrFundingRestricted) {
+				continue
+			}
+			return nil, err
+		}
+		return nil, ErrRedemptionAudienceExceedsBand
 	}
 	return nil, ErrConflict
 }

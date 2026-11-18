@@ -47,6 +47,11 @@ func publishScenario(t *testing.T) []recorded {
 	id, _ := e.plan(uidOwner, "rq-publish-golden-01")
 	rec("error_publish_not_dated", e.do(http.MethodPost, PathPublishShow, uidOwner, refBody(id)))
 	rec("edit_show_level", e.must(http.MethodPost, PathEditShow, uidOwner, levelBody(id, "video")))
+	channelEnv := newEnv(t)
+	channelID, _ := channelEnv.plan(uidOwner, "rq-publish-golden-01")
+	channelEnv.must(http.MethodPost, PathEditShow, uidOwner, levelBody(channelID, "video"))
+	channelEdit := strings.TrimSuffix(refBody(channelID), "}") + `,"channel":{"platform":"youtube","handle":"@second"}}`
+	rec("edit_show_channel", channelEnv.must(http.MethodPost, PathEditShow, uidOwner, channelEdit))
 	e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
 	rec("error_video_not_available", e.do(http.MethodPost, PathPublishShow, uidAdmin, refBody(id)))
 	e.must(http.MethodPost, PathEditShow, uidOwner, levelBody(id, "text"))

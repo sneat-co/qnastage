@@ -1,0 +1,264 @@
+package showpurchase
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/sneat-co/askstage/backend/const4askstage"
+)
+
+var ErrAudienceUnverified = errors.New("purchase audience requires verification")
+var ErrAudienceUnavailable = errors.New("purchase audience service unavailable")
+var ErrPurchaseQuoteChanged = errors.New("purchase audience or price changed")
+
+var checkoutRequestPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
+func ValidCheckoutRequestID(id string) bool {
+	return checkoutRequestPattern.MatchString(id) && (!strings.HasPrefix(id, "__") || !strings.HasSuffix(id, "__"))
+}
+
+type ChannelLocator struct {
+	Platform string `json:"platform"`
+	Handle   string `json:"handle"`
+}
+
+func (c ChannelLocator) Valid() bool {
+	return channelText(c.Platform) && channelText(c.Handle)
+}
+func channelText(s string) bool {
+	return s != "" && len(s) <= const4askstage.ChannelFieldMaxBytes && s == strings.TrimSpace(s) && strings.IndexFunc(s, unicode.IsControl) < 0
+}
+
+// VerifiedAudience comes only from the server's current channel resolver.
+// ChannelID identifies the provider channel across changes of handle.
+type VerifiedAudience struct {
+	Platform, ChannelID, Handle string
+	Subscribers                 int64
+	MeasuredAt                  time.Time
+	Source, OperatorID          string
+}
+
+type PurchaseAudienceResolver interface {
+	ResolvePurchaseAudience(context.Context, Scope, ChannelLocator) (VerifiedAudience, error)
+}
+
+// AudienceOrder is the verified input to a new admission. Its sample describes
+// this request and is never inferred from a previously saved financial order.
+type AudienceOrder struct {
+	Order
+	Locator  ChannelLocator
+	Audience VerifiedAudience
+	Revision string
+	// AdmitBefore limits a new financial admission. Existing orders may be recovered afterwards.
+	AdmitBefore time.Time
+}
+
+// The original is the Paymentus order for the exact authenticated payer, Space
+// and request. Only a definitive miss permits new admission. Admission is
+// create-or-load and must never change its frozen SKU or create another order.
+// Packs need no durable record of which same-priced channel supplied a quote.
+// Recurring admission also requires the host's durable renewal reference and
+// precharge consent controls before selling a subscription.
+type AudienceOrderAuthority interface {
+	OriginalAudienceOrder(context.Context, Scope, string) (Order, bool, error)
+	AdmitAudienceOrder(context.Context, Scope, string, AudienceOrder) (Order, error)
+}
+
+type AudienceQuote struct {
+	Platform    string `json:"platform"`
+	Handle      string `json:"handle"`
+	Subscribers int64  `json:"subscribers"`
+	Tier        string `json:"tier"`
+	AmountMinor int    `json:"amountMinor"`
+	Currency    string `json:"currency"`
+	Plan        string `json:"plan"`
+	Revision    string `json:"revision"`
+}
+
+type VerifiedCheckout interface {
+	Quote(context.Context, Scope, ChannelLocator, string, string) (AudienceQuote, error)
+	Confirm(context.Context, Scope, ChannelLocator, string, string, string) (string, error)
+}
+
+type HostedCheckout interface {
+	Checkout(context.Context, Order) (string, error)
+}
+
+// BoundedRenewalCheckout must ensure the first schedule expires after one paid
+// period before Stripe can charge. Recovered checkouts preserve the first
+// signed provider reference and never replace it with a later equivalent quote.
+type BoundedRenewalCheckout interface {
+	// BindRenewalReference atomically retains or reads the first signed original
+	// setup terms on the Paymentus order. A retry cannot replace that channel.
+	BindRenewalReference(context.Context, Order, RenewalReference) (RenewalReference, error)
+	CheckoutReviewedSubscription(context.Context, Order, RenewalReference) (string, error)
+}
+
+type AudienceCheckout struct {
+	resolver       PurchaseAudienceResolver
+	orders         AudienceOrderAuthority
+	payments       HostedCheckout
+	now            func() time.Time
+	maxEvidenceAge time.Duration
+	keys           *QuoteKeys
+	admission      AdmissionPolicy
+}
+
+func NewAudienceCheckout(r PurchaseAudienceResolver, o AudienceOrderAuthority, p HostedCheckout, now func() time.Time, maxEvidenceAge time.Duration, keys *QuoteKeys, admission ...AdmissionPolicy) (*AudienceCheckout, error) {
+	if r == nil || o == nil || p == nil || now == nil || maxEvidenceAge <= 0 || keys == nil || len(keys.secrets[keys.active]) < 32 {
+		return nil, ErrInvalid
+	}
+	return &AudienceCheckout{r, o, p, now, maxEvidenceAge, keys, admissionPolicy(admission)}, nil
+}
+
+func audienceRevision(scope Scope, locator ChannelLocator, evidence VerifiedAudience, offer Offer) string {
+	// A new sample or small change within the agreed band may have the same price.
+	// A different underlying channel, payer, locator, plan or price requires a new confirmation.
+	return commitment([]any{"askstage-purchase-audience", scope, locator, evidence.Platform, evidence.ChannelID, offer})
+}
+func commitment(parts []any) string {
+	payload, _ := json.Marshal(parts)
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
+}
+
+func (a VerifiedAudience) validate(locator ChannelLocator, now time.Time) error {
+	if a.Platform != locator.Platform || !(ChannelIdentity{Platform: a.Platform, ID: a.ChannelID}).Valid() || !channelText(a.Handle) || a.Subscribers < 0 || a.MeasuredAt.IsZero() || a.MeasuredAt.After(now) {
+		return ErrAudienceUnverified
+	}
+	switch a.Source {
+	case "read":
+		if a.Platform != "youtube" || a.OperatorID != "" {
+			return ErrAudienceUnverified
+		}
+	case "confirmed":
+		if !channelText(a.OperatorID) {
+			return ErrAudienceUnverified
+		}
+	default:
+		return ErrAudienceUnverified
+	}
+	return nil
+}
+
+// CheckFresh verifies a new server measurement before an initial checkout or redemption.
+func (a VerifiedAudience) CheckFresh(locator ChannelLocator, at time.Time, maxAge time.Duration) error {
+	if maxAge <= 0 || !at.Before(a.MeasuredAt.Add(maxAge)) {
+		return ErrAudienceUnverified
+	}
+	return a.validate(locator, at)
+}
+
+func (c *AudienceCheckout) verified(ctx context.Context, scope Scope, locator ChannelLocator, plan string) (AudienceOrder, error) {
+	if scope.SpaceID == "" || scope.PayerUserID == "" || !locator.Valid() {
+		return AudienceOrder{}, ErrInvalid
+	}
+	offer, err := SelectOffer(plan, "0")
+	if err != nil {
+		return AudienceOrder{}, err
+	}
+	if offer.Recurring() {
+		if _, ok := c.payments.(BoundedRenewalCheckout); !ok {
+			return AudienceOrder{}, ErrCheckoutPlanUnavailable
+		}
+	}
+	if availability, ok := c.orders.(interface{ CheckCheckoutPlan(string) error }); ok {
+		if err := availability.CheckCheckoutPlan(plan); err != nil {
+			return AudienceOrder{}, err
+		}
+	}
+	a, err := c.resolver.ResolvePurchaseAudience(ctx, scope, locator)
+	if err != nil {
+		return AudienceOrder{}, err
+	}
+	at := c.now()
+	if err := a.CheckFresh(locator, at, c.maxEvidenceAge); err != nil {
+		return AudienceOrder{}, err
+	}
+	_, tier := const4askstage.AudienceBand(a.Subscribers)
+	offer, _ = SelectOffer(plan, tier)
+	return AudienceOrder{Order: Order{Scope: scope, Offer: offer}, Locator: locator, Audience: a, Revision: audienceRevision(scope, locator, a, offer)}, nil
+}
+
+func (c *AudienceCheckout) Quote(ctx context.Context, scope Scope, locator ChannelLocator, plan, request string) (AudienceQuote, error) {
+	if err := c.admission.Check(); err != nil {
+		return AudienceQuote{}, err
+	}
+	if !ValidCheckoutRequestID(request) {
+		return AudienceQuote{}, ErrInvalid
+	}
+	o, err := c.verified(ctx, scope, locator, plan)
+	if err != nil {
+		return AudienceQuote{}, err
+	}
+	claims := quoteClaims{Binding: requestBinding(scope, locator, plan, request), Terms: o.Revision, Offer: o.Offer, Expires: o.Audience.MeasuredAt.Add(c.maxEvidenceAge).UnixNano()}
+	if o.Offer.Recurring() {
+		claims.Reference = &RenewalReference{Platform: o.Audience.Platform, ChannelID: o.Audience.ChannelID}
+	}
+	token := c.keys.sign(claims)
+	return AudienceQuote{Platform: o.Audience.Platform, Handle: o.Audience.Handle, Subscribers: o.Audience.Subscribers, Tier: o.Offer.Tier, AmountMinor: o.Offer.PaidCents, Currency: "EUR", Plan: plan, Revision: token}, nil
+}
+
+func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator ChannelLocator, plan, revision, key string) (string, error) {
+	if err := c.admission.Check(); err != nil {
+		return "", err
+	}
+	if scope.SpaceID == "" || scope.PayerUserID == "" || !locator.Valid() || !ValidCheckoutRequestID(key) {
+		return "", ErrInvalid
+	}
+	claims, err := c.keys.verify(revision)
+	if err != nil {
+		return "", err
+	}
+	if claims.Binding != requestBinding(scope, locator, plan, key) || claims.Offer.Plan != plan {
+		return "", ErrPurchaseQuoteChanged
+	}
+	bounded, ok := c.payments.(BoundedRenewalCheckout)
+	if claims.Offer.Recurring() && (!ok || claims.Reference == nil || !claims.Reference.Valid()) {
+		return "", ErrCheckoutPlanUnavailable
+	}
+	order, found, err := c.orders.OriginalAudienceOrder(ctx, scope, key)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		if c.now().UnixNano() >= claims.Expires {
+			return "", ErrPurchaseQuoteChanged
+		}
+		want, err := c.verified(ctx, scope, locator, plan)
+		if err != nil {
+			return "", err
+		}
+		if want.Revision != claims.Terms || want.Offer != claims.Offer || c.now().UnixNano() >= claims.Expires {
+			return "", ErrPurchaseQuoteChanged
+		}
+		want.AdmitBefore = time.Unix(0, claims.Expires).UTC()
+		admitCtx, cancel := context.WithTimeout(ctx, want.AdmitBefore.Sub(c.now()))
+		defer cancel()
+		order, err = c.orders.AdmitAudienceOrder(admitCtx, scope, key, want)
+		if err != nil {
+			return "", err
+		}
+	}
+	if order.ID == "" || order.Scope != scope || order.Offer != claims.Offer {
+		return "", ErrPurchaseQuoteChanged
+	}
+	if order.Offer.Recurring() {
+		original, err := bounded.BindRenewalReference(ctx, order, *claims.Reference)
+		if err != nil {
+			return "", err
+		}
+		if original != *claims.Reference {
+			return "", ErrConflict
+		}
+		return bounded.CheckoutReviewedSubscription(ctx, order, original)
+	}
+	return c.payments.Checkout(ctx, order)
+}

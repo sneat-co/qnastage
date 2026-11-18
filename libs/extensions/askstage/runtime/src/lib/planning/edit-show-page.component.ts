@@ -19,6 +19,7 @@ import { IonButtons } from '@ionic/angular/ion-buttons';
 import { IonCard } from '@ionic/angular/ion-card';
 import { IonContent } from '@ionic/angular/ion-content';
 import { IonHeader } from '@ionic/angular/ion-header';
+import { ShowChannelFieldsComponent } from './show-channel-fields.component';
 import { IonInput } from '@ionic/angular/ion-input';
 import { IonItem } from '@ionic/angular/ion-item';
 import { IonItemDivider } from '@ionic/angular/ion-item-divider';
@@ -62,6 +63,7 @@ type PageState =
     IonContent,
     IonHeader,
     IonInput,
+    ShowChannelFieldsComponent,
     IonItem,
     IonItemDivider,
     IonLabel,
@@ -166,6 +168,13 @@ type PageState =
                     (ionInput)="$agenda.set($any($event).detail.value ?? '')"
                   />
                 </ion-item>
+                @if (st.show.level.kind === 'video') {
+                  <askstage-show-channel-fields
+                    [(platform)]="$platform"
+                    [(handle)]="$handle"
+                    [disabled]="$sending()"
+                  />
+                }
               </ion-list>
             </ion-card>
             @if ($shownProblems().length || $error()) {
@@ -242,6 +251,8 @@ export class EditShowPageComponent {
 
   protected readonly $state = signal<PageState>({ kind: 'loading' });
   protected readonly $title = signal('');
+  protected readonly $platform = signal('youtube');
+  protected readonly $handle = signal('');
   protected readonly $agenda = signal('');
   protected readonly $sending = signal(false);
   protected readonly $error = signal<string | undefined>(undefined);
@@ -277,6 +288,8 @@ export class EditShowPageComponent {
         this.$state.set({ kind: 'missing' });
         return;
       }
+      this.$platform.set(show.channel?.platform ?? 'youtube');
+      this.$handle.set(show.channel?.handle ?? '');
       this.$title.set(show.title);
       this.$agenda.set(show.description ?? '');
       this.$state.set({ kind: 'ready', show });
@@ -303,7 +316,18 @@ export class EditShowPageComponent {
     const description = this.$agenda().trim();
     if (planProblems({ title, description }).length) return;
     // A field left out is kept (EditShowBody): send only what changed.
+    const platform = this.$platform().trim().toLowerCase();
+    const handle = this.$handle().trim();
+    const changeChannel =
+      show.level.kind === 'video' &&
+      !!(show.channel || handle) &&
+      (handle !== show.channel?.handle || platform !== show.channel?.platform);
+    if (changeChannel && (!platform || !handle)) {
+      this.$error.set('Enter the platform and channel handle or ID.');
+      return;
+    }
     const body: EditShowBody = {
+      ...(changeChannel ? { channel: { platform, handle } } : {}),
       spaceID: show.spaceID,
       showID: show.id,
       ...(title !== show.title ? { title } : {}),
@@ -312,7 +336,7 @@ export class EditShowPageComponent {
     this.$sending.set(true);
     try {
       const saved =
-        'title' in body || 'description' in body
+        'title' in body || 'description' in body || 'channel' in body
           ? await this.api.editShow(body)
           : show;
       this.lookup.hold(saved);

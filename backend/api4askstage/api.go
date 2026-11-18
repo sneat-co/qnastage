@@ -172,5 +172,15 @@ func (a *API) SweepShows(ctx context.Context, now time.Time) (facade4askstage.Sw
 	if err != nil {
 		return facade4askstage.SweepSummary{}, err
 	}
-	return f.SweepShows(ctx, now)
+	sum, err := f.SweepShows(ctx, now)
+	for _, worker := range []func(context.Context) error{a.options.RecoverImmediateCardReturns, a.options.ProcessDueRenewals} {
+		if worker == nil {
+			continue
+		}
+		if ctx.Err() != nil {
+			return sum, errors.Join(err, ctx.Err())
+		}
+		err = errors.Join(err, worker(ctx))
+	}
+	return sum, err
 }

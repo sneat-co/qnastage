@@ -12,6 +12,7 @@ import (
 )
 
 const (
+	PathQuotePurchaseCheckout    = "quote_purchase_checkout"
 	PathPurchaseCheckout         = "purchase_checkout"
 	PathShowBillingSubscriptions = "show_billing_subscriptions"
 	PathShowPurchases            = "show_purchases"
@@ -21,10 +22,11 @@ const (
 )
 
 type purchaseCheckoutBody struct {
-	SpaceID   coretypes.SpaceID `json:"spaceID"`
-	RequestID string            `json:"requestID"`
-	Tier      string            `json:"tier"`
-	Plan      string            `json:"plan"`
+	SpaceID   coretypes.SpaceID           `json:"spaceID"`
+	RequestID string                      `json:"requestID"`
+	Channel   showpurchase.ChannelLocator `json:"channel"`
+	Revision  string                      `json:"revision"`
+	Plan      string                      `json:"plan"`
 }
 type purchaseRef struct {
 	SpaceID    coretypes.SpaceID `json:"spaceID"`
@@ -50,8 +52,16 @@ func purchaseError(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, showpurchase.ErrAdmissionStopped):
+		return showpurchase.ErrAdmissionStopped
 	case errors.Is(err, showpurchase.ErrCheckoutExpiredUnpaid):
 		return showpurchase.ErrCheckoutExpiredUnpaid
+	case errors.Is(err, showpurchase.ErrAudienceUnavailable):
+		return showpurchase.ErrAudienceUnavailable
+	case errors.Is(err, showpurchase.ErrAudienceUnverified):
+		return showpurchase.ErrAudienceUnverified
+	case errors.Is(err, showpurchase.ErrPurchaseQuoteChanged):
+		return showpurchase.ErrPurchaseQuoteChanged
 	case errors.Is(err, showpurchase.ErrInvalid):
 		return showpurchase.ErrInvalid
 	case errors.Is(err, showpurchase.ErrConflict):
@@ -59,6 +69,36 @@ func purchaseError(err error) error {
 	default:
 		return errPurchasesUnavailable
 	}
+}
+
+type purchaseAudienceBody struct {
+	RequestID string                      `json:"requestID"`
+	SpaceID   coretypes.SpaceID           `json:"spaceID"`
+	Channel   showpurchase.ChannelLocator `json:"channel"`
+	Plan      string                      `json:"plan"`
+}
+
+func (a *API) quotePurchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b purchaseAudienceBody) (int, any, error) {
+		scope, err := f.PurchaseScope(r.Context(), c, b.SpaceID)
+		if err != nil {
+			return 0, nil, err
+		}
+		if err := f.CheckPurchaseCheckout(b.SpaceID); err != nil {
+			return 0, nil, err
+		}
+		if err := a.options.PurchaseAdmission.Check(); err != nil {
+			return 0, nil, err
+		}
+		if !b.Channel.Valid() || !showpurchase.ValidCheckoutRequestID(b.RequestID) {
+			return 0, nil, facade4askstage.ErrBadRequest
+		}
+		if a.options.PurchaseAudienceCheckout == nil || !a.options.RedemptionAudience.Ready() {
+			return 0, nil, errPurchasesUnavailable
+		}
+		q, err := a.options.PurchaseAudienceCheckout.Quote(r.Context(), scope, b.Channel, b.Plan, b.RequestID)
+		return http.StatusOK, q, purchaseError(err)
+	})
 }
 
 func (a *API) purchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
@@ -70,11 +110,16 @@ func (a *API) purchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade
 		if err := f.CheckPurchaseCheckout(b.SpaceID); err != nil {
 			return 0, nil, err
 		}
-		offer, err := showpurchase.SelectOffer(b.Plan, b.Tier)
-		if err != nil || !purchaseIDPattern.MatchString(b.RequestID) {
+		if err := a.options.PurchaseAdmission.Check(); err != nil {
+			return 0, nil, err
+		}
+		if !b.Channel.Valid() || b.Revision == "" || !showpurchase.ValidCheckoutRequestID(b.RequestID) {
 			return 0, nil, facade4askstage.ErrBadRequest
 		}
-		raw, err := a.options.ShowPurchases.OpenCheckout(r.Context(), scope, b.RequestID, offer)
+		if a.options.PurchaseAudienceCheckout == nil || !a.options.RedemptionAudience.Ready() {
+			return 0, nil, errPurchasesUnavailable
+		}
+		raw, err := a.options.PurchaseAudienceCheckout.Confirm(r.Context(), scope, b.Channel, b.Plan, b.Revision, b.RequestID)
 		if err != nil {
 			return 0, nil, purchaseError(err)
 		}
@@ -100,8 +145,9 @@ func (a *API) showPurchases(w http.ResponseWriter, r *http.Request, f *facade4as
 			purchases = []showpurchase.Summary{}
 		}
 		return struct {
-			Purchases []showpurchase.Summary `json:"purchases"`
-		}{purchases}, purchaseError(err)
+			Purchases            []showpurchase.Summary `json:"purchases"`
+			ImmediateCardReturns bool                   `json:"immediateCardReturns,omitempty"`
+		}{purchases, a.options.ImmediateCardReturns != nil && a.options.TestCustomerCards != nil}, purchaseError(err)
 	})
 }
 func (a *API) quoteShowReturn(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
@@ -159,6 +205,15 @@ func (a *API) showBillingSubscriptions(w http.ResponseWriter, r *http.Request, _
 		items, err := a.options.ShowPurchases.BillingSubscriptions(r.Context(), scope)
 		if err != nil {
 			return nil, purchaseError(err)
+		}
+		renewals := a.options.PurchaseRenewals
+		scoped, limited := renewals.(interface{ CanReview(string) bool })
+		if renewals == nil || limited && !scoped.CanReview(scope.SpaceID) {
+			for i := range items {
+				if items[i].Renewing && items[i].RenewalDecision != "" {
+					items[i].RenewalDecision = "review_unavailable"
+				}
+			}
 		}
 		if items == nil {
 			items = []showpurchase.BillingSubscription{}

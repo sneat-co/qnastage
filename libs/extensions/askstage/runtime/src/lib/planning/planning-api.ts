@@ -50,6 +50,8 @@ export interface PlannedShow {
   readonly description: string;
   /** Changes freely while planning; fixed at Publish (Sheet 1c, P1). */
   readonly level: { readonly kind: ShowLevelKind };
+  /** Optional locator from the authorized planning list. */
+  readonly channel?: { readonly platform: string; readonly handle: string };
   readonly createdBy: string;
   /** RFC 3339. */
   readonly createdAt: string;
@@ -74,6 +76,7 @@ export const DEFAULT_CALLER_SECONDS = 120;
 
 /** POST askstage/create_show (CreateShowBody). */
 export interface CreateShowBody {
+  readonly channel?: PlannedShow['channel'];
   readonly spaceID: string;
   /** 16–64 characters; the show ID is derived from it, so a repeat finds the first show. */
   readonly requestID: string;
@@ -90,6 +93,7 @@ export interface CreateShowBody {
 
 /** POST askstage/edit_show (EditShowBody): a field left out is kept. */
 export interface EditShowBody {
+  readonly channel?: PlannedShow['channel'];
   readonly spaceID: string;
   readonly showID: string;
   readonly title?: string;

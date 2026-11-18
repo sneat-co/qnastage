@@ -2,6 +2,7 @@ package purchase4askstage
 
 import (
 	"context"
+	"errors"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
@@ -27,8 +28,17 @@ func (b *bookings) CheckShowFunding(ctx context.Context, tx dal.ReadTransaction,
 	return b.funding.CheckFunding(ctx, tx, p.Scope, p.OrderID, p.ID, p.PaymentID)
 }
 func (store *Store) ShowReservations(e ShowEvidence) (f.PurchasedShows, error) {
-	if e == nil {
+	switch evidence := e.(type) {
+	case nil:
 		return nil, s.ErrInvalid
+	case RecordedShowEvidence:
+		if evidence.VerifyFinalMeasurement == nil {
+			return nil, s.ErrInvalid
+		}
+	case *RecordedShowEvidence:
+		if evidence == nil || evidence.VerifyFinalMeasurement == nil {
+			return nil, s.ErrInvalid
+		}
 	}
 	return f.NewShowReservations(store.db, &bookings{store, e})
 }
@@ -41,6 +51,9 @@ func (b *bookings) ReadForPublish(ctx context.Context, tx dal.ReadwriteTransacti
 		return f.Booking{}, s.ErrConflict
 	}
 	tier, err := b.AudienceTier(ctx, tx, show, stored)
+	if errors.Is(err, ErrShowEvidencePending) {
+		return f.Booking{}, errors.Join(err, s.ErrRedemptionAudienceUnverified)
+	}
 	if err != nil {
 		return f.Booking{}, err
 	}

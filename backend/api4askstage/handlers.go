@@ -55,13 +55,30 @@ func (a *API) routes() *http.ServeMux {
 	if a.options.SingleShowAudience != nil {
 		post(PathSingleShowOffer, a.singleShowOffer)
 	}
+	if a.options.RequireAudienceOperator != nil {
+		post(PathConfirmShowAudience, a.confirmShowAudience)
+	}
+	get("card_withdrawals", a.customerCards("card_withdrawals"))
+	if a.options.TestCustomerCards != nil {
+		get("card_withdrawal_status", a.customerCards("card_withdrawal_status"))
+		for _, action := range []string{"quote_card_withdrawal", "confirm_card_withdrawal", "cancel_card_withdrawal"} {
+			post(action, a.customerCards(action))
+		}
+	}
+	if a.options.ImmediateCardReturns != nil && a.options.TestCustomerCards != nil {
+		post(PathQuotePurchaseCardReturn, a.quotePurchaseCardReturn)
+		post(PathConfirmPurchaseCardReturn, a.confirmPurchaseCardReturn)
+	}
 	if a.options.ShowPurchases != nil {
+		post(PathQuotePurchaseCheckout, a.quotePurchaseCheckout)
 		post(PathPurchaseCheckout, a.purchaseCheckout)
 		get(PathShowPurchases, a.showPurchases)
 		get(PathShowBillingSubscriptions, a.showBillingSubscriptions)
 		post(PathQuoteShowReturn, a.quoteShowReturn)
 		post(PathReturnShowPurchase, a.returnShowPurchase)
 		post(PathStopShowRenewal, a.stopShowRenewal)
+		post(PathReviewShowRenewal, a.reviewShowRenewal)
+		post(PathAcceptShowRenewal, a.acceptShowRenewal)
 	}
 	public(PathLive, a.live)
 	public(PathList, a.list)
@@ -96,6 +113,11 @@ func (a *API) routes() *http.ServeMux {
 	post(PathRoomEnter, a.roomEnter)
 	get(PathHostBroadcastStatus, a.hostBroadcastStatus)
 	post(PathHostBroadcastEnter, a.hostBroadcastEnter)
+	get(PathFollowUpStatus, a.followUpStatus)
+	post(PathFollowUpTransfer, a.followUpTransfer)
+	post(PathFollowUpEnter, a.followUpEnter)
+	post(PathFollowUpLeave, a.followUpLeave)
+	post(PathFollowUpThanks, a.followUpThanks)
 	get(PathPlanningShows, a.planningShows)
 	get(PathShowByCode, a.showByCode)
 	post(PathCreateShow, a.createShow)
@@ -452,12 +474,16 @@ func (a *API) roomEnter(w http.ResponseWriter, r *http.Request, f *facade4asksta
 		if err != nil {
 			return RoomEnterAnswer{}, err
 		}
-		out := RoomEnterAnswer{Outcome: p.Outcome, Reason: p.Reason, Token: p.Token.Reveal(), RoomURL: p.RoomURL,
-			RetryAfter: int64((p.RetryAfter + time.Second - 1) / time.Second)}
-		if !p.ExpiresAt.IsZero() {
-			exp := p.ExpiresAt.UTC()
-			out.ExpiresAt = &exp
-		}
-		return out, nil
+		return roomPassAnswer(*p), nil
 	})
+}
+
+func roomPassAnswer(p facade4askstage.RoomPass) RoomEnterAnswer {
+	out := RoomEnterAnswer{Outcome: p.Outcome, Reason: p.Reason, Token: p.Token.Reveal(), RoomURL: p.RoomURL,
+		RetryAfter: int64((p.RetryAfter + time.Second - 1) / time.Second)}
+	if !p.ExpiresAt.IsZero() {
+		exp := p.ExpiresAt.UTC()
+		out.ExpiresAt = &exp
+	}
+	return out
 }

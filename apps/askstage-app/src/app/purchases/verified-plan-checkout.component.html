@@ -1,0 +1,173 @@
+<section aria-labelledby="plan-name">
+  <h2 id="plan-name">{{ names[scope().plan] }}</h2>
+  @if (!showDrafts()) {
+    <button type="button" (click)="showDrafts.set(true)" [disabled]="busy()">
+      Use a channel from a draft
+    </button>
+  } @else if (drafts.error()) {
+    <p role="alert">
+      Draft channels could not be loaded. You can enter your channel below.
+    </p>
+    <button type="button" (click)="drafts.reload()">
+      Retry draft channels
+    </button>
+  } @else if (drafts.hasValue()) {
+    @if (drafts.value().length) {
+      <label
+        >Draft channel<select
+          #draft
+          (change)="chooseDraft(draft.value)"
+          [disabled]="busy()"
+        >
+          <option value="">Choose a draft</option>
+          @for (s of drafts.value(); track s.id) {
+            <option [value]="s.id">
+              {{ s.title }} · {{ s.channel?.handle }}
+            </option>
+          }
+        </select></label
+      >
+    } @else {
+      <p>No draft channels found. Enter your channel below.</p>
+    }
+  } @else {
+    <p role="status">Loading draft channels…</p>
+  }
+  <form (submit)="$event.preventDefault(); check()">
+    <label
+      >Channel platform
+      <select
+        #service
+        [value]="platform()"
+        [disabled]="busy()"
+        (change)="edit('platform', service.value)"
+      >
+        <option value="youtube">YouTube</option>
+        <option value="other">Another platform</option>
+      </select>
+    </label>
+    @if (platform() === 'other') {
+      <label
+        >Platform name<input
+          #platformName
+          required
+          [value]="otherPlatform()"
+          [disabled]="busy()"
+          (input)="edit('otherPlatform', platformName.value)"
+      /></label>
+    }
+    <label
+      >{{
+        platform() === 'youtube'
+          ? 'YouTube @handle or channel ID'
+          : 'Channel handle or ID'
+      }}
+      <input
+        #channel
+        required
+        autocapitalize="none"
+        spellcheck="false"
+        [value]="handle()"
+        [disabled]="busy()"
+        (input)="edit('handle', channel.value)"
+      />
+    </label>
+    @if (!verified()) {
+      <button [disabled]="busy() || !locator().platform || !locator().handle">
+        Verify audience and price
+      </button>
+    }
+  </form>
+  @if (busy()) {
+    <p role="status">Please wait…</p>
+  }
+  @if (message()) {
+    <p role="alert">{{ message() }}</p>
+  }
+  @if (manual()) {
+    <p>
+      We couldn't verify this channel's audience automatically. Send your public
+      channel link to AskStage support for a manual check, then verify the price
+      here.
+    </p>
+    <p>
+      <a
+        href="mailto:support@askstage.tv?subject=Channel%20audience%20verification"
+        >Request manual audience verification</a
+      >
+    </p>
+  }
+  @if (verified(); as q) {
+    <h3>Verified purchase price</h3>
+    <dl>
+      <dt>Channel</dt>
+      <dd>{{ q.platform }} · {{ q.handle }}</dd>
+      <dt>Verified audience</dt>
+      <dd>{{ q.subscribers | number }} subscribers or followers</dd>
+      <dt>Pricing band</dt>
+      <dd>{{ audience(q.tier) }}</dd>
+      <dt>Price per show</dt>
+      <dd>
+        {{ q.amountMinor / (100 * units[q.plan]) | currency: q.currency }}
+      </dd>
+      <dt>Amount to pay</dt>
+      <dd>
+        {{ q.amountMinor / 100 | currency: q.currency }}
+        @switch (q.plan) {
+          @case ('weekly') {
+            for this four-week period
+          }
+          @case ('monthly') {
+            for this yearly period
+          }
+          @default {
+            for this pack
+          }
+        }
+      </dd>
+    </dl>
+    @switch (q.plan) {
+      @case ('weekly') {
+        <p>
+          One show becomes available each week for four weeks. The subscription
+          renews every four weeks.
+        </p>
+      }
+      @case ('monthly') {
+        <p>
+          One show becomes available each month for twelve months. The
+          subscription renews yearly.
+        </p>
+      }
+      @default {
+        <p>
+          All {{ units[q.plan] }} shows become available after payment and
+          expire twelve months later.
+        </p>
+      }
+    }
+    <p>
+      Use these shows on any of your channels in this team. When you publish, we
+      check that channel’s current audience against the paid band. A smaller
+      channel also qualifies. If the audience is too large or cannot be
+      verified, you keep the credit.
+    </p>
+    <p>
+      If you return unused shows, the original single-show price is deducted for
+      each delivered show.
+    </p>
+    @if (q.plan === 'weekly' || q.plan === 'monthly') {
+      <p>
+        Before renewal we recheck the audience and ask you to accept any new
+        price. Unused shows expire at the end of the paid period. An early
+        return ends the period and its remaining grants.
+      </p>
+    }
+    <button class="confirm" type="button" [disabled]="busy()" (click)="buy()">
+      Continue to payment
+    </button>
+  }
+  <p>
+    <a href="/payment-and-refund-policy/">Payment and refund policy and FAQ</a>
+  </p>
+</section>

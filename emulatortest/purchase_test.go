@@ -82,13 +82,6 @@ func (e *emulatorFunding) StopRenewal(_ context.Context, id string) error {
 	e.stopped = true
 	return nil
 }
-func (*emulatorFunding) AudienceTier(context.Context, dal.ReadTransaction, dal4askstage.ShowRef, *dbo4askstage.ShowDbo) (string, error) {
-	return "0", nil
-}
-func (*emulatorFunding) Delivered(context.Context, dal.ReadwriteTransaction, dal4askstage.ShowRef) (bool, error) {
-	return true, nil
-}
-
 func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 	for _, tc := range []struct {
 		plan   string
@@ -118,31 +111,55 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 				if err := tx.Insert(ctx, user.Record); err != nil {
 					return err
 				}
-				return tx.Insert(ctx, record.NewRecordWithData(showKey, &dbo4askstage.ShowDbo{State: dbo4askstage.ShowStatePlanning}))
+				return tx.Insert(ctx, record.NewRecordWithData(showKey, &dbo4askstage.ShowDbo{
+					State: dbo4askstage.ShowStatePlanning, Channel: &dbo4askstage.ShowChannel{Platform: "youtube", Handle: "@pilot"},
+					Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Source: "read", ReadAt: at, Band: "Up to 999"},
+				}))
 			}))
 			credit := func(ctx context.Context, tx dal.ReadwriteTransaction, q p.PurchaseReturnQuote, key string) error {
 				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
 				return err
 			}
-			services, err := store.NewServices(db, ports, ports, ports, ports, credit, func() time.Time { return at })
+			endedAt := at.Add(12 * time.Minute)
+			finalized := false
+			evidence := store.RecordedShowEvidence{Now: func() time.Time { return endedAt }, VerifyFinalMeasurement: func(_ context.Context, _ dal.ReadTransaction, show dal4askstage.ShowRef, snapshot *dbo4askstage.ShowDbo) error {
+				if !finalized || show != ref || !snapshot.EndedAt.Equal(endedAt) {
+					return store.ErrShowEvidencePending
+				}
+				return nil
+			}}
+			services, err := store.NewServices(db, ports, ports, ports, evidence, credit, func() time.Time { return at })
 			require.NoError(t, err)
 			_, err = services.Commerce.OpenCheckout(ctx, scope, ports.order.ID, offer)
 			require.NoError(t, err)
 			for range 2 {
 				require.NoError(t, services.Commerce.Settle(ctx, ports.invoice))
 			}
+			reserve := func() error {
+				return db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+					var show dbo4askstage.ShowDbo
+					if err := tx.Get(ctx, record.NewRecordWithData(showKey, &show)); err != nil {
+						return err
+					}
+					return services.Bookings.Reserve(ctx, tx, ref, f.Caller{UserID: scope.PayerUserID}, &show, at, at)
+				})
+			}
+			require.ErrorIs(t, reserve(), store.ErrShowEvidencePending)
+			require.Nil(t, read[dbo4askstage.ShowDbo](t, db, showKey).Level.Subscribers)
 			require.NoError(t, db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-				var show dbo4askstage.ShowDbo
-				if err := tx.Get(ctx, record.NewRecordWithData(showKey, &show)); err != nil {
-					return err
-				}
-				return services.Bookings.Reserve(ctx, tx, ref, f.Caller{UserID: scope.PayerUserID}, &show, at, at)
+				return tx.Update(ctx, showKey, []update.Update{update.ByFieldPath([]string{"level", "subscribers"}, int64(0))})
 			}))
+			require.Equal(t, new(int64(0)), read[dbo4askstage.ShowDbo](t, db, showKey).Level.Subscribers)
+			require.NoError(t, reserve())
 			_, err = services.Commerce.QuoteReturn(ctx, scope, ports.invoice.ID)
 			require.ErrorIs(t, err, s.ErrConflict)
 			require.NoError(t, db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-				return tx.Update(ctx, showKey, []update.Update{update.ByFieldName("state", dbo4askstage.ShowStateEnded)})
+				return tx.Update(ctx, showKey, []update.Update{update.ByFieldName("state", dbo4askstage.ShowStateEnded),
+					update.ByFieldName("liveAt", at), update.ByFieldName("endedAt", endedAt),
+					update.ByFieldName("stream", dbo4askstage.ShowStream{Measurement: "complete", Intervals: []dbo4askstage.StreamInterval{{Start: at, Stop: &endedAt}}})})
 			}))
+			require.ErrorIs(t, services.Bookings.ResolveEnded(ctx, ref), store.ErrShowEvidencePending)
+			finalized = true
 			for range 2 {
 				require.NoError(t, services.Bookings.ResolveEnded(ctx, ref))
 			}

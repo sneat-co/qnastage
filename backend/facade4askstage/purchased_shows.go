@@ -127,7 +127,8 @@ func (r *showReservations) Reserve(ctx context.Context, tx dal.ReadwriteTransact
 	if err != nil {
 		return err
 	}
-	b.PurchaseID = p.ID
+	// The stored booking refers to the chosen purchase, whose capacity can exceed the show tier.
+	b.PurchaseID, b.Tier = p.ID, p.Offer.Tier
 	return r.store.SaveBooking(ctx, tx, show, b)
 }
 func (r *showReservations) binding(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef) (Booking, *showpurchase.Purchase, error) {

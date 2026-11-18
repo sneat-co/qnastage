@@ -1,5 +1,5 @@
 // AskStage server-only paths. Every AskStage record -- the per-space module
-// document, settled purchases, shows and their questions/people/voteCounts/board, and the global
+// document, settled purchases, shows and their questions/people/followUps/voteCounts/board, and the global
 // ext/askstage coordination records -- is read and written only through the
 // AskStage backend API (Admin SDK). An unpublished show must stay invisible to
 // ordinary Space members, so no client may get, list, query, create, update or
@@ -31,6 +31,7 @@ const scoped = [
  show,
  `${show}/questions/q1`,
  `${show}/people/p1`,
+ `${show}/followUps/0123456789abcdef0123456789abcdef`,
  `${show}/voteCounts/v1`,
  `${show}/board/current`,
 ];
@@ -45,7 +46,7 @@ const global = [
 // askstage namespace is backend-only, even for the owning user.
 const userPaths = [`users/${member}/ext/askstage`, `users/${member}/ext/askstage/shows/show1`];
 const docPaths = [...scoped, ...global, ...userPaths];
-const groupNames = ['purchases', 'shows', 'questions', 'people', 'voteCounts', 'board', 'showStamps', 'slugNamespaces', 'slugs'];
+const groupNames = ['purchases', 'shows', 'questions', 'people', 'followUps', 'voteCounts', 'board', 'showStamps', 'slugNamespaces', 'slugs'];
 // Membership-shaped fields on every record: none of them may grant a read.
 const fields = { userIDs: [owner, member, listed], spaceIDs: [space], status: 'draft', secret: 'disposable' };
 
@@ -91,6 +92,7 @@ describe('askstage paths are server-only', () => {
    }
    await assertFails(getDoc(doc(db, `${ext}/shows/missing-show`)));
    await assertFails(getDoc(doc(db, `${show}/questions/missing`)));
+   await assertFails(getDoc(doc(db, `${show}/followUps/missing`)));
    await assertFails(getDoc(doc(db, `spaces/${space}_EMPTY/ext/askstage`)));
    await assertFails(getDoc(doc(db, 'ext/askstage/showStamps/missing')));
   });
@@ -118,6 +120,7 @@ describe('askstage paths are server-only', () => {
     await assertFails(updateDoc(doc(db, path), { forged: true }));
     await assertFails(deleteDoc(doc(db, path)));
    }
+   await assertFails(setDoc(doc(db, `${show}/followUps/fedcba9876543210fedcba9876543210`), { ...fields, open: true, members: { [member]: { staff: true } } }));
    await assertFails(setDoc(doc(db, `${ext}/purchases/brand-new`), { ...fields, payerUserID: owner }));
    await assertFails(setDoc(doc(db, `${ext}/shows/brand-new`), { userIDs: [member], spaceIDs: [space] }));
    await assertFails(setDoc(doc(db, 'ext/askstage/showStamps/brand-new'), { userIDs: [member] }));
