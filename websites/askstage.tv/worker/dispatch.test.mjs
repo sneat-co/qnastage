@@ -1,50 +1,262 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker from './dispatch.mjs';
+import dispatcher from './dispatch.mjs';
 
 const origin = 'https://askstage.tv';
+const mediaPolicy = 'geolocation=(), microphone=(self), camera=(self), interest-cohort=()';
+const marketingPolicy = 'geolocation=(), microphone=(), camera=(), interest-cohort=()';
+const html = '<!doctype html><askstage-root></askstage-root>';
 
-test('forwards only exact checkout documents with their full query on GET and HEAD', async () => {
-  const query = '?tier=5&plan=monthly&plan=single&source=a%2Bb';
-  for (const path of ['/checkout', '/app/checkout']) {
-    for (const method of ['GET', 'HEAD']) {
+function bindings(app, marketing = () => new Response(null, { status: 404 })) {
+  return {
+    ASKSTAGE_APP: { fetch: app },
+    MARKETING_ASSETS: { fetch: marketing },
+  };
+}
+
+const expectedDocuments = [
+  '/k7f2xm',
+  '/K7F2XM/edit',
+  '/host',
+  '/host/K7F2XM',
+  '/shows',
+  '/shows/new',
+  '/my',
+  '/signed-out',
+  '/login',
+  '/sign-in-from-email-link',
+  '/sso',
+  '/sso/callback',
+  '/sso/setup',
+  '/spaces/a-space/settings/sso',
+  '/space/team/a-space/settings/sso',
+];
+
+test('permits the registered documents at root and under /app with their original query', async () => {
+  for (const root of expectedDocuments) {
+    for (const path of [root, '/app' + root, '/app' + root + '/']) {
+      const query = '?lang=pt-BR&return=%2Fk7f2xm%2Fedit&x=a+b';
       const request = new Request(origin + path + query, {
-        method,
-        headers: { Cookie: 'test=ignored', Authorization: 'Bearer fixture' },
+        headers: { Cookie: 'sid=fixture', Authorization: 'Bearer fixture', Accept: 'text/html,application/xhtml+xml', 'If-None-Match': '"site"' },
       });
-      const response = await worker.fetch(request, {
-        ASKSTAGE_APP: {
-          fetch(appRequest) {
-            assert.equal(appRequest.url, origin + '/app/checkout' + query);
-            assert.equal(appRequest.method, method);
-            assert.equal(appRequest.headers.has('Accept'), false);
-            assert.equal(appRequest.headers.has('Cookie'), false);
-            assert.equal(appRequest.headers.has('Authorization'), false);
-            return new Response(method === 'GET' ? '<main>Plan review</main>' : null, {
-              headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"checkout"' },
-            });
-          },
-        },
-      });
-      assert.equal(response.status, 200);
-      assert.equal(response.headers.get('Content-Type'), 'text/html; charset=utf-8');
-      assert.equal(response.headers.get('ETag'), '"checkout"');
+      let forwarded = 0;
+      const env = bindings((upstream) => {
+        forwarded += 1;
+        assert.equal(upstream.headers.has('Cookie'), false);
+        assert.equal(upstream.headers.has('Authorization'), false);
+        assert.equal(upstream.url, origin + '/app' + root + query);
+        assert.equal(upstream.headers.get('Accept'), request.headers.get('Accept'));
+        assert.equal(upstream.headers.get('If-None-Match'), '"site"');
+        return new Response(html, {
+          headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"app"' },
+        });
+      }, () => assert.fail(`marketing received ${path}`));
+      const response = await dispatcher.fetch(request, env);
+      assert.equal(forwarded, 1);
+      assert.equal(await response.text(), html);
+      assert.equal(response.headers.get('Permissions-Policy'), mediaPolicy);
+      assert.equal(response.headers.get('ETag'), '"app"');
+      assert.equal(response.headers.get('X-Frame-Options'), 'SAMEORIGIN');
       assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
       assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
-      assert.equal(response.headers.get('X-Frame-Options'), 'SAMEORIGIN');
-      assert.equal(
-        response.headers.get('Permissions-Policy'),
-        'geolocation=(), microphone=(), camera=(), interest-cohort=()',
-      );
       assert.equal(response.headers.get('Strict-Transport-Security'), 'max-age=31536000');
-      assert.equal(response.headers.get('X-Robots-Tag'), null);
-      assert.equal(await response.text(), method === 'GET' ? '<main>Plan review</main>' : '');
+      assert.equal(request.url, origin + path + query);
     }
   }
 });
 
+test('forwards both home forms, preserves the upstream redirect, and negotiates plain GET/HEAD', async () => {
+  for (const [method, path, accept] of [
+    ['GET', '/app'], ['GET', '/app/'], ['HEAD', '/app/'],
+    ['GET', '/k7f2xm', '*/*'], ['HEAD', '/k7f2xm/edit'],
+  ]) {
+    const query = '?lang=es';
+    const request = new Request(origin + path + query, {
+      method,
+      headers: accept ? { Accept: accept } : {},
+    });
+    const redirected = path === '/app';
+    const upstream = bindings((forwarded) => {
+      const expected = path.startsWith('/app') ? path : '/app' + path;
+      assert.equal(forwarded.url, origin + expected + query);
+      assert.equal(forwarded.method, method);
+      assert.equal(forwarded.headers.get('Accept'), 'text/html');
+      if (redirected) return Response.redirect(origin + '/app/' + query, 308);
+      return new Response(method === 'HEAD' ? null : html, {
+        headers: { 'Content-Type': 'text/html' },
+      });
+    });
+    const response = await dispatcher.fetch(request, upstream);
+    assert.equal(response.status, redirected ? 308 : 200);
+    assert.equal(response.headers.get('Location'), redirected ? origin + '/app/' + query : null);
+    assert.equal(response.headers.get('Permissions-Policy'), redirected ? marketingPolicy : mediaPolicy);
+    assert.equal(await response.text(), redirected || method === 'HEAD' ? '' : html);
+    assert.equal(request.headers.get('Accept'), accept ?? null);
+  }
+});
+
+test('forwards checkout documents with their tier and plan on GET and HEAD', async () => {
+  const query = '?tier=fixture%2Dtier&plan=fixture+plan';
+  for (const path of ['/checkout', '/app/checkout', '/app/checkout/']) {
+    for (const method of ['GET', 'HEAD']) {
+      const headers = method === 'GET'
+        ? { Accept: 'text/html,application/xhtml+xml', 'Sec-Fetch-Mode': 'navigate' }
+        : { Accept: '*/*' };
+      const request = new Request(origin + path + query, { method, headers });
+      const env = bindings((forwarded) => {
+        assert.equal(forwarded.url, origin + '/app/checkout' + query);
+        assert.equal(forwarded.method, method);
+        assert.equal(forwarded.headers.get('Accept'), method === 'GET' ? headers.Accept : 'text/html');
+        assert.equal(forwarded.headers.get('Sec-Fetch-Mode'), request.headers.get('Sec-Fetch-Mode'));
+        return new Response(method === 'GET' ? html : null, {
+          headers: { 'Content-Type': 'text/html' },
+        });
+      }, () => assert.fail(`marketing received ${method} ${path}`));
+      const response = await dispatcher.fetch(request, env);
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), method === 'GET' ? html : '');
+      assert.equal(request.url, origin + path + query);
+    }
+  }
+});
+
+test('passes purchase-management return URLs to the full app document', async () => {
+  const query = '?space=teamA&session_id=cs_test_fixture&tab=orders';
+  for (const path of ['/purchases', '/app/purchases', '/app/purchases/']) {
+    for (const method of ['GET', 'HEAD']) {
+      const request = new Request(origin + path + query, { method });
+      const env = bindings((forwarded) => {
+        assert.equal(forwarded.url, origin + '/app/purchases' + query);
+        assert.equal(forwarded.method, method);
+        assert.equal(forwarded.headers.get('Accept'), 'text/html');
+        return new Response(method === 'HEAD' ? null : html, {
+          headers: { 'Content-Type': 'text/html', ETag: '"shell"' },
+        });
+      }, () => assert.fail('purchase documents must use the app binding'));
+      const response = await dispatcher.fetch(request, env);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('ETag'), '"shell"');
+      assert.equal(response.headers.get('Permissions-Policy'), mediaPolicy);
+      assert.equal(response.headers.get('Location'), null);
+      assert.equal(await response.text(), method === 'GET' ? html : '');
+    }
+  }
+});
+
+test('keeps an upstream checkout miss terminal', async () => {
+  const missing = new Response('not found', {
+    status: 404,
+    headers: { 'Content-Type': 'text/html' },
+  });
+  const request = new Request(origin + '/checkout', { headers: { Accept: 'text/html' } });
+  const env = bindings((forwarded) => {
+    assert.equal(forwarded.url, origin + '/app/checkout');
+    return missing;
+  }, () => assert.fail('a checkout document miss must not fall through to marketing'));
+  const result = await dispatcher.fetch(request, env);
+  assert.equal(result.status, missing.status);
+  assert.equal(await result.text(), 'not found');
+  assert.equal(result.headers.get('Permissions-Policy'), marketingPolicy);
+});
+
+test('preserves a non-HTML Accept value and keeps microphone and camera off for other responses', async () => {
+  for (const [status, type] of [[200, 'application/json'], [404, 'text/html'], [503, null]]) {
+    const response = new Response('upstream', {
+      status,
+      headers: type ? { 'Content-Type': type } : {},
+    });
+    const request = new Request(origin + '/k7f2xm', { headers: { Accept: 'application/json' } });
+    const env = bindings((forwarded) => {
+      assert.equal(forwarded.headers.get('Accept'), 'application/json');
+      return response;
+    });
+    const result = await dispatcher.fetch(request, env);
+    assert.equal(result.status, status);
+    assert.equal(result.headers.get('Permissions-Policy'), marketingPolicy);
+  }
+});
+
+test('delegates app files and unknown app lookups to the manifest and retains its status and asset headers', async () => {
+  for (const [path, status] of [
+    ['/app/chunk-ABCDEFGH.js?v=1', 200],
+    ['/app/favicon.svg', 200],
+    ['/app/media/nested/banner.webp', 200],
+    ['/app/assets/spaced%20name.woff2', 200],
+    ['/app/stale-chunk.js', 404],
+    ['/app/unregistered-child', 404],
+    ['/app/checkout/extra', 404],
+  ]) {
+    const request = new Request(origin + path);
+    const response = new Response(null, { status, headers: { 'X-App-Asset': 'fixture' } });
+    const env = bindings((forwarded) => {
+      assert.equal(forwarded.url, request.url);
+      return response;
+    }, () => assert.fail('an app lookup must not fall through to marketing'));
+    const result = await dispatcher.fetch(request, env);
+    assert.equal(result.status, status);
+    assert.equal(result.headers.get('X-App-Asset'), 'fixture');
+    assert.equal(result.headers.get('Permissions-Policy'), marketingPolicy);
+  }
+});
+
+test('passes marketing, exclusions and unsupported methods to the original assets binding unchanged', async () => {
+  for (const [method, path, status] of [
+    ['GET', '/', 200],
+    ['HEAD', '/es/', 200],
+    ['GET', '/pt-br/pricing/?lang=en', 200],
+    ['GET', '/assets/site.css?v=hash', 200],
+    ['GET', '/apple-touch-icon.png', 200],
+    ['GET', '/es/unknown', 404],
+    ['GET', '/pricing/', 200],
+    ['GET', '/payment-and-refund-policy/', 200],
+    ['GET', '/gigs/example', 404],
+    ['GET', '/HOST/k7f2xm', 404],
+    ['GET', '/k7f2xm/EDIT', 404],
+    ['GET', '/k7f2xm/edit/extra', 404],
+    ['GET', '/k7f2xm/', 404],
+    ['GET', '/i7f2xm', 404],
+    ['GET', '/k7f2x', 404],
+    ['GET', '/k7f2xmm', 404],
+    ['GET', '/spaces/a/settings/sso/extra', 404],
+    ['GET', '/es/app/login', 404],
+    ['GET', '/checkout/', 404],
+    ['GET', '/checkout/extra', 404],
+    ['GET', '/v0/askstage/room_enter', 404],
+    ['GET', '/api/askstage/room_enter', 404],
+    ['GET', '/__/auth/handler?flow=fixture', 404],
+    ['GET', '/app/v0/askstage/room_enter', 404],
+    ['GET', '/app/api/askstage/room_enter', 404],
+    ['GET', '/app/%61pi/askstage/room_enter', 404],
+    ['GET', '/app/%73hows', 404],
+    ['GET', '/app/__/auth/handler', 404],
+    ['GET', '/app/%2Fhost', 404],
+    ['GET', '/app/%00host', 404],
+    ['GET', '/app/%E0%A4%A', 404],
+    ['GET', '/app//host', 404],
+    ['GET', '/app/index.html', 404],
+    ['GET', '/app/%69ndex.html', 404],
+    ['GET', '/app/nested/deep.html', 404],
+    ['POST', '/k7f2xm/edit', 405],
+    ['POST', '/checkout', 405],
+    ['POST', '/purchases', 405],
+    ['OPTIONS', '/app/purchases', 405],
+    ['GET', '/purchases/extra', 404],
+    ['OPTIONS', '/app/login', 405],
+  ]) {
+    const request = new Request(origin + path, { method });
+    const response = new Response(method === 'HEAD' ? null : 'existing marketing response', {
+      status,
+      headers: { 'Permissions-Policy': marketingPolicy, 'Content-Language': 'es' },
+    });
+    const env = bindings(() => assert.fail(`app received ${method} ${path}`), (forwarded) => {
+      assert.equal(forwarded, request);
+      return response;
+    });
+    assert.equal(await dispatcher.fetch(request, env), response);
+  }
+});
 test('keeps the existing noindex rule on the workers.dev checkout', async () => {
-  const response = await worker.fetch(
+  const response = await dispatcher.fetch(
     new Request('https://askstage-tv.account.workers.dev/checkout'),
     { ASKSTAGE_APP: { fetch: () => new Response('checkout') } },
   );
@@ -60,7 +272,7 @@ test('forwards flat app bundle assets while retaining request and response cachi
     const request = new Request(origin + path + '?v=7', {
       headers: { 'If-None-Match': '"previous"' },
     });
-    const response = await worker.fetch(request, {
+    const response = await dispatcher.fetch(request, {
       ASKSTAGE_APP: {
         fetch(appRequest) {
           assert.equal(appRequest.url, request.url);
@@ -82,70 +294,10 @@ test('keeps upstream misses, revalidation and errors terminal', async () => {
     ['/app/styles-CACHED.css', 304],
     ['/app/checkout', 503],
   ]) {
-    const response = await worker.fetch(new Request(origin + path), {
+    const response = await dispatcher.fetch(new Request(origin + path), {
       ASKSTAGE_APP: { fetch: () => new Response(null, { status }) },
       MARKETING_ASSETS: { fetch: () => assert.fail('unexpected marketing fallback') },
     });
     assert.equal(response.status, status);
-  }
-});
-
-test('passes marketing, all other documents, malformed paths and unsupported methods through unchanged', async () => {
-  for (const [method, path, status] of [
-    ['GET', '/', 200],
-    ['HEAD', '/es/', 200],
-    ['GET', '/fr/pricing/?lang=en', 200],
-    ['GET', '/assets/site.css?v=hash', 200],
-    ['GET', '/favicon.svg', 200],
-    ['GET', '/llms.txt', 200],
-    ['GET', '/es/unknown', 404],
-    ['GET', '/k7f2xm', 404],
-    ['GET', '/host/k7f2xm', 404],
-    ['GET', '/login', 404],
-    ['GET', '/sso', 404],
-    ['GET', '/api/askstage', 404],
-    ['GET', '/__/auth/handler', 404],
-    ['GET', '/app', 404],
-    ['GET', '/app/', 404],
-    ['GET', '/app/index.html', 404],
-    ['GET', '/app/nested/index.html', 404],
-    ['GET', '/app/login', 404],
-    ['GET', '/app/sso', 404],
-    ['GET', '/app/k7f2xm', 404],
-    ['GET', '/app/checkout/', 404],
-    ['GET', '/checkout/', 404],
-    ['GET', '/checkout/extra', 404],
-    ['GET', '/app/checkout/extra', 404],
-    ['GET', '/es/checkout', 404],
-    ['GET', '/app/%63heckout', 404],
-    ['GET', '/app//checkout', 404],
-    ['GET', '/app/%2Fcheckout', 404],
-    ['GET', '/app/%E0%A4%A', 404],
-    ['GET', '/app/nested/chunk.js', 404],
-    ['GET', '/app/chunk.js.map', 404],
-    ['GET', '/app/chunk.svg', 404],
-    ['GET', '/app/chunk.mjs', 404],
-    ['GET', '/app/font.woff2', 404],
-    ['GET', '/app/favicon.ico', 404],
-    ['GET', '/app/chunk.JS', 404],
-    ['POST', '/checkout', 405],
-    ['OPTIONS', '/app/checkout', 405],
-    ['PUT', '/app/chunk.js', 405],
-  ]) {
-    const request = new Request(origin + path, { method });
-    const existingResponse = new Response(method === 'HEAD' ? null : 'existing marketing body', {
-      status,
-      headers: { 'X-Marketing': 'existing metadata' },
-    });
-    const response = await worker.fetch(request, {
-      ASKSTAGE_APP: { fetch: () => assert.fail('unexpected app binding access') },
-      MARKETING_ASSETS: {
-        fetch(marketingRequest) {
-          assert.equal(marketingRequest, request);
-          return existingResponse;
-        },
-      },
-    });
-    assert.equal(response, existingResponse, `${method} ${path}`);
   }
 });

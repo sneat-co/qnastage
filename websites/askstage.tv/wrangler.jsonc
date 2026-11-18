@@ -3,12 +3,12 @@
   "name": "askstage-tv",
   "main": "worker/dispatch.mjs",
   "compatibility_date": "2025-01-01",
-  // Existing marketing files keep assets-first routing. Checkout and its
-  // /app assets use the bound application Worker on this origin.
+  // Serve existing marketing assets first. A missing navigation must reach
+  // the dispatcher before the marketing 404 so the app can serve its routes.
+  "compatibility_flags": ["assets_navigation_has_no_effect"],
   "assets": {
     "directory": "./dist",
     "binding": "MARKETING_ASSETS",
-    "run_worker_first": ["/checkout", "/app/*"],
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },
