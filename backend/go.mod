@@ -9,6 +9,7 @@ require (
 	github.com/dal-go/record v0.1.5
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0
 	github.com/sneat-co/sneat-go-core v0.78.1
+	github.com/stretchr/testify v1.12.1
 	github.com/strongo/logus v0.4.8
 )
 
@@ -24,6 +25,7 @@ require (
 	github.com/strongo/slice v0.3.14 // indirect
 	github.com/strongo/strongoapp v0.31.72 // indirect
 	github.com/strongo/validation v0.0.17 // indirect
+	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/sys v0.30.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
