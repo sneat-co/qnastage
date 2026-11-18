@@ -126,6 +126,8 @@ type Happenings interface {
 
 // Options configures a Facade. Zero values take the production defaults.
 type Options struct {
+	// SingleShowAudience enables the organizer's show-bound quote when its tier can be verified.
+	SingleShowAudience         ShowAudienceTier
 	PurchasedShows             PurchasedShows
 	ShowPurchases              showpurchase.Commerce
 	HostBroadcastRoom          HostBroadcastRoom

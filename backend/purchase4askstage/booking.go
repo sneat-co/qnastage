@@ -15,7 +15,7 @@ import (
 // ShowEvidence reads verified local tier and delivery facts, without provider
 // network calls inside a retried database transaction.
 type ShowEvidence interface {
-	AudienceTier(context.Context, dal.ReadTransaction, dal4askstage.ShowRef, *dbo4askstage.ShowDbo) (string, error)
+	f.ShowAudienceTier
 	Delivered(context.Context, dal.ReadwriteTransaction, dal4askstage.ShowRef) (bool, error)
 }
 type bookings struct {

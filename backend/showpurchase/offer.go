@@ -17,13 +17,21 @@ type Offer struct {
 	Units, PaidCents, SingleCents int
 }
 
+// SingleShowCents is the purchase-time EUR list price for one audience tier.
+func SingleShowCents(tier string) (int, error) {
+	if len(tier) != 1 || tier[0] < '0' || tier[0] > '5' {
+		return 0, ErrInvalid
+	}
+	return 1900 + 1000*int(tier[0]-'0'), nil
+}
+
 // SelectOffer is the server-side catalogue. Client-supplied amounts never
 // determine a checkout, grant or refundable value.
 func SelectOffer(plan, tier string) (Offer, error) {
-	if len(tier) != 1 || tier[0] < '0' || tier[0] > '5' {
-		return Offer{}, ErrInvalid
+	single, err := SingleShowCents(tier)
+	if err != nil {
+		return Offer{}, err
 	}
-	single := 1900 + 1000*int(tier[0]-'0')
 	units, discount := 0, 0
 	switch plan {
 	case "pack5":
