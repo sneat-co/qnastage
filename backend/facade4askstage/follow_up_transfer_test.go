@@ -399,3 +399,66 @@ func TestFollowUpTransferSelfSelectionCreatesOnlyPersonalInvitations(t *testing.
 	}
 	require.Equal(t, []string{hostUser.UserID}, x.turns.onAir)
 }
+
+func TestTransferredStaffCannotReenterSourceRoom(t *testing.T) {
+	x := newTransferFixture(t)
+	readEntry := func(user string) RoomEntryDecision {
+		var decision RoomEntryDecision
+		err := x.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) error {
+			var err error
+			decision, err = x.f.RoomEntry(ctx, tx, testShow, user)
+			return err
+		})
+		require.NoError(t, err)
+		return decision
+	}
+	host := readEntry(hostUser.UserID)
+	require.True(t, host.Allowed)
+	require.Equal(t, RoomKindHost, host.Kind)
+	moderator := readEntry(modUser.UserID)
+	require.True(t, moderator.Allowed)
+	x.req.ParticipantIDs = []string{transferParticipant(hostUser.UserID)}
+	_, err := x.transfer(modUser)
+	require.NoError(t, err)
+	require.Equal(t, RoomEntryDecision{Reason: RoomRefusedNotFound}, readEntry(hostUser.UserID))
+	require.Equal(t, moderator, readEntry(modUser.UserID))
+}
+
+func TestPrivatePlacementBlocksPublicCallInPrompts(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		alreadyPrompted bool
+	}{
+		{"new invitation", false},
+		{"replay and extension", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, _, stage, req := callerPromptEnv(t)
+			if tc.alreadyPrompted {
+				answer, err := e.f.PromptCallInByCode(t.Context(), hostUser, req)
+				require.NoError(t, err)
+				require.NotNil(t, answer.Prompt)
+				req.Rev = answer.StageRev
+			}
+			p := e.person(viewer1.UserID)
+			p.FollowUpRoomID = followUpHandle(testShow, "transfer", hostUser.UserID, "private-follow-up")
+			p.FollowUpRevision++
+			e.setRecord(dal4askstage.NewPersonKey(testShow, viewer1.UserID), p)
+			before := e.snapshot()
+			writes := stage.writes
+			grants := e.f.callInEntitlements.(*entitlementFake)
+			beforeRoles := slices.Clone(grants.roles[viewer1.UserID])
+			answer, err := e.f.PromptCallInByCode(t.Context(), hostUser, req)
+			require.ErrorIs(t, err, ErrForbidden)
+			require.Nil(t, answer)
+			if tc.alreadyPrompted {
+				answer, err = e.f.ExtendCallInPromptByCode(t.Context(), viewer1, req)
+				require.ErrorIs(t, err, ErrForbidden)
+				require.Nil(t, answer)
+			}
+			require.Equal(t, before, e.snapshot())
+			require.Equal(t, writes, stage.writes)
+			require.Equal(t, beforeRoles, grants.roles[viewer1.UserID])
+		})
+	}
+}

@@ -198,3 +198,13 @@ func followUpJourney(t *testing.T) []recorded {
 	require.Equal(t, []string{uidHost}, turns.onAir)
 	return responses
 }
+
+func TestFollowUpStatusRequiresOneShowCode(t *testing.T) {
+	e, _ := hostBroadcastEnv(t)
+	e.must(http.MethodGet, PathFollowUpStatus+"?code="+e.code, uidViewerA, "")
+	for _, query := range []string{"", "room=abc", "code=" + e.code + "&room=abc", "code=" + e.code + "&code=" + e.code, "code=" + e.code + "&extra=%ZZ"} {
+		resp := e.do(http.MethodGet, PathFollowUpStatus+"?"+query, uidViewerA, "")
+		require.Equal(t, http.StatusBadRequest, resp.Code, query)
+		require.Contains(t, resp.Body.String(), `"bad_request"`, query)
+	}
+}
