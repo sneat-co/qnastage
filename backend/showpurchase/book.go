@@ -34,22 +34,23 @@ type Purchase struct {
 	Revision   uint64
 }
 type Summary struct {
-	PurchaseID      string      `json:"purchaseID"`
-	Plan            string      `json:"plan"`
-	Tier            string      `json:"tier"`
-	Available       int         `json:"available"`
-	Reserved        int         `json:"reserved"`
-	Delivered       int         `json:"delivered"`
-	Renewing        bool        `json:"renewing"`
-	Closed          bool        `json:"closed"`
-	PeriodEnd       time.Time   `json:"periodEnd"`
-	PeriodStart     time.Time   `json:"periodStart"`
-	ScheduledGrants []time.Time `json:"scheduledGrants"`
-	NextGrantAt     *time.Time  `json:"nextGrantAt,omitempty"`
-	Expired         bool        `json:"expired"`
-	PendingReturn   *Quote      `json:"pendingReturn,omitempty"`
-	Restricted      bool        `json:"restricted"`
-	TotalUnits      int         `json:"totalUnits"`
+	PurchaseID          string      `json:"purchaseID"`
+	Plan                string      `json:"plan"`
+	Tier                string      `json:"tier"`
+	Available           int         `json:"available"`
+	Reserved            int         `json:"reserved"`
+	Delivered           int         `json:"delivered"`
+	Renewing            bool        `json:"renewing"`
+	Closed              bool        `json:"closed"`
+	PeriodEnd           time.Time   `json:"periodEnd"`
+	PeriodStart         time.Time   `json:"periodStart"`
+	ScheduledGrants     []time.Time `json:"scheduledGrants"`
+	NextGrantAt         *time.Time  `json:"nextGrantAt,omitempty"`
+	Expired             bool        `json:"expired"`
+	RefundEstimateCents *int64      `json:"refundEstimateCents,omitempty"`
+	PendingReturn       *Quote      `json:"pendingReturn,omitempty"`
+	Restricted          bool        `json:"restricted"`
+	TotalUnits          int         `json:"totalUnits"`
 }
 type Book []Purchase
 
@@ -146,8 +147,18 @@ func (p Purchase) Summary(at time.Time) Summary {
 // as booking. Retrying a reservation returns its original source. The caller
 // obtains showID and tier from the authorized show, never from a participant.
 func (b Book) Reserve(scope Scope, showID, tier string, at, scheduled time.Time) (string, error) {
+	p, err := b.ReservePurchase(scope, showID, tier, at, scheduled)
+	if err != nil {
+		return "", err
+	}
+	return p.ID, nil
+}
+
+// ReservePurchase returns the bound purchase so its funding can be verified
+// before the caller commits the reservation.
+func (b Book) ReservePurchase(scope Scope, showID, tier string, at, scheduled time.Time) (*Purchase, error) {
 	if showID == "" || at.IsZero() || scheduled.IsZero() {
-		return "", ErrInvalid
+		return nil, ErrInvalid
 	}
 	var chosen *Purchase
 	for i := range b {
@@ -155,9 +166,9 @@ func (b Book) Reserve(scope Scope, showID, tier string, at, scheduled time.Time)
 		for _, u := range p.Uses {
 			if u.ShowID == showID && p.Scope.SpaceID == scope.SpaceID {
 				if p.Scope != scope || p.Offer.Tier != tier || !p.Covers(scheduled) {
-					return "", ErrConflict
+					return nil, ErrConflict
 				}
-				return p.ID, nil
+				return p, nil
 			}
 		}
 		if p.Scope != scope || p.Offer.Tier != tier || p.Summary(at).Available == 0 || !p.Covers(scheduled) {
@@ -168,11 +179,11 @@ func (b Book) Reserve(scope Scope, showID, tier string, at, scheduled time.Time)
 		}
 	}
 	if chosen == nil {
-		return "", ErrConflict
+		return nil, ErrConflict
 	}
 	chosen.Uses = append(chosen.Uses, Use{ShowID: showID})
 	chosen.Revision++
-	return chosen.ID, nil
+	return chosen, nil
 }
 
 // Finish applies the authoritative outcome of the reserved show. The owning

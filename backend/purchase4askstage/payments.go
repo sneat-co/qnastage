@@ -3,16 +3,15 @@ package purchase4askstage
 import (
 	"context"
 	"errors"
+	"math"
+	"strconv"
+	"time"
+
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record/update"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
 	s "github.com/sneat-co/askstage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
-	"github.com/sneat-co/sneat-core-modules/wallet/facade4wallet"
-	"github.com/sneat-co/sneat-go-core/facade"
-	"math"
-	"strconv"
-	"time"
 )
 
 // HostedRail is satisfied by Paymentus's TEST hosted checkout. Provider reads
@@ -40,7 +39,7 @@ type Services struct {
 	Bookings f.PurchasedShows
 }
 
-func NewServices(db dal.DB, funding FundingAuthority, stop StopAuthority, hosted HostedRail, evidence ShowEvidence, now func() time.Time) (Services, error) {
+func NewServices(db dal.DB, funding FundingAuthority, stop StopAuthority, hosted HostedRail, evidence ShowEvidence, credit p.PurchaseReturnWalletCreditTx, now func() time.Time) (Services, error) {
 	store, err := NewStore(db, funding, now)
 	if err != nil {
 		return Services{}, err
@@ -49,11 +48,7 @@ func NewServices(db dal.DB, funding FundingAuthority, stop StopAuthority, hosted
 		return Services{}, s.ErrInvalid
 	}
 	r := &payments{Store: store, hosted: hosted, stop: stop}
-	r.returns, err = p.NewTransactionalPurchaseReturnService(db, r, creditWallet)
-	if err != nil {
-		return Services{}, err
-	}
-	commerce, err := s.NewService(store, r, now)
+	r.returns, err = p.NewTransactionalPurchaseReturnService(db, r, credit)
 	if err != nil {
 		return Services{}, err
 	}
@@ -61,14 +56,8 @@ func NewServices(db dal.DB, funding FundingAuthority, stop StopAuthority, hosted
 	if err != nil {
 		return Services{}, err
 	}
-	return Services{store, commerce, booking}, nil
-}
-func creditWallet(ctx context.Context, tx dal.ReadwriteTransaction, q p.PurchaseReturnQuote, key string) error {
-	if q.AmountMinor <= 0 || q.AmountMinor > math.MaxInt {
-		return s.ErrInvalid
-	}
-	_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
-	return err
+	commerce, err := s.NewService(store, r, now)
+	return Services{store, commerce, booking}, err
 }
 func (r *payments) Checkout(ctx context.Context, order s.Order) (string, error) {
 	url, err := r.hosted.Open(ctx, order.ID)
@@ -86,22 +75,11 @@ func publicQuote(q p.PurchaseReturnQuote) s.Quote {
 func paymentQuote(ref p.PurchaseReturnRef, q s.Quote) p.PurchaseReturnQuote {
 	return p.PurchaseReturnQuote{Ref: ref, Revision: q.Revision, Currency: "EUR", AmountMinor: q.RefundCents, Remaining: q.Remaining}
 }
-func terms(lot s.Purchase, now time.Time) (p.PurchaseReturnTerms, error) {
-	x, err := lot.ReturnFacts(now)
-	if err != nil {
-		return p.PurchaseReturnTerms{}, err
-	}
-	kind := p.PurchaseReturnPack
-	if x.Recurring {
-		kind = p.PurchaseReturnPeriod
-	}
-	return p.PurchaseReturnTerms{Kind: kind, Currency: "EUR", Revision: x.Revision, PaidMinor: x.PaidCents, UnitMinor: x.SingleCents, Units: x.Units, Used: x.Delivered, Reserved: x.Reserved}, nil
-}
 func quoteFor(lot s.Purchase, at time.Time) (s.Quote, error) {
 	if lot.Closed {
 		return *lot.Receipt, nil
 	}
-	t, err := terms(lot, at)
+	t, err := lot.PaymentusTerms(at)
 	if err != nil {
 		return s.Quote{}, err
 	}
@@ -253,7 +231,7 @@ func (r *payments) LoadPurchaseReturn(ctx context.Context, tx dal.ReadTransactio
 	if err = r.funding.CheckFunding(ctx, tx, scope, lot.OrderID, lot.ID, lot.PaymentID); err != nil {
 		return snap, err
 	}
-	snap.Terms, err = terms(lot, r.now())
+	snap.Terms, err = lot.PaymentusTerms(r.now())
 	if err != nil {
 		return snap, err
 	}

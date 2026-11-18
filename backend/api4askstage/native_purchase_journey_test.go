@@ -9,8 +9,11 @@ import (
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	a "github.com/sneat-co/askstage/backend/purchase4askstage"
 	s "github.com/sneat-co/askstage/backend/showpurchase"
+	rail "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
+	"github.com/sneat-co/sneat-core-modules/wallet/facade4wallet"
 	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/briefs4contactus"
+	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/sneat-co/sneat-go-core/models/dbmodels"
 	"github.com/stretchr/testify/require"
 	"github.com/strongo/strongoapp/person"
@@ -84,7 +87,10 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 				}
 				return tx.Insert(ctx, record.NewRecordWithData(railKey(), &fixtureRail{}))
 			}))
-			services, err := a.NewServices(e.db, h, h, h.hosted, h, e.clock.now)
+			services, err := a.NewServices(e.db, h, h, h.hosted, h, func(ctx context.Context, tx dal.ReadwriteTransaction, q rail.PurchaseReturnQuote, key string) error {
+				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
+				return err
+			}, e.clock.now)
 			require.NoError(t, err)
 			h.actual, h.service = services.Store, services.Commerce
 			opts := options(e.clock, 3)
@@ -138,6 +144,10 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			post(PathPublishShow, refBody(id))
 			require.Equal(t, "in_one", e.storedShow(id).PurchaseID)
 			require.Equal(t, 1, getLot().Reserved)
+			list := func() string {
+				return e.must(http.MethodGet, PathShowPurchases+"?spaceID="+string(spaceID), uidOwner, "").Body.String()
+			}
+			require.NotContains(t, list(), "refundEstimateCents")
 			ref := fmt.Sprintf(`"spaceID":%q,"purchaseID":"in_one"`, spaceID)
 			require.Equal(t, 409, e.do(http.MethodPost, PathQuoteShowReturn, uidOwner, "{"+ref+"}").Code)
 			e.clock.t = day
@@ -180,12 +190,14 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			if plan == "weekly" {
 				amount = 1700
 			}
+			require.Contains(t, list(), fmt.Sprintf(`"refundEstimateCents":%d`, amount))
 			require.Contains(t, q, fmt.Sprintf(`"refundCents":%d`, amount))
 			body := "{" + ref + fmt.Sprintf(`,"requestID":"confirm","revision":"%d"}`, getLot().Revision)
 			post(PathReturnShowPurchase, body)
 			post(PathReturnShowPurchase, body)
 			lot := getLot()
 			require.True(t, lot.Closed)
+			require.NotContains(t, list(), "refundEstimateCents")
 			require.Nil(t, lot.PendingReturn)
 			require.Equal(t, amount, lot.ReturnReceipt.RefundCents)
 			fresh := dbo4userus.NewUserEntry(uidOwner)

@@ -121,15 +121,11 @@ func (r *showReservations) Reserve(ctx context.Context, tx dal.ReadwriteTransact
 	if b.Scope.SpaceID != string(show.SpaceID) || b.Scope.PayerUserID != c.UserID {
 		return ErrShowNotFound
 	}
-	id, err := b.Book.Reserve(b.Scope, show.ShowID, b.Tier, now, scheduled)
+	p, err := b.Book.ReservePurchase(b.Scope, show.ShowID, b.Tier, now, scheduled)
 	if err != nil {
 		return err
 	}
-	b.PurchaseID = id
-	p, err := b.Book.Find(b.Scope, id)
-	if err != nil {
-		return err
-	}
+	b.PurchaseID = p.ID
 	if err := r.checkFunding(ctx, tx, p); err != nil {
 		return err
 	}
