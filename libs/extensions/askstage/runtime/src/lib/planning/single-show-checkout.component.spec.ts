@@ -16,6 +16,7 @@ import { of } from 'rxjs';
 
 const show = {
   ...DATED_SHOW,
+  start: '2030-11-22T20:30:00Z',
   level: { kind: 'video' as const },
   channel: { platform: 'youtube', handle: '@studio' },
 };
@@ -25,7 +26,7 @@ const offer: SingleShowQuote = {
   tier: '2',
   priceCents: 3900,
   currency: 'EUR',
-  scheduledStart: show.start!,
+  scheduledStart: show.start,
   channel: show.channel,
   quoteRevision: 'a'.repeat(64),
   terms: {
