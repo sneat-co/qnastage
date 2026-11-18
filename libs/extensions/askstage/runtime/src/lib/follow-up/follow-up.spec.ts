@@ -19,6 +19,7 @@ import { FollowUpBoardComponent } from './follow-up-board.component';
 import {
   defaultThanks,
   FollowUpSource,
+  withFollowUpDeadline,
   type FollowUpStatus,
 } from './follow-up-source';
 
@@ -490,6 +491,120 @@ describe('follow-up permissions, retries and private media', () => {
 
 describe('follow-up page visibility', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('retries a temporary status failure for the same actor and show, then forgets denied access', async () => {
+    vi.useFakeTimers();
+    const uid = new BehaviorSubject<string | undefined>('first');
+    const signed = new BehaviorSubject(true);
+    const status = vi.fn<FollowUpSource['status']>();
+    const departure = { ...board, leavingRoomID: 'one' };
+    const fail = (n: number) => new HttpErrorResponse({ status: n });
+    status.mockRejectedValueOnce(fail(503)).mockResolvedValueOnce(departure);
+    TestBed.configureTestingModule({
+      imports: [FollowUpLinkComponent],
+      providers: [
+        provideRouter([]),
+        { provide: FollowUpSource, useValue: { status } },
+        {
+          provide: ASKSTAGE_AUDIENCE_VIEWER,
+          useValue: { signedIn: signed, userID: uid },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(FollowUpLinkComponent);
+    fixture.componentRef.setInput('code', code);
+    fixture.componentRef.setInput('phase', 'live');
+    const render = async () => {
+      fixture.detectChanges();
+      TestBed.tick();
+      await Promise.resolve();
+      fixture.detectChanges();
+    };
+    const link = () =>
+      fixture.nativeElement.querySelector('a')?.textContent.trim();
+    await render();
+    expect(link()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2000);
+    await render();
+    expect(link()).toBe('Check private room departure');
+    status
+      .mockRejectedValueOnce(fail(0))
+      .mockRejectedValueOnce(fail(429))
+      .mockRejectedValueOnce(fail(403));
+    fixture.componentRef.setInput('phase', 'ended');
+    await render();
+    expect(link()).toBe('Check private room departure');
+    await vi.advanceTimersByTimeAsync(2000);
+    await render();
+    expect(link()).toBe('Check private room departure');
+    await vi.advanceTimersByTimeAsync(3999);
+    expect(status).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(1);
+    await render();
+    expect(link()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(status).toHaveBeenCalledTimes(5);
+
+    status.mockResolvedValueOnce(departure);
+    fixture.componentRef.setInput('phase', 'live');
+    await render();
+    expect(link()).toBe('Check private room departure');
+    status.mockRejectedValueOnce(fail(503));
+    fixture.componentRef.setInput('code', 'bbbbbb');
+    await render();
+    expect(link()).toBeUndefined();
+    status.mockResolvedValueOnce(departure);
+    uid.next('second');
+    await render();
+    expect(link()).toBe('Check private room departure');
+    status.mockRejectedValueOnce(fail(503));
+    fixture.componentRef.setInput('phase', 'ended');
+    await render();
+    signed.next(false);
+    await render();
+    expect(link()).toBeUndefined();
+    const count = status.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60000);
+    await render();
+    expect(status).toHaveBeenCalledTimes(count);
+    fixture.destroy();
+  });
+
+  it('clears a non-retryable board error only after a fresh explicit check', async () => {
+    vi.useFakeTimers();
+    const { ui, api, fixture } = await setup();
+    api.status.mockRejectedValueOnce(new HttpErrorResponse({ status: 409 }));
+    await ui.refresh();
+    expect(ui['error']()).toMatch(/Check again/);
+    const count = api.status.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(16000);
+    expect(api.status).toHaveBeenCalledTimes(count);
+    api.status.mockResolvedValueOnce(board);
+    await ui.refresh();
+    expect(ui['error']()).toBe('');
+    fixture.destroy();
+  });
+
+  it('cancels private admission at its deadline or on teardown and clears finished timers', async () => {
+    vi.useFakeTimers();
+    const parent = new AbortController();
+    const waiting = (s: AbortSignal) =>
+      new Promise<void>((resolve) =>
+        s.addEventListener('abort', () => resolve(), { once: true }),
+      );
+    const timed = withFollowUpDeadline(100, parent.signal, waiting);
+    await vi.advanceTimersByTimeAsync(100);
+    await timed;
+    const onTeardown = withFollowUpDeadline(65000, parent.signal, waiting);
+    parent.abort();
+    await onTeardown;
+    const never = vi.fn();
+    await expect(
+      withFollowUpDeadline(1, parent.signal, never),
+    ).rejects.toThrow();
+    expect(never).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 
   it('links only after current personal or staff authority and cancels obsolete identity reads', async () => {
     const user = new BehaviorSubject<string | undefined>(undefined);
