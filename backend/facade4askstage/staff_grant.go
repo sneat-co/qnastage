@@ -11,6 +11,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	core "github.com/sneat-co/sneat-go-core"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/slugs"
 )
 
@@ -54,6 +55,13 @@ func (g staffSlugGetter) Get(ctx context.Context, r record.Record) error {
 	return nil
 }
 
+// A failed preparation has not proved the actor may see an unpublished show.
+// Carry the Space out of the aborted transaction for the usual planner check.
+type privateStaffGrantFailure struct {
+	error
+	spaceID coretypes.SpaceID
+}
+
 func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r StaffGrantRequest) (*StaffGrantAnswer, error) {
 	if caller.UserID == "" {
 		return nil, ErrUnauthenticated
@@ -93,22 +101,12 @@ func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r Staf
 		default:
 			return staffGrantRefusal{ErrInvalidState}
 		}
-		exists, canceled, e := f.staffGrants.CalendarState(ctx, tx, show)
+		plan, e := f.prepareStaffGrant(ctx, tx, show, caller.UserID, r)
 		if e != nil {
-			return staffGrantUnavailable{e}
-		}
-		if !exists {
-			return staffGrantRefusal{ErrShowEntryNotFound}
-		}
-		if canceled {
-			return staffGrantRefusal{ErrInvalidState}
-		}
-		plan, e := f.staffGrants.Prepare(ctx, tx, show, caller.UserID, r.ContactID, r.Role)
-		if e != nil {
-			return staffGrantUnavailable{e}
-		}
-		if plan == nil {
-			return staffGrantUnavailable{ErrCalendarUnavailable}
+			if s.State == dbo4askstage.ShowStatePlanning {
+				return privateStaffGrantFailure{error: e, spaceID: show.SpaceID}
+			}
+			return e
 		}
 		if e = plan.Apply(ctx); e != nil {
 			return staffGrantUnavailable{e}
@@ -116,6 +114,13 @@ func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r Staf
 		return nil
 	})
 	if err != nil {
+		var private privateStaffGrantFailure
+		if errors.As(err, &private) {
+			if f.planner(ctx, caller, private.spaceID) != nil {
+				return nil, ErrShowNotFound
+			}
+			err = private.error
+		}
 		var refusal staffGrantRefusal
 		if errors.As(err, &refusal) {
 			return nil, refusal.cause
@@ -123,4 +128,25 @@ func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r Staf
 		return nil, staffGrantUnavailable{err}
 	}
 	return &StaffGrantAnswer{ContactID: r.ContactID, Role: r.Role}, nil
+}
+
+func (f *Facade) prepareStaffGrant(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, actor string, r StaffGrantRequest) (StaffGrantWrite, error) {
+	exists, canceled, err := f.staffGrants.CalendarState(ctx, tx, show)
+	if err != nil {
+		return nil, staffGrantUnavailable{err}
+	}
+	if !exists {
+		return nil, staffGrantRefusal{ErrShowEntryNotFound}
+	}
+	if canceled {
+		return nil, staffGrantRefusal{ErrInvalidState}
+	}
+	plan, err := f.staffGrants.Prepare(ctx, tx, show, actor, r.ContactID, r.Role)
+	if err != nil {
+		return nil, staffGrantUnavailable{err}
+	}
+	if plan == nil {
+		return nil, staffGrantUnavailable{ErrCalendarUnavailable}
+	}
+	return plan, nil
 }
