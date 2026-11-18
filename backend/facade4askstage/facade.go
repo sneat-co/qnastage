@@ -137,6 +137,7 @@ type Options struct {
 	TestCustomerCards          TestCustomerCards
 	PurchasedShows             PurchasedShows
 	ShowPurchases              showpurchase.Commerce
+	PurchaseAudienceCheckout   showpurchase.VerifiedCheckout
 	HostBroadcastRoom          HostBroadcastRoom
 	BroadcastConsentWithdrawal BroadcastConsentWithdrawal
 	BroadcastInvitationRemoval BroadcastInvitationRemoval

@@ -110,10 +110,11 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 				}
 				return nil
 			}
+			opts.PurchaseAudienceCheckout = newTestAudienceCheckout(t, opts.ShowPurchases)
 			e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 			post := func(path, body string) string { return e.must(http.MethodPost, path, uidOwner, body).Body.String() }
 			e.clock.t = at
-			post(PathPurchaseCheckout, fmt.Sprintf(`{"spaceID":%q,"requestID":"order","tier":"0","plan":%q}`, spaceID, plan))
+			post(PathPurchaseCheckout, confirmedPurchaseBody(t, e, plan, "order"))
 			if scenario == "before-settlement" {
 				h.revokeFunding(t)
 				raw, sig := h.paidEvent(t)

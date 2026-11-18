@@ -12,6 +12,7 @@ import (
 )
 
 const (
+	PathQuotePurchaseCheckout    = "quote_purchase_checkout"
 	PathPurchaseCheckout         = "purchase_checkout"
 	PathShowBillingSubscriptions = "show_billing_subscriptions"
 	PathShowPurchases            = "show_purchases"
@@ -21,10 +22,11 @@ const (
 )
 
 type purchaseCheckoutBody struct {
-	SpaceID   coretypes.SpaceID `json:"spaceID"`
-	RequestID string            `json:"requestID"`
-	Tier      string            `json:"tier"`
-	Plan      string            `json:"plan"`
+	SpaceID   coretypes.SpaceID           `json:"spaceID"`
+	RequestID string                      `json:"requestID"`
+	Channel   showpurchase.ChannelLocator `json:"channel"`
+	Revision  string                      `json:"revision"`
+	Plan      string                      `json:"plan"`
 }
 type purchaseRef struct {
 	SpaceID    coretypes.SpaceID `json:"spaceID"`
@@ -52,6 +54,10 @@ func purchaseError(err error) error {
 		return nil
 	case errors.Is(err, showpurchase.ErrCheckoutExpiredUnpaid):
 		return showpurchase.ErrCheckoutExpiredUnpaid
+	case errors.Is(err, showpurchase.ErrAudienceUnverified):
+		return showpurchase.ErrAudienceUnverified
+	case errors.Is(err, showpurchase.ErrPurchaseQuoteChanged):
+		return showpurchase.ErrPurchaseQuoteChanged
 	case errors.Is(err, showpurchase.ErrInvalid):
 		return showpurchase.ErrInvalid
 	case errors.Is(err, showpurchase.ErrConflict):
@@ -59,6 +65,29 @@ func purchaseError(err error) error {
 	default:
 		return errPurchasesUnavailable
 	}
+}
+
+type purchaseAudienceBody struct {
+	SpaceID coretypes.SpaceID           `json:"spaceID"`
+	Channel showpurchase.ChannelLocator `json:"channel"`
+	Plan    string                      `json:"plan"`
+}
+
+func (a *API) quotePurchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b purchaseAudienceBody) (int, any, error) {
+		scope, err := f.PurchaseScope(r.Context(), c, b.SpaceID)
+		if err != nil {
+			return 0, nil, err
+		}
+		if !b.Channel.Valid() {
+			return 0, nil, facade4askstage.ErrBadRequest
+		}
+		if a.options.PurchaseAudienceCheckout == nil {
+			return 0, nil, errPurchasesUnavailable
+		}
+		q, err := a.options.PurchaseAudienceCheckout.Quote(r.Context(), scope, b.Channel, b.Plan)
+		return http.StatusOK, q, purchaseError(err)
+	})
 }
 
 func (a *API) purchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
@@ -70,11 +99,13 @@ func (a *API) purchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade
 		if err := f.CheckPurchaseCheckout(b.SpaceID); err != nil {
 			return 0, nil, err
 		}
-		offer, err := showpurchase.SelectOffer(b.Plan, b.Tier)
-		if err != nil || !purchaseIDPattern.MatchString(b.RequestID) {
+		if !b.Channel.Valid() || b.Revision == "" || !purchaseIDPattern.MatchString(b.RequestID) {
 			return 0, nil, facade4askstage.ErrBadRequest
 		}
-		raw, err := a.options.ShowPurchases.OpenCheckout(r.Context(), scope, b.RequestID, offer)
+		if a.options.PurchaseAudienceCheckout == nil {
+			return 0, nil, errPurchasesUnavailable
+		}
+		raw, err := a.options.PurchaseAudienceCheckout.Confirm(r.Context(), scope, b.Channel, b.Plan, b.Revision, b.RequestID)
 		if err != nil {
 			return 0, nil, purchaseError(err)
 		}

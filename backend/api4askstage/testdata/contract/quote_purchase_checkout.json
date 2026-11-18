@@ -1,0 +1,18 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "platform": "youtube",
+    "handle": "@test",
+    "subscribers": 900,
+    "tier": "0",
+    "amountMinor": 3600,
+    "currency": "EUR",
+    "plan": "weekly",
+    "revision": "53022d27e7e47afa567c03713aaf7cfbb5c99cc12d6b4afa952d5c2bd3971424"
+  }
+}

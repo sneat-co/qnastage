@@ -399,9 +399,10 @@ func TestOrganizerPaymentJourney(t *testing.T) {
 			opts.RoomMemberAccess = hostHTTPAuthority{}
 			opts.PurchasedShows = booking
 			opts.ShowPurchases = h.service
+			opts.PurchaseAudienceCheckout = newTestAudienceCheckout(t, opts.ShowPurchases)
 			e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 			post := func(path, body string) string { return e.must(http.MethodPost, path, uidOwner, body).Body.String() }
-			purchase := fmt.Sprintf(`{"spaceID":%q,"requestID":"order","tier":"0","plan":%q}`, spaceID, tc.plan)
+			purchase := confirmedPurchaseBody(t, e, tc.plan, "order")
 			if tc.plan == "weekly" {
 				incomplete := opts
 				incomplete.RoomMemberAccess = nil
