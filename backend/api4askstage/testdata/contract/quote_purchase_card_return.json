@@ -1,0 +1,28 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "revision": "4",
+    "remaining": 2,
+    "refundCents": 1800,
+    "currency": "EUR",
+    "options": [
+      {
+        "sourceID": "original",
+        "last4": "4242",
+        "maxMinor": 1800
+      }
+    ],
+    "selected": {
+      "sourceID": "original",
+      "last4": "4242",
+      "maxMinor": 1800
+    },
+    "confirmation": "signed",
+    "operationID": "return-op"
+  }
+}

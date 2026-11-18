@@ -159,6 +159,7 @@ func TestContract(t *testing.T) {
 	responses = append(responses, followUpJourney(t)...)
 	responses = append(responses, purchaseScenario(t)...)
 	responses = append(responses, singleShowScenario(t))
+	responses = append(responses, paidCheckoutAndReturnScenario(t)...)
 	responses = append(responses, renewalScenario(t)...)
 	responses = append(responses, customerCardScenario(t)...)
 	dir := filepath.Join("testdata", "contract")

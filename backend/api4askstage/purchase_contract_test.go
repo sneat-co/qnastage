@@ -68,3 +68,23 @@ func purchaseScenario(t *testing.T) []recorded {
 		{PathStopShowRenewal, e.must(http.MethodPost, PathStopShowRenewal, uidOwner, "{"+ref+`,"requestID":"stop"}`)},
 	}
 }
+
+// Record all three customer-facing responses through the authenticated router.
+// The returned confirmation is the input to the next request.
+func paidCheckoutAndReturnScenario(t *testing.T) []recorded {
+	t.Helper()
+	single, _, _, quote := singleCheckoutHTTP(t)
+	open := single.must(http.MethodPost, PathOpenSingleShowCheckout, uidOwner, checkoutBody(t, quote))
+	e, o := purchaseEnv(t)
+	o.ShowPurchases = contractPurchases{}
+	o.ImmediateCardReturns = &immediateCardSpy{}
+	o.TestCustomerCards = cardHandler(func(http.ResponseWriter, *http.Request, string, string) {
+		t.Fatal("immediate return used separate withdrawal endpoint")
+	})
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	ref := fmt.Sprintf(`"spaceID":%q,"purchaseID":"in_one"`, spaceID)
+	preview := e.must(http.MethodPost, PathQuotePurchaseCardReturn, uidOwner, "{"+ref+`,"sourceID":"original"}`)
+	token := jsonField(t, preview.Body.Bytes(), "confirmation")
+	confirm := e.must(http.MethodPost, PathConfirmPurchaseCardReturn, uidOwner, fmt.Sprintf(`{%s,"confirmation":%q}`, ref, token))
+	return []recorded{{PathOpenSingleShowCheckout, open}, {PathQuotePurchaseCardReturn, preview}, {PathConfirmPurchaseCardReturn, confirm}}
+}

@@ -25,7 +25,7 @@ func (m *immediateCardSpy) Preview(_ context.Context, r p.PurchaseReturnRef, sou
 }
 func (m *immediateCardSpy) Confirm(_ context.Context, r p.PurchaseReturnRef, token string) (p.CustomerCardOperation, error) {
 	m.ref, m.token = r, token
-	return p.CustomerCardOperation{OperationID: "return-op", AmountMinor: 1800, Status: "processing"}, m.err
+	return p.CustomerCardOperation{OperationID: "return-op", AmountMinor: 1800, Status: "processing", CreatedAt: start}, m.err
 }
 func TestImmediateCardReturnEndpoints(t *testing.T) {
 	e, o := purchaseEnv(t)
