@@ -182,7 +182,7 @@ jobs:
         shell: bash
         env:
           # Raise this minimum count whenever emulator tests are added.
-          MIN_EMULATOR_PASSES: '10'
+          MIN_EMULATOR_PASSES: '15'
         run: |
           set -euo pipefail
           log="${{ runner.temp }}/emulator-test.log"
