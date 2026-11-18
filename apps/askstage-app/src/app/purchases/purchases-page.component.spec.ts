@@ -227,10 +227,10 @@ describe('organizer purchase management', () => {
     expect(h.routeNativeElement?.textContent).toContain('9 remaining shows');
     expect(api.confirm).not.toHaveBeenCalled();
     api.confirm.mockRejectedValueOnce(new Error('network'));
-    click(h, 'Confirm return');
+    click(h, 'Confirm return to balance');
     await settle(h);
     expect(h.routeNativeElement?.querySelector('[role=alert]')).toBeTruthy();
-    click(h, 'Confirm return');
+    click(h, 'Confirm return to balance');
     await settle(h);
     const key = api.confirm.mock.calls[0][2];
     expect(key).toBeTruthy();
@@ -244,7 +244,7 @@ describe('organizer purchase management', () => {
     click(h, 'Check refund amount');
     await settle(h);
     expect(api.quote).toHaveBeenCalledWith('a', 'p1');
-    expect(button(h, 'Confirm return')).toBeDefined();
+    expect(button(h, 'Confirm return to balance')).toBeDefined();
     expect(api.confirm).not.toHaveBeenCalled();
   });
   it('explains a zero quote when all five shows in a pack were delivered', async () => {
@@ -268,7 +268,7 @@ describe('organizer purchase management', () => {
     expect(h.routeNativeElement?.textContent).toContain(
       'The return value is €0. This purchase has no shows left to return.',
     );
-    expect(button(h, 'Confirm return')).toBeUndefined();
+    expect(button(h, 'Confirm return to balance')).toBeUndefined();
     expect(api.confirm).not.toHaveBeenCalled();
   });
   it('retains shows on a zero quote and lets the customer stop only renewal', async () => {
@@ -282,7 +282,7 @@ describe('organizer purchase management', () => {
     await settle(h);
     click(h, 'See refund calculation');
     await settle(h);
-    expect(button(h, 'Confirm return')).toBeUndefined();
+    expect(button(h, 'Confirm return to balance')).toBeUndefined();
     expect(h.routeNativeElement?.textContent).toContain(
       'You keep your remaining shows',
     );
@@ -610,7 +610,7 @@ describe('organizer purchase management', () => {
     user.next(undefined);
     finish({ refundCents: 3900, remaining: 9, revision: 'late' });
     await settle(h);
-    expect(button(h, 'Confirm return')).toBeUndefined();
+    expect(button(h, 'Confirm return to balance')).toBeUndefined();
     expect(api.confirm).not.toHaveBeenCalled();
   });
   async function enterChannel(h: RouterTestingHarness, handle = '@creator') {

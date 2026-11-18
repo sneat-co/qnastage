@@ -22,6 +22,7 @@ import { IonHeader } from '@ionic/angular/ion-header';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import { VerifiedPlanCheckoutComponent } from './verified-plan-checkout.component';
+import { PurchaseCardReturnComponent } from './purchase-card-return.component';
 import { CardWithdrawalComponent } from './card-withdrawal.component';
 import { SingleShowPickerComponent } from './single-show-picker.component';
 import { ASKSTAGE_PLANNER } from '@sneat/extension-askstage';
@@ -44,6 +45,7 @@ import {
     SingleShowPickerComponent,
     VerifiedPlanCheckoutComponent,
     CardWithdrawalComponent,
+    PurchaseCardReturnComponent,
     CurrencyPipe,
     DatePipe,
     RouterLink,
@@ -177,7 +179,11 @@ export class PurchasesPageComponent implements OnDestroy {
   });
   protected readonly names = planNames;
   private readonly listing = signal<
-    | { scope: { userID: string; spaceID: string }; rows: ShowPurchase[] }
+    | {
+        scope: { userID: string; spaceID: string };
+        rows: ShowPurchase[];
+        cardReturns: boolean;
+      }
     | undefined
   >(undefined);
   private readonly billingListing = signal<
@@ -190,6 +196,10 @@ export class PurchasesPageComponent implements OnDestroy {
   protected readonly purchases = computed(() => {
     const listing = this.listing();
     return listing && listing.scope === this.scope() ? listing.rows : undefined;
+  });
+  protected readonly cardReturnsEnabled = computed(() => {
+    const listing = this.listing();
+    return !!listing && listing.scope === this.scope() && listing.cardReturns;
   });
   protected readonly availableBands = computed(() => {
     const totals = new Map<string, number>();
@@ -320,7 +330,11 @@ export class PurchasesPageComponent implements OnDestroy {
       if (!Array.isArray(result.purchases))
         throw new Error('Missing purchases');
       if (scope === this.scope() && version === this.sequence)
-        this.listing.set({ scope, rows: result.purchases });
+        this.listing.set({
+          scope,
+          rows: result.purchases,
+          cardReturns: result.immediateCardReturns === true,
+        });
     } catch {
       if (scope === this.scope() && version === this.sequence)
         this.error.set('Your purchases could not be loaded. Try again.');
@@ -396,6 +410,7 @@ export class PurchasesPageComponent implements OnDestroy {
       : this.quote();
     if (
       !quote ||
+      this.unresolvedCards().has(this.cardKey(purchase.purchaseID)) ||
       quote.purchaseID !== purchase.purchaseID ||
       quote.refundCents <= 0 ||
       purchase.closed ||
@@ -428,6 +443,33 @@ export class PurchasesPageComponent implements OnDestroy {
       void this.walletPanel()?.refresh();
       await this.reload(true);
     });
+  }
+
+  protected readonly currentCardScope = (userID: string, spaceID: string) => {
+    const scope = this.scope();
+    return (
+      scope?.userID === userID &&
+      scope.spaceID === spaceID &&
+      this.cardReturnsEnabled()
+    );
+  };
+  protected readonly unresolvedCards = signal<ReadonlySet<string>>(new Set());
+  protected cardKey(id: string) {
+    const scope = this.scope();
+    return JSON.stringify([scope?.userID, scope?.spaceID, id]);
+  }
+  protected markCardRequest(id: string, unresolved: boolean) {
+    const key = this.cardKey(id);
+    if (this.unresolvedCards().has(key) === unresolved) return;
+    const next = new Set(this.unresolvedCards());
+    if (unresolved) next.add(key);
+    else next.delete(key);
+    this.unresolvedCards.set(next);
+  }
+  protected cardReturnChanged(message: string) {
+    this.notice.set(message);
+    void this.walletPanel()?.refresh();
+    void this.reload(true);
   }
 
   private focusPlan(id: string) {

@@ -25,6 +25,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/showpurchase"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
@@ -139,6 +140,7 @@ type Options struct {
 	FollowUpMedia              FollowUpMedia
 	RequireAudienceOperator    AudienceOperatorCheck
 	TestCustomerCards          TestCustomerCards
+	ImmediateCardReturns       p.ImmediateCardReturns
 	PurchasedShows             PurchasedShows
 	ShowPurchases              showpurchase.Commerce
 	PurchaseAudienceCheckout   showpurchase.VerifiedCheckout

@@ -39,6 +39,7 @@ type Purchase struct {
 	Revision   uint64
 }
 type Summary struct {
+	RenewalStopped      bool        `json:"renewalStopped,omitempty"`
 	PurchaseID          string      `json:"purchaseID"`
 	Plan                string      `json:"plan"`
 	Tier                string      `json:"tier"`
@@ -115,7 +116,7 @@ func (b *Book) ApplySettlement(s Settlement) error {
 func (p Purchase) Covers(at time.Time) bool { return !at.Before(p.Start) && at.Before(p.End) }
 
 func (p Purchase) Summary(at time.Time) Summary {
-	s := Summary{PurchaseID: p.ID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Renewing: p.Renewing && !at.Before(p.Start) && at.Before(p.End), Closed: p.Closed, PeriodEnd: p.End, PeriodStart: p.Start, Expired: !at.Before(p.End), TotalUnits: p.Offer.Units, PendingReturn: p.Pending, Restricted: p.Restricted, ScheduledGrants: []time.Time{}}
+	s := Summary{RenewalStopped: p.StoppedAt != nil, PurchaseID: p.ID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Renewing: p.Renewing && !at.Before(p.Start) && at.Before(p.End), Closed: p.Closed, PeriodEnd: p.End, PeriodStart: p.Start, Expired: !at.Before(p.End), TotalUnits: p.Offer.Units, PendingReturn: p.Pending, Restricted: p.Restricted, ScheduledGrants: []time.Time{}}
 	for _, u := range p.Uses {
 		if u.Delivered {
 			s.Delivered++

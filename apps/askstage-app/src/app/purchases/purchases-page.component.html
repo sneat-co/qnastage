@@ -326,10 +326,12 @@
                     </button>
                     <button
                       class="confirm"
-                      [disabled]="busy()"
+                      [disabled]="
+                        busy() || unresolvedCards().has(cardKey(p.purchaseID))
+                      "
                       (click)="confirm(p)"
                     >
-                      Confirm return
+                      Confirm return to balance
                     </button>
                   } @else if (q.remaining === 0) {
                     <p>
@@ -358,6 +360,19 @@
                     }
                   </button>
                 }
+              }
+              @if (cardReturnsEnabled() && scope(); as current) {
+                <askstage-purchase-card-return
+                  [userID]="current.userID"
+                  [spaceID]="current.spaceID"
+                  [purchase]="p"
+                  [scopeCurrent]="currentCardScope"
+                  (unresolved)="markCardRequest(p.purchaseID, $event)"
+                  [preview]="
+                    quote()?.purchaseID === p.purchaseID ? quote() : undefined
+                  "
+                  (changed)="cardReturnChanged($event)"
+                />
               }
             </section>
           }

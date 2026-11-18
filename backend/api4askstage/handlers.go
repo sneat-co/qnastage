@@ -62,6 +62,10 @@ func (a *API) routes() *http.ServeMux {
 			post(action, a.customerCards(action))
 		}
 	}
+	if a.options.ImmediateCardReturns != nil && a.options.TestCustomerCards != nil {
+		post(PathQuotePurchaseCardReturn, a.quotePurchaseCardReturn)
+		post(PathConfirmPurchaseCardReturn, a.confirmPurchaseCardReturn)
+	}
 	if a.options.ShowPurchases != nil {
 		post(PathQuotePurchaseCheckout, a.quotePurchaseCheckout)
 		post(PathPurchaseCheckout, a.purchaseCheckout)

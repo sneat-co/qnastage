@@ -1,0 +1,42 @@
+@if (offer(); as q) {
+  @if (q.selected; as card) {
+    @if (q.options.length > 1) {
+      <label
+        >Refund card
+        <select
+          [value]="card.sourceID"
+          [disabled]="busy()"
+          (change)="load($any($event.target).value)"
+        >
+          @for (option of q.options; track option.sourceID) {
+            <option [value]="option.sourceID">
+              Card ending in {{ option.last4 }}
+            </option>
+          }
+        </select>
+      </label>
+    }
+    <p>
+      Return {{ q.remaining }} unused
+      {{ q.remaining === 1 ? 'show' : 'shows' }} and refund
+      {{ q.refundCents / 100 | currency: 'EUR' }} to the card ending in
+      {{ card.last4 }}. This closes the purchase.
+    </p>
+    <button type="button" [disabled]="busy()" (click)="confirm()">
+      Confirm return and card refund
+    </button>
+  }
+}
+@if (notice()) {
+  <p role="status">{{ notice() }}</p>
+  @if (saved()) {
+    <button type="button" [disabled]="busy()" (click)="status()">
+      Check original request
+    </button>
+  }
+  @if (preview()) {
+    <button type="button" [disabled]="busy()" (click)="load()">
+      Review card option again
+    </button>
+  }
+}

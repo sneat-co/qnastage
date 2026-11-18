@@ -137,8 +137,9 @@ func (a *API) showPurchases(w http.ResponseWriter, r *http.Request, f *facade4as
 			purchases = []showpurchase.Summary{}
 		}
 		return struct {
-			Purchases []showpurchase.Summary `json:"purchases"`
-		}{purchases}, purchaseError(err)
+			Purchases            []showpurchase.Summary `json:"purchases"`
+			ImmediateCardReturns bool                   `json:"immediateCardReturns,omitempty"`
+		}{purchases, a.options.ImmediateCardReturns != nil && a.options.TestCustomerCards != nil}, purchaseError(err)
 	})
 }
 func (a *API) quoteShowReturn(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {

@@ -34,9 +34,10 @@ type payments struct {
 	returns *p.PurchaseReturnService
 }
 type Services struct {
-	Store    *Store
-	Commerce *s.Service
-	Bookings f.PurchasedShows
+	Store                        *Store
+	Commerce                     *s.Service
+	Bookings                     f.PurchasedShows
+	ImmediateCardReturnAuthority p.ImmediateCardReturnAuthority
 }
 
 func NewServices(db dal.DB, funding FundingAuthority, stop StopAuthority, hosted HostedRail, evidence ShowEvidence, credit p.PurchaseReturnWalletCreditTx, now func() time.Time) (Services, error) {
@@ -57,7 +58,7 @@ func NewServices(db dal.DB, funding FundingAuthority, stop StopAuthority, hosted
 		return Services{}, err
 	}
 	commerce, err := s.NewService(store, r, now)
-	return Services{store, commerce, booking}, err
+	return Services{Store: store, Commerce: commerce, Bookings: booking, ImmediateCardReturnAuthority: r}, err
 }
 func (r *payments) Checkout(ctx context.Context, order s.Order) (string, error) {
 	url, err := r.hosted.Open(ctx, order.ID)
