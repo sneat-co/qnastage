@@ -1,0 +1,107 @@
+package facade4askstage
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/sneat-go-core/coretypes"
+)
+
+// SingleShowFeedback is the TEST worker's handler for one enrolled Space.
+type SingleShowFeedback struct {
+	facade *Facade
+	space  coretypes.SpaceID
+}
+
+var _ p.DirectChargeFeedbackHandler = (*SingleShowFeedback)(nil)
+var _ p.DirectChargePaidDecisionHandler = (*SingleShowFeedback)(nil)
+
+func (f *Facade) TestSingleShowFeedback(space coretypes.SpaceID) (*SingleShowFeedback, error) {
+	if _, err := f.TestSingleShowPaidReceiver(space); err != nil {
+		return nil, err
+	}
+	return &SingleShowFeedback{facade: f, space: space}, nil
+}
+
+func (h *SingleShowFeedback) payment(e p.DirectChargeFeedbackEvent) (SingleShowPayment, error) {
+	r := e.Route
+	payment := SingleShowPayment{ChargeID: r.ChargeID, EventID: e.ID, Consumer: r.Consumer, Mode: string(r.Mode), SpaceID: r.SpaceID, ProductKey: r.ProductKey, Seq: int64(r.Seq)}
+	s := e.Summary
+	if r.SpaceID != string(h.space) || s.Paid < 0 || s.Returned < 0 || s.Returned > s.Paid || s.Owed < 0 || s.Owed > s.Paid-s.Returned {
+		return SingleShowPayment{}, ErrInvalidState
+	}
+	return payment, nil
+}
+
+func (h *SingleShowFeedback) DecideDirectChargePaid(ctx context.Context, e p.DirectChargeFeedbackEvent) (p.DirectChargePaidDecision, error) {
+	retry := p.DirectChargePaidDecision{Answer: "retry_later"}
+	paid, err := h.payment(e)
+	var payload struct {
+		P        int    `json:"p"`
+		Amount   int64  `json:"amount"`
+		Currency string `json:"currency"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(e.Payload))
+	decoder.DisallowUnknownFields()
+	if err != nil || e.Kind != "paid" || e.Summary.State != "paid" || !json.Valid(e.Payload) || decoder.Decode(&payload) != nil || payload.P < 1 || payload.Amount <= 0 || payload.Amount > e.Summary.Paid || payload.Currency != "EUR" {
+		return retry, ErrBadRequest
+	}
+	paid.Currency, paid.AmountMinor = payload.Currency, payload.Amount
+	decision, err := h.facade.applyTestSingleShowPayment(ctx, paid)
+	if err != nil {
+		return retry, err
+	}
+	answer := p.DirectChargePaidDecision{Answer: decision.Answer}
+	if decision.Answer == "refund_owed" {
+		answer.Cancel = &p.DirectChargeCancelRequest{Key: decision.CancelKey, Reason: decision.Reason}
+	}
+	return answer, nil
+}
+
+// HandleDirectChargeEvent leaves unimplemented resync and lifecycle events at
+// the outbox head. Only the typed paid method may authorize publication.
+func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.DirectChargeFeedbackEvent) (string, error) {
+	payment, err := h.payment(e)
+	var facts map[string]json.RawMessage
+	if err != nil || e.Kind != "checkout_expired" || (e.Summary.State != "lapsed" && e.Summary.State != "exhausted") || json.Unmarshal(e.Payload, &facts) != nil || facts == nil || len(facts) != 0 {
+		return "retry_later", ErrBadRequest
+	}
+	show, err := payment.originalShow()
+	if err != nil {
+		return "retry_later", err
+	}
+	err = h.facade.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		s, err := readShow(ctx, tx, show)
+		if err != nil {
+			return err
+		}
+		if s.Kind != dbo4askstage.ShowKind || s.LevelKind() != dbo4askstage.LevelVideo || s.PurchaseID != "" || s.Charge == nil || s.Charge.ID != payment.ChargeID || s.Level.PriceMinor <= 0 || s.Level.Currency != "EUR" {
+			return ErrInvalidState
+		}
+		charge := s.Charge
+		if charge.LastSeq >= payment.Seq {
+			return nil
+		}
+		if charge.LastSeq != payment.Seq-1 {
+			return ErrInvalidState
+		}
+		key := dal4askstage.NewShowKey(show)
+		seq := set(payment.Seq, "charge", "lastSeq")
+		if s.State == dbo4askstage.ShowStateCancelled && charge.State == "cancelled" {
+			return write(ctx, tx, key, seq)
+		}
+		if charge.State != "checkout" && charge.State != "expired" {
+			return ErrInvalidState
+		}
+		return write(ctx, tx, key, seq, set("expired", "charge", "state"))
+	})
+	if err != nil {
+		return "retry_later", err
+	}
+	return "accepted", nil
+}
