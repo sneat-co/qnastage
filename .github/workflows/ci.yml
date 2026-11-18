@@ -47,21 +47,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Reject bot and host implementation imports
-        shell: bash
-        run: |
-          set -euo pipefail
-          if git grep -nE '"github\.com/sneat-co/(sneat-go|sneat-bots)/|"github\.com/bots-go-framework' -- ':(glob)backend/**/*.go'; then
-            echo 'AskStage.tv backend must not import bot delivery or the executable host.' >&2
-            exit 1
-          fi
-          imports="$(git grep -nE '"github\.com/sneat-co/[^" ]+/backend' -- ':(glob)backend/**/*.go' || true)"
-          unexpected="$(printf '%s\n' "$imports" | grep -vE '"github\.com/sneat-co/(askstage|ext-[a-z0-9-]+)/backend' || true)"
-          if [ -n "$unexpected" ]; then
-            printf '%s\n' "$unexpected" >&2
-            echo 'AskStage.tv may depend only on its implementation and explicit extension contracts.' >&2
-            exit 1
-          fi
+      - name: Check backend capability imports
+        run: GO111MODULE=off go test -count=1 ./.github/architecture
 
   # Storage drivers (Firestore SDK, dalgo adapters) belong to the host, not to
   # an extension implementation. backend/.wb-deps-policy.yaml declares the type.
@@ -195,7 +182,7 @@ jobs:
         shell: bash
         env:
           # Raise this minimum count whenever emulator tests are added.
-          MIN_EMULATOR_PASSES: '10'
+          MIN_EMULATOR_PASSES: '15'
         run: |
           set -euo pipefail
           log="${{ runner.temp }}/emulator-test.log"
