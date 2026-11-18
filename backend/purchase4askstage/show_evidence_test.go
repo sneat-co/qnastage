@@ -27,15 +27,19 @@ func TestRecordedAudienceBandsAndSources(t *testing.T) {
 			counts = append(counts, audienceBands[i+1].minimum-1)
 		}
 		for _, n := range counts {
-			level.Subscribers, level.Band = n, band.label
+			level.Subscribers, level.Band = &n, band.label
 			tier, err := read()
 			require.NoError(t, err)
 			require.Equal(t, band.tier, tier)
 		}
 	}
+	level.Subscribers = nil
+	_, err := read()
+	require.ErrorIs(t, err, ErrShowEvidencePending)
+	level.Subscribers = new(int64(10_000_000))
 	actor := "operator"
 	show.Channel.Platform = "twitch"
-	_, err := read()
+	_, err = read()
 	require.ErrorIs(t, err, ErrShowEvidencePending)
 	level.Source = "confirmed"
 	_, err = read()
@@ -46,7 +50,7 @@ func TestRecordedAudienceBandsAndSources(t *testing.T) {
 	level.Band = "up to 999"
 	_, err = read()
 	require.ErrorIs(t, err, ErrShowEvidencePending)
-	level.Subscribers = -1
+	level.Subscribers = new(int64(-1))
 	_, err = read()
 	require.ErrorIs(t, err, ErrShowEvidencePending)
 	level.Source = ""
@@ -100,9 +104,11 @@ func TestRecordedDeliverySettlesPartiallyUsedPack(t *testing.T) {
 	// Simulate the independent destination observer completing after End.
 	final := false
 	observerErr := errors.New("destination has not finalized")
-	evidence := RecordedShowEvidence{VerifyFinalMeasurement: func(_ context.Context, tx dal.ReadTransaction, ref dal4askstage.ShowRef) error {
+	evidence := RecordedShowEvidence{VerifyFinalMeasurement: func(_ context.Context, tx dal.ReadTransaction, ref dal4askstage.ShowRef, snapshot *d.ShowDbo) error {
+		require.Equal(t, d.ShowStateEnded, snapshot.State)
+		require.Len(t, snapshot.Stream.Intervals, 1)
 		require.NotNil(t, tx)
-		require.Equal(t, "short", ref.ShowID)
+		require.Equal(t, "spaceabc", string(ref.SpaceID))
 		if !final {
 			return observerErr
 		}
@@ -124,7 +130,7 @@ func TestRecordedDeliverySettlesPartiallyUsedPack(t *testing.T) {
 	}
 	for _, id := range []string{"one", "two", "three", "short"} {
 		ref.ShowID = id
-		show = &d.ShowDbo{State: d.ShowStatePlanning, Level: &d.ShowLevel{Kind: d.LevelVideo, Source: "read", ReadAt: start, Band: "Up to 999", Subscribers: 250}, Channel: &d.ShowChannel{Platform: "youtube", Handle: "@pilot"}}
+		show = &d.ShowDbo{State: d.ShowStatePlanning, Level: &d.ShowLevel{Kind: d.LevelVideo, Source: "read", ReadAt: start, Band: "Up to 999", Subscribers: new(int64(250))}, Channel: &d.ShowChannel{Platform: "youtube", Handle: "@pilot"}}
 		save()
 		require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 			rec := record.NewRecordWithData(dal4askstage.NewShowKey(ref), new(d.ShowDbo))
@@ -146,13 +152,12 @@ func TestRecordedDeliverySettlesPartiallyUsedPack(t *testing.T) {
 		}
 		show.Stream = &d.ShowStream{Measurement: "complete", Intervals: []d.StreamInterval{{Start: start, Stop: minutes(n)}}}
 		save()
-		if id == "short" {
-			withoutObserver, err := e.ShowReservations(RecordedShowEvidence{})
-			require.NoError(t, err)
-			require.ErrorIs(t, withoutObserver.ResolveEnded(ctx, ref), ErrShowEvidencePending)
-			require.ErrorIs(t, bookings.ResolveEnded(ctx, ref), observerErr)
-			final = true
-		}
+		final = false
+		withoutObserver, err := e.ShowReservations(RecordedShowEvidence{})
+		require.NoError(t, err)
+		require.ErrorIs(t, withoutObserver.ResolveEnded(ctx, ref), ErrShowEvidencePending)
+		require.ErrorIs(t, bookings.ResolveEnded(ctx, ref), observerErr)
+		final = true
 		require.NoError(t, bookings.ResolveEnded(ctx, ref))
 		require.NoError(t, bookings.ResolveEnded(ctx, ref))
 	}
@@ -177,7 +182,7 @@ func TestRecordedEvidenceRejectsFutureFacts(t *testing.T) {
 	now := e.now()
 	ahead := now.Add(time.Second)
 	r := RecordedShowEvidence{Now: func() time.Time { return now }}
-	show := &d.ShowDbo{State: d.ShowStateEnded, LiveAt: &now, EndedAt: &ahead, Channel: &d.ShowChannel{Platform: "youtube", Handle: "@pilot"}, Level: &d.ShowLevel{Kind: d.LevelVideo, Source: "read", Subscribers: 999, Band: "Up to 999", ReadAt: ahead}}
+	show := &d.ShowDbo{State: d.ShowStateEnded, LiveAt: &now, EndedAt: &ahead, Channel: &d.ShowChannel{Platform: "youtube", Handle: "@pilot"}, Level: &d.ShowLevel{Kind: d.LevelVideo, Source: "read", Subscribers: new(int64(999)), Band: "Up to 999", ReadAt: ahead}}
 	ref := dal4askstage.ShowRef{SpaceID: "spaceabc", ShowID: "future"}
 	_, err := r.AudienceTier(t.Context(), nil, ref, show)
 	require.ErrorIs(t, err, ErrShowEvidencePending)

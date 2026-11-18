@@ -23,10 +23,10 @@ var ErrShowEvidencePending = errors.New("verified show evidence is unavailable")
 type RecordedShowEvidence struct {
 	// Now defaults to the server clock.
 	Now func() time.Time
-	// VerifyFinalMeasurement must establish that the destination observer has
-	// finished processing this show's broadcast, using this same transaction.
-	// An ended show may still be receiving delayed provider observations.
-	VerifyFinalMeasurement func(context.Context, dal.ReadTransaction, dal4askstage.ShowRef) error
+	// VerifyFinalMeasurement must match the observer's sealed result for the
+	// supplied show's exact broadcast and final intervals in this transaction.
+	// An ended show alone may still be receiving corrections.
+	VerifyFinalMeasurement func(context.Context, dal.ReadTransaction, dal4askstage.ShowRef, *dbo4askstage.ShowDbo) error
 }
 
 var _ ShowEvidence = RecordedShowEvidence{}
@@ -56,6 +56,9 @@ func (r RecordedShowEvidence) AudienceTier(_ context.Context, _ dal.ReadTransact
 		return "", ErrShowEvidencePending
 	}
 	level := show.Level
+	if level.Subscribers == nil {
+		return "", ErrShowEvidencePending
+	}
 	switch level.Source {
 	case "read":
 		if show.Channel.Platform != "youtube" || level.ReadAt.IsZero() || level.ReadAt.After(r.now()) {
@@ -70,7 +73,7 @@ func (r RecordedShowEvidence) AudienceTier(_ context.Context, _ dal.ReadTransact
 	}
 	for i := len(audienceBands) - 1; i >= 0; i-- {
 		band := audienceBands[i]
-		if level.Subscribers >= band.minimum {
+		if *level.Subscribers >= band.minimum {
 			if strings.EqualFold(level.Band, band.label) || (band.tier == "5" && level.Band == "10,000,000 and more") {
 				return band.tier, nil
 			}
@@ -89,15 +92,18 @@ func (r RecordedShowEvidence) Delivered(ctx context.Context, tx dal.ReadwriteTra
 		return false, ErrShowEvidencePending
 	}
 	delivered, err := measuredDelivery(&show)
-	if err != nil || delivered {
-		return delivered, err
+	if err != nil {
+		return false, err
 	}
-	// A complete but still evolving (or newly initialized) timeline can
-	// establish a lower bound. It cannot prove a final shortfall.
+	// Both consuming a show and releasing it become permanent. A
+	// destination may correct an earlier interval after the host ends the show.
 	if r.VerifyFinalMeasurement == nil {
 		return false, ErrShowEvidencePending
 	}
-	return false, r.VerifyFinalMeasurement(ctx, tx, ref)
+	if err = r.VerifyFinalMeasurement(ctx, tx, ref, &show); err != nil {
+		return false, err
+	}
+	return delivered, nil
 }
 
 func measuredDelivery(show *dbo4askstage.ShowDbo) (bool, error) {
