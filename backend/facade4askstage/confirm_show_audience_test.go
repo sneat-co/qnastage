@@ -8,6 +8,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	d "github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/stretchr/testify/require"
 )
 
@@ -20,9 +21,11 @@ func TestPilotAudienceConfirmation(t *testing.T) {
 		return &d.ShowDbo{Kind: d.ShowKind, CreatedBy: organiser.UserID, Channel: &channel, State: d.ShowStatePlanning, Level: &d.ShowLevel{Kind: d.LevelVideo}}
 	}
 	req := ConfirmShowAudienceRequest{ShowRequest: ref, Channel: channel, Subscribers: new(int64(0))}
-	check := func(ctx context.Context, tx dal.ReadTransaction, uid string, show dal4askstage.ShowRef) error {
+	check := func(ctx context.Context, tx dal.ReadTransaction, uid string, staffSpace coretypes.SpaceID, role string) error {
 		require.NotNil(t, tx)
-		require.Equal(t, testShow, show)
+		require.Equal(t, coretypes.SpaceID("askstage"), staffSpace)
+		require.NotEqual(t, testShow.SpaceID, staffSpace)
+		require.Equal(t, "audience_verifier", role)
 		if uid != organiser.UserID {
 			return ErrForbidden
 		}
@@ -33,7 +36,7 @@ func TestPilotAudienceConfirmation(t *testing.T) {
 	e.f.requireAudienceOperator = check
 	require.ErrorIs(t, confirm(), ErrShowNotFound)
 	require.ErrorIs(t, e.f.ConfirmShowAudience(ctx, Caller{UserID: "outsider"}, req), ErrForbidden)
-	e.f.requireAudienceOperator = func(context.Context, dal.ReadTransaction, string, dal4askstage.ShowRef) error { return errFault }
+	e.f.requireAudienceOperator = func(context.Context, dal.ReadTransaction, string, coretypes.SpaceID, string) error { return errFault }
 	require.ErrorIs(t, confirm(), errFault)
 	e.f.requireAudienceOperator = check
 	for _, id := range []string{"", "bad/uid", "__reserved__"} {
@@ -113,7 +116,7 @@ func TestCompetingPilotCountsCannotBothConfirm(t *testing.T) {
 	ctx := t.Context()
 	ch := d.ShowChannel{Platform: "twitch", Handle: "@pilot"}
 	putShow(t, e.db, testShow, &d.ShowDbo{Kind: d.ShowKind, State: d.ShowStatePlanning, Channel: &ch, Level: &d.ShowLevel{Kind: d.LevelVideo}})
-	e.f.requireAudienceOperator = func(context.Context, dal.ReadTransaction, string, dal4askstage.ShowRef) error { return nil }
+	e.f.requireAudienceOperator = func(context.Context, dal.ReadTransaction, string, coretypes.SpaceID, string) error { return nil }
 	type result struct {
 		count int64
 		actor string

@@ -10,12 +10,18 @@ import (
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
-// AudienceOperatorCheck requires the authenticated person to hold the pilot operator
-// permission for this show. Implementations check trusted authority in the supplied
-// read transaction. A buyer's Space or show role does not confer this permission.
-type AudienceOperatorCheck func(context.Context, dal.ReadTransaction, string, dal4askstage.ShowRef) error
+// The same staff Space governs audience confirmations across all creator Spaces.
+const (
+	AudienceVerifierSpaceID coretypes.SpaceID = "askstage"
+	AudienceVerifierRole                      = "audience_verifier"
+)
+
+// AudienceOperatorCheck checks active membership and the protected role in the
+// provisioned staff Space using the same transaction that records the count.
+type AudienceOperatorCheck func(ctx context.Context, tx dal.ReadTransaction, userID string, spaceID coretypes.SpaceID, role string) error
 
 type ConfirmShowAudienceRequest struct {
 	ShowRequest
@@ -41,7 +47,7 @@ func (f *Facade) ConfirmShowAudience(ctx context.Context, caller Caller, req Con
 	}
 	ref := dal4askstage.ShowRef{SpaceID: req.SpaceID, ShowID: req.ShowID}
 	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if err := f.requireAudienceOperator(ctx, tx, caller.UserID, ref); err != nil {
+		if err := f.requireAudienceOperator(ctx, tx, caller.UserID, AudienceVerifierSpaceID, AudienceVerifierRole); err != nil {
 			return err
 		}
 		var show dbo4askstage.ShowDbo

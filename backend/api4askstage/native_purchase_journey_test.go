@@ -14,6 +14,7 @@ import (
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
 	"github.com/sneat-co/sneat-core-modules/wallet/facade4wallet"
 	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/briefs4contactus"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/sneat-co/sneat-go-core/models/dbmodels"
 	"github.com/stretchr/testify/require"
@@ -103,8 +104,8 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			opts.ShowRoom, opts.Streamer, opts.TerminalRoom = ports, ports, ports
 			opts.RoomMemberAccess = hostHTTPAuthority{}
 			opts.PurchasedShows, opts.ShowPurchases = services.Bookings, services.Commerce
-			opts.RequireAudienceOperator = func(_ context.Context, _ dal.ReadTransaction, uid string, _ dal4askstage.ShowRef) error {
-				if uid != "pilot-operator" {
+			opts.RequireAudienceOperator = func(_ context.Context, _ dal.ReadTransaction, uid string, staffSpace coretypes.SpaceID, role string) error {
+				if uid != "pilot-operator" || staffSpace != "askstage" || role != "audience_verifier" {
 					return f.ErrForbidden
 				}
 				return nil

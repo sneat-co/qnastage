@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/sneat-co/askstage/backend/dal4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,8 +19,8 @@ func TestPilotAudienceRouteRequiresBoundOperatorAndServerOnlyEvidence(t *testing
 	id, _ := e.plan(uidOwner, "rq-operator-pilot-0001")
 	e.must(http.MethodPost, PathEditShow, uidOwner, levelBody(id, "video"))
 	opts := options(e.clock, 2)
-	opts.RequireAudienceOperator = func(_ context.Context, _ dal.ReadTransaction, uid string, ref dal4askstage.ShowRef) error {
-		if uid != "operator" || ref.ShowID != id || ref.SpaceID != spaceID {
+	opts.RequireAudienceOperator = func(_ context.Context, _ dal.ReadTransaction, uid string, staffSpace coretypes.SpaceID, role string) error {
+		if uid != "operator" || staffSpace != "askstage" || role != "audience_verifier" {
 			return f.ErrForbidden
 		}
 		return nil
