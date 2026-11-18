@@ -110,13 +110,28 @@
                 <p>
                   {{ availableTotal() }} shows available across your purchases.
                 </p>
-              }
-              @for (band of availableBands(); track band.id) {
+                <table aria-labelledby="available-shows">
+                  <thead>
+                    <tr>
+                      <th scope="col">Subscribers or followers</th>
+                      <th scope="col">Shows</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (band of availableBands(); track band.id) {
+                      <tr>
+                        <th scope="row">{{ band.label }}</th>
+                        <td>{{ band.count }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              } @else if (availableBands()[0]; as band) {
                 <p>
                   {{ band.label }} — {{ band.count }}
                   {{ band.count === 1 ? 'show' : 'shows' }}
                 </p>
-              } @empty {
+              } @else {
                 <p>0 shows available across your purchases.</p>
               }
               @if (availableBands().length) {

@@ -332,8 +332,22 @@ describe('organizer purchase management', () => {
       h.routeNativeElement?.querySelector(
         'section[aria-labelledby="available-shows"]',
       )?.textContent;
-    expect(summary()).toContain('1,000–9,999 — 2 shows');
-    expect(summary()).toContain('10,000–99,999 — 3 shows');
+    const table = h.routeNativeElement?.querySelector(
+      'table[aria-labelledby="available-shows"]',
+    );
+    expect(
+      Array.from(table?.querySelectorAll('th[scope="col"]') ?? [], (x) =>
+        x.textContent?.trim(),
+      ),
+    ).toEqual(['Subscribers or followers', 'Shows']);
+    expect(
+      Array.from(table?.querySelectorAll('tbody tr') ?? [], (row) =>
+        Array.from(row.children, (cell) => cell.textContent?.trim()),
+      ),
+    ).toEqual([
+      ['1,000–9,999', '2'],
+      ['10,000–99,999', '3'],
+    ]);
     expect(summary()).not.toContain('100,000–999,999');
     api.list.mockResolvedValue({
       purchases: [{ ...bought, tier: '1', available: 1 }],

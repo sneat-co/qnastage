@@ -57,6 +57,26 @@ import {
       border-block-start: 1px solid var(--ion-color-light-shade);
       padding-block: 0.75rem;
     }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th,
+    td {
+      text-align: start;
+      padding: 0.4rem 0;
+    }
+    thead {
+      border-block-end: 1px solid var(--ion-color-light-shade);
+    }
+    tbody th {
+      font-weight: normal;
+    }
+    th:last-child,
+    td {
+      text-align: end;
+      font-variant-numeric: tabular-nums;
+    }
     label,
     select {
       display: block;
