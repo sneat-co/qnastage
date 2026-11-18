@@ -206,6 +206,15 @@ func (a *API) showBillingSubscriptions(w http.ResponseWriter, r *http.Request, _
 		if err != nil {
 			return nil, purchaseError(err)
 		}
+		renewals := a.options.PurchaseRenewals
+		scoped, limited := renewals.(interface{ CanReview(string) bool })
+		if renewals == nil || limited && !scoped.CanReview(scope.SpaceID) {
+			for i := range items {
+				if items[i].Renewing && items[i].RenewalDecision != "" {
+					items[i].RenewalDecision = "review_unavailable"
+				}
+			}
+		}
 		if items == nil {
 			items = []showpurchase.BillingSubscription{}
 		}

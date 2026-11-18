@@ -107,3 +107,36 @@ func TestRenewalRoutesUseSignedOriginalPayer(t *testing.T) {
 	}
 	require.Equal(t, rev, backend.revision)
 }
+
+type subscriptionsForReview struct{ contractPurchases }
+
+func (subscriptionsForReview) BillingSubscriptions(context.Context, s.Scope) ([]s.BillingSubscription, error) {
+	return []s.BillingSubscription{{PurchaseID: "in_current", Renewing: true, RenewalDecision: s.RenewalAwaiting}}, nil
+}
+
+type scopedReview struct {
+	backedReview
+	enrolled bool
+}
+
+func (s scopedReview) CanReview(string) bool { return s.enrolled }
+
+func TestSubscriptionReviewAvailabilityFollowsSpaceEnrollment(t *testing.T) {
+	e, o := purchaseEnv(t)
+	o.ShowPurchases = subscriptionsForReview{}
+	for _, tc := range []struct {
+		service *scopedReview
+		want    string
+	}{{nil, "review_unavailable"}, {&scopedReview{}, "review_unavailable"}, {&scopedReview{enrolled: true}, s.RenewalAwaiting}} {
+		if tc.service != nil {
+			o.PurchaseRenewals = tc.service
+		}
+		e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+		res := e.must(http.MethodGet, PathShowBillingSubscriptions+"?spaceID="+string(spaceID), uidOwner, "")
+		var body struct{ Subscriptions []s.BillingSubscription }
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &body))
+		require.Len(t, body.Subscriptions, 1)
+		require.Equal(t, tc.want, body.Subscriptions[0].RenewalDecision)
+		require.True(t, body.Subscriptions[0].Renewing)
+	}
+}

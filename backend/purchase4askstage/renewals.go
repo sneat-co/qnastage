@@ -54,7 +54,9 @@ func (store *Store) UpdateRenewal(ctx context.Context, scope s.Scope, id string,
 		if !p.ValidRenewalState() || p.NextRenewal == nil {
 			return s.ErrConflict
 		}
-		if p.NextRenewal.Decision == s.RenewalAuthorized && (!had || previous.Decision != s.RenewalAuthorized) {
+		// A replay can still produce a new payment-provider write. Recheck the
+		// original payer and stop fence even when the product consent is unchanged.
+		if p.NextRenewal.Decision == s.RenewalAuthorized {
 			authority, ok := store.funding.(RenewalFunding)
 			if !ok {
 				return s.ErrRenewalUnavailable
