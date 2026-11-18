@@ -101,3 +101,5 @@ const (
 	// plus this.
 	LiveSweepAfterHours = 6
 )
+
+const FollowUpsCollection = "followUps"

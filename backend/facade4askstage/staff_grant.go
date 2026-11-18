@@ -58,7 +58,7 @@ func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r Staf
 	if caller.UserID == "" {
 		return nil, ErrUnauthenticated
 	}
-	if !validCode(r.Code) || !core.IsAlphanumericOrUnderscore(r.ContactID) || (r.Role != "host" && r.Role != "moderator") {
+	if !validCode(r.Code) || !core.IsAlphanumericOrUnderscore(r.ContactID) || (r.Role != "host" && r.Role != "moderator" && r.Role != ParticipantRoleFollowUpper) {
 		return nil, ErrBadRequest
 	}
 	if f.staffGrants == nil {
