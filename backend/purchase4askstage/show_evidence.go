@@ -9,6 +9,7 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
@@ -30,19 +31,6 @@ type RecordedShowEvidence struct {
 }
 
 var _ ShowEvidence = RecordedShowEvidence{}
-
-var audienceBands = [...]struct {
-	minimum int64
-	label   string
-	tier    string
-}{
-	{0, "up to 999", "0"},
-	{1_000, "1,000–9,999", "1"},
-	{10_000, "10,000–99,999", "2"},
-	{100_000, "100,000–999,999", "3"},
-	{1_000_000, "1,000,000–9,999,999", "4"},
-	{10_000_000, "10,000,000+", "5"},
-}
 
 func (r RecordedShowEvidence) now() time.Time {
 	if r.Now != nil {
@@ -71,14 +59,9 @@ func (r RecordedShowEvidence) AudienceTier(_ context.Context, _ dal.ReadTransact
 	default:
 		return "", ErrShowEvidencePending
 	}
-	for i := len(audienceBands) - 1; i >= 0; i-- {
-		band := audienceBands[i]
-		if *level.Subscribers >= band.minimum {
-			if strings.EqualFold(level.Band, band.label) || (band.tier == "5" && level.Band == "10,000,000 and more") {
-				return band.tier, nil
-			}
-			break
-		}
+	band, tier := const4askstage.AudienceBand(*level.Subscribers)
+	if tier != "" && (strings.EqualFold(level.Band, band) || tier == "5" && level.Band == "10,000,000 and more") {
+		return tier, nil
 	}
 	return "", ErrShowEvidencePending
 }

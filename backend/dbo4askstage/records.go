@@ -103,7 +103,7 @@ const (
 
 // ShowLevel is the show record's "level": its kind (Sheet 1c, P1), set at
 // create, changed freely while planning and fixed at Publish, and the price
-// level of a paid show (revision 14, L23), which no step writes yet, so it is
+// level of a paid show (revision 14, L23), which is
 // left out of the stored record while unset.
 type ShowLevel struct {
 	Kind        string     `json:"kind" firestore:"kind"`
