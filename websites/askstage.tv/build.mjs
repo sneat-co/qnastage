@@ -57,7 +57,7 @@ const BUILD_KEYS = ['Up to', 'Prices per show', 'Subscribers or followers', 'Sin
 // Legal pages are never machine-translated: in every locale their <main> stays the
 // English text (lang="en"), under a one-line note in the locale's language. Drafted
 // translations wait, unpublished, in i18n-drafts/ until the owner approves a language.
-const LEGAL = ['/privacy/', '/terms/'];
+const LEGAL = ['/privacy/', '/terms/', '/payment-and-refund-policy/'];
 const legalSkip = (html, url) => LEGAL.includes(url) ? html.replace('<main id="main">', '<main id="main" lang="en" data-i18n-skip>') : html;
 // <time datetime="YYYY-MM-DD"> shows the date in the locale's own format (Intl)
 const localDates = (html, loc) => html.replace(/(<time datetime="(\d{4}-\d{2}-\d{2})">)[^<]*(<\/time>)/g, (_, a, iso, z) => {
