@@ -12,6 +12,8 @@ func TestKeys(t *testing.T) {
 	}{
 		{"space record", NewSpaceRecordKey(show.SpaceID).String(), "spaces/space1/ext/askstage"},
 		{"show", NewShowKey(show).String(), base},
+		{"purchase document", NewPurchaseKey(show.SpaceID, "in_123").String(), "spaces/space1/ext/askstage/purchases/in_123"},
+		{"purchase collection", NewPurchasesRef(show.SpaceID).Parent().String() + "/" + NewPurchasesRef(show.SpaceID).Name(), "spaces/space1/ext/askstage/purchases"},
 		{"shows", NewShowsRef(show.SpaceID).Parent().String() + "/" + NewShowsRef(show.SpaceID).Name(), "spaces/space1/ext/askstage/shows"},
 		{"question", NewQuestionKey(show, "q_1").String(), base + "/questions/q_1"},
 		{"person", NewPersonKey(show, "u1").String(), base + "/people/u1"},
