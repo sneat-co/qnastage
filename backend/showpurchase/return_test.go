@@ -15,12 +15,12 @@ type returnFixture struct {
 	actions    []string
 }
 
-var authorityFailure = errors.New("injected authority failure")
+var errAuthorityFailure = errors.New("injected authority failure")
 
 func (f *returnFixture) step(name string) error {
 	f.actions = append(f.actions, name)
 	if f.failedStep == name {
-		return authorityFailure
+		return errAuthorityFailure
 	}
 	return nil
 }
@@ -53,10 +53,10 @@ func TestReturnAuthoritySequencing(t *testing.T) {
 		{"new pack", ReturnIntent{Quote: quote, OrderID: "order"}, "", nil, []string{"prepare", "credit"}},
 		{"already completed", ReturnIntent{Quote: quote, OrderID: "order", StopRenewal: true, Completed: true}, "", nil, []string{"prepare"}},
 		{"current subscription", ReturnIntent{Quote: quote, OrderID: "order", StopRenewal: true}, "", nil, []string{"prepare", "stop", "credit"}},
-		{"prepare failed", ReturnIntent{}, "prepare", authorityFailure, []string{"prepare"}},
+		{"prepare failed", ReturnIntent{}, "prepare", errAuthorityFailure, []string{"prepare"}},
 		{"stale quote", ReturnIntent{OrderID: "order", Quote: Quote{Revision: "2", RefundCents: 1700}}, "", ErrConflict, []string{"prepare"}},
-		{"stop failed", ReturnIntent{Quote: quote, OrderID: "order", StopRenewal: true}, "stop", authorityFailure, []string{"prepare", "stop"}},
-		{"credit failed", ReturnIntent{Quote: quote, OrderID: "order", StopRenewal: true}, "credit", authorityFailure, []string{"prepare", "stop", "credit"}},
+		{"stop failed", ReturnIntent{Quote: quote, OrderID: "order", StopRenewal: true}, "stop", errAuthorityFailure, []string{"prepare", "stop"}},
+		{"credit failed", ReturnIntent{Quote: quote, OrderID: "order", StopRenewal: true}, "credit", errAuthorityFailure, []string{"prepare", "stop", "credit"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &returnFixture{t: t, intent: tc.intent, failedStep: tc.fail}

@@ -233,16 +233,20 @@ func TestStreamWorkerRuntimeFailuresAndBinding(t *testing.T) {
 	if _, err := NewStreamWorker(x, workerLimits()); err == nil {
 		t.Fatal("second worker")
 	}
-	if err := w.Start(t.Context()); !errors.Is(err, ErrStreamWorkerNotReady) {
-		t.Fatal(err)
-	}
-	if err := w.Start(nil); err == nil {
-		t.Fatal("nil context")
-	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := w.Start(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		want error
+	}{
+		{"unbound worker", t.Context(), ErrStreamWorkerNotReady},
+		{"missing context", nil, ErrStreamWorkerConfig},
+		{"cancelled context", ctx, context.Canceled},
+	} {
+		if err := w.Start(tc.ctx); !errors.Is(err, tc.want) {
+			t.Fatalf("%s: got %v, want %v", tc.name, err, tc.want)
+		}
 	}
 	if err := w.BindRuntime(nil); err == nil {
 		t.Fatal("nil runtime")

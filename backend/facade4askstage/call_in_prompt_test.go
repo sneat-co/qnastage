@@ -437,11 +437,12 @@ func TestCallInPromptMirrorAndPresentingStorageFailures(t *testing.T) {
 				fac.callInConsents = c
 				fac.callInWording = "synthetic-v1"
 				var err error
-				if op == "prompt" {
+				switch op {
+				case "prompt":
 					_, err = fac.PromptCallInByCode(t.Context(), hostUser, r)
-				} else if op == "host-read" {
+				case "host-read":
 					_, err = fac.HostCallInPromptByCode(t.Context(), hostUser, r.Code)
-				} else {
+				default:
 					_, err = fac.CallInOffersByCode(t.Context(), hostUser, r.Code, "")
 				}
 				if err == nil {
