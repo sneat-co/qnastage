@@ -337,7 +337,7 @@ export class FollowUpBoardComponent implements OnInit {
   }
   async grant() {
     const id = this.contact().trim();
-    if (!id || !this.data()?.canEditThanks) return;
+    if (!id || !this.data()?.canGrantFollowUpper) return;
     await this.act(async (s) => {
       const a = await this.api.grant(this.code(), id, s);
       s.throwIfAborted();

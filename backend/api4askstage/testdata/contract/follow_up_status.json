@@ -6,6 +6,7 @@
     "Vary": "Origin"
   },
   "body": {
+    "liveFollowUp": true,
     "placementVersion": 0,
     "canTransfer": true,
     "canEditThanks": true,

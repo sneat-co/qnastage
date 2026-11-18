@@ -10,6 +10,9 @@ export interface RoomRef {
   readonly name: string;
 }
 export interface FollowUpStatus {
+  readonly canGrantFollowUpper?: boolean;
+  readonly callerTurnEnded?: boolean;
+  readonly liveFollowUp?: boolean;
   readonly canTransfer: boolean;
   readonly canFollowUp: boolean;
   readonly canEditThanks: boolean;
@@ -52,7 +55,12 @@ export class FollowUpSource {
       ![v.canTransfer, v.canFollowUp, v.canEditThanks].every(
         (x) => typeof x === 'boolean',
       ) ||
-      (v.ownOnAir !== undefined && typeof v.ownOnAir !== 'boolean') ||
+      [
+        v.canGrantFollowUpper,
+        v.callerTurnEnded,
+        v.liveFollowUp,
+        v.ownOnAir,
+      ].some((x) => x !== undefined && typeof x !== 'boolean') ||
       (v.leavingRoomID !== undefined &&
         (typeof v.leavingRoomID !== 'string' || !v.leavingRoomID)) ||
       !Number.isSafeInteger(v.placementVersion) ||
