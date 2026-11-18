@@ -1,4 +1,5 @@
 import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -106,18 +107,8 @@ export class FollowUpBoardComponent implements OnInit {
       if (room?.attempt && !this.admittedVisit) this.unsettledClaims.add(room);
       if (this.unsettledClaims.size && this.sameActor()())
         void this.releaseClaimsAfterNavigation([...this.unsettledClaims]);
-      if (this.admittedVisit && this.sameActor()()) {
-        // Page navigation destroys Daily locally. Release the server membership
-        // only while this is still the identity that requested the pass.
-        void this.api
-          .leave(
-            this.code(),
-            this.admittedVisit.id,
-            this.admittedVisit.version,
-            AbortSignal.timeout(10000),
-          )
-          .catch(() => undefined);
-      }
+      // The widget disconnects this device on navigation. Keep the confirmed
+      // invitation for refresh and other tabs until the participant chooses Leave.
       this.reading?.abort();
       clearTimeout(this.timer);
       this.doc.removeEventListener('visibilitychange', visibility);
@@ -247,16 +238,32 @@ export class FollowUpBoardComponent implements OnInit {
         this.admittedVisit = undefined;
         this.session.set(undefined);
       }
-    } catch {
-      if (!op.signal.aborted) {
+    } catch (error) {
+      if (op.signal.aborted || !this.sameActor()()) return;
+      const status =
+        error instanceof HttpErrorResponse ? error.status : undefined;
+      const temporary =
+        status === 0 ||
+        status === 408 ||
+        status === 429 ||
+        (status !== undefined && status >= 500);
+      const denied = status === 401 || status === 403 || status === 404;
+      if (!temporary || !this.admittedVisit || !this.session()) {
         this.data.set(undefined);
-        this.leavePending ??= this.admittedVisit;
         this.session.set(undefined);
+        this.admittedVisit = undefined;
         this.selected.set([]);
-        this.error.set(
-          'Private follow-up status is unavailable. Please try again.',
-        );
       }
+      if (denied) {
+        this.leavePending = undefined;
+        this.closingClaim.set(undefined);
+        this.unsettledClaims.clear();
+      }
+      this.error.set(
+        denied
+          ? 'You no longer have access to this private follow-up.'
+          : 'Private follow-up status is unavailable. Retrying…',
+      );
     } finally {
       if (this.reading === op) this.reading = undefined;
       if (
@@ -330,7 +337,7 @@ export class FollowUpBoardComponent implements OnInit {
   }
   async grant() {
     const id = this.contact().trim();
-    if (!id || !this.data()?.canEditThanks) return;
+    if (!id || !this.data()?.canGrantFollowUpper) return;
     await this.act(async (s) => {
       const a = await this.api.grant(this.code(), id, s);
       s.throwIfAborted();

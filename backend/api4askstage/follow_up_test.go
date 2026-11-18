@@ -18,7 +18,10 @@ import (
 )
 
 func TestHostSetsAndClearsFollowUpThanks(t *testing.T) {
-	e, _ := hostBroadcastEnv(t)
+	e, _ := callInAPIEnv(t)
+	o := options(e.clock, 2)
+	o.RoomMemberAccess, o.RoomStaffAccess, o.FollowUpMedia = hostHTTPAuthority{}, hostHTTPAuthority{}, new(testFollowUpMedia)
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	send := func(user, message string) int {
 		b, err := json.Marshal(f.FollowUpThanksRequest{Code: e.code, Message: message})
 		require.NoError(t, err)

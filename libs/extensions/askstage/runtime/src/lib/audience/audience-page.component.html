@@ -2,10 +2,13 @@
   <ion-toolbar>
     <askstage-wordmark slot="start" />
     <ion-buttons slot="end">
-      @if ($signedIn() && ($state() === 'live' || $ended())) {
-        <ion-button [routerLink]="['/follow-up', code()]" fill="clear"
-          >Private follow-up</ion-button
-        >
+      @if (
+        $callInVisible() &&
+        $signedIn() &&
+        !$followUpScopes().length &&
+        ($state() === 'live' || $ended())
+      ) {
+        <askstage-follow-up-link [code]="code()" [phase]="$state() ?? ''" />
       }
       @if (!$signedIn()) {
         <ion-button
