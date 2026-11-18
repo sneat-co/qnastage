@@ -178,20 +178,18 @@ jobs:
           set -euo pipefail
           firebase emulators:exec --only firestore --project demo-askstage \
             "go test -v -tags emulator -count=1 ./..." 2>&1 | tee "${{ runner.temp }}/emulator-test.log"
-      - name: Verify emulator tests ran and none were skipped
+      - name: Verify every discovered emulator test passed
+        working-directory: emulatortest
         shell: bash
-        env:
-          # Raise this minimum count whenever emulator tests are added.
-          MIN_EMULATOR_PASSES: '16'
         run: |
           set -euo pipefail
-          log="${{ runner.temp }}/emulator-test.log"
-          test -s "$log"
-          pass_count="$(grep -Ec '^[[:space:]]*--- PASS:' "$log" || true)"
-          if [ "$pass_count" -lt "$MIN_EMULATOR_PASSES" ]; then
-            echo "Expected at least $MIN_EMULATOR_PASSES passing tests (--- PASS:) in $log, got $pass_count" >&2
-            exit 1
-          fi
+          log="$RUNNER_TEMP/emulator-test.log"
+          expected="$RUNNER_TEMP/emulator-expected.txt"
+          actual="$RUNNER_TEMP/emulator-passed.txt"
+          go test -tags emulator -list '^Test' ./... | awk '/^Test[[:alnum:]_]+$/ { print }' | sort > "$expected"
+          test -s "$expected"
+          awk '/^--- PASS: Test/ { print $3 }' "$log" | sort > "$actual"
+          diff -u "$expected" "$actual"
           if grep -Eq '^[[:space:]]*--- SKIP:' "$log"; then
             echo "Unexpected skipped test (--- SKIP:) in $log" >&2
             exit 1

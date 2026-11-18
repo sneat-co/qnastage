@@ -29,6 +29,10 @@ An organizer holding the show's **follow-upper** role can see the open follow-up
 
 AskStage stores the room under its show, a pointer on the selected caller’s existing show-person record, and the optional thank-you in show settings. Meetingus provides separate private media for each room. Before private media starts, new source admissions are blocked across devices, reusable source credentials are exhausted or invalidated, and the provider confirms the person is absent from the source call. If the source restarts or the evidence is incomplete, the caller can wait with microphone and camera disconnected or leave. The same exclusion applies in reverse before returning to air and when an organizer switches private rooms. Follow-up media is excluded from the broadcast and show recording. Returning to air requires a fresh, separate broadcast action and consent.
 
+Only a host or moderator authorized to transfer sees the on-air participant references in the follow-up board. A follow-upper can list open rooms. A caller without a staff role sees only their own invitation. Every transfer checks the acting user's current role, and every room entry checks the caller's own invitation or current follow-upper role.
+
+A room can retain up to 256 entries in total across its current members and successful transfer receipts. Leaving removes the member after confirmed departure. The receipt stays for the lifetime of the room record so a retry after a lost response can still identify the original transfer, including after the caller leaves. If a new transfer would exceed the limit, the whole group stays on air and the organizer can choose a different room.
+
 ## Acceptance Criteria
 
 - **FU-01 · Transfer a group.** With A, B and C on air, moving A and C to a new room leaves B live. A and C receive invitations to the same room. Retrying after a lost response creates no second room or invitation.

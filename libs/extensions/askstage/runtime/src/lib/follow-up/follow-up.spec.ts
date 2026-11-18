@@ -4,10 +4,15 @@ import { By } from '@angular/platform-browser';
 import { provideRouter, UrlSegment } from '@angular/router';
 import { SneatApiService } from '@sneat/api';
 import { MeetingRoomComponent } from '@sneat/ext-meeting';
-import { of, Subject } from 'rxjs';
+import { BehaviorSubject, of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { followUpCodeMatcher } from '../askstage-routing';
-import { callerClosing } from './caller-follow-up.component';
+import {
+  CallerFollowUpComponent,
+  callerClosing,
+} from './caller-follow-up.component';
+import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
+import { FollowUpPageComponent } from './follow-up-page.component';
 import { FollowUpBoardComponent } from './follow-up-board.component';
 import {
   defaultThanks,
@@ -398,5 +403,90 @@ describe('follow-up permissions, retries and private media', () => {
     await ui.grant();
     expect(ui['error']()).toMatch(/team/);
     expect(ui['contact']()).toBe('c');
+  });
+});
+
+describe('follow-up page visibility', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('tears down the real organizer board on Ionic leave and reauthorizes on return', async () => {
+    vi.useFakeTimers();
+    const uid = new BehaviorSubject<string | undefined>('organizer');
+    const status = vi
+      .fn<FollowUpSource['status']>()
+      .mockResolvedValueOnce(board)
+      .mockImplementation(() => new Promise(() => undefined));
+    TestBed.configureTestingModule({
+      imports: [FollowUpPageComponent],
+      providers: [
+        provideRouter([]),
+        { provide: FollowUpSource, useValue: { status } },
+        {
+          provide: ASKSTAGE_AUDIENCE_VIEWER,
+          useValue: { signedIn: of(true), userID: uid },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(FollowUpPageComponent);
+    fixture.componentRef.setInput('code', code);
+    fixture.detectChanges();
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(status).toHaveBeenCalledTimes(2);
+    fixture.componentInstance.ionViewWillLeave();
+    fixture.detectChanges();
+    expect(status.mock.calls[1][1].aborted).toBe(true);
+    expect(
+      fixture.debugElement.query(By.directive(FollowUpBoardComponent)),
+    ).toBeNull();
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(status).toHaveBeenCalledTimes(2);
+    uid.next(undefined);
+    fixture.componentInstance.ionViewWillEnter();
+    fixture.detectChanges();
+    expect(status).toHaveBeenCalledTimes(2);
+    uid.next('organizer');
+    fixture.detectChanges();
+    expect(status).toHaveBeenCalledTimes(3);
+    fixture.destroy();
+    expect(status.mock.calls[2][1].aborted).toBe(true);
+  });
+
+  it('backs off idle caller reads, clears the timer after personal completion, and stops on destroy', async () => {
+    vi.useFakeTimers();
+    const status = vi.fn<FollowUpSource['status']>().mockResolvedValue(board);
+    TestBed.configureTestingModule({
+      imports: [CallerFollowUpComponent],
+      providers: [
+        provideRouter([]),
+        { provide: FollowUpSource, useValue: { status } },
+      ],
+    });
+    const fixture = TestBed.createComponent(CallerFollowUpComponent);
+    fixture.componentRef.setInput('code', code);
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(status).toHaveBeenCalledTimes(1);
+    for (const [delay, before] of [
+      [8000, 1],
+      [16000, 2],
+      [32000, 3],
+      [60000, 4],
+      [60000, 5],
+    ]) {
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(status).toHaveBeenCalledTimes(before);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(status).toHaveBeenCalledTimes(before + 1);
+    }
+    status.mockResolvedValue({ ...board, ownOnAir: false });
+    await vi.advanceTimersByTimeAsync(60000);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(board.thankYouMessage);
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(status).toHaveBeenCalledTimes(7);
+    fixture.destroy();
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(status).toHaveBeenCalledTimes(7);
   });
 });

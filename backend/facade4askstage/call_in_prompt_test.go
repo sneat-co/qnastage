@@ -64,6 +64,15 @@ func callerPromptEnv(t *testing.T) (*env, *callInConsentFake, *promptFake, CallI
 	e.clock.tick()
 	return e, c, p, CallInPromptRequest{Code: offer.Code, QuestionID: offer.QuestionID, PromptID: "prompt-one"}
 }
+func TestCallInPromptRefusesMissingPerson(t *testing.T) {
+	e, _, stage, req := callerPromptEnv(t)
+	e.delete(dal4askstage.NewPersonKey(testShow, viewer1.UserID))
+	answer, err := e.f.PromptCallInByCode(t.Context(), hostUser, req)
+	if answer != nil || !errors.Is(err, ErrInvalidState) || stage.writes != 0 {
+		t.Fatalf("missing person: answer=%v error=%v stage writes=%d", answer, err, stage.writes)
+	}
+}
+
 func TestCallInPromptThenExtensionAndSafeReplay(t *testing.T) {
 	e, c, port, r := callerPromptEnv(t)
 	answer, err := e.f.PromptCallInByCode(t.Context(), hostUser, r)

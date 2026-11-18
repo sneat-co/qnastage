@@ -68,14 +68,17 @@ export class CallerFollowUpComponent implements OnInit {
   private active?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
   private disposed = false;
+  private nextIdleDelay = 8000;
   protected readonly problem = signal(false);
   protected readonly closing =
     signal<ReturnType<typeof callerClosing>>(undefined);
   ngOnInit() {
     const visibility = () => {
       clearTimeout(this.timer);
-      if (this.doc.visibilityState === 'visible') void this.refresh();
-      else {
+      if (this.doc.visibilityState === 'visible') {
+        this.nextIdleDelay = 8000;
+        void this.refresh();
+      } else {
         this.active?.abort();
         this.active = undefined;
         this.closing.set(undefined);
@@ -113,8 +116,13 @@ export class CallerFollowUpComponent implements OnInit {
           !this.disposed &&
           (!this.closing()?.message || !!this.closing()?.invitation) &&
           !this.doc.hidden
-        )
-          this.timer = setTimeout(() => void this.refresh(), 8000);
+        ) {
+          const delay = this.closing() ? 8000 : this.nextIdleDelay;
+          this.nextIdleDelay = this.closing()
+            ? 8000
+            : Math.min(delay * 2, 60000);
+          this.timer = setTimeout(() => void this.refresh(), delay);
+        }
       }
     }
   }

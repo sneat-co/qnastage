@@ -107,6 +107,63 @@ func TestFollowUpTransferGroupAndReplay(t *testing.T) {
 	}
 }
 
+func TestKnownFollowUpReferencesConferNoAccess(t *testing.T) {
+	x := newTransferFixture(t)
+	ctx := t.Context()
+	dest, err := x.transfer(hostUser)
+	require.NoError(t, err)
+	hostBoard, err := x.f.FollowUpStatusByCode(ctx, hostUser, x.req.Code)
+	require.NoError(t, err)
+	require.Len(t, hostBoard.OnAir, 1)
+	require.Equal(t, transferParticipant(hostUser.UserID), hostBoard.OnAir[0].ID)
+
+	spectator := Caller{UserID: "spectator"}
+	board, err := x.f.FollowUpStatusByCode(ctx, spectator, x.req.Code)
+	require.NoError(t, err)
+	require.False(t, board.CanTransfer)
+	require.False(t, board.CanFollowUp)
+	require.Empty(t, board.OnAir)
+	require.Empty(t, board.Rooms)
+	require.Nil(t, board.Invitation)
+
+	v := board.PlacementVersion
+	pass, err := x.f.EnterFollowUpByCode(ctx, spectator, FollowUpEnterRequest{
+		Code: x.req.Code, RoomID: dest.RoomID, DeviceID: "spectator-device-01", PlacementVersion: &v,
+	})
+	require.ErrorIs(t, err, ErrForbidden)
+	require.Empty(t, pass.Token)
+	req := FollowUpTransfer{Code: x.req.Code, RoomID: dest.RoomID, StageVersion: hostBoard.StageVersion,
+		RequestID: "spectator-request-01", ParticipantIDs: []string{hostBoard.OnAir[0].ID}}
+	before := x.snapshot(x.roomKey())
+	_, err = x.f.TransferFollowUp(ctx, spectator, req)
+	require.ErrorIs(t, err, ErrForbidden)
+	require.Equal(t, before, x.snapshot(x.roomKey()))
+	require.Equal(t, []string{hostUser.UserID}, x.turns.onAir)
+}
+
+func TestFollowUpTransferReplayAfterAllMembersLeave(t *testing.T) {
+	x := newTransferFixture(t)
+	destination, err := x.transfer(hostUser)
+	require.NoError(t, err)
+	x.f.followUpMedia = mediaDispatchProbe{leave: func(int) error { return nil }}
+	for _, caller := range []Caller{viewer1, viewer2} {
+		visit := x.person(caller.UserID).FollowUpRevision
+		require.NoError(t, x.f.LeaveFollowUpByCode(t.Context(), caller, FollowUpLeaveRequest{
+			Code: x.req.Code, RoomID: destination.RoomID, PlacementVersion: &visit,
+		}))
+	}
+	replay, err := x.transfer(hostUser)
+	require.NoError(t, err)
+	require.Equal(t, destination, replay)
+	room := readRecord[dbo4askstage.FollowUpRoom](t, x.db, x.roomKey())
+	require.Empty(t, room.Members)
+	require.Len(t, room.Transfers, 1)
+	require.Equal(t, 1, x.grants.ends)
+	for _, caller := range []Caller{viewer1, viewer2} {
+		require.Empty(t, x.person(caller.UserID).FollowUpRoomID)
+	}
+}
+
 func TestFollowUpExistingRoomPreservesOtherTurnAndGrant(t *testing.T) {
 	x := newTransferFixture(t)
 	room := x.existingRoom()
