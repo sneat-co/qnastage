@@ -14,6 +14,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/stretchr/testify/require"
 )
 
@@ -222,4 +223,86 @@ func TestDirectCheckoutRetainsPendingOnLostReplies(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, s.Charge.ID, out.ChargeID)
 	require.Equal(t, s, v.readShow())
+}
+
+func TestDirectCheckoutQuoteRefusesUnboundAndIneligibleFacts(t *testing.T) {
+	for _, name := range []string{"disabled", "no audience", "terms missing", "unsafe terms link", "no membership port", "missing show", "wrong entry", "cancelled entry", "audience unavailable", "invalid audience", "price changed", "closed original", "unsupported product state", "confirmed timestamp"} {
+		t.Run(name, func(t *testing.T) {
+			v, port, _ := newDirectCheckout(t)
+			req := testReq
+			s := v.readShow()
+			switch name {
+			case "disabled":
+				v.f.singleShowCheckout = nil
+			case "no audience":
+				v.f.singleShowAudience = nil
+			case "terms missing":
+				v.f.singleShowCheckout.Terms.Text = ""
+			case "unsafe terms link":
+				v.f.singleShowCheckout.Terms.TermsURL = "https://user:pass@example.invalid/"
+			case "no membership port":
+				v.f.roomMemberAccess = nil
+			case "missing show":
+				req.ShowID = "sh_aaaaaaaaaaaaaaaaaaaa"
+			case "wrong entry":
+				v.f.showEntries = briefPort{brief: &calendariusmodels.HappeningBrief{ID: "foreign", Start: friStart}}
+			case "cancelled entry":
+				v.f.showEntries = briefPort{brief: &calendariusmodels.HappeningBrief{ID: v.show.ShowID, Start: friStart, Canceled: true}}
+			case "audience unavailable":
+				v.f.singleShowAudience = singleTierEvidence{err: showpurchase.ErrAudienceUnavailable}
+			case "invalid audience":
+				v.f.singleShowAudience = singleTierEvidence{tier: "6"}
+			case "price changed":
+				s.Charge = &dbo4askstage.ShowCharge{ID: "dc_unit_original", State: "checkout"}
+				s.Terms = &dbo4askstage.ShowTerms{Version: unitSingleTerms().Version, RefundTerms: unitSingleTerms().RefundTerms, By: organiser.UserID, At: v.clock.now()}
+				s.Level.PriceMinor = 999
+				s.Level.Currency = "EUR"
+			case "closed original":
+				s.Charge = &dbo4askstage.ShowCharge{ID: "dc_unit_original", State: "cancelled"}
+			case "unsupported product state":
+				s.Charge = &dbo4askstage.ShowCharge{ID: "dc_unit_original", State: "awaiting_payment"}
+			case "confirmed timestamp":
+				at := v.clock.now().Add(123 * time.Nanosecond)
+				s.Level.ConfirmedAt = &at
+			}
+			v.setRecord(dal4askstage.NewShowKey(v.show), s)
+			quote, err := v.f.QuoteSingleShowCheckout(t.Context(), organiser, req, "")
+			if name == "confirmed timestamp" {
+				require.NoError(t, err)
+				require.Len(t, quote.QuoteRevision, 64)
+			} else {
+				require.Error(t, err)
+				require.Equal(t, SingleShowCheckoutQuote{}, quote)
+			}
+			require.Zero(t, port.opens)
+		})
+	}
+	v, _, _ := newDirectCheckout(t)
+	_, err := v.f.QuoteSingleShowCheckout(t.Context(), Caller{}, testReq, "")
+	require.ErrorIs(t, err, ErrShowNotFound)
+}
+
+func TestDirectCheckoutConcurrentOriginalCannotReplaceFirstConsent(t *testing.T) {
+	v, port, req := newDirectCheckout(t)
+	// Another first request commits the product binding while this request is
+	// entering its native preparation callback. The current request must not
+	// overwrite it or issue for a different source ID.
+	port.beforePrepare = func() {
+		s := v.readShow()
+		s.Level.PriceMinor = 1900
+		s.Level.Currency = "EUR"
+		s.Terms = &dbo4askstage.ShowTerms{Version: req.Terms.Version, RefundTerms: req.Terms.RefundTerms, By: organiser.UserID, At: v.clock.now().UTC().Truncate(time.Microsecond)}
+		s.Charge = &dbo4askstage.ShowCharge{ID: "dc_other_original", State: "checkout"}
+		v.setRecord(dal4askstage.NewShowKey(v.show), s)
+	}
+	out, err := v.f.OpenSingleShowCheckout(t.Context(), organiser, req)
+	require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+	require.Empty(t, out.URL)
+	require.Zero(t, port.opens)
+	require.Equal(t, "dc_other_original", v.readShow().Charge.ID)
+	port.beforePrepare = nil
+	port.prepareErr = p.ErrDirectChargePreparationClosed
+	out, err = v.f.OpenSingleShowCheckout(t.Context(), organiser, req)
+	require.ErrorIs(t, err, ErrInvalidState)
+	require.Empty(t, out.URL)
 }

@@ -145,7 +145,7 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 		s.PurchaseID != "" || s.Refund != nil || s.PublishedAt != nil || s.LiveAt != nil {
 		return zero, ErrInvalidState
 	}
-	if s.Charge != nil && (s.Charge.ID == "" || s.Charge.State != "checkout" && s.Charge.State != "awaiting_payment" && s.Charge.State != "expired" ||
+	if s.Charge != nil && (s.Charge.ID == "" || s.Charge.State != "checkout" && s.Charge.State != "expired" ||
 		s.Terms == nil || s.Terms.By != caller.UserID || s.Terms.Version != f.singleShowCheckout.Terms.Version || s.Terms.RefundTerms != f.singleShowCheckout.Terms.RefundTerms ||
 		s.Terms.At.IsZero() || s.Terms.At.After(f.clock())) {
 		return zero, showpurchase.ErrPurchaseQuoteChanged
@@ -282,9 +282,6 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 		return zero, err
 	}
 	code := current.show.Code
-	if !validCode(code) {
-		return zero, ErrInvalidState
-	}
 	return SingleShowCheckoutAnswer{Show: current.quote.Show, ChargeID: prepared.ChargeID, State: opened.State, URL: opened.URL, RetryAfter: opened.RetryAfter, Terms: current.quote.Terms,
 		ReturnPath: fmt.Sprintf("/%s?%s", code, url.Values{"singleTier": {current.quote.Tier}, "space": {string(current.quote.Show.SpaceID)}, "show": {current.quote.Show.ShowID}}.Encode())}, nil
 }

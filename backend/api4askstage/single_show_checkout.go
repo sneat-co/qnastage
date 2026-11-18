@@ -2,6 +2,8 @@ package api4askstage
 
 import (
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
@@ -52,6 +54,12 @@ func (a *API) openSingleShowCheckout(w http.ResponseWriter, r *http.Request, fac
 		})
 		if err != nil {
 			return 0, nil, err
+		}
+		if out.URL != "" {
+			u, parseErr := url.Parse(out.URL)
+			if parseErr != nil || u.Scheme != "https" || u.Host != "checkout.stripe.com" || u.User != nil || !strings.HasPrefix(u.Path, "/c/pay/cs_test_") {
+				return 0, nil, errPurchasesUnavailable
+			}
 		}
 		return http.StatusOK, singleShowCheckoutAnswer{SpaceID: out.Show.SpaceID, ShowID: out.Show.ShowID, ChargeID: out.ChargeID, State: out.State, URL: out.URL, RetryAfter: int64((out.RetryAfter + time.Second - 1) / time.Second), ReturnPath: out.ReturnPath, Terms: out.Terms}, nil
 	})
