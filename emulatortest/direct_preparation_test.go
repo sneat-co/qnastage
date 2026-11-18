@@ -39,6 +39,7 @@ import (
 	"github.com/sneat-co/sneat-go-core/apicore"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/models/dbmodels"
+	"github.com/sneat-co/sneat-go-core/security"
 	"github.com/sneat-co/sneat-go-core/sneatauth"
 	"github.com/strongo/strongoapp/person"
 	"github.com/strongo/strongoapp/with"
@@ -680,6 +681,9 @@ func TestDirectPreparationBrowserFixture(t *testing.T) {
 	if infoPath == "" {
 		t.Skip("explicit local organizer browser rehearsal only")
 	}
+	// This dedicated process is the local test host. Configure its one exact
+	// browser origin through the supported host API; keep origin verification.
+	security.AddKnownHosts("askstage.test")
 	x := newPrepFixture(t)
 	server := httptest.NewServer(x.api)
 	t.Cleanup(server.Close)
