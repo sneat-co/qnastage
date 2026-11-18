@@ -81,6 +81,7 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrCountNotDue}, apiError{http.StatusConflict, "count_not_due", "The count waits a minute after the show ends.", 0, ""}},
 	{[]error{facade4askstage.ErrHostBroadcastStale}, apiError{http.StatusConflict, "host_broadcast_stale", "Broadcast consent or room state changed; check again before choosing to join the broadcast.", 0, ""}},
 	{[]error{facade4askstage.ErrHostBroadcastNotReady}, apiError{http.StatusConflict, "host_broadcast_not_ready", "The room is not ready for broadcast entry.", 0, ""}},
+	{[]error{showpurchase.ErrAdmissionStopped}, apiError{http.StatusServiceUnavailable, "purchase_admission_stopped", "New purchases and renewal approvals are temporarily unavailable.", 0, ""}},
 	{[]error{showpurchase.ErrCheckoutExpiredUnpaid}, apiError{http.StatusConflict, "checkout_expired_unpaid", "The unpaid checkout expired. Start a new checkout.", 0, ""}},
 	{[]error{showpurchase.ErrConflict}, apiError{http.StatusConflict, "purchase_conflict", "The purchase changed or cannot be used for this action.", 0, ""}},
 	{[]error{facade4askstage.ErrStale}, apiError{http.StatusConflict, "stale", "The show changed; check and try again.", 0, ""}},

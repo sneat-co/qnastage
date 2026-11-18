@@ -52,6 +52,8 @@ func purchaseError(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, showpurchase.ErrAdmissionStopped):
+		return showpurchase.ErrAdmissionStopped
 	case errors.Is(err, showpurchase.ErrCheckoutExpiredUnpaid):
 		return showpurchase.ErrCheckoutExpiredUnpaid
 	case errors.Is(err, showpurchase.ErrAudienceUnavailable):
@@ -85,6 +87,9 @@ func (a *API) quotePurchaseCheckout(w http.ResponseWriter, r *http.Request, f *f
 		if err := f.CheckPurchaseCheckout(b.SpaceID); err != nil {
 			return 0, nil, err
 		}
+		if err := a.options.PurchaseAdmission.Check(); err != nil {
+			return 0, nil, err
+		}
 		if !b.Channel.Valid() || !showpurchase.ValidCheckoutRequestID(b.RequestID) {
 			return 0, nil, facade4askstage.ErrBadRequest
 		}
@@ -103,6 +108,9 @@ func (a *API) purchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade
 			return 0, nil, err
 		}
 		if err := f.CheckPurchaseCheckout(b.SpaceID); err != nil {
+			return 0, nil, err
+		}
+		if err := a.options.PurchaseAdmission.Check(); err != nil {
 			return 0, nil, err
 		}
 		if !b.Channel.Valid() || b.Revision == "" || !showpurchase.ValidCheckoutRequestID(b.RequestID) {

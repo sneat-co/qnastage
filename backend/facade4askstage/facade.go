@@ -143,6 +143,7 @@ type Options struct {
 	ShowPurchases              showpurchase.Commerce
 	PurchaseAudienceCheckout   showpurchase.VerifiedCheckout
 	PurchaseRenewals           showpurchase.RenewalReviews
+	PurchaseAdmission          showpurchase.AdmissionPolicy
 	RedemptionAudience         *RedemptionAudience
 	HostBroadcastRoom          HostBroadcastRoom
 	BroadcastConsentWithdrawal BroadcastConsentWithdrawal

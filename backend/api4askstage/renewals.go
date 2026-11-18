@@ -44,6 +44,9 @@ func (a *API) acceptShowRenewal(w http.ResponseWriter, r *http.Request, _ *facad
 		if !purchaseIDPattern.MatchString(b.PurchaseID) || len(b.Revision) != 64 {
 			return 0, nil, facade4askstage.ErrBadRequest
 		}
+		if err := a.options.PurchaseAdmission.Check(); err != nil {
+			return 0, nil, err
+		}
 		if a.options.PurchaseRenewals == nil {
 			return 0, nil, errPurchasesUnavailable
 		}

@@ -28,13 +28,14 @@ type BoundedOrders struct {
 	keys          *QuoteKeys
 	mode, account string
 	now           func() time.Time
+	admission     AdmissionPolicy
 }
 
-func NewBoundedOrders(rail BoundedOrderRail, keys *QuoteKeys, mode, account string, now func() time.Time) (*BoundedOrders, error) {
+func NewBoundedOrders(rail BoundedOrderRail, keys *QuoteKeys, mode, account string, now func() time.Time, admission ...AdmissionPolicy) (*BoundedOrders, error) {
 	if rail == nil || keys == nil || mode != "test" || account == "" || now == nil {
 		return nil, ErrInvalid
 	}
-	return &BoundedOrders{rail, keys, mode, account, now}, nil
+	return &BoundedOrders{rail, keys, mode, account, now, admissionPolicy(admission)}, nil
 }
 
 func (b *BoundedOrders) packRail(plan string) (PackOrderRail, bool) {
@@ -78,6 +79,9 @@ func (b *BoundedOrders) OriginalAudienceOrder(ctx context.Context, scope Scope, 
 }
 
 func (b *BoundedOrders) AdmitAudienceOrder(ctx context.Context, scope Scope, request string, want AudienceOrder) (Order, error) {
+	if err := b.admission.Check(); err != nil {
+		return Order{}, err
+	}
 	if !ValidCheckoutRequestID(request) || scope != want.Scope || b.CheckCheckoutPlan(want.Offer.Plan) != nil {
 		return Order{}, ErrInvalid
 	}
@@ -127,6 +131,9 @@ func (b *BoundedOrders) BindRenewalReference(ctx context.Context, o Order, _ Ren
 }
 
 func (b *BoundedOrders) CheckoutReviewedSubscription(ctx context.Context, o Order, ref RenewalReference) (string, error) {
+	if err := b.admission.Check(); err != nil {
+		return "", err
+	}
 	original, err := b.BindRenewalReference(ctx, o, ref)
 	if err != nil {
 		return "", err
@@ -139,6 +146,9 @@ func (b *BoundedOrders) CheckoutReviewedSubscription(ctx context.Context, o Orde
 
 // Checkout opens only one-off orders. Recurring orders use the bounded setup.
 func (b *BoundedOrders) Checkout(ctx context.Context, order Order) (string, error) {
+	if err := b.admission.Check(); err != nil {
+		return "", err
+	}
 	rail, ok := b.packRail(order.Offer.Plan)
 	if !ok {
 		return "", ErrCheckoutPlanUnavailable

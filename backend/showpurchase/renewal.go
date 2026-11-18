@@ -87,17 +87,18 @@ type RenewalReviews interface {
 	Accept(context.Context, Scope, string, string) (RenewalQuote, error)
 }
 type Renewals struct {
-	store    RenewalStore
-	resolver PurchaseAudienceResolver
-	now      func() time.Time
-	maxAge   time.Duration
+	store     RenewalStore
+	resolver  PurchaseAudienceResolver
+	now       func() time.Time
+	maxAge    time.Duration
+	admission AdmissionPolicy
 }
 
-func NewRenewals(store RenewalStore, resolver PurchaseAudienceResolver, now func() time.Time, maxAge time.Duration) (*Renewals, error) {
+func NewRenewals(store RenewalStore, resolver PurchaseAudienceResolver, now func() time.Time, maxAge time.Duration, admission ...AdmissionPolicy) (*Renewals, error) {
 	if store == nil || resolver == nil || now == nil || maxAge <= 0 {
 		return nil, ErrInvalid
 	}
-	return &Renewals{store, resolver, now, maxAge}, nil
+	return &Renewals{store, resolver, now, maxAge, admissionPolicy(admission)}, nil
 }
 func (p Purchase) renewable(at time.Time) bool {
 	return p.RenewalReference != nil && p.ValidRenewalState() && p.Renewing && !p.Closed && !p.Restricted && p.Pending == nil && p.StoppedAt == nil && p.Covers(at)
@@ -189,6 +190,9 @@ func (r *Renewals) Review(ctx context.Context, scope Scope, id string) (RenewalQ
 	return r.apply(ctx, scope, id, "review", "", nil)
 }
 func (r *Renewals) Accept(ctx context.Context, scope Scope, id, revision string) (RenewalQuote, error) {
+	if err := r.admission.Check(); err != nil {
+		return RenewalQuote{}, err
+	}
 	return r.apply(ctx, scope, id, "accept", revision, nil)
 }
 
@@ -203,6 +207,9 @@ type RenewalPermit struct {
 }
 
 func (r *Renewals) Authorize(ctx context.Context, scope Scope, id string) (RenewalPermit, error) {
+	if err := r.admission.Check(); err != nil {
+		return RenewalPermit{}, err
+	}
 	var first bool
 	q, err := r.apply(ctx, scope, id, "authorize", "", &first)
 	if err == nil && q.Decision != RenewalAuthorized {

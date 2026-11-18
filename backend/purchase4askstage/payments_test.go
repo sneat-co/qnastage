@@ -116,6 +116,10 @@ func TestPurchaseCompositionAndWalletResponses(t *testing.T) {
 	}
 	_, err := NewServices(e.db, e.a, e.a, e.a, e.a, credit, e.now)
 	require.NoError(t, err)
+	stopped, err := NewServices(e.db, e.a, e.a, e.a, e.a, credit, e.now, s.AdmissionPolicy{Stopped: true})
+	require.NoError(t, err)
+	_, err = stopped.Commerce.OpenCheckout(t.Context(), e.lot.Scope, "new", e.lot.Offer)
+	require.ErrorIs(t, err, s.ErrAdmissionStopped)
 	ctx, scope, id := t.Context(), e.lot.Scope, e.lot.ID
 	url, err := e.Checkout(ctx, e.a.order)
 	require.NoError(t, err)

@@ -108,13 +108,14 @@ type AudienceCheckout struct {
 	now            func() time.Time
 	maxEvidenceAge time.Duration
 	keys           *QuoteKeys
+	admission      AdmissionPolicy
 }
 
-func NewAudienceCheckout(r PurchaseAudienceResolver, o AudienceOrderAuthority, p HostedCheckout, now func() time.Time, maxEvidenceAge time.Duration, keys *QuoteKeys) (*AudienceCheckout, error) {
+func NewAudienceCheckout(r PurchaseAudienceResolver, o AudienceOrderAuthority, p HostedCheckout, now func() time.Time, maxEvidenceAge time.Duration, keys *QuoteKeys, admission ...AdmissionPolicy) (*AudienceCheckout, error) {
 	if r == nil || o == nil || p == nil || now == nil || maxEvidenceAge <= 0 || keys == nil || len(keys.secrets[keys.active]) < 32 {
 		return nil, ErrInvalid
 	}
-	return &AudienceCheckout{r, o, p, now, maxEvidenceAge, keys}, nil
+	return &AudienceCheckout{r, o, p, now, maxEvidenceAge, keys, admissionPolicy(admission)}, nil
 }
 
 func audienceRevision(scope Scope, locator ChannelLocator, evidence VerifiedAudience, offer Offer) string {
@@ -187,6 +188,9 @@ func (c *AudienceCheckout) verified(ctx context.Context, scope Scope, locator Ch
 }
 
 func (c *AudienceCheckout) Quote(ctx context.Context, scope Scope, locator ChannelLocator, plan, request string) (AudienceQuote, error) {
+	if err := c.admission.Check(); err != nil {
+		return AudienceQuote{}, err
+	}
 	if !ValidCheckoutRequestID(request) {
 		return AudienceQuote{}, ErrInvalid
 	}
@@ -203,6 +207,9 @@ func (c *AudienceCheckout) Quote(ctx context.Context, scope Scope, locator Chann
 }
 
 func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator ChannelLocator, plan, revision, key string) (string, error) {
+	if err := c.admission.Check(); err != nil {
+		return "", err
+	}
 	if scope.SpaceID == "" || scope.PayerUserID == "" || !locator.Valid() || !ValidCheckoutRequestID(key) {
 		return "", ErrInvalid
 	}
