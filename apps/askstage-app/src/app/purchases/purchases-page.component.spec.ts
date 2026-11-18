@@ -269,6 +269,11 @@ describe('organizer purchase management', () => {
       '/purchases?space=a&tier=0&plan=pack5',
     );
     await settle(h);
+    expect(
+      h.routeNativeElement?.querySelector(
+        'a[href="/payment-and-refund-policy/"]',
+      ),
+    ).toBeTruthy();
     expect(api.checkout).not.toHaveBeenCalled();
     click(h, 'Continue to payment');
     await settle(h);

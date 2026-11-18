@@ -244,6 +244,11 @@ import {
               </p>
             </section>
           }
+          <p>
+            <a href="/payment-and-refund-policy/"
+              >Payment and refund policy and FAQ</a
+            >
+          </p>
           @if (selection.plan === 'single') {
             <p>Payment is currently unavailable.</p>
           } @else {
