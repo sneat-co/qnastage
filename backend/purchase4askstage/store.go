@@ -63,6 +63,9 @@ func (store *Store) OpenOrder(ctx context.Context, scope s.Scope, key string, of
 func (store *Store) Order(ctx context.Context, id string) (s.Order, error) {
 	return store.funding.Order(ctx, id)
 }
+func newPurchaseRecord() record.Record {
+	return record.NewRecordWithIncompleteKey(const4askstage.PurchasesCollection, reflect.String, new(dbo4askstage.PurchaseDbo))
+}
 func purchaseKey(spaceID, id string) *record.Key {
 	return dal4askstage.NewPurchaseKey(coretypes.SpaceID(spaceID), id)
 }
@@ -93,9 +96,7 @@ func readScoped(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, id s
 	return p, nil
 }
 func purchaseRows(ctx context.Context, tx dal.ReadTransaction, spaceID, field string, value any) ([]record.Record, error) {
-	query := dal.NewQueryBuilder(dal.From(dal4askstage.NewPurchasesRef(coretypes.SpaceID(spaceID)))).WhereField(field, dal.Equal, value).SelectIntoRecord(func() record.Record {
-		return record.NewRecordWithIncompleteKey(const4askstage.PurchasesCollection, reflect.String, new(dbo4askstage.PurchaseDbo))
-	})
+	query := dal.NewQueryBuilder(dal.From(dal4askstage.NewPurchasesRef(coretypes.SpaceID(spaceID)))).WhereField(field, dal.Equal, value).SelectIntoRecord(newPurchaseRecord)
 	return dal.ExecuteQueryAndReadAllToRecords(ctx, query, tx)
 }
 func readList(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, field, value string) (s.Book, error) {
