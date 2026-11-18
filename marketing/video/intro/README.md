@@ -6,6 +6,10 @@ Viewers continue watching on the creator’s channel. The cards illustrate the
 product flow. The source package includes the approved script, cue-aligned
 narration for the narrator-only and caller-dialogue cuts, original score, artwork, and fonts. See [script.md](script.md) for the complete timecoded film script.
 
+## Backlog for the next video edit
+
+- [ ] After the on-air exchange, show the caller receiving the host’s thank-you and choosing **Join private follow-up**. Cut back to the host taking the next question while the assigned organizer joins the caller off air. Keep the audience hearing the show throughout. Batch this beat with the next script, narration and caption edit after the private-room journey passes its broadcast and recording checks. [Private follow-up rooms](../../../spec/features/private-follow-up-rooms/README.md)
+
 ## Render
 
 Use Node 22 or later, npm, FFmpeg, FFprobe, and cwebp. Install the pinned npm

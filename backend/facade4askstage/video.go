@@ -228,7 +228,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	stream := VideoStream{Target: req.Target, MaxDuration: clock.StreamMaxDuration(), Overlay: streamMark(s.Code, s.Channel)}
 	if err := f.streamer.StartStream(ctx, show, stream); err != nil {
 		if werr := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-			return write(ctx, tx, dal4askstage.NewShowKey(show), set(dbo4askstage.ShowStream{LastError: StreamErrorStart}, dbo4askstage.FieldStream))
+			return write(ctx, tx, dal4askstage.NewShowKey(show), set(StreamErrorStart, dbo4askstage.FieldStream, "lastError"))
 		}); werr != nil {
 			return nil, errors.Join(ErrStreamFailed, werr)
 		}

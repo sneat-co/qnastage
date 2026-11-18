@@ -93,6 +93,11 @@ func (a *API) routes() *http.ServeMux {
 	post(PathRoomEnter, a.roomEnter)
 	get(PathHostBroadcastStatus, a.hostBroadcastStatus)
 	post(PathHostBroadcastEnter, a.hostBroadcastEnter)
+	get(PathFollowUpStatus, a.followUpStatus)
+	post(PathFollowUpTransfer, a.followUpTransfer)
+	post(PathFollowUpEnter, a.followUpEnter)
+	post(PathFollowUpLeave, a.followUpLeave)
+	post(PathFollowUpThanks, a.followUpThanks)
 	get(PathPlanningShows, a.planningShows)
 	get(PathShowByCode, a.showByCode)
 	post(PathCreateShow, a.createShow)
@@ -449,12 +454,16 @@ func (a *API) roomEnter(w http.ResponseWriter, r *http.Request, f *facade4asksta
 		if err != nil {
 			return RoomEnterAnswer{}, err
 		}
-		out := RoomEnterAnswer{Outcome: p.Outcome, Reason: p.Reason, Token: p.Token.Reveal(), RoomURL: p.RoomURL,
-			RetryAfter: int64((p.RetryAfter + time.Second - 1) / time.Second)}
-		if !p.ExpiresAt.IsZero() {
-			exp := p.ExpiresAt.UTC()
-			out.ExpiresAt = &exp
-		}
-		return out, nil
+		return roomPassAnswer(*p), nil
 	})
+}
+
+func roomPassAnswer(p facade4askstage.RoomPass) RoomEnterAnswer {
+	out := RoomEnterAnswer{Outcome: p.Outcome, Reason: p.Reason, Token: p.Token.Reveal(), RoomURL: p.RoomURL,
+		RetryAfter: int64((p.RetryAfter + time.Second - 1) / time.Second)}
+	if !p.ExpiresAt.IsZero() {
+		exp := p.ExpiresAt.UTC()
+		out.ExpiresAt = &exp
+	}
+	return out
 }

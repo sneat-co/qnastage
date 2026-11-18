@@ -83,6 +83,12 @@
               <ion-button fill="solid" (click)="retry()">Try again</ion-button>
             }
             @if (problem === 'forbidden') {
+              @if ($videoVisible() && $signedIn()) {
+                <askstage-follow-up-link
+                  [code]="code()"
+                  [phase]="$state() ?? ''"
+                />
+              }
               <ion-button [routerLink]="['/', code()]" fill="clear">
                 Open the audience page
               </ion-button>
@@ -98,6 +104,9 @@
       </ion-card>
     } @else {
       <div class="strip">
+        @if ($videoVisible() && $signedIn()) {
+          <askstage-follow-up-link [code]="code()" [phase]="$state() ?? ''" />
+        }
         @if (staff.$loading()) {
           <ion-skeleton-text
             [animated]="true"

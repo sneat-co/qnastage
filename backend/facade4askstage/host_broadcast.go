@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/dal-go/record"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
@@ -85,7 +84,8 @@ func (f *Facade) hostBroadcastReady(c Caller, code string) error {
 func (f *Facade) readHostBroadcast(ctx context.Context, tx dal.ReadTransaction, c Caller, code string) (hostBroadcastSnapshot, error) {
 	var v hostBroadcastSnapshot
 	var err error
-	v.show, err = resolveBroadcastShow(ctx, tx, code)
+	s := new(dbo4askstage.ShowDbo)
+	v.show, err = resolveBroadcastShow(ctx, tx, code, s)
 	if err != nil {
 		var refusal staffGrantRefusal
 		if errors.As(err, &refusal) {
@@ -93,9 +93,8 @@ func (f *Facade) readHostBroadcast(ctx context.Context, tx dal.ReadTransaction, 
 		}
 		return v, err
 	}
-	s := new(dbo4askstage.ShowDbo)
-	if err = mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(v.show), s), ErrShowNotFound); err != nil {
-		return v, err
+	if s.State == dbo4askstage.ShowStatePlanning {
+		return v, ErrShowNotFound
 	}
 	if s.LevelKind() != dbo4askstage.LevelVideo || (s.State != dbo4askstage.ShowStateScheduled && s.State != dbo4askstage.ShowStateLive) {
 		return v, ErrInvalidState

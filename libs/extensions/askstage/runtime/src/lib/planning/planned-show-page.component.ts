@@ -17,9 +17,11 @@
 // show_by_code answers plans only, so a published show is on this page only
 // in the visit that published it; reloaded, its address is the public page.
 
+import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   computed,
   effect,
@@ -95,6 +97,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './planning-page.scss',
   imports: [
+    FollowUpLinkComponent,
     RouterLink,
     IonBadge,
     IonButton,
@@ -242,6 +245,13 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                   </ion-item>
                 </ion-list>
               </ion-card>
+            }
+
+            @if (followUpVisible() && show.level.kind === 'video') {
+              <askstage-follow-up-link
+                [code]="show.code"
+                [phase]="show.state"
+              />
             }
 
             <ion-card>
@@ -650,6 +660,15 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
   `,
 })
 export class PlannedShowPageComponent {
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  protected readonly followUpVisible = signal(true);
+  ionViewWillEnter() {
+    this.followUpVisible.set(true);
+  }
+  ionViewWillLeave() {
+    this.followUpVisible.set(false);
+    this.changeDetector.detectChanges();
+  }
   protected readonly appHome = inject(ASKSTAGE_APP_HOME);
   private readonly api = inject(ASKSTAGE_PLANNING_API);
   private readonly dialogs = inject(ASKSTAGE_PLANNING_DIALOGS);

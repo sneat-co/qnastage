@@ -100,3 +100,10 @@ func NewQuestionsRef(show ShowRef) dal.CollectionRef {
 func NewPeopleRef(show ShowRef) dal.CollectionRef {
 	return dal.NewCollectionRef(const4askstage.PeopleCollection, "", NewShowKey(show))
 }
+
+func NewFollowUpKey(show ShowRef, roomID string) *record.Key {
+	return record.NewKeyWithParentAndID(NewShowKey(show), const4askstage.FollowUpsCollection, roomID)
+}
+func NewFollowUpsRef(show ShowRef) dal.CollectionRef {
+	return dal.NewCollectionRef(const4askstage.FollowUpsCollection, "", NewShowKey(show))
+}
