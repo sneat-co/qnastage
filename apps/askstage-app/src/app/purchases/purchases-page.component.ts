@@ -9,6 +9,7 @@ import {
   type OnDestroy,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -16,6 +17,7 @@ import { IonContent } from '@ionic/angular/ion-content';
 import { IonHeader } from '@ionic/angular/ion-header';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import { CardWithdrawalComponent } from './card-withdrawal.component';
 import { SingleShowPickerComponent } from './single-show-picker.component';
 import { ASKSTAGE_PLANNER } from '@sneat/extension-askstage';
 import {
@@ -35,6 +37,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     SingleShowPickerComponent,
+    CardWithdrawalComponent,
     CurrencyPipe,
     DatePipe,
     RouterLink,
@@ -113,6 +116,13 @@ export class PurchasesPageComponent implements OnDestroy {
       spaceID
       ? { userID, spaceID, billing: this.billing() }
       : undefined;
+  });
+  private readonly walletPanel = viewChild(CardWithdrawalComponent);
+  protected readonly walletUsers = computed(() => {
+    const userID = this.uid();
+    return this.active() && this.signedIn() && userID && !this.single()
+      ? [userID]
+      : [];
   });
   protected readonly offer = computed(() => checkoutSelection(this.params()));
   protected readonly single = computed(
@@ -357,6 +367,7 @@ export class PurchasesPageComponent implements OnDestroy {
       this.notice.set(
         'Return confirmed. The amount has been credited to your shared euro balance.',
       );
+      void this.walletPanel()?.refresh();
       await this.reload(true);
     });
   }
