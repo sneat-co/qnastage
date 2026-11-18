@@ -120,6 +120,7 @@ describe('askstage paths are server-only', () => {
     await assertFails(updateDoc(doc(db, path), { forged: true }));
     await assertFails(deleteDoc(doc(db, path)));
    }
+   await assertFails(setDoc(doc(db, `${show}/followUps/fedcba9876543210fedcba9876543210`), { ...fields, open: true, members: { [member]: { staff: true } } }));
    await assertFails(setDoc(doc(db, `${ext}/purchases/brand-new`), { ...fields, payerUserID: owner }));
    await assertFails(setDoc(doc(db, `${ext}/shows/brand-new`), { userIDs: [member], spaceIDs: [space] }));
    await assertFails(setDoc(doc(db, 'ext/askstage/showStamps/brand-new'), { userIDs: [member] }));
