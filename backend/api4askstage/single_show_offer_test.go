@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/purchase4askstage"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,6 +34,11 @@ func singleShowScenario(t *testing.T) recorded {
 	mismatch := fmt.Sprintf(`{"spaceID":%q,"showID":%q,"tier":"1"}`, spaceID, id)
 	require.Equal(t, http.StatusConflict, e.do(http.MethodPost, PathSingleShowOffer, uidOwner, mismatch).Code)
 	reply := e.must(http.MethodPost, PathSingleShowOffer, uidOwner, body)
+	o.SingleShowAudience = purchase4askstage.RecordedShowEvidence{MaxAudienceAge: time.Hour}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	unverified := e.do(http.MethodPost, PathSingleShowOffer, uidOwner, body)
+	require.Equal(t, http.StatusConflict, unverified.Code)
+	require.Contains(t, unverified.Body.String(), "purchase_audience_unverified")
 	require.Nil(t, e.storedShow(id).Charge)
 	return recorded{PathSingleShowOffer, reply}
 }

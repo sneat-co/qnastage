@@ -12,11 +12,14 @@ import (
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 )
 
 // ErrShowEvidencePending leaves the reserved show on its original purchase
 // until AskStage can establish the audience tier or delivery from its own facts.
 var ErrShowEvidencePending = errors.New("verified show evidence is unavailable")
+
+var errShowAudiencePending = errors.Join(ErrShowEvidencePending, showpurchase.ErrAudienceUnverified)
 
 // RecordedShowEvidence consumes the server-owned snapshot. The provider
 // adapter is responsible for establishing destination health before it records
@@ -44,35 +47,35 @@ func (r RecordedShowEvidence) now() time.Time {
 
 func (r RecordedShowEvidence) AudienceTier(_ context.Context, _ dal.ReadTransaction, _ dal4askstage.ShowRef, show *dbo4askstage.ShowDbo) (string, error) {
 	if show == nil || show.LevelKind() != dbo4askstage.LevelVideo || show.Channel == nil || show.Channel.Platform == "" || show.Channel.Handle == "" {
-		return "", ErrShowEvidencePending
+		return "", errShowAudiencePending
 	}
 	level := show.Level
 	if level.Subscribers == nil {
-		return "", ErrShowEvidencePending
+		return "", errShowAudiencePending
 	}
 	var sampled time.Time
 	switch level.Source {
 	case "read":
 		sampled = level.ReadAt
 		if show.Channel.Platform != "youtube" || level.ReadAt.IsZero() || level.ReadAt.After(r.now()) {
-			return "", ErrShowEvidencePending
+			return "", errShowAudiencePending
 		}
 	case "confirmed":
 		if level.ConfirmedBy == nil || !validID(*level.ConfirmedBy) || level.ConfirmedAt == nil || level.ConfirmedAt.IsZero() || level.ConfirmedAt.After(r.now()) {
-			return "", ErrShowEvidencePending
+			return "", errShowAudiencePending
 		}
 		sampled = *level.ConfirmedAt
 	default:
-		return "", ErrShowEvidencePending
+		return "", errShowAudiencePending
 	}
 	if r.MaxAudienceAge <= 0 || !r.now().Before(sampled.Add(r.MaxAudienceAge)) {
-		return "", ErrShowEvidencePending
+		return "", errShowAudiencePending
 	}
 	band, tier := const4askstage.AudienceBand(*level.Subscribers)
 	if tier != "" && (strings.EqualFold(level.Band, band) || tier == "5" && level.Band == "10,000,000 and more") {
 		return tier, nil
 	}
-	return "", ErrShowEvidencePending
+	return "", errShowAudiencePending
 }
 
 func (r RecordedShowEvidence) Delivered(ctx context.Context, tx dal.ReadwriteTransaction, ref dal4askstage.ShowRef) (bool, error) {
