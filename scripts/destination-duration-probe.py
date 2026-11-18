@@ -55,6 +55,7 @@ def scan(challenge, path, crop):
             f"crop={crop[0]}:{crop[1]}:{crop[2]}:{crop[3]},scale=8:8:flags=area",
             "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"]
     runs = []
+    captured_by_tick = {}
     prior = first = last = last_end = None
     with subprocess.Popen(args, stdout=subprocess.PIPE) as decoder:
         for frame in frames:
@@ -71,6 +72,10 @@ def scan(challenge, path, crop):
             if not contiguous or tick is None:
                 prior = None
             if prior is not None and tick == prior + 1 and abs(stamp - first - STEP) <= Fraction(1, 25):
+                # A faster playback clock cannot contribute more time than
+                # actually elapsed in the capture. A repeated tick counts once.
+                elapsed = min(STEP, stamp - first)
+                captured_by_tick[prior] = max(captured_by_tick.get(prior, 0), elapsed)
                 if runs and runs[-1]["endTick"] == prior and runs[-1]["endPTS"] == first:
                     runs[-1].update(endTick=tick, endPTS=stamp)
                 else:
@@ -90,6 +95,7 @@ def scan(challenge, path, crop):
             merged.append([start, end])
     return {"markerHz": RATE, "sourceTickRanges": merged,
             "sourceProgressSeconds": sum(end - start for start, end in merged) / RATE,
+            "captureProgressSeconds": float(sum(captured_by_tick.values())),
             "captureRuns": [{**r, "startPTS": str(r["startPTS"]), "endPTS": str(r["endPTS"])} for r in runs]}
 
 

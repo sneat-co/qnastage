@@ -1,6 +1,6 @@
 # Private rehearsal destination duration probe
 
-The probe generates a blue host feed with a 440 Hz tone and a visual marker that changes five times a second. A new 128-bit challenge distinguishes each rehearsal. The scanner reports consecutive source ticks and their corresponding capture timestamps. Both commands operate on local MP4 files.
+The probe generates a blue host feed with a 440 Hz tone and a visual marker that changes five times a second. A new 128-bit challenge distinguishes each rehearsal. The scanner reports consecutive source ticks and their corresponding capture timestamps. `captureProgressSeconds` caps each distinct tick at the shorter of source and observed playback time. Both commands operate on local MP4 files.
 
 ```sh
 challenge=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
