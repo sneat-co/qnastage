@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -125,9 +126,15 @@ type Happenings interface {
 }
 
 // Options configures a Facade. Zero values take the production defaults.
+// TestCustomerCards is the optional Paymentus TEST handler for a host-verified
+// payer. Provider configuration and all monetary decisions belong to Paymentus.
+type TestCustomerCards interface {
+	ServeAuthenticatedCardWithdrawal(http.ResponseWriter, *http.Request, string, string)
+}
 type Options struct {
 	FollowUpMedia              FollowUpMedia
 	RequireAudienceOperator    AudienceOperatorCheck
+	TestCustomerCards          TestCustomerCards
 	PurchasedShows             PurchasedShows
 	ShowPurchases              showpurchase.Commerce
 	HostBroadcastRoom          HostBroadcastRoom
