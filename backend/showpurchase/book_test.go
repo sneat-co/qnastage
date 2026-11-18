@@ -383,29 +383,47 @@ func TestReserveFundedEqualStartUsesOriginalInvoiceID(t *testing.T) {
 	require.Equal(t, "a", id)
 }
 
-func TestAudienceReadFailureNeverReassignsAPurchase(t *testing.T) {
-	at := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
-	scope := Scope{"s", "payer"}
-	offer, err := SelectOffer("pack5", "0")
-	require.NoError(t, err)
-	var b Book
-	for _, id := range []string{"A", "B"} {
-		require.NoError(t, b.ApplySettlement(Settlement{ID: id, PaymentID: "pi" + id, OrderID: "order" + id, Scope: scope, Offer: offer, Start: at, End: at.AddDate(1, 0, 0), PaidAt: at}))
+func TestRedemptionUsesFundedCapacityWithoutChannelAffinity(t *testing.T) {
+	at := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
+	scope := Scope{"creator", "payer"}
+	var book Book
+	add := func(id, tier string, offset time.Duration) {
+		offer, err := SelectOffer("pack5", tier)
+		require.NoError(t, err)
+		start := at.Add(offset)
+		require.NoError(t, book.ApplySettlement(Settlement{ID: id, PaymentID: "pi" + id, OrderID: "order" + id, Scope: scope, Offer: offer, Start: start, End: start.AddDate(1, 0, 0), PaidAt: start}))
 	}
-	ok := func(*Purchase) error { return nil }
-	unavailable := errors.New("channel authority offline")
-	fail := func(*Purchase) (bool, error) { return false, unavailable }
-	_, err = b.ReserveMatching(scope, "show", at, at, fail, ok)
-	require.ErrorIs(t, err, unavailable)
-	require.Empty(t, b[0].Uses)
-	require.Empty(t, b[1].Uses)
-	chosen, err := b.ReserveMatching(scope, "show", at, at, func(*Purchase) (bool, error) { return true, nil }, ok)
+	add("small", "0", -time.Hour)
+	add("medium", "1", 0)
+	check := func(*Purchase) error { return nil }
+	for _, tc := range []struct{ show, tier, want string }{{"first-channel", "0", "small"}, {"another-channel", "1", "medium"}, {"third-channel", "0", "small"}} {
+		p, err := book.ReserveFunded(scope, tc.show, tc.tier, at, at, check)
+		require.NoError(t, err)
+		require.Equal(t, tc.want, p.ID)
+	}
+	_, err := book.ReserveFunded(scope, "too-big", "2", at, at, check)
+	require.ErrorIs(t, err, ErrRedemptionAudienceExceedsBand)
+	_, err = book.ReserveFunded(scope, "bad-tier", "", at, at, check)
+	require.ErrorIs(t, err, ErrRedemptionAudienceUnverified)
+	// A larger pack also serves a smaller channel after the cheaper pack is exhausted.
+	for i := 0; i < 3; i++ {
+		_, err = book.ReserveFunded(scope, string(rune('a'+i)), "0", at, at, check)
+		require.NoError(t, err)
+	}
+	p, err := book.ReserveFunded(scope, "fourth-channel", "0", at, at, check)
 	require.NoError(t, err)
-	require.Equal(t, "A", chosen.ID)
-	_, err = b.ReserveMatching(scope, "show", at, at, fail, ok)
-	require.ErrorIs(t, err, unavailable)
-	_, err = b.ReserveMatching(scope, "show", at, at, func(p *Purchase) (bool, error) { return p.ID == "B", nil }, ok)
+	require.Equal(t, "medium", p.ID)
+	offline := errors.New("payment authority unavailable")
+	_, err = book.ReserveFunded(scope, "large", "5", at, at, func(*Purchase) error { return offline })
+	require.ErrorIs(t, err, offline)
+	_, err = book.ReserveFunded(scope, "large", "5", at, at, func(*Purchase) error { return ErrFundingRestricted })
 	require.ErrorIs(t, err, ErrConflict)
-	require.Len(t, b[0].Uses, 1)
-	require.Empty(t, b[1].Uses)
+	require.NotErrorIs(t, err, ErrRedemptionAudienceExceedsBand)
+	// Cross-payer, inaccessible and invalid credit are never counted as insufficient paid capacity.
+	_, err = book.ReserveFunded(Scope{"creator", "other"}, "large", "5", at, at, check)
+	require.NotErrorIs(t, err, ErrRedemptionAudienceExceedsBand)
+	for _, tier := range []string{"", "6", "00", "/"} {
+		require.False(t, (Offer{Tier: tier}).CoversTier("0"))
+	}
+	require.False(t, (Offer{Tier: "5"}).CoversTier("6"))
 }

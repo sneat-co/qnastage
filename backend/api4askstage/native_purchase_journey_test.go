@@ -26,7 +26,7 @@ import (
 )
 
 func (h *syntheticHost) AudienceTier(ctx context.Context, tx dal.ReadTransaction, ref dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) (string, error) {
-	return (a.RecordedShowEvidence{Now: h.now}).AudienceTier(ctx, tx, ref, s)
+	return (a.RecordedShowEvidence{Now: h.now, MaxAudienceAge: time.Hour}).AudienceTier(ctx, tx, ref, s)
 }
 func (h *syntheticHost) CheckFunding(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, orderID, invoiceID, paymentID string) error {
 	r, err := readRail(ctx, tx)

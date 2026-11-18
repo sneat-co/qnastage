@@ -24,6 +24,9 @@ var ErrShowEvidencePending = errors.New("verified show evidence is unavailable")
 type RecordedShowEvidence struct {
 	// Now defaults to the server clock.
 	Now func() time.Time
+	// MaxAudienceAge is the host's allowed age of an audience observation at
+	// first booking. Zero disables redemption from stored audience evidence.
+	MaxAudienceAge time.Duration
 	// VerifyFinalMeasurement must match the observer's sealed result for the
 	// supplied show's exact broadcast and final intervals in this transaction.
 	// An ended show alone may still be receiving corrections.
@@ -47,8 +50,10 @@ func (r RecordedShowEvidence) AudienceTier(_ context.Context, _ dal.ReadTransact
 	if level.Subscribers == nil {
 		return "", ErrShowEvidencePending
 	}
+	var sampled time.Time
 	switch level.Source {
 	case "read":
+		sampled = level.ReadAt
 		if show.Channel.Platform != "youtube" || level.ReadAt.IsZero() || level.ReadAt.After(r.now()) {
 			return "", ErrShowEvidencePending
 		}
@@ -56,7 +61,11 @@ func (r RecordedShowEvidence) AudienceTier(_ context.Context, _ dal.ReadTransact
 		if level.ConfirmedBy == nil || !validID(*level.ConfirmedBy) || level.ConfirmedAt == nil || level.ConfirmedAt.IsZero() || level.ConfirmedAt.After(r.now()) {
 			return "", ErrShowEvidencePending
 		}
+		sampled = *level.ConfirmedAt
 	default:
+		return "", ErrShowEvidencePending
+	}
+	if r.MaxAudienceAge <= 0 || !r.now().Before(sampled.Add(r.MaxAudienceAge)) {
 		return "", ErrShowEvidencePending
 	}
 	band, tier := const4askstage.AudienceBand(*level.Subscribers)

@@ -4,12 +4,19 @@ package showpurchase
 
 import (
 	"errors"
+	"fmt"
 	"time"
 )
 
 var ErrInvalid = errors.New("invalid show purchase")
 var ErrCheckoutExpiredUnpaid = errors.New("checkout expired before payment")
 var ErrConflict = errors.New("show purchase changed or unavailable")
+
+var (
+	ErrRedemptionAudienceExceedsBand = fmt.Errorf("%w: verified show exceeds available capacity", ErrConflict)
+	ErrRedemptionAudienceUnverified  = fmt.Errorf("%w: show audience needs verification", ErrConflict)
+	ErrRedemptionAudienceUnavailable = errors.New("show audience verification is temporarily unavailable")
+)
 
 type Scope struct{ SpaceID, PayerUserID string }
 type Offer struct {
@@ -48,4 +55,11 @@ func anniversary(start time.Time, months int) time.Time {
 	first := start.AddDate(0, 0, 1-start.Day()).AddDate(0, months, 0)
 	last := first.AddDate(0, 1, -1).Day()
 	return first.AddDate(0, 0, min(start.Day(), last)-1)
+}
+
+// CoversTier checks a verified show's size against the purchased capacity.
+// Both values must be one of the six published bands.
+func (o Offer) CoversTier(showTier string) bool {
+	return len(o.Tier) == 1 && o.Tier[0] >= '0' && o.Tier[0] <= '5' &&
+		len(showTier) == 1 && showTier[0] >= '0' && showTier[0] <= o.Tier[0]
 }

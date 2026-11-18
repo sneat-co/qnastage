@@ -120,6 +120,14 @@ func (a VerifiedAudience) validate(locator ChannelLocator, now time.Time) error 
 	return nil
 }
 
+// CheckFresh verifies a new server measurement before an initial checkout or redemption.
+func (a VerifiedAudience) CheckFresh(locator ChannelLocator, at time.Time, maxAge time.Duration) error {
+	if maxAge <= 0 || !at.Before(a.MeasuredAt.Add(maxAge)) {
+		return ErrAudienceUnverified
+	}
+	return a.validate(locator, at)
+}
+
 func (c *AudienceCheckout) verified(ctx context.Context, scope Scope, locator ChannelLocator, plan string) (AudienceOrder, error) {
 	if scope.SpaceID == "" || scope.PayerUserID == "" || !locator.Valid() {
 		return AudienceOrder{}, ErrInvalid
@@ -132,10 +140,7 @@ func (c *AudienceCheckout) verified(ctx context.Context, scope Scope, locator Ch
 		return AudienceOrder{}, err
 	}
 	at := c.now()
-	if !at.Before(a.MeasuredAt.Add(c.maxEvidenceAge)) {
-		return AudienceOrder{}, ErrAudienceUnverified
-	}
-	if err := a.validate(locator, at); err != nil {
+	if err := a.CheckFresh(locator, at, c.maxEvidenceAge); err != nil {
 		return AudienceOrder{}, err
 	}
 	_, tier := const4askstage.AudienceBand(a.Subscribers)
