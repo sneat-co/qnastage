@@ -138,16 +138,14 @@ func (r *Renewals) measure(ctx context.Context, scope Scope, id string) (renewal
 func renewalRevision(p Purchase, ref RenewalReference, o Offer) string {
 	return commitment([]any{"askstage.renewal.review.1", p.Scope, p.OrderID, p.ID, p.End.UTC(), p.Offer, ref, o})
 }
-func (r *Renewals) apply(ctx context.Context, scope Scope, id, action, accepted string, first *bool) (RenewalQuote, error) {
+func (r *Renewals) apply(ctx context.Context, scope Scope, id, action, accepted string, onAuthorized func(Purchase, Offer, bool) error) (RenewalQuote, error) {
 	var out RenewalQuote
 	x, err := r.measure(ctx, scope, id)
 	if err != nil {
 		return out, err
 	}
 	err = r.store.UpdateRenewal(ctx, scope, id, func(p *Purchase) error {
-		if first != nil {
-			*first = false
-		} // A database retry must replace the prior attempt’s result.
+		first := false // A database retry must replace the prior attempt’s result.
 		at := r.now().UTC()
 		if !p.renewable(at) || p.ID != x.purchase.ID || p.Scope != scope || p.OrderID != x.purchase.OrderID || !p.End.Equal(x.purchase.End) || *p.RenewalReference != *x.purchase.RenewalReference || p.Offer != x.purchase.Offer || x.audience.CheckFresh(x.locator, at, r.maxAge) != nil {
 			return ErrConflict
@@ -176,7 +174,12 @@ func (r *Renewals) apply(ctx context.Context, scope Scope, id, action, accepted 
 				return ErrRenewalTooEarly
 			}
 			n.Decision = RenewalAuthorized
-			*first = true
+			first = true
+		}
+		if onAuthorized != nil && n.Decision == RenewalAuthorized {
+			if err := onAuthorized(*p, x.offer, first); err != nil {
+				return err
+			}
 		}
 		out = RenewalQuote{id, p.End, x.offer.Plan, p.Offer.PaidCents, x.offer.PaidCents, "EUR", x.offer.Tier, n.Decision, n.QuotedRevision}
 		return nil
@@ -211,14 +214,19 @@ func (r *Renewals) Authorize(ctx context.Context, scope Scope, id string) (Renew
 		return RenewalPermit{}, err
 	}
 	var first bool
-	q, err := r.apply(ctx, scope, id, "authorize", "", &first)
+	q, err := r.authorize(ctx, scope, id, func(_ Purchase, _ Offer, acquired bool) error {
+		first = acquired
+		return nil
+	})
+	return RenewalPermit{q, first && err == nil}, err
+}
+
+func (r *Renewals) authorize(ctx context.Context, scope Scope, id string, prepare func(Purchase, Offer, bool) error) (RenewalQuote, error) {
+	q, err := r.apply(ctx, scope, id, "authorize", "", prepare)
 	if err == nil && q.Decision != RenewalAuthorized {
 		err = ErrRenewalNeedsAcceptance
 	}
-	if err != nil {
-		first = false
-	}
-	return RenewalPermit{q, first}, err
+	return q, err
 }
 
 // MatchesAuthorizedRenewal connects the verified successor invoice to one
