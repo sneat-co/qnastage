@@ -3,13 +3,13 @@ package api4askstage
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"testing"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/askstage/backend/purchase4askstage"
 	"github.com/sneat-co/askstage/backend/showpurchase"
@@ -56,7 +56,15 @@ func singleShowScenario(t *testing.T) recorded {
 }
 
 func TestRedemptionAudienceRefusalKeepsItsOwnCode(t *testing.T) {
-	_, err := (purchase4askstage.RecordedShowEvidence{}).AudienceTier(t.Context(), nil, testShow, nil)
+	e := newEnv(t)
+	host := &syntheticHost{db: e.db, now: e.clock.now}
+	store, err := purchase4askstage.NewStore(e.db, host, e.clock.now)
+	require.NoError(t, err)
+	bookings, err := store.ShowReservations(host)
+	require.NoError(t, err)
+	err = e.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return bookings.Reserve(ctx, tx, testShow, f.Caller{UserID: uidOwner}, &dbo4askstage.ShowDbo{}, e.clock.now(), e.clock.now().Add(time.Hour))
+	})
 	require.ErrorIs(t, err, showpurchase.ErrAudienceUnverified)
-	require.Equal(t, "redemption_audience_unverified", classify(errors.Join(err, showpurchase.ErrRedemptionAudienceUnverified)).Code)
+	require.Equal(t, "redemption_audience_unverified", classify(err).Code)
 }

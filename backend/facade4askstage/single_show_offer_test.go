@@ -38,6 +38,22 @@ func TestSingleShowOfferForOrganizer(t *testing.T) {
 	require.Equal(t, before, raw(t, v.db, dal4askstage.NewShowKey(v.show)))
 }
 
+func TestSingleShowPreparationRequiresTheVerifiedTier(t *testing.T) {
+	v := newPaidPlan(t)
+	evidence := singleTierEvidence{tier: "2"}
+	offer, err := v.f.QuoteSingleShow(t.Context(), organiser, testReq, "", evidence)
+	require.NoError(t, err)
+	require.Equal(t, "2", offer.Tier)
+	require.Equal(t, 3900, offer.PriceCents)
+	require.NoError(t, v.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		_, err := v.f.SingleShowOfferTx(ctx, tx, organiser, testReq, "", evidence)
+		require.ErrorIs(t, err, ErrBadRequest)
+		_, err = v.f.SingleShowOfferTx(ctx, tx, organiser, testReq, "0", evidence)
+		require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+		return nil
+	}))
+}
+
 func TestSingleShowOfferRefusals(t *testing.T) {
 	failure := errors.New("tier lookup unavailable")
 	for _, name := range []string{"actor", "removed organizer", "unbound membership", "missing", "tier", "mismatch", "authority", "tier error", "invalid evidence tier", "founder", "calendar", "wrong entry", "cancelled entry", "past", "text", "closed", "charged", "covered", "refund"} {
