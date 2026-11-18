@@ -133,6 +133,8 @@ type TestCustomerCards interface {
 	ServeAuthenticatedCardWithdrawal(http.ResponseWriter, *http.Request, string, string)
 }
 type Options struct {
+	// SingleShowCheckout is explicit TEST-only issuance; nil leaves the route off.
+	SingleShowCheckout *SingleShowCheckoutConfig
 	// SingleShowAudience enables the organizer's show-bound quote when its tier can be verified.
 	SingleShowAudience ShowAudienceTier
 	// RecoverImmediateCardReturns is host-bound scheduled reconciliation.
@@ -223,6 +225,8 @@ func (o *Options) SetFollowUpPilotShows(shows []dal4askstage.ShowRef) {
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
 type Facade struct {
+	singleShowCheckout         *SingleShowCheckoutConfig
+	singleShowAudience         ShowAudienceTier
 	redemptionAudience         *RedemptionAudience
 	followUpRecoveryShows      []dal4askstage.ShowRef
 	followUpDeparture          FollowUpDeparture
@@ -285,6 +289,7 @@ func NewFacade(db dal.DB, o Options) *Facade {
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	f := &Facade{
+		singleShowCheckout: o.SingleShowCheckout, singleShowAudience: o.SingleShowAudience,
 		followUpRecoveryShows: slices.Clone(o.FollowUpRecoveryShows),
 		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),

@@ -26,6 +26,7 @@ import { PurchaseCardReturnComponent } from './purchase-card-return.component';
 import { CardWithdrawalComponent } from './card-withdrawal.component';
 import { SingleShowPickerComponent } from './single-show-picker.component';
 import { ASKSTAGE_PLANNER } from '@sneat/extension-askstage';
+import { SingleShowCheckoutReturnComponent } from '@sneat/extension-askstage';
 import {
   checkoutTiers,
   checkoutSelection,
@@ -42,6 +43,7 @@ import {
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SingleShowCheckoutReturnComponent,
     SingleShowPickerComponent,
     VerifiedPlanCheckoutComponent,
     CardWithdrawalComponent,
@@ -133,6 +135,16 @@ export class PurchasesPageComponent implements OnDestroy {
   protected readonly spaces = toSignal(this.planner.spaces);
   protected readonly account = toSignal(this.planner.account);
   private readonly active = signal(true);
+  protected readonly singleShowReturn = computed<
+    'success' | 'cancel' | undefined
+  >(() => {
+    const modes = this.params().getAll('singleShowCheckout');
+    return modes.length === 1 &&
+      (modes[0] === 'success' || modes[0] === 'cancel')
+      ? modes[0]
+      : undefined;
+  });
+  protected readonly returnActive = this.active.asReadonly();
   protected readonly billing = computed(
     () => this.params().get('billing') === '1',
   );

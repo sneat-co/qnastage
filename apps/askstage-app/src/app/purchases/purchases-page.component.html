@@ -7,6 +7,12 @@
   <main>
     <a routerLink="/shows" [queryParams]="{ space: space() }">My shows</a>
     <h1>{{ single() ? 'Single-show checkout' : 'Show purchases' }}</h1>
+    @if (singleShowReturn(); as outcome) {
+      <askstage-single-show-checkout-return
+        [outcome]="outcome"
+        [active]="returnActive()"
+      />
+    }
     @if (!billing() && !single()) {
       <p>
         <a

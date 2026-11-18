@@ -360,3 +360,46 @@ func TestSingleShowPaidRequiresConsistentPublication(t *testing.T) {
 		})
 	}
 }
+
+func TestSingleShowPaidPublicationRollsBackEveryWrite(t *testing.T) {
+	for failAt := 1; ; failAt++ {
+		v, e := originalShowPayment(t)
+		before := v.state()
+		db := &faultyDB{inner: v.db, failAt: failAt}
+		v.f.db = db
+		got, err := v.f.applyTestSingleShowPayment(t.Context(), e)
+		if err == nil {
+			require.Greater(t, failAt, db.ops)
+			require.Equal(t, "accepted", got.Answer)
+			break
+		}
+		require.ErrorIs(t, err, errFault)
+		require.Equal(t, "retry_later", got.Answer)
+		require.Equal(t, before, v.state())
+	}
+}
+
+func TestPublishedTextCannotBeChangedToUnpaidVideo(t *testing.T) {
+	v := newPaidPlan(t)
+	level := dbo4askstage.LevelText
+	_, err := v.f.EditShow(t.Context(), organiser, EditShowRequest{ShowRequest: testReq, Level: &level})
+	require.NoError(t, err)
+	_, err = v.f.PublishShow(t.Context(), organiser, testReq)
+	require.NoError(t, err)
+	level = dbo4askstage.LevelVideo
+	_, err = v.f.EditShow(t.Context(), organiser, EditShowRequest{ShowRequest: testReq, Level: &level})
+	require.ErrorIs(t, err, ErrShowNotFound)
+	require.Equal(t, dbo4askstage.LevelText, v.readShow().LevelKind())
+}
+
+func TestSingleShowPaidMalformedHappeningDoesNotRefund(t *testing.T) {
+	v, e := originalShowPayment(t)
+	entry := v.entryOf()
+	entry.Ext = nil
+	v.setRecord(entryKey(v.show), entry)
+	got, err := v.f.applyTestSingleShowPayment(t.Context(), e)
+	require.ErrorIs(t, err, errNotAShowEntry)
+	require.Equal(t, "retry_later", got.Answer)
+	require.Nil(t, v.readShow().Refund)
+	require.Zero(t, v.readShow().Charge.LastSeq)
+}
