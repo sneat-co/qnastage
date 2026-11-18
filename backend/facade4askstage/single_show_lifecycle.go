@@ -55,8 +55,9 @@ func (f *Facade) singleShowFunding(show dal4askstage.ShowRef, s *dbo4askstage.Sh
 }
 
 func (f *Facade) singleShowOriginal(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) (p.DirectChargeFundingRequest, error) {
+	key, err := SingleShowChargeKey(show)
 	binding := f.singleShowLifecycle
-	if binding == nil || binding.Funding == nil || binding.SpaceID != show.SpaceID || f.unpaidVideo(show.SpaceID) ||
+	if err != nil || binding == nil || binding.Funding == nil || binding.SpaceID != show.SpaceID || f.unpaidVideo(show.SpaceID) ||
 		f.roomMemberAccess == nil || s.Kind != dbo4askstage.ShowKind || s.LevelKind() != dbo4askstage.LevelVideo ||
 		s.PurchaseID != "" || s.Charge == nil || s.Charge.ID == "" || s.Charge.State != "paid" || s.Charge.LastSeq <= 0 ||
 		s.Terms == nil || s.Terms.By == "" || s.Terms.At.IsZero() || s.Terms.Version == "" || s.Terms.RefundTerms == "" ||
@@ -65,7 +66,7 @@ func (f *Facade) singleShowOriginal(show dal4askstage.ShowRef, s *dbo4askstage.S
 	}
 	return p.DirectChargeFundingRequest{
 		ChargeID: s.Charge.ID, Consumer: SingleShowChargeConsumer, SpaceID: string(show.SpaceID),
-		ProductKey: "show:" + string(show.SpaceID) + ":" + show.ShowID + ":pay", PayerUserID: s.Terms.By,
+		ProductKey: key, PayerUserID: s.Terms.By,
 		Currency: s.Level.Currency, Amount: s.Level.PriceMinor,
 	}, nil
 }
