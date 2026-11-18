@@ -19,8 +19,6 @@ import (
 // until AskStage can establish the audience tier or delivery from its own facts.
 var ErrShowEvidencePending = errors.New("verified show evidence is unavailable")
 
-var errIncompleteMeasurement = errors.Join(ErrShowEvidencePending, errors.New("destination measurement incomplete"))
-
 var errShowAudiencePending = errors.Join(ErrShowEvidencePending, showpurchase.ErrAudienceUnverified)
 
 // RecordedShowEvidence consumes the server-owned snapshot. The provider
@@ -135,8 +133,7 @@ func measuredDelivery(show *dbo4askstage.ShowDbo) (bool, error) {
 		(stream.Measurement != "complete" && stream.Measurement != "incomplete") {
 		return false, ErrShowEvidencePending
 	}
-	type span struct{ start, end time.Time }
-	spans := make([]span, 0, len(stream.Intervals))
+	spans := make([]ReceivedSpan, 0, len(stream.Intervals))
 	for _, interval := range stream.Intervals {
 		end := interval.Stop
 		if end == nil {
@@ -148,28 +145,36 @@ func measuredDelivery(show *dbo4askstage.ShowDbo) (bool, error) {
 		if interval.ConfirmedAt != nil && (interval.ConfirmedAt.Before(interval.Start) || interval.ConfirmedAt.After(*end)) {
 			return false, ErrShowEvidencePending
 		}
-		spans = append(spans, span{interval.Start, *end})
+		spans = append(spans, ReceivedSpan{interval.Start, *end})
 	}
-	slices.SortFunc(spans, func(a, b span) int { return a.start.Compare(b.start) })
+	if receivedTenMinutes(spans) {
+		return true, nil
+	}
+	if stream.Measurement != "complete" {
+		return false, ErrShowEvidencePending
+	}
+	return false, nil
+}
+
+// Both pack and individual shows use the union of confirmed receiver intervals.
+func receivedTenMinutes(spans []ReceivedSpan) bool {
+	slices.SortFunc(spans, func(a, b ReceivedSpan) int { return a.Start.Compare(b.Start) })
 	var through time.Time
 	var elapsed time.Duration
 	const threshold = 10 * time.Minute
 	for _, s := range spans {
-		start := s.start
+		start := s.Start
 		if start.Before(through) {
 			start = through
 		}
-		if s.end.After(start) {
-			duration := s.end.Sub(start)
+		if s.End.After(start) {
+			duration := s.End.Sub(start)
 			if duration >= threshold-elapsed {
-				return true, nil
+				return true
 			}
 			elapsed += duration
-			through = s.end
+			through = s.End
 		}
 	}
-	if stream.Measurement != "complete" {
-		return false, errIncompleteMeasurement
-	}
-	return false, nil
+	return false
 }

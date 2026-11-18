@@ -190,23 +190,15 @@ func (read FinalDestinationReader) SingleShowDelivery(ctx context.Context, tx da
 	if err != nil {
 		return f.SingleShowMeasurement{}, err
 	}
-	measured := *show
-	stream := *show.Stream
-	stream.Intervals, stream.Measurement = intervals, quality
-	measured.Stream = &stream
-	held, err := measuredDelivery(&measured)
-	result := f.SingleShowMeasurement{Intervals: intervals, Quality: quality}
-	if errors.Is(err, errIncompleteMeasurement) {
-		result.Decision = f.SingleShowMeasurementIncomplete
-		return result, nil
+	spans := make([]ReceivedSpan, 0, len(intervals))
+	for _, interval := range intervals {
+		spans = append(spans, ReceivedSpan{interval.Start, *interval.Stop})
 	}
-	if err != nil {
-		return f.SingleShowMeasurement{}, err
-	}
-	if held {
+	result := f.SingleShowMeasurement{Intervals: intervals, Quality: quality, Decision: f.SingleShowUndelivered}
+	if receivedTenMinutes(spans) {
 		result.Decision = f.SingleShowDelivered
-		return result, nil
+	} else if quality == "incomplete" {
+		result.Decision = f.SingleShowMeasurementIncomplete
 	}
-	result.Decision = f.SingleShowUndelivered
 	return result, nil
 }

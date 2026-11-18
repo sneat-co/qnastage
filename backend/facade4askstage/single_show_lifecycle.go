@@ -16,14 +16,8 @@ import (
 type TestSingleShowLifecycle struct {
 	SpaceID      coretypes.SpaceID
 	Funding      p.DirectChargeServiceFunding
-	Cancellation TestSingleShowCancellation
+	Cancellation p.DirectChargeServiceCancellation
 	Delivery     SingleShowDeliveryReader
-}
-
-// TestSingleShowCancellation records a stable cancellation declaration together
-// with the product's acknowledgement in the original financial transaction.
-type TestSingleShowCancellation interface {
-	DeclareTestServiceCancellation(context.Context, p.DirectChargeFundingRequest, p.DirectChargeCancelRequest, func(context.Context, dal.ReadwriteTransaction) error) error
 }
 
 type singleShowFundingNeeded struct{ request p.DirectChargeFundingRequest }

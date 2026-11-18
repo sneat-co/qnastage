@@ -223,12 +223,14 @@ func verifyPaidShowCode(ctx context.Context, tx dal.ReadwriteTransaction, show d
 	return nil
 }
 
+const singleShowCancelKey = "askstage:cancel"
+
 func storedCancelDecision(refund *dbo4askstage.ShowRefund) (SingleShowPaidDecision, error) {
 	if refund != nil {
 		switch refund.Reason {
 		case "not_delivered", CancelReasonCancelledBeforeLive, CancelReasonNoStart, "happening_deleted":
 			if refund.State == "toDeclare" || refund.State == "declared" {
-				return SingleShowPaidDecision{Answer: "refund_owed", CancelKey: "askstage:cancel", Reason: refund.Reason}, nil
+				return SingleShowPaidDecision{Answer: "refund_owed", CancelKey: singleShowCancelKey, Reason: refund.Reason}, nil
 			}
 		}
 	}

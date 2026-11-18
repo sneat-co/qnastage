@@ -44,7 +44,7 @@ func (f *Facade) resolveIndividualDelivery(ctx context.Context, show dal4askstag
 		if err != nil {
 			return err
 		}
-		if s.State != dbo4askstage.ShowStateEnded || s.Usage == nil || s.EndedAt == nil || s.EndedAt.After(f.clock()) {
+		if s.State != dbo4askstage.ShowStateEnded || s.Usage == nil || s.LiveAt == nil || s.LiveAt.IsZero() || s.EndedAt == nil || s.EndedAt.Before(*s.LiveAt) || s.EndedAt.After(f.clock()) {
 			return ErrInvalidState
 		}
 		// A terminal result already committed with the count.
@@ -84,10 +84,9 @@ func (f *Facade) resolveIndividualDelivery(ctx context.Context, show dal4askstag
 		s.SweepAt = nil
 		if state == "toDeclare" {
 			s.SweepAt = &at
-			pending, err = f.savedIndividualCancellation(show, s)
-			if err != nil {
-				return err
-			}
+			// Already verified in this financial transaction. Use the same
+			// original, key and reason the recovery path reads from the show.
+			pending = &singleCancellation{original: *approved, request: p.DirectChargeCancelRequest{Key: singleShowCancelKey, Reason: s.Refund.Reason}}
 		}
 		return write(ctx, tx, dal4askstage.NewShowKey(show), append(writes, set(s.Refund, "refund"), set(s.SweepAt, dbo4askstage.FieldSweepAt))...)
 	})
