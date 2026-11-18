@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
@@ -248,6 +249,7 @@ export interface CallerPromptScope extends CallInScope {
   `,
 })
 export class CallerPromptComponent {
+  readonly turnConfirmed = output<void>();
   readonly scope = input.required<CallerPromptScope>();
   protected readonly invitations = inject(CallInPromptService);
   protected readonly turns = inject(CallInTurnService);
@@ -259,6 +261,15 @@ export class CallerPromptComponent {
   });
 
   constructor() {
+    effect(() => {
+      const turn = this.turns.$turn();
+      if (
+        turn &&
+        turn.questionID === this.scope().questionID &&
+        this.scope().current()
+      )
+        untracked(() => this.turnConfirmed.emit());
+    });
     effect((onCleanup) => {
       const scope = this.scope();
       untracked(() => {

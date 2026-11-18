@@ -11,6 +11,7 @@
 //   this page ──Withdraw (own question)──▶ stays; the row reads "Withdrawn"
 //   this page (unknown code or no connection) ──Enter another code──▶ home page
 
+import { CallerFollowUpComponent } from '../follow-up/caller-follow-up.component';
 import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   afterNextRender,
@@ -159,6 +160,7 @@ const COUNTS_STALE_MS = 30_000;
     AskstageWordmarkComponent,
     AskstageSiteFooterComponent,
     CallerPromptComponent,
+    CallerFollowUpComponent,
   ],
 })
 export class AudiencePageComponent implements OnDestroy {
@@ -211,6 +213,35 @@ export class AudiencePageComponent implements OnDestroy {
     ReturnType<typeof this.$privateScope> | undefined
   >(undefined);
   private readonly $callInVisible = signal(true);
+  private readonly $turnHere = signal('');
+  private turnKey() {
+    const { code, user } = this.$privateScope();
+    return user ? 'askstage.turn.' + JSON.stringify([user, code]) : '';
+  }
+  protected rememberTurn() {
+    const key = this.turnKey();
+    if (!key || !this.$signedIn()) return;
+    this.$turnHere.set(key);
+    try {
+      this.document.defaultView?.sessionStorage.setItem(key, '1');
+    } catch {
+      /* In-memory participation still works. */
+    }
+  }
+  protected readonly $followUpScopes = computed(() => {
+    const scope = this.$privateScope();
+    if (!scope.user || !this.$signedIn() || !this.$callInVisible()) return [];
+    const key = this.turnKey();
+    let hadTurn = this.$turnHere() === key;
+    if (!hadTurn)
+      try {
+        hadTurn =
+          this.document.defaultView?.sessionStorage.getItem(key) === '1';
+      } catch {
+        /* Optional tab memory. */
+      }
+    return hadTurn ? [scope] : [];
+  });
   protected readonly $broadcastScope = computed<CallInScope>(() => {
     const scope = this.$privateScope();
     return {
@@ -415,6 +446,11 @@ export class AudiencePageComponent implements OnDestroy {
   );
 
   constructor() {
+    effect(() => {
+      const scope = this.$callInScope();
+      if (this.callIn.hasAcceptedTurn(scope))
+        untracked(() => this.rememberTurn());
+    });
     effect(() => {
       // Re-run when the page changes what it shows (the show answers, the
       // state moves): the Send button exists only for a live show.

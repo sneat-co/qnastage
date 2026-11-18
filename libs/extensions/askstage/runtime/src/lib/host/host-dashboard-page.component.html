@@ -83,6 +83,9 @@
               <ion-button fill="solid" (click)="retry()">Try again</ion-button>
             }
             @if (problem === 'forbidden') {
+              <ion-button [routerLink]="['/follow-up', code()]" fill="outline"
+                >Open private follow-up</ion-button
+              >
               <ion-button [routerLink]="['/', code()]" fill="clear">
                 Open the audience page
               </ion-button>
@@ -98,6 +101,9 @@
       </ion-card>
     } @else {
       <div class="strip">
+        <ion-button [routerLink]="['/follow-up', code()]" fill="outline"
+          >Private follow-up</ion-button
+        >
         @if (staff.$loading()) {
           <ion-skeleton-text
             [animated]="true"

@@ -70,6 +70,16 @@ export class AudienceCallInService {
     return this.session === session && session.scope.current();
   }
 
+  hasAcceptedTurn(scope: AudienceCallInScope): boolean {
+    const session = this.session;
+    return (
+      !!session &&
+      session.scope === scope &&
+      this.current(session) &&
+      this.$status()?.state === 'accepted'
+    );
+  }
+
   hasUnresolvedOffer(scope: AudienceCallInScope): boolean {
     const session = this.session;
     return (

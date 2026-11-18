@@ -2,6 +2,11 @@
   <ion-toolbar>
     <askstage-wordmark slot="start" />
     <ion-buttons slot="end">
+      @if ($signedIn() && ($state() === 'live' || $ended())) {
+        <ion-button [routerLink]="['/follow-up', code()]" fill="clear"
+          >Private follow-up</ion-button
+        >
+      }
       @if (!$signedIn()) {
         <ion-button
           fill="outline"
@@ -38,6 +43,9 @@
         </ion-list>
       </ion-card>
     } @else {
+      @for (scope of $followUpScopes(); track scope) {
+        <askstage-caller-follow-up [code]="scope.code" />
+      }
       <section class="show" aria-label="Show">
         <div class="show-in">
           <p class="eyebrow">
@@ -539,7 +547,10 @@
           @if (callIn.consent && !callIn.$unsupported()) {
             @for (scope of $promptScopes(); track scope) {
               @if (scope.current()) {
-                <askstage-caller-prompt [scope]="scope" />
+                <askstage-caller-prompt
+                  [scope]="scope"
+                  (turnConfirmed)="rememberTurn()"
+                />
               }
             }
           }

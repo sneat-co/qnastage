@@ -210,6 +210,9 @@ async function run() {
           .writeHead(200, { 'Content-Type': 'text/html' })
           .end('<!doctype html>');
       } else {
+        // The public Worker forwards canonical documents to this binding under
+        // /app. Angular canonicalizes a prefixed document before a reload.
+        if ([ '/host/' + code,'/follow-up/' + code,'/' + code ].includes(url.pathname)) url.pathname='/app'+url.pathname;
         const result = await appWorker.fetch(
           new Request(url, {
             method: request.method,
@@ -258,6 +261,19 @@ async function run() {
     const context = await browser.newContext({ serviceWorkers: 'block' });
     await context.routeWebSocket('**/*', (socket) => socket.close());
     let boardStatus = 200;
+    const followUp = {
+      canTransfer: true,
+      canFollowUp: true,
+      canEditThanks: true,
+      stageVersion: 4,
+      onAir: [
+        { id: 'first', name: 'Ali' },
+        { id: 'second', name: 'Bea' },
+      ],
+      rooms: [],
+      thankYouMessage: 'Thank you for joining the show!',
+    };
+    const privateEntries = [];
     const entries = [];
     const blocked = new Set();
     await context.route('**/*', async (route) => {
@@ -295,6 +311,47 @@ async function run() {
         });
       }
       if (url.origin === apiOrigin) {
+        if (url.pathname.startsWith('/v0/askstage/follow_up_')) {
+          assert.match(req.headers().authorization ?? '', /^Bearer /);
+          if (url.pathname.endsWith('/follow_up_status')) {
+            assert.equal(url.searchParams.get('code'), code);
+            return reply(200, followUp);
+          }
+          const body = req.postDataJSON();
+          assert.equal(body.code, code);
+          if (url.pathname.endsWith('/follow_up_transfer')) {
+            assert.deepEqual(body.participantIDs, ['first', 'second']);
+            assert.equal(body.newRoomName, 'Green room');
+            assert.equal(body.stageVersion, 4);
+            assert.match(body.requestID, /^[a-zA-Z0-9_-]{16,64}$/);
+            followUp.stageVersion++;
+            followUp.onAir = [];
+            followUp.rooms = [
+              { id: 'private-group', name: 'Green room', waitingCount: 2 },
+            ];
+            return reply(200, { roomID: 'private-group' });
+          }
+          if (url.pathname.endsWith('/follow_up_enter')) {
+            assert.equal(body.roomID, 'private-group');
+            assert.ok(body.deviceID);
+            privateEntries.push('enter');
+            return reply(200, {
+              outcome: 'admitted',
+              roomURL,
+              token,
+              expiresAt: new Date(Date.now() + 60_000).toISOString(),
+            });
+          }
+          if (url.pathname.endsWith('/follow_up_leave')) {
+            assert.equal(body.roomID, 'private-group');
+            privateEntries.push('leave');
+            return reply(200, { ok: true });
+          }
+          if (url.pathname.endsWith('/follow_up_thanks')) {
+            followUp.thankYouMessage = body.message;
+            return reply(200, { ok: true });
+          }
+        }
         if (url.pathname === boardPath) {
           assert.match(req.headers().authorization ?? '', /^Bearer /);
           if (boardStatus === 403) return reply(403, denied);
@@ -353,7 +410,7 @@ async function run() {
       page.goto(origin + '/app/host/' + code),
     ]);
     await Promise.all([observeBoard(200), page.reload()]);
-    assert.equal(new URL(page.url()).pathname, '/app/host/' + code);
+    assert.equal(new URL(page.url()).pathname, '/host/' + code);
 
     const open = page.getByText('Open video room', { exact: true });
     const room = page.locator('sneat-meeting-room');
@@ -420,6 +477,36 @@ async function run() {
     await expect.poll(callState).toEqual([closed, active]);
     assert.equal(entries.length, 2);
     assert.notEqual(entries[0], entries[1]);
+    await page.getByText('Private follow-up', { exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Move callers into follow-up' }),
+    ).toBeVisible();
+    await page.reload();
+    await page.getByRole('checkbox', { name: 'Ali' }).check();
+    await page.getByRole('checkbox', { name: 'Bea' }).check();
+    await page.getByLabel('New room name').fill('Green room');
+    await page
+      .getByText('Transfer selected callers (2)', { exact: true })
+      .click();
+    await expect(page.getByText('2 waiting', { exact: true })).toBeVisible();
+    const message = page.getByLabel('Message after a caller’s turn');
+    await message.fill('Thank you for sharing your story.');
+    await page.getByText('Save message', { exact: true }).click();
+    await expect(
+      page.getByText('Thank-you message saved.', { exact: true }),
+    ).toBeVisible();
+    assert.equal(followUp.thankYouMessage, 'Thank you for sharing your story.');
+    await page.getByText('Open room', { exact: true }).click();
+    await expect(join).toBeVisible();
+    assert.deepEqual(privateEntries, []);
+    await join.click();
+    await expect.poll(callState).toEqual([closed, closed, active]);
+    await page.getByText('Leave private follow-up', { exact: true }).click();
+    await expect(
+      page.getByText('You left private follow-up.', { exact: true }),
+    ).toBeVisible();
+    assert.deepEqual(privateEntries, ['enter', 'leave']);
+    await expect.poll(callState).toEqual([closed, closed, closed]);
     assert.deepEqual(pageErrors, []);
     const sha256 = (content) =>
       createHash('sha256').update(content).digest('hex');
@@ -441,6 +528,8 @@ async function run() {
             '403 removed room and destroyed track',
             'restored access did not reopen or readmit',
             'explicit reopen and join readmitted',
+            'private deep link, two callers transferred, queue and thank-you saved',
+            'private room uses a distinct explicit admission and destroys media on leave',
           ],
         },
         null,

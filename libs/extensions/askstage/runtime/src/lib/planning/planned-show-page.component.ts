@@ -244,6 +244,13 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
               </ion-card>
             }
 
+            <ion-button
+              [routerLink]="['/follow-up', show.code]"
+              fragment="thank-you"
+              fill="outline"
+              >Edit caller thank-you and follow-up team</ion-button
+            >
+
             <ion-card>
               <ion-item-divider color="light">
                 <ion-label><h2>Agenda</h2></ion-label>
