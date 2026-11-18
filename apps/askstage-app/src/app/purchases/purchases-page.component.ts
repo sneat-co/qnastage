@@ -1,6 +1,11 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
+  ElementRef,
+  Injector,
+  NgZone,
   Component,
   computed,
   effect,
@@ -219,13 +224,39 @@ export class PurchasesPageComponent implements OnDestroy {
   protected readonly quote = signal<
     (ReturnQuote & { purchaseID: string }) | undefined
   >(undefined);
-  protected readonly renewal = signal<RenewalQuote | undefined>(undefined);
+  protected readonly renewals = signal<Readonly<Record<string, RenewalQuote>>>(
+    {},
+  );
+  protected readonly renewalNow = signal(Date.now());
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly zone = inject(NgZone);
+  private expiryTimer?: ReturnType<typeof setTimeout>;
+  private readonly fragment = toSignal(this.route.fragment, {
+    initialValue: this.route.snapshot.fragment,
+  });
+  protected readonly requestedPlan = computed(() => {
+    const fragment = this.fragment();
+    return fragment && /^plan-[A-Za-z0-9_-]{1,128}$/.test(fragment)
+      ? fragment.slice(5)
+      : undefined;
+  });
+  protected readonly missingRequestedPlan = computed(() => {
+    const id = this.requestedPlan(),
+      rows = this.subscriptions();
+    return !!id && !!rows && !rows.some((r) => r.purchaseID === id);
+  });
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly notice = signal('');
   private sequence = 0;
 
   constructor() {
+    effect(() => {
+      const rows = this.subscriptions(),
+        id = this.requestedPlan();
+      if (id && rows?.some((r) => r.purchaseID === id)) this.focusPlan(id);
+    });
     effect(() => {
       this.scope();
       this.single();
@@ -240,6 +271,7 @@ export class PurchasesPageComponent implements OnDestroy {
     this.active.set(true);
   }
   ngOnDestroy(): void {
+    clearTimeout(this.expiryTimer);
     this.active.set(false);
   }
 
@@ -262,7 +294,9 @@ export class PurchasesPageComponent implements OnDestroy {
 
   protected async reload(keepNotice = false): Promise<void> {
     const version = ++this.sequence;
-    this.renewal.set(undefined);
+    clearTimeout(this.expiryTimer);
+    this.renewals.set({});
+    this.renewalNow.set(Date.now());
     const scope = this.scope();
     this.quote.set(undefined);
     this.error.set('');
@@ -276,8 +310,10 @@ export class PurchasesPageComponent implements OnDestroy {
         const result = await this.api.subscriptions(scope.spaceID);
         if (!Array.isArray(result.subscriptions))
           throw new Error('Missing subscriptions');
-        if (scope === this.scope() && version === this.sequence)
+        if (scope === this.scope() && version === this.sequence) {
           this.billingListing.set({ scope, rows: result.subscriptions });
+          this.scheduleExpiry();
+        }
         return;
       }
       const result = await this.api.list(scope.spaceID);
@@ -394,9 +430,41 @@ export class PurchasesPageComponent implements OnDestroy {
     });
   }
 
-  private canReview(row: BillingSubscription): boolean {
+  private focusPlan(id: string) {
+    const scope = this.scope();
+    afterNextRender(
+      () => {
+        if (scope === this.scope() && /^[A-Za-z0-9_-]{1,128}$/.test(id))
+          this.host.nativeElement
+            .querySelector<HTMLElement>(`[id="plan-${id}"]`)
+            ?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private scheduleExpiry() {
+    clearTimeout(this.expiryTimer);
+    const now = Date.now();
+    this.renewalNow.set(now);
+    const ends = (this.subscriptions() ?? [])
+      .map((r) => Date.parse(r.periodEnd))
+      .filter((n) => n > now);
+    if (ends.length)
+      this.expiryTimer = this.zone.runOutsideAngular(() =>
+        setTimeout(
+          () => this.scheduleExpiry(),
+          Math.min(Math.min(...ends) - now, 2_000_000_000),
+        ),
+      );
+  }
+
+  protected canReview(row: BillingSubscription): boolean {
     return (
       !!row.renewalDecision &&
+      row.renewalDecision !== 'review_unavailable' &&
+      row.renewalDecision !== 'payment_unconfirmed' &&
+      this.renewalNow() < Date.parse(row.periodEnd) &&
       row.renewing &&
       !!this.subscriptions()?.includes(row)
     );
@@ -417,16 +485,18 @@ export class PurchasesPageComponent implements OnDestroy {
       /^[0-9a-f]{64}$/.test(q.revision) &&
       ['awaiting_acceptance', 'accepted', 'authorized', 'unchanged'].includes(
         q.decision,
-      ) &&
-      (q.decision !== 'awaiting_acceptance' ||
-        q.amountMinor !== q.currentAmountMinor)
+      )
     );
+  }
+
+  private showRenewal(row: BillingSubscription, q: RenewalQuote) {
+    this.renewals.update((previous) => ({ ...previous, [row.purchaseID]: q }));
+    this.focusPlan(row.purchaseID);
   }
 
   protected reviewRenewal(row: BillingSubscription): Promise<void> {
     if (!this.canReview(row)) return Promise.resolve();
     return this.run(async (space, current) => {
-      this.renewal.set(undefined);
       const q = await this.api.reviewRenewal(space, row.purchaseID);
       if (!current()) return;
       if (!this.validRenewal(q, row)) {
@@ -435,12 +505,12 @@ export class PurchasesPageComponent implements OnDestroy {
         );
         return;
       }
-      this.renewal.set(q);
+      this.showRenewal(row, q);
     });
   }
 
   protected acceptRenewal(row: BillingSubscription): Promise<void> {
-    const shown = this.renewal();
+    const shown = this.renewals()[row.purchaseID];
     if (
       !shown ||
       shown.decision !== 'awaiting_acceptance' ||
@@ -448,14 +518,18 @@ export class PurchasesPageComponent implements OnDestroy {
     )
       return Promise.resolve();
     if (!this.validRenewal(shown, row)) {
-      this.renewal.set(undefined);
+      this.scheduleExpiry();
       this.error.set(
         'This renewal offer has expired. Refresh your subscription billing.',
       );
       return Promise.resolve();
     }
     return this.run(async (space, current) => {
-      this.renewal.set(undefined);
+      this.renewals.update((previous) => {
+        const next = { ...previous };
+        delete next[row.purchaseID];
+        return next;
+      });
       try {
         const answer = await this.api.acceptRenewal(
           space,
@@ -471,12 +545,36 @@ export class PurchasesPageComponent implements OnDestroy {
           answer.tier !== shown.tier ||
           !['accepted', 'authorized'].includes(answer.decision)
         )
-          throw new Error('Unconfirmed renewal price');
-        this.renewal.set(answer);
-      } catch {
+          throw new Error('Unconfirmed renewal');
+        this.showRenewal(row, answer);
+        this.notice.set('Your renewal price was accepted.');
+      } catch (err) {
+        if (!current()) return;
+        if (
+          err instanceof HttpErrorResponse &&
+          [400, 401, 403, 404, 409].includes(err.status)
+        ) {
+          this.error.set(
+            err.status === 403 || err.status === 401 || err.status === 404
+              ? 'Your account cannot manage this renewal.'
+              : 'This renewal offer changed or expired. Review the current price.',
+          );
+          return;
+        }
+        // A response can be lost after consent commits. Read the current
+        // decision without repeating the customer's acceptance.
+        try {
+          const q = await this.api.reviewRenewal(space, row.purchaseID);
+          if (current() && this.validRenewal(q, row)) {
+            this.showRenewal(row, q);
+            return;
+          }
+        } catch {
+          /* The original decision stays unconfirmed. */
+        }
         if (current())
           this.error.set(
-            'Review the current renewal price again to check whether your acceptance was recorded.',
+            'The renewal decision could not be confirmed. Refresh your subscription billing.',
           );
       }
     });
