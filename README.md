@@ -44,6 +44,8 @@ pnpm nx serve askstage-app            # http://localhost:4341
 #   ?demo=empty|scheduled|paused|ended|notfound|hiding, &as=member for the composer
 ```
 
+AskStage owns its [Firestore policy input](firebase/policy.json). It declares which extension paths are server-only and the index its show sweep needs. Product tests check both the backend query and the pinned Firebase deployment artifacts.
+
 ## CI
 
 `.github/workflows/ci.yml` runs the dependency-direction check, the storage

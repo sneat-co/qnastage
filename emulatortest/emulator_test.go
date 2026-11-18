@@ -20,6 +20,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -887,6 +888,23 @@ func nullSweepAt(t *testing.T, db dal.DB) (atDeadline, before []string) {
 // askstageShow and sweepAt <= now never returns a show whose sweepAt is null
 // (a plan, a cancelled show, a counted show), on the emulator as in memory.
 func TestDueShowsQuery_NeverReturnsNullSweepAt(t *testing.T) {
+	// The emulator can execute an unindexed query. Verify the actual driver
+	// query uses the group and field order declared in firebase/policy.json.
+	now := time.Unix(1, 0)
+	actual, ok := facade4askstage.DueShowsQuery(now, 1, "").(dal.StructuredQuery)
+	if !ok {
+		t.Fatal("the AskStage sweep must be a structured Firestore query")
+	}
+	expected := dal.NewQueryBuilder(dal.From(dal.NewCollectionGroupRef("shows", ""))).
+		WhereField("kind", dal.Equal, "askstageShow").
+		WhereField("sweepAt", dal.LessOrEqual, now).
+		OrderBy(dal.AscendingField("sweepAt"), dal.Ascending(dal.DocumentID())).
+		SelectIntoRecord(func() record.Record { return nil })
+	if !reflect.DeepEqual(actual.From().Base(), expected.From().Base()) ||
+		!reflect.DeepEqual(actual.Where(), expected.Where()) ||
+		!reflect.DeepEqual(actual.OrderBy(), expected.OrderBy()) {
+		t.Fatalf("AskStage sweep index contract changed: %v", actual)
+	}
 	due := dal4askstage.NewShowKey(showOf("rq-emulator-null-due")).String()
 	for name, db := range map[string]dal.DB{"emulator": emulatorDB(t), "memory": memoryDB()} {
 		atDeadline, before := nullSweepAt(t, db)

@@ -1,0 +1,56 @@
+name: Firestore product contract
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  firestore-product-contract:
+    name: AskStage privacy and sweep index
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Both data files come from one immutable revision of the private shared
+      # deployment repository. This step runs only the runner's GitHub CLI.
+      - name: Download pinned Firestore rules and indexes
+        env:
+          GH_TOKEN: ${{ secrets.SNEAT_CI_READWRITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          revision=$(cat emulatortest/privacy/shared-firestore.revision)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          mkdir "$RUNNER_TEMP/shared-firestore"
+          for file in firestore.rules firestore.indexes.json; do
+            gh api --hostname github.com -H 'Accept: application/vnd.github.raw+json' \
+              "repos/sneat-co/sneat-firebase/contents/firebase/$file?ref=$revision" \
+              > "$RUNNER_TEMP/shared-firestore/$file"
+          done
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.13.1'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: ${{ runner.os }}-firebase-emulators-15.22.4
+      - name: Install emulator and test clients
+        working-directory: emulatortest/privacy
+        run: |
+          npm install --global firebase-tools@15.22.4
+          npm ci --ignore-scripts
+      - name: Exercise product access rules and verify the deployed index definition
+        working-directory: emulatortest/privacy
+        env:
+          ASKSTAGE_RULES_ARTIFACT: ${{ runner.temp }}/shared-firestore/firestore.rules
+          ASKSTAGE_INDEXES_ARTIFACT: ${{ runner.temp }}/shared-firestore/firestore.indexes.json
+        run: firebase emulators:exec --only firestore --config ../firebase.json --project demo-askstage "npm test --prefix '$GITHUB_WORKSPACE/emulatortest/privacy'"
