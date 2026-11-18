@@ -310,29 +310,35 @@
                   <p>Resolve open bookings before requesting a return.</p>
                 } @else if (q && q.purchaseID === p.purchaseID) {
                   @if (q.refundCents > 0) {
-                    <p>
-                      Return all {{ q.remaining }} remaining shows for
-                      {{ q.refundCents / 100 | currency: 'EUR' }} in your shared
-                      euro balance?
-                    </p>
-                    @if (p.plan === 'weekly' || p.plan === 'monthly') {
+                    <fieldset class="return-destination">
+                      <legend>Return to wallet</legend>
                       <p>
-                        Confirming ends this paid period, cancels future show
-                        grants and stops renewal.
+                        Return all {{ q.remaining }} remaining shows for
+                        {{ q.refundCents / 100 | currency: 'EUR' }} in your
+                        shared euro balance?
                       </p>
-                    }
-                    <button [disabled]="busy()" (click)="quote.set(undefined)">
-                      Keep shows
-                    </button>
-                    <button
-                      class="confirm"
-                      [disabled]="
-                        busy() || unresolvedCards().has(cardKey(p.purchaseID))
-                      "
-                      (click)="confirm(p)"
-                    >
-                      Confirm return to balance
-                    </button>
+                      @if (p.plan === 'weekly' || p.plan === 'monthly') {
+                        <p>
+                          Confirming ends this paid period, cancels future show
+                          grants and stops renewal.
+                        </p>
+                      }
+                      <button
+                        [disabled]="busy()"
+                        (click)="quote.set(undefined)"
+                      >
+                        Keep shows
+                      </button>
+                      <button
+                        class="confirm"
+                        [disabled]="
+                          busy() || unresolvedCards().has(cardKey(p.purchaseID))
+                        "
+                        (click)="confirm(p)"
+                      >
+                        Confirm return to balance
+                      </button>
+                    </fieldset>
                   } @else if (q.remaining === 0) {
                     <p>
                       The return value is €0. This purchase has no shows left to

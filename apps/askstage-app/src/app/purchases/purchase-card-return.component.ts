@@ -2,6 +2,8 @@ import { CurrencyPipe } from '@angular/common';
 import {
   Component,
   DestroyRef,
+  ElementRef,
+  viewChild,
   effect,
   inject,
   input,
@@ -15,6 +17,7 @@ import {
   type PurchaseCardQuote,
   type ReturnQuote,
   type ShowPurchase,
+  type WithdrawalSource,
 } from './purchase-api';
 
 type Saved = { operationID: string; fingerprint: string };
@@ -34,6 +37,33 @@ type Saved = { operationID: string; fingerprint: string };
         max-width: 100%;
         font: inherit;
         padding: 0.45rem 0.6rem;
+      }
+      fieldset {
+        margin: 1rem 0;
+        min-width: 0;
+        padding: 0.75rem 1rem;
+        border: 1px solid var(--ion-color-light-shade);
+        border-radius: 0.5rem;
+      }
+      legend {
+        padding-inline: 0.35rem;
+        font-weight: 600;
+      }
+      select,
+      button {
+        min-height: 44px;
+        border-radius: 0.45rem;
+      }
+      button {
+        background: var(--ion-color-primary);
+        color: var(--ion-color-primary-contrast);
+      }
+      button:disabled {
+        opacity: 0.5;
+      }
+      :focus-visible {
+        outline: 2px solid var(--ion-color-primary);
+        outline-offset: 2px;
       }
       label {
         display: grid;
@@ -60,6 +90,11 @@ export class PurchaseCardReturnComponent {
   protected readonly saved = signal<Saved | undefined>(undefined);
   protected readonly busy = signal(false);
   protected readonly notice = signal('');
+  protected readonly cards = signal<WithdrawalSource[]>([]);
+  protected readonly selectedID = signal('');
+  protected readonly submitting = signal(false);
+  private readonly selector =
+    viewChild<ElementRef<HTMLSelectElement>>('selector');
   private serial = 0;
   private memoryKey?: string;
   private memoryReceipt?: Saved;
@@ -74,6 +109,9 @@ export class PurchaseCardReturnComponent {
         this.busy.set(false);
         this.offer.set(undefined);
         this.notice.set('');
+        this.cards.set([]);
+        this.selectedID.set('');
+        this.submitting.set(false);
         const receipt = this.restore(key);
         this.saved.set(receipt);
         this.unresolved.emit(!!receipt);
@@ -157,10 +195,11 @@ export class PurchaseCardReturnComponent {
   }
   protected async load(sourceID?: string) {
     const key = this.key(),
-      n = ++this.serial,
       p = this.purchase(),
       preview = this.preview();
-    if (!this.eligible(p, preview)) return;
+    if (!this.eligible(p, preview) || this.submitting()) return;
+    const n = ++this.serial;
+    if (sourceID) this.selectedID.set(sourceID);
     this.busy.set(true);
     this.offer.set(undefined);
     this.notice.set('');
@@ -181,6 +220,7 @@ export class PurchaseCardReturnComponent {
         throw Error();
       if (!q.selected || !q.confirmation || !q.operationID) return;
       if (
+        new Set(q.options.map((o) => o.sourceID)).size !== q.options.length ||
         !q.options.every(
           (o) =>
             !!o.sourceID &&
@@ -227,8 +267,11 @@ export class PurchaseCardReturnComponent {
           );
         return;
       }
-      if (this.current(key, n))
+      if (this.current(key, n)) {
+        this.selectedID.set(q.selected.sourceID);
+        this.cards.set(eligibleCards);
         this.offer.set({ ...q, options: eligibleCards });
+      }
     } catch {
       if (this.current(key, n))
         this.notice.set('Card options could not be verified. Try again.');
@@ -236,18 +279,31 @@ export class PurchaseCardReturnComponent {
       if (this.current(key, n)) this.busy.set(false);
     }
   }
+  private visibleCardMatches(q: PurchaseCardQuote) {
+    const selected = q.selected;
+    if (!selected || selected.sourceID !== this.selectedID()) return false;
+    if (this.cards().length === 1)
+      return this.cards()[0].sourceID === selected.sourceID;
+    const picker = this.selector()?.nativeElement;
+    return (
+      picker?.value === selected.sourceID &&
+      picker.selectedOptions[0]?.dataset['last4'] === selected.last4
+    );
+  }
   protected async confirm() {
     const q = this.offer();
     if (
       this.busy() ||
       !q?.operationID ||
       !q.confirmation ||
+      !this.visibleCardMatches(q) ||
       !this.eligible(this.purchase(), this.preview())
     )
       return;
     const key = this.key(),
       n = ++this.serial;
     this.busy.set(true);
+    this.submitting.set(true);
     try {
       const saved = {
         operationID: q.operationID,
@@ -256,12 +312,14 @@ export class PurchaseCardReturnComponent {
       if (
         !this.current(key, n) ||
         this.offer() !== q ||
+        !this.visibleCardMatches(q) ||
         this.preview()?.revision !== q.revision ||
         this.preview()?.refundCents !== q.refundCents ||
         this.preview()?.remaining !== q.remaining
       )
         return;
       this.remember(key, saved);
+      this.cards.set([]);
       this.offer.set(undefined);
       const op = await this.api.confirmCardReturn(
         this.spaceID(),
@@ -275,7 +333,10 @@ export class PurchaseCardReturnComponent {
           'Your card return could not be confirmed. Check its status before trying again.',
         );
     } finally {
-      if (this.current(key, n)) this.busy.set(false);
+      if (this.current(key, n)) {
+        this.busy.set(false);
+        this.submitting.set(false);
+      }
     }
   }
   protected async status() {

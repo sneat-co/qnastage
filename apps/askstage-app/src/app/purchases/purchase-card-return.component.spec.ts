@@ -114,6 +114,70 @@ describe('return unused shows to a card', () => {
       ),
     );
   });
+  it('keeps the visible selected option, signed quote and submitted destination together when reads race or fail', async () => {
+    await open();
+    const select = page.nativeElement.querySelector(
+      'select',
+    ) as HTMLSelectElement;
+    const choose = (value: string) => {
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      page.detectChanges();
+    };
+    const current = () => ({
+      source: select.value,
+      last4: select.selectedOptions[0].dataset['last4'],
+    });
+    let finish: (q: PurchaseCardQuote) => void = () => {
+      throw Error('Missing pending lookup');
+    };
+    api.quoteCardReturn.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    choose(alternate.sourceID);
+    expect(button('Confirm return and card refund')?.disabled).toBe(true);
+    choose(original.sourceID);
+    await settle();
+    finish(options(alternate.sourceID));
+    await settle();
+    expect(page.nativeElement.querySelector('select')).toBe(select);
+    expect(current()).toEqual({
+      source: original.sourceID,
+      last4: original.last4,
+    });
+    expect(text()).toMatch(/to the card ending in\s+4242/);
+    api.quoteCardReturn.mockRejectedValueOnce(Error('network'));
+    choose(alternate.sourceID);
+    await settle();
+    expect(button('Confirm return and card refund')?.disabled).toBe(true);
+    expect(api.confirmCardReturn).not.toHaveBeenCalled();
+    click('Review card option again');
+    await settle();
+    expect(current()).toEqual({
+      source: alternate.sourceID,
+      last4: alternate.last4,
+    });
+    expect(text()).toMatch(/to the card ending in\s+1234/);
+    // A stale DOM value cannot dispatch the verified other card.
+    select.value = original.sourceID;
+    click('Confirm return and card refund');
+    await settle();
+    expect(api.confirmCardReturn).not.toHaveBeenCalled();
+    choose(original.sourceID);
+    await settle();
+    expect(current().source).toBe(original.sourceID);
+    click('Confirm return and card refund');
+    await vi.waitFor(() =>
+      expect(api.confirmCardReturn).toHaveBeenCalledWith(
+        'space',
+        'in_pack',
+        'signed-payment-a',
+      ),
+    );
+  });
   it('offers a covering card even when another original payment can only cover €5', async () => {
     const small = { sourceID: 'small', last4: '0012', maxMinor: 500 };
     api.quoteCardReturn.mockResolvedValueOnce({

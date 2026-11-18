@@ -100,6 +100,17 @@ import {
       margin: 0.25rem 0.5rem 0.25rem 0;
       border-radius: 0.45rem;
     }
+    .return-destination {
+      margin: 1rem 0;
+      min-width: 0;
+      padding: 0.75rem 1rem;
+      border: 1px solid var(--ion-color-light-shade);
+      border-radius: 0.5rem;
+    }
+    .return-destination legend {
+      padding-inline: 0.35rem;
+      font-weight: 600;
+    }
     .confirm {
       background: var(--ion-color-primary);
       color: var(--ion-color-primary-contrast);
