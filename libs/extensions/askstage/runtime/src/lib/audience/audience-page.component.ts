@@ -124,6 +124,8 @@ export const DRAFT_NOT_KEPT_TEXT =
 /** The counts' age is shown; past 30 s during the show the page says it is behind (Appendix P). */
 const COUNTS_STALE_MS = 30_000;
 
+type AudienceUserScope = { code: string; user: string | undefined };
+
 @Component({
   selector: 'askstage-audience-page',
   templateUrl: './audience-page.component.html',
@@ -209,47 +211,77 @@ export class AudiencePageComponent implements OnDestroy {
     this.$viewerGeneration();
     return { code: this.code(), user: this.$userID() };
   });
-  private readonly $mineScope = signal<
-    ReturnType<typeof this.$privateScope> | undefined
-  >(undefined);
+  private readonly $mineScope = signal<AudienceUserScope | undefined>(
+    undefined,
+  );
   private readonly $callInVisible = signal(true);
   private readonly $turnHere = signal<
-    { key: string; questionID: string; promptID?: string } | undefined
+    | {
+        scope: AudienceUserScope;
+        questionID: string;
+        promptID?: string;
+      }
+    | undefined
   >(undefined);
-  private turnKey() {
-    const { code, user } = this.$privateScope();
-    return user ? 'askstage.turn.' + JSON.stringify([user, code]) : '';
+  private readonly $tabTurn = signal<
+    | {
+        scope: AudienceUserScope;
+        key: string;
+        remembered: boolean;
+      }
+    | undefined
+  >(undefined);
+
+  private async restoreTurn(scope: AudienceUserScope) {
+    try {
+      const data = JSON.stringify([scope.user, scope.code]);
+      const digest = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(data),
+      );
+      if (this.destroyed || scope !== this.$privateScope() || !this.$signedIn())
+        return;
+      const key =
+        'askstage.turn.' +
+        Array.from(new Uint8Array(digest), (b) =>
+          b.toString(16).padStart(2, '0'),
+        ).join('');
+      const storage = this.document.defaultView?.sessionStorage;
+      const legacy = 'askstage.turn.' + data;
+      const migrated = storage?.getItem(legacy) === '1';
+      if (migrated) storage?.setItem(key, '1');
+      storage?.removeItem(legacy);
+      this.$tabTurn.set({
+        scope,
+        key,
+        remembered: migrated || storage?.getItem(key) === '1',
+      });
+    } catch {
+      // Participation is still remembered for this mounted page.
+    }
   }
+
   protected rememberTurn(questionID: string, promptID?: string) {
-    const key = this.turnKey();
-    if (!key || !this.$signedIn()) return;
+    const scope = this.$privateScope();
+    if (!scope.user || !this.$signedIn()) return;
     const previous = this.$turnHere();
     if (
-      previous?.key === key &&
+      previous?.scope === scope &&
       previous.questionID === questionID &&
       (!promptID || previous.promptID === promptID)
     )
       return;
-    this.$turnHere.set({ key, questionID, promptID });
-    try {
-      this.document.defaultView?.sessionStorage.setItem(key, '1');
-    } catch {
-      /* In-memory participation still works. */
-    }
+    this.$turnHere.set({ scope, questionID, promptID });
   }
+
   protected readonly $followUpScopes = computed(() => {
     const scope = this.$privateScope();
     if (!scope.user || !this.$signedIn() || !this.$callInVisible()) return [];
-    const key = this.turnKey();
-    let hadTurn = this.$turnHere()?.key === key;
-    if (!hadTurn)
-      try {
-        hadTurn =
-          this.document.defaultView?.sessionStorage.getItem(key) === '1';
-      } catch {
-        /* Optional tab memory. */
-      }
-    return hadTurn ? [{ code: scope.code }] : [];
+    const tab = this.$tabTurn();
+    const remembered =
+      this.$turnHere()?.scope === scope ||
+      (tab?.scope === scope && tab.remembered);
+    return remembered ? [scope] : [];
   });
   protected readonly $broadcastScope = computed<CallInScope>(() => {
     const scope = this.$privateScope();
@@ -455,6 +487,26 @@ export class AudiencePageComponent implements OnDestroy {
   );
 
   constructor() {
+    effect(() => {
+      const scope = this.$privateScope();
+      if (scope.user && this.$signedIn()) void this.restoreTurn(scope);
+    });
+    effect(() => {
+      const turn = this.$turnHere();
+      const tab = this.$tabTurn();
+      if (
+        !tab ||
+        !turn ||
+        turn.scope !== tab.scope ||
+        turn.scope !== this.$privateScope()
+      )
+        return;
+      try {
+        this.document.defaultView?.sessionStorage.setItem(tab.key, '1');
+      } catch {
+        // The current caller can still see follow-up during this visit.
+      }
+    });
     effect(() => {
       const scope = this.$callInScope();
       const questionID = this.callIn.acceptedTurnQuestion(scope);
