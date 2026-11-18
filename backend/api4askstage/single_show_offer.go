@@ -25,6 +25,13 @@ type singleShowQuote struct {
 
 func (a *API) singleShowOffer(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b singleShowSelection) (int, any, error) {
+		if a.options.SingleShowCheckout != nil {
+			quote, err := f.QuoteSingleShowCheckout(r.Context(), c, facade4askstage.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, b.Tier)
+			if err != nil {
+				return 0, nil, err
+			}
+			return http.StatusOK, singleShowCheckoutQuoteAnswer{SpaceID: quote.Show.SpaceID, ShowID: quote.Show.ShowID, Channel: quote.Channel, Tier: quote.Tier, PriceCents: quote.PriceCents, Currency: quote.Currency, ScheduledStart: quote.ScheduledStart, QuoteRevision: quote.QuoteRevision, Terms: quote.Terms}, nil
+		}
 		offer, err := f.QuoteSingleShow(r.Context(), c, facade4askstage.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, b.Tier, a.options.SingleShowAudience)
 		if err != nil {
 			return 0, nil, err
