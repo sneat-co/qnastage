@@ -13,11 +13,12 @@ export interface FollowUpStatus {
   readonly canTransfer: boolean;
   readonly canFollowUp: boolean;
   readonly canEditThanks: boolean;
+  readonly placementVersion: number;
   readonly ownOnAir?: boolean;
   readonly leavingRoomID?: string;
   readonly stageVersion: number;
   readonly onAir: readonly RoomRef[];
-  readonly rooms: readonly (RoomRef & { readonly waitingCount: number })[];
+  readonly rooms: readonly (RoomRef & { readonly invitedCount: number })[];
   readonly invitation?: {
     readonly roomID: string;
     readonly name: string;
@@ -53,6 +54,8 @@ export class FollowUpSource {
       (v.ownOnAir !== undefined && typeof v.ownOnAir !== 'boolean') ||
       (v.leavingRoomID !== undefined &&
         (typeof v.leavingRoomID !== 'string' || !v.leavingRoomID)) ||
+      !Number.isSafeInteger(v.placementVersion) ||
+      v.placementVersion < 0 ||
       !Number.isSafeInteger(v.stageVersion) ||
       v.stageVersion < 0 ||
       !Array.isArray(v.onAir) ||
@@ -68,8 +71,8 @@ export class FollowUpSource {
           typeof r?.id === 'string' &&
           r.id.length > 0 &&
           typeof r.name === 'string' &&
-          Number.isSafeInteger(r.waitingCount) &&
-          r.waitingCount >= 0,
+          Number.isSafeInteger(r.invitedCount) &&
+          r.invitedCount >= 0,
       ) ||
       (v.invitation &&
         (typeof v.invitation.roomID !== 'string' ||
@@ -84,19 +87,32 @@ export class FollowUpSource {
       this.api.post<{ roomID: string }>('askstage/follow_up_transfer', b),
     );
   }
-  enter(code: string, roomID: string, deviceID: string, s: AbortSignal) {
+  enter(
+    code: string,
+    roomID: string,
+    deviceID: string,
+    placementVersion: number,
+    s: AbortSignal,
+  ) {
     return result(s, () =>
       this.api.post<RoomAdmissionResponse>('askstage/follow_up_enter', {
         code,
         roomID,
         deviceID,
+        placementVersion,
       }),
     );
   }
-  leave(code: string, roomID: string, s: AbortSignal) {
+  leave(
+    code: string,
+    roomID: string,
+    placementVersion: number,
+    s: AbortSignal,
+  ) {
     return result(s, () =>
       this.api.post<{ ok: boolean }>('askstage/follow_up_leave', {
         code,
+        placementVersion,
         roomID,
       }),
     );

@@ -25,6 +25,18 @@ import {
   type TransferBody,
 } from './follow-up-source';
 
+interface Visit {
+  id: string;
+  version: number;
+}
+interface RoomSession {
+  id: string;
+  name: string;
+  initialVersion: number;
+  activeVersion: number;
+  enter: (signal: AbortSignal) => Promise<IMeetingRoomEntry>;
+}
+
 @Component({
   selector: 'askstage-follow-up-board',
   imports: [IonButton, MeetingRoomComponent],
@@ -36,12 +48,11 @@ import {
 export class FollowUpBoardComponent implements OnInit {
   readonly code = input.required<string>();
   readonly sameActor = input.required<() => boolean>();
-  private attemptedRoom?: string;
+  private admittedVisit?: Visit;
   private readonly api = inject(FollowUpSource);
   private readonly doc = inject(DOCUMENT);
   private readonly life = new AbortController();
   private readonly destroy = inject(DestroyRef);
-  private readonly device = crypto.randomUUID();
   private reading?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
   protected readonly data = signal<FollowUpStatus | undefined>(undefined);
@@ -55,16 +66,9 @@ export class FollowUpBoardComponent implements OnInit {
   protected readonly contact = signal('');
   protected readonly defaultThanks = defaultThanks;
   protected readonly labels = MEETING_ROOM_LABELS_EN;
-  protected readonly session = signal<
-    | {
-        id: string;
-        name: string;
-        enter: (signal: AbortSignal) => Promise<IMeetingRoomEntry>;
-      }
-    | undefined
-  >(undefined);
+  protected readonly session = signal<RoomSession | undefined>(undefined);
   private lastTransfer?: { body: string; id: string };
-  private leavePending?: string;
+  private leavePending?: Visit;
   protected readonly canSend = computed(() => {
     const v = this.data();
     return (
@@ -91,11 +95,16 @@ export class FollowUpBoardComponent implements OnInit {
     this.doc.addEventListener('visibilitychange', visibility);
     this.destroy.onDestroy(() => {
       this.life.abort();
-      if (this.attemptedRoom && this.sameActor()()) {
+      if (this.admittedVisit && this.sameActor()()) {
         // Page navigation destroys Daily locally. Release the server membership
         // only while this is still the identity that requested the pass.
         void this.api
-          .leave(this.code(), this.attemptedRoom, AbortSignal.timeout(10000))
+          .leave(
+            this.code(),
+            this.admittedVisit.id,
+            this.admittedVisit.version,
+            AbortSignal.timeout(10000),
+          )
           .catch(() => undefined);
       }
       this.reading?.abort();
@@ -140,20 +149,40 @@ export class FollowUpBoardComponent implements OnInit {
         this.selected.set([]);
       }
       if (next.leavingRoomID) {
-        this.leavePending = next.leavingRoomID;
+        this.leavePending = {
+          id: next.leavingRoomID,
+          version: next.placementVersion,
+        };
         this.session.set(undefined);
       }
+      if (
+        this.leavePending &&
+        this.leavePending.version !== next.placementVersion &&
+        !next.leavingRoomID
+      )
+        this.leavePending = undefined;
       this.data.set(next);
       this.error.set('');
       const room = this.session();
-      if (room && !this.allowed(room.id)) {
-        this.attemptedRoom = undefined;
+      if (
+        room &&
+        (!this.allowed(room.id) ||
+          (next.placementVersion !== room.initialVersion &&
+            !(
+              next.placementVersion === room.activeVersion &&
+              next.invitation?.roomID === room.id
+            )) ||
+          (this.admittedVisit &&
+            (next.invitation?.roomID !== room.id ||
+              next.placementVersion !== this.admittedVisit.version)))
+      ) {
+        this.admittedVisit = undefined;
         this.session.set(undefined);
       }
     } catch {
       if (!op.signal.aborted) {
         this.data.set(undefined);
-        this.leavePending = this.attemptedRoom;
+        this.leavePending ??= this.admittedVisit;
         this.session.set(undefined);
         this.selected.set([]);
         this.error.set(
@@ -182,7 +211,7 @@ export class FollowUpBoardComponent implements OnInit {
     return (
       !!d &&
       (d.invitation?.roomID === id ||
-        (d.canFollowUp && d.rooms.some((r) => r.id === id)))
+        (d.canFollowUp && !d.invitation && d.rooms.some((r) => r.id === id)))
     );
   }
   private async act(fn: (s: AbortSignal) => Promise<void>, failure: string) {
@@ -253,41 +282,85 @@ export class FollowUpBoardComponent implements OnInit {
     }, 'Your message could not be saved. Please try again.');
   }
   open(id: string, name: string) {
-    if (this.busy() || this.leavePending || !this.allowed(id)) return;
+    const state = this.data();
+    if (!state || this.busy() || this.leavePending || !this.allowed(id)) return;
+    const initialVersion = state.placementVersion;
+    const activeVersion =
+      state.invitation?.roomID === id ? initialVersion : initialVersion + 1;
+    const device = crypto.randomUUID();
     const current = () =>
-      this.session()?.id === id &&
+      this.session() === room &&
       !this.life.signal.aborted &&
       this.sameActor()() &&
       this.allowed(id);
-    this.session.set({
+    const room: RoomSession = {
       id,
       name,
+      initialVersion,
+      activeVersion,
       enter: createShowRoomEntry(
         {
-          enter: (_req, s) => {
-            this.attemptedRoom = id;
-            return this.api.enter(
+          enter: async (_req, s) => {
+            const signal = s ?? this.life.signal;
+            const pass = await this.api.enter(
               this.code(),
               id,
-              this.device,
-              s ?? this.life.signal,
+              device,
+              initialVersion,
+              signal,
             );
+            if (pass?.outcome === 'admitted') {
+              const confirmed = await this.api.status(this.code(), signal);
+              if (
+                !current() ||
+                confirmed.placementVersion !== activeVersion ||
+                confirmed.invitation?.roomID !== id ||
+                confirmed.leavingRoomID
+              )
+                throw new Error('The private placement changed');
+              this.admittedVisit = { id, version: confirmed.placementVersion };
+              this.data.set(confirmed);
+            }
+            return pass;
           },
         },
         this.code(),
         current,
       ),
-    });
+    };
+    this.session.set(room);
   }
-  async leave(id: string) {
-    if (this.busy() || (!this.allowed(id) && this.leavePending !== id)) return;
+  closeRoom(room: RoomSession) {
+    if (this.session() !== room) return;
+    const visit =
+      this.admittedVisit ??
+      (room.initialVersion === room.activeVersion
+        ? { id: room.id, version: room.initialVersion }
+        : undefined);
     this.session.set(undefined);
-    this.leavePending = id;
+    if (visit) void this.leave(visit.id, visit.version);
+    else void this.refresh();
+  }
+  async leave(id: string, version: number) {
+    const state = this.data();
+    const recover =
+      this.leavePending?.id === id && this.leavePending.version === version;
+    if (
+      this.busy() ||
+      (!recover &&
+        !(
+          state?.invitation?.roomID === id && state.placementVersion === version
+        ))
+    )
+      return;
+    this.session.set(undefined);
+    this.leavePending = { id, version };
     await this.act(async (s) => {
-      if (!(await this.api.leave(this.code(), id, s))?.ok) throw Error();
+      if (!(await this.api.leave(this.code(), id, version, s))?.ok)
+        throw Error();
       s.throwIfAborted();
       this.leavePending = undefined;
-      this.attemptedRoom = undefined;
+      this.admittedVisit = undefined;
       this.feedback.set('You left private follow-up.');
     }, 'Your devices are off. Leaving could not be confirmed. Please retry.');
   }

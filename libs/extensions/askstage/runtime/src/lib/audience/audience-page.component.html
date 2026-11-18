@@ -549,7 +549,9 @@
               @if (scope.current()) {
                 <askstage-caller-prompt
                   [scope]="scope"
-                  (turnConfirmed)="rememberTurn()"
+                  (turnConfirmed)="
+                    rememberTurn($event.questionID, $event.promptID)
+                  "
                 />
               }
             }

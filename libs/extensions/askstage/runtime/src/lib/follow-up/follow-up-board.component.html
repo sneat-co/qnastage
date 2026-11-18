@@ -4,10 +4,12 @@
 @if (feedback()) {
   <p role="status">{{ feedback() }}</p>
 }
-@if (pendingLeave(); as id) {
+@if (pendingLeave(); as visit) {
   <h2>Finishing your departure</h2>
   <p>Retry to confirm that all your devices have left the private room.</p>
-  <ion-button [disabled]="busy()" (click)="leave(id)">Retry leaving</ion-button>
+  <ion-button [disabled]="busy()" (click)="leave(visit.id, visit.version)"
+    >Retry leaving</ion-button
+  >
 } @else if (session(); as room) {
   <section>
     <h1>{{ room.name }}</h1>
@@ -22,19 +24,20 @@
       [startCameraOn]="false"
       [startMicOn]="false"
       [entryTimeoutMs]="65000"
-      (exited)="leave(room.id)"
-      (cancelled)="leave(room.id)"
+      (exited)="closeRoom(room)"
+      (cancelled)="closeRoom(room)"
     />
-    <ion-button fill="outline" [disabled]="busy()" (click)="leave(room.id)"
+    <ion-button fill="outline" [disabled]="busy()" (click)="closeRoom(room)"
       >Leave private follow-up</ion-button
     >
   </section>
 } @else if (data(); as board) {
   @if (board.invitation; as invite) {
     <section>
+      <p>{{ board.thankYouMessage || defaultThanks }}</p>
       <h2>{{ invite.name }}</h2>
       <p>
-        Your private follow-up room is ready. An organiser can join you here
+        You are invited to this private room. An organiser can join you here
         when they finish the previous conversation.
       </p>
       <ion-button
@@ -45,7 +48,7 @@
       <ion-button
         fill="clear"
         [disabled]="busy()"
-        (click)="leave(invite.roomID)"
+        (click)="leave(invite.roomID, board.placementVersion)"
         >Leave follow-up</ion-button
       >
     </section>
@@ -108,7 +111,7 @@
           <li>
             <div>
               <strong>{{ room.name }}</strong
-              ><small>{{ room.waitingCount }} waiting</small>
+              ><small>{{ room.invitedCount }} invited</small>
             </div>
             <ion-button
               size="small"

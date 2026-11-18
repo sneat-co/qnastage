@@ -17,7 +17,11 @@ import {
 
 export function callerClosing(status: FollowUpStatus) {
   if (status.leavingRoomID) return { leaving: true };
-  if (status.invitation) return { invitation: status.invitation.name };
+  if (status.invitation)
+    return {
+      invitation: status.invitation.name,
+      message: status.thankYouMessage.trim() || defaultThanks,
+    };
   if (status.ownOnAir === false)
     return { message: status.thankYouMessage.trim() || defaultThanks };
   return undefined;
@@ -37,6 +41,7 @@ export function callerClosing(status: FollowUpStatus) {
             >Check private room departure</a
           >
         } @else if (result.invitation) {
+          <p>{{ result.message }}</p>
           <h2>Your follow-up invitation</h2>
           <p>The host invited you to {{ result.invitation }}.</p>
           <a [routerLink]="['/follow-up', code()]">Open private follow-up</a>
@@ -104,7 +109,11 @@ export class CallerFollowUpComponent implements OnInit {
     } finally {
       if (this.active === op) {
         this.active = undefined;
-        if (!this.disposed && !this.closing()?.message && !this.doc.hidden)
+        if (
+          !this.disposed &&
+          (!this.closing()?.message || !!this.closing()?.invitation) &&
+          !this.doc.hidden
+        )
           this.timer = setTimeout(() => void this.refresh(), 8000);
       }
     }

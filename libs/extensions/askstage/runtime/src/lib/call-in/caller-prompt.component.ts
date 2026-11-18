@@ -249,7 +249,7 @@ export interface CallerPromptScope extends CallInScope {
   `,
 })
 export class CallerPromptComponent {
-  readonly turnConfirmed = output<void>();
+  readonly turnConfirmed = output<{ questionID: string; promptID: string }>();
   readonly scope = input.required<CallerPromptScope>();
   protected readonly invitations = inject(CallInPromptService);
   protected readonly turns = inject(CallInTurnService);
@@ -268,7 +268,12 @@ export class CallerPromptComponent {
         turn.questionID === this.scope().questionID &&
         this.scope().current()
       )
-        untracked(() => this.turnConfirmed.emit());
+        untracked(() =>
+          this.turnConfirmed.emit({
+            questionID: turn.questionID,
+            promptID: turn.promptID,
+          }),
+        );
     });
     effect((onCleanup) => {
       const scope = this.scope();

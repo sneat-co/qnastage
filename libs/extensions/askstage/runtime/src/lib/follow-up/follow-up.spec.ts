@@ -18,6 +18,7 @@ import {
 const code = 'bcdf23';
 const board: FollowUpStatus = {
   stageVersion: 4,
+  placementVersion: 0,
   canTransfer: true,
   canEditThanks: true,
   canFollowUp: false,
@@ -25,7 +26,7 @@ const board: FollowUpStatus = {
     { id: 'a', name: 'Ali' },
     { id: 'b', name: 'Bea' },
   ],
-  rooms: [{ id: 'one', name: 'Sponsors', waitingCount: 1 }],
+  rooms: [{ id: 'one', name: 'Sponsors', invitedCount: 1 }],
   thankYouMessage: 'See you next week!',
 };
 afterEach(() => TestBed.resetTestingModule());
@@ -56,16 +57,22 @@ describe('private follow-up transport and completion', () => {
     await expect(pending2).rejects.toThrow('Invalid');
     const s = new AbortController().signal;
     await source.grant(code, 'alice', s);
-    await source.enter(code, 'one', 'device', s);
-    await source.leave(code, 'one', s);
+    await source.enter(code, 'one', 'device', 0, s);
+    await source.leave(code, 'one', 1, s);
     await source.thanks(code, '', s);
     expect(post.mock.calls).toEqual([
       [
         'askstage/grant_staff_role',
         { code, contactID: 'alice', role: 'follow-upper' },
       ],
-      ['askstage/follow_up_enter', { code, roomID: 'one', deviceID: 'device' }],
-      ['askstage/follow_up_leave', { code, roomID: 'one' }],
+      [
+        'askstage/follow_up_enter',
+        { code, roomID: 'one', deviceID: 'device', placementVersion: 0 },
+      ],
+      [
+        'askstage/follow_up_leave',
+        { code, roomID: 'one', placementVersion: 1 },
+      ],
       ['askstage/follow_up_thanks', { code, message: '' }],
     ]);
   });
@@ -84,7 +91,7 @@ describe('private follow-up transport and completion', () => {
         ownOnAir: false,
         invitation: { roomID: 'one', name: 'Sponsors' },
       }),
-    ).toEqual({ invitation: 'Sponsors' });
+    ).toEqual({ invitation: 'Sponsors', message: board.thankYouMessage });
   });
   it('recognizes exactly a complete show-scoped route', () => {
     const segments = (s: string) =>
@@ -191,13 +198,45 @@ describe('follow-up permissions, retries and private media', () => {
     await expect(enter(new AbortController().signal)).resolves.toMatchObject({
       credential: 'private-pass',
     });
-    await ui.leave('one');
+    await ui.leave('one', 0);
     expect(api.leave).toHaveBeenCalledTimes(1);
     await expect(enter(new AbortController().signal)).rejects.toThrow();
     expect(api.enter).toHaveBeenCalledTimes(1);
     ui['contact'].set('c');
     await ui.grant();
     expect(api.grant).not.toHaveBeenCalled();
+  });
+  it('pins staff entry to the old version and leaves only the confirmed visit', async () => {
+    const { ui, api } = await setup({ ...board, canFollowUp: true });
+    ui.open('one', 'Sponsors');
+    const room = ui['session']();
+    if (!room) throw Error('room missing');
+    api.status.mockResolvedValue({
+      ...board,
+      canFollowUp: true,
+      placementVersion: 1,
+      invitation: { roomID: 'one', name: 'Sponsors' },
+    });
+    await room.enter(new AbortController().signal);
+    expect(api.enter).toHaveBeenCalledWith(
+      code,
+      'one',
+      expect.any(String),
+      0,
+      expect.any(AbortSignal),
+    );
+    api.status.mockResolvedValue({
+      ...board,
+      canFollowUp: true,
+      placementVersion: 3,
+      invitation: { roomID: 'one', name: 'Sponsors' },
+    });
+    await ui.refresh();
+    expect(ui['session']()).toBeUndefined();
+    ui.closeRoom(room);
+    await ui.leave('one', 1);
+    expect(api.leave).not.toHaveBeenCalled();
+    await expect(room.enter(new AbortController().signal)).rejects.toThrow();
   });
   it('recovers an unfinished departure after refresh even after a role or invitation is gone', async () => {
     const { ui, api, fixture } = await setup({
@@ -216,10 +255,11 @@ describe('follow-up permissions, retries and private media', () => {
     ui.open('one', 'Sponsors');
     expect(ui['session']()).toBeUndefined();
     api.status.mockResolvedValue({ ...board, invitation: null });
-    await ui.leave('one');
+    await ui.leave('one', 0);
     expect(api.leave).toHaveBeenCalledWith(
       code,
       'one',
+      0,
       expect.any(AbortSignal),
     );
     expect(ui['pendingLeave']()).toBeUndefined();

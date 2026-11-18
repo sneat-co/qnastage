@@ -212,7 +212,12 @@ async function run() {
       } else {
         // The public Worker forwards canonical documents to this binding under
         // /app. Angular canonicalizes a prefixed document before a reload.
-        if ([ '/host/' + code,'/follow-up/' + code,'/' + code ].includes(url.pathname)) url.pathname='/app'+url.pathname;
+        if (
+          ['/host/' + code, '/follow-up/' + code, '/' + code].includes(
+            url.pathname,
+          )
+        )
+          url.pathname = '/app' + url.pathname;
         const result = await appWorker.fetch(
           new Request(url, {
             method: request.method,
@@ -266,6 +271,7 @@ async function run() {
       canFollowUp: true,
       canEditThanks: true,
       stageVersion: 4,
+      placementVersion: 0,
       onAir: [
         { id: 'first', name: 'Ali' },
         { id: 'second', name: 'Bea' },
@@ -327,13 +333,19 @@ async function run() {
             followUp.stageVersion++;
             followUp.onAir = [];
             followUp.rooms = [
-              { id: 'private-group', name: 'Green room', waitingCount: 2 },
+              { id: 'private-group', name: 'Green room', invitedCount: 2 },
             ];
             return reply(200, { roomID: 'private-group' });
           }
           if (url.pathname.endsWith('/follow_up_enter')) {
             assert.equal(body.roomID, 'private-group');
             assert.ok(body.deviceID);
+            assert.equal(body.placementVersion, 0);
+            followUp.placementVersion = 1;
+            followUp.invitation = {
+              roomID: 'private-group',
+              name: 'Green room',
+            };
             privateEntries.push('enter');
             return reply(200, {
               outcome: 'admitted',
@@ -344,6 +356,9 @@ async function run() {
           }
           if (url.pathname.endsWith('/follow_up_leave')) {
             assert.equal(body.roomID, 'private-group');
+            assert.equal(body.placementVersion, 1);
+            followUp.placementVersion = 2;
+            delete followUp.invitation;
             privateEntries.push('leave');
             return reply(200, { ok: true });
           }
@@ -488,7 +503,14 @@ async function run() {
     await page
       .getByText('Transfer selected callers (2)', { exact: true })
       .click();
-    await expect(page.getByText('2 waiting', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 invited', { exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+      true,
+    );
     const message = page.getByLabel('Message after a caller’s turn');
     await message.fill('Thank you for sharing your story.');
     await page.getByText('Save message', { exact: true }).click();
@@ -500,13 +522,13 @@ async function run() {
     await expect(join).toBeVisible();
     assert.deepEqual(privateEntries, []);
     await join.click();
-    await expect.poll(callState).toEqual([closed, closed, active]);
+    await expect.poll(callState).toEqual([active]);
     await page.getByText('Leave private follow-up', { exact: true }).click();
     await expect(
       page.getByText('You left private follow-up.', { exact: true }),
     ).toBeVisible();
     assert.deepEqual(privateEntries, ['enter', 'leave']);
-    await expect.poll(callState).toEqual([closed, closed, closed]);
+    await expect.poll(callState).toEqual([closed]);
     assert.deepEqual(pageErrors, []);
     const sha256 = (content) =>
       createHash('sha256').update(content).digest('hex');

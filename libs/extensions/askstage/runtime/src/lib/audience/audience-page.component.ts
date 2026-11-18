@@ -213,15 +213,24 @@ export class AudiencePageComponent implements OnDestroy {
     ReturnType<typeof this.$privateScope> | undefined
   >(undefined);
   private readonly $callInVisible = signal(true);
-  private readonly $turnHere = signal('');
+  private readonly $turnHere = signal<
+    { key: string; questionID: string; promptID?: string } | undefined
+  >(undefined);
   private turnKey() {
     const { code, user } = this.$privateScope();
     return user ? 'askstage.turn.' + JSON.stringify([user, code]) : '';
   }
-  protected rememberTurn() {
+  protected rememberTurn(questionID: string, promptID?: string) {
     const key = this.turnKey();
     if (!key || !this.$signedIn()) return;
-    this.$turnHere.set(key);
+    const previous = this.$turnHere();
+    if (
+      previous?.key === key &&
+      previous.questionID === questionID &&
+      (!promptID || previous.promptID === promptID)
+    )
+      return;
+    this.$turnHere.set({ key, questionID, promptID });
     try {
       this.document.defaultView?.sessionStorage.setItem(key, '1');
     } catch {
@@ -232,7 +241,7 @@ export class AudiencePageComponent implements OnDestroy {
     const scope = this.$privateScope();
     if (!scope.user || !this.$signedIn() || !this.$callInVisible()) return [];
     const key = this.turnKey();
-    let hadTurn = this.$turnHere() === key;
+    let hadTurn = this.$turnHere()?.key === key;
     if (!hadTurn)
       try {
         hadTurn =
@@ -240,7 +249,7 @@ export class AudiencePageComponent implements OnDestroy {
       } catch {
         /* Optional tab memory. */
       }
-    return hadTurn ? [scope] : [];
+    return hadTurn ? [{ code: scope.code }] : [];
   });
   protected readonly $broadcastScope = computed<CallInScope>(() => {
     const scope = this.$privateScope();
@@ -448,8 +457,8 @@ export class AudiencePageComponent implements OnDestroy {
   constructor() {
     effect(() => {
       const scope = this.$callInScope();
-      if (this.callIn.hasAcceptedTurn(scope))
-        untracked(() => this.rememberTurn());
+      const questionID = this.callIn.acceptedTurnQuestion(scope);
+      if (questionID) untracked(() => this.rememberTurn(questionID));
     });
     effect(() => {
       // Re-run when the page changes what it shows (the show answers, the
