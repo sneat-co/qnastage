@@ -126,9 +126,8 @@ type Happenings interface {
 
 // Options configures a Facade. Zero values take the production defaults.
 type Options struct {
-	// FollowUpRecoveryShows names shows whose pending departures the trusted cron retries.
-	FollowUpRecoveryShows   []dal4askstage.ShowRef
-	limitFollowUpPlacements bool
+	// FollowUpRecoveryShows is the explicit inventory for the trusted pilot cron.
+	FollowUpRecoveryShows []dal4askstage.ShowRef
 	// FollowUpCleanupOnly retains the original media binding for departure while disabling new admission.
 	FollowUpCleanupOnly        bool
 	FollowUpMedia              FollowUpMedia
@@ -189,6 +188,8 @@ type Options struct {
 	// (referral.go). Without it create_show reads and writes nothing for
 	// referrals.
 	Referrals Referrals
+
+	limitFollowUpPlacements bool
 }
 
 // SetFollowUpPilotShows limits new private placements to the explicit list
@@ -200,7 +201,6 @@ func (o *Options) SetFollowUpPilotShows(shows []dal4askstage.ShowRef) {
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
 type Facade struct {
-	limitFollowUpPlacements    bool
 	followUpRecoveryShows      []dal4askstage.ShowRef
 	followUpDeparture          FollowUpDeparture
 	followUpMedia              FollowUpMedia
@@ -249,6 +249,8 @@ type Facade struct {
 	// sweepQuery, when set, replaces the sweep's query (tests only: the
 	// in-memory adapter cannot continue a query ordered by a field).
 	sweepQuery func(ctx context.Context, now time.Time, after dal.Cursor) ([]record.Record, dal.Cursor, error)
+
+	limitFollowUpPlacements bool
 }
 
 // NewFacade constructs the AskStage facade over db.
@@ -257,11 +259,12 @@ func NewFacade(db dal.DB, o Options) *Facade {
 }
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
-	f := &Facade{limitFollowUpPlacements: o.limitFollowUpPlacements, followUpRecoveryShows: slices.Clone(o.FollowUpRecoveryShows), followUpMedia: o.FollowUpMedia, purchasedShows: o.PurchasedShows, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+	f := &Facade{followUpRecoveryShows: slices.Clone(o.FollowUpRecoveryShows), followUpMedia: o.FollowUpMedia, purchasedShows: o.PurchasedShows, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
 		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, videoFailed: o.VideoFailed,
 		referrals: o.Referrals}
+	f.limitFollowUpPlacements = o.limitFollowUpPlacements
 	if o.FollowUpCleanupOnly {
 		f.followUpDeparture = f.followUpMedia
 		f.followUpMedia = nil
