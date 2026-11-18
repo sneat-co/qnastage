@@ -46,7 +46,25 @@ export interface ShowPurchase {
 export type BillingSubscription = Pick<
   ShowPurchase,
   'purchaseID' | 'plan' | 'renewing' | 'periodEnd'
->;
+> & {
+  renewalDecision?:
+    | 'review_due'
+    | 'review_unavailable'
+    | 'payment_unconfirmed'
+    | RenewalQuote['decision'];
+};
+
+export interface RenewalQuote {
+  purchaseID: string;
+  periodStart: string;
+  currentAmountMinor: number;
+  amountMinor: number;
+  currency: 'EUR';
+  plan: 'weekly' | 'monthly';
+  tier: string;
+  decision: 'awaiting_acceptance' | 'unchanged' | 'accepted' | 'authorized';
+  revision: string;
+}
 
 export interface ReturnQuote {
   refundCents: number;
@@ -193,6 +211,25 @@ export class PurchaseApi {
         requestID,
         channel,
         plan,
+        revision,
+      }),
+    );
+  }
+
+  reviewRenewal(spaceID: string, purchaseID: string) {
+    return firstValueFrom(
+      this.api.post<RenewalQuote>('askstage/review_show_renewal', {
+        spaceID,
+        purchaseID,
+      }),
+    );
+  }
+
+  acceptRenewal(spaceID: string, purchaseID: string, revision: string) {
+    return firstValueFrom(
+      this.api.post<RenewalQuote>('askstage/accept_show_renewal', {
+        spaceID,
+        purchaseID,
         revision,
       }),
     );

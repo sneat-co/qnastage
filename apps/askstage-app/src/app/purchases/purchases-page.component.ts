@@ -30,6 +30,7 @@ import {
   type ShowPurchase,
   type BillingSubscription,
   type ReturnQuote,
+  type RenewalQuote,
 } from './purchase-api';
 
 @Component({
@@ -218,6 +219,7 @@ export class PurchasesPageComponent implements OnDestroy {
   protected readonly quote = signal<
     (ReturnQuote & { purchaseID: string }) | undefined
   >(undefined);
+  protected readonly renewal = signal<RenewalQuote | undefined>(undefined);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly notice = signal('');
@@ -260,6 +262,7 @@ export class PurchasesPageComponent implements OnDestroy {
 
   protected async reload(keepNotice = false): Promise<void> {
     const version = ++this.sequence;
+    this.renewal.set(undefined);
     const scope = this.scope();
     this.quote.set(undefined);
     this.error.set('');
@@ -388,6 +391,94 @@ export class PurchasesPageComponent implements OnDestroy {
       );
       void this.walletPanel()?.refresh();
       await this.reload(true);
+    });
+  }
+
+  private canReview(row: BillingSubscription): boolean {
+    return (
+      !!row.renewalDecision &&
+      row.renewing &&
+      !!this.subscriptions()?.includes(row)
+    );
+  }
+
+  private validRenewal(q: RenewalQuote, row: BillingSubscription): boolean {
+    return (
+      q.purchaseID === row.purchaseID &&
+      q.plan === row.plan &&
+      Date.parse(q.periodStart) === Date.parse(row.periodEnd) &&
+      Date.now() < Date.parse(q.periodStart) &&
+      q.currency === 'EUR' &&
+      Number.isSafeInteger(q.amountMinor) &&
+      q.amountMinor > 0 &&
+      Number.isSafeInteger(q.currentAmountMinor) &&
+      q.currentAmountMinor > 0 &&
+      !!this.audience(q.tier) &&
+      /^[0-9a-f]{64}$/.test(q.revision) &&
+      ['awaiting_acceptance', 'accepted', 'authorized', 'unchanged'].includes(
+        q.decision,
+      ) &&
+      (q.decision !== 'awaiting_acceptance' ||
+        q.amountMinor !== q.currentAmountMinor)
+    );
+  }
+
+  protected reviewRenewal(row: BillingSubscription): Promise<void> {
+    if (!this.canReview(row)) return Promise.resolve();
+    return this.run(async (space, current) => {
+      this.renewal.set(undefined);
+      const q = await this.api.reviewRenewal(space, row.purchaseID);
+      if (!current()) return;
+      if (!this.validRenewal(q, row)) {
+        this.error.set(
+          'This renewal offer is unavailable. Refresh your subscription billing.',
+        );
+        return;
+      }
+      this.renewal.set(q);
+    });
+  }
+
+  protected acceptRenewal(row: BillingSubscription): Promise<void> {
+    const shown = this.renewal();
+    if (
+      !shown ||
+      shown.decision !== 'awaiting_acceptance' ||
+      !this.canReview(row)
+    )
+      return Promise.resolve();
+    if (!this.validRenewal(shown, row)) {
+      this.renewal.set(undefined);
+      this.error.set(
+        'This renewal offer has expired. Refresh your subscription billing.',
+      );
+      return Promise.resolve();
+    }
+    return this.run(async (space, current) => {
+      this.renewal.set(undefined);
+      try {
+        const answer = await this.api.acceptRenewal(
+          space,
+          row.purchaseID,
+          shown.revision,
+        );
+        if (!current()) return;
+        if (
+          !this.validRenewal(answer, row) ||
+          answer.revision !== shown.revision ||
+          answer.amountMinor !== shown.amountMinor ||
+          answer.currentAmountMinor !== shown.currentAmountMinor ||
+          answer.tier !== shown.tier ||
+          !['accepted', 'authorized'].includes(answer.decision)
+        )
+          throw new Error('Unconfirmed renewal price');
+        this.renewal.set(answer);
+      } catch {
+        if (current())
+          this.error.set(
+            'Review the current renewal price again to check whether your acceptance was recorded.',
+          );
+      }
     });
   }
 
