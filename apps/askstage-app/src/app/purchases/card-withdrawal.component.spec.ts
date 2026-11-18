@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ASKSTAGE_SUPPORT_EMAIL } from '@sneat/extension-askstage';
 import { CardWithdrawalComponent } from './card-withdrawal.component';
 import {
   PurchaseApi,
@@ -84,7 +85,10 @@ describe('signed-in TEST card withdrawal', () => {
     sessionStorage.clear();
     api = fixtureApi();
     TestBed.configureTestingModule({
-      providers: [{ provide: PurchaseApi, useValue: api }],
+      providers: [
+        { provide: PurchaseApi, useValue: api },
+        { provide: ASKSTAGE_SUPPORT_EMAIL, useValue: 'support@example.test' },
+      ],
     });
   });
   afterEach(() => TestBed.resetTestingModule());
@@ -110,6 +114,23 @@ describe('signed-in TEST card withdrawal', () => {
     expect(dom().textContent).toContain('€18.00');
     expect(dom().textContent).toContain('Processing');
     expect(dom().querySelector('time')?.dateTime).toBe(op.createdAt);
+    expect(dom().querySelector('a[href^="mailto:"]')).toBeNull();
+  });
+
+  it('lets the payer contact support with the original unresolved withdrawal reference', async () => {
+    api.withdrawals.mockResolvedValueOnce(
+      wallet([{ ...op, needsReview: true }], 0),
+    );
+    await open();
+    expect(dom().textContent).toContain('still needs confirmation');
+    expect(dom().querySelector('details code')?.textContent).toBe(
+      op.operationID,
+    );
+    expect(dom().querySelector('a')?.getAttribute('href')).toBe(
+      'mailto:support@example.test?subject=Card%20withdrawal%20' +
+        encodeURIComponent(op.operationID),
+    );
+    expect(dom().textContent).not.toContain('Cancel withdrawal');
   });
 
   it('requires an exact amount and verified masked original before confirming', async () => {

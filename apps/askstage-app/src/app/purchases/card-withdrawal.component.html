@@ -119,9 +119,35 @@
                 </button>
               }
               @case ('processing') {
-                <p>
-                  Your withdrawal is being processed. The amount is still held.
-                </p>
+                @if (op.needsReview) {
+                  <p>
+                    Your card refund still needs confirmation. The amount is
+                    held in your wallet until the payment provider confirms the
+                    result.
+                  </p>
+                  @if (supportEmail) {
+                    <a
+                      [href]="
+                        'mailto:' +
+                        supportEmail +
+                        '?subject=Card%20withdrawal%20' +
+                        encodeReference(op.operationID)
+                      "
+                      >Contact support about this withdrawal</a
+                    >
+                  }
+                  <details>
+                    <summary>Withdrawal reference</summary>
+                    <code style="overflow-wrap: anywhere">{{
+                      op.operationID
+                    }}</code>
+                  </details>
+                } @else {
+                  <p>
+                    Your withdrawal is being processed. The amount is still
+                    held.
+                  </p>
+                }
               }
               @case ('canceled') {
                 <p>The reserved amount was released to your balance.</p>

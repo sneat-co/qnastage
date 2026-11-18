@@ -1,5 +1,6 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
+import { ASKSTAGE_SUPPORT_EMAIL } from '@sneat/extension-askstage';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -30,6 +31,7 @@ function validOperation(v: CardWithdrawal): boolean {
   return (
     typeof v?.operationID === 'string' &&
     !!v.operationID &&
+    (v.needsReview === undefined || typeof v.needsReview === 'boolean') &&
     Object.prototype.hasOwnProperty.call(labels, v.status) &&
     (v.createdAt === undefined ||
       (typeof v.createdAt === 'string' &&
@@ -98,6 +100,8 @@ function toMinor(value: string): number | undefined {
   `,
 })
 export class CardWithdrawalComponent implements OnInit {
+  protected readonly supportEmail = inject(ASKSTAGE_SUPPORT_EMAIL);
+  protected readonly encodeReference = encodeURIComponent;
   readonly payer = input.required<string>();
   private readonly api = inject(PurchaseApi);
   private readonly lifetime = inject(DestroyRef);

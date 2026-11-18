@@ -59,6 +59,7 @@ export type WithdrawalStatus =
 
 export interface CardWithdrawal {
   operationID: string;
+  needsReview?: boolean;
   createdAt?: string;
   status: WithdrawalStatus;
   amountMinor: number;
