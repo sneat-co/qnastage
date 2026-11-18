@@ -15,11 +15,12 @@
     @if (message()) {
       <p role="status">{{ message() }}</p>
     }
-    @if (recovering()) {
+    @if (pendingRequest() || recovering()) {
       <button [disabled]="busy()" (click)="recover()">
         Check original request
       </button>
-    } @else if (w.availableMinor > 0 && !stale()) {
+    }
+    @if (!recovering() && w.availableMinor > 0 && !stale()) {
       @if (quote(); as q) {
         @if (q.selected; as selected) {
           <p>
@@ -49,9 +50,16 @@
               </select>
             </label>
           }
-          <button class="confirm" [disabled]="busy()" (click)="confirm()">
-            Confirm withdrawal
-          </button>
+          @if (sameRequest()) {
+            <button class="confirm" [disabled]="busy()" (click)="confirm()">
+              Confirm withdrawal
+            </button>
+          } @else {
+            <p role="alert">
+              A previous withdrawal is still awaiting confirmation. Only its
+              original amount and card can be retried.
+            </p>
+          }
         } @else {
           <p>No eligible original payment covers this amount.</p>
           @if (q.options.length) {

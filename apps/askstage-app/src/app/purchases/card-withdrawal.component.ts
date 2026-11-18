@@ -109,6 +109,8 @@ export class CardWithdrawalComponent implements OnInit {
   protected readonly error = signal('');
   protected readonly labels = labels;
   protected readonly recovering = signal(false);
+  protected readonly pendingRequest = signal(false);
+  protected readonly sameRequest = signal(true);
   private revision = 0;
   protected readonly stale = signal(false);
 
@@ -123,8 +125,25 @@ export class CardWithdrawalComponent implements OnInit {
     return !this.lifetime.destroyed;
   }
 
+  private async requestProof(
+    id: string,
+    amount: number,
+    source: WithdrawalSource,
+  ): Promise<string> {
+    const payload = JSON.stringify([id, amount, source.sourceID, source.last4]);
+    const hash = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(payload),
+    );
+    return Array.from(new Uint8Array(hash), (x) =>
+      x.toString(16).padStart(2, '0'),
+    ).join('');
+  }
+
   async refresh(): Promise<void> {
     const version = ++this.revision;
+    this.quote.set(undefined);
+    this.stale.set(true);
     try {
       const result = await this.api.withdrawals();
       if (!this.current || version !== this.revision) return;
@@ -143,6 +162,7 @@ export class CardWithdrawalComponent implements OnInit {
       if (this.stale()) this.error.set('');
       this.stale.set(false);
       const id = sessionStorage.getItem(this.key);
+      this.pendingRequest.set(!!id);
       if (id && !this.busy()) {
         this.recovering.set(true);
         await this.recover();
@@ -187,10 +207,11 @@ export class CardWithdrawalComponent implements OnInit {
       );
       return;
     }
+    const version = this.revision;
     this.busy.set(true);
     try {
       const q = await this.api.quoteWithdrawal(amount, sourceID);
-      if (!this.current) return;
+      if (!this.current || version !== this.revision) return;
       if (
         q.currency !== 'EUR' ||
         q.amountMinor !== amount ||
@@ -211,6 +232,14 @@ export class CardWithdrawalComponent implements OnInit {
             )))
       )
         throw new Error();
+      const stored = sessionStorage.getItem(this.key);
+      let matching = true;
+      if (stored && q.selected) {
+        const [id, proof] = stored.split('.');
+        matching = proof === (await this.requestProof(id, amount, q.selected));
+      }
+      if (!this.current || version !== this.revision) return;
+      this.sameRequest.set(matching);
       this.wallet.update(
         (w) => w && { ...w, availableMinor: q.availableMinor },
       );
@@ -227,18 +256,31 @@ export class CardWithdrawalComponent implements OnInit {
 
   protected async confirm(): Promise<void> {
     const q = this.quote();
-    if (!q?.selected || this.recovering() || this.busy() || this.stale())
+    if (
+      !q?.selected ||
+      !this.sameRequest() ||
+      this.recovering() ||
+      this.busy() ||
+      this.stale() ||
+      q.amountMinor > (this.wallet()?.availableMinor ?? 0)
+    )
       return;
     this.busy.set(true);
     this.error.set('');
     this.message.set('');
     let sent = false;
     try {
-      let id = sessionStorage.getItem(this.key);
-      if (!id) {
-        id = crypto.randomUUID();
-        sessionStorage.setItem(this.key, id);
+      const stored = sessionStorage.getItem(this.key);
+      const id = stored?.split('.')[0] || crypto.randomUUID();
+      const proof = await this.requestProof(id, q.amountMinor, q.selected);
+      if (!this.current || this.quote() !== q || this.stale()) return;
+      const key = id + '.' + proof;
+      if (stored && stored !== key) {
+        this.sameRequest.set(false);
+        return;
       }
+      sessionStorage.setItem(this.key, key);
+      this.pendingRequest.set(true);
       sent = true;
       const op = await this.api.confirmWithdrawal(
         id,
@@ -250,6 +292,7 @@ export class CardWithdrawalComponent implements OnInit {
         throw new Error();
       this.accept(op);
       sessionStorage.removeItem(this.key);
+      this.pendingRequest.set(false);
       this.edit('');
       this.message.set(this.labels[op.status]);
       await this.refresh();
@@ -274,11 +317,14 @@ export class CardWithdrawalComponent implements OnInit {
     try {
       const id = sessionStorage.getItem(this.key);
       if (!id) throw new Error();
-      const op = await this.api.withdrawalStatus({ requestID: id });
+      const op = await this.api.withdrawalStatus({
+        requestID: id.split('.')[0],
+      });
       if (!this.current) return;
       if (!validOperation(op)) throw new Error();
       this.accept(op);
       sessionStorage.removeItem(this.key);
+      this.pendingRequest.set(false);
       this.recovering.set(false);
       this.edit('');
       this.message.set(this.labels[op.status]);
@@ -289,7 +335,7 @@ export class CardWithdrawalComponent implements OnInit {
         this.recovering.set(false);
         this.quote.set(undefined);
         this.message.set(
-          'No withdrawal was recorded for this request. Review the amount and card again to retry.',
+          'No withdrawal was recorded when we checked. Review the original amount and card again to retry.',
         );
       } else {
         this.error.set(

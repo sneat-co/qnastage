@@ -196,6 +196,81 @@ describe('signed-in TEST card withdrawal', () => {
     expect(dom().textContent).toContain('Failed or reversed');
   });
 
+  it('withdraws an old quote after a newer €5 balance and refuses €18', async () => {
+    await open();
+    await review();
+    api.withdrawals.mockResolvedValueOnce(wallet([], 500));
+    click('Refresh balance');
+    await settle();
+    expect(dom().textContent).not.toContain('Confirm withdrawal');
+    expect(dom().textContent).toContain('€5.00');
+    amount('18');
+    click('Review withdrawal');
+    await settle();
+    expect(api.quoteWithdrawal).toHaveBeenCalledTimes(1);
+    expect(api.confirmWithdrawal).not.toHaveBeenCalled();
+  });
+
+  it('ignores a quote which returns after the purchase page refreshes the wallet', async () => {
+    await open();
+    let finish!: (q: WithdrawalQuote) => void;
+    api.quoteWithdrawal.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    amount('18');
+    click('Review withdrawal');
+    await settle();
+    api.withdrawals.mockResolvedValueOnce(wallet([], 500));
+    await page.componentInstance.refresh();
+    finish(quote);
+    await settle();
+    expect(dom().textContent).toContain('€5.00');
+    expect(dom().textContent).not.toContain('Confirm withdrawal');
+  });
+
+  it('keeps an ambiguous retry bound to the first source and amount after reload and 404', async () => {
+    await open();
+    await review();
+    api.confirmWithdrawal.mockRejectedValueOnce(
+      new Error('unacknowledged original'),
+    );
+    click('Confirm withdrawal');
+    await settle();
+    const id = api.confirmWithdrawal.mock.calls[0][0];
+    page.destroy();
+    api.withdrawalStatus.mockRejectedValueOnce(
+      new HttpErrorResponse({ status: 404 }),
+    );
+    await open();
+    const other = { ...card, sourceID: 'second_source', last4: '4444' };
+    api.quoteWithdrawal.mockResolvedValueOnce({
+      ...quote,
+      options: [other, card],
+      selected: other,
+    });
+    await review();
+    expect(dom().textContent).toContain('Only its original amount and card');
+    expect(dom().textContent).not.toContain('Confirm withdrawal');
+    click('Change amount');
+    await settle();
+    api.quoteWithdrawal.mockResolvedValueOnce({ ...quote, amountMinor: 1000 });
+    amount('10');
+    click('Review withdrawal');
+    await settle();
+    expect(dom().textContent).not.toContain('Confirm withdrawal');
+    // The original request arrives after the negative lookup.
+    api.withdrawals.mockResolvedValueOnce(wallet([op], 0));
+    click('Check original request');
+    await settle();
+    expect(api.withdrawalStatus).toHaveBeenLastCalledWith({ requestID: id });
+    expect(api.confirmWithdrawal).toHaveBeenCalledTimes(1);
+    expect(dom().textContent).toContain('Processing');
+    expect(dom().textContent).toContain('€18.00');
+  });
+
   it('does not read another payer’s pending operation after an account switch', async () => {
     sessionStorage.setItem('askstage:card-withdrawal:other', 'original_other');
     await open();
