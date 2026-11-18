@@ -1,7 +1,9 @@
 package facade4askstage
 
 import (
+	"context"
 	"fmt"
+	"github.com/dal-go/dalgo/dal"
 	"testing"
 	"time"
 
@@ -122,4 +124,17 @@ func TestSingleShowExpiryDoesNotReopenCancelledShow(t *testing.T) {
 	require.Equal(t, s.State, got.State)
 	require.Equal(t, s.Charge.State, got.Charge.State)
 	require.Equal(t, int64(1), got.Charge.LastSeq)
+}
+
+// An expired provider session cannot acknowledge an original whose product
+// document has disappeared. The native worker retains the event for retry.
+func TestSingleShowExpiryMissingOriginal(t *testing.T) {
+	v, h, base := workerPaid(t)
+	err := v.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Delete(ctx, dal4askstage.NewShowKey(v.show))
+	})
+	require.NoError(t, err)
+	answer, err := h.HandleDirectChargeEvent(t.Context(), expiryEvent(base))
+	require.ErrorIs(t, err, ErrShowNotFound)
+	require.Equal(t, "retry_later", answer)
 }
