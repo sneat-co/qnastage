@@ -38,7 +38,7 @@ func (c contractPurchases) StopRenewal(context.Context, s.Scope, string, string)
 // never registers or exercises any show lifecycle through this test port.
 type contractBookings struct{ f.PurchasedShows }
 
-func purchaseScenario(t *testing.T) []recorded {
+func purchaseEnv(t *testing.T) (*env, f.Options) {
 	e := newEnv(t)
 	o := options(e.clock, 3)
 	o.ShowEntries = e.cal
@@ -46,6 +46,11 @@ func purchaseScenario(t *testing.T) []recorded {
 	o.ShowRoom, o.Streamer, o.TerminalRoom = ports, ports, ports
 	o.RoomMemberAccess = hostHTTPAuthority{}
 	o.PurchasedShows = contractBookings{}
+	return e, o
+}
+
+func purchaseScenario(t *testing.T) []recorded {
+	e, o := purchaseEnv(t)
 	next := start.Add(7 * 24 * time.Hour)
 	o.ShowPurchases = contractPurchases{s.Summary{PurchaseID: "in_fixture", Plan: "weekly", Tier: "0", TotalUnits: 4, Delivered: 1, Renewing: true, PeriodStart: start, PeriodEnd: start.AddDate(0, 0, 28), NextGrantAt: &next, ScheduledGrants: []time.Time{next, start.AddDate(0, 0, 14), start.AddDate(0, 0, 21)}}, s.Quote{RefundCents: 1700, Remaining: 3, Revision: "3"}}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
