@@ -1,0 +1,66 @@
+package api4askstage
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/coretypes"
+)
+
+const PathOpenSingleShowCheckout = "open_single_show_checkout"
+
+type openSingleShowCheckoutBody struct {
+	SpaceID       coretypes.SpaceID        `json:"spaceID"`
+	ShowID        string                   `json:"showID"`
+	Channel       dbo4askstage.ShowChannel `json:"channel"`
+	Tier          string                   `json:"tier"`
+	PriceCents    int                      `json:"priceCents"`
+	Currency      string                   `json:"currency"`
+	QuoteRevision string                   `json:"quoteRevision"`
+	Terms         f.SingleShowConsent      `json:"terms"`
+}
+
+type singleShowCheckoutQuoteAnswer struct {
+	SpaceID        coretypes.SpaceID         `json:"spaceID"`
+	ShowID         string                    `json:"showID"`
+	Channel        dbo4askstage.ShowChannel  `json:"channel"`
+	Tier           string                    `json:"tier"`
+	PriceCents     int                       `json:"priceCents"`
+	Currency       string                    `json:"currency"`
+	ScheduledStart time.Time                 `json:"scheduledStart"`
+	QuoteRevision  string                    `json:"quoteRevision"`
+	Terms          f.SingleShowCheckoutTerms `json:"terms"`
+}
+
+type singleShowCheckoutAnswer struct {
+	SpaceID    coretypes.SpaceID         `json:"spaceID"`
+	ShowID     string                    `json:"showID"`
+	ChargeID   string                    `json:"chargeID"`
+	State      string                    `json:"state"`
+	URL        string                    `json:"url,omitempty"`
+	RetryAfter int64                     `json:"retryAfter,omitempty"`
+	ReturnPath string                    `json:"returnPath"`
+	Terms      f.SingleShowCheckoutTerms `json:"terms"`
+}
+
+func (a *API) openSingleShowCheckout(w http.ResponseWriter, r *http.Request, facade *f.Facade) {
+	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, caller f.Caller, b openSingleShowCheckoutBody) (int, any, error) {
+		out, err := facade.OpenSingleShowCheckout(r.Context(), caller, f.OpenSingleShowCheckoutRequest{
+			ShowRequest: f.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, Channel: b.Channel, Tier: b.Tier, PriceCents: b.PriceCents, Currency: b.Currency, QuoteRevision: b.QuoteRevision, Terms: b.Terms,
+		})
+		if err != nil {
+			return 0, nil, err
+		}
+		if out.URL != "" {
+			u, parseErr := url.Parse(out.URL)
+			if parseErr != nil || u.Scheme != "https" || u.Host != "checkout.stripe.com" || u.User != nil || !strings.HasPrefix(u.Path, "/c/pay/cs_test_") {
+				return 0, nil, errPurchasesUnavailable
+			}
+		}
+		return http.StatusOK, singleShowCheckoutAnswer{SpaceID: out.Show.SpaceID, ShowID: out.Show.ShowID, ChargeID: out.ChargeID, State: out.State, URL: out.URL, RetryAfter: int64((out.RetryAfter + time.Second - 1) / time.Second), ReturnPath: out.ReturnPath, Terms: out.Terms}, nil
+	})
+}

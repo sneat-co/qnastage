@@ -52,7 +52,10 @@ func (a *API) routes() *http.ServeMux {
 	post := func(path string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade)) {
 		mux.HandleFunc(RoutePrefix+path, a.route(http.MethodPost, h, perUser, false))
 	}
-	if a.options.SingleShowAudience != nil {
+	if a.options.SingleShowCheckout != nil {
+		post(PathOpenSingleShowCheckout, a.openSingleShowCheckout)
+	}
+	if a.options.SingleShowAudience != nil || a.options.SingleShowCheckout != nil {
 		post(PathSingleShowOffer, a.singleShowOffer)
 	}
 	if a.options.RequireAudienceOperator != nil {
