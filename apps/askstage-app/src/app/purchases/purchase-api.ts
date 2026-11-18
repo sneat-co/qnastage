@@ -40,6 +40,39 @@ export interface ReturnQuote {
   revision: string;
 }
 
+export type WithdrawalStatus =
+  'reserved' | 'processing' | 'succeeded' | 'canceled' | 'failed';
+
+export interface CardWithdrawal {
+  operationID: string;
+  createdAt?: string;
+  status: WithdrawalStatus;
+  amountMinor: number;
+}
+
+export interface WithdrawalSource {
+  sourceID: string;
+  last4: string;
+  maxMinor: number;
+}
+
+export interface WithdrawalQuote {
+  amountMinor: number;
+  availableMinor: number;
+  currency: 'EUR';
+  options: WithdrawalSource[];
+  selected?: WithdrawalSource;
+}
+
+export type WithdrawalWallet =
+  | { enabled: false }
+  | {
+      enabled: true;
+      currency: 'EUR';
+      availableMinor: number;
+      operations: CardWithdrawal[];
+    };
+
 export function hostedCheckoutURL(value: string): string {
   const url = new URL(value);
   if (
@@ -55,6 +88,48 @@ export function hostedCheckoutURL(value: string): string {
 @Injectable({ providedIn: 'root' })
 export class PurchaseApi {
   private readonly api = inject(SneatApiService);
+
+  withdrawals() {
+    return firstValueFrom(
+      this.api.get<WithdrawalWallet>('askstage/card_withdrawals'),
+    );
+  }
+
+  quoteWithdrawal(amountMinor: number, sourceID?: string) {
+    return firstValueFrom(
+      this.api.post<WithdrawalQuote>('askstage/quote_card_withdrawal', {
+        amountMinor,
+        ...(sourceID ? { sourceID } : {}),
+      }),
+    );
+  }
+
+  confirmWithdrawal(requestID: string, amountMinor: number, sourceID: string) {
+    return firstValueFrom(
+      this.api.post<CardWithdrawal>('askstage/confirm_card_withdrawal', {
+        requestID,
+        amountMinor,
+        sourceID,
+      }),
+    );
+  }
+
+  withdrawalStatus(key: { operationID: string } | { requestID: string }) {
+    return firstValueFrom(
+      this.api.get<CardWithdrawal>(
+        'askstage/card_withdrawal_status',
+        new HttpParams({ fromObject: key }),
+      ),
+    );
+  }
+
+  cancelWithdrawal(operationID: string) {
+    return firstValueFrom(
+      this.api.post<CardWithdrawal>('askstage/cancel_card_withdrawal', {
+        operationID,
+      }),
+    );
+  }
 
   list(spaceID: string) {
     return firstValueFrom(

@@ -256,5 +256,8 @@
         </p>
       }
     }
+    @for (payer of walletUsers(); track payer) {
+      <askstage-card-withdrawal [payer]="payer" />
+    }
   </main>
 </ion-content>
