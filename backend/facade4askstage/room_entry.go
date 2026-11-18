@@ -123,6 +123,14 @@ func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 	default:
 		return refuse(RoomRefusedNotFound), nil
 	}
+	// A private handoff blocks source admission until all private devices leave.
+	person, _, _, err := getPerson(ctx, tx, show, userID, time.Time{})
+	if err != nil {
+		return RoomEntryDecision{}, err
+	}
+	if person.FollowUpRoomID != "" {
+		return refuse(RoomRefusedNotFound), nil
+	}
 	var kind, contactID string
 	verifiedMember := false
 	if f.roomMemberAccess != nil {

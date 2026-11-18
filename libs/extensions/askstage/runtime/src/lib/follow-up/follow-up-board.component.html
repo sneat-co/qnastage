@@ -1,0 +1,195 @@
+@if (error()) {
+  <p role="alert" class="error">{{ error() }}</p>
+}
+@if (feedback()) {
+  <p role="status">{{ feedback() }}</p>
+}
+@if (pendingLeave(); as visit) {
+  <h2>Finishing your departure</h2>
+  <p>Retry to confirm that all your devices have left the private room.</p>
+  <ion-button [disabled]="busy()" (click)="leave(visit.id, visit.version)"
+    >Retry leaving</ion-button
+  >
+} @else if (closingClaim()) {
+  <h2>Checking your private room departure</h2>
+  <p>Waiting for confirmation of the room you requested.</p>
+  <ion-button [disabled]="busy()" (click)="refresh()"
+    >Check departure</ion-button
+  >
+  <ion-button fill="clear" (click)="backToQueue()">Back to queue</ion-button>
+} @else if (session(); as room) {
+  <section>
+    <h1>{{ room.name }}</h1>
+    <p>
+      Only invited callers and assigned organisers can enter. Choose whether to
+      share your microphone or camera.
+    </p>
+    <sneat-meeting-room
+      [labels]="labels"
+      [requestEntry]="room.enter"
+      [showBack]="false"
+      [startCameraOn]="false"
+      [startMicOn]="false"
+      [entryTimeoutMs]="65000"
+      (exited)="closeRoom(room)"
+      (cancelled)="closeRoom(room)"
+    />
+    <ion-button fill="outline" [disabled]="busy()" (click)="closeRoom(room)"
+      >Leave private follow-up</ion-button
+    >
+  </section>
+} @else if (data(); as board) {
+  @if (board.invitation; as invite) {
+    <section>
+      <p>{{ board.thankYouMessage || defaultThanks }}</p>
+      <h2>{{ invite.name }}</h2>
+      <p>
+        You are invited to this private room. An organiser can join you here
+        when they finish the previous conversation.
+      </p>
+      <ion-button
+        [disabled]="busy() || !!pendingLeave()"
+        (click)="open(invite.roomID, invite.name)"
+        >Open private room</ion-button
+      >
+      <ion-button
+        fill="clear"
+        [disabled]="busy()"
+        (click)="leave(invite.roomID, board.placementVersion)"
+        >Leave follow-up</ion-button
+      >
+    </section>
+  }
+  @if (board.canTransfer) {
+    <section>
+      <h2>Move callers into follow-up</h2>
+      @if (board.onAir.length) {
+        <fieldset [disabled]="busy()">
+          <legend>Callers on air</legend>
+          @for (person of board.onAir; track person.id) {
+            <label class="choice"
+              ><input
+                type="checkbox"
+                [checked]="selected().includes(person.id)"
+                (change)="toggle(person.id)"
+              />{{ person.name }}</label
+            >
+          }
+        </fieldset>
+        <label class="field"
+          >Destination
+          <select
+            #dest
+            [disabled]="busy()"
+            [value]="destination()"
+            (change)="destination.set(dest.value)"
+          >
+            <option value="">Create a new room</option>
+            @for (room of board.rooms; track room.id) {
+              <option [value]="room.id">{{ room.name }}</option>
+            }
+          </select>
+        </label>
+        @if (!destination()) {
+          <label class="field"
+            >New room name
+            <input
+              #roomName
+              [disabled]="busy()"
+              [value]="name()"
+              (input)="name.set(roomName.value)"
+              aria-describedby="room-limit"
+            /> </label
+          ><small id="room-limit">Up to 60 characters.</small>
+        }
+        <ion-button [disabled]="!canSend()" (click)="transfer()"
+          >Transfer selected callers ({{ selected().length }})</ion-button
+        >
+      } @else {
+        <p>No callers are on air.</p>
+      }
+    </section>
+  }
+  @if (board.canFollowUp) {
+    <section>
+      <h2>Follow-up queue</h2>
+      <ul>
+        @for (room of board.rooms; track room.id) {
+          <li>
+            <div>
+              <strong>{{ room.name }}</strong
+              ><small>{{ room.invitedCount }} invited</small>
+            </div>
+            <ion-button
+              size="small"
+              fill="outline"
+              [disabled]="busy() || !!pendingLeave()"
+              (click)="open(room.id, room.name)"
+              >Open room</ion-button
+            >
+          </li>
+        } @empty {
+          <li>No follow-up rooms yet.</li>
+        }
+      </ul>
+    </section>
+  }
+  @if (
+    !board.invitation &&
+    !board.canTransfer &&
+    !board.canFollowUp &&
+    !board.canEditThanks &&
+    !board.canGrantFollowUpper
+  ) {
+    <p>You have no current follow-up invitation.</p>
+  }
+  @if (board.canEditThanks) {
+    <section id="thank-you">
+      <h2>Caller thank-you</h2>
+      <label class="field"
+        >Message after a caller’s turn
+        <textarea
+          #message
+          rows="3"
+          [disabled]="busy()"
+          [value]="thanks() ?? board.thankYouMessage"
+          (input)="thanks.set(message.value)"
+          aria-describedby="thanks-help"
+        ></textarea></label
+      ><small id="thanks-help"
+        >Up to 300 characters. Leave empty to use “{{ defaultThanks }}”</small
+      >
+      <ion-button [disabled]="!canSaveThanks()" (click)="saveThanks()"
+        >Save message</ion-button
+      >
+    </section>
+  }
+  @if (board.canGrantFollowUpper) {
+    <section>
+      <h2>Assign a follow-upper</h2>
+      <label class="field"
+        >Organiser’s space contact ID
+        <input
+          #contactID
+          [value]="contact()"
+          (input)="contact.set(contactID.value)"
+          [disabled]="busy()"
+          autocapitalize="none"
+          spellcheck="false"
+        />
+      </label>
+      <ion-button
+        fill="outline"
+        [disabled]="busy() || !contact().trim()"
+        (click)="grant()"
+        >Assign role</ion-button
+      >
+    </section>
+  }
+} @else if (error()) {
+  <ion-button fill="outline" [disabled]="busy()" (click)="refresh()"
+    >Check status</ion-button
+  >
+} @else {
+  <p role="status">Checking private follow-up…</p>
+}

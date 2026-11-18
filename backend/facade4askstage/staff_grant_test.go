@@ -173,3 +173,21 @@ func TestStaffGrantMalformedOwningTarget(t *testing.T) {
 	}
 	require.Equal(t, ErrInvalidState.Error(), (staffGrantRefusal{ErrInvalidState}).Error())
 }
+
+func TestUndatedStaffGrantRequiresProvedPlannerToDisclose(t *testing.T) {
+	db, f, calendar, req := staffSeed(t)
+	putShow(t, db, testShow, &dbo4askstage.ShowDbo{Code: req.Code, State: dbo4askstage.ShowStatePlanning})
+	calendar.exists = false
+	// Even an authentic caller object carrying an owner hint is insufficient.
+	_, err := f.GrantStaffRoleByCode(t.Context(), organiser, req)
+	require.ErrorIs(t, err, ErrShowNotFound)
+	roles := defaultSpaceRoles()
+	f.spaceRoles = roles
+	_, err = f.GrantStaffRoleByCode(t.Context(), uidOnly(organiser), req)
+	require.ErrorIs(t, err, ErrShowEntryNotFound)
+	roles.err = errFault
+	_, err = f.GrantStaffRoleByCode(t.Context(), uidOnly(organiser), req)
+	require.ErrorIs(t, err, ErrShowNotFound)
+	require.Empty(t, calendar.actor)
+	require.Zero(t, calendar.applied)
+}

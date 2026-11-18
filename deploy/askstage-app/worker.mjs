@@ -18,7 +18,7 @@ const pages = new Set([
   '/sso/setup',
 ]);
 const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
-const showRoute = new RegExp(`^/(?:${code}(?:/edit)?|host/${code})$`);
+const showRoute = new RegExp(`^/(?:${code}(?:/edit)?|(?:host|follow-up)/${code})$`);
 const ssoRoute = /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
 
 export default {

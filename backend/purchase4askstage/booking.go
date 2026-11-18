@@ -27,8 +27,17 @@ func (b *bookings) CheckShowFunding(ctx context.Context, tx dal.ReadTransaction,
 	return b.funding.CheckFunding(ctx, tx, p.Scope, p.OrderID, p.ID, p.PaymentID)
 }
 func (store *Store) ShowReservations(e ShowEvidence) (f.PurchasedShows, error) {
-	if e == nil {
+	switch evidence := e.(type) {
+	case nil:
 		return nil, s.ErrInvalid
+	case RecordedShowEvidence:
+		if evidence.VerifyFinalMeasurement == nil {
+			return nil, s.ErrInvalid
+		}
+	case *RecordedShowEvidence:
+		if evidence == nil || evidence.VerifyFinalMeasurement == nil {
+			return nil, s.ErrInvalid
+		}
 	}
 	return f.NewShowReservations(store.db, &bookings{store, e})
 }

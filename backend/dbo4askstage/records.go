@@ -111,7 +111,7 @@ type ShowLevel struct {
 	Currency    string     `json:"currency,omitempty" firestore:"currency,omitempty"`
 	Band        string     `json:"band,omitempty" firestore:"band,omitempty"`
 	Source      string     `json:"source,omitempty" firestore:"source,omitempty"`
-	Subscribers int64      `json:"subscribers,omitempty" firestore:"subscribers,omitempty"`
+	Subscribers *int64     `json:"subscribers,omitempty" firestore:"subscribers,omitempty"`
 	ReadAt      time.Time  `json:"readAt,omitzero" firestore:"readAt,omitempty"`
 	ConfirmedBy *string    `json:"confirmedBy,omitempty" firestore:"confirmedBy,omitempty"`
 	ConfirmedAt *time.Time `json:"confirmedAt,omitempty" firestore:"confirmedAt,omitempty"`
@@ -136,8 +136,9 @@ type ShowTerms struct {
 
 // ShowSettings is the show record's "settings".
 type ShowSettings struct {
-	Visibility    string `json:"visibility" firestore:"visibility"`
-	CallerSeconds int    `json:"callerSeconds" firestore:"callerSeconds"`
+	ThankYouMessage string `json:"thankYouMessage,omitempty" firestore:"thankYouMessage,omitempty"`
+	Visibility      string `json:"visibility" firestore:"visibility"`
+	CallerSeconds   int    `json:"callerSeconds" firestore:"callerSeconds"`
 	// Counters is N, the number of vote tallies: 10 or 200 (Appendix A).
 	Counters int `json:"counters" firestore:"counters"`
 }
@@ -347,12 +348,14 @@ type QuestionCallIn struct {
 
 // PersonDbo is people/{userID} (Appendix A).
 type PersonDbo struct {
-	DisplayName string                 `json:"displayName" firestore:"displayName"`
-	FirstSeenAt time.Time              `json:"firstSeenAt" firestore:"firstSeenAt"`
-	Pending     map[string]PendingText `json:"pending" firestore:"pending"`
-	Mine        map[string]string      `json:"mine" firestore:"mine"`
-	Votes       map[string]bool        `json:"votes" firestore:"votes"`
-	CallIn      *PersonCallIn          `json:"callIn" firestore:"callIn"`
+	FollowUpRevision int                    `json:"followUpRevision,omitempty" firestore:"followUpRevision,omitempty"`
+	FollowUpRoomID   string                 `json:"followUpRoomID,omitempty" firestore:"followUpRoomID,omitempty"`
+	DisplayName      string                 `json:"displayName" firestore:"displayName"`
+	FirstSeenAt      time.Time              `json:"firstSeenAt" firestore:"firstSeenAt"`
+	Pending          map[string]PendingText `json:"pending" firestore:"pending"`
+	Mine             map[string]string      `json:"mine" firestore:"mine"`
+	Votes            map[string]bool        `json:"votes" firestore:"votes"`
+	CallIn           *PersonCallIn          `json:"callIn" firestore:"callIn"`
 }
 
 // PendingText is one waiting question kept on the person record.

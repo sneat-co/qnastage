@@ -3,11 +3,15 @@ package api4askstage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/coretypes"
+	"github.com/stretchr/testify/require"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -66,4 +70,83 @@ func TestStaffGrantStrictHTTP(t *testing.T) {
 	if w.Code != 413 {
 		t.Fatal(w.Code, w.Body)
 	}
+}
+
+type planGrantState struct {
+	staffHTTPPort
+	calendar *calendar
+	stateErr error
+}
+
+func (p *planGrantState) CalendarState(_ context.Context, _ dal.ReadSession, show dal4askstage.ShowRef) (bool, bool, error) {
+	p.calendar.mu.Lock()
+	defer p.calendar.mu.Unlock()
+	_, exists := p.calendar.entries[show.ShowID]
+	return exists, p.calendar.canceled[show.ShowID] != "", p.stateErr
+}
+
+func (p *planGrantState) Prepare(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, actor, contact, role string) (f.StaffGrantWrite, error) {
+	if actor != uidOwner && actor != uidAdmin && (actor != uidHost || role != "moderator") {
+		return nil, f.ErrForbidden
+	}
+	return p.staffHTTPPort.Prepare(ctx, tx, show, actor, contact, role)
+}
+
+type failedPlanGrantRoles struct{}
+
+func (failedPlanGrantRoles) SpaceRoles(context.Context, string, coretypes.SpaceID) ([]string, error) {
+	return nil, errors.New("roles offline")
+}
+
+func TestPlanningStaffGrantConcealsPrivateFailures(t *testing.T) {
+	e := newEnv(t)
+	o := options(e.clock, 2)
+	port := &planGrantState{calendar: e.cal}
+	o.ShowEntries, o.Happenings = e.cal, e.cal
+	o.StaffGrants = port
+	mount := func() { e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o) }
+	mount()
+	id, code := e.plan(uidOwner, "rq-private-plan-staff")
+	grant := func(uid, code, role string) *httptest.ResponseRecorder {
+		body := fmt.Sprintf(`{"code":%q,"contactID":"contact1","role":%q}`, code, role)
+		return e.do(http.MethodPost, PathGrantStaffRole, uid, body)
+	}
+	absent := grant(uidMember, "cccccc", "host")
+	require.Equal(t, http.StatusNotFound, absent.Code)
+	checkHidden := func(uid string) {
+		t.Helper()
+		answer := grant(uid, code, "host")
+		require.Equal(t, absent.Code, answer.Code)
+		require.Equal(t, absent.Body.String(), answer.Body.String())
+		require.Equal(t, absent.Header().Get("Cache-Control"), answer.Header().Get("Cache-Control"))
+	}
+	checkHidden(uidViewerA)
+	checkHidden(uidMember)
+	for _, uid := range []string{uidOwner, uidAdmin} {
+		answer := grant(uid, code, "host")
+		require.Equal(t, http.StatusConflict, answer.Code)
+		require.Contains(t, answer.Body.String(), `"no_calendar_entry"`)
+	}
+	port.stateErr = errors.New("calendar offline")
+	checkHidden(uidMember)
+	require.Equal(t, http.StatusServiceUnavailable, grant(uidOwner, code, "host").Code)
+	port.stateErr = nil
+	planners := o.SpaceRoles
+	o.SpaceRoles = failedPlanGrantRoles{}
+	mount()
+	checkHidden(uidOwner)
+	require.Empty(t, port.actor)
+	o.SpaceRoles = planners
+	mount()
+	e.must(http.MethodPost, PathSetShowDate, uidOwner, dateBody(id, friSlot))
+	// The owning Calendar authority still decides who may grant each role.
+	checkHidden(uidViewerA)
+	checkHidden(uidMember)
+	port.err = f.ErrForbidden
+	require.Equal(t, http.StatusServiceUnavailable, grant(uidOwner, code, "host").Code)
+	port.err = nil
+	require.Equal(t, http.StatusOK, grant(uidAdmin, code, "host").Code)
+	require.Equal(t, uidAdmin, port.actor)
+	require.Equal(t, http.StatusOK, grant(uidHost, code, "moderator").Code)
+	require.Equal(t, uidHost, port.actor)
 }

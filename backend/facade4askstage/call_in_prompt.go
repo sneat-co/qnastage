@@ -70,6 +70,9 @@ func promptMatches(p *dbo4askstage.PersonCallIn, pr *CallInRoomPrompt, uid strin
 	return p != nil && pr != nil && p.State == "prompted" && p.PromptID == pr.PromptID && p.QuestionID == pr.QuestionID && pr.UserID == uid && p.ExpiresAt.Equal(pr.ExpiresAt)
 }
 func (f *Facade) promptSafe(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, q *dbo4askstage.QuestionDbo, p *dbo4askstage.PersonDbo, id string) error {
+	if p.FollowUpRoomID != "" {
+		return ErrForbidden
+	}
 	if callInStatus(id, q, p) == nil || q.CallIn.Outcome != nil || !callInID.MatchString(q.Author.UserID) {
 		return ErrInvalidState
 	}

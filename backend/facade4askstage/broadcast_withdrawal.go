@@ -75,7 +75,8 @@ type BroadcastWithdrawalWrite struct {
 }
 
 // BroadcastConsentWithdrawal owns consent reads/preparation through the supplied
-// transaction. Apply is write-only and cannot be moved to a different tx.
+// transaction. Withdrawal preserves absence: Saved.Present is true only for
+// the caller's own existing consent. Apply is write-only and transaction-bound.
 type BroadcastConsentWithdrawal interface {
 	PrepareSelfWithdrawal(context.Context, dal.ReadwriteTransaction, dal4askstage.ShowRef, string) (BroadcastWithdrawalWrite, error)
 	ReadOwnConsent(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (BroadcastConsentSnapshot, error)
@@ -110,16 +111,28 @@ func (f *Facade) WithdrawBroadcastConsentByCode(ctx context.Context, caller Call
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		show, saved = dal4askstage.ShowRef{}, BroadcastConsentSnapshot{}
 		var err error
-		show, err = resolveBroadcastShow(ctx, tx, code)
+		s := new(dbo4askstage.ShowDbo)
+		show, err = resolveBroadcastShow(ctx, tx, code, s)
 		if err != nil {
 			return err
 		}
 		plan, err := f.broadcastWithdrawal.PrepareSelfWithdrawal(ctx, tx, show, caller.UserID)
+		if err == nil && (!plan.Saved.valid() || (plan.Saved.Present && plan.Saved.Answer != "withdrawn") || plan.Apply == nil) {
+			err = ErrInvalidState
+		}
 		if err != nil {
+			if s.State == dbo4askstage.ShowStatePlanning {
+				// A failed preparation cannot attest that the caller has consent.
+				// Only expose its diagnostic if a separate owning read proves it.
+				own, readErr := f.broadcastWithdrawal.ReadOwnConsent(ctx, tx, show, caller.UserID)
+				if readErr != nil || !own.valid() || !own.Present {
+					return staffGrantRefusal{ErrShowNotFound}
+				}
+			}
 			return broadcastWithdrawalUnavailable{err}
 		}
-		if !plan.Saved.valid() || (plan.Saved.Present && plan.Saved.Answer != "withdrawn") || plan.Apply == nil {
-			return broadcastWithdrawalUnavailable{ErrInvalidState}
+		if s.State == dbo4askstage.ShowStatePlanning && !plan.Saved.Present {
+			return staffGrantRefusal{ErrShowNotFound}
 		}
 		if err = plan.Apply(ctx); err != nil {
 			return broadcastWithdrawalUnavailable{err}
@@ -264,29 +277,39 @@ func (f *Facade) cleanupWithdrawnTurn(ctx context.Context, show dal4askstage.Sho
 	return state
 }
 
-func resolveBroadcastShow(ctx context.Context, tx dal.ReadSession, code string) (dal4askstage.ShowRef, error) {
-	info, err := slugs.Resolve(ctx, staffSlugGetter{tx}, showSlugNamespace(), code)
-	if slugs.IsSlugNotFound(err) {
-		return dal4askstage.ShowRef{}, staffGrantRefusal{ErrShowNotFound}
+func resolveBroadcastShow(ctx context.Context, tx dal.ReadSession, code string, s *dbo4askstage.ShowDbo) (dal4askstage.ShowRef, error) {
+	show, err := resolvePrivateShow(ctx, tx, code, s)
+	if err == ErrShowNotFound {
+		return show, staffGrantRefusal{err}
 	}
 	if err != nil {
-		return dal4askstage.ShowRef{}, broadcastWithdrawalUnavailable{err}
+		return show, broadcastWithdrawalUnavailable{err}
+	}
+	return show, nil
+}
+
+func resolvePrivateShow(ctx context.Context, tx dal.ReadSession, code string, s *dbo4askstage.ShowDbo) (dal4askstage.ShowRef, error) {
+	info, err := slugs.Resolve(ctx, staffSlugGetter{tx}, showSlugNamespace(), code)
+	if slugs.IsSlugNotFound(err) {
+		return dal4askstage.ShowRef{}, ErrShowNotFound
+	}
+	if err != nil {
+		return dal4askstage.ShowRef{}, err
 	}
 	if info.Tombstoned {
-		return dal4askstage.ShowRef{}, staffGrantRefusal{ErrShowNotFound}
+		return dal4askstage.ShowRef{}, ErrShowNotFound
 	}
 	space, id, ok := cutTarget(info.TargetID)
 	if !ok || info.TargetKind != const4askstage.ShowSlugKind {
-		return dal4askstage.ShowRef{}, broadcastWithdrawalUnavailable{errMalformedTarget}
+		return dal4askstage.ShowRef{}, errMalformedTarget
 	}
 	show := dal4askstage.ShowRef{SpaceID: space, ShowID: id}
-	s := new(dbo4askstage.ShowDbo)
 	rec := record.NewRecordWithData(dal4askstage.NewShowKey(show), s)
 	if err = tx.GetMulti(ctx, []record.Record{rec}); err != nil {
-		return dal4askstage.ShowRef{}, broadcastWithdrawalUnavailable{err}
+		return dal4askstage.ShowRef{}, err
 	}
 	if !rec.Exists() || s.Code != code {
-		return dal4askstage.ShowRef{}, staffGrantRefusal{ErrShowNotFound}
+		return dal4askstage.ShowRef{}, ErrShowNotFound
 	}
 	return show, nil
 }
@@ -310,11 +333,15 @@ func (f *Facade) MyBroadcastConsentByCode(ctx context.Context, caller Caller, co
 	var answer *MyBroadcastConsentAnswer
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		answer = nil
-		show, err := resolveBroadcastShow(ctx, tx, code)
+		s := new(dbo4askstage.ShowDbo)
+		show, err := resolveBroadcastShow(ctx, tx, code, s)
 		if err != nil {
 			return err
 		}
 		v, err := f.broadcastWithdrawal.ReadOwnConsent(ctx, tx, show, caller.UserID)
+		if s.State == dbo4askstage.ShowStatePlanning && (err != nil || !v.valid() || !v.Present) {
+			return staffGrantRefusal{ErrShowNotFound}
+		}
 		if err != nil {
 			return broadcastWithdrawalUnavailable{err}
 		}
