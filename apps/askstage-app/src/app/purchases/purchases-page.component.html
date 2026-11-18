@@ -140,6 +140,10 @@
                     : 'Stop renewal'
                 }}
               </button>
+            } @else if (
+              row.renewalDecision && row.renewalDecision !== 'stopped'
+            ) {
+              <p>This paid period ended.</p>
             } @else {
               <p>Renewal stopped</p>
             }

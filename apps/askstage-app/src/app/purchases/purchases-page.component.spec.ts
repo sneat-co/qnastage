@@ -515,6 +515,37 @@ describe('organizer purchase management', () => {
     expect(h.routeNativeElement?.textContent).toContain('still unconfirmed');
     expect(button(h, 'Review next renewal')).toBeUndefined();
   });
+  it('distinguishes an expired unanswered offer from a positively stopped plan', async () => {
+    api.subscriptions.mockResolvedValue({
+      subscriptions: [
+        {
+          ...record,
+          purchaseID: 'expired',
+          renewing: false,
+          renewalDecision: 'awaiting_acceptance',
+        },
+        {
+          ...record,
+          purchaseID: 'stopped',
+          renewing: false,
+          renewalDecision: 'stopped',
+        },
+      ],
+    });
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=formerly&billing=1',
+    );
+    await settle(h);
+    expect(
+      h.routeNativeElement?.querySelector('#plan-expired')?.textContent,
+    ).toContain('This paid period ended.');
+    expect(
+      h.routeNativeElement?.querySelector('#plan-expired')?.textContent,
+    ).not.toContain('Renewal stopped');
+    expect(
+      h.routeNativeElement?.querySelector('#plan-stopped')?.textContent,
+    ).toContain('Renewal stopped');
+  });
   it('lets the original payer manage billing for a former team without requesting team usage', async () => {
     const h = await RouterTestingHarness.create(
       '/purchases?space=former&billing=1',
