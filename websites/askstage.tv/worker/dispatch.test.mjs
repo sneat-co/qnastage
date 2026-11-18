@@ -301,3 +301,20 @@ test('keeps upstream misses, revalidation and errors terminal', async () => {
     assert.equal(response.status, status);
   }
 });
+
+test('revalidating an app document preserves the cached media policy', async () => {
+  const url = origin + '/host';
+  const cached = await dispatcher.fetch(new Request(url), bindings(() => new Response(html, {
+    headers: { 'Content-Type': 'text/html', ETag: '"shell"' },
+  })));
+  assert.equal(cached.headers.get('Permissions-Policy'), mediaPolicy);
+  const validated = await dispatcher.fetch(new Request(url, {
+    headers: { 'If-None-Match': '"shell"' },
+  }), bindings((upstream) => {
+    assert.equal(upstream.headers.get('If-None-Match'), '"shell"');
+    return new Response(null, { status: 304, headers: { ETag: '"shell"' } });
+  }));
+  assert.equal(validated.status, 304);
+  assert.equal(validated.headers.get('ETag'), cached.headers.get('ETag'));
+  assert.equal(validated.headers.has('Permissions-Policy'), false);
+});

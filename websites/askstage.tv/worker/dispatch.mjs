@@ -88,7 +88,11 @@ export default {
       headers.set(name, value);
     }
     const contentType = headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
-    if (route.document && response.status === 200 && contentType === 'text/html') {
+    if (route.document && response.status === 304) {
+      // A revalidation response updates the cached document's headers. Keep
+      // the policy selected for its original representation.
+      headers.delete('Permissions-Policy');
+    } else if (route.document && response.status === 200 && contentType === 'text/html') {
       headers.set('Permissions-Policy', appMediaPolicy);
     }
     if (url.hostname.endsWith('.workers.dev')) {
