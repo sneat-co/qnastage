@@ -297,6 +297,36 @@ describe('follow-up permissions, retries and private media', () => {
     expect(api.leave).not.toHaveBeenCalled();
     await expect(room.enter(new AbortController().signal)).rejects.toThrow();
   });
+  it('releases the committed staff visit on navigation even when admission never answers', async () => {
+    const { ui, api, fixture } = await setup({ ...board, canFollowUp: true });
+    api.enter.mockImplementationOnce((_code, id, deviceID) => {
+      api.status.mockResolvedValue({
+        ...board,
+        canFollowUp: true,
+        placementVersion: 1,
+        invitation: { roomID: id, name: 'Sponsors', entryRequestID: deviceID },
+      });
+      return new Promise(() => {});
+    });
+    ui.open('one', 'Sponsors');
+    const room = ui['session']();
+    if (!room) throw Error('no staff room');
+    const result = room
+      .enter(new AbortController().signal)
+      .catch(() => undefined);
+    await vi.waitFor(() => expect(api.enter).toHaveBeenCalledOnce());
+    fixture.destroy();
+    await vi.waitFor(() =>
+      expect(api.leave).toHaveBeenCalledWith(
+        code,
+        'one',
+        1,
+        expect.any(AbortSignal),
+      ),
+    );
+    await result;
+    expect(api.leave).toHaveBeenCalledTimes(1);
+  });
   it.each(['pending', 'error', 'in-flight'] as const)(
     'releases exactly its first staff claim when closing on %s',
     async (mode) => {
@@ -588,14 +618,15 @@ describe('follow-up page visibility', () => {
   it('cancels private admission at its deadline or on teardown and clears finished timers', async () => {
     vi.useFakeTimers();
     const parent = new AbortController();
-    const waiting = (s: AbortSignal) =>
-      new Promise<void>((resolve) =>
-        s.addEventListener('abort', () => resolve(), { once: true }),
-      );
-    const timed = withFollowUpDeadline(100, parent.signal, waiting);
+    const ignoresAbort = vi.fn(() => new Promise<void>(() => {}));
+    const timed = expect(
+      withFollowUpDeadline(100, parent.signal, ignoresAbort),
+    ).rejects.toMatchObject({ name: 'AbortError' });
     await vi.advanceTimersByTimeAsync(100);
     await timed;
-    const onTeardown = withFollowUpDeadline(65000, parent.signal, waiting);
+    const onTeardown = expect(
+      withFollowUpDeadline(65000, parent.signal, ignoresAbort),
+    ).rejects.toMatchObject({ name: 'AbortError' });
     parent.abort();
     await onTeardown;
     const never = vi.fn();

@@ -21,16 +21,24 @@ export async function withFollowUpDeadline<T>(
   request: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
   const controller = new AbortController();
-  const abort = () => controller.abort();
-  if (parent?.aborted) abort();
-  else parent?.addEventListener('abort', abort, { once: true });
-  const timer = setTimeout(abort, timeoutMs);
+  if (parent?.aborted) throw new DOMException('Request aborted', 'AbortError');
+  let abort: () => void;
+  const interrupted = new Promise<never>((_, reject) => {
+    abort = () => {
+      reject(new DOMException('Request aborted', 'AbortError'));
+      controller.abort();
+    };
+  });
+  const cancel = () => abort();
+  parent?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, timeoutMs);
   try {
-    controller.signal.throwIfAborted();
-    return await request(controller.signal);
+    // Keep navigation cleanup bounded even when a transport ignores cancellation.
+    const attempt = async () => request(controller.signal);
+    return await Promise.race([interrupted, attempt()]);
   } finally {
     clearTimeout(timer);
-    parent?.removeEventListener('abort', abort);
+    parent?.removeEventListener('abort', cancel);
   }
 }
 
