@@ -433,8 +433,8 @@ describe('follow-up page visibility', () => {
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(8000);
     expect(status).toHaveBeenCalledTimes(2);
+    fixture.changeDetectorRef.detach();
     fixture.componentInstance.ionViewWillLeave();
-    fixture.detectChanges();
     expect(status.mock.calls[1][1].aborted).toBe(true);
     expect(
       fixture.debugElement.query(By.directive(FollowUpBoardComponent)),
@@ -442,6 +442,7 @@ describe('follow-up page visibility', () => {
     await vi.advanceTimersByTimeAsync(120000);
     expect(status).toHaveBeenCalledTimes(2);
     uid.next(undefined);
+    fixture.changeDetectorRef.reattach();
     fixture.componentInstance.ionViewWillEnter();
     fixture.detectChanges();
     expect(status).toHaveBeenCalledTimes(2);
