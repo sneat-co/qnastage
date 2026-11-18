@@ -77,7 +77,7 @@ describe('explicit video Start UI', () => {
     await h.prepare();
     h.panel.$second.set(true);
     h.fixture.detectChanges();
-    h.input('second-stream-url', 'rtmps://example.test/live/');
+    h.input('second-stream-url', 'RTMPS://EXAMPLE.TEST/live/');
     h.input('second-stream-key', 'secret-key');
     await h.panel.start();
     expect(h.source.start).not.toHaveBeenCalled();
@@ -85,7 +85,7 @@ describe('explicit video Start UI', () => {
     h.source.start.mockRejectedValueOnce(new Error('other-secret'));
     await h.panel.start();
     expect(h.source.start.mock.calls[0][3]).toEqual({
-      url: 'rtmps://example.test/live/',
+      url: 'RTMPS://EXAMPLE.TEST/live/',
       key: 'other-secret',
     });
     expect(h.panel.$secondURL()).toBe('');

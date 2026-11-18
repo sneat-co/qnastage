@@ -347,6 +347,11 @@ func TestStreamCoordinatorSimulcastCapability(t *testing.T) {
 		t.Fatal(err)
 	}
 	x.driver = simulcastTestDriver{d}
+	for _, distinct := range []StreamTarget{{URL: "RTMPS://FIRST.EXAMPLE.TEST/LIVE", Key: first.Key}, {URL: "RTMPS://FIRST.EXAMPLE.TEST/live", Key: "Synthetic-one"}} {
+		if err := validateVideoTargets(first, &distinct, x); err != nil {
+			t.Fatal("case-sensitive path or key was conflated", err)
+		}
+	}
 	if err := validateVideoTargets(first, &second, x); err != nil {
 		t.Fatal(err)
 	}

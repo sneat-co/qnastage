@@ -36,6 +36,13 @@ export function validVideoTarget(url: string, key: string): boolean {
   }
 }
 
+// Invoked only for valid URLs. RTMP path and stream key retain case.
+function endpointIdentity(url: string, key: string): string {
+  const parsed = new URL(url);
+  parsed.hostname = parsed.hostname.toLowerCase();
+  return parsed.href.replace(/\/+$/, '') + '/' + key;
+}
+
 /** Parent remounts this volatile form on show, identity or access-generation changes. */
 @Component({
   selector: 'askstage-video-start-panel',
@@ -209,8 +216,8 @@ export class VideoStartPanelComponent implements OnDestroy {
       validVideoTarget(this.$url(), this.$key()) &&
       (!this.$second() ||
         (validVideoTarget(this.$secondURL(), this.$secondKey()) &&
-          this.$url().replace(/\/+$/, '') + '/' + this.$key() !==
-            this.$secondURL().replace(/\/+$/, '') + '/' + this.$secondKey())),
+          endpointIdentity(this.$url(), this.$key()) !==
+            endpointIdentity(this.$secondURL(), this.$secondKey()))),
   );
   readonly $message = signal('');
   private controller?: AbortController;

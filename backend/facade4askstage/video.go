@@ -83,7 +83,7 @@ func validateVideoTargets(first StreamTarget, second *StreamTarget, streamer Sho
 	if err := second.Validate(); err != nil {
 		return err
 	}
-	if strings.TrimRight(first.URL, "/")+"/"+first.Key == strings.TrimRight(second.URL, "/")+"/"+second.Key {
+	if first.endpointIdentity() == second.endpointIdentity() {
 		return fmt.Errorf("%w: %w", ErrBadRequest, errStreamTarget)
 	}
 	supported, ok := streamer.(simulcastCapability)
@@ -91,6 +91,14 @@ func validateVideoTargets(first StreamTarget, second *StreamTarget, streamer Sho
 		return ErrRoomUnavailable
 	}
 	return supported.ValidateSimulcast(first, *second)
+}
+
+// endpointIdentity is called only after Validate. Scheme and hostname are
+// case-insensitive, while the ingest path and stream key must retain case.
+func (t StreamTarget) endpointIdentity() string {
+	u, _ := url.Parse(t.URL)
+	u.Host = strings.ToLower(u.Host)
+	return strings.TrimRight(u.String(), "/") + "/" + t.Key
 }
 
 // VideoStream is one stream start: where, for how long at most (the granted

@@ -215,6 +215,7 @@ func TestVideoStartWithSecondTarget(t *testing.T) {
 		{"two destinations", `{"url":"rtmps://second.example.test/live","key":"second-secret"}`, 200, false},
 		{"older host", `{"url":"rtmps://second.example.test/live","key":"second-secret"}`, 503, true},
 		{"duplicate destination", `{"url":"rtmps://synthetic-secret.invalid/live/","key":"synthetic-secret-key"}`, 400, false},
+		{"case-equivalent endpoint", `{"url":"RTMPS://SYNTHETIC-SECRET.INVALID/live","key":"synthetic-secret-key"}`, 400, false},
 		{"incomplete destination", `{"url":"rtmps://second.example.test/live"}`, 400, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
