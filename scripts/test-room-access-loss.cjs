@@ -280,6 +280,7 @@ async function run() {
       thankYouMessage: 'Thank you for joining the show!',
     };
     const privateEntries = [];
+    let pendingPrivateMedia = false;
     const entries = [];
     const blocked = new Set();
     await context.route('**/*', async (route) => {
@@ -340,13 +341,16 @@ async function run() {
           if (url.pathname.endsWith('/follow_up_enter')) {
             assert.equal(body.roomID, 'private-group');
             assert.ok(body.deviceID);
-            assert.equal(body.placementVersion, 0);
-            followUp.placementVersion = 1;
+            assert.equal(body.placementVersion, followUp.placementVersion);
+            followUp.placementVersion++;
             followUp.invitation = {
               roomID: 'private-group',
               name: 'Green room',
+              entryRequestID: body.deviceID,
             };
             privateEntries.push('enter');
+            if (pendingPrivateMedia)
+              return reply(200, { outcome: 'pending', retryAfter: 1 });
             return reply(200, {
               outcome: 'admitted',
               roomURL,
@@ -356,8 +360,8 @@ async function run() {
           }
           if (url.pathname.endsWith('/follow_up_leave')) {
             assert.equal(body.roomID, 'private-group');
-            assert.equal(body.placementVersion, 1);
-            followUp.placementVersion = 2;
+            assert.equal(body.placementVersion, followUp.placementVersion);
+            followUp.placementVersion++;
             delete followUp.invitation;
             privateEntries.push('leave');
             return reply(200, { ok: true });
@@ -529,6 +533,19 @@ async function run() {
     ).toBeVisible();
     assert.deepEqual(privateEntries, ['enter', 'leave']);
     await expect.poll(callState).toEqual([closed]);
+    pendingPrivateMedia = true;
+    await page.getByText('Open room', { exact: true }).click();
+    await join.click();
+    await expect.poll(() => privateEntries.length).toBe(3);
+    await page.getByText('Leave private follow-up', { exact: true }).click();
+    await expect
+      .poll(() => privateEntries)
+      .toEqual(['enter', 'leave', 'enter', 'leave']);
+    await expect(
+      page.getByText('You left private follow-up.', { exact: true }),
+    ).toBeVisible();
+    assert.equal(followUp.placementVersion, 4);
+    assert.deepEqual(await callState(), [closed]);
     assert.deepEqual(pageErrors, []);
     const sha256 = (content) =>
       createHash('sha256').update(content).digest('hex');
@@ -552,6 +569,7 @@ async function run() {
             'explicit reopen and join readmitted',
             'private deep link, two callers transferred, queue and thank-you saved',
             'private room uses a distinct explicit admission and destroys media on leave',
+            'staff leaving a provider-pending room releases the exact committed claim',
           ],
         },
         null,

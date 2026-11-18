@@ -21,6 +21,7 @@ export interface FollowUpStatus {
   readonly rooms: readonly (RoomRef & { readonly invitedCount: number })[];
   readonly invitation?: {
     readonly roomID: string;
+    readonly entryRequestID?: string;
     readonly name: string;
   } | null;
   readonly thankYouMessage: string;
@@ -77,7 +78,9 @@ export class FollowUpSource {
       (v.invitation &&
         (typeof v.invitation.roomID !== 'string' ||
           !v.invitation.roomID ||
-          typeof v.invitation.name !== 'string'))
+          typeof v.invitation.name !== 'string' ||
+          (v.invitation.entryRequestID !== undefined &&
+            typeof v.invitation.entryRequestID !== 'string')))
     )
       throw Error('Invalid follow-up status');
     return v;

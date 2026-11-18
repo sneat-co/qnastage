@@ -10,6 +10,12 @@
   <ion-button [disabled]="busy()" (click)="leave(visit.id, visit.version)"
     >Retry leaving</ion-button
   >
+} @else if (closingClaim()) {
+  <h2>Checking your private room departure</h2>
+  <p>Waiting for confirmation of the room you requested.</p>
+  <ion-button [disabled]="busy()" (click)="refresh()"
+    >Check departure</ion-button
+  >
 } @else if (session(); as room) {
   <section>
     <h1>{{ room.name }}</h1>

@@ -113,7 +113,7 @@ async function setup(data = board) {
   const api = {
     status: vi.fn(async () => data),
     transfer: vi.fn(async () => ({ roomID: 'one' })),
-    enter: vi.fn(async () => ({
+    enter: vi.fn<FollowUpSource['enter']>(async () => ({
       outcome: 'admitted',
       token: 'private-pass',
       roomURL: 'https://example.invalid/room',
@@ -237,6 +237,75 @@ describe('follow-up permissions, retries and private media', () => {
     await ui.leave('one', 1);
     expect(api.leave).not.toHaveBeenCalled();
     await expect(room.enter(new AbortController().signal)).rejects.toThrow();
+  });
+  it.each(['pending', 'error', 'in-flight'] as const)(
+    'releases exactly its first staff claim when closing on %s',
+    async (mode) => {
+      const { ui, api } = await setup({ ...board, canFollowUp: true });
+      let finish = () => Promise.resolve();
+      api.enter.mockImplementationOnce(async (_code, id, deviceID) => {
+        api.status.mockResolvedValue({
+          ...board,
+          canFollowUp: true,
+          placementVersion: 1,
+          invitation: {
+            roomID: id,
+            name: 'Sponsors',
+            entryRequestID: deviceID,
+          },
+        });
+        if (mode === 'in-flight')
+          await new Promise<void>((resolve) => {
+            finish = async () => {
+              resolve();
+            };
+          });
+        if (mode === 'error') throw Error('reply lost');
+        return { outcome: 'pending', retryAfter: 1 };
+      });
+      ui.open('one', 'Sponsors');
+      const room = ui['session']();
+      if (!room) throw Error('no staff room');
+      const request = room
+        .enter(new AbortController().signal)
+        .catch(() => undefined);
+      if (mode !== 'in-flight') await request;
+      const closed = ui.closeRoom(room);
+      if (mode === 'in-flight') {
+        expect(ui['session']()).toBeUndefined();
+        await finish();
+      }
+      await closed;
+      await request;
+      await vi.waitFor(() => expect(api.leave).toHaveBeenCalledTimes(1));
+      expect(api.leave).toHaveBeenCalledWith(
+        code,
+        'one',
+        1,
+        expect.any(AbortSignal),
+      );
+    },
+  );
+  it('keeps a contemporaneous claim by another device untouched on an unknown staff reply', async () => {
+    const { ui, api } = await setup({ ...board, canFollowUp: true });
+    ui.open('one', 'Sponsors');
+    const room = ui['session']();
+    if (!room) throw Error('no staff room');
+    api.enter.mockRejectedValueOnce(Error('lost'));
+    await expect(room.enter(new AbortController().signal)).rejects.toThrow();
+    api.status.mockResolvedValue({
+      ...board,
+      canFollowUp: true,
+      placementVersion: 1,
+      invitation: {
+        roomID: 'one',
+        name: 'Sponsors',
+        entryRequestID: 'different-device',
+      },
+    });
+    await ui.closeRoom(room);
+    expect(api.leave).not.toHaveBeenCalled();
+    expect(ui['closingClaim']()).toBeUndefined();
   });
   it('recovers an unfinished departure after refresh even after a role or invitation is gone', async () => {
     const { ui, api, fixture } = await setup({
