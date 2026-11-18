@@ -35,6 +35,10 @@
   gap: 8px;
   padding: 8px 16px 16px;
 }
+[data-test='single-show-handoff'] {
+  width: 100%;
+  min-width: 0;
+}
 .problem {
   color: var(--ion-color-danger, #c5000f);
 }
