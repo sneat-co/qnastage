@@ -174,8 +174,11 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 			updates = append(updates, set(s.Description, dbo4askstage.FieldDescription))
 		}
 		if req.Level != nil && *req.Level != s.LevelKind() {
+			if s.PurchaseID != "" || s.Charge != nil {
+				return ErrInvalidState
+			}
 			s.Level = &dbo4askstage.ShowLevel{Kind: *req.Level}
-			updates = append(updates, set(s.Level.Kind, dbo4askstage.FieldLevel, dbo4askstage.FieldKind))
+			updates = append(updates, set(s.Level, dbo4askstage.FieldLevel))
 		}
 		if len(updates) == 0 {
 			return nil

@@ -7,6 +7,7 @@ import (
 	"github.com/dal-go/record"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	f "github.com/sneat-co/askstage/backend/facade4askstage"
 	a "github.com/sneat-co/askstage/backend/purchase4askstage"
 	s "github.com/sneat-co/askstage/backend/showpurchase"
 	rail "github.com/sneat-co/paymentus/backend/contract4paymentus"
@@ -23,8 +24,8 @@ import (
 	"time"
 )
 
-func (h *syntheticHost) AudienceTier(context.Context, dal.ReadTransaction, dal4askstage.ShowRef, *dbo4askstage.ShowDbo) (string, error) {
-	return "0", nil
+func (h *syntheticHost) AudienceTier(ctx context.Context, tx dal.ReadTransaction, ref dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) (string, error) {
+	return (a.RecordedShowEvidence{Now: h.now}).AudienceTier(ctx, tx, ref, s)
 }
 func (h *syntheticHost) CheckFunding(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, orderID, invoiceID, paymentID string) error {
 	r, err := readRail(ctx, tx)
@@ -102,6 +103,12 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			opts.ShowRoom, opts.Streamer, opts.TerminalRoom = ports, ports, ports
 			opts.RoomMemberAccess = hostHTTPAuthority{}
 			opts.PurchasedShows, opts.ShowPurchases = services.Bookings, services.Commerce
+			opts.RequireAudienceOperator = func(_ context.Context, _ dal.ReadTransaction, uid string, _ dal4askstage.ShowRef) error {
+				if uid != "pilot-operator" {
+					return f.ErrForbidden
+				}
+				return nil
+			}
 			e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 			post := func(path, body string) string { return e.must(http.MethodPost, path, uidOwner, body).Body.String() }
 			e.clock.t = at
@@ -138,6 +145,15 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			post(PathEditShow, levelBody(id, "video"))
 			slot := fmt.Sprintf(`"date":%q,"time":"18:00","timeZone":"UTC","utcOffset":"+00:00","durationMinutes":60`, day.Format("2006-01-02"))
 			post(PathSetShowDate, dateBody(id, slot))
+			confirmBody := fmt.Sprintf(`{"spaceID":%q,"showID":%q,"channel":{"platform":"youtube","handle":"@example-channel"},"subscribers":999}`, spaceID, id)
+			require.Equal(t, http.StatusForbidden, e.do(http.MethodPost, PathConfirmShowAudience, uidOwner, confirmBody).Code)
+			require.Empty(t, e.storedShow(id).Level.Source)
+			e.must(http.MethodPost, PathConfirmShowAudience, "pilot-operator", confirmBody)
+			snapshot := e.storedShow(id).Level
+			require.Equal(t, "up to 999", snapshot.Band)
+			require.Equal(t, "pilot-operator", *snapshot.ConfirmedBy)
+			e.must(http.MethodPost, PathConfirmShowAudience, "pilot-operator", confirmBody)
+			require.Equal(t, snapshot, e.storedShow(id).Level)
 			if scenario == "grant-during-fence" {
 				require.True(t, getLot().Restricted)
 				require.Equal(t, 409, e.do(http.MethodPost, PathPublishShow, uidOwner, refBody(id)).Code)
@@ -146,6 +162,8 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			}
 			post(PathPublishShow, refBody(id))
 			require.Equal(t, "in_one", e.storedShow(id).PurchaseID)
+			require.Equal(t, http.StatusConflict, e.do(http.MethodPost, PathConfirmShowAudience, "pilot-operator", confirmBody).Code)
+			require.Equal(t, snapshot, e.storedShow(id).Level)
 			require.Equal(t, 1, getLot().Reserved)
 			list := func() string {
 				return e.must(http.MethodGet, PathShowPurchases+"?spaceID="+string(spaceID), uidOwner, "").Body.String()

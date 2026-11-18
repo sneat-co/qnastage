@@ -21,6 +21,19 @@ func TestRecordedAudienceBandsAndSources(t *testing.T) {
 	read := func() (string, error) {
 		return (RecordedShowEvidence{}).AudienceTier(t.Context(), nil, dal4askstage.ShowRef{}, show)
 	}
+	audienceBands := [...]struct {
+		minimum int64
+		label   string
+		tier    string
+	}{
+		{0, "up to 999", "0"},
+		{1_000, "1,000–9,999", "1"},
+		{10_000, "10,000–99,999", "2"},
+		{100_000, "100,000–999,999", "3"},
+		{1_000_000, "1,000,000–9,999,999", "4"},
+		{10_000_000, "10,000,000+", "5"},
+	}
+
 	for i, band := range audienceBands {
 		counts := []int64{band.minimum}
 		if i+1 < len(audienceBands) {
