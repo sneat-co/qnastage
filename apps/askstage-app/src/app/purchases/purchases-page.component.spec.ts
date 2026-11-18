@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { SneatApiService } from '@sneat/api';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
@@ -58,6 +59,18 @@ describe('organizer purchase management', () => {
         record = { ...record, renewing: false };
         return { renewing: false };
       }),
+      quoteCheckout: vi.fn<PurchaseApi['quoteCheckout']>(
+        async (_space, channel, plan) => ({
+          ...channel,
+          handle: '@verified-channel',
+          subscribers: 1010,
+          tier: '1',
+          amountMinor: 12500,
+          currency: 'EUR',
+          plan,
+          revision: 'receipt-1',
+        }),
+      ),
       checkout: vi.fn<PurchaseApi['checkout']>(async () => ({
         checkoutURL: 'https://example.test/fake',
       })),
@@ -343,13 +356,114 @@ describe('organizer purchase management', () => {
     expect(button(h, 'Confirm return')).toBeUndefined();
     expect(api.confirm).not.toHaveBeenCalled();
   });
-  it('keeps the order on ambiguous failure and starts a fresh one only after verified unpaid expiry', async () => {
+  async function enterChannel(h: RouterTestingHarness, handle = '@creator') {
+    const input = h.routeNativeElement?.querySelector<HTMLInputElement>(
+      'askstage-verified-plan-checkout input',
+    );
+    if (!input) throw Error('Missing channel');
+    input.value = handle;
+    input.dispatchEvent(new Event('input'));
+    await settle(h);
+  }
+  async function reviewPrice(h: RouterTestingHarness) {
+    click(h, 'Verify audience and price');
+    await settle(h);
+  }
+  it('prices the selected channel at purchase for a first-time creator and ignores the public tier', async () => {
+    api.list.mockResolvedValue({ purchases: [] });
     const h = await RouterTestingHarness.create(
       '/purchases?space=a&tier=0&plan=pack5',
     );
     await settle(h);
+    expect(api.quoteCheckout).not.toHaveBeenCalled();
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    await enterChannel(h);
+    await reviewPrice(h);
+    expect(planningShows).not.toHaveBeenCalled();
+    expect(api.quoteCheckout).toHaveBeenCalledWith(
+      'a',
+      { platform: 'youtube', handle: '@creator' },
+      'pack5',
+    );
+    const visible = h.routeNativeElement?.textContent;
+    for (const evidence of [
+      '@verified-channel',
+      '1,010',
+      '1,000–9,999',
+      '€125.00',
+    ])
+      expect(visible).toContain(evidence);
+    expect(visible).not.toContain('€75.00');
+    expect(api.checkout).not.toHaveBeenCalled();
+    expect(
+      h.routeNativeElement?.querySelector(
+        'a[href="/payment-and-refund-policy/"]',
+      ),
+    ).toBeTruthy();
+    click(h, 'Continue to payment');
+    await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(1));
+    await settle(h);
+    expect(api.checkout).toHaveBeenCalledWith(
+      'a',
+      expect.any(String),
+      { platform: 'youtube', handle: '@creator' },
+      'pack5',
+      'receipt-1',
+    );
+    expect(h.routeNativeElement?.querySelector('[role=alert]')).toBeTruthy();
+  });
+  it('uses a selected draft as an editable locator and always gets fresh verification', async () => {
+    planningShows.mockResolvedValue([
+      {
+        ...draft('a', 'current'),
+        channel: { platform: 'twitch', handle: '@original' },
+      },
+      {
+        ...draft('b', 'foreign'),
+        channel: { platform: 'youtube', handle: '@foreign' },
+      },
+      {
+        ...draft('a', 'text'),
+        level: { kind: 'text' },
+        channel: { platform: 'youtube', handle: '@text' },
+      },
+    ]);
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&tier=0&plan=pack10',
+    );
+    await settle(h);
+    click(h, 'Use a channel from a draft');
+    await settle(h);
+    const select = h.routeNativeElement?.querySelector<HTMLSelectElement>(
+      'askstage-verified-plan-checkout select',
+    );
+    if (!select) throw Error('Missing draft selector');
+    expect(Array.from(select.options).map((o) => o.value)).toEqual([
+      '',
+      'current',
+    ]);
+    select.value = 'current';
+    select.dispatchEvent(new Event('change'));
+    await settle(h);
+    expect(api.quoteCheckout).not.toHaveBeenCalled();
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    await reviewPrice(h);
+    expect(api.quoteCheckout).toHaveBeenCalledWith(
+      'a',
+      { platform: 'twitch', handle: '@original' },
+      'pack10',
+    );
+  });
+  it('retains an ambiguous order until a definite expiry; then verifies again', async () => {
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&tier=0&plan=pack5',
+    );
+    await settle(h);
+    await enterChannel(h);
+    await reviewPrice(h);
     api.checkout.mockRejectedValueOnce(new Error('network'));
     click(h, 'Continue to payment');
+    await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(1));
     await settle(h);
     api.checkout.mockRejectedValueOnce(
       new HttpErrorResponse({
@@ -358,38 +472,131 @@ describe('organizer purchase management', () => {
       }),
     );
     click(h, 'Continue to payment');
+    await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(2));
     await settle(h);
-    expect(api.checkout.mock.calls[1][1]).toBe(api.checkout.mock.calls[0][1]);
+    expect(api.checkout.mock.calls[0][1]).toBe(api.checkout.mock.calls[1][1]);
+    expect(button(h, 'Continue to payment')).toBeUndefined();
     expect(h.routeNativeElement?.textContent).toContain(
       'expired without payment',
     );
-    expect(api.checkout).toHaveBeenCalledTimes(2);
+    await reviewPrice(h);
     click(h, 'Continue to payment');
-    await settle(h);
+    await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(3));
     expect(api.checkout.mock.calls[2][1]).not.toBe(
       api.checkout.mock.calls[0][1],
     );
   });
-  it('rejects an unexpected checkout destination and waits for an explicit purchase action', async () => {
+  it('requires a fresh review after a changed revision and clears it after editing the channel', async () => {
     const h = await RouterTestingHarness.create(
-      '/purchases?space=a&tier=0&plan=pack5',
+      '/purchases?space=a&tier=0&plan=weekly',
     );
     await settle(h);
+    await enterChannel(h);
+    await reviewPrice(h);
+    api.checkout.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: { error: { code: 'purchase_quote_changed' } },
+      }),
+    );
+    click(h, 'Continue to payment');
+    await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(1));
+    await settle(h);
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    expect(h.routeNativeElement?.textContent).toContain('price changed');
+    await reviewPrice(h);
+    await enterChannel(h, '@different');
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    expect(h.routeNativeElement?.textContent).not.toContain(
+      '@verified-channel',
+    );
+  });
+  it('offers manual verification for hidden counts, and keeps infrastructure failure retryable', async () => {
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&tier=0&plan=monthly',
+    );
+    await settle(h);
+    await enterChannel(h);
+    api.quoteCheckout.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: { error: { code: 'purchase_audience_unverified' } },
+      }),
+    );
+    await reviewPrice(h);
     expect(
       h.routeNativeElement?.querySelector(
-        'a[href="/payment-and-refund-policy/"]',
+        'a[href^="mailto:support@askstage.tv"]',
       ),
     ).toBeTruthy();
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    api.quoteCheckout.mockRejectedValueOnce(
+      new HttpErrorResponse({ status: 503 }),
+    );
+    await reviewPrice(h);
+    expect(
+      h.routeNativeElement?.querySelector(
+        'a[href^="mailto:support@askstage.tv"]',
+      ),
+    ).toBeNull();
     expect(api.checkout).not.toHaveBeenCalled();
-    click(h, 'Continue to payment');
+    api.quoteCheckout.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 503,
+        error: { error: { code: 'purchase_audience_unavailable' } },
+      }),
+    );
+    await reviewPrice(h);
+    expect(
+      h.routeNativeElement?.querySelector(
+        'a[href^="mailto:support@askstage.tv"]',
+      ),
+    ).toBeTruthy();
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+  });
+  it('accepts a verified zero, rejects an absent count and discards a late cross-account quote', async () => {
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&tier=5&plan=pack5',
+    );
     await settle(h);
-    expect(api.checkout).toHaveBeenCalledWith(
+    await enterChannel(h);
+    const base = await api.quoteCheckout(
       'a',
-      expect.any(String),
-      '0',
+      { platform: 'youtube', handle: '@zero' },
       'pack5',
     );
-    expect(h.routeNativeElement?.querySelector('[role=alert]')).toBeTruthy();
+    api.quoteCheckout.mockResolvedValueOnce({
+      ...base,
+      tier: '0',
+      amountMinor: 7500,
+      subscribers: 0,
+    });
+    await reviewPrice(h);
+    expect(h.routeNativeElement?.textContent).toContain(
+      '0 subscribers or followers',
+    );
+    await enterChannel(h, '@missing');
+    api.quoteCheckout.mockResolvedValueOnce({
+      ...base,
+      subscribers: undefined as unknown as number,
+    });
+    await reviewPrice(h);
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    let finish!: (q: typeof base) => void;
+    api.quoteCheckout.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          finish = r;
+        }),
+    );
+    click(h, 'Verify audience and price');
+    user.next(undefined);
+    finish(base);
+    await settle(h);
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    expect(h.routeNativeElement?.textContent).not.toContain(
+      '@verified-channel',
+    );
   });
 });
 
@@ -405,4 +612,34 @@ describe('hosted checkout destination', () => {
     expect(
       hostedCheckoutURL('https://checkout.stripe.com/c/pay/cs_test_1'),
     ).toBe('https://checkout.stripe.com/c/pay/cs_test_1'));
+});
+
+describe('signed-in purchase quote transport', () => {
+  it('submits only the original locator and reviewed revision through the native API', async () => {
+    const post = vi.fn(() => of({}));
+    TestBed.configureTestingModule({
+      providers: [{ provide: SneatApiService, useValue: { post } }],
+    });
+    const api = TestBed.inject(PurchaseApi);
+    const channel = { platform: 'youtube', handle: '@channel' };
+    await api.quoteCheckout('team', channel, 'weekly');
+    await api.checkout('team', 'request', channel, 'weekly', 'review-id');
+    expect(post.mock.calls).toEqual([
+      [
+        'askstage/quote_purchase_checkout',
+        { spaceID: 'team', channel, plan: 'weekly' },
+      ],
+      [
+        'askstage/purchase_checkout',
+        {
+          spaceID: 'team',
+          channel,
+          plan: 'weekly',
+          revision: 'review-id',
+          requestID: 'request',
+        },
+      ],
+    ]);
+    TestBed.resetTestingModule();
+  });
 });

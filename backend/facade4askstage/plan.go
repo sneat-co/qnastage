@@ -28,12 +28,14 @@ import (
 
 // PlannedShow is a planning show as the staff routes answer it (R5).
 type PlannedShow struct {
-	ID          string            `json:"id"`
-	SpaceID     coretypes.SpaceID `json:"spaceID"`
-	State       string            `json:"state"`
-	Code        string            `json:"code"`
-	Title       string            `json:"title"`
-	Description string            `json:"description"`
+	// Channel is an optional locator for the authorized draft list; never a purchase-time count.
+	Channel     *dbo4askstage.ShowChannel `json:"channel,omitempty"`
+	ID          string                    `json:"id"`
+	SpaceID     coretypes.SpaceID         `json:"spaceID"`
+	State       string                    `json:"state"`
+	Code        string                    `json:"code"`
+	Title       string                    `json:"title"`
+	Description string                    `json:"description"`
 	// Level is the show's level (Sheet 1c, P1).
 	Level     ShowLevel `json:"level"`
 	CreatedBy string    `json:"createdBy"`
@@ -278,7 +280,11 @@ func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coret
 	}
 	shows := make([]*PlannedShow, 0, len(records))
 	for _, rec := range records {
-		p := plannedShow(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: fmt.Sprint(rec.Key().ID)}, rec.Data().(*dbo4askstage.ShowDbo))
+		data := rec.Data().(*dbo4askstage.ShowDbo)
+		p := plannedShow(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: fmt.Sprint(rec.Key().ID)}, data)
+		if p.State == dbo4askstage.ShowStatePlanning && data.LevelKind() == dbo4askstage.LevelVideo {
+			p.Channel = data.Channel
+		}
 		f.withDate(ctx, p)
 		shows = append(shows, p)
 	}

@@ -3,7 +3,7 @@ import type { ParamMap } from '@angular/router';
 const plans = ['single', 'pack5', 'pack10', 'weekly', 'monthly'] as const;
 export type CheckoutPlan = (typeof plans)[number];
 
-const showsPerPlan = {
+export const showsPerPlan = {
   single: 1,
   pack5: 5,
   pack10: 10,

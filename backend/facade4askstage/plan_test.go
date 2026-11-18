@@ -232,6 +232,39 @@ func TestPlanningShows(t *testing.T) {
 	})
 }
 
+func TestPlanningListReturnsOnlyDraftVideoChannelLocators(t *testing.T) {
+	e := planEnv(t)
+	p := e.plan(testRequestID)
+	ref := dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: p.ID}
+	show := readRecord[dbo4askstage.ShowDbo](t, e.db, dal4askstage.NewShowKey(ref))
+	channel := dbo4askstage.ShowChannel{Platform: "youtube", Handle: "@organizer"}
+	show.Channel = &channel
+	for _, tc := range []struct {
+		kind  string
+		state string
+		want  bool
+	}{
+		{dbo4askstage.LevelVideo, dbo4askstage.ShowStatePlanning, true},
+		{dbo4askstage.LevelText, dbo4askstage.ShowStatePlanning, false},
+		{dbo4askstage.LevelVideo, dbo4askstage.ShowStateScheduled, false},
+	} {
+		show.Level = &dbo4askstage.ShowLevel{Kind: tc.kind}
+		show.State = tc.state
+		putShow(t, e.db, ref, show)
+		list, err := e.f.PlanningShows(t.Context(), organiser, ref.SpaceID)
+		if err != nil || len(list) != 1 {
+			t.Fatalf("planning list: %v %v", list, err)
+		}
+		got := list[0].Channel
+		if (got != nil) != tc.want || got != nil && *got != channel {
+			t.Fatalf("%s/%s locator=%v", tc.kind, tc.state, got)
+		}
+	}
+	if _, err := e.f.PlanningShows(t.Context(), planOutside, ref.SpaceID); !errors.Is(err, ErrShowNotFound) {
+		t.Fatalf("unrelated account: %v", err)
+	}
+}
+
 func TestShowByCode(t *testing.T) {
 	ctx := context.Background()
 	e := planEnv(t)

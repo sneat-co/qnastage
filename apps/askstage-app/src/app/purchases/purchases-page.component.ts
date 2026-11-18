@@ -1,5 +1,4 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -17,6 +16,7 @@ import { IonContent } from '@ionic/angular/ion-content';
 import { IonHeader } from '@ionic/angular/ion-header';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import { VerifiedPlanCheckoutComponent } from './verified-plan-checkout.component';
 import { CardWithdrawalComponent } from './card-withdrawal.component';
 import { SingleShowPickerComponent } from './single-show-picker.component';
 import { ASKSTAGE_PLANNER } from '@sneat/extension-askstage';
@@ -25,7 +25,6 @@ import {
   checkoutSelection,
 } from '../checkout/checkout-selection';
 import {
-  hostedCheckoutURL,
   planNames,
   PurchaseApi,
   type ShowPurchase,
@@ -37,6 +36,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     SingleShowPickerComponent,
+    VerifiedPlanCheckoutComponent,
     CardWithdrawalComponent,
     CurrencyPipe,
     DatePipe,
@@ -135,6 +135,19 @@ export class PurchasesPageComponent implements OnDestroy {
       q.getAll('show').length === 1
       ? q.get('show')
       : null;
+  });
+  protected readonly checkouts = computed(() => {
+    const scope = this.scope();
+    const offer = this.offer();
+    if (!scope || scope.billing || !offer || offer.plan === 'single') return [];
+    return [
+      {
+        spaceID: scope.spaceID,
+        userID: scope.userID,
+        plan: offer.plan,
+        current: () => scope === this.scope() && offer === this.offer(),
+      },
+    ];
   });
   protected readonly names = planNames;
   private readonly listing = signal<
@@ -274,37 +287,6 @@ export class PurchasesPageComponent implements OnDestroy {
       sessionStorage.setItem(key, id);
     }
     return { id, done: () => sessionStorage.removeItem(key) };
-  }
-
-  protected buy(): Promise<void> {
-    const offer = this.offer();
-    if (!offer || offer.plan === 'single') return Promise.resolve();
-    const { tier, plan } = offer;
-    return this.run(async (space, current, user) => {
-      const op = this.operation([user, space, 'checkout', tier, plan]);
-      let result: { checkoutURL: string };
-      try {
-        result = await this.api.checkout(space, op.id, tier, plan);
-      } catch (err) {
-        if (
-          err instanceof HttpErrorResponse &&
-          err.status === 409 &&
-          err.error?.error?.code === 'checkout_expired_unpaid'
-        ) {
-          op.done();
-          if (current())
-            this.notice.set(
-              'Your checkout expired without payment. Choose Continue to payment to start a new checkout.',
-            );
-          return;
-        }
-        throw err;
-      }
-      const url = hostedCheckoutURL(result.checkoutURL);
-      if (!current() || this.offer() !== offer) return;
-      window.location.assign(url);
-      op.done();
-    });
   }
 
   protected preview(purchase: ShowPurchase): Promise<void> {

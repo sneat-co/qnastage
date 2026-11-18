@@ -50,6 +50,8 @@ export interface PlannedShow {
   readonly description: string;
   /** Changes freely while planning; fixed at Publish (Sheet 1c, P1). */
   readonly level: { readonly kind: ShowLevelKind };
+  /** Optional locator from the authorized planning list. */
+  readonly channel?: { readonly platform: string; readonly handle: string };
   readonly createdBy: string;
   /** RFC 3339. */
   readonly createdAt: string;
