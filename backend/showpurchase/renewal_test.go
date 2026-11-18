@@ -98,6 +98,9 @@ func TestRenewalConsentFollowsFreshPriceAndOnlyOneDispatch(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 	keys, err := NewQuoteKeys("active", map[string][]byte{"active": make([]byte, 32)})
 	require.NoError(t, err)
+	_, err = service.PrepareSuccessor(ctx, scope, id, new(QuoteKeys), "acct_one")
+	require.ErrorIs(t, err, ErrQuoteKeyUnavailable)
+	require.Equal(t, RenewalAccepted, receipt.paid.NextRenewal.Decision)
 	_, err = service.PrepareSuccessor(ctx, scope, id, keys, "wrong")
 	require.ErrorIs(t, err, ErrInvalid)
 	disabled := *service

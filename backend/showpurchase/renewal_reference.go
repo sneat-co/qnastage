@@ -22,6 +22,9 @@ func providerReferenceBinding(mode, account string, o Order) string {
 	return commitment([]any{"askstage.stripe.renewal.reference.1", mode, account, o})
 }
 func (k *QuoteKeys) SealRenewalReference(mode, account string, o Order, ref ProviderRenewalReference) (string, error) {
+	if k == nil || k.active == "" || len(k.secrets[k.active]) < 32 {
+		return "", ErrQuoteKeyUnavailable
+	}
 	if (mode != "test" && mode != "live") || !strings.HasPrefix(account, "acct_") || len(account) <= 5 || o.ID == "" || o.Scope.PayerUserID == "" || o.Scope.SpaceID == "" || !o.Offer.Recurring() || !ref.Channel.Valid() || (ref.PreviousInvoice != "" && !ValidCheckoutRequestID(ref.PreviousInvoice)) {
 		return "", ErrInvalid
 	}
