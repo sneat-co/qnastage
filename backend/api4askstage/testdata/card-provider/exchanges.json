@@ -92,6 +92,24 @@
     }
   },
   {
+    "Name": "resume_card_withdrawal",
+    "Method": "POST",
+    "Route": "confirm_card_withdrawal",
+    "Request": {
+      "requestID": "request_a",
+      "operationID": "operation_a"
+    },
+    "Status": 200,
+    "CacheControl": "private, no-store",
+    "ContentType": "application/json",
+    "Response": {
+      "createdAt": "2026-11-18T12:00:00Z",
+      "operationID": "operation_a",
+      "amountMinor": 1800,
+      "status": "succeeded"
+    }
+  },
+  {
     "Name": "card_withdrawal_status",
     "Method": "GET",
     "Route": "card_withdrawal_status?requestID=request_a",

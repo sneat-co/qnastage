@@ -32,6 +32,10 @@ function fixtureApi() {
     withdrawals: vi.fn<PurchaseApi['withdrawals']>(async () => wallet()),
     quoteWithdrawal: vi.fn<PurchaseApi['quoteWithdrawal']>(async () => quote),
     confirmWithdrawal: vi.fn<PurchaseApi['confirmWithdrawal']>(async () => op),
+    resumeWithdrawal: vi.fn<PurchaseApi['resumeWithdrawal']>(async () => ({
+      ...op,
+      status: 'succeeded',
+    })),
     withdrawalStatus: vi.fn<PurchaseApi['withdrawalStatus']>(
       async () => cardFixture('card_withdrawal_status').body as CardWithdrawal,
     ),
@@ -334,5 +338,37 @@ describe('signed-in TEST card withdrawal', () => {
     expect(sessionStorage.getItem('askstage:card-withdrawal:other')).toBe(
       'original_other',
     );
+  });
+  it('recovers the original standalone operation and explicitly retries it after reload', async () => {
+    const processing: CardWithdrawal = { ...op, status: 'processing' };
+    const key = 'askstage:card-withdrawal:payer';
+    sessionStorage.setItem(key, 'original_request.confirmed_proof');
+    api.withdrawalStatus.mockResolvedValue(processing);
+    api.withdrawals.mockResolvedValue(wallet([processing], 0));
+    await open();
+    expect(api.withdrawalStatus).toHaveBeenCalledWith({
+      requestID: 'original_request',
+    });
+    expect(api.resumeWithdrawal).not.toHaveBeenCalled();
+    page.destroy();
+    await open();
+    click('Retry original withdrawal');
+    await settle();
+    expect(api.resumeWithdrawal).toHaveBeenCalledWith(
+      'original_request',
+      processing.operationID,
+    );
+    expect(api.confirmWithdrawal).not.toHaveBeenCalled();
+    expect(
+      sessionStorage.getItem(key + '.' + processing.operationID),
+    ).toBeNull();
+  });
+  it('offers only status or cancellation when the browser has no original standalone request', async () => {
+    api.withdrawals.mockResolvedValue(
+      wallet([{ ...op, status: 'processing' }], 0),
+    );
+    await open();
+    expect(dom().textContent).not.toContain('Retry original withdrawal');
+    expect(api.resumeWithdrawal).not.toHaveBeenCalled();
   });
 });

@@ -157,6 +157,15 @@ export class PurchaseApi {
     );
   }
 
+  resumeWithdrawal(requestID: string, operationID: string) {
+    return firstValueFrom(
+      this.api.post<CardWithdrawal>('askstage/confirm_card_withdrawal', {
+        requestID,
+        operationID,
+      }),
+    );
+  }
+
   withdrawalStatus(key: { operationID: string } | { requestID: string }) {
     return firstValueFrom(
       this.api.get<CardWithdrawal>(
