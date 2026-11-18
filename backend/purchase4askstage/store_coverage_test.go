@@ -21,6 +21,7 @@ type storeAuthority struct {
 	original              s.Order
 	key                   string
 	prepareErr, commitErr error
+	stageGrant            func(context.Context, dal.ReadwriteTransaction) error
 	noCommit              bool
 	commits               int
 }
@@ -38,14 +39,20 @@ func (a *storeAuthority) Order(_ context.Context, id string) (s.Order, error) {
 	}
 	return a.original, nil
 }
-func (a *storeAuthority) PrepareGrant(_ context.Context, _ dal.ReadwriteTransaction, o s.Order, i s.Invoice) (func() error, error) {
+func (a *storeAuthority) PrepareGrant(ctx context.Context, tx dal.ReadwriteTransaction, o s.Order, i s.Invoice) (func() error, error) {
 	if a.prepareErr != nil || a.noCommit {
 		return nil, a.prepareErr
 	}
 	if o != a.original || i.OrderID != o.ID {
 		return nil, s.ErrInvalid
 	}
-	return func() error { a.commits++; return a.commitErr }, nil
+	return func() error {
+		a.commits++
+		if a.stageGrant != nil {
+			return a.stageGrant(ctx, tx)
+		}
+		return a.commitErr
+	}, nil
 }
 
 type storeCase struct {
@@ -152,6 +159,39 @@ func TestStoreRejectedOrFailedSettlementLeavesBookUntouched(t *testing.T) {
 			require.True(t, record.IsNotFound(c.db.Get(t.Context(), record.NewRecordWithData(purchaseKey(c.auth.original.Scope.SpaceID, c.paid.ID), &row))))
 		})
 	}
+}
+
+func TestSettlementInsertCollisionRollsBackFunding(t *testing.T) {
+	c := newStoreCase(t)
+	ctx := t.Context()
+	original := c.purchase
+	original.OrderID = "orderOther"
+	original.PaymentID = "pi_other"
+	original.Scope.PayerUserID = "payerOther"
+	require.NoError(t, c.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return writeOne(ctx, tx, original)
+	}))
+
+	fundingKey := record.NewKeyWithID("testFunding", c.paid.PaymentID)
+	c.auth.stageGrant = func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		err := tx.Set(ctx, record.NewRecordWithData(fundingKey, &testFundingState{}))
+		require.NoError(t, err)
+		return err
+	}
+	err := c.ApplyPaid(ctx, c.auth.original, c.paid, func(book *s.Book) error {
+		require.Empty(t, *book)
+		*book = append(*book, c.purchase)
+		return nil
+	})
+	require.Error(t, err)
+	require.Equal(t, 1, c.auth.commits)
+	require.True(t, record.IsNotFound(c.db.Get(ctx, record.NewRecordWithData(fundingKey, &testFundingState{}))))
+	require.NoError(t, c.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		survivor, err := readScoped(ctx, tx, original.Scope, original.ID)
+		require.NoError(t, err)
+		require.Equal(t, original, survivor)
+		return nil
+	}))
 }
 
 type corruptReadTx struct {
