@@ -79,6 +79,10 @@ describe('signed-in TEST card withdrawal', () => {
     amount('18.00');
     click('Review withdrawal');
     await settle();
+    await vi.waitFor(() => {
+      page.detectChanges();
+      expect(dom().textContent).not.toContain('Checking withdrawal…');
+    });
   }
 
   beforeEach(() => {
