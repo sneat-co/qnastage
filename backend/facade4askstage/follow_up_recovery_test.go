@@ -41,7 +41,10 @@ func TestCronResumesOriginalPrivateDepartureAfterOutageAndRestart(t *testing.T) 
 	}}
 	// A fresh facade, configured only for cleanup, has no invitation, entry or
 	// transfer authority. The host tick uses durable state instead of browser or process memory.
-	f := NewFacade(x.db, Options{FollowUpRecoveryShows: inventory, FollowUpMedia: cleanup, FollowUpCleanupOnly: true, Now: x.clock.now})
+	f := NewFacade(x.db, Options{
+		FollowUpRecoveryShows: inventory, FollowUpMedia: cleanup, FollowUpCleanupOnly: true, Now: x.clock.now,
+		RoomMemberAccess: x.f.roomMemberAccess, RoomStaffAccess: x.f.roomStaffAccess,
+	})
 	inventory[0] = dal4askstage.ShowRef{}
 	sum, err := f.SweepShows(t.Context(), x.clock.now())
 	require.NoError(t, err)
@@ -141,4 +144,36 @@ func TestFollowUpCronIsIndependentOfShowDeadlineQuery(t *testing.T) {
 	cancel()
 	_, err = x.f.SweepShows(ctx, x.clock.now())
 	require.NoError(t, err)
+}
+
+func TestRecoveryRemovesRevokedFollowUpperWhileCallersWait(t *testing.T) {
+	x := newPrivateMediaEnv(t)
+	ctx := t.Context()
+	_, err := x.enter(modUser, 0, privateDevice)
+	require.NoError(t, err)
+	original := x.person(modUser.UserID).FollowUpRevision
+	check := func() error { return x.f.RecoverFollowUpDepartures(ctx, testShow) }
+	require.NoError(t, check())
+	require.Equal(t, privateRoomID, x.person(modUser.UserID).FollowUpRoomID)
+	authority := x.f.roomMemberAccess
+	x.f.roomMemberAccess = memberReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error) {
+		return RoomMemberAccess{}, errFault
+	})
+	require.ErrorIs(t, check(), errFault)
+	readRoom := func() *dbo4askstage.FollowUpRoom {
+		return readRecord[dbo4askstage.FollowUpRoom](t, x.db, dal4askstage.NewFollowUpKey(testShow, privateRoomID))
+	}
+	require.True(t, readRoom().Members[modUser.UserID].PrivateBlockedSince.IsZero())
+	x.f.roomMemberAccess = authority
+	x.staff.Roles = nil
+	x.media.leave = func(v int) error { require.Equal(t, original, v); return ErrRoomUnavailable }
+	require.ErrorIs(t, check(), ErrRoomUnavailable)
+	require.False(t, readRoom().Members[modUser.UserID].PrivateBlockedSince.IsZero())
+	require.Equal(t, privateRoomID, x.person(modUser.UserID).FollowUpRoomID)
+	x.media.leave = func(v int) error { require.Equal(t, original, v); return nil }
+	require.NoError(t, check())
+	require.Empty(t, x.person(modUser.UserID).FollowUpRoomID)
+	require.Equal(t, original+1, x.person(modUser.UserID).FollowUpRevision)
+	require.Equal(t, privateRoomID, x.person(viewer1.UserID).FollowUpRoomID)
+	require.True(t, readRoom().Open)
 }
