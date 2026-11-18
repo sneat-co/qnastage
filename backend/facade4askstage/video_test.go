@@ -262,6 +262,36 @@ func TestStartVideoShowPortFailures(t *testing.T) {
 	}
 }
 
+// A failed retry must not discard delivery observations or persist a provider secret.
+func TestStartVideoShow_FailedRetryKeepsDeliveryObservations(t *testing.T) {
+	ctx := t.Context()
+	v := newVideoEnv(t)
+	if _, err := v.f.StartVideoShow(ctx, organiser, v.req()); err != nil {
+		t.Fatal(err)
+	}
+	s := v.stored()
+	streamID := "observed-stream"
+	confirmed := friStart.Add(time.Minute)
+	ended := friStart.Add(5 * time.Minute)
+	observed := dbo4askstage.ShowStream{
+		ProviderStreamID: &streamID,
+		Destinations:     []dbo4askstage.StreamDestination{{Label: "Studio", Health: "healthy"}},
+		Intervals:        []dbo4askstage.StreamInterval{{Start: friStart, Stop: &ended, ConfirmedAt: &confirmed}},
+		Measurement:      "complete",
+	}
+	s.Stream = &observed
+	putShow(t, v.db, v.show, s)
+	v.stream.err = errors.New(v.req().Target.Key)
+	if _, err := v.f.StartVideoShow(ctx, organiser, v.req()); err != ErrStreamFailed {
+		t.Fatalf("expected the redacted stream error, got %v", err)
+	}
+	want := observed
+	want.LastError = StreamErrorStart
+	if got := v.stored().Stream; !bytes.Equal(mustJSON(got), mustJSON(want)) {
+		t.Fatalf("stream after failed retry: got %s, want %s", mustJSON(got), mustJSON(want))
+	}
+}
+
 // End stops the stream and closes the room together (C6); a failure there
 // is reported, and End still ends the show. A text show's End calls no port.
 func TestEndVideoShow(t *testing.T) {
