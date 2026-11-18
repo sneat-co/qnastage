@@ -10,7 +10,7 @@ export interface VideoStartTarget {
 }
 
 export const UNKNOWN_VIDEO_START =
-  'We could not confirm the broadcast started. The show may already be live. Check the dashboard before choosing to try again.';
+  'We could not confirm the broadcast started. The show may already be live. Check the dashboard and each streaming destination before choosing to try again.';
 
 /** Only fixed product messages leave this source; raw transport errors may contain credentials. */
 @Injectable({ providedIn: 'root' })
@@ -40,6 +40,7 @@ export class VideoStartSource {
     show: PlannedShow,
     target: VideoStartTarget,
     signal: AbortSignal,
+    secondTarget?: VideoStartTarget,
   ): Promise<PlannedShow> {
     if (signal.aborted) throw new Error(UNKNOWN_VIDEO_START);
     try {
@@ -51,6 +52,9 @@ export class VideoStartSource {
               spaceID: show.spaceID,
               showID: show.id,
               target: { url: target.url, key: target.key },
+              ...(secondTarget && {
+                secondTarget: { url: secondTarget.url, key: secondTarget.key },
+              }),
             },
             { retryUnauthorizedOnce: false },
           )

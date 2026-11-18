@@ -14,10 +14,8 @@ import (
 )
 
 // The same staff Space governs audience confirmations across all creator Spaces.
-const (
-	AudienceVerifierSpaceID coretypes.SpaceID = "askstage"
-	AudienceVerifierRole                      = "audience_verifier"
-)
+const AudienceVerifierSpaceID coretypes.SpaceID = "askstage"
+const AudienceVerifierRole = "audience_verifier"
 
 // AudienceOperatorCheck checks active membership and the protected role in the
 // provisioned staff Space using the same transaction that records the count.

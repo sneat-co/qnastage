@@ -325,3 +325,34 @@ func TestStreamCoordinatorCancellationAfterCleanupNeverRestarts(t *testing.T) {
 		t.Fatal(err, d.start)
 	}
 }
+
+type simulcastTestDriver struct{ *coordinatorDriver }
+
+func (d simulcastTestDriver) ValidateSimulcast(_, _ StreamTarget) error { return nil }
+func TestStreamCoordinatorSimulcastCapability(t *testing.T) {
+	x, d := newCoordinator(t)
+	first := StreamTarget{URL: "rtmps://first.example.test/live", Key: "synthetic-one"}
+	second := StreamTarget{URL: "rtmps://second.example.test/live", Key: "synthetic-two"}
+	if !errors.Is(x.ValidateSimulcast(first, second), ErrRoomUnavailable) {
+		t.Fatal("legacy driver reported simulcast support")
+	}
+	if err := validateVideoTargets(first, &second, d); !errors.Is(err, ErrRoomUnavailable) {
+		t.Fatal(err)
+	}
+	invalid := StreamTarget{}
+	if err := validateVideoTargets(first, &invalid, x); !errors.Is(err, ErrBadRequest) {
+		t.Fatal(err)
+	}
+	if err := validateVideoTargets(first, &first, x); !errors.Is(err, ErrBadRequest) {
+		t.Fatal(err)
+	}
+	x.driver = simulcastTestDriver{d}
+	for _, distinct := range []StreamTarget{{URL: "RTMPS://FIRST.EXAMPLE.TEST/LIVE", Key: first.Key}, {URL: "RTMPS://FIRST.EXAMPLE.TEST/live", Key: "Synthetic-one"}} {
+		if err := validateVideoTargets(first, &distinct, x); err != nil {
+			t.Fatal("case-sensitive path or key was conflated", err)
+		}
+	}
+	if err := validateVideoTargets(first, &second, x); err != nil {
+		t.Fatal(err)
+	}
+}
