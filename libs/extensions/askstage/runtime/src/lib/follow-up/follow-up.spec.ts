@@ -306,7 +306,7 @@ describe('follow-up permissions, retries and private media', () => {
         placementVersion: 1,
         invitation: { roomID: id, name: 'Sponsors', entryRequestID: deviceID },
       });
-      return new Promise(() => {});
+      return new Promise(() => undefined);
     });
     ui.open('one', 'Sponsors');
     const room = ui['session']();
@@ -618,7 +618,7 @@ describe('follow-up page visibility', () => {
   it('cancels private admission at its deadline or on teardown and clears finished timers', async () => {
     vi.useFakeTimers();
     const parent = new AbortController();
-    const ignoresAbort = vi.fn(() => new Promise<void>(() => {}));
+    const ignoresAbort = vi.fn(() => new Promise<void>(() => undefined));
     const timed = expect(
       withFollowUpDeadline(100, parent.signal, ignoresAbort),
     ).rejects.toMatchObject({ name: 'AbortError' });
