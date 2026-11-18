@@ -367,3 +367,35 @@ func TestFollowUpTransferRollsBackEveryWrite(t *testing.T) {
 		}
 	}
 }
+
+func TestFollowUpTransferRefusesOtherShowsRoom(t *testing.T) {
+	x := newTransferFixture(t)
+	room := x.existingRoom()
+	otherShow := testShow
+	otherShow.ShowID = ShowIDFor(testShow.SpaceID, organiser.UserID, "another-show-0001")
+	otherKey := dal4askstage.NewFollowUpKey(otherShow, x.req.RoomID)
+	x.setRecord(otherKey, room)
+	before := x.snapshot(otherKey, x.roomKey())
+	dest, err := x.transfer(hostUser)
+	require.ErrorIs(t, err, ErrInvalidState)
+	require.Empty(t, dest.RoomID)
+	require.Equal(t, before, x.snapshot(otherKey, x.roomKey()))
+}
+
+func TestFollowUpTransferSelfSelectionCreatesOnlyPersonalInvitations(t *testing.T) {
+	x := newTransferFixture(t)
+	x.turns.onAir = []string{modUser.UserID, viewer1.UserID, hostUser.UserID}
+	x.req.ParticipantIDs = []string{transferParticipant(viewer1.UserID), transferParticipant(modUser.UserID)}
+	dest, err := x.transfer(modUser)
+	require.NoError(t, err)
+	room := readRecord[dbo4askstage.FollowUpRoom](t, x.db, dal4askstage.NewFollowUpKey(testShow, dest.RoomID))
+	require.Len(t, room.Members, 2)
+	for _, uid := range []string{viewer1.UserID, modUser.UserID} {
+		member, ok := room.Members[uid]
+		require.True(t, ok)
+		require.False(t, member.Staff)
+		require.Empty(t, member.EntryRequest)
+		require.Equal(t, dest.RoomID, x.person(uid).FollowUpRoomID)
+	}
+	require.Equal(t, []string{hostUser.UserID}, x.turns.onAir)
+}
