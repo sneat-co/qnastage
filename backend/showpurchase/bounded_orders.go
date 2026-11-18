@@ -15,6 +15,12 @@ type BoundedOrderRail interface {
 	OpenBoundedSetup(context.Context, string) (string, error)
 }
 
+// PackOrderRail adds one-off checkout on the same original order namespace.
+type PackOrderRail interface {
+	AdmitPackOrder(context.Context, Order) (Order, error)
+	OpenPackCheckout(context.Context, string) (string, error)
+}
+
 // BoundedOrders connects audience-verified product checkout to a financial
 // rail that can enforce one paid period and an independently approved successor.
 type BoundedOrders struct {
@@ -31,7 +37,15 @@ func NewBoundedOrders(rail BoundedOrderRail, keys *QuoteKeys, mode, account stri
 	return &BoundedOrders{rail, keys, mode, account, now}, nil
 }
 
-func (*BoundedOrders) CheckCheckoutPlan(plan string) error {
+func (b *BoundedOrders) packRail(plan string) (PackOrderRail, bool) {
+	rail, ok := b.rail.(PackOrderRail)
+	return rail, ok && (plan == "pack5" || plan == "pack10")
+}
+
+func (b *BoundedOrders) CheckCheckoutPlan(plan string) error {
+	if _, ok := b.packRail(plan); ok {
+		return nil
+	}
 	if !(Offer{Plan: plan}).Recurring() {
 		return ErrCheckoutPlanUnavailable
 	}
@@ -57,14 +71,14 @@ func (b *BoundedOrders) OriginalAudienceOrder(ctx context.Context, scope Scope, 
 		}
 		return Order{}, false, nil
 	}
-	if o.ID != id || o.Scope != scope || !o.Offer.Recurring() {
+	if o.ID != id || o.Scope != scope || b.CheckCheckoutPlan(o.Offer.Plan) != nil {
 		return Order{}, false, ErrConflict
 	}
 	return o, true, nil
 }
 
 func (b *BoundedOrders) AdmitAudienceOrder(ctx context.Context, scope Scope, request string, want AudienceOrder) (Order, error) {
-	if !ValidCheckoutRequestID(request) || scope != want.Scope || !want.Offer.Recurring() {
+	if !ValidCheckoutRequestID(request) || scope != want.Scope || b.CheckCheckoutPlan(want.Offer.Plan) != nil {
 		return Order{}, ErrInvalid
 	}
 	if !b.now().Before(want.AdmitBefore) {
@@ -72,6 +86,16 @@ func (b *BoundedOrders) AdmitAudienceOrder(ctx context.Context, scope Scope, req
 	}
 	o := want.Order
 	o.ID = boundedRequestOrder(scope, request)
+	if pack, ok := b.packRail(o.Offer.Plan); ok {
+		got, err := pack.AdmitPackOrder(ctx, o)
+		if err != nil {
+			return Order{}, err
+		}
+		if got != o {
+			return Order{}, ErrConflict
+		}
+		return got, nil
+	}
 	ref := ProviderRenewalReference{Channel: RenewalReference{Platform: want.Audience.Platform, ChannelID: want.Audience.ChannelID}}
 	token, err := b.keys.SealRenewalReference(b.mode, b.account, o, ref)
 	if err != nil {
@@ -113,8 +137,11 @@ func (b *BoundedOrders) CheckoutReviewedSubscription(ctx context.Context, o Orde
 	return b.rail.OpenBoundedSetup(ctx, o.ID)
 }
 
-// These orders only support the bounded recurring checkout. Pack checkout is
-// provided by the existing one-off authority.
-func (*BoundedOrders) Checkout(context.Context, Order) (string, error) {
-	return "", ErrCheckoutPlanUnavailable
+// Checkout opens only one-off orders. Recurring orders use the bounded setup.
+func (b *BoundedOrders) Checkout(ctx context.Context, order Order) (string, error) {
+	rail, ok := b.packRail(order.Offer.Plan)
+	if !ok {
+		return "", ErrCheckoutPlanUnavailable
+	}
+	return rail.OpenPackCheckout(ctx, order.ID)
 }
