@@ -2,15 +2,66 @@ package api4askstage
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	s "github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/stretchr/testify/require"
 )
+
+// The HTTP contract uses the native pricing and consent logic with one
+// in-memory paid period and one deterministic audience measurement.
+type contractRenewalPeriod struct{ paid s.Purchase }
+
+func (r *contractRenewalPeriod) ReadRenewal(_ context.Context, scope s.Scope, id string) (s.Purchase, error) {
+	if r.paid.ID != id || r.paid.Scope != scope {
+		return s.Purchase{}, s.ErrConflict
+	}
+	return r.paid, nil
+}
+func (r *contractRenewalPeriod) UpdateRenewal(ctx context.Context, scope s.Scope, id string, edit func(*s.Purchase) error) error {
+	p, err := r.ReadRenewal(ctx, scope, id)
+	if err != nil {
+		return err
+	}
+	if err := edit(&p); err != nil {
+		return err
+	}
+	r.paid = p
+	return nil
+}
+
+func renewalScenario(t *testing.T) []recorded {
+	t.Helper()
+	e, o := purchaseEnv(t)
+	o.ShowPurchases = contractPurchases{}
+	offer, err := s.SelectOffer("monthly", "1")
+	require.NoError(t, err)
+	clock := func() time.Time { return start }
+	receipt := &contractRenewalPeriod{paid: s.Purchase{
+		Settlement: s.Settlement{ID: "in_renewal", OrderID: "order_renewal",
+			Scope: s.Scope{SpaceID: string(spaceID), PayerUserID: uidOwner}, Offer: offer,
+			Start: start.AddDate(-1, 0, 1), End: start.AddDate(0, 0, 1)},
+		Renewing: true, RenewalReference: &s.RenewalReference{Platform: "youtube", ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa"},
+	}}
+	o.PurchaseRenewals, err = s.NewRenewals(receipt, testRedemptionReader{now: clock}, clock, time.Hour)
+	require.NoError(t, err)
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	body := fmt.Sprintf(`"spaceID":%q,"purchaseID":%q`, spaceID, receipt.paid.ID)
+	review := e.must(http.MethodPost, PathReviewShowRenewal, uidOwner, "{"+body+"}")
+	var quote s.RenewalQuote
+	require.NoError(t, json.Unmarshal(review.Body.Bytes(), &quote))
+	require.Equal(t, s.RenewalAwaiting, quote.Decision)
+	require.Less(t, quote.AmountMinor, quote.CurrentAmountMinor)
+	accept := e.must(http.MethodPost, PathAcceptShowRenewal, uidOwner, fmt.Sprintf(`{%s,"revision":%q}`, body, quote.Revision))
+	require.Equal(t, s.RenewalAccepted, receipt.paid.NextRenewal.Decision)
+	return []recorded{{PathReviewShowRenewal, review}, {PathAcceptShowRenewal, accept}}
+}
 
 type backedReview struct {
 	scope        s.Scope
