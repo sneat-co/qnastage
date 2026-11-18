@@ -174,7 +174,7 @@ func TestEndReconcilesSealedDeliveryOnce(t *testing.T) {
 	require.ErrorIs(t, err, ErrShowEvidencePending)
 	_, err = (&Store{}).DestinationReservations(observer)
 	require.Error(t, err)
-	e.Store.now = func() time.Time { return end }
+	e.now = func() time.Time { return end }
 	bookings, err := e.DestinationReservations(observer)
 	require.NoError(t, err)
 	require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
