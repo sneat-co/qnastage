@@ -14,7 +14,7 @@ const documentPaths = new Set([
 ]);
 const showCode = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
 const showDocument = new RegExp(
-  `^(?:/${showCode}(?:/edit)?|/host/${showCode})$`,
+  `^(?:/${showCode}(?:/edit)?|/(?:host|follow-up)/${showCode})$`,
 );
 const ssoSettings = /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
 const reservedAppPath = /^\/(?:__|api|v0)(?:\/|$)/i;
