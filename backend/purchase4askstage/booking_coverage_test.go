@@ -85,9 +85,19 @@ func TestBookingAndAdversePaymentBoundaries(t *testing.T) {
 	show := dal4askstage.ShowRef{SpaceID: "spacealpha", ShowID: "showA"}
 	caller := f.Caller{UserID: scope.PayerUserID}
 	stored := &dbo4askstage.ShowDbo{}
-	_, err := c.ShowReservations(nil)
-	require.ErrorIs(t, err, s.ErrInvalid)
-	_, err = b.ReadForPublish(ctx, nil, show, f.Caller{}, stored)
+	var absent *RecordedShowEvidence
+	for _, source := range []ShowEvidence{nil, absent, RecordedShowEvidence{}, &RecordedShowEvidence{}} {
+		_, err := c.ShowReservations(source)
+		require.ErrorIs(t, err, s.ErrInvalid)
+	}
+	verified := RecordedShowEvidence{VerifyFinalMeasurement: func(context.Context, dal.ReadTransaction, dal4askstage.ShowRef, *dbo4askstage.ShowDbo) error {
+		return nil
+	}}
+	for _, source := range []ShowEvidence{verified, &verified} {
+		_, err := c.ShowReservations(source)
+		require.NoError(t, err)
+	}
+	_, err := b.ReadForPublish(ctx, nil, show, f.Caller{}, stored)
 	require.ErrorIs(t, err, s.ErrInvalid)
 	_, err = b.ReadForPublish(ctx, nil, show, caller, &dbo4askstage.ShowDbo{PurchaseID: "in_existing"})
 	require.ErrorIs(t, err, s.ErrConflict)

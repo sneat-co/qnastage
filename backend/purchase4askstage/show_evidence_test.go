@@ -153,9 +153,10 @@ func TestRecordedDeliverySettlesPartiallyUsedPack(t *testing.T) {
 		show.Stream = &d.ShowStream{Measurement: "complete", Intervals: []d.StreamInterval{{Start: start, Stop: minutes(n)}}}
 		save()
 		final = false
-		withoutObserver, err := e.ShowReservations(RecordedShowEvidence{})
-		require.NoError(t, err)
-		require.ErrorIs(t, withoutObserver.ResolveEnded(ctx, ref), ErrShowEvidencePending)
+		require.ErrorIs(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			_, err := (RecordedShowEvidence{}).Delivered(ctx, tx, ref)
+			return err
+		}), ErrShowEvidencePending)
 		require.ErrorIs(t, bookings.ResolveEnded(ctx, ref), observerErr)
 		final = true
 		require.NoError(t, bookings.ResolveEnded(ctx, ref))
