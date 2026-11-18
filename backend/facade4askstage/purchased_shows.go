@@ -88,6 +88,19 @@ type ShowBookingStore interface {
 	Delivered(context.Context, dal.ReadwriteTransaction, dal4askstage.ShowRef) (bool, error)
 }
 
+// ShowFundingCheck joins independently owned payment reversals to permission
+// to start or reserve a paid show. Terminal cleanup deliberately bypasses it.
+type ShowFundingCheck interface {
+	CheckShowFunding(context.Context, dal.ReadTransaction, showpurchase.Purchase) error
+}
+
+func (r *showReservations) checkFunding(ctx context.Context, tx dal.ReadTransaction, p *showpurchase.Purchase) error {
+	if guard, ok := r.store.(ShowFundingCheck); ok {
+		return guard.CheckShowFunding(ctx, tx, *p)
+	}
+	return nil
+}
+
 type showReservations struct {
 	db    dal.TransactionCoordinator
 	store ShowBookingStore
@@ -113,6 +126,13 @@ func (r *showReservations) Reserve(ctx context.Context, tx dal.ReadwriteTransact
 		return err
 	}
 	b.PurchaseID = id
+	p, err := b.Book.Find(b.Scope, id)
+	if err != nil {
+		return err
+	}
+	if err := r.checkFunding(ctx, tx, p); err != nil {
+		return err
+	}
 	return r.store.SaveBooking(ctx, tx, show, b)
 }
 func (r *showReservations) binding(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef) (Booking, *showpurchase.Purchase, error) {
@@ -153,7 +173,7 @@ func (r *showReservations) CheckReserved(ctx context.Context, tx dal.ReadwriteTr
 			if !p.Covers(at) {
 				return showpurchase.ErrConflict
 			}
-			return nil
+			return r.checkFunding(ctx, tx, p)
 		}
 	}
 	return ErrInvalidState

@@ -15,13 +15,13 @@ A separate weekly-plan scenario expires the latest paid period while the provide
 
 ## Reproduce
 
-Use this AskStage checkout, Paymentus at commit `389d75cc9efa4f96cd0c40a93ac4e940bccb41f2`, and sneat-core-modules at `a37d7501dbcacb83707413339319b0457a46747b`. The runner uses temporary Go module replacements and an overlay so the published AskStage module keeps its existing dependency graph. With the dependencies in the local Go cache and WB on PATH, run from the AskStage root.
+From the AskStage root, use the dependency versions in `backend/go.mod` and run
 
 ```sh
-GOTOOLCHAIN=local GOPROXY=off \
-  backend/api4askstage/testdata/purchase-journey/verify.sh \
-  /path/to/paymentus/backend /path/to/sneat-core-modules
+GOTOOLCHAIN=local GOPROXY=off backend/api4askstage/testdata/purchase-journey/verify.sh
 ```
+
+Both journeys now run in the normal Go package suite. The dedicated DAL path persists actual Space purchase documents and show references. With one delivered show the five-show pack credits €56, and a weekly purchase credits €17. Current funding and the provider account use synthetic TEST authorities.
 
 The test checks EUR cents to the original payer, authenticated organizer permissions, a second checkout request, duplicate paid notifications, booking restored on cancellation, duplicate delivery and return, and reserved-show exclusion from returns. A stale quote keeps renewal active. A positive end-now request pins the quoted amount before stopping renewal. If the wallet transaction fails after the stop, retry completes the original quote exactly once. A former Space member can manage their subscription and stop future renewal. Issued shows still unlock through the paid period after stopping only renewal.
 

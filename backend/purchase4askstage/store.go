@@ -1,0 +1,163 @@
+// Package purchase4askstage persists AskStage show entitlements in their Space.
+// Checkout admission, funding identity and the money ledger belong to Paymentus.
+package purchase4askstage
+
+import (
+	"context"
+	"reflect"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	s "github.com/sneat-co/askstage/backend/showpurchase"
+	"github.com/sneat-co/sneat-go-core/coretypes"
+)
+
+// FundingAuthority owns original orders, global provider identity and adverse
+// payment fences. It must serialize a settlement and a cancellation on their
+// original order, even when a renewal creates a new invoice document.
+type FundingAuthority interface {
+	OpenOrder(context.Context, s.Scope, string, s.Offer) (s.Order, error)
+	Order(context.Context, string) (s.Order, error)
+	// PrepareGrant reads the verified original payment and its fence before
+	// any writes. Apply must be write-only, idempotent and share this tx.
+	PrepareGrant(context.Context, dal.ReadwriteTransaction, s.Order, s.Invoice) (func() error, error)
+	// CheckFunding reads the original retained payment and its durable fence.
+	CheckFunding(context.Context, dal.ReadTransaction, s.Scope, string, string, string) error
+}
+type Store struct {
+	db      dal.DB
+	funding FundingAuthority
+	now     func() time.Time
+}
+
+func NewStore(db dal.DB, funding FundingAuthority, now func() time.Time) (*Store, error) {
+	if db == nil || funding == nil || now == nil {
+		return nil, s.ErrInvalid
+	}
+	return &Store{db: db, funding: funding, now: now}, nil
+}
+
+var segmentPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
+func validID(id string) bool {
+	return segmentPattern.MatchString(id) && !(strings.HasPrefix(id, "__") && strings.HasSuffix(id, "__"))
+}
+func validScope(scope s.Scope) bool {
+	return scope.PayerUserID != "" && coretypes.ValidateSpaceID(coretypes.SpaceID(scope.SpaceID)) == nil
+}
+func (store *Store) OpenOrder(ctx context.Context, scope s.Scope, key string, offer s.Offer) (s.Order, error) {
+	return store.funding.OpenOrder(ctx, scope, key, offer)
+}
+func (store *Store) Order(ctx context.Context, id string) (s.Order, error) {
+	return store.funding.Order(ctx, id)
+}
+func purchaseKey(spaceID, id string) *record.Key {
+	return dal4askstage.NewPurchaseKey(coretypes.SpaceID(spaceID), id)
+}
+func readOne(ctx context.Context, tx dal.ReadTransaction, spaceID, id string) (s.Purchase, error) {
+	if !validID(id) || coretypes.ValidateSpaceID(coretypes.SpaceID(spaceID)) != nil {
+		return s.Purchase{}, s.ErrInvalid
+	}
+	var row dbo4askstage.PurchaseDbo
+	if err := tx.Get(ctx, record.NewRecordWithData(purchaseKey(spaceID, id), &row)); err != nil {
+		if record.IsNotFound(err) {
+			return s.Purchase{}, s.ErrConflict
+		}
+		return s.Purchase{}, err
+	}
+	return toPurchase(spaceID, id, &row)
+}
+func readScoped(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, id string) (s.Purchase, error) {
+	if !validScope(scope) {
+		return s.Purchase{}, s.ErrInvalid
+	}
+	p, err := readOne(ctx, tx, scope.SpaceID, id)
+	if err != nil {
+		return s.Purchase{}, err
+	}
+	if p.Scope != scope {
+		return s.Purchase{}, s.ErrConflict
+	}
+	return p, nil
+}
+func readList(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, field, value string) (s.Book, error) {
+	if !validScope(scope) {
+		return nil, s.ErrInvalid
+	}
+	query := dal.NewQueryBuilder(dal.From(dal4askstage.NewPurchasesRef(coretypes.SpaceID(scope.SpaceID)))).WhereField(field, dal.Equal, value).SelectIntoRecord(func() record.Record {
+		return record.NewRecordWithIncompleteKey(const4askstage.PurchasesCollection, reflect.String, new(dbo4askstage.PurchaseDbo))
+	})
+	recs, err := dal.ExecuteQueryAndReadAllToRecords(ctx, query, tx)
+	if err != nil {
+		return nil, err
+	}
+	b := make(s.Book, 0, len(recs))
+	for _, r := range recs {
+		id, ok := r.Key().ID.(string)
+		if !ok {
+			return nil, s.ErrInvalid
+		}
+		p, err := toPurchase(scope.SpaceID, id, r.Data().(*dbo4askstage.PurchaseDbo))
+		if err != nil {
+			return nil, err
+		}
+		if p.Scope != scope {
+			return nil, s.ErrConflict
+		}
+		b = append(b, p)
+	}
+	return b, nil
+}
+func (store *Store) Read(ctx context.Context, scope s.Scope) (b s.Book, err error) {
+	err = store.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		var err error
+		b, err = readList(ctx, tx, scope, "payerUserID", scope.PayerUserID)
+		return err
+	})
+	return
+}
+func (store *Store) ApplyPaid(ctx context.Context, order s.Order, paid s.Invoice, apply func(*s.Book) error) error {
+	if !validScope(order.Scope) || !validID(paid.ID) || order.ID != paid.OrderID || apply == nil {
+		return s.ErrInvalid
+	}
+	return store.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		commit, err := store.funding.PrepareGrant(ctx, tx, order, paid)
+		if err != nil {
+			return err
+		}
+		if commit == nil {
+			return s.ErrConflict
+		}
+		b, err := readList(ctx, tx, order.Scope, "orderID", order.ID)
+		if err != nil {
+			return err
+		}
+		before := len(b)
+		if err = apply(&b); err != nil {
+			return err
+		}
+		if len(b) == before {
+			return commit()
+		}
+		if len(b) != before+1 {
+			return s.ErrConflict
+		}
+		p := b[before]
+		if p.ID != paid.ID || p.PaymentID != paid.PaymentID || p.OrderID != order.ID || p.Scope != order.Scope || p.Offer != order.Offer {
+			return s.ErrConflict
+		}
+		if err = commit(); err != nil {
+			return err
+		}
+		return tx.Insert(ctx, record.NewRecordWithData(purchaseKey(order.Scope.SpaceID, p.ID), fromPurchase(p)))
+	})
+}
+func writeOne(ctx context.Context, tx dal.ReadwriteTransaction, p s.Purchase) error {
+	return tx.Set(ctx, record.NewRecordWithData(purchaseKey(p.Scope.SpaceID, p.ID), fromPurchase(p)))
+}

@@ -32,7 +32,9 @@ const ShowVisibilityUnlisted = "unlisted"
 // (Sheet 1a, R1; revision 14, Appendix B). It holds no link to its calendar
 // entry: once dated, the entry has the same ID (F11).
 type ShowDbo struct {
-	Kind string `json:"kind" firestore:"kind"`
+	// PurchaseID is the original settled purchase for a paid video booking.
+	PurchaseID string `json:"purchaseID,omitempty" firestore:"purchaseID,omitempty"`
+	Kind       string `json:"kind" firestore:"kind"`
 	// Title and Description (the agenda) live on the show (M-4): at most 100
 	// and 5,000 bytes.
 	Title        string       `json:"title" firestore:"title"`
