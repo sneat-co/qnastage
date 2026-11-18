@@ -26,6 +26,8 @@ type Use struct {
 	Delivered bool
 }
 type Purchase struct {
+	RenewalReference *RenewalReference
+	NextRenewal      *NextRenewal
 	Settlement
 	Receipt    *Quote
 	Pending    *Quote

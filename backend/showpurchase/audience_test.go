@@ -14,6 +14,8 @@ import (
 )
 
 type authorityProbe struct {
+	originalRef                  RenewalReference
+	bindErr                      error
 	evidence                     VerifiedAudience
 	lookupErr, readErr, admitErr error
 	existing                     AudienceOrder
@@ -40,6 +42,15 @@ func (a *authorityProbe) AdmitAudienceOrder(_ context.Context, _ Scope, _ string
 func (a *authorityProbe) Checkout(_ context.Context, o Order) (string, error) {
 	a.posted = append(a.posted, o)
 	return "hosted", nil
+}
+func (a *authorityProbe) BindRenewalReference(_ context.Context, _ Order, proposed RenewalReference) (RenewalReference, error) {
+	if a.originalRef == (RenewalReference{}) {
+		a.originalRef = proposed
+	}
+	return a.originalRef, a.bindErr
+}
+func (a *authorityProbe) CheckoutReviewedSubscription(ctx context.Context, o Order, _ RenewalReference) (string, error) {
+	return a.Checkout(ctx, o)
 }
 func audienceEnv(t *testing.T) (*AudienceCheckout, *authorityProbe, Scope, ChannelLocator) {
 	t.Helper()

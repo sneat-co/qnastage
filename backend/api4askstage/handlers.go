@@ -70,6 +70,8 @@ func (a *API) routes() *http.ServeMux {
 		post(PathQuoteShowReturn, a.quoteShowReturn)
 		post(PathReturnShowPurchase, a.returnShowPurchase)
 		post(PathStopShowRenewal, a.stopShowRenewal)
+		post(PathReviewShowRenewal, a.reviewShowRenewal)
+		post(PathAcceptShowRenewal, a.acceptShowRenewal)
 	}
 	public(PathLive, a.live)
 	public(PathList, a.list)

@@ -15,13 +15,14 @@ import (
 )
 
 type testAudienceOrders struct {
-	orders   map[string]s.Order
-	commerce s.Commerce
+	orders     map[string]s.Order
+	commerce   s.Commerce
+	historical []*syntheticHost
 }
 
-func newTestAudienceCheckout(t *testing.T, commerce s.Commerce) *s.AudienceCheckout {
+func newTestAudienceCheckout(t *testing.T, commerce s.Commerce, historical ...*syntheticHost) *s.AudienceCheckout {
 	t.Helper()
-	backend := &testAudienceOrders{map[string]s.Order{}, commerce}
+	backend := &testAudienceOrders{map[string]s.Order{}, commerce, historical}
 	keys, err := s.NewQuoteKeys("test", map[string][]byte{"test": []byte(strings.Repeat("q", 32))})
 	require.NoError(t, err)
 	x, err := s.NewAudienceCheckout(backend, backend, backend, func() time.Time { return start }, 10*time.Minute, keys)
@@ -43,6 +44,21 @@ func (a *testAudienceOrders) AdmitAudienceOrder(_ context.Context, scope s.Scope
 func (a *testAudienceOrders) Checkout(ctx context.Context, o s.Order) (string, error) {
 	return a.commerce.OpenCheckout(ctx, o.Scope, o.ID, o.Offer)
 }
+func (a *testAudienceOrders) BindRenewalReference(_ context.Context, _ s.Order, proposed s.RenewalReference) (s.RenewalReference, error) {
+	return proposed, nil
+}
+func (a *testAudienceOrders) CheckoutReviewedSubscription(ctx context.Context, o s.Order, _ s.RenewalReference) (string, error) {
+	if len(a.historical) > 0 {
+		h := a.historical[0]
+		original, err := h.OpenOrder(ctx, o.Scope, o.ID, o.Offer)
+		if err != nil {
+			return "", err
+		}
+		return h.Checkout(ctx, original)
+	}
+	return a.Checkout(ctx, o)
+}
+
 func confirmedPurchaseBody(t *testing.T, e *env, plan, request string) string {
 	t.Helper()
 	const channel = `"channel":{"platform":"youtube","handle":"@test"}`
