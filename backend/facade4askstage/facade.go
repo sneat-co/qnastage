@@ -133,6 +133,9 @@ type TestCustomerCards interface {
 	ServeAuthenticatedCardWithdrawal(http.ResponseWriter, *http.Request, string, string)
 }
 type Options struct {
+	// RecoverImmediateCardReturns is host-bound scheduled reconciliation.
+	// It has no HTTP handler and is disabled when unset.
+	RecoverImmediateCardReturns func(context.Context) error
 	// FollowUpRecoveryShows is the explicit inventory for the trusted pilot cron.
 	FollowUpRecoveryShows []dal4askstage.ShowRef
 	// FollowUpCleanupOnly retains the original media binding for departure while disabling new admission.

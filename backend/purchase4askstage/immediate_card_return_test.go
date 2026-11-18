@@ -120,3 +120,32 @@ func TestImmediateReturnRequiresPayerFundingAndNoPendingSeparateReturn(t *testin
 	})
 	require.ErrorIs(t, err, s.ErrConflict)
 }
+
+func TestClosedCardReturnsUsesSingleSpaceAndOriginalPayerReceipt(t *testing.T) {
+	e := newPaymentSetup(t, "pack5")
+	scope := e.lot.Scope
+	got, err := e.ClosedCardReturns(t.Context(), "bad/space")
+	require.ErrorIs(t, err, s.ErrInvalid)
+	require.Empty(t, got)
+	got, err = e.ClosedCardReturns(t.Context(), scope.SpaceID)
+	require.NoError(t, err)
+	require.Empty(t, got)
+	q, err := e.Quote(t.Context(), scope, e.lot.ID)
+	require.NoError(t, err)
+	_, err = e.Confirm(t.Context(), scope, e.lot.ID, "separate-wallet-return", q.Revision)
+	require.NoError(t, err)
+	e.lot.ID = "still_open"
+	e.save(t)
+	got, err = e.ClosedCardReturns(t.Context(), scope.SpaceID)
+	require.NoError(t, err)
+	require.Equal(t, []p.PurchaseReturnQuote{paymentQuote(productRef(scope, "in_1"), q)}, got)
+	got, err = e.ClosedCardReturns(t.Context(), "otherspace")
+	require.NoError(t, err)
+	require.Empty(t, got)
+	e.lot.Closed = true
+	e.lot.Receipt = &s.Quote{Revision: "1", RefundCents: 0, Remaining: 5}
+	e.save(t)
+	got, err = e.ClosedCardReturns(t.Context(), scope.SpaceID)
+	require.ErrorIs(t, err, s.ErrInvalid)
+	require.Empty(t, got)
+}

@@ -92,14 +92,17 @@ func readScoped(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, id s
 	}
 	return p, nil
 }
+func purchaseRows(ctx context.Context, tx dal.ReadTransaction, spaceID, field string, value any) ([]record.Record, error) {
+	query := dal.NewQueryBuilder(dal.From(dal4askstage.NewPurchasesRef(coretypes.SpaceID(spaceID)))).WhereField(field, dal.Equal, value).SelectIntoRecord(func() record.Record {
+		return record.NewRecordWithIncompleteKey(const4askstage.PurchasesCollection, reflect.String, new(dbo4askstage.PurchaseDbo))
+	})
+	return dal.ExecuteQueryAndReadAllToRecords(ctx, query, tx)
+}
 func readList(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, field, value string) (s.Book, error) {
 	if !validScope(scope) {
 		return nil, s.ErrInvalid
 	}
-	query := dal.NewQueryBuilder(dal.From(dal4askstage.NewPurchasesRef(coretypes.SpaceID(scope.SpaceID)))).WhereField(field, dal.Equal, value).SelectIntoRecord(func() record.Record {
-		return record.NewRecordWithIncompleteKey(const4askstage.PurchasesCollection, reflect.String, new(dbo4askstage.PurchaseDbo))
-	})
-	recs, err := dal.ExecuteQueryAndReadAllToRecords(ctx, query, tx)
+	recs, err := purchaseRows(ctx, tx, scope.SpaceID, field, value)
 	if err != nil {
 		return nil, err
 	}

@@ -60,3 +60,21 @@ func TestImmediateCardReturnEndpoints(t *testing.T) {
 		require.NotContains(t, w.Body.String(), "private processor error")
 	}
 }
+
+func TestImmediateCardRecoveryRunsOnScheduledTickWithNoShows(t *testing.T) {
+	e, o := purchaseEnv(t)
+	want := errors.New("wallet worker unavailable")
+	var calls int
+	o.RecoverImmediateCardReturns = func(context.Context) error { calls++; return want }
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	require.Equal(t, 404, e.do(http.MethodPost, "recover_immediate_card_returns", uidOwner, "{}").Code)
+	require.Zero(t, calls)
+	_, err := e.api.SweepShows(t.Context(), e.clock.now())
+	require.ErrorIs(t, err, want)
+	require.Equal(t, 1, calls)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = e.api.SweepShows(ctx, e.clock.now())
+	require.ErrorIs(t, err, context.Canceled)
+	require.Equal(t, 1, calls)
+}
