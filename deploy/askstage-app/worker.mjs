@@ -10,6 +10,7 @@ const pages = new Set([
   '/shows/new',
   '/host',
   '/checkout',
+  '/purchases',
   '/login',
   '/sign-in-from-email-link',
   '/sso',
