@@ -85,7 +85,7 @@ async function withinDeadline(operation, label) {
   }
 }
 
-async function seedAuth(page) {
+async function seedAuth(page, uid = 'fixture-host') {
   const now = Math.floor(Date.now() / 1000);
   const encode = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
   const accessToken = [
@@ -284,7 +284,6 @@ async function run() {
       ],
     });
     const context = await browser.newContext({ serviceWorkers: 'block' });
-    await context.routeWebSocket('**/*', (socket) => socket.close());
     let boardStatus = 200;
     const followUp = {
       canTransfer: true,
@@ -303,74 +302,117 @@ async function run() {
     let pendingPrivateMedia = false;
     const entries = [];
     const blocked = new Set();
-    await context.route('**/*', async (route) => {
-      const req = route.request();
-      const url = new URL(req.url());
-      if (url.origin === origin) return route.continue();
-      const headers = {
-        'access-control-allow-origin': origin,
-        'access-control-allow-methods': 'GET, POST, OPTIONS',
-        'access-control-allow-headers':
-          req.headers()['access-control-request-headers'] ||
-          'authorization,content-type',
-      };
-      if (
-        [authOrigin, apiOrigin].includes(url.origin) &&
-        req.method() === 'OPTIONS'
-      ) {
-        return route.fulfill({ status: 204, headers });
-      }
-      const reply = (status, json) => route.fulfill({ status, headers, json });
-      if (
-        url.origin === authOrigin &&
-        url.pathname.endsWith('/accounts:lookup')
-      ) {
-        return reply(200, {
-          users: [
-            {
-              localId: uid,
-              email: 'fixture-host@example.invalid',
-              emailVerified: true,
-              passwordHash: 'fixture',
-              providerUserInfo: [],
-            },
-          ],
-        });
-      }
-      if (url.origin === apiOrigin) {
-        if (url.pathname.startsWith('/v0/askstage/follow_up_')) {
-          assert.match(req.headers().authorization ?? '', /^Bearer /);
-          if (url.pathname.endsWith('/follow_up_status')) {
-            assert.equal(url.searchParams.get('code'), code);
-            return reply(200, followUp);
+    async function installRoutes(context, uid, personalFollowUp) {
+      await context.routeWebSocket('**/*', (socket) => socket.close());
+      await context.route('**/*', async (route) => {
+        const req = route.request();
+        const url = new URL(req.url());
+        if (url.origin === origin) return route.continue();
+        const headers = {
+          'access-control-allow-origin': origin,
+          'access-control-allow-methods': 'GET, POST, OPTIONS',
+          'access-control-allow-headers':
+            req.headers()['access-control-request-headers'] ||
+            'authorization,content-type',
+        };
+        if (
+          [authOrigin, apiOrigin].includes(url.origin) &&
+          req.method() === 'OPTIONS'
+        ) {
+          return route.fulfill({ status: 204, headers });
+        }
+        const reply = (status, json) =>
+          route.fulfill({ status, headers, json });
+        if (
+          url.origin === authOrigin &&
+          url.pathname.endsWith('/accounts:lookup')
+        ) {
+          return reply(200, {
+            users: [
+              {
+                localId: uid,
+                email: 'fixture-host@example.invalid',
+                emailVerified: true,
+                passwordHash: 'fixture',
+                providerUserInfo: [],
+              },
+            ],
+          });
+        }
+        if (url.origin === apiOrigin) {
+          if (url.pathname.startsWith('/v0/askstage/follow_up_')) {
+            const bearer = req.headers().authorization ?? '';
+            assert.match(bearer, /^Bearer /);
+            assert.equal(
+              JSON.parse(Buffer.from(bearer.split('.')[1], 'base64url')).sub,
+              uid,
+            );
+            if (personalFollowUp) return personalFollowUp(req, url, reply);
+            if (url.pathname.endsWith('/follow_up_status')) {
+              assert.equal(url.searchParams.get('code'), code);
+              return reply(200, followUp);
+            }
+            const body = req.postDataJSON();
+            assert.equal(body.code, code);
+            if (url.pathname.endsWith('/follow_up_transfer')) {
+              assert.deepEqual(body.participantIDs, ['first', 'second']);
+              assert.equal(body.newRoomName, 'Green room');
+              assert.equal(body.stageVersion, 4);
+              assert.match(body.requestID, /^[a-zA-Z0-9_-]{16,64}$/);
+              followUp.stageVersion++;
+              followUp.onAir = [];
+              followUp.rooms = [
+                { id: 'private-group', name: 'Green room', invitedCount: 2 },
+              ];
+              return reply(200, { roomID: 'private-group' });
+            }
+            if (url.pathname.endsWith('/follow_up_enter')) {
+              assert.equal(body.roomID, 'private-group');
+              assert.ok(body.deviceID);
+              assert.equal(body.placementVersion, followUp.placementVersion);
+              followUp.placementVersion++;
+              followUp.invitation = {
+                roomID: 'private-group',
+                name: 'Green room',
+                entryRequestID: body.deviceID,
+              };
+              privateEntries.push('enter');
+              if (pendingPrivateMedia)
+                return reply(200, { outcome: 'pending', retryAfter: 1 });
+              return reply(200, {
+                outcome: 'admitted',
+                roomURL,
+                token,
+                expiresAt: new Date(Date.now() + 60_000).toISOString(),
+              });
+            }
+            if (url.pathname.endsWith('/follow_up_leave')) {
+              assert.equal(body.roomID, 'private-group');
+              assert.equal(body.placementVersion, followUp.placementVersion);
+              followUp.placementVersion++;
+              delete followUp.invitation;
+              privateEntries.push('leave');
+              return reply(200, { ok: true });
+            }
+            if (url.pathname.endsWith('/follow_up_thanks')) {
+              followUp.thankYouMessage = body.message;
+              return reply(200, { ok: true });
+            }
           }
-          const body = req.postDataJSON();
-          assert.equal(body.code, code);
-          if (url.pathname.endsWith('/follow_up_transfer')) {
-            assert.deepEqual(body.participantIDs, ['first', 'second']);
-            assert.equal(body.newRoomName, 'Green room');
-            assert.equal(body.stageVersion, 4);
-            assert.match(body.requestID, /^[a-zA-Z0-9_-]{16,64}$/);
-            followUp.stageVersion++;
-            followUp.onAir = [];
-            followUp.rooms = [
-              { id: 'private-group', name: 'Green room', invitedCount: 2 },
-            ];
-            return reply(200, { roomID: 'private-group' });
+          if (url.pathname === boardPath) {
+            assert.match(req.headers().authorization ?? '', /^Bearer /);
+            if (boardStatus === 403) return reply(403, denied);
+            if (boardStatus === 503)
+              return reply(503, { error: { code: 'unavailable' } });
+            return reply(200, { ...host, state: 'live' });
           }
-          if (url.pathname.endsWith('/follow_up_enter')) {
-            assert.equal(body.roomID, 'private-group');
-            assert.ok(body.deviceID);
-            assert.equal(body.placementVersion, followUp.placementVersion);
-            followUp.placementVersion++;
-            followUp.invitation = {
-              roomID: 'private-group',
-              name: 'Green room',
-              entryRequestID: body.deviceID,
-            };
-            privateEntries.push('enter');
-            if (pendingPrivateMedia)
-              return reply(200, { outcome: 'pending', retryAfter: 1 });
+          if (url.pathname === admissionPath) {
+            assert.equal(req.method(), 'POST');
+            assert.match(req.headers().authorization ?? '', /^Bearer /);
+            const entry = req.postDataJSON();
+            assert.equal(entry.code, code);
+            assert.match(entry.requestID, /^[A-Za-z0-9_-]{16,64}$/);
+            entries.push(entry.requestID);
             return reply(200, {
               outcome: 'admitted',
               roomURL,
@@ -378,48 +420,16 @@ async function run() {
               expiresAt: new Date(Date.now() + 60_000).toISOString(),
             });
           }
-          if (url.pathname.endsWith('/follow_up_leave')) {
-            assert.equal(body.roomID, 'private-group');
-            assert.equal(body.placementVersion, followUp.placementVersion);
-            followUp.placementVersion++;
-            delete followUp.invitation;
-            privateEntries.push('leave');
-            return reply(200, { ok: true });
-          }
-          if (url.pathname.endsWith('/follow_up_thanks')) {
-            followUp.thankYouMessage = body.message;
-            return reply(200, { ok: true });
-          }
+          if (url.pathname.endsWith('/live')) return reply(200, live);
+          if (url.pathname.includes('/list/')) return reply(200, list);
+          if (url.pathname === '/v0/users/askstage/init_user_record')
+            return reply(200, {});
         }
-        if (url.pathname === boardPath) {
-          assert.match(req.headers().authorization ?? '', /^Bearer /);
-          if (boardStatus === 403) return reply(403, denied);
-          if (boardStatus === 503)
-            return reply(503, { error: { code: 'unavailable' } });
-          return reply(200, { ...host, state: 'live' });
-        }
-        if (url.pathname === admissionPath) {
-          assert.equal(req.method(), 'POST');
-          assert.match(req.headers().authorization ?? '', /^Bearer /);
-          const entry = req.postDataJSON();
-          assert.equal(entry.code, code);
-          assert.match(entry.requestID, /^[A-Za-z0-9_-]{16,64}$/);
-          entries.push(entry.requestID);
-          return reply(200, {
-            outcome: 'admitted',
-            roomURL,
-            token,
-            expiresAt: new Date(Date.now() + 60_000).toISOString(),
-          });
-        }
-        if (url.pathname.endsWith('/live')) return reply(200, live);
-        if (url.pathname.includes('/list/')) return reply(200, list);
-        if (url.pathname === '/v0/users/askstage/init_user_record')
-          return reply(200, {});
-      }
-      blocked.add(url.origin);
-      return route.abort();
-    });
+        blocked.add(url.origin);
+        return route.abort();
+      });
+    }
+    await installRoutes(context, uid);
     const page = await context.newPage();
     page.setDefaultTimeout(15_000);
     const pageErrors = [];
@@ -568,6 +578,15 @@ async function run() {
     ).toBeVisible();
     assert.equal(followUp.placementVersion, 4);
     assert.deepEqual(await callState(), [closed]);
+    await require('./test-private-follow-up-visitors.cjs')({
+      browser,
+      origin,
+      code,
+      roomURL,
+      token,
+      installRoutes,
+      seedAuth,
+    });
     assert.deepEqual(pageErrors, []);
     const sha256 = (content) =>
       createHash('sha256').update(content).digest('hex');
@@ -592,6 +611,11 @@ async function run() {
             'private deep link, two callers transferred, queue and thank-you saved',
             'private room uses a distinct explicit admission and destroys media on leave',
             'staff leaving a provider-pending room releases the exact committed claim',
+            'signed-out private link retains login return URL without private reads',
+            'different guest sees no invitation on link or reload, including a supplied room ID',
+            'completed caller sees default and custom thanks without an invitation',
+            'two invited callers enter before the assigned organiser and leave independently',
+            'staff role revocation closes media and refresh cannot reopen it',
           ],
         },
         null,
