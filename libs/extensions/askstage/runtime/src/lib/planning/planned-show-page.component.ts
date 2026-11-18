@@ -18,6 +18,8 @@
 // in the visit that published it; reloaded, its address is the public page.
 
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
+import { SingleShowCheckoutComponent } from './single-show-checkout.component';
+import { ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from './single-show-checkout-api';
 import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   ChangeDetectionStrategy,
@@ -97,6 +99,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './planning-page.scss',
   imports: [
+    SingleShowCheckoutComponent,
     FollowUpLinkComponent,
     RouterLink,
     IonBadge,
@@ -576,18 +579,22 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                 } @else if (checkoutTier(); as tier) {
                   <section data-test="single-show-handoff">
                     <h2>Single-show checkout</h2>
-                    @if (show.level.kind === 'text') {
+                    @if (singleShowTestCheckoutEnabled) {
+                      <askstage-single-show-checkout [show]="show" />
+                    } @else {
+                      @if (show.level.kind === 'text') {
+                        <p>
+                          Text shows are free. Select Video above to prepare a
+                          paid show.
+                        </p>
+                      } @else if (!show.start) {
+                        <p>Set a date for this video show.</p>
+                      }
                       <p>
-                        Text shows are free. Select Video above to prepare a
-                        paid show.
+                        Payment for {{ show.title }} is not open yet. Your draft
+                        is saved.
                       </p>
-                    } @else if (!show.start) {
-                      <p>Set a date for this video show.</p>
                     }
-                    <p>
-                      Payment for {{ show.title }} is not open yet. Your draft
-                      is saved.
-                    </p>
                     <a
                       routerLink="/checkout"
                       [queryParams]="{
@@ -682,6 +689,9 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
   `,
 })
 export class PlannedShowPageComponent {
+  protected readonly singleShowTestCheckoutEnabled = inject(
+    ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED,
+  );
   private readonly changeDetector = inject(ChangeDetectorRef);
   protected readonly followUpVisible = signal(true);
   ionViewWillEnter() {
