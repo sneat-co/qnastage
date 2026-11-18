@@ -113,7 +113,7 @@ describe('NewShowPageComponent', () => {
     choose(fixture, 'level', 'video');
     choose(fixture, 'audience', 'large');
     const text = await settle(fixture);
-    expect(text).toContain('Paid video shows are not available yet');
+    expect(text).toContain('your team can run a show at this audience tier');
     expect(text).toContain('15–20 seconds');
     el(fixture, 'create').click();
     await settle(fixture);

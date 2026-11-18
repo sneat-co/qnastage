@@ -69,18 +69,28 @@
               <h2>{{ names[p.plan] }}</h2>
               <p>{{ audience(p.tier) }} subscribers or followers</p>
               <p>
-                {{ p.available }} available · {{ p.reserved }} reserved ·
-                {{ p.delivered }} delivered
+                {{ p.closed || p.expired ? 0 : p.available }} available ·
+                {{ p.reserved }} reserved · {{ p.delivered }} delivered
               </p>
               @if (p.periodEnd) {
                 <p>
                   Valid through
-                  {{ p.periodEnd | date: 'mediumDate' : 'UTC' }} UTC
+                  {{ p.periodEnd | date: 'medium' : 'UTC' }} UTC
                 </p>
               }
               @if (p.closed) {
                 <p>Closed</p>
+              } @else if (p.expired) {
+                <p>Expired</p>
               } @else {
+                @if (p.scheduledGrants?.length) {
+                  <p>Your next shows become available on these dates</p>
+                  <ul>
+                    @for (at of p.scheduledGrants; track at) {
+                      <li>{{ at | date: 'medium' : 'UTC' }} UTC</li>
+                    }
+                  </ul>
+                }
                 @if (p.renewing) {
                   <p>
                     Stopping renewal keeps shows scheduled through the end of
@@ -97,7 +107,8 @@
                     @if (q.refundCents > 0) {
                       <p>
                         Return all {{ q.remaining }} remaining shows for
-                        {{ q.refundCents / 100 | currency: 'EUR' }}?
+                        {{ q.refundCents / 100 | currency: 'EUR' }} in your
+                        shared euro balance?
                       </p>
                       @if (p.plan === 'weekly' || p.plan === 'monthly') {
                         <p>

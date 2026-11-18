@@ -1,4 +1,5 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -118,7 +119,7 @@ export class PurchasesPageComponent implements OnDestroy {
   });
   protected readonly available = computed(() =>
     this.purchases()?.reduce(
-      (total, p) => total + (p.closed ? 0 : p.available),
+      (total, p) => total + (p.closed || p.expired ? 0 : p.available),
       0,
     ),
   );
@@ -224,7 +225,24 @@ export class PurchasesPageComponent implements OnDestroy {
     const { tier, plan } = offer;
     return this.run(async (space, current, user) => {
       const op = this.operation([user, space, 'checkout', tier, plan]);
-      const result = await this.api.checkout(space, op.id, tier, plan);
+      let result: { checkoutURL: string };
+      try {
+        result = await this.api.checkout(space, op.id, tier, plan);
+      } catch (err) {
+        if (
+          err instanceof HttpErrorResponse &&
+          err.status === 409 &&
+          err.error?.error?.code === 'checkout_expired_unpaid'
+        ) {
+          op.done();
+          if (current())
+            this.notice.set(
+              'Your checkout expired without payment. Choose Continue to payment to start a new checkout.',
+            );
+          return;
+        }
+        throw err;
+      }
       const url = hostedCheckoutURL(result.checkoutURL);
       if (!current() || this.offer() !== offer) return;
       window.location.assign(url);
@@ -234,7 +252,8 @@ export class PurchasesPageComponent implements OnDestroy {
 
   protected preview(purchase: ShowPurchase): Promise<void> {
     this.quote.set(undefined);
-    if (purchase.closed || purchase.reserved > 0) return Promise.resolve();
+    if (purchase.closed || purchase.expired || purchase.reserved > 0)
+      return Promise.resolve();
     return this.run(async (space, current) => {
       const result = await this.api.quote(space, purchase.purchaseID);
       if (
@@ -257,6 +276,7 @@ export class PurchasesPageComponent implements OnDestroy {
       quote.purchaseID !== purchase.purchaseID ||
       quote.refundCents <= 0 ||
       purchase.closed ||
+      purchase.expired ||
       purchase.reserved > 0
     )
       return Promise.resolve();
@@ -278,13 +298,16 @@ export class PurchasesPageComponent implements OnDestroy {
         throw new Error('Unconfirmed amount');
       op.done();
       if (!current()) return;
-      this.notice.set('Return confirmed.');
+      this.notice.set(
+        'Return confirmed. The amount has been credited to your shared euro balance.',
+      );
       await this.reload(true);
     });
   }
 
   protected stop(purchase: ShowPurchase): Promise<void> {
-    if (!purchase.renewing || purchase.closed) return Promise.resolve();
+    if (!purchase.renewing || purchase.closed || purchase.expired)
+      return Promise.resolve();
     return this.run(async (space, current, user) => {
       const op = this.operation([
         user,

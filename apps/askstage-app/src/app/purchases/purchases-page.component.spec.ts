@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -22,6 +23,8 @@ const bought: ShowPurchase = {
   delivered: 3,
   renewing: true,
   closed: false,
+  expired: false,
+  scheduledGrants: ['2026-12-01T13:45:00Z'],
   periodEnd: '2027-01-01T00:00:00Z',
 };
 describe('organizer purchase management', () => {
@@ -44,7 +47,7 @@ describe('organizer purchase management', () => {
         record = { ...record, renewing: false };
         return { renewing: false };
       }),
-      checkout: vi.fn(async () => ({
+      checkout: vi.fn<PurchaseApi['checkout']>(async () => ({
         checkoutURL: 'https://example.test/fake',
       })),
     };
@@ -139,13 +142,30 @@ describe('organizer purchase management', () => {
     expect(h.routeNativeElement?.textContent).toContain(
       'You keep your remaining shows',
     );
+    const schedule = h.routeNativeElement?.querySelector('li')?.textContent;
+    expect(schedule).toMatch(/Dec 1, 2026.*1:45:00\sPM UTC/);
     click(h, 'Stop renewal');
     await settle(h);
+    expect(h.routeNativeElement?.querySelector('li')?.textContent).toBe(
+      schedule,
+    );
     expect(api.stop).toHaveBeenCalledOnce();
     expect(api.confirm).not.toHaveBeenCalled();
     expect(h.routeNativeElement?.textContent).toContain(
       'Your paid period continues',
     );
+  });
+  it('shows the exact expiry and removes actions for an expired period', async () => {
+    record = { ...record, expired: true, available: 1 };
+    const h = await RouterTestingHarness.create('/purchases?space=a');
+    await settle(h);
+    const text = h.routeNativeElement?.textContent;
+    expect(text).toContain('Expired');
+    expect(text).toMatch(/Jan 1, 2027.*12:00:00\sAM UTC/);
+    expect(text).toContain('0 shows available across your purchases');
+    expect(button(h, 'Check return amount')).toBeUndefined();
+    expect(button(h, 'Stop renewal')).toBeUndefined();
+    expect(h.routeNativeElement?.querySelector('li')).toBeNull();
   });
   it('blocks returns with reservations and hides a delayed quote after sign-out', async () => {
     record = { ...record, reserved: 1 };
@@ -168,6 +188,33 @@ describe('organizer purchase management', () => {
     await settle(h);
     expect(button(h, 'Confirm return')).toBeUndefined();
     expect(api.confirm).not.toHaveBeenCalled();
+  });
+  it('keeps the order on ambiguous failure and starts a fresh one only after verified unpaid expiry', async () => {
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&tier=0&plan=pack5',
+    );
+    await settle(h);
+    api.checkout.mockRejectedValueOnce(new Error('network'));
+    click(h, 'Continue to payment');
+    await settle(h);
+    api.checkout.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: { error: { code: 'checkout_expired_unpaid' } },
+      }),
+    );
+    click(h, 'Continue to payment');
+    await settle(h);
+    expect(api.checkout.mock.calls[1][1]).toBe(api.checkout.mock.calls[0][1]);
+    expect(h.routeNativeElement?.textContent).toContain(
+      'expired without payment',
+    );
+    expect(api.checkout).toHaveBeenCalledTimes(2);
+    click(h, 'Continue to payment');
+    await settle(h);
+    expect(api.checkout.mock.calls[2][1]).not.toBe(
+      api.checkout.mock.calls[0][1],
+    );
   });
   it('rejects an unexpected checkout destination and waits for an explicit purchase action', async () => {
     const h = await RouterTestingHarness.create(

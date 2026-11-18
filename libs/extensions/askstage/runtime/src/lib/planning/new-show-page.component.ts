@@ -228,8 +228,9 @@ import { PlanLookup } from './planning-routes';
                   @if ($level() === 'text') {
                     Text questions and votes. Publishing is free.
                   } @else {
-                    Video questions and streaming, paid at Publish. Paid video
-                    shows are not available yet; you can still plan one.
+                    Plan a show with video questions and streaming. When you
+                    publish, we check whether your team can run a show at this
+                    audience tier.
                   }
                   You can change the level until you publish.
                 </ion-note>

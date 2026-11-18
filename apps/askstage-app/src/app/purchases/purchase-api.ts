@@ -22,6 +22,8 @@ export interface ShowPurchase {
   renewing: boolean;
   periodEnd: string;
   closed: boolean;
+  expired: boolean;
+  scheduledGrants?: readonly string[];
 }
 
 export interface ReturnQuote {
