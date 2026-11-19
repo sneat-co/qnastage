@@ -96,7 +96,11 @@ describe('AskStage referral capture on application startup', () => {
 
 describe('recording links on the authenticated account', () => {
   const buyer = { uid: 'buyer-a', isAnonymous: false };
-  function setup(href = landing.href + '?ref=' + first, locks = true) {
+  function setup(
+    href = landing.href + '?ref=' + first,
+    locks = true,
+    firstShow = false,
+  ) {
     const users = new BehaviorSubject<null | typeof buyer>(null);
     const post = vi.fn().mockReturnValue(of(null));
     const view = Object.assign(new EventTarget(), {
@@ -124,7 +128,7 @@ describe('recording links on the authenticated account', () => {
           landing,
           accountRecordingEnabled: true,
           serverAcceptsReferralCodes: true,
-          isFirstNewShowRequest: () => false,
+          isFirstNewShowRequest: () => firstShow,
         }),
       ],
     });
@@ -173,6 +177,34 @@ describe('recording links on the authenticated account', () => {
     await vi.waitFor(() =>
       expect(secondTab.post.mock.calls).toEqual([original]),
     );
+  });
+  it('lets an established creator continue when optional account recording cannot prove eligibility', async () => {
+    const { users, post } = setup();
+    post.mockReturnValue(
+      throwError(() => new Error('eligibility unconfirmed')),
+    );
+    users.next(buyer);
+    await vi.waitFor(() => expect(post).toHaveBeenCalled());
+    const config = TestBed.inject(ASKSTAGE_REFERRAL_CONFIG);
+    await expect(
+      config.beforeNewShow?.('ordinary-later-show'),
+    ).resolves.toBeUndefined();
+    expect(localStorage.getItem('askstage.referrals.pending')).toBeTruthy();
+  });
+  it('retains a confirmed first-show candidate until its original account can register it', async () => {
+    const { users, post } = setup(landing.href + '?ref=' + first, true, true);
+    post.mockReturnValue(
+      throwError(() => new Error('temporarily unavailable')),
+    );
+    users.next(buyer);
+    await vi.waitFor(() => expect(post).toHaveBeenCalled());
+    const config = TestBed.inject(ASKSTAGE_REFERRAL_CONFIG);
+    await expect(config.beforeNewShow?.('first')).rejects.toThrow(
+      'temporarily unavailable',
+    );
+    post.mockReturnValue(of(null));
+    await expect(config.beforeNewShow?.('first')).resolves.toBeUndefined();
+    expect(localStorage.getItem('askstage.referrals.pending')).toBeNull();
   });
   it('keeps the account handoff closed when cross-tab ownership cannot be serialized', async () => {
     const { users, post, view } = setup(landing.href + '?ref=' + first, false);

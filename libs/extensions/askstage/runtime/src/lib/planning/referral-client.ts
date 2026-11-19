@@ -21,7 +21,7 @@ export interface AskstageReferralConfig {
   /** Signed account recording is mounted by the native host. */
   readonly accountRecordingEnabled?: boolean;
   /** Finish any signed account handoff before the first-show transaction fixes the winner. */
-  readonly beforeNewShow?: () => Promise<void>;
+  readonly beforeNewShow?: (requestID: string) => Promise<void>;
   /** Enable partner self-service only when the mint and landing are both available. */
   readonly partnerLinksEnabled?: boolean;
   /** Exact origin and path of the approved public referral landing page. */

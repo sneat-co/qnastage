@@ -29,10 +29,10 @@ import {
 export function provideReferralCapture(
   policy: Omit<AskstageReferralConfig, 'store' | 'beforeNewShow'>,
 ) {
-  let beforeNewShow: (() => Promise<void>) | undefined;
+  let beforeNewShow: ((requestID: string) => Promise<void>) | undefined;
   const config: AskstageReferralConfig = {
-    beforeNewShow: async () => {
-      await beforeNewShow?.();
+    beforeNewShow: async (requestID) => {
+      await beforeNewShow?.(requestID);
     },
     ...policy,
     store: { captureReferralFromUrl, isReferralCode, readReferralCodes },
@@ -102,10 +102,21 @@ export function provideReferralCapture(
       const resume = () => {
         void sync().catch(() => undefined);
       };
-      beforeNewShow = async () => {
+      beforeNewShow = async (requestID) => {
         if (!account) return;
         const uid = account;
-        await sync();
+        let first = false;
+        try {
+          first = config.isFirstNewShowRequest(requestID) === true;
+        } catch {
+          /* Unavailable device eligibility does not restrict ordinary creation. */
+        }
+        try {
+          await sync();
+        } catch (err) {
+          if (first) throw err;
+        }
+
         if (account !== uid) throw new Error('Signed-in account changed');
       };
       const subscription = auth.authUser
