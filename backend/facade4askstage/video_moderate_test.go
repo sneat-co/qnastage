@@ -102,7 +102,7 @@ func TestVideoApprove_Faults(t *testing.T) {
 	v := newRecordedQuestionEnv(t, false)
 	q := v.recorded(recorder, "r1", "Q?")
 	qv := v.question(q).Video
-	f := newFacade(v.db, Options{Now: v.clock.now, Random: &failingReader{}, Roles: defaultRoles(), Video: v.env.video})
+	f := newFacade(v.db, Options{Now: v.clock.now, Random: &failingReader{}, Roles: defaultRoles(), Video: v.video})
 	v.clock.tick()
 	_, err := f.ApproveQuestion(v.ctx, modUser, QuestionRequest{Show: testShow, QuestionID: q, ClipTag: qv.ClipTag, StillTag: qv.StillTag})
 	wantErr(t, err, errFault)

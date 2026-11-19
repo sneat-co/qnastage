@@ -337,7 +337,7 @@ func TestVideoChoose_Faults(t *testing.T) {
 	wantErr(t, err, errFault)
 	// The random source fails.
 	v.random = nil
-	f := newFacade(v.db, Options{Now: v.clock.now, Random: &failingReader{}, Video: v.env.video})
+	f := newFacade(v.db, Options{Now: v.clock.now, Random: &failingReader{}, Video: v.video})
 	v.clock.tick()
 	_, err = f.VideoChoose(v.ctx, recorder2, VideoRequest{Show: testShow, RequestID: "r1"})
 	wantErr(t, err, errFault)
@@ -697,7 +697,7 @@ func TestVideoCheck_StoreFaults(t *testing.T) {
 	v := newRecordedQuestionEnv(t, false)
 	r := v.choose(recorder, "r1")
 	v.upload(r, cliptest.MP4(5000, 1), cliptest.JPEG(10, 10))
-	f := newFacade(v.db, Options{Now: v.clock.now, Random: &failingReader{}, Video: v.env.video})
+	f := newFacade(v.db, Options{Now: v.clock.now, Random: &failingReader{}, Video: v.video})
 	_, err := f.VideoCheck(v.ctx, recorder, v.take(recorder))
 	wantErr(t, err, errFault)
 	_, err = v.f.VideoCheck(v.ctx, recorder, VideoRequest{})
