@@ -577,6 +577,105 @@ describe('organizer purchase management', () => {
     expect(button(h, 'Accept €216.00 for next period')).toBeUndefined();
     expect(api.acceptRenewal).toHaveBeenCalledTimes(1);
   });
+  it('offers manual verification only for the affected renewal and clears it after a successful review', async () => {
+    reviewedSubscription();
+    api.subscriptions.mockResolvedValue({
+      subscriptions: [record, { ...record, purchaseID: 'p2' }].map((row) => ({
+        ...row,
+        renewalDecision: 'awaiting_acceptance',
+      })),
+    });
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=former&billing=1',
+    );
+    await settle(h);
+    const link =
+      'a[href="mailto:support@askstage.tv?subject=Channel%20audience%20verification"]';
+    for (const [status, code] of [
+      [409, 'purchase_audience_unverified'],
+      [503, 'purchase_audience_unavailable'],
+    ] as const) {
+      api.reviewRenewal.mockRejectedValueOnce(
+        new HttpErrorResponse({ status, error: { error: { code } } }),
+      );
+      click(h, 'Review next renewal');
+      await settle(h);
+      expect(
+        h.routeNativeElement?.querySelector('#plan-p1 ' + link)?.textContent,
+      ).toContain('Request manual audience verification');
+      expect(
+        h.routeNativeElement?.querySelector('#plan-p2 ' + link),
+      ).toBeNull();
+      expect(button(h, 'Accept €216.00 for next period')).toBeUndefined();
+      expect(api.acceptRenewal).not.toHaveBeenCalled();
+    }
+    click(h, 'Review next renewal');
+    await settle(h);
+    expect(h.routeNativeElement?.querySelector(link)).toBeNull();
+    expect(button(h, 'Accept €216.00 for next period')).toBeDefined();
+  });
+
+  it('preserves manual verification guidance when a renewal is rechecked at acceptance', async () => {
+    reviewedSubscription();
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=former&billing=1',
+    );
+    await settle(h);
+    for (const [status, code] of [
+      [409, 'purchase_audience_unverified'],
+      [503, 'purchase_audience_unavailable'],
+    ] as const) {
+      click(h, 'Review next renewal');
+      await settle(h);
+      const failure = new HttpErrorResponse({
+        status,
+        error: { error: { code } },
+      });
+      api.acceptRenewal.mockRejectedValueOnce(failure);
+      if (status === 503)
+        api.reviewRenewal.mockRejectedValueOnce(new Error('readback lost'));
+      click(h, 'Accept €216.00 for next period');
+      await settle(h);
+      expect(h.routeNativeElement?.textContent).toContain(
+        'Request manual audience verification',
+      );
+      expect(h.routeNativeElement?.textContent).not.toContain(
+        'Your renewal price was accepted.',
+      );
+      expect(button(h, 'Accept €216.00 for next period')).toBeUndefined();
+    }
+    expect(api.acceptRenewal).toHaveBeenCalledTimes(2);
+    expect(api.reviewRenewal).toHaveBeenCalledTimes(3);
+  });
+
+  it('conceals the original audience guidance when the payer loses access during reconciliation', async () => {
+    reviewedSubscription();
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=former&billing=1',
+    );
+    await settle(h);
+    click(h, 'Review next renewal');
+    await settle(h);
+    api.acceptRenewal.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 503,
+        error: { error: { code: 'purchase_audience_unavailable' } },
+      }),
+    );
+    api.reviewRenewal.mockRejectedValueOnce(
+      new HttpErrorResponse({ status: 404 }),
+    );
+    click(h, 'Accept €216.00 for next period');
+    await settle(h);
+    expect(api.acceptRenewal).toHaveBeenCalledTimes(1);
+    expect(h.routeNativeElement?.textContent).toContain(
+      'Your account cannot manage this renewal.',
+    );
+    expect(h.routeNativeElement?.textContent).not.toContain(
+      'Request manual audience verification',
+    );
+  });
+
   it('reconciles a lost acceptance without posting it again and moves focus to the paid plan', async () => {
     reviewedSubscription();
     const h = await RouterTestingHarness.create(

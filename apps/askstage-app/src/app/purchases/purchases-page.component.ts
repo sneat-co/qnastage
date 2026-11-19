@@ -37,6 +37,7 @@ import {
 } from '../checkout/checkout-selection';
 import {
   planNames,
+  needsAudienceVerification,
   PurchaseApi,
   type PurchasePlan,
   type ShowPurchase,
@@ -337,6 +338,9 @@ export class PurchasesPageComponent implements OnDestroy {
   protected readonly quote = signal<
     (ReturnQuote & { purchaseID: string }) | undefined
   >(undefined);
+  protected readonly audienceReviewPurchase = signal<string | undefined>(
+    undefined,
+  );
   protected readonly renewals = signal<Readonly<Record<string, RenewalQuote>>>(
     {},
   );
@@ -409,6 +413,7 @@ export class PurchasesPageComponent implements OnDestroy {
     const version = ++this.sequence;
     clearTimeout(this.expiryTimer);
     this.renewals.set({});
+    this.audienceReviewPurchase.set(undefined);
     this.renewalNow.set(Date.now());
     const scope = this.scope();
     this.quote.set(undefined);
@@ -460,6 +465,7 @@ export class PurchasesPageComponent implements OnDestroy {
     this.busy.set(true);
     this.error.set('');
     this.notice.set('');
+    this.audienceReviewPurchase.set(undefined);
     try {
       await action(scope.spaceID, current, scope.userID);
     } catch {
@@ -643,7 +649,15 @@ export class PurchasesPageComponent implements OnDestroy {
   protected reviewRenewal(row: BillingSubscription): Promise<void> {
     if (!this.canReview(row)) return Promise.resolve();
     return this.run(async (space, current) => {
-      const q = await this.api.reviewRenewal(space, row.purchaseID);
+      let q: RenewalQuote;
+      try {
+        q = await this.api.reviewRenewal(space, row.purchaseID);
+      } catch (err) {
+        if (!current()) return;
+        if (!needsAudienceVerification(err)) throw err;
+        this.audienceReviewPurchase.set(row.purchaseID);
+        return;
+      }
       if (!current()) return;
       if (!this.validRenewal(q, row)) {
         this.error.set(
@@ -700,6 +714,10 @@ export class PurchasesPageComponent implements OnDestroy {
           err instanceof HttpErrorResponse &&
           [400, 401, 403, 404, 409].includes(err.status)
         ) {
+          if (needsAudienceVerification(err)) {
+            this.audienceReviewPurchase.set(row.purchaseID);
+            return;
+          }
           this.error.set(
             err.status === 403 || err.status === 401 || err.status === 404
               ? 'Your account cannot manage this renewal.'
@@ -709,19 +727,29 @@ export class PurchasesPageComponent implements OnDestroy {
         }
         // A response can be lost after consent commits. Read the current
         // decision without repeating the customer's acceptance.
+        let audienceIssue = needsAudienceVerification(err);
         try {
           const q = await this.api.reviewRenewal(space, row.purchaseID);
           if (current() && this.validRenewal(q, row)) {
             this.showRenewal(row, q);
             return;
           }
-        } catch {
-          /* The original decision stays unconfirmed. */
+        } catch (reviewError) {
+          if (!current()) return;
+          if (
+            reviewError instanceof HttpErrorResponse &&
+            [401, 403, 404].includes(reviewError.status)
+          ) {
+            this.error.set('Your account cannot manage this renewal.');
+            return;
+          }
+          audienceIssue ||= needsAudienceVerification(reviewError);
         }
-        if (current())
-          this.error.set(
-            'The renewal decision could not be confirmed. Refresh your subscription billing.',
-          );
+        if (!current()) return;
+        if (audienceIssue) this.audienceReviewPurchase.set(row.purchaseID);
+        this.error.set(
+          'The renewal decision could not be confirmed. Refresh your subscription billing.',
+        );
       }
     });
   }
