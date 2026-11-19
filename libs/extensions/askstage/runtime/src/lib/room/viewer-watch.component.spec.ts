@@ -10,6 +10,7 @@ async function mount(opts: {
   signedIn: boolean;
   viewer?: boolean;
   streamMode?: 'rtmp' | 'none';
+  onAir?: boolean;
 }) {
   const enter = vi.fn();
   const isViewer = vi.fn().mockResolvedValue(opts.viewer === true);
@@ -28,6 +29,7 @@ async function mount(opts: {
   fixture.componentRef.setInput('code', 'rc8zf4');
   fixture.componentRef.setInput('signedIn', opts.signedIn);
   fixture.componentRef.setInput('streamMode', opts.streamMode);
+  fixture.componentRef.setInput('onAir', opts.onAir);
   fixture.detectChanges();
   TestBed.tick();
   await Promise.resolve();
@@ -100,5 +102,31 @@ describe('Watch on a live show', () => {
     expect(
       fixture.nativeElement.querySelector('[data-test="viewer-room"]'),
     ).toBeTruthy();
+  });
+  it('shows a Starting soon placeholder while nobody is on air', async () => {
+    const { fixture } = await mount({
+      signedIn: true,
+      viewer: true,
+      streamMode: 'rtmp',
+      onAir: false,
+    });
+    expect(
+      fixture.nativeElement.querySelector('[data-test="starting-soon"]'),
+    ).toBeTruthy();
+    expect(text(fixture)).toContain('Starting soon');
+  });
+  it('shows no placeholder when someone is on air or it is not known', async () => {
+    for (const onAir of [true, undefined]) {
+      const { fixture } = await mount({
+        signedIn: true,
+        viewer: true,
+        streamMode: 'rtmp',
+        onAir,
+      });
+      expect(
+        fixture.nativeElement.querySelector('[data-test="starting-soon"]'),
+      ).toBeNull();
+      TestBed.resetTestingModule();
+    }
   });
 });
