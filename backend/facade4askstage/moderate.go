@@ -398,7 +398,8 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 			return fmt.Errorf("askstage: public question %s has no public entry", req.QuestionID)
 		}
 		openUpdates = append(openUpdates, set(dbo4askstage.StatusOfHidden, dbo4askstage.FieldStatusOf, req.QuestionID))
-		qVideo, err := f.freeVideo(ctx, tx, req.Show, q, s, videoFree{held: true})
+		purge := s != nil && s.State == dbo4askstage.ShowStateEnded && s.Usage != nil
+		qVideo, err := f.freeVideo(ctx, tx, req.Show, q, s, videoFree{held: true, purge: purge})
 		if err != nil {
 			return err
 		}

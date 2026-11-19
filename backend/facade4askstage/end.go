@@ -190,6 +190,8 @@ func countParticipants(ctx context.Context, qe dal.QueryExecutor, show dal4askst
 // from usage, as the sheet accepts.
 func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*dbo4askstage.ShowUsage, error) {
 	var questions, people int
+	var clipStamp string
+	var clipBoardVersion int
 	var counted *dbo4askstage.ShowUsage
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
 		s := new(dbo4askstage.ShowDbo)
@@ -205,6 +207,19 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 		if questions, err = countRecords(ctx, tx, dal4askstage.NewQuestionsRef(show)); err != nil {
 			return err
 		}
+		clipStamp = ""
+		// Existing recordings need a durable disposition even on a writer
+		// without an object-store binding. An empty show needs no extra reads.
+		if questions > 0 && s.State == dbo4askstage.ShowStateEnded && s.LevelKind() == dbo4askstage.LevelVideo {
+			if validateTakeID(s.StampID, "st_") != nil {
+				return ErrInvalidState
+			}
+			o, _, err := getOpen(ctx, tx, show)
+			if err != nil {
+				return err
+			}
+			clipStamp, clipBoardVersion = s.StampID, o.V
+		}
 		people, err = countParticipants(ctx, tx, show)
 		return err
 	})
@@ -213,6 +228,11 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 	}
 	if counted != nil {
 		return counted, nil
+	}
+	if clipStamp != "" {
+		if err := f.markEndedPrivateClips(ctx, show, clipStamp); err != nil {
+			return nil, err
+		}
 	}
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		s := new(dbo4askstage.ShowDbo)
@@ -226,6 +246,12 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 		o, oRec, err := getOpen(ctx, tx, show)
 		if err != nil {
 			return err
+		}
+		// Hide remains authorized after End. If a moderator hid an approved
+		// clip while cleanup was reading its pages, the next count must
+		// revisit that original before usage can retire discovery.
+		if clipStamp != "" && (s.StampID != clipStamp || o.V != clipBoardVersion) {
+			return ErrTryAgain
 		}
 		votes := 0
 		for n := range s.Settings.Counters {
