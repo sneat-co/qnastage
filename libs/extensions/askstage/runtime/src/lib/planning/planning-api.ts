@@ -193,6 +193,8 @@ export class SneatPlanningApi implements PlanningApi {
   });
 
   async createShow(body: CreateShowBody): Promise<PlannedShow> {
+    if (this.referrals?.accountRecordingEnabled === true)
+      await this.referrals.beforeNewShow?.(body.requestID);
     const a = await firstValueFrom(
       this.api.post<ShowAnswer>(
         'askstage/create_show',

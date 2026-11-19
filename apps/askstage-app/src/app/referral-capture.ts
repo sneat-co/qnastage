@@ -4,8 +4,17 @@ import {
   makeEnvironmentProviders,
   PLATFORM_ID,
   provideEnvironmentInitializer,
+  DestroyRef,
 } from '@angular/core';
+import { SneatApiService } from '@sneat/api';
+import { filter, firstValueFrom } from 'rxjs';
 import {
+  acknowledgeReferralHints,
+  claimReferralHints,
+  referralOwner,
+} from './referral-account-handoff';
+import {
+  SneatAuthStateService,
   captureReferralFromUrl,
   isReferralCode,
   readReferralCodes,
@@ -18,9 +27,13 @@ import {
 
 /** An explicitly configured landing captures the original URL before auth redirects. */
 export function provideReferralCapture(
-  policy: Omit<AskstageReferralConfig, 'store'>,
+  policy: Omit<AskstageReferralConfig, 'store' | 'beforeNewShow'>,
 ) {
+  let beforeNewShow: ((requestID: string) => Promise<void>) | undefined;
   const config: AskstageReferralConfig = {
+    beforeNewShow: async (requestID) => {
+      await beforeNewShow?.(requestID);
+    },
     ...policy,
     store: { captureReferralFromUrl, isReferralCode, readReferralCodes },
   };
@@ -33,9 +46,95 @@ export function provideReferralCapture(
         'navigation',
       )[0] as PerformanceNavigationTiming | undefined;
       // Refresh and history traversal preserve the order of previously opened links.
-      if (navigation?.type === 'navigate') {
-        captureAskstageReferral(doc.location.href, config);
+      let landing =
+        navigation?.type === 'navigate' ? doc.location.href : undefined;
+      const capture = () => {
+        if (landing) captureAskstageReferral(landing, config);
+        landing = undefined;
+      };
+      if (config.accountRecordingEnabled !== true) {
+        capture();
+        return;
       }
+      const view = doc.defaultView;
+      if (config.serverAcceptsReferralCodes !== true || !view?.navigator?.locks)
+        return;
+      const locks = view.navigator.locks;
+      const lock = 'askstage.referral-account-handoff';
+      const api = inject(SneatApiService);
+      const auth = inject(SneatAuthStateService);
+      let generation = 0;
+      let account: string | undefined;
+      let active: { visit: number; promise: Promise<void> } | undefined;
+      const flush = async (visit: number) => {
+        const uid = account;
+        const { owner, codes } = await locks.request(lock, async () => {
+          // Lock requests follow auth-event order. A switch while hashing
+          // cannot move the first account's outstanding hints to the next one.
+          const owner = uid ? await referralOwner(uid) : undefined;
+          capture();
+          return {
+            owner,
+            codes: owner ? claimReferralHints(view.localStorage, owner) : [],
+          };
+        });
+        if (!uid || !owner || !codes.length || generation !== visit) return;
+        await firstValueFrom(
+          api.post<void>('invites/record_referral_codes', {
+            productID: 'askstage',
+            expectedUserID: uid,
+            codes,
+          }),
+        );
+        await locks.request(lock, () =>
+          acknowledgeReferralHints(view.localStorage, owner, codes),
+        );
+      };
+      const sync = () => {
+        const visit = generation;
+        if (active?.visit === visit) return active.promise;
+        const promise = flush(visit).finally(() => {
+          if (active?.visit === visit) active = undefined;
+        });
+        active = { visit, promise };
+        return promise;
+      };
+      const resume = () => {
+        void sync().catch(() => undefined);
+      };
+      beforeNewShow = async (requestID) => {
+        if (!account) return;
+        const uid = account;
+        let first = false;
+        try {
+          first = config.isFirstNewShowRequest(requestID) === true;
+        } catch {
+          /* Unavailable device eligibility does not restrict ordinary creation. */
+        }
+        try {
+          await sync();
+        } catch (err) {
+          if (first) throw err;
+        }
+
+        if (account !== uid) throw new Error('Signed-in account changed');
+      };
+      const subscription = auth.authUser
+        .pipe(filter((user) => user !== undefined))
+        .subscribe((user) => {
+          account = user?.isAnonymous === false ? user.uid : undefined;
+          generation++;
+          resume();
+        });
+
+      view.addEventListener('focus', resume);
+      view.addEventListener('online', resume);
+      inject(DestroyRef).onDestroy(() => {
+        generation++;
+        subscription.unsubscribe();
+        view.removeEventListener('focus', resume);
+        view.removeEventListener('online', resume);
+      });
     }),
   ]);
 }

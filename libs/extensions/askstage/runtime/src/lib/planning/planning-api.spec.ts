@@ -3,7 +3,7 @@ import { Injector } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { of } from 'rxjs';
+import { firstValueFrom, of, Subject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import { SneatPlanningApi } from './planning-api';
 import {
@@ -116,6 +116,36 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
       { method: 'post', path: 'askstage/create_show', body: later },
     ]);
     expect(calls[2].body).toBe(later);
+  });
+
+  it('waits for the signed first recording and never forwards unowned local hints', async () => {
+    const gate = new Subject<void>();
+    const { api, calls } = setup(golden('create_show'), {
+      serverAcceptsReferralCodes: true,
+      accountRecordingEnabled: true,
+      beforeNewShow: () => firstValueFrom(gate),
+      landing: new URL('https://askstage.test/app'),
+      isFirstNewShowRequest: () => true,
+      store: {
+        isReferralCode: (v): v is string => typeof v === 'string',
+        captureReferralFromUrl: () => true,
+        readReferralCodes: () => {
+          throw new Error('unowned hints accessed');
+        },
+      },
+    });
+    const body = {
+      spaceID: 'spacezulu7q',
+      requestID: 'abcdefghij0123456789',
+      title: 'A show',
+      description: 'A description',
+      settings: { callerSeconds: 120, counters: 10 as const },
+    };
+    const made = api.createShow(body);
+    expect(calls).toEqual([]);
+    gate.next();
+    await made;
+    expect(calls[0].body).toBe(body);
   });
 
   it('POST askstage/edit_show: answers the edited {show}', async () => {
