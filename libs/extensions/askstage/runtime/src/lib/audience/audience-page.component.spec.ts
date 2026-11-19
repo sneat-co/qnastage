@@ -805,7 +805,7 @@ describe('private audience call-in Offer', () => {
       'The host has invited you to call in',
     );
     expect(invitation()?.textContent).toContain(
-      'You already gave broadcast consent when you offered to call in.',
+      'Accept to go on air on the creator’s channels.',
     );
     expect(invitation()?.textContent).not.toContain(prompt.promptID);
     expect(root.querySelector('main')?.textContent).not.toContain(
@@ -847,6 +847,22 @@ describe('private audience call-in Offer', () => {
     expect(trigger?.getAttribute('aria-expanded')).toBe('false');
     click(root, 'Offer to call in');
     expect(await page.render()).toContain(copy);
+    const agree = Array.from(root.querySelectorAll('ion-button')).find(
+      (button) => button.textContent?.trim() === 'Agree and offer',
+    );
+    const consentID = agree
+      ?.closest('[role="group"]')
+      ?.getAttribute('aria-describedby');
+    expect(consentID).toBe('call-in-consent-mine');
+    const description = root.querySelector(`[id="${consentID}"]`)?.textContent;
+    expect(description).toContain('creator’s public channels');
+    expect(description).toContain('permanent recording for public replay');
+    expect(description).toContain('creator manages the replay');
+    expect(description).toContain('withdraw consent for future broadcast');
+    expect(description).toContain(
+      'AskStage cannot remove what has already aired',
+    );
+    expect(description).toContain(copy);
     expect(opener()).toBe(trigger);
     expect(trigger?.getAttribute('aria-expanded')).toBe('true');
     expect(source.offer).not.toHaveBeenCalled();

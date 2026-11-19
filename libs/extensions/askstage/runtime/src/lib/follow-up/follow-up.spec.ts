@@ -198,6 +198,10 @@ describe('follow-up permissions, retries and private media', () => {
       invitation: { roomID: 'one', name: 'Sponsors' },
     });
     await ui.refresh();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'stays out of the broadcast and its recording',
+    );
     ui.open('two', 'Other room');
     expect(ui['session']()).toBeUndefined();
     ui.open('one', 'Sponsors');
