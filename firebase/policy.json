@@ -1,5 +1,6 @@
 {
   "serverOnlyExtension": "askstage",
+  "publicGlobalDocumentGets": ["showStamps"],
   "indexes": [
     {
       "collectionGroup": "shows",
