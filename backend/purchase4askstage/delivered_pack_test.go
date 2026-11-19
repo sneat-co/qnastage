@@ -18,7 +18,7 @@ func TestDeliveredPackShowMatchesOriginal(t *testing.T) {
 	ref := d.ShowRef{SpaceID: coretypes.SpaceID(e.lot.Scope.SpaceID), ShowID: "unit"}
 	original := e.a.order
 	end := e.lot.PaidAt.Add(time.Hour)
-	row := b.ShowDbo{Kind: b.ShowKind, State: b.ShowStateEnded, PurchaseID: e.lot.ID, CreatedBy: e.lot.Scope.PayerUserID, EndedAt: &end, Level: &b.ShowLevel{Kind: b.LevelVideo}}
+	row := b.ShowDbo{Kind: b.ShowKind, State: b.ShowStateEnded, PurchaseID: e.lot.ID, CreatedBy: "draft-planner", EndedAt: &end, Level: &b.ShowLevel{Kind: b.LevelVideo}}
 	saveShow := func() {
 		require.NoError(t, e.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 			return tx.Set(ctx, record.NewRecordWithData(d.NewShowKey(ref), &row))
@@ -34,6 +34,11 @@ func TestDeliveredPackShowMatchesOriginal(t *testing.T) {
 	}
 	_, err := read(original)
 	require.Error(t, err)
+	row.State = b.ShowStateLive
+	saveShow()
+	_, err = read(original)
+	require.ErrorIs(t, err, s.ErrConflict)
+	row.State = b.ShowStateEnded
 	row.PurchaseID = "missing"
 	saveShow()
 	_, err = read(original)
@@ -74,12 +79,10 @@ func TestDeliveredPackShowMatchesOriginal(t *testing.T) {
 		_, err = read(q)
 		require.Error(t, err)
 	}
-	row.CreatedBy = "other"
-	saveShow()
-	_, err = read(original)
+	drafter := original
+	drafter.Scope.PayerUserID = row.CreatedBy
+	_, err = read(drafter)
 	require.Error(t, err)
-	row.CreatedBy = original.Scope.PayerUserID
-	saveShow()
 	e.lot.Restricted = true
 	e.save(t)
 	_, err = read(original)

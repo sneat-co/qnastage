@@ -23,7 +23,8 @@ type DeliveredPackShow struct {
 
 // ReadDeliveredPackShow matches the resolved original order to its purchase
 // and delivered show in the caller's transaction. It accepts a closed pack
-// when the delivered use and its original funding remain valid.
+// when the delivered use and its original funding remain valid. The payer comes
+// from the original purchase. A different Space planner can author the draft.
 func (store *Store) ReadDeliveredPackShow(ctx context.Context, tx dal.ReadTransaction, show dal4askstage.ShowRef, original s.Order) (DeliveredPackShow, error) {
 	var result DeliveredPackShow
 	if !validScope(original.Scope) || string(show.SpaceID) != original.Scope.SpaceID || !validID(show.ShowID) || !validID(original.ID) {
@@ -33,7 +34,7 @@ func (store *Store) ReadDeliveredPackShow(ctx context.Context, tx dal.ReadTransa
 	if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(show), &row)); err != nil {
 		return result, err
 	}
-	if row.Kind != dbo4askstage.ShowKind || row.State != dbo4askstage.ShowStateEnded || row.LevelKind() != dbo4askstage.LevelVideo || row.EndedAt == nil || row.EndedAt.IsZero() || row.CreatedBy != original.Scope.PayerUserID || row.PurchaseID == "" {
+	if row.Kind != dbo4askstage.ShowKind || row.State != dbo4askstage.ShowStateEnded || row.LevelKind() != dbo4askstage.LevelVideo || row.EndedAt == nil || row.EndedAt.IsZero() || row.PurchaseID == "" {
 		return result, s.ErrConflict
 	}
 	purchase, err := readScoped(ctx, tx, original.Scope, row.PurchaseID)
