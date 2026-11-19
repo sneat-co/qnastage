@@ -103,7 +103,7 @@
     // the footer's Privacy link is already in this page's language (/privacy/ or /<locale>/privacy/)
     var privacy = document.querySelector('.footer a[href$="/privacy/"]');
     b.innerHTML = '<p>' + t('AskStage.tv uses Google Analytics cookies to count visits. Never for ads, never sold. They stay off until you accept.') + ' <a href="' + (privacy ? privacy.getAttribute('href') : '/privacy/') + '">' + t('Privacy') + '</a></p>' +
-      '<div class="ga-consent-actions"><button type="button" class="ga-decline">' + t('Decline') + '</button><button type="button" class="ga-accept">' + t('Accept') + '</button></div>';
+      '<div class="ga-consent-actions"><button type="button" class="ga-decline">' + t('Decline') + '</button><button type="button" class="ga-accept"><span class="ga-check" aria-hidden="true">✓</span>' + t('Accept') + '</button></div>';
     document.body.appendChild(b);
     b.querySelector('.ga-accept').addEventListener('click', function () { setConsent('granted'); });
     b.querySelector('.ga-decline').addEventListener('click', function () { setConsent('denied'); });
