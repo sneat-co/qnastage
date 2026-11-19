@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import worker, { channelRoute, questionRoute, showRoute } from './worker.mjs';
+import worker, {
+  channelRoute,
+  pages,
+  questionRoute,
+  releasedPages,
+  releasedShowRoute,
+  showRoute,
+} from './worker.mjs';
 
 function harness(status = 404) {
   const calls = [];
@@ -119,6 +126,24 @@ test('root, assets and lazy navigation preserve method, headers and bytes', asyn
       await (await worker.fetch(request(path), h.env)).text(),
       'APP',
     );
+  }
+});
+
+test('serves /app/shows, the document behind the canonical askstage.tv/shows/, with its query', async () => {
+  // The askstage.tv edge 308s /shows, /show and /show/ to /shows/ and forwards
+  // /shows/ here as /app/shows; this worker itself redirects only /app.
+  for (const method of ['GET', 'HEAD']) {
+    const { calls, env } = harness();
+    const response = await worker.fetch(
+      request('/app/shows?space=a', method),
+      env,
+    );
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), method === 'GET' ? 'APP' : '');
+    assert.deepEqual(calls, [
+      ['/shows', '?space=a', method],
+      ['/index.html', '?space=a', method],
+    ]);
   }
 });
 
@@ -279,4 +304,14 @@ test('question IDs keep their case: the route never folds them', () => {
   assert.match('/youtube/@TheCreator', channelRoute);
   assert.match('/youtube/@TheCreator/profile', channelRoute);
   assert.doesNotMatch('/youtube/@TheCreator/', channelRoute);
+});
+
+test('the released list is the old app; the app list is Studio (split for release order)', () => {
+  assert.equal(releasedPages.has('/studio'), false);
+  assert.equal(releasedPages.has('/host'), true);
+  assert.equal(releasedShowRoute.test('/studio/show/bcdf23'), false);
+  assert.equal(releasedShowRoute.test('/follow-up/bcdf23'), true);
+  assert.equal(pages.has('/studio'), true);
+  assert.equal(pages.has('/host'), false);
+  assert.equal(showRoute.test('/studio/show/bcdf23/edit'), true);
 });

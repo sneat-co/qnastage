@@ -39,6 +39,11 @@ func TestSetStreamWatchByCode(t *testing.T) {
 	_, err = f.SetStreamWatchByCode(ctx, uidOnly(viewer1), req(yt))
 	wantErr(t, err, ErrForbidden)
 
+	// A text show has no watch links.
+	_, err = f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req(yt))
+	wantErr(t, err, ErrInvalidState)
+	e.showUpdate(update.ByFieldName("level", &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}))
+
 	// The host sets the links; the server sets the source.
 	got, err := f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req(yt, tw))
 	if err != nil || len(got) != 2 || got[0].Source != "host" || got[1].Source != "host" {
@@ -78,11 +83,24 @@ func TestSetStreamWatchByCode(t *testing.T) {
 		t.Fatalf("the write touched the intervals: %+v", s)
 	}
 
+	// The staff board carries them too (never cached), for Studio's form.
+	board, err := f.HostBoardByCode(ctx, uidOnly(hostUser), show.Code)
+	if err != nil || !board.Video || len(board.Watch) != 1 || board.Watch[0] != got[0] {
+		t.Fatalf("host board = %+v, %v", board, err)
+	}
+
 	// The live answer carries the links.
 	live, err := f.Live(ctx, testShow)
 	if err != nil || len(live.Watch) != 1 || live.Watch[0] != got[0] {
 		t.Fatalf("live = %+v, %v", live, err)
 	}
+
+	// A plan switched back to text keeps stored links, but live never serves them.
+	e.showUpdate(update.ByFieldName("level", &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelText}))
+	if live, err := f.Live(ctx, testShow); err != nil || live.Watch != nil {
+		t.Fatalf("text live = %+v, %v", live, err)
+	}
+	e.showUpdate(update.ByFieldName("level", &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}))
 
 	// An empty list clears the field.
 	got, err = f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req())
@@ -94,6 +112,13 @@ func TestSetStreamWatchByCode(t *testing.T) {
 	}
 	if live, err = f.Live(ctx, testShow); err != nil || live.Watch != nil {
 		t.Fatalf("live after clear = %+v, %v", live, err)
+	}
+	if board, err = f.HostBoardByCode(ctx, uidOnly(hostUser), show.Code); err != nil || !board.Video || board.Watch != nil {
+		t.Fatalf("host board after clear = %+v, %v", board, err)
+	}
+	e.showUpdate(update.ByFieldName("stream", nil))
+	if board, err = f.HostBoardByCode(ctx, uidOnly(hostUser), show.Code); err != nil || board.Watch != nil {
+		t.Fatalf("host board, no stream = %+v, %v", board, err)
 	}
 
 	// A cancelled show refuses, and its live answer carries no links.
@@ -116,4 +141,25 @@ func TestSetStreamWatchByCode(t *testing.T) {
 	retry := newFacade(&retryOnceDB{inner: e.db, armed: true, between: func() { roles.roles = nil }}, Options{Now: e.clock.now, Roles: defaultRoles(), Happenings: existingHappening(), SpaceRoles: roles})
 	_, err = retry.SetStreamWatchByCode(ctx, uidOnly(organiser), req(yt))
 	wantErr(t, err, ErrForbidden)
+}
+
+func TestSetStreamWatchByCode_OneASecond(t *testing.T) {
+	ctx := t.Context()
+	e := newEnv(t)
+	show := e.createShow()
+	e.showUpdate(update.ByFieldName("level", &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}))
+	f := e.byCode(defaultSpaceRoles())
+	yt := dbo4askstage.StreamWatch{Platform: dbo4askstage.WatchYouTube, VideoID: "dQw4w9WgXcQ"}
+	e.clock.tick()
+	req := SetStreamWatchByCodeRequest{Code: show.Code, RequestID: "w1", Watch: []dbo4askstage.StreamWatch{yt}}
+	if _, err := f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req); err != nil {
+		t.Fatal(err)
+	}
+	// The same request again (a retry) passes; another one in the same second does not.
+	if _, err := f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	req.RequestID = "w2"
+	_, err := f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req)
+	wantErr(t, err, ErrTooFast)
 }

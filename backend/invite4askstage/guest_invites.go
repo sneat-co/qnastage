@@ -12,9 +12,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
@@ -251,4 +253,34 @@ func (GuestInvites) Claim(ctx context.Context, inviteID, pin, userID string, acc
 		return f.GuestInviteRecord{}, f.ErrGuestInviteClosed
 	}
 	return f.GuestInviteRecord{}, fmt.Errorf("askstage guest invite: claim: %w", err)
+}
+
+var _ f.GuestInviteTxReader = GuestInvites{}
+
+// guestGetInviteInTx reads an invite through the caller's session (a seam).
+var guestGetInviteInTx = func(ctx context.Context, tx dal.ReadSession, id string) (*dbo4invitus.InviteDbo, error) {
+	inv, _, err := facade4invitus.GetInviteByID(ctx, tx, id)
+	return inv, err
+}
+
+// AcceptedInTx implements facade4askstage.GuestInviteTxReader: the invite,
+// read through tx, is the show's genuine guest invite and still accepted by
+// userID. Anything else is ErrGuestInviteClosed; read faults stay errors.
+func (GuestInvites) AcceptedInTx(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, inviteID, userID string) error {
+	if userID == "" || !strings.HasPrefix(inviteID, "mi_") {
+		return f.ErrGuestInviteClosed
+	}
+	//firestore:path ext/invitus/invites/{id} -- Invitus GetInviteByID reads its own invite record (seam for tests)
+	inv, err := guestGetInviteInTx(ctx, tx, inviteID)
+	if record.IsNotFound(err) {
+		return f.ErrGuestInviteClosed
+	}
+	if err != nil {
+		return fmt.Errorf("askstage guest invite: re-read: %w", err)
+	}
+	if !guestGenuine(inv) || inv.TargetIDs[0] != string(show.SpaceID) || inv.TargetIDs[1] != show.ShowID ||
+		guestStatus(inv) != f.GuestInviteAccepted || !slices.Contains(inv.AcceptedByUserIDs, userID) {
+		return f.ErrGuestInviteClosed
+	}
+	return nil
 }

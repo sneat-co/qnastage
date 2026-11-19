@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/sneat-go-core/apicore"
@@ -130,6 +132,7 @@ func TestAuthMatrix(t *testing.T) {
 			return PathSetSubmissions, e.submissionsBody("closed")
 		}},
 		{"set_stream_watch", host, http.MethodPost, func(e *env, _ string) (string, string) {
+			e.videoLevel()
 			return PathSetStreamWatch, `{"code":"` + e.code + `","requestID":"w","watch":[{"platform":"twitch","channel":"thecreator"}]}`
 		}},
 		{"end_show", host, http.MethodPost, func(e *env, _ string) (string, string) {
@@ -795,6 +798,12 @@ func TestPublicReadsSameForEveryOrigin(t *testing.T) {
 // a bad list is 400, and an empty list clears it.
 func TestSetStreamWatch(t *testing.T) {
 	e := newEnv(t)
+	// A text show has no watch links.
+	text := `{"code":"` + e.code + `","requestID":"t","watch":[]}`
+	if w := e.do(http.MethodPost, PathSetStreamWatch, uidHost, text); w.Code != http.StatusConflict {
+		t.Fatalf("text show: %d %s", w.Code, w.Body)
+	}
+	e.videoLevel()
 	body := func(watch string) string {
 		return `{"code":"` + e.code + `","requestID":"w","watch":` + watch + `}`
 	}
@@ -822,4 +831,9 @@ func TestSetStreamWatch(t *testing.T) {
 	if strings.TrimSpace(w.Body.String()) != `{"watch":[]}` {
 		t.Fatalf("clear %s", w.Body)
 	}
+}
+
+// videoLevel makes the test show a video show (watch links are a video show's).
+func (e *env) videoLevel() {
+	e.update(dal4askstage.NewShowKey(testShow), update.ByFieldName("level", &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}))
 }

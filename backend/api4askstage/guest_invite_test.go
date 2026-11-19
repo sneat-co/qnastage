@@ -23,6 +23,7 @@ type guestHTTPPort struct {
 	inv      f.GuestInviteRecord
 	minted   bool
 	admitted string
+	stage    *httpStage
 }
 
 func (p *guestHTTPPort) Mint(_ context.Context, show dal4askstage.ShowRef, inviter, _ string) (f.GuestInviteRecord, error) {
@@ -62,8 +63,17 @@ func (p *guestHTTPPort) Claim(_ context.Context, id, pin, uid string, accept boo
 	}
 	return p.inv, nil
 }
-func (p *guestHTTPPort) AdmitGuest(_ context.Context, _ dal4askstage.ShowRef, _, guest string) error {
+func (p *guestHTTPPort) AdmitGuest(ctx context.Context, show dal4askstage.ShowRef, _, guest string, stillAccepted func(context.Context, dal.ReadSession) error) error {
+	if err := stillAccepted(ctx, nil); err != nil {
+		return err
+	}
 	p.admitted = guest
+	return nil
+}
+func (p *guestHTTPPort) AcceptedInTx(_ context.Context, _ dal.ReadSession, show dal4askstage.ShowRef, id, uid string) error {
+	if id != p.inv.InviteID || show != p.inv.Show || p.inv.Status != f.GuestInviteAccepted || p.inv.ClaimedBy != uid {
+		return f.ErrGuestInviteClosed
+	}
 	return nil
 }
 
@@ -72,11 +82,15 @@ func guestHTTPEnv(t *testing.T) (*env, *guestHTTPPort) {
 	p := new(guestHTTPPort)
 	o := options(e.clock, 2)
 	o.StaffGrants = &viewersHTTPPort{}
-	o.GuestInvites, o.GuestAdmission = p, p
+	o.GuestInvites, o.GuestAdmission, o.GuestInviteTxReader = p, p, p
+	stage := &httpStage{}
+	p.stage = stage
+	o.CallInTurns, o.GuestRemoval = stage, stage
+	o.BroadcastConsentWithdrawal = httpConsent{uidViewerA: true}
 	o.FullSignIn = func(tok *sneatauth.Token) bool { return tok.UID != uidOutsider } // the outsider signed in anonymously
 	o.CallerBroadcastWording = f.CallerBroadcastNoticeID
 	o.CallInConsents = syntheticCallInConsent{}
-	o.CallInEntitlements = &syntheticEntitlements{roles: map[string][]string{uidViewerA: {f.ParticipantRoleGuest}}}
+	o.CallInEntitlements = guestAccess{}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	s := e.storedShow(showID)
 	s.Level = &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}
@@ -98,7 +112,7 @@ func TestGuestInviteRoutes(t *testing.T) {
 
 	w = e.must(http.MethodGet, PathShowGuests+"?code="+e.code, uidOwner, "")
 	require.JSONEq(t, `{"invites":[{"inviteID":"inv1","pin":"pin1","status":"pending","created":"2026-11-19T10:00:00Z"}],
-		"guests":[{"contactID":"contact1","name":"Ann Viewer"}],"limit":20}`, w.Body.String())
+		"guests":[{"contactID":"contact1","name":"Ann Viewer","onStage":false,"broadcast":"absent"}],"limit":20,"stageRev":0}`, w.Body.String())
 	require.Equal(t, http.StatusNotFound, e.do(http.MethodGet, PathShowGuests+"?code="+e.code, uidMember, "").Code)
 
 	invite := fmt.Sprintf(`{"code":%q,"inviteID":"inv1","pin":"pin1"}`, e.code)
@@ -137,4 +151,33 @@ func TestGuestInviteRoutes(t *testing.T) {
 	require.Contains(t, w.Body.String(), `"code":"guest_invite_not_yet"`)
 	require.Equal(t, http.StatusMethodNotAllowed, e.do(http.MethodGet, PathAcceptGuestInvite, uidViewerA, "").Code)
 	require.Equal(t, http.StatusBadRequest, e.do(http.MethodPost, PathGuestInvite, uidViewerA, `{"code":"x","pin":"p","extra":1}`).Code)
+}
+
+// guestScenario records the guest invite routes for the client contract
+// (testdata/contract): the owner mints and lists, the invited person reads,
+// accepts and consents, a second invite is declined, the owner revokes.
+func guestScenario(t *testing.T) []recorded {
+	e, _ := guestHTTPEnv(t)
+	create := fmt.Sprintf(`{"code":%q,"requestID":"rq-guest-1"}`, e.code)
+	created := e.must(http.MethodPost, PathCreateGuestInvite, uidOwner, create)
+	listed := e.must(http.MethodGet, PathShowGuests+"?code="+e.code, uidOwner, "")
+	invite := fmt.Sprintf(`{"code":%q,"inviteID":"inv1","pin":"pin1"}`, e.code)
+	read := e.must(http.MethodPost, PathGuestInvite, uidViewerA, invite)
+	accepted := e.must(http.MethodPost, PathAcceptGuestInvite, uidViewerA, invite)
+	consented := e.must(http.MethodPost, PathGiveGuestBroadcastConsent, uidViewerA,
+		fmt.Sprintf(`{"code":%q,"wording":%q}`, e.code, f.CallerBroadcastNoticeID))
+	// A second show env with its own one invite: declined, then revoked.
+	d, _ := guestHTTPEnv(t)
+	d.must(http.MethodPost, PathCreateGuestInvite, uidOwner, fmt.Sprintf(`{"code":%q,"requestID":"rq-guest-2"}`, d.code))
+	declined := d.must(http.MethodPost, PathDeclineGuestInvite, uidViewerB, fmt.Sprintf(`{"code":%q,"inviteID":"inv1","pin":"pin1"}`, d.code))
+	revoked := d.must(http.MethodPost, PathRevokeGuestInvite, uidOwner, fmt.Sprintf(`{"code":%q,"inviteID":"inv1"}`, d.code))
+	return []recorded{
+		{"create_guest_invite", created},
+		{"show_guests", listed},
+		{"guest_invite", read},
+		{"accept_guest_invite", accepted},
+		{"give_guest_broadcast_consent", consented},
+		{"decline_guest_invite", declined},
+		{"revoke_guest_invite", revoked},
+	}
 }

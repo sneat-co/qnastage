@@ -14,6 +14,10 @@
 
 import { ApprovedClipComponent } from '../board/approved-clip.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
+import { ShareLinkComponent } from '../brand/share-link.component';
+import { StreamWatchEditorComponent } from './stream-watch-editor.component';
+import { ShowVisibilityComponent } from './show-visibility.component';
+import { LiveStreamStatus, STREAM_STATUS_TEXT } from './stream-status';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -100,13 +104,16 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
   selector: 'askstage-host-dashboard-page',
   templateUrl: './host-dashboard-page.component.html',
   styleUrl: './host-dashboard-page.component.scss',
-  providers: [AudienceBoardService, HostBoardService],
+  providers: [AudienceBoardService, HostBoardService, LiveStreamStatus],
   viewProviders: [AudienceBroadcastConsentService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ApprovedClipComponent,
     ModeratorClipReviewComponent,
     FollowUpLinkComponent,
+    ShareLinkComponent,
+    StreamWatchEditorComponent,
+    ShowVisibilityComponent,
     RouterLink,
     IonHeader,
     IonToolbar,
@@ -144,6 +151,13 @@ export class HostDashboardPageComponent implements OnDestroy {
   readonly code = input.required<string>();
 
   protected readonly board = inject(AudienceBoardService);
+  /** B3: the destinations' status, heard from this page's open video room. */
+  protected readonly streamStatus = inject(LiveStreamStatus);
+  private readonly resetStreamStatus = effect(() => {
+    this.code(); // another show: start empty
+    untracked(() => this.streamStatus.reset());
+  });
+  protected readonly streamStatusText = STREAM_STATUS_TEXT;
   protected readonly staff = inject(HostBoardService);
   private readonly alerts = inject(AlertController);
   private readonly router = inject(Router);

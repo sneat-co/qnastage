@@ -5,7 +5,7 @@
     </ion-buttons>
     <ion-title>
       <div class="htitle">
-        <span class="kicker">Host dashboard</span>
+        <span class="kicker">Studio</span>
         <span class="name">{{ $title() }}</span>
       </div>
     </ion-title>
@@ -83,12 +83,6 @@
               <ion-button fill="solid" (click)="retry()">Try again</ion-button>
             }
             @if (problem === 'forbidden') {
-              @if ($videoVisible() && $signedIn()) {
-                <askstage-follow-up-link
-                  [code]="code()"
-                  [phase]="$state() ?? ''"
-                />
-              }
               <ion-button [routerLink]="['/show', code()]" fill="clear">
                 Open the audience page
               </ion-button>
@@ -102,11 +96,17 @@
           </ion-item>
         </ion-list>
       </ion-card>
+      @if (problem === 'forbidden' && $videoVisible() && $signedIn()) {
+        <!-- A follow-upper (no staff board) still gets their room here, in
+             every state, as its own block under the card. -->
+        <askstage-follow-up-link
+          [code]="code()"
+          [phase]="$state() ?? ''"
+          [embed]="true"
+        />
+      }
     } @else {
       <div class="strip">
-        @if ($videoVisible() && $signedIn() && !$demo()) {
-          <askstage-follow-up-link [code]="code()" [phase]="$state() ?? ''" />
-        }
         @if (staff.$loading()) {
           <ion-skeleton-text
             [animated]="true"
@@ -154,6 +154,7 @@
             rel="noopener"
             >askstage.tv/show/{{ code() }}</a
           >
+          <askstage-share-link [code]="code()" [title]="$title()" />
           <span class="grow"></span>
           @if ($canOpenRoom() && $roomEntry(); as roomEntry) {
             <ion-button
@@ -231,6 +232,22 @@
           [demo]="$demo()"
           [demoCaps]="live.demoCaps"
         />
+        @if (streamStatus.$status(); as heard) {
+          <ion-note
+            class="stream-status ion-text-wrap"
+            [color]="
+              heard.kind === 'live'
+                ? 'success'
+                : heard.kind === 'stopped'
+                  ? 'medium'
+                  : 'warning'
+            "
+            role="status"
+            aria-live="polite"
+            data-test="stream-status"
+            >{{ streamStatusText[heard.kind] }}</ion-note
+          >
+        }
         @if (live.verticalStatus === 'failed') {
           <ion-note
             class="vertical-stopped ion-text-wrap"
@@ -252,6 +269,31 @@
             [context]="context"
             (attempted)="videoAttempted()"
             (openRoomRequested)="openRoomForVideo()"
+          />
+        }
+      }
+
+      @if ($videoVisible() && $signedIn() && !$demo()) {
+        <!-- Follow-up setup and rooms open here in Studio, in every state:
+             thank-you copy, follow-uppers and transfers (A2). -->
+        <askstage-follow-up-link
+          [code]="code()"
+          [phase]="$state() ?? ''"
+          [embed]="true"
+        />
+      }
+
+      @if ($perm().runShow && $state() !== 'cancelled' && !$demo()) {
+        <!-- Public or unlisted (AP-6d); shown only to the Space's owner or admin. -->
+        <askstage-show-visibility [code]="code()" [state]="$state()" />
+      }
+
+      @if ($perm().runShow && $isVideo() && $state() !== 'cancelled') {
+        <!-- One editor per show: a new code starts a fresh form. -->
+        @for (c of [code()]; track c) {
+          <askstage-stream-watch-editor
+            [code]="c"
+            [current]="$answer()?.watch ?? []"
           />
         }
       }

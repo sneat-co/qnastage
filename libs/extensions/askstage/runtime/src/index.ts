@@ -141,3 +141,12 @@ export {
 } from './lib/audience/participant-clip-api';
 
 export { ASKSTAGE_TEST_QUESTION_BOOSTS } from './lib/audience/question-boost.component';
+
+export {
+  playableStreams,
+  pickStream,
+  youtubeVideoIDFrom,
+  twitchChannelFrom,
+} from './lib/audience/stream-player';
+export { StreamPlayerComponent } from './lib/audience/stream-player.component';
+export { ShareLinkComponent } from './lib/brand/share-link.component';

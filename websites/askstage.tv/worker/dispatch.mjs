@@ -1,14 +1,23 @@
 // The app owns its document routes: deploy/askstage-app/worker.mjs is the one
 // list (a new app page is added there only). '/' is the landing's home, never
 // forwarded.
+// Until the app release with Studio is live, the landing forwards what the
+// released app serves (releasedPages, releasedShowRoute); see worker.mjs.
 import {
-  pages as appPages,
-  showRoute as showDocument,
+  releasedPages as appPages,
+  releasedShowRoute as showDocument,
   questionRoute as questionDocument,
   channelRoute as channelDocument,
   ssoRoute as ssoSettings,
 } from '../../../deploy/askstage-app/worker.mjs';
 import { readPublic, rewriteHead } from './head.mjs';
+
+// The shows page's canonical URL keeps its trailing slash (founder,
+// 2026-11-19: "Rule: canonical is /shows/"), and "/shows, /show and /show/ all
+// redirect (308) to /shows/". These convenience redirects are the only ones
+// here; every other path is served or is a 404.
+const showsPage = '/shows/';
+const showsRedirects = new Set(['/shows', '/show', '/show/']);
 
 const documentPaths = new Set([...appPages].filter((path) => path !== '/'));
 const reservedAppPath = /^\/(?:__|api|v0)(?:\/|$)/i;
@@ -37,8 +46,9 @@ function isRootDocument(path) {
 }
 
 function appRoute(pathname) {
-  // /show/ is the convenience redirect's address too; the app serves it as /show.
-  if (pathname === '/show/') pathname = '/show';
+  // The app serves the canonical /shows/ as its /shows document: the slash is
+  // the public URL's, and the app worker of any release knows /app/shows.
+  if (pathname === showsPage) pathname = '/shows';
   if (pathname === '/app') return { pathname, document: true };
   if (!pathname.startsWith('/app/')) {
     // The app publisher only handles /app. This rewrite is internal to the
@@ -77,6 +87,14 @@ export default {
     }
 
     const url = new URL(request.url);
+    if (showsRedirects.has(url.pathname)) {
+      // Founder, 2026-11-19: "/shows, /show and /show/ all redirect (308) to
+      // /shows/". A convenience redirect, the only one here; the query stays.
+      url.pathname = showsPage;
+      const headers = new Headers({ ...publicHeaders, Location: url.href });
+      if (url.hostname.endsWith('.workers.dev')) headers.set('X-Robots-Tag', 'noindex');
+      return new Response(null, { status: 308, headers });
+    }
     const route = appRoute(url.pathname);
     if (!route) return env.MARKETING_ASSETS.fetch(request);
     // The routed path, so a trailing slash or the /app prefix cannot skip it.

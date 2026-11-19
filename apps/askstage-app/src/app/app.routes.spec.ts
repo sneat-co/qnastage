@@ -84,7 +84,7 @@ describe('appRoutes', () => {
     }
   });
 
-  it('redirects a bare /show to the /shows list', () => {
+  it('redirects a bare /show to the shows page at /shows/', () => {
     const bare = askstageRoutes.find((r) => r.path === 'show');
     expect(bare?.pathMatch).toBe('full');
     expect(typeof bare?.redirectTo).toBe('function');

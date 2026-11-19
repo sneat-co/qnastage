@@ -133,7 +133,8 @@
   }
 }
 
-.vertical-stopped {
+.vertical-stopped,
+.stream-status {
   display: block;
   padding: 4px 16px;
   animation: vertical-stopped-in 240ms ease-out;

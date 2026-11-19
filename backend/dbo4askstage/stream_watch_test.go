@@ -23,6 +23,7 @@ func TestStreamWatchValidate(t *testing.T) {
 	}
 	good := []StreamWatch{
 		yt(nil), yt(func(w *StreamWatch) { w.Interval, w.OffsetSec = 2, 30 }), yt(func(w *StreamWatch) { w.VideoID = "a-_Z09abcde" }),
+		yt(func(w *StreamWatch) { w.OffsetSec = -WatchOffsetMaxSec }), yt(func(w *StreamWatch) { w.OffsetSec = WatchOffsetMaxSec }),
 		tw(nil), tw(func(w *StreamWatch) { w.Channel = "ab_1" }), tw(func(w *StreamWatch) { w.Channel = strings.Repeat("a", 25) }),
 	}
 	for _, w := range good {
@@ -31,23 +32,25 @@ func TestStreamWatchValidate(t *testing.T) {
 		}
 	}
 	bad := map[string]StreamWatch{
-		"source empty":       yt(func(w *StreamWatch) { w.Source = "" }),
-		"source other":       yt(func(w *StreamWatch) { w.Source = "viewer" }),
-		"platform":           yt(func(w *StreamWatch) { w.Platform = "vimeo" }),
-		"video short":        yt(func(w *StreamWatch) { w.VideoID = "abc" }),
-		"video long":         yt(func(w *StreamWatch) { w.VideoID = "dQw4w9WgXcQx" }),
-		"video char":         yt(func(w *StreamWatch) { w.VideoID = "dQw4w9WgXc!" }),
-		"video empty":        yt(func(w *StreamWatch) { w.VideoID = "" }),
-		"yt channel":         yt(func(w *StreamWatch) { w.Channel = "thecreator" }),
-		"yt negative ival":   yt(func(w *StreamWatch) { w.Interval = -1 }),
-		"yt negative offset": yt(func(w *StreamWatch) { w.OffsetSec = -1 }),
-		"tw short":           tw(func(w *StreamWatch) { w.Channel = "abc" }),
-		"tw long":            tw(func(w *StreamWatch) { w.Channel = strings.Repeat("a", 26) }),
-		"tw upper":           tw(func(w *StreamWatch) { w.Channel = "TheCreator" }),
-		"tw dash":            tw(func(w *StreamWatch) { w.Channel = "the-creator" }),
-		"tw video":           tw(func(w *StreamWatch) { w.VideoID = "dQw4w9WgXcQ" }),
-		"tw interval":        tw(func(w *StreamWatch) { w.Interval = 1 }),
-		"tw offset":          tw(func(w *StreamWatch) { w.OffsetSec = 1 }),
+		"source empty":         yt(func(w *StreamWatch) { w.Source = "" }),
+		"source other":         yt(func(w *StreamWatch) { w.Source = "viewer" }),
+		"platform":             yt(func(w *StreamWatch) { w.Platform = "vimeo" }),
+		"video short":          yt(func(w *StreamWatch) { w.VideoID = "abc" }),
+		"video long":           yt(func(w *StreamWatch) { w.VideoID = "dQw4w9WgXcQx" }),
+		"video char":           yt(func(w *StreamWatch) { w.VideoID = "dQw4w9WgXc!" }),
+		"video empty":          yt(func(w *StreamWatch) { w.VideoID = "" }),
+		"yt channel":           yt(func(w *StreamWatch) { w.Channel = "thecreator" }),
+		"yt negative ival":     yt(func(w *StreamWatch) { w.Interval = -1 }),
+		"yt offset below -600": yt(func(w *StreamWatch) { w.OffsetSec = -WatchOffsetMaxSec - 1 }),
+		"yt offset above 600":  yt(func(w *StreamWatch) { w.OffsetSec = WatchOffsetMaxSec + 1 }),
+		"yt negative interval": yt(func(w *StreamWatch) { w.Interval = -1 }),
+		"tw short":             tw(func(w *StreamWatch) { w.Channel = "abc" }),
+		"tw long":              tw(func(w *StreamWatch) { w.Channel = strings.Repeat("a", 26) }),
+		"tw upper":             tw(func(w *StreamWatch) { w.Channel = "TheCreator" }),
+		"tw dash":              tw(func(w *StreamWatch) { w.Channel = "the-creator" }),
+		"tw video":             tw(func(w *StreamWatch) { w.VideoID = "dQw4w9WgXcQ" }),
+		"tw interval":          tw(func(w *StreamWatch) { w.Interval = 1 }),
+		"tw offset":            tw(func(w *StreamWatch) { w.OffsetSec = 1 }),
 	}
 	for name, w := range bad {
 		if err := w.Validate(); !errors.Is(err, ErrInvalidRecord) {

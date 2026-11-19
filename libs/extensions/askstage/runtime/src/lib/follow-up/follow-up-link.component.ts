@@ -9,6 +9,7 @@ import {
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -60,6 +61,13 @@ export class FollowUpLinkComponent {
   readonly phase = input.required<string>();
   /** Render the follow-up room in place (the show page) instead of a link to it. */
   readonly embed = input(false);
+  /**
+   * Embedded, not open yet, and a confirmed caller (who may be invited any
+   * moment): ask again every 8 s, so the invitation opens the room without a
+   * reload. Anyone else is asked again on a phase change or when the tab
+   * becomes visible, which keeps the audience's load flat.
+   */
+  readonly eager = input(false);
   readonly callerIdentified = output<{ code: string; user: string }>();
   private readonly viewer = inject(ASKSTAGE_AUDIENCE_VIEWER);
   private readonly injector = inject(Injector);
@@ -109,6 +117,10 @@ export class FollowUpLinkComponent {
     effect((onCleanup) => {
       const scope = this.scope();
       this.phase();
+      // Tracked here, not after an await: a caller confirmed later
+      // (eager false → true) restarts the reads.
+      const embed = this.embed();
+      const eager = this.eager();
       if (!scope) {
         this.last.set(undefined);
         return;
@@ -117,9 +129,11 @@ export class FollowUpLinkComponent {
       let delay = 2000;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let pending = true;
+      let inFlight = false;
       const read = async () => {
         if (!pending || this.doc.hidden || op.signal.aborted) return;
         pending = false;
+        inFlight = true;
         try {
           const status = await this.injector
             .get(FollowUpSource)
@@ -127,7 +141,13 @@ export class FollowUpLinkComponent {
           if (op.signal.aborted || this.scope() !== scope) return;
           const label = linkLabel(status);
           this.last.set({ scope, label });
-          if (label && this.embed()) this.opened.set(scope);
+          if (label && embed) this.opened.set(scope);
+          else if (embed && eager) {
+            // A confirmed caller, not invited yet: ask again (the board polls
+            // once it is open).
+            pending = true;
+            timer = setTimeout(read, 8000);
+          }
           if (
             (status.callerTurnEnded && status.ownOnAir === false) ||
             (status.invitation && !status.invitation.entryRequestID)
@@ -146,10 +166,16 @@ export class FollowUpLinkComponent {
           pending = true;
           timer = setTimeout(read, delay);
           delay = Math.min(60000, delay * 2);
+        } finally {
+          inFlight = false;
         }
       };
       const visible = () => {
         clearTimeout(timer);
+        // The board, once open here, reads for itself.
+        if (embed && untracked(this.opened) === scope) return;
+        // Back on the tab: ask again unless a read is under way.
+        if (!inFlight) pending = true;
         void read();
       };
       this.doc.addEventListener('visibilitychange', visible);

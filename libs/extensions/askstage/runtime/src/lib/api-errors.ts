@@ -52,6 +52,8 @@ export type AskstageErrorCode =
   | 'guest_invite_closed'
   | 'guest_invites_unavailable'
   | 'guest_invite_not_yet'
+  | 'guest_not_found'
+  | 'stage_full'
   | 'full_sign_in_required';
 
 const ERROR_TEXT: Record<AskstageErrorCode, string> = {
@@ -63,6 +65,9 @@ const ERROR_TEXT: Record<AskstageErrorCode, string> = {
   guest_invite_closed:
     'This invite is no longer valid. Ask the host for a new link.',
   guest_invites_unavailable: 'Guest invites are not available right now.',
+  guest_not_found: 'This person is no longer a guest of the show.',
+  stage_full:
+    'The stage is full: at most 6 people can be on air (host, callers and guests together). Take someone off first.',
   guest_invite_not_yet:
     'This show is not published yet. Open the link again once it is.',
   full_sign_in_required: 'Sign in with a full account to do this.',

@@ -1,0 +1,29 @@
+{
+  "status": 200,
+  "headers": {
+    "Access-Control-Allow-Origin": "*",
+    "CDN-Cache-Control": "public, max-age=5",
+    "Cache-Control": "public, max-age=0",
+    "Content-Type": "application/json",
+    "ETag": "\"f57828aa6f2fee9f4f21dca9a6dd5e1f\"",
+    "X-Askstage-As-Of": "2026-11-20T18:00:05.5Z"
+  },
+  "body": {
+    "v": 0,
+    "removedAt": 0,
+    "header": {
+      "title": "Studio questions",
+      "description": "Home studios: microphones, rooms and cables.",
+      "start": "2026-11-20T20:00:00Z",
+      "code": "xjgcx2"
+    },
+    "state": "live",
+    "submissions": "open",
+    "mode": "listen",
+    "stampID": "st_lRmyFreIO9XhCkbxgqo7",
+    "counts": {},
+    "asOf": "2026-11-20T18:00:05.5Z",
+    "pollSeconds": 5,
+    "onAir": true
+  }
+}

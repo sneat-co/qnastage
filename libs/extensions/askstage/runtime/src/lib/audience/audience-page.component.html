@@ -24,6 +24,7 @@
         [code]="code()"
         [signedIn]="$signedIn()"
         [streamMode]="$live()?.streamMode"
+        [onAir]="$live()?.onAir"
       />
     }
     @if ($notFound()) {
@@ -58,6 +59,7 @@
           [code]="code()"
           [phase]="$state() ?? ''"
           [embed]="true"
+          [eager]="$followUpScopes().length > 0"
           (callerIdentified)="restoreCaller($event)"
         />
       }
@@ -102,9 +104,17 @@
               }
             }
             <span class="code">askstage.tv/show/{{ code() }}</span>
+            <askstage-share-link [code]="code()" [title]="$title()" />
           </div>
         </div>
       </section>
+
+      <!-- The player on top, the platform link under it (AP-4, B1). Only
+           while this page is shown: Ionic keeps a left page in its stack, and
+           its video must not keep playing behind another page. -->
+      @if ($callInVisible()) {
+        <askstage-stream-player [watch]="$live()?.watch" [state]="$state()" />
+      }
 
       @if (
         board.$listPaused() ||
