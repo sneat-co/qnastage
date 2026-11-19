@@ -73,6 +73,9 @@ func (a *API) routes() *http.ServeMux {
 		post(PathQuotePurchaseCardReturn, a.quotePurchaseCardReturn)
 		post(PathConfirmPurchaseCardReturn, a.confirmPurchaseCardReturn)
 	}
+	if a.options.PurchaseCheckoutObserver != nil {
+		post(PathObservePurchaseCheckout, a.observePurchaseCheckout)
+	}
 	if a.options.ShowPurchases != nil {
 		post(PathQuotePurchaseCheckout, a.quotePurchaseCheckout)
 		post(PathPurchaseCheckout, a.purchaseCheckout)

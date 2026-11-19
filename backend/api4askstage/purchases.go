@@ -12,6 +12,7 @@ import (
 )
 
 const (
+	PathObservePurchaseCheckout  = "observe_purchase_checkout"
 	PathQuotePurchaseCheckout    = "quote_purchase_checkout"
 	PathPurchaseCheckout         = "purchase_checkout"
 	PathShowBillingSubscriptions = "show_billing_subscriptions"
@@ -130,6 +131,17 @@ func (a *API) purchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade
 		return http.StatusOK, map[string]string{"checkoutURL": raw}, nil
 	})
 }
+func (a *API) observePurchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b purchaseCheckoutBody) (int, any, error) {
+		scope, err := f.PurchaseScope(r.Context(), c, b.SpaceID)
+		if err != nil {
+			return 0, nil, err
+		}
+		state, err := a.options.PurchaseCheckoutObserver.Observe(r.Context(), scope, b.Channel, b.Plan, b.Revision, b.RequestID)
+		return http.StatusOK, map[string]string{"state": state}, purchaseError(err)
+	})
+}
+
 func (a *API) showPurchases(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planGet(w, r, func(r *http.Request, c facade4askstage.Caller) (any, error) {
 		ids := r.URL.Query()["spaceID"]
@@ -147,7 +159,8 @@ func (a *API) showPurchases(w http.ResponseWriter, r *http.Request, f *facade4as
 		return struct {
 			Purchases            []showpurchase.Summary `json:"purchases"`
 			ImmediateCardReturns bool                   `json:"immediateCardReturns,omitempty"`
-		}{purchases, a.options.ImmediateCardReturns != nil && a.options.TestCustomerCards != nil}, purchaseError(err)
+			CheckoutObservation  bool                   `json:"checkoutObservation,omitempty"`
+		}{purchases, a.options.ImmediateCardReturns != nil && a.options.TestCustomerCards != nil, a.options.PurchaseCheckoutObserver != nil}, purchaseError(err)
 	})
 }
 func (a *API) quoteShowReturn(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {

@@ -68,7 +68,10 @@ describe('organizer purchase management', () => {
         ...renewal,
         decision: 'accepted',
       })),
-      list: vi.fn(async () => ({ purchases: [record] })),
+      list: vi.fn<PurchaseApi['list']>(async () => ({ purchases: [record] })),
+      observeCheckout: vi.fn<PurchaseApi['observeCheckout']>(async () => ({
+        state: 'open',
+      })),
       quote: vi.fn(async (): Promise<ReturnQuote> => ({
         refundCents: 3900,
         remaining: 9,
@@ -796,6 +799,83 @@ describe('organizer purchase management', () => {
       'receipt-1',
     );
     expect(h.routeNativeElement?.querySelector('[role=alert]')).toBeTruthy();
+  });
+  it('checks only the saved original for the signed buyer after admissions close', async () => {
+    TestBed.overrideProvider(ASKSTAGE_OPEN_CHECKOUT_PLANS, { useValue: [] });
+    api.list.mockResolvedValue({
+      purchases: [record],
+      checkoutObservation: true,
+    });
+    const channel = { platform: 'youtube', handle: '@creator' };
+    const fingerprint = JSON.stringify([
+      'u1',
+      'a',
+      'pack5',
+      channel.platform,
+      channel.handle,
+    ]);
+    const digest = new Uint8Array(
+      await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(fingerprint),
+      ),
+    );
+    const key =
+      'askstage.plan-checkout.' +
+      Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+    const original = JSON.stringify({
+      id: 'old-1',
+      quote: {
+        ...channel,
+        handle: '@verified',
+        subscribers: 999,
+        tier: '0',
+        amountMinor: 7500,
+        currency: 'EUR',
+        plan: 'pack5',
+        revision: 'frozen-token',
+      },
+    });
+    sessionStorage.setItem(key, original);
+    const h = await RouterTestingHarness.create('/purchases?space=a');
+    await settle(h);
+    const select = h.routeNativeElement?.querySelector<HTMLSelectElement>(
+      'label select:has(option[value="pack5"])',
+    );
+    if (!select) throw new Error('Missing original plan selection');
+    select.value = 'pack5';
+    select.dispatchEvent(new Event('change'));
+    await settle(h);
+    await enterChannel(h);
+    click(h, 'Check original checkout');
+    await vi.waitFor(async () => {
+      await settle(h);
+      expect(h.routeNativeElement?.textContent).toContain(
+        'The original checkout is still open.',
+      );
+    });
+    expect(api.observeCheckout).toHaveBeenCalledWith(
+      'a',
+      'old-1',
+      channel,
+      'pack5',
+      'frozen-token',
+    );
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    expect(api.quoteCheckout).not.toHaveBeenCalled();
+    expect(api.checkout).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(key)).toBe(original);
+    user.next('different');
+    await settle(h);
+    await enterChannel(h);
+    click(h, 'Check original checkout');
+    await vi.waitFor(async () => {
+      await settle(h);
+      expect(h.routeNativeElement?.textContent).toContain(
+        'No earlier checkout',
+      );
+    });
+    expect(api.observeCheckout).toHaveBeenCalledTimes(1);
   });
   it('uses a selected draft as an editable locator and always gets fresh verification', async () => {
     planningShows.mockResolvedValue([
