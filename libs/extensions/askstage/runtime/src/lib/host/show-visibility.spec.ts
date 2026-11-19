@@ -87,6 +87,21 @@ describe('ShowVisibilityComponent (AP-6d in Studio, any state but cancelled)', (
     expect(cmp.$value()).toBe('unlisted');
   });
 
+  it('follows a later read even when it repeats the old value', async () => {
+    const post = vi.fn(() => of({ visibility: 'public' }));
+    const { cmp, fixture } = mount(post);
+    await cmp.set(true);
+    expect(cmp.$value()).toBe('public');
+    // A read that left before the save does not flip it back…
+    fixture.componentRef.setInput('read', { visibility: 'unlisted' });
+    fixture.detectChanges();
+    expect(cmp.$value()).toBe('public');
+    // …but the next one rules: a co-admin set it back before this tab saw it.
+    fixture.componentRef.setInput('read', { visibility: 'unlisted' });
+    fixture.detectChanges();
+    expect(cmp.$value()).toBe('unlisted');
+  });
+
   it('has no switch for a cancelled show', () => {
     const { el } = mount(vi.fn(), 'unlisted', 'cancelled');
     expect(el.querySelector('[data-test=visibility-card]')).toBeNull();

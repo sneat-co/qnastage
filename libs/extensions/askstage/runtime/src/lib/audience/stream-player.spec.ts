@@ -258,6 +258,17 @@ describe('StreamPlayerComponent', () => {
     );
   });
 
+  it('starts the next show fresh when the list empties in between', () => {
+    const { el, fixture } = mount([tw]);
+    fixture.componentRef.setInput('watch', []);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('watch', [yt, tw]);
+    fixture.detectChanges();
+    expect(el.querySelector('iframe')?.getAttribute('src')).toContain(
+      'youtube.com/embed',
+    );
+  });
+
   it('never switches by itself when the host adds a link that sorts first', () => {
     const { el, fixture } = mount([tw]);
     expect(el.querySelector('iframe')?.getAttribute('src')).toContain('twitch');

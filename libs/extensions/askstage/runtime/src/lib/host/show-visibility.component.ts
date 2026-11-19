@@ -99,9 +99,12 @@ export class ShowVisibilityComponent {
   readonly state = input<string | undefined>();
   /** From the staff board; a later board read follows unless a change is under way. */
   readonly visibility = input<Visibility | undefined>();
+  /** The board answer it came with: every read reconciles, even an unchanged value. */
+  readonly read = input<unknown>();
 
   private readonly source = inject(ShowVisibilitySource);
   private readonly saved = signal<Visibility | undefined>(undefined);
+  private readsSinceSave = 0;
   protected readonly $busy = signal(false);
   protected readonly $error = signal('');
   protected readonly $value = computed(
@@ -119,10 +122,15 @@ export class ShowVisibilityComponent {
       });
     });
     effect(() => {
-      this.visibility();
-      // The board answered again: it is the truth, unless a change is under way.
+      const board = this.visibility();
+      this.read();
+      // The board answered again: it is the truth, unless a change is under
+      // way. One read may have left before the save, so a read that still
+      // disagrees rules only from the second one on.
       untracked(() => {
-        if (!this.$busy()) {
+        if (this.$busy()) return;
+        this.readsSinceSave++;
+        if (board === this.saved() || this.readsSinceSave > 1) {
           this.saved.set(undefined);
           this.$error.set('');
         }
@@ -140,7 +148,10 @@ export class ShowVisibilityComponent {
     this.saved.set(visibility);
     try {
       const now = await this.source.set(code, visibility);
-      if (code === this.code()) this.saved.set(now);
+      if (code === this.code()) {
+        this.saved.set(now);
+        this.readsSinceSave = 0;
+      }
     } catch (err) {
       if (code !== this.code()) return;
       this.saved.set(before);
