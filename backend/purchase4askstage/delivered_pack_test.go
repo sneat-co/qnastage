@@ -27,7 +27,7 @@ func TestDeliveredPackShowMatchesOriginal(t *testing.T) {
 	read := func(order s.Order) (got DeliveredPackShow, err error) {
 		err = e.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) error {
 			var er error
-			got, er = e.Store.ReadDeliveredPackShow(ctx, tx, ref, order)
+			got, er = e.ReadDeliveredPackShow(ctx, tx, ref, order)
 			return er
 		})
 		return
@@ -96,7 +96,7 @@ func TestDeliveredPackShowMatchesOriginal(t *testing.T) {
 	require.Error(t, err)
 	e.lot.Offer = original.Offer
 	e.save(t)
-	e.Store.funding = availabilityFunding{e.a, func(scope s.Scope, order, inv, pi string) error {
+	e.funding = availabilityFunding{e.a, func(scope s.Scope, order, inv, pi string) error {
 		require.Equal(t, original.Scope, scope)
 		require.Equal(t, original.ID, order)
 		require.Equal(t, e.lot.ID, inv)
