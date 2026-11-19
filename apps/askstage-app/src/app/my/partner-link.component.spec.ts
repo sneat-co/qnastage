@@ -1,8 +1,10 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { SneatApiService } from '@sneat/api';
 import { SneatAuthStateService } from '@sneat/auth-core';
 import { ASKSTAGE_REFERRAL_CONFIG } from '@sneat/extension-askstage';
-import { BehaviorSubject, of, Subject } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { PartnerLinkComponent } from './partner-link.component';
 
 const code = 'mi_' + 'a'.repeat(32);
@@ -21,6 +23,7 @@ function setup(options: Partial<typeof config> = {}) {
   TestBed.configureTestingModule({
     imports: [PartnerLinkComponent],
     providers: [
+      provideRouter([]),
       { provide: SneatAuthStateService, useValue: { authUser: users } },
       { provide: SneatApiService, useValue: { post } },
       {
@@ -45,6 +48,27 @@ function setup(options: Partial<typeof config> = {}) {
 }
 
 describe('Partner referral link on My profile', () => {
+  it('explains availability on a direct visit and keeps ordinary disabled profiles quiet', () => {
+    const { fixture, host, post } = setup({ partnerLinksEnabled: false });
+    expect(host.textContent?.trim()).toBe('');
+    fixture.componentRef.setInput('directEntry', true);
+    fixture.detectChanges();
+    expect(host.textContent).toContain(
+      'Personal referral links are not available yet.',
+    );
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('explains personal sign-in for an anonymous guest without calling Invitus', () => {
+    const { fixture, users, host, post } = setup();
+    fixture.componentRef.setInput('directEntry', true);
+    users.next({ uid: 'anonymous-user', isAnonymous: true });
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Sign in with a personal account');
+    expect(host.querySelector('ion-button')).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('mints only on request and copies the approved landing with the native code', async () => {
     const { post, click, host } = setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
@@ -108,6 +132,22 @@ describe('Partner referral link on My profile', () => {
     expect(host.querySelector('input')).toBeNull();
     expect(button()?.textContent).toContain('Get referral link');
   });
+
+  it.each([
+    [403, 'Your account cannot issue'],
+    [401, 'Sign in again'],
+  ] as const)(
+    'explains an authenticated HTTP %s refusal without a shareable URL',
+    async (status, message) => {
+      const { post, click, host } = setup();
+      post.mockReturnValueOnce(
+        throwError(() => new HttpErrorResponse({ status })),
+      );
+      await click();
+      expect(host.textContent).toContain(message);
+      expect(host.querySelector('input')).toBeNull();
+    },
+  );
 
   it('offers recovery after a refused mint or unexpected native reply', async () => {
     const { post, click, host } = setup();
