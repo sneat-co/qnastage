@@ -2,9 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  effect,
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonCard } from '@ionic/angular/ion-card';
@@ -16,15 +18,17 @@ import { IonList } from '@ionic/angular/ion-list';
 import { IonNote } from '@ionic/angular/ion-note';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { errorCode, errorText, viewerLimitText } from '../api-errors';
-import { ViewerRolesSource } from './viewer-roles-source';
+import { ViewerRolesSource, type ShowViewers } from './viewer-roles-source';
 
 /**
  * Viewers of a video show, on the host dashboard (also for a demo): add a
  * person by their space contact ID, remove one. A viewer watches inside the
  * call, muted and with the camera off. A show has up to 20 viewers, a demo 2.
  * Entry: the host dashboard of a scheduled or live show. No exit: it works in place.
- * The server keeps no list for this screen, so it lists the viewers added in
- * this visit; a contact ID can also be removed by typing it.
+ * The current viewers (with names) come from show_viewers and are read again
+ * after every add or remove. The host adds by Space contact ID: the contactus
+ * contact picker needs a contactus data layer and space context that this app
+ * does not have.
  */
 @Component({
   selector: 'askstage-host-viewers',
@@ -84,16 +88,36 @@ import { ViewerRolesSource } from './viewer-roles-source';
             <ion-spinner name="dots" />
           }
         </ion-item>
-        @for (id of $added(); track id) {
-          <ion-item data-test="viewer-row">
-            <ion-label class="ion-text-wrap">{{ id }}</ion-label>
-            <ion-button
-              slot="end"
-              fill="clear"
-              size="small"
-              [disabled]="$busy()"
-              (click)="remove(id)"
-              >Remove</ion-button
+        @if ($list(); as list) {
+          <ion-item data-test="viewer-count">
+            <ion-label
+              >{{ list.viewers.length }} of {{ list.limit }} viewers</ion-label
+            >
+          </ion-item>
+          @for (v of list.viewers; track v.contactID) {
+            <ion-item data-test="viewer-row">
+              <ion-label class="ion-text-wrap">{{
+                v.name || v.contactID
+              }}</ion-label>
+              <ion-button
+                slot="end"
+                fill="clear"
+                size="small"
+                [disabled]="$busy()"
+                (click)="remove(v.contactID)"
+                >Remove</ion-button
+              >
+            </ion-item>
+          } @empty {
+            <ion-item>
+              <ion-note class="ion-text-wrap">No viewers yet.</ion-note>
+            </ion-item>
+          }
+        } @else if ($listProblem()) {
+          <ion-item>
+            <ion-note class="ion-text-wrap" data-test="viewer-list-problem"
+              >The list of viewers is not available right now. You can still add
+              or remove a viewer by contact ID.</ion-note
             >
           </ion-item>
         }
@@ -128,12 +152,31 @@ export class HostViewersComponent {
   private readonly life = new AbortController();
   protected readonly $contact = signal('');
   protected readonly $busy = signal(false);
-  protected readonly $added = signal<readonly string[]>([]);
+  protected readonly $list = signal<ShowViewers | undefined>(undefined);
+  protected readonly $listProblem = signal(false);
   protected readonly $message = signal('');
   protected readonly $problem = signal('');
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.life.abort());
+    effect(() => {
+      const code = this.code();
+      untracked(() => void this.refresh(code));
+    });
+  }
+
+  /** The show's current viewers, with names (host, Space owner or admin only). */
+  private async refresh(code: string): Promise<void> {
+    try {
+      const list = await this.source.list(code, this.life.signal);
+      if (this.code() !== code || this.life.signal.aborted) return;
+      this.$list.set(list);
+      this.$listProblem.set(false);
+    } catch {
+      if (this.code() !== code || this.life.signal.aborted) return;
+      this.$list.set(undefined);
+      this.$listProblem.set(true);
+    }
   }
 
   protected async add(): Promise<void> {
@@ -142,9 +185,9 @@ export class HostViewersComponent {
     await this.run(async () => {
       const a = await this.source.grant(this.code(), id, this.life.signal);
       if (a?.contactID !== id || a.role !== 'viewer') throw new Error();
-      this.$added.update((l) => (l.includes(id) ? l : [...l, id]));
       this.$contact.set('');
       this.$message.set('Viewer added. They can watch inside the call.');
+      await this.refresh(this.code());
     }, 'The viewer could not be added. Check the contact ID and your permission to assign roles.');
   }
 
@@ -153,9 +196,9 @@ export class HostViewersComponent {
     await this.run(async () => {
       const a = await this.source.revoke(this.code(), id, this.life.signal);
       if (a?.contactID !== id) throw new Error();
-      this.$added.update((l) => l.filter((x) => x !== id));
       if (this.$contact().trim() === id) this.$contact.set('');
       this.$message.set('Viewer removed. They cannot re-enter the call.');
+      await this.refresh(this.code());
     }, 'The viewer could not be removed. Try again.');
   }
 

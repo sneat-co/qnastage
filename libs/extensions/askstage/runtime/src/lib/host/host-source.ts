@@ -114,6 +114,8 @@ export interface HostBoardAnswer extends BoardLabels {
   readonly queueMore?: boolean;
   /** RFC 3339: when the records were read. */
   readonly asOf: string;
+  /** True for a video show (it can have viewers). */
+  readonly video?: boolean;
   /** True for a demo (a 10-minute video show with caps). */
   readonly demo?: boolean;
   /** Once live: `none` means nothing is streamed out. */

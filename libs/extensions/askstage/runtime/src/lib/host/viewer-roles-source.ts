@@ -1,3 +1,4 @@
+import { HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
@@ -7,10 +8,32 @@ export interface ViewerRoleAnswer {
   readonly role: string;
 }
 
+export interface ShowViewer {
+  readonly contactID: string;
+  readonly name: string;
+}
+
+/** `GET askstage/show_viewers?code=`: the show's viewers and their limit (20, a demo 2). */
+export interface ShowViewers {
+  readonly viewers: readonly ShowViewer[];
+  readonly limit: number;
+}
+
 /** grant_staff_role / revoke_staff_role with role `viewer` (same body; a show has at most 20 viewers, a demo 2). */
 @Injectable({ providedIn: 'root' })
 export class ViewerRolesSource {
   private readonly api = inject(SneatApiService);
+
+  list(code: string, signal: AbortSignal) {
+    return firstValueFrom(
+      this.api
+        .get<ShowViewers>(
+          'askstage/show_viewers',
+          new HttpParams({ fromObject: { code } }),
+        )
+        .pipe(takeUntil(fromEvent(signal, 'abort'))),
+    );
+  }
 
   grant(code: string, contactID: string, signal: AbortSignal) {
     return this.post('askstage/grant_staff_role', code, contactID, signal);
