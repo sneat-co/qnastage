@@ -103,18 +103,6 @@ export interface StampDelivery {
   readonly fromCache: boolean;
 }
 
-/**
- * Call-in (owner, 2026-11-15 07:24Z). No caller screen is built yet. The
- * consent wordings below wait for the owner's approval. "I need a moment"
- * has no route in the landed contract, so the client does not call one: the
- * caller-screens lane asks the VM for it when it builds that screen.
- */
-/** PLACEHOLDER: the consent wording still needs the owner's approval. */
-export const BROADCAST_CONSENT_PLACEHOLDER =
-  '[PLACEHOLDER, wording not approved] If the host puts you on air, your camera, microphone and name are broadcast live in this show and its recording.';
-export const ON_AIR_REMINDER_PLACEHOLDER =
-  '[PLACEHOLDER, wording not approved] You agreed to be broadcast live.';
-
 export interface AudienceSource {
   board(code: string): BoardTransport & LiveSource;
   /** Watches the public note; returns the unsubscribe. Optional: without it the page polls. */

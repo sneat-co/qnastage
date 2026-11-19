@@ -441,20 +441,9 @@
                       ) {
                         <ion-item lines="none" [id]="'call-in-consent-' + q.id">
                           <ion-label class="ion-text-wrap">
-                            <h3>Before you offer to go on air</h3>
-                            <p>
-                              If you accept the host’s invitation, viewers on
-                              the creator’s public channels can see your name
-                              and video and hear your voice.
-                            </p>
-                            <p>
-                              The creator’s streaming platforms can keep a
-                              permanent recording for public replay. The creator
-                              manages the replay on those platforms. You can
-                              withdraw consent for future broadcast. AskStage
-                              cannot remove what has already aired from those
-                              platforms.
-                            </p>
+                            <h3>{{ consent.heading }}</h3>
+                            <p>{{ consent.live }}</p>
+                            <p>{{ consent.replay }}</p>
                             <p>{{ consent.text }}</p>
                           </ion-label>
                         </ion-item>

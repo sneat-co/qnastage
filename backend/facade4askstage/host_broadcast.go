@@ -79,7 +79,11 @@ func (f *Facade) hostBroadcastReady(c Caller, code string) error {
 	if f.hostBroadcastRoom == nil || f.roomMemberAccess == nil || f.roomStaffAccess == nil || f.callInTurns == nil || f.broadcastWithdrawal == nil {
 		return ErrRoomUnavailable
 	}
-	return f.callInReady()
+	// A host decision may never be issued under the caller-only notice.
+	if f.callInConsents == nil || !callInID.MatchString(f.hostBroadcastWording) || f.hostBroadcastWording == CallerBroadcastNoticeID {
+		return ErrCallInUnavailable
+	}
+	return nil
 }
 func (f *Facade) readHostBroadcast(ctx context.Context, tx dal.ReadTransaction, c Caller, code string) (hostBroadcastSnapshot, error) {
 	var v hostBroadcastSnapshot
@@ -196,7 +200,7 @@ func (f *Facade) HostBroadcastStatusByCode(ctx context.Context, c Caller, code s
 		if v.consent.Present {
 			consent = v.consent.Answer
 		}
-		out = &HostBroadcastStatus{Consent: consent, Selected: slices.Contains(v.stage.OnAir, c.UserID), Wording: f.callInWording, Token: hostBroadcastToken(c.UserID, code, f.callInWording, v)}
+		out = &HostBroadcastStatus{Consent: consent, Selected: slices.Contains(v.stage.OnAir, c.UserID), Wording: f.hostBroadcastWording, Token: hostBroadcastToken(c.UserID, code, f.hostBroadcastWording, v)}
 		return nil
 	})
 	if err != nil {
@@ -211,7 +215,7 @@ func (f *Facade) HostBroadcastEnterByCode(ctx context.Context, c Caller, r HostB
 	if err := r.Validate(); err != nil {
 		return nil, err
 	}
-	if r.Wording != f.callInWording {
+	if r.Wording != f.hostBroadcastWording {
 		return nil, ErrBadRequest
 	}
 	var show dal4askstage.ShowRef
@@ -221,7 +225,7 @@ func (f *Facade) HostBroadcastEnterByCode(ctx context.Context, c Caller, r HostB
 		if err != nil {
 			return err
 		}
-		expected := hostBroadcastToken(c.UserID, r.Code, f.callInWording, v)
+		expected := hostBroadcastToken(c.UserID, r.Code, f.hostBroadcastWording, v)
 		if subtle.ConstantTimeCompare([]byte(expected), []byte(r.Token)) != 1 {
 			return ErrHostBroadcastStale
 		}

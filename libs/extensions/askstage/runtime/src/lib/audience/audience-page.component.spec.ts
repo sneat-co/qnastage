@@ -1,3 +1,4 @@
+import { CALLER_BROADCAST_NOTICE } from '../call-in/caller-broadcast-notice';
 // Component-level tests of the audience page (Claude review M4, B1): the real
 // AudiencePageComponent, AudienceBoardService, BoardSync and LivePoller,
 // rendered to the DOM, against a fake source. Privacy is checked on the
@@ -288,8 +289,7 @@ function refusal(
 }
 
 describe('private audience call-in Offer', () => {
-  const wording = 'synthetic-v1';
-  const copy = 'Synthetic consent used only by this test.';
+  const { wording, text: copy } = CALLER_BROADCAST_NOTICE;
   const sample: CallInStatus = {
     questionID: 'mine',
     requestID: 'stored-offer',
