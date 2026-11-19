@@ -112,7 +112,10 @@ const (
 // level of a paid show (revision 14, L23), which is
 // left out of the stored record while unset.
 type ShowLevel struct {
-	Kind        string     `json:"kind" firestore:"kind"`
+	Kind string `json:"kind" firestore:"kind"`
+	// Demo marks a demo video show (L36, owner-approved 2026-11-19: "demo:
+	// true" on the show), kept on the level so a level rewrite keeps it.
+	Demo        bool       `json:"demo,omitempty" firestore:"demo,omitempty"`
 	PriceMinor  int64      `json:"priceMinor,omitempty" firestore:"priceMinor,omitempty"`
 	Currency    string     `json:"currency,omitempty" firestore:"currency,omitempty"`
 	Band        string     `json:"band,omitempty" firestore:"band,omitempty"`
@@ -130,6 +133,11 @@ func (s *ShowDbo) LevelKind() string {
 		return LevelText
 	}
 	return s.Level.Kind
+}
+
+// IsDemo reports a demo video show (L36).
+func (s *ShowDbo) IsDemo() bool {
+	return s.Level != nil && s.Level.Kind == LevelVideo && s.Level.Demo
 }
 
 // ShowTerms is the show record's "terms".

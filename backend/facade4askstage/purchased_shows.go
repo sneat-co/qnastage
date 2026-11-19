@@ -27,7 +27,15 @@ type PurchasedShows interface {
 }
 
 func (f *Facade) purchasedVideo(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) bool {
-	return f.purchasedShows != nil && s.LevelKind() == dbo4askstage.LevelVideo && !f.unpaidVideo(show.SpaceID) && s.Charge == nil && s.Refund == nil
+	return f.purchasedShows != nil && s.LevelKind() == dbo4askstage.LevelVideo && !f.unpaidVideo(show.SpaceID) && s.Charge == nil && s.Refund == nil && !freeDemo(s)
+}
+
+// freeDemo is a demo with no single-show charge or purchase (L36): like an
+// unpaid founder-test show it is never charged, reserved or refunded. Its
+// free slot is taken at Go live (demo_claims.go). A demo with a charge is
+// the EUR 5 paid demo (L37) and follows the single-show rules.
+func freeDemo(s *dbo4askstage.ShowDbo) bool {
+	return s.IsDemo() && s.Charge == nil && s.Refund == nil && s.PurchaseID == ""
 }
 
 // videoPurchaseGate accepts only a direct reservation for this exact show
@@ -39,7 +47,7 @@ func (f *Facade) videoPurchaseGate(ctx context.Context, tx dal.ReadwriteTransact
 	if approved != nil || s.LevelKind() != dbo4askstage.LevelVideo || s.Refund != nil {
 		return ErrVideoNotAvailable
 	}
-	if f.unpaidVideo(show.SpaceID) {
+	if f.unpaidVideo(show.SpaceID) || freeDemo(s) {
 		return nil
 	}
 	if !f.purchasedVideo(show, s) || f.roomMemberAccess == nil {

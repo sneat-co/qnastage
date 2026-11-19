@@ -162,10 +162,10 @@ func (f *Facade) sweepRecord(ctx context.Context, rec record.Record, sum *SweepS
 // (retryLater), and the failure is answered.
 func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found string) (sweepOutcome, error) {
 	var outcome sweepOutcome
-	var paid, individual, late *dbo4askstage.ShowDbo
+	var paid, individual, late, demo *dbo4askstage.ShowDbo
 	var pending *singleCancellation
 	// Serialize any paid video terminal transition and its cleanup with Start.
-	if f.purchasedShows != nil || f.singleShowLifecycle != nil {
+	if f.purchasedShows != nil || f.singleShowLifecycle != nil || f.terminalRoom != nil {
 		unlock, err := f.videoOps.acquire(ctx, show)
 		if err != nil {
 			return sweepNothing, err
@@ -174,13 +174,16 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 	}
 	err := f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *p.DirectChargeFundingRequest) error {
 		outcome = sweepNothing
-		paid, individual, pending, late = nil, nil, nil, nil
+		paid, individual, pending, late, demo = nil, nil, nil, nil, nil
 		s, err := readShow(ctx, tx, show)
 		if err != nil {
 			return err
 		}
 		if f.purchasedVideo(show, s) {
 			paid = s
+		}
+		if freeDemo(s) {
+			demo = s // a free demo's time limit closes its room like End (L36)
 		}
 		now := f.clock()
 		switch {
@@ -245,7 +248,7 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 			default:
 				return ErrInvalidState
 			}
-		case s.Charge != nil || s.Refund != nil || (s.LevelKind() != dbo4askstage.LevelText && !f.purchasedVideo(show, s)):
+		case s.Charge != nil || s.Refund != nil || (s.LevelKind() != dbo4askstage.LevelText && !f.purchasedVideo(show, s) && !freeDemo(s)):
 			outcome = sweepSkipped
 			return writeRetryAt(ctx, tx, show, now)
 		case s.State == dbo4askstage.ShowStateScheduled:
@@ -288,6 +291,11 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 	}
 	if individual != nil {
 		if failures := f.endVideo(ctx, show, individual); len(failures) > 0 {
+			return sweepNothing, f.retryLater(ctx, show, dbo4askstage.ShowStateEnded, errors.Join(failures...))
+		}
+	}
+	if demo != nil && outcome == sweepEnded {
+		if failures := f.endVideo(ctx, show, demo); len(failures) > 0 {
 			return sweepNothing, f.retryLater(ctx, show, dbo4askstage.ShowStateEnded, errors.Join(failures...))
 		}
 	}

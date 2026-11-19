@@ -112,6 +112,16 @@ type SettingsBody struct {
 // LevelBody is create_show's and edit_show's level (Sheet 1c, P1).
 type LevelBody struct {
 	Kind string `json:"kind"`
+	// Demo makes a video plan a demo show (L36).
+	Demo bool `json:"demo,omitempty"`
+}
+
+// demo is the demo choice a body names: nil when it names no level.
+func (b *LevelBody) demo() *bool {
+	if b == nil {
+		return nil
+	}
+	return &b.Demo
 }
 
 // kind is the level kind a body asks for: nil when it names no level.
@@ -161,7 +171,7 @@ func (a *API) createShow(w http.ResponseWriter, r *http.Request, f *facade4askst
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b CreateShowBody) (int, any, error) {
 		// Settings are content: a new show without them is refused by the
 		// facade (no tallies), a repeat returns the first show.
-		req := facade4askstage.CreateShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), RequestID: b.RequestID, Title: b.Title, Description: b.Description, Level: b.Level.kind(),
+		req := facade4askstage.CreateShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), RequestID: b.RequestID, Title: b.Title, Description: b.Description, Level: b.Level.kind(), Demo: b.Level.demo() != nil && *b.Level.demo(),
 			ReferralCodes: referralCodes(b.ReferralCodes)}
 		if st := b.Settings; st != nil {
 			req.Visibility, req.CallerSeconds, req.Counters = st.Visibility, st.CallerSeconds, st.Counters
@@ -191,7 +201,7 @@ type EditShowBody struct {
 func (a *API) editShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b EditShowBody) (int, any, error) {
 		show, err := f.EditShow(r.Context(), c, facade4askstage.EditShowRequest{Channel: b.Channel,
-			ShowRequest: facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID}, Title: b.Title, Description: b.Description, Level: b.Level.kind()})
+			ShowRequest: facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID}, Title: b.Title, Description: b.Description, Level: b.Level.kind(), Demo: b.Level.demo()})
 		return http.StatusOK, ShowAnswer{Show: show}, err
 	})
 }

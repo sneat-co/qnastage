@@ -45,7 +45,7 @@ func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest)
 			return ErrInvalidState
 		}
 		switch {
-		case s.Charge != nil || s.Refund != nil || (s.LevelKind() != dbo4askstage.LevelText && !f.purchasedVideo(show, s)):
+		case s.Charge != nil || s.Refund != nil || (s.LevelKind() != dbo4askstage.LevelText && !f.purchasedVideo(show, s) && !freeDemo(s)):
 			// Not a free show, in any state: a charge, a refund (even without
 			// a charge) or a video level is the paid flow's, not this route's.
 			return ErrInvalidState
