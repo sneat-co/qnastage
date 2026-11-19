@@ -1,5 +1,4 @@
 {
- "{minutes} person-minutes": "{minutes} minutos-persona",
  "EARLY ACCESS · NOT OPEN YET": "ACCESO ANTICIPADO · AÚN NO ABIERTO",
  "The first shows<br>are hand-picked.": "Los primeros programas<br>se eligen a mano.",
  "We run our own test shows first, then open AskStage.tv to a small group of creators we pick by hand. There is no date yet. A waitlist opens soon; this button does not sign you up for anything yet.": "Primero hacemos nuestros propios programas de prueba y luego abrimos AskStage.tv a un pequeño grupo de creadores elegidos a mano. Aún no hay fecha. Pronto abrirá una lista de espera; este botón todavía no te inscribe en nada.",
@@ -48,6 +47,7 @@
  "AskStage.tv uses Google Analytics cookies to count visits. Never for ads, never sold. They stay off until you accept.": "AskStage.tv usa cookies de Google Analytics para contar visitas. Nunca para anuncios, nunca se venden. Permanecen desactivadas hasta que las aceptes.",
  "Decline": "Rechazar",
  "Accept": "Aceptar",
+ "{minutes} person-minutes": "{minutes} minutos-persona",
  "Up to": "Hasta",
  "Prices per show": "Precios por programa",
  "Subscribers or followers": "Suscriptores o seguidores",
