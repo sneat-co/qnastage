@@ -648,33 +648,38 @@ describe('organizer purchase management', () => {
     expect(api.reviewRenewal).toHaveBeenCalledTimes(3);
   });
 
-  it('conceals the original audience guidance when the payer loses access during reconciliation', async () => {
-    reviewedSubscription();
-    const h = await RouterTestingHarness.create(
-      '/purchases?space=former&billing=1',
-    );
-    await settle(h);
-    click(h, 'Review next renewal');
-    await settle(h);
-    api.acceptRenewal.mockRejectedValueOnce(
-      new HttpErrorResponse({
-        status: 503,
-        error: { error: { code: 'purchase_audience_unavailable' } },
-      }),
-    );
-    api.reviewRenewal.mockRejectedValueOnce(
-      new HttpErrorResponse({ status: 404 }),
-    );
-    click(h, 'Accept €216.00 for next period');
-    await settle(h);
-    expect(api.acceptRenewal).toHaveBeenCalledTimes(1);
-    expect(h.routeNativeElement?.textContent).toContain(
-      'Your account cannot manage this renewal.',
-    );
-    expect(h.routeNativeElement?.textContent).not.toContain(
-      'Request manual audience verification',
-    );
-  });
+  it.each([401, 403, 404])(
+    'keeps the decision unconfirmed and conceals audience guidance when readback returns %i',
+    async (status) => {
+      reviewedSubscription();
+      const h = await RouterTestingHarness.create(
+        '/purchases?space=former&billing=1',
+      );
+      await settle(h);
+      click(h, 'Review next renewal');
+      await settle(h);
+      api.acceptRenewal.mockRejectedValueOnce(
+        status === 401
+          ? new Error('Acceptance response lost')
+          : new HttpErrorResponse({
+              status: 503,
+              error: { error: { code: 'purchase_audience_unavailable' } },
+            }),
+      );
+      api.reviewRenewal.mockRejectedValueOnce(
+        new HttpErrorResponse({ status }),
+      );
+      click(h, 'Accept €216.00 for next period');
+      await settle(h);
+      expect(api.acceptRenewal).toHaveBeenCalledTimes(1);
+      expect(h.routeNativeElement?.textContent).toContain(
+        'The renewal decision could not be confirmed. Your account cannot read it right now.',
+      );
+      expect(h.routeNativeElement?.textContent).not.toContain(
+        'Request manual audience verification',
+      );
+    },
+  );
 
   it('reconciles a lost acceptance without posting it again and moves focus to the paid plan', async () => {
     reviewedSubscription();

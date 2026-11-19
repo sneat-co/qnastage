@@ -740,7 +740,9 @@ export class PurchasesPageComponent implements OnDestroy {
             reviewError instanceof HttpErrorResponse &&
             [401, 403, 404].includes(reviewError.status)
           ) {
-            this.error.set('Your account cannot manage this renewal.');
+            this.error.set(
+              'The renewal decision could not be confirmed. Your account cannot read it right now.',
+            );
             return;
           }
           audienceIssue ||= needsAudienceVerification(reviewError);
