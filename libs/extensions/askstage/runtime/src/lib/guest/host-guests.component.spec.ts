@@ -51,14 +51,24 @@ function mount(
       return { contactID: id, role: 'guest' };
     }),
   };
-  const setGuestStage = vi.fn(
-    async (_c: string, id: string, onStage: boolean, _rev: number) => ({
-      contactID: id,
-      onStage,
-      rev: 2,
-      broadcast: 'yes' as const,
-    }),
-  );
+  const setGuestStage = vi.fn<
+    (
+      code: string,
+      contactID: string,
+      onStage: boolean,
+      rev: number,
+    ) => Promise<{
+      contactID: string;
+      onStage: boolean;
+      rev: number;
+      broadcast: 'yes';
+    }>
+  >(async (_c, id, onStage) => ({
+    contactID: id,
+    onStage,
+    rev: 2,
+    broadcast: 'yes' as const,
+  }));
   Object.assign(source, { setGuestStage });
   const confirm = vi.fn(async () => true);
   const writeText = vi.fn(async () => undefined);
