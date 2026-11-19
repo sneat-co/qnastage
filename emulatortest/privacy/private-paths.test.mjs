@@ -1,6 +1,7 @@
-// AskStage server-only paths. Every AskStage record -- the per-space module
+// AskStage server-only paths. Private records include the per-space module
 // document, settled purchases, shows and their questions/people/followUps/voteCounts/board, and the global
-// ext/askstage coordination records -- is read and written only through the
+// ext/askstage coordination records except the single public show stamp. Private
+// records are read and written only through the
 // AskStage backend API (Admin SDK). An unpublished show must stay invisible to
 // ordinary Space members, so no client may get, list, query, create, update or
 // delete these paths, whether signed out, a non-member, a Space member, the
@@ -8,6 +9,7 @@
 // The control block proves the suite distinguishes: the same membership shape
 // is still readable under an ordinary module (contactus).
 // Set ASKSTAGE_RULES_ARTIFACT to a previous ruleset to watch these tests fail.
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
@@ -36,9 +38,10 @@ const scoped = [
  `${show}/board/current`,
 ];
 // Root-level AskStage coordination documents.
+const stampPath = 'ext/askstage/showStamps/st_0123456789abcdefghij';
+const stamp = { v: 3, removedAt: 2, state: 'live', submissions: 'open' };
 const global = [
  'ext/askstage',
- 'ext/askstage/showStamps/stamp1',
  'ext/askstage/slugNamespaces/ns1',
  'ext/askstage/slugNamespaces/ns1/slugs/slug1',
 ];
@@ -60,6 +63,7 @@ before(async () => {
   await setDoc(doc(db, `spaces/${otherSpace}`), { ownerUserID: outsider, userIDs: [outsider] });
   for (const uid of [owner, member, sharer]) await setDoc(doc(db, `users/${uid}`), { spaceIDs: [space] });
   for (const uid of [listed, outsider]) await setDoc(doc(db, `users/${uid}`), { spaceIDs: [otherSpace] });
+  await setDoc(doc(db, stampPath), stamp);
   for (const path of docPaths) await setDoc(doc(db, path), fields);
   // Control fixtures: the same shape under ordinary modules.
   await setDoc(doc(db, `spaces/${space}/ext/contactus`), { title: 'contactus module' });
@@ -82,9 +86,9 @@ const actors = [
  ['user sharing the space through spaceIDs only', () => env.authenticatedContext(sharer).firestore()],
 ];
 
-describe('askstage paths are server-only', () => {
+describe('only a known public show stamp can be read directly', () => {
  for (const [name, dbFor] of actors) {
-  it(`${name} cannot get existing or missing documents`, async () => {
+  it(`${name} can get an exact public stamp and cannot get private records`, async () => {
    const db = dbFor();
    for (const path of docPaths) {
     await assertFails(getDoc(doc(db, path)));
@@ -94,11 +98,15 @@ describe('askstage paths are server-only', () => {
    await assertFails(getDoc(doc(db, `${show}/questions/missing`)));
    await assertFails(getDoc(doc(db, `${show}/followUps/missing`)));
    await assertFails(getDoc(doc(db, `spaces/${space}_EMPTY/ext/askstage`)));
-   await assertFails(getDoc(doc(db, 'ext/askstage/showStamps/missing')));
+   assert.deepEqual((await assertSucceeds(getDoc(doc(db, stampPath)))).data(), stamp);
+   assert.equal((await assertSucceeds(getDoc(doc(db, 'ext/askstage/showStamps/missing')))).exists(), false);
+   for (const near of [stampPath + '/children/one', `${ext}/showStamps/stamp1`, 'ext/askstage/showStamp/stamp1']) {
+    await assertFails(getDoc(doc(db, near)));
+   }
   });
   it(`${name} cannot list collections or run collection-group queries`, async () => {
    const db = dbFor();
-   const parents = new Set(docPaths.map(p => p.split('/').slice(0, -1).join('/')).filter(p => p.split('/').length % 2 === 1));
+   const parents = new Set([...docPaths, stampPath].map(p => p.split('/').slice(0, -1).join('/')).filter(p => p.split('/').length % 2 === 1));
    for (const parent of parents) {
     await assertFails(getDocs(collection(db, parent)));
     await assertFails(getDocs(query(collection(db, parent), where('userIDs', 'array-contains', listed))));
@@ -114,7 +122,7 @@ describe('askstage paths are server-only', () => {
   });
   it(`${name} cannot create, update or delete`, async () => {
    const db = dbFor();
-   for (const path of docPaths) {
+   for (const path of [...docPaths, stampPath]) {
     await assertFails(setDoc(doc(db, `${path}/new/record`), { ...fields, forged: true }));
     await assertFails(setDoc(doc(db, path), { ...fields, forged: true }));
     await assertFails(updateDoc(doc(db, path), { forged: true }));

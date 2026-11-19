@@ -591,3 +591,38 @@ func TestStreamWorkerCrossSpaceRetryOrderingFromZeroClock(t *testing.T) {
 		t.Fatal("lost second-space retry", work.show, wake)
 	}
 }
+
+func TestStreamWorkerDrainStopsArmedPeriodicTimer(t *testing.T) {
+	coordinator, _ := newCoordinator(t)
+	clock := newWorkerClock()
+	worker, err := newStreamWorker(coordinator, workerLimits(), clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One completed generation is waiting for its periodic reconciliation.
+	if err := coordinator.reserve(testShow, StreamRunning, false); err != nil {
+		t.Fatal(err)
+	}
+	work, _ := worker.next()
+	worker.complete(work, nil)
+	if err := worker.BindRuntime(workerRuntimeFunc(func(context.Context) (*Facade, error) {
+		t.Error("draining an idle worker must not dispatch another reconciliation")
+		return nil, ErrStreamRuntimeUnavailable
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	waitWorker(t, func() bool {
+		clock.mu.Lock()
+		defer clock.mu.Unlock()
+		return len(clock.timers) == 1
+	})
+	if err := worker.drain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(clock.timers) != 0 {
+		t.Fatal("worker left an armed timer after draining")
+	}
+}
