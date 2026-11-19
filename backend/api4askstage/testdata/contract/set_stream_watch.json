@@ -1,0 +1,22 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "watch": [
+      {
+        "platform": "youtube",
+        "videoID": "dQw4w9WgXcQ",
+        "source": "host"
+      },
+      {
+        "platform": "twitch",
+        "channel": "thecreator",
+        "source": "host"
+      }
+    ]
+  }
+}
