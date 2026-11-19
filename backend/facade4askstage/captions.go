@@ -12,7 +12,6 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/meetingus/backend/contract4meetingus"
-	"github.com/sneat-co/meetingus/backend/line4meetingus"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 )
@@ -38,7 +37,7 @@ import (
 // except that a moderator never changes a host's or co-host's line and only
 // a host or co-host asks for a rejoin. Only on-air-capable people (a host,
 // guest or speaker) have a caption to change. Lines follow Meetingus's one
-// line rule (line4meetingus), so both sides refuse the same input.
+// line rule (contract4meetingus ValidLine), so both sides refuse the same input.
 
 // MaxCaptionRunes bounds a caption line, in grapheme clusters
 // (user-perceived characters): Meetingus's MaxCaptionLine.
@@ -158,11 +157,11 @@ type CaptionRow struct {
 var onAirKinds = []string{RoomKindHost, RoomKindGuest, RoomKindSpeaker}
 
 // CaptionLine trims a line and checks it with Meetingus's line rule
-// (line4meetingus.Valid): NFC, one line, no control or format characters,
+// (contract4meetingus.ValidLine): NFC, one line, no control or format characters,
 // at least one letter or digit, at most MaxCaptionRunes grapheme clusters.
 func CaptionLine(line string) (string, error) {
-	line = line4meetingus.Normalize(strings.TrimSpace(line))
-	if !line4meetingus.Valid(line, MaxCaptionRunes) {
+	line = contract4meetingus.NormalizeLine(strings.TrimSpace(line))
+	if !contract4meetingus.ValidLine(line, MaxCaptionRunes) {
 		return "", fmt.Errorf("%w: a caption is one line of 1 to %d characters", ErrBadRequest, MaxCaptionRunes)
 	}
 	return line, nil
@@ -170,12 +169,12 @@ func CaptionLine(line string) (string, error) {
 
 // DefaultCaption is the caption a person starts with (R4b): their display
 // title, else their user ID, made a valid line and cut on a grapheme
-// boundary (line4meetingus.Sanitize); "" when neither gives one.
+// boundary (contract4meetingus.SanitizeLine); "" when neither gives one.
 func DefaultCaption(title, userID string) string {
-	if line := line4meetingus.Sanitize(title, MaxCaptionRunes); line != "" {
+	if line := contract4meetingus.SanitizeLine(title, MaxCaptionRunes); line != "" {
 		return line
 	}
-	return line4meetingus.Sanitize(userID, MaxCaptionRunes)
+	return contract4meetingus.SanitizeLine(userID, MaxCaptionRunes)
 }
 
 // defaultCaption reads the user's title through the port (best effort: a

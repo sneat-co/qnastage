@@ -17,6 +17,11 @@ import (
 
 const paymentus = "github.com/sneat-co/paymentus/backend/"
 
+// meetingus is the Meetingus backend: only its public contract package may be
+// imported (rule:sneat-extension-contract-only-imports, sneat-co/backstage),
+// as for Paymentus's contract4paymentus.
+const meetingus = "github.com/sneat-co/meetingus/backend/"
+
 var peerBackend = regexp.MustCompile(`^github\.com/sneat-co/([^/]+)/backend(/|$)`)
 var extension = regexp.MustCompile(`^ext-[a-z0-9-]+$`)
 
@@ -27,7 +32,7 @@ func allowed(file, dependency string) bool {
 		}
 	}
 	peer := peerBackend.FindStringSubmatch(dependency)
-	if peer == nil || peer[1] == "askstage" || extension.MatchString(peer[1]) || dependency == paymentus+"contract4paymentus" {
+	if peer == nil || peer[1] == "askstage" || extension.MatchString(peer[1]) || dependency == paymentus+"contract4paymentus" || dependency == meetingus+"contract4meetingus" {
 		return true
 	}
 	// Paymentus's hosted TEST contract takes a provider client. Only organizer
@@ -86,6 +91,10 @@ func TestCapabilityBoundary(t *testing.T) {
 		{"api4askstage/hosted_test.go", paymentus + "stripeplumbing/internal", false},
 		{"showpurchase/estimate.go", paymentus + "contract4paymentus/impl", false},
 		{"showpurchase/estimate.go", paymentus + "contract4paymentusExtra", false},
+		{"facade4askstage/captions.go", meetingus + "contract4meetingus", true},
+		{"facade4askstage/captions.go", meetingus + "line4meetingus", false},
+		{"facade4askstage/captions.go", meetingus + "contract4meetingus/impl", false},
+		{"facade4askstage/captions.go", meetingus + "room4meetingus", false},
 		{"internal/helper.go", "github.com/sneat-co/sneat-go/host", false},
 		{"internal/helper_test.go", "github.com/sneat-co/sneat-bots", false},
 		{"internal/helper.go", "github.com/bots-go-framework/bots-fw", false},

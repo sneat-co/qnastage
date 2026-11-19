@@ -64,8 +64,12 @@ github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINE
 github.com/planetscale/vtprotobuf v0.6.1-0.20240319094008-0393e58bdf10 h1:GFCKgmp0tecUJ0sJuv4pzYCqS9+RGSn52M3FUwPs+uo=
 github.com/planetscale/vtprotobuf v0.6.1-0.20240319094008-0393e58bdf10/go.mod h1:t/avpk3KcrXxUnYOhZhMXJlSEyie6gQbtLq5NM3loB8=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
+github.com/rivo/uniseg v0.4.7 h1:WUdvkW8uEhrYfLC4ZzdpI2ztxP1I582+49Oc5Mq64VQ=
+github.com/rivo/uniseg v0.4.7/go.mod h1:FN3SvrM+Zdj16jyLfmOkMNblXMcoc8DfTHruCPUcx88=
 github.com/rogpeppe/go-internal v1.14.1 h1:UQB4HGPB6osV0SQTLymcB4TgvyWu6ZyliaW0tI/otEQ=
 github.com/rogpeppe/go-internal v1.14.1/go.mod h1:MaRKkUm5W0goXpeCfT7UZI6fk/L7L7so1lCWt35ZSgc=
+github.com/sneat-co/meetingus/backend v0.8.1 h1:8WundnHi9yoXpN8eKvQGCDSvV3lSSuwKShbpmFAnZoQ=
+github.com/sneat-co/meetingus/backend v0.8.1/go.mod h1:TrQs0jgQKssfgBCLoj4ShD7RZCVui9IA7z59IyW51Hk=
 github.com/sneat-co/paymentus/backend v0.84.0 h1:vZDk16ubIXYziHbpfZ1J6D0QnWapb8rcnXCTT+6EMgI=
 github.com/sneat-co/paymentus/backend v0.84.0/go.mod h1:pBolr630DWPP4EDEBoV7z0z8++YX76x+RK5i0H3K0mw=
 github.com/sneat-co/sneat-core-modules v0.126.0 h1:dUd7T+BC66Hg3vYVbFUJ6RezVCqhBhNAR2umcnt+6qs=
