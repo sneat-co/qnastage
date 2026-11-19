@@ -19,6 +19,13 @@ import (
 // Option sets one of the host's ports.
 type Option func(*facade4askstage.Options)
 
+// WithFullSignIn supplies the host's verified-account check for starting a
+// prerecorded question. The checker must treat the original credential as
+// read-only. Video storage must also be configured before uploads are available.
+func WithFullSignIn(check api4askstage.FullSignIn) Option {
+	return func(o *facade4askstage.Options) { o.FullSignIn = check }
+}
+
 // WithParticipantRoles sets the Calendarius participant roles port (host and
 // moderator of a show). Without it only the Space's owner and admins pass the
 // staff steps.

@@ -54,7 +54,12 @@ func (a *API) videoRoutes(mux *http.ServeMux, post func(string, func(http.Respon
 
 // full marks the caller's sign-in as full when the host's check says so.
 func (a *API) full(r *http.Request, c facade4askstage.Caller) facade4askstage.Caller {
-	c.FullSignIn = a.fullSignIn != nil && a.fullSignIn(sneatauth.AuthTokenFromContext(r.Context()))
+	if a.options.FullSignIn != nil {
+		// caller has already verified the token and bound c.UserID. Give the
+		// classifier a snapshot so it cannot change the request's principal.
+		token := *sneatauth.AuthTokenFromContext(r.Context())
+		c.FullSignIn = a.options.FullSignIn(&token)
+	}
 	return c
 }
 

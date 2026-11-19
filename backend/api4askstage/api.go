@@ -45,8 +45,6 @@ type API struct {
 	db      DBProvider
 	options facade4askstage.Options
 	mux     *http.ServeMux
-	// fullSignIn is the host's check of a full (not guest) sign-in (video.go).
-	fullSignIn FullSignIn
 
 	mu       sync.Mutex
 	facade   *facade4askstage.Facade

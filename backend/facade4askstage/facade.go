@@ -25,6 +25,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
+	"github.com/sneat-co/sneat-go-core/sneatauth"
 )
 
 // Errors a step answers with. Callers map them to their own transport.
@@ -143,6 +144,9 @@ type Options struct {
 	// Video switches video questions on (video_ports.go). Nil: every video
 	// step answers ErrVideoOff.
 	Video *VideoOptions
+	// FullSignIn classifies the host-verified token at the HTTP boundary.
+	// Without it, authenticated callers cannot start a clip upload.
+	FullSignIn func(*sneatauth.Token) bool
 	// CountFailed is told when a background count fails (the host logs it).
 	// The count is retried by a later live build after a minute, or by
 	// CountUsage.
