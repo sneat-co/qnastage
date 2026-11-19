@@ -569,8 +569,9 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 #ga-consent-banner .ga-accept{background:#2e1845;color:#fff8ee}
 #ga-consent-banner .ga-check{color:#4ade80;font-weight:800;margin-right:6px}
 @property --ga-sweep{syntax:'<angle>';initial-value:0deg;inherits:false}
-#ga-consent-banner .ga-accept{border:2px solid transparent;padding:9px 21px;background:linear-gradient(#2e1845,#2e1845) padding-box,conic-gradient(from var(--ga-sweep),#2e1845 0deg,#8c4e73 50deg,#b7a0dc 95deg,#f1e7f3 125deg,#2e1845 200deg,#2e1845 360deg) border-box;animation:ga-sweep 4s linear 1s 3}
+#ga-consent-banner .ga-accept{border:2px solid transparent;padding:9px 21px;background:linear-gradient(#2e1845,#2e1845) padding-box,conic-gradient(from var(--ga-sweep,0deg),#2e1845 0deg,#8c4e73 50deg,#b7a0dc 95deg,#f1e7f3 125deg,#2e1845 200deg,#2e1845 360deg) border-box;animation:ga-sweep 4s linear 1s 3}
 @keyframes ga-sweep{to{--ga-sweep:360deg}}
+@media(forced-colors:active){#ga-consent-banner .ga-accept{border-color:ButtonBorder}}
 #ga-consent-banner .ga-decline{background:transparent;color:#2e1845}
 @media(max-width:480px){#ga-consent-banner{left:12px;right:12px;bottom:12px;padding:16px}#ga-consent-banner .ga-consent-actions button{flex:1}}
 @media(prefers-reduced-motion:reduce){#ga-consent-banner .ga-accept{animation:none}#ga-consent-banner button{transition:none}#ga-consent-banner button:hover{transform:none}}
