@@ -80,6 +80,8 @@ func guestStageScenario(t *testing.T) []recorded {
 	out = append(out, recorded{"error_set_guest_stage_stale", e.do(http.MethodPost, PathSetGuestStage, uidOwner, body(false, 1))})
 	out = append(out, recorded{"error_guest_not_found", e.do(http.MethodPost, PathSetGuestStage, uidOwner,
 		fmt.Sprintf(`{"code":%q,"contactID":"contact9","onStage":true,"rev":2}`, e.code))})
+	p.stage.st.OnAir = []string{uidHost, "a", "b", "c", "d", "e"}
+	out = append(out, recorded{"error_stage_full", e.do(http.MethodPost, PathSetGuestStage, uidOwner, body(true, 2))})
 	return out
 }
 
@@ -94,7 +96,8 @@ func TestGuestStageRoutes(t *testing.T) {
 		require.NotContains(t, r.w.Body.String(), uidViewerA, r.name) // no user IDs leak
 	}
 	require.Contains(t, rs[2].w.Body.String(), `"onAir":true`)
-	require.Equal(t, map[string]int{"live_on_air": 200, "set_guest_stage": 200, "show_guests_on_stage": 200, "error_set_guest_stage_stale": 409, "error_guest_not_found": 404}, codes)
+	require.Equal(t, map[string]int{"live_on_air": 200, "set_guest_stage": 200, "show_guests_on_stage": 200, "error_set_guest_stage_stale": 409, "error_guest_not_found": 404, "error_stage_full": 409}, codes)
+	require.Contains(t, rs[5].w.Body.String(), `"code":"stage_full"`)
 	require.JSONEq(t, `{"contactID":"contact1","onStage":true,"rev":2,"broadcast":"yes"}`, rs[0].w.Body.String())
 	require.Contains(t, rs[4].w.Body.String(), `"code":"guest_not_found"`)
 
@@ -121,7 +124,7 @@ func TestGuestStageRoutes(t *testing.T) {
 	p.stage.st.OnAir = []string{"a", "b", "c", "d", "e", "f"}
 	w := e.do(http.MethodPost, PathSetGuestStage, uidOwner, ok)
 	require.Equal(t, http.StatusConflict, w.Code)
-	require.Contains(t, w.Body.String(), `"code":"invalid_state"`)
+	require.Contains(t, w.Body.String(), `"code":"stage_full"`)
 	// removal takes the guest off stage and bans them
 	p.stage.st.OnAir = []string{uidViewerA}
 	e.must(http.MethodPost, PathRevokeStaffRole, uidOwner, fmt.Sprintf(`{"code":%q,"contactID":"contact1","role":"guest"}`, e.code))

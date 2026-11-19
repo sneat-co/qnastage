@@ -24,6 +24,9 @@ const MaxOnAir = 6
 // ErrGuestNotFound: the contact is not a current guest of the show.
 var ErrGuestNotFound = errors.New("askstage: no such guest on this show")
 
+// ErrStageFull: MaxOnAir people (host, callers and guests together) are on air.
+var ErrStageFull = errors.New("askstage: the stage is full")
+
 // GuestStageRequest puts one guest on or off stage at the stage revision the
 // host last read (show_guests' or this answer's stageRev).
 type GuestStageRequest struct {
@@ -86,6 +89,9 @@ func (f *Facade) guestUsers(ctx context.Context, tx dal.ReadSession, show dal4as
 			return nil, err
 		}
 		if a.ContactID != "" && slices.Contains(a.Roles, ParticipantRoleGuest) {
+			if other, ok := users[a.ContactID]; ok && other != inv.ClaimedBy {
+				return nil, ErrInvalidState // one contact, two users
+			}
 			users[a.ContactID] = inv.ClaimedBy
 		}
 	}
@@ -156,8 +162,9 @@ func (f *Facade) SetGuestStageByCode(ctx context.Context, caller Caller, r Guest
 		return nil, err
 	}
 	var answer *GuestStageAnswer
+	var changed bool
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		answer = nil
+		answer, changed = nil, false
 		if err := callInShow(ctx, tx, show, r.Code); err != nil {
 			return err
 		}
@@ -194,7 +201,7 @@ func (f *Facade) SetGuestStageByCode(ctx context.Context, caller Caller, r Guest
 		var next CallInTurnStage
 		if r.OnStage {
 			if len(st.OnAir) >= MaxOnAir {
-				return ErrInvalidState
+				return ErrStageFull
 			}
 			next = cloneCallInTurnStage(st)
 			next.OnAir = append(next.OnAir, uid)
@@ -211,13 +218,15 @@ func (f *Facade) SetGuestStageByCode(ctx context.Context, caller Caller, r Guest
 		if err = sw.Apply(ctx); err != nil {
 			return err
 		}
-		answer.Rev = sw.Stage.Rev
+		answer.Rev, changed = sw.Stage.Rev, true
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	f.notifyVideoInvalidated(ctx, show)
+	if changed { // an idempotent repeat changed nothing to hint about
+		f.notifyVideoInvalidated(ctx, show)
+	}
 	return answer, nil
 }
 

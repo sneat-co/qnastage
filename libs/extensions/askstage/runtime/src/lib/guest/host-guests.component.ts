@@ -353,11 +353,7 @@ export class HostGuestsComponent {
           r = await send(this.$list()?.stageRev ?? 0);
         } catch (e) {
           const c = errorCode(e);
-          if (
-            c === 'guest_not_found' ||
-            c === 'not_found' ||
-            (e as { status?: number })?.status === 404
-          ) {
+          if (c === 'guest_not_found') {
             await this.refresh(code);
             throw new Error('not_a_guest');
           }
@@ -379,8 +375,10 @@ export class HostGuestsComponent {
       },
       'The stage could not be changed. Try again.',
       (e) => {
+        if (errorCode(e) === 'stage_full')
+          return 'The stage is full: at most 6 people can be on air (host, callers and guests together). Take someone off first.';
         if (errorCode(e) === 'invalid_state')
-          return 'The stage is full: at most 6 guests can be on air. Take someone off first.';
+          return 'Guests can go on stage once the show is live.';
         if (errorCode(e) === 'stale')
           return 'The stage kept changing. Check the list and try again.';
         if (e instanceof Error && e.message === 'not_a_guest')

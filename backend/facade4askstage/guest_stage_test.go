@@ -149,11 +149,11 @@ func TestSetGuestStageByCode(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, &GuestStageAnswer{ContactID: guestContact, OnStage: true, Rev: 4, Broadcast: "yes"}, a)
 	require.Equal(t, 1, e.stage.writes)
-	require.Len(t, e.notified, 2)
+	require.Len(t, e.notified, 1) // a no-op hints nothing
 	// stale off
 	_, err = e.set(false, 3)
 	require.ErrorIs(t, err, ErrStale)
-	require.Len(t, e.notified, 2)
+	require.Len(t, e.notified, 1)
 	// off clears their turn too
 	e.stage.st.Turn = &CallInRoomTurn{UserID: guestUser.UserID, PromptID: "p1"}
 	e.consent.of[guestUser.UserID] = BroadcastConsentSnapshot{}
@@ -173,7 +173,7 @@ func TestSetGuestStageByCode(t *testing.T) {
 	_, err = e.set(false, 0)
 	require.NoError(t, err)
 	require.Equal(t, 4, e.stage.writes)
-	require.Len(t, e.notified, 6)
+	require.Len(t, e.notified, 4)
 	// a withdrawn guest can be listed on stage, but is not broadcast
 	e.consent.of[guestUser.UserID] = BroadcastConsentSnapshot{Present: true, Answer: "withdrawn", At: consentYes.At, Wording: consentYes.Wording}
 	a, err = e.set(true, 7)
@@ -187,7 +187,7 @@ func TestSetGuestStageFull(t *testing.T) {
 	e := newStageEnv(t)
 	e.stage.st.OnAir = []string{"a", "b", "c", "d", "e", "f"}
 	_, err := e.set(true, 3)
-	require.ErrorIs(t, err, ErrInvalidState)
+	require.ErrorIs(t, err, ErrStageFull)
 	require.Zero(t, e.stage.writes)
 	require.Empty(t, e.notified)
 	e.stage.st.OnAir = e.stage.st.OnAir[:5]
@@ -377,7 +377,7 @@ func TestRevokeGuestRetryAndFaults(t *testing.T) {
 	}{
 		"revoked invite retry": {setup: func(e *stageEnv) { e.g.invites[e.ref.InviteID].Status = GuestInviteRevoked }, removed: true},
 		"no room":              {setup: func(e *stageEnv) { e.stage.readErr = ErrRoomUnavailable }},
-		"no room at removal":   {setup: func(e *stageEnv) { e.stage.removalErr = ErrRoomUnavailable }},
+		"no room at removal":   {setup: func(e *stageEnv) { e.stage.removalErr = ErrRoomUnavailable }, want: ErrRoomUnavailable},
 		"role already gone": {setup: func(e *stageEnv) {
 			e.access.of[guestUser.UserID] = CallInAccess{ContactID: guestContact}
 		}},
@@ -516,4 +516,19 @@ func TestLiveOnAir(t *testing.T) {
 	stage.readErr, consent.err = nil, errFault
 	_, err = live()
 	require.ErrorIs(t, err, errFault)
+}
+
+// Two users resolving to one guest contact: refused, as in removal.
+func TestSetGuestStageTwoUsersOneContact(t *testing.T) {
+	e := newStageEnv(t)
+	e.access.of["u_twin"] = e.access.of[guestUser.UserID]
+	twin := e.mint(t)
+	e.g.invites[twin.InviteID].Status, e.g.invites[twin.InviteID].ClaimedBy = GuestInviteAccepted, "u_twin"
+	_, err := e.set(true, 3)
+	require.ErrorIs(t, err, ErrInvalidState)
+	require.Empty(t, e.notified)
+	// the same user claiming two invites is still one guest
+	e.g.invites[twin.InviteID].ClaimedBy = guestUser.UserID
+	_, err = e.set(true, 3)
+	require.NoError(t, err)
 }

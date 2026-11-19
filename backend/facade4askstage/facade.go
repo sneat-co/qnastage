@@ -191,8 +191,9 @@ type Options struct {
 	// ErrGuestInvitesUnavailable (fail closed).
 	GuestInviteTxReader GuestInviteTxReader
 	// GuestRemoval takes a removed guest off stage and bans them from the
-	// show's meeting, in the role removal's transaction; without it removing
-	// a video show's guest is refused (fail closed).
+	// show's meeting, in the role removal's transaction. Guests exist only on
+	// video shows (viewerManagerShow requires LevelVideo); without the port,
+	// removing any guest is refused (fail closed).
 	GuestRemoval     GuestRemoval
 	RoomStaffAccess  RoomStaffAccessReader
 	RoomMemberAccess RoomMemberAccessReader

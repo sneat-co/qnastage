@@ -300,8 +300,8 @@ func (f *Facade) viewerAuthority(ctx context.Context, tx dal.ReadSession, show d
 // meeting: in tx, after its reads and before any write, it prepares ONE write
 // of next as the stage (at rev, by actor, so the stage revision becomes
 // rev+1) together with a permanent attendee Removal of guestUID (ban and
-// eject). It answers ErrRoomUnavailable when the meeting has no room yet
-// (ErrNoRoom): there is nobody to eject and nothing to take off stage.
+// eject). It is called only after the stage was read, so the room exists;
+// any error, ErrRoomUnavailable included, refuses the removal.
 type GuestRemoval interface {
 	PrepareGuestRemovalInTx(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, actor, guestUID string, rev int, next CallInTurnStage) (CallInStageWrite, error)
 }
@@ -355,10 +355,9 @@ func (f *Facade) prepareGuestRemoval(ctx context.Context, tx dal.ReadwriteTransa
 		return nil, staffGrantUnavailable{err}
 	}
 	next := withoutGuest(st, guestUID)
+	// The room was read above: "no room" now is a fault, never a reason to
+	// drop the ban and eject (fail closed).
 	sw, err := f.guestRemoval.PrepareGuestRemovalInTx(ctx, tx, show, actor, guestUID, st.Rev, next)
-	if errors.Is(err, ErrRoomUnavailable) {
-		return roles, nil
-	}
 	if err != nil {
 		return nil, staffGrantUnavailable{err}
 	}

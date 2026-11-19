@@ -314,14 +314,31 @@ describe('guest stage and consent', () => {
       stageRev: 1,
     });
     await settle();
+    setGuestStage.mockRejectedValueOnce(askstageHttpError(409, 'stage_full'));
+    await click('toggle-stage');
+    expect(text(fixture)).toContain(
+      'at most 6 people can be on air (host, callers and guests together)',
+    );
+  });
+
+  it('says guests go on stage once the show is live', async () => {
+    const { fixture, click, settle, setGuestStage } = mount({
+      invites: [],
+      guests: [G()],
+      limit: 20,
+      stageRev: 1,
+    });
+    await settle();
     setGuestStage.mockRejectedValueOnce(
       askstageHttpError(409, 'invalid_state'),
     );
     await click('toggle-stage');
-    expect(text(fixture)).toContain('at most 6 guests');
+    expect(text(fixture)).toContain(
+      'Guests can go on stage once the show is live.',
+    );
   });
 
-  it('says the person is no longer a guest on 404', async () => {
+  it('treats a plain 404 as a generic error, not a lost guest', async () => {
     const { fixture, click, settle, setGuestStage } = mount({
       invites: [],
       guests: [G()],
@@ -330,6 +347,22 @@ describe('guest stage and consent', () => {
     });
     await settle();
     setGuestStage.mockRejectedValueOnce(askstageHttpError(404, 'not_found'));
+    await click('toggle-stage');
+    expect(text(fixture)).not.toContain('no longer a guest');
+    expect(setGuestStage).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the person is no longer a guest on guest_not_found', async () => {
+    const { fixture, click, settle, setGuestStage } = mount({
+      invites: [],
+      guests: [G()],
+      limit: 20,
+      stageRev: 1,
+    });
+    await settle();
+    setGuestStage.mockRejectedValueOnce(
+      askstageHttpError(404, 'guest_not_found'),
+    );
     await click('toggle-stage');
     expect(text(fixture)).toContain('no longer a guest');
   });
