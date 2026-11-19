@@ -55,6 +55,11 @@ func (f *Facade) resolveIndividualDelivery(ctx context.Context, show dal4askstag
 			pending, err = f.savedIndividualCancellation(show, s)
 			return err
 		}
+		if s.Charge != nil && s.Charge.CancelEpisode > 0 {
+			// Paymentus already reported a full return. Complete the usage count
+			// without declaring another refund or consuming the Space allowance.
+			return write(ctx, tx, dal4askstage.NewShowKey(show), set(nil, dbo4askstage.FieldSweepAt))
+		}
 		if f.singleShowLifecycle.Delivery == nil || f.singleShowLifecycle.Cancellation == nil {
 			return ErrInvalidState
 		}

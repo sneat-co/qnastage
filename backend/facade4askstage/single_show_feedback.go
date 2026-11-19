@@ -63,12 +63,21 @@ func (h *SingleShowFeedback) DecideDirectChargePaid(ctx context.Context, e p.Dir
 	return answer, nil
 }
 
-// HandleDirectChargeEvent leaves unimplemented resync and lifecycle events at
-// the outbox head. Only the typed paid method may authorize publication.
+// HandleDirectChargeEvent applies one immutable original TEST charge event.
+// Only the typed paid callback may authorize publication.
 func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.DirectChargeFeedbackEvent) (string, error) {
 	payment, err := h.payment(e)
+	if err != nil {
+		return "retry_later", err
+	}
+	if e.Kind == p.DirectChargeServiceCancelled || e.Kind == p.DirectChargeFullReturnReversed {
+		if err = h.serviceLifecycle(ctx, e, payment); err != nil {
+			return "retry_later", err
+		}
+		return "accepted", nil
+	}
 	var facts map[string]json.RawMessage
-	if err != nil || e.Kind != "checkout_expired" || (e.Summary.State != "lapsed" && e.Summary.State != "exhausted") || json.Unmarshal(e.Payload, &facts) != nil || facts == nil || len(facts) != 0 {
+	if e.Kind != "checkout_expired" || (e.Summary.State != "lapsed" && e.Summary.State != "exhausted") || json.Unmarshal(e.Payload, &facts) != nil || facts == nil || len(facts) != 0 {
 		return "retry_later", ErrBadRequest
 	}
 	show, err := payment.originalShow()
@@ -80,7 +89,7 @@ func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.Di
 		if err != nil {
 			return err
 		}
-		if s.Kind != dbo4askstage.ShowKind || s.LevelKind() != dbo4askstage.LevelVideo || s.PurchaseID != "" || s.Charge == nil || s.Charge.ID != payment.ChargeID || s.Level.PriceMinor <= 0 || s.Level.Currency != "EUR" {
+		if !originalFeedbackShow(s, payment) {
 			return ErrInvalidState
 		}
 		charge := s.Charge
@@ -104,4 +113,8 @@ func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.Di
 		return "retry_later", err
 	}
 	return "accepted", nil
+}
+
+func originalFeedbackShow(s *dbo4askstage.ShowDbo, payment SingleShowPayment) bool {
+	return s.Kind == dbo4askstage.ShowKind && s.LevelKind() == dbo4askstage.LevelVideo && s.PurchaseID == "" && s.Charge != nil && s.Charge.ID == payment.ChargeID && s.Level.PriceMinor > 0 && s.Level.Currency == "EUR"
 }
