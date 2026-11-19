@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import fs from 'node:fs';
 import dispatcher from './dispatch.mjs';
 
 const origin = 'https://askstage.tv';
@@ -15,8 +16,9 @@ function bindings(app, marketing = () => new Response(null, { status: 404 })) {
 }
 
 const expectedDocuments = [
-  '/k7f2xm',
-  '/K7F2XM/edit',
+  '/show',
+  '/show/k7f2xm',
+  '/show/K7F2XM/edit',
   '/host',
   '/host/K7F2XM',
   '/follow-up/K7F2XM',
@@ -69,7 +71,7 @@ test('permits the registered documents at root and under /app with their origina
 test('forwards both home forms, preserves the upstream redirect, and negotiates plain GET/HEAD', async () => {
   for (const [method, path, accept] of [
     ['GET', '/app'], ['GET', '/app/'], ['HEAD', '/app/'],
-    ['GET', '/k7f2xm', '*/*'], ['HEAD', '/k7f2xm/edit'],
+    ['GET', '/show/k7f2xm', '*/*'], ['HEAD', '/show/k7f2xm/edit'],
   ]) {
     const query = '?lang=es';
     const request = new Request(origin + path + query, {
@@ -166,7 +168,7 @@ test('preserves a non-HTML Accept value and keeps microphone and camera off for 
       status,
       headers: type ? { 'Content-Type': type } : {},
     });
-    const request = new Request(origin + '/k7f2xm', { headers: { Accept: 'application/json' } });
+    const request = new Request(origin + '/show/k7f2xm', { headers: { Accept: 'application/json' } });
     const env = bindings((forwarded) => {
       assert.equal(forwarded.headers.get('Accept'), 'application/json');
       return response;
@@ -213,6 +215,14 @@ test('passes marketing, exclusions and unsupported methods to the original asset
     ['GET', '/gigs/example', 404],
     ['GET', '/HOST/k7f2xm', 404],
     ['GET', '/k7f2xm/EDIT', 404],
+    // No redirects: bare codes are not forwarded to the app.
+    ['GET', '/k7f2xm', 404],
+    ['GET', '/K7F2XM', 404],
+    ['GET', '/k7f2xm/edit', 404],
+    ['HEAD', '/k7f2xm', 404],
+    ['GET', '/show/k7f2x', 404],
+    ['GET', '/show/k7f2xm/extra', 404],
+    ['GET', '/show/k7f2xm/', 404],
     ['GET', '/k7f2xm/edit/extra', 404],
     ['GET', '/k7f2xm/', 404],
     ['GET', '/i7f2xm', 404],
@@ -262,6 +272,16 @@ test('keeps the existing noindex rule on the workers.dev checkout', async () => 
     { ASKSTAGE_APP: { fetch: () => new Response('checkout') } },
   );
   assert.equal(response.headers.get('X-Robots-Tag'), 'noindex');
+});
+
+test('marks every per-show page noindex at the edge, and only those', async () => {
+  const env = { ASKSTAGE_APP: { fetch: () => new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } }) } };
+  for (const page of ['/show/k7f2xm', '/show/k7f2xm/edit', '/host/k7f2xm', '/follow-up/k7f2xm']) for (const path of [page, `/app${page}`, `/app${page}/`]) {
+    const response = await dispatcher.fetch(new Request(`https://askstage.tv${path}`), env);
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
+  }
+  const shows = await dispatcher.fetch(new Request('https://askstage.tv/shows'), env);
+  assert.equal(shows.headers.get('X-Robots-Tag'), null);
 });
 
 test('forwards flat app bundle assets while retaining request and response caching data', async () => {
@@ -318,4 +338,27 @@ test('revalidating an app document preserves the cached media policy', async () 
   assert.equal(validated.status, 304);
   assert.equal(validated.headers.get('ETag'), cached.headers.get('ETag'));
   assert.equal(validated.headers.has('Permissions-Policy'), false);
+});
+
+test('no landing page is shadowed by an app prefix or a bare code', () => {
+  // Landing top-level names (locale prefixes included: they are folders here)
+  // must not collide with the app's code prefixes.
+  const publicDir = new URL('../public/', import.meta.url);
+  for (const entry of fs.readdirSync(publicDir)) {
+    const name = entry.replace(/\.[^.]+$/, '');
+    assert.equal(['show', 'host', 'follow-up'].includes(name), false, entry);
+  }
+});
+
+test('forwards /show and /show/ (the convenience redirect to /shows) to the app as /app/show', async () => {
+  for (const path of ['/show', '/show/']) {
+    let forwarded = '';
+    const env = bindings((upstream) => {
+      forwarded = upstream.url;
+      return new Response(html, { headers: { 'Content-Type': 'text/html' } });
+    }, () => assert.fail(`marketing received ${path}`));
+    const response = await dispatcher.fetch(new Request(origin + path + '?x=1', { headers: { Accept: 'text/html' } }), env);
+    assert.equal(forwarded, origin + '/app/show?x=1');
+    assert.equal(response.status, 200);
+  }
 });

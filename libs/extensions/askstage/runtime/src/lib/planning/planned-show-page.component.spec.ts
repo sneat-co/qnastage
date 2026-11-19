@@ -166,7 +166,7 @@ describe('PlannedShowPageComponent', () => {
     expect(el(fixture, 'state').textContent).toContain('Planned');
     expect(has(fixture, 'start')).toBe(true);
     expect(el(fixture, 'start').textContent).toContain('45 min');
-    expect(text).toContain('askstage.tv/rc8zf4');
+    expect(text).toContain('askstage.tv/show/rc8zf4');
     expect(text).toContain('Everyone else sees "no such show"');
     expect(text).toContain('Publish for free');
   });

@@ -9,6 +9,12 @@ export interface ShowMetaInput {
   readonly title?: string;
   readonly description?: string;
   readonly state?: string;
+  /**
+   * The show's visibility. Only an explicitly `public` show is for search
+   * engines; every other value, and none, is noindex. Shows are `unlisted`
+   * today, so every show page is noindex until a public level exists.
+   */
+  readonly visibility?: 'public' | 'unlisted';
   /** No show answers to the code. */
   readonly notFound: boolean;
 }
@@ -17,9 +23,9 @@ export interface ShowMeta {
   readonly title: string;
   readonly description: string;
   readonly url: string;
-  /** Planning previews and unknown codes are not for search engines. */
+  /** Only a public, non-planning show is for search engines. */
   readonly noindex: boolean;
-  /** An unknown code has no canonical page (no `<link rel="canonical">`). */
+  /** Only an indexable page has a canonical link (`<link rel="canonical">`). */
   readonly canonical: boolean;
 }
 
@@ -46,7 +52,7 @@ function clip(s: string, max: number): string {
 }
 
 export function showMeta(input: ShowMetaInput): ShowMeta {
-  const url = `https://askstage.tv/${input.code}`;
+  const url = `https://askstage.tv/show/${input.code}`;
   if (input.notFound) {
     return {
       title: 'Show not found' + SHOW_META_SUFFIX,
@@ -66,11 +72,13 @@ export function showMeta(input: ShowMetaInput): ShowMeta {
   const about = input.description?.trim()
     ? input.description
     : `Ask and upvote questions for “${name}”, a live Ask Me Anything (AMA) video show on AskStage.tv.`;
+  const noindex = input.visibility !== 'public' || input.state === 'planning';
   return {
     title: name + SHOW_META_SUFFIX,
     description: clip(lead + about, SHOW_META_DESCRIPTION_MAX),
     url,
-    noindex: input.state === 'planning',
-    canonical: true,
+    noindex,
+    // A canonical link only on an indexable page: noindex plus canonical mixes signals.
+    canonical: !noindex,
   };
 }

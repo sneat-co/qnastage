@@ -123,6 +123,7 @@ describe('private follow-up transport and completion', () => {
       'follow-up/a',
       'follow-up/bcdf23/one',
       'other/bcdf23',
+      'room/bcdf23',
     ])
       expect(followUpCodeMatcher(segments(path))).toBeNull();
   });

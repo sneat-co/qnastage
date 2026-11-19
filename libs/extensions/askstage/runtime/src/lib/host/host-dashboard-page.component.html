@@ -89,7 +89,7 @@
                   [phase]="$state() ?? ''"
                 />
               }
-              <ion-button [routerLink]="['/', code()]" fill="clear">
+              <ion-button [routerLink]="['/show', code()]" fill="clear">
                 Open the audience page
               </ion-button>
             }
@@ -147,8 +147,8 @@
               <ion-badge color="medium">Questions closed</ion-badge>
             }
           }
-          <a class="share" [href]="'/' + code()" target="_blank" rel="noopener"
-            >askstage.tv/{{ code() }}</a
+          <a class="share" [href]="'/show/' + code()" target="_blank" rel="noopener"
+            >askstage.tv/show/{{ code() }}</a
           >
           <span class="grow"></span>
           @if ($canOpenRoom() && $roomEntry(); as roomEntry) {

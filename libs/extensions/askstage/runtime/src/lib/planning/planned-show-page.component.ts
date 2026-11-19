@@ -1,4 +1,4 @@
-// askstage.tv/{code} for a plan, as its Space's owner and admins see it
+// askstage.tv/show/{code} for a plan, as its Space's owner and admins see it
 // (show_by_code; Sheet 1a Q4, R5). Everyone else never reaches this page: the
 // route falls through to the audience page, which says "no such show".
 // Entry: create (replaceUrl), the /shows list, a deep link, Save or Cancel
@@ -220,7 +220,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                     >{{ stateText[s].label }}</ion-badge
                   >
                 }
-                <ion-note>askstage.tv/{{ show.code }}</ion-note>
+                <ion-note>askstage.tv/show/{{ show.code }}</ion-note>
                 @if (startOf(show); as when) {
                   <ion-note data-test="start">{{ when }}</ion-note>
                 }
@@ -235,7 +235,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                 <ion-list lines="none">
                   <ion-item>
                     <ion-label class="ion-text-wrap">
-                      The show is public. Its page at askstage.tv/{{
+                      The show is public. Its page at askstage.tv/show/{{
                         show.code
                       }}
                       opens to everyone within about a minute.
@@ -277,7 +277,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                     size="small"
                     data-test="edit"
                     [disabled]="!!$busy()"
-                    [routerLink]="['/', show.code, 'edit']"
+                    [routerLink]="['/show', show.code, 'edit']"
                     [queryParams]="
                       singleTier() === undefined
                         ? null
@@ -563,7 +563,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                 >
               </p>
               <p>
-                <a [routerLink]="['/', show.code, 'edit']"
+                <a [routerLink]="['/show', show.code, 'edit']"
                   >Change this show’s channel</a
                 >
               </p>
@@ -664,7 +664,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                       >Review single-show pricing</a
                     >
                     <p>
-                      <a [routerLink]="['/', show.code]"
+                      <a [routerLink]="['/show', show.code]"
                         >Return to regular publishing</a
                       >
                     </p>

@@ -13,6 +13,7 @@ export {
 export { provideAskstage } from './lib/provide-askstage';
 export {
   askstageRoutes,
+  followUpCodeMatcher,
   hostCodeMatcher,
   showCodeMatcher,
 } from './lib/askstage-routing';

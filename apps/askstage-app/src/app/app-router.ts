@@ -49,7 +49,7 @@ export const askstageRouterRoutes = withAppAliases([
 export function provideAskstageRouter(): (Provider | EnvironmentProviders)[] {
   return [
     // Assets use document <base href="/app/">. Navigation remains origin-root
-    // so opening /{code} never becomes /app/{code} during initialNavigation.
+    // so opening /show/{code} never becomes /app/{code} during initialNavigation.
     { provide: APP_BASE_HREF, useValue: '/' },
     { provide: ASKSTAGE_APP_HOME, useValue: '/app' },
     provideRouter(askstageRouterRoutes, withComponentInputBinding()),

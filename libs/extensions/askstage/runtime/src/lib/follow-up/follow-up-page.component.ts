@@ -36,7 +36,7 @@ import { FollowUpBoardComponent } from './follow-up-board.component';
     >
     <ion-content
       ><main class="page">
-        <a [routerLink]="['/', code()]">Back to show</a>
+        <a [routerLink]="['/show', code()]">Back to show</a>
         @for (actor of actors(); track actor) {
           <askstage-follow-up-board
             [code]="actor.code"

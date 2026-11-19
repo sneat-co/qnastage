@@ -1277,7 +1277,7 @@ describe('private host broadcast consent and stage selection', () => {
     expect(
       audience?.getAttribute('href') ??
         audience?.shadowRoot?.querySelector('a')?.getAttribute('href'),
-    ).toBe('/rc8zf4');
+    ).toBe('/show/rc8zf4');
     expect(source.read).not.toHaveBeenCalled();
     expect(own.read).not.toHaveBeenCalled();
     expect(page.board.open).not.toHaveBeenCalled();
