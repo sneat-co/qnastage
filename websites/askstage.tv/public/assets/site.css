@@ -23,6 +23,7 @@ p{color:var(--muted)}
 .button{display:inline-flex;align-items:center;justify-content:center;gap:22px;min-height:48px;padding:12px 23px;background:var(--accent);color:var(--buttonink);border:1px solid transparent;font:600 13px/1.4 var(--sans);white-space:nowrap;transition:transform .2s,filter .2s}
 .button:hover{transform:translateY(-2px);filter:brightness(1.08)}
 .button .arrow{font-size:21px;font-weight:400}
+.button:has(.mic){gap:8px}
 .button .mic{font-size:18px;line-height:1;display:inline-block}
 .nav{display:flex;align-items:center;justify-content:space-between;gap:25px;height:94px;border-bottom:1px solid var(--line);position:relative;z-index:3}
 .wordmark{font-size:27px;font-weight:700;letter-spacing:-1.4px;white-space:nowrap;line-height:1}
