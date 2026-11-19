@@ -8,7 +8,7 @@ import socket
 import subprocess
 import tempfile
 
-from check_captures import MARKERS, LABELS, check, check_set
+from check_captures import ALL_MARKERS, PROGRAM, PRIVATE_ONLY, LABELS, check, check_set
 
 ROOT = Path(__file__).resolve().parents[2]
 DURATION = 6
@@ -19,7 +19,9 @@ def ff(*args):
 
 
 def devices(out):
-    for who,(color,hz) in MARKERS.items():
+    for who, marker in ALL_MARKERS.items():
+        color = "0x" + bytes(marker["rgb"]).hex()
+        hz = marker["hz"]
         ff("-f","lavfi","-i",f"color={color}:s=160x90:r=15:d={DURATION}",
            "-pix_fmt","yuv420p",out/f"{who}.y4m")
         ff("-f","lavfi","-i",f"sine=frequency={hz}:sample_rate=48000:duration={DURATION}",
@@ -41,10 +43,10 @@ def render(out, stage, name, leak=None):
     # All inputs continue after transfer: dropping an input in the mixer must
     # never appear to pass merely because that caller's camera or mic stopped.
     before, after, cut = stage["before"],stage["after"],stage["cutSeconds"]
-    if set(before)!=set(MARKERS) or after!=["host"]:
+    if set(before)!=set(PROGRAM) or after!=["host"]:
         raise ValueError("unexpected stage membership")
     args=["-filter_complex_threads","1"]
-    for who in MARKERS:
+    for who in PROGRAM:
         args += ["-i",out/f"{who}.y4m","-i",out/f"{who}.wav"]
     filters=["[0:v]pad=480:90:0:0:black[base]"]
     for n,who in enumerate(("caller-a","caller-b"),1):
@@ -97,6 +99,38 @@ def capture_pair(out,source):
         return list(pool.map(receive,("a","b")))
 
 
+def private_room_controls(out, source, cut):
+    results = {}
+    for who, marker in PRIVATE_ONLY.items():
+        for kind in ("audio", "video"):
+            case = f"private-{who}-{kind}"
+            folder = out / case
+            folder.mkdir()
+            injected = folder / "injected.mp4"
+            if kind == "video":
+                color = "0x" + bytes(marker["rgb"]).hex()
+                ff("-i", source, "-vf",
+                   f"drawbox=x=300:y=20:w=64:h=36:color={color}:t=fill:enable='between(t,4.5,5)'",
+                   "-c:v", "libx264", "-c:a", "copy", injected)
+            else:
+                ff("-i", source, "-f", "lavfi", "-i",
+                   f"sine=frequency={marker['hz']}:sample_rate=48000:duration=0.5",
+                   "-filter_complex", "[1:a]adelay=4500[t];[0:a][t]amix=normalize=0:duration=first[a]",
+                   "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", injected)
+            capture_pair(folder, injected)
+            observations = check_set(capture_inputs(folder, cut))
+            failures = {label: obs["failures"] for label, obs in observations.items()}
+            if any(found != [f"after: unexpected {who} {kind}"] for found in failures.values()):
+                raise RuntimeError((case, failures))
+            results[case] = failures
+    return results
+
+
+def capture_inputs(folder, cut):
+    return [(label, folder / (label + (".mp4" if label.endswith("live") else ".webm")),
+             cut, DURATION) for label in LABELS]
+
+
 def run(receipt):
     stage=stage_receipt()
     report={"source":"offline model using actual AskStage group placement","stage":stage}
@@ -105,12 +139,10 @@ def run(receipt):
         devices(out)
         source=render(out,stage,"public.mp4")
         report["receivers"]=capture_pair(out,source)
-        captures=[(label,out/(label+(".mp4" if label.endswith("live") else ".webm")),
-                   stage["cutSeconds"],DURATION) for label in LABELS]
-        report["captures"]=check_set(captures)
+        report["captures"]=check_set(capture_inputs(out, stage["cutSeconds"]))
         if any(r["failures"] for r in report["captures"].values()):
             raise RuntimeError(report["captures"])
-        report["controls"]={}
+        report["controls"]=private_room_controls(out, source, stage["cutSeconds"])
         for who in ("caller-a","caller-b"):
             for kind in ("video","audio"):
                 case=f"{who}-{kind}"
@@ -155,7 +187,7 @@ def run(receipt):
     report["temporaryMediaDeleted"]=not out.exists()
     with receipt.open("x") as f:
         json.dump(report,f,indent=2)
-    print(f"Four destination captures passed, four marker leaks and truncation detected. Receipt {receipt}")
+    print(f"Four destination captures passed; all injected marker and timeline controls were detected. Receipt {receipt}")
 
 
 if __name__=="__main__":
