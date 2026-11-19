@@ -13,10 +13,10 @@ import type { ShowLevel } from './planning-api';
 export interface DemoSlot {
   /** RFC 3339. */
   readonly at: string;
-  readonly liveSeconds: number;
+  /** Omitted while the demo is still running. */
+  readonly liveSeconds?: number;
   readonly participants: number;
   readonly rtmp: boolean;
-  readonly paid: boolean;
 }
 
 export interface DemoSlots {
@@ -118,7 +118,8 @@ export function accountText(slots: DemoSlots): string {
     : 'Your account has used its free demo recently.';
 }
 
-export function liveLengthText(seconds: number): string {
+export function liveLengthText(seconds: number | undefined): string {
+  if (seconds === undefined) return 'live now';
   const s = Math.max(0, Math.round(seconds));
   const m = Math.floor(s / 60);
   return m >= 1 ? `${m} min${s % 60 ? ` ${s % 60} s` : ''}` : `${s} s`;

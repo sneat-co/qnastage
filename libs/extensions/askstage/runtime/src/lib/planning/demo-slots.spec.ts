@@ -25,7 +25,6 @@ const full: DemoSlots = {
       liveSeconds: 600,
       participants: 1,
       rtmp: false,
-      paid: true,
     },
   ],
 };
@@ -89,6 +88,14 @@ describe('the slots words', () => {
       'rtmp',
       'time',
     ]);
+  });
+  it('calls a running demo live now', () => {
+    expect(liveLengthText(undefined)).toBe('live now');
+    const [row] = slotRows({
+      ...open,
+      slots: [{ at: '2026-11-19T10:00:00Z', participants: 2, rtmp: false }],
+    });
+    expect(row.length).toBe('live now');
   });
   it('writes short lengths', () => {
     expect(liveLengthText(45)).toBe('45 s');

@@ -181,7 +181,9 @@
           [disabled]="busy()"
         >
           <option value="follow-upper">Follow-upper</option>
-          <option value="viewer">Viewer (watches, up to 20)</option>
+          <option value="viewer">
+            Viewer (watches, up to {{ board.demo ? 2 : 20 }})
+          </option>
         </select>
       </label>
       <label class="field"

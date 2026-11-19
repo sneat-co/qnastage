@@ -1,8 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { errorCode, errorText } from '../api-errors';
 import { MeetingEntryError, type IMeetingRoomEntry } from '@sneat/ext-meeting';
 import type { SneatRoomAdmissionSource } from './room-admission-source';
 
-export const NOT_A_VIEWER = 'This show is only for invited viewers.';
+export const NOT_A_VIEWER = 'This show is private.';
+const NOT_OPENED = 'The host hasn’t opened this demo room yet.';
 
 /** One identity/show's callback; panel reopen retains only the retry deadline. */
 export function createShowRoomEntry(
@@ -26,6 +28,19 @@ export function createShowRoomEntry(
     } catch (error) {
       checkActive(signal, isCurrent);
       const status = error instanceof HttpErrorResponse ? error.status : 0;
+      // A free demo's slot is taken when the host first enters: the host's
+      // refusals name the next free time; a guest's names the closed room.
+      const code = errorCode(error);
+      if (
+        code === 'demo_pool_full' ||
+        code === 'demo_account_used' ||
+        code === 'room_not_open'
+      )
+        throw new MeetingEntryError(
+          'entry-refused',
+          errorText(error, NOT_OPENED),
+          false,
+        );
       throw new MeetingEntryError(
         status === 401 || status === 403 || status === 404
           ? 'entry-refused'
@@ -86,9 +101,11 @@ export function createShowRoomEntry(
       const message =
         pass.reason === 'ended' || pass.reason === 'cancelled'
           ? 'This show is over. Return to the dashboard.'
-          : viewer
-            ? NOT_A_VIEWER
-            : 'You cannot enter this video room. Return to the dashboard.';
+          : pass.reason === 'room_not_open' || pass.reason === 'not_opened'
+            ? NOT_OPENED
+            : viewer
+              ? NOT_A_VIEWER
+              : 'You cannot enter this video room. Return to the dashboard.';
       throw new MeetingEntryError('entry-refused', message, false);
     }
     throw new MeetingEntryError(

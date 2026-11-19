@@ -21,7 +21,7 @@ import { ShowRoomPanelComponent } from './show-room-panel.component';
  * the only place to see it, and only the viewers the host added may enter.
  * Entry: the show page, while the show is live and its stream mode is `none`.
  * Exit: Back to the show page (closes the room). A person who is not a viewer
- * is told "This show is only for invited viewers" by the room entry.
+ * is told "This show is private" by the room entry.
  * The viewer joins muted, camera off, and publishes nothing.
  */
 @Component({

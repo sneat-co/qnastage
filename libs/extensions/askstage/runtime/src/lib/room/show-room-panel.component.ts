@@ -30,14 +30,13 @@ import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
       <p>{{ description() }}</p>
       @for (session of sessions(); track session) {
         @if (viewOnly()) {
-          <!-- A viewer joins muted with the camera off; their token cannot send. -->
+          <!-- A viewer joins view-only (@sneat/ext-meeting 0.3.0): no camera, no microphone, nothing published. -->
           <sneat-meeting-room
             data-test="viewer-room"
             [labels]="labels()"
             [requestEntry]="session.enter"
             [entryTimeoutMs]="65000"
-            [startCameraOn]="false"
-            [startMicOn]="false"
+            [viewOnly]="true"
             (back)="closed.emit()"
           />
         } @else {

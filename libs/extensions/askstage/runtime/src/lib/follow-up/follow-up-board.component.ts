@@ -17,7 +17,7 @@ import {
   type IMeetingRoomEntry,
 } from '@sneat/ext-meeting';
 import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
-import { errorCode, errorText } from '../api-errors';
+import { errorCode, errorText, viewerLimitText } from '../api-errors';
 import type { RoomAdmissionResponse } from '../room/room-admission-source';
 import { createShowRoomEntry } from '../room/show-room-entry';
 import {
@@ -346,7 +346,16 @@ export class FollowUpBoardComponent implements OnInit {
     if (!id || !this.data()?.canGrantFollowUpper) return;
     const role = this.grantRole();
     await this.act(async (s) => {
-      const a = await this.api.grant(this.code(), id, s, role);
+      let a;
+      try {
+        a = await this.api.grant(this.code(), id, s, role);
+      } catch (e) {
+        if (errorCode(e) === 'viewer_limit') {
+          this.error.set(viewerLimitText(!!this.data()?.demo));
+          return;
+        }
+        throw e;
+      }
       s.throwIfAborted();
       if (a?.contactID !== id || a.role !== role) throw Error();
       this.contact.set('');

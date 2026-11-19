@@ -29,9 +29,9 @@ const text = (f: { nativeElement: HTMLElement }) =>
 afterEach(() => TestBed.resetTestingModule());
 
 describe('Watch for a show with no stream', () => {
-  it('tells everyone the show is only for invited viewers and offers Watch to a signed-in person', () => {
+  it('tells everyone the show is private and offers Watch to a signed-in person', () => {
     const { fixture, enter } = mount(true);
-    expect(text(fixture)).toContain('This show is only for invited viewers');
+    expect(text(fixture)).toContain('This show is private');
     expect(
       fixture.nativeElement.querySelector('[data-test="watch"]'),
     ).toBeTruthy();
@@ -40,7 +40,7 @@ describe('Watch for a show with no stream', () => {
   });
   it('offers no Watch button when signed out', () => {
     const { fixture } = mount(false);
-    expect(text(fixture)).toContain('This show is only for invited viewers');
+    expect(text(fixture)).toContain('This show is private');
     expect(
       fixture.nativeElement.querySelector('[data-test="watch"]'),
     ).toBeNull();

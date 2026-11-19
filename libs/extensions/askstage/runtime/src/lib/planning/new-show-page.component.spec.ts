@@ -47,7 +47,6 @@ const FULL_SLOTS: DemoSlots = {
       liveSeconds: 600,
       participants: 4,
       rtmp: true,
-      paid: false,
     },
   ],
 };

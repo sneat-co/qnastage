@@ -104,7 +104,7 @@
       </ion-card>
     } @else {
       <div class="strip">
-        @if ($videoVisible() && $signedIn()) {
+        @if ($videoVisible() && $signedIn() && !$demo()) {
           <askstage-follow-up-link [code]="code()" [phase]="$state() ?? ''" />
         }
         @if (staff.$loading()) {

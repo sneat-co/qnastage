@@ -544,6 +544,25 @@ describe('follow-up permissions, retries and private media', () => {
     );
   });
 
+  it('says a demo can have up to 2 viewers', async () => {
+    const { ui, api, fixture } = await setup({
+      ...board,
+      demo: true,
+      canGrantFollowUpper: true,
+    });
+    api.grant.mockRejectedValueOnce({
+      status: 409,
+      error: { error: { code: 'viewer_limit' } },
+    });
+    ui['contact'].set('third');
+    ui['setGrantRole']('viewer');
+    await ui.grant();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'A demo can have up to 2 viewers.',
+    );
+  });
+
   it('restores the default message and shows a backend refusal on role assignment', async () => {
     const { ui, api } = await setup({ ...board, canGrantFollowUpper: true });
     ui['thanks'].set(' ');
@@ -561,6 +580,39 @@ describe('follow-up permissions, retries and private media', () => {
 
 describe('follow-up page visibility', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('hides the private follow-up link in a demo', async () => {
+    const status = vi.fn<FollowUpSource['status']>().mockResolvedValue({
+      ...board,
+      demo: true,
+      canTransfer: true,
+      canFollowUp: true,
+    });
+    TestBed.configureTestingModule({
+      imports: [FollowUpLinkComponent],
+      providers: [
+        provideRouter([]),
+        { provide: FollowUpSource, useValue: { status } },
+        {
+          provide: ASKSTAGE_AUDIENCE_VIEWER,
+          useValue: {
+            signedIn: new BehaviorSubject(true),
+            userID: new BehaviorSubject<string | undefined>('u'),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(FollowUpLinkComponent);
+    fixture.componentRef.setInput('code', code);
+    fixture.componentRef.setInput('phase', 'live');
+    fixture.detectChanges();
+    TestBed.tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(status).toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('a')).toBeNull();
+  });
 
   it('retries a temporary status failure for the same actor and show, then forgets denied access', async () => {
     vi.useFakeTimers();

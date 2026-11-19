@@ -41,7 +41,8 @@ export type AskstageErrorCode =
   | 'demo_video_question_limit'
   | 'demo_guest_limit'
   | 'demo_pool_full'
-  | 'demo_account_used';
+  | 'demo_account_used'
+  | 'room_not_open';
 
 const ERROR_TEXT: Record<AskstageErrorCode, string> = {
   unauthenticated: 'Sign in to do this.',
@@ -80,6 +81,7 @@ const ERROR_TEXT: Record<AskstageErrorCode, string> = {
   demo_guest_limit: 'A demo can have 2 guests on air. Both have been on air.',
   demo_pool_full:
     'All the free demos are taken for now. Try again later, or choose the €5 demo.',
+  room_not_open: 'The host hasn’t opened this demo room yet.',
   demo_account_used:
     'Your account has used its free demo. Choose the €5 demo instead.',
 };
@@ -102,6 +104,13 @@ export function errorCode(err: unknown): AskstageErrorCode | undefined {
 }
 
 /** The page's text for a refusal, or `fallback` when the outcome is unknown. */
+/** A viewer_limit refusal: a demo allows 2 viewers, any other show 20. */
+export function viewerLimitText(demo: boolean): string {
+  return demo
+    ? 'A demo can have up to 2 viewers.'
+    : 'A show can have up to 20 viewers.';
+}
+
 export function errorText(err: unknown, fallback: string): string {
   const code = errorCode(err);
   if (code === 'demo_pool_full' || code === 'demo_account_used') {

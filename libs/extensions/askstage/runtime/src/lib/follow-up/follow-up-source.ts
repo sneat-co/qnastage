@@ -52,6 +52,8 @@ export interface RoomRef {
 }
 export interface FollowUpStatus {
   readonly canGrantFollowUpper?: boolean;
+  /** A demo has no private follow-up rooms and allows 2 viewers. */
+  readonly demo?: boolean;
   readonly callerTurnEnded?: boolean;
   readonly liveFollowUp?: boolean;
   readonly canTransfer: boolean;
