@@ -228,6 +228,7 @@ func (o *Options) SetFollowUpPilotShows(shows []dal4askstage.ShowRef) {
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
 type Facade struct {
+	purchaseAdmission          showpurchase.AdmissionPolicy
 	singleShowCheckout         *SingleShowCheckoutConfig
 	singleShowAudience         ShowAudienceTier
 	redemptionAudience         *RedemptionAudience
@@ -295,6 +296,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		o.VideoOperations = new(VideoOperations)
 	}
 	f := &Facade{
+		purchaseAdmission:  o.PurchaseAdmission,
 		videoOps:           o.VideoOperations,
 		singleShowCheckout: o.SingleShowCheckout, singleShowAudience: o.SingleShowAudience,
 		followUpRecoveryShows: slices.Clone(o.FollowUpRecoveryShows),

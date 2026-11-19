@@ -306,3 +306,16 @@ func TestDirectCheckoutConcurrentOriginalCannotReplaceFirstConsent(t *testing.T)
 	require.ErrorIs(t, err, ErrInvalidState)
 	require.Empty(t, out.URL)
 }
+
+func TestStoppedAdmissionRefusesDirectQuoteAndOpen(t *testing.T) {
+	v, port, req := newDirectCheckout(t)
+	stopped := NewFacade(v.db, Options{PurchaseAdmission: showpurchase.AdmissionPolicy{Stopped: true}, SingleShowCheckout: v.f.singleShowCheckout, SingleShowAudience: v.f.singleShowAudience})
+	quote, err := stopped.QuoteSingleShowCheckout(t.Context(), organiser, testReq, "")
+	require.ErrorIs(t, err, showpurchase.ErrAdmissionStopped)
+	require.Empty(t, quote.QuoteRevision)
+	answer, err := stopped.OpenSingleShowCheckout(t.Context(), organiser, req)
+	require.ErrorIs(t, err, showpurchase.ErrAdmissionStopped)
+	require.Empty(t, answer.URL)
+	require.Nil(t, port.prepared)
+	require.Zero(t, port.opens)
+}
