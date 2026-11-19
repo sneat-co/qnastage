@@ -53,16 +53,26 @@ async function installLoopback(actors, file, fault = '') {
                 await ctx.close();
               });
             }
-            if (label === 'alice' && fault === 'foreign-video') {
+            // The first color was measured after a real provider codec round trip.
+            const videoControls = {
+              'measured-shift': 'rgb(75,212,69)',
+              'ambiguous-midpoint': 'rgb(70,180,125)',
+              'ambiguous-margin': 'rgb(70,180,107)',
+              'wrong-video': 'rgb(70,180,180)',
+              'foreign-video': 'rgb(70,180,70)',
+            };
+            if (label === 'alice' && videoControls[fault]) {
               const canvas = document.createElement('canvas');
               canvas.width = 96;
               canvas.height = 64;
               const drawing = canvas.getContext('2d');
               const paint = () => {
-                drawing.fillStyle = 'rgb(20,220,20)';
+                drawing.fillStyle = videoControls[fault];
                 drawing.fillRect(0, 0, 96, 64);
-                drawing.fillStyle = 'rgb(20,220,225)';
-                drawing.fillRect(8, 8, 16, 16);
+                if (fault === 'foreign-video') {
+                  drawing.fillStyle = 'rgb(70,180,180)';
+                  drawing.fillRect(8, 8, 16, 16);
+                }
               };
               paint();
               videoSource = canvas.captureStream(12).getVideoTracks()[0];
@@ -271,6 +281,10 @@ async function localControls() {
     ];
     for (const fault of [
       '',
+      'measured-shift',
+      'ambiguous-midpoint',
+      'ambiguous-margin',
+      'wrong-video',
       'cross-room',
       'missing-audio',
       'foreign-audio',
@@ -287,18 +301,26 @@ async function localControls() {
       }
       await installLoopback(actors, 'sdk.js', fault);
       try {
-        if (fault) {
+        if (fault && fault !== 'measured-shift') {
           await assert.rejects(
             observeGroups(actors, groups, 'sdk.js'),
             ['cross-room', 'duplicate-roster'].includes(fault)
               ? /unexpected remote participant roster/
-              : fault === 'foreign-video'
+              : [
+                    'foreign-video',
+                    'wrong-video',
+                    'ambiguous-midpoint',
+                    'ambiguous-margin',
+                  ].includes(fault)
                 ? /unexpected or missing remote video marker/
                 : /incomplete remote media|unexpected or missing remote audio/,
           );
         } else {
           const report = await observeGroups(actors, groups, 'sdk.js');
           assert.deepEqual(report.guest.received, ['staff']);
+          const alice = report.bob.measured.alice;
+          assert.ok(alice.maxOwnDeviation <= 39 && alice.minSeparation >= 42);
+          if (fault === 'measured-shift') assert.ok(alice.maxOwnDeviation > 27);
         }
       } catch (e) {
         for (const a of actors)
