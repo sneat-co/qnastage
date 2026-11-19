@@ -111,7 +111,8 @@ func endLive(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage
 			return err
 		}
 	}
-	now := clock()
+	// End follows every recorded on-air time, whatever this instance's clock.
+	now := latest(clock(), c.AiredAt, s.LiveAt)
 	openUpdates, err := bump(ctx, tx, o, now, false,
 		set(dbo4askstage.StampEnding, dbo4askstage.FieldState),
 		set(dbo4askstage.SubmissionsClosed, dbo4askstage.FieldSubmissions))

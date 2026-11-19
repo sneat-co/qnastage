@@ -2,7 +2,6 @@ package facade4askstage
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -135,7 +134,7 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 				}
 			}
 		}
-		if f.boostRanking != nil && slices.Contains(f.boostRankShows, show) && (s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStateLive) {
+		if f.boostRanking != nil && f.boostEnrolled(show) && (s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStateLive) {
 			answer.BoostRanking = f.boostRank(ctx, tx, show, o, answer.Counts)
 		}
 		return nil

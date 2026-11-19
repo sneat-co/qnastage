@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
@@ -11,6 +12,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
 // QuestionTakeSettlement enrolls a finite set of local pilot shows. The host retains
@@ -27,8 +29,40 @@ type originalQuestionTake struct {
 	LiveTake *dbo4askstage.QuestionLiveTake `firestore:"liveTake" json:"liveTake"`
 }
 
-// RecoverQuestionTakes replays committed host takes even after Hide or End,
-// including if the original process died before calling the settlement port.
+// boostEnrolled reports whether show is in the host's finite boost enrolment
+// (Options.QuestionBoostRankShows). Ranking, offers, checkout, reservations,
+// live takes and settlement all use this one check.
+func (f *Facade) boostEnrolled(show dal4askstage.ShowRef) bool {
+	return slices.Contains(f.boostRankShows, show)
+}
+
+// BoostEnrolled reports whether target's show is enrolled for boosts.
+func (f *Facade) BoostEnrolled(target p.CreditTarget) bool {
+	return f.boostEnrolled(dal4askstage.ShowRef{SpaceID: coretypes.SpaceID(target.SpaceID), ShowID: target.ServiceID})
+}
+
+// settleTake settles one recorded take and then clears its due marker, so
+// recovery never settles it again. Settle is idempotent: a failure after it
+// (or a lost marker write) only leaves the take for one more recovery.
+func (f *Facade) settleTake(ctx context.Context, s dal4askstage.ShowRef, id string) error {
+	if f.takeSettlement == nil {
+		return nil
+	}
+	if err := f.takeSettlement.Settle(ctx, creditTarget(s, id)); err != nil {
+		return err
+	}
+	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		q, rec, err := getQuestion(ctx, tx, QuestionRequest{Show: s, QuestionID: id})
+		if err != nil || q.LiveTake == nil || !q.SettlementDue {
+			return err
+		}
+		return write(ctx, tx, rec.Key(), set(false, dbo4askstage.FieldSettlementDue))
+	})
+}
+
+// RecoverQuestionTakes replays committed host takes that are still due, even
+// after Hide or End, including if the original process died before calling the
+// settlement port. Only enrolled shows are swept.
 func (f *Facade) RecoverQuestionTakes(ctx context.Context) error {
 	if f.takeSettlement == nil {
 		return nil
@@ -46,6 +80,9 @@ func (f *Facade) RecoverQuestionTakes(ctx context.Context) error {
 			failures = errors.Join(failures, ErrBadRequest)
 			continue
 		}
+		if !f.boostEnrolled(s) {
+			continue
+		}
 		failures = errors.Join(failures, f.recoverShowTakes(ctx, s))
 	}
 	return failures
@@ -57,7 +94,10 @@ func (f *Facade) recoverShowTakes(ctx context.Context, s dal4askstage.ShowRef) e
 	for {
 		var docs []record.Record
 		err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-			q := dal.NewQueryBuilder(dal.From(dal4askstage.NewQuestionsRef(s))).OrderBy(dal.Ascending(dal.DocumentID())).Limit(takeQuestionPageSize)
+			// Only takes still due: a settled take is never read or settled again.
+			q := dal.NewQueryBuilder(dal.From(dal4askstage.NewQuestionsRef(s))).
+				WhereField(dbo4askstage.FieldSettlementDue, dal.Equal, true).
+				OrderBy(dal.Ascending(dal.DocumentID())).Limit(takeQuestionPageSize)
 			if after != "" {
 				q = q.StartAfter(dal.Cursor(after))
 			}
@@ -82,7 +122,7 @@ func (f *Facade) recoverShowTakes(ctx context.Context, s dal4askstage.ShowRef) e
 				failures = errors.Join(failures, ErrInvalidState)
 				continue
 			}
-			failures = errors.Join(failures, f.takeSettlement.Settle(ctx, creditTarget(s, after)))
+			failures = errors.Join(failures, f.settleTake(ctx, s, after))
 		}
 		if len(docs) < takeQuestionPageSize {
 			return failures

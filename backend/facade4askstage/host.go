@@ -35,6 +35,10 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 	if err != nil {
 		return nil, err
 	}
+	if liveTake && !f.boostEnrolled(req.Show) {
+		// A paid take exists only on a show enrolled for boosts.
+		return nil, ErrInvalidState
+	}
 	var result *dbo4askstage.QuestionDbo
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		if err := call.recheck(); err != nil {
@@ -79,7 +83,7 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 			if at.Before(q.SubmittedAt) || (show.LiveAt != nil && at.Before(*show.LiveAt)) || (q.PresentedAt != nil && at.Before(*q.PresentedAt)) {
 				return ErrInvalidState
 			}
-			take = &dbo4askstage.QuestionLiveTake{At: at, By: caller.UserID}
+			take = &dbo4askstage.QuestionLiveTake{At: latest(at, c.AiredAt), By: caller.UserID}
 		}
 		onAir := dbo4askstage.Value(c.Current)
 		var status, statusOf, timeField string
@@ -89,8 +93,11 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 			switch {
 			case q.Status == dbo4askstage.QuestionPresenting && onAir == req.QuestionID:
 				if take != nil {
-					q.LiveTake = take
-					return write(ctx, tx, qRec.Key(), set(take, dbo4askstage.FieldLiveTake))
+					q.LiveTake, q.SettlementDue, c.AiredAt = take, true, &take.At
+					if err := write(ctx, tx, cRec.Key(), set(take.At, dbo4askstage.FieldAiredAt)); err != nil {
+						return err
+					}
+					return write(ctx, tx, qRec.Key(), set(take, dbo4askstage.FieldLiveTake), set(true, dbo4askstage.FieldSettlementDue))
 				}
 				return nil // already on air
 			case q.Status != dbo4askstage.QuestionApproved:
@@ -125,7 +132,17 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 		now := f.clock()
 		if take != nil {
 			now = take.At
-			q.LiveTake = take
+		}
+		// A skewed instance's clock never orders this step before the on-air
+		// times it follows (consistentBoostQuestion would refuse it forever).
+		now = latest(now, c.AiredAt, &q.SubmittedAt, q.PresentedAt, liveTakeAt(q.LiveTake))
+		if prev != nil {
+			now = latest(now, prev.PresentedAt, liveTakeAt(prev.LiveTake))
+		}
+		c.AiredAt = &now
+		if take != nil {
+			take.At = now
+			q.LiveTake, q.SettlementDue = take, true
 		}
 		q.Status = status
 		if present {
@@ -149,7 +166,7 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 		if err := write(ctx, tx, oRec.Key(), openUpdates...); err != nil {
 			return err
 		}
-		if err := write(ctx, tx, cRec.Key(), set(c.Current, dbo4askstage.FieldCurrent), set(c.Rev, dbo4askstage.FieldRev)); err != nil {
+		if err := write(ctx, tx, cRec.Key(), set(c.Current, dbo4askstage.FieldCurrent), set(c.Rev, dbo4askstage.FieldRev), set(now, dbo4askstage.FieldAiredAt)); err != nil {
 			return err
 		}
 		if prev != nil {
@@ -159,7 +176,7 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 		}
 		updates := []update.Update{set(q.Status, dbo4askstage.FieldStatus), set(now, timeField)}
 		if take != nil {
-			updates = append(updates, set(take, dbo4askstage.FieldLiveTake))
+			updates = append(updates, set(take, dbo4askstage.FieldLiveTake), set(true, dbo4askstage.FieldSettlementDue))
 		}
 		return write(ctx, tx, qRec.Key(), updates...)
 	})
@@ -167,6 +184,24 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 		return nil, err
 	}
 	return result, nil
+}
+
+// latest is t moved up to the latest of the recorded times bounds.
+func latest(t time.Time, bounds ...*time.Time) time.Time {
+	for _, b := range bounds {
+		if b != nil && b.After(t) {
+			t = *b
+		}
+	}
+	return t
+}
+
+// liveTakeAt is take's time, or nil without a take.
+func liveTakeAt(take *dbo4askstage.QuestionLiveTake) *time.Time {
+	if take == nil {
+		return nil
+	}
+	return &take.At
 }
 
 // SetSubmissionsRequest asks T5 pause, reopen (open) or close. Rev is the

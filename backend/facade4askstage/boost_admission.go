@@ -3,6 +3,7 @@ package facade4askstage
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
@@ -16,11 +17,17 @@ var ErrBoostAccountRequired = errors.New("boosts require the current signed-in a
 
 // CheckBoostAdmission runs on the same transaction that Paymentus uses for
 // the viewer's original lot and reservation. A viewer needs no organizer role.
-func CheckBoostAdmission(ctx context.Context, tx dal.ReadTransaction, viewer string, target p.CreditTarget, release bool) error {
+// enrolled is the host's boost enrolment (the same list as
+// Options.QuestionBoostRankShows): a reservation for any other show is refused.
+// A release is not gated by enrolment, so reserved credits can always return.
+func CheckBoostAdmission(ctx context.Context, tx dal.ReadTransaction, enrolled []dal4askstage.ShowRef, viewer string, target p.CreditTarget, release bool) error {
 	if viewer == "" {
 		return ErrUnauthenticated
 	}
 	show := dal4askstage.ShowRef{SpaceID: coretypes.SpaceID(target.SpaceID), ShowID: target.ServiceID}
+	if !release && !slices.Contains(enrolled, show) {
+		return ErrInvalidState
+	}
 	q, err := ReadBoostQuestion(ctx, tx, show, target.SubjectID)
 	if err != nil {
 		return err

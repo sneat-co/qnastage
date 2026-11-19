@@ -142,7 +142,10 @@ type Options struct {
 	EnableQuestionLiveTakes bool
 	QuestionTakeSettlement  QuestionTakeSettlement
 	QuestionBoostRanking    QuestionBoostRanking
-	QuestionBoostRankShows  []dal4askstage.ShowRef
+	// QuestionBoostRankShows is the finite boost enrolment. Only these shows
+	// rank by credits, offer and check out credits, take questions live and
+	// settle takes. Pass the same list to CheckBoostAdmission.
+	QuestionBoostRankShows []dal4askstage.ShowRef
 	// TestAudienceCredits enables buyer-only question credit routes for the TEST financial authority.
 	TestAudienceCredits p.AudienceCredits
 	// VideoOperations serializes start/stop across facades sharing this database and provider.

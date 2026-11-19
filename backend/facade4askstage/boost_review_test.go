@@ -1,0 +1,206 @@
+package facade4askstage
+
+import (
+	"context"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+)
+
+// liveTakeEnv is a live, boost-enrolled show whose host may take questions live.
+func liveTakeEnv(t *testing.T) (*env, *dbo4askstage.ShowDbo, *testQuestionSettlement) {
+	t.Helper()
+	e := datingEnv(t)
+	show := e.createShow()
+	e.clock.t = friStart
+	_, err := e.f.StartShow(t.Context(), organiser, testReq)
+	wantErr(t, err, nil)
+	settlement := &testQuestionSettlement{shows: []dal4askstage.ShowRef{testShow}}
+	e.f.questionLiveTakes, e.f.takeSettlement = true, settlement
+	e.f.boostRankShows = []dal4askstage.ShowRef{testShow}
+	e.f.roomMemberAccess = memberReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error) {
+		return RoomMemberAccess{}, nil
+	})
+	e.f.roomStaffAccess = staffReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomStaffAccess, error) {
+		return RoomStaffAccess{Outsider: true, ContactID: "host", Roles: []string{ParticipantRoleHost}}, nil
+	})
+	return e, show, settlement
+}
+
+func TestSkewedClockNeverOrdersFinishOrEndBeforeTheTake(t *testing.T) {
+	ctx := t.Context()
+	e, show, settlement := liveTakeEnv(t)
+	first, second := e.submitAs(viewer1, "skew-1", "First?"), e.submitAs(viewer2, "skew-2", "Second?")
+	e.approve(first)
+	e.approve(second)
+	e.clock.tick()
+	_, err := e.f.TakeQuestionLiveByCode(ctx, hostUser, QuestionByCodeRequest{Code: show.Code, QuestionID: first})
+	wantErr(t, err, nil)
+	took := e.question(first).LiveTake.At
+	if c := e.controls(); c.AiredAt == nil || !c.AiredAt.Equal(took) {
+		t.Fatal("take did not record the on-air time", c.AiredAt)
+	}
+	// Another instance whose clock runs an hour behind presents the next question
+	// (finishing the first), then finishes it and ends the show.
+	e.clock.t = took.Add(-time.Hour)
+	e.f.limiter = newActionLimiter() // another instance
+	wantErr(t, e.present(hostUser, second), nil)
+	q1 := e.question(first)
+	if q1.FinishedAt.Before(took) {
+		t.Fatal("finish before the take", q1.FinishedAt, took)
+	}
+	wantErr(t, e.finish(hostUser, second), nil)
+	q2 := e.question(second)
+	if q2.FinishedAt.Before(*q2.PresentedAt) || q2.PresentedAt.Before(*q1.FinishedAt) {
+		t.Fatal(q2.PresentedAt, q2.FinishedAt)
+	}
+	_, err = e.f.EndShow(ctx, organiser, testShow)
+	wantErr(t, err, nil)
+	if s := e.show(); s.EndedAt == nil || s.EndedAt.Before(*q2.FinishedAt) {
+		t.Fatal("end before the last finish", s.EndedAt)
+	}
+	// The original remains settleable after End: recovery reads it without refusal.
+	for _, id := range []string{first, second} {
+		boostRead(t, e, testShow, id, nil)
+	}
+	settlement.targets = nil
+	wantErr(t, e.f.RecoverQuestionTakes(ctx), nil)
+	if len(settlement.targets) != 0 {
+		t.Fatal("a settled take was settled again", settlement.targets)
+	}
+}
+
+func TestSkewedTakeOfTheQuestionOnAir(t *testing.T) {
+	ctx := t.Context()
+	e, show, _ := liveTakeEnv(t)
+	first, second := e.submitAs(viewer1, "skew-a", "A?"), e.submitAs(viewer2, "skew-b", "B?")
+	e.approve(first)
+	e.approve(second)
+	wantErr(t, e.present(hostUser, first), nil)
+	wantErr(t, e.present(hostUser, second), nil)
+	aired := *e.controls().AiredAt
+	// A take of the question already on air, from a clock behind the last
+	// recorded on-air time but not behind the question's own presentation.
+	e.setRecord(questionKey(second), func() *dbo4askstage.QuestionDbo {
+		q := e.question(second)
+		earlier := aired.Add(-2 * time.Millisecond)
+		q.PresentedAt = &earlier
+		return q
+	}())
+	e.clock.t = aired.Add(-time.Millisecond)
+	e.f.limiter = newActionLimiter()
+	_, err := e.f.TakeQuestionLiveByCode(ctx, hostUser, QuestionByCodeRequest{Code: show.Code, QuestionID: second})
+	wantErr(t, err, nil)
+	q := e.question(second)
+	if q.LiveTake == nil || q.LiveTake.At.Before(aired) || q.SettlementDue {
+		t.Fatal(q.LiveTake, q.SettlementDue)
+	}
+	if c := e.controls(); !c.AiredAt.Equal(q.LiveTake.At) {
+		t.Fatal(c.AiredAt)
+	}
+	e.clock.t = aired.Add(-time.Hour)
+	e.f.limiter = newActionLimiter()
+	_, err = e.f.EndShow(ctx, organiser, testShow)
+	wantErr(t, err, nil)
+	if s := e.show(); s.EndedAt.Before(q.LiveTake.At) {
+		t.Fatal(s.EndedAt)
+	}
+	boostRead(t, e, testShow, second, nil)
+}
+
+func TestPlainPreviewAndPresentNeverSettle(t *testing.T) {
+	ctx := t.Context()
+	e, show, settlement := liveTakeEnv(t)
+	id := e.submitAs(viewer1, "plain", "Plain?")
+	e.approve(id)
+	_, err := e.f.PresentQuestionByCode(ctx, hostUser, QuestionByCodeRequest{Code: show.Code, QuestionID: id})
+	wantErr(t, err, nil)
+	e.clock.tick()
+	_, err = e.f.FinishQuestionByCode(ctx, hostUser, QuestionByCodeRequest{Code: show.Code, QuestionID: id})
+	wantErr(t, err, nil)
+	wantErr(t, e.f.RecoverQuestionTakes(ctx), nil)
+	if q := e.question(id); len(settlement.targets) != 0 || q.LiveTake != nil || q.SettlementDue {
+		t.Fatal("a plain present reached settlement", settlement.targets)
+	}
+}
+
+// flipReadDB runs each read-only transaction twice, changing the data in
+// between, as a retried attempt would see it.
+type flipReadDB struct {
+	dal.DB
+	between func()
+}
+
+func (d *flipReadDB) RunReadonlyTransaction(ctx context.Context, f dal.ROTxWorker, options ...dal.TransactionOption) error {
+	if err := d.DB.RunReadonlyTransaction(ctx, f, options...); err != nil {
+		return err
+	}
+	d.between()
+	return d.DB.RunReadonlyTransaction(ctx, f, options...)
+}
+
+func TestHostBoardTakeFlagsPerAttempt(t *testing.T) {
+	ctx := t.Context()
+	e, show, _ := liveTakeEnv(t)
+	id := e.submitAs(viewer1, "flags", "Flags?")
+	e.approve(id)
+	waiting := e.submitAs(viewer2, "waiting", "Waiting?")
+	wantErr(t, e.present(hostUser, id), nil)
+	_, err := e.f.TakeQuestionLiveByCode(ctx, hostUser, QuestionByCodeRequest{Code: show.Code, QuestionID: id})
+	wantErr(t, err, nil)
+	board, err := e.f.HostBoardByCode(ctx, hostUser, show.Code)
+	if err != nil || !board.CanTakeLive || !board.CurrentTakenLive {
+		t.Fatal(board, err)
+	}
+	// The second attempt sees the show ended: its answer keeps no flag (or queue
+	// entry) from the first attempt.
+	e.f.db = &flipReadDB{DB: e.db, between: func() {
+		s := e.show()
+		s.State = dbo4askstage.ShowStateEnded
+		e.setRecord(dal4askstage.NewShowKey(testShow), s)
+	}}
+	board, err = e.f.HostBoardByCode(ctx, hostUser, show.Code)
+	if err != nil || board.CanTakeLive || board.CurrentTakenLive || len(board.Queue) != 1 || board.Queue[0].ID != waiting {
+		t.Fatal(board, err)
+	}
+	e.f.db = e.db
+	s := e.show()
+	s.State = dbo4askstage.ShowStateLive
+	e.setRecord(dal4askstage.NewShowKey(testShow), s)
+	// A withdrawn question named on air is never offered or reported as taken.
+	q := e.question(id)
+	q.Status = dbo4askstage.QuestionWithdrawn
+	e.setRecord(questionKey(id), q)
+	board, err = e.f.HostBoardByCode(ctx, hostUser, show.Code)
+	if err != nil || board.CanTakeLive || board.CurrentTakenLive {
+		t.Fatal(board, err)
+	}
+}
+
+func TestFractionalCreditRank(t *testing.T) {
+	e := datingEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(3)
+	e.f.boostRankShows = []dal4askstage.ShowRef{testShow}
+	// Two and three credits; one free vote with no credit. Nothing is a perfect square.
+	_, err := e.vote(viewer2, ids[2])
+	wantErr(t, err, nil)
+	e.f.boostRanking = func(_ context.Context, _ dal.ReadTransaction, q []p.CreditTarget) ([]int64, error) {
+		return []int64{2, 3, 0}, nil
+	}
+	r, err := e.f.Live(t.Context(), testShow)
+	wantErr(t, err, nil)
+	s := r.BoostRanking.Scores
+	if !r.BoostRanking.Available || s[ids[0]] != math.Sqrt(2) || s[ids[1]] != math.Sqrt(3) || s[ids[2]] != 1 {
+		t.Fatal(s)
+	}
+	// The fractional difference is kept: 3 credits outrank 2, and both outrank one vote.
+	if !(s[ids[1]] > s[ids[0]] && s[ids[0]] > s[ids[2]]) {
+		t.Fatal("fraction lost", s)
+	}
+}

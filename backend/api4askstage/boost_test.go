@@ -88,6 +88,19 @@ func TestSignedAudienceCredits(t *testing.T) {
 		require.Contains(t, w.Header().Get("Cache-Control"), "no-store")
 		return w.Body.String()
 	}
+	// An unenrolled show offers, checks out and reserves nothing; reads and a release still answer.
+	for _, x := range []struct {
+		path  string
+		input any
+	}{{"question_boost_offer", empty}, {"checkout_question_credits", boostPurchase{RequestID: "unenrolled", Offer: c.CreditOffer()}}, {"reserve_question_boost", boostReserve{"lot1", "r0", 1}}} {
+		require.Equal(t, 409, e.do(http.MethodPost, x.path, uidOutsider, body(uidOutsider, x.input)).Code, x.path)
+	}
+	require.Empty(t, c.request)
+	do("question_boost_lots", boostList{})
+	do("release_question_boost", boostRelease{"lot1", "r0", 1, "release0"})
+	require.Equal(t, "release0", c.release)
+	o.QuestionBoostRankShows = []dal4askstage.ShowRef{testShow}
+	e.api = New(db, o)
 	require.Contains(t, do("question_boost_offer", empty), `"amountMinor":500`)
 	for _, small := range []p.CreditOffer{{Units: 13, AmountMinor: 130, Currency: "EUR"}, {Units: 50, AmountMinor: 499, Currency: "EUR"}, {Units: 60, AmountMinor: 600, Currency: "USD"}} {
 		c.customOffer = &small

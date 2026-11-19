@@ -38,13 +38,19 @@ type boostRelease struct {
 	ReleaseID string `json:"releaseID"`
 }
 
-func boostPost[I, O any](a *API, step func(context.Context, p.CreditBuyer, p.CreditTarget, I) (O, error)) func(http.ResponseWriter, *http.Request, *facade4askstage.Facade) {
+// boostPost runs a buyer's step. An enrolled step (one that can move money:
+// the offer, checkout and a reservation) is refused for a show outside the
+// boost enrolment; reads and a release are not, so reserved credits can return.
+func boostPost[I, O any](a *API, enrolled bool, step func(context.Context, p.CreditBuyer, p.CreditTarget, I) (O, error)) func(http.ResponseWriter, *http.Request, *facade4askstage.Facade) {
 	return func(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 		signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b boostBody[I]) (O, error) {
+			var zero O
 			buyer, target, err := f.BoostTarget(r.Context(), a.full(r, c), b.ExpectedUserID, b.Code, b.QuestionID)
 			if err != nil {
-				var zero O
 				return zero, err
+			}
+			if enrolled && !f.BoostEnrolled(target) {
+				return zero, facade4askstage.ErrInvalidState
 			}
 			return step(r.Context(), buyer, target, b.Input)
 		})
@@ -63,17 +69,17 @@ type boostOfferAnswer struct {
 
 func (a *API) boostRoutes(post func(string, func(http.ResponseWriter, *http.Request, *facade4askstage.Facade))) {
 	credits := a.options.TestAudienceCredits
-	post("question_boost_offer", boostPost(a, func(_ context.Context, _ p.CreditBuyer, _ p.CreditTarget, _ struct{}) (boostOfferAnswer, error) {
+	post("question_boost_offer", boostPost(a, true, func(_ context.Context, _ p.CreditBuyer, _ p.CreditTarget, _ struct{}) (boostOfferAnswer, error) {
 		o := credits.CreditOffer()
 		if !eligibleBoostOffer(o) {
 			return boostOfferAnswer{}, nil
 		}
 		return boostOfferAnswer{CreditOffer: o, Available: true}, nil
 	}))
-	post("question_boost_lots", boostPost(a, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostList) (p.AudienceCreditPage, error) {
+	post("question_boost_lots", boostPost(a, false, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostList) (p.AudienceCreditPage, error) {
 		return credits.ListCredits(ctx, b, t, i.Cursor)
 	}))
-	post("question_boost_status", boostPost(a, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostOrder) (p.AudienceCreditLot, error) {
+	post("question_boost_status", boostPost(a, false, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostOrder) (p.AudienceCreditLot, error) {
 		if (i.OrderID == "") == (i.RequestID == "") {
 			return p.AudienceCreditLot{}, facade4askstage.ErrBadRequest
 		}
@@ -82,16 +88,16 @@ func (a *API) boostRoutes(post func(string, func(http.ResponseWriter, *http.Requ
 		}
 		return credits.CreditStatus(ctx, b, t, i.OrderID)
 	}))
-	post("checkout_question_credits", boostPost(a, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostPurchase) (p.AudienceCreditCheckout, error) {
+	post("checkout_question_credits", boostPost(a, true, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostPurchase) (p.AudienceCreditCheckout, error) {
 		if !eligibleBoostOffer(i.Offer) {
 			return p.AudienceCreditCheckout{}, facade4askstage.ErrBadRequest
 		}
 		return credits.CheckoutCredits(ctx, b, t, i.RequestID, i.Offer)
 	}))
-	post("reserve_question_boost", boostPost(a, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostReserve) (p.AudienceCreditLot, error) {
+	post("reserve_question_boost", boostPost(a, true, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostReserve) (p.AudienceCreditLot, error) {
 		return credits.ReserveCredits(ctx, b, t, i.OrderID, i.RequestID, i.Units)
 	}))
-	post("release_question_boost", boostPost(a, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostRelease) (p.AudienceCreditLot, error) {
+	post("release_question_boost", boostPost(a, false, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostRelease) (p.AudienceCreditLot, error) {
 		return credits.ReleaseCredits(ctx, b, t, i.OrderID, i.RequestID, i.Units, i.ReleaseID)
 	}))
 }

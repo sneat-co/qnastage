@@ -118,8 +118,8 @@ func (f *Facade) TakeQuestionLiveByCode(ctx context.Context, caller Caller, req 
 	}
 	return f.questionStep(ctx, caller, req, func(ctx context.Context, c Caller, q QuestionRequest) (*dbo4askstage.QuestionDbo, error) {
 		recorded, err := f.presentOrFinish(ctx, c, q, true, true)
-		if err == nil && f.takeSettlement != nil {
-			err = f.takeSettlement.Settle(ctx, creditTarget(q.Show, q.QuestionID))
+		if err == nil {
+			err = f.settleTake(ctx, q.Show, q.QuestionID)
 		}
 		return recorded, err
 	})
@@ -306,14 +306,16 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewControlsKey(show), c)); err != nil {
 			return err
 		}
-		if f.questionLiveTakes && s.State == dbo4askstage.ShowStateLive && level >= levelHost {
+		// A retried attempt answers from its own reads alone.
+		answer.CanTakeLive, answer.CurrentTakenLive, answer.Queue = false, false, []WaitingQuestion{}
+		if f.questionLiveTakes && f.boostEnrolled(show) && s.State == dbo4askstage.ShowStateLive && level >= levelHost {
 			// A missing host-authority read withholds only the paid action.
 			a, roleErr := f.followUpRoles(ctx, tx, show, caller.UserID)
 			answer.CanTakeLive = roleErr == nil && a.host
 			if answer.CanTakeLive && o.Current != nil {
 				q, _, err := getQuestion(ctx, tx, QuestionRequest{Show: show, QuestionID: *o.Current})
-				answer.CanTakeLive = err == nil
-				answer.CurrentTakenLive = err == nil && q.LiveTake != nil
+				answer.CanTakeLive = err == nil && q.Status != dbo4askstage.QuestionWithdrawn
+				answer.CurrentTakenLive = answer.CanTakeLive && q.LiveTake != nil
 			}
 		}
 		if s.State == dbo4askstage.ShowStateCancelled {

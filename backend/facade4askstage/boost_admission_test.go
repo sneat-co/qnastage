@@ -20,10 +20,18 @@ func TestAudienceBoostOriginal(t *testing.T) {
 	show := e.createShow()
 	id := e.submitAs(viewer1, "boost-target", "What do we know?")
 	target := p.CreditTarget{SpaceID: string(testShow.SpaceID), ServiceID: testShow.ShowID, SubjectID: id}
+	enrolled := []dal4askstage.ShowRef{testShow}
+	if e.f.BoostEnrolled(target) {
+		t.Fatal("enrolled without the host's list")
+	}
+	e.f.boostRankShows = enrolled
+	if !e.f.BoostEnrolled(target) {
+		t.Fatal("enrolled show refused")
+	}
 	check := func(viewer string, release bool, want error) {
 		t.Helper()
 		err := e.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-			return CheckBoostAdmission(ctx, tx, viewer, target, release)
+			return CheckBoostAdmission(ctx, tx, enrolled, viewer, target, release)
 		})
 		wantErr(t, err, want)
 	}
@@ -46,6 +54,11 @@ func TestAudienceBoostOriginal(t *testing.T) {
 	e.approve(id)
 	check(viewer2.UserID, false, nil)
 	check(viewer2.UserID, true, nil)
+	// An unenrolled show admits no reservation, but a release still returns credits.
+	enrolled = nil
+	check(viewer2.UserID, false, ErrInvalidState)
+	check(viewer2.UserID, true, nil)
+	enrolled = []dal4askstage.ShowRef{testShow}
 	if err := e.present(hostUser, id); err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +83,7 @@ func TestExplicitLiveHostTake(t *testing.T) {
 	take := func(c Caller) error { _, err := e.f.TakeQuestionLiveByCode(ctx, c, req); return err }
 	wantErr(t, take(hostUser), ErrInvalidState)
 	e.f.questionLiveTakes = true
+	e.f.boostRankShows = []dal4askstage.ShowRef{testShow}
 	e.f.roomMemberAccess = memberReadFunc(func(_ context.Context, tx dal.ReadSession, s dal4askstage.ShowRef, uid string) (RoomMemberAccess, error) {
 		if tx == nil || s != testShow {
 			t.Fatal("host authority escaped original transaction")
@@ -158,6 +172,14 @@ func TestExplicitLiveHostTake(t *testing.T) {
 		}
 	}
 	e.f.db = e.db
+	// An unenrolled show neither offers nor runs a paid take.
+	e.f.boostRankShows = nil
+	wantErr(t, take(hostUser), ErrInvalidState)
+	board, err = e.f.HostBoardByCode(ctx, hostUser, show.Code)
+	if err != nil || board.CanTakeLive || board.CurrentTakenLive {
+		t.Fatal(board, err)
+	}
+	e.f.boostRankShows = []dal4askstage.ShowRef{testShow}
 	wantErr(t, take(hostUser), nil)
 	board, err = e.f.HostBoardByCode(ctx, hostUser, show.Code)
 	if err != nil || !board.CanTakeLive || !board.CurrentTakenLive {
@@ -179,7 +201,7 @@ func TestExplicitLiveHostTake(t *testing.T) {
 	target := p.CreditTarget{SpaceID: string(testShow.SpaceID), ServiceID: testShow.ShowID, SubjectID: id}
 	for _, release := range []bool{false, true} {
 		err := e.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-			return CheckBoostAdmission(ctx, tx, viewer2.UserID, target, release)
+			return CheckBoostAdmission(ctx, tx, []dal4askstage.ShowRef{testShow}, viewer2.UserID, target, release)
 		})
 		wantErr(t, err, ErrInvalidState)
 	}
@@ -224,6 +246,7 @@ func TestRecoverOriginalLiveTake(t *testing.T) {
 	_, err := e.f.StartShow(ctx, organiser, testReq)
 	wantErr(t, err, nil)
 	e.f.questionLiveTakes = true
+	e.f.boostRankShows = []dal4askstage.ShowRef{testShow}
 	e.f.roomMemberAccess = memberReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error) {
 		return RoomMemberAccess{}, nil
 	})
@@ -244,21 +267,36 @@ func TestRecoverOriginalLiveTake(t *testing.T) {
 	wantErr(t, err, nil)
 	_, err = e.f.EndShow(ctx, organiser, testShow)
 	wantErr(t, err, nil)
-	for n := 0; n < takeQuestionPageSize; n++ {
+	for n := 0; n < 2*takeQuestionPageSize; n++ {
 		qid := questionID("different", strconv.Itoa(n))
-		e.setRecord(questionKey(qid), &dbo4askstage.QuestionDbo{Text: "Ordinary?", Status: dbo4askstage.QuestionApproved})
+		// A due marker without a take is read (a full page) and skipped.
+		e.setRecord(questionKey(qid), &dbo4askstage.QuestionDbo{Text: "Ordinary?", Status: dbo4askstage.QuestionApproved, SettlementDue: n%2 == 0})
 	}
 	foreign := testShow
 	foreign.SpaceID = "other"
-	e.setRecord(dal4askstage.NewQuestionKey(foreign, id), &dbo4askstage.QuestionDbo{Text: "Original?", LiveTake: first})
+	e.setRecord(dal4askstage.NewQuestionKey(foreign, id), &dbo4askstage.QuestionDbo{Text: "Original?", LiveTake: first, SettlementDue: true})
+	if q := e.question(id); !q.SettlementDue {
+		t.Fatal("a failed settlement cleared the due marker")
+	}
 	worker := e.facade(e.db)
 	wantErr(t, worker.RecoverQuestionTakes(ctx), nil)
 	worker.takeSettlement = settlement
+	// An unenrolled show is not swept, even if the settlement port lists it.
+	wantErr(t, worker.RecoverQuestionTakes(ctx), nil)
+	if len(settlement.targets) != 1 {
+		t.Fatal("unenrolled show settled", settlement.targets)
+	}
+	worker.boostRankShows = []dal4askstage.ShowRef{testShow, foreign}
 	settlement.settleErr = nil
-	for i := 0; i < 2; i++ {
+	// A marker write that fails after Settle leaves the take due: settled again, idempotently.
+	worker.db = &faultyDB{inner: e.db, failAt: 2}
+	wantErr(t, worker.RecoverQuestionTakes(ctx), errFault)
+	worker.db = e.db
+	for i := 0; i < 3; i++ {
 		wantErr(t, worker.RecoverQuestionTakes(ctx), nil)
 	}
-	if len(settlement.targets) != 3 {
+	// The first successful settlement clears the marker: later sweeps never settle it again.
+	if len(settlement.targets) != 3 || e.question(id).SettlementDue {
 		t.Fatal(settlement.targets)
 	}
 	for _, q := range settlement.targets {
@@ -267,13 +305,16 @@ func TestRecoverOriginalLiveTake(t *testing.T) {
 		}
 	}
 	invalid := dal4askstage.ShowRef{}
+	due := e.question(id)
+	due.SettlementDue = true
+	e.setRecord(questionKey(id), due)
 	settlement.shows = []dal4askstage.ShowRef{invalid, testShow}
 	wantErr(t, worker.RecoverQuestionTakes(ctx), ErrBadRequest)
 	if len(settlement.targets) != 4 {
 		t.Fatal("valid show dropped", settlement.targets)
 	}
 	settlement.shows = []dal4askstage.ShowRef{testShow}
-	e.setRecord(dal4askstage.NewQuestionKey(testShow, "bad-old-key"), &dbo4askstage.QuestionDbo{Text: "Original?", LiveTake: first})
+	e.setRecord(dal4askstage.NewQuestionKey(testShow, "bad-old-key"), &dbo4askstage.QuestionDbo{Text: "Original?", LiveTake: first, SettlementDue: true})
 	wantErr(t, worker.RecoverQuestionTakes(ctx), ErrInvalidState)
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
@@ -300,6 +341,7 @@ func TestConcurrentFirstHostTake(t *testing.T) {
 	var wg sync.WaitGroup
 	for i, f := range fs {
 		f.questionLiveTakes = true
+		f.boostRankShows = []dal4askstage.ShowRef{testShow}
 		f.roles = defaultRoles()
 		f.roomMemberAccess = memberReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error) {
 			return RoomMemberAccess{}, nil
