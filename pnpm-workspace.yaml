@@ -30,7 +30,7 @@ overrides:
   # @sneat/* framework libraries — all on the version this app depends on.
   '@sneat/api': 0.27.51
   '@sneat/app': 0.27.51
-  '@sneat/auth-core': 0.27.51
+  '@sneat/auth-core': 0.27.52
   '@sneat/auth-models': 0.27.51
   '@sneat/auth-ui': 0.27.51
   '@sneat/components': 0.27.51
