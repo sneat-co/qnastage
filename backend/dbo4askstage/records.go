@@ -25,7 +25,8 @@ const (
 	ShowStateCancelled = "cancelled"
 )
 
-// ShowVisibilityUnlisted is the only visibility the sheet names.
+// ShowVisibilityUnlisted is the default visibility; ShowVisibilityPublic
+// (watch.go) is the host's opt-in (AP-6d).
 const ShowVisibilityUnlisted = "unlisted"
 
 // ShowDbo is the show record at spaces/{space}/ext/askstage/shows/{showID}
@@ -231,6 +232,10 @@ type ShowStream struct {
 	// landscape stream kept going, with the time it was recorded.
 	VerticalStatus   string     `json:"verticalStatus,omitempty" firestore:"verticalStatus,omitempty"`
 	VerticalFailedAt *time.Time `json:"verticalFailedAt,omitempty" firestore:"verticalFailedAt,omitempty"`
+	// Watch is where viewers watch the show (stream.watch, AP-7,
+	// founder-approved 2026-11-19), pasted by the host; checked by
+	// ValidateWatch (watch.go).
+	Watch []WatchEntry `json:"watch,omitempty" firestore:"watch,omitempty"`
 }
 
 // VerticalStatusFailed is stream.verticalStatus after the portrait feed stopped.

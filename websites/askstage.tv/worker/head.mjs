@@ -1,0 +1,156 @@
+// Edge-rendered head for public show and question pages (studio packet
+// askstage#128, architecture §12; A11, AP-7). The app renders in the browser
+// only, so crawlers and link-preview bots that do not run JavaScript see
+// index.html's defaults; this module fetches the one public read endpoint and
+// rewrites the head with HTMLRewriter. The SPA still boots on top and applies
+// the same rules (show-meta.ts). Any failure leaves the document as it is,
+// noindex.
+
+export const SITE = 'https://askstage.tv';
+export const SUFFIX = ' · AskStage.tv';
+export const DESCRIPTION_MAX = 160;
+export const FETCH_TIMEOUT_MS = 1500;
+
+const showPath = /^\/show\/([2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6})$/;
+const questionPath =
+  /^\/show\/([2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6})\/q\/(q_[0-9A-Za-z]{18})(?:\/[a-z0-9-]{1,80})?$/;
+
+/** The public read a page's head needs, or undefined for any other path. */
+export function publicReadPath(path) {
+  const q = questionPath.exec(path);
+  if (q) return `/v0/askstage/public_page/${q[1]}/q/${q[2]}`;
+  const s = showPath.exec(path);
+  if (s) return `/v0/askstage/public_page/${s[1]}`;
+  return undefined;
+}
+
+function clip(text, max) {
+  const one = String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const chars = Array.from(one);
+  return chars.length <= max
+    ? one
+    : chars
+        .slice(0, max - 1)
+        .join('')
+        .trimEnd() + '…';
+}
+
+export function escapeHtml(s) {
+  return String(s).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        c
+      ],
+  );
+}
+
+/**
+ * The head of a page from its public_page answer: title, description, the
+ * canonical URL when indexable, an optional noscript block and JSON-LD.
+ * A show page is indexable when the show is public and past planning (the
+ * endpoint never answers planning); a question page answers only for a
+ * public show, so an answer is indexable.
+ */
+export function pageMeta(answer) {
+  const show = answer?.show;
+  if (!show || typeof show.code !== 'string') return undefined;
+  const name = clip(show.title, 100) || 'Live AMA video show';
+  const q = answer.question;
+  if (q) {
+    const text = clip(q.text, 300);
+    const lead = q.number ? `Q${q.number}: ` : '';
+    const meta = {
+      title: clip(lead + text, 70) + SUFFIX,
+      description: clip(
+        `${text} Asked on “${name}”${show.handle ? ` with ${show.handle}` : ''}, a live AMA on AskStage.tv.`,
+        DESCRIPTION_MAX,
+      ),
+      url: SITE + q.path,
+      indexable: show.visibility === 'public',
+      noscript:
+        `<main><h1>${escapeHtml(text)}</h1>` +
+        `<p>Asked on <a href="${SITE}/show/${escapeHtml(show.code)}">${escapeHtml(name)}</a>${show.handle ? ` with ${escapeHtml(show.handle)}` : ''}.</p></main>`,
+    };
+    if (q.clip?.videoID) {
+      const ld = {
+        '@context': 'https://schema.org',
+        '@type': 'VideoObject',
+        name: clip(text, 100),
+        description: meta.description,
+        thumbnailUrl: `https://i.ytimg.com/vi/${q.clip.videoID}/hqdefault.jpg`,
+        uploadDate: q.presentedAt,
+        embedUrl: `https://www.youtube-nocookie.com/embed/${q.clip.videoID}?start=${q.clip.start}${q.clip.end ? `&end=${q.clip.end}` : ''}`,
+      };
+      // "<" never ends the script: JSON-LD is data, not markup.
+      meta.jsonLD = JSON.stringify(ld).replace(/</g, '\\u003c');
+    }
+    return meta;
+  }
+  const lead =
+    show.state === 'cancelled'
+      ? 'Cancelled. '
+      : show.state === 'live'
+        ? 'Live now. '
+        : '';
+  const about = show.description?.trim()
+    ? show.description
+    : `Ask and upvote questions for “${name}”, a live Ask Me Anything (AMA) video show on AskStage.tv.`;
+  return {
+    title: name + SUFFIX,
+    description: clip(lead + about, DESCRIPTION_MAX),
+    url: `${SITE}/show/${show.code}`,
+    indexable: show.visibility === 'public' && show.state !== 'planning',
+  };
+}
+
+/** Reads a page's public answer; undefined on any failure (the page stays as it is). */
+export async function readPublic(apiOrigin, path, fetchImpl = fetch) {
+  const read = publicReadPath(path);
+  if (!apiOrigin || !read) return undefined;
+  try {
+    const response = await fetchImpl(apiOrigin.replace(/\/$/, '') + read, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      // The answer is public (60 s at Cloudflare, publicText): a burst of
+      // hits on one page costs one read.
+      cf: { cacheTtl: 60, cacheEverything: true },
+    });
+    if (response.status !== 200) return undefined;
+    return pageMeta(await response.json());
+  } catch {
+    return undefined;
+  }
+}
+
+/** Rewrites the document's head (and a noscript block) with meta. */
+export function rewriteHead(
+  response,
+  meta,
+  Rewriter = globalThis.HTMLRewriter,
+) {
+  const content = (value) => ({
+    element: (el) => el.setAttribute('content', value),
+  });
+  let extra = `<meta property="og:url" content="${escapeHtml(meta.url)}" />`;
+  if (meta.indexable)
+    extra += `<link rel="canonical" href="${escapeHtml(meta.url)}" />`;
+  else extra += '<meta name="robots" content="noindex" />';
+  if (meta.jsonLD)
+    extra += `<script type="application/ld+json">${meta.jsonLD}</script>`;
+  let rewriter = new Rewriter()
+    .on('title', { element: (el) => el.setInnerContent(meta.title) })
+    .on('meta[name="description"]', content(meta.description))
+    .on('meta[property="og:title"]', content(meta.title))
+    .on('meta[property="og:description"]', content(meta.description))
+    .on('head', { element: (el) => el.append(extra, { html: true }) });
+  if (meta.noscript) {
+    rewriter = rewriter.on('body', {
+      element: (el) =>
+        el.prepend(`<noscript>${meta.noscript}</noscript>`, { html: true }),
+    });
+  }
+  return rewriter.transform(response);
+}
