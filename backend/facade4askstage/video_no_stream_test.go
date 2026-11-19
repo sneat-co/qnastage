@@ -151,3 +151,25 @@ func TestAC_EndWithoutStream(t *testing.T) {
 		t.Fatalf("%+v", s.Stream)
 	}
 }
+
+// The live page and the host board name the stream mode; the board also
+// carries the timing and a demo's caps.
+func TestNoStreamModeOnLiveAndHostBoard(t *testing.T) {
+	v := newDemoEnv(t)
+	if _, err := v.f.StartVideoShow(t.Context(), organiser, v.noStreamReq()); err != nil {
+		t.Fatal(err)
+	}
+	live, err := v.f.LiveByCode(t.Context(), v.code)
+	if err != nil || live.StreamMode != dbo4askstage.StreamModeNone {
+		t.Fatal(live, err)
+	}
+	b, err := v.f.HostBoardByCode(t.Context(), hostUser, v.code)
+	if err != nil || b.StreamMode != dbo4askstage.StreamModeNone || b.LiveAt == nil || b.GrantedMinutes != 10 || !b.Demo ||
+		b.DemoCaps == nil || *b.DemoCaps != (DemoCaps{VideoQuestionsLeft: 2, GuestsLeft: 2}) {
+		t.Fatal(b, err)
+	}
+	p, err := v.f.ShowByCode(t.Context(), organiser, v.code)
+	if err != nil || p.DemoCaps == nil {
+		t.Fatal(p, err)
+	}
+}

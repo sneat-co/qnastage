@@ -78,7 +78,7 @@ type RoomEntryDecision struct {
 // a validity, 1..RoomMaxDevices devices, no reason) or a bare known refusal.
 func (d RoomEntryDecision) Validate() error {
 	if d.Allowed {
-		if !slices.Contains([]string{RoomKindHost, RoomKindModerator, RoomKindOrganizer, RoomKindSpeaker}, d.Kind) || d.ContactID == "" || d.ValidUntil.IsZero() ||
+		if !slices.Contains([]string{RoomKindHost, RoomKindModerator, RoomKindOrganizer, RoomKindSpeaker, RoomKindViewer}, d.Kind) || d.ContactID == "" || d.ValidUntil.IsZero() ||
 			d.MaxDevices < 1 || d.MaxDevices > RoomMaxDevices || d.Reason != "" {
 			return ErrInvalidRoomDecision
 		}
@@ -146,16 +146,18 @@ func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 			kind = memberRoomKind(access)
 			contactID = access.ContactID
 			if kind == "" {
-				return f.speakerRoomEntry(ctx, tx, show, userID, s)
+				return f.speakerOrViewerEntry(ctx, tx, show, userID, s, viewerContact(access.Roles, access.ContactID))
 			}
 		}
 	}
 	// A current dedicated speaker is resolved entirely through the supplied
 	// transaction. A caller-specific refusal/error must not gate legacy staff.
 	var speakerReadErr error
+	var viewer string // the contact of a viewer role holder, for the last fallback
 	if !verifiedMember && f.turnsReady() == nil && f.callInReady() == nil {
 		access, readErr := f.callInEntitlements.Read(ctx, tx, show, userID)
 		speakerReadErr = readErr
+		viewer = viewerContact(access.Roles, access.ContactID)
 		if readErr == nil && slices.Contains(access.Roles, ParticipantRoleSpeaker) && !access.CanHost && !slices.Contains(access.Roles, ParticipantRoleModerator) {
 			return f.speakerRoomEntry(ctx, tx, show, userID, s)
 		}
@@ -178,6 +180,9 @@ func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 			case slices.Contains(access.Roles, ParticipantRoleModerator):
 				kind = RoomKindModerator
 			}
+			if v := viewerContact(access.Roles, access.ContactID); v != "" {
+				viewer = v
+			}
 			contactID = access.ContactID
 		}
 	}
@@ -185,7 +190,7 @@ func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 		if speakerReadErr != nil {
 			return RoomEntryDecision{}, speakerReadErr
 		}
-		return f.speakerRoomEntry(ctx, tx, show, userID, s)
+		return f.speakerOrViewerEntry(ctx, tx, show, userID, s, viewer)
 	}
 	if contactID == "" {
 		contactID, err = f.contacts.MemberContactID(ctx, show.SpaceID, userID)

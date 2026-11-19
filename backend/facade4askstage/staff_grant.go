@@ -66,7 +66,7 @@ func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r Staf
 	if caller.UserID == "" {
 		return nil, ErrUnauthenticated
 	}
-	if !validCode(r.Code) || !core.IsAlphanumericOrUnderscore(r.ContactID) || (r.Role != "host" && r.Role != "moderator" && r.Role != ParticipantRoleFollowUpper) {
+	if !validCode(r.Code) || !core.IsAlphanumericOrUnderscore(r.ContactID) || (r.Role != "host" && r.Role != "moderator" && r.Role != ParticipantRoleFollowUpper && r.Role != ParticipantRoleViewer) {
 		return nil, ErrBadRequest
 	}
 	if f.staffGrants == nil {
@@ -104,7 +104,7 @@ func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r Staf
 		var plan StaffGrantWrite
 		if r.Role == ParticipantRoleFollowUpper && (s.LevelKind() != dbo4askstage.LevelVideo || f.followUpMedia == nil) {
 			e = staffGrantRefusal{ErrRoomUnavailable}
-		} else {
+		} else if e = f.checkStaffCaps(ctx, tx, show, s, r); e == nil {
 			plan, e = f.prepareStaffGrant(ctx, tx, show, caller.UserID, r)
 		}
 		if e != nil {

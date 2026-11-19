@@ -165,6 +165,9 @@ func (f *Facade) AcceptCallInByCode(ctx context.Context, caller Caller, r CallIn
 			if len(v.stage.OnAir) >= 6 && !slices.Contains(v.stage.OnAir, caller.UserID) {
 				return ErrInvalidState
 			}
+			if v.show.IsDemo() && v.show.CallInsAired >= DemoMaxGuests {
+				return ErrDemoGuestLimit
+			}
 			proof := func(ctx context.Context, actual dal.ReadwriteTransaction, ref dal4askstage.ShowRef, uid string) error {
 				if actual != tx || ref != show || uid != caller.UserID {
 					return ErrForbidden
@@ -210,6 +213,10 @@ func (f *Facade) AcceptCallInByCode(ctx context.Context, caller Caller, r CallIn
 			}
 			v.person.CallIn.State = "accepted"
 			if err = tx.Update(ctx, v.personRecord.Key(), []update.Update{set(v.person.CallIn, "callIn")}); err != nil {
+				return err
+			}
+			// Guests on air: each accepted turn counts (usage, and the demo cap).
+			if err = tx.Update(ctx, dal4askstage.NewShowKey(show), []update.Update{set(v.show.CallInsAired+1, "callInsAired")}); err != nil {
 				return err
 			}
 			answer = turnAnswer(sw.Stage, r.QuestionID, now)

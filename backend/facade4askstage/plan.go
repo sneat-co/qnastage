@@ -50,7 +50,9 @@ type PlannedShow struct {
 	// granted live minutes (for the host's countdown).
 	StreamMode string `json:"streamMode,omitempty"`
 	// Demo mirrors level.demo (L36).
-	Demo           bool       `json:"demo,omitempty"`
+	Demo bool `json:"demo,omitempty"`
+	// DemoCaps is a live demo's caps left (L36).
+	DemoCaps       *DemoCaps  `json:"demoCaps,omitempty"`
 	LiveAt         *time.Time `json:"liveAt,omitempty"`
 	GrantedMinutes int        `json:"grantedMinutes,omitempty"`
 }
@@ -364,6 +366,7 @@ func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*P
 		return nil, ErrShowNotFound
 	}
 	p := plannedShow(show, s)
+	f.withDemoCaps(ctx, p, show, s)
 	if s.State != dbo4askstage.ShowStateCancelled { // a cancelled show has no date: its entry is cancelled with it
 		f.withDate(ctx, p)
 	}

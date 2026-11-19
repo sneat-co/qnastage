@@ -228,6 +228,9 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		if s.Kind != dbo4askstage.ShowKind || s.StampID == "" {
 			return ErrInvalidState
 		}
+		if s.IsDemo() && req.SecondTarget != nil {
+			return fmt.Errorf("%w: a demo streams to at most one destination", ErrBadRequest) // L38
+		}
 		if f.purchasedVideo(show, s) {
 			if err := f.purchasedShows.CheckReserved(ctx, tx, show, entry.Start); err != nil {
 				return err
@@ -282,6 +285,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	// The stored mode rules a repeat: a none show never starts a stream, and
 	// a repeat without a destination never touches a running one (L35).
 	if s.StreamMode() == dbo4askstage.StreamModeNone || req.Target == nil {
+		f.withDemoCaps(ctx, p, show, s)
 		return p, nil
 	}
 	original := s
@@ -317,6 +321,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	if startErr != nil {
 		return nil, ErrStreamFailed
 	}
+	f.withDemoCaps(ctx, p, show, s)
 	return p, nil
 }
 

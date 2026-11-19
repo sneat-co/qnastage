@@ -47,6 +47,9 @@ type LiveAnswer struct {
 	// PollSeconds is when the page asks again; 0 means never (ended,
 	// cancelled).
 	PollSeconds int `json:"pollSeconds"`
+	// StreamMode is a live video show's rtmp or none (L35): with none the
+	// page says the show is only for invited viewers.
+	StreamMode string `json:"streamMode,omitempty"`
 }
 
 // Live is T6: one read-only transaction reads S, B, O and the N tallies, so
@@ -138,6 +141,9 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 	answer.Labels = labelsOf(o)
 	answer.Header.Code, answer.Header.Title, answer.Header.Description = s.Code, s.Title, s.Description
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(b.Current), b.Mode, s.StampID
+	if s.LiveAt != nil && s.LevelKind() == dbo4askstage.LevelVideo {
+		answer.StreamMode = s.StreamMode()
+	}
 	return answer, s, nil
 }
 

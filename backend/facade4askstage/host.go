@@ -70,6 +70,9 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 					return fmt.Errorf("%w: the question on air, %s, is %s", ErrInvalidState, onAir, prev.Status)
 				}
 			}
+			if err := checkDemoClip(ctx, tx, req.Show, o, q, req.QuestionID); err != nil {
+				return err
+			}
 			status, statusOf, timeField = dbo4askstage.QuestionPresenting, dbo4askstage.StatusOfPresenting, dbo4askstage.FieldPresentedAt
 			c.Current = dbo4askstage.Str(req.QuestionID)
 		} else {
