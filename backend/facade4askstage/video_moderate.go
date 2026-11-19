@@ -189,6 +189,9 @@ const SweepBatch = 100
 // draft is cleared, and they record no more video in this show (noVideo).
 // Typed questions still work. It answers how many it rejected.
 func (f *Facade) RejectAllFromPerson(ctx context.Context, caller Caller, req QuestionRequest) (int, error) {
+	if err := f.videoOn(caller); err != nil {
+		return 0, err
+	}
 	call, err := f.staffPreamble(ctx, caller, req, levelModerator)
 	if err != nil {
 		return 0, err
@@ -280,14 +283,12 @@ func (f *Facade) RejectAllFromPerson(ctx context.Context, caller Caller, req Que
 	if err != nil {
 		return 0, err
 	}
-	if f.video != nil {
-		if draft != nil {
-			_ = f.deleteDraftFiles(ctx, stampID, draft) // the sweep finds what is left
-		}
-		for _, id := range purged {
-			if err := f.purgeClip(ctx, req.Show, id); err != nil {
-				return len(rejected), err
-			}
+	if draft != nil {
+		_ = f.deleteDraftFiles(ctx, stampID, draft) // the sweep finds what is left
+	}
+	for _, id := range purged {
+		if err := f.purgeClip(ctx, req.Show, id); err != nil {
+			return len(rejected), err
 		}
 	}
 	return len(rejected), nil

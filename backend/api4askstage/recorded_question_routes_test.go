@@ -143,12 +143,43 @@ func recordedQuestionScenario(t *testing.T) []recorded {
 	e.update(key, update.ByFieldName("status", dbo4askstage.QuestionApproved), update.ByFieldPath([]string{"video", "purge"}, true))
 	require.Equal(t, http.StatusNotFound, e.do(http.MethodGet, public+row.Video.Pub+".jpg", "", "").Code)
 	e.update(key, update.ByFieldPath([]string{"video", "purge"}, false))
+	// A second take and a typed question remain waiting. Installed recording
+	// enables bulk moderation without configuring the optional AI transcriber.
+	next, _ := choose("waiting-take")
+	files.data[strings.TrimPrefix(next.Clip.URL, questionStoreOrigin)] = clip
+	files.data[strings.TrimPrefix(next.Still.URL, questionStoreOrigin)] = cliptest.JPEG(160, 100)
+	nextChecked := e.must(http.MethodPost, PathVideoCheck, uidViewerA, encode(VideoBody{Code: e.code, UploadID: next.UploadID}))
+	require.NoError(t, json.Unmarshal(nextChecked.Body.Bytes(), &check))
+	question.UploadID, question.CheckID, question.RequestID = next.UploadID, check.CheckID, "second-question"
+	e.must(http.MethodPost, PathVideoSend, uidViewerA, encode(question))
+	e.submit(uidViewerA, "typed-pending", "A typed question")
 	reject := QuestionCommandBody{Code: e.code, QuestionID: result.ID, RequestID: strings.Repeat("x", facade4askstage.MaxRequestIDBytes+1)}
 	require.Equal(t, http.StatusBadRequest, e.do(http.MethodPost, PathRejectAllFromPerson, uidModerator, encode(reject)).Code)
 	reject.RequestID = "reject-all"
 	denied := e.do(http.MethodPost, PathRejectAllFromPerson, uidViewerB, encode(reject))
 	require.GreaterOrEqual(t, denied.Code, 400)
 	answer := e.must(http.MethodPost, PathRejectAllFromPerson, uidModerator, encode(reject))
-	require.Contains(t, answer.Body.String(), "rejected")
+	require.JSONEq(t, `{"rejected":2}`, answer.Body.String())
 	return []recorded{{PathVideoChoose, chosen}, {PathVideoCheck, checked}, {PathVideoSend, sent}, {PathVideoDiscard, discarded}}
+}
+
+func TestRecordedBulkModerationOffLeavesTypedQuestionsPending(t *testing.T) {
+	e := newEnv(t)
+	first := e.submit(uidViewerA, "first", "First queued question")
+	second := e.submit(uidViewerA, "second", "Second queued question")
+	person := func() dbo4askstage.PersonDbo {
+		t.Helper()
+		var p dbo4askstage.PersonDbo
+		require.NoError(t, e.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) error {
+			return tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewPersonKey(testShow, uidViewerA), &p))
+		}))
+		return p
+	}
+	before := person()
+	res := e.do(http.MethodPost, PathRejectAllFromPerson, uidModerator, e.questionBody(first))
+	require.Equal(t, http.StatusNotFound, res.Code, res.Body.String())
+	require.Contains(t, res.Body.String(), "video_off")
+	require.Equal(t, before, person())
+	e.command(PathApproveQuestion, uidModerator, first)
+	e.command(PathRejectQuestion, uidModerator, second)
 }

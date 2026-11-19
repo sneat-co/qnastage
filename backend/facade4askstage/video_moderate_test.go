@@ -296,15 +296,6 @@ func TestRejectAllFromPerson(t *testing.T) {
 	if n, err := v4.f.RejectAllFromPerson(v4.ctx, modUser, QuestionRequest{Show: testShow, QuestionID: t4.ID}); err != nil || n != 0 {
 		t.Fatalf("%d %v", n, err)
 	}
-	// Without video switched on, it still rejects typed questions.
-	e := newEnv(t)
-	createVideoFixtureShow(e)
-	e.clock.tick()
-	t5, _ := e.f.SubmitQuestion(context.Background(), recorder, SubmitQuestionRequest{Show: testShow, RequestID: "t1", Text: "T?", DisplayName: "V"})
-	e.clock.tick()
-	if n, err := e.f.RejectAllFromPerson(context.Background(), modUser, QuestionRequest{Show: testShow, QuestionID: t5.ID}); err != nil || n != 1 {
-		t.Fatalf("%d %v", n, err)
-	}
 	everyFaultOrPurgeKept(t, func(e *env) {
 		ve := &vEnv{env: e, ctx: context.Background()}
 		ve.store, ve.files = videoOn(e)
