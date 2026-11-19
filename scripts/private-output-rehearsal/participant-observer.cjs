@@ -417,7 +417,14 @@ async function observeGroups(actors, groups, file) {
 // exchange and never creates a transfer, invitation or grant of its own.
 async function transferredRoom(
   response,
-  { apiOrigin, code, participantIDs, newRoomName },
+  {
+    apiOrigin,
+    code,
+    participantIDs,
+    newRoomName,
+    roomID: expectedRoomID,
+    stageVersion,
+  },
 ) {
   const url = new URL(response.url());
   assert.equal(url.origin, localOrigin(apiOrigin));
@@ -426,12 +433,19 @@ async function transferredRoom(
   assert.equal(req.method(), 'POST');
   const body = req.postDataJSON();
   assert.equal(body.code, code);
-  assert.equal(body.newRoomName, newRoomName);
-  assert.ok(
-    !body.roomID &&
-      Number.isSafeInteger(body.stageVersion) &&
-      body.stageVersion >= 0,
-  );
+  assert.ok(Number.isSafeInteger(body.stageVersion) && body.stageVersion >= 0);
+  if (stageVersion !== undefined) assert.equal(body.stageVersion, stageVersion);
+  if (expectedRoomID !== undefined) {
+    assert.match(expectedRoomID, /^[a-f0-9]{32}$/);
+    assert.equal(newRoomName, undefined);
+    assert.equal(body.newRoomName, undefined);
+    assert.equal(body.roomID, expectedRoomID);
+  } else {
+    assert.equal(typeof newRoomName, 'string');
+    assert.ok(newRoomName.trim().length > 0);
+    assert.equal(body.newRoomName, newRoomName);
+    assert.equal(body.roomID, undefined);
+  }
   assert.ok(
     participantIDs.length > 0 &&
       new Set(participantIDs).size === participantIDs.length,
@@ -440,6 +454,7 @@ async function transferredRoom(
   assert.equal(response.status(), 200);
   const { roomID } = await response.json();
   assert.match(roomID, /^[a-f0-9]{32}$/);
+  if (expectedRoomID !== undefined) assert.equal(roomID, expectedRoomID);
   return roomID;
 }
 module.exports = { admittedRoom, observeGroups, sdkFile, transferredRoom };

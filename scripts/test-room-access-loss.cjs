@@ -7,6 +7,9 @@ const { createServer } = require('node:http');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium, expect } = require('@playwright/test');
+const {
+  transferFromStage,
+} = require('./private-output-rehearsal/participant-journey.cjs');
 
 const build = path.resolve('dist/apps/askstage-app');
 const browserRoot = path.join(build, 'browser');
@@ -286,6 +289,9 @@ async function run() {
     const context = await browser.newContext({ serviceWorkers: 'block' });
     await context.routeWebSocket('**/*', (socket) => socket.close());
     let boardStatus = 200;
+    const greenID = 'a'.repeat(32);
+    const amberID = 'b'.repeat(32);
+    const amber = { id: amberID, name: 'Amber room', invitedCount: 1 };
     const followUp = {
       canTransfer: true,
       canFollowUp: true,
@@ -295,8 +301,9 @@ async function run() {
       onAir: [
         { id: 'first', name: 'Ali' },
         { id: 'second', name: 'Bea' },
+        { id: 'third', name: 'Cam' },
       ],
-      rooms: [],
+      rooms: [amber],
       thankYouMessage: 'Thank you for joining the show!',
     };
     const privateEntries = [];
@@ -347,24 +354,41 @@ async function run() {
           const body = req.postDataJSON();
           assert.equal(body.code, code);
           if (url.pathname.endsWith('/follow_up_transfer')) {
+            assert.match(body.requestID, /^[a-zA-Z0-9_-]{16,64}$/);
+            assert.equal(body.stageVersion, followUp.stageVersion);
+            if (body.roomID === amberID) {
+              assert.deepEqual(body.participantIDs, ['third']);
+              assert.equal(body.newRoomName, undefined);
+              assert.deepEqual(
+                followUp.onAir.map((p) => p.id),
+                ['third'],
+              );
+              followUp.onAir = [];
+              followUp.stageVersion++;
+              amber.invitedCount++;
+              return reply(200, { roomID: amberID });
+            }
+            if (body.roomID !== undefined) return reply(404, {});
+            assert.equal(body.stageVersion, 4);
             assert.deepEqual(body.participantIDs, ['first', 'second']);
             assert.equal(body.newRoomName, 'Green room');
-            assert.equal(body.stageVersion, 4);
-            assert.match(body.requestID, /^[a-zA-Z0-9_-]{16,64}$/);
+            assert.equal(body.roomID, undefined);
             followUp.stageVersion++;
-            followUp.onAir = [];
-            followUp.rooms = [
-              { id: 'private-group', name: 'Green room', invitedCount: 2 },
-            ];
-            return reply(200, { roomID: 'private-group' });
+            followUp.onAir = followUp.onAir.filter((p) => p.id === 'third');
+            followUp.rooms.push({
+              id: greenID,
+              name: 'Green room',
+              invitedCount: 2,
+            });
+            return reply(200, { roomID: greenID });
           }
           if (url.pathname.endsWith('/follow_up_enter')) {
-            assert.equal(body.roomID, 'private-group');
+            assert.equal(body.roomID, greenID);
             assert.ok(body.deviceID);
             assert.equal(body.placementVersion, followUp.placementVersion);
             followUp.placementVersion++;
             followUp.invitation = {
-              roomID: 'private-group',
+              roomID: greenID,
               name: 'Green room',
               entryRequestID: body.deviceID,
             };
@@ -379,7 +403,7 @@ async function run() {
             });
           }
           if (url.pathname.endsWith('/follow_up_leave')) {
-            assert.equal(body.roomID, 'private-group');
+            assert.equal(body.roomID, greenID);
             assert.equal(body.placementVersion, followUp.placementVersion);
             followUp.placementVersion++;
             delete followUp.invitation;
@@ -523,13 +547,53 @@ async function run() {
     const followUpReload = await page.reload();
     assert.equal(followUpReload.status(), 200);
     assert.equal(new URL(page.url()).pathname, '/follow-up/' + code);
-    await page.getByRole('checkbox', { name: 'Ali' }).check();
-    await page.getByRole('checkbox', { name: 'Bea' }).check();
-    await page.getByLabel('New room name').fill('Green room');
-    await page
-      .getByText('Transfer selected callers (2)', { exact: true })
-      .click();
-    await expect(page.getByText('2 invited', { exact: true })).toBeVisible();
+    const scope = { code, apiOrigin };
+    await assert.rejects(
+      transferFromStage(page, scope, [{ id: 'third', name: 'Ali' }], {
+        roomID: amberID,
+      }),
+      /selected name and participant ID must match/,
+    );
+    await assert.rejects(
+      transferFromStage(page, scope, [{ id: 'third', name: 'Cam' }], {
+        roomID: 'c'.repeat(32),
+      }),
+      /expected destination on the organizer board/,
+    );
+    assert.equal(followUp.stageVersion, 4);
+    const greenRoom = page
+      .getByRole('listitem')
+      .filter({ has: page.getByText('Green room', { exact: true }) });
+    const amberRoom = page
+      .getByRole('listitem')
+      .filter({ has: page.getByText('Amber room', { exact: true }) });
+    assert.equal(
+      await transferFromStage(
+        page,
+        scope,
+        [
+          { id: 'first', name: 'Ali' },
+          { id: 'second', name: 'Bea' },
+        ],
+        'Green room',
+      ),
+      greenID,
+    );
+    await expect(
+      greenRoom.getByText('2 invited', { exact: true }),
+    ).toBeVisible();
+    assert.equal(
+      await transferFromStage(page, scope, [{ id: 'third', name: 'Cam' }], {
+        roomID: amberID,
+      }),
+      amberID,
+    );
+    await expect(
+      amberRoom.getByText('2 invited', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      greenRoom.getByText('2 invited', { exact: true }),
+    ).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(
       await page.evaluate(
@@ -544,7 +608,7 @@ async function run() {
       page.getByText('Thank-you message saved.', { exact: true }),
     ).toBeVisible();
     assert.equal(followUp.thankYouMessage, 'Thank you for sharing your story.');
-    await page.getByText('Open room', { exact: true }).click();
+    await greenRoom.getByText('Open room', { exact: true }).click();
     await expect(join).toBeVisible();
     assert.deepEqual(privateEntries, []);
     await join.click();
@@ -556,7 +620,7 @@ async function run() {
     assert.deepEqual(privateEntries, ['enter', 'leave']);
     await expect.poll(callState).toEqual([closed]);
     pendingPrivateMedia = true;
-    await page.getByText('Open room', { exact: true }).click();
+    await greenRoom.getByText('Open room', { exact: true }).click();
     await join.click();
     await expect.poll(() => privateEntries.length).toBe(3);
     await page.getByText('Leave private follow-up', { exact: true }).click();
@@ -589,7 +653,7 @@ async function run() {
             '403 removed room and destroyed track',
             'restored access did not reopen or readmit',
             'explicit reopen and join readmitted',
-            'private deep link, two callers transferred, queue and thank-you saved',
+            'two callers transferred to a new room, a third to the existing room, and thank-you saved',
             'private room uses a distinct explicit admission and destroys media on leave',
             'staff leaving a provider-pending room releases the exact committed claim',
           ],
