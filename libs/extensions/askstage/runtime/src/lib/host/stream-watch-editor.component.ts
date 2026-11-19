@@ -219,6 +219,8 @@ export class StreamWatchEditorComponent {
   private edited = false;
   /** The last board list seen, so an unchanged (or stale) poll changes nothing. */
   private board?: string;
+  /** Just saved: the next disagreeing read may predate the save. */
+  private skipStale = false;
 
   constructor() {
     effect(() => {
@@ -226,12 +228,22 @@ export class StreamWatchEditorComponent {
       if (current === undefined) return;
       // A poll answers a fresh array: only a changed list counts.
       const seen = JSON.stringify(current);
-      if (seen === this.board) return;
-      this.board = seen;
       untracked(() => {
+        if (this.$busy()) return;
+        if (seen === this.board) {
+          this.skipStale = false;
+          return;
+        }
+        // One read may have left before the save: it answers the old list.
+        // A list that still differs on the next read is a real change.
+        if (this.skipStale) {
+          this.skipStale = false;
+          return;
+        }
+        this.board = seen;
         // A later staff-board read (a co-host's save) fills the form until
         // the host types; after that it only updates what a save compares to.
-        if (this.edited || this.$busy()) this.$saved.set(current);
+        if (this.edited) this.$saved.set(current);
         else this.fill(current);
       });
     });
@@ -248,8 +260,8 @@ export class StreamWatchEditorComponent {
     this.$said.set('');
     try {
       const stored = await this.source.set(this.code(), this.$next());
-      // A read in flight from before the save answers the list already seen,
-      // so it never refills the form with the old links.
+      this.board = JSON.stringify(stored);
+      this.skipStale = true;
       this.edited = false;
       this.fill(stored);
       this.$said.set(

@@ -102,6 +102,35 @@ describe('ShowVisibilityComponent (AP-6d in Studio, any state but cancelled)', (
     expect(cmp.$value()).toBe('unlisted');
   });
 
+  it('keeps a refusal on screen through unchanged board reads', async () => {
+    const post = vi.fn(() =>
+      throwError(() => new HttpErrorResponse({ status: 403, error: {} })),
+    );
+    const { cmp, fixture } = mount(post);
+    await cmp.set(true);
+    for (let i = 0; i < 3; i++) {
+      fixture.componentRef.setInput('read', { poll: i });
+      fixture.detectChanges();
+    }
+    expect(cmp.$error()).toContain('owner or an admin');
+    expect(cmp.$value()).toBe('unlisted');
+  });
+
+  it('drops a save that settles after a switch away and back', async () => {
+    const answer = new Subject<{ visibility: Visibility }>();
+    const post = vi.fn(() => answer);
+    const { cmp, fixture } = mount(post);
+    const pending = cmp.set(true);
+    fixture.componentRef.setInput('code', 'ghjk45');
+    fixture.detectChanges();
+    fixture.componentRef.setInput('code', 'bcdf23');
+    fixture.detectChanges();
+    answer.next({ visibility: 'public' });
+    answer.complete();
+    await pending;
+    expect(cmp.$value()).toBe('unlisted');
+  });
+
   it('has no switch for a cancelled show', () => {
     const { el } = mount(vi.fn(), 'unlisted', 'cancelled');
     expect(el.querySelector('[data-test=visibility-card]')).toBeNull();

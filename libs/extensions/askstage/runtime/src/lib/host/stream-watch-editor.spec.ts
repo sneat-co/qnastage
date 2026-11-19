@@ -147,6 +147,26 @@ describe('StreamWatchEditorComponent', () => {
     expect(cmp.$twitch()).toBe('cohost');
   });
 
+  it('follows a co-host who puts the pre-save list back', async () => {
+    const old: StreamWatch = {
+      platform: 'twitch',
+      channel: 'oldname',
+      source: 'host',
+    };
+    const post = vi.fn(() => of({ watch: [{ ...old, channel: 'newname' }] }));
+    const { fixture, cmp } = mount(post, [old]);
+    cmp.$twitch.set(
+      cmp.value(new CustomEvent('ionInput', { detail: { value: 'newname' } })),
+    );
+    await cmp.save();
+    fixture.componentRef.setInput('current', [{ ...old }]); // may predate the save
+    fixture.detectChanges();
+    expect(cmp.$twitch()).toBe('newname');
+    fixture.componentRef.setInput('current', [{ ...old }]); // still: a real revert
+    fixture.detectChanges();
+    expect(cmp.$twitch()).toBe('oldname');
+  });
+
   it('never overwrites what the host typed before the first read arrives', () => {
     const post = vi.fn(() => of({ watch: [] }));
     const { fixture, cmp } = mount(post, undefined);

@@ -105,6 +105,9 @@ export class ShowVisibilityComponent {
   private readonly source = inject(ShowVisibilitySource);
   private readonly saved = signal<Visibility | undefined>(undefined);
   private readsSinceSave = 0;
+  /** Bumped per show: a save that settles after a switch (even back) is dropped. */
+  private generation = 0;
+  private lastBoard?: Visibility;
   protected readonly $busy = signal(false);
   protected readonly $error = signal('');
   protected readonly $value = computed(
@@ -116,9 +119,11 @@ export class ShowVisibilityComponent {
       this.code();
       // Another show: nothing of the last one stays, even mid-save.
       untracked(() => {
+        this.generation++;
         this.saved.set(undefined);
         this.$error.set('');
         this.$busy.set(false);
+        this.lastBoard = undefined;
       });
     });
     effect(() => {
@@ -126,14 +131,16 @@ export class ShowVisibilityComponent {
       this.read();
       // The board answered again: it is the truth, unless a change is under
       // way. One read may have left before the save, so a read that still
-      // disagrees rules only from the second one on.
+      // disagrees rules only from the second one on. An error stays until
+      // the value itself changes.
       untracked(() => {
         if (this.$busy()) return;
+        if (board !== this.lastBoard) this.$error.set('');
+        this.lastBoard = board;
+        if (this.saved() === undefined) return;
         this.readsSinceSave++;
-        if (board === this.saved() || this.readsSinceSave > 1) {
+        if (board === this.saved() || this.readsSinceSave > 1)
           this.saved.set(undefined);
-          this.$error.set('');
-        }
       });
     });
   }
@@ -143,18 +150,21 @@ export class ShowVisibilityComponent {
     const before = this.$value();
     if (this.$busy() || visibility === before) return;
     const code = this.code();
+    const generation = this.generation;
+    const current = () => generation === this.generation;
     this.$busy.set(true);
     this.$error.set('');
     this.saved.set(visibility);
     try {
       const now = await this.source.set(code, visibility);
-      if (code === this.code()) {
+      if (current()) {
         this.saved.set(now);
         this.readsSinceSave = 0;
       }
     } catch (err) {
-      if (code !== this.code()) return;
+      if (!current()) return;
       this.saved.set(before);
+      this.readsSinceSave = 0;
       const status = err instanceof HttpErrorResponse ? err.status : 0;
       this.$error.set(
         status === 403 || status === 404
@@ -162,7 +172,7 @@ export class ShowVisibilityComponent {
           : errorText(err, 'The visibility was not changed. Try again.'),
       );
     } finally {
-      if (code === this.code()) this.$busy.set(false);
+      if (current()) this.$busy.set(false);
     }
   }
 }

@@ -248,7 +248,11 @@ export class StreamPlayerComponent {
       // Latched only once it plays: a poster before the show does not hold
       // the choice against the remembered one.
       // Nothing to choose (another show is loading): the next one starts fresh.
-      if (!c) untracked(() => this.onScreen.set(undefined));
+      if (!c)
+        untracked(() => {
+          this.onScreen.set(undefined);
+          this.picked.set(undefined);
+        });
       else if (this.playing(c.stream))
         untracked(() => this.onScreen.set(c.stream.id));
     });

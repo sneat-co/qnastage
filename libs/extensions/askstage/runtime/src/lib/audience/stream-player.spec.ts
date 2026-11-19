@@ -269,6 +269,20 @@ describe('StreamPlayerComponent', () => {
     );
   });
 
+  it('forgets a pick whose navigation never landed when another show loads', () => {
+    const { fixture } = mount([yt, tw]);
+    const cmp = fixture.componentInstance as unknown as {
+      pick(id: string): void;
+      picked(): string | undefined;
+    };
+    cmp.pick('twitch');
+    expect(cmp.picked()).toBe('twitch');
+    fixture.componentRef.setInput('watch', []);
+    fixture.detectChanges();
+    // Only the remembered choice carries over, never the stale pick.
+    expect(cmp.picked()).toBeUndefined();
+  });
+
   it('never switches by itself when the host adds a link that sorts first', () => {
     const { el, fixture } = mount([tw]);
     expect(el.querySelector('iframe')?.getAttribute('src')).toContain('twitch');
