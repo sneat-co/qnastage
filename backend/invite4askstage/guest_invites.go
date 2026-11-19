@@ -202,6 +202,7 @@ func (GuestInvites) Revoke(ctx context.Context, show dal4askstage.ShowRef, invit
 	if inv.Status == dbo4invitus.InviteStatusRevoked {
 		return nil
 	}
+	//firestore:path ext/invitus/invites/{id} -- Invitus SetInviteStatus updates its own invite record (seam for tests)
 	if _, err = guestSetInviteStatus(ctx, inviteID, "", dbo4invitus.InviteStatusRevoked); err != nil {
 		return fmt.Errorf("askstage guest invite: revoke: %w", err)
 	}
@@ -233,6 +234,7 @@ func (GuestInvites) Claim(ctx context.Context, inviteID, pin, userID string, acc
 	if accept {
 		op = facade4invitus.InviteClaimOperationAccept
 	}
+	//firestore:path ext/invitus/invites/{id} -- Invitus ClaimInvite reads and updates its own invite record (seam for tests)
 	entry, err := guestClaimInvite(facade.NewContextWithUserID(ctx, userID), facade4invitus.ClaimInviteRequest{
 		InviteRequest: facade4invitus.InviteRequest{InviteID: inviteID, Pin: pin},
 		Operation:     op,
