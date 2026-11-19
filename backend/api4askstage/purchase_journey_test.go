@@ -146,6 +146,10 @@ func (h *syntheticHost) ApplyPaid(ctx context.Context, _ s.Order, invoice s.Invo
 		return h.save(ctx, tx, b)
 	})
 }
+func (h *syntheticHost) ReadAvailability(ctx context.Context, scope s.Scope, _ time.Time) (s.Book, error) {
+	return h.Read(ctx, scope)
+}
+
 func (h *syntheticHost) Read(ctx context.Context, scope s.Scope) (b s.Book, err error) {
 	if scope != h.order.Scope {
 		return nil, s.ErrConflict

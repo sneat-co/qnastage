@@ -19,6 +19,9 @@ type subscriptionHistory struct {
 }
 
 func (h *subscriptionHistory) Read(context.Context, Scope) (Book, error) { return h.book, nil }
+func (h *subscriptionHistory) ReadAvailability(ctx context.Context, scope Scope, _ time.Time) (Book, error) {
+	return h.Read(ctx, scope)
+}
 func (h *subscriptionHistory) Stop(_ context.Context, scope Scope, orderID, key string) error {
 	h.stopped = orderID
 	return h.book.StopOrder(scope, orderID, h.ack)

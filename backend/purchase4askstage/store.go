@@ -4,6 +4,7 @@ package purchase4askstage
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"regexp"
 	"strings"
@@ -132,6 +133,37 @@ func (store *Store) Read(ctx context.Context, scope s.Scope) (b s.Book, err erro
 	})
 	return
 }
+
+// ReadAvailability reports each active purchase against its original payment
+// in the same snapshot. Restrictions here are observations, never product writes.
+func (store *Store) ReadAvailability(ctx context.Context, scope s.Scope, at time.Time) (s.Book, error) {
+	var book s.Book
+	err := store.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		rows, err := readList(ctx, tx, scope, "payerUserID", scope.PayerUserID)
+		if err != nil {
+			return err
+		}
+		for i := range rows {
+			p := &rows[i]
+			if p.Closed || p.Restricted || (!at.Before(p.End) && p.Pending == nil) {
+				continue
+			}
+			err = store.funding.CheckFunding(ctx, tx, scope, p.OrderID, p.ID, p.PaymentID)
+			if errors.Is(err, s.ErrFundingRestricted) {
+				p.Restricted = true
+			} else if err != nil {
+				return err
+			}
+		}
+		book = rows
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return book, nil
+}
+
 func (store *Store) ApplyPaid(ctx context.Context, order s.Order, paid s.Invoice, apply func(*s.Book) error) error {
 	if order.Offer.Recurring() {
 		return s.ErrConflict

@@ -28,7 +28,11 @@ type Store interface {
 	// Paymentus returns and bookings. Replays of a settlement identify the same
 	// paid invoice in its original scope. Exceptions roll back every write.
 	ApplyPaid(context.Context, Order, Invoice, func(*Book) error) error
+	// Read retains billing history independently of current spendability.
 	Read(context.Context, Scope) (Book, error)
+	// ReadAvailability verifies spendable purchases against their original
+	// funding. Implementations that keep both facts together can read one book.
+	ReadAvailability(context.Context, Scope, time.Time) (Book, error)
 }
 type Payments interface {
 	Checkout(context.Context, Order) (string, error)
@@ -151,13 +155,14 @@ func (s *Service) settle(ctx context.Context, paid Invoice, ref *ProviderRenewal
 	}
 	return s.store.ApplyPaid(ctx, order, paid, apply)
 }
+
 func (s *Service) Purchases(ctx context.Context, scope Scope) ([]Summary, error) {
-	book, err := s.store.Read(ctx, scope)
+	now := s.now()
+	book, err := s.store.ReadAvailability(ctx, scope, now)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Summary, 0, len(book))
-	now := s.now()
 	for _, p := range book {
 		if p.Scope != scope {
 			return nil, ErrConflict
