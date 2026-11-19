@@ -57,7 +57,6 @@ export class ParticipantRecording {
       });
       this.recorder = recorder;
       const chunks: Blob[] = [];
-      let still: Promise<Blob | null> | undefined;
       let bytes = 0;
       const fail = () => {
         if (!this.canceled) {
@@ -101,7 +100,7 @@ export class ParticipantRecording {
       if (!ctx || !canvas.width || !canvas.height)
         throw new Error('Camera preview unavailable');
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      still = new Promise((resolve) =>
+      const still = new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, 'image/jpeg', 0.8),
       );
       const begin = performance.now();

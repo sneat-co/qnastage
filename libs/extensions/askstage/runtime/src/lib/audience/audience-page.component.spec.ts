@@ -392,7 +392,8 @@ describe('private audience call-in Offer', () => {
     const { fixture, render } = await mount();
     const root: HTMLElement = fixture.nativeElement;
     const board = fixture.debugElement.injector.get(AudienceBoardService);
-    const live = board.$live()!;
+    const live = board.$live();
+    if (!live) throw new Error('Expected a live board');
     click(root, 'Record a 30-second video question');
     await render();
     const before = fixture.debugElement.query(

@@ -40,7 +40,7 @@ function setup(supported = true) {
     configurable: true,
   });
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:local');
-  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
   const checked = { uploadID, checkID, state: 'checked', seconds: 3 };
   const api = {
     choose: vi.fn().mockResolvedValue({ uploadID, clip: cap, still: cap }),
@@ -113,7 +113,8 @@ describe('Participant video question', () => {
     );
     await click('Send video question');
     expect(api.send).not.toHaveBeenCalled();
-    const text = host.querySelector('textarea')!;
+    const text = host.querySelector('textarea');
+    if (!text) throw new Error('Expected reviewed clip text field');
     text.value = 'What happens next?';
     text.dispatchEvent(new Event('input'));
     fix.detectChanges();
