@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { MEETING_MEDIA_ADAPTER_FACTORY } from '@sneat/ext-meeting';
-import { FakeMeetingMediaAdapter } from '@sneat/ext-meeting/testing';
+import { MEETING_MEDIA_ADAPTER_FACTORY } from '@sneat/extension-meetingus-ui';
+import { FakeMeetingMediaAdapter } from '@sneat/extension-meetingus-ui/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SneatRoomAdmissionSource } from './room-admission-source';
 import { ViewerRoleSource } from './viewer-role-source';

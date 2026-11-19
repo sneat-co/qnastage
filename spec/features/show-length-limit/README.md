@@ -263,7 +263,7 @@ Every finding from both reviews that concerns this part, with the reviewer's evi
 Facts read on 2026-11-16 (origin/main of each repository; not re-verified by running anything).
 
 - **One server-side video client exists**, for CommittedMe mentorship (`commitius`, `backend/daily4commitius`). It creates private rooms with an expiry, forced ejection at expiry, a participant cap, unique user IDs and recording explicitly off, and reads the room back to check each property. It has a call that moves a room's expiry (an absolute update followed by a read-back) — what an extension needs — and a call that removes a person. It never deletes rooms: the provider ends them at expiry. It has no idle or empty-room handling.
-- **The shared meeting client library** (`@sneat/ext-meeting`) only joins a room with a URL and a token from the server; it creates nothing.
+- **The shared meeting client library** (`@sneat/extension-meetingus-ui`) only joins a room with a URL and a token from the server; it creates nothing.
 - **AskStage has no video room code.** The room slices should reuse or lift the existing client rather than write a second one; where the client lives after that is a decision for those slices, not for this feature.
 - **Presence metering** exists there in three forms (signed webhooks, presence polling, historical reconciliation). The idle rule "host not connected for 10 minutes" needs a presence signal; which one is an open question below.
 - **No charge is tied to a show length today.** The payment specification's only time rule is the approved "delivered after 10 minutes live" threshold for refunds, which AskStage evaluates. An extension is a new, separate charge through Paymentus.

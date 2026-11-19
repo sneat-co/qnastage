@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { errorCode, errorText } from '../api-errors';
-import { MeetingEntryError, type IMeetingRoomEntry } from '@sneat/ext-meeting';
+import { MeetingEntryError, type IMeetingRoomEntry } from '@sneat/extension-meetingus-ui';
 import type { SneatRoomAdmissionSource } from './room-admission-source';
 
 export const NOT_A_VIEWER = 'This show is private.';

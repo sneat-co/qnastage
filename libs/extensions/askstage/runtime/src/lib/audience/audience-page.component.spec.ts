@@ -44,8 +44,8 @@ import {
 } from '../call-in/call-in-turn-source';
 import { SneatRoomAdmissionSource } from '../room/room-admission-source';
 import { ShowRoomPanelComponent } from '../room/show-room-panel.component';
-import { MEETING_MEDIA_ADAPTER_FACTORY } from '@sneat/ext-meeting';
-import { FakeMeetingMediaAdapter } from '@sneat/ext-meeting/testing';
+import { MEETING_MEDIA_ADAPTER_FACTORY } from '@sneat/extension-meetingus-ui';
+import { FakeMeetingMediaAdapter } from '@sneat/extension-meetingus-ui/testing';
 import {
   ASKSTAGE_CALL_IN_CONSENT,
   ASKSTAGE_CALL_IN_SOURCE,
