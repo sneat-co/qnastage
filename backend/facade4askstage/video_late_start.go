@@ -20,6 +20,15 @@ func pendingLateStop(s *dbo4askstage.ShowDbo) bool {
 	return s.Stream != nil && (s.Stream.LastError == lateStopWithSweep || s.Stream.LastError == lateStopOnly)
 }
 
+// Once the count or billing work has finished, the media retry owns the
+// remaining deadline. Its acknowledgement can then retire it.
+func retireVideoSweep(s *dbo4askstage.ShowDbo) update.Update {
+	if pendingLateStop(s) {
+		return set(lateStopOnly, dbo4askstage.FieldStream, "lastError")
+	}
+	return set(nil, dbo4askstage.FieldSweepAt)
+}
+
 func sameVideoStart(a, b *dbo4askstage.ShowDbo) bool {
 	if a.Kind != dbo4askstage.ShowKind || a.LevelKind() != dbo4askstage.LevelVideo || a.StampID == "" || a.StampID != b.StampID ||
 		a.LiveAt == nil || b.LiveAt == nil || !a.LiveAt.Equal(*b.LiveAt) || a.PurchaseID != b.PurchaseID || (a.Charge == nil) != (b.Charge == nil) {

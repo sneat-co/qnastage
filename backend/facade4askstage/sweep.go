@@ -317,13 +317,10 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 				if err != nil {
 					return err
 				}
-				if pendingLateStop(s) {
-					return nil
-				}
 				if s.State != dbo4askstage.ShowStateEnded || s.Usage == nil {
 					return ErrInvalidState
 				}
-				return write(ctx, tx, dal4askstage.NewShowKey(show), set(nil, dbo4askstage.FieldSweepAt))
+				return write(ctx, tx, dal4askstage.NewShowKey(show), retireVideoSweep(s))
 			})
 			if err != nil {
 				return sweepNothing, f.retryLater(ctx, show, found, err)

@@ -234,12 +234,12 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 		// The count finishes the End: nothing more for the sweep to look at
 		// (Sheet 1d, C-5; owner, 2026-11-16).
 		usageUpdate := set(usage, dbo4askstage.FieldUsage)
-		if pendingLateStop(s) || f.purchasedVideo(show, s) || (s.Charge != nil && s.Charge.State == "paid") {
+		if f.purchasedVideo(show, s) || (s.Charge != nil && s.Charge.State == "paid") {
 			// Only the paid sweep clears the retry after both the count and
 			// authoritative delivery resolution have completed.
 			err = write(ctx, tx, sRec.Key(), usageUpdate)
 		} else {
-			err = write(ctx, tx, sRec.Key(), usageUpdate, set(nil, dbo4askstage.FieldSweepAt))
+			err = write(ctx, tx, sRec.Key(), usageUpdate, retireVideoSweep(s))
 		}
 		if err != nil {
 			return err

@@ -228,3 +228,24 @@ func TestLateVideoReconnectionCannotClearForeignWork(t *testing.T) {
 		})
 	}
 }
+
+func TestCompletedCountPreservesOutstandingStopAndRetiresBoth(t *testing.T) {
+	v := newVideoEnv(t)
+	ctx := t.Context()
+	_, err := v.f.StartVideoShow(ctx, organiser, v.req())
+	require.NoError(t, err)
+	original := v.stored()
+	_, err = v.f.EndShow(ctx, hostUser, v.show)
+	require.NoError(t, err)
+	_, err = v.f.verifyVideoStartResult(ctx, v.show, original, false)
+	require.NoError(t, err)
+	require.Equal(t, lateStopWithSweep, v.stored().Stream.LastError)
+	v.clock.t = v.clock.t.Add(countWait + time.Second)
+	_, err = v.f.CountUsage(ctx, v.show)
+	require.NoError(t, err)
+	require.Equal(t, lateStopOnly, v.stored().Stream.LastError)
+	require.NotNil(t, v.stored().SweepAt)
+	require.NoError(t, v.f.stopLateVideo(ctx, v.show, original))
+	require.Nil(t, v.stored().SweepAt)
+	require.NotNil(t, v.stored().Usage)
+}

@@ -92,9 +92,6 @@ func (f *Facade) declareIndividual(ctx context.Context, show dal4askstage.ShowRe
 		if s.Refund.State == "declared" {
 			return nil
 		}
-		if pendingLateStop(s) {
-			return write(ctx, tx, dal4askstage.NewShowKey(show), set("declared", "refund", "state"))
-		}
-		return write(ctx, tx, dal4askstage.NewShowKey(show), set("declared", "refund", "state"), set(nil, dbo4askstage.FieldSweepAt))
+		return write(ctx, tx, dal4askstage.NewShowKey(show), set("declared", "refund", "state"), retireVideoSweep(s))
 	})
 }
