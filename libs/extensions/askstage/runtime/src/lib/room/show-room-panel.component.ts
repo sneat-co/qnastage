@@ -11,8 +11,8 @@ import {
   MEETING_ROOM_LABELS_EN,
   MeetingRoomComponent,
   type IMeetingRoomEntry,
-} from '@sneat/ext-meeting';
-import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
+} from '@sneat/extension-meetingus-ui';
+import { provideDailyRoomAdapter } from '@sneat/extension-meetingus-ui/daily';
 
 /** Dashboard → Open video room → explicit Join → Back to dashboard.
  * Mounting this panel never asks for a pass or accesses devices. The shared
@@ -38,7 +38,7 @@ import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
         >
       }
       @for (session of sessions(); track session) {
-        <!-- A viewer joins view-only (@sneat/ext-meeting 0.3.0): no camera, no microphone, nothing published. -->
+        <!-- A viewer joins view-only (@sneat/extension-meetingus-ui 0.3.0): no camera, no microphone, nothing published. -->
         <sneat-meeting-room
           [attr.data-test]="viewOnly() ? 'viewer-room' : null"
           [labels]="labels()"

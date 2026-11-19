@@ -15,8 +15,8 @@ import {
   MeetingRoomComponent,
   MEETING_ROOM_LABELS_EN,
   type IMeetingRoomEntry,
-} from '@sneat/ext-meeting';
-import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
+} from '@sneat/extension-meetingus-ui';
+import { provideDailyRoomAdapter } from '@sneat/extension-meetingus-ui/daily';
 import { errorCode, errorText, viewerLimitText } from '../api-errors';
 import type { RoomAdmissionResponse } from '../room/room-admission-source';
 import { createShowRoomEntry } from '../room/show-room-entry';
