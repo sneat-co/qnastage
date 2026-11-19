@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record/update"
 	paymentus "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 
@@ -115,8 +116,17 @@ func (t StreamTarget) endpointIdentity() string {
 type VideoStream struct {
 	Target       StreamTarget
 	SecondTarget *StreamTarget
-	MaxDuration  time.Duration
-	Overlay      string
+	// Vertical is the portrait (9:16) destination; nil = no vertical feed.
+	// A streamer that reports its failure with ErrVerticalStreamFailed keeps
+	// the landscape stream going.
+	Vertical *StreamTarget
+	// Background is the resolved background image of each orientation.
+	Background  StreamBackgroundURLs
+	MaxDuration time.Duration
+	// Mark is the short centred footer mark (at most 40 runes, one line).
+	Mark string
+	// Deprecated: Overlay carries the same text as Mark for older bindings.
+	Overlay string
 }
 
 // ShowRoom moves a show's room close (the host: Meetingus RoomTiming).
@@ -133,23 +143,23 @@ type ShowStreamer interface {
 
 // VideoStartRequest is a video go-live: the show and the creator's target.
 // A nil Target goes live without streaming (L35, stream.mode "none").
+// Channel with DestinationIDs uses the channel's saved destinations
+// (exclusive with the pasted targets, which are never stored); Vertical asks
+// for the portrait feed too (a portrait destination: saved or
+// VerticalTarget); Background picks a preset or the channel's background.
 type VideoStartRequest struct {
 	ShowRequest
-	Target       *StreamTarget
-	SecondTarget *StreamTarget
+	Target         *StreamTarget
+	SecondTarget   *StreamTarget
+	VerticalTarget *StreamTarget
+	Channel        *ChannelChoice
+	DestinationIDs []string
+	Vertical       bool
+	Background     BackgroundChoice
 }
 
 func (f *Facade) unpaidVideo(space coretypes.SpaceID) bool {
 	return slices.Contains(f.unpaidVideoSpaces, space)
-}
-
-// streamMark is D7's mark: "🎙️ AskStage.tv/{code}  @{handle}".
-func streamMark(code string, ch *dbo4askstage.ShowChannel) string {
-	mark := "🎙️ AskStage.tv/" + code
-	if ch != nil && ch.Handle != "" {
-		mark += "  @" + ch.Handle
-	}
-	return mark
 }
 
 // StartVideoShow makes a scheduled unpaid video show live, for the Space's
@@ -183,8 +193,16 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 			return nil, err
 		}
 	}
+	pic, err := f.resolvePicture(ctx, caller, show, req, configured)
+	if err != nil {
+		return nil, err
+	}
+	req.Target, req.SecondTarget, req.VerticalTarget = pic.target, pic.second, pic.vertical
 	checkPorts := func() error {
 		if err := validateVideoTargets(req.Target, req.SecondTarget, f.streamer); err != nil {
+			return err
+		}
+		if err := validateVertical(req.Target, req.SecondTarget, req.VerticalTarget, f.streamer); err != nil {
 			return err
 		}
 		if f.showEntries == nil {
@@ -228,7 +246,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		if s.Kind != dbo4askstage.ShowKind || s.StampID == "" {
 			return ErrInvalidState
 		}
-		if s.IsDemo() && req.SecondTarget != nil {
+		if s.IsDemo() && (req.SecondTarget != nil || req.VerticalTarget != nil) {
 			return fmt.Errorf("%w: a demo streams to at most one destination", ErrBadRequest) // L38
 		}
 		if f.purchasedVideo(show, s) {
@@ -274,9 +292,11 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 			s.Stream = &dbo4askstage.ShowStream{}
 		}
 		s.Stream.Mode = mode
-		if err := write(ctx, tx, dal4askstage.NewShowKey(show), set(s.State, dbo4askstage.FieldState), set(now, dbo4askstage.FieldLiveAt),
+		updates := []update.Update{set(s.State, dbo4askstage.FieldState), set(now, dbo4askstage.FieldLiveAt),
 			set(s.GrantedMinutes, dbo4askstage.FieldGrantedMinutes), set(0, dbo4askstage.FieldExtensions),
-			set(closes, dbo4askstage.FieldSweepAt), set(mode, dbo4askstage.FieldStream, dbo4askstage.FieldMode)); err != nil {
+			set(closes, dbo4askstage.FieldSweepAt), set(mode, dbo4askstage.FieldStream, dbo4askstage.FieldMode)}
+		updates = append(updates, pic.showUpdates(s)...)
+		if err := write(ctx, tx, dal4askstage.NewShowKey(show), updates...); err != nil {
 			return err
 		}
 
@@ -306,8 +326,15 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	stream := VideoStream{Target: *req.Target, SecondTarget: req.SecondTarget, MaxDuration: clock.StreamMaxDuration(), Overlay: streamMark(s.Code, s.Channel)}
+	mark := streamMark(s.Code, s.Channel)
+	stream := VideoStream{Target: *req.Target, SecondTarget: req.SecondTarget, Vertical: req.VerticalTarget, Background: pic.background,
+		MaxDuration: clock.StreamMaxDuration(), Mark: mark, Overlay: mark}
 	startErr := f.streamer.StartStream(ctx, show, stream)
+	// A portrait failure leaves landscape live: recorded, not a failed start.
+	verticalFailed := req.VerticalTarget != nil && errors.Is(startErr, ErrVerticalStreamFailed)
+	if verticalFailed {
+		startErr = nil
+	}
 	// Provider errors can follow a successful remote start. Reconcile after
 	// either reply, even when the organizer disconnected during the call.
 	verify, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
@@ -327,6 +354,16 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	}
 	if startErr != nil {
 		return nil, ErrStreamFailed
+	}
+	if req.VerticalTarget != nil {
+		at, err := f.recordVertical(verify, show, s, verticalFailed)
+		if err != nil {
+			return nil, err
+		}
+		p.VerticalStatus, p.VerticalFailedAt = "", nil
+		if verticalFailed {
+			p.VerticalStatus, p.VerticalFailedAt = dbo4askstage.VerticalStatusFailed, at
+		}
 	}
 	withDemoCaps(p, s)
 	return p, nil

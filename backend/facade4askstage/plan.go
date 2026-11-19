@@ -55,6 +55,12 @@ type PlannedShow struct {
 	DemoCaps       *DemoCaps  `json:"demoCaps,omitempty"`
 	LiveAt         *time.Time `json:"liveAt,omitempty"`
 	GrantedMinutes int        `json:"grantedMinutes,omitempty"`
+	// Vertical says a live show asked for the 9:16 feed; VerticalStatus is
+	// "failed" (with VerticalFailedAt) once that feed stopped while the
+	// main stream stays live.
+	Vertical         bool       `json:"vertical,omitempty"`
+	VerticalStatus   string     `json:"verticalStatus,omitempty"`
+	VerticalFailedAt *time.Time `json:"verticalFailedAt,omitempty"`
 }
 
 // ShowLevel is a show's level as answered: text or video, and a demo (L36).
@@ -72,6 +78,9 @@ func plannedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) *PlannedSho
 	}
 	if s.LiveAt != nil && s.LevelKind() == dbo4askstage.LevelVideo {
 		p.StreamMode, p.LiveAt, p.GrantedMinutes = s.StreamMode(), s.LiveAt, s.GrantedMinutes
+		if st := s.Stream; st != nil {
+			p.Vertical, p.VerticalStatus, p.VerticalFailedAt = st.Vertical, st.VerticalStatus, st.VerticalFailedAt
+		}
 	}
 	return p
 }

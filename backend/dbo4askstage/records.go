@@ -90,6 +90,21 @@ type SpaceDbo struct {
 	AutoRefunds map[string]int `json:"autoRefunds,omitempty" firestore:"autoRefunds,omitempty"`
 	// ShowsCreated is the creation counter of the 50-a-day limit (R3).
 	ShowsCreated *ShowsCreated `json:"showsCreated,omitempty" firestore:"showsCreated,omitempty"`
+	// Channels are the video streaming channels linked to the Space, at most
+	// MaxSpaceChannels (videostreaming storage proposal, approved
+	// 2026-11-19), so the go-live picker lists them without a cross-collection
+	// query. The videostreaming link/unlink transaction maintains it.
+	Channels []SpaceChannel `json:"channels,omitempty" firestore:"channels,omitempty"`
+}
+
+// MaxSpaceChannels bounds SpaceDbo.Channels.
+const MaxSpaceChannels = 5
+
+// SpaceChannel is one of the Space record's "channels": a platform and the
+// platform's immutable channel ID (YouTube "UC…"), never a handle.
+type SpaceChannel struct {
+	Platform  string `json:"platform" firestore:"platform"`
+	ChannelID string `json:"channelID" firestore:"channelID"`
 }
 
 // ShowsCreated counts the shows a Space created on one UTC day, deleted ones
@@ -102,7 +117,10 @@ type ShowsCreated struct {
 // ShowChannel is the show record's "channel".
 type ShowChannel struct {
 	Platform string `json:"platform" firestore:"platform"`
-	Handle   string `json:"handle" firestore:"handle"`
+	// ChannelID is the platform's immutable channel ID, set once a host goes
+	// live with a linked videostreaming channel; empty on older shows.
+	ChannelID string `json:"channelID,omitempty" firestore:"channelID,omitempty"`
+	Handle    string `json:"handle" firestore:"handle"`
 }
 
 // Show levels (Sheet 1c, P1, approved 2026-11-15): a free text show, or a
@@ -198,6 +216,27 @@ type ShowStream struct {
 	// when a destination was given, "none" when the show streams nowhere.
 	// A show live before this field existed has none stored and reads as rtmp.
 	Mode string `json:"mode,omitempty" firestore:"mode,omitempty"`
+	// Vertical, Background and DestinationIDs are the go-live picture
+	// (videostreaming storage proposal, approved 2026-11-19): whether a 9:16
+	// feed was asked for, the background chosen, and the saved destinations
+	// used (IDs only, never key material), so a retry re-resolves them.
+	Vertical       bool              `json:"vertical,omitempty" firestore:"vertical,omitempty"`
+	Background     *StreamBackground `json:"background,omitempty" firestore:"background,omitempty"`
+	DestinationIDs []string          `json:"destinationIDs,omitempty" firestore:"destinationIDs,omitempty"`
+	// VerticalStatus is "failed" once the portrait feed stopped while the
+	// landscape stream kept going, with the time it was recorded.
+	VerticalStatus   string     `json:"verticalStatus,omitempty" firestore:"verticalStatus,omitempty"`
+	VerticalFailedAt *time.Time `json:"verticalFailedAt,omitempty" firestore:"verticalFailedAt,omitempty"`
+}
+
+// VerticalStatusFailed is stream.verticalStatus after the portrait feed stopped.
+const VerticalStatusFailed = "failed"
+
+// StreamBackground is stream.background: exactly one of a built-in preset or
+// a channel's custom background.
+type StreamBackground struct {
+	Preset       string `json:"preset,omitempty" firestore:"preset,omitempty"`
+	BackgroundID string `json:"backgroundID,omitempty" firestore:"backgroundID,omitempty"`
 }
 
 // Stream modes (stream.mode, L35).
@@ -536,6 +575,16 @@ const (
 	FieldStream         = "stream"
 	// FieldMode is stream.mode (L35).
 	FieldMode = "mode"
+	// The go-live picture's fields: show.channel and stream.vertical,
+	// stream.background, stream.destinationIDs, stream.verticalStatus and
+	// stream.verticalFailedAt; FieldChannels is the Space record's channels.
+	FieldChannel          = "channel"
+	FieldVertical         = "vertical"
+	FieldBackground       = "background"
+	FieldDestinationIDs   = "destinationIDs"
+	FieldVerticalStatus   = "verticalStatus"
+	FieldVerticalFailedAt = "verticalFailedAt"
+	FieldChannels         = "channels"
 	// FieldLevel and FieldKind are edit's level.kind (Sheet 1c, A), never
 	// level itself; FieldPublishedAt is Publish's (P2).
 	FieldLevel       = "level"
