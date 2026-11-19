@@ -13,7 +13,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { IonButton } from '@ionic/angular/ion-button';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom } from 'rxjs';
-import type { BoardRow } from '../board/board-sync';
+import { type BoardRow, REMOVED_TEXT } from '../board/board-sync';
 
 import {
   ASKSTAGE_SINGLE_SHOW_CHECKOUT_NAVIGATE,
@@ -28,14 +28,20 @@ import {
   validCreditOrderID,
 } from './question-credit-draft';
 
-/** A definitive refusal: a 4xx that a retry of the same request cannot change. */
+/**
+ * A definitive refusal: a 4xx that a retry of the same request cannot change.
+ * A 409 is one only as AskStage's invalid_state (the question or show can no
+ * longer be boosted); any other conflict may still be in flight.
+ */
 function refused(e: unknown): boolean {
-  return (
-    e instanceof HttpErrorResponse &&
-    e.status >= 400 &&
-    e.status < 500 &&
-    ![408, 409, 425, 429].includes(e.status)
-  );
+  if (!(e instanceof HttpErrorResponse) || e.status < 400 || e.status >= 500)
+    return false;
+  if (e.status === 409)
+    return (
+      (e.error as { error?: { code?: string } } | null)?.error?.code ===
+      'invalid_state'
+    );
+  return ![408, 425, 429].includes(e.status);
 }
 
 export const ASKSTAGE_TEST_QUESTION_BOOSTS = new InjectionToken<boolean>(
@@ -86,6 +92,8 @@ export class QuestionBoostComponent implements OnDestroy {
   private readonly navigate = inject(ASKSTAGE_SINGLE_SHOW_CHECKOUT_NAVIGATE);
   protected readonly offer = signal<CreditOffer | undefined>(undefined);
   protected readonly enabled = signal(false);
+  /** The show is not enrolled for boosts: credits can only be released. */
+  protected readonly releaseOnly = signal(false);
   protected readonly draft = signal<QuestionCreditDraft | undefined>(undefined);
   protected readonly checkoutMessage = signal('');
   protected price(offer: CreditOffer) {
@@ -106,7 +114,10 @@ export class QuestionBoostComponent implements OnDestroy {
   );
   protected readonly publiclyListed = computed(() =>
     this.questions().some(
-      (q) => q.id === this.selected()?.id && q.status !== 'f',
+      (q) =>
+        q.id === this.selected()?.id &&
+        q.status !== 'f' &&
+        q.text !== REMOVED_TEXT,
     ),
   );
   protected readonly canReserve = computed(() => {
@@ -114,6 +125,7 @@ export class QuestionBoostComponent implements OnDestroy {
       units = this.quantity();
     return (
       !!lot &&
+      !this.releaseOnly() &&
       lot.state === 'funded' &&
       !this.page()?.lots?.some((l) => !!l.reservationState) &&
       !this.page()?.next &&
@@ -135,11 +147,9 @@ export class QuestionBoostComponent implements OnDestroy {
       onCleanup(() => {
         current = false;
       });
-      void this.post<CreditOffer & { available: boolean }>(
-        'question_boost_offer',
-        id,
-        {},
-      )
+      void this.post<
+        CreditOffer & { available: boolean; releaseOnly?: boolean }
+      >('question_boost_offer', id, {})
         .then((o) => {
           if (
             !current ||
@@ -149,6 +159,7 @@ export class QuestionBoostComponent implements OnDestroy {
           )
             return;
           this.enabled.set(true);
+          this.releaseOnly.set(o.releaseOnly === true);
           if (o.available && validCreditOffer(o))
             this.offer.set({
               units: o.units,
@@ -305,8 +316,21 @@ export class QuestionBoostComponent implements OnDestroy {
         default:
           throw Error('Unknown purchase status');
       }
-    } catch {
-      if (this.current(seq))
+    } catch (e) {
+      if (!this.current(seq)) {
+        // A later action or visit owns the draft now.
+      } else if (
+        !original.orderID &&
+        e instanceof HttpErrorResponse &&
+        e.status === 404
+      ) {
+        // No order exists for this request: the checkout never started.
+        saveCreditDraft(scope, undefined);
+        this.draft.set(undefined);
+        this.checkoutMessage.set(
+          'No purchase was started. Choose a question to try again.',
+        );
+      } else
         this.checkoutMessage.set(
           'Purchase status is unavailable. Your original checkout is saved in this tab.',
         );

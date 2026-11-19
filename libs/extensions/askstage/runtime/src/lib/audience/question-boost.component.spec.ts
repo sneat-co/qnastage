@@ -26,6 +26,10 @@ function mount(
     user?: string;
     loseCheckout?: boolean;
     checkoutStatus?: number;
+    checkoutCode?: string;
+    statusError?: number;
+    releaseOnly?: boolean;
+    reserved?: boolean;
     purchaseState?: string;
     underMinimum?: boolean;
     knownRows?: boolean;
@@ -38,7 +42,16 @@ function mount(
     units?: number;
     reservationState?: string;
     requestID?: string;
-  } = { ...funded };
+  } = options.reserved
+    ? {
+        ...funded,
+        available: 10,
+        reserved: 3,
+        units: 3,
+        reservationState: 'reserved',
+        requestID: 'reserve-original',
+      }
+    : { ...funded };
   let lost = false;
   const post = vi.fn(
     (
@@ -50,12 +63,20 @@ function mount(
       if (path.endsWith('_offer'))
         return options.enabled === false
           ? throwError(() => Error('off'))
-          : of({
-              available: true,
-              units: options.underMinimum ? 13 : 50,
-              amountMinor: options.underMinimum ? 130 : 500,
-              currency: 'EUR',
-            });
+          : options.releaseOnly
+            ? of({
+                available: false,
+                releaseOnly: true,
+                units: 0,
+                amountMinor: 0,
+                currency: '',
+              })
+            : of({
+                available: true,
+                units: options.underMinimum ? 13 : 50,
+                amountMinor: options.underMinimum ? 130 : 500,
+                currency: 'EUR',
+              });
       if (path.endsWith('_lots'))
         return of({
           lots: options.otherLot
@@ -64,7 +85,13 @@ function mount(
         });
       if (path.endsWith('checkout_question_credits') && options.checkoutStatus)
         return throwError(
-          () => new HttpErrorResponse({ status: options.checkoutStatus }),
+          () =>
+            new HttpErrorResponse({
+              status: options.checkoutStatus,
+              error: options.checkoutCode
+                ? { error: { code: options.checkoutCode } }
+                : null,
+            }),
         );
       if (path.endsWith('checkout_question_credits'))
         return options.loseCheckout
@@ -73,6 +100,10 @@ function mount(
               orderID: funded.orderID,
               url: 'https://checkout.stripe.com/c/pay/cs_test_safe',
             });
+      if (path.endsWith('question_boost_status') && options.statusError)
+        return throwError(
+          () => new HttpErrorResponse({ status: options.statusError }),
+        );
       if (path.endsWith('question_boost_status'))
         return of({ ...funded, state: options.purchaseState ?? 'pending' });
       if (path.includes('reserve_question')) {
@@ -225,18 +256,24 @@ describe('question boost from the signed board', () => {
       },
     );
   }
-  for (const status of [400, 409]) {
+  for (const [status, code] of [
+    [400, undefined],
+    [409, 'invalid_state'],
+    [409, 'stale'],
+  ] as const) {
     it(
       'drops a refused checkout draft so the viewer can retry; status=' +
-        status,
+        status +
+        ' ' +
+        code,
       async () => {
-        const m = mount({ checkoutStatus: status });
+        const m = mount({ checkoutStatus: status, checkoutCode: code });
         await m.render();
         m.select(0, row.id);
         await m.render();
         m.button('Buy 50 test credits').click();
         await m.render();
-        if (status === 400) {
+        if (code !== 'stale') {
           expect(sessionStorage.length).toBe(0);
           expect(m.el.textContent).toContain('Checkout was refused');
           expect(m.el.textContent).not.toContain('Resume original checkout');
@@ -259,6 +296,66 @@ describe('question boost from the signed board', () => {
       },
     );
   }
+  it('drops a saved draft whose checkout never started', async () => {
+    const begin = mount({ loseCheckout: true });
+    await begin.render();
+    begin.select(0, row.id);
+    await begin.render();
+    begin.button('Buy 50 test credits').click();
+    await begin.render();
+    expect(sessionStorage.length).toBe(1);
+    begin.fix.destroy();
+    TestBed.resetTestingModule();
+    const back = mount({ statusError: 404 });
+    await vi.waitFor(() => {
+      back.fix.detectChanges();
+      expect(back.el.textContent).toContain('No purchase was started');
+    });
+    expect(sessionStorage.length).toBe(0);
+    expect(back.el.textContent).not.toContain('Resume original checkout');
+    back.fix.destroy();
+    TestBed.resetTestingModule();
+    // A failed status read of a known order keeps its draft.
+    sessionStorage.clear();
+    const known = mount();
+    await known.render();
+    known.select(0, row.id);
+    await known.render();
+    known.button('Buy 50 test credits').click();
+    await known.render();
+    known.fix.destroy();
+    TestBed.resetTestingModule();
+    const kept = mount({ statusError: 404 });
+    await vi.waitFor(() => {
+      kept.fix.detectChanges();
+      expect(kept.el.textContent).toContain('Purchase status is unavailable');
+    });
+    expect(sessionStorage.length).toBe(1);
+  });
+  it('keeps release reachable on a show closed to boosts', async () => {
+    const x = mount({ releaseOnly: true, reserved: true });
+    await x.render();
+    expect(x.el.textContent).toContain('Boosts are closed for this show');
+    x.select(0, row.id);
+    await x.render();
+    expect(() => x.button('Buy')).toThrow();
+    expect(x.el.textContent).not.toContain('Reserve credits for question');
+    x.button('Release 3').click();
+    await x.render();
+    expect(x.el.textContent).toContain('Released 3 credits');
+    expect(x.el.querySelector('input')).toBeNull();
+    expect(x.el.textContent).not.toContain('No credits are available');
+  });
+  it('offers no checkout for a question its author removed', async () => {
+    const x = mount();
+    x.fix.componentRef.setInput('rows', [
+      { ...row, text: "removed at the author's request" },
+    ]);
+    await x.render();
+    x.select(0, row.id);
+    await x.render();
+    expect(() => x.button('Buy')).toThrow();
+  });
   it('withholds checkout below the approved minimum while allowing a one-credit reservation from an existing lot', async () => {
     const x = mount({ underMinimum: true });
     await x.render();

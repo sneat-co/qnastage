@@ -491,7 +491,7 @@ describe('P6: public fields and counts', () => {
     });
     await flush();
     expect(scores()).toEqual([9, 8, 7]);
-    // Scores of a version that no row set shares: plain order, nothing ranked.
+    // Newer versions without their list keep the version-6 ranking.
     board.onStamp(stamp(8, 0));
     board.onLive(
       live(8, 0, {
@@ -505,8 +505,44 @@ describe('P6: public fields and counts', () => {
         asOf: at(4),
       }),
     );
+    expect(scores()).toEqual([9, 8, 7]);
+    // A list no ranking shares: plain order, nothing ranked.
+    await clock.advance(3_000);
+    tr.lastList().resolve({
+      v: 10,
+      removedAt: 0,
+      entries: [1, 2, 3].map(entry),
+    });
+    await flush();
+    expect(board.view().listVersion).toBe(10);
     expect(scores()).toEqual([undefined, undefined, undefined]);
     expect(board.view().boostRank).toBe('unavailable');
+  });
+
+  it('stops ranking when the latest answer carries no ranking, and keeps the matching one across bumps', async () => {
+    await shown(5, [1, 2]);
+    const at = (s: number) => `2026-11-18T19:01:${String(s).padStart(2, '0')}Z`;
+    const scores = () => board.view().rows.map((r) => r.rankScore);
+    board.onLive(
+      live(5, 0, {
+        boostRanking: { available: true, scores: { q1: 1, q2: 2 } },
+        asOf: at(1),
+      }),
+    );
+    // Two newer versions arrive before their list: the version-5 ranking stays.
+    for (const v of [6, 7])
+      board.onLive(
+        live(v, 0, {
+          boostRanking: { available: true, scores: { q1: v, q2: v } },
+          asOf: at(v),
+        }),
+      );
+    expect(scores()).toEqual([1, 2]);
+    expect(board.view().boostRank).toBe('available');
+    // End: the newest answer has no ranking. Nothing is ranked or labelled.
+    board.onLive(live(8, 0, { state: 'ending', asOf: at(9) }));
+    expect(scores()).toEqual([undefined, undefined]);
+    expect(board.view().boostRank).toBeUndefined();
   });
 
   it('ranks only when the scores cover every ranked row', async () => {
@@ -527,12 +563,13 @@ describe('P6: public fields and counts', () => {
     });
     await flush();
     const asOf = '2026-11-18T19:00:05Z';
-    // On air (q4) and finished (q3) need no score; a removed question ranks by its votes.
+    // On air (q4) and finished (q3) need no score; the backend scores a
+    // removed question by its votes in the same snapshot.
     board.onLive(
       live(5, 0, {
         counts: { q5: 3 },
         current: 'q4',
-        boostRanking: { available: true, scores: { q1: 1.5, q2: 2 } },
+        boostRanking: { available: true, scores: { q1: 1.5, q2: 2, q5: 3 } },
         asOf,
       }),
     );
@@ -546,7 +583,7 @@ describe('P6: public fields and counts', () => {
     board.onLive(
       live(5, 0, {
         current: 'q4',
-        boostRanking: { available: true, scores: { q1: 1.5 } },
+        boostRanking: { available: true, scores: { q1: 1.5, q2: 2 } },
         asOf: '2026-11-18T19:00:06Z',
       }),
     );

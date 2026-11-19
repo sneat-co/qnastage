@@ -186,7 +186,11 @@ export class BoardSync {
     if (!(asOf < this.countsAsOf)) {
       this.countsAsOf = Number.isNaN(asOf) ? this.countsAsOf : asOf;
       this.counts = live.counts ?? {};
-      if (live.v !== this.rankVersion) {
+      // Keep, as the previous ranking, one that still matches the rows shown.
+      if (
+        live.v !== this.rankVersion &&
+        (this.rankVersion === this.L || this.prevRankVersion !== this.L)
+      ) {
         this.prevRank = this.rank;
         this.prevRankVersion = this.rankVersion;
       }
@@ -292,14 +296,16 @@ export class BoardSync {
   /**
    * The credit scores for the rows shown, from a ranking of the rows' own list
    * version (the latest, else the one before it), and only when that ranking
-   * scores every row the audience ranks (not on air, finished or hidden). A
-   * question removed at its author's request has no credits: its score is its
-   * votes. Otherwise undefined: the rows are shown by votes alone.
+   * scores every row the audience ranks (not on air, finished or hidden; the
+   * backend scores a removed question by its votes, in the same snapshot).
+   * Undefined, and the rows are shown by votes alone, when the latest answer
+   * has no ranking (it stopped, e.g. at End) or no ranking matches the rows.
    */
   private consistentScores(
     rows: readonly BoardRow[],
     current: string | undefined,
   ): Readonly<Record<string, number>> | undefined {
+    if (!this.rank) return undefined;
     const rank =
       this.rankVersion === this.L
         ? this.rank
@@ -312,10 +318,9 @@ export class BoardSync {
       if (row.id === current || row.status === 'f' || row.status === 'h')
         continue;
       const score = rank.scores?.[row.id];
-      if (score !== undefined && Number.isFinite(score) && score >= 0)
-        scores[row.id] = score;
-      else if (row.text === REMOVED_TEXT) scores[row.id] = row.votes ?? 0;
-      else return undefined;
+      if (score === undefined || !Number.isFinite(score) || score < 0)
+        return undefined;
+      scores[row.id] = score;
     }
     return scores;
   }

@@ -91,7 +91,10 @@ export interface HostBoardAnswer extends BoardLabels {
   readonly submissions: Submissions;
   /** `C.current`: the question on air. */
   readonly current?: string;
+  /** Board-wide: approved questions go on air through the paid take. */
   readonly canTakeLive?: boolean;
+  /** The question on air can be taken live now (presenting, original text, not taken). */
+  readonly currentCanTakeLive?: boolean;
   readonly currentTakenLive?: boolean;
   readonly mode: BoardMode;
   readonly stampID: string;

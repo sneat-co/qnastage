@@ -378,10 +378,7 @@
                 </ion-item>
                 @if ($perm().moderate && !$over()) {
                   <ion-item>
-                    @if (
-                      staff.$answer()?.canTakeLive &&
-                      !staff.$answer()?.currentTakenLive
-                    ) {
+                    @if (staff.$answer()?.currentCanTakeLive) {
                       <ion-button
                         [disabled]="!canFinish(row)"
                         (click)="takeLive(row.id)"
