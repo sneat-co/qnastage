@@ -234,6 +234,8 @@ func TestLegacyRecurringPaymentMustBeProvenInsideOriginalTransaction(t *testing.
 	require.NoError(t, service.Settle(ctx, inv))
 	require.NoError(t, service.Settle(ctx, inv))
 	changed := inv
+	changed.PaidAt = inv.PaidAt.Add(100 * time.Nanosecond)
+	require.NoError(t, service.Settle(ctx, changed))
 	changed.PaidAt = inv.PaidAt.Add(time.Microsecond)
 	require.ErrorIs(t, service.Settle(ctx, changed), s.ErrConflict)
 	rows, err = store.Read(ctx, scope)

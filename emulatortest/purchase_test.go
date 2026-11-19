@@ -281,6 +281,11 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			require.True(t, lot.Closed)
 			require.True(t, lot.PaidAt.Equal(invoiceAt.Truncate(time.Microsecond)))
 			require.True(t, lot.PeriodStart.Equal(invoiceAt.Truncate(time.Microsecond)))
+			wantEnd := invoiceAt.AddDate(1, 0, 0)
+			if offer.Recurring() {
+				wantEnd = ports.invoice.End
+			}
+			require.True(t, lot.PeriodEnd.Equal(wantEnd.Truncate(time.Microsecond)))
 			if offer.Recurring() {
 				require.Equal(t, &dbo4askstage.PurchaseRenewalReference{Platform: purchaseChannel.Platform, ChannelID: purchaseChannelID}, lot.RenewalReference)
 			}

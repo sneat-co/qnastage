@@ -233,7 +233,9 @@ func TestPaidRenewalRacingOriginalPeriodReturn(t *testing.T) {
 		}
 		later := next
 		later.ID, later.PaymentID = "after-stop", "after-stop-payment"
-		later.PaidAt = ack.Add(888 * time.Nanosecond)
+		require.Equal(t, ack, *b[0].StoppedAt)
+		// The receipt and stop occupy the same stored microsecond.
+		later.PaidAt = ack.Add(100 * time.Nanosecond)
 		require.ErrorIs(t, b.ApplySettlement(later), ErrConflict)
 		if err := b[0].ApplyReturn(q, ack); err != nil {
 			t.Fatal(err)
