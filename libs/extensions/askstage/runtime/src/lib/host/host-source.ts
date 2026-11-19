@@ -126,6 +126,8 @@ export interface HostBoardAnswer extends BoardLabels {
   readonly grantedMinutes?: number;
   /** A live demo's caps; the host's controls say what is left. */
   readonly demoCaps?: DemoCaps;
+  /** `failed` once the vertical (9:16) feed stopped; the main stream stays live. */
+  readonly verticalStatus?: 'failed';
 }
 
 /** Body of every question command (QuestionCommandBody; requestID optional on the server). */

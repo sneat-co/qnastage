@@ -8,7 +8,7 @@
   "body": {
     "error": {
       "code": "channel_not_linked",
-      "message": "This channel is not linked to this Space. Link it on the channel page."
+      "message": "This channel is not linked here. Link it on the channel page."
     }
   }
 }

@@ -28,6 +28,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { VERTICAL_STOPPED } from './video-picture';
 import { AlertController } from '@ionic/angular/alert-controller';
 import { IonBackButton } from '@ionic/angular/ion-back-button';
 import { IonBadge } from '@ionic/angular/ion-badge';
@@ -210,6 +211,8 @@ export class HostDashboardPageComponent implements OnDestroy {
   );
 
   protected readonly $answer = this.staff.$answer;
+  /** Shown while live once the 9:16 feed stopped. */
+  protected readonly verticalStopped = VERTICAL_STOPPED;
   protected readonly $role = computed(() => this.$answer()?.role);
   protected readonly $perm = computed(() => permissionsOf(this.$role()));
   protected readonly $title = computed(

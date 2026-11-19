@@ -132,3 +132,16 @@
     font-size: 18px;
   }
 }
+
+.vertical-stopped {
+  display: block;
+  padding: 4px 16px;
+  animation: vertical-stopped-in 240ms ease-out;
+}
+
+@keyframes vertical-stopped-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}

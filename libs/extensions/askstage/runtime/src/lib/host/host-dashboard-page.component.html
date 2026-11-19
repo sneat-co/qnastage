@@ -227,6 +227,15 @@
           [demo]="$demo()"
           [demoCaps]="live.demoCaps"
         />
+        @if (live.verticalStatus === 'failed') {
+          <ion-note
+            class="vertical-stopped ion-text-wrap"
+            color="warning"
+            role="status"
+            data-test="vertical-stopped"
+            >{{ verticalStopped }}</ion-note
+          >
+        }
       }
 
       @if ($canPrepareVideo()) {

@@ -21,7 +21,7 @@ func init() {
 		err error
 		e   apiError
 	}{
-		{facade4askstage.ErrChannelNotLinked, apiError{http.StatusConflict, "channel_not_linked", "This channel is not linked to this Space. Link it on the channel page.", 0, ""}},
+		{facade4askstage.ErrChannelNotLinked, apiError{http.StatusConflict, "channel_not_linked", "This channel is not linked here. Link it on the channel page.", 0, ""}},
 		{facade4askstage.ErrChannelNotFound, apiError{http.StatusNotFound, "channel_not_found", "This channel no longer exists. Pick another channel.", 0, ""}},
 		{facade4askstage.ErrStreamKeyUnreadable, apiError{http.StatusConflict, "stream_key_unreadable", "We could not use the saved key. Paste it again.", 0, ""}},
 		{facade4askstage.ErrVerticalDestinationMissing, apiError{http.StatusBadRequest, "vertical_destination_missing", "Add a vertical (portrait) destination to also stream vertical.", 0, ""}},
