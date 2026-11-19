@@ -1,4 +1,4 @@
-// Public question page (R7, AP-7 pending): one answered question with its
+// Public question page (R7, AP-7 approved (MVP)): one answered question with its
 // clip from the show's replay. The clip player is drawn, never embedded.
 import {
   ChangeDetectionStrategy,

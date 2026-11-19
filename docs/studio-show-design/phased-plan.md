@@ -64,7 +64,7 @@ Founder: "Approve, host pastes (Recommended)" (watch storage) and AP-7 "MVP slic
 - YouTube entries are unique per `interval`, at most 4; Twitch entries at most 2 (one per destination, L38);
 - `interval`: while `stream.intervals` is empty, only `0` (or omitted) is accepted; otherwise `0 ≤ interval < len(stream.intervals)`.
 
-The two limits above are **coordinator model limits** (AskStage MVP session, 2026-11-19), not founder quotes.
+The YouTube/Twitch count limits and the interval rule above are **coordinator model limits** (AskStage MVP session, 2026-11-19), not founder quotes.
 
 ## Phase B: low-cost additions
 
