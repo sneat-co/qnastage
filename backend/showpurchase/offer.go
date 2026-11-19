@@ -26,7 +26,10 @@ type Offer struct {
 }
 
 // SingleShowCents is the purchase-time EUR list price for one audience tier.
-func SingleShowCents(tier string) (int, error) {
+func SingleShowCents(tier string) (int, error) { return singleShowCentsV1(tier) }
+
+// Retained for original pack orders using the first published price version.
+func singleShowCentsV1(tier string) (int, error) {
 	if len(tier) != 1 || tier[0] < '0' || tier[0] > '5' {
 		return 0, ErrInvalid
 	}
@@ -36,16 +39,15 @@ func SingleShowCents(tier string) (int, error) {
 // SelectOffer is the server-side catalogue. Client-supplied amounts never
 // determine a checkout, grant or refundable value.
 func SelectOffer(plan, tier string) (Offer, error) {
+	if isPack(plan) {
+		return packOfferV1(plan, tier)
+	}
 	single, err := SingleShowCents(tier)
 	if err != nil {
 		return Offer{}, err
 	}
 	units, discount := 0, 0
 	switch plan {
-	case "pack5":
-		units, discount = 5, 400
-	case "pack10":
-		units, discount = 10, 800
 	case "weekly":
 		units, discount = 4, 1000
 	case "monthly":
