@@ -18,6 +18,10 @@ export interface ReferralDeviceStore {
 
 export interface AskstageReferralConfig {
   readonly serverAcceptsReferralCodes: boolean;
+  /** Signed account recording is mounted by the native host. */
+  readonly accountRecordingEnabled?: boolean;
+  /** Finish any signed account handoff before the first-show transaction fixes the winner. */
+  readonly beforeNewShow?: (requestID: string) => Promise<void>;
   /** Enable partner self-service only when the mint and landing are both available. */
   readonly partnerLinksEnabled?: boolean;
   /** Exact origin and path of the approved public referral landing page. */
@@ -93,7 +97,11 @@ export function createShowReferralBody(
     delete copy.referralCodes;
     base = copy;
   }
-  if (config?.serverAcceptsReferralCodes !== true) return base;
+  if (
+    config?.serverAcceptsReferralCodes !== true ||
+    config.accountRecordingEnabled === true
+  )
+    return base;
   try {
     if (config.isFirstNewShowRequest(body.requestID) !== true) return base;
     const codes: ReferralObservation[] = [];

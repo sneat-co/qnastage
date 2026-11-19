@@ -1,7 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { PartnerLinkComponent } from './partner-link.component';
-import { provideRouter } from '@angular/router';
+import {
+  ActivatedRoute,
+  convertToParamMap,
+  provideRouter,
+} from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { getStandardSneatProviders } from '@sneat/app';
 import { askstageAppEnvironmentConfig } from '../../environments/environment';
 import { MyProfilePageComponent } from './my-profile-page.component';
@@ -38,6 +43,30 @@ describe('MyProfilePageComponent', () => {
       fixture.debugElement.query(By.directive(PartnerLinkComponent))
         .componentInstance,
     ).not.toBe(first);
+  });
+
+  it('opens the referral view from a cold query and restores the standard profile in place', () => {
+    const params = new BehaviorSubject(convertToParamMap({ view: 'referral' }));
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { queryParamMap: params },
+    });
+    const fixture = TestBed.createComponent(MyProfilePageComponent);
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.querySelector('sneat-user-auth-accounts')).toBeNull();
+    expect(host.querySelector('ion-title')?.textContent).toContain(
+      'Your referral link',
+    );
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('/my');
+    expect(host.textContent).toContain(
+      'Personal referral links are not available yet.',
+    );
+    params.next(convertToParamMap({}));
+    fixture.detectChanges();
+    expect(host.querySelector('sneat-user-auth-accounts')).toBeTruthy();
+    expect(host.textContent).not.toContain(
+      'Personal referral links are not available yet.',
+    );
   });
 
   it('renders the profile (all DI resolves, no NG0201)', () => {
