@@ -111,7 +111,7 @@ func TestVideoApprove_Faults(t *testing.T) {
 			ve := &vEnv{env: e, ctx: context.Background()}
 			store, files := videoOn(e)
 			ve.store, ve.files = store, files
-			ve.show = e.createShow()
+			ve.show = createVideoFixtureShow(e)
 			q := ve.recorded(recorder, "r1", "Q?")
 			if approve {
 				if _, err := ve.approve(q); err != nil {
@@ -298,7 +298,7 @@ func TestRejectAllFromPerson(t *testing.T) {
 	}
 	// Without video switched on, it still rejects typed questions.
 	e := newEnv(t)
-	e.createShow()
+	createVideoFixtureShow(e)
 	e.clock.tick()
 	t5, _ := e.f.SubmitQuestion(context.Background(), recorder, SubmitQuestionRequest{Show: testShow, RequestID: "t1", Text: "T?", DisplayName: "V"})
 	e.clock.tick()
@@ -308,7 +308,7 @@ func TestRejectAllFromPerson(t *testing.T) {
 	everyFaultOrPurgeKept(t, func(e *env) {
 		ve := &vEnv{env: e, ctx: context.Background()}
 		ve.store, ve.files = videoOn(e)
-		ve.show = e.createShow()
+		ve.show = createVideoFixtureShow(e)
 		ve.recorded(recorder, "r1", "V?")
 		e.clock.tick()
 		if _, err := e.f.SubmitQuestion(context.Background(), recorder, SubmitQuestionRequest{Show: testShow, RequestID: "t1", Text: "T?", DisplayName: "V"}); err != nil {
@@ -575,7 +575,7 @@ func TestExpireShowClips_ClosedPage(t *testing.T) {
 	setup := func(e *env) {
 		ve := &vEnv{env: e, ctx: context.Background()}
 		ve.store, ve.files = videoOn(e)
-		ve.show = e.createShow()
+		ve.show = createVideoFixtureShow(e)
 		q := ve.recorded(recorder, "r1", "Q?")
 		if _, err := ve.approve(q); err != nil {
 			t.Fatal(err)

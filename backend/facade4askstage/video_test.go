@@ -32,12 +32,21 @@ type vEnv struct {
 	ctx    context.Context
 }
 
+// This draft predates paid publication. Seed its result for the clip tests.
+func createVideoFixtureShow(e *env) *dbo4askstage.ShowDbo {
+	e.t.Helper()
+	s := e.createShow()
+	s.Level = &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}
+	e.setRecord(dal4askstage.NewShowKey(testShow), s)
+	return s
+}
+
 // newVideoEnv publishes testShow and switches video on, with the AI
 // privacy switch as aiOn says and a spy behind it.
 func newVideoEnv(t *testing.T, aiOn bool) *vEnv {
 	t.Helper()
 	e := newEnv(t)
-	show := e.createShow()
+	show := createVideoFixtureShow(e)
 	files := newFakeFiles()
 	v := &vEnv{env: e, store: &fakeStore{files: files}, files: files, writer: &spyWriter{text: "How do you keep your voice steady on long streams?"}, show: show, ctx: context.Background()}
 	e.video = &VideoOptions{Store: v.store, Files: files, ClipKeySecret: testSecret, AI: VideoAI{Enabled: aiOn, Writer: v.writer}}
@@ -104,7 +113,7 @@ func (v *vEnv) approve(q string) (*dbo4askstage.QuestionDbo, error) {
 
 func TestVideo_OffByDefault(t *testing.T) {
 	e := newEnv(t)
-	e.createShow()
+	createVideoFixtureShow(e)
 	ctx := context.Background()
 	r := VideoRequest{Show: testShow, RequestID: "r1"}
 	_, err := e.f.VideoChoose(ctx, recorder, r)
@@ -130,6 +139,51 @@ func TestVideo_OffByDefault(t *testing.T) {
 	// A typed question is moderated with no video store at all (purgeAfter).
 	if err := e.f.purgeAfter(ctx, testShow, "q", &dbo4askstage.QuestionDbo{Video: &dbo4askstage.QuestionVideo{Purge: true}}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestVideoIntakeRequiresVideoShow(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		level *dbo4askstage.ShowLevel
+	}{{"text", &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelText}}, {"legacy", nil}} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := newVideoEnv(t, false)
+			setLevel := func(level *dbo4askstage.ShowLevel) {
+				s := v.showRec()
+				s.Level = level
+				v.setRecord(dal4askstage.NewShowKey(testShow), s)
+			}
+			setLevel(tc.level)
+			req := VideoByCodeRequest{Code: v.show.Code, RequestID: "record"}
+			_, err := v.f.VideoChooseByCode(v.ctx, recorder, req)
+			wantErr(t, err, ErrVideoOff)
+			if len(v.store.uploads) != 0 || exists(t, v.db, dal4askstage.NewPersonKey(testShow, recorder.UserID)) {
+				t.Fatal("refused capture issued an upload or created a person")
+			}
+			// A draft from an older writer must not become a new text-show question.
+			video := &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}
+			setLevel(video)
+			r := v.choose(recorder, "draft")
+			v.upload(r, cliptest.MP4(1000, 1), cliptest.JPEG(10, 10))
+			setLevel(tc.level)
+			_, err = v.f.VideoCheckByCode(v.ctx, recorder, req)
+			wantErr(t, err, ErrVideoOff)
+			setLevel(video)
+			if _, err = v.check(recorder); err != nil {
+				t.Fatal(err)
+			}
+			setLevel(tc.level)
+			req.RequestID, req.Text, req.DisplayName = "send", "A question?", "Viewer"
+			_, err = v.f.VideoSendByCode(v.ctx, recorder, req)
+			wantErr(t, err, ErrVideoOff)
+			if v.showRec().ClipsHeld != 0 || len(v.person(recorder.UserID).Pending) != 0 {
+				t.Fatal("refused send changed the show or question queue")
+			}
+			if err = v.f.VideoDiscardByCode(v.ctx, recorder, req); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 
@@ -256,14 +310,14 @@ func TestVideoChoose_Faults(t *testing.T) {
 	_, err = f.VideoChoose(v.ctx, recorder2, VideoRequest{Show: testShow, RequestID: "r1"})
 	wantErr(t, err, errFault)
 
-	everyFault(t, func(e *env) { videoOn(e); e.createShow() }, func(e *env, f *Facade) error {
+	everyFault(t, func(e *env) { videoOn(e); createVideoFixtureShow(e) }, func(e *env, f *Facade) error {
 		_, err := f.VideoChoose(context.Background(), recorder, VideoRequest{Show: testShow, RequestID: "r1"})
 		return err
 	})
 	// The person record exists already: the update path.
 	everyFault(t, func(e *env) {
 		videoOn(e)
-		e.createShow()
+		createVideoFixtureShow(e)
 		e.setRecord(dal4askstage.NewPersonKey(testShow, recorder.UserID), &dbo4askstage.PersonDbo{DisplayName: "V"})
 	}, func(e *env, f *Facade) error {
 		_, err := f.VideoChoose(context.Background(), recorder, VideoRequest{Show: testShow, RequestID: "r1"})
@@ -308,7 +362,7 @@ func TestVideoDiscard(t *testing.T) {
 	wantErr(t, v.f.VideoDiscard(v.ctx, recorder, VideoRequest{Show: dal4askstage.ShowRef{SpaceID: "space1", ShowID: "sh_x"}}), ErrShowNotFound)
 	everyFault(t, func(e *env) {
 		videoOn(e)
-		e.createShow()
+		createVideoFixtureShow(e)
 		e.clock.tick()
 		if _, err := e.f.VideoChoose(context.Background(), recorder, VideoRequest{Show: testShow, RequestID: "r1"}); err != nil {
 			t.Fatal(err)
@@ -622,7 +676,7 @@ func TestVideoCheck_StoreFaults(t *testing.T) {
 	// Every storage fault of the claim and of the close leaves no partial write.
 	setup := func(e *env) {
 		videoOn(e)
-		e.createShow()
+		createVideoFixtureShow(e)
 		e.clock.tick()
 		r, err := e.f.VideoChoose(context.Background(), recorder, VideoRequest{Show: testShow, RequestID: "r1"})
 		if err != nil {
@@ -817,7 +871,7 @@ func TestVideoSend_Refusals(t *testing.T) {
 	everyFault(t, func(e *env) {
 		store, files := videoOn(e)
 		_ = store
-		e.createShow()
+		createVideoFixtureShow(e)
 		e.clock.tick()
 		r, err := e.f.VideoChoose(context.Background(), recorder, VideoRequest{Show: testShow, RequestID: "r1"})
 		if err != nil {

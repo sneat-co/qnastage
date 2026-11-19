@@ -99,6 +99,9 @@ func (f *Facade) VideoChoose(ctx context.Context, caller Caller, req VideoReques
 		if c.Submissions != dbo4askstage.SubmissionsOpen {
 			return ErrSubmissionsClosed
 		}
+		if _, err := getVideoShow(ctx, tx, req.Show); err != nil {
+			return err
+		}
 		stampID = c.StampID
 		now := f.clock()
 		p, pRec, found, err := getPerson(ctx, tx, req.Show, caller.UserID, now)
@@ -230,6 +233,18 @@ func getShow(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*db
 	return s, mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound)
 }
 
+// A legacy show without a stored level has the same typed-question policy as a text show.
+func getVideoShow(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*dbo4askstage.ShowDbo, error) {
+	s, err := getShow(ctx, tx, show)
+	if err != nil {
+		return nil, err
+	}
+	if s.LevelKind() != dbo4askstage.LevelVideo {
+		return nil, ErrVideoOff
+	}
+	return s, nil
+}
+
 // CheckResult is V3's answer: the checked draft, and the AI's text when it
 // came.
 type CheckResult struct {
@@ -284,7 +299,7 @@ func (f *Facade) VideoCheck(ctx context.Context, caller Caller, req VideoRequest
 	var done *CheckResult
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		done = nil
-		s, err := getShow(ctx, tx, req.Show)
+		s, err := getVideoShow(ctx, tx, req.Show)
 		if err != nil {
 			return err
 		}
@@ -332,7 +347,7 @@ func (f *Facade) VideoCheck(ctx context.Context, caller Caller, req VideoRequest
 	var result *CheckResult
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		granted, result = false, nil
-		s, err := getShow(ctx, tx, req.Show)
+		s, err := getVideoShow(ctx, tx, req.Show)
 		if err != nil {
 			return err
 		}
@@ -522,7 +537,7 @@ func (f *Facade) VideoSend(ctx context.Context, caller Caller, req SendVideoRequ
 		if waiting(p) >= const4askstage.WaitingQuestionsPerPerson {
 			return ErrTooManyWaiting
 		}
-		s, err := getShow(ctx, tx, req.Show)
+		s, err := getVideoShow(ctx, tx, req.Show)
 		if err != nil {
 			return err
 		}
