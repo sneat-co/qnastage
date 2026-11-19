@@ -67,10 +67,16 @@ func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r Staf
 	return f.staffRoleByCode(ctx, caller, r, false)
 }
 
-// RevokeStaffRoleByCode removes a viewer (L35) through the same path. Only
+// RevokeStaffRoleByCode removes a viewer (L35) or a guest (R7.1a) through the same path. Only
 // the show's host or a Space owner or admin may (viewerGrantAuthority);
 // AskStage refuses a moderator itself.
 func (f *Facade) RevokeStaffRoleByCode(ctx context.Context, caller Caller, r StaffGrantRequest) (*StaffGrantAnswer, error) {
+	if r.Role == ParticipantRoleGuest && f.guestInvitesReady() == nil && f.callInEntitlements != nil {
+		// A removed guest's link must not admit them again (R7.1a).
+		if err := f.revokeGuestInvitesOf(ctx, caller, r.Code, r.ContactID); err != nil {
+			return nil, err
+		}
+	}
 	return f.staffRoleByCode(ctx, caller, r, true)
 }
 
@@ -78,8 +84,8 @@ func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGran
 	if caller.UserID == "" {
 		return nil, ErrUnauthenticated
 	}
-	if !validCode(r.Code) || !core.IsAlphanumericOrUnderscore(r.ContactID) || (r.Role != "host" && r.Role != "moderator" && r.Role != ParticipantRoleFollowUpper && r.Role != ParticipantRoleViewer) ||
-		(revoke && r.Role != ParticipantRoleViewer) {
+	if !validCode(r.Code) || !core.IsAlphanumericOrUnderscore(r.ContactID) || (r.Role != "host" && r.Role != "moderator" && r.Role != ParticipantRoleFollowUpper && r.Role != ParticipantRoleViewer && r.Role != ParticipantRoleGuest) ||
+		(revoke && r.Role != ParticipantRoleViewer && r.Role != ParticipantRoleGuest) || (!revoke && r.Role == ParticipantRoleGuest) {
 		return nil, ErrBadRequest
 	}
 	if f.staffGrants == nil {
@@ -209,7 +215,7 @@ func (f *Facade) prepareStaffRevoke(ctx context.Context, tx dal.ReadwriteTransac
 // or removes a viewer ("Host adds viewers", L35, L40). AskStage refuses a
 // moderator itself, although Calendarius's guest-role rule would allow one.
 func (f *Facade) viewerGrantAuthority(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, caller Caller, role string) error {
-	if role != ParticipantRoleViewer {
+	if role != ParticipantRoleViewer && role != ParticipantRoleGuest {
 		return nil
 	}
 	_, err := f.viewerAuthority(ctx, tx, show, caller)

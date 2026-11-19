@@ -83,6 +83,7 @@ import {
   type HostBroadcastContext,
 } from './host-broadcast-panel.component';
 import { HostViewersComponent } from './host-viewers.component';
+import { HostGuestsComponent } from '../guest/host-guests.component';
 import { ShowClockComponent } from './show-clock.component';
 import { ShowRoomPanelComponent } from '../room/show-room-panel.component';
 import { AudienceBroadcastConsentService } from '../call-in/audience-broadcast-consent.service';
@@ -131,6 +132,7 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
     ShowRoomPanelComponent,
     ShowClockComponent,
     HostViewersComponent,
+    HostGuestsComponent,
     VideoStartPanelComponent,
     HostBroadcastPanelComponent,
     HostCallInOffersComponent,

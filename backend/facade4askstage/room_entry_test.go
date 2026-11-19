@@ -80,6 +80,7 @@ func TestRoomEntryDecisionValidate(t *testing.T) {
 		{Allowed: true, Kind: RoomKindHost, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
 		{Allowed: true, Kind: RoomKindModerator, ContactID: "c1", ValidUntil: at, MaxDevices: RoomMaxDevices},
 		{Allowed: true, Kind: RoomKindOrganizer, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
+		{Allowed: true, Kind: RoomKindGuest, ContactID: "c1", ValidUntil: at, MaxDevices: 1},
 		{Reason: RoomRefusedNotFound}, {Reason: RoomRefusedCancelled}, {Reason: RoomRefusedEnded},
 	}
 	for _, d := range good {
@@ -297,6 +298,21 @@ func TestRoomEntryFollowsTheRole(t *testing.T) {
 	// an organiser who holds host enters as host, not organizer
 	roles.roles[organiser.UserID] = []string{ParticipantRoleHost}
 	if d, err := decide(t, e, f, organiser.UserID); err != nil || d.Kind != RoomKindHost {
+		t.Fatal(d, err)
+	}
+}
+
+// A Space member holding the show role "guest" enters as a guest (R7.1a):
+// below host, moderator and organizer.
+func TestRoomEntryLegacyGuest(t *testing.T) {
+	e, f := roomEnv(t, dbo4askstage.LevelVideo, dbo4askstage.ShowStateLive)
+	roles := f.roles.(fakeRoles)
+	roles.roles["u_plain"] = []string{ParticipantRoleGuest}
+	if d, err := decide(t, e, f, "u_plain"); err != nil || !d.Allowed || d.Kind != RoomKindGuest || d.ContactID != "c-plain" || d.Validate() != nil {
+		t.Fatal(d, err)
+	}
+	roles.roles[organiser.UserID] = []string{ParticipantRoleGuest}
+	if d, err := decide(t, e, f, organiser.UserID); err != nil || d.Kind != RoomKindOrganizer {
 		t.Fatal(d, err)
 	}
 }

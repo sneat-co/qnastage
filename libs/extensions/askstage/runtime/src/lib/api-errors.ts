@@ -47,12 +47,25 @@ export type AskstageErrorCode =
   | 'channel_not_found'
   | 'channel_forbidden'
   | 'stream_key_unreadable'
-  | 'vertical_destination_missing';
+  | 'vertical_destination_missing'
+  | 'guest_invite_invalid'
+  | 'guest_invite_closed'
+  | 'guest_invites_unavailable'
+  | 'guest_invite_not_yet'
+  | 'full_sign_in_required';
 
 const ERROR_TEXT: Record<AskstageErrorCode, string> = {
   unauthenticated: 'Sign in to do this.',
   forbidden: 'You are not on this show’s team for this.',
   show_not_found: 'We can’t find a show with this code.',
+  guest_invite_invalid:
+    'This invite link is not valid. Check you copied all of it.',
+  guest_invite_closed:
+    'This invite is no longer valid. Ask the host for a new link.',
+  guest_invites_unavailable: 'Guest invites are not available right now.',
+  guest_invite_not_yet:
+    'This show is not published yet. Open the link again once it is.',
+  full_sign_in_required: 'Sign in with a full account to do this.',
   question_not_found: 'This question is no longer in the show.',
   not_found: 'Something went wrong on our side. Reload the page.',
   bad_request: 'This was not accepted. Check what you typed and try again.',
