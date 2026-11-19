@@ -86,8 +86,19 @@ export class QuestionBoostComponent implements OnDestroy {
   private destroyed = false;
   private sequence = 0;
   private pending?: BoostCommand;
-  protected readonly questions = computed(() =>
-    this.rows().filter((r) => !!r.text && r.status !== 'h'),
+  /** Hidden questions on which this viewer holds a reservation (release only). */
+  private readonly heldHidden = signal<ReadonlySet<string>>(new Set());
+  private readonly probedHidden = new Set<string>();
+  protected readonly questions = computed(() => {
+    const held = this.heldHidden();
+    return [
+      ...this.rows().filter((r) => !!r.text && r.status !== 'h'),
+      ...this.rows().filter((r) => r.status === 'h' && held.has(r.id)),
+    ];
+  });
+  /** The selected question takes no new credits: the show or the question is closed to boosts. */
+  protected readonly closed = computed(
+    () => this.releaseOnly() || this.selected()?.status === 'h',
   );
   private readonly navigate = inject(ASKSTAGE_SINGLE_SHOW_CHECKOUT_NAVIGATE);
   protected readonly offer = signal<CreditOffer | undefined>(undefined);
@@ -117,6 +128,7 @@ export class QuestionBoostComponent implements OnDestroy {
       (q) =>
         q.id === this.selected()?.id &&
         q.status !== 'f' &&
+        q.status !== 'h' &&
         q.text !== REMOVED_TEXT,
     ),
   );
@@ -137,7 +149,26 @@ export class QuestionBoostComponent implements OnDestroy {
   });
 
   constructor() {
-    const first = computed(() => this.questions()[0]?.id);
+    const first = computed(
+      () =>
+        this.questions()[0]?.id ??
+        this.rows().find((r) => r.status === 'h')?.id,
+    );
+    effect(() => {
+      const visit = this.visit();
+      if (!this.enabled()) return;
+      for (const r of this.rows()) {
+        if (r.status !== 'h' || this.probedHidden.has(r.id)) continue;
+        this.probedHidden.add(r.id);
+        void this.post<CreditPage>('question_boost_lots', r.id, { cursor: '' })
+          .then((p) => {
+            if (this.destroyed || !visit.current()) return;
+            if (p.lots?.some((l) => l.reservationState === 'reserved'))
+              this.heldHidden.update((h) => new Set(h).add(r.id));
+          })
+          .catch(() => this.probedHidden.delete(r.id));
+      }
+    });
     effect((onCleanup) => {
       const visit = this.visit(),
         original = readCreditDraft(visit),

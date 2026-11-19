@@ -113,6 +113,24 @@ func TestSkewedTakeOfTheQuestionOnAir(t *testing.T) {
 	boostRead(t, e, testShow, second, nil)
 }
 
+func TestTakeFromAClockBehindThePresentationIsClamped(t *testing.T) {
+	ctx := t.Context()
+	e, show, settlement := liveTakeEnv(t)
+	id := e.submitAs(viewer1, "behind", "Behind?")
+	e.approve(id)
+	wantErr(t, e.present(hostUser, id), nil)
+	presented := *e.question(id).PresentedAt
+	// The instance's clock is behind the question's own presentation.
+	e.clock.t = presented.Add(-time.Microsecond)
+	e.f.limiter = newActionLimiter()
+	_, err := e.f.TakeQuestionLiveByCode(ctx, hostUser, QuestionByCodeRequest{Code: show.Code, QuestionID: id})
+	wantErr(t, err, nil)
+	q := e.question(id)
+	if q.LiveTake == nil || q.LiveTake.At.Before(presented) || len(settlement.targets) != 1 {
+		t.Fatal(q.LiveTake, settlement.targets)
+	}
+}
+
 func TestPlainPreviewAndPresentNeverSettle(t *testing.T) {
 	ctx := t.Context()
 	e, show, settlement := liveTakeEnv(t)

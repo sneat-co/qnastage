@@ -346,6 +346,29 @@ describe('question boost from the signed board', () => {
     expect(x.el.querySelector('input')).toBeNull();
     expect(x.el.textContent).not.toContain('No credits are available');
   });
+  it('lists a question the host hid only while the viewer holds a reservation, for release only', async () => {
+    const hidden = { ...row, status: 'h' };
+    const held = mount({ reserved: true, knownRows: false });
+    held.fix.componentRef.setInput('rows', [hidden]);
+    await held.render();
+    await held.render();
+    expect(held.el.querySelectorAll('option').length).toBe(2);
+    held.select(0, row.id);
+    await held.render();
+    expect(() => held.button('Buy')).toThrow();
+    expect(held.el.textContent).not.toContain('Reserve credits for question');
+    held.button('Release 3').click();
+    await held.render();
+    expect(held.el.textContent).toContain('Released 3 credits');
+  });
+  it('does not list a hidden question on which the viewer holds no reservation', async () => {
+    const hidden = { ...row, status: 'h' };
+    const none = mount({ knownRows: false });
+    none.fix.componentRef.setInput('rows', [hidden]);
+    await none.render();
+    await none.render();
+    expect(none.el.querySelectorAll('option').length).toBe(1);
+  });
   it('offers no checkout for a question its author removed', async () => {
     const x = mount();
     x.fix.componentRef.setInput('rows', [

@@ -11,7 +11,9 @@
       >
         <option value="">Choose a question</option>
         @for (q of questions(); track q.id) {
-          <option [value]="q.id">#{{ q.n }} · {{ q.text }}</option>
+          <option [value]="q.id">
+            #{{ q.n }} · {{ q.status === 'h' ? 'Hidden by the host' : q.text }}
+          </option>
         }
       </select>
     </label>
@@ -36,7 +38,7 @@
       >
     }
     @if (selected(); as q) {
-      @if (!releaseOnly()) {
+      @if (!closed()) {
         <p>
           Reserve credits for question #{{ q.n }}. They are spent when the host
           takes it on air.
@@ -103,7 +105,7 @@
               This reservation is closed.
             </p>
           } @else if (
-            !releaseOnly() && l.state === 'funded' && l.available > 0
+            !closed() && l.state === 'funded' && l.available > 0
           ) {
             <label
               >Credits to reserve
@@ -122,7 +124,7 @@
               (click)="change(false)"
               >Reserve credits</ion-button
             >
-          } @else if (!releaseOnly()) {
+          } @else if (!closed()) {
             <p>No credits are available from this purchase.</p>
           }
         }

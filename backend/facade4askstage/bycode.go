@@ -14,6 +14,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/sneat-go-core/coretypes"
+	"github.com/strongo/logus"
 )
 
 // The by-code entry points (docs/slice4-plan.md, section 3). A show is named
@@ -119,8 +120,12 @@ func (f *Facade) TakeQuestionLiveByCode(ctx context.Context, caller Caller, req 
 	return f.questionStep(ctx, caller, req, func(ctx context.Context, c Caller, q QuestionRequest) (*dbo4askstage.QuestionDbo, error) {
 		recorded, err := f.presentOrFinish(ctx, c, q, true, true)
 		if err == nil && recorded.SettlementDue {
-			// A repeat of a take that has already settled settles nothing.
-			err = f.settleTake(ctx, q.Show, q.QuestionID)
+			// A repeat of a take that has already settled settles nothing. The
+			// take is committed: a settlement failure is not the host's, and
+			// recovery (the due marker stays set) settles it later.
+			if serr := f.settleTake(ctx, q.Show, q.QuestionID); serr != nil {
+				logus.Errorf(ctx, "askstage: settling the take of %s/%s failed, recovery will retry: %v", q.Show.ShowID, q.QuestionID, serr)
+			}
 		}
 		return recorded, err
 	})
