@@ -175,19 +175,15 @@ describe('organizer purchase management', () => {
       const h = await RouterTestingHarness.create(url);
       await settle(h);
       expect(ensure).not.toHaveBeenCalled();
-      const button = () =>
-        Array.from(h.routeNativeElement!.querySelectorAll('button')).find(
-          (b) => b.textContent.trim() === 'Set up my organizer team',
-        );
-      button()!.click();
+      click(h, 'Set up my organizer team');
       await settle(h);
-      expect(h.routeNativeElement!.textContent).toContain(
+      expect(h.routeNativeElement?.textContent).toContain(
         'could not be set up',
       );
-      button()!.click();
+      click(h, 'Set up my organizer team');
       await settle(h);
       expect(
-        h.routeNativeElement!.querySelector('askstage-verified-plan-checkout'),
+        h.routeNativeElement?.querySelector('askstage-verified-plan-checkout'),
       ).toBeTruthy();
       expect(TestBed.inject(Router).url).toBe(url);
       expect(api.list).toHaveBeenCalledWith('new-team');
@@ -218,7 +214,7 @@ describe('organizer purchase management', () => {
       });
       const h = await RouterTestingHarness.create('/purchases' + suffix);
       await settle(h);
-      expect(h.routeNativeElement!.textContent).not.toContain(
+      expect(h.routeNativeElement?.textContent).not.toContain(
         'Set up my organizer team',
       );
       expect(ensure).not.toHaveBeenCalled();
