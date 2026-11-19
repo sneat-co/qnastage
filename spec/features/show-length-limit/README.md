@@ -11,13 +11,13 @@ status: Draft
 
 ## Summary
 
-Paid video shows include 600 to 3,600 in-room person-minutes per show according to audience bracket (decision L31). The separate elapsed-time rules below specify a hard length limit: 2 hours included at every price level, optional paid extensions up to 4 hours of live time, host warnings and a 2-minute wrap-up, and the same limits enforced at the video provider so a forgotten room cannot run away. The planning screen is capped to match. The loss per show is bounded: the typical show is profitable, and the unextended 9 EUR show can cost more than it earned (with recording on, a once-extended one can too).
+Paid video shows include 600 to 3,600 in-room person-minutes per show according to audience bracket (decision L31). The separate elapsed-time rules specify two hours of live time at every price level, optional paid extensions up to four hours, host warnings and a two-minute wrap-up. They also specify provider and planning limits for unattended shows. The cost examples below use the original €9 floor and their stated assumptions.
 
 ## Problem
 
 Paid video shows run in a room at a video provider (Daily.co). The provider bills per participant-minute, plus per-minute streaming and per-minute recording. It has no hard spending cap that we found (none found; to be confirmed with the provider). A show sold for 9 EUR and left running costs more than it earned, so the room, stream and recording each need a hard, product-owned bound.
 
-Today the product has no video room code and no length limit of any kind. The planning screen's length dropdown offers 15 to 240 minutes for every level; the date routes accept a planned length of up to a week (10,080 minutes), so a show can carry a length the dropdown never offers.
+When this draft was written on 16 November, the product had no video room code or length limit. The planning screen's length dropdown offers 15 to 240 minutes for every level; the date routes accept a planned length of up to a week (10,080 minutes), so a show can carry a length the dropdown never offers.
 
 Figures below come from `spec/research/askstage-host-hosted-video-2026-11.md` (strategy repository). Confidence marks follow the report: CONFIRMED = read in a source the report fetched; NOT CONFIRMED = could not verify; MY INFERENCE = reasoning, not read.
 
