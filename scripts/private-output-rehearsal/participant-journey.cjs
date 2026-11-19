@@ -30,13 +30,55 @@ function resultFor(page, scope, operation) {
   );
 }
 
-async function transferFromStage(page, scope, participants, name) {
+async function transferFromStage(page, scope, participants, destination) {
   checkedPage(page, scope);
   assert.ok(participants.length > 0 && participants.length <= 6);
   assert.equal(
     new Set(participants.map((p) => p.name)).size,
     participants.length,
   );
+  const statusResponse = await page.waitForResponse(
+    (response) => {
+      const url = new URL(response.url());
+      return (
+        response.request().method() === 'GET' &&
+        url.origin === scope.apiOrigin &&
+        url.pathname === '/v0/askstage/follow_up_status' &&
+        url.searchParams.get('code') === scope.code
+      );
+    },
+    { timeout: 15000 },
+  );
+  assert.equal(statusResponse.status(), 200);
+  const board = await statusResponse.json();
+  assert.equal(board.canTransfer, true);
+  for (const { id, name } of participants) {
+    const matches = board.onAir.filter((person) => person.name === name);
+    assert.equal(
+      matches.length,
+      1,
+      'expected one on-air caller with the selected name',
+    );
+    assert.equal(
+      matches[0].id,
+      id,
+      'selected name and participant ID must match',
+    );
+  }
+  let target;
+  if (typeof destination === 'string') {
+    assert.ok(destination.trim().length > 0);
+    target = { newRoomName: destination.trim() };
+  } else {
+    assert.ok(destination && typeof destination === 'object');
+    assert.deepEqual(Object.keys(destination), ['roomID']);
+    assert.match(destination.roomID, /^[a-f0-9]{32}$/);
+    assert.ok(
+      board.rooms.some((room) => room.id === destination.roomID),
+      'expected destination on the organizer board',
+    );
+    target = { roomID: destination.roomID };
+  }
   const choices = page.getByRole('group', { name: 'Callers on air' });
   for (const p of participants)
     await choices.getByRole('checkbox', { name: p.name, exact: true }).check();
@@ -44,8 +86,14 @@ async function transferFromStage(page, scope, participants, name) {
     await choices.locator('input:checked').count(),
     participants.length,
   );
-  await page.getByRole('combobox', { name: /Destination/ }).selectOption('');
-  await page.getByLabel('New room name').fill(name);
+  const picker = page.getByRole('combobox', { name: /Destination/ });
+  if ('roomID' in target) {
+    await picker.selectOption(target.roomID);
+  } else {
+    await picker.selectOption('');
+    await page.getByLabel('New room name').fill(target.newRoomName);
+  }
+  assert.equal(await picker.inputValue(), target.roomID ?? '');
   const [response] = await Promise.all([
     resultFor(page, scope, 'follow_up_transfer'),
     page
@@ -57,7 +105,8 @@ async function transferFromStage(page, scope, participants, name) {
   return transferredRoom(response, {
     ...scope,
     participantIDs: participants.map((p) => p.id),
-    newRoomName: name,
+    stageVersion: board.stageVersion,
+    ...target,
   });
 }
 
