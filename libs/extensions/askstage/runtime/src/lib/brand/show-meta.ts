@@ -9,6 +9,12 @@ export interface ShowMetaInput {
   readonly title?: string;
   readonly description?: string;
   readonly state?: string;
+  /**
+   * The show's visibility. Only an explicitly `public` show is for search
+   * engines; every other value, and none, is noindex. Shows are `unlisted`
+   * today, so every show page is noindex until a public level exists.
+   */
+  readonly visibility?: string;
   /** No show answers to the code. */
   readonly notFound: boolean;
 }
@@ -17,7 +23,7 @@ export interface ShowMeta {
   readonly title: string;
   readonly description: string;
   readonly url: string;
-  /** Planning previews and unknown codes are not for search engines. */
+  /** Only a public, non-planning show is for search engines. */
   readonly noindex: boolean;
   /** An unknown code has no canonical page (no `<link rel="canonical">`). */
   readonly canonical: boolean;
@@ -70,7 +76,7 @@ export function showMeta(input: ShowMetaInput): ShowMeta {
     title: name + SHOW_META_SUFFIX,
     description: clip(lead + about, SHOW_META_DESCRIPTION_MAX),
     url,
-    noindex: input.state === 'planning',
+    noindex: input.visibility !== 'public' || input.state === 'planning',
     canonical: true,
   };
 }
