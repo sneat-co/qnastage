@@ -119,7 +119,22 @@ func scenario(t *testing.T) []recorded {
 	rec("error_body_too_large", e.do(http.MethodPost, PathVote, uidViewerB, `{"code":"`+strings.Repeat("x", MaxBodyBytes)+`"}`))
 	rec("error_method_not_allowed", e.do(http.MethodPost, e.path(PathLive), "", "{}"))
 	rec("error_no_route", e.do(http.MethodGet, "board/"+e.code+"/stamp", "", ""))
-	return append(out, pageScenario(t)...)
+	return append(append(out, pageScenario(t)...), watchScenario(t)...)
+}
+
+// watchScenario sets a video show's watch links (stream.watch) and reads
+// them back on the public live answer, in an env of its own so the main
+// scenario's answers stay as they are.
+func watchScenario(t *testing.T) []recorded {
+	e := newEnv(t)
+	e.videoLevel()
+	set := e.must(http.MethodPost, PathSetStreamWatch, uidHost, `{"code":"`+e.code+`","requestID":"rq-w1","watch":[{"platform":"youtube","videoID":"dQw4w9WgXcQ"},{"platform":"twitch","channel":"thecreator"}]}`)
+	vis := e.must(http.MethodPost, PathSetShowVisibilityByCode, uidOwner, `{"code":"`+e.code+`","visibility":"public"}`)
+	return []recorded{
+		{"set_show_visibility_by_code", vis},
+		{"set_stream_watch", set},
+		{"live_watch", e.must(http.MethodGet, e.path(PathLive), "", "")},
+	}
 }
 
 // pageScenario fills a closed page (100 approvals) and reads it.
@@ -175,6 +190,7 @@ func TestContract(t *testing.T) {
 	responses = append(responses, customerCardScenario(t)...)
 	responses = append(responses, takeScenario(t)...)
 	responses = append(responses, boostHiddenScenario(t)...)
+	responses = append(responses, publicPagesScenario(t)...)
 	dir := filepath.Join("testdata", "contract")
 	var names []string
 	for _, r := range responses {

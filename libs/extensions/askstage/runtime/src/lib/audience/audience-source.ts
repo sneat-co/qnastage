@@ -12,6 +12,7 @@
 
 import { HttpParams } from '@angular/common/http';
 import { inject, Injectable, InjectionToken } from '@angular/core';
+import type { PublicShowAnswer } from '../public/public-page-api';
 import { SneatApiService } from '@sneat/api';
 import { SneatAuthStateService } from '@sneat/auth-core';
 import { doc, Firestore, onSnapshot } from 'firebase/firestore';
@@ -117,6 +118,11 @@ export interface AudienceSource {
   withdrawQuestion(body: WithdrawBody): Promise<WithdrawResult>;
   /** The signed-in viewer's own questions in this show. */
   myQuestions(code: string): Promise<MyQuestionsAnswer>;
+  /**
+   * The show's public header (GET public_page/{code}), read for its
+   * visibility. Optional: without it the page stays noindex.
+   */
+  showPage?(code: string): Promise<PublicShowAnswer>;
 }
 
 export const ASKSTAGE_AUDIENCE_SOURCE = new InjectionToken<AudienceSource>(
@@ -189,6 +195,14 @@ export class SneatAudienceSource implements AudienceSource {
   withdrawQuestion(body: WithdrawBody): Promise<WithdrawResult> {
     return firstValueFrom(
       this.api.post<WithdrawResult>('askstage/withdraw_question', body),
+    );
+  }
+
+  showPage(code: string): Promise<PublicShowAnswer> {
+    return firstValueFrom(
+      this.api.getAsAnonymous<PublicShowAnswer>(
+        `askstage/public_page/${encodeURIComponent(code)}`,
+      ),
     );
   }
 

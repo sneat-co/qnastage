@@ -16,6 +16,53 @@ export const pages = new Set([
   '/my',
   '/show',
   '/shows',
+  '/studio',
+  '/studio/show/new',
+  '/checkout',
+  '/purchases',
+  '/login',
+  '/sign-in-from-email-link',
+  '/sso',
+  '/sso/callback',
+  '/sso/setup',
+]);
+export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
+// Every page with a code lives under a prefix (founder, 2026-11-19): the show
+// page /show/{code} (the follow-up room is embedded in it) and Studio's
+// /studio/show/{code} and /studio/show/{code}/edit. A bare /{code}, /host,
+// /host/{code}, /show/{code}/edit and /follow-up/{code} are not forwarded: no
+// redirects, clean cut.
+export const showRoute = new RegExp(
+  `^/(?:show/${code}|studio/show/${code}(?:/edit)?)$`,
+);
+// Public question pages (A11, AP-7): /show/{code}/q/{questionID} with an
+// optional slug: any one segment, ignored by the app (a stale or edited slug
+// still opens the page, with the canonical link). Question IDs are
+// case-sensitive: never fold.
+export const questionID = 'q_[0-9A-Za-z]{18}';
+export const questionRoute = new RegExp(
+  `^/show/${code}/q/${questionID}(?:/[^/]{1,200})?$`,
+);
+// The channel link (A10, R6c): /youtube/@{handle} dispatches in the app to
+// /show/{code} or /youtube/@{handle}/profile. The handle is what the app's
+// matcher accepts (public-routing.ts HANDLE_PATTERN): "@" and at least one
+// more character, no "/", "@", ";" or white space, so the app never boots on
+// an address it cannot match.
+export const channelRoute = /^\/youtube\/@[^/@\s;]+(?:\/profile)?$/;
+// What the RELEASED app serves, which the askstage.tv landing forwards
+// (Carbon review r2 #5): the landing redeploys on every main push that
+// touches this file, but this Worker and the app ship with the batched app
+// release. Until the release with Studio (/studio*) and the embedded
+// follow-up is live, the landing must keep forwarding the old pages and must
+// not forward /studio* (the old app 404s them). The branch
+// askstage-studio-edge-routes, merged right after that release, points the
+// landing at `pages` and `showRoute` and deletes these two exports.
+export const releasedPages = new Set([
+  '/',
+  '/signed-out',
+  '/my',
+  '/show',
+  '/shows',
   '/shows/new',
   '/host',
   '/checkout',
@@ -26,14 +73,11 @@ export const pages = new Set([
   '/sso/callback',
   '/sso/setup',
 ]);
-export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
-// Every page with a code lives under a prefix (founder, 2026-11-19): /show/{code}
-// (and /edit) and /host/{code}, plus /follow-up/{code} until it is embedded in
-// the show page. A bare /{code} is not forwarded: no redirects, clean cut.
-export const showRoute = new RegExp(
+export const releasedShowRoute = new RegExp(
   `^/(?:(?:show|host|follow-up)/${code}|show/${code}/edit)$`,
 );
-export const ssoRoute = /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
+export const ssoRoute =
+  /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
 
 export default {
   async fetch(request, env) {
@@ -81,7 +125,11 @@ export default {
           !/;\s*q=0(?:\.0*)?(?:\s*;|\s*$)/i.test(part),
       );
     const registered =
-      pages.has(decoded) || showRoute.test(decoded) || ssoRoute.test(decoded);
+      pages.has(decoded) ||
+      showRoute.test(decoded) ||
+      questionRoute.test(decoded) ||
+      channelRoute.test(decoded) ||
+      ssoRoute.test(decoded);
     if (response.status === 404 && navigation && registered) {
       url.pathname = '/index.html';
       response = await env.ASSETS.fetch(new Request(url, request));

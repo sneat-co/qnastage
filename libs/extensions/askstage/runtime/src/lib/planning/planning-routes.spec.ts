@@ -7,7 +7,7 @@ import {
   UrlTree,
 } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { showCodeMatcher } from '../askstage-routing';
+import { showCodeMatcher, studioShowMatcher } from '../askstage-routing';
 import { ASKSTAGE_PLANNER } from './planner';
 import { ASKSTAGE_PLANNING_API } from './planning-api';
 import {
@@ -22,6 +22,7 @@ import {
   PlanLookup,
   plannedShowMatch,
   plannedShowMatcher,
+  studioPlannedShowMatcher,
   plannerGuard,
   SIGN_IN_WAIT_MS,
 } from './planning-routes';
@@ -62,6 +63,19 @@ describe('plannedShowMatch (askstage.tv/show/{code} for a plan)', () => {
     expect(await match('RC8ZF4')).toBe(true);
     expect(api.byCodeCalls).toEqual(['rc8zf4']);
     expect(TestBed.inject(PlanLookup).take('rc8zf4')).toEqual(GOLDEN_SHOW);
+  });
+
+  it("reads the code from Studio's address, /studio/show/{code}", async () => {
+    configure();
+    const studio = (await TestBed.runInInjectionContext(() =>
+      plannedShowMatch(
+        {} as Route,
+        seg('studio', 'show', 'RC8ZF4'),
+        {} as never,
+      ),
+    )) as boolean;
+    expect(studio).toBe(true);
+    expect(api.byCodeCalls).toEqual(['rc8zf4']);
   });
 
   it('falls through to the audience page ("no such show") for everyone else', async () => {
@@ -163,15 +177,43 @@ describe('plannerGuard', () => {
 });
 
 describe('routes', () => {
-  it('matches show/{code}/edit only for a show code', () => {
+  it('matches studio/show/{code}/edit only for a show code (AP-1)', () => {
     expect(
-      editShowMatcher(seg('show', 'RC8ZF4', 'edit'))?.posParams?.['code'].path,
+      editShowMatcher(seg('studio', 'show', 'RC8ZF4', 'edit'))?.posParams?.[
+        'code'
+      ].path,
     ).toBe('rc8zf4');
-    expect(editShowMatcher(seg('show', 'rc8zf4'))).toBeNull();
-    expect(editShowMatcher(seg('show', 'rc8zf4', 'other'))).toBeNull();
-    expect(editShowMatcher(seg('show', 'shows', 'edit'))).toBeNull();
-    expect(editShowMatcher(seg('rc8zf4', 'edit'))).toBeNull(); // legacy: redirected
+    expect(editShowMatcher(seg('studio', 'show', 'rc8zf4'))).toBeNull();
+    expect(
+      editShowMatcher(seg('studio', 'show', 'rc8zf4', 'other')),
+    ).toBeNull();
+    expect(editShowMatcher(seg('studio', 'show', 'new', 'edit'))).toBeNull();
+    // Clean cut: the old /show/{code}/edit and bare /{code}/edit are gone.
+    expect(editShowMatcher(seg('show', 'rc8zf4', 'edit'))).toBeNull();
+    expect(editShowMatcher(seg('rc8zf4', 'edit'))).toBeNull();
     expect(editShowMatcher(seg('host', 'rc8zf4', 'edit'))).toBeNull();
+  });
+
+  it("matches the planned page at Studio's show address too, guarded by show_by_code", () => {
+    expect(studioPlannedShowMatcher(seg('studio', 'show', 'rc8zf4'))).toEqual(
+      studioShowMatcher(seg('studio', 'show', 'rc8zf4')),
+    );
+    const planned = askstagePlanningRoutes.find(
+      (r) => r.matcher === studioPlannedShowMatcher,
+    );
+    expect(planned?.canMatch).toEqual([plannedShowMatch]);
+  });
+
+  it('serves My shows at /studio and the create form at /studio/show/new', () => {
+    expect(
+      askstagePlanningRoutes.find((r) => r.path === 'studio'),
+    ).toBeTruthy();
+    expect(
+      askstagePlanningRoutes.find((r) => r.path === 'studio/show/new'),
+    ).toBeTruthy();
+    expect(
+      askstagePlanningRoutes.find((r) => r.path === 'shows'),
+    ).toBeUndefined();
   });
 
   it("matches the planned page at the audience page's address, guarded by show_by_code", () => {

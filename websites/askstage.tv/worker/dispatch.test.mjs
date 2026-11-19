@@ -41,17 +41,30 @@ test('permits the registered documents at root and under /app with their origina
         headers: { Cookie: 'sid=fixture', Authorization: 'Bearer fixture', Accept: 'text/html,application/xhtml+xml', 'If-None-Match': '"site"' },
       });
       let forwarded = 0;
-      const env = bindings((upstream) => {
-        forwarded += 1;
-        assert.equal(upstream.headers.has('Cookie'), false);
-        assert.equal(upstream.headers.has('Authorization'), false);
-        assert.equal(upstream.url, origin + '/app' + root + query);
-        assert.equal(upstream.headers.get('Accept'), request.headers.get('Accept'));
-        assert.equal(upstream.headers.get('If-None-Match'), '"site"');
-        return new Response(html, {
-          headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"app"' },
-        });
-      }, () => assert.fail(`marketing received ${path}`));
+      const env = bindings(
+        (upstream) => {
+          forwarded += 1;
+          assert.equal(upstream.headers.has('Cookie'), false);
+          assert.equal(upstream.headers.has('Authorization'), false);
+          assert.equal(upstream.url, origin + '/app' + root + query);
+          assert.equal(
+            upstream.headers.get('Accept'),
+            request.headers.get('Accept'),
+          );
+          // A per-show page is never revalidated (its head depends on the show).
+          assert.equal(
+            upstream.headers.get('If-None-Match'),
+            /^\/show\/[^/]+/.test(root) ? null : '"site"',
+          );
+          return new Response(html, {
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              ETag: '"app"',
+            },
+          });
+        },
+        () => assert.fail(`marketing received ${path}`),
+      );
       const response = await dispatcher.fetch(request, env);
       assert.equal(forwarded, 1);
       assert.equal(await response.text(), html);
@@ -354,7 +367,7 @@ test('no landing page is shadowed by an app prefix or a bare code', () => {
   const publicDir = new URL('../public/', import.meta.url);
   for (const entry of fs.readdirSync(publicDir)) {
     const name = entry.replace(/\.[^.]+$/, '');
-    assert.equal(['show', 'host', 'follow-up'].includes(name), false, entry);
+    assert.equal(['show', 'shows', 'studio'].includes(name), false, entry);
   }
 });
 
@@ -400,5 +413,22 @@ test('serves the canonical /shows/ as the app document; the /app aliases stay ap
       assert.equal(response.headers.get('X-Robots-Tag'), null);
       assert.equal(await response.text(), method === 'HEAD' ? '' : html);
     }
+  }
+});
+
+test('until the Studio app release, the landing forwards only what the released app serves', async () => {
+  // Carbon review r2 #5: the landing deploys on a main push, the app with its
+  // batched release. askstage-studio-edge-routes flips this after the release.
+  const env = { ASKSTAGE_APP: { fetch: () => new Response(html, { headers: { 'Content-Type': 'text/html' } }) } };
+  for (const path of ['/studio', '/studio/show/new', '/studio/show/k7f2xm', '/studio/show/k7f2xm/edit']) {
+    const response = await dispatcher.fetch(new Request(origin + path, { headers: { Accept: 'text/html' } }), {
+      ...env,
+      MARKETING_ASSETS: { fetch: () => new Response(null, { status: 404 }) },
+    });
+    assert.equal(response.status, 404, path);
+  }
+  for (const path of ['/host', '/host/k7f2xm', '/follow-up/k7f2xm', '/shows/new', '/show/k7f2xm/edit']) {
+    const response = await dispatcher.fetch(new Request(origin + path, { headers: { Accept: 'text/html' } }), env);
+    assert.equal(response.status, 200, path);
   }
 });

@@ -89,7 +89,7 @@ beforeEach(() => {
       state: 'awaiting_payment',
       terms: offer.terms,
       url: 'https://checkout.stripe.com/c/pay/cs_test_fixture',
-      returnPath: `/show/${show.code}?singleTier=${offer.tier}&space=${show.spaceID}&show=${show.id}`,
+      returnPath: `/studio/show/${show.code}?singleTier=${offer.tier}&space=${show.spaceID}&show=${show.id}`,
     }),
   };
   navigate = vi.fn();

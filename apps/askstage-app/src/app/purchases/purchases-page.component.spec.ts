@@ -277,10 +277,10 @@ describe('organizer purchase management', () => {
     select.dispatchEvent(new Event('change'));
     await settle(h);
     expect(picker.querySelector('a')?.getAttribute('href')).toBe(
-      '/show/rc8zf4?singleTier=2&space=a&show=draft',
+      '/studio/show/rc8zf4?singleTier=2&space=a&show=draft',
     );
     expect(picker.querySelector('[href*=new]')?.getAttribute('href')).toBe(
-      '/shows/new?space=a&singleTier=2',
+      '/studio/show/new?space=a&singleTier=2',
     );
     expect(api.list).not.toHaveBeenCalled();
     expect(api.checkout).not.toHaveBeenCalled();

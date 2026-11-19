@@ -74,7 +74,7 @@ func TestCreateShow_APlanAndItsCodeOnly(t *testing.T) {
 		t.Fatalf("CreateShow: %v, %v", err, created)
 	}
 	want := PlannedShow{ID: testShow.ShowID, SpaceID: testShow.SpaceID, State: "planning", Code: p.Code,
-		Title: "Studio Q&A", Description: "We talk about home studios.", Level: ShowLevel{Kind: "text"}, CreatedBy: organiser.UserID, CreatedAt: e.clock.now()}
+		Title: "Studio Q&A", Description: "We talk about home studios.", Level: ShowLevel{Kind: "text"}, CreatedBy: organiser.UserID, CreatedAt: e.clock.now(), Visibility: "unlisted"}
 	if *p != want || !validCode(p.Code) {
 		t.Fatalf("planned = %+v", p)
 	}
@@ -197,7 +197,7 @@ func TestCreateShow_Refusals(t *testing.T) {
 		{"channel handle too long", organiser, with(func(r *CreateShowRequest) {
 			r.Channel = &dbo4askstage.ShowChannel{Platform: "youtube", Handle: long(101)}
 		}), ErrBadRequest},
-		{"visibility", organiser, with(func(r *CreateShowRequest) { r.Visibility = "public" }), ErrBadRequest},
+		{"visibility", organiser, with(func(r *CreateShowRequest) { r.Visibility = "private" }), ErrBadRequest},
 		{"tallies", organiser, with(func(r *CreateShowRequest) { r.Counters = new(5) }), ErrBadRequest},
 		{"no tallies", organiser, with(func(r *CreateShowRequest) { r.Counters = new(0) }), ErrBadRequest},
 		{"level", organiser, with(func(r *CreateShowRequest) { r.Level = new("audio") }), ErrBadRequest},

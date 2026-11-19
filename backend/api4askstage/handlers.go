@@ -34,6 +34,7 @@ const (
 	PathPresentQuestion     = "present_question"
 	PathFinishQuestion      = "finish_question"
 	PathSetSubmissions      = "set_submissions"
+	PathSetStreamWatch      = "set_stream_watch"
 	PathEndShow             = "end_show"
 	PathRoomEnter           = "room_enter"
 )
@@ -93,6 +94,11 @@ func (a *API) routes() *http.ServeMux {
 	public(PathLive, a.live)
 	public(PathList, a.list)
 	public(PathPage, a.page)
+	public(PathChannel, a.channel)
+	public(PathPublicPage, a.publicPage)
+	public(PathPublicQuestion, a.publicQuestion)
+	post(PathSetShowVisibility, a.setShowVisibility)
+	post(PathSetShowVisibilityByCode, a.setShowVisibilityByCode)
 	public(PathOnStream, a.onStream)
 	get(PathMyQuestions, a.myQuestions)
 	get(PathMyShowParticipation, a.myShowParticipation)
@@ -135,6 +141,7 @@ func (a *API) routes() *http.ServeMux {
 	post(PathPresentQuestion, a.questionCommand((*facade4askstage.Facade).PresentQuestionByCode))
 	post(PathFinishQuestion, a.questionCommand((*facade4askstage.Facade).FinishQuestionByCode))
 	post(PathSetSubmissions, a.setSubmissions)
+	post(PathSetStreamWatch, a.setStreamWatch)
 	post(PathEndShow, a.endShow)
 	post(PathRoomEnter, a.roomEnter)
 	get(PathHostBroadcastStatus, a.hostBroadcastStatus)
@@ -457,6 +464,30 @@ func (a *API) setSubmissions(w http.ResponseWriter, r *http.Request, f *facade4a
 			return SubmissionsAnswer{}, err
 		}
 		return SubmissionsAnswer{Submissions: controls.Submissions}, nil
+	})
+}
+
+// SetStreamWatchBody is POST set_stream_watch's body: the whole list of the
+// show's watch links (host only); an empty list clears it. Clients omit each
+// entry's source: the server sets it.
+type SetStreamWatchBody struct {
+	Code      string                     `json:"code"`
+	RequestID string                     `json:"requestID,omitempty"`
+	Watch     []dbo4askstage.StreamWatch `json:"watch"`
+}
+
+// StreamWatchAnswer is the stored list after the step.
+type StreamWatchAnswer struct {
+	Watch []dbo4askstage.StreamWatch `json:"watch"`
+}
+
+func (a *API) setStreamWatch(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b SetStreamWatchBody) (StreamWatchAnswer, error) {
+		watch, err := f.SetStreamWatchByCode(r.Context(), c, facade4askstage.SetStreamWatchByCodeRequest{Code: b.Code, RequestID: b.RequestID, Watch: b.Watch})
+		if err != nil {
+			return StreamWatchAnswer{}, err
+		}
+		return StreamWatchAnswer{Watch: watch}, nil
 	})
 }
 

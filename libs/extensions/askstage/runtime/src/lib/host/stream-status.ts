@@ -1,8 +1,9 @@
-// The Studio destination status line (A15): drawn from the host's own call
-// client. daily-js tells every participant `live-streaming-started`,
-// `-updated` (connected | interrupted), `-warning` (nonfatal-error, with the
-// failing endpoints), `-error` (the stream failed) and `-stopped`, each with
-// the stream instance ID; the
+// The Studio destination status line (A15, B3): drawn from the host's own
+// call client. daily-js tells every participant `live-streaming-started`,
+// `-updated` (connected | interrupted, per destination), `-error` (the stream
+// failed) and `-stopped`, each with the stream instance ID; a warning comes
+// as `nonfatal-error` with type `live-streaming-warning` (daily-js 0.94 has
+// no event of that name) and the failing endpoints. The
 // host board names which instance is landscape and which vertical. Only an
 // endpoint's host:port is ever kept: an RTMP URL can carry the stream key.
 
@@ -19,6 +20,12 @@ export interface DestinationLine {
   readonly state: DestinationState;
   /** A warning's failing endpoints, host:port only. */
   readonly endpoints?: readonly string[];
+  /**
+   * Each destination's last update, so one interrupted destination is not
+   * hidden by its sibling reporting connected. Keyed by host:port or a plain
+   * endpoint name, never a URL (it can carry the stream key).
+   */
+  readonly destinations?: Readonly<Record<string, 'connected' | 'interrupted'>>;
 }
 
 export type DestinationLines = Readonly<
@@ -28,9 +35,9 @@ export type DestinationLines = Readonly<
 export const STREAM_EVENTS = [
   'live-streaming-started',
   'live-streaming-updated',
-  'live-streaming-warning',
   'live-streaming-error',
   'live-streaming-stopped',
+  'nonfatal-error',
 ] as const;
 
 /** host:port of an RTMP(S) URL; nothing for anything else. */
@@ -46,10 +53,21 @@ export function endpointHost(url: unknown): string | undefined {
   }
 }
 
+/** A destination's key: host:port, or a plain name; nothing for anything else. */
+function destinationKey(endpoint: unknown): string | undefined {
+  if (typeof endpoint !== 'string') return undefined;
+  return (
+    endpointHost(endpoint) ??
+    (/^[\w.-]{1,64}$/.test(endpoint) ? endpoint : undefined)
+  );
+}
+
 interface StreamEvent {
   readonly action?: string;
+  readonly type?: string;
   readonly instanceId?: string;
   readonly state?: string;
+  readonly endpoint?: { readonly endpoint?: unknown };
   readonly details?: {
     readonly instanceId?: string;
     readonly endpoints?: unknown;
@@ -64,30 +82,58 @@ export function nextLines(
   raw: unknown,
 ): DestinationLines {
   const e = (raw ?? {}) as StreamEvent;
+  const warning =
+    type === 'nonfatal-error' && e.type === 'live-streaming-warning';
+  if (type === 'nonfatal-error' && !warning) return lines;
   const id = e.instanceId ?? e.details?.instanceId;
   const orientation =
     id && id === ids?.landscape
       ? 'landscape'
       : id && id === ids?.portrait
         ? 'portrait'
-        : undefined;
+        : // A warning without an instance belongs to the only stream.
+          warning && !id && ids && !ids.portrait
+          ? 'landscape'
+          : undefined;
   if (!orientation) return lines;
   let line: DestinationLine | undefined;
   switch (type) {
     case 'live-streaming-started':
       line = { orientation, state: 'started' };
       break;
-    case 'live-streaming-updated':
-      if (e.state === 'connected' || e.state === 'interrupted')
+    case 'live-streaming-updated': {
+      if (e.state !== 'connected' && e.state !== 'interrupted') break;
+      const key = destinationKey(e.endpoint?.endpoint);
+      if (!key) {
         line = { orientation, state: e.state };
+        break;
+      }
+      const state: 'connected' | 'interrupted' = e.state;
+      const destinations: Record<string, 'connected' | 'interrupted'> = {
+        ...lines[orientation]?.destinations,
+        [key]: state,
+      };
+      line = {
+        orientation,
+        state: Object.values(destinations).includes('interrupted')
+          ? 'interrupted'
+          : 'connected',
+        destinations,
+      };
       break;
-    case 'live-streaming-warning': {
+    }
+    case 'nonfatal-error': {
       const endpoints = (
         Array.isArray(e.details?.endpoints) ? e.details.endpoints : []
       )
         .map(endpointHost)
         .filter((h): h is string => !!h);
-      line = { orientation, state: 'warning', endpoints };
+      const destinations = lines[orientation]?.destinations;
+      // The destinations' last updates stay: a sibling's later "connected"
+      // must not hide one still interrupted.
+      line = destinations
+        ? { orientation, state: 'warning', endpoints, destinations }
+        : { orientation, state: 'warning', endpoints };
       break;
     }
     case 'live-streaming-error':

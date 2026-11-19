@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import worker, { showRoute } from './worker.mjs';
+import worker, {
+  channelRoute,
+  pages,
+  questionRoute,
+  releasedPages,
+  releasedShowRoute,
+  showRoute,
+} from './worker.mjs';
 
 function harness(status = 404) {
   const calls = [];
@@ -85,13 +92,13 @@ test('root, assets and lazy navigation preserve method, headers and bytes', asyn
   for (const method of ['GET', 'HEAD']) {
     const h = harness();
     const response = await worker.fetch(
-      request('/app/host/bcdf23?view=room', method),
+      request('/app/studio/show/bcdf23?view=room', method),
       h.env,
     );
     assert.equal(response.status, 200);
     assert.equal(await response.text(), method === 'GET' ? 'APP' : '');
     assert.deepEqual(h.calls, [
-      ['/host/bcdf23', '?view=room', method],
+      ['/studio/show/bcdf23', '?view=room', method],
       ['/index.html', '?view=room', method],
     ]);
   }
@@ -102,12 +109,12 @@ test('root, assets and lazy navigation preserve method, headers and bytes', asyn
     '/app/my',
     '/app/purchases',
     '/app/shows',
-    '/app/shows/new',
-    '/app/host',
+    '/app/studio',
+    '/app/studio/show/new',
+    '/app/studio/show/BCdf23',
+    '/app/studio/show/bcdf23/edit',
     '/app/show',
     '/app/show/BCdf23',
-    '/app/show/bcdf23/edit',
-    '/app/follow-up/bcdf23',
     '/app/sso',
     '/app/sso/callback',
     '/app/sso/setup',
@@ -137,21 +144,6 @@ test('serves /app/shows, the document behind the canonical askstage.tv/shows/, w
       ['/shows', '?space=a', method],
       ['/index.html', '?space=a', method],
     ]);
-  }
-});
-
-test('private follow-up deep link serves the app for valid show codes', async () => {
-  for (const method of ['GET', 'HEAD']) {
-    const { env } = harness();
-    assert.equal(
-      (
-        await worker.fetch(
-          request('/app/follow-up/BcDf23', method, 'text/html'),
-          env,
-        )
-      ).status,
-      200,
-    );
   }
 });
 
@@ -186,9 +178,17 @@ test('missing assets, API/auth namespaces and errors never become HTML success',
     '/app/BCdf23',
     '/app/bcdf23/edit',
     '/app/host/abc',
+    // Clean cut (A2, A3): no old address is forwarded, and none redirects.
+    '/app/host',
+    '/app/host/bcdf23',
+    '/app/shows/new',
+    '/app/show/bcdf23/edit',
+    '/app/follow-up/bcdf23',
     '/app/follow-up/abc',
-    '/app/follow-up/bcdf23/extra',
-    '/app/shows/new/extra',
+    '/app/studio/show/bcdf23/extra',
+    '/app/studio/show/abcdef',
+    '/app/studio/bcdf23',
+    '/app/studio/show/new/extra',
     '/app/Host/bcdf23',
     '/app/Checkout',
     '/app/Purchases',
@@ -221,7 +221,7 @@ test('missing assets, API/auth namespaces and errors never become HTML success',
   for (const status of [403, 500, 503]) {
     const h = harness(status);
     assert.equal(
-      (await worker.fetch(request('/app/host/bcdf23'), h.env)).status,
+      (await worker.fetch(request('/app/studio/show/bcdf23'), h.env)).status,
       status,
     );
     assert.equal(h.calls.length, 1);
@@ -235,8 +235,12 @@ test('missing assets, API/auth namespaces and errors never become HTML success',
   ]) {
     const h = harness();
     assert.equal(
-      (await worker.fetch(request('/app/host/bcdf23', 'GET', accept), h.env))
-        .status,
+      (
+        await worker.fetch(
+          request('/app/studio/show/bcdf23', 'GET', accept),
+          h.env,
+        )
+      ).status,
       404,
     );
     assert.equal(h.calls.length, 1);
@@ -252,11 +256,62 @@ test('missing assets, API/auth namespaces and errors never become HTML success',
 test('the stream overlay mark printed by the Go backend is a path the edge forwards', () => {
   // The audience reads this on the stream; a stale path would 404.
   const go = readFileSync(
-    new URL('../../backend/facade4askstage/stream_channels.go', import.meta.url),
+    new URL(
+      '../../backend/facade4askstage/stream_channels.go',
+      import.meta.url,
+    ),
     'utf8',
   );
   const mark = /withCode \+= "(\/[^"]*)" \+ code/.exec(go);
   assert.ok(mark, 'streamMark builder not found');
   assert.match(mark[1] + 'bcdf23', showRoute);
   assert.doesNotMatch('/bcdf23', showRoute);
+});
+
+test('channel link and public question pages serve the app', async () => {
+  const served = [
+    '/app/youtube/@TheCreator',
+    '/app/youtube/@the.creator-1/profile',
+    '/app/show/bcdf23/q/q_AbCdEf0123456789xY',
+    '/app/show/bcdf23/q/q_AbCdEf0123456789xY/how-do-you-price-a-sponsorship',
+    '/app/show/bcdf23/q/q_AbCdEf0123456789xY/Some_Stale-Slug',
+  ];
+  for (const path of served) {
+    const { env } = harness();
+    assert.equal((await worker.fetch(request(path), env)).status, 200, path);
+  }
+  const refused = [
+    '/app/youtube/TheCreator',
+    '/app/youtube/@@TheCreator',
+    '/app/youtube/@The Creator',
+    '/app/youtube/@;x=1',
+    '/app/youtube/@',
+    '/app/youtube/@TheCreator/videos',
+    '/app/youtube/@a/b/profile',
+    '/app/show/bcdf23/q/q_short',
+    '/app/show/bcdf23/q/q_AbCdEf0123456789xY/slug/extra',
+    '/app/show/bcdf23/q',
+  ];
+  for (const path of refused) {
+    const { env } = harness();
+    assert.equal((await worker.fetch(request(path), env)).status, 404, path);
+  }
+});
+
+test('question IDs keep their case: the route never folds them', () => {
+  assert.match('/show/bcdf23/q/q_AbCdEf0123456789xY', questionRoute);
+  assert.match('/show/bcdf23/q/q_abcdef0123456789xy', questionRoute);
+  assert.match('/youtube/@TheCreator', channelRoute);
+  assert.match('/youtube/@TheCreator/profile', channelRoute);
+  assert.doesNotMatch('/youtube/@TheCreator/', channelRoute);
+});
+
+test('the released list is the old app; the app list is Studio (split for release order)', () => {
+  assert.equal(releasedPages.has('/studio'), false);
+  assert.equal(releasedPages.has('/host'), true);
+  assert.equal(releasedShowRoute.test('/studio/show/bcdf23'), false);
+  assert.equal(releasedShowRoute.test('/follow-up/bcdf23'), true);
+  assert.equal(pages.has('/studio'), true);
+  assert.equal(pages.has('/host'), false);
+  assert.equal(showRoute.test('/studio/show/bcdf23/edit'), true);
 });

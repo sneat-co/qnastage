@@ -39,7 +39,7 @@ import { provideAskstageDailyRoom } from '../captions/room-call';
       @if (planDemoLink()) {
         <a
           data-test="plan-demo"
-          routerLink="/shows/new"
+          routerLink="/studio/show/new"
           [queryParams]="{ level: 'demo' }"
           >Plan a new demo</a
         >

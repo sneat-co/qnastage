@@ -13,10 +13,30 @@ export {
 export { provideAskstage } from './lib/provide-askstage';
 export {
   askstageRoutes,
-  followUpCodeMatcher,
-  hostCodeMatcher,
+  prefixedCodeMatcher,
   showCodeMatcher,
+  studioShowMatcher,
 } from './lib/askstage-routing';
+export {
+  channelLinkGuard,
+  channelLinkMatcher,
+  channelProfileMatcher,
+  ChannelLookup,
+  QUESTION_ID_PATTERN,
+  questionPageMatcher,
+} from './lib/public/public-routing';
+export {
+  ASKSTAGE_PUBLIC_PAGE_API,
+  type ChannelAnswer,
+  type PublicPageApi,
+  type PublicQuestion,
+  type PublicQuestionAnswer,
+  type PublicShow,
+  type PublicShowAnswer,
+  type QuestionClip,
+  type ShowVisibility,
+} from './lib/public/public-page-api';
+export { ShowCodeEntryComponent } from './lib/audience/show-code-entry.component';
 export { SHOW_CODE_PATTERN, showCodeFrom } from './lib/audience/question-form';
 export {
   ASKSTAGE_AUDIENCE_SOURCE,
@@ -66,6 +86,7 @@ export {
   plannedShowMatch,
   plannedShowMatcher,
   plannerGuard,
+  studioPlannedShowMatcher,
   PlanLookup,
 } from './lib/planning/planning-routes';
 export {
@@ -79,6 +100,7 @@ export {
   type ShowAnswer,
   type ShowDateBody,
   type ShowRefBody,
+  type ShowVisibilityBody,
   type ShowState as PlannedShowState,
 } from './lib/planning/planning-api';
 export { ASKSTAGE_TIME_ZONE } from './lib/planning/plan-dates';
@@ -119,3 +141,12 @@ export {
 } from './lib/audience/participant-clip-api';
 
 export { ASKSTAGE_TEST_QUESTION_BOOSTS } from './lib/audience/question-boost.component';
+
+export {
+  playableStreams,
+  pickStream,
+  youtubeVideoIDFrom,
+  twitchChannelFrom,
+} from './lib/audience/stream-player';
+export { StreamPlayerComponent } from './lib/audience/stream-player.component';
+export { ShareLinkComponent } from './lib/brand/share-link.component';

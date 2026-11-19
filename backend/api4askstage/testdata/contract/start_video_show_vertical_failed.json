@@ -26,7 +26,8 @@
       "grantedMinutes": 120,
       "vertical": true,
       "verticalStatus": "failed",
-      "verticalFailedAt": "2026-11-21T18:00:00Z"
+      "verticalFailedAt": "2026-11-21T18:00:00Z",
+      "visibility": "unlisted"
     }
   }
 }

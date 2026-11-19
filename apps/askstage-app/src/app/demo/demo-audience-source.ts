@@ -161,6 +161,12 @@ export class DemoAudienceSource implements AudienceSource {
             counts: { ...this.counts },
             asOf: new Date().toISOString(),
             pollSeconds: this.state === 'ended' ? 0 : 5,
+            // The host's watch links (stream.watch): a public, embeddable
+            // YouTube live video and a Twitch channel, for the player.
+            watch: [
+              { platform: 'youtube', videoID: 'M7lc1UVf-VE', source: 'host' },
+              { platform: 'twitch', channel: 'twitchdev', source: 'host' },
+            ],
           };
         }),
       list: (version: number) =>

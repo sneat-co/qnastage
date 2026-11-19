@@ -258,6 +258,42 @@ describe('PlannedShowPageComponent', () => {
     expect(text).not.toContain('Publish for free');
   });
 
+  it('the Public toggle is off by default and sends set_show_visibility, keeping its answer', async () => {
+    const { fixture } = setup();
+    const text = await settle(fixture);
+    expect(text).toContain(
+      'Public shows can appear in search results and on your channel page. Unlisted shows are only for people with the link.',
+    );
+    const toggle = el(fixture, 'public') as HTMLElement & { checked: boolean };
+    expect(toggle.checked).toBe(false);
+    toggle.dispatchEvent(
+      new CustomEvent('ionChange', { detail: { checked: true } }),
+    );
+    await settle(fixture);
+    expect(api.visibilities).toEqual([
+      {
+        spaceID: 'spacezulu7q',
+        showID: 'sh_w2rh6vxyqudu7ui7ptux',
+        visibility: 'public',
+      },
+    ]);
+    expect(api.shows[0].visibility).toBe('public');
+    expect(toggle.checked).toBe(true);
+  });
+
+  it('a refused visibility change puts the toggle back and says so', async () => {
+    const { fixture } = setup();
+    await settle(fixture);
+    api.failNext.visibility = NO_ANSWER;
+    const toggle = el(fixture, 'public') as HTMLElement & { checked: boolean };
+    toggle.dispatchEvent(
+      new CustomEvent('ionChange', { detail: { checked: true } }),
+    );
+    await settle(fixture);
+    expect(toggle.checked).toBe(false);
+    expect(el(fixture, 'error').textContent).toBeTruthy();
+  });
+
   it('switches to the free demo level with {kind: video, demo: true} and offers Publish', async () => {
     slots = {
       free: { used: 1, limit: 12 },
@@ -723,7 +759,7 @@ describe('PlannedShowPageComponent', () => {
     expect(api.deletes).toEqual([
       { spaceID: 'spacezulu7q', showID: 'sh_w2rh6vxyqudu7ui7ptux' },
     ]);
-    expect(navigate).toHaveBeenCalledWith(['/shows'], {
+    expect(navigate).toHaveBeenCalledWith(['/studio'], {
       queryParams: { space: 'spacezulu7q' },
       replaceUrl: true,
     });

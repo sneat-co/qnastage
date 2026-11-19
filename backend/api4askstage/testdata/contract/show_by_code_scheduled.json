@@ -20,7 +20,8 @@
       "createdAt": "2026-11-20T18:00:08.8Z",
       "publishedAt": "2026-11-20T18:00:11Z",
       "start": "2026-11-22T20:30:00Z",
-      "durationMinutes": 45
+      "durationMinutes": 45,
+      "visibility": "unlisted"
     }
   }
 }

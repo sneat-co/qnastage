@@ -29,8 +29,9 @@ describe('Studio destination status line (A15)', () => {
     expect(lineText(must(lines.portrait))).toBe(
       'Vertical: interrupted, reconnecting',
     );
-    lines = nextLines(lines, ids, 'live-streaming-warning', {
+    lines = nextLines(lines, ids, 'nonfatal-error', {
       action: 'nonfatal-error',
+      type: 'live-streaming-warning',
       warningMsg:
         'rtmp-warning: Error from RTMP url: rtmp://a.test:1936/live/SECRETKEY',
       details: {
@@ -82,7 +83,8 @@ describe('Studio destination status line (A15)', () => {
       'Landscape: the stream failed',
     );
     expect(
-      nextLines({}, ids, 'live-streaming-warning', {
+      nextLines({}, ids, 'nonfatal-error', {
+        type: 'live-streaming-warning',
         details: { instanceId: ids.landscape },
       }).landscape?.endpoints,
     ).toEqual([]);
@@ -95,6 +97,93 @@ describe('Studio destination status line (A15)', () => {
       ),
     ).toEqual({});
   });
+  it('hears a warning only as nonfatal-error of type live-streaming-warning', () => {
+    expect(
+      nextLines({}, ids, 'nonfatal-error', {
+        type: 'screen-share-error',
+        details: { instanceId: ids.landscape },
+      }),
+    ).toEqual({});
+    // daily-js 0.94 has no live-streaming-warning event.
+    expect(
+      nextLines({}, ids, 'live-streaming-warning', {
+        details: { instanceId: ids.landscape },
+      }),
+    ).toEqual({});
+    // Without an instance it belongs to the only stream; with two, to none.
+    const one = { landscape: ids.landscape };
+    expect(
+      nextLines({}, one, 'nonfatal-error', { type: 'live-streaming-warning' })
+        .landscape?.state,
+    ).toBe('warning');
+    expect(
+      nextLines({}, ids, 'nonfatal-error', { type: 'live-streaming-warning' }),
+    ).toEqual({});
+  });
+
+  it('keeps one destination interrupted while its sibling reports connected', () => {
+    const update = (state: string, endpoint: string) => ({
+      instanceId: ids.landscape,
+      state,
+      endpoint: { endpoint },
+    });
+    let lines = nextLines({}, ids, 'live-streaming-started', {
+      instanceId: ids.landscape,
+    });
+    lines = nextLines(
+      lines,
+      ids,
+      'live-streaming-updated',
+      update('interrupted', 'rtmps://a.rtmp.youtube.com/live2/SECRETKEY'),
+    );
+    lines = nextLines(
+      lines,
+      ids,
+      'live-streaming-updated',
+      update('connected', 'tw'),
+    );
+    expect(lines.landscape?.state).toBe('interrupted');
+    expect(JSON.stringify(lines)).not.toContain('SECRET');
+    // A warning in between keeps what each destination last said.
+    lines = nextLines(lines, ids, 'nonfatal-error', {
+      type: 'live-streaming-warning',
+      details: { instanceId: ids.landscape },
+    });
+    lines = nextLines(
+      lines,
+      ids,
+      'live-streaming-updated',
+      update('connected', 'tw'),
+    );
+    expect(lines.landscape?.state).toBe('interrupted');
+    lines = nextLines(
+      lines,
+      ids,
+      'live-streaming-updated',
+      update('connected', 'rtmps://a.rtmp.youtube.com/live2/SECRETKEY'),
+    );
+    expect(lines.landscape?.state).toBe('connected');
+    // A restart forgets the destinations.
+    lines = nextLines(lines, ids, 'live-streaming-started', {
+      instanceId: ids.landscape,
+    });
+    expect(lines.landscape).toEqual({
+      orientation: 'landscape',
+      state: 'started',
+    });
+    // An endpoint that is neither host:port nor a plain name is not kept.
+    lines = nextLines(
+      lines,
+      ids,
+      'live-streaming-updated',
+      update('interrupted', 'https://x.test/a?key=SECRET'),
+    );
+    expect(lines.landscape).toEqual({
+      orientation: 'landscape',
+      state: 'interrupted',
+    });
+  });
+
   it('keeps only host:port of RTMP endpoints', () => {
     expect(endpointHost('rtmps://a.rtmp.youtube.com/live2/key')).toBe(
       'a.rtmp.youtube.com',

@@ -1,6 +1,7 @@
 package facade4askstage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -273,6 +274,15 @@ type HostBoardAnswer struct {
 	// Video: the show's level is video, so the dashboard shows its video
 	// controls without reading show_by_code.
 	Video bool `json:"video,omitempty"`
+	// Watch is a video show's stream.watch, never cached (the public live
+	// answer may be up to 5 min old), for Studio's watch-link form; with
+	// none set it is left out, which a loaded video answer reads as none.
+	Watch []dbo4askstage.StreamWatch `json:"watch,omitempty"`
+	// Visibility is for the host role only: Studio's Public / Unlisted
+	// switch (AP-6d), saved by code with set_show_visibility_by_code, which
+	// checks the Space's owner or admin itself. show_by_code does not answer
+	// an ended show, when question pages matter most.
+	Visibility string `json:"visibility,omitempty"`
 }
 
 // staffLevelOf answers the caller's staff level on the show: host (an
@@ -393,6 +403,16 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 		}
 	}
 	answer.Demo, answer.DemoCaps, answer.Video = s.IsDemo(), demoCaps(s), s.LevelKind() == dbo4askstage.LevelVideo
+	if answer.Role == StaffRoleHost {
+		answer.Visibility = cmp.Or(s.Settings.Visibility, dbo4askstage.ShowVisibilityUnlisted)
+	}
+	if answer.Video {
+		var watch []dbo4askstage.StreamWatch
+		if s.Stream != nil {
+			watch = s.Stream.Watch
+		}
+		answer.Watch = watch
+	}
 	if f.happenings != nil && s.State != dbo4askstage.ShowStateCancelled {
 		// A cancelled show has no start, as in live: the calendar is not read.
 		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.ShowID)

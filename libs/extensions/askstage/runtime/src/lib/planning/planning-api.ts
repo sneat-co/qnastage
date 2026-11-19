@@ -16,6 +16,7 @@ import { HttpParams } from '@angular/common/http';
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom } from 'rxjs';
+import type { ShowVisibility } from '../public/public-page-api';
 import {
   ASKSTAGE_REFERRAL_CONFIG,
   createShowReferralBody,
@@ -94,6 +95,16 @@ export interface PlannedShow {
   /** RFC 3339: the start, while the show has a date (Sheet 1b, D2). */
   readonly start?: string;
   readonly durationMinutes?: number;
+  /**
+   * AP-6d `settings.visibility`. A public show can appear in search results
+   * and on its channel page; absent reads as unlisted (the default).
+   */
+  readonly visibility?: ShowVisibility;
+}
+
+/** POST askstage/set_show_visibility: any state but cancelled; owner or admin. */
+export interface ShowVisibilityBody extends ShowRefBody {
+  readonly visibility: ShowVisibility;
 }
 
 /** The expected audience (revision 14 `settings.counters`; Sheet 1c P3: "small" by default). */
@@ -105,7 +116,7 @@ export const COUNTERS_OF: Record<AudienceSize, 10 | 200> = {
 };
 
 /** Sheet 1c P3's example settings: unlisted, a 120-second caller turn. */
-export const DEFAULT_VISIBILITY = 'unlisted';
+export const DEFAULT_VISIBILITY: ShowVisibility = 'unlisted';
 export const DEFAULT_CALLER_SECONDS = 120;
 
 /** POST askstage/create_show (CreateShowBody). */
@@ -212,6 +223,8 @@ export interface PlanningApi {
    * none. Refusals: 409 `invalid_state` (no longer a plan); 503 `unavailable`.
    */
   removeShowDate(body: ShowRefBody): Promise<PlannedShow>;
+  /** Public or unlisted (set_show_visibility); refused for a cancelled show. */
+  setShowVisibility(body: ShowVisibilityBody): Promise<PlannedShow>;
 }
 
 export const ASKSTAGE_PLANNING_API = new InjectionToken<PlanningApi>(
@@ -273,6 +286,10 @@ export class SneatPlanningApi implements PlanningApi {
 
   async removeShowDate(body: ShowRefBody): Promise<PlannedShow> {
     return this.postShow('askstage/remove_show_date', body);
+  }
+
+  async setShowVisibility(body: ShowVisibilityBody): Promise<PlannedShow> {
+    return this.postShow('askstage/set_show_visibility', body);
   }
 
   private async postShow(path: string, body: object): Promise<PlannedShow> {
