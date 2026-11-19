@@ -14,6 +14,8 @@ export function createShowRoomEntry(
   retry = { at: 0 },
   /** A viewer's entry: a refusal means the person is not an invited viewer. */
   viewer = false,
+  /** Called when a free demo's room is refused for a full pool or a spent account. */
+  onDemoRefused?: () => void,
 ): (signal: AbortSignal) => Promise<IMeetingRoomEntry> {
   return async (signal) => {
     checkActive(signal, isCurrent);
@@ -31,6 +33,8 @@ export function createShowRoomEntry(
       // A free demo's slot is taken when the host first enters: the host's
       // refusals name the next free time; a guest's names the closed room.
       const code = errorCode(error);
+      if (code === 'demo_pool_full' || code === 'demo_account_used')
+        onDemoRefused?.();
       if (
         code === 'demo_pool_full' ||
         code === 'demo_account_used' ||

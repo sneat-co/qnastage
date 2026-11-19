@@ -19,6 +19,7 @@ import {
   ChangeDetectorRef,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   input,
@@ -72,6 +73,7 @@ import {
   videoQuestionsUsedUp,
 } from './host-dashboard';
 import type { WaitingQuestion } from './host-source';
+import { VideoStartSource } from './video-start-source';
 import {
   VideoStartPanelComponent,
   type VideoStartContext,
@@ -181,6 +183,8 @@ export class HostDashboardPageComponent implements OnDestroy {
     this.staff.$accessGeneration();
     return { at: 0 };
   });
+  /** The demo room was refused for a full pool or a spent account: offer a new demo. */
+  protected readonly $demoRefused = signal(false);
   protected readonly $roomEntry = computed<ShowRoomEntry>(() => {
     const { code } = this.$staffScope();
     this.$roomRetirement();
@@ -189,6 +193,8 @@ export class HostDashboardPageComponent implements OnDestroy {
       code,
       () => this.$roomOpen() && this.canOpenRoom(entry),
       this.$roomRetry(),
+      false,
+      () => this.$demoRefused.set(true),
     );
     return entry;
   });
@@ -306,6 +312,18 @@ export class HostDashboardPageComponent implements OnDestroy {
       },
     ];
   });
+  private readonly videoSource = inject(VideoStartSource);
+  private readonly life = new AbortController();
+  private readonly $videoLevel = signal<
+    { readonly code: string; readonly video: boolean } | undefined
+  >(undefined);
+  /** A video show: known from the board answer (demo, stream mode) or read once. */
+  protected readonly $isVideo = computed(
+    () =>
+      !!this.$answer()?.demo ||
+      !!this.$answer()?.streamMode ||
+      (this.$videoLevel()?.code === this.code() && !!this.$videoLevel()?.video),
+  );
   protected readonly $canPrepareVideo = computed(
     () =>
       this.$videoVisible() &&
@@ -373,6 +391,31 @@ export class HostDashboardPageComponent implements OnDestroy {
   });
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.life.abort());
+    effect(() => {
+      // Learn whether this is a video show (the board answer has no level):
+      // only once, for a host who could run one, and never for a text show.
+      const code = this.code();
+      const needed =
+        this.$canPrepareVideo() &&
+        !this.$answer()?.demo &&
+        !this.$answer()?.streamMode &&
+        this.$videoLevel()?.code !== code;
+      if (!needed) return;
+      untracked(() => {
+        this.$videoLevel.set({ code, video: false });
+        this.videoSource.resolve(code, this.life.signal).then(
+          (show) => {
+            if (this.code() === code)
+              this.$videoLevel.set({
+                code,
+                video: show.level?.kind === 'video',
+              });
+          },
+          () => undefined,
+        );
+      });
+    });
     effect(() => {
       // Changing identity/show or losing access closes the media view.
       // Restored access requires another explicit Open/Join action.
@@ -455,7 +498,10 @@ export class HostDashboardPageComponent implements OnDestroy {
   }
 
   protected openRoom(entry: ShowRoomEntry): void {
-    if (this.canOpenRoom(entry)) this.$openedRoomEntry.set(entry);
+    if (this.canOpenRoom(entry)) {
+      this.$demoRefused.set(false);
+      this.$openedRoomEntry.set(entry);
+    }
   }
 
   private retireRoomEntry(): void {

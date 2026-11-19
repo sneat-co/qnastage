@@ -17,6 +17,7 @@
 // show_by_code answers plans only, so a published show is on this page only
 // in the visit that published it; reloaded, its address is the public page.
 
+import { loginRedirectPath } from '@sneat/auth-core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
@@ -594,6 +595,13 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                       >Choose a show</a
                     >
                   </p>
+                } @else if (show.level.demo && !$uid()) {
+                  <section data-test="demo-sign-in">
+                    <p role="status">Sign in to check demo availability.</p>
+                    <ion-button data-test="sign-in" (click)="signIn()"
+                      >Sign in</ion-button
+                    >
+                  </section>
                 } @else if (show.level.demo && !$slots()) {
                   <section data-test="demo-checking">
                     <p role="status">Checking demo availability…</p>
@@ -768,7 +776,7 @@ export class PlannedShowPageComponent {
   );
 
   private readonly demoSlotsApi = inject(ASKSTAGE_DEMO_SLOTS_API);
-  private readonly $uid = toSignal(inject(ASKSTAGE_AUDIENCE_VIEWER).userID);
+  protected readonly $uid = toSignal(inject(ASKSTAGE_AUDIENCE_VIEWER).userID);
   /** The demo slots; unknown until read (or when the read fails). */
   protected readonly $slots = signal<DemoSlots | undefined>(undefined);
   protected readonly $demoLabel = computed(() =>
@@ -834,6 +842,12 @@ export class PlannedShowPageComponent {
       slots = undefined;
     }
     if (this.slotsUser === uid) this.$slots.set(slots);
+  }
+
+  protected signIn(): void {
+    this.router
+      .navigateByUrl(loginRedirectPath(this.router.url))
+      .catch(console.error);
   }
 
   protected retrySlots(): void {

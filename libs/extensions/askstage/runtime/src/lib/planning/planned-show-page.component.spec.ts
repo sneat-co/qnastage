@@ -35,6 +35,7 @@ import {
 let api: FakePlanningApi;
 let dialogs: FakeDialogs;
 let slots: DemoSlots | undefined;
+let signedOut = false;
 
 function setup(code = 'rc8zf4', held?: typeof GOLDEN_SHOW) {
   TestBed.configureTestingModule({
@@ -43,7 +44,10 @@ function setup(code = 'rc8zf4', held?: typeof GOLDEN_SHOW) {
       provideRouter([]),
       {
         provide: ASKSTAGE_AUDIENCE_VIEWER,
-        useValue: { userID: of('planner'), signedIn: of(true) },
+        useValue: {
+          userID: of(signedOut ? undefined : 'planner'),
+          signedIn: of(!signedOut),
+        },
       },
       {
         provide: FollowUpSource,
@@ -79,6 +83,7 @@ beforeEach(() => {
   api.shows = [DATED_SHOW];
   dialogs = new FakeDialogs();
   slots = undefined;
+  signedOut = false;
 });
 
 afterEach(() => TestBed.resetTestingModule());
@@ -268,6 +273,19 @@ describe('PlannedShowPageComponent', () => {
     expect(text).toContain('Free demos: 1 of 12 used in the last 24 hours.');
     expect(has(fixture, 'publish')).toBe(true);
     expect(has(fixture, 'demo-checkout')).toBe(false);
+  });
+
+  it('asks a signed-out person to sign in instead of checking forever', async () => {
+    signedOut = true;
+    api.shows = [
+      { ...DATED_SHOW, level: { kind: 'video', demo: true }, demo: true },
+    ];
+    const { fixture } = setup();
+    const text = await settle(fixture);
+    expect(text).toContain('Sign in to check demo availability');
+    expect(text).not.toContain('Checking demo availability');
+    expect(has(fixture, 'sign-in')).toBe(true);
+    expect(has(fixture, 'publish')).toBe(false);
   });
 
   it('does not publish a demo as free while the slots are unknown, and can retry', async () => {
