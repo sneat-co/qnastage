@@ -10,9 +10,11 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/sneatauth"
 	"github.com/stretchr/testify/require"
 )
 
@@ -71,6 +73,7 @@ func guestHTTPEnv(t *testing.T) (*env, *guestHTTPPort) {
 	o := options(e.clock, 2)
 	o.StaffGrants = &viewersHTTPPort{}
 	o.GuestInvites, o.GuestAdmission = p, p
+	o.FullSignIn = func(tok *sneatauth.Token) bool { return tok.UID != uidOutsider } // the outsider signed in anonymously
 	o.CallerBroadcastWording = f.CallerBroadcastNoticeID
 	o.CallInConsents = syntheticCallInConsent{}
 	o.CallInEntitlements = &syntheticEntitlements{roles: map[string][]string{uidViewerA: {f.ParticipantRoleGuest}}}
@@ -125,6 +128,13 @@ func TestGuestInviteRoutes(t *testing.T) {
 	require.Equal(t, http.StatusGone, e.do(http.MethodPost, PathAcceptGuestInvite, uidViewerA, invite).Code)
 
 	require.Equal(t, http.StatusUnauthorized, e.do(http.MethodPost, PathAcceptGuestInvite, "", invite).Code)
+	w = e.do(http.MethodPost, PathAcceptGuestInvite, uidOutsider, invite)
+	require.Equal(t, http.StatusForbidden, w.Code)
+	require.Contains(t, w.Body.String(), `"code":"full_sign_in_required"`)
+	e.update(dal4askstage.NewShowKey(testShow), update.ByFieldName("state", dbo4askstage.ShowStatePlanning))
+	w = e.do(http.MethodPost, PathDeclineGuestInvite, uidViewerA, invite)
+	require.Equal(t, http.StatusConflict, w.Code)
+	require.Contains(t, w.Body.String(), `"code":"guest_invite_not_yet"`)
 	require.Equal(t, http.StatusMethodNotAllowed, e.do(http.MethodGet, PathAcceptGuestInvite, uidViewerA, "").Code)
 	require.Equal(t, http.StatusBadRequest, e.do(http.MethodPost, PathGuestInvite, uidViewerA, `{"code":"x","pin":"p","extra":1}`).Code)
 }

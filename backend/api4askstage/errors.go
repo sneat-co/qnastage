@@ -73,6 +73,8 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrShowNotFound}, apiError{http.StatusNotFound, "show_not_found", "No show has this code.", 0, ""}},
 	{[]error{facade4askstage.ErrGuestInviteInvalid}, apiError{http.StatusNotFound, "guest_invite_invalid", "This invite link is not valid.", 0, ""}},
 	{[]error{facade4askstage.ErrGuestInviteClosed}, apiError{http.StatusGone, "guest_invite_closed", "This invite is no longer valid. Ask the host for a new link.", 0, ""}},
+	{[]error{facade4askstage.ErrGuestInviteNeedsAccount}, apiError{http.StatusForbidden, "full_sign_in_required", "Sign in with a full account to accept the invite.", 0, ""}},
+	{[]error{facade4askstage.ErrGuestInviteNotYet}, apiError{http.StatusConflict, "guest_invite_not_yet", "This show is not published yet. Open the link again once it is.", 0, ""}},
 	{[]error{facade4askstage.ErrGuestInviteLimit}, apiError{http.StatusConflict, "limit_reached", "This show has 20 live guest invites; revoke one first.", 0, "guestInvites"}},
 	{[]error{facade4askstage.ErrGuestInvitesUnavailable}, apiError{http.StatusServiceUnavailable, "guest_invites_unavailable", "Guest invites are not available right now.", 0, ""}},
 	{[]error{facade4askstage.ErrQuestionNotFound}, apiError{http.StatusNotFound, "question_not_found", "No such question in this show.", 0, ""}},

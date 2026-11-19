@@ -71,6 +71,12 @@ func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r Staf
 // the show's host or a Space owner or admin may (viewerGrantAuthority);
 // AskStage refuses a moderator itself.
 func (f *Facade) RevokeStaffRoleByCode(ctx context.Context, caller Caller, r StaffGrantRequest) (*StaffGrantAnswer, error) {
+	if r.Role == ParticipantRoleGuest && f.guestInvitesReady() == nil && f.callInEntitlements != nil {
+		// A removed guest's link must not admit them again (R7.1a).
+		if err := f.revokeGuestInvitesOf(ctx, caller, r.Code, r.ContactID); err != nil {
+			return nil, err
+		}
+	}
 	return f.staffRoleByCode(ctx, caller, r, true)
 }
 

@@ -173,7 +173,7 @@ func (f *Facade) roomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 		}
 		speakerReadErr = readErr
 		viewer = viewerContact(access.Roles, access.ContactID)
-		if readErr == nil && slices.Contains(access.Roles, ParticipantRoleSpeaker) && !access.CanHost && !slices.Contains(access.Roles, ParticipantRoleModerator) {
+		if readErr == nil && slices.Contains(access.Roles, ParticipantRoleSpeaker) && !access.CanHost && !slices.Contains(access.Roles, ParticipantRoleModerator) && !slices.Contains(access.Roles, ParticipantRoleGuest) {
 			// An expired turn still falls back to the viewer seat.
 			return f.speakerOrViewerEntry(ctx, tx, show, userID, s, viewer)
 		}

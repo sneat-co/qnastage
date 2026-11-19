@@ -151,7 +151,10 @@ func (e *guestEnv) mint(t *testing.T) GuestInviteRef {
 	return GuestInviteRef{Code: e.code, InviteID: a.InviteID, Pin: a.Pin}
 }
 
-var guestUser = Caller{UserID: "u_guest"}
+var (
+	guestUser  = Caller{UserID: "u_guest", FullSignIn: true}
+	otherGuest = Caller{UserID: "u_v1", FullSignIn: true}
+)
 
 // create_guest_invite: only the show's host or a Space owner or admin mints a
 // link, on a show not over; at most 20 live invites.
@@ -327,7 +330,7 @@ func TestAcceptGuestInviteByCode(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, e.g.admitted, 2)
 	// someone else: closed, nothing admitted
-	_, err = e.f.AcceptGuestInviteByCode(ctx, viewer1, ref)
+	_, err = e.f.AcceptGuestInviteByCode(ctx, otherGuest, ref)
 	require.ErrorIs(t, err, ErrGuestInviteClosed)
 	require.Len(t, e.g.admitted, 2)
 	_, err = e.f.AcceptGuestInviteByCode(ctx, guestUser, GuestInviteRef{Code: e.code, InviteID: ref.InviteID, Pin: "wrong"})
@@ -367,7 +370,19 @@ func TestAcceptGuestInviteByCode(t *testing.T) {
 	e.g.admitErr = nil
 	_, err = e.f.AcceptGuestInviteByCode(ctx, Caller{}, ref)
 	require.ErrorIs(t, err, ErrUnauthenticated)
+	// an anonymous (not full) sign-in may not answer an invite
+	anon := Caller{UserID: "u_anon"}
+	_, err = e.f.AcceptGuestInviteByCode(ctx, anon, e.mint(t))
+	require.ErrorIs(t, err, ErrGuestInviteNeedsAccount)
+	_, err = e.f.DeclineGuestInviteByCode(ctx, anon, e.mint(t))
+	require.ErrorIs(t, err, ErrGuestInviteNeedsAccount)
 	last := e.mint(t)
+	// a show still being planned: not yet
+	e.put(t, dbo4askstage.ShowStatePlanning)
+	_, err = e.f.AcceptGuestInviteByCode(ctx, guestUser, last)
+	require.ErrorIs(t, err, ErrGuestInviteNotYet)
+	_, err = e.f.DeclineGuestInviteByCode(ctx, guestUser, last)
+	require.ErrorIs(t, err, ErrGuestInviteNotYet)
 	e.put(t, dbo4askstage.ShowStateEnded)
 	_, err = e.f.AcceptGuestInviteByCode(ctx, guestUser, last)
 	require.ErrorIs(t, err, ErrInvalidState)
@@ -471,4 +486,68 @@ func TestRevokeGuestRole(t *testing.T) {
 	require.ErrorIs(t, err, ErrBadRequest)
 	require.Len(t, rv.revoked, 2)
 	require.Equal(t, 2, p.applied)
+}
+
+// guestContacts resolves a user to their contact on the show.
+type guestContacts struct {
+	CallInEntitlements
+	contacts map[string]string
+	errs     map[string]error
+}
+
+func (g *guestContacts) Read(_ context.Context, _ dal.ReadSession, _ dal4askstage.ShowRef, uid string) (CallInAccess, error) {
+	if err := g.errs[uid]; err != nil {
+		return CallInAccess{}, err
+	}
+	return CallInAccess{ContactID: g.contacts[uid], Roles: []string{ParticipantRoleGuest}}, nil
+}
+
+// Removing a guest (revoke_staff_role, role guest) also revokes the accepted
+// invites they claimed, so their old link cannot admit them again (B1).
+func TestRevokeGuestRoleRevokesTheirInvites(t *testing.T) {
+	e := newGuestEnv(t)
+	ctx := t.Context()
+	rv := &revokingFixture{staffFixture: e.b.staffFixture}
+	f := NewFacade(e.db, Options{StaffGrants: rv, SpaceRoles: defaultSpaceRoles(), Roles: defaultRoles(), GuestInvites: e.g, GuestAdmission: e.g})
+	ent := &guestContacts{contacts: map[string]string{guestUser.UserID: "contact1", "u_other": "c-other"}, errs: map[string]error{"u_gone": ErrForbidden}}
+	f.callInEntitlements = ent
+	mine := e.mint(t)
+	_, err := f.AcceptGuestInviteByCode(ctx, guestUser, mine)
+	require.NoError(t, err)
+	others := e.mint(t)
+	e.g.invites[others.InviteID].Status, e.g.invites[others.InviteID].ClaimedBy = GuestInviteAccepted, "u_other"
+	gone := e.mint(t)
+	e.g.invites[gone.InviteID].Status, e.g.invites[gone.InviteID].ClaimedBy = GuestInviteAccepted, "u_gone"
+	pending := e.mint(t)
+	r := StaffGrantRequest{Code: e.code, ContactID: "contact1", Role: ParticipantRoleGuest}
+
+	_, err = f.RevokeStaffRoleByCode(ctx, modUser, r) // not a manager
+	require.ErrorIs(t, err, ErrShowNotFound)
+	e.g.listErr = errFault
+	_, err = f.RevokeStaffRoleByCode(ctx, organiser, r)
+	require.ErrorIs(t, err, errFault)
+	e.g.listErr, ent.errs["u_other"] = nil, errFault
+	_, err = f.RevokeStaffRoleByCode(ctx, organiser, r)
+	require.ErrorIs(t, err, errFault)
+	delete(ent.errs, "u_other")
+	e.g.revokeErr = errFault
+	_, err = f.RevokeStaffRoleByCode(ctx, organiser, r)
+	require.ErrorIs(t, err, errFault)
+	e.g.revokeErr = nil
+	for _, id := range []string{mine.InviteID, others.InviteID, gone.InviteID} {
+		require.Equal(t, GuestInviteAccepted, e.g.invites[id].Status, id)
+	}
+	require.Empty(t, rv.revoked)
+
+	a, err := f.RevokeStaffRoleByCode(ctx, hostUser, r)
+	require.NoError(t, err)
+	require.Equal(t, &StaffGrantAnswer{ContactID: "contact1", Role: ParticipantRoleGuest}, a)
+	require.Equal(t, []string{"contact1/guest"}, rv.revoked)
+	require.Equal(t, GuestInviteRevoked, e.g.invites[mine.InviteID].Status)
+	require.Equal(t, GuestInviteAccepted, e.g.invites[others.InviteID].Status) // another guest's
+	require.Equal(t, GuestInviteAccepted, e.g.invites[gone.InviteID].Status)   // no role any more: skipped
+	require.Equal(t, GuestInvitePending, e.g.invites[pending.InviteID].Status)
+	_, err = f.AcceptGuestInviteByCode(ctx, guestUser, mine) // the old link no longer admits
+	require.ErrorIs(t, err, ErrGuestInviteClosed)
+	require.Len(t, e.g.admitted, 1)
 }

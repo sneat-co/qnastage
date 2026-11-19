@@ -114,7 +114,7 @@ const STATUS_TEXT: Record<GuestInvite['status'], string> = {
                   >Copy</ion-button
                 >
               }
-              @if (i.status === 'pending' || i.status === 'accepted') {
+              @if (i.status === 'pending') {
                 <ion-button
                   slot="end"
                   fill="clear"

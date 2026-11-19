@@ -53,6 +53,11 @@ var (
 	ErrGuestInviteClosed = errors.New("askstage: guest invite is no longer valid")
 	// ErrGuestInviteLimit: a show already has MaxGuestInvites live invites.
 	ErrGuestInviteLimit = errors.New("askstage: too many guest invites")
+	// ErrGuestInviteNeedsAccount: an anonymous sign-in may not use a guest
+	// invite (it would burn the single-use link on a throwaway identity).
+	ErrGuestInviteNeedsAccount = errors.New("askstage: sign in with a full account to use a guest invite")
+	// ErrGuestInviteNotYet: the show is still being planned (not public).
+	ErrGuestInviteNotYet = errors.New("askstage: the show is not published yet")
 )
 
 // GuestInviteRecord is one invite as the GuestInvites port answers it.
@@ -305,12 +310,18 @@ func (f *Facade) DeclineGuestInviteByCode(ctx context.Context, caller Caller, r 
 }
 
 func (f *Facade) answerGuestInvite(ctx context.Context, caller Caller, r GuestInviteRef, accept bool) (*GuestInviteView, error) {
+	if caller.UserID != "" && !caller.FullSignIn {
+		return nil, ErrGuestInviteNeedsAccount
+	}
 	inv, s, err := f.presentedInvite(ctx, caller, r)
 	if err != nil {
 		return nil, err
 	}
 	if err = guestManageableState(s); err != nil {
 		return nil, err
+	}
+	if s.State == dbo4askstage.ShowStatePlanning {
+		return nil, ErrGuestInviteNotYet // the guest page cannot show a planned show
 	}
 	switch {
 	case inv.Status == GuestInviteRevoked || inv.Status == GuestInviteExpired,
@@ -388,4 +399,47 @@ func (f *Facade) GuestBroadcastConsentByCode(ctx context.Context, caller Caller,
 		return nil, err
 	}
 	return &MyBroadcastConsentAnswer{Consent: "yes"}, nil
+}
+
+// revokeGuestInvitesOf revokes the accepted invites of the guest whose
+// contact is contactID, so a removed guest cannot re-admit themselves with
+// their old link. It runs before the role removal, while the guest's user
+// still resolves to that contact. Authority is the managers' (create/list).
+func (f *Facade) revokeGuestInvitesOf(ctx context.Context, caller Caller, code, contactID string) error {
+	show, _, err := f.guestManagedShow(ctx, caller, code)
+	if err != nil {
+		return err
+	}
+	invites, err := f.guestInvites.List(ctx, show)
+	if err != nil {
+		return err
+	}
+	var theirs []string
+	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		for _, inv := range invites {
+			if inv.Status != GuestInviteAccepted || inv.ClaimedBy == "" {
+				continue
+			}
+			a, err := f.callInEntitlements.Read(ctx, tx, show, inv.ClaimedBy)
+			if noCallerRole(err) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if a.ContactID == contactID {
+				theirs = append(theirs, inv.InviteID)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, id := range theirs {
+		if err = f.guestInvites.Revoke(ctx, show, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }

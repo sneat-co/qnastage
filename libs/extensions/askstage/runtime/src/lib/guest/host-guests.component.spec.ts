@@ -118,6 +118,10 @@ describe('host guests card', () => {
     await settle();
     expect(text(fixture)).toContain('Bob');
     expect(text(fixture)).toContain('Accepted');
+    // Removing the guest, not revoking the used link, is the action here.
+    expect(
+      fixture.nativeElement.querySelector('[data-test=revoke-invite]'),
+    ).toBeNull();
     await click('remove-guest');
     expect(source.removeGuest).toHaveBeenCalledWith(
       'rc8zf4',

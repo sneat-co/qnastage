@@ -70,13 +70,13 @@ func (a *API) guestInvite(w http.ResponseWriter, r *http.Request, fac *f.Facade)
 
 func (a *API) acceptGuestInvite(w http.ResponseWriter, r *http.Request, fac *f.Facade) {
 	signedInPost(w, r, func(r *http.Request, c f.Caller, b GuestInviteBody) (*f.GuestInviteView, error) {
-		return fac.AcceptGuestInviteByCode(r.Context(), c, f.GuestInviteRef(b))
+		return fac.AcceptGuestInviteByCode(r.Context(), a.full(r, c), f.GuestInviteRef(b)) // answering needs a full sign-in
 	})
 }
 
 func (a *API) declineGuestInvite(w http.ResponseWriter, r *http.Request, fac *f.Facade) {
 	signedInPost(w, r, func(r *http.Request, c f.Caller, b GuestInviteBody) (*f.GuestInviteView, error) {
-		return fac.DeclineGuestInviteByCode(r.Context(), c, f.GuestInviteRef(b))
+		return fac.DeclineGuestInviteByCode(r.Context(), a.full(r, c), f.GuestInviteRef(b)) // answering needs a full sign-in
 	})
 }
 

@@ -70,7 +70,7 @@ const CLOSED_TEXT: Partial<Record<GuestInviteView['status'], string>> = {
       <askstage-show-room-panel
         [requestEntry]="entry()"
         backLabel="Back to the show"
-        description="You are backstage. Viewers cannot see or hear you until the host puts you on stage."
+        description="You are backstage. The live stream does not show you until the host puts you on stage; viewers the host invited into the call can see and hear you."
         (closed)="$open.set(false)"
       />
     } @else if ($invite() || $guest()) {
@@ -135,7 +135,7 @@ const CLOSED_TEXT: Partial<Record<GuestInviteView['status'], string>> = {
               <ion-item>
                 <ion-label class="ion-text-wrap"
                   >The host invited you as a guest of this show. You will join
-                  backstage first; nobody watching sees or hears you until the
+                  backstage first; the live stream does not show you until the
                   host puts you on stage.</ion-label
                 >
               </ion-item>
