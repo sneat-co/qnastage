@@ -129,6 +129,9 @@ func TestAuthMatrix(t *testing.T) {
 		{"set_submissions", host, http.MethodPost, func(e *env, _ string) (string, string) {
 			return PathSetSubmissions, e.submissionsBody("closed")
 		}},
+		{"set_stream_watch", host, http.MethodPost, func(e *env, _ string) (string, string) {
+			return PathSetStreamWatch, `{"code":"` + e.code + `","requestID":"w","watch":[{"platform":"twitch","channel":"thecreator"}]}`
+		}},
 		{"end_show", host, http.MethodPost, func(e *env, _ string) (string, string) {
 			e.goLive()
 			return PathEndShow, `{"code":"` + e.code + `"}`
@@ -785,5 +788,38 @@ func TestPublicReadsSameForEveryOrigin(t *testing.T) {
 		if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), `"not_found"`) || w.Header().Get("Location") != "" {
 			t.Fatalf("%s: %d %v %s", p, w.Code, w.Header(), w.Body)
 		}
+	}
+}
+
+// set_stream_watch: the stored list comes back, the live answer carries it,
+// a bad list is 400, and an empty list clears it.
+func TestSetStreamWatch(t *testing.T) {
+	e := newEnv(t)
+	body := func(watch string) string {
+		return `{"code":"` + e.code + `","requestID":"w","watch":` + watch + `}`
+	}
+	w := e.must(http.MethodPost, PathSetStreamWatch, uidHost, body(`[{"platform":"youtube","videoID":"dQw4w9WgXcQ"},{"platform":"twitch","channel":"thecreator","source":"viewer"}]`))
+	want := `{"watch":[{"platform":"youtube","videoID":"dQw4w9WgXcQ","source":"host"},{"platform":"twitch","channel":"thecreator","source":"host"}]}`
+	if strings.TrimSpace(w.Body.String()) != want {
+		t.Fatalf("answer %s", w.Body)
+	}
+	live := e.must(http.MethodGet, e.path(PathLive), "", "")
+	if !strings.Contains(live.Body.String(), `"watch":[{"platform":"youtube","videoID":"dQw4w9WgXcQ","source":"host"}`) {
+		t.Fatalf("live %s", live.Body)
+	}
+	for _, bad := range []string{`[{"platform":"vimeo"}]`, `[{"platform":"youtube","videoID":"short"}]`} {
+		if w := e.do(http.MethodPost, PathSetStreamWatch, uidHost, body(bad)); w.Code != 400 || !strings.Contains(w.Body.String(), "bad_request") {
+			t.Fatalf("%s: %d %s", bad, w.Code, w.Body)
+		}
+	}
+	if w := e.do(http.MethodPost, PathSetStreamWatch, uidHost, `{"code":"`+e.code+`","watch":[]}`); w.Code != 400 {
+		t.Fatalf("no request ID: %d %s", w.Code, w.Body)
+	}
+	if w := e.do(http.MethodPost, PathSetStreamWatch, uidHost, body(`[{"platform":"twitch","channel":"thecreator","extra":1}]`)); w.Code != 400 {
+		t.Fatalf("an unknown field: %d %s", w.Code, w.Body)
+	}
+	w = e.must(http.MethodPost, PathSetStreamWatch, uidHost, body(`[]`))
+	if strings.TrimSpace(w.Body.String()) != `{"watch":[]}` {
+		t.Fatalf("clear %s", w.Body)
 	}
 }
