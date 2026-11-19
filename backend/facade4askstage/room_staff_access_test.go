@@ -28,6 +28,9 @@ func TestOutsiderStaffDecisions(t *testing.T) {
 		{"moderator", true, "outside", []string{"moderator"}, "moderator"},
 		{"host priority", true, "outside", []string{"moderator", "host", "speaker", "caller"}, "host"},
 		{"moderator caller", true, "outside", []string{"moderator", "speaker", "caller"}, "moderator"},
+		{"guest", true, "outside", []string{"guest"}, "guest"},
+		{"host over guest", true, "outside", []string{"guest", "host"}, "host"},
+		{"guest no contact", true, "", []string{"guest"}, ""},
 		{"member never exception", false, "outside", []string{"host"}, ""},
 		{"missing contact", true, "", []string{"host"}, ""},
 		{"caller no staff", true, "outside", []string{"caller", "speaker"}, ""},
@@ -135,14 +138,15 @@ func TestOutsiderReaderCannotOverrideLegacy(t *testing.T) {
 	}
 }
 func TestOutsiderStaffCallerPriority(t *testing.T) {
-	for _, mode := range []string{"dedicated speaker", "caller error outsider", "caller error legacy", "mixed moderator"} {
+	for _, mode := range []string{"dedicated speaker", "caller error outsider", "caller error legacy", "mixed moderator", "mixed guest"} {
 		t.Run(mode, func(t *testing.T) {
 			e, _, roles, _ := acceptedEnv(t)
 			roles.skipHostLookup = true
 			calls := 0
+			staffRoles := []string{"moderator", "speaker"}
 			e.f.roomStaffAccess = staffReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomStaffAccess, error) {
 				calls++
-				return RoomStaffAccess{Outsider: true, ContactID: "outside", Roles: []string{"moderator", "speaker"}}, nil
+				return RoomStaffAccess{Outsider: true, ContactID: "outside", Roles: staffRoles}, nil
 			})
 			uid := viewer1.UserID
 			want := RoomKindModerator
@@ -166,6 +170,12 @@ func TestOutsiderStaffCallerPriority(t *testing.T) {
 				roles.roles[uid] = []string{"speaker", "moderator"}
 				e.f.spaceRoles = nil
 				e.f.contacts = nil
+			case "mixed guest": // an invited guest who also holds speaker enters as guest
+				roles.roles[uid] = []string{"speaker", "guest"}
+				staffRoles = []string{"guest", "speaker"}
+				e.f.spaceRoles = nil
+				e.f.contacts = nil
+				want = RoomKindGuest
 			}
 			var d RoomEntryDecision
 			err := e.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) error {

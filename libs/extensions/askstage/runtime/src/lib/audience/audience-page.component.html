@@ -29,6 +29,8 @@
 
 <ion-content>
   <div class="page">
+    <!-- A guest invite needs a full account (an anonymous session would burn the single-use link). -->
+    <askstage-guest-backstage [code]="code()" [signedIn]="!!fullAccountID()" />
     @if ($state() === 'live') {
       <askstage-viewer-watch
         [code]="code()"

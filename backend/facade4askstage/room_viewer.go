@@ -39,23 +39,28 @@ func (f *Facade) speakerOrViewerEntry(ctx context.Context, tx dal.ReadSession, s
 // holdsViewer reports whether userID holds the viewer role on the show,
 // through whichever role reader is configured; a read error answers false.
 func (f *Facade) holdsViewer(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, userID string) bool {
+	return f.holdsShowRole(ctx, tx, show, userID, ParticipantRoleViewer)
+}
+
+// holdsShowRole is holdsViewer for any audience-side show role (viewer, guest).
+func (f *Facade) holdsShowRole(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, userID, role string) bool {
 	if f.roomMemberAccess != nil {
 		if a, err := f.roomMemberAccess.ReadRoomMemberAccess(ctx, tx, show, userID); err == nil && a.Member {
-			return slices.Contains(a.Roles, ParticipantRoleViewer)
+			return slices.Contains(a.Roles, role)
 		}
 	}
 	if f.callInEntitlements != nil {
-		if a, err := f.callInEntitlements.Read(ctx, tx, show, userID); err == nil && slices.Contains(a.Roles, ParticipantRoleViewer) {
+		if a, err := f.callInEntitlements.Read(ctx, tx, show, userID); err == nil && slices.Contains(a.Roles, role) {
 			return true
 		}
 	}
 	if f.roomMemberAccess == nil && f.roles != nil {
-		if roles, err := f.roles.ParticipantRoles(ctx, show.SpaceID, show.ShowID, userID); err == nil && slices.Contains(roles, ParticipantRoleViewer) {
+		if roles, err := f.roles.ParticipantRoles(ctx, show.SpaceID, show.ShowID, userID); err == nil && slices.Contains(roles, role) {
 			return true
 		}
 	}
 	if f.roomStaffAccess != nil {
-		if a, err := f.roomStaffAccess.ReadRoomStaffAccess(ctx, tx, show, userID); err == nil && a.Outsider && slices.Contains(a.Roles, ParticipantRoleViewer) {
+		if a, err := f.roomStaffAccess.ReadRoomStaffAccess(ctx, tx, show, userID); err == nil && a.Outsider && slices.Contains(a.Roles, role) {
 			return true
 		}
 	}

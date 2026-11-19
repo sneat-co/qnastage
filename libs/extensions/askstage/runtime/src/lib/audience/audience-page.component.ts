@@ -18,6 +18,7 @@ import {
 } from './question-boost.component';
 import { ApprovedClipComponent } from '../board/approved-clip.component';
 import { ViewerWatchComponent } from '../room/viewer-watch.component';
+import { GuestBackstageComponent } from '../guest/guest-backstage.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import { CallerFollowUpComponent } from '../follow-up/caller-follow-up.component';
 import { ASKSTAGE_APP_HOME } from '../app-home';
@@ -159,6 +160,7 @@ type AudienceUserScope = { code: string; user: string | undefined };
     ViewerWatchComponent,
     NgTemplateOutlet,
     RouterLink,
+    GuestBackstageComponent,
     IonHeader,
     IonToolbar,
     IonButtons,
@@ -213,7 +215,7 @@ export class AudiencePageComponent implements OnDestroy {
   protected readonly maxText = QUESTION_TEXT_MAX_CHARS;
   protected readonly maxName = DISPLAY_NAME_MAX_CHARS;
   protected readonly maxWaiting = WAITING_QUESTIONS_PER_PERSON;
-  private readonly fullAccountID = this.viewer.fullAccountID
+  protected readonly fullAccountID = this.viewer.fullAccountID
     ? toSignal(this.viewer.fullAccountID)
     : () => undefined;
   private readonly clipConfig = inject(ASKSTAGE_PARTICIPANT_CLIPS, {
