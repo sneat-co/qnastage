@@ -287,6 +287,8 @@ func TestStartVideoShow_FailedRetryKeepsDeliveryObservations(t *testing.T) {
 	}
 	want := observed
 	want.LastError = StreamErrorStart
+	// The retry re-resolved its picture: the background URLs are stored again.
+	want.BackgroundURLs = presetURLs(DefaultBackgroundPreset).stored()
 	if got := v.stored().Stream; !bytes.Equal(mustJSON(got), mustJSON(want)) {
 		t.Fatalf("stream after failed retry: got %s, want %s", mustJSON(got), mustJSON(want))
 	}

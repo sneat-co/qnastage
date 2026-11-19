@@ -188,6 +188,7 @@ func TestStartVideoShowWithChannel(t *testing.T) {
 	require.True(t, s.Stream.Vertical)
 	require.Equal(t, &dbo4askstage.StreamBackground{BackgroundID: "bg_k2Pz"}, s.Stream.Background)
 	require.Equal(t, []string{"d7Qa2m", "dB2", "dV3r9x"}, s.Stream.DestinationIDs)
+	require.Equal(t, &dbo4askstage.StreamBackgroundURLs{Landscape: bgURLs.Landscape, Portrait: bgURLs.Portrait}, s.Stream.BackgroundURLs)
 	require.NotContains(t, raw(t, v.db, dal4askstage.NewShowKey(v.show)), "saved-")
 
 	// A live retry without a destination touches nothing (L35): no key is
@@ -210,6 +211,7 @@ func TestStartVideoShowWithChannel(t *testing.T) {
 	require.False(t, s.Stream.Vertical)
 	require.Equal(t, &dbo4askstage.StreamBackground{Preset: "honey-light"}, s.Stream.Background)
 	require.Equal(t, []string{"d7Qa2m"}, s.Stream.DestinationIDs)
+	require.NotNil(t, s.Stream.BackgroundURLs, "re-resolved URLs stored")
 
 	// Another channel, a pasted key and no background choice: cleared.
 	r3 := v.req()

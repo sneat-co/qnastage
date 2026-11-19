@@ -62,13 +62,14 @@ func TestLinkAndUnlinkSpaceChannel(t *testing.T) {
 
 type fakeUnlinker struct {
 	got        []dbo4askstage.SpaceChannel
+	actor      string
 	prepareErr error
 	writeErr   error
 	wrote      bool
 }
 
-func (u *fakeUnlinker) PrepareSpaceUnlink(_ context.Context, _ dal.ReadwriteTransaction, _ coretypes.SpaceID, channels []dbo4askstage.SpaceChannel) (func(context.Context, dal.ReadwriteTransaction) error, error) {
-	u.got = channels
+func (u *fakeUnlinker) PrepareSpaceUnlink(_ context.Context, _ dal.ReadwriteTransaction, _ coretypes.SpaceID, actor string, channels []dbo4askstage.SpaceChannel) (func(context.Context, dal.ReadwriteTransaction) error, error) {
+	u.got, u.actor = channels, actor
 	return func(context.Context, dal.ReadwriteTransaction) error { u.wrote = true; return u.writeErr }, u.prepareErr
 }
 
@@ -127,6 +128,7 @@ func TestSpaceDataCleanupParticipant(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, empty && u.wrote)
 	require.Equal(t, []dbo4askstage.SpaceChannel{ytChannel("UC1")}, u.got)
+	require.Equal(t, "u1", u.actor, "the Space's deleter")
 	require.False(t, exists(t, e.db, dal4askstage.NewSpaceRecordKey(space)))
 
 	// Shows or purchases refuse the deletion; storage faults are returned.
