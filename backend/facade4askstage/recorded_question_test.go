@@ -22,11 +22,11 @@ var (
 	testSecret = []byte("0123456789abcdef0123456789abcdef")
 )
 
-// vEnv is a published show with video switched on.
 // Unknown but well-formed IDs let tests exercise missing drafts and shows.
 const unknownUpload = "up_01234567890123456789"
 const unknownCheck = "at_01234567890123456789"
 
+// vEnv is a published show with video switched on.
 type vEnv struct {
 	uploads map[string]string
 	checks  map[string]string
@@ -69,7 +69,6 @@ func (v *vEnv) choose(c Caller, rid string) *ChooseResult {
 	}
 	if v.uploads == nil {
 		v.uploads = make(map[string]string)
-		v.checks = make(map[string]string)
 	}
 	v.uploads[c.UserID] = r.UploadID
 	delete(v.checks, c.UserID)
@@ -99,6 +98,9 @@ func (v *vEnv) check(c Caller) (*CheckResult, error) {
 	v.clock.tick()
 	result, err := v.f.VideoCheck(v.ctx, c, v.take(c))
 	if err == nil {
+		if v.checks == nil {
+			v.checks = make(map[string]string)
+		}
 		v.checks[c.UserID] = result.CheckID
 	}
 	return result, err
@@ -973,6 +975,20 @@ func TestVideoTakeMatchesViewerSelectionAndCommittedRetry(t *testing.T) {
 	replayed, err := send(takeB)
 	if err != nil || replayed.ID != q.ID || v.showRec().ClipsHeld != 1 {
 		t.Fatalf("exact replay: %+v %v", replayed, err)
+	}
+}
+
+func TestVideoSendRefusesRequestIDUsedForText(t *testing.T) {
+	v := newRecordedQuestionEnv(t, false)
+	v.clock.tick()
+	_, err := v.f.SubmitQuestion(v.ctx, recorder, SubmitQuestionRequest{Show: testShow, RequestID: "already-sent", Text: "Typed question?", DisplayName: "Viewer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = v.send(recorder, "already-sent", "Video question?")
+	wantErr(t, err, ErrBadRequest)
+	if v.showRec().ClipsHeld != 0 {
+		t.Fatal("typed question acquired a recording")
 	}
 }
 
