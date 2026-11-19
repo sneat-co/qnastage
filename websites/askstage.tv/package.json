@@ -6,7 +6,7 @@
   "description": "askstage.tv — landing for AskStage (call-in shows for live streams)",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test worker/dispatch.test.mjs analytics-consent.test.mjs",
+    "test": "node --test worker/dispatch.test.mjs analytics-consent.test.mjs pricing.test.mjs",
     "deploy": "pnpm build && wrangler deploy"
   },
   "devDependencies": {
