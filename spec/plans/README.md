@@ -10,6 +10,7 @@ Canonical index of all plans in this repository. Each plan is a single Markdown 
 
 | Plan | Status | Source | Date | Owner |
 |---|---|---|---|---|
+| [askstage-partner-destinations](askstage-partner-destinations.md) | Draft | askstage-partner-destinations | 2026-11-19 | alex |
 | [twitch-streaming](twitch-streaming.md) | Draft | twitch-streaming | 2026-11-19 | alex |
 
 ## Open Questions

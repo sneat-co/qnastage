@@ -41,6 +41,20 @@ Under **Available shows**, group currently redeemable credits by their purchased
 
 A directly charged single show has its own full-charge refund when it is cancelled before going live, never delivered, fails to start within 24 hours of its scheduled time, loses its calendar entry before going live, or receives payment after cancellation. Resolving the same covered booking under a pack or subscription restores its show unit once. A show counts as delivered after a total of ten minutes live on at least one destination. Process up to two non-delivery reimbursements automatically per creator per calendar month. Further non-delivery claims and incomplete evidence go to an operator. Statutory remedies follow their own process.
 
+### Upgrading one show
+
+The organizer can move one show to a larger size by paying the difference, instead of leaving a credit unused or booking again (owner, 19 November 2026: "we should implement upgrade"; DECISIONS L34). The upgrade applies:
+
+- at redemption, when the show's verified channel is too large for the credit's bracket;
+- for a directly charged single show whose channel is larger than the size it was bought at;
+- when a partner channel destination needs a larger size ([partner destinations](../askstage-partner-destinations/README.md)).
+
+The amount is the difference between the two sizes' per-show prices for the same offer the show came from: single show, pack, weekly or monthly plan. Each offer's discount is a fixed amount off the single-show price, so the difference equals the single-show price difference, €10 per size step. Upgrading two steps costs €20.
+
+Before payment, the organizer sees both sizes, the amount, and that it applies to this show only. The upgrade is its own one-off charge tied to that show, settled through Paymentus like a directly charged single show. Only verified settlement applies it. Only that show moves to the larger size and its room allowance (L31). The purchase's other shows keep their size.
+
+If the show is cancelled before going live, or qualifies for a non-delivery refund, the upgrade charge is returned in full once, alongside the show's own refund or restored credit. A voluntary return of the purchase is calculated as before and does not include upgrade charges. An upgrade of an undelivered show is returned when its booking is cancelled. A referred creator's upgrade is a hosting payment for referral commission (L29).
+
 ### Returning unused shows
 
 A voluntary return closes the entire remaining entitlement from **one** unexpired pack or the current paid subscription period. Paymentus quotes the greater of zero and **amount paid for that purchase minus the number of its delivered shows multiplied by its purchase-time single-show price**. A customer may keep all remaining shows instead. A zero quote preserves them and creates no debt. The commercial calculation applies to organizer shows only.
@@ -115,9 +129,13 @@ A duplicate payment event grants one entitlement. A retried positive return upda
 
 A directly charged single show cancelled before it goes live receives its full original charge back once. A pack booking in the same circumstances restores its original show unit once. The FAQ provides a contact path for payment errors, non-delivery and statutory remedies independent of the voluntary return amount.
 
+### AC: one-show-upgrade
+
+A creator holds a five-show pack bought for €75 in the up-to-999 bracket (€15 per show). They book a show on a channel with 1,200 verified subscribers. The pack cannot fund it at its size, so they are offered an upgrade of €10, the difference between €25 and €15 per show for a pack. After settlement, that show is in the 1,000–9,999 bracket with its room allowance, and the pack's four other shows stay in the up-to-999 bracket. A retried or duplicate upgrade charges once. If the show is cancelled before going live, the €10 is returned once and the pack's show unit is restored. A later voluntary return of the pack ignores the upgrade.
+
 ## Open Questions
 
-None at this time.
+1. **The upgrade charge does not exist in Paymentus yet.** It needs a one-off charge tied to a show, with VAT, receipt and journal entries, under the same gate as other creator payments (G5, L26). Until it exists, the cases above behave as today: the credit stays available, and a larger partner channel is refused.
 
 ---
 *This document follows the https://specscore.md/feature-specification*

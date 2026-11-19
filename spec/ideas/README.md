@@ -10,6 +10,7 @@ Pre-spec one-pagers. Each Idea is a lint-clean problem-direction-MVP one-pager t
 
 | Idea | Status | Date | Owner | Promotes To |
 |------|--------|------|-------|-------------|
+| [AskStage partner channel destinations](askstage-partner-channel-destinations.md) | Specifying | 2026-11-19 | alex | askstage-partner-destinations |
 | [AskStage guest experts and audience topics](askstage-guest-experts-and-audience-topics.md) | Draft | 2026-11-16 | alex | — |
 | [AskStage co-hosts and AI-assisted moderation](askstage-paid-hosts-and-moderation.md) | Draft | 2026-11-16 | alex | — |
 | [AskStage creator referrals and influencer partnerships](askstage-referrals.md) | Draft | 2026-11-16 | ai | — |
