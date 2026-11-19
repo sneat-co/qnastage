@@ -35,6 +35,11 @@ import {
  * search-as-you-type over show_contacts (the Space's people, by name); the
  * typed contact ID is a fallback shown only when that search is unavailable.
  */
+/** Unicode code points, the way the server counts a search. */
+function runeCount(s: string): number {
+  return [...s].length;
+}
+
 @Component({
   selector: 'askstage-host-viewers',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -105,10 +110,11 @@ import {
         }
         @if ($searchUnavailable()) {
           <ion-item>
-            <ion-note class="ion-text-wrap" data-test="search-unavailable"
-              >Searching people is not available right now. You can add or
-              remove a viewer by its contact ID.</ion-note
-            >
+            <ion-note class="ion-text-wrap" data-test="search-unavailable">{{
+              $searchNotAllowed()
+                ? 'You can add viewers by their contact ID.'
+                : 'Searching people is not available right now. You can add or remove a viewer by its contact ID.'
+            }}</ion-note>
           </ion-item>
           <ion-item>
             <ion-input
@@ -207,6 +213,9 @@ export class HostViewersComponent {
   protected readonly $query = signal('');
   protected readonly $searching = signal(false);
   protected readonly $searchUnavailable = signal(false);
+  /** 404: the host is not a member of the Space, so there is nobody to search. */
+  protected readonly $searchNotAllowed = signal(false);
+  protected readonly $searchProblem = signal('');
   private readonly $found = signal<readonly ShowContact[] | undefined>(
     undefined,
   );
@@ -218,7 +227,9 @@ export class HostViewersComponent {
   protected readonly $searchHint = computed(() => {
     const q = this.$query().trim();
     if (this.$searchUnavailable() || this.$searching() || !q) return '';
-    if (q.length < 2) return 'Type at least 2 letters.';
+    if (this.$searchProblem()) return this.$searchProblem();
+    if (runeCount(q) < 2) return 'Type at least 2 letters.';
+    if (runeCount(q) > 64) return 'Use 2 to 64 letters.';
     const found = this.$found();
     if (found === undefined) return '';
     if (!found.length) return 'No one matches. Check the spelling.';
@@ -240,7 +251,9 @@ export class HostViewersComponent {
     const seq = ++this.searchSeq;
     const q = value.trim();
     this.$found.set(undefined);
-    if (q.length < 2) {
+    this.$searchProblem.set('');
+    // The server counts Unicode code points: 2 to 64.
+    if (runeCount(q) < 2 || runeCount(q) > 64) {
       this.$searching.set(false);
       return;
     }
@@ -257,9 +270,21 @@ export class HostViewersComponent {
       );
       if (seq !== this.searchSeq || this.life.signal.aborted) return;
       this.$found.set(found);
-    } catch {
+    } catch (e) {
       if (seq !== this.searchSeq || this.life.signal.aborted) return;
-      this.$searchUnavailable.set(true);
+      // Only "not available" (503) or "not allowed" (404) turns search off; a bad
+      // query (400) or a network error leaves it on, and the next keystroke retries.
+      const status = (e as { status?: number })?.status;
+      if (status === 503 || status === 404) {
+        this.$searchUnavailable.set(true);
+        this.$searchNotAllowed.set(status === 404);
+      } else {
+        this.$searchProblem.set(
+          status === 400
+            ? 'Use 2 to 64 letters.'
+            : 'The search did not work. Type again to retry.',
+        );
+      }
     } finally {
       if (seq === this.searchSeq) this.$searching.set(false);
     }

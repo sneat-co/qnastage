@@ -204,4 +204,47 @@ describe('host viewers card', () => {
       expect.any(AbortSignal),
     );
   });
+  it('keeps searching after a bad query (400) or a network error', async () => {
+    const h = mount();
+    await h.settle();
+    h.source.contacts.mockRejectedValueOnce({ status: 400 });
+    await h.search('an');
+    expect(text(h.fixture)).toContain('Use 2 to 64 letters.');
+    expect(
+      h.fixture.nativeElement.querySelector('[data-test=search-unavailable]'),
+    ).toBeNull();
+    h.source.contacts.mockRejectedValueOnce({ status: 0 });
+    await h.search('ann');
+    expect(text(h.fixture)).toContain('Type again to retry');
+    await h.search('anna');
+    expect(
+      h.fixture.nativeElement.querySelectorAll('[data-test=search-result]')
+        .length,
+    ).toBeGreaterThan(0);
+  });
+  it('counts code points: one emoji is one character, 65 are too many', async () => {
+    const h = mount();
+    await h.settle();
+    await h.search('😀');
+    expect(h.source.contacts).not.toHaveBeenCalled();
+    expect(text(h.fixture)).toContain('Type at least 2 letters');
+    await h.search('😀😀');
+    expect(h.source.contacts).toHaveBeenCalledOnce();
+    await h.search('a'.repeat(65));
+    expect(h.source.contacts).toHaveBeenCalledOnce();
+    expect(text(h.fixture)).toContain('Use 2 to 64 letters.');
+  });
+  it('offers the typed ID for a host who is not a Space member (404)', async () => {
+    const h = mount();
+    await h.settle();
+    h.source.contacts.mockRejectedValueOnce({ status: 404 });
+    await h.search('an');
+    expect(
+      h.fixture.nativeElement.querySelector('[data-test=search-unavailable]')
+        .textContent,
+    ).toContain('You can add viewers by their contact ID');
+    expect(
+      h.fixture.nativeElement.querySelector('[data-test=viewer-contact]'),
+    ).toBeTruthy();
+  });
 });
