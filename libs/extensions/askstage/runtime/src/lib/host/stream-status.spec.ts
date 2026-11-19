@@ -88,6 +88,43 @@ describe('LiveStreamStatus', () => {
     expect(status.$status()).toBeUndefined();
   });
 
+  it('keeps one destination interrupted while its sibling reports connected', () => {
+    TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
+    const status = TestBed.inject(LiveStreamStatus);
+    const { call, handlers } = fakeCall();
+    status.observe(call as unknown as DailyCallPort);
+    handlers.get('live-streaming-started')?.({ instanceId: 'a' });
+    handlers.get('live-streaming-updated')?.({
+      instanceId: 'a',
+      endpoint: { endpointId: 'yt' },
+      state: 'interrupted',
+    });
+    handlers.get('live-streaming-updated')?.({
+      instanceId: 'a',
+      endpoint: { endpointId: 'tw' },
+      state: 'connected',
+    });
+    expect(status.$status()?.kind).toBe('interrupted');
+    // The instance restarting replaces its destinations.
+    handlers.get('live-streaming-started')?.({ instanceId: 'a' });
+    expect(status.$status()?.kind).toBe('live');
+  });
+
+  it('forgets a failed instance when a retry starts under a new ID, and starts empty for a new call', () => {
+    TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
+    const status = TestBed.inject(LiveStreamStatus);
+    const first = fakeCall();
+    status.observe(first.call as unknown as DailyCallPort);
+    first.handlers.get('live-streaming-error')?.({ instanceId: 'old' });
+    expect(status.$status()?.kind).toBe('error');
+    first.handlers.get('live-streaming-started')?.({ instanceId: 'new' });
+    expect(status.$status()?.kind).toBe('live');
+    first.handlers.get('live-streaming-error')?.({ instanceId: 'new' });
+    const second = fakeCall();
+    status.observe(second.call as unknown as DailyCallPort);
+    expect(status.$status()).toBeUndefined();
+  });
+
   it('observes every call the wrapped daily-js creates', async () => {
     TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
     const status = TestBed.inject(LiveStreamStatus);

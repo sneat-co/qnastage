@@ -163,7 +163,9 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 	if s.LiveAt != nil && s.LevelKind() == dbo4askstage.LevelVideo {
 		answer.StreamMode = s.StreamMode()
 	}
-	if s.State != dbo4askstage.ShowStateCancelled && s.Stream != nil {
+	// Watch links are a video show's: a plan switched back to text keeps
+	// stored links (edit does not clear them), but the page never plays them.
+	if s.State != dbo4askstage.ShowStateCancelled && s.LevelKind() == dbo4askstage.LevelVideo && s.Stream != nil {
 		answer.Watch = s.Stream.Watch
 	}
 	return answer, s, nil

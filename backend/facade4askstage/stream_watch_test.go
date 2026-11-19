@@ -95,6 +95,13 @@ func TestSetStreamWatchByCode(t *testing.T) {
 		t.Fatalf("live = %+v, %v", live, err)
 	}
 
+	// A plan switched back to text keeps stored links, but live never serves them.
+	e.showUpdate(update.ByFieldName("level", &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelText}))
+	if live, err := f.Live(ctx, testShow); err != nil || live.Watch != nil {
+		t.Fatalf("text live = %+v, %v", live, err)
+	}
+	e.showUpdate(update.ByFieldName("level", &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}))
+
 	// An empty list clears the field.
 	got, err = f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req())
 	if err != nil || got == nil || len(got) != 0 {

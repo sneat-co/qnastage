@@ -105,18 +105,46 @@ export class LiveStreamStatus {
     this.byInstance.set(new Map());
   }
 
-  /** Follows one call's live-streaming events; the call's own off/destroy ends it. */
+  /**
+   * Follows one call's live-streaming events; the call's own off/destroy
+   * ends it. A new call (the room opened again) starts empty. Status is kept
+   * per instance (landscape, 9:16) and, for `updated`, per destination of an
+   * instance, so one destination's recovery never hides its sibling's
+   * interruption. A start, stop or error of an instance replaces all of its
+   * destinations; a start also forgets instances that have stopped or failed
+   * (a retry may get a new instance ID).
+   */
   observe(call: Pick<DailyCallPort, 'on'>): void {
+    this.reset();
     for (const event of LIVE_STREAMING_EVENTS)
       call.on(
         event as never,
         ((payload: unknown) => {
           const kind = streamStatusOf(event, payload);
           if (!kind) return;
-          const instance = (payload as { instanceId?: unknown } | undefined)
-            ?.instanceId;
-          const key = typeof instance === 'string' ? instance : '';
-          this.byInstance.update((m) => new Map(m).set(key, kind));
+          const p = payload as
+            | { instanceId?: unknown; endpoint?: { endpointId?: unknown } }
+            | undefined;
+          const instance =
+            typeof p?.instanceId === 'string' ? p.instanceId : '';
+          const endpoint = p?.endpoint?.endpointId;
+          this.byInstance.update((m) => {
+            const next = new Map(m);
+            if (
+              event === 'live-streaming-updated' &&
+              typeof endpoint === 'string'
+            ) {
+              next.set(`${instance}#${endpoint}`, kind);
+              return next;
+            }
+            for (const key of m.keys())
+              if (key.startsWith(`${instance}#`)) next.delete(key);
+            if (event === 'live-streaming-started')
+              for (const [key, k] of m)
+                if (k === 'stopped' || k === 'error') next.delete(key);
+            next.set(instance, kind);
+            return next;
+          });
           this.at.set(this.now());
         }) as never,
       );

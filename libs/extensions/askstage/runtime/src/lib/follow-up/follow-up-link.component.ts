@@ -9,6 +9,7 @@ import {
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -171,6 +172,8 @@ export class FollowUpLinkComponent {
       };
       const visible = () => {
         clearTimeout(timer);
+        // The board, once open here, reads for itself.
+        if (embed && untracked(this.opened) === scope) return;
         // Back on the tab: ask again unless a read is under way.
         if (!inFlight) pending = true;
         void read();

@@ -83,14 +83,6 @@
               <ion-button fill="solid" (click)="retry()">Try again</ion-button>
             }
             @if (problem === 'forbidden') {
-              @if ($videoVisible() && $signedIn()) {
-                <!-- A follow-upper's room opens here too, in every state. -->
-                <askstage-follow-up-link
-                  [code]="code()"
-                  [phase]="$state() ?? ''"
-                  [embed]="true"
-                />
-              }
               <ion-button [routerLink]="['/show', code()]" fill="clear">
                 Open the audience page
               </ion-button>
@@ -104,6 +96,15 @@
           </ion-item>
         </ion-list>
       </ion-card>
+      @if (problem === 'forbidden' && $videoVisible() && $signedIn()) {
+        <!-- A follow-upper (no staff board) still gets their room here, in
+             every state, as its own block under the card. -->
+        <askstage-follow-up-link
+          [code]="code()"
+          [phase]="$state() ?? ''"
+          [embed]="true"
+        />
+      }
     } @else {
       <div class="strip">
         @if (staff.$loading()) {
