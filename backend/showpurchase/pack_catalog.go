@@ -28,6 +28,17 @@ func packOfferV1(plan, tier string) (Offer, error) {
 	return Offer{Plan: plan, Tier: tier, Units: units, PaidCents: units * (single - discount), SingleCents: single}, nil
 }
 
+// PackUnitCentsV1 resolves a delivered unit only when the entire original
+// offer matches the fixed-price v1 catalog. Other pricing models need their
+// own allocation rule.
+func (o Offer) PackUnitCentsV1() (int, error) {
+	registered, err := packOfferV1(o.Plan, o.Tier)
+	if err != nil || registered != o {
+		return 0, ErrConflict
+	}
+	return registered.PaidCents / registered.Units, nil
+}
+
 // PackCatalog binds one merchant/environment's registered Stripe prices to
 // AskStage's versioned commercial terms. Paymentus verifies the provider objects.
 type PackCatalog struct {
