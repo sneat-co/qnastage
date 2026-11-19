@@ -414,6 +414,46 @@ describe('question boost from the signed board', () => {
     await x.render();
     expect(reads()).toBe(before + 1);
   });
+  it('reads again when the host hides the highest-numbered question, and then shows Release', async () => {
+    let hidden = false;
+    const x = mount({ reserved: true });
+    x.post.mockImplementation(((path: string, body: { questionID: string }) => {
+      if (path.endsWith('_offer'))
+        return of({ available: false, releaseOnly: true });
+      if (path.endsWith('question_boost_hidden'))
+        return of({ questions: hidden ? [{ id: row.id, n: row.n }] : [] });
+      if (path.endsWith('_lots'))
+        return of({
+          lots: [
+            {
+              orderID: 'lot',
+              state: 'funded',
+              available: 10,
+              reserved: 3,
+              units: 3,
+              reservationState: 'reserved',
+              requestID: 'r',
+            },
+          ],
+        });
+      throw Error(path + body.questionID);
+    }) as never);
+    const reads = () =>
+      x.post.mock.calls.filter(([p]) => p.endsWith('question_boost_hidden'))
+        .length;
+    // Contiguous numbers 1..3: hiding 3 leaves no gap, only a lower maximum.
+    const low = [1, 2].map((n) => ({ ...row, id: 'q-low' + n, n }));
+    const top = { ...row, id: 'q-top', n: 3 };
+    x.fix.componentRef.setInput('rows', [...low, top]);
+    await x.render();
+    const first = reads();
+    // The host hides the top question: no gap appears, only a lower max.
+    hidden = true;
+    x.fix.componentRef.setInput('rows', low);
+    await x.render();
+    expect(reads()).toBe(first + 1);
+    expect(x.el.textContent).toContain('Hidden by the host');
+  });
   it('retries a failed read of the held hidden questions after its backoff, without a board change', async () => {
     const realSetTimeout = globalThis.setTimeout;
     let retry: (() => void) | undefined;
@@ -438,7 +478,7 @@ describe('question boost from the signed board', () => {
           .length;
       expect(reads()).toBe(1);
       expect(delay).toBe(5_000);
-      now += 6_000;
+      now += 4_990; // the timer fires a few ms before the backoff ends
       retry?.();
       await x.render();
       expect(reads()).toBe(2);

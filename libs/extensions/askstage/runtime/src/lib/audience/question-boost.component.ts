@@ -51,10 +51,11 @@ function refused(e: unknown): boolean {
  */
 export function hiddenNumbers(rows: readonly BoardRow[]): string {
   const seen = new Set(rows.map((r) => r.n));
-  const gaps: number[] = [];
-  for (let n = 1, max = Math.max(0, ...seen); n <= max; n++)
-    if (!seen.has(n)) gaps.push(n);
-  return gaps.join(',');
+  const gaps: number[] = [],
+    max = Math.max(0, ...seen);
+  for (let n = 1; n <= max; n++) if (!seen.has(n)) gaps.push(n);
+  // The highest n too: hiding the top question leaves no gap, only a lower max.
+  return max + '/' + gaps.join(',');
 }
 
 export const ASKSTAGE_TEST_QUESTION_BOOSTS = new InjectionToken<boolean>(
@@ -105,6 +106,8 @@ export class QuestionBoostComponent implements OnDestroy {
    */
   private readonly heldHidden = signal<readonly BoardRow[]>([]);
   private heldSignature?: string;
+  /** The retry timer fired: it reads now, even a few ms before `until`. */
+  private heldRetrying = false;
   private heldRetry?: ReturnType<typeof setTimeout>;
   /** Bumped by the viewer's own reserve or release: the held list is read again. */
   private readonly heldRefresh = signal(0);
@@ -178,9 +181,10 @@ export class QuestionBoostComponent implements OnDestroy {
         signature = this.heldRefresh() + ':' + hiddenNumbers(this.rows());
       if (
         signature === this.heldSignature ||
-        Date.now() < this.heldBackoff.until
+        (!this.heldRetrying && Date.now() < this.heldBackoff.until)
       )
         return;
+      this.heldRetrying = false;
       this.heldSignature = signature;
       void this.post<{ questions: { id: string; n: number }[] | null }>(
         'question_boost_hidden',
@@ -206,7 +210,9 @@ export class QuestionBoostComponent implements OnDestroy {
           // The retry no longer waits for a board change.
           clearTimeout(this.heldRetry);
           this.heldRetry = setTimeout(() => {
-            if (!this.destroyed) this.heldRefresh.update((n) => n + 1);
+            if (this.destroyed) return;
+            this.heldRetrying = true;
+            this.heldRefresh.update((n) => n + 1);
           }, delay);
         });
     });
