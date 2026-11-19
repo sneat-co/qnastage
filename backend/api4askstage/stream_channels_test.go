@@ -22,7 +22,19 @@ type apiChannels struct {
 	resolveErr error
 	listErr    error
 	got        []facade4askstage.ChannelGoLive
+	bgCalls    int
 }
+
+func (c *apiChannels) ResolveBackground(context.Context, string, string, string, string, facade4askstage.BackgroundChoice) (facade4askstage.StreamBackgroundURLs, error) {
+	c.bgCalls++
+	return c.resolved.Background, c.resolveErr
+}
+
+// verticalPorts is videoStartPorts with simulcast and vertical support.
+type verticalPorts struct{ *videoStartPorts }
+
+func (verticalPorts) ValidateSimulcast(_, _ facade4askstage.StreamTarget) error { return nil }
+func (verticalPorts) ValidateVertical(_, _ facade4askstage.StreamTarget) error  { return nil }
 
 func (c *apiChannels) SpaceChannels(context.Context, string, string) ([]facade4askstage.StreamChannel, error) {
 	return []facade4askstage.StreamChannel{{Platform: "youtube", ChannelID: "UCa1", Title: "Alex Live",
@@ -40,6 +52,7 @@ func channelsEnv(t *testing.T) (*env, *videoStartPorts, *apiChannels, string) {
 	ch := &apiChannels{resolved: facade4askstage.ResolvedChannelStream{
 		Landscape: []facade4askstage.StreamTarget{{URL: "rtmps://saved.invalid/live", Key: "synthetic-saved-key"}}, Handle: "alexlive"}}
 	opts.StreamChannels = ch
+	opts.Streamer = verticalPorts{ports}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 	return e, ports, ch, id
 }
@@ -70,6 +83,7 @@ func TestVideoStartHTTPWithChannel(t *testing.T) {
 		{name: "not linked", err: facade4askstage.ErrChannelNotLinked, status: 409, code: "channel_not_linked"},
 		{name: "not found", err: facade4askstage.ErrChannelNotFound, status: 404, code: "channel_not_found"},
 		{name: "unreadable", err: facade4askstage.ErrStreamKeyUnreadable, status: 409, code: "stream_key_unreadable"},
+		{name: "forbidden", err: facade4askstage.ErrChannelForbidden, status: 403, code: "channel_forbidden"},
 		{name: "no portrait", extra: `,"vertical":true`, status: 400, code: "vertical_destination_missing"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -85,6 +99,7 @@ func TestVideoStartHTTPWithChannel(t *testing.T) {
 	w := e.must(http.MethodPost, PathStartVideoShow, uidOwner, body(id, `,"background":{"preset":"honey-light"}`))
 	require.NotContains(t, w.Body.String(), "synthetic-saved")
 	require.Equal(t, "honey-light", ch.got[0].Background.Preset)
+	require.Zero(t, ch.bgCalls)
 	require.Len(t, ports.starts, 1)
 	stored := e.storedShow(id)
 	require.Equal(t, []string{"d7Qa2m"}, stored.Stream.DestinationIDs)
@@ -105,5 +120,12 @@ func streamChannelsScenario(t *testing.T) []recorded {
 	refused := e.do(http.MethodPost, PathStartVideoShow, uidOwner, start)
 	ch.resolveErr = nil
 	started := e.must(http.MethodPost, PathStartVideoShow, uidOwner, start)
-	return []recorded{{"stream_channels", list}, {"error_channel_not_linked", refused}, {"start_video_show_channel", started}}
+	// The vertical feed failed while landscape is live: the answer says so.
+	v, ports, ch2, id2 := channelsEnv(t)
+	ch2.resolved.Portrait = &facade4askstage.StreamTarget{URL: "rtmps://portrait.invalid/live", Key: "synthetic-portrait-key"}
+	ports.startErr = facade4askstage.ErrVerticalStreamFailed
+	vertical := v.must(http.MethodPost, PathStartVideoShow, uidOwner, fmt.Sprintf(
+		`{"spaceID":%q,"showID":%q,"channel":{"platform":"youtube","channelID":"UCa1"},"destinationIDs":["d7Qa2m","dV3r9x"],"vertical":true}`, spaceID, id2))
+	return []recorded{{"stream_channels", list}, {"error_channel_not_linked", refused}, {"start_video_show_channel", started},
+		{"start_video_show_vertical_failed", vertical}}
 }

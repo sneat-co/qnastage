@@ -80,9 +80,12 @@ func UnlinkSpaceChannel(ctx context.Context, tx dal.ReadwriteTransaction, spaceI
 }
 
 // SpaceChannelUnlinker is the videostreaming side of a Space deletion,
-// bound by the host: PrepareSpaceUnlink only reads (in tx) and answers the
-// writes that drop the Space from each channel's "spaces"; the channel
-// records survive.
+// bound by the host to videostreaming's PrepareSpaceDataCleanup and
+// DeleteSpaceData. Both run inside the given cleanup transaction (never a new
+// one): PrepareSpaceUnlink only reads (in tx), finds every channel linking the
+// Space by its own spaceIDs query (channels is the Space record's hint), and
+// answers the writes (run in the same tx) that drop the Space from each
+// channel's "spaces"; the channel records survive.
 type SpaceChannelUnlinker interface {
 	PrepareSpaceUnlink(ctx context.Context, tx dal.ReadwriteTransaction, spaceID coretypes.SpaceID, channels []dbo4askstage.SpaceChannel) (func(context.Context, dal.ReadwriteTransaction) error, error)
 }
@@ -91,8 +94,8 @@ type SpaceChannelUnlinker interface {
 // (contract4spaceus; the host registers it under const4askstage.ExtensionID).
 // AskStage cannot yet delete shows or purchases, so a Space holding any
 // refuses the deletion (IsEmpty false, nothing written). Otherwise the Space
-// record is deleted and, through unlinker, the Space is unlinked from each
-// channel in its channels list. A nil unlinker refuses a Space with linked
+// record is deleted and, through unlinker, the Space is unlinked from every
+// channel that links it. A nil unlinker refuses a Space with linked
 // channels, so no channel keeps a dangling Space.
 func SpaceDataCleanupParticipant(unlinker SpaceChannelUnlinker) contract4spaceus.SpaceDataCleanupParticipant {
 	return spaceCleanup{unlinker: unlinker}
@@ -123,17 +126,20 @@ func (p spaceCleanup) PrepareSpaceDataCleanup(ctx context.Context, tx dal.Readwr
 	if err != nil {
 		return nil, err
 	}
-	if !exists {
-		return spaceCleanupPlan{empty: true}, nil
+	plan := spaceCleanupPlan{empty: true}
+	if exists {
+		plan.key = rec.Key()
 	}
-	plan := spaceCleanupPlan{empty: true, key: rec.Key()}
-	if len(space.Channels) > 0 {
-		if p.unlinker == nil {
+	if p.unlinker == nil {
+		if len(space.Channels) > 0 {
 			return spaceCleanupPlan{}, nil
 		}
-		if plan.unlink, err = p.unlinker.PrepareSpaceUnlink(ctx, tx, req.SpaceID, slices.Clone(space.Channels)); err != nil {
-			return nil, err
-		}
+		return plan, nil
+	}
+	// The unlinker finds the channels by its own Space query too: the Space
+	// record's list is a hint, never the only source.
+	if plan.unlink, err = p.unlinker.PrepareSpaceUnlink(ctx, tx, req.SpaceID, slices.Clone(space.Channels)); err != nil {
+		return nil, err
 	}
 	return plan, nil
 }

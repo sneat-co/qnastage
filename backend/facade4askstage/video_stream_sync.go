@@ -127,7 +127,7 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 	} else {
 		err = f.videoSynchronizer.SyncStream(ctx, show, overlay)
 	}
-	if errors.Is(err, ErrVerticalStreamFailed) {
+	if err == ErrVerticalStreamFailed && live.Stream != nil && live.Stream.Vertical { //nolint:errorlint // exactly the bare sentinel
 		// Landscape keeps going; the host sees the portrait feed stopped.
 		record, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
 		defer cancel()

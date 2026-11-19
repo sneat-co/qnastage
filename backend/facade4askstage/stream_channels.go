@@ -31,16 +31,21 @@ var (
 	ErrChannelNotLinked = errors.New("askstage: the channel is not linked to this Space")
 	// ErrChannelNotFound: no such channel (or it was deleted).
 	ErrChannelNotFound = errors.New("askstage: the channel was not found")
+	// ErrChannelForbidden: the caller may not use the channel (not an owner
+	// or admin of a Space it is linked to).
+	ErrChannelForbidden = errors.New("askstage: this channel cannot be used by you")
 	// ErrStreamKeyUnreadable: a saved destination is missing or its key could
 	// not be opened. The show does not go live.
 	ErrStreamKeyUnreadable = errors.New("askstage: a saved stream key could not be used")
 	// ErrVerticalDestinationMissing: "Also stream vertical" without a
 	// portrait destination.
 	ErrVerticalDestinationMissing = errors.New("askstage: vertical streaming needs a portrait destination")
-	// ErrVerticalStreamFailed is what a ShowStreamer reports (alone or
-	// joined) when the portrait feed failed while landscape keeps going. The
-	// host maps meetingus's portrait failure to it. It never stops the show's
-	// landscape stream; AskStage records stream.verticalStatus "failed".
+	// ErrVerticalStreamFailed is what a ShowStreamer answers, bare (never
+	// joined with another error), when only the portrait feed failed and
+	// landscape is live. The host maps meetingus's out-of-band
+	// OnAir.VerticalStopped to it only then. AskStage keeps landscape going and
+	// records stream.verticalStatus "failed"; any other error, or the sentinel
+	// joined with one, is an ordinary failure.
 	ErrVerticalStreamFailed = errors.New("askstage: the vertical stream stopped; the main stream is still live")
 	// ErrTooManySpaceChannels: the Space already has MaxSpaceChannels linked.
 	ErrTooManySpaceChannels = errors.New("askstage: the Space has the most linked channels")
@@ -49,16 +54,21 @@ var (
 // StreamChannels is the port to the videostreaming module (bound by the
 // sneat-go host to its facade). Both calls check the user is an owner or
 // admin of a Space the channel is linked to. Errors are matched with
-// errors.Is against ErrChannelNotLinked, ErrChannelNotFound and
-// ErrStreamKeyUnreadable; anything else is answered as unavailable and never
+// errors.Is against ErrChannelNotLinked, ErrChannelNotFound,
+// ErrChannelForbidden and ErrStreamKeyUnreadable; anything else is answered as unavailable and never
 // shown (it may carry provider text).
 type StreamChannels interface {
 	SpaceChannels(ctx context.Context, userID, spaceID string) ([]StreamChannel, error)
+	// ResolveGoLive opens the keys of r.DestinationIDs (always at least one)
+	// and writes the key audit.
 	ResolveGoLive(ctx context.Context, r ChannelGoLive) (ResolvedChannelStream, error)
+	// ResolveBackground answers a choice's URLs with the same role and
+	// linked checks, opening no key and writing no key audit.
+	ResolveBackground(ctx context.Context, userID, spaceID, platform, channelID string, choice BackgroundChoice) (StreamBackgroundURLs, error)
 }
 
-// ChannelGoLive asks the port for the stream of one go-live. DestinationIDs
-// empty resolves only the background: no key is opened.
+// ChannelGoLive asks the port for the stream of one go-live: at least one
+// DestinationID (a channel without one uses ResolveBackground).
 type ChannelGoLive struct {
 	UserID, SpaceID, ShowID, Platform, ChannelID string
 	DestinationIDs                               []string
@@ -100,7 +110,9 @@ type BackgroundOption struct {
 	Title        string `json:"title"`
 	LandscapeURL string `json:"landscapeURL"`
 	PortraitURL  string `json:"portraitURL"`
-	Preset       bool   `json:"preset,omitempty"`
+	// ThumbURL is a small (320x180) landscape preview for the picker.
+	ThumbURL string `json:"thumbURL,omitempty"`
+	Preset   bool   `json:"preset,omitempty"`
 }
 
 // ResolvedChannelStream is the port's answer: the landscape destinations (at
@@ -134,7 +146,7 @@ const (
 	maxBackgroundURLBytes   = 1024
 	maxPickerIDBytes        = 64
 	maxGoLiveDestinations   = 3
-	maxStreamMarkRunes      = 40
+	maxStreamMarkRunes      = 48
 )
 
 var presets = []struct{ ID, Title string }{
@@ -148,7 +160,7 @@ func BackgroundPresets() []BackgroundOption {
 	out := make([]BackgroundOption, len(presets))
 	for i, p := range presets {
 		u := presetURLs(p.ID)
-		out[i] = BackgroundOption{ID: p.ID, Title: p.Title, LandscapeURL: u.Landscape, PortraitURL: u.Portrait, Preset: true}
+		out[i] = BackgroundOption{ID: p.ID, Title: p.Title, LandscapeURL: u.Landscape, PortraitURL: u.Portrait, ThumbURL: presetBaseURL + p.ID + "-thumb.webp", Preset: true}
 	}
 	return out
 }
@@ -167,11 +179,15 @@ func pickerID(id string) bool {
 		return false
 	}
 	for _, r := range id {
-		if !(r == '-' || r == '_' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')) {
+		if !pickerRune(r) {
 			return false
 		}
 	}
 	return true
+}
+
+func pickerRune(r rune) bool {
+	return r == '-' || r == '_' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
 }
 
 func (b BackgroundChoice) validate() error {
@@ -251,7 +267,7 @@ func (f *Facade) SpaceStreamChannels(ctx context.Context, caller Caller, spaceID
 // channelPortError keeps the three fixed refusals and hides anything else:
 // a port error may carry provider or credential text.
 func channelPortError(err error) error {
-	for _, known := range []error{ErrChannelNotLinked, ErrChannelNotFound, ErrStreamKeyUnreadable} {
+	for _, known := range []error{ErrChannelNotLinked, ErrChannelNotFound, ErrChannelForbidden, ErrStreamKeyUnreadable} {
 		if errors.Is(err, known) {
 			return known
 		}
@@ -271,6 +287,8 @@ type goLivePicture struct {
 	choice         BackgroundChoice
 	destinationIDs []string
 	wantVertical   bool
+	// keep: a live show asked again without a destination; nothing changes.
+	keep bool
 }
 
 func (r VideoStartRequest) validatePicture() error {
@@ -300,16 +318,19 @@ func (r VideoStartRequest) validatePicture() error {
 	return nil
 }
 
-// resolvePicture turns the request into destinations and a picture. A
-// channel is resolved through the port after the role check (the caller's
-// planShow, or here for a host with room member access); on a live show a
-// request naming the channel without destinations re-resolves the stored
-// ones (a retry or restart). Without a channel, a preset's URLs are local.
-func (f *Facade) resolvePicture(ctx context.Context, caller Caller, show dal4askstage.ShowRef, req VideoStartRequest, configured bool) (*goLivePicture, error) {
-	if err := req.validatePicture(); err != nil {
-		return nil, err
-	}
+// resolvePicture turns the request into destinations and a picture. It runs
+// after the read-only pre-check (every refusable check of the go-live), so a
+// key is opened only for a go-live that can happen. Saved destinations go
+// through ResolveGoLive (at least one ID); a channel without them (a pasted
+// key, or going live without streaming) through ResolveBackground, which
+// opens no key. Without a channel, a preset's URLs are local. A live show
+// asked again without any destination touches nothing (L35): no port call.
+func (f *Facade) resolvePicture(ctx context.Context, caller Caller, show dal4askstage.ShowRef, req VideoStartRequest, stored *dbo4askstage.ShowDbo) (*goLivePicture, error) {
 	pic := &goLivePicture{target: req.Target, second: req.SecondTarget, vertical: req.VerticalTarget, choice: req.Background, wantVertical: req.Vertical}
+	if stored.State == dbo4askstage.ShowStateLive && req.Target == nil && len(req.DestinationIDs) == 0 {
+		pic.keep = true
+		return pic, nil
+	}
 	if req.Channel == nil {
 		preset := req.Background.Preset
 		if preset == "" {
@@ -318,56 +339,53 @@ func (f *Facade) resolvePicture(ctx context.Context, caller Caller, show dal4ask
 		pic.background = presetURLs(preset)
 		return pic, pic.checkVertical()
 	}
-	var stored *dbo4askstage.ShowDbo
-	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if configured {
-			if err := f.videoStartAuthority(ctx, tx, show, caller); err != nil {
-				return err
-			}
-		}
-		var err error
-		stored, err = readShow(ctx, tx, show)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	ids := req.DestinationIDs
-	if len(ids) == 0 && req.Target == nil && stored.State == dbo4askstage.ShowStateLive && stored.Stream != nil &&
-		stored.Channel != nil && stored.Channel.ChannelID == req.Channel.ChannelID {
-		// The retry of a live show re-resolves what it went live with.
-		ids, pic.wantVertical = stored.Stream.DestinationIDs, stored.Stream.Vertical
-		if bg := stored.Stream.Background; bg != nil && req.Background == (BackgroundChoice{}) {
-			pic.choice = BackgroundChoice{Preset: bg.Preset, BackgroundID: bg.BackgroundID}
-		}
-	}
 	if f.streamChannels == nil {
 		return nil, ErrRoomUnavailable
 	}
-	resolved, err := f.streamChannels.ResolveGoLive(ctx, ChannelGoLive{
-		UserID: caller.UserID, SpaceID: string(show.SpaceID), ShowID: show.ShowID,
-		Platform: req.Channel.Platform, ChannelID: req.Channel.ChannelID, DestinationIDs: slices.Clone(ids), Background: pic.choice,
-	})
-	if err != nil {
-		return nil, channelPortError(err)
+	handle := ""
+	if resolved, err := f.resolveChannel(ctx, caller, show, req, pic); err != nil {
+		return nil, err
+	} else {
+		handle = strings.TrimPrefix(resolved, "@")
 	}
-	if len(resolved.Landscape) > 2 || !resolved.Background.valid() || (len(ids) > 0 && len(resolved.Landscape) == 0) {
-		return nil, ErrRoomUnavailable // a port that broke its contract
-	}
-	if len(ids) > 0 {
-		pic.target, pic.second, pic.vertical = &resolved.Landscape[0], nil, resolved.Portrait
-		if len(resolved.Landscape) == 2 {
-			pic.second = &resolved.Landscape[1]
-		}
-	}
-	pic.background = resolved.Background
-	pic.destinationIDs = slices.Clone(ids)
-	handle := strings.TrimPrefix(resolved.Handle, "@")
-	if handle == "" && stored.Channel != nil {
-		handle = stored.Channel.Handle
+	if handle == "" && stored.Channel != nil && (stored.Channel.ChannelID == "" ||
+		(stored.Channel.Platform == req.Channel.Platform && stored.Channel.ChannelID == req.Channel.ChannelID)) {
+		handle = stored.Channel.Handle // the show's own handle, or the same channel's
 	}
 	pic.channel = &dbo4askstage.ShowChannel{Platform: req.Channel.Platform, ChannelID: req.Channel.ChannelID, Handle: handle}
 	return pic, pic.checkVertical()
+}
+
+// resolveChannel asks the port and fills pic; it answers the channel's handle.
+func (f *Facade) resolveChannel(ctx context.Context, caller Caller, show dal4askstage.ShowRef, req VideoStartRequest, pic *goLivePicture) (string, error) {
+	if len(req.DestinationIDs) == 0 {
+		bg, err := f.streamChannels.ResolveBackground(ctx, caller.UserID, string(show.SpaceID), req.Channel.Platform, req.Channel.ChannelID, req.Background)
+		if err != nil {
+			return "", channelPortError(err)
+		}
+		if !bg.valid() {
+			return "", ErrRoomUnavailable // a port that broke its contract
+		}
+		pic.background = bg
+		return "", nil
+	}
+	resolved, err := f.streamChannels.ResolveGoLive(ctx, ChannelGoLive{
+		UserID: caller.UserID, SpaceID: string(show.SpaceID), ShowID: show.ShowID,
+		Platform: req.Channel.Platform, ChannelID: req.Channel.ChannelID, DestinationIDs: slices.Clone(req.DestinationIDs), Background: req.Background,
+	})
+	if err != nil {
+		return "", channelPortError(err)
+	}
+	if len(resolved.Landscape) == 0 || len(resolved.Landscape) > 2 || !resolved.Background.valid() {
+		return "", ErrRoomUnavailable // a port that broke its contract
+	}
+	pic.target, pic.second, pic.vertical = &resolved.Landscape[0], nil, resolved.Portrait
+	if len(resolved.Landscape) == 2 {
+		pic.second = &resolved.Landscape[1]
+	}
+	pic.background = resolved.Background
+	pic.destinationIDs = slices.Clone(req.DestinationIDs)
+	return resolved.Handle, nil
 }
 
 // checkVertical keeps the portrait feed only when asked for, and refuses
@@ -383,7 +401,7 @@ func (p *goLivePicture) checkVertical() error {
 	return nil
 }
 
-// streamMark is the short centred footer mark (lane contract, at most 40
+// streamMark is the short centred footer mark (lane contract, at most 48
 // runes, one line): "AskStage.tv/{code} @{handle}" while it fits, then
 // without the code, then without the handle.
 func streamMark(code string, ch *dbo4askstage.ShowChannel) string {
@@ -432,27 +450,47 @@ func validateVertical(first, second, vertical *StreamTarget, streamer ShowStream
 	return supported.ValidateVertical(*first, *vertical)
 }
 
-// showUpdates are the go-live transaction's writes of the picture: the
-// channel (when one was used), stream.vertical, stream.background and
-// stream.destinationIDs (IDs only). s is updated to match.
+// showUpdates are the writes of the picture that differ from the stored
+// show: the channel (when one was used), stream.vertical, stream.background
+// and stream.destinationIDs (IDs only). A first go-live writes the choice; a
+// live retry writes only what changed. s is updated to match.
 func (p *goLivePicture) showUpdates(s *dbo4askstage.ShowDbo) []update.Update {
+	if p.keep {
+		return nil
+	}
+	if s.Stream == nil {
+		s.Stream = &dbo4askstage.ShowStream{}
+	}
 	var updates []update.Update
-	if p.channel != nil {
+	if p.channel != nil && (s.Channel == nil || *s.Channel != *p.channel) {
 		s.Channel = p.channel
 		updates = append(updates, set(*p.channel, dbo4askstage.FieldChannel))
 	}
-	vertical := p.vertical != nil
-	s.Stream.Vertical, s.Stream.Background, s.Stream.DestinationIDs = vertical, p.choice.stored(), p.destinationIDs
-	if vertical {
-		updates = append(updates, set(true, dbo4askstage.FieldStream, dbo4askstage.FieldVertical))
+	if vertical := p.vertical != nil; vertical != s.Stream.Vertical {
+		s.Stream.Vertical = vertical
+		updates = append(updates, set(vertical, dbo4askstage.FieldStream, dbo4askstage.FieldVertical))
 	}
-	if s.Stream.Background != nil {
-		updates = append(updates, set(*s.Stream.Background, dbo4askstage.FieldStream, dbo4askstage.FieldBackground))
+	if bg := p.choice.stored(); !sameBackground(bg, s.Stream.Background) {
+		s.Stream.Background = bg
+		var v any
+		if bg != nil {
+			v = *bg
+		}
+		updates = append(updates, set(v, dbo4askstage.FieldStream, dbo4askstage.FieldBackground))
 	}
-	if len(p.destinationIDs) > 0 {
-		updates = append(updates, set(p.destinationIDs, dbo4askstage.FieldStream, dbo4askstage.FieldDestinationIDs))
+	if !slices.Equal(p.destinationIDs, s.Stream.DestinationIDs) {
+		s.Stream.DestinationIDs = p.destinationIDs
+		var v any
+		if len(p.destinationIDs) > 0 {
+			v = p.destinationIDs
+		}
+		updates = append(updates, set(v, dbo4askstage.FieldStream, dbo4askstage.FieldDestinationIDs))
 	}
 	return updates
+}
+
+func sameBackground(a, b *dbo4askstage.StreamBackground) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }
 
 // recordVertical keeps the portrait feed's outcome on a live show: a failure

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/stretchr/testify/require"
@@ -21,6 +22,17 @@ type fakeChannels struct {
 	resolved   ResolvedChannelStream
 	resolveErr error
 	calls      []ChannelGoLive
+	bg         StreamBackgroundURLs
+	bgErr      error
+	bgCalls    []BackgroundChoice
+}
+
+func (c *fakeChannels) ResolveBackground(_ context.Context, userID, spaceID, platform, channelID string, choice BackgroundChoice) (StreamBackgroundURLs, error) {
+	if userID == "" || spaceID == "" || platform == "" || channelID == "" {
+		panic("incomplete background request")
+	}
+	c.bgCalls = append(c.bgCalls, choice)
+	return c.bg, c.bgErr
 }
 
 func (c *fakeChannels) SpaceChannels(_ context.Context, userID, spaceID string) ([]StreamChannel, error) {
@@ -52,7 +64,7 @@ var (
 func newPictureEnv(t *testing.T) (*videoEnv, *fakeChannels) {
 	t.Helper()
 	v := newVideoEnv(t)
-	ch := &fakeChannels{resolved: ResolvedChannelStream{Landscape: []StreamTarget{landA, landB}, Portrait: &portrait, Background: bgURLs, Handle: "@alexlive"}}
+	ch := &fakeChannels{resolved: ResolvedChannelStream{Landscape: []StreamTarget{landA, landB}, Portrait: &portrait, Background: bgURLs, Handle: "@alexlive"}, bg: bgURLs}
 	v.f.streamChannels = ch
 	v.f.streamer = pictureStreamer{v.stream}
 	return v, ch
@@ -78,12 +90,16 @@ func TestSpaceStreamChannels(t *testing.T) {
 	require.Equal(t, []StreamChannel{}, a.Channels)
 	require.Len(t, a.Presets, 8)
 	require.Equal(t, "https://askstage.tv/assets/stream-backgrounds/sunrise-soft-portrait.png", a.Presets[0].PortraitURL)
-	ch.channels = []StreamChannel{{Platform: "youtube", ChannelID: channel.ChannelID, Title: "Alex Live"}}
+	require.Equal(t, "https://askstage.tv/assets/stream-backgrounds/sunrise-soft-thumb.webp", a.Presets[0].ThumbURL)
+	saved := []SavedDestination{{ID: "d1", Orientation: OrientationLandscape, KeyLast4: "x7Qa", Platform: "youtube"}}
+	ch.channels = []StreamChannel{{Platform: "youtube", ChannelID: channel.ChannelID, Title: "Alex Live"},
+		{Platform: "youtube", ChannelID: "UCb", Title: "Brand", Destinations: saved}}
 	a, err = v.f.SpaceStreamChannels(ctx, organiser, v.show.SpaceID)
 	require.NoError(t, err)
 	require.Equal(t, []StreamChannel{{Platform: "youtube", ChannelID: channel.ChannelID, Title: "Alex Live",
-		Destinations: []SavedDestination{}, Backgrounds: []BackgroundOption{}, Presets: []BackgroundOption{}}}, a.Channels)
-	for in, want := range map[error]error{ErrChannelNotLinked: ErrChannelNotLinked, context.DeadlineExceeded: ErrTryAgain, errors.New("key=secret"): ErrRoomUnavailable} {
+		Destinations: []SavedDestination{}, Backgrounds: []BackgroundOption{}, Presets: []BackgroundOption{}},
+		{Platform: "youtube", ChannelID: "UCb", Title: "Brand", Destinations: saved, Backgrounds: []BackgroundOption{}, Presets: []BackgroundOption{}}}, a.Channels)
+	for in, want := range map[error]error{ErrChannelNotLinked: ErrChannelNotLinked, ErrChannelForbidden: ErrChannelForbidden, context.DeadlineExceeded: ErrTryAgain, errors.New("key=secret"): ErrRoomUnavailable} {
 		ch.listErr = in
 		_, err = v.f.SpaceStreamChannels(ctx, organiser, v.show.SpaceID)
 		require.Equal(t, want, err)
@@ -127,10 +143,12 @@ func TestStreamMark(t *testing.T) {
 	require.Equal(t, "AskStage.tv/abc123 @alex", streamMark("abc123", &dbo4askstage.ShowChannel{Handle: "@alex"}))
 	require.Equal(t, "AskStage.tv/abc123", streamMark("abc123", &dbo4askstage.ShowChannel{Handle: "@"}))
 	require.Equal(t, "AskStage.tv", streamMark("", nil))
-	long := strings.Repeat("h", 25)
+	long := strings.Repeat("h", 30)
 	require.Equal(t, "AskStage.tv @"+long, streamMark("abc123", &dbo4askstage.ShowChannel{Handle: long}))
-	require.Equal(t, "AskStage.tv/abc123", streamMark("abc123", &dbo4askstage.ShowChannel{Handle: strings.Repeat("h", 30)}))
-	require.Equal(t, "AskStage.tv", streamMark(strings.Repeat("c", 40), &dbo4askstage.ShowChannel{Handle: strings.Repeat("h", 30)}))
+	long = strings.Repeat("h", 33)
+	require.Equal(t, "AskStage.tv @"+long, streamMark("abc123", &dbo4askstage.ShowChannel{Handle: long}), "48 runes fit")
+	require.Equal(t, "AskStage.tv/abc123", streamMark("abc123", &dbo4askstage.ShowChannel{Handle: strings.Repeat("h", 40)}))
+	require.Equal(t, "AskStage.tv", streamMark(strings.Repeat("c", 40), &dbo4askstage.ShowChannel{Handle: strings.Repeat("h", 40)}))
 }
 
 func TestValidateVertical(t *testing.T) {
@@ -172,14 +190,37 @@ func TestStartVideoShowWithChannel(t *testing.T) {
 	require.Equal(t, []string{"d7Qa2m", "dB2", "dV3r9x"}, s.Stream.DestinationIDs)
 	require.NotContains(t, raw(t, v.db, dal4askstage.NewShowKey(v.show)), "saved-")
 
-	// The retry names the channel only: the stored picture is re-resolved.
-	ch.resolved.Landscape = ch.resolved.Landscape[:1]
+	// A live retry without a destination touches nothing (L35): no key is
+	// opened and the running stream is not restarted.
 	_, err = v.f.StartVideoShow(t.Context(), organiser, v.channelReq())
 	require.NoError(t, err)
-	require.Equal(t, []string{"d7Qa2m", "dB2", "dV3r9x"}, ch.calls[1].DestinationIDs)
-	require.Equal(t, r.Background, ch.calls[1].Background)
+	require.Len(t, ch.calls, 1)
+	require.Empty(t, ch.bgCalls)
+	require.Len(t, v.stream.starts, 1)
+
+	// A live retry with new choices restarts and keeps them (IDs only).
+	ch.resolved.Landscape, ch.resolved.Portrait = ch.resolved.Landscape[:1], nil
+	r2 := v.channelReq("d7Qa2m")
+	r2.Background = BackgroundChoice{Preset: "honey-light"}
+	_, err = v.f.StartVideoShow(t.Context(), organiser, r2)
+	require.NoError(t, err)
 	require.Nil(t, v.stream.starts[1].SecondTarget)
-	require.NotNil(t, v.stream.starts[1].Vertical)
+	require.Nil(t, v.stream.starts[1].Vertical)
+	s = v.stored()
+	require.False(t, s.Stream.Vertical)
+	require.Equal(t, &dbo4askstage.StreamBackground{Preset: "honey-light"}, s.Stream.Background)
+	require.Equal(t, []string{"d7Qa2m"}, s.Stream.DestinationIDs)
+
+	// Another channel, a pasted key and no background choice: cleared.
+	r3 := v.req()
+	r3.Channel = &ChannelChoice{Platform: "youtube", ChannelID: "UCother"}
+	_, err = v.f.StartVideoShow(t.Context(), organiser, r3)
+	require.NoError(t, err)
+	s = v.stored()
+	require.Equal(t, "UCother", s.Channel.ChannelID)
+	require.Empty(t, s.Channel.Handle, "another channel's handle is not kept")
+	require.Nil(t, s.Stream.Background)
+	require.Nil(t, s.Stream.DestinationIDs)
 }
 
 func TestStartVideoShowChannelRefusals(t *testing.T) {
@@ -208,6 +249,11 @@ func TestStartVideoShowChannelRefusals(t *testing.T) {
 			v.f.streamer = simulcastStreamer{v.stream}
 			r.Vertical = true
 		}, ErrRoomUnavailable},
+		"forbidden":   {func(_ *videoEnv, ch *fakeChannels, _ *VideoStartRequest) { ch.resolveErr = ErrChannelForbidden }, ErrChannelForbidden},
+		"no streamer": {func(v *videoEnv, _ *fakeChannels, _ *VideoStartRequest) { v.f.streamer = nil }, ErrRoomUnavailable},
+		"duplicate resolved": {func(_ *videoEnv, ch *fakeChannels, _ *VideoStartRequest) {
+			ch.resolved.Landscape = []StreamTarget{landA, landA}
+		}, ErrBadRequest},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -219,6 +265,38 @@ func TestStartVideoShowChannelRefusals(t *testing.T) {
 			require.Equal(t, dbo4askstage.ShowStateScheduled, v.stored().State, "the show did not go live")
 		})
 	}
+}
+
+// Every refusal the go-live can answer comes before a key is opened.
+func TestStartVideoShowRefusesBeforeOpeningKeys(t *testing.T) {
+	cases := map[string]func(v *videoEnv, r *VideoStartRequest){
+		"outside the window": func(v *videoEnv, _ *VideoStartRequest) { v.clock.t = v.clock.t.Add(-24 * time.Hour) },
+		"ended": func(v *videoEnv, _ *VideoStartRequest) {
+			s := v.stored()
+			s.State = dbo4askstage.ShowStateEnded
+			v.setRecord(dal4askstage.NewShowKey(v.show), s)
+		},
+		"not pilot":   func(v *videoEnv, _ *VideoStartRequest) { v.f.unpaidVideoSpaces = nil },
+		"no calendar": func(v *videoEnv, _ *VideoStartRequest) { v.f.showEntries = nil },
+		"no room":     func(v *videoEnv, _ *VideoStartRequest) { v.f.showRoom = nil },
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			v, ch := newPictureEnv(t)
+			r := v.channelReq("d7Qa2m")
+			setup(v, &r)
+			_, err := v.f.StartVideoShow(t.Context(), organiser, r)
+			require.Error(t, err)
+			require.Empty(t, ch.calls, "no key was opened")
+		})
+	}
+	v := newDemoEnv(t)
+	v.openDemo(t)
+	ch := &fakeChannels{resolved: ResolvedChannelStream{Landscape: []StreamTarget{landA}}}
+	v.f.streamChannels, v.f.streamer = ch, pictureStreamer{v.stream}
+	_, err := v.f.StartVideoShow(t.Context(), organiser, v.channelReq("d1", "d2"))
+	require.ErrorIs(t, err, ErrBadRequest)
+	require.Empty(t, ch.calls)
 }
 
 // A channel without destinations goes live without streaming (L35) and
@@ -233,18 +311,32 @@ func TestStartVideoShowChannelWithoutSavedDestinations(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, dbo4askstage.StreamModeNone, p.StreamMode)
 	require.Empty(t, v.stream.starts)
-	require.Equal(t, "studio_q", v.stored().Channel.Handle)
-	require.Nil(t, ch.calls[0].DestinationIDs)
+	require.Equal(t, "studio_q", v.stored().Channel.Handle, "the show's own handle")
+	require.Empty(t, ch.calls, "no key is opened: ResolveBackground only")
+	require.Len(t, ch.bgCalls, 1)
 
 	v, ch = newPictureEnv(t)
 	r = v.channelReq()
-	r.Target = &target
+	r.Target, r.Background = &target, BackgroundChoice{BackgroundID: "bg_k2Pz"}
 	_, err = v.f.StartVideoShow(t.Context(), organiser, r)
 	require.NoError(t, err)
+	require.Empty(t, ch.calls)
+	require.Equal(t, []BackgroundChoice{{BackgroundID: "bg_k2Pz"}}, ch.bgCalls)
 	require.Equal(t, target, v.stream.starts[0].Target)
-	require.Nil(t, v.stream.starts[0].Vertical, "not asked: the portrait one is dropped")
+	require.Nil(t, v.stream.starts[0].Vertical, "not asked")
 	require.Equal(t, bgURLs, v.stream.starts[0].Background)
 	require.Nil(t, v.stored().Stream.DestinationIDs)
+
+	for in, want := range map[error]error{ErrChannelNotLinked: ErrChannelNotLinked, errors.New("x"): ErrRoomUnavailable} {
+		v, ch = newPictureEnv(t)
+		ch.bgErr = in
+		_, err = v.f.StartVideoShow(t.Context(), organiser, v.channelReq())
+		require.ErrorIs(t, err, want)
+	}
+	v, ch = newPictureEnv(t)
+	ch.bg.Portrait = "http://plain"
+	_, err = v.f.StartVideoShow(t.Context(), organiser, v.channelReq())
+	require.ErrorIs(t, err, ErrRoomUnavailable)
 }
 
 // Without a channel a preset's URLs are local and the choice is stored; a
@@ -300,25 +392,45 @@ func TestStartVideoShowVerticalFailure(t *testing.T) {
 	// A good start with no failure on record writes nothing more.
 	_, err = v.f.StartVideoShow(t.Context(), organiser, r)
 	require.NoError(t, err)
+
+	// A restart without vertical clears a stale notice.
+	v.stream.err = ErrVerticalStreamFailed
+	_, err = v.f.StartVideoShow(t.Context(), organiser, r)
+	require.NoError(t, err)
+	v.stream.err = nil
+	p, err = v.f.StartVideoShow(t.Context(), organiser, v.channelReq("d7Qa2m"))
+	require.NoError(t, err)
+	require.Empty(t, p.VerticalStatus)
+	require.Empty(t, v.stored().Stream.VerticalStatus)
 }
 
+// Only the bare sentinel is a portrait-only failure; joined, it fails.
+func TestStartVideoShowJoinedVerticalErrorFails(t *testing.T) {
+	v, _ := newPictureEnv(t)
+	v.stream.err = errors.Join(errFault, ErrVerticalStreamFailed)
+	r := v.channelReq("d7Qa2m", "dV3r9x")
+	r.Vertical = true
+	_, err := v.f.StartVideoShow(t.Context(), organiser, r)
+	require.ErrorIs(t, err, ErrStreamFailed)
+}
+
+// When the outcome cannot be recorded, landscape is still live: success,
+// with the failure answered (and logged).
 func TestStartVideoShowVerticalRecordFails(t *testing.T) {
-	count := func(failAt int) (*videoEnv, error) {
+	count := func(failAt int) (*PlannedShow, int, error) {
 		v, _ := newPictureEnv(t)
 		v.stream.err = ErrVerticalStreamFailed
 		db := &faultyDB{inner: v.db, failAt: failAt}
 		v.f.db = db
 		r := v.channelReq("d7Qa2m", "dV3r9x")
 		r.Vertical = true
-		_, err := v.f.StartVideoShow(t.Context(), organiser, r)
-		if failAt == 0 {
-			return v, errors.New(strings.Repeat(".", db.ops))
-		}
-		return v, err
+		p, err := v.f.StartVideoShow(t.Context(), organiser, r)
+		return p, db.ops, err
 	}
-	_, ops := count(0)
-	_, err := count(len(ops.Error()))
-	require.ErrorIs(t, err, errFault, "the last write is the vertical record's")
+	_, ops, _ := count(0)
+	p, _, err := count(ops)
+	require.NoError(t, err, "the last write is the vertical record's")
+	require.Equal(t, dbo4askstage.VerticalStatusFailed, p.VerticalStatus)
 }
 
 func TestRecordVerticalSkipsAShowNoLongerLive(t *testing.T) {
@@ -379,6 +491,16 @@ func TestVideoSyncVerticalFailure(t *testing.T) {
 	require.Zero(t, v.stream.stops)
 }
 
+// A show that never asked for vertical gets no portrait-only pass.
+func TestVideoSyncVerticalSentinelWithoutVertical(t *testing.T) {
+	v, _ := newPictureEnv(t)
+	_, err := v.f.StartVideoShow(t.Context(), organiser, v.channelReq("d7Qa2m"))
+	require.NoError(t, err)
+	v.f.videoSynchronizer = videoSyncFunc(func(context.Context, dal4askstage.ShowRef, string) error { return ErrVerticalStreamFailed })
+	require.ErrorIs(t, v.f.SyncVideoStream(t.Context(), v.show), ErrVerticalStreamFailed)
+	require.Empty(t, v.stored().Stream.VerticalStatus)
+}
+
 type verticalTestDriver struct{ *coordinatorDriver }
 
 func (verticalTestDriver) ValidateSimulcast(_, _ StreamTarget) error { return nil }
@@ -397,13 +519,61 @@ func TestStreamCoordinatorVertical(t *testing.T) {
 	require.NoError(t, x.ValidateVertical(v.Target, *v.Vertical))
 	d.startErr = errors.Join(errors.New("portrait key=secret"), ErrVerticalStreamFailed)
 	err := x.StartStream(ctx, testShow, v)
-	require.Equal(t, ErrVerticalStreamFailed, err, "opaque: the driver's text is dropped")
-	require.Zero(t, d.stop)
+	require.ErrorIs(t, err, ErrStreamOperation, "joined: an ordinary failure, stopped")
+	require.NotContains(t, err.Error(), "secret")
+	require.Equal(t, 1, d.stop)
+	d.startErr = ErrVerticalStreamFailed
+	require.Equal(t, ErrVerticalStreamFailed, x.StartStream(ctx, testShow, v))
+	require.Equal(t, 1, d.stop)
 	require.Equal(t, StreamRunning, x.Snapshot().Obligations[0].State)
 	d.syncErr = ErrVerticalStreamFailed
 	require.Equal(t, ErrVerticalStreamFailed, x.SyncStream(ctx, testShow, "mark"))
-	require.Zero(t, d.stop)
-	// Without a portrait destination the sentinel is an ordinary failure.
+	require.Equal(t, 1, d.stop)
+	// Without a portrait destination the sentinel is an ordinary failure, on
+	// start and on a later sync.
+	d.startErr = nil
+	require.NoError(t, x.StartStream(ctx, testShow, coordinatorVideo()))
+	require.ErrorIs(t, x.SyncStream(ctx, testShow, "mark"), ErrStreamOperation)
+	require.Equal(t, 2, d.stop)
 	d.startErr = ErrVerticalStreamFailed
 	require.ErrorIs(t, x.StartStream(ctx, testShow, coordinatorVideo()), ErrStreamOperation)
+	x.setVertical(dal4askstage.ShowRef{SpaceID: "none", ShowID: "none"}, true) // no entry: no effect
+}
+
+func TestShowUpdatesOnAShowWithoutStream(t *testing.T) {
+	s := &dbo4askstage.ShowDbo{}
+	p := &goLivePicture{vertical: &portrait}
+	require.Len(t, p.showUpdates(s), 1)
+	require.True(t, s.Stream.Vertical)
+	require.Nil(t, (&goLivePicture{keep: true}).showUpdates(s))
+}
+
+func TestStartVideoShowInvalidPastedVertical(t *testing.T) {
+	v, _ := newPictureEnv(t)
+	r := v.req()
+	r.Vertical, r.VerticalTarget = true, &StreamTarget{URL: "https://x", Key: "k"}
+	_, err := v.f.StartVideoShow(t.Context(), organiser, r)
+	require.ErrorIs(t, err, ErrBadRequest)
+}
+
+// A fault writing a live retry's new choice is returned.
+func TestStartVideoShowLiveRetryWriteFault(t *testing.T) {
+	faults := 0
+	for n := 1; ; n++ {
+		v, _ := newPictureEnv(t)
+		_, err := v.f.StartVideoShow(t.Context(), organiser, v.channelReq("d7Qa2m"))
+		require.NoError(t, err)
+		db := &faultyDB{inner: v.db, failAt: n}
+		v.f.db = db
+		r := v.channelReq("d7Qa2m")
+		r.Background = BackgroundChoice{Preset: "honey-light"}
+		_, err = v.f.StartVideoShow(t.Context(), organiser, r)
+		if db.ops < n {
+			break
+		}
+		if errors.Is(err, errFault) {
+			faults++
+		}
+	}
+	require.Positive(t, faults)
 }

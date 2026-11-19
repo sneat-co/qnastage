@@ -99,13 +99,19 @@ func TestSpaceDataCleanupParticipant(t *testing.T) {
 	empty, err := cleanup(t, e.db, p, space)
 	require.NoError(t, err)
 	require.True(t, empty, "no record")
+	require.True(t, u.wrote, "the unlinker finds channels by its own query")
+	require.Empty(t, u.got)
+	u.wrote = false
+	empty, err = cleanup(t, e.db, SpaceDataCleanupParticipant(nil), space)
+	require.NoError(t, err)
+	require.True(t, empty, "no record and no unlinker")
 
 	e.setRecord(dal4askstage.NewSpaceRecordKey(space), &dbo4askstage.SpaceDbo{})
 	empty, err = cleanup(t, e.db, p, space)
 	require.True(t, empty)
 	require.NoError(t, err)
 	require.False(t, exists(t, e.db, dal4askstage.NewSpaceRecordKey(space)))
-	require.False(t, u.wrote, "no channels: nothing to unlink")
+	u.wrote = false
 
 	e.setRecord(dal4askstage.NewSpaceRecordKey(space), &dbo4askstage.SpaceDbo{Channels: []dbo4askstage.SpaceChannel{ytChannel("UC1")}})
 	empty, _ = cleanup(t, e.db, SpaceDataCleanupParticipant(nil), space)
