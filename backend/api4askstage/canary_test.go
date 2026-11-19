@@ -84,10 +84,17 @@ func TestStreamKeyCanaryNeverLeaks(t *testing.T) {
 			seen = append(seen, err.Error())
 		}
 	}
+	// Positive control: both sinks capture what is logged, so their
+	// silence about the canary means something.
+	const control = "canary-sink-control-line"
+	logus.Warningf(context.Background(), "%s", control)
+	slog.Info(control)
 	videoLogSink.Lock()
-	seen = append(seen, videoLogSink.String())
+	logged := videoLogSink.String()
 	videoLogSink.Unlock()
-	seen = append(seen, slogged.String())
+	require.Contains(t, logged, control, "logus sink captures")
+	require.Contains(t, slogged.String(), control, "slog sink captures")
+	seen = append(seen, logged, slogged.String())
 	for _, s := range seen {
 		require.NotContains(t, s, canary)
 	}

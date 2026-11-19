@@ -130,5 +130,11 @@ describe('picker thumbnails', () => {
       'https://askstage.tv/assets/stream-backgrounds/sunrise-soft-thumb.webp',
     );
     expect(thumbURL(channel.backgrounds[0])).toBe('https://media.test/l.png');
+    expect(
+      thumbURL({
+        ...channel.backgrounds[0],
+        thumbURL: 'https://media.test/t.webp',
+      }),
+    ).toBe('https://media.test/t.webp');
   });
 });

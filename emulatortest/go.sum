@@ -76,8 +76,7 @@ github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261119134019-b455
 github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261119134019-b4557946578d/go.mod h1:4LoT5kBFrwBtM8prC9JxvJa/KVMixcR9h6wmRwxXmrc=
 github.com/sneat-co/sneat-ext-contracts/media v0.1.2 h1:xskxD0M5c3yiA/GPr12he3XJDbYogjOuB7yB0GDc1FI=
 github.com/sneat-co/sneat-ext-contracts/media v0.1.2/go.mod h1:h9Oe1tfafplZzHu8JhDNmyHkKKiYSP77qKPH6TAFj9k=
-github.com/sneat-co/sneat-go-core v0.79.2 h1:nixBlFbIB5ZFT0N0bBLgWFbL+7Pg79e16AJtTTCg3tk=
-github.com/sneat-co/sneat-go-core v0.79.2/go.mod h1:jmA8mkOj7sVWUOi4io5g25peuf7YEtWeMubaRPqdZ6M=
+github.com/sneat-co/sneat-go-core v0.80.0 h1:ZZGtc/zoIPEQ/8tFZZi/7O2K9vWuTCIqEefs+QLNi28=
 github.com/sneat-co/sneat-go-core v0.80.0/go.mod h1:jmA8mkOj7sVWUOi4io5g25peuf7YEtWeMubaRPqdZ6M=
 github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
 github.com/stretchr/testify v1.5.1/go.mod h1:5W2xD1RspED5o8YsWQXVCued0rvSQ+mT+I5cxcmMvtA=

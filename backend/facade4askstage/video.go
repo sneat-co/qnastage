@@ -225,8 +225,8 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	var clock showclock4askstage.ShowClock
 	var s *dbo4askstage.ShowDbo
 	// goLive is the go-live transaction. dryRun is the read-only pre-check:
-	// every refusal, no write, run before any key is opened (a Paymentus
-	// funding need is the real transaction's to meet).
+	// every refusal (a Paymentus funding check included), no write, run
+	// before any key is opened.
 	goLive := func(ctx context.Context, tx dal.ReadwriteTransaction, approved *paymentus.DirectChargeFundingRequest, dryRun bool) error {
 		if configured {
 			if err := f.videoStartAuthority(ctx, tx, show, caller); err != nil {
@@ -240,10 +240,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 			return err
 		}
 		if err := f.videoPurchaseGate(ctx, tx, show, s, approved); err != nil {
-			var needed *singleShowFundingNeeded
-			if !dryRun || !errors.As(err, &needed) {
-				return err
-			}
+			return err
 		}
 		entry, err := f.readEntryBrief(ctx, tx, show)
 		if err != nil {
@@ -322,8 +319,8 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		p = publishedShow(show, s, entry)
 		return nil
 	}
-	if err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		return goLive(ctx, tx, nil, true)
+	if err = f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *paymentus.DirectChargeFundingRequest) error {
+		return goLive(ctx, tx, approved, true)
 	}); err != nil {
 		return nil, err
 	}

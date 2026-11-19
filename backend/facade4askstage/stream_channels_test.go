@@ -577,3 +577,44 @@ func TestStartVideoShowLiveRetryWriteFault(t *testing.T) {
 	}
 	require.Positive(t, faults)
 }
+
+// A show live without a stream stays so: a retry with saved destinations
+// opens no key, stores nothing and streams nothing (L35).
+func TestStartVideoShowLiveNoneModeIgnoresDestinations(t *testing.T) {
+	v, ch := newPictureEnv(t)
+	_, err := v.f.StartVideoShow(t.Context(), organiser, v.channelReq())
+	require.NoError(t, err)
+	p, err := v.f.StartVideoShow(t.Context(), organiser, v.channelReq("d7Qa2m"))
+	require.NoError(t, err)
+	require.Equal(t, dbo4askstage.StreamModeNone, p.StreamMode)
+	require.Empty(t, ch.calls)
+	require.Empty(t, v.stream.starts)
+	require.Nil(t, v.stored().Stream.DestinationIDs)
+}
+
+// After a restart the coordinator has lost the vertical flag; the stored
+// show restores it, so a bare portrait failure never stops landscape.
+func TestVideoSyncRestoresVerticalFromStoredShow(t *testing.T) {
+	for _, worker := range []bool{false, true} {
+		v, _ := newPictureEnv(t)
+		x, d := newCoordinator(t)
+		x.driver = verticalTestDriver{d}
+		v.f.streamer, v.f.videoSynchronizer = x, x
+		r := v.channelReq("d7Qa2m", "dV3r9x")
+		r.Vertical = true
+		_, err := v.f.StartVideoShow(t.Context(), organiser, r)
+		require.NoError(t, err)
+		x.setVertical(v.show, false) // as rebuilt after a restart
+		d.syncErr = ErrVerticalStreamFailed
+		if worker {
+			x.mu.Lock()
+			entry := x.entries[v.show]
+			x.mu.Unlock()
+			require.NoError(t, v.f.syncVideoStream(t.Context(), v.show, x, &streamWork{entry: entry}))
+		} else {
+			require.NoError(t, v.f.SyncVideoStream(t.Context(), v.show))
+		}
+		require.Zero(t, d.stop)
+		require.Equal(t, dbo4askstage.VerticalStatusFailed, v.stored().Stream.VerticalStatus)
+	}
+}

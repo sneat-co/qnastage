@@ -324,10 +324,13 @@ func (r VideoStartRequest) validatePicture() error {
 // through ResolveGoLive (at least one ID); a channel without them (a pasted
 // key, or going live without streaming) through ResolveBackground, which
 // opens no key. Without a channel, a preset's URLs are local. A live show
-// asked again without any destination touches nothing (L35): no port call.
+// asked again without any destination, or live without a stream, touches
+// nothing (L35): no port call, no write.
 func (f *Facade) resolvePicture(ctx context.Context, caller Caller, show dal4askstage.ShowRef, req VideoStartRequest, stored *dbo4askstage.ShowDbo) (*goLivePicture, error) {
 	pic := &goLivePicture{target: req.Target, second: req.SecondTarget, vertical: req.VerticalTarget, choice: req.Background, wantVertical: req.Vertical}
-	if stored.State == dbo4askstage.ShowStateLive && req.Target == nil && len(req.DestinationIDs) == 0 {
+	// A live show without a stream stays so (L35): a destination sent to it
+	// opens no key and is not stored.
+	if stored.State == dbo4askstage.ShowStateLive && ((req.Target == nil && len(req.DestinationIDs) == 0) || stored.StreamMode() == dbo4askstage.StreamModeNone) {
 		pic.keep = true
 		return pic, nil
 	}
