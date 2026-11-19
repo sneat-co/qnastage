@@ -200,3 +200,106 @@ describe('AskStage shared room entry', () => {
     });
   });
 });
+
+describe('a viewer entering a show with no stream', () => {
+  it('says the show is private when the room refuses', async () => {
+    const enter = vi
+      .fn()
+      .mockResolvedValue({ outcome: 'refused', reason: 'forbidden' });
+    const request = createShowRoomEntry(
+      { enter },
+      'rc8zf4',
+      undefined,
+      { at: 0 },
+      true,
+    );
+    await expect(request(new AbortController().signal)).rejects.toMatchObject({
+      reason: 'entry-refused',
+      message: 'This show is private.',
+    });
+  });
+  it('says the same for a 403 and keeps "over" for an ended show', async () => {
+    const denied = vi
+      .fn()
+      .mockRejectedValue(new HttpErrorResponse({ status: 403 }));
+    await expect(
+      createShowRoomEntry(
+        { enter: denied },
+        'rc8zf4',
+        undefined,
+        { at: 0 },
+        true,
+      )(new AbortController().signal),
+    ).rejects.toMatchObject({
+      message: 'This show is private.',
+    });
+    const ended = vi
+      .fn()
+      .mockResolvedValue({ outcome: 'refused', reason: 'ended' });
+    await expect(
+      createShowRoomEntry(
+        { enter: ended },
+        'rc8zf4',
+        undefined,
+        { at: 0 },
+        true,
+      )(new AbortController().signal),
+    ).rejects.toMatchObject({
+      message: 'This show is over. Return to the dashboard.',
+    });
+  });
+});
+
+describe('free demo room entry', () => {
+  const run = (enter: ReturnType<typeof vi.fn>) =>
+    createShowRoomEntry(
+      { enter: enter as never },
+      'rc8zf4',
+    )(new AbortController().signal);
+  it('shows the host the next free time when the pool is full', async () => {
+    const enter = vi.fn().mockRejectedValue(
+      new HttpErrorResponse({
+        status: 409,
+        error: {
+          error: {
+            code: 'demo_pool_full',
+            nextFreeAt: '2026-11-19T16:20:00Z',
+          },
+        },
+      }),
+    );
+    await expect(run(enter)).rejects.toMatchObject({
+      reason: 'entry-refused',
+      retryable: false,
+      message: expect.stringContaining('The next one frees at'),
+    });
+  });
+  it('tells a host whose account used its free demo', async () => {
+    const enter = vi.fn().mockRejectedValue(
+      new HttpErrorResponse({
+        status: 409,
+        error: { error: { code: 'demo_account_used' } },
+      }),
+    );
+    await expect(run(enter)).rejects.toMatchObject({
+      message: expect.stringContaining('used its free demo'),
+    });
+  });
+  it('tells a guest the host has not opened the room, as a refusal or a 409', async () => {
+    const refused = vi
+      .fn()
+      .mockResolvedValue({ outcome: 'refused', reason: 'room_not_open' });
+    await expect(run(refused)).rejects.toMatchObject({
+      message: 'The host hasn’t opened this demo room yet.',
+    });
+    const conflict = vi.fn().mockRejectedValue(
+      new HttpErrorResponse({
+        status: 409,
+        error: { error: { code: 'room_not_open' } },
+      }),
+    );
+    await expect(run(conflict)).rejects.toMatchObject({
+      message: 'The host hasn’t opened this demo room yet.',
+    });
+  });
+});

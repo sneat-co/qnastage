@@ -104,7 +104,7 @@
       </ion-card>
     } @else {
       <div class="strip">
-        @if ($videoVisible() && $signedIn()) {
+        @if ($videoVisible() && $signedIn() && !$demo()) {
           <askstage-follow-up-link [code]="code()" [phase]="$state() ?? ''" />
         }
         @if (staff.$loading()) {
@@ -220,6 +220,42 @@
         }
       </div>
 
+      @if ($countdown(); as countdown) {
+        <ion-card data-test="show-clock">
+          <ion-item-divider color="light">
+            <ion-label
+              ><h3>{{ $demo() ? 'Demo clock' : 'Show clock' }}</h3></ion-label
+            >
+          </ion-item-divider>
+          <ion-list lines="none">
+            <ion-item>
+              <ion-label class="ion-text-wrap">
+                <h2 data-test="countdown" aria-live="off">{{ countdown }}</h2>
+                <p>left until the show ends</p>
+              </ion-label>
+            </ion-item>
+            @if ($warning(); as warning) {
+              <ion-item color="warning" role="alert" data-test="clock-warning">
+                <ion-label class="ion-text-wrap">{{ warning }}</ion-label>
+              </ion-item>
+            }
+            @if ($caps(); as caps) {
+              <ion-item data-test="cap-video">
+                <ion-label class="ion-text-wrap">
+                  {{ caps.videoQuestions }}
+                  @if (caps.videoQuestionsReason; as reason) {
+                    <p>{{ reason }}</p>
+                  }
+                </ion-label>
+              </ion-item>
+              <ion-item data-test="cap-guests">
+                <ion-label class="ion-text-wrap">{{ caps.guests }}</ion-label>
+              </ion-item>
+            }
+          </ion-list>
+        </ion-card>
+      }
+
       @if ($canPrepareVideo()) {
         @for (context of $videoContexts(); track context) {
           <askstage-video-start-panel
@@ -246,7 +282,10 @@
 
       @for (scope of $offerScopes(); track scope) {
         @if (scope.current()) {
-          <askstage-host-call-in-offers [scope]="scope" />
+          <askstage-host-call-in-offers
+            [scope]="scope"
+            [guestsLeft]="$guestsLeft()"
+          />
         }
       }
       @for (scope of $turnScopes(); track scope) {
@@ -628,11 +667,22 @@
                         </p>
                         @if (approvedActions(row); as a) {
                           @if (a.present || a.hide) {
+                            @if (row.clip && $videoUsedUp()) {
+                              <p class="hint" data-test="video-used-up">
+                                A demo can play 2 video questions. Both have
+                                been played.
+                              </p>
+                            }
                             <div class="qact">
                               @if ($perm().runShow) {
                                 <ion-button
                                   size="small"
                                   [disabled]="!a.present"
+                                  [attr.title]="
+                                    row.clip && $videoUsedUp()
+                                      ? 'A demo can play 2 video questions. Both have been played.'
+                                      : null
+                                  "
                                   (click)="
                                     staff.$answer()?.canTakeLive
                                       ? takeLive(row.id)

@@ -20,19 +20,31 @@ export interface SingleShowTerms {
   readonly refundTermsURL?: string;
 }
 
+/** The EUR 5 demo's price (500 cents); a demo's offer has no tier. */
+export const DEMO_PRICE_CENTS = 500;
+
+/** A show reference that asks for the demo offer (`demo: true`; the tier is ignored). */
+export interface SingleShowRef extends ShowRefBody {
+  readonly demo?: true;
+}
+
 export interface SingleShowQuote extends ShowRefBody {
-  readonly tier: string;
+  /** Omitted for a demo. */
+  readonly tier?: string;
+  readonly demo?: boolean;
   readonly priceCents: number;
   readonly currency: string;
   readonly scheduledStart: string;
-  readonly channel: { readonly platform: string; readonly handle: string };
+  /** Omitted for a demo. */
+  readonly channel?: { readonly platform: string; readonly handle: string };
   readonly quoteRevision: string;
   readonly terms: SingleShowTerms;
 }
 
 export interface OpenSingleShowBody extends ShowRefBody {
-  readonly channel: SingleShowQuote['channel'];
-  readonly tier: string;
+  readonly channel?: SingleShowQuote['channel'];
+  readonly tier?: string;
+  readonly demo?: true;
   readonly priceCents: number;
   readonly currency: string;
   readonly quoteRevision: string;
@@ -53,7 +65,7 @@ export interface SingleShowCheckout extends ShowRefBody {
 }
 
 export interface SingleShowCheckoutApi {
-  quote(body: ShowRefBody): Promise<SingleShowQuote>;
+  quote(body: SingleShowRef): Promise<SingleShowQuote>;
   open(body: OpenSingleShowBody): Promise<SingleShowCheckout>;
 }
 
@@ -66,7 +78,7 @@ export const ASKSTAGE_SINGLE_SHOW_CHECKOUT_API =
 @Injectable({ providedIn: 'root' })
 export class SneatSingleShowCheckoutApi implements SingleShowCheckoutApi {
   private readonly api = inject(SneatApiService);
-  quote(body: ShowRefBody): Promise<SingleShowQuote> {
+  quote(body: SingleShowRef): Promise<SingleShowQuote> {
     // No browser tier: read the currently verified channel's actual bracket.
     return firstValueFrom(
       this.api.post<SingleShowQuote>('askstage/single_show_offer', body),
@@ -120,19 +132,21 @@ export function singleShowPolicyURL(
 /** Missing policy content never falls back to marketing copy or placeholder terms. */
 export function validSingleShowQuote(
   q: SingleShowQuote,
-  ref: ShowRefBody,
+  ref: SingleShowRef,
 ): boolean {
+  const demo = ref.demo === true;
   return (
     !!q &&
     q.spaceID === ref.spaceID &&
     q.showID === ref.showID &&
-    !!paidShowAudienceBracket(q.tier) &&
+    (demo
+      ? q.priceCents === DEMO_PRICE_CENTS
+      : !!paidShowAudienceBracket(q.tier ?? '')) &&
     q.currency === 'EUR' &&
     Number.isSafeInteger(q.priceCents) &&
     q.priceCents > 0 &&
     Number.isFinite(Date.parse(q.scheduledStart)) &&
-    !!q.channel?.platform?.trim() &&
-    !!q.channel?.handle?.trim() &&
+    (demo || (!!q.channel?.platform?.trim() && !!q.channel?.handle?.trim())) &&
     /^[a-f0-9]{64}$/.test(q.quoteRevision) &&
     !!q.terms?.version?.trim() &&
     !!q.terms?.refundTerms?.trim() &&
@@ -146,8 +160,8 @@ export function singleShowQuoteIdentity(q: SingleShowQuote): string {
   return JSON.stringify([
     q.spaceID,
     q.showID,
-    q.channel.platform,
-    q.channel.handle,
+    q.channel?.platform,
+    q.channel?.handle,
     q.tier,
     q.priceCents,
     q.currency,

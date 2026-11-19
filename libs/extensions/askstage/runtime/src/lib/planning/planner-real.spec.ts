@@ -9,6 +9,7 @@ import { SneatAuthStateService, SneatUserService } from '@sneat/auth-core';
 import { BehaviorSubject, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MyShowsPageComponent } from './my-shows-page.component';
+import { ASKSTAGE_DEMO_SLOTS_API } from './demo-slots';
 import { NewShowPageComponent } from './new-show-page.component';
 import {
   ASKSTAGE_DEVICE_STORE,
@@ -23,6 +24,7 @@ import {
   FakeDialogs,
   has,
   memoryStore,
+  NO_DEMO_SLOTS_API,
   settle,
   typeInto,
 } from './planning-fakes.testing';
@@ -62,6 +64,7 @@ function setup<T>(component: Type<T>) {
         },
       },
       { provide: ASKSTAGE_PLANNING_API, useValue: api },
+      { provide: ASKSTAGE_DEMO_SLOTS_API, useValue: NO_DEMO_SLOTS_API },
       { provide: ASKSTAGE_PLANNING_DIALOGS, useValue: new FakeDialogs() },
       {
         provide: ASKSTAGE_SPACE_CREATOR,

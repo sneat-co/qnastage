@@ -3,9 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlannedShow } from '../planning/planning-api';
 import {
   VideoStartPanelComponent,
+  validOptionalVideoTarget,
   validVideoTarget,
 } from './video-start-panel.component';
-import { UNKNOWN_VIDEO_START, VideoStartSource } from './video-start-source';
+import {
+  GoLiveRefused,
+  UNKNOWN_VIDEO_START,
+  VideoStartSource,
+} from './video-start-source';
 
 const show: PlannedShow = {
   id: 'show-1',
@@ -98,11 +103,17 @@ describe('explicit video Start UI', () => {
     expect(h.source.resolve).not.toHaveBeenCalled();
     await h.panel.prepare();
     h.fixture.detectChanges();
+    const button = () =>
+      h.fixture.nativeElement.querySelector('[data-test="start-video"]');
+    // Both fields empty is valid: the button goes live without streaming.
+    expect(button().disabled).toBe(false);
+    expect(button().textContent).toContain('Go live without streaming');
     expect(
-      h.fixture.nativeElement.querySelector('[data-test="start-video"]')
-        .disabled,
-    ).toBe(true);
+      h.fixture.nativeElement.querySelector('[data-test="no-stream-hint"]')
+        .textContent,
+    ).toContain('Nobody outside the call will see this show');
     h.input('stream-url', 'https://example.test');
+    expect(button().textContent).toContain('Start video broadcast');
     h.input('stream-key', 'secret-key');
     expect(
       h.fixture.nativeElement.querySelector('[data-test="start-video"]')
@@ -237,5 +248,73 @@ describe('explicit video Start UI', () => {
     );
     expect(validVideoTarget('rtmps://example.test/live', '')).toBe(false);
     expect(validVideoTarget('not a URL', 'x')).toBe(false);
+  });
+});
+
+describe('Go live without streaming', () => {
+  it('treats two empty fields as valid and one field alone as invalid', () => {
+    expect(validOptionalVideoTarget('', '')).toBe(true);
+    expect(validOptionalVideoTarget('rtmps://example.test/live', '')).toBe(
+      false,
+    );
+    expect(validOptionalVideoTarget('', 'key')).toBe(false);
+    expect(validOptionalVideoTarget('rtmps://example.test/live', 'key')).toBe(
+      true,
+    );
+  });
+  it('sends no target when both fields are empty', async () => {
+    const h = mount();
+    await h.panel.prepare();
+    h.fixture.detectChanges();
+    await h.panel.start();
+    h.fixture.detectChanges();
+    expect(h.source.start).toHaveBeenCalledOnce();
+    expect(h.source.start.mock.calls[0][1]).toBeUndefined();
+    expect(h.fixture.nativeElement.textContent).toContain(
+      'Nothing is streamed out',
+    );
+  });
+  it('does not allow a second destination without a first one', async () => {
+    const h = mount();
+    await h.panel.prepare();
+    h.panel.$second.set(true);
+    h.fixture.detectChanges();
+    h.input('second-stream-url', 'rtmps://example.test/live');
+    h.input('second-stream-key', 'key');
+    expect(h.panel.$validTarget()).toBe(false);
+    expect(h.panel.$noStream()).toBe(false);
+  });
+  it('shows the text of a demo refusal and nothing else from the server', async () => {
+    const h = mount();
+    await h.panel.prepare();
+    h.source.start.mockRejectedValueOnce(
+      new GoLiveRefused('All the free demos are taken for now.'),
+    );
+    await h.panel.start();
+    expect(h.panel.$message()).toBe('All the free demos are taken for now.');
+  });
+});
+
+describe('a demo show with a second destination', () => {
+  it('alerts instead of adding the fields, and sends no secondTarget', async () => {
+    const h = mount();
+    h.source.resolve.mockResolvedValue({
+      ...show,
+      level: { kind: 'video', demo: true },
+    });
+    await h.prepare();
+    const add = () =>
+      [...h.fixture.nativeElement.querySelectorAll('ion-button')].find((b) =>
+        (b as HTMLElement).textContent?.includes('Add a second destination'),
+      ) as HTMLElement;
+    add().click();
+    h.fixture.detectChanges();
+    expect(h.fixture.nativeElement.textContent).toContain(
+      'Demos are limited to 1 destination',
+    );
+    expect(h.panel.$second()).toBe(false);
+    expect(add()).toBeTruthy();
+    await h.panel.start();
+    expect(h.source.start.mock.calls[0][3]).toBeUndefined();
   });
 });
