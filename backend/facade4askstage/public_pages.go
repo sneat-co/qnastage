@@ -434,3 +434,22 @@ func (f *Facade) SetShowVisibility(ctx context.Context, caller Caller, req SetSh
 	f.withDate(ctx, p)
 	return p, nil
 }
+
+// SetShowVisibilityByCode is SetShowVisibility for the show a code names, for
+// Studio's switch (the staff board never carries the show's IDs). It answers
+// the visibility after the step.
+func (f *Facade) SetShowVisibilityByCode(ctx context.Context, caller Caller, code, visibility string) (string, error) {
+	if err := signedIn(caller); err != nil {
+		return "", err
+	}
+	ref, err := f.ResolveCode(ctx, code)
+	if err != nil {
+		return "", err
+	}
+	show, err := f.SetShowVisibility(ctx, caller, SetShowVisibilityRequest{
+		ShowRequest: ShowRequest{SpaceID: ref.SpaceID, ShowID: ref.ShowID}, Visibility: visibility})
+	if err != nil {
+		return "", err
+	}
+	return show.Visibility, nil
+}

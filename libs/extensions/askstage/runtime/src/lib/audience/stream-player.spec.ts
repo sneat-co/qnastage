@@ -152,11 +152,13 @@ describe('the host paste', () => {
   });
 
   it('recognises a YouTube player error message', () => {
-    expect(youtubeEmbedFailed('{"event":"onError","info":150}')).toBe(true);
-    expect(youtubeEmbedFailed({ event: 'onError', info: 101 })).toBe(true);
-    expect(youtubeEmbedFailed('{"event":"infoDelivery"}')).toBe(false);
-    expect(youtubeEmbedFailed('not json')).toBe(false);
-    expect(youtubeEmbedFailed(null)).toBe(false);
+    expect(youtubeEmbedFailed('{"event":"onError","info":150,"id":"p1"}')).toBe(
+      'p1',
+    );
+    expect(youtubeEmbedFailed({ event: 'onError', info: 101 })).toBe('');
+    expect(youtubeEmbedFailed('{"event":"infoDelivery"}')).toBeUndefined();
+    expect(youtubeEmbedFailed('not json')).toBeUndefined();
+    expect(youtubeEmbedFailed(null)).toBeUndefined();
   });
 });
 
@@ -243,6 +245,25 @@ describe('StreamPlayerComponent', () => {
     expect(el.querySelector('iframe')?.getAttribute('src')).toContain('twitch');
   });
 
+  it('ignores an error reported for another embed', () => {
+    const { el, fixture } = mount([yt]);
+    const frame = el.querySelector('iframe') as HTMLIFrameElement;
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: 'https://www.youtube.com',
+        source: frame.contentWindow,
+        data: JSON.stringify({
+          event: 'onError',
+          info: 150,
+          id: 'https://www.youtube.com/embed/M7lc1UVf-VE',
+        }),
+      }),
+    );
+    fixture.detectChanges();
+    expect(el.querySelector('[data-test=player-fallback]')).toBeNull();
+    expect(el.querySelector('iframe')).not.toBeNull();
+  });
+
   it('forgets an embed failure once the host replaces the video', () => {
     const { el, fixture } = mount([yt]);
     const frame = el.querySelector('iframe') as HTMLIFrameElement;
@@ -250,7 +271,7 @@ describe('StreamPlayerComponent', () => {
       new MessageEvent('message', {
         origin: 'https://www.youtube.com',
         source: frame.contentWindow,
-        data: '{"event":"onError","info":150}',
+        data: JSON.stringify({ event: 'onError', info: 150, id: frame.src }),
       }),
     );
     fixture.detectChanges();
@@ -309,7 +330,7 @@ describe('StreamPlayerComponent', () => {
       new MessageEvent('message', {
         origin: 'https://www.youtube.com',
         source: frame.contentWindow,
-        data: '{"event":"onError","info":150}',
+        data: JSON.stringify({ event: 'onError', info: 150, id: frame.src }),
       }),
     );
     // A message from elsewhere is ignored.

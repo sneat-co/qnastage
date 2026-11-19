@@ -117,6 +117,8 @@ export interface HostBoardAnswer extends BoardLabels {
   readonly asOf: string;
   /** True for a video show (it can have viewers). */
   readonly video?: boolean;
+  /** Host role only: public or unlisted (AP-6d), for Studio's switch. */
+  readonly visibility?: 'public' | 'unlisted';
   /** A video show's stream.watch, never cached; left out when none is set. */
   readonly watch?: readonly StreamWatch[];
   /** True for a demo (a 10-minute video show with caps). */

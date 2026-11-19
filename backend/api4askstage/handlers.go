@@ -98,6 +98,7 @@ func (a *API) routes() *http.ServeMux {
 	public(PathPublicPage, a.publicPage)
 	public(PathPublicQuestion, a.publicQuestion)
 	post(PathSetShowVisibility, a.setShowVisibility)
+	post(PathSetShowVisibilityByCode, a.setShowVisibilityByCode)
 	get(PathMyQuestions, a.myQuestions)
 	get(PathMyShowParticipation, a.myShowParticipation)
 	get(PathMyCallIn, a.myCallIn)

@@ -121,6 +121,7 @@ export function watchFrom(
         <ion-item>
           <ion-input
             data-test="youtube-url"
+            [disabled]="$busy()"
             label="YouTube watch URL"
             labelPlacement="stacked"
             placeholder="https://www.youtube.com/watch?v=…"
@@ -140,6 +141,7 @@ export function watchFrom(
         <ion-item>
           <ion-input
             data-test="twitch-channel"
+            [disabled]="$busy()"
             label="Twitch channel"
             labelPlacement="stacked"
             placeholder="thecreator"
@@ -219,9 +221,11 @@ export class StreamWatchEditorComponent {
   constructor() {
     effect(() => {
       const current = this.current();
-      if (current === undefined || untracked(this.$saved) !== undefined) return;
+      if (current === undefined) return;
       untracked(() => {
-        if (this.edited) this.$saved.set(current);
+        // A later staff-board read (a co-host's save) fills the form until
+        // the host types; after that it only updates what a save compares to.
+        if (this.edited || this.$busy()) this.$saved.set(current);
         else this.fill(current);
       });
     });
@@ -238,6 +242,7 @@ export class StreamWatchEditorComponent {
     this.$said.set('');
     try {
       const stored = await this.source.set(this.code(), this.$next());
+      this.edited = false;
       this.fill(stored);
       this.$said.set(
         stored.length ? 'Saved. The show page plays it.' : 'Removed.',

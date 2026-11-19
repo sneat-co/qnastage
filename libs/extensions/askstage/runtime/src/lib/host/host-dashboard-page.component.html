@@ -283,9 +283,13 @@
         />
       }
 
-      @if ($perm().runShow && $state() !== 'cancelled' && !$demo()) {
-        <!-- Public or unlisted (AP-6d); shown only to the Space's owner or admin. -->
-        <askstage-show-visibility [code]="code()" [state]="$state()" />
+      @if ($role() === 'host' && $state() !== 'cancelled') {
+        <!-- Public or unlisted (AP-6d); the Space's owner or admin may change it. -->
+        <askstage-show-visibility
+          [code]="code()"
+          [state]="$state()"
+          [visibility]="$answer()?.visibility"
+        />
       }
 
       @if ($perm().runShow && $isVideo() && $state() !== 'cancelled') {

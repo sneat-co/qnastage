@@ -100,7 +100,11 @@ describe('StreamWatchEditorComponent', () => {
     const { fixture, cmp } = mount(post, [stored[0]]);
     expect(cmp.$youtube()).toBe('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
     expect(cmp.$canSave()).toBe(false); // nothing changed
-    cmp.$twitch.set('@TheCreator');
+    cmp.$twitch.set(
+      cmp.value(
+        new CustomEvent('ionInput', { detail: { value: '@TheCreator' } }),
+      ),
+    );
     fixture.componentRef.setInput('current', []); // a later read does not overwrite typing
     fixture.detectChanges();
     expect(cmp.$twitch()).toBe('@TheCreator');

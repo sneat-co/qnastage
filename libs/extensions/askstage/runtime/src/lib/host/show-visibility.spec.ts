@@ -1,94 +1,79 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
-import { ASKSTAGE_PLANNING_API } from '../planning/planning-api';
+import { SneatApiService } from '@sneat/api';
+import { of, throwError } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  FakePlanningApi,
-  GOLDEN_SHOW,
-} from '../planning/planning-fakes.testing';
-import { ShowVisibilityComponent } from './show-visibility.component';
+  ShowVisibilityComponent,
+  type Visibility,
+} from './show-visibility.component';
 
 afterEach(() => TestBed.resetTestingModule());
 
-async function mount(api: FakePlanningApi, state = 'scheduled') {
+function mount(
+  post: (...a: unknown[]) => unknown,
+  visibility: Visibility | undefined = 'unlisted',
+  state = 'ended',
+) {
   TestBed.configureTestingModule({
     imports: [ShowVisibilityComponent],
-    providers: [{ provide: ASKSTAGE_PLANNING_API, useValue: api }],
+    providers: [{ provide: SneatApiService, useValue: { post } }],
   });
   const fixture = TestBed.createComponent(ShowVisibilityComponent);
-  fixture.componentRef.setInput('code', GOLDEN_SHOW.code);
+  fixture.componentRef.setInput('code', 'bcdf23');
   fixture.componentRef.setInput('state', state);
-  fixture.detectChanges();
-  await new Promise((r) => setTimeout(r));
+  fixture.componentRef.setInput('visibility', visibility);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
   const cmp = fixture.componentInstance as unknown as {
     set(on: boolean): Promise<void>;
     $error(): string;
+    $value(): Visibility;
   };
   return { fixture, el, cmp };
 }
 
-describe('ShowVisibilityComponent (AP-6d in Studio)', () => {
-  it('makes a published show public and back, from the answer', async () => {
-    const api = new FakePlanningApi();
-    api.shows = [{ ...GOLDEN_SHOW, state: 'scheduled' }];
-    const { el, cmp, fixture } = await mount(api);
+describe('ShowVisibilityComponent (AP-6d in Studio, any state but cancelled)', () => {
+  it('makes an ended show public by code, then follows the board', async () => {
+    const post = vi.fn(() => of({ visibility: 'public' }));
+    const { el, cmp, fixture } = mount(post);
     expect(el.querySelector('[data-test=visibility-card]')).not.toBeNull();
     expect(el.textContent).toContain('listed on your channel profile');
     await cmp.set(true);
-    fixture.detectChanges();
-    expect(api.visibilities).toEqual([
-      {
-        spaceID: GOLDEN_SHOW.spaceID,
-        showID: GOLDEN_SHOW.id,
-        visibility: 'public',
-      },
-    ]);
-    expect(
-      (
-        el.querySelector('[data-test=public]') as unknown as {
-          checked: boolean;
-        }
-      ).checked,
-    ).toBe(true);
+    expect(post).toHaveBeenCalledWith('askstage/set_show_visibility_by_code', {
+      code: 'bcdf23',
+      visibility: 'public',
+    });
+    expect(cmp.$value()).toBe('public');
     await cmp.set(true); // no change: no call
-    await cmp.set(false);
-    expect(api.visibilities.map((v) => v.visibility)).toEqual([
-      'public',
-      'unlisted',
-    ]);
+    expect(post).toHaveBeenCalledTimes(1);
+    fixture.componentRef.setInput('visibility', 'public');
+    fixture.detectChanges();
+    expect(cmp.$value()).toBe('public');
   });
 
-  it('restores the switch and says why when the change is refused', async () => {
-    const api = new FakePlanningApi();
-    api.shows = [{ ...GOLDEN_SHOW, state: 'live' }];
-    const { cmp, fixture, el } = await mount(api, 'live');
-    api.failNext.visibility = new Error('down');
+  it('says only the owner or an admin may change it, and restores the switch', async () => {
+    const post = vi.fn(() =>
+      throwError(() => new HttpErrorResponse({ status: 404, error: {} })),
+    );
+    const { cmp } = mount(post);
     await cmp.set(true);
-    fixture.detectChanges();
+    expect(cmp.$value()).toBe('unlisted');
+    expect(cmp.$error()).toContain('owner or an admin');
+  });
+
+  it('explains any other refusal', async () => {
+    const post = vi.fn(() =>
+      throwError(() => new HttpErrorResponse({ status: 503, error: {} })),
+    );
+    const { cmp } = mount(post, 'public');
+    await cmp.set(false);
+    expect(cmp.$value()).toBe('public');
     expect(cmp.$error()).not.toBe('');
-    expect(
-      (
-        el.querySelector('[data-test=public]') as unknown as {
-          checked: boolean;
-        }
-      ).checked,
-    ).toBe(false);
   });
 
-  it('shows nothing to someone who is not the owner or an admin', async () => {
-    const api = new FakePlanningApi();
-    api.shows = [];
-    const { el } = await mount(api);
-    expect(el.querySelector('[data-test=visibility-card]')).toBeNull();
-  });
-
-  it('hides the switch once the show is cancelled', async () => {
-    const api = new FakePlanningApi();
-    api.shows = [{ ...GOLDEN_SHOW, state: 'scheduled' }];
-    const { el, fixture } = await mount(api);
-    fixture.componentRef.setInput('state', 'cancelled');
-    fixture.detectChanges();
+  it('has no switch for a cancelled show', () => {
+    const { el } = mount(vi.fn(), 'unlisted', 'cancelled');
     expect(el.querySelector('[data-test=visibility-card]')).toBeNull();
   });
 });

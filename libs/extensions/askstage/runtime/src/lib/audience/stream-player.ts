@@ -160,20 +160,23 @@ export function twitchChannelFrom(input: string): string | undefined {
   return TWITCH_LOGIN.test(login) ? login : undefined;
 }
 
-/** Whether a YouTube player message reports that the video cannot play here. */
-export function youtubeEmbedFailed(data: unknown): boolean {
+/**
+ * The player id of a YouTube message reporting that the video cannot play
+ * here (onError), or undefined for any other message. The id is what the
+ * page gave in its `listening` message, so a late error from a replaced
+ * player is told apart.
+ */
+export function youtubeEmbedFailed(data: unknown): string | undefined {
   let message: unknown = data;
   if (typeof data === 'string') {
     try {
       message = JSON.parse(data);
     } catch {
-      return false;
+      return undefined;
     }
   }
   // 2 bad ID, 5 HTML5 error, 100 removed/private, 101/150 embedding disabled.
-  return (
-    !!message &&
-    typeof message === 'object' &&
-    (message as { event?: unknown }).event === 'onError'
-  );
+  if (!message || typeof message !== 'object') return undefined;
+  const m = message as { event?: unknown; id?: unknown };
+  return m.event === 'onError' ? String(m.id ?? '') : undefined;
 }

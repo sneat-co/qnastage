@@ -38,7 +38,8 @@ export const LIVE_STREAMING_EVENTS = [
   'live-streaming-updated',
   'live-streaming-stopped',
   'live-streaming-error',
-  'live-streaming-warning',
+  // A live-streaming warning arrives as a nonfatal error of that type.
+  'nonfatal-error',
 ] as const;
 
 export const STREAM_STATUS_TEXT: Readonly<Record<StreamStatusKind, string>> = {
@@ -64,8 +65,11 @@ export function streamStatusOf(
         'interrupted'
         ? 'interrupted'
         : 'live';
-    case 'live-streaming-warning':
-      return 'warning';
+    case 'nonfatal-error':
+      return (payload as { type?: unknown } | undefined)?.type ===
+        'live-streaming-warning'
+        ? 'warning'
+        : undefined;
     case 'live-streaming-error':
       return 'error';
     case 'live-streaming-stopped':
@@ -123,13 +127,24 @@ export class LiveStreamStatus {
           const kind = streamStatusOf(event, payload);
           if (!kind) return;
           const p = payload as
-            | { instanceId?: unknown; endpoint?: { endpointId?: unknown } }
+            | {
+                instanceId?: unknown;
+                details?: { instanceId?: unknown };
+                endpoint?: { endpoint?: unknown };
+              }
             | undefined;
-          const instance =
-            typeof p?.instanceId === 'string' ? p.instanceId : '';
-          const endpoint = p?.endpoint?.endpointId;
+          const id = p?.instanceId ?? p?.details?.instanceId;
+          const instance = typeof id === 'string' ? id : '';
+          // Daily's DailyStreamingEndpoint names a destination by `endpoint`.
+          const endpoint = p?.endpoint?.endpoint;
           this.byInstance.update((m) => {
             const next = new Map(m);
+            if (event === 'nonfatal-error') {
+              // A warning stays with its instance until that instance
+              // starts, stops or fails again.
+              next.set(`${instance}#!warning`, kind);
+              return next;
+            }
             if (
               event === 'live-streaming-updated' &&
               typeof endpoint === 'string'

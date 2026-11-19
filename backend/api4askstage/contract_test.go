@@ -129,7 +129,9 @@ func watchScenario(t *testing.T) []recorded {
 	e := newEnv(t)
 	e.videoLevel()
 	set := e.must(http.MethodPost, PathSetStreamWatch, uidHost, `{"code":"`+e.code+`","requestID":"rq-w1","watch":[{"platform":"youtube","videoID":"dQw4w9WgXcQ"},{"platform":"twitch","channel":"thecreator"}]}`)
+	vis := e.must(http.MethodPost, PathSetShowVisibilityByCode, uidOwner, `{"code":"`+e.code+`","visibility":"public"}`)
 	return []recorded{
+		{"set_show_visibility_by_code", vis},
 		{"set_stream_watch", set},
 		{"live_watch", e.must(http.MethodGet, e.path(PathLive), "", "")},
 	}

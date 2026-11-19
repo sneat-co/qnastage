@@ -27,8 +27,14 @@ describe('streamStatusOf', () => {
     ).toBe('interrupted');
     expect(streamStatusOf('live-streaming-updated', undefined)).toBe('live');
     expect(
-      streamStatusOf('live-streaming-warning', { message: 'rtmp://x' }),
+      streamStatusOf('nonfatal-error', {
+        type: 'live-streaming-warning',
+        errorMsg: 'rtmp://x',
+      }),
     ).toBe('warning');
+    expect(
+      streamStatusOf('nonfatal-error', { type: 'screen-share-error' }),
+    ).toBeUndefined();
     expect(streamStatusOf('live-streaming-error', { errorMsg: 'x' })).toBe(
       'error',
     );
@@ -96,12 +102,12 @@ describe('LiveStreamStatus', () => {
     handlers.get('live-streaming-started')?.({ instanceId: 'a' });
     handlers.get('live-streaming-updated')?.({
       instanceId: 'a',
-      endpoint: { endpointId: 'yt' },
+      endpoint: { endpoint: 'yt' },
       state: 'interrupted',
     });
     handlers.get('live-streaming-updated')?.({
       instanceId: 'a',
-      endpoint: { endpointId: 'tw' },
+      endpoint: { endpoint: 'tw' },
       state: 'connected',
     });
     expect(status.$status()?.kind).toBe('interrupted');
@@ -138,7 +144,7 @@ describe('LiveStreamStatus', () => {
     expect(api.supportedBrowser()).toEqual({ supported: true });
     expect(api.getCallInstance()).toBe('instance');
     expect(api.createCallObject({})).toBe(call);
-    handlers.get('live-streaming-warning')?.({});
+    handlers.get('nonfatal-error')?.({ type: 'live-streaming-warning' });
     expect(status.$status()?.kind).toBe('warning');
   });
 

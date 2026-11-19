@@ -234,15 +234,19 @@ export class StreamPlayerComponent {
 
   constructor() {
     effect(() => {
-      const id = this.choice()?.stream.id;
-      untracked(() => this.onScreen.set(id));
+      const c = this.choice();
+      // Latched only once it plays: a poster before the show does not hold
+      // the choice against the remembered one.
+      if (c && this.playing(c.stream))
+        untracked(() => this.onScreen.set(c.stream.id));
     });
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== 'https://www.youtube.com') return;
       const c = this.choice();
       const frame = this.frame()?.nativeElement;
       if (!c || !frame || event.source !== frame.contentWindow) return;
-      if (youtubeEmbedFailed(event.data))
+      // Only the error of the player on screen (its id is its embed URL).
+      if (youtubeEmbedFailed(event.data) === c.stream.embedURL)
         this.failed.update((s) => new Set(s).add(c.stream.embedURL));
     };
     const win = this.doc.defaultView;
@@ -284,8 +288,22 @@ export class StreamPlayerComponent {
   /** Asks YouTube's player to report its events, so an embed error shows the link instead. */
   protected listen(s: PlayableStream): void {
     if (s.platform !== 'youtube') return;
-    this.frame()?.nativeElement.contentWindow?.postMessage(
-      JSON.stringify({ event: 'listening', id: s.id, channel: 'widget' }),
+    const target = this.frame()?.nativeElement.contentWindow;
+    const id = s.embedURL;
+    // `listening` is enough for YouTube to post onError (spike S6); asking
+    // for onError explicitly costs nothing and does not depend on that.
+    target?.postMessage(
+      JSON.stringify({ event: 'listening', id, channel: 'widget' }),
+      'https://www.youtube.com',
+    );
+    target?.postMessage(
+      JSON.stringify({
+        event: 'command',
+        func: 'addEventListener',
+        args: ['onError'],
+        id,
+        channel: 'widget',
+      }),
       'https://www.youtube.com',
     );
   }
@@ -294,6 +312,7 @@ export class StreamPlayerComponent {
   protected pick(id: string): void {
     if (!id || id === this.choice()?.stream.id) return;
     this.remembered.set(id);
+    this.onScreen.set(id); // switch now, not after the address updates
     try {
       this.doc.defaultView?.localStorage.setItem(STREAM_PREFERENCE_KEY, id);
     } catch {

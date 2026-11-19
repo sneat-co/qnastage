@@ -342,7 +342,7 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 		returnTier = "0" // the UI's return match falls back to tier 0 (no tier for a demo)
 	}
 	return SingleShowCheckoutAnswer{Show: current.quote.Show, ChargeID: prepared.ChargeID, State: opened.State, URL: opened.URL, RetryAfter: opened.RetryAfter, Terms: current.quote.Terms,
-		ReturnPath: fmt.Sprintf("/show/%s?%s", code, url.Values{"singleTier": {returnTier}, "space": {string(current.quote.Show.SpaceID)}, "show": {current.quote.Show.ShowID}}.Encode())}, nil
+		ReturnPath: fmt.Sprintf("/studio/show/%s?%s", code, url.Values{"singleTier": {returnTier}, "space": {string(current.quote.Show.SpaceID)}, "show": {current.quote.Show.ShowID}}.Encode())}, nil
 }
 
 // Provider/storage diagnostics can contain private request data. Only known
