@@ -10,6 +10,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/stretchr/testify/require"
 )
 
@@ -43,4 +44,38 @@ func TestShowViewersRoute(t *testing.T) {
 	r := showViewersScenario(t)
 	require.JSONEq(t, `{"viewers":[{"contactID":"contact1","name":"Ann Viewer"}],"limit":20}`, r[0].w.Body.String())
 	require.Equal(t, http.StatusNotFound, r[1].w.Code)
+}
+
+// contactsHTTPSearch is the host's Contactus search.
+type contactsHTTPSearch struct{ f.SpaceContacts }
+
+func (contactsHTTPSearch) SearchContacts(context.Context, coretypes.SpaceID, string, int) ([]f.RoleHolderBrief, error) {
+	return []f.RoleHolderBrief{{ContactID: "contact2", Name: "Annie Picked"}}, nil
+}
+
+// showContactsScenario: the owner searches the Space's people; a short query
+// is a bad request; a member who is not host, owner or admin gets not found.
+func showContactsScenario(t *testing.T) []recorded {
+	e := newEnv(t)
+	o := options(e.clock, 2)
+	o.StaffGrants, o.Contacts = &viewersHTTPPort{}, contactsHTTPSearch{}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	s := e.storedShow(showID)
+	s.Level = &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}
+	require.NoError(t, e.db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(testShow), s))
+	}))
+	path := PathShowContacts + "?code=" + e.code + "&q="
+	return []recorded{
+		{"show_contacts", e.must(http.MethodGet, path+"An", uidOwner, "")},
+		{"show_contacts_short_query", e.do(http.MethodGet, path+"A", uidOwner, "")},
+		{"show_contacts_not_found", e.do(http.MethodGet, path+"An", uidMember, "")},
+	}
+}
+
+func TestShowContactsRoute(t *testing.T) {
+	r := showContactsScenario(t)
+	require.JSONEq(t, `{"contacts":[{"contactID":"contact2","name":"Annie Picked"}]}`, r[0].w.Body.String())
+	require.Equal(t, http.StatusBadRequest, r[1].w.Code)
+	require.Equal(t, http.StatusNotFound, r[2].w.Code)
 }
