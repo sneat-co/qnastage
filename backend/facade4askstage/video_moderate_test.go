@@ -4,12 +4,11 @@ import (
 	"context"
 	"fmt"
 	"strings"
-
-	"github.com/dal-go/record"
 	"testing"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 
 	"github.com/sneat-co/askstage/backend/clipcheck4askstage/cliptest"
@@ -781,6 +780,10 @@ func TestExpiredApprovedClipDeniedBeforeDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.endShow()
+	fault := v.facade(&faultyDB{inner: v.db, failAt: 2})
+	fault.codes.put(v.show.Code, testShow, v.clock.now(), v.clock.now())
+	_, err = fault.PublicClipByCode(v.ctx, v.show.Code, id, q.Video.Pub, ClipFileVideo)
+	wantErr(t, err, errFault)
 	deadline := v.showRec().EndedAt.Add(dbo4askstage.ClipRetentionDays * 24 * time.Hour)
 	for _, early := range []bool{true, false} {
 		v.clock.t = deadline
