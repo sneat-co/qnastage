@@ -177,6 +177,9 @@ const check = (out, f, url) => {
   if (out.split('aria-current="page"').length - 1 !== want) throw new Error(`${f}: expected ${want} aria-current`);
   // every page carries GA exactly when an ID is set, and nothing of it otherwise
   if (out.includes('googletagmanager.com') !== Boolean(gaId)) throw new Error(`${f}: Google Analytics ${gaId ? 'missing' : 'present without an ID'}`);
+  // consent first: Google may be named only inside the analytics partial's inline
+  // loader, never as a static script, link, image or frame on any page
+  if (/<(?:script|link|img|iframe)\b[^>]*(?:googletagmanager\.com|google-analytics\.com)/i.test(out)) throw new Error(`${f}: static Google Analytics tag`);
   // with no ID, no page may keep any trace of the consent UI (the footer strip is a regex)
   if (!gaId && /ga-consent|data-cookie-settings|>Cookie settings<\/a>/.test(out)) throw new Error(`${f}: consent UI present without an ID`);
   // every JSON-LD block must parse

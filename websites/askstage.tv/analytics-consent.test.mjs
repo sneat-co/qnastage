@@ -8,14 +8,16 @@ const scripts = [...partial.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
 const code = scripts[0][2];
 const GA_SRC = 'https://www.googletagmanager.com/gtag/js?id=GA_MEASUREMENT_ID';
 const GA_DISABLE = 'ga-disable-GA_MEASUREMENT_ID';
+const turn = () => new Promise((resolve) => setImmediate(resolve));
 
 // Runs the partial against a fake page. Every way the page could reach Google or
 // anyone else (a script element, fetch, XHR, an image beacon, sendBeacon) is
 // recorded, so a test can prove nothing was requested before Accept.
 function fixture({ choice, storageFailures = [] } = {}) {
-  const window = {};
+  let window;
   const storage = new Map(choice === undefined ? [] : [['ga-consent', choice]]);
   const actions = new Map();
+  const listeners = {};
   const linkParent = { hidden: true };
   const cookieWrites = [];
   const requests = [];
@@ -26,6 +28,14 @@ function fixture({ choice, storageFailures = [] } = {}) {
   const link = { ...button('settings'), closest() { return linkParent; } };
   let banner = null;
   let cookie = '_ga=fixture; _ga_stream=fixture; other=x';
+  // Any node with a source or link added anywhere, and any absolute URL in
+  // injected markup, counts as a request.
+  function record(where, el) {
+    if (el.tag === 'script') { assert.equal(where, 'head'); assert.equal(el.async, true); }
+    if (el.src) requests.push(`${el.tag || where} ${el.src}`);
+    if (el.href) requests.push(`${el.tag || where} ${el.href}`);
+    if (/(?:src|href)\s*=\s*["']?(?:https?:)?\/\//i.test(el.innerHTML || '')) requests.push(`markup ${el.innerHTML}`);
+  }
   const check = (operation) => {
     if (storageFailures.includes(operation)) throw new Error(`synthetic ${operation} failure`);
   };
@@ -36,32 +46,40 @@ function fixture({ choice, storageFailures = [] } = {}) {
     createElement(tag) {
       if (tag === 'script') return { tag };
       if (tag === 'img') return { set src(v) { requests.push(`img ${v}`); } };
+      if (tag !== 'div') return { tag };
       return {
+        set id(v) { this._id = v; }, get id() { return this._id; },
         setAttribute() {},
         querySelector(selector) { return button(selector === 'button' ? '.ga-decline' : selector); },
         remove() { banner = null; },
       };
     },
-    head: { appendChild(el) { requests.push(`script ${el.src}`); assert.equal(el.async, true); } },
-    body: { appendChild(el) { banner = el; } },
-    addEventListener(ev, fn) { actions.set(ev, fn); },
+    head: { appendChild(el) { record('head', el); } },
+    body: { appendChild(el) { record('body', el); if (el.id === 'ga-consent-banner') banner = el; } },
+    addEventListener(ev, fn) { (listeners[ev] ??= []).push(fn); },
     get cookie() { return cookie; },
     set cookie(value) { cookieWrites.push(value); cookie = value; },
   };
   const context = {
-    window, document, location: { hostname: 'askstage.test' },
+    document, location: { hostname: 'askstage.test' },
     navigator: { sendBeacon(url) { requests.push(`beacon ${url}`); return true; } },
     fetch(url) { requests.push(`fetch ${url}`); return new Promise(() => {}); },
     XMLHttpRequest: function () { this.open = (m, url) => requests.push(`xhr ${url}`); this.send = () => {}; },
     Image: function () { return document.createElement('img'); },
+    setTimeout(fn) { setImmediate(fn); return 1; },
+    clearTimeout() {},
+    setInterval(fn) { setImmediate(fn); return 1; },
+    queueMicrotask,
     localStorage: {
       getItem(key) { check('getItem'); return storage.get(key) ?? null; },
       setItem(key, value) { check('setItem'); storage.set(key, value); },
       removeItem(key) { check('removeItem'); storage.delete(key); },
     },
   };
+  context.window = window = context;
+  context.self = context;
   runInNewContext(code, context, { timeout: 500 });
-  actions.get('DOMContentLoaded')();
+  for (const fn of listeners.DOMContentLoaded ?? []) fn();
   assert.equal(linkParent.hidden, false);
   const commands = () => JSON.parse(JSON.stringify(window.dataLayer.map((a) => Array.from(a))));
   const sequence = () => commands()
@@ -80,7 +98,7 @@ function fixture({ choice, storageFailures = [] } = {}) {
 
 function assertAnalyticsCookiesExpired(cookieWrites) {
   const expiration = 'expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
-  assert.deepEqual([...cookieWrites].sort(), [
+  assert.deepEqual([...new Set(cookieWrites)].sort(), [
     `_ga=; ${expiration}`,
     `_ga=; ${expiration}; domain=askstage.test`,
     `_ga_stream=; ${expiration}`,
@@ -91,13 +109,16 @@ function assertAnalyticsCookiesExpired(cookieWrites) {
 test('the partial has no static Google tag and no country lookup', () => {
   assert.equal(scripts.length, 1);
   assert.equal(scripts[0][1], '');
+  assert.equal(partial.trim(), scripts[0][0].trim(), 'nothing outside the one inline script');
   assert.ok(!/<script[^>]+src=/.test(partial));
   assert.ok(!partial.includes('/cdn-cgi/trace'));
   assert.ok(!partial.includes('GATED'));
 });
 
-test('sends no request and sets no cookie before the visitor accepts', () => {
+test('sends no request and sets no cookie before the visitor accepts', async () => {
   const f = fixture();
+  await turn();
+  await turn();
   assert.equal(f.showing(), true);
   assert.deepEqual(f.requests, []);
   assert.deepEqual(f.cookieWrites, []);
@@ -158,6 +179,7 @@ test('Cookie settings after accepting disables the tag and asks again', () => {
   assert.equal(f.storage.has('ga-consent'), false);
   assert.equal(f.window[GA_DISABLE], true);
   assert.equal(f.sequence().at(-1), 'update:denied');
+  assertAnalyticsCookiesExpired(f.cookieWrites);
   f.click('decline');
   assert.equal(f.storage.get('ga-consent'), 'denied');
   assert.deepEqual(f.requests, [`script ${GA_SRC}`]);

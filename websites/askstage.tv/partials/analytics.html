@@ -32,10 +32,12 @@
     s.src = GA_SRC;
     document.head.appendChild(s);
   }
-  // Stops a tag already loaded on this page from sending anything further.
+  // Stops a tag already loaded on this page from sending anything further and
+  // deletes its cookies. Shared by Decline and Cookie settings.
   function disableAnalytics() {
     window['ga-disable-' + GA_ID] = true;
     gtag('consent', 'update', { analytics_storage: 'denied' });
+    deleteGaCookies();
   }
   if (stored === 'granted') loadAnalytics();
 
@@ -60,7 +62,7 @@
   function setConsent(v) {
     try { localStorage.setItem('ga-consent', v); } catch (e) {}
     if (v === 'granted') loadAnalytics();
-    else { disableAnalytics(); deleteGaCookies(); }
+    else disableAnalytics();
     var b = document.getElementById('ga-consent-banner');
     if (b) { b.remove(); restoreFocus(); }
   }
