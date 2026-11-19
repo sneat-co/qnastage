@@ -204,8 +204,13 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 		if err := countDue(s, f.clock()); err != nil {
 			return err
 		}
+		if questions, err = countRecords(ctx, tx, dal4askstage.NewQuestionsRef(show)); err != nil {
+			return err
+		}
 		clipStamp = ""
-		if f.video != nil && f.video.RetryMarkedClips && s.State == dbo4askstage.ShowStateEnded && s.LevelKind() == dbo4askstage.LevelVideo {
+		// Existing recordings need a durable disposition even on a writer
+		// without an object-store binding. An empty show needs no extra reads.
+		if questions > 0 && s.State == dbo4askstage.ShowStateEnded && s.LevelKind() == dbo4askstage.LevelVideo {
 			if validateTakeID(s.StampID, "st_") != nil {
 				return ErrInvalidState
 			}
@@ -214,9 +219,6 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 				return err
 			}
 			clipStamp, clipBoardVersion = s.StampID, o.V
-		}
-		if questions, err = countRecords(ctx, tx, dal4askstage.NewQuestionsRef(show)); err != nil {
-			return err
 		}
 		people, err = countParticipants(ctx, tx, show)
 		return err

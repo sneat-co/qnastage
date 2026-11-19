@@ -198,7 +198,7 @@ func TestRecordedCountChecksOriginalAndWriteFailures(t *testing.T) {
 }
 
 func TestRecordedCountRetriesBeforeRetiringDiscoveryOnDBFault(t *testing.T) {
-	for _, failAt := range []int{2, 5} {
+	for _, failAt := range []int{3, 5} {
 		v := newRecordedQuestionEnv(t, false)
 		v.video.RetryMarkedClips = true
 		v.recorded(recorder, "one", "Question?")
@@ -215,6 +215,7 @@ func TestRecordedCountRetriesBeforeRetiringDiscoveryOnDBFault(t *testing.T) {
 func TestRecordedCountKeepsDeadlineForMissingOriginalStamp(t *testing.T) {
 	v := newRecordedQuestionEnv(t, false)
 	v.video.RetryMarkedClips = true
+	v.recorded(recorder, "missing-stamp", "Private?")
 	v.endShow()
 	v.clock.t = v.clock.t.Add(countWait)
 	v.setPath(dal4askstage.NewShowKey(testShow), "", dbo4askstage.FieldStampID)
@@ -253,5 +254,48 @@ func TestRecordedCountFromPaidScheduledShow(t *testing.T) {
 	sum, err = paid.f.SweepShows(t.Context(), paid.clock.now())
 	if err != nil || sum.Counted != 0 || clip.question(id).Video.Purge || raw(t, paid.db, reservationKey(paid.show)) != booked {
 		t.Fatalf("subsequent tick changed the original booking or missed its clip: %+v %v", sum, err)
+	}
+}
+
+func TestRecordedCountAndLaterHideWithoutObjectWorker(t *testing.T) {
+	for _, bound := range []bool{false, true} {
+		v := newRecordedQuestionEnv(t, false)
+		pending := v.recorded(recorder, "pending", "Pending?")
+		approved := v.recorded(recorder2, "later", "Hide later?")
+		if _, err := v.approve(approved); err != nil {
+			t.Fatal(err)
+		}
+		v.endShow()
+		v.clock.t = v.clock.t.Add(countWait)
+		writer := v.facade(v.db)
+		if !bound {
+			writer.video = nil
+		}
+		if _, err := writer.CountUsage(v.ctx, testShow); err != nil || !v.question(pending).Video.Purge || v.question(approved).Video.Purge {
+			t.Fatal("original count did not persist the right mark", bound, err)
+		}
+		v.clock.tick()
+		if _, err := writer.HideQuestion(v.ctx, modUser, qreq(approved)); err != nil || !v.question(approved).Video.Purge {
+			t.Fatal("late hide lost its durable mark", bound, err)
+		}
+		if _, err := writer.SweepShows(v.ctx, v.clock.now()); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{pending, approved} {
+			clip, still := v.clipNames(id)
+			if !v.files.has(clip) || !v.files.has(still) {
+				t.Fatal("non-deleting writer erased original", bound, id)
+			}
+		}
+		v.video.RetryMarkedClips = true
+		if _, err := v.facade(v.db).SweepShows(v.ctx, v.clock.now()); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{pending, approved} {
+			clip, still := v.clipNames(id)
+			if v.files.has(clip) || v.files.has(still) || v.question(id).Video.Purge {
+				t.Fatal("new worker missed the saved original", bound, id)
+			}
+		}
 	}
 }

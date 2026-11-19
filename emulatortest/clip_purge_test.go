@@ -122,7 +122,10 @@ func TestRecordedCountAndColdWorkerUseCommittedPrivateMarks(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.add(time.Minute)
-	usage, err := product.CountUsage(ctx, show)
+	writerOptions := o
+	writerOptions.Video = nil
+	writer := f.NewFacade(db, writerOptions)
+	usage, err := writer.CountUsage(ctx, show)
 	if err != nil || usage.Questions != 1 || !read[dbo4askstage.QuestionDbo](t, db, dal4askstage.NewQuestionKey(show, id)).Video.Purge {
 		t.Fatal("terminal count lost private marker", usage, err)
 	}
