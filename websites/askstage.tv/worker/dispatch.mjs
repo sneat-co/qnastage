@@ -64,9 +64,11 @@ export default {
     }
 
     const url = new URL(request.url);
-    const showPage = showDocument.test(url.pathname.replace(/^\/app(?=\/)/, ''));
     const route = appRoute(url.pathname);
     if (!route) return env.MARKETING_ASSETS.fetch(request);
+    // The routed path, so a trailing slash or the /app prefix cannot skip it.
+    const showPage =
+      route.document && showDocument.test(route.pathname.replace(/^\/app(?=\/)/, ''));
 
     const accept = request.headers.get('Accept');
     const defaultDocumentAccept = route.document && (!accept || accept === '*/*');

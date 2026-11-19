@@ -276,7 +276,7 @@ test('keeps the existing noindex rule on the workers.dev checkout', async () => 
 
 test('marks every per-show page noindex at the edge, and only those', async () => {
   const env = { ASKSTAGE_APP: { fetch: () => new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } }) } };
-  for (const path of ['/show/k7f2xm', '/app/show/k7f2xm', '/show/k7f2xm/edit', '/host/k7f2xm', '/follow-up/k7f2xm']) {
+  for (const page of ['/show/k7f2xm', '/show/k7f2xm/edit', '/host/k7f2xm', '/follow-up/k7f2xm']) for (const path of [page, `/app${page}`, `/app${page}/`]) {
     const response = await dispatcher.fetch(new Request(`https://askstage.tv${path}`), env);
     assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
   }
