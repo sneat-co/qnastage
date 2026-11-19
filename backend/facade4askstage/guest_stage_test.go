@@ -25,10 +25,12 @@ type stageFake struct {
 	prepareTx, removalTx          dal.ReadSession
 	removalActor                  string
 	swept                         []dal4askstage.ShowRef
+	sweepErr                      error
 }
 
-func (s *stageFake) SweepAfterGuestRemoval(_ context.Context, show dal4askstage.ShowRef) {
+func (s *stageFake) SweepAfterGuestRemoval(_ context.Context, show dal4askstage.ShowRef) error {
 	s.swept = append(s.swept, show)
+	return s.sweepErr
 }
 
 // removalOnly is a GuestRemoval without the optional sweep.
@@ -552,4 +554,15 @@ func TestRevokeGuestWithoutSweeper(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{guestUser.UserID}, e.stage.removed)
 	require.Empty(t, e.stage.swept)
+}
+
+// A failed sweep after the commit does not fail the removal (the tick sweeps).
+func TestRevokeGuestSweepFailureIsBestEffort(t *testing.T) {
+	e := newStageEnv(t)
+	e.f.staffGrants = &revokingFixture{staffFixture: e.b.staffFixture}
+	e.stage.sweepErr = errFault
+	_, err := e.f.RevokeStaffRoleByCode(t.Context(), hostUser, StaffGrantRequest{Code: e.code, ContactID: guestContact, Role: ParticipantRoleGuest})
+	require.NoError(t, err)
+	require.Len(t, e.stage.swept, 1)
+	require.Len(t, e.notified, 1, "the video hint still follows")
 }

@@ -13,6 +13,7 @@ import (
 	core "github.com/sneat-co/sneat-go-core"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/slugs"
+	"github.com/strongo/logus"
 	"slices"
 )
 
@@ -176,7 +177,9 @@ func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGran
 	}
 	if revoke && r.Role == ParticipantRoleGuest {
 		if sw, ok := f.guestRemoval.(GuestRemovalSweeper); ok {
-			sw.SweepAfterGuestRemoval(ctx, committed)
+			if err := sw.SweepAfterGuestRemoval(ctx, committed); err != nil {
+				logus.Warningf(ctx, "askstage guest removal: room sweep failed (the tick retries): show=%s", committed.ShowID)
+			}
 		}
 		f.notifyVideoInvalidated(ctx, committed)
 	}
@@ -313,9 +316,9 @@ type GuestRemoval interface {
 // removal committed, sweep the show's room at once so the removed guest is
 // disconnected now, as a standalone revocation does, instead of at the next
 // lifecycle tick. Best effort: the committed removal queued a sweep that the
-// tick runs if this one fails.
+// tick runs if this one fails (its error is logged, never returned).
 type GuestRemovalSweeper interface {
-	SweepAfterGuestRemoval(ctx context.Context, show dal4askstage.ShowRef)
+	SweepAfterGuestRemoval(ctx context.Context, show dal4askstage.ShowRef) error
 }
 
 // staffWrites applies its plans in order.
