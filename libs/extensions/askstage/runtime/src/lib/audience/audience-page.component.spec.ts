@@ -96,9 +96,7 @@ class Server {
     this.history.set(this.v, {
       v: this.v,
       removedAt: this.removedAt,
-      entries: this.entries
-        .filter((e) => !e.hidden)
-        .map((e) => ({ ...e })),
+      entries: this.entries.filter((e) => !e.hidden).map((e) => ({ ...e })),
       pageChangedAt: {},
     });
   }
@@ -2216,13 +2214,15 @@ describe('#14 review: <head> and landmarks', () => {
   const meta = (sel: string) =>
     head().querySelector(`meta[${sel}]`)?.getAttribute('content') ?? null;
 
-  it('leaving the show page restores the defaults and drops og:url and the canonical link', async () => {
+  it('an unlisted show page is noindex with no canonical link; leaving it restores the defaults', async () => {
     const { fixture, render } = await mount();
     answerList();
     await render(10);
     expect(meta('property="og:url"')).toBe('https://askstage.tv/show/k7f2xm');
-    expect(head().querySelector('link[rel="canonical"]')).not.toBeNull();
+    expect(meta('name="robots"')).toBe('noindex');
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
     fixture.destroy();
+    expect(meta('name="robots"')).toBeNull();
     expect(document.title).toBe('AskStage.tv');
     expect(meta('name="description"')).toContain('Ask and upvote questions');
     expect(meta('property="og:title"')).toBe('AskStage.tv');
