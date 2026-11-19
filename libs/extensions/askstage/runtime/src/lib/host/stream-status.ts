@@ -1,12 +1,13 @@
 // The Studio destination status line (A15): drawn from the host's own call
 // client. daily-js tells every participant `live-streaming-started`,
 // `-updated` (connected | interrupted), `-warning` (nonfatal-error, with the
-// failing endpoints) and `-stopped`, each with the stream instance ID; the
+// failing endpoints), `-error` (the stream failed) and `-stopped`, each with
+// the stream instance ID; the
 // host board names which instance is landscape and which vertical. Only an
 // endpoint's host:port is ever kept: an RTMP URL can carry the stream key.
 
 export type DestinationState =
-  'started' | 'connected' | 'interrupted' | 'warning' | 'stopped';
+  'started' | 'connected' | 'interrupted' | 'warning' | 'error' | 'stopped';
 
 export interface StreamInstanceIDs {
   readonly landscape: string;
@@ -28,6 +29,7 @@ export const STREAM_EVENTS = [
   'live-streaming-started',
   'live-streaming-updated',
   'live-streaming-warning',
+  'live-streaming-error',
   'live-streaming-stopped',
 ] as const;
 
@@ -88,6 +90,9 @@ export function nextLines(
       line = { orientation, state: 'warning', endpoints };
       break;
     }
+    case 'live-streaming-error':
+      line = { orientation, state: 'error' };
+      break;
     case 'live-streaming-stopped':
       line = { orientation, state: 'stopped' };
       break;
@@ -100,6 +105,7 @@ const STATE_TEXT: Record<DestinationState, string> = {
   connected: 'live',
   interrupted: 'interrupted, reconnecting',
   warning: 'a destination failed',
+  error: 'the stream failed',
   stopped: 'stopped',
 };
 

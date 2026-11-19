@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { ErrorLogger } from '@sneat/core';
 import {
   MEETING_MEDIA_ADAPTER_FACTORY,
   type MeetingConnectionState,
@@ -42,8 +43,9 @@ describe('the room call AskStage reaches', () => {
     const { inner } = fakeAdapter();
     const a = new RejoinableAdapter(inner as unknown as MeetingMediaAdapter);
     expect(await a.rejoin()).toBe(false); // not in the call
-    await a.join({} as never);
+    await a.join({ credentialIssuedAt: 1234 } as never);
     expect(a.joins()).toBe(1);
+    expect(a.joinedAt()).toBe(1234);
     expect(await a.rejoin()).toBe(true);
     expect(a.connection()).toEqual({
       status: 'failed',
@@ -51,7 +53,9 @@ describe('the room call AskStage reaches', () => {
       retryable: true,
     });
     expect(inner.leave).toHaveBeenCalledOnce();
+    const before = Date.now();
     await a.join({} as never); // the room's fresh entry
+    expect(a.joinedAt()).toBeGreaterThanOrEqual(before);
     expect(a.connection().status).toBe('joined');
     expect(a.joins()).toBe(2);
     a.setCameraOn(true);
@@ -107,6 +111,41 @@ describe('the room call AskStage reaches', () => {
     await expect(hub.rejoin()).resolves.toBe(false); // no adapter
     expect(hub.joined()).toBe(false);
     expect(hub.joins()).toBe(0);
+    expect(hub.joinedAt()).toBeUndefined();
+    expect(hub.localName()).toBeUndefined();
+  });
+
+  it('names the person as their entry token does, and when it was issued', async () => {
+    TestBed.configureTestingModule({});
+    const hub = TestBed.inject(RoomCallHub);
+    const { inner } = fakeAdapter();
+    const participants = signal([
+      { alias: 'a', displayName: 'Other', isLocal: false },
+      { alias: 'b', displayName: 'Guest - Chef', isLocal: true },
+    ]);
+    const a = new RejoinableAdapter({
+      ...inner,
+      participants,
+    } as unknown as MeetingMediaAdapter);
+    hub.attach(a);
+    await a.join({ credentialIssuedAt: 99 } as never);
+    expect(hub.localName()).toBe('Guest - Chef');
+    expect(hub.joinedAt()).toBe(99);
+    participants.set([]);
+    expect(hub.localName()).toBeUndefined();
+  });
+
+  it("logs the room's errors to the app's ErrorLogger", () => {
+    const logger = { logError: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ErrorLogger, useValue: logger },
+        provideAskstageDailyRoom(async () => ({}) as unknown as DailyApi),
+      ],
+    });
+    const adapter = TestBed.inject(MEETING_MEDIA_ADAPTER_FACTORY)();
+    expect(adapter).toBeInstanceOf(RejoinableAdapter);
+    adapter.destroy();
   });
 
   it('registers each room adapter with the hub while it lives', async () => {

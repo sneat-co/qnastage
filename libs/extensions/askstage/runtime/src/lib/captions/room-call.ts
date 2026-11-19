@@ -6,6 +6,7 @@ import {
   type Provider,
   type Signal,
 } from '@angular/core';
+import { ErrorLogger } from '@sneat/core';
 import {
   MEETING_MEDIA_ADAPTER_FACTORY,
   type IMeetingJoinRequest,
@@ -46,6 +47,18 @@ export class RoomCallHub {
   );
   /** Increments on every join: a fresh entry (and token) each time. */
   readonly joins = computed(() => this.$adapter()?.joins() ?? 0);
+  /**
+   * When the current entry token was issued (epoch ms, the server's clock,
+   * else the join's local time): a rejoin request counts only when later.
+   */
+  readonly joinedAt = computed(() => this.$adapter()?.joinedAt());
+  /** The person's own name in the call: what their entry token carried. */
+  readonly localName = computed(
+    () =>
+      this.$adapter()
+        ?.participants()
+        .find((p) => p.isLocal)?.displayName,
+  );
 
   attach(adapter: RejoinableAdapter): void {
     this.$adapter.set(adapter);
@@ -97,11 +110,14 @@ export function capturingDaily(api: DailyApi, hub: RoomCallHub): DailyApi {
 export class RejoinableAdapter implements MeetingMediaAdapter {
   private readonly lost = signal<MeetingConnectionState | undefined>(undefined);
   private readonly joinCount = signal(0);
+  private readonly issuedAt = signal<number | undefined>(undefined);
   private leaving?: Promise<void>;
   readonly connection = computed<MeetingConnectionState>(
     () => this.lost() ?? this.inner.connection(),
   );
   readonly joins = this.joinCount.asReadonly();
+  /** The current entry credential's issue time (epoch ms). */
+  readonly joinedAt = this.issuedAt.asReadonly();
   readonly participants;
   readonly cameraOn;
   readonly micOn;
@@ -131,6 +147,7 @@ export class RejoinableAdapter implements MeetingMediaAdapter {
   async join(request: IMeetingJoinRequest): Promise<void> {
     await this.leaving;
     this.lost.set(undefined);
+    this.issuedAt.set(request.credentialIssuedAt ?? Date.now());
     this.joinCount.update((n) => n + 1);
     return this.inner.join(request);
   }
@@ -171,7 +188,8 @@ const loadDaily = (): Promise<DailyApi> =>
 
 /**
  * The room's Daily adapter for AskStage pages: each mounted room gets its
- * own, registered with the page's RoomCallHub while it lives.
+ * own, registered with the page's RoomCallHub while it lives. Errors go to
+ * the app's ErrorLogger when one is provided (as provideDailyRoomAdapter).
  */
 export function provideAskstageDailyRoom(
   load: () => Promise<DailyApi> = loadDaily,
@@ -180,10 +198,12 @@ export function provideAskstageDailyRoom(
     provide: MEETING_MEDIA_ADAPTER_FACTORY,
     useFactory: () => {
       const hub = inject(RoomCallHub);
+      const logger = inject(ErrorLogger, { optional: true }) ?? undefined;
       return () => {
         const adapter = new RejoinableAdapter(
           new DailyRoomAdapter({
             load: () => load().then((api) => capturingDaily(api, hub)),
+            logger,
           }),
         );
         const destroy = adapter.destroy.bind(adapter);

@@ -18,32 +18,46 @@ import { IonList } from '@ionic/angular/ion-list';
 import { IonNote } from '@ionic/angular/ion-note';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { errorCode, errorText } from '../api-errors';
+import type { StaffRole } from '../host/host-source';
 import {
-  bannerOf,
+  applicableLine,
   CaptionSource,
   effectiveLine,
-  MAX_BANNER_CHARS,
   MAX_CAPTION_CHARS,
   pendingLine,
   StreamBannerSource,
   validCaptionLine,
+  type CaptionRow,
   type ShowCaption,
 } from './caption-source';
+import { CaptionTick } from './caption-tick';
 
 const STATE_TEXT: Record<ShowCaption['state'], string> = {
   agreed: 'Agreed',
   'awaiting-user': 'Waiting for them to accept your line',
   'awaiting-moderator': 'They suggest another line',
-  'rejected-by-user': 'They rejected your line: they join once you agree',
+  'rejected-by-user':
+    'They rejected your line: they join once you accept theirs or they accept yours',
+};
+
+const MY_STATE_TEXT: Record<ShowCaption['state'], string> = {
+  agreed: 'Your caption',
+  'awaiting-user': 'Your co-host set your caption',
+  'awaiting-moderator': 'Your suggestion waits for your co-host',
+  'rejected-by-user': 'You rejected the line your co-host set',
 };
 
 /**
  * Studio "Captions and lower third" (A8, A16) on the host dashboard of a
  * video show: each participant's caption (the line under their video and on
- * the stream) with the moderator's field, Accept for their counter-proposal,
- * Apply now (reconnects only that person so the line reaches the stream),
- * and Feature (puts their caption in the lower third); plus the lower third
- * itself, from a caption or free text, shown or hidden on the live stream.
+ * the stream) with the moderator's field and Accept for their line. A host
+ * or co-host also gets Apply now on someone else's agreed line (reconnects
+ * only that person so the line reaches the stream) and, while streaming,
+ * Feature on an on-air person's agreed line (their caption becomes the
+ * lower third) and Hide. A moderator never changes a host's or co-host's
+ * line, and the lower third is the host's. The caller's own row is answered
+ * as the person (Accept or Reject their co-host's line, edit their own).
+ * Read again on the page's caption tick (15 s, while visible).
  * Entry: the host dashboard. No exit: it works in place.
  */
 @Component({
@@ -63,7 +77,11 @@ const STATE_TEXT: Record<ShowCaption['state'], string> = {
   template: `
     <ion-card data-test="host-captions">
       <ion-item-divider color="light">
-        <ion-label><h2>Captions and lower third</h2></ion-label>
+        <ion-label
+          ><h2>
+            {{ isHost() ? 'Captions and lower third' : 'Captions' }}
+          </h2></ion-label
+        >
         @if ($busy()) {
           <ion-spinner slot="end" name="dots" />
         }
@@ -88,31 +106,47 @@ const STATE_TEXT: Record<ShowCaption['state'], string> = {
                 >Accept</ion-button
               >
             }
-            <ion-button
-              slot="end"
-              size="small"
-              fill="clear"
-              [attr.data-test]="'edit-caption-' + c.userID"
-              [disabled]="$busy()"
-              (click)="edit(c)"
-              >Edit</ion-button
-            >
-            <ion-button
-              slot="end"
-              size="small"
-              fill="clear"
-              data-test="apply-now"
-              [disabled]="$busy()"
-              (click)="applyNow(c)"
-              >Apply now</ion-button
-            >
-            @if (streaming()) {
+            @if (c.mine && c.state !== 'rejected-by-user' && pending(c)) {
+              <ion-button
+                slot="end"
+                size="small"
+                fill="outline"
+                color="medium"
+                data-test="reject-own"
+                [disabled]="$busy()"
+                (click)="reject(c)"
+                >Reject</ion-button
+              >
+            }
+            @if (canEdit(c)) {
+              <ion-button
+                slot="end"
+                size="small"
+                fill="clear"
+                [attr.data-test]="'edit-caption-' + c.userID"
+                [disabled]="$busy()"
+                (click)="edit(c)"
+                >Edit</ion-button
+              >
+            }
+            @if (canApply(c)) {
+              <ion-button
+                slot="end"
+                size="small"
+                fill="clear"
+                data-test="apply-now"
+                [disabled]="$busy()"
+                (click)="applyNow(c)"
+                >Apply now</ion-button
+              >
+            }
+            @if (canFeature(c)) {
               <ion-button
                 slot="end"
                 size="small"
                 fill="clear"
                 data-test="feature"
-                [disabled]="$busy() || !effective(c)"
+                [disabled]="$busy()"
                 (click)="feature(c)"
                 >Feature</ion-button
               >
@@ -122,7 +156,7 @@ const STATE_TEXT: Record<ShowCaption['state'], string> = {
             <ion-item>
               <ion-input
                 data-test="moderator-line"
-                label="Their caption"
+                [label]="c.mine ? 'Your caption' : 'Their caption'"
                 labelPlacement="stacked"
                 [maxlength]="maxCaption"
                 [counter]="true"
@@ -147,39 +181,19 @@ const STATE_TEXT: Record<ShowCaption['state'], string> = {
             >
           </ion-item>
         }
-        @if (streaming()) {
+        @if (streaming() && isHost()) {
           <ion-item>
-            <ion-input
-              data-test="banner-title"
-              label="Lower third"
-              labelPlacement="stacked"
-              placeholder="Alex T"
-              [maxlength]="maxBanner"
-              [value]="$title()"
-              [disabled]="$busy()"
-              (ionInput)="$title.set($any($event).detail.value ?? '')"
-            />
-          </ion-item>
-          <ion-item>
-            <ion-input
-              data-test="banner-subtitle"
-              label="Second line"
-              labelPlacement="stacked"
-              placeholder="Founder of AskStage.tv"
-              [maxlength]="maxBanner"
-              [value]="$subtitle()"
-              [disabled]="$busy()"
-              (ionInput)="$subtitle.set($any($event).detail.value ?? '')"
-            />
-          </ion-item>
-          <ion-item>
+            <ion-label class="ion-text-wrap">
+              @if ($featured(); as name) {
+                <p data-test="banner-on">Lower third: “{{ name }}”</p>
+              } @else {
+                <p>
+                  Lower third: Feature an on-air person to show their caption.
+                </p>
+              }
+            </ion-label>
             <ion-button
-              data-test="show-banner"
-              [disabled]="$busy() || !$title().trim()"
-              (click)="showBanner()"
-              >Show on stream</ion-button
-            >
-            <ion-button
+              slot="end"
               fill="outline"
               color="medium"
               data-test="hide-banner"
@@ -187,11 +201,6 @@ const STATE_TEXT: Record<ShowCaption['state'], string> = {
               (click)="hideBanner()"
               >Hide</ion-button
             >
-            @if ($bannerOn()) {
-              <ion-note slot="end" color="success" data-test="banner-on"
-                >On the stream</ion-note
-              >
-            }
           </ion-item>
         }
         @if ($problem(); as p) {
@@ -212,36 +221,62 @@ export class HostCaptionsComponent {
   readonly code = input.required<string>();
   /** The show is live and streaming: the lower third can be used. */
   readonly streaming = input(false);
+  /** The caller's staff role: a moderator gets no lower third or Apply now. */
+  readonly role = input<StaffRole | undefined>(undefined);
   private readonly source = inject(CaptionSource);
   private readonly banners = inject(StreamBannerSource);
   private readonly life = new AbortController();
   protected readonly maxCaption = MAX_CAPTION_CHARS;
-  protected readonly maxBanner = MAX_BANNER_CHARS;
   protected readonly valid = validCaptionLine;
   protected readonly effective = effectiveLine;
-  readonly $captions = signal<readonly ShowCaption[]>([]);
+  readonly $captions = signal<readonly CaptionRow[]>([]);
   readonly $editing = signal<string | undefined>(undefined);
   readonly $draft = signal('');
-  readonly $title = signal('');
-  readonly $subtitle = signal('');
-  readonly $bannerOn = signal(false);
+  /** The featured line on the stream, once shown. */
+  readonly $featured = signal<string | undefined>(undefined);
   readonly $busy = signal(false);
   readonly $problem = signal('');
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.life.abort());
+    const destroy = inject(DestroyRef);
+    destroy.onDestroy(() => this.life.abort());
     effect(() => {
       const code = this.code();
       untracked(() => void this.load(code));
     });
+    inject(CaptionTick).every(() => {
+      if (!this.$busy() && this.$editing() === undefined) void this.load();
+    }, destroy);
   }
 
-  protected stateText(c: ShowCaption): string {
-    return STATE_TEXT[c.state] ?? '';
+  protected isHost(): boolean {
+    return this.role() === 'host';
   }
 
-  protected pending(c: ShowCaption): string | undefined {
-    return pendingLine(c, 'moderator');
+  protected stateText(c: CaptionRow): string {
+    return (c.mine ? MY_STATE_TEXT : STATE_TEXT)[c.state] ?? '';
+  }
+
+  protected pending(c: CaptionRow): string | undefined {
+    if (c.mine) return pendingLine(c, 'self');
+    return this.canEdit(c) ? pendingLine(c, 'moderator') : undefined;
+  }
+
+  /** A moderator never changes a host's or co-host's line. */
+  protected canEdit(c: CaptionRow): boolean {
+    return !!c.mine || !c.host || this.isHost();
+  }
+
+  /** Someone else's agreed line, for a host or co-host (R4f). */
+  protected canApply(c: CaptionRow): boolean {
+    return !c.mine && this.isHost() && !!applicableLine(c);
+  }
+
+  /** The lower third: an on-air person's agreed line, while streaming (A16). */
+  protected canFeature(c: CaptionRow): boolean {
+    return (
+      this.streaming() && this.isHost() && !!c.onAir && !!applicableLine(c)
+    );
   }
 
   async load(code: string = this.code()): Promise<void> {
@@ -254,69 +289,75 @@ export class HostCaptionsComponent {
     }
   }
 
-  edit(c: ShowCaption): void {
-    this.$draft.set(c.moderatorLine || effectiveLine(c));
+  edit(c: CaptionRow): void {
+    this.$draft.set(
+      (c.mine ? c.userLine : c.moderatorLine) || effectiveLine(c),
+    );
     this.$editing.set(this.$editing() === c.userID ? undefined : c.userID);
   }
 
-  async save(c: ShowCaption): Promise<void> {
+  /** Whose caption a change addresses: none for one's own. */
+  private target(c: CaptionRow): string | undefined {
+    return c.mine ? undefined : c.userID;
+  }
+
+  async save(c: CaptionRow): Promise<void> {
     if (
-      await this.change(() =>
+      await this.change(c, () =>
         this.source.set(
           this.code(),
           this.$draft(),
           c.rev,
           this.life.signal,
-          c.userID,
+          this.target(c),
         ),
       )
     )
       this.$editing.set(undefined);
   }
 
-  accept(c: ShowCaption): Promise<boolean> {
-    return this.change(() =>
-      this.source.accept(this.code(), c.rev, this.life.signal, c.userID),
+  accept(c: CaptionRow): Promise<boolean> {
+    return this.change(c, () =>
+      this.source.accept(this.code(), c.rev, this.life.signal, this.target(c)),
     );
   }
 
-  applyNow(c: ShowCaption): Promise<boolean> {
-    return this.change(() =>
+  /** One's own answer to a co-host's line. */
+  reject(c: CaptionRow): Promise<boolean> {
+    return this.change(c, () =>
+      this.source.reject(this.code(), c.rev, this.life.signal),
+    );
+  }
+
+  applyNow(c: CaptionRow): Promise<boolean> {
+    return this.change(c, () =>
       this.source.requestRejoin(this.code(), c.rev, c.userID, this.life.signal),
     );
   }
 
-  /** Fills the lower third from their caption and shows it. */
-  async feature(c: ShowCaption): Promise<void> {
-    const b = bannerOf(effectiveLine(c));
-    this.$title.set(b.title);
-    this.$subtitle.set(b.subtitle);
-    await this.showBanner();
-  }
-
-  showBanner(): Promise<boolean> {
+  /** Shows their agreed caption as the lower third. */
+  feature(c: CaptionRow): Promise<boolean> {
     return this.run(async () => {
-      await this.banners.set(
-        this.code(),
-        { title: this.$title(), subtitle: this.$subtitle() },
-        this.life.signal,
-      );
-      this.$bannerOn.set(true);
+      await this.banners.set(this.code(), c.userID, this.life.signal);
+      this.$featured.set(applicableLine(c));
     }, 'The lower third could not be shown. Try again.');
   }
 
   hideBanner(): Promise<boolean> {
     return this.run(async () => {
       await this.banners.set(this.code(), undefined, this.life.signal);
-      this.$bannerOn.set(false);
+      this.$featured.set(undefined);
     }, 'The lower third could not be hidden. Try again.');
   }
 
-  private change(fn: () => Promise<ShowCaption>): Promise<boolean> {
+  private change(
+    row: CaptionRow,
+    fn: () => Promise<ShowCaption>,
+  ): Promise<boolean> {
     return this.run(async () => {
       const c = await fn();
       this.$captions.update((list) =>
-        list.map((x) => (x.userID === c.userID ? c : x)),
+        list.map((x) => (x.userID === c.userID ? { ...row, ...c } : x)),
       );
     }, 'The caption could not be changed. Try again.');
   }

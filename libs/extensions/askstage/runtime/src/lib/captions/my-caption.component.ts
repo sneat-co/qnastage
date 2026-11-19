@@ -23,17 +23,24 @@ import {
   validCaptionLine,
   type ShowCaption,
 } from './caption-source';
+import { CaptionTick } from './caption-tick';
 
-/** Join is blocked while the person rejected the moderator's line (R4d/R4e). */
+/**
+ * Join is blocked while the person rejected the moderator's line (R4d/R4e).
+ * Editing one's own line does not unblock it (it stays a counter-proposal):
+ * the person accepts the host's line, or the host accepts theirs.
+ */
 export const CAPTION_BLOCKED =
-  'You join once you and the host agree on your caption: accept their line or edit yours.';
+  'You join once you and the host agree on your caption: accept their line, or wait for the host to accept yours.';
 
 /**
  * "Your caption" at join (A8): the line under your video and on the stream.
  * Shows the agreed line, the host's proposal with Accept or Reject, and lets
- * you propose your own. Rendered as items inside the parent card's list
- * (never a card in a card). Hidden until the show has a caption for you.
- * Tells the parent the state, which blocks Join while rejected.
+ * you propose your own; after a rejection Accept stays offered. Rendered as
+ * items inside the parent card's list (never a card in a card). Hidden until
+ * the show has a caption for you. Read again on the page's caption tick
+ * (15 s, while visible). Tells the parent the state, which blocks Join
+ * while rejected.
  */
 @Component({
   selector: 'askstage-my-caption',
@@ -72,10 +79,14 @@ export const CAPTION_BLOCKED =
       @if (pending(c); as line) {
         <ion-item data-test="caption-proposal">
           <ion-label class="ion-text-wrap">
-            <p>
-              Your host set your caption to “{{ line }}”. Rejecting keeps you
-              out of the room until you both agree.
-            </p>
+            @if (c.state === 'rejected-by-user') {
+              <p>You rejected your host's caption “{{ line }}”.</p>
+            } @else {
+              <p>
+                Your host set your caption to “{{ line }}”. Rejecting keeps you
+                out of the room until you both agree.
+              </p>
+            }
           </ion-label>
           <ion-button
             slot="end"
@@ -85,16 +96,18 @@ export const CAPTION_BLOCKED =
             (click)="accept(c)"
             >Accept</ion-button
           >
-          <ion-button
-            slot="end"
-            size="small"
-            fill="outline"
-            color="medium"
-            data-test="reject-caption"
-            [disabled]="$busy()"
-            (click)="reject(c)"
-            >Reject</ion-button
-          >
+          @if (c.state !== 'rejected-by-user') {
+            <ion-button
+              slot="end"
+              size="small"
+              fill="outline"
+              color="medium"
+              data-test="reject-caption"
+              [disabled]="$busy()"
+              (click)="reject(c)"
+              >Reject</ion-button
+            >
+          }
         </ion-item>
       }
       @if (c.state === 'rejected-by-user') {
@@ -159,11 +172,15 @@ export class MyCaptionComponent {
   protected readonly valid = validCaptionLine;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.life.abort());
+    const destroy = inject(DestroyRef);
+    destroy.onDestroy(() => this.life.abort());
     effect(() => {
       const code = this.code();
       untracked(() => void this.load(code));
     });
+    inject(CaptionTick).every(() => {
+      if (!this.$busy()) void this.load(this.code());
+    }, destroy);
   }
 
   protected effective(c: ShowCaption): string {

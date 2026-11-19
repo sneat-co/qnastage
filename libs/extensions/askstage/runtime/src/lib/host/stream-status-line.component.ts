@@ -48,7 +48,9 @@ import {
             ? 'success'
             : line.state === 'started'
               ? 'medium'
-              : 'warning'
+              : line.state === 'error'
+                ? 'danger'
+                : 'warning'
         "
         >{{ text(line) }}</ion-note
       >

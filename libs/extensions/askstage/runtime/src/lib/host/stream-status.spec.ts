@@ -69,8 +69,18 @@ describe('Studio destination status line (A15)', () => {
       }),
     ).toEqual({});
     expect(
-      nextLines({}, ids, 'live-streaming-error', { instanceId: ids.landscape }),
+      nextLines({}, ids, 'live-streaming-other', { instanceId: ids.landscape }),
     ).toEqual({});
+    const failed = nextLines({}, ids, 'live-streaming-error', {
+      instanceId: ids.landscape,
+      errorMsg: 'rtmp://a/key=secret',
+    });
+    expect(failed).toEqual({
+      landscape: { orientation: 'landscape', state: 'error' },
+    });
+    expect(lineText(must(failed.landscape))).toBe(
+      'Landscape: the stream failed',
+    );
     expect(
       nextLines({}, ids, 'live-streaming-warning', {
         details: { instanceId: ids.landscape },

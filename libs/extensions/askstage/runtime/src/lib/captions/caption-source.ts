@@ -17,7 +17,11 @@ export interface ShowCaption {
   /** The line in use now (entry tokens carry it): the moderator's once set. */
   readonly effective?: string;
   readonly state: CaptionState;
-  /** The staff asked this person's client to reconnect (Apply now). */
+  /**
+   * The host asked this person's client to reconnect (Apply now). It
+   * persists: a client reconnects only for a request later than its own
+   * join (its entry token's issue time).
+   */
   readonly rejoinRequestedAt?: string;
   readonly rev: number;
   readonly updatedAt?: string;
@@ -43,14 +47,43 @@ export function validCaptionLine(line: string): boolean {
   );
 }
 
-/** The line the other side proposed, which this side may accept or reject. */
+/**
+ * A row of the staff's list (show_captions): whether it is the caller's
+ * own, whether the person may be on air (host, guest, speaker) and whether
+ * they are a host or co-host (a moderator does not change their line).
+ */
+export interface CaptionRow extends ShowCaption {
+  readonly mine?: boolean;
+  readonly onAir?: boolean;
+  readonly host?: boolean;
+}
+
+/**
+ * The line the other side proposed, which this side may accept. A person who
+ * rejected the moderator's line may still accept it, and the moderator may
+ * accept the person's counter-proposal, so both sides offer Accept while
+ * rejected-by-user (Meetingus's rules).
+ */
 export function pendingLine(
   c: ShowCaption,
   side: 'self' | 'moderator',
 ): string | undefined {
   if (side === 'self')
-    return c.state === 'awaiting-user' ? c.moderatorLine : undefined;
-  return c.state === 'awaiting-moderator' ? c.userLine : undefined;
+    return c.state === 'awaiting-user' || c.state === 'rejected-by-user'
+      ? c.moderatorLine
+      : undefined;
+  return c.state === 'awaiting-moderator' || c.state === 'rejected-by-user'
+    ? c.userLine
+    : undefined;
+}
+
+/**
+ * The agreed line Apply now would put on the stream, or nothing: only an
+ * agreed caption is applied (a reconnect while the person rejects the
+ * moderator's line would be refused entry: a kick).
+ */
+export function applicableLine(c: ShowCaption): string | undefined {
+  return c.state === 'agreed' && c.agreed ? c.agreed : undefined;
 }
 
 /** `show_caption`, `show_captions`, `set_caption`, `accept_caption`, `reject_caption`. */
@@ -76,9 +109,9 @@ export class CaptionSource {
   async list(
     code: string,
     signal: AbortSignal,
-  ): Promise<readonly ShowCaption[]> {
+  ): Promise<readonly CaptionRow[]> {
     const a = await this.run(
-      this.api.get<{ captions: ShowCaption[] }>(
+      this.api.get<{ captions: CaptionRow[] }>(
         'askstage/show_captions',
         new HttpParams({ fromObject: { code } }),
       ),
@@ -118,7 +151,7 @@ export class CaptionSource {
     );
   }
 
-  /** The staff's Apply now: that person's client reconnects itself. */
+  /** The host's Apply now: that person's client reconnects itself. */
   requestRejoin(
     code: string,
     rev: number,
@@ -150,38 +183,17 @@ export function effectiveLine(c: ShowCaption): string {
   return c.effective || c.agreed || c.userLine || '';
 }
 
-/** The lower third (A16): title and subtitle, one line each, at most 64. */
-export interface StreamBanner {
-  readonly title: string;
-  readonly subtitle: string;
-}
-
-export const MAX_BANNER_CHARS = 64;
-
 /**
- * A caption split for the lower third: "Alex T - Founder of AskStage.tv" →
- * title "Alex T", subtitle "Founder of AskStage.tv" (at the first " - ").
+ * `set_stream_banner` (A16): features an on-air person (the server puts
+ * their agreed caption on the stream as the lower third) or hides it.
  */
-export function bannerOf(line: string): StreamBanner {
-  const at = line.indexOf(' - ');
-  return at < 0
-    ? { title: line.trim(), subtitle: '' }
-    : { title: line.slice(0, at).trim(), subtitle: line.slice(at + 3).trim() };
-}
-
-/** `set_stream_banner`: show (with title) or hide the lower third. */
 @Injectable({ providedIn: 'root' })
 export class StreamBannerSource {
   private readonly api = inject(SneatApiService);
 
-  set(code: string, banner: StreamBanner | undefined, signal: AbortSignal) {
-    const body = banner
-      ? {
-          code,
-          title: banner.title.trim(),
-          subtitle: banner.subtitle.trim(),
-          visible: true,
-        }
+  set(code: string, userID: string | undefined, signal: AbortSignal) {
+    const body = userID
+      ? { code, userID, visible: true }
       : { code, visible: false };
     return firstValueFrom(
       this.api

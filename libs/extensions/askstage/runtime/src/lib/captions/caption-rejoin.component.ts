@@ -12,26 +12,31 @@ import { IonButton } from '@ionic/angular/ion-button';
 import { IonItem } from '@ionic/angular/ion-item';
 import { IonLabel } from '@ionic/angular/ion-label';
 import {
+  applicableLine,
   CaptionSource,
-  effectiveLine,
   type ShowCaption,
 } from './caption-source';
+import { CaptionTick } from './caption-tick';
 import { RoomCallHub } from './room-call';
 
-/** How often the joined person's caption is read (the realtime show state). */
-export const CAPTION_POLL_MS = 15000;
+export { CAPTION_POLL_MS } from './caption-tick';
 
 export const SHOWS_AFTER_REJOIN =
   'Your new caption shows on the stream after you rejoin.';
 
 /**
- * A changed caption while in the call (founder 2026-11-19, "Rejoin + Apply
- * now"). The stream keeps the name the entry token carried (F-S1), so a new
- * effective line is pending until this person rejoins: the room's list is
- * renamed at once (setUserName), the note says it shows after a rejoin, and
- * Apply now reconnects only this person with a fresh entry. When the staff
- * press Apply now for them, the next read sees rejoinRequestedAt and the
- * client reconnects itself. Nobody is ever kicked.
+ * The person's caption while in the call (founder 2026-11-19, "Rejoin +
+ * Apply now"). The stream keeps the name the entry token carried (F-S1): the
+ * line the person joined with is their own name in the call, read from the
+ * call at each join (never a later read). A newly AGREED line is pending
+ * until this person rejoins: the room's list is renamed at once
+ * (setUserName), the note says it shows after a rejoin, and Apply now
+ * reconnects only this person with a fresh entry. When the host presses
+ * Apply now for them, the client reconnects itself once, and only for a
+ * request later than its own entry token. Nothing is applied while the
+ * caption is not agreed (while the person rejects the moderator's line a
+ * reconnect would be refused entry). Nobody is ever kicked. Without a
+ * pending line it shows the line the person is on the stream with.
  */
 @Component({
   selector: 'askstage-caption-rejoin',
@@ -53,6 +58,12 @@ export const SHOWS_AFTER_REJOIN =
           >Apply now</ion-button
         >
       </ion-item>
+    } @else if ($onStream(); as line) {
+      <ion-item lines="none" data-test="caption-on-stream">
+        <ion-label class="ion-text-wrap">
+          <p>On the stream as “{{ line }}”</p>
+        </ion-label>
+      </ion-item>
     }
   `,
   styles: `
@@ -73,27 +84,46 @@ export class CaptionRejoinComponent {
   private readonly hub = inject(RoomCallHub);
   private readonly life = new AbortController();
   protected readonly note = SHOWS_AFTER_REJOIN;
-  /** The line the current entry token carried (read at this join). */
+  /** The join the snapshot below belongs to. */
+  private join = 0;
+  /** The line this join's entry token carried (the person's name in the call). */
   private joinedLine?: string;
-  /** The staff's last Apply now seen at this join (server time, compared as is). */
-  private joinedAsk?: string;
+  /** The host's Apply now already acted on. */
+  private handledAsk?: string;
   private renamedTo?: string;
   readonly $pending = signal<string | undefined>(undefined);
+  /** The line the person is on the stream with (this join's token). */
+  readonly $onStream = signal<string | undefined>(undefined);
   readonly $busy = signal(false);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.life.abort());
-    // Each join (a fresh entry token) takes a new snapshot of the line.
+    const destroy = inject(DestroyRef);
+    destroy.onDestroy(() => this.life.abort());
+    // Each join (a fresh entry token) takes the line the call shows for the
+    // person, once, before any rename.
     effect(() => {
       const joins = this.hub.joins();
       const joined = this.hub.joined();
+      const name = this.hub.localName();
       untracked(() => {
-        if (joined && joins) void this.snapshot();
-        if (!joined) this.$pending.set(undefined);
+        if (!joined) {
+          this.$pending.set(undefined);
+          this.$onStream.set(undefined);
+          return;
+        }
+        if (joins !== this.join) {
+          this.join = joins;
+          this.joinedLine = this.renamedTo = undefined;
+          this.$pending.set(undefined);
+        }
+        if (this.joinedLine === undefined && name) {
+          this.joinedLine = this.renamedTo = name;
+          this.$onStream.set(name);
+          void this.poll();
+        }
       });
     });
-    const timer = setInterval(() => void this.poll(), CAPTION_POLL_MS);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    inject(CaptionTick).every(() => void this.poll(), destroy);
   }
 
   private async read(): Promise<ShowCaption | undefined> {
@@ -104,19 +134,11 @@ export class CaptionRejoinComponent {
     }
   }
 
-  async snapshot(): Promise<void> {
-    const c = await this.read();
-    this.joinedLine = c ? effectiveLine(c) : undefined;
-    this.joinedAsk = c?.rejoinRequestedAt;
-    this.renamedTo = this.joinedLine;
-    this.$pending.set(undefined);
-  }
-
   async poll(): Promise<void> {
     if (!this.hub.joined() || this.joinedLine === undefined) return;
     const c = await this.read();
     if (!c || this.life.signal.aborted) return;
-    const line = effectiveLine(c);
+    const line = applicableLine(c);
     if (!line || line === this.joinedLine) {
       this.$pending.set(undefined);
       return;
@@ -126,14 +148,19 @@ export class CaptionRejoinComponent {
       this.renamedTo = line;
     }
     this.$pending.set(line);
-    if (c.rejoinRequestedAt && c.rejoinRequestedAt !== this.joinedAsk) {
-      this.joinedAsk = c.rejoinRequestedAt; // once per request
+    const ask = c.rejoinRequestedAt;
+    if (
+      ask &&
+      ask !== this.handledAsk &&
+      Date.parse(ask) > (this.hub.joinedAt() ?? Infinity)
+    ) {
+      this.handledAsk = ask; // once per request
       await this.applyNow();
     }
   }
 
   async applyNow(): Promise<void> {
-    if (this.$busy()) return;
+    if (this.$busy() || !this.$pending()) return;
     this.$busy.set(true);
     try {
       await this.hub.rejoin();

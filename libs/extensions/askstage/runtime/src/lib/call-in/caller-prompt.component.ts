@@ -240,6 +240,7 @@ export interface CallerPromptScope extends CallInScope {
       @if (roomCurrent(room)) {
         <askstage-show-room-panel
           [requestEntry]="room.enter"
+          [captionCode]="scope().code"
           backLabel="Back to the show"
           description="Join the video room for your call-in turn."
           (closed)="$room.set(undefined)"

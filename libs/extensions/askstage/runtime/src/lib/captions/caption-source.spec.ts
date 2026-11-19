@@ -3,7 +3,7 @@ import { SneatApiService } from '@sneat/api';
 import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  bannerOf,
+  applicableLine,
   CaptionSource,
   effectiveLine,
   pendingLine,
@@ -44,6 +44,14 @@ describe('caption rules', () => {
     expect(
       pendingLine({ ...c, state: 'awaiting-moderator', userLine: 'U' }, 'self'),
     ).toBeUndefined();
+    const rejected: ShowCaption = {
+      ...c,
+      state: 'rejected-by-user',
+      userLine: 'U',
+      moderatorLine: 'M',
+    };
+    expect(pendingLine(rejected, 'self')).toBe('M');
+    expect(pendingLine(rejected, 'moderator')).toBe('U');
   });
   it('the effective line: the moderator line once set, else agreed, else own', () => {
     expect(effectiveLine({ ...c, effective: 'E', agreed: 'A' })).toBe('E');
@@ -51,12 +59,12 @@ describe('caption rules', () => {
     expect(effectiveLine({ ...c, userLine: 'U' })).toBe('U');
     expect(effectiveLine(c)).toBe('');
   });
-  it('splits a caption into the lower third at the first " - "', () => {
-    expect(bannerOf('Alex T - Founder of AskStage.tv - Host')).toEqual({
-      title: 'Alex T',
-      subtitle: 'Founder of AskStage.tv - Host',
-    });
-    expect(bannerOf(' Alex T ')).toEqual({ title: 'Alex T', subtitle: '' });
+  it('applies only an agreed line', () => {
+    expect(applicableLine({ ...c, agreed: 'A' })).toBe('A');
+    expect(applicableLine(c)).toBeUndefined();
+    expect(
+      applicableLine({ ...c, state: 'rejected-by-user', agreed: 'A' }),
+    ).toBeUndefined();
   });
 });
 
@@ -106,16 +114,12 @@ describe('caption transport', () => {
   });
   it('shows and hides the lower third', async () => {
     const h = mount();
-    await h.banners.set(
-      'k',
-      { title: ' Alex T ', subtitle: ' Founder ' },
-      h.signal,
-    );
+    await h.banners.set('k', 'u2', h.signal);
     await h.banners.set('k', undefined, h.signal);
     expect(h.api.post.mock.calls).toEqual([
       [
         'askstage/set_stream_banner',
-        { code: 'k', title: 'Alex T', subtitle: 'Founder', visible: true },
+        { code: 'k', userID: 'u2', visible: true },
       ],
       ['askstage/set_stream_banner', { code: 'k', visible: false }],
     ]);

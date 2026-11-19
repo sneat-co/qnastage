@@ -248,6 +248,7 @@
           <askstage-host-guests [code]="code()" />
           <askstage-host-captions
             [code]="code()"
+            [role]="$role()"
             [streaming]="
               $state() === 'live' && $answer()?.streamMode === 'rtmp'
             "

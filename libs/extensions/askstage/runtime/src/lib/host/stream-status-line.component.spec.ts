@@ -38,8 +38,13 @@ describe("Studio status line from the host's call events", () => {
       instanceId: 'L',
     });
     f.detectChanges();
+    handlers.get('live-streaming-error')?.({ instanceId: 'P', errorMsg: 'x' });
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).textContent).toContain(
+      'Vertical: the stream failed',
+    );
     current.set(undefined);
     TestBed.tick();
-    expect(call.off).toHaveBeenCalledTimes(4);
+    expect(call.off).toHaveBeenCalledTimes(5);
   });
 });
