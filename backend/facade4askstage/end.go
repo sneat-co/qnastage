@@ -8,6 +8,7 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
@@ -153,6 +154,26 @@ func countRecords(ctx context.Context, qe dal.QueryExecutor, ref dal.CollectionR
 	return len(records), err
 }
 
+// countParticipants streams the existing person records. A recording draft or
+// private-room visit alone is not a question or a vote (video sheet V2).
+func countParticipants(ctx context.Context, qe dal.QueryExecutor, show dal4askstage.ShowRef) (int, error) {
+	query := dal.NewQueryBuilder(dal.From(dal4askstage.NewPeopleRef(show))).SelectIntoRecord(func() record.Record {
+		return record.NewRecordWithIncompleteKey(const4askstage.PeopleCollection, reflect.String, new(dbo4askstage.PersonDbo))
+	})
+	reader, err := qe.ExecuteQueryToRecordsReader(ctx, query)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	err = dal.SelectAll(ctx, reader, func(r record.Record) {
+		person := r.Data().(*dbo4askstage.PersonDbo)
+		if len(person.Mine) > 0 || len(person.Votes) > 0 {
+			count++
+		}
+	})
+	return count, err
+}
+
 // countUsage is the count of Sheet E and Appendix E: once, from 60 s after
 // End. A read-only transaction reads S (a count already written, or a show
 // not yet due, answers at once) and counts the question and person records;
@@ -162,7 +183,7 @@ func countRecords(ctx context.Context, qe dal.QueryExecutor, ref dal.CollectionR
 // that finds usage set returns it unchanged, writing nothing.
 //
 // Between the two transactions no question can be submitted (T1 reads C)
-// and a person record is made only by a submit or a vote. Votes are checked
+// and recording-only or follow-up-only people are excluded. Votes are checked
 // against a copy at most 5 s old and given 10 s, so all of them are expected
 // saved within about 15 s of End, a TARGET the 60 s wait covers (Appendix
 // E): a vote saved later than that is in the tallies but can be missing
@@ -184,7 +205,7 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 		if questions, err = countRecords(ctx, tx, dal4askstage.NewQuestionsRef(show)); err != nil {
 			return err
 		}
-		people, err = countRecords(ctx, tx, dal4askstage.NewPeopleRef(show))
+		people, err = countParticipants(ctx, tx, show)
 		return err
 	})
 	if err != nil {

@@ -265,6 +265,9 @@ func TestCountUsage_CountsOnceAndBumps(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
 	ids := e.countedShow()
+	// Recording and follow-up placement can create people without a question or vote.
+	e.setRecord(dal4askstage.NewPersonKey(testShow, "recorded-only"), &dbo4askstage.PersonDbo{Recordings: 1})
+	e.setRecord(dal4askstage.NewPersonKey(testShow, "follow-up-only"), &dbo4askstage.PersonDbo{FollowUpRevision: 1})
 	before := e.open()
 	// Votes are the sum of every tally's total. Each of the 10 tallies is
 	// given its own power of two, with no counts to match: a sum that left
