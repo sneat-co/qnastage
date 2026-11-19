@@ -168,6 +168,9 @@ func (f *Facade) roomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 	var viewer string // the contact of a viewer role holder, for the last fallback
 	if !verifiedMember && f.turnsReady() == nil && f.callInReady() == nil {
 		access, readErr := f.callInEntitlements.Read(ctx, tx, show, userID)
+		if noCallerRole(readErr) {
+			access, readErr = CallInAccess{}, nil // no role on the show, not a read failure
+		}
 		speakerReadErr = readErr
 		viewer = viewerContact(access.Roles, access.ContactID)
 		if readErr == nil && slices.Contains(access.Roles, ParticipantRoleSpeaker) && !access.CanHost && !slices.Contains(access.Roles, ParticipantRoleModerator) {

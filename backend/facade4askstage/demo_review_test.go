@@ -267,3 +267,34 @@ func TestCancelOpenedDemoRechecksAuthority(t *testing.T) {
 	_, err = v.f.CancelShow(ctx, organiser, ShowRequest{SpaceID: v.show.SpaceID, ShowID: v.show.ShowID})
 	require.Error(t, err) // the lock is not taken on a cancelled context
 }
+
+// The call-in port's "no role on this show" (Calendarius's caller denial,
+// ErrForbidden here) is no role, not a failure: a revoked outsider viewer is
+// refused, not answered 503; a role-less contact before a demo opens is not
+// found, not 403. A real read failure stays an error.
+func TestNoCallerRoleIsARefusal(t *testing.T) {
+	e, _, roles, _ := acceptedEnv(t)
+	decide := func(uid string) (RoomEntryDecision, error) {
+		var d RoomEntryDecision
+		err := e.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) (err error) {
+			d, err = e.f.RoomEntry(ctx, tx, testShow, uid)
+			return err
+		})
+		return d, err
+	}
+	roles.readErr = ErrForbidden // the viewer role was revoked
+	d, err := decide(viewer2.UserID)
+	require.NoError(t, err)
+	require.False(t, d.Allowed)
+	require.Equal(t, RoomRefusedNotFound, d.Reason)
+	roles.readErr = errFault
+	_, err = decide(viewer2.UserID)
+	require.ErrorIs(t, err, errFault)
+
+	roles.readErr = ErrForbidden
+	key := dal4askstage.NewShowKey(testShow)
+	s := readRecord[dbo4askstage.ShowDbo](t, e.db, key)
+	s.State, s.Level = dbo4askstage.ShowStateScheduled, &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Demo: true}
+	e.setRecord(key, s)
+	require.ErrorIs(t, e.f.openDemoRoom(t.Context(), viewer2, testShow), ErrShowNotFound)
+}

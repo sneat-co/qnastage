@@ -2,6 +2,7 @@ package facade4askstage
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/dal-go/dalgo/dal"
@@ -69,4 +70,12 @@ func (f *Facade) legacyViewerContact(ctx context.Context, show dal4askstage.Show
 		return "", err
 	}
 	return f.contacts.MemberContactID(ctx, show.SpaceID, userID)
+}
+
+// noCallerRole reports the call-in port's "this caller holds no role on the
+// show" answer (the host maps Calendarius's ErrShowCallerDenied to
+// ErrForbidden). Room entry treats it as no role, not as a failure; every
+// other read error stays an error.
+func noCallerRole(err error) bool {
+	return errors.Is(err, ErrForbidden)
 }
