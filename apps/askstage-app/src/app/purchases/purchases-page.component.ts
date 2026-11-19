@@ -25,7 +25,7 @@ import { VerifiedPlanCheckoutComponent } from './verified-plan-checkout.componen
 import { PurchaseCardReturnComponent } from './purchase-card-return.component';
 import { CardWithdrawalComponent } from './card-withdrawal.component';
 import { SingleShowPickerComponent } from './single-show-picker.component';
-import { ASKSTAGE_PLANNER } from '@sneat/extension-askstage';
+import { ASKSTAGE_PLANNER, OrganiserSpace } from '@sneat/extension-askstage';
 import { SingleShowCheckoutReturnComponent } from '@sneat/extension-askstage';
 import {
   checkoutTiers,
@@ -134,6 +134,7 @@ export class PurchasesPageComponent implements OnDestroy {
   private readonly signedIn = toSignal(this.planner.signedIn);
   protected readonly spaces = toSignal(this.planner.spaces);
   protected readonly account = toSignal(this.planner.account);
+  private readonly memberSpaces = toSignal(this.planner.memberSpaces);
   private readonly active = signal(true);
   protected readonly singleShowReturn = computed<
     'success' | 'cancel' | undefined
@@ -179,6 +180,44 @@ export class PurchasesPageComponent implements OnDestroy {
   protected readonly single = computed(
     () => !this.billing() && this.offer()?.plan === 'single',
   );
+  protected readonly firstPurchase = computed(() => {
+    const offer = this.offer();
+    const uid = this.uid();
+    if (
+      !this.active() ||
+      !this.signedIn() ||
+      !uid ||
+      this.account() !== 'ready' ||
+      this.spaces()?.length !== 0 ||
+      this.memberSpaces() !== 0 ||
+      this.billing() ||
+      this.params().has('space') ||
+      !offer ||
+      offer.plan === 'single'
+    )
+      return undefined;
+    return { uid, offer };
+  });
+  private readonly setup = signal<
+    { purchase: object; failed: boolean } | undefined
+  >(undefined);
+  protected readonly teamSetup = computed(() => {
+    const setup = this.setup();
+    return setup && setup.purchase === this.firstPurchase() ? setup : undefined;
+  });
+  protected async createPurchaseTeam(): Promise<void> {
+    const purchase = this.firstPurchase();
+    if (!purchase || this.teamSetup()?.failed === false) return;
+    this.setup.set({ purchase, failed: false });
+    try {
+      // The shared planner waits for the authenticated owner's Space projection.
+      // Its arrival selects the new team on this same purchase URL.
+      await this.injector.get(OrganiserSpace).ensure();
+    } catch {
+      if (purchase === this.firstPurchase())
+        this.setup.set({ purchase, failed: true });
+    }
+  }
   protected readonly requestedShow = computed(() => {
     const q = this.params();
     return q.getAll('space').length === 1 &&

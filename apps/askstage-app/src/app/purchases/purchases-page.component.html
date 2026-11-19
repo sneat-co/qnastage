@@ -173,6 +173,24 @@
         <a routerLink="/shows/new" [queryParams]="{ singleTier: offer()?.tier }"
           >Plan your first video show</a
         >
+      } @else if (firstPurchase()) {
+        @if (teamSetup()?.failed) {
+          <p role="alert">
+            Your organizer team could not be set up. Try again.
+          </p>
+        }
+        <button
+          class="confirm"
+          type="button"
+          (click)="createPurchaseTeam()"
+          [disabled]="teamSetup()?.failed === false"
+        >
+          {{
+            teamSetup()?.failed === false
+              ? 'Setting up your team…'
+              : 'Set up my organizer team'
+          }}
+        </button>
       } @else {
         <a routerLink="/shows">Open My shows to set up or select your team</a>
       }
