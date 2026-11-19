@@ -1,22 +1,13 @@
-const documentPaths = new Set([
-  '/host',
-  '/shows',
-  '/shows/new',
-  '/checkout',
-  '/purchases',
-  '/my',
-  '/signed-out',
-  '/login',
-  '/sign-in-from-email-link',
-  '/sso',
-  '/sso/callback',
-  '/sso/setup',
-]);
-const showCode = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
-const showDocument = new RegExp(
-  `^(?:/${showCode}(?:/edit)?|/(?:host|follow-up)/${showCode})$`,
-);
-const ssoSettings = /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
+// The app owns its document routes: deploy/askstage-app/worker.mjs is the one
+// list (a new app page is added there only). '/' is the landing's home, never
+// forwarded.
+import {
+  pages as appPages,
+  showRoute as showDocument,
+  ssoRoute as ssoSettings,
+} from '../../../deploy/askstage-app/worker.mjs';
+
+const documentPaths = new Set([...appPages].filter((path) => path !== '/'));
 const reservedAppPath = /^\/(?:__|api|v0)(?:\/|$)/i;
 const appMediaPolicy = 'geolocation=(), microphone=(self), camera=(self), interest-cohort=()';
 
