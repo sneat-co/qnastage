@@ -9,9 +9,26 @@ Use the current Sneat repo split:
 - `ext-<id>`: public extension-definition repo, created only when another
   extension needs a contract.
 
-Product docs (spec, architecture, decisions, storage sheets) live in
-[`sneat-co/backstage` `docs/askstage/`](https://github.com/sneat-co/backstage/tree/main/docs/askstage).
-Link to them; do not copy them here.
+## Where specs live
+
+- **This repo, [`spec/`](spec/README.md):** SpecScore artifacts only AskStage
+  owns — ideas (`spec/ideas/`), features (`spec/features/`) and plans
+  (`spec/plans/`). Keep them lint-clean with `specscore spec lint` (the CI
+  `SpecScore lint` workflow runs it).
+- **`sneat-co/backstage`:** the root product Idea
+  [`spec/ideas/askstage-tv.md`](https://github.com/sneat-co/backstage/blob/main/spec/ideas/askstage-tv.md),
+  kept there with every other Sneat product's root Idea, and the narrative
+  product docs in
+  [`docs/askstage/`](https://github.com/sneat-co/backstage/tree/main/docs/askstage)
+  (master brief, product spec, architecture, decisions, storage sheets, GTM and
+  phased plans). Link to them; do not copy them here.
+- **`sneat-co/videoroomius` (and the Meetingus port):** specs for the shared
+  video and streaming layer other products reuse, such as rooms and the RTMP
+  live stream. AskStage specs link to them rather than restating them.
+
+SpecScore cannot resolve an Idea slug in another repository, so a relation to a
+backstage Idea is written as a link in the Idea's Context, with
+`Related Ideas` limited to Ideas in this repo.
 
 ## Building UI (forms, pages, screens, modals, wizards)
 

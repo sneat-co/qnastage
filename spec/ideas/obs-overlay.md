@@ -22,7 +22,7 @@ The GTM plan's first shows run on the creator's own stream: "Creators run a live
 
 Prior art in this repo's competitor notes: Live Lobby ships an OBS overlay but "requires OBS/Meld browser source setup" (`marketing/competitors/live-lobby.md`). Chat question bots collect `!q` from chat and show it "via an OBS overlay" (`marketing/competitors/chat-question-bots.md`). VDO.Ninja is the power-user baseline (`marketing/competitors/vdo-ninja.md`).
 
-The wider backstage Idea [AskStage self-hosted shows](https://github.com/sneat-co/backstage/blob/main/spec/ideas/askstage-self-hosted-shows.md) moves callers' video into the host's OBS over peer-to-peer WebRTC (about 4.5 person-weeks, after the Daily MVP). This Idea is the much smaller first step: questions only, no media, no callers.
+The wider Idea [AskStage self-hosted shows](askstage-self-hosted-shows.md) moves callers' video into the host's OBS over peer-to-peer WebRTC (about 4.5 person-weeks, after the Daily MVP). This Idea is the much smaller first step: questions only, no media, no callers.
 
 The data already exists in public form. `GET board/{code}/live` returns the show state, the current question and the vote counts. `GET board/{code}/list/{v}` returns the public question list. The CDN caches both for 5 seconds while the show is live (`backend/api4askstage/handlers.go`, `liveSeconds`). The on-stream mark D7 (`🎙️ AskStage.tv/{code}  @handle`) is already defined (`streamMark` in `backend/facade4askstage/video.go`).
 
