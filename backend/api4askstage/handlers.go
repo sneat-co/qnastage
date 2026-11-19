@@ -99,6 +99,7 @@ func (a *API) routes() *http.ServeMux {
 	get(PathCallInOffers, a.callInOffers)
 	post(PathGrantStaffRole, a.grantStaffRole)
 	post(PathRevokeStaffRole, a.revokeStaffRole)
+	get(PathShowViewers, a.showViewers)
 	post(PathWithdrawBroadcastConsent, a.withdrawBroadcastConsent)
 	get(PathMyBroadcastConsent, a.myBroadcastConsent)
 	post(PathOfferCallIn, a.offerCallIn)

@@ -258,6 +258,9 @@ type HostBoardAnswer struct {
 	StreamMode     string     `json:"streamMode,omitempty"`
 	Demo           bool       `json:"demo,omitempty"`
 	DemoCaps       *DemoCaps  `json:"demoCaps,omitempty"`
+	// Video: the show's level is video, so the dashboard shows its video
+	// controls without reading show_by_code.
+	Video bool `json:"video,omitempty"`
 }
 
 // staffLevelOf answers the caller's staff level on the show: host (an
@@ -371,7 +374,7 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	if s.LiveAt != nil && s.LevelKind() == dbo4askstage.LevelVideo {
 		answer.LiveAt, answer.GrantedMinutes, answer.StreamMode = s.LiveAt, s.GrantedMinutes, s.StreamMode()
 	}
-	answer.Demo, answer.DemoCaps = s.IsDemo(), demoCaps(s)
+	answer.Demo, answer.DemoCaps, answer.Video = s.IsDemo(), demoCaps(s), s.LevelKind() == dbo4askstage.LevelVideo
 	if f.happenings != nil && s.State != dbo4askstage.ShowStateCancelled {
 		// A cancelled show has no start, as in live: the calendar is not read.
 		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.ShowID)

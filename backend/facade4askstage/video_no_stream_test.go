@@ -165,7 +165,7 @@ func TestNoStreamModeOnLiveAndHostBoard(t *testing.T) {
 		t.Fatal(live, err)
 	}
 	b, err := v.f.HostBoardByCode(t.Context(), hostUser, v.code)
-	if err != nil || b.StreamMode != dbo4askstage.StreamModeNone || b.LiveAt == nil || b.GrantedMinutes != 10 || !b.Demo ||
+	if err != nil || b.StreamMode != dbo4askstage.StreamModeNone || b.LiveAt == nil || b.GrantedMinutes != 10 || !b.Demo || !b.Video ||
 		b.DemoCaps == nil || *b.DemoCaps != (DemoCaps{VideoQuestionsLeft: 2, GuestsLeft: 2}) {
 		t.Fatal(b, err)
 	}
