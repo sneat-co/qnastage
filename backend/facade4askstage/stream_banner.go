@@ -9,8 +9,7 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
-	"github.com/sneat-co/meetingus/backend/line4meetingus"
-	"github.com/sneat-co/meetingus/backend/provider4meetingus"
+	"github.com/sneat-co/meetingus/backend/contract4meetingus"
 	"github.com/strongo/logus"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
@@ -32,7 +31,7 @@ import (
 
 // MaxBannerTitle bounds the banner title, in grapheme clusters: Meetingus's
 // MaxStreamBannerTitleLen (an agreed caption always fits).
-const MaxBannerTitle = provider4meetingus.MaxStreamBannerTitleLen
+const MaxBannerTitle = contract4meetingus.MaxStreamBannerTitleLen
 
 // StreamBanner is the lower third: Visible false hides it. Subtitle is the
 // provider's second line; AskStage leaves it empty (A16 has none).
@@ -179,7 +178,7 @@ func (f *Facade) featuredTitle(ctx context.Context, show dal4askstage.ShowRef, u
 	if err != nil {
 		return "", captionPortError(err)
 	}
-	if c.State != CaptionAgreed || !line4meetingus.Valid(c.Agreed, MaxBannerTitle) {
+	if c.State != CaptionAgreed || !contract4meetingus.ValidLine(c.Agreed, MaxBannerTitle) {
 		return "", fmt.Errorf("%w: the person has no agreed caption", ErrInvalidState)
 	}
 	return c.Agreed, nil

@@ -8,7 +8,7 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
-	"github.com/sneat-co/meetingus/backend/line4meetingus"
+	"github.com/sneat-co/meetingus/backend/contract4meetingus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
@@ -86,7 +86,7 @@ type RoomEntryDecision struct {
 func (d RoomEntryDecision) Validate() error {
 	if d.Allowed {
 		if !slices.Contains([]string{RoomKindHost, RoomKindModerator, RoomKindOrganizer, RoomKindSpeaker, RoomKindViewer, RoomKindGuest}, d.Kind) || d.ContactID == "" || d.ValidUntil.IsZero() ||
-			d.MaxDevices < 1 || d.MaxDevices > RoomMaxDevices || d.Reason != "" || (d.DefaultCaption != "" && !line4meetingus.Valid(d.DefaultCaption, MaxCaptionRunes)) {
+			d.MaxDevices < 1 || d.MaxDevices > RoomMaxDevices || d.Reason != "" || (d.DefaultCaption != "" && !contract4meetingus.ValidLine(d.DefaultCaption, MaxCaptionRunes)) {
 			return ErrInvalidRoomDecision
 		}
 		return nil
