@@ -370,8 +370,8 @@ func TestRevokeGuestRemovesFromStage(t *testing.T) {
 	require.Equal(t, hostUser.UserID, e.stage.removalActor)
 	require.Len(t, e.stage.swept, 1)
 	require.Equal(t, e.notified, e.stage.swept, "the room of the removal is swept right after it commits")
-	require.Same(t, e.b.staffFixture.tx, e.stage.removalTx) // the role removal's transaction
-	require.Contains(t, e.access.txs, e.stage.removalTx)    // the link re-verified in it
+	require.Same(t, e.b.tx, e.stage.removalTx)           // the role removal's transaction
+	require.Contains(t, e.access.txs, e.stage.removalTx) // the link re-verified in it
 	require.Equal(t, GuestInviteRevoked, e.g.invites[e.ref.InviteID].Status)
 	require.Equal(t, []dal4askstage.ShowRef{testShow}, e.notified)
 	// the old link no longer admits
@@ -402,7 +402,7 @@ func TestRevokeGuestRetryAndFaults(t *testing.T) {
 		"removal fault":     {setup: func(e *stageEnv) { e.stage.removalErr = errFault }, want: errFault},
 		"removal apply":     {setup: func(e *stageEnv) { e.stage.applyErr = errFault }, want: errFault},
 		"removal bad write": {setup: func(e *stageEnv) { e.stage.forge = func(w *CallInStageWrite) { w.Stage.Rev = 9 } }, want: ErrInvalidState},
-		"role apply":        {setup: func(e *stageEnv) { e.b.staffFixture.applyErr = errFault }, want: errFault},
+		"role apply":        {setup: func(e *stageEnv) { e.b.applyErr = errFault }, want: errFault},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newStageEnv(t)

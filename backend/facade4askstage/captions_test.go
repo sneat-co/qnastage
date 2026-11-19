@@ -159,7 +159,7 @@ func TestCaptionLineAndDefault(t *testing.T) {
 	line, err = CaptionLine("René")
 	require.NoError(t, err)
 	require.Equal(t, "René", line, "NFC")
-	for _, bad := range []string{"", "   ", strings.Repeat("a", 49), "two\nlines", "zero​width", "---"} {
+	for _, bad := range []string{"", "   ", strings.Repeat("a", 49), "two\nlines", "zero\u200bwidth", "---"} {
 		_, err := CaptionLine(bad)
 		require.ErrorIs(t, err, ErrBadRequest, bad)
 	}
@@ -167,7 +167,7 @@ func TestCaptionLineAndDefault(t *testing.T) {
 	require.NoError(t, err, "48 grapheme clusters fit")
 	require.Equal(t, "Alex Trakhimenok", DefaultCaption(" Alex\tTrakhimenok ", "u1"))
 	require.Equal(t, "u1", DefaultCaption("", "u1"))
-	require.Equal(t, "u1", DefaultCaption("​", "u1"))
+	require.Equal(t, "u1", DefaultCaption("\u200b", "u1"))
 	require.Equal(t, strings.Repeat("é", 48), DefaultCaption(strings.Repeat("é", 60), "u1"))
 	require.Equal(t, "A"+strings.Repeat("👍🏽", 47), DefaultCaption("A"+strings.Repeat("👍🏽", 50), "u1"), "cut on a grapheme boundary")
 	require.Empty(t, DefaultCaption("", ""))
