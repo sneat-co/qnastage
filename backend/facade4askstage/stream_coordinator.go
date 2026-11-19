@@ -174,6 +174,38 @@ func (x *StreamCoordinator) stopLocked(ctx context.Context, show dal4askstage.Sh
 	return nil
 }
 
+// ValidateVertical checks the concrete driver before the go-live transaction commits.
+func (x *StreamCoordinator) ValidateVertical(landscape, portrait StreamTarget) error {
+	d, ok := x.driver.(verticalCapability)
+	if !ok {
+		return ErrRoomUnavailable
+	}
+	return d.ValidateVertical(landscape, portrait)
+}
+
+// verticalOnly reports a driver answer that is only the portrait feed's:
+// exactly the bare sentinel (never one joined with another failure), for a
+// stream started with a portrait destination. Landscape runs, so the entry
+// stays running and the sentinel is answered.
+func verticalOnly(err error, vertical bool) bool {
+	return vertical && err == ErrVerticalStreamFailed //nolint:errorlint // exactly the bare sentinel
+}
+
+func (x *StreamCoordinator) setVertical(show dal4askstage.ShowRef, v bool) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if e := x.entries[show]; e != nil {
+		e.vertical = v
+	}
+}
+
+func (x *StreamCoordinator) isVertical(show dal4askstage.ShowRef) bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	e := x.entries[show]
+	return e != nil && e.vertical
+}
+
 // ValidateSimulcast checks the concrete driver before the go-live transaction commits.
 func (x *StreamCoordinator) ValidateSimulcast(first, second StreamTarget) error {
 	d, ok := x.driver.(simulcastCapability)
@@ -188,6 +220,9 @@ func (x *StreamCoordinator) StartStream(ctx context.Context, show dal4askstage.S
 		return err
 	}
 	if err := validateVideoTargets(&s.Target, s.SecondTarget, x.driver); err != nil {
+		return err
+	}
+	if err := validateVertical(&s.Target, s.SecondTarget, s.Vertical, x); err != nil {
 		return err
 	}
 	release, err := x.acquire(ctx)
@@ -220,10 +255,17 @@ func (x *StreamCoordinator) StartStream(ctx context.Context, show dal4askstage.S
 		return err
 	}
 	defer x.setStarting(show, false)
-	if err := opaqueStreamError(x.driver.StartStream(ctx, show, s)); err != nil {
+	driverErr := x.driver.StartStream(ctx, show, s)
+	if verticalOnly(driverErr, s.Vertical != nil) {
+		_ = x.reserve(show, StreamRunning, false)
+		x.setVertical(show, true)
+		return ErrVerticalStreamFailed
+	}
+	if err := opaqueStreamError(driverErr); err != nil {
 		return errors.Join(err, x.stopLocked(ctx, show))
 	}
 	_ = x.reserve(show, StreamRunning, false)
+	x.setVertical(show, s.Vertical != nil)
 	return nil
 }
 func (x *StreamCoordinator) SyncStream(ctx context.Context, show dal4askstage.ShowRef, overlay string) error {
@@ -249,7 +291,11 @@ func (x *StreamCoordinator) syncLocked(ctx context.Context, show dal4askstage.Sh
 	if closing || state == StreamCleanupRequired {
 		return errors.Join(ErrStreamNotRunning, x.stopLocked(ctx, show))
 	}
-	if err := opaqueStreamError(x.driver.SyncStream(ctx, show, overlay)); err != nil {
+	driverErr := x.driver.SyncStream(ctx, show, overlay)
+	if verticalOnly(driverErr, x.isVertical(show)) {
+		return ErrVerticalStreamFailed
+	}
+	if err := opaqueStreamError(driverErr); err != nil {
 		return errors.Join(err, x.stopLocked(ctx, show))
 	}
 	return nil

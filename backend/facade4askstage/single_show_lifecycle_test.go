@@ -63,7 +63,7 @@ func TestIndividualPaidShowStartsAndRechecksOriginalBeforeStreaming(t *testing.T
 	require.Zero(t, a.checks)
 	_, err = v.f.StartVideoShow(ctx, organiser, v.req())
 	require.NoError(t, err)
-	require.Equal(t, 2, a.checks)
+	require.Equal(t, 3, a.checks) // pre-check, go-live, dispatch
 	require.Equal(t, dbo4askstage.ShowStateLive, v.stored().State)
 	require.Len(t, v.stream.starts, 1)
 	a.intercept = func(int) error { return p.ErrDirectChargeFundingRestricted }
@@ -89,7 +89,7 @@ func TestIndividualPaidShowBlocksNewDispatchOnInvalidOrChangedFunding(t *testing
 				}
 			case "funding lost before stream":
 				a.intercept = func(check int) error {
-					if check == 2 {
+					if check == 3 { // the dispatch, after the pre-check and go-live
 						return p.ErrDirectChargeFundingRestricted
 					}
 					return nil
@@ -495,7 +495,7 @@ func TestIndividualPaidOrganizerRechecksCurrentObjects(t *testing.T) {
 				require.NoError(t, err)
 			}
 			a.intercept = func(i int) error {
-				if name == "calendar before stream" && i != 2 {
+				if name == "calendar before stream" && i != 3 { // the dispatch
 					return nil
 				}
 				switch name {

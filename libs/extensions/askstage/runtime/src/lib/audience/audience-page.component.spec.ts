@@ -1453,8 +1453,9 @@ describe('AudiencePageComponent: credits reserved on a question the host hid', (
       'askstage-question-boost select',
     );
     expect(select?.options.length).toBe(3); // placeholder, the shown question, the hidden one
-    select!.value = 'qh';
-    select!.dispatchEvent(new Event('change'));
+    if (!select) throw new Error('no boost select');
+    select.value = 'qh';
+    select.dispatchEvent(new Event('change'));
     await render(10);
     const buttons = Array.from(
       el.querySelectorAll<HTMLElement>('askstage-question-boost ion-button'),

@@ -160,7 +160,7 @@ func TestStartVideoShow(t *testing.T) {
 	}
 	st := v.stream.starts[0]
 	if st.Target != target || st.MaxDuration != showclock4askstage.IncludedLimit+showclock4askstage.WrapUp ||
-		st.Overlay != "🎙️ AskStage.tv/"+v.code+"  @studio_q" {
+		st.Mark != "AskStage.tv/"+v.code+" @studio_q" || st.Overlay != st.Mark || st.Background.Landscape != presetBaseURL+"sunrise-soft-landscape.png" {
 		t.Fatalf("%+v", st)
 	}
 	// a repeat re-applies the room's close and the stream (both absolute and

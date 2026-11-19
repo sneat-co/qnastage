@@ -58,6 +58,7 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 		}
 	}
 	var overlay string
+	var live *dbo4askstage.ShowDbo
 	noStream := false
 	err = f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *paymentus.DirectChargeFundingRequest) error {
 		s, err := readShow(ctx, tx, show)
@@ -92,7 +93,7 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 		if clock.Planned.IsZero() || clock.LiveAt.IsZero() || clock.LiveAt.Nanosecond() != 0 || clock.Extensions < 0 || clock.Extensions > clock.Limits().MaxExtensions || s.GrantedMinutes != int(clock.Limit()/time.Minute) || !clock.ClosesAt().After(f.clock()) {
 			return ErrInvalidState
 		}
-		overlay = streamMark(s.Code, s.Channel)
+		overlay, live = streamMark(s.Code, s.Channel), s
 		return nil
 	})
 	if err == nil && noStream {
@@ -121,8 +122,23 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 		}
 		return err
 	}
+	// The coordinator's entries do not survive a restart: the stored show
+	// says whether the running stream has a portrait feed.
+	vertical := live.Stream != nil && live.Stream.Vertical
 	if work != nil {
-		return owner.syncLocked(ctx, show, overlay)
+		owner.setVertical(show, vertical)
+		err = owner.syncLocked(ctx, show, overlay)
+	} else {
+		if x, ok := f.videoSynchronizer.(*StreamCoordinator); ok {
+			x.setVertical(show, vertical)
+		}
+		err = f.videoSynchronizer.SyncStream(ctx, show, overlay)
 	}
-	return f.videoSynchronizer.SyncStream(ctx, show, overlay)
+	if err == ErrVerticalStreamFailed && vertical { //nolint:errorlint // exactly the bare sentinel
+		// Landscape keeps going; the host sees the portrait feed stopped.
+		record, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
+		defer cancel()
+		_, err = f.recordVertical(record, show, live, true)
+	}
+	return err
 }

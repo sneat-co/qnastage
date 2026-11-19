@@ -74,8 +74,18 @@ export interface PlannedShow {
   readonly grantedMinutes?: number;
   /** A live demo's remaining caps. */
   readonly demoCaps?: DemoCaps;
+  /** Once live: the 9:16 feed was asked for; `failed` once it stopped (the main stream stays live). */
+  readonly vertical?: boolean;
+  readonly verticalStatus?: 'failed';
+  /** RFC 3339: when the vertical feed's failure was recorded. */
+  readonly verticalFailedAt?: string;
   /** Optional locator from the authorized planning list. */
-  readonly channel?: { readonly platform: string; readonly handle: string };
+  readonly channel?: {
+    readonly platform: string;
+    readonly handle: string;
+    /** The platform's channel ID, once the show went live with a linked channel. */
+    readonly channelID?: string;
+  };
   readonly createdBy: string;
   /** RFC 3339. */
   readonly createdAt: string;

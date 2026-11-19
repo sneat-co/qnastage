@@ -261,8 +261,11 @@ type HostBoardAnswer struct {
 	LiveAt         *time.Time `json:"liveAt,omitempty"`
 	GrantedMinutes int        `json:"grantedMinutes,omitempty"`
 	StreamMode     string     `json:"streamMode,omitempty"`
-	Demo           bool       `json:"demo,omitempty"`
-	DemoCaps       *DemoCaps  `json:"demoCaps,omitempty"`
+	// VerticalStatus is "failed" once the 9:16 feed stopped while the main
+	// stream stays live: the host is told.
+	VerticalStatus string    `json:"verticalStatus,omitempty"`
+	Demo           bool      `json:"demo,omitempty"`
+	DemoCaps       *DemoCaps `json:"demoCaps,omitempty"`
 	// Video: the show's level is video, so the dashboard shows its video
 	// controls without reading show_by_code.
 	Video bool `json:"video,omitempty"`
@@ -378,6 +381,9 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(o.Current), b.Mode, s.StampID
 	if s.LiveAt != nil && s.LevelKind() == dbo4askstage.LevelVideo {
 		answer.LiveAt, answer.GrantedMinutes, answer.StreamMode = s.LiveAt, s.GrantedMinutes, s.StreamMode()
+		if s.Stream != nil {
+			answer.VerticalStatus = s.Stream.VerticalStatus
+		}
 	}
 	answer.Demo, answer.DemoCaps, answer.Video = s.IsDemo(), demoCaps(s), s.LevelKind() == dbo4askstage.LevelVideo
 	if f.happenings != nil && s.State != dbo4askstage.ShowStateCancelled {
