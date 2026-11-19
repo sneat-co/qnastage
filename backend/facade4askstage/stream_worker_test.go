@@ -486,7 +486,7 @@ func TestStreamWorkerRetiredAttemptCannotTouchReplacement(t *testing.T) {
 				}
 				// The new reservation is created by the actual provider-facing
 				// start operation, not by changing the registry in the test.
-				if err := x.StartStream(t.Context(), v.show, VideoStream{Target: v.req().Target}); err != nil {
+				if err := x.StartStream(t.Context(), v.show, VideoStream{Target: *v.req().Target}); err != nil {
 					t.Fatal(err)
 				}
 				if invalid {

@@ -178,7 +178,7 @@ func (f *Facade) applyPaidTx(ctx context.Context, tx dal.ReadwriteTransaction, s
 		reason = CancelReasonCancelledBeforeLive
 	case entry.Start.IsZero():
 		return zero, ErrCalendarUnavailable
-	case !now.Before(entry.Start.Add(const4askstage.NoStartAfterHours * time.Hour)):
+	case !now.Before(entry.Start.Add(noStartAfter(s))):
 		reason = CancelReasonNoStart
 	}
 	if reason != "" {
@@ -190,7 +190,7 @@ func (f *Facade) applyPaidTx(ctx context.Context, tx dal.ReadwriteTransaction, s
 	if s.State == dbo4askstage.ShowStatePlanning {
 		return accepted, f.scheduleShow(ctx, tx, show, s, entry.Start, now, paid)
 	}
-	due := entry.Start.UTC().Add(const4askstage.NoStartAfterHours * time.Hour)
+	due := entry.Start.UTC().Add(noStartAfter(s))
 	if s.SweepAt == nil {
 		return zero, ErrInvalidState
 	}

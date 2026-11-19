@@ -35,6 +35,7 @@ type LiveHeader struct {
 // LiveAnswer is T6's answer (Appendix P, "What live contains"): counts,
 // header, the stamp's fields and stampID, and no question text.
 type LiveAnswer struct {
+	BoostRanking *BoostRanking `json:"boostRanking,omitempty"`
 	Labels
 	Header      LiveHeader     `json:"header"`
 	State       string         `json:"state"`
@@ -47,6 +48,9 @@ type LiveAnswer struct {
 	// PollSeconds is when the page asks again; 0 means never (ended,
 	// cancelled).
 	PollSeconds int `json:"pollSeconds"`
+	// StreamMode is a live video show's rtmp or none (L35): with none the
+	// page says the show is only for invited viewers.
+	StreamMode string `json:"streamMode,omitempty"`
 }
 
 // Live is T6: one read-only transaction reads S, B, O and the N tallies, so
@@ -94,6 +98,9 @@ func (f *Facade) Live(ctx context.Context, show dal4askstage.ShowRef) (*LiveAnsw
 		}
 	}
 	answer.PollSeconds = pollSeconds(answer.State, s.Settings.Counters, answer.Header.Start, answer.AsOf)
+	if answer.BoostRanking != nil {
+		answer.PollSeconds = min(5, answer.PollSeconds)
+	}
 	return answer, nil
 }
 
@@ -102,7 +109,7 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 	s, b, o := new(dbo4askstage.ShowDbo), new(dbo4askstage.StampDbo), new(dbo4askstage.OpenDbo)
 	answer := &LiveAnswer{Counts: map[string]int{}}
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-		answer.AsOf = f.clock()
+		*answer = LiveAnswer{Counts: map[string]int{}, AsOf: f.clock()}
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
 			return err
 		}
@@ -130,6 +137,9 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 				}
 			}
 		}
+		if f.boostRanking != nil && f.boostEnrolled(show) && (s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStateLive) {
+			answer.BoostRanking = f.boostRank(ctx, tx, show, o, answer.Counts)
+		}
 		return nil
 	})
 	if err != nil {
@@ -138,6 +148,9 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 	answer.Labels = labelsOf(o)
 	answer.Header.Code, answer.Header.Title, answer.Header.Description = s.Code, s.Title, s.Description
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(b.Current), b.Mode, s.StampID
+	if s.LiveAt != nil && s.LevelKind() == dbo4askstage.LevelVideo {
+		answer.StreamMode = s.StreamMode()
+	}
 	return answer, s, nil
 }
 

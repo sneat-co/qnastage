@@ -51,6 +51,10 @@ type ErrorDetail struct {
 	// (20 shows not yet started) or "perDay" (50 created this UTC day), and
 	// change_show_date's "moves" (2 start changes after Publish, Sheet 1b D4).
 	Limit string `json:"limit,omitempty"`
+	// NextFreeAt and NextEligibleAt are a free demo refusal's times
+	// (demo_pool_full, demo_account_used; demo_errors.go).
+	NextFreeAt     string `json:"nextFreeAt,omitempty"`
+	NextEligibleAt string `json:"nextEligibleAt,omitempty"`
 }
 
 // errorTable maps every exported facade error, the platform's sign-in error
@@ -64,6 +68,7 @@ var errorTable = []struct {
 	{[]error{showpurchase.ErrRedemptionAudienceUnverified}, apiError{http.StatusConflict, "redemption_audience_unverified", "We need to verify this show's audience before using a show.", 0, ""}},
 	{[]error{showpurchase.ErrRedemptionAudienceUnavailable}, apiError{http.StatusServiceUnavailable, "redemption_audience_unavailable", "Audience verification is temporarily unavailable. Please try again.", 1, ""}},
 	{[]error{facade4askstage.ErrUnauthenticated, facade.ErrUnauthorized}, apiError{http.StatusUnauthorized, "unauthenticated", "Sign in to do this.", 0, ""}},
+	{[]error{facade4askstage.ErrBoostAccountRequired}, apiError{http.StatusForbidden, "boost_account_required", "Sign in with the same full account to manage question credits.", 0, ""}},
 	{[]error{facade4askstage.ErrForbidden}, apiError{http.StatusForbidden, "forbidden", "You are not on this show's team for this action.", 0, ""}},
 	{[]error{facade4askstage.ErrShowNotFound}, apiError{http.StatusNotFound, "show_not_found", "No show has this code.", 0, ""}},
 	{[]error{facade4askstage.ErrQuestionNotFound}, apiError{http.StatusNotFound, "question_not_found", "No such question in this show.", 0, ""}},
@@ -149,5 +154,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, cache cachePo
 	if errors.As(err, &refused) {
 		e.Message = refused.Reason // one of the sheet's fixed messages (Sheet V3)
 	}
-	writeJSON(w, e.Status, cache, ErrorBody{Error: ErrorDetail{Code: e.Code, Message: e.Message, Limit: e.Limit}})
+	detail := ErrorDetail{Code: e.Code, Message: e.Message, Limit: e.Limit}
+	demoRefusalTimes(err, &detail)
+	writeJSON(w, e.Status, cache, ErrorBody{Error: detail})
 }

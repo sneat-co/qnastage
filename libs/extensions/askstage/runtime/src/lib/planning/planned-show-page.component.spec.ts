@@ -4,6 +4,7 @@ import { FollowUpSource } from '../follow-up/follow-up-source';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ASKSTAGE_DEMO_SLOTS_API, type DemoSlots } from './demo-slots';
 import { ASKSTAGE_TIME_ZONE } from './plan-dates';
 import { DATE_TEXT } from './planning-errors';
 import { PlannedShowPageComponent } from './planned-show-page.component';
@@ -33,6 +34,8 @@ import {
 
 let api: FakePlanningApi;
 let dialogs: FakeDialogs;
+let slots: DemoSlots | undefined;
+let signedOut = false;
 
 function setup(code = 'rc8zf4', held?: typeof GOLDEN_SHOW) {
   TestBed.configureTestingModule({
@@ -41,7 +44,10 @@ function setup(code = 'rc8zf4', held?: typeof GOLDEN_SHOW) {
       provideRouter([]),
       {
         provide: ASKSTAGE_AUDIENCE_VIEWER,
-        useValue: { userID: of('planner'), signedIn: of(true) },
+        useValue: {
+          userID: of(signedOut ? undefined : 'planner'),
+          signedIn: of(!signedOut),
+        },
       },
       {
         provide: FollowUpSource,
@@ -53,6 +59,13 @@ function setup(code = 'rc8zf4', held?: typeof GOLDEN_SHOW) {
         },
       },
       { provide: ASKSTAGE_PLANNING_API, useValue: api },
+      {
+        provide: ASKSTAGE_DEMO_SLOTS_API,
+        useValue: {
+          demoSlots: () =>
+            slots ? Promise.resolve(slots) : Promise.reject(new Error('no')),
+        },
+      },
       { provide: ASKSTAGE_PLANNING_DIALOGS, useValue: dialogs },
       { provide: ASKSTAGE_TIME_ZONE, useValue: 'Europe/London' },
     ],
@@ -69,6 +82,8 @@ beforeEach(() => {
   api = new FakePlanningApi();
   api.shows = [DATED_SHOW];
   dialogs = new FakeDialogs();
+  slots = undefined;
+  signedOut = false;
 });
 
 afterEach(() => TestBed.resetTestingModule());
@@ -241,6 +256,71 @@ describe('PlannedShowPageComponent', () => {
       },
     ]);
     expect(text).not.toContain('Publish for free');
+  });
+
+  it('switches to the free demo level with {kind: video, demo: true} and offers Publish', async () => {
+    slots = {
+      free: { used: 1, limit: 12 },
+      account: { eligible: true },
+      slots: [],
+    };
+    const { fixture } = setup();
+    await settle(fixture);
+    choose(fixture, 'level', 'demo');
+    const text = await settle(fixture);
+    expect(api.edits[0].level).toEqual({ kind: 'video', demo: true });
+    expect(text).toContain('Free demo — 10 min video');
+    expect(text).toContain('Free demos: 1 of 12 used in the last 24 hours.');
+    expect(has(fixture, 'publish')).toBe(true);
+    expect(has(fixture, 'demo-checkout')).toBe(false);
+  });
+
+  it('asks a signed-out person to sign in instead of checking forever', async () => {
+    signedOut = true;
+    api.shows = [
+      { ...DATED_SHOW, level: { kind: 'video', demo: true }, demo: true },
+    ];
+    const { fixture } = setup();
+    const text = await settle(fixture);
+    expect(text).toContain('Sign in to check demo availability');
+    expect(text).not.toContain('Checking demo availability');
+    expect(has(fixture, 'sign-in')).toBe(true);
+    expect(has(fixture, 'publish')).toBe(false);
+  });
+
+  it('does not publish a demo as free while the slots are unknown, and can retry', async () => {
+    slots = undefined;
+    api.shows = [
+      { ...DATED_SHOW, level: { kind: 'video', demo: true }, demo: true },
+    ];
+    const { fixture } = setup();
+    const text = await settle(fixture);
+    expect(text).toContain('Checking demo availability');
+    expect(has(fixture, 'publish')).toBe(false);
+    slots = {
+      free: { used: 1, limit: 12 },
+      account: { eligible: true },
+      slots: [],
+    };
+    el(fixture, 'retry-slots').click();
+    await settle(fixture);
+    expect(has(fixture, 'publish')).toBe(true);
+  });
+
+  it('sends a demo through the EUR 5 checkout when no free demo is available', async () => {
+    slots = {
+      free: { used: 12, limit: 12, nextFreeAt: '2026-11-19T16:20:00Z' },
+      account: { eligible: true },
+      slots: [],
+    };
+    api.shows = [
+      { ...DATED_SHOW, level: { kind: 'video', demo: true }, demo: true },
+    ];
+    const { fixture } = setup();
+    const text = await settle(fixture);
+    expect(text).toContain('Demo — €5');
+    expect(has(fixture, 'demo-checkout')).toBe(true);
+    expect(has(fixture, 'publish')).toBe(false);
   });
 
   it('puts the level back and says so when the change fails', async () => {

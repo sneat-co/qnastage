@@ -9,6 +9,23 @@
         { "fieldPath": "kind", "order": "ASCENDING" },
         { "fieldPath": "sweepAt", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "demos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "paid", "order": "ASCENDING" },
+        { "fieldPath": "at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "demos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "by", "order": "ASCENDING" },
+        { "fieldPath": "paid", "order": "ASCENDING" },
+        { "fieldPath": "at", "order": "DESCENDING" }
+      ]
     }
   ]
 }

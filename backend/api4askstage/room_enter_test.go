@@ -13,6 +13,7 @@ import (
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/sneatauth"
 )
 
 type fakeRoomGate struct {
@@ -171,5 +172,20 @@ func TestRoomEnterRequestIDBounds(t *testing.T) {
 	rec := e.do(http.MethodPost, PathRoomEnter, uidHost, `{"code":"ZZZZZZ","requestID":"short"}`)
 	if rec.Code != http.StatusBadRequest || rec.Body.String() != badRequestBody {
 		t.Fatalf("invalid ID with unknown code: response = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// room_enter classifies the sign-in, so a demo's opener can be a full one.
+func TestRoomEnterClassifiesFullSignIn(t *testing.T) {
+	e := newEnv(t)
+	g := &fakeRoomGate{pass: facade4askstage.RoomPass{Outcome: facade4askstage.RoomRefused, Reason: "not_found"}}
+	o := options(e.clock, 2)
+	o.ShowEntries, o.Happenings, o.Room = e.cal, e.cal, g
+	asked := 0
+	o.FullSignIn = func(*sneatauth.Token) bool { asked++; return true }
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	e.must(http.MethodPost, PathRoomEnter, uidHost, `{"code":"`+e.code+`","requestID":"rq-room-contract"}`)
+	if asked != 1 {
+		t.Fatal("the room entry did not classify the sign-in", asked)
 	}
 }

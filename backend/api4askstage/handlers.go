@@ -73,6 +73,9 @@ func (a *API) routes() *http.ServeMux {
 		post(PathQuotePurchaseCardReturn, a.quotePurchaseCardReturn)
 		post(PathConfirmPurchaseCardReturn, a.confirmPurchaseCardReturn)
 	}
+	if a.options.TestAudienceCredits != nil && a.options.FullSignIn != nil {
+		a.boostRoutes(post)
+	}
 	if a.options.PurchaseCheckoutObserver != nil {
 		post(PathObservePurchaseCheckout, a.observePurchaseCheckout)
 	}
@@ -95,6 +98,9 @@ func (a *API) routes() *http.ServeMux {
 	get(PathMyCallIn, a.myCallIn)
 	get(PathCallInOffers, a.callInOffers)
 	post(PathGrantStaffRole, a.grantStaffRole)
+	post(PathRevokeStaffRole, a.revokeStaffRole)
+	get(PathShowViewers, a.showViewers)
+	get(PathShowContacts, a.showContacts)
 	post(PathWithdrawBroadcastConsent, a.withdrawBroadcastConsent)
 	get(PathMyBroadcastConsent, a.myBroadcastConsent)
 	post(PathOfferCallIn, a.offerCallIn)
@@ -114,6 +120,9 @@ func (a *API) routes() *http.ServeMux {
 	post(PathApproveQuestion, a.questionCommand((*facade4askstage.Facade).ApproveQuestionByCode))
 	post(PathRejectQuestion, a.questionCommand((*facade4askstage.Facade).RejectQuestionByCode))
 	post(PathHideQuestion, a.questionCommand((*facade4askstage.Facade).HideQuestionByCode))
+	if a.options.EnableQuestionLiveTakes {
+		post("take_question_live", a.questionCommand((*facade4askstage.Facade).TakeQuestionLiveByCode))
+	}
 	post(PathPresentQuestion, a.questionCommand((*facade4askstage.Facade).PresentQuestionByCode))
 	post(PathFinishQuestion, a.questionCommand((*facade4askstage.Facade).FinishQuestionByCode))
 	post(PathSetSubmissions, a.setSubmissions)
@@ -139,6 +148,8 @@ func (a *API) routes() *http.ServeMux {
 	post(PathCancelShow, a.cancelShow)
 	post(PathStartShow, a.startShow)
 	post(PathStartVideoShow, a.startVideoShow)
+	get(PathStreamChannels, a.streamChannels)
+	get(PathDemoSlots, a.demoSlots)
 	// Any other path: the JSON not-found, the same for every origin.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		anyOrigin(w)
@@ -214,7 +225,11 @@ func (a *API) live(w http.ResponseWriter, r *http.Request, f *facade4askstage.Fa
 	}
 	w.Header().Set("ETag", liveTag(*answer))
 	w.Header().Set(AsOfHeader, answer.AsOf.Format(time.RFC3339Nano))
-	writeJSON(w, http.StatusOK, liveCache(liveSeconds(answer)), answer)
+	cache := liveCache(liveSeconds(answer))
+	if answer.BoostRanking != nil {
+		cache = publicNoStore
+	}
+	writeJSON(w, http.StatusOK, cache, answer)
 }
 
 // list is T6b, GET board/{code}/list/{V} (public, rule S2).
@@ -482,7 +497,7 @@ type RoomEnterAnswer struct {
 // roomEnter is POST room_enter (signed in): enter the show's video room.
 func (a *API) roomEnter(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b RoomEnterBody) (RoomEnterAnswer, error) {
-		p, err := f.EnterRoomByCode(r.Context(), c, facade4askstage.RoomEnterByCodeRequest{Code: b.Code, RequestID: b.RequestID})
+		p, err := f.EnterRoomByCode(r.Context(), a.full(r, c), facade4askstage.RoomEnterByCodeRequest{Code: b.Code, RequestID: b.RequestID})
 		if err != nil {
 			return RoomEnterAnswer{}, err
 		}

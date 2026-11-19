@@ -43,6 +43,8 @@ type CreateShowRequest struct {
 	// Level is the show's level kind, text or video (Sheet 1c, P1); nil
 	// takes text, a new plan's level (T-1).
 	Level *string
+	// Demo makes a video plan a demo show (L36); refused with a text level.
+	Demo bool
 	// ReferralCodes are the public referral codes the creator's browser kept
 	// (at most MaxReferralCodes; referral.go). Optional.
 	ReferralCodes ReferralCodes
@@ -102,7 +104,18 @@ func (r CreateShowRequest) validate() error {
 	if err := r.ReferralCodes.Validate(); err != nil {
 		return err
 	}
-	return checkLevel(r.Level)
+	if err := checkLevel(r.Level); err != nil {
+		return err
+	}
+	return checkDemo(r.level(), r.Demo)
+}
+
+// checkDemo refuses a demo that is not a video show (L36).
+func checkDemo(kind string, demo bool) error {
+	if demo && kind != dbo4askstage.LevelVideo {
+		return fmt.Errorf("%w: a demo is a video show", ErrBadRequest)
+	}
+	return nil
 }
 
 // within reports whether s is 1 to max bytes.
@@ -248,7 +261,7 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 				CallerSeconds: req.CallerSeconds,
 				Counters:      req.counters(),
 			},
-			Level:     &dbo4askstage.ShowLevel{Kind: req.level()},
+			Level:     &dbo4askstage.ShowLevel{Kind: req.level(), Demo: req.Demo},
 			State:     dbo4askstage.ShowStatePlanning,
 			Code:      code,
 			CreatedBy: caller.UserID,

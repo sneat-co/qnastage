@@ -58,13 +58,20 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 		}
 	}
 	var overlay string
+	var live *dbo4askstage.ShowDbo
+	noStream := false
 	err = f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *paymentus.DirectChargeFundingRequest) error {
-		if f.showEntries == nil {
-			return ErrCalendarUnavailable
-		}
 		s, err := readShow(ctx, tx, show)
 		if err != nil {
 			return err
+		}
+		// A show live without a stream has nothing to update or stop (L35),
+		// and needs no calendar, synchronizer or streamer to say so.
+		if noStream = s.StreamMode() == dbo4askstage.StreamModeNone; noStream {
+			return nil
+		}
+		if f.showEntries == nil {
+			return ErrCalendarUnavailable
 		}
 		entry, err := f.readEntryBrief(ctx, tx, show)
 		if err != nil {
@@ -82,13 +89,16 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 			}
 			return err
 		}
-		clock := showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second), LiveAt: s.LiveAt.UTC(), Extensions: s.Extensions}
-		if clock.Planned.IsZero() || clock.LiveAt.IsZero() || clock.LiveAt.Nanosecond() != 0 || clock.Extensions < 0 || clock.Extensions > showclock4askstage.MaxExtensions || s.GrantedMinutes != int(clock.Limit()/time.Minute) || !clock.ClosesAt().After(f.clock()) {
+		clock := showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second), LiveAt: s.LiveAt.UTC(), Extensions: s.Extensions, Demo: s.IsDemo()}
+		if clock.Planned.IsZero() || clock.LiveAt.IsZero() || clock.LiveAt.Nanosecond() != 0 || clock.Extensions < 0 || clock.Extensions > clock.Limits().MaxExtensions || s.GrantedMinutes != int(clock.Limit()/time.Minute) || !clock.ClosesAt().After(f.clock()) {
 			return ErrInvalidState
 		}
-		overlay = streamMark(s.Code, s.Channel)
+		overlay, live = streamMark(s.Code, s.Channel), s
 		return nil
 	})
+	if err == nil && noStream {
+		return nil
+	}
 	if err == nil {
 		err = ctx.Err()
 	}
@@ -112,8 +122,51 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 		}
 		return err
 	}
+	// The coordinator's entries do not survive a restart: the stored show
+	// says whether the running stream has a portrait feed.
+	vertical := live.Stream != nil && live.Stream.Vertical
 	if work != nil {
-		return owner.syncLocked(ctx, show, overlay)
+		owner.setVertical(show, vertical)
+		err = owner.syncLocked(ctx, show, overlay)
+	} else {
+		if x, ok := f.videoSynchronizer.(*StreamCoordinator); ok {
+			// After a restart this process does not know the running stream:
+			// adopt it (the driver resumes its picture, no key is sent). A
+			// stream whose last start failed is not running: nothing to adopt.
+			if live.Stream == nil || live.Stream.LastError != StreamErrorStart {
+				err = x.adopt(ctx, show, streamResume(live, overlay))
+			}
+			x.setVertical(show, vertical)
+		}
+		if err == nil {
+			err = f.videoSynchronizer.SyncStream(ctx, show, overlay)
+		}
 	}
-	return f.videoSynchronizer.SyncStream(ctx, show, overlay)
+	if err == ErrVerticalStreamFailed && vertical { //nolint:errorlint // exactly the bare sentinel
+		// Landscape keeps going; the host sees the portrait feed stopped.
+		record, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
+		defer cancel()
+		_, err = f.recordVertical(record, show, live, true)
+	}
+	return err
+}
+
+// streamResume is a live show's stored picture, for a driver to resume
+// after a restart: the stored background URLs (a show live before they were
+// stored falls back to its preset, else the default preset), and vertical
+// only while its feed has not failed.
+func streamResume(s *dbo4askstage.ShowDbo, mark string) StreamResume {
+	r := StreamResume{Mark: mark, Background: presetURLs(DefaultBackgroundPreset)}
+	st := s.Stream
+	if st == nil {
+		return r
+	}
+	r.Vertical = st.Vertical && st.VerticalStatus != dbo4askstage.VerticalStatusFailed
+	switch {
+	case st.BackgroundURLs != nil:
+		r.Background = StreamBackgroundURLs{Landscape: st.BackgroundURLs.Landscape, Portrait: st.BackgroundURLs.Portrait}
+	case st.Background != nil && st.Background.Preset != "":
+		r.Background = presetURLs(st.Background.Preset)
+	}
+	return r
 }

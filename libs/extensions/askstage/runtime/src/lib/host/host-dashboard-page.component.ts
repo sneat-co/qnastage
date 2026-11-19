@@ -28,6 +28,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { VERTICAL_STOPPED } from './video-picture';
 import { AlertController } from '@ionic/angular/alert-controller';
 import { IonBackButton } from '@ionic/angular/ion-back-button';
 import { IonBadge } from '@ionic/angular/ion-badge';
@@ -68,7 +69,9 @@ import {
   permissionsOf,
   queueActions,
   submissionsActions,
+  takesLive,
   type DashboardContext,
+  videoQuestionsUsedUp,
 } from './host-dashboard';
 import type { WaitingQuestion } from './host-source';
 import {
@@ -79,6 +82,8 @@ import {
   HostBroadcastPanelComponent,
   type HostBroadcastContext,
 } from './host-broadcast-panel.component';
+import { HostViewersComponent } from './host-viewers.component';
+import { ShowClockComponent } from './show-clock.component';
 import { ShowRoomPanelComponent } from '../room/show-room-panel.component';
 import { AudienceBroadcastConsentService } from '../call-in/audience-broadcast-consent.service';
 import { HostCallInOffersComponent } from '../call-in/host-call-in-offers.component';
@@ -124,6 +129,8 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
     IonSkeletonText,
     IonSpinner,
     ShowRoomPanelComponent,
+    ShowClockComponent,
+    HostViewersComponent,
     VideoStartPanelComponent,
     HostBroadcastPanelComponent,
     HostCallInOffersComponent,
@@ -176,6 +183,8 @@ export class HostDashboardPageComponent implements OnDestroy {
     this.staff.$accessGeneration();
     return { at: 0 };
   });
+  /** The demo room was refused for a full pool or a spent account: offer a new demo. */
+  protected readonly $demoRefused = signal(false);
   protected readonly $roomEntry = computed<ShowRoomEntry>(() => {
     const { code } = this.$staffScope();
     this.$roomRetirement();
@@ -184,6 +193,8 @@ export class HostDashboardPageComponent implements OnDestroy {
       code,
       () => this.$roomOpen() && this.canOpenRoom(entry),
       this.$roomRetry(),
+      false,
+      () => this.$demoRefused.set(true),
     );
     return entry;
   });
@@ -200,6 +211,8 @@ export class HostDashboardPageComponent implements OnDestroy {
   );
 
   protected readonly $answer = this.staff.$answer;
+  /** Shown while live once the 9:16 feed stopped. */
+  protected readonly verticalStopped = VERTICAL_STOPPED;
   protected readonly $role = computed(() => this.$answer()?.role);
   protected readonly $perm = computed(() => permissionsOf(this.$role()));
   protected readonly $title = computed(
@@ -301,6 +314,8 @@ export class HostDashboardPageComponent implements OnDestroy {
       },
     ];
   });
+  /** A video show (the board answer says so); only video shows have viewers. */
+  protected readonly $isVideo = computed(() => !!this.$answer()?.video);
   protected readonly $canPrepareVideo = computed(
     () =>
       this.$videoVisible() &&
@@ -340,7 +355,15 @@ export class HostDashboardPageComponent implements OnDestroy {
     onAir: this.board.$view()?.current,
     connected: this.staff.$connected(),
     busy: this.staff.$busy(),
+    demoCaps: this.$answer()?.demoCaps,
   }));
+  protected readonly $demo = computed(() => !!this.$answer()?.demo);
+  protected readonly $guestsLeft = computed(
+    () => this.$answer()?.demoCaps?.guestsLeft,
+  );
+  protected readonly $videoUsedUp = computed(() =>
+    videoQuestionsUsedUp(this.$ctx()),
+  );
   protected readonly $subActions = computed(() =>
     submissionsActions(this.$ctx()),
   );
@@ -436,8 +459,16 @@ export class HostDashboardPageComponent implements OnDestroy {
     );
   }
 
+  protected openRoomForVideo(): void {
+    const entry = this.$roomEntry();
+    if (this.canOpenRoom(entry)) this.openRoom(entry);
+  }
+
   protected openRoom(entry: ShowRoomEntry): void {
-    if (this.canOpenRoom(entry)) this.$openedRoomEntry.set(entry);
+    if (this.canOpenRoom(entry)) {
+      this.$demoRefused.set(false);
+      this.$openedRoomEntry.set(entry);
+    }
   }
 
   private retireRoomEntry(): void {
@@ -514,6 +545,15 @@ export class HostDashboardPageComponent implements OnDestroy {
 
   protected run(command: QuestionCommand, id: string): void {
     void this.staff.command(command, id);
+  }
+
+  /** A question whose text its author removed is presented plainly: the backend refuses a paid take of it. */
+  protected takesLive(row: BoardRow): boolean {
+    return takesLive(this.staff.$answer()?.canTakeLive, row);
+  }
+
+  protected takeLive(id: string): void {
+    void this.staff.command('present', id, undefined, true);
   }
 
   protected confirmHide(row: BoardRow): Promise<void> {

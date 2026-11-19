@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
@@ -14,6 +15,8 @@ type singleShowSelection struct {
 	SpaceID coretypes.SpaceID `json:"spaceID"`
 	ShowID  string            `json:"showID"`
 	Tier    string            `json:"tier"`
+	// Demo asks for the EUR 5 demo (L37); it must match the show.
+	Demo bool `json:"demo,omitempty"`
 }
 
 type singleShowQuote struct {
@@ -27,17 +30,23 @@ func (a *API) singleShowOffer(w http.ResponseWriter, r *http.Request, f *facade4
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b singleShowSelection) (int, any, error) {
 		if a.options.SingleShowCheckout != nil {
 			quote, err := f.QuoteSingleShowCheckout(r.Context(), c, facade4askstage.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, b.Tier)
+			if err == nil && quote.Demo != b.Demo {
+				err = showpurchase.ErrPurchaseQuoteChanged
+			}
 			if err != nil {
 				return 0, nil, err
 			}
-			return http.StatusOK, singleShowCheckoutQuoteAnswer{SpaceID: quote.Show.SpaceID, ShowID: quote.Show.ShowID, Channel: quote.Channel, Tier: quote.Tier, PriceCents: quote.PriceCents, Currency: quote.Currency, ScheduledStart: quote.ScheduledStart, QuoteRevision: quote.QuoteRevision, Terms: quote.Terms}, nil
+			return http.StatusOK, singleShowCheckoutQuoteAnswer{SpaceID: quote.Show.SpaceID, ShowID: quote.Show.ShowID, Channel: quoteChannel(quote.Channel), Tier: quote.Tier, PriceCents: quote.PriceCents, Currency: quote.Currency, ScheduledStart: quote.ScheduledStart, QuoteRevision: quote.QuoteRevision, Terms: quote.Terms, Demo: quote.Demo}, nil
 		}
 		offer, err := f.QuoteSingleShow(r.Context(), c, facade4askstage.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, b.Tier, a.options.SingleShowAudience)
+		if err == nil && offer.Demo != b.Demo {
+			err = showpurchase.ErrPurchaseQuoteChanged
+		}
 		if err != nil {
 			return 0, nil, err
 		}
 		return http.StatusOK, singleShowQuote{
-			singleShowSelection: singleShowSelection{SpaceID: offer.Show.SpaceID, ShowID: offer.Show.ShowID, Tier: offer.Tier},
+			singleShowSelection: singleShowSelection{SpaceID: offer.Show.SpaceID, ShowID: offer.Show.ShowID, Tier: offer.Tier, Demo: offer.Demo},
 			PriceCents:          offer.PriceCents,
 			Currency:            offer.Currency,
 			ScheduledStart:      offer.ScheduledStart,

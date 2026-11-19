@@ -104,7 +104,7 @@ func newVideoEnv(t *testing.T, unpaid ...coretypes.SpaceID) *videoEnv {
 }
 
 func (v *videoEnv) req() VideoStartRequest {
-	return VideoStartRequest{ShowRequest: ShowRequest{SpaceID: v.show.SpaceID, ShowID: v.show.ShowID}, Target: target}
+	return VideoStartRequest{ShowRequest: ShowRequest{SpaceID: v.show.SpaceID, ShowID: v.show.ShowID}, Target: &target}
 }
 
 func (v *videoEnv) stored() *dbo4askstage.ShowDbo {
@@ -160,7 +160,7 @@ func TestStartVideoShow(t *testing.T) {
 	}
 	st := v.stream.starts[0]
 	if st.Target != target || st.MaxDuration != showclock4askstage.IncludedLimit+showclock4askstage.WrapUp ||
-		st.Overlay != "🎙️ AskStage.tv/show/"+v.code+"  @studio_q" {
+		st.Mark != "AskStage.tv/show/"+v.code+" @studio_q" || st.Overlay != st.Mark || st.Background.Landscape != presetBaseURL+"sunrise-soft-landscape.png" {
 		t.Fatalf("%+v", st)
 	}
 	// a repeat re-applies the room's close and the stream (both absolute and
@@ -193,7 +193,7 @@ func TestStartVideoShowRefusals(t *testing.T) {
 	// a bad target
 	for _, tg := range []StreamTarget{{}, {URL: "http://x/y", Key: "k"}, {URL: "rtmp://x/y"}, {URL: "rtmp://x/y", Key: strings.Repeat("k", MaxStreamTargetBytes+1)}} {
 		r := v.req()
-		r.Target = tg
+		r.Target = &tg
 		if _, err := v.f.StartVideoShow(ctx, organiser, r); !errors.Is(err, ErrBadRequest) {
 			t.Fatal(tg, err)
 		}
@@ -230,7 +230,7 @@ func TestStartVideoShowRefusals(t *testing.T) {
 	_ = textShow
 	tf := newFacade(text.db, Options{Now: text.clock.now, Roles: defaultRoles(), SpaceRoles: defaultSpaceRoles(), ShowEntries: newFakeCalendar(text.db),
 		UnpaidVideoSpaces: []coretypes.SpaceID{testShow.SpaceID}, ShowRoom: v.room, TerminalRoom: v.room, Streamer: v.stream})
-	if _, err := tf.StartVideoShow(ctx, organiser, VideoStartRequest{ShowRequest: testReq, Target: target}); !errors.Is(err, ErrVideoNotAvailable) {
+	if _, err := tf.StartVideoShow(ctx, organiser, VideoStartRequest{ShowRequest: testReq, Target: &target}); !errors.Is(err, ErrVideoNotAvailable) {
 		t.Fatal(err)
 	}
 }
@@ -287,6 +287,8 @@ func TestStartVideoShow_FailedRetryKeepsDeliveryObservations(t *testing.T) {
 	}
 	want := observed
 	want.LastError = StreamErrorStart
+	// The retry re-resolved its picture: the background URLs are stored again.
+	want.BackgroundURLs = presetURLs(DefaultBackgroundPreset).stored()
 	if got := v.stored().Stream; !bytes.Equal(mustJSON(got), mustJSON(want)) {
 		t.Fatalf("stream after failed retry: got %s, want %s", mustJSON(got), mustJSON(want))
 	}

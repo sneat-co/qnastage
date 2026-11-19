@@ -3,7 +3,12 @@ import { SneatApiService } from '@sneat/api';
 import { Observable, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlannedShow } from '../planning/planning-api';
-import { VideoStartSource, UNKNOWN_VIDEO_START } from './video-start-source';
+import {
+  GoLiveRefused,
+  VideoStartSource,
+  UNKNOWN_VIDEO_START,
+} from './video-start-source';
+import { HttpErrorResponse } from '@angular/common/http';
 const show = {
   id: 'internal-show',
   spaceID: 'internal-space',
@@ -110,5 +115,123 @@ describe('Video Start transport', () => {
       h.source.resolve(show.code, h.controller.signal),
     ).rejects.toThrow('Only the organiser');
     expect(h.api.post).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Video Start without a target', () => {
+  it('omits target from the body', async () => {
+    const { api, source, controller } = mount();
+    await source.start(show, undefined, controller.signal);
+    expect(api.post.mock.calls[0][1]).toEqual({
+      spaceID: show.spaceID,
+      showID: show.id,
+    });
+    expect('target' in api.post.mock.calls[0][1]).toBe(false);
+  });
+  it('tells the host to open the demo room first when Go live answers room_not_open', async () => {
+    const { api, source, controller } = mount();
+    api.post.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: { error: { code: 'room_not_open', message: 'server text' } },
+          }),
+      ),
+    );
+    const err = await source
+      .start(show, undefined, controller.signal)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GoLiveRefused);
+    expect((err as GoLiveRefused).roomNotOpen).toBe(true);
+    expect((err as Error).message).toBe('Open the demo room first');
+  });
+  it('keeps the unknown-outcome text for every other refusal', async () => {
+    const { api, source, controller } = mount();
+    api.post.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: { error: { code: 'demo_pool_full' } },
+          }),
+      ),
+    );
+    await expect(
+      source.start(show, undefined, controller.signal),
+    ).rejects.toThrow(UNKNOWN_VIDEO_START);
+  });
+});
+
+describe('Video Start picture', () => {
+  it('reads the go-live picker for the show Space', async () => {
+    const { api, source, controller } = mount();
+    const answer = { channels: [], presets: [] };
+    api.get.mockReturnValue(of(answer));
+    await expect(
+      source.channels('internal-space', controller.signal),
+    ).resolves.toEqual(answer);
+    expect(api.get.mock.calls[0][0]).toBe('askstage/stream_channels');
+    expect(api.get.mock.calls[0][1].get('spaceID')).toBe('internal-space');
+  });
+  it('sends saved destination IDs, vertical and the background, never a key', async () => {
+    const { api, source, controller } = mount();
+    await source.start(show, undefined, controller.signal, undefined, {
+      channel: { platform: 'youtube', channelID: 'UCa1' },
+      destinationIDs: ['d1', 'v1'],
+      vertical: true,
+      background: { backgroundID: 'bg_k2Pz' },
+    });
+    expect(api.post.mock.calls[0][1]).toEqual({
+      spaceID: show.spaceID,
+      showID: show.id,
+      channel: { platform: 'youtube', channelID: 'UCa1' },
+      destinationIDs: ['d1', 'v1'],
+      vertical: true,
+      background: { backgroundID: 'bg_k2Pz' },
+    });
+  });
+  it('sends a pasted vertical destination with the pasted target', async () => {
+    const { api, source, controller } = mount();
+    const target = { url: 'rtmps://a.test/live', key: 'k1' };
+    await source.start(show, target, controller.signal, undefined, {
+      vertical: true,
+      verticalTarget: { url: 'rtmps://a.test/live', key: 'k2' },
+      destinationIDs: [],
+      background: { preset: 'coral-calm' },
+    });
+    expect(api.post.mock.calls[0][1]).toEqual({
+      spaceID: show.spaceID,
+      showID: show.id,
+      target,
+      verticalTarget: { url: 'rtmps://a.test/live', key: 'k2' },
+      vertical: true,
+      background: { preset: 'coral-calm' },
+    });
+  });
+  it.each([
+    ['channel_not_linked', 'not linked here', false],
+    ['channel_not_found', 'no longer exists', false],
+    ['channel_forbidden', 'Ask its owner', false],
+    ['stream_key_unreadable', 'Paste it again', true],
+    ['vertical_destination_missing', 'also stream vertical', false],
+  ])('shows fixed text for %s', async (code, text, unreadable) => {
+    const { api, source, controller } = mount();
+    api.post.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: { error: { code, message: 'server text' } },
+          }),
+      ),
+    );
+    const err = (await source
+      .start(show, undefined, controller.signal)
+      .catch((e: unknown) => e)) as GoLiveRefused;
+    expect(err).toBeInstanceOf(GoLiveRefused);
+    expect(err.message).toContain(text);
+    expect(err.keyUnreadable).toBe(unreadable);
+    expect(err.roomNotOpen).toBe(false);
   });
 });

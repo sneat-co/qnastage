@@ -4,114 +4,121 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const partial = readFileSync(new URL('./partials/analytics.html', import.meta.url), 'utf8');
-const code = partial.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
-
+const scripts = [...partial.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+const code = scripts[0][2];
+const GA_SRC = 'https://www.googletagmanager.com/gtag/js?id=GA_MEASUREMENT_ID';
+const GA_DISABLE = 'ga-disable-GA_MEASUREMENT_ID';
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
-function fixture({ choice, hasFetch = true, storageFailures = [] } = {}) {
-  const window = {};
-  const timers = new Map();
+// Runs the partial against a fake page. Every way the page could reach Google or
+// anyone else is recorded, so a test can prove nothing was requested before
+// Accept: setting a URL-bearing property on any created node (before or after it
+// is attached, any tag case), markup with a URL, fetch, XHR, Image and sendBeacon.
+const URL_PROPS = new Set(['src', 'href', 'srcset', 'data', 'action', 'poster']);
+function fixture({ choice, storageFailures = [] } = {}) {
+  let window;
   const storage = new Map(choice === undefined ? [] : [['ga-consent', choice]]);
   const actions = new Map();
+  const listeners = {};
+  const windowListeners = {};
   const linkParent = { hidden: true };
   const cookieWrites = [];
+  const requests = [];
+  const focusCalls = [];
   const button = (name) => ({
     addEventListener(event, fn) { actions.set(`${name}:${event}`, fn); },
     focus() {},
   });
-  const link = {
-    ...button('settings'),
-    closest() { return linkParent; },
-  };
-  let fetchCount = 0;
+  const link = { ...button('settings'), closest() { return linkParent; } };
+  const main = { attrs: {}, hasAttribute(n) { return n in this.attrs; }, setAttribute(n, v) { this.attrs[n] = v; }, focus(o) { focusCalls.push(o); } };
   let banner = null;
-  let resolve, reject;
-  let cookie = '_ga=fixture; _ga_stream=fixture; other=x';
-  function checkStorage(operation) {
+  // A cookie jar keyed by name, so an expiry write removes only that cookie.
+  const jar = new Map([['_ga', 'fixture'], ['_ga_stream', 'fixture'], ['other', 'x']]);
+  const check = (operation) => {
     if (storageFailures.includes(operation)) throw new Error(`synthetic ${operation} failure`);
+  };
+  function node(rawTag) {
+    const tag = String(rawTag).toLowerCase();
+    const props = { tag };
+    const base = {
+      setAttribute(n, v) { proxy[n] = v; },
+      querySelector(selector) { return button(selector === 'button' ? '.ga-decline' : selector); },
+      remove() { if (banner === proxy) banner = null; },
+    };
+    const proxy = new Proxy(props, {
+      get(target, key) { return key in base ? base[key] : target[key]; },
+      set(target, key, value) {
+        target[key] = value;
+        if (URL_PROPS.has(String(key).toLowerCase())) requests.push(`${tag}.${String(key)} ${value}`);
+        if (key === 'innerHTML' && /(?:src|href|srcset|data|action|poster)\s*=|url\(/i.test(String(value).replace(/href="\/(?:[a-z-]+\/)?privacy\/"/g, ''))) {
+          requests.push(`${tag}.innerHTML ${value}`);
+        }
+        return true;
+      },
+    });
+    return proxy;
   }
-  const trace = new Promise((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
   const document = {
-    getElementById(id) { return id === 'ga-consent-banner' ? banner : null; },
+    getElementById(id) { return id === 'ga-consent-banner' ? banner : id === 'main' ? main : null; },
     contains(target) { return target === link; },
     querySelector(selector) { return selector === '[data-cookie-settings]' ? link : null; },
-    createElement() {
-      return {
-        setAttribute() {},
-        querySelector(selector) { return button(selector === 'button' ? '.ga-decline' : selector); },
-        remove() { banner = null; },
-      };
-    },
-    body: { appendChild(el) { banner = el; } },
-    addEventListener(ev, fn) { actions.set(ev, fn); },
-    get cookie() { return cookie; },
+    createElement: node,
+    head: { appendChild(el) { assert.equal(el.tag, 'script'); assert.equal(el.async, true); } },
+    body: { appendChild(el) { if (el.id === 'ga-consent-banner') banner = el; } },
+    addEventListener(ev, fn) { (listeners[ev] ??= []).push(fn); },
+    get cookie() { return [...jar].map(([k, v]) => `${k}=${v}`).join('; '); },
     set cookie(value) {
       cookieWrites.push(value);
-      cookie = value;
+      const [pair, ...attrs] = value.split(';');
+      const [name, v] = pair.split('=');
+      if (attrs.some((a) => /expires=Thu, 01 Jan 1970/.test(a))) jar.delete(name.trim());
+      else jar.set(name.trim(), v);
     },
   };
   const context = {
-    window, document, AbortController, location: { hostname: 'askstage.test' },
+    document, location: { hostname: 'askstage.test' },
+    navigator: { sendBeacon(url) { requests.push(`beacon ${url}`); return true; } },
+    fetch(url) { requests.push(`fetch ${url}`); return new Promise(() => {}); },
+    XMLHttpRequest: function () { this.open = (m, url) => requests.push(`xhr ${url}`); this.send = () => {}; },
+    Image: function () { return node('img'); },
+    setTimeout(fn) { setImmediate(fn); return 1; },
+    clearTimeout() {},
+    setInterval(fn) { setImmediate(fn); return 1; },
+    queueMicrotask,
+    addEventListener(ev, fn) { (windowListeners[ev] ??= []).push(fn); },
     localStorage: {
-      getItem(key) {
-        checkStorage('getItem');
-        return storage.get(key) ?? null;
-      },
-      setItem(key, value) {
-        checkStorage('setItem');
-        storage.set(key, value);
-      },
-      removeItem(key) {
-        checkStorage('removeItem');
-        storage.delete(key);
-      },
+      getItem(key) { check('getItem'); return storage.get(key) ?? null; },
+      setItem(key, value) { check('setItem'); storage.set(key, value); },
+      removeItem(key) { check('removeItem'); storage.delete(key); },
     },
-    fetch(url, opts) {
-      assert.equal(url, '/cdn-cgi/trace');
-      assert.equal(opts.cache, 'no-store');
-      assert.equal(opts.redirect, 'error');
-      assert.ok(opts.signal);
-      fetchCount++;
-      return trace;
-    },
-    setTimeout(fn, ms) {
-      assert.equal(ms, 500);
-      timers.set(1, fn);
-      return 1;
-    },
-    clearTimeout(id) { timers.delete(id); },
   };
-  if (!hasFetch) delete context.fetch;
+  context.window = window = context;
+  context.self = context;
   runInNewContext(code, context, { timeout: 500 });
-  actions.get('DOMContentLoaded')();
+  for (const fn of listeners.DOMContentLoaded ?? []) fn();
   assert.equal(linkParent.hidden, false);
   const commands = () => JSON.parse(JSON.stringify(window.dataLayer.map((a) => Array.from(a))));
-  const consentSequence = () => commands()
+  const sequence = () => commands()
     .filter(([command]) => command !== 'js')
     .map(([command, action, settings]) => command === 'config' ? 'config' : `${action}:${settings.analytics_storage}`);
   assert.deepEqual(commands()[0], ['consent', 'default', {
-    analytics_storage: 'denied',
-    ad_storage: 'denied',
-    ad_user_data: 'denied',
-    ad_personalization: 'denied',
+    analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
   }]);
   return {
-    storage, cookieWrites, commands, consentSequence,
-    fetched: () => fetchCount, showing: () => Boolean(banner),
-    reply(text, ok = true) { resolve({ ok, text: () => Promise.resolve(text) }); },
-    fail() { reject(new Error('synthetic trace failure')); },
-    timeout() { timers.get(1)(); },
+    window, storage, jar, cookieWrites, requests, commands, sequence, focusCalls,
+    showing: () => Boolean(banner),
     reopen() { actions.get('settings:click')({ preventDefault() {} }); },
     click(which) { actions.get(`.ga-${which}:click`)(); },
+    fire(ev, e) { for (const fn of windowListeners[ev] ?? []) fn(e); },
+    reset() { cookieWrites.length = 0; delete window[GA_DISABLE]; },
   };
 }
 
-function assertAnalyticsCookiesExpired(cookieWrites) {
+function assertAnalyticsCookiesExpired(f) {
+  assert.deepEqual([...f.jar.keys()], ['other']);
+  const cookieWrites = f.cookieWrites;
   const expiration = 'expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
-  assert.deepEqual([...cookieWrites].sort(), [
+  assert.deepEqual([...new Set(cookieWrites)].sort(), [
     `_ga=; ${expiration}`,
     `_ga=; ${expiration}; domain=askstage.test`,
     `_ga_stream=; ${expiration}`,
@@ -119,149 +126,151 @@ function assertAnalyticsCookiesExpired(cookieWrites) {
   ].sort());
 }
 
-test('initializes the consent queue before loading the Google tag', () => {
-  const defaultConsent = partial.indexOf("gtag('consent', 'default'");
-  const tag = partial.indexOf('https://www.googletagmanager.com/');
-  assert.ok(defaultConsent >= 0 && tag > defaultConsent);
+test('the partial has no static Google tag and no country lookup', () => {
+  assert.equal(scripts.length, 1);
+  assert.equal(scripts[0][1], '');
+  assert.equal(partial.trim(), scripts[0][0].trim(), 'nothing outside the one inline script');
+  assert.ok(!/<script[^>]+src=/.test(partial));
+  assert.ok(!partial.includes('/cdn-cgi/trace'));
+  assert.ok(!partial.includes('GATED'));
 });
 
-for (const country of ['DE', 'GB', 'NO', 'XX', 'T1', 'ZZ', 'QQ', 'EU', 'XA', 'XB', 'UK', 'DD', 'XK']) {
-  test(`keeps analytics cookies off and prompts for ${country}`, async () => {
-    const f = fixture();
-    assert.deepEqual(f.consentSequence(), ['default:denied']);
-    assert.equal(f.fetched(), 1);
-    f.reply(`fl=mock\r\nloc=${country}\r\n`);
-    await turn();
-    assert.equal(f.showing(), true);
-    assert.deepEqual(f.consentSequence(), ['default:denied', 'config']);
-    assert.equal(f.commands().at(-1)[2].allow_google_signals, false);
-    assert.equal(f.commands().at(-1)[2].allow_ad_personalization_signals, false);
-  });
-}
-
-for (const [name, complete] of [
-  ['missing field', (f) => f.reply('colo=SYN\n')],
-  ['failed HTTP status', (f) => f.reply('loc=US\n', false)],
-  ['duplicate fields', (f) => f.reply('loc=US\nloc=DE\n')],
-  ['malformed first duplicate', (f) => f.reply('loc=USA\nloc=US\n')],
-  ['malformed last duplicate', (f) => f.reply('loc=US\nloc=T1\n')],
-  ['empty duplicate', (f) => f.reply('loc=\nloc=US\n')],
-  ['malformed duplicate key', (f) => f.reply(' LOC =XX\nloc=US\n')],
-  ['trailing whitespace', (f) => f.reply('loc=US \n')],
-  ['lowercase country', (f) => f.reply('loc=us\n')],
-  ['malformed country', (f) => f.reply('loc=USgarbage\n')],
-  ['rejected request', (f) => f.fail()],
-]) {
-  test(`prompts under denied storage after ${name}`, async () => {
-    const f = fixture();
-    complete(f);
-    await turn();
-    assert.equal(f.showing(), true);
-    assert.deepEqual(f.consentSequence(), ['default:denied', 'config']);
-  });
-}
-
-test('prompts on timeout and ignores a late country grant', async () => {
+test('sends no request and sets no cookie before the visitor accepts', async () => {
   const f = fixture();
-  f.timeout();
+  await turn();
   await turn();
   assert.equal(f.showing(), true);
-  assert.deepEqual(f.consentSequence(), ['default:denied', 'config']);
-  f.reply('loc=US\n');
-  await turn();
-  assert.deepEqual(f.consentSequence(), ['default:denied', 'config']);
+  assert.deepEqual(f.requests, []);
+  assert.deepEqual(f.cookieWrites, []);
+  assert.deepEqual(f.sequence(), ['default:denied']);
 });
 
-test('prompts when country lookup support is unavailable', async () => {
-  const f = fixture({ hasFetch: false });
-  await turn();
-  assert.equal(f.fetched(), 0);
-  assert.equal(f.showing(), true);
-  assert.deepEqual(f.consentSequence(), ['default:denied', 'config']);
-});
-
-test('applies the verified non-gated default and lets the visitor decline', async () => {
+test('Accept loads the Google tag once, with signals and ad personalisation off', () => {
   const f = fixture();
-  f.reply('loc=US\n');
-  await turn();
-  assert.equal(f.showing(), false);
-  assert.deepEqual(f.consentSequence(), ['default:denied', 'update:granted', 'config']);
-  assert.equal(f.storage.has('ga-consent'), false);
-  f.reopen();
-  assert.equal(f.showing(), true);
-  f.click('decline');
-  assert.equal(f.storage.get('ga-consent'), 'denied');
-  assert.equal(f.showing(), false);
-  assert.equal(f.consentSequence().at(-1), 'update:denied');
-  assertAnalyticsCookiesExpired(f.cookieWrites);
-});
-
-for (const choice of ['granted', 'denied']) {
-  test(`honors a saved ${choice} choice before config and lets the visitor choose again`, () => {
-    const f = fixture({ choice });
-    assert.equal(f.fetched(), 0);
-    assert.equal(f.showing(), false);
-    assert.deepEqual(f.consentSequence(), ['default:denied', `update:${choice}`, 'config']);
-    f.reopen();
-    assert.ok(f.showing());
-    assert.equal(f.storage.has('ga-consent'), false);
-    assert.equal(f.consentSequence().at(-1), 'update:denied');
-    f.click('accept');
-    assert.equal(f.storage.get('ga-consent'), 'granted');
-    assert.equal(f.showing(), false);
-    assert.equal(f.consentSequence().at(-1), 'update:granted');
-  });
-}
-
-test('reopening Cookie settings outranks a pending non-gated default', async () => {
-  const f = fixture();
-  f.reopen();
-  f.reply('loc=US\n');
-  await turn();
-  assert.equal(f.showing(), true);
-  assert.deepEqual(f.consentSequence(), ['default:denied', 'update:denied', 'config']);
   f.click('accept');
-  assert.equal(f.consentSequence().at(-1), 'update:granted');
-});
-
-test('asks for consent when a saved choice cannot be read and the lookup is unknown', async () => {
-  const f = fixture({ choice: 'granted', storageFailures: ['getItem'] });
-  assert.equal(f.fetched(), 1);
-  assert.deepEqual(f.consentSequence(), ['default:denied']);
-  f.reply('loc=XX\n');
-  await turn();
-  assert.equal(f.showing(), true);
-  assert.deepEqual(f.consentSequence(), ['default:denied', 'config']);
-});
-
-test('applies the current-page decline when removing or writing the saved choice fails', () => {
-  const f = fixture({ choice: 'granted', storageFailures: ['removeItem', 'setItem'] });
-  assert.deepEqual(f.consentSequence(), ['default:denied', 'update:granted', 'config']);
-
-  f.reopen();
-  assert.equal(f.showing(), true);
-  assert.equal(f.consentSequence().at(-1), 'update:denied');
   assert.equal(f.storage.get('ga-consent'), 'granted');
-
-  f.click('decline');
   assert.equal(f.showing(), false);
-  assert.deepEqual(f.consentSequence(), [
-    'default:denied', 'update:granted', 'config', 'update:denied', 'update:denied',
-  ]);
-  assertAnalyticsCookiesExpired(f.cookieWrites);
-  assert.equal(f.storage.get('ga-consent'), 'granted');
+  assert.deepEqual(f.requests, [`script.src ${GA_SRC}`]);
+  assert.deepEqual(f.sequence(), ['default:denied', 'update:granted', 'config']);
+  const config = f.commands().find(([c]) => c === 'config')[2];
+  assert.equal(config.allow_google_signals, false);
+  assert.equal(config.allow_ad_personalization_signals, false);
+  assert.equal(f.window[GA_DISABLE], false);
+  f.reopen();
+  f.click('accept');
+  assert.deepEqual(f.requests, [`script.src ${GA_SRC}`]);
 });
 
-test('an explicit decline outranks a later verified non-gated country', async () => {
+test('Decline sends nothing, stores the choice and deletes analytics cookies', () => {
   const f = fixture();
+  f.click('decline');
+  assert.equal(f.storage.get('ga-consent'), 'denied');
+  assert.equal(f.showing(), false);
+  assert.deepEqual(f.requests, []);
+  assert.equal(f.window[GA_DISABLE], true);
+  assertAnalyticsCookiesExpired(f);
+});
+
+test('a saved granted choice loads the tag without asking', () => {
+  const f = fixture({ choice: 'granted' });
+  assert.equal(f.showing(), false);
+  assert.deepEqual(f.requests, [`script.src ${GA_SRC}`]);
+  assert.deepEqual(f.sequence(), ['default:denied', 'update:granted', 'config']);
+});
+
+for (const choice of ['denied', 'maybe', '']) {
+  test(`a saved "${choice}" choice sends nothing`, async () => {
+    const f = fixture({ choice });
+    await turn();
+    assert.equal(f.showing(), choice !== 'denied');
+    assert.deepEqual(f.requests, []);
+    assert.deepEqual(f.cookieWrites, []);
+  });
+}
+
+test('an unreadable saved choice asks and sends nothing', async () => {
+  const f = fixture({ choice: 'granted', storageFailures: ['getItem'] });
+  await turn();
+  assert.equal(f.showing(), true);
+  assert.deepEqual(f.requests, []);
+});
+
+test('Cookie settings after accepting disables the tag, deletes cookies and asks again', () => {
+  const f = fixture({ choice: 'granted' });
   f.reopen();
+  assert.equal(f.showing(), true);
+  assert.equal(f.storage.has('ga-consent'), false);
+  assert.equal(f.window[GA_DISABLE], true);
+  assert.equal(f.sequence().at(-1), 'update:denied');
+  assertAnalyticsCookiesExpired(f);
+  f.click('decline');
+  assert.equal(f.storage.get('ga-consent'), 'denied');
+  assert.deepEqual(f.requests, [`script.src ${GA_SRC}`]);
+});
+
+test('a first-visit decline applies on this page even when the choice cannot be saved', () => {
+  const f = fixture({ storageFailures: ['setItem'] });
   f.click('decline');
   assert.equal(f.showing(), false);
-  assert.equal(f.storage.get('ga-consent'), 'denied');
-  assert.deepEqual(f.consentSequence(), ['default:denied', 'update:denied', 'update:denied']);
+  assert.equal(f.window[GA_DISABLE], true);
+  assertAnalyticsCookiesExpired(f);
+  assert.equal(f.storage.has('ga-consent'), false);
+  assert.deepEqual(f.requests, []);
+});
 
-  f.reply('loc=US\n');
-  await turn();
+test('a decline after Cookie settings disables again even when storage fails', () => {
+  const f = fixture({ choice: 'granted', storageFailures: ['removeItem', 'setItem'] });
+  f.reopen();
+  f.reset();
+  f.click('decline');
+  assert.equal(f.window[GA_DISABLE], true);
+  assert.equal(f.sequence().at(-1), 'update:denied');
+  assert.equal(f.storage.get('ga-consent'), 'granted');
+});
+
+test('a page restored from the back/forward cache applies a later decline', () => {
+  const f = fixture({ choice: 'granted' });
+  f.storage.set('ga-consent', 'denied'); // declined on another page meanwhile
+  f.fire('pageshow', { persisted: false });
+  assert.equal(f.window[GA_DISABLE], false);
+  f.fire('pageshow', { persisted: true });
+  assert.equal(f.window[GA_DISABLE], true);
+  assertAnalyticsCookiesExpired(f);
   assert.equal(f.showing(), false);
-  assert.deepEqual(f.consentSequence(), ['default:denied', 'update:denied', 'update:denied', 'config']);
+});
+
+test('another tab forgetting the choice stops this page and asks again', () => {
+  const f = fixture({ choice: 'granted' });
+  f.storage.delete('ga-consent');
+  f.fire('storage', { key: 'other' });
+  assert.equal(f.window[GA_DISABLE], false);
+  f.fire('storage', { key: 'ga-consent' });
+  assert.equal(f.window[GA_DISABLE], true);
+  assert.equal(f.showing(), true);
+  assertAnalyticsCookiesExpired(f);
+  assert.deepEqual(f.requests, [`script.src ${GA_SRC}`]);
+});
+
+test('another tab accepting loads the tag here without a second copy', () => {
+  const f = fixture();
+  f.storage.set('ga-consent', 'granted');
+  f.fire('storage', { key: 'ga-consent' });
+  f.fire('storage', { key: null });
+  assert.deepEqual(f.requests, [`script.src ${GA_SRC}`]);
+  assert.equal(f.showing(), false, 'the open banner closes once another tab decides');
+});
+
+test('a decline in another tab closes this page\'s open banner', () => {
+  const f = fixture();
+  assert.equal(f.showing(), true);
+  f.storage.set('ga-consent', 'denied');
+  f.fire('pageshow', { persisted: true });
+  assert.equal(f.showing(), false);
+  assert.deepEqual(f.requests, []);
+});
+
+test('closing the first-visit banner keeps the scroll position', () => {
+  const f = fixture();
+  f.click('accept');
+  assert.deepEqual(JSON.parse(JSON.stringify(f.focusCalls)), [{ preventScroll: true }]);
 });

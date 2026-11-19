@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BoardRow } from '../board/board-sync';
+import { type BoardRow, REMOVED_TEXT } from '../board/board-sync';
 import {
   agoText,
   approvedActions,
@@ -14,6 +14,7 @@ import {
   autoCancelAt,
   AUTO_CANCEL_AFTER_MS,
   submissionsActions,
+  takesLive,
   type DashboardContext,
 } from './host-dashboard';
 import type { WaitingQuestion } from './host-source';
@@ -197,6 +198,28 @@ describe('approvedActions (T4b, T5 present)', () => {
       false,
     );
   });
+  it('turns Present off for a video question when a demo has none left, and keeps it for text', () => {
+    const used = ctx({ demoCaps: { videoQuestionsLeft: 0, guestsLeft: 1 } });
+    expect(approvedActions(used, row('v', 3, { clip: 'clip' })).present).toBe(
+      false,
+    );
+    expect(approvedActions(used, row('t', 4)).present).toBe(true);
+    const left = ctx({ demoCaps: { videoQuestionsLeft: 1, guestsLeft: 0 } });
+    expect(approvedActions(left, row('v', 3, { clip: 'clip' })).present).toBe(
+      true,
+    );
+  });
+  it('words the demo refusals the server can still send', () => {
+    const refused = (code: string) => ({
+      error: { error: { code } },
+    });
+    expect(
+      commandErrorText(refused('demo_video_question_limit'), 'fallback'),
+    ).toContain('2 video questions');
+    expect(commandErrorText(refused('demo_guest_limit'), 'fallback')).toContain(
+      '2 guests on air',
+    );
+  });
   it('offers nothing after a cancel, while disconnected or while busy', () => {
     for (const over of [
       { state: 'cancelled' as const },
@@ -208,6 +231,20 @@ describe('approvedActions (T4b, T5 present)', () => {
         present: false,
       });
     }
+  });
+});
+
+describe('takesLive', () => {
+  it('takes a row live only on a live-take board', () => {
+    expect(takesLive(true, row('a', 1))).toBe(true);
+    expect(takesLive(false, row('a', 1))).toBe(false);
+    expect(takesLive(undefined, row('a', 1))).toBe(false);
+  });
+  it('presents a question its author removed plainly: the backend refuses a take of removed text', () => {
+    expect(takesLive(true, row('a', 1, { text: REMOVED_TEXT }))).toBe(false);
+  });
+  it('presents plainly while the text is withheld', () => {
+    expect(takesLive(true, row('a', 1, { text: undefined }))).toBe(false);
   });
 });
 

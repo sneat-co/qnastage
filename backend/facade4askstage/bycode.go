@@ -14,6 +14,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/sneat-go-core/coretypes"
+	"github.com/strongo/logus"
 )
 
 // The by-code entry points (docs/slice4-plan.md, section 3). A show is named
@@ -107,6 +108,27 @@ func (f *Facade) HideQuestionByCode(ctx context.Context, caller Caller, req Ques
 // PresentQuestionByCode is T5 present for the show a code names.
 func (f *Facade) PresentQuestionByCode(ctx context.Context, caller Caller, req QuestionByCodeRequest) (*dbo4askstage.QuestionDbo, error) {
 	return f.questionStep(ctx, caller, req, f.PresentQuestion)
+}
+
+// TakeQuestionLiveByCode is an explicit live host action even when the question
+// was previously displayed in the scheduled preview. Ordinary Present never
+// upgrades a delayed preview or a duplicate into a paid take.
+func (f *Facade) TakeQuestionLiveByCode(ctx context.Context, caller Caller, req QuestionByCodeRequest) (*dbo4askstage.QuestionDbo, error) {
+	if !f.questionLiveTakes {
+		return nil, ErrInvalidState
+	}
+	return f.questionStep(ctx, caller, req, func(ctx context.Context, c Caller, q QuestionRequest) (*dbo4askstage.QuestionDbo, error) {
+		recorded, err := f.presentOrFinish(ctx, c, q, true, true)
+		if err == nil && recorded.SettlementDue {
+			// A repeat of a take that has already settled settles nothing. The
+			// take is committed: a settlement failure is not the host's, and
+			// recovery (the due marker stays set) settles it later.
+			if serr := f.settleTake(ctx, q.Show, q.QuestionID); serr != nil {
+				logus.Errorf(ctx, "askstage: settling the take of %s/%s failed, recovery will retry: %v", q.Show.ShowID, q.QuestionID, serr)
+			}
+		}
+		return recorded, err
+	})
 }
 
 // FinishQuestionByCode is T5 finish for the show a code names.
@@ -214,6 +236,11 @@ type WaitingVideo struct {
 // docs/slice4-plan.md section 3): the labels and the public fields from one
 // moment, the caller's staff role and the waiting queue.
 type HostBoardAnswer struct {
+	// CanTakeLive is board-wide: the caller may take approved questions live.
+	CanTakeLive bool `json:"canTakeLive,omitempty"`
+	// CurrentCanTakeLive: the question on air can be taken live now.
+	CurrentCanTakeLive bool `json:"currentCanTakeLive,omitempty"`
+	CurrentTakenLive   bool `json:"currentTakenLive,omitempty"`
 	Labels
 	Header      LiveHeader `json:"header"`
 	Role        string     `json:"role"`
@@ -229,6 +256,19 @@ type HostBoardAnswer struct {
 	Queue     []WaitingQuestion `json:"queue"`
 	QueueMore bool              `json:"queueMore,omitempty"`
 	AsOf      time.Time         `json:"asOf"`
+	// A live video show's timing and mode, and a demo's caps (L35, L36),
+	// for the host's countdown and controls.
+	LiveAt         *time.Time `json:"liveAt,omitempty"`
+	GrantedMinutes int        `json:"grantedMinutes,omitempty"`
+	StreamMode     string     `json:"streamMode,omitempty"`
+	// VerticalStatus is "failed" once the 9:16 feed stopped while the main
+	// stream stays live: the host is told.
+	VerticalStatus string    `json:"verticalStatus,omitempty"`
+	Demo           bool      `json:"demo,omitempty"`
+	DemoCaps       *DemoCaps `json:"demoCaps,omitempty"`
+	// Video: the show's level is video, so the dashboard shows its video
+	// controls without reading show_by_code.
+	Video bool `json:"video,omitempty"`
 }
 
 // staffLevelOf answers the caller's staff level on the show: host (an
@@ -275,6 +315,9 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	}
 	s, b, o, c := new(dbo4askstage.ShowDbo), new(dbo4askstage.StampDbo), new(dbo4askstage.OpenDbo), new(dbo4askstage.ControlsDbo)
 	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		// A retried attempt answers from its own reads alone.
+		*s, *b, *o, *c = dbo4askstage.ShowDbo{}, dbo4askstage.StampDbo{}, dbo4askstage.OpenDbo{}, dbo4askstage.ControlsDbo{}
+		answer.CanTakeLive, answer.CurrentCanTakeLive, answer.CurrentTakenLive, answer.Queue = false, false, false, []WaitingQuestion{}
 		answer.AsOf = f.clock()
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
 			return err
@@ -287,6 +330,20 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 		}
 		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewControlsKey(show), c)); err != nil {
 			return err
+		}
+		if f.questionLiveTakes && f.boostEnrolled(show) && s.State == dbo4askstage.ShowStateLive && level >= levelHost {
+			// A missing host-authority read withholds only the paid action.
+			a, roleErr := f.followUpRoles(ctx, tx, show, caller.UserID)
+			// Board-wide: the host may take any approved question live.
+			answer.CanTakeLive = roleErr == nil && a.host
+			if answer.CanTakeLive && o.Current != nil {
+				// The question on air alone: its take is offered only while
+				// it is presenting with its original text and not yet taken.
+				// A failed read withholds this take, never the board's.
+				q, _, err := getQuestion(ctx, tx, QuestionRequest{Show: show, QuestionID: *o.Current})
+				answer.CurrentTakenLive = err == nil && q.LiveTake != nil
+				answer.CurrentCanTakeLive = err == nil && q.LiveTake == nil && q.Status == dbo4askstage.QuestionPresenting && hasBoostText(q.Text)
+			}
 		}
 		if s.State == dbo4askstage.ShowStateCancelled {
 			return nil // no queue: nothing can be approved or rejected, and no question is listed
@@ -322,6 +379,13 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	answer.Rev = c.Rev
 	answer.Header.Code, answer.Header.Title, answer.Header.Description = s.Code, s.Title, s.Description
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(o.Current), b.Mode, s.StampID
+	if s.LiveAt != nil && s.LevelKind() == dbo4askstage.LevelVideo {
+		answer.LiveAt, answer.GrantedMinutes, answer.StreamMode = s.LiveAt, s.GrantedMinutes, s.StreamMode()
+		if s.Stream != nil {
+			answer.VerticalStatus = s.Stream.VerticalStatus
+		}
+	}
+	answer.Demo, answer.DemoCaps, answer.Video = s.IsDemo(), demoCaps(s), s.LevelKind() == dbo4askstage.LevelVideo
 	if f.happenings != nil && s.State != dbo4askstage.ShowStateCancelled {
 		// A cancelled show has no start, as in live: the calendar is not read.
 		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.ShowID)

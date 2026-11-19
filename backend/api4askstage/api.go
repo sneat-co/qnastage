@@ -173,7 +173,7 @@ func (a *API) SweepShows(ctx context.Context, now time.Time) (facade4askstage.Sw
 		return facade4askstage.SweepSummary{}, err
 	}
 	sum, err := f.SweepShows(ctx, now)
-	for _, worker := range []func(context.Context) error{a.options.RecoverImmediateCardReturns, a.options.ProcessDueRenewals} {
+	for _, worker := range []func(context.Context) error{a.options.RecoverImmediateCardReturns, a.options.ProcessDueRenewals, f.RecoverQuestionTakes} {
 		if worker == nil {
 			continue
 		}

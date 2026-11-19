@@ -67,7 +67,8 @@ func TestVideoStartHTTPRefusals(t *testing.T) {
 		{name: "missing room", mutate: func(o *facade4askstage.Options) { o.ShowRoom = nil }, status: 503},
 		{name: "missing streamer", mutate: func(o *facade4askstage.Options) { o.Streamer = nil }, status: 503},
 		{name: "not pilot", mutate: func(o *facade4askstage.Options) { o.UnpaidVideoSpaces = nil }, status: 409},
-		{name: "missing target", body: func(b string) string { return b[:strings.Index(b, `,"target"`)] + `}` }, status: 400},
+		{name: "second without target", body: func(b string) string { return strings.Replace(b, `"target":`, `"secondTarget":`, 1) }, status: 400},
+		{name: "target without key", body: func(b string) string { return strings.Replace(b, `"key":"synthetic-secret-key"`, `"key":""`, 1) }, status: 400},
 		{name: "bad scheme", body: func(b string) string { return strings.Replace(b, "rtmps:", "https:", 1) }, status: 400},
 		{name: "long key", body: func(b string) string { return strings.Replace(b, "synthetic-secret-key", strings.Repeat("k", 513), 1) }, status: 400},
 		{name: "long url", body: func(b string) string { return strings.Replace(b, "/live", "/"+strings.Repeat("x", 513), 1) }, status: 400},
@@ -241,5 +242,19 @@ func TestVideoStartWithSecondTarget(t *testing.T) {
 				t.Fatal("both destinations must reach a single start")
 			}
 		})
+	}
+}
+
+// AC go-live-without-destination over HTTP: target omitted or null.
+func TestVideoStartHTTPWithoutTarget(t *testing.T) {
+	for _, target := range []string{"", `,"target":null`} {
+		e, ports, _, id, _ := videoStartEnv(t)
+		w := e.must(http.MethodPost, PathStartVideoShow, uidOwner, fmt.Sprintf(`{"spaceID":%q,"showID":%q%s}`, spaceID, id, target))
+		if !strings.Contains(w.Body.String(), `"streamMode":"none"`) || len(ports.starts) != 0 || len(ports.closes) != 1 {
+			t.Fatal(w.Body.String(), ports.starts)
+		}
+		if s := e.storedShow(id); s.Stream == nil || s.Stream.Mode != dbo4askstage.StreamModeNone {
+			t.Fatal(s.Stream)
+		}
 	}
 }

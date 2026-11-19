@@ -152,7 +152,7 @@ func TestVideoConfiguredStartAuthority(t *testing.T) {
 			})
 			req := v.req()
 			if mode == "bad_target" {
-				req.Target = StreamTarget{}
+				req.Target = &StreamTarget{}
 			}
 			if mode == "no_calendar" {
 				v.f.showEntries = nil
@@ -162,7 +162,7 @@ func TestVideoConfiguredStartAuthority(t *testing.T) {
 			}
 			_, err := v.f.StartVideoShow(t.Context(), organiser, req)
 			if mode == "owner" || mode == "admin" {
-				if err != nil || reads != 2 || len(v.stream.starts) != 1 {
+				if err != nil || reads != 3 || len(v.stream.starts) != 1 { // pre-check, go-live, dispatch
 					t.Fatal(reads, err)
 				}
 				return
@@ -335,7 +335,7 @@ func TestVideoStartStructuralPrivacy(t *testing.T) {
 				v.f.roomMemberAccess = nil
 				v.f.spaceRoles = &fakeSpaceRoles{err: errFault}
 				req.ShowID = "bad"
-				req.Target = StreamTarget{}
+				req.Target = &StreamTarget{}
 				want = errFault
 			}
 			if _, err := v.f.StartVideoShow(t.Context(), caller, req); !errors.Is(err, want) {
@@ -366,7 +366,8 @@ func TestVideoCancellationAfterFinalReadBlocksDispatch(t *testing.T) {
 	v := newVideoEnv(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	v.f.db = &cancelAfterDispatchDB{TransactionCoordinator: v.db, cancel: cancel}
+	// n: -1 skips the read-only pre-check; the cancel follows the dispatch read.
+	v.f.db = &cancelAfterDispatchDB{TransactionCoordinator: v.db, n: -1, cancel: cancel}
 	if _, err := v.f.StartVideoShow(ctx, organiser, v.req()); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}

@@ -29,6 +29,13 @@
 
 <ion-content>
   <div class="page">
+    @if ($state() === 'live') {
+      <askstage-viewer-watch
+        [code]="code()"
+        [signedIn]="$signedIn()"
+        [streamMode]="$live()?.streamMode"
+      />
+    }
     @if ($notFound()) {
       <ion-card>
         <ion-item-divider color="light">
@@ -290,11 +297,13 @@
               <ion-label
                 ><h2>
                   {{
-                    $before()
-                      ? 'Questions so far · by votes'
-                      : $cancelled()
-                        ? 'Questions · by votes'
-                        : 'Up next · by votes'
+                    $view()?.boostRank === 'available'
+                      ? 'Up next · by votes and boosts'
+                      : $before()
+                        ? 'Questions so far · by votes'
+                        : $cancelled()
+                          ? 'Questions · by votes'
+                          : 'Up next · by votes'
                   }}
                 </h2></ion-label
               >
@@ -335,6 +344,9 @@
                 }
               }
             </ion-list>
+            @for (visit of boostVisits(); track visit) {
+              <askstage-question-boost [visit]="visit" [rows]="boostRows()" />
+            }
             @if ($voteError(); as err) {
               <ion-item color="danger" lines="none" role="alert">
                 <ion-label class="ion-text-wrap">{{ err }}</ion-label>
@@ -343,7 +355,16 @@
             @if ($upNext().length) {
               <ion-item lines="none">
                 <ion-note class="ion-text-wrap">
-                  Votes move questions up; a vote cannot be taken back.
+                  @if ($view()?.boostRank === 'available') {
+                    Each vote adds one point. Boosts add the square root of the
+                    total credits reserved for a question. The host chooses what
+                    goes on air.
+                  } @else if ($view()?.boostRank === 'unavailable') {
+                    Boost ranking is unavailable. Questions are ordered by free
+                    votes.
+                  } @else {
+                    Votes move questions up; a vote cannot be taken back.
+                  }
                   @if ($countsAge() !== undefined) {
                     Votes as of {{ $countsAge() }} s ago.
                   }

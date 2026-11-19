@@ -96,7 +96,7 @@ func TestOriginalServiceLifecycleEndsRunningShowAndRecordsAfterEnd(t *testing.T)
 			require.NotNil(t, v.stored().Usage)
 			require.Nil(t, v.stored().SweepAt)
 			require.Nil(t, v.stored().Refund)
-			require.Equal(t, 2, a.checks) // Only the start consumed funding.
+			require.Equal(t, 3, a.checks) // Only the start (pre-check, go-live, dispatch) checked funding.
 		})
 	}
 }

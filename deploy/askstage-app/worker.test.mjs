@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import worker from './worker.mjs';
+import worker, { showRoute } from './worker.mjs';
 
 function harness(status = 404) {
   const calls = [];
@@ -234,10 +234,10 @@ test('missing assets, API/auth namespaces and errors never become HTML success',
 test('the stream overlay mark printed by the Go backend is a path the edge forwards', () => {
   // The audience reads this on the stream; a stale path would 404.
   const go = readFileSync(
-    new URL('../../backend/facade4askstage/video.go', import.meta.url),
+    new URL('../../backend/facade4askstage/stream_channels.go', import.meta.url),
     'utf8',
   );
-  const mark = /mark := "🎙️ AskStage\.tv(\/[^"]*)" \+ code/.exec(go);
+  const mark = /withCode \+= "(\/[^"]*)" \+ code/.exec(go);
   assert.ok(mark, 'streamMark builder not found');
   assert.match(mark[1] + 'bcdf23', showRoute);
   assert.doesNotMatch('/bcdf23', showRoute);

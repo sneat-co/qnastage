@@ -133,6 +133,9 @@ func (f *Facade) TransferFollowUp(ctx context.Context, c Caller, r FollowUpTrans
 		if err != nil {
 			return err
 		}
+		if s.IsDemo() {
+			return ErrInvalidState // a demo has no private follow-up rooms
+		}
 		a, err := f.followUpRoles(ctx, tx, show, c.UserID)
 		if err != nil {
 			return err

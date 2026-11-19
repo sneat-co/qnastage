@@ -95,7 +95,7 @@ export function matchingSingleShowReturnPath(
       !url.hash &&
       [...url.searchParams.keys()].length === 3 &&
       url.searchParams.getAll('singleTier').length === 1 &&
-      url.searchParams.get('singleTier') === quote.tier &&
+      url.searchParams.get('singleTier') === (quote.tier ?? '0') &&
       url.searchParams.getAll('space').length === 1 &&
       url.searchParams.get('space') === quote.spaceID &&
       url.searchParams.getAll('show').length === 1 &&

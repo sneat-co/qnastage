@@ -113,9 +113,9 @@ func (f *Facade) videoDispatchSnapshot(ctx context.Context, caller Caller, show 
 			}
 			return err
 		}
-		current := showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second), LiveAt: s.LiveAt.UTC(), Extensions: s.Extensions}
+		current := showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second), LiveAt: s.LiveAt.UTC(), Extensions: s.Extensions, Demo: s.IsDemo()}
 		// These are current stored grant facts, not a new go-live cutoff policy.
-		if current.Planned.IsZero() || current.LiveAt.IsZero() || current.LiveAt.Nanosecond() != 0 || current.Extensions < 0 || current.Extensions > showclock4askstage.MaxExtensions || s.GrantedMinutes != int(current.Limit()/time.Minute) || !current.LiveAt.Equal(expected.LiveAt) || current.Extensions != expected.Extensions || !current.Planned.Equal(expected.Planned) || !current.ClosesAt().After(f.clock()) {
+		if current.Planned.IsZero() || current.LiveAt.IsZero() || current.LiveAt.Nanosecond() != 0 || current.Extensions < 0 || current.Extensions > current.Limits().MaxExtensions || s.GrantedMinutes != int(current.Limit()/time.Minute) || !current.LiveAt.Equal(expected.LiveAt) || current.Extensions != expected.Extensions || !current.Planned.Equal(expected.Planned) || !current.ClosesAt().After(f.clock()) {
 			return ErrInvalidState
 		}
 		p = publishedShow(show, s, entry)

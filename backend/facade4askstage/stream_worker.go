@@ -42,6 +42,8 @@ type streamEntry struct {
 	retryAfter, nextPeriodic time.Time
 	retryDelay               time.Duration
 	diagnostic               string
+	// vertical: the running stream was started with a portrait destination.
+	vertical bool
 }
 
 func (e *streamEntry) markDirty() { e.generation = &streamGeneration{value: 1} }

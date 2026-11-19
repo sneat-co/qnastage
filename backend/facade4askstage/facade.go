@@ -138,6 +138,16 @@ type TestCustomerCards interface {
 	ServeAuthenticatedCardWithdrawal(http.ResponseWriter, *http.Request, string, string)
 }
 type Options struct {
+	// EnableQuestionLiveTakes opts the host into private evidence of explicit on-air takes.
+	EnableQuestionLiveTakes bool
+	QuestionTakeSettlement  QuestionTakeSettlement
+	QuestionBoostRanking    QuestionBoostRanking
+	// QuestionBoostRankShows is the finite boost enrolment. Only these shows
+	// rank by credits, offer and check out credits, take questions live and
+	// settle takes. Pass the same list to CheckBoostAdmission.
+	QuestionBoostRankShows []dal4askstage.ShowRef
+	// TestAudienceCredits enables buyer-only question credit routes for the TEST financial authority.
+	TestAudienceCredits p.AudienceCredits
 	// VideoOperations serializes start/stop across facades sharing this database and provider.
 	// A nil value gives this Facade its own coordinator.
 	VideoOperations *VideoOperations
@@ -212,6 +222,10 @@ type Options struct {
 	Streamer     ShowStreamer
 	// VideoSynchronizer must share the Streamer coordinator; no background delivery is implied.
 	VideoSynchronizer ShowStreamSynchronizer
+	// StreamChannels is the videostreaming port (stream_channels.go): the
+	// Space's linked channels, their saved destinations and backgrounds.
+	// Without it go-live offers paste and presets only.
+	StreamChannels StreamChannels
 	// VideoFailed is told when End could not stop a video show's stream or
 	// close its room (the host logs and alerts).
 	VideoFailed func(show dal4askstage.ShowRef, err error)
@@ -242,6 +256,10 @@ func (o *Options) SetFollowUpPilotShows(shows []dal4askstage.ShowRef) {
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
 type Facade struct {
+	questionLiveTakes          bool
+	takeSettlement             QuestionTakeSettlement
+	boostRanking               QuestionBoostRanking
+	boostRankShows             []dal4askstage.ShowRef
 	purchaseAdmission          showpurchase.AdmissionPolicy
 	singleShowCheckout         *SingleShowCheckoutConfig
 	singleShowAudience         ShowAudienceTier
@@ -292,6 +310,7 @@ type Facade struct {
 	terminalRoom      TerminalShowRoom
 	streamer          ShowStreamer
 	videoSynchronizer ShowStreamSynchronizer
+	streamChannels    StreamChannels
 	videoFailed       func(show dal4askstage.ShowRef, err error)
 	// referrals is Options.Referrals.
 	referrals Referrals
@@ -313,6 +332,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		o.VideoOperations = new(VideoOperations)
 	}
 	f := &Facade{
+		questionLiveTakes: o.EnableQuestionLiveTakes, takeSettlement: o.QuestionTakeSettlement, boostRanking: o.QuestionBoostRanking, boostRankShows: slices.Clone(o.QuestionBoostRankShows),
 		purchaseAdmission:  o.PurchaseAdmission,
 		videoOps:           o.VideoOperations,
 		singleShowCheckout: o.SingleShowCheckout, singleShowAudience: o.SingleShowAudience,
@@ -320,7 +340,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, hostBroadcastWording: o.CallInWording, callInWording: o.CallerBroadcastWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
-		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, videoFailed: o.VideoFailed,
+		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, streamChannels: o.StreamChannels, videoFailed: o.VideoFailed,
 		referrals: o.Referrals}
 	f.limitFollowUpPlacements = o.limitFollowUpPlacements
 	if o.FollowUpCleanupOnly {

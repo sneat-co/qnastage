@@ -25,12 +25,31 @@ func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest)
 	if f.showEntries == nil {
 		return nil, ErrCalendarUnavailable
 	}
+	// An opened demo's Cancel is a terminal room step: serialize it with
+	// Start, End and the sweep, as they are.
+	unlock := func() {}
+	if f.terminalRoom != nil {
+		if unlock, err = f.videoOps.acquire(ctx, show); err != nil {
+			return nil, err
+		}
+	}
+	defer func() { unlock() }()
 	var s *dbo4askstage.ShowDbo
 	var pending *singleCancellation
+	endedDemo := false
 	err = f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *p.DirectChargeFundingRequest) (err error) {
-		pending = nil
+		pending, endedDemo = nil, false
 		if s, err = readShow(ctx, tx, show); err != nil {
 			return err
+		}
+		if s.IsDemo() && s.DemoClaimID != "" && s.State == dbo4askstage.ShowStateScheduled {
+			// An opened demo is spent: Cancel ends it, never refunds (L40),
+			// with Go live's authority check and no funding check: it moves no money, so a reversed charge must not block the owner or admin (the sweep ends it the same way).
+			if err = f.videoStartAuthority(ctx, tx, show, caller); err != nil {
+				return err
+			}
+			endedDemo = true
+			return endUnstartedDemo(ctx, tx, show, s, f.clock)
 		}
 		if s.Charge != nil && f.singleShowLifecycle != nil && f.singleShowLifecycle.SpaceID == show.SpaceID {
 			if err = f.videoStartAuthority(ctx, tx, show, caller); err != nil {
@@ -45,7 +64,7 @@ func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest)
 			return ErrInvalidState
 		}
 		switch {
-		case s.Charge != nil || s.Refund != nil || (s.LevelKind() != dbo4askstage.LevelText && !f.purchasedVideo(show, s)):
+		case s.Charge != nil || s.Refund != nil || (s.LevelKind() != dbo4askstage.LevelText && !f.purchasedVideo(show, s) && !freeDemo(s)):
 			// Not a free show, in any state: a charge, a refund (even without
 			// a charge) or a video level is the paid flow's, not this route's.
 			return ErrInvalidState
@@ -65,6 +84,13 @@ func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest)
 	// next vote reads the cancelled show; other instances refuse within T2's
 	// 5 s.
 	f.votes.forget(show)
+	if endedDemo {
+		failures := f.endVideo(ctx, show, s)
+		unlock()
+		unlock = func() {}
+		f.reportVideoFailures(show, failures)
+		return plannedShow(show, s), nil
+	}
 	if pending != nil {
 		if err = f.declareIndividual(ctx, show, *pending); err != nil {
 			return nil, err
@@ -119,4 +145,14 @@ func cancelScheduled(ctx context.Context, tx dal.ReadwriteTransaction, show dal4
 	}
 	s.State, s.SweepAt = dbo4askstage.ShowStateCancelled, nil
 	return write(ctx, tx, dal4askstage.NewShowKey(show), set(s.State, dbo4askstage.FieldState), set(nil, dbo4askstage.FieldSweepAt))
+}
+
+// reportVideoFailures hands terminal room failures to the failure hook.
+func (f *Facade) reportVideoFailures(show dal4askstage.ShowRef, failures []error) {
+	if f.videoFailed == nil {
+		return
+	}
+	for _, failure := range failures {
+		f.videoFailed(show, failure)
+	}
 }

@@ -31,6 +31,7 @@ import {
   singleShowPolicyURL,
   singleShowQuoteIdentity,
   singleShowTestCheckoutURL,
+  type SingleShowRef,
   validSingleShowQuote,
   type SingleShowQuote,
 } from './single-show-checkout-api';
@@ -85,30 +86,36 @@ import {
           </p>
         }
         @if (quote(); as offer) {
-          @let bracket = audienceBracket(offer.tier);
+          @let bracket = audienceBracket(offer.tier ?? '');
           <ion-list lines="none">
+            @if (!isDemo(offer) && channelOf(offer); as channel) {
+              <ion-item
+                ><ion-label class="ion-text-wrap"
+                  >Verified channel: {{ channel.platform }} ·
+                  {{ channel.handle }}</ion-label
+                ></ion-item
+              >
+              <ion-item
+                ><ion-label class="ion-text-wrap"
+                  >{{ bracket?.label }} subscribers or followers</ion-label
+                ></ion-item
+              >
+              <ion-item
+                ><ion-label class="ion-text-wrap"
+                  >This show includes
+                  {{ bracket?.roomPersonMinutes | number }} person-minutes of
+                  room time.</ion-label
+                ></ion-item
+              >
+            }
             <ion-item
-              ><ion-label class="ion-text-wrap"
-                >Verified channel: {{ offer.channel.platform }} ·
-                {{ offer.channel.handle }}</ion-label
-              ></ion-item
-            >
-            <ion-item
-              ><ion-label class="ion-text-wrap"
-                >{{ bracket?.label }} subscribers or followers</ion-label
-              ></ion-item
-            >
-            <ion-item
-              ><ion-label class="ion-text-wrap"
-                >This show includes
-                {{ bracket?.roomPersonMinutes | number }} person-minutes of room
-                time.</ion-label
-              ></ion-item
-            >
-            <ion-item
-              ><ion-label class="ion-text-wrap"
-                >One video show · {{ price(offer.priceCents) }} EUR, including
-                VAT</ion-label
+              ><ion-label class="ion-text-wrap">
+                @if (offer.demo || show().level.demo) {
+                  Demo · a 10-minute video show ·
+                } @else {
+                  One video show ·
+                }
+                {{ price(offer.priceCents) }} EUR, including VAT</ion-label
               ></ion-item
             >
             <ion-item
@@ -191,6 +198,13 @@ export class SingleShowCheckoutComponent {
   protected readonly principal = signal<string | undefined>(undefined);
   protected readonly audienceBracket = paidShowAudienceBracket;
   protected readonly policyURL = singleShowPolicyURL;
+  /** A demo has no channel or audience tier, even if the answer carries an empty channel. */
+  protected readonly isDemo = (offer: SingleShowQuote) =>
+    !!offer.demo || !!this.show().level.demo;
+  protected readonly channelOf = (offer: SingleShowQuote) =>
+    offer.channel?.platform?.trim() && offer.channel.handle?.trim()
+      ? offer.channel
+      : undefined;
   protected readonly price = (cents: number) =>
     new Intl.NumberFormat(undefined, {
       style: 'currency',
@@ -239,6 +253,14 @@ export class SingleShowCheckoutComponent {
     });
   }
 
+  private refOf(show: PlannedShow): SingleShowRef {
+    return {
+      spaceID: show.spaceID,
+      showID: show.id,
+      ...(show.level.demo ? { demo: true as const } : {}),
+    };
+  }
+
   private invalidate(): void {
     this.generation++;
     this.quote.set(undefined);
@@ -268,14 +290,10 @@ export class SingleShowCheckoutComponent {
     this.message.set(undefined);
     this.busy.set(true);
     try {
-      const offer = await this.api.quote({
-        spaceID: show.spaceID,
-        showID: show.id,
-      });
+      const ref = this.refOf(show);
+      const offer = await this.api.quote(ref);
       if (!this.current(generation, show)) return;
-      if (
-        !validSingleShowQuote(offer, { spaceID: show.spaceID, showID: show.id })
-      )
+      if (!validSingleShowQuote(offer, ref))
         throw new Error('Incomplete offer');
       this.quote.set(offer);
     } catch {
@@ -307,7 +325,7 @@ export class SingleShowCheckoutComponent {
     this.error.set(undefined);
     this.message.set(undefined);
     try {
-      const ref = { spaceID: offer.spaceID, showID: offer.showID };
+      const ref = this.refOf(show);
       // Recheck membership, calendar and audience immediately before opening.
       const fresh = await this.api.quote(ref);
       if (!this.current(generation, show)) return;
@@ -323,8 +341,8 @@ export class SingleShowCheckoutComponent {
       }
       const checkout = await this.api.open({
         ...ref,
-        channel: fresh.channel,
-        tier: fresh.tier,
+        ...(this.channelOf(fresh) ? { channel: fresh.channel } : {}),
+        ...(fresh.tier ? { tier: fresh.tier } : {}),
         priceCents: fresh.priceCents,
         currency: fresh.currency,
         quoteRevision: fresh.quoteRevision,
@@ -356,7 +374,7 @@ export class SingleShowCheckoutComponent {
           spaceID: fresh.spaceID,
           showID: fresh.showID,
           code: show.code,
-          tier: fresh.tier,
+          tier: fresh.tier ?? '0',
           chargeID: checkout.chargeID,
           createdAt: Date.now(),
         });

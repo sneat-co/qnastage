@@ -67,8 +67,16 @@ import {
   DEFAULT_CALLER_SECONDS,
   DEFAULT_LEVEL,
   DEFAULT_VISIBILITY,
-  type ShowLevelKind,
 } from './planning-api';
+import {
+  ASKSTAGE_DEMO_SLOTS_API,
+  demoOptionLabel,
+  freeDemoAvailable,
+  levelOfChoice,
+  type DemoSlots,
+  type LevelChoice,
+} from './demo-slots';
+import { DemoSlotsPanelComponent } from './demo-slots-panel.component';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { planningErrorText } from './planning-errors';
 import { PlanLookup } from './planning-routes';
@@ -86,6 +94,7 @@ import { PlanLookup } from './planning-routes';
     IonHeader,
     IonInput,
     ShowChannelFieldsComponent,
+    DemoSlotsPanelComponent,
     IonItem,
     IonItemDivider,
     IonLabel,
@@ -231,12 +240,25 @@ import { PlanLookup } from './planning-routes';
                       levelText.video
                     }}</ion-label></ion-segment-button
                   >
+                  <ion-segment-button value="demo" data-test="level-demo"
+                    ><ion-label>{{
+                      $demoLabel()
+                    }}</ion-label></ion-segment-button
+                  >
                 </ion-segment>
               </ion-item>
               <ion-item>
                 <ion-note class="ion-text-wrap hint">
                   @if ($level() === 'text') {
                     Text questions and votes. Publishing is free.
+                  } @else if ($level() === 'demo') {
+                    A 10-minute video show to try AskStage with your team.
+                    @if ($freeDemo()) {
+                      It is free.
+                    } @else {
+                      No free demo is available to you now, so it costs €5 and
+                      you pay when you publish.
+                    }
                   } @else {
                     Plan a show with video questions and streaming. When you
                     publish, we check whether your team can run a show at this
@@ -254,6 +276,10 @@ import { PlanLookup } from './planning-routes';
               }
             </ion-list>
           </ion-card>
+
+          @if ($level() === 'demo' && $slots(); as slots) {
+            <askstage-demo-slots-panel [slots]="slots" />
+          }
 
           <ion-card>
             <ion-item-divider color="light">
@@ -411,8 +437,19 @@ export class NewShowPageComponent {
   protected readonly $platform = signal('youtube');
   protected readonly $handle = signal('');
   protected readonly $agenda = signal('');
-  protected readonly $level = linkedSignal<ShowLevelKind>(() =>
-    this.checkoutTier() ? 'video' : DEFAULT_LEVEL,
+  /** `?level=demo` preselects the demo (the link after a refused demo room). */
+  readonly level = input<string>();
+  protected readonly $level = linkedSignal<LevelChoice>(() =>
+    this.initialLevel(),
+  );
+  private readonly demoSlotsApi = inject(ASKSTAGE_DEMO_SLOTS_API);
+  /** The demo slots; unknown until read (or when the read fails). */
+  protected readonly $slots = signal<DemoSlots | undefined>(undefined);
+  protected readonly $demoLabel = computed(() =>
+    demoOptionLabel(this.$slots()),
+  );
+  protected readonly $freeDemo = computed(() =>
+    freeDemoAvailable(this.$slots()),
   );
   protected readonly $audience = signal<AudienceSize>('small');
   protected readonly $sending = signal(false);
@@ -445,9 +482,33 @@ export class NewShowPageComponent {
     this.planner.userID
       .pipe(takeUntilDestroyed(destroyRef))
       .subscribe((uid) => {
-        if (previous !== uid) this.invalidate();
+        if (previous !== uid) {
+          this.slotsUser = undefined;
+          this.invalidate();
+          // Never show one account's demo slots to another.
+          this.$slots.set(undefined);
+        }
         previous = uid;
+        if (uid) void this.loadSlots(uid);
       });
+  }
+
+  private slotsUser?: string;
+  private async loadSlots(uid: string): Promise<void> {
+    this.slotsUser = uid;
+    let slots: DemoSlots | undefined;
+    try {
+      slots = await this.demoSlotsApi.demoSlots();
+    } catch {
+      slots = undefined;
+    }
+    // A slow answer for a user who has since signed out or switched is dropped.
+    if (this.slotsUser === uid) this.$slots.set(slots);
+  }
+
+  private initialLevel(): LevelChoice {
+    if (this.checkoutTier()) return 'video';
+    return this.level() === 'demo' ? 'demo' : DEFAULT_LEVEL;
   }
 
   protected checkoutTier(): string | undefined {
@@ -462,7 +523,7 @@ export class NewShowPageComponent {
     this.$title.set('');
     this.$agenda.set('');
     this.$chosen.set(undefined);
-    this.$level.set(this.checkoutTier() ? 'video' : DEFAULT_LEVEL);
+    this.$level.set(this.initialLevel());
     this.$audience.set('small');
     this.$tried.set(false);
     this.$error.set(undefined);
@@ -532,7 +593,7 @@ export class NewShowPageComponent {
           callerSeconds: DEFAULT_CALLER_SECONDS,
           counters: COUNTERS_OF[this.$audience()],
         },
-        level: { kind: this.$level() },
+        level: levelOfChoice(this.$level()),
       });
       if (!current()) return;
       this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);

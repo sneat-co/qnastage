@@ -51,6 +51,12 @@ type ShowDbo struct {
 	Room         *string      `json:"room" firestore:"room"`
 	Stream       *ShowStream  `json:"stream" firestore:"stream"`
 	CallInsAired int          `json:"callInsAired" firestore:"callInsAired"`
+	// VideoQuestionsPlayed counts questions presented with a clip (L39,
+	// owner-approved 2026-11-19); hiding one does not lower it.
+	VideoQuestionsPlayed int `json:"videoQuestionsPlayed,omitempty" firestore:"videoQuestionsPlayed,omitempty"`
+	// DemoClaimID names the demo's claim ext/askstage/demos/{id}, set when
+	// its room first opens (L40, owner-approved 2026-11-19).
+	DemoClaimID string `json:"demoClaimID,omitempty" firestore:"demoClaimID,omitempty"`
 	// PublishedAt is set by Publish (Sheet 1c, P2); null while planning.
 	PublishedAt        *time.Time `json:"publishedAt" firestore:"publishedAt"`
 	Code               string     `json:"code" firestore:"code"`
@@ -84,6 +90,21 @@ type SpaceDbo struct {
 	AutoRefunds map[string]int `json:"autoRefunds,omitempty" firestore:"autoRefunds,omitempty"`
 	// ShowsCreated is the creation counter of the 50-a-day limit (R3).
 	ShowsCreated *ShowsCreated `json:"showsCreated,omitempty" firestore:"showsCreated,omitempty"`
+	// Channels are the video streaming channels linked to the Space, at most
+	// MaxSpaceChannels (videostreaming storage proposal, approved
+	// 2026-11-19), so the go-live picker lists them without a cross-collection
+	// query. The videostreaming link/unlink transaction maintains it.
+	Channels []SpaceChannel `json:"channels,omitempty" firestore:"channels,omitempty"`
+}
+
+// MaxSpaceChannels bounds SpaceDbo.Channels.
+const MaxSpaceChannels = 5
+
+// SpaceChannel is one of the Space record's "channels": a platform and the
+// platform's immutable channel ID (YouTube "UC…"), never a handle.
+type SpaceChannel struct {
+	Platform  string `json:"platform" firestore:"platform"`
+	ChannelID string `json:"channelID" firestore:"channelID"`
 }
 
 // ShowsCreated counts the shows a Space created on one UTC day, deleted ones
@@ -96,7 +117,10 @@ type ShowsCreated struct {
 // ShowChannel is the show record's "channel".
 type ShowChannel struct {
 	Platform string `json:"platform" firestore:"platform"`
-	Handle   string `json:"handle" firestore:"handle"`
+	// ChannelID is the platform's immutable channel ID, set once a host goes
+	// live with a linked videostreaming channel; empty on older shows.
+	ChannelID string `json:"channelID,omitempty" firestore:"channelID,omitempty"`
+	Handle    string `json:"handle" firestore:"handle"`
 }
 
 // Show levels (Sheet 1c, P1, approved 2026-11-15): a free text show, or a
@@ -112,7 +136,10 @@ const (
 // level of a paid show (revision 14, L23), which is
 // left out of the stored record while unset.
 type ShowLevel struct {
-	Kind        string     `json:"kind" firestore:"kind"`
+	Kind string `json:"kind" firestore:"kind"`
+	// Demo marks a demo video show (L36, owner-approved 2026-11-19: "demo:
+	// true" on the show), kept on the level so a level rewrite keeps it.
+	Demo        bool       `json:"demo,omitempty" firestore:"demo,omitempty"`
 	PriceMinor  int64      `json:"priceMinor,omitempty" firestore:"priceMinor,omitempty"`
 	Currency    string     `json:"currency,omitempty" firestore:"currency,omitempty"`
 	Band        string     `json:"band,omitempty" firestore:"band,omitempty"`
@@ -130,6 +157,11 @@ func (s *ShowDbo) LevelKind() string {
 		return LevelText
 	}
 	return s.Level.Kind
+}
+
+// IsDemo reports a demo video show (L36).
+func (s *ShowDbo) IsDemo() bool {
+	return s.Level != nil && s.Level.Kind == LevelVideo && s.Level.Demo
 }
 
 // ShowTerms is the show record's "terms".
@@ -180,6 +212,56 @@ type ShowStream struct {
 	// LastError is the stream's last failure (storage screen item 6): a
 	// fixed code, never a provider message (it may echo the stream key).
 	LastError string `json:"lastError,omitempty" firestore:"lastError,omitempty"`
+	// Mode is written at Go live (L35, owner-approved 2026-11-19): "rtmp"
+	// when a destination was given, "none" when the show streams nowhere.
+	// A show live before this field existed has none stored and reads as rtmp.
+	Mode string `json:"mode,omitempty" firestore:"mode,omitempty"`
+	// Vertical, Background and DestinationIDs are the go-live picture
+	// (videostreaming storage proposal, approved 2026-11-19): whether a 9:16
+	// feed was asked for, the background chosen, and the saved destinations
+	// used (IDs only, never key material), so a retry re-resolves them.
+	Vertical       bool              `json:"vertical,omitempty" firestore:"vertical,omitempty"`
+	Background     *StreamBackground `json:"background,omitempty" firestore:"background,omitempty"`
+	DestinationIDs []string          `json:"destinationIDs,omitempty" firestore:"destinationIDs,omitempty"`
+	// BackgroundURLs are the background's resolved public https URLs (at
+	// most 1024 bytes each), stored at go-live (founder-approved 2026-11-19)
+	// so a restarted host resumes the picture without resolving it again.
+	BackgroundURLs *StreamBackgroundURLs `json:"backgroundURLs,omitempty" firestore:"backgroundURLs,omitempty"`
+	// VerticalStatus is "failed" once the portrait feed stopped while the
+	// landscape stream kept going, with the time it was recorded.
+	VerticalStatus   string     `json:"verticalStatus,omitempty" firestore:"verticalStatus,omitempty"`
+	VerticalFailedAt *time.Time `json:"verticalFailedAt,omitempty" firestore:"verticalFailedAt,omitempty"`
+}
+
+// VerticalStatusFailed is stream.verticalStatus after the portrait feed stopped.
+const VerticalStatusFailed = "failed"
+
+// StreamBackground is stream.background: exactly one of a built-in preset or
+// a channel's custom background.
+type StreamBackground struct {
+	Preset       string `json:"preset,omitempty" firestore:"preset,omitempty"`
+	BackgroundID string `json:"backgroundID,omitempty" firestore:"backgroundID,omitempty"`
+}
+
+// StreamBackgroundURLs is stream.backgroundURLs: one image per orientation.
+type StreamBackgroundURLs struct {
+	Landscape string `json:"landscape,omitempty" firestore:"landscape,omitempty"`
+	Portrait  string `json:"portrait,omitempty" firestore:"portrait,omitempty"`
+}
+
+// Stream modes (stream.mode, L35).
+const (
+	StreamModeRTMP = "rtmp"
+	StreamModeNone = "none"
+)
+
+// StreamMode is the show's stored stream mode; a live show without one
+// (written before L35) streams, so it reads as rtmp.
+func (s *ShowDbo) StreamMode() string {
+	if s.Stream != nil && s.Stream.Mode == StreamModeNone {
+		return StreamModeNone
+	}
+	return StreamModeRTMP
 }
 
 // StreamDestination is one of stream.destinations.
@@ -227,6 +309,10 @@ type ControlsDbo struct {
 	Rev         int        `json:"rev" firestore:"rev"`
 	EndedAt     *time.Time `json:"endedAt" firestore:"endedAt"`
 	StampID     string     `json:"stampID" firestore:"stampID"`
+	// AiredAt is the latest presentation, finish or live-take time recorded
+	// for the show. Later on-air times and End never go below it, so a
+	// skewed clock cannot order them before the records they follow.
+	AiredAt *time.Time `json:"airedAt,omitempty" firestore:"airedAt,omitempty"`
 }
 
 // Ended reports whether End has run.
@@ -328,21 +414,31 @@ const RemovedText = "removed at the author's request"
 // QuestionDbo is questions/{q} (Appendix A). Number is null until approved:
 // "number counts approvals from 1", and the sheet shows unset values as null.
 type QuestionDbo struct {
-	Text        string          `json:"text" firestore:"text"`
-	Author      Author          `json:"author" firestore:"author"`
-	Status      string          `json:"status" firestore:"status"`
-	Number      *int            `json:"number" firestore:"number"`
-	SubmittedAt time.Time       `json:"submittedAt" firestore:"submittedAt"`
-	Decided     *Decided        `json:"decided" firestore:"decided"`
-	PresentedAt *time.Time      `json:"presentedAt" firestore:"presentedAt"`
-	FinishedAt  *time.Time      `json:"finishedAt" firestore:"finishedAt"`
-	CallIn      *QuestionCallIn `json:"callIn" firestore:"callIn"`
+	LiveTake *QuestionLiveTake `json:"liveTake,omitempty" firestore:"liveTake,omitempty"`
+	// SettlementDue is set with LiveTake and cleared once its settlement
+	// completed, so recovery reads only takes that still need settling.
+	SettlementDue bool            `json:"settlementDue,omitempty" firestore:"settlementDue,omitempty"`
+	Text          string          `json:"text" firestore:"text"`
+	Author        Author          `json:"author" firestore:"author"`
+	Status        string          `json:"status" firestore:"status"`
+	Number        *int            `json:"number" firestore:"number"`
+	SubmittedAt   time.Time       `json:"submittedAt" firestore:"submittedAt"`
+	Decided       *Decided        `json:"decided" firestore:"decided"`
+	PresentedAt   *time.Time      `json:"presentedAt" firestore:"presentedAt"`
+	FinishedAt    *time.Time      `json:"finishedAt" firestore:"finishedAt"`
+	CallIn        *QuestionCallIn `json:"callIn" firestore:"callIn"`
 
 	// A video question's part (video.go; Sheet V2): who wrote the text, the
 	// AI's own text when the viewer changed it, and the clip.
 	TextSource string         `json:"textSource,omitempty" firestore:"textSource,omitempty"`
 	AIText     string         `json:"aiText,omitempty" firestore:"aiText,omitempty"`
 	Video      *QuestionVideo `json:"video,omitempty" firestore:"video,omitempty"`
+}
+
+// QuestionLiveTake identifies the first explicit on-air take by a current show host.
+type QuestionLiveTake struct {
+	At time.Time `json:"at" firestore:"at"`
+	By string    `json:"by" firestore:"by"`
 }
 
 // Author is question.author.
@@ -447,6 +543,9 @@ const (
 	FieldNumber        = "number"
 	FieldDecided       = "decided"
 	FieldPresentedAt   = "presentedAt"
+	FieldLiveTake      = "liveTake"
+	FieldSettlementDue = "settlementDue"
+	FieldAiredAt       = "airedAt"
 	FieldFinishedAt    = "finishedAt"
 	FieldSubmittedAt   = "submittedAt"
 	FieldText          = "text"
@@ -484,6 +583,19 @@ const (
 	FieldGrantedMinutes = "grantedMinutes"
 	FieldExtensions     = "extensions"
 	FieldStream         = "stream"
+	// FieldMode is stream.mode (L35).
+	FieldMode = "mode"
+	// The go-live picture's fields: show.channel and stream.vertical,
+	// stream.background, stream.destinationIDs, stream.verticalStatus and
+	// stream.verticalFailedAt; FieldChannels is the Space record's channels.
+	FieldChannel          = "channel"
+	FieldVertical         = "vertical"
+	FieldBackground       = "background"
+	FieldDestinationIDs   = "destinationIDs"
+	FieldBackgroundURLs   = "backgroundURLs"
+	FieldVerticalStatus   = "verticalStatus"
+	FieldVerticalFailedAt = "verticalFailedAt"
+	FieldChannels         = "channels"
 	// FieldLevel and FieldKind are edit's level.kind (Sheet 1c, A), never
 	// level itself; FieldPublishedAt is Publish's (P2).
 	FieldLevel       = "level"

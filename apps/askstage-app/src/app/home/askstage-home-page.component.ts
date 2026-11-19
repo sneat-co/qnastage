@@ -17,7 +17,7 @@ import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import { showCodeFrom } from '@sneat/extension-askstage';
 
-/** Accepts "k7f2xm", "askstage.tv/k7f2xm" or a full link; returns the code or undefined. */
+/** Accepts "k7f2xm", "askstage.tv/show/k7f2xm" or a full link; returns the code or undefined. */
 export const codeFrom = showCodeFrom;
 
 // Public landing: the visitor types the show code shown on the stream and

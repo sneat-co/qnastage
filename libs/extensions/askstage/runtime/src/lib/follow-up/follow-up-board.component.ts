@@ -15,9 +15,9 @@ import {
   MeetingRoomComponent,
   MEETING_ROOM_LABELS_EN,
   type IMeetingRoomEntry,
-} from '@sneat/ext-meeting';
-import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
-import { errorCode, errorText } from '../api-errors';
+} from '@sneat/extension-meetingus-ui';
+import { provideDailyRoomAdapter } from '@sneat/extension-meetingus-ui/daily';
+import { errorCode, errorText, viewerLimitText } from '../api-errors';
 import type { RoomAdmissionResponse } from '../room/room-admission-source';
 import { createShowRoomEntry } from '../room/show-room-entry';
 import {
@@ -26,6 +26,7 @@ import {
   isTemporaryFollowUpFailure,
   withFollowUpDeadline,
   type FollowUpStatus,
+  type GrantableRole,
   type TransferBody,
 } from './follow-up-source';
 
@@ -73,6 +74,7 @@ export class FollowUpBoardComponent implements OnInit {
   protected readonly name = signal('');
   protected readonly thanks = signal<string | undefined>(undefined);
   protected readonly contact = signal('');
+  protected readonly grantRole = signal<GrantableRole>('follow-upper');
   protected readonly defaultThanks = defaultThanks;
   protected readonly labels = MEETING_ROOM_LABELS_EN;
   protected readonly session = signal<RoomSession | undefined>(undefined);
@@ -342,13 +344,30 @@ export class FollowUpBoardComponent implements OnInit {
   async grant() {
     const id = this.contact().trim();
     if (!id || !this.data()?.canGrantFollowUpper) return;
+    const role = this.grantRole();
     await this.act(async (s) => {
-      const a = await this.api.grant(this.code(), id, s);
+      let a;
+      try {
+        a = await this.api.grant(this.code(), id, s, role);
+      } catch (e) {
+        if (errorCode(e) === 'viewer_limit') {
+          this.error.set(viewerLimitText(!!this.data()?.demo));
+          return;
+        }
+        throw e;
+      }
       s.throwIfAborted();
-      if (a?.contactID !== id || a.role !== 'follow-upper') throw Error();
+      if (a?.contactID !== id || a.role !== role) throw Error();
       this.contact.set('');
-      this.feedback.set('Follow-upper role assigned.');
+      this.feedback.set(
+        role === 'viewer'
+          ? 'Viewer role assigned. They can watch inside the call.'
+          : 'Follow-upper role assigned.',
+      );
     }, 'The role could not be assigned. Check the space contact ID and your permission to assign roles.');
+  }
+  protected setGrantRole(value: string) {
+    this.grantRole.set(value === 'viewer' ? 'viewer' : 'follow-upper');
   }
   async saveThanks() {
     if (!this.canSaveThanks()) return;

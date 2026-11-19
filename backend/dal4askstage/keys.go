@@ -8,6 +8,7 @@ package dal4askstage
 
 import (
 	"strconv"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
@@ -87,6 +88,29 @@ func NewPageKey(show ShowRef, k int) *record.Key {
 func NewStampKey(stampID string) *record.Key {
 	root := record.NewKeyWithID(const4askstage.ExtCollection, const4askstage.ExtensionIDString)
 	return record.NewKeyWithParentAndID(root, const4askstage.ShowStampsCollection, stampID)
+}
+
+// DemoIDTime is the time part of a demo claim's ID: the go-live time in UTC.
+const DemoIDTime = "20060102T150405Z"
+
+// DemoID is a demo claim's ID: the go-live time, yyyyMMddTHHmmssZ, then
+// "-{showID}", so two demos live in the same second do not collide and IDs
+// sort by time (L36).
+func DemoID(liveAt time.Time, showID string) string {
+	return liveAt.UTC().Format(DemoIDTime) + "-" + showID
+}
+
+// NewDemoKey is ext/askstage/demos/{demoID}, one demo's claim (L36).
+func NewDemoKey(demoID string) *record.Key {
+	root := record.NewKeyWithID(const4askstage.ExtCollection, const4askstage.ExtensionIDString)
+	return record.NewKeyWithParentAndID(root, const4askstage.DemosCollection, demoID)
+}
+
+// NewDemosRef is the collection ext/askstage/demos, for the free-pool and
+// per-account counts and the slot list.
+func NewDemosRef() dal.CollectionRef {
+	root := record.NewKeyWithID(const4askstage.ExtCollection, const4askstage.ExtensionIDString)
+	return dal.NewCollectionRef(const4askstage.DemosCollection, "", root)
 }
 
 // NewQuestionsRef is the collection …/shows/{showID}/questions, for the count

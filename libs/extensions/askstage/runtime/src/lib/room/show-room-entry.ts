@@ -1,6 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { MeetingEntryError, type IMeetingRoomEntry } from '@sneat/ext-meeting';
+import { errorCode, errorText } from '../api-errors';
+import { MeetingEntryError, type IMeetingRoomEntry } from '@sneat/extension-meetingus-ui';
 import type { SneatRoomAdmissionSource } from './room-admission-source';
+
+export const NOT_A_VIEWER = 'This show is private.';
+const NOT_OPENED = 'The host hasn’t opened this demo room yet.';
 
 /** One identity/show's callback; panel reopen retains only the retry deadline. */
 export function createShowRoomEntry(
@@ -8,6 +12,10 @@ export function createShowRoomEntry(
   code: string,
   isCurrent?: () => boolean,
   retry = { at: 0 },
+  /** A viewer's entry: a refusal means the person is not an invited viewer. */
+  viewer = false,
+  /** Called when a free demo's room is refused for a full pool or a spent account. */
+  onDemoRefused?: () => void,
 ): (signal: AbortSignal) => Promise<IMeetingRoomEntry> {
   return async (signal) => {
     checkActive(signal, isCurrent);
@@ -22,13 +30,30 @@ export function createShowRoomEntry(
     } catch (error) {
       checkActive(signal, isCurrent);
       const status = error instanceof HttpErrorResponse ? error.status : 0;
+      // A free demo's slot is taken when the host first enters: the host's
+      // refusals name the next free time; a guest's names the closed room.
+      const code = errorCode(error);
+      if (code === 'demo_pool_full' || code === 'demo_account_used')
+        onDemoRefused?.();
+      if (
+        code === 'demo_pool_full' ||
+        code === 'demo_account_used' ||
+        code === 'room_not_open'
+      )
+        throw new MeetingEntryError(
+          'entry-refused',
+          errorText(error, NOT_OPENED),
+          false,
+        );
       throw new MeetingEntryError(
         status === 401 || status === 403 || status === 404
           ? 'entry-refused'
           : 'provider-unavailable',
         status === 401
           ? 'Sign in before joining the video room.'
-          : 'The video room is not available to you right now. Return to the dashboard or try again later.',
+          : viewer && (status === 403 || status === 404)
+            ? NOT_A_VIEWER
+            : 'The video room is not available to you right now. Return to the dashboard or try again later.',
         status !== 401 && status !== 403 && status !== 404,
       );
     }
@@ -80,7 +105,9 @@ export function createShowRoomEntry(
       const message =
         pass.reason === 'ended' || pass.reason === 'cancelled'
           ? 'This show is over. Return to the dashboard.'
-          : 'You cannot enter this video room. Return to the dashboard.';
+          : viewer
+            ? NOT_A_VIEWER
+            : 'You cannot enter this video room. Return to the dashboard.';
       throw new MeetingEntryError('entry-refused', message, false);
     }
     throw new MeetingEntryError(

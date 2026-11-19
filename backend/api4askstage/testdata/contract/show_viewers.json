@@ -1,0 +1,17 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "viewers": [
+      {
+        "contactID": "contact1",
+        "name": "Ann Viewer"
+      }
+    ],
+    "limit": 20
+  }
+}

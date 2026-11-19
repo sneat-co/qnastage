@@ -35,7 +35,19 @@ export type AskstageErrorCode =
   | 'already_dated'
   | 'no_calendar_entry'
   | 'video_not_available'
-  | 'start_passed';
+  | 'start_passed'
+  | 'viewer_limit'
+  | 'demo_cohost_limit'
+  | 'demo_video_question_limit'
+  | 'demo_guest_limit'
+  | 'demo_pool_full'
+  | 'demo_account_used'
+  | 'room_not_open'
+  | 'channel_not_linked'
+  | 'channel_not_found'
+  | 'channel_forbidden'
+  | 'stream_key_unreadable'
+  | 'vertical_destination_missing';
 
 const ERROR_TEXT: Record<AskstageErrorCode, string> = {
   unauthenticated: 'Sign in to do this.',
@@ -67,6 +79,24 @@ const ERROR_TEXT: Record<AskstageErrorCode, string> = {
   video_not_available: 'Paid video shows are not available yet.',
   start_passed:
     'This show’s start time has passed. Move it to a later time first.',
+  viewer_limit: 'A show can have up to 20 viewers.',
+  demo_cohost_limit: 'A demo can have one co-host or moderator, not more.',
+  demo_video_question_limit:
+    'A demo can play 2 video questions. Both have been played.',
+  demo_guest_limit: 'A demo can have 2 guests on air. Both have been on air.',
+  demo_pool_full:
+    'All the free demos are taken for now. Try again later, or plan a new demo at €5.',
+  room_not_open: 'The host hasn’t opened this demo room yet.',
+  demo_account_used:
+    'Your account has used its free demo. To demo sooner, plan a new demo at €5.',
+  channel_not_linked:
+    'This channel is not linked here. Link it on the channel page.',
+  channel_not_found: 'This channel no longer exists. Pick another channel.',
+  channel_forbidden:
+    'You can’t stream to this channel. Ask its owner to link it here.',
+  stream_key_unreadable: 'We could not use the saved key. Paste it again.',
+  vertical_destination_missing:
+    'To also stream vertical, add a vertical stream key on the channel page or paste one.',
 };
 
 /** create_show's limit_reached names its limit (`error.limit`, slice 5 goldens error_limit_*.json). */
@@ -86,9 +116,28 @@ export function errorCode(err: unknown): AskstageErrorCode | undefined {
     : undefined;
 }
 
+/** A viewer_limit refusal: a demo allows 2 viewers, any other show 20. */
+export function viewerLimitText(demo: boolean): string {
+  return demo
+    ? 'A demo can have up to 2 viewers.'
+    : 'A show can have up to 20 viewers.';
+}
+
 /** The page's text for a refusal, or `fallback` when the outcome is unknown. */
 export function errorText(err: unknown, fallback: string): string {
   const code = errorCode(err);
+  if (code === 'demo_pool_full' || code === 'demo_account_used') {
+    const body = (err as { error?: { error?: Record<string, unknown> } })?.error
+      ?.error;
+    const at = demoRefusalTime(
+      body?.[code === 'demo_pool_full' ? 'nextFreeAt' : 'nextEligibleAt'],
+    );
+    return at
+      ? code === 'demo_pool_full'
+        ? `All the free demos are taken for now. The next one frees at ${at}. To demo sooner, plan a new demo at €5.`
+        : `Your account has used its free demo. It can have another on ${at}. To demo sooner, plan a new demo at €5.`
+      : ERROR_TEXT[code];
+  }
   if (code === 'limit_reached') {
     const limit = (err as { error?: { error?: { limit?: unknown } } })?.error
       ?.error?.limit;
@@ -96,6 +145,19 @@ export function errorText(err: unknown, fallback: string): string {
       return LIMIT_TEXT[limit];
   }
   return code ? ERROR_TEXT[code] : fallback;
+}
+
+function demoRefusalTime(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const t = new Date(value);
+  return Number.isNaN(t.getTime())
+    ? undefined
+    : t.toLocaleString(undefined, {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
 }
 
 /**

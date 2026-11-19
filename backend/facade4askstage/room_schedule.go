@@ -32,6 +32,9 @@ type RoomSchedule struct {
 	OpensAt, StartsAt, EndsAt time.Time
 	ContactIDs                []string
 	Cancelled                 bool
+	// MaxConnections is the room's connection cap for Meetingus's
+	// Schedule.MaxConnections: 6 for a demo (L36), 0 for the default.
+	MaxConnections int
 }
 
 // ReadRoomSchedule reads only through tx. Room windows are not Go-live policy:
@@ -66,12 +69,13 @@ func ReadRoomSchedule(ctx context.Context, tx dal.ReadSession, show dal4askstage
 		return zero, ErrInvalidRoomSchedule
 	}
 	planned := entry.Planned.UTC()
-	out := RoomSchedule{OpensAt: planned.Add(-clock.RoomOpensBefore), StartsAt: planned, EndsAt: planned.Add(clock.NotLiveCloseAfter), ContactIDs: slices.Clone(entry.ContactIDs), Cancelled: entry.Canceled || s.State == dbo4askstage.ShowStateCancelled || s.State == dbo4askstage.ShowStateEnded}
+	lim := clock.LimitsFor(s.IsDemo())
+	out := RoomSchedule{MaxConnections: demoRoomCap(s), OpensAt: planned.Add(-lim.RoomOpensBefore), StartsAt: planned, EndsAt: planned.Add(lim.NotLiveCloseAfter), ContactIDs: slices.Clone(entry.ContactIDs), Cancelled: entry.Canceled || s.State == dbo4askstage.ShowStateCancelled || s.State == dbo4askstage.ShowStateEnded}
 	if s.LiveAt != nil {
-		if s.State == dbo4askstage.ShowStateScheduled || s.LiveAt.IsZero() || s.LiveAt.Nanosecond() != 0 || s.LiveAt.Before(out.OpensAt) || s.Extensions < 0 || s.Extensions > clock.MaxExtensions || s.GrantedMinutes != int((clock.IncludedLimit+time.Duration(s.Extensions)*clock.ExtensionStep)/time.Minute) {
+		if s.State == dbo4askstage.ShowStateScheduled || s.LiveAt.IsZero() || s.LiveAt.Nanosecond() != 0 || s.LiveAt.Before(out.OpensAt) || s.Extensions < 0 || s.Extensions > lim.MaxExtensions || s.GrantedMinutes != int((lim.IncludedLimit+time.Duration(s.Extensions)*lim.ExtensionStep)/time.Minute) {
 			return zero, ErrInvalidRoomSchedule
 		}
-		out.EndsAt = s.LiveAt.UTC().Add(time.Duration(s.GrantedMinutes)*time.Minute + clock.WrapUp)
+		out.EndsAt = s.LiveAt.UTC().Add(time.Duration(s.GrantedMinutes)*time.Minute + lim.WrapUp)
 	} else if s.State == dbo4askstage.ShowStateLive || s.Extensions != 0 || s.GrantedMinutes != 0 {
 		return zero, ErrInvalidRoomSchedule
 	}
@@ -80,4 +84,11 @@ func ReadRoomSchedule(ctx context.Context, tx dal.ReadSession, show dal4askstage
 	id := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%d\x00%t", show.SpaceID, show.ShowID, planned.Unix(), out.Cancelled)))
 	out.OccurrenceRevision = fmt.Sprintf("%x", id)
 	return out, nil
+}
+
+func demoRoomCap(s *dbo4askstage.ShowDbo) int {
+	if s.IsDemo() {
+		return DemoMaxRoomConnections
+	}
+	return 0
 }
