@@ -221,3 +221,46 @@ func TestOnStreamByCode(t *testing.T) {
 	}
 	require.Positive(t, faults)
 }
+
+// Where a guest leaves the picture the lower third drops at once: taken off
+// stage, or broadcast consent withdrawn. A failed hide stays remembered
+// (logged) for the Studio refresh to retry.
+func TestFeaturedBannerDropsAtTheChange(t *testing.T) {
+	e := newStageEnv(t)
+	b := &bannerStreamer{fakeStreamer: &fakeStreamer{}}
+	e.f.streamer = b
+	_, err := e.set(true, 3)
+	require.NoError(t, err)
+	e.f.banners.set(testShow, guestUser.UserID)
+	b.err = errFault
+	_, err = e.set(false, 4)
+	require.NoError(t, err)
+	require.Equal(t, guestUser.UserID, e.f.banners.get(testShow), "the failed hide is retried later")
+	b.err = nil
+	_, err = e.set(true, 5)
+	require.NoError(t, err)
+	_, err = e.set(false, 6)
+	require.NoError(t, err)
+	require.Empty(t, e.f.banners.get(testShow))
+	require.Equal(t, []StreamBanner{{}, {}}, b.banners)
+	e.f.banners.set(testShow, "u_someone_else")
+	_, err = e.set(true, 7)
+	require.NoError(t, err)
+	_, err = e.set(false, 8)
+	require.NoError(t, err)
+	require.Len(t, b.banners, 2, "another person's banner stays")
+
+	w, _, _, r := callerPromptEnv(t)
+	_, err = w.f.PromptCallInByCode(t.Context(), hostUser, r)
+	require.NoError(t, err)
+	w.f.broadcastWithdrawal = withdrawnFixture()
+	show, err := w.f.ResolveCode(t.Context(), r.Code)
+	require.NoError(t, err)
+	wb := &bannerStreamer{fakeStreamer: &fakeStreamer{}}
+	w.f.streamer = wb
+	w.f.banners.set(show, viewer1.UserID)
+	_, err = w.f.WithdrawBroadcastConsentByCode(t.Context(), viewer1, r.Code)
+	require.NoError(t, err)
+	require.Empty(t, w.f.banners.get(show))
+	require.Equal(t, []StreamBanner{{}}, wb.banners)
+}

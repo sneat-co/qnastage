@@ -10,6 +10,7 @@ import (
 	"github.com/dal-go/record"
 	"github.com/sneat-co/meetingus/backend/line4meetingus"
 	"github.com/sneat-co/meetingus/backend/provider4meetingus"
+	"github.com/strongo/logus"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
@@ -100,12 +101,25 @@ func (f *Facade) SetStreamBannerByCode(ctx context.Context, caller Caller, req S
 }
 
 // dropBanner hides the lower third of a person no longer on the stream
-// (best effort: on a failure it stays remembered and the next refresh tries
-// again).
+// (best effort: on a failure it stays remembered, is logged, and the
+// Studio's next caption refresh tries again).
 func (f *Facade) dropBanner(ctx context.Context, show dal4askstage.ShowRef, userID string) {
 	setter, ok := f.streamer.(StreamBannerSetter)
-	if !ok || setter.SetStreamBanner(ctx, show, StreamBanner{}) == nil {
-		f.banners.clearIf(show, userID)
+	if ok {
+		if err := setter.SetStreamBanner(ctx, show, StreamBanner{}); err != nil {
+			logus.Warningf(ctx, "askstage: hiding the lower third of %s/%s failed, the next refresh retries: %v", show.SpaceID, show.ShowID, err)
+			return
+		}
+	}
+	f.banners.clearIf(show, userID)
+}
+
+// dropFeatured hides the lower third right away when userID is the person
+// it features and has just left the picture (taken off stage, or withdrew
+// broadcast consent), so their name never waits for a Studio refresh.
+func (f *Facade) dropFeatured(ctx context.Context, show dal4askstage.ShowRef, userID string) {
+	if f.banners.get(show) == userID {
+		f.dropBanner(ctx, show, userID)
 	}
 }
 
