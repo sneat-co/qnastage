@@ -29,7 +29,9 @@ concurrency:
 
 jobs:
   deploy:
-    uses: sneat-co/cicd/.github/workflows/cf-deploy.yml@main
+    # Pinned like ci.yml's reusable workflows: a mutable ref can pull in an
+    # action the Actions allowlist rejects.
+    uses: sneat-co/cicd/.github/workflows/cf-deploy.yml@295ec306a0d49bd2be9bfbbca08f959d7f293cd5
     with:
       working-directory: websites/askstage.tv
       build-command: pnpm build
