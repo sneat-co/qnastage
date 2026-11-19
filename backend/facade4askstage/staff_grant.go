@@ -218,8 +218,9 @@ func (f *Facade) viewerGrantAuthority(ctx context.Context, tx dal.ReadSession, s
 
 // viewerAuthority is viewerGrantAuthority for the viewer role that also says
 // whether the caller is a current member of the show's Space (with Space
-// roles), from the same reads: show_contacts needs both (Opus finding 1).
-// Read faults are staffGrantUnavailable (503), refusals staffGrantRefusal.
+// roles), from the same reads: show_contacts needs both. Read faults are
+// staffGrantUnavailable (503), refusals staffGrantRefusal; member is meaningful
+// only when err is nil.
 func (f *Facade) viewerAuthority(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, caller Caller) (member bool, err error) {
 	if f.roomMemberAccess != nil {
 		a, err := f.roomMemberAccess.ReadRoomMemberAccess(ctx, tx, show, caller.UserID)

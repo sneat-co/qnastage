@@ -144,8 +144,8 @@ func TestShowContactsByCode(t *testing.T) {
 }
 
 // A host from outside the Space may manage viewers by contact ID but never
-// browse the Space's people (Opus finding 1); members through either reader
-// may; read faults are returned.
+// browse the Space's people; members through either reader may; read
+// faults answer 503 (staffGrantUnavailable).
 func TestShowContactsNeedsSpaceMember(t *testing.T) {
 	db, _, p, r := staffSeed(t)
 	putShow(t, db, testShow, &dbo4askstage.ShowDbo{Code: r.Code, State: dbo4askstage.ShowStateLive, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}})
