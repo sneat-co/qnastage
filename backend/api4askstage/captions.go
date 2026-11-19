@@ -9,17 +9,20 @@ import (
 	"github.com/sneat-co/askstage/backend/facade4askstage"
 )
 
-// Tile caption routes (studio-show-design A8, R4b–R4e). A person reads and
+// Tile caption routes (studio-show-design A8, R4b–R4f). A person reads and
 // changes their own caption; the show's host, co-host or moderator reads the
-// list and proposes, accepts or rejects anyone's. Every change names the rev
-// it was made from (a stale one answers 409 stale), so a retry is harmless.
+// list and proposes or accepts anyone's (a moderator not a host's); only the
+// person rejects, and only a host or co-host asks for a rejoin. Every change
+// names the rev it was made from (a stale one answers 409 stale), so a retry
+// is harmless; an action the caption's state does not allow answers 409
+// invalid_state.
 const (
 	PathShowCaption   = "show_caption"
 	PathShowCaptions  = "show_captions"
 	PathSetCaption    = "set_caption"
 	PathAcceptCaption = "accept_caption"
 	PathRejectCaption = "reject_caption"
-	// PathRequestCaptionRejoin is the staff's "Apply now" for a person.
+	// PathRequestCaptionRejoin is the host's "Apply now" for a person.
 	PathRequestCaptionRejoin = "request_caption_rejoin"
 )
 
@@ -37,9 +40,10 @@ type CaptionAnswer struct {
 	Caption *facade4askstage.Caption `json:"caption"`
 }
 
-// CaptionsAnswer is show_captions' list.
+// CaptionsAnswer is show_captions' list: each caption with mine, onAir and
+// host (facade4askstage.CaptionRow).
 type CaptionsAnswer struct {
-	Captions []facade4askstage.Caption `json:"captions"`
+	Captions []facade4askstage.CaptionRow `json:"captions"`
 }
 
 // The caption refusals. None wraps another facade error.
@@ -92,22 +96,22 @@ func (a *API) captionRoutes(get, post func(string, func(http.ResponseWriter, *ht
 }
 
 // PathSetStreamBanner is POST set_stream_banner: the Studio's featured-speaker
-// lower third (A16), shown or hidden on the live stream.
+// lower third (A16): the featured person's agreed caption shown on the live
+// stream, or hidden.
 const PathSetStreamBanner = "set_stream_banner"
 
-// StreamBannerBody is set_stream_banner's body; visible false hides it.
+// StreamBannerBody is set_stream_banner's body: visible with the userID to
+// feature, or visible false (no userID) to hide it.
 type StreamBannerBody struct {
-	Code     string `json:"code"`
-	Title    string `json:"title,omitempty"`
-	Subtitle string `json:"subtitle,omitempty"`
-	Visible  bool   `json:"visible"`
+	Code    string `json:"code"`
+	UserID  string `json:"userID,omitempty"`
+	Visible bool   `json:"visible"`
 }
 
 func (a *API) streamBannerRoute(post func(string, func(http.ResponseWriter, *http.Request, *facade4askstage.Facade))) {
 	post(PathSetStreamBanner, func(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 		signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b StreamBannerBody) (struct{}, error) {
-			err := f.SetStreamBannerByCode(r.Context(), c, facade4askstage.StreamBannerRequest{Code: b.Code,
-				StreamBanner: facade4askstage.StreamBanner{Title: b.Title, Subtitle: b.Subtitle, Visible: b.Visible}})
+			err := f.SetStreamBannerByCode(r.Context(), c, facade4askstage.StreamBannerRequest{Code: b.Code, UserID: b.UserID, Visible: b.Visible})
 			if err != nil && classify(err) == unavailable {
 				err = facade4askstage.ErrRoomUnavailable
 			}

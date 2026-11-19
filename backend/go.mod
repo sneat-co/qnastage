@@ -7,6 +7,7 @@ toolchain go1.27.4
 require (
 	github.com/dal-go/dalgo v0.102.6
 	github.com/dal-go/record v0.1.5
+	github.com/sneat-co/meetingus/backend v0.7.0
 	github.com/sneat-co/paymentus/backend v0.84.0
 	github.com/sneat-co/sneat-core-modules v0.126.0
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0
@@ -40,6 +41,7 @@ require (
 	github.com/googleapis/gax-go/v2 v2.27.0 // indirect
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
+	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/sneat-co/sneat-ext-contracts/media v0.1.2 // indirect
 	github.com/sneat-co/sneat-translations v0.10.18 // indirect
 	github.com/strongo/analytics v0.2.12 // indirect

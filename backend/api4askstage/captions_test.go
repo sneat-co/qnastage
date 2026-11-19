@@ -11,84 +11,127 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/meetingus/backend/contract4meetingus"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/stretchr/testify/require"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/facade4askstage"
 )
 
-// apiCaptions is a minimal caption store: Set/Accept/Reject check the
-// revision and move the state the way Meetingus does for these cases.
+// apiCaptions is Meetingus's caption store in memory: each change goes
+// through Meetingus's CaptionChange.Apply, and the store adds the rev check,
+// Rev+1, UpdatedAt, UpdatedBy and the rejoin stamp, as the room does.
 type apiCaptions struct {
-	byUser map[string]facade4askstage.Caption
+	byUser map[string]contract4meetingus.Caption
 	err    error
+}
+
+var captionAt = time.Date(2026, 11, 21, 17, 55, 0, 0, time.UTC)
+
+func apiCaption(userID string, c contract4meetingus.Caption) facade4askstage.Caption {
+	effective, _ := c.Effective()
+	return facade4askstage.Caption{UserID: userID, UserLine: c.UserLine, ModeratorLine: c.ModeratorLine, Agreed: c.Agreed, Effective: effective,
+		State: string(c.State), Rev: c.Rev, UpdatedAt: c.UpdatedAt, UpdatedBy: c.UpdatedBy, RejoinRequestedAt: c.RejoinRequestedAt}
 }
 
 func (c *apiCaptions) Get(_ context.Context, _ dal4askstage.ShowRef, userID string) (facade4askstage.Caption, error) {
 	got, ok := c.byUser[userID]
 	if !ok {
-		return got, facade4askstage.ErrCaptionNotFound
+		return facade4askstage.Caption{}, facade4askstage.ErrCaptionNotFound
 	}
-	return got, c.err
+	return apiCaption(userID, got), c.err
 }
 
 func (c *apiCaptions) List(context.Context, dal4askstage.ShowRef) ([]facade4askstage.Caption, error) {
-	return []facade4askstage.Caption{c.byUser[uidViewerA]}, c.err
+	return []facade4askstage.Caption{apiCaption(uidViewerA, c.byUser[uidViewerA])}, c.err
 }
 
-var captionAt = time.Date(2026, 11, 21, 17, 55, 0, 0, time.UTC)
+func (c *apiCaptions) apply(ch contract4meetingus.CaptionChange) (facade4askstage.Caption, error) {
+	cur, ok := c.byUser[ch.UserID]
+	var stored *contract4meetingus.Caption
+	if ok {
+		stored = &cur
+	}
+	next, changed, err := ch.Apply(stored)
+	if err != nil || !changed {
+		return apiCaption(ch.UserID, cur), err
+	}
+	if ch.Rev != cur.Rev {
+		return facade4askstage.Caption{}, contract4meetingus.ErrCaptionStale
+	}
+	next.Rev, next.UpdatedAt, next.UpdatedBy = cur.Rev+1, captionAt, ch.By
+	if ch.Action == contract4meetingus.CaptionRequestRejoin {
+		at := next.UpdatedAt
+		next.RejoinRequestedAt = &at
+	}
+	c.byUser[ch.UserID] = next
+	return apiCaption(ch.UserID, next), nil
+}
 
 func (c *apiCaptions) Set(_ context.Context, _ dal4askstage.ShowRef, ch facade4askstage.CaptionChange) (facade4askstage.Caption, error) {
-	cur := c.byUser[ch.UserID]
-	if cur.Rev != ch.Rev {
-		return cur, facade4askstage.ErrStale
-	}
-	cur.Rev++
-	cur.UpdatedAt, cur.UpdatedBy = captionAt, ch.ActorUserID
-	if ch.Actor == facade4askstage.CaptionActorModerator {
-		cur.ModeratorLine, cur.State, cur.Effective = ch.Line, facade4askstage.CaptionAwaitingUser, ch.Line
-	} else {
-		cur.UserLine, cur.State = ch.Line, facade4askstage.CaptionAwaitingModerator
-	}
-	c.byUser[ch.UserID] = cur
-	return cur, nil
+	return c.apply(contract4meetingus.CaptionChange{UserID: ch.UserID, By: ch.ActorUserID, Actor: contract4meetingus.CaptionActor(ch.Actor),
+		Action: contract4meetingus.CaptionSetLine, Line: ch.Line, Rev: ch.Rev})
 }
 
-func (c *apiCaptions) decide(d facade4askstage.CaptionDecision, state, agreed func(facade4askstage.Caption) string) (facade4askstage.Caption, error) {
-	cur := c.byUser[d.UserID]
-	if cur.Rev != d.Rev {
-		return cur, facade4askstage.ErrStale
-	}
-	cur.Rev++
-	cur.State, cur.Agreed = state(cur), agreed(cur)
-	cur.UpdatedBy = d.ActorUserID
-	c.byUser[d.UserID] = cur
-	return cur, nil
+func (c *apiCaptions) decide(d facade4askstage.CaptionDecision, action contract4meetingus.CaptionAction) (facade4askstage.Caption, error) {
+	return c.apply(contract4meetingus.CaptionChange{UserID: d.UserID, By: d.ActorUserID, Actor: contract4meetingus.CaptionActor(d.Actor), Action: action, Rev: d.Rev})
 }
 
 func (c *apiCaptions) Accept(_ context.Context, _ dal4askstage.ShowRef, d facade4askstage.CaptionDecision) (facade4askstage.Caption, error) {
-	return c.decide(d, func(facade4askstage.Caption) string { return facade4askstage.CaptionAgreed },
-		func(cur facade4askstage.Caption) string { return cur.ModeratorLine })
+	return c.decide(d, contract4meetingus.CaptionAccept)
 }
 
 func (c *apiCaptions) RequestRejoin(_ context.Context, _ dal4askstage.ShowRef, d facade4askstage.CaptionDecision) (facade4askstage.Caption, error) {
-	got, err := c.decide(d, func(cur facade4askstage.Caption) string { return cur.State }, func(cur facade4askstage.Caption) string { return cur.Agreed })
-	got.RejoinRequestedAt = &captionAt
-	c.byUser[d.UserID] = got
-	return got, err
+	return c.decide(d, contract4meetingus.CaptionRequestRejoin)
 }
 
 func (c *apiCaptions) Reject(_ context.Context, _ dal4askstage.ShowRef, d facade4askstage.CaptionDecision) (facade4askstage.Caption, error) {
-	return c.decide(d, func(facade4askstage.Caption) string { return facade4askstage.CaptionRejectedByUser },
-		func(cur facade4askstage.Caption) string { return cur.Agreed })
+	return c.decide(d, contract4meetingus.CaptionReject)
+}
+
+// captionRoles makes uidViewerA an invited guest of any show (on air
+// capable) and uidHost a host.
+type captionRoles struct{}
+
+func (captionRoles) ParticipantRoles(_ context.Context, _ coretypes.SpaceID, _, uid string) ([]string, error) {
+	switch uid {
+	case uidViewerA:
+		return []string{facade4askstage.ParticipantRoleGuest}, nil
+	case uidModerator:
+		return []string{facade4askstage.ParticipantRoleModerator}, nil
+	case uidHost:
+		return []string{facade4askstage.ParticipantRoleHost}, nil
+	}
+	return nil, nil
+}
+
+// captionContacts answers a member contact for everyone.
+type captionContacts struct{}
+
+func (captionContacts) MemberContactID(_ context.Context, _ coretypes.SpaceID, userID string) (string, error) {
+	return "c-" + userID, nil
+}
+
+// onAirOptions lets uidViewerA enter the room as a guest.
+func onAirOptions(opts facade4askstage.Options) facade4askstage.Options {
+	opts.Roles, opts.Contacts = captionRoles{}, captionContacts{}
+	sr := spaceRoles{}
+	for k, v := range opts.SpaceRoles.(spaceRoles) {
+		sr[k] = v
+	}
+	sr[uidViewerA] = []string{facade4askstage.SpaceRoleContributor}
+	opts.SpaceRoles = sr
+	return opts
 }
 
 func captionsEnv(t *testing.T) (*env, *apiCaptions, string) {
 	t.Helper()
 	e, _, opts, id, _ := videoStartEnv(t)
-	caps := &apiCaptions{byUser: map[string]facade4askstage.Caption{
-		uidViewerA: {UserID: uidViewerA, UserLine: "Viewer A", Agreed: "Viewer A", Effective: "Viewer A", State: facade4askstage.CaptionAgreed, Rev: 1, UpdatedAt: captionAt, UpdatedBy: uidViewerA},
+	caps := &apiCaptions{byUser: map[string]contract4meetingus.Caption{
+		uidViewerA: {UserLine: "Viewer A", Agreed: "Viewer A", State: contract4meetingus.CaptionAgreed, Rev: 1, UpdatedAt: captionAt, UpdatedBy: uidViewerA},
 	}}
+	opts = onAirOptions(opts)
 	opts.Captions = caps
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 	e.noTick = false
@@ -108,7 +151,7 @@ func captionScenario(t *testing.T) []recorded {
 		{"reject_caption", e.must(http.MethodPost, PathRejectCaption, uidViewerA, body("", "", 2))},
 		{"accept_caption", e.must(http.MethodPost, PathAcceptCaption, uidViewerA, body("", "", 3))},
 		{"request_caption_rejoin", e.must(http.MethodPost, PathRequestCaptionRejoin, uidOwner, body(uidViewerA, "", 4))},
-		{"error_caption_stale", e.do(http.MethodPost, PathAcceptCaption, uidViewerA, body("", "", 3))},
+		{"error_caption_stale", e.do(http.MethodPost, PathSetCaption, uidViewerA, body("", "Viewer A - Cook", 3))},
 		{"error_caption_not_found", e.do(http.MethodGet, PathShowCaption+"?code="+code, uidViewerB, "")},
 	}
 }
@@ -117,8 +160,14 @@ func TestCaptionRoutesHTTP(t *testing.T) {
 	e, caps, code := captionsEnv(t)
 	require.Equal(t, http.StatusBadRequest, e.do(http.MethodPost, PathSetCaption, uidViewerA, fmt.Sprintf(`{"code":%q,"line":"x"}`, code)).Code, "rev is required")
 	require.Equal(t, http.StatusForbidden, e.do(http.MethodGet, PathShowCaptions+"?code="+code, uidViewerB, "").Code)
+	e.must(http.MethodPost, PathSetCaption, uidOwner, fmt.Sprintf(`{"code":%q,"userID":%q,"line":"Viewer A - Chef","rev":1}`, code, uidViewerA))
+	require.Equal(t, http.StatusBadRequest, e.do(http.MethodPost, PathRejectCaption, uidOwner, fmt.Sprintf(`{"code":%q,"userID":%q,"rev":2}`, code, uidViewerA)).Code, "a moderator never rejects")
+	e.must(http.MethodPost, PathRejectCaption, uidViewerA, fmt.Sprintf(`{"code":%q,"rev":2}`, code))
+	w := e.do(http.MethodPost, PathRequestCaptionRejoin, uidOwner, fmt.Sprintf(`{"code":%q,"userID":%q,"rev":3}`, code, uidViewerA))
+	require.Equal(t, http.StatusConflict, w.Code, "no rejoin while the person rejects the line")
+	require.Contains(t, w.Body.String(), "invalid_state")
 	caps.err = errors.New("store text key=secret")
-	w := e.do(http.MethodGet, PathShowCaption+"?code="+code, uidViewerA, "")
+	w = e.do(http.MethodGet, PathShowCaption+"?code="+code, uidViewerA, "")
 	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 	require.NotContains(t, w.Body.String(), "secret")
 }
@@ -135,12 +184,16 @@ func (b bannerPorts) SetStreamBanner(context.Context, dal4askstage.ShowRef, faca
 // bannerScenario pins set_stream_banner on a live streaming show.
 func bannerScenario(t *testing.T) []recorded {
 	e, ports, opts, id, start := videoStartEnv(t)
+	opts = onAirOptions(opts)
 	opts.Streamer = bannerPorts{videoStartPorts: ports}
+	opts.Captions = &apiCaptions{byUser: map[string]contract4meetingus.Caption{
+		uidViewerA: {UserLine: "Viewer A - Chef", Agreed: "Viewer A - Chef", State: contract4meetingus.CaptionAgreed, Rev: 1, UpdatedAt: captionAt, UpdatedBy: uidViewerA},
+	}}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 	e.must(http.MethodPost, PathStartVideoShow, uidOwner, start)
 	code := e.storedShow(id).Code
 	return []recorded{{"set_stream_banner", e.must(http.MethodPost, PathSetStreamBanner, uidOwner,
-		fmt.Sprintf(`{"code":%q,"title":"Alex T","subtitle":"Founder of AskStage.tv","visible":true}`, code))}}
+		fmt.Sprintf(`{"code":%q,"userID":%q,"visible":true}`, code, uidViewerA))}}
 }
 
 func TestStreamBannerHTTP(t *testing.T) {

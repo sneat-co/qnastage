@@ -6,23 +6,67 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/meetingus/backend/contract4meetingus"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/stretchr/testify/require"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
 
-// fakeCaptions is Meetingus's caption store in memory, with a minimal state
-// machine: enough to see who acted and with which revision.
+// fakeCaptions is Meetingus's caption store in memory: every change goes
+// through Meetingus's own CaptionChange.Apply, and the store adds what the
+// room does (the rev check, Rev+1, UpdatedAt, UpdatedBy, the rejoin stamp),
+// so the fixtures pin the real rules.
 type fakeCaptions struct {
-	byUser map[string]Caption
+	byUser map[string]contract4meetingus.Caption
+	now    func() time.Time
 	err    error
 	calls  []string
 }
 
-func newFakeCaptions() *fakeCaptions { return &fakeCaptions{byUser: map[string]Caption{}} }
+func newFakeCaptions(now func() time.Time) *fakeCaptions {
+	return &fakeCaptions{byUser: map[string]contract4meetingus.Caption{}, now: now}
+}
+
+// fromMeetingus is the port's Caption for userID's stored caption.
+func fromMeetingus(userID string, c contract4meetingus.Caption) Caption {
+	effective, _ := c.Effective()
+	return Caption{UserID: userID, UserLine: c.UserLine, ModeratorLine: c.ModeratorLine, Agreed: c.Agreed, Effective: effective,
+		State: string(c.State), Rev: c.Rev, UpdatedAt: c.UpdatedAt, UpdatedBy: c.UpdatedBy, RejoinRequestedAt: c.RejoinRequestedAt}
+}
+
+func (c *fakeCaptions) apply(ch contract4meetingus.CaptionChange) (Caption, error) {
+	c.calls = append(c.calls, string(ch.Action)+":"+string(ch.Actor)+":"+ch.UserID)
+	if c.err != nil {
+		return Caption{}, c.err
+	}
+	cur, ok := c.byUser[ch.UserID]
+	var stored *contract4meetingus.Caption
+	if ok {
+		stored = &cur
+	}
+	next, changed, err := ch.Apply(stored)
+	if err != nil {
+		return Caption{}, err
+	}
+	if !changed {
+		return fromMeetingus(ch.UserID, cur), nil // a retried change is a no-op
+	}
+	if ch.Rev != cur.Rev {
+		return Caption{}, contract4meetingus.ErrCaptionStale
+	}
+	next.Rev, next.UpdatedAt, next.UpdatedBy = cur.Rev+1, c.now(), ch.By
+	if ch.Action == contract4meetingus.CaptionRequestRejoin {
+		at := next.UpdatedAt
+		next.RejoinRequestedAt = &at
+	}
+	c.byUser[ch.UserID] = next
+	return fromMeetingus(ch.UserID, next), nil
+}
 
 func (c *fakeCaptions) Get(_ context.Context, _ dal4askstage.ShowRef, userID string) (Caption, error) {
 	c.calls = append(c.calls, "get:"+userID)
@@ -33,7 +77,7 @@ func (c *fakeCaptions) Get(_ context.Context, _ dal4askstage.ShowRef, userID str
 	if !ok {
 		return Caption{}, ErrCaptionNotFound
 	}
-	return got, nil
+	return fromMeetingus(userID, got), nil
 }
 
 func (c *fakeCaptions) List(context.Context, dal4askstage.ShowRef) ([]Caption, error) {
@@ -42,128 +86,269 @@ func (c *fakeCaptions) List(context.Context, dal4askstage.ShowRef) ([]Caption, e
 		return nil, c.err
 	}
 	var out []Caption
-	for _, v := range c.byUser {
-		out = append(out, v)
+	for _, uid := range []string{guestID, hostUser.UserID, organiser.UserID, viewer1.UserID} {
+		if got, ok := c.byUser[uid]; ok {
+			out = append(out, fromMeetingus(uid, got))
+		}
 	}
 	return out, nil
 }
 
 func (c *fakeCaptions) Set(_ context.Context, _ dal4askstage.ShowRef, ch CaptionChange) (Caption, error) {
-	c.calls = append(c.calls, "set:"+ch.Actor+":"+ch.UserID+":"+ch.ActorUserID)
-	if c.err != nil {
-		return Caption{}, c.err
-	}
-	cur := c.byUser[ch.UserID]
-	if cur.Rev != ch.Rev {
-		return Caption{}, ErrStale
-	}
-	cur.UserID, cur.Rev = ch.UserID, cur.Rev+1
-	if ch.Actor == CaptionActorSelf {
-		cur.UserLine, cur.State = ch.Line, CaptionAwaitingModerator
-	} else {
-		cur.ModeratorLine, cur.State = ch.Line, CaptionAwaitingUser
-	}
-	c.byUser[ch.UserID] = cur
-	return cur, nil
+	return c.apply(contract4meetingus.CaptionChange{UserID: ch.UserID, By: ch.ActorUserID, Actor: contract4meetingus.CaptionActor(ch.Actor),
+		Action: contract4meetingus.CaptionSetLine, Line: ch.Line, Rev: ch.Rev})
 }
 
-func (c *fakeCaptions) decide(d CaptionDecision, state string) (Caption, error) {
-	c.calls = append(c.calls, state+":"+d.Actor+":"+d.UserID)
-	cur := c.byUser[d.UserID]
-	if cur.Rev != d.Rev {
-		return Caption{}, ErrStale
-	}
-	cur.Rev++
-	cur.State = state
-	c.byUser[d.UserID] = cur
-	return cur, nil
+func (c *fakeCaptions) decide(d CaptionDecision, action contract4meetingus.CaptionAction) (Caption, error) {
+	return c.apply(contract4meetingus.CaptionChange{UserID: d.UserID, By: d.ActorUserID, Actor: contract4meetingus.CaptionActor(d.Actor), Action: action, Rev: d.Rev})
 }
 
 func (c *fakeCaptions) Accept(_ context.Context, _ dal4askstage.ShowRef, d CaptionDecision) (Caption, error) {
-	return c.decide(d, CaptionAgreed)
-}
-
-func (c *fakeCaptions) RequestRejoin(_ context.Context, _ dal4askstage.ShowRef, d CaptionDecision) (Caption, error) {
-	got, err := c.decide(d, CaptionAgreed)
-	got.RejoinRequestedAt = &friStart
-	c.byUser[d.UserID] = got
-	return got, err
+	return c.decide(d, contract4meetingus.CaptionAccept)
 }
 
 func (c *fakeCaptions) Reject(_ context.Context, _ dal4askstage.ShowRef, d CaptionDecision) (Caption, error) {
-	return c.decide(d, CaptionRejectedByUser)
+	return c.decide(d, contract4meetingus.CaptionReject)
+}
+
+func (c *fakeCaptions) RequestRejoin(_ context.Context, _ dal4askstage.ShowRef, d CaptionDecision) (Caption, error) {
+	return c.decide(d, contract4meetingus.CaptionRequestRejoin)
 }
 
 const guestID = "u_guest1"
+
+// agreedCaption is a stored caption the person set themselves.
+func agreedCaption(line, by string) contract4meetingus.Caption {
+	return contract4meetingus.Caption{UserLine: line, Agreed: line, State: contract4meetingus.CaptionAgreed, Rev: 1, UpdatedAt: friStart, UpdatedBy: by}
+}
+
+// newCaptionEnv is a video show whose room admits guestID (an invited
+// guest) and hostUser (a host): both may be on air. The organiser (the
+// Space's owner) enters backstage, modUser is a moderator, viewer1 nobody.
+func newCaptionEnv(t *testing.T) (*videoEnv, *fakeCaptions) {
+	t.Helper()
+	v := newVideoEnv(t)
+	roles := defaultRoles()
+	roles.roles[guestID] = []string{ParticipantRoleGuest}
+	v.f.roles = roles
+	spaceRoles := defaultSpaceRoles()
+	spaceRoles.roles[hostUser.UserID] = []string{SpaceRoleContributor}
+	spaceRoles.roles[guestID] = []string{SpaceRoleContributor}
+	v.f.spaceRoles = spaceRoles
+	contacts := allContacts()
+	contacts.ids[guestID] = "c-guest"
+	v.f.contacts = contacts
+	caps := newFakeCaptions(v.clock.now)
+	v.f.captions = caps
+	return v, caps
+}
 
 func TestCaptionLineAndDefault(t *testing.T) {
 	line, err := CaptionLine("  Alex T - Founder of AskStage.tv ")
 	require.NoError(t, err)
 	require.Equal(t, "Alex T - Founder of AskStage.tv", line)
-	for _, bad := range []string{"", "   ", strings.Repeat("a", 49), "two\nlines"} {
+	line, err = CaptionLine("René")
+	require.NoError(t, err)
+	require.Equal(t, "René", line, "NFC")
+	for _, bad := range []string{"", "   ", strings.Repeat("a", 49), "two\nlines", "zero​width", "---"} {
 		_, err := CaptionLine(bad)
 		require.ErrorIs(t, err, ErrBadRequest, bad)
 	}
+	_, err = CaptionLine("A" + strings.Repeat("👍🏽", 47))
+	require.NoError(t, err, "48 grapheme clusters fit")
 	require.Equal(t, "Alex Trakhimenok", DefaultCaption(" Alex\tTrakhimenok ", "u1"))
 	require.Equal(t, "u1", DefaultCaption("", "u1"))
+	require.Equal(t, "u1", DefaultCaption("​", "u1"))
 	require.Equal(t, strings.Repeat("é", 48), DefaultCaption(strings.Repeat("é", 60), "u1"))
+	require.Equal(t, "A"+strings.Repeat("👍🏽", 47), DefaultCaption("A"+strings.Repeat("👍🏽", 50), "u1"), "cut on a grapheme boundary")
+	require.Empty(t, DefaultCaption("", ""))
 }
 
-// R4d: the participant edits their own line, the show's staff anyone's; the
-// moderator's proposal waits for the participant, whose rejection blocks
-// entry (Meetingus's), and every change names its revision.
+// R4d with Meetingus's rules: the moderator's line is effective at once and
+// waits for the person; a rejection blocks entry, and then nobody asks the
+// person to rejoin (B1); a moderator never rejects; only the host asks for
+// a rejoin, and only for an agreed line.
 func TestShowCaptionFlow(t *testing.T) {
 	ctx := t.Context()
-	v := newVideoEnv(t)
-	caps := newFakeCaptions()
-	caps.byUser[guestID] = Caption{UserID: guestID, Agreed: "Guest One", State: CaptionAgreed}
-	v.f.captions = caps
+	v, caps := newCaptionEnv(t)
+	caps.byUser[guestID] = agreedCaption("Guest One", guestID)
 	guest := Caller{UserID: guestID}
+	at := func(rev int, userID ...string) CaptionRequest {
+		r := CaptionRequest{Code: v.code, Rev: rev}
+		if len(userID) > 0 {
+			r.UserID = userID[0]
+		}
+		return r
+	}
 
-	c, err := v.f.ShowCaption(ctx, guest, CaptionRequest{Code: v.code})
+	c, err := v.f.ShowCaption(ctx, guest, at(0))
 	require.NoError(t, err)
 	require.Equal(t, "Guest One", c.Agreed)
 
-	c, err = v.f.SetShowCaption(ctx, organiser, CaptionRequest{Code: v.code, UserID: guestID, Line: "Guest One - Chef", Rev: 0})
+	set := at(1, guestID)
+	set.Line = "Guest One - Chef"
+	c, err = v.f.SetShowCaption(ctx, organiser, set)
 	require.NoError(t, err)
 	require.Equal(t, CaptionAwaitingUser, c.State)
-	_, err = v.f.SetShowCaption(ctx, organiser, CaptionRequest{Code: v.code, UserID: guestID, Line: "again", Rev: 0})
+	require.Equal(t, "Guest One - Chef", c.Effective, "the moderator's line is effective at once")
+	c, err = v.f.SetShowCaption(ctx, organiser, set)
+	require.NoError(t, err, "a retried change is a no-op")
+	require.Equal(t, 2, c.Rev)
+	v.clock.tick()
+	stale := set
+	stale.Line = "Guest One - Cook"
+	_, err = v.f.SetShowCaption(ctx, organiser, stale)
 	require.ErrorIs(t, err, ErrStale, "a stale revision changes nothing")
 
-	c, err = v.f.RejectShowCaption(ctx, guest, CaptionRequest{Code: v.code, Rev: 1})
+	c, err = v.f.RejectShowCaption(ctx, guest, at(2))
 	require.NoError(t, err)
 	require.Equal(t, CaptionRejectedByUser, c.State)
-	c, err = v.f.AcceptShowCaption(ctx, organiser, CaptionRequest{Code: v.code, UserID: guestID, Rev: 2})
-	require.NoError(t, err)
-	require.Equal(t, CaptionAgreed, c.State)
-	require.Equal(t, []string{"get:" + guestID, "set:moderator:" + guestID + ":" + organiser.UserID, "set:moderator:" + guestID + ":" + organiser.UserID,
-		"rejected-by-user:self:" + guestID, "agreed:moderator:" + guestID}, caps.calls)
+	v.clock.tick()
+	_, err = v.f.RequestCaptionRejoin(ctx, organiser, at(3, guestID))
+	require.ErrorIs(t, err, ErrInvalidState, "no rejoin while rejected: it would be a kick")
+	_, err = v.f.RejectShowCaption(ctx, organiser, at(3, guestID))
+	require.ErrorIs(t, err, ErrBadRequest, "a moderator proposes another line instead")
 
-	c, err = v.f.RequestCaptionRejoin(ctx, organiser, CaptionRequest{Code: v.code, UserID: guestID, Rev: 3})
+	v.clock.tick()
+	c, err = v.f.AcceptShowCaption(ctx, organiser, at(3, guestID))
+	require.NoError(t, err, "the moderator accepts the person's line")
+	require.Equal(t, CaptionAgreed, c.State)
+	require.Equal(t, "Guest One", c.Agreed)
+
+	v.clock.tick()
+	c, err = v.f.RequestCaptionRejoin(ctx, organiser, at(4, guestID))
 	require.NoError(t, err)
 	require.NotNil(t, c.RejoinRequestedAt)
-	_, err = v.f.RequestCaptionRejoin(ctx, guest, CaptionRequest{Code: v.code, Rev: 4})
-	require.ErrorIs(t, err, ErrBadRequest, "one's own Apply now is a client rejoin")
-	_, err = v.f.RequestCaptionRejoin(ctx, guest, CaptionRequest{Code: v.code, UserID: "u_other", Rev: 4})
-	require.ErrorIs(t, err, ErrForbidden)
+	require.Equal(t, c.UpdatedAt, *c.RejoinRequestedAt)
+	require.Equal(t, 5, c.Rev)
+	again, err := v.f.RequestCaptionRejoin(ctx, organiser, at(4, guestID))
+	require.NoError(t, err, "the same request again is a no-op")
+	require.Equal(t, c, again)
 
-	list, err := v.f.ShowCaptionsByCode(ctx, organiser, v.code)
+	_, err = v.f.RequestCaptionRejoin(ctx, guest, at(5))
+	require.ErrorIs(t, err, ErrBadRequest, "one's own Apply now is a client rejoin")
+	_, err = v.f.RequestCaptionRejoin(ctx, guest, at(5, "u_other"))
+	require.ErrorIs(t, err, ErrForbidden)
+	_, err = v.f.RequestCaptionRejoin(ctx, modUser, at(5, guestID))
+	require.ErrorIs(t, err, ErrForbidden, "R4f: the person or the host decides")
+}
+
+// M4: a person who rejected the moderator's line accepts it later.
+func TestShowCaptionAcceptAfterReject(t *testing.T) {
+	ctx := t.Context()
+	v, caps := newCaptionEnv(t)
+	caps.byUser[guestID] = contract4meetingus.Caption{UserLine: "Guest", ModeratorLine: "Guest - Chef", State: contract4meetingus.CaptionRejectedByUser, Rev: 3, UpdatedAt: friStart, UpdatedBy: guestID}
+	c, err := v.f.AcceptShowCaption(ctx, Caller{UserID: guestID}, CaptionRequest{Code: v.code, Rev: 3})
 	require.NoError(t, err)
-	require.Len(t, list, 1)
-	c, err = v.f.ShowCaption(ctx, organiser, CaptionRequest{Code: v.code, UserID: guestID})
+	require.Equal(t, CaptionAgreed, c.State)
+	require.Equal(t, "Guest - Chef", c.Agreed)
+	v.clock.tick()
+	_, err = v.f.AcceptShowCaption(ctx, Caller{UserID: guestID}, CaptionRequest{Code: v.code, Rev: 1})
+	require.NoError(t, err, "accepting again is a no-op")
+	v.clock.tick()
+	_, err = v.f.RejectShowCaption(ctx, Caller{UserID: guestID}, CaptionRequest{Code: v.code, Rev: 4})
+	require.ErrorIs(t, err, ErrInvalidState, "nothing to reject once agreed")
+}
+
+// M1, M10: who may write whose caption.
+func TestShowCaptionWriters(t *testing.T) {
+	ctx := t.Context()
+	v, caps := newCaptionEnv(t)
+	line := func(userID, l string) CaptionRequest {
+		return CaptionRequest{Code: v.code, UserID: userID, Line: l}
+	}
+	c, err := v.f.SetShowCaption(ctx, hostUser, line("", "Host One"))
+	require.NoError(t, err, "a host is on air and sets their own line")
+	require.Equal(t, CaptionAgreed, c.State)
+	_, err = v.f.SetShowCaption(ctx, modUser, CaptionRequest{Code: v.code, UserID: hostUser.UserID, Line: "Host", Rev: 1})
+	require.ErrorIs(t, err, ErrForbidden, "a moderator does not change a host's line")
+	_, err = v.f.SetShowCaption(ctx, modUser, line(guestID, "Guest - Chef"))
+	require.NoError(t, err, "a moderator sets a guest's line")
+	_, err = v.f.SetShowCaption(ctx, modUser, line("", "Mod"))
+	require.ErrorIs(t, err, ErrForbidden, "a moderator works backstage: no caption")
+	_, err = v.f.SetShowCaption(ctx, organiser, line(viewer1.UserID, "Viewer"))
+	require.ErrorIs(t, err, ErrForbidden, "a viewer is never on air")
+	v.clock.tick()
+	_, err = v.f.SetShowCaption(ctx, organiser, line(hostUser.UserID, "Host One - Founder"))
+	require.ErrorIs(t, err, ErrStale, "a host may change a co-host's line (rev 0 is stale)")
+	v.clock.tick()
+	_, err = v.f.SetShowCaption(ctx, organiser, line(guestID, "Guest - Cook"))
+	require.ErrorIs(t, err, ErrStale)
+	_, err = v.f.SetShowCaption(ctx, organiser, line(guestID, "Guest - Baker"))
+	require.ErrorIs(t, err, ErrTooFast, "one caption change a second")
+
+	rows, err := v.f.ShowCaptionsByCode(ctx, hostUser, v.code)
 	require.NoError(t, err)
-	require.Equal(t, guestID, c.UserID)
-	caps.byUser = map[string]Caption{}
-	list, err = v.f.ShowCaptionsByCode(ctx, organiser, v.code)
+	require.Len(t, rows, 2)
+	require.Equal(t, guestID, rows[0].UserID)
+	require.True(t, rows[0].OnAir)
+	require.False(t, rows[0].Host)
+	require.False(t, rows[0].Mine)
+	require.True(t, rows[1].Mine)
+	require.True(t, rows[1].Host)
+	require.True(t, rows[1].OnAir)
+	caps.byUser[organiser.UserID] = agreedCaption("Org", organiser.UserID)
+	rows, err = v.f.ShowCaptionsByCode(ctx, organiser, v.code)
 	require.NoError(t, err)
-	require.Equal(t, []Caption{}, list)
+	require.False(t, rows[2].OnAir, "the organiser works backstage")
+	require.True(t, rows[2].Host)
+	caps.byUser = map[string]contract4meetingus.Caption{}
+	rows, err = v.f.ShowCaptionsByCode(ctx, organiser, v.code)
+	require.NoError(t, err)
+	require.Equal(t, []CaptionRow{}, rows)
+}
+
+// failingRoles answers like inner for the first ok calls, then fails.
+type failingRoles struct {
+	inner ParticipantRoles
+	ok    int
+	n     *int
+}
+
+func (r failingRoles) ParticipantRoles(ctx context.Context, s coretypes.SpaceID, show, uid string) ([]string, error) {
+	*r.n++
+	if *r.n > r.ok {
+		return nil, errFault
+	}
+	return r.inner.ParticipantRoles(ctx, s, show, uid)
+}
+
+// Every port read a caption step makes may fail: the step answers it.
+func TestShowCaptionPortFaults(t *testing.T) {
+	ctx := t.Context()
+	for ok := 0; ok < 8; ok++ {
+		v, caps := newCaptionEnv(t)
+		caps.byUser[guestID] = agreedCaption("Guest", guestID)
+		caps.byUser[hostUser.UserID] = agreedCaption("Host", hostUser.UserID)
+		roles := v.f.roles
+		n := 0
+		fail := func() { n = 0; v.f.roles = failingRoles{inner: roles, ok: ok, n: &n} }
+		steps := []func() error{
+			func() error { _, err := v.f.ShowCaptionsByCode(ctx, organiser, v.code); return err },
+			func() error {
+				_, err := v.f.SetShowCaption(ctx, modUser, CaptionRequest{Code: v.code, UserID: guestID, Line: "G", Rev: 1})
+				return err
+			},
+			func() error {
+				_, err := v.f.RequestCaptionRejoin(ctx, organiser, CaptionRequest{Code: v.code, UserID: guestID, Rev: 1})
+				return err
+			},
+			func() error {
+				return v.f.SetStreamBannerByCode(ctx, organiser, StreamBannerRequest{Code: v.code, UserID: guestID, Visible: true})
+			},
+		}
+		for i, step := range steps {
+			fail()
+			v.clock.tick()
+			err := step()
+			require.Truef(t, err == nil || errors.Is(err, errFault) || errors.Is(err, ErrForbidden) || errors.Is(err, ErrInvalidState), "ok=%d step %d: %v", ok, i, err)
+		}
+	}
 }
 
 func TestShowCaptionRefusals(t *testing.T) {
 	ctx := t.Context()
-	v := newVideoEnv(t)
-	caps := newFakeCaptions()
-	v.f.captions = caps
+	v, caps := newCaptionEnv(t)
 	guest := Caller{UserID: guestID}
 	other := CaptionRequest{Code: v.code, UserID: "u_someone"}
 
@@ -185,29 +370,59 @@ func TestShowCaptionRefusals(t *testing.T) {
 	require.ErrorIs(t, err, ErrShowNotFound)
 	_, err = v.f.ShowCaptionsByCode(ctx, organiser, "zzzzzz")
 	require.ErrorIs(t, err, ErrShowNotFound)
+	_, err = v.f.RejectShowCaption(ctx, Caller{}, CaptionRequest{Code: v.code})
+	require.ErrorIs(t, err, ErrUnauthenticated)
 
-	for in, want := range map[error]error{errors.New("store said key=x"): ErrCaptionsUnavailable, context.Canceled: ErrTryAgain, ErrBadRequest: ErrBadRequest} {
+	for in, want := range map[error]error{
+		errors.New("store said key=x"):          ErrCaptionsUnavailable,
+		context.Canceled:                        ErrTryAgain,
+		context.DeadlineExceeded:                ErrTryAgain,
+		ErrBadRequest:                           ErrBadRequest,
+		contract4meetingus.ErrCaptionStale:      ErrStale,
+		contract4meetingus.ErrCaptionTransition: ErrInvalidState,
+		contract4meetingus.ErrCaptionInvalid:    ErrBadRequest,
+		ErrStale:                                ErrStale,
+		ErrCaptionNotFound:                      ErrCaptionNotFound,
+	} {
 		caps.err = in
 		_, err = v.f.ShowCaption(ctx, guest, CaptionRequest{Code: v.code})
 		require.ErrorIs(t, err, want)
 		_, err = v.f.ShowCaptionsByCode(ctx, organiser, v.code)
 		require.ErrorIs(t, err, want)
+		v.clock.tick()
 		_, err = v.f.SetShowCaption(ctx, guest, CaptionRequest{Code: v.code, Line: "x"})
+		require.ErrorIs(t, err, want)
+		v.clock.tick()
+		_, err = v.f.AcceptShowCaption(ctx, guest, CaptionRequest{Code: v.code})
+		require.ErrorIs(t, err, want)
+		v.clock.tick()
+		_, err = v.f.RequestCaptionRejoin(ctx, organiser, CaptionRequest{Code: v.code, UserID: guestID})
 		require.ErrorIs(t, err, want)
 	}
 	caps.err = nil
-	_, err = v.f.AcceptShowCaption(ctx, guest, CaptionRequest{Code: v.code, Rev: 5})
-	require.ErrorIs(t, err, ErrStale)
+	caps.byUser[guestID] = agreedCaption("Guest", guestID)
 	_, err = v.f.SetShowCaption(ctx, Caller{}, CaptionRequest{Code: v.code, Line: "x"})
 	require.ErrorIs(t, err, ErrUnauthenticated)
 	_, err = v.f.AcceptShowCaption(ctx, Caller{}, CaptionRequest{Code: v.code})
 	require.ErrorIs(t, err, ErrUnauthenticated)
+
+	// The rejoin request itself fails at the store.
+	v.clock.tick()
+	v.f.captions = rejoinFails{caps}
+	_, err = v.f.RequestCaptionRejoin(ctx, organiser, CaptionRequest{Code: v.code, UserID: guestID, Rev: 1})
+	require.ErrorIs(t, err, ErrCaptionsUnavailable)
 
 	v.f.captions = nil
 	_, err = v.f.ShowCaption(ctx, guest, CaptionRequest{Code: v.code})
 	require.ErrorIs(t, err, ErrCaptionsUnavailable)
 	_, err = v.f.ShowCaptionsByCode(ctx, organiser, v.code)
 	require.ErrorIs(t, err, ErrCaptionsUnavailable)
+}
+
+type rejoinFails struct{ *fakeCaptions }
+
+func (rejoinFails) RequestRejoin(context.Context, dal4askstage.ShowRef, CaptionDecision) (Caption, error) {
+	return Caption{}, errFault
 }
 
 type fakeTitles struct {
@@ -217,28 +432,31 @@ type fakeTitles struct {
 
 func (t fakeTitles) UserTitle(context.Context, string) (string, error) { return t.title, t.err }
 
-// R4b: an admitted person's default caption is their title, else their ID.
+// R4b: an admitted on-air person's default caption is their title, else
+// their ID; a backstage kind gets none.
 func TestRoomEntryDefaultCaption(t *testing.T) {
-	v := newVideoEnv(t)
-	v.f.contacts = allContacts()
-	decide := func() RoomEntryDecision {
+	v, _ := newCaptionEnv(t)
+	decide := func(userID string) RoomEntryDecision {
 		var d RoomEntryDecision
 		require.NoError(t, v.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) error {
 			var err error
-			d, err = v.f.RoomEntry(ctx, tx, v.show, organiser.UserID)
+			d, err = v.f.RoomEntry(ctx, tx, v.show, userID)
 			return err
 		}))
 		require.True(t, d.Allowed)
 		require.NoError(t, d.Validate())
 		return d
 	}
-	require.Empty(t, decide().DefaultCaption, "no titles port: Meetingus starts from the user ID")
+	require.Empty(t, decide(hostUser.UserID).DefaultCaption, "no titles port: Meetingus starts from the user ID")
 	v.f.userTitles = fakeTitles{title: "Alex Trakhimenok"}
-	require.Equal(t, "Alex Trakhimenok", decide().DefaultCaption)
+	require.Equal(t, "Alex Trakhimenok", decide(hostUser.UserID).DefaultCaption)
+	require.Empty(t, decide(organiser.UserID).DefaultCaption, "the organiser works backstage")
 	v.f.userTitles = fakeTitles{err: errFault}
-	require.Equal(t, organiser.UserID, decide().DefaultCaption)
+	require.Equal(t, guestID, decide(guestID).DefaultCaption)
 
 	long := RoomEntryDecision{Allowed: true, Kind: RoomKindHost, ContactID: "c", ValidUntil: friStart, MaxDevices: 1, DefaultCaption: strings.Repeat("a", 49)}
+	require.ErrorIs(t, long.Validate(), ErrInvalidRoomDecision)
+	long.DefaultCaption = "two\nlines"
 	require.ErrorIs(t, long.Validate(), ErrInvalidRoomDecision)
 	require.ErrorIs(t, RoomEntryDecision{Reason: RoomRefusedNotFound, DefaultCaption: "x"}.Validate(), ErrInvalidRoomDecision)
 }

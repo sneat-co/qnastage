@@ -5,10 +5,10 @@ import (
 	"errors"
 	"slices"
 	"time"
-	"unicode/utf8"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
+	"github.com/sneat-co/meetingus/backend/line4meetingus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
@@ -17,7 +17,7 @@ import (
 
 // Room entry for a video show: AskStage's side of the shared Meetingus room
 // (backstage docs/askstage/VIDEO_ROOM_BUILD_PLAN.md, slice 8). RoomEntry is
-// a decision only: it stores nothing and imports nothing from Meetingus. The
+// a decision only: it stores nothing and takes only the line rule from Meetingus. The
 // host adapts it to the room's entry authority port (wiring, slice 12).
 //
 // The roles rule (owner, 2026-11-16, "Yes, roles rule"): the room kind
@@ -74,8 +74,10 @@ type RoomEntryDecision struct {
 	ValidUntil time.Time
 	MaxDevices int
 	// DefaultCaption is the person's starting caption line (R4b: their
-	// display title, else their user ID; at most 48 runes), set when a
-	// UserTitles port is bound. Empty: Meetingus starts from the user ID.
+	// display title, else their user ID; a valid line of at most
+	// MaxCaptionRunes grapheme clusters), set for an on-air-capable kind
+	// (host, guest, speaker) when a UserTitles port is bound. Empty:
+	// Meetingus starts from the user ID.
 	DefaultCaption string
 }
 
@@ -84,7 +86,7 @@ type RoomEntryDecision struct {
 func (d RoomEntryDecision) Validate() error {
 	if d.Allowed {
 		if !slices.Contains([]string{RoomKindHost, RoomKindModerator, RoomKindOrganizer, RoomKindSpeaker, RoomKindViewer, RoomKindGuest}, d.Kind) || d.ContactID == "" || d.ValidUntil.IsZero() ||
-			d.MaxDevices < 1 || d.MaxDevices > RoomMaxDevices || d.Reason != "" || utf8.RuneCountInString(d.DefaultCaption) > MaxCaptionRunes {
+			d.MaxDevices < 1 || d.MaxDevices > RoomMaxDevices || d.Reason != "" || (d.DefaultCaption != "" && !line4meetingus.Valid(d.DefaultCaption, MaxCaptionRunes)) {
 			return ErrInvalidRoomDecision
 		}
 		return nil
@@ -110,7 +112,7 @@ func refuse(reason string) RoomEntryDecision { return RoomEntryDecision{Reason: 
 // Errors always carry a zero decision.
 func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, userID string) (RoomEntryDecision, error) {
 	d, err := f.roomEntry(ctx, tx, show, userID, false)
-	if err == nil && d.Allowed && f.userTitles != nil {
+	if err == nil && d.Allowed && f.userTitles != nil && slices.Contains(onAirKinds, d.Kind) {
 		d.DefaultCaption = f.defaultCaption(ctx, userID)
 	}
 	return d, err

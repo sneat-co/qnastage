@@ -274,7 +274,10 @@ func (x *StreamCoordinator) forgetAdoptionFailure(show dal4askstage.ShowRef) {
 }
 
 // SetStreamBanner passes the lower third to a driver that can show it, for a
-// stream this process runs (else ErrStreamNotRunning). A driver error is
+// stream this process runs (else ErrStreamNotRunning). The coordinator's
+// state is in-process: it assumes one host instance runs the streams (see
+// the backend README), so a banner sent to another instance answers
+// ErrStreamNotRunning. A driver error is
 // opaque and never stops the stream: the banner is decoration.
 func (x *StreamCoordinator) SetStreamBanner(ctx context.Context, show dal4askstage.ShowRef, b StreamBanner) error {
 	setter, ok := x.driver.(StreamBannerSetter)
@@ -419,8 +422,10 @@ func (x *StreamCoordinator) syncLocked(ctx context.Context, show dal4askstage.Sh
 	}
 	if err := opaqueStreamError(driverErr); err != nil {
 		if x.wasAdopted(show) {
-			// An adopted stream that fails closed (nobody on air) is not
-			// adopted again on the next Sync: no resume/stop loop.
+			// Any Sync driver error on an adopted stream (fail closed,
+			// nobody on air, or any other provider failure) stops it and
+			// marks the adoption failed, so the next Sync does not adopt it
+			// again: no resume/stop loop.
 			x.markAdoptionFailed(show)
 		}
 		return errors.Join(err, x.stopLocked(ctx, show))

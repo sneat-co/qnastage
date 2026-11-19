@@ -5,10 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/meetingus/backend/contract4meetingus"
+	"github.com/sneat-co/meetingus/backend/line4meetingus"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 )
@@ -30,10 +34,15 @@ import (
 // The record and its state machine are Meetingus's (the attendee "caption");
 // AskStage reaches them through the ShowCaptions port, which the sneat-go
 // host binds. AskStage owns who may act: the participant on their own line
-// (self), the show's host, co-host or moderator on anyone's (moderator).
+// (self), the show's host, co-host or moderator on anyone's (moderator),
+// except that a moderator never changes a host's or co-host's line and only
+// a host or co-host asks for a rejoin. Only on-air-capable people (a host,
+// guest or speaker) have a caption to change. Lines follow Meetingus's one
+// line rule (line4meetingus), so both sides refuse the same input.
 
-// MaxCaptionRunes bounds a caption line (one line, Daily's tile label).
-const MaxCaptionRunes = 48
+// MaxCaptionRunes bounds a caption line, in grapheme clusters
+// (user-perceived characters): Meetingus's MaxCaptionLine.
+const MaxCaptionRunes = contract4meetingus.MaxCaptionLine
 
 // Caption actors.
 const (
@@ -94,9 +103,11 @@ type CaptionDecision struct {
 }
 
 // ShowCaptions is the port to Meetingus's attendee captions (bound by the
-// sneat-go host). It answers ErrCaptionNotFound for a person without one and
-// ErrStale for a revision that is not the stored one; any other error is
-// answered as unavailable. List answers every attendee's caption.
+// sneat-go host). It answers ErrCaptionNotFound for a person without one,
+// ErrStale (or Meetingus's ErrCaptionStale) for a revision that is not the
+// stored one, and may pass Meetingus's ErrCaptionTransition (answered as
+// ErrInvalidState) and ErrCaptionInvalid (ErrBadRequest) through; any other
+// error is answered as unavailable. List answers every attendee's caption.
 type ShowCaptions interface {
 	Get(ctx context.Context, show dal4askstage.ShowRef, userID string) (Caption, error)
 	List(ctx context.Context, show dal4askstage.ShowRef) ([]Caption, error)
@@ -123,81 +134,165 @@ type CaptionRequest struct {
 	Rev    int
 }
 
-// CaptionLine trims a line and checks it: one line, 1..48 runes, no control
-// characters.
+// CaptionRow is one caption in the staff's list, with what the Studio needs
+// to offer the right controls: Mine (the caller's own caption: they answer
+// it as the person, and Apply now is their own rejoin), OnAir (the person
+// may be on the picture: a host, guest or speaker; only they get Feature)
+// and Host (a host or co-host: a moderator does not change their line).
+type CaptionRow struct {
+	Caption
+	Mine  bool `json:"mine,omitempty"`
+	OnAir bool `json:"onAir,omitempty"`
+	Host  bool `json:"host,omitempty"`
+}
+
+// onAirKinds are the room kinds that may be on the picture, so their
+// caption matters: a host, an invited guest, a call-in speaker. A moderator
+// or organizer works backstage; a viewer only watches.
+var onAirKinds = []string{RoomKindHost, RoomKindGuest, RoomKindSpeaker}
+
+// CaptionLine trims a line and checks it with Meetingus's line rule
+// (line4meetingus.Valid): NFC, one line, no control or format characters,
+// at least one letter or digit, at most MaxCaptionRunes grapheme clusters.
 func CaptionLine(line string) (string, error) {
-	line = strings.TrimSpace(line)
-	n := utf8.RuneCountInString(line)
-	if n == 0 || n > MaxCaptionRunes || strings.IndexFunc(line, unicode.IsControl) >= 0 {
+	line = line4meetingus.Normalize(strings.TrimSpace(line))
+	if !line4meetingus.Valid(line, MaxCaptionRunes) {
 		return "", fmt.Errorf("%w: a caption is one line of 1 to %d characters", ErrBadRequest, MaxCaptionRunes)
 	}
 	return line, nil
 }
 
 // DefaultCaption is the caption a person starts with (R4b): their display
-// title, else their user ID, cut to 48 runes.
+// title, else their user ID, made a valid line and cut on a grapheme
+// boundary (line4meetingus.Sanitize); "" when neither gives one.
 func DefaultCaption(title, userID string) string {
-	line := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, title)), " ")
-	if line == "" {
-		line = userID
+	if line := line4meetingus.Sanitize(title, MaxCaptionRunes); line != "" {
+		return line
 	}
-	if r := []rune(line); len(r) > MaxCaptionRunes {
-		line = string(r[:MaxCaptionRunes])
-	}
-	return line
+	return line4meetingus.Sanitize(userID, MaxCaptionRunes)
 }
 
 // defaultCaption reads the user's title through the port (best effort: a
 // failed read falls back to the user ID, it never blocks room entry).
 func (f *Facade) defaultCaption(ctx context.Context, userID string) string {
 	title := ""
-	if f.userTitles != nil {
-		if t, err := f.userTitles.UserTitle(ctx, userID); err == nil {
-			title = t
-		}
+	if t, err := f.userTitles.UserTitle(ctx, userID); err == nil {
+		title = t
 	}
 	return DefaultCaption(title, userID)
 }
 
+// onAirCapable reports whether userID would enter the show's room as a
+// host, guest or speaker (the room entry decision, read-only).
+func (f *Facade) onAirCapable(ctx context.Context, show dal4askstage.ShowRef, userID string) (bool, error) {
+	var d RoomEntryDecision
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		var err error
+		d, err = f.roomEntry(ctx, tx, show, userID, true)
+		return err
+	})
+	return err == nil && d.Allowed && slices.Contains(onAirKinds, d.Kind), err
+}
+
+// isHostLevel reports whether userID is a host (or co-host, or organiser)
+// of the show.
+func (f *Facade) isHostLevel(ctx context.Context, show dal4askstage.ShowRef, userID string) (bool, error) {
+	err := f.authorize(ctx, show, Caller{UserID: userID}, levelHost)
+	if errors.Is(err, ErrForbidden) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// captionCall is who acts on whose caption: the caller on their own (self),
+// or the show's staff at level on someone else's (moderator).
+type captionCall struct {
+	show   dal4askstage.ShowRef
+	userID string
+	actor  string
+	level  staffLevel
+}
+
 // captionActor resolves the show and who acts: the caller on their own
 // caption (self), or the show's host, co-host or moderator on anyone's.
-func (f *Facade) captionActor(ctx context.Context, caller Caller, req CaptionRequest) (dal4askstage.ShowRef, string, string, error) {
+func (f *Facade) captionActor(ctx context.Context, caller Caller, req CaptionRequest) (captionCall, error) {
 	if err := signedIn(caller); err != nil {
-		return dal4askstage.ShowRef{}, "", "", err
+		return captionCall{}, err
 	}
 	if f.captions == nil {
-		return dal4askstage.ShowRef{}, "", "", ErrCaptionsUnavailable
+		return captionCall{}, ErrCaptionsUnavailable
 	}
 	show, err := f.ResolveCode(ctx, req.Code)
 	if err != nil {
-		return dal4askstage.ShowRef{}, "", "", err
+		return captionCall{}, err
 	}
 	if req.UserID == "" || req.UserID == caller.UserID {
-		return show, caller.UserID, CaptionActorSelf, nil
+		return captionCall{show: show, userID: caller.UserID, actor: CaptionActorSelf}, nil
 	}
 	if !callInID.MatchString(req.UserID) {
-		return dal4askstage.ShowRef{}, "", "", fmt.Errorf("%w: userID is not valid", ErrBadRequest)
+		return captionCall{}, fmt.Errorf("%w: userID is not valid", ErrBadRequest)
 	}
-	if _, err := f.staffLevelOf(ctx, show, caller); err != nil {
-		return dal4askstage.ShowRef{}, "", "", err
+	level, err := f.staffLevelOf(ctx, show, caller)
+	if err != nil {
+		return captionCall{}, err
 	}
-	return show, req.UserID, CaptionActorModerator, nil
+	return captionCall{show: show, userID: req.UserID, actor: CaptionActorModerator, level: level}, nil
 }
 
-// captionPortError keeps the port's two known refusals and hides the rest.
-func captionPortError(err error) error {
-	for _, known := range []error{ErrCaptionNotFound, ErrStale, ErrBadRequest} {
-		if errors.Is(err, known) {
-			return known
+// captionWriter is captionActor for a change (op), with the write rules:
+// the staff act at need or above, and a moderator never on a host's or
+// co-host's line; the person must be on-air capable (whoever acts); one
+// caption change a second per caller (the action limiter).
+func (f *Facade) captionWriter(ctx context.Context, caller Caller, req CaptionRequest, op string, need staffLevel) (captionCall, error) {
+	c, err := f.captionActor(ctx, caller, req)
+	if err != nil {
+		return captionCall{}, err
+	}
+	if c.actor == CaptionActorModerator {
+		if c.level < need {
+			return captionCall{}, ErrForbidden
+		}
+		if c.level < levelHost {
+			host, err := f.isHostLevel(ctx, c.show, c.userID)
+			if err != nil {
+				return captionCall{}, err
+			}
+			if host {
+				return captionCall{}, fmt.Errorf("%w: a moderator does not change a host's caption", ErrForbidden)
+			}
 		}
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return ErrTryAgain
+	onAir, err := f.onAirCapable(ctx, c.show, c.userID)
+	if err != nil {
+		return captionCall{}, err
+	}
+	if !onAir {
+		return captionCall{}, fmt.Errorf("%w: only a host, guest or speaker has a caption", ErrForbidden)
+	}
+	if err := f.limiter.allow(caller.UserID, actionToken(c.show, "caption-"+op, c.userID, req.Line, strconv.Itoa(req.Rev)), f.clock()); err != nil {
+		return captionCall{}, err
+	}
+	return c, nil
+}
+
+// captionPortError keeps the port's known refusals (AskStage's, or
+// Meetingus's own caption errors passed through) and hides the rest: a
+// stale rev is ErrStale, an action the caption's state does not allow
+// ErrInvalidState, an invalid line ErrBadRequest.
+func captionPortError(err error) error {
+	for _, known := range []struct{ in, out error }{
+		{ErrCaptionNotFound, ErrCaptionNotFound},
+		{ErrStale, ErrStale},
+		{contract4meetingus.ErrCaptionStale, ErrStale},
+		{contract4meetingus.ErrCaptionTransition, ErrInvalidState},
+		{contract4meetingus.ErrCaptionInvalid, ErrBadRequest},
+		{ErrBadRequest, ErrBadRequest},
+		{context.Canceled, ErrTryAgain},
+		{context.DeadlineExceeded, ErrTryAgain},
+	} {
+		if errors.Is(err, known.in) {
+			return known.out
+		}
 	}
 	return ErrCaptionsUnavailable
 }
@@ -205,19 +300,21 @@ func captionPortError(err error) error {
 // ShowCaption answers one person's caption: the caller's own, or (for the
 // show's staff) anyone's.
 func (f *Facade) ShowCaption(ctx context.Context, caller Caller, req CaptionRequest) (*Caption, error) {
-	show, userID, _, err := f.captionActor(ctx, caller, req)
+	c, err := f.captionActor(ctx, caller, req)
 	if err != nil {
 		return nil, err
 	}
-	c, err := f.captions.Get(ctx, show, userID)
+	got, err := f.captions.Get(ctx, c.show, c.userID)
 	if err != nil {
 		return nil, captionPortError(err)
 	}
-	return &c, nil
+	return &got, nil
 }
 
-// ShowCaptionsByCode lists every attendee's caption, for the show's staff.
-func (f *Facade) ShowCaptionsByCode(ctx context.Context, caller Caller, code string) ([]Caption, error) {
+// ShowCaptionsByCode lists every attendee's caption, for the show's staff,
+// each with whether it is the caller's, its person may be on air, and its
+// person is a host or co-host.
+func (f *Facade) ShowCaptionsByCode(ctx context.Context, caller Caller, code string) ([]CaptionRow, error) {
 	if err := signedIn(caller); err != nil {
 		return nil, err
 	}
@@ -235,10 +332,18 @@ func (f *Facade) ShowCaptionsByCode(ctx context.Context, caller Caller, code str
 	if err != nil {
 		return nil, captionPortError(err)
 	}
-	if list == nil {
-		list = []Caption{}
+	rows := make([]CaptionRow, 0, len(list))
+	for _, c := range list {
+		row := CaptionRow{Caption: c, Mine: c.UserID == caller.UserID}
+		if row.OnAir, err = f.onAirCapable(ctx, show, c.UserID); err != nil {
+			return nil, err
+		}
+		if row.Host, err = f.isHostLevel(ctx, show, c.UserID); err != nil {
+			return nil, err
+		}
+		rows = append(rows, row)
 	}
-	return list, nil
+	return rows, nil
 }
 
 // SetShowCaption proposes a line: the participant's own, or a moderator's
@@ -248,48 +353,75 @@ func (f *Facade) SetShowCaption(ctx context.Context, caller Caller, req CaptionR
 	if err != nil {
 		return nil, err
 	}
-	show, userID, actor, err := f.captionActor(ctx, caller, req)
+	req.Line = line
+	c, err := f.captionWriter(ctx, caller, req, "set", levelModerator)
 	if err != nil {
 		return nil, err
 	}
-	c, err := f.captions.Set(ctx, show, CaptionChange{UserID: userID, Line: line, Actor: actor, ActorUserID: caller.UserID, Rev: req.Rev})
+	got, err := f.captions.Set(ctx, c.show, CaptionChange{UserID: c.userID, Line: line, Actor: c.actor, ActorUserID: caller.UserID, Rev: req.Rev})
 	if err != nil {
 		return nil, captionPortError(err)
 	}
-	return &c, nil
+	return &got, nil
 }
 
 // AcceptShowCaption accepts the other side's line (the participant accepts
 // the moderator's, or a moderator accepts the participant's).
 func (f *Facade) AcceptShowCaption(ctx context.Context, caller Caller, req CaptionRequest) (*Caption, error) {
-	return f.decideCaption(ctx, caller, req, ShowCaptions.Accept)
+	return f.decideCaption(ctx, caller, req, "accept", levelModerator, ShowCaptions.Accept)
 }
 
-// RejectShowCaption rejects the other side's line. A participant who
-// rejects the moderator's line does not enter the room until both agree.
+// RejectShowCaption rejects the moderator's line, for the participant only
+// (a moderator proposes another line instead: 400). A participant who
+// rejects it does not enter the room until both agree.
 func (f *Facade) RejectShowCaption(ctx context.Context, caller Caller, req CaptionRequest) (*Caption, error) {
-	return f.decideCaption(ctx, caller, req, ShowCaptions.Reject)
+	if req.UserID != "" && req.UserID != caller.UserID {
+		return nil, fmt.Errorf("%w: propose another line instead of rejecting theirs", ErrBadRequest)
+	}
+	return f.decideCaption(ctx, caller, req, "reject", levelModerator, ShowCaptions.Reject)
 }
 
-func (f *Facade) decideCaption(ctx context.Context, caller Caller, req CaptionRequest, decide func(ShowCaptions, context.Context, dal4askstage.ShowRef, CaptionDecision) (Caption, error)) (*Caption, error) {
-	show, userID, actor, err := f.captionActor(ctx, caller, req)
+func (f *Facade) decideCaption(ctx context.Context, caller Caller, req CaptionRequest, op string, need staffLevel, decide func(ShowCaptions, context.Context, dal4askstage.ShowRef, CaptionDecision) (Caption, error)) (*Caption, error) {
+	req.Line = ""
+	c, err := f.captionWriter(ctx, caller, req, op, need)
 	if err != nil {
 		return nil, err
 	}
-	c, err := decide(f.captions, ctx, show, CaptionDecision{UserID: userID, Actor: actor, ActorUserID: caller.UserID, Rev: req.Rev})
+	got, err := decide(f.captions, ctx, c.show, CaptionDecision{UserID: c.userID, Actor: c.actor, ActorUserID: caller.UserID, Rev: req.Rev})
 	if err != nil {
 		return nil, captionPortError(err)
 	}
-	return &c, nil
+	return &got, nil
 }
 
-// RequestCaptionRejoin is the staff's "Apply now" for someone else: their
-// client reconnects on its next read, so the agreed line goes on the stream
-// (the stream keeps the name the entry token carried until a rejoin). The
-// person's own "Apply now" is their client's, with no server call.
+// RequestCaptionRejoin is the host's or co-host's "Apply now" for someone
+// else (R4f: the person or the host decides): their client reconnects once
+// it sees a request later than its own join, so the agreed line goes on the
+// stream (the stream keeps the name the entry token carried until a
+// rejoin). Only for an agreed line (ErrInvalidState otherwise): while the
+// person rejects the moderator's line a reconnect would be refused, so a
+// request would be a kick. The person's own "Apply now" is their client's,
+// with no server call; their client also skips the reconnect when the
+// agreed line is the one it joined with.
 func (f *Facade) RequestCaptionRejoin(ctx context.Context, caller Caller, req CaptionRequest) (*Caption, error) {
 	if req.UserID == "" || req.UserID == caller.UserID {
 		return nil, fmt.Errorf("%w: apply your own caption by rejoining", ErrBadRequest)
 	}
-	return f.decideCaption(ctx, caller, req, ShowCaptions.RequestRejoin)
+	req.Line = ""
+	c, err := f.captionWriter(ctx, caller, req, "rejoin", levelHost)
+	if err != nil {
+		return nil, err
+	}
+	cur, err := f.captions.Get(ctx, c.show, c.userID)
+	if err != nil {
+		return nil, captionPortError(err)
+	}
+	if cur.State != CaptionAgreed {
+		return nil, fmt.Errorf("%w: Apply now needs an agreed caption", ErrInvalidState)
+	}
+	got, err := f.captions.RequestRejoin(ctx, c.show, CaptionDecision{UserID: c.userID, Actor: c.actor, ActorUserID: caller.UserID, Rev: req.Rev})
+	if err != nil {
+		return nil, captionPortError(err)
+	}
+	return &got, nil
 }
