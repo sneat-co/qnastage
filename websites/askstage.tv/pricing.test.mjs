@@ -27,3 +27,25 @@ test('each localized price row shows the allowance for its own checkout bracket'
     }
   }
 });
+
+// prices.json must agree with the app's audience brackets (the server-verified
+// tier decides the charge; this keeps the public table honest). The weekly and
+// yearly totals use the app's per-show plan prices from
+// apps/askstage-app/src/app/checkout/checkout-selection.ts: weekly = single - 10
+// for 4 shows, monthly = single - 11 for 12 shows.
+test('prices.json matches the app audience brackets and plan prices', async () => {
+  const { paidShowAudienceBrackets } = await import(
+    '../../libs/extensions/askstage/runtime/src/lib/planning/paid-show-audience-brackets.ts'
+  );
+  const bands = JSON.parse(read('prices.json'));
+  assert.deepEqual(
+    bands,
+    paidShowAudienceBrackets.map(({ label, single, roomPersonMinutes }) => ({
+      label,
+      roomPersonMinutes,
+      single,
+      weeklyTotal: (single - 10) * 4,
+      yearlyTotal: (single - 11) * 12,
+    })),
+  );
+});

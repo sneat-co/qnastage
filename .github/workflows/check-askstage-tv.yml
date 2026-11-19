@@ -7,6 +7,8 @@ on:
     paths:
       - websites/askstage.tv/**
       - deploy/askstage-app/worker.mjs
+      # pricing.test.mjs checks prices.json against the app's brackets
+      - libs/extensions/askstage/runtime/src/lib/planning/paid-show-audience-brackets.ts
       - .github/workflows/check-askstage-tv.yml
 
 permissions:
