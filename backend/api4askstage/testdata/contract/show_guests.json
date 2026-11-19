@@ -17,9 +17,12 @@
     "guests": [
       {
         "contactID": "contact1",
-        "name": "Ann Viewer"
+        "name": "Ann Viewer",
+        "onStage": false,
+        "broadcast": "absent"
       }
     ],
-    "limit": 20
+    "limit": 20,
+    "stageRev": 0
   }
 }
