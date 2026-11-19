@@ -3,6 +3,7 @@ package facade4askstage
 import (
 	"context"
 	"math"
+	"slices"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
@@ -21,9 +22,9 @@ type BoostRanking struct {
 }
 
 func (f *Facade) boostRank(ctx context.Context, tx dal.ReadTransaction, show dal4askstage.ShowRef, open *dbo4askstage.OpenDbo, votes map[string]int) *BoostRanking {
-	const pilotLimit = 32
+	const financeBatch = 32
 	result := new(BoostRanking)
-	if open.Page < 0 || open.Page > pilotLimit {
+	if open.Page < 0 {
 		return result
 	}
 	var targets []p.CreditTarget
@@ -35,23 +36,20 @@ func (f *Facade) boostRank(ctx context.Context, tx dal.ReadTransaction, show dal
 		}
 	}
 	appendVisible(open.Entries)
-	for k := 0; k < open.Page && len(targets) <= pilotLimit; k++ {
+	for k := 0; k < open.Page; k++ {
 		page := new(dbo4askstage.PageDbo)
 		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewPageKey(show, k), page)); err != nil {
 			return result
 		}
 		appendVisible(page.Entries)
 	}
-	if len(targets) > pilotLimit {
-		return result
-	}
-	if len(targets) > 0 {
-		sums, err := f.boostRanking(ctx, tx, targets)
-		if err != nil || len(sums) != len(targets) {
+	scores := make(map[string]float64, len(targets))
+	for batch := range slices.Chunk(targets, financeBatch) {
+		sums, err := f.boostRanking(ctx, tx, batch)
+		if err != nil || len(sums) != len(batch) {
 			return result
 		}
-		scores := make(map[string]float64, len(targets))
-		for i, t := range targets {
+		for i, t := range batch {
 			n := sums[i]
 			_, duplicate := scores[t.SubjectID]
 			if !validQuestionID(t.SubjectID) || duplicate || n < 0 || n > 1<<53-1 || votes[t.SubjectID] < 0 {
@@ -59,8 +57,8 @@ func (f *Facade) boostRank(ctx context.Context, tx dal.ReadTransaction, show dal
 			}
 			scores[t.SubjectID] = float64(votes[t.SubjectID]) + math.Sqrt(float64(n))
 		}
-		result.Scores = scores
 	}
+	result.Scores = scores
 	result.Available = true
 	return result
 }

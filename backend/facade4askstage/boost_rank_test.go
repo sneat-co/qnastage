@@ -2,6 +2,7 @@ package facade4askstage
 
 import (
 	"context"
+	"strconv"
 	"testing"
 
 	"github.com/dal-go/dalgo/dal"
@@ -67,15 +68,54 @@ func TestPublicCreditRankUsesOnlyVisibleOriginals(t *testing.T) {
 	if !live().Available {
 		t.Fatal("hidden earlier page")
 	}
-	open.Page = 33
+	open.Page = -1
 	if testOpen(*open).Available {
-		t.Fatal("unsupported earlier page count")
+		t.Fatal("invalid page number")
 	}
-	open.Page = 0
-	for len(open.Entries) < 33 {
-		open.Entries = append(open.Entries, original.Entries[0])
+	// Old public pages and the newest page share one voting and funding snapshot.
+	entries := make([]dbo4askstage.Entry, 0, 70)
+	for n := 0; n < 70; n++ {
+		entries = append(entries, dbo4askstage.Entry{ID: questionID("viewer", strconv.Itoa(n)), N: n + 1, Text: "Another question?"})
 	}
-	if testOpen(*open).Available {
-		t.Fatal("partial eligible cohort")
+	open = &original
+	open.Page = 34
+	for k := 0; k < open.Page; k++ {
+		e.setRecord(dal4askstage.NewPageKey(testShow, k), &dbo4askstage.PageDbo{Entries: entries[k : k+1]})
+	}
+	open.Entries = entries[34:]
+	var readTx dal.ReadTransaction
+	calls := 0
+	e.f.boostRanking = func(_ context.Context, tx dal.ReadTransaction, batch []p.CreditTarget) ([]int64, error) {
+		if len(batch) > 32 {
+			t.Fatal("unbounded read")
+		}
+		if readTx == nil {
+			readTx = tx
+		} else if readTx != tx {
+			t.Fatal("inconsistent ranking snapshot")
+		}
+		calls++
+		n := make([]int64, len(batch))
+		for i, b := range batch {
+			if b.SubjectID == entries[69].ID {
+				n[i] = 81
+			}
+		}
+		return n, nil
+	}
+	result = testOpen(*open)
+	if !result.Available || len(result.Scores) != 70 || result.Scores[entries[69].ID] != 9 || calls != 3 {
+		t.Fatal(result, calls)
+	}
+	calls = 0
+	e.f.boostRanking = func(_ context.Context, tx dal.ReadTransaction, batch []p.CreditTarget) ([]int64, error) {
+		calls++
+		if calls == 3 {
+			return nil, errFault
+		}
+		return make([]int64, len(batch)), nil
+	}
+	if r := live(); r.Available || r.Scores != nil {
+		t.Fatal("partial cohort exposed", r)
 	}
 }

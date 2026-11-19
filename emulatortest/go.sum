@@ -66,8 +66,8 @@ github.com/planetscale/vtprotobuf v0.6.1-0.20240319094008-0393e58bdf10/go.mod h1
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/rogpeppe/go-internal v1.14.1 h1:UQB4HGPB6osV0SQTLymcB4TgvyWu6ZyliaW0tI/otEQ=
 github.com/rogpeppe/go-internal v1.14.1/go.mod h1:MaRKkUm5W0goXpeCfT7UZI6fk/L7L7so1lCWt35ZSgc=
-github.com/sneat-co/paymentus/backend v0.83.0 h1:jkpyz5fdvRviwbH9QwQDgR3xeowkfenV0lo4LaibHrM=
-github.com/sneat-co/paymentus/backend v0.83.0/go.mod h1:pBolr630DWPP4EDEBoV7z0z8++YX76x+RK5i0H3K0mw=
+github.com/sneat-co/paymentus/backend v0.83.1-0.20261119104751-42615adebcfa h1:5OvR8mqcMzjZ9Q5tAcyvz6/pP9PohLKG3dM9a2aH94c=
+github.com/sneat-co/paymentus/backend v0.83.1-0.20261119104751-42615adebcfa/go.mod h1:pBolr630DWPP4EDEBoV7z0z8++YX76x+RK5i0H3K0mw=
 github.com/sneat-co/sneat-core-modules v0.121.0 h1:0ygP66W/aSPc2ZCYM657LNG2VfuKEd5rnDFpI5oPN5U=
 github.com/sneat-co/sneat-core-modules v0.121.0/go.mod h1:TgzpfoPP6cd6X2Vm2vlbC910dNCqBz2d1xjVeiYyJUQ=
 github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0 h1:4mMCFWqu8Ettkb4FfUMfouHr/dPM3jaE+Gmrf/1q2MQ=
