@@ -67,9 +67,9 @@ func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r Staf
 	return f.staffRoleByCode(ctx, caller, r, false)
 }
 
-// RevokeStaffRoleByCode removes a viewer (L35) through the same path; the
-// Calendarius port applies its guest-role authority (host, moderator, Space
-// owner or admin).
+// RevokeStaffRoleByCode removes a viewer (L35) through the same path. Only
+// the show's host or a Space owner or admin may (viewerGrantAuthority);
+// AskStage refuses a moderator itself.
 func (f *Facade) RevokeStaffRoleByCode(ctx context.Context, caller Caller, r StaffGrantRequest) (*StaffGrantAnswer, error) {
 	return f.staffRoleByCode(ctx, caller, r, true)
 }
@@ -118,6 +118,8 @@ func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGran
 		if r.Role == ParticipantRoleFollowUpper && (s.LevelKind() != dbo4askstage.LevelVideo || f.followUpMedia == nil) {
 			e = staffGrantRefusal{ErrRoomUnavailable}
 		} else if e = f.viewerGrantAuthority(ctx, tx, show, caller, r.Role); e != nil {
+		} else if revoke && s.LevelKind() != dbo4askstage.LevelVideo {
+			e = staffGrantRefusal{ErrInvalidState} // a text show has no viewers
 		} else if revoke {
 			plan, e = f.prepareStaffRevoke(ctx, tx, show, caller.UserID, r)
 		} else if e = f.checkStaffCaps(ctx, tx, show, s, r); e == nil {
@@ -183,6 +185,16 @@ func (f *Facade) prepareStaffRevoke(ctx context.Context, tx dal.ReadwriteTransac
 	if !ok {
 		return nil, staffGrantUnavailable{ErrCalendarUnavailable}
 	}
+	exists, canceled, err := f.staffGrants.CalendarState(ctx, tx, show)
+	if err != nil {
+		return nil, staffGrantUnavailable{err}
+	}
+	if !exists {
+		return nil, staffGrantRefusal{ErrShowEntryNotFound}
+	}
+	if canceled {
+		return nil, staffGrantRefusal{ErrInvalidState}
+	}
 	plan, err := revoker.PrepareRevoke(ctx, tx, show, actor, r.ContactID, r.Role)
 	if err != nil {
 		return nil, staffGrantUnavailable{err}
@@ -202,19 +214,27 @@ func (f *Facade) viewerGrantAuthority(ctx context.Context, tx dal.ReadSession, s
 	}
 	if f.roomMemberAccess != nil {
 		a, err := f.roomMemberAccess.ReadRoomMemberAccess(ctx, tx, show, caller.UserID)
+		if err == nil {
+			err = a.Validate()
+		}
 		if err != nil {
 			return staffGrantUnavailable{err}
 		}
-		if a.Member && (a.Owner || a.Admin || slices.Contains(a.Roles, ParticipantRoleHost)) {
-			return nil
+		if a.Member {
+			if a.Owner || a.Admin || slices.Contains(a.Roles, ParticipantRoleHost) {
+				return nil
+			}
+			return staffGrantRefusal{ErrForbidden} // a member without host, owner or admin
 		}
-	} else if f.spaceRoles != nil {
-		roles, err := f.spaceRoles.SpaceRoles(ctx, caller.UserID, show.SpaceID)
-		if err != nil {
-			return staffGrantUnavailable{err}
-		}
-		if slices.Contains(roles, SpaceRoleOwner) || slices.Contains(roles, SpaceRoleAdmin) {
-			return nil
+	} else {
+		if f.spaceRoles != nil {
+			roles, err := f.spaceRoles.SpaceRoles(ctx, caller.UserID, show.SpaceID)
+			if err != nil {
+				return staffGrantUnavailable{err}
+			}
+			if slices.Contains(roles, SpaceRoleOwner) || slices.Contains(roles, SpaceRoleAdmin) {
+				return nil
+			}
 		}
 		if f.roles != nil {
 			held, err := f.roles.ParticipantRoles(ctx, show.SpaceID, show.ShowID, caller.UserID)

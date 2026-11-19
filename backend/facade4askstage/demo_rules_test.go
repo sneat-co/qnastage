@@ -15,7 +15,7 @@ import (
 
 // A demo plan over the co-host or viewer caps is not published.
 func TestDemoPublishRefusedOverCaps(t *testing.T) {
-	for role, want := range map[string]error{ParticipantRoleModerator: ErrDemoCohostLimit, ParticipantRoleViewer: ErrViewerLimit} {
+	for role, want := range map[string]error{ParticipantRoleModerator: ErrDemoCohostLimit, ParticipantRoleViewer: ErrDemoViewerLimit} {
 		v := newPlannedDemo(t)
 		h := v.f.staffGrants.(*holdersFixture)
 		h.holders[role] = []string{"a", "b", "c"}
@@ -56,7 +56,7 @@ func TestDemoViewerCap2(t *testing.T) {
 	r.Role = ParticipantRoleViewer
 	h.holders[ParticipantRoleViewer] = []string{"v1", "v2"}
 	_, err := f.GrantStaffRoleByCode(t.Context(), organiser, r)
-	require.ErrorIs(t, err, ErrViewerLimit)
+	require.ErrorIs(t, err, ErrDemoViewerLimit)
 }
 
 // revokingFixture adds the remove-role step.
@@ -217,7 +217,7 @@ func TestPaidDemoCheckoutOverCaps(t *testing.T) {
 	v, _ := newPaidDemoCheckout(t, true)
 	v.f.staffGrants.(*holdersFixture).holders[ParticipantRoleViewer] = []string{"a", "b", "c"}
 	_, err := v.f.QuoteSingleShowCheckout(t.Context(), organiser, testReq, "")
-	require.ErrorIs(t, err, ErrViewerLimit)
+	require.ErrorIs(t, err, ErrDemoViewerLimit)
 }
 
 // AC viewer-speaker-precedence: a viewer with an accepted call-in turn
@@ -345,7 +345,8 @@ func TestOpenDemoRoomRefusals(t *testing.T) {
 	w := newDemoEnv(t)
 	_, err := w.f.CancelShow(t.Context(), organiser, ShowRequest{SpaceID: w.show.SpaceID, ShowID: w.show.ShowID})
 	require.NoError(t, err)
-	require.ErrorIs(t, w.enterRoom(fullOrganiser), ErrInvalidState)
+	require.NoError(t, w.enterRoom(fullOrganiser)) // cancelled: nothing to open; the room refuses it
+	require.Empty(t, w.stored().DemoClaimID)
 	for _, hook := range []bool{true, false} {
 		x := newDemoEnv(t)
 		x.openDemo(t)
@@ -377,7 +378,7 @@ func TestDemoCapsAtOpenAndGoLive(t *testing.T) {
 	v.openDemo(t)
 	h.holders[ParticipantRoleViewer] = []string{"v1", "v2", "v3"}
 	_, err := v.f.StartVideoShow(t.Context(), organiser, v.req())
-	require.ErrorIs(t, err, ErrViewerLimit)
+	require.ErrorIs(t, err, ErrDemoViewerLimit)
 	sched, err := ReadRoomSchedule(t.Context(), v.db, v.show, &roomCalendarFixture{entry: &RoomCalendarEntry{Planned: friStart}})
 	require.NoError(t, err)
 	require.Equal(t, DemoMaxRoomConnections, sched.MaxConnections)

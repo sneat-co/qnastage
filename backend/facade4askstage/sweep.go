@@ -299,7 +299,9 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 			return sweepNothing, f.retryLater(ctx, show, dbo4askstage.ShowStateEnded, errors.Join(failures...))
 		}
 	}
-	if demo != nil && outcome == sweepEnded {
+	if demo != nil && (outcome == sweepEnded || outcome == sweepCounted) {
+		// Retried on the count's pass, so a failed room close or claim
+		// completion is not left behind.
 		if failures := f.endVideo(ctx, show, demo); len(failures) > 0 {
 			return sweepNothing, f.retryLater(ctx, show, dbo4askstage.ShowStateEnded, errors.Join(failures...))
 		}

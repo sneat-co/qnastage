@@ -17,7 +17,10 @@ func newPaidDemoCheckout(t *testing.T, freeUsed bool) (*paidShowFixture, *direct
 	t.Helper()
 	v := newPaidPlan(t)
 	port := &directPrepareStub{db: v.db, result: p.DirectChargeOpenResult{ChargeID: "dc_unit_original", State: "awaiting_payment", URL: "https://checkout.stripe.com/c/pay/cs_test_original"}}
-	v.f.singleShowCheckout = &SingleShowCheckoutConfig{Preparation: port, TaxCode: "txcd_10000000", Terms: unitSingleTerms()}
+	demoTerms := unitSingleTerms()
+	demoTerms.Version, demoTerms.RefundTerms = "test-demo-terms-l40", "test-demo-refund-unopened"
+	demoTerms.RefundText = "LOCAL TEST ONLY. A demo is delivered once its room is opened; refunded in full only if never opened."
+	v.f.singleShowCheckout = &SingleShowCheckoutConfig{Preparation: port, TaxCode: "txcd_10000000", Terms: unitSingleTerms(), DemoTerms: &demoTerms}
 	v.f.singleShowAudience = singleTierEvidence{tier: "3"}
 	v.f.staffGrants = &holdersFixture{staffFixture: &staffFixture{exists: true}, holders: map[string][]string{}}
 	s := v.readShow()

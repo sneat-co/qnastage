@@ -48,10 +48,25 @@ func (f *Facade) holdsViewer(ctx context.Context, tx dal.ReadSession, show dal4a
 			return true
 		}
 	}
+	if f.roomMemberAccess == nil && f.roles != nil {
+		if roles, err := f.roles.ParticipantRoles(ctx, show.SpaceID, show.ShowID, userID); err == nil && slices.Contains(roles, ParticipantRoleViewer) {
+			return true
+		}
+	}
 	if f.roomStaffAccess != nil {
 		if a, err := f.roomStaffAccess.ReadRoomStaffAccess(ctx, tx, show, userID); err == nil && a.Outsider && slices.Contains(a.Roles, ParticipantRoleViewer) {
 			return true
 		}
 	}
 	return false
+}
+
+// legacyViewerContact is a viewer's member contact through the legacy role
+// and contact ports, or "" for anyone without the viewer role.
+func (f *Facade) legacyViewerContact(ctx context.Context, show dal4askstage.ShowRef, userID string) (string, error) {
+	roles, err := f.roles.ParticipantRoles(ctx, show.SpaceID, show.ShowID, userID)
+	if err != nil || !slices.Contains(roles, ParticipantRoleViewer) {
+		return "", err
+	}
+	return f.contacts.MemberContactID(ctx, show.SpaceID, userID)
 }

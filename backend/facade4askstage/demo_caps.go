@@ -38,7 +38,8 @@ const (
 )
 
 var (
-	ErrViewerLimit            = errors.New("askstage: the show's viewer limit is reached (20, a demo 2)")
+	ErrViewerLimit            = errors.New("askstage: a show can have up to 20 viewers")
+	ErrDemoViewerLimit        = errors.New("askstage: a demo can have up to 2 viewers")
 	ErrDemoCohostLimit        = errors.New("askstage: a demo has at most one co-host or moderator")
 	ErrDemoVideoQuestionLimit = errors.New("askstage: a demo plays at most 2 video questions")
 	ErrDemoGuestLimit         = errors.New("askstage: a demo airs at most 2 guests")
@@ -69,7 +70,7 @@ func (f *Facade) checkStaffCaps(ctx context.Context, tx dal.ReadSession, show da
 		}
 		roles, limit, refusal = []string{ParticipantRoleViewer}, MaxViewers, ErrViewerLimit
 		if s.IsDemo() {
-			limit = DemoMaxViewers
+			limit, refusal = DemoMaxViewers, ErrDemoViewerLimit
 		}
 	case s.IsDemo() && (r.Role == ParticipantRoleHost || r.Role == ParticipantRoleModerator):
 		roles, limit, refusal = []string{ParticipantRoleHost, ParticipantRoleModerator}, DemoMaxStaff, ErrDemoCohostLimit
@@ -128,7 +129,7 @@ func (f *Facade) checkDemoPlanCaps(ctx context.Context, tx dal.ReadSession, show
 		return ErrCalendarUnavailable
 	}
 	if len(viewers) > DemoMaxViewers {
-		return ErrViewerLimit
+		return ErrDemoViewerLimit
 	}
 	return nil
 }

@@ -89,7 +89,7 @@ type demoPool struct {
 func readDemoPool(ctx context.Context, tx dal.ReadSession, userID string, now time.Time) (demoPool, error) {
 	var p demoPool
 	free, err := queryDemos(ctx, tx, DemoFreePool, func(q dal.IQueryBuilder) dal.IQueryBuilder {
-		return q.WhereField("paid", dal.Equal, false).WhereField("at", dal.GreaterOrEqual, now.Add(-DemoPoolWindow)).OrderBy(dal.DescendingField("at"))
+		return q.WhereField("paid", dal.Equal, false).WhereField("at", dal.GreaterThen, now.Add(-DemoPoolWindow)).OrderBy(dal.DescendingField("at"))
 	})
 	if err != nil {
 		return p, err
@@ -99,7 +99,7 @@ func readDemoPool(ctx context.Context, tx dal.ReadSession, userID string, now ti
 	}
 	own, err := queryDemos(ctx, tx, 1, func(q dal.IQueryBuilder) dal.IQueryBuilder {
 		return q.WhereField("by", dal.Equal, userID).WhereField("paid", dal.Equal, false).
-			WhereField("at", dal.GreaterOrEqual, now.Add(-DemoAccountWindow)).OrderBy(dal.DescendingField("at"))
+			WhereField("at", dal.GreaterThen, now.Add(-DemoAccountWindow)).OrderBy(dal.DescendingField("at"))
 	})
 	if err != nil {
 		return p, err
@@ -139,11 +139,20 @@ func noStartAfter(s *dbo4askstage.ShowDbo) time.Duration {
 // the show's demoClaimID and sweepAt = planned+10m. Anyone else before the
 // claim gets ErrRoomNotOpen; nothing is written on any refusal.
 func (f *Facade) openDemoRoom(ctx context.Context, caller Caller, show dal4askstage.ShowRef) error {
+	err := f.openDemoRoomTx(ctx, caller, show)
+	if record.IsAlreadyExists(err) {
+		// The same second's concurrent opening won: enter against its claim.
+		err = f.openDemoRoomTx(ctx, caller, show)
+	}
+	return err
+}
+
+func (f *Facade) openDemoRoomTx(ctx context.Context, caller Caller, show dal4askstage.ShowRef) error {
 	return f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *paymentus.DirectChargeFundingRequest) error {
 		s := new(dbo4askstage.ShowDbo)
 		exists, err := get(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s))
-		if err != nil || !exists || !s.IsDemo() || s.DemoClaimID != "" {
-			return err // not a demo to open, or opened: the room decides as usual
+		if err != nil || !exists || !s.IsDemo() || s.DemoClaimID != "" || s.State != dbo4askstage.ShowStateScheduled {
+			return err // nothing to open: the room decides as usual (cancelled, ended, opened)
 		}
 		opener := caller.FullSignIn
 		if opener {
@@ -166,12 +175,16 @@ func (f *Facade) openDemoRoom(ctx context.Context, caller Caller, show dal4askst
 			}
 			return ErrShowNotFound
 		}
-		if s.State != dbo4askstage.ShowStateScheduled || f.showEntries == nil {
-			return ErrInvalidState
+		if f.showEntries == nil {
+			return ErrCalendarUnavailable
 		}
 		// A paid demo's charge must still fund it; a free one needs nothing.
 		if err := f.videoPurchaseGate(ctx, tx, show, s, approved); err != nil {
 			return err
+		}
+		paid := approved != nil
+		if !paid && !freeDemo(s) {
+			return ErrVideoNotAvailable // neither funded nor free: fail closed
 		}
 		if err := f.checkDemoPlanCaps(ctx, tx, show, s); err != nil {
 			return err
@@ -181,13 +194,13 @@ func (f *Facade) openDemoRoom(ctx context.Context, caller Caller, show dal4askst
 			return err
 		}
 		planned := entry.Start.UTC().Truncate(time.Second)
-		now := f.clock().UTC().Truncate(time.Second)
+		exact := f.clock().UTC()
+		now := exact.Truncate(time.Second) // the claim's at and ID
 		if entry.Canceled || !(showclock4askstage.ShowClock{Planned: planned, Demo: true}).CanGoLive(now) {
 			return ErrInvalidState
 		}
-		paid := s.Charge != nil && s.Charge.State == "paid"
 		if !paid {
-			pool, err := readDemoPool(ctx, tx, caller.UserID, now)
+			pool, err := readDemoPool(ctx, tx, caller.UserID, exact)
 			if err != nil {
 				return err
 			}
@@ -229,13 +242,17 @@ func (f *Facade) completeDemoClaim(ctx context.Context, show dal4askstage.ShowRe
 		people = n
 	}
 	seconds := 0
-	if s.LiveAt != nil {
-		seconds = max(0, int(s.EndedAt.Sub(*s.LiveAt)/time.Second))
+	if s.LiveAt != nil { // the live length, at most the demo's 10 minutes
+		seconds = min(int(showclock4askstage.DemoLimits.IncludedLimit/time.Second), max(0, int(s.EndedAt.Sub(*s.LiveAt)/time.Second)))
 	}
 	key := dal4askstage.NewDemoKey(s.DemoClaimID)
 	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if err := mustGet(ctx, tx, record.NewRecordWithData(key, new(dbo4askstage.DemoClaimDbo)), ErrInvalidState); err != nil {
+		claim := new(dbo4askstage.DemoClaimDbo)
+		if err := mustGet(ctx, tx, record.NewRecordWithData(key, claim), ErrInvalidState); err != nil {
 			return err
+		}
+		if claim.EndedAt != nil {
+			return nil // completed by an earlier end step
 		}
 		return write(ctx, tx, key, set(*s.EndedAt, "endedAt"), set(seconds, "liveSeconds"), set(people, "participants"),
 			set(s.StreamMode() == dbo4askstage.StreamModeRTMP && s.LiveAt != nil, "rtmp"))
@@ -284,7 +301,7 @@ func (f *Facade) DemoSlots(ctx context.Context, caller Caller) (*DemoSlotsAnswer
 			return err
 		}
 		recent, err = queryDemos(ctx, tx, 0, func(q dal.IQueryBuilder) dal.IQueryBuilder {
-			return q.WhereField("at", dal.GreaterOrEqual, now.Add(-DemoPoolWindow)).OrderBy(dal.AscendingField("at"))
+			return q.WhereField("at", dal.GreaterThen, now.Add(-DemoPoolWindow)).OrderBy(dal.AscendingField("at"))
 		})
 		return err
 	})

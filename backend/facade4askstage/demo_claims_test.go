@@ -206,7 +206,7 @@ func TestAC_ClaimUpdatedAtEnd(t *testing.T) {
 		}
 		want := 540
 		if viaSweep {
-			want = 600 // the limit; the sweep ends at the close, 2 minutes later
+			want = 600 // capped at the 10-minute limit; the sweep ends 2 minutes later
 			v.clock.t = friStart.Add(12 * time.Minute)
 			if _, err := v.f.SweepShows(t.Context(), v.clock.t); err != nil {
 				t.Fatal(err)
@@ -218,7 +218,7 @@ func TestAC_ClaimUpdatedAtEnd(t *testing.T) {
 			}
 		}
 		c := claimOf(t, v)
-		if c.EndedAt == nil || (!viaSweep && c.LiveSeconds != want) || (viaSweep && c.LiveSeconds != 720) || c.Participants != 4 || !c.RTMP || len(v.failed) != 0 {
+		if c.EndedAt == nil || c.LiveSeconds != want || c.Participants != 4 || !c.RTMP || len(v.failed) != 0 {
 			t.Fatalf("%+v %v", c, v.failed)
 		}
 	}

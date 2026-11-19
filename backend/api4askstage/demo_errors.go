@@ -16,6 +16,7 @@ func init() {
 		e   apiError
 	}{
 		{facade4askstage.ErrViewerLimit, apiError{http.StatusConflict, "viewer_limit", "A show can have up to 20 viewers.", 0, ""}},
+		{facade4askstage.ErrDemoViewerLimit, apiError{http.StatusConflict, "viewer_limit", "A demo can have up to 2 viewers.", 0, ""}},
 		{facade4askstage.ErrDemoCohostLimit, apiError{http.StatusConflict, "demo_cohost_limit", "A demo has at most one co-host or moderator.", 0, ""}},
 		{facade4askstage.ErrDemoVideoQuestionLimit, apiError{http.StatusConflict, "demo_video_question_limit", "A demo plays at most 2 video questions.", 0, ""}},
 		{facade4askstage.ErrDemoPoolFull, apiError{http.StatusConflict, "demo_pool_full", "All free demos of the last 24 hours are used.", 0, ""}},

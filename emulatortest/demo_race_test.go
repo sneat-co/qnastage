@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -17,18 +16,28 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
-// demoMembers admits space1's owners and admin as members with their roles.
+// demoSpaceRoles: u_org owns space1, u_two owns space2.
+type demoSpaceRoles struct{}
+
+func (demoSpaceRoles) SpaceRoles(_ context.Context, userID string, spaceID coretypes.SpaceID) ([]string, error) {
+	if (spaceID == "space1" && userID == organiser.UserID) || (spaceID == "space2" && userID == "u_two") {
+		return []string{facade4askstage.SpaceRoleOwner}, nil
+	}
+	return nil, nil
+}
+
+// demoMembers admits each Space's owner as a member.
 type demoMembers struct{}
 
 func (demoMembers) ReadRoomMemberAccess(ctx context.Context, _ dal.ReadSession, show dal4askstage.ShowRef, uid string) (facade4askstage.RoomMemberAccess, error) {
-	roles, _ := spaceRoles{}.SpaceRoles(ctx, uid, show.SpaceID)
+	roles, _ := demoSpaceRoles{}.SpaceRoles(ctx, uid, show.SpaceID)
 	if len(roles) == 0 {
 		return facade4askstage.RoomMemberAccess{}, nil
 	}
-	return facade4askstage.RoomMemberAccess{Member: true, ContactID: "c_" + uid,
-		Owner: slices.Contains(roles, facade4askstage.SpaceRoleOwner), Admin: slices.Contains(roles, facade4askstage.SpaceRoleAdmin)}, nil
+	return facade4askstage.RoomMemberAccess{Member: true, ContactID: "c_" + uid, Owner: true}, nil
 }
 
 // demoGrants has no role holders: a demo plan within its caps.
@@ -45,7 +54,8 @@ func (admitAll) EnterRoom(context.Context, dal4askstage.ShowRef, string, string)
 }
 
 // AC pool-race-one-winner (askstage-demo-show): with 11 free claims in the
-// last 24 hours, two admins opening two free demo rooms at the same moment
+// last 24 hours, the owners of two Spaces, on two Facades, opening their free
+// demo rooms at the same moment
 // get exactly one claim; the other entry is refused as pool-full. The
 // in-memory database does not lock against new documents, so this runs on
 // the emulator, whose transactions conflict on the pool query.
@@ -53,22 +63,27 @@ func TestDemoPoolRaceOneWinner(t *testing.T) {
 	ctx := context.Background()
 	db := emulatorDB(t)
 	c := start()
-	f := facade4askstage.NewFacade(db, facade4askstage.Options{Now: c.now, Random: rand.Reader, Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{},
-		ShowEntries: showEntries{}, RoomMemberAccess: demoMembers{}, StaffGrants: demoGrants{}, Room: admitAll{}})
+	newDemoFacade := func() *facade4askstage.Facade {
+		return facade4askstage.NewFacade(db, facade4askstage.Options{Now: c.now, Random: rand.Reader, Roles: roles{}, Happenings: happenings{}, SpaceRoles: demoSpaceRoles{},
+			ShowEntries: showEntries{}, RoomMemberAccess: demoMembers{}, StaffGrants: demoGrants{}, Room: admitAll{}})
+	}
+	// Two Spaces, each with its own Facade (two server instances).
+	facades := []*facade4askstage.Facade{newDemoFacade(), newDemoFacade()}
+	owners := []facade4askstage.Caller{organiser, {UserID: "u_two", SpaceID: "space2", SpaceRoles: []string{facade4askstage.SpaceRoleOwner}}}
 	video := dbo4askstage.LevelVideo
 	codes := make([]string, 2)
-	for i := range codes {
+	for i, space := range []coretypes.SpaceID{"space1", "space2"} {
 		req := createReq(fmt.Sprintf("rq-emulator-demo-%d", i))
-		req.Level, req.Demo = &video, true
-		p, _, err := f.CreateShow(ctx, organiser, req)
+		req.SpaceID, req.Level, req.Demo = space, &video, true
+		p, _, err := facades[i].CreateShow(ctx, owners[i], req)
 		if err != nil {
 			t.Fatal(err)
 		}
 		r := facade4askstage.ShowRequest{SpaceID: p.SpaceID, ShowID: p.ID}
-		if _, err := f.SetShowDate(ctx, organiser, facade4askstage.ShowDateRequest{ShowRequest: r, Schedule: friday}); err != nil {
+		if _, err := facades[i].SetShowDate(ctx, owners[i], facade4askstage.ShowDateRequest{ShowRequest: r, Schedule: friday}); err != nil {
 			t.Fatal(err)
 		}
-		pub, err := f.PublishShow(ctx, organiser, r)
+		pub, err := facades[i].PublishShow(ctx, owners[i], r)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,12 +101,12 @@ func TestDemoPoolRaceOneWinner(t *testing.T) {
 		}
 	}
 	c.t = planned.Add(-5 * time.Minute)
-	openers := []facade4askstage.Caller{{UserID: organiser.UserID, FullSignIn: true}, {UserID: "u_adm", FullSignIn: true}}
+	openers := []facade4askstage.Caller{{UserID: organiser.UserID, FullSignIn: true}, {UserID: "u_two", FullSignIn: true}}
 	errs := make([]error, 2)
 	var wg sync.WaitGroup
 	for i := range 2 {
 		wg.Go(func() {
-			_, errs[i] = f.EnterRoomByCode(ctx, openers[i], facade4askstage.RoomEnterByCodeRequest{Code: codes[i], RequestID: fmt.Sprintf("rq-room-race-%04d", i)})
+			_, errs[i] = facades[i].EnterRoomByCode(ctx, openers[i], facade4askstage.RoomEnterByCodeRequest{Code: codes[i], RequestID: fmt.Sprintf("rq-room-race-%04d", i)})
 		})
 	}
 	wg.Wait()
@@ -107,7 +122,7 @@ func TestDemoPoolRaceOneWinner(t *testing.T) {
 	if ok != 1 || full != 1 {
 		t.Fatalf("results %v: want one claim and one pool-full refusal", errs)
 	}
-	slots, err := f.DemoSlots(ctx, organiser)
+	slots, err := facades[0].DemoSlots(ctx, organiser)
 	if err != nil || slots.Free.Used != facade4askstage.DemoFreePool {
 		t.Fatal(slots, err)
 	}

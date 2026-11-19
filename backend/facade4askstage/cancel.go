@@ -25,6 +25,15 @@ func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest)
 	if f.showEntries == nil {
 		return nil, ErrCalendarUnavailable
 	}
+	// An opened demo's Cancel is a terminal room step: serialize it with
+	// Start, End and the sweep, as they are.
+	unlock := func() {}
+	if f.terminalRoom != nil {
+		if unlock, err = f.videoOps.acquire(ctx, show); err != nil {
+			return nil, err
+		}
+	}
+	defer func() { unlock() }()
 	var s *dbo4askstage.ShowDbo
 	var pending *singleCancellation
 	endedDemo := false
@@ -34,7 +43,16 @@ func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest)
 			return err
 		}
 		if s.IsDemo() && s.DemoClaimID != "" && s.State == dbo4askstage.ShowStateScheduled {
-			// An opened demo is spent: Cancel ends it, never refunds (L40).
+			// An opened demo is spent: Cancel ends it, never refunds (L40),
+			// with the same authority and funding checks as Go live.
+			if err = f.videoStartAuthority(ctx, tx, show, caller); err != nil {
+				return err
+			}
+			if s.Charge != nil {
+				if err = f.singleShowFunding(show, s, approved); err != nil {
+					return err
+				}
+			}
 			endedDemo = true
 			return endUnstartedDemo(ctx, tx, show, s, f.clock)
 		}
@@ -72,7 +90,10 @@ func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest)
 	// 5 s.
 	f.votes.forget(show)
 	if endedDemo {
-		f.reportVideoFailures(show, f.endVideo(ctx, show, s))
+		failures := f.endVideo(ctx, show, s)
+		unlock()
+		unlock = func() {}
+		f.reportVideoFailures(show, failures)
 		return plannedShow(show, s), nil
 	}
 	if pending != nil {

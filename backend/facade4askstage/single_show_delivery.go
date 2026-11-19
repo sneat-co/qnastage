@@ -46,7 +46,8 @@ func (f *Facade) resolveIndividualDelivery(ctx context.Context, show dal4askstag
 		}
 		// A claimed demo is delivered whether it went live or not (L40).
 		unstartedDemo := s.LiveAt == nil && s.IsDemo() && s.DemoClaimID != ""
-		if s.State != dbo4askstage.ShowStateEnded || s.Usage == nil || (!unstartedDemo && (s.LiveAt == nil || s.LiveAt.IsZero() || s.EndedAt.Before(*s.LiveAt))) || s.EndedAt == nil || s.EndedAt.After(f.clock()) {
+		if s.State != dbo4askstage.ShowStateEnded || s.Usage == nil || s.EndedAt == nil || s.EndedAt.After(f.clock()) ||
+			(!unstartedDemo && (s.LiveAt == nil || s.LiveAt.IsZero() || s.EndedAt.Before(*s.LiveAt))) {
 			return ErrInvalidState
 		}
 		// A terminal result already committed with the count.
@@ -62,14 +63,16 @@ func (f *Facade) resolveIndividualDelivery(ctx context.Context, show dal4askstag
 			// without declaring another refund or consuming the Space allowance.
 			return write(ctx, tx, dal4askstage.NewShowKey(show), set(nil, dbo4askstage.FieldSweepAt))
 		}
-		if f.singleShowLifecycle.Delivery == nil || f.singleShowLifecycle.Cancellation == nil {
+		decision, byTime := deliveredByTime(s)
+		// The destination observer is needed only when delivery is measured
+		// on a destination (L39).
+		if (!byTime && f.singleShowLifecycle.Delivery == nil) || f.singleShowLifecycle.Cancellation == nil {
 			return ErrInvalidState
 		}
 		if err = f.singleShowFunding(show, s, approved); err != nil {
 			return err
 		}
 		var writes []update.Update
-		decision, byTime := deliveredByTime(s)
 		if !byTime {
 			fact, err := f.singleShowLifecycle.Delivery.SingleShowDelivery(ctx, tx, show, s)
 			if err != nil {
