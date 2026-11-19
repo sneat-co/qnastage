@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/dal-go/record"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
@@ -123,58 +121,19 @@ func TestAC_ViewerRoomEntry(t *testing.T) {
 	require.Empty(t, viewerContact([]string{ParticipantRoleViewer}, ""))
 }
 
-// AC caps-hold, video question part: a demo's third clip is refused and
-// nothing changes; a typed question is not counted.
-func TestAC_CapsHold_VideoQuestions(t *testing.T) {
-	db := sneatcoretesting.NewMemoryDB()
-	ctx := t.Context()
-	putShow(t, db, testShow, &dbo4askstage.ShowDbo{State: dbo4askstage.ShowStateLive, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Demo: true}})
-	now := time.Now()
-	sha := strings.Repeat("a", 64)
-	clip := &dbo4askstage.QuestionVideo{ClipKey: "k", Seconds: 5, Bytes: 10, ClipTag: "t", StillTag: "t", ClipSha: sha, StillSha: sha}
-	o := &dbo4askstage.OpenDbo{StatusOf: map[string]string{"q1": dbo4askstage.StatusOfFinished, "q2": dbo4askstage.StatusOfHidden, "q3": dbo4askstage.StatusOfFinished, "gone": dbo4askstage.StatusOfFinished}}
-	require.NoError(t, db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		for id, q := range map[string]*dbo4askstage.QuestionDbo{
-			"q1": {Text: "Q?", TextSource: dbo4askstage.TextSourceViewer, PresentedAt: &now, Video: clip}, "q2": {Text: "Q?", TextSource: dbo4askstage.TextSourceViewer, PresentedAt: &now, Video: clip}, "q3": {Text: "Q?", PresentedAt: &now},
-		} {
-			if err := tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewQuestionKey(testShow, id), q)); err != nil {
-				return err
-			}
-		}
-		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewOpenKey(testShow), o))
-	}))
-	check := func(q *dbo4askstage.QuestionDbo) (err error) {
-		_ = db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-			err = checkDemoClip(ctx, tx, testShow, o, q, "q9")
-			return nil
-		})
-		return err
-	}
-	require.ErrorIs(t, check(&dbo4askstage.QuestionDbo{Video: clip}), ErrDemoVideoQuestionLimit)
-	require.NoError(t, check(&dbo4askstage.QuestionDbo{}))
-	f := NewFacade(db, Options{})
-	caps := f.demoCaps(ctx, testShow, &dbo4askstage.ShowDbo{State: dbo4askstage.ShowStateLive, CallInsAired: 1, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Demo: true}})
-	require.Equal(t, &DemoCaps{VideoQuestionsLeft: 0, GuestsLeft: 1}, caps)
-	require.Nil(t, f.demoCaps(ctx, testShow, &dbo4askstage.ShowDbo{State: dbo4askstage.ShowStateLive}))
-	// only one played: one left
-	delete(o.StatusOf, "q2")
-	require.NoError(t, check(&dbo4askstage.QuestionDbo{Video: clip}))
-	// a regular show plays any number
-	putShow(t, db, testShow, &dbo4askstage.ShowDbo{State: dbo4askstage.ShowStateLive, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}})
-	o.StatusOf["q2"] = dbo4askstage.StatusOfHidden
-	require.NoError(t, check(&dbo4askstage.QuestionDbo{Video: clip}))
-	n, err := playedClips(ctx, db, testShow, &dbo4askstage.OpenDbo{}, "")
-	require.NoError(t, err)
-	require.Zero(t, n)
-	// a demo without its open record answers no caps
-	other := dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: "sh_aaaaaaaaaaaaaaaaaaaa"}
-	require.Nil(t, f.demoCaps(ctx, other, &dbo4askstage.ShowDbo{State: dbo4askstage.ShowStateLive, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Demo: true}}))
+// demoCaps reads the show's counters only.
+func TestDemoCapsLeft(t *testing.T) {
+	live := &dbo4askstage.ShowDbo{State: dbo4askstage.ShowStateLive, CallInsAired: 1, VideoQuestionsPlayed: 3, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Demo: true}}
+	require.Equal(t, &DemoCaps{VideoQuestionsLeft: 0, GuestsLeft: 1}, demoCaps(live))
+	require.Nil(t, demoCaps(&dbo4askstage.ShowDbo{State: dbo4askstage.ShowStateLive}))
+	withDemoCaps(nil, live) // no answer, no panic
 }
 
 // AC demo-one-destination (L38): a demo with a second destination is a bad
 // request and nothing is written.
 func TestAC_DemoOneDestination(t *testing.T) {
 	v := newDemoEnv(t)
+	v.openDemo(t)
 	v.f.streamer = simulcastStreamer{v.stream}
 	second := StreamTarget{URL: "rtmp://b.example.test/live", Key: "other-key"}
 	r := v.req()
@@ -199,10 +158,17 @@ func TestAC_CapsHold_Guests(t *testing.T) {
 	s := readRecord[dbo4askstage.ShowDbo](t, e.db, key)
 	s.Level, s.CallInsAired = &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Demo: true}, DemoMaxGuests
 	e.setRecord(key, s)
+	if _, err := e.f.PromptCallInByCode(t.Context(), hostUser, r); !errors.Is(err, ErrDemoGuestLimit) {
+		t.Fatal("prompt:", err)
+	}
+	s.CallInsAired = 1
+	e.setRecord(key, s)
 	if _, err := e.f.PromptCallInByCode(t.Context(), hostUser, r); err != nil {
 		t.Fatal(err)
 	}
 	r.Rev = p.st.Rev
+	s.CallInsAired = DemoMaxGuests // another guest aired meanwhile: accept checks again
+	e.setRecord(key, s)
 	if _, err := e.f.AcceptCallInByCode(t.Context(), viewer1, r); !errors.Is(err, ErrDemoGuestLimit) {
 		t.Fatal(err)
 	}
@@ -217,4 +183,51 @@ func TestAC_CapsHold_Guests(t *testing.T) {
 	if got := readRecord[dbo4askstage.ShowDbo](t, e.db, key); got.CallInsAired != 2 {
 		t.Fatal(got.CallInsAired)
 	}
+}
+
+// AC caps-hold through PresentQuestion: the third clip of a demo is refused
+// and the board is unchanged.
+func TestAC_CapsHold_PresentThirdClip(t *testing.T) {
+	e := newEnv(t)
+	e.createShow()
+	e.goLive()
+	qs := e.approvedQuestions(3)
+	key := dal4askstage.NewShowKey(testShow)
+	s := readRecord[dbo4askstage.ShowDbo](t, e.db, key)
+	s.Level = &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Demo: true}
+	e.setRecord(key, s)
+	sha := strings.Repeat("b", 64)
+	for _, id := range qs {
+		qk := dal4askstage.NewQuestionKey(testShow, id)
+		q := readRecord[dbo4askstage.QuestionDbo](t, e.db, qk)
+		q.TextSource = dbo4askstage.TextSourceViewer
+		q.Video = &dbo4askstage.QuestionVideo{ClipKey: "k", Seconds: 5, Bytes: 10, ClipTag: "t", StillTag: "t", ClipSha: sha, StillSha: sha}
+		e.setRecord(qk, q)
+	}
+	for _, id := range qs[:2] {
+		e.clock.tick()
+		if _, err := e.f.PresentQuestion(t.Context(), hostUser, QuestionRequest{Show: testShow, QuestionID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := readRecord[dbo4askstage.ShowDbo](t, e.db, key); got.VideoQuestionsPlayed != 2 {
+		t.Fatal(got.VideoQuestionsPlayed)
+	}
+	e.clock.tick()
+	if _, err := e.f.HideQuestion(t.Context(), hostUser, QuestionRequest{Show: testShow, QuestionID: qs[1]}); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.tick()
+	if _, err := e.f.PresentQuestion(t.Context(), hostUser, QuestionRequest{Show: testShow, QuestionID: qs[2]}); !errors.Is(err, ErrDemoVideoQuestionLimit) {
+		t.Fatal(err)
+	}
+	if got := readRecord[dbo4askstage.ShowDbo](t, e.db, key); got.VideoQuestionsPlayed != 2 {
+		t.Fatal("hiding or a refusal changed the count", got.VideoQuestionsPlayed)
+	}
+	// a fault reading the show is returned
+	_ = e.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		_, err := presentClip(ctx, tx, dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: "sh_aaaaaaaaaaaaaaaaaaaa"}, &dbo4askstage.QuestionDbo{Video: &dbo4askstage.QuestionVideo{}})
+		require.ErrorIs(t, err, ErrShowNotFound)
+		return nil
+	})
 }

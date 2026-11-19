@@ -61,10 +61,10 @@ var RegularLimits = Limits{
 }
 
 // DemoLimits are a demo's rules (L36): 10 minutes live and no extensions,
-// the room opens 10 minutes early, go live at most 20 minutes late, warnings
+// the room opens 10 minutes early, go live at most 10 minutes late, warnings
 // at 5 and 2 minutes left, then the usual 2-minute wrap-up.
 var DemoLimits = Limits{
-	RoomOpensBefore: 10 * time.Minute, NotLiveCloseAfter: 20 * time.Minute,
+	RoomOpensBefore: 10 * time.Minute, NotLiveCloseAfter: 10 * time.Minute,
 	IncludedLimit: 10 * time.Minute, MaxLimit: 10 * time.Minute,
 	WrapUp: WrapUp, FirstWarning: 5 * time.Minute, SecondWarning: SecondWarning,
 }

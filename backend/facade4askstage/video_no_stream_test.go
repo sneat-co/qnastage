@@ -156,6 +156,7 @@ func TestAC_EndWithoutStream(t *testing.T) {
 // carries the timing and a demo's caps.
 func TestNoStreamModeOnLiveAndHostBoard(t *testing.T) {
 	v := newDemoEnv(t)
+	v.openDemo(t)
 	if _, err := v.f.StartVideoShow(t.Context(), organiser, v.noStreamReq()); err != nil {
 		t.Fatal(err)
 	}

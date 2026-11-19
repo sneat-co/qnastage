@@ -12,8 +12,8 @@ func TestAC_DemoClock(t *testing.T) {
 	if !c.OpensAt().Equal(planned.Add(-10*time.Minute)) || !c.CanGoLive(planned.Add(-10*time.Minute)) || c.CanGoLive(planned.Add(-10*time.Minute-time.Second)) {
 		t.Fatal("the demo room opens at 14:50")
 	}
-	if !c.CanGoLive(planned.Add(20*time.Minute-time.Second)) || c.CanGoLive(planned.Add(20*time.Minute)) || !c.ClosesAt().Equal(planned.Add(20*time.Minute)) {
-		t.Fatal("go live is refused after 15:20")
+	if !c.CanGoLive(planned.Add(10*time.Minute-time.Second)) || c.CanGoLive(planned.Add(10*time.Minute)) || !c.ClosesAt().Equal(planned.Add(10*time.Minute)) {
+		t.Fatal("go live is refused from 15:10")
 	}
 	live := time.Date(2026, 11, 19, 14, 0, 0, 0, time.UTC)
 	c = ShowClock{Planned: live, LiveAt: live, Demo: true}

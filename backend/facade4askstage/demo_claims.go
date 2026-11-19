@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"slices"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -14,12 +13,13 @@ import (
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
 
-// Demo claims (askstage-demo-show, L36, L37): ext/askstage/demos/{demoID},
-// one per demo taken live, written in the Go live transaction. The free pool
-// is 12 free demos in any 24 hours across AskStage; an account gets one free
-// demo per 30 days. A paid demo writes a claim marked paid that counts toward
-// neither. Both counts are single-field queries (at, by) filtered in code,
-// so they need no composite index; each reads a bounded handful of claims.
+// Demo claims (askstage-demo-show, L36, L37, L39): ext/askstage/demos/{demoID},
+// one per demo room opened. The host's first room entry writes the claim in
+// one transaction that first checks the free pool (12 free demos in any 24
+// hours across AskStage) and the account (one free demo per 30 days). Until
+// the claim exists nobody enters the room, and Go live requires it. A paid
+// demo writes a claim marked paid that counts toward neither. The queries are
+// bounded: (paid, at) newest first, limit 12; (by, paid, at), limit 1.
 
 const (
 	DemoFreePool      = 12
@@ -30,10 +30,15 @@ const (
 var (
 	ErrDemoPoolFull    = errors.New("askstage: the free demos of the last 24 hours are used")
 	ErrDemoAccountUsed = errors.New("askstage: this account had a free demo in the last 30 days")
+	// ErrRoomNotOpen: a demo room the host has not opened yet (no claim).
+	ErrRoomNotOpen = errors.New("askstage: the host has not opened this demo room yet")
 )
 
-// DemoUnavailable refuses a free demo's Go live with the time the next free
-// slot opens (NextAt). It is ErrDemoPoolFull or ErrDemoAccountUsed.
+// RoomRefusedNotOpened is the room entry refusal before a demo's claim.
+const RoomRefusedNotOpened = "not_opened"
+
+// DemoUnavailable refuses a free demo's room opening with the time the next
+// free slot opens (NextAt). It is ErrDemoPoolFull or ErrDemoAccountUsed.
 type DemoUnavailable struct {
 	Reason error
 	NextAt time.Time
@@ -42,61 +47,79 @@ type DemoUnavailable struct {
 func (e *DemoUnavailable) Error() string { return e.Reason.Error() }
 func (e *DemoUnavailable) Unwrap() error { return e.Reason }
 
-func queryDemos(ctx context.Context, tx dal.ReadSession, field string, op dal.Operator, value any) ([]*dbo4askstage.DemoClaimDbo, error) {
-	q := dal.NewQueryBuilder(dal.From(dal4askstage.NewDemosRef())).WhereField(field, op, value).
-		SelectIntoRecord(func() record.Record {
-			return record.NewRecordWithIncompleteKey(const4askstage.DemosCollection, reflect.String, new(dbo4askstage.DemoClaimDbo))
-		})
-	records, err := dal.ExecuteQueryAndReadAllToRecords(ctx, q, tx)
+// RoomParticipants is the room owner's (Meetingus's) count of the distinct
+// people admitted to a show's room. The terminal room port implements it
+// optionally; without it a demo's claim records 0 participants.
+type RoomParticipants interface {
+	AdmittedPeople(ctx context.Context, show dal4askstage.ShowRef) (int, error)
+}
+
+type demoClaim struct {
+	key  *record.Key
+	data *dbo4askstage.DemoClaimDbo
+}
+
+func queryDemos(ctx context.Context, tx dal.ReadSession, limit int, build func(q dal.IQueryBuilder) dal.IQueryBuilder) ([]demoClaim, error) {
+	q := build(dal.NewQueryBuilder(dal.From(dal4askstage.NewDemosRef())))
+	if limit > 0 {
+		q = q.Limit(limit)
+	}
+	records, err := dal.ExecuteQueryAndReadAllToRecords(ctx, q.SelectIntoRecord(func() record.Record {
+		return record.NewRecordWithIncompleteKey(const4askstage.DemosCollection, reflect.String, new(dbo4askstage.DemoClaimDbo))
+	}), tx)
 	if err != nil {
 		return nil, err
 	}
-	claims := make([]*dbo4askstage.DemoClaimDbo, 0, len(records))
+	claims := make([]demoClaim, 0, len(records))
 	for _, r := range records {
-		claims = append(claims, r.Data().(*dbo4askstage.DemoClaimDbo))
+		claims = append(claims, demoClaim{key: r.Key(), data: r.Data().(*dbo4askstage.DemoClaimDbo)})
 	}
-	slices.SortFunc(claims, func(a, b *dbo4askstage.DemoClaimDbo) int { return a.At.Compare(b.At) })
 	return claims, nil
+}
+
+// showDemoClaim is the show's claim, found by querying show; nil if none.
+func showDemoClaim(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef) (*demoClaim, error) {
+	claims, err := queryDemos(ctx, tx, 1, func(q dal.IQueryBuilder) dal.IQueryBuilder {
+		return q.WhereField("show", dal.Equal, show.ShowID)
+	})
+	if err != nil || len(claims) == 0 {
+		return nil, err
+	}
+	return &claims[0], nil
 }
 
 // demoPool is the free pool and the account's standing at now.
 type demoPool struct {
-	recent     []*dbo4askstage.DemoClaimDbo // every claim of the last 24 hours, oldest first
-	used       int                          // free claims among them
-	nextFreeAt time.Time                    // set when the pool is full
-	nextOwnAt  time.Time                    // set when the account is not eligible
+	used       int       // free claims of the last 24 hours (at most 12 read)
+	nextFreeAt time.Time // set when the pool is full
+	nextOwnAt  time.Time // set when the account is not eligible
 }
 
 func readDemoPool(ctx context.Context, tx dal.ReadSession, userID string, now time.Time) (demoPool, error) {
 	var p demoPool
-	recent, err := queryDemos(ctx, tx, "at", dal.GreaterThen, now.Add(-DemoPoolWindow))
+	free, err := queryDemos(ctx, tx, DemoFreePool, func(q dal.IQueryBuilder) dal.IQueryBuilder {
+		return q.WhereField("paid", dal.Equal, false).WhereField("at", dal.GreaterOrEqual, now.Add(-DemoPoolWindow)).OrderBy(dal.DescendingField("at"))
+	})
 	if err != nil {
 		return p, err
 	}
-	p.recent = recent
-	var free []*dbo4askstage.DemoClaimDbo
-	for _, c := range recent {
-		if !c.Paid {
-			free = append(free, c)
-		}
+	if p.used = len(free); p.used >= DemoFreePool {
+		p.nextFreeAt = free[DemoFreePool-1].data.At.Add(DemoPoolWindow)
 	}
-	p.used = len(free)
-	if p.used >= DemoFreePool {
-		p.nextFreeAt = free[p.used-DemoFreePool].At.Add(DemoPoolWindow)
-	}
-	own, err := queryDemos(ctx, tx, "by", dal.Equal, userID)
+	own, err := queryDemos(ctx, tx, 1, func(q dal.IQueryBuilder) dal.IQueryBuilder {
+		return q.WhereField("by", dal.Equal, userID).WhereField("paid", dal.Equal, false).
+			WhereField("at", dal.GreaterOrEqual, now.Add(-DemoAccountWindow)).OrderBy(dal.DescendingField("at"))
+	})
 	if err != nil {
 		return p, err
 	}
-	for _, c := range own {
-		if !c.Paid && c.At.After(now.Add(-DemoAccountWindow)) {
-			p.nextOwnAt = c.At.Add(DemoAccountWindow) // the newest wins: own is oldest first
-		}
+	if len(own) > 0 {
+		p.nextOwnAt = own[0].data.At.Add(DemoAccountWindow)
 	}
 	return p, nil
 }
 
-// refusal is why a free demo cannot go live now, or nil.
+// refusal is why a free demo cannot be opened now, or nil.
 func (p demoPool) refusal() error {
 	switch {
 	case !p.nextOwnAt.IsZero():
@@ -107,50 +130,76 @@ func (p demoPool) refusal() error {
 	return nil
 }
 
-// prepareDemoClaim runs in the Go live transaction, before its writes: a free
-// demo is refused when no free demo is available to the caller. It returns
-// the claim record to insert after the writes (nil for a show not a demo).
-func prepareDemoClaim(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, userID, mode string, now time.Time) (record.Record, error) {
-	if !s.IsDemo() {
-		return nil, nil
-	}
-	paid := s.Charge != nil && s.Charge.State == "paid"
-	if !paid {
-		pool, err := readDemoPool(ctx, tx, userID, now)
+// openDemoRoom runs before a room entry: on a demo with no claim, the host's
+// (or a Space owner's or admin's) first entry checks the pool and the
+// account and writes the claim in one transaction (L39). Anyone else, and a
+// guest sign-in, gets ErrRoomNotOpen; the room is not asked.
+func (f *Facade) openDemoRoom(ctx context.Context, caller Caller, show dal4askstage.ShowRef) error {
+	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		s := new(dbo4askstage.ShowDbo)
+		exists, err := get(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s))
+		if err != nil || !exists || !s.IsDemo() || (s.State != dbo4askstage.ShowStateScheduled && s.State != dbo4askstage.ShowStateLive) {
+			return err // not a demo room to open: the room decides as usual
+		}
+		claim, err := showDemoClaim(ctx, tx, show)
+		if err != nil || claim != nil {
+			return err
+		}
+		d, err := f.roomEntry(ctx, tx, show, caller.UserID, false)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if err := pool.refusal(); err != nil {
-			return nil, err
+		if !d.Allowed || (d.Kind != RoomKindHost && d.Kind != RoomKindOrganizer) || !caller.FullSignIn {
+			return ErrRoomNotOpen
 		}
-	}
-	claim := &dbo4askstage.DemoClaimDbo{By: userID, Space: string(show.SpaceID), Show: show.ShowID, At: now.UTC(), Paid: paid, RTMP: mode == dbo4askstage.StreamModeRTMP}
-	return record.NewRecordWithData(dal4askstage.NewDemoKey(dal4askstage.DemoID(now, show.ShowID)), claim), nil
+		now := f.clock().UTC()
+		paid := s.Charge != nil && s.Charge.State == "paid"
+		if !paid {
+			pool, err := readDemoPool(ctx, tx, caller.UserID, now)
+			if err != nil {
+				return err
+			}
+			if err := pool.refusal(); err != nil {
+				return err
+			}
+		}
+		c := &dbo4askstage.DemoClaimDbo{By: caller.UserID, Space: string(show.SpaceID), Show: show.ShowID, At: now, Paid: paid}
+		return tx.Insert(ctx, record.NewRecordWithData(dal4askstage.NewDemoKey(dal4askstage.DemoID(now, show.ShowID)), c))
+	})
 }
 
-// demoClaimEnd reads an ended demo's claim before the count's writes and
-// returns its completion write: the end, the live length and the number of
-// people. The participants are the count's people (usage.participants: the
-// show's people who asked or voted). AskStage keeps no record of who entered
-// the room, so this is the closest existing measure of it.
-func demoClaimEnd(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, people int) (func() error, error) {
-	if !s.IsDemo() || s.LiveAt == nil || s.EndedAt == nil {
-		return nil, nil
+// completeDemoClaim records an ended demo's live length, its admitted people
+// (from Meetingus) and whether it streamed (L39). It runs after End or the
+// sweep's end, with the other terminal room steps.
+func (f *Facade) completeDemoClaim(ctx context.Context, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) error {
+	if !s.IsDemo() || s.EndedAt == nil {
+		return nil
 	}
-	key := dal4askstage.NewDemoKey(dal4askstage.DemoID(*s.LiveAt, show.ShowID))
-	exists, err := get(ctx, tx, record.NewRecordWithData(key, new(dbo4askstage.DemoClaimDbo)))
-	if err != nil || !exists {
-		return nil, err
+	people := 0
+	if counter, ok := f.terminalRoom.(RoomParticipants); ok {
+		n, err := counter.AdmittedPeople(ctx, show)
+		if err != nil {
+			return err
+		}
+		people = n
 	}
-	seconds := max(0, int(s.EndedAt.Sub(*s.LiveAt)/time.Second))
-	return func() error {
-		return write(ctx, tx, key, set(*s.EndedAt, "endedAt"), set(seconds, "liveSeconds"), set(people, "participants"))
-	}, nil
+	seconds := 0
+	if s.LiveAt != nil {
+		seconds = max(0, int(s.EndedAt.Sub(*s.LiveAt)/time.Second))
+	}
+	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		claim, err := showDemoClaim(ctx, tx, show)
+		if err != nil || claim == nil {
+			return err
+		}
+		return write(ctx, tx, claim.key, set(*s.EndedAt, "endedAt"), set(seconds, "liveSeconds"), set(people, "participants"),
+			set(s.StreamMode() == dbo4askstage.StreamModeRTMP && s.LiveAt != nil, "rtmp"))
+	})
 }
 
 // DemoSlotsAnswer is GET demo_slots (contract item 3): the free pool, the
-// caller's standing and the demos of the last 24 hours, without any user,
-// Space or show identifier.
+// caller's standing and the demos of the last 24 hours, without any document
+// ID, user, Space or show identifier or paid flag.
 type DemoSlotsAnswer struct {
 	Free    DemoFree    `json:"free"`
 	Account DemoAccount `json:"account"`
@@ -168,12 +217,13 @@ type DemoAccount struct {
 	NextEligibleAt *time.Time `json:"nextEligibleAt,omitempty"`
 }
 
+// DemoSlot is one demo of the last 24 hours; Live while it has no end.
 type DemoSlot struct {
 	At           time.Time `json:"at"`
 	LiveSeconds  int       `json:"liveSeconds"`
 	Participants int       `json:"participants"`
 	RTMP         bool      `json:"rtmp"`
-	Paid         bool      `json:"paid"`
+	Live         bool      `json:"live,omitempty"`
 }
 
 // DemoSlots answers any signed-in creator (AC history-without-names).
@@ -182,9 +232,15 @@ func (f *Facade) DemoSlots(ctx context.Context, caller Caller) (*DemoSlotsAnswer
 		return nil, ErrUnauthenticated
 	}
 	var pool demoPool
+	var recent []demoClaim
 	now := f.clock()
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
-		pool, err = readDemoPool(ctx, tx, caller.UserID, now)
+		if pool, err = readDemoPool(ctx, tx, caller.UserID, now); err != nil {
+			return err
+		}
+		recent, err = queryDemos(ctx, tx, 0, func(q dal.IQueryBuilder) dal.IQueryBuilder {
+			return q.WhereField("at", dal.GreaterOrEqual, now.Add(-DemoPoolWindow)).OrderBy(dal.AscendingField("at"))
+		})
 		return err
 	})
 	if err != nil {
@@ -197,8 +253,8 @@ func (f *Facade) DemoSlots(ctx context.Context, caller Caller) (*DemoSlotsAnswer
 	if !a.Account.Eligible {
 		a.Account.NextEligibleAt = &pool.nextOwnAt
 	}
-	for _, c := range pool.recent {
-		a.Slots = append(a.Slots, DemoSlot{At: c.At.UTC(), LiveSeconds: c.LiveSeconds, Participants: c.Participants, RTMP: c.RTMP, Paid: c.Paid})
+	for _, c := range recent {
+		a.Slots = append(a.Slots, DemoSlot{At: c.data.At.UTC(), LiveSeconds: c.data.LiveSeconds, Participants: c.data.Participants, RTMP: c.data.RTMP, Live: c.data.EndedAt == nil})
 	}
 	return a, nil
 }

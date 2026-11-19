@@ -51,6 +51,9 @@ type ShowDbo struct {
 	Room         *string      `json:"room" firestore:"room"`
 	Stream       *ShowStream  `json:"stream" firestore:"stream"`
 	CallInsAired int          `json:"callInsAired" firestore:"callInsAired"`
+	// VideoQuestionsPlayed counts questions presented with a clip (L39,
+	// owner-approved 2026-11-19); hiding one does not lower it.
+	VideoQuestionsPlayed int `json:"videoQuestionsPlayed,omitempty" firestore:"videoQuestionsPlayed,omitempty"`
 	// PublishedAt is set by Publish (Sheet 1c, P2); null while planning.
 	PublishedAt        *time.Time `json:"publishedAt" firestore:"publishedAt"`
 	Code               string     `json:"code" firestore:"code"`

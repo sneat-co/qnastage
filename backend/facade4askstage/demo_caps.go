@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/dal-go/dalgo/dal"
-	"github.com/dal-go/record"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
@@ -25,8 +24,10 @@ const ParticipantRoleViewer = "viewer"
 const RoomKindViewer = ParticipantRoleViewer
 
 const (
-	// MaxViewers is the most viewers one video show has.
-	MaxViewers = 20
+	// MaxViewers is the most viewers one video show has; DemoMaxViewers a
+	// demo's, so the host, co-host and 2 guests always fit in its 6.
+	MaxViewers     = 20
+	DemoMaxViewers = 2
 	// DemoMaxStaff is the most holders of host or moderator on a demo: the
 	// host and one co-host or moderator.
 	DemoMaxStaff = 2
@@ -37,7 +38,7 @@ const (
 )
 
 var (
-	ErrViewerLimit            = errors.New("askstage: a show can have up to 20 viewers")
+	ErrViewerLimit            = errors.New("askstage: the show's viewer limit is reached (20, a demo 2)")
 	ErrDemoCohostLimit        = errors.New("askstage: a demo has at most one co-host or moderator")
 	ErrDemoVideoQuestionLimit = errors.New("askstage: a demo plays at most 2 video questions")
 	ErrDemoGuestLimit         = errors.New("askstage: a demo airs at most 2 guests")
@@ -67,26 +68,17 @@ func (f *Facade) checkStaffCaps(ctx context.Context, tx dal.ReadSession, show da
 			return staffGrantRefusal{ErrInvalidState}
 		}
 		roles, limit, refusal = []string{ParticipantRoleViewer}, MaxViewers, ErrViewerLimit
+		if s.IsDemo() {
+			limit = DemoMaxViewers
+		}
 	case s.IsDemo() && (r.Role == ParticipantRoleHost || r.Role == ParticipantRoleModerator):
 		roles, limit, refusal = []string{ParticipantRoleHost, ParticipantRoleModerator}, DemoMaxStaff, ErrDemoCohostLimit
 	default:
 		return nil
 	}
-	counter, ok := f.staffGrants.(StaffRoleHolders)
-	if !ok {
-		return staffGrantUnavailable{ErrCalendarUnavailable}
-	}
-	var holders []string
-	for _, role := range roles {
-		ids, err := counter.RoleHolders(ctx, tx, show, role)
-		if err != nil {
-			return staffGrantUnavailable{err}
-		}
-		for _, id := range ids {
-			if !slices.Contains(holders, id) {
-				holders = append(holders, id)
-			}
-		}
+	holders, err := f.roleHolders(ctx, tx, show, roles...)
+	if err != nil {
+		return err
 	}
 	if slices.Contains(holders, r.ContactID) {
 		return nil // already counted: a repeat or a change between counted roles
@@ -97,75 +89,88 @@ func (f *Facade) checkStaffCaps(ctx context.Context, tx dal.ReadSession, show da
 	return nil
 }
 
-// playedClips counts the show's questions, other than except, that were put
-// on air carrying a clip. It reads the questions the open list marks as
-// presented, finished or hidden (a question on air can be hidden), so the
-// read is by known IDs inside the caller's transaction.
-func playedClips(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, o *dbo4askstage.OpenDbo, except string) (int, error) {
-	var recs []record.Record
-	for id, st := range o.StatusOf {
-		if id != except && (st == dbo4askstage.StatusOfPresenting || st == dbo4askstage.StatusOfFinished || st == dbo4askstage.StatusOfHidden) {
-			recs = append(recs, record.NewRecordWithData(dal4askstage.NewQuestionKey(show, id), new(dbo4askstage.QuestionDbo)))
+// roleHolders is the distinct contacts holding any of roles on the show.
+func (f *Facade) roleHolders(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, roles ...string) ([]string, error) {
+	counter, ok := f.staffGrants.(StaffRoleHolders)
+	if !ok {
+		return nil, staffGrantUnavailable{ErrCalendarUnavailable}
+	}
+	var holders []string
+	for _, role := range roles {
+		ids, err := counter.RoleHolders(ctx, tx, show, role)
+		if err != nil {
+			return nil, staffGrantUnavailable{err}
+		}
+		for _, id := range ids {
+			if !slices.Contains(holders, id) {
+				holders = append(holders, id)
+			}
 		}
 	}
-	if len(recs) == 0 {
-		return 0, nil
-	}
-	if err := tx.GetMulti(ctx, recs); err != nil {
-		return 0, err
-	}
-	n := 0
-	for _, r := range recs {
-		if q := r.Data().(*dbo4askstage.QuestionDbo); r.Exists() && q.PresentedAt != nil && q.Video != nil {
-			n++
-		}
-	}
-	return n, nil
+	return holders, nil
 }
 
-// checkDemoClip refuses a demo's third played video question.
-func checkDemoClip(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, o *dbo4askstage.OpenDbo, q *dbo4askstage.QuestionDbo, questionID string) error {
-	if q.Video == nil {
+// checkDemoPlanCaps refuses to publish (or check out) a demo whose plan is
+// already over the demo's co-host or viewer caps (askstage-demo-show).
+func (f *Facade) checkDemoPlanCaps(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) error {
+	if !s.IsDemo() {
 		return nil
 	}
-	s, err := readShow(ctx, tx, show)
-	if err != nil || !s.IsDemo() {
-		return err
-	}
-	n, err := playedClips(ctx, tx, show, o, questionID)
+	staff, err := f.roleHolders(ctx, tx, show, ParticipantRoleHost, ParticipantRoleModerator)
 	if err != nil {
-		return err
+		return ErrCalendarUnavailable
 	}
-	if n >= DemoMaxVideoQuestions {
-		return ErrDemoVideoQuestionLimit
+	if len(staff) > DemoMaxStaff {
+		return ErrDemoCohostLimit
+	}
+	viewers, err := f.roleHolders(ctx, tx, show, ParticipantRoleViewer)
+	if err != nil {
+		return ErrCalendarUnavailable
+	}
+	if len(viewers) > DemoMaxViewers {
+		return ErrViewerLimit
+	}
+	return nil
+}
+
+// presentClip runs in the present transaction, before its writes: for a
+// question with a clip it reads the show, refuses a demo's third played clip
+// and returns the write that counts this one (nil for a typed question).
+func presentClip(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, q *dbo4askstage.QuestionDbo) (func() error, error) {
+	if q.Video == nil {
+		return nil, nil
+	}
+	s, err := readShow(ctx, tx, show)
+	if err != nil {
+		return nil, err
+	}
+	if s.IsDemo() && s.VideoQuestionsPlayed >= DemoMaxVideoQuestions {
+		return nil, ErrDemoVideoQuestionLimit
+	}
+	return func() error {
+		return write(ctx, tx, dal4askstage.NewShowKey(show), set(s.VideoQuestionsPlayed+1, "videoQuestionsPlayed"))
+	}, nil
+}
+
+// checkDemoGuest refuses a demo's third call-in guest (prompt and accept).
+func checkDemoGuest(s *dbo4askstage.ShowDbo) error {
+	if s.IsDemo() && s.CallInsAired >= DemoMaxGuests {
+		return ErrDemoGuestLimit
 	}
 	return nil
 }
 
 // withDemoCaps adds a live demo's caps to its answer.
-func (f *Facade) withDemoCaps(ctx context.Context, p *PlannedShow, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) {
+func withDemoCaps(p *PlannedShow, s *dbo4askstage.ShowDbo) {
 	if p != nil {
-		p.DemoCaps = f.demoCaps(ctx, show, s)
+		p.DemoCaps = demoCaps(s)
 	}
 }
 
-// demoCaps is a live demo's caps left; nil for any other show. A failed
-// read leaves them out rather than failing the answer.
-func (f *Facade) demoCaps(ctx context.Context, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) *DemoCaps {
+// demoCaps is a live demo's caps left; nil for any other show.
+func demoCaps(s *dbo4askstage.ShowDbo) *DemoCaps {
 	if !s.IsDemo() || s.State != dbo4askstage.ShowStateLive {
 		return nil
 	}
-	var played int
-	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-		o, _, err := getOpen(ctx, tx, show)
-		if err != nil {
-			return err
-		}
-		played, err = playedClips(ctx, tx, show, o, "")
-		return err
-	})
-	if err != nil {
-		return nil
-	}
-	return &DemoCaps{VideoQuestionsLeft: max(0, DemoMaxVideoQuestions-played), GuestsLeft: max(0, DemoMaxGuests-s.CallInsAired)}
+	return &DemoCaps{VideoQuestionsLeft: max(0, DemoMaxVideoQuestions-s.VideoQuestionsPlayed), GuestsLeft: max(0, DemoMaxGuests-s.CallInsAired)}
 }

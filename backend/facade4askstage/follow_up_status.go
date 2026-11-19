@@ -43,6 +43,8 @@ type FollowUpStatus struct {
 	Rooms               []FollowUpRoomSummary `json:"rooms"`
 	Invitation          *FollowUpInvitation   `json:"invitation,omitempty"`
 	ThankYouMessage     string                `json:"thankYouMessage"`
+	// Demo: a demo has no private follow-up rooms (askstage-demo-show).
+	Demo bool `json:"demo,omitempty"`
 }
 
 func (f *Facade) FollowUpStatusByCode(ctx context.Context, c Caller, code string) (*FollowUpStatus, error) {
@@ -58,7 +60,7 @@ func (f *Facade) FollowUpStatusByCode(ctx context.Context, c Caller, code string
 		if err != nil {
 			return err
 		}
-		status = FollowUpStatus{OnAir: []FollowUpParticipant{}, Rooms: []FollowUpRoomSummary{}, ThankYouMessage: thankYouMessage(s.Settings)}
+		status = FollowUpStatus{OnAir: []FollowUpParticipant{}, Rooms: []FollowUpRoomSummary{}, ThankYouMessage: thankYouMessage(s.Settings), Demo: s.IsDemo()}
 		status.CanGrantFollowUpper = a.grantCandidate
 		status.LiveFollowUp = s.State == dbo4askstage.ShowStateLive && f.followUpMedia != nil
 		if s.State == dbo4askstage.ShowStatePlanning && !a.host {
@@ -67,7 +69,7 @@ func (f *Facade) FollowUpStatusByCode(ctx context.Context, c Caller, code string
 		}
 		status.CanEditThanks = f.followUpMedia != nil && a.host && (s.State == dbo4askstage.ShowStateLive || s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStatePlanning)
 		newPlacement := f.allowsNewFollowUpPlacement(show)
-		status.CanTransfer = newPlacement && (a.host || a.moderator) && s.State == dbo4askstage.ShowStateLive && f.followUpMedia != nil && f.callInTurns != nil
+		status.CanTransfer = newPlacement && (a.host || a.moderator) && s.State == dbo4askstage.ShowStateLive && f.followUpMedia != nil && f.callInTurns != nil && !s.IsDemo()
 		status.CanFollowUp = newPlacement && a.followUpper && f.followUpMedia != nil
 		p, _, _, err := getPerson(ctx, tx, show, c.UserID, time.Time{})
 		if err != nil {

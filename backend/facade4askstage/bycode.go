@@ -332,7 +332,7 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	if s.LiveAt != nil && s.LevelKind() == dbo4askstage.LevelVideo {
 		answer.LiveAt, answer.GrantedMinutes, answer.StreamMode = s.LiveAt, s.GrantedMinutes, s.StreamMode()
 	}
-	answer.Demo, answer.DemoCaps = s.IsDemo(), f.demoCaps(ctx, show, s)
+	answer.Demo, answer.DemoCaps = s.IsDemo(), demoCaps(s)
 	if f.happenings != nil && s.State != dbo4askstage.ShowStateCancelled {
 		// A cancelled show has no start, as in live: the calendar is not read.
 		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.ShowID)

@@ -63,10 +63,22 @@ type privateStaffGrantFailure struct {
 }
 
 func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r StaffGrantRequest) (*StaffGrantAnswer, error) {
+	return f.staffRoleByCode(ctx, caller, r, false)
+}
+
+// RevokeStaffRoleByCode removes a viewer (L35) through the same path; the
+// Calendarius port applies its guest-role authority (host, moderator, Space
+// owner or admin).
+func (f *Facade) RevokeStaffRoleByCode(ctx context.Context, caller Caller, r StaffGrantRequest) (*StaffGrantAnswer, error) {
+	return f.staffRoleByCode(ctx, caller, r, true)
+}
+
+func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGrantRequest, revoke bool) (*StaffGrantAnswer, error) {
 	if caller.UserID == "" {
 		return nil, ErrUnauthenticated
 	}
-	if !validCode(r.Code) || !core.IsAlphanumericOrUnderscore(r.ContactID) || (r.Role != "host" && r.Role != "moderator" && r.Role != ParticipantRoleFollowUpper && r.Role != ParticipantRoleViewer) {
+	if !validCode(r.Code) || !core.IsAlphanumericOrUnderscore(r.ContactID) || (r.Role != "host" && r.Role != "moderator" && r.Role != ParticipantRoleFollowUpper && r.Role != ParticipantRoleViewer) ||
+		(revoke && r.Role != ParticipantRoleViewer) {
 		return nil, ErrBadRequest
 	}
 	if f.staffGrants == nil {
@@ -104,6 +116,8 @@ func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r Staf
 		var plan StaffGrantWrite
 		if r.Role == ParticipantRoleFollowUpper && (s.LevelKind() != dbo4askstage.LevelVideo || f.followUpMedia == nil) {
 			e = staffGrantRefusal{ErrRoomUnavailable}
+		} else if revoke {
+			plan, e = f.prepareStaffRevoke(ctx, tx, show, caller.UserID, r)
 		} else if e = f.checkStaffCaps(ctx, tx, show, s, r); e == nil {
 			plan, e = f.prepareStaffGrant(ctx, tx, show, caller.UserID, r)
 		}
@@ -147,6 +161,27 @@ func (f *Facade) prepareStaffGrant(ctx context.Context, tx dal.ReadwriteTransact
 		return nil, staffGrantRefusal{ErrInvalidState}
 	}
 	plan, err := f.staffGrants.Prepare(ctx, tx, show, actor, r.ContactID, r.Role)
+	if err != nil {
+		return nil, staffGrantUnavailable{err}
+	}
+	if plan == nil {
+		return nil, staffGrantUnavailable{ErrCalendarUnavailable}
+	}
+	return plan, nil
+}
+
+// StaffRoleRevoker is the staff-grant port's optional remove-role step: a
+// write-only plan prepared after its reads, like Prepare.
+type StaffRoleRevoker interface {
+	PrepareRevoke(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, actor, contactID, role string) (StaffGrantWrite, error)
+}
+
+func (f *Facade) prepareStaffRevoke(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, actor string, r StaffGrantRequest) (StaffGrantWrite, error) {
+	revoker, ok := f.staffGrants.(StaffRoleRevoker)
+	if !ok {
+		return nil, staffGrantUnavailable{ErrCalendarUnavailable}
+	}
+	plan, err := revoker.PrepareRevoke(ctx, tx, show, actor, r.ContactID, r.Role)
 	if err != nil {
 		return nil, staffGrantUnavailable{err}
 	}

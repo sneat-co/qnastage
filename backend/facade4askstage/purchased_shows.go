@@ -27,12 +27,15 @@ type PurchasedShows interface {
 }
 
 func (f *Facade) purchasedVideo(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) bool {
-	return f.purchasedShows != nil && s.LevelKind() == dbo4askstage.LevelVideo && !f.unpaidVideo(show.SpaceID) && s.Charge == nil && s.Refund == nil && !freeDemo(s)
+	return f.purchasedShows != nil && s.LevelKind() == dbo4askstage.LevelVideo && !f.unpaidVideo(show.SpaceID) && s.Charge == nil && s.Refund == nil && !s.IsDemo()
 }
 
+// purchasedVideo excludes every demo: pack and subscription credits never
+// fund one (askstage-demo-show).
+//
 // freeDemo is a demo with no single-show charge or purchase (L36): like an
 // unpaid founder-test show it is never charged, reserved or refunded. Its
-// free slot is taken at Go live (demo_claims.go). A demo with a charge is
+// free slot is taken when its room first opens (demo_claims.go, L39). A demo with a charge is
 // the EUR 5 paid demo (L37) and follows the single-show rules.
 func freeDemo(s *dbo4askstage.ShowDbo) bool {
 	return s.IsDemo() && s.Charge == nil && s.Refund == nil && s.PurchaseID == ""
@@ -238,9 +241,13 @@ func (r *showReservations) ResolveEnded(ctx context.Context, show dal4askstage.S
 			}
 			return ErrInvalidState
 		}
-		delivered, err := r.store.Delivered(ctx, tx, show)
-		if err != nil {
-			return err
+		// A show without a stream is delivered by its live time (L39).
+		decision, byTime := deliveredByTime(s)
+		delivered := decision == SingleShowDelivered
+		if !byTime {
+			if delivered, err = r.store.Delivered(ctx, tx, show); err != nil {
+				return err
+			}
 		}
 		if err = b.Book.Finish(b.Scope, b.PurchaseID, show.ShowID, delivered); err != nil {
 			return err

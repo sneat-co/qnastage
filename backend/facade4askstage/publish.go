@@ -108,6 +108,9 @@ func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef, calle
 		if !entry.Start.After(now) {
 			return ErrStartPassed
 		}
+		if err := f.checkDemoPlanCaps(ctx, tx, show, s); err != nil {
+			return err
+		}
 		paidVideo := f.purchasedVideo(show, s)
 		if evidence != nil && !paidVideo {
 			return ErrStale

@@ -266,10 +266,6 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 			}
 			votes += tally.Total
 		}
-		completeClaim, err := demoClaimEnd(ctx, tx, show, s, people)
-		if err != nil {
-			return err
-		}
 		usage := &dbo4askstage.ShowUsage{
 			Questions:    questions,
 			Approved:     o.NextNumber - 1,
@@ -299,11 +295,6 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 		}
 		if err != nil {
 			return err
-		}
-		if completeClaim != nil {
-			if err := completeClaim(); err != nil {
-				return err
-			}
 		}
 		counted = usage
 		return nil

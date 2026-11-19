@@ -19,6 +19,7 @@ func newPaidDemoCheckout(t *testing.T, freeUsed bool) (*paidShowFixture, *direct
 	port := &directPrepareStub{db: v.db, result: p.DirectChargeOpenResult{ChargeID: "dc_unit_original", State: "awaiting_payment", URL: "https://checkout.stripe.com/c/pay/cs_test_original"}}
 	v.f.singleShowCheckout = &SingleShowCheckoutConfig{Preparation: port, TaxCode: "txcd_10000000", Terms: unitSingleTerms()}
 	v.f.singleShowAudience = singleTierEvidence{tier: "3"}
+	v.f.staffGrants = &holdersFixture{staffFixture: &staffFixture{exists: true}, holders: map[string][]string{}}
 	s := v.readShow()
 	s.Code, s.Channel = "rc8zf4", nil
 	s.Level = &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Demo: true}
@@ -71,11 +72,6 @@ func TestAC_PaidDemoWhenNoFree(t *testing.T) {
 	// a repeat with a charge open is not re-refused
 	_, err = v.f.QuoteSingleShowCheckout(t.Context(), organiser, testReq, "")
 	require.NoError(t, err)
-	// a paid demo's claim is marked paid and reads no pool
-	s.Charge.State = "paid"
-	claim, err := prepareDemoClaim(t.Context(), faultySession{}, testShow, s, organiser.UserID, dbo4askstage.StreamModeNone, v.clock.now())
-	require.NoError(t, err)
-	require.True(t, claim.Data().(*dbo4askstage.DemoClaimDbo).Paid)
 	require.Equal(t, 500, func() int { c, _ := showpurchase.SingleShowSelectionCents("", true); return c }())
 	c, err := showpurchase.SingleShowSelectionCents("1", false)
 	require.NoError(t, err)

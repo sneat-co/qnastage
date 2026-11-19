@@ -250,9 +250,14 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		if s.State != dbo4askstage.ShowStateScheduled || entry.Canceled || !clock.CanGoLive(now) {
 			return ErrInvalidState
 		}
-		claim, err := prepareDemoClaim(ctx, tx, show, s, caller.UserID, mode, now)
-		if err != nil {
-			return err
+		if s.IsDemo() { // Go live requires the demo's claim: its room was opened (L39)
+			claim, err := showDemoClaim(ctx, tx, show)
+			if err != nil {
+				return err
+			}
+			if claim == nil {
+				return ErrRoomNotOpen
+			}
 		}
 		o, oRec, err := getOpen(ctx, tx, show)
 		if err != nil {
@@ -277,11 +282,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 			set(closes, dbo4askstage.FieldSweepAt), set(mode, dbo4askstage.FieldStream, dbo4askstage.FieldMode)); err != nil {
 			return err
 		}
-		if claim != nil {
-			if err := tx.Insert(ctx, claim); err != nil {
-				return err
-			}
-		}
+
 		p = publishedShow(show, s, entry)
 		return nil
 	})
@@ -294,7 +295,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	// The stored mode rules a repeat: a none show never starts a stream, and
 	// a repeat without a destination never touches a running one (L35).
 	if s.StreamMode() == dbo4askstage.StreamModeNone || req.Target == nil {
-		f.withDemoCaps(ctx, p, show, s)
+		withDemoCaps(p, s)
 		return p, nil
 	}
 	original := s
@@ -330,7 +331,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	if startErr != nil {
 		return nil, ErrStreamFailed
 	}
-	f.withDemoCaps(ctx, p, show, s)
+	withDemoCaps(p, s)
 	return p, nil
 }
 
@@ -367,7 +368,10 @@ func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo
 		cancel()
 	}
 	var failures []error
-	for _, err := range []error{stopErr, roomErr} {
+	claimCtx, cancelClaim := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
+	claimErr := f.completeDemoClaim(claimCtx, show, s)
+	cancelClaim()
+	for _, err := range []error{stopErr, roomErr, claimErr} {
 		if err != nil {
 			failures = append(failures, err)
 		}

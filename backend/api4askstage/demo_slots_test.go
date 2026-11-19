@@ -42,7 +42,7 @@ func demoSlotsScenario(t *testing.T) []recorded {
 		t.Fatal(err)
 	}
 	used := e.do(http.MethodPost, PathStartVideoShow, uidOwner, fmt.Sprintf(`{"spaceID":%q,"showID":%q}`, spaceID, id))
-	return []recorded{{"demo_slots", slots}, {"error_demo_account_used", used}}
+	return []recorded{{"demo_slots", slots}, {"error_room_not_open", used}}
 }
 
 func TestDemoSlotsRoute(t *testing.T) {
@@ -51,12 +51,17 @@ func TestDemoSlotsRoute(t *testing.T) {
 	if !strings.Contains(body, `"limit":12`) || !strings.Contains(body, `"eligible":false`) || strings.Contains(body, "secret") || strings.Contains(body, uidOwner) {
 		t.Fatal(body)
 	}
-	if w := r[1].w; w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"demo_account_used"`) || !strings.Contains(w.Body.String(), `"nextEligibleAt"`) {
+	if w := r[1].w; w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"room_not_open"`) {
 		t.Fatal(w.Code, w.Body)
 	}
 	var d ErrorDetail
 	demoRefusalTimes(&facade4askstage.DemoUnavailable{Reason: facade4askstage.ErrDemoPoolFull, NextAt: time.Unix(0, 0)}, &d)
 	if d.NextFreeAt != "1970-01-01T00:00:00Z" || d.NextEligibleAt != "" {
+		t.Fatal(d)
+	}
+	d = ErrorDetail{}
+	demoRefusalTimes(&facade4askstage.DemoUnavailable{Reason: facade4askstage.ErrDemoAccountUsed, NextAt: time.Unix(0, 0)}, &d)
+	if d.NextEligibleAt == "" || d.NextFreeAt != "" || classify(facade4askstage.ErrDemoAccountUsed).Code != "demo_account_used" || classify(facade4askstage.ErrDemoPoolFull).Code != "demo_pool_full" {
 		t.Fatal(d)
 	}
 }

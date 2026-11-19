@@ -185,6 +185,9 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 				return zero, err
 			}
 		}
+		if err := f.checkDemoPlanCaps(ctx, tx, show, s); err != nil {
+			return zero, err
+		}
 		price, description = showpurchase.DemoShowCents, DemoShowChargeDescription
 	} else {
 		actual, err = f.singleShowAudience.AudienceTier(ctx, tx, show, s)
@@ -318,7 +321,7 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 // Provider/storage diagnostics can contain private request data. Only known
 // product refusals cross back to the HTTP logger; a lost reply stays retryable.
 func singleShowPaymentError(err error) error {
-	for _, known := range []error{ErrShowNotFound, ErrBadRequest, ErrInvalidState, ErrVideoNotAvailable, ErrCalendarUnavailable, ErrShowEntryNotFound, ErrStartPassed, ErrStale, showpurchase.ErrPurchaseQuoteChanged, showpurchase.ErrAudienceUnverified, showpurchase.ErrAudienceUnavailable} {
+	for _, known := range []error{ErrShowNotFound, ErrBadRequest, ErrInvalidState, ErrVideoNotAvailable, ErrCalendarUnavailable, ErrShowEntryNotFound, ErrStartPassed, ErrStale, ErrDemoCohostLimit, ErrViewerLimit, showpurchase.ErrPurchaseQuoteChanged, showpurchase.ErrAudienceUnverified, showpurchase.ErrAudienceUnavailable} {
 		if errors.Is(err, known) {
 			return known
 		}

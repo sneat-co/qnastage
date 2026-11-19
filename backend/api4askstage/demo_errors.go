@@ -20,6 +20,7 @@ func init() {
 		{facade4askstage.ErrDemoVideoQuestionLimit, apiError{http.StatusConflict, "demo_video_question_limit", "A demo plays at most 2 video questions.", 0, ""}},
 		{facade4askstage.ErrDemoPoolFull, apiError{http.StatusConflict, "demo_pool_full", "All free demos of the last 24 hours are used.", 0, ""}},
 		{facade4askstage.ErrDemoAccountUsed, apiError{http.StatusConflict, "demo_account_used", "Your free demo is used.", 0, ""}},
+		{facade4askstage.ErrRoomNotOpen, apiError{http.StatusConflict, "room_not_open", "The host has not opened this demo room yet.", 0, ""}},
 		{facade4askstage.ErrDemoGuestLimit, apiError{http.StatusConflict, "demo_guest_limit", "A demo puts at most 2 guests on air.", 0, ""}},
 	} {
 		errorTable = append(errorTable, struct {

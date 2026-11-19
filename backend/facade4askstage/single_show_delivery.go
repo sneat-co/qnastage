@@ -66,14 +66,19 @@ func (f *Facade) resolveIndividualDelivery(ctx context.Context, show dal4askstag
 		if err = f.singleShowFunding(show, s, approved); err != nil {
 			return err
 		}
-		fact, err := f.singleShowLifecycle.Delivery.SingleShowDelivery(ctx, tx, show, s)
-		if err != nil {
-			return err
+		var writes []update.Update
+		decision, byTime := deliveredByTime(s)
+		if !byTime {
+			fact, err := f.singleShowLifecycle.Delivery.SingleShowDelivery(ctx, tx, show, s)
+			if err != nil {
+				return err
+			}
+			decision = fact.Decision
+			writes = []update.Update{set(fact.Intervals, "stream", "intervals"), set(fact.Quality, "stream", "measurement")}
 		}
 		at := f.clock().UTC()
-		writes := []update.Update{set(fact.Intervals, "stream", "intervals"), set(fact.Quality, "stream", "measurement")}
 		state := "toOperator"
-		switch fact.Decision {
+		switch decision {
 		case SingleShowDelivered:
 			return write(ctx, tx, dal4askstage.NewShowKey(show), append(writes, set(nil, dbo4askstage.FieldSweepAt))...)
 		case SingleShowMeasurementIncomplete:
@@ -124,4 +129,29 @@ func allocateIndividualRefund(ctx context.Context, tx dal.ReadwriteTransaction, 
 	}
 	counts[month]++
 	return "toDeclare", write(ctx, tx, key, set(counts, "autoRefunds"))
+}
+
+// Delivery by live time (L39), for shows no destination can measure: a paid
+// demo is delivered after 2 minutes live, streamed or not; a paid show with
+// no stream after 10 minutes live. The host's presence over those minutes is
+// enforced by the host-absence end (10 minutes), not measured here.
+const (
+	DemoDeliveredAfter     = 2 * time.Minute
+	NoStreamDeliveredAfter = 10 * time.Minute
+)
+
+// deliveredByTime decides an ended show's delivery from its live time when
+// the rule is by time (byTime false: ask the destination observer).
+func deliveredByTime(s *dbo4askstage.ShowDbo) (decision SingleShowDelivery, byTime bool) {
+	need := NoStreamDeliveredAfter
+	switch {
+	case s.IsDemo():
+		need = DemoDeliveredAfter
+	case s.StreamMode() != dbo4askstage.StreamModeNone:
+		return "", false
+	}
+	if s.LiveAt == nil || s.EndedAt == nil || s.EndedAt.Sub(*s.LiveAt) < need {
+		return SingleShowUndelivered, true
+	}
+	return SingleShowDelivered, true
 }

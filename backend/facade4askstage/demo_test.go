@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dal-go/dalgo/dal"
+
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/sneat-go-core/coretypes"
@@ -26,6 +28,25 @@ func newDemoEnv(t *testing.T) *videoEnv {
 	return v
 }
 
+// demoMembers: the organiser owns the Space; anyone else is not a member.
+var demoMembers = memberReadFunc(func(_ context.Context, _ dal.ReadSession, _ dal4askstage.ShowRef, user string) (RoomMemberAccess, error) {
+	if user != organiser.UserID {
+		return RoomMemberAccess{}, nil
+	}
+	return RoomMemberAccess{Member: true, Owner: true, ContactID: "contact-org"}, nil
+})
+
+// fullOrganiser is the organiser with a full sign-in.
+var fullOrganiser = Caller{UserID: organiser.UserID, SpaceID: organiser.SpaceID, SpaceRoles: organiser.SpaceRoles, FullSignIn: true}
+
+// openDemo is the host's first room entry: it writes the demo's claim.
+func (v *videoEnv) openDemo(t *testing.T) {
+	t.Helper()
+	if err := v.f.openDemoRoom(t.Context(), fullOrganiser, v.show); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // newPlannedDemo is a dated demo plan, not yet published.
 func newPlannedDemo(t *testing.T) *videoEnv {
 	t.Helper()
@@ -35,6 +56,7 @@ func newPlannedDemo(t *testing.T) *videoEnv {
 	e.calendar = cal
 	v.f = newFacade(e.db, Options{Now: e.clock.now, Random: e.f.random, Roles: defaultRoles(), Happenings: cal, SpaceRoles: defaultSpaceRoles(),
 		ShowEntries: cal, UnpaidVideoSpaces: []coretypes.SpaceID{"another"}, ShowRoom: v.room, TerminalRoom: v.room, Streamer: v.stream,
+		RoomMemberAccess: demoMembers, StaffGrants: &holdersFixture{staffFixture: &staffFixture{exists: true}, holders: map[string][]string{}},
 		VideoFailed: func(_ dal4askstage.ShowRef, err error) { v.failed = append(v.failed, err) }})
 	kind := dbo4askstage.LevelVideo
 	req := createReq(testRequestID)
@@ -116,6 +138,7 @@ func TestFreeDemoPublishAndCancel(t *testing.T) {
 func TestAC_EndsAtTenMinutes(t *testing.T) {
 	for _, withTarget := range []bool{false, true} {
 		v := newDemoEnv(t)
+		v.openDemo(t)
 		req := v.req()
 		if !withTarget {
 			req.Target = nil
@@ -147,22 +170,23 @@ func TestAC_EndsAtTenMinutes(t *testing.T) {
 }
 
 // AC demo-room-window: the room opens 10 minutes before and Go live is
-// refused 20 minutes after the planned time.
+// refused from 10 minutes after the planned time.
 func TestAC_DemoRoomWindow(t *testing.T) {
 	v := newDemoEnv(t)
 	sched, err := ReadRoomSchedule(t.Context(), v.db, v.show, &roomCalendarFixture{entry: &RoomCalendarEntry{Planned: friStart}})
-	if err != nil || !sched.OpensAt.Equal(friStart.Add(-10*time.Minute)) || !sched.EndsAt.Equal(friStart.Add(20*time.Minute)) {
+	if err != nil || !sched.OpensAt.Equal(friStart.Add(-10*time.Minute)) || !sched.EndsAt.Equal(friStart.Add(10*time.Minute)) {
 		t.Fatal(sched, err)
 	}
+	v.openDemo(t)
 	v.clock.t = friStart.Add(-11 * time.Minute)
 	if _, err := v.f.StartVideoShow(t.Context(), organiser, v.req()); !errors.Is(err, ErrInvalidState) {
 		t.Fatal(err)
 	}
-	v.clock.t = friStart.Add(20 * time.Minute)
+	v.clock.t = friStart.Add(10 * time.Minute)
 	if _, err := v.f.StartVideoShow(t.Context(), organiser, v.req()); !errors.Is(err, ErrInvalidState) {
 		t.Fatal(err)
 	}
-	v.clock.t = friStart.Add(19 * time.Minute)
+	v.clock.t = friStart.Add(9 * time.Minute)
 	if _, err := v.f.StartVideoShow(t.Context(), organiser, v.req()); err != nil {
 		t.Fatal(err)
 	}

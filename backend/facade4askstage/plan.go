@@ -366,7 +366,7 @@ func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*P
 		return nil, ErrShowNotFound
 	}
 	p := plannedShow(show, s)
-	f.withDemoCaps(ctx, p, show, s)
+	withDemoCaps(p, s)
 	if s.State != dbo4askstage.ShowStateCancelled { // a cancelled show has no date: its entry is cancelled with it
 		f.withDate(ctx, p)
 	}
