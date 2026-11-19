@@ -1,0 +1,115 @@
+// Copyright 2026 Sneat.co
+package facade4askstage
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+)
+
+// resumingDriver is a coordinator driver that can resume a running stream.
+type resumingDriver struct {
+	verticalTestDriver
+	resumes   []StreamResume
+	resumeErr error
+}
+
+func (d *resumingDriver) ResumeStream(_ context.Context, _ dal4askstage.ShowRef, r StreamResume) error {
+	d.resumes = append(d.resumes, r)
+	return d.resumeErr
+}
+
+// liveThenRestarted goes live with a plain streamer, then binds a fresh
+// coordinator over driver: the process restarted while the stream runs.
+func liveThenRestarted(t *testing.T, driver StreamDriver, req func(v *videoEnv) VideoStartRequest) (*videoEnv, *StreamCoordinator) {
+	t.Helper()
+	v, _ := newPictureEnv(t)
+	_, err := v.f.StartVideoShow(t.Context(), organiser, req(v))
+	require.NoError(t, err)
+	x, err := NewStreamCoordinator(driver, StreamCoordinatorLimits{MaxTrackedLocations: 2, CleanupBudget: endStreamStopTimeout})
+	require.NoError(t, err)
+	v.f.streamer, v.f.videoSynchronizer = x, x
+	return v, x
+}
+
+func verticalChannelReq(v *videoEnv) VideoStartRequest {
+	r := v.channelReq("d7Qa2m", "dV3r9x")
+	r.Vertical, r.Background = true, BackgroundChoice{Preset: "coral-calm"}
+	return r
+}
+
+// Without a resumer a restarted process keeps today's answer.
+func TestVideoSyncAfterRestartWithoutResumer(t *testing.T) {
+	d := &coordinatorDriver{}
+	v, _ := liveThenRestarted(t, d, verticalChannelReq)
+	require.ErrorIs(t, v.f.SyncVideoStream(t.Context(), v.show), ErrStreamNotRunning)
+	require.Zero(t, d.update)
+	require.Zero(t, d.stop)
+}
+
+// With a resumer the running stream is adopted once: its stored picture is
+// resumed (no key), then synced; it is never stopped.
+func TestVideoSyncAfterRestartAdoptsTheStream(t *testing.T) {
+	d := &resumingDriver{verticalTestDriver: verticalTestDriver{&coordinatorDriver{}}}
+	v, x := liveThenRestarted(t, d, verticalChannelReq)
+	require.NoError(t, v.f.SyncVideoStream(t.Context(), v.show))
+	require.NoError(t, v.f.SyncVideoStream(t.Context(), v.show))
+	require.Equal(t, []StreamResume{{Mark: "AskStage.tv/" + v.code + " @alexlive", Background: presetURLs("coral-calm"),
+		Choice: BackgroundChoice{Preset: "coral-calm"}, Channel: channel, Vertical: true}}, d.resumes)
+	require.Equal(t, 2, d.update)
+	require.Zero(t, d.stop)
+	require.Equal(t, StreamRunning, x.Snapshot().Obligations[0].State)
+	require.True(t, x.isVertical(v.show))
+}
+
+// A failed resume is a failed start: stopped, and answered.
+func TestVideoSyncAfterRestartResumeFails(t *testing.T) {
+	d := &resumingDriver{verticalTestDriver: verticalTestDriver{&coordinatorDriver{}}, resumeErr: errors.New("key=secret")}
+	v, x := liveThenRestarted(t, d, verticalChannelReq)
+	err := v.f.SyncVideoStream(t.Context(), v.show)
+	require.ErrorIs(t, err, ErrStreamOperation)
+	require.NotContains(t, err.Error(), "secret")
+	require.Equal(t, 1, d.stop)
+	require.Zero(t, d.update)
+	require.Empty(t, x.Snapshot().Obligations)
+}
+
+// A stream whose last start failed is not running: nothing is adopted.
+func TestVideoSyncAfterFailedStartAdoptsNothing(t *testing.T) {
+	d := &resumingDriver{verticalTestDriver: verticalTestDriver{&coordinatorDriver{}}}
+	v, _ := liveThenRestarted(t, d, verticalChannelReq)
+	s := v.stored()
+	s.Stream.LastError = StreamErrorStart
+	v.setRecord(dal4askstage.NewShowKey(v.show), s)
+	require.ErrorIs(t, v.f.SyncVideoStream(t.Context(), v.show), ErrStreamNotRunning)
+	require.Empty(t, d.resumes)
+}
+
+func TestCoordinatorAdoptEdges(t *testing.T) {
+	d := &resumingDriver{verticalTestDriver: verticalTestDriver{&coordinatorDriver{}}}
+	x, err := NewStreamCoordinator(d, StreamCoordinatorLimits{MaxTrackedLocations: 1, CleanupBudget: endStreamStopTimeout})
+	require.NoError(t, err)
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	require.ErrorIs(t, x.adopt(canceled, testShow, StreamResume{}), ErrVideoSyncUnresolved)
+	require.NoError(t, x.adopt(t.Context(), testShow, StreamResume{}))
+	require.NoError(t, x.adopt(t.Context(), testShow, StreamResume{}), "tracked: no-op")
+	other := dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: "sh_bbbbbbbbbbbbbbbbbbbb"}
+	require.ErrorIs(t, x.adopt(t.Context(), other, StreamResume{}), ErrStreamCoordinatorCapacity)
+	require.Len(t, d.resumes, 1)
+}
+
+func TestStreamResumeOfStoredShow(t *testing.T) {
+	require.Equal(t, StreamResume{Mark: "m", Background: presetURLs(DefaultBackgroundPreset)}, streamResume(&dbo4askstage.ShowDbo{}, "m"))
+	s := &dbo4askstage.ShowDbo{Channel: &dbo4askstage.ShowChannel{Platform: "youtube", ChannelID: "UC1"},
+		Stream: &dbo4askstage.ShowStream{Background: &dbo4askstage.StreamBackground{BackgroundID: "bg1"}}}
+	require.Equal(t, StreamResume{Mark: "m", Choice: BackgroundChoice{BackgroundID: "bg1"}, Channel: &ChannelChoice{Platform: "youtube", ChannelID: "UC1"}},
+		streamResume(s, "m"), "a channel background: the host resolves it")
+	s.Stream.Background = nil
+	require.Empty(t, streamResume(s, "m").Background, "the channel default: the host resolves it")
+}

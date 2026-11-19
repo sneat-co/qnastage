@@ -174,6 +174,51 @@ func (x *StreamCoordinator) stopLocked(ctx context.Context, show dal4askstage.Sh
 	return nil
 }
 
+// StreamResume is a running stream's picture after a restart: never a
+// destination or key. Background holds a preset's URLs; for a channel's own
+// background it is empty and the host resolves Choice for Channel.
+type StreamResume struct {
+	Mark       string
+	Background StreamBackgroundURLs
+	Choice     BackgroundChoice
+	Channel    *ChannelChoice
+	Vertical   bool
+}
+
+// StreamResumer is an optional StreamDriver capability (the host: meetingus
+// StageStream.Resume): take over a stream this process did not start,
+// sending nothing to its destinations. Without it a restarted process keeps
+// refusing Sync (ErrStreamNotRunning), as before.
+type StreamResumer interface {
+	ResumeStream(ctx context.Context, show dal4askstage.ShowRef, r StreamResume) error
+}
+
+// adopt takes over a running stream this process does not track. It is a
+// no-op for a tracked one, and without a resumer. A failed resume is a failed
+// start: the stream is stopped (fail closed).
+func (x *StreamCoordinator) adopt(ctx context.Context, show dal4askstage.ShowRef, r StreamResume) error {
+	resumer, ok := x.driver.(StreamResumer)
+	if !ok {
+		return nil
+	}
+	release, err := x.acquire(ctx)
+	if err != nil {
+		return errors.Join(ErrVideoSyncUnresolved, err)
+	}
+	defer release()
+	if state, closing := x.state(show); state != "" || closing {
+		return nil
+	}
+	if err := x.reserve(show, StreamCleanupRequired, false); err != nil {
+		return err
+	}
+	if err := opaqueStreamError(resumer.ResumeStream(ctx, show, r)); err != nil {
+		return errors.Join(err, x.stopLocked(ctx, show))
+	}
+	_ = x.reserve(show, StreamRunning, false)
+	return nil
+}
+
 // ValidateVertical checks the concrete driver before the go-live transaction commits.
 func (x *StreamCoordinator) ValidateVertical(landscape, portrait StreamTarget) error {
 	d, ok := x.driver.(verticalCapability)
