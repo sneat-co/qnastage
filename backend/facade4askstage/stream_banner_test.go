@@ -252,3 +252,64 @@ func TestOnStreamCacheBound(t *testing.T) {
 	}
 	require.Len(t, c.byShow, 1)
 }
+
+// Where a guest leaves the picture the lower third drops at once: taken off
+// stage, or broadcast consent withdrawn, and the show's kept on_stream
+// answer is forgotten. A failed hide stays remembered (logged) and the next
+// caption list read retries it.
+func TestFeaturedBannerDropsAtTheChange(t *testing.T) {
+	ctx := t.Context()
+	e := newStageEnv(t)
+	b := &bannerStreamer{fakeStreamer: &fakeStreamer{}}
+	e.f.streamer = b
+	kept := func() bool { _, ok := e.f.onStream.get(testShow, e.f.clock()); return ok }
+	_, err := e.set(true, 3)
+	require.NoError(t, err)
+	e.f.banners.set(testShow, guestUser.UserID)
+	e.f.onStream.put(testShow, e.f.clock(), &OnStreamAnswer{Lines: []string{"Guest"}})
+	b.err = errFault
+	_, err = e.set(false, 4)
+	require.NoError(t, err)
+	require.False(t, kept(), "the stage changed: on_stream reads again")
+	require.Equal(t, guestUser.UserID, e.f.banners.get(testShow), "the failed hide is remembered")
+	b.err = nil
+	e.f.captions = newFakeCaptions(e.f.clock)
+	_, err = e.f.ShowCaptionsByCode(ctx, organiser, e.code)
+	require.NoError(t, err)
+	require.Empty(t, e.f.banners.get(testShow), "the next list read retried the hide")
+	require.Equal(t, []StreamBanner{{}, {}}, b.banners)
+
+	_, err = e.set(true, 5)
+	require.NoError(t, err)
+	e.f.banners.set(testShow, guestUser.UserID)
+	_, err = e.set(false, 6)
+	require.NoError(t, err)
+	require.Empty(t, e.f.banners.get(testShow), "hidden at once")
+	require.Len(t, b.banners, 3)
+	e.f.banners.set(testShow, "u_someone_else")
+	_, err = e.set(true, 7)
+	require.NoError(t, err)
+	_, err = e.set(false, 8)
+	require.NoError(t, err)
+	require.Len(t, b.banners, 3, "another person's banner stays")
+
+	w, _, _, r := callerPromptEnv(t)
+	_, err = w.f.PromptCallInByCode(ctx, hostUser, r)
+	require.NoError(t, err)
+	w.f.broadcastWithdrawal = withdrawnFixture()
+	show, err := w.f.ResolveCode(ctx, r.Code)
+	require.NoError(t, err)
+	wb := &bannerStreamer{fakeStreamer: &fakeStreamer{}}
+	w.f.streamer = wb
+	w.f.banners.set(show, viewer1.UserID)
+	w.f.onStream.put(show, w.f.clock(), &OnStreamAnswer{})
+	_, err = w.f.WithdrawBroadcastConsentByCode(ctx, viewer1, r.Code)
+	require.NoError(t, err)
+	require.Empty(t, w.f.banners.get(show))
+	require.Equal(t, []StreamBanner{{}}, wb.banners)
+	_, ok := w.f.onStream.get(show, w.f.clock())
+	require.False(t, ok, "consent withdrawn: on_stream reads again")
+
+	var none *onStreamCache
+	none.forget(show) // a Facade built without newFacade
+}

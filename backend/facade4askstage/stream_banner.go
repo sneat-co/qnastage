@@ -119,6 +119,7 @@ func (f *Facade) dropBanner(ctx context.Context, show dal4askstage.ShowRef, user
 // it features and has just left the picture (taken off stage, or withdrew
 // broadcast consent), so their name never waits for a Studio refresh.
 func (f *Facade) dropFeatured(ctx context.Context, show dal4askstage.ShowRef, userID string) {
+	f.onStream.forget(show)
 	if f.banners.get(show) == userID {
 		f.dropBanner(ctx, show, userID)
 	}
@@ -231,6 +232,17 @@ func (c *onStreamCache) get(show dal4askstage.ShowRef, now time.Time) (*OnStream
 		return nil, false
 	}
 	return e.answer, true
+}
+
+// forget drops show's answer: the stage or a consent changed, so the next
+// read is fresh (and the CDN's copy is at most its 15 s old).
+func (c *onStreamCache) forget(show dal4askstage.ShowRef) {
+	if c == nil {
+		return // a Facade built without newFacade keeps nothing
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.byShow, show)
 }
 
 func (c *onStreamCache) put(show dal4askstage.ShowRef, now time.Time, a *OnStreamAnswer) {
