@@ -451,4 +451,11 @@ func TestEditPlanningVideoReplacesLocatorAndClearsPriorEvidence(t *testing.T) {
 	if *after.Channel != *req.Channel || *after.Level != (dbo4askstage.ShowLevel{Kind: "video"}) {
 		t.Fatalf("edited channel evidence: %+v, %+v", after.Channel, after.Level)
 	}
+	// A plan never sets channel.channelID (go live does, from a verified channel).
+	spoof := req
+	spoof.Channel = &dbo4askstage.ShowChannel{Platform: "youtube", ChannelID: "UCfake000000000000000000", Handle: "@spoof"}
+	edit(organiser, spoof, nil)
+	if after := readRecord[dbo4askstage.ShowDbo](t, e.db, key); after.Channel.ChannelID != "" || after.Channel.Handle != "@spoof" {
+		t.Fatalf("a plan's channel kept a sent channelID: %+v", after.Channel)
+	}
 }

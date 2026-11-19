@@ -31,8 +31,6 @@ export interface PublicShow {
   readonly description?: string;
   readonly state: string;
   readonly visibility?: ShowVisibility;
-  /** The linked channel's handle ("@TheCreator"), when there is one. */
-  readonly handle?: string;
 }
 
 export interface PublicShowAnswer {

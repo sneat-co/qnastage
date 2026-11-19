@@ -70,14 +70,14 @@ export function pageMeta(answer) {
     const meta = {
       title: clip(lead + text, 70) + SUFFIX,
       description: clip(
-        `${text} Asked on “${name}”${show.handle ? ` with ${show.handle}` : ''}, a live AMA on AskStage.tv.`,
+        `${text} Asked on “${name}”, a live AMA on AskStage.tv.`,
         DESCRIPTION_MAX,
       ),
       url: SITE + q.path,
       indexable: show.visibility === 'public',
       noscript:
         `<main><h1>${escapeHtml(text)}</h1>` +
-        `<p>Asked on <a href="${SITE}/show/${escapeHtml(show.code)}">${escapeHtml(name)}</a>${show.handle ? ` with ${escapeHtml(show.handle)}` : ''}.</p></main>`,
+        `<p>Asked on <a href="${SITE}/show/${escapeHtml(show.code)}">${escapeHtml(name)}</a>.</p></main>`,
     };
     if (q.clip?.platform === 'youtube' && videoID.test(q.clip.videoID ?? '')) {
       const ld = {
