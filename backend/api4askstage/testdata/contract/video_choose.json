@@ -1,0 +1,29 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "uploadID": "up_lmcQDh43ZY0ry0PPAjrM",
+    "expiresAt": "2026-11-20T19:00:08.8Z",
+    "recordings": 2,
+    "clip": {
+      "url": "https://r2.test/draft/st_lRmyFreIO9XhCkbxgqo7/up_lmcQDh43ZY0ry0PPAjrM.mp4",
+      "method": "PUT",
+      "headers": {
+        "Content-Type": "video/mp4"
+      },
+      "expiresAt": "2026-11-20T18:05:08.8Z"
+    },
+    "still": {
+      "url": "https://r2.test/draft/st_lRmyFreIO9XhCkbxgqo7/up_lmcQDh43ZY0ry0PPAjrM.jpg",
+      "method": "PUT",
+      "headers": {
+        "Content-Type": "image/jpeg"
+      },
+      "expiresAt": "2026-11-20T18:05:08.8Z"
+    }
+  }
+}
