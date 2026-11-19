@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BoardRow } from '../board/board-sync';
+import { type BoardRow, REMOVED_TEXT } from '../board/board-sync';
 import {
   agoText,
   approvedActions,
@@ -14,6 +14,7 @@ import {
   autoCancelAt,
   AUTO_CANCEL_AFTER_MS,
   submissionsActions,
+  takesLive,
   type DashboardContext,
 } from './host-dashboard';
 import type { WaitingQuestion } from './host-source';
@@ -208,6 +209,20 @@ describe('approvedActions (T4b, T5 present)', () => {
         present: false,
       });
     }
+  });
+});
+
+describe('takesLive', () => {
+  it('takes a row live only on a live-take board', () => {
+    expect(takesLive(true, row('a', 1))).toBe(true);
+    expect(takesLive(false, row('a', 1))).toBe(false);
+    expect(takesLive(undefined, row('a', 1))).toBe(false);
+  });
+  it('presents a question its author removed plainly: the backend refuses a take of removed text', () => {
+    expect(takesLive(true, row('a', 1, { text: REMOVED_TEXT }))).toBe(false);
+  });
+  it('presents plainly while the text is withheld', () => {
+    expect(takesLive(true, row('a', 1, { text: undefined }))).toBe(false);
   });
 });
 

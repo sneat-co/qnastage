@@ -35,6 +35,7 @@ type LiveHeader struct {
 // LiveAnswer is T6's answer (Appendix P, "What live contains"): counts,
 // header, the stamp's fields and stampID, and no question text.
 type LiveAnswer struct {
+	BoostRanking *BoostRanking `json:"boostRanking,omitempty"`
 	Labels
 	Header      LiveHeader     `json:"header"`
 	State       string         `json:"state"`
@@ -94,6 +95,9 @@ func (f *Facade) Live(ctx context.Context, show dal4askstage.ShowRef) (*LiveAnsw
 		}
 	}
 	answer.PollSeconds = pollSeconds(answer.State, s.Settings.Counters, answer.Header.Start, answer.AsOf)
+	if answer.BoostRanking != nil {
+		answer.PollSeconds = min(5, answer.PollSeconds)
+	}
 	return answer, nil
 }
 
@@ -102,7 +106,7 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 	s, b, o := new(dbo4askstage.ShowDbo), new(dbo4askstage.StampDbo), new(dbo4askstage.OpenDbo)
 	answer := &LiveAnswer{Counts: map[string]int{}}
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-		answer.AsOf = f.clock()
+		*answer = LiveAnswer{Counts: map[string]int{}, AsOf: f.clock()}
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
 			return err
 		}
@@ -129,6 +133,9 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 					answer.Counts[q] += count
 				}
 			}
+		}
+		if f.boostRanking != nil && f.boostEnrolled(show) && (s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStateLive) {
+			answer.BoostRanking = f.boostRank(ctx, tx, show, o, answer.Counts)
 		}
 		return nil
 	})

@@ -111,7 +111,14 @@ func endLive(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage
 			return err
 		}
 	}
-	now := clock()
+	// End follows every recorded time it closes, whatever this instance's
+	// clock: publication, going live, every on-air time and the last
+	// submission (ReadBoostQuestion refuses a question recorded after End).
+	lastSubmitted, err := lastSubmittedAt(ctx, tx, show)
+	if err != nil {
+		return err
+	}
+	now := latest(clock(), s.PublishedAt, s.LiveAt, c.AiredAt, lastSubmitted)
 	openUpdates, err := bump(ctx, tx, o, now, false,
 		set(dbo4askstage.StampEnding, dbo4askstage.FieldState),
 		set(dbo4askstage.SubmissionsClosed, dbo4askstage.FieldSubmissions))
@@ -131,6 +138,21 @@ func endLive(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage
 	s.State, s.EndedAt, s.SweepAt = dbo4askstage.ShowStateEnded, &now, &sweepAt
 	return write(ctx, tx, dal4askstage.NewShowKey(show),
 		set(s.State, dbo4askstage.FieldState), set(now, dbo4askstage.FieldEndedAt), set(sweepAt, dbo4askstage.FieldSweepAt))
+}
+
+// lastSubmittedAt is the newest question's submission time, or nil for a
+// show without questions: one record read by the submittedAt index.
+func lastSubmittedAt(ctx context.Context, tx dal.ReadTransaction, show dal4askstage.ShowRef) (*time.Time, error) {
+	q := dal.NewQueryBuilder(dal.From(dal4askstage.NewQuestionsRef(show))).
+		OrderBy(dal.DescendingField(dbo4askstage.FieldSubmittedAt)).Limit(1).
+		SelectIntoRecord(func() record.Record {
+			return record.NewRecordWithIncompleteKey(const4askstage.QuestionsCollection, reflect.String, new(dbo4askstage.QuestionDbo))
+		})
+	records, err := dal.ExecuteQueryAndReadAllToRecords(ctx, q, tx)
+	if err != nil || len(records) == 0 {
+		return nil, err
+	}
+	return &records[0].Data().(*dbo4askstage.QuestionDbo).SubmittedAt, nil
 }
 
 // countDue refuses a count before End and in the 60 s after it.

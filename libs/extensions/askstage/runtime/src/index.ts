@@ -116,3 +116,5 @@ export {
   ASKSTAGE_PARTICIPANT_CLIPS,
   type ParticipantClipConfig,
 } from './lib/audience/participant-clip-api';
+
+export { ASKSTAGE_TEST_QUESTION_BOOSTS } from './lib/audience/question-boost.component';

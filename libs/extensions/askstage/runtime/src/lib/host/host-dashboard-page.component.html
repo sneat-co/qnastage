@@ -378,6 +378,13 @@
                 </ion-item>
                 @if ($perm().moderate && !$over()) {
                   <ion-item>
+                    @if (staff.$answer()?.currentCanTakeLive) {
+                      <ion-button
+                        [disabled]="!canFinish(row)"
+                        (click)="takeLive(row.id)"
+                        >Take on air</ion-button
+                      >
+                    }
                     @if ($perm().runShow) {
                       <ion-button
                         [disabled]="!canFinish(row)"
@@ -556,7 +563,15 @@
         <section class="p-appr">
           <ion-card>
             <ion-item-divider color="light">
-              <ion-label><h3>Approved · by votes</h3></ion-label>
+              <ion-label
+                ><h3>
+                  {{
+                    board.$view()?.boostRank === 'available'
+                      ? 'Approved · by votes and boosts'
+                      : 'Approved · by votes'
+                  }}
+                </h3></ion-label
+              >
               @if (!board.$loading()) {
                 <ion-badge slot="end" color="medium">{{
                   $groups().upNext.length
@@ -618,7 +633,11 @@
                                 <ion-button
                                   size="small"
                                   [disabled]="!a.present"
-                                  (click)="run('present', row.id)"
+                                  (click)="
+                                    takesLive(row)
+                                      ? takeLive(row.id)
+                                      : run('present', row.id)
+                                  "
                                 >
                                   @if (staff.$busy().has(row.id)) {
                                     <ion-spinner name="dots" />
@@ -627,9 +646,11 @@
                                       name="radio-outline"
                                       slot="start"
                                     />{{
-                                      a.presentFinishesCurrent
-                                        ? 'Present (finishes the current one)'
-                                        : 'Present'
+                                      takesLive(row)
+                                        ? 'Take on air'
+                                        : a.presentFinishesCurrent
+                                          ? 'Present (finishes the current one)'
+                                          : 'Present'
                                     }}
                                   }
                                 </ion-button>

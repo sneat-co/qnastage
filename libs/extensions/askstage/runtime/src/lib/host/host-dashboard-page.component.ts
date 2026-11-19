@@ -68,6 +68,7 @@ import {
   permissionsOf,
   queueActions,
   submissionsActions,
+  takesLive,
   type DashboardContext,
 } from './host-dashboard';
 import type { WaitingQuestion } from './host-source';
@@ -514,6 +515,15 @@ export class HostDashboardPageComponent implements OnDestroy {
 
   protected run(command: QuestionCommand, id: string): void {
     void this.staff.command(command, id);
+  }
+
+  /** A question whose text its author removed is presented plainly: the backend refuses a paid take of it. */
+  protected takesLive(row: BoardRow): boolean {
+    return takesLive(this.staff.$answer()?.canTakeLive, row);
+  }
+
+  protected takeLive(id: string): void {
+    void this.staff.command('present', id, undefined, true);
   }
 
   protected confirmHide(row: BoardRow): Promise<void> {

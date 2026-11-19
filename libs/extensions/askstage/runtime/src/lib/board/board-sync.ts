@@ -45,6 +45,9 @@ export const BOARD_TIMING = {
   requestTimeoutMs: 15_000,
 } as const;
 
+/** A question's text after its author asked for removal (dbo4askstage.RemovedText). */
+export const REMOVED_TEXT = "removed at the author's request";
+
 /** One question on screen. `text` and `name` are absent while text is withheld (P1). */
 export interface BoardRow {
   readonly clip?: string;
@@ -61,9 +64,11 @@ export interface BoardRow {
   readonly status?: string;
   /** Present only for questions on screen (P6). */
   readonly votes?: number;
+  readonly rankScore?: number;
 }
 
 export interface BoardView {
+  readonly boostRank?: 'available' | 'unavailable';
   /** False while `removed` > `L` (P1) or before the first list: show no question text. */
   readonly textShown: boolean;
   /** True while `observed` > `L`: a newer list is being fetched. */
@@ -124,6 +129,11 @@ export class BoardSync {
   private current?: string;
 
   private counts: Readonly<Record<string, number>> = {};
+  private rank?: LiveAnswer['boostRanking'];
+  private rankVersion = -1;
+  // The ranking taken before `rank`, kept while it still matches the rows shown.
+  private prevRank?: LiveAnswer['boostRanking'];
+  private prevRankVersion = -1;
   private countsAsOf = Number.NEGATIVE_INFINITY;
 
   private stopped = false;
@@ -176,6 +186,16 @@ export class BoardSync {
     if (!(asOf < this.countsAsOf)) {
       this.countsAsOf = Number.isNaN(asOf) ? this.countsAsOf : asOf;
       this.counts = live.counts ?? {};
+      // Keep, as the previous ranking, one that still matches the rows shown.
+      if (
+        live.v !== this.rankVersion &&
+        (this.rankVersion === this.L || this.prevRankVersion !== this.L)
+      ) {
+        this.prevRank = this.rank;
+        this.prevRankVersion = this.rankVersion;
+      }
+      this.rank = Number.isFinite(asOf) ? live.boostRanking : undefined;
+      this.rankVersion = live.v;
     }
     this.changed();
   }
@@ -241,16 +261,29 @@ export class BoardSync {
       }
       for (const e of this.list.entries ?? []) add(e);
     }
+    const current = cancelled ? undefined : this.current;
+    const scored = textShown ? this.consistentScores(rows, current) : undefined;
     return {
       textShown,
+      ...(this.rank && {
+        boostRank: scored ? ('available' as const) : ('unavailable' as const),
+      }),
       updating: this.observed > this.L,
-      rows,
+      // Either every ranked row carries a score from the rows' own version,
+      // or none does: the page never mixes credit scores with plain votes.
+      rows: scored
+        ? rows.map((row) =>
+            scored[row.id] !== undefined
+              ? { ...row, rankScore: scored[row.id] }
+              : row,
+          )
+        : rows,
       pagesPending: cancelled
         ? []
         : this.closedPages().filter((k) => this.pageOutstanding(k)),
       state: this.state,
       submissions: this.submissions,
-      current: cancelled ? undefined : this.current,
+      current,
       observed: this.observed,
       removed: this.removed,
       listVersion: this.L,
@@ -258,6 +291,38 @@ export class BoardSync {
         ? this.countsAsOf
         : undefined,
     };
+  }
+
+  /**
+   * The credit scores for the rows shown, from a ranking of the rows' own list
+   * version (the latest, else the one before it), and only when that ranking
+   * scores every row the audience ranks (not on air, finished or hidden; the
+   * backend scores a removed question by its votes, in the same snapshot).
+   * Undefined, and the rows are shown by votes alone, when the latest answer
+   * has no ranking (it stopped, e.g. at End) or no ranking matches the rows.
+   */
+  private consistentScores(
+    rows: readonly BoardRow[],
+    current: string | undefined,
+  ): Readonly<Record<string, number>> | undefined {
+    if (!this.rank) return undefined;
+    const rank =
+      this.rankVersion === this.L
+        ? this.rank
+        : this.prevRankVersion === this.L
+          ? this.prevRank
+          : undefined;
+    if (!rank?.available) return undefined;
+    const scores: Record<string, number> = {};
+    for (const row of rows) {
+      if (row.id === current || row.status === 'f' || row.status === 'h')
+        continue;
+      const score = rank.scores?.[row.id];
+      if (score === undefined || !Number.isFinite(score) || score < 0)
+        return undefined;
+      scores[row.id] = score;
+    }
+    return scores;
   }
 
   /** The question texts on screen now, by question ID (for checks and tests). */
