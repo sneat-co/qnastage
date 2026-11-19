@@ -278,7 +278,8 @@ type Facade struct {
 	codes       *codeMemory
 	counts      *countFlights
 	// video is Options.Video when usable, else nil.
-	video *VideoOptions
+	video         *VideoOptions
+	clipPurgePage clipPurgePage
 	// countFailed is Options.CountFailed.
 	countFailed func(show dal4askstage.ShowRef, err error)
 	// contacts is Options.Contacts.

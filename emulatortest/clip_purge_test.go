@@ -1,0 +1,96 @@
+//go:build emulator
+
+package emulatortest
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	f "github.com/sneat-co/askstage/backend/facade4askstage"
+)
+
+type purgeObjects struct {
+	f.ClipFiles
+	f.ClipUploadStore
+	present map[string]bool
+	failKey string
+}
+
+func (o *purgeObjects) Delete(_ context.Context, key string, _ int64) error {
+	if key == o.failKey {
+		return errors.New("synthetic still delete failure")
+	}
+	delete(o.present, key)
+	return nil
+}
+
+func TestRecordedPurgeAfterColdRestartAndAcrossSpaces(t *testing.T) {
+	ctx := context.Background()
+	db := emulatorDB(t)
+	clock := start()
+	first := dal4askstage.ShowRef{SpaceID: "space1", ShowID: "same-show"}
+	second := dal4askstage.ShowRef{SpaceID: "space2", ShowID: first.ShowID}
+	id := "q_" + strings.Repeat("q", 18)
+	clipKey := "k_" + strings.Repeat("k", 32)
+	stamp := func(letter string) string { return "st_" + strings.Repeat(letter, 20) }
+	path := func(letter string) string { return "clip/" + stamp(letter) + "/" + clipKey }
+	store := &purgeObjects{present: map[string]bool{}, failKey: path("a") + ".jpg"}
+	o := f.Options{Now: clock.now, Video: &f.VideoOptions{Files: store, Store: store, ClipKeySecret: bytes.Repeat([]byte{1}, 32), RetryMarkedClips: true}}
+	marked := &dbo4askstage.QuestionDbo{Text: "Recorded?", Status: dbo4askstage.QuestionRejected, TextSource: dbo4askstage.TextSourceViewer,
+		Video: &dbo4askstage.QuestionVideo{ClipKey: clipKey, Purge: true, Seconds: 5, Bytes: 128, ClipTag: "clip", StillTag: "still", ClipSha: strings.Repeat("a", 64), StillSha: strings.Repeat("b", 64)}}
+	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		for i := range f.SweepBatch {
+			// A different extension has identically named collections and fields.
+			foreignParent := record.NewKeyWithID("arbitrary", fmt.Sprint(i))
+			key := record.NewKeyWithParentAndID(foreignParent, "questions", id)
+			if err := tx.Set(ctx, record.NewRecordWithData(key, marked)); err != nil {
+				return err
+			}
+		}
+		for i, show := range []dal4askstage.ShowRef{first, second} {
+			letter := []string{"a", "b"}[i]
+			showRecord := &dbo4askstage.ShowDbo{Kind: dbo4askstage.ShowKind, State: dbo4askstage.ShowStateEnded, EndedAt: &clock.t, StampID: stamp(letter), Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}}
+			if err := tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(show), showRecord)); err != nil {
+				return err
+			}
+			if err := tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewQuestionKey(show, id), marked)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, ext := range []string{".jpg", ".mp4"} {
+		for _, letter := range []string{"a", "b"} {
+			store.present[path(letter)+ext] = true
+		}
+	}
+	for run := range 2 {
+		worker := f.NewFacade(db, o)
+		if _, err := worker.SweepShows(ctx, clock.t); err != nil {
+			t.Fatal(err)
+		}
+		if !read[dbo4askstage.QuestionDbo](t, db, dal4askstage.NewQuestionKey(first, id)).Video.Purge {
+			t.Fatal("foreign page cleared our mark")
+		}
+		_, err := worker.SweepShows(ctx, clock.t)
+		if run == 0 {
+			if err == nil || !store.present[store.failKey] || store.present[path("a")+".mp4"] || store.present[path("b")+".jpg"] ||
+				read[dbo4askstage.QuestionDbo](t, db, dal4askstage.NewQuestionKey(second, id)).Video.Purge {
+				t.Fatalf("wrong first-pass disposition: err=%v files=%v", err, store.present)
+			}
+			store.failKey = ""
+		} else if err != nil || len(store.present) != 0 || read[dbo4askstage.QuestionDbo](t, db, dal4askstage.NewQuestionKey(first, id)).Video.Purge {
+			t.Fatalf("lost original mark after restart: %v, files %v", err, store.present)
+		}
+	}
+}

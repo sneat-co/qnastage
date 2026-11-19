@@ -2,6 +2,10 @@ package facade4askstage
 
 import (
 	"context"
+	"fmt"
+	"strings"
+
+	"github.com/dal-go/record"
 	"testing"
 	"time"
 
@@ -731,4 +735,167 @@ func TestPrivateClip_EveryReadFault(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestScheduledRecordedQuestionPurgeAfterRestart(t *testing.T) {
+	v := newRecordedQuestionEnv(t, false)
+	id := v.recorded(recorder, "first", "First?")
+	keep := v.recorded(recorder2, "kept", "Keep?")
+	video, still := v.clipNames(id)
+	keepVideo, keepStill := v.clipNames(keep)
+	v.store.failDel = true
+	v.clock.tick()
+	_, err := v.f.RejectQuestion(v.ctx, modUser, QuestionRequest{Show: testShow, QuestionID: id})
+	wantErr(t, err, errFault)
+	v.endShow()
+	v.clock.t = v.clock.t.Add(2 * time.Minute)
+	if _, err := v.f.CountUsage(v.ctx, testShow); err != nil || v.showRec().SweepAt != nil {
+		t.Fatalf("expected terminal counted show: %v", err)
+	}
+	// Turning off the global reader leaves a denied clip private and marked.
+	if _, err := v.f.SweepShows(v.ctx, v.clock.now()); err != nil || !v.question(id).Video.Purge {
+		t.Fatalf("disabled recovery: %v", err)
+	}
+	v.video.RetryMarkedClips = true
+	f := v.facade(v.db)
+	_, err = f.SweepShows(v.ctx, v.clock.now())
+	wantErr(t, err, errFault)
+	if !v.question(id).Video.Purge || !v.files.has(video) || !v.files.has(still) {
+		t.Fatal("failed removal lost its marker or original files")
+	}
+	v.store.failDel = false
+	f = v.facade(v.db)
+	if _, err := f.SweepShows(v.ctx, v.clock.now()); err != nil {
+		t.Fatal(err)
+	}
+	if v.question(id).Video.Purge || v.files.has(video) || v.files.has(still) || !v.files.has(keepVideo) || !v.files.has(keepStill) {
+		t.Fatal("scheduled sweep must remove only the marked original files")
+	}
+}
+
+func TestExpiredApprovedClipDeniedBeforeDeletion(t *testing.T) {
+	v := newRecordedQuestionEnv(t, false)
+	id := v.recorded(recorder, "approved", "Question?")
+	q, err := v.approve(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.endShow()
+	deadline := v.showRec().EndedAt.Add(dbo4askstage.ClipRetentionDays * 24 * time.Hour)
+	for _, early := range []bool{true, false} {
+		v.clock.t = deadline
+		if early {
+			v.clock.t = deadline.Add(-time.Nanosecond)
+		}
+		for _, file := range []string{ClipFileVideo, ClipFileStill} {
+			_, publicErr := v.f.PublicClipByCode(v.ctx, v.show.Code, id, q.Video.Pub, file)
+			_, staffErr := v.f.PrivateClipByCode(v.ctx, modUser, v.show.Code, id, file)
+			if early {
+				if publicErr != nil || staffErr != nil {
+					t.Fatalf("before retention deadline: %v, %v", publicErr, staffErr)
+				}
+			} else {
+				wantErr(t, publicErr, ErrQuestionNotFound)
+				wantErr(t, staffErr, ErrQuestionNotFound)
+			}
+		}
+	}
+	clip, _ := v.clipNames(id)
+	if !v.files.has(clip) {
+		t.Fatal("a playback request must never delete the original")
+	}
+}
+
+func TestV13RemovalSurvivesStorageFailureAtDeadline(t *testing.T) {
+	v := newRecordedQuestionEnv(t, false)
+	id := v.recorded(recorder, "original", "Keep the written question?")
+	q, err := v.approve(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.endShow()
+	v.clock.t = v.showRec().EndedAt.Add(dbo4askstage.ClipRetentionDays * 24 * time.Hour)
+	v.store.failDel = true
+	_, err = v.f.ExpireShowClips(v.ctx, testShow)
+	wantErr(t, err, errFault)
+	after := v.question(id)
+	if !after.Video.Purge || after.Video.Pub != "" || after.Text != q.Text || v.open().Entries[0].Clip != "" {
+		t.Fatal("retention transaction failed to retire only the approved playback")
+	}
+	v.video.RetryMarkedClips = true
+	v.store.failDel = false
+	fresh := v.facade(v.db)
+	if _, err := fresh.SweepShows(v.ctx, v.clock.now()); err != nil {
+		t.Fatal(err)
+	}
+	clip, still := v.clipNames(id)
+	if v.question(id).Video.Purge || v.files.has(clip) || v.files.has(still) {
+		t.Fatal("cold tick failed to finish V13's marked deletion")
+	}
+}
+
+func TestMarkedClipSweepBoundsAndInvalidOriginal(t *testing.T) {
+	v := newRecordedQuestionEnv(t, false)
+	v.video.RetryMarkedClips = true
+	f := v.facade(v.db)
+	id := v.recorded(recorder, "clip", "Clip?")
+	v.setPath(questionKey(id), true, dbo4askstage.FieldVideo, dbo4askstage.FieldPurge)
+	v.setPath(questionKey(id), "../other", dbo4askstage.FieldVideo, "clipKey")
+	wantErr(t, f.retryMarkedClips(v.ctx), ErrInvalidState)
+	if !v.question(id).Video.Purge {
+		t.Fatal("malformed original must remain marked for repair")
+	}
+	f.clipPurgePage.mu.Lock()
+	err := f.retryMarkedClips(v.ctx)
+	f.clipPurgePage.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f = v.facade(&faultyDB{inner: v.db, failAt: 1})
+	wantErr(t, f.retryMarkedClips(v.ctx), errFault)
+}
+
+func TestMarkedClipSweepWalksPastUnrelatedPage(t *testing.T) {
+	v := newRecordedQuestionEnv(t, false)
+	marked := map[string]any{"video": map[string]any{"purge": true}}
+	for i := range SweepBatch {
+		parent := record.NewKeyWithID("anotherExtension", fmt.Sprint(i))
+		v.setRecord(record.NewKeyWithParentAndID(parent, "questions", "shared"), &marked)
+	}
+	v.setRecord(record.NewKeyWithID("questions", "loose"), &marked)
+	if err := v.f.retryMarkedClips(v.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if v.f.clipPurgePage.after == "" {
+		t.Fatal("full page must advance")
+	}
+	if err := v.f.retryMarkedClips(v.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if v.f.clipPurgePage.after != "" {
+		t.Fatal("finished scan must wrap")
+	}
+}
+
+func TestMarkedClipSweepInterruptsBetweenOriginals(t *testing.T) {
+	v := newRecordedQuestionEnv(t, false)
+	id := v.recorded(recorder, "one", "First?")
+	other := v.recorded(recorder2, "two", "Second?")
+	for _, name := range []string{id, other} {
+		v.setPath(questionKey(name), true, dbo4askstage.FieldVideo, dbo4askstage.FieldPurge)
+	}
+	ctx, cancel := context.WithCancel(v.ctx)
+	defer cancel()
+	v.video.Store = &deleteHook{fakeStore: v.store, after: cancel}
+	f := v.facade(v.db)
+	wantErr(t, f.retryMarkedClips(ctx), context.Canceled)
+}
+
+// A malformed key must never construct an object path outside this show.
+func TestPurgeRefusesMalformedStoredStamp(t *testing.T) {
+	v := newRecordedQuestionEnv(t, false)
+	id := v.recorded(recorder, "original", "Question?")
+	v.setPath(questionKey(id), true, dbo4askstage.FieldVideo, dbo4askstage.FieldPurge)
+	v.setPath(dal4askstage.NewShowKey(testShow), strings.Repeat("/", 23), dbo4askstage.FieldStampID)
+	wantErr(t, v.f.purgeClip(v.ctx, testShow, id), ErrInvalidState)
 }

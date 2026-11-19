@@ -83,6 +83,9 @@ func (f *Facade) SweepShows(ctx context.Context, now time.Time) (SweepSummary, e
 			logus.Errorf(ctx, "askstage: follow-up departure recovery incomplete for %s/%s", show.SpaceID, show.ShowID)
 		}
 	}
+	if f.video != nil && f.video.RetryMarkedClips && ctx.Err() == nil {
+		err = errors.Join(err, f.retryMarkedClips(ctx))
+	}
 	return sum, err
 }
 
