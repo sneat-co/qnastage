@@ -3,10 +3,10 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const markers = Object.freeze({
-  guest: { rgb: [20, 220, 225], hz: 440 },
-  staff: { rgb: [240, 205, 15], hz: 1400 },
-  alice: { rgb: [20, 220, 20], hz: 660 },
-  bob: { rgb: [230, 20, 20], hz: 1000 },
+  guest: { rgb: [70, 180, 180], hz: 440 },
+  staff: { rgb: [180, 160, 70], hz: 1400 },
+  alice: { rgb: [70, 180, 70], hz: 660 },
+  bob: { rgb: [180, 70, 70], hz: 1000 },
 });
 
 function localOrigin(origin) {
@@ -164,6 +164,7 @@ async function observe(state, { peers, markers, samples }) {
   }
   const sound = new AudioContext();
   const readers = [];
+  const measured = {};
   const silent = sound.createGain();
   silent.gain.value = 0;
   silent.connect(sound.destination);
@@ -200,6 +201,13 @@ async function observe(state, { peers, markers, samples }) {
         !v.track
       )
         throw Error('incomplete remote media');
+      measured[peer.label] = {
+        maxOwnDeviation: 0,
+        minForeignDistance: Infinity,
+        minSeparation: Infinity,
+        minOwnToneAmplitude: Infinity,
+        maxForeignToneAmplitude: 0,
+      };
       const analyser = sound.createAnalyser();
       analyser.fftSize = 8192;
       const source = sound.createMediaStreamSource(new MediaStream([a.track]));
@@ -260,16 +268,36 @@ async function observe(state, { peers, markers, samples }) {
         const { width, height } = drawing.canvas;
         drawing.drawImage(video, 0, 0, width, height);
         const frame = drawing.getImageData(0, 0, width, height).data;
+        const evidence = measured[peer.label];
         const expected = markers[peer.label].rgb;
+        const alternatives = Object.entries(markers)
+          .filter(([label]) => label !== peer.label)
+          .map(([, marker]) => marker.rgb);
+        function distance(i, rgb) {
+          return Math.max(
+            Math.abs(rgb[0] - frame[i]),
+            Math.abs(rgb[1] - frame[i + 1]),
+            Math.abs(rgb[2] - frame[i + 2]),
+          );
+        }
         for (let i = 0; i < frame.length; i += 4) {
-          if (
-            expected.some(
-              (c, channel) => Math.abs(c - frame[i + channel]) >= 28,
-            )
-          )
+          const own = distance(i, expected);
+          let foreign = Infinity;
+          for (const color of alternatives)
+            foreign = Math.min(foreign, distance(i, color));
+          const margin = foreign - own;
+          // Every pixel must match the expected sender with a clear margin.
+          // Real synthetic video shifted up to 32 units from its source RGB.
+          if (own > 39 || margin < 42)
             throw Error(
               'unexpected or missing remote video marker in ' + peer.label,
             );
+          evidence.maxOwnDeviation = Math.max(evidence.maxOwnDeviation, own);
+          evidence.minForeignDistance = Math.min(
+            evidence.minForeignDistance,
+            foreign,
+          );
+          evidence.minSeparation = Math.min(evidence.minSeparation, margin);
         }
         const signal = new Float32Array(analyser.fftSize);
         analyser.getFloatTimeDomainData(signal);
@@ -282,6 +310,16 @@ async function observe(state, { peers, markers, samples }) {
             im += signal[i] * Math.sin(angle);
           }
           const power = (2 * Math.hypot(re, im)) / signal.length;
+          if (label === peer.label)
+            evidence.minOwnToneAmplitude = Math.min(
+              evidence.minOwnToneAmplitude,
+              power,
+            );
+          else
+            evidence.maxForeignToneAmplitude = Math.max(
+              evidence.maxForeignToneAmplitude,
+              power,
+            );
           if (power > 0.035 !== (label === peer.label))
             throw Error(
               'unexpected or missing remote audio/video marker ' +
@@ -298,7 +336,11 @@ async function observe(state, { peers, markers, samples }) {
     }
     if ((await call.room())?.name !== roomName)
       throw Error('room changed during observation');
-    return { received: readers.map(({ peer }) => peer.label).sort(), samples };
+    return {
+      received: readers.map(({ peer }) => peer.label).sort(),
+      samples,
+      measured,
+    };
   } finally {
     for (const { video, source } of readers) {
       video.pause();
