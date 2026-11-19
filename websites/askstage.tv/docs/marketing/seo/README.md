@@ -6,6 +6,24 @@ User direction: “You can use Terra or Sol to create placeholders of the pages 
 
 Prepared on 19 November 2026 by native Codex Sol on the local Mac. Base: `sneat-co/sneat-sites` main `14b9071db33b421015715c2f3250f0bf48d2560f`. Product/source and research evidence, including limits, is in [research and capability notes](research.md).
 
+## Opus decisions and implementation — 19 November 2026
+
+Scope update from the user during this session: treat the whole MVP as implemented, launching together with this SEO work. Audience paid questions, revenue share and an affiliate program are also in MVP scope. The repository holds no specification for those three (who sets prices, what a buyer receives, refunds, payout or commission terms), so no page describes them yet.
+
+Implemented (English plus all five locales, build and tests passing):
+
+1. `/guides/host-ama-youtube-live/`: host/moderator job split based on YouTube's moderator roles and pin rule; a spoken opening and Live Q&A prompt template; the one-question-per-minute limit and chat-replay behaviour; a new section on taking questions on a separate page alongside YouTube, with link rules for two surfaces. New YouTube facts came from YouTube Help excerpts returned by web search on 19 November; direct page fetches were blocked by this environment's network policy, so re-read the cited pages before publishing.
+2. `/guides/bring-viewers-on-air-live-ama/`: new "When the call ends" section covering the thank-you and private follow-up, matching the private follow-up feature spec in `sneat-co/askstage` (`spec/features/private-follow-up-rooms`).
+3. `/how-it-works/`, `/` and `/for-your-audience/`: removed "At launch" hedges on the thank-you and private follow-up; added the private follow-up to the "It is" list.
+4. `/guides/`: the JSON-LD ItemList now includes the measurable-goal guide.
+
+Deliberately not changed, pending product definitions or a release switch:
+
+- `/how-it-works/` "A charge to your viewers … coming later" and the matching `llms.txt` sentence: now inaccurate once paid questions ship; rewrite once their mechanics are defined.
+- Launch-status copy: early-access dialog and `data-host` buttons, "Booking is not open yet" (home, pricing), "AskStage.tv is not open yet" endings on three guides, `llms.txt`, draft privacy/terms. Flip these together with the real CTA destination at release.
+- New pages from the briefs below (paid questions, ticketed events, creator hub, comparisons): none published. Paid-question and revenue-share pages can be reconsidered once their terms exist; ticketed events remain outside the confirmed scope.
+- The recurring guide's "grow faster" title claim is still unassessed.
+
 ## Quality-first selection
 
 Latest user priority: “I would want seo content to be optimized for quality rather then quantity”. There is no page-count or word-count quota. Keywords are candidate vocabulary, not separate pages; improve/consolidate existing pages before expansion. The earlier desire for at least two articles is initial context, not authority to publish overlapping or weak material under the newer quality priority.
