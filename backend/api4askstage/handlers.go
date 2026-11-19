@@ -123,6 +123,7 @@ func (a *API) routes() *http.ServeMux {
 	post(PathFollowUpEnter, a.followUpEnter)
 	post(PathFollowUpLeave, a.followUpLeave)
 	post(PathFollowUpThanks, a.followUpThanks)
+	a.videoRoutes(mux, post)
 	get(PathPlanningShows, a.planningShows)
 	get(PathShowByCode, a.showByCode)
 	post(PathCreateShow, a.createShow)
@@ -350,6 +351,10 @@ type QuestionCommandBody struct {
 	Code       string `json:"code"`
 	QuestionID string `json:"questionID"`
 	RequestID  string `json:"requestID,omitempty"`
+	// ClipTag and StillTag: approve_question's tags of the files the
+	// moderator's card loaded (V7); a typed question needs none.
+	ClipTag  string `json:"clipTag,omitempty"`
+	StillTag string `json:"stillTag,omitempty"`
 }
 
 // VoteAnswer is the vote's answer: the caller has voted on the question. A
@@ -384,7 +389,7 @@ func (a *API) questionCommand(step questionStep) func(http.ResponseWriter, *http
 			if err := checkRequestID(b.RequestID); err != nil {
 				return StatusAnswer{}, err
 			}
-			q, err := step(f, r.Context(), c, facade4askstage.QuestionByCodeRequest{Code: b.Code, QuestionID: b.QuestionID})
+			q, err := step(f, r.Context(), c, facade4askstage.QuestionByCodeRequest{Code: b.Code, QuestionID: b.QuestionID, ClipTag: b.ClipTag, StillTag: b.StillTag})
 			if err != nil {
 				return StatusAnswer{}, err
 			}

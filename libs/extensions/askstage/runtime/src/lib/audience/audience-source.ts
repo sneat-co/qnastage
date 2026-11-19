@@ -204,6 +204,8 @@ export class SneatAudienceSource implements AudienceSource {
 
 /** Who is looking at the page: signed in or not, and their name for a question. */
 export interface AudienceViewer {
+  /** Verified session has a non-anonymous account. Missing in a guest-only composition. */
+  readonly fullAccountID?: Observable<string | undefined>;
   readonly signedIn: Observable<boolean>;
   /** Who is signed in: private page state (own questions, votes, the draft) is reset when it changes. */
   readonly userID: Observable<string | undefined>;
@@ -217,6 +219,9 @@ export const ASKSTAGE_AUDIENCE_VIEWER = new InjectionToken<AudienceViewer>(
     factory: () => {
       const auth = inject(SneatAuthStateService);
       return {
+        fullAccountID: auth.authUser.pipe(
+          map((u) => (u?.isAnonymous === false ? u.uid : undefined)),
+        ),
         signedIn: auth.authStatus.pipe(map((s) => s === 'authenticated')),
         userID: auth.authUser.pipe(map((u) => u?.uid ?? undefined)),
         displayName: auth.authUser.pipe(

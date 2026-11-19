@@ -730,136 +730,151 @@
                 </ion-item>
               </ion-list>
             } @else {
-              <ion-list lines="full">
-                <ion-item>
-                  <ion-textarea
-                    label="Your question"
-                    labelPlacement="stacked"
-                    [autoGrow]="true"
-                    [rows]="3"
-                    [value]="$text()"
-                    [disabled]="$sending()"
-                    [attr.aria-invalid]="$textCount() > maxText"
-                    aria-describedby="ask-text-count"
-                    (ionInput)="onText($event)"
-                    placeholder="What do you want to ask?"
+              @if (clipVisit(); as visit) {
+                @if (selectedClip() === visit) {
+                  <askstage-participant-clip
+                    [visit]="visit"
+                    [initialName]="$name()"
+                    (exit)="selectedClip.set(undefined)"
+                    (submitted)="clipSent()"
                   />
-                </ion-item>
-                <!-- Counted as the server counts (code points), not with the browser's maxlength (m2). -->
-                <ion-item lines="none" class="counter">
-                  <ion-note
-                    slot="end"
-                    id="ask-text-count"
-                    [color]="$textCount() > maxText ? 'danger' : 'medium'"
-                    >{{ $textCount() }} / {{ maxText }}
-                    @if ($textCount() > maxText) {
-                      · Too long: shorten it to {{ maxText }} characters
-                    }
-                  </ion-note>
-                </ion-item>
-                <ion-item>
-                  <ion-input
-                    label="Your name, shown with the question"
-                    labelPlacement="stacked"
-                    [value]="$name()"
-                    [disabled]="$sending()"
-                    [attr.aria-invalid]="$nameCount() > maxName"
-                    aria-describedby="ask-name-count"
-                    (ionInput)="onName($event)"
-                  />
-                </ion-item>
-                <ion-item lines="none" class="counter">
-                  <ion-note
-                    slot="end"
-                    id="ask-name-count"
-                    [color]="$nameCount() > maxName ? 'danger' : 'medium'"
-                    >{{ $nameCount() }} / {{ maxName }}
-                    @if ($nameCount() > maxName) {
-                      · Too long: shorten it to {{ maxName }} characters
-                    }
-                  </ion-note>
-                </ion-item>
-                <ion-item lines="none" disabled="true" class="video-entry">
-                  <ion-icon name="videocam-outline" slot="start" />
-                  <ion-label class="ion-text-wrap">
-                    <h3>Record a {{ videoSeconds }}-second video question</h3>
-                    <p>Coming soon</p>
-                  </ion-label>
-                  <ion-badge slot="end" color="medium">Coming</ion-badge>
-                </ion-item>
-                @if (!$signedIn() && !$anonymousOK()) {
+                }
+              }
+              @if (!clipVisit() || selectedClip() !== clipVisit()) {
+                <ion-list lines="full">
+                  <ion-item>
+                    <ion-textarea
+                      label="Your question"
+                      labelPlacement="stacked"
+                      [autoGrow]="true"
+                      [rows]="3"
+                      [value]="$text()"
+                      [disabled]="$sending()"
+                      [attr.aria-invalid]="$textCount() > maxText"
+                      aria-describedby="ask-text-count"
+                      (ionInput)="onText($event)"
+                      placeholder="What do you want to ask?"
+                    />
+                  </ion-item>
+                  <!-- Counted as the server counts (code points), not with the browser's maxlength (m2). -->
+                  <ion-item lines="none" class="counter">
+                    <ion-note
+                      slot="end"
+                      id="ask-text-count"
+                      [color]="$textCount() > maxText ? 'danger' : 'medium'"
+                      >{{ $textCount() }} / {{ maxText }}
+                      @if ($textCount() > maxText) {
+                        · Too long: shorten it to {{ maxText }} characters
+                      }
+                    </ion-note>
+                  </ion-item>
+                  <ion-item>
+                    <ion-input
+                      label="Your name, shown with the question"
+                      labelPlacement="stacked"
+                      [value]="$name()"
+                      [disabled]="$sending()"
+                      [attr.aria-invalid]="$nameCount() > maxName"
+                      aria-describedby="ask-name-count"
+                      (ionInput)="onName($event)"
+                    />
+                  </ion-item>
+                  <ion-item lines="none" class="counter">
+                    <ion-note
+                      slot="end"
+                      id="ask-name-count"
+                      [color]="$nameCount() > maxName ? 'danger' : 'medium'"
+                      >{{ $nameCount() }} / {{ maxName }}
+                      @if ($nameCount() > maxName) {
+                        · Too long: shorten it to {{ maxName }} characters
+                      }
+                    </ion-note>
+                  </ion-item>
+                  @if (clipVisit(); as visit) {
+                    <ion-item lines="none"
+                      ><ion-button
+                        fill="outline"
+                        [disabled]="$sending()"
+                        (click)="selectedClip.set(visit)"
+                        >Record a {{ videoSeconds }}-second video
+                        question</ion-button
+                      ></ion-item
+                    >
+                  }
+                  @if (!$signedIn() && !$anonymousOK()) {
+                    <ion-item lines="none">
+                      <ion-note class="ion-text-wrap"
+                        >You can write now. When you send, we ask you to sign
+                        in; your question waits here, and one tap on Send posts
+                        it.</ion-note
+                      >
+                    </ion-item>
+                  }
+                  @if ($sendError(); as err) {
+                    <ion-item color="danger" lines="none" role="alert">
+                      <ion-label class="ion-text-wrap">{{ err }}</ion-label>
+                    </ion-item>
+                  }
+                  @if ($sent()) {
+                    <ion-item
+                      color="success"
+                      lines="none"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <ion-label class="ion-text-wrap"
+                        >Sent. The host sees it now; it appears on the list once
+                        approved.</ion-label
+                      >
+                    </ion-item>
+                  }
+                  @if ($signedInHint() === 'send') {
+                    <ion-item lines="none" role="status" aria-live="polite">
+                      <ion-label class="ion-text-wrap"
+                        >You're signed in. Tap Send to post your
+                        question.</ion-label
+                      >
+                    </ion-item>
+                  }
                   <ion-item lines="none">
-                    <ion-note class="ion-text-wrap"
-                      >You can write now. When you send, we ask you to sign in;
-                      your question waits here, and one tap on Send posts
-                      it.</ion-note
+                    <ion-label>
+                      <!-- The server's count; the server refuses a fourth (M4). -->
+                      @if ($waitingCount() !== undefined) {
+                        <ion-note
+                          >{{ $waitingCount() }} of {{ maxWaiting }} waiting for
+                          approval</ion-note
+                        >
+                      } @else {
+                        <ion-note
+                          >Up to {{ maxWaiting }} can wait for approval at
+                          once</ion-note
+                        >
+                      }
+                    </ion-label>
+                    <ion-button
+                      slot="end"
+                      class="send-button"
+                      [disabled]="$sending() || $problems().length > 0"
+                      [attr.aria-label]="
+                        $sending()
+                          ? 'Sending your question'
+                          : !$signedIn() && !$anonymousOK()
+                            ? 'Sign in and send question'
+                            : 'Send question'
+                      "
+                      (click)="send()"
                     >
+                      @if ($sending()) {
+                        <ion-spinner name="dots" />
+                      } @else if (!$signedIn() && !$anonymousOK()) {
+                        Sign in and send
+                      } @else {
+                        Send question
+                      }
+                    </ion-button>
                   </ion-item>
-                }
-                @if ($sendError(); as err) {
-                  <ion-item color="danger" lines="none" role="alert">
-                    <ion-label class="ion-text-wrap">{{ err }}</ion-label>
-                  </ion-item>
-                }
-                @if ($sent()) {
-                  <ion-item
-                    color="success"
-                    lines="none"
-                    role="status"
-                    aria-live="polite"
-                  >
-                    <ion-label class="ion-text-wrap"
-                      >Sent. The host sees it now; it appears on the list once
-                      approved.</ion-label
-                    >
-                  </ion-item>
-                }
-                @if ($signedInHint() === 'send') {
-                  <ion-item lines="none" role="status" aria-live="polite">
-                    <ion-label class="ion-text-wrap"
-                      >You're signed in. Tap Send to post your
-                      question.</ion-label
-                    >
-                  </ion-item>
-                }
-                <ion-item lines="none">
-                  <ion-label>
-                    <!-- The server's count; the server refuses a fourth (M4). -->
-                    @if ($waitingCount() !== undefined) {
-                      <ion-note
-                        >{{ $waitingCount() }} of {{ maxWaiting }} waiting for
-                        approval</ion-note
-                      >
-                    } @else {
-                      <ion-note
-                        >Up to {{ maxWaiting }} can wait for approval at
-                        once</ion-note
-                      >
-                    }
-                  </ion-label>
-                  <ion-button
-                    slot="end"
-                    class="send-button"
-                    [disabled]="$sending() || $problems().length > 0"
-                    [attr.aria-label]="
-                      $sending()
-                        ? 'Sending your question'
-                        : !$signedIn() && !$anonymousOK()
-                          ? 'Sign in and send question'
-                          : 'Send question'
-                    "
-                    (click)="send()"
-                  >
-                    @if ($sending()) {
-                      <ion-spinner name="dots" />
-                    } @else if (!$signedIn() && !$anonymousOK()) {
-                      Sign in and send
-                    } @else {
-                      Send question
-                    }
-                  </ion-button>
-                </ion-item>
-              </ion-list>
+                </ion-list>
+              }
             }
           </ion-card>
         </aside>

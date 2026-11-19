@@ -108,3 +108,7 @@ export {
 } from './lib/room/room-admission-source';
 
 export { ASKSTAGE_PUBLIC_CLIP_PLAYBACK } from './lib/board/approved-clip.component';
+export {
+  ASKSTAGE_PARTICIPANT_CLIPS,
+  type ParticipantClipConfig,
+} from './lib/audience/participant-clip-api';

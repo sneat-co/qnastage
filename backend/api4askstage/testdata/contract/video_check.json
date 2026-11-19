@@ -1,0 +1,14 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "uploadID": "up_aHfkYKxAFFzw4aISbpZp",
+    "checkID": "at_RVA2VR3lA88iNCjChANb",
+    "state": "checked",
+    "seconds": 30
+  }
+}
