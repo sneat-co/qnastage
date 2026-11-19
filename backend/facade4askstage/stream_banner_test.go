@@ -312,4 +312,16 @@ func TestFeaturedBannerDropsAtTheChange(t *testing.T) {
 
 	var none *onStreamCache
 	none.forget(show) // a Facade built without newFacade
+
+	// Removing the featured guest's role hides it at once too.
+	g := newStageEnv(t)
+	g.f.staffGrants = &revokingFixture{staffFixture: g.b.staffFixture}
+	gb := &bannerStreamer{fakeStreamer: &fakeStreamer{}}
+	g.f.streamer = gb
+	g.stage.st.OnAir = append(g.stage.st.OnAir, guestUser.UserID)
+	g.f.banners.set(testShow, guestUser.UserID)
+	_, err = g.f.RevokeStaffRoleByCode(ctx, hostUser, StaffGrantRequest{Code: g.code, ContactID: guestContact, Role: ParticipantRoleGuest})
+	require.NoError(t, err)
+	require.Empty(t, g.f.banners.get(testShow))
+	require.Equal(t, []StreamBanner{{}}, gb.banners)
 }

@@ -176,6 +176,9 @@ func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGran
 	}
 	if revoke && r.Role == ParticipantRoleGuest {
 		f.notifyVideoInvalidated(ctx, committed)
+		for _, uid := range guestUIDs {
+			f.dropFeatured(ctx, committed, uid) // no role: off the picture now
+		}
 	}
 	return &StaffGrantAnswer{ContactID: r.ContactID, Role: r.Role}, nil
 }
