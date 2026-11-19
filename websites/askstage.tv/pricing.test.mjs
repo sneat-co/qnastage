@@ -1,0 +1,51 @@
+// Exercise the same generated rows a signed-out visitor receives.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const root = new URL('./', import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), 'utf8');
+
+test('each localized price row shows the allowance for its own checkout bracket', () => {
+  execFileSync(process.execPath, ['build.mjs'], { cwd: root });
+  const allowances = [600, 1200, 1800, 2400, 3000, 3600];
+  for (const lang of ['en', 'de', 'es', 'fr', 'pt-br', 'ru']) {
+    const prefix = lang === 'en' ? '' : lang + '/';
+    const units = lang === 'en' ? '{minutes} person-minutes' : JSON.parse(read('i18n/' + lang + '/common.json'))['{minutes} person-minutes'];
+    const number = new Intl.NumberFormat(lang, { useGrouping: 'always' });
+    for (const page of ['', 'pricing/']) {
+      const html = read('dist/' + prefix + page + 'index.html');
+      const table = html.match(/<table class="price-comparison"[^>]*>([\s\S]*?)<\/table>/)?.[1];
+      assert.ok(table, lang + ' ' + page);
+      const rows = [...table.matchAll(/<tr><th scope="row">([\s\S]*?)<\/tr>/g)];
+      assert.equal(rows.length, allowances.length);
+      rows.forEach((row, i) => {
+        assert.ok(row[1].includes('<small class="price-allowance">' + units.replace('{minutes}', number.format(allowances[i])) + '</small>'));
+        assert.match(row[1], new RegExp('href="/checkout\\?tier=' + i + '&amp;plan=single'));
+      });
+    }
+  }
+});
+
+// prices.json must agree with the app's audience brackets (the server-verified
+// tier decides the charge; this keeps the public table honest). The weekly and
+// yearly totals use the app's per-show plan prices from
+// apps/askstage-app/src/app/checkout/checkout-selection.ts: weekly = single - 10
+// for 4 shows, monthly = single - 11 for 12 shows.
+test('prices.json matches the app audience brackets and plan prices', async () => {
+  const { paidShowAudienceBrackets } = await import(
+    '../../libs/extensions/askstage/runtime/src/lib/planning/paid-show-audience-brackets.ts'
+  );
+  const bands = JSON.parse(read('prices.json'));
+  assert.deepEqual(
+    bands,
+    paidShowAudienceBrackets.map(({ label, single, roomPersonMinutes }) => ({
+      label,
+      roomPersonMinutes,
+      single,
+      weeklyTotal: (single - 10) * 4,
+      yearlyTotal: (single - 11) * 12,
+    })),
+  );
+});
