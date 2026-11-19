@@ -39,6 +39,11 @@ func TestSetStreamWatchByCode(t *testing.T) {
 	_, err = f.SetStreamWatchByCode(ctx, uidOnly(viewer1), req(yt))
 	wantErr(t, err, ErrForbidden)
 
+	// A text show has no watch links.
+	_, err = f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req(yt))
+	wantErr(t, err, ErrInvalidState)
+	e.showUpdate(update.ByFieldName("level", &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}))
+
 	// The host sets the links; the server sets the source.
 	got, err := f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req(yt, tw))
 	if err != nil || len(got) != 2 || got[0].Source != "host" || got[1].Source != "host" {
@@ -78,6 +83,12 @@ func TestSetStreamWatchByCode(t *testing.T) {
 		t.Fatalf("the write touched the intervals: %+v", s)
 	}
 
+	// The staff board carries them too (never cached), for Studio's form.
+	board, err := f.HostBoardByCode(ctx, uidOnly(hostUser), show.Code)
+	if err != nil || !board.Video || len(board.Watch) != 1 || board.Watch[0] != got[0] {
+		t.Fatalf("host board = %+v, %v", board, err)
+	}
+
 	// The live answer carries the links.
 	live, err := f.Live(ctx, testShow)
 	if err != nil || len(live.Watch) != 1 || live.Watch[0] != got[0] {
@@ -94,6 +105,13 @@ func TestSetStreamWatchByCode(t *testing.T) {
 	}
 	if live, err = f.Live(ctx, testShow); err != nil || live.Watch != nil {
 		t.Fatalf("live after clear = %+v, %v", live, err)
+	}
+	if board, err = f.HostBoardByCode(ctx, uidOnly(hostUser), show.Code); err != nil || !board.Video || board.Watch != nil {
+		t.Fatalf("host board after clear = %+v, %v", board, err)
+	}
+	e.showUpdate(update.ByFieldName("stream", nil))
+	if board, err = f.HostBoardByCode(ctx, uidOnly(hostUser), show.Code); err != nil || board.Watch != nil {
+		t.Fatalf("host board, no stream = %+v, %v", board, err)
 	}
 
 	// A cancelled show refuses, and its live answer carries no links.
@@ -122,6 +140,7 @@ func TestSetStreamWatchByCode_OneASecond(t *testing.T) {
 	ctx := t.Context()
 	e := newEnv(t)
 	show := e.createShow()
+	e.showUpdate(update.ByFieldName("level", &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}))
 	f := e.byCode(defaultSpaceRoles())
 	yt := dbo4askstage.StreamWatch{Platform: dbo4askstage.WatchYouTube, VideoID: "dQw4w9WgXcQ"}
 	e.clock.tick()

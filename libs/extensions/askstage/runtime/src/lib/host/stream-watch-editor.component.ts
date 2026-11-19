@@ -3,7 +3,7 @@
 // show page plays it (AP-4) with a link to the platform (B1). Saved through
 // POST askstage/set_stream_watch (host or organiser), never to Firestore.
 // Flow map:
-//   /studio/show/{code} (host, a video show) ──▶ this card
+//   /studio/show/{code} (host, a video show; the list from the staff board) ──▶ this card
 //   Save ──▶ stays; "Saved", and /show/{code} shows the player on its next read
 //   "Open the show page" ──▶ /show/{code} in a new tab
 
@@ -176,7 +176,7 @@ export function watchFrom(
 })
 export class StreamWatchEditorComponent {
   readonly code = input.required<string>();
-  /** The stored list, from the public live answer. */
+  /** The stored list, from the staff board (never cached); undefined until it is read. */
   readonly current = input<readonly StreamWatch[] | undefined>();
 
   private readonly source = inject(StreamWatchSource);

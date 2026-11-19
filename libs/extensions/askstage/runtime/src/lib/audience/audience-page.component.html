@@ -108,8 +108,12 @@
         </div>
       </section>
 
-      <!-- The player on top, the platform link under it (AP-4, B1). -->
-      <askstage-stream-player [watch]="$live()?.watch" [state]="$state()" />
+      <!-- The player on top, the platform link under it (AP-4, B1). Only
+           while this page is shown: Ionic keeps a left page in its stack, and
+           its video must not keep playing behind another page. -->
+      @if ($callInVisible()) {
+        <askstage-stream-player [watch]="$live()?.watch" [state]="$state()" />
+      }
 
       @if (
         board.$listPaused() ||

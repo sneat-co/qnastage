@@ -20,7 +20,7 @@ type SetStreamWatchByCodeRequest struct {
 
 // SetStreamWatchByCode replaces stream.watch of the show a code names (host
 // or organiser only) and answers the stored list. An empty list clears it. A
-// cancelled show refuses (ErrInvalidState); a bad list is ErrBadRequest.
+// cancelled or non-video show refuses (ErrInvalidState); a bad list is ErrBadRequest.
 func (f *Facade) SetStreamWatchByCode(ctx context.Context, caller Caller, req SetStreamWatchByCodeRequest) ([]dbo4askstage.StreamWatch, error) {
 	if err := signedIn(caller); err != nil {
 		return nil, err
@@ -54,7 +54,9 @@ func (f *Facade) SetStreamWatchByCode(ctx context.Context, caller Caller, req Se
 		if err != nil {
 			return err
 		}
-		if s.State == dbo4askstage.ShowStateCancelled {
+		// Watch links are a video show's (Studio shows the form only there);
+		// a cancelled show has nothing to watch.
+		if s.State == dbo4askstage.ShowStateCancelled || s.LevelKind() != dbo4askstage.LevelVideo {
 			return ErrInvalidState
 		}
 		var intervals []dbo4askstage.StreamInterval

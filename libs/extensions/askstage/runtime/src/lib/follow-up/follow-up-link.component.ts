@@ -116,6 +116,10 @@ export class FollowUpLinkComponent {
     effect((onCleanup) => {
       const scope = this.scope();
       this.phase();
+      // Tracked here, not after an await: a caller confirmed later
+      // (eager false → true) restarts the reads.
+      const embed = this.embed();
+      const eager = this.eager();
       if (!scope) {
         this.last.set(undefined);
         return;
@@ -124,9 +128,11 @@ export class FollowUpLinkComponent {
       let delay = 2000;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let pending = true;
+      let inFlight = false;
       const read = async () => {
         if (!pending || this.doc.hidden || op.signal.aborted) return;
         pending = false;
+        inFlight = true;
         try {
           const status = await this.injector
             .get(FollowUpSource)
@@ -134,8 +140,8 @@ export class FollowUpLinkComponent {
           if (op.signal.aborted || this.scope() !== scope) return;
           const label = linkLabel(status);
           this.last.set({ scope, label });
-          if (label && this.embed()) this.opened.set(scope);
-          else if (this.embed() && this.eager()) {
+          if (label && embed) this.opened.set(scope);
+          else if (embed && eager) {
             // A confirmed caller, not invited yet: ask again (the board polls
             // once it is open).
             pending = true;
@@ -159,10 +165,14 @@ export class FollowUpLinkComponent {
           pending = true;
           timer = setTimeout(read, delay);
           delay = Math.min(60000, delay * 2);
+        } finally {
+          inFlight = false;
         }
       };
       const visible = () => {
         clearTimeout(timer);
+        // Back on the tab: ask again unless a read is under way.
+        if (!inFlight) pending = true;
         void read();
       };
       this.doc.addEventListener('visibilitychange', visible);

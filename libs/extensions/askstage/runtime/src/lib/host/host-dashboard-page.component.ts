@@ -153,7 +153,7 @@ export class HostDashboardPageComponent implements OnDestroy {
   protected readonly streamStatus = inject(LiveStreamStatus);
   private readonly resetStreamStatus = effect(() => {
     this.code(); // another show: start empty
-    untracked(() => this.streamStatus.$status.set(undefined));
+    untracked(() => this.streamStatus.reset());
   });
   protected readonly streamStatusText = STREAM_STATUS_TEXT;
   protected readonly staff = inject(HostBoardService);

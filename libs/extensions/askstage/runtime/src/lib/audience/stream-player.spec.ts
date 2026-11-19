@@ -264,6 +264,12 @@ describe('StreamPlayerComponent', () => {
     );
   });
 
+  it('keeps playing while the show is ending (the platforms lag)', () => {
+    const { el } = mount([yt, tw], 'ending');
+    expect(el.querySelector('iframe')).not.toBeNull();
+    expect(el.querySelector('[data-test=lag]')).toBeNull();
+  });
+
   it('uses a dropdown for three or more streams', () => {
     const { el } = mount([
       yt,

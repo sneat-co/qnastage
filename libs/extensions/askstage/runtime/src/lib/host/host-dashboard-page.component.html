@@ -84,9 +84,11 @@
             }
             @if (problem === 'forbidden') {
               @if ($videoVisible() && $signedIn()) {
+                <!-- A follow-upper's room opens here too, in every state. -->
                 <askstage-follow-up-link
                   [code]="code()"
                   [phase]="$state() ?? ''"
+                  [embed]="true"
                 />
               }
               <ion-button [routerLink]="['/show', code()]" fill="clear">
@@ -285,7 +287,7 @@
         @for (c of [code()]; track c) {
           <askstage-stream-watch-editor
             [code]="c"
-            [current]="board.$live()?.watch"
+            [current]="$answer()?.watch ?? []"
           />
         }
       }

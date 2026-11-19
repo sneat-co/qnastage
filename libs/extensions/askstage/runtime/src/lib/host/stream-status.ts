@@ -12,6 +12,7 @@ import {
   type FactoryProvider,
   Injectable,
   type Provider,
+  computed,
   inject,
   signal,
 } from '@angular/core';
@@ -83,7 +84,26 @@ export function streamStatusOf(
 @Injectable()
 export class LiveStreamStatus {
   private readonly now: () => number = Date.now;
-  readonly $status = signal<StreamStatus | undefined>(undefined);
+  /** Each streaming instance's latest status (landscape, 9:16 vertical). */
+  private readonly byInstance = signal<ReadonlyMap<string, StreamStatusKind>>(
+    new Map(),
+  );
+  private readonly at = signal(0);
+  /**
+   * One line for all instances, the worst first: a stopped vertical feed
+   * never hides a live landscape one, and a healthy instance never hides
+   * another's error.
+   */
+  readonly $status = computed<StreamStatus | undefined>(() => {
+    const kinds = new Set(this.byInstance().values());
+    const kind = WORST_FIRST.find((k) => kinds.has(k));
+    return kind && { kind, at: this.at() };
+  });
+
+  /** Another show: nothing heard yet. */
+  reset(): void {
+    this.byInstance.set(new Map());
+  }
 
   /** Follows one call's live-streaming events; the call's own off/destroy ends it. */
   observe(call: Pick<DailyCallPort, 'on'>): void {
@@ -92,11 +112,25 @@ export class LiveStreamStatus {
         event as never,
         ((payload: unknown) => {
           const kind = streamStatusOf(event, payload);
-          if (kind) this.$status.set({ kind, at: this.now() });
+          if (!kind) return;
+          const instance = (payload as { instanceId?: unknown } | undefined)
+            ?.instanceId;
+          const key = typeof instance === 'string' ? instance : '';
+          this.byInstance.update((m) => new Map(m).set(key, kind));
+          this.at.set(this.now());
         }) as never,
       );
   }
 }
+
+/** Worst first: what the one status line shows when instances differ. */
+const WORST_FIRST: readonly StreamStatusKind[] = [
+  'error',
+  'interrupted',
+  'warning',
+  'live',
+  'stopped',
+];
 
 /** daily-js, with every call object it creates observed by `status`. */
 export function observedDailyLoad(

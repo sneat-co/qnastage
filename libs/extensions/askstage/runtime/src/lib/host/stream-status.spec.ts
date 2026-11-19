@@ -67,6 +67,27 @@ describe('LiveStreamStatus', () => {
     expect(typeof status.$status()?.at).toBe('number');
   });
 
+  it('summarises instances worst first, and starts empty after reset', () => {
+    TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
+    const status = TestBed.inject(LiveStreamStatus);
+    const { call, handlers } = fakeCall();
+    status.observe(call as unknown as DailyCallPort);
+    handlers.get('live-streaming-started')?.({ instanceId: 'landscape' });
+    handlers.get('live-streaming-started')?.({ instanceId: 'portrait' });
+    // The 9:16 feed stops; landscape is still live.
+    handlers.get('live-streaming-stopped')?.({ instanceId: 'portrait' });
+    expect(status.$status()?.kind).toBe('live');
+    // An error on one instance is not hidden by another's update.
+    handlers.get('live-streaming-error')?.({ instanceId: 'portrait' });
+    handlers.get('live-streaming-updated')?.({
+      instanceId: 'landscape',
+      state: 'connected',
+    });
+    expect(status.$status()?.kind).toBe('error');
+    status.reset();
+    expect(status.$status()).toBeUndefined();
+  });
+
   it('observes every call the wrapped daily-js creates', async () => {
     TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
     const status = TestBed.inject(LiveStreamStatus);

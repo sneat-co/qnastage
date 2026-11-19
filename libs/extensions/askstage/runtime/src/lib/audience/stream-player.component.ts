@@ -252,10 +252,19 @@ export class StreamPlayerComponent {
     );
   }
 
-  /** Live: every stream plays. Ended: a YouTube video still plays (replay); a Twitch channel no longer has the show. */
+  /**
+   * Live and ending: every stream plays (the platforms run 5–30 s behind, so
+   * the host's last words are still on their way when End is pressed).
+   * Ended: a YouTube video still plays (replay); a Twitch channel no longer
+   * has the show.
+   */
   protected playing(s: PlayableStream): boolean {
     const state = this.state();
-    return state === 'live' || (state === 'ended' && s.platform === 'youtube');
+    return (
+      state === 'live' ||
+      state === 'ending' ||
+      (state === 'ended' && s.platform === 'youtube')
+    );
   }
 
   protected lag(s: PlayableStream): string {
