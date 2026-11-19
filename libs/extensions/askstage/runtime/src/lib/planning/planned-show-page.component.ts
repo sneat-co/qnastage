@@ -264,6 +264,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
               <askstage-follow-up-link
                 [code]="show.code"
                 [phase]="show.state"
+                [embed]="true"
               />
             }
 

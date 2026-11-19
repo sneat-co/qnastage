@@ -92,6 +92,21 @@ describe('pickStream (P-7 precedence)', () => {
     expect(pickStream([], 'youtube', 'youtube')).toBeUndefined();
   });
 
+  it('keeps the stream on screen when the host adds a link before it; only the address moves it', () => {
+    expect(pickStream(streams, null, null, 'twitch')).toMatchObject({
+      stream: { id: 'twitch' },
+      source: 'playing',
+    });
+    expect(pickStream(streams, 'youtube', null, 'twitch')).toMatchObject({
+      stream: { id: 'youtube' },
+      source: 'address',
+    });
+    expect(pickStream(streams, null, null, 'gone')).toMatchObject({
+      stream: { id: 'youtube' },
+      source: 'host',
+    });
+  });
+
   it('says how far the video lags', () => {
     expect(lagText(streams[0])).toBe(
       'Video lags ~15 s behind the show. Questions and votes here are live.',
@@ -217,6 +232,35 @@ describe('StreamPlayerComponent', () => {
         queryParamsHandling: 'merge',
         replaceUrl: true,
       }),
+    );
+  });
+
+  it('never switches by itself when the host adds a link that sorts first', () => {
+    const { el, fixture } = mount([tw]);
+    expect(el.querySelector('iframe')?.getAttribute('src')).toContain('twitch');
+    fixture.componentRef.setInput('watch', [yt, tw]);
+    fixture.detectChanges();
+    expect(el.querySelector('iframe')?.getAttribute('src')).toContain('twitch');
+  });
+
+  it('forgets an embed failure once the host replaces the video', () => {
+    const { el, fixture } = mount([yt]);
+    const frame = el.querySelector('iframe') as HTMLIFrameElement;
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: 'https://www.youtube.com',
+        source: frame.contentWindow,
+        data: '{"event":"onError","info":150}',
+      }),
+    );
+    fixture.detectChanges();
+    expect(el.querySelector('[data-test=player-fallback]')).not.toBeNull();
+    fixture.componentRef.setInput('watch', [
+      { platform: 'youtube', videoID: 'M7lc1UVf-VE', source: 'host' },
+    ]);
+    fixture.detectChanges();
+    expect(el.querySelector('iframe')?.getAttribute('src')).toContain(
+      'M7lc1UVf-VE',
     );
   });
 

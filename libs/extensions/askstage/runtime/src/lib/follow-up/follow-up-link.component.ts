@@ -60,6 +60,13 @@ export class FollowUpLinkComponent {
   readonly phase = input.required<string>();
   /** Render the follow-up room in place (the show page) instead of a link to it. */
   readonly embed = input(false);
+  /**
+   * Embedded, not open yet, and a confirmed caller (who may be invited any
+   * moment): ask again every 8 s, so the invitation opens the room without a
+   * reload. Anyone else is asked again on a phase change or when the tab
+   * becomes visible, which keeps the audience's load flat.
+   */
+  readonly eager = input(false);
   readonly callerIdentified = output<{ code: string; user: string }>();
   private readonly viewer = inject(ASKSTAGE_AUDIENCE_VIEWER);
   private readonly injector = inject(Injector);
@@ -128,6 +135,12 @@ export class FollowUpLinkComponent {
           const label = linkLabel(status);
           this.last.set({ scope, label });
           if (label && this.embed()) this.opened.set(scope);
+          else if (this.embed() && this.eager()) {
+            // A confirmed caller, not invited yet: ask again (the board polls
+            // once it is open).
+            pending = true;
+            timer = setTimeout(read, 8000);
+          }
           if (
             (status.callerTurnEnded && status.ownOnAir === false) ||
             (status.invitation && !status.invitation.entryRequestID)

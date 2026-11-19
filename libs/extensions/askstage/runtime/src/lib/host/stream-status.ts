@@ -74,8 +74,13 @@ export function streamStatusOf(
   }
 }
 
-/** The latest destination status heard in this tab. */
-@Injectable({ providedIn: 'root' })
+/**
+ * The latest destination status heard from one Studio page's video room.
+ * Provided by the Studio page (never root), so a room opened elsewhere (the
+ * show page's viewer, guest or caller rooms) is never observed and another
+ * show's page starts empty.
+ */
+@Injectable()
 export class LiveStreamStatus {
   private readonly now: () => number = Date.now;
   readonly $status = signal<StreamStatus | undefined>(undefined);
@@ -113,16 +118,17 @@ export function observedDailyLoad(
   };
 }
 
-/** provideDailyRoomAdapter(), with the call observed for the status line. */
+/** provideDailyRoomAdapter(), with the call observed when a Studio page provides LiveStreamStatus. */
 export function provideObservedDailyRoomAdapter(): Provider {
   return {
     provide: MEETING_MEDIA_ADAPTER_FACTORY,
     useFactory: () => {
       // meetingus's own factory (it adds the app's ErrorLogger), given a load
       // that observes the call; run here, in this injection context.
-      const daily = provideDailyRoomAdapter({
-        load: observedDailyLoad(inject(LiveStreamStatus)),
-      }) as FactoryProvider;
+      const status = inject(LiveStreamStatus, { optional: true });
+      const daily = provideDailyRoomAdapter(
+        status ? { load: observedDailyLoad(status) } : {},
+      ) as FactoryProvider;
       return daily.useFactory();
     },
   };

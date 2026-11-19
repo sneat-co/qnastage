@@ -55,6 +55,7 @@ function fakeCall() {
 
 describe('LiveStreamStatus', () => {
   it('follows the call it observes', () => {
+    TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
     const status = TestBed.inject(LiveStreamStatus);
     const { call, handlers } = fakeCall();
     status.observe(call as unknown as DailyCallPort);
@@ -67,6 +68,7 @@ describe('LiveStreamStatus', () => {
   });
 
   it('observes every call the wrapped daily-js creates', async () => {
+    TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
     const status = TestBed.inject(LiveStreamStatus);
     const { call, handlers } = fakeCall();
     const daily = {
@@ -82,10 +84,11 @@ describe('LiveStreamStatus', () => {
     expect(status.$status()?.kind).toBe('warning');
   });
 
-  it('provides the room adapter factory', () => {
+  it('provides the room adapter factory, observing only where a Studio page provides the status', () => {
     TestBed.configureTestingModule({
       providers: [provideObservedDailyRoomAdapter()],
     });
+    expect(TestBed.inject(LiveStreamStatus, null)).toBeNull();
     const factory = TestBed.inject(
       MEETING_MEDIA_ADAPTER_FACTORY,
     ) as unknown as () => unknown;

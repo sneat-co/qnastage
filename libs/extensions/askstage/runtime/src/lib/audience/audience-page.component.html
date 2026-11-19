@@ -58,6 +58,7 @@
           [code]="code()"
           [phase]="$state() ?? ''"
           [embed]="true"
+          [eager]="$followUpScopes().length > 0"
           (callerIdentified)="restoreCaller($event)"
         />
       }

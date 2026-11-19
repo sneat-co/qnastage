@@ -104,9 +104,6 @@
       </ion-card>
     } @else {
       <div class="strip">
-        @if ($videoVisible() && $signedIn() && !$demo()) {
-          <askstage-follow-up-link [code]="code()" [phase]="$state() ?? ''" />
-        }
         @if (staff.$loading()) {
           <ion-skeleton-text
             [animated]="true"
@@ -273,11 +270,24 @@
         }
       }
 
-      @if ($perm().runShow && $isVideo() && $state() !== 'cancelled') {
-        <askstage-stream-watch-editor
+      @if ($videoVisible() && $signedIn() && !$demo()) {
+        <!-- Follow-up setup and rooms open here in Studio, in every state:
+             thank-you copy, follow-uppers and transfers (A2). -->
+        <askstage-follow-up-link
           [code]="code()"
-          [current]="board.$live()?.watch"
+          [phase]="$state() ?? ''"
+          [embed]="true"
         />
+      }
+
+      @if ($perm().runShow && $isVideo() && $state() !== 'cancelled') {
+        <!-- One editor per show: a new code starts a fresh form. -->
+        @for (c of [code()]; track c) {
+          <askstage-stream-watch-editor
+            [code]="c"
+            [current]="board.$live()?.watch"
+          />
+        }
       }
 
       @if ($answer()) {

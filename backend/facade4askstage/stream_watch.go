@@ -45,6 +45,11 @@ func (f *Facade) SetStreamWatchByCode(ctx context.Context, caller Caller, req Se
 		if err := call.recheck(); err != nil {
 			return err
 		}
+		// One a second per person, as for the other host commands; the same
+		// request again (a retry) is the same action.
+		if err := call.admit(actionToken(show, "watch", req.RequestID)); err != nil {
+			return err
+		}
 		s, err := readShow(ctx, tx, show)
 		if err != nil {
 			return err

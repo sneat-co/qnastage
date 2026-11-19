@@ -26,7 +26,7 @@ export interface PlayableStream {
 }
 
 /** Where the choice came from (P-7 precedence). */
-export type StreamChoiceSource = 'address' | 'remembered' | 'host';
+export type StreamChoiceSource = 'address' | 'playing' | 'remembered' | 'host';
 
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 const TWITCH_LOGIN = /^[a-z0-9_]{4,25}$/;
@@ -95,17 +95,22 @@ export function playableStreams(
  * P-7: `?stream=` when it names an available stream, else the viewer's
  * remembered choice, else the host's first link (the creator default).
  * Undefined when there is nothing to play. Playback never switches by itself:
- * the caller re-picks only when one of these inputs changes.
+ * `playing`, the stream on screen, stays while it is still listed, even when
+ * the host adds a link that sorts before it; only the address (the viewer's
+ * own pick) moves it.
  */
 export function pickStream(
   streams: readonly PlayableStream[],
   address: string | null | undefined,
   remembered: string | null | undefined,
+  playing?: string,
 ): { stream: PlayableStream; source: StreamChoiceSource } | undefined {
   const find = (id: string | null | undefined) =>
     id ? streams.find((s) => s.id === id) : undefined;
   const fromAddress = find(address);
   if (fromAddress) return { stream: fromAddress, source: 'address' };
+  const onScreen = find(playing);
+  if (onScreen) return { stream: onScreen, source: 'playing' };
   const fromMemory = find(remembered);
   if (fromMemory) return { stream: fromMemory, source: 'remembered' };
   return streams[0] && { stream: streams[0], source: 'host' };

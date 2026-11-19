@@ -1,3 +1,4 @@
+import { LiveStreamStatus } from '../host/stream-status';
 import { CALLER_BROADCAST_NOTICE } from '../call-in/caller-broadcast-notice';
 import { inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -499,6 +500,7 @@ async function mount(
       providers: [
         { provide: AudienceBoardService, useValue: board },
         HostBoardService,
+        LiveStreamStatus,
         {
           provide: ASKSTAGE_HOST_SOURCE,
           useValue: { board: readBoard, end: endShow },

@@ -55,13 +55,32 @@ export class StreamWatchSource {
   }
 }
 
-/** The list the host's two fields make: YouTube first (the creator default), then Twitch. */
+/**
+ * The list the host's two fields make: YouTube first (the creator default),
+ * then Twitch, then any second link per platform already stored (the form
+ * edits the first of each; storage allows two), so a save never drops one.
+ */
 export function watchFrom(
   videoID: string | undefined,
   channel: string | undefined,
   previous: readonly StreamWatch[] | undefined,
 ): StreamWatch[] {
   const out: StreamWatch[] = [];
+  const firstOf = (platform: StreamWatch['platform']) =>
+    previous?.find((w) => w.platform === platform);
+  const extras = (previous ?? [])
+    .filter((w) => w !== firstOf(w.platform))
+    .filter((w) =>
+      w.platform === 'youtube' ? w.videoID !== videoID : w.channel !== channel,
+    )
+    // The server sets each entry's source.
+    .map((w): StreamWatch => ({
+      platform: w.platform,
+      ...(w.videoID && { videoID: w.videoID }),
+      ...(w.channel && { channel: w.channel }),
+      ...(w.interval && { interval: w.interval }),
+      ...(w.offsetSec && { offsetSec: w.offsetSec }),
+    }));
   if (videoID) {
     const before = previous?.find(
       (w) => w.platform === 'youtube' && w.videoID === videoID,
@@ -74,7 +93,7 @@ export function watchFrom(
     });
   }
   if (channel) out.push({ platform: 'twitch', channel });
-  return out;
+  return [...out, ...extras];
 }
 
 @Component({
@@ -194,15 +213,22 @@ export class StreamWatchEditorComponent {
         ),
   );
 
+  /** The host has typed: a later read never overwrites the fields. */
+  private edited = false;
+
   constructor() {
     effect(() => {
       const current = this.current();
       if (current === undefined || untracked(this.$saved) !== undefined) return;
-      untracked(() => this.fill(current));
+      untracked(() => {
+        if (this.edited) this.$saved.set(current);
+        else this.fill(current);
+      });
     });
   }
 
   protected value(ev: Event): string {
+    this.edited = true;
     return String((ev as CustomEvent).detail?.value ?? '');
   }
 

@@ -37,6 +37,32 @@ describe('watchFrom', () => {
     ]);
     expect(watchFrom(undefined, undefined, undefined)).toEqual([]);
   });
+
+  it('keeps a second stored link per platform, which the form does not show', () => {
+    const prev: StreamWatch[] = [
+      { platform: 'youtube', videoID: 'dQw4w9WgXcQ', source: 'host' },
+      { platform: 'twitch', channel: 'first', source: 'host' },
+      {
+        platform: 'youtube',
+        videoID: 'aaaaaaaaaaa',
+        interval: 1,
+        source: 'host',
+      },
+      { platform: 'twitch', channel: 'second', source: 'host' },
+    ];
+    expect(watchFrom('M7lc1UVf-VE', 'first', prev)).toEqual([
+      { platform: 'youtube', videoID: 'M7lc1UVf-VE' },
+      { platform: 'twitch', channel: 'first' },
+      { platform: 'youtube', videoID: 'aaaaaaaaaaa', interval: 1 },
+      { platform: 'twitch', channel: 'second' },
+    ]);
+    // Typing the second link into the field does not list it twice, and it
+    // keeps its stored interval.
+    expect(watchFrom('aaaaaaaaaaa', 'second', prev)).toEqual([
+      { platform: 'youtube', videoID: 'aaaaaaaaaaa', interval: 1 },
+      { platform: 'twitch', channel: 'second' },
+    ]);
+  });
 });
 
 describe('StreamWatchEditorComponent', () => {
@@ -93,6 +119,20 @@ describe('StreamWatchEditorComponent', () => {
     expect(cmp.$canSave()).toBe(false);
     await cmp.save(); // nothing to save
     expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('never overwrites what the host typed before the first read arrives', () => {
+    const post = vi.fn(() => of({ watch: [] }));
+    const { fixture, cmp } = mount(post, undefined);
+    cmp.$twitch.set(
+      cmp.value(new CustomEvent('ionInput', { detail: { value: 'typed' } })),
+    );
+    fixture.componentRef.setInput('current', [
+      { platform: 'twitch', channel: 'stored', source: 'host' },
+    ]);
+    fixture.detectChanges();
+    expect(cmp.$twitch()).toBe('typed');
+    expect(cmp.$canSave()).toBe(true);
   });
 
   it('refuses a bad paste and says why a save failed', async () => {

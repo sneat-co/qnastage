@@ -15,9 +15,11 @@ import {
   DestroyRef,
   ElementRef,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -89,7 +91,7 @@ export const STREAM_PREFERENCE_KEY = 'askstage.stream';
             }
           </ion-select>
         }
-        @if (failed().has(c.stream.id)) {
+        @if (failed().has(c.stream.embedURL)) {
           <div class="poster" role="alert" data-test="player-fallback">
             <b>This video can't play here.</b>
             <ion-button
@@ -218,19 +220,30 @@ export class StreamPlayerComponent {
   protected readonly streams = computed(() =>
     playableStreams(this.watch(), this.doc.location?.hostname),
   );
+  /** The stream on screen, kept across polls so a new host link never switches it. */
+  private readonly onScreen = signal<string | undefined>(undefined);
   protected readonly choice = computed(() =>
-    pickStream(this.streams(), this.address(), this.remembered()),
+    pickStream(
+      this.streams(),
+      this.address(),
+      this.remembered(),
+      this.onScreen(),
+    ),
   );
   private readonly safe = new Map<string, SafeResourceUrl>();
 
   constructor() {
+    effect(() => {
+      const id = this.choice()?.stream.id;
+      untracked(() => this.onScreen.set(id));
+    });
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== 'https://www.youtube.com') return;
       const c = this.choice();
       const frame = this.frame()?.nativeElement;
       if (!c || !frame || event.source !== frame.contentWindow) return;
       if (youtubeEmbedFailed(event.data))
-        this.failed.update((s) => new Set(s).add(c.stream.id));
+        this.failed.update((s) => new Set(s).add(c.stream.embedURL));
     };
     const win = this.doc.defaultView;
     win?.addEventListener('message', onMessage);

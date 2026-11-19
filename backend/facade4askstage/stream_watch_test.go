@@ -117,3 +117,23 @@ func TestSetStreamWatchByCode(t *testing.T) {
 	_, err = retry.SetStreamWatchByCode(ctx, uidOnly(organiser), req(yt))
 	wantErr(t, err, ErrForbidden)
 }
+
+func TestSetStreamWatchByCode_OneASecond(t *testing.T) {
+	ctx := t.Context()
+	e := newEnv(t)
+	show := e.createShow()
+	f := e.byCode(defaultSpaceRoles())
+	yt := dbo4askstage.StreamWatch{Platform: dbo4askstage.WatchYouTube, VideoID: "dQw4w9WgXcQ"}
+	e.clock.tick()
+	req := SetStreamWatchByCodeRequest{Code: show.Code, RequestID: "w1", Watch: []dbo4askstage.StreamWatch{yt}}
+	if _, err := f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req); err != nil {
+		t.Fatal(err)
+	}
+	// The same request again (a retry) passes; another one in the same second does not.
+	if _, err := f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	req.RequestID = "w2"
+	_, err := f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req)
+	wantErr(t, err, ErrTooFast)
+}

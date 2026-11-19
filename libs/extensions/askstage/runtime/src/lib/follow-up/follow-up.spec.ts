@@ -784,6 +784,72 @@ describe('follow-up page visibility', () => {
     expect(link()).toBeNull();
   });
 
+  it('opens the embedded room when an invitation arrives mid-show, without a reload', async () => {
+    vi.useFakeTimers();
+    const denied = { ...board, canTransfer: false, canEditThanks: false };
+    const status = vi.fn<FollowUpSource['status']>().mockResolvedValue(denied);
+    TestBed.configureTestingModule({
+      imports: [FollowUpLinkComponent],
+      providers: [
+        provideRouter([]),
+        { provide: FollowUpSource, useValue: { status } },
+        {
+          provide: ASKSTAGE_AUDIENCE_VIEWER,
+          useValue: { signedIn: of(true), userID: of('caller') },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(FollowUpLinkComponent);
+    fixture.componentRef.setInput('code', code);
+    fixture.componentRef.setInput('phase', 'live');
+    fixture.componentRef.setInput('embed', true);
+    fixture.componentRef.setInput('eager', true);
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+    const embedded = () =>
+      fixture.debugElement.query(By.directive(FollowUpBoardComponent));
+    expect(embedded()).toBeNull();
+    expect(status).toHaveBeenCalledTimes(1);
+    status.mockResolvedValue({
+      ...denied,
+      invitation: { roomID: 'one', name: 'Sponsors' },
+    });
+    await vi.advanceTimersByTimeAsync(8000);
+    fixture.detectChanges();
+    // The re-read found the invitation; the board then reads on its own.
+    expect(status.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(embedded()).not.toBeNull();
+    fixture.destroy();
+    vi.useRealTimers();
+  });
+
+  it('does not keep asking for a viewer who is not a caller', async () => {
+    vi.useFakeTimers();
+    const denied = { ...board, canTransfer: false, canEditThanks: false };
+    const status = vi.fn<FollowUpSource['status']>().mockResolvedValue(denied);
+    TestBed.configureTestingModule({
+      imports: [FollowUpLinkComponent],
+      providers: [
+        provideRouter([]),
+        { provide: FollowUpSource, useValue: { status } },
+        {
+          provide: ASKSTAGE_AUDIENCE_VIEWER,
+          useValue: { signedIn: of(true), userID: of('viewer') },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(FollowUpLinkComponent);
+    fixture.componentRef.setInput('code', code);
+    fixture.componentRef.setInput('phase', 'live');
+    fixture.componentRef.setInput('embed', true);
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(status).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+    vi.useRealTimers();
+  });
+
   it('embeds the room in the show page, keeps it open between states and closes it for another viewer', async () => {
     const uid = new BehaviorSubject<string | undefined>('organizer');
     const status = vi.fn<FollowUpSource['status']>().mockResolvedValue(board);
