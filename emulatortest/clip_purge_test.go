@@ -139,3 +139,46 @@ func TestRecordedCountAndColdWorkerUseCommittedPrivateMarks(t *testing.T) {
 		t.Fatal("cold recovery did not drain original", err)
 	}
 }
+
+func TestRecordedCountLegacyBoardStampOnPhysicalQuestions(t *testing.T) {
+	ctx := t.Context()
+	db := emulatorDB(t)
+	c := start()
+	product := f.NewFacade(db, f.Options{Now: c.now, Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}, ShowEntries: showEntries{}})
+	for _, kind := range []string{"typed", "hidden", "marked"} {
+		show, _ := publish(t, ctx, product, db, "legacy-typed-count-"+kind, friday)
+		key := dal4askstage.NewShowKey(show)
+		q := &dbo4askstage.QuestionDbo{Text: "Typed question?", Status: dbo4askstage.QuestionPending}
+		if kind != "typed" {
+			q.Status = dbo4askstage.QuestionHidden
+			q.TextSource = dbo4askstage.TextSourceViewer
+			q.Video = &dbo4askstage.QuestionVideo{ClipKey: "k_" + strings.Repeat("a", 32), Seconds: 10, Bytes: 100, ClipTag: "clip", StillTag: "still", ClipSha: strings.Repeat("a", 64), StillSha: strings.Repeat("b", 64), Purge: kind == "marked"}
+		}
+		if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			if err := tx.Update(ctx, key, []update.Update{update.ByFieldName("state", dbo4askstage.ShowStateLive), update.ByFieldName("level", &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo})}); err != nil {
+				return err
+			}
+			return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewQuestionKey(show, "q_"+strings.Repeat("b", 18)), q))
+		}); err != nil {
+			t.Fatal(err)
+		}
+		c.tick()
+		if _, err := product.EndShow(ctx, organiser, show); err != nil {
+			t.Fatal(err)
+		}
+		c.add(time.Minute)
+		if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			return tx.Update(ctx, key, []update.Update{update.DeleteByFieldName(dbo4askstage.FieldStampID)})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		usage, err := product.CountUsage(ctx, show)
+		if kind == "typed" {
+			if err != nil || usage.Questions != 1 {
+				t.Fatalf("typed legacy count: %+v %v", usage, err)
+			}
+		} else if !errors.Is(err, f.ErrInvalidState) || read[dbo4askstage.ShowDbo](t, db, key).Usage != nil {
+			t.Fatalf("%s original lost its recovery fence: %+v %v", kind, usage, err)
+		}
+	}
+}
