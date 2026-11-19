@@ -1,5 +1,5 @@
 // Public show page, MVP proposal: today's approved MVP only, at /show/{code}.
-// Simulcast is the only audience path (L07): no embedded player.
+// Drawn before AP-4: the embedded player (A12, now MVP) is shown in the Future frame.
 import {
   ChangeDetectionStrategy,
   Component,

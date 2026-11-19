@@ -1,6 +1,6 @@
 # AskStage Studio, public show page and channel link: approval packet (2026-11-19)
 
-**Status: APPROVED 2026-11-19 (founder dialog).** No question is open. The only code is the dev-only
+**Status: APPROVED 2026-11-19 (founder dialog).** No founder question is open for this scope; unrelated open items U5–U7 stay in the register. The only code is the dev-only
 mock route `/dev/show-design`. Only a development build contains it, and it answers only on localhost. It runs
 on fixtures and starts no real stream, charge, invitation or write.
 
