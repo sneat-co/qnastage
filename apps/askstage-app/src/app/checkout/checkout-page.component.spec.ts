@@ -147,6 +147,11 @@ describe('public AskStage checkout route', () => {
       const harness = await RouterTestingHarness.create(
         `/checkout?tier=${tier}&plan=pack5`,
       );
+      const allowances = ['600', '1,200', '1,800', '2,400', '3,000', '3,600'];
+      expect(
+        harness.routeNativeElement?.querySelector('.checkout-summary')
+          ?.textContent,
+      ).toContain(allowances[Number(tier)] + ' person-minutes');
       const rows = harness.routeNativeElement?.querySelectorAll(
         'ion-radio .per-show',
       );

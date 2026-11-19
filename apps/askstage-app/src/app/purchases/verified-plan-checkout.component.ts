@@ -10,8 +10,11 @@ import {
   signal,
   resource,
 } from '@angular/core';
-import { ASKSTAGE_PLANNING_API } from '@sneat/extension-askstage';
-import { checkoutTiers, showsPerPlan } from '../checkout/checkout-selection';
+import {
+  ASKSTAGE_PLANNING_API,
+  paidShowAudienceBracket,
+} from '@sneat/extension-askstage';
+import { showsPerPlan } from '../checkout/checkout-selection';
 import {
   hostedCheckoutURL,
   planNames,
@@ -144,9 +147,7 @@ export class VerifiedPlanCheckoutComponent {
     this.message.set('');
     this.busy.set(false);
   }
-  protected audience(tier: string) {
-    return checkoutTiers.find((t) => t.id === tier)?.label;
-  }
+  protected readonly audienceBracket = paidShowAudienceBracket;
   private current(generation: number) {
     return (
       !this.destroy.destroyed &&
@@ -162,7 +163,7 @@ export class VerifiedPlanCheckoutComponent {
       !!q.handle.trim() &&
       Number.isSafeInteger(q.subscribers) &&
       q.subscribers >= 0 &&
-      !!this.audience(q.tier) &&
+      !!this.audienceBracket(q.tier) &&
       Number.isSafeInteger(q.amountMinor) &&
       q.amountMinor > 0 &&
       q.currency === 'EUR' &&

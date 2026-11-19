@@ -1,3 +1,4 @@
+import { paidShowAudienceBracket } from './paid-show-audience-brackets';
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom } from 'rxjs';
@@ -116,15 +117,6 @@ export function singleShowPolicyURL(
   }
 }
 
-export const SINGLE_SHOW_AUDIENCE = [
-  'Up to 999',
-  '1,000–9,999',
-  '10,000–99,999',
-  '100,000–999,999',
-  '1,000,000–9,999,999',
-  '10,000,000+',
-];
-
 /** Missing policy content never falls back to marketing copy or placeholder terms. */
 export function validSingleShowQuote(
   q: SingleShowQuote,
@@ -134,7 +126,7 @@ export function validSingleShowQuote(
     !!q &&
     q.spaceID === ref.spaceID &&
     q.showID === ref.showID &&
-    /^[0-5]$/.test(q.tier) &&
+    !!paidShowAudienceBracket(q.tier) &&
     q.currency === 'EUR' &&
     Number.isSafeInteger(q.priceCents) &&
     q.priceCents > 0 &&

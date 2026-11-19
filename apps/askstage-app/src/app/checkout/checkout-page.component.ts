@@ -1,3 +1,4 @@
+import { DecimalPipe } from '@angular/common';
 import {
   ASKSTAGE_OPEN_CHECKOUT_PLANS,
   checkoutOpen,
@@ -36,6 +37,7 @@ import {
   selector: 'askstage-checkout-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    DecimalPipe,
     RouterLink,
     IonCard,
     IonContent,
@@ -207,6 +209,11 @@ import {
                   <span>one-time payment</span>
                 }
               }
+            </p>
+            <p>
+              Each show in this audience bracket includes
+              {{ selection.roomPersonMinutes | number }} person-minutes of room
+              time.
             </p>
           </section>
           @if (selection.packReturnExample; as example) {

@@ -1,4 +1,7 @@
+import { paidShowAudienceBrackets } from '@sneat/extension-askstage';
 import type { ParamMap } from '@angular/router';
+
+export const checkoutTiers = paidShowAudienceBrackets;
 
 const plans = ['single', 'pack5', 'pack10', 'weekly', 'monthly'] as const;
 export type CheckoutPlan = (typeof plans)[number];
@@ -10,16 +13,6 @@ export const showsPerPlan = {
   weekly: 4,
   monthly: 12,
 } satisfies Record<CheckoutPlan, number>;
-
-// Product prices in whole euros. This is a preview of commercial terms.
-export const checkoutTiers = [
-  { id: '0', label: 'Up to 999', single: 19 },
-  { id: '1', label: '1,000–9,999', single: 29 },
-  { id: '2', label: '10,000–99,999', single: 39 },
-  { id: '3', label: '100,000–999,999', single: 49 },
-  { id: '4', label: '1,000,000–9,999,999', single: 59 },
-  { id: '5', label: '10,000,000+', single: 69 },
-] as const;
 
 export function isCheckoutPlan(value: unknown): value is CheckoutPlan {
   return plans.some((plan) => plan === value);
@@ -62,6 +55,7 @@ export function checkoutSelection(query: ParamMap) {
     tier,
     plan,
     audience: prices.label,
+    roomPersonMinutes: prices.roomPersonMinutes,
     total,
     perShow,
     packReturnExample,

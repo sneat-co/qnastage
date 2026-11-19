@@ -1,3 +1,5 @@
+import { DecimalPipe } from '@angular/common';
+import { paidShowAudienceBracket } from './paid-show-audience-brackets';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -26,7 +28,6 @@ import {
   ASKSTAGE_SINGLE_SHOW_CHECKOUT_API,
   ASKSTAGE_SINGLE_SHOW_CHECKOUT_NAVIGATE,
   ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED,
-  SINGLE_SHOW_AUDIENCE,
   singleShowPolicyURL,
   singleShowQuoteIdentity,
   singleShowTestCheckoutURL,
@@ -40,7 +41,15 @@ import {
 @Component({
   selector: 'askstage-single-show-checkout',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonButton, IonCheckbox, IonItem, IonLabel, IonList, IonSpinner],
+  imports: [
+    DecimalPipe,
+    IonButton,
+    IonCheckbox,
+    IonItem,
+    IonLabel,
+    IonList,
+    IonSpinner,
+  ],
   styles: `
     :host {
       display: block;
@@ -76,6 +85,7 @@ import {
           </p>
         }
         @if (quote(); as offer) {
+          @let bracket = audienceBracket(offer.tier);
           <ion-list lines="none">
             <ion-item
               ><ion-label class="ion-text-wrap"
@@ -85,8 +95,14 @@ import {
             >
             <ion-item
               ><ion-label class="ion-text-wrap"
-                >{{ audiences[+offer.tier] }} subscribers or
-                followers</ion-label
+                >{{ bracket?.label }} subscribers or followers</ion-label
+              ></ion-item
+            >
+            <ion-item
+              ><ion-label class="ion-text-wrap"
+                >This show includes
+                {{ bracket?.roomPersonMinutes | number }} person-minutes of room
+                time.</ion-label
               ></ion-item
             >
             <ion-item
@@ -173,7 +189,7 @@ export class SingleShowCheckoutComponent {
   private readonly viewer = inject(ASKSTAGE_AUDIENCE_VIEWER);
   private readonly returnStore = inject(ASKSTAGE_SINGLE_SHOW_RETURN_STORE);
   protected readonly principal = signal<string | undefined>(undefined);
-  protected readonly audiences = SINGLE_SHOW_AUDIENCE;
+  protected readonly audienceBracket = paidShowAudienceBracket;
   protected readonly policyURL = singleShowPolicyURL;
   protected readonly price = (cents: number) =>
     new Intl.NumberFormat(undefined, {
