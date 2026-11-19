@@ -104,7 +104,7 @@ func (f *Facade) VideoChoose(ctx context.Context, caller Caller, req VideoReques
 		if c.Submissions != dbo4askstage.SubmissionsOpen {
 			return ErrSubmissionsClosed
 		}
-		if _, err := getVideoShow(ctx, tx, req.Show); err != nil {
+		if _, err := getVideoShow(ctx, tx, req.Show, c); err != nil {
 			return err
 		}
 		stampID = c.StampID
@@ -245,13 +245,24 @@ func getShow(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*db
 }
 
 // A legacy show without a stored level has the same typed-question policy as a text show.
-func getVideoShow(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef) (*dbo4askstage.ShowDbo, error) {
+// Publishing gives the show and its controls the same server-generated file namespace.
+// Use only that verified namespace when admitting a recording.
+func getVideoShow(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef, controls *dbo4askstage.ControlsDbo) (*dbo4askstage.ShowDbo, error) {
 	s, err := getShow(ctx, tx, show)
 	if err != nil {
 		return nil, err
 	}
 	if s.LevelKind() != dbo4askstage.LevelVideo {
 		return nil, ErrVideoOff
+	}
+	if controls == nil {
+		controls, _, err = getControls(ctx, tx, show)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if s.Kind != dbo4askstage.ShowKind || validateTakeID(s.StampID, "st_") != nil || controls.StampID != s.StampID {
+		return nil, ErrInvalidState
 	}
 	return s, nil
 }
@@ -315,7 +326,7 @@ func (f *Facade) VideoCheck(ctx context.Context, caller Caller, req VideoRequest
 	var done *CheckResult
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		done = nil
-		s, err := getVideoShow(ctx, tx, req.Show)
+		s, err := getVideoShow(ctx, tx, req.Show, nil)
 		if err != nil {
 			return err
 		}
@@ -366,9 +377,12 @@ func (f *Facade) VideoCheck(ctx context.Context, caller Caller, req VideoRequest
 	var result *CheckResult
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		granted, result = false, nil
-		s, err := getVideoShow(ctx, tx, req.Show)
+		s, err := getVideoShow(ctx, tx, req.Show, nil)
 		if err != nil {
 			return err
+		}
+		if s.StampID != stampID {
+			return ErrInvalidState
 		}
 		p, pRec, _, err := getPerson(ctx, tx, req.Show, caller.UserID, time.Time{})
 		if err != nil {
@@ -580,7 +594,7 @@ func (f *Facade) VideoSend(ctx context.Context, caller Caller, req SendVideoRequ
 		if waiting(p) >= const4askstage.WaitingQuestionsPerPerson {
 			return ErrTooManyWaiting
 		}
-		s, err := getVideoShow(ctx, tx, req.Show)
+		s, err := getVideoShow(ctx, tx, req.Show, c)
 		if err != nil {
 			return err
 		}
