@@ -111,13 +111,13 @@ describe('private moderator video review', () => {
         headers: { Authorization: 'Bearer fixture' },
       }),
     );
-    h.el.querySelector('video')!.dispatchEvent(new Event('loadeddata'));
+    h.el.querySelector('video')?.dispatchEvent(new Event('loadeddata'));
     h.f.detectChanges();
-    h.button('Approve video')!.click();
+    h.button('Approve video')?.click();
     expect(h.staff.command).not.toHaveBeenCalled();
-    h.el.querySelector('img')!.dispatchEvent(new Event('load'));
+    h.el.querySelector('img')?.dispatchEvent(new Event('load'));
     h.f.detectChanges();
-    h.button('Approve video')!.click();
+    h.button('Approve video')?.click();
     expect(h.staff.command).toHaveBeenCalledExactlyOnceWith(
       'approve',
       'q_demo',
@@ -166,6 +166,7 @@ describe('private moderator video review', () => {
       return response(url.endsWith('.jpg'));
     });
     const opening = h.open();
+    await vi.waitFor(() => expect(h.fetcher).toHaveBeenCalledTimes(2));
     h.lose();
     release();
     await opening;
