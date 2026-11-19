@@ -157,10 +157,11 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			offer, err := s.SelectOffer(tc.plan, "0")
 			require.NoError(t, err)
 			at := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
-			ports := &emulatorFunding{at: at, order: s.Order{Scope: scope, Offer: offer}, invoice: s.Invoice{ID: "in_paid", PaymentID: "pi_paid", PaidAt: at, AmountCents: offer.PaidCents, Currency: "EUR"}}
+			invoiceAt := at.Add(123456789 * time.Nanosecond)
+			ports := &emulatorFunding{at: at, order: s.Order{Scope: scope, Offer: offer}, invoice: s.Invoice{ID: "in_paid", PaymentID: "pi_paid", PaidAt: invoiceAt, AmountCents: offer.PaidCents, Currency: "EUR"}}
 			if offer.Recurring() {
-				ports.invoice.Start = at
-				ports.invoice.End = at.AddDate(0, 0, 28)
+				ports.invoice.Start = invoiceAt
+				ports.invoice.End = invoiceAt.AddDate(0, 0, 28)
 			}
 			user := dbo4userus.NewUserEntry(scope.PayerUserID)
 			user.Data.ContactBase = briefs4contactus.ContactBase{ContactBrief: briefs4contactus.ContactBrief{Type: briefs4contactus.ContactTypePerson, Gender: "unknown", AgeGroup: "unknown", Names: &person.NameFields{FirstName: "Test"}}, Status: briefs4contactus.ContactStatusActive}
@@ -278,6 +279,8 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			require.EqualValues(t, tc.refund, reloaded.Data.Wallet["EUR"].Balance)
 			lot := read[dbo4askstage.PurchaseDbo](t, db, dal4askstage.NewPurchaseKey(ref.SpaceID, ports.invoice.ID))
 			require.True(t, lot.Closed)
+			require.True(t, lot.PaidAt.Equal(invoiceAt.Truncate(time.Microsecond)))
+			require.True(t, lot.PeriodStart.Equal(invoiceAt.Truncate(time.Microsecond)))
 			if offer.Recurring() {
 				require.Equal(t, &dbo4askstage.PurchaseRenewalReference{Platform: purchaseChannel.Platform, ChannelID: purchaseChannelID}, lot.RenewalReference)
 			}

@@ -228,9 +228,13 @@ func TestPaidRenewalRacingOriginalPeriodReturn(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := b.StopOrder(first.Scope, first.OrderID, ack); err != nil {
+		if err := b.StopOrder(first.Scope, first.OrderID, ack.Add(222*time.Nanosecond)); err != nil {
 			t.Fatal(err)
 		}
+		later := next
+		later.ID, later.PaymentID = "after-stop", "after-stop-payment"
+		later.PaidAt = ack.Add(888 * time.Nanosecond)
+		require.ErrorIs(t, b.ApplySettlement(later), ErrConflict)
 		if err := b[0].ApplyReturn(q, ack); err != nil {
 			t.Fatal(err)
 		}

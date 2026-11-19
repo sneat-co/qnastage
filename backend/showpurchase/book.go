@@ -76,6 +76,11 @@ func (b *Book) ApplySettlement(s Settlement) error {
 	if !s.End.Equal(end) && !leapAnchor {
 		return ErrInvalid
 	}
+	// Firestore truncates timestamps to microseconds. Validate the provider's full period above,
+	// then retain the same precision for the initial grant and every replay.
+	s.PaidAt = s.PaidAt.Truncate(time.Microsecond)
+	s.Start = s.Start.Truncate(time.Microsecond)
+	s.End = s.End.Truncate(time.Microsecond)
 	for _, p := range *b {
 		if p.ID == s.ID || p.PaymentID == s.PaymentID {
 			if p.Settlement != s {
@@ -343,7 +348,7 @@ func (b Book) StopOrder(scope Scope, id string, at time.Time) error {
 		if p.StoppedAt != nil {
 			continue
 		}
-		utc := at.UTC()
+		utc := at.UTC().Truncate(time.Microsecond)
 		p.StoppedAt = &utc
 		p.Renewing = false
 		if p.Pending == nil && !p.Closed {

@@ -155,6 +155,8 @@ func TestBoundedRenewalRechecksAndAcceptsOnlyOneChangedPricePeriod(t *testing.T)
 			require.Equal(t, permit.RenewalQuote, replayed.RenewalQuote)
 			require.ErrorIs(t, service.Settle(ctx, paid), s.ErrConflict)
 			require.NoError(t, prove(child, current.ID, end))
+			require.NoError(t, prove(child, current.ID, end.Add(789*time.Nanosecond)))
+			require.ErrorIs(t, prove(child, current.ID, end.Add(time.Microsecond)), s.ErrConflict)
 			require.ErrorIs(t, prove(child, current.ID, end.Add(time.Minute)), s.ErrConflict)
 			spliced := child
 			spliced.Scope.PayerUserID = "another"
@@ -212,7 +214,7 @@ func (r priorRecurringRail) VerifyLegacyRecurringPayment(_ context.Context, _ da
 func TestLegacyRecurringPaymentMustBeProvenInsideOriginalTransaction(t *testing.T) {
 	ctx := t.Context()
 	db := sneatcoretesting.NewInMemoryTestDB()
-	at := time.Now().UTC()
+	at := time.Date(2026, 11, 19, 12, 0, 0, 123456789, time.UTC)
 	scope := s.Scope{SpaceID: "spacealpha", PayerUserID: "payer"}
 	offer, _ := s.SelectOffer("weekly", "0")
 	order := s.Order{ID: "order", Scope: scope, Offer: offer}
@@ -231,6 +233,9 @@ func TestLegacyRecurringPaymentMustBeProvenInsideOriginalTransaction(t *testing.
 	store.funding = priorRecurringRail{funding, true}
 	require.NoError(t, service.Settle(ctx, inv))
 	require.NoError(t, service.Settle(ctx, inv))
+	changed := inv
+	changed.PaidAt = inv.PaidAt.Add(time.Microsecond)
+	require.ErrorIs(t, service.Settle(ctx, changed), s.ErrConflict)
 	rows, err = store.Read(ctx, scope)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
@@ -238,7 +243,7 @@ func TestLegacyRecurringPaymentMustBeProvenInsideOriginalTransaction(t *testing.
 
 func TestPerOrderReadKeepsIndependentPacksAndRecurringOrdersInOneSpace(t *testing.T) {
 	ctx := t.Context()
-	at := time.Now().UTC()
+	at := time.Date(2026, 11, 19, 12, 0, 0, 123456789, time.UTC)
 	scope := s.Scope{SpaceID: "spacealpha", PayerUserID: "payer"}
 	funding := &renewalFunding{orders: map[string]s.Order{}}
 	store, err := NewStore(sneatcoretesting.NewInMemoryTestDB(), funding, func() time.Time { return at })

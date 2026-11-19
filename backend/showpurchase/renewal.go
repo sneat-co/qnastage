@@ -233,7 +233,7 @@ func (r *Renewals) authorize(ctx context.Context, scope Scope, id string, prepar
 // existing owner's authorized period. Duplicate settlement retains that same binding.
 func MatchesAuthorizedRenewal(parent Purchase, order Order, paid Invoice, ref ProviderRenewalReference) bool {
 	n := parent.NextRenewal
-	return parent.ValidRenewalState() && parent.RenewalReference != nil && *parent.RenewalReference == ref.Channel && parent.ID == ref.PreviousInvoice && parent.Scope == order.Scope && order.ID == NextRenewalOrderID(parent) && paid.OrderID == order.ID && n != nil && n.Decision == RenewalAuthorized && (order.Offer == parent.Offer || n.AcceptedBy == parent.Scope.PayerUserID && n.AcceptedAt != nil) && n.PeriodStart.Equal(paid.Start) && n.QuotedRevision == renewalRevision(parent, ref.Channel, order.Offer)
+	return parent.ValidRenewalState() && parent.RenewalReference != nil && *parent.RenewalReference == ref.Channel && parent.ID == ref.PreviousInvoice && parent.Scope == order.Scope && order.ID == NextRenewalOrderID(parent) && paid.OrderID == order.ID && n != nil && n.Decision == RenewalAuthorized && (order.Offer == parent.Offer || n.AcceptedBy == parent.Scope.PayerUserID && n.AcceptedAt != nil) && n.PeriodStart.Truncate(time.Microsecond).Equal(paid.Start.Truncate(time.Microsecond)) && n.QuotedRevision == renewalRevision(parent, ref.Channel, order.Offer)
 }
 
 // Reconcile recovers an earlier dispatch decision for the original financial
