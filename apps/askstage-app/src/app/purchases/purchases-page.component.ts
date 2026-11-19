@@ -727,6 +727,7 @@ export class PurchasesPageComponent implements OnDestroy {
         }
         // A response can be lost after consent commits. Read the current
         // decision without repeating the customer's acceptance.
+        let audienceIssue = needsAudienceVerification(err);
         try {
           const q = await this.api.reviewRenewal(space, row.purchaseID);
           if (current() && this.validRenewal(q, row)) {
@@ -734,13 +735,21 @@ export class PurchasesPageComponent implements OnDestroy {
             return;
           }
         } catch (reviewError) {
-          if (current() && needsAudienceVerification(reviewError))
-            this.audienceReviewPurchase.set(row.purchaseID);
+          if (!current()) return;
+          if (
+            reviewError instanceof HttpErrorResponse &&
+            [401, 403, 404].includes(reviewError.status)
+          ) {
+            this.error.set('Your account cannot manage this renewal.');
+            return;
+          }
+          audienceIssue ||= needsAudienceVerification(reviewError);
         }
-        if (current())
-          this.error.set(
-            'The renewal decision could not be confirmed. Refresh your subscription billing.',
-          );
+        if (!current()) return;
+        if (audienceIssue) this.audienceReviewPurchase.set(row.purchaseID);
+        this.error.set(
+          'The renewal decision could not be confirmed. Refresh your subscription billing.',
+        );
       }
     });
   }

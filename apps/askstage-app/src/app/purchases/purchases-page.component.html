@@ -127,7 +127,9 @@
                   </button>
                 }
               }
-              @if (audienceReviewPurchase() === row.purchaseID) {
+              @if (
+                canReview(row) && audienceReviewPurchase() === row.purchaseID
+              ) {
                 <p role="status">
                   We couldn't verify the audience for this subscription's
                   channel. Retry the review or send your public channel link to
