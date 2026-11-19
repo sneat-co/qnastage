@@ -249,3 +249,91 @@ func TestCompletedCountPreservesOutstandingStopAndRetiresBoth(t *testing.T) {
 	require.Nil(t, v.stored().SweepAt)
 	require.NotNil(t, v.stored().Usage)
 }
+
+// A stopped publisher can start again before an earlier Stop's response arrives.
+func TestOldStopAcknowledgementCannotRetireNewLateStart(t *testing.T) {
+	for _, mode := range []string{"count outstanding", "count completed", "lost stop holder", "late acknowledgement", "new pending", "removed deadline", "count finishes during stop", "count finishes while dirty"} {
+		t.Run(mode, func(t *testing.T) {
+			v := newVideoEnv(t)
+			ctx := t.Context()
+			_, err := v.f.StartVideoShow(ctx, organiser, v.req())
+			require.NoError(t, err)
+			original := v.stored()
+			_, err = v.f.EndShow(ctx, hostUser, v.show)
+			require.NoError(t, err)
+			count := func() {
+				v.clock.t = v.clock.t.Add(countWait)
+				_, err := v.f.CountUsage(ctx, v.show)
+				require.NoError(t, err)
+			}
+			if mode == "count completed" {
+				count()
+			}
+			arm := func() {
+				ended, err := v.f.verifyVideoStartResult(ctx, v.show, original, false)
+				require.NoError(t, err)
+				require.True(t, ended)
+			}
+			arm()
+			stopped, ack := make(chan struct{}), make(chan struct{})
+			var active atomic.Bool
+			var stops atomic.Int32
+			sim := coordinatedStreamer{stop: func(context.Context, dal4askstage.ShowRef) error {
+				active.Store(false)
+				if stops.Add(1) == 1 {
+					close(stopped)
+					<-ack
+				}
+				return nil
+			}}
+			v.f.streamer = sim
+			other := newFacade(v.db, Options{Now: v.clock.now, Streamer: sim})
+			done := make(chan error, 1)
+			go func() { done <- v.f.stopLateVideo(ctx, v.show, original) }()
+			<-stopped
+			if mode == "count finishes during stop" {
+				count()
+			}
+			active.Store(true)
+			arm()
+			arm()
+			if mode == "count finishes while dirty" {
+				count()
+			}
+			if mode == "count finishes during stop" || mode == "count finishes while dirty" {
+				close(ack)
+				require.NoError(t, <-done)
+				require.True(t, pendingLateStop(v.stored()))
+				require.NoError(t, other.stopLateVideo(ctx, v.show, original))
+				require.Nil(t, v.stored().SweepAt)
+				return
+			}
+			require.NoError(t, other.stopLateVideo(ctx, v.show, original))
+			require.Equal(t, int32(1), stops.Load())
+			switch mode {
+			case "lost stop holder":
+				v.clock.t = v.clock.t.Add(2 * endStreamStopTimeout)
+				require.NoError(t, other.stopLateVideo(ctx, v.show, original))
+				require.False(t, active.Load())
+				active.Store(true)
+				arm()
+			case "late acknowledgement":
+				v.clock.t = v.clock.t.Add(2 * endStreamStopTimeout)
+			case "new pending", "removed deadline":
+				s := v.stored()
+				s.Stream.LastError = lateStopOnly
+				if mode == "removed deadline" {
+					s.SweepAt = nil
+				}
+				v.setRecord(dal4askstage.NewShowKey(v.show), s)
+			}
+			close(ack)
+			require.NoError(t, <-done)
+			require.True(t, pendingLateStop(v.stored()))
+			require.True(t, active.Load())
+			require.NoError(t, other.stopLateVideo(ctx, v.show, original))
+			require.False(t, pendingLateStop(v.stored()))
+			require.False(t, active.Load())
+		})
+	}
+}

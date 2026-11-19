@@ -2,6 +2,7 @@ package facade4askstage
 
 import (
 	"context"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record/update"
@@ -9,22 +10,38 @@ import (
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
 
-// Both diagnostic values refer to the authorized live generation on this
-// terminal show. Only the second owns the entire sweep deadline.
+// All six private diagnostic codes describe a late start on the same ended
+// show. The "only" forms indicate that accounting has retired its own work.
 const (
-	lateStopWithSweep = "late_start_stop_pending"
-	lateStopOnly      = "late_start_stop_only"
+	lateStopWithSweep   = "late_start_stop_pending"
+	lateStopOnly        = "late_start_stop_only"
+	lateStopRunning     = "late_start_stop_running"
+	lateStopRunningOnly = "late_start_stop_running_only"
+	lateStopDirty       = "late_start_stop_again"
+	lateStopDirtyOnly   = "late_start_stop_again_only"
 )
 
 func pendingLateStop(s *dbo4askstage.ShowDbo) bool {
-	return s.Stream != nil && (s.Stream.LastError == lateStopWithSweep || s.Stream.LastError == lateStopOnly)
+	if s.Stream == nil {
+		return false
+	}
+	switch s.Stream.LastError {
+	case lateStopWithSweep, lateStopOnly, lateStopRunning, lateStopRunningOnly, lateStopDirty, lateStopDirtyOnly:
+		return true
+	}
+	return false
 }
 
-// Once the count or billing work has finished, the media retry owns the
-// remaining deadline. Its acknowledgement can then retire it.
 func retireVideoSweep(s *dbo4askstage.ShowDbo) update.Update {
 	if pendingLateStop(s) {
-		return set(lateStopOnly, dbo4askstage.FieldStream, "lastError")
+		code := lateStopOnly
+		switch s.Stream.LastError {
+		case lateStopRunning, lateStopRunningOnly:
+			code = lateStopRunningOnly
+		case lateStopDirty, lateStopDirtyOnly:
+			code = lateStopDirtyOnly
+		}
+		return set(code, dbo4askstage.FieldStream, "lastError")
 	}
 	return set(nil, dbo4askstage.FieldSweepAt)
 }
@@ -57,6 +74,14 @@ func (f *Facade) verifyVideoStartResult(ctx context.Context, show dal4askstage.S
 		case dbo4askstage.ShowStateEnded:
 			terminal = true
 			if pendingLateStop(s) {
+				// An in-flight Stop may already have taken effect when this Start
+				// reached the provider. Its delayed acknowledgement cannot retire us.
+				switch s.Stream.LastError {
+				case lateStopRunning:
+					return write(ctx, tx, key, set(lateStopDirty, dbo4askstage.FieldStream, "lastError"))
+				case lateStopRunningOnly:
+					return write(ctx, tx, key, set(lateStopDirtyOnly, dbo4askstage.FieldStream, "lastError"))
+				}
 				return nil
 			}
 			if s.SweepAt == nil {
@@ -71,32 +96,10 @@ func (f *Facade) verifyVideoStartResult(ctx context.Context, show dal4askstage.S
 }
 
 func (f *Facade) stopLateVideo(ctx context.Context, show dal4askstage.ShowRef, original *dbo4askstage.ShowDbo) error {
-	var armed bool
+	var until time.Time
+	key := dal4askstage.NewShowKey(show)
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		s, err := readShow(ctx, tx, show)
-		if err != nil {
-			return err
-		}
-		if !sameVideoStart(s, original) || s.State != dbo4askstage.ShowStateEnded {
-			return ErrInvalidState
-		}
-		armed = pendingLateStop(s)
-		return nil
-	})
-	if err != nil || !armed {
-		return err
-	}
-	if f.streamer == nil {
-		return ErrRoomUnavailable
-	}
-	stopCtx, cancel := context.WithTimeout(ctx, endStreamStopTimeout)
-	err = f.streamer.StopStream(stopCtx, show)
-	cancel()
-	if err != nil {
-		// Keep the durable diagnostic. Provider errors can contain private target URLs.
-		return ErrStreamFailed
-	}
-	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		until = time.Time{}
 		s, err := readShow(ctx, tx, show)
 		if err != nil {
 			return err
@@ -107,10 +110,62 @@ func (f *Facade) stopLateVideo(ctx context.Context, show dal4askstage.ShowRef, o
 		if !pendingLateStop(s) {
 			return nil
 		}
-		changes := []update.Update{set("", dbo4askstage.FieldStream, "lastError")}
-		if s.Stream.LastError == lateStopOnly {
-			changes = append(changes, set(nil, dbo4askstage.FieldSweepAt))
+		now := f.clock()
+		code := s.Stream.LastError
+		if code != lateStopOnly && code != lateStopWithSweep && s.SweepAt != nil && now.Before(*s.SweepAt) {
+			return nil
 		}
-		return write(ctx, tx, dal4askstage.NewShowKey(show), changes...)
+		if f.streamer == nil {
+			return ErrRoomUnavailable
+		}
+		// The due-show sweep takes over after process loss. Use native Firestore
+		// timestamp precision so the exact deadline survives a physical roundtrip.
+		until = now.UTC().Truncate(time.Microsecond).Add(2 * endStreamStopTimeout)
+		claim := lateStopRunning
+		if code == lateStopOnly || code == lateStopRunningOnly || code == lateStopDirtyOnly {
+			claim = lateStopRunningOnly
+		}
+		return write(ctx, tx, key, set(claim, dbo4askstage.FieldStream, "lastError"), set(until, dbo4askstage.FieldSweepAt))
+	})
+	if err != nil || until.IsZero() {
+		return err
+	}
+	stopCtx, cancel := context.WithTimeout(ctx, endStreamStopTimeout)
+	err = f.streamer.StopStream(stopCtx, show)
+	cancel()
+	if err != nil {
+		// The durable deadline makes a lost or failed request retryable.
+		return ErrStreamFailed
+	}
+	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		s, err := readShow(ctx, tx, show)
+		if err != nil {
+			return err
+		}
+		if !sameVideoStart(s, original) || s.State != dbo4askstage.ShowStateEnded {
+			return ErrInvalidState
+		}
+		now := f.clock()
+		if !pendingLateStop(s) || s.SweepAt == nil || !s.SweepAt.Equal(until) || !now.Before(until) {
+			return nil
+		}
+		code := s.Stream.LastError
+		switch code {
+		case lateStopDirty, lateStopDirtyOnly:
+			ready := lateStopWithSweep
+			if code == lateStopDirtyOnly {
+				ready = lateStopOnly
+			}
+			return write(ctx, tx, key, set(ready, dbo4askstage.FieldStream, "lastError"), set(now, dbo4askstage.FieldSweepAt))
+		case lateStopRunningOnly:
+			return write(ctx, tx, key, set("", dbo4askstage.FieldStream, "lastError"), set(nil, dbo4askstage.FieldSweepAt))
+		case lateStopRunning:
+			// Hand the deadline back to the existing count/billing sweep.
+			if s.EndedAt != nil && s.EndedAt.Add(countWait).After(now) {
+				now = s.EndedAt.Add(countWait)
+			}
+			return write(ctx, tx, key, set("", dbo4askstage.FieldStream, "lastError"), set(now, dbo4askstage.FieldSweepAt))
+		}
+		return nil
 	})
 }
