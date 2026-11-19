@@ -106,6 +106,7 @@ func (a *API) routes() *http.ServeMux {
 	post(PathAcceptGuestInvite, a.acceptGuestInvite)
 	post(PathDeclineGuestInvite, a.declineGuestInvite)
 	post(PathGiveGuestBroadcastConsent, a.giveGuestBroadcastConsent)
+	post(PathSetGuestStage, a.setGuestStage)
 	get(PathShowViewers, a.showViewers)
 	get(PathShowContacts, a.showContacts)
 	post(PathWithdrawBroadcastConsent, a.withdrawBroadcastConsent)

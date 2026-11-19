@@ -17,11 +17,13 @@ import { IonLabel } from '@ionic/angular/ion-label';
 import { IonList } from '@ionic/angular/ion-list';
 import { IonNote } from '@ionic/angular/ion-note';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
-import { errorText } from '../api-errors';
+import { errorCode, errorText } from '../api-errors';
+import { ASKSTAGE_PLANNING_DIALOGS } from '../planning/planning-dialogs';
 import {
   GuestInviteSource,
   guestInviteUrl,
   type GuestInvite,
+  type ShowGuest,
   type ShowGuests,
 } from './guest-invite-source';
 
@@ -55,6 +57,26 @@ const STATUS_TEXT: Record<GuestInvite['status'], string> = {
     IonNote,
     IonSpinner,
   ],
+  styles: `
+    .consent {
+      transition:
+        color 0.2s ease,
+        opacity 0.2s ease;
+    }
+    .consent-yes {
+      color: var(--ion-color-success-shade, #1a7f37);
+      font-weight: 600;
+    }
+    .consent-wait {
+      color: var(--ion-color-warning-shade, #8a6100);
+      font-weight: 600;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .consent {
+        transition: none;
+      }
+    }
+  `,
   template: `
     <ion-card data-test="host-guests">
       <ion-item-divider color="light">
@@ -84,8 +106,38 @@ const STATUS_TEXT: Record<GuestInvite['status'], string> = {
             <ion-item data-test="guest-row">
               <ion-label class="ion-text-wrap">
                 <h3>{{ g.name || 'Guest' }}</h3>
-                <p>Guest</p>
+                <p data-test="stage-state">
+                  {{ g.onStage ? 'On stage' : 'Backstage' }}
+                </p>
+                @if (g.broadcast === 'yes') {
+                  <p data-test="consent-badge" class="consent consent-yes">
+                    Agreed to broadcast
+                  </p>
+                } @else {
+                  <p data-test="consent-badge" class="consent consent-wait">
+                    Waiting for consent
+                  </p>
+                  <p data-test="consent-note">
+                    {{
+                      g.broadcast === 'withdrawn'
+                        ? 'They withdrew consent, so they will not appear on the stream until they agree again.'
+                        : 'They will not appear on the stream until they agree.'
+                    }}
+                  </p>
+                }
               </ion-label>
+              @if ($staging() === g.contactID) {
+                <ion-spinner slot="end" name="dots" data-test="stage-busy" />
+              }
+              <ion-button
+                slot="end"
+                fill="outline"
+                size="small"
+                data-test="toggle-stage"
+                [disabled]="$busy()"
+                (click)="toggleStage(g)"
+                >{{ g.onStage ? 'Take off stage' : 'Put on stage' }}</ion-button
+              >
               <ion-button
                 slot="end"
                 fill="clear"
@@ -176,8 +228,11 @@ export class HostGuestsComponent {
   readonly code = input.required<string>();
   private readonly source = inject(GuestInviteSource);
   private readonly document = inject(DOCUMENT);
+  private readonly dialogs = inject(ASKSTAGE_PLANNING_DIALOGS);
   private readonly life = new AbortController();
   protected readonly $busy = signal(false);
+  /** The guest whose stage change is in flight. */
+  protected readonly $staging = signal('');
   protected readonly $list = signal<ShowGuests | undefined>(undefined);
   protected readonly $listProblem = signal(false);
   protected readonly $link = signal('');
@@ -257,6 +312,14 @@ export class HostGuestsComponent {
   }
 
   protected async removeGuest(contactID: string): Promise<void> {
+    if (this.$busy()) return;
+    const ok = await this.dialogs.confirm({
+      header: 'Remove this guest?',
+      message: 'Removing is permanent for this show',
+      confirmText: 'Remove',
+      keepText: 'Keep',
+    });
+    if (!ok || this.life.signal.aborted) return;
     await this.run(async () => {
       const a = await this.source.removeGuest(
         this.code(),
@@ -269,7 +332,67 @@ export class HostGuestsComponent {
     }, 'The guest could not be removed. Try again.');
   }
 
-  private async run(fn: () => Promise<void>, failure: string): Promise<void> {
+  /** Puts a guest on (or off) the stage; one retry after a `stale` answer. */
+  protected async toggleStage(g: ShowGuest): Promise<void> {
+    const want = !g.onStage;
+    const name = g.name || 'The guest';
+    await this.run(
+      async () => {
+        this.$staging.set(g.contactID);
+        const code = this.code();
+        const send = (rev: number) =>
+          this.source.setGuestStage(
+            code,
+            g.contactID,
+            want,
+            rev,
+            this.life.signal,
+          );
+        let r;
+        try {
+          r = await send(this.$list()?.stageRev ?? 0);
+        } catch (e) {
+          const c = errorCode(e);
+          if (c === 'guest_not_found') {
+            await this.refresh(code);
+            throw new Error('not_a_guest');
+          }
+          if (c !== 'stale') throw e;
+          // The stage changed under us: take the new revision and try once more.
+          const fresh = await this.source.list(code, this.life.signal);
+          this.$list.set(fresh);
+          const now = fresh.guests.find((x) => x.contactID === g.contactID);
+          if (!now) throw new Error('not_a_guest');
+          if (now.onStage === want) {
+            this.$message.set(stageDone(name, want));
+            return;
+          }
+          r = await send(fresh.stageRev);
+        }
+        if (r?.contactID !== g.contactID) throw new Error();
+        this.$message.set(stageDone(name, r.onStage));
+        await this.refresh(code);
+      },
+      'The stage could not be changed. Try again.',
+      (e) => {
+        if (errorCode(e) === 'stage_full')
+          return 'The stage is full: at most 6 people can be on air (host, callers and guests together). Take someone off first.';
+        if (errorCode(e) === 'invalid_state')
+          return 'Guests can go on stage once the show is live.';
+        if (errorCode(e) === 'stale')
+          return 'The stage kept changing. Check the list and try again.';
+        if (e instanceof Error && e.message === 'not_a_guest')
+          return 'This person is no longer a guest of the show.';
+        return undefined;
+      },
+    );
+  }
+
+  private async run(
+    fn: () => Promise<void>,
+    failure: string,
+    explain?: (e: unknown) => string | undefined,
+  ): Promise<void> {
     if (this.$busy()) return;
     this.$busy.set(true);
     this.$message.set('');
@@ -278,9 +401,14 @@ export class HostGuestsComponent {
       await fn();
     } catch (e) {
       if (this.life.signal.aborted) return;
-      this.$problem.set(errorText(e, failure));
+      this.$problem.set(explain?.(e) ?? errorText(e, failure));
     } finally {
+      this.$staging.set('');
       if (!this.life.signal.aborted) this.$busy.set(false);
     }
   }
+}
+
+function stageDone(name: string, onStage: boolean): string {
+  return onStage ? `${name} is on stage.` : `${name} is off stage.`;
 }

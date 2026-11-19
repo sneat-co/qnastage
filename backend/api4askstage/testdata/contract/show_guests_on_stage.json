@@ -1,0 +1,27 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "invites": [
+      {
+        "inviteID": "inv1",
+        "status": "accepted",
+        "created": "2026-11-19T10:00:00Z"
+      }
+    ],
+    "guests": [
+      {
+        "contactID": "contact1",
+        "name": "Ann Viewer",
+        "onStage": true,
+        "broadcast": "yes"
+      }
+    ],
+    "limit": 20,
+    "stageRev": 2
+  }
+}
