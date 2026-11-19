@@ -27,7 +27,17 @@ func TestMyShowParticipationHTTP(t *testing.T) {
 	require.Contains(t, b.Body.String(), foreign)
 	require.Contains(t, b.Body.String(), own)
 	require.NotContains(t, b.Body.String(), "My own question")
-	require.Equal(t, 401, e.do(http.MethodGet, path, "", "").Code)
+	require.Equal(t, http.StatusUnauthorized, e.do(http.MethodGet, path, "", "").Code)
+	for _, id := range []string{"", uidViewerA} {
+		refused := e.do(http.MethodGet, PathMyShowParticipation+"?code=zzzzzz", id, "")
+		want := http.StatusNotFound
+		if id == "" {
+			want = http.StatusUnauthorized
+		}
+		require.Equal(t, want, refused.Code)
+		require.Equal(t, "private, no-store", refused.Header().Get("Cache-Control"))
+		require.Empty(t, refused.Header().Get("CDN-Cache-Control"))
+	}
 	for _, suffix := range []string{"?userID=other", "?code=x&code=y", "?code=one&after=x&after=y", "?code=bad%zz", "?code=" + e.code + "&userID=" + uidViewerA} {
 		require.Equal(t, 400, e.do(http.MethodGet, PathMyShowParticipation+suffix, uidViewerB, "").Code, suffix)
 	}

@@ -249,6 +249,7 @@ func byCodeMatrix(t *testing.T, e *env, plan string) {
 		{http.MethodGet, func(c string) string { return "board/" + c + "/list/0" }, nil},
 		{http.MethodGet, func(c string) string { return "board/" + c + "/page/0/0" }, nil},
 		{http.MethodGet, func(c string) string { return PathMyQuestions + "?code=" + c }, nil},
+		{http.MethodGet, func(c string) string { return PathMyShowParticipation + "?code=" + c }, nil},
 		{http.MethodGet, func(c string) string { return "host/" + c + "/board" }, nil},
 		{http.MethodPost, func(string) string { return PathSubmitQuestion }, func(c string) string {
 			return `{"code":"` + c + `","requestID":"rq-1","text":"Hi?","displayName":"V"}`
