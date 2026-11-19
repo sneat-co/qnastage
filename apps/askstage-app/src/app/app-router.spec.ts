@@ -70,6 +70,9 @@ describe('canonical-root AskStage navigation with /app assets', () => {
 
   it.each([
     '/show/k7f2xm',
+    '/show/k7f2xm/q/q_AbCdEf0123456789xY',
+    '/show/k7f2xm/q/q_AbCdEf0123456789xY/any-slug',
+    '/youtube/@TheCreator/profile',
     '/studio/show/k7f2xm/edit',
     '/studio/show/K7F2XM',
     '/studio/show/new',
@@ -167,6 +170,28 @@ describe('canonical-root AskStage navigation with /app assets', () => {
     );
   });
 
+
+  it('reaches the question page with the question ID exactly as typed (never lowercased)', async () => {
+    const id = 'q_AbCdEf0123456789xY';
+    const { router } = await startAt(`/show/K7F2XM/q/${id}/Some-Slug`);
+    expect(router.url).toBe(`/show/K7F2XM/q/${id}/Some-Slug`);
+    let leaf = router.routerState.snapshot.root;
+    while (leaf.firstChild) leaf = leaf.firstChild;
+    expect(leaf.data['title']).toBe('Question');
+    expect(leaf.params).toEqual({ code: 'k7f2xm', questionId: id });
+  });
+
+  it('runs the channel link dispatcher for /youtube/@{handle}', async () => {
+    const guard = vi.fn(() => true);
+    const routes = pages().map((route) =>
+      route.canActivate && route.children
+        ? { ...route, canActivate: [guard] }
+        : route,
+    );
+    const { router } = configure('/app', routes);
+    expect(await router.navigateByUrl('/youtube/@TheCreator')).toBe(true);
+    expect(guard).toHaveBeenCalledTimes(1);
+  });
 
   it('retains segment parameters through a prefixed auth alias', async () => {
     const { router } = await startAt(

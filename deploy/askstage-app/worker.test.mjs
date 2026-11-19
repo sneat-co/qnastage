@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import worker, { showRoute } from './worker.mjs';
+import worker, { channelRoute, questionRoute, showRoute } from './worker.mjs';
 
 function harness(status = 404) {
   const calls = [];
@@ -259,4 +259,42 @@ test('the stream overlay mark printed by the Go backend is a path the edge forwa
   assert.ok(mark, 'streamMark builder not found');
   assert.match(mark[1] + 'bcdf23', showRoute);
   assert.doesNotMatch('/bcdf23', showRoute);
+});
+
+test('channel link and public question pages serve the app', async () => {
+  const served = [
+    '/app/youtube/@TheCreator',
+    '/app/youtube/@the.creator-1/profile',
+    '/app/show/bcdf23/q/q_AbCdEf0123456789xY',
+    '/app/show/bcdf23/q/q_AbCdEf0123456789xY/how-do-you-price-a-sponsorship',
+    '/app/show/bcdf23/q/q_AbCdEf0123456789xY/Some_Stale-Slug',
+  ];
+  for (const path of served) {
+    const { env } = harness();
+    assert.equal((await worker.fetch(request(path), env)).status, 200, path);
+  }
+  const refused = [
+    '/app/youtube/TheCreator',
+    '/app/youtube/@@TheCreator',
+    '/app/youtube/@The Creator',
+    '/app/youtube/@;x=1',
+    '/app/youtube/@',
+    '/app/youtube/@TheCreator/videos',
+    '/app/youtube/@a/b/profile',
+    '/app/show/bcdf23/q/q_short',
+    '/app/show/bcdf23/q/q_AbCdEf0123456789xY/slug/extra',
+    '/app/show/bcdf23/q',
+  ];
+  for (const path of refused) {
+    const { env } = harness();
+    assert.equal((await worker.fetch(request(path), env)).status, 404, path);
+  }
+});
+
+test('question IDs keep their case: the route never folds them', () => {
+  assert.match('/show/bcdf23/q/q_AbCdEf0123456789xY', questionRoute);
+  assert.match('/show/bcdf23/q/q_abcdef0123456789xy', questionRoute);
+  assert.match('/youtube/@TheCreator', channelRoute);
+  assert.match('/youtube/@TheCreator/profile', channelRoute);
+  assert.doesNotMatch('/youtube/@TheCreator/', channelRoute);
 });

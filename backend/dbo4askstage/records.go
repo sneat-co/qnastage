@@ -25,7 +25,8 @@ const (
 	ShowStateCancelled = "cancelled"
 )
 
-// ShowVisibilityUnlisted is the only visibility the sheet names.
+// ShowVisibilityUnlisted is the default visibility; ShowVisibilityPublic
+// (visibility.go) is the host's opt-in (AP-6d).
 const ShowVisibilityUnlisted = "unlisted"
 
 // ShowDbo is the show record at spaces/{space}/ext/askstage/shows/{showID}

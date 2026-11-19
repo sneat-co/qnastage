@@ -79,6 +79,8 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrStageFull}, apiError{http.StatusConflict, "stage_full", "The stage is full: at most 6 people can be on air. Take someone off first.", 0, ""}},
 	{[]error{facade4askstage.ErrGuestNotFound}, apiError{http.StatusNotFound, "guest_not_found", "This person is not a guest of this show.", 0, ""}},
 	{[]error{facade4askstage.ErrGuestInvitesUnavailable}, apiError{http.StatusServiceUnavailable, "guest_invites_unavailable", "Guest invites are not available right now.", 0, ""}},
+	{[]error{facade4askstage.ErrChannelHandleNotFound}, apiError{http.StatusNotFound, "channel_not_found", "No channel answers to this link.", 0, ""}},
+	{[]error{facade4askstage.ErrChannelsUnavailable}, apiError{http.StatusServiceUnavailable, "channels_unavailable", "Channel links are not available right now.", 0, ""}},
 	{[]error{facade4askstage.ErrQuestionNotFound}, apiError{http.StatusNotFound, "question_not_found", "No such question in this show.", 0, ""}},
 	{[]error{errNoRoute}, apiError{http.StatusNotFound, "not_found", "No such address.", 0, ""}},
 	{[]error{facade4askstage.ErrBadRequest, errBadBody, showpurchase.ErrInvalid}, apiError{http.StatusBadRequest, "bad_request", "The request is not valid.", 0, ""}},

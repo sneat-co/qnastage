@@ -71,8 +71,10 @@ describe('appRoutes', () => {
 
   it('puts every ID page under a directory prefix, with no bare /{code} and no redirects', () => {
     const idRoutes = askstageRoutes.filter((r) => r.matcher);
-    // the show page and Studio's show page: each matcher rejects a bare code.
-    expect(idRoutes.length).toBe(2);
+    // the show page, Studio's show page, the channel link and profile
+    // (/youtube/@{handle}…) and the question page (/show/{code}/q/{id}…):
+    // each matcher rejects a bare code.
+    expect(idRoutes.length).toBe(5);
     for (const r of idRoutes) {
       expect(r.matcher?.(seg('k7f2xm'), {} as never, {} as never)).toBeNull();
       expect(

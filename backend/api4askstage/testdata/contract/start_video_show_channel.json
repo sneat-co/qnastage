@@ -23,7 +23,8 @@
       "durationMinutes": 60,
       "streamMode": "rtmp",
       "liveAt": "2026-11-21T18:00:00Z",
-      "grantedMinutes": 120
+      "grantedMinutes": 120,
+      "visibility": "unlisted"
     }
   }
 }

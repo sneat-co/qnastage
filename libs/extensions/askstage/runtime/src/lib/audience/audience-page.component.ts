@@ -84,11 +84,13 @@ import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import { loginRedirectPath } from '@sneat/auth-core';
 import { AskstageSiteFooterComponent } from '../brand/askstage-site-footer.component';
 import { AskstageWordmarkComponent } from '../brand/askstage-wordmark.component';
+import { showMeta } from '../brand/show-meta';
+import type { ShowVisibility } from '../public/public-page-api';
 import {
-  SHOW_META_IMAGE,
-  SITE_META_DEFAULTS,
-  showMeta,
-} from '../brand/show-meta';
+  applyPageMeta,
+  type HeadServices,
+  resetPageMeta,
+} from '../brand/page-meta';
 import {
   DISPLAY_NAME_MAX_CHARS,
   QUESTION_TEXT_MAX_CHARS,
@@ -209,6 +211,14 @@ export class AudiencePageComponent implements OnDestroy {
   /** The draft and a Subscribe tap survive the sign-in round trip (memory + this tab). */
   private readonly drafts = inject(ASKSTAGE_TAB_DRAFTS);
   private readonly titleService = inject(Title);
+  /** From public_page/{code}; undefined (noindex) until read or when the read fails. */
+  private readonly $visibility = signal<ShowVisibility | undefined>(undefined);
+  /** The public read's title and description, until the live board has them. */
+  private readonly $publicShow = signal<
+    { title?: string; description?: string } | undefined
+  >(undefined);
+  /** The code whose head the edge rendered: the first one this page shows. */
+  private edgeCode?: string;
   private readonly meta = inject(Meta);
   private readonly document = inject(DOCUMENT);
   private readonly supportEmail = inject(ASKSTAGE_SUPPORT_EMAIL);
@@ -645,11 +655,22 @@ export class AudiencePageComponent implements OnDestroy {
     });
     effect(() => {
       // A public page: per-show title, description and Open Graph tags.
+      // Until the visibility is read (and the show found), keep the head the
+      // edge rendered for this code, which already says whether the page is
+      // indexable. Another code (an in-app move) gets noindex meanwhile.
+      if (
+        this.$visibility() === undefined &&
+        !this.$notFound() &&
+        this.code() === this.edgeCode
+      )
+        return;
       const m = showMeta({
         code: this.code(),
-        title: this.$live()?.header.title,
-        description: this.$preShow().description,
+        title: this.$live()?.header.title ?? this.$publicShow()?.title,
+        description:
+          this.$preShow().description || this.$publicShow()?.description,
         state: this.$state(),
+        visibility: this.$visibility(),
         notFound: this.$notFound(),
       });
       untracked(() => this.applyMeta(m));
@@ -659,6 +680,7 @@ export class AudiencePageComponent implements OnDestroy {
       untracked(() => {
         // Private state belongs to one show: nothing carries to the next (review B1 / m7).
         this.resetPrivate(true);
+        this.readVisibility(code);
         this.board.open(code);
         if (this.$userID()) this.askMine(0);
       });
@@ -726,53 +748,48 @@ export class AudiencePageComponent implements OnDestroy {
     this.board.close();
     // Leaving the show page: index.html's defaults come back, and nothing
     // of this show stays in <head> (#14 review).
-    this.titleService.setTitle(SITE_META_DEFAULTS.title);
-    const d = SITE_META_DEFAULTS.description;
-    this.meta.updateTag(
-      { name: 'description', content: d },
-      'name="description"',
-    );
-    this.meta.updateTag(
-      { property: 'og:title', content: SITE_META_DEFAULTS.title },
-      'property="og:title"',
-    );
-    this.meta.updateTag(
-      { property: 'og:description', content: d },
-      'property="og:description"',
-    );
-    this.meta.removeTag('property="og:url"');
-    this.meta.removeTag('name="robots"');
-    this.document.head.querySelector('link[rel="canonical"]')?.remove();
+    resetPageMeta(this.head());
+  }
+
+  /**
+   * The show's visibility (public_page/{code}): only a public show's page is
+   * indexable. Unknown until read, and on any failure: the page stays noindex.
+   */
+  private readVisibility(code: string): void {
+    this.edgeCode ??= code;
+    this.$visibility.set(undefined);
+    this.$publicShow.set(undefined);
+    const read = this.source.showPage?.(code);
+    // No read, or a failed one: unlisted, so the page stays noindex.
+    const done = (v: ShowVisibility) => {
+      if (!this.destroyed && this.code() === code) this.$visibility.set(v);
+    };
+    if (!read) {
+      done('unlisted');
+      return;
+    }
+    read
+      .then((a) => {
+        if (!this.destroyed && this.code() === code)
+          this.$publicShow.set({
+            title: a.show.title,
+            description: a.show.description,
+          });
+        done(a.show.visibility ?? 'unlisted');
+      })
+      .catch(() => done('unlisted'));
+  }
+
+  private head(): HeadServices {
+    return {
+      title: this.titleService,
+      meta: this.meta,
+      document: this.document,
+    };
   }
 
   private applyMeta(m: ReturnType<typeof showMeta>): void {
-    this.titleService.setTitle(m.title);
-    const tags: readonly (readonly ['name' | 'property', string, string])[] = [
-      ['name', 'description', m.description],
-      ['property', 'og:title', m.title],
-      ['property', 'og:description', m.description],
-      ['property', 'og:url', m.url],
-      ['property', 'og:type', 'website'],
-      ['property', 'og:image', SHOW_META_IMAGE],
-      ['name', 'twitter:card', 'summary_large_image'],
-    ];
-    for (const [attr, key, content] of tags)
-      this.meta.updateTag({ [attr]: key, content }, `${attr}="${key}"`);
-    if (m.noindex) this.meta.updateTag({ name: 'robots', content: 'noindex' });
-    else this.meta.removeTag('name="robots"');
-    let link = this.document.head.querySelector<HTMLLinkElement>(
-      'link[rel="canonical"]',
-    );
-    if (!m.canonical) {
-      link?.remove();
-      return;
-    }
-    if (!link) {
-      link = this.document.createElement('link');
-      link.rel = 'canonical';
-      this.document.head.appendChild(link);
-    }
-    link.href = m.url;
+    applyPageMeta(this.head(), m);
   }
 
   private resetPrivate(newShow: boolean): void {

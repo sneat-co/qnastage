@@ -40,17 +40,30 @@ test('permits the registered documents at root and under /app with their origina
         headers: { Cookie: 'sid=fixture', Authorization: 'Bearer fixture', Accept: 'text/html,application/xhtml+xml', 'If-None-Match': '"site"' },
       });
       let forwarded = 0;
-      const env = bindings((upstream) => {
-        forwarded += 1;
-        assert.equal(upstream.headers.has('Cookie'), false);
-        assert.equal(upstream.headers.has('Authorization'), false);
-        assert.equal(upstream.url, origin + '/app' + root + query);
-        assert.equal(upstream.headers.get('Accept'), request.headers.get('Accept'));
-        assert.equal(upstream.headers.get('If-None-Match'), '"site"');
-        return new Response(html, {
-          headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"app"' },
-        });
-      }, () => assert.fail(`marketing received ${path}`));
+      const env = bindings(
+        (upstream) => {
+          forwarded += 1;
+          assert.equal(upstream.headers.has('Cookie'), false);
+          assert.equal(upstream.headers.has('Authorization'), false);
+          assert.equal(upstream.url, origin + '/app' + root + query);
+          assert.equal(
+            upstream.headers.get('Accept'),
+            request.headers.get('Accept'),
+          );
+          // A per-show page is never revalidated (its head depends on the show).
+          assert.equal(
+            upstream.headers.get('If-None-Match'),
+            /^\/show\/[^/]+$/.test(root) ? null : '"site"',
+          );
+          return new Response(html, {
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              ETag: '"app"',
+            },
+          });
+        },
+        () => assert.fail(`marketing received ${path}`),
+      );
       const response = await dispatcher.fetch(request, env);
       assert.equal(forwarded, 1);
       assert.equal(await response.text(), html);

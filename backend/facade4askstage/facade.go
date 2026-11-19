@@ -239,6 +239,9 @@ type Options struct {
 	// Space's linked channels, their saved destinations and backgrounds.
 	// Without it go-live offers paste and presets only.
 	StreamChannels StreamChannels
+	// ChannelHandles resolves /youtube/@{handle} (A10); nil answers the
+	// channel link as unavailable.
+	ChannelHandles ChannelHandles
 	// VideoFailed is told when End could not stop a video show's stream or
 	// close its room (the host logs and alerts).
 	VideoFailed func(show dal4askstage.ShowRef, err error)
@@ -328,6 +331,7 @@ type Facade struct {
 	streamer          ShowStreamer
 	videoSynchronizer ShowStreamSynchronizer
 	streamChannels    StreamChannels
+	channelHandles    ChannelHandles
 	videoFailed       func(show dal4askstage.ShowRef, err error)
 	// referrals is Options.Referrals.
 	referrals Referrals
@@ -357,7 +361,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, guestInvites: o.GuestInvites, guestAdmission: o.GuestAdmission, guestInviteTx: o.GuestInviteTxReader, guestRemoval: o.GuestRemoval, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, hostBroadcastWording: o.CallInWording, callInWording: o.CallerBroadcastWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
-		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, streamChannels: o.StreamChannels, videoFailed: o.VideoFailed,
+		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, streamChannels: o.StreamChannels, channelHandles: o.ChannelHandles, videoFailed: o.VideoFailed,
 		referrals: o.Referrals}
 	f.limitFollowUpPlacements = o.limitFollowUpPlacements
 	if o.FollowUpCleanupOnly {

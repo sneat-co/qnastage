@@ -12,6 +12,9 @@
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },
+  // The public API the edge reads for show and question page heads (head.mjs);
+  // unset, every per-show page stays noindex with index.html's defaults.
+  "vars": { "ASKSTAGE_API_ORIGIN": "https://api.sneat.cloud" },
   "services": [
     { "binding": "ASKSTAGE_APP", "service": "askstage-app" }
   ],

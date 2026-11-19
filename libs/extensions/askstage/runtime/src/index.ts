@@ -17,6 +17,25 @@ export {
   showCodeMatcher,
   studioShowMatcher,
 } from './lib/askstage-routing';
+export {
+  channelLinkGuard,
+  channelLinkMatcher,
+  channelProfileMatcher,
+  ChannelLookup,
+  QUESTION_ID_PATTERN,
+  questionPageMatcher,
+} from './lib/public/public-routing';
+export {
+  ASKSTAGE_PUBLIC_PAGE_API,
+  type ChannelAnswer,
+  type PublicPageApi,
+  type PublicQuestion,
+  type PublicQuestionAnswer,
+  type PublicShow,
+  type PublicShowAnswer,
+  type QuestionClip,
+  type ShowVisibility,
+} from './lib/public/public-page-api';
 export { ShowCodeEntryComponent } from './lib/audience/show-code-entry.component';
 export { SHOW_CODE_PATTERN, showCodeFrom } from './lib/audience/question-form';
 export {
@@ -81,6 +100,7 @@ export {
   type ShowAnswer,
   type ShowDateBody,
   type ShowRefBody,
+  type ShowVisibilityBody,
   type ShowState as PlannedShowState,
 } from './lib/planning/planning-api';
 export { ASKSTAGE_TIME_ZONE } from './lib/planning/plan-dates';

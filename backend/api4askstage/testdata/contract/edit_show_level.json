@@ -21,7 +21,8 @@
         "kind": "video"
       },
       "createdBy": "uid-owner-t1",
-      "createdAt": "2026-11-20T18:00:01.1Z"
+      "createdAt": "2026-11-20T18:00:01.1Z",
+      "visibility": "unlisted"
     }
   }
 }

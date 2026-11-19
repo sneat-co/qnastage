@@ -35,6 +35,20 @@ export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
 export const showRoute = new RegExp(
   `^/(?:show/${code}|studio/show/${code}(?:/edit)?)$`,
 );
+// Public question pages (A11, AP-7): /show/{code}/q/{questionID} with an
+// optional slug: any one segment, ignored by the app (a stale or edited slug
+// still opens the page, with the canonical link). Question IDs are
+// case-sensitive: never fold.
+export const questionID = 'q_[0-9A-Za-z]{18}';
+export const questionRoute = new RegExp(
+  `^/show/${code}/q/${questionID}(?:/[^/]{1,200})?$`,
+);
+// The channel link (A10, R6c): /youtube/@{handle} dispatches in the app to
+// /show/{code} or /youtube/@{handle}/profile. The handle is what the app's
+// matcher accepts (public-routing.ts HANDLE_PATTERN): "@" and at least one
+// more character, no "/", "@", ";" or white space, so the app never boots on
+// an address it cannot match.
+export const channelRoute = /^\/youtube\/@[^/@\s;]+(?:\/profile)?$/;
 export const ssoRoute =
   /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
 
@@ -84,7 +98,11 @@ export default {
           !/;\s*q=0(?:\.0*)?(?:\s*;|\s*$)/i.test(part),
       );
     const registered =
-      pages.has(decoded) || showRoute.test(decoded) || ssoRoute.test(decoded);
+      pages.has(decoded) ||
+      showRoute.test(decoded) ||
+      questionRoute.test(decoded) ||
+      channelRoute.test(decoded) ||
+      ssoRoute.test(decoded);
     if (response.status === 404 && navigation && registered) {
       url.pathname = '/index.html';
       response = await env.ASSETS.fetch(new Request(url, request));

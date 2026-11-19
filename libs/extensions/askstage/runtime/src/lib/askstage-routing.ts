@@ -7,6 +7,12 @@ import {
   UrlSegment,
 } from '@angular/router';
 import { SHOW_CODE_PATTERN } from './audience/question-form';
+import {
+  channelLinkGuard,
+  channelLinkMatcher,
+  channelProfileMatcher,
+  questionPageMatcher,
+} from './public/public-routing';
 
 // URL rule (founder, 2026-11-19): every page whose URL carries an ID or code
 // lives under a directory prefix; no bare /{id} at the root.
@@ -15,6 +21,9 @@ import { SHOW_CODE_PATTERN } from './audience/question-form';
 //   /studio/show/{code}  the host dashboard (the planned page for a plan)
 //   /shows/              "Find a show": the code entry (U1, AP-2); its
 //                        canonical URL keeps the slash (AskstageUrlSerializer)
+//   /show/{code}/q/{questionId}[/{slug}]  one aired question of a public show
+//   /youtube/@{handle}  dispatcher (convenience redirect, never a page) to
+//     /show/{liveCode} or /youtube/@{handle}/profile
 // A participant stays on /show/{code} whichever room they are in (founder,
 // 2026-11-19); there is no /room/{code} and no /follow-up/{code}. No
 // redirects for old addresses: /host, /host/{code} and /follow-up/{code} are
@@ -94,6 +103,31 @@ export const askstageRoutes: Route[] = [
     loadComponent: () =>
       import('./host/host-dashboard-page.component').then(
         (m) => m.HostDashboardPageComponent,
+      ),
+  },
+  {
+    // A channel link: the guard always redirects (replaceUrl), to the one
+    // live public show or to the channel's profile. Never rendered.
+    matcher: channelLinkMatcher,
+    canActivate: [channelLinkGuard],
+    children: [],
+  },
+  {
+    matcher: channelProfileMatcher,
+    data: { title: 'Channel' },
+    loadComponent: () =>
+      import('./public/channel-profile-page.component').then(
+        (m) => m.ChannelProfilePageComponent,
+      ),
+  },
+  {
+    // One aired question of a public show; the slug is ignored, the
+    // question ID kept exactly as typed (case-sensitive).
+    matcher: questionPageMatcher,
+    data: { title: 'Question' },
+    loadComponent: () =>
+      import('./public/question-page.component').then(
+        (m) => m.QuestionPageComponent,
       ),
   },
   {

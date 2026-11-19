@@ -19,6 +19,7 @@ import type {
   PlanningApi,
   ShowDateBody,
   ShowRefBody,
+  ShowVisibilityBody,
 } from './planning-api';
 import type { ConfirmOptions, PlanningDialogs } from './planning-dialogs';
 
@@ -76,6 +77,7 @@ export class FakePlanningApi implements PlanningApi {
   readonly dateSets: ShowDateBody[] = [];
   readonly dateChanges: ShowDateBody[] = [];
   readonly dateRemoves: ShowRefBody[] = [];
+  readonly visibilities: ShowVisibilityBody[] = [];
   /** Start moves since Publish, by show ID (Sheet 1b, D4: at most 2). */
   readonly moves = new Map<string, number>();
   shows: PlannedShow[] = [GOLDEN_SHOW];
@@ -91,7 +93,8 @@ export class FakePlanningApi implements PlanningApi {
       | 'cancel'
       | 'setDate'
       | 'changeDate'
-      | 'removeDate',
+      | 'removeDate'
+      | 'visibility',
       unknown
     >
   > = {};
@@ -218,6 +221,16 @@ export class FakePlanningApi implements PlanningApi {
       const s = this.find(body.showID);
       if (s.state !== 'planning') throw refusal(409, 'invalid_state');
       return this.store({ ...s, start: undefined, durationMinutes: undefined });
+    });
+  }
+
+  /** Like set_show_visibility: any state but cancelled. */
+  setShowVisibility(body: ShowVisibilityBody): Promise<PlannedShow> {
+    this.visibilities.push(body);
+    return this.run('visibility', async () => {
+      const s = this.find(body.showID);
+      if (s.state === 'cancelled') throw refusal(409, 'invalid_state');
+      return this.store({ ...s, visibility: body.visibility });
     });
   }
 

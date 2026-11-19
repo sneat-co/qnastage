@@ -19,7 +19,8 @@
       "createdBy": "uid-owner-t1",
       "createdAt": "2026-11-20T18:00:01.1Z",
       "start": "2026-11-22T20:30:00Z",
-      "durationMinutes": 45
+      "durationMinutes": 45,
+      "visibility": "unlisted"
     }
   }
 }
