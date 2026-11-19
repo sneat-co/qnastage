@@ -514,6 +514,52 @@ func prepBody(q prepQuote) map[string]any {
 	return map[string]any{"spaceID": q.SpaceID, "showID": q.ShowID, "channel": q.Channel, "tier": q.Tier, "priceCents": q.PriceCents, "currency": q.Currency, "quoteRevision": q.QuoteRevision, "terms": map[string]any{"accepted": true, "version": q.Terms.Version, "refundTerms": q.Terms.RefundTerms}}
 }
 
+func TestDirectCheckoutAdmissionStopPhysical(t *testing.T) {
+	x := newPrepFixture(t)
+	q := x.quote()
+	body := prepBody(q)
+	restart := func(stopped bool) {
+		x.options.PurchaseAdmission.Stopped = stopped
+		x.api = api4askstage.New(func(context.Context) (dal.DB, error) { return x.db, nil }, x.options)
+	}
+	refused := func() {
+		t.Helper()
+		before, money, writes := x.readShow(), x.chargeRecord(), x.wire.count()
+		for _, request := range []struct {
+			path string
+			body any
+		}{
+			{"single_show_offer", map[string]any{"spaceID": q.SpaceID, "showID": q.ShowID}},
+			{"open_single_show_checkout", body},
+		} {
+			reply := x.call(request.path, prepBearer, request.body)
+			if reply.Code != http.StatusServiceUnavailable || !strings.Contains(reply.Body.String(), "purchase_admission_stopped") || strings.Contains(reply.Body.String(), prepCheckoutURL) {
+				t.Fatalf("%s during stop: %d %s", request.path, reply.Code, reply.Body)
+			}
+		}
+		if writes != x.wire.count() || !reflect.DeepEqual(before, x.readShow()) || !reflect.DeepEqual(money, x.chargeRecord()) {
+			t.Fatal("stopped checkout changed the show, charge or provider")
+		}
+	}
+	restart(true)
+	refused()
+	if x.chargeRecord() != nil {
+		t.Fatal("stopped quote created a charge")
+	}
+	restart(false)
+	reply := x.call("open_single_show_checkout", prepBearer, body)
+	if reply.Code != http.StatusOK || !strings.Contains(reply.Body.String(), prepCheckoutURL) || x.wire.count() != 1 {
+		t.Fatalf("reopened: %d %s", reply.Code, reply.Body)
+	}
+	restart(true)
+	refused() // No reissue of the existing URL.
+	restart(false)
+	reply = x.call("open_single_show_checkout", prepBearer, body)
+	if reply.Code != http.StatusOK || !strings.Contains(reply.Body.String(), prepCheckoutURL) || x.wire.count() != 1 {
+		t.Fatalf("original checkout recovery: %d %s", reply.Code, reply.Body)
+	}
+}
+
 func TestDirectPreparationPhysicalAuthenticatedOriginal(t *testing.T) {
 	x := newPrepFixture(t)
 	q := x.quote()

@@ -113,6 +113,9 @@ func (f *Facade) QuoteSingleShowCheckout(ctx context.Context, caller Caller, req
 }
 
 func (f *Facade) singleShowCheckoutRead(ctx context.Context, caller Caller, req ShowRequest, tier string) (out singleShowCheckoutSnapshot, err error) {
+	if err = f.purchaseAdmission.Check(); err != nil {
+		return out, err
+	}
 	if !f.singleShowCheckout.valid() || f.singleShowAudience == nil {
 		return out, ErrVideoNotAvailable
 	}
