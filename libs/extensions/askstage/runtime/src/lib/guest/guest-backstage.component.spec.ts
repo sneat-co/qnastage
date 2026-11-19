@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { CaptionSource, OwnCaption } from '../captions/caption-source';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,6 +42,15 @@ function mount(opts: {
       { provide: SneatRoomAdmissionSource, useValue: { enter: vi.fn() } },
       { provide: Router, useValue: router },
       { provide: ActivatedRoute, useValue: { queryParamMap: query } },
+      // "Your caption" and the in-call rejoin never reach the network.
+      {
+        provide: OwnCaption,
+        useValue: {
+          get: () => Promise.reject(new Error('no caption in this spec')),
+          forget: () => undefined,
+        },
+      },
+      { provide: CaptionSource, useValue: {} },
     ],
   });
   const fixture = TestBed.createComponent(GuestBackstageComponent);
