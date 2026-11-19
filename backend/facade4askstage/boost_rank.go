@@ -28,10 +28,18 @@ func (f *Facade) boostRank(ctx context.Context, tx dal.ReadTransaction, show dal
 		return result
 	}
 	var targets []p.CreditTarget
+	// A question its author removed takes no credits: its score is its votes,
+	// from this same snapshot, so the page ranks every row from one version.
+	unfunded := map[string]float64{}
 	appendVisible := func(entries []dbo4askstage.Entry) {
 		for _, e := range entries {
-			if !e.Hidden && open.StatusOf[e.ID] == "" && dbo4askstage.Value(open.Current) != e.ID && hasBoostText(e.Text) {
+			if e.Hidden || open.StatusOf[e.ID] != "" || dbo4askstage.Value(open.Current) == e.ID {
+				continue
+			}
+			if hasBoostText(e.Text) {
 				targets = append(targets, creditTarget(show, e.ID))
+			} else {
+				unfunded[e.ID] = float64(max(0, votes[e.ID]))
 			}
 		}
 	}
@@ -43,7 +51,7 @@ func (f *Facade) boostRank(ctx context.Context, tx dal.ReadTransaction, show dal
 		}
 		appendVisible(page.Entries)
 	}
-	scores := make(map[string]float64, len(targets))
+	scores := make(map[string]float64, len(targets)+len(unfunded))
 	for batch := range slices.Chunk(targets, financeBatch) {
 		sums, err := f.boostRanking(ctx, tx, batch)
 		if err != nil || len(sums) != len(batch) {
@@ -56,6 +64,11 @@ func (f *Facade) boostRank(ctx context.Context, tx dal.ReadTransaction, show dal
 				return result
 			}
 			scores[t.SubjectID] = float64(votes[t.SubjectID]) + math.Sqrt(float64(n))
+		}
+	}
+	for id, score := range unfunded {
+		if _, funded := scores[id]; !funded {
+			scores[id] = score
 		}
 	}
 	result.Scores = scores

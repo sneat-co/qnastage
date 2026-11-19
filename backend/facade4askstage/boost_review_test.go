@@ -151,10 +151,14 @@ func TestHostBoardTakeFlagsPerAttempt(t *testing.T) {
 	e.approve(id)
 	waiting := e.submitAs(viewer2, "waiting", "Waiting?")
 	wantErr(t, e.present(hostUser, id), nil)
-	_, err := e.f.TakeQuestionLiveByCode(ctx, hostUser, QuestionByCodeRequest{Code: show.Code, QuestionID: id})
-	wantErr(t, err, nil)
 	board, err := e.f.HostBoardByCode(ctx, hostUser, show.Code)
-	if err != nil || !board.CanTakeLive || !board.CurrentTakenLive {
+	if err != nil || !board.CanTakeLive || !board.CurrentCanTakeLive || board.CurrentTakenLive {
+		t.Fatal(board, err)
+	}
+	_, err = e.f.TakeQuestionLiveByCode(ctx, hostUser, QuestionByCodeRequest{Code: show.Code, QuestionID: id})
+	wantErr(t, err, nil)
+	board, err = e.f.HostBoardByCode(ctx, hostUser, show.Code)
+	if err != nil || !board.CanTakeLive || board.CurrentCanTakeLive || !board.CurrentTakenLive {
 		t.Fatal(board, err)
 	}
 	// The second attempt sees the show ended: its answer keeps no flag (or queue
@@ -172,12 +176,24 @@ func TestHostBoardTakeFlagsPerAttempt(t *testing.T) {
 	s := e.show()
 	s.State = dbo4askstage.ShowStateLive
 	e.setRecord(dal4askstage.NewShowKey(testShow), s)
-	// A withdrawn question named on air is never offered or reported as taken.
-	q := e.question(id)
-	q.Status = dbo4askstage.QuestionWithdrawn
-	e.setRecord(questionKey(id), q)
+	// The author removes the next question while it is on air: its own take is
+	// withheld, while the board keeps paid takes for every other question.
+	next := e.submitAs(viewer2, "flags-next", "Next?")
+	e.approve(next)
+	wantErr(t, e.present(hostUser, next), nil)
+	e.clock.tick()
+	_, err = e.f.RemoveOwnQuestion(ctx, viewer2, qreq(next))
+	wantErr(t, err, nil)
 	board, err = e.f.HostBoardByCode(ctx, hostUser, show.Code)
-	if err != nil || board.CanTakeLive || board.CurrentTakenLive {
+	if err != nil || !board.CanTakeLive || board.CurrentCanTakeLive || board.CurrentTakenLive || board.Current != next {
+		t.Fatal(board, err)
+	}
+	// A failed read of the question on air withholds only its own take.
+	q := e.question(next)
+	e.f.db = &faultyDB{inner: e.db, failAt: 5}
+	board, err = e.f.HostBoardByCode(ctx, hostUser, show.Code)
+	e.f.db = e.db
+	if q.Status != dbo4askstage.QuestionPresenting || err != nil || !board.CanTakeLive || board.CurrentCanTakeLive {
 		t.Fatal(board, err)
 	}
 }
@@ -202,5 +218,90 @@ func TestFractionalCreditRank(t *testing.T) {
 	// The fractional difference is kept: 3 credits outrank 2, and both outrank one vote.
 	if !(s[ids[1]] > s[ids[0]] && s[ids[0]] > s[ids[2]]) {
 		t.Fatal("fraction lost", s)
+	}
+}
+
+func TestSkewedEndFollowsSubmissionsAndPublication(t *testing.T) {
+	ctx := t.Context()
+	e, show, _ := liveTakeEnv(t)
+	first := e.submitAs(viewer1, "end-1", "Aired?")
+	e.approve(first)
+	_, err := e.f.TakeQuestionLiveByCode(ctx, hostUser, QuestionByCodeRequest{Code: show.Code, QuestionID: first})
+	wantErr(t, err, nil)
+	// Submitted after the last on-air time, approved, never put on air.
+	later := e.submitAs(viewer2, "end-2", "Never aired?")
+	e.approve(later)
+	submitted := e.question(later).SubmittedAt
+	e.clock.t = submitted.Add(-time.Hour)
+	e.f.limiter = newActionLimiter()
+	_, err = e.f.EndShow(ctx, organiser, testShow)
+	wantErr(t, err, nil)
+	if end := e.show().EndedAt; end.Before(submitted) {
+		t.Fatal("End before the last submission", end)
+	}
+	// Its reserved credits can still be released: the original is readable.
+	boostRead(t, e, testShow, later, nil)
+	err = e.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		return CheckBoostAdmission(ctx, tx, e.f.boostRankShows, viewer2.UserID, creditTarget(testShow, later), true)
+	})
+	wantErr(t, err, nil)
+}
+
+func TestSkewedEndOfAShowWithNoQuestions(t *testing.T) {
+	e, _, _ := liveTakeEnv(t)
+	published := *e.show().PublishedAt
+	e.clock.t = published.Add(-time.Hour)
+	_, err := e.f.EndShow(t.Context(), organiser, testShow)
+	wantErr(t, err, nil)
+	if end := e.show().EndedAt; end.Before(published) {
+		t.Fatal("End before publication", end)
+	}
+}
+
+func TestRemovedQuestionRanksByItsVotesInTheSameSnapshot(t *testing.T) {
+	e := datingEnv(t)
+	e.createShow()
+	ids := e.approvedQuestions(3)
+	e.f.boostRankShows = []dal4askstage.ShowRef{testShow}
+	_, err := e.vote(viewer2, ids[2])
+	wantErr(t, err, nil)
+	open := e.open()
+	for i := range open.Entries {
+		if open.Entries[i].ID == ids[2] {
+			open.Entries[i].Text = dbo4askstage.RemovedText
+		}
+	}
+	e.setRecord(dal4askstage.NewOpenKey(testShow), open)
+	e.f.boostRanking = func(_ context.Context, _ dal.ReadTransaction, q []p.CreditTarget) ([]int64, error) {
+		if len(q) != 2 {
+			t.Fatal("a removed question reached finance", q)
+		}
+		return []int64{4, 0}, nil
+	}
+	r, err := e.f.Live(t.Context(), testShow)
+	wantErr(t, err, nil)
+	s := r.BoostRanking.Scores
+	if !r.BoostRanking.Available || len(s) != 3 || s[ids[0]] != 2 || s[ids[1]] != 0 || s[ids[2]] != 1 {
+		t.Fatal(s)
+	}
+}
+
+func TestScheduledPreviewNeverSettles(t *testing.T) {
+	ctx := t.Context()
+	e := datingEnv(t)
+	show := e.createShow()
+	settlement := &testQuestionSettlement{shows: []dal4askstage.ShowRef{testShow}}
+	e.f.questionLiveTakes, e.f.takeSettlement = true, settlement
+	e.f.boostRankShows = []dal4askstage.ShowRef{testShow}
+	id := e.submitAs(viewer1, "preview", "Preview?")
+	e.approve(id)
+	wantErr(t, e.present(hostUser, id), nil)
+	_, err := e.f.TakeQuestionLiveByCode(ctx, hostUser, QuestionByCodeRequest{Code: show.Code, QuestionID: id})
+	if err == nil {
+		t.Fatal("a scheduled preview was taken live")
+	}
+	wantErr(t, e.f.RecoverQuestionTakes(ctx), nil)
+	if q := e.question(id); len(settlement.targets) != 0 || q.LiveTake != nil || q.SettlementDue {
+		t.Fatal("a scheduled preview reached settlement", settlement.targets)
 	}
 }

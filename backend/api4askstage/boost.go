@@ -38,10 +38,11 @@ type boostRelease struct {
 	ReleaseID string `json:"releaseID"`
 }
 
-// boostPost runs a buyer's step. An enrolled step (one that can move money:
-// the offer, checkout and a reservation) is refused for a show outside the
-// boost enrolment; reads and a release are not, so reserved credits can return.
-func boostPost[I, O any](a *API, enrolled bool, step func(context.Context, p.CreditBuyer, p.CreditTarget, I) (O, error)) func(http.ResponseWriter, *http.Request, *facade4askstage.Facade) {
+// boostPost runs a buyer's step, telling it whether the show is enrolled for
+// boosts. A step that moves money in (checkout, a reservation) passes refuse
+// and is refused outside the enrolment; the offer answers release-only there,
+// and reads and a release always run, so reserved credits can return.
+func boostPost[I, O any](a *API, refuse bool, step func(context.Context, p.CreditBuyer, p.CreditTarget, bool, I) (O, error)) func(http.ResponseWriter, *http.Request, *facade4askstage.Facade) {
 	return func(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 		signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b boostBody[I]) (O, error) {
 			var zero O
@@ -49,10 +50,11 @@ func boostPost[I, O any](a *API, enrolled bool, step func(context.Context, p.Cre
 			if err != nil {
 				return zero, err
 			}
-			if enrolled && !f.BoostEnrolled(target) {
+			enrolled := f.BoostEnrolled(target)
+			if refuse && !enrolled {
 				return zero, facade4askstage.ErrInvalidState
 			}
-			return step(r.Context(), buyer, target, b.Input)
+			return step(r.Context(), buyer, target, enrolled, b.Input)
 		})
 	}
 }
@@ -65,21 +67,27 @@ func eligibleBoostOffer(o p.CreditOffer) bool {
 type boostOfferAnswer struct {
 	p.CreditOffer
 	Available bool `json:"available"`
+	// ReleaseOnly: the show is not enrolled for boosts. Nothing can be bought
+	// or reserved, but the viewer's credits can still be read and released.
+	ReleaseOnly bool `json:"releaseOnly,omitempty"`
 }
 
 func (a *API) boostRoutes(post func(string, func(http.ResponseWriter, *http.Request, *facade4askstage.Facade))) {
 	credits := a.options.TestAudienceCredits
-	post("question_boost_offer", boostPost(a, true, func(_ context.Context, _ p.CreditBuyer, _ p.CreditTarget, _ struct{}) (boostOfferAnswer, error) {
+	post("question_boost_offer", boostPost(a, false, func(_ context.Context, _ p.CreditBuyer, _ p.CreditTarget, enrolled bool, _ struct{}) (boostOfferAnswer, error) {
+		if !enrolled {
+			return boostOfferAnswer{ReleaseOnly: true}, nil
+		}
 		o := credits.CreditOffer()
 		if !eligibleBoostOffer(o) {
 			return boostOfferAnswer{}, nil
 		}
 		return boostOfferAnswer{CreditOffer: o, Available: true}, nil
 	}))
-	post("question_boost_lots", boostPost(a, false, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostList) (p.AudienceCreditPage, error) {
+	post("question_boost_lots", boostPost(a, false, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, _ bool, i boostList) (p.AudienceCreditPage, error) {
 		return credits.ListCredits(ctx, b, t, i.Cursor)
 	}))
-	post("question_boost_status", boostPost(a, false, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostOrder) (p.AudienceCreditLot, error) {
+	post("question_boost_status", boostPost(a, false, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, _ bool, i boostOrder) (p.AudienceCreditLot, error) {
 		if (i.OrderID == "") == (i.RequestID == "") {
 			return p.AudienceCreditLot{}, facade4askstage.ErrBadRequest
 		}
@@ -88,16 +96,16 @@ func (a *API) boostRoutes(post func(string, func(http.ResponseWriter, *http.Requ
 		}
 		return credits.CreditStatus(ctx, b, t, i.OrderID)
 	}))
-	post("checkout_question_credits", boostPost(a, true, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostPurchase) (p.AudienceCreditCheckout, error) {
+	post("checkout_question_credits", boostPost(a, true, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, _ bool, i boostPurchase) (p.AudienceCreditCheckout, error) {
 		if !eligibleBoostOffer(i.Offer) {
 			return p.AudienceCreditCheckout{}, facade4askstage.ErrBadRequest
 		}
 		return credits.CheckoutCredits(ctx, b, t, i.RequestID, i.Offer)
 	}))
-	post("reserve_question_boost", boostPost(a, true, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostReserve) (p.AudienceCreditLot, error) {
+	post("reserve_question_boost", boostPost(a, true, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, _ bool, i boostReserve) (p.AudienceCreditLot, error) {
 		return credits.ReserveCredits(ctx, b, t, i.OrderID, i.RequestID, i.Units)
 	}))
-	post("release_question_boost", boostPost(a, false, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, i boostRelease) (p.AudienceCreditLot, error) {
+	post("release_question_boost", boostPost(a, false, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, _ bool, i boostRelease) (p.AudienceCreditLot, error) {
 		return credits.ReleaseCredits(ctx, b, t, i.OrderID, i.RequestID, i.Units, i.ReleaseID)
 	}))
 }

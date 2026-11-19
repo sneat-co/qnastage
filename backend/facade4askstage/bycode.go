@@ -118,7 +118,8 @@ func (f *Facade) TakeQuestionLiveByCode(ctx context.Context, caller Caller, req 
 	}
 	return f.questionStep(ctx, caller, req, func(ctx context.Context, c Caller, q QuestionRequest) (*dbo4askstage.QuestionDbo, error) {
 		recorded, err := f.presentOrFinish(ctx, c, q, true, true)
-		if err == nil {
+		if err == nil && recorded.SettlementDue {
+			// A repeat of a take that has already settled settles nothing.
 			err = f.settleTake(ctx, q.Show, q.QuestionID)
 		}
 		return recorded, err
@@ -230,8 +231,11 @@ type WaitingVideo struct {
 // docs/slice4-plan.md section 3): the labels and the public fields from one
 // moment, the caller's staff role and the waiting queue.
 type HostBoardAnswer struct {
-	CanTakeLive      bool `json:"canTakeLive,omitempty"`
-	CurrentTakenLive bool `json:"currentTakenLive,omitempty"`
+	// CanTakeLive is board-wide: the caller may take approved questions live.
+	CanTakeLive bool `json:"canTakeLive,omitempty"`
+	// CurrentCanTakeLive: the question on air can be taken live now.
+	CurrentCanTakeLive bool `json:"currentCanTakeLive,omitempty"`
+	CurrentTakenLive   bool `json:"currentTakenLive,omitempty"`
 	Labels
 	Header      LiveHeader `json:"header"`
 	Role        string     `json:"role"`
@@ -293,6 +297,9 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	}
 	s, b, o, c := new(dbo4askstage.ShowDbo), new(dbo4askstage.StampDbo), new(dbo4askstage.OpenDbo), new(dbo4askstage.ControlsDbo)
 	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		// A retried attempt answers from its own reads alone.
+		*s, *b, *o, *c = dbo4askstage.ShowDbo{}, dbo4askstage.StampDbo{}, dbo4askstage.OpenDbo{}, dbo4askstage.ControlsDbo{}
+		answer.CanTakeLive, answer.CurrentCanTakeLive, answer.CurrentTakenLive, answer.Queue = false, false, false, []WaitingQuestion{}
 		answer.AsOf = f.clock()
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
 			return err
@@ -306,16 +313,18 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewControlsKey(show), c)); err != nil {
 			return err
 		}
-		// A retried attempt answers from its own reads alone.
-		answer.CanTakeLive, answer.CurrentTakenLive, answer.Queue = false, false, []WaitingQuestion{}
 		if f.questionLiveTakes && f.boostEnrolled(show) && s.State == dbo4askstage.ShowStateLive && level >= levelHost {
 			// A missing host-authority read withholds only the paid action.
 			a, roleErr := f.followUpRoles(ctx, tx, show, caller.UserID)
+			// Board-wide: the host may take any approved question live.
 			answer.CanTakeLive = roleErr == nil && a.host
 			if answer.CanTakeLive && o.Current != nil {
+				// The question on air alone: its take is offered only while
+				// it is presenting with its original text and not yet taken.
+				// A failed read withholds this take, never the board's.
 				q, _, err := getQuestion(ctx, tx, QuestionRequest{Show: show, QuestionID: *o.Current})
-				answer.CanTakeLive = err == nil && q.Status != dbo4askstage.QuestionWithdrawn
-				answer.CurrentTakenLive = answer.CanTakeLive && q.LiveTake != nil
+				answer.CurrentTakenLive = err == nil && q.LiveTake != nil
+				answer.CurrentCanTakeLive = err == nil && q.LiveTake == nil && q.Status == dbo4askstage.QuestionPresenting && hasBoostText(q.Text)
 			}
 		}
 		if s.State == dbo4askstage.ShowStateCancelled {
