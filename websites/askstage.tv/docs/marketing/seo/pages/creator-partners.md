@@ -14,7 +14,7 @@ The program is part of the MVP and a must-have for launch (owner, 2026-11-16, re
 | [Show payments and refunds, backstage main `3405577`](https://github.com/sneat-co/backstage/blob/3405577ec2e801912a27dbc4bfa5fc5a690ae77c/spec/features/askstage-show-payments/README.md) | Current prices: €19–€69 single show by audience size; five- and ten-show packs; weekly and monthly plans. Matches the site's `prices.json` |
 | [GTM plan: Creator referrals, affiliates and revenue share](https://github.com/sneat-co/backstage/blob/c4380120d86c0c25911aa23310ba5cc1b6c637df/docs/askstage/ASKSTAGE_GTM_PLAN.md#creator-referrals-affiliates-and-revenue-share), [MVP plan](https://github.com/sneat-co/backstage/blob/c4380120d86c0c25911aa23310ba5cc1b6c637df/docs/askstage/PHASED_PLAN.md), [decision L28](https://github.com/sneat-co/backstage/blob/c4380120d86c0c25911aa23310ba5cc1b6c637df/docs/askstage/DECISIONS.md) at backstage `c438012` | Program summary as owner-approved scope: MVP requirement, both bases, 6%, six months, €100, 30-day hold with a longer hold proposed, payout prerequisites, "describe these terms as planned". MVP gate G19: partner link → first-show attribution → commission owed, with cash payout readiness recorded separately. L28 supersedes B177 (unpaid introductions only). On branch `askstage-referral-seo-source`, not yet on main at `3405577`; repoint links to main after merge |
 
-Where the owner brief and the idea differ, the brief wins, except where the owner later decided. **Decided 19 November (idea AR-O40, R34):** "25% on gross approved" — 25% of what the referred creator pays, VAT included, so €100 paid earns €25; "12 month (1 year) on all" — both commission windows are 12 months; per-show room allowances of 600 person-minutes at the smallest bracket plus 600 per bracket; the same-card self-referral check is specified but deferred. The 6% rate on creator earnings is the owner's standing preference (AR-O37), and the start of its 12 months is open (idea question 13).
+Where the owner brief and the idea differ, the brief wins, except where the owner later decided. **Decided 19 November (idea AR-O40, R34):** "25% on gross approved" — 25% of what the referred creator pays, VAT included, so €100 paid earns €25; "12 month (1 year) on all" — both commission windows are 12 months; per-show room allowances of 600 person-minutes at the smallest bracket plus 600 per bracket; the same-card self-referral check is specified but deferred. Creator earnings: 10% of what the referred creator earns, decided (AR-O41, R36); when its 12 months start is open (idea question 13). No commission on a founding creator's first AMA, to reconfirm.
 
 ## Reader, intent and route
 
@@ -48,7 +48,7 @@ Bracketed notes are for the implementer and are not page text.
 
 ### What you earn: two separate bases
 
-The program pays a proposed rate on each of two different amounts: 25% on hosting payments and 6% on creator earnings. They are calculated separately, and neither is a percentage of what an audience spends in total.
+The program pays a different rate on each of two amounts: 25% on hosting payments and 10% on creator earnings. They are calculated separately, and neither is a percentage of what an audience spends in total.
 
 **1. Hosting payments: available with the MVP** [Gate G2]
 
@@ -60,9 +60,9 @@ You earn 25%, a quarter, of what the referred creator pays AskStage.tv to host s
 
 **2. Creator earnings: planned for when paid boosts and tickets launch** [Gate G5]
 
-When audiences can pay to boost questions or buy tickets, the planned split is 80% to the creator who organizes the show and 20% to AskStage.tv. You will also earn 6% of the referred creator's eligible earnings, after applicable VAT and after that split, for 12 months. [Gate G10: when those 12 months start, idea question 13; suggested: from the creator's first audience earning.] AskStage.tv pays this commission from its own share. The creator's 80% stays exactly the same.
+When audiences can pay to boost questions or buy tickets, the planned split is 80% to the creator who organizes the show and 20% to AskStage.tv. You will also earn 10% of what the referred creator earns, for 12 months. [Gate G10: when those 12 months start, idea question 13; suggested: from the creator's first audience earning.] AskStage.tv pays this commission from its own share. The creator's 80% stays exactly the same.
 
-*Example:* if a creator you referred earns €100 from their audience, after VAT and the split, you earn €6. That is 6% of the creator's €100 earnings, not 6% of what their audience paid.
+*Example:* if a creator you referred earns €100 from their audience, you earn €10. That is 10% of what the creator earns, not of what their audience paid.
 
 ### The commission window
 
@@ -99,10 +99,10 @@ A refund or chargeback before payout cancels the commission on that payment. A s
 No. Viewers, influencers and agencies can refer creators without hosting a show.
 
 **How much will I earn?**
-A quarter of what the referred creator pays to host shows, VAT included, for 12 months from their first completed paid show. €100 paid earns you €25. When paid boosts and tickets launch, you will also earn 6% of the creator's eligible earnings after VAT and the 80/20 split.
+A quarter of what the referred creator pays to host shows, VAT included, for 12 months from their first completed paid show. €100 paid earns you €25. When paid boosts and tickets launch, you will also earn 10% of what the creator earns.
 
 **Is the commission a percentage of what the audience pays?**
-No. Neither commission is calculated on total audience spending. One is 25% of what the creator pays to host shows. The other is 6% of the creator's own earnings after VAT and the split.
+No. Neither commission is calculated on total audience spending. One is 25% of what the creator pays to host shows. The other is 10% of what the creator earns.
 
 **Does the creator I refer earn less?**
 No. AskStage.tv pays every referral commission from its own revenue. A referral never reduces the creator's payout.
@@ -167,7 +167,7 @@ Never use "earn now", "start earning" or "join" wording in state A. The existing
 | G6 Window changes | Owner/adviser decision on how a change to the default window applies to existing referrals | Window bullet 1 (say nothing about it until decided) |
 | G7 Disclosures | What the referred creator is told and what the referrer may see (§5 of the idea; questions 1 and 10). Until decided, promise no referrer dashboard or per-creator reporting | "What referred creators are told"; no dashboard claims anywhere |
 | G8 Partner terms | Published partner agreement / program terms page; advisers' tax, agreement and disclosure confirmation (GTM plan) | CTA B; "Are the terms final?" |
-| G10 Rates and allowances | Hosting rate (25% including VAT) and 12-month windows decided (AR-O40). Still open: confirming 6% on creator earnings and when its 12 months start (idea question 13). Allowances are decided, so reword "Same features at every size" on home and pricing to "the same tools at every size" before this page launches | Base 2 sentences; the home and pricing claim |
+| G10 Rates and allowances | Hosting rate (25% including VAT) and 12-month windows decided (AR-O40). Creator-earnings rate decided (10%, AR-O41). Still open: when its 12 months start (idea question 13). Allowances are decided, so reword "Same features at every size" on home and pricing to "the same tools at every size" before this page launches | Base 2 sentences; the home and pricing claim |
 | G9 Lapse start | Owner decision on when the 12-month lapse period starts (GTM plan: under review) | Window bullet 3 |
 
 ## Internal links (suggested)
@@ -188,7 +188,7 @@ Outbound from the page: `/pricing/` (show prices and plans), `/how-it-works/` (w
 ## Acceptance before publishing
 
 - Every percentage applies to one of the two named bases, never to gross audience spending.
-- Both examples are present and labelled separately: €25 on €100 paid for hosting (VAT included), €6 on €100 of creator earnings.
+- Both examples are present and labelled separately: €25 on €100 paid for hosting (VAT included), €10 on €100 the creator earns.
 - Attribution, owed commission, balance credit and cash payout are four visibly separate statements.
 - No sentence implies immediate or guaranteed income, a bonus, a referrer dashboard, or that the creator pays for the commission.
 - The title is ≤ 60 characters and the description ≤ 160 in English; the translation build limits are 70 and 170.
