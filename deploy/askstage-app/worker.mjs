@@ -2,7 +2,11 @@
 // run_worker_first=true. The deployment/routing activation is a separate gate.
 // Mirrors main.ts appRoutes + @sneat/auth-ui 0.27.51 authRoutes/ssoRoutes.
 // Keep static names case-sensitive, matching Angular; only show codes fold case.
-const pages = new Set([
+// This is the one list of the app's document routes: the askstage.tv landing
+// worker (websites/askstage.tv/worker/dispatch.mjs) imports these exports to
+// decide which root paths it forwards to this app, so a new app page is added
+// here only.
+export const pages = new Set([
   '/',
   '/signed-out',
   '/my',
@@ -17,9 +21,9 @@ const pages = new Set([
   '/sso/callback',
   '/sso/setup',
 ]);
-const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
-const showRoute = new RegExp(`^/(?:${code}(?:/edit)?|(?:host|follow-up)/${code})$`);
-const ssoRoute = /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
+export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
+export const showRoute = new RegExp(`^/(?:${code}(?:/edit)?|(?:host|follow-up)/${code})$`);
+export const ssoRoute = /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
 
 export default {
   async fetch(request, env) {
