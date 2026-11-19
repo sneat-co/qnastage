@@ -369,7 +369,10 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
   );
 
   const before = reads;
-  for (const page of ['/studio/show/k7f2xm', '/studio/show/k7f2xm/edit']) {
+  // Until the Studio release the landing forwards the released app's host
+  // page (worker.mjs releasedShowRoute); askstage-studio-edge-routes moves
+  // this to /studio/show/{code}.
+  for (const page of ['/host/k7f2xm']) {
     r = await get(page);
     assert.equal(r.headers.get('X-Robots-Tag'), 'noindex', page);
     assert.equal(await r.text(), doc, page);

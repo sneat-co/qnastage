@@ -17,10 +17,11 @@ function bindings(app, marketing = () => new Response(null, { status: 404 })) {
 
 const expectedDocuments = [
   '/show/k7f2xm',
-  '/studio',
-  '/studio/show/new',
-  '/studio/show/K7F2XM',
-  '/studio/show/K7F2XM/edit',
+  '/show/K7F2XM/edit',
+  '/host',
+  '/host/K7F2XM',
+  '/follow-up/K7F2XM',
+  '/shows/new',
   '/my',
   '/signed-out',
   '/login',
@@ -53,7 +54,7 @@ test('permits the registered documents at root and under /app with their origina
           // A per-show page is never revalidated (its head depends on the show).
           assert.equal(
             upstream.headers.get('If-None-Match'),
-            /^\/show\/[^/]+$/.test(root) ? null : '"site"',
+            /^\/show\/[^/]+/.test(root) ? null : '"site"',
           );
           return new Response(html, {
             headers: {
@@ -81,7 +82,7 @@ test('permits the registered documents at root and under /app with their origina
 test('forwards both home forms, preserves the upstream redirect, and negotiates plain GET/HEAD', async () => {
   for (const [method, path, accept] of [
     ['GET', '/app'], ['GET', '/app/'], ['HEAD', '/app/'],
-    ['GET', '/show/k7f2xm', '*/*'], ['HEAD', '/studio/show/k7f2xm/edit'],
+    ['GET', '/show/k7f2xm', '*/*'], ['HEAD', '/show/k7f2xm/edit'],
   ]) {
     const query = '?lang=es';
     const request = new Request(origin + path + query, {
@@ -292,7 +293,7 @@ test('keeps the existing noindex rule on the workers.dev checkout', async () => 
 
 test('marks every per-show page noindex at the edge, and only those', async () => {
   const env = { ASKSTAGE_APP: { fetch: () => new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } }) } };
-  for (const page of ['/show/k7f2xm', '/studio/show/k7f2xm', '/studio/show/k7f2xm/edit']) for (const path of [page, `/app${page}`, `/app${page}/`]) {
+  for (const page of ['/show/k7f2xm', '/show/k7f2xm/edit', '/host/k7f2xm', '/follow-up/k7f2xm']) for (const path of [page, `/app${page}`, `/app${page}/`]) {
     const response = await dispatcher.fetch(new Request(`https://askstage.tv${path}`), env);
     assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
   }
@@ -344,7 +345,7 @@ test('keeps upstream misses, revalidation and errors terminal', async () => {
 });
 
 test('revalidating an app document preserves the cached media policy', async () => {
-  const url = origin + '/studio';
+  const url = origin + '/host';
   const cached = await dispatcher.fetch(new Request(url), bindings(() => new Response(html, {
     headers: { 'Content-Type': 'text/html', ETag: '"shell"' },
   })));
@@ -412,5 +413,22 @@ test('serves the canonical /shows/ as the app document; the /app aliases stay ap
       assert.equal(response.headers.get('X-Robots-Tag'), null);
       assert.equal(await response.text(), method === 'HEAD' ? '' : html);
     }
+  }
+});
+
+test('until the Studio app release, the landing forwards only what the released app serves', async () => {
+  // Carbon review r2 #5: the landing deploys on a main push, the app with its
+  // batched release. askstage-studio-edge-routes flips this after the release.
+  const env = { ASKSTAGE_APP: { fetch: () => new Response(html, { headers: { 'Content-Type': 'text/html' } }) } };
+  for (const path of ['/studio', '/studio/show/new', '/studio/show/k7f2xm', '/studio/show/k7f2xm/edit']) {
+    const response = await dispatcher.fetch(new Request(origin + path, { headers: { Accept: 'text/html' } }), {
+      ...env,
+      MARKETING_ASSETS: { fetch: () => new Response(null, { status: 404 }) },
+    });
+    assert.equal(response.status, 404, path);
+  }
+  for (const path of ['/host', '/host/k7f2xm', '/follow-up/k7f2xm', '/shows/new', '/show/k7f2xm/edit']) {
+    const response = await dispatcher.fetch(new Request(origin + path, { headers: { Accept: 'text/html' } }), env);
+    assert.equal(response.status, 200, path);
   }
 });

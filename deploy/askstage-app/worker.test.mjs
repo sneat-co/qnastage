@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import worker, { channelRoute, questionRoute, showRoute } from './worker.mjs';
+import worker, {
+  channelRoute,
+  pages,
+  questionRoute,
+  releasedPages,
+  releasedShowRoute,
+  showRoute,
+} from './worker.mjs';
 
 function harness(status = 404) {
   const calls = [];
@@ -297,4 +304,14 @@ test('question IDs keep their case: the route never folds them', () => {
   assert.match('/youtube/@TheCreator', channelRoute);
   assert.match('/youtube/@TheCreator/profile', channelRoute);
   assert.doesNotMatch('/youtube/@TheCreator/', channelRoute);
+});
+
+test('the released list is the old app; the app list is Studio (split for release order)', () => {
+  assert.equal(releasedPages.has('/studio'), false);
+  assert.equal(releasedPages.has('/host'), true);
+  assert.equal(releasedShowRoute.test('/studio/show/bcdf23'), false);
+  assert.equal(releasedShowRoute.test('/follow-up/bcdf23'), true);
+  assert.equal(pages.has('/studio'), true);
+  assert.equal(pages.has('/host'), false);
+  assert.equal(showRoute.test('/studio/show/bcdf23/edit'), true);
 });

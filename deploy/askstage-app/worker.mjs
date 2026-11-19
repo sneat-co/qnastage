@@ -49,6 +49,33 @@ export const questionRoute = new RegExp(
 // more character, no "/", "@", ";" or white space, so the app never boots on
 // an address it cannot match.
 export const channelRoute = /^\/youtube\/@[^/@\s;]+(?:\/profile)?$/;
+// What the RELEASED app serves, which the askstage.tv landing forwards
+// (Carbon review r2 #5): the landing redeploys on every main push that
+// touches this file, but this Worker and the app ship with the batched app
+// release. Until the release with Studio (/studio*) and the embedded
+// follow-up is live, the landing must keep forwarding the old pages and must
+// not forward /studio* (the old app 404s them). The branch
+// askstage-studio-edge-routes, merged right after that release, points the
+// landing at `pages` and `showRoute` and deletes these two exports.
+export const releasedPages = new Set([
+  '/',
+  '/signed-out',
+  '/my',
+  '/show',
+  '/shows',
+  '/shows/new',
+  '/host',
+  '/checkout',
+  '/purchases',
+  '/login',
+  '/sign-in-from-email-link',
+  '/sso',
+  '/sso/callback',
+  '/sso/setup',
+]);
+export const releasedShowRoute = new RegExp(
+  `^/(?:(?:show|host|follow-up)/${code}|show/${code}/edit)$`,
+);
 export const ssoRoute =
   /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
 
