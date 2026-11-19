@@ -159,7 +159,7 @@ func (f *Facade) sweepRecord(ctx context.Context, rec record.Record, sum *SweepS
 // (retryLater), and the failure is answered.
 func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found string) (sweepOutcome, error) {
 	var outcome sweepOutcome
-	var paid, individual *dbo4askstage.ShowDbo
+	var paid, individual, late *dbo4askstage.ShowDbo
 	var pending *singleCancellation
 	// Serialize any paid video terminal transition and its cleanup with Start.
 	if f.purchasedShows != nil || f.singleShowLifecycle != nil {
@@ -171,7 +171,7 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 	}
 	err := f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *p.DirectChargeFundingRequest) error {
 		outcome = sweepNothing
-		paid, individual, pending = nil, nil, nil
+		paid, individual, pending, late = nil, nil, nil, nil
 		s, err := readShow(ctx, tx, show)
 		if err != nil {
 			return err
@@ -183,6 +183,9 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 		switch {
 		case s.State != found || s.SweepAt == nil || s.SweepAt.After(now):
 			return nil // changed since the query found it
+		case s.State == dbo4askstage.ShowStateEnded && pendingLateStop(s):
+			late = s
+			return nil
 		case approved != nil && s.Charge == nil:
 			return ErrInvalidState
 		case f.singleShowLifecycle != nil && f.singleShowLifecycle.SpaceID == show.SpaceID && s.Charge != nil:
@@ -269,6 +272,12 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 	if err != nil {
 		return sweepNothing, f.retryLater(ctx, show, found, err)
 	}
+	if late != nil {
+		if err := f.stopLateVideo(ctx, show, late); err != nil {
+			return sweepNothing, f.retryLater(ctx, show, found, err)
+		}
+		return sweepCleared, nil
+	}
 	if pending != nil {
 		if err := f.declareIndividual(ctx, show, *pending); err != nil {
 			return sweepNothing, f.retryLater(ctx, show, dbo4askstage.ShowStateCancelled, err)
@@ -307,6 +316,9 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 				s, err := readShow(ctx, tx, show)
 				if err != nil {
 					return err
+				}
+				if pendingLateStop(s) {
+					return nil
 				}
 				if s.State != dbo4askstage.ShowStateEnded || s.Usage == nil {
 					return ErrInvalidState

@@ -133,6 +133,9 @@ type TestCustomerCards interface {
 	ServeAuthenticatedCardWithdrawal(http.ResponseWriter, *http.Request, string, string)
 }
 type Options struct {
+	// VideoOperations serializes start/stop across facades sharing this database and provider.
+	// A nil value gives this Facade its own coordinator.
+	VideoOperations *VideoOperations
 	// SingleShowCheckout is explicit TEST-only issuance; nil leaves the route off.
 	SingleShowCheckout *SingleShowCheckoutConfig
 	// SingleShowAudience enables the organizer's show-bound quote when its tier can be verified.
@@ -238,7 +241,7 @@ type Facade struct {
 	broadcastWithdrawal        BroadcastConsentWithdrawal
 	broadcastInvitationRemoval BroadcastInvitationRemoval
 	videoInvalidated           func(context.Context, dal4askstage.ShowRef)
-	videoOps                   videoOperations
+	videoOps                   *VideoOperations
 	staffGrants                StaffGrants
 	roomStaffAccess            RoomStaffAccessReader
 	roomMemberAccess           RoomMemberAccessReader
@@ -288,7 +291,11 @@ func NewFacade(db dal.DB, o Options) *Facade {
 }
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
+	if o.VideoOperations == nil {
+		o.VideoOperations = new(VideoOperations)
+	}
 	f := &Facade{
+		videoOps:           o.VideoOperations,
 		singleShowCheckout: o.SingleShowCheckout, singleShowAudience: o.SingleShowAudience,
 		followUpRecoveryShows: slices.Clone(o.FollowUpRecoveryShows),
 		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,

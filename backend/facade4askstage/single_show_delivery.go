@@ -48,7 +48,7 @@ func (f *Facade) resolveIndividualDelivery(ctx context.Context, show dal4askstag
 			return ErrInvalidState
 		}
 		// A terminal result already committed with the count.
-		if s.SweepAt == nil {
+		if s.SweepAt == nil || pendingLateStop(s) {
 			return nil
 		}
 		if s.Refund != nil {

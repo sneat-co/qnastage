@@ -267,12 +267,25 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		return nil, err
 	}
 	stream := VideoStream{Target: req.Target, SecondTarget: req.SecondTarget, MaxDuration: clock.StreamMaxDuration(), Overlay: streamMark(s.Code, s.Channel)}
-	if err := f.streamer.StartStream(ctx, show, stream); err != nil {
-		if werr := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-			return write(ctx, tx, dal4askstage.NewShowKey(show), set(StreamErrorStart, dbo4askstage.FieldStream, "lastError"))
-		}); werr != nil {
-			return nil, errors.Join(ErrStreamFailed, werr)
+	startErr := f.streamer.StartStream(ctx, show, stream)
+	// Provider errors can follow a successful remote start. Reconcile after
+	// either reply, even when the organizer disconnected during the call.
+	verify, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
+	defer cancel()
+	terminal, verifyErr := f.verifyVideoStartResult(verify, show, s, startErr != nil)
+	if verifyErr != nil {
+		if startErr != nil {
+			return nil, errors.Join(ErrStreamFailed, verifyErr)
 		}
+		return nil, verifyErr
+	}
+	if terminal {
+		if err := f.stopLateVideo(verify, show, s); err != nil {
+			return nil, errors.Join(ErrInvalidState, err)
+		}
+		return nil, ErrInvalidState
+	}
+	if startErr != nil {
 		return nil, ErrStreamFailed
 	}
 	return p, nil

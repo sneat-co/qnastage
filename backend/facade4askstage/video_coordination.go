@@ -12,9 +12,10 @@ import (
 	"time"
 )
 
-// videoOperations coordinates this Facade only. It cannot fence another
-// process, or a provider operation that continues after its callback returns.
-type videoOperations struct {
+// VideoOperations coordinates native video operations by exact Space and show.
+// Share its zero-value pointer across facades for the same database and provider.
+// Construct separate coordinators for different databases.
+type VideoOperations struct {
 	mu    sync.Mutex
 	shows map[dal4askstage.ShowRef]*videoOperation
 }
@@ -23,7 +24,7 @@ type videoOperation struct {
 	refs  int
 }
 
-func (v *videoOperations) acquire(ctx context.Context, show dal4askstage.ShowRef) (func(), error) {
+func (v *VideoOperations) acquire(ctx context.Context, show dal4askstage.ShowRef) (func(), error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
