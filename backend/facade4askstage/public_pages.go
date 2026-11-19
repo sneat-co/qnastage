@@ -177,8 +177,9 @@ type QuestionClip struct {
 }
 
 // ClipPadSec is the lead before a question's start and the tail after its
-// finish. Not yet calibrated: spike S8 (the VOD's offset against our
-// interval start) has not run; a measured offset goes in watch.offsetSec.
+// finish. UNCALIBRATED (AskStage MVP session ruling, 2026-11-19): spike S8
+// (the VOD's offset against our interval start) has not run; calibrate it at
+// the next YouTube rehearsal. A measured offset goes in watch.offsetSec.
 const ClipPadSec = 5
 
 // PublicPage is a show page's public head data (GET public_page/{code}): any
@@ -294,7 +295,7 @@ func questionClip(st *dbo4askstage.ShowStream, presentedAt time.Time, next, fini
 	if i < 0 {
 		return nil
 	}
-	var w *dbo4askstage.WatchEntry
+	var w *dbo4askstage.StreamWatch
 	for k := range st.Watch {
 		if st.Watch[k].Platform == dbo4askstage.WatchYouTube && st.Watch[k].Interval == i {
 			w = &st.Watch[k]

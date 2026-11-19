@@ -85,7 +85,7 @@ func TestPublicQuestionHTTP(t *testing.T) {
 
 	e.update(dal4askstage.NewShowKey(testShow), update.ByFieldName("stream", &dbo4askstage.ShowStream{
 		Intervals: []dbo4askstage.StreamInterval{{Start: a.Question.PresentedAt.Add(-time.Minute)}},
-		Watch:     []dbo4askstage.WatchEntry{{Platform: "youtube", VideoID: "dQw4w9WgXcQ", Source: "host"}}}))
+		Watch:     []dbo4askstage.StreamWatch{{Platform: "youtube", VideoID: "dQw4w9WgXcQ", Source: "host"}}}))
 	w = e.must(http.MethodGet, path, "", "")
 	a = facade4askstage.PublicPageAnswer{}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &a))

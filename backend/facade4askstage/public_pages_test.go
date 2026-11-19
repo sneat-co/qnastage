@@ -188,7 +188,7 @@ func TestPublicQuestionPage(t *testing.T) {
 	e.liveOnChannel(testShow, dbo4askstage.ShowVisibilityPublic)
 	e.updateShow(testShow, update.ByFieldName("stream", &dbo4askstage.ShowStream{
 		Intervals: []dbo4askstage.StreamInterval{{Start: t0}},
-		Watch:     []dbo4askstage.WatchEntry{{Platform: "youtube", VideoID: "dQw4w9WgXcQ", OffsetSec: 4, Source: "host"}},
+		Watch:     []dbo4askstage.StreamWatch{{Platform: "youtube", VideoID: "dQw4w9WgXcQ", OffsetSec: 4, Source: "host"}},
 	}))
 	e.airedQuestion(qA, dbo4askstage.QuestionFinished, 125.4, atSec(170), "What's your #1 tip for new streamers?")
 	e.airedQuestion(qB, dbo4askstage.QuestionPresenting, 181.2, nil, "Next one")
@@ -283,15 +283,15 @@ func TestPublicQuestionPage_Faults(t *testing.T) {
 }
 
 func TestQuestionClip(t *testing.T) {
-	yt := func(interval, offset int) dbo4askstage.WatchEntry {
-		return dbo4askstage.WatchEntry{Platform: "youtube", VideoID: "dQw4w9WgXcQ", Interval: interval, OffsetSec: offset, Source: "host"}
+	yt := func(interval, offset int) dbo4askstage.StreamWatch {
+		return dbo4askstage.StreamWatch{Platform: "youtube", VideoID: "dQw4w9WgXcQ", Interval: interval, OffsetSec: offset, Source: "host"}
 	}
-	twitch := dbo4askstage.WatchEntry{Platform: "twitch", Channel: "thecreator", Source: "host"}
+	twitch := dbo4askstage.StreamWatch{Platform: "twitch", Channel: "thecreator", Source: "host"}
 	restart := t0.Add(time.Hour)
 	stop0 := atSec(600)
 	st := &dbo4askstage.ShowStream{
 		Intervals: []dbo4askstage.StreamInterval{{Start: t0, Stop: stop0}, {Start: restart}},
-		Watch:     []dbo4askstage.WatchEntry{twitch, yt(1, 0), yt(0, 2)},
+		Watch:     []dbo4askstage.StreamWatch{twitch, yt(1, 0), yt(0, 2)},
 	}
 	cases := []struct {
 		name         string
@@ -304,7 +304,7 @@ func TestQuestionClip(t *testing.T) {
 		{name: "no stream", st: nil, presented: atSec(10), nilClip: true},
 		{name: "before any interval", st: st, presented: atSec(-1), nilClip: true},
 		{name: "between intervals", st: st, presented: atSec(700), nilClip: true},
-		{name: "no youtube entry for the interval", st: &dbo4askstage.ShowStream{Intervals: st.Intervals, Watch: []dbo4askstage.WatchEntry{twitch}}, presented: atSec(10), nilClip: true},
+		{name: "no youtube entry for the interval", st: &dbo4askstage.ShowStream{Intervals: st.Intervals, Watch: []dbo4askstage.StreamWatch{twitch}}, presented: atSec(10), nilClip: true},
 		{name: "next in the interval", st: st, presented: atSec(100), next: atSec(150.5), start: 97, end: 153},
 		{name: "start never negative", st: st, presented: atSec(1), next: atSec(30), start: 0, end: 32},
 		{name: "next after the stop: the stop", st: st, presented: atSec(500), next: atSec(4000), start: 497, end: 602},
@@ -312,8 +312,8 @@ func TestQuestionClip(t *testing.T) {
 		{name: "finished past the stop: the stop", st: st, presented: atSec(590), finish: atSec(599), start: 587, end: 602},
 		{name: "second interval, open, unfinished", st: st, presented: atSec(3700), start: 95, end: 0},
 		{name: "second interval, next", st: st, presented: atSec(3700), next: atSec(3760), start: 95, end: 160},
-		{name: "end not after start: left out", st: &dbo4askstage.ShowStream{Intervals: st.Intervals, Watch: []dbo4askstage.WatchEntry{yt(0, -20)}}, presented: atSec(30), next: atSec(31), start: 5, end: 11},
-		{name: "end not after start: left out (zero)", st: &dbo4askstage.ShowStream{Intervals: st.Intervals, Watch: []dbo4askstage.WatchEntry{yt(0, -40)}}, presented: atSec(30), next: atSec(31), start: 0, end: 0},
+		{name: "end not after start: left out", st: &dbo4askstage.ShowStream{Intervals: st.Intervals, Watch: []dbo4askstage.StreamWatch{yt(0, -20)}}, presented: atSec(30), next: atSec(31), start: 5, end: 11},
+		{name: "end not after start: left out (zero)", st: &dbo4askstage.ShowStream{Intervals: st.Intervals, Watch: []dbo4askstage.StreamWatch{yt(0, -40)}}, presented: atSec(30), next: atSec(31), start: 0, end: 0},
 	}
 	for _, c := range cases {
 		got := questionClip(c.st, *c.presented, c.next, c.finish)
