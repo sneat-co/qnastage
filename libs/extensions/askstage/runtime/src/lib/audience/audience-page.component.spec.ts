@@ -1,3 +1,4 @@
+import type { PublicShowAnswer } from '../public/public-page-api';
 import { AudienceBoardService } from './audience-board.service';
 import { OnStreamSource, OwnCaption } from '../captions/caption-source';
 import {
@@ -2280,8 +2281,78 @@ describe('#14 review: <head> and landmarks', () => {
     const { fixture, render } = await mount();
     await render(10);
     expect(document.title).toBe('Friday Q&A · AskStage.tv');
-    expect(meta('name="description"')).toContain('Ask me anything.');
+    expect(meta('name="description"')).toBe('Live now. Ask me anything.');
     expect(meta('name="robots"')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('keeps the head the edge rendered while the public read is pending, and an in-app move is noindex at once', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    const reads: Record<string, (v: 'public' | 'unlisted') => void> = {};
+    src.showPage = vi.fn(
+      (code: string) =>
+        new Promise<PublicShowAnswer>((resolve) => {
+          reads[code] = (visibility) =>
+            resolve({
+              show: { code, title: 'T ' + code, state: 'live', visibility },
+            });
+        }),
+    );
+    const link = document.createElement('link');
+    link.rel = 'canonical';
+    link.href = 'https://askstage.tv/show/k7f2xm';
+    head().appendChild(link);
+    document.title = 'Edge title · AskStage.tv';
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    // The first code's read is pending: the edge's head stands.
+    expect(document.title).toBe('Edge title · AskStage.tv');
+    expect(
+      head().querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href,
+    ).toBe(link.href);
+    expect(meta('name="robots"')).toBeNull();
+    reads['k7f2xm']('public');
+    await render(10);
+    expect(meta('name="robots"')).toBeNull();
+    // An in-app move: noindex and no canonical until the new code is read.
+    fixture.componentRef.setInput('code', 'bcdfgh');
+    await render(10);
+    expect(meta('name="robots"')).toBe('noindex');
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+    reads['bcdfgh']('public');
+    await render(10);
+    expect(meta('name="robots"')).toBeNull();
+    // Back to the first show: the edge's head is gone, so noindex until read.
+    fixture.componentRef.setInput('code', 'k7f2xm');
+    await render(10);
+    expect(meta('name="robots"')).toBe('noindex');
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('keeps the show agenda once the live board answers (header.description)', async () => {
+    server.liveExtra = {
+      header: {
+        code: 'k7f2xm',
+        title: 'Test show',
+        description: 'The agenda.',
+      },
+    };
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    src.showPage = vi.fn(async (code: string) => ({
+      show: {
+        code,
+        title: 'Test show',
+        description: 'Public read.',
+        state: 'live',
+        visibility: 'public' as const,
+      },
+    }));
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    expect(meta('name="description"')).toBe('Live now. The agenda.');
     fixture.destroy();
   });
 
