@@ -2548,6 +2548,10 @@ describe('caller follow-up tab memory', () => {
     'restores the signed caller’s closing without tab memory: %o',
     async (proof) => {
       const status = vi.fn().mockResolvedValue({
+        stageVersion: 1,
+        placementVersion: 0,
+        onAir: [],
+        rooms: [],
         ...proof,
         liveFollowUp: true,
         thankYouMessage: 'Thank you for sharing.',
@@ -2557,14 +2561,17 @@ describe('caller follow-up tab memory', () => {
       answerList();
       expect(await render(20)).toContain('Thank you for sharing.');
       const page = fixture.nativeElement as HTMLElement;
-      expect(page.textContent?.includes('Open private follow-up')).toBe(
+      expect(page.textContent?.includes('It opens below, on')).toBe(
         'invitation' in proof,
       );
-
+      // The room opens on this page (A2): never a link to another address.
       const links = Array.from(page.querySelectorAll('a')).map((a) =>
-        a.textContent?.trim(),
+        a.getAttribute('href'),
       );
-      expect(links.includes('Private follow-up')).toBe('canTransfer' in proof);
+      expect(links.some((h) => h?.includes('follow-up'))).toBe(false);
+      expect(!!page.querySelector('[data-test="follow-up-embed"]')).toBe(
+        'canTransfer' in proof || 'invitation' in proof,
+      );
       status.mockResolvedValue({
         ownOnAir: false,
         thankYouMessage: 'Private text',

@@ -114,7 +114,7 @@ type PageState =
                   >
                 </ion-item>
                 <ion-item>
-                  <ion-button routerLink="/shows" fill="outline"
+                  <ion-button routerLink="/studio" fill="outline"
                     >My shows</ion-button
                   >
                 </ion-item>
@@ -218,7 +218,7 @@ type PageState =
                 fill="clear"
                 data-test="cancel"
                 [disabled]="$sending()"
-                [routerLink]="['/show', st.show.code]"
+                [routerLink]="['/studio/show', st.show.code]"
                 [queryParams]="checkoutQuery()"
                 >Cancel</ion-button
               >
@@ -340,7 +340,7 @@ export class EditShowPageComponent {
           ? await this.api.editShow(body)
           : show;
       this.lookup.hold(saved);
-      await this.router.navigate(['/show', saved.code], {
+      await this.router.navigate(['/studio/show', saved.code], {
         replaceUrl: true,
         ...(this.checkoutQuery() ? { queryParams: this.checkoutQuery() } : {}),
       });

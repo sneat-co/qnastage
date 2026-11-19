@@ -13,9 +13,9 @@ export {
 export { provideAskstage } from './lib/provide-askstage';
 export {
   askstageRoutes,
-  followUpCodeMatcher,
-  hostCodeMatcher,
+  prefixedCodeMatcher,
   showCodeMatcher,
+  studioShowMatcher,
 } from './lib/askstage-routing';
 export {
   channelLinkGuard,
@@ -36,6 +36,7 @@ export {
   type QuestionClip,
   type ShowVisibility,
 } from './lib/public/public-page-api';
+export { ShowCodeEntryComponent } from './lib/audience/show-code-entry.component';
 export { SHOW_CODE_PATTERN, showCodeFrom } from './lib/audience/question-form';
 export {
   ASKSTAGE_AUDIENCE_SOURCE,
@@ -85,6 +86,7 @@ export {
   plannedShowMatch,
   plannedShowMatcher,
   plannerGuard,
+  studioPlannedShowMatcher,
   PlanLookup,
 } from './lib/planning/planning-routes';
 export {

@@ -1,14 +1,16 @@
-// /shows: the planned shows of one Space the user owns or administers. The
+// /studio (Studio's home, R2): the planned shows of one Space the user owns or administers. The
 // word "Space" is never shown (owner 13:49Z): with none, "Plan a show" makes
 // one on Create; an invited member without an owner or admin role is asked
 // to see the team's owner.
-// Entry: the side menu's "My shows"; the planned page's "My shows"; after a
-// delete. Exits: "Plan a show" → /shows/new?space=; a show → /{code}.
+// Entry: the side menu's "Studio"; the planned page's "My shows"; after a
+// delete. Exits: "Plan a show" → /studio/show/new?space=; a show →
+// /studio/show/{code}; "Open a show by code" (/host folded in, AP-1) →
+// /studio/show/{code}, for a moderator of someone else's show.
 // Stays here: "Cancel show" on a published row (confirmed; the row turns
 // "Cancelled"), and "Change date" on a published row, which opens the date
 // form under it (change_show_date; the start can move at most twice).
-// /{code} of a published show is the public page, so this is the organiser's
-// way back to its date.
+// /show/{code} of a published show is the public page, so this is the
+// organiser's way back to its date.
 //
 // The list is what planning_shows answers: planning, scheduled and live
 // shows of the Space (a show that has ended or been cancelled leaves it,
@@ -17,6 +19,7 @@
 // on, and a refused create says which limit it hit.
 
 import { ASKSTAGE_APP_HOME } from '../app-home';
+import { ShowCodeEntryComponent } from '../audience/show-code-entry.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -73,6 +76,7 @@ type ListState =
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './planning-page.scss',
   imports: [
+    ShowCodeEntryComponent,
     ChangeDateFormComponent,
     RouterLink,
     IonBadge,
@@ -174,7 +178,9 @@ type ListState =
               </ion-item>
             </ion-list>
             <div class="actions">
-              <ion-button data-test="plan-a-show" [routerLink]="['/shows/new']"
+              <ion-button
+                data-test="plan-a-show"
+                [routerLink]="['/studio/show/new']"
                 >Plan a show</ion-button
               >
             </div>
@@ -229,7 +235,7 @@ type ListState =
                           <h3>
                             <a
                               class="row-link"
-                              [routerLink]="['/show', show.code]"
+                              [routerLink]="['/studio/show', show.code]"
                               >{{ show.title }}</a
                             >
                           </h3>
@@ -270,7 +276,7 @@ type ListState =
                     } @else {
                       <ion-item
                         button
-                        [routerLink]="['/show', show.code]"
+                        [routerLink]="['/studio/show', show.code]"
                         data-test="plan"
                         animate.enter="enter"
                         animate.leave="leave"
@@ -340,13 +346,20 @@ type ListState =
             <div class="actions">
               <ion-button
                 data-test="plan-a-show"
-                [routerLink]="['/shows/new']"
+                [routerLink]="['/studio/show/new']"
                 [queryParams]="{ space: $spaceID() }"
                 >Plan a show</ion-button
               >
             </div>
           </ion-card>
         }
+        <askstage-show-code-entry
+          heading="Open a show by code"
+          label="Show code"
+          action="Open in Studio"
+          note="For a show you host or moderate"
+          prefix="/studio/show"
+        />
       </div>
     </ion-content>
   `,

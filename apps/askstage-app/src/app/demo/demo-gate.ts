@@ -13,7 +13,7 @@ export function demoAsked(location: Loc): boolean {
   return new URLSearchParams(location.search).get('demo') !== null;
 }
 
-/** The demo providers (audience, and host on /host/{code}) on localhost with ?demo; none elsewhere, without loading the demo. */
+/** The demo providers (audience, and host on /studio/show/{code}) on localhost with ?demo; none elsewhere, without loading the demo. */
 export async function demoProviders(location: Loc): Promise<Provider[]> {
   if (!demoAsked(location)) return [];
   const [
@@ -23,7 +23,7 @@ export async function demoProviders(location: Loc): Promise<Provider[]> {
     import('./demo-audience-source'),
     import('./demo-host-source'),
   ]);
-  // The host demo goes last: on /host/{code} its public board wins.
+  // The host demo goes last: on /studio/show/{code} its public board wins.
   return [
     ...provideDemoAudienceSourceIfAsked(location),
     ...provideDemoHostSourceIfAsked(location),

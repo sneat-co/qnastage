@@ -343,18 +343,14 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
   );
 
   const before = reads;
-  for (const page of [
-    '/show/k7f2xm/edit',
-    '/host/k7f2xm',
-    '/follow-up/k7f2xm',
-  ]) {
+  for (const page of ['/studio/show/k7f2xm', '/studio/show/k7f2xm/edit']) {
     r = await get(page);
     assert.equal(r.headers.get('X-Robots-Tag'), 'noindex', page);
     assert.equal(await r.text(), doc, page);
   }
   r = await get('/show/k7f2xm', 'HEAD');
   assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
-  assert.equal(reads, before, 'edit, host, follow-up and HEAD read nothing');
+  assert.equal(reads, before, 'Studio pages and HEAD read nothing');
 
   // A revalidation of a public page keeps it indexable, with nothing rewritten.
   answer = { show: publicShow };

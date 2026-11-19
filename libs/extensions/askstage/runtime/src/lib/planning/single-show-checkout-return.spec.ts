@@ -120,7 +120,7 @@ describe('single-show private per-tab TEST return', () => {
       f.componentRef.setInput('outcome', outcome);
       expect(await settle(f)).toContain('does not confirm payment');
       f.nativeElement.querySelector('button').click();
-      expect(navigate).toHaveBeenCalledWith(['/show', record.code], {
+      expect(navigate).toHaveBeenCalledWith(['/studio/show', record.code], {
         queryParams: {
           singleTier: '2',
           space: record.spaceID,
@@ -132,7 +132,7 @@ describe('single-show private per-tab TEST return', () => {
       expect(await settle(f)).toContain('No recent checkout');
       expect(f.nativeElement.querySelector('button')).toBeNull();
       expect(f.nativeElement.querySelector('a').getAttribute('href')).toBe(
-        '/shows',
+        '/studio',
       );
     },
   );

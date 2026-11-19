@@ -1,23 +1,25 @@
-// The planning screens' routes. Flow map:
+// Studio's routes (R2, AP-1): My shows, a new plan, the edit form and the
+// planned page. Flow map:
 //
-//   side menu "My shows" ──▶ /shows (the plans of one Space, ?space=)
-//   /shows ──"Plan a show"──▶ /shows/new?space= ──Create──▶ /show/{code} (replaceUrl)
-//   /shows/new ──Cancel──▶ /shows?space=
-//   /shows ──a plan──▶ /show/{code} (the planned page)
-//   /show/{code} ──Edit──▶ /show/{code}/edit ──Save / Cancel──▶ /show/{code} (replaceUrl)
-//   /show/{code} ──Delete, confirmed──▶ /shows?space= (replaceUrl)
-//   /show/{code} ──Publish (text, dated)──▶ stays; the badge turns "Published"
-//   /show/{code} ──Publish (video)──▶ stays; "Paid video shows are not available yet"
-//   /show/{code} (published) ──Cancel show, confirmed──▶ stays; "Cancelled"
-//   /shows (a published row) ──Cancel show, confirmed──▶ stays; "Cancelled"
-//   /show/{code} ──"My shows"──▶ /shows?space=
+//   side menu "Studio" ──▶ /studio (My shows: the plans of one Space, ?space=)
+//   /studio ──"Plan a show"──▶ /studio/show/new?space= ──Create──▶ /studio/show/{code} (replaceUrl)
+//   /studio/show/new ──Cancel──▶ /studio?space=
+//   /studio ──a show──▶ /studio/show/{code} (a plan: the planned page; else the host dashboard)
+//   /studio/show/{code} ──Edit──▶ /studio/show/{code}/edit ──Save / Cancel──▶ /studio/show/{code} (replaceUrl)
+//   /studio/show/{code} ──Delete, confirmed──▶ /studio?space= (replaceUrl)
+//   /studio/show/{code} ──Publish (text, dated)──▶ stays; the badge turns "Published"
+//   /studio/show/{code} ──Publish (video)──▶ stays; "Paid video shows are not available yet"
+//   /studio/show/{code} (published) ──Cancel show, confirmed──▶ stays; "Cancelled"
+//   /studio (a published row) ──Cancel show, confirmed──▶ stays; "Cancelled"
+//   /studio/show/{code} ──"My shows"──▶ /studio?space=
 //
 // askstage.tv/show/{code} is the audience's page (askstageRoutes). A plan has the
 // same address from its creation (owner, Sheet 1a Q4): the planned page
 // matches it first, but only when show_by_code answers a plan to the signed-in
 // caller (its Space's owner or admin). Everyone else falls through to the
 // audience page, whose `live` read answers a plan as an unknown code: "no
-// such show" (Sheet 1a R5).
+// such show" (Sheet 1a R5). /studio/show/{code} adapts the same way: a plan
+// opens the planned page, any other state the host dashboard.
 //
 // show_by_code is asked only for a caller who can plan at all: the user
 // record lists a group they own or administer. A signed-in viewer without
@@ -35,8 +37,11 @@ import {
 } from '@angular/router';
 import { loginRedirectPath } from '@sneat/auth-core';
 import { filter, firstValueFrom, map, race, timer } from 'rxjs';
-import { showCodeMatcher } from '../askstage-routing';
-import { SHOW_CODE_PATTERN } from '../audience/question-form';
+import {
+  prefixedCodeMatcher,
+  showCodeMatcher,
+  studioShowMatcher,
+} from '../askstage-routing';
 import { ASKSTAGE_PLANNER, type Planner } from './planner';
 import { ASKSTAGE_PLANNING_API, type PlannedShow } from './planning-api';
 
@@ -95,12 +100,16 @@ async function canPlan(planner: Planner): Promise<boolean> {
   );
 }
 
-/** Matches /show/{code} for a plan the signed-in caller may see; anyone else gets the audience page. */
+/**
+ * Matches /show/{code} or /studio/show/{code} for a plan the signed-in caller
+ * may see; anyone else gets the audience page or the host dashboard.
+ */
 export const plannedShowMatch: CanMatchFn = async (_route, segments) => {
   const api = inject(ASKSTAGE_PLANNING_API);
   const lookup = inject(PlanLookup);
   const planner = inject(ASKSTAGE_PLANNER);
-  const code = segments[1]?.path.toLowerCase();
+  const code =
+    segments[segments[0]?.path === 'studio' ? 2 : 1]?.path.toLowerCase();
   if (!code || !(await signedIn())) return false;
   if (!(await canPlan(planner))) return false;
   try {
@@ -121,13 +130,9 @@ export const plannerGuard: CanActivateFn = async (_route, state) => {
   return router.parseUrl(loginRedirectPath(state.url));
 };
 
-/** Matches askstage.tv/show/{code}/edit. */
+/** Matches askstage.tv/studio/show/{code}/edit (AP-1). */
 export function editShowMatcher(segments: UrlSegment[]): UrlMatchResult | null {
-  if (segments.length !== 3 || segments[0].path !== 'show') return null;
-  if (segments[2].path !== 'edit') return null;
-  const code = segments[1].path.toLowerCase();
-  if (!SHOW_CODE_PATTERN.test(code)) return null;
-  return { consumed: segments, posParams: { code: new UrlSegment(code, {}) } };
+  return prefixedCodeMatcher(['studio', 'show'], segments, 'edit');
 }
 
 /**
@@ -140,10 +145,21 @@ export function plannedShowMatcher(
   return showCodeMatcher(segments);
 }
 
-/** Put before askstageRoutes: the planned page shares the audience page's address. */
+/**
+ * askstage.tv/studio/show/{code} for the planned page: the host dashboard's
+ * matcher, as its own function so the two routes stay told apart.
+ */
+export function studioPlannedShowMatcher(
+  segments: UrlSegment[],
+): UrlMatchResult | null {
+  return studioShowMatcher(segments);
+}
+
+/** Put before askstageRoutes: the planned page shares the show and Studio addresses. */
 export const askstagePlanningRoutes: Route[] = [
   {
-    path: 'shows',
+    // Studio's home (R2; /host is folded in, AP-1).
+    path: 'studio',
     pathMatch: 'full',
     canActivate: [plannerGuard],
     data: { title: 'My shows' },
@@ -151,7 +167,8 @@ export const askstagePlanningRoutes: Route[] = [
       import('./my-shows-page.component').then((m) => m.MyShowsPageComponent),
   },
   {
-    path: 'shows/new',
+    // Before the show matchers: "new" is never a code (it has a vowel).
+    path: 'studio/show/new',
     pathMatch: 'full',
     canActivate: [plannerGuard],
     data: { title: 'Plan a show' },
@@ -164,6 +181,15 @@ export const askstagePlanningRoutes: Route[] = [
     data: { title: 'Edit the plan' },
     loadComponent: () =>
       import('./edit-show-page.component').then((m) => m.EditShowPageComponent),
+  },
+  {
+    matcher: studioPlannedShowMatcher,
+    canMatch: [plannedShowMatch],
+    data: { title: 'Planned show' },
+    loadComponent: () =>
+      import('./planned-show-page.component').then(
+        (m) => m.PlannedShowPageComponent,
+      ),
   },
   {
     matcher: plannedShowMatcher,

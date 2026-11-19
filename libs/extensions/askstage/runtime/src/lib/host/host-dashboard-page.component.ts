@@ -1,13 +1,13 @@
-// The host and moderator dashboard at /host/{code}: the waiting queue
+// The host and moderator dashboard at /studio/show/{code}: the waiting queue
 // (approve, decline), the question on air (mark answered, hide), the approved
 // list by votes (present, hide), the answered list (hide) and the audience's
 // questions switch (pause, reopen any number of times, close for good).
 // Staff can privately review tagged clips when the queue supplies their metadata.
 // Flow map:
-//   side menu "Host a show" / home "Hosting a show?" ──▶ /host (enter code) ──Open──▶ this page
-//   this page ──Back──▶ /host
-//   this page (signed out) ──Sign in──▶ /login#/host/{code} ──▶ back here
-//   this page (unknown code, not staff, or no connection) ──Enter another code──▶ /host
+//   side menu "Studio" / home "Hosting a show?" ──▶ /studio (My shows, or "Open a show by code") ──▶ this page
+//   this page ──Back──▶ /studio
+//   this page (signed out) ──Sign in──▶ /login#/studio/show/{code} ──▶ back here
+//   this page (unknown code, not staff, or no connection) ──Enter another code──▶ /studio
 //   this page ──Open the audience page──▶ /show/{code} (new tab)
 //   every command ──▶ stays here; the lists refresh from the server
 //   this page (staff confirmed) ──Open video room──▶ shared room panel ──Back──▶ dashboard
@@ -140,7 +140,7 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
   ],
 })
 export class HostDashboardPageComponent implements OnDestroy {
-  /** The show code, from the route (/host/{code}). */
+  /** The show code, from the route (/studio/show/{code}). */
   readonly code = input.required<string>();
 
   protected readonly board = inject(AudienceBoardService);

@@ -119,3 +119,23 @@ func TestSetShowVisibilityHTTP(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, e.do(http.MethodPost, PathSetShowVisibility, "", body).Code) // as every staff route: no hint the show exists
 	require.Equal(t, http.StatusOK, e.do(http.MethodGet, "public_page/"+e.code, "", "").Code)
 }
+
+// publicPagesScenario records the public page routes for the contract
+// goldens (names the TS client's api-errors spec expects).
+func publicPagesScenario(t *testing.T) []recorded {
+	e := publicEnv(t, apiHandles{})
+	vis := e.must(http.MethodPost, PathSetShowVisibility, uidOwner,
+		`{"spaceID":"`+string(spaceID)+`","showID":"`+showID+`","visibility":"public"}`)
+	e.publicLive()
+	q := e.approved("rq-contract-1")
+	e.command(PathPresentQuestion, uidHost, q)
+	e.update(dal4askstage.NewShowKey(testShow), update.ByFieldName("stream", &dbo4askstage.ShowStream{
+		Intervals: []dbo4askstage.StreamInterval{{Start: start}},
+		Watch:     []dbo4askstage.StreamWatch{{Platform: "youtube", VideoID: "dQw4w9WgXcQ", OffsetSec: 4, Source: "host"}}}))
+	return []recorded{
+		{"set_show_visibility", vis},
+		{"channel", e.must(http.MethodGet, "channel/youtube/TheCreator", "", "")},
+		{"public_page", e.must(http.MethodGet, "public_page/"+e.code, "", "")},
+		{"public_page_question", e.must(http.MethodGet, "public_page/"+e.code+"/q/"+q, "", "")},
+	}
+}

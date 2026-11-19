@@ -759,7 +759,7 @@ describe('PlannedShowPageComponent', () => {
     expect(api.deletes).toEqual([
       { spaceID: 'spacezulu7q', showID: 'sh_w2rh6vxyqudu7ui7ptux' },
     ]);
-    expect(navigate).toHaveBeenCalledWith(['/shows'], {
+    expect(navigate).toHaveBeenCalledWith(['/studio'], {
       queryParams: { space: 'spacezulu7q' },
       replaceUrl: true,
     });

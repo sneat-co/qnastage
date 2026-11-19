@@ -1,0 +1,119 @@
+package facade4askstage
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/dal-go/record/update"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+)
+
+func TestSetStreamWatchByCode(t *testing.T) {
+	ctx := t.Context()
+	e := newEnv(t)
+	show := e.createShow()
+	f := e.byCode(defaultSpaceRoles())
+	yt := dbo4askstage.StreamWatch{Platform: dbo4askstage.WatchYouTube, VideoID: "dQw4w9WgXcQ"}
+	tw := dbo4askstage.StreamWatch{Platform: dbo4askstage.WatchTwitch, Channel: "thecreator"}
+	req := func(w ...dbo4askstage.StreamWatch) SetStreamWatchByCodeRequest {
+		e.clock.tick()
+		return SetStreamWatchByCodeRequest{Code: show.Code, RequestID: "w1", Watch: w}
+	}
+
+	// Refusals before any read.
+	_, err := f.SetStreamWatchByCode(ctx, Caller{}, req(yt))
+	wantErr(t, err, ErrUnauthenticated)
+	for _, rid := range []string{"", strings.Repeat("r", MaxRequestIDBytes+1)} {
+		r := req(yt)
+		r.RequestID = rid
+		_, err = f.SetStreamWatchByCode(ctx, uidOnly(hostUser), r)
+		wantErr(t, err, ErrBadRequest)
+	}
+	r := req(yt)
+	r.Code = "bad"
+	_, err = f.SetStreamWatchByCode(ctx, uidOnly(hostUser), r)
+	wantErr(t, err, ErrShowNotFound)
+	// Host only: a moderator and an audience member are refused.
+	_, err = f.SetStreamWatchByCode(ctx, uidOnly(modUser), req(yt))
+	wantErr(t, err, ErrForbidden)
+	_, err = f.SetStreamWatchByCode(ctx, uidOnly(viewer1), req(yt))
+	wantErr(t, err, ErrForbidden)
+
+	// The host sets the links; the server sets the source.
+	got, err := f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req(yt, tw))
+	if err != nil || len(got) != 2 || got[0].Source != "host" || got[1].Source != "host" {
+		t.Fatalf("set = %+v, %v", got, err)
+	}
+	if s := e.show().Stream; s == nil || len(s.Watch) != 2 || s.Watch[0] != got[0] || s.Watch[1] != got[1] {
+		t.Fatalf("stored %+v", s)
+	}
+	// A client-sent source is overwritten.
+	forged := yt
+	forged.Source = "viewer"
+	if got, err = f.SetStreamWatchByCode(ctx, uidOnly(organiser), req(forged)); err != nil || got[0].Source != "host" {
+		t.Fatalf("forged source = %+v, %v", got, err)
+	}
+
+	// A bad list is a bad request and writes nothing.
+	for _, bad := range [][]dbo4askstage.StreamWatch{
+		{{Platform: "vimeo"}},
+		{yt, yt},
+		{{Platform: dbo4askstage.WatchYouTube, VideoID: "dQw4w9WgXcQ", Interval: 1}}, // not live yet
+	} {
+		_, err = f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req(bad...))
+		wantErr(t, err, ErrBadRequest)
+	}
+	if s := e.show().Stream; len(s.Watch) != 1 {
+		t.Fatalf("a refused list wrote: %+v", s)
+	}
+
+	// With intervals, a later interval is allowed.
+	e.showUpdate(update.ByFieldPath([]string{"stream", "intervals"}, []dbo4askstage.StreamInterval{{}, {}}))
+	later := yt
+	later.Interval = 1
+	if got, err = f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req(later)); err != nil || got[0].Interval != 1 {
+		t.Fatalf("interval 1 = %+v, %v", got, err)
+	}
+	if s := e.show().Stream; len(s.Intervals) != 2 {
+		t.Fatalf("the write touched the intervals: %+v", s)
+	}
+
+	// The live answer carries the links.
+	live, err := f.Live(ctx, testShow)
+	if err != nil || len(live.Watch) != 1 || live.Watch[0] != got[0] {
+		t.Fatalf("live = %+v, %v", live, err)
+	}
+
+	// An empty list clears the field.
+	got, err = f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req())
+	if err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("clear = %#v, %v", got, err)
+	}
+	if s := e.show().Stream; len(s.Watch) != 0 {
+		t.Fatalf("not cleared: %+v", s)
+	}
+	if live, err = f.Live(ctx, testShow); err != nil || live.Watch != nil {
+		t.Fatalf("live after clear = %+v, %v", live, err)
+	}
+
+	// A cancelled show refuses, and its live answer carries no links.
+	e.showUpdate(update.ByFieldName("state", dbo4askstage.ShowStateCancelled), update.ByFieldPath([]string{"stream", "watch"}, []dbo4askstage.StreamWatch{later}))
+	_, err = f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req(yt))
+	wantErr(t, err, ErrInvalidState)
+	if live, err = f.Live(ctx, testShow); err != nil || live.Watch != nil {
+		t.Fatalf("cancelled live = %+v, %v", live, err)
+	}
+
+	// A failing read inside the step fails it.
+	faulty := e.byCode(defaultSpaceRoles())
+	faulty.db = &faultyDB{inner: e.db, failAt: 3}
+	_, err = faulty.SetStreamWatchByCode(ctx, uidOnly(hostUser), req(yt))
+	wantErr(t, err, errFault)
+
+	// A role removed between a transaction's attempts refuses the retry.
+	e.showUpdate(update.ByFieldName("state", dbo4askstage.ShowStateScheduled))
+	roles := defaultSpaceRoles()
+	retry := newFacade(&retryOnceDB{inner: e.db, armed: true, between: func() { roles.roles = nil }}, Options{Now: e.clock.now, Roles: defaultRoles(), Happenings: existingHappening(), SpaceRoles: roles})
+	_, err = retry.SetStreamWatchByCode(ctx, uidOnly(organiser), req(yt))
+	wantErr(t, err, ErrForbidden)
+}

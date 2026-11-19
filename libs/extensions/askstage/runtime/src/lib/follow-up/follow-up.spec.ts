@@ -2,18 +2,18 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { provideRouter, UrlSegment } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { SneatApiService } from '@sneat/api';
 import { MeetingRoomComponent } from '@sneat/extension-meetingus-ui';
 import { BehaviorSubject, of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { followUpCodeMatcher } from '../askstage-routing';
+import { showCodeMatcher } from '../askstage-routing';
+import { UrlSegment } from '@angular/router';
 import {
   CallerFollowUpComponent,
   callerClosing,
 } from './caller-follow-up.component';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
-import { FollowUpPageComponent } from './follow-up-page.component';
 import { FollowUpLinkComponent } from './follow-up-link.component';
 import { FollowUpBoardComponent } from './follow-up-board.component';
 import {
@@ -111,21 +111,11 @@ describe('private follow-up transport and completion', () => {
       }),
     ).toEqual({ invitation: 'Sponsors', message: board.thankYouMessage });
   });
-  it('recognizes exactly a complete show-scoped route', () => {
-    const segments = (s: string) =>
-      s.split('/').map((v) => new UrlSegment(v, {}));
-    expect(
-      followUpCodeMatcher(segments('follow-up/BCDF23'))?.posParams?.['code']
-        .path,
-    ).toBe(code);
-    for (const path of [
-      'follow-up',
-      'follow-up/a',
-      'follow-up/bcdf23/one',
-      'other/bcdf23',
-      'room/bcdf23',
-    ])
-      expect(followUpCodeMatcher(segments(path))).toBeNull();
+  it('has no route of its own: the room lives on the show page (A2)', () => {
+    const segments = (v: string) =>
+      v.split('/').map((p) => new UrlSegment(p, {}));
+    expect(showCodeMatcher(segments('follow-up/bcdf23'))).toBeNull();
+    expect(showCodeMatcher(segments('show/bcdf23'))).not.toBeNull();
   });
 });
 async function setup(data = board) {
@@ -779,7 +769,7 @@ describe('follow-up page visibility', () => {
     });
     fixture.componentRef.setInput('phase', 'ended');
     await render();
-    expect(link()?.getAttribute('href')).toBe('/follow-up/' + code);
+    expect(link()?.getAttribute('href')).toBe('/show/' + code);
     expect(link()?.textContent).toContain('your private follow-up invitation');
     user.next(undefined);
     await render();
@@ -794,15 +784,11 @@ describe('follow-up page visibility', () => {
     expect(link()).toBeNull();
   });
 
-  it('tears down the real organizer board on Ionic leave and reauthorizes on return', async () => {
-    vi.useFakeTimers();
+  it('embeds the room in the show page, keeps it open between states and closes it for another viewer', async () => {
     const uid = new BehaviorSubject<string | undefined>('organizer');
-    const status = vi
-      .fn<FollowUpSource['status']>()
-      .mockResolvedValueOnce(board)
-      .mockImplementation(() => new Promise(() => undefined));
+    const status = vi.fn<FollowUpSource['status']>().mockResolvedValue(board);
     TestBed.configureTestingModule({
-      imports: [FollowUpPageComponent],
+      imports: [FollowUpLinkComponent],
       providers: [
         provideRouter([]),
         { provide: FollowUpSource, useValue: { status } },
@@ -812,30 +798,42 @@ describe('follow-up page visibility', () => {
         },
       ],
     });
-    const fixture = TestBed.createComponent(FollowUpPageComponent);
+    const fixture = TestBed.createComponent(FollowUpLinkComponent);
     fixture.componentRef.setInput('code', code);
-    fixture.detectChanges();
-    await Promise.resolve();
-    await vi.advanceTimersByTimeAsync(8000);
-    expect(status).toHaveBeenCalledTimes(2);
-    fixture.changeDetectorRef.detach();
-    fixture.componentInstance.ionViewWillLeave();
-    expect(status.mock.calls[1][1].aborted).toBe(true);
-    expect(
-      fixture.debugElement.query(By.directive(FollowUpBoardComponent)),
-    ).toBeNull();
-    await vi.advanceTimersByTimeAsync(120000);
-    expect(status).toHaveBeenCalledTimes(2);
-    uid.next(undefined);
-    fixture.changeDetectorRef.reattach();
-    fixture.componentInstance.ionViewWillEnter();
-    fixture.detectChanges();
-    expect(status).toHaveBeenCalledTimes(2);
-    uid.next('organizer');
-    fixture.detectChanges();
-    expect(status).toHaveBeenCalledTimes(3);
+    fixture.componentRef.setInput('phase', 'live');
+    fixture.componentRef.setInput('embed', true);
+    const render = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const embedded = () =>
+      fixture.debugElement.query(By.directive(FollowUpBoardComponent));
+    await render();
+    expect(embedded()).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('a')).toBeNull(); // no link out
+    const sameActor = embedded().componentInstance.sameActor();
+    expect(sameActor()).toBe(true);
+    // A status between states (no controls for a moment) keeps the room open.
+    status.mockResolvedValue({
+      ...board,
+      canTransfer: false,
+      canEditThanks: false,
+    });
+    fixture.componentRef.setInput('phase', 'ended');
+    await render();
+    expect(embedded()).not.toBeNull();
+    // Another viewer: the room closes and the old board stops acting.
+    status.mockResolvedValue({
+      ...board,
+      canTransfer: false,
+      canEditThanks: false,
+    });
+    uid.next('someone-else');
+    await render();
+    expect(embedded()).toBeNull();
+    expect(sameActor()).toBe(false);
     fixture.destroy();
-    expect(status.mock.calls[2][1].aborted).toBe(true);
   });
 
   it('keeps following a live caller after confirmed completion until a later invitation or the end of the show', async () => {

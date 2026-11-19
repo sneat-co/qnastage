@@ -1,6 +1,6 @@
 // An in-memory show for the host dashboard's local preview and screenshots,
 // used only on localhost with ?demo in the address, e.g.
-// http://localhost:4344/host/k7f2xm?demo. It answers both the staff board
+// http://localhost:4344/studio/show/k7f2xm?demo. It answers both the staff board
 // (host-source.ts) and the public board (audience-source.ts) from ONE model,
 // so a staff command shows in the approved list exactly as the real page
 // logic (BoardSync, P0–P6) would see it. It is a STUB for endpoints the VM's
@@ -432,13 +432,13 @@ export class DemoHostShow implements HostSource {
   };
 }
 
-/** Provides the host demo on localhost when the address is /host/{code}?demo. */
+/** Provides the host demo on localhost when the address is /studio/show/{code}?demo. */
 export function provideDemoHostSourceIfAsked(
   location: Pick<Location, 'hostname' | 'search' | 'pathname'> | undefined,
 ): Provider[] {
   if (!location || !['localhost', '127.0.0.1'].includes(location.hostname))
     return [];
-  if (!location.pathname.startsWith('/host/')) return [];
+  if (!location.pathname.startsWith('/studio/show/')) return [];
   const params = new URLSearchParams(location.search);
   const demo = params.get('demo');
   if (demo === null) return [];

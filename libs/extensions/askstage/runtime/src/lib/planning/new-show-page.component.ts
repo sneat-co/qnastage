@@ -352,7 +352,7 @@ import { PlanLookup } from './planning-routes';
               fill="clear"
               data-test="cancel"
               [disabled]="$sending()"
-              [routerLink]="checkoutTier() ? '/purchases' : '/shows'"
+              [routerLink]="checkoutTier() ? '/purchases' : '/studio'"
               [queryParams]="
                 checkoutTier()
                   ? { space: $spaceID(), tier: checkoutTier(), plan: 'single' }
@@ -599,18 +599,21 @@ export class NewShowPageComponent {
       this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);
       this.lookup.hold(show);
       this.navigatingGeneration = generation;
-      const navigated = await this.router.navigate(['/show', show.code], {
-        replaceUrl: true,
-        ...(this.checkoutTier()
-          ? {
-              queryParams: {
-                singleTier: this.checkoutTier(),
-                space: show.spaceID,
-                show: show.id,
-              },
-            }
-          : {}),
-      });
+      const navigated = await this.router.navigate(
+        ['/studio/show', show.code],
+        {
+          replaceUrl: true,
+          ...(this.checkoutTier()
+            ? {
+                queryParams: {
+                  singleTier: this.checkoutTier(),
+                  space: show.spaceID,
+                  show: show.id,
+                },
+              }
+            : {}),
+        },
+      );
       if (!current() || !navigated) return;
       // The link is the first thing an organiser wants (review suggestion 1).
       this.dialogs.shareLink(show.code).catch(console.error);
