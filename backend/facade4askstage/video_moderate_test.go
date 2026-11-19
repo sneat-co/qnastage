@@ -740,6 +740,9 @@ func TestScheduledRecordedQuestionPurgeAfterRestart(t *testing.T) {
 	v := newRecordedQuestionEnv(t, false)
 	id := v.recorded(recorder, "first", "First?")
 	keep := v.recorded(recorder2, "kept", "Keep?")
+	if _, err := v.approve(keep); err != nil {
+		t.Fatal(err)
+	}
 	video, still := v.clipNames(id)
 	keepVideo, keepStill := v.clipNames(keep)
 	v.store.failDel = true
