@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   signal,
@@ -12,14 +13,16 @@ import { IonItem } from '@ionic/angular/ion-item';
 import { IonItemDivider } from '@ionic/angular/ion-item-divider';
 import { IonLabel } from '@ionic/angular/ion-label';
 import { IonList } from '@ionic/angular/ion-list';
+import { ViewerRoleSource } from './viewer-role-source';
 import { SneatRoomAdmissionSource } from './room-admission-source';
 import { createShowRoomEntry, NOT_A_VIEWER } from './show-room-entry';
 import { ShowRoomPanelComponent } from './show-room-panel.component';
 
 /**
- * The audience page's Watch card for a live show with no stream: the call is
- * the only place to see it, and only the viewers the host added may enter.
- * Entry: the show page, while the show is live and its stream mode is `none`.
+ * The audience page's Watch card on a live show: a viewer the host added
+ * (my_show_participation `viewer`) sees Watch, streamed or not; on a show with
+ * no stream everyone else sees "This show is private".
+ * Entry: the show page, while the show is live.
  * Exit: Back to the show page (closes the room). A person who is not a viewer
  * is told "This show is private" by the room entry.
  * The viewer joins muted, camera off, and publishes nothing.
@@ -37,7 +40,9 @@ import { ShowRoomPanelComponent } from './show-room-panel.component';
     ShowRoomPanelComponent,
   ],
   template: `
-    @if (open()) {
+    @if (!viewer() && streamMode() !== 'none') {
+      <!-- A streamed show for everyone else: nothing to watch here. -->
+    } @else if (open()) {
       <askstage-show-room-panel
         [requestEntry]="entry()"
         [viewOnly]="true"
@@ -51,22 +56,24 @@ import { ShowRoomPanelComponent } from './show-room-panel.component';
           <ion-label><h2>Watch</h2></ion-label>
         </ion-item-divider>
         <ion-list lines="none">
-          <ion-item>
-            <ion-label class="ion-text-wrap" data-test="viewer-only">{{
-              onlyViewers
-            }}</ion-label>
-          </ion-item>
-          @if (signedIn()) {
+          @if (!viewer()) {
+            <ion-item>
+              <ion-label class="ion-text-wrap" data-test="viewer-only">{{
+                onlyViewers
+              }}</ion-label>
+            </ion-item>
+          }
+          @if (viewer()) {
             <ion-item>
               <ion-label class="ion-text-wrap"
-                >If the host added you as a viewer, you can watch inside the
-                call.</ion-label
+                >You are a viewer of this show. You watch inside the call, muted
+                and with your camera off.</ion-label
               >
               <ion-button slot="end" data-test="watch" (click)="open.set(true)"
                 >Watch</ion-button
               >
             </ion-item>
-          } @else {
+          } @else if (!signedIn()) {
             <ion-item>
               <ion-label class="ion-text-wrap"
                 >Sign in with the account the host added to watch.</ion-label
@@ -81,9 +88,28 @@ import { ShowRoomPanelComponent } from './show-room-panel.component';
 export class ViewerWatchComponent {
   readonly code = input.required<string>();
   readonly signedIn = input(false);
+  /** The live answer's stream mode: `none` is a private show. */
+  readonly streamMode = input<'rtmp' | 'none' | undefined>(undefined);
+  private readonly roles = inject(ViewerRoleSource);
+  /** The signed-in caller holds the viewer role (my_show_participation). */
+  protected readonly viewer = signal(false);
   protected readonly onlyViewers = NOT_A_VIEWER;
   protected readonly open = signal(false);
   private readonly admission = inject(SneatRoomAdmissionSource);
+  constructor() {
+    effect(() => {
+      const code = this.code();
+      const signedIn = this.signedIn();
+      this.viewer.set(false);
+      if (!signedIn) return;
+      void this.roles.isViewer(code).then(
+        (v) => {
+          if (this.code() === code && this.signedIn()) this.viewer.set(v);
+        },
+        () => undefined,
+      );
+    });
+  }
   /** One entry per code: a different show remounts the room. */
   protected readonly entry = computed(() =>
     createShowRoomEntry(

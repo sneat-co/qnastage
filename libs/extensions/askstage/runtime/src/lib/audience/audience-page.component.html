@@ -14,8 +14,12 @@
           (callerIdentified)="restoreCaller($event)"
         />
       }
-      @if ($state() === 'live' && $live()?.streamMode === 'none') {
-        <askstage-viewer-watch [code]="code()" [signedIn]="$signedIn()" />
+      @if ($state() === 'live') {
+        <askstage-viewer-watch
+          [code]="code()"
+          [signedIn]="$signedIn()"
+          [streamMode]="$live()?.streamMode"
+        />
       }
       @if (!$signedIn()) {
         <ion-button
