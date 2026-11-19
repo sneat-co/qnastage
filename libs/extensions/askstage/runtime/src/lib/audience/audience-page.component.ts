@@ -207,11 +207,21 @@ export class AudiencePageComponent implements OnDestroy {
   /** The draft and a Subscribe tap survive the sign-in round trip (memory + this tab). */
   private readonly drafts = inject(ASKSTAGE_TAB_DRAFTS);
   private readonly titleService = inject(Title);
-  /** From public_page/{code}; undefined (noindex) until read or when the read fails. */
-  private readonly $visibility = signal<ShowVisibility | undefined>(undefined);
-  /** The public read's title and description, until the live board has them. */
-  private readonly $publicShow = signal<
-    { title?: string; description?: string } | undefined
+  /**
+   * public_page/{code}'s answer for one code: its visibility (unlisted when
+   * the read fails), and the title, description and state that stand in
+   * until the live board answers. Keyed by code, so nothing of one show is
+   * read as another's.
+   */
+  private readonly $public = signal<
+    | {
+        code: string;
+        visibility: ShowVisibility;
+        title?: string;
+        description?: string;
+        state?: string;
+      }
+    | undefined
   >(undefined);
   /** The code whose head the edge rendered: the first one this page shows. */
   private edgeCode?: string;
@@ -651,22 +661,24 @@ export class AudiencePageComponent implements OnDestroy {
     });
     effect(() => {
       // A public page: per-show title, description and Open Graph tags.
-      // Until the visibility is read (and the show found), keep the head the
-      // edge rendered for this code, which already says whether the page is
-      // indexable. Another code (an in-app move) gets noindex meanwhile.
-      if (
-        this.$visibility() === undefined &&
-        !this.$notFound() &&
-        this.code() === this.edgeCode
-      )
-        return;
+      const code = this.code();
+      this.edgeCode ??= code;
+      const pub = this.$public();
+      const own = pub?.code === code ? pub : undefined;
+      const live = this.$live();
+      const liveOwn = live?.header.code === code ? live : undefined;
+      // Until this code's visibility is read (and the show found), keep the
+      // head the edge rendered for it, which already says whether the page
+      // is indexable. Another code (an in-app move) is noindex meanwhile.
+      if (!own && !this.$notFound() && code === this.edgeCode) return;
       const m = showMeta({
-        code: this.code(),
-        title: this.$live()?.header.title ?? this.$publicShow()?.title,
-        description:
-          this.$preShow().description || this.$publicShow()?.description,
-        state: this.$state(),
-        visibility: this.$visibility(),
+        code,
+        title: liveOwn?.header.title ?? own?.title,
+        description: liveOwn
+          ? this.$preShow().description
+          : this.$preShow().description || own?.description,
+        state: liveOwn ? this.$state() : own?.state,
+        visibility: own?.visibility,
         notFound: this.$notFound(),
       });
       untracked(() => this.applyMeta(m));
@@ -752,28 +764,28 @@ export class AudiencePageComponent implements OnDestroy {
    * indexable. Unknown until read, and on any failure: the page stays noindex.
    */
   private readVisibility(code: string): void {
-    this.edgeCode ??= code;
-    this.$visibility.set(undefined);
-    this.$publicShow.set(undefined);
     const read = this.source.showPage?.(code);
     // No read, or a failed one: unlisted, so the page stays noindex.
-    const done = (v: ShowVisibility) => {
-      if (!this.destroyed && this.code() === code) this.$visibility.set(v);
+    const done = (
+      answer: Omit<NonNullable<ReturnType<typeof this.$public>>, 'code'>,
+    ) => {
+      if (!this.destroyed && this.code() === code)
+        this.$public.set({ code, ...answer });
     };
     if (!read) {
-      done('unlisted');
+      done({ visibility: 'unlisted' });
       return;
     }
     read
-      .then((a) => {
-        if (!this.destroyed && this.code() === code)
-          this.$publicShow.set({
-            title: a.show.title,
-            description: a.show.description,
-          });
-        done(a.show.visibility ?? 'unlisted');
-      })
-      .catch(() => done('unlisted'));
+      .then((a) =>
+        done({
+          visibility: a.show.visibility ?? 'unlisted',
+          title: a.show.title,
+          description: a.show.description,
+          state: a.show.state,
+        }),
+      )
+      .catch(() => done({ visibility: 'unlisted' }));
   }
 
   private head(): HeadServices {

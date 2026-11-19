@@ -186,6 +186,13 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 	if c := req.Channel; c != nil && (!within(c.Platform, const4askstage.ChannelFieldMaxBytes) || !within(c.Handle, const4askstage.ChannelFieldMaxBytes)) {
 		return nil, ErrBadRequest
 	}
+	if req.Channel != nil && req.Channel.ChannelID != "" {
+		// channel.channelID is set only at go live, from a verified
+		// videostreaming channel (stream_channels.go); a plan never sends it.
+		c := *req.Channel
+		c.ChannelID = ""
+		req.Channel = &c
+	}
 	if err := checkPlanText(req.Title, req.Description); err != nil {
 		return nil, err
 	}

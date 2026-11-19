@@ -12,8 +12,7 @@
       "title": "Studio questions",
       "description": "Home studios: microphones, rooms and cables.",
       "state": "live",
-      "visibility": "public",
-      "handle": "@TheCreator"
+      "visibility": "public"
     },
     "question": {
       "id": "q_0WLcqPGno4B2W39DJX",

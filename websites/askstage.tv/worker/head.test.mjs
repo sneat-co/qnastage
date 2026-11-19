@@ -153,14 +153,14 @@ test('pageMeta: question pages carry the question, never the asker, and JSON-LD 
   assert.equal(m.title, 'Q7: How do you price a sponsorship? · AskStage.tv');
   assert.equal(
     m.description,
-    'How do you price a sponsorship? Asked on “Friday Q&A” with @TheCreator, a live AMA on AskStage.tv.',
+    'How do you price a sponsorship? Asked on “Friday Q&A”, a live AMA on AskStage.tv.',
   );
   assert.equal(m.url, 'https://askstage.tv' + question.path);
   assert.equal(m.indexable, true);
   assert.match(m.noscript, /<h1>How do you price a sponsorship\?<\/h1>/);
   assert.match(
     m.noscript,
-    /href="https:\/\/askstage.tv\/show\/k7f2xm">Friday Q&amp;A<\/a> with @TheCreator/,
+    /href="https:\/\/askstage.tv\/show\/k7f2xm">Friday Q&amp;A<\/a>\.<\/p>/,
   );
   const ld = JSON.parse(m.jsonLD);
   assert.equal(ld['@type'], 'VideoObject');
@@ -180,7 +180,11 @@ test('pageMeta: question pages carry the question, never the asker, and JSON-LD 
   assert.equal(bare.jsonLD, undefined);
   assert.equal(bare.title, '<script>x</script> · AskStage.tv');
   assert.doesNotMatch(bare.noscript, /<script>/);
-  assert.doesNotMatch(bare.noscript, / with /);
+  // A public page never credits a channel, even when the answer carries one.
+  assert.doesNotMatch(
+    pageMeta({ show: publicShow, question }).description,
+    /TheCreator/,
+  );
   const open = pageMeta({
     show: publicShow,
     question: {

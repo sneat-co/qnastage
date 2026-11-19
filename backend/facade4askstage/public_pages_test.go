@@ -2,6 +2,7 @@ package facade4askstage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -145,11 +146,11 @@ func TestPublicPage(t *testing.T) {
 	s := e.createShow()
 	a, err := e.f.PublicPage(ctx, s.Code)
 	if err != nil || a.Show.Code != s.Code || a.Show.Title != s.Title || a.Show.State != dbo4askstage.ShowStateScheduled ||
-		a.Show.Visibility != dbo4askstage.ShowVisibilityUnlisted || a.Show.Handle != "" || a.Question != nil {
+		a.Show.Visibility != dbo4askstage.ShowVisibilityUnlisted || a.Question != nil {
 		t.Fatalf("%+v, %v", a, err)
 	}
 	e.liveOnChannel(testShow, dbo4askstage.ShowVisibilityPublic)
-	if a, err = e.f.PublicPage(ctx, s.Code); err != nil || a.Show.Visibility != "public" || a.Show.Handle != "@TheCreator" {
+	if a, err = e.f.PublicPage(ctx, s.Code); err != nil || a.Show.Visibility != "public" {
 		t.Fatalf("%+v, %v", a, err)
 	}
 	if _, err := e.f.PublicPage(ctx, "zzzzzz"); !errors.Is(err, ErrShowNotFound) {
@@ -275,17 +276,16 @@ func TestPublicQuestionPage_Refusals(t *testing.T) {
 	}
 }
 
-func TestPublicShowHandle(t *testing.T) {
-	for stored, want := range map[string]string{"TheCreator": "@TheCreator", "@TheCreator": "@TheCreator", "": "", "@": "",
-		"https://youtube.com/@x": "", "UCa1B2c3D4e5F6g7H8i9J0kL": "@UCa1B2c3D4e5F6g7H8i9J0kL"} {
-		got := publicShow(&dbo4askstage.ShowDbo{Channel: &dbo4askstage.ShowChannel{Platform: "youtube", ChannelID: testChannelID, Handle: stored}}).Handle
-		if got != want {
-			t.Errorf("%q: %q, want %q", stored, got, want)
+func TestPublicShowNamesNoChannel(t *testing.T) {
+	// A typed or copied handle is never credited on a public page.
+	for _, c := range []*dbo4askstage.ShowChannel{
+		{Platform: "youtube", Handle: "@MrBeast"},
+		{Platform: "youtube", ChannelID: testChannelID, Handle: "@MrBeast"},
+	} {
+		b, _ := json.Marshal(publicShow(&dbo4askstage.ShowDbo{Channel: c, Code: "k7f2xm"}))
+		if strings.Contains(string(b), "MrBeast") || strings.Contains(string(b), "handle") {
+			t.Fatalf("%s", b)
 		}
-	}
-	// A plan's typed channel (no verified channel ID) is never credited.
-	if h := publicShow(&dbo4askstage.ShowDbo{Channel: &dbo4askstage.ShowChannel{Platform: "youtube", Handle: "@MrBeast"}}).Handle; h != "" {
-		t.Fatalf("unverified handle %q", h)
 	}
 }
 

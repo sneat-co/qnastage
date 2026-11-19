@@ -141,15 +141,15 @@ func visibility(s *dbo4askstage.ShowDbo) string {
 }
 
 // PublicShow is the show part of a public page's answer: what the page's
-// head shows (title, description, canonical or noindex). Handle is the
-// show's channel @handle, if it has one.
+// head shows (title, description, canonical or noindex). It names no
+// channel: a show's channel handle can be typed by its organiser (a plan's
+// channel, or one copied at go live), so a public page never credits one.
 type PublicShow struct {
 	Code        string `json:"code"`
 	Title       string `json:"title"`
 	Description string `json:"description,omitempty"`
 	State       string `json:"state"`
 	Visibility  string `json:"visibility"`
-	Handle      string `json:"handle,omitempty"`
 }
 
 // PublicPageAnswer is a public page's answer: the show, and on a question
@@ -201,15 +201,7 @@ func (f *Facade) PublicPage(ctx context.Context, code string) (*PublicPageAnswer
 }
 
 func publicShow(s *dbo4askstage.ShowDbo) PublicShow {
-	p := PublicShow{Code: s.Code, Title: s.Title, Description: s.Description, State: s.State, Visibility: visibility(s)}
-	// Only a channel the show went live on through videostreaming (channelID
-	// set from a verified channel) names its handle: a plan's channel is
-	// free text anyone can type, and a public page must not credit it.
-	if c := s.Channel; c != nil && c.ChannelID != "" && youTubeHandle.MatchString(strings.TrimPrefix(c.Handle, "@")) {
-		// Go live stores the handle without its "@" (stream_channels.go).
-		p.Handle = "@" + strings.TrimPrefix(c.Handle, "@")
-	}
-	return p
+	return PublicShow{Code: s.Code, Title: s.Title, Description: s.Description, State: s.State, Visibility: visibility(s)}
 }
 
 // PublicQuestionPage is a question page's data (GET
