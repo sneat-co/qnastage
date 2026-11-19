@@ -282,6 +282,11 @@
         />
       }
 
+      @if ($perm().runShow && $state() !== 'cancelled' && !$demo()) {
+        <!-- Public or unlisted (AP-6d); shown only to the Space's owner or admin. -->
+        <askstage-show-visibility [code]="code()" [state]="$state()" />
+      }
+
       @if ($perm().runShow && $isVideo() && $state() !== 'cancelled') {
         <!-- One editor per show: a new code starts a fresh form. -->
         @for (c of [code()]; track c) {

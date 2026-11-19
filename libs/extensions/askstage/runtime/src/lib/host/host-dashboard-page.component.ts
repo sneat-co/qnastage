@@ -16,6 +16,7 @@ import { ApprovedClipComponent } from '../board/approved-clip.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import { ShareLinkComponent } from '../brand/share-link.component';
 import { StreamWatchEditorComponent } from './stream-watch-editor.component';
+import { ShowVisibilityComponent } from './show-visibility.component';
 import { LiveStreamStatus, STREAM_STATUS_TEXT } from './stream-status';
 import {
   ChangeDetectionStrategy,
@@ -112,6 +113,7 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
     FollowUpLinkComponent,
     ShareLinkComponent,
     StreamWatchEditorComponent,
+    ShowVisibilityComponent,
     RouterLink,
     IonHeader,
     IonToolbar,
