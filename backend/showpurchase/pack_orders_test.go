@@ -82,6 +82,7 @@ func TestPackCatalogVersionsAndOriginalTerms(t *testing.T) {
 }
 
 type packRailFixture struct {
+	openErr           error
 	row               p.HostedOrder
 	admissions, opens int
 	fail              error
@@ -109,7 +110,7 @@ func (f *packRailFixture) Open(_ context.Context, sp, payer, id string) (string,
 		return "", ErrInvalid
 	}
 	f.opens++
-	return "hosted", f.fail
+	return "hosted", f.openErr
 }
 func TestVerifiedPackCheckoutAndRetiredPaidPrice(t *testing.T) {
 	ctx := t.Context()
@@ -268,4 +269,25 @@ func TestPackOrdersRequireVerifiedTermsAndRecoverOnlyTheOriginal(t *testing.T) {
 	rail.row.SKU, rail.row.PriceID, rail.row.AmountMinor = other.LookupKey, other.ID, other.AmountMinor
 	_, err = orders.AdmitAudienceOrder(ctx, scope, req, want)
 	require.ErrorIs(t, err, ErrConflict)
+}
+
+func TestPackCheckoutMapsOnlyAnAuthoritativelyExpiredUnpaidSession(t *testing.T) {
+	price := packPrices()["askstage_pack5_0_v1"]
+	catalog, err := NewPackCatalog(map[string]p.HostedPrice{price.LookupKey: price})
+	require.NoError(t, err)
+	row := p.HostedOrder{ID: "original", SpaceID: "space", PayerUserID: "buyer", SKU: price.LookupKey, PriceID: price.ID, AmountMinor: price.AmountMinor}
+	rail := &packRailFixture{row: row}
+	orders, err := NewPackOrders(rail, catalog, time.Now)
+	require.NoError(t, err)
+	offer, err := catalog.OriginalOffer(row)
+	require.NoError(t, err)
+	original := Order{ID: row.ID, Scope: Scope{row.SpaceID, row.PayerUserID}, Offer: offer}
+	rail.openErr = fmt.Errorf("receipt: %w", p.ErrTestHostedExpired)
+	url, err := orders.Checkout(t.Context(), original)
+	require.ErrorIs(t, err, ErrCheckoutExpiredUnpaid)
+	require.Empty(t, url)
+	rail.openErr = context.DeadlineExceeded
+	_, err = orders.Checkout(t.Context(), original)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.NotErrorIs(t, err, ErrCheckoutExpiredUnpaid)
 }

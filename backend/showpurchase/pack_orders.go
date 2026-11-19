@@ -2,6 +2,7 @@ package showpurchase
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/sneat-co/askstage/backend/const4askstage"
@@ -121,5 +122,9 @@ func (b *PackOrders) Checkout(ctx context.Context, order Order) (string, error) 
 	if !found || original != order {
 		return "", ErrConflict
 	}
-	return b.rail.Open(ctx, order.Scope.SpaceID, order.Scope.PayerUserID, order.ID)
+	url, err := b.rail.Open(ctx, order.Scope.SpaceID, order.Scope.PayerUserID, order.ID)
+	if errors.Is(err, p.ErrTestHostedExpired) {
+		return "", ErrCheckoutExpiredUnpaid
+	}
+	return url, err
 }
