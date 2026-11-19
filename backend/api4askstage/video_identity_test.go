@@ -1,4 +1,4 @@
-package askstageext
+package api4askstage_test
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/sneat-co/askstage/backend/api4askstage"
+	"github.com/sneat-co/askstage/backend/askstageext"
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
@@ -66,7 +67,7 @@ func TestVerifiedVideoIdentityThroughExtension(t *testing.T) {
 	apicore.GetAuthTokenFromHttpRequest = func(r *http.Request, _ bool) (*sneatauth.Token, error) {
 		return tokens[r.Header.Get("Authorization")], nil
 	}
-	check := WithFullSignIn(func(token *sneatauth.Token) bool {
+	check := askstageext.WithFullSignIn(func(token *sneatauth.Token) bool {
 		full := token.Issuer == "test" && token.Original == "password"
 		token.UID = "changed-by-checker"
 		return full
@@ -77,22 +78,22 @@ func TestVerifiedVideoIdentityThroughExtension(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name, auth string
-		opts       []Option
+		opts       []askstageext.Option
 		status     int
 		code       string
 		spoof      bool
 	}{
-		{"verified", "Bearer signed", []Option{media, check}, 200, "", false},
-		{"guest", "Bearer guest", []Option{media, check}, 403, "full_sign_in_required", false},
-		{"authenticated anonymous", "Bearer anonymous", []Option{media, check}, 403, "full_sign_in_required", false},
-		{"unsigned", "", []Option{media, check}, 401, "", false},
-		{"forged account status", "Bearer guest", []Option{media, check}, 400, "", true},
-		{"unset checker", "Bearer signed", []Option{media}, 403, "full_sign_in_required", false},
-		{"unset media", "Bearer signed", []Option{check}, 404, "video_off", false},
+		{"verified", "Bearer signed", []askstageext.Option{media, check}, 200, "", false},
+		{"guest", "Bearer guest", []askstageext.Option{media, check}, 403, "full_sign_in_required", false},
+		{"authenticated anonymous", "Bearer anonymous", []askstageext.Option{media, check}, 403, "full_sign_in_required", false},
+		{"unsigned", "", []askstageext.Option{media, check}, 401, "", false},
+		{"forged account status", "Bearer guest", []askstageext.Option{media, check}, 400, "", true},
+		{"unset checker", "Bearer signed", []askstageext.Option{media}, 403, "full_sign_in_required", false},
+		{"unset media", "Bearer signed", []askstageext.Option{check}, 404, "video_off", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var handler http.HandlerFunc
-			Extension(tc.opts...).Register(extension.NewModuleRegistrationArgs(func(method, path string, h http.HandlerFunc) {
+			askstageext.Extension(tc.opts...).Register(extension.NewModuleRegistrationArgs(func(method, path string, h http.HandlerFunc) {
 				if method == http.MethodPost && path == api4askstage.RoutePrefix+"*path" {
 					handler = h
 				}

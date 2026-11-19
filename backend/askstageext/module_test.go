@@ -11,6 +11,7 @@ import (
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/extension"
+	"github.com/sneat-co/sneat-go-core/sneatauth"
 )
 
 type ports struct{}
@@ -55,10 +56,10 @@ func TestExtension(t *testing.T) {
 func TestOptions(t *testing.T) {
 	var o facade4askstage.Options
 	failed := func(dal4askstage.ShowRef, error) {}
-	for _, option := range []Option{WithParticipantRoles(ports{}), WithSpaceRoles(ports{}), WithHappenings(ports{}), WithShowEntries(entries{}), WithCountFailed(failed)} {
+	for _, option := range []Option{WithParticipantRoles(ports{}), WithSpaceRoles(ports{}), WithHappenings(ports{}), WithShowEntries(entries{}), WithCountFailed(failed), WithFullSignIn(func(*sneatauth.Token) bool { return true })} {
 		option(&o)
 	}
-	if o.Roles == nil || o.SpaceRoles == nil || o.Happenings == nil || o.ShowEntries == nil || o.CountFailed == nil {
+	if o.Roles == nil || o.SpaceRoles == nil || o.Happenings == nil || o.ShowEntries == nil || o.CountFailed == nil || o.FullSignIn == nil {
 		t.Fatalf("options %+v", o)
 	}
 	Extension(WithParticipantRoles(ports{}))
