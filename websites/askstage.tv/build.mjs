@@ -250,7 +250,7 @@ for (const f of walk('public')) {
       translateBuild = (k) => t(k) || (missing.push({ key: k, where: 'build', loc: loc.path, file: `${I18N}/${loc.path}/common.json` }), k);
       out = out.replace('<html lang="en">', `<html lang="${loc.lang}">`)
         .replace(/(<meta property="og:url" content=")https:\/\/askstage\.tv(\/[^"]*)(">)/, (all, a, u, z) => pageUrls.has(u) ? a + SITE + href(loc, u) + z : a + SITE + `/${loc.path}` + u + z);
-      if (LEGAL.includes(url)) out = out.replace(' data-i18n-skip>', '>').replace('<div class="prose">', `<div class="prose"><p class="draft-flag" role="note" lang="${loc.lang}">${translateBuild('The legal text is available in English only for now.')}</p>`);
+      if (LEGAL.includes(url)) out = out.replace(' data-i18n-skip>', '>').replace('<div class="hero-art">', `<div class="hero-art" lang="${loc.lang}">`).replace('<div class="prose">', `<div class="prose"><p class="draft-flag" role="note" lang="${loc.lang}">${translateBuild('The legal text is available in English only for now.')}</p>`);
       out = localDates(out, loc);
       // strings for scripts (site.js etc. read window.ASKSTAGE_T through their t())
       const js = Object.fromEntries(jsStrings.map((k) => [k, translateBuild(k)]));
