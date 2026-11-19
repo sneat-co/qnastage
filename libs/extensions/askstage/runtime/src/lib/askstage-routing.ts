@@ -49,7 +49,12 @@ export function followUpCodeMatcher(
   return prefixedCodeMatcher('follow-up', segments);
 }
 
-/** /show → /shows, keeping the query string and fragment. */
+/**
+ * /show → the shows page, keeping the query string and fragment. Its canonical
+ * URL is /shows/ (founder, 2026-11-19: "Rule: canonical is /shows/"); the app's
+ * URL serializer writes the trailing slash, and the edge 308s /show, /show/ and
+ * /shows there before the app loads, so this covers in-app navigation only.
+ */
 export const showsRedirect: RedirectFunction = ({ queryParams, fragment }) =>
   inject(Router).createUrlTree(['/shows'], {
     queryParams,
@@ -59,7 +64,7 @@ export const showsRedirect: RedirectFunction = ({ queryParams, fragment }) =>
 export const askstageRoutes: Route[] = [
   {
     // Convenience redirect (not legacy support): a bare /show or /show/ goes
-    // to the list at /shows. Angular ignores the trailing slash.
+    // to the shows page at /shows/. Angular ignores the trailing slash.
     path: 'show',
     pathMatch: 'full',
     redirectTo: showsRedirect,
