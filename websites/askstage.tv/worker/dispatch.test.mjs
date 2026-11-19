@@ -16,13 +16,11 @@ function bindings(app, marketing = () => new Response(null, { status: 404 })) {
 }
 
 const expectedDocuments = [
-  '/show',
   '/show/k7f2xm',
   '/show/K7F2XM/edit',
   '/host',
   '/host/K7F2XM',
   '/follow-up/K7F2XM',
-  '/shows',
   '/shows/new',
   '/my',
   '/signed-out',
@@ -223,6 +221,12 @@ test('passes marketing, exclusions and unsupported methods to the original asset
     ['GET', '/show/k7f2x', 404],
     ['GET', '/show/k7f2xm/extra', 404],
     ['GET', '/show/k7f2xm/', 404],
+    ['GET', '/shows//', 404],
+    ['GET', '/Shows/', 404],
+    ['GET', '/shows/new/', 404],
+    ['GET', '/app/%73hows/', 404],
+    ['GET', '/app/%73how', 404],
+    ['POST', '/shows', 405],
     ['GET', '/k7f2xm/edit/extra', 404],
     ['GET', '/k7f2xm/', 404],
     ['GET', '/i7f2xm', 404],
@@ -280,8 +284,12 @@ test('marks every per-show page noindex at the edge, and only those', async () =
     const response = await dispatcher.fetch(new Request(`https://askstage.tv${path}`), env);
     assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
   }
-  const shows = await dispatcher.fetch(new Request('https://askstage.tv/shows'), env);
-  assert.equal(shows.headers.get('X-Robots-Tag'), null);
+  // The shows page is not a per-show page.
+  for (const path of ['/shows/', '/app/shows/']) {
+    const shows = await dispatcher.fetch(new Request(`https://askstage.tv${path}`), env);
+    assert.equal(shows.status, 200, path);
+    assert.equal(shows.headers.get('X-Robots-Tag'), null, path);
+  }
 });
 
 test('forwards flat app bundle assets while retaining request and response caching data', async () => {
@@ -350,15 +358,47 @@ test('no landing page is shadowed by an app prefix or a bare code', () => {
   }
 });
 
-test('forwards /show and /show/ (the convenience redirect to /shows) to the app as /app/show', async () => {
-  for (const path of ['/show', '/show/']) {
-    let forwarded = '';
-    const env = bindings((upstream) => {
-      forwarded = upstream.url;
-      return new Response(html, { headers: { 'Content-Type': 'text/html' } });
-    }, () => assert.fail(`marketing received ${path}`));
-    const response = await dispatcher.fetch(new Request(origin + path + '?x=1', { headers: { Accept: 'text/html' } }), env);
-    assert.equal(forwarded, origin + '/app/show?x=1');
-    assert.equal(response.status, 200);
+test('/shows, /show and /show/ redirect (308) to the canonical /shows/ at the edge, keeping the query', async () => {
+  // Founder, 2026-11-19: "/shows, /show and /show/ all redirect (308) to /shows/".
+  for (const path of ['/shows', '/show', '/show/']) {
+    for (const method of ['GET', 'HEAD']) {
+      const env = bindings(() => assert.fail(`app received ${path}`), () => assert.fail(`marketing received ${path}`));
+      const response = await dispatcher.fetch(new Request(origin + path + '?space=a&x=1', { method, headers: { Accept: 'text/html' } }), env);
+      assert.equal(response.status, 308, path);
+      assert.equal(response.headers.get('Location'), origin + '/shows/?space=a&x=1');
+      assert.equal(response.headers.get('Strict-Transport-Security'), 'max-age=31536000');
+      assert.equal(response.headers.get('X-Robots-Tag'), null);
+      assert.equal(await response.text(), '');
+    }
+  }
+  const preview = await dispatcher.fetch(new Request('https://askstage-tv.account.workers.dev/show'), {});
+  assert.equal(preview.headers.get('Location'), 'https://askstage-tv.account.workers.dev/shows/');
+  assert.equal(preview.headers.get('X-Robots-Tag'), 'noindex');
+});
+
+test('serves the canonical /shows/ as the app document; the /app aliases stay app documents', async () => {
+  // The app of any release serves its shows page at /app/shows, so the edge
+  // forwards /shows/ there whichever app release is live.
+  for (const [path, upstreamPath] of [
+    ['/shows/', '/app/shows'],
+    ['/app/shows', '/app/shows'],
+    ['/app/shows/', '/app/shows'],
+    ['/app/show', '/app/show'],
+    ['/app/show/', '/app/show'],
+  ]) {
+    for (const method of ['GET', 'HEAD']) {
+      let forwarded = '';
+      const env = bindings((upstream) => {
+        forwarded = upstream.url;
+        assert.equal(upstream.headers.get('Accept'), 'text/html');
+        return new Response(method === 'HEAD' ? null : html, { headers: { 'Content-Type': 'text/html' } });
+      }, () => assert.fail(`marketing received ${path}`));
+      const response = await dispatcher.fetch(new Request(origin + path + '?x=1', { method }), env);
+      assert.equal(forwarded, origin + upstreamPath + '?x=1', path);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('Permissions-Policy'), mediaPolicy);
+      assert.equal(response.headers.get('X-Robots-Tag'), null);
+      assert.equal(await response.text(), method === 'HEAD' ? '' : html);
+    }
   }
 });
