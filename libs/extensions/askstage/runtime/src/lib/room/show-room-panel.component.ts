@@ -29,12 +29,25 @@ import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
       }}</ion-button>
       <p>{{ description() }}</p>
       @for (session of sessions(); track session) {
-        <sneat-meeting-room
-          [labels]="labels()"
-          [requestEntry]="session.enter"
-          [entryTimeoutMs]="65000"
-          (back)="closed.emit()"
-        />
+        @if (viewOnly()) {
+          <!-- A viewer joins muted with the camera off; their token cannot send. -->
+          <sneat-meeting-room
+            data-test="viewer-room"
+            [labels]="labels()"
+            [requestEntry]="session.enter"
+            [entryTimeoutMs]="65000"
+            [startCameraOn]="false"
+            [startMicOn]="false"
+            (back)="closed.emit()"
+          />
+        } @else {
+          <sneat-meeting-room
+            [labels]="labels()"
+            [requestEntry]="session.enter"
+            [entryTimeoutMs]="65000"
+            (back)="closed.emit()"
+          />
+        }
       }
     </section>
   `,
@@ -46,6 +59,8 @@ export class ShowRoomPanelComponent {
   readonly description = input(
     "Join this show's video room. Joining does not start a broadcast.",
   );
+  /** A viewer: camera and microphone off, nothing published. */
+  readonly viewOnly = input(false);
   readonly closed = output<void>();
   protected readonly labels = computed(() => {
     const label = this.backLabel();

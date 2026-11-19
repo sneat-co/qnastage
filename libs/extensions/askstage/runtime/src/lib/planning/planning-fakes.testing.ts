@@ -431,3 +431,8 @@ export function find<T>(
   if (!e) throw new Error(`no ${selector}`);
   return e as HTMLElement;
 }
+
+/** A demo-slots API that has not got an answer: the demo option stays unpriced. */
+export const NO_DEMO_SLOTS_API = {
+  demoSlots: () => Promise.reject(new Error('demo slots unavailable')),
+};

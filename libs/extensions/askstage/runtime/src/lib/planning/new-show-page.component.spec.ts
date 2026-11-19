@@ -19,6 +19,7 @@ import {
   typeInto,
   choose,
 } from './planning-fakes.testing';
+import { ASKSTAGE_DEMO_SLOTS_API, type DemoSlots } from './demo-slots';
 import { PlanLookup } from './planning-routes';
 import {
   ASKSTAGE_DEVICE_STORE,
@@ -32,6 +33,25 @@ let planner: ReturnType<typeof fakePlanner>;
 let spaceServer: FakeSpaceServer;
 let device: ReturnType<typeof memoryStore>;
 let tab: ReturnType<typeof memoryStore>;
+const FREE_SLOTS: DemoSlots = {
+  free: { used: 3, limit: 12 },
+  account: { eligible: true },
+  slots: [],
+};
+const FULL_SLOTS: DemoSlots = {
+  free: { used: 12, limit: 12, nextFreeAt: '2026-11-19T16:20:00Z' },
+  account: { eligible: true },
+  slots: [
+    {
+      at: '2026-11-19T10:00:00Z',
+      liveSeconds: 600,
+      participants: 4,
+      rtmp: true,
+      paid: false,
+    },
+  ],
+};
+let slots: DemoSlots | Error;
 
 function setup(space?: string) {
   TestBed.configureTestingModule({
@@ -40,6 +60,15 @@ function setup(space?: string) {
       provideRouter([]),
       { provide: ASKSTAGE_PLANNING_API, useValue: api },
       { provide: ASKSTAGE_PLANNING_DIALOGS, useValue: dialogs },
+      {
+        provide: ASKSTAGE_DEMO_SLOTS_API,
+        useValue: {
+          demoSlots: () =>
+            slots instanceof Error
+              ? Promise.reject(slots)
+              : Promise.resolve(slots),
+        },
+      },
       { provide: ASKSTAGE_PLANNER, useValue: planner },
       { provide: ASKSTAGE_SPACE_CREATOR, useValue: spaceServer },
       { provide: ASKSTAGE_DEVICE_STORE, useValue: device },
@@ -55,6 +84,7 @@ function setup(space?: string) {
 
 beforeEach(() => {
   api = new FakePlanningApi();
+  slots = FREE_SLOTS;
   dialogs = new FakeDialogs();
   planner = fakePlanner([
     { id: 'spacealpha', title: 'Alpha' },
@@ -151,6 +181,45 @@ describe('NewShowPageComponent', () => {
       handle: '@second',
     });
     expect(api.creates[0].level).toEqual({ kind: 'video' }); // B1: sent with create_show
+  });
+
+  it('offers a free demo while a free slot is open and creates a demo level', async () => {
+    const { fixture } = setup('spacezulu7q');
+    await settle(fixture);
+    const text = await settle(fixture);
+    expect(text).toContain('Free demo — 10 min video');
+    typeInto(fixture, 'title', 'Try it');
+    choose(fixture, 'level', 'demo');
+    const demoText = await settle(fixture);
+    expect(demoText).toContain('It is free.');
+    expect(demoText).toContain(
+      'Free demos: 3 of 12 used in the last 24 hours.',
+    );
+    el(fixture, 'create').click();
+    await settle(fixture);
+    expect(api.creates[0].level).toEqual({ kind: 'video', demo: true });
+    expect('channel' in api.creates[0]).toBe(false);
+  });
+
+  it('reads "Demo — €5" and lists the slots when the pool is full', async () => {
+    slots = FULL_SLOTS;
+    const { fixture } = setup('spacezulu7q');
+    await settle(fixture);
+    choose(fixture, 'level', 'demo');
+    const text = await settle(fixture);
+    expect(text).toContain('Demo — €5');
+    expect(text).not.toContain('Free demo — 10 min video');
+    expect(text).toContain('The next one frees at');
+    expect(text).toContain('RTMP: yes');
+    expect(text).toContain('4 people');
+  });
+
+  it('says nothing about the price when the slots cannot be read', async () => {
+    slots = new Error('down');
+    const { fixture } = setup('spacezulu7q');
+    const text = await settle(fixture);
+    expect(text).toContain('Demo — 10 min video');
+    expect(text).not.toContain('Free demo');
   });
 
   it('asks "Plan for" when ?space= is not one the user may plan in', async () => {

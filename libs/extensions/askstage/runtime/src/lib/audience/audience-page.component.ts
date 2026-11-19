@@ -12,6 +12,7 @@
 //   this page (unknown code or no connection) ──Enter another code──▶ home page
 
 import { ApprovedClipComponent } from '../board/approved-clip.component';
+import { ViewerWatchComponent } from '../room/viewer-watch.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import { CallerFollowUpComponent } from '../follow-up/caller-follow-up.component';
 import { ASKSTAGE_APP_HOME } from '../app-home';
@@ -149,6 +150,7 @@ type AudienceUserScope = { code: string; user: string | undefined };
   imports: [
     ApprovedClipComponent,
     FollowUpLinkComponent,
+    ViewerWatchComponent,
     NgTemplateOutlet,
     RouterLink,
     IonHeader,

@@ -42,6 +42,9 @@ export async function withFollowUpDeadline<T>(
   }
 }
 
+/** Roles this screen grants through grant_staff_role. A show has at most 20 viewers. */
+export type GrantableRole = 'follow-upper' | 'viewer';
+
 export const defaultThanks = 'Thank you for joining the show!';
 export interface RoomRef {
   readonly id: string;
@@ -175,11 +178,16 @@ export class FollowUpSource {
       }),
     );
   }
-  grant(code: string, contactID: string, s: AbortSignal) {
+  grant(
+    code: string,
+    contactID: string,
+    s: AbortSignal,
+    role: GrantableRole = 'follow-upper',
+  ) {
     return result(s, () =>
       this.api.post<{ contactID: string; role: string }>(
         'askstage/grant_staff_role',
-        { code, contactID, role: 'follow-upper' },
+        { code, contactID, role },
       ),
     );
   }

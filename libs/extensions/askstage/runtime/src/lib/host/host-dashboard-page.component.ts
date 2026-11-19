@@ -69,6 +69,7 @@ import {
   queueActions,
   submissionsActions,
   type DashboardContext,
+  videoQuestionsUsedUp,
 } from './host-dashboard';
 import type { WaitingQuestion } from './host-source';
 import {
@@ -79,6 +80,13 @@ import {
   HostBroadcastPanelComponent,
   type HostBroadcastContext,
 } from './host-broadcast-panel.component';
+import {
+  capLabels,
+  clockWarning,
+  countdownText,
+  remainingMs,
+  warningText,
+} from './show-clock';
 import { ShowRoomPanelComponent } from '../room/show-room-panel.component';
 import { AudienceBroadcastConsentService } from '../call-in/audience-broadcast-consent.service';
 import { HostCallInOffersComponent } from '../call-in/host-call-in-offers.component';
@@ -193,11 +201,13 @@ export class HostDashboardPageComponent implements OnDestroy {
 
   protected readonly skeletonRows = [1, 2, 3];
   protected readonly $tab = signal<Tab>('queue');
-  private readonly $now = signal(Date.now());
-  private readonly clockTimer = setInterval(
-    () => this.$now.set(Date.now()),
-    30_000,
-  );
+  protected readonly $now = signal(Date.now());
+  // The show clock counts seconds while live; otherwise a 30 s tick is enough.
+  private readonly clockTimer = setInterval(() => {
+    const now = Date.now();
+    if (this.$state() === 'live' || now - this.$now() >= 30_000)
+      this.$now.set(now);
+  }, 1_000);
 
   protected readonly $answer = this.staff.$answer;
   protected readonly $role = computed(() => this.$answer()?.role);
@@ -340,7 +350,36 @@ export class HostDashboardPageComponent implements OnDestroy {
     onAir: this.board.$view()?.current,
     connected: this.staff.$connected(),
     busy: this.staff.$busy(),
+    demoCaps: this.$answer()?.demoCaps,
   }));
+  protected readonly $demo = computed(() => !!this.$answer()?.demo);
+  /** The time left to the granted limit, while the show is live. */
+  protected readonly $remaining = computed(() => {
+    const a = this.$answer();
+    return this.$state() === 'live' && a
+      ? remainingMs(a, this.$now())
+      : undefined;
+  });
+  protected readonly $countdown = computed(() => {
+    const ms = this.$remaining();
+    return ms === undefined ? undefined : countdownText(ms);
+  });
+  protected readonly $warning = computed(() => {
+    const ms = this.$remaining();
+    return ms === undefined
+      ? undefined
+      : warningText(clockWarning(ms, this.$demo()), this.$demo());
+  });
+  protected readonly $caps = computed(() => {
+    const caps = this.$answer()?.demoCaps;
+    return caps && this.$state() === 'live' ? capLabels(caps) : undefined;
+  });
+  protected readonly $guestsLeft = computed(
+    () => this.$answer()?.demoCaps?.guestsLeft,
+  );
+  protected readonly $videoUsedUp = computed(() =>
+    videoQuestionsUsedUp(this.$ctx()),
+  );
   protected readonly $subActions = computed(() =>
     submissionsActions(this.$ctx()),
   );

@@ -200,3 +200,52 @@ describe('AskStage shared room entry', () => {
     });
   });
 });
+
+describe('a viewer entering a show with no stream', () => {
+  it('says the show is only for invited viewers when the room refuses', async () => {
+    const enter = vi
+      .fn()
+      .mockResolvedValue({ outcome: 'refused', reason: 'forbidden' });
+    const request = createShowRoomEntry(
+      { enter },
+      'rc8zf4',
+      undefined,
+      { at: 0 },
+      true,
+    );
+    await expect(request(new AbortController().signal)).rejects.toMatchObject({
+      reason: 'entry-refused',
+      message: 'This show is only for invited viewers.',
+    });
+  });
+  it('says the same for a 403 and keeps "over" for an ended show', async () => {
+    const denied = vi
+      .fn()
+      .mockRejectedValue(new HttpErrorResponse({ status: 403 }));
+    await expect(
+      createShowRoomEntry(
+        { enter: denied },
+        'rc8zf4',
+        undefined,
+        { at: 0 },
+        true,
+      )(new AbortController().signal),
+    ).rejects.toMatchObject({
+      message: 'This show is only for invited viewers.',
+    });
+    const ended = vi
+      .fn()
+      .mockResolvedValue({ outcome: 'refused', reason: 'ended' });
+    await expect(
+      createShowRoomEntry(
+        { enter: ended },
+        'rc8zf4',
+        undefined,
+        { at: 0 },
+        true,
+      )(new AbortController().signal),
+    ).rejects.toMatchObject({
+      message: 'This show is over. Return to the dashboard.',
+    });
+  });
+});

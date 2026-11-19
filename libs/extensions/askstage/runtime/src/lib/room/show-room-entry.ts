@@ -2,12 +2,16 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { MeetingEntryError, type IMeetingRoomEntry } from '@sneat/ext-meeting';
 import type { SneatRoomAdmissionSource } from './room-admission-source';
 
+export const NOT_A_VIEWER = 'This show is only for invited viewers.';
+
 /** One identity/show's callback; panel reopen retains only the retry deadline. */
 export function createShowRoomEntry(
   source: Pick<SneatRoomAdmissionSource, 'enter'>,
   code: string,
   isCurrent?: () => boolean,
   retry = { at: 0 },
+  /** A viewer's entry: a refusal means the person is not an invited viewer. */
+  viewer = false,
 ): (signal: AbortSignal) => Promise<IMeetingRoomEntry> {
   return async (signal) => {
     checkActive(signal, isCurrent);
@@ -28,7 +32,9 @@ export function createShowRoomEntry(
           : 'provider-unavailable',
         status === 401
           ? 'Sign in before joining the video room.'
-          : 'The video room is not available to you right now. Return to the dashboard or try again later.',
+          : viewer && (status === 403 || status === 404)
+            ? NOT_A_VIEWER
+            : 'The video room is not available to you right now. Return to the dashboard or try again later.',
         status !== 401 && status !== 403 && status !== 404,
       );
     }
@@ -80,7 +86,9 @@ export function createShowRoomEntry(
       const message =
         pass.reason === 'ended' || pass.reason === 'cancelled'
           ? 'This show is over. Return to the dashboard.'
-          : 'You cannot enter this video room. Return to the dashboard.';
+          : viewer
+            ? NOT_A_VIEWER
+            : 'You cannot enter this video room. Return to the dashboard.';
       throw new MeetingEntryError('entry-refused', message, false);
     }
     throw new MeetingEntryError(
