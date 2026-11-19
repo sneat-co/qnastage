@@ -11,6 +11,23 @@ import (
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
 
+// Every submitted recording stores video.purge, including false; typed questions omit video.
+func requireNoRecordings(ctx context.Context, tx dal.ReadTransaction, show dal4askstage.ShowRef) error {
+	for _, marked := range []bool{false, true} {
+		query := dal.NewQueryBuilder(dal.From(dal4askstage.NewQuestionsRef(show))).
+			WhereField(dbo4askstage.FieldVideo+"."+dbo4askstage.FieldPurge, dal.Equal, marked).
+			Limit(1).SelectKeysOnly(reflect.String)
+		rows, err := dal.ExecuteQueryAndReadAllToRecords(ctx, query, tx)
+		if err != nil {
+			return err
+		}
+		if len(rows) > 0 {
+			return ErrInvalidState
+		}
+	}
+	return nil
+}
+
 // Mark private submitted recordings before usage retires terminal discovery.
 // End closes submission and approval. The count fences subsequent hides with the board version.
 // Each page commits only its durable marks; the scheduled worker deletes the

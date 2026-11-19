@@ -212,13 +212,18 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 		// without an object-store binding. An empty show needs no extra reads.
 		if questions > 0 && s.State == dbo4askstage.ShowStateEnded && s.LevelKind() == dbo4askstage.LevelVideo {
 			if validateTakeID(s.StampID, "st_") != nil {
-				return ErrInvalidState
+				// Older shows can have typed questions and only an Open stamp.
+				// Require the original Show stamp when a recording actually exists.
+				if err := requireNoRecordings(ctx, tx, show); err != nil {
+					return err
+				}
+			} else {
+				o, _, err := getOpen(ctx, tx, show)
+				if err != nil {
+					return err
+				}
+				clipStamp, clipBoardVersion = s.StampID, o.V
 			}
-			o, _, err := getOpen(ctx, tx, show)
-			if err != nil {
-				return err
-			}
-			clipStamp, clipBoardVersion = s.StampID, o.V
 		}
 		people, err = countParticipants(ctx, tx, show)
 		return err
