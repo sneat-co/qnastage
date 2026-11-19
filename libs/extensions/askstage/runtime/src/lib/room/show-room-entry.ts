@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { MeetingEntryError, type IMeetingRoomEntry } from '@sneat/ext-meeting';
+import { MeetingEntryError, type IMeetingRoomEntry } from '@sneat/extension-meetingus';
 import type { SneatRoomAdmissionSource } from './room-admission-source';
 
 /** One identity/show's callback; panel reopen retains only the retry deadline. */

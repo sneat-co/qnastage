@@ -15,7 +15,7 @@ import { IonItem } from '@ionic/angular/ion-item';
 import { IonItemDivider } from '@ionic/angular/ion-item-divider';
 import { IonLabel } from '@ionic/angular/ion-label';
 import { IonList } from '@ionic/angular/ion-list';
-import type { IMeetingRoomEntry } from '@sneat/ext-meeting';
+import type { IMeetingRoomEntry } from '@sneat/extension-meetingus';
 import { SneatRoomAdmissionSource } from '../room/room-admission-source';
 import { createShowRoomEntry } from '../room/show-room-entry';
 import { ShowRoomPanelComponent } from '../room/show-room-panel.component';

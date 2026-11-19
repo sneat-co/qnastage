@@ -10,8 +10,8 @@ import {
   MEETING_ROOM_LABELS_EN,
   MeetingRoomComponent,
   type IMeetingRoomEntry,
-} from '@sneat/ext-meeting';
-import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
+} from '@sneat/extension-meetingus';
+import { provideDailyRoomAdapter } from '@sneat/extension-meetingus/daily';
 
 /** Dashboard → Open video room → explicit Join → Back to dashboard.
  * Mounting this panel never asks for a pass or accesses devices. The shared

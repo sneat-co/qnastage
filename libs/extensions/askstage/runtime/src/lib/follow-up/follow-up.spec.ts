@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, UrlSegment } from '@angular/router';
 import { SneatApiService } from '@sneat/api';
-import { MeetingRoomComponent } from '@sneat/ext-meeting';
+import { MeetingRoomComponent } from '@sneat/extension-meetingus';
 import { BehaviorSubject, of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { followUpCodeMatcher } from '../askstage-routing';
