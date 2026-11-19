@@ -131,7 +131,7 @@ func (f *Facade) stopLateVideo(ctx context.Context, show dal4askstage.ShowRef, o
 		return err
 	}
 	stopCtx, cancel := context.WithTimeout(ctx, endStreamStopTimeout)
-	err = f.streamer.StopStream(stopCtx, show)
+	err = f.stopTerminalStream(stopCtx, show, false)
 	cancel()
 	if err != nil {
 		// The durable deadline makes a lost or failed request retryable.

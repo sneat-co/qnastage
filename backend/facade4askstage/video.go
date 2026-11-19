@@ -216,6 +216,9 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		if approved != nil && (entry.ID != show.ShowID || entry.Canceled) {
 			return ErrInvalidState
 		}
+		if s.Kind != dbo4askstage.ShowKind || s.StampID == "" {
+			return ErrInvalidState
+		}
 		if f.purchasedVideo(show, s) {
 			if err := f.purchasedShows.CheckReserved(ctx, tx, show, entry.Start); err != nil {
 				return err
@@ -259,9 +262,13 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	if err := f.showRoom.SetRoomClose(ctx, show, clock.ClosesAt()); err != nil {
 		return nil, err
 	}
+	original := s
 	s, p, err = f.videoDispatchSnapshot(ctx, caller, show, clock)
 	if err != nil {
 		return nil, err
+	}
+	if !sameVideoStart(s, original) {
+		return nil, ErrInvalidState
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -300,6 +307,7 @@ func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo
 	if s.LevelKind() != dbo4askstage.LevelVideo {
 		return nil
 	}
+	noAllocatedRoom := false
 	roomErr := ErrRoomUnavailable
 	if f.terminalRoom != nil {
 		roomCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
@@ -308,6 +316,7 @@ func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo
 		roomErr = err
 		if roomErr == nil {
 			roomErr = outcome.Validate()
+			noAllocatedRoom = roomErr == nil && outcome.State == TerminalNoAllocatedRoom
 		}
 		if roomErr == nil && outcome.State == TerminalCleanupPending {
 			roomErr = ErrRoomCleanupPending
@@ -316,7 +325,7 @@ func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo
 	var stopErr error
 	if f.streamer != nil {
 		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
-		stopErr = f.streamer.StopStream(stopCtx, show)
+		stopErr = f.stopTerminalStream(stopCtx, show, noAllocatedRoom)
 		cancel()
 	}
 	var failures []error
@@ -326,4 +335,19 @@ func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo
 		}
 	}
 	return failures
+}
+
+// A fresh coordinator has no process-local stream entries. A verified terminal
+// room or an unknown room outcome requires the owning driver to recover the
+// original persisted room epochs. The explicit no-room result still permits
+// cleanup of any existing in-process obligation without requiring a locator.
+func (f *Facade) stopTerminalStream(ctx context.Context, show dal4askstage.ShowRef, noAllocatedRoom bool) error {
+	if !noAllocatedRoom {
+		if recovery, ok := f.streamer.(interface {
+			RecoverKnownLocation(context.Context, dal4askstage.ShowRef) error
+		}); ok {
+			return recovery.RecoverKnownLocation(ctx, show)
+		}
+	}
+	return f.streamer.StopStream(ctx, show)
 }
