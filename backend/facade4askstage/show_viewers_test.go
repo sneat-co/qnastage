@@ -2,6 +2,7 @@ package facade4askstage
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/dal-go/dalgo/dal"
@@ -79,8 +80,11 @@ type searchFixture struct {
 	limit int
 }
 
-func (s *searchFixture) SearchContacts(_ context.Context, _ coretypes.SpaceID, q string, limit int) ([]RoleHolderBrief, error) {
-	s.got, s.limit = q, limit
+func (s *searchFixture) SearchContacts(_ context.Context, _ coretypes.SpaceID, filter ContactSearchFilter) ([]RoleHolderBrief, error) {
+	if !filter.PersonsOnly {
+		panic("show_contacts asks for persons only")
+	}
+	s.got, s.limit = filter.Query, filter.Limit
 	return s.found, s.err
 }
 
@@ -89,8 +93,9 @@ type searchingGrants struct {
 	*searchFixture
 }
 
-// show_contacts: the host or a Space owner or admin searches the Space's
-// people to pick viewers; others get not found; at most 20 answers.
+// show_contacts: a Space member who is the host, owner or admin searches the
+// Space's people (persons only) to pick viewers; others get not found; the
+// query is 2 to 64 runes; at most 20 answers.
 func TestShowContactsByCode(t *testing.T) {
 	db, _, p, r := staffSeed(t)
 	putShow(t, db, testShow, &dbo4askstage.ShowDbo{Code: r.Code, State: dbo4askstage.ShowStateLive, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}})
@@ -99,7 +104,9 @@ func TestShowContactsByCode(t *testing.T) {
 		many[i] = RoleHolderBrief{ContactID: "c", Name: "Ann"}
 	}
 	search := &searchFixture{found: many}
-	f := NewFacade(db, Options{StaffGrants: p, Contacts: search, SpaceRoles: defaultSpaceRoles(), Roles: defaultRoles()})
+	roles := defaultSpaceRoles()
+	roles.roles[hostUser.UserID] = []string{SpaceRoleContributor} // a host who is a Space member
+	f := NewFacade(db, Options{StaffGrants: p, Contacts: search, SpaceRoles: roles, Roles: defaultRoles()})
 	ctx := t.Context()
 	a, err := f.ShowContactsByCode(ctx, hostUser, r.Code, "An")
 	require.NoError(t, err)
@@ -111,6 +118,10 @@ func TestShowContactsByCode(t *testing.T) {
 	require.ErrorIs(t, err, ErrShowNotFound)
 	_, err = f.ShowContactsByCode(ctx, organiser, r.Code, "A")
 	require.ErrorIs(t, err, ErrBadRequest)
+	_, err = f.ShowContactsByCode(ctx, organiser, r.Code, strings.Repeat("é", ShowContactsMaxQuery+1))
+	require.ErrorIs(t, err, ErrBadRequest)
+	_, err = f.ShowContactsByCode(ctx, organiser, r.Code, strings.Repeat("é", ShowContactsMaxQuery)) // 64 runes, 128 bytes
+	require.NoError(t, err)
 	_, err = f.ShowContactsByCode(ctx, Caller{}, r.Code, "An")
 	require.ErrorIs(t, err, ErrUnauthenticated)
 	_, err = f.ShowContactsByCode(ctx, organiser, "!", "An")
@@ -130,4 +141,39 @@ func TestShowContactsByCode(t *testing.T) {
 	putShow(t, db, testShow, &dbo4askstage.ShowDbo{Code: r.Code, State: dbo4askstage.ShowStateLive})
 	_, err = f.ShowContactsByCode(ctx, organiser, r.Code, "An")
 	require.ErrorIs(t, err, ErrInvalidState)
+}
+
+// A host from outside the Space may manage viewers by contact ID but never
+// browse the Space's people (Opus finding 1); members through either reader
+// may; read faults are returned.
+func TestShowContactsNeedsSpaceMember(t *testing.T) {
+	db, _, p, r := staffSeed(t)
+	putShow(t, db, testShow, &dbo4askstage.ShowDbo{Code: r.Code, State: dbo4askstage.ShowStateLive, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}})
+	search := &searchFixture{}
+	ctx := t.Context()
+	outsiderHost := staffReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomStaffAccess, error) {
+		return RoomStaffAccess{Outsider: true, ContactID: "c-out", Roles: []string{ParticipantRoleHost}}, nil
+	})
+	member := func(a RoomMemberAccess, err error) RoomMemberAccessReader {
+		return memberReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error) {
+			return a, err
+		})
+	}
+	f := NewFacade(db, Options{StaffGrants: p, Contacts: search, RoomStaffAccess: outsiderHost, RoomMemberAccess: member(RoomMemberAccess{}, nil)})
+	_, err := f.ShowViewersByCode(ctx, Caller{UserID: "u_out"}, r.Code) // show_viewers stays the show's own list
+	require.ErrorIs(t, err, ErrCalendarUnavailable)                     // authorized; this port lists no names
+	_, err = f.ShowContactsByCode(ctx, Caller{UserID: "u_out"}, r.Code, "An")
+	require.ErrorIs(t, err, ErrShowNotFound)
+	require.Empty(t, search.got, "the search was asked for an outsider")
+
+	// legacy readers: Space roles admit; no roles, or no Space-roles port, do not
+	g := NewFacade(db, Options{StaffGrants: p, Contacts: search, RoomStaffAccess: outsiderHost, SpaceRoles: defaultSpaceRoles()})
+	_, err = g.ShowContactsByCode(ctx, Caller{UserID: "u_out"}, r.Code, "An")
+	require.ErrorIs(t, err, ErrShowNotFound)
+	require.NoError(t, g.requireSpaceMember(ctx, db, testShow, organiser))
+	require.ErrorIs(t, (&Facade{}).requireSpaceMember(ctx, db, testShow, organiser), ErrShowNotFound)
+	require.ErrorIs(t, (&Facade{spaceRoles: &fakeSpaceRoles{err: errFault}}).requireSpaceMember(ctx, db, testShow, organiser), errFault)
+	require.ErrorIs(t, (&Facade{roomMemberAccess: member(RoomMemberAccess{}, errFault)}).requireSpaceMember(ctx, db, testShow, organiser), errFault)
+	require.ErrorIs(t, (&Facade{roomMemberAccess: member(RoomMemberAccess{Member: true}, nil)}).requireSpaceMember(ctx, db, testShow, organiser), ErrInvalidRoomMemberAccess)
+	require.NoError(t, (&Facade{roomMemberAccess: member(RoomMemberAccess{Member: true, ContactID: "c"}, nil)}).requireSpaceMember(ctx, db, testShow, organiser))
 }

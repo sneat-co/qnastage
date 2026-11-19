@@ -77,16 +77,32 @@ func (f *Facade) ShowViewersByCode(ctx context.Context, caller Caller, code stri
 	return answer, nil
 }
 
-// SpaceContactSearch is an optional port (on the Contacts or the staff-grant
-// port) the host implements over Contactus: the Space's members and
-// contacts whose name matches q, at most limit. It holds no product rules.
-type SpaceContactSearch interface {
-	SearchContacts(ctx context.Context, space coretypes.SpaceID, q string, limit int) ([]RoleHolderBrief, error)
+// ContactSearchFilter is a show_contacts search as AskStage asks it.
+type ContactSearchFilter struct {
+	// Query is matched against contact names (prefix or contains: the
+	// search's choice), 2 to 64 runes.
+	Query string
+	// PersonsOnly asks for person contacts only: never companies,
+	// locations, pets or other kinds. show_contacts always sets it.
+	PersonsOnly bool
+	// Limit is the most results wanted (20).
+	Limit int
 }
 
-// Show contact search bounds.
+// SpaceContactSearch is an optional port (on the Contacts or the staff-grant
+// port) the host implements over Contactus. It answers the Space's contacts
+// matching the filter that are CURRENT members or CURRENT contacts of the
+// Space: no excluded, removed or former members. The kind and status
+// filtering is Contactus's; AskStage holds no such rules and only passes
+// the filter. Each answer is a contact ID and its display name.
+type SpaceContactSearch interface {
+	SearchContacts(ctx context.Context, space coretypes.SpaceID, filter ContactSearchFilter) ([]RoleHolderBrief, error)
+}
+
+// Show contact search bounds, in runes.
 const (
 	ShowContactsMinQuery = 2
+	ShowContactsMaxQuery = 64
 	ShowContactsMax      = 20
 )
 
@@ -96,9 +112,10 @@ type ShowContactsAnswer struct {
 }
 
 // ShowContactsByCode searches the show's Space members and contacts, so the
-// host can pick viewers ("Host adds viewers", L35), with show_viewers'
-// authority: the show's host or a Space owner or admin; anyone else gets
-// ErrShowNotFound. q is at least 2 characters; at most 20 answers.
+// host can pick viewers ("Host adds viewers", L35). The caller must be the
+// show's host or a Space owner or admin AND a member of the Space: a host
+// from outside the Space grants by contact ID and never browses its people.
+// Anyone else gets ErrShowNotFound. q is 2 to 64 runes; at most 20 answers.
 func (f *Facade) ShowContactsByCode(ctx context.Context, caller Caller, code, q string) (*ShowContactsAnswer, error) {
 	if err := signedIn(caller); err != nil {
 		return nil, err
@@ -106,13 +123,15 @@ func (f *Facade) ShowContactsByCode(ctx context.Context, caller Caller, code, q 
 	if !validCode(code) {
 		return nil, ErrShowNotFound
 	}
-	if utf8.RuneCountInString(q) < ShowContactsMinQuery {
+	if n := utf8.RuneCountInString(q); n < ShowContactsMinQuery || n > ShowContactsMaxQuery {
 		return nil, ErrBadRequest
 	}
 	var show dal4askstage.ShowRef
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
-		show, _, err = f.viewerManagerShow(ctx, tx, caller, code)
-		return err
+		if show, _, err = f.viewerManagerShow(ctx, tx, caller, code); err != nil {
+			return err
+		}
+		return f.requireSpaceMember(ctx, tx, show, caller)
 	})
 	if err != nil {
 		return nil, err
@@ -123,7 +142,7 @@ func (f *Facade) ShowContactsByCode(ctx context.Context, caller Caller, code, q 
 			return nil, ErrCalendarUnavailable
 		}
 	}
-	found, err := search.SearchContacts(ctx, show.SpaceID, q, ShowContactsMax)
+	found, err := search.SearchContacts(ctx, show.SpaceID, ContactSearchFilter{Query: q, PersonsOnly: true, Limit: ShowContactsMax})
 	if err != nil {
 		return nil, err
 	}
@@ -153,4 +172,33 @@ func (f *Facade) viewerManagerShow(ctx context.Context, tx dal.ReadSession, call
 		return show, nil, ErrInvalidState // a text show has no viewers
 	}
 	return show, s, nil
+}
+
+// requireSpaceMember admits a member of the show's Space (with Space roles),
+// through the configured member reader; anyone else is ErrShowNotFound.
+func (f *Facade) requireSpaceMember(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, caller Caller) error {
+	if f.roomMemberAccess != nil {
+		a, err := f.roomMemberAccess.ReadRoomMemberAccess(ctx, tx, show, caller.UserID)
+		if err == nil {
+			err = a.Validate()
+		}
+		if err != nil {
+			return err
+		}
+		if !a.Member {
+			return ErrShowNotFound
+		}
+		return nil
+	}
+	if f.spaceRoles == nil {
+		return ErrShowNotFound
+	}
+	roles, err := f.spaceRoles.SpaceRoles(ctx, caller.UserID, show.SpaceID)
+	if err != nil {
+		return err
+	}
+	if len(roles) == 0 {
+		return ErrShowNotFound
+	}
+	return nil
 }

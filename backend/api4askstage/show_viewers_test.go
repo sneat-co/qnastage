@@ -49,7 +49,7 @@ func TestShowViewersRoute(t *testing.T) {
 // contactsHTTPSearch is the host's Contactus search.
 type contactsHTTPSearch struct{ f.SpaceContacts }
 
-func (contactsHTTPSearch) SearchContacts(context.Context, coretypes.SpaceID, string, int) ([]f.RoleHolderBrief, error) {
+func (contactsHTTPSearch) SearchContacts(context.Context, coretypes.SpaceID, f.ContactSearchFilter) ([]f.RoleHolderBrief, error) {
 	return []f.RoleHolderBrief{{ContactID: "contact2", Name: "Annie Picked"}}, nil
 }
 
