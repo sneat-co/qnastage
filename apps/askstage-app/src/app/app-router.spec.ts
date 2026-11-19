@@ -2,11 +2,21 @@ import { PlatformLocation } from '@angular/common';
 import { MockPlatformLocation } from '@angular/common/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { NavigationEnd, ROUTES, Router, type Routes } from '@angular/router';
+import {
+  NavigationEnd,
+  ROUTES,
+  Router,
+  type Routes,
+  UrlSerializer,
+} from '@angular/router';
 import { authRoutes } from '@sneat/auth-ui';
 import { filter, firstValueFrom } from 'rxjs';
 import { vi } from 'vitest';
-import { provideAskstageRouter, withAppAliases } from './app-router';
+import {
+  AskstageUrlSerializer,
+  provideAskstageRouter,
+  withAppAliases,
+} from './app-router';
 import { appRoutes } from './app.routes';
 
 @Component({ template: '' })
@@ -51,8 +61,8 @@ async function startAt(path: string) {
     ),
   );
   result.router.initialNavigation();
-  await completed;
-  return result;
+  const end = await completed;
+  return { ...result, end };
 }
 
 describe('canonical-root AskStage navigation with /app assets', () => {
@@ -63,6 +73,7 @@ describe('canonical-root AskStage navigation with /app assets', () => {
     '/show/k7f2xm/edit',
     '/host/K7F2XM',
     '/follow-up/K7F2XM',
+    '/shows/',
     '/shows/new',
     '/my',
     '/login',
@@ -94,7 +105,7 @@ describe('canonical-root AskStage navigation with /app assets', () => {
     '/host',
     '/host/K7F2XM',
     '/follow-up/K7F2XM',
-    '/shows',
+    '/shows/',
     '/shows/new',
     '/my',
     '/login',
@@ -116,13 +127,48 @@ describe('canonical-root AskStage navigation with /app assets', () => {
   );
 
   it.each(['/show', '/show/'])(
-    'redirects %s to /shows, keeping the query (convenience, not legacy)',
+    'redirects %s to /shows/, keeping the query (convenience, not legacy)',
     async (path) => {
       const { router, platform } = await startAt(`${path}?space=a#top`);
-      expect(router.url).toBe('/shows?space=a#top');
-      expect(platform.pathname).toBe('/shows');
+      expect(router.url).toBe('/shows/?space=a#top');
+      expect(platform.pathname).toBe('/shows/');
+      expect(platform.search).toBe('?space=a');
     },
   );
+
+  // Founder, 2026-11-19: "Rule: canonical is /shows/".
+  it('keeps /shows/ in the address bar after boot, without a redirect', async () => {
+    const { router, platform, end } = await startAt('/shows/?space=a');
+    expect(end.url).toBe('/shows/?space=a');
+    expect(end.urlAfterRedirects).toBe('/shows/?space=a');
+    expect(router.url).toBe('/shows/?space=a');
+    expect(platform.pathname).toBe('/shows/');
+  });
+
+  it.each(['/shows', '/shows/'])(
+    'navigates in the app to the canonical /shows/ from %s',
+    async (target) => {
+      const { router, platform } = await startAt('/my');
+      expect(await router.navigateByUrl(`${target}?space=a`)).toBe(true);
+      expect(router.url).toBe('/shows/?space=a');
+      expect(platform.pathname).toBe('/shows/');
+      expect(platform.search).toBe('?space=a');
+    },
+  );
+
+  it('writes the trailing slash into links and command navigation to the shows page', async () => {
+    const { router, platform } = await startAt('/my');
+    const link = router.createUrlTree(['/shows'], {
+      queryParams: { space: 'a' },
+    });
+    expect(router.serializeUrl(link)).toBe('/shows/?space=a');
+    expect(await router.navigate(['/shows'], { queryParams: { space: 'b' } })).toBe(true);
+    expect(platform.pathname).toBe('/shows/');
+    expect(router.serializeUrl(router.createUrlTree(['/shows/new']))).toBe(
+      '/shows/new',
+    );
+  });
+
 
   it('retains segment parameters through a prefixed auth alias', async () => {
     const { router } = await startAt(
@@ -156,5 +202,37 @@ describe('canonical-root AskStage navigation with /app assets', () => {
     await expect(router.navigateByUrl(path)).rejects.toThrow(
       /Cannot match any routes/,
     );
+  });
+});
+
+describe('AskstageUrlSerializer', () => {
+  const serializer = new AskstageUrlSerializer();
+
+  it('is the router URL serializer', () => {
+    TestBed.configureTestingModule({ providers: provideAskstageRouter() });
+    expect(TestBed.inject(UrlSerializer)).toBeInstanceOf(AskstageUrlSerializer);
+    TestBed.resetTestingModule();
+  });
+
+  it.each([
+    ['/shows/', '/shows/'],
+    ['/shows', '/shows/'],
+    ['/shows/?space=a#top', '/shows/?space=a#top'],
+    ['/shows#top', '/shows/#top'],
+    ['/shows/new', '/shows/new'],
+    ['/show/k7f2xm', '/show/k7f2xm'],
+    ['/app/shows/', '/app/shows/'],
+    ['/my?x=/shows', '/my?x=%2Fshows'],
+    ['/', '/'],
+  ])('reads %s and writes %s', (url, written) => {
+    expect(serializer.serialize(serializer.parse(url))).toBe(written);
+  });
+
+  it('reads /shows/ as the one shows segment', () => {
+    const tree = serializer.parse('/shows/?space=a');
+    expect(tree.root.children['primary'].segments.map((s) => s.path)).toEqual([
+      'shows',
+    ]);
+    expect(tree.queryParams).toEqual({ space: 'a' });
   });
 });

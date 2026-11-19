@@ -61,7 +61,7 @@ It is preserved beside `receipt.json` and its digest is recorded there.
 
 The fallback route inventory follows `apps/askstage-app/src/main.ts`:
 the app/planning routes and `@sneat/auth-ui` 0.27.51's auth/SSO routes. Static
-paths are `/`, `/signed-out`, `/my`, `/shows`, `/shows/new`, `/host`, `/login`,
+paths are `/`, `/signed-out`, `/my`, `/shows` (public URL `askstage.tv/shows/`), `/shows/new`, `/host`, `/login`,
 `/sign-in-from-email-link`, `/sso`, `/sso/callback`, and `/sso/setup`. Dynamic
 paths are `/show/{code}`, `/show/{code}/edit`, `/host/{code}` and, until it is embedded in the show page, `/follow-up/{code}`; there is no bare `/{code}` (the existing six-character
 show-code alphabet), `/spaces/{spaceID}/settings/sso`, and
