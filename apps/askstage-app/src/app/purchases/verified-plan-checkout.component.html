@@ -1,5 +1,6 @@
-<section aria-labelledby="plan-name">
-  <h2 id="plan-name">{{ names[scope().plan] }}</h2>
+@let heading = observeOnly() ? 'original-checkout-name' : 'plan-name';
+<section [attr.aria-labelledby]="heading">
+  <h2 [id]="heading">{{ names[scope().plan] }}</h2>
   @if (observeOnly()) {
     <p>Enter the same channel you used at checkout in this browser tab.</p>
   } @else if (!showDrafts()) {
