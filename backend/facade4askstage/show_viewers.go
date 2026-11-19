@@ -67,7 +67,7 @@ func (f *Facade) ShowViewersByCode(ctx context.Context, caller Caller, code stri
 			answer.Limit = DemoMaxViewers
 		}
 		for _, h := range holders {
-			answer.Viewers = append(answer.Viewers, ShowViewer{ContactID: h.ContactID, Name: h.Name})
+			answer.Viewers = append(answer.Viewers, ShowViewer(h))
 		}
 		return nil
 	})
@@ -149,7 +149,7 @@ func (f *Facade) ShowContactsByCode(ctx context.Context, caller Caller, code, q 
 	}
 	answer := &ShowContactsAnswer{Contacts: make([]ShowViewer, 0, min(len(found), ShowContactsMax))}
 	for _, c := range found[:min(len(found), ShowContactsMax)] {
-		answer.Contacts = append(answer.Contacts, ShowViewer{ContactID: c.ContactID, Name: c.Name})
+		answer.Contacts = append(answer.Contacts, ShowViewer(c))
 	}
 	return answer, nil
 }
