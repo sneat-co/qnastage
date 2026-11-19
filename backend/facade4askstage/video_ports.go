@@ -131,6 +131,10 @@ type ClipUploadStore interface {
 
 // VideoOptions switches video questions on.
 type VideoOptions struct {
+	// RetryMarkedClips enables cross-show recovery on the scheduled tick. The
+	// host enables it after the questions collection-group video.purge index
+	// is ready. A nil VideoOptions keeps all recorded media off.
+	RetryMarkedClips bool
 	// Store supplies the viewer’s upload links and deletes expired or removed files.
 	Store ClipUploadStore
 	// Files reads and writes clip bytes (ClipFiles).

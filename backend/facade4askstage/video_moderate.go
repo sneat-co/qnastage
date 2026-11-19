@@ -8,8 +8,10 @@ package facade4askstage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -114,6 +116,7 @@ func (f *Facade) purgeAfter(ctx context.Context, show dal4askstage.ShowRef, ques
 func (f *Facade) purgeClip(ctx context.Context, show dal4askstage.ShowRef, questionID string) error {
 	var clipKey, stampID string
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		clipKey, stampID = "", ""
 		q, _, err := getQuestion(ctx, tx, QuestionRequest{Show: show, QuestionID: questionID})
 		if err != nil {
 			return err
@@ -123,6 +126,10 @@ func (f *Facade) purgeClip(ctx context.Context, show dal4askstage.ShowRef, quest
 			return err
 		}
 		if q.Video != nil && q.Video.Purge {
+			if s.Kind != dbo4askstage.ShowKind || validateTakeID(s.StampID, "st_") != nil ||
+				len(q.Video.ClipKey) != 34 || !strings.HasPrefix(q.Video.ClipKey, "k_") || strings.Trim(q.Video.ClipKey[2:], base62) != "" {
+				return ErrInvalidState
+			}
 			clipKey, stampID = q.Video.ClipKey, s.StampID
 		}
 		return nil
@@ -172,12 +179,16 @@ func (f *Facade) SweepPurgedClips(ctx context.Context, show dal4askstage.ShowRef
 	if err != nil {
 		return 0, err
 	}
-	for i, id := range ids {
+	var completed int
+	var failures []error
+	for _, id := range ids {
 		if err := f.purgeClip(ctx, show, id); err != nil {
-			return i, err
+			failures = append(failures, err)
+		} else {
+			completed++
 		}
 	}
-	return len(ids), nil
+	return completed, errors.Join(failures...)
 }
 
 // SweepBatch is how many purged questions one sweep pass takes.
@@ -310,7 +321,7 @@ func (f *Facade) ExpireShowClips(ctx context.Context, show dal4askstage.ShowRef)
 		if err != nil {
 			return err
 		}
-		if s.EndedAt == nil || f.clock().Before(s.EndedAt.Add(dbo4askstage.ClipRetentionDays*24*time.Hour)) {
+		if !approvedClipsExpired(s, f.clock()) {
 			return fmt.Errorf("%w: clips are deleted %d days after the show", ErrInvalidState, dbo4askstage.ClipRetentionDays)
 		}
 		o, _, err := getOpen(ctx, tx, show)
@@ -405,6 +416,11 @@ func (f *Facade) ExpireShowClips(ctx context.Context, show dal4askstage.ShowRef)
 	return total, nil
 }
 
+func approvedClipsExpired(s *dbo4askstage.ShowDbo, now time.Time) bool {
+	return s.State == dbo4askstage.ShowStateEnded && s.EndedAt != nil && !s.EndedAt.IsZero() &&
+		!now.Before(s.EndedAt.Add(dbo4askstage.ClipRetentionDays*24*time.Hour))
+}
+
 // Clip files the gate serves.
 const (
 	ClipFileVideo = "mp4"
@@ -474,8 +490,14 @@ func (f *Facade) PublicClipByCode(ctx context.Context, code, questionID, pub, fi
 			return ErrQuestionNotFound
 		}
 		s, err := getShow(ctx, tx, show)
+		if err != nil {
+			return err
+		}
+		if approvedClipsExpired(s, f.clock()) {
+			return ErrQuestionNotFound
+		}
 		v, stampID = q.Video, s.StampID
-		return err
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -532,7 +554,7 @@ func (f *Facade) PrivateClipByCode(ctx context.Context, caller Caller, code, tar
 		if err != nil {
 			return err
 		}
-		if q.Video == nil || q.Video.Purge {
+		if q.Video == nil || q.Video.Purge || (q.Video.Pub != "" && approvedClipsExpired(s, f.clock())) {
 			return ErrQuestionNotFound
 		}
 		v = q.Video
