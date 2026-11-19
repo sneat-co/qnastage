@@ -39,6 +39,8 @@ const MaxRequestIDBytes = 128
 type QuestionByCodeRequest struct {
 	Code       string
 	QuestionID string
+	// ClipTag and StillTag: approve's tags of the files the card loaded (V7).
+	ClipTag, StillTag string
 }
 
 // validQuestionID reports whether id has the form questionID draws: "q_" and
@@ -84,7 +86,7 @@ func (f *Facade) questionStep(ctx context.Context, caller Caller, req QuestionBy
 	if err != nil {
 		return nil, err
 	}
-	return step(ctx, caller, QuestionRequest{Show: show, QuestionID: req.QuestionID})
+	return step(ctx, caller, QuestionRequest{Show: show, QuestionID: req.QuestionID, ClipTag: req.ClipTag, StillTag: req.StillTag})
 }
 
 // ApproveQuestionByCode is T3 for the show a code names.
@@ -194,6 +196,18 @@ type WaitingQuestion struct {
 	Text        string    `json:"text"`
 	Name        string    `json:"name"`
 	SubmittedAt time.Time `json:"submittedAt"`
+	// A waiting video question's card (Sheet V3): both texts open, the
+	// clip's seconds and the tags approve sends back.
+	Video *WaitingVideo `json:"video,omitempty"`
+}
+
+// WaitingVideo is a waiting video question's part of the moderator's card.
+type WaitingVideo struct {
+	Seconds    int    `json:"seconds"`
+	TextSource string `json:"textSource"`
+	AIText     string `json:"aiText,omitempty"`
+	ClipTag    string `json:"clipTag"`
+	StillTag   string `json:"stillTag"`
 }
 
 // HostBoardAnswer is the staff board (the host lane's contract,
@@ -290,7 +304,11 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 		}
 		for _, rec := range records {
 			q := rec.Data().(*dbo4askstage.QuestionDbo)
-			answer.Queue = append(answer.Queue, WaitingQuestion{ID: fmt.Sprint(rec.Key().ID), Text: q.Text, Name: q.Author.DisplayName, SubmittedAt: q.SubmittedAt})
+			w := WaitingQuestion{ID: fmt.Sprint(rec.Key().ID), Text: q.Text, Name: q.Author.DisplayName, SubmittedAt: q.SubmittedAt}
+			if v := q.Video; v != nil {
+				w.Video = &WaitingVideo{Seconds: v.Seconds, TextSource: q.TextSource, AIText: q.AIText, ClipTag: v.ClipTag, StillTag: v.StillTag}
+			}
+			answer.Queue = append(answer.Queue, w)
 		}
 		return nil
 	})

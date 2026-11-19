@@ -1,0 +1,140 @@
+package api4askstage
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
+	"github.com/sneat-co/askstage/backend/clipcheck4askstage/cliptest"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/sneatauth"
+	"github.com/stretchr/testify/require"
+)
+
+// The signed routes use their actual validator and DAL. Only the private
+// object store is local: links name synthetic objects and are never fetched.
+type questionObjects struct {
+	data map[string][]byte
+}
+
+const questionStoreOrigin = "https://objects.invalid/"
+
+func (o *questionObjects) BeginResumableUpload(_ context.Context, key, mime string, expiry time.Time) (facade4askstage.UploadLink, error) {
+	return facade4askstage.UploadLink{URL: questionStoreOrigin + key, Method: http.MethodPut, Headers: map[string]string{"Content-Type": mime}, ExpiresAt: expiry}, nil
+}
+func (o *questionObjects) Delete(_ context.Context, key string, _ int64) error {
+	delete(o.data, key)
+	return nil
+}
+func objectETag(b []byte) string { return fmt.Sprintf(`"%x"`, sha256.Sum256(b)) }
+func (o *questionObjects) ReadCapped(_ context.Context, key string, n int64) ([]byte, string, error) {
+	b, ok := o.data[key]
+	if !ok {
+		return nil, "", facade4askstage.ErrClipMissing
+	}
+	return b[:min(int64(len(b)), n)], objectETag(b), nil
+}
+func (o *questionObjects) CreateOnly(_ context.Context, key, _ string, b []byte) (string, error) {
+	if _, ok := o.data[key]; ok {
+		return "", fmt.Errorf("object already exists: %s", key)
+	}
+	o.data[key] = bytes.Clone(b)
+	return objectETag(b), nil
+}
+
+func TestRecordedQuestionHTTP(t *testing.T) {
+	e := newEnv(t)
+	files := &questionObjects{data: map[string][]byte{}}
+	o := options(e.clock, 2)
+	o.ShowEntries, o.Happenings = e.cal, e.cal
+	o.Video = &facade4askstage.VideoOptions{Store: files, Files: files, ClipKeySecret: bytes.Repeat([]byte{1}, 32)}
+	o.FullSignIn = func(token *sneatauth.Token) bool { return token.UID == uidViewerA }
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	e.update(dal4askstage.NewShowKey(testShow), update.ByFieldName("level", dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}))
+	encode := func(body any) string {
+		t.Helper()
+		b, err := json.Marshal(body)
+		require.NoError(t, err)
+		return string(b)
+	}
+	choose := func(id string) facade4askstage.ChooseResult {
+		t.Helper()
+		w := e.must(http.MethodPost, PathVideoChoose, uidViewerA, encode(VideoBody{Code: e.code, RequestID: id}))
+		var r facade4askstage.ChooseResult
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &r))
+		return r
+	}
+	discard := choose("discard-original")
+	discarded := e.must(http.MethodPost, PathVideoDiscard, uidViewerA, encode(VideoBody{Code: e.code, UploadID: discard.UploadID}))
+	require.JSONEq(t, `{"done":true}`, discarded.Body.String())
+
+	bad := choose("invalid-media")
+	files.data[strings.TrimPrefix(bad.Clip.URL, questionStoreOrigin)] = []byte("not an MP4")
+	files.data[strings.TrimPrefix(bad.Still.URL, questionStoreOrigin)] = cliptest.JPEG(20, 10)
+	refused := e.do(http.MethodPost, PathVideoCheck, uidViewerA, encode(VideoBody{Code: e.code, UploadID: bad.UploadID}))
+	require.Equal(t, http.StatusUnprocessableEntity, refused.Code, refused.Body.String())
+	require.Contains(t, refused.Body.String(), "clip_refused")
+	e.must(http.MethodPost, PathVideoDiscard, uidViewerA, encode(VideoBody{Code: e.code, UploadID: bad.UploadID}))
+	take := choose("selected-take")
+	clip := cliptest.MP4(21000, 1)
+	files.data[strings.TrimPrefix(take.Clip.URL, questionStoreOrigin)] = clip
+	files.data[strings.TrimPrefix(take.Still.URL, questionStoreOrigin)] = cliptest.JPEG(160, 100)
+	checked := e.must(http.MethodPost, PathVideoCheck, uidViewerA, encode(VideoBody{Code: e.code, UploadID: take.UploadID}))
+	var check facade4askstage.CheckResult
+	require.NoError(t, json.Unmarshal(checked.Body.Bytes(), &check))
+	require.Equal(t, 21, check.Seconds)
+	require.NotEmpty(t, check.CheckID)
+	question := VideoBody{Code: e.code, UploadID: take.UploadID, CheckID: check.CheckID, RequestID: "submitted-take", Text: "How do you record?", DisplayName: "Viewer"}
+	wrong := question
+	wrong.CheckID = "at_wrong"
+	require.GreaterOrEqual(t, e.do(http.MethodPost, PathVideoSend, uidViewerA, encode(wrong)).Code, 400)
+	sent := e.must(http.MethodPost, PathVideoSend, uidViewerA, encode(question))
+	replay := e.must(http.MethodPost, PathVideoSend, uidViewerA, encode(question))
+	require.JSONEq(t, sent.Body.String(), replay.Body.String())
+	var result SubmitQuestionAnswer
+	require.NoError(t, json.Unmarshal(sent.Body.Bytes(), &result))
+	require.NotEmpty(t, result.ID)
+	private := "clip/" + e.code + "/" + result.ID
+	require.Equal(t, http.StatusUnauthorized, e.do(http.MethodGet, private+".mp4", "", "").Code)
+	require.GreaterOrEqual(t, e.do(http.MethodGet, private+".mp4", uidViewerB, "").Code, 400)
+	require.GreaterOrEqual(t, e.do(http.MethodGet, private+".txt", uidModerator, "").Code, 400)
+	privateClip := e.must(http.MethodGet, private+".mp4", uidModerator, "")
+	still := e.must(http.MethodGet, private+".jpg", uidModerator, "")
+	require.Equal(t, clip, privateClip.Body.Bytes())
+	require.Equal(t, "private, no-store", privateClip.Header().Get("Cache-Control"))
+	require.Empty(t, privateClip.Header().Get("CDN-Cache-Control"))
+	approve := QuestionCommandBody{Code: e.code, QuestionID: result.ID, RequestID: "approve-take", ClipTag: privateClip.Header().Get("ETag"), StillTag: still.Header().Get("ETag")}
+	e.must(http.MethodPost, PathApproveQuestion, uidModerator, encode(approve))
+	var row dbo4askstage.QuestionDbo
+	require.NoError(t, e.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) error {
+		return tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewQuestionKey(testShow, result.ID), &row))
+	}))
+	require.NotNil(t, row.Video)
+	require.NotEmpty(t, row.Video.Pub)
+	public := "c/" + e.code + "/" + result.ID + "/"
+	for _, name := range []string{"wrong.mp4", "malformed"} {
+		require.GreaterOrEqual(t, e.do(http.MethodGet, public+name, "", "").Code, 400)
+	}
+	shown := e.must(http.MethodGet, public+row.Video.Pub+".mp4", "", "")
+	require.Equal(t, clip, shown.Body.Bytes())
+	require.Equal(t, "no-store", shown.Header().Get("Cache-Control"))
+	require.Equal(t, "public, max-age=60", shown.Header().Get("CDN-Cache-Control"))
+	reject := QuestionCommandBody{Code: e.code, QuestionID: result.ID, RequestID: strings.Repeat("x", facade4askstage.MaxRequestIDBytes+1)}
+	require.Equal(t, http.StatusBadRequest, e.do(http.MethodPost, PathRejectAllFromPerson, uidModerator, encode(reject)).Code)
+	reject.RequestID = "reject-all"
+	denied := e.do(http.MethodPost, PathRejectAllFromPerson, uidViewerB, encode(reject))
+	require.GreaterOrEqual(t, denied.Code, 400)
+	answer := e.must(http.MethodPost, PathRejectAllFromPerson, uidModerator, encode(reject))
+	require.Contains(t, answer.Body.String(), "rejected")
+}

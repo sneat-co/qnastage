@@ -151,7 +151,7 @@ func TestByCode_RefusalOrder(t *testing.T) {
 			return err
 		},
 		"vote": func(c Caller, r QuestionByCodeRequest) error {
-			_, err := f.VoteByCode(ctx, c, VoteByCodeRequest(r))
+			_, err := f.VoteByCode(ctx, c, VoteByCodeRequest{Code: r.Code, QuestionID: r.QuestionID})
 			return err
 		},
 	}

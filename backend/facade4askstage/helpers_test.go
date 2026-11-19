@@ -88,6 +88,9 @@ type env struct {
 	// calendar, when set, is the ShowEntryPort and the Happenings port of
 	// every facade the env makes: the dating steps need it.
 	calendar *fakeCalendar
+	// video, when set, switches video questions on in every facade the env
+	// makes (video_test.go).
+	video *VideoOptions
 }
 
 func newEnv(t *testing.T) *env {
@@ -98,7 +101,7 @@ func newEnv(t *testing.T) *env {
 }
 
 func (e *env) facade(db dal.TransactionCoordinator) *Facade {
-	o := Options{Now: e.clock.now, Roles: defaultRoles(), Happenings: existingHappening(), SpaceRoles: e.spaceRoles}
+	o := Options{Now: e.clock.now, Roles: defaultRoles(), Happenings: existingHappening(), SpaceRoles: e.spaceRoles, Video: e.video}
 	if e.random != nil {
 		o.Random = prefixReader(e.random)
 	}

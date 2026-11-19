@@ -69,6 +69,12 @@ type ShowDbo struct {
 	Extensions     int        `json:"extensions,omitempty" firestore:"extensions,omitempty"`
 	CreatedBy      string     `json:"createdBy" firestore:"createdBy"`
 	CreatedAt      time.Time  `json:"createdAt" firestore:"createdAt"`
+
+	// The video-question counters (video.go; VIDEO_QUESTIONS_SHEET.md
+	// Sheet V2): waiting or approved, waiting, and recordings given AI text.
+	ClipsHeld    int `json:"clipsHeld,omitempty" firestore:"clipsHeld,omitempty"`
+	ClipsWaiting int `json:"clipsWaiting,omitempty" firestore:"clipsWaiting,omitempty"`
+	AIRuns       int `json:"aiRuns,omitempty" firestore:"aiRuns,omitempty"`
 }
 
 // SpaceDbo is the AskStage space record spaces/{space}/ext/askstage
@@ -274,6 +280,13 @@ type Entry struct {
 	Name   string     `json:"name,omitempty" firestore:"name,omitempty"`
 	At     *time.Time `json:"at,omitempty" firestore:"at,omitempty"`
 	Hidden bool       `json:"hidden,omitempty" firestore:"hidden,omitempty"`
+
+	// An approved video question's public part (video.go; Sheet V2): the
+	// text's source, the AI's text, the clip's public name and its seconds.
+	Src  string `json:"src,omitempty" firestore:"src,omitempty"`
+	AI   string `json:"ai,omitempty" firestore:"ai,omitempty"`
+	Clip string `json:"clip,omitempty" firestore:"clip,omitempty"`
+	Sec  int    `json:"sec,omitempty" firestore:"sec,omitempty"`
 }
 
 // PageDbo is board/page-{k} (Appendix A): 100 entries and the list version
@@ -324,6 +337,12 @@ type QuestionDbo struct {
 	PresentedAt *time.Time      `json:"presentedAt" firestore:"presentedAt"`
 	FinishedAt  *time.Time      `json:"finishedAt" firestore:"finishedAt"`
 	CallIn      *QuestionCallIn `json:"callIn" firestore:"callIn"`
+
+	// A video question's part (video.go; Sheet V2): who wrote the text, the
+	// AI's own text when the viewer changed it, and the clip.
+	TextSource string         `json:"textSource,omitempty" firestore:"textSource,omitempty"`
+	AIText     string         `json:"aiText,omitempty" firestore:"aiText,omitempty"`
+	Video      *QuestionVideo `json:"video,omitempty" firestore:"video,omitempty"`
 }
 
 // Author is question.author.
@@ -356,12 +375,21 @@ type PersonDbo struct {
 	Mine             map[string]string      `json:"mine" firestore:"mine"`
 	Votes            map[string]bool        `json:"votes" firestore:"votes"`
 	CallIn           *PersonCallIn          `json:"callIn" firestore:"callIn"`
+
+	// Video questions (video.go; Sheet V2): the one unsent recording, the
+	// show's recordings and AI texts, and "no more video in this show".
+	Draft      *ClipDraft `json:"draft,omitempty" firestore:"draft,omitempty"`
+	Recordings int        `json:"recordings,omitempty" firestore:"recordings,omitempty"`
+	AITexts    int        `json:"aiTexts,omitempty" firestore:"aiTexts,omitempty"`
+	NoVideo    bool       `json:"noVideo,omitempty" firestore:"noVideo,omitempty"`
 }
 
 // PendingText is one waiting question kept on the person record.
 type PendingText struct {
 	Text string    `json:"text" firestore:"text"`
 	At   time.Time `json:"at" firestore:"at"`
+	// V marks a waiting video question (Sheet V2).
+	V bool `json:"v,omitempty" firestore:"v,omitempty"`
 }
 
 // PersonCallIn is person.callIn (Sheet C; written by a later slice).
@@ -461,6 +489,19 @@ const (
 	FieldLevel       = "level"
 	FieldKind        = "kind"
 	FieldPublishedAt = "publishedAt"
+	// The video questions' fields (video.go).
+	FieldDraft        = "draft"
+	FieldRecordings   = "recordings"
+	FieldAITexts      = "aiTexts"
+	FieldNoVideo      = "noVideo"
+	FieldVideo        = "video"
+	FieldPub          = "pub"
+	FieldPurge        = "purge"
+	FieldAIText       = "aiText"
+	FieldTextSource   = "textSource"
+	FieldClipsHeld    = "clipsHeld"
+	FieldClipsWaiting = "clipsWaiting"
+	FieldAIRuns       = "aiRuns"
 )
 
 // Str returns a pointer to s, for a nullable string field.
