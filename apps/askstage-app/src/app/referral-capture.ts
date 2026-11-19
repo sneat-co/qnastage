@@ -4,8 +4,24 @@ import {
   makeEnvironmentProviders,
   PLATFORM_ID,
   provideEnvironmentInitializer,
+  DestroyRef,
 } from '@angular/core';
+import { SneatApiService } from '@sneat/api';
 import {
+  catchError,
+  distinctUntilChanged,
+  EMPTY,
+  exhaustMap,
+  fromEvent,
+  map,
+  merge,
+  startWith,
+  switchMap,
+  tap,
+} from 'rxjs';
+import {
+  clearReferralCodes,
+  SneatAuthStateService,
   captureReferralFromUrl,
   isReferralCode,
   readReferralCodes,
@@ -36,6 +52,57 @@ export function provideReferralCapture(
       if (navigation?.type === 'navigate') {
         captureAskstageReferral(doc.location.href, config);
       }
+      if (
+        config.serverAcceptsReferralCodes !== true ||
+        config.accountRecordingEnabled !== true ||
+        !doc.defaultView
+      )
+        return;
+      const api = inject(SneatApiService);
+      const auth = inject(SneatAuthStateService);
+      const view = doc.defaultView;
+      let account: string | undefined;
+      const subscription = auth.authUser
+        .pipe(
+          map((user) => (user?.isAnonymous === false ? user.uid : undefined)),
+          distinctUntilChanged(),
+          switchMap((uid) => {
+            if (account && account !== uid) clearReferralCodes();
+            account = uid;
+            if (!uid) return EMPTY;
+            return merge(
+              fromEvent(view, 'online'),
+              fromEvent(view, 'focus'),
+            ).pipe(
+              startWith(null),
+              exhaustMap(() => {
+                const codes = readReferralCodes();
+                if (!codes.length) return EMPTY;
+                return api
+                  .post<void>('invites/record_referral_codes', {
+                    productID: 'askstage',
+                    expectedUserID: uid,
+                    codes,
+                  })
+                  .pipe(
+                    tap(() => {
+                      if (
+                        account === uid &&
+                        JSON.stringify(readReferralCodes()) ===
+                          JSON.stringify(codes)
+                      )
+                        clearReferralCodes();
+                    }),
+                    // Device hints survive a lost response. Focus, reconnect or the next
+                    // app visit will retry; the server preserves the first recording.
+                    catchError(() => EMPTY),
+                  );
+              }),
+            );
+          }),
+        )
+        .subscribe();
+      inject(DestroyRef).onDestroy(() => subscription.unsubscribe());
     }),
   ]);
 }

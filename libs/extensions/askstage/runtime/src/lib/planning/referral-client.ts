@@ -18,6 +18,8 @@ export interface ReferralDeviceStore {
 
 export interface AskstageReferralConfig {
   readonly serverAcceptsReferralCodes: boolean;
+  /** Signed account recording is mounted by the native host. */
+  readonly accountRecordingEnabled?: boolean;
   /** Enable partner self-service only when the mint and landing are both available. */
   readonly partnerLinksEnabled?: boolean;
   /** Exact origin and path of the approved public referral landing page. */

@@ -2,11 +2,14 @@ import { DOCUMENT } from '@angular/common';
 import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
+  SneatAuthStateService,
   readReferralCodes,
   REFERRAL_CODES_STORAGE_KEY,
 } from '@sneat/auth-core';
 import { ASKSTAGE_REFERRAL_CONFIG } from '@sneat/extension-askstage';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SneatApiService } from '@sneat/api';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { provideReferralCapture } from './referral-capture';
 
 const landing = new URL('https://askstage.test/app');
@@ -86,6 +89,68 @@ describe('AskStage referral capture on application startup', () => {
     visit(landing.href + ref + '&PIN=private');
     visit(landing.href + ref, false);
     visit(landing.href + ref, true, 'server');
+    expect(readReferralCodes()).toEqual([]);
+  });
+});
+
+describe('recording links on the authenticated account', () => {
+  const buyer = { uid: 'buyer-a', isAnonymous: false };
+  function setup() {
+    const users = new BehaviorSubject<null | typeof buyer>(null);
+    const post = vi.fn().mockReturnValue(of(null));
+    const view = Object.assign(new EventTarget(), {
+      performance: { getEntriesByType: () => [{ type: 'navigate' }] },
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        {
+          provide: DOCUMENT,
+          useValue: {
+            location: { href: landing.href + '?ref=' + first },
+            defaultView: view,
+          },
+        },
+        { provide: SneatAuthStateService, useValue: { authUser: users } },
+        { provide: SneatApiService, useValue: { post } },
+        provideReferralCapture({
+          landing,
+          accountRecordingEnabled: true,
+          serverAcceptsReferralCodes: true,
+          isFirstNewShowRequest: () => false,
+        }),
+      ],
+    });
+    TestBed.inject(ASKSTAGE_REFERRAL_CONFIG);
+    return { users, post, view };
+  }
+  it('records after full signup, preserves hints on a lost reply, retries on focus and clears only the confirmed list', () => {
+    const { users, post, view } = setup();
+    users.next({ uid: 'guest', isAnonymous: true });
+    expect(post).not.toHaveBeenCalled();
+    const codes = readReferralCodes();
+    post.mockReturnValueOnce(throwError(() => new Error('lost reply')));
+    users.next(buyer);
+    expect(post).toHaveBeenCalledWith('invites/record_referral_codes', {
+      expectedUserID: buyer.uid,
+      productID: 'askstage',
+      codes,
+    });
+    expect(readReferralCodes()).toEqual(codes);
+    view.dispatchEvent(new Event('focus'));
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(readReferralCodes()).toEqual([]);
+    view.dispatchEvent(new Event('online'));
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+  it('does not send an unresolved account handoff to a second UID', () => {
+    const { users, post } = setup();
+    const late = new Subject<void>();
+    post.mockReturnValue(late);
+    users.next(buyer);
+    users.next({ uid: 'other', isAnonymous: false });
+    late.next();
+    expect(post).toHaveBeenCalledTimes(1);
     expect(readReferralCodes()).toEqual([]);
   });
 });
