@@ -397,6 +397,13 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 .page-hero h1{font-size:clamp(44px,5vw,70px);line-height:1.02;margin:22px 0 22px;max-width:820px}
 .page-hero>p{max-width:560px;font-size:17px;line-height:1.65}
 .page-hero .hero-actions{margin-top:28px}
+/* Page hero with art: two columns like the home hero (copy left, arched art right) */
+.hands .page-hero.hero-has-art{display:grid;grid-template-columns:.9fr 1.1fr;align-items:center;gap:25px;min-height:480px;padding-block:48px}
+.hands .page-hero.hero-has-art .hero-copy{padding-block:12px;min-width:0}
+.hands .page-hero.hero-has-art h1{font-size:clamp(40px,4.4vw,62px);margin:18px 0;overflow-wrap:break-word}
+.hands .page-hero.hero-has-art .hero-copy>p{max-width:400px;font-size:16px}
+.hands .page-hero.hero-has-art .hero-art{height:420px}
+.hands .page-hero.hero-has-art.notfound{min-height:480px;justify-content:normal}
 .stages{display:grid;gap:0}
 .stage-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:70px;align-items:center;padding-block:56px;border-top:1px solid var(--line)}
 .stage-row:first-child{border-top:0;padding-top:0}
@@ -466,11 +473,18 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 .footer-note{font:11px var(--mono);color:var(--muted)}
 .notfound{min-height:62vh;display:flex;flex-direction:column;justify-content:center}
 @media(max-width:1100px){.stage-row{gap:40px}}
+@media(max-width:1100px){.hands .page-hero.hero-has-art .hero-art{height:380px}}
 @media(max-width:700px){
 .page-hero{padding-block:40px 48px}
 .page-hero h1{font-size:42px;margin:16px 0}
 .page-hero>p{font-size:15px}
 .page-hero .hero-actions{flex-wrap:wrap}
+.hands .page-hero.hero-has-art{display:flex;flex-direction:column;align-items:stretch;min-height:0;gap:0;padding-block:28px 0}
+.hands .page-hero.hero-has-art .hero-copy{padding:0}
+.hands .page-hero.hero-has-art h1{font-size:38px;line-height:1.02;margin:16px 0}
+.hands .page-hero.hero-has-art .hero-copy>p{font-size:14px;max-width:330px}
+.hands .page-hero.hero-has-art .hero-art{height:265px;margin:25px -5px 0}
+.hands .page-hero.hero-has-art.notfound{min-height:0}
 .stage-row{grid-template-columns:1fr;gap:26px;padding-block:40px}
 .stage-row:nth-child(even) .stage-copy{order:0}
 .stage-row h2{font-size:32px}
