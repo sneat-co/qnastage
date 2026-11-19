@@ -1,0 +1,130 @@
+// Copyright 2026 Sneat.co
+package api4askstage
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/stretchr/testify/require"
+)
+
+// guestHTTPPort is a one-invite Invitus and the admission step.
+type guestHTTPPort struct {
+	inv      f.GuestInviteRecord
+	minted   bool
+	admitted string
+}
+
+func (p *guestHTTPPort) Mint(_ context.Context, show dal4askstage.ShowRef, inviter, _ string) (f.GuestInviteRecord, error) {
+	p.inv = f.GuestInviteRecord{InviteID: "inv1", Pin: "pin1", Show: show, InviterUID: inviter, Status: f.GuestInvitePending,
+		Created: time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC)}
+	p.minted = true
+	return p.inv, nil
+}
+func (p *guestHTTPPort) List(context.Context, dal4askstage.ShowRef) ([]f.GuestInviteRecord, error) {
+	if !p.minted {
+		return nil, nil
+	}
+	return []f.GuestInviteRecord{p.inv}, nil
+}
+func (p *guestHTTPPort) Revoke(_ context.Context, _ dal4askstage.ShowRef, id string) error {
+	if id != p.inv.InviteID {
+		return f.ErrGuestInviteInvalid
+	}
+	p.inv.Status = f.GuestInviteRevoked
+	return nil
+}
+func (p *guestHTTPPort) Resolve(_ context.Context, id, pin string) (f.GuestInviteRecord, error) {
+	if !p.minted || id != p.inv.InviteID || pin != p.inv.Pin {
+		return f.GuestInviteRecord{}, f.ErrGuestInviteInvalid
+	}
+	return p.inv, nil
+}
+func (p *guestHTTPPort) Claim(_ context.Context, id, pin, uid string, accept bool) (f.GuestInviteRecord, error) {
+	if _, err := p.Resolve(context.Background(), id, pin); err != nil {
+		return p.inv, err
+	}
+	if p.inv.ClaimedBy == "" {
+		p.inv.ClaimedBy, p.inv.Status = uid, f.GuestInviteDeclined
+		if accept {
+			p.inv.Status = f.GuestInviteAccepted
+		}
+	}
+	return p.inv, nil
+}
+func (p *guestHTTPPort) AdmitGuest(_ context.Context, _ dal4askstage.ShowRef, _, guest string) error {
+	p.admitted = guest
+	return nil
+}
+
+func guestHTTPEnv(t *testing.T) (*env, *guestHTTPPort) {
+	e := newEnv(t)
+	p := new(guestHTTPPort)
+	o := options(e.clock, 2)
+	o.StaffGrants = &viewersHTTPPort{}
+	o.GuestInvites, o.GuestAdmission = p, p
+	o.CallerBroadcastWording = f.CallerBroadcastNoticeID
+	o.CallInConsents = syntheticCallInConsent{}
+	o.CallInEntitlements = &syntheticEntitlements{roles: map[string][]string{uidViewerA: {f.ParticipantRoleGuest}}}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	s := e.storedShow(showID)
+	s.Level = &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}
+	require.NoError(t, e.db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(testShow), s))
+	}))
+	return e, p
+}
+
+// The guest invite journey over HTTP: the owner mints and lists; the invited
+// person reads, accepts and consents; the owner revokes; refusals map to
+// their codes.
+func TestGuestInviteRoutes(t *testing.T) {
+	e, p := guestHTTPEnv(t)
+	create := fmt.Sprintf(`{"code":%q,"requestID":"rq-guest-1"}`, e.code)
+	w := e.must(http.MethodPost, PathCreateGuestInvite, uidOwner, create)
+	require.JSONEq(t, `{"inviteID":"inv1","pin":"pin1","status":"pending","created":"2026-11-19T10:00:00Z"}`, w.Body.String())
+	require.Equal(t, http.StatusNotFound, e.do(http.MethodPost, PathCreateGuestInvite, uidMember, create).Code)
+
+	w = e.must(http.MethodGet, PathShowGuests+"?code="+e.code, uidOwner, "")
+	require.JSONEq(t, `{"invites":[{"inviteID":"inv1","pin":"pin1","status":"pending","created":"2026-11-19T10:00:00Z"}],
+		"guests":[{"contactID":"contact1","name":"Ann Viewer"}],"limit":20}`, w.Body.String())
+	require.Equal(t, http.StatusNotFound, e.do(http.MethodGet, PathShowGuests+"?code="+e.code, uidMember, "").Code)
+
+	invite := fmt.Sprintf(`{"code":%q,"inviteID":"inv1","pin":"pin1"}`, e.code)
+	w = e.must(http.MethodPost, PathGuestInvite, uidViewerA, invite)
+	require.JSONEq(t, `{"status":"pending"}`, w.Body.String())
+	w = e.do(http.MethodPost, PathGuestInvite, uidViewerA, fmt.Sprintf(`{"code":%q,"inviteID":"inv1","pin":"nope"}`, e.code))
+	require.Equal(t, http.StatusNotFound, w.Code)
+	require.Contains(t, w.Body.String(), `"code":"guest_invite_invalid"`)
+
+	w = e.must(http.MethodPost, PathAcceptGuestInvite, uidViewerA, invite)
+	require.JSONEq(t, `{"status":"accepted","mine":true}`, w.Body.String())
+	require.Equal(t, uidViewerA, p.admitted)
+	w = e.must(http.MethodPost, PathDeclineGuestInvite, uidViewerA, invite) // already accepted: the answer stays
+	require.JSONEq(t, `{"status":"accepted","mine":true}`, w.Body.String())
+	w = e.do(http.MethodPost, PathAcceptGuestInvite, uidViewerB, invite)
+	require.Equal(t, http.StatusGone, w.Code)
+
+	consent := fmt.Sprintf(`{"code":%q,"wording":%q}`, e.code, f.CallerBroadcastNoticeID)
+	w = e.must(http.MethodPost, PathGiveGuestBroadcastConsent, uidViewerA, consent)
+	require.JSONEq(t, `{"consent":"yes"}`, w.Body.String())
+	require.Equal(t, http.StatusNotFound, e.do(http.MethodPost, PathGiveGuestBroadcastConsent, uidViewerB, consent).Code)
+
+	revoke := fmt.Sprintf(`{"code":%q,"inviteID":"inv1"}`, e.code)
+	w = e.must(http.MethodPost, PathRevokeGuestInvite, uidOwner, revoke)
+	require.JSONEq(t, `{"inviteID":"inv1","status":"revoked"}`, w.Body.String())
+	require.Equal(t, http.StatusNotFound, e.do(http.MethodPost, PathRevokeGuestInvite, uidMember, revoke).Code)
+	require.Equal(t, http.StatusGone, e.do(http.MethodPost, PathAcceptGuestInvite, uidViewerA, invite).Code)
+
+	require.Equal(t, http.StatusUnauthorized, e.do(http.MethodPost, PathAcceptGuestInvite, "", invite).Code)
+	require.Equal(t, http.StatusMethodNotAllowed, e.do(http.MethodGet, PathAcceptGuestInvite, uidViewerA, "").Code)
+	require.Equal(t, http.StatusBadRequest, e.do(http.MethodPost, PathGuestInvite, uidViewerA, `{"code":"x","pin":"p","extra":1}`).Code)
+}

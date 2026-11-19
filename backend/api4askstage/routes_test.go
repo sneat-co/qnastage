@@ -457,6 +457,10 @@ func TestErrorTable(t *testing.T) {
 		{facade4askstage.ErrForbidden, 403, "forbidden", "", ""},
 		{facade4askstage.ErrShowNotFound, 404, "show_not_found", "", ""},
 		{facade4askstage.ErrQuestionNotFound, 404, "question_not_found", "", ""},
+		{facade4askstage.ErrGuestInviteInvalid, 404, "guest_invite_invalid", "", ""},
+		{facade4askstage.ErrGuestInviteClosed, 410, "guest_invite_closed", "", ""},
+		{facade4askstage.ErrGuestInviteLimit, 409, "limit_reached", "", "guestInvites"},
+		{facade4askstage.ErrGuestInvitesUnavailable, 503, "guest_invites_unavailable", "", ""},
 		{errNoRoute, 404, "not_found", "", ""},
 		{errors.Join(facade4askstage.ErrBadRequest, errors.New("spaceID x")), 400, "bad_request", "", ""},
 		{errBadBody, 400, "bad_request", "", ""},
@@ -506,7 +510,8 @@ func TestErrorTable(t *testing.T) {
 		facade4askstage.ErrNoFreeCode, facade4askstage.ErrCountNotDue, facade4askstage.ErrShowNotStarted, facade4askstage.ErrStale,
 		facade4askstage.ErrNotStartedLimit, facade4askstage.ErrPerDayLimit,
 		facade4askstage.ErrMovesLimit, facade4askstage.ErrShowEntryExists, facade4askstage.ErrShowEntryNotFound,
-		facade4askstage.ErrVideoNotAvailable, facade4askstage.ErrStartPassed} {
+		facade4askstage.ErrVideoNotAvailable, facade4askstage.ErrStartPassed,
+		facade4askstage.ErrGuestInviteInvalid, facade4askstage.ErrGuestInviteClosed, facade4askstage.ErrGuestInviteLimit} {
 		if classify(err) == unavailable {
 			t.Errorf("%v is not in the table", err)
 		}

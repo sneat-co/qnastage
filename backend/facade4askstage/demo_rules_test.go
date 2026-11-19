@@ -250,6 +250,15 @@ func TestAC_ViewerSpeakerPrecedence(t *testing.T) {
 	page, err = e.f.MyShowParticipationByCode(t.Context(), viewer2, prompt.Code, "")
 	require.NoError(t, err)
 	require.False(t, page.Viewer)
+	require.False(t, page.Guest)
+	// an invited guest (R7.1a): the page knows it, and it offers no Watch
+	e.f.roomMemberAccess = memberReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error) {
+		return RoomMemberAccess{Member: true, ContactID: "c-v2", Roles: []string{ParticipantRoleGuest}}, nil
+	})
+	page, err = e.f.MyShowParticipationByCode(t.Context(), viewer2, prompt.Code, "")
+	require.NoError(t, err)
+	require.True(t, page.Guest)
+	require.False(t, page.Viewer)
 }
 
 // AC free-demo-never-uses-pack-credit: with a pack-funded reservation port,

@@ -29,6 +29,7 @@
 
 <ion-content>
   <div class="page">
+    <askstage-guest-backstage [code]="code()" [signedIn]="$signedIn()" />
     @if ($state() === 'live') {
       <askstage-viewer-watch
         [code]="code()"
@@ -44,9 +45,8 @@
         <ion-list lines="none">
           <ion-item>
             <ion-label class="ion-text-wrap">
-              No show answers to the code <strong>{{ code() }}</strong
-              >, or the connection is down. Check the code on the stream and try
-              again.
+              No show answers to the code <strong>{{ code() }}</strong>, or the
+              connection is down. Check the code on the stream and try again.
             </ion-label>
           </ion-item>
           <ion-item>

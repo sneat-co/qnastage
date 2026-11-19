@@ -46,6 +46,8 @@ func memberRoomKind(a RoomMemberAccess) string {
 		return RoomKindModerator
 	case a.Owner || a.Admin:
 		return RoomKindOrganizer
+	case slices.Contains(a.Roles, ParticipantRoleGuest):
+		return RoomKindGuest
 	default:
 		return ""
 	}
