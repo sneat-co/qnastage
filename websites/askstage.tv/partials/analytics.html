@@ -21,7 +21,7 @@
     try { v = localStorage.getItem('ga-consent'); } catch (e) {}
     return v === 'granted' || v === 'denied' ? v : null;
   }
-  var stored = readChoice();
+  var stored = readChoice(); // at parse time only; later checks call readChoice()
 
   var loaded = false;
   // The only place a request to Google can start; called only after consent.
@@ -70,10 +70,16 @@
     try { localStorage.setItem('ga-consent', v); } catch (e) {}
     if (v === 'granted') loadAnalytics();
     else disableAnalytics();
+    hideBanner(true);
+  }
+  function hideBanner(refocus) {
     var b = document.getElementById('ga-consent-banner');
-    if (b) { b.remove(); restoreFocus(); }
+    if (!b) return;
+    b.remove();
+    if (refocus) restoreFocus(); else opener = null;
   }
   function showBanner(moveFocus) {
+    if (!document.body) return;
     var old = document.getElementById('ga-consent-banner');
     if (old) { if (moveFocus) old.querySelector('button').focus(); return; }
     var b = document.createElement('div');
@@ -101,10 +107,9 @@
   function resync() {
     var v = readChoice();
     if (v === 'granted') loadAnalytics();
-    else {
-      disableAnalytics();
-      if (!v) showBanner();
-    }
+    else disableAnalytics();
+    if (v) hideBanner(false);
+    else showBanner();
   }
   window.addEventListener('pageshow', function (e) { if (e.persisted) resync(); });
   window.addEventListener('storage', function (e) { if (e.key === 'ga-consent' || e.key === null) resync(); });
@@ -114,7 +119,7 @@
       link.closest('li').hidden = false;
       link.addEventListener('click', function (e) { e.preventDefault(); window.askstageCookieSettings(link); });
     }
-    if (!stored) showBanner();
+    if (!readChoice()) showBanner();
   });
 })();
 </script>

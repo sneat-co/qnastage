@@ -257,6 +257,16 @@ test('another tab accepting loads the tag here without a second copy', () => {
   f.fire('storage', { key: 'ga-consent' });
   f.fire('storage', { key: null });
   assert.deepEqual(f.requests, [`script.src ${GA_SRC}`]);
+  assert.equal(f.showing(), false, 'the open banner closes once another tab decides');
+});
+
+test('a decline in another tab closes this page\'s open banner', () => {
+  const f = fixture();
+  assert.equal(f.showing(), true);
+  f.storage.set('ga-consent', 'denied');
+  f.fire('pageshow', { persisted: true });
+  assert.equal(f.showing(), false);
+  assert.deepEqual(f.requests, []);
 });
 
 test('closing the first-visit banner keeps the scroll position', () => {
