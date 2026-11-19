@@ -91,8 +91,18 @@ type GuestInvites interface {
 // GuestAdmission gives an accepted guest the show role: it ensures the
 // guest's (non-member) contact in the show's Space and grants Calendarius's
 // "guest" role, re-checking that the inviter may still invite. Idempotent.
+// The host must call stillAccepted inside the grant transaction, with that
+// transaction, before any write, and grant nothing when it fails: it proves
+// the invite was not revoked between the claim and the grant.
 type GuestAdmission interface {
-	AdmitGuest(ctx context.Context, show dal4askstage.ShowRef, inviterUID, guestUID string) error
+	AdmitGuest(ctx context.Context, show dal4askstage.ShowRef, inviterUID, guestUID string, stillAccepted func(context.Context, dal.ReadSession) error) error
+}
+
+// GuestInviteTxReader re-reads one invite through the caller's session.
+// AcceptedInTx answers ErrGuestInviteClosed unless the invite is the show's
+// and still accepted by userID; other errors are read faults.
+type GuestInviteTxReader interface {
+	AcceptedInTx(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, inviteID, userID string) error
 }
 
 // GuestInviteRequest names a show and, for create, the client's retry key.
@@ -110,8 +120,11 @@ type GuestInviteAnswer struct {
 // ShowGuestsAnswer is GET show_guests: the show's invites and current guests.
 type ShowGuestsAnswer struct {
 	Invites []GuestInviteAnswer `json:"invites"`
-	Guests  []ShowViewer        `json:"guests"`
+	Guests  []ShowGuest         `json:"guests"`
 	Limit   int                 `json:"limit"`
+	// StageRev is the stage revision set_guest_stage takes (0 before anyone
+	// entered the room).
+	StageRev int `json:"stageRev"`
 }
 
 // GuestInviteRef is what a guest presents: the show code, invite and PIN.
@@ -222,7 +235,7 @@ func (f *Facade) ShowGuestsByCode(ctx context.Context, caller Caller, code strin
 		return nil, err
 	}
 	slices.SortStableFunc(invites, func(a, b GuestInviteRecord) int { return b.Created.Compare(a.Created) })
-	answer := &ShowGuestsAnswer{Invites: make([]GuestInviteAnswer, 0, len(invites)), Guests: []ShowViewer{}, Limit: MaxGuestInvites}
+	answer := &ShowGuestsAnswer{Invites: make([]GuestInviteAnswer, 0, len(invites)), Guests: []ShowGuest{}, Limit: MaxGuestInvites}
 	for _, inv := range invites {
 		a := GuestInviteAnswer{InviteID: inv.InviteID, Status: inv.Status, Created: inv.Created}
 		if inv.Status == GuestInvitePending {
@@ -234,12 +247,35 @@ func (f *Facade) ShowGuestsByCode(ctx context.Context, caller Caller, code strin
 	if !ok {
 		return nil, ErrCalendarUnavailable
 	}
+	if err = f.guestStageReady(); err != nil {
+		return nil, err
+	}
 	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		answer.Guests = answer.Guests[:0]
 		holders, err := reader.RoleHolderBriefs(ctx, tx, show, ParticipantRoleGuest)
-		for _, h := range holders {
-			answer.Guests = append(answer.Guests, ShowViewer(h))
+		if err != nil {
+			return err
 		}
-		return err
+		users, err := f.guestUsers(ctx, tx, show, invites)
+		if err != nil {
+			return err
+		}
+		st, err := f.readStage(ctx, tx, show)
+		if err != nil {
+			return err
+		}
+		answer.StageRev = st.Rev
+		for _, h := range holders {
+			g := ShowGuest{ContactID: h.ContactID, Name: h.Name, Broadcast: GuestBroadcastAbsent}
+			if uid, ok := users[h.ContactID]; ok {
+				g.OnStage = slices.Contains(st.OnAir, uid)
+				if g.Broadcast, err = f.guestBroadcast(ctx, tx, show, uid); err != nil {
+					return err
+				}
+			}
+			answer.Guests = append(answer.Guests, g)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -329,6 +365,9 @@ func (f *Facade) answerGuestInvite(ctx context.Context, caller Caller, r GuestIn
 	if err != nil {
 		return nil, err
 	}
+	if accept && f.guestInviteTx == nil {
+		return nil, ErrGuestInvitesUnavailable // fail closed: no in-transaction re-check
+	}
 	if err = guestManageableState(s); err != nil {
 		return nil, err
 	}
@@ -349,7 +388,11 @@ func (f *Facade) answerGuestInvite(ctx context.Context, caller Caller, r GuestIn
 		if inv.Status != GuestInviteAccepted || inv.ClaimedBy != caller.UserID || inv.Show != show {
 			return nil, ErrGuestInviteClosed
 		}
-		if err = f.guestAdmission.AdmitGuest(ctx, show, inv.InviterUID, caller.UserID); err != nil {
+		inviteID, uid := r.InviteID, caller.UserID
+		stillAccepted := func(ctx context.Context, tx dal.ReadSession) error {
+			return f.guestInviteTx.AcceptedInTx(ctx, tx, show, inviteID, uid)
+		}
+		if err = f.guestAdmission.AdmitGuest(ctx, show, inv.InviterUID, caller.UserID, stillAccepted); err != nil {
 			return nil, err
 		}
 	}
@@ -415,21 +458,24 @@ func (f *Facade) GuestBroadcastConsentByCode(ctx context.Context, caller Caller,
 
 // revokeGuestInvitesOf revokes the accepted invites of the guest whose
 // contact is contactID, so a removed guest cannot re-admit themselves with
-// their old link. It runs before the role removal, while the guest's user
-// still resolves to that contact. Authority is the managers' (create/list).
-func (f *Facade) revokeGuestInvitesOf(ctx context.Context, caller Caller, code, contactID string) error {
+// their old link, and answers the users who claimed that contact's invites
+// (a revoked one too: a retry after a failed removal must still find them).
+// It runs before the role removal, while the guest's user still resolves to
+// that contact. Authority is the managers' (create/list).
+func (f *Facade) revokeGuestInvitesOf(ctx context.Context, caller Caller, code, contactID string) ([]string, error) {
 	show, _, err := f.guestManagedShow(ctx, caller, code)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	invites, err := f.guestInvites.List(ctx, show)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var theirs []string
+	var theirs, uids []string
 	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		theirs, uids = nil, nil
 		for _, inv := range invites {
-			if inv.Status != GuestInviteAccepted || inv.ClaimedBy == "" {
+			if inv.ClaimedBy == "" || (inv.Status != GuestInviteAccepted && inv.Status != GuestInviteRevoked) {
 				continue
 			}
 			a, err := f.callInEntitlements.Read(ctx, tx, show, inv.ClaimedBy)
@@ -439,19 +485,25 @@ func (f *Facade) revokeGuestInvitesOf(ctx context.Context, caller Caller, code, 
 			if err != nil {
 				return err
 			}
-			if a.ContactID == contactID {
+			if a.ContactID != contactID {
+				continue
+			}
+			if !slices.Contains(uids, inv.ClaimedBy) {
+				uids = append(uids, inv.ClaimedBy)
+			}
+			if inv.Status == GuestInviteAccepted {
 				theirs = append(theirs, inv.InviteID)
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, id := range theirs {
 		if err = f.guestInvites.Revoke(ctx, show, id); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return uids, nil
 }

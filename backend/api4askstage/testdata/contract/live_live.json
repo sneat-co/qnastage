@@ -5,7 +5,7 @@
     "CDN-Cache-Control": "public, max-age=5",
     "Cache-Control": "public, max-age=0",
     "Content-Type": "application/json",
-    "ETag": "\"5c681f20377ee17ac32c00d3f35b14a0\"",
+    "ETag": "\"9e6bc0aa9447af2580d87cf42dae41b0\"",
     "X-Askstage-As-Of": "2026-11-20T18:00:33.6Z"
   },
   "body": {
@@ -25,6 +25,7 @@
       "q_VqmjO3vi33geUwA08c": 1
     },
     "asOf": "2026-11-20T18:00:33.6Z",
-    "pollSeconds": 5
+    "pollSeconds": 5,
+    "onAir": false
   }
 }

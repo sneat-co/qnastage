@@ -24,6 +24,12 @@ type guestInvitesFake struct {
 	claimErr, admitErr                      error
 	forgeClaim                              func(*GuestInviteRecord) // tampers with Claim's answer
 	admitted                                []string
+	// db runs AdmitGuest's grant transaction; beforeGrant runs just before it
+	// (a racing revoke); acceptedErr faults the in-transaction re-read.
+	db          dal.DB
+	beforeGrant func()
+	acceptedErr error
+	grantTx     dal.ReadSession
 }
 
 func newGuestInvites() *guestInvitesFake {
@@ -101,11 +107,34 @@ func (g *guestInvitesFake) Claim(_ context.Context, inviteID, pin, userID string
 	return out, nil
 }
 
-func (g *guestInvitesFake) AdmitGuest(_ context.Context, show dal4askstage.ShowRef, inviterUID, guestUID string) error {
+func (g *guestInvitesFake) AdmitGuest(ctx context.Context, show dal4askstage.ShowRef, inviterUID, guestUID string, stillAccepted func(context.Context, dal.ReadSession) error) error {
 	if g.admitErr != nil {
 		return g.admitErr
 	}
+	if g.beforeGrant != nil {
+		g.beforeGrant()
+	}
+	if err := g.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		g.grantTx = tx
+		return stillAccepted(ctx, tx)
+	}); err != nil {
+		return err
+	}
 	g.admitted = append(g.admitted, fmt.Sprintf("%s/%s:%s<-%s", show.SpaceID, show.ShowID, guestUID, inviterUID))
+	return nil
+}
+
+func (g *guestInvitesFake) AcceptedInTx(_ context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, inviteID, userID string) error {
+	if tx == nil || tx != g.grantTx {
+		panic("not the grant transaction")
+	}
+	if g.acceptedErr != nil {
+		return g.acceptedErr
+	}
+	r, ok := g.invites[inviteID]
+	if !ok || r.Show != show || r.Status != GuestInviteAccepted || r.ClaimedBy != userID {
+		return ErrGuestInviteClosed
+	}
 	return nil
 }
 
@@ -135,8 +164,9 @@ func newGuestEnv(t *testing.T) *guestEnv {
 	t.Helper()
 	db, _, p, r := staffSeed(t)
 	e := &guestEnv{db: db, g: newGuestInvites(), b: &guestBriefsFixture{staffFixture: p}, code: r.Code}
+	e.g.db = db
 	e.put(t, dbo4askstage.ShowStateLive)
-	e.f = NewFacade(db, Options{StaffGrants: e.b, SpaceRoles: defaultSpaceRoles(), Roles: defaultRoles(), GuestInvites: e.g, GuestAdmission: e.g})
+	e.f = NewFacade(db, Options{StaffGrants: e.b, SpaceRoles: defaultSpaceRoles(), Roles: defaultRoles(), GuestInvites: e.g, GuestAdmission: e.g, GuestInviteTxReader: e.g})
 	return e
 }
 
@@ -223,6 +253,7 @@ func TestShowGuestsByCode(t *testing.T) {
 	first, second := e.mint(t), e.mint(t)
 	e.g.invites[first.InviteID].Status = GuestInviteAccepted
 	e.b.briefs = []RoleHolderBrief{{ContactID: "c-guest", Name: "Gus"}}
+	e.f.callInTurns, e.f.callInEntitlements, e.f.broadcastWithdrawal = &stageFake{}, &accessFake{}, &consentFake{}
 	a, err := e.f.ShowGuestsByCode(ctx, hostUser, e.code)
 	require.NoError(t, err)
 	require.Equal(t, &ShowGuestsAnswer{
@@ -230,7 +261,7 @@ func TestShowGuestsByCode(t *testing.T) {
 			{InviteID: second.InviteID, Pin: second.Pin, Status: GuestInvitePending, Created: e.g.invites[second.InviteID].Created},
 			{InviteID: first.InviteID, Status: GuestInviteAccepted, Created: e.g.invites[first.InviteID].Created},
 		},
-		Guests: []ShowViewer{{ContactID: "c-guest", Name: "Gus"}},
+		Guests: []ShowGuest{{ContactID: "c-guest", Name: "Gus", Broadcast: "absent"}},
 		Limit:  MaxGuestInvites,
 	}, a)
 	_, err = e.f.ShowGuestsByCode(ctx, modUser, e.code)
@@ -241,13 +272,13 @@ func TestShowGuestsByCode(t *testing.T) {
 	e.g.listErr, e.b.err = nil, errFault
 	_, err = e.f.ShowGuestsByCode(ctx, organiser, e.code)
 	require.ErrorIs(t, err, errFault)
-	noNames := NewFacade(e.db, Options{StaffGrants: e.b.staffFixture, SpaceRoles: defaultSpaceRoles(), GuestInvites: e.g, GuestAdmission: e.g})
+	noNames := NewFacade(e.db, Options{StaffGrants: e.b.staffFixture, SpaceRoles: defaultSpaceRoles(), GuestInvites: e.g, GuestAdmission: e.g, CallInTurns: &stageFake{}, CallInEntitlements: &accessFake{}, BroadcastConsentWithdrawal: &consentFake{}})
 	_, err = noNames.ShowGuestsByCode(ctx, organiser, e.code)
 	require.ErrorIs(t, err, ErrCalendarUnavailable)
 	e.b.err, e.b.briefs, e.g.invites = nil, nil, map[string]*GuestInviteRecord{}
 	a, err = e.f.ShowGuestsByCode(ctx, organiser, e.code)
 	require.NoError(t, err)
-	require.Equal(t, &ShowGuestsAnswer{Invites: []GuestInviteAnswer{}, Guests: []ShowViewer{}, Limit: MaxGuestInvites}, a)
+	require.Equal(t, &ShowGuestsAnswer{Invites: []GuestInviteAnswer{}, Guests: []ShowGuest{}, Limit: MaxGuestInvites}, a)
 }
 
 // revoke_guest_invite: managers revoke one of the show's invites.
@@ -476,7 +507,9 @@ func TestRevokeGuestRole(t *testing.T) {
 	db, _, p, r := staffSeed(t)
 	putShow(t, db, testShow, &dbo4askstage.ShowDbo{Code: r.Code, State: dbo4askstage.ShowStateLive, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}})
 	rv := &revokingFixture{staffFixture: p}
-	f := NewFacade(db, Options{StaffGrants: rv, SpaceRoles: defaultSpaceRoles(), Roles: defaultRoles()})
+	g := newGuestInvites()
+	f := NewFacade(db, Options{StaffGrants: rv, SpaceRoles: defaultSpaceRoles(), Roles: defaultRoles(), GuestInvites: g, GuestAdmission: g,
+		CallInTurns: &stageFake{}, CallInEntitlements: &accessFake{}, GuestRemoval: &stageFake{}})
 	r.Role = ParticipantRoleGuest
 	for _, c := range []Caller{organiser, hostUser} {
 		a, err := f.RevokeStaffRoleByCode(t.Context(), c, r)
@@ -485,7 +518,7 @@ func TestRevokeGuestRole(t *testing.T) {
 	}
 	require.Equal(t, []string{"contact1/guest", "contact1/guest"}, rv.revoked)
 	_, err := f.RevokeStaffRoleByCode(t.Context(), modUser, r)
-	require.ErrorIs(t, err, ErrForbidden)
+	require.ErrorIs(t, err, ErrShowNotFound) // not a manager
 	_, err = f.GrantStaffRoleByCode(t.Context(), organiser, r)
 	require.ErrorIs(t, err, ErrBadRequest)
 	require.Len(t, rv.revoked, 2)
@@ -512,7 +545,8 @@ func TestRevokeGuestRoleRevokesTheirInvites(t *testing.T) {
 	e := newGuestEnv(t)
 	ctx := t.Context()
 	rv := &revokingFixture{staffFixture: e.b.staffFixture}
-	f := NewFacade(e.db, Options{StaffGrants: rv, SpaceRoles: defaultSpaceRoles(), Roles: defaultRoles(), GuestInvites: e.g, GuestAdmission: e.g})
+	f := NewFacade(e.db, Options{StaffGrants: rv, SpaceRoles: defaultSpaceRoles(), Roles: defaultRoles(), GuestInvites: e.g, GuestAdmission: e.g, GuestInviteTxReader: e.g,
+		CallInTurns: &stageFake{}, GuestRemoval: &stageFake{}})
 	ent := &guestContacts{contacts: map[string]string{guestUser.UserID: "contact1", "u_other": "c-other"}, errs: map[string]error{"u_gone": ErrForbidden}}
 	f.callInEntitlements = ent
 	mine := e.mint(t)

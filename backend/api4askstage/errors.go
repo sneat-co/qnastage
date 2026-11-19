@@ -76,6 +76,7 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrGuestInviteNeedsAccount}, apiError{http.StatusForbidden, "full_sign_in_required", "Sign in with a full account to accept the invite.", 0, ""}},
 	{[]error{facade4askstage.ErrGuestInviteNotYet}, apiError{http.StatusConflict, "guest_invite_not_yet", "This show is not published yet. Open the link again once it is.", 0, ""}},
 	{[]error{facade4askstage.ErrGuestInviteLimit}, apiError{http.StatusConflict, "limit_reached", "This show has 20 live guest invites; revoke one first.", 0, "guestInvites"}},
+	{[]error{facade4askstage.ErrGuestNotFound}, apiError{http.StatusNotFound, "guest_not_found", "This person is not a guest of this show.", 0, ""}},
 	{[]error{facade4askstage.ErrGuestInvitesUnavailable}, apiError{http.StatusServiceUnavailable, "guest_invites_unavailable", "Guest invites are not available right now.", 0, ""}},
 	{[]error{facade4askstage.ErrQuestionNotFound}, apiError{http.StatusNotFound, "question_not_found", "No such question in this show.", 0, ""}},
 	{[]error{errNoRoute}, apiError{http.StatusNotFound, "not_found", "No such address.", 0, ""}},

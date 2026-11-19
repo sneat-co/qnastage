@@ -23,6 +23,7 @@ type guestHTTPPort struct {
 	inv      f.GuestInviteRecord
 	minted   bool
 	admitted string
+	stage    *httpStage
 }
 
 func (p *guestHTTPPort) Mint(_ context.Context, show dal4askstage.ShowRef, inviter, _ string) (f.GuestInviteRecord, error) {
@@ -62,8 +63,17 @@ func (p *guestHTTPPort) Claim(_ context.Context, id, pin, uid string, accept boo
 	}
 	return p.inv, nil
 }
-func (p *guestHTTPPort) AdmitGuest(_ context.Context, _ dal4askstage.ShowRef, _, guest string) error {
+func (p *guestHTTPPort) AdmitGuest(ctx context.Context, show dal4askstage.ShowRef, _, guest string, stillAccepted func(context.Context, dal.ReadSession) error) error {
+	if err := stillAccepted(ctx, nil); err != nil {
+		return err
+	}
 	p.admitted = guest
+	return nil
+}
+func (p *guestHTTPPort) AcceptedInTx(_ context.Context, _ dal.ReadSession, show dal4askstage.ShowRef, id, uid string) error {
+	if id != p.inv.InviteID || show != p.inv.Show || p.inv.Status != f.GuestInviteAccepted || p.inv.ClaimedBy != uid {
+		return f.ErrGuestInviteClosed
+	}
 	return nil
 }
 
@@ -72,11 +82,15 @@ func guestHTTPEnv(t *testing.T) (*env, *guestHTTPPort) {
 	p := new(guestHTTPPort)
 	o := options(e.clock, 2)
 	o.StaffGrants = &viewersHTTPPort{}
-	o.GuestInvites, o.GuestAdmission = p, p
+	o.GuestInvites, o.GuestAdmission, o.GuestInviteTxReader = p, p, p
+	stage := &httpStage{}
+	p.stage = stage
+	o.CallInTurns, o.GuestRemoval = stage, stage
+	o.BroadcastConsentWithdrawal = httpConsent{uidViewerA: true}
 	o.FullSignIn = func(tok *sneatauth.Token) bool { return tok.UID != uidOutsider } // the outsider signed in anonymously
 	o.CallerBroadcastWording = f.CallerBroadcastNoticeID
 	o.CallInConsents = syntheticCallInConsent{}
-	o.CallInEntitlements = &syntheticEntitlements{roles: map[string][]string{uidViewerA: {f.ParticipantRoleGuest}}}
+	o.CallInEntitlements = guestAccess{}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	s := e.storedShow(showID)
 	s.Level = &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}
@@ -98,7 +112,7 @@ func TestGuestInviteRoutes(t *testing.T) {
 
 	w = e.must(http.MethodGet, PathShowGuests+"?code="+e.code, uidOwner, "")
 	require.JSONEq(t, `{"invites":[{"inviteID":"inv1","pin":"pin1","status":"pending","created":"2026-11-19T10:00:00Z"}],
-		"guests":[{"contactID":"contact1","name":"Ann Viewer"}],"limit":20}`, w.Body.String())
+		"guests":[{"contactID":"contact1","name":"Ann Viewer","onStage":false,"broadcast":"absent"}],"limit":20,"stageRev":0}`, w.Body.String())
 	require.Equal(t, http.StatusNotFound, e.do(http.MethodGet, PathShowGuests+"?code="+e.code, uidMember, "").Code)
 
 	invite := fmt.Sprintf(`{"code":%q,"inviteID":"inv1","pin":"pin1"}`, e.code)

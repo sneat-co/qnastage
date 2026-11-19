@@ -1,0 +1,14 @@
+{
+  "status": 404,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "error": {
+      "code": "guest_not_found",
+      "message": "This person is not a guest of this show."
+    }
+  }
+}
