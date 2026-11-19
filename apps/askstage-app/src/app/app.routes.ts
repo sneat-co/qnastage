@@ -5,6 +5,9 @@ import {
   askstagePlanningRoutes,
   askstageRoutes,
 } from '@sneat/extension-askstage';
+// `false` in production builds (Angular's build define), so the dev-only
+// route below and its lazy import are removed at build time.
+declare const ngDevMode: unknown;
 
 export const appRoutes: Route[] = [
   {
@@ -58,6 +61,24 @@ export const appRoutes: Route[] = [
     canActivate: [sneatAuthGuard],
     data: { title: 'My profile' },
   },
+  // Dev-only design prototype at /dev/show-design, localhost only.
+  ...(typeof ngDevMode === 'undefined' || ngDevMode
+    ? [
+        {
+          path: 'dev/show-design',
+          canMatch: [
+            () =>
+              ['localhost', '127.0.0.1'].includes(
+                globalThis.location?.hostname,
+              ),
+          ],
+          loadChildren: () =>
+            import('./dev/show-design/show-design.routes').then(
+              (m) => m.devShowDesignRoutes,
+            ),
+        },
+      ]
+    : []),
   // Planning: /shows, /shows/new, /show/{code}/edit, and /show/{code} for a plan its
   // Space's owner or admin opens. Before askstageRoutes: a plan shares the
   // audience page's address, and everyone else falls through to it.
