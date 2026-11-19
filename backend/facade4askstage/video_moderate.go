@@ -554,7 +554,7 @@ func (f *Facade) PrivateClipByCode(ctx context.Context, caller Caller, code, tar
 		if err != nil {
 			return err
 		}
-		if q.Video == nil || q.Video.Purge || (q.Video.Pub != "" && approvedClipsExpired(s, f.clock())) {
+		if q.Video == nil || q.Video.Purge || (s.Usage != nil && s.State == dbo4askstage.ShowStateEnded && terminalPrivateStatus(q.Status)) || (q.Video.Pub != "" && approvedClipsExpired(s, f.clock())) {
 			return ErrQuestionNotFound
 		}
 		v = q.Video

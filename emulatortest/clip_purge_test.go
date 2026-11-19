@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
@@ -86,5 +88,51 @@ func TestRecordedPurgeAfterColdRestartAndAcrossSpaces(t *testing.T) {
 		} else if err != nil || len(store.present) != 0 || read[dbo4askstage.QuestionDbo](t, db, dal4askstage.NewQuestionKey(first, id)).Video.Purge {
 			t.Fatalf("lost original mark after restart: %v, files %v", err, store.present)
 		}
+	}
+}
+
+func TestRecordedCountAndColdWorkerUseCommittedPrivateMarks(t *testing.T) {
+	ctx := context.Background()
+	db := emulatorDB(t)
+	c := start()
+	store := &purgeObjects{present: map[string]bool{}}
+	o := f.Options{Now: c.now, Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}, ShowEntries: showEntries{},
+		Video: &f.VideoOptions{Store: store, Files: store, ClipKeySecret: bytes.Repeat([]byte{1}, 32), RetryMarkedClips: true}}
+	product := f.NewFacade(db, o)
+	show, original := publish(t, ctx, product, db, "recorded-v12-terminal-count", friday)
+	id := "q_" + strings.Repeat("p", 18)
+	key := "k_" + strings.Repeat("q", 32)
+	q := &dbo4askstage.QuestionDbo{Text: "Private?", TextSource: dbo4askstage.TextSourceViewer, Status: dbo4askstage.QuestionPending, Video: &dbo4askstage.QuestionVideo{
+		ClipKey: key, Seconds: 10, Bytes: 100, ClipTag: "clip", StillTag: "still", ClipSha: strings.Repeat("a", 64), StillSha: strings.Repeat("b", 64)}}
+	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := tx.Update(ctx, dal4askstage.NewShowKey(show), []update.Update{update.ByFieldName("state", dbo4askstage.ShowStateLive), update.ByFieldName("level", &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo})}); err != nil {
+			return err
+		}
+		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewQuestionKey(show, id), q))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	prefix := "clip/" + original.StampID + "/" + key
+	for _, ext := range []string{".mp4", ".jpg"} {
+		store.present[prefix+ext] = true
+	}
+	store.failKey = prefix + ".mp4"
+	c.tick()
+	if _, err := product.EndShow(ctx, organiser, show); err != nil {
+		t.Fatal(err)
+	}
+	c.add(time.Minute)
+	usage, err := product.CountUsage(ctx, show)
+	if err != nil || usage.Questions != 1 || !read[dbo4askstage.QuestionDbo](t, db, dal4askstage.NewQuestionKey(show, id)).Video.Purge {
+		t.Fatal("terminal count lost private marker", usage, err)
+	}
+	cold := f.NewFacade(db, o)
+	if _, err = cold.SweepShows(ctx, c.now()); err == nil || !store.present[store.failKey] {
+		t.Fatal("transient object deletion was acknowledged")
+	}
+	store.failKey = ""
+	cold = f.NewFacade(db, o)
+	if _, err = cold.SweepShows(ctx, c.now()); err != nil || len(store.present) != 0 || read[dbo4askstage.QuestionDbo](t, db, dal4askstage.NewQuestionKey(show, id)).Video.Purge {
+		t.Fatal("cold recovery did not drain original", err)
 	}
 }
