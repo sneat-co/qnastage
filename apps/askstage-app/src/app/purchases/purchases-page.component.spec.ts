@@ -155,6 +155,7 @@ describe('organizer purchase management', () => {
         readonly { id: string; title: string }[]
       >([]);
       let failFirst: (() => void) | undefined;
+      const membership = new BehaviorSubject<number | undefined>(0);
       const ensure = vi.fn(async () => {
         if (ensure.mock.calls.length === 1)
           await new Promise<void>((_, reject) => {
@@ -171,7 +172,7 @@ describe('organizer purchase management', () => {
           signedIn: of(true),
           account: of('ready'),
           spaces: teams,
-          memberSpaces: of(0),
+          memberSpaces: membership,
         },
       });
       api.list.mockResolvedValue({ purchases: [] });
@@ -185,7 +186,12 @@ describe('organizer purchase management', () => {
       h.detectChanges();
       const pending = button(h, 'Setting up your team…');
       expect(pending?.disabled).toBe(true);
-      pending?.click();
+      pending?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      membership.next(undefined);
+      h.detectChanges();
+      membership.next(0);
+      h.detectChanges();
+      expect(button(h, 'Setting up your team…')?.disabled).toBe(true);
       expect(ensure).toHaveBeenCalledTimes(1);
       if (!failFirst) throw Error('Missing setup attempt');
       failFirst();
