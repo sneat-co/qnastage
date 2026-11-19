@@ -294,3 +294,27 @@ describe('Go live without streaming', () => {
     expect(h.panel.$message()).toBe('All the free demos are taken for now.');
   });
 });
+
+describe('a demo show with a second destination', () => {
+  it('alerts instead of adding the fields, and sends no secondTarget', async () => {
+    const h = mount();
+    h.source.resolve.mockResolvedValue({
+      ...show,
+      level: { kind: 'video', demo: true },
+    });
+    await h.prepare();
+    const add = () =>
+      [...h.fixture.nativeElement.querySelectorAll('ion-button')].find((b) =>
+        (b as HTMLElement).textContent?.includes('Add a second destination'),
+      ) as HTMLElement;
+    add().click();
+    h.fixture.detectChanges();
+    expect(h.fixture.nativeElement.textContent).toContain(
+      'Demos are limited to 1 destination',
+    );
+    expect(h.panel.$second()).toBe(false);
+    expect(add()).toBeTruthy();
+    await h.panel.start();
+    expect(h.source.start.mock.calls[0][3]).toBeUndefined();
+  });
+});

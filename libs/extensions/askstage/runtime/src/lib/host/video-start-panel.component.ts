@@ -156,10 +156,19 @@ function endpointIdentity(url: string, key: string): string {
               ><ion-button
                 fill="clear"
                 [disabled]="$busy()"
-                (click)="$second.set(true)"
+                (click)="addSecond()"
                 >Add a second destination</ion-button
               ></ion-item
             >
+            @if ($demoLimit()) {
+              <ion-item color="warning" role="alert"
+                ><ion-label
+                  class="ion-text-wrap"
+                  data-test="demo-destination-limit"
+                  >Demos are limited to 1 destination</ion-label
+                ></ion-item
+              >
+            }
           }
           <ion-item
             ><ion-label class="ion-text-wrap"
@@ -239,6 +248,7 @@ export class VideoStartPanelComponent implements OnDestroy {
   readonly $url = signal('');
   readonly $key = signal('');
   readonly $second = signal(false);
+  readonly $demoLimit = signal(false);
   readonly $secondURL = signal('');
   readonly $secondKey = signal('');
   readonly $busy = signal(false);
@@ -388,7 +398,15 @@ export class VideoStartPanelComponent implements OnDestroy {
     }
   }
 
+  addSecond(): void {
+    if (this.$show()?.level.demo) {
+      this.$demoLimit.set(true);
+      return;
+    }
+    this.$second.set(true);
+  }
   removeSecond(): void {
+    this.$demoLimit.set(false);
     this.$second.set(false);
     this.$secondURL.set('');
     this.$secondKey.set('');
