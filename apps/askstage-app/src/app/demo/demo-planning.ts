@@ -20,6 +20,7 @@ import {
   type PlanningApi,
   type ShowDateBody,
   type ShowRefBody,
+  type ShowVisibilityBody,
 } from '@sneat/extension-askstage';
 import { BehaviorSubject, of } from 'rxjs';
 
@@ -192,6 +193,14 @@ export class DemoPlanningApi implements PlanningApi {
     const s = this.shows[i];
     if (s.state !== 'planning') throw conflict('invalid_state');
     this.shows[i] = { ...s, start: undefined, durationMinutes: undefined };
+    return this.shows[i];
+  }
+
+  async setShowVisibility(body: ShowVisibilityBody): Promise<PlannedShow> {
+    const i = this.at(body.showID);
+    const s = this.shows[i];
+    if (s.state === 'cancelled') throw conflict('invalid_state');
+    this.shows[i] = { ...s, visibility: body.visibility };
     return this.shows[i];
   }
 

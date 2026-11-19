@@ -2233,6 +2233,35 @@ describe('#14 review: <head> and landmarks', () => {
     expect(head().querySelector('link[rel="canonical"]')).toBeNull();
   });
 
+  it('a public show (public_page/{code}) is indexable with a canonical link', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    const showPage = vi.fn(async (code: string) => ({
+      show: { code, title: 'T', state: 'live', visibility: 'public' as const },
+    }));
+    src.showPage = showPage;
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    expect(showPage).toHaveBeenCalledWith('k7f2xm');
+    expect(meta('name="robots"')).toBeNull();
+    expect(
+      head().querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href,
+    ).toBe('https://askstage.tv/show/k7f2xm');
+    fixture.destroy();
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+  });
+
+  it('stays noindex when public_page/{code} cannot be read', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    src.showPage = vi.fn(async () => Promise.reject({ status: 0 }));
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    expect(meta('name="robots"')).toBe('noindex');
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+    fixture.destroy();
+  });
+
   it.each([undefined, '/app'])(
     'renders the error recovery home link for %s',
     async (home) => {

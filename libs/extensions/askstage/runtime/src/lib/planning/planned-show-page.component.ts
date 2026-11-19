@@ -56,6 +56,7 @@ import { IonSelectOption } from '@ionic/angular/ion-select-option';
 import { IonSkeletonText } from '@ionic/angular/ion-skeleton-text';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { IonTitle } from '@ionic/angular/ion-title';
+import { IonToggle } from '@ionic/angular/ion-toggle';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import {
   ASKSTAGE_TIME_ZONE,
@@ -101,7 +102,8 @@ type PageState =
   | { readonly kind: 'deleted' }
   | { readonly kind: 'show'; readonly show: PlannedShow };
 
-type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
+type Busy =
+  'visibility' | 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
 
 @Component({
   selector: 'askstage-planned-show-page',
@@ -132,6 +134,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
     IonSkeletonText,
     IonSpinner,
     IonTitle,
+    IonToggle,
     IonToolbar,
   ],
   template: `
@@ -235,7 +238,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                 <ion-list lines="none">
                   <ion-item>
                     <ion-label class="ion-text-wrap">
-                      The show is public. Its page at askstage.tv/show/{{
+                      The show is published. Its page at askstage.tv/show/{{
                         show.code
                       }}
                       opens to everyone within about a minute.
@@ -313,6 +316,32 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                 }
               </ion-list>
             </ion-card>
+
+            @if (show.state !== 'cancelled') {
+              <ion-card data-test="settings-card">
+                <ion-item-divider color="light">
+                  <ion-label><h2>Settings</h2></ion-label>
+                </ion-item-divider>
+                <ion-list lines="none">
+                  <ion-item>
+                    <ion-toggle
+                      data-test="public"
+                      [checked]="show.visibility === 'public'"
+                      [disabled]="!!$busy()"
+                      (ionChange)="setVisibility($any($event).detail.checked)"
+                      >Public</ion-toggle
+                    >
+                  </ion-item>
+                  <ion-item>
+                    <ion-note class="ion-text-wrap hint"
+                      >Public shows can appear in search results and on your
+                      channel page. Unlisted shows are only for people with the
+                      link.</ion-note
+                    >
+                  </ion-item>
+                </ion-list>
+              </ion-card>
+            }
 
             @if (planning || show.state === 'scheduled') {
               @let editing = $dateEditing() || (planning && !show.start);
@@ -967,6 +996,32 @@ export class PlannedShowPageComponent {
           'We could not tell whether the date was removed. Reload the page to check.',
           'remove-date',
         ),
+      );
+    } finally {
+      this.$busy.set(undefined);
+    }
+  }
+
+  /** Public or unlisted (set_show_visibility); the answer's show is the truth. */
+  protected async setVisibility(on: boolean): Promise<void> {
+    const show = this.$show();
+    const visibility = on ? 'public' : 'unlisted';
+    if (!show || this.$busy() || visibility === (show.visibility ?? 'unlisted'))
+      return;
+    this.$busy.set('visibility');
+    this.setError(undefined);
+    this.$state.set({ kind: 'show', show: { ...show, visibility } });
+    try {
+      const saved = await this.api.setShowVisibility({
+        spaceID: show.spaceID,
+        showID: show.id,
+        visibility,
+      });
+      this.$state.set({ kind: 'show', show: saved });
+    } catch (err) {
+      this.$state.set({ kind: 'show', show });
+      this.setError(
+        planningErrorText(err, 'The visibility was not changed. Try again.'),
       );
     } finally {
       this.$busy.set(undefined);

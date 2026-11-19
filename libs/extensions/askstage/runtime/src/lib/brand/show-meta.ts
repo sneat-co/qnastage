@@ -82,3 +82,50 @@ export function showMeta(input: ShowMetaInput): ShowMeta {
     canonical: !noindex,
   };
 }
+
+export const QUESTION_META_TITLE_MAX = 90;
+
+export interface QuestionMetaInput {
+  readonly code: string;
+  readonly questionID: string;
+  /** The question endpoint's answer; absent when it did not answer 200. */
+  readonly found?: {
+    readonly showTitle?: string;
+    readonly text: string;
+    readonly number: number;
+    /** `/show/{code}/q/{id}/{slug}` from the answer: the canonical path. */
+    readonly path: string;
+    readonly hasClip: boolean;
+  };
+}
+
+/**
+ * The question page's meta. The endpoint answers 200 only for an aired
+ * question of a public show, so a found question is indexable with its
+ * canonical path (whatever slug the visitor's URL had); anything else is
+ * noindex with no canonical link.
+ */
+export function questionMeta(input: QuestionMetaInput): ShowMeta {
+  const q = input.found;
+  if (!q) {
+    return {
+      title: 'Question not found' + SHOW_META_SUFFIX,
+      description: 'This AskStage.tv question is not public.',
+      url: `https://askstage.tv/show/${input.code}/q/${input.questionID}`,
+      noindex: true,
+      canonical: false,
+    };
+  }
+  const show = q.showTitle?.trim() || 'a live AMA video show';
+  const about =
+    `Question ${q.number} from “${show}” on AskStage.tv` +
+    (q.hasClip ? ': watch the answer. ' : '. ') +
+    q.text;
+  return {
+    title: clip(q.text, QUESTION_META_TITLE_MAX) + SHOW_META_SUFFIX,
+    description: clip(about, SHOW_META_DESCRIPTION_MAX),
+    url: `https://askstage.tv${q.path}`,
+    noindex: false,
+    canonical: true,
+  };
+}

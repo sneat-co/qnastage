@@ -8,11 +8,20 @@ import {
 } from '@angular/router';
 import { sneatAuthGuard } from '@sneat/auth-core';
 import { SHOW_CODE_PATTERN } from './audience/question-form';
+import {
+  channelLinkGuard,
+  channelLinkMatcher,
+  channelProfileMatcher,
+  questionPageMatcher,
+} from './public/public-routing';
 
 // URL rule (founder, 2026-11-19): every page whose URL carries an ID or code
 // lives under a directory prefix; no bare /{id} at the root.
 //   /show/{code}  the audience's show page (and the planned page for a plan)
 //   /host/{code}  the host dashboard (becomes /studio/show/{id} later)
+//   /show/{code}/q/{questionId}[/{slug}]  one aired question of a public show
+//   /youtube/@{handle}  dispatcher (convenience redirect, never a page) to
+//     /show/{liveCode} or /youtube/@{handle}/profile
 // A participant stays on /show/{code} whichever room they are in (founder,
 // 2026-11-19); there is no /room/{code}. /follow-up/{code} is interim, until
 // the follow-up room is embedded in the show page. No redirects: clean cut.
@@ -92,6 +101,31 @@ export const askstageRoutes: Route[] = [
     loadComponent: () =>
       import('./host/host-dashboard-page.component').then(
         (m) => m.HostDashboardPageComponent,
+      ),
+  },
+  {
+    // A channel link: the guard always redirects (replaceUrl), to the one
+    // live public show or to the channel's profile. Never rendered.
+    matcher: channelLinkMatcher,
+    canActivate: [channelLinkGuard],
+    children: [],
+  },
+  {
+    matcher: channelProfileMatcher,
+    data: { title: 'Channel' },
+    loadComponent: () =>
+      import('./public/channel-profile-page.component').then(
+        (m) => m.ChannelProfilePageComponent,
+      ),
+  },
+  {
+    // One aired question of a public show; the slug is ignored, the
+    // question ID kept exactly as typed (case-sensitive).
+    matcher: questionPageMatcher,
+    data: { title: 'Question' },
+    loadComponent: () =>
+      import('./public/question-page.component').then(
+        (m) => m.QuestionPageComponent,
       ),
   },
   {
