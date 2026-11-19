@@ -229,6 +229,8 @@ export class AudiencePageComponent implements OnDestroy {
   >(undefined);
   /** The code whose head the edge rendered: the first one this page shows. */
   private edgeCode?: string;
+  /** The edge's head is still in the document: no other code was shown since. */
+  private edgeHeld = true;
   private readonly meta = inject(Meta);
   private readonly document = inject(DOCUMENT);
   private readonly supportEmail = inject(ASKSTAGE_SUPPORT_EMAIL);
@@ -667,6 +669,7 @@ export class AudiencePageComponent implements OnDestroy {
       // A public page: per-show title, description and Open Graph tags.
       const code = this.code();
       this.edgeCode ??= code;
+      if (code !== this.edgeCode) this.edgeHeld = false;
       const pub = this.$public();
       const own = pub?.code === code ? pub : undefined;
       const live = this.$live();
@@ -674,13 +677,16 @@ export class AudiencePageComponent implements OnDestroy {
       // Until this code's visibility is read (and the show found), keep the
       // head the edge rendered for it, which already says whether the page
       // is indexable. Another code (an in-app move) is noindex meanwhile.
-      if (!own && !this.$notFound() && code === this.edgeCode) return;
+      if (!own && !this.$notFound() && this.edgeHeld) return;
       const m = showMeta({
         code,
         title: liveOwn?.header.title ?? own?.title,
-        description: liveOwn
-          ? this.$preShow().description
-          : this.$preShow().description || own?.description,
+        // This code's own answers only: the live board's agenda, else the
+        // public read's.
+        description:
+          (liveOwn
+            ? this.$preShow().description || liveOwn.header.description
+            : '') || own?.description,
         state: liveOwn ? this.$state() : own?.state,
         visibility: own?.visibility,
         notFound: this.$notFound(),

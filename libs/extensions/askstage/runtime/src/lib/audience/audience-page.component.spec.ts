@@ -2310,9 +2310,39 @@ describe('#14 review: <head> and landmarks', () => {
     await render(10);
     expect(meta('name="robots"')).toBe('noindex');
     expect(head().querySelector('link[rel="canonical"]')).toBeNull();
-    reads['bcdfgh']('unlisted');
+    reads['bcdfgh']('public');
+    await render(10);
+    expect(meta('name="robots"')).toBeNull();
+    // Back to the first show: the edge's head is gone, so noindex until read.
+    fixture.componentRef.setInput('code', 'k7f2xm');
     await render(10);
     expect(meta('name="robots"')).toBe('noindex');
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('keeps the show agenda once the live board answers (header.description)', async () => {
+    server.liveExtra = {
+      header: {
+        code: 'k7f2xm',
+        title: 'Test show',
+        description: 'The agenda.',
+      },
+    };
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    src.showPage = vi.fn(async (code: string) => ({
+      show: {
+        code,
+        title: 'Test show',
+        description: 'Public read.',
+        state: 'live',
+        visibility: 'public' as const,
+      },
+    }));
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    expect(meta('name="description"')).toBe('Live now. The agenda.');
     fixture.destroy();
   });
 
