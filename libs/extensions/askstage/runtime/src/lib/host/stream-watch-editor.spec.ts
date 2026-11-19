@@ -125,6 +125,28 @@ describe('StreamWatchEditorComponent', () => {
     expect(post).toHaveBeenCalledTimes(1);
   });
 
+  it('a read from before the save never reverts it; a co-host change refills the form', async () => {
+    const old: StreamWatch = {
+      platform: 'twitch',
+      channel: 'oldname',
+      source: 'host',
+    };
+    const saved: StreamWatch = { ...old, channel: 'newname' };
+    const post = vi.fn(() => of({ watch: [saved] }));
+    const { fixture, cmp } = mount(post, [old]);
+    cmp.$twitch.set(
+      cmp.value(new CustomEvent('ionInput', { detail: { value: 'newname' } })),
+    );
+    await cmp.save();
+    expect(cmp.$twitch()).toBe('newname');
+    fixture.componentRef.setInput('current', [{ ...old }]); // in flight before the save
+    fixture.detectChanges();
+    expect(cmp.$twitch()).toBe('newname');
+    fixture.componentRef.setInput('current', [{ ...old, channel: 'cohost' }]);
+    fixture.detectChanges();
+    expect(cmp.$twitch()).toBe('cohost');
+  });
+
   it('never overwrites what the host typed before the first read arrives', () => {
     const post = vi.fn(() => of({ watch: [] }));
     const { fixture, cmp } = mount(post, undefined);

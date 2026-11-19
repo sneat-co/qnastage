@@ -141,7 +141,7 @@ export class LiveStreamStatus {
             const next = new Map(m);
             if (event === 'nonfatal-error') {
               // A warning stays with its instance until that instance
-              // starts, stops or fails again.
+              // stops or fails, or any stream starts.
               next.set(`${instance}#!warning`, kind);
               return next;
             }
@@ -153,10 +153,13 @@ export class LiveStreamStatus {
               return next;
             }
             for (const key of m.keys())
-              if (key.startsWith(`${instance}#`)) next.delete(key);
+              // A warning Daily sent without an instance belongs to any.
+              if (key.startsWith(`${instance}#`) || key === '#!warning')
+                next.delete(key);
             if (event === 'live-streaming-started')
               for (const [key, k] of m)
-                if (k === 'stopped' || k === 'error') next.delete(key);
+                if (k === 'stopped' || k === 'error' || k === 'warning')
+                  next.delete(key);
             next.set(instance, kind);
             return next;
           });

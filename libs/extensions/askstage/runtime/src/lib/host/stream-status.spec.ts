@@ -131,6 +131,24 @@ describe('LiveStreamStatus', () => {
     expect(status.$status()).toBeUndefined();
   });
 
+  it('clears a warning sent without an instance when the stream stops or restarts', () => {
+    TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
+    const status = TestBed.inject(LiveStreamStatus);
+    const { call, handlers } = fakeCall();
+    status.observe(call as unknown as DailyCallPort);
+    handlers.get('live-streaming-started')?.({ instanceId: 'landscape' });
+    handlers.get('nonfatal-error')?.({ type: 'live-streaming-warning' });
+    expect(status.$status()?.kind).toBe('warning');
+    handlers.get('live-streaming-stopped')?.({ instanceId: 'landscape' });
+    expect(status.$status()?.kind).toBe('stopped');
+    handlers.get('nonfatal-error')?.({
+      type: 'live-streaming-warning',
+      instanceId: 'landscape',
+    });
+    handlers.get('live-streaming-started')?.({ instanceId: 'landscape-2' });
+    expect(status.$status()?.kind).toBe('live');
+  });
+
   it('observes every call the wrapped daily-js creates', async () => {
     TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
     const status = TestBed.inject(LiveStreamStatus);

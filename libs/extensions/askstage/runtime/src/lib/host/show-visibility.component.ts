@@ -110,9 +110,17 @@ export class ShowVisibilityComponent {
 
   constructor() {
     effect(() => {
-      this.visibility();
       this.code();
-      // The board answered again (or another show): it is the truth.
+      // Another show: nothing of the last one stays, even mid-save.
+      untracked(() => {
+        this.saved.set(undefined);
+        this.$error.set('');
+        this.$busy.set(false);
+      });
+    });
+    effect(() => {
+      this.visibility();
+      // The board answered again: it is the truth, unless a change is under way.
       untracked(() => {
         if (!this.$busy()) {
           this.saved.set(undefined);
@@ -143,7 +151,7 @@ export class ShowVisibilityComponent {
           : errorText(err, 'The visibility was not changed. Try again.'),
       );
     } finally {
-      this.$busy.set(false);
+      if (code === this.code()) this.$busy.set(false);
     }
   }
 }

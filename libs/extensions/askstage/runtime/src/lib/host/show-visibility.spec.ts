@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { SneatApiService } from '@sneat/api';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ShowVisibilityComponent,
@@ -70,6 +70,21 @@ describe('ShowVisibilityComponent (AP-6d in Studio, any state but cancelled)', (
     await cmp.set(false);
     expect(cmp.$value()).toBe('public');
     expect(cmp.$error()).not.toBe('');
+  });
+
+  it('drops a change still in flight when another show opens', async () => {
+    const answer = new Subject<{ visibility: Visibility }>();
+    const post = vi.fn(() => answer);
+    const { cmp, fixture } = mount(post);
+    const pending = cmp.set(true);
+    expect(cmp.$value()).toBe('public');
+    fixture.componentRef.setInput('code', 'ghjk45');
+    fixture.detectChanges();
+    expect(cmp.$value()).toBe('unlisted');
+    answer.next({ visibility: 'public' });
+    answer.complete();
+    await pending;
+    expect(cmp.$value()).toBe('unlisted');
   });
 
   it('has no switch for a cancelled show', () => {

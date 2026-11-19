@@ -17,6 +17,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   input,
   signal,
   untracked,
@@ -210,9 +211,18 @@ export class StreamPlayerComponent {
   private readonly doc = inject(DOCUMENT);
   private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame');
 
-  private readonly address = toSignal(
+  private readonly routeAddress = toSignal(
     this.route.queryParamMap.pipe(map((q) => q.get('stream'))),
     { initialValue: null },
+  );
+  /** A pick waiting for the address to say it (navigation is async). */
+  // Reset whenever the address moves (the pick landed, or back/forward).
+  private readonly picked = linkedSignal<string | null, string | undefined>({
+    source: this.routeAddress,
+    computation: () => undefined,
+  });
+  private readonly address = computed(
+    () => this.picked() ?? this.routeAddress(),
   );
   private readonly remembered = signal(this.readPreference());
   protected readonly failed = signal<ReadonlySet<string>>(new Set());
@@ -312,7 +322,9 @@ export class StreamPlayerComponent {
   protected pick(id: string): void {
     if (!id || id === this.choice()?.stream.id) return;
     this.remembered.set(id);
-    this.onScreen.set(id); // switch now, not after the address updates
+    // Switch now, not after the address updates.
+    this.picked.set(id);
+    this.onScreen.set(id);
     try {
       this.doc.defaultView?.localStorage.setItem(STREAM_PREFERENCE_KEY, id);
     } catch {

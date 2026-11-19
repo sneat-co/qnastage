@@ -217,11 +217,17 @@ export class StreamWatchEditorComponent {
 
   /** The host has typed: a later read never overwrites the fields. */
   private edited = false;
+  /** The last board list seen, so an unchanged (or stale) poll changes nothing. */
+  private board?: string;
 
   constructor() {
     effect(() => {
       const current = this.current();
       if (current === undefined) return;
+      // A poll answers a fresh array: only a changed list counts.
+      const seen = JSON.stringify(current);
+      if (seen === this.board) return;
+      this.board = seen;
       untracked(() => {
         // A later staff-board read (a co-host's save) fills the form until
         // the host types; after that it only updates what a save compares to.
@@ -242,6 +248,8 @@ export class StreamWatchEditorComponent {
     this.$said.set('');
     try {
       const stored = await this.source.set(this.code(), this.$next());
+      // A read in flight from before the save answers the list already seen,
+      // so it never refills the form with the old links.
       this.edited = false;
       this.fill(stored);
       this.$said.set(

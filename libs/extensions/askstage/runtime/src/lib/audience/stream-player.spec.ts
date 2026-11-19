@@ -226,6 +226,11 @@ describe('StreamPlayerComponent', () => {
     cmp.pick('twitch'); // already playing: nothing happens
     expect(navigate).not.toHaveBeenCalled();
     cmp.pick('youtube');
+    fixture.detectChanges();
+    // Switches at once, though the address still says twitch.
+    expect(el.querySelector('iframe')?.getAttribute('src')).toContain(
+      'youtube.com/embed',
+    );
     expect(localStorage.getItem(STREAM_PREFERENCE_KEY)).toBe('youtube');
     expect(navigate).toHaveBeenCalledWith(
       [],
@@ -234,6 +239,22 @@ describe('StreamPlayerComponent', () => {
         queryParamsHandling: 'merge',
         replaceUrl: true,
       }),
+    );
+  });
+
+  it('follows the address again once it moves (back/forward)', () => {
+    const { el, fixture, query } = mount([yt, tw], 'live', 'twitch');
+    const cmp = fixture.componentInstance as unknown as {
+      pick(id: string): void;
+    };
+    cmp.pick('youtube');
+    fixture.detectChanges();
+    query.next(convertToParamMap({ stream: 'youtube' })); // the pick lands
+    fixture.detectChanges();
+    query.next(convertToParamMap({ stream: 'twitch' })); // back
+    fixture.detectChanges();
+    expect(el.querySelector('iframe')?.getAttribute('src')).toContain(
+      'player.twitch.tv',
     );
   });
 
