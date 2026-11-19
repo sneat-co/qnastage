@@ -353,7 +353,11 @@ export class HostGuestsComponent {
           r = await send(this.$list()?.stageRev ?? 0);
         } catch (e) {
           const c = errorCode(e);
-          if (c === 'not_found' || (e as { status?: number })?.status === 404) {
+          if (
+            c === 'guest_not_found' ||
+            c === 'not_found' ||
+            (e as { status?: number })?.status === 404
+          ) {
             await this.refresh(code);
             throw new Error('not_a_guest');
           }
