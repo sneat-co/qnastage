@@ -64,7 +64,8 @@ export default {
     }
     if (
       /%(?:2f|5c|2e|00)/i.test(relative) ||
-      /[\\\x00]/.test(relative) ||
+      relative.includes('\\') ||
+      relative.includes('\0') ||
       /^\/(?:__|v0|api)(?:\/|$)/.test(decoded)
     ) {
       return new Response(null, { status: 404 });
