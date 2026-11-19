@@ -15,6 +15,7 @@ import (
 // require separate authority. A host may present on a scheduled board, and only
 // video shows record LiveAt. PresentedAt alone does not establish a broadcast.
 type BoostQuestionEvidence struct {
+	LiveTake                  *dbo4askstage.QuestionLiveTake
 	Show                      dal4askstage.ShowRef
 	QuestionID, ShowCreatedBy string
 	ShowState, QuestionStatus string
@@ -58,13 +59,20 @@ func ReadBoostQuestion(ctx context.Context, tx dal.ReadTransaction, show dal4ask
 		return empty, ErrInvalidState
 	}
 	return BoostQuestionEvidence{
-		Show: show, QuestionID: questionID, ShowCreatedBy: s.CreatedBy, ShowState: s.State, QuestionStatus: q.Status,
+		LiveTake: q.LiveTake, Show: show, QuestionID: questionID, ShowCreatedBy: s.CreatedBy, ShowState: s.State, QuestionStatus: q.Status,
 		ShowLiveAt: s.LiveAt, ShowEndedAt: s.EndedAt, PresentedAt: q.PresentedAt, FinishedAt: q.FinishedAt,
-		HasOriginalText: strings.TrimSpace(q.Text) != "" && q.Text != dbo4askstage.RemovedText,
+		HasOriginalText: hasBoostText(q.Text),
 	}, nil
 }
 
+func hasBoostText(text string) bool {
+	return strings.TrimSpace(text) != "" && text != dbo4askstage.RemovedText
+}
+
 func consistentBoostQuestion(q *dbo4askstage.QuestionDbo, s *dbo4askstage.ShowDbo) bool {
+	if take := q.LiveTake; take != nil && (strings.TrimSpace(take.By) == "" || take.At.IsZero() || q.PresentedAt == nil || take.At.Before(*q.PresentedAt) || (s.State != dbo4askstage.ShowStateLive && s.State != dbo4askstage.ShowStateEnded) || (s.LiveAt != nil && take.At.Before(*s.LiveAt)) || (q.FinishedAt != nil && take.At.After(*q.FinishedAt)) || (s.EndedAt != nil && take.At.After(*s.EndedAt))) {
+		return false
+	}
 	if q.SubmittedAt.Before(*s.PublishedAt) ||
 		q.PresentedAt != nil && q.PresentedAt.Before(q.SubmittedAt) ||
 		q.FinishedAt != nil && (q.PresentedAt == nil || q.FinishedAt.Before(*q.PresentedAt)) {

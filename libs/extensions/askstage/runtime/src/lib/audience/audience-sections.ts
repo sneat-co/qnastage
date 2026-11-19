@@ -25,7 +25,11 @@ export function audienceSections(
     onAir: rows.filter((r) => cur !== undefined && r.id === cur),
     upNext: rows
       .filter((r) => r.id !== cur && r.status !== 'f' && r.status !== 'h')
-      .sort((a, b) => (b.votes ?? 0) - (a.votes ?? 0) || a.n - b.n),
+      .sort(
+        (a, b) =>
+          (b.rankScore ?? b.votes ?? 0) - (a.rankScore ?? a.votes ?? 0) ||
+          a.n - b.n,
+      ),
     answered: rows
       .filter((r) => r.id !== cur && r.status === 'f')
       .sort((a, b) => b.n - a.n),

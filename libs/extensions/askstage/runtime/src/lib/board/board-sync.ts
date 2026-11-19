@@ -61,9 +61,11 @@ export interface BoardRow {
   readonly status?: string;
   /** Present only for questions on screen (P6). */
   readonly votes?: number;
+  readonly rankScore?: number;
 }
 
 export interface BoardView {
+  readonly boostRank?: 'available' | 'unavailable';
   /** False while `removed` > `L` (P1) or before the first list: show no question text. */
   readonly textShown: boolean;
   /** True while `observed` > `L`: a newer list is being fetched. */
@@ -124,6 +126,8 @@ export class BoardSync {
   private current?: string;
 
   private counts: Readonly<Record<string, number>> = {};
+  private rank?: LiveAnswer['boostRanking'];
+  private rankVersion = -1;
   private countsAsOf = Number.NEGATIVE_INFINITY;
 
   private stopped = false;
@@ -176,6 +180,8 @@ export class BoardSync {
     if (!(asOf < this.countsAsOf)) {
       this.countsAsOf = Number.isNaN(asOf) ? this.countsAsOf : asOf;
       this.counts = live.counts ?? {};
+      this.rank = Number.isFinite(asOf) ? live.boostRanking : undefined;
+      this.rankVersion = live.v;
     }
     this.changed();
   }
@@ -241,10 +247,24 @@ export class BoardSync {
       }
       for (const e of this.list.entries ?? []) add(e);
     }
+    // A hide or newer board version immediately invalidates scores from the prior snapshot.
+    const rank = this.rank;
+    const ranked =
+      rank?.available && this.rankVersion === this.observed && textShown;
     return {
       textShown,
+      ...(rank && {
+        boostRank: ranked ? ('available' as const) : ('unavailable' as const),
+      }),
       updating: this.observed > this.L,
-      rows,
+      rows: ranked
+        ? rows.map((row) => {
+            const score = rank?.scores?.[row.id];
+            return score !== undefined && Number.isFinite(score) && score >= 0
+              ? { ...row, rankScore: score }
+              : row;
+          })
+        : rows,
       pagesPending: cancelled
         ? []
         : this.closedPages().filter((k) => this.pageOutstanding(k)),

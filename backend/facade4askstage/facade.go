@@ -138,6 +138,13 @@ type TestCustomerCards interface {
 	ServeAuthenticatedCardWithdrawal(http.ResponseWriter, *http.Request, string, string)
 }
 type Options struct {
+	// EnableQuestionLiveTakes opts the host into private evidence of explicit on-air takes.
+	EnableQuestionLiveTakes bool
+	QuestionTakeSettlement  QuestionTakeSettlement
+	QuestionBoostRanking    QuestionBoostRanking
+	QuestionBoostRankShows  []dal4askstage.ShowRef
+	// TestAudienceCredits enables buyer-only question credit routes for the TEST financial authority.
+	TestAudienceCredits p.AudienceCredits
 	// VideoOperations serializes start/stop across facades sharing this database and provider.
 	// A nil value gives this Facade its own coordinator.
 	VideoOperations *VideoOperations
@@ -242,6 +249,10 @@ func (o *Options) SetFollowUpPilotShows(shows []dal4askstage.ShowRef) {
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
 type Facade struct {
+	questionLiveTakes          bool
+	takeSettlement             QuestionTakeSettlement
+	boostRanking               QuestionBoostRanking
+	boostRankShows             []dal4askstage.ShowRef
 	purchaseAdmission          showpurchase.AdmissionPolicy
 	singleShowCheckout         *SingleShowCheckoutConfig
 	singleShowAudience         ShowAudienceTier
@@ -313,6 +324,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		o.VideoOperations = new(VideoOperations)
 	}
 	f := &Facade{
+		questionLiveTakes: o.EnableQuestionLiveTakes, takeSettlement: o.QuestionTakeSettlement, boostRanking: o.QuestionBoostRanking, boostRankShows: slices.Clone(o.QuestionBoostRankShows),
 		purchaseAdmission:  o.PurchaseAdmission,
 		videoOps:           o.VideoOperations,
 		singleShowCheckout: o.SingleShowCheckout, singleShowAudience: o.SingleShowAudience,

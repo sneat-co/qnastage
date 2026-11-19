@@ -429,6 +429,38 @@ describe('P6: public fields and counts', () => {
     expect(board.view().countsAsOf).toBe(Date.parse('2026-11-18T19:00:10Z'));
   });
 
+  it('clears stale credit scores after release, hide and unavailable finance', async () => {
+    await shown(5, [1, 2]);
+    const boosted = { available: true, scores: { q1: 4, q2: 5 } };
+    board.onLive(
+      live(5, 0, {
+        counts: { q1: 4 },
+        boostRanking: boosted,
+        asOf: '2026-11-18T19:00:05Z',
+      }),
+    );
+    expect(board.view().rows.map((r) => r.rankScore)).toEqual([4, 5]);
+    board.onLive(
+      live(5, 0, {
+        counts: { q1: 4 },
+        boostRanking: { available: true, scores: { q1: 4, q2: 0 } },
+        asOf: '2026-11-18T19:00:09Z',
+      }),
+    );
+    board.onLive(
+      live(5, 0, { boostRanking: boosted, asOf: '2026-11-18T19:00:04Z' }),
+    );
+    expect(board.view().rows[1].rankScore).toBe(0);
+    board.onStamp(stamp(6, 6));
+    expect(board.view().rows[1].rankScore).toBeUndefined();
+    board.onLive(
+      live(6, 6, {
+        boostRanking: { available: false },
+        asOf: '2026-11-18T19:00:10Z',
+      }),
+    );
+    expect(board.view().boostRank).toBe('unavailable');
+  });
   it('has no counts age before any counts answer', () => {
     expect(board.view().countsAsOf).toBeUndefined();
   });

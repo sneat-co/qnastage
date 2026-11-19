@@ -109,6 +109,22 @@ func (f *Facade) PresentQuestionByCode(ctx context.Context, caller Caller, req Q
 	return f.questionStep(ctx, caller, req, f.PresentQuestion)
 }
 
+// TakeQuestionLiveByCode is an explicit live host action even when the question
+// was previously displayed in the scheduled preview. Ordinary Present never
+// upgrades a delayed preview or a duplicate into a paid take.
+func (f *Facade) TakeQuestionLiveByCode(ctx context.Context, caller Caller, req QuestionByCodeRequest) (*dbo4askstage.QuestionDbo, error) {
+	if !f.questionLiveTakes {
+		return nil, ErrInvalidState
+	}
+	return f.questionStep(ctx, caller, req, func(ctx context.Context, c Caller, q QuestionRequest) (*dbo4askstage.QuestionDbo, error) {
+		recorded, err := f.presentOrFinish(ctx, c, q, true, true)
+		if err == nil && f.takeSettlement != nil {
+			err = f.takeSettlement.Settle(ctx, creditTarget(q.Show, q.QuestionID))
+		}
+		return recorded, err
+	})
+}
+
 // FinishQuestionByCode is T5 finish for the show a code names.
 func (f *Facade) FinishQuestionByCode(ctx context.Context, caller Caller, req QuestionByCodeRequest) (*dbo4askstage.QuestionDbo, error) {
 	return f.questionStep(ctx, caller, req, f.FinishQuestion)
@@ -214,6 +230,8 @@ type WaitingVideo struct {
 // docs/slice4-plan.md section 3): the labels and the public fields from one
 // moment, the caller's staff role and the waiting queue.
 type HostBoardAnswer struct {
+	CanTakeLive      bool `json:"canTakeLive,omitempty"`
+	CurrentTakenLive bool `json:"currentTakenLive,omitempty"`
 	Labels
 	Header      LiveHeader `json:"header"`
 	Role        string     `json:"role"`
@@ -287,6 +305,16 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 		}
 		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewControlsKey(show), c)); err != nil {
 			return err
+		}
+		if f.questionLiveTakes && s.State == dbo4askstage.ShowStateLive && level >= levelHost {
+			// A missing host-authority read withholds only the paid action.
+			a, roleErr := f.followUpRoles(ctx, tx, show, caller.UserID)
+			answer.CanTakeLive = roleErr == nil && a.host
+			if answer.CanTakeLive && o.Current != nil {
+				q, _, err := getQuestion(ctx, tx, QuestionRequest{Show: show, QuestionID: *o.Current})
+				answer.CanTakeLive = err == nil
+				answer.CurrentTakenLive = err == nil && q.LiveTake != nil
+			}
 		}
 		if s.State == dbo4askstage.ShowStateCancelled {
 			return nil // no queue: nothing can be approved or rejected, and no question is listed

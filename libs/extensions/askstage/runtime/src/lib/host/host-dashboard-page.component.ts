@@ -516,6 +516,10 @@ export class HostDashboardPageComponent implements OnDestroy {
     void this.staff.command(command, id);
   }
 
+  protected takeLive(id: string): void {
+    void this.staff.command('present', id, undefined, true);
+  }
+
   protected confirmHide(row: BoardRow): Promise<void> {
     const onAir = row.id === this.board.$view()?.current;
     return this.confirm(
