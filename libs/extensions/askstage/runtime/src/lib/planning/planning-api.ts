@@ -24,6 +24,20 @@ import {
 /** A show's level (Sheet 1c, P1): `text` is free, `video` is paid. */
 export type ShowLevelKind = 'text' | 'video';
 
+/** A show's level: a demo is a video show with `demo: true` (omitted when false). */
+export interface ShowLevel {
+  readonly kind: ShowLevelKind;
+  readonly demo?: boolean;
+}
+
+export type StreamMode = 'rtmp' | 'none';
+
+/** What a live demo has left to use (answer of the show). */
+export interface DemoCaps {
+  readonly videoQuestionsLeft: number;
+  readonly guestsLeft: number;
+}
+
 /** The level of a plan the organiser has not set: free text (Sheet 1c T-1). */
 export const DEFAULT_LEVEL: ShowLevelKind = 'text';
 
@@ -49,7 +63,17 @@ export interface PlannedShow {
   /** The agenda, plain text. May be empty. */
   readonly description: string;
   /** Changes freely while planning; fixed at Publish (Sheet 1c, P1). */
-  readonly level: { readonly kind: ShowLevelKind };
+  readonly level: ShowLevel;
+  /** True for a demo: mirrors `level.demo` (omitted when false). */
+  readonly demo?: boolean;
+  /** Once live: `none` means nothing is streamed out (video without a stream). */
+  readonly streamMode?: StreamMode;
+  /** RFC 3339, once live. */
+  readonly liveAt?: string;
+  /** Minutes the show may run from `liveAt`, once live. */
+  readonly grantedMinutes?: number;
+  /** A live demo's remaining caps. */
+  readonly demoCaps?: DemoCaps;
   /** Optional locator from the authorized planning list. */
   readonly channel?: { readonly platform: string; readonly handle: string };
   readonly createdBy: string;
@@ -88,7 +112,7 @@ export interface CreateShowBody {
     readonly counters: 10 | 200;
   };
   /** Left out: text (Sheet 1c T-1). */
-  readonly level?: { readonly kind: ShowLevelKind };
+  readonly level?: ShowLevel;
 }
 
 /** POST askstage/edit_show (EditShowBody): a field left out is kept. */
@@ -99,7 +123,7 @@ export interface EditShowBody {
   readonly title?: string;
   readonly description?: string;
   /** While planning only (edit_show_level.json). */
-  readonly level?: { readonly kind: ShowLevelKind };
+  readonly level?: ShowLevel;
 }
 
 /** POST askstage/delete_show, publish_show and cancel_show (ShowRefBody). */

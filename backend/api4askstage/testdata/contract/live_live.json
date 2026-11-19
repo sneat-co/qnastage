@@ -6,7 +6,7 @@
     "Cache-Control": "public, max-age=0",
     "Content-Type": "application/json",
     "ETag": "\"5c681f20377ee17ac32c00d3f35b14a0\"",
-    "X-Askstage-As-Of": "2026-11-20T18:00:32.5Z"
+    "X-Askstage-As-Of": "2026-11-20T18:00:33.6Z"
   },
   "body": {
     "v": 6,
@@ -24,7 +24,7 @@
     "counts": {
       "q_VqmjO3vi33geUwA08c": 1
     },
-    "asOf": "2026-11-20T18:00:32.5Z",
+    "asOf": "2026-11-20T18:00:33.6Z",
     "pollSeconds": 5
   }
 }

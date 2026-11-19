@@ -22,18 +22,29 @@ type openSingleShowCheckoutBody struct {
 	Currency      string                   `json:"currency"`
 	QuoteRevision string                   `json:"quoteRevision"`
 	Terms         f.SingleShowConsent      `json:"terms"`
+	Demo          bool                     `json:"demo,omitempty"`
 }
 
 type singleShowCheckoutQuoteAnswer struct {
 	SpaceID        coretypes.SpaceID         `json:"spaceID"`
 	ShowID         string                    `json:"showID"`
-	Channel        dbo4askstage.ShowChannel  `json:"channel"`
-	Tier           string                    `json:"tier"`
+	Channel        *dbo4askstage.ShowChannel `json:"channel,omitempty"`
+	Tier           string                    `json:"tier,omitempty"`
 	PriceCents     int                       `json:"priceCents"`
 	Currency       string                    `json:"currency"`
 	ScheduledStart time.Time                 `json:"scheduledStart"`
 	QuoteRevision  string                    `json:"quoteRevision"`
 	Terms          f.SingleShowCheckoutTerms `json:"terms"`
+	Demo           bool                      `json:"demo,omitempty"`
+}
+
+// quoteChannel is the quote's verified channel, or nil when there is none: a
+// demo has no channel, and its quote must not carry an empty one.
+func quoteChannel(c dbo4askstage.ShowChannel) *dbo4askstage.ShowChannel {
+	if c.Platform == "" && c.Handle == "" {
+		return nil
+	}
+	return &c
 }
 
 type singleShowCheckoutAnswer struct {
@@ -50,7 +61,7 @@ type singleShowCheckoutAnswer struct {
 func (a *API) openSingleShowCheckout(w http.ResponseWriter, r *http.Request, facade *f.Facade) {
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, caller f.Caller, b openSingleShowCheckoutBody) (int, any, error) {
 		out, err := facade.OpenSingleShowCheckout(r.Context(), caller, f.OpenSingleShowCheckoutRequest{
-			ShowRequest: f.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, Channel: b.Channel, Tier: b.Tier, PriceCents: b.PriceCents, Currency: b.Currency, QuoteRevision: b.QuoteRevision, Terms: b.Terms,
+			ShowRequest: f.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, Channel: b.Channel, Tier: b.Tier, PriceCents: b.PriceCents, Currency: b.Currency, QuoteRevision: b.QuoteRevision, Terms: b.Terms, Demo: b.Demo,
 		})
 		if err != nil {
 			return 0, nil, err

@@ -44,7 +44,10 @@ func (f *Facade) resolveIndividualDelivery(ctx context.Context, show dal4askstag
 		if err != nil {
 			return err
 		}
-		if s.State != dbo4askstage.ShowStateEnded || s.Usage == nil || s.LiveAt == nil || s.LiveAt.IsZero() || s.EndedAt == nil || s.EndedAt.Before(*s.LiveAt) || s.EndedAt.After(f.clock()) {
+		// A claimed demo is delivered whether it went live or not (L40).
+		unstartedDemo := s.LiveAt == nil && s.IsDemo() && s.DemoClaimID != ""
+		if s.State != dbo4askstage.ShowStateEnded || s.Usage == nil || s.EndedAt == nil || s.EndedAt.After(f.clock()) ||
+			(!unstartedDemo && (s.LiveAt == nil || s.LiveAt.IsZero() || s.EndedAt.Before(*s.LiveAt))) {
 			return ErrInvalidState
 		}
 		// A terminal result already committed with the count.
@@ -60,20 +63,27 @@ func (f *Facade) resolveIndividualDelivery(ctx context.Context, show dal4askstag
 			// without declaring another refund or consuming the Space allowance.
 			return write(ctx, tx, dal4askstage.NewShowKey(show), set(nil, dbo4askstage.FieldSweepAt))
 		}
-		if f.singleShowLifecycle.Delivery == nil || f.singleShowLifecycle.Cancellation == nil {
+		decision, byTime := deliveredByTime(s)
+		// The destination observer is needed only when delivery is measured
+		// on a destination (L39).
+		if (!byTime && f.singleShowLifecycle.Delivery == nil) || f.singleShowLifecycle.Cancellation == nil {
 			return ErrInvalidState
 		}
 		if err = f.singleShowFunding(show, s, approved); err != nil {
 			return err
 		}
-		fact, err := f.singleShowLifecycle.Delivery.SingleShowDelivery(ctx, tx, show, s)
-		if err != nil {
-			return err
+		var writes []update.Update
+		if !byTime {
+			fact, err := f.singleShowLifecycle.Delivery.SingleShowDelivery(ctx, tx, show, s)
+			if err != nil {
+				return err
+			}
+			decision = fact.Decision
+			writes = []update.Update{set(fact.Intervals, "stream", "intervals"), set(fact.Quality, "stream", "measurement")}
 		}
 		at := f.clock().UTC()
-		writes := []update.Update{set(fact.Intervals, "stream", "intervals"), set(fact.Quality, "stream", "measurement")}
 		state := "toOperator"
-		switch fact.Decision {
+		switch decision {
 		case SingleShowDelivered:
 			return write(ctx, tx, dal4askstage.NewShowKey(show), append(writes, set(nil, dbo4askstage.FieldSweepAt))...)
 		case SingleShowMeasurementIncomplete:
@@ -124,4 +134,28 @@ func allocateIndividualRefund(ctx context.Context, tx dal.ReadwriteTransaction, 
 	}
 	counts[month]++
 	return "toDeclare", write(ctx, tx, key, set(counts, "autoRefunds"))
+}
+
+// Delivery without a destination measurement (L39, L40): a paid demo is
+// delivered once its room was opened (its claim exists), live or not; a paid
+// show with no stream after 10 minutes live on AskStage's own clock (liveAt
+// to endedAt). Host presence is not measured.
+const NoStreamDeliveredAfter = 10 * time.Minute
+
+// deliveredByTime decides an ended show's delivery when no destination
+// observer is asked (byTime false: ask it).
+func deliveredByTime(s *dbo4askstage.ShowDbo) (decision SingleShowDelivery, byTime bool) {
+	switch {
+	case s.IsDemo():
+		if s.DemoClaimID != "" {
+			return SingleShowDelivered, true
+		}
+		return SingleShowUndelivered, true
+	case s.StreamMode() != dbo4askstage.StreamModeNone:
+		return "", false
+	}
+	if s.LiveAt == nil || s.EndedAt == nil || s.EndedAt.Sub(*s.LiveAt) < NoStreamDeliveredAfter {
+		return SingleShowUndelivered, true
+	}
+	return SingleShowDelivered, true
 }

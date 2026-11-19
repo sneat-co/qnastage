@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, UrlSegment } from '@angular/router';
 import { SneatApiService } from '@sneat/api';
-import { MeetingRoomComponent } from '@sneat/extension-meetingus';
+import { MeetingRoomComponent } from '@sneat/extension-meetingus-ui';
 import { BehaviorSubject, of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { followUpCodeMatcher } from '../askstage-routing';
@@ -65,6 +65,7 @@ describe('private follow-up transport and completion', () => {
     await expect(pending2).rejects.toThrow('Invalid');
     const s = new AbortController().signal;
     await source.grant(code, 'alice', s);
+    await source.grant(code, 'bob', s, 'viewer');
     await source.enter(code, 'one', 'device', 0, s);
     await source.leave(code, 'one', 1, s);
     await source.thanks(code, '', s);
@@ -73,6 +74,7 @@ describe('private follow-up transport and completion', () => {
         'askstage/grant_staff_role',
         { code, contactID: 'alice', role: 'follow-upper' },
       ],
+      ['askstage/grant_staff_role', { code, contactID: 'bob', role: 'viewer' }],
       [
         'askstage/follow_up_enter',
         { code, roomID: 'one', deviceID: 'device', placementVersion: 0 },
@@ -482,9 +484,7 @@ describe('follow-up permissions, retries and private media', () => {
   it('separates assigning a team member from editing the message across role changes', async () => {
     const { ui, api, fixture } = await setup(board);
     expect(fixture.nativeElement.textContent).toContain('Caller thank-you');
-    expect(fixture.nativeElement.textContent).not.toContain(
-      'Assign a follow-upper',
-    );
+    expect(fixture.nativeElement.textContent).not.toContain('Assign a role');
     ui['contact'].set('member');
     await ui.grant();
     expect(api.grant).not.toHaveBeenCalled();
@@ -497,14 +497,69 @@ describe('follow-up permissions, retries and private media', () => {
     await ui.refresh();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).not.toContain('Caller thank-you');
-    expect(fixture.nativeElement.textContent).toContain(
-      'Assign a follow-upper',
-    );
+    expect(fixture.nativeElement.textContent).toContain('Assign a role');
     await ui.grant();
     expect(api.grant).toHaveBeenCalledWith(
       code,
       'member',
       expect.any(AbortSignal),
+      'follow-upper',
+    );
+  });
+
+  it('grants the viewer role through the same grant path and says so', async () => {
+    const { ui, api, fixture } = await setup({
+      ...board,
+      canGrantFollowUpper: true,
+    });
+    api.grant.mockResolvedValueOnce({ role: 'viewer', contactID: 'guest' });
+    ui['contact'].set('guest');
+    ui['setGrantRole']('viewer');
+    await ui.grant();
+    expect(api.grant).toHaveBeenCalledWith(
+      code,
+      'guest',
+      expect.any(AbortSignal),
+      'viewer',
+    );
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Viewer role assigned');
+  });
+
+  it('shows "A show can have up to 20 viewers" when the 21st viewer is refused', async () => {
+    const { ui, api, fixture } = await setup({
+      ...board,
+      canGrantFollowUpper: true,
+    });
+    api.grant.mockRejectedValueOnce({
+      status: 409,
+      error: { error: { code: 'viewer_limit' } },
+    });
+    ui['contact'].set('twentyfirst');
+    ui['setGrantRole']('viewer');
+    await ui.grant();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'A show can have up to 20 viewers.',
+    );
+  });
+
+  it('says a demo can have up to 2 viewers', async () => {
+    const { ui, api, fixture } = await setup({
+      ...board,
+      demo: true,
+      canGrantFollowUpper: true,
+    });
+    api.grant.mockRejectedValueOnce({
+      status: 409,
+      error: { error: { code: 'viewer_limit' } },
+    });
+    ui['contact'].set('third');
+    ui['setGrantRole']('viewer');
+    await ui.grant();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'A demo can have up to 2 viewers.',
     );
   });
 
@@ -525,6 +580,39 @@ describe('follow-up permissions, retries and private media', () => {
 
 describe('follow-up page visibility', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('hides the private follow-up link in a demo', async () => {
+    const status = vi.fn<FollowUpSource['status']>().mockResolvedValue({
+      ...board,
+      demo: true,
+      canTransfer: true,
+      canFollowUp: true,
+    });
+    TestBed.configureTestingModule({
+      imports: [FollowUpLinkComponent],
+      providers: [
+        provideRouter([]),
+        { provide: FollowUpSource, useValue: { status } },
+        {
+          provide: ASKSTAGE_AUDIENCE_VIEWER,
+          useValue: {
+            signedIn: new BehaviorSubject(true),
+            userID: new BehaviorSubject<string | undefined>('u'),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(FollowUpLinkComponent);
+    fixture.componentRef.setInput('code', code);
+    fixture.componentRef.setInput('phase', 'live');
+    fixture.detectChanges();
+    TestBed.tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(status).toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('a')).toBeNull();
+  });
 
   it('retries a temporary status failure for the same actor and show, then forgets denied access', async () => {
     vi.useFakeTimers();

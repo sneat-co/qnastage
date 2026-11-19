@@ -104,7 +104,7 @@ func newVideoEnv(t *testing.T, unpaid ...coretypes.SpaceID) *videoEnv {
 }
 
 func (v *videoEnv) req() VideoStartRequest {
-	return VideoStartRequest{ShowRequest: ShowRequest{SpaceID: v.show.SpaceID, ShowID: v.show.ShowID}, Target: target}
+	return VideoStartRequest{ShowRequest: ShowRequest{SpaceID: v.show.SpaceID, ShowID: v.show.ShowID}, Target: &target}
 }
 
 func (v *videoEnv) stored() *dbo4askstage.ShowDbo {
@@ -193,7 +193,7 @@ func TestStartVideoShowRefusals(t *testing.T) {
 	// a bad target
 	for _, tg := range []StreamTarget{{}, {URL: "http://x/y", Key: "k"}, {URL: "rtmp://x/y"}, {URL: "rtmp://x/y", Key: strings.Repeat("k", MaxStreamTargetBytes+1)}} {
 		r := v.req()
-		r.Target = tg
+		r.Target = &tg
 		if _, err := v.f.StartVideoShow(ctx, organiser, r); !errors.Is(err, ErrBadRequest) {
 			t.Fatal(tg, err)
 		}
@@ -230,7 +230,7 @@ func TestStartVideoShowRefusals(t *testing.T) {
 	_ = textShow
 	tf := newFacade(text.db, Options{Now: text.clock.now, Roles: defaultRoles(), SpaceRoles: defaultSpaceRoles(), ShowEntries: newFakeCalendar(text.db),
 		UnpaidVideoSpaces: []coretypes.SpaceID{testShow.SpaceID}, ShowRoom: v.room, TerminalRoom: v.room, Streamer: v.stream})
-	if _, err := tf.StartVideoShow(ctx, organiser, VideoStartRequest{ShowRequest: testReq, Target: target}); !errors.Is(err, ErrVideoNotAvailable) {
+	if _, err := tf.StartVideoShow(ctx, organiser, VideoStartRequest{ShowRequest: testReq, Target: &target}); !errors.Is(err, ErrVideoNotAvailable) {
 		t.Fatal(err)
 	}
 }

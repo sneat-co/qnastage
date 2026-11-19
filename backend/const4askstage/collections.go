@@ -36,6 +36,9 @@ const (
 	// ShowStampsCollection holds the public note per show, under ext/askstage
 	// (decisions 2a, 2b).
 	ShowStampsCollection = "showStamps"
+	// DemosCollection holds one claim per demo taken live, under
+	// ext/askstage (L36, owner-approved 2026-11-19).
+	DemosCollection = "demos"
 	// ShowSlugKind is the slug namespace kind of show codes (Sheet D).
 	ShowSlugKind = "show"
 )

@@ -104,7 +104,7 @@
       </ion-card>
     } @else {
       <div class="strip">
-        @if ($videoVisible() && $signedIn()) {
+        @if ($videoVisible() && $signedIn() && !$demo()) {
           <askstage-follow-up-link [code]="code()" [phase]="$state() ?? ''" />
         }
         @if (staff.$loading()) {
@@ -220,11 +220,24 @@
         }
       </div>
 
+      @if ($state() === 'live' && $answer(); as live) {
+        <askstage-show-clock
+          [liveAt]="live.liveAt"
+          [grantedMinutes]="live.grantedMinutes"
+          [demo]="$demo()"
+          [demoCaps]="live.demoCaps"
+        />
+      }
+
       @if ($canPrepareVideo()) {
+        @if ($isVideo()) {
+          <askstage-host-viewers [code]="code()" [demo]="$demo()" />
+        }
         @for (context of $videoContexts(); track context) {
           <askstage-video-start-panel
             [context]="context"
             (attempted)="videoAttempted()"
+            (openRoomRequested)="openRoomForVideo()"
           />
         }
       }
@@ -240,13 +253,17 @@
       @if ($roomOpen() && $canOpenRoom()) {
         <askstage-show-room-panel
           [requestEntry]="$roomEntry()"
+          [planDemoLink]="$demoRefused()"
           (closed)="closeRoom()"
         />
       }
 
       @for (scope of $offerScopes(); track scope) {
         @if (scope.current()) {
-          <askstage-host-call-in-offers [scope]="scope" />
+          <askstage-host-call-in-offers
+            [scope]="scope"
+            [guestsLeft]="$guestsLeft()"
+          />
         }
       }
       @for (scope of $turnScopes(); track scope) {
@@ -628,11 +645,22 @@
                         </p>
                         @if (approvedActions(row); as a) {
                           @if (a.present || a.hide) {
+                            @if (row.clip && $videoUsedUp()) {
+                              <p class="hint" data-test="video-used-up">
+                                A demo can play 2 video questions. Both have
+                                been played.
+                              </p>
+                            }
                             <div class="qact">
                               @if ($perm().runShow) {
                                 <ion-button
                                   size="small"
                                   [disabled]="!a.present"
+                                  [attr.title]="
+                                    row.clip && $videoUsedUp()
+                                      ? 'A demo can play 2 video questions. Both have been played.'
+                                      : null
+                                  "
                                   (click)="
                                     takesLive(row)
                                       ? takeLive(row.id)

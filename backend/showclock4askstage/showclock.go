@@ -44,6 +44,39 @@ const (
 	MaxVideoShowsPerDay = 3
 )
 
+// Limits are one kind of show's timing rules: a regular video show's (the
+// constants above) or a demo's (askstage-demo-show, L36).
+type Limits struct {
+	RoomOpensBefore, NotLiveCloseAfter     time.Duration
+	IncludedLimit, ExtensionStep, MaxLimit time.Duration
+	MaxExtensions                          int
+	WrapUp, FirstWarning, SecondWarning    time.Duration
+}
+
+// RegularLimits are a regular video show's rules.
+var RegularLimits = Limits{
+	RoomOpensBefore: RoomOpensBefore, NotLiveCloseAfter: NotLiveCloseAfter,
+	IncludedLimit: IncludedLimit, ExtensionStep: ExtensionStep, MaxLimit: MaxLimit, MaxExtensions: MaxExtensions,
+	WrapUp: WrapUp, FirstWarning: FirstWarning, SecondWarning: SecondWarning,
+}
+
+// DemoLimits are a demo's rules (L36): 10 minutes live and no extensions,
+// the room opens 10 minutes early, go live at most 10 minutes late, warnings
+// at 5 and 2 minutes left, then the usual 2-minute wrap-up.
+var DemoLimits = Limits{
+	RoomOpensBefore: 10 * time.Minute, NotLiveCloseAfter: 10 * time.Minute,
+	IncludedLimit: 10 * time.Minute, MaxLimit: 10 * time.Minute,
+	WrapUp: WrapUp, FirstWarning: 5 * time.Minute, SecondWarning: SecondWarning,
+}
+
+// LimitsFor is a demo's or a regular show's rules.
+func LimitsFor(demo bool) Limits {
+	if demo {
+		return DemoLimits
+	}
+	return RegularLimits
+}
+
 // ErrInvalidClock: a ShowClock that breaks the rules.
 var ErrInvalidClock = errors.New("askstage: invalid show clock")
 
@@ -53,14 +86,19 @@ type ShowClock struct {
 	Planned    time.Time
 	LiveAt     time.Time
 	Extensions int
+	// Demo applies DemoLimits instead of RegularLimits.
+	Demo bool
 }
+
+// Limits are the rules this clock follows.
+func (c ShowClock) Limits() Limits { return LimitsFor(c.Demo) }
 
 // Validate checks whole-second times, a go-live inside the go-live window,
 // and 0..MaxExtensions extensions, none before go-live.
 func (c ShowClock) Validate() error {
 	switch {
 	case c.Planned.IsZero() || c.Planned.Nanosecond() != 0 || c.LiveAt.Nanosecond() != 0,
-		c.Extensions < 0 || c.Extensions > MaxExtensions,
+		c.Extensions < 0 || c.Extensions > c.Limits().MaxExtensions,
 		c.LiveAt.IsZero() && c.Extensions != 0,
 		!c.LiveAt.IsZero() && (c.LiveAt.Before(c.OpensAt()) || !c.LiveAt.Before(c.goLiveDeadline())):
 		return ErrInvalidClock
@@ -69,9 +107,9 @@ func (c ShowClock) Validate() error {
 }
 
 // OpensAt is when the room opens.
-func (c ShowClock) OpensAt() time.Time { return c.Planned.Add(-RoomOpensBefore) }
+func (c ShowClock) OpensAt() time.Time { return c.Planned.Add(-c.Limits().RoomOpensBefore) }
 
-func (c ShowClock) goLiveDeadline() time.Time { return c.Planned.Add(NotLiveCloseAfter) }
+func (c ShowClock) goLiveDeadline() time.Time { return c.Planned.Add(c.Limits().NotLiveCloseAfter) }
 
 func (c ShowClock) live() bool { return !c.LiveAt.IsZero() }
 
@@ -82,7 +120,8 @@ func (c ShowClock) CanGoLive(now time.Time) bool {
 
 // Limit is the granted live time.
 func (c ShowClock) Limit() time.Duration {
-	return IncludedLimit + time.Duration(c.Extensions)*ExtensionStep
+	l := c.Limits()
+	return l.IncludedLimit + time.Duration(c.Extensions)*l.ExtensionStep
 }
 
 // LimitAt is when the live time ends (zero while not live).
@@ -99,12 +138,12 @@ func (c ShowClock) ClosesAt() time.Time {
 	if !c.live() {
 		return c.goLiveDeadline()
 	}
-	return c.LimitAt().Add(WrapUp)
+	return c.LimitAt().Add(c.Limits().WrapUp)
 }
 
 // StreamMaxDuration is the provider-side bound of the show's stream: the
 // granted limit plus the wrap-up (C5), never more.
-func (c ShowClock) StreamMaxDuration() time.Duration { return c.Limit() + WrapUp }
+func (c ShowClock) StreamMaxDuration() time.Duration { return c.Limit() + c.Limits().WrapUp }
 
 func (c ShowClock) liveBeforeLimit(now time.Time) bool {
 	return c.live() && !now.Before(c.LiveAt) && now.Before(c.LimitAt())
@@ -112,7 +151,7 @@ func (c ShowClock) liveBeforeLimit(now time.Time) bool {
 
 // CanExtend reports whether the show is live and below its extension cap at now.
 func (c ShowClock) CanExtend(now time.Time) bool {
-	return c.liveBeforeLimit(now) && c.Limit() < MaxLimit
+	return c.liveBeforeLimit(now) && c.Limit() < c.Limits().MaxLimit
 }
 
 // Phase is where a show is in its timeline.
@@ -139,9 +178,9 @@ func (c ShowClock) Phase(now time.Time) Phase {
 		return PhaseOver
 	}
 	switch left := c.LimitAt().Sub(now); {
-	case left > FirstWarning:
+	case left > c.Limits().FirstWarning:
 		return PhaseLive
-	case left > SecondWarning:
+	case left > c.Limits().SecondWarning:
 		return PhaseFirstWarning
 	case left > 0:
 		return PhaseSecondWarning

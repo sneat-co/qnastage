@@ -50,7 +50,7 @@ func TestFailedStreamRetryPreservesFirestoreFields(t *testing.T) {
 	_, err = f.PublishShow(ctx, organiser, req)
 	require.NoError(t, err)
 	c.add(24 * time.Hour)
-	goLive := facade4askstage.VideoStartRequest{ShowRequest: req, Target: facade4askstage.StreamTarget{URL: "rtmps://video.example.test/live", Key: "test-only-secret"}}
+	goLive := facade4askstage.VideoStartRequest{ShowRequest: req, Target: &facade4askstage.StreamTarget{URL: "rtmps://video.example.test/live", Key: "test-only-secret"}}
 	_, err = f.StartVideoShow(ctx, organiser, goLive)
 	require.NoError(t, err)
 	key := dal4askstage.NewShowKey(dal4askstage.ShowRef{SpaceID: req.SpaceID, ShowID: req.ShowID})

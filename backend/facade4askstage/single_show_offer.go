@@ -15,6 +15,8 @@ import (
 const (
 	SingleShowChargeConsumer    = "askstage-session"
 	SingleShowChargeDescription = "AskStage.tv single show"
+	// DemoShowChargeDescription names the EUR 5 demo (L37); same consumer.
+	DemoShowChargeDescription = "AskStage.tv demo show"
 )
 
 // ShowAudienceTier reads the tier from verified channel data or an authorized
@@ -33,20 +35,30 @@ type SingleShowOffer struct {
 	Currency       string
 	PriceCents     int
 	ScheduledStart time.Time
+	// Demo is the EUR 5 demo offer (L37): no tier, DemoShowCents.
+	Demo bool
 }
 
 // SingleShowOfferTx reads the organizer's quote inside Paymentus's preparation
 // transaction. Call again at preparation if an earlier transaction displayed
 // a preview. A quote alone cannot fund, reserve, publish or mutate the show.
 func (f *Facade) SingleShowOfferTx(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, req ShowRequest, selectedTier string, evidence ShowAudienceTier) (SingleShowOffer, error) {
-	if _, err := showpurchase.SingleShowCents(selectedTier); err != nil {
+	// A demo has no tier (L37): an empty selection is valid only for one.
+	if _, err := showpurchase.SingleShowCents(selectedTier); err != nil && selectedTier != "" {
 		return SingleShowOffer{}, ErrBadRequest
 	}
 	offer, err := f.readSingleShowOffer(ctx, tx, caller, req, evidence)
-	if err == nil && offer.Tier != selectedTier {
+	switch {
+	case err != nil:
+		return SingleShowOffer{}, err
+	case offer.Demo:
+		return offer, nil // a demo's tier is ignored
+	case selectedTier == "":
+		return SingleShowOffer{}, ErrBadRequest
+	case offer.Tier != selectedTier:
 		return SingleShowOffer{}, showpurchase.ErrPurchaseQuoteChanged
 	}
-	return offer, err
+	return offer, nil
 }
 
 func (f *Facade) readSingleShowOffer(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, req ShowRequest, evidence ShowAudienceTier) (SingleShowOffer, error) {
@@ -55,7 +67,7 @@ func (f *Facade) readSingleShowOffer(ctx context.Context, tx dal.ReadwriteTransa
 	if err != nil {
 		return zero, err
 	}
-	if tx == nil || evidence == nil || f.showEntries == nil || f.roomMemberAccess == nil || f.unpaidVideo(show.SpaceID) {
+	if tx == nil || f.showEntries == nil || f.roomMemberAccess == nil || f.unpaidVideo(show.SpaceID) {
 		return zero, ErrVideoNotAvailable
 	}
 	// Recheck the organizer against current membership in this transaction.
@@ -82,6 +94,23 @@ func (f *Facade) readSingleShowOffer(ctx context.Context, tx dal.ReadwriteTransa
 	if !entry.Start.After(f.clock()) {
 		return zero, ErrStartPassed
 	}
+	productKey := "show:" + string(show.SpaceID) + ":" + show.ShowID + ":pay"
+	if s.IsDemo() {
+		if !validCode(s.Code) {
+			return zero, ErrInvalidState
+		}
+		if err := f.checkDemoPlanCaps(ctx, tx, show, s); err != nil {
+			return zero, err
+		}
+		if err := f.checkPaidDemo(ctx, tx, caller); err != nil {
+			return zero, err
+		}
+		return SingleShowOffer{Show: show, PayerUserID: caller.UserID, ProductKey: productKey, Currency: "EUR",
+			PriceCents: showpurchase.DemoShowCents, ScheduledStart: entry.Start.UTC(), Demo: true}, nil
+	}
+	if evidence == nil {
+		return zero, ErrVideoNotAvailable // a priced show needs audience evidence; a demo does not
+	}
 	actualTier, err := evidence.AudienceTier(ctx, tx, show, s)
 	if err != nil {
 		return zero, err
@@ -93,7 +122,7 @@ func (f *Facade) readSingleShowOffer(ctx context.Context, tx dal.ReadwriteTransa
 	return SingleShowOffer{
 		Show:           show,
 		PayerUserID:    caller.UserID,
-		ProductKey:     "show:" + string(show.SpaceID) + ":" + show.ShowID + ":pay",
+		ProductKey:     productKey,
 		Tier:           actualTier,
 		Currency:       "EUR",
 		PriceCents:     price,
@@ -118,4 +147,17 @@ func (f *Facade) QuoteSingleShow(ctx context.Context, caller Caller, req ShowReq
 		return SingleShowOffer{}, err
 	}
 	return offer, nil
+}
+
+// checkPaidDemo refuses the EUR 5 demo while the caller can still take a free
+// one (L37): the plan screen offers the free demo instead.
+func (f *Facade) checkPaidDemo(ctx context.Context, tx dal.ReadSession, caller Caller) error {
+	free, err := freeDemoAvailable(ctx, tx, caller.UserID, f.clock())
+	if err != nil {
+		return err
+	}
+	if free {
+		return ErrInvalidState
+	}
+	return nil
 }

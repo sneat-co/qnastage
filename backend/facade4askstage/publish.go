@@ -78,7 +78,7 @@ func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef, calle
 		if err != nil {
 			return err
 		}
-		if s.LevelKind() != dbo4askstage.LevelText && (s.LevelKind() != dbo4askstage.LevelVideo || (!f.unpaidVideo(show.SpaceID) && !f.purchasedVideo(show, s))) {
+		if s.LevelKind() != dbo4askstage.LevelText && (s.LevelKind() != dbo4askstage.LevelVideo || (!f.unpaidVideo(show.SpaceID) && !f.purchasedVideo(show, s) && !freeDemo(s))) {
 			return ErrVideoNotAvailable // paid video waits for Paymentus; unpaid only in founder test Spaces (Q8)
 		}
 		switch s.State {
@@ -107,6 +107,9 @@ func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef, calle
 		}
 		if !entry.Start.After(now) {
 			return ErrStartPassed
+		}
+		if err := f.checkDemoPlanCaps(ctx, tx, show, s); err != nil {
+			return err
 		}
 		paidVideo := f.purchasedVideo(show, s)
 		if evidence != nil && !paidVideo {
@@ -165,7 +168,7 @@ func (f *Facade) scheduleShow(ctx context.Context, tx dal.ReadwriteTransaction, 
 			return err
 		}
 	}
-	sweepAt := start.UTC().Add(const4askstage.NoStartAfterHours * time.Hour)
+	sweepAt := start.UTC().Add(noStartAfter(s))
 	s.State, s.PublishedAt, s.StampID, s.SweepAt = dbo4askstage.ShowStateScheduled, &now, stampID, &sweepAt
 	writes := []update.Update{set(s.State, dbo4askstage.FieldState), set(now, dbo4askstage.FieldPublishedAt),
 		set(stampID, dbo4askstage.FieldStampID), set(sweepAt, dbo4askstage.FieldSweepAt)}

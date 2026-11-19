@@ -14,15 +14,33 @@ import { IonInput } from '@ionic/angular/ion-input';
 import { IonItem } from '@ionic/angular/ion-item';
 import { IonItemDivider } from '@ionic/angular/ion-item-divider';
 import { IonLabel } from '@ionic/angular/ion-label';
+import { IonNote } from '@ionic/angular/ion-note';
 import { IonList } from '@ionic/angular/ion-list';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
 import type { PlannedShow } from '../planning/planning-api';
-import { UNKNOWN_VIDEO_START, VideoStartSource } from './video-start-source';
+import {
+  GoLiveRefused,
+  UNKNOWN_VIDEO_START,
+  VideoStartSource,
+} from './video-start-source';
 
 export interface VideoStartContext {
   readonly code: string;
   /** Rechecked immediately before dispatch and after every await. Not server authority. */
   readonly current: () => boolean;
+}
+
+/** Go live without streaming: both fields empty. Nobody outside the call will see the show. */
+export function noVideoTarget(url: string, key: string): boolean {
+  return !url && !key;
+}
+
+/**
+ * A destination is valid when both fields are empty (no streaming) or both are
+ * a good RTMP(S) URL and key. One field alone is not.
+ */
+export function validOptionalVideoTarget(url: string, key: string): boolean {
+  return noVideoTarget(url, key) || validVideoTarget(url, key);
 }
 
 export function validVideoTarget(url: string, key: string): boolean {
@@ -55,6 +73,7 @@ function endpointIdentity(url: string, key: string): string {
     IonItemDivider,
     IonLabel,
     IonList,
+    IonNote,
     IonSpinner,
   ],
   template: `
@@ -137,10 +156,19 @@ function endpointIdentity(url: string, key: string): string {
               ><ion-button
                 fill="clear"
                 [disabled]="$busy()"
-                (click)="$second.set(true)"
+                (click)="addSecond()"
                 >Add a second destination</ion-button
               ></ion-item
             >
+            @if ($demoLimit()) {
+              <ion-item color="warning" role="alert"
+                ><ion-label
+                  class="ion-text-wrap"
+                  data-test="demo-destination-limit"
+                  >Demos are limited to 1 destination</ion-label
+                ></ion-item
+              >
+            }
           }
           <ion-item
             ><ion-label class="ion-text-wrap"
@@ -155,15 +183,28 @@ function endpointIdentity(url: string, key: string): string {
               data-test="start-video"
               [disabled]="$busy() || !$validTarget()"
               (click)="start()"
-              >Start video broadcast</ion-button
+              >{{
+                $noStream()
+                  ? 'Go live without streaming'
+                  : 'Start video broadcast'
+              }}</ion-button
             ></ion-item
           >
+          @if ($noStream()) {
+            <ion-item
+              ><ion-note class="ion-text-wrap" data-test="no-stream-hint"
+                >Nobody outside the call will see this show. Add a streaming
+                destination above to broadcast it.</ion-note
+              ></ion-item
+            >
+          }
         }
-        @if ($show() && ($url() || $key()) && !$validTarget()) {
+        @if ($show() && !$validTarget()) {
           <ion-item
             ><ion-label role="status"
-              >Enter a valid RTMP or RTMPS URL and key for each distinct
-              destination.</ion-label
+              >To stream, enter a valid RTMP or RTMPS URL and key together for
+              each distinct destination. To go live without streaming, leave
+              them empty.</ion-label
             ></ion-item
           >
         }
@@ -171,6 +212,15 @@ function endpointIdentity(url: string, key: string): string {
           <ion-item
             ><ion-spinner name="dots" /><ion-label
               >Checking the broadcast…</ion-label
+            ></ion-item
+          >
+        }
+        @if ($roomFirst()) {
+          <ion-item
+            ><ion-button
+              data-test="open-room-first"
+              (click)="openRoomRequested.emit()"
+              >Open room</ion-button
             ></ion-item
           >
         }
@@ -202,20 +252,30 @@ function endpointIdentity(url: string, key: string): string {
 export class VideoStartPanelComponent implements OnDestroy {
   readonly context = input.required<VideoStartContext>();
   readonly attempted = output<void>();
+  /** The host must open the demo room before going live: the dashboard opens it. */
+  readonly openRoomRequested = output<void>();
+  readonly $roomFirst = signal(false);
   private readonly source = inject(VideoStartSource);
   readonly $show = signal<PlannedShow | undefined>(undefined);
   readonly $url = signal('');
   readonly $key = signal('');
   readonly $second = signal(false);
+  readonly $demoLimit = signal(false);
   readonly $secondURL = signal('');
   readonly $secondKey = signal('');
   readonly $busy = signal(false);
   readonly $sent = signal(false);
+  /** No destination entered: the button goes live without streaming. */
+  readonly $noStream = computed(
+    () => noVideoTarget(this.$url(), this.$key()) && !this.$second(),
+  );
   readonly $validTarget = computed(
     () =>
-      validVideoTarget(this.$url(), this.$key()) &&
+      validOptionalVideoTarget(this.$url(), this.$key()) &&
       (!this.$second() ||
-        (validVideoTarget(this.$secondURL(), this.$secondKey()) &&
+        // A second destination needs a first one.
+        (!noVideoTarget(this.$url(), this.$key()) &&
+          validVideoTarget(this.$secondURL(), this.$secondKey()) &&
           endpointIdentity(this.$url(), this.$key()) !==
             endpointIdentity(this.$secondURL(), this.$secondKey()))),
   );
@@ -278,14 +338,17 @@ export class VideoStartPanelComponent implements OnDestroy {
     if (!selected || this.$busy() || !context.current()) return;
     if (!this.$validTarget()) {
       this.$message.set(
-        'Enter a valid RTMP or RTMPS URL and key for each distinct destination.',
+        'To stream, enter a valid RTMP or RTMPS URL and key together for each distinct destination. To go live without streaming, leave them empty.',
       );
       return;
     }
     const controller = (this.controller = new AbortController());
     this.$busy.set(true);
     this.$message.set('');
-    const target = { url: this.$url(), key: this.$key() };
+    this.$roomFirst.set(false);
+    const target = this.$noStream()
+      ? undefined
+      : { url: this.$url(), key: this.$key() };
     const secondTarget = this.$second()
       ? { url: this.$secondURL(), key: this.$secondKey() }
       : undefined;
@@ -320,18 +383,24 @@ export class VideoStartPanelComponent implements OnDestroy {
           result.spaceID === show.spaceID &&
           result.code === show.code &&
           result.state === 'live'
-          ? 'The server accepted video Start. Check each streaming destination for the broadcast.'
+          ? target
+            ? 'The server accepted video Start. Check each streaming destination for the broadcast.'
+            : 'The show is live in the call. Nothing is streamed out.'
           : UNKNOWN_VIDEO_START,
       );
-    } catch {
+    } catch (err) {
+      this.$roomFirst.set(err instanceof GoLiveRefused && err.roomNotOpen);
       // Never display or log transport errors, even if a future source includes the body.
+      // A refusal of ours (the demo's) carries fixed product text and is safe to show.
       if (this.current(context, controller)) {
         this.clearTarget();
         this.$show.set(undefined);
         this.$message.set(
-          sent
-            ? UNKNOWN_VIDEO_START
-            : 'Access could not be confirmed. Prepare the broadcast again.',
+          err instanceof GoLiveRefused
+            ? err.message
+            : sent
+              ? UNKNOWN_VIDEO_START
+              : 'Access could not be confirmed. Prepare the broadcast again.',
         );
       }
     } finally {
@@ -343,7 +412,15 @@ export class VideoStartPanelComponent implements OnDestroy {
     }
   }
 
+  addSecond(): void {
+    if (this.$show()?.level.demo) {
+      this.$demoLimit.set(true);
+      return;
+    }
+    this.$second.set(true);
+  }
   removeSecond(): void {
+    this.$demoLimit.set(false);
     this.$second.set(false);
     this.$secondURL.set('');
     this.$secondKey.set('');

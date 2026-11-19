@@ -112,6 +112,10 @@ func (f *Facade) EnterRoomByCode(ctx context.Context, caller Caller, req RoomEnt
 	if err != nil {
 		return nil, err
 	}
+	// A demo's first opening writes its claim, or refuses (L39).
+	if err := f.openDemoRoom(ctx, caller, show); err != nil {
+		return nil, err
+	}
 	pass, err := f.room.EnterRoom(ctx, show, caller.UserID, req.RequestID)
 	if err != nil {
 		return nil, err

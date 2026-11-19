@@ -74,7 +74,15 @@ type simulcastCapability interface {
 	ValidateSimulcast(first, second StreamTarget) error
 }
 
-func validateVideoTargets(first StreamTarget, second *StreamTarget, streamer ShowStreamer) error {
+// validateVideoTargets accepts no destination at all (L35: go live without
+// streaming), one, or two distinct ones. A second without a first is refused.
+func validateVideoTargets(first, second *StreamTarget, streamer ShowStreamer) error {
+	if first == nil {
+		if second != nil {
+			return fmt.Errorf("%w: %w", ErrBadRequest, errStreamTarget)
+		}
+		return nil
+	}
 	if err := first.Validate(); err != nil {
 		return err
 	}
@@ -91,7 +99,7 @@ func validateVideoTargets(first StreamTarget, second *StreamTarget, streamer Sho
 	if !ok {
 		return ErrRoomUnavailable
 	}
-	return supported.ValidateSimulcast(first, *second)
+	return supported.ValidateSimulcast(*first, *second)
 }
 
 // endpointIdentity is called only after Validate. Scheme and hostname are
@@ -124,9 +132,10 @@ type ShowStreamer interface {
 }
 
 // VideoStartRequest is a video go-live: the show and the creator's target.
+// A nil Target goes live without streaming (L35, stream.mode "none").
 type VideoStartRequest struct {
 	ShowRequest
-	Target       StreamTarget
+	Target       *StreamTarget
 	SecondTarget *StreamTarget
 }
 
@@ -181,7 +190,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		if f.showEntries == nil {
 			return ErrCalendarUnavailable
 		}
-		if f.showRoom == nil || f.streamer == nil {
+		if f.showRoom == nil || (req.Target != nil && f.streamer == nil) {
 			return ErrRoomUnavailable
 		}
 		return nil
@@ -219,20 +228,33 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		if s.Kind != dbo4askstage.ShowKind || s.StampID == "" {
 			return ErrInvalidState
 		}
+		if s.IsDemo() && req.SecondTarget != nil {
+			return fmt.Errorf("%w: a demo streams to at most one destination", ErrBadRequest) // L38
+		}
 		if f.purchasedVideo(show, s) {
 			if err := f.purchasedShows.CheckReserved(ctx, tx, show, entry.Start); err != nil {
 				return err
 			}
 		}
-		clock = showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second)}
+		clock = showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second), Demo: s.IsDemo()}
 		if s.State == dbo4askstage.ShowStateLive && s.LiveAt != nil {
 			clock.LiveAt, clock.Extensions = s.LiveAt.UTC(), s.Extensions
 			p = publishedShow(show, s, entry)
 			return nil
 		}
+		mode := dbo4askstage.StreamModeNone
+		if req.Target != nil {
+			mode = dbo4askstage.StreamModeRTMP
+		}
 		now := f.clock().Truncate(time.Second)
 		if s.State != dbo4askstage.ShowStateScheduled || entry.Canceled || !clock.CanGoLive(now) {
 			return ErrInvalidState
+		}
+		if s.IsDemo() && s.DemoClaimID == "" {
+			return ErrRoomNotOpen // Go live requires the demo's claim: its room was opened (L39)
+		}
+		if err := f.checkDemoPlanCaps(ctx, tx, show, s); err != nil {
+			return err // still within the demo's co-host and viewer caps
 		}
 		o, oRec, err := getOpen(ctx, tx, show)
 		if err != nil {
@@ -248,11 +270,16 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		clock.LiveAt = now
 		closes := clock.ClosesAt()
 		s.State, s.LiveAt, s.GrantedMinutes, s.Extensions, s.SweepAt = dbo4askstage.ShowStateLive, &now, int(clock.Limit()/time.Minute), 0, &closes
+		if s.Stream == nil {
+			s.Stream = &dbo4askstage.ShowStream{}
+		}
+		s.Stream.Mode = mode
 		if err := write(ctx, tx, dal4askstage.NewShowKey(show), set(s.State, dbo4askstage.FieldState), set(now, dbo4askstage.FieldLiveAt),
 			set(s.GrantedMinutes, dbo4askstage.FieldGrantedMinutes), set(0, dbo4askstage.FieldExtensions),
-			set(closes, dbo4askstage.FieldSweepAt)); err != nil {
+			set(closes, dbo4askstage.FieldSweepAt), set(mode, dbo4askstage.FieldStream, dbo4askstage.FieldMode)); err != nil {
 			return err
 		}
+
 		p = publishedShow(show, s, entry)
 		return nil
 	})
@@ -261,6 +288,12 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	}
 	if err := f.showRoom.SetRoomClose(ctx, show, clock.ClosesAt()); err != nil {
 		return nil, err
+	}
+	// The stored mode rules a repeat: a none show never starts a stream, and
+	// a repeat without a destination never touches a running one (L35).
+	if s.StreamMode() == dbo4askstage.StreamModeNone || req.Target == nil {
+		withDemoCaps(p, s)
+		return p, nil
 	}
 	original := s
 	s, p, err = f.videoDispatchSnapshot(ctx, caller, show, clock)
@@ -273,7 +306,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	stream := VideoStream{Target: req.Target, SecondTarget: req.SecondTarget, MaxDuration: clock.StreamMaxDuration(), Overlay: streamMark(s.Code, s.Channel)}
+	stream := VideoStream{Target: *req.Target, SecondTarget: req.SecondTarget, MaxDuration: clock.StreamMaxDuration(), Overlay: streamMark(s.Code, s.Channel)}
 	startErr := f.streamer.StartStream(ctx, show, stream)
 	// Provider errors can follow a successful remote start. Reconcile after
 	// either reply, even when the organizer disconnected during the call.
@@ -295,6 +328,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	if startErr != nil {
 		return nil, ErrStreamFailed
 	}
+	withDemoCaps(p, s)
 	return p, nil
 }
 
@@ -323,13 +357,19 @@ func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo
 		}
 	}
 	var stopErr error
-	if f.streamer != nil {
+	// A show live without a stream, or a demo that never went live, has
+	// nothing to stop (L35, L40); skipping the stop also skips the driver's
+	// location recovery.
+	if f.streamer != nil && s.StreamMode() != dbo4askstage.StreamModeNone && s.LiveAt != nil {
 		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
 		stopErr = f.stopTerminalStream(stopCtx, show, noAllocatedRoom)
 		cancel()
 	}
 	var failures []error
-	for _, err := range []error{stopErr, roomErr} {
+	claimCtx, cancelClaim := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
+	claimErr := f.completeDemoClaim(claimCtx, show, s)
+	cancelClaim()
+	for _, err := range []error{stopErr, roomErr, claimErr} {
 		if err != nil {
 			failures = append(failures, err)
 		}

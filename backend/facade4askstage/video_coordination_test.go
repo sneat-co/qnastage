@@ -152,7 +152,7 @@ func TestVideoConfiguredStartAuthority(t *testing.T) {
 			})
 			req := v.req()
 			if mode == "bad_target" {
-				req.Target = StreamTarget{}
+				req.Target = &StreamTarget{}
 			}
 			if mode == "no_calendar" {
 				v.f.showEntries = nil
@@ -335,7 +335,7 @@ func TestVideoStartStructuralPrivacy(t *testing.T) {
 				v.f.roomMemberAccess = nil
 				v.f.spaceRoles = &fakeSpaceRoles{err: errFault}
 				req.ShowID = "bad"
-				req.Target = StreamTarget{}
+				req.Target = &StreamTarget{}
 				want = errFault
 			}
 			if _, err := v.f.StartVideoShow(t.Context(), caller, req); !errors.Is(err, want) {

@@ -58,13 +58,19 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 		}
 	}
 	var overlay string
+	noStream := false
 	err = f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *paymentus.DirectChargeFundingRequest) error {
-		if f.showEntries == nil {
-			return ErrCalendarUnavailable
-		}
 		s, err := readShow(ctx, tx, show)
 		if err != nil {
 			return err
+		}
+		// A show live without a stream has nothing to update or stop (L35),
+		// and needs no calendar, synchronizer or streamer to say so.
+		if noStream = s.StreamMode() == dbo4askstage.StreamModeNone; noStream {
+			return nil
+		}
+		if f.showEntries == nil {
+			return ErrCalendarUnavailable
 		}
 		entry, err := f.readEntryBrief(ctx, tx, show)
 		if err != nil {
@@ -82,13 +88,16 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 			}
 			return err
 		}
-		clock := showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second), LiveAt: s.LiveAt.UTC(), Extensions: s.Extensions}
-		if clock.Planned.IsZero() || clock.LiveAt.IsZero() || clock.LiveAt.Nanosecond() != 0 || clock.Extensions < 0 || clock.Extensions > showclock4askstage.MaxExtensions || s.GrantedMinutes != int(clock.Limit()/time.Minute) || !clock.ClosesAt().After(f.clock()) {
+		clock := showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second), LiveAt: s.LiveAt.UTC(), Extensions: s.Extensions, Demo: s.IsDemo()}
+		if clock.Planned.IsZero() || clock.LiveAt.IsZero() || clock.LiveAt.Nanosecond() != 0 || clock.Extensions < 0 || clock.Extensions > clock.Limits().MaxExtensions || s.GrantedMinutes != int(clock.Limit()/time.Minute) || !clock.ClosesAt().After(f.clock()) {
 			return ErrInvalidState
 		}
 		overlay = streamMark(s.Code, s.Channel)
 		return nil
 	})
+	if err == nil && noStream {
+		return nil
+	}
 	if err == nil {
 		err = ctx.Err()
 	}

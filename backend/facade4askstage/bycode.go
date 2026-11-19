@@ -256,6 +256,16 @@ type HostBoardAnswer struct {
 	Queue     []WaitingQuestion `json:"queue"`
 	QueueMore bool              `json:"queueMore,omitempty"`
 	AsOf      time.Time         `json:"asOf"`
+	// A live video show's timing and mode, and a demo's caps (L35, L36),
+	// for the host's countdown and controls.
+	LiveAt         *time.Time `json:"liveAt,omitempty"`
+	GrantedMinutes int        `json:"grantedMinutes,omitempty"`
+	StreamMode     string     `json:"streamMode,omitempty"`
+	Demo           bool       `json:"demo,omitempty"`
+	DemoCaps       *DemoCaps  `json:"demoCaps,omitempty"`
+	// Video: the show's level is video, so the dashboard shows its video
+	// controls without reading show_by_code.
+	Video bool `json:"video,omitempty"`
 }
 
 // staffLevelOf answers the caller's staff level on the show: host (an
@@ -366,6 +376,10 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 	answer.Rev = c.Rev
 	answer.Header.Code, answer.Header.Title, answer.Header.Description = s.Code, s.Title, s.Description
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(o.Current), b.Mode, s.StampID
+	if s.LiveAt != nil && s.LevelKind() == dbo4askstage.LevelVideo {
+		answer.LiveAt, answer.GrantedMinutes, answer.StreamMode = s.LiveAt, s.GrantedMinutes, s.StreamMode()
+	}
+	answer.Demo, answer.DemoCaps, answer.Video = s.IsDemo(), demoCaps(s), s.LevelKind() == dbo4askstage.LevelVideo
 	if f.happenings != nil && s.State != dbo4askstage.ShowStateCancelled {
 		// A cancelled show has no start, as in live: the calendar is not read.
 		brief, err := f.happenings.HappeningBrief(ctx, show.SpaceID, show.ShowID)

@@ -71,6 +71,7 @@ func scenario(t *testing.T) []recorded {
 	q1 := jsonField(t, rec("submit_question", e.must(http.MethodPost, PathSubmitQuestion, uidViewerA,
 		`{"code":"`+e.code+`","requestID":"rq-a1","text":"How do you light a small room?","displayName":"Viewer A"}`)).Body.Bytes(), "id")
 	rec("my_questions", e.must(http.MethodGet, PathMyQuestions+"?code="+e.code, uidViewerA, ""))
+	rec("my_show_participation", e.must(http.MethodGet, PathMyShowParticipation+"?code="+e.code, uidViewerA, ""))
 	rec("host_board_moderator", e.must(http.MethodGet, e.path(PathHostBoard), uidModerator, ""))
 	rec("approve_question", e.must(http.MethodPost, PathApproveQuestion, uidModerator, q(q1)))
 	q2 := e.submit(uidViewerB, "rq-b1", "Is the replay free?")
@@ -161,6 +162,9 @@ func TestContract(t *testing.T) {
 	responses = append(responses, purchaseScenario(t)...)
 	responses = append(responses, checkoutObservationScenario(t)...)
 	responses = append(responses, singleShowScenario(t))
+	responses = append(responses, demoSlotsScenario(t)...)
+	responses = append(responses, showViewersScenario(t)...)
+	responses = append(responses, showContactsScenario(t)...)
 	responses = append(responses, paidCheckoutAndReturnScenario(t)...)
 	responses = append(responses, renewalScenario(t)...)
 	responses = append(responses, customerCardScenario(t)...)

@@ -179,12 +179,16 @@ func (f *Facade) ChangeShowDate(ctx context.Context, caller Caller, req ShowDate
 	if err != nil {
 		return nil, err
 	}
-	sweepAt := start.Add(const4askstage.NoStartAfterHours * time.Hour)
+	var sweepAt time.Time
 	var s *dbo4askstage.ShowDbo
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) (err error) {
 		if s, err = readShow(ctx, tx, show); err != nil {
 			return err
 		}
+		if s.DemoClaimID != "" {
+			return ErrInvalidState // a demo's date is fixed once its room opened (L40)
+		}
+		sweepAt = start.Add(noStartAfter(s))
 		moved := false
 		switch s.State {
 		case dbo4askstage.ShowStatePlanning:

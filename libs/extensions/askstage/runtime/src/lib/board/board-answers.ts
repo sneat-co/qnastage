@@ -73,6 +73,8 @@ export interface LiveAnswer extends BoardLabels {
   };
   /** RFC 3339: when the counts were read. */
   readonly asOf: string;
+  /** Once live: `none` is a show with nothing streamed out, for invited viewers. */
+  readonly streamMode?: 'rtmp' | 'none';
   /** When to ask again; 0 means never (ended, cancelled). */
   readonly pollSeconds: number;
 }
