@@ -1,11 +1,9 @@
 // The app owns its document routes: deploy/askstage-app/worker.mjs is the one
 // list (a new app page is added there only). '/' is the landing's home, never
 // forwarded.
-// Until the app release with Studio is live, the landing forwards what the
-// released app serves (releasedPages, releasedShowRoute); see worker.mjs.
 import {
-  releasedPages as appPages,
-  releasedShowRoute as showDocument,
+  pages as appPages,
+  showRoute as showDocument,
   questionRoute as questionDocument,
   channelRoute as channelDocument,
   ssoRoute as ssoSettings,
