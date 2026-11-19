@@ -1,11 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { SneatApiService } from '@sneat/api';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
   ASKSTAGE_PLANNER,
   ASKSTAGE_PLANNING_API,
+  OrganiserSpace,
   type PlannedShow,
 } from '@sneat/extension-askstage';
 import { BehaviorSubject, of } from 'rxjs';
@@ -129,6 +130,7 @@ describe('organizer purchase management', () => {
           useValue: {
             signedIn: of(true),
             account: of('ready'),
+            memberSpaces: of(0),
             spaces: of([
               { id: 'a', title: 'A' },
               { id: 'b', title: 'B' },
@@ -145,6 +147,106 @@ describe('organizer purchase management', () => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
   });
+
+  it.each(['pack5', 'pack10', 'weekly', 'monthly'])(
+    'sets up an organizer team before the first %s purchase with no show',
+    async (plan) => {
+      const teams = new BehaviorSubject<
+        readonly { id: string; title: string }[]
+      >([]);
+      let failFirst: (() => void) | undefined;
+      const membership = new BehaviorSubject<number | undefined>(0);
+      const ensure = vi.fn(async () => {
+        if (ensure.mock.calls.length === 1)
+          await new Promise<void>((_, reject) => {
+            failFirst = () => reject(Error('unavailable'));
+          });
+        const team = { id: 'new-team', title: 'Creator' };
+        teams.next([team]);
+        return team;
+      });
+      TestBed.overrideProvider(OrganiserSpace, { useValue: { ensure } });
+      TestBed.overrideProvider(ASKSTAGE_PLANNER, {
+        useValue: {
+          userID: user,
+          signedIn: of(true),
+          account: of('ready'),
+          spaces: teams,
+          memberSpaces: membership,
+        },
+      });
+      api.list.mockResolvedValue({ purchases: [] });
+      const url = '/purchases?tier=2&plan=' + plan;
+      const h = await RouterTestingHarness.create(url);
+      await settle(h);
+      expect(ensure).not.toHaveBeenCalled();
+      click(h, 'Set up my organizer team');
+      h.detectChanges();
+      teams.next([]);
+      h.detectChanges();
+      const pending = button(h, 'Setting up your team…');
+      expect(pending?.disabled).toBe(true);
+      const screen: PurchasesPageComponent =
+        h.routeDebugElement?.componentInstance;
+      await screen['createPurchaseTeam']();
+      membership.next(undefined);
+      h.detectChanges();
+      membership.next(0);
+      h.detectChanges();
+      expect(button(h, 'Setting up your team…')?.disabled).toBe(true);
+      expect(ensure).toHaveBeenCalledTimes(1);
+      membership.next(undefined);
+      h.detectChanges();
+      if (!failFirst) throw Error('Missing setup attempt');
+      failFirst();
+      await expect(ensure.mock.results[0].value).rejects.toThrow('unavailable');
+      await settle(h);
+      membership.next(0);
+      h.detectChanges();
+      expect(h.routeNativeElement?.textContent).toContain(
+        'could not be set up',
+      );
+      click(h, 'Set up my organizer team');
+      await settle(h);
+      expect(
+        h.routeNativeElement?.querySelector('askstage-verified-plan-checkout'),
+      ).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe(url);
+      expect(api.list).toHaveBeenCalledWith('new-team');
+      expect(planningShows).not.toHaveBeenCalled();
+      expect(api.checkout).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { members: 1, suffix: '?tier=2&plan=pack5' },
+    { members: undefined, suffix: '?tier=2&plan=weekly' },
+    { members: 0, suffix: '?tier=2&plan=pack5&space=unrelated' },
+    { members: 0, suffix: '' },
+    { members: 0, suffix: '?tier=2&plan=single' },
+    { members: 0, suffix: '?tier=2&plan=weekly&billing=1' },
+  ])(
+    'does not create a purchase team outside a first-time offer, $suffix ($members membership)',
+    async ({ members, suffix }) => {
+      const ensure = vi.fn();
+      TestBed.overrideProvider(OrganiserSpace, { useValue: { ensure } });
+      TestBed.overrideProvider(ASKSTAGE_PLANNER, {
+        useValue: {
+          userID: user,
+          signedIn: of(true),
+          account: of('ready'),
+          spaces: of([]),
+          memberSpaces: of(members),
+        },
+      });
+      const h = await RouterTestingHarness.create('/purchases' + suffix);
+      await settle(h);
+      expect(h.routeNativeElement?.textContent).not.toContain(
+        'Set up my organizer team',
+      );
+      expect(ensure).not.toHaveBeenCalled();
+    },
+  );
 
   it('selects only an editable plan in the authenticated team and carries all three source identifiers', async () => {
     const h = await RouterTestingHarness.create(
