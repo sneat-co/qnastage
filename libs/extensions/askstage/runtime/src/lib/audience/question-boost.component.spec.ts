@@ -378,7 +378,56 @@ describe('question boost from the signed board', () => {
     expect(x.el.querySelectorAll('option').length).toBe(2);
     expect(x.el.textContent).not.toContain('Hidden by the host');
   });
-  it('reads the held hidden questions again when the board changes, and backs off after a failure', async () => {
+  it('reads the held hidden questions only on first load, a new gap in n, the own reserve or release, and the backoff retry', async () => {
+    const x = mount({ reserved: true });
+    const reads = () =>
+      x.post.mock.calls.filter(([p]) => p.endsWith('question_boost_hidden'))
+        .length;
+    const at = (...ns: number[]) =>
+      x.fix.componentRef.setInput(
+        'rows',
+        ns.map((n) => ({ ...row, id: n === row.n ? row.id : 'q' + n, n })),
+      );
+    at(row.n);
+    await x.render();
+    expect(reads()).toBe(1); // first load
+    // A vote or a reorder changes no gap.
+    x.fix.componentRef.setInput('rows', [{ ...row, votes: 5 }]);
+    await x.render();
+    at(row.n);
+    await x.render();
+    expect(reads()).toBe(1);
+    // A hidden question shows as a gap in n.
+    at(row.n, row.n + 2);
+    await x.render();
+    expect(reads()).toBe(2);
+    at(row.n + 2, row.n);
+    await x.render();
+    expect(reads()).toBe(2); // reordered, same gap
+    // The viewer's own release reads it again.
+    at(row.n);
+    await x.render();
+    const before = reads();
+    x.select(0, row.id);
+    await x.render();
+    x.button('Release 3').click();
+    await x.render();
+    expect(reads()).toBe(before + 1);
+  });
+  it('retries a failed read of the held hidden questions after its backoff, without a board change', async () => {
+    const realSetTimeout = globalThis.setTimeout;
+    let retry: (() => void) | undefined;
+    let delay = 0;
+    const spy = vi
+      .spyOn(globalThis, 'setTimeout')
+      .mockImplementation(((fn: () => void, ms?: number, ...a: unknown[]) => {
+        if (ms === 5_000) {
+          retry = fn;
+          delay = ms;
+          return 0 as never;
+        }
+        return realSetTimeout(fn, ms, ...a);
+      }) as never);
     let now = Date.now();
     const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
     try {
@@ -388,18 +437,14 @@ describe('question boost from the signed board', () => {
         x.post.mock.calls.filter(([p]) => p.endsWith('question_boost_hidden'))
           .length;
       expect(reads()).toBe(1);
-      x.fix.componentRef.setInput('rows', [row, { ...row, id: 'q2', n: 2 }]);
-      await x.render();
-      expect(reads()).toBe(1); // backing off
+      expect(delay).toBe(5_000);
       now += 6_000;
-      x.fix.componentRef.setInput('rows', [row, { ...row, id: 'q3', n: 3 }]);
+      retry?.();
       await x.render();
       expect(reads()).toBe(2);
-      x.fix.componentRef.setInput('rows', [row, { ...row, id: 'q3', n: 3 }]);
-      await x.render();
-      expect(reads()).toBe(2); // the same questions: no new read
     } finally {
       clock.mockRestore();
+      spy.mockRestore();
     }
   });
   it('offers no checkout for a question its author removed', async () => {

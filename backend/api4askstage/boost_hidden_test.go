@@ -76,7 +76,8 @@ func TestBoostHiddenListsOnlyHeldQuestions(t *testing.T) {
 		h.pages[ids[0]] = append(h.pages[ids[0]], endless)
 	}
 	h.calls = map[string]int{}
-	e.must(http.MethodPost, "question_boost_hidden", uidOutsider, body(uidOutsider))
+	// ... and running out of them is a failure, never a silent "not held".
+	require.GreaterOrEqual(t, e.do(http.MethodPost, "question_boost_hidden", uidOutsider, body(uidOutsider)).Code, 500)
 	require.Equal(t, maxHeldCreditPages, h.calls[ids[0]])
 	// Authentication and the original account are required.
 	require.Equal(t, 401, e.do(http.MethodPost, "question_boost_hidden", "", body(uidOutsider)).Code)

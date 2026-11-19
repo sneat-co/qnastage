@@ -2,6 +2,7 @@ package api4askstage
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/sneat-co/askstage/backend/facade4askstage"
@@ -138,6 +139,10 @@ type boostHeldAnswer struct {
 // maxHeldCreditPages bounds the lot pages read for one hidden question.
 const maxHeldCreditPages = 10
 
+// errHeldCreditsIncomplete: more lot pages remain than are read. A reservation
+// beyond them must never read as "not held", so the request fails (retryable).
+var errHeldCreditsIncomplete = errors.New("askstage: the credit lots of a hidden question exceed the pages read")
+
 func holdsReservation(ctx context.Context, credits p.AudienceCredits, b p.CreditBuyer, t p.CreditTarget) (bool, error) {
 	cursor := ""
 	for range maxHeldCreditPages {
@@ -155,5 +160,5 @@ func holdsReservation(ctx context.Context, credits p.AudienceCredits, b p.Credit
 		}
 		cursor = page.Next
 	}
-	return false, nil
+	return false, errHeldCreditsIncomplete
 }
