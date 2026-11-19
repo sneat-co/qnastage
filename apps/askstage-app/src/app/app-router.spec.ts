@@ -62,6 +62,7 @@ describe('canonical-root AskStage navigation with /app assets', () => {
     '/show/k7f2xm',
     '/show/k7f2xm/edit',
     '/host/K7F2XM',
+    '/follow-up/K7F2XM',
     '/shows/new',
     '/my',
     '/login',
@@ -92,6 +93,7 @@ describe('canonical-root AskStage navigation with /app assets', () => {
     '/show/k7f2xm/edit',
     '/host',
     '/host/K7F2XM',
+    '/follow-up/K7F2XM',
     '/shows',
     '/shows/new',
     '/my',
@@ -113,21 +115,12 @@ describe('canonical-root AskStage navigation with /app assets', () => {
     },
   );
 
-  it.each([
-    ['/k7f2xm', '/show/k7f2xm'],
-    ['/K7F2XM', '/show/k7f2xm'],
-    ['/k7f2xm/edit', '/show/k7f2xm/edit'],
-    ['/follow-up/K7F2XM', '/show/k7f2xm'],
-    ['/app/k7f2xm', '/show/k7f2xm'],
-    ['/app/follow-up/k7f2xm', '/show/k7f2xm'],
-  ])(
-    'redirects the legacy link %s to %s, keeping query and fragment',
-    async (legacy, target) => {
-      const suffix = '?demo=1&lang=es#top';
-      const { router, platform } = await startAt(legacy + suffix);
-      expect(router.url).toBe(target + suffix);
-      expect(platform.pathname).toBe(target);
-      expect(platform.hash).toBe('#top');
+  it.each(['/show', '/show/'])(
+    'redirects %s to /shows, keeping the query (convenience, not legacy)',
+    async (path) => {
+      const { router, platform } = await startAt(`${path}?space=a#top`);
+      expect(router.url).toBe('/shows?space=a#top');
+      expect(platform.pathname).toBe('/shows');
     },
   );
 

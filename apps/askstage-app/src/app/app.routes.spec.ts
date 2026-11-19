@@ -3,8 +3,6 @@ import {
   askstageRoutes,
   followUpCodeMatcher,
   hostCodeMatcher,
-  legacyEditCodeMatcher,
-  legacyShowCodeMatcher,
   showCodeMatcher,
 } from '@sneat/extension-askstage';
 import { appRoutes } from './app.routes';
@@ -64,36 +62,31 @@ describe('appRoutes', () => {
     expect(showCodeMatcher(seg('host'))).toBeNull();
   });
 
-  it('puts every ID page under a directory prefix; bare /{code} only redirects', () => {
-    const idRoutes = askstageRoutes.filter(
-      (r) => r.matcher && !r.redirectTo,
-    );
-    // show and host: each matcher rejects a bare code.
+  it('puts every ID page under a directory prefix, with no bare /{code} and no redirects', () => {
+    const idRoutes = askstageRoutes.filter((r) => r.matcher);
+    // show, host and the interim follow-up page: each matcher rejects a bare code.
+    expect(idRoutes.length).toBe(3);
     for (const r of idRoutes) {
       expect(r.matcher?.(seg('k7f2xm'), {} as never, {} as never)).toBeNull();
+      expect(r.matcher?.(seg('k7f2xm', 'edit'), {} as never, {} as never)).toBeNull();
+      expect(r.redirectTo).toBeUndefined();
     }
-    expect(idRoutes.length).toBe(2);
-    for (const r of askstageRoutes.filter((r) => r.redirectTo))
-      expect(typeof r.redirectTo).toBe('function');
   });
 
-  it('matches the legacy links for redirecting', () => {
-    expect(
-      legacyShowCodeMatcher(seg('K7F2XM'))?.posParams?.['code'].path,
-    ).toBe('k7f2xm');
-    expect(legacyShowCodeMatcher(seg('login'))).toBeNull();
-    expect(legacyShowCodeMatcher(seg('show', 'k7f2xm'))).toBeNull();
-    expect(
-      legacyEditCodeMatcher(seg('K7F2XM', 'edit'))?.posParams?.['code'].path,
-    ).toBe('k7f2xm');
-    expect(legacyEditCodeMatcher(seg('k7f2xm', 'x'))).toBeNull();
-    expect(legacyEditCodeMatcher(seg('shows', 'edit'))).toBeNull();
-    expect(legacyEditCodeMatcher(seg('k7f2xm'))).toBeNull();
+  it('redirects a bare /show to the /shows list', () => {
+    const bare = askstageRoutes.find((r) => r.path === 'show');
+    expect(bare?.pathMatch).toBe('full');
+    expect(typeof bare?.redirectTo).toBe('function');
+  });
+
+  it('serves /follow-up/{code} as a real route until it is embedded in the show page', () => {
     expect(
       followUpCodeMatcher(seg('follow-up', 'K7F2XM'))?.posParams?.['code'].path,
     ).toBe('k7f2xm');
-    expect(followUpCodeMatcher(seg('room', 'k7f2xm'))).toBeNull();
+    const room = askstageRoutes.find((r) => r.matcher === followUpCodeMatcher);
+    expect(typeof room?.loadComponent).toBe('function');
+    expect(room?.redirectTo).toBeUndefined();
     expect(followUpCodeMatcher(seg('follow-up', 'abc'))).toBeNull();
-    expect(followUpCodeMatcher(seg('follow-up', 'k7f2xm', 'x'))).toBeNull();
+    expect(followUpCodeMatcher(seg('room', 'k7f2xm'))).toBeNull();
   });
 });

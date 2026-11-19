@@ -71,6 +71,7 @@ describe('single-show private per-tab TEST return', () => {
   it.each([
     '//evil.test/rc8zf4?singleTier=2&space=space&show=show',
     '/show/rc8zf4?singleTier=2&space=wrong&show=show',
+    '/rc8zf4?singleTier=2&space=space&show=show', // the bare path is gone
     '/show/rc8zf4?singleTier=2&space=space&show=show&next=https://evil.test',
   ])('rejects an arbitrary server return path %s', (path) => {
     expect(
@@ -84,7 +85,7 @@ describe('single-show private per-tab TEST return', () => {
   it('accepts exactly the authorized show, Space and verified bracket, independent of query ordering', () => {
     expect(
       matchingSingleShowReturnPath(
-        `/${record.code}?show=${record.showID}&singleTier=2&space=${record.spaceID}`,
+        `/show/${record.code}?show=${record.showID}&singleTier=2&space=${record.spaceID}`,
         DATED_SHOW,
         { tier: '2', spaceID: record.spaceID, showID: record.showID },
       ),

@@ -16,11 +16,9 @@ function bindings(app, marketing = () => new Response(null, { status: 404 })) {
 }
 
 const expectedDocuments = [
+  '/show',
   '/show/k7f2xm',
   '/show/K7F2XM/edit',
-  // Legacy links: forwarded so the app redirects them.
-  '/k7f2xm',
-  '/K7F2XM/edit',
   '/host',
   '/host/K7F2XM',
   '/follow-up/K7F2XM',
@@ -73,7 +71,7 @@ test('permits the registered documents at root and under /app with their origina
 test('forwards both home forms, preserves the upstream redirect, and negotiates plain GET/HEAD', async () => {
   for (const [method, path, accept] of [
     ['GET', '/app'], ['GET', '/app/'], ['HEAD', '/app/'],
-    ['GET', '/k7f2xm', '*/*'], ['HEAD', '/k7f2xm/edit'],
+    ['GET', '/show/k7f2xm', '*/*'], ['HEAD', '/show/k7f2xm/edit'],
   ]) {
     const query = '?lang=es';
     const request = new Request(origin + path + query, {
@@ -170,7 +168,7 @@ test('preserves a non-HTML Accept value and keeps microphone and camera off for 
       status,
       headers: type ? { 'Content-Type': type } : {},
     });
-    const request = new Request(origin + '/k7f2xm', { headers: { Accept: 'application/json' } });
+    const request = new Request(origin + '/show/k7f2xm', { headers: { Accept: 'application/json' } });
     const env = bindings((forwarded) => {
       assert.equal(forwarded.headers.get('Accept'), 'application/json');
       return response;
@@ -217,8 +215,11 @@ test('passes marketing, exclusions and unsupported methods to the original asset
     ['GET', '/gigs/example', 404],
     ['GET', '/HOST/k7f2xm', 404],
     ['GET', '/k7f2xm/EDIT', 404],
-    ['GET', '/show', 404],
-    ['GET', '/show/', 404],
+    // No redirects: bare codes are not forwarded to the app.
+    ['GET', '/k7f2xm', 404],
+    ['GET', '/K7F2XM', 404],
+    ['GET', '/k7f2xm/edit', 404],
+    ['HEAD', '/k7f2xm', 404],
     ['GET', '/show/k7f2x', 404],
     ['GET', '/show/k7f2xm/extra', 404],
     ['GET', '/show/k7f2xm/', 404],
@@ -338,5 +339,18 @@ test('no landing page is shadowed by an app prefix or a bare code', () => {
     const name = entry.replace(/\.[^.]+$/, '');
     assert.equal(['show', 'host', 'follow-up'].includes(name), false, entry);
     assert.equal(showCode.test(name), false, entry);
+  }
+});
+
+test('forwards /show and /show/ (the convenience redirect to /shows) to the app as /app/show', async () => {
+  for (const path of ['/show', '/show/']) {
+    let forwarded = '';
+    const env = bindings((upstream) => {
+      forwarded = upstream.url;
+      return new Response(html, { headers: { 'Content-Type': 'text/html' } });
+    }, () => assert.fail(`marketing received ${path}`));
+    const response = await dispatcher.fetch(new Request(origin + path + '?x=1', { headers: { Accept: 'text/html' } }), env);
+    assert.equal(forwarded, origin + '/app/show?x=1');
+    assert.equal(response.status, 200);
   }
 });

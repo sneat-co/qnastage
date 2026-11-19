@@ -14,6 +14,7 @@ export const pages = new Set([
   '/',
   '/signed-out',
   '/my',
+  '/show',
   '/shows',
   '/shows/new',
   '/host',
@@ -27,10 +28,10 @@ export const pages = new Set([
 ]);
 export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
 // Every page with a code lives under a prefix (founder, 2026-11-19): /show/{code}
-// (and /edit) and /host/{code}; a participant never leaves /show/{code}. The bare /{code}, /{code}/edit and
-// /follow-up/{code} are legacy links the app redirects; keep forwarding them.
+// (and /edit) and /host/{code}, plus /follow-up/{code} until it is embedded in
+// the show page. A bare /{code} is not forwarded: no redirects, clean cut.
 export const showRoute = new RegExp(
-  `^/(?:(?:show|host|follow-up)/${code}|show/${code}/edit|${code}(?:/edit)?)$`,
+  `^/(?:(?:show|host|follow-up)/${code}|show/${code}/edit)$`,
 );
 export const ssoRoute = /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
 
