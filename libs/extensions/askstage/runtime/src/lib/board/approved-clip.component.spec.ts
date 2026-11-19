@@ -23,8 +23,12 @@ function mount(enabled: unknown = true) {
       { provide: ASKSTAGE_PUBLIC_CLIP_PLAYBACK, useValue: enabled },
     ],
   });
-  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(
+    () => undefined,
+  );
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(
+    () => undefined,
+  );
   const f = TestBed.createComponent(ApprovedClipComponent);
   f.componentRef.setInput('code', 'k7f2xm');
   f.componentRef.setInput('row', row);
@@ -41,7 +45,8 @@ describe('approved question playback', () => {
     const f = mount();
     const video = () =>
       f.nativeElement.querySelector('video') as HTMLVideoElement | null;
-    const first = video()!;
+    const first = video();
+    if (!first) throw new Error('Expected the approved clip player');
     expect(f.nativeElement.querySelector('details').open).toBe(false);
     expect(first.src).toBe(
       'https://api.fixture.invalid/v0/askstage/c/k7f2xm/' +
