@@ -645,6 +645,9 @@ export class AudiencePageComponent implements OnDestroy {
     });
     effect(() => {
       // A public page: per-show title, description and Open Graph tags.
+      // Until the visibility is read (and the show found), keep the head the
+      // edge rendered, which already says whether the page is indexable.
+      if (this.$visibility() === undefined && !this.$notFound()) return;
       const m = showMeta({
         code: this.code(),
         title: this.$live()?.header.title,
@@ -737,13 +740,18 @@ export class AudiencePageComponent implements OnDestroy {
    */
   private readVisibility(code: string): void {
     this.$visibility.set(undefined);
-    this.source
-      .showPage?.(code)
-      .then((a) => {
-        if (!this.destroyed && this.code() === code)
-          this.$visibility.set(a.show.visibility);
-      })
-      .catch(() => undefined);
+    const read = this.source.showPage?.(code);
+    // No read, or a failed one: unlisted, so the page stays noindex.
+    const done = (v: ShowVisibility) => {
+      if (!this.destroyed && this.code() === code) this.$visibility.set(v);
+    };
+    if (!read) {
+      done('unlisted');
+      return;
+    }
+    read
+      .then((a) => done(a.show.visibility ?? 'unlisted'))
+      .catch(() => done('unlisted'));
   }
 
   private head(): HeadServices {

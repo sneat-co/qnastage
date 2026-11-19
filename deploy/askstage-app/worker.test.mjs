@@ -249,6 +249,7 @@ test('channel link and public question pages serve the app', async () => {
     '/app/youtube/@the.creator-1/profile',
     '/app/show/bcdf23/q/q_AbCdEf0123456789xY',
     '/app/show/bcdf23/q/q_AbCdEf0123456789xY/how-do-you-price-a-sponsorship',
+    '/app/show/bcdf23/q/q_AbCdEf0123456789xY/Some_Stale-Slug',
   ];
   for (const path of served) {
     const { env } = harness();
@@ -259,7 +260,6 @@ test('channel link and public question pages serve the app', async () => {
     '/app/youtube/@TheCreator/videos',
     '/app/youtube/@a/b/profile',
     '/app/show/bcdf23/q/q_short',
-    '/app/show/bcdf23/q/q_AbCdEf0123456789xY/Upper-Slug',
     '/app/show/bcdf23/q/q_AbCdEf0123456789xY/slug/extra',
     '/app/show/bcdf23/q',
   ];

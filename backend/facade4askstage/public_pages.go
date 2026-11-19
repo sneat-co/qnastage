@@ -50,10 +50,10 @@ var ErrChannelsUnavailable = errors.New("askstage: channel links are not availab
 // /twitch/@name is later).
 const ChannelPlatformYouTube = "youtube"
 
-// MaxDispatchSpaces bounds the Spaces the dispatcher queries per hit;
-// videostreaming links a channel to few Spaces (owners ≤ 5, ≤ 5 channels per
-// Space), so more is a fault and the rest are not read.
-const MaxDispatchSpaces = 10
+// MaxDispatchSpaces bounds the Spaces the dispatcher queries per hit: the
+// most videostreaming links a channel to (const4videostreaming
+// MaxLinkedSpaces), so more is a fault and the rest are not read.
+const MaxDispatchSpaces = 20
 
 // youTubeHandle is a handle without its "@": YouTube's 3 to 30 letters,
 // digits, underscores, hyphens and periods.
@@ -94,6 +94,7 @@ func (f *Facade) ChannelDispatch(ctx context.Context, platform, handle string) (
 	}
 	var codes []string
 	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		codes = codes[:0] // a retried transaction starts over
 		for _, spaceID := range spaces {
 			records, err := liveChannelShows(ctx, tx, coretypes.SpaceID(spaceID), ch.ChannelID)
 			if err != nil {
@@ -101,6 +102,9 @@ func (f *Facade) ChannelDispatch(ctx context.Context, platform, handle string) (
 			}
 			for _, r := range records {
 				codes = append(codes, r.Data().(*dbo4askstage.ShowDbo).Code)
+			}
+			if len(codes) > 1 { // several live: the profile, whatever the rest hold
+				break
 			}
 		}
 		return nil
@@ -198,8 +202,9 @@ func (f *Facade) PublicPage(ctx context.Context, code string) (*PublicPageAnswer
 
 func publicShow(s *dbo4askstage.ShowDbo) PublicShow {
 	p := PublicShow{Code: s.Code, Title: s.Title, Description: s.Description, State: s.State, Visibility: visibility(s)}
-	if s.Channel != nil {
-		p.Handle = s.Channel.Handle
+	if s.Channel != nil && strings.TrimPrefix(s.Channel.Handle, "@") != "" {
+		// Go live stores the handle without its "@" (stream_channels.go).
+		p.Handle = "@" + strings.TrimPrefix(s.Channel.Handle, "@")
 	}
 	return p
 }
@@ -217,12 +222,20 @@ func (f *Facade) PublicQuestionPage(ctx context.Context, code, questionID string
 	if err != nil {
 		return nil, err
 	}
-	if s.State == dbo4askstage.ShowStatePlanning || !s.IsPublic() {
+	if s.State == dbo4askstage.ShowStatePlanning {
+		// A plan answers as an unknown code does, to everyone (R5).
+		return nil, ErrShowNotFound
+	}
+	if !s.IsPublic() || s.State == dbo4askstage.ShowStateCancelled {
+		// A cancelled show's page lists no questions (cancel.go), so none
+		// has a page of its own either, even one presented before the
+		// cancel.
 		return nil, ErrQuestionNotFound
 	}
 	var q dbo4askstage.QuestionDbo
 	var next *time.Time
 	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		q = dbo4askstage.QuestionDbo{} // a retried transaction starts over
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewQuestionKey(show, questionID), &q), ErrQuestionNotFound); err != nil {
 			return err
 		}
@@ -253,13 +266,12 @@ func aired(q *dbo4askstage.QuestionDbo) bool {
 }
 
 // nextPresented is the earliest presentedAt after at among the show's
-// questions, or nil. Firestore orders an inequality by its field, so the
-// first hit is the next; the minimum is taken anyway, so an adapter that does
-// not order still answers right within the limit.
+// questions, or nil: 1 read.
 func nextPresented(ctx context.Context, tx dal.ReadTransaction, show dal4askstage.ShowRef, at time.Time) (*time.Time, error) {
 	query := dal.NewQueryBuilder(dal.From(dal4askstage.NewQuestionsRef(show))).
 		WhereField(dbo4askstage.FieldPresentedAt, dal.GreaterThen, at).
-		Limit(20).
+		OrderBy(dal.AscendingField(dbo4askstage.FieldPresentedAt)).
+		Limit(1).
 		SelectIntoRecord(func() record.Record {
 			return record.NewRecordWithIncompleteKey(const4askstage.QuestionsCollection, reflect.String, new(dbo4askstage.QuestionDbo))
 		})
@@ -267,14 +279,10 @@ func nextPresented(ctx context.Context, tx dal.ReadTransaction, show dal4askstag
 	if err != nil {
 		return nil, err
 	}
-	var next *time.Time
-	for _, r := range records {
-		p := r.Data().(*dbo4askstage.QuestionDbo).PresentedAt
-		if p != nil && p.After(at) && (next == nil || p.Before(*next)) {
-			next = p
-		}
+	if len(records) == 0 {
+		return nil, nil
 	}
-	return next, nil
+	return records[0].Data().(*dbo4askstage.QuestionDbo).PresentedAt, nil
 }
 
 // questionClip is the question's clip (architecture §12): the stream
@@ -389,8 +397,10 @@ type SetShowVisibilityRequest struct {
 
 // SetShowVisibility lets the Space's owner or an admin opt a show in to
 // public, or back to unlisted (AP-6d), in any state but cancelled. One
-// transaction reads the show and writes settings.visibility when it changes.
-// The code memory is not involved: the public pages read the show itself.
+// transaction reads the show and writes settings.visibility when it changes;
+// the answer carries the date as ShowByCode's does (1 more read), so the
+// organiser page keeps it. The code memory is not involved: the public pages
+// read the show itself.
 func (f *Facade) SetShowVisibility(ctx context.Context, caller Caller, req SetShowVisibilityRequest) (*PlannedShow, error) {
 	if !dbo4askstage.ValidVisibility(req.Visibility) {
 		return nil, fmt.Errorf("%w: visibility must be %q or %q", ErrBadRequest, dbo4askstage.ShowVisibilityUnlisted, dbo4askstage.ShowVisibilityPublic)
@@ -399,8 +409,9 @@ func (f *Facade) SetShowVisibility(ctx context.Context, caller Caller, req SetSh
 	if err != nil {
 		return nil, err
 	}
-	s := new(dbo4askstage.ShowDbo)
+	var s *dbo4askstage.ShowDbo
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		s = new(dbo4askstage.ShowDbo) // a retried transaction starts over
 		if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
 			return err
 		}
@@ -416,5 +427,7 @@ func (f *Facade) SetShowVisibility(ctx context.Context, caller Caller, req SetSh
 	if err != nil {
 		return nil, err
 	}
-	return plannedShow(show, s), nil
+	p := plannedShow(show, s)
+	f.withDate(ctx, p)
+	return p, nil
 }

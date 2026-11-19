@@ -13,14 +13,19 @@ export const FETCH_TIMEOUT_MS = 1500;
 
 const showPath = /^\/show\/([2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6})$/;
 const questionPath =
-  /^\/show\/([2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6})\/q\/(q_[0-9A-Za-z]{18})(?:\/[a-z0-9-]{1,80})?$/;
+  /^\/show\/([2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6})\/q\/(q_[0-9A-Za-z]{18})(?:\/[^/]{1,200})?$/;
+const videoID = /^[A-Za-z0-9_-]{11}$/;
 
-/** The public read a page's head needs, or undefined for any other path. */
+/**
+ * The public read a page's head needs, or undefined for any other path. Show
+ * codes fold case (the app and the API read them lowercase); question IDs
+ * never do.
+ */
 export function publicReadPath(path) {
   const q = questionPath.exec(path);
-  if (q) return `/v0/askstage/public_page/${q[1]}/q/${q[2]}`;
+  if (q) return `/v0/askstage/public_page/${q[1].toLowerCase()}/q/${q[2]}`;
   const s = showPath.exec(path);
-  if (s) return `/v0/askstage/public_page/${s[1]}`;
+  if (s) return `/v0/askstage/public_page/${s[1].toLowerCase()}`;
   return undefined;
 }
 
@@ -74,7 +79,7 @@ export function pageMeta(answer) {
         `<main><h1>${escapeHtml(text)}</h1>` +
         `<p>Asked on <a href="${SITE}/show/${escapeHtml(show.code)}">${escapeHtml(name)}</a>${show.handle ? ` with ${escapeHtml(show.handle)}` : ''}.</p></main>`,
     };
-    if (q.clip?.videoID) {
+    if (q.clip?.platform === 'youtube' && videoID.test(q.clip.videoID ?? '')) {
       const ld = {
         '@context': 'https://schema.org',
         '@type': 'VideoObject',
@@ -115,8 +120,12 @@ export async function readPublic(apiOrigin, path, fetchImpl = fetch) {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       // The answer is public (60 s at Cloudflare, publicText): a burst of
-      // hits on one page costs one read.
-      cf: { cacheTtl: 60, cacheEverything: true },
+      // hits on one page costs one read. A miss is never kept, so a newly
+      // aired question or a show just made public shows at once.
+      cf: {
+        cacheTtlByStatus: { '200-299': 60, '300-599': 0 },
+        cacheEverything: true,
+      },
     });
     if (response.status !== 200) return undefined;
     return pageMeta(await response.json());

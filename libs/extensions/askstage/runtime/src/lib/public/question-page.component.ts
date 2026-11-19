@@ -145,7 +145,9 @@ export function clipEmbedUrl(
                 <a [routerLink]="['/show', code()]" data-test="show-title">{{
                   a.show.title || 'AskStage.tv show'
                 }}</a>
-                · Question {{ a.question.number }}
+                @if (a.question.number) {
+                  · Question {{ a.question.number }}
+                }
               </p>
               <h1 data-test="question-text">{{ a.question.text }}</h1>
             </section>
@@ -229,6 +231,10 @@ export class QuestionPageComponent implements OnDestroy {
     });
     effect(() => {
       const st = this.$state();
+      // While loading, keep the head the edge rendered (title, canonical,
+      // indexable): writing "not found" now would show crawlers that run
+      // JavaScript a noindex page until the read answers.
+      if (st.kind === 'loading') return;
       const m = questionMeta({
         code: this.code(),
         questionID: this.questionId(),

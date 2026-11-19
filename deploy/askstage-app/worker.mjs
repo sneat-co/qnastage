@@ -36,10 +36,12 @@ export const showRoute = new RegExp(
   `^/(?:show/${code}|studio/show/${code}(?:/edit)?)$`,
 );
 // Public question pages (A11, AP-7): /show/{code}/q/{questionID} with an
-// optional slug the app ignores. Question IDs are case-sensitive: never fold.
+// optional slug: any one segment, ignored by the app (a stale or edited slug
+// still opens the page, with the canonical link). Question IDs are
+// case-sensitive: never fold.
 export const questionID = 'q_[0-9A-Za-z]{18}';
 export const questionRoute = new RegExp(
-  `^/show/${code}/q/${questionID}(?:/[a-z0-9-]{1,80})?$`,
+  `^/show/${code}/q/${questionID}(?:/[^/]{1,200})?$`,
 );
 // The channel link (A10, R6c): /youtube/@{handle} dispatches in the app to
 // /show/{code} or /youtube/@{handle}/profile.

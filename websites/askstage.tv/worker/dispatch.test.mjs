@@ -59,7 +59,11 @@ test('permits the registered documents at root and under /app with their origina
             upstream.headers.get('Accept'),
             request.headers.get('Accept'),
           );
-          assert.equal(upstream.headers.get('If-None-Match'), '"site"');
+          // A per-show page is never revalidated (its head depends on the show).
+          assert.equal(
+            upstream.headers.get('If-None-Match'),
+            /^\/show\/[^/]+$/.test(root) ? null : '"site"',
+          );
           return new Response(html, {
             headers: {
               'Content-Type': 'text/html; charset=utf-8',

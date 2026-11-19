@@ -62,4 +62,8 @@ export function resetPageMeta(h: HeadServices): void {
   h.meta.removeTag('property="og:url"');
   h.meta.removeTag('name="robots"');
   h.document.head.querySelector('link[rel="canonical"]')?.remove();
+  // The edge's JSON-LD (head.mjs) describes the page it rendered only.
+  h.document.head
+    .querySelectorAll('script[type="application/ld+json"]')
+    .forEach((s) => s.remove());
 }

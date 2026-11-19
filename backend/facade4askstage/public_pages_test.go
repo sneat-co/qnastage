@@ -263,9 +263,24 @@ func TestPublicQuestionPage_Refusals(t *testing.T) {
 	if err != nil || a.Question.Clip != nil || a.Question.Number != 0 || a.Question.Slug != "" || a.Question.Path != "/show/"+s.Code+"/q/"+qA {
 		t.Fatalf("%+v, %v", a, err)
 	}
-	e.updateShow(testShow, update.ByFieldName("state", dbo4askstage.ShowStatePlanning))
+	// Cancelled: none of its questions has a page, even one presented before.
+	e.updateShow(testShow, update.ByFieldName("state", dbo4askstage.ShowStateCancelled))
 	if _, err := e.f.PublicQuestionPage(ctx, s.Code, qA); !errors.Is(err, ErrQuestionNotFound) {
 		t.Fatal(err)
+	}
+	// A plan answers as an unknown code does (R5), not "question not found".
+	e.updateShow(testShow, update.ByFieldName("state", dbo4askstage.ShowStatePlanning))
+	if _, err := e.f.PublicQuestionPage(ctx, s.Code, qA); !errors.Is(err, ErrShowNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestPublicShowHandle(t *testing.T) {
+	for stored, want := range map[string]string{"TheCreator": "@TheCreator", "@TheCreator": "@TheCreator", "": "", "@": ""} {
+		got := publicShow(&dbo4askstage.ShowDbo{Channel: &dbo4askstage.ShowChannel{Platform: "youtube", Handle: stored}}).Handle
+		if got != want {
+			t.Errorf("%q: %q, want %q", stored, got, want)
+		}
 	}
 }
 
@@ -349,9 +364,15 @@ func TestSetShowVisibility(t *testing.T) {
 	e := planEnv(t)
 	e.createShowWith(testRequestID)
 	req := SetShowVisibilityRequest{ShowRequest: ShowRequest{SpaceID: testShow.SpaceID, ShowID: testShow.ShowID}, Visibility: "public"}
+	e.calendar = newFakeCalendar(e.db) // the publisher's calendar, which holds the date
+	e.createShowWith("dated-visibility-01")
+	dated := SetShowVisibilityRequest{ShowRequest: ShowRequest{SpaceID: testShow.SpaceID, ShowID: ShowIDFor("space1", "u_org", "dated-visibility-01")}, Visibility: "public"}
+	if p, err := e.facade(e.db).SetShowVisibility(ctx, organiser, dated); err != nil || p.Start == nil || p.DurationMinutes == 0 {
+		t.Fatalf("the answer keeps the date: %+v, %v", p, err)
+	}
 	p, err := e.f.SetShowVisibility(ctx, organiser, req)
 	if err != nil || p.Visibility != "public" {
-		t.Fatalf("%+v, %v", p, err)
+		t.Fatalf("the answer keeps the date: %+v, %v", p, err)
 	}
 	if s := readRecord[dbo4askstage.ShowDbo](t, e.db, dal4askstage.NewShowKey(testShow)); s.Settings.Visibility != "public" || s.Settings.CallerSeconds != 120 {
 		t.Fatalf("stored %+v", s.Settings)

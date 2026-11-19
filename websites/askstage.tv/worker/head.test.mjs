@@ -93,6 +93,15 @@ test('publicReadPath maps only show and question pages, keeping the ID case', ()
     publicReadPath('/show/k7f2xm/q/q_AbCdEf0123456789xY/any-slug'),
     '/v0/askstage/public_page/k7f2xm/q/q_AbCdEf0123456789xY',
   );
+  // The code folds case (as the app's matcher does); the question ID never.
+  assert.equal(
+    publicReadPath('/show/K7F2XM/q/q_AbCdEf0123456789xY/Some_Stale-Slug'),
+    '/v0/askstage/public_page/k7f2xm/q/q_AbCdEf0123456789xY',
+  );
+  assert.equal(
+    publicReadPath('/show/K7F2XM'),
+    '/v0/askstage/public_page/k7f2xm',
+  );
   for (const p of [
     '/show/k7f2xm/edit',
     '/host/k7f2xm',
@@ -177,9 +186,20 @@ test('pageMeta: question pages carry the question, never the asker, and JSON-LD 
     question: {
       ...question,
       text: '</script><b>',
-      clip: { videoID: 'dQw4w9WgXcQ', start: 3 },
+      clip: { platform: 'youtube', videoID: 'dQw4w9WgXcQ', start: 3 },
     },
   });
+  for (const clip of [
+    { platform: 'twitch', videoID: 'dQw4w9WgXcQ', start: 3 },
+    { platform: 'youtube', videoID: 'x"><script>', start: 3 },
+    { platform: 'youtube', start: 3 },
+  ]) {
+    assert.equal(
+      pageMeta({ show: publicShow, question: { ...question, clip } }).jsonLD,
+      undefined,
+      JSON.stringify(clip),
+    );
+  }
   assert.equal(
     JSON.parse(open.jsonLD).embedUrl,
     'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=3',
@@ -197,7 +217,12 @@ test('pageMeta: question pages carry the question, never the asker, and JSON-LD 
 test('readPublic: one read, any failure leaves the page alone', async () => {
   const asked = [];
   const ok = async (url, init) => {
-    asked.push([url, init.headers.Accept, init.cf.cacheTtl]);
+    asked.push([
+      url,
+      init.headers.Accept,
+      init.cf.cacheTtlByStatus['200-299'],
+      init.cf.cacheTtlByStatus['300-599'],
+    ]);
     return Response.json({ show: publicShow });
   };
   assert.equal(
@@ -209,6 +234,7 @@ test('readPublic: one read, any failure leaves the page alone', async () => {
       'https://api.example/v0/askstage/public_page/k7f2xm',
       'application/json',
       60,
+      0,
     ],
   ]);
   assert.equal(await readPublic(undefined, '/show/k7f2xm', ok), undefined);
@@ -348,27 +374,52 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
     assert.equal(r.headers.get('X-Robots-Tag'), 'noindex', page);
     assert.equal(await r.text(), doc, page);
   }
-  r = await get('/show/k7f2xm', 'HEAD');
-  assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
-  assert.equal(reads, before, 'Studio pages and HEAD read nothing');
+  assert.equal(reads, before, 'Studio pages read nothing');
 
-  // A revalidation of a public page keeps it indexable, with nothing rewritten.
+  // HEAD of a public page reads too and gets the same robots header, unrewritten.
   answer = { show: publicShow };
+  env.ASKSTAGE_APP.fetch = () =>
+    new Response(null, { headers: { 'Content-Type': 'text/html' } });
+  r = await get('/show/k7f2xm', 'HEAD');
+  assert.equal(r.headers.get('X-Robots-Tag'), null);
+  assert.equal(await r.text(), '');
+
+  // A per-show document is never revalidated against index.html's validator.
+  let forwarded;
+  env.ASKSTAGE_APP.fetch = (req) => {
+    forwarded = req;
+    return new Response(doc, { headers: { 'Content-Type': 'text/html' } });
+  };
+  r = await dispatcher.fetch(
+    new Request('https://askstage.tv/show/k7f2xm', {
+      headers: {
+        Accept: 'text/html',
+        'If-None-Match': '"app"',
+        'If-Modified-Since': 'Thu, 19 Nov 2026 00:00:00 GMT',
+      },
+    }),
+    env,
+  );
+  assert.equal(r.status, 200);
+  assert.equal(forwarded.headers.get('If-None-Match'), null);
+  assert.equal(forwarded.headers.get('If-Modified-Since'), null);
+  assert.equal(r.headers.get('X-Robots-Tag'), null);
+
+  // A 304 for some other reason is passed on, noindex, never rewritten.
   env.ASKSTAGE_APP.fetch = () =>
     new Response(null, { status: 304, headers: { ETag: '"app"' } });
   r = await get('/show/k7f2xm');
   assert.equal(r.status, 304);
-  assert.equal(r.headers.get('X-Robots-Tag'), null);
-  assert.equal(r.headers.get('ETag'), '"app"');
+  assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
 
-  // The channel link is an app document, never noindex-marked or read.
+  // The channel link and profile are app documents, noindex in the MVP, never read.
   env.ASKSTAGE_APP.fetch = () =>
     new Response(doc, { headers: { 'Content-Type': 'text/html' } });
   const n = reads;
   for (const page of ['/youtube/@TheCreator', '/youtube/@TheCreator/profile']) {
     r = await get(page);
     assert.equal(r.status, 200, page);
-    assert.equal(r.headers.get('X-Robots-Tag'), null, page);
+    assert.equal(r.headers.get('X-Robots-Tag'), 'noindex', page);
   }
   assert.equal(reads, n);
 });

@@ -84,6 +84,11 @@ export default {
     const showPage =
       route.document &&
       (showDocument.test(routed) || questionDocument.test(routed));
+    // The pages whose head is rendered here (head.mjs): the show page and its
+    // question pages, never Studio's.
+    const headPage = showPage && routed.startsWith('/show/');
+    // The channel link and profile list no shows yet (MVP): not for search.
+    const channelPage = route.document && channelDocument.test(routed);
 
     const accept = request.headers.get('Accept');
     const defaultDocumentAccept =
@@ -93,6 +98,12 @@ export default {
     appRequest.headers.delete('Authorization');
     appRequest.headers.delete('Cookie');
     if (defaultDocumentAccept) appRequest.headers.set('Accept', 'text/html');
+    if (headPage) {
+      // A per-show document's head depends on the show, not on index.html,
+      // so the app's validator does not stand for it: never revalidate.
+      appRequest.headers.delete('If-None-Match');
+      appRequest.headers.delete('If-Modified-Since');
+    }
 
     const response = await env.ASKSTAGE_APP.fetch(appRequest);
     const headers = new Headers(response.headers);
@@ -118,21 +129,17 @@ export default {
     // Per-show pages are noindex for crawlers that never run the app's
     // JavaScript unless the show is public (AP-6d): then the head is
     // rendered here from the public read (head.mjs) and the page is
-    // indexable. /show/{code}/edit, /host and /follow-up stay noindex, and so
-    // does any page whose read fails.
+    // indexable. Studio pages stay noindex, and so does any page whose read
+    // fails. HEAD reads too, for the same robots header; only a GET's
+    // document is rewritten.
     let meta;
     const html = response.status === 200 && contentType === 'text/html';
-    // A revalidation (304) needs the same robots header as the document it
-    // revalidates, so it reads too; only a full document is rewritten.
-    if (
-      showPage &&
-      request.method === 'GET' &&
-      (html || response.status === 304)
-    ) {
+    if (headPage && html) {
       meta = await readPublic(env.ASKSTAGE_API_ORIGIN, routed);
     }
     if (
       url.hostname.endsWith('.workers.dev') ||
+      channelPage ||
       (showPage && !meta?.indexable)
     ) {
       headers.set('X-Robots-Tag', 'noindex');
@@ -142,7 +149,7 @@ export default {
       statusText: response.statusText,
       headers,
     });
-    if (meta && html) {
+    if (meta && request.method === 'GET') {
       // The rewritten body has another length and validator.
       out.headers.delete('Content-Length');
       out.headers.delete('ETag');

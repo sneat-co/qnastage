@@ -53,10 +53,12 @@ export interface PublicQuestion {
   /** Case-sensitive: `q_` + 18 base62 characters. */
   readonly id: string;
   readonly text: string;
-  readonly number: number;
+  /** Left out when the question has no number. */
+  readonly number?: number;
   /** RFC 3339. */
   readonly presentedAt: string;
-  readonly slug: string;
+  /** Left out when the text has no ASCII letters or digits. */
+  readonly slug?: string;
   /** `/show/{code}/q/{id}/{slug}`: the canonical path. */
   readonly path: string;
   readonly clip?: QuestionClip;

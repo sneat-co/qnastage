@@ -4,7 +4,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { settle } from '../planning/planning-fakes.testing';
-import { ASKSTAGE_PUBLIC_PAGE_API } from './public-page-api';
+import {
+  ASKSTAGE_PUBLIC_PAGE_API,
+  type PublicQuestionAnswer,
+} from './public-page-api';
 import { fakeApi, QID, QUESTION_ANSWER } from './public-fakes.testing';
 import { clipEmbedUrl, QuestionPageComponent } from './question-page.component';
 
@@ -129,5 +132,48 @@ describe('QuestionPageComponent', () => {
     ).click();
     expect(await settle(fixture)).toContain(QUESTION_ANSWER.question.text);
     expect(question).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the edge-rendered head while the question loads', async () => {
+    const d = document; // the same jsdom document the TestBed hands out
+    const link = d.createElement('link');
+    link.rel = 'canonical';
+    link.href = 'https://askstage.tv/show/k7f2xm/q/' + QID + '/edge-slug';
+    d.head.appendChild(link);
+    let answer!: (a: PublicQuestionAnswer) => void;
+    const { fixture } = mount(
+      fakeApi({
+        question: vi.fn(
+          () => new Promise<PublicQuestionAnswer>((r) => (answer = r)),
+        ),
+      }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(canonical()).toBe(link.href);
+    expect(robots()).toBeNull();
+    answer({
+      ...QUESTION_ANSWER,
+      question: { ...QUESTION_ANSWER.question, number: undefined },
+    });
+    const text = await settle(fixture);
+    expect(text).not.toContain('Question undefined');
+    expect(canonical()).toBe(
+      'https://askstage.tv' + QUESTION_ANSWER.question.path,
+    );
+  });
+
+  it('leaving the page removes the edge JSON-LD with the rest of its head', async () => {
+    const d = document; // the same jsdom document the TestBed hands out
+    const ld = d.createElement('script');
+    ld.type = 'application/ld+json';
+    ld.textContent = '{}';
+    d.head.appendChild(ld);
+    const { fixture } = mount();
+    await settle(fixture);
+    fixture.destroy();
+    expect(
+      d.head.querySelector('script[type="application/ld+json"]'),
+    ).toBeNull();
   });
 });

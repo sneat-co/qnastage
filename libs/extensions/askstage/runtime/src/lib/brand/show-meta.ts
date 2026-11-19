@@ -92,7 +92,7 @@ export interface QuestionMetaInput {
   readonly found?: {
     readonly showTitle?: string;
     readonly text: string;
-    readonly number: number;
+    readonly number?: number;
     /** `/show/{code}/q/{id}/{slug}` from the answer: the canonical path. */
     readonly path: string;
     readonly hasClip: boolean;
@@ -118,7 +118,7 @@ export function questionMeta(input: QuestionMetaInput): ShowMeta {
   }
   const show = q.showTitle?.trim() || 'a live AMA video show';
   const about =
-    `Question ${q.number} from “${show}” on AskStage.tv` +
+    `${q.number ? `Question ${q.number}` : 'A question'} from “${show}” on AskStage.tv` +
     (q.hasClip ? ': watch the answer. ' : '. ') +
     q.text;
   return {
