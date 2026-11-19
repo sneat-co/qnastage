@@ -233,7 +233,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 				return err
 			}
 		}
-		clock = showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second)}
+		clock = showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second), Demo: s.IsDemo()}
 		if s.State == dbo4askstage.ShowStateLive && s.LiveAt != nil {
 			clock.LiveAt, clock.Extensions = s.LiveAt.UTC(), s.Extensions
 			p = publishedShow(show, s, entry)

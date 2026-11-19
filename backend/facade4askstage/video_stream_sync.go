@@ -87,8 +87,8 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 			}
 			return err
 		}
-		clock := showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second), LiveAt: s.LiveAt.UTC(), Extensions: s.Extensions}
-		if clock.Planned.IsZero() || clock.LiveAt.IsZero() || clock.LiveAt.Nanosecond() != 0 || clock.Extensions < 0 || clock.Extensions > showclock4askstage.MaxExtensions || s.GrantedMinutes != int(clock.Limit()/time.Minute) || !clock.ClosesAt().After(f.clock()) {
+		clock := showclock4askstage.ShowClock{Planned: entry.Start.UTC().Truncate(time.Second), LiveAt: s.LiveAt.UTC(), Extensions: s.Extensions, Demo: s.IsDemo()}
+		if clock.Planned.IsZero() || clock.LiveAt.IsZero() || clock.LiveAt.Nanosecond() != 0 || clock.Extensions < 0 || clock.Extensions > clock.Limits().MaxExtensions || s.GrantedMinutes != int(clock.Limit()/time.Minute) || !clock.ClosesAt().After(f.clock()) {
 			return ErrInvalidState
 		}
 		overlay = streamMark(s.Code, s.Channel)

@@ -66,12 +66,13 @@ func ReadRoomSchedule(ctx context.Context, tx dal.ReadSession, show dal4askstage
 		return zero, ErrInvalidRoomSchedule
 	}
 	planned := entry.Planned.UTC()
-	out := RoomSchedule{OpensAt: planned.Add(-clock.RoomOpensBefore), StartsAt: planned, EndsAt: planned.Add(clock.NotLiveCloseAfter), ContactIDs: slices.Clone(entry.ContactIDs), Cancelled: entry.Canceled || s.State == dbo4askstage.ShowStateCancelled || s.State == dbo4askstage.ShowStateEnded}
+	lim := clock.LimitsFor(s.IsDemo())
+	out := RoomSchedule{OpensAt: planned.Add(-lim.RoomOpensBefore), StartsAt: planned, EndsAt: planned.Add(lim.NotLiveCloseAfter), ContactIDs: slices.Clone(entry.ContactIDs), Cancelled: entry.Canceled || s.State == dbo4askstage.ShowStateCancelled || s.State == dbo4askstage.ShowStateEnded}
 	if s.LiveAt != nil {
-		if s.State == dbo4askstage.ShowStateScheduled || s.LiveAt.IsZero() || s.LiveAt.Nanosecond() != 0 || s.LiveAt.Before(out.OpensAt) || s.Extensions < 0 || s.Extensions > clock.MaxExtensions || s.GrantedMinutes != int((clock.IncludedLimit+time.Duration(s.Extensions)*clock.ExtensionStep)/time.Minute) {
+		if s.State == dbo4askstage.ShowStateScheduled || s.LiveAt.IsZero() || s.LiveAt.Nanosecond() != 0 || s.LiveAt.Before(out.OpensAt) || s.Extensions < 0 || s.Extensions > lim.MaxExtensions || s.GrantedMinutes != int((lim.IncludedLimit+time.Duration(s.Extensions)*lim.ExtensionStep)/time.Minute) {
 			return zero, ErrInvalidRoomSchedule
 		}
-		out.EndsAt = s.LiveAt.UTC().Add(time.Duration(s.GrantedMinutes)*time.Minute + clock.WrapUp)
+		out.EndsAt = s.LiveAt.UTC().Add(time.Duration(s.GrantedMinutes)*time.Minute + lim.WrapUp)
 	} else if s.State == dbo4askstage.ShowStateLive || s.Extensions != 0 || s.GrantedMinutes != 0 {
 		return zero, ErrInvalidRoomSchedule
 	}
