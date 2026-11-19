@@ -186,17 +186,23 @@ describe('organizer purchase management', () => {
       h.detectChanges();
       const pending = button(h, 'Setting up your team…');
       expect(pending?.disabled).toBe(true);
-      pending?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const screen: PurchasesPageComponent =
+        h.routeDebugElement?.componentInstance;
+      await screen['createPurchaseTeam']();
       membership.next(undefined);
       h.detectChanges();
       membership.next(0);
       h.detectChanges();
       expect(button(h, 'Setting up your team…')?.disabled).toBe(true);
       expect(ensure).toHaveBeenCalledTimes(1);
+      membership.next(undefined);
+      h.detectChanges();
       if (!failFirst) throw Error('Missing setup attempt');
       failFirst();
       await expect(ensure.mock.results[0].value).rejects.toThrow('unavailable');
       await settle(h);
+      membership.next(0);
+      h.detectChanges();
       expect(h.routeNativeElement?.textContent).toContain(
         'could not be set up',
       );
