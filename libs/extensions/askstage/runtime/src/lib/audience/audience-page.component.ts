@@ -20,6 +20,8 @@ import { ApprovedClipComponent } from '../board/approved-clip.component';
 import { ViewerWatchComponent } from '../room/viewer-watch.component';
 import { GuestBackstageComponent } from '../guest/guest-backstage.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
+import { ShareLinkComponent } from '../brand/share-link.component';
+import { StreamPlayerComponent } from './stream-player.component';
 import { CallerFollowUpComponent } from '../follow-up/caller-follow-up.component';
 import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
@@ -157,6 +159,8 @@ type AudienceUserScope = { code: string; user: string | undefined };
     ApprovedClipComponent,
     QuestionBoostComponent,
     FollowUpLinkComponent,
+    ShareLinkComponent,
+    StreamPlayerComponent,
     ViewerWatchComponent,
     NgTemplateOutlet,
     RouterLink,

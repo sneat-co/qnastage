@@ -14,6 +14,9 @@
 
 import { ApprovedClipComponent } from '../board/approved-clip.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
+import { ShareLinkComponent } from '../brand/share-link.component';
+import { StreamWatchEditorComponent } from './stream-watch-editor.component';
+import { LiveStreamStatus, STREAM_STATUS_TEXT } from './stream-status';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -107,6 +110,8 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
     ApprovedClipComponent,
     ModeratorClipReviewComponent,
     FollowUpLinkComponent,
+    ShareLinkComponent,
+    StreamWatchEditorComponent,
     RouterLink,
     IonHeader,
     IonToolbar,
@@ -144,6 +149,9 @@ export class HostDashboardPageComponent implements OnDestroy {
   readonly code = input.required<string>();
 
   protected readonly board = inject(AudienceBoardService);
+  /** B3: the destinations' status, heard from the open video room. */
+  protected readonly streamStatus = inject(LiveStreamStatus);
+  protected readonly streamStatusText = STREAM_STATUS_TEXT;
   protected readonly staff = inject(HostBoardService);
   private readonly alerts = inject(AlertController);
   private readonly router = inject(Router);

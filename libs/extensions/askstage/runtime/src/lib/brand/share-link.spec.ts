@@ -1,0 +1,135 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ShowCodeEntryComponent } from '../audience/show-code-entry.component';
+import { FindAShowPageComponent } from '../audience/find-a-show-page.component';
+import { ShareLinkComponent, showURL } from './share-link.component';
+
+afterEach(() => TestBed.resetTestingModule());
+
+function mountShare(nav: { clipboard?: unknown; share?: unknown }) {
+  for (const key of ['clipboard', 'share'] as const)
+    Object.defineProperty(navigator, key, {
+      value: nav[key],
+      configurable: true,
+      writable: true,
+    });
+  TestBed.configureTestingModule({ imports: [ShareLinkComponent] });
+  const fixture = TestBed.createComponent(ShareLinkComponent);
+  fixture.componentRef.setInput('code', 'bcdf23');
+  fixture.componentRef.setInput('title', 'Friday Q&A');
+  fixture.detectChanges();
+  const cmp = fixture.componentInstance as unknown as {
+    copy(): Promise<void>;
+    share(): Promise<void>;
+    said(): string;
+    canShare: boolean;
+  };
+  return { fixture, cmp };
+}
+
+describe('ShareLinkComponent (B2)', () => {
+  it('copies the canonical show link', async () => {
+    const writeText = vi.fn(async () => undefined);
+    const { cmp, fixture } = mountShare({ clipboard: { writeText } });
+    expect(showURL('bcdf23')).toBe('https://askstage.tv/show/bcdf23');
+    expect(cmp.canShare).toBe(false);
+    expect(
+      fixture.nativeElement.querySelector('[data-test=share-link]'),
+    ).toBeNull();
+    await cmp.copy();
+    expect(writeText).toHaveBeenCalledWith('https://askstage.tv/show/bcdf23');
+    expect(cmp.said()).toBe('Link copied');
+  });
+
+  it('shows the link to copy by hand when the clipboard is refused', async () => {
+    const writeText = vi.fn(async () => {
+      throw new Error('denied');
+    });
+    const { cmp } = mountShare({ clipboard: { writeText } });
+    await cmp.copy();
+    expect(cmp.said()).toBe('Copy this link: https://askstage.tv/show/bcdf23');
+  });
+
+  it('opens the share sheet, and stays quiet when the viewer closes it', async () => {
+    const share = vi.fn(async () => undefined);
+    const { cmp, fixture } = mountShare({ share });
+    expect(
+      fixture.nativeElement.querySelector('[data-test=share-link]'),
+    ).not.toBeNull();
+    await cmp.share();
+    expect(share).toHaveBeenCalledWith({
+      title: 'Friday Q&A',
+      text: 'Ask and vote on the questions',
+      url: 'https://askstage.tv/show/bcdf23',
+    });
+    share.mockRejectedValueOnce(
+      Object.assign(new Error('x'), { name: 'AbortError' }),
+    );
+    await cmp.share();
+    expect(cmp.said()).toBe('');
+    share.mockRejectedValueOnce(new Error('not allowed'));
+    await cmp.share();
+    expect(cmp.said()).toContain('Copy this link');
+  });
+});
+
+describe('Find a show (A5) and the shared code entry', () => {
+  function mountEntry(prefix?: string) {
+    TestBed.configureTestingModule({
+      imports: [ShowCodeEntryComponent],
+      providers: [provideRouter([])],
+    });
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), 'navigateByUrl')
+      .mockResolvedValue(true);
+    const fixture = TestBed.createComponent(ShowCodeEntryComponent);
+    if (prefix) fixture.componentRef.setInput('prefix', prefix);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance as unknown as {
+      onInput(ev: Event): void;
+      go(): void;
+      $touched(): boolean;
+    };
+    const type = (value: string) =>
+      cmp.onInput(new CustomEvent('ionInput', { detail: { value } }));
+    return { fixture, cmp, navigate, type };
+  }
+
+  it('opens /show/{code} from a code or a pasted link', () => {
+    const { cmp, navigate, type } = mountEntry();
+    type('askstage.tv/show/K7F2XM');
+    cmp.go();
+    expect(navigate).toHaveBeenCalledWith('/show/k7f2xm');
+  });
+
+  it("opens the show's Studio page from /studio", () => {
+    const { cmp, navigate, type } = mountEntry('/studio/show');
+    type('k7f2xm');
+    cmp.go();
+    expect(navigate).toHaveBeenCalledWith('/studio/show/k7f2xm');
+  });
+
+  it('refuses a malformed code without navigating', () => {
+    const { cmp, navigate, type, fixture } = mountEntry();
+    type('abcdef');
+    expect(cmp.$touched()).toBe(true);
+    cmp.go();
+    fixture.detectChanges();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('renders the Find a show page with the code entry and the way to Studio', () => {
+    TestBed.configureTestingModule({
+      imports: [FindAShowPageComponent],
+      providers: [provideRouter([])],
+    });
+    const fixture = TestBed.createComponent(FindAShowPageComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('askstage-show-code-entry')).not.toBeNull();
+    expect(el.querySelector('[data-test=studio]')?.getAttribute('href')).toBe(
+      '/studio',
+    );
+  });
+});

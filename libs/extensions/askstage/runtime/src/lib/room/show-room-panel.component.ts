@@ -12,7 +12,7 @@ import {
   MeetingRoomComponent,
   type IMeetingRoomEntry,
 } from '@sneat/extension-meetingus-ui';
-import { provideDailyRoomAdapter } from '@sneat/extension-meetingus-ui/daily';
+import { provideObservedDailyRoomAdapter } from '../host/stream-status';
 
 /** Dashboard → Open video room → explicit Join → Back to dashboard.
  * Mounting this panel never asks for a pass or accesses devices. The shared
@@ -21,7 +21,9 @@ import { provideDailyRoomAdapter } from '@sneat/extension-meetingus-ui/daily';
 @Component({
   selector: 'askstage-show-room-panel',
   imports: [IonButton, MeetingRoomComponent, RouterLink],
-  providers: [provideDailyRoomAdapter()],
+  // The Daily adapter, with the call's live-streaming events heard for
+  // Studio's destination status line (B3).
+  providers: [provideObservedDailyRoomAdapter()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-label="Video room">

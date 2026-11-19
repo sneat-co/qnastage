@@ -77,6 +77,18 @@ export interface LiveAnswer extends BoardLabels {
   readonly streamMode?: 'rtmp' | 'none';
   /** When to ask again; 0 means never (ended, cancelled). */
   readonly pollSeconds: number;
+  /** The host's public watch links (stream.watch), in the host's order. */
+  readonly watch?: readonly StreamWatch[];
+}
+
+/** One of stream.watch (dbo4askstage.StreamWatch): a YouTube video or a Twitch channel. */
+export interface StreamWatch {
+  readonly platform: 'youtube' | 'twitch';
+  readonly videoID?: string;
+  readonly channel?: string;
+  readonly interval?: number;
+  readonly offsetSec?: number;
+  readonly source?: 'host';
 }
 
 /** One approved question in `open.entries` or a closed page (dbo4askstage.Entry). T6b/T6c leave hidden entries out. */

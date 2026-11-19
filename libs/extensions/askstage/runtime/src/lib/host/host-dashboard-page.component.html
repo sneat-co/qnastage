@@ -154,6 +154,7 @@
             rel="noopener"
             >askstage.tv/show/{{ code() }}</a
           >
+          <askstage-share-link [code]="code()" [title]="$title()" />
           <span class="grow"></span>
           @if ($canOpenRoom() && $roomEntry(); as roomEntry) {
             <ion-button
@@ -231,6 +232,22 @@
           [demo]="$demo()"
           [demoCaps]="live.demoCaps"
         />
+        @if (streamStatus.$status(); as heard) {
+          <ion-note
+            class="stream-status ion-text-wrap"
+            [color]="
+              heard.kind === 'live'
+                ? 'success'
+                : heard.kind === 'stopped'
+                  ? 'medium'
+                  : 'warning'
+            "
+            role="status"
+            aria-live="polite"
+            data-test="stream-status"
+            >{{ streamStatusText[heard.kind] }}</ion-note
+          >
+        }
         @if (live.verticalStatus === 'failed') {
           <ion-note
             class="vertical-stopped ion-text-wrap"
@@ -254,6 +271,13 @@
             (openRoomRequested)="openRoomForVideo()"
           />
         }
+      }
+
+      @if ($perm().runShow && $isVideo() && $state() !== 'cancelled') {
+        <askstage-stream-watch-editor
+          [code]="code()"
+          [current]="board.$live()?.watch"
+        />
       }
 
       @if ($answer()) {

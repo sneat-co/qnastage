@@ -1,0 +1,95 @@
+import { TestBed } from '@angular/core/testing';
+import { MEETING_MEDIA_ADAPTER_FACTORY } from '@sneat/extension-meetingus-ui';
+import type {
+  DailyApi,
+  DailyCallPort,
+} from '@sneat/extension-meetingus-ui/daily';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  LIVE_STREAMING_EVENTS,
+  LiveStreamStatus,
+  STREAM_STATUS_TEXT,
+  observedDailyLoad,
+  provideObservedDailyRoomAdapter,
+  streamStatusOf,
+} from './stream-status';
+
+afterEach(() => TestBed.resetTestingModule());
+
+describe('streamStatusOf', () => {
+  it('maps each live-streaming event to a fixed status', () => {
+    expect(streamStatusOf('live-streaming-started', {})).toBe('live');
+    expect(
+      streamStatusOf('live-streaming-updated', { state: 'connected' }),
+    ).toBe('live');
+    expect(
+      streamStatusOf('live-streaming-updated', { state: 'interrupted' }),
+    ).toBe('interrupted');
+    expect(streamStatusOf('live-streaming-updated', undefined)).toBe('live');
+    expect(
+      streamStatusOf('live-streaming-warning', { message: 'rtmp://x' }),
+    ).toBe('warning');
+    expect(streamStatusOf('live-streaming-error', { errorMsg: 'x' })).toBe(
+      'error',
+    );
+    expect(streamStatusOf('live-streaming-stopped', {})).toBe('stopped');
+    expect(streamStatusOf('joined-meeting', {})).toBeUndefined();
+  });
+
+  it('never shows a provider message (it may name a destination)', () => {
+    for (const text of Object.values(STREAM_STATUS_TEXT))
+      expect(text).not.toMatch(/rtmp|key/i);
+  });
+});
+
+function fakeCall() {
+  const handlers = new Map<string, (e: unknown) => void>();
+  const call = {
+    on: vi.fn((event: string, h: (e: unknown) => void) => {
+      handlers.set(event, h);
+      return call;
+    }),
+  };
+  return { call, handlers };
+}
+
+describe('LiveStreamStatus', () => {
+  it('follows the call it observes', () => {
+    const status = TestBed.inject(LiveStreamStatus);
+    const { call, handlers } = fakeCall();
+    status.observe(call as unknown as DailyCallPort);
+    expect([...handlers.keys()]).toEqual([...LIVE_STREAMING_EVENTS]);
+    handlers.get('live-streaming-started')?.({});
+    expect(status.$status()?.kind).toBe('live');
+    handlers.get('live-streaming-error')?.({ errorMsg: 'boom' });
+    expect(status.$status()?.kind).toBe('error');
+    expect(typeof status.$status()?.at).toBe('number');
+  });
+
+  it('observes every call the wrapped daily-js creates', async () => {
+    const status = TestBed.inject(LiveStreamStatus);
+    const { call, handlers } = fakeCall();
+    const daily = {
+      createCallObject: vi.fn(() => call),
+      supportedBrowser: () => ({ supported: true }),
+      getCallInstance: () => 'instance',
+    } as unknown as DailyApi;
+    const api = await observedDailyLoad(status, async () => daily)();
+    expect(api.supportedBrowser()).toEqual({ supported: true });
+    expect(api.getCallInstance()).toBe('instance');
+    expect(api.createCallObject({})).toBe(call);
+    handlers.get('live-streaming-warning')?.({});
+    expect(status.$status()?.kind).toBe('warning');
+  });
+
+  it('provides the room adapter factory', () => {
+    TestBed.configureTestingModule({
+      providers: [provideObservedDailyRoomAdapter()],
+    });
+    const factory = TestBed.inject(
+      MEETING_MEDIA_ADAPTER_FACTORY,
+    ) as unknown as () => unknown;
+    expect(typeof factory).toBe('function');
+    expect(factory()).toBeTruthy();
+  });
+});

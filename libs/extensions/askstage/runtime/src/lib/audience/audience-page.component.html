@@ -102,9 +102,13 @@
               }
             }
             <span class="code">askstage.tv/show/{{ code() }}</span>
+            <askstage-share-link [code]="code()" [title]="$title()" />
           </div>
         </div>
       </section>
+
+      <!-- The player on top, the platform link under it (AP-4, B1). -->
+      <askstage-stream-player [watch]="$live()?.watch" [state]="$state()" />
 
       @if (
         board.$listPaused() ||
