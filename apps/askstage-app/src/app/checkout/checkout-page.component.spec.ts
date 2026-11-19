@@ -198,6 +198,20 @@ describe('public AskStage checkout route', () => {
     },
   );
 
+  it('retains the original show when single-show admissions are open', async () => {
+    TestBed.overrideProvider(ASKSTAGE_OPEN_CHECKOUT_PLANS, {
+      useValue: ['single'],
+    });
+    const h = await RouterTestingHarness.create(
+      '/checkout?tier=2&plan=single&space=demo-studio&show=sh_demo0000000000000001',
+    );
+    const link = h.routeNativeElement?.querySelector('a[href^="/purchases?"]');
+    expect(link?.textContent?.trim()).toBe('Continue with this show');
+    expect(link?.getAttribute('href')).toBe(
+      '/purchases?tier=2&plan=single&space=demo-studio&show=sh_demo0000000000000001',
+    );
+  });
+
   it('passes the selected team, tier and plan into authenticated purchase management', async () => {
     TestBed.overrideProvider(ASKSTAGE_OPEN_CHECKOUT_PLANS, {
       useValue: ['pack10'],
