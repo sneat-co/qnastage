@@ -1,0 +1,120 @@
+.player-wrap {
+  margin: 10px;
+  padding-bottom: 8px;
+  border-radius: 18px;
+  background: var(--askstage-surface);
+  border: 1px solid var(--askstage-line);
+}
+/* Mobile: the player stays on top while the rest scrolls. */
+@media (max-width: 899px) {
+  .player-wrap {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    box-shadow: var(--askstage-shadow);
+  }
+}
+.tabs {
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px 0;
+}
+.tab {
+  font: inherit;
+  padding: 6px 12px;
+  border-radius: 10px 10px 0 0;
+  border: 1px solid var(--askstage-line);
+  border-bottom: 0;
+  background: var(--askstage-panel);
+  color: var(--askstage-ink);
+  cursor: pointer;
+}
+.tab[aria-selected='true'] {
+  background: var(--askstage-ink);
+  color: #fff;
+}
+.tab:focus-visible {
+  outline: 3px solid var(--askstage-gold);
+}
+.pill {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font: 700 10px/1.4 var(--askstage-mono);
+  text-transform: uppercase;
+  background: #ddd;
+  color: #333;
+}
+.pill.live {
+  background: var(--askstage-live);
+  color: #fff;
+}
+.player {
+  position: relative;
+  margin: 0 12px;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--askstage-hero);
+  display: grid;
+  place-items: center;
+}
+.stage {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 86%;
+}
+.brandband {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 4px 10px;
+  background: rgba(46, 24, 69, 0.85);
+  color: #fff;
+  font: 700 11px/1.5 var(--askstage-mono);
+}
+.provider {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font: 600 10px/1.4 var(--askstage-mono);
+  color: var(--askstage-ink);
+}
+.poster {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  text-align: center;
+  padding: 16px;
+  color: var(--askstage-ink);
+}
+.latency,
+.addr,
+.sim {
+  margin: 6px 14px 0;
+}
+.people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 12px;
+  padding: 12px 16px 16px;
+}
+.person {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+  font-size: 13px;
+}
+.qr-row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 16px 16px;
+}
+.qr {
+  margin: 0;
+  text-align: center;
+}

@@ -122,6 +122,24 @@ test('root, assets and lazy navigation preserve method, headers and bytes', asyn
   }
 });
 
+test('serves /app/shows, the document behind the canonical askstage.tv/shows/, with its query', async () => {
+  // The askstage.tv edge 308s /shows, /show and /show/ to /shows/ and forwards
+  // /shows/ here as /app/shows; this worker itself redirects only /app.
+  for (const method of ['GET', 'HEAD']) {
+    const { calls, env } = harness();
+    const response = await worker.fetch(
+      request('/app/shows?space=a', method),
+      env,
+    );
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), method === 'GET' ? 'APP' : '');
+    assert.deepEqual(calls, [
+      ['/shows', '?space=a', method],
+      ['/index.html', '?space=a', method],
+    ]);
+  }
+});
+
 test('checkout serves the document and preserves the selected tier and plan', async () => {
   const suffix = '?tier=5&plan=pack10';
   for (const method of ['GET', 'HEAD']) {

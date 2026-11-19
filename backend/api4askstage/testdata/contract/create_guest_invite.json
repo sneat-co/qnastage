@@ -1,0 +1,14 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "inviteID": "inv1",
+    "pin": "pin1",
+    "status": "pending",
+    "created": "2026-11-19T10:00:00Z"
+  }
+}

@@ -13,7 +13,8 @@ import { SHOW_CODE_PATTERN } from './audience/question-form';
 //   /show/{code}         the audience's show page (and the planned page for a
 //                        plan), with the private follow-up room embedded (R1)
 //   /studio/show/{code}  the host dashboard (the planned page for a plan)
-//   /shows/              "Find a show": the code entry (U1, AP-2)
+//   /shows/              "Find a show": the code entry (U1, AP-2); its
+//                        canonical URL keeps the slash (AskstageUrlSerializer)
 // A participant stays on /show/{code} whichever room they are in (founder,
 // 2026-11-19); there is no /room/{code} and no /follow-up/{code}. No
 // redirects for old addresses: /host, /host/{code} and /follow-up/{code} are
@@ -54,7 +55,12 @@ export function studioShowMatcher(
   return prefixedCodeMatcher(['studio', 'show'], segments);
 }
 
-/** /show → /shows, keeping the query string and fragment. */
+/**
+ * /show → the shows page, keeping the query string and fragment. Its canonical
+ * URL is /shows/ (founder, 2026-11-19: "Rule: canonical is /shows/"); the app's
+ * URL serializer writes the trailing slash, and the edge 308s /show, /show/ and
+ * /shows there before the app loads, so this covers in-app navigation only.
+ */
 export const showsRedirect: RedirectFunction = ({ queryParams, fragment }) =>
   inject(Router).createUrlTree(['/shows'], {
     queryParams,
@@ -64,7 +70,7 @@ export const showsRedirect: RedirectFunction = ({ queryParams, fragment }) =>
 export const askstageRoutes: Route[] = [
   {
     // Convenience redirect (not legacy support): a bare /show or /show/ goes
-    // to the shows page. Angular ignores the trailing slash.
+    // to the shows page at /shows/. Angular ignores the trailing slash.
     path: 'show',
     pathMatch: 'full',
     redirectTo: showsRedirect,

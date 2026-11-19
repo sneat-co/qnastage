@@ -1,0 +1,362 @@
+<askstage-sd-styles />
+<ion-header class="ion-no-border">
+  <ion-toolbar><askstage-wordmark slot="start" /></ion-toolbar>
+</ion-header>
+<ion-content>
+  <div class="sd-page">
+    <section class="sd-hero" aria-labelledby="sdf-title">
+      <p class="sd-eyebrow">AskStage show</p>
+      <h1 id="sdf-title">{{ title }}</h1>
+      <div class="sd-row">
+        @switch (state) {
+          @case ('live') {
+            <span class="sd-chip live">● Live</span>
+          }
+          @case ('scheduled') {
+            <span class="sd-chip scheduled">Starts in {{ $countdown() }}</span>
+          }
+          @default {
+            <span class="sd-chip">Ended</span>
+          }
+        }
+        <span class="sd-code">{{ link }}</span>
+      </div>
+    </section>
+
+    <div class="sd-grid">
+      <div class="main">
+        <section class="player-wrap" aria-label="Player">
+          <div class="sd-tagline">
+            <askstage-sd-tag
+              scope="missing"
+              note="player + selector: MVP since 2026-11-19 (AP-4, task A12; player first, link kept)"
+            /><askstage-sd-sim />
+          </div>
+          @if (state === 'live' && streams.length > 1) {
+            @if (streams.length === 2) {
+              <div class="tabs" role="tablist" aria-label="Watch on">
+                @for (s of streams; track s.id) {
+                  <button
+                    type="button"
+                    role="tab"
+                    class="tab"
+                    [attr.data-test]="'stream-' + s.id"
+                    [attr.aria-selected]="$stream().id === s.id"
+                    [attr.tabindex]="$stream().id === s.id ? 0 : -1"
+                    (click)="pick(s.id)"
+                    (keydown)="tabKey($event)"
+                  >
+                    {{ s.title }}
+                    <span class="pill" [class]="'pill ' + $status()[s.id]">{{
+                      $status()[s.id]
+                    }}</span>
+                  </button>
+                }
+              </div>
+            } @else {
+              <div class="tabs">
+                <ion-select
+                  label="Watch on"
+                  interface="popover"
+                  [value]="$stream().id"
+                  (ionChange)="pick($any($event).detail.value)"
+                >
+                  @for (s of streams; track s.id) {
+                    <ion-select-option [value]="s.id"
+                      >{{ s.title }} · {{ $status()[s.id] }}</ion-select-option
+                    >
+                  }
+                </ion-select>
+              </div>
+            }
+          }
+          <div
+            class="player"
+            role="img"
+            [attr.aria-label]="'Simulated ' + $stream().title + ' player'"
+          >
+            @if (state === 'scheduled') {
+              <div class="poster">
+                <b>Starts in {{ $countdown() }}</b
+                ><span>The player appears here when the show goes live.</span>
+              </div>
+            } @else if (state === 'ended') {
+              <div class="poster">
+                <b>Replay</b
+                ><span
+                  >Where the platform supports it, the replay plays here.</span
+                ><askstage-sd-tag scope="p5" note="replay where supported" />
+              </div>
+            } @else if ($streamStatus() !== 'live') {
+              <div class="poster" role="alert" data-test="fallback">
+                <b
+                  >{{ $stream().title }} is
+                  {{
+                    $streamStatus() === 'offline'
+                      ? 'offline right now'
+                      : 'unavailable here'
+                  }}</b
+                >
+                @if ($liveAlternative(); as alt) {
+                  <span
+                    >The show is still live on {{ alt.title }}. We never switch
+                    for you.</span
+                  >
+                  <ion-button size="small" (click)="pick(alt.id)"
+                    >Watch on {{ alt.title }}</ion-button
+                  >
+                } @else {
+                  <span
+                    >No other stream is live. Questions and polls still
+                    work.</span
+                  >
+                }
+              </div>
+            } @else {
+              <div class="stage">
+                <div class="sd-tile" style="background: hsl(280 35% 42%)">
+                  AT
+                </div>
+                <div class="sd-tile" style="background: hsl(330 35% 45%)">
+                  MK
+                </div>
+              </div>
+              <span class="brandband">AskStage.tv &#64;alexlive</span>
+              <span class="provider"
+                >{{ $stream().title }} player · simulated</span
+              >
+            }
+          </div>
+          @if (state === 'live') {
+            <p class="latency sd-small sd-muted">
+              @for (s of streams; track s.id) {
+                <span>{{ s.title }} {{ s.latency }}</span>
+                @if (!$last) {
+                  ·
+                }
+              }
+            </p>
+            <p class="sd-small sd-muted addr" data-test="stream-address">
+              Now: <b>{{ $stream().title }}</b
+              >, from {{ $choice().source }} · address {{ $address() }}
+            </p>
+            @if (streams.length > 1) {
+              <div class="sim sd-row sd-small">
+                <span>Simulate {{ streams[1].title }}:</span>
+                @for (st of ['live', 'offline', 'unavailable']; track st) {
+                  <button
+                    type="button"
+                    class="sd-plain"
+                    [attr.aria-pressed]="$status()[streams[1].id] === st"
+                    (click)="setStatus(streams[1].id, $any(st))"
+                  >
+                    {{ st }}
+                  </button>
+                }
+                <askstage-sd-sim />
+              </div>
+            }
+          }
+        </section>
+
+        @if (state === 'live') {
+          <ion-card>
+            <ion-item-divider color="light"
+              ><ion-label
+                ><h2>Poll</h2>
+                <p>
+                  <askstage-sd-tag
+                    scope="p5"
+                  /><askstage-sd-sim /></p></ion-label
+              ><ion-badge slot="end" color="danger"
+                >OPEN</ion-badge
+              ></ion-item-divider
+            >
+            <ion-list lines="none">
+              <ion-item
+                ><ion-label class="ion-text-wrap"
+                  ><h3>Which pan should a beginner buy first?</h3></ion-label
+                ></ion-item
+              >
+              @if (!$myVote()) {
+                @for (o of $poll(); track o.id) {
+                  <ion-item
+                    ><ion-button
+                      expand="block"
+                      fill="outline"
+                      style="width: 100%"
+                      [attr.data-test]="'poll-' + o.id"
+                      (click)="vote(o.id)"
+                      >{{ o.text }}</ion-button
+                    ></ion-item
+                  >
+                }
+              } @else {
+                @for (o of $poll(); track o.id) {
+                  <ion-item>
+                    <ion-label>
+                      <p class="sd-row" style="justify-content: space-between">
+                        <span
+                          >{{ o.text }}
+                          @if (o.id === $myVote()) {
+                            · your vote
+                          }</span
+                        ><b>{{ percent(o.votes) }}%</b>
+                      </p>
+                      <div class="sd-bar" data-test="poll-result">
+                        <span
+                          [style.width.%]="$revealed() ? percent(o.votes) : 0"
+                        ></span>
+                      </div>
+                    </ion-label>
+                  </ion-item>
+                }
+              }
+              <ion-item
+                ><ion-note class="ion-text-wrap sd-small"
+                  >When the host closes the poll, voting stays open about 30 s
+                  longer, so viewers on a delayed stream (YouTube ~10–30 s
+                  behind) can still vote.</ion-note
+                ></ion-item
+              >
+            </ion-list>
+          </ion-card>
+        }
+      </div>
+
+      <aside>
+        <ion-card>
+          <ion-item-divider color="light"
+            ><ion-label
+              ><h2>Questions</h2>
+              <p>
+                <askstage-sd-tag
+                  scope="built"
+                  note="queue + boosts"
+                /><askstage-sd-sim /></p></ion-label
+          ></ion-item-divider>
+          <ion-list lines="full">
+            @if (state !== 'ended') {
+              <ion-item>
+                <ion-textarea
+                  data-test="future-draft"
+                  label="Ask the host"
+                  labelPlacement="stacked"
+                  [autoGrow]="true"
+                  maxlength="280"
+                  [value]="$draft()"
+                  (ionInput)="$draft.set($any($event).detail.value ?? '')"
+                />
+              </ion-item>
+              <ion-item lines="none"
+                ><ion-button
+                  size="small"
+                  [disabled]="!$draft().trim()"
+                  (click)="send()"
+                  >Send</ion-button
+                ></ion-item
+              >
+            }
+            @for (q of state === 'ended' ? $answered() : $queue(); track q.id) {
+              <ion-item>
+                <ion-label class="ion-text-wrap">
+                  <h3>{{ q.text }}</h3>
+                  <p>
+                    @if (q.status === 'onair') {
+                      <b>On air</b> ·
+                    }
+                    {{ q.name }}
+                    @if (q.boosts) {
+                      · {{ q.boosts }} boosts
+                    }
+                  </p>
+                </ion-label>
+                @if (state === 'live') {
+                  <ion-button
+                    slot="end"
+                    size="small"
+                    fill="outline"
+                    [attr.aria-label]="'Upvote: ' + q.text"
+                    (click)="upvote(q.id)"
+                    >▲ {{ q.votes }}</ion-button
+                  >
+                }
+              </ion-item>
+            }
+          </ion-list>
+        </ion-card>
+
+        <ion-card>
+          <ion-item-divider color="light"
+            ><ion-label
+              ><h2>On this show</h2>
+              <p>
+                <askstage-sd-tag scope="p3" note="profiles" />
+                <askstage-sd-tag
+                  scope="exploratory"
+                  note="2-line captions"
+                /></p></ion-label
+          ></ion-item-divider>
+          <div class="people" role="list">
+            @for (p of people; track p.userID) {
+              <div class="person" role="listitem">
+                <span
+                  class="sd-avatar"
+                  [style.background]="'hsl(' + p.hue + ' 45% 45%)'"
+                  aria-hidden="true"
+                  >{{ p.initials }}</span
+                >
+                <b>{{ captionName(p, captions[p.userID]) }}</b>
+                <span class="sd-small sd-muted">{{
+                  captions[p.userID]?.note || p.role
+                }}</span>
+              </div>
+            }
+            <div class="person ai" role="listitem">
+              <span
+                class="sd-avatar"
+                style="background: #777"
+                aria-hidden="true"
+                >AI</span
+              >
+              <b>AI participant</b>
+              <span class="sd-small"
+                ><askstage-sd-tag scope="exploratory"
+              /></span>
+            </div>
+          </div>
+        </ion-card>
+
+        <ion-card>
+          <ion-item-divider color="light"
+            ><ion-label
+              ><h2>One link for every poll and question</h2>
+              <p>
+                <askstage-sd-tag scope="exploratory" note="QR" /></p></ion-label
+          ></ion-item-divider>
+          <div class="qr-row">
+            <askstage-sd-qr />
+            <div>
+              <p class="sd-code">{{ link }}</p>
+              <p class="sd-small">
+                The same link works before, during and after the show.
+              </p>
+              <ion-button
+                size="small"
+                fill="outline"
+                (click)="say('Link copied (simulated).')"
+                >Copy link</ion-button
+              >
+            </div>
+          </div>
+        </ion-card>
+      </aside>
+    </div>
+    <p class="sd-note" role="status" aria-live="polite" data-test="announce">
+      {{
+        $announce() ||
+          'Interactions on this page are simulated and stay in this tab.'
+      }}
+    </p>
+  </div>
+</ion-content>
