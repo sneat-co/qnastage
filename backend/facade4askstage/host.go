@@ -80,10 +80,10 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 				return ErrInvalidState
 			}
 			at := f.clock().UTC().Truncate(time.Microsecond)
-			if at.Before(q.SubmittedAt) || (show.LiveAt != nil && at.Before(*show.LiveAt)) || (q.PresentedAt != nil && at.Before(*q.PresentedAt)) {
+			if at.Before(q.SubmittedAt) || (show.LiveAt != nil && at.Before(*show.LiveAt)) {
 				return ErrInvalidState
 			}
-			take = &dbo4askstage.QuestionLiveTake{At: latest(at, c.AiredAt), By: caller.UserID}
+			take = &dbo4askstage.QuestionLiveTake{At: latest(at, c.AiredAt, q.PresentedAt), By: caller.UserID}
 		}
 		onAir := dbo4askstage.Value(c.Current)
 		var status, statusOf, timeField string

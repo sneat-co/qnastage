@@ -256,7 +256,11 @@ func TestRecoverOriginalLiveTake(t *testing.T) {
 	settlement := &testQuestionSettlement{shows: []dal4askstage.ShowRef{testShow}, settleErr: errFault}
 	e.f.takeSettlement = settlement
 	_, err = e.f.TakeQuestionLiveByCode(ctx, hostUser, QuestionByCodeRequest{Code: show.Code, QuestionID: id})
-	wantErr(t, err, errFault)
+	// The take is committed: a settlement failure is logged, not the host's.
+	wantErr(t, err, nil)
+	if len(settlement.targets) != 1 {
+		t.Fatal(settlement.targets)
+	}
 	first := boostRead(t, e, testShow, id, nil).LiveTake
 	if first == nil || first.By != hostUser.UserID {
 		t.Fatal(first)

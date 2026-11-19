@@ -662,7 +662,7 @@
                                       : null
                                   "
                                   (click)="
-                                    staff.$answer()?.canTakeLive
+                                    takesLive(row)
                                       ? takeLive(row.id)
                                       : run('present', row.id)
                                   "
@@ -674,7 +674,7 @@
                                       name="radio-outline"
                                       slot="start"
                                     />{{
-                                      staff.$answer()?.canTakeLive
+                                      takesLive(row)
                                         ? 'Take on air'
                                         : a.presentFinishesCurrent
                                           ? 'Present (finishes the current one)'

@@ -7,6 +7,9 @@ export default [
   {
     ignores: [
       '**/dist',
+      // The askstage.tv landing is a dependency-free static site with its own
+      // build and tests (check-askstage-tv.yml); it ships plain browser JS.
+      'websites/**',
       '**/.astro',
       '**/vite.config.*.timestamp*',
       '**/vitest.config.*.timestamp*',

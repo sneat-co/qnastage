@@ -44,6 +44,20 @@ function refused(e: unknown): boolean {
   return ![408, 425, 429].includes(e.status);
 }
 
+/**
+ * The approval numbers missing from the rows: hidden questions are left out of
+ * the lists, so they show as gaps in n (a gap before a still-unloaded page
+ * reads the same until it arrives).
+ */
+export function hiddenNumbers(rows: readonly BoardRow[]): string {
+  const seen = new Set(rows.map((r) => r.n));
+  const gaps: number[] = [],
+    max = Math.max(0, ...seen);
+  for (let n = 1; n <= max; n++) if (!seen.has(n)) gaps.push(n);
+  // The highest n too: hiding the top question leaves no gap, only a lower max.
+  return max + '/' + gaps.join(',');
+}
+
 export const ASKSTAGE_TEST_QUESTION_BOOSTS = new InjectionToken<boolean>(
   'ASKSTAGE_TEST_QUESTION_BOOSTS',
 );
@@ -86,8 +100,28 @@ export class QuestionBoostComponent implements OnDestroy {
   private destroyed = false;
   private sequence = 0;
   private pending?: BoostCommand;
-  protected readonly questions = computed(() =>
-    this.rows().filter((r) => !!r.text && r.status !== 'h'),
+  /**
+   * Questions the host hid on which this viewer holds a reserved lot, from
+   * the server (the public lists leave hidden questions out). Release only.
+   */
+  private readonly heldHidden = signal<readonly BoardRow[]>([]);
+  private heldSignature?: string;
+  /** The retry timer fired: it reads now, even a few ms before `until`. */
+  private heldRetrying = false;
+  private heldRetry?: ReturnType<typeof setTimeout>;
+  /** Bumped by the viewer's own reserve or release: the held list is read again. */
+  private readonly heldRefresh = signal(0);
+  /** A failed read backs off (5 s doubling, capped at 5 min) so an outage is not retried on every poll. */
+  private heldBackoff = { fails: 0, until: 0 };
+  protected readonly questions = computed(() => {
+    return [
+      ...this.rows().filter((r) => !!r.text && r.status !== 'h'),
+      ...this.heldHidden(),
+    ];
+  });
+  /** The selected question takes no new credits: the show or the question is closed to boosts. */
+  protected readonly closed = computed(
+    () => this.releaseOnly() || this.selected()?.status === 'h',
   );
   private readonly navigate = inject(ASKSTAGE_SINGLE_SHOW_CHECKOUT_NAVIGATE);
   protected readonly offer = signal<CreditOffer | undefined>(undefined);
@@ -117,6 +151,7 @@ export class QuestionBoostComponent implements OnDestroy {
       (q) =>
         q.id === this.selected()?.id &&
         q.status !== 'f' &&
+        q.status !== 'h' &&
         q.text !== REMOVED_TEXT,
     ),
   );
@@ -138,6 +173,49 @@ export class QuestionBoostComponent implements OnDestroy {
 
   constructor() {
     const first = computed(() => this.questions()[0]?.id);
+    effect(() => {
+      // Read on first load, after the viewer's own reserve or release, and when
+      // the hidden question numbers change (gaps in the approval numbers n:
+      // a vote or reorder changes none, so it sends nothing).
+      const visit = this.visit(),
+        signature = this.heldRefresh() + ':' + hiddenNumbers(this.rows());
+      if (
+        signature === this.heldSignature ||
+        (!this.heldRetrying && Date.now() < this.heldBackoff.until)
+      )
+        return;
+      this.heldRetrying = false;
+      this.heldSignature = signature;
+      void this.post<{ questions: { id: string; n: number }[] | null }>(
+        'question_boost_hidden',
+        '',
+        {},
+      )
+        .then((a) => {
+          if (this.destroyed || !visit.current()) return;
+          this.heldBackoff = { fails: 0, until: 0 };
+          this.heldHidden.set(
+            (a.questions ?? []).map((q) => ({
+              id: q.id,
+              n: q.n,
+              status: 'h',
+            })),
+          );
+        })
+        .catch(() => {
+          this.heldSignature = undefined;
+          const fails = this.heldBackoff.fails + 1,
+            delay = Math.min(5_000 * 2 ** (fails - 1), 300_000);
+          this.heldBackoff = { fails, until: Date.now() + delay };
+          // The retry no longer waits for a board change.
+          clearTimeout(this.heldRetry);
+          this.heldRetry = setTimeout(() => {
+            if (this.destroyed) return;
+            this.heldRetrying = true;
+            this.heldRefresh.update((n) => n + 1);
+          }, delay);
+        });
+    });
     effect((onCleanup) => {
       const visit = this.visit(),
         original = readCreditDraft(visit),
@@ -181,6 +259,7 @@ export class QuestionBoostComponent implements OnDestroy {
   }
   ngOnDestroy() {
     this.destroyed = true;
+    clearTimeout(this.heldRetry);
     this.sequence++;
   }
   private post<T>(path: string, id: string, input: object) {
@@ -442,6 +521,7 @@ export class QuestionBoostComponent implements OnDestroy {
       }));
       this.pending = undefined;
       this.ambiguous.set(false);
+      this.heldRefresh.update((n) => n + 1);
     } catch {
       if (this.current(seq)) {
         this.ambiguous.set(true);

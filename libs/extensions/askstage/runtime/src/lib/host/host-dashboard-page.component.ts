@@ -68,6 +68,7 @@ import {
   permissionsOf,
   queueActions,
   submissionsActions,
+  takesLive,
   type DashboardContext,
   videoQuestionsUsedUp,
 } from './host-dashboard';
@@ -541,6 +542,11 @@ export class HostDashboardPageComponent implements OnDestroy {
 
   protected run(command: QuestionCommand, id: string): void {
     void this.staff.command(command, id);
+  }
+
+  /** A question whose text its author removed is presented plainly: the backend refuses a paid take of it. */
+  protected takesLive(row: BoardRow): boolean {
+    return takesLive(this.staff.$answer()?.canTakeLive, row);
   }
 
   protected takeLive(id: string): void {

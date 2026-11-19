@@ -33,6 +33,9 @@ function mount(
     purchaseState?: string;
     underMinimum?: boolean;
     knownRows?: boolean;
+    /** The server lists this question as hidden with the viewer's reservation. */
+    heldHidden?: boolean;
+    heldError?: boolean;
   } = {},
 ) {
   const user = options.user ?? 'signed-viewer';
@@ -58,6 +61,14 @@ function mount(
       path: string,
       body: { expectedUserID: string; questionID: string; input: Command },
     ) => {
+      if (path.endsWith('question_boost_hidden')) {
+        if (body.expectedUserID !== user) throw Error('Wrong original');
+        return options.heldError
+          ? throwError(() => Error('down'))
+          : of({
+              questions: options.heldHidden ? [{ id: row.id, n: row.n }] : [],
+            });
+      }
       if (body.expectedUserID !== user || body.questionID !== row.id)
         throw Error('Wrong original');
       if (path.endsWith('_offer'))
@@ -346,6 +357,136 @@ describe('question boost from the signed board', () => {
     expect(x.el.querySelector('input')).toBeNull();
     expect(x.el.textContent).not.toContain('No credits are available');
   });
+  it('lists a question the host hid on which the viewer holds a reservation, for release only', async () => {
+    const x = mount({ reserved: true, knownRows: false, heldHidden: true });
+    await x.render();
+    await x.render();
+    expect(x.el.querySelectorAll('option').length).toBe(2);
+    expect(x.el.textContent).toContain('Hidden by the host');
+    x.select(0, row.id);
+    await x.render();
+    expect(() => x.button('Buy')).toThrow();
+    expect(x.el.textContent).not.toContain('Reserve credits for question');
+    expect(x.el.querySelector('input')).toBeNull();
+    x.button('Release 3').click();
+    await x.render();
+    expect(x.el.textContent).toContain('Released 3 credits');
+  });
+  it('lists no hidden question without a reservation', async () => {
+    const x = mount();
+    await x.render();
+    expect(x.el.querySelectorAll('option').length).toBe(2);
+    expect(x.el.textContent).not.toContain('Hidden by the host');
+  });
+  it('reads the held hidden questions only on first load, a new gap in n, the own reserve or release, and the backoff retry', async () => {
+    const x = mount({ reserved: true });
+    const reads = () =>
+      x.post.mock.calls.filter(([p]) => p.endsWith('question_boost_hidden'))
+        .length;
+    const at = (...ns: number[]) =>
+      x.fix.componentRef.setInput(
+        'rows',
+        ns.map((n) => ({ ...row, id: n === row.n ? row.id : 'q' + n, n })),
+      );
+    at(row.n);
+    await x.render();
+    expect(reads()).toBe(1); // first load
+    // A vote or a reorder changes no gap.
+    x.fix.componentRef.setInput('rows', [{ ...row, votes: 5 }]);
+    await x.render();
+    at(row.n);
+    await x.render();
+    expect(reads()).toBe(1);
+    // A hidden question shows as a gap in n.
+    at(row.n, row.n + 2);
+    await x.render();
+    expect(reads()).toBe(2);
+    at(row.n + 2, row.n);
+    await x.render();
+    expect(reads()).toBe(2); // reordered, same gap
+    // The viewer's own release reads it again.
+    at(row.n);
+    await x.render();
+    const before = reads();
+    x.select(0, row.id);
+    await x.render();
+    x.button('Release 3').click();
+    await x.render();
+    expect(reads()).toBe(before + 1);
+  });
+  it('reads again when the host hides the highest-numbered question, and then shows Release', async () => {
+    let hidden = false;
+    const x = mount({ reserved: true });
+    x.post.mockImplementation(((path: string, body: { questionID: string }) => {
+      if (path.endsWith('_offer'))
+        return of({ available: false, releaseOnly: true });
+      if (path.endsWith('question_boost_hidden'))
+        return of({ questions: hidden ? [{ id: row.id, n: row.n }] : [] });
+      if (path.endsWith('_lots'))
+        return of({
+          lots: [
+            {
+              orderID: 'lot',
+              state: 'funded',
+              available: 10,
+              reserved: 3,
+              units: 3,
+              reservationState: 'reserved',
+              requestID: 'r',
+            },
+          ],
+        });
+      throw Error(path + body.questionID);
+    }) as never);
+    const reads = () =>
+      x.post.mock.calls.filter(([p]) => p.endsWith('question_boost_hidden'))
+        .length;
+    // Contiguous numbers 1..3: hiding 3 leaves no gap, only a lower maximum.
+    const low = [1, 2].map((n) => ({ ...row, id: 'q-low' + n, n }));
+    const top = { ...row, id: 'q-top', n: 3 };
+    x.fix.componentRef.setInput('rows', [...low, top]);
+    await x.render();
+    const first = reads();
+    // The host hides the top question: no gap appears, only a lower max.
+    hidden = true;
+    x.fix.componentRef.setInput('rows', low);
+    await x.render();
+    expect(reads()).toBe(first + 1);
+    expect(x.el.textContent).toContain('Hidden by the host');
+  });
+  it('retries a failed read of the held hidden questions after its backoff, without a board change', async () => {
+    const realSetTimeout = globalThis.setTimeout;
+    let retry: (() => void) | undefined;
+    let delay = 0;
+    const spy = vi
+      .spyOn(globalThis, 'setTimeout')
+      .mockImplementation(((fn: () => void, ms?: number, ...a: unknown[]) => {
+        if (ms === 5_000) {
+          retry = fn;
+          delay = ms;
+          return 0 as never;
+        }
+        return realSetTimeout(fn, ms, ...a);
+      }) as never);
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const x = mount({ heldError: true });
+      await x.render();
+      const reads = () =>
+        x.post.mock.calls.filter(([p]) => p.endsWith('question_boost_hidden'))
+          .length;
+      expect(reads()).toBe(1);
+      expect(delay).toBe(5_000);
+      now += 4_990; // the timer fires a few ms before the backoff ends
+      retry?.();
+      await x.render();
+      expect(reads()).toBe(2);
+    } finally {
+      clock.mockRestore();
+      spy.mockRestore();
+    }
+  });
   it('offers no checkout for a question its author removed', async () => {
     const x = mount();
     x.fix.componentRef.setInput('rows', [
@@ -370,7 +511,11 @@ describe('question boost from the signed board', () => {
     const x = mount({ enabled: false });
     await x.render();
     expect(x.el.querySelector('section')).toBeNull();
-    expect(x.post).toHaveBeenCalledTimes(1);
+    // Only the offer and the read of the viewer's hidden questions went out.
+    expect(x.post.mock.calls.map(([path]) => path).sort()).toEqual([
+      'askstage/question_boost_hidden',
+      'askstage/question_boost_offer',
+    ]);
   });
   it('selects an original lot, reserves units, and recovers a lost release with the same request', async () => {
     const x = mount({ loseRelease: true, otherLot: true });

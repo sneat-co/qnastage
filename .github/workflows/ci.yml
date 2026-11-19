@@ -18,13 +18,18 @@ concurrency:
 
 jobs:
   # Selects whether backend/ changed so the backend job below cuts a
-  # backend/vX.Y.Z tag only on a push that touched the Go module.
+  # backend/vX.Y.Z tag only on a push that touched the Go module, and whether
+  # anything but the askstage.tv landing changed: a landing-only change skips
+  # the app's frontend and backend jobs (the landing has its own
+  # check-askstage-tv.yml). architecture and firestore-collections always run:
+  # firestore-collections is the required status check.
   changes:
     name: Select changed stacks
     runs-on: ubuntu-latest
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       emulator: ${{ steps.filter.outputs.emulator }}
+      app: ${{ steps.app.outputs.app }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,6 +46,20 @@ jobs:
               - 'emulatortest/**'
               - 'backend/**'
               - '.github/workflows/ci.yml'
+      - id: app
+        name: Select app (anything but the askstage.tv landing)
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # 'every' (own step: it applies to all of a step's filters): a file
+          # counts only when it matches all patterns, so the negations exclude
+          # the landing.
+          predicate-quantifier: every
+          filters: |
+            app:
+              - '**'
+              - '!websites/askstage.tv/**'
+              - '!.github/workflows/deploy-askstage-tv.yml'
+              - '!.github/workflows/check-askstage-tv.yml'
 
   architecture:
     name: implementation capability boundary
@@ -78,6 +97,7 @@ jobs:
   # next backend/vX.Y.Z on push to main (conventional-commit version bump).
   backend:
     needs: [architecture, changes]
+    if: needs.changes.outputs.app == 'true'
     # Pinned to the reviewed revision commitius uses; following mutable `main`
     # can pull in an action the repository's Actions allowlist rejects.
     uses: strongo/cicd/.github/workflows/workflow.yml@751025d2bac74e10f666325a39e76d849adcfa0c
@@ -100,6 +120,7 @@ jobs:
   backend_statement_coverage:
     name: 100% backend statement coverage
     needs: [architecture, changes]
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -126,6 +147,8 @@ jobs:
   # version-protocol property test.
   frontend:
     name: frontend lint · test · build
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     uses: sneat-co/cicd/.github/workflows/nx-ci.yml@660ac0d659efa140bf92ef7d6c776b0cf10c427e
     with:
       working-directory: "."

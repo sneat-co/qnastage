@@ -16,6 +16,8 @@ import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, map, of } from 'rxjs';
+import { SneatApiService } from '@sneat/api';
+import { ASKSTAGE_TEST_QUESTION_BOOSTS } from './question-boost.component';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FollowUpSource } from '../follow-up/follow-up-source';
 import { ASKSTAGE_APP_HOME } from '../app-home';
@@ -94,7 +96,9 @@ class Server {
     this.history.set(this.v, {
       v: this.v,
       removedAt: this.removedAt,
-      entries: this.entries.filter((e) => !e.hidden).map((e) => ({ ...e })),
+      entries: this.entries
+        .filter((e) => !e.hidden)
+        .map((e) => ({ ...e })),
       pageChangedAt: {},
     });
   }
@@ -1406,6 +1410,59 @@ function answerList() {
   const req = server.lists[server.lists.length - 1];
   req.resolve(server.history.get(server.v) as ListAnswer);
 }
+
+describe('AudiencePageComponent: credits reserved on a question the host hid', () => {
+  it('offers Release, and no Reserve or Buy, for the hidden question', async () => {
+    // The real lists strip hidden entries; the server names the viewer's own
+    // reserved hidden questions in question_boost_hidden instead.
+    server.approve('qh', 'Hidden later?', 'Ann');
+    server.approve('qs', 'Still shown?', 'Bob');
+    server.hide('qh');
+    const lot = {
+      orderID: 'order-1',
+      state: 'funded',
+      available: 10,
+      reserved: 3,
+      units: 3,
+      reservationState: 'reserved',
+      requestID: 'req-1',
+    };
+    const post = vi.fn((path: string) => {
+      if (path.endsWith('_offer'))
+        return of({ available: false, releaseOnly: true });
+      if (path.endsWith('question_boost_hidden'))
+        return of({ questions: [{ id: 'qh', n: 1 }] });
+      if (path.endsWith('_lots')) return of({ lots: [lot] });
+      if (path.includes('release_question'))
+        return of({ ...lot, reservationState: 'released' });
+      throw Error(path);
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: SneatApiService, useValue: { post } },
+        { provide: ASKSTAGE_TEST_QUESTION_BOOSTS, useValue: true },
+      ],
+    });
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    await render(10);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).not.toContain('Hidden later?');
+    const select = el.querySelector<HTMLSelectElement>(
+      'askstage-question-boost select',
+    );
+    expect(select?.options.length).toBe(3); // placeholder, the shown question, the hidden one
+    select!.value = 'qh';
+    select!.dispatchEvent(new Event('change'));
+    await render(10);
+    const buttons = Array.from(
+      el.querySelectorAll<HTMLElement>('askstage-question-boost ion-button'),
+    ).map((b) => b.textContent?.trim() ?? '');
+    expect(buttons.some((b) => b.startsWith('Release 3'))).toBe(true);
+    expect(buttons.some((b) => /^(Reserve|Buy)/.test(b))).toBe(false);
+  });
+});
 
 describe('AudiencePageComponent: privacy on the rendered page', () => {
   it("B1: the visitor's own question is not shown again after approve → hide", async () => {

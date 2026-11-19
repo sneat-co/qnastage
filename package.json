@@ -35,7 +35,7 @@
     "@sneat/data": "0.27.52",
     "@sneat/datagrid": "0.27.52",
     "@sneat/dto": "0.27.52",
-    "@sneat/ext-meeting": "^0.3.0",
+    "@sneat/ext-meeting": "0.3.0",
     "@sneat/extension-askstage": "workspace:*",
     "@sneat/extension-contactus-contract": "0.12.13",
     "@sneat/grid": "0.27.52",

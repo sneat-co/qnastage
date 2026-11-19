@@ -25,7 +25,7 @@
 
 import { type AskstageErrorCode, errorCode, errorText } from '../api-errors';
 import type { ShowState, Submissions } from '../board/board-answers';
-import type { BoardRow, BoardView } from '../board/board-sync';
+import { type BoardRow, type BoardView, REMOVED_TEXT } from '../board/board-sync';
 import { audienceSections } from '../audience/audience-sections';
 import type { DemoCaps } from '../planning/planning-api';
 import type { StaffRole, WaitingQuestion } from './host-source';
@@ -176,6 +176,20 @@ export function approvedActions(
     present,
     ...(present && otherOnAir ? { presentFinishesCurrent: true as const } : {}),
   };
+}
+
+/**
+ * Whether presenting this row is a paid take: the board takes live, and the
+ * row's text is shown and was not removed by its author (the backend refuses
+ * a take of removed text, so such a row falls back to a plain present).
+ */
+export function takesLive(
+  canTakeLive: boolean | undefined,
+  row: BoardRow,
+): boolean {
+  return (
+    canTakeLive === true && row.text !== undefined && row.text !== REMOVED_TEXT
+  );
 }
 
 /** Finish (T5): host, on the question on air. */
