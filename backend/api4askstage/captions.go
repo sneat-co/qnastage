@@ -40,6 +40,12 @@ type CaptionAnswer struct {
 	Caption *facade4askstage.Caption `json:"caption"`
 }
 
+// ShowCaptionAnswer is show_caption's: the caption with mine, onAir and
+// onStream (facade4askstage.CaptionRow).
+type ShowCaptionAnswer struct {
+	Caption *facade4askstage.CaptionRow `json:"caption"`
+}
+
 // CaptionsAnswer is show_captions' list: each caption with mine, onAir and
 // host (facade4askstage.CaptionRow).
 type CaptionsAnswer struct {
@@ -64,10 +70,10 @@ func init() {
 
 func (a *API) captionRoutes(get, post func(string, func(http.ResponseWriter, *http.Request, *facade4askstage.Facade))) {
 	get(PathShowCaption, func(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
-		signedInGet(w, r, func(r *http.Request, c facade4askstage.Caller) (CaptionAnswer, error) {
+		signedInGet(w, r, func(r *http.Request, c facade4askstage.Caller) (ShowCaptionAnswer, error) {
 			q := r.URL.Query()
 			caption, err := f.ShowCaption(r.Context(), c, facade4askstage.CaptionRequest{Code: q.Get("code"), UserID: q.Get("userID")})
-			return CaptionAnswer{Caption: caption}, err
+			return ShowCaptionAnswer{Caption: caption}, err
 		})
 	})
 	get(PathShowCaptions, func(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
@@ -118,4 +124,21 @@ func (a *API) streamBannerRoute(post func(string, func(http.ResponseWriter, *htt
 			return struct{}{}, err
 		})
 	})
+}
+
+// PathOnStream is the public GET board/{code}/on_stream: the agreed captions
+// of the people on the live stream's picture (A8, the show page). Cloudflare
+// keeps it OnStreamSeconds, so viewers' reads cost the origin one a show.
+const PathOnStream = "board/{code}/on_stream"
+
+// OnStreamSeconds is how long the CDN keeps on_stream.
+const OnStreamSeconds = 15
+
+func (a *API) onStream(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	answer, err := f.OnStreamByCode(r.Context(), r.PathValue("code"))
+	if err != nil {
+		publicError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, liveCache(OnStreamSeconds), answer)
 }

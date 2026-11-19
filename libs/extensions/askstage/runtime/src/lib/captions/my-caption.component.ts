@@ -18,6 +18,7 @@ import { errorCode, errorText } from '../api-errors';
 import {
   CaptionSource,
   effectiveLine,
+  OwnCaption,
   MAX_CAPTION_CHARS,
   pendingLine,
   validCaptionLine,
@@ -161,6 +162,7 @@ export class MyCaptionComponent {
   readonly code = input.required<string>();
   readonly stateChange = output<ShowCaption | undefined>();
   private readonly source = inject(CaptionSource);
+  private readonly own = inject(OwnCaption);
   private readonly life = new AbortController();
   protected readonly blocked = CAPTION_BLOCKED;
   protected readonly max = MAX_CAPTION_CHARS;
@@ -193,7 +195,7 @@ export class MyCaptionComponent {
 
   async load(code: string): Promise<void> {
     try {
-      this.show(await this.source.get(code, this.life.signal));
+      this.show(await this.own.get(code));
     } catch {
       // No caption yet (first entry creates it) or not readable: say nothing.
       this.show(undefined);
@@ -236,6 +238,7 @@ export class MyCaptionComponent {
     this.$problem.set('');
     try {
       this.show(await fn());
+      this.own.forget();
     } catch (e) {
       if (this.life.signal.aborted) return;
       this.$problem.set(
@@ -243,7 +246,10 @@ export class MyCaptionComponent {
           ? 'Your caption changed meanwhile. Check it and try again.'
           : errorText(e, 'Your caption could not be saved. Try again.'),
       );
-      if (errorCode(e) === 'stale') await this.load(this.code());
+      if (errorCode(e) === 'stale') {
+        this.own.forget();
+        await this.load(this.code());
+      }
     } finally {
       if (!this.life.signal.aborted) this.$busy.set(false);
     }

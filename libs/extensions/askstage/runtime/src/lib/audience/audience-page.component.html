@@ -38,6 +38,7 @@
         [streamMode]="$live()?.streamMode"
         [onAir]="$live()?.onAir"
       />
+      <askstage-on-stream-captions [code]="code()" />
     }
     @if ($notFound()) {
       <ion-card>

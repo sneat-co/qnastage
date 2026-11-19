@@ -6,6 +6,9 @@ import {
   applicableLine,
   CaptionSource,
   effectiveLine,
+  OnStreamSource,
+  OWN_CAPTION_SHARE_MS,
+  OwnCaption,
   pendingLine,
   StreamBannerSource,
   validCaptionLine,
@@ -123,5 +126,45 @@ describe('caption transport', () => {
       ],
       ['askstage/set_stream_banner', { code: 'k', visible: false }],
     ]);
+  });
+});
+
+describe('the shared own-caption read and the public on-stream lines', () => {
+  it('shares one show_caption read within the window, and forgets on demand', async () => {
+    vi.useFakeTimers();
+    try {
+      const get = vi.fn().mockResolvedValue(c);
+      TestBed.configureTestingModule({
+        providers: [{ provide: CaptionSource, useValue: { get } }],
+      });
+      const own = TestBed.inject(OwnCaption);
+      await Promise.all([own.get('k'), own.get('k')]);
+      expect(get).toHaveBeenCalledOnce();
+      await own.get('other');
+      expect(get).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(OWN_CAPTION_SHARE_MS);
+      await own.get('other');
+      expect(get).toHaveBeenCalledTimes(3);
+      own.forget();
+      await own.get('other');
+      expect(get).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('reads the on-stream lines without signing in', async () => {
+    const getAsAnonymous = vi
+      .fn()
+      .mockReturnValueOnce(of({ lines: ['Host One'] }))
+      .mockReturnValueOnce(of({}));
+    TestBed.configureTestingModule({
+      providers: [{ provide: SneatApiService, useValue: { getAsAnonymous } }],
+    });
+    const source = TestBed.inject(OnStreamSource);
+    await expect(source.lines('a b')).resolves.toEqual(['Host One']);
+    expect(getAsAnonymous).toHaveBeenCalledWith(
+      'askstage/board/a%20b/on_stream',
+    );
+    await expect(source.lines('k')).resolves.toEqual([]);
   });
 });

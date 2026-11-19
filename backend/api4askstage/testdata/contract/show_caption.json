@@ -14,7 +14,9 @@
       "state": "agreed",
       "rev": 1,
       "updatedAt": "2026-11-21T17:55:00Z",
-      "updatedBy": "uid-viewer-a3"
+      "updatedBy": "uid-viewer-a3",
+      "mine": true,
+      "onAir": true
     }
   }
 }

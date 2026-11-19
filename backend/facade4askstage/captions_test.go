@@ -140,7 +140,15 @@ func newCaptionEnv(t *testing.T) (*videoEnv, *fakeCaptions) {
 	v.f.contacts = contacts
 	caps := newFakeCaptions(v.clock.now)
 	v.f.captions = caps
+	v.f.callInTurns = &stageFake{}
+	v.f.broadcastWithdrawal = &consentFake{of: map[string]BroadcastConsentSnapshot{}}
 	return v, caps
+}
+
+// onStage puts guestID on the stage with the given broadcast consent.
+func onStage(v *videoEnv, consent BroadcastConsentSnapshot) {
+	v.f.callInTurns.(*stageFake).st.OnAir = []string{guestID}
+	v.f.broadcastWithdrawal.(*consentFake).of[guestID] = consent
 }
 
 func TestCaptionLineAndDefault(t *testing.T) {
@@ -181,13 +189,16 @@ func TestShowCaptionFlow(t *testing.T) {
 		return r
 	}
 
-	c, err := v.f.ShowCaption(ctx, guest, at(0))
+	own, err := v.f.ShowCaption(ctx, guest, at(0))
 	require.NoError(t, err)
-	require.Equal(t, "Guest One", c.Agreed)
+	require.Equal(t, "Guest One", own.Agreed)
+	require.True(t, own.Mine)
+	require.True(t, own.OnAir)
+	require.False(t, own.OnStream, "backstage: not on the picture")
 
 	set := at(1, guestID)
 	set.Line = "Guest One - Chef"
-	c, err = v.f.SetShowCaption(ctx, organiser, set)
+	c, err := v.f.SetShowCaption(ctx, organiser, set)
 	require.NoError(t, err)
 	require.Equal(t, CaptionAwaitingUser, c.State)
 	require.Equal(t, "Guest One - Chef", c.Effective, "the moderator's line is effective at once")
@@ -292,10 +303,55 @@ func TestShowCaptionWriters(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, rows[2].OnAir, "the organiser works backstage")
 	require.True(t, rows[2].Host)
-	caps.byUser = map[string]contract4meetingus.Caption{}
+	caps.byUser = map[string]contract4meetingus.Caption{viewer1.UserID: {}}
 	rows, err = v.f.ShowCaptionsByCode(ctx, organiser, v.code)
 	require.NoError(t, err)
-	require.Equal(t, []CaptionRow{}, rows)
+	require.Equal(t, []CaptionRow{}, rows, "only stored captions")
+}
+
+// m5: without both role ports a person counts as host level, so a
+// moderator's write fails closed.
+func TestIsHostLevelFailsClosed(t *testing.T) {
+	v, _ := newCaptionEnv(t)
+	v.f.spaceRoles = nil
+	host, err := v.f.isHostLevel(t.Context(), v.show, guestID)
+	require.NoError(t, err)
+	require.True(t, host)
+	v, _ = newCaptionEnv(t)
+	v.f.roles = nil
+	host, _ = v.f.isHostLevel(t.Context(), v.show, guestID)
+	require.True(t, host)
+}
+
+// On the stream: the host always; a guest only on stage with consent "yes".
+func TestCaptionPeopleOnStream(t *testing.T) {
+	ctx := t.Context()
+	v, caps := newCaptionEnv(t)
+	caps.byUser[guestID] = agreedCaption("Guest", guestID)
+	people := func() map[string]captionPerson {
+		p, err := v.f.captionPeople(ctx, v.show, []string{hostUser.UserID, guestID, viewer1.UserID})
+		require.NoError(t, err)
+		return p
+	}
+	require.Equal(t, map[string]captionPerson{hostUser.UserID: {true, true}, guestID: {true, false}, viewer1.UserID: {}}, people())
+	onStage(v, BroadcastConsentSnapshot{})
+	require.False(t, people()[guestID].onStream, "on stage without consent: not broadcast")
+	onStage(v, consentYes)
+	require.True(t, people()[guestID].onStream)
+	stage := v.f.callInTurns.(*stageFake)
+	stage.readErr = ErrRoomUnavailable
+	require.False(t, people()[guestID].onStream, "no room yet: nobody on stage")
+	stage.readErr = errFault
+	_, err := v.f.captionPeople(ctx, v.show, []string{guestID})
+	require.ErrorIs(t, err, errFault)
+	stage.readErr = nil
+	v.f.broadcastWithdrawal.(*consentFake).err = errFault
+	_, err = v.f.captionPeople(ctx, v.show, []string{guestID})
+	require.ErrorIs(t, err, errFault)
+	_, err = v.f.ShowCaption(ctx, organiser, CaptionRequest{Code: v.code, UserID: guestID})
+	require.ErrorIs(t, err, errFault)
+	v.f.broadcastWithdrawal = nil
+	require.False(t, people()[guestID].onStream, "no consent port: not on the stream")
 }
 
 // failingRoles answers like inner for the first ok calls, then fails.

@@ -4,6 +4,7 @@ package facade4askstage
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
@@ -15,11 +16,15 @@ import (
 )
 
 // The featured-speaker lower third (studio-show-design A16, AP-3): the
-// Studio's host or co-host features one on-air-capable person (a host, guest
-// or speaker) and the live stream shows their agreed caption as the banner
-// title (the provider's baseline banner); or hides it. Free text is not part
+// Studio's host or co-host features one person on the picture now (a host,
+// or a guest on stage with broadcast consent "yes") and the live stream
+// shows their agreed caption as the banner title (the provider's baseline
+// banner); or hides it. Free text is not part
 // of A16, so the title always comes from the agreed caption and there is no
-// subtitle. Not stored: a restarted host resumes without it. The banner
+// subtitle. Not stored: the featured person is kept in this process only, so
+// the Studio's caption list (ShowCaptionsByCode) can hide the banner once
+// they leave the stage or withdraw consent; a restarted host resumes
+// without it. The banner
 // reaches the stream through the StreamCoordinator of the one host instance
 // that runs the stream (in-process state; see the backend README).
 
@@ -53,7 +58,7 @@ type StreamBannerRequest struct {
 // SetStreamBannerByCode shows the featured person's agreed caption as the
 // lower third on a live streaming show, or hides it, for its host or
 // co-host. The caller is authorized before the request is checked. The
-// person must be on-air capable and have an agreed caption (else
+// person must be on the stream now and have an agreed caption (else
 // ErrInvalidState).
 func (f *Facade) SetStreamBannerByCode(ctx context.Context, caller Caller, req StreamBannerRequest) error {
 	if err := signedIn(caller); err != nil {
@@ -90,7 +95,53 @@ func (f *Facade) SetStreamBannerByCode(ctx context.Context, caller Caller, req S
 	if err := setter.SetStreamBanner(ctx, show, b); err != nil {
 		return ErrStreamFailed // provider text never leaves
 	}
+	f.banners.set(show, req.UserID)
 	return nil
+}
+
+// dropBanner hides the lower third of a person no longer on the stream
+// (best effort: on a failure it stays remembered and the next refresh tries
+// again).
+func (f *Facade) dropBanner(ctx context.Context, show dal4askstage.ShowRef, userID string) {
+	setter, ok := f.streamer.(StreamBannerSetter)
+	if !ok || setter.SetStreamBanner(ctx, show, StreamBanner{}) == nil {
+		f.banners.clearIf(show, userID)
+	}
+}
+
+// featuredBanners is the person each show features, in process memory.
+type featuredBanners struct {
+	mu     sync.Mutex
+	byShow map[dal4askstage.ShowRef]string
+}
+
+func newFeaturedBanners() *featuredBanners {
+	return &featuredBanners{byShow: map[dal4askstage.ShowRef]string{}}
+}
+
+func (b *featuredBanners) get(show dal4askstage.ShowRef) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.byShow[show]
+}
+
+// set remembers userID, or forgets the show for "" (hidden).
+func (b *featuredBanners) set(show dal4askstage.ShowRef, userID string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if userID == "" {
+		delete(b.byShow, show)
+	} else {
+		b.byShow[show] = userID
+	}
+}
+
+func (b *featuredBanners) clearIf(show dal4askstage.ShowRef, userID string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.byShow[show] == userID {
+		delete(b.byShow, show)
+	}
 }
 
 // featuredTitle is the banner title for userID: their agreed caption.
@@ -101,12 +152,12 @@ func (f *Facade) featuredTitle(ctx context.Context, show dal4askstage.ShowRef, u
 	if f.captions == nil {
 		return "", ErrCaptionsUnavailable
 	}
-	onAir, err := f.onAirCapable(ctx, show, userID)
+	p, err := f.captionPersonOf(ctx, show, userID)
 	if err != nil {
 		return "", err
 	}
-	if !onAir {
-		return "", fmt.Errorf("%w: only a host, guest or speaker is featured", ErrInvalidState)
+	if !p.onStream {
+		return "", fmt.Errorf("%w: only the host or a broadcast guest on stage is featured", ErrInvalidState)
 	}
 	c, err := f.captions.Get(ctx, show, userID)
 	if err != nil {
@@ -126,4 +177,49 @@ func (f *Facade) readShowOnly(ctx context.Context, show dal4askstage.ShowRef) (*
 		return mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound)
 	})
 	return s, err
+}
+
+// OnStreamAnswer is on_stream: the agreed captions of the people on the
+// live stream's picture now (the host, on-stage guests with broadcast
+// consent), for the public show page (A8).
+type OnStreamAnswer struct {
+	Lines []string `json:"lines"`
+}
+
+// OnStreamByCode answers OnStreamAnswer for anyone: nothing unless the show
+// is a live video show and captions are bound. A caption is public once it
+// is on the stream.
+func (f *Facade) OnStreamByCode(ctx context.Context, code string) (*OnStreamAnswer, error) {
+	answer := &OnStreamAnswer{Lines: []string{}}
+	show, err := f.ResolveCode(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	s, err := f.readShowOnly(ctx, show)
+	if err != nil {
+		return nil, err
+	}
+	if f.captions == nil || s.State != dbo4askstage.ShowStateLive || s.LevelKind() != dbo4askstage.LevelVideo {
+		return answer, nil
+	}
+	list, err := f.captions.List(ctx, show)
+	if err != nil {
+		return nil, captionPortError(err)
+	}
+	var uids []string
+	for _, c := range list {
+		if storedCaption(c) && c.State == CaptionAgreed && c.Agreed != "" {
+			uids = append(uids, c.UserID)
+		}
+	}
+	people, err := f.captionPeople(ctx, show, uids)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range list {
+		if people[c.UserID].onStream && c.State == CaptionAgreed {
+			answer.Lines = append(answer.Lines, c.Agreed)
+		}
+	}
+	return answer, nil
 }

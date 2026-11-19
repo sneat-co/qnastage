@@ -48,14 +48,19 @@ export function validCaptionLine(line: string): boolean {
 }
 
 /**
- * A row of the staff's list (show_captions): whether it is the caller's
- * own, whether the person may be on air (host, guest, speaker) and whether
- * they are a host or co-host (a moderator does not change their line).
+ * A caption with what the UI needs (show_caption, show_captions): whether it
+ * is the caller's own, whether the person is on air (host, guest, speaker:
+ * the only people with a caption to change), on the stream now (the host,
+ * or a guest on stage with broadcast consent: only they may be featured),
+ * a host or co-host (a moderator does not change their line), and featured
+ * in the lower third now.
  */
 export interface CaptionRow extends ShowCaption {
   readonly mine?: boolean;
   readonly onAir?: boolean;
+  readonly onStream?: boolean;
   readonly host?: boolean;
+  readonly featured?: boolean;
 }
 
 /**
@@ -92,11 +97,15 @@ export class CaptionSource {
   private readonly api = inject(SneatApiService);
 
   /** The caller's own caption, or (staff) `userID`'s. */
-  async get(code: string, signal: AbortSignal, userID?: string) {
+  async get(
+    code: string,
+    signal: AbortSignal,
+    userID?: string,
+  ): Promise<CaptionRow> {
     const params: Record<string, string> = { code };
     if (userID) params['userID'] = userID;
     const a = await this.run(
-      this.api.get<{ caption: ShowCaption }>(
+      this.api.get<{ caption: CaptionRow }>(
         'askstage/show_caption',
         new HttpParams({ fromObject: params }),
       ),
@@ -200,5 +209,47 @@ export class StreamBannerSource {
         .post<object>('askstage/set_stream_banner', body)
         .pipe(takeUntil(fromEvent(signal, 'abort'))),
     );
+  }
+}
+
+/**
+ * The caller's own caption, read at most once per page tick however many
+ * components want it ("your caption" and the in-call rejoin): a read made
+ * within OWN_CAPTION_SHARE_MS answers the same promise.
+ */
+export const OWN_CAPTION_SHARE_MS = 2000;
+
+@Injectable({ providedIn: 'root' })
+export class OwnCaption {
+  private readonly source = inject(CaptionSource);
+  private last?: { code: string; at: number; read: Promise<CaptionRow> };
+
+  get(code: string): Promise<CaptionRow> {
+    const now = Date.now();
+    if (this.last?.code === code && now - this.last.at < OWN_CAPTION_SHARE_MS)
+      return this.last.read;
+    const read = this.source.get(code, new AbortController().signal);
+    this.last = { code, at: now, read };
+    return read;
+  }
+
+  /** Forgets the shared read (after a change, the next read is fresh). */
+  forget(): void {
+    this.last = undefined;
+  }
+}
+
+/** `board/{code}/on_stream` (public): the agreed lines on the picture now. */
+@Injectable({ providedIn: 'root' })
+export class OnStreamSource {
+  private readonly api = inject(SneatApiService);
+
+  async lines(code: string): Promise<readonly string[]> {
+    const a = await firstValueFrom(
+      this.api.getAsAnonymous<{ lines?: string[] }>(
+        `askstage/board/${encodeURIComponent(code)}/on_stream`,
+      ),
+    );
+    return a.lines ?? [];
   }
 }

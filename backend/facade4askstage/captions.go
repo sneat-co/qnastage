@@ -107,7 +107,9 @@ type CaptionDecision struct {
 // ErrStale (or Meetingus's ErrCaptionStale) for a revision that is not the
 // stored one, and may pass Meetingus's ErrCaptionTransition (answered as
 // ErrInvalidState) and ErrCaptionInvalid (ErrBadRequest) through; any other
-// error is answered as unavailable. List answers every attendee's caption.
+// error is answered as unavailable. List answers the STORED captions only
+// (an attendee who never got one is left out; the facade also drops any
+// entry with no state or rev).
 type ShowCaptions interface {
 	Get(ctx context.Context, show dal4askstage.ShowRef, userID string) (Caption, error)
 	List(ctx context.Context, show dal4askstage.ShowRef) ([]Caption, error)
@@ -134,16 +136,20 @@ type CaptionRequest struct {
 	Rev    int
 }
 
-// CaptionRow is one caption in the staff's list, with what the Studio needs
-// to offer the right controls: Mine (the caller's own caption: they answer
-// it as the person, and Apply now is their own rejoin), OnAir (the person
-// may be on the picture: a host, guest or speaker; only they get Feature)
-// and Host (a host or co-host: a moderator does not change their line).
+// CaptionRow is one caption with what the UI needs to offer the right
+// controls: Mine (the caller's own caption: they answer it as the person,
+// and Apply now is their own rejoin), OnAir (on-air capable: a host, guest
+// or speaker, the only people with a caption to change), OnStream (on the
+// picture now: a host, or a guest on stage with broadcast consent; only they
+// may be featured), Host (a host or co-host: a moderator does not change
+// their line) and Featured (their caption is the lower third now).
 type CaptionRow struct {
 	Caption
-	Mine  bool `json:"mine,omitempty"`
-	OnAir bool `json:"onAir,omitempty"`
-	Host  bool `json:"host,omitempty"`
+	Mine     bool `json:"mine,omitempty"`
+	OnAir    bool `json:"onAir,omitempty"`
+	OnStream bool `json:"onStream,omitempty"`
+	Host     bool `json:"host,omitempty"`
+	Featured bool `json:"featured,omitempty"`
 }
 
 // onAirKinds are the room kinds that may be on the picture, so their
@@ -182,21 +188,61 @@ func (f *Facade) defaultCaption(ctx context.Context, userID string) string {
 	return DefaultCaption(title, userID)
 }
 
-// onAirCapable reports whether userID would enter the show's room as a
-// host, guest or speaker (the room entry decision, read-only).
-func (f *Facade) onAirCapable(ctx context.Context, show dal4askstage.ShowRef, userID string) (bool, error) {
-	var d RoomEntryDecision
+// captionPerson is what a person's room entry says about their caption:
+// onAir (a host, guest or speaker) and onStream (on the picture now: a host,
+// or a guest on the stage with broadcast consent "yes").
+type captionPerson struct{ onAir, onStream bool }
+
+// captionPeople classifies userIDs in one read-only transaction: each
+// person's room entry decision, and the stage (read once, only for a guest)
+// with an on-stage guest's broadcast consent.
+func (f *Facade) captionPeople(ctx context.Context, show dal4askstage.ShowRef, userIDs []string) (map[string]captionPerson, error) {
+	out := make(map[string]captionPerson, len(userIDs))
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-		var err error
-		d, err = f.roomEntry(ctx, tx, show, userID, true)
-		return err
+		clear(out)
+		var stage *CallInTurnStage
+		for _, uid := range userIDs {
+			d, err := f.roomEntry(ctx, tx, show, uid, true)
+			if err != nil {
+				return err
+			}
+			p := captionPerson{onAir: d.Allowed && slices.Contains(onAirKinds, d.Kind), onStream: d.Allowed && d.Kind == RoomKindHost}
+			if d.Allowed && d.Kind == RoomKindGuest && f.callInTurns != nil && f.broadcastWithdrawal != nil {
+				if stage == nil {
+					st, err := f.readStage(ctx, tx, show)
+					if err != nil {
+						return err
+					}
+					stage = &st
+				}
+				if slices.Contains(stage.OnAir, uid) {
+					b, err := f.guestBroadcast(ctx, tx, show, uid)
+					if err != nil {
+						return err
+					}
+					p.onStream = b == GuestBroadcastYes
+				}
+			}
+			out[uid] = p
+		}
+		return nil
 	})
-	return err == nil && d.Allowed && slices.Contains(onAirKinds, d.Kind), err
+	return out, err
+}
+
+// captionPersonOf is captionPeople for one person.
+func (f *Facade) captionPersonOf(ctx context.Context, show dal4askstage.ShowRef, userID string) (captionPerson, error) {
+	people, err := f.captionPeople(ctx, show, []string{userID})
+	return people[userID], err
 }
 
 // isHostLevel reports whether userID is a host (or co-host, or organiser)
-// of the show.
+// of the show. Without both role ports it cannot tell, and answers true:
+// the moderator-write check then fails closed.
 func (f *Facade) isHostLevel(ctx context.Context, show dal4askstage.ShowRef, userID string) (bool, error) {
+	if f.roles == nil || f.spaceRoles == nil {
+		return true, nil
+	}
 	err := f.authorize(ctx, show, Caller{UserID: userID}, levelHost)
 	if errors.Is(err, ErrForbidden) {
 		return false, nil
@@ -262,11 +308,11 @@ func (f *Facade) captionWriter(ctx context.Context, caller Caller, req CaptionRe
 			}
 		}
 	}
-	onAir, err := f.onAirCapable(ctx, c.show, c.userID)
+	p, err := f.captionPersonOf(ctx, c.show, c.userID)
 	if err != nil {
 		return captionCall{}, err
 	}
-	if !onAir {
+	if !p.onAir {
 		return captionCall{}, fmt.Errorf("%w: only a host, guest or speaker has a caption", ErrForbidden)
 	}
 	if err := f.limiter.allow(caller.UserID, actionToken(c.show, "caption-"+op, c.userID, req.Line, strconv.Itoa(req.Rev)), f.clock()); err != nil {
@@ -298,8 +344,8 @@ func captionPortError(err error) error {
 }
 
 // ShowCaption answers one person's caption: the caller's own, or (for the
-// show's staff) anyone's.
-func (f *Facade) ShowCaption(ctx context.Context, caller Caller, req CaptionRequest) (*Caption, error) {
+// show's staff) anyone's, with whether they are on air and on the stream.
+func (f *Facade) ShowCaption(ctx context.Context, caller Caller, req CaptionRequest) (*CaptionRow, error) {
 	c, err := f.captionActor(ctx, caller, req)
 	if err != nil {
 		return nil, err
@@ -308,12 +354,24 @@ func (f *Facade) ShowCaption(ctx context.Context, caller Caller, req CaptionRequ
 	if err != nil {
 		return nil, captionPortError(err)
 	}
-	return &got, nil
+	p, err := f.captionPersonOf(ctx, c.show, c.userID)
+	if err != nil {
+		return nil, err
+	}
+	return &CaptionRow{Caption: got, Mine: c.userID == caller.UserID, OnAir: p.onAir, OnStream: p.onStream}, nil
 }
 
-// ShowCaptionsByCode lists every attendee's caption, for the show's staff,
-// each with whether it is the caller's, its person may be on air, and its
-// person is a host or co-host.
+// storedCaption: the port answered a caption that exists (a person who
+// never got one has no state and no rev).
+func storedCaption(c Caption) bool { return c.Rev > 0 && c.State != "" }
+
+// ShowCaptionsByCode lists every stored caption, for the show's staff, each
+// with whether it is the caller's, its person is on air or on the stream,
+// is a host or co-host, and is featured. People are classified in one
+// read-only transaction with one stage read; the host-level check is one
+// role read per row (the role port answers one user at a time). A featured
+// person no longer on the stream (off stage, consent withdrawn, role gone)
+// has the lower third hidden here, so it drops on the Studio's next refresh.
 func (f *Facade) ShowCaptionsByCode(ctx context.Context, caller Caller, code string) ([]CaptionRow, error) {
 	if err := signedIn(caller); err != nil {
 		return nil, err
@@ -332,16 +390,31 @@ func (f *Facade) ShowCaptionsByCode(ctx context.Context, caller Caller, code str
 	if err != nil {
 		return nil, captionPortError(err)
 	}
+	list = slices.DeleteFunc(list, func(c Caption) bool { return !storedCaption(c) })
+	uids := make([]string, len(list))
+	for i, c := range list {
+		uids[i] = c.UserID
+	}
+	people, err := f.captionPeople(ctx, show, uids)
+	if err != nil {
+		return nil, err
+	}
+	featured := f.banners.get(show)
+	stillFeatured := false
 	rows := make([]CaptionRow, 0, len(list))
 	for _, c := range list {
-		row := CaptionRow{Caption: c, Mine: c.UserID == caller.UserID}
-		if row.OnAir, err = f.onAirCapable(ctx, show, c.UserID); err != nil {
-			return nil, err
-		}
+		p := people[c.UserID]
+		row := CaptionRow{Caption: c, Mine: c.UserID == caller.UserID, OnAir: p.onAir, OnStream: p.onStream}
 		if row.Host, err = f.isHostLevel(ctx, show, c.UserID); err != nil {
 			return nil, err
 		}
+		if featured != "" && c.UserID == featured && p.onStream {
+			row.Featured, stillFeatured = true, true
+		}
 		rows = append(rows, row)
+	}
+	if featured != "" && !stillFeatured {
+		f.dropBanner(ctx, show, featured)
 	}
 	return rows, nil
 }

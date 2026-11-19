@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -44,7 +46,11 @@ func (c *apiCaptions) Get(_ context.Context, _ dal4askstage.ShowRef, userID stri
 }
 
 func (c *apiCaptions) List(context.Context, dal4askstage.ShowRef) ([]facade4askstage.Caption, error) {
-	return []facade4askstage.Caption{apiCaption(uidViewerA, c.byUser[uidViewerA])}, c.err
+	var out []facade4askstage.Caption
+	for _, uid := range slices.Sorted(maps.Keys(c.byUser)) {
+		out = append(out, apiCaption(uid, c.byUser[uid]))
+	}
+	return out, c.err
 }
 
 func (c *apiCaptions) apply(ch contract4meetingus.CaptionChange) (facade4askstage.Caption, error) {
@@ -121,6 +127,7 @@ func onAirOptions(opts facade4askstage.Options) facade4askstage.Options {
 		sr[k] = v
 	}
 	sr[uidViewerA] = []string{facade4askstage.SpaceRoleContributor}
+	sr[uidHost] = []string{facade4askstage.SpaceRoleContributor}
 	opts.SpaceRoles = sr
 	return opts
 }
@@ -187,13 +194,14 @@ func bannerScenario(t *testing.T) []recorded {
 	opts = onAirOptions(opts)
 	opts.Streamer = bannerPorts{videoStartPorts: ports}
 	opts.Captions = &apiCaptions{byUser: map[string]contract4meetingus.Caption{
-		uidViewerA: {UserLine: "Viewer A - Chef", Agreed: "Viewer A - Chef", State: contract4meetingus.CaptionAgreed, Rev: 1, UpdatedAt: captionAt, UpdatedBy: uidViewerA},
+		uidHost: {UserLine: "Host - Chef", Agreed: "Host - Chef", State: contract4meetingus.CaptionAgreed, Rev: 1, UpdatedAt: captionAt, UpdatedBy: uidHost},
 	}}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 	e.must(http.MethodPost, PathStartVideoShow, uidOwner, start)
 	code := e.storedShow(id).Code
 	return []recorded{{"set_stream_banner", e.must(http.MethodPost, PathSetStreamBanner, uidOwner,
-		fmt.Sprintf(`{"code":%q,"userID":%q,"visible":true}`, code, uidViewerA))}}
+		fmt.Sprintf(`{"code":%q,"userID":%q,"visible":true}`, code, uidHost))},
+		{"on_stream", e.must(http.MethodGet, "board/"+code+"/on_stream", "", "")}}
 }
 
 func TestStreamBannerHTTP(t *testing.T) {
@@ -208,4 +216,10 @@ func TestStreamBannerHTTP(t *testing.T) {
 	opts.Streamer = ports
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 	require.Equal(t, http.StatusServiceUnavailable, e.do(http.MethodPost, PathSetStreamBanner, uidOwner, body).Code)
+}
+
+func TestOnStreamHTTP(t *testing.T) {
+	e, _, _ := captionsEnv(t)
+	w := e.do(http.MethodGet, "board/zzzzzz/on_stream", "", "")
+	require.Equal(t, http.StatusNotFound, w.Code)
 }

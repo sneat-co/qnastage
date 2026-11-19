@@ -48,8 +48,11 @@ export class RoomCallHub {
   /** Increments on every join: a fresh entry (and token) each time. */
   readonly joins = computed(() => this.$adapter()?.joins() ?? 0);
   /**
-   * When the current entry token was issued (epoch ms, the server's clock,
-   * else the join's local time): a rejoin request counts only when later.
+   * When the current entry token arrived (epoch ms): the room's
+   * MeetingEntryFlow stamps `issuedAt` when it receives the entry (the
+   * AskStage and Meetingus entry answers carry no issue time), else the
+   * join's local time. A rejoin request counts only when later; both are
+   * compared as given, so client clock skew can shift that by the skew.
    */
   readonly joinedAt = computed(() => this.$adapter()?.joinedAt());
   /** The person's own name in the call: what their entry token carried. */

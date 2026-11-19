@@ -53,7 +53,7 @@ const MY_STATE_TEXT: Record<ShowCaption['state'], string> = {
  * the stream) with the moderator's field and Accept for their line. A host
  * or co-host also gets Apply now on someone else's agreed line (reconnects
  * only that person so the line reaches the stream) and, while streaming,
- * Feature on an on-air person's agreed line (their caption becomes the
+ * Feature on the agreed line of someone on the picture (the host, or a broadcast guest on stage) (their caption becomes the
  * lower third) and Hide. A moderator never changes a host's or co-host's
  * line, and the lower third is the host's. The caller's own row is answered
  * as the person (Accept or Reject their co-host's line, edit their own).
@@ -258,12 +258,16 @@ export class HostCaptionsComponent {
   }
 
   protected pending(c: CaptionRow): string | undefined {
-    if (c.mine) return pendingLine(c, 'self');
-    return this.canEdit(c) ? pendingLine(c, 'moderator') : undefined;
+    if (!this.canEdit(c)) return undefined;
+    return pendingLine(c, c.mine ? 'self' : 'moderator');
   }
 
-  /** A moderator never changes a host's or co-host's line. */
+  /**
+   * Only where the server allows a change: an on-air person's line (host,
+   * guest, speaker), never a host's or co-host's line for a moderator.
+   */
   protected canEdit(c: CaptionRow): boolean {
+    if (!c.onAir) return false;
     return !!c.mine || !c.host || this.isHost();
   }
 
@@ -272,17 +276,24 @@ export class HostCaptionsComponent {
     return !c.mine && this.isHost() && !!applicableLine(c);
   }
 
-  /** The lower third: an on-air person's agreed line, while streaming (A16). */
+  /**
+   * The lower third (A16): the agreed line of someone on the picture now
+   * (the host, or a guest on stage with broadcast consent), while streaming.
+   */
   protected canFeature(c: CaptionRow): boolean {
     return (
-      this.streaming() && this.isHost() && !!c.onAir && !!applicableLine(c)
+      this.streaming() && this.isHost() && !!c.onStream && !!applicableLine(c)
     );
   }
 
   async load(code: string = this.code()): Promise<void> {
     try {
       const list = await this.source.list(code, this.life.signal);
-      if (!this.life.signal.aborted) this.$captions.set(list);
+      if (this.life.signal.aborted) return;
+      this.$captions.set(list);
+      // The server hides the lower third once its person left the picture.
+      const featured = list.find((c) => c.featured);
+      this.$featured.set(featured ? applicableLine(featured) : undefined);
     } catch (e) {
       if (!this.life.signal.aborted)
         this.$problem.set(errorText(e, 'Captions could not be loaded.'));

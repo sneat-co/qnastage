@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CaptionRejoinComponent } from './caption-rejoin.component';
 import {
   CaptionSource,
+  OwnCaption,
   StreamBannerSource,
   type CaptionRow,
   type ShowCaption,
@@ -54,6 +55,13 @@ function sourceMock(caption: ShowCaption | Error = base) {
     requestRejoin: vi.fn(async () => ({ ...base, rev: 4 })),
   };
 }
+/** OwnCaption without the sharing window: every read reaches the source. */
+function passThrough(source: ReturnType<typeof sourceMock>) {
+  return {
+    get: (code: string) => source.get(code, new AbortController().signal),
+    forget: vi.fn(),
+  };
+}
 function must<T>(v: T | undefined): T {
   if (v === undefined) throw new Error('missing');
   return v;
@@ -69,7 +77,10 @@ describe('the guest\'s "your caption" at join', () => {
     const source = sourceMock(caption);
     TestBed.configureTestingModule({
       imports: [MyCaptionComponent],
-      providers: [{ provide: CaptionSource, useValue: source }],
+      providers: [
+        { provide: CaptionSource, useValue: source },
+        { provide: OwnCaption, useValue: passThrough(source) },
+      ],
     });
     const f = TestBed.createComponent(MyCaptionComponent);
     f.componentRef.setInput('code', 'abc123');
@@ -186,6 +197,7 @@ describe('a new caption mid-call', () => {
       imports: [CaptionRejoinComponent],
       providers: [
         { provide: CaptionSource, useValue: source },
+        { provide: OwnCaption, useValue: passThrough(source) },
         { provide: RoomCallHub, useValue: hub },
       ],
     });
@@ -216,8 +228,16 @@ describe('a new caption mid-call', () => {
     h.f.detectChanges();
     await flush();
     h.f.detectChanges();
-    expect(el(h.f, 'caption-on-stream')?.innerHTML).toContain('Guest');
+    expect(el(h.f, 'caption-backstage')?.innerHTML).toContain(
+      'Your caption: “Guest”',
+    );
     expect(h.c.$pending()).toBeUndefined();
+    h.source.get.mockResolvedValue({ ...base, onStream: true });
+    await h.c.poll();
+    h.f.detectChanges();
+    expect(el(h.f, 'caption-on-stream')?.innerHTML).toContain(
+      'On the stream as “Guest”',
+    );
     h.source.get.mockResolvedValue({ ...base, agreed: 'Guest - Chef' });
     await h.c.poll();
     await h.c.poll();
@@ -317,7 +337,7 @@ describe('Studio captions and lower third', () => {
     f.detectChanges();
     return { f, c: f.componentInstance, source, banners };
   }
-  const onAir: CaptionRow = { ...base, onAir: true };
+  const onAir: CaptionRow = { ...base, onAir: true, onStream: true };
   it("sets a participant's caption, accepts their counter-proposal and applies it now", async () => {
     const h = mount();
     await flush();
@@ -410,11 +430,17 @@ describe('Studio captions and lower third', () => {
   it("features an on-air person's agreed caption and hides it", async () => {
     const h = mount();
     await flush();
-    h.c.$captions.set([onAir, { ...base, userID: 'u_mod' }]);
+    h.c.$captions.set([
+      onAir,
+      { ...base, userID: 'u_mod' },
+      { ...onAir, userID: 'u_backstage', onStream: false },
+    ]);
     h.f.detectChanges();
     expect(
       h.f.nativeElement.querySelectorAll('[data-test="feature"]').length,
     ).toBe(1);
+    expect(el(h.f, 'edit-caption-u_mod')).toBeNull();
+    expect(el(h.f, 'edit-caption-u_backstage')).not.toBeNull();
     await h.c.feature({ ...onAir, agreed: 'Alex T - Founder of AskStage.tv' });
     expect(h.banners.set).toHaveBeenCalledWith(
       'abc123',
@@ -424,6 +450,12 @@ describe('Studio captions and lower third', () => {
     h.f.detectChanges();
     expect(el(h.f, 'banner-on')?.innerHTML).toContain('Alex T - Founder');
     await h.c.hideBanner();
+    expect(h.c.$featured()).toBeUndefined();
+    h.source.list.mockResolvedValueOnce([{ ...onAir, featured: true }]);
+    await h.c.load();
+    expect(h.c.$featured()).toBe('Guest');
+    h.source.list.mockResolvedValueOnce([onAir]);
+    await h.c.load();
     expect(h.c.$featured()).toBeUndefined();
     h.banners.set.mockRejectedValueOnce(new Error('x'));
     expect(await h.c.feature(onAir)).toBe(false);

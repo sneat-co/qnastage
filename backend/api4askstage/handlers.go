@@ -93,6 +93,7 @@ func (a *API) routes() *http.ServeMux {
 	public(PathLive, a.live)
 	public(PathList, a.list)
 	public(PathPage, a.page)
+	public(PathOnStream, a.onStream)
 	get(PathMyQuestions, a.myQuestions)
 	get(PathMyShowParticipation, a.myShowParticipation)
 	get(PathMyCallIn, a.myCallIn)

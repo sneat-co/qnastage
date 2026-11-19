@@ -35,6 +35,10 @@ func TestSetStreamBanner(t *testing.T) {
 		return StreamBannerRequest{Code: v.code, UserID: userID, Visible: true}
 	}
 	hide := StreamBannerRequest{Code: v.code}
+	require.ErrorIs(t, v.f.SetStreamBannerByCode(ctx, organiser, feature(guestID)), ErrInvalidState, "backstage: not on the picture")
+	onStage(v, BroadcastConsentSnapshot{})
+	require.ErrorIs(t, v.f.SetStreamBannerByCode(ctx, organiser, feature(guestID)), ErrInvalidState, "on stage without consent: not broadcast")
+	onStage(v, consentYes)
 	require.ErrorIs(t, v.f.SetStreamBannerByCode(ctx, organiser, feature(guestID)), ErrInvalidState, "not live yet")
 	_, err := v.f.StartVideoShow(ctx, organiser, v.req())
 	require.NoError(t, err)
@@ -44,8 +48,11 @@ func TestSetStreamBanner(t *testing.T) {
 	require.NoError(t, v.f.SetStreamBannerByCode(ctx, organiser, feature(guestID)))
 	require.NoError(t, v.f.SetStreamBannerByCode(ctx, organiser, hide))
 	require.Equal(t, []StreamBanner{{Title: "Guest One - Chef", Visible: true}, {}}, b.banners)
+	require.Empty(t, v.f.banners.get(v.show), "hidden: nobody featured")
 	b.err = errors.New("provider said key=secret")
 	require.Equal(t, ErrStreamFailed, v.f.SetStreamBannerByCode(ctx, organiser, feature(guestID)))
+	require.Empty(t, v.f.banners.get(v.show), "a failed feature is not remembered")
+	b.err = nil
 
 	for _, bad := range []StreamBannerRequest{feature(""), feature("bad id!"), {Code: v.code, UserID: guestID}} {
 		require.ErrorIs(t, v.f.SetStreamBannerByCode(ctx, organiser, bad), ErrBadRequest)
@@ -121,6 +128,94 @@ func TestSetStreamBannerReadFault(t *testing.T) {
 	for n := 1; n <= 6; n++ {
 		v.f.db = &faultyDB{inner: v.db, failAt: n}
 		if errors.Is(v.f.SetStreamBannerByCode(t.Context(), organiser, req), errFault) {
+			faults++
+		}
+	}
+	require.Positive(t, faults)
+}
+
+// A featured guest who leaves the stage (or withdraws consent) loses the
+// lower third on the Studio's next caption refresh; a failed hide is tried
+// again on the following one.
+func TestFeaturedBannerDrops(t *testing.T) {
+	ctx := t.Context()
+	v, caps := newCaptionEnv(t)
+	caps.byUser[guestID] = agreedCaption("Guest One", guestID)
+	onStage(v, consentYes)
+	_, err := v.f.StartVideoShow(ctx, organiser, v.req())
+	require.NoError(t, err)
+	b := &bannerStreamer{fakeStreamer: v.stream}
+	v.f.streamer = b
+	require.NoError(t, v.f.SetStreamBannerByCode(ctx, organiser, StreamBannerRequest{Code: v.code, UserID: guestID, Visible: true}))
+	rows, err := v.f.ShowCaptionsByCode(ctx, organiser, v.code)
+	require.NoError(t, err)
+	require.True(t, rows[0].Featured)
+	require.True(t, rows[0].OnStream)
+	require.Len(t, b.banners, 1)
+
+	v.f.callInTurns.(*stageFake).st.OnAir = nil // off stage
+	b.err = errFault
+	rows, err = v.f.ShowCaptionsByCode(ctx, organiser, v.code)
+	require.NoError(t, err)
+	require.False(t, rows[0].Featured)
+	require.Equal(t, guestID, v.f.banners.get(v.show), "the hide failed: tried again next time")
+	b.err = nil
+	_, err = v.f.ShowCaptionsByCode(ctx, organiser, v.code)
+	require.NoError(t, err)
+	require.Equal(t, StreamBanner{}, b.banners[len(b.banners)-1])
+	require.Empty(t, v.f.banners.get(v.show))
+
+	// A featured person whose caption is gone, on a streamer without the
+	// capability, is simply forgotten.
+	v.f.banners.set(v.show, "u_gone")
+	v.f.streamer = v.stream
+	_, err = v.f.ShowCaptionsByCode(ctx, organiser, v.code)
+	require.NoError(t, err)
+	require.Empty(t, v.f.banners.get(v.show))
+	v.f.banners.set(v.show, "u_other")
+	v.f.banners.clearIf(v.show, "u_gone")
+	require.Equal(t, "u_other", v.f.banners.get(v.show))
+}
+
+// A8: the public show page names the people on the picture by their agreed
+// caption.
+func TestOnStreamByCode(t *testing.T) {
+	ctx := t.Context()
+	v, caps := newCaptionEnv(t)
+	caps.byUser[guestID] = agreedCaption("Guest One", guestID)
+	caps.byUser[hostUser.UserID] = agreedCaption("Host One", hostUser.UserID)
+	caps.byUser[organiser.UserID] = agreedCaption("Org", organiser.UserID)
+	caps.byUser[viewer1.UserID] = contract4meetingus.Caption{}
+	a, err := v.f.OnStreamByCode(ctx, v.code)
+	require.NoError(t, err)
+	require.Equal(t, []string{}, a.Lines, "not live")
+	_, err = v.f.StartVideoShow(ctx, organiser, v.req())
+	require.NoError(t, err)
+	a, err = v.f.OnStreamByCode(ctx, v.code)
+	require.NoError(t, err)
+	require.Equal(t, []string{"Host One"}, a.Lines, "the guest is backstage, the organiser too")
+	onStage(v, consentYes)
+	a, _ = v.f.OnStreamByCode(ctx, v.code)
+	require.Equal(t, []string{"Guest One", "Host One"}, a.Lines)
+
+	_, err = v.f.OnStreamByCode(ctx, "zzzzzz")
+	require.ErrorIs(t, err, ErrShowNotFound)
+	v.f.broadcastWithdrawal.(*consentFake).err = errFault
+	_, err = v.f.OnStreamByCode(ctx, v.code)
+	require.ErrorIs(t, err, errFault)
+	caps.err = errFault
+	_, err = v.f.OnStreamByCode(ctx, v.code)
+	require.ErrorIs(t, err, ErrCaptionsUnavailable)
+	v.f.captions = nil
+	a, err = v.f.OnStreamByCode(ctx, v.code)
+	require.NoError(t, err)
+	require.Empty(t, a.Lines)
+	db := v.f.db
+	faults := 0
+	for n := 1; n <= 4; n++ {
+		v.f.db = &faultyDB{inner: db, failAt: n}
+		v.f.codes = newCodeMemory()
+		if _, err := v.f.OnStreamByCode(ctx, v.code); errors.Is(err, errFault) {
 			faults++
 		}
 	}

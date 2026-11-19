@@ -11,11 +11,7 @@ import {
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonItem } from '@ionic/angular/ion-item';
 import { IonLabel } from '@ionic/angular/ion-label';
-import {
-  applicableLine,
-  CaptionSource,
-  type ShowCaption,
-} from './caption-source';
+import { applicableLine, OwnCaption, type CaptionRow } from './caption-source';
 import { CaptionTick } from './caption-tick';
 import { RoomCallHub } from './room-call';
 
@@ -36,7 +32,10 @@ export const SHOWS_AFTER_REJOIN =
  * request later than its own entry token. Nothing is applied while the
  * caption is not agreed (while the person rejects the moderator's line a
  * reconnect would be refused entry). Nobody is ever kicked. Without a
- * pending line it shows the line the person is on the stream with.
+ * pending line it shows the person's line: "On the stream as …" only while
+ * they are on the picture (a host, or a guest on stage with broadcast
+ * consent), else "Your caption: …". The read is shared with "your caption"
+ * (OwnCaption: one show_caption read per tick).
  */
 @Component({
   selector: 'askstage-caption-rejoin',
@@ -61,7 +60,11 @@ export const SHOWS_AFTER_REJOIN =
     } @else if ($onStream(); as line) {
       <ion-item lines="none" data-test="caption-on-stream">
         <ion-label class="ion-text-wrap">
-          <p>On the stream as “{{ line }}”</p>
+          @if ($broadcast()) {
+            <p>On the stream as “{{ line }}”</p>
+          } @else {
+            <p data-test="caption-backstage">Your caption: “{{ line }}”</p>
+          }
         </ion-label>
       </ion-item>
     }
@@ -80,7 +83,7 @@ export const SHOWS_AFTER_REJOIN =
 })
 export class CaptionRejoinComponent {
   readonly code = input.required<string>();
-  private readonly source = inject(CaptionSource);
+  private readonly own = inject(OwnCaption);
   private readonly hub = inject(RoomCallHub);
   private readonly life = new AbortController();
   protected readonly note = SHOWS_AFTER_REJOIN;
@@ -94,6 +97,8 @@ export class CaptionRejoinComponent {
   readonly $pending = signal<string | undefined>(undefined);
   /** The line the person is on the stream with (this join's token). */
   readonly $onStream = signal<string | undefined>(undefined);
+  /** The person is on the picture now (host, or on stage and broadcast). */
+  readonly $broadcast = signal(false);
   readonly $busy = signal(false);
 
   constructor() {
@@ -126,9 +131,9 @@ export class CaptionRejoinComponent {
     inject(CaptionTick).every(() => void this.poll(), destroy);
   }
 
-  private async read(): Promise<ShowCaption | undefined> {
+  private async read(): Promise<CaptionRow | undefined> {
     try {
-      return await this.source.get(this.code(), this.life.signal);
+      return await this.own.get(this.code());
     } catch {
       return undefined; // a missed read is retried on the next tick
     }
@@ -138,6 +143,7 @@ export class CaptionRejoinComponent {
     if (!this.hub.joined() || this.joinedLine === undefined) return;
     const c = await this.read();
     if (!c || this.life.signal.aborted) return;
+    this.$broadcast.set(!!c.onStream);
     const line = applicableLine(c);
     if (!line || line === this.joinedLine) {
       this.$pending.set(undefined);
