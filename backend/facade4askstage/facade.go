@@ -162,6 +162,7 @@ type Options struct {
 	TestSingleShowLifecycle    *TestSingleShowLifecycle
 	ShowPurchases              showpurchase.Commerce
 	PurchaseAudienceCheckout   showpurchase.VerifiedCheckout
+	PurchaseCheckoutObserver   *showpurchase.CheckoutObserver
 	PurchaseRenewals           showpurchase.RenewalReviews
 	PurchaseAdmission          showpurchase.AdmissionPolicy
 	RedemptionAudience         *RedemptionAudience

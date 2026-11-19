@@ -208,6 +208,7 @@ export class PurchaseApi {
       this.api.get<{
         purchases: ShowPurchase[];
         immediateCardReturns?: boolean;
+        checkoutObservation?: boolean;
       }>(
         'askstage/show_purchases',
         new HttpParams({ fromObject: { spaceID } }),
@@ -236,6 +237,24 @@ export class PurchaseApi {
         spaceID,
         channel,
         plan,
+      }),
+    );
+  }
+
+  observeCheckout(
+    spaceID: string,
+    requestID: string,
+    channel: PurchaseChannel,
+    plan: PurchasePlan,
+    revision: string,
+  ) {
+    return firstValueFrom(
+      this.api.post<{ state: string }>('askstage/observe_purchase_checkout', {
+        spaceID,
+        requestID,
+        channel,
+        plan,
+        revision,
       }),
     );
   }

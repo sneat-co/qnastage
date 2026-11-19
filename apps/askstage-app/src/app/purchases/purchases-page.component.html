@@ -224,6 +224,29 @@
           <p role="status">{{ notice() }}</p>
         }
         @if (purchases(); as list) {
+          @if (canObserve()) {
+            <label
+              >Check an earlier checkout
+              <select
+                #recovery
+                [value]="recoveryPlan() ?? ''"
+                (change)="
+                  recoveryPlan.set(recoveryPlans[recovery.selectedIndex - 1])
+                "
+              >
+                <option value="">Choose the original plan</option>
+                @for (plan of recoveryPlans; track plan) {
+                  <option [value]="plan">{{ names[plan] }}</option>
+                }
+              </select>
+            </label>
+            @for (recovery of recoveries(); track recovery) {
+              <askstage-verified-plan-checkout
+                [scope]="recovery"
+                [observeOnly]="true"
+              />
+            }
+          }
           @for (checkout of checkouts(); track checkout) {
             <askstage-verified-plan-checkout [scope]="checkout" />
           }

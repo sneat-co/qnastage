@@ -1,6 +1,8 @@
 <section aria-labelledby="plan-name">
   <h2 id="plan-name">{{ names[scope().plan] }}</h2>
-  @if (!showDrafts()) {
+  @if (observeOnly()) {
+    <p>Enter the same channel you used at checkout in this browser tab.</p>
+  } @else if (!showDrafts()) {
     <button type="button" (click)="showDrafts.set(true)" [disabled]="busy()">
       Use a channel from a draft
     </button>
@@ -74,7 +76,11 @@
     </label>
     @if (!verified()) {
       <button [disabled]="busy() || !locator().platform || !locator().handle">
-        Verify audience and price
+        {{
+          observeOnly()
+            ? 'Check original checkout'
+            : 'Verify audience and price'
+        }}
       </button>
     }
   </form>

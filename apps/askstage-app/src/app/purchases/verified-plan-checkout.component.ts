@@ -80,6 +80,7 @@ export class VerifiedPlanCheckoutComponent {
     plan: PurchasePlan;
     current: () => boolean;
   }>();
+  readonly observeOnly = input(false);
   private readonly api = inject(PurchaseApi);
   private readonly destroy = inject(DestroyRef);
   protected readonly names = planNames;
@@ -240,7 +241,37 @@ export class VerifiedPlanCheckoutComponent {
         channel,
       );
       if (!this.current(generation)) return;
-      const original = this.readAttempt(key);
+      const saved = this.readAttempt(key);
+      if (this.observeOnly()) {
+        const prior = saved;
+        if (!prior) {
+          this.message.set(
+            'No earlier checkout for this plan and channel was saved in this tab.',
+          );
+          return;
+        }
+        const result = await this.api.observeCheckout(
+          spaceID,
+          prior.id,
+          channel,
+          plan,
+          prior.quote.revision,
+        );
+        if (!this.current(generation)) return;
+        const states: Record<string, string> = {
+          open: 'The original checkout is still open.',
+          pending:
+            'The outcome of the original checkout is still unknown. Check again later.',
+          completed:
+            'Checkout completed. Your purchases show any confirmed payment and available shows.',
+          expired: 'The original checkout expired without completion.',
+        };
+        if (typeof states[result.state] !== 'string')
+          throw new Error('Unknown checkout outcome');
+        this.message.set(states[result.state]);
+        return;
+      }
+      const original = saved;
       if (original) {
         this.showOriginal(original.id, original.quote);
         return;
@@ -253,6 +284,12 @@ export class VerifiedPlanCheckoutComponent {
       this.verified.set(q);
     } catch (err) {
       if (!this.current(generation)) return;
+      if (this.observeOnly()) {
+        this.message.set(
+          'The original checkout could not be checked. You can try again.',
+        );
+        return;
+      }
       if (
         businessCode(err, 'purchase_audience_unverified') ||
         businessCode(err, 'purchase_audience_unavailable', 503)
@@ -273,7 +310,14 @@ export class VerifiedPlanCheckoutComponent {
   protected async buy() {
     const q = this.verified();
     const reviewedID = this.reviewedRequestID;
-    if (!q || !reviewedID || this.busy() || !this.scope().current()) return;
+    if (
+      this.observeOnly() ||
+      !q ||
+      !reviewedID ||
+      this.busy() ||
+      !this.scope().current()
+    )
+      return;
     const generation = this.generation;
     const { userID, spaceID, plan } = this.scope();
     const channel = this.locator();

@@ -38,6 +38,7 @@ import {
 import {
   planNames,
   PurchaseApi,
+  type PurchasePlan,
   type ShowPurchase,
   type BillingSubscription,
   type ReturnQuote,
@@ -262,6 +263,7 @@ export class PurchasesPageComponent implements OnDestroy {
         scope: { userID: string; spaceID: string };
         rows: ShowPurchase[];
         cardReturns: boolean;
+        observation: boolean;
       }
     | undefined
   >(undefined);
@@ -279,6 +281,28 @@ export class PurchasesPageComponent implements OnDestroy {
   protected readonly cardReturnsEnabled = computed(() => {
     const listing = this.listing();
     return !!listing && listing.scope === this.scope() && listing.cardReturns;
+  });
+  protected readonly recoveryPlans = Object.keys(planNames) as PurchasePlan[];
+  protected readonly recoveryPlan = signal<PurchasePlan | undefined>(undefined);
+  protected readonly canObserve = computed(() => {
+    const s = this.scope();
+    const listing = this.listing();
+    return !!s && !s.billing && listing?.scope === s && listing.observation;
+  });
+  protected readonly recoveries = computed(() => {
+    const s = this.scope();
+    const plan = this.recoveryPlan();
+    if (!s || !this.canObserve() || !plan) return [];
+    return [
+      {
+        ...s,
+        plan,
+        current: () =>
+          this.scope() === s &&
+          this.canObserve() &&
+          this.recoveryPlan() === plan,
+      },
+    ];
   });
   protected readonly availableBands = computed(() => {
     const totals = new Map<string, number>();
@@ -413,6 +437,7 @@ export class PurchasesPageComponent implements OnDestroy {
           scope,
           rows: result.purchases,
           cardReturns: result.immediateCardReturns === true,
+          observation: result.checkoutObservation === true,
         });
     } catch {
       if (scope === this.scope() && version === this.sequence)
