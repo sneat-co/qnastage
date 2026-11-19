@@ -2,7 +2,10 @@
 // worker.mjs). A link builder that prints a path the edge does not forward
 // would 404 for the audience, so every builder's output is checked against it.
 import { describe, expect, it } from 'vitest';
+// The edge route list is a plain .mjs outside any Nx project: the one list
+// the builders are checked against.
 // @ts-expect-error plain .mjs without type declarations
+// eslint-disable-next-line @nx/enforce-module-boundaries
 import { showRoute } from '../../../../../../../deploy/askstage-app/worker.mjs';
 import { showLink } from '../planning/planning-dialogs';
 import { showMeta } from './show-meta';

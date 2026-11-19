@@ -40,7 +40,7 @@ describe('showMeta', () => {
   });
 
   it('keeps an unlisted show, or one with no visibility, out of search engines', () => {
-    for (const visibility of ['unlisted', undefined]) {
+    for (const visibility of ['unlisted', undefined] as const) {
       expect(
         showMeta({
           code: 'abc',
