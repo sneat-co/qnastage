@@ -168,14 +168,16 @@ export function approvedActions(
 
 /**
  * Whether presenting this row is a paid take: the board takes live, and the
- * row's text was not removed by its author (the backend refuses a take of
- * removed text, so such a row falls back to a plain present).
+ * row's text is shown and was not removed by its author (the backend refuses
+ * a take of removed text, so such a row falls back to a plain present).
  */
 export function takesLive(
   canTakeLive: boolean | undefined,
   row: BoardRow,
 ): boolean {
-  return canTakeLive === true && row.text !== REMOVED_TEXT;
+  return (
+    canTakeLive === true && row.text !== undefined && row.text !== REMOVED_TEXT
+  );
 }
 
 /** Finish (T5): host, on the question on air. */

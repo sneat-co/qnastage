@@ -338,7 +338,11 @@
               }
             </ion-list>
             @for (visit of boostVisits(); track visit) {
-              <askstage-question-boost [visit]="visit" [rows]="boostRows()" />
+              <askstage-question-boost
+                [visit]="visit"
+                [rows]="boostRows()"
+                [hiddenRows]="boostHiddenRows()"
+              />
             }
             @if ($voteError(); as err) {
               <ion-item color="danger" lines="none" role="alert">

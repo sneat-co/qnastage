@@ -349,7 +349,7 @@ describe('question boost from the signed board', () => {
   it('lists a question the host hid only while the viewer holds a reservation, for release only', async () => {
     const hidden = { ...row, status: 'h' };
     const held = mount({ reserved: true, knownRows: false });
-    held.fix.componentRef.setInput('rows', [hidden]);
+    held.fix.componentRef.setInput('hiddenRows', [hidden]);
     await held.render();
     await held.render();
     expect(held.el.querySelectorAll('option').length).toBe(2);
@@ -361,10 +361,44 @@ describe('question boost from the signed board', () => {
     await held.render();
     expect(held.el.textContent).toContain('Released 3 credits');
   });
+  it('backs off a failed probe of a hidden question instead of repeating it on every change', async () => {
+    const realNow = Date.now();
+    let now = realNow;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const hidden = { ...row, status: 'h' };
+      const x = mount({ reserved: true, knownRows: false });
+      let failing = true;
+      x.post.mockImplementation(((path: string) => {
+        if (path.endsWith('_offer'))
+          return of({ available: false, releaseOnly: true });
+        if (failing) return throwError(() => Error('down'));
+        return of({ lots: [{ orderID: 'o', reservationState: 'reserved' }] });
+      }) as never);
+      x.fix.componentRef.setInput('hiddenRows', [hidden]);
+      await x.render();
+      await x.render();
+      const lots = () =>
+        x.post.mock.calls.filter(([p]) => p.endsWith('_lots')).length;
+      const first = lots();
+      x.fix.componentRef.setInput('hiddenRows', [{ ...hidden }]);
+      await x.render();
+      expect(lots()).toBe(first);
+      failing = false;
+      now += 6_000;
+      x.fix.componentRef.setInput('hiddenRows', [{ ...hidden }]);
+      await x.render();
+      await x.render();
+      expect(lots()).toBe(first + 1);
+      expect(x.el.querySelectorAll('option').length).toBe(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
   it('does not list a hidden question on which the viewer holds no reservation', async () => {
     const hidden = { ...row, status: 'h' };
     const none = mount({ knownRows: false });
-    none.fix.componentRef.setInput('rows', [hidden]);
+    none.fix.componentRef.setInput('hiddenRows', [hidden]);
     await none.render();
     await none.render();
     expect(none.el.querySelectorAll('option').length).toBe(1);

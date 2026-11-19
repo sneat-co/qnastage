@@ -82,6 +82,8 @@ interface BoostCommand {
 export class QuestionBoostComponent implements OnDestroy {
   readonly visit = input.required<BoostVisit>();
   readonly rows = input.required<readonly BoardRow[]>();
+  /** Questions the host hid (id, n, status 'h'): probed once for the viewer's reservations. */
+  readonly hiddenRows = input<readonly BoardRow[]>([]);
   private readonly api = inject(SneatApiService);
   private destroyed = false;
   private sequence = 0;
@@ -89,11 +91,16 @@ export class QuestionBoostComponent implements OnDestroy {
   /** Hidden questions on which this viewer holds a reservation (release only). */
   private readonly heldHidden = signal<ReadonlySet<string>>(new Set());
   private readonly probedHidden = new Set<string>();
+  /** Failed probes back off (5 s doubling, capped at 5 min) so an outage is not re-probed on every poll. */
+  private readonly probeBackoff = new Map<
+    string,
+    { fails: number; until: number }
+  >();
   protected readonly questions = computed(() => {
     const held = this.heldHidden();
     return [
       ...this.rows().filter((r) => !!r.text && r.status !== 'h'),
-      ...this.rows().filter((r) => r.status === 'h' && held.has(r.id)),
+      ...this.hiddenRows().filter((r) => held.has(r.id)),
     ];
   });
   /** The selected question takes no new credits: the show or the question is closed to boosts. */
@@ -152,21 +159,34 @@ export class QuestionBoostComponent implements OnDestroy {
     const first = computed(
       () =>
         this.questions()[0]?.id ??
-        this.rows().find((r) => r.status === 'h')?.id,
+        this.hiddenRows()[0]?.id,
     );
     effect(() => {
       const visit = this.visit();
       if (!this.enabled()) return;
-      for (const r of this.rows()) {
-        if (r.status !== 'h' || this.probedHidden.has(r.id)) continue;
+      for (const r of this.hiddenRows()) {
+        const backoff = this.probeBackoff.get(r.id);
+        if (
+          this.probedHidden.has(r.id) ||
+          (backoff && Date.now() < backoff.until)
+        )
+          continue;
         this.probedHidden.add(r.id);
         void this.post<CreditPage>('question_boost_lots', r.id, { cursor: '' })
           .then((p) => {
             if (this.destroyed || !visit.current()) return;
+            this.probeBackoff.delete(r.id);
             if (p.lots?.some((l) => l.reservationState === 'reserved'))
               this.heldHidden.update((h) => new Set(h).add(r.id));
           })
-          .catch(() => this.probedHidden.delete(r.id));
+          .catch(() => {
+            this.probedHidden.delete(r.id);
+            const fails = (backoff?.fails ?? 0) + 1;
+            this.probeBackoff.set(r.id, {
+              fails,
+              until: Date.now() + Math.min(5_000 * 2 ** (fails - 1), 300_000),
+            });
+          });
       }
     });
     effect((onCleanup) => {

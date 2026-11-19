@@ -221,6 +221,9 @@ describe('takesLive', () => {
   it('presents a question its author removed plainly: the backend refuses a take of removed text', () => {
     expect(takesLive(true, row('a', 1, { text: REMOVED_TEXT }))).toBe(false);
   });
+  it('presents plainly while the text is withheld', () => {
+    expect(takesLive(true, row('a', 1, { text: undefined }))).toBe(false);
+  });
 });
 
 describe('canFinish (T5 finish)', () => {
