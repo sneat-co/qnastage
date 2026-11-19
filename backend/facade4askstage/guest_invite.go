@@ -143,22 +143,31 @@ func guestManageableState(s *dbo4askstage.ShowDbo) error {
 
 // guestManagedShow resolves code to a video show the caller manages.
 func (f *Facade) guestManagedShow(ctx context.Context, caller Caller, code string) (dal4askstage.ShowRef, *dbo4askstage.ShowDbo, error) {
+	show, s, _, err := f.guestManagedShowMember(ctx, caller, code)
+	return show, s, err
+}
+
+// guestManagedShowMember is guestManagedShow that also says whether the
+// caller is a member of the show's Space (only a member can invite: Calendarius
+// re-checks the inviter as a Space user at accept).
+func (f *Facade) guestManagedShowMember(ctx context.Context, caller Caller, code string) (dal4askstage.ShowRef, *dbo4askstage.ShowDbo, bool, error) {
 	if err := signedIn(caller); err != nil {
-		return dal4askstage.ShowRef{}, nil, err
+		return dal4askstage.ShowRef{}, nil, false, err
 	}
 	if !validCode(code) {
-		return dal4askstage.ShowRef{}, nil, ErrShowNotFound
+		return dal4askstage.ShowRef{}, nil, false, ErrShowNotFound
 	}
 	if err := f.guestInvitesReady(); err != nil {
-		return dal4askstage.ShowRef{}, nil, err
+		return dal4askstage.ShowRef{}, nil, false, err
 	}
 	var show dal4askstage.ShowRef
 	var s *dbo4askstage.ShowDbo
+	var member bool
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
-		show, s, _, err = f.viewerManagerShow(ctx, tx, caller, code)
+		show, s, member, err = f.viewerManagerShow(ctx, tx, caller, code)
 		return err
 	})
-	return show, s, err
+	return show, s, member, err
 }
 
 func liveGuestInvite(r GuestInviteRecord) bool {
@@ -171,9 +180,12 @@ func (f *Facade) CreateGuestInviteByCode(ctx context.Context, caller Caller, r G
 	if r.RequestID == "" || len(r.RequestID) > MaxRequestIDBytes {
 		return nil, ErrBadRequest
 	}
-	show, s, err := f.guestManagedShow(ctx, caller, r.Code)
+	show, s, member, err := f.guestManagedShowMember(ctx, caller, r.Code)
 	if err != nil {
 		return nil, err
+	}
+	if !member {
+		return nil, ErrForbidden // a host from outside the Space cannot admit guests
 	}
 	if err = guestManageableState(s); err != nil {
 		return nil, err

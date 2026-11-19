@@ -161,7 +161,11 @@ var (
 func TestCreateGuestInviteByCode(t *testing.T) {
 	e := newGuestEnv(t)
 	ctx := t.Context()
-	for _, c := range []Caller{organiser, hostUser} {
+	// A host from outside the Space cannot invite: Calendarius re-checks the
+	// inviter as a Space user at accept, so the link could never be used.
+	_, err := e.f.CreateGuestInviteByCode(ctx, hostUser, GuestInviteRequest{Code: e.code, RequestID: "rq-outsider"})
+	require.ErrorIs(t, err, ErrForbidden)
+	for _, c := range []Caller{organiser} {
 		a, err := e.f.CreateGuestInviteByCode(ctx, c, GuestInviteRequest{Code: e.code, RequestID: "rq-" + c.UserID})
 		require.NoError(t, err)
 		require.Equal(t, GuestInvitePending, a.Status)
@@ -177,7 +181,7 @@ func TestCreateGuestInviteByCode(t *testing.T) {
 		_, err := e.f.CreateGuestInviteByCode(ctx, organiser, GuestInviteRequest{Code: e.code, RequestID: rid})
 		require.ErrorIs(t, err, ErrBadRequest)
 	}
-	_, err := e.f.CreateGuestInviteByCode(ctx, Caller{}, GuestInviteRequest{Code: e.code, RequestID: "rq"})
+	_, err = e.f.CreateGuestInviteByCode(ctx, Caller{}, GuestInviteRequest{Code: e.code, RequestID: "rq"})
 	require.ErrorIs(t, err, ErrUnauthenticated)
 	_, err = e.f.CreateGuestInviteByCode(ctx, organiser, GuestInviteRequest{Code: "!", RequestID: "rq"})
 	require.ErrorIs(t, err, ErrShowNotFound)
@@ -194,8 +198,8 @@ func TestCreateGuestInviteByCode(t *testing.T) {
 	_, err = e.f.CreateGuestInviteByCode(ctx, organiser, GuestInviteRequest{Code: e.code, RequestID: "rq"})
 	require.ErrorIs(t, err, errFault)
 	e.g.mintErr = nil
-	// 20 live: two minted above plus 18; an accepted invite is live, a revoked one is not
-	for range MaxGuestInvites - 2 {
+	// 20 live: one minted above plus 19; an accepted invite is live, a revoked one is not
+	for range MaxGuestInvites - 1 {
 		e.mint(t)
 	}
 	e.g.invites["inv1"].Status = GuestInviteAccepted
