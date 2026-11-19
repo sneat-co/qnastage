@@ -63,7 +63,7 @@ export interface WaitingQuestion {
   /** RFC 3339. */
   readonly submittedAt: string;
   /** Omitted on text questions. Only the authenticated staff board supplies this. */
-  readonly video?: WaitingVideo;
+  readonly video?: WaitingVideo | null;
 }
 
 export interface ReviewedMediaTags {

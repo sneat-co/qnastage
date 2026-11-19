@@ -16,7 +16,9 @@ import type {
   WaitingVideo,
 } from './host-source';
 
-function complete(video: WaitingVideo | undefined): video is WaitingVideo {
+function complete(
+  video: WaitingVideo | null | undefined,
+): video is WaitingVideo {
   const tag = (value: unknown) =>
     typeof value === 'string' && /^"[^"\s]+"$/.test(value);
   return (
