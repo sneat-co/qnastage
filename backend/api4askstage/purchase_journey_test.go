@@ -146,6 +146,10 @@ func (h *syntheticHost) ApplyPaid(ctx context.Context, _ s.Order, invoice s.Invo
 		return h.save(ctx, tx, b)
 	})
 }
+func (h *syntheticHost) ReadAvailability(ctx context.Context, scope s.Scope, _ time.Time) (s.Book, error) {
+	return h.Read(ctx, scope)
+}
+
 func (h *syntheticHost) Read(ctx context.Context, scope s.Scope) (b s.Book, err error) {
 	if scope != h.order.Scope {
 		return nil, s.ErrConflict
@@ -399,9 +403,11 @@ func TestOrganizerPaymentJourney(t *testing.T) {
 			opts.RoomMemberAccess = hostHTTPAuthority{}
 			opts.PurchasedShows = booking
 			opts.ShowPurchases = h.service
+			opts.RedemptionAudience = testRedemption(e.clock.now, false)
+			opts.PurchaseAudienceCheckout = newTestAudienceCheckout(t, opts.ShowPurchases, h)
 			e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 			post := func(path, body string) string { return e.must(http.MethodPost, path, uidOwner, body).Body.String() }
-			purchase := fmt.Sprintf(`{"spaceID":%q,"requestID":"order","tier":"0","plan":%q}`, spaceID, tc.plan)
+			purchase := confirmedPurchaseBody(t, e, tc.plan, "order")
 			if tc.plan == "weekly" {
 				incomplete := opts
 				incomplete.RoomMemberAccess = nil

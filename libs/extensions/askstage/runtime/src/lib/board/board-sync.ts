@@ -47,6 +47,10 @@ export const BOARD_TIMING = {
 
 /** One question on screen. `text` and `name` are absent while text is withheld (P1). */
 export interface BoardRow {
+  readonly clip?: string;
+  readonly sec?: number;
+  readonly src?: 'ai' | 'viewer';
+  readonly ai?: string;
   readonly id: string;
   readonly n: number;
   readonly text?: string;
@@ -209,6 +213,10 @@ export class BoardSync {
               id: e.id,
               n: e.n,
               text: e.text,
+              clip: e.clip,
+              sec: e.sec,
+              src: e.src,
+              ai: e.ai,
               name: e.name,
               at: e.at,
               page,

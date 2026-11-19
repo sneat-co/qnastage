@@ -356,6 +356,11 @@
                   <ion-label class="ion-text-wrap">
                     @if (row.text !== undefined) {
                       <p class="cur-text">{{ row.text }}</p>
+                      @if (
+                        $videoVisible() && row.clip && row.text !== undefined
+                      ) {
+                        <askstage-approved-clip [code]="code()" [row]="row" />
+                      }
                       <p>{{ row.name ?? '' }}</p>
                     } @else {
                       <p class="cur-text">
@@ -476,20 +481,34 @@
                       <p>{{ q.name }} · {{ ago(q) }}</p>
                       @if (!$over()) {
                         <div class="qact">
-                          <ion-button
-                            size="small"
-                            [disabled]="!queueActions(q).approve"
-                            (click)="run('approve', q.id)"
-                          >
-                            @if (staff.$busy().has(q.id)) {
-                              <ion-spinner name="dots" />
-                            } @else {
-                              <ion-icon
-                                name="checkmark-outline"
-                                slot="start"
-                              />Approve
+                          @if (q.video !== undefined) {
+                            @if ($videoVisible() && $connectedForReview()) {
+                              @for (key of [clipReviewKey(q)]; track key) {
+                                <askstage-moderator-clip-review
+                                  [code]="code()"
+                                  [question]="q"
+                                  [reviewKey]="key"
+                                  [current]="clipReviewCurrent"
+                                  [disabled]="!queueActions(q).approve"
+                                />
+                              }
                             }
-                          </ion-button>
+                          } @else {
+                            <ion-button
+                              size="small"
+                              [disabled]="!queueActions(q).approve"
+                              (click)="run('approve', q.id)"
+                            >
+                              @if (staff.$busy().has(q.id)) {
+                                <ion-spinner name="dots" />
+                              } @else {
+                                <ion-icon
+                                  name="checkmark-outline"
+                                  slot="start"
+                                />Approve
+                              }
+                            </ion-button>
+                          }
                           <ion-button
                             size="small"
                             fill="outline"
@@ -570,6 +589,16 @@
                       <ion-label class="ion-text-wrap">
                         @if (row.text !== undefined) {
                           <p class="q-text">{{ row.text }}</p>
+                          @if (
+                            $videoVisible() &&
+                            row.clip &&
+                            row.text !== undefined
+                          ) {
+                            <askstage-approved-clip
+                              [code]="code()"
+                              [row]="row"
+                            />
+                          }
                         } @else {
                           <p class="q-text">
                             <ion-text color="medium"
@@ -656,6 +685,16 @@
                           <p class="q-text answered">
                             {{ row.text ?? 'Question #' + row.n }}
                           </p>
+                          @if (
+                            $videoVisible() &&
+                            row.clip &&
+                            row.text !== undefined
+                          ) {
+                            <askstage-approved-clip
+                              [code]="code()"
+                              [row]="row"
+                            />
+                          }
                           <p>
                             <span class="votes">↑ {{ row.votes ?? 0 }}</span>
                             {{ row.name ?? '' }}

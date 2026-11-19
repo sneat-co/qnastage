@@ -42,11 +42,11 @@ func callInEnv(t *testing.T) (*env, *callInConsentFake, OfferCallInRequest) {
 	s.Level = &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}
 	s.State = dbo4askstage.ShowStateLive
 	e.setRecord(dal4askstage.NewShowKey(testShow), s)
-	c := &callInConsentFake{state: CallInConsentState{Yes: true, Wording: "synthetic-v1"}}
-	e.f.callInWording = "synthetic-v1"
+	c := &callInConsentFake{state: CallInConsentState{Yes: true, Wording: CallerBroadcastNoticeID}}
+	e.f.callInWording = CallerBroadcastNoticeID
 	e.f.callInConsents = c
 	e.clock.tick()
-	return e, c, OfferCallInRequest{Code: s.Code, QuestionID: q, RequestID: "offer-one", Wording: "synthetic-v1"}
+	return e, c, OfferCallInRequest{Code: s.Code, QuestionID: q, RequestID: "offer-one", Wording: CallerBroadcastNoticeID}
 }
 func TestCallInOfferAtomicRetryAndPrivateReads(t *testing.T) {
 	e, c, req := callInEnv(t)
@@ -102,6 +102,10 @@ func TestCallInOfferValidation(t *testing.T) {
 		{"empty-request", func(_ *env, _ *callInConsentFake, r *OfferCallInRequest, _ *Caller) { r.RequestID = "" }, ErrBadRequest},
 		{"invalid-wording", func(_ *env, _ *callInConsentFake, r *OfferCallInRequest, _ *Caller) { r.Wording = "bad/version" }, ErrBadRequest},
 		{"old-wording", func(_ *env, _ *callInConsentFake, r *OfferCallInRequest, _ *Caller) { r.Wording = "old" }, ErrBadRequest},
+		{"old-config-with-agreeing-stale-tab", func(e *env, _ *callInConsentFake, r *OfferCallInRequest, _ *Caller) {
+			e.f.callInWording = "synthetic-v1"
+			r.Wording = "synthetic-v1"
+		}, ErrCallInUnavailable},
 		{"unconfigured", func(e *env, _ *callInConsentFake, _ *OfferCallInRequest, _ *Caller) { e.f.callInWording = "" }, ErrCallInUnavailable},
 		{"missing-port", func(e *env, _ *callInConsentFake, _ *OfferCallInRequest, _ *Caller) { e.f.callInConsents = nil }, ErrCallInUnavailable},
 		{"other-author", func(_ *env, _ *callInConsentFake, _ *OfferCallInRequest, c *Caller) { *c = viewer2 }, ErrQuestionNotFound},

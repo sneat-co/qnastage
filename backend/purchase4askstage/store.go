@@ -4,6 +4,7 @@ package purchase4askstage
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"regexp"
 	"strings"
@@ -63,6 +64,9 @@ func (store *Store) OpenOrder(ctx context.Context, scope s.Scope, key string, of
 func (store *Store) Order(ctx context.Context, id string) (s.Order, error) {
 	return store.funding.Order(ctx, id)
 }
+func newPurchaseRecord() record.Record {
+	return record.NewRecordWithIncompleteKey(const4askstage.PurchasesCollection, reflect.String, new(dbo4askstage.PurchaseDbo))
+}
 func purchaseKey(spaceID, id string) *record.Key {
 	return dal4askstage.NewPurchaseKey(coretypes.SpaceID(spaceID), id)
 }
@@ -92,14 +96,15 @@ func readScoped(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, id s
 	}
 	return p, nil
 }
+func purchaseRows(ctx context.Context, tx dal.ReadTransaction, spaceID, field string, value any) ([]record.Record, error) {
+	query := dal.NewQueryBuilder(dal.From(dal4askstage.NewPurchasesRef(coretypes.SpaceID(spaceID)))).WhereField(field, dal.Equal, value).SelectIntoRecord(newPurchaseRecord)
+	return dal.ExecuteQueryAndReadAllToRecords(ctx, query, tx)
+}
 func readList(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, field, value string) (s.Book, error) {
 	if !validScope(scope) {
 		return nil, s.ErrInvalid
 	}
-	query := dal.NewQueryBuilder(dal.From(dal4askstage.NewPurchasesRef(coretypes.SpaceID(scope.SpaceID)))).WhereField(field, dal.Equal, value).SelectIntoRecord(func() record.Record {
-		return record.NewRecordWithIncompleteKey(const4askstage.PurchasesCollection, reflect.String, new(dbo4askstage.PurchaseDbo))
-	})
-	recs, err := dal.ExecuteQueryAndReadAllToRecords(ctx, query, tx)
+	recs, err := purchaseRows(ctx, tx, scope.SpaceID, field, value)
 	if err != nil {
 		return nil, err
 	}
@@ -128,11 +133,59 @@ func (store *Store) Read(ctx context.Context, scope s.Scope) (b s.Book, err erro
 	})
 	return
 }
+
+// ReadAvailability reports each active purchase against its original payment
+// in the same snapshot. Restrictions here are observations, never product writes.
+func (store *Store) ReadAvailability(ctx context.Context, scope s.Scope, at time.Time) (s.Book, error) {
+	var book s.Book
+	err := store.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		rows, err := readList(ctx, tx, scope, "payerUserID", scope.PayerUserID)
+		if err != nil {
+			return err
+		}
+		for i := range rows {
+			p := &rows[i]
+			if p.Closed || p.Restricted || (!at.Before(p.End) && p.Pending == nil) {
+				continue
+			}
+			err = store.funding.CheckFunding(ctx, tx, scope, p.OrderID, p.ID, p.PaymentID)
+			if errors.Is(err, s.ErrFundingRestricted) {
+				p.Restricted = true
+			} else if err != nil {
+				return err
+			}
+		}
+		book = rows
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return book, nil
+}
+
 func (store *Store) ApplyPaid(ctx context.Context, order s.Order, paid s.Invoice, apply func(*s.Book) error) error {
+	if order.Offer.Recurring() {
+		return s.ErrConflict
+	}
+	return store.applyPaid(ctx, order, paid, nil, apply)
+}
+func (store *Store) applyPaid(ctx context.Context, order s.Order, paid s.Invoice, ref *s.ProviderRenewalReference, apply func(*s.Book) error) error {
 	if !validScope(order.Scope) || !validID(paid.ID) || order.ID != paid.OrderID || apply == nil {
 		return s.ErrInvalid
 	}
 	return store.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if ref == nil && order.Offer.Recurring() {
+			owner, ok := store.funding.(interface {
+				VerifyLegacyRecurringPayment(context.Context, dal.ReadTransaction, s.Order, s.Invoice) error
+			})
+			if !ok {
+				return s.ErrConflict
+			}
+			if err := owner.VerifyLegacyRecurringPayment(ctx, tx, order, paid); err != nil {
+				return err
+			}
+		}
 		commit, err := store.funding.PrepareGrant(ctx, tx, order, paid)
 		if err != nil {
 			return err
@@ -143,6 +196,15 @@ func (store *Store) ApplyPaid(ctx context.Context, order s.Order, paid s.Invoice
 		b, err := readList(ctx, tx, order.Scope, "orderID", order.ID)
 		if err != nil {
 			return err
+		}
+		if ref != nil && ref.PreviousInvoice != "" {
+			previous, e := readScoped(ctx, tx, order.Scope, ref.PreviousInvoice)
+			if e != nil {
+				return e
+			}
+			if !s.MatchesAuthorizedRenewal(previous, order, paid, *ref) {
+				return s.ErrConflict
+			}
 		}
 		before := len(b)
 		if err = apply(&b); err != nil {

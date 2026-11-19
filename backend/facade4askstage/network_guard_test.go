@@ -45,5 +45,8 @@ func TestNetworkGuardIsActive(t *testing.T) {
 	if _, err := http.Get("http://example.invalid/"); !errors.Is(err, errNetworkGuard) {
 		t.Fatalf("the guard did not stop an HTTP request: %v", err)
 	}
-	networkAttempts.Store(before) // this deliberate attempt is not a test failure
+	if _, err := net.DefaultResolver.LookupHost(t.Context(), "example.invalid"); err == nil || networkAttempts.Load() < before+2 {
+		t.Fatalf("the guard did not stop and count a DNS lookup: %v", err)
+	}
+	networkAttempts.Store(before) // the deliberate control attempts are not test failures
 }

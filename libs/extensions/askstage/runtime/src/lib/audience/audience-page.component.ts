@@ -11,6 +11,7 @@
 //   this page ──Withdraw (own question)──▶ stays; the row reads "Withdrawn"
 //   this page (unknown code or no connection) ──Enter another code──▶ home page
 
+import { ApprovedClipComponent } from '../board/approved-clip.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import { CallerFollowUpComponent } from '../follow-up/caller-follow-up.component';
 import { ASKSTAGE_APP_HOME } from '../app-home';
@@ -34,6 +35,14 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { distinctUntilChanged, merge, scan } from 'rxjs';
 import { IonAvatar } from '@ionic/angular/ion-avatar';
+import {
+  ASKSTAGE_PARTICIPANT_CLIPS,
+  hasParticipantClipConfig,
+} from './participant-clip-api';
+import {
+  ParticipantClipComponent,
+  type ClipVisit,
+} from './participant-clip.component';
 import { IonBadge } from '@ionic/angular/ion-badge';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
@@ -138,6 +147,7 @@ type AudienceUserScope = { code: string; user: string | undefined };
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ApprovedClipComponent,
     FollowUpLinkComponent,
     NgTemplateOutlet,
     RouterLink,
@@ -154,6 +164,7 @@ type AudienceUserScope = { code: string; user: string | undefined };
     IonLabel,
     IonNote,
     IonAvatar,
+    ParticipantClipComponent,
     IonBadge,
     IonIcon,
     IonText,
@@ -194,6 +205,46 @@ export class AudiencePageComponent implements OnDestroy {
   protected readonly maxText = QUESTION_TEXT_MAX_CHARS;
   protected readonly maxName = DISPLAY_NAME_MAX_CHARS;
   protected readonly maxWaiting = WAITING_QUESTIONS_PER_PERSON;
+  private readonly fullAccountID = this.viewer.fullAccountID
+    ? toSignal(this.viewer.fullAccountID)
+    : () => undefined;
+  private readonly clipConfig = inject(ASKSTAGE_PARTICIPANT_CLIPS, {
+    optional: true,
+  });
+  protected readonly selectedClip = signal<ClipVisit | undefined>(undefined);
+  protected readonly clipVisit = computed(
+    () => {
+      const scope = this.$privateScope();
+      const stamp = this.$live()?.stampID;
+      const eligible = () =>
+        !!stamp &&
+        this.$live()?.stampID === stamp &&
+        hasParticipantClipConfig(this.clipConfig) &&
+        scope === this.$privateScope() &&
+        !!scope.user &&
+        this.fullAccountID() === scope.user &&
+        this.$signedIn() &&
+        this.$callInVisible() &&
+        this.$live()?.header.code === scope.code &&
+        !this.$ended() &&
+        !this.$planning() &&
+        this.$submissions() === 'open' &&
+        this.clipConfig.eligible(scope.code, scope.user) === true;
+      return eligible()
+        ? { code: scope.code, scope, stamp, current: eligible }
+        : undefined;
+    },
+    {
+      // Counts and board versions change during recording. Only a different
+      // show incarnation, viewer visit or loss of eligibility retires the take.
+      equal: (a, b) => a?.scope === b?.scope && a?.stamp === b?.stamp,
+    },
+  );
+  protected clipSent() {
+    this.selectedClip.set(undefined);
+    this.$sent.set(true);
+    this.askMine(0);
+  }
   protected readonly videoSeconds = VIDEO_QUESTION_MAX_SECONDS;
   protected readonly skeletonRows = [1, 2, 3];
 
@@ -276,11 +327,26 @@ export class AudiencePageComponent implements OnDestroy {
     this.$turnHere.set({ scope, questionID, promptID });
   }
 
+  private readonly $confirmedCaller = signal<AudienceUserScope | undefined>(
+    undefined,
+  );
+
+  protected restoreCaller(actor: { code: string; user: string }) {
+    const scope = this.$privateScope();
+    if (
+      scope.code === actor.code &&
+      scope.user === actor.user &&
+      this.$signedIn()
+    )
+      this.$confirmedCaller.set(scope);
+  }
+
   protected readonly $followUpScopes = computed(() => {
     const scope = this.$privateScope();
     if (!scope.user || !this.$signedIn() || !this.$callInVisible()) return [];
     const tab = this.$tabTurn();
     const remembered =
+      this.$confirmedCaller() === scope ||
       this.$turnHere()?.scope === scope ||
       (tab?.scope === scope && tab.remembered);
     return remembered ? [scope] : [];
@@ -801,6 +867,7 @@ export class AudiencePageComponent implements OnDestroy {
   }
 
   ionViewWillLeave(): void {
+    this.selectedClip.set(undefined);
     this.$callInVisible.set(false);
     this.callIn.close();
     this.broadcast.close();

@@ -271,7 +271,7 @@ func TestLegacyStaffEntryWithCallerPorts(t *testing.T) {
 		e, f := roomEnv(t, dbo4askstage.LevelVideo, dbo4askstage.ShowStateLive)
 		_, r := installTurnFakes(f, &promptFake{now: e.clock.now})
 		r.readErr = ErrForbidden
-		f.callInWording = "synthetic-v1"
+		f.callInWording = CallerBroadcastNoticeID
 		f.callInConsents = &callInConsentFake{}
 		a, err := decide(t, e, f, uid)
 		if err != nil || !a.Allowed || r.reads != 1 {

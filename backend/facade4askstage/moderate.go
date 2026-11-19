@@ -18,6 +18,9 @@ import (
 type QuestionRequest struct {
 	Show       dal4askstage.ShowRef
 	QuestionID string
+	// ClipTag and StillTag are the store tags the moderator's card loaded:
+	// approving a video question refuses other files (V7).
+	ClipTag, StillTag string
 }
 
 func (r QuestionRequest) validate() error {
@@ -149,8 +152,13 @@ func (f *Facade) ApproveQuestion(ctx context.Context, caller Caller, req Questio
 		delete(author.Pending, req.QuestionID)
 		pUpdates := append([]update.Update{update.DeleteByFieldPath(dbo4askstage.FieldPending, req.QuestionID)},
 			setMine(author, req.QuestionID, dbo4askstage.QuestionApproved)...)
+		entry := dbo4askstage.Entry{ID: req.QuestionID, N: number, Text: q.Text, Name: q.Author.DisplayName, At: &now}
+		qVideo, err := f.approveVideo(ctx, tx, req, q, &entry)
+		if err != nil {
+			return err
+		}
 		o.NextNumber++
-		o.Entries = append(o.Entries, dbo4askstage.Entry{ID: req.QuestionID, N: number, Text: q.Text, Name: q.Author.DisplayName, At: &now})
+		o.Entries = append(o.Entries, entry)
 		openUpdates, err := bump(ctx, tx, o, now, false)
 		if err != nil {
 			return err
@@ -172,8 +180,8 @@ func (f *Facade) ApproveQuestion(ctx context.Context, caller Caller, req Questio
 		if err := write(ctx, tx, oRec.Key(), openUpdates...); err != nil {
 			return err
 		}
-		if err := write(ctx, tx, qRec.Key(),
-			set(q.Status, dbo4askstage.FieldStatus), set(q.Number, dbo4askstage.FieldNumber), set(q.Decided, dbo4askstage.FieldDecided)); err != nil {
+		if err := write(ctx, tx, qRec.Key(), append([]update.Update{
+			set(q.Status, dbo4askstage.FieldStatus), set(q.Number, dbo4askstage.FieldNumber), set(q.Decided, dbo4askstage.FieldDecided)}, qVideo...)...); err != nil {
 			return err
 		}
 		return write(ctx, tx, pRec.Key(), pUpdates...)
@@ -219,7 +227,15 @@ func (f *Facade) RejectQuestion(ctx context.Context, caller Caller, req Question
 		delete(author.Pending, req.QuestionID)
 		pUpdates := append([]update.Update{update.DeleteByFieldPath(dbo4askstage.FieldPending, req.QuestionID)},
 			setMine(author, req.QuestionID, dbo4askstage.QuestionRejected)...)
-		if err := write(ctx, tx, qRec.Key(), set(q.Status, dbo4askstage.FieldStatus), set(q.Decided, dbo4askstage.FieldDecided)); err != nil {
+		s, err := videoShowOf(ctx, tx, req.Show, q)
+		if err != nil {
+			return err
+		}
+		qVideo, err := f.freeVideo(ctx, tx, req.Show, q, s, videoFree{held: true, waiting: true, purge: true})
+		if err != nil {
+			return err
+		}
+		if err := write(ctx, tx, qRec.Key(), append([]update.Update{set(q.Status, dbo4askstage.FieldStatus), set(q.Decided, dbo4askstage.FieldDecided)}, qVideo...)...); err != nil {
 			return err
 		}
 		return write(ctx, tx, pRec.Key(), pUpdates...)
@@ -227,7 +243,7 @@ func (f *Facade) RejectQuestion(ctx context.Context, caller Caller, req Question
 	if err != nil {
 		return nil, err
 	}
-	return result, nil
+	return result, f.purgeAfter(ctx, req.Show, req.QuestionID, result)
 }
 
 // closedPageOf reads page-k when the question sits on a closed page.
@@ -264,6 +280,7 @@ func hideEntry(e *dbo4askstage.Entry) {
 
 func removeEntryText(e *dbo4askstage.Entry) {
 	e.Text, e.Name = dbo4askstage.RemovedText, ""
+	e.Src, e.AI, e.Clip, e.Sec = "", "", "", 0 // V11: the clip and the AI's text leave with the text
 }
 
 // stripText is the shared part of T4b and T4c, after every read: it strips
@@ -357,6 +374,10 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 		if err != nil {
 			return err
 		}
+		s, err := videoShowOf(ctx, tx, req.Show, q)
+		if err != nil {
+			return err
+		}
 		now := f.clock()
 		onAir := dbo4askstage.Value(c.Current) == req.QuestionID
 		var stampFields []update.Update
@@ -377,6 +398,11 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 			return fmt.Errorf("askstage: public question %s has no public entry", req.QuestionID)
 		}
 		openUpdates = append(openUpdates, set(dbo4askstage.StatusOfHidden, dbo4askstage.FieldStatusOf, req.QuestionID))
+		purge := s != nil && s.State == dbo4askstage.ShowStateEnded && s.Usage != nil
+		qVideo, err := f.freeVideo(ctx, tx, req.Show, q, s, videoFree{held: true, purge: purge})
+		if err != nil {
+			return err
+		}
 		if onAir {
 			openUpdates = append(openUpdates, set(o.Current, dbo4askstage.FieldCurrent))
 		}
@@ -388,7 +414,7 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 				return err
 			}
 		}
-		if err := write(ctx, tx, qRec.Key(), set(q.Status, dbo4askstage.FieldStatus), set(q.Decided, dbo4askstage.FieldDecided)); err != nil {
+		if err := write(ctx, tx, qRec.Key(), append([]update.Update{set(q.Status, dbo4askstage.FieldStatus), set(q.Decided, dbo4askstage.FieldDecided)}, qVideo...)...); err != nil {
 			return err
 		}
 		return write(ctx, tx, pRec.Key(), pUpdates...)
@@ -444,6 +470,10 @@ func (f *Facade) RemoveOwnQuestion(ctx context.Context, caller Caller, req Quest
 		if err := f.admit(&adm, caller.UserID, token); err != nil {
 			return err
 		}
+		s, err := videoShowOf(ctx, tx, req.Show, q)
+		if err != nil {
+			return err
+		}
 		now := f.clock()
 		var openUpdates []update.Update
 		var oRec record.Record
@@ -461,8 +491,14 @@ func (f *Facade) RemoveOwnQuestion(ctx context.Context, caller Caller, req Quest
 				return err
 			}
 		}
+		held := q.Status == dbo4askstage.QuestionPending || q.Status == dbo4askstage.QuestionApproved ||
+			q.Status == dbo4askstage.QuestionPresenting || q.Status == dbo4askstage.QuestionFinished
+		qVideo, err := f.freeVideo(ctx, tx, req.Show, q, s, videoFree{held: held, waiting: q.Status == dbo4askstage.QuestionPending, purge: true, dropAI: true})
+		if err != nil {
+			return err
+		}
 		q.Text, q.Author.DisplayName = dbo4askstage.RemovedText, ""
-		qUpdates := []update.Update{set(q.Text, dbo4askstage.FieldText), set("", dbo4askstage.FieldAuthor, dbo4askstage.FieldDisplayName)}
+		qUpdates := append([]update.Update{set(q.Text, dbo4askstage.FieldText), set("", dbo4askstage.FieldAuthor, dbo4askstage.FieldDisplayName)}, qVideo...)
 		wasWaiting := q.Status == dbo4askstage.QuestionPending
 		if wasWaiting {
 			q.Status = dbo4askstage.QuestionWithdrawn
@@ -487,5 +523,5 @@ func (f *Facade) RemoveOwnQuestion(ctx context.Context, caller Caller, req Quest
 	if err != nil {
 		return nil, err
 	}
-	return result, nil
+	return result, f.purgeAfter(ctx, req.Show, req.QuestionID, result)
 }

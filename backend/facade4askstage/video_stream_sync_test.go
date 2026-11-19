@@ -140,13 +140,14 @@ func TestVideoSyncSerializesWithEnd(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if v.stored().State != dbo4askstage.ShowStateLive || d.stop != 0 {
+	if v.stored().State != dbo4askstage.ShowStateLive || d.stop != 0 || d.recover != 0 {
 		t.Fatal("canceled End mutated")
 	}
 	if _, err := v.f.EndShow(t.Context(), hostUser, v.show); err != nil {
 		t.Fatal(err)
 	}
-	if err := v.f.SyncVideoStream(t.Context(), v.show); err == nil || d.update != 1 || d.stop != 1 {
+	// Terminal recovery stops both tracked streams and all persisted room epochs.
+	if err := v.f.SyncVideoStream(t.Context(), v.show); err == nil || d.update != 1 || d.recover != 1 || d.stop != 0 {
 		t.Fatal("late Sync updated ended show", err, d)
 	}
 }

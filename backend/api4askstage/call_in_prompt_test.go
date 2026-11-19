@@ -40,7 +40,7 @@ func promptAPIEnv(t *testing.T) (*env, string) {
 	res := e.must(http.MethodPost, PathOfferCallIn, uidViewerA, offer)
 	qid := jsonField(t, res.Body.Bytes(), "questionID")
 	o := options(e.clock, 2)
-	o.CallInWording = "synthetic-v1"
+	o.CallerBroadcastWording = f.CallerBroadcastNoticeID
 	o.CallInConsents = syntheticCallInConsent{}
 	p := &syntheticPromptPort{clock: e.clock}
 	o.CallInPrompts = p

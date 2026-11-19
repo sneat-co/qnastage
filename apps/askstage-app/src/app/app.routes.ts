@@ -1,3 +1,4 @@
+import { purchaseEntryGuard } from './checkout/checkout-admission';
 import { Route } from '@angular/router';
 import { sneatAuthGuard } from '@sneat/auth-core';
 import {
@@ -33,7 +34,8 @@ export const appRoutes: Route[] = [
   {
     path: 'purchases',
     pathMatch: 'full',
-    canActivate: [sneatAuthGuard],
+    canActivate: [purchaseEntryGuard],
+    runGuardsAndResolvers: 'paramsOrQueryParamsChange',
     data: { title: 'Show purchases' },
     loadComponent: () =>
       import('./purchases/purchases-page.component').then(

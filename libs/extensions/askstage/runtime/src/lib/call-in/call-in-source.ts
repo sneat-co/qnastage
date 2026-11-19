@@ -3,24 +3,24 @@ import { Injectable, InjectionToken, inject } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom, fromEvent, type Observable, takeUntil } from 'rxjs';
 
+import { CALLER_BROADCAST_NOTICE } from './caller-broadcast-notice';
+
 export interface CallInConsent {
   readonly wording: string;
   readonly text: string;
 }
 
-// A host must supply approved display text and the matching server wording ID.
-// The product currently supplies neither.
+// The host must explicitly enable the approved notice on both client and server.
 export const ASKSTAGE_CALL_IN_CONSENT = new InjectionToken<CallInConsent>(
   'ASKSTAGE_CALL_IN_CONSENT',
 );
 
-export function readCallInConsent(): CallInConsent | undefined {
+export function readCallInConsent():
+  typeof CALLER_BROADCAST_NOTICE | undefined {
   const consent = inject(ASKSTAGE_CALL_IN_CONSENT, { optional: true });
-  return consent &&
-    consent.text.trim() &&
-    /^[A-Za-z0-9_-]{1,128}$/.test(consent.wording) &&
-    consent.wording.trim() === consent.wording
-    ? consent
+  return consent?.wording === CALLER_BROADCAST_NOTICE.wording &&
+    consent.text === CALLER_BROADCAST_NOTICE.text
+    ? CALLER_BROADCAST_NOTICE
     : undefined;
 }
 

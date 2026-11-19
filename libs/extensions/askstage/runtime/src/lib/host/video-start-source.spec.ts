@@ -47,6 +47,23 @@ describe('Video Start transport', () => {
       { retryUnauthorizedOnce: false },
     );
   });
+  it('posts both transient destinations together without automatic retry', async () => {
+    const { api, source, controller } = mount();
+    const target = {
+      url: 'rtmps://first.example.test/live',
+      key: 'synthetic1',
+    };
+    const secondTarget = {
+      url: 'rtmps://second.example.test/live',
+      key: 'synthetic2',
+    };
+    await source.start(show, target, controller.signal, secondTarget);
+    expect(api.post).toHaveBeenCalledExactlyOnceWith(
+      'askstage/start_video_show',
+      { spaceID: show.spaceID, showID: show.id, target, secondTarget },
+      { retryUnauthorizedOnce: false },
+    );
+  });
   it('does not call transport for an already-aborted context', async () => {
     const h = mount();
     h.controller.abort();

@@ -19,22 +19,23 @@ import (
 // host-source.ts), except withdraw_question, which the client does not call
 // yet.
 const (
-	PathLive             = "board/{code}/live"
-	PathList             = "board/{code}/list/{v}"
-	PathPage             = "board/{code}/page/{k}/{v}"
-	PathSubmitQuestion   = "submit_question"
-	PathVote             = "vote"
-	PathWithdrawQuestion = "withdraw_question"
-	PathMyQuestions      = "my_questions"
-	PathHostBoard        = "host/{code}/board"
-	PathApproveQuestion  = "approve_question"
-	PathRejectQuestion   = "reject_question"
-	PathHideQuestion     = "hide_question"
-	PathPresentQuestion  = "present_question"
-	PathFinishQuestion   = "finish_question"
-	PathSetSubmissions   = "set_submissions"
-	PathEndShow          = "end_show"
-	PathRoomEnter        = "room_enter"
+	PathLive                = "board/{code}/live"
+	PathList                = "board/{code}/list/{v}"
+	PathPage                = "board/{code}/page/{k}/{v}"
+	PathSubmitQuestion      = "submit_question"
+	PathVote                = "vote"
+	PathWithdrawQuestion    = "withdraw_question"
+	PathMyQuestions         = "my_questions"
+	PathMyShowParticipation = "my_show_participation"
+	PathHostBoard           = "host/{code}/board"
+	PathApproveQuestion     = "approve_question"
+	PathRejectQuestion      = "reject_question"
+	PathHideQuestion        = "hide_question"
+	PathPresentQuestion     = "present_question"
+	PathFinishQuestion      = "finish_question"
+	PathSetSubmissions      = "set_submissions"
+	PathEndShow             = "end_show"
+	PathRoomEnter           = "room_enter"
 )
 
 // AsOfHeader carries live's asOf, which the ETag leaves out (Appendix P,
@@ -52,18 +53,45 @@ func (a *API) routes() *http.ServeMux {
 	post := func(path string, h func(http.ResponseWriter, *http.Request, *facade4askstage.Facade)) {
 		mux.HandleFunc(RoutePrefix+path, a.route(http.MethodPost, h, perUser, false))
 	}
+	if a.options.SingleShowCheckout != nil {
+		post(PathOpenSingleShowCheckout, a.openSingleShowCheckout)
+	}
+	if a.options.SingleShowAudience != nil || a.options.SingleShowCheckout != nil {
+		post(PathSingleShowOffer, a.singleShowOffer)
+	}
+	if a.options.RequireAudienceOperator != nil {
+		post(PathConfirmShowAudience, a.confirmShowAudience)
+	}
+	get("card_withdrawals", a.customerCards("card_withdrawals"))
+	if a.options.TestCustomerCards != nil {
+		get("card_withdrawal_status", a.customerCards("card_withdrawal_status"))
+		for _, action := range []string{"quote_card_withdrawal", "confirm_card_withdrawal", "cancel_card_withdrawal"} {
+			post(action, a.customerCards(action))
+		}
+	}
+	if a.options.ImmediateCardReturns != nil && a.options.TestCustomerCards != nil {
+		post(PathQuotePurchaseCardReturn, a.quotePurchaseCardReturn)
+		post(PathConfirmPurchaseCardReturn, a.confirmPurchaseCardReturn)
+	}
+	if a.options.PurchaseCheckoutObserver != nil {
+		post(PathObservePurchaseCheckout, a.observePurchaseCheckout)
+	}
 	if a.options.ShowPurchases != nil {
+		post(PathQuotePurchaseCheckout, a.quotePurchaseCheckout)
 		post(PathPurchaseCheckout, a.purchaseCheckout)
 		get(PathShowPurchases, a.showPurchases)
 		get(PathShowBillingSubscriptions, a.showBillingSubscriptions)
 		post(PathQuoteShowReturn, a.quoteShowReturn)
 		post(PathReturnShowPurchase, a.returnShowPurchase)
 		post(PathStopShowRenewal, a.stopShowRenewal)
+		post(PathReviewShowRenewal, a.reviewShowRenewal)
+		post(PathAcceptShowRenewal, a.acceptShowRenewal)
 	}
 	public(PathLive, a.live)
 	public(PathList, a.list)
 	public(PathPage, a.page)
 	get(PathMyQuestions, a.myQuestions)
+	get(PathMyShowParticipation, a.myShowParticipation)
 	get(PathMyCallIn, a.myCallIn)
 	get(PathCallInOffers, a.callInOffers)
 	post(PathGrantStaffRole, a.grantStaffRole)
@@ -98,6 +126,7 @@ func (a *API) routes() *http.ServeMux {
 	post(PathFollowUpEnter, a.followUpEnter)
 	post(PathFollowUpLeave, a.followUpLeave)
 	post(PathFollowUpThanks, a.followUpThanks)
+	a.videoRoutes(mux, post)
 	get(PathPlanningShows, a.planningShows)
 	get(PathShowByCode, a.showByCode)
 	post(PathCreateShow, a.createShow)
@@ -272,9 +301,8 @@ func signedInPost[B, T any](w http.ResponseWriter, r *http.Request, step func(*h
 }
 
 // myQuestions is GET my_questions?code= (signed in): the caller's own list.
-// It is the one answer outside the staff board that carries waiting,
-// rejected and withdrawn questions, and only the caller's own (the author-only exception,
-// owner-approved): the person record of the verified user and nothing else,
+// The audience page can read its caller's waiting, rejected and withdrawn
+// questions under the owner-approved author-only exception: the person record of the verified user and nothing else,
 // so an author sees their own waiting text and statuses; it is private and
 // never stored by a cache (private, no-store).
 func (a *API) myQuestions(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
@@ -326,6 +354,10 @@ type QuestionCommandBody struct {
 	Code       string `json:"code"`
 	QuestionID string `json:"questionID"`
 	RequestID  string `json:"requestID,omitempty"`
+	// ClipTag and StillTag: approve_question's tags of the files the
+	// moderator's card loaded (V7); a typed question needs none.
+	ClipTag  string `json:"clipTag,omitempty"`
+	StillTag string `json:"stillTag,omitempty"`
 }
 
 // VoteAnswer is the vote's answer: the caller has voted on the question. A
@@ -360,7 +392,7 @@ func (a *API) questionCommand(step questionStep) func(http.ResponseWriter, *http
 			if err := checkRequestID(b.RequestID); err != nil {
 				return StatusAnswer{}, err
 			}
-			q, err := step(f, r.Context(), c, facade4askstage.QuestionByCodeRequest{Code: b.Code, QuestionID: b.QuestionID})
+			q, err := step(f, r.Context(), c, facade4askstage.QuestionByCodeRequest{Code: b.Code, QuestionID: b.QuestionID, ClipTag: b.ClipTag, StillTag: b.StillTag})
 			if err != nil {
 				return StatusAnswer{}, err
 			}

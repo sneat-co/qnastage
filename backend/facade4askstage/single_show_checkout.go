@@ -1,0 +1,304 @@
+package facade4askstage
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record/update"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+)
+
+// SingleShowCheckoutTerms identifies the exact host-owned text accepted by the
+// payer. There are no built-in production terms or placeholder legal defaults.
+type SingleShowCheckoutTerms struct {
+	Version        string `json:"version"`
+	RefundTerms    string `json:"refundTerms"`
+	Text           string `json:"text"`
+	RefundText     string `json:"refundText"`
+	TermsURL       string `json:"termsURL,omitempty"`
+	RefundTermsURL string `json:"refundTermsURL,omitempty"`
+}
+
+// SingleShowCheckoutConfig is explicitly injected for isolated TEST checkout.
+// Preparation must own the same configured TEST database as this Facade. Its
+// native transaction is also the product transaction. Nil keeps issuance off.
+type SingleShowCheckoutConfig struct {
+	Preparation p.DirectChargePreparation
+	TaxCode     string
+	Terms       SingleShowCheckoutTerms
+}
+
+type SingleShowConsent struct {
+	Accepted    bool   `json:"accepted"`
+	Version     string `json:"version"`
+	RefundTerms string `json:"refundTerms"`
+}
+
+type OpenSingleShowCheckoutRequest struct {
+	ShowRequest
+	Channel       dbo4askstage.ShowChannel
+	Tier          string
+	PriceCents    int
+	Currency      string
+	QuoteRevision string
+	Terms         SingleShowConsent
+}
+
+type SingleShowCheckoutQuote struct {
+	Show           dal4askstage.ShowRef
+	Channel        dbo4askstage.ShowChannel
+	Tier           string
+	PriceCents     int
+	Currency       string
+	ScheduledStart time.Time
+	QuoteRevision  string
+	Terms          SingleShowCheckoutTerms
+}
+
+type SingleShowCheckoutAnswer struct {
+	Show       dal4askstage.ShowRef
+	ChargeID   string
+	State      string
+	URL        string
+	RetryAfter time.Duration
+	ReturnPath string
+	Terms      SingleShowCheckoutTerms
+}
+
+type singleShowCheckoutSnapshot struct {
+	quote    SingleShowCheckoutQuote
+	show     *dbo4askstage.ShowDbo
+	original p.DirectChargeOriginalRequest
+}
+
+func (c *SingleShowCheckoutConfig) valid() bool {
+	if c == nil || c.Preparation == nil || c.TaxCode == "" || c.TaxCode == "txcd_00000000" ||
+		c.Terms.Version == "" || len(c.Terms.Version) > 100 || c.Terms.RefundTerms == "" || len(c.Terms.RefundTerms) > 100 ||
+		strings.TrimSpace(c.Terms.Text) == "" || strings.TrimSpace(c.Terms.RefundText) == "" || len(c.Terms.Text)+len(c.Terms.RefundText) > 20000 {
+		return false
+	}
+	for _, raw := range []string{c.Terms.TermsURL, c.Terms.RefundTermsURL} {
+		if raw == "" {
+			continue
+		}
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// QuoteSingleShowCheckout rechecks current member, channel, calendar and audience
+// in one snapshot. A prepared original keeps its price/level/consent; a fresh
+// audience result must still fit its exact original bracket.
+func (f *Facade) QuoteSingleShowCheckout(ctx context.Context, caller Caller, req ShowRequest, tier string) (SingleShowCheckoutQuote, error) {
+	snapshot, err := f.singleShowCheckoutRead(ctx, caller, req, tier)
+	if err != nil {
+		return SingleShowCheckoutQuote{}, err
+	}
+	return snapshot.quote, nil
+}
+
+func (f *Facade) singleShowCheckoutRead(ctx context.Context, caller Caller, req ShowRequest, tier string) (out singleShowCheckoutSnapshot, err error) {
+	if err = f.purchaseAdmission.Check(); err != nil {
+		return out, err
+	}
+	if !f.singleShowCheckout.valid() || f.singleShowAudience == nil {
+		return out, ErrVideoNotAvailable
+	}
+	show, err := f.planShow(ctx, caller, req)
+	if err != nil {
+		return out, err
+	}
+	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		var e error
+		out, e = f.singleShowCheckoutTx(ctx, tx, caller, show, tier)
+		return e
+	})
+	return out, err
+}
+
+func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, show dal4askstage.ShowRef, selected string) (singleShowCheckoutSnapshot, error) {
+	var zero singleShowCheckoutSnapshot
+	if f.roomMemberAccess == nil || f.showEntries == nil || f.unpaidVideo(show.SpaceID) {
+		return zero, ErrVideoNotAvailable
+	}
+	if err := f.videoStartAuthority(ctx, tx, show, caller); err != nil {
+		return zero, err
+	}
+	s, err := readShow(ctx, tx, show)
+	if err != nil {
+		return zero, err
+	}
+	if !validCode(s.Code) || s.Kind != dbo4askstage.ShowKind || s.State != dbo4askstage.ShowStatePlanning || s.LevelKind() != dbo4askstage.LevelVideo ||
+		s.Channel == nil || strings.TrimSpace(s.Channel.Platform) == "" || strings.TrimSpace(s.Channel.Handle) == "" ||
+		s.PurchaseID != "" || s.Refund != nil || s.PublishedAt != nil || s.LiveAt != nil {
+		return zero, ErrInvalidState
+	}
+	if s.Charge != nil && (s.Charge.ID == "" || s.Charge.State != "checkout" && s.Charge.State != "expired" ||
+		s.Terms == nil || s.Terms.By != caller.UserID || s.Terms.Version != f.singleShowCheckout.Terms.Version || s.Terms.RefundTerms != f.singleShowCheckout.Terms.RefundTerms ||
+		s.Terms.At.IsZero() || s.Terms.At.After(f.clock())) {
+		return zero, showpurchase.ErrPurchaseQuoteChanged
+	}
+	entry, err := f.readEntry(ctx, tx, show)
+	if err != nil {
+		return zero, err
+	}
+	if entry.ID != show.ShowID {
+		return zero, ErrCalendarUnavailable
+	}
+	if entry.Canceled {
+		return zero, ErrInvalidState
+	}
+	if !entry.Start.After(f.clock()) {
+		return zero, ErrStartPassed
+	}
+	actual, err := f.singleShowAudience.AudienceTier(ctx, tx, show, s)
+	if err != nil {
+		return zero, err
+	}
+	price, err := showpurchase.SingleShowCents(actual)
+	if err != nil {
+		return zero, showpurchase.ErrAudienceUnverified
+	}
+	if selected != "" && selected != actual {
+		return zero, showpurchase.ErrPurchaseQuoteChanged
+	}
+	if s.Charge != nil && (s.Level.PriceMinor != int64(price) || s.Level.Currency != "EUR") {
+		return zero, showpurchase.ErrPurchaseQuoteChanged
+	}
+	// Freeze the existing level evidence, rather than a fresh verifier's current
+	// evaluation timestamp. A same-bracket verification may safely refresh.
+	level := *s.Level
+	level.PriceMinor, level.Currency = int64(price), "EUR"
+	level.ReadAt = level.ReadAt.UTC().Truncate(time.Microsecond)
+	if level.ConfirmedAt != nil {
+		at := level.ConfirmedAt.UTC().Truncate(time.Microsecond)
+		level.ConfirmedAt = &at
+	}
+	s.Level = &level
+	quote := SingleShowCheckoutQuote{Show: show, Channel: *s.Channel, Tier: actual, PriceCents: price, Currency: "EUR", ScheduledStart: entry.Start.UTC(), Terms: f.singleShowCheckout.Terms}
+	quote.QuoteRevision = singleShowDigest(struct {
+		Show    dal4askstage.ShowRef
+		Payer   string
+		Channel dbo4askstage.ShowChannel
+		Level   dbo4askstage.ShowLevel
+		Terms   SingleShowCheckoutTerms
+	}{show, caller.UserID, *s.Channel, level, quote.Terms})
+	terms := s.Terms
+	if s.Charge == nil {
+		if terms != nil {
+			return zero, ErrInvalidState
+		} // never overwrite other consent
+		terms = &dbo4askstage.ShowTerms{Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms, By: caller.UserID, At: f.clock().UTC().Truncate(time.Microsecond)}
+	}
+	return singleShowCheckoutSnapshot{quote: quote, show: s, original: p.DirectChargeOriginalRequest{
+		OpenRequest: p.DirectChargeOpenRequest{Mode: p.DirectChargeTestMode, ProductKey: "show:" + string(show.SpaceID) + ":" + show.ShowID + ":pay", PayerUserID: terms.By,
+			SpaceID: string(show.SpaceID), Amount: int64(price), Currency: "EUR", Description: SingleShowChargeDescription,
+			ProductRefs: map[string]string{"spaceID": string(show.SpaceID), "showID": show.ShowID, "quote": quote.QuoteRevision, "consent": singleShowDigest(*terms)}},
+		Consumer: SingleShowChargeConsumer, TaxCode: f.singleShowCheckout.TaxCode,
+	}}, nil
+}
+
+func singleShowDigest(value any) string {
+	raw, _ := json.Marshal(value) // fixed DTOs, validated strings and UTC timestamps
+	hash := sha256.Sum256(raw)
+	return hex.EncodeToString(hash[:])
+}
+
+// OpenSingleShowCheckout prepares S1 and the show in one Paymentus-owned native
+// transaction, then separately opens the exact original. Neither prepare nor
+// product retries make provider calls. Eligibility is re-read before opening and
+// after its reply; a changed/closed show or removed member receives no URL.
+func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req OpenSingleShowCheckoutRequest) (SingleShowCheckoutAnswer, error) {
+	var zero SingleShowCheckoutAnswer
+	snap, err := f.singleShowCheckoutRead(ctx, caller, req.ShowRequest, req.Tier)
+	if err != nil {
+		return zero, err
+	}
+	if !req.Terms.Accepted || req.Terms.Version != snap.quote.Terms.Version || req.Terms.RefundTerms != snap.quote.Terms.RefundTerms {
+		return zero, ErrBadRequest
+	}
+	if req.Tier == "" || req.QuoteRevision != snap.quote.QuoteRevision || req.Channel != snap.quote.Channel || req.PriceCents != snap.quote.PriceCents || req.Currency != snap.quote.Currency {
+		return zero, showpurchase.ErrPurchaseQuoteChanged
+	}
+	// This acceptance time remains fixed across preparation transaction retries.
+	terms := snap.show.Terms
+	if terms == nil {
+		terms = &dbo4askstage.ShowTerms{Version: req.Terms.Version, RefundTerms: req.Terms.RefundTerms, By: caller.UserID, At: f.clock().UTC().Truncate(time.Microsecond)}
+	}
+	snap.original.ProductRefs["consent"] = singleShowDigest(*terms)
+	prepared, err := f.singleShowCheckout.Preparation.PrepareTestCharge(ctx, caller.UserID, snap.original, func(ctx context.Context, tx dal.ReadwriteTransaction, prepared p.DirectChargePrepared) error {
+		current, err := f.singleShowCheckoutTx(ctx, tx, caller, snap.quote.Show, req.Tier)
+		if err != nil {
+			return err
+		}
+		if current.quote.QuoteRevision != snap.quote.QuoteRevision || !reflect.DeepEqual(prepared.Original, snap.original) {
+			return showpurchase.ErrPurchaseQuoteChanged
+		}
+		if current.show.Charge != nil {
+			if current.show.Charge.ID != prepared.ChargeID || !reflect.DeepEqual(current.show.Terms, terms) {
+				return showpurchase.ErrPurchaseQuoteChanged
+			}
+			return nil
+		}
+		return tx.Update(ctx, dal4askstage.NewShowKey(current.quote.Show), []update.Update{
+			set(current.show.Level, dbo4askstage.FieldLevel), set(terms, "terms"),
+			set(&dbo4askstage.ShowCharge{ID: prepared.ChargeID, State: "checkout"}, "charge"),
+		})
+	})
+	if err != nil {
+		return zero, singleShowPaymentError(err)
+	}
+	check := func() (singleShowCheckoutSnapshot, error) {
+		current, err := f.singleShowCheckoutRead(ctx, caller, req.ShowRequest, req.Tier)
+		if err != nil {
+			return current, err
+		}
+		if current.show.Charge == nil || current.show.Charge.ID != prepared.ChargeID || !reflect.DeepEqual(current.original, prepared.Original) {
+			return current, showpurchase.ErrPurchaseQuoteChanged
+		}
+		return current, nil
+	}
+	if _, err = check(); err != nil {
+		return zero, err
+	}
+	opened, err := f.singleShowCheckout.Preparation.OpenPreparedTestCharge(ctx, caller.UserID, prepared.ChargeID, prepared.Original)
+	if err != nil {
+		return zero, singleShowPaymentError(err)
+	}
+	current, err := check()
+	if err != nil {
+		return zero, err
+	}
+	code := current.show.Code
+	return SingleShowCheckoutAnswer{Show: current.quote.Show, ChargeID: prepared.ChargeID, State: opened.State, URL: opened.URL, RetryAfter: opened.RetryAfter, Terms: current.quote.Terms,
+		ReturnPath: fmt.Sprintf("/%s?%s", code, url.Values{"singleTier": {current.quote.Tier}, "space": {string(current.quote.Show.SpaceID)}, "show": {current.quote.Show.ShowID}}.Encode())}, nil
+}
+
+// Provider/storage diagnostics can contain private request data. Only known
+// product refusals cross back to the HTTP logger; a lost reply stays retryable.
+func singleShowPaymentError(err error) error {
+	for _, known := range []error{ErrShowNotFound, ErrBadRequest, ErrInvalidState, ErrVideoNotAvailable, ErrCalendarUnavailable, ErrShowEntryNotFound, ErrStartPassed, ErrStale, showpurchase.ErrPurchaseQuoteChanged, showpurchase.ErrAudienceUnverified, showpurchase.ErrAudienceUnavailable} {
+		if errors.Is(err, known) {
+			return known
+		}
+	}
+	if errors.Is(err, p.ErrDirectChargePreparationClosed) {
+		return ErrInvalidState
+	}
+	return ErrTryAgain
+}

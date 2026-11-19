@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { PartnerLinkComponent } from './partner-link.component';
 import { provideRouter } from '@angular/router';
 import { getStandardSneatProviders } from '@sneat/app';
 import { askstageAppEnvironmentConfig } from '../../environments/environment';
@@ -17,6 +19,26 @@ describe('MyProfilePageComponent', () => {
       ],
     }),
   );
+
+  it('immediately destroys referral state when Ionic detaches profile and recreates it on reentry', () => {
+    const fixture = TestBed.createComponent(MyProfilePageComponent);
+    fixture.detectChanges();
+    const first = fixture.debugElement.query(
+      By.directive(PartnerLinkComponent),
+    ).componentInstance;
+    fixture.changeDetectorRef.detach();
+    fixture.componentInstance.ionViewWillLeave();
+    expect(
+      fixture.debugElement.query(By.directive(PartnerLinkComponent)),
+    ).toBeNull();
+    fixture.componentInstance.ionViewWillEnter();
+    fixture.changeDetectorRef.reattach();
+    fixture.detectChanges();
+    expect(
+      fixture.debugElement.query(By.directive(PartnerLinkComponent))
+        .componentInstance,
+    ).not.toBe(first);
+  });
 
   it('renders the profile (all DI resolves, no NG0201)', () => {
     const fixture = TestBed.createComponent(MyProfilePageComponent);

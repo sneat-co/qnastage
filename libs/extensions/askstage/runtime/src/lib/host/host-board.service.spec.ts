@@ -210,6 +210,66 @@ describe('HostBoardService', () => {
     expect(source.board).toHaveBeenCalledTimes(2);
   });
 
+  it('rejects stale reviews and preserves the untagged text route', async () => {
+    const clip = {
+      seconds: 3,
+      textSource: 'viewer' as const,
+      clipTag: '"A"',
+      stillTag: '"B"',
+    };
+    const board = vi.fn(async () =>
+      answer({ queue: [{ ...answer().queue[0], video: clip }] }),
+    );
+    const { svc, source, timers } = setup({ board });
+    svc.open('k7f2xm', undefined, timers);
+    await flush();
+    expect(await svc.command('approve', 'q1')).toBe(false);
+    expect(
+      await svc.command('approve', 'q1', {
+        clipTag: '"old"',
+        stillTag: clip.stillTag,
+      }),
+    ).toBe(false);
+    expect(source.approve).not.toHaveBeenCalled();
+    expect(
+      await svc.command('approve', 'q1', {
+        clipTag: clip.clipTag,
+        stillTag: clip.stillTag,
+      }),
+    ).toBe(true);
+    expect(source.approve).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clipTag: clip.clipTag,
+        stillTag: clip.stillTag,
+      }),
+    );
+  });
+
+  it('never downgrades a known pending video to text when the next board omits its media', async () => {
+    const previous = answer();
+    const video = {
+      seconds: 3,
+      textSource: 'viewer' as const,
+      clipTag: '"A"',
+      stillTag: '"B"',
+    };
+    const board = vi
+      .fn()
+      .mockResolvedValue(previous)
+      .mockResolvedValueOnce(
+        answer({ queue: [{ ...previous.queue[0], video }] }),
+      );
+    const { svc, source, timers } = setup({ board });
+    svc.open('k7f2xm', undefined, timers);
+    await flush();
+    await svc.read();
+    await svc.read();
+    expect(svc.$queue()[0].video).toBeNull();
+    expect(await svc.command('approve', 'q1')).toBe(false);
+    expect(source.approve).not.toHaveBeenCalled();
+    expect(await svc.command('approve', 'q2')).toBe(true);
+  });
+
   it('drops an approved or declined question from the queue at once, even if a stale read still lists it', async () => {
     const { svc, timers } = setup({});
     svc.open('k7f2xm', undefined, timers);

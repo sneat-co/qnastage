@@ -93,8 +93,8 @@ export interface CallerPromptScope extends CallInScope {
                 } @else {
                   <h3>The host has invited you to call in</h3>
                   <p>
-                    You already gave broadcast consent when you offered to call
-                    in.
+                    Accept to go on air on the creator’s channels. Viewers can
+                    see and hear you live and in the replay.
                   </p>
                   <p aria-live="off">
                     {{ invitations.$remaining() }} seconds remaining

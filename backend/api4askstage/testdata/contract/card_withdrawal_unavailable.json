@@ -1,0 +1,11 @@
+{
+  "status": 503,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "code": "card_withdrawal_unavailable"
+  }
+}

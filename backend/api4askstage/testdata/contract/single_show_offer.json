@@ -1,0 +1,16 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "spaceID": "spacezulu7q",
+    "showID": "sh_uzxxqv6idatjztnrlt7z",
+    "tier": "0",
+    "priceCents": 1900,
+    "currency": "EUR",
+    "scheduledStart": "2026-11-21T18:00:00Z"
+  }
+}

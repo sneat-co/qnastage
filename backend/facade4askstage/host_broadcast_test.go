@@ -63,7 +63,7 @@ func hostBroadcastEnv(t *testing.T) (dal.DB, *Facade, *hostBroadcastFake, string
 	f.callInTurns = p.turns
 	f.broadcastWithdrawal = p.consent
 	f.callInConsents = &callInConsentFake{}
-	f.callInWording = "synthetic-v1"
+	f.hostBroadcastWording = "synthetic-v1"
 	f.roomMemberAccess = memberReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error) {
 		return RoomMemberAccess{Member: true, ContactID: "contact1", Roles: []string{"host"}}, nil
 	})
@@ -182,7 +182,7 @@ func TestHostBroadcastTokenAllEvidence(t *testing.T) {
 	require.Equal(t, original, hostBroadcastToken("u", "bbbbbb", "v1", v))
 }
 func TestHostBroadcastDenialsBeforePrepare(t *testing.T) {
-	for _, mode := range []string{"unauth", "baduid", "badcode", "roomport", "memberport", "staffport", "turnport", "consentport", "readconsentport", "wordingconfig", "notaffirmative", "badtoken", "badhex", "wrongwording", "owneronly", "moderator", "identityerror", "gateerror", "epoch", "contactmissing", "contactchanged", "removed", "revoked", "consentread", "evidence", "stageread", "rev", "overfull", "duplicate", "badid", "capacity", "ownturn", "ownprompt", "prepare", "apply", "nilapply", "terminal", "text", "missingcode"} {
+	for _, mode := range []string{"unauth", "baduid", "badcode", "roomport", "memberport", "staffport", "turnport", "consentport", "readconsentport", "wordingconfig", "caller-notice", "notaffirmative", "badtoken", "badhex", "wrongwording", "owneronly", "moderator", "identityerror", "gateerror", "epoch", "contactmissing", "contactchanged", "removed", "revoked", "consentread", "evidence", "stageread", "rev", "overfull", "duplicate", "badid", "capacity", "ownturn", "ownprompt", "prepare", "apply", "nilapply", "terminal", "text", "missingcode"} {
 		t.Run(mode, func(t *testing.T) {
 			db, f, p, code := hostBroadcastEnv(t)
 			r := hostRequest(t, f, code)
@@ -206,8 +206,10 @@ func TestHostBroadcastDenialsBeforePrepare(t *testing.T) {
 				f.callInConsents = nil
 			case "readconsentport":
 				f.broadcastWithdrawal = nil
+			case "caller-notice":
+				f.hostBroadcastWording = CallerBroadcastNoticeID
 			case "wordingconfig":
-				f.callInWording = ""
+				f.hostBroadcastWording = ""
 			case "notaffirmative":
 				r.Affirmative = false
 			case "badtoken":

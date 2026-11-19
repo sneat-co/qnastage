@@ -89,6 +89,7 @@ func (h *syntheticHost) setupProvider(t *testing.T, plan string, paidAt time.Tim
 	h.wire = &testTransport{recurring: offer.Recurring()}
 	require.NoError(t, json.Unmarshal(bytes.ReplaceAll(raw, []byte(`"AMOUNT"`), []byte(strconv.Itoa(offer.PaidCents))), &h.wire.objects))
 	objects := h.wire.objects
+	objects["/v1/charges/ch_one"]["payment_method_details"] = map[string]any{"type": "card"}
 	price := p.TestHostedPrice{ID: "price_one", ProductID: "prod_one", LookupKey: "askstage_" + plan + "_0_v1", ProductMarker: "askstage", TaxCode: "txcd_10103001", AmountMinor: int64(offer.PaidCents)}
 	if plan == "weekly" {
 		price.Interval, price.Count = "week", 4
@@ -102,7 +103,7 @@ func (h *syntheticHost) setupProvider(t *testing.T, plan string, paidAt time.Tim
 	priceJSON := objects["/v1/prices/price_one"]
 	priceJSON["lookup_key"] = price.LookupKey
 	priceJSON["product"].(map[string]any)["metadata"] = map[string]any{"sneat_catalog": price.ProductMarker}
-	session := map[string]any{"id": "cs_test_order", "livemode": false, "mode": "payment", "ui_mode": "hosted", "customer": "cus_one", "currency": "eur", "status": "open", "payment_status": "unpaid", "url": "https://checkout.stripe.com/c/pay/cs_test_order#fixture", "success_url": cfg.SuccessURL, "cancel_url": cfg.CancelURL, "expires_at": h.admitted.CreatedAt.Add(24 * time.Hour).Unix(), "amount_total": nil, "automatic_tax": map[string]any{"enabled": true}, "adaptive_pricing": map[string]any{"enabled": false}, "allow_promotion_codes": nil, "discounts": []any{}, "invoice": "in_one"}
+	session := map[string]any{"id": "cs_test_order", "livemode": false, "mode": "payment", "ui_mode": "hosted_page", "payment_method_types": []string{"card"}, "customer": "cus_one", "currency": "eur", "status": "open", "payment_status": "unpaid", "url": "https://checkout.stripe.com/c/pay/cs_test_order#fixture", "success_url": cfg.SuccessURL, "cancel_url": cfg.CancelURL, "expires_at": h.admitted.CreatedAt.Add(24 * time.Hour).Unix(), "amount_total": nil, "automatic_tax": map[string]any{"enabled": true}, "adaptive_pricing": map[string]any{"enabled": false}, "allow_promotion_codes": nil, "discounts": []any{}, "invoice": "in_one"}
 	objects[testSession] = session
 	objects[testSession+"/line_items"] = map[string]any{"has_more": false, "data": []any{map[string]any{"price": priceJSON, "quantity": 1, "currency": "eur", "amount_subtotal": offer.PaidCents, "amount_discount": 0}}}
 	invoice := objects["/v1/invoices/in_one"]

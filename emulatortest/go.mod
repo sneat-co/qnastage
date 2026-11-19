@@ -13,17 +13,19 @@ replace cloud.google.com/go/firestore => github.com/trakhimenok/google-cloud-go/
 
 require (
 	cloud.google.com/go/firestore v1.29.2
-	github.com/dal-go/dalgo v0.102.4
+	github.com/dal-go/dalgo v0.102.6
 	github.com/dal-go/dalgo2firestore v0.11.2
 	github.com/dal-go/record v0.1.5
 	github.com/sneat-co/askstage/backend v0.0.0-00010101000000-000000000000
-	github.com/sneat-co/paymentus/backend v0.78.0
+	github.com/sneat-co/paymentus/backend v0.83.0
 	github.com/sneat-co/sneat-core-modules v0.121.0
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261115060709-e43f72be49fe
 	github.com/sneat-co/sneat-go-core v0.79.2
 	github.com/stretchr/testify v1.12.1
 	github.com/strongo/strongoapp v0.31.73
+	google.golang.org/api v0.315.0
+	google.golang.org/grpc v1.85.0
 )
 
 require (
@@ -42,6 +44,7 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/s2a-go v0.1.11 // indirect
+	github.com/google/uuid v1.6.0 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.25 // indirect
 	github.com/googleapis/gax-go/v2 v2.27.0 // indirect
 	github.com/mschoch/smat v0.2.0 // indirect
@@ -49,10 +52,11 @@ require (
 	github.com/sneat-co/sneat-ext-contracts/media v0.1.2 // indirect
 	github.com/strongo/analytics v0.2.12 // indirect
 	github.com/strongo/decimal v0.1.5 // indirect
+	github.com/strongo/delaying v0.2.10 // indirect
 	github.com/strongo/logus v0.4.9 // indirect
 	github.com/strongo/random v0.0.3 // indirect
 	github.com/strongo/slice v0.3.15 // indirect
-	github.com/strongo/validation v0.0.17 // indirect
+	github.com/strongo/validation v0.0.18 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.68.0 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.69.0 // indirect
@@ -68,11 +72,9 @@ require (
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
-	google.golang.org/api v0.315.0 // indirect
 	google.golang.org/genproto v0.0.0-20261012220534-4341edf3f941 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261012220534-4341edf3f941 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261104224025-d1e00e9f33ab // indirect
-	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

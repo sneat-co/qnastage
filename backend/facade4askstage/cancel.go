@@ -7,37 +7,16 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 )
 
-// Cancelling a free show before it goes live (the owner, 2026-11-15, revision
-// 14's still-to-ask item 8: "Yes"; backstage docs/askstage/SHOW_DATING_SHEET.md,
-// Sheet 1b, "Cancel before the start"; docs/slice8-plan.md). The show page
-// reads "Cancelled", and its calendar entry is cancelled in the same
-// transaction (D3, D5). Only a free show (no charge, no refund, level text);
-// nothing about money is touched.
-
-// CancelShow cancels a published show that has not gone live (state
-// scheduled), for the Space's owner or admins (anyone else: ErrShowNotFound,
-// whatever the show; the role is read before any show read). One transaction
-// reads the show, the controls and the list (3 reads), then the port cancels
-// the calendar entry with reason cancelled_before_live (it reads the Space
-// and the entry; an entry already cancelled is left as it is, a missing one
-// is no calendar write and the cancel goes ahead), then writes: the public
-// note (v, at, state cancelled, submissions closed, current cleared), the
-// list's v and current (cleared, as End's count does), the controls'
-// submissions (closed) and the show's state (cancelled). After the commit
-// this instance drops its vote copy of the show. The code claim, the show's
-// show's state (cancelled) and sweepAt (null: nothing more to look at, Sheet
-// 1d, C-5). The code claim and every other field are not written
-// (docs/slice8-plan.md, section 3).
-//
-// Only a free show is this route's: a show with a charge, a refund or a
-// level other than text is refused in any state, cancelled included
-// (ErrInvalidState), before anything is written. A show already cancelled
-// answers as it is, and nothing is written or called. A plan (planning shows
-// are deleted, not cancelled, 1a F7), a show that went live or ended, and any
-// other state: ErrInvalidState, nothing written. Without the port:
-// ErrCalendarUnavailable, nothing read.
+// CancelShow lets the Space owner or an admin cancel a scheduled show before
+// it goes live. Calendar cancellation and the public state change share one
+// transaction. Packs release their reservation. An individually paid show on
+// the configured TEST rail retires its code and saves its full refund decision
+// before handing it to Paymentus. A retry reuses the original decision.
+// See backstage/docs/askstage/STORAGE_SHEETS.md, T12, T13 and T16, and
+// paymentus/spec/features/wallet-money-movements for financial ownership.
 func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest) (*PlannedShow, error) {
 	show, err := f.planShow(ctx, caller, req)
 	if err != nil {
@@ -47,9 +26,23 @@ func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest)
 		return nil, ErrCalendarUnavailable
 	}
 	var s *dbo4askstage.ShowDbo
-	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) (err error) {
+	var pending *singleCancellation
+	err = f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *p.DirectChargeFundingRequest) (err error) {
+		pending = nil
 		if s, err = readShow(ctx, tx, show); err != nil {
 			return err
+		}
+		if s.Charge != nil && f.singleShowLifecycle != nil && f.singleShowLifecycle.SpaceID == show.SpaceID {
+			if err = f.videoStartAuthority(ctx, tx, show, caller); err != nil {
+				return err
+			}
+			pending, err = f.cancelIndividual(ctx, tx, show, s, approved, func() error {
+				return f.showEntries.CancelShowEntry(ctx, tx, caller.UserID, show, CancelReasonCancelledBeforeLive)
+			}, CancelReasonCancelledBeforeLive)
+			return err
+		}
+		if approved != nil {
+			return ErrInvalidState
 		}
 		switch {
 		case s.Charge != nil || s.Refund != nil || (s.LevelKind() != dbo4askstage.LevelText && !f.purchasedVideo(show, s)):
@@ -72,6 +65,11 @@ func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest)
 	// next vote reads the cancelled show; other instances refuse within T2's
 	// 5 s.
 	f.votes.forget(show)
+	if pending != nil {
+		if err = f.declareIndividual(ctx, show, *pending); err != nil {
+			return nil, err
+		}
+	}
 	// A cancelled show has no date (slice 7's rule for a cancelled entry).
 	return plannedShow(show, s), nil
 }

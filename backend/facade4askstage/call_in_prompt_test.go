@@ -374,7 +374,7 @@ func TestCallInPromptStorageFailures(t *testing.T) {
 				db := callInROFault{&faultyDB{inner: e.db, failAt: n}}
 				fac := e.facade(db)
 				fac.callInConsents = c
-				fac.callInWording = "synthetic-v1"
+				fac.callInWording = CallerBroadcastNoticeID
 				fac.callInPrompts = port
 				fac.callInTurns = e.f.callInTurns
 				fac.callInEntitlements = e.f.callInEntitlements
@@ -444,7 +444,7 @@ func TestCallInPromptMirrorAndPresentingStorageFailures(t *testing.T) {
 				fac.callInTurns = e.f.callInTurns
 				fac.callInEntitlements = e.f.callInEntitlements
 				fac.callInConsents = c
-				fac.callInWording = "synthetic-v1"
+				fac.callInWording = CallerBroadcastNoticeID
 				var err error
 				switch op {
 				case "prompt":

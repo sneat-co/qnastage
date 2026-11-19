@@ -383,7 +383,7 @@ func TestStartVideoShow_EveryStorageFault(t *testing.T) {
 			if len(v.room.closes) == 0 && !bytes.Equal(mustJSON(v.stored()), before) {
 				t.Fatalf("fault at operation %d left a partial write", n)
 			}
-			if len(v.stream.starts) > 0 && !errors.Is(err, ErrStreamFailed) {
+			if streamDown && len(v.stream.starts) > 0 && !errors.Is(err, ErrStreamFailed) {
 				t.Fatalf("fault at operation %d after the stream failed: %v", n, err)
 			}
 		}

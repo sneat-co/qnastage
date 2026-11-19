@@ -28,6 +28,9 @@ func (f *checkoutFixture) ApplyPaid(_ context.Context, _ Order, _ Invoice, apply
 	return apply(&f.book)
 }
 func (f *checkoutFixture) Read(context.Context, Scope) (Book, error) { return f.book, f.storeErr }
+func (f *checkoutFixture) ReadAvailability(ctx context.Context, scope Scope, _ time.Time) (Book, error) {
+	return f.Read(ctx, scope)
+}
 func (f *checkoutFixture) Checkout(_ context.Context, o Order) (string, error) {
 	f.checkoutID = o.ID
 	return "hosted checkout", nil
@@ -112,4 +115,33 @@ func TestCheckoutAndSettlementUseFrozenOrder(t *testing.T) {
 	_, err = service.BillingSubscriptions(ctx, scope)
 	require.ErrorIs(t, err, f.storeErr)
 	require.ErrorIs(t, service.StopRenewal(ctx, scope, "invoice", "stop"), f.storeErr)
+}
+
+// An independent ledger can be unavailable even when the product's own
+// purchase history can still be read for cancellation.
+type unavailableLedger struct {
+	*checkoutFixture
+	wantScope Scope
+	wantAt    time.Time
+	err       error
+}
+
+func (f unavailableLedger) ReadAvailability(_ context.Context, scope Scope, at time.Time) (Book, error) {
+	if scope != f.wantScope || !at.Equal(f.wantAt) {
+		return nil, ErrInvalid
+	}
+	return nil, f.err
+}
+
+func TestPurchaseListDoesNotFallBackToUnverifiedHistory(t *testing.T) {
+	now := time.Now()
+	store := unavailableLedger{checkoutFixture: new(checkoutFixture), wantScope: Scope{"space", "buyer"}, wantAt: now, err: errors.New("funding unavailable")}
+	svc, err := NewService(store, store, func() time.Time { return now })
+	require.NoError(t, err)
+	rows, err := svc.Purchases(t.Context(), store.wantScope)
+	require.ErrorIs(t, err, store.err)
+	require.Nil(t, rows)
+	history, err := svc.BillingSubscriptions(t.Context(), store.wantScope)
+	require.NoError(t, err)
+	require.Empty(t, history)
 }

@@ -1,7 +1,15 @@
+import {
+  ASKSTAGE_OPEN_CHECKOUT_PLANS,
+  checkoutOpen,
+} from '../checkout/checkout-admission';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
+  ElementRef,
+  Injector,
+  NgZone,
   Component,
   computed,
   effect,
@@ -9,6 +17,7 @@ import {
   type OnDestroy,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -16,25 +25,34 @@ import { IonContent } from '@ionic/angular/ion-content';
 import { IonHeader } from '@ionic/angular/ion-header';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import { VerifiedPlanCheckoutComponent } from './verified-plan-checkout.component';
+import { PurchaseCardReturnComponent } from './purchase-card-return.component';
+import { CardWithdrawalComponent } from './card-withdrawal.component';
 import { SingleShowPickerComponent } from './single-show-picker.component';
-import { ASKSTAGE_PLANNER } from '@sneat/extension-askstage';
+import { ASKSTAGE_PLANNER, OrganiserSpace } from '@sneat/extension-askstage';
+import { SingleShowCheckoutReturnComponent } from '@sneat/extension-askstage';
 import {
   checkoutTiers,
   checkoutSelection,
 } from '../checkout/checkout-selection';
 import {
-  hostedCheckoutURL,
   planNames,
   PurchaseApi,
+  type PurchasePlan,
   type ShowPurchase,
   type BillingSubscription,
   type ReturnQuote,
+  type RenewalQuote,
 } from './purchase-api';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SingleShowCheckoutReturnComponent,
     SingleShowPickerComponent,
+    VerifiedPlanCheckoutComponent,
+    CardWithdrawalComponent,
+    PurchaseCardReturnComponent,
     CurrencyPipe,
     DatePipe,
     RouterLink,
@@ -54,6 +72,26 @@ import {
       border-block-start: 1px solid var(--ion-color-light-shade);
       padding-block: 0.75rem;
     }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th,
+    td {
+      text-align: start;
+      padding: 0.4rem 0;
+    }
+    thead {
+      border-block-end: 1px solid var(--ion-color-light-shade);
+    }
+    tbody th {
+      font-weight: normal;
+    }
+    th:last-child,
+    td {
+      text-align: end;
+      font-variant-numeric: tabular-nums;
+    }
     label,
     select {
       display: block;
@@ -68,6 +106,17 @@ import {
     button {
       margin: 0.25rem 0.5rem 0.25rem 0;
       border-radius: 0.45rem;
+    }
+    .return-destination {
+      margin: 1rem 0;
+      min-width: 0;
+      padding: 0.75rem 1rem;
+      border: 1px solid var(--ion-color-light-shade);
+      border-radius: 0.5rem;
+    }
+    .return-destination legend {
+      padding-inline: 0.35rem;
+      font-weight: 600;
     }
     .confirm {
       background: var(--ion-color-primary);
@@ -90,7 +139,18 @@ export class PurchasesPageComponent implements OnDestroy {
   private readonly signedIn = toSignal(this.planner.signedIn);
   protected readonly spaces = toSignal(this.planner.spaces);
   protected readonly account = toSignal(this.planner.account);
+  private readonly memberSpaces = toSignal(this.planner.memberSpaces);
   private readonly active = signal(true);
+  protected readonly singleShowReturn = computed<
+    'success' | 'cancel' | undefined
+  >(() => {
+    const modes = this.params().getAll('singleShowCheckout');
+    return modes.length === 1 &&
+      (modes[0] === 'success' || modes[0] === 'cancel')
+      ? modes[0]
+      : undefined;
+  });
+  protected readonly returnActive = this.active.asReadonly();
   protected readonly billing = computed(
     () => this.params().get('billing') === '1',
   );
@@ -114,10 +174,61 @@ export class PurchasesPageComponent implements OnDestroy {
       ? { userID, spaceID, billing: this.billing() }
       : undefined;
   });
+  private readonly walletPanel = viewChild(CardWithdrawalComponent);
+  protected readonly walletUsers = computed(() => {
+    const userID = this.uid();
+    return this.active() && this.signedIn() && userID && !this.single()
+      ? [userID]
+      : [];
+  });
   protected readonly offer = computed(() => checkoutSelection(this.params()));
+  private readonly openPlans = inject(ASKSTAGE_OPEN_CHECKOUT_PLANS);
   protected readonly single = computed(
-    () => !this.billing() && this.offer()?.plan === 'single',
+    () =>
+      !this.billing() &&
+      this.offer()?.plan === 'single' &&
+      checkoutOpen(this.openPlans, 'single'),
   );
+  protected readonly firstPurchase = computed(() => {
+    const offer = this.offer();
+    const uid = this.uid();
+    if (
+      !this.active() ||
+      !this.signedIn() ||
+      !uid ||
+      this.account() !== 'ready' ||
+      this.spaces()?.length !== 0 ||
+      this.memberSpaces() !== 0 ||
+      this.billing() ||
+      this.params().has('space') ||
+      !offer ||
+      !checkoutOpen(this.openPlans, offer.plan) ||
+      offer.plan === 'single'
+    )
+      return undefined;
+    return JSON.stringify([uid, offer.plan, offer.tier]);
+  });
+  private readonly setup = signal<
+    { purchase: string; failed: boolean } | undefined
+  >(undefined);
+  protected readonly teamSetup = computed(() => {
+    const setup = this.setup();
+    return setup && setup.purchase === this.firstPurchase() ? setup : undefined;
+  });
+  protected async createPurchaseTeam(): Promise<void> {
+    const purchase = this.firstPurchase();
+    if (!purchase || this.teamSetup()?.failed === false) return;
+    const attempt = { purchase, failed: false };
+    this.setup.set(attempt);
+    try {
+      // The shared planner waits for the authenticated owner's Space projection.
+      // Its arrival selects the new team on this same purchase URL.
+      await this.injector.get(OrganiserSpace).ensure();
+      if (this.setup() === attempt) this.setup.set(undefined);
+    } catch {
+      if (this.setup() === attempt) this.setup.set({ purchase, failed: true });
+    }
+  }
   protected readonly requestedShow = computed(() => {
     const q = this.params();
     return q.getAll('space').length === 1 &&
@@ -126,9 +237,34 @@ export class PurchasesPageComponent implements OnDestroy {
       ? q.get('show')
       : null;
   });
+  protected readonly checkouts = computed(() => {
+    const scope = this.scope();
+    const offer = this.offer();
+    if (
+      !scope ||
+      scope.billing ||
+      !offer ||
+      !checkoutOpen(this.openPlans, offer.plan) ||
+      offer.plan === 'single'
+    )
+      return [];
+    return [
+      {
+        spaceID: scope.spaceID,
+        userID: scope.userID,
+        plan: offer.plan,
+        current: () => scope === this.scope() && offer === this.offer(),
+      },
+    ];
+  });
   protected readonly names = planNames;
   private readonly listing = signal<
-    | { scope: { userID: string; spaceID: string }; rows: ShowPurchase[] }
+    | {
+        scope: { userID: string; spaceID: string };
+        rows: ShowPurchase[];
+        cardReturns: boolean;
+        observation: boolean;
+      }
     | undefined
   >(undefined);
   private readonly billingListing = signal<
@@ -142,15 +278,58 @@ export class PurchasesPageComponent implements OnDestroy {
     const listing = this.listing();
     return listing && listing.scope === this.scope() ? listing.rows : undefined;
   });
-  protected readonly available = computed(() =>
-    this.purchases()?.reduce(
-      (total, p) =>
-        total +
-        (p.closed || p.expired || p.restricted || p.pendingReturn
-          ? 0
-          : p.available),
-      0,
-    ),
+  protected readonly cardReturnsEnabled = computed(() => {
+    const listing = this.listing();
+    return !!listing && listing.scope === this.scope() && listing.cardReturns;
+  });
+  protected readonly recoveryPlans = Object.keys(planNames) as PurchasePlan[];
+  protected readonly recoveryPlan = signal<PurchasePlan | undefined>(undefined);
+  protected readonly canObserve = computed(() => {
+    const s = this.scope();
+    const listing = this.listing();
+    return !!s && !s.billing && listing?.scope === s && listing.observation;
+  });
+  protected readonly recoveries = computed(() => {
+    const s = this.scope();
+    const plan = this.recoveryPlan();
+    if (!s || !this.canObserve() || !plan) return [];
+    return [
+      {
+        ...s,
+        plan,
+        current: () =>
+          this.scope() === s &&
+          this.canObserve() &&
+          this.recoveryPlan() === plan,
+      },
+    ];
+  });
+  protected readonly availableBands = computed(() => {
+    const totals = new Map<string, number>();
+    for (const purchase of this.purchases() ?? []) {
+      if (
+        purchase.closed ||
+        purchase.expired ||
+        purchase.restricted ||
+        purchase.pendingReturn ||
+        !Number.isSafeInteger(purchase.available) ||
+        purchase.available <= 0
+      )
+        continue;
+      totals.set(
+        purchase.tier,
+        (totals.get(purchase.tier) ?? 0) + purchase.available,
+      );
+    }
+    return checkoutTiers
+      .map((tier) => ({
+        ...tier,
+        count: totals.get(tier.id) ?? 0,
+      }))
+      .filter((band) => band.count > 0);
+  });
+  protected readonly availableTotal = computed(() =>
+    this.availableBands().reduce((n, band) => n + band.count, 0),
   );
   protected audience(tier: string) {
     return checkoutTiers.find((t) => t.id === tier)?.label;
@@ -158,12 +337,39 @@ export class PurchasesPageComponent implements OnDestroy {
   protected readonly quote = signal<
     (ReturnQuote & { purchaseID: string }) | undefined
   >(undefined);
+  protected readonly renewals = signal<Readonly<Record<string, RenewalQuote>>>(
+    {},
+  );
+  protected readonly renewalNow = signal(Date.now());
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly zone = inject(NgZone);
+  private expiryTimer?: ReturnType<typeof setTimeout>;
+  private readonly fragment = toSignal(this.route.fragment, {
+    initialValue: this.route.snapshot.fragment,
+  });
+  protected readonly requestedPlan = computed(() => {
+    const fragment = this.fragment();
+    return fragment && /^plan-[A-Za-z0-9_-]{1,128}$/.test(fragment)
+      ? fragment.slice(5)
+      : undefined;
+  });
+  protected readonly missingRequestedPlan = computed(() => {
+    const id = this.requestedPlan(),
+      rows = this.subscriptions();
+    return !!id && !!rows && !rows.some((r) => r.purchaseID === id);
+  });
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly notice = signal('');
   private sequence = 0;
 
   constructor() {
+    effect(() => {
+      const rows = this.subscriptions(),
+        id = this.requestedPlan();
+      if (id && rows?.some((r) => r.purchaseID === id)) this.focusPlan(id);
+    });
     effect(() => {
       this.scope();
       this.single();
@@ -178,6 +384,7 @@ export class PurchasesPageComponent implements OnDestroy {
     this.active.set(true);
   }
   ngOnDestroy(): void {
+    clearTimeout(this.expiryTimer);
     this.active.set(false);
   }
 
@@ -200,6 +407,9 @@ export class PurchasesPageComponent implements OnDestroy {
 
   protected async reload(keepNotice = false): Promise<void> {
     const version = ++this.sequence;
+    clearTimeout(this.expiryTimer);
+    this.renewals.set({});
+    this.renewalNow.set(Date.now());
     const scope = this.scope();
     this.quote.set(undefined);
     this.error.set('');
@@ -213,15 +423,22 @@ export class PurchasesPageComponent implements OnDestroy {
         const result = await this.api.subscriptions(scope.spaceID);
         if (!Array.isArray(result.subscriptions))
           throw new Error('Missing subscriptions');
-        if (scope === this.scope() && version === this.sequence)
+        if (scope === this.scope() && version === this.sequence) {
           this.billingListing.set({ scope, rows: result.subscriptions });
+          this.scheduleExpiry();
+        }
         return;
       }
       const result = await this.api.list(scope.spaceID);
       if (!Array.isArray(result.purchases))
         throw new Error('Missing purchases');
       if (scope === this.scope() && version === this.sequence)
-        this.listing.set({ scope, rows: result.purchases });
+        this.listing.set({
+          scope,
+          rows: result.purchases,
+          cardReturns: result.immediateCardReturns === true,
+          observation: result.checkoutObservation === true,
+        });
     } catch {
       if (scope === this.scope() && version === this.sequence)
         this.error.set('Your purchases could not be loaded. Try again.');
@@ -266,37 +483,6 @@ export class PurchasesPageComponent implements OnDestroy {
     return { id, done: () => sessionStorage.removeItem(key) };
   }
 
-  protected buy(): Promise<void> {
-    const offer = this.offer();
-    if (!offer || offer.plan === 'single') return Promise.resolve();
-    const { tier, plan } = offer;
-    return this.run(async (space, current, user) => {
-      const op = this.operation([user, space, 'checkout', tier, plan]);
-      let result: { checkoutURL: string };
-      try {
-        result = await this.api.checkout(space, op.id, tier, plan);
-      } catch (err) {
-        if (
-          err instanceof HttpErrorResponse &&
-          err.status === 409 &&
-          err.error?.error?.code === 'checkout_expired_unpaid'
-        ) {
-          op.done();
-          if (current())
-            this.notice.set(
-              'Your checkout expired without payment. Choose Continue to payment to start a new checkout.',
-            );
-          return;
-        }
-        throw err;
-      }
-      const url = hostedCheckoutURL(result.checkoutURL);
-      if (!current() || this.offer() !== offer) return;
-      window.location.assign(url);
-      op.done();
-    });
-  }
-
   protected preview(purchase: ShowPurchase): Promise<void> {
     this.quote.set(undefined);
     if (
@@ -328,6 +514,7 @@ export class PurchasesPageComponent implements OnDestroy {
       : this.quote();
     if (
       !quote ||
+      this.unresolvedCards().has(this.cardKey(purchase.purchaseID)) ||
       quote.purchaseID !== purchase.purchaseID ||
       quote.refundCents <= 0 ||
       purchase.closed ||
@@ -357,7 +544,185 @@ export class PurchasesPageComponent implements OnDestroy {
       this.notice.set(
         'Return confirmed. The amount has been credited to your shared euro balance.',
       );
+      void this.walletPanel()?.refresh();
       await this.reload(true);
+    });
+  }
+
+  protected readonly currentCardScope = (userID: string, spaceID: string) => {
+    const scope = this.scope();
+    return (
+      scope?.userID === userID &&
+      scope.spaceID === spaceID &&
+      this.cardReturnsEnabled()
+    );
+  };
+  protected readonly unresolvedCards = signal<ReadonlySet<string>>(new Set());
+  protected cardKey(id: string) {
+    const scope = this.scope();
+    return JSON.stringify([scope?.userID, scope?.spaceID, id]);
+  }
+  protected markCardRequest(id: string, unresolved: boolean) {
+    const key = this.cardKey(id);
+    if (this.unresolvedCards().has(key) === unresolved) return;
+    const next = new Set(this.unresolvedCards());
+    if (unresolved) next.add(key);
+    else next.delete(key);
+    this.unresolvedCards.set(next);
+  }
+  protected cardReturnChanged(message: string) {
+    this.notice.set(message);
+    void this.walletPanel()?.refresh();
+    void this.reload(true);
+  }
+
+  private focusPlan(id: string) {
+    const scope = this.scope();
+    afterNextRender(
+      () => {
+        if (scope === this.scope() && /^[A-Za-z0-9_-]{1,128}$/.test(id))
+          this.host.nativeElement
+            .querySelector<HTMLElement>(`[id="plan-${id}"]`)
+            ?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private scheduleExpiry() {
+    clearTimeout(this.expiryTimer);
+    const now = Date.now();
+    this.renewalNow.set(now);
+    const ends = (this.subscriptions() ?? [])
+      .map((r) => Date.parse(r.periodEnd))
+      .filter((n) => n > now);
+    if (ends.length)
+      this.expiryTimer = this.zone.runOutsideAngular(() =>
+        setTimeout(
+          () => this.scheduleExpiry(),
+          Math.min(Math.min(...ends) - now, 2_000_000_000),
+        ),
+      );
+  }
+
+  protected canReview(row: BillingSubscription): boolean {
+    return (
+      !!row.renewalDecision &&
+      row.renewalDecision !== 'review_unavailable' &&
+      row.renewalDecision !== 'payment_unconfirmed' &&
+      this.renewalNow() < Date.parse(row.periodEnd) &&
+      row.renewing &&
+      !!this.subscriptions()?.includes(row)
+    );
+  }
+
+  private validRenewal(q: RenewalQuote, row: BillingSubscription): boolean {
+    return (
+      q.purchaseID === row.purchaseID &&
+      q.plan === row.plan &&
+      Date.parse(q.periodStart) === Date.parse(row.periodEnd) &&
+      Date.now() < Date.parse(q.periodStart) &&
+      q.currency === 'EUR' &&
+      Number.isSafeInteger(q.amountMinor) &&
+      q.amountMinor > 0 &&
+      Number.isSafeInteger(q.currentAmountMinor) &&
+      q.currentAmountMinor > 0 &&
+      !!this.audience(q.tier) &&
+      /^[0-9a-f]{64}$/.test(q.revision) &&
+      ['awaiting_acceptance', 'accepted', 'authorized', 'unchanged'].includes(
+        q.decision,
+      )
+    );
+  }
+
+  private showRenewal(row: BillingSubscription, q: RenewalQuote) {
+    this.renewals.update((previous) => ({ ...previous, [row.purchaseID]: q }));
+    this.focusPlan(row.purchaseID);
+  }
+
+  protected reviewRenewal(row: BillingSubscription): Promise<void> {
+    if (!this.canReview(row)) return Promise.resolve();
+    return this.run(async (space, current) => {
+      const q = await this.api.reviewRenewal(space, row.purchaseID);
+      if (!current()) return;
+      if (!this.validRenewal(q, row)) {
+        this.error.set(
+          'This renewal offer is unavailable. Refresh your subscription billing.',
+        );
+        return;
+      }
+      this.showRenewal(row, q);
+    });
+  }
+
+  protected acceptRenewal(row: BillingSubscription): Promise<void> {
+    const shown = this.renewals()[row.purchaseID];
+    if (
+      !shown ||
+      shown.decision !== 'awaiting_acceptance' ||
+      !this.canReview(row)
+    )
+      return Promise.resolve();
+    if (!this.validRenewal(shown, row)) {
+      this.scheduleExpiry();
+      this.error.set(
+        'This renewal offer has expired. Refresh your subscription billing.',
+      );
+      return Promise.resolve();
+    }
+    return this.run(async (space, current) => {
+      this.renewals.update((previous) => {
+        const next = { ...previous };
+        delete next[row.purchaseID];
+        return next;
+      });
+      try {
+        const answer = await this.api.acceptRenewal(
+          space,
+          row.purchaseID,
+          shown.revision,
+        );
+        if (!current()) return;
+        if (
+          !this.validRenewal(answer, row) ||
+          answer.revision !== shown.revision ||
+          answer.amountMinor !== shown.amountMinor ||
+          answer.currentAmountMinor !== shown.currentAmountMinor ||
+          answer.tier !== shown.tier ||
+          !['accepted', 'authorized'].includes(answer.decision)
+        )
+          throw new Error('Unconfirmed renewal');
+        this.showRenewal(row, answer);
+        this.notice.set('Your renewal price was accepted.');
+      } catch (err) {
+        if (!current()) return;
+        if (
+          err instanceof HttpErrorResponse &&
+          [400, 401, 403, 404, 409].includes(err.status)
+        ) {
+          this.error.set(
+            err.status === 403 || err.status === 401 || err.status === 404
+              ? 'Your account cannot manage this renewal.'
+              : 'This renewal offer changed or expired. Review the current price.',
+          );
+          return;
+        }
+        // A response can be lost after consent commits. Read the current
+        // decision without repeating the customer's acceptance.
+        try {
+          const q = await this.api.reviewRenewal(space, row.purchaseID);
+          if (current() && this.validRenewal(q, row)) {
+            this.showRenewal(row, q);
+            return;
+          }
+        } catch {
+          /* The original decision stays unconfirmed. */
+        }
+        if (current())
+          this.error.set(
+            'The renewal decision could not be confirmed. Refresh your subscription billing.',
+          );
+      }
     });
   }
 

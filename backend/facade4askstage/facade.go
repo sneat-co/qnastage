@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -24,8 +25,10 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/showpurchase"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
+	"github.com/sneat-co/sneat-go-core/sneatauth"
 )
 
 // Errors a step answers with. Callers map them to their own transport.
@@ -100,6 +103,10 @@ type Caller struct {
 	UserID     string
 	SpaceID    coretypes.SpaceID
 	SpaceRoles []string
+	// FullSignIn is a full account's sign-in, not an anonymous or guest one.
+	// Only it may record a video question (decision 4). The host sets it from
+	// the verified token; unset, the caller cannot record (fail closed).
+	FullSignIn bool
 }
 
 func (c Caller) spaceRolesIn(spaceID coretypes.SpaceID) []string {
@@ -125,14 +132,40 @@ type Happenings interface {
 }
 
 // Options configures a Facade. Zero values take the production defaults.
+// TestCustomerCards is the optional Paymentus TEST handler for a host-verified
+// payer. Provider configuration and all monetary decisions belong to Paymentus.
+type TestCustomerCards interface {
+	ServeAuthenticatedCardWithdrawal(http.ResponseWriter, *http.Request, string, string)
+}
 type Options struct {
+	// VideoOperations serializes start/stop across facades sharing this database and provider.
+	// A nil value gives this Facade its own coordinator.
+	VideoOperations *VideoOperations
+	// SingleShowCheckout is explicit TEST-only issuance; nil leaves the route off.
+	SingleShowCheckout *SingleShowCheckoutConfig
+	// SingleShowAudience enables the organizer's show-bound quote when its tier can be verified.
+	SingleShowAudience ShowAudienceTier
+	// RecoverImmediateCardReturns is host-bound scheduled reconciliation.
+	// It has no HTTP handler and is disabled when unset.
+	RecoverImmediateCardReturns func(context.Context) error
+	// ProcessDueRenewals advances eligible paid periods on the trusted scheduler.
+	ProcessDueRenewals func(context.Context) error
 	// FollowUpRecoveryShows is the explicit inventory for the trusted pilot cron.
 	FollowUpRecoveryShows []dal4askstage.ShowRef
 	// FollowUpCleanupOnly retains the original media binding for departure while disabling new admission.
 	FollowUpCleanupOnly        bool
 	FollowUpMedia              FollowUpMedia
+	RequireAudienceOperator    AudienceOperatorCheck
+	TestCustomerCards          TestCustomerCards
+	ImmediateCardReturns       p.ImmediateCardReturns
 	PurchasedShows             PurchasedShows
+	TestSingleShowLifecycle    *TestSingleShowLifecycle
 	ShowPurchases              showpurchase.Commerce
+	PurchaseAudienceCheckout   showpurchase.VerifiedCheckout
+	PurchaseCheckoutObserver   *showpurchase.CheckoutObserver
+	PurchaseRenewals           showpurchase.RenewalReviews
+	PurchaseAdmission          showpurchase.AdmissionPolicy
+	RedemptionAudience         *RedemptionAudience
 	HostBroadcastRoom          HostBroadcastRoom
 	BroadcastConsentWithdrawal BroadcastConsentWithdrawal
 	BroadcastInvitationRemoval BroadcastInvitationRemoval
@@ -141,16 +174,18 @@ type Options struct {
 	StaffGrants      StaffGrants
 	RoomStaffAccess  RoomStaffAccessReader
 	RoomMemberAccess RoomMemberAccessReader
-	// CallInWording must identify approved copy; empty disables call-in writes.
-	CallInWording      string
-	CallInConsents     CallInConsents
-	CallInPrompts      CallInPrompts
-	CallInTurns        CallInTurns
-	CallInEntitlements CallInEntitlements
-	Now                func() time.Time
-	Random             io.Reader
-	Roles              ParticipantRoles
-	Happenings         Happenings
+	// CallInWording identifies the independently configured host broadcast notice.
+	CallInWording string
+	// CallerBroadcastWording must equal CallerBroadcastNoticeID to enable caller offers.
+	CallerBroadcastWording string
+	CallInConsents         CallInConsents
+	CallInPrompts          CallInPrompts
+	CallInTurns            CallInTurns
+	CallInEntitlements     CallInEntitlements
+	Now                    func() time.Time
+	Random                 io.Reader
+	Roles                  ParticipantRoles
+	Happenings             Happenings
 	// SpaceRoles answers the caller's roles in the show's Space for the
 	// by-code entry points (bycode.go). Without it a by-code caller has the
 	// Space roles it was given (none from HTTP: fail closed).
@@ -180,6 +215,12 @@ type Options struct {
 	// VideoFailed is told when End could not stop a video show's stream or
 	// close its room (the host logs and alerts).
 	VideoFailed func(show dal4askstage.ShowRef, err error)
+	// Video switches video questions on (video_ports.go). Nil: every video
+	// step answers ErrVideoOff.
+	Video *VideoOptions
+	// FullSignIn classifies the host-verified token at the HTTP boundary.
+	// Without it, authenticated callers cannot start a clip upload.
+	FullSignIn func(*sneatauth.Token) bool
 	// CountFailed is told when a background count fails (the host logs it).
 	// The count is retried by a later live build after a minute, or by
 	// CountUsage.
@@ -188,22 +229,38 @@ type Options struct {
 	// (referral.go). Without it create_show reads and writes nothing for
 	// referrals.
 	Referrals Referrals
+
+	limitFollowUpPlacements bool
+}
+
+// SetFollowUpPilotShows limits new private placements to the explicit list
+// used by this host's recovery sweep. An empty pilot admits no new placements.
+func (o *Options) SetFollowUpPilotShows(shows []dal4askstage.ShowRef) {
+	o.FollowUpRecoveryShows = slices.Clone(shows)
+	o.limitFollowUpPlacements = true
 }
 
 // Facade runs AskStage's steps. Construct it with NewFacade.
 type Facade struct {
+	purchaseAdmission          showpurchase.AdmissionPolicy
+	singleShowCheckout         *SingleShowCheckoutConfig
+	singleShowAudience         ShowAudienceTier
+	redemptionAudience         *RedemptionAudience
 	followUpRecoveryShows      []dal4askstage.ShowRef
 	followUpDeparture          FollowUpDeparture
 	followUpMedia              FollowUpMedia
+	requireAudienceOperator    AudienceOperatorCheck
 	purchasedShows             PurchasedShows
+	singleShowLifecycle        *TestSingleShowLifecycle
 	hostBroadcastRoom          HostBroadcastRoom
 	broadcastWithdrawal        BroadcastConsentWithdrawal
 	broadcastInvitationRemoval BroadcastInvitationRemoval
 	videoInvalidated           func(context.Context, dal4askstage.ShowRef)
-	videoOps                   videoOperations
+	videoOps                   *VideoOperations
 	staffGrants                StaffGrants
 	roomStaffAccess            RoomStaffAccessReader
 	roomMemberAccess           RoomMemberAccessReader
+	hostBroadcastWording       string
 	callInWording              string
 	callInConsents             CallInConsents
 	callInPrompts              CallInPrompts
@@ -221,6 +278,8 @@ type Facade struct {
 	votes       *voteStateCache
 	codes       *codeMemory
 	counts      *countFlights
+	// video is Options.Video when usable, else nil.
+	video *VideoOptions
 	// countFailed is Options.CountFailed.
 	countFailed func(show dal4askstage.ShowRef, err error)
 	// contacts is Options.Contacts.
@@ -240,6 +299,8 @@ type Facade struct {
 	// sweepQuery, when set, replaces the sweep's query (tests only: the
 	// in-memory adapter cannot continue a query ordered by a field).
 	sweepQuery func(ctx context.Context, now time.Time, after dal.Cursor) ([]record.Record, dal.Cursor, error)
+
+	limitFollowUpPlacements bool
 }
 
 // NewFacade constructs the AskStage facade over db.
@@ -248,16 +309,28 @@ func NewFacade(db dal.DB, o Options) *Facade {
 }
 
 func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
-	f := &Facade{followUpRecoveryShows: slices.Clone(o.FollowUpRecoveryShows), followUpMedia: o.FollowUpMedia, purchasedShows: o.PurchasedShows, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+	if o.VideoOperations == nil {
+		o.VideoOperations = new(VideoOperations)
+	}
+	f := &Facade{
+		purchaseAdmission:  o.PurchaseAdmission,
+		videoOps:           o.VideoOperations,
+		singleShowCheckout: o.SingleShowCheckout, singleShowAudience: o.SingleShowAudience,
+		followUpRecoveryShows: slices.Clone(o.FollowUpRecoveryShows),
+		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, hostBroadcastWording: o.CallInWording, callInWording: o.CallerBroadcastWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
 		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, videoFailed: o.VideoFailed,
 		referrals: o.Referrals}
+	f.limitFollowUpPlacements = o.limitFollowUpPlacements
 	if o.FollowUpCleanupOnly {
 		f.followUpDeparture = f.followUpMedia
 		f.followUpMedia = nil
 	}
 
+	if o.Video.usable() {
+		f.video = o.Video
+	}
 	if f.now == nil {
 		f.now = time.Now
 	}

@@ -1,3 +1,10 @@
+import { AudienceBoardService } from './audience-board.service';
+import {
+  ASKSTAGE_PARTICIPANT_CLIPS,
+  ParticipantClipApi,
+} from './participant-clip-api';
+import { ParticipantClipComponent } from './participant-clip.component';
+import { CALLER_BROADCAST_NOTICE } from '../call-in/caller-broadcast-notice';
 // Component-level tests of the audience page (Claude review M4, B1): the real
 // AudiencePageComponent, AudienceBoardService, BoardSync and LivePoller,
 // rendered to the DOM, against a fake source. Privacy is checked on the
@@ -233,6 +240,7 @@ function configure(source: AudienceSource = server.source()) {
         useValue: {
           signedIn: user.pipe(map((u) => !!u)),
           userID: user,
+          fullAccountID: user,
           displayName: of('Viewer'),
         },
       },
@@ -288,8 +296,7 @@ function refusal(
 }
 
 describe('private audience call-in Offer', () => {
-  const wording = 'synthetic-v1';
-  const copy = 'Synthetic consent used only by this test.';
+  const { wording, text: copy } = CALLER_BROADCAST_NOTICE;
   const sample: CallInStatus = {
     questionID: 'mine',
     requestID: 'stored-offer',
@@ -372,6 +379,37 @@ describe('private audience call-in Offer', () => {
       adapters,
     };
   }
+
+  it('keeps the open recording form through a fresh same-show board and retires it on replacement', async () => {
+    TestBed.overrideProvider(ASKSTAGE_PARTICIPANT_CLIPS, {
+      useValue: {
+        eligible: () => true,
+        uploadOrigin: 'https://uploads.test',
+        aiSuggestions: false,
+      },
+    });
+    TestBed.overrideProvider(ParticipantClipApi, { useValue: {} });
+    const { fixture, render } = await mount();
+    const root: HTMLElement = fixture.nativeElement;
+    const board = fixture.debugElement.injector.get(AudienceBoardService);
+    const live = board.$live();
+    if (!live) throw new Error('Expected a live board');
+    click(root, 'Record a 30-second video question');
+    await render();
+    const before = fixture.debugElement.query(
+      By.directive(ParticipantClipComponent),
+    );
+    expect(before).toBeTruthy();
+    board.$live.set({ ...live, counts: { q: 2 } });
+    await render();
+    expect(
+      fixture.debugElement.query(By.directive(ParticipantClipComponent))
+        ?.componentInstance,
+    ).toBe(before.componentInstance);
+    board.$live.set({ ...live, stampID: live.stampID + '-different' });
+    await render();
+    expect(root.querySelector('askstage-participant-clip')).toBeNull();
+  });
 
   function click(root: HTMLElement, label: string) {
     const button = [
@@ -805,7 +843,7 @@ describe('private audience call-in Offer', () => {
       'The host has invited you to call in',
     );
     expect(invitation()?.textContent).toContain(
-      'You already gave broadcast consent when you offered to call in.',
+      'Accept to go on air on the creator’s channels.',
     );
     expect(invitation()?.textContent).not.toContain(prompt.promptID);
     expect(root.querySelector('main')?.textContent).not.toContain(
@@ -847,6 +885,22 @@ describe('private audience call-in Offer', () => {
     expect(trigger?.getAttribute('aria-expanded')).toBe('false');
     click(root, 'Offer to call in');
     expect(await page.render()).toContain(copy);
+    const agree = Array.from(root.querySelectorAll('ion-button')).find(
+      (button) => button.textContent?.trim() === 'Agree and offer',
+    );
+    const consentID = agree
+      ?.closest('[role="group"]')
+      ?.getAttribute('aria-describedby');
+    expect(consentID).toBe('call-in-consent-mine');
+    const description = root.querySelector(`[id="${consentID}"]`)?.textContent;
+    expect(description).toContain('creator’s public channels');
+    expect(description).toContain('permanent recording for public replay');
+    expect(description).toContain('creator manages the replay');
+    expect(description).toContain('withdraw consent for future broadcast');
+    expect(description).toContain(
+      'AskStage cannot remove what has already aired',
+    );
+    expect(description).toContain(copy);
     expect(opener()).toBe(trigger);
     expect(trigger?.getAttribute('aria-expanded')).toBe('true');
     expect(source.offer).not.toHaveBeenCalled();
@@ -2399,6 +2453,46 @@ describe('D22: report links', () => {
 });
 
 describe('caller follow-up tab memory', () => {
+  it.each([
+    { callerTurnEnded: true, ownOnAir: false },
+    { callerTurnEnded: true, ownOnAir: false, canTransfer: true },
+    { invitation: { roomID: 'room1', name: 'Maple' } },
+  ])(
+    'restores the signed caller’s closing without tab memory: %o',
+    async (proof) => {
+      const status = vi.fn().mockResolvedValue({
+        ...proof,
+        liveFollowUp: true,
+        thankYouMessage: 'Thank you for sharing.',
+      });
+      TestBed.overrideProvider(FollowUpSource, { useValue: { status } });
+      const { fixture, render } = await mount();
+      answerList();
+      expect(await render(20)).toContain('Thank you for sharing.');
+      const page = fixture.nativeElement as HTMLElement;
+      expect(page.textContent?.includes('Open private follow-up')).toBe(
+        'invitation' in proof,
+      );
+
+      const links = Array.from(page.querySelectorAll('a')).map((a) =>
+        a.textContent?.trim(),
+      );
+      expect(links.includes('Private follow-up')).toBe('canTransfer' in proof);
+      status.mockResolvedValue({
+        ownOnAir: false,
+        thankYouMessage: 'Private text',
+      });
+      user.next('unrelated-viewer');
+      await render();
+      expect(page.querySelector('askstage-caller-follow-up')).toBeNull();
+      expect(page.textContent).not.toContain('Thank you for sharing.');
+      expect(page.textContent).not.toContain('Private text');
+      const readCount = status.mock.calls.length;
+      await render(20000);
+      expect(status.mock.calls).toHaveLength(readCount);
+    },
+  );
+
   it('migrates only the matching user/show marker and never mounts a caller panel for another visitor', async () => {
     const status = vi
       .fn()

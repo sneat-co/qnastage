@@ -132,6 +132,20 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
     expect(show.title).toBe('AMA: small rooms');
   });
 
+  it('sends a draft channel change and reads the native organizer response', async () => {
+    const { api, calls } = setup(golden('edit_show_channel'));
+    const channel = { platform: 'youtube', handle: '@second' };
+    const body = {
+      spaceID: 'spacezulu7q',
+      showID: 'sh_m4pduajye6masxnjnl3z',
+      channel,
+    };
+    expect((await api.editShow(body)).channel).toEqual(channel);
+    expect(calls).toEqual([
+      { method: 'post', path: 'askstage/edit_show', body },
+    ]);
+  });
+
   it('POST askstage/delete_show: answers {}', async () => {
     const { api, calls } = setup(golden('delete_show'));
     const body = { spaceID: 'spacezulu7q', showID: 'sh_w2rh6vxyqudu7ui7ptux' };

@@ -8,7 +8,7 @@ export interface ReferralObservation {
   readonly at: string;
 }
 
-/** The shared @sneat/auth-core referral store exports, once released. */
+/** The shared @sneat/auth-core referral store exports used by the application. */
 export interface ReferralDeviceStore {
   isReferralCode(value: unknown): value is string;
   captureReferralFromUrl(url: URL): boolean;
@@ -18,6 +18,8 @@ export interface ReferralDeviceStore {
 
 export interface AskstageReferralConfig {
   readonly serverAcceptsReferralCodes: boolean;
+  /** Enable partner self-service only when the mint and landing are both available. */
+  readonly partnerLinksEnabled?: boolean;
   /** Exact origin and path of the approved public referral landing page. */
   readonly landing: Pick<URL, 'origin' | 'pathname'>;
   readonly store: ReferralDeviceStore;

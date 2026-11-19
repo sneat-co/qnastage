@@ -1,19 +1,25 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { SneatApiService } from '@sneat/api';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
   ASKSTAGE_PLANNER,
   ASKSTAGE_PLANNING_API,
+  OrganiserSpace,
   type PlannedShow,
 } from '@sneat/extension-askstage';
 import { BehaviorSubject, of } from 'rxjs';
 import { appRoutes } from '../app.routes';
-import { sneatAuthGuard } from '@sneat/auth-core';
+import {
+  ASKSTAGE_OPEN_CHECKOUT_PLANS,
+  purchaseEntryGuard,
+} from '../checkout/checkout-admission';
 import {
   hostedCheckoutURL,
   PurchaseApi,
   type ReturnQuote,
+  type RenewalQuote,
   type ShowPurchase,
 } from './purchase-api';
 import { PurchasesPageComponent } from './purchases-page.component';
@@ -36,12 +42,36 @@ describe('organizer purchase management', () => {
   let record: ShowPurchase;
   let user: BehaviorSubject<string | undefined>;
   let api: ReturnType<typeof createApi>;
+  const renewal: RenewalQuote = {
+    purchaseID: 'p1',
+    periodStart: '2027-01-01T00:00:00Z',
+    plan: 'monthly',
+    currentAmountMinor: 9600,
+    amountMinor: 21600,
+    currency: 'EUR',
+    tier: '1',
+    decision: 'awaiting_acceptance',
+    revision: 'a'.repeat(64),
+  };
   function createApi() {
     return {
+      withdrawals: vi.fn<PurchaseApi['withdrawals']>(async () => ({
+        enabled: false,
+      })),
       subscriptions: vi.fn<PurchaseApi['subscriptions']>(async () => ({
         subscriptions: [record],
       })),
-      list: vi.fn(async () => ({ purchases: [record] })),
+      reviewRenewal: vi.fn<PurchaseApi['reviewRenewal']>(async () => ({
+        ...renewal,
+      })),
+      acceptRenewal: vi.fn<PurchaseApi['acceptRenewal']>(async () => ({
+        ...renewal,
+        decision: 'accepted',
+      })),
+      list: vi.fn<PurchaseApi['list']>(async () => ({ purchases: [record] })),
+      observeCheckout: vi.fn<PurchaseApi['observeCheckout']>(async () => ({
+        state: 'open',
+      })),
       quote: vi.fn(async (): Promise<ReturnQuote> => ({
         refundCents: 3900,
         remaining: 9,
@@ -55,6 +85,18 @@ describe('organizer purchase management', () => {
         record = { ...record, renewing: false };
         return { renewing: false };
       }),
+      quoteCheckout: vi.fn<PurchaseApi['quoteCheckout']>(
+        async (_space, channel, plan) => ({
+          ...channel,
+          handle: '@verified-channel',
+          subscribers: 1010,
+          tier: '1',
+          amountMinor: 12500,
+          currency: 'EUR',
+          plan,
+          revision: 'receipt-1',
+        }),
+      ),
       checkout: vi.fn<PurchaseApi['checkout']>(async () => ({
         checkoutURL: 'https://example.test/fake',
       })),
@@ -86,6 +128,10 @@ describe('organizer purchase management', () => {
     api = createApi();
     TestBed.configureTestingModule({
       providers: [
+        {
+          provide: ASKSTAGE_OPEN_CHECKOUT_PLANS,
+          useValue: ['single', 'pack5', 'pack10', 'weekly', 'monthly'],
+        },
         provideRouter([
           { path: 'purchases', component: PurchasesPageComponent },
         ]),
@@ -94,6 +140,7 @@ describe('organizer purchase management', () => {
           useValue: {
             signedIn: of(true),
             account: of('ready'),
+            memberSpaces: of(0),
             spaces: of([
               { id: 'a', title: 'A' },
               { id: 'b', title: 'B' },
@@ -106,7 +153,110 @@ describe('organizer purchase management', () => {
       ],
     });
   });
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+  });
+
+  it.each(['pack5', 'pack10', 'weekly', 'monthly'])(
+    'sets up an organizer team before the first %s purchase with no show',
+    async (plan) => {
+      const teams = new BehaviorSubject<
+        readonly { id: string; title: string }[]
+      >([]);
+      let failFirst: (() => void) | undefined;
+      const membership = new BehaviorSubject<number | undefined>(0);
+      const ensure = vi.fn(async () => {
+        if (ensure.mock.calls.length === 1)
+          await new Promise<void>((_, reject) => {
+            failFirst = () => reject(Error('unavailable'));
+          });
+        const team = { id: 'new-team', title: 'Creator' };
+        teams.next([team]);
+        return team;
+      });
+      TestBed.overrideProvider(OrganiserSpace, { useValue: { ensure } });
+      TestBed.overrideProvider(ASKSTAGE_PLANNER, {
+        useValue: {
+          userID: user,
+          signedIn: of(true),
+          account: of('ready'),
+          spaces: teams,
+          memberSpaces: membership,
+        },
+      });
+      api.list.mockResolvedValue({ purchases: [] });
+      const url = '/purchases?tier=2&plan=' + plan;
+      const h = await RouterTestingHarness.create(url);
+      await settle(h);
+      expect(ensure).not.toHaveBeenCalled();
+      click(h, 'Set up my organizer team');
+      h.detectChanges();
+      teams.next([]);
+      h.detectChanges();
+      const pending = button(h, 'Setting up your team…');
+      expect(pending?.disabled).toBe(true);
+      const screen: PurchasesPageComponent =
+        h.routeDebugElement?.componentInstance;
+      await screen['createPurchaseTeam']();
+      membership.next(undefined);
+      h.detectChanges();
+      membership.next(0);
+      h.detectChanges();
+      expect(button(h, 'Setting up your team…')?.disabled).toBe(true);
+      expect(ensure).toHaveBeenCalledTimes(1);
+      membership.next(undefined);
+      h.detectChanges();
+      if (!failFirst) throw Error('Missing setup attempt');
+      failFirst();
+      await expect(ensure.mock.results[0].value).rejects.toThrow('unavailable');
+      await settle(h);
+      membership.next(0);
+      h.detectChanges();
+      expect(h.routeNativeElement?.textContent).toContain(
+        'could not be set up',
+      );
+      click(h, 'Set up my organizer team');
+      await settle(h);
+      expect(
+        h.routeNativeElement?.querySelector('askstage-verified-plan-checkout'),
+      ).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe(url);
+      expect(api.list).toHaveBeenCalledWith('new-team');
+      expect(planningShows).not.toHaveBeenCalled();
+      expect(api.checkout).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { members: 1, suffix: '?tier=2&plan=pack5' },
+    { members: undefined, suffix: '?tier=2&plan=weekly' },
+    { members: 0, suffix: '?tier=2&plan=pack5&space=unrelated' },
+    { members: 0, suffix: '' },
+    { members: 0, suffix: '?tier=2&plan=single' },
+    { members: 0, suffix: '?tier=2&plan=weekly&billing=1' },
+  ])(
+    'does not create a purchase team outside a first-time offer, $suffix ($members membership)',
+    async ({ members, suffix }) => {
+      const ensure = vi.fn();
+      TestBed.overrideProvider(OrganiserSpace, { useValue: { ensure } });
+      TestBed.overrideProvider(ASKSTAGE_PLANNER, {
+        useValue: {
+          userID: user,
+          signedIn: of(true),
+          account: of('ready'),
+          spaces: of([]),
+          memberSpaces: of(members),
+        },
+      });
+      const h = await RouterTestingHarness.create('/purchases' + suffix);
+      await settle(h);
+      expect(h.routeNativeElement?.textContent).not.toContain(
+        'Set up my organizer team',
+      );
+      expect(ensure).not.toHaveBeenCalled();
+    },
+  );
 
   it('selects only an editable plan in the authenticated team and carries all three source identifiers', async () => {
     const h = await RouterTestingHarness.create(
@@ -167,7 +317,7 @@ describe('organizer purchase management', () => {
   }
   it('guards purchase management and requires an authorized team choice', async () => {
     expect(appRoutes.find((r) => r.path === 'purchases')?.canActivate).toEqual([
-      sneatAuthGuard,
+      purchaseEntryGuard,
     ]);
     const h = await RouterTestingHarness.create('/purchases?space=foreign');
     await settle(h);
@@ -180,7 +330,8 @@ describe('organizer purchase management', () => {
     expect(api.list).toHaveBeenCalledWith('b');
     expect(api.checkout).not.toHaveBeenCalled();
   });
-  it('shows the whole current-period surrender and reuses the request ID after ambiguous failure', async () => {
+  it('returns a previously purchased period with admissions closed and reuses the request ID after an ambiguous failure', async () => {
+    TestBed.overrideProvider(ASKSTAGE_OPEN_CHECKOUT_PLANS, { useValue: [] });
     const h = await RouterTestingHarness.create('/purchases?space=a');
     await settle(h);
     click(h, 'Get refund (up to €39)');
@@ -189,10 +340,10 @@ describe('organizer purchase management', () => {
     expect(h.routeNativeElement?.textContent).toContain('9 remaining shows');
     expect(api.confirm).not.toHaveBeenCalled();
     api.confirm.mockRejectedValueOnce(new Error('network'));
-    click(h, 'Confirm return');
+    click(h, 'Confirm return to balance');
     await settle(h);
     expect(h.routeNativeElement?.querySelector('[role=alert]')).toBeTruthy();
-    click(h, 'Confirm return');
+    click(h, 'Confirm return to balance');
     await settle(h);
     const key = api.confirm.mock.calls[0][2];
     expect(key).toBeTruthy();
@@ -206,7 +357,7 @@ describe('organizer purchase management', () => {
     click(h, 'Check refund amount');
     await settle(h);
     expect(api.quote).toHaveBeenCalledWith('a', 'p1');
-    expect(button(h, 'Confirm return')).toBeDefined();
+    expect(button(h, 'Confirm return to balance')).toBeDefined();
     expect(api.confirm).not.toHaveBeenCalled();
   });
   it('explains a zero quote when all five shows in a pack were delivered', async () => {
@@ -230,7 +381,7 @@ describe('organizer purchase management', () => {
     expect(h.routeNativeElement?.textContent).toContain(
       'The return value is €0. This purchase has no shows left to return.',
     );
-    expect(button(h, 'Confirm return')).toBeUndefined();
+    expect(button(h, 'Confirm return to balance')).toBeUndefined();
     expect(api.confirm).not.toHaveBeenCalled();
   });
   it('retains shows on a zero quote and lets the customer stop only renewal', async () => {
@@ -244,7 +395,7 @@ describe('organizer purchase management', () => {
     await settle(h);
     click(h, 'See refund calculation');
     await settle(h);
-    expect(button(h, 'Confirm return')).toBeUndefined();
+    expect(button(h, 'Confirm return to balance')).toBeUndefined();
     expect(h.routeNativeElement?.textContent).toContain(
       'You keep your remaining shows',
     );
@@ -261,6 +412,86 @@ describe('organizer purchase management', () => {
       'Your paid period continues',
     );
   });
+  it('groups only currently available shows once under their paid audience band', async () => {
+    api.list.mockResolvedValue({
+      purchases: [
+        {
+          ...bought,
+          purchaseID: 'pack1',
+          tier: '1',
+          available: 1,
+          reserved: 1,
+        },
+        {
+          ...bought,
+          purchaseID: 'current',
+          tier: '1',
+          available: 1,
+          scheduledGrants: ['2030-12-10'],
+        },
+        { ...bought, purchaseID: 'larger', tier: '2', available: 3 },
+        {
+          ...bought,
+          purchaseID: 'pending',
+          tier: '1',
+          available: 8,
+          pendingReturn: { remaining: 8, refundCents: 20, revision: 'a' },
+        },
+        {
+          ...bought,
+          purchaseID: 'hold',
+          tier: '1',
+          available: 8,
+          restricted: true,
+        },
+        {
+          ...bought,
+          purchaseID: 'ended',
+          tier: '2',
+          available: 8,
+          closed: true,
+        },
+        {
+          ...bought,
+          purchaseID: 'expired',
+          tier: '2',
+          available: 8,
+          expired: true,
+        },
+        { ...bought, purchaseID: 'locked', tier: '3', available: 0 },
+      ],
+    });
+    const h = await RouterTestingHarness.create('/purchases?space=a');
+    await settle(h);
+    const summary = () =>
+      h.routeNativeElement?.querySelector(
+        'section[aria-labelledby="available-shows"]',
+      )?.textContent;
+    const table = h.routeNativeElement?.querySelector(
+      'table[aria-labelledby="available-shows"]',
+    );
+    expect(
+      Array.from(table?.querySelectorAll('th[scope="col"]') ?? [], (x) =>
+        x.textContent?.trim(),
+      ),
+    ).toEqual(['Subscribers or followers', 'Shows']);
+    expect(
+      Array.from(table?.querySelectorAll('tbody tr') ?? [], (row) =>
+        Array.from(row.children, (cell) => cell.textContent?.trim()),
+      ),
+    ).toEqual([
+      ['1,000–9,999', '2'],
+      ['10,000–99,999', '3'],
+    ]);
+    expect(summary()).not.toContain('100,000–999,999');
+    api.list.mockResolvedValue({
+      purchases: [{ ...bought, tier: '1', available: 1 }],
+    });
+    click(h, 'Refresh purchases');
+    await settle(h);
+    expect(summary()).toContain('1,000–9,999 — 1 show');
+    expect(summary()).not.toContain('10,000–99,999');
+  });
   it('shows the exact expiry and removes actions for an expired period', async () => {
     record = { ...record, expired: true, available: 1 };
     const h = await RouterTestingHarness.create('/purchases?space=a');
@@ -272,6 +503,161 @@ describe('organizer purchase management', () => {
     expect(button(h, 'Get refund (up to €39)')).toBeUndefined();
     expect(button(h, 'Stop renewal')).toBeUndefined();
     expect(h.routeNativeElement?.querySelector('li')).toBeNull();
+  });
+  function reviewedSubscription() {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-18T12:00:00Z'));
+    api.subscriptions.mockImplementation(async () => ({
+      subscriptions: [{ ...record, renewalDecision: 'awaiting_acceptance' }],
+    }));
+  }
+  it('opens the paid plan without accepting, shows exact next-period terms, and sends only the selected revision', async () => {
+    reviewedSubscription();
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=former&billing=1',
+    );
+    await settle(h);
+    expect(api.acceptRenewal).not.toHaveBeenCalled();
+    expect(api.reviewRenewal).not.toHaveBeenCalled();
+    click(h, 'Review next renewal');
+    await settle(h);
+    expect(api.reviewRenewal).toHaveBeenCalledWith('former', 'p1');
+    expect(h.routeNativeElement?.textContent).toContain('€96.00');
+    expect(h.routeNativeElement?.textContent).toContain('€216.00');
+    expect(api.acceptRenewal).not.toHaveBeenCalled();
+    click(h, 'Accept €216.00 for next period');
+    await settle(h);
+    expect(api.acceptRenewal).toHaveBeenCalledExactlyOnceWith(
+      'former',
+      'p1',
+      renewal.revision,
+    );
+    expect(h.routeNativeElement?.textContent).toContain(
+      'You accepted this price for the next period.',
+    );
+  });
+  it('declines a changed price through the original stop operation and retains the paid period', async () => {
+    reviewedSubscription();
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=former&billing=1',
+    );
+    await settle(h);
+    click(h, 'Review next renewal');
+    await settle(h);
+    click(h, 'Decline and stop renewal');
+    await settle(h);
+    expect(api.stop).toHaveBeenCalledWith('former', 'p1', expect.any(String));
+    expect(api.acceptRenewal).not.toHaveBeenCalled();
+    expect(h.routeNativeElement?.textContent).toContain(
+      'Renewal stopped. Your paid period continues.',
+    );
+  });
+  it('asks for a new review after a changed or ambiguous acceptance and never silently confirms an expired offer', async () => {
+    reviewedSubscription();
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=former&billing=1',
+    );
+    await settle(h);
+    click(h, 'Review next renewal');
+    await settle(h);
+    api.acceptRenewal.mockRejectedValueOnce(
+      new HttpErrorResponse({ status: 409 }),
+    );
+    click(h, 'Accept €216.00 for next period');
+    await settle(h);
+    expect(button(h, 'Accept €216.00 for next period')).toBeUndefined();
+    expect(h.routeNativeElement?.textContent).toContain(
+      'This renewal offer changed or expired',
+    );
+    api.reviewRenewal.mockResolvedValueOnce({
+      ...renewal,
+      periodStart: '2020-01-01T00:00:00Z',
+    });
+    click(h, 'Review next renewal');
+    await settle(h);
+    expect(button(h, 'Accept €216.00 for next period')).toBeUndefined();
+    expect(api.acceptRenewal).toHaveBeenCalledTimes(1);
+  });
+  it('reconciles a lost acceptance without posting it again and moves focus to the paid plan', async () => {
+    reviewedSubscription();
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=former&billing=1#plan-p1',
+    );
+    await settle(h);
+    expect(document.activeElement?.id).toBe('plan-p1');
+    click(h, 'Review next renewal');
+    await settle(h);
+    api.acceptRenewal.mockRejectedValueOnce(new Error('response lost'));
+    api.reviewRenewal.mockResolvedValueOnce({
+      ...renewal,
+      decision: 'accepted',
+    });
+    click(h, 'Accept €216.00 for next period');
+    await settle(h);
+    expect(api.acceptRenewal).toHaveBeenCalledTimes(1);
+    expect(api.reviewRenewal).toHaveBeenCalledTimes(2);
+    expect(h.routeNativeElement?.textContent).toContain(
+      'You accepted this price',
+    );
+  });
+  it('drops an otherwise identical quote when its reviewed period starts', async () => {
+    reviewedSubscription();
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=former&billing=1',
+    );
+    await settle(h);
+    click(h, 'Review next renewal');
+    await settle(h);
+    vi.mocked(Date.now).mockReturnValue(Date.parse(renewal.periodStart));
+    click(h, 'Accept €216.00 for next period');
+    await settle(h);
+    expect(api.acceptRenewal).not.toHaveBeenCalled();
+    expect(button(h, 'Accept €216.00 for next period')).toBeUndefined();
+    expect(button(h, 'Refresh billing status')).toBeDefined();
+  });
+  it('explains a missing deep-linked purchase and a still-unconfirmed prior period without showing an approval button', async () => {
+    api.subscriptions.mockResolvedValue({
+      subscriptions: [{ ...record, renewalDecision: 'payment_unconfirmed' }],
+    });
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=formerly&billing=1#plan-absent',
+    );
+    await settle(h);
+    expect(h.routeNativeElement?.textContent).toContain(
+      'unavailable to your billing account',
+    );
+    expect(h.routeNativeElement?.textContent).toContain('still unconfirmed');
+    expect(button(h, 'Review next renewal')).toBeUndefined();
+  });
+  it('distinguishes an expired unanswered offer from a positively stopped plan', async () => {
+    api.subscriptions.mockResolvedValue({
+      subscriptions: [
+        {
+          ...record,
+          purchaseID: 'expired',
+          renewing: false,
+          renewalDecision: 'awaiting_acceptance',
+        },
+        {
+          ...record,
+          purchaseID: 'stopped',
+          renewing: false,
+          renewalDecision: 'stopped',
+        },
+      ],
+    });
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=formerly&billing=1',
+    );
+    await settle(h);
+    expect(
+      h.routeNativeElement?.querySelector('#plan-expired')?.textContent,
+    ).toContain('This paid period ended.');
+    expect(
+      h.routeNativeElement?.querySelector('#plan-expired')?.textContent,
+    ).not.toContain('Renewal stopped');
+    expect(
+      h.routeNativeElement?.querySelector('#plan-stopped')?.textContent,
+    ).toContain('Renewal stopped');
   });
   it('lets the original payer manage billing for a former team without requesting team usage', async () => {
     const h = await RouterTestingHarness.create(
@@ -323,9 +709,19 @@ describe('organizer purchase management', () => {
     const h = await RouterTestingHarness.create('/purchases?space=a');
     await settle(h);
     expect(button(h, 'Get refund (up to €39)')).toBeUndefined();
+    const bookingHelp =
+      'a[href="mailto:support@askstage.tv?subject=Reserved%20show"]';
+    expect(
+      h.routeNativeElement?.querySelector(bookingHelp)?.textContent,
+    ).toContain('Get help with a reserved show');
+    expect(h.routeNativeElement?.textContent?.replace(/\s+/g, ' ')).toContain(
+      'we check how much of it aired',
+    );
+    expect(api.quote).not.toHaveBeenCalled();
     record = { ...record, reserved: 0 };
     click(h, 'Refresh purchases');
     await settle(h);
+    expect(h.routeNativeElement?.querySelector(bookingHelp)).toBeNull();
     let finish!: (q: ReturnQuote) => void;
     api.quote.mockImplementationOnce(
       () =>
@@ -337,17 +733,224 @@ describe('organizer purchase management', () => {
     user.next(undefined);
     finish({ refundCents: 3900, remaining: 9, revision: 'late' });
     await settle(h);
-    expect(button(h, 'Confirm return')).toBeUndefined();
+    expect(button(h, 'Confirm return to balance')).toBeUndefined();
     expect(api.confirm).not.toHaveBeenCalled();
   });
-  it('keeps the order on ambiguous failure and starts a fresh one only after verified unpaid expiry', async () => {
+  async function enterChannel(h: RouterTestingHarness, handle = '@creator') {
+    const input = h.routeNativeElement?.querySelector<HTMLInputElement>(
+      'askstage-verified-plan-checkout input',
+    );
+    if (!input) throw Error('Missing channel');
+    input.value = handle;
+    input.dispatchEvent(new Event('input'));
+    await settle(h);
+  }
+  async function reviewPrice(h: RouterTestingHarness) {
+    click(h, 'Verify audience and price');
+    await vi.waitFor(async () => {
+      await settle(h);
+      expect(
+        h.routeNativeElement?.querySelector(
+          'askstage-verified-plan-checkout [role=status]',
+        ),
+      ).toBeNull();
+    });
+  }
+  it('prices the selected channel at purchase for a first-time creator and ignores the public tier', async () => {
+    api.list.mockResolvedValue({ purchases: [] });
     const h = await RouterTestingHarness.create(
       '/purchases?space=a&tier=0&plan=pack5',
     );
     await settle(h);
+    expect(api.quoteCheckout).not.toHaveBeenCalled();
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    await enterChannel(h);
+    await reviewPrice(h);
+    expect(planningShows).not.toHaveBeenCalled();
+    expect(api.quoteCheckout).toHaveBeenCalledWith(
+      'a',
+      { platform: 'youtube', handle: '@creator' },
+      'pack5',
+      expect.any(String),
+    );
+    const visible = h.routeNativeElement?.textContent;
+    for (const evidence of [
+      '@verified-channel',
+      '1,010',
+      '1,000–9,999',
+      '€125.00',
+    ])
+      expect(visible).toContain(evidence);
+    expect(visible).not.toContain('€75.00');
+    expect(api.checkout).not.toHaveBeenCalled();
+    expect(
+      h.routeNativeElement?.querySelector(
+        'a[href="/payment-and-refund-policy/"]',
+      ),
+    ).toBeTruthy();
+    click(h, 'Continue to payment');
+    await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(1));
+    await settle(h);
+    expect(api.checkout).toHaveBeenCalledWith(
+      'a',
+      expect.any(String),
+      { platform: 'youtube', handle: '@creator' },
+      'pack5',
+      'receipt-1',
+    );
+    expect(h.routeNativeElement?.querySelector('[role=alert]')).toBeTruthy();
+  });
+  it('checks only the saved original for the signed buyer after admissions close', async () => {
+    TestBed.overrideProvider(ASKSTAGE_OPEN_CHECKOUT_PLANS, { useValue: [] });
+    api.list.mockResolvedValue({
+      purchases: [record],
+      checkoutObservation: true,
+    });
+    const channel = { platform: 'youtube', handle: '@creator' };
+    const fingerprint = JSON.stringify([
+      'u1',
+      'a',
+      'pack5',
+      channel.platform,
+      channel.handle,
+    ]);
+    const digest = new Uint8Array(
+      await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(fingerprint),
+      ),
+    );
+    const key =
+      'askstage.plan-checkout.' +
+      Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+    const original = JSON.stringify({
+      id: 'old-1',
+      quote: {
+        ...channel,
+        handle: '@verified',
+        subscribers: 999,
+        tier: '0',
+        amountMinor: 7500,
+        currency: 'EUR',
+        plan: 'pack5',
+        revision: 'frozen-token',
+      },
+    });
+    sessionStorage.setItem(key, original);
+    const h = await RouterTestingHarness.create('/purchases?space=a');
+    await settle(h);
+    const select = h.routeNativeElement?.querySelector<HTMLSelectElement>(
+      'label select:has(option[value="pack5"])',
+    );
+    if (!select) throw new Error('Missing original plan selection');
+    select.value = 'pack5';
+    select.dispatchEvent(new Event('change'));
+    await settle(h);
+    await enterChannel(h);
+    click(h, 'Check original checkout');
+    await vi.waitFor(async () => {
+      await settle(h);
+      expect(h.routeNativeElement?.textContent).toContain(
+        'The original checkout is still open.',
+      );
+    });
+    expect(api.observeCheckout).toHaveBeenCalledWith(
+      'a',
+      'old-1',
+      channel,
+      'pack5',
+      'frozen-token',
+    );
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    expect(api.quoteCheckout).not.toHaveBeenCalled();
+    expect(api.checkout).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(key)).toBe(original);
+    user.next('different');
+    await settle(h);
+    await enterChannel(h);
+    click(h, 'Check original checkout');
+    await vi.waitFor(async () => {
+      await settle(h);
+      expect(h.routeNativeElement?.textContent).toContain(
+        'No earlier checkout',
+      );
+    });
+    expect(api.observeCheckout).toHaveBeenCalledTimes(1);
+  });
+  it('uses a selected draft as an editable locator and always gets fresh verification', async () => {
+    planningShows.mockResolvedValue([
+      {
+        ...draft('a', 'current'),
+        channel: { platform: 'twitch', handle: '@original' },
+      },
+      {
+        ...draft('b', 'foreign'),
+        channel: { platform: 'youtube', handle: '@foreign' },
+      },
+      {
+        ...draft('a', 'text'),
+        level: { kind: 'text' },
+        channel: { platform: 'youtube', handle: '@text' },
+      },
+    ]);
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&tier=0&plan=pack10',
+    );
+    await settle(h);
+    click(h, 'Use a channel from a draft');
+    await settle(h);
+    const select = h.routeNativeElement?.querySelector<HTMLSelectElement>(
+      'askstage-verified-plan-checkout select',
+    );
+    if (!select) throw Error('Missing draft selector');
+    expect(Array.from(select.options).map((o) => o.value)).toEqual([
+      '',
+      'current',
+    ]);
+    select.value = 'current';
+    select.dispatchEvent(new Event('change'));
+    await settle(h);
+    expect(api.quoteCheckout).not.toHaveBeenCalled();
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    await reviewPrice(h);
+    expect(api.quoteCheckout).toHaveBeenCalledWith(
+      'a',
+      { platform: 'twitch', handle: '@original' },
+      'pack10',
+      expect.any(String),
+    );
+  });
+  it('retains an ambiguous order until a definite expiry; then verifies again', async () => {
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&tier=0&plan=pack5',
+    );
+    await settle(h);
+    await enterChannel(h);
+    await reviewPrice(h);
     api.checkout.mockRejectedValueOnce(new Error('network'));
     click(h, 'Continue to payment');
+    await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(1));
     await settle(h);
+    await h.navigateByUrl('/purchases?space=b');
+    await settle(h);
+    await h.navigateByUrl('/purchases?space=a&tier=0&plan=pack5');
+    await settle(h);
+    await enterChannel(h);
+    api.quoteCheckout.mockImplementationOnce(async (_space, channel, plan) => ({
+      ...channel,
+      plan,
+      revision: 'changed',
+      amountMinor: 17500,
+      currency: 'EUR',
+      subscribers: 20000,
+      tier: '2',
+    }));
+    await reviewPrice(h);
+    expect(h.routeNativeElement?.textContent).toContain(
+      'previous checkout may still be open',
+    );
+    expect(h.routeNativeElement?.textContent).toContain('€125.00');
+    expect(api.quoteCheckout).toHaveBeenCalledTimes(1);
     api.checkout.mockRejectedValueOnce(
       new HttpErrorResponse({
         status: 409,
@@ -355,38 +958,140 @@ describe('organizer purchase management', () => {
       }),
     );
     click(h, 'Continue to payment');
+    await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(2));
     await settle(h);
-    expect(api.checkout.mock.calls[1][1]).toBe(api.checkout.mock.calls[0][1]);
+    expect(api.checkout.mock.calls[0][1]).toBe(
+      api.quoteCheckout.mock.calls[0][3],
+    );
+    expect(api.checkout.mock.calls[0][1]).toBe(api.checkout.mock.calls[1][1]);
+    expect(button(h, 'Continue to payment')).toBeUndefined();
     expect(h.routeNativeElement?.textContent).toContain(
       'expired without payment',
     );
-    expect(api.checkout).toHaveBeenCalledTimes(2);
+    await reviewPrice(h);
     click(h, 'Continue to payment');
-    await settle(h);
+    await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(3));
     expect(api.checkout.mock.calls[2][1]).not.toBe(
       api.checkout.mock.calls[0][1],
     );
   });
-  it('rejects an unexpected checkout destination and waits for an explicit purchase action', async () => {
+  it('requires a fresh review after a changed revision and clears it after editing the channel', async () => {
     const h = await RouterTestingHarness.create(
-      '/purchases?space=a&tier=0&plan=pack5',
+      '/purchases?space=a&tier=0&plan=weekly',
     );
     await settle(h);
+    await enterChannel(h);
+    await reviewPrice(h);
+    api.checkout.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: { error: { code: 'purchase_quote_changed' } },
+      }),
+    );
+    click(h, 'Continue to payment');
+    await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(1));
+    await settle(h);
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    expect(h.routeNativeElement?.textContent).toContain('price changed');
+    await reviewPrice(h);
+    await enterChannel(h, '@different');
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    expect(h.routeNativeElement?.textContent).not.toContain(
+      '@verified-channel',
+    );
+  });
+  it('offers manual verification for hidden counts, and keeps infrastructure failure retryable', async () => {
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&tier=0&plan=monthly',
+    );
+    await settle(h);
+    await enterChannel(h);
+    api.quoteCheckout.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: { error: { code: 'purchase_audience_unverified' } },
+      }),
+    );
+    await reviewPrice(h);
     expect(
       h.routeNativeElement?.querySelector(
-        'a[href="/payment-and-refund-policy/"]',
+        'a[href^="mailto:support@askstage.tv"]',
       ),
     ).toBeTruthy();
-    expect(api.checkout).not.toHaveBeenCalled();
-    click(h, 'Continue to payment');
-    await settle(h);
-    expect(api.checkout).toHaveBeenCalledWith(
-      'a',
-      expect.any(String),
-      '0',
-      'pack5',
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    api.quoteCheckout.mockRejectedValueOnce(
+      new HttpErrorResponse({ status: 503 }),
     );
-    expect(h.routeNativeElement?.querySelector('[role=alert]')).toBeTruthy();
+    await reviewPrice(h);
+    expect(
+      h.routeNativeElement?.querySelector(
+        'a[href^="mailto:support@askstage.tv"]',
+      ),
+    ).toBeNull();
+    expect(api.checkout).not.toHaveBeenCalled();
+    api.quoteCheckout.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 503,
+        error: { error: { code: 'purchase_audience_unavailable' } },
+      }),
+    );
+    await reviewPrice(h);
+    expect(
+      h.routeNativeElement?.querySelector(
+        'a[href^="mailto:support@askstage.tv"]',
+      ),
+    ).toBeTruthy();
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+  });
+  it('accepts a verified zero, rejects an absent count and discards a late cross-account quote', async () => {
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&tier=5&plan=pack5',
+    );
+    await settle(h);
+    await enterChannel(h);
+    const base = await api.quoteCheckout(
+      'a',
+      { platform: 'youtube', handle: '@zero' },
+      'pack5',
+      'request',
+    );
+    api.quoteCheckout.mockResolvedValueOnce({
+      ...base,
+      tier: '0',
+      amountMinor: 7500,
+      subscribers: 0,
+    });
+    await reviewPrice(h);
+    expect(h.routeNativeElement?.textContent).toContain(
+      '0 subscribers or followers',
+    );
+    expect(h.routeNativeElement?.textContent).toContain('600 person-minutes');
+    expect(h.routeNativeElement?.textContent).not.toContain(
+      '3,600 person-minutes',
+    );
+    await enterChannel(h, '@missing');
+    api.quoteCheckout.mockResolvedValueOnce({
+      ...base,
+      subscribers: undefined as unknown as number,
+    });
+    await reviewPrice(h);
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    let finish!: (q: typeof base) => void;
+    api.quoteCheckout.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          finish = r;
+        }),
+    );
+    click(h, 'Verify audience and price');
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    user.next(undefined);
+    finish(base);
+    await settle(h);
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    expect(h.routeNativeElement?.textContent).not.toContain(
+      '@verified-channel',
+    );
   });
 });
 
@@ -402,4 +1107,34 @@ describe('hosted checkout destination', () => {
     expect(
       hostedCheckoutURL('https://checkout.stripe.com/c/pay/cs_test_1'),
     ).toBe('https://checkout.stripe.com/c/pay/cs_test_1'));
+});
+
+describe('signed-in purchase quote transport', () => {
+  it('submits only the original locator and reviewed revision through the native API', async () => {
+    const post = vi.fn(() => of({}));
+    TestBed.configureTestingModule({
+      providers: [{ provide: SneatApiService, useValue: { post } }],
+    });
+    const api = TestBed.inject(PurchaseApi);
+    const channel = { platform: 'youtube', handle: '@channel' };
+    await api.quoteCheckout('team', channel, 'weekly', 'request');
+    await api.checkout('team', 'request', channel, 'weekly', 'review-id');
+    expect(post.mock.calls).toEqual([
+      [
+        'askstage/quote_purchase_checkout',
+        { spaceID: 'team', channel, plan: 'weekly', requestID: 'request' },
+      ],
+      [
+        'askstage/purchase_checkout',
+        {
+          spaceID: 'team',
+          channel,
+          plan: 'weekly',
+          revision: 'review-id',
+          requestID: 'request',
+        },
+      ],
+    ]);
+    TestBed.resetTestingModule();
+  });
 });

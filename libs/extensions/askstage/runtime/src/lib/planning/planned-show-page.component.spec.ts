@@ -25,6 +25,11 @@ import {
   typeInto,
 } from './planning-fakes.testing';
 import { PlanLookup } from './planning-routes';
+import {
+  ASKSTAGE_SINGLE_SHOW_CHECKOUT_API,
+  ASKSTAGE_SINGLE_SHOW_CHECKOUT_NAVIGATE,
+  ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED,
+} from './single-show-checkout-api';
 
 let api: FakePlanningApi;
 let dialogs: FakeDialogs;
@@ -69,6 +74,72 @@ beforeEach(() => {
 afterEach(() => TestBed.resetTestingModule());
 
 describe('PlannedShowPageComponent', () => {
+  it('invalidates a pending TEST checkout when Ionic caches this page after leaving', async () => {
+    const show = { ...DATED_SHOW, level: { kind: 'video' as const } };
+    api.shows = [show];
+    const quote = {
+      spaceID: show.spaceID,
+      showID: show.id,
+      tier: '2',
+      priceCents: 3900,
+      currency: 'EUR',
+      scheduledStart: show.start,
+      channel: { platform: 'youtube', handle: '@studio' },
+      quoteRevision: 'a'.repeat(64),
+      terms: {
+        version: 'test-terms-1',
+        refundTerms: 'test-refunds-1',
+        text: 'Local TEST show.',
+        refundText: 'Full original charge.',
+      },
+    };
+    let release!: (value: unknown) => void;
+    const open = vi.fn().mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const navigate = vi.fn();
+    TestBed.overrideProvider(ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED, {
+      useValue: true,
+    });
+    TestBed.overrideProvider(ASKSTAGE_SINGLE_SHOW_CHECKOUT_API, {
+      useValue: { quote: async () => quote, open },
+    });
+    TestBed.overrideProvider(ASKSTAGE_SINGLE_SHOW_CHECKOUT_NAVIGATE, {
+      useValue: navigate,
+    });
+    const { fixture } = setup();
+    fixture.componentRef.setInput('singleTier', '2');
+    fixture.componentRef.setInput('space', show.spaceID);
+    fixture.componentRef.setInput('show', show.id);
+    await settle(fixture);
+    find(fixture, 'ion-checkbox').dispatchEvent(
+      new CustomEvent('ionChange', { detail: { checked: true } }),
+    );
+    fixture.detectChanges();
+    find(fixture, '[data-test=open-single-show-checkout]').click();
+    await settle(fixture);
+    expect(open).toHaveBeenCalledTimes(1);
+    fixture.componentInstance.ionViewWillLeave();
+    release({
+      spaceID: show.spaceID,
+      showID: show.id,
+      chargeID: 'charge-a',
+      state: 'awaiting_payment',
+      terms: quote.terms,
+      url: 'https://checkout.stripe.com/c/pay/cs_test_a',
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(navigate).not.toHaveBeenCalled();
+    fixture.componentInstance.ionViewWillEnter();
+    await settle(fixture);
+    expect(
+      (find(fixture, 'ion-checkbox') as HTMLElement & { checked: boolean })
+        .checked,
+    ).toBe(false);
+  });
   it('shows the plan from show_by_code: title, agenda, "Planned", its link, its date and who can see it', async () => {
     const { fixture } = setup();
     const text = await settle(fixture);
@@ -461,6 +532,33 @@ describe('PlannedShowPageComponent', () => {
     },
   );
 
+  it.each([
+    [409, 'redemption_audience_exceeds_band', false],
+    [409, 'redemption_audience_unverified', true],
+    [503, 'redemption_audience_unavailable', true],
+  ] as const)(
+    'preserves the balance on a definitive %s %s redemption refusal',
+    async (status, code, manual) => {
+      api.shows = [{ ...DATED_SHOW, level: { kind: 'video' } }];
+      api.failNext.publish = refusal(status, code);
+      const { fixture } = setup();
+      await settle(fixture);
+      el(fixture, 'publish').click();
+      await settle(fixture);
+      expect(el(fixture, 'error').textContent).toContain(
+        'credit balance is unchanged',
+      );
+      expect(
+        fixture.nativeElement.querySelector(
+          'a[href="/purchases?space=' + DATED_SHOW.spaceID + '"]',
+        ),
+      ).toBeTruthy();
+      expect(!!fixture.nativeElement.querySelector('a[href^="mailto:"]')).toBe(
+        manual,
+      );
+      expect(has(fixture, 'published')).toBe(false);
+    },
+  );
   describe('Cancel (cancel_show, askstage#22)', () => {
     async function published() {
       const r = setup();

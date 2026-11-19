@@ -8,6 +8,7 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 )
@@ -153,6 +154,26 @@ func countRecords(ctx context.Context, qe dal.QueryExecutor, ref dal.CollectionR
 	return len(records), err
 }
 
+// countParticipants streams the existing person records. A recording draft or
+// private-room visit alone is not a question or a vote (video sheet V2).
+func countParticipants(ctx context.Context, qe dal.QueryExecutor, show dal4askstage.ShowRef) (int, error) {
+	query := dal.NewQueryBuilder(dal.From(dal4askstage.NewPeopleRef(show))).SelectIntoRecord(func() record.Record {
+		return record.NewRecordWithIncompleteKey(const4askstage.PeopleCollection, reflect.String, new(dbo4askstage.PersonDbo))
+	})
+	reader, err := qe.ExecuteQueryToRecordsReader(ctx, query)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	err = dal.SelectAll(ctx, reader, func(r record.Record) {
+		person := r.Data().(*dbo4askstage.PersonDbo)
+		if len(person.Mine) > 0 || len(person.Votes) > 0 {
+			count++
+		}
+	})
+	return count, err
+}
+
 // countUsage is the count of Sheet E and Appendix E: once, from 60 s after
 // End. A read-only transaction reads S (a count already written, or a show
 // not yet due, answers at once) and counts the question and person records;
@@ -162,13 +183,15 @@ func countRecords(ctx context.Context, qe dal.QueryExecutor, ref dal.CollectionR
 // that finds usage set returns it unchanged, writing nothing.
 //
 // Between the two transactions no question can be submitted (T1 reads C)
-// and a person record is made only by a submit or a vote. Votes are checked
+// and recording-only or follow-up-only people are excluded. Votes are checked
 // against a copy at most 5 s old and given 10 s, so all of them are expected
 // saved within about 15 s of End, a TARGET the 60 s wait covers (Appendix
 // E): a vote saved later than that is in the tallies but can be missing
 // from usage, as the sheet accepts.
 func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*dbo4askstage.ShowUsage, error) {
 	var questions, people int
+	var clipStamp string
+	var clipBoardVersion int
 	var counted *dbo4askstage.ShowUsage
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
 		s := new(dbo4askstage.ShowDbo)
@@ -184,7 +207,25 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 		if questions, err = countRecords(ctx, tx, dal4askstage.NewQuestionsRef(show)); err != nil {
 			return err
 		}
-		people, err = countRecords(ctx, tx, dal4askstage.NewPeopleRef(show))
+		clipStamp = ""
+		// Existing recordings need a durable disposition even on a writer
+		// without an object-store binding. An empty show needs no extra reads.
+		if questions > 0 && s.State == dbo4askstage.ShowStateEnded && s.LevelKind() == dbo4askstage.LevelVideo {
+			if validateTakeID(s.StampID, "st_") != nil {
+				// Older shows can have typed questions and only an Open stamp.
+				// Require the original Show stamp when a recording actually exists.
+				if err := requireNoRecordings(ctx, tx, show); err != nil {
+					return err
+				}
+			} else {
+				o, _, err := getOpen(ctx, tx, show)
+				if err != nil {
+					return err
+				}
+				clipStamp, clipBoardVersion = s.StampID, o.V
+			}
+		}
+		people, err = countParticipants(ctx, tx, show)
 		return err
 	})
 	if err != nil {
@@ -192,6 +233,11 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 	}
 	if counted != nil {
 		return counted, nil
+	}
+	if clipStamp != "" {
+		if err := f.markEndedPrivateClips(ctx, show, clipStamp); err != nil {
+			return nil, err
+		}
 	}
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		s := new(dbo4askstage.ShowDbo)
@@ -205,6 +251,12 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 		o, oRec, err := getOpen(ctx, tx, show)
 		if err != nil {
 			return err
+		}
+		// Hide remains authorized after End. If a moderator hid an approved
+		// clip while cleanup was reading its pages, the next count must
+		// revisit that original before usage can retire discovery.
+		if clipStamp != "" && (s.StampID != clipStamp || o.V != clipBoardVersion) {
+			return ErrTryAgain
 		}
 		votes := 0
 		for n := range s.Settings.Counters {
@@ -234,12 +286,12 @@ func (f *Facade) countUsage(ctx context.Context, show dal4askstage.ShowRef) (*db
 		// The count finishes the End: nothing more for the sweep to look at
 		// (Sheet 1d, C-5; owner, 2026-11-16).
 		usageUpdate := set(usage, dbo4askstage.FieldUsage)
-		if f.purchasedVideo(show, s) {
+		if f.purchasedVideo(show, s) || (s.Charge != nil && s.Charge.State == "paid") {
 			// Only the paid sweep clears the retry after both the count and
 			// authoritative delivery resolution have completed.
 			err = write(ctx, tx, sRec.Key(), usageUpdate)
 		} else {
-			err = write(ctx, tx, sRec.Key(), usageUpdate, set(nil, dbo4askstage.FieldSweepAt))
+			err = write(ctx, tx, sRec.Key(), usageUpdate, retireVideoSweep(s))
 		}
 		if err != nil {
 			return err

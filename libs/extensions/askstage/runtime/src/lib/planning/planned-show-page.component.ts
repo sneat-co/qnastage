@@ -18,6 +18,8 @@
 // in the visit that published it; reloaded, its address is the public page.
 
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
+import { SingleShowCheckoutComponent } from './single-show-checkout.component';
+import { ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from './single-show-checkout-api';
 import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
   ChangeDetectionStrategy,
@@ -97,6 +99,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './planning-page.scss',
   imports: [
+    SingleShowCheckoutComponent,
     FollowUpLinkComponent,
     RouterLink,
     IonBadge,
@@ -247,7 +250,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
               </ion-card>
             }
 
-            @if (followUpVisible() && show.level.kind === 'video') {
+            @if (pageActive() && show.level.kind === 'video') {
               <askstage-follow-up-link
                 [code]="show.code"
                 [phase]="show.state"
@@ -532,6 +535,28 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
               </ion-list>
             }
 
+            @if ($redemptionHelp(); as help) {
+              <p>
+                <a
+                  routerLink="/purchases"
+                  [queryParams]="{ space: show.spaceID }"
+                  >View available shows by audience band</a
+                >
+              </p>
+              <p>
+                <a [routerLink]="['/', show.code, 'edit']"
+                  >Change this show’s channel</a
+                >
+              </p>
+              @if (help === 'verification') {
+                <p>
+                  <a
+                    href="mailto:support@askstage.tv?subject=Channel%20audience%20verification"
+                    >Request manual audience verification</a
+                  >
+                </p>
+              }
+            }
             <div class="actions">
               @if (planning) {
                 @if (
@@ -554,18 +579,25 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                 } @else if (checkoutTier(); as tier) {
                   <section data-test="single-show-handoff">
                     <h2>Single-show checkout</h2>
-                    @if (show.level.kind === 'text') {
+                    @if (singleShowTestCheckoutEnabled) {
+                      <askstage-single-show-checkout
+                        [show]="show"
+                        [active]="pageActive()"
+                      />
+                    } @else {
+                      @if (show.level.kind === 'text') {
+                        <p>
+                          Text shows are free. Select Video above to prepare a
+                          paid show.
+                        </p>
+                      } @else if (!show.start) {
+                        <p>Set a date for this video show.</p>
+                      }
                       <p>
-                        Text shows are free. Select Video above to prepare a
-                        paid show.
+                        Payment for {{ show.title }} is not open yet. Your draft
+                        is saved.
                       </p>
-                    } @else if (!show.start) {
-                      <p>Set a date for this video show.</p>
                     }
-                    <p>
-                      Payment for {{ show.title }} is not open yet. Your draft
-                      is saved.
-                    </p>
                     <a
                       routerLink="/checkout"
                       [queryParams]="{
@@ -660,13 +692,16 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
   `,
 })
 export class PlannedShowPageComponent {
+  protected readonly singleShowTestCheckoutEnabled = inject(
+    ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED,
+  );
   private readonly changeDetector = inject(ChangeDetectorRef);
-  protected readonly followUpVisible = signal(true);
+  protected readonly pageActive = signal(true);
   ionViewWillEnter() {
-    this.followUpVisible.set(true);
+    this.pageActive.set(true);
   }
   ionViewWillLeave() {
-    this.followUpVisible.set(false);
+    this.pageActive.set(false);
     this.changeDetector.detectChanges();
   }
   protected readonly appHome = inject(ASKSTAGE_APP_HOME);
@@ -705,6 +740,9 @@ export class PlannedShowPageComponent {
   protected readonly $error = signal<string | undefined>(undefined);
   /** cancel_show answered that the show is still a plan: offer Delete. */
   protected readonly $offerDelete = signal(false);
+  protected readonly $redemptionHelp = signal<
+    'band' | 'verification' | undefined
+  >(undefined);
   protected readonly $show = computed(() => {
     const st = this.$state();
     return st.kind === 'show' ? st.show : undefined;
@@ -723,6 +761,7 @@ export class PlannedShowPageComponent {
 
   private setError(text: string | undefined, offerDelete = false): void {
     this.$error.set(text);
+    this.$redemptionHelp.set(undefined);
     this.$offerDelete.set(offerDelete);
   }
 
@@ -868,6 +907,29 @@ export class PlannedShowPageComponent {
       });
       this.$state.set({ kind: 'show', show: published });
     } catch (err) {
+      if (this.$show() !== show) return;
+      const status = (err as { status?: number })?.status;
+      const code = (err as { error?: { error?: { code?: string } } })?.error
+        ?.error?.code;
+      if (show.level.kind === 'video') {
+        if (status === 409 && code === 'redemption_audience_exceeds_band') {
+          this.setError(
+            'This channel’s audience is larger than your available show credits cover. Your credit balance is unchanged.',
+          );
+          this.$redemptionHelp.set('band');
+          return;
+        }
+        if (
+          (status === 409 && code === 'redemption_audience_unverified') ||
+          (status === 503 && code === 'redemption_audience_unavailable')
+        ) {
+          this.setError(
+            'We couldn’t verify this channel’s current audience. Your credit balance is unchanged. Retry or request a manual check.',
+          );
+          this.$redemptionHelp.set('verification');
+          return;
+        }
+      }
       this.setError(
         planningErrorText(
           err,

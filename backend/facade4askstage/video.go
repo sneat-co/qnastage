@@ -7,9 +7,11 @@ import (
 	"log/slog"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	paymentus "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 
 	"github.com/sneat-co/askstage/backend/dal4askstage"
@@ -66,12 +68,47 @@ func (t StreamTarget) Validate() error {
 	return nil
 }
 
+// A streamer opts into receiving a second destination. An older host driver
+// must refuse a two-destination start before the show goes live.
+type simulcastCapability interface {
+	ValidateSimulcast(first, second StreamTarget) error
+}
+
+func validateVideoTargets(first StreamTarget, second *StreamTarget, streamer ShowStreamer) error {
+	if err := first.Validate(); err != nil {
+		return err
+	}
+	if second == nil {
+		return nil
+	}
+	if err := second.Validate(); err != nil {
+		return err
+	}
+	if first.endpointIdentity() == second.endpointIdentity() {
+		return fmt.Errorf("%w: %w", ErrBadRequest, errStreamTarget)
+	}
+	supported, ok := streamer.(simulcastCapability)
+	if !ok {
+		return ErrRoomUnavailable
+	}
+	return supported.ValidateSimulcast(first, *second)
+}
+
+// endpointIdentity is called only after Validate. Scheme and hostname are
+// case-insensitive, while the ingest path and stream key must retain case.
+func (t StreamTarget) endpointIdentity() string {
+	u, _ := url.Parse(t.URL)
+	u.Host = strings.ToLower(u.Host)
+	return strings.TrimRight(u.String(), "/") + "/" + t.Key
+}
+
 // VideoStream is one stream start: where, for how long at most (the granted
 // limit plus the wrap-up, C5) and the on-stream mark (D7).
 type VideoStream struct {
-	Target      StreamTarget
-	MaxDuration time.Duration
-	Overlay     string
+	Target       StreamTarget
+	SecondTarget *StreamTarget
+	MaxDuration  time.Duration
+	Overlay      string
 }
 
 // ShowRoom moves a show's room close (the host: Meetingus RoomTiming).
@@ -89,7 +126,8 @@ type ShowStreamer interface {
 // VideoStartRequest is a video go-live: the show and the creator's target.
 type VideoStartRequest struct {
 	ShowRequest
-	Target StreamTarget
+	Target       StreamTarget
+	SecondTarget *StreamTarget
 }
 
 func (f *Facade) unpaidVideo(space coretypes.SpaceID) bool {
@@ -137,7 +175,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		}
 	}
 	checkPorts := func() error {
-		if err := req.Target.Validate(); err != nil {
+		if err := validateVideoTargets(req.Target, req.SecondTarget, f.streamer); err != nil {
 			return err
 		}
 		if f.showEntries == nil {
@@ -156,7 +194,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	var p *PlannedShow
 	var clock showclock4askstage.ShowClock
 	var s *dbo4askstage.ShowDbo
-	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+	err = f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *paymentus.DirectChargeFundingRequest) error {
 		if configured {
 			if err := f.videoStartAuthority(ctx, tx, show, caller); err != nil {
 				return err
@@ -168,12 +206,18 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		if s, err = readShow(ctx, tx, show); err != nil {
 			return err
 		}
-		if err := f.videoPurchaseGate(ctx, tx, show, s); err != nil {
+		if err := f.videoPurchaseGate(ctx, tx, show, s, approved); err != nil {
 			return err
 		}
 		entry, err := f.readEntryBrief(ctx, tx, show)
 		if err != nil {
 			return err
+		}
+		if approved != nil && (entry.ID != show.ShowID || entry.Canceled) {
+			return ErrInvalidState
+		}
+		if s.Kind != dbo4askstage.ShowKind || s.StampID == "" {
+			return ErrInvalidState
 		}
 		if f.purchasedVideo(show, s) {
 			if err := f.purchasedShows.CheckReserved(ctx, tx, show, entry.Start); err != nil {
@@ -218,20 +262,37 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	if err := f.showRoom.SetRoomClose(ctx, show, clock.ClosesAt()); err != nil {
 		return nil, err
 	}
+	original := s
 	s, p, err = f.videoDispatchSnapshot(ctx, caller, show, clock)
 	if err != nil {
 		return nil, err
 	}
+	if !sameVideoStart(s, original) {
+		return nil, ErrInvalidState
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	stream := VideoStream{Target: req.Target, MaxDuration: clock.StreamMaxDuration(), Overlay: streamMark(s.Code, s.Channel)}
-	if err := f.streamer.StartStream(ctx, show, stream); err != nil {
-		if werr := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-			return write(ctx, tx, dal4askstage.NewShowKey(show), set(StreamErrorStart, dbo4askstage.FieldStream, "lastError"))
-		}); werr != nil {
-			return nil, errors.Join(ErrStreamFailed, werr)
+	stream := VideoStream{Target: req.Target, SecondTarget: req.SecondTarget, MaxDuration: clock.StreamMaxDuration(), Overlay: streamMark(s.Code, s.Channel)}
+	startErr := f.streamer.StartStream(ctx, show, stream)
+	// Provider errors can follow a successful remote start. Reconcile after
+	// either reply, even when the organizer disconnected during the call.
+	verify, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
+	defer cancel()
+	terminal, verifyErr := f.verifyVideoStartResult(verify, show, s, startErr != nil)
+	if verifyErr != nil {
+		if startErr != nil {
+			return nil, errors.Join(ErrStreamFailed, verifyErr)
 		}
+		return nil, verifyErr
+	}
+	if terminal {
+		if err := f.stopLateVideo(verify, show, s); err != nil {
+			return nil, errors.Join(ErrInvalidState, err)
+		}
+		return nil, ErrInvalidState
+	}
+	if startErr != nil {
 		return nil, ErrStreamFailed
 	}
 	return p, nil
@@ -246,6 +307,7 @@ func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo
 	if s.LevelKind() != dbo4askstage.LevelVideo {
 		return nil
 	}
+	noAllocatedRoom := false
 	roomErr := ErrRoomUnavailable
 	if f.terminalRoom != nil {
 		roomCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
@@ -254,6 +316,7 @@ func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo
 		roomErr = err
 		if roomErr == nil {
 			roomErr = outcome.Validate()
+			noAllocatedRoom = roomErr == nil && outcome.State == TerminalNoAllocatedRoom
 		}
 		if roomErr == nil && outcome.State == TerminalCleanupPending {
 			roomErr = ErrRoomCleanupPending
@@ -262,7 +325,7 @@ func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo
 	var stopErr error
 	if f.streamer != nil {
 		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
-		stopErr = f.streamer.StopStream(stopCtx, show)
+		stopErr = f.stopTerminalStream(stopCtx, show, noAllocatedRoom)
 		cancel()
 	}
 	var failures []error
@@ -272,4 +335,19 @@ func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo
 		}
 	}
 	return failures
+}
+
+// A fresh coordinator has no process-local stream entries. A verified terminal
+// room or an unknown room outcome requires the owning driver to recover the
+// original persisted room epochs. The explicit no-room result still permits
+// cleanup of any existing in-process obligation without requiring a locator.
+func (f *Facade) stopTerminalStream(ctx context.Context, show dal4askstage.ShowRef, noAllocatedRoom bool) error {
+	if !noAllocatedRoom {
+		if recovery, ok := f.streamer.(interface {
+			RecoverKnownLocation(context.Context, dal4askstage.ShowRef) error
+		}); ok {
+			return recovery.RecoverKnownLocation(ctx, show)
+		}
+	}
+	return f.streamer.StopStream(ctx, show)
 }

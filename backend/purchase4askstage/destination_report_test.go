@@ -39,6 +39,19 @@ func TestSealedDestinationProjection(t *testing.T) {
 		require.Equal(t, ref, got)
 		return report, sourceError
 	})
+	assertSingle := func(want f.SingleShowDelivery, failure error) {
+		t.Helper()
+		err := e.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+			fact, err := read.SingleShowDelivery(ctx, tx, ref, show)
+			if err != nil {
+				return err
+			}
+			require.Equal(t, want, fact.Decision)
+			require.NotNil(t, fact.Intervals)
+			return nil
+		})
+		require.ErrorIs(t, err, failure)
+	}
 	decision := func() (delivered bool, err error) {
 		err = e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 			delivered, err = (RecordedShowEvidence{VerifyFinalMeasurement: read.VerifyFinalMeasurement}).Delivered(ctx, tx, ref)
@@ -54,6 +67,7 @@ func TestSealedDestinationProjection(t *testing.T) {
 	delivered, err := decision()
 	require.NoError(t, err)
 	require.True(t, delivered)
+	assertSingle(f.SingleShowDelivered, nil)
 	require.NoError(t, e.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		return tx.Get(ctx, record.NewRecordWithData(key, show))
 	}))
@@ -68,7 +82,9 @@ func TestSealedDestinationProjection(t *testing.T) {
 	delivered, err = decision()
 	require.NoError(t, err)
 	require.False(t, delivered)
+	assertSingle(f.SingleShowUndelivered, nil)
 	report.Destinations[1].Complete = false
+	assertSingle(f.SingleShowMeasurementIncomplete, nil)
 	require.NoError(t, read.Project(ctx, e.db, ref))
 	_, err = decision()
 	require.ErrorIs(t, err, ErrShowEvidencePending)
@@ -78,6 +94,7 @@ func TestSealedDestinationProjection(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, delivered)
 	report.Sealed = false
+	assertSingle("", ErrShowEvidencePending)
 	_, err = decision()
 	require.ErrorIs(t, err, ErrShowEvidencePending)
 	report.Sealed = true
@@ -170,13 +187,22 @@ func TestEndReconcilesSealedDeliveryOnce(t *testing.T) {
 	observer := FinalDestinationReader(func(context.Context, dal.ReadTransaction, dal4askstage.ShowRef) (FinalDestinationReport, error) {
 		return FinalDestinationReport{Show: ref, StampID: "stamp", ProviderStreamID: "instance", LiveAt: start, EndedAt: end, Sealed: true, Destinations: []DestinationReceipt{{Label: "one", OriginalID: "private-event", ReceiverID: "private-event", Complete: true, Received: []ReceivedSpan{{start, end}}}}}, readerErr
 	})
-	_, err := e.DestinationReservations(nil)
+	_, err := e.DestinationReservations(nil, time.Hour)
 	require.ErrorIs(t, err, ErrShowEvidencePending)
-	_, err = (&Store{}).DestinationReservations(observer)
+	_, err = e.DestinationReservations(observer, 0)
+	require.ErrorIs(t, err, ErrShowEvidencePending)
+	_, err = (&Store{}).DestinationReservations(observer, time.Hour)
 	require.Error(t, err)
 	e.now = func() time.Time { return end }
-	bookings, err := e.DestinationReservations(observer)
+	bookings, err := e.DestinationReservations(observer, time.Hour)
 	require.NoError(t, err)
+	show.Level.ReadAt = end.Add(-time.Hour)
+	setShow()
+	require.ErrorIs(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return bookings.Reserve(ctx, tx, ref, f.Caller{UserID: e.lot.Scope.PayerUserID}, show, start, start)
+	}), ErrShowEvidencePending)
+	show.Level.ReadAt = start
+	setShow()
 	require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		return bookings.Reserve(ctx, tx, ref, f.Caller{UserID: e.lot.Scope.PayerUserID}, show, start, start)
 	}))

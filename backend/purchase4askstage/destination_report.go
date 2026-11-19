@@ -44,11 +44,13 @@ type ReceivedSpan struct{ Start, End time.Time }
 // DestinationReservations is the host binding for purchased video shows.
 // End and the existing sweep both use ResolveEnded. Until a qualified observer
 // supplies the exact sealed report, neither can irreversibly resolve a booking.
-func (store *Store) DestinationReservations(read FinalDestinationReader) (f.PurchasedShows, error) {
-	if read == nil {
+func (store *Store) DestinationReservations(read FinalDestinationReader, maxAudienceAge time.Duration) (f.PurchasedShows, error) {
+	if read == nil || maxAudienceAge <= 0 {
 		return nil, ErrShowEvidencePending
 	}
-	bookings, err := store.ShowReservations(RecordedShowEvidence{Now: store.now, VerifyFinalMeasurement: read.VerifyFinalMeasurement})
+	bookings, err := store.ShowReservations(RecordedShowEvidence{
+		Now: store.now, MaxAudienceAge: maxAudienceAge, VerifyFinalMeasurement: read.VerifyFinalMeasurement,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -178,4 +180,25 @@ func (read FinalDestinationReader) projection(ctx context.Context, tx dal.ReadTr
 		intervals = append(intervals, d.StreamInterval{Start: span.Start.UTC(), Stop: &end})
 	}
 	return intervals, quality, nil
+}
+
+// SingleShowDelivery evaluates the same sealed report in the decision
+// transaction used for an individual paid show. Incomplete evidence with
+// fewer than ten confirmed minutes must go to human review.
+func (read FinalDestinationReader) SingleShowDelivery(ctx context.Context, tx dal.ReadTransaction, ref dal4askstage.ShowRef, show *d.ShowDbo) (f.SingleShowMeasurement, error) {
+	intervals, quality, err := read.projection(ctx, tx, ref, show)
+	if err != nil {
+		return f.SingleShowMeasurement{}, err
+	}
+	spans := make([]ReceivedSpan, 0, len(intervals))
+	for _, interval := range intervals {
+		spans = append(spans, ReceivedSpan{interval.Start, *interval.Stop})
+	}
+	result := f.SingleShowMeasurement{Intervals: intervals, Quality: quality, Decision: f.SingleShowUndelivered}
+	if receivedTenMinutes(spans) {
+		result.Decision = f.SingleShowDelivered
+	} else if quality == "incomplete" {
+		result.Decision = f.SingleShowMeasurementIncomplete
+	}
+	return result, nil
 }

@@ -32,7 +32,7 @@ func TestHostPromptReloadOmitsUnsafeIdentityButKeepsRevision(t *testing.T) {
 	next := e.submitAs(viewer2, "new-caller-question", "Another question")
 	e.approve(next)
 	e.clock.tick()
-	if _, err = e.f.OfferCallInByCode(t.Context(), viewer2, OfferCallInRequest{Code: r.Code, QuestionID: next, RequestID: "offer-two", Wording: "synthetic-v1"}); err != nil {
+	if _, err = e.f.OfferCallInByCode(t.Context(), viewer2, OfferCallInRequest{Code: r.Code, QuestionID: next, RequestID: "offer-two", Wording: CallerBroadcastNoticeID}); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.tick()
@@ -86,7 +86,7 @@ func TestHostPromptReloadDoesNotMaskQuestionReadFailure(t *testing.T) {
 	fac := e.facade(promptQuestionReadFault{e.db, ErrQuestionNotFound})
 	fac.callInPrompts = port
 	fac.callInConsents = c
-	fac.callInWording = "synthetic-v1"
+	fac.callInWording = CallerBroadcastNoticeID
 	if got, err := fac.HostCallInPromptByCode(t.Context(), hostUser, r.Code); !errors.Is(err, ErrQuestionNotFound) || got != nil {
 		t.Fatal("storage failure masked as absent", got, err)
 	}

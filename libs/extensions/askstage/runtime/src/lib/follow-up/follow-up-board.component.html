@@ -47,6 +47,10 @@
         You are invited to this private room. An organiser can join you here
         when they finish the previous conversation.
       </p>
+      <p>
+        Only people in this room can see and hear you here. This conversation
+        stays out of the broadcast and its recording.
+      </p>
       <ion-button
         [disabled]="busy() || !!pendingLeave()"
         (click)="open(invite.roomID, invite.name)"

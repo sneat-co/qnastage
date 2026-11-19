@@ -8,6 +8,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/showpurchase"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 )
 
 // PurchasedShows joins the show's own transaction to its purchase reservation.
@@ -31,8 +32,11 @@ func (f *Facade) purchasedVideo(show dal4askstage.ShowRef, s *dbo4askstage.ShowD
 
 // videoPurchaseGate accepts only a direct reservation for this exact show
 // or the existing explicit founder test Space. Unknown paid states fail closed.
-func (f *Facade) videoPurchaseGate(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) error {
-	if s.LevelKind() != dbo4askstage.LevelVideo || s.Charge != nil || s.Refund != nil {
+func (f *Facade) videoPurchaseGate(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, approved *p.DirectChargeFundingRequest) error {
+	if s.Refund == nil && s.Charge != nil {
+		return f.singleShowFunding(show, s, approved)
+	}
+	if approved != nil || s.LevelKind() != dbo4askstage.LevelVideo || s.Refund != nil {
 		return ErrVideoNotAvailable
 	}
 	if f.unpaidVideo(show.SpaceID) {
@@ -127,7 +131,8 @@ func (r *showReservations) Reserve(ctx context.Context, tx dal.ReadwriteTransact
 	if err != nil {
 		return err
 	}
-	b.PurchaseID = p.ID
+	// The stored booking refers to the chosen purchase, whose capacity can exceed the show tier.
+	b.PurchaseID, b.Tier = p.ID, p.Offer.Tier
 	return r.store.SaveBooking(ctx, tx, show, b)
 }
 func (r *showReservations) binding(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef) (Booking, *showpurchase.Purchase, error) {

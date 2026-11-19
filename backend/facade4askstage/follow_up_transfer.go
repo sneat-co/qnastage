@@ -101,6 +101,10 @@ func readFollowUp(ctx context.Context, tx dal.ReadSession, show dal4askstage.Sho
 	return room, rec, exists, err
 }
 
+func (f *Facade) allowsNewFollowUpPlacement(show dal4askstage.ShowRef) bool {
+	return !f.limitFollowUpPlacements || slices.Contains(f.followUpRecoveryShows, show)
+}
+
 func (f *Facade) TransferFollowUp(ctx context.Context, c Caller, r FollowUpTransfer) (FollowUpDestination, error) {
 	var answer FollowUpDestination
 	if err := callInCaller(c); err != nil {
@@ -145,6 +149,9 @@ func (f *Facade) TransferFollowUp(ctx context.Context, c Caller, r FollowUpTrans
 				return nil
 			}
 			return ErrStale
+		}
+		if !f.allowsNewFollowUpPlacement(show) {
+			return ErrRoomUnavailable
 		}
 		if s.State != dbo4askstage.ShowStateLive {
 			return ErrInvalidState

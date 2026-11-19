@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -15,6 +16,7 @@ import { combineLatest, distinctUntilChanged, map } from 'rxjs';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import {
   FollowUpSource,
+  hasFollowUpControls,
   isTemporaryFollowUpFailure,
   type FollowUpStatus,
 } from './follow-up-source';
@@ -22,13 +24,7 @@ import {
 function linkLabel(s: FollowUpStatus) {
   if (s.leavingRoomID) return 'Check private room departure';
   if (s.invitation) return 'Open your private follow-up invitation';
-  if (
-    s.canTransfer ||
-    s.canFollowUp ||
-    s.canEditThanks ||
-    s.canGrantFollowUpper
-  )
-    return 'Private follow-up';
+  if (hasFollowUpControls(s)) return 'Private follow-up';
   return undefined;
 }
 
@@ -45,6 +41,7 @@ function linkLabel(s: FollowUpStatus) {
 export class FollowUpLinkComponent {
   readonly code = input.required<string>();
   readonly phase = input.required<string>();
+  readonly callerIdentified = output<{ code: string; user: string }>();
   private readonly viewer = inject(ASKSTAGE_AUDIENCE_VIEWER);
   private readonly injector = inject(Injector);
   private readonly doc = inject(DOCUMENT);
@@ -87,8 +84,17 @@ export class FollowUpLinkComponent {
           const status = await this.injector
             .get(FollowUpSource)
             .status(scope.code, op.signal);
-          if (!op.signal.aborted)
-            this.last.set({ scope, label: linkLabel(status) });
+          if (op.signal.aborted || this.scope() !== scope) return;
+          this.last.set({ scope, label: linkLabel(status) });
+          if (
+            (status.callerTurnEnded && status.ownOnAir === false) ||
+            (status.invitation && !status.invitation.entryRequestID)
+          ) {
+            this.callerIdentified.emit({
+              code: scope.code,
+              user: scope.actor.uid,
+            });
+          }
         } catch (err) {
           if (op.signal.aborted) return;
           if (!isTemporaryFollowUpFailure(err)) {

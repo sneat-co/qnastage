@@ -1,4 +1,11 @@
+export {
+  paidShowAudienceBrackets,
+  paidShowAudienceBracket,
+} from './lib/planning/paid-show-audience-brackets';
+export { CALLER_BROADCAST_NOTICE } from './lib/call-in/caller-broadcast-notice';
 export { ASKSTAGE_APP_HOME } from './lib/app-home';
+export { ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from './lib/planning/single-show-checkout-api';
+export { SingleShowCheckoutReturnComponent } from './lib/planning/single-show-checkout-return.component';
 export {
   ASKSTAGE_CALL_IN_CONSENT,
   type CallInConsent,
@@ -103,3 +110,9 @@ export {
   type RoomAdmissionRequest,
   type RoomAdmissionResponse,
 } from './lib/room/room-admission-source';
+
+export { ASKSTAGE_PUBLIC_CLIP_PLAYBACK } from './lib/board/approved-clip.component';
+export {
+  ASKSTAGE_PARTICIPANT_CLIPS,
+  type ParticipantClipConfig,
+} from './lib/audience/participant-clip-api';

@@ -2,17 +2,20 @@ import { expect, test } from '@playwright/test';
 
 test.use({ viewport: { width: 375, height: 812 } });
 
-test('single-show checkout retains the selected show through sign-in', async ({
+test('closed single-show checkout preserves selection before sign-in', async ({
   page,
 }) => {
   await page.goto(
     '/checkout?tier=2&plan=single&space=demo-studio&show=sh_demo0000000000000001',
   );
-  const next = page.getByRole('link', { name: 'Continue with this show' });
-  await expect(next).toHaveAttribute(
-    'href',
-    '/purchases?tier=2&plan=single&space=demo-studio&show=sh_demo0000000000000001',
-  );
+  await expect(
+    page.getByText('Paid checkout has not opened for this plan.'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Continue with this show' }),
+  ).toHaveCount(0);
+  const next = page.getByRole('link', { name: 'Manage existing purchases' });
+  await expect(next).toHaveAttribute('href', '/purchases');
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -22,8 +25,7 @@ test('single-show checkout retains the selected show through sign-in', async ({
   await expect(page).toHaveURL(
     (url) =>
       url.pathname === '/login' &&
-      decodeURIComponent(url.hash) ===
-        '#/purchases?tier=2&plan=single&space=demo-studio&show=sh_demo0000000000000001',
+      decodeURIComponent(url.hash) === '#/purchases',
   );
 });
 

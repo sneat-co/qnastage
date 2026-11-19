@@ -55,6 +55,8 @@ import {
 } from '@sneat/core';
 import { provideChunkLoadErrorRecovery } from '@sneat/logging';
 import { RANDOM_ID_OPTIONS } from '@sneat/random';
+import type { AskstageReferralConfig } from '@sneat/extension-askstage';
+import { provideReferralCapture } from './referral-capture';
 import { noAnalytics } from './no-analytics';
 
 /** Errors go to the browser console only: no error-reporting service is approved for this app. */
@@ -99,12 +101,14 @@ function askstageAuthenticatedProviders(
 /** getStandardSneatProviders, minus analytics and error reporting (see the header). */
 export function askstageAppProviders(
   config: IEnvironmentConfig,
+  referrals?: Omit<AskstageReferralConfig, 'store'>,
 ): (Provider | EnvironmentProviders)[] {
   return [
     provideZonelessChangeDetection(),
     provideSneatPublicBootstrap({
       apiBaseUrl: standardSneatApiBaseUrl(config),
     }),
+    ...(referrals ? [provideReferralCapture(referrals)] : []),
     askstageAuthenticatedProviders(config),
     provideSneatIonicShell(),
     { provide: EnvConfigToken, useValue: config },

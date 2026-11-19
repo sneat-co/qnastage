@@ -82,7 +82,7 @@ func (c *cancelOnAcquired) Err() error {
 	return nil
 }
 func TestVideoOperationLockCancellationAndCleanup(t *testing.T) {
-	var ops videoOperations
+	var ops VideoOperations
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := ops.acquire(ctx, testShow); !errors.Is(err, context.Canceled) {

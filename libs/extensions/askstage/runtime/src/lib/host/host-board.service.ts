@@ -17,7 +17,7 @@ import {
   ASKSTAGE_HOST_SOURCE,
   type HostBoardAnswer,
   type QuestionCommandAnswer,
-  type QuestionCommandBody,
+  type ReviewedMediaTags,
   type ShowCommandAnswer,
   type WaitingQuestion,
 } from './host-source';
@@ -154,7 +154,19 @@ export class HostBoardService implements OnDestroy {
       const role = this.$answer()?.role;
       if (role !== undefined && role !== a.role)
         this.staffAuthorityGeneration++;
-      this.$answer.set(a);
+      // A pending clip cannot become a text submission. If a later board
+      // omits its media, keep approval closed until a complete card returns.
+      const priorClips = new Set(
+        this.$answer()
+          ?.queue.filter((q) => q.video !== undefined)
+          .map((q) => q.id),
+      );
+      const queue = a.queue.map((q) =>
+        q.video === undefined && priorClips.has(q.id)
+          ? { ...q, video: null }
+          : q,
+      );
+      this.$answer.set({ ...a, queue });
       this.$problem.set(undefined);
       this.$connected.set(true);
       // A question that left the queue on the server no longer needs hiding
@@ -214,15 +226,32 @@ export class HostBoardService implements OnDestroy {
   async command(
     command: QuestionCommand,
     questionID: string,
+    reviewed?: ReviewedMediaTags,
   ): Promise<boolean> {
     const code = this.code;
     if (!code || this.$busy().has(questionID)) return false;
+    if (command === 'approve') {
+      const q = this.$queue().find((item) => item.id === questionID);
+      if (!q || !this.$connected()) return false;
+      if (q.video !== undefined || reviewed !== undefined) {
+        if (
+          !q.video ||
+          !reviewed ||
+          !reviewed.clipTag ||
+          !reviewed.stillTag ||
+          q.video.clipTag !== reviewed.clipTag ||
+          q.video.stillTag !== reviewed.stillTag
+        )
+          return false;
+      }
+    }
     const gen = this.generation;
     this.setBusy(questionID, true);
     this.$error.set(undefined);
-    const body: QuestionCommandBody = {
+    const body = {
       code,
       questionID,
+      ...(command === 'approve' ? reviewed : undefined),
       requestID: newRequestID(),
     };
     try {

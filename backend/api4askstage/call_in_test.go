@@ -18,7 +18,7 @@ import (
 type syntheticCallInConsent struct{}
 
 func (syntheticCallInConsent) Read(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (f.CallInConsentState, error) {
-	return f.CallInConsentState{Yes: true, Wording: "synthetic-v1"}, nil
+	return f.CallInConsentState{Yes: true, Wording: f.CallerBroadcastNoticeID}, nil
 }
 func (syntheticCallInConsent) PrepareYes(context.Context, dal.ReadwriteTransaction, dal4askstage.ShowRef, string, string) (f.CallInConsentState, func(context.Context, dal.ReadwriteTransaction) error, error) {
 	return f.CallInConsentState{}, func(context.Context, dal.ReadwriteTransaction) error { return nil }, nil
@@ -34,10 +34,10 @@ func callInAPIEnv(t *testing.T) (*env, string) {
 		t.Fatal(err)
 	}
 	o := options(e.clock, 2)
-	o.CallInWording = "synthetic-v1"
+	o.CallerBroadcastWording = f.CallerBroadcastNoticeID
 	o.CallInConsents = syntheticCallInConsent{}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
-	return e, fmt.Sprintf(`{"code":%q,"questionID":%q,"requestID":"offer-one","wording":"synthetic-v1"}`, e.code, q)
+	return e, fmt.Sprintf(`{"code":%q,"questionID":%q,"requestID":"offer-one","wording":%q}`, e.code, q, f.CallerBroadcastNoticeID)
 }
 func callInScenario(t *testing.T) []recorded {
 	e, body := callInAPIEnv(t)

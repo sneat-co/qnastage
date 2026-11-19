@@ -9,13 +9,17 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 )
 
 // ErrShowEvidencePending leaves the reserved show on its original purchase
 // until AskStage can establish the audience tier or delivery from its own facts.
 var ErrShowEvidencePending = errors.New("verified show evidence is unavailable")
+
+var errShowAudiencePending = errors.Join(ErrShowEvidencePending, showpurchase.ErrAudienceUnverified)
 
 // RecordedShowEvidence consumes the server-owned snapshot. The provider
 // adapter is responsible for establishing destination health before it records
@@ -23,6 +27,9 @@ var ErrShowEvidencePending = errors.New("verified show evidence is unavailable")
 type RecordedShowEvidence struct {
 	// Now defaults to the server clock.
 	Now func() time.Time
+	// MaxAudienceAge is the host's allowed age of an audience observation at
+	// first booking. Zero disables redemption from stored audience evidence.
+	MaxAudienceAge time.Duration
 	// VerifyFinalMeasurement must match the observer's sealed result for the
 	// supplied show's exact broadcast and final intervals in this transaction.
 	// An ended show alone may still be receiving corrections.
@@ -30,19 +37,6 @@ type RecordedShowEvidence struct {
 }
 
 var _ ShowEvidence = RecordedShowEvidence{}
-
-var audienceBands = [...]struct {
-	minimum int64
-	label   string
-	tier    string
-}{
-	{0, "up to 999", "0"},
-	{1_000, "1,000–9,999", "1"},
-	{10_000, "10,000–99,999", "2"},
-	{100_000, "100,000–999,999", "3"},
-	{1_000_000, "1,000,000–9,999,999", "4"},
-	{10_000_000, "10,000,000+", "5"},
-}
 
 func (r RecordedShowEvidence) now() time.Time {
 	if r.Now != nil {
@@ -53,34 +47,35 @@ func (r RecordedShowEvidence) now() time.Time {
 
 func (r RecordedShowEvidence) AudienceTier(_ context.Context, _ dal.ReadTransaction, _ dal4askstage.ShowRef, show *dbo4askstage.ShowDbo) (string, error) {
 	if show == nil || show.LevelKind() != dbo4askstage.LevelVideo || show.Channel == nil || show.Channel.Platform == "" || show.Channel.Handle == "" {
-		return "", ErrShowEvidencePending
+		return "", errShowAudiencePending
 	}
 	level := show.Level
 	if level.Subscribers == nil {
-		return "", ErrShowEvidencePending
+		return "", errShowAudiencePending
 	}
+	var sampled time.Time
 	switch level.Source {
 	case "read":
+		sampled = level.ReadAt
 		if show.Channel.Platform != "youtube" || level.ReadAt.IsZero() || level.ReadAt.After(r.now()) {
-			return "", ErrShowEvidencePending
+			return "", errShowAudiencePending
 		}
 	case "confirmed":
 		if level.ConfirmedBy == nil || !validID(*level.ConfirmedBy) || level.ConfirmedAt == nil || level.ConfirmedAt.IsZero() || level.ConfirmedAt.After(r.now()) {
-			return "", ErrShowEvidencePending
+			return "", errShowAudiencePending
 		}
+		sampled = *level.ConfirmedAt
 	default:
-		return "", ErrShowEvidencePending
+		return "", errShowAudiencePending
 	}
-	for i := len(audienceBands) - 1; i >= 0; i-- {
-		band := audienceBands[i]
-		if *level.Subscribers >= band.minimum {
-			if strings.EqualFold(level.Band, band.label) || (band.tier == "5" && level.Band == "10,000,000 and more") {
-				return band.tier, nil
-			}
-			break
-		}
+	if r.MaxAudienceAge <= 0 || !r.now().Before(sampled.Add(r.MaxAudienceAge)) {
+		return "", errShowAudiencePending
 	}
-	return "", ErrShowEvidencePending
+	band, tier := const4askstage.AudienceBand(*level.Subscribers)
+	if tier != "" && (strings.EqualFold(level.Band, band) || tier == "5" && level.Band == "10,000,000 and more") {
+		return tier, nil
+	}
+	return "", errShowAudiencePending
 }
 
 func (r RecordedShowEvidence) Delivered(ctx context.Context, tx dal.ReadwriteTransaction, ref dal4askstage.ShowRef) (bool, error) {
@@ -138,8 +133,7 @@ func measuredDelivery(show *dbo4askstage.ShowDbo) (bool, error) {
 		(stream.Measurement != "complete" && stream.Measurement != "incomplete") {
 		return false, ErrShowEvidencePending
 	}
-	type span struct{ start, end time.Time }
-	spans := make([]span, 0, len(stream.Intervals))
+	spans := make([]ReceivedSpan, 0, len(stream.Intervals))
 	for _, interval := range stream.Intervals {
 		end := interval.Stop
 		if end == nil {
@@ -151,28 +145,36 @@ func measuredDelivery(show *dbo4askstage.ShowDbo) (bool, error) {
 		if interval.ConfirmedAt != nil && (interval.ConfirmedAt.Before(interval.Start) || interval.ConfirmedAt.After(*end)) {
 			return false, ErrShowEvidencePending
 		}
-		spans = append(spans, span{interval.Start, *end})
+		spans = append(spans, ReceivedSpan{interval.Start, *end})
 	}
-	slices.SortFunc(spans, func(a, b span) int { return a.start.Compare(b.start) })
-	var through time.Time
-	var elapsed time.Duration
-	const threshold = 10 * time.Minute
-	for _, s := range spans {
-		start := s.start
-		if start.Before(through) {
-			start = through
-		}
-		if s.end.After(start) {
-			duration := s.end.Sub(start)
-			if duration >= threshold-elapsed {
-				return true, nil
-			}
-			elapsed += duration
-			through = s.end
-		}
+	if receivedTenMinutes(spans) {
+		return true, nil
 	}
 	if stream.Measurement != "complete" {
 		return false, ErrShowEvidencePending
 	}
 	return false, nil
+}
+
+// Both pack and individual shows use the union of confirmed receiver intervals.
+func receivedTenMinutes(spans []ReceivedSpan) bool {
+	slices.SortFunc(spans, func(a, b ReceivedSpan) int { return a.Start.Compare(b.Start) })
+	var through time.Time
+	var elapsed time.Duration
+	const threshold = 10 * time.Minute
+	for _, s := range spans {
+		start := s.Start
+		if start.Before(through) {
+			start = through
+		}
+		if s.End.After(start) {
+			duration := s.End.Sub(start)
+			if duration >= threshold-elapsed {
+				return true
+			}
+			elapsed += duration
+			through = s.End
+		}
+	}
+	return false
 }

@@ -371,7 +371,19 @@ func scenario(t *testing.T, db dal.DB) map[string]string {
 		t.Fatal(err)
 	}
 	c.add(60 * time.Second)
-	if _, err := f.CountUsage(ctx, sh); err != nil { // the keys-only queries
+	// A discarded recording and a follow-up visit create real person documents;
+	// neither contributes to the final asked-or-voted total checked below.
+	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		for uid, person := range map[string]*dbo4askstage.PersonDbo{"u_recorded_only": {Recordings: 1}, "u_follow_up_only": {FollowUpRevision: 1}} {
+			if err := tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewPersonKey(sh, uid), person)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.CountUsage(ctx, sh); err != nil {
 		t.Fatal(err)
 	}
 

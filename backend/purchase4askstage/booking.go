@@ -2,6 +2,7 @@ package purchase4askstage
 
 import (
 	"context"
+	"errors"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
@@ -15,7 +16,7 @@ import (
 // ShowEvidence reads verified local tier and delivery facts, without provider
 // network calls inside a retried database transaction.
 type ShowEvidence interface {
-	AudienceTier(context.Context, dal.ReadTransaction, dal4askstage.ShowRef, *dbo4askstage.ShowDbo) (string, error)
+	f.ShowAudienceTier
 	Delivered(context.Context, dal.ReadwriteTransaction, dal4askstage.ShowRef) (bool, error)
 }
 type bookings struct {
@@ -50,6 +51,9 @@ func (b *bookings) ReadForPublish(ctx context.Context, tx dal.ReadwriteTransacti
 		return f.Booking{}, s.ErrConflict
 	}
 	tier, err := b.AudienceTier(ctx, tx, show, stored)
+	if errors.Is(err, ErrShowEvidencePending) {
+		return f.Booking{}, errors.Join(err, s.ErrRedemptionAudienceUnverified)
+	}
 	if err != nil {
 		return f.Booking{}, err
 	}
