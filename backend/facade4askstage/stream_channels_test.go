@@ -280,6 +280,9 @@ func TestStartVideoShowVerticalFailure(t *testing.T) {
 	require.Equal(t, dbo4askstage.VerticalStatusFailed, s.Stream.VerticalStatus)
 	require.Equal(t, v.clock.now(), *s.Stream.VerticalFailedAt)
 	require.Zero(t, v.stream.stops)
+	board, err := v.f.HostBoardByCode(t.Context(), organiser, v.code)
+	require.NoError(t, err)
+	require.Equal(t, dbo4askstage.VerticalStatusFailed, board.VerticalStatus)
 	at := *s.Stream.VerticalFailedAt
 
 	v.clock.tick()
