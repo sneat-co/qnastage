@@ -1,9 +1,18 @@
 name: Firestore product contract
 
+# A landing-only change (askstage.tv, its own check-askstage-tv.yml) skips this.
 on:
   pull_request:
+    paths-ignore:
+      - 'websites/askstage.tv/**'
+      - '.github/workflows/deploy-askstage-tv.yml'
+      - '.github/workflows/check-askstage-tv.yml'
   push:
     branches: [main]
+    paths-ignore:
+      - 'websites/askstage.tv/**'
+      - '.github/workflows/deploy-askstage-tv.yml'
+      - '.github/workflows/check-askstage-tv.yml'
 
 permissions:
   contents: read
