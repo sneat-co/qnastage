@@ -151,25 +151,22 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 	return err
 }
 
-// streamResume is a live show's stored picture, for a driver to resume after
-// a restart. A preset's URLs are filled here; a channel's background is left
-// to the host, which resolves Choice for Channel through videostreaming.
+// streamResume is a live show's stored picture, for a driver to resume
+// after a restart: the stored background URLs (a show live before they were
+// stored falls back to its preset, else the default preset), and vertical
+// only while its feed has not failed.
 func streamResume(s *dbo4askstage.ShowDbo, mark string) StreamResume {
-	r := StreamResume{Mark: mark}
-	if st := s.Stream; st != nil {
-		r.Vertical = st.Vertical
-		if bg := st.Background; bg != nil {
-			r.Choice = BackgroundChoice{Preset: bg.Preset, BackgroundID: bg.BackgroundID}
-		}
+	r := StreamResume{Mark: mark, Background: presetURLs(DefaultBackgroundPreset)}
+	st := s.Stream
+	if st == nil {
+		return r
 	}
-	if ch := s.Channel; ch != nil && ch.ChannelID != "" {
-		r.Channel = &ChannelChoice{Platform: ch.Platform, ChannelID: ch.ChannelID}
-	}
+	r.Vertical = st.Vertical && st.VerticalStatus != dbo4askstage.VerticalStatusFailed
 	switch {
-	case r.Choice.Preset != "":
-		r.Background = presetURLs(r.Choice.Preset)
-	case r.Channel == nil:
-		r.Background = presetURLs(DefaultBackgroundPreset)
+	case st.BackgroundURLs != nil:
+		r.Background = StreamBackgroundURLs{Landscape: st.BackgroundURLs.Landscape, Portrait: st.BackgroundURLs.Portrait}
+	case st.Background != nil && st.Background.Preset != "":
+		r.Background = presetURLs(st.Background.Preset)
 	}
 	return r
 }

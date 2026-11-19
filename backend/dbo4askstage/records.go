@@ -223,6 +223,10 @@ type ShowStream struct {
 	Vertical       bool              `json:"vertical,omitempty" firestore:"vertical,omitempty"`
 	Background     *StreamBackground `json:"background,omitempty" firestore:"background,omitempty"`
 	DestinationIDs []string          `json:"destinationIDs,omitempty" firestore:"destinationIDs,omitempty"`
+	// BackgroundURLs are the background's resolved public https URLs (at
+	// most 1024 bytes each), stored at go-live (founder-approved 2026-11-19)
+	// so a restarted host resumes the picture without resolving it again.
+	BackgroundURLs *StreamBackgroundURLs `json:"backgroundURLs,omitempty" firestore:"backgroundURLs,omitempty"`
 	// VerticalStatus is "failed" once the portrait feed stopped while the
 	// landscape stream kept going, with the time it was recorded.
 	VerticalStatus   string     `json:"verticalStatus,omitempty" firestore:"verticalStatus,omitempty"`
@@ -237,6 +241,12 @@ const VerticalStatusFailed = "failed"
 type StreamBackground struct {
 	Preset       string `json:"preset,omitempty" firestore:"preset,omitempty"`
 	BackgroundID string `json:"backgroundID,omitempty" firestore:"backgroundID,omitempty"`
+}
+
+// StreamBackgroundURLs is stream.backgroundURLs: one image per orientation.
+type StreamBackgroundURLs struct {
+	Landscape string `json:"landscape,omitempty" firestore:"landscape,omitempty"`
+	Portrait  string `json:"portrait,omitempty" firestore:"portrait,omitempty"`
 }
 
 // Stream modes (stream.mode, L35).
@@ -582,6 +592,7 @@ const (
 	FieldVertical         = "vertical"
 	FieldBackground       = "background"
 	FieldDestinationIDs   = "destinationIDs"
+	FieldBackgroundURLs   = "backgroundURLs"
 	FieldVerticalStatus   = "verticalStatus"
 	FieldVerticalFailedAt = "verticalFailedAt"
 	FieldChannels         = "channels"

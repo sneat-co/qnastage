@@ -59,8 +59,8 @@ func TestVideoSyncAfterRestartAdoptsTheStream(t *testing.T) {
 	v, x := liveThenRestarted(t, d, verticalChannelReq)
 	require.NoError(t, v.f.SyncVideoStream(t.Context(), v.show))
 	require.NoError(t, v.f.SyncVideoStream(t.Context(), v.show))
-	require.Equal(t, []StreamResume{{Mark: "AskStage.tv/" + v.code + " @alexlive", Background: presetURLs("coral-calm"),
-		Choice: BackgroundChoice{Preset: "coral-calm"}, Channel: channel, Vertical: true}}, d.resumes)
+	// The background URLs stored at go-live (the port's), not re-resolved.
+	require.Equal(t, []StreamResume{{Mark: "AskStage.tv/" + v.code + " @alexlive", Background: bgURLs, Vertical: true}}, d.resumes)
 	require.Equal(t, 2, d.update)
 	require.Zero(t, d.stop)
 	require.Equal(t, StreamRunning, x.Snapshot().Obligations[0].State)
@@ -77,6 +77,16 @@ func TestVideoSyncAfterRestartResumeFails(t *testing.T) {
 	require.Equal(t, 1, d.stop)
 	require.Zero(t, d.update)
 	require.Empty(t, x.Snapshot().Obligations)
+
+	// Remembered: the next syncs neither resume, update nor stop again.
+	require.ErrorIs(t, v.f.SyncVideoStream(t.Context(), v.show), ErrStreamNotRunning)
+	require.Len(t, d.resumes, 1)
+	require.Equal(t, 1, d.stop)
+	// A successful start forgets the failure.
+	d.resumeErr = nil
+	_, err = v.f.StartVideoShow(t.Context(), organiser, verticalChannelReq(v))
+	require.NoError(t, err)
+	require.False(t, x.adoptionFailed(v.show))
 }
 
 // A stream whose last start failed is not running: nothing is adopted.
@@ -99,17 +109,63 @@ func TestCoordinatorAdoptEdges(t *testing.T) {
 	require.ErrorIs(t, x.adopt(canceled, testShow, StreamResume{}), ErrVideoSyncUnresolved)
 	require.NoError(t, x.adopt(t.Context(), testShow, StreamResume{}))
 	require.NoError(t, x.adopt(t.Context(), testShow, StreamResume{}), "tracked: no-op")
+	// No room to track it: fail closed, stopped, and remembered.
 	other := dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: "sh_bbbbbbbbbbbbbbbbbbbb"}
 	require.ErrorIs(t, x.adopt(t.Context(), other, StreamResume{}), ErrStreamCoordinatorCapacity)
+	require.Equal(t, 1, d.stop)
+	require.ErrorIs(t, x.adopt(t.Context(), other, StreamResume{}), ErrStreamNotRunning)
+	require.Equal(t, 1, d.stop)
 	require.Len(t, d.resumes, 1)
+	// The memory is bounded: past MaxTrackedLocations it starts over.
+	third := dal4askstage.ShowRef{SpaceID: testShow.SpaceID, ShowID: "sh_cccccccccccccccccccc"}
+	x.markAdoptionFailed(third)
+	require.False(t, x.adoptionFailed(other))
+	require.True(t, x.adoptionFailed(third))
 }
 
 func TestStreamResumeOfStoredShow(t *testing.T) {
-	require.Equal(t, StreamResume{Mark: "m", Background: presetURLs(DefaultBackgroundPreset)}, streamResume(&dbo4askstage.ShowDbo{}, "m"))
-	s := &dbo4askstage.ShowDbo{Channel: &dbo4askstage.ShowChannel{Platform: "youtube", ChannelID: "UC1"},
-		Stream: &dbo4askstage.ShowStream{Background: &dbo4askstage.StreamBackground{BackgroundID: "bg1"}}}
-	require.Equal(t, StreamResume{Mark: "m", Choice: BackgroundChoice{BackgroundID: "bg1"}, Channel: &ChannelChoice{Platform: "youtube", ChannelID: "UC1"}},
-		streamResume(s, "m"), "a channel background: the host resolves it")
-	s.Stream.Background = nil
-	require.Empty(t, streamResume(s, "m").Background, "the channel default: the host resolves it")
+	def := presetURLs(DefaultBackgroundPreset)
+	require.Equal(t, StreamResume{Mark: "m", Background: def}, streamResume(&dbo4askstage.ShowDbo{}, "m"))
+	s := &dbo4askstage.ShowDbo{Stream: &dbo4askstage.ShowStream{Vertical: true, VerticalStatus: dbo4askstage.VerticalStatusFailed}}
+	require.Equal(t, StreamResume{Mark: "m", Background: def}, streamResume(s, "m"), "a failed vertical feed is not resumed")
+	s.Stream.Background = &dbo4askstage.StreamBackground{Preset: "sand-dune"}
+	require.Equal(t, presetURLs("sand-dune"), streamResume(s, "m").Background, "older show: its preset")
+	s.Stream.Background = &dbo4askstage.StreamBackground{BackgroundID: "bg1"}
+	require.Equal(t, def, streamResume(s, "m").Background, "older show, channel background: the default")
+	s.Stream.BackgroundURLs = &dbo4askstage.StreamBackgroundURLs{Landscape: "https://l", Portrait: "https://p"}
+	require.Equal(t, StreamBackgroundURLs{Landscape: "https://l", Portrait: "https://p"}, streamResume(s, "m").Background)
+}
+
+// No resume where the show has nothing running to adopt.
+func TestVideoSyncAdoptsNothingOffAir(t *testing.T) {
+	for name, setup := range map[string]func(v *videoEnv){
+		"none mode": nil,
+		"ended": func(v *videoEnv) {
+			s := v.stored()
+			s.State = dbo4askstage.ShowStateEnded
+			v.setRecord(dal4askstage.NewShowKey(v.show), s)
+		},
+		"late stop pending": func(v *videoEnv) {
+			s := v.stored()
+			s.State, s.Stream.LastError = dbo4askstage.ShowStateEnded, lateStopWithSweep
+			v.setRecord(dal4askstage.NewShowKey(v.show), s)
+		},
+		"cancelled": func(v *videoEnv) {
+			v.f.showEntries = dispatchCalendar{ShowEntryPort: v.f.showEntries, mode: "calendar_cancel"}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := &resumingDriver{verticalTestDriver: verticalTestDriver{&coordinatorDriver{}}}
+			req := verticalChannelReq
+			if setup == nil {
+				req = func(v *videoEnv) VideoStartRequest { return v.channelReq() }
+			}
+			v, _ := liveThenRestarted(t, d, req)
+			if setup != nil {
+				setup(v)
+			}
+			_ = v.f.SyncVideoStream(t.Context(), v.show)
+			require.Empty(t, d.resumes)
+		})
+	}
 }
