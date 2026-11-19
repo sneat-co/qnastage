@@ -567,3 +567,26 @@ describe('a cancelled show (slice 8: the Cancelled page lists no questions)', ()
     expect(texts()).toEqual([]);
   });
 });
+
+it('withdraws an approved clip and its duration at the first removal notice', async () => {
+  board.start();
+  await clock.advance(0);
+  const publicEntry = {
+    ...entry(1),
+    clip: 'A'.repeat(32),
+    sec: 21,
+    ai: 'Alternate text',
+    src: 'viewer' as const,
+  };
+  tr.lastList().resolve({ v: 2, removedAt: 0, entries: [publicEntry] });
+  await flush();
+  expect(board.view().rows[0]).toMatchObject({
+    clip: publicEntry.clip,
+    sec: 21,
+  });
+  board.onStamp(stamp(3, 3));
+  expect(board.view().rows[0].clip).toBeUndefined();
+  expect(board.view().rows[0].sec).toBeUndefined();
+  expect(board.view().rows[0].ai).toBeUndefined();
+  expect(board.view().rows[0].src).toBeUndefined();
+});

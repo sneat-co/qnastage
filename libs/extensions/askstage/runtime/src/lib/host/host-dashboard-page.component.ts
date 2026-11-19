@@ -12,6 +12,7 @@
 //   every command ──▶ stays here; the lists refresh from the server
 //   this page (staff confirmed) ──Open video room──▶ shared room panel ──Back──▶ dashboard
 
+import { ApprovedClipComponent } from '../board/approved-clip.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import {
   ChangeDetectionStrategy,
@@ -97,6 +98,7 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
   viewProviders: [AudienceBroadcastConsentService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ApprovedClipComponent,
     ModeratorClipReviewComponent,
     FollowUpLinkComponent,
     RouterLink,

@@ -356,6 +356,11 @@
                   <ion-label class="ion-text-wrap">
                     @if (row.text !== undefined) {
                       <p class="cur-text">{{ row.text }}</p>
+                      @if (
+                        $videoVisible() && row.clip && row.text !== undefined
+                      ) {
+                        <askstage-approved-clip [code]="code()" [row]="row" />
+                      }
                       <p>{{ row.name ?? '' }}</p>
                     } @else {
                       <p class="cur-text">
@@ -584,6 +589,16 @@
                       <ion-label class="ion-text-wrap">
                         @if (row.text !== undefined) {
                           <p class="q-text">{{ row.text }}</p>
+                          @if (
+                            $videoVisible() &&
+                            row.clip &&
+                            row.text !== undefined
+                          ) {
+                            <askstage-approved-clip
+                              [code]="code()"
+                              [row]="row"
+                            />
+                          }
                         } @else {
                           <p class="q-text">
                             <ion-text color="medium"
@@ -670,6 +685,16 @@
                           <p class="q-text answered">
                             {{ row.text ?? 'Question #' + row.n }}
                           </p>
+                          @if (
+                            $videoVisible() &&
+                            row.clip &&
+                            row.text !== undefined
+                          ) {
+                            <askstage-approved-clip
+                              [code]="code()"
+                              [row]="row"
+                            />
+                          }
                           <p>
                             <span class="votes">↑ {{ row.votes ?? 0 }}</span>
                             {{ row.name ?? '' }}

@@ -889,6 +889,9 @@
     <ion-label class="ion-text-wrap">
       @if (row.text !== undefined) {
         <p class="q-text">{{ row.text }}</p>
+        @if ($callInVisible() && row.clip && row.text !== undefined) {
+          <askstage-approved-clip [code]="code()" [row]="row" />
+        }
         <p>#{{ row.n }}{{ row.name ? ' · ' + row.name : '' }}</p>
         @if (reportHref(row.id); as href) {
           <p>

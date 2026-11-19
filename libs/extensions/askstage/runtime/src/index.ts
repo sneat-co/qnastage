@@ -106,3 +106,5 @@ export {
   type RoomAdmissionRequest,
   type RoomAdmissionResponse,
 } from './lib/room/room-admission-source';
+
+export { ASKSTAGE_PUBLIC_CLIP_PLAYBACK } from './lib/board/approved-clip.component';

@@ -75,6 +75,10 @@ export interface LiveAnswer extends BoardLabels {
 
 /** One approved question in `open.entries` or a closed page (dbo4askstage.Entry). T6b/T6c leave hidden entries out. */
 export interface BoardEntry {
+  readonly clip?: string;
+  readonly sec?: number;
+  readonly src?: 'ai' | 'viewer';
+  readonly ai?: string;
   readonly id: string;
   /** The approval number, from 1. */
   readonly n: number;

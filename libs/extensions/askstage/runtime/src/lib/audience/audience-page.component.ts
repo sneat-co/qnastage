@@ -11,6 +11,7 @@
 //   this page ──Withdraw (own question)──▶ stays; the row reads "Withdrawn"
 //   this page (unknown code or no connection) ──Enter another code──▶ home page
 
+import { ApprovedClipComponent } from '../board/approved-clip.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import { CallerFollowUpComponent } from '../follow-up/caller-follow-up.component';
 import { ASKSTAGE_APP_HOME } from '../app-home';
@@ -138,6 +139,7 @@ type AudienceUserScope = { code: string; user: string | undefined };
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ApprovedClipComponent,
     FollowUpLinkComponent,
     NgTemplateOutlet,
     RouterLink,
