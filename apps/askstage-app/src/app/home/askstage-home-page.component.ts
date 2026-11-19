@@ -21,7 +21,7 @@ import { showCodeFrom } from '@sneat/extension-askstage';
 export const codeFrom = showCodeFrom;
 
 // Public landing: the visitor types the show code shown on the stream and
-// goes to that show's page. Exit: askstage.tv/{code}; hosts and moderators
+// goes to that show's page. Exit: askstage.tv/show/{code}; hosts and moderators
 // go on to /host, the host dashboard's code entry.
 @Component({
   selector: 'askstage-home-page',

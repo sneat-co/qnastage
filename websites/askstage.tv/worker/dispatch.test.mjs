@@ -331,14 +331,12 @@ test('revalidating an app document preserves the cached media policy', async () 
 });
 
 test('no landing page is shadowed by an app prefix or a bare code', () => {
-  // Landing top-level names (and locale prefixes) must not collide with the
-  // app's code prefixes, nor look like a six-character show code.
+  // Landing top-level names (locale prefixes included: they are folders here)
+  // must not collide with the app's code prefixes.
   const publicDir = new URL('../public/', import.meta.url);
-  const showCode = /^[2-9bcdfghjkmnpqrstvwxz]{6}$/i;
   for (const entry of fs.readdirSync(publicDir)) {
     const name = entry.replace(/\.[^.]+$/, '');
     assert.equal(['show', 'host', 'follow-up'].includes(name), false, entry);
-    assert.equal(showCode.test(name), false, entry);
   }
 });
 

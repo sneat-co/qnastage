@@ -134,9 +134,9 @@ func (f *Facade) unpaidVideo(space coretypes.SpaceID) bool {
 	return slices.Contains(f.unpaidVideoSpaces, space)
 }
 
-// streamMark is D7's mark: "🎙️ AskStage.tv/{code}  @{handle}".
+// streamMark is D7's mark: "🎙️ AskStage.tv/show/{code}  @{handle}".
 func streamMark(code string, ch *dbo4askstage.ShowChannel) string {
-	mark := "🎙️ AskStage.tv/" + code
+	mark := "🎙️ AskStage.tv/show/" + code
 	if ch != nil && ch.Handle != "" {
 		mark += "  @" + ch.Handle
 	}
