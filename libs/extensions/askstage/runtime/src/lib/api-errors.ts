@@ -45,6 +45,7 @@ export type AskstageErrorCode =
   | 'room_not_open'
   | 'channel_not_linked'
   | 'channel_not_found'
+  | 'channel_forbidden'
   | 'stream_key_unreadable'
   | 'vertical_destination_missing';
 
@@ -91,6 +92,8 @@ const ERROR_TEXT: Record<AskstageErrorCode, string> = {
   channel_not_linked:
     'This channel is not linked here. Link it on the channel page.',
   channel_not_found: 'This channel no longer exists. Pick another channel.',
+  channel_forbidden:
+    'You can’t stream to this channel. Ask its owner to link it here.',
   stream_key_unreadable: 'We could not use the saved key. Paste it again.',
   vertical_destination_missing:
     'To also stream vertical, add a vertical stream key on the channel page or paste one.',

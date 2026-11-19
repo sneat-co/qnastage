@@ -19,6 +19,8 @@ export interface BackgroundOption {
   readonly title: string;
   readonly landscapeURL: string;
   readonly portraitURL: string;
+  /** A small (320x180) landscape preview for the picker. */
+  readonly thumbURL?: string;
   readonly preset?: boolean;
 }
 
@@ -69,6 +71,7 @@ export const PRESETS: readonly BackgroundOption[] = [
   title,
   landscapeURL: `${PRESET_BASE}${id}-landscape.png`,
   portraitURL: `${PRESET_BASE}${id}-portrait.png`,
+  thumbURL: `${PRESET_BASE}${id}-thumb.webp`,
   preset: true,
 }));
 
@@ -94,6 +97,11 @@ export function backgroundOptions(
       ? presets
       : PRESETS;
   return [...(channel?.backgrounds ?? []), ...builtIn];
+}
+
+/** The picker tile's image: the small thumbnail, else the full landscape image. */
+export function thumbURL(option: BackgroundOption): string {
+  return option.thumbURL || option.landscapeURL;
 }
 
 /** The background a fresh form starts with: the channel's default, else sunrise-soft. */

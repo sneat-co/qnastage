@@ -37,6 +37,7 @@ import {
   portraitDestination,
   PRESETS,
   savedDestinationIDs,
+  thumbURL,
   type StreamChannel,
   VERTICAL_STOPPED,
 } from './video-picture';
@@ -413,18 +414,17 @@ function endpointIdentity(url: string, key: string): string {
                 [title]="bg.title"
                 (click)="$background.set(optionChoice(bg))"
               >
-                <img [src]="bg.landscapeURL" [alt]="bg.title" loading="lazy" />
+                <img [src]="thumb(bg)" [alt]="bg.title" loading="lazy" />
                 <span>{{ bg.title }}</span>
               </button>
             }
           </div>
           <ion-item
-            ><ion-label class="ion-text-wrap"
-              >Starting sends the broadcast to the destinations you enter. These
-              details are kept only while this form is open. If a previous
-              attempt was uncertain, check each destination before trying
-              again.</ion-label
-            ></ion-item
+            ><ion-label class="ion-text-wrap" data-test="destination-hint">{{
+              $savedMode()
+                ? 'Starting sends the broadcast to the saved destinations you ticked. Their keys stay on the channel; replace or forget a key on the channel page. If a previous attempt was uncertain, check each destination before trying again.'
+                : 'Starting sends the broadcast to the destinations you enter. These details are kept only while this form is open. If a previous attempt was uncertain, check each destination before trying again.'
+            }}</ion-label></ion-item
           >
           <ion-item
             ><ion-button
@@ -516,6 +516,7 @@ export class VideoStartPanelComponent implements OnDestroy {
   readonly manageRoute = MANAGE_CHANNELS_ROUTE;
   readonly destinationText = destinationText;
   readonly optionChoice = optionChoice;
+  readonly thumb = thumbURL;
   readonly $channelsLoading = signal(false);
   readonly $channelsUnavailable = signal(true);
   readonly $channels = signal<readonly StreamChannel[]>([]);

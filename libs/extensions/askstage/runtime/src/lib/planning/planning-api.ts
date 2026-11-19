@@ -80,7 +80,12 @@ export interface PlannedShow {
   /** RFC 3339: when the vertical feed's failure was recorded. */
   readonly verticalFailedAt?: string;
   /** Optional locator from the authorized planning list. */
-  readonly channel?: { readonly platform: string; readonly handle: string };
+  readonly channel?: {
+    readonly platform: string;
+    readonly handle: string;
+    /** The platform's channel ID, once the show went live with a linked channel. */
+    readonly channelID?: string;
+  };
   readonly createdBy: string;
   /** RFC 3339. */
   readonly createdAt: string;

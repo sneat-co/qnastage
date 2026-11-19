@@ -120,6 +120,14 @@ describe('go-live picture card', () => {
     expect(h.panel.$selectedIDs()).toEqual(['d1']);
     expect(h.panel.$vertical()).toBe(true);
     expect(h.el('vertical-destination').textContent).toContain('••••9pLm');
+    expect(h.el('destination-hint').innerHTML).toContain(
+      'saved destinations you ticked',
+    );
+    expect(
+      h.el('background-peach-haze').querySelector('img').getAttribute('src'),
+    ).toBe(
+      'https://askstage.tv/assets/stream-backgrounds/peach-haze-thumb.webp',
+    );
     expect(h.el('stream-url')).toBeNull();
     expect(h.el('destination-d1').textContent).toContain('YouTube ••••x7Qa');
     // At most 2 landscape destinations.

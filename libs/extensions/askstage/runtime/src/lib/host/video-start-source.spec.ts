@@ -212,6 +212,7 @@ describe('Video Start picture', () => {
   it.each([
     ['channel_not_linked', 'not linked here', false],
     ['channel_not_found', 'no longer exists', false],
+    ['channel_forbidden', 'Ask its owner', false],
     ['stream_key_unreadable', 'Paste it again', true],
     ['vertical_destination_missing', 'also stream vertical', false],
   ])('shows fixed text for %s', async (code, text, unreadable) => {

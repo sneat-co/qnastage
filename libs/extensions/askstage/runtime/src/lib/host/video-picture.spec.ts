@@ -122,3 +122,13 @@ describe('go-live picture', () => {
     expect(savedDestinationIDs(channel, [], true)).toEqual([]);
   });
 });
+
+describe('picker thumbnails', () => {
+  it('uses the small preset thumbnail, else the landscape image', async () => {
+    const { thumbURL } = await import('./video-picture');
+    expect(thumbURL(PRESETS[0])).toBe(
+      'https://askstage.tv/assets/stream-backgrounds/sunrise-soft-thumb.webp',
+    );
+    expect(thumbURL(channel.backgrounds[0])).toBe('https://media.test/l.png');
+  });
+});

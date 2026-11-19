@@ -29,6 +29,7 @@ export interface VideoStartPicture {
 const PICTURE_REFUSALS: ReadonlySet<string> = new Set([
   'channel_not_linked',
   'channel_not_found',
+  'channel_forbidden',
   'stream_key_unreadable',
   'vertical_destination_missing',
 ]);
