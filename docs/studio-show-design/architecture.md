@@ -4,26 +4,26 @@ Facts come from code at askstage `a5def01`, #115 head `3ea191d`, meetingus `back
 
 ## 1. Routes: before and after
 
-Rulings applied: R1, R2, R2b (no redirects), R2c/R2d (`/show` redirects to `/shows/`).
+Rulings applied: R1, R2, R2b (no redirects), R2c/R2d, AP-1, AP-2 and "Rule: canonical is /shows/" (CAN-1): `/shows`, `/show` and `/show/` redirect (308) to `/shows/`. The MVP session builds that redirect and the canonical in its own askstage PR.
 
-| Path today (main)                                            | Component                                                       | After (MVP, Phase A)                                                                                                                     | Note                                                                    |
-| ------------------------------------------------------------ | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `/` → `/app`                                                 | redirect                                                        | unchanged                                                                                                                                | landing worker owns the bare root                                       |
-| `/app`                                                       | `AskstageHomePageComponent` (code entry)                        | unchanged                                                                                                                                |                                                                         |
-| `/{code}`                                                    | `PlannedShowPageComponent` (canMatch) / `AudiencePageComponent` | **`/show/{code}`**                                                                                                                       | old path → 404, no redirect (R2b)                                       |
-| `/{code}/edit`                                               | `EditShowPageComponent`                                         | **`/studio/show/{code}/edit`** (P-2)                                                                                                     | #115 puts it at `/show/{code}/edit`: move it                            |
-| `/follow-up/{code}`                                          | `FollowUpPageComponent`                                         | **interim: stays a real route** (#115 (merged 099d454)) until the room is embedded in `/show/{code}` (R1); then removed with no redirect |                                                                         |
-| `/shows`                                                     | `MyShowsPageComponent` (plannerGuard)                           | **`/studio`**                                                                                                                            | R2. Stays My shows until the Studio move lands (R5)                     |
-| `/shows/new`                                                 | `NewShowPageComponent`                                          | **`/studio/show/new`**                                                                                                                   | R2                                                                      |
-| `/host`                                                      | `HostEntryPageComponent`                                        | U2: fold into `/studio` (P-3)                                                                                                            |                                                                         |
-| `/host/{code}`                                               | `HostDashboardPageComponent`                                    | **`/studio/show/{code}`**                                                                                                                | R2                                                                      |
-| —                                                            | —                                                               | **`/show`, `/show/` → `/shows/`**                                                                                                        | R2c/R2d; in #115 (merged 099d454) (`path: 'show'`, `pathMatch: 'full'`) |
-| —                                                            | —                                                               | **`/shows/`**                                                                                                                            | U1: placeholder (find-a-show) in MVP, or a minimal list (A3)            |
-| —                                                            | —                                                               | `/shows/live`, `/shows/upcoming`                                                                                                         | Phase C (P3)                                                            |
-| `/videostreaming/channels`                                   | saved keys (#121)                                               | candidate `/studio/channels` (Proposed, not ruled)                                                                                       | it has no ID, so R1 doesn't force a move                                |
-| `/checkout`, `/purchases`, `/my`, `/signed-out`, auth routes | —                                                               | unchanged                                                                                                                                |                                                                         |
-| —                                                            | —                                                               | `/youtube/@{handle}` → `/show/{code}` or `/youtube/@{handle}/profile`; `/youtube/@{handle}/profile`; later `/twitch/@{name}`             | **MVP** (R6c); storage AP-6; both redirects are convenience redirects   |
-| `/dev/show-design`                                           | mocks                                                           | dev only (`isDevMode()` plus localhost canMatch)                                                                                         | dropped from production builds                                          |
+| Path today (main)                                            | Component                                                       | After (MVP, Phase A)                                                                                                                     | Note                                                                                               |
+| ------------------------------------------------------------ | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `/` → `/app`                                                 | redirect                                                        | unchanged                                                                                                                                | landing worker owns the bare root                                                                  |
+| `/app`                                                       | `AskstageHomePageComponent` (code entry)                        | unchanged                                                                                                                                |                                                                                                    |
+| `/{code}`                                                    | `PlannedShowPageComponent` (canMatch) / `AudiencePageComponent` | **`/show/{code}`**                                                                                                                       | old path → 404, no redirect (R2b)                                                                  |
+| `/{code}/edit`                                               | `EditShowPageComponent`                                         | **`/studio/show/{code}/edit`** (P-2)                                                                                                     | #115 puts it at `/show/{code}/edit`: move it                                                       |
+| `/follow-up/{code}`                                          | `FollowUpPageComponent`                                         | **interim: stays a real route** (#115 (merged 099d454)) until the room is embedded in `/show/{code}` (R1); then removed with no redirect |                                                                                                    |
+| `/shows`                                                     | `MyShowsPageComponent` (plannerGuard)                           | **`/studio`**                                                                                                                            | R2. Stays My shows until the Studio move lands (R5); then 308 → `/shows/` (CAN-1)                  |
+| `/shows/new`                                                 | `NewShowPageComponent`                                          | **`/studio/show/new`**                                                                                                                   | R2                                                                                                 |
+| `/host`                                                      | `HostEntryPageComponent`                                        | folded into `/studio` (P-3, AP-1)                                                                                                        |                                                                                                    |
+| `/host/{code}`                                               | `HostDashboardPageComponent`                                    | **`/studio/show/{code}`**                                                                                                                | R2                                                                                                 |
+| —                                                            | —                                                               | **`/shows`, `/show`, `/show/` → 308 → `/shows/`**                                                                                        | R2c/R2d, CAN-1; `/show` redirect in #115 (merged 099d454); 308 + canonical in the MVP session's PR |
+| —                                                            | —                                                               | **`/shows/`**                                                                                                                            | canonical; "Find a show" code-entry page (AP-2, A5)                                                |
+| —                                                            | —                                                               | `/shows/live`, `/shows/upcoming`                                                                                                         | Phase C (P3)                                                                                       |
+| `/videostreaming/channels`                                   | saved keys (#121)                                               | candidate `/studio/channels` (Proposed, not ruled)                                                                                       | it has no ID, so R1 doesn't force a move                                                           |
+| `/checkout`, `/purchases`, `/my`, `/signed-out`, auth routes | —                                                               | unchanged                                                                                                                                |                                                                                                    |
+| —                                                            | —                                                               | `/youtube/@{handle}` → `/show/{code}` or `/youtube/@{handle}/profile`; `/youtube/@{handle}/profile`; later `/twitch/@{name}`             | **MVP** (R6c); storage AP-6b/6d; both redirects are convenience redirects                          |
+| `/dev/show-design`                                           | mocks                                                           | dev only (`isDevMode()` plus localhost canMatch)                                                                                         | dropped from production builds                                                                     |
 
 **Collision check.** `SHOW_CODE_PATTERN = /^[2-9bcdfghjkmnpqrstvwxz]{6}$/` (`libs/.../audience/question-form.ts:70`). It matches the backend `ShowCodeAlphabet = "23456789bcdfghjkmnpqrstvwxz"` (`backend/const4askstage/collections.go:66`, validated in `facade4askstage/ids.go:64`). #115's `codeParams` lowercases the segment before testing it.
 
@@ -53,9 +53,9 @@ The founder must confirm that D7's "short address" goes (A2).
 ```mermaid
 flowchart LR
   subgraph Public["Audience (anonymous OK)"]
-    S0["/show, /show/"] -->|convenience redirect R2c| SH["/shows/ (U1)"]
+    S0["/shows, /show, /show/"] -->|308 convenience redirect, CAN-1| SH["/shows/ Find a show"]
     SH -.P3.-> SL["/shows/live"] & SU["/shows/upcoming"]
-    SP["/show/{code}\npage + embedded follow-up room"]
+    SP["/show/{code}\nplayer + board + embedded follow-up room"]
   end
   subgraph Studio["Studio (signed in, role-checked)"]
     ST["/studio\n(My shows)"] --> SN["/studio/show/new"]
@@ -71,12 +71,12 @@ flowchart LR
 
 All writes go through sneat-go endpoints (`SneatApiService` → `askstage/...` handlers in the `backend/api4askstage` module, wired into sneat-go). Clients never write Firestore. Realtime reads come from the public stamp `ext/askstage/showStamps/{stampID}` (`watchStamp` in `audience-source.ts`), followed by a versioned board fetch.
 
-| Domain                   | Holds                                                                                                                                                                                           | Owner / store                                                                                                                       | Writers (via endpoint)                                                 | Readers                                      |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------- |
-| Show / session           | title, agenda, code, schedule (Calendarius happening, same ID), `ShowState` planning→scheduled→live→ending→ended/cancelled, visibility, `level.kind`, roles (Calendarius participants), viewers | askstage `spaces/{space}/ext/askstage/shows/{showID}` plus Calendarius; slug claim `ext/askstage/slugNamespaces/show/claims/{code}` | Studio (host/admin): create/edit/publish/start/end                     | Studio, public page (public projection)      |
-| Production control       | on-air list (`CallInTurnStage.OnAir []string`), call-in turn, submissions open/paused/closed, question queue, presenting                                                                        | askstage facade over the **Meetingus prepared stage API** (`call_in_turn_ports.go`, L41)                                            | Host/moderator commands; caller consent                                | Studio; public page via stamp → board        |
-| Daily composition config | channel, saved destinations (write-only keys, encrypted, `/ext/videostreaming/...`), orientation(s), background choice, mark, footer band, (future) captions                                    | videostreaming module (#121, sneat-firebase#119 server-only rules) plus `stream` fields on the show (`verticalStatus`)              | Studio go-live panel → backend → `daily4meetingus` driver (`layoutOf`) | Daily only (keys never return to the client) |
-| Audience interaction     | questions, votes, boosts (credit reservations, L33), video clips, (future) polls                                                                                                                | askstage board plus Paymentus for money (`rule:money-belongs-to-paymentus`)                                                         | audience (anonymous or signed in)                                      | everyone via the board                       |
+| Domain                   | Holds                                                                                                                                                                                                                                                                 | Owner / store                                                                                                                       | Writers (via endpoint)                                                 | Readers                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------- |
+| Show / session           | title, agenda, code, schedule (Calendarius happening, same ID), `ShowState` planning→scheduled→live→ending→ended/cancelled, visibility (`unlisted` default, opt-in `public`, AP-6d), `stream.watch[]` (WS-1), `level.kind`, roles (Calendarius participants), viewers | askstage `spaces/{space}/ext/askstage/shows/{showID}` plus Calendarius; slug claim `ext/askstage/slugNamespaces/show/claims/{code}` | Studio (host/admin): create/edit/publish/start/end                     | Studio, public page (public projection)      |
+| Production control       | on-air list (`CallInTurnStage.OnAir []string`), call-in turn, submissions open/paused/closed, question queue, presenting                                                                                                                                              | askstage facade over the **Meetingus prepared stage API** (`call_in_turn_ports.go`, L41)                                            | Host/moderator commands; caller consent                                | Studio; public page via stamp → board        |
+| Daily composition config | channel, saved destinations (write-only keys, encrypted, `/ext/videostreaming/...`), orientation(s), background choice, mark, footer band, (future) captions                                                                                                          | videostreaming module (#121, sneat-firebase#119 server-only rules) plus `stream` fields on the show (`verticalStatus`)              | Studio go-live panel → backend → `daily4meetingus` driver (`layoutOf`) | Daily only (keys never return to the client) |
+| Audience interaction     | questions, votes, boosts (credit reservations, L33), video clips, (future) polls                                                                                                                                                                                      | askstage board plus Paymentus for money (`rule:money-belongs-to-paymentus`)                                                         | audience (anonymous or signed in)                                      | everyone via the board                       |
 
 Studio is a view and controller over these domains. Nothing lives in the browser tab: backstage membership is the Meetingus room plus stage state, so closing Studio doesn't change who is on air (R1: "refresh page and land whenever it is assigned").
 
@@ -96,15 +96,31 @@ flowchart TB
   Daily -->|2nd instance| YTV["YouTube vertical 9:16"]
 ```
 
-## 3. Embedded playback: provider adapter (Phase C, not MVP)
+## 3. Embedded playback: provider adapter (MVP Phase A, A12; AP-4)
 
-The interface is `PlaybackProvider { id: 'youtube'|'twitch'; available(show): boolean; embed(el, {muted, autoplay}): Handle; status$: live|offline|unavailable|blocked }`. Each provider needs a public watch identity on the destination: a YouTube **video id** (the `live_stream?channel=` form is undocumented and misses unlisted streams) and a Twitch channel login. Keys are write-only, so this needs a new non-secret field on the destination.
+AP-4 ("No, F025 = player on show page") makes the player MVP and supersedes L07 and R6.12 for watching (X10).
+PL-1 ("Player first, link kept (Recommended)") puts the player on top and keeps the link-out (A13) below it.
+
+The interface is `PlaybackProvider { id: 'youtube'|'twitch'; available(show): boolean; embed(el, {muted, autoplay}): Handle; status$: live|offline|unavailable|blocked }`. Each provider needs a public watch identity: a YouTube **video ID** (the `live_stream?channel=` form is undocumented and misses unlisted streams) and a Twitch channel login. Keys are write-only, so these live in the new non-secret field `stream.watch[]` on the show (WS-1, "Approve, host pastes (Recommended)"). The host pastes the YouTube watch URL in Studio (the backend parses the 11-character ID) and types the Twitch channel. A YouTube live video keeps its ID as the replay, so the same entry feeds the question clip (§12). Shape and `Validate()` rules: phased-plan.md.
 
 - **YouTube:** `/embed/{videoId}?autoplay=1&mute=1&playsinline=1`, `allow="fullscreen"`. Channel embed eligibility and "Allow embedding" apply; errors 101/150 mean embedding is disabled, so show the link-out.
-- **Twitch:** the `parent` param is required, set to the bare host of every serving domain (`askstage.tv`, and `localhost` for dev), and the page must be HTTPS. Minimum size 400×300. Events: `ONLINE`, `OFFLINE`, `PLAYBACK_BLOCKED`.
+- **Twitch:** the `parent` param is required, set to the bare host of every serving domain (`askstage.tv`, and `localhost` for dev), and the page must be HTTPS. Minimum size 400×300. Events: `ONLINE`, `OFFLINE`, `PLAYBACK_BLOCKED` (blocked → link-out).
+- **Autoplay:** muted only (browsers block sound); a tap unmutes.
 - **Precedence (P-7):** `?stream=` (if available), then the stored viewer preference (localStorage, try/catch), then the creator default, then the first available. One available stream means no selector. Two means tabs; three or more means a dropdown. Switching uses `router.navigate([], {queryParams:{stream}, queryParamsHandling:'merge', replaceUrl:true})`. The player is a child component keyed by provider, so board, poll and draft state live in page-level services and survive the switch. Playback never switches on its own.
+- **Delay:** the video lags the realtime board (§5). The MVP shows a "video lags ~N s" hint and adds no board delay.
 - Interactivity lives **only on the AskStage page**. Broadcast pixels on YouTube/Twitch are never clickable. Graphics there (mark, QR, results) are information only.
-- The MVP alternative is a low-cost link-out (feature-matrix addition 1).
+
+**Cost and risk (A12, M–L, 3–5 days; spike S6 first):**
+
+| Item              | MVP choice                                                                | Risk                                                           |
+| ----------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Live video ID     | Host pastes the watch URL (shared with B1); Data API / OAuth lookup later | A host forgets: Studio warns, the page shows only the link-out |
+| Twitch channel    | Host types the channel name                                               | Nothing checks it against the RTMP key                         |
+| `?stream=`        | URL > preference > creator default                                        | Low                                                            |
+| Delay vs board    | "Video lags ~N s" hint; no board delay                                    | A viewer sees a question on the board before hearing it        |
+| Embed eligibility | 101/150 or `PLAYBACK_BLOCKED` → link-out; muted autoplay                  | Some creators disable embedding                                |
+| Twitch `parent`   | `askstage.tv` over HTTPS (`localhost` in dev)                             | Preview hosts need their own `parent` value                    |
+| B1 interaction    | Link-out kept below the player, for chat and full screen, and as fallback | None (PL-1)                                                    |
 
 ## 4. Audio isolation
 
@@ -124,7 +140,7 @@ The YouTube delay is under 5 s (Ultra-low), under 10 s (Low) or about 15–30+ s
 - results go on air only after that
 - recommend the YouTube Low/Ultra-low setting in the go-live checklist
 
-Optional extra: a burned-in toast or text marker with an id, to measure delay end to end. Twitch `getPlaybackStats().hlsLatencyBroadcaster` gives a per-viewer offset. YouTube has none. MVP questions and votes are not timed, so nothing in the MVP needs this.
+Optional extra: a burned-in toast or text marker with an id, to measure delay end to end. Twitch `getPlaybackStats().hlsLatencyBroadcaster` gives a per-viewer offset. YouTube has none. MVP questions and votes are not timed, so the MVP adds no board delay. With the embedded player (A12) it shows a "video lags ~N s" hint instead (Twitch: measured; YouTube: from the latency setting).
 
 ## 6. Stable link and QR
 
@@ -182,7 +198,7 @@ The MVP stable link is the **text mark** in the footer band. After the X1 fix (#
 
 The domain today has **one-off shows only** (R3.1a, MVP). Each is a Calendarius happening with the same ID and its own code. There are no series or episode records. Recurrence (R3.1b) and series landings (B014) are P3 and should reuse Calendarius recurrence, not a new hierarchy. Discovery, profiles and series all wait for P3 and need the cross-Space listing storage approval.
 
-## 11. Channel short link `/youtube/@{handle}` (R6/R6b; MVP by R6c; storage = AP-6)
+## 11. Channel short link `/youtube/@{handle}` (R6/R6b; MVP by R6c; storage AP-6b + AP-6d)
 
 Verified against sneat-co/videostreaming `origin/main e8a675f` and askstage `a5def01`:
 
@@ -191,7 +207,7 @@ Verified against sneat-co/videostreaming `origin/main e8a675f` and askstage `a5d
 - **No lookup by handle exists.** Options (storage change, **founder approval**):
   - (a) a `handleLower` field on the channel record plus an equality query `handleLower == x AND verification.status == verified`. Single-field indexes are automatic; equality-only queries merge them. It is cheap but **not unique**: if a handle moves between two channels, both may match until refresh. Resolve by the newest `verification.verifiedAt` and refresh the loser.
   - (b) a `ext/videostreaming/platforms/youtube/handles/{handleLower}` doc → `{channelID}`, written in the same transaction as `refreshSnippet`. It is unique and a point read, but needs cleanup when the handle changes.
-  - **Recommend (b)**: one read per hit and deterministic for a printed QR.
+  - **Recommend (b)**: one read per hit and deterministic for a printed QR. **Approved (AP-6b).** It is written only where `refreshSnippet` runs today (first claim, verify). AP-6a (refresh at go-live) was declined, so a renamed handle resolves only after the next verify.
 - **Shows for a channel without a cross-Space scan:** the show stores `channel{platform, channelID, handle}` (`dbo4askstage/records.go:118–123`). **But `channelID` is set only "once a host goes live with a linked videostreaming channel"** (`stream_channels.go:358`), so upcoming shows don't carry it. Bounded query: channel → `SpaceIDs` (few) → per Space `spaces/{s}/ext/askstage/shows where channel.channelID == X and settings.visibility == "public" and state in [scheduled, live]` (+ recent ended). That needs:
   1. `channel.channelID` set when the show is scheduled or published with a channel (storage change);
   2. a real `public` visibility value, since only `unlisted` exists today (`records.go:28`) and R6 never lists unlisted or private;
@@ -200,10 +216,13 @@ Verified against sneat-co/videostreaming `origin/main e8a675f` and askstage `a5d
 - **Dispatcher placement (R6b):**
   - **Recommended: Angular router.** A `canMatch`/`canActivate` guard on a matcher for `['youtube', '@…']` calls one sneat-go endpoint (e.g. `askstage/channel_dispatch?platform=youtube&handle=…` → `{code}` or `profile`) and returns a `UrlTree` to `/show/{code}` or `/youtube/@{handle}/profile`, with `replaceUrl`. Why: it reuses the API, auth-less read and visibility rules, keeps one routing source, and the edge only needs the static pattern `^/youtube/@[^/]+(?:/profile)?$` added to `deploy/askstage-app/worker.mjs` to forward the path to the app.
   - **Edge worker (alternative):** a 302 before the SPA loads is faster for QR scans, but it puts a backend/Firestore call and visibility logic in the Worker. Today the Worker is a static route list ("the one list of the app's document routes"), so this is a second implementation of the same rule. Revisit only if SPA-load latency on scans proves a problem.
-- **Approval split (AP-6a–6d) and the fallback when 6c or 6d is declined** (dispatcher to a live show; otherwise a profile with the channel header and "No public shows yet") are in `phased-plan.md`.
-- **Overlap with discovery (P3):** the profile is a per-creator slice of `/shows`. Build both on the same `public` visibility and query shape so `/shows/live` and `/shows/upcoming` later reuse the profile's card list.
+- **Outcome (founder dialog, 2026-11-19): 6b and 6d approved, 6a and 6c declined.** The 6c fallback applies:
+  - The show's `channel.channelID` stays set only at go-live, so upcoming and ended shows can't be found by channel. The profile has **no upcoming or recent list**.
+  - The dispatcher finds a live show through the go-live channel: handle doc → channel `spaceIDs` → per Space `shows where channel.channelID == X and settings.visibility == "public" and state == "live"`, `limit 2`. One hit → `/show/{code}`; zero or two → `/youtube/@{handle}/profile`, which shows the channel header plus the live shows from the same query (R6b "several live"), else "No live show right now".
+  - **Composite index: dropped.** The 6c/6d query needed `state in [scheduled, live]` plus recent `ended`, ordered, which wanted the composite index. Without 6c only three equality filters are left, and no order and no range. Firestore serves equality-only queries by merging the automatic single-field indexes (`channel.channelID` inside a map is indexed automatically unless exempted), so 6d alone needs no composite index. If Firestore ever rejects the query (for example after a single-field index exemption), its error names the composite index to add.
+- **Overlap with discovery (P3):** the profile is a per-creator slice of `/shows`. Build both on the same `public` visibility so `/shows/live` and `/shows/upcoming` later reuse the profile's card list; an upcoming list needs 6c or a listing record (post-MVP).
 
-## 12. Public question pages for SEO (R7, AP-7, coupled to AP-6d)
+## 12. Public question pages for SEO (R7; MVP by AP-7 "MVP slice (Recommended)"; AP-6d approved)
 
 **(1) URL.** Question IDs are `"q_" + 18 base62` (`facade4askstage/ids.go:103–112`): mixed case, with an underscore. The router must **not lowercase them**, (no route lowercases path segments today; only `question-form.ts:74` lowercases a pasted link — keep it that way for `/q/` with a test).
 
@@ -237,10 +256,10 @@ Error sources:
 
 Spike **S8**: measure the offset on a rehearsal VOD and calibrate the pad. If the founder approves, the measured offset is stored per VOD.
 
-**Storage addition (founder approval, AP-7):** path `spaces/{spaceID}/ext/askstage/shows/{showID}`, new field `stream.vods[]`. Example:
+**Storage (approved, WS-1):** the clip reads the YouTube entry of `stream.watch[]` on `spaces/{spaceID}/ext/askstage/shows/{showID}`, the same field the player uses (§3). The separate VOD field first proposed for AP-7 was dropped when the MVP session approved the merged shape. Example:
 
 ```json
-{ "stream": { "intervals": [{ "start": "2026-11-21T17:00:03Z", "stop": "2026-11-21T18:02:10Z", "confirmedAt": "2026-11-21T17:00:06Z" }], "vods": [{ "platform": "youtube", "videoID": "dQw4w9WgXcQ", "interval": 0, "offsetSec": 4, "source": "host" }] } }
+{ "stream": { "intervals": [{ "start": "2026-11-21T17:00:03Z", "stop": "2026-11-21T18:02:10Z", "confirmedAt": "2026-11-21T17:00:06Z" }], "watch": [{ "platform": "youtube", "videoID": "dQw4w9WgXcQ", "interval": 0, "offsetSec": 4, "source": "host" }] } }
 ```
 
 Clip bounds are computed from the existing question timestamps; no new field on questions.
@@ -257,8 +276,8 @@ Clip bounds are computed from the existing question timestamps; no new field on 
 
   The SPA still boots on top. Astro or static generation doesn't fit: the content is live and per show, and the landing build (`build.mjs`) is static.
 
-- **JSON-LD:** `VideoObject` (`embedUrl`, `uploadDate`, `hasPart: Clip{startOffset, endOffset}`) is valid markup. But for an embedded YouTube video, Google usually attributes key moments to YouTube's own page, so rich results on ours are not assured. `QAPage` targets user-answered forums; a host's video answer probably does not qualify. The real gain is a unique, indexable text page per question with internal links from the show page and the channel profile (§11).
-- **Sitemap:** a global list of public questions needs a cross-Space listing, the same storage question as P3 discovery. MVP: no dynamic sitemap; crawlers find pages via links. Later, a Worker-served `sitemap-shows.xml` linked from a sitemap index.
+- **JSON-LD:** `VideoObject` (`embedUrl`, `uploadDate`, `hasPart: Clip{startOffset, endOffset}`) is valid markup. But for an embedded YouTube video, Google usually attributes key moments to YouTube's own page, so rich results on ours are not assured. `QAPage` targets user-answered forums; a host's video answer probably does not qualify. The real gain is a unique, indexable text page per question with internal links from the show page.
+- **Sitemap:** a global list of public questions needs a cross-Space listing, the same storage question as P3 discovery. MVP: no dynamic sitemap; crawlers find pages via links from the show page (the channel profile has no show list, 6c declined). Later, a Worker-served `sitemap-shows.xml` linked from a sitemap index.
 
 **(4) Visibility and privacy.**
 
@@ -267,13 +286,13 @@ Clip bounds are computed from the existing question timestamps; no new field on 
 - **Approved but never aired:** recommend **no page** in the MVP. There is no clip, and thin pages hurt SEO. Later, at most a `noindex` page.
 - **Asker name:** shown publicly today on the anonymous board as "#n · {displayName}" (`audience-page.component.html:931`, contract `list.json`). On permanent indexable pages, recommend **omitting it by default**, with an asker opt-in at submit as a later consent item (U9).
 
-**(5) Scope recommendation.** R7 is a founder direction without MVP authorization. Its parts:
+**(5) Scope (approved by AP-7).** Its parts:
 
-- **AP-7 MVP slice** (after AP-6d):
+- **AP-7 MVP slice** (AP-6d approved):
   - the `/show/{code}/q/{id}` page for aired questions of public shows;
   - edge-injected meta;
-  - the X9 noindex fix;
-  - the clip player only when a host-pasted VOD ID exists, otherwise text plus "Watch the show on YouTube".
+  - the X9 noindex fix (done, askstage#125);
+  - the clip player only when `stream.watch[]` holds a YouTube video ID, otherwise text plus "Watch the show on YouTube".
 - **Post-MVP:**
   - automatic VOD lookup;
   - the dynamic sitemap;
