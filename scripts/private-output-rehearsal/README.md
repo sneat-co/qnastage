@@ -16,6 +16,17 @@ The tagged Go test reads the organizer board, selects both on-air handles, submi
 
 ## Planned downstream acceptance (unexecuted)
 
+Use the organizer’s primary target for **A** and the secondary target for **B**. In the private operator receipt, pair each target with its downstream event and bound ingest identity. If the authorized targets are two YouTube broadcasts, check that both the broadcast IDs and their bound live stream IDs differ. Two event pages can share one ingest. The 19 November 2026 02:12 Dublin preflight had neither private target configured. Obtain the two verified bindings before the real run. Keep credentials out of the receipt.
+
+| Scanner input | Independent observation |
+| --- | --- |
+| `a-live` | Watch A’s private live event on its destination player and capture that player’s picture and audio. |
+| `b-live` | Open B’s private live event in a separate viewer and capture B’s picture and audio. |
+| `a-replay` | After End, reopen A’s saved archive at the destination and collect its picture and audio. |
+| `b-replay` | After End, reopen B’s saved archive at the destination and collect its picture and audio. |
+
+Associate each capture hash and measured transfer boundary with its event and observation type. A local encode of a live capture exercises the offline scanner only. A missing binding, inaccessible replay or unaligned observation leaves that part of G13 open.
+
 1. Use two separately authorized **private** destination events with private replay enabled. Check both downstream identities, visibility and recording settings first. Launch a fresh browser process/profile per participant with the matching fake camera and microphone files. The browser check above contains the exact Chromium flags. Use the public host, callers A and B, and the guest and assigned staff member in their normal signed-in AskStage flows. Use the five device pairs generated together for this run. Keep private URLs, tokens, destination keys and profiles out of receipts.
 2. In the organizer dashboard, select the two destinations and start the show. Have both callers consent and join the stage. Use independent viewers of the respective downstream broadcasts to capture audio and video locally. Start the measured window after the guest and staff have joined the first private room. Confirm their own markers independently inside that room. On both public outputs verify the host and both on-air callers before the timed transfer.
 3. Use the follow-up board to select both callers, choose one private room and submit one group transfer. Record the confirmed product action time against a common reference visible in each capture, including replay. Keep the before/after capture continuous. Bound each output's latency from independent synchronization evidence. If the boundary cannot be located to a frame, record the uncertainty and leave that interval unqualified. Inferring the cutoff from when the callers disappear would hide precisely the failure being tested.
