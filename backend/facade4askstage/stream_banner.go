@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
@@ -118,6 +119,7 @@ func (f *Facade) dropBanner(ctx context.Context, show dal4askstage.ShowRef, user
 // it features and has just left the picture (taken off stage, or withdrew
 // broadcast consent), so their name never waits for a Studio refresh.
 func (f *Facade) dropFeatured(ctx context.Context, show dal4askstage.ShowRef, userID string) {
+	f.onStream.forget(show)
 	if f.banners.get(show) == userID {
 		f.dropBanner(ctx, show, userID)
 	}
@@ -200,20 +202,85 @@ type OnStreamAnswer struct {
 	Lines []string `json:"lines"`
 }
 
+// OnStreamTTL is how long this process keeps a show's on_stream answer.
+const OnStreamTTL = 15 * time.Second
+
+// onStreamCacheMax bounds the shows kept; past it the memory starts over.
+const onStreamCacheMax = 1000
+
+type onStreamEntry struct {
+	at     time.Time
+	answer *OnStreamAnswer
+}
+
+// onStreamCache keeps each show's answer OnStreamTTL in process memory, so
+// viewers polling a show cost the ports one classification a show.
+type onStreamCache struct {
+	mu     sync.Mutex
+	byShow map[dal4askstage.ShowRef]onStreamEntry
+}
+
+func newOnStreamCache() *onStreamCache {
+	return &onStreamCache{byShow: map[dal4askstage.ShowRef]onStreamEntry{}}
+}
+
+func (c *onStreamCache) get(show dal4askstage.ShowRef, now time.Time) (*OnStreamAnswer, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.byShow[show]
+	if !ok || now.Sub(e.at) >= OnStreamTTL || now.Before(e.at) {
+		return nil, false
+	}
+	return e.answer, true
+}
+
+// forget drops show's answer: the stage or a consent changed, so the next
+// read is fresh (and the CDN's copy is at most its 15 s old).
+func (c *onStreamCache) forget(show dal4askstage.ShowRef) {
+	if c == nil {
+		return // a Facade built without newFacade keeps nothing
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.byShow, show)
+}
+
+func (c *onStreamCache) put(show dal4askstage.ShowRef, now time.Time, a *OnStreamAnswer) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.byShow) >= onStreamCacheMax {
+		clear(c.byShow)
+	}
+	c.byShow[show] = onStreamEntry{at: now, answer: a}
+}
+
 // OnStreamByCode answers OnStreamAnswer for anyone: nothing unless the show
-// is a live video show and captions are bound. A caption is public once it
-// is on the stream.
+// is a live video show streaming over RTMP and captions are bound. A caption
+// is public once it is on the stream. An answer is kept OnStreamTTL.
 func (f *Facade) OnStreamByCode(ctx context.Context, code string) (*OnStreamAnswer, error) {
-	answer := &OnStreamAnswer{Lines: []string{}}
 	show, err := f.ResolveCode(ctx, code)
 	if err != nil {
 		return nil, err
 	}
+	now := f.clock()
+	if kept, ok := f.onStream.get(show, now); ok {
+		return kept, nil
+	}
+	answer, err := f.onStreamNow(ctx, show)
+	if err != nil {
+		return nil, err
+	}
+	f.onStream.put(show, now, answer)
+	return answer, nil
+}
+
+func (f *Facade) onStreamNow(ctx context.Context, show dal4askstage.ShowRef) (*OnStreamAnswer, error) {
+	answer := &OnStreamAnswer{Lines: []string{}}
 	s, err := f.readShowOnly(ctx, show)
 	if err != nil {
 		return nil, err
 	}
-	if f.captions == nil || s.State != dbo4askstage.ShowStateLive || s.LevelKind() != dbo4askstage.LevelVideo {
+	if f.captions == nil || s.State != dbo4askstage.ShowStateLive || s.LevelKind() != dbo4askstage.LevelVideo || s.StreamMode() != dbo4askstage.StreamModeRTMP {
 		return answer, nil
 	}
 	list, err := f.captions.List(ctx, show)

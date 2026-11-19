@@ -339,7 +339,9 @@ type Facade struct {
 	userTitles        UserTitles
 	streamInstances   StreamInstances
 	// banners is the person each show features in the lower third (A16).
-	banners     *featuredBanners
+	banners *featuredBanners
+	// onStream keeps each show's public on_stream answer briefly.
+	onStream    *onStreamCache
 	videoFailed func(show dal4askstage.ShowRef, err error)
 	// referrals is Options.Referrals.
 	referrals Referrals
@@ -369,7 +371,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, guestInvites: o.GuestInvites, guestAdmission: o.GuestAdmission, guestInviteTx: o.GuestInviteTxReader, guestRemoval: o.GuestRemoval, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, hostBroadcastWording: o.CallInWording, callInWording: o.CallerBroadcastWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
-		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, streamChannels: o.StreamChannels, captions: o.Captions, userTitles: o.UserTitles, streamInstances: o.StreamInstances, banners: newFeaturedBanners(), videoFailed: o.VideoFailed,
+		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, streamChannels: o.StreamChannels, captions: o.Captions, userTitles: o.UserTitles, streamInstances: o.StreamInstances, banners: newFeaturedBanners(), onStream: newOnStreamCache(), videoFailed: o.VideoFailed,
 		referrals: o.Referrals}
 	f.limitFollowUpPlacements = o.limitFollowUpPlacements
 	if o.FollowUpCleanupOnly {

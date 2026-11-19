@@ -4,7 +4,9 @@ package facade4askstage
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/sneat-co/meetingus/backend/contract4meetingus"
 	"github.com/stretchr/testify/require"
@@ -178,10 +180,11 @@ func TestFeaturedBannerDrops(t *testing.T) {
 }
 
 // A8: the public show page names the people on the picture by their agreed
-// caption.
+// caption; an answer is kept OnStreamTTL per show.
 func TestOnStreamByCode(t *testing.T) {
 	ctx := t.Context()
 	v, caps := newCaptionEnv(t)
+	later := func() { v.clock.t = v.clock.t.Add(OnStreamTTL) }
 	caps.byUser[guestID] = agreedCaption("Guest One", guestID)
 	caps.byUser[hostUser.UserID] = agreedCaption("Host One", hostUser.UserID)
 	caps.byUser[organiser.UserID] = agreedCaption("Org", organiser.UserID)
@@ -191,15 +194,23 @@ func TestOnStreamByCode(t *testing.T) {
 	require.Equal(t, []string{}, a.Lines, "not live")
 	_, err = v.f.StartVideoShow(ctx, organiser, v.req())
 	require.NoError(t, err)
+	a, _ = v.f.OnStreamByCode(ctx, v.code)
+	require.Equal(t, []string{}, a.Lines, "kept for OnStreamTTL")
+	later()
 	a, err = v.f.OnStreamByCode(ctx, v.code)
 	require.NoError(t, err)
 	require.Equal(t, []string{"Host One"}, a.Lines, "the guest is backstage, the organiser too")
 	onStage(v, consentYes)
+	later()
 	a, _ = v.f.OnStreamByCode(ctx, v.code)
 	require.Equal(t, []string{"Guest One", "Host One"}, a.Lines)
+	v.clock.t = v.clock.t.Add(-time.Second)
+	a, _ = v.f.OnStreamByCode(ctx, v.code)
+	require.Equal(t, []string{"Guest One", "Host One"}, a.Lines, "a clock step back reads again")
 
 	_, err = v.f.OnStreamByCode(ctx, "zzzzzz")
 	require.ErrorIs(t, err, ErrShowNotFound)
+	later()
 	v.f.broadcastWithdrawal.(*consentFake).err = errFault
 	_, err = v.f.OnStreamByCode(ctx, v.code)
 	require.ErrorIs(t, err, errFault)
@@ -213,6 +224,7 @@ func TestOnStreamByCode(t *testing.T) {
 	db := v.f.db
 	faults := 0
 	for n := 1; n <= 4; n++ {
+		later()
 		v.f.db = &faultyDB{inner: db, failAt: n}
 		v.f.codes = newCodeMemory()
 		if _, err := v.f.OnStreamByCode(ctx, v.code); errors.Is(err, errFault) {
@@ -220,47 +232,96 @@ func TestOnStreamByCode(t *testing.T) {
 		}
 	}
 	require.Positive(t, faults)
+
+	// Live without an RTMP stream: no stream, nobody on it.
+	n, ncaps := newCaptionEnv(t)
+	ncaps.byUser[hostUser.UserID] = agreedCaption("Host One", hostUser.UserID)
+	nr := n.req()
+	nr.Target = nil
+	_, err = n.f.StartVideoShow(ctx, organiser, nr)
+	require.NoError(t, err)
+	a, err = n.f.OnStreamByCode(ctx, n.code)
+	require.NoError(t, err)
+	require.Empty(t, a.Lines)
+}
+
+func TestOnStreamCacheBound(t *testing.T) {
+	c := newOnStreamCache()
+	for i := range onStreamCacheMax + 1 {
+		c.put(dal4askstage.ShowRef{SpaceID: "s", ShowID: strconv.Itoa(i)}, friStart, &OnStreamAnswer{})
+	}
+	require.Len(t, c.byShow, 1)
 }
 
 // Where a guest leaves the picture the lower third drops at once: taken off
-// stage, or broadcast consent withdrawn. A failed hide stays remembered
-// (logged) for the Studio refresh to retry.
+// stage, or broadcast consent withdrawn, and the show's kept on_stream
+// answer is forgotten. A failed hide stays remembered (logged) and the next
+// caption list read retries it.
 func TestFeaturedBannerDropsAtTheChange(t *testing.T) {
+	ctx := t.Context()
 	e := newStageEnv(t)
 	b := &bannerStreamer{fakeStreamer: &fakeStreamer{}}
 	e.f.streamer = b
+	kept := func() bool { _, ok := e.f.onStream.get(testShow, e.f.clock()); return ok }
 	_, err := e.set(true, 3)
 	require.NoError(t, err)
 	e.f.banners.set(testShow, guestUser.UserID)
+	e.f.onStream.put(testShow, e.f.clock(), &OnStreamAnswer{Lines: []string{"Guest"}})
 	b.err = errFault
 	_, err = e.set(false, 4)
 	require.NoError(t, err)
-	require.Equal(t, guestUser.UserID, e.f.banners.get(testShow), "the failed hide is retried later")
+	require.False(t, kept(), "the stage changed: on_stream reads again")
+	require.Equal(t, guestUser.UserID, e.f.banners.get(testShow), "the failed hide is remembered")
 	b.err = nil
+	e.f.captions = newFakeCaptions(e.f.clock)
+	_, err = e.f.ShowCaptionsByCode(ctx, organiser, e.code)
+	require.NoError(t, err)
+	require.Empty(t, e.f.banners.get(testShow), "the next list read retried the hide")
+	require.Equal(t, []StreamBanner{{}, {}}, b.banners)
+
 	_, err = e.set(true, 5)
 	require.NoError(t, err)
+	e.f.banners.set(testShow, guestUser.UserID)
 	_, err = e.set(false, 6)
 	require.NoError(t, err)
-	require.Empty(t, e.f.banners.get(testShow))
-	require.Equal(t, []StreamBanner{{}, {}}, b.banners)
+	require.Empty(t, e.f.banners.get(testShow), "hidden at once")
+	require.Len(t, b.banners, 3)
 	e.f.banners.set(testShow, "u_someone_else")
 	_, err = e.set(true, 7)
 	require.NoError(t, err)
 	_, err = e.set(false, 8)
 	require.NoError(t, err)
-	require.Len(t, b.banners, 2, "another person's banner stays")
+	require.Len(t, b.banners, 3, "another person's banner stays")
 
 	w, _, _, r := callerPromptEnv(t)
-	_, err = w.f.PromptCallInByCode(t.Context(), hostUser, r)
+	_, err = w.f.PromptCallInByCode(ctx, hostUser, r)
 	require.NoError(t, err)
 	w.f.broadcastWithdrawal = withdrawnFixture()
-	show, err := w.f.ResolveCode(t.Context(), r.Code)
+	show, err := w.f.ResolveCode(ctx, r.Code)
 	require.NoError(t, err)
 	wb := &bannerStreamer{fakeStreamer: &fakeStreamer{}}
 	w.f.streamer = wb
 	w.f.banners.set(show, viewer1.UserID)
-	_, err = w.f.WithdrawBroadcastConsentByCode(t.Context(), viewer1, r.Code)
+	w.f.onStream.put(show, w.f.clock(), &OnStreamAnswer{})
+	_, err = w.f.WithdrawBroadcastConsentByCode(ctx, viewer1, r.Code)
 	require.NoError(t, err)
 	require.Empty(t, w.f.banners.get(show))
 	require.Equal(t, []StreamBanner{{}}, wb.banners)
+	_, ok := w.f.onStream.get(show, w.f.clock())
+	require.False(t, ok, "consent withdrawn: on_stream reads again")
+
+	var none *onStreamCache
+	none.forget(show) // a Facade built without newFacade
+
+	// Removing the featured guest's role hides it at once too.
+	g := newStageEnv(t)
+	g.f.staffGrants = &revokingFixture{staffFixture: g.b.staffFixture}
+	gb := &bannerStreamer{fakeStreamer: &fakeStreamer{}}
+	g.f.streamer = gb
+	g.stage.st.OnAir = append(g.stage.st.OnAir, guestUser.UserID)
+	g.f.banners.set(testShow, guestUser.UserID)
+	_, err = g.f.RevokeStaffRoleByCode(ctx, hostUser, StaffGrantRequest{Code: g.code, ContactID: guestContact, Role: ParticipantRoleGuest})
+	require.NoError(t, err)
+	require.Empty(t, g.f.banners.get(testShow))
+	require.Equal(t, []StreamBanner{{}}, gb.banners)
 }

@@ -140,14 +140,15 @@ func newCaptionEnv(t *testing.T) (*videoEnv, *fakeCaptions) {
 	v.f.contacts = contacts
 	caps := newFakeCaptions(v.clock.now)
 	v.f.captions = caps
-	v.f.callInTurns = &stageFake{}
+	v.f.callInTurns = &stageFake{st: CallInTurnStage{OnAir: []string{hostUser.UserID}}}
 	v.f.broadcastWithdrawal = &consentFake{of: map[string]BroadcastConsentSnapshot{}}
 	return v, caps
 }
 
-// onStage puts guestID on the stage with the given broadcast consent.
+// onStage puts guestID on the stage (with the host) with the given broadcast
+// consent.
 func onStage(v *videoEnv, consent BroadcastConsentSnapshot) {
-	v.f.callInTurns.(*stageFake).st.OnAir = []string{guestID}
+	v.f.callInTurns.(*stageFake).st.OnAir = []string{hostUser.UserID, guestID}
 	v.f.broadcastWithdrawal.(*consentFake).of[guestID] = consent
 }
 
@@ -339,6 +340,9 @@ func TestCaptionPeopleOnStream(t *testing.T) {
 	onStage(v, consentYes)
 	require.True(t, people()[guestID].onStream)
 	stage := v.f.callInTurns.(*stageFake)
+	stage.st.OnAir = []string{guestID}
+	require.False(t, people()[hostUser.UserID].onStream, "a host off the stage is not on the picture")
+	stage.st.OnAir = []string{hostUser.UserID, guestID}
 	stage.readErr = ErrRoomUnavailable
 	require.False(t, people()[guestID].onStream, "no room yet: nobody on stage")
 	stage.readErr = errFault
@@ -352,6 +356,9 @@ func TestCaptionPeopleOnStream(t *testing.T) {
 	require.ErrorIs(t, err, errFault)
 	v.f.broadcastWithdrawal = nil
 	require.False(t, people()[guestID].onStream, "no consent port: not on the stream")
+	require.True(t, people()[hostUser.UserID].onStream)
+	v.f.callInTurns = nil
+	require.False(t, people()[hostUser.UserID].onStream, "no stage port: nobody on the picture")
 }
 
 // failingRoles answers like inner for the first ok calls, then fails.
