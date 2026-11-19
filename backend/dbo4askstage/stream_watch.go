@@ -16,6 +16,9 @@ const (
 	WatchVideoIDChars   = 11
 	WatchChannelMin     = 4
 	WatchChannelMax     = 25
+	// WatchOffsetMaxSec bounds offsetSec both ways: the VOD may start before
+	// or after the stream interval (spike S8 calibrates it).
+	WatchOffsetMaxSec = 600
 )
 
 // StreamWatch is one of stream.watch: where the audience can watch the show
@@ -43,8 +46,11 @@ func (w StreamWatch) Validate() error {
 		if w.Channel != "" {
 			return invalid("a YouTube watch link has no channel")
 		}
-		if w.Interval < 0 || w.OffsetSec < 0 {
-			return invalid("a watch link's interval and offset are not negative")
+		if w.Interval < 0 {
+			return invalid("a watch link's interval is not negative")
+		}
+		if w.OffsetSec < -WatchOffsetMaxSec || w.OffsetSec > WatchOffsetMaxSec {
+			return invalid("a watch link's offset is %d to %d seconds", -WatchOffsetMaxSec, WatchOffsetMaxSec)
 		}
 	case WatchTwitch:
 		if len(w.Channel) < WatchChannelMin || len(w.Channel) > WatchChannelMax || !allIn(w.Channel, isChannelChar) {
