@@ -686,7 +686,7 @@ func TestRejectAllFromPerson_RecheckAndLimit(t *testing.T) {
 	wantErr(t, err, ErrTooFast)
 	// The role is checked again on a retried attempt.
 	roles := &flipRoles{}
-	f := newFacade(&retryDB{inner: v.db}, Options{Now: v.clock.now, Roles: roles})
+	f := newFacade(&retryDB{inner: v.db}, Options{Now: v.clock.now, Roles: roles, Video: v.f.video})
 	v.clock.tick()
 	_, err = f.RejectAllFromPerson(v.ctx, modUser, QuestionRequest{Show: testShow, QuestionID: t1.ID})
 	wantErr(t, err, ErrForbidden)
