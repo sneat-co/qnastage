@@ -81,7 +81,8 @@ func TestSpaceStreamChannels(t *testing.T) {
 	ch.channels = []StreamChannel{{Platform: "youtube", ChannelID: channel.ChannelID, Title: "Alex Live"}}
 	a, err = v.f.SpaceStreamChannels(ctx, organiser, v.show.SpaceID)
 	require.NoError(t, err)
-	require.Equal(t, ch.channels, a.Channels)
+	require.Equal(t, []StreamChannel{{Platform: "youtube", ChannelID: channel.ChannelID, Title: "Alex Live",
+		Destinations: []SavedDestination{}, Backgrounds: []BackgroundOption{}, Presets: []BackgroundOption{}}}, a.Channels)
 	for in, want := range map[error]error{ErrChannelNotLinked: ErrChannelNotLinked, context.DeadlineExceeded: ErrTryAgain, errors.New("key=secret"): ErrRoomUnavailable} {
 		ch.listErr = in
 		_, err = v.f.SpaceStreamChannels(ctx, organiser, v.show.SpaceID)

@@ -239,8 +239,11 @@ func (f *Facade) SpaceStreamChannels(ctx context.Context, caller Caller, spaceID
 	if err != nil {
 		return nil, channelPortError(err)
 	}
-	if channels != nil {
-		answer.Channels = channels
+	for _, ch := range channels {
+		// Lists answer [] rather than null, so a client can range them.
+		ch.Destinations = orEmpty(ch.Destinations)
+		ch.Backgrounds, ch.Presets = orEmpty(ch.Backgrounds), orEmpty(ch.Presets)
+		answer.Channels = append(answer.Channels, ch)
 	}
 	return answer, nil
 }
@@ -485,4 +488,11 @@ func (f *Facade) recordVertical(ctx context.Context, show dal4askstage.ShowRef, 
 		return nil
 	})
 	return at, err
+}
+
+func orEmpty[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
 }

@@ -1,0 +1,14 @@
+{
+  "status": 409,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "error": {
+      "code": "channel_not_linked",
+      "message": "This channel is not linked to this Space. Link it on the channel page."
+    }
+  }
+}

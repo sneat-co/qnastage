@@ -95,3 +95,15 @@ func TestVideoStartHTTPWithChannel(t *testing.T) {
 func TestLinkLimitAnswer(t *testing.T) {
 	require.Equal(t, "limit_reached", classify(facade4askstage.ErrTooManySpaceChannels).Code)
 }
+
+// streamChannelsScenario pins the go-live picker and a channel go-live.
+func streamChannelsScenario(t *testing.T) []recorded {
+	e, _, ch, id := channelsEnv(t)
+	list := e.must(http.MethodGet, PathStreamChannels+"?spaceID="+string(spaceID), uidOwner, "")
+	start := fmt.Sprintf(`{"spaceID":%q,"showID":%q,"channel":{"platform":"youtube","channelID":"UCa1"},"destinationIDs":["d7Qa2m"],"background":{"preset":"honey-light"}}`, spaceID, id)
+	ch.resolveErr = facade4askstage.ErrChannelNotLinked
+	refused := e.do(http.MethodPost, PathStartVideoShow, uidOwner, start)
+	ch.resolveErr = nil
+	started := e.must(http.MethodPost, PathStartVideoShow, uidOwner, start)
+	return []recorded{{"stream_channels", list}, {"error_channel_not_linked", refused}, {"start_video_show_channel", started}}
+}
