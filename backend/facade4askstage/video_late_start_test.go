@@ -337,3 +337,34 @@ func TestOldStopAcknowledgementCannotRetireNewLateStart(t *testing.T) {
 		})
 	}
 }
+
+// The process that saw the second Start may die after recording its outcome,
+// before it gets another chance to call the provider.
+func TestSweepRetriesStartRecordedWhileEarlierStopReplyWasInFlight(t *testing.T) {
+	v := newVideoEnv(t)
+	ctx := t.Context()
+	_, err := v.f.StartVideoShow(ctx, organiser, v.req())
+	require.NoError(t, err)
+	original := v.stored()
+	_, err = v.f.EndShow(ctx, hostUser, v.show)
+	require.NoError(t, err)
+	_, err = v.f.verifyVideoStartResult(ctx, v.show, original, false)
+	require.NoError(t, err)
+	var active bool
+	v.stream.beforeStop = func() {
+		// Stop already took effect; the next Start arrived and was recorded.
+		active = true
+		ended, err := v.f.verifyVideoStartResult(ctx, v.show, original, false)
+		require.NoError(t, err)
+		require.True(t, ended)
+	}
+	require.NoError(t, v.f.stopLateVideo(ctx, v.show, original))
+	require.True(t, active)
+	require.True(t, pendingLateStop(v.stored()), "the older acknowledgement discarded the later Start")
+	v.stream.beforeStop = func() { active = false }
+	worker := newFacade(v.db, Options{Now: v.clock.now, Streamer: v.stream})
+	_, err = worker.sweepShow(ctx, v.show, dbo4askstage.ShowStateEnded)
+	require.NoError(t, err)
+	require.False(t, active)
+	require.False(t, pendingLateStop(v.stored()))
+}
