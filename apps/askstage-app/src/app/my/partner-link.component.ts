@@ -1,11 +1,14 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
   inject,
+  input,
   Injectable,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonCard } from '@ionic/angular/ion-card';
@@ -68,7 +71,7 @@ export class PartnerLinks {
 @Component({
   selector: 'askstage-partner-link',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonCard, IonCardContent, IonButton],
+  imports: [IonCard, IonCardContent, IonButton, RouterLink],
   template: `
     @if (links.enabled && user()) {
       <ion-card>
@@ -93,12 +96,23 @@ export class PartnerLinks {
           <p role="status">{{ message() }}</p>
         </ion-card-content>
       </ion-card>
+    } @else if (directEntry() && !links.enabled) {
+      <p role="status">Personal referral links are not available yet.</p>
+    } @else if (directEntry() && guest()) {
+      <p role="status">
+        <a routerLink="/login" fragment="/my?view=referral"
+          >Sign in with a personal account</a
+        >
+        to get your referral link.
+      </p>
     }
   `,
   styles:
     'input { display:block; box-sizing:border-box; width:100%; font:inherit; padding:.45rem; }',
 })
 export class PartnerLinkComponent {
+  readonly directEntry = input(false);
+  protected readonly guest = signal(false);
   protected readonly links = inject(PartnerLinks);
   protected readonly user = signal<string | undefined>(undefined);
   protected readonly url = signal('');
@@ -112,13 +126,18 @@ export class PartnerLinkComponent {
     if (this.links.enabled) {
       auth.authUser
         .pipe(
-          map((user) => (user?.isAnonymous === false ? user.uid : undefined)),
+          map((user) => {
+            if (user?.isAnonymous === true) return null;
+            if (user?.isAnonymous === false) return user.uid;
+            return undefined;
+          }),
           distinctUntilChanged(),
           takeUntilDestroyed(),
         )
         .subscribe((user) => {
           this.visit++;
-          this.user.set(user);
+          this.guest.set(user === null);
+          this.user.set(user ?? undefined);
           this.url.set('');
           this.message.set('');
           this.busy.set(false);
@@ -137,9 +156,15 @@ export class PartnerLinkComponent {
         this.url.set(link);
         this.message.set('');
       }
-    } catch {
-      if (visit === this.visit)
+    } catch (err) {
+      if (visit !== this.visit) return;
+      if (err instanceof HttpErrorResponse && err.status === 403) {
+        this.message.set('Your account cannot issue a referral link.');
+      } else if (err instanceof HttpErrorResponse && err.status === 401) {
+        this.message.set('Sign in again to get your referral link.');
+      } else {
         this.message.set('Your referral link is unavailable. Try again later.');
+      }
     } finally {
       if (visit === this.visit) this.busy.set(false);
     }

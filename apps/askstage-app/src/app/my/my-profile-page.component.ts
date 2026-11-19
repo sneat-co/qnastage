@@ -1,4 +1,7 @@
 import { ChangeDetectorRef, Component, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import { IonBackButton } from '@ionic/angular/ion-back-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
 import { IonContent } from '@ionic/angular/ion-content';
@@ -26,6 +29,7 @@ import { PartnerLinkComponent } from './partner-link.component';
     UserAuthAccountsComponent,
     UserCountryComponent,
     PartnerLinkComponent,
+    RouterLink,
   ],
   template: `
     <ion-header>
@@ -33,19 +37,31 @@ import { PartnerLinkComponent } from './partner-link.component';
         <ion-buttons slot="start">
           <ion-back-button [defaultHref]="appHome" />
         </ion-buttons>
-        <ion-title>My profile @ Askstage.app</ion-title>
+        <ion-title>{{
+          referralView() ? 'Your referral link' : 'My profile @ Askstage.app'
+        }}</ion-title>
       </ion-toolbar>
     </ion-header>
     <ion-content class="ion-padding">
-      <sneat-user-country [doNotHide]="true" />
-      <sneat-user-auth-accounts />
+      @if (referralView()) {
+        <a routerLink="/my">My profile</a>
+      } @else {
+        <sneat-user-country [doNotHide]="true" />
+        <sneat-user-auth-accounts />
+      }
       @if (visible()) {
-        <askstage-partner-link />
+        <askstage-partner-link [directEntry]="referralView()" />
       }
     </ion-content>
   `,
 })
 export class MyProfilePageComponent {
+  protected readonly referralView = toSignal(
+    inject(ActivatedRoute).queryParamMap.pipe(
+      map((params) => params.get('view') === 'referral'),
+    ),
+    { initialValue: false },
+  );
   private readonly cd = inject(ChangeDetectorRef);
   protected readonly visible = signal(true);
   ionViewWillEnter() {
