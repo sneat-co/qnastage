@@ -127,6 +127,22 @@
                   </button>
                 }
               }
+              @if (canReview(row)) {
+                <div role="status">
+                  @if (audienceReviewPurchase() === row.purchaseID) {
+                    <p>
+                      We couldn't verify the audience for this subscription's
+                      channel. Retry the review or send your public channel link
+                      to AskStage support.
+                    </p>
+                    <a
+                      href="mailto:support@askstage.tv?subject=Channel%20audience%20verification"
+                    >
+                      Request manual audience verification
+                    </a>
+                  }
+                </div>
+              }
               @if (row.renewalDecision && !canReview(row)) {
                 <p>Renewal review is unavailable for this period.</p>
                 <button [disabled]="busy()" (click)="reload()">

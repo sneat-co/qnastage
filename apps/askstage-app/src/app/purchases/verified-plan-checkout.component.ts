@@ -18,19 +18,13 @@ import { showsPerPlan } from '../checkout/checkout-selection';
 import {
   hostedCheckoutURL,
   planNames,
+  needsAudienceVerification,
+  purchaseErrorCode,
   PurchaseApi,
   type PurchaseChannel,
   type PurchasePlan,
   type VerifiedPurchaseQuote,
 } from './purchase-api';
-
-function businessCode(err: unknown, code: string, status = 409) {
-  return (
-    err instanceof HttpErrorResponse &&
-    err.status === status &&
-    err.error?.error?.code === code
-  );
-}
 
 @Component({
   selector: 'askstage-verified-plan-checkout',
@@ -291,11 +285,7 @@ export class VerifiedPlanCheckoutComponent {
         );
         return;
       }
-      if (
-        businessCode(err, 'purchase_audience_unverified') ||
-        businessCode(err, 'purchase_audience_unavailable', 503)
-      )
-        this.manual.set(true);
+      if (needsAudienceVerification(err)) this.manual.set(true);
       else if (err instanceof HttpErrorResponse && err.status === 400)
         this.message.set(
           'Check the platform and enter a channel handle or channel ID.',
@@ -347,14 +337,12 @@ export class VerifiedPlanCheckoutComponent {
         sessionStorage.removeItem(key);
       } catch (err) {
         if (!this.current(generation)) return;
-        const expired = businessCode(err, 'checkout_expired_unpaid');
-        const needsVerification =
-          businessCode(err, 'purchase_audience_unverified') ||
-          businessCode(err, 'purchase_audience_unavailable', 503);
+        const expired = purchaseErrorCode(err, 'checkout_expired_unpaid');
+        const needsVerification = needsAudienceVerification(err);
         if (
           expired ||
-          businessCode(err, 'purchase_quote_changed') ||
-          businessCode(err, 'purchase_audience_unverified')
+          purchaseErrorCode(err, 'purchase_quote_changed') ||
+          purchaseErrorCode(err, 'purchase_audience_unverified')
         ) {
           sessionStorage.removeItem(key);
           this.verified.set(undefined);

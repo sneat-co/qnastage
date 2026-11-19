@@ -39,17 +39,18 @@ func (s *clipUploadStore) BeginResumableUpload(_ context.Context, key, _ string,
 func TestVerifiedVideoIdentityThroughExtension(t *testing.T) {
 	db := sneatcoretesting.NewMemoryDB()
 	const code = "bcdfgh"
+	const stampID = "st_01234567890123456789"
 	show := dal4askstage.ShowRef{SpaceID: "space123", ShowID: "show123"}
 	if err := db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		ns := slugs.Namespace{ExtensionID: const4askstage.ExtensionID, Kind: const4askstage.ShowSlugKind}
 		if _, err := slugs.Claim(ctx, tx, ns, code, string(show.SpaceID)+"/"+show.ShowID, const4askstage.ShowSlugKind); err != nil {
 			return err
 		}
-		s := &dbo4askstage.ShowDbo{Code: code, State: dbo4askstage.ShowStateScheduled, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}}
+		s := &dbo4askstage.ShowDbo{Kind: dbo4askstage.ShowKind, StampID: stampID, Code: code, State: dbo4askstage.ShowStateScheduled, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}}
 		if err := tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s)); err != nil {
 			return err
 		}
-		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewControlsKey(show), &dbo4askstage.ControlsDbo{StampID: "st_test", Submissions: dbo4askstage.SubmissionsOpen}))
+		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewControlsKey(show), &dbo4askstage.ControlsDbo{StampID: stampID, Submissions: dbo4askstage.SubmissionsOpen}))
 	}); err != nil {
 		t.Fatal(err)
 	}
