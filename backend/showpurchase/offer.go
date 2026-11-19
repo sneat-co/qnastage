@@ -28,7 +28,7 @@ type Offer struct {
 // SingleShowCents is the purchase-time EUR list price for one audience tier.
 func SingleShowCents(tier string) (int, error) { return singleShowCentsV1(tier) }
 
-// Retained for original pack orders using the first published price version.
+// Retained for original orders using the first published price version.
 func singleShowCentsV1(tier string) (int, error) {
 	if len(tier) != 1 || tier[0] < '0' || tier[0] > '5' {
 		return 0, ErrInvalid
@@ -56,6 +56,30 @@ func SelectOffer(plan, tier string) (Offer, error) {
 		return Offer{}, ErrInvalid
 	}
 	return Offer{Plan: plan, Tier: tier, Units: units, PaidCents: units * (single - discount), SingleCents: single}, nil
+}
+
+// SubscriptionUnitCentsV1 validates the original four-week or annual invoice
+// against the launch catalogue. Keep this snapshot independent of SelectOffer
+// so a future change to the price on sale cannot reprice a delivered show.
+func (o Offer) SubscriptionUnitCentsV1() (int, error) {
+	single, err := singleShowCentsV1(o.Tier)
+	if err != nil || o.SingleCents != single {
+		return 0, ErrConflict
+	}
+	tier := int(o.Tier[0] - '0')
+	var units, unitCents int
+	switch o.Plan {
+	case "weekly":
+		units, unitCents = 4, 900+1000*tier
+	case "monthly":
+		units, unitCents = 12, 800+1000*tier
+	default:
+		return 0, ErrConflict
+	}
+	if o.Units != units || o.PaidCents != units*unitCents {
+		return 0, ErrConflict
+	}
+	return unitCents, nil
 }
 
 func (o Offer) Recurring() bool { return o.Plan == "weekly" || o.Plan == "monthly" }

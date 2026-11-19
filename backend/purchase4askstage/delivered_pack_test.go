@@ -13,8 +13,26 @@ import (
 	"time"
 )
 
-func TestDeliveredPackShowMatchesOriginal(t *testing.T) {
-	e := newPaymentSetup(t, "pack5")
+func TestDeliveredShowMatchesOriginal(t *testing.T) {
+	for _, tc := range []struct {
+		plan        string
+		unit        int
+		unusedTotal int64
+	}{
+		{"pack5", 1500, 5600}, {"pack10", 1100, 9100}, {"weekly", 900, 1700}, {"monthly", 800, 7700},
+	} {
+		t.Run(tc.plan, func(t *testing.T) { checkDeliveredShow(t, tc.plan, tc.unit, tc.unusedTotal) })
+	}
+}
+
+func checkDeliveredShow(t *testing.T, plan string, unit int, unusedTotal int64) {
+	t.Helper()
+	e := newPaymentSetup(t, plan)
+	reader := e.ReadDeliveredPackShow
+	wrongReader := e.ReadDeliveredSubscriptionShow
+	if e.lot.Offer.Recurring() {
+		reader, wrongReader = wrongReader, reader
+	}
 	ref := d.ShowRef{SpaceID: coretypes.SpaceID(e.lot.Scope.SpaceID), ShowID: "unit"}
 	original := e.a.order
 	end := e.lot.PaidAt.Add(time.Hour)
@@ -27,7 +45,7 @@ func TestDeliveredPackShowMatchesOriginal(t *testing.T) {
 	read := func(order s.Order) (got DeliveredPackShow, err error) {
 		err = e.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) error {
 			var er error
-			got, er = e.ReadDeliveredPackShow(ctx, tx, ref, order)
+			got, er = reader(ctx, tx, ref, order)
 			return er
 		})
 		return
@@ -55,13 +73,18 @@ func TestDeliveredPackShowMatchesOriginal(t *testing.T) {
 	e.save(t)
 	got, err := read(original)
 	require.NoError(t, err)
-	require.Equal(t, 1500, got.UnitCents)
+	require.Equal(t, unit, got.UnitCents)
+	require.ErrorIs(t, e.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) error {
+		_, err := wrongReader(ctx, tx, ref, original)
+		return err
+	}), s.ErrConflict)
 	require.Equal(t, end, got.CompletedAt)
 	require.Equal(t, e.lot.Settlement, got.Settlement)
 	require.Equal(t, ref, got.Show)
 	facts, err := e.lot.ReturnFacts(end)
 	require.NoError(t, err)
-	unused := s.Quote{Revision: facts.Revision, RefundCents: 5600, Remaining: 4}
+	// The Paymentus return quote deducts one original single-show price for the delivered show.
+	unused := s.Quote{Revision: facts.Revision, RefundCents: unusedTotal, Remaining: int64(original.Offer.Units - 1)}
 	require.NoError(t, e.lot.PrepareReturn(unused, end))
 	require.NoError(t, e.lot.ApplyReturn(unused, end))
 	e.save(t)
@@ -105,4 +128,32 @@ func TestDeliveredPackShowMatchesOriginal(t *testing.T) {
 	}}
 	_, err = read(original)
 	require.ErrorIs(t, err, s.ErrFundingRestricted)
+}
+
+func TestSubscriptionShowBookedBeforeExpiryCanFinishAfterIt(t *testing.T) {
+	e := newPaymentSetup(t, "weekly")
+	scope := e.lot.Scope
+	book := s.Book{e.lot}
+	booking := e.lot.End.Add(-time.Minute)
+	_, err := book.Reserve(scope, "too-late", "0", booking, e.lot.End)
+	require.ErrorIs(t, err, s.ErrConflict)
+	purchaseID, err := book.Reserve(scope, "last-show", "0", booking, booking)
+	require.NoError(t, err)
+	require.NoError(t, book.Finish(scope, purchaseID, "last-show", true))
+	e.lot = book[0]
+	e.save(t)
+	show := d.ShowRef{SpaceID: coretypes.SpaceID(scope.SpaceID), ShowID: "last-show"}
+	ended := e.lot.End.Add(12 * time.Minute)
+	row := b.ShowDbo{Kind: b.ShowKind, State: b.ShowStateEnded, PurchaseID: purchaseID, EndedAt: &ended, Level: &b.ShowLevel{Kind: b.LevelVideo}}
+	ctx := t.Context()
+	require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(d.NewShowKey(show), &row))
+	}))
+	require.NoError(t, e.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		got, err := e.ReadDeliveredSubscriptionShow(ctx, tx, show, e.a.order)
+		require.NoError(t, err)
+		require.Equal(t, 900, got.UnitCents)
+		require.Equal(t, ended, got.CompletedAt)
+		return nil
+	}))
 }

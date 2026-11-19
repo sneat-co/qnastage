@@ -31,3 +31,44 @@ func TestDeliveredUnitUsesEntireOriginalPackOffer(t *testing.T) {
 		require.Error(t, err)
 	}
 }
+
+func TestSubscriptionUnitCentsV1UsesTheOriginalTierAndPeriod(t *testing.T) {
+	for _, tc := range []struct {
+		plan, other string
+		units       int
+		prices      [6]int
+	}{
+		{"weekly", "monthly", 4, [6]int{900, 1900, 2900, 3900, 4900, 5900}},
+		{"monthly", "weekly", 12, [6]int{800, 1800, 2800, 3800, 4800, 5800}},
+	} {
+		for n, tier := range []string{"0", "1", "2", "3", "4", "5"} {
+			original, err := SelectOffer(tc.plan, tier)
+			require.NoError(t, err)
+			require.Equal(t, tc.units, original.Units)
+			require.Equal(t, tc.units*tc.prices[n], original.PaidCents)
+			cents, err := original.SubscriptionUnitCentsV1()
+			require.NoError(t, err)
+			require.Equal(t, tc.prices[n], cents)
+			for _, mutate := range []func(*Offer){
+				func(o *Offer) { o.Plan = tc.other },
+				func(o *Offer) { o.Plan = "pack5" },
+				func(o *Offer) { o.PaidCents++ },
+				func(o *Offer) { o.Units++ },
+				func(o *Offer) { o.SingleCents++ },
+				func(o *Offer) { o.Tier = "unknown" },
+				func(o *Offer) {
+					if tier == "0" {
+						o.Tier = "1"
+					} else {
+						o.Tier = "0"
+					}
+				},
+			} {
+				changed := original
+				mutate(&changed)
+				_, err := changed.SubscriptionUnitCentsV1()
+				require.ErrorIs(t, err, ErrConflict)
+			}
+		}
+	}
+}
