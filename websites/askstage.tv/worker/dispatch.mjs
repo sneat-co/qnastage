@@ -64,6 +64,7 @@ export default {
     }
 
     const url = new URL(request.url);
+    const showPage = showDocument.test(url.pathname.replace(/^\/app(?=\/)/, ''));
     const route = appRoute(url.pathname);
     if (!route) return env.MARKETING_ASSETS.fetch(request);
 
@@ -88,7 +89,10 @@ export default {
     } else if (route.document && response.status === 200 && contentType === 'text/html') {
       headers.set('Permissions-Policy', appMediaPolicy);
     }
-    if (url.hostname.endsWith('.workers.dev')) {
+    // Every show is unlisted today, so per-show pages are noindex for crawlers
+    // that never run the app's JavaScript. When a public visibility exists,
+    // this becomes the per-show decision (studio packet AP-6/AP-7).
+    if (url.hostname.endsWith('.workers.dev') || showPage) {
       headers.set('X-Robots-Tag', 'noindex');
     }
     return new Response(response.body, {

@@ -274,6 +274,16 @@ test('keeps the existing noindex rule on the workers.dev checkout', async () => 
   assert.equal(response.headers.get('X-Robots-Tag'), 'noindex');
 });
 
+test('marks every per-show page noindex at the edge, and only those', async () => {
+  const env = { ASKSTAGE_APP: { fetch: () => new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } }) } };
+  for (const path of ['/show/k7f2xm', '/app/show/k7f2xm', '/show/k7f2xm/edit', '/host/k7f2xm', '/follow-up/k7f2xm']) {
+    const response = await dispatcher.fetch(new Request(`https://askstage.tv${path}`), env);
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
+  }
+  const shows = await dispatcher.fetch(new Request('https://askstage.tv/shows'), env);
+  assert.equal(shows.headers.get('X-Robots-Tag'), null);
+});
+
 test('forwards flat app bundle assets while retaining request and response caching data', async () => {
   for (const [path, contentType] of [
     ['/app/main-XY3N9GFB.js', 'text/javascript'],
