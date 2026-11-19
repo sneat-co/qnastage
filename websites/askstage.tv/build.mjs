@@ -40,8 +40,9 @@ const priceTable = (loc, t) => {
   const rows = bands.map((b, tier) => {
     const label = b.label.replace(/\d[\d,]*/g, (n) => num.format(Number(n.replace(/,/g, '')))).replace(/^Up to/, t('Up to'));
     const [single, weekly, monthly] = showPrices(b).map((price) => eur.format(price));
+    const allowance = t('{minutes} person-minutes').replace('{minutes}', num.format(b.roomPersonMinutes));
     const choose = `<a class="price-choice" href="/checkout?tier=${tier}&amp;plan=single" aria-label="${choosePlan} · ${label}">${choosePlan}</a>`;
-    return `<tr><th scope="row">${label.replace('–', '–<wbr>')}${choose}</th><td>${single}</td><td>${weekly}</td><td class="price-recommended">${monthly}</td></tr>`;
+    return `<tr><th scope="row">${label.replace('–', '–<wbr>')}<small class="price-allowance">${allowance}</small>${choose}</th><td>${single}</td><td>${weekly}</td><td class="price-recommended">${monthly}</td></tr>`;
   }).join('');
   return `<table class="price-comparison" aria-labelledby="prices-per-show">
 <thead><tr>
@@ -53,7 +54,7 @@ const priceTable = (loc, t) => {
 <tbody>${rows}</tbody></table>`;
 };
 // strings the build itself writes into locale pages
-const BUILD_KEYS = ['Up to', 'Prices per show', 'Subscribers or followers', 'Single show', 'One-time payment', 'Weekly show', 'Billed every 4 weeks', 'Monthly show', 'Billed yearly', 'Recommended', 'Choose plan', 'Language', 'The legal text is available in English only for now.'];
+const BUILD_KEYS = ['{minutes} person-minutes', 'Up to', 'Prices per show', 'Subscribers or followers', 'Single show', 'One-time payment', 'Weekly show', 'Billed every 4 weeks', 'Monthly show', 'Billed yearly', 'Recommended', 'Choose plan', 'Language', 'The legal text is available in English only for now.'];
 // Legal pages are never machine-translated: in every locale their <main> stays the
 // English text (lang="en"), under a one-line note in the locale's language. Drafted
 // translations wait, unpublished, in i18n-drafts/ until the owner approves a language.

@@ -1,8 +1,8 @@
 [
-  { "label": "Up to 999", "single": 19, "weeklyTotal": 36, "yearlyTotal": 96 },
-  { "label": "1,000–9,999", "single": 29, "weeklyTotal": 76, "yearlyTotal": 216 },
-  { "label": "10,000–99,999", "single": 39, "weeklyTotal": 116, "yearlyTotal": 336 },
-  { "label": "100,000–999,999", "single": 49, "weeklyTotal": 156, "yearlyTotal": 456 },
-  { "label": "1,000,000–9,999,999", "single": 59, "weeklyTotal": 196, "yearlyTotal": 576 },
-  { "label": "10,000,000+", "single": 69, "weeklyTotal": 236, "yearlyTotal": 696 }
+  { "label": "Up to 999", "roomPersonMinutes": 600, "single": 19, "weeklyTotal": 36, "yearlyTotal": 96 },
+  { "label": "1,000–9,999", "roomPersonMinutes": 1200, "single": 29, "weeklyTotal": 76, "yearlyTotal": 216 },
+  { "label": "10,000–99,999", "roomPersonMinutes": 1800, "single": 39, "weeklyTotal": 116, "yearlyTotal": 336 },
+  { "label": "100,000–999,999", "roomPersonMinutes": 2400, "single": 49, "weeklyTotal": 156, "yearlyTotal": 456 },
+  { "label": "1,000,000–9,999,999", "roomPersonMinutes": 3000, "single": 59, "weeklyTotal": 196, "yearlyTotal": 576 },
+  { "label": "10,000,000+", "roomPersonMinutes": 3600, "single": 69, "weeklyTotal": 236, "yearlyTotal": 696 }
 ]
