@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, signal } from '@angular/core';
 import { IonBackButton } from '@ionic/angular/ion-back-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
 import { IonContent } from '@ionic/angular/ion-content';
@@ -46,12 +46,14 @@ import { PartnerLinkComponent } from './partner-link.component';
   `,
 })
 export class MyProfilePageComponent {
+  private readonly cd = inject(ChangeDetectorRef);
   protected readonly visible = signal(true);
   ionViewWillEnter() {
     this.visible.set(true);
   }
   ionViewWillLeave() {
     this.visible.set(false);
+    this.cd.detectChanges();
   }
 
   protected readonly appHome = inject(ASKSTAGE_APP_HOME);

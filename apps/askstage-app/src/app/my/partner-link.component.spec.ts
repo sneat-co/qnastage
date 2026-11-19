@@ -75,6 +75,7 @@ describe('Partner referral link on My profile', () => {
   it.each([
     { partnerLinksEnabled: false },
     { serverAcceptsReferralCodes: false },
+    { serverAcceptsReferralCodes: 'false' as unknown as boolean },
     { landing: new URL('http://untrusted.example/app') },
     {
       landing: {

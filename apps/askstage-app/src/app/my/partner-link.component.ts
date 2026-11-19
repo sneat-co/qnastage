@@ -27,7 +27,7 @@ export class PartnerLinks {
   private configuredLanding(): URL | undefined {
     if (
       this.config?.partnerLinksEnabled !== true ||
-      !this.config.serverAcceptsReferralCodes
+      this.config.serverAcceptsReferralCodes !== true
     )
       return;
     try {
