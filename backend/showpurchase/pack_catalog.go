@@ -1,0 +1,108 @@
+package showpurchase
+
+import (
+	"regexp"
+	"strings"
+
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+)
+
+func isPack(plan string) bool { return plan == "pack5" || plan == "pack10" }
+
+// packOfferV1 is shared by today's quote and historical v1 receipts. A new
+// commercial version gets its own pricing rule and SKU, including when only
+// the regular single-show price used for a return changes.
+func packOfferV1(plan, tier string) (Offer, error) {
+	single, err := singleShowCentsV1(tier)
+	if err != nil {
+		return Offer{}, err
+	}
+	units, discount := 5, 400
+	switch plan {
+	case "pack5":
+	case "pack10":
+		units, discount = 10, 800
+	default:
+		return Offer{}, ErrInvalid
+	}
+	return Offer{Plan: plan, Tier: tier, Units: units, PaidCents: units * (single - discount), SingleCents: single}, nil
+}
+
+// PackCatalog binds one merchant/environment's registered Stripe prices to
+// AskStage's versioned commercial terms. Paymentus verifies the provider objects.
+type PackCatalog struct {
+	active   map[Offer]p.HostedPrice
+	original map[string]packRegistration
+}
+
+type packRegistration struct {
+	sku   string
+	offer Offer
+}
+
+var packPriceID = regexp.MustCompile(`^price_[A-Za-z0-9_-]+$`)
+var packProductID = regexp.MustCompile(`^prod_[A-Za-z0-9_-]+$`)
+
+func registeredPackOffer(price p.HostedPrice) (Offer, error) {
+	parts := strings.Split(price.LookupKey, "_")
+	if len(parts) != 4 || parts[0] != "askstage" || parts[3] != "v1" || price.ProductMarker != "askstage" || !packPriceID.MatchString(price.ID) || !packProductID.MatchString(price.ProductID) || price.Interval != "" || price.Count != 0 {
+		return Offer{}, ErrInvalid
+	}
+	offer, err := packOfferV1(parts[1], parts[2])
+	if err != nil || int64(offer.PaidCents) != price.AmountMinor {
+		return Offer{}, ErrInvalid
+	}
+	return offer, nil
+}
+
+// NewPackCatalog takes the current pack entries from the Paymentus price
+// registry, plus any older registrations still needed for existing orders.
+// Both collections must belong to the same verified merchant and mode.
+func NewPackCatalog(active map[string]p.HostedPrice, retired ...p.HostedPrice) (*PackCatalog, error) {
+	c := &PackCatalog{active: map[Offer]p.HostedPrice{}, original: map[string]packRegistration{}}
+	register := func(price p.HostedPrice) (Offer, error) {
+		offer, err := registeredPackOffer(price)
+		if err != nil {
+			return Offer{}, err
+		}
+		if _, ok := c.original[price.ID]; ok {
+			return Offer{}, ErrConflict
+		}
+		c.original[price.ID] = packRegistration{price.LookupKey, offer}
+		return offer, nil
+	}
+	for sku, price := range active {
+		if sku != price.LookupKey {
+			return nil, ErrInvalid
+		}
+		offer, err := register(price)
+		if err != nil {
+			return nil, err
+		}
+		c.active[offer] = price
+	}
+	for _, price := range retired {
+		if _, err := register(price); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
+}
+
+func (c *PackCatalog) price(offer Offer) (p.HostedPrice, error) {
+	price, ok := c.active[offer]
+	if !ok {
+		return p.HostedPrice{}, ErrCheckoutPlanUnavailable
+	}
+	return price, nil
+}
+
+// OriginalOffer resolves a verified order even after withdrawal of its price
+// from sale. A different price ID, amount, SKU or cadence cannot grant a pack.
+func (c *PackCatalog) OriginalOffer(order p.HostedOrder) (Offer, error) {
+	original, ok := c.original[order.PriceID]
+	if !ok || order.SKU != original.sku || order.AmountMinor != int64(original.offer.PaidCents) || order.Interval != "" || order.IntervalCount != 0 {
+		return Offer{}, ErrConflict
+	}
+	return original.offer, nil
+}

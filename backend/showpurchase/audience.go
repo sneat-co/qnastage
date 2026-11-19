@@ -184,6 +184,11 @@ func (c *AudienceCheckout) verified(ctx context.Context, scope Scope, locator Ch
 	}
 	_, tier := const4askstage.AudienceBand(a.Subscribers)
 	offer, _ = SelectOffer(plan, tier)
+	if available, ok := c.orders.(interface{ CheckCheckoutOffer(Offer) error }); ok {
+		if err := available.CheckCheckoutOffer(offer); err != nil {
+			return AudienceOrder{}, err
+		}
+	}
 	return AudienceOrder{Order: Order{Scope: scope, Offer: offer}, Locator: locator, Audience: a, Revision: audienceRevision(scope, locator, a, offer)}, nil
 }
 
