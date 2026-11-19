@@ -15,8 +15,10 @@ import (
 
 // Tile captions (studio-show-design A8; rulings R4b–R4e, AP-5). One line
 // ("Alex T - Founder of AskStage.tv", at most 48 runes) under a person's
-// video tile and in the stream. The participant has a line, a moderator may
-// propose another; the moderator's wins unless the participant rejects it,
+// video tile and in the stream. The participant has a line; a moderator's
+// line is effective at once (awaiting-user) and the participant accepts it
+// or rejects it; once a moderator line exists, the participant's edit is a
+// counter-proposal (awaiting-moderator) until the moderator accepts it;
 // and while they disagree the participant does not enter the room (R4e: a
 // room-level block, enforced by Meetingus at admission). Mid-call (founder,
 // 2026-11-19: "Rejoin + Apply now"): nobody is kicked; an agreed new line
@@ -59,14 +61,18 @@ var (
 // moderator's proposal, the agreed line (what the token and the tile show),
 // the state and the revision every change must name.
 type Caption struct {
-	UserID        string    `json:"userID"`
-	UserLine      string    `json:"userLine,omitempty"`
-	ModeratorLine string    `json:"moderatorLine,omitempty"`
-	Agreed        string    `json:"agreed,omitempty"`
-	State         string    `json:"state"`
-	Rev           int       `json:"rev"`
-	UpdatedAt     time.Time `json:"updatedAt,omitzero"`
-	UpdatedBy     string    `json:"updatedBy,omitempty"`
+	UserID        string `json:"userID"`
+	UserLine      string `json:"userLine,omitempty"`
+	ModeratorLine string `json:"moderatorLine,omitempty"`
+	Agreed        string `json:"agreed,omitempty"`
+	// Effective is the line in use now (what entry tokens carry): the
+	// moderator's as soon as they set one (awaiting-user), else the agreed
+	// or the participant's own (Meetingus Caption.Effective()).
+	Effective string    `json:"effective,omitempty"`
+	State     string    `json:"state"`
+	Rev       int       `json:"rev"`
+	UpdatedAt time.Time `json:"updatedAt,omitzero"`
+	UpdatedBy string    `json:"updatedBy,omitempty"`
 	// RejoinRequestedAt is when the show's staff asked the person's client
 	// to reconnect, so a newly agreed line goes on the stream (the founder's
 	// "Rejoin + Apply now" ruling, 2026-11-19). Never a server kick.

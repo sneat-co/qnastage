@@ -1,0 +1,199 @@
+import {
+  computed,
+  inject,
+  Injectable,
+  signal,
+  type Provider,
+  type Signal,
+} from '@angular/core';
+import {
+  MEETING_MEDIA_ADAPTER_FACTORY,
+  type IMeetingJoinRequest,
+  type MeetingConnectionState,
+  type MeetingDeviceKind,
+  type MeetingMediaAdapter,
+} from '@sneat/extension-meetingus-ui';
+import {
+  DailyRoomAdapter,
+  type DailyApi,
+  type DailyCallPort,
+} from '@sneat/extension-meetingus-ui/daily';
+
+/**
+ * The part of a daily-js call object AskStage itself uses, beyond what the
+ * room's adapter does: renaming the local person in the room (captions, A8)
+ * and the live-streaming events the Studio status line reads (A15).
+ */
+export interface RoomCallPort {
+  setUserName?(name: string, options?: { thisMeetingOnly?: boolean }): unknown;
+  on(event: string, handler: (e: unknown) => void): unknown;
+  off(event: string, handler: (e: unknown) => void): unknown;
+}
+
+/**
+ * The page's current room call (one room per page). The room's own adapter
+ * owns the call; this only lets AskStage rename the person, read stream
+ * events, and reconnect the person with a fresh entry.
+ */
+@Injectable({ providedIn: 'root' })
+export class RoomCallHub {
+  private readonly $call = signal<RoomCallPort | undefined>(undefined);
+  private readonly $adapter = signal<RejoinableAdapter | undefined>(undefined);
+  readonly call: Signal<RoomCallPort | undefined> = this.$call.asReadonly();
+  /** The person is in the call (joined). */
+  readonly joined = computed(
+    () => this.$adapter()?.connection().status === 'joined',
+  );
+  /** Increments on every join: a fresh entry (and token) each time. */
+  readonly joins = computed(() => this.$adapter()?.joins() ?? 0);
+
+  attach(adapter: RejoinableAdapter): void {
+    this.$adapter.set(adapter);
+  }
+  detach(adapter: RejoinableAdapter): void {
+    if (this.$adapter() === adapter) {
+      this.$adapter.set(undefined);
+      this.$call.set(undefined);
+    }
+  }
+  setCall(call: RoomCallPort): void {
+    this.$call.set(call);
+  }
+
+  /** Renames the person in the room's list (not the composed stream, F-S1). */
+  rename(name: string): void {
+    try {
+      void this.$call()?.setUserName?.(name, { thisMeetingOnly: true });
+    } catch {
+      // A rename is cosmetic: the agreed line is on the next entry token.
+    }
+  }
+
+  /** Reconnects only this person with a fresh entry (Apply now). */
+  rejoin(): Promise<boolean> {
+    return this.$adapter()?.rejoin() ?? Promise.resolve(false);
+  }
+}
+
+/** Wraps daily-js so every new call object is handed to the hub. */
+export function capturingDaily(api: DailyApi, hub: RoomCallHub): DailyApi {
+  return {
+    createCallObject: (options) => {
+      const call: DailyCallPort = api.createCallObject(options);
+      hub.setCall(call as unknown as RoomCallPort);
+      return call;
+    },
+    supportedBrowser: () => api.supportedBrowser(),
+    getCallInstance: () => api.getCallInstance(),
+  };
+}
+
+/**
+ * The room's adapter with one addition: `rejoin()` reconnects the person in
+ * the call. It reports the call lost to an expired entry, which the room
+ * answers the way it always does for a lost call: a fresh entry (a new token
+ * carrying the agreed caption) and a new join, with no exit and no kick.
+ */
+export class RejoinableAdapter implements MeetingMediaAdapter {
+  private readonly lost = signal<MeetingConnectionState | undefined>(undefined);
+  private readonly joinCount = signal(0);
+  private leaving?: Promise<void>;
+  readonly connection = computed<MeetingConnectionState>(
+    () => this.lost() ?? this.inner.connection(),
+  );
+  readonly joins = this.joinCount.asReadonly();
+  readonly participants;
+  readonly cameraOn;
+  readonly micOn;
+  readonly devices;
+  readonly drawsParticipantNames;
+  readonly drawsOwnControls;
+  readonly connectionQuality;
+
+  constructor(private readonly inner: MeetingMediaAdapter) {
+    this.participants = inner.participants;
+    this.cameraOn = inner.cameraOn;
+    this.micOn = inner.micOn;
+    this.devices = inner.devices;
+    this.drawsParticipantNames = inner.drawsParticipantNames;
+    this.drawsOwnControls = inner.drawsOwnControls;
+    this.connectionQuality = inner.connectionQuality;
+    if (inner.focusParticipant)
+      this.focusParticipant = (alias) => inner.focusParticipant?.(alias);
+    if (inner.preview)
+      this.preview = (container, signal) =>
+        inner.preview?.(container, signal) ?? Promise.resolve();
+  }
+
+  focusParticipant?: (alias: string | undefined) => void;
+  preview?: (container: HTMLElement, signal: AbortSignal) => Promise<void>;
+
+  async join(request: IMeetingJoinRequest): Promise<void> {
+    await this.leaving;
+    this.lost.set(undefined);
+    this.joinCount.update((n) => n + 1);
+    return this.inner.join(request);
+  }
+
+  /** Only while joined; answers whether a reconnect started. */
+  async rejoin(): Promise<boolean> {
+    if (this.connection().status !== 'joined') return false;
+    this.lost.set({
+      status: 'failed',
+      reason: 'entry-expired',
+      retryable: true,
+    });
+    this.leaving = this.inner.leave().catch(() => undefined);
+    await this.leaving;
+    return true;
+  }
+
+  leave(): Promise<void> {
+    this.lost.set(undefined);
+    return this.inner.leave();
+  }
+  destroy(): void {
+    this.inner.destroy();
+  }
+  setCameraOn(on: boolean): void {
+    this.inner.setCameraOn(on);
+  }
+  setMicOn(on: boolean): void {
+    this.inner.setMicOn(on);
+  }
+  selectDevice(kind: MeetingDeviceKind, id: string): void {
+    this.inner.selectDevice(kind, id);
+  }
+}
+
+const loadDaily = (): Promise<DailyApi> =>
+  import('@daily-co/daily-js').then((m) => m.default as unknown as DailyApi);
+
+/**
+ * The room's Daily adapter for AskStage pages: each mounted room gets its
+ * own, registered with the page's RoomCallHub while it lives.
+ */
+export function provideAskstageDailyRoom(
+  load: () => Promise<DailyApi> = loadDaily,
+): Provider {
+  return {
+    provide: MEETING_MEDIA_ADAPTER_FACTORY,
+    useFactory: () => {
+      const hub = inject(RoomCallHub);
+      return () => {
+        const adapter = new RejoinableAdapter(
+          new DailyRoomAdapter({
+            load: () => load().then((api) => capturingDaily(api, hub)),
+          }),
+        );
+        const destroy = adapter.destroy.bind(adapter);
+        adapter.destroy = () => {
+          hub.detach(adapter);
+          destroy();
+        };
+        hub.attach(adapter);
+        return adapter;
+      };
+    },
+  };
+}

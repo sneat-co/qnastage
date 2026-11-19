@@ -65,12 +65,12 @@
                 @case ('forbidden') {
                   Only the show's hosts and moderators can open its dashboard
                   for
-                  <strong>{{ code() }}</strong>. Ask the organiser to add you to
-                  the show.
+                  <strong>{{ code() }}</strong
+                  >. Ask the organiser to add you to the show.
                 }
                 @case ('not-found') {
-                  No show answers to the code <strong>{{ code() }}</strong>.
-                  Check the code and try again.
+                  No show answers to the code <strong>{{ code() }}</strong
+                  >. Check the code and try again.
                 }
                 @default {
                   The connection is down. Check it and try again.
@@ -147,7 +147,11 @@
               <ion-badge color="medium">Questions closed</ion-badge>
             }
           }
-          <a class="share" [href]="'/show/' + code()" target="_blank" rel="noopener"
+          <a
+            class="share"
+            [href]="'/show/' + code()"
+            target="_blank"
+            rel="noopener"
             >askstage.tv/show/{{ code() }}</a
           >
           <span class="grow"></span>
@@ -227,6 +231,7 @@
           [demo]="$demo()"
           [demoCaps]="live.demoCaps"
         />
+        <askstage-stream-status-line [instances]="live.streamInstances" />
         @if (live.verticalStatus === 'failed') {
           <ion-note
             class="vertical-stopped ion-text-wrap"
@@ -241,6 +246,12 @@
       @if ($canPrepareVideo()) {
         @if ($isVideo()) {
           <askstage-host-guests [code]="code()" />
+          <askstage-host-captions
+            [code]="code()"
+            [streaming]="
+              $state() === 'live' && $answer()?.streamMode === 'rtmp'
+            "
+          />
           <askstage-host-viewers [code]="code()" [demo]="$demo()" />
         }
         @for (context of $videoContexts(); track context) {
@@ -263,6 +274,7 @@
       @if ($roomOpen() && $canOpenRoom()) {
         <askstage-show-room-panel
           [requestEntry]="$roomEntry()"
+          [captionCode]="code()"
           [planDemoLink]="$demoRefused()"
           (closed)="closeRoom()"
         />

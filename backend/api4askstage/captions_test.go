@@ -46,7 +46,7 @@ func (c *apiCaptions) Set(_ context.Context, _ dal4askstage.ShowRef, ch facade4a
 	cur.Rev++
 	cur.UpdatedAt, cur.UpdatedBy = captionAt, ch.ActorUserID
 	if ch.Actor == facade4askstage.CaptionActorModerator {
-		cur.ModeratorLine, cur.State = ch.Line, facade4askstage.CaptionAwaitingUser
+		cur.ModeratorLine, cur.State, cur.Effective = ch.Line, facade4askstage.CaptionAwaitingUser, ch.Line
 	} else {
 		cur.UserLine, cur.State = ch.Line, facade4askstage.CaptionAwaitingModerator
 	}
@@ -87,7 +87,7 @@ func captionsEnv(t *testing.T) (*env, *apiCaptions, string) {
 	t.Helper()
 	e, _, opts, id, _ := videoStartEnv(t)
 	caps := &apiCaptions{byUser: map[string]facade4askstage.Caption{
-		uidViewerA: {UserID: uidViewerA, UserLine: "Viewer A", Agreed: "Viewer A", State: facade4askstage.CaptionAgreed, Rev: 1, UpdatedAt: captionAt, UpdatedBy: uidViewerA},
+		uidViewerA: {UserID: uidViewerA, UserLine: "Viewer A", Agreed: "Viewer A", Effective: "Viewer A", State: facade4askstage.CaptionAgreed, Rev: 1, UpdatedAt: captionAt, UpdatedBy: uidViewerA},
 	}}
 	opts.Captions = caps
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
