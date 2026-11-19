@@ -160,7 +160,7 @@ func TestStartVideoShow(t *testing.T) {
 	}
 	st := v.stream.starts[0]
 	if st.Target != target || st.MaxDuration != showclock4askstage.IncludedLimit+showclock4askstage.WrapUp ||
-		st.Mark != "AskStage.tv/"+v.code+" @studio_q" || st.Overlay != st.Mark || st.Background.Landscape != presetBaseURL+"sunrise-soft-landscape.png" {
+		st.Mark != "AskStage.tv/show/"+v.code+" @studio_q" || st.Overlay != st.Mark || st.Background.Landscape != presetBaseURL+"sunrise-soft-landscape.png" {
 		t.Fatalf("%+v", st)
 	}
 	// a repeat re-applies the room's close and the stream (both absolute and
@@ -287,6 +287,8 @@ func TestStartVideoShow_FailedRetryKeepsDeliveryObservations(t *testing.T) {
 	}
 	want := observed
 	want.LastError = StreamErrorStart
+	// The retry re-resolved its picture: the background URLs are stored again.
+	want.BackgroundURLs = presetURLs(DefaultBackgroundPreset).stored()
 	if got := v.stored().Stream; !bytes.Equal(mustJSON(got), mustJSON(want)) {
 		t.Fatalf("stream after failed retry: got %s, want %s", mustJSON(got), mustJSON(want))
 	}

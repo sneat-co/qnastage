@@ -130,9 +130,17 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 		err = owner.syncLocked(ctx, show, overlay)
 	} else {
 		if x, ok := f.videoSynchronizer.(*StreamCoordinator); ok {
+			// After a restart this process does not know the running stream:
+			// adopt it (the driver resumes its picture, no key is sent). A
+			// stream whose last start failed is not running: nothing to adopt.
+			if live.Stream == nil || live.Stream.LastError != StreamErrorStart {
+				err = x.adopt(ctx, show, streamResume(live, overlay))
+			}
 			x.setVertical(show, vertical)
 		}
-		err = f.videoSynchronizer.SyncStream(ctx, show, overlay)
+		if err == nil {
+			err = f.videoSynchronizer.SyncStream(ctx, show, overlay)
+		}
 	}
 	if err == ErrVerticalStreamFailed && vertical { //nolint:errorlint // exactly the bare sentinel
 		// Landscape keeps going; the host sees the portrait feed stopped.
@@ -141,4 +149,24 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 		_, err = f.recordVertical(record, show, live, true)
 	}
 	return err
+}
+
+// streamResume is a live show's stored picture, for a driver to resume
+// after a restart: the stored background URLs (a show live before they were
+// stored falls back to its preset, else the default preset), and vertical
+// only while its feed has not failed.
+func streamResume(s *dbo4askstage.ShowDbo, mark string) StreamResume {
+	r := StreamResume{Mark: mark, Background: presetURLs(DefaultBackgroundPreset)}
+	st := s.Stream
+	if st == nil {
+		return r
+	}
+	r.Vertical = st.Vertical && st.VerticalStatus != dbo4askstage.VerticalStatusFailed
+	switch {
+	case st.BackgroundURLs != nil:
+		r.Background = StreamBackgroundURLs{Landscape: st.BackgroundURLs.Landscape, Portrait: st.BackgroundURLs.Portrait}
+	case st.Background != nil && st.Background.Preset != "":
+		r.Background = presetURLs(st.Background.Preset)
+	}
+	return r
 }

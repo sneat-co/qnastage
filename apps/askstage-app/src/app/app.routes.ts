@@ -79,10 +79,10 @@ export const appRoutes: Route[] = [
         },
       ]
     : []),
-  // Planning: /shows, /shows/new, /{code}/edit, and /{code} for a plan its
+  // Planning: /shows, /shows/new, /show/{code}/edit, and /show/{code} for a plan its
   // Space's owner or admin opens. Before askstageRoutes: a plan shares the
   // audience page's address, and everyone else falls through to it.
   ...askstagePlanningRoutes,
-  // askstage.tv/{code}: the audience's show page.
+  // askstage.tv/show/{code}: the audience's show page.
   ...askstageRoutes,
 ];

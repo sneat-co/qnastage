@@ -14,6 +14,7 @@ export const pages = new Set([
   '/',
   '/signed-out',
   '/my',
+  '/show',
   '/shows',
   '/shows/new',
   '/host',
@@ -26,7 +27,12 @@ export const pages = new Set([
   '/sso/setup',
 ]);
 export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
-export const showRoute = new RegExp(`^/(?:${code}(?:/edit)?|(?:host|follow-up)/${code})$`);
+// Every page with a code lives under a prefix (founder, 2026-11-19): /show/{code}
+// (and /edit) and /host/{code}, plus /follow-up/{code} until it is embedded in
+// the show page. A bare /{code} is not forwarded: no redirects, clean cut.
+export const showRoute = new RegExp(
+  `^/(?:(?:show|host|follow-up)/${code}|show/${code}/edit)$`,
+);
 export const ssoRoute = /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
 
 export default {

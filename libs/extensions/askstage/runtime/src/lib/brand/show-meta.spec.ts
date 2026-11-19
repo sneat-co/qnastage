@@ -9,12 +9,13 @@ describe('showMeta', () => {
       title: 'Cooking on a budget',
       description: 'A live hour\n\non cooking well for less.',
       state: 'scheduled',
+      visibility: 'public',
       notFound: false,
     });
     expect(m).toEqual({
       title: 'Cooking on a budget · AskStage.tv',
       description: 'A live hour on cooking well for less.',
-      url: 'https://askstage.tv/k7f2xm',
+      url: 'https://askstage.tv/show/k7f2xm',
       noindex: false,
       canonical: true,
     });
@@ -28,9 +29,28 @@ describe('showMeta', () => {
 
   it('keeps a planning preview out of search engines', () => {
     expect(
-      showMeta({ code: 'abc', title: 'T', state: 'planning', notFound: false })
-        .noindex,
+      showMeta({
+        code: 'abc',
+        title: 'T',
+        state: 'planning',
+        visibility: 'public',
+        notFound: false,
+      }).noindex,
     ).toBe(true);
+  });
+
+  it('keeps an unlisted show, or one with no visibility, out of search engines', () => {
+    for (const visibility of ['unlisted', undefined]) {
+      expect(
+        showMeta({
+          code: 'abc',
+          title: 'T',
+          state: 'live',
+          visibility,
+          notFound: false,
+        }).noindex,
+      ).toBe(true);
+    }
   });
 
   it('leads with the state when cancelled or live', () => {

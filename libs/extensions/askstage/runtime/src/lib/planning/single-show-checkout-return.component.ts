@@ -66,7 +66,7 @@ export class SingleShowCheckoutReturnComponent {
     this.refresh.update((n) => n + 1);
     const record = this.context();
     if (record)
-      void this.router.navigate(['/', record.code], {
+      void this.router.navigate(['/show', record.code], {
         queryParams: {
           singleTier: record.tier,
           space: record.spaceID,

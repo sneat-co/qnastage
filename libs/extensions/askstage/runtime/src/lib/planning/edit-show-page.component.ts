@@ -1,4 +1,4 @@
-// askstage.tv/{code}/edit: change a plan's title and agenda (edit_show).
+// askstage.tv/show/{code}/edit: change a plan's title and agenda (edit_show).
 // Entry: the planned page's Edit. Exits: Save → /{code} (replaceUrl), with
 // the saved plan; Cancel → /{code}. A refusal stays here with its text.
 
@@ -218,7 +218,7 @@ type PageState =
                 fill="clear"
                 data-test="cancel"
                 [disabled]="$sending()"
-                [routerLink]="['/', st.show.code]"
+                [routerLink]="['/show', st.show.code]"
                 [queryParams]="checkoutQuery()"
                 >Cancel</ion-button
               >
@@ -340,7 +340,7 @@ export class EditShowPageComponent {
           ? await this.api.editShow(body)
           : show;
       this.lookup.hold(saved);
-      await this.router.navigate(['/', saved.code], {
+      await this.router.navigate(['/show', saved.code], {
         replaceUrl: true,
         ...(this.checkoutQuery() ? { queryParams: this.checkoutQuery() } : {}),
       });

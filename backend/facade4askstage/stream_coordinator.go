@@ -76,6 +76,9 @@ type StreamCoordinator struct {
 	closing, closed bool
 	worker          *StreamWorker
 	used            bool
+	// failedAdoptions remembers shows whose adoption failed, until their next
+	// successful start, so a sync does not resume, update and stop in a loop.
+	failedAdoptions map[dal4askstage.ShowRef]struct{}
 }
 
 func NewStreamCoordinator(driver StreamDriver, limits StreamCoordinatorLimits) (*StreamCoordinator, error) {
@@ -174,6 +177,86 @@ func (x *StreamCoordinator) stopLocked(ctx context.Context, show dal4askstage.Sh
 	return nil
 }
 
+// StreamResume is a running stream's picture after a restart: never a
+// destination or key. Background holds the URLs stored at go-live.
+type StreamResume struct {
+	Mark       string
+	Background StreamBackgroundURLs
+	Vertical   bool
+}
+
+// StreamResumer is an optional StreamDriver capability (the host: meetingus
+// StageStream.Resume): take over a stream this process did not start,
+// sending nothing to its destinations. Without it a restarted process keeps
+// refusing Sync (ErrStreamNotRunning), as before. The host must assert its
+// binding at compile time (var _ facade4askstage.StreamResumer = ...), since
+// a mismatched method silently disables adoption. It is not a cross-process
+// fence: two instances may both adopt one stream, which only doubles updates.
+type StreamResumer interface {
+	ResumeStream(ctx context.Context, show dal4askstage.ShowRef, r StreamResume) error
+}
+
+// adopt takes over a running stream this process does not track. It is a
+// no-op for a tracked one, and without a resumer. A failed resume, or no room
+// to track the stream, is a failed start: the stream is stopped (fail
+// closed), and the show is not adopted again until a successful start.
+func (x *StreamCoordinator) adopt(ctx context.Context, show dal4askstage.ShowRef, r StreamResume) error {
+	resumer, ok := x.driver.(StreamResumer)
+	if !ok {
+		return nil
+	}
+	release, err := x.acquire(ctx)
+	if err != nil {
+		return errors.Join(ErrVideoSyncUnresolved, err)
+	}
+	defer release()
+	if state, closing := x.state(show); state != "" || closing {
+		return nil
+	}
+	if x.adoptionFailed(show) {
+		return ErrStreamNotRunning
+	}
+	if err := x.reserve(show, StreamCleanupRequired, false); err != nil {
+		x.markAdoptionFailed(show)
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), x.limits.CleanupBudget)
+		defer cancel()
+		return errors.Join(err, opaqueStreamError(x.driver.StopStream(cleanup, show)))
+	}
+	if err := opaqueStreamError(resumer.ResumeStream(ctx, show, r)); err != nil {
+		x.markAdoptionFailed(show)
+		return errors.Join(err, x.stopLocked(ctx, show))
+	}
+	_ = x.reserve(show, StreamRunning, false)
+	return nil
+}
+
+func (x *StreamCoordinator) adoptionFailed(show dal4askstage.ShowRef) bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	_, failed := x.failedAdoptions[show]
+	return failed
+}
+
+// markAdoptionFailed is bounded like the tracked locations: past the bound
+// the oldest memory is dropped (a later adoption may then retry once).
+func (x *StreamCoordinator) markAdoptionFailed(show dal4askstage.ShowRef) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.failedAdoptions == nil {
+		x.failedAdoptions = map[dal4askstage.ShowRef]struct{}{}
+	}
+	if len(x.failedAdoptions) >= x.limits.MaxTrackedLocations {
+		clear(x.failedAdoptions)
+	}
+	x.failedAdoptions[show] = struct{}{}
+}
+
+func (x *StreamCoordinator) forgetAdoptionFailure(show dal4askstage.ShowRef) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	delete(x.failedAdoptions, show)
+}
+
 // ValidateVertical checks the concrete driver before the go-live transaction commits.
 func (x *StreamCoordinator) ValidateVertical(landscape, portrait StreamTarget) error {
 	d, ok := x.driver.(verticalCapability)
@@ -259,6 +342,7 @@ func (x *StreamCoordinator) StartStream(ctx context.Context, show dal4askstage.S
 	if verticalOnly(driverErr, s.Vertical != nil) {
 		_ = x.reserve(show, StreamRunning, false)
 		x.setVertical(show, true)
+		x.forgetAdoptionFailure(show)
 		return ErrVerticalStreamFailed
 	}
 	if err := opaqueStreamError(driverErr); err != nil {
@@ -266,6 +350,7 @@ func (x *StreamCoordinator) StartStream(ctx context.Context, show dal4askstage.S
 	}
 	_ = x.reserve(show, StreamRunning, false)
 	x.setVertical(show, s.Vertical != nil)
+	x.forgetAdoptionFailure(show)
 	return nil
 }
 func (x *StreamCoordinator) SyncStream(ctx context.Context, show dal4askstage.ShowRef, overlay string) error {

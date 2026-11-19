@@ -1,39 +1,71 @@
-import { Route, UrlMatchResult, UrlSegment } from '@angular/router';
+import { inject } from '@angular/core';
+import {
+  type RedirectFunction,
+  Route,
+  Router,
+  UrlMatchResult,
+  UrlSegment,
+} from '@angular/router';
 import { sneatAuthGuard } from '@sneat/auth-core';
 import { SHOW_CODE_PATTERN } from './audience/question-form';
 
-/** Matches askstage.tv/{code}: one segment of 6 code characters (Sheet D). */
-export function showCodeMatcher(segments: UrlSegment[]): UrlMatchResult | null {
-  if (segments.length !== 1) return null;
-  const code = segments[0].path.toLowerCase();
+// URL rule (founder, 2026-11-19): every page whose URL carries an ID or code
+// lives under a directory prefix; no bare /{id} at the root.
+//   /show/{code}  the audience's show page (and the planned page for a plan)
+//   /host/{code}  the host dashboard (becomes /studio/show/{id} later)
+// A participant stays on /show/{code} whichever room they are in (founder,
+// 2026-11-19); there is no /room/{code}. /follow-up/{code} is interim, until
+// the follow-up room is embedded in the show page. No redirects: clean cut.
+
+function codeParams(segment: UrlSegment): UrlMatchResult | null {
+  const code = segment.path.toLowerCase();
   if (!SHOW_CODE_PATTERN.test(code)) return null;
-  return {
-    consumed: segments,
-    posParams: { code: new UrlSegment(code, {}) },
-  };
+  return { consumed: [], posParams: { code: new UrlSegment(code, {}) } };
+}
+
+function prefixedCodeMatcher(
+  prefix: string,
+  segments: UrlSegment[],
+): UrlMatchResult | null {
+  if (segments.length !== 2 || segments[0].path !== prefix) return null;
+  const match = codeParams(segments[1]);
+  return match ? { ...match, consumed: segments } : null;
+}
+
+/** Matches /show/{code}: the audience's show page. */
+export function showCodeMatcher(segments: UrlSegment[]): UrlMatchResult | null {
+  return prefixedCodeMatcher('show', segments);
 }
 
 /** Matches /host/{code}: the host dashboard of one show. */
 export function hostCodeMatcher(segments: UrlSegment[]): UrlMatchResult | null {
-  if (segments.length !== 2 || segments[0].path !== 'host') return null;
-  const code = segments[1].path.toLowerCase();
-  if (!SHOW_CODE_PATTERN.test(code)) return null;
-  return {
-    consumed: segments,
-    posParams: { code: new UrlSegment(code, {}) },
-  };
+  return prefixedCodeMatcher('host', segments);
 }
 
+/** Matches /follow-up/{code}: the private follow-up page, until it is embedded in the show page. */
 export function followUpCodeMatcher(
   segments: UrlSegment[],
 ): UrlMatchResult | null {
-  if (segments[0]?.path !== 'follow-up') return null;
-  const match = showCodeMatcher(segments.slice(1));
-  return match ? { ...match, consumed: segments } : null;
+  return prefixedCodeMatcher('follow-up', segments);
 }
+
+/** /show → /shows, keeping the query string and fragment. */
+export const showsRedirect: RedirectFunction = ({ queryParams, fragment }) =>
+  inject(Router).createUrlTree(['/shows'], {
+    queryParams,
+    fragment: fragment ?? undefined,
+  });
 
 export const askstageRoutes: Route[] = [
   {
+    // Convenience redirect (not legacy support): a bare /show or /show/ goes
+    // to the list at /shows. Angular ignores the trailing slash.
+    path: 'show',
+    pathMatch: 'full',
+    redirectTo: showsRedirect,
+  },
+  {
+    // Interim: the embed in /show/{code} replaces this route.
     matcher: followUpCodeMatcher,
     canActivate: [sneatAuthGuard],
     data: { title: 'Private follow-up' },
@@ -63,7 +95,7 @@ export const askstageRoutes: Route[] = [
       ),
   },
   {
-    // The audience's show page. Public: reading needs no sign-in; asking and
+    // The audience's show page at /show/{code}. Public: reading needs no sign-in; asking and
     // voting send the visitor to sign in and back.
     matcher: showCodeMatcher,
     data: { title: 'Show' },

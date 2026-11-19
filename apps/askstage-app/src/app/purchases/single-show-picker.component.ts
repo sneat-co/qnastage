@@ -65,7 +65,7 @@ import {
       }
       @if (selected(); as show) {
         <a
-          [routerLink]="['/', show.code]"
+          [routerLink]="['/show', show.code]"
           [queryParams]="{
             singleTier: tier(),
             space: show.spaceID,

@@ -405,7 +405,7 @@ func (p *goLivePicture) checkVertical() error {
 }
 
 // streamMark is the short centred footer mark (lane contract, at most 48
-// runes, one line): "AskStage.tv/{code} @{handle}" while it fits, then
+// runes, one line): "AskStage.tv/show/{code} @{handle}" while it fits, then
 // without the code, then without the handle.
 func streamMark(code string, ch *dbo4askstage.ShowChannel) string {
 	handle := ""
@@ -415,7 +415,7 @@ func streamMark(code string, ch *dbo4askstage.ShowChannel) string {
 	site := "AskStage.tv"
 	withCode := site
 	if code != "" {
-		withCode += "/" + code
+		withCode += "/show/" + code
 	}
 	for _, mark := range []string{withCode + handle, site + handle, withCode} {
 		if utf8.RuneCountInString(mark) <= maxStreamMarkRunes {
@@ -481,6 +481,14 @@ func (p *goLivePicture) showUpdates(s *dbo4askstage.ShowDbo) []update.Update {
 		}
 		updates = append(updates, set(v, dbo4askstage.FieldStream, dbo4askstage.FieldBackground))
 	}
+	if urls := p.background.stored(); !sameBackgroundURLs(urls, s.Stream.BackgroundURLs) {
+		s.Stream.BackgroundURLs = urls
+		var v any
+		if urls != nil {
+			v = *urls
+		}
+		updates = append(updates, set(v, dbo4askstage.FieldStream, dbo4askstage.FieldBackgroundURLs))
+	}
 	if !slices.Equal(p.destinationIDs, s.Stream.DestinationIDs) {
 		s.Stream.DestinationIDs = p.destinationIDs
 		var v any
@@ -490,6 +498,17 @@ func (p *goLivePicture) showUpdates(s *dbo4askstage.ShowDbo) []update.Update {
 		updates = append(updates, set(v, dbo4askstage.FieldStream, dbo4askstage.FieldDestinationIDs))
 	}
 	return updates
+}
+
+func (u StreamBackgroundURLs) stored() *dbo4askstage.StreamBackgroundURLs {
+	if u == (StreamBackgroundURLs{}) {
+		return nil
+	}
+	return &dbo4askstage.StreamBackgroundURLs{Landscape: u.Landscape, Portrait: u.Portrait}
+}
+
+func sameBackgroundURLs(a, b *dbo4askstage.StreamBackgroundURLs) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }
 
 func sameBackground(a, b *dbo4askstage.StreamBackground) bool {

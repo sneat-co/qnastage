@@ -140,14 +140,18 @@ func TestPictureValidation(t *testing.T) {
 }
 
 func TestStreamMark(t *testing.T) {
-	require.Equal(t, "AskStage.tv/abc123 @alex", streamMark("abc123", &dbo4askstage.ShowChannel{Handle: "@alex"}))
-	require.Equal(t, "AskStage.tv/abc123", streamMark("abc123", &dbo4askstage.ShowChannel{Handle: "@"}))
+	require.Equal(t, "AskStage.tv/show/abc123 @alex", streamMark("abc123", &dbo4askstage.ShowChannel{Handle: "@alex"}))
+	require.Equal(t, "AskStage.tv/show/abc123", streamMark("abc123", &dbo4askstage.ShowChannel{Handle: "@"}))
 	require.Equal(t, "AskStage.tv", streamMark("", nil))
 	long := strings.Repeat("h", 30)
 	require.Equal(t, "AskStage.tv @"+long, streamMark("abc123", &dbo4askstage.ShowChannel{Handle: long}))
 	long = strings.Repeat("h", 33)
 	require.Equal(t, "AskStage.tv @"+long, streamMark("abc123", &dbo4askstage.ShowChannel{Handle: long}), "48 runes fit")
-	require.Equal(t, "AskStage.tv/abc123", streamMark("abc123", &dbo4askstage.ShowChannel{Handle: strings.Repeat("h", 40)}))
+	h := strings.Repeat("h", 23)
+	require.Equal(t, "AskStage.tv/show/abc123 @"+h, streamMark("abc123", &dbo4askstage.ShowChannel{Handle: h}), "exactly 48 runes with the code")
+	h = strings.Repeat("h", 24)
+	require.Equal(t, "AskStage.tv @"+h, streamMark("abc123", &dbo4askstage.ShowChannel{Handle: h}), "49 with the code: the code goes first")
+	require.Equal(t, "AskStage.tv/show/abc123", streamMark("abc123", &dbo4askstage.ShowChannel{Handle: strings.Repeat("h", 40)}))
 	require.Equal(t, "AskStage.tv", streamMark(strings.Repeat("c", 40), &dbo4askstage.ShowChannel{Handle: strings.Repeat("h", 40)}))
 }
 
@@ -182,12 +186,13 @@ func TestStartVideoShowWithChannel(t *testing.T) {
 	require.Equal(t, landB, *st.SecondTarget)
 	require.Equal(t, portrait, *st.Vertical)
 	require.Equal(t, bgURLs, st.Background)
-	require.Equal(t, "AskStage.tv/"+v.code+" @alexlive", st.Mark)
+	require.Equal(t, "AskStage.tv/show/"+v.code+" @alexlive", st.Mark)
 	s := v.stored()
 	require.Equal(t, &dbo4askstage.ShowChannel{Platform: "youtube", ChannelID: channel.ChannelID, Handle: "alexlive"}, s.Channel)
 	require.True(t, s.Stream.Vertical)
 	require.Equal(t, &dbo4askstage.StreamBackground{BackgroundID: "bg_k2Pz"}, s.Stream.Background)
 	require.Equal(t, []string{"d7Qa2m", "dB2", "dV3r9x"}, s.Stream.DestinationIDs)
+	require.Equal(t, &dbo4askstage.StreamBackgroundURLs{Landscape: bgURLs.Landscape, Portrait: bgURLs.Portrait}, s.Stream.BackgroundURLs)
 	require.NotContains(t, raw(t, v.db, dal4askstage.NewShowKey(v.show)), "saved-")
 
 	// A live retry without a destination touches nothing (L35): no key is
@@ -210,6 +215,7 @@ func TestStartVideoShowWithChannel(t *testing.T) {
 	require.False(t, s.Stream.Vertical)
 	require.Equal(t, &dbo4askstage.StreamBackground{Preset: "honey-light"}, s.Stream.Background)
 	require.Equal(t, []string{"d7Qa2m"}, s.Stream.DestinationIDs)
+	require.NotNil(t, s.Stream.BackgroundURLs, "re-resolved URLs stored")
 
 	// Another channel, a pasted key and no background choice: cleared.
 	r3 := v.req()

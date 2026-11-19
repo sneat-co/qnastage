@@ -277,7 +277,7 @@ describe('organizer purchase management', () => {
     select.dispatchEvent(new Event('change'));
     await settle(h);
     expect(picker.querySelector('a')?.getAttribute('href')).toBe(
-      '/rc8zf4?singleTier=2&space=a&show=draft',
+      '/show/rc8zf4?singleTier=2&space=a&show=draft',
     );
     expect(picker.querySelector('[href*=new]')?.getAttribute('href')).toBe(
       '/shows/new?space=a&singleTier=2',

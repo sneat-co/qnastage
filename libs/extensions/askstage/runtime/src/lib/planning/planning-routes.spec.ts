@@ -43,7 +43,7 @@ function configure() {
 
 const match = (code: string) =>
   TestBed.runInInjectionContext(() =>
-    plannedShowMatch({} as Route, seg(code), {} as never),
+    plannedShowMatch({} as Route, seg('show', code), {} as never),
   ) as Promise<boolean>;
 
 beforeEach(() => {
@@ -56,7 +56,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('plannedShowMatch (askstage.tv/{code} for a plan)', () => {
+describe('plannedShowMatch (askstage.tv/show/{code} for a plan)', () => {
   it('matches a plan show_by_code answers, and keeps it for the page', async () => {
     configure();
     expect(await match('RC8ZF4')).toBe(true);
@@ -163,18 +163,20 @@ describe('plannerGuard', () => {
 });
 
 describe('routes', () => {
-  it('matches {code}/edit only for a show code', () => {
+  it('matches show/{code}/edit only for a show code', () => {
     expect(
-      editShowMatcher(seg('RC8ZF4', 'edit'))?.posParams?.['code'].path,
+      editShowMatcher(seg('show', 'RC8ZF4', 'edit'))?.posParams?.['code'].path,
     ).toBe('rc8zf4');
-    expect(editShowMatcher(seg('rc8zf4'))).toBeNull();
-    expect(editShowMatcher(seg('rc8zf4', 'other'))).toBeNull();
-    expect(editShowMatcher(seg('shows', 'edit'))).toBeNull();
+    expect(editShowMatcher(seg('show', 'rc8zf4'))).toBeNull();
+    expect(editShowMatcher(seg('show', 'rc8zf4', 'other'))).toBeNull();
+    expect(editShowMatcher(seg('show', 'shows', 'edit'))).toBeNull();
+    expect(editShowMatcher(seg('rc8zf4', 'edit'))).toBeNull(); // legacy: redirected
+    expect(editShowMatcher(seg('host', 'rc8zf4', 'edit'))).toBeNull();
   });
 
   it("matches the planned page at the audience page's address, guarded by show_by_code", () => {
-    expect(plannedShowMatcher(seg('rc8zf4'))).toEqual(
-      showCodeMatcher(seg('rc8zf4')),
+    expect(plannedShowMatcher(seg('show', 'rc8zf4'))).toEqual(
+      showCodeMatcher(seg('show', 'rc8zf4')),
     );
     const planned = askstagePlanningRoutes.find(
       (r) => r.matcher === plannedShowMatcher,

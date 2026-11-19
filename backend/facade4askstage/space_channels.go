@@ -87,7 +87,9 @@ func UnlinkSpaceChannel(ctx context.Context, tx dal.ReadwriteTransaction, spaceI
 // answers the writes (run in the same tx) that drop the Space from each
 // channel's "spaces"; the channel records survive.
 type SpaceChannelUnlinker interface {
-	PrepareSpaceUnlink(ctx context.Context, tx dal.ReadwriteTransaction, spaceID coretypes.SpaceID, channels []dbo4askstage.SpaceChannel) (func(context.Context, dal.ReadwriteTransaction) error, error)
+	// actorUserID is the Space's deleter (contract4spaceus request), for the
+	// channel's space_unlinked audit row.
+	PrepareSpaceUnlink(ctx context.Context, tx dal.ReadwriteTransaction, spaceID coretypes.SpaceID, actorUserID string, channels []dbo4askstage.SpaceChannel) (func(context.Context, dal.ReadwriteTransaction) error, error)
 }
 
 // SpaceDataCleanupParticipant is AskStage's part of a Space deletion
@@ -138,7 +140,7 @@ func (p spaceCleanup) PrepareSpaceDataCleanup(ctx context.Context, tx dal.Readwr
 	}
 	// The unlinker finds the channels by its own Space query too: the Space
 	// record's list is a hint, never the only source.
-	if plan.unlink, err = p.unlinker.PrepareSpaceUnlink(ctx, tx, req.SpaceID, slices.Clone(space.Channels)); err != nil {
+	if plan.unlink, err = p.unlinker.PrepareSpaceUnlink(ctx, tx, req.SpaceID, req.ActorUserID, slices.Clone(space.Channels)); err != nil {
 		return nil, err
 	}
 	return plan, nil

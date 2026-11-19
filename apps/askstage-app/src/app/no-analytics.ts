@@ -1,5 +1,5 @@
 // The AskStage app sends no analytics (review M6): the public show page at
-// askstage.tv/{code} is opened by stream viewers, and the owner has not
+// askstage.tv/show/{code} is opened by stream viewers, and the owner has not
 // approved analytics for it; a consent design comes first. The standard
 // Sneat providers would log a `$pageview` per navigation and start Firebase
 // Analytics when the config has a measurement ID, so main.ts replaces the
