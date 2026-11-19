@@ -18,6 +18,8 @@ export interface ReferralDeviceStore {
 
 export interface AskstageReferralConfig {
   readonly serverAcceptsReferralCodes: boolean;
+  /** Enable partner self-service only when the mint and landing are both available. */
+  readonly partnerLinksEnabled?: boolean;
   /** Exact origin and path of the approved public referral landing page. */
   readonly landing: Pick<URL, 'origin' | 'pathname'>;
   readonly store: ReferralDeviceStore;

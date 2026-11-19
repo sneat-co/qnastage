@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { IonBackButton } from '@ionic/angular/ion-back-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
 import { IonContent } from '@ionic/angular/ion-content';
@@ -8,6 +8,8 @@ import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import { UserAuthAccountsComponent } from '@sneat/auth-ui';
 import { UserCountryComponent } from '@sneat/components';
 import { ASKSTAGE_APP_HOME } from '@sneat/extension-askstage';
+
+import { PartnerLinkComponent } from './partner-link.component';
 
 // /my profile page for template. Reuses the shared, published profile pieces:
 // the user's linked auth accounts (sneat-user-auth-accounts) and country
@@ -23,6 +25,7 @@ import { ASKSTAGE_APP_HOME } from '@sneat/extension-askstage';
     IonContent,
     UserAuthAccountsComponent,
     UserCountryComponent,
+    PartnerLinkComponent,
   ],
   template: `
     <ion-header>
@@ -36,9 +39,20 @@ import { ASKSTAGE_APP_HOME } from '@sneat/extension-askstage';
     <ion-content class="ion-padding">
       <sneat-user-country [doNotHide]="true" />
       <sneat-user-auth-accounts />
+      @if (visible()) {
+        <askstage-partner-link />
+      }
     </ion-content>
   `,
 })
 export class MyProfilePageComponent {
+  protected readonly visible = signal(true);
+  ionViewWillEnter() {
+    this.visible.set(true);
+  }
+  ionViewWillLeave() {
+    this.visible.set(false);
+  }
+
   protected readonly appHome = inject(ASKSTAGE_APP_HOME);
 }
