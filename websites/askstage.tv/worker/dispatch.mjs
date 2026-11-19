@@ -134,14 +134,13 @@ export default {
     // document is rewritten.
     let meta;
     const html = response.status === 200 && contentType === 'text/html';
+    const preview = url.hostname.endsWith('.workers.dev');
     if (headPage && html) {
       meta = await readPublic(env.ASKSTAGE_API_ORIGIN, routed);
+      // A preview host is never indexed: no canonical link beside noindex.
+      if (meta && preview) meta = { ...meta, indexable: false };
     }
-    if (
-      url.hostname.endsWith('.workers.dev') ||
-      channelPage ||
-      (showPage && !meta?.indexable)
-    ) {
+    if (preview || channelPage || (showPage && !meta?.indexable)) {
       headers.set('X-Robots-Tag', 'noindex');
     }
     const out = new Response(response.body, {

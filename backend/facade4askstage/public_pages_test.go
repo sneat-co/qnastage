@@ -276,11 +276,16 @@ func TestPublicQuestionPage_Refusals(t *testing.T) {
 }
 
 func TestPublicShowHandle(t *testing.T) {
-	for stored, want := range map[string]string{"TheCreator": "@TheCreator", "@TheCreator": "@TheCreator", "": "", "@": ""} {
-		got := publicShow(&dbo4askstage.ShowDbo{Channel: &dbo4askstage.ShowChannel{Platform: "youtube", Handle: stored}}).Handle
+	for stored, want := range map[string]string{"TheCreator": "@TheCreator", "@TheCreator": "@TheCreator", "": "", "@": "",
+		"https://youtube.com/@x": "", "UCa1B2c3D4e5F6g7H8i9J0kL": "@UCa1B2c3D4e5F6g7H8i9J0kL"} {
+		got := publicShow(&dbo4askstage.ShowDbo{Channel: &dbo4askstage.ShowChannel{Platform: "youtube", ChannelID: testChannelID, Handle: stored}}).Handle
 		if got != want {
 			t.Errorf("%q: %q, want %q", stored, got, want)
 		}
+	}
+	// A plan's typed channel (no verified channel ID) is never credited.
+	if h := publicShow(&dbo4askstage.ShowDbo{Channel: &dbo4askstage.ShowChannel{Platform: "youtube", Handle: "@MrBeast"}}).Handle; h != "" {
+		t.Fatalf("unverified handle %q", h)
 	}
 }
 

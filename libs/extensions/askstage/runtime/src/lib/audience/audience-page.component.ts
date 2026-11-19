@@ -209,6 +209,12 @@ export class AudiencePageComponent implements OnDestroy {
   private readonly titleService = inject(Title);
   /** From public_page/{code}; undefined (noindex) until read or when the read fails. */
   private readonly $visibility = signal<ShowVisibility | undefined>(undefined);
+  /** The public read's title and description, until the live board has them. */
+  private readonly $publicShow = signal<
+    { title?: string; description?: string } | undefined
+  >(undefined);
+  /** The code whose head the edge rendered: the first one this page shows. */
+  private edgeCode?: string;
   private readonly meta = inject(Meta);
   private readonly document = inject(DOCUMENT);
   private readonly supportEmail = inject(ASKSTAGE_SUPPORT_EMAIL);
@@ -646,12 +652,19 @@ export class AudiencePageComponent implements OnDestroy {
     effect(() => {
       // A public page: per-show title, description and Open Graph tags.
       // Until the visibility is read (and the show found), keep the head the
-      // edge rendered, which already says whether the page is indexable.
-      if (this.$visibility() === undefined && !this.$notFound()) return;
+      // edge rendered for this code, which already says whether the page is
+      // indexable. Another code (an in-app move) gets noindex meanwhile.
+      if (
+        this.$visibility() === undefined &&
+        !this.$notFound() &&
+        this.code() === this.edgeCode
+      )
+        return;
       const m = showMeta({
         code: this.code(),
-        title: this.$live()?.header.title,
-        description: this.$preShow().description,
+        title: this.$live()?.header.title ?? this.$publicShow()?.title,
+        description:
+          this.$preShow().description || this.$publicShow()?.description,
         state: this.$state(),
         visibility: this.$visibility(),
         notFound: this.$notFound(),
@@ -739,7 +752,9 @@ export class AudiencePageComponent implements OnDestroy {
    * indexable. Unknown until read, and on any failure: the page stays noindex.
    */
   private readVisibility(code: string): void {
+    this.edgeCode ??= code;
     this.$visibility.set(undefined);
+    this.$publicShow.set(undefined);
     const read = this.source.showPage?.(code);
     // No read, or a failed one: unlisted, so the page stays noindex.
     const done = (v: ShowVisibility) => {
@@ -750,7 +765,14 @@ export class AudiencePageComponent implements OnDestroy {
       return;
     }
     read
-      .then((a) => done(a.show.visibility ?? 'unlisted'))
+      .then((a) => {
+        if (!this.destroyed && this.code() === code)
+          this.$publicShow.set({
+            title: a.show.title,
+            description: a.show.description,
+          });
+        done(a.show.visibility ?? 'unlisted');
+      })
       .catch(() => done('unlisted'));
   }
 

@@ -422,4 +422,16 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
     assert.equal(r.headers.get('X-Robots-Tag'), 'noindex', page);
   }
   assert.equal(reads, n);
+
+  // A preview host: noindex and no canonical link, though the show is public.
+  r = await dispatcher.fetch(
+    new Request('https://askstage-tv.account.workers.dev/show/k7f2xm', {
+      headers: { Accept: 'text/html' },
+    }),
+    env,
+  );
+  assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
+  const preview = await r.text();
+  assert.doesNotMatch(preview, /rel="canonical"/);
+  assert.match(preview, /name="robots" content="noindex"/);
 });

@@ -202,9 +202,12 @@ func (f *Facade) PublicPage(ctx context.Context, code string) (*PublicPageAnswer
 
 func publicShow(s *dbo4askstage.ShowDbo) PublicShow {
 	p := PublicShow{Code: s.Code, Title: s.Title, Description: s.Description, State: s.State, Visibility: visibility(s)}
-	if s.Channel != nil && strings.TrimPrefix(s.Channel.Handle, "@") != "" {
+	// Only a channel the show went live on through videostreaming (channelID
+	// set from a verified channel) names its handle: a plan's channel is
+	// free text anyone can type, and a public page must not credit it.
+	if c := s.Channel; c != nil && c.ChannelID != "" && youTubeHandle.MatchString(strings.TrimPrefix(c.Handle, "@")) {
 		// Go live stores the handle without its "@" (stream_channels.go).
-		p.Handle = "@" + strings.TrimPrefix(s.Channel.Handle, "@")
+		p.Handle = "@" + strings.TrimPrefix(c.Handle, "@")
 	}
 	return p
 }

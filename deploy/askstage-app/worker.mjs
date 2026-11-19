@@ -44,8 +44,11 @@ export const questionRoute = new RegExp(
   `^/show/${code}/q/${questionID}(?:/[^/]{1,200})?$`,
 );
 // The channel link (A10, R6c): /youtube/@{handle} dispatches in the app to
-// /show/{code} or /youtube/@{handle}/profile.
-export const channelRoute = /^\/youtube\/@[^/]+(?:\/profile)?$/;
+// /show/{code} or /youtube/@{handle}/profile. The handle is what the app's
+// matcher accepts (public-routing.ts HANDLE_PATTERN): "@" and at least one
+// more character, no "/", "@", ";" or white space, so the app never boots on
+// an address it cannot match.
+export const channelRoute = /^\/youtube\/@[^/@\s;]+(?:\/profile)?$/;
 export const ssoRoute =
   /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
 

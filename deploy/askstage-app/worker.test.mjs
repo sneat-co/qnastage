@@ -257,6 +257,10 @@ test('channel link and public question pages serve the app', async () => {
   }
   const refused = [
     '/app/youtube/TheCreator',
+    '/app/youtube/@@TheCreator',
+    '/app/youtube/@The Creator',
+    '/app/youtube/@;x=1',
+    '/app/youtube/@',
     '/app/youtube/@TheCreator/videos',
     '/app/youtube/@a/b/profile',
     '/app/show/bcdf23/q/q_short',
