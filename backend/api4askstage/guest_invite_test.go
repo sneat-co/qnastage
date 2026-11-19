@@ -152,3 +152,32 @@ func TestGuestInviteRoutes(t *testing.T) {
 	require.Equal(t, http.StatusMethodNotAllowed, e.do(http.MethodGet, PathAcceptGuestInvite, uidViewerA, "").Code)
 	require.Equal(t, http.StatusBadRequest, e.do(http.MethodPost, PathGuestInvite, uidViewerA, `{"code":"x","pin":"p","extra":1}`).Code)
 }
+
+// guestScenario records the guest invite routes for the client contract
+// (testdata/contract): the owner mints and lists, the invited person reads,
+// accepts and consents, a second invite is declined, the owner revokes.
+func guestScenario(t *testing.T) []recorded {
+	e, _ := guestHTTPEnv(t)
+	create := fmt.Sprintf(`{"code":%q,"requestID":"rq-guest-1"}`, e.code)
+	created := e.must(http.MethodPost, PathCreateGuestInvite, uidOwner, create)
+	listed := e.must(http.MethodGet, PathShowGuests+"?code="+e.code, uidOwner, "")
+	invite := fmt.Sprintf(`{"code":%q,"inviteID":"inv1","pin":"pin1"}`, e.code)
+	read := e.must(http.MethodPost, PathGuestInvite, uidViewerA, invite)
+	accepted := e.must(http.MethodPost, PathAcceptGuestInvite, uidViewerA, invite)
+	consented := e.must(http.MethodPost, PathGiveGuestBroadcastConsent, uidViewerA,
+		fmt.Sprintf(`{"code":%q,"wording":%q}`, e.code, f.CallerBroadcastNoticeID))
+	// A second show env with its own one invite: declined, then revoked.
+	d, _ := guestHTTPEnv(t)
+	d.must(http.MethodPost, PathCreateGuestInvite, uidOwner, fmt.Sprintf(`{"code":%q,"requestID":"rq-guest-2"}`, d.code))
+	declined := d.must(http.MethodPost, PathDeclineGuestInvite, uidViewerB, fmt.Sprintf(`{"code":%q,"inviteID":"inv1","pin":"pin1"}`, d.code))
+	revoked := d.must(http.MethodPost, PathRevokeGuestInvite, uidOwner, fmt.Sprintf(`{"code":%q,"inviteID":"inv1"}`, d.code))
+	return []recorded{
+		{"create_guest_invite", created},
+		{"show_guests", listed},
+		{"guest_invite", read},
+		{"accept_guest_invite", accepted},
+		{"give_guest_broadcast_consent", consented},
+		{"decline_guest_invite", declined},
+		{"revoke_guest_invite", revoked},
+	}
+}

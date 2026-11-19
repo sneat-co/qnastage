@@ -9,7 +9,8 @@
     "invites": [
       {
         "inviteID": "inv1",
-        "status": "accepted",
+        "pin": "pin1",
+        "status": "pending",
         "created": "2026-11-19T10:00:00Z"
       }
     ],
@@ -17,11 +18,11 @@
       {
         "contactID": "contact1",
         "name": "Ann Viewer",
-        "onStage": true,
-        "broadcast": "yes"
+        "onStage": false,
+        "broadcast": "absent"
       }
     ],
     "limit": 20,
-    "stageRev": 2
+    "stageRev": 0
   }
 }

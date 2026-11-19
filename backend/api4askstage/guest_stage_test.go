@@ -75,7 +75,7 @@ func guestStageScenario(t *testing.T) []recorded {
 		return fmt.Sprintf(`{"code":%q,"contactID":"contact1","onStage":%t,"rev":%d}`, e.code, on, rev)
 	}
 	out := []recorded{{"set_guest_stage", e.must(http.MethodPost, PathSetGuestStage, uidOwner, body(true, 1))}}
-	out = append(out, recorded{"show_guests", e.must(http.MethodGet, PathShowGuests+"?code="+e.code, uidOwner, "")})
+	out = append(out, recorded{"show_guests_on_stage", e.must(http.MethodGet, PathShowGuests+"?code="+e.code, uidOwner, "")})
 	out = append(out, recorded{"live_on_air", e.must(http.MethodGet, e.path(PathLive), "", "")})
 	out = append(out, recorded{"error_set_guest_stage_stale", e.do(http.MethodPost, PathSetGuestStage, uidOwner, body(false, 1))})
 	out = append(out, recorded{"error_guest_not_found", e.do(http.MethodPost, PathSetGuestStage, uidOwner,
@@ -94,7 +94,7 @@ func TestGuestStageRoutes(t *testing.T) {
 		require.NotContains(t, r.w.Body.String(), uidViewerA, r.name) // no user IDs leak
 	}
 	require.Contains(t, rs[2].w.Body.String(), `"onAir":true`)
-	require.Equal(t, map[string]int{"live_on_air": 200, "set_guest_stage": 200, "show_guests": 200, "error_set_guest_stage_stale": 409, "error_guest_not_found": 404}, codes)
+	require.Equal(t, map[string]int{"live_on_air": 200, "set_guest_stage": 200, "show_guests_on_stage": 200, "error_set_guest_stage_stale": 409, "error_guest_not_found": 404}, codes)
 	require.JSONEq(t, `{"contactID":"contact1","onStage":true,"rev":2,"broadcast":"yes"}`, rs[0].w.Body.String())
 	require.Contains(t, rs[4].w.Body.String(), `"code":"guest_not_found"`)
 
