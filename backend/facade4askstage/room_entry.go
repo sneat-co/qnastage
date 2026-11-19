@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
@@ -72,6 +73,10 @@ type RoomEntryDecision struct {
 	ContactID  string
 	ValidUntil time.Time
 	MaxDevices int
+	// DefaultCaption is the person's starting caption line (R4b: their
+	// display title, else their user ID; at most 48 runes), set when a
+	// UserTitles port is bound. Empty: Meetingus starts from the user ID.
+	DefaultCaption string
 }
 
 // Validate accepts a complete allowing decision (a known kind, a contact,
@@ -79,13 +84,13 @@ type RoomEntryDecision struct {
 func (d RoomEntryDecision) Validate() error {
 	if d.Allowed {
 		if !slices.Contains([]string{RoomKindHost, RoomKindModerator, RoomKindOrganizer, RoomKindSpeaker, RoomKindViewer, RoomKindGuest}, d.Kind) || d.ContactID == "" || d.ValidUntil.IsZero() ||
-			d.MaxDevices < 1 || d.MaxDevices > RoomMaxDevices || d.Reason != "" {
+			d.MaxDevices < 1 || d.MaxDevices > RoomMaxDevices || d.Reason != "" || utf8.RuneCountInString(d.DefaultCaption) > MaxCaptionRunes {
 			return ErrInvalidRoomDecision
 		}
 		return nil
 	}
 	if (d.Reason != RoomRefusedNotFound && d.Reason != RoomRefusedCancelled && d.Reason != RoomRefusedEnded) ||
-		d.Kind != "" || d.ContactID != "" || !d.ValidUntil.IsZero() || d.MaxDevices != 0 {
+		d.Kind != "" || d.ContactID != "" || !d.ValidUntil.IsZero() || d.MaxDevices != 0 || d.DefaultCaption != "" {
 		return ErrInvalidRoomDecision
 	}
 	return nil
@@ -104,7 +109,11 @@ func refuse(reason string) RoomEntryDecision { return RoomEntryDecision{Reason: 
 // the show through tx (the room's transaction). Missing authority fails closed.
 // Errors always carry a zero decision.
 func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, userID string) (RoomEntryDecision, error) {
-	return f.roomEntry(ctx, tx, show, userID, false)
+	d, err := f.roomEntry(ctx, tx, show, userID, false)
+	if err == nil && d.Allowed && f.userTitles != nil {
+		d.DefaultCaption = f.defaultCaption(ctx, userID)
+	}
+	return d, err
 }
 
 // roomEntry is RoomEntry; ignoreClaim decides as if an unopened demo were

@@ -1,0 +1,20 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "caption": {
+      "userID": "uid-viewer-a3",
+      "userLine": "Viewer A",
+      "moderatorLine": "Viewer A - Chef",
+      "agreed": "Viewer A - Chef",
+      "state": "agreed",
+      "rev": 4,
+      "updatedAt": "2026-11-21T17:55:00Z",
+      "updatedBy": "uid-viewer-a3"
+    }
+  }
+}
