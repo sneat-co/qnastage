@@ -11,9 +11,22 @@ export interface GuestInvite {
   readonly created?: string;
 }
 
+/** A guest's broadcast consent: not given, given, or taken back. */
+export type GuestBroadcast = 'yes' | 'absent' | 'withdrawn';
+
 export interface ShowGuest {
   readonly contactID: string;
   readonly name: string;
+  readonly onStage: boolean;
+  readonly broadcast: GuestBroadcast;
+}
+
+/** `POST askstage/set_guest_stage` answer. */
+export interface GuestStageResult {
+  readonly contactID: string;
+  readonly onStage: boolean;
+  readonly rev: number;
+  readonly broadcast: GuestBroadcast;
 }
 
 /** `GET askstage/show_guests?code=`: invites (newest first) and current guests. */
@@ -21,6 +34,8 @@ export interface ShowGuests {
   readonly invites: readonly GuestInvite[];
   readonly guests: readonly ShowGuest[];
   readonly limit: number;
+  /** The stage revision to send back with `set_guest_stage`. */
+  readonly stageRev: number;
 }
 
 /** What the invited person sees; `claimed` = someone else used the link. */
@@ -90,6 +105,25 @@ export class GuestInviteSource {
         'askstage/revoke_staff_role',
         { code, contactID, role: 'guest' },
       ),
+      signal,
+    );
+  }
+
+  /** Puts a guest on, or takes them off, the stage (at most 6 on air). */
+  setGuestStage(
+    code: string,
+    contactID: string,
+    onStage: boolean,
+    rev: number,
+    signal: AbortSignal,
+  ): Promise<GuestStageResult> {
+    return this.run(
+      this.api.post<GuestStageResult>('askstage/set_guest_stage', {
+        code,
+        contactID,
+        onStage,
+        rev,
+      }),
       signal,
     );
   }

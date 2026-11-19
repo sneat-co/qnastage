@@ -5,7 +5,7 @@
     "CDN-Cache-Control": "public, max-age=300",
     "Cache-Control": "public, max-age=0",
     "Content-Type": "application/json",
-    "ETag": "\"cf477e543a40be242b3811e19030a6a3\"",
+    "ETag": "\"17e04b36459f9421a755068c4e3d3731\"",
     "X-Askstage-As-Of": "2026-11-20T18:00:12.1Z"
   },
   "body": {
@@ -22,6 +22,7 @@
     "stampID": "st_rq1BbfXLST4CTCxYmyNV",
     "counts": {},
     "asOf": "2026-11-20T18:00:12.1Z",
-    "pollSeconds": 0
+    "pollSeconds": 0,
+    "onAir": false
   }
 }

@@ -75,6 +75,8 @@ export interface LiveAnswer extends BoardLabels {
   readonly asOf: string;
   /** Once live: `none` is a show with nothing streamed out, for invited viewers. */
   readonly streamMode?: 'rtmp' | 'none';
+  /** True while someone with broadcast consent is on stage; false shows viewers "Starting soon". */
+  readonly onAir?: boolean;
   /** When to ask again; 0 means never (ended, cancelled). */
   readonly pollSeconds: number;
   /** The host's public watch links (stream.watch), in the host's order. */

@@ -24,6 +24,7 @@
         [code]="code()"
         [signedIn]="$signedIn()"
         [streamMode]="$live()?.streamMode"
+        [onAir]="$live()?.onAir"
       />
     }
     @if ($notFound()) {

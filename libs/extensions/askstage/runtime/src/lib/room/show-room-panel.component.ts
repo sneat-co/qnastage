@@ -4,6 +4,7 @@ import {
   computed,
   input,
   output,
+  signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonButton } from '@ionic/angular/ion-button';
@@ -39,6 +40,11 @@ import { provideObservedDailyRoomAdapter } from '../host/stream-status';
           >Plan a new demo</a
         >
       }
+      @if ($reconnecting()) {
+        <p role="status" data-test="room-reconnecting" class="reconnecting">
+          Reconnecting… Your place was changed; press Join to come back in.
+        </p>
+      }
       @for (session of sessions(); track session) {
         <!-- A viewer joins view-only (@sneat/extension-meetingus-ui 0.3.0): no camera, no microphone, nothing published. -->
         <sneat-meeting-room
@@ -48,6 +54,8 @@ import { provideObservedDailyRoomAdapter } from '../host/stream-status';
           [entryTimeoutMs]="65000"
           [viewOnly]="viewOnly()"
           (back)="closed.emit()"
+          (entered)="$reconnecting.set(false)"
+          (exited)="onExited($event.cause)"
         />
       }
     </section>
@@ -73,7 +81,21 @@ export class ShowRoomPanelComponent {
   });
   // A different identity/show callback remounts the room. It cannot inherit an old credential,
   // admission request, countdown, device preview or connected adapter.
+  protected readonly $generation = signal(0);
+  /** A viewer was put out of the call (their permissions changed). */
+  protected readonly $reconnecting = signal(false);
   protected readonly sessions = computed(() => [
-    { enter: this.requestEntry() },
+    { enter: this.requestEntry(), generation: this.$generation() },
   ]);
+
+  /**
+   * The room ejects a viewer to apply new permissions; the provider reports it
+   * as `ended-for-you`. Never a silent drop: say "Reconnecting…" and mount a
+   * fresh room, which asks for a fresh entry (never the old credential).
+   */
+  protected onExited(cause: string): void {
+    if (!this.viewOnly() || cause !== 'ended-for-you') return;
+    this.$reconnecting.set(true);
+    this.$generation.update((n) => n + 1);
+  }
 }

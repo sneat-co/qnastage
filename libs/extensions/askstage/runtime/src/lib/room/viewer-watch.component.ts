@@ -63,6 +63,17 @@ import { ShowRoomPanelComponent } from './show-room-panel.component';
               }}</ion-label>
             </ion-item>
           }
+          @if (viewer() && onAir() === false) {
+            <ion-item data-test="starting-soon">
+              <ion-label class="ion-text-wrap"
+                ><h3>Starting soon</h3>
+                <p>
+                  Nobody is on air yet. The picture appears here as soon as
+                  someone goes on air.
+                </p></ion-label
+              >
+            </ion-item>
+          }
           @if (viewer()) {
             <ion-item>
               <ion-label class="ion-text-wrap"
@@ -88,6 +99,11 @@ import { ShowRoomPanelComponent } from './show-room-panel.component';
 export class ViewerWatchComponent {
   readonly code = input.required<string>();
   readonly signedIn = input(false);
+  /**
+   * Whether anyone is on air. `false` shows the "Starting soon" placeholder;
+   * `undefined` (not known: no backend flag yet) shows nothing extra.
+   */
+  readonly onAir = input<boolean | undefined>(undefined);
   /** The live answer's stream mode: `none` is a private show. */
   readonly streamMode = input<'rtmp' | 'none' | undefined>(undefined);
   private readonly roles = inject(ViewerRoleSource);
