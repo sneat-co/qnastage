@@ -178,7 +178,7 @@ func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGran
 	if revoke && r.Role == ParticipantRoleGuest {
 		if sw, ok := f.guestRemoval.(GuestRemovalSweeper); ok {
 			if err := sw.SweepAfterGuestRemoval(ctx, committed); err != nil {
-				logus.Warningf(ctx, "askstage guest removal: room sweep failed (the tick retries): show=%s", committed.ShowID)
+				logus.Warningf(ctx, "askstage guest removal: room sweep failed (the tick retries): show=%s: %v", committed.ShowID, err)
 			}
 		}
 		f.notifyVideoInvalidated(ctx, committed)
@@ -316,7 +316,9 @@ type GuestRemoval interface {
 // removal committed, sweep the show's room at once so the removed guest is
 // disconnected now, as a standalone revocation does, instead of at the next
 // lifecycle tick. Best effort: the committed removal queued a sweep that the
-// tick runs if this one fails (its error is logged, never returned).
+// tick runs if this one fails (its error is logged, never returned). It
+// runs on the host's removal request, so it adds the sweep's provider calls
+// to that request's latency, as a standalone revocation does.
 type GuestRemovalSweeper interface {
 	SweepAfterGuestRemoval(ctx context.Context, show dal4askstage.ShowRef) error
 }

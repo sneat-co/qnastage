@@ -368,7 +368,8 @@ func TestRevokeGuestRemovesFromStage(t *testing.T) {
 	require.Nil(t, e.stage.st.Turn)
 	require.Equal(t, 4, e.stage.st.Rev)
 	require.Equal(t, hostUser.UserID, e.stage.removalActor)
-	require.Len(t, e.stage.swept, 1, "the room is swept right after the removal commits")
+	require.Len(t, e.stage.swept, 1)
+	require.Equal(t, e.notified, e.stage.swept, "the room of the removal is swept right after it commits")
 	require.Same(t, e.b.staffFixture.tx, e.stage.removalTx) // the role removal's transaction
 	require.Contains(t, e.access.txs, e.stage.removalTx)    // the link re-verified in it
 	require.Equal(t, GuestInviteRevoked, e.g.invites[e.ref.InviteID].Status)
