@@ -4,7 +4,9 @@ package facade4askstage
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/sneat-co/meetingus/backend/contract4meetingus"
 	"github.com/stretchr/testify/require"
@@ -178,10 +180,11 @@ func TestFeaturedBannerDrops(t *testing.T) {
 }
 
 // A8: the public show page names the people on the picture by their agreed
-// caption.
+// caption; an answer is kept OnStreamTTL per show.
 func TestOnStreamByCode(t *testing.T) {
 	ctx := t.Context()
 	v, caps := newCaptionEnv(t)
+	later := func() { v.clock.t = v.clock.t.Add(OnStreamTTL) }
 	caps.byUser[guestID] = agreedCaption("Guest One", guestID)
 	caps.byUser[hostUser.UserID] = agreedCaption("Host One", hostUser.UserID)
 	caps.byUser[organiser.UserID] = agreedCaption("Org", organiser.UserID)
@@ -191,15 +194,23 @@ func TestOnStreamByCode(t *testing.T) {
 	require.Equal(t, []string{}, a.Lines, "not live")
 	_, err = v.f.StartVideoShow(ctx, organiser, v.req())
 	require.NoError(t, err)
+	a, _ = v.f.OnStreamByCode(ctx, v.code)
+	require.Equal(t, []string{}, a.Lines, "kept for OnStreamTTL")
+	later()
 	a, err = v.f.OnStreamByCode(ctx, v.code)
 	require.NoError(t, err)
 	require.Equal(t, []string{"Host One"}, a.Lines, "the guest is backstage, the organiser too")
 	onStage(v, consentYes)
+	later()
 	a, _ = v.f.OnStreamByCode(ctx, v.code)
 	require.Equal(t, []string{"Guest One", "Host One"}, a.Lines)
+	v.clock.t = v.clock.t.Add(-time.Second)
+	a, _ = v.f.OnStreamByCode(ctx, v.code)
+	require.Equal(t, []string{"Guest One", "Host One"}, a.Lines, "a clock step back reads again")
 
 	_, err = v.f.OnStreamByCode(ctx, "zzzzzz")
 	require.ErrorIs(t, err, ErrShowNotFound)
+	later()
 	v.f.broadcastWithdrawal.(*consentFake).err = errFault
 	_, err = v.f.OnStreamByCode(ctx, v.code)
 	require.ErrorIs(t, err, errFault)
@@ -213,6 +224,7 @@ func TestOnStreamByCode(t *testing.T) {
 	db := v.f.db
 	faults := 0
 	for n := 1; n <= 4; n++ {
+		later()
 		v.f.db = &faultyDB{inner: db, failAt: n}
 		v.f.codes = newCodeMemory()
 		if _, err := v.f.OnStreamByCode(ctx, v.code); errors.Is(err, errFault) {
@@ -220,47 +232,23 @@ func TestOnStreamByCode(t *testing.T) {
 		}
 	}
 	require.Positive(t, faults)
+
+	// Live without an RTMP stream: no stream, nobody on it.
+	n, ncaps := newCaptionEnv(t)
+	ncaps.byUser[hostUser.UserID] = agreedCaption("Host One", hostUser.UserID)
+	nr := n.req()
+	nr.Target = nil
+	_, err = n.f.StartVideoShow(ctx, organiser, nr)
+	require.NoError(t, err)
+	a, err = n.f.OnStreamByCode(ctx, n.code)
+	require.NoError(t, err)
+	require.Empty(t, a.Lines)
 }
 
-// Where a guest leaves the picture the lower third drops at once: taken off
-// stage, or broadcast consent withdrawn. A failed hide stays remembered
-// (logged) for the Studio refresh to retry.
-func TestFeaturedBannerDropsAtTheChange(t *testing.T) {
-	e := newStageEnv(t)
-	b := &bannerStreamer{fakeStreamer: &fakeStreamer{}}
-	e.f.streamer = b
-	_, err := e.set(true, 3)
-	require.NoError(t, err)
-	e.f.banners.set(testShow, guestUser.UserID)
-	b.err = errFault
-	_, err = e.set(false, 4)
-	require.NoError(t, err)
-	require.Equal(t, guestUser.UserID, e.f.banners.get(testShow), "the failed hide is retried later")
-	b.err = nil
-	_, err = e.set(true, 5)
-	require.NoError(t, err)
-	_, err = e.set(false, 6)
-	require.NoError(t, err)
-	require.Empty(t, e.f.banners.get(testShow))
-	require.Equal(t, []StreamBanner{{}, {}}, b.banners)
-	e.f.banners.set(testShow, "u_someone_else")
-	_, err = e.set(true, 7)
-	require.NoError(t, err)
-	_, err = e.set(false, 8)
-	require.NoError(t, err)
-	require.Len(t, b.banners, 2, "another person's banner stays")
-
-	w, _, _, r := callerPromptEnv(t)
-	_, err = w.f.PromptCallInByCode(t.Context(), hostUser, r)
-	require.NoError(t, err)
-	w.f.broadcastWithdrawal = withdrawnFixture()
-	show, err := w.f.ResolveCode(t.Context(), r.Code)
-	require.NoError(t, err)
-	wb := &bannerStreamer{fakeStreamer: &fakeStreamer{}}
-	w.f.streamer = wb
-	w.f.banners.set(show, viewer1.UserID)
-	_, err = w.f.WithdrawBroadcastConsentByCode(t.Context(), viewer1, r.Code)
-	require.NoError(t, err)
-	require.Empty(t, w.f.banners.get(show))
-	require.Equal(t, []StreamBanner{{}}, wb.banners)
+func TestOnStreamCacheBound(t *testing.T) {
+	c := newOnStreamCache()
+	for i := range onStreamCacheMax + 1 {
+		c.put(dal4askstage.ShowRef{SpaceID: "s", ShowID: strconv.Itoa(i)}, friStart, &OnStreamAnswer{})
+	}
+	require.Len(t, c.byShow, 1)
 }

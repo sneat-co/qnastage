@@ -198,6 +198,9 @@ func bannerScenario(t *testing.T) []recorded {
 	}}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 	e.must(http.MethodPost, PathStartVideoShow, uidOwner, start)
+	// Live: the host is on the stage (the stage read gates the picture).
+	opts.CallInTurns = &httpStage{st: facade4askstage.CallInTurnStage{OnAir: []string{uidHost}}}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 	code := e.storedShow(id).Code
 	return []recorded{{"set_stream_banner", e.must(http.MethodPost, PathSetStreamBanner, uidOwner,
 		fmt.Sprintf(`{"code":%q,"userID":%q,"visible":true}`, code, uidHost))},

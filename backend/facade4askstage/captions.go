@@ -189,13 +189,16 @@ func (f *Facade) defaultCaption(ctx context.Context, userID string) string {
 }
 
 // captionPerson is what a person's room entry says about their caption:
-// onAir (a host, guest or speaker) and onStream (on the picture now: a host,
-// or a guest on the stage with broadcast consent "yes").
+// onAir (a host, guest or speaker) and onStream (on the picture now: a host
+// on the stage, or a guest on the stage with broadcast consent "yes"). A
+// call-in speaker on air is never onStream (not featured, not on the show
+// page's list): the safe direction, until a later change adds them.
 type captionPerson struct{ onAir, onStream bool }
 
 // captionPeople classifies userIDs in one read-only transaction: each
-// person's room entry decision, and the stage (read once, only for a guest)
-// with an on-stage guest's broadcast consent.
+// person's room entry decision, and the stage (read once, only for a host
+// or guest) with an on-stage guest's broadcast consent. Without the stage
+// port nobody is onStream.
 func (f *Facade) captionPeople(ctx context.Context, show dal4askstage.ShowRef, userIDs []string) (map[string]captionPerson, error) {
 	out := make(map[string]captionPerson, len(userIDs))
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
@@ -206,8 +209,9 @@ func (f *Facade) captionPeople(ctx context.Context, show dal4askstage.ShowRef, u
 			if err != nil {
 				return err
 			}
-			p := captionPerson{onAir: d.Allowed && slices.Contains(onAirKinds, d.Kind), onStream: d.Allowed && d.Kind == RoomKindHost}
-			if d.Allowed && d.Kind == RoomKindGuest && f.callInTurns != nil && f.broadcastWithdrawal != nil {
+			p := captionPerson{onAir: d.Allowed && slices.Contains(onAirKinds, d.Kind)}
+			host, guest := d.Allowed && d.Kind == RoomKindHost, d.Allowed && d.Kind == RoomKindGuest && f.broadcastWithdrawal != nil
+			if (host || guest) && f.callInTurns != nil {
 				if stage == nil {
 					st, err := f.readStage(ctx, tx, show)
 					if err != nil {
@@ -215,7 +219,8 @@ func (f *Facade) captionPeople(ctx context.Context, show dal4askstage.ShowRef, u
 					}
 					stage = &st
 				}
-				if slices.Contains(stage.OnAir, uid) {
+				p.onStream = host && slices.Contains(stage.OnAir, uid)
+				if guest && slices.Contains(stage.OnAir, uid) {
 					b, err := f.guestBroadcast(ctx, tx, show, uid)
 					if err != nil {
 						return err
