@@ -32,7 +32,7 @@ export const SCOPE_LABELS: Record<Scope, string> = {
   'approved-r6c': 'MVP · approved (R6c) · missing · storage pending AP-6',
   ap7: 'Approval pending (AP-7)',
   post: 'Post-MVP',
-  lowcost: 'Low-cost add · needs approval',
+  lowcost: 'Low-cost add · approved MVP (AP-3)',
   p3: 'Post-MVP P3',
   p5: 'Post-MVP P5',
   exploratory: 'Exploratory',
