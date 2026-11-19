@@ -58,6 +58,7 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 		}
 	}
 	var overlay string
+	noStream := false
 	err = f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *paymentus.DirectChargeFundingRequest) error {
 		if f.showEntries == nil {
 			return ErrCalendarUnavailable
@@ -65,6 +66,10 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 		s, err := readShow(ctx, tx, show)
 		if err != nil {
 			return err
+		}
+		// A show live without a stream has nothing to update or stop (L35).
+		if noStream = s.StreamMode() == dbo4askstage.StreamModeNone; noStream {
+			return nil
 		}
 		entry, err := f.readEntryBrief(ctx, tx, show)
 		if err != nil {
@@ -89,6 +94,9 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4askstage.ShowRef,
 		overlay = streamMark(s.Code, s.Channel)
 		return nil
 	})
+	if err == nil && noStream {
+		return nil
+	}
 	if err == nil {
 		err = ctx.Err()
 	}

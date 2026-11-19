@@ -22,19 +22,22 @@ type videoTargetBody struct {
 type VideoStartBody struct {
 	SpaceID      string           `json:"spaceID"`
 	ShowID       string           `json:"showID"`
-	Target       videoTargetBody  `json:"target"`
+	Target       *videoTargetBody `json:"target,omitempty"`
 	SecondTarget *videoTargetBody `json:"secondTarget,omitempty"`
 }
 
 func (a *API) startVideoShow(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planPost(w, r, MaxBodyBytes, func(r *http.Request, c facade4askstage.Caller, b VideoStartBody) (int, any, error) {
-		var second *facade4askstage.StreamTarget
+		var first, second *facade4askstage.StreamTarget
+		if b.Target != nil { // omitted or null: go live without streaming (L35)
+			first = &facade4askstage.StreamTarget{URL: b.Target.URL, Key: b.Target.Key}
+		}
 		if b.SecondTarget != nil {
 			second = &facade4askstage.StreamTarget{URL: b.SecondTarget.URL, Key: b.SecondTarget.Key}
 		}
 		show, err := f.StartVideoShow(r.Context(), c, facade4askstage.VideoStartRequest{
 			ShowRequest:  facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID},
-			Target:       facade4askstage.StreamTarget{URL: b.Target.URL, Key: b.Target.Key},
+			Target:       first,
 			SecondTarget: second,
 		})
 		// An arbitrary port/storage error may contain destination credentials.

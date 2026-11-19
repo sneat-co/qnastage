@@ -46,6 +46,11 @@ type PlannedShow struct {
 	// (Sheet 1b, D2); both are left out while the show has no date.
 	Start           *time.Time `json:"start,omitempty"`
 	DurationMinutes int        `json:"durationMinutes,omitempty"`
+	// Once live (L35, L36): the stream mode, when it went live and the
+	// granted live minutes (for the host's countdown).
+	StreamMode     string     `json:"streamMode,omitempty"`
+	LiveAt         *time.Time `json:"liveAt,omitempty"`
+	GrantedMinutes int        `json:"grantedMinutes,omitempty"`
 }
 
 // ShowLevel is a show's level as answered: text or video.
@@ -59,6 +64,9 @@ func plannedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) *PlannedSho
 		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, PublishedAt: s.PublishedAt}
 	if s.State == dbo4askstage.ShowStatePlanning && s.LevelKind() == dbo4askstage.LevelVideo {
 		p.Channel = s.Channel
+	}
+	if s.LiveAt != nil && s.LevelKind() == dbo4askstage.LevelVideo {
+		p.StreamMode, p.LiveAt, p.GrantedMinutes = s.StreamMode(), s.LiveAt, s.GrantedMinutes
 	}
 	return p
 }

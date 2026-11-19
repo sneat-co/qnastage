@@ -180,6 +180,25 @@ type ShowStream struct {
 	// LastError is the stream's last failure (storage screen item 6): a
 	// fixed code, never a provider message (it may echo the stream key).
 	LastError string `json:"lastError,omitempty" firestore:"lastError,omitempty"`
+	// Mode is written at Go live (L35, owner-approved 2026-11-19): "rtmp"
+	// when a destination was given, "none" when the show streams nowhere.
+	// A show live before this field existed has none stored and reads as rtmp.
+	Mode string `json:"mode,omitempty" firestore:"mode,omitempty"`
+}
+
+// Stream modes (stream.mode, L35).
+const (
+	StreamModeRTMP = "rtmp"
+	StreamModeNone = "none"
+)
+
+// StreamMode is the show's stored stream mode; a live show without one
+// (written before L35) streams, so it reads as rtmp.
+func (s *ShowDbo) StreamMode() string {
+	if s.Stream != nil && s.Stream.Mode == StreamModeNone {
+		return StreamModeNone
+	}
+	return StreamModeRTMP
 }
 
 // StreamDestination is one of stream.destinations.
@@ -484,6 +503,8 @@ const (
 	FieldGrantedMinutes = "grantedMinutes"
 	FieldExtensions     = "extensions"
 	FieldStream         = "stream"
+	// FieldMode is stream.mode (L35).
+	FieldMode = "mode"
 	// FieldLevel and FieldKind are edit's level.kind (Sheet 1c, A), never
 	// level itself; FieldPublishedAt is Publish's (P2).
 	FieldLevel       = "level"

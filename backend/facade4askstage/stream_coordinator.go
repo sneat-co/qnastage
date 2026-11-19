@@ -187,7 +187,7 @@ func (x *StreamCoordinator) StartStream(ctx context.Context, show dal4askstage.S
 	if err := validateShow(show); err != nil {
 		return err
 	}
-	if err := validateVideoTargets(s.Target, s.SecondTarget, x.driver); err != nil {
+	if err := validateVideoTargets(&s.Target, s.SecondTarget, x.driver); err != nil {
 		return err
 	}
 	release, err := x.acquire(ctx)
