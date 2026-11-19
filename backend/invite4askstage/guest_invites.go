@@ -103,11 +103,12 @@ func guestStatus(inv *dbo4invitus.InviteDbo) string {
 	if !inv.Expires.IsZero() && !time.Now().Before(inv.Expires) {
 		return f.GuestInviteExpired
 	}
-	if len(inv.DeclinedByUserIDs) > 0 {
-		return f.GuestInviteDeclined
-	}
+	// Accepted wins: someone holds the guest seat even if another declined.
 	if inv.AcceptedCount > 0 || len(inv.AcceptedByUserIDs) > 0 {
 		return f.GuestInviteAccepted
+	}
+	if len(inv.DeclinedByUserIDs) > 0 {
+		return f.GuestInviteDeclined
 	}
 	return f.GuestInvitePending
 }
