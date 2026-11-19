@@ -19,22 +19,23 @@ import (
 // host-source.ts), except withdraw_question, which the client does not call
 // yet.
 const (
-	PathLive             = "board/{code}/live"
-	PathList             = "board/{code}/list/{v}"
-	PathPage             = "board/{code}/page/{k}/{v}"
-	PathSubmitQuestion   = "submit_question"
-	PathVote             = "vote"
-	PathWithdrawQuestion = "withdraw_question"
-	PathMyQuestions      = "my_questions"
-	PathHostBoard        = "host/{code}/board"
-	PathApproveQuestion  = "approve_question"
-	PathRejectQuestion   = "reject_question"
-	PathHideQuestion     = "hide_question"
-	PathPresentQuestion  = "present_question"
-	PathFinishQuestion   = "finish_question"
-	PathSetSubmissions   = "set_submissions"
-	PathEndShow          = "end_show"
-	PathRoomEnter        = "room_enter"
+	PathLive                = "board/{code}/live"
+	PathList                = "board/{code}/list/{v}"
+	PathPage                = "board/{code}/page/{k}/{v}"
+	PathSubmitQuestion      = "submit_question"
+	PathVote                = "vote"
+	PathWithdrawQuestion    = "withdraw_question"
+	PathMyQuestions         = "my_questions"
+	PathMyShowParticipation = "my_show_participation"
+	PathHostBoard           = "host/{code}/board"
+	PathApproveQuestion     = "approve_question"
+	PathRejectQuestion      = "reject_question"
+	PathHideQuestion        = "hide_question"
+	PathPresentQuestion     = "present_question"
+	PathFinishQuestion      = "finish_question"
+	PathSetSubmissions      = "set_submissions"
+	PathEndShow             = "end_show"
+	PathRoomEnter           = "room_enter"
 )
 
 // AsOfHeader carries live's asOf, which the ETag leaves out (Appendix P,
@@ -87,6 +88,7 @@ func (a *API) routes() *http.ServeMux {
 	public(PathList, a.list)
 	public(PathPage, a.page)
 	get(PathMyQuestions, a.myQuestions)
+	get(PathMyShowParticipation, a.myShowParticipation)
 	get(PathMyCallIn, a.myCallIn)
 	get(PathCallInOffers, a.callInOffers)
 	post(PathGrantStaffRole, a.grantStaffRole)
@@ -295,9 +297,8 @@ func signedInPost[B, T any](w http.ResponseWriter, r *http.Request, step func(*h
 }
 
 // myQuestions is GET my_questions?code= (signed in): the caller's own list.
-// It is the one answer outside the staff board that carries waiting,
-// rejected and withdrawn questions, and only the caller's own (the author-only exception,
-// owner-approved): the person record of the verified user and nothing else,
+// The audience page can read its caller's waiting, rejected and withdrawn
+// questions under the owner-approved author-only exception: the person record of the verified user and nothing else,
 // so an author sees their own waiting text and statuses; it is private and
 // never stored by a cache (private, no-store).
 func (a *API) myQuestions(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
