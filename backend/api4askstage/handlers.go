@@ -73,6 +73,9 @@ func (a *API) routes() *http.ServeMux {
 		post(PathQuotePurchaseCardReturn, a.quotePurchaseCardReturn)
 		post(PathConfirmPurchaseCardReturn, a.confirmPurchaseCardReturn)
 	}
+	if a.options.TestAudienceCredits != nil && a.options.FullSignIn != nil {
+		a.boostRoutes(post)
+	}
 	if a.options.PurchaseCheckoutObserver != nil {
 		post(PathObservePurchaseCheckout, a.observePurchaseCheckout)
 	}
@@ -115,6 +118,9 @@ func (a *API) routes() *http.ServeMux {
 	post(PathApproveQuestion, a.questionCommand((*facade4askstage.Facade).ApproveQuestionByCode))
 	post(PathRejectQuestion, a.questionCommand((*facade4askstage.Facade).RejectQuestionByCode))
 	post(PathHideQuestion, a.questionCommand((*facade4askstage.Facade).HideQuestionByCode))
+	if a.options.EnableQuestionLiveTakes {
+		post("take_question_live", a.questionCommand((*facade4askstage.Facade).TakeQuestionLiveByCode))
+	}
 	post(PathPresentQuestion, a.questionCommand((*facade4askstage.Facade).PresentQuestionByCode))
 	post(PathFinishQuestion, a.questionCommand((*facade4askstage.Facade).FinishQuestionByCode))
 	post(PathSetSubmissions, a.setSubmissions)
@@ -216,7 +222,11 @@ func (a *API) live(w http.ResponseWriter, r *http.Request, f *facade4askstage.Fa
 	}
 	w.Header().Set("ETag", liveTag(*answer))
 	w.Header().Set(AsOfHeader, answer.AsOf.Format(time.RFC3339Nano))
-	writeJSON(w, http.StatusOK, liveCache(liveSeconds(answer)), answer)
+	cache := liveCache(liveSeconds(answer))
+	if answer.BoostRanking != nil {
+		cache = publicNoStore
+	}
+	writeJSON(w, http.StatusOK, cache, answer)
 }
 
 // list is T6b, GET board/{code}/list/{V} (public, rule S2).

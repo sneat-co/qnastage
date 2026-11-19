@@ -68,6 +68,7 @@ var errorTable = []struct {
 	{[]error{showpurchase.ErrRedemptionAudienceUnverified}, apiError{http.StatusConflict, "redemption_audience_unverified", "We need to verify this show's audience before using a show.", 0, ""}},
 	{[]error{showpurchase.ErrRedemptionAudienceUnavailable}, apiError{http.StatusServiceUnavailable, "redemption_audience_unavailable", "Audience verification is temporarily unavailable. Please try again.", 1, ""}},
 	{[]error{facade4askstage.ErrUnauthenticated, facade.ErrUnauthorized}, apiError{http.StatusUnauthorized, "unauthenticated", "Sign in to do this.", 0, ""}},
+	{[]error{facade4askstage.ErrBoostAccountRequired}, apiError{http.StatusForbidden, "boost_account_required", "Sign in with the same full account to manage question credits.", 0, ""}},
 	{[]error{facade4askstage.ErrForbidden}, apiError{http.StatusForbidden, "forbidden", "You are not on this show's team for this action.", 0, ""}},
 	{[]error{facade4askstage.ErrShowNotFound}, apiError{http.StatusNotFound, "show_not_found", "No show has this code.", 0, ""}},
 	{[]error{facade4askstage.ErrQuestionNotFound}, apiError{http.StatusNotFound, "question_not_found", "No such question in this show.", 0, ""}},

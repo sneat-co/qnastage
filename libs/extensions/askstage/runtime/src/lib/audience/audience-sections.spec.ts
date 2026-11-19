@@ -33,6 +33,23 @@ describe('audience sections', () => {
     ).toEqual([]);
   });
 
+  it('orders approved rows by their signed board scores and keeps editorial sections and the original tie order', () => {
+    const groups = audienceSections(
+      view(
+        [
+          { id: 'later', n: 7, votes: 4, rankScore: 4 },
+          { id: 'early', n: 1, votes: 0, rankScore: 4 },
+          { id: 'top', n: 8, votes: 0, rankScore: 5 },
+          { id: 'answered', n: 3, status: 'f', rankScore: 100 },
+          { id: 'air', n: 5, rankScore: 30 },
+        ],
+        'air',
+      ),
+    );
+    expect(groups.upNext.map((x) => x.id)).toEqual(['top', 'early', 'later']);
+    expect(groups.onAir.map((x) => x.id)).toEqual(['air']);
+    expect(groups.answered.map((x) => x.id)).toEqual(['answered']);
+  });
   it('orders up next by votes then number, answered newest first, and drops hidden', () => {
     const s = audienceSections(
       view([

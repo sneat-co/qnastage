@@ -227,9 +227,18 @@ export class HostBoardService implements OnDestroy {
     command: QuestionCommand,
     questionID: string,
     reviewed?: ReviewedMediaTags,
+    takeLive = false,
   ): Promise<boolean> {
     const code = this.code;
     if (!code || this.$busy().has(questionID)) return false;
+    if (
+      takeLive &&
+      (command !== 'present' ||
+        this.$answer()?.canTakeLive !== true ||
+        this.$answer()?.state !== 'live' ||
+        !this.source.takeLive)
+    )
+      return false;
     if (command === 'approve') {
       const q = this.$queue().find((item) => item.id === questionID);
       if (!q || !this.$connected()) return false;
@@ -255,7 +264,10 @@ export class HostBoardService implements OnDestroy {
       requestID: newRequestID(),
     };
     try {
-      const a: QuestionCommandAnswer = await this.source[command](body);
+      const a: QuestionCommandAnswer | undefined = await (takeLive
+        ? this.source.takeLive?.(body)
+        : this.source[command](body));
+      if (!a) return false;
       if (gen !== this.generation) return false;
       if (command === 'approve' || command === 'reject') {
         // The question has left the queue whatever its status now is.

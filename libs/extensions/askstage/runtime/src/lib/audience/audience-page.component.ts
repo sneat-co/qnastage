@@ -11,6 +11,11 @@
 //   this page ──Withdraw (own question)──▶ stays; the row reads "Withdrawn"
 //   this page (unknown code or no connection) ──Enter another code──▶ home page
 
+import {
+  ASKSTAGE_TEST_QUESTION_BOOSTS,
+  QuestionBoostComponent,
+  type BoostVisit,
+} from './question-boost.component';
 import { ApprovedClipComponent } from '../board/approved-clip.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import { CallerFollowUpComponent } from '../follow-up/caller-follow-up.component';
@@ -148,6 +153,7 @@ type AudienceUserScope = { code: string; user: string | undefined };
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ApprovedClipComponent,
+    QuestionBoostComponent,
     FollowUpLinkComponent,
     NgTemplateOutlet,
     RouterLink,
@@ -264,6 +270,41 @@ export class AudiencePageComponent implements OnDestroy {
     this.$viewerGeneration();
     return { code: this.code(), user: this.$userID() };
   });
+  private readonly boostConfigured =
+    inject(ASKSTAGE_TEST_QUESTION_BOOSTS, { optional: true }) === true;
+  protected readonly boostVisits = computed<readonly BoostVisit[]>(
+    () => {
+      const scope = this.$privateScope(),
+        stamp = this.$live()?.stampID;
+      if (
+        !this.boostConfigured ||
+        !scope.user ||
+        !stamp ||
+        !this.$signedIn() ||
+        this.fullAccountID() !== scope.user ||
+        this.$live()?.header.code !== scope.code
+      )
+        return [];
+      return [
+        {
+          code: scope.code,
+          user: scope.user,
+          stamp,
+          current: () =>
+            !this.destroyed &&
+            scope === this.$privateScope() &&
+            this.$signedIn() &&
+            this.fullAccountID() === scope.user &&
+            this.$live()?.stampID === stamp,
+        },
+      ];
+    },
+    {
+      equal: (a, b) =>
+        a.length === b.length &&
+        (!a.length || (a[0].current() && b[0].current())),
+    },
+  );
   private readonly $mineScope = signal<AudienceUserScope | undefined>(
     undefined,
   );
@@ -509,6 +550,11 @@ export class AudiencePageComponent implements OnDestroy {
   private readonly sections = computed(() => audienceSections(this.$view()));
   protected readonly $onAir = computed(() => this.sections().onAir);
   protected readonly $upNext = computed(() => this.sections().upNext);
+  protected readonly boostRows = computed(() => [
+    ...this.$upNext(),
+    ...this.$onAir(),
+    ...this.$answered(),
+  ]);
   protected readonly $answered = computed(() => this.sections().answered);
   protected readonly votable = votable;
 

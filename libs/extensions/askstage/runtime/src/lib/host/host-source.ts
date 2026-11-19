@@ -91,6 +91,11 @@ export interface HostBoardAnswer extends BoardLabels {
   readonly submissions: Submissions;
   /** `C.current`: the question on air. */
   readonly current?: string;
+  /** Board-wide: approved questions go on air through the paid take. */
+  readonly canTakeLive?: boolean;
+  /** The question on air can be taken live now (presenting, original text, not taken). */
+  readonly currentCanTakeLive?: boolean;
+  readonly currentTakenLive?: boolean;
   readonly mode: BoardMode;
   readonly stampID: string;
   /**
@@ -174,6 +179,7 @@ export interface HostSource {
    * step (no 409).
    */
   present(body: QuestionCommandBody): Promise<QuestionCommandAnswer>;
+  takeLive?(body: QuestionCommandBody): Promise<QuestionCommandAnswer>;
   /** T5 finish. Host or organiser. Presenting → finished; never reopens. */
   finish(body: QuestionCommandBody): Promise<QuestionCommandAnswer>;
   /**
@@ -237,6 +243,10 @@ export class SneatHostSource implements HostSource {
 
   hide(body: QuestionCommandBody): Promise<QuestionCommandAnswer> {
     return this.command('askstage/hide_question', body);
+  }
+
+  takeLive(body: QuestionCommandBody): Promise<QuestionCommandAnswer> {
+    return this.command('askstage/take_question_live', body);
   }
 
   present(body: QuestionCommandBody): Promise<QuestionCommandAnswer> {

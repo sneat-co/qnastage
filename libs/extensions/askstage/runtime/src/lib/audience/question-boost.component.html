@@ -1,0 +1,148 @@
+@if (enabled()) {
+  <section aria-label="Question boost credits">
+    <h3>Boost a question</h3>
+    <label
+      >Question
+      <select
+        #question
+        [value]="selected()?.id ?? ''"
+        [disabled]="busy() || !!draft()"
+        (change)="choose(question.value)"
+      >
+        <option value="">Choose a question</option>
+        @for (q of questions(); track q.id) {
+          <option [value]="q.id">#{{ q.n }} · {{ q.text }}</option>
+        }
+      </select>
+    </label>
+    @if (releaseOnly()) {
+      <p role="status">
+        Boosts are closed for this show. You can still release reserved credits.
+      </p>
+    }
+    @if (checkoutMessage()) {
+      <p role="status">{{ checkoutMessage() }}</p>
+    }
+    @if (draft(); as original) {
+      <p>
+        Original test purchase · {{ original.offer.units }} credits ·
+        {{ price(original.offer) }}
+      </p>
+      <ion-button fill="outline" [disabled]="busy()" (click)="checkPurchase()"
+        >Check purchase status</ion-button
+      >
+      <ion-button fill="clear" [disabled]="busy()" (click)="buy()"
+        >Resume original checkout</ion-button
+      >
+    }
+    @if (selected(); as q) {
+      @if (!releaseOnly()) {
+        <p>
+          Reserve credits for question #{{ q.n }}. They are spent when the host
+          takes it on air.
+        </p>
+      }
+      @if (page(); as p) {
+        @if (offer(); as terms) {
+          @if (!draft() && publiclyListed()) {
+            <ion-button
+              fill="outline"
+              [disabled]="busy() || ambiguous()"
+              (click)="buy()"
+              >Buy {{ terms.units }} test credits for
+              {{ price(terms) }}</ion-button
+            >
+          }
+        }
+        @if (p.lots?.length) {
+          <label
+            >Credit purchase
+            <select
+              #purchase
+              [value]="selectedOrder()"
+              [disabled]="busy() || ambiguous()"
+              (change)="selectedOrder.set(purchase.value)"
+            >
+              <option value="">Choose a purchase</option>
+              @for (l of p.lots; track l.orderID; let i = $index) {
+                <option [value]="l.orderID">
+                  Purchase {{ i + 1 }} · {{ l.available }} available
+                </option>
+              }
+            </select>
+          </label>
+        } @else if (!p.next) {
+          <p>You have no funded credit purchases for this show’s Space.</p>
+        }
+        @if (p.next) {
+          <ion-button fill="clear" [disabled]="busy()" (click)="load(true)"
+            >Load more purchases</ion-button
+          >
+        }
+        @if (lot(); as l) {
+          @if (l.reservationState === 'reserved') {
+            <p role="status">
+              {{ l.units }} {{ l.units === 1 ? 'credit' : 'credits' }} reserved
+              for this question.
+            </p>
+            <ion-button
+              fill="outline"
+              [disabled]="busy() || ambiguous()"
+              (click)="change(true)"
+              >Release {{ l.units }}
+              {{ l.units === 1 ? 'credit' : 'credits' }}</ion-button
+            >
+          } @else if (l.reservationState === 'consumed') {
+            <p role="status">
+              {{ l.units }} {{ l.units === 1 ? 'credit' : 'credits' }} spent
+              when the host took this question on air.
+            </p>
+          } @else if (l.reservationState === 'released') {
+            <p role="status">
+              Released {{ l.units }} {{ l.units === 1 ? 'credit' : 'credits' }}.
+              This reservation is closed.
+            </p>
+          } @else if (
+            !releaseOnly() && l.state === 'funded' && l.available > 0
+          ) {
+            <label
+              >Credits to reserve
+              <input
+                #units
+                type="number"
+                min="1"
+                step="1"
+                [max]="l.available"
+                [value]="quantity()"
+                [disabled]="busy() || ambiguous()"
+                (input)="quantity.set(units.valueAsNumber)"
+            /></label>
+            <ion-button
+              [disabled]="busy() || ambiguous() || !canReserve()"
+              (click)="change(false)"
+              >Reserve credits</ion-button
+            >
+          } @else if (!releaseOnly()) {
+            <p>No credits are available from this purchase.</p>
+          }
+        }
+      }
+      @if (page() && !message()) {
+        <ion-button fill="clear" [disabled]="busy()" (click)="load()"
+          >Refresh credits</ion-button
+        >
+      }
+      @if (message()) {
+        <p role="status">{{ message() }}</p>
+        <ion-button fill="clear" [disabled]="busy()" (click)="load()"
+          >Check credits</ion-button
+        >
+        @if (ambiguous()) {
+          <ion-button fill="clear" [disabled]="busy()" (click)="change(false)"
+            >Retry same request</ion-button
+          >
+        }
+      }
+    }
+  </section>
+}

@@ -260,6 +260,10 @@ type ControlsDbo struct {
 	Rev         int        `json:"rev" firestore:"rev"`
 	EndedAt     *time.Time `json:"endedAt" firestore:"endedAt"`
 	StampID     string     `json:"stampID" firestore:"stampID"`
+	// AiredAt is the latest presentation, finish or live-take time recorded
+	// for the show. Later on-air times and End never go below it, so a
+	// skewed clock cannot order them before the records they follow.
+	AiredAt *time.Time `json:"airedAt,omitempty" firestore:"airedAt,omitempty"`
 }
 
 // Ended reports whether End has run.
@@ -361,21 +365,31 @@ const RemovedText = "removed at the author's request"
 // QuestionDbo is questions/{q} (Appendix A). Number is null until approved:
 // "number counts approvals from 1", and the sheet shows unset values as null.
 type QuestionDbo struct {
-	Text        string          `json:"text" firestore:"text"`
-	Author      Author          `json:"author" firestore:"author"`
-	Status      string          `json:"status" firestore:"status"`
-	Number      *int            `json:"number" firestore:"number"`
-	SubmittedAt time.Time       `json:"submittedAt" firestore:"submittedAt"`
-	Decided     *Decided        `json:"decided" firestore:"decided"`
-	PresentedAt *time.Time      `json:"presentedAt" firestore:"presentedAt"`
-	FinishedAt  *time.Time      `json:"finishedAt" firestore:"finishedAt"`
-	CallIn      *QuestionCallIn `json:"callIn" firestore:"callIn"`
+	LiveTake *QuestionLiveTake `json:"liveTake,omitempty" firestore:"liveTake,omitempty"`
+	// SettlementDue is set with LiveTake and cleared once its settlement
+	// completed, so recovery reads only takes that still need settling.
+	SettlementDue bool            `json:"settlementDue,omitempty" firestore:"settlementDue,omitempty"`
+	Text          string          `json:"text" firestore:"text"`
+	Author        Author          `json:"author" firestore:"author"`
+	Status        string          `json:"status" firestore:"status"`
+	Number        *int            `json:"number" firestore:"number"`
+	SubmittedAt   time.Time       `json:"submittedAt" firestore:"submittedAt"`
+	Decided       *Decided        `json:"decided" firestore:"decided"`
+	PresentedAt   *time.Time      `json:"presentedAt" firestore:"presentedAt"`
+	FinishedAt    *time.Time      `json:"finishedAt" firestore:"finishedAt"`
+	CallIn        *QuestionCallIn `json:"callIn" firestore:"callIn"`
 
 	// A video question's part (video.go; Sheet V2): who wrote the text, the
 	// AI's own text when the viewer changed it, and the clip.
 	TextSource string         `json:"textSource,omitempty" firestore:"textSource,omitempty"`
 	AIText     string         `json:"aiText,omitempty" firestore:"aiText,omitempty"`
 	Video      *QuestionVideo `json:"video,omitempty" firestore:"video,omitempty"`
+}
+
+// QuestionLiveTake identifies the first explicit on-air take by a current show host.
+type QuestionLiveTake struct {
+	At time.Time `json:"at" firestore:"at"`
+	By string    `json:"by" firestore:"by"`
 }
 
 // Author is question.author.
@@ -480,6 +494,9 @@ const (
 	FieldNumber        = "number"
 	FieldDecided       = "decided"
 	FieldPresentedAt   = "presentedAt"
+	FieldLiveTake      = "liveTake"
+	FieldSettlementDue = "settlementDue"
+	FieldAiredAt       = "airedAt"
 	FieldFinishedAt    = "finishedAt"
 	FieldSubmittedAt   = "submittedAt"
 	FieldText          = "text"

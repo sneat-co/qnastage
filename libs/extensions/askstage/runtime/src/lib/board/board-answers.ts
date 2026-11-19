@@ -67,6 +67,10 @@ export interface LiveAnswer extends BoardLabels {
   readonly stampID: string;
   /** Vote count by question ID, approved and not hidden. */
   readonly counts: Readonly<Record<string, number>>;
+  readonly boostRanking?: {
+    readonly available: boolean;
+    readonly scores?: Readonly<Record<string, number>>;
+  };
   /** RFC 3339: when the counts were read. */
   readonly asOf: string;
   /** When to ask again; 0 means never (ended, cancelled). */
