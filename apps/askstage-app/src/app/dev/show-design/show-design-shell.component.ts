@@ -38,7 +38,7 @@ const VARIANTS: Record<Surface, readonly Variant[]> = {
     {
       id: 'current',
       label: 'Current',
-      route: '/k7f2xm (→ /show/k7f2xm after #115)',
+      route: '/k7f2xm (main is /show/k7f2xm since #115)',
     },
     { id: 'mvp', label: 'MVP', route: '/show/k7f2xm' },
     { id: 'future', label: 'Future', route: '/show/k7f2xm?stream=…' },

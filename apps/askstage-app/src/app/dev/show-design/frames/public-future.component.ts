@@ -165,6 +165,24 @@ export class PublicFutureComponent {
     );
   }
 
+  /** ARIA tabs: arrow keys move between providers (roving tabindex). */
+  protected tabKey(event: KeyboardEvent): void {
+    const step =
+      event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const at = this.streams.findIndex((s) => s.id === this.$stream().id);
+    const next =
+      this.streams[(at + step + this.streams.length) % this.streams.length];
+    this.pick(next.id);
+    const tablist = (event.currentTarget as HTMLElement).parentElement;
+    setTimeout(() =>
+      tablist
+        ?.querySelector<HTMLElement>(`[data-test="stream-${next.id}"]`)
+        ?.focus(),
+    );
+  }
+
   protected setStatus(id: string, status: StreamStatus): void {
     this.$status.update((s) => ({ ...s, [id]: status }));
   }

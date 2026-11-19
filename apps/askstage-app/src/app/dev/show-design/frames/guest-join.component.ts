@@ -110,7 +110,7 @@ type Agreement = 'pending' | 'agreed' | 'rejected';
             <ion-item>
               <ion-button
                 data-test="join"
-                [disabled]="$status() !== 'agreed'"
+                [disabled]="$status() === 'rejected'"
                 (click)="
                   $announce.set(
                     'Join is simulated: the prototype never opens the room.'
@@ -128,8 +128,8 @@ type Agreement = 'pending' | 'agreed' | 'rejected';
             } @else if ($status() === 'pending') {
               <ion-item
                 ><ion-note
-                  >Accept or reject the moderator's caption to
-                  continue.</ion-note
+                  >The moderator's line applies unless you reject it
+                  (R4d).</ion-note
                 ></ion-item
               >
             }

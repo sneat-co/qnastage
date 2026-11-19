@@ -42,7 +42,9 @@
                     class="tab"
                     [attr.data-test]="'stream-' + s.id"
                     [attr.aria-selected]="$stream().id === s.id"
+                    [attr.tabindex]="$stream().id === s.id ? 0 : -1"
                     (click)="pick(s.id)"
+                    (keydown)="tabKey($event)"
                   >
                     {{ s.title }}
                     <span class="pill" [class]="'pill ' + $status()[s.id]">{{
