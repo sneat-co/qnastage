@@ -104,12 +104,6 @@ func refuse(reason string) RoomEntryDecision { return RoomEntryDecision{Reason: 
 // the show through tx (the room's transaction). Missing authority fails closed.
 // Errors always carry a zero decision.
 func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, userID string) (RoomEntryDecision, error) {
-	return f.roomEntry(ctx, tx, show, userID, true)
-}
-
-// roomEntry is RoomEntry; requireClaim false decides a demo's first opening
-// (openDemoRoom), before its claim exists.
-func (f *Facade) roomEntry(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, userID string, requireClaim bool) (RoomEntryDecision, error) {
 	if err := validateShow(show); err != nil {
 		return RoomEntryDecision{}, err
 	}
@@ -129,15 +123,8 @@ func (f *Facade) roomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 	default:
 		return refuse(RoomRefusedNotFound), nil
 	}
-	if requireClaim && s.IsDemo() && (s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStateLive) {
-		// Nobody enters a demo room before its host opened it (L39).
-		claim, err := showDemoClaim(ctx, tx, show)
-		if err != nil {
-			return RoomEntryDecision{}, err
-		}
-		if claim == nil {
-			return refuse(RoomRefusedNotOpened), nil
-		}
+	if s.IsDemo() && s.DemoClaimID == "" && (s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStateLive) {
+		return refuse(RoomRefusedNotOpened), nil // nobody enters before the room is opened (L40)
 	}
 	// A private handoff blocks source admission until all private devices leave.
 	person, _, _, err := getPerson(ctx, tx, show, userID, time.Time{})

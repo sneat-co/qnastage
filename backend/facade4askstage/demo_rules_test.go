@@ -9,6 +9,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 	"github.com/stretchr/testify/require"
 )
 
@@ -79,15 +80,23 @@ func TestRevokeViewerRole(t *testing.T) {
 	db, _, p, r := staffSeed(t)
 	putShow(t, db, testShow, &dbo4askstage.ShowDbo{Code: r.Code, State: dbo4askstage.ShowStateLive, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}})
 	rv := &revokingFixture{staffFixture: p}
-	f := NewFacade(db, Options{StaffGrants: rv})
+	f := NewFacade(db, Options{StaffGrants: rv, SpaceRoles: defaultSpaceRoles(), Roles: defaultRoles()})
 	r.Role = ParticipantRoleViewer
 	a, err := f.RevokeStaffRoleByCode(t.Context(), organiser, r)
 	require.NoError(t, err)
 	require.Equal(t, ParticipantRoleViewer, a.Role)
 	require.Equal(t, []string{"contact1/viewer"}, rv.revoked)
 	require.Equal(t, 1, p.applied)
-	p.prepareErr = ErrForbidden // the port's authority refusal
-	_, err = f.RevokeStaffRoleByCode(t.Context(), Caller{UserID: "u_stranger"}, r)
+	_, err = f.RevokeStaffRoleByCode(t.Context(), hostUser, r) // the show's host may
+	require.NoError(t, err)
+	for _, c := range []Caller{modUser, {UserID: "u_stranger"}} { // AskStage refuses a moderator itself
+		_, err = f.RevokeStaffRoleByCode(t.Context(), c, r)
+		require.ErrorIs(t, err, ErrForbidden, c.UserID)
+		_, err = f.GrantStaffRoleByCode(t.Context(), c, r)
+		require.ErrorIs(t, err, ErrForbidden, c.UserID)
+	}
+	p.prepareErr = errFault // a port failure
+	_, err = f.RevokeStaffRoleByCode(t.Context(), organiser, r)
 	require.Error(t, err)
 	p.prepareErr = nil
 	rv.nilPlan = true
@@ -97,7 +106,7 @@ func TestRevokeViewerRole(t *testing.T) {
 	_, err = f.RevokeStaffRoleByCode(t.Context(), organiser, r)
 	require.ErrorIs(t, err, ErrBadRequest)
 	r.Role = ParticipantRoleViewer
-	g := NewFacade(db, Options{StaffGrants: p}) // a port without the step
+	g := NewFacade(db, Options{StaffGrants: p, SpaceRoles: defaultSpaceRoles()}) // a port without the step
 	_, err = g.RevokeStaffRoleByCode(t.Context(), organiser, r)
 	require.Error(t, err)
 }
@@ -143,8 +152,6 @@ func TestOutsiderViewerAndClaimReadFault(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, RoomKindViewer, d.Kind)
 	require.Equal(t, "c-out", d.ContactID)
-	_, err = v.f.RoomEntry(t.Context(), faultySession{v.db}, v.show, "u_outsider")
-	require.ErrorIs(t, err, errFault)
 }
 
 // Every storage fault of an opened demo's go-live is returned.
@@ -209,4 +216,149 @@ func TestPaidDemoCheckoutOverCaps(t *testing.T) {
 	v.f.staffGrants.(*holdersFixture).holders[ParticipantRoleViewer] = []string{"a", "b", "c"}
 	_, err := v.f.QuoteSingleShowCheckout(t.Context(), organiser, testReq, "")
 	require.ErrorIs(t, err, ErrViewerLimit)
+}
+
+// AC viewer-speaker-precedence: a viewer with an accepted call-in turn
+// enters as speaker; a host who is also a viewer enters as host.
+func TestAC_ViewerSpeakerPrecedence(t *testing.T) {
+	e, _, roles, prompt := acceptedEnv(t)
+	roles.roles[viewer1.UserID] = append(roles.roles[viewer1.UserID], ParticipantRoleViewer)
+	e.f.roomMemberAccess = memberReadFunc(func(_ context.Context, _ dal.ReadSession, _ dal4askstage.ShowRef, uid string) (RoomMemberAccess, error) {
+		switch uid {
+		case viewer1.UserID:
+			return RoomMemberAccess{Member: true, ContactID: "c-v1", Roles: []string{ParticipantRoleViewer}}, nil
+		case hostUser.UserID:
+			return RoomMemberAccess{Member: true, ContactID: "c-host", Roles: []string{ParticipantRoleViewer, ParticipantRoleHost}}, nil
+		}
+		return RoomMemberAccess{}, nil
+	})
+	for uid, want := range map[string]string{viewer1.UserID: RoomKindSpeaker, hostUser.UserID: RoomKindHost} {
+		var d RoomEntryDecision
+		require.NoError(t, e.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) (err error) {
+			d, err = e.f.RoomEntry(ctx, tx, testShow, uid)
+			return err
+		}))
+		require.True(t, d.Allowed, uid)
+		require.Equal(t, want, d.Kind, uid)
+	}
+	// my_show_participation tells the viewer to offer Watch
+	page, err := e.f.MyShowParticipationByCode(t.Context(), viewer1, prompt.Code, "")
+	require.NoError(t, err)
+	require.True(t, page.Viewer)
+	page, err = e.f.MyShowParticipationByCode(t.Context(), viewer2, prompt.Code, "")
+	require.NoError(t, err)
+	require.False(t, page.Viewer)
+}
+
+// AC free-demo-never-uses-pack-credit: with a pack-funded reservation port,
+// a free demo publishes, opens and runs with no reservation, and End
+// resolves nothing.
+func TestAC_FreeDemoNeverUsesPackCredit(t *testing.T) {
+	v := newPaidPlan(t)
+	s := v.readShow()
+	s.Level = &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Demo: true}
+	v.setRecord(dal4askstage.NewShowKey(v.show), s)
+	v.f.staffGrants = &holdersFixture{staffFixture: &staffFixture{exists: true}, holders: map[string][]string{}}
+	_, err := v.f.PublishShow(t.Context(), organiser, v.req().ShowRequest)
+	require.NoError(t, err)
+	noBooking := func() {
+		t.Helper()
+		for _, purchase := range v.booking().Book {
+			for _, u := range purchase.Uses {
+				require.NotEqual(t, v.show.ShowID, u.ShowID, "a free demo used a pack credit")
+			}
+		}
+	}
+	noBooking()
+	v.clock.t = friStart
+	require.NoError(t, v.f.openDemoRoom(t.Context(), Caller{UserID: organiser.UserID, FullSignIn: true}, v.show))
+	_, err = v.f.StartVideoShow(t.Context(), organiser, v.req())
+	require.NoError(t, err)
+	v.clock.tick()
+	_, err = v.f.EndShow(t.Context(), organiser, v.show)
+	require.NoError(t, err)
+	noBooking()
+	require.Zero(t, v.store.evidenceReads)
+}
+
+// viewerGrantAuthority through each configured reader, with read faults.
+func TestViewerGrantAuthorityReaders(t *testing.T) {
+	ctx := t.Context()
+	db := sneatcoretesting.NewMemoryDB()
+	member := func(a RoomMemberAccess, err error) RoomMemberAccessReader {
+		return memberReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error) {
+			return a, err
+		})
+	}
+	staff := func(a RoomStaffAccess, err error) RoomStaffAccessReader {
+		return staffReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomStaffAccess, error) {
+			return a, err
+		})
+	}
+	for name, tc := range map[string]struct {
+		f    *Facade
+		want error
+	}{
+		"member host":     {&Facade{roomMemberAccess: member(RoomMemberAccess{Member: true, ContactID: "c", Roles: []string{ParticipantRoleHost}}, nil)}, nil},
+		"member admin":    {&Facade{roomMemberAccess: member(RoomMemberAccess{Member: true, ContactID: "c", Admin: true}, nil)}, nil},
+		"member mod":      {&Facade{roomMemberAccess: member(RoomMemberAccess{Member: true, ContactID: "c", Roles: []string{ParticipantRoleModerator}}, nil)}, ErrForbidden},
+		"member fault":    {&Facade{roomMemberAccess: member(RoomMemberAccess{}, errFault)}, errFault},
+		"space fault":     {&Facade{spaceRoles: &fakeSpaceRoles{err: errFault}}, errFault},
+		"roles fault":     {&Facade{spaceRoles: defaultSpaceRoles(), roles: fakeRoles{err: errFault}}, errFault},
+		"outsider host":   {&Facade{roomStaffAccess: staff(RoomStaffAccess{Outsider: true, ContactID: "c", Roles: []string{ParticipantRoleHost}}, nil)}, nil},
+		"outsider viewer": {&Facade{roomStaffAccess: staff(RoomStaffAccess{Outsider: true, ContactID: "c", Roles: []string{ParticipantRoleViewer}}, nil)}, ErrForbidden},
+		"outsider fault":  {&Facade{roomStaffAccess: staff(RoomStaffAccess{}, errFault)}, errFault},
+	} {
+		err := tc.f.viewerGrantAuthority(ctx, db, testShow, Caller{UserID: "u"}, ParticipantRoleViewer)
+		var refusal staffGrantRefusal
+		var unavailable staffGrantUnavailable
+		switch {
+		case tc.want == nil:
+			require.NoError(t, err, name)
+		case errors.As(err, &refusal):
+			require.ErrorIs(t, refusal.cause, tc.want, name)
+		case errors.As(err, &unavailable):
+			require.ErrorIs(t, unavailable.cause, tc.want, name)
+		default:
+			t.Fatal(name, err)
+		}
+	}
+	// holdsViewer through the call-in and outsider readers
+	f := &Facade{roomStaffAccess: staff(RoomStaffAccess{Outsider: true, ContactID: "c", Roles: []string{ParticipantRoleViewer}}, nil)}
+	require.True(t, f.holdsViewer(ctx, db, testShow, "u"))
+	f.roomStaffAccess = staff(RoomStaffAccess{}, nil)
+	require.False(t, f.holdsViewer(ctx, db, testShow, "u"))
+	f = &Facade{callInEntitlements: viewerEntitlements{}}
+	require.True(t, f.holdsViewer(ctx, db, testShow, "u"))
+}
+
+// Opening refusals: an authority read fault is returned; a cancelled demo
+// is not opened; Cancel's terminal failures go to the hook, or nowhere.
+func TestOpenDemoRoomRefusals(t *testing.T) {
+	v := newDemoEnv(t)
+	v.f.roomMemberAccess = memberReadFunc(func(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (RoomMemberAccess, error) {
+		return RoomMemberAccess{}, errFault
+	})
+	require.ErrorIs(t, v.enterRoom(fullOrganiser), errFault)
+	w := newDemoEnv(t)
+	_, err := w.f.CancelShow(t.Context(), organiser, ShowRequest{SpaceID: w.show.SpaceID, ShowID: w.show.ShowID})
+	require.NoError(t, err)
+	require.ErrorIs(t, w.enterRoom(fullOrganiser), ErrInvalidState)
+	for _, hook := range []bool{true, false} {
+		x := newDemoEnv(t)
+		x.openDemo(t)
+		x.room.err = errFault
+		if !hook {
+			x.f.videoFailed = nil
+		}
+		_, err := x.f.CancelShow(t.Context(), organiser, ShowRequest{SpaceID: x.show.SpaceID, ShowID: x.show.ShowID})
+		require.NoError(t, err)
+		require.Equal(t, hook, len(x.failed) > 0)
+	}
+}
+
+type viewerEntitlements struct{ CallInEntitlements }
+
+func (viewerEntitlements) Read(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (CallInAccess, error) {
+	return CallInAccess{ContactID: "c", Roles: []string{ParticipantRoleViewer}}, nil
 }

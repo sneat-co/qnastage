@@ -44,7 +44,9 @@ func (f *Facade) resolveIndividualDelivery(ctx context.Context, show dal4askstag
 		if err != nil {
 			return err
 		}
-		if s.State != dbo4askstage.ShowStateEnded || s.Usage == nil || s.LiveAt == nil || s.LiveAt.IsZero() || s.EndedAt == nil || s.EndedAt.Before(*s.LiveAt) || s.EndedAt.After(f.clock()) {
+		// A claimed demo is delivered whether it went live or not (L40).
+		unstartedDemo := s.LiveAt == nil && s.IsDemo() && s.DemoClaimID != ""
+		if s.State != dbo4askstage.ShowStateEnded || s.Usage == nil || (!unstartedDemo && (s.LiveAt == nil || s.LiveAt.IsZero() || s.EndedAt.Before(*s.LiveAt))) || s.EndedAt == nil || s.EndedAt.After(f.clock()) {
 			return ErrInvalidState
 		}
 		// A terminal result already committed with the count.
@@ -131,26 +133,25 @@ func allocateIndividualRefund(ctx context.Context, tx dal.ReadwriteTransaction, 
 	return "toDeclare", write(ctx, tx, key, set(counts, "autoRefunds"))
 }
 
-// Delivery by live time (L39), for shows no destination can measure: a paid
-// demo is delivered after 2 minutes live, streamed or not; a paid show with
-// no stream after 10 minutes live. The host's presence over those minutes is
-// enforced by the host-absence end (10 minutes), not measured here.
-const (
-	DemoDeliveredAfter     = 2 * time.Minute
-	NoStreamDeliveredAfter = 10 * time.Minute
-)
+// Delivery without a destination measurement (L39, L40): a paid demo is
+// delivered once its room was opened (its claim exists), live or not; a paid
+// show with no stream after 10 minutes live on AskStage's own clock (liveAt
+// to endedAt). Host presence is not measured.
+const NoStreamDeliveredAfter = 10 * time.Minute
 
-// deliveredByTime decides an ended show's delivery from its live time when
-// the rule is by time (byTime false: ask the destination observer).
+// deliveredByTime decides an ended show's delivery when no destination
+// observer is asked (byTime false: ask it).
 func deliveredByTime(s *dbo4askstage.ShowDbo) (decision SingleShowDelivery, byTime bool) {
-	need := NoStreamDeliveredAfter
 	switch {
 	case s.IsDemo():
-		need = DemoDeliveredAfter
+		if s.DemoClaimID != "" {
+			return SingleShowDelivered, true
+		}
+		return SingleShowUndelivered, true
 	case s.StreamMode() != dbo4askstage.StreamModeNone:
 		return "", false
 	}
-	if s.LiveAt == nil || s.EndedAt == nil || s.EndedAt.Sub(*s.LiveAt) < need {
+	if s.LiveAt == nil || s.EndedAt == nil || s.EndedAt.Sub(*s.LiveAt) < NoStreamDeliveredAfter {
 		return SingleShowUndelivered, true
 	}
 	return SingleShowDelivered, true

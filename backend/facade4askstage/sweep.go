@@ -194,6 +194,11 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 			return nil
 		case approved != nil && s.Charge == nil:
 			return ErrInvalidState
+		case s.State == dbo4askstage.ShowStateScheduled && s.IsDemo() && s.DemoClaimID != "":
+			// An opened demo not live by planned+10m ends then (L40); a paid
+			// one is delivered, never refunded.
+			demo, outcome = s, sweepEnded
+			return endUnstartedDemo(ctx, tx, show, s, f.clock)
 		case f.singleShowLifecycle != nil && f.singleShowLifecycle.SpaceID == show.SpaceID && s.Charge != nil:
 			if _, err := f.singleShowOriginal(show, s); err != nil {
 				return err
@@ -226,7 +231,7 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4askstage.ShowRef, found
 						if entry.Start.IsZero() {
 							return ErrCalendarUnavailable
 						}
-						due := entry.Start.UTC().Add(const4askstage.NoStartAfterHours * time.Hour)
+						due := entry.Start.UTC().Add(noStartAfter(s))
 						if due.After(now) {
 							return write(ctx, tx, dal4askstage.NewShowKey(show), set(due, dbo4askstage.FieldSweepAt))
 						}

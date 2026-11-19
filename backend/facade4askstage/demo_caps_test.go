@@ -29,7 +29,7 @@ func holdersSeed(t *testing.T, level *dbo4askstage.ShowLevel) (*Facade, *holders
 	db, _, p, r := staffSeed(t)
 	h := &holdersFixture{staffFixture: p, holders: map[string][]string{}}
 	putShow(t, db, testShow, &dbo4askstage.ShowDbo{Code: r.Code, State: dbo4askstage.ShowStateScheduled, Level: level})
-	return NewFacade(db, Options{StaffGrants: h}), h, r
+	return NewFacade(db, Options{StaffGrants: h, SpaceRoles: defaultSpaceRoles(), Roles: defaultRoles()}), h, r
 }
 
 func holderIDs(prefix string, n int) []string {

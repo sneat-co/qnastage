@@ -168,7 +168,7 @@ func (f *Facade) scheduleShow(ctx context.Context, tx dal.ReadwriteTransaction, 
 			return err
 		}
 	}
-	sweepAt := start.UTC().Add(const4askstage.NoStartAfterHours * time.Hour)
+	sweepAt := start.UTC().Add(noStartAfter(s))
 	s.State, s.PublishedAt, s.StampID, s.SweepAt = dbo4askstage.ShowStateScheduled, &now, stampID, &sweepAt
 	writes := []update.Update{set(s.State, dbo4askstage.FieldState), set(now, dbo4askstage.FieldPublishedAt),
 		set(stampID, dbo4askstage.FieldStampID), set(sweepAt, dbo4askstage.FieldSweepAt)}

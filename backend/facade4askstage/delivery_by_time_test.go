@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/stretchr/testify/require"
@@ -40,28 +41,31 @@ func TestAC_PaidNoneShowDelivered(t *testing.T) {
 	}
 }
 
-// AC paid-demo-delivery and the delivery-by-time rule.
+// AC paid-demo-delivery and the delivery rule without a destination: a
+// demo is delivered once its room was opened (its claim), live or not; a
+// no-stream show after 10 minutes live.
 func TestAC_PaidDemoDelivery(t *testing.T) {
 	at := time.Date(2026, 11, 19, 14, 0, 0, 0, time.UTC)
 	ended := func(d time.Duration) *time.Time { e := at.Add(d); return &e }
-	demo := &dbo4askstage.ShowDbo{Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Demo: true}, LiveAt: &at, Stream: &dbo4askstage.ShowStream{Mode: dbo4askstage.StreamModeRTMP}}
+	level := &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Demo: true}
 	none := &dbo4askstage.ShowDbo{Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}, LiveAt: &at, Stream: &dbo4askstage.ShowStream{Mode: dbo4askstage.StreamModeNone}}
 	for _, tc := range []struct {
 		s    *dbo4askstage.ShowDbo
-		live time.Duration
 		want SingleShowDelivery
 	}{
-		{demo, 2 * time.Minute, SingleShowDelivered}, {demo, 9*time.Minute + 55*time.Second, SingleShowDelivered},
-		{demo, 119 * time.Second, SingleShowUndelivered}, {none, 10 * time.Minute, SingleShowDelivered}, {none, 6 * time.Minute, SingleShowUndelivered},
+		{&dbo4askstage.ShowDbo{Level: level, DemoClaimID: "c", LiveAt: &at, EndedAt: ended(time.Minute)}, SingleShowDelivered},
+		{&dbo4askstage.ShowDbo{Level: level, DemoClaimID: "c", EndedAt: ended(0)}, SingleShowDelivered}, // opened, never live
+		{&dbo4askstage.ShowDbo{Level: level}, SingleShowUndelivered},                                    // never opened
 	} {
-		tc.s.EndedAt = ended(tc.live)
 		got, byTime := deliveredByTime(tc.s)
 		require.True(t, byTime)
-		require.Equal(t, tc.want, got, tc.live)
+		require.Equal(t, tc.want, got)
 	}
-	never := &dbo4askstage.ShowDbo{Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Demo: true}}
-	got, _ := deliveredByTime(never)
-	require.Equal(t, SingleShowUndelivered, got)
+	for live, want := range map[time.Duration]SingleShowDelivery{10 * time.Minute: SingleShowDelivered, 6 * time.Minute: SingleShowUndelivered} {
+		none.EndedAt = ended(live)
+		got, _ := deliveredByTime(none)
+		require.Equal(t, want, got, live)
+	}
 	_, byTime := deliveredByTime(&dbo4askstage.ShowDbo{Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}, Stream: &dbo4askstage.ShowStream{Mode: dbo4askstage.StreamModeRTMP}})
 	require.False(t, byTime)
 }
@@ -88,5 +92,52 @@ func TestPackNoneShowDeliveredByTime(t *testing.T) {
 		b := v.booking()
 		require.Equal(t, !tc.delivered, b.Released)
 		require.Zero(t, v.store.evidenceReads)
+	}
+}
+
+// paidDemo is an individually paid demo, published, its room not opened.
+func paidDemo(t *testing.T) (*videoEnv, *testedServiceCancellation) {
+	t.Helper()
+	v, a := individualVideo(t)
+	d := &testedServiceCancellation{funding: a, saved: make(map[string]p.DirectChargeCancelRequest)}
+	v.f.singleShowLifecycle.Cancellation = d
+	v.f.singleShowLifecycle.Delivery = testIndividualMeasurement{err: errFault} // never asked for a demo
+	s := v.stored()
+	s.Level.Demo = true
+	due := friStart.Add(10 * time.Minute)
+	s.SweepAt = &due
+	v.setRecord(dal4askstage.NewShowKey(v.show), s)
+	return v, d
+}
+
+// AC paid-demo-delivery, end to end: opened and never live is delivered at
+// its deadline and never refunded; never opened is refunded when cancelled
+// or at its deadline.
+func TestAC_PaidDemoDeliveryLifecycle(t *testing.T) {
+	ctx := t.Context()
+	v, d := paidDemo(t)
+	v.clock.t = friStart.Add(-9 * time.Minute)
+	require.NoError(t, v.f.openDemoRoom(ctx, Caller{UserID: organiser.UserID, FullSignIn: true}, v.show))
+	require.True(t, claimOf(t, v).Paid)
+	_, err := v.f.CancelShow(ctx, organiser, ShowRequest{SpaceID: v.show.SpaceID, ShowID: v.show.ShowID}) // ends, no refund
+	require.NoError(t, err)
+	require.Equal(t, dbo4askstage.ShowStateEnded, v.stored().State)
+	v.clock.t = v.stored().SweepAt.Add(time.Second)
+	_, err = v.f.sweepShow(ctx, v.show, dbo4askstage.ShowStateEnded)
+	require.NoError(t, err)
+	require.Nil(t, v.stored().Refund)
+	require.Empty(t, d.saved)
+
+	for _, cancel := range []bool{true, false} {
+		w, wd := paidDemo(t)
+		if cancel {
+			_, err = w.f.CancelShow(ctx, organiser, ShowRequest{SpaceID: w.show.SpaceID, ShowID: w.show.ShowID})
+		} else {
+			w.clock.t = friStart.Add(10 * time.Minute)
+			_, err = w.f.sweepShow(ctx, w.show, dbo4askstage.ShowStateScheduled)
+		}
+		require.NoError(t, err)
+		require.NotNil(t, w.stored().Refund, cancel)
+		require.NotEmpty(t, wd.saved, cancel)
 	}
 }

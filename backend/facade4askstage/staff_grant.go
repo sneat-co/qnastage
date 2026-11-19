@@ -13,6 +13,7 @@ import (
 	core "github.com/sneat-co/sneat-go-core"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/slugs"
+	"slices"
 )
 
 // StaffGrants owns current Calendar authority and target identity. All reads
@@ -116,6 +117,7 @@ func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGran
 		var plan StaffGrantWrite
 		if r.Role == ParticipantRoleFollowUpper && (s.LevelKind() != dbo4askstage.LevelVideo || f.followUpMedia == nil) {
 			e = staffGrantRefusal{ErrRoomUnavailable}
+		} else if e = f.viewerGrantAuthority(ctx, tx, show, caller, r.Role); e != nil {
 		} else if revoke {
 			plan, e = f.prepareStaffRevoke(ctx, tx, show, caller.UserID, r)
 		} else if e = f.checkStaffCaps(ctx, tx, show, s, r); e == nil {
@@ -189,4 +191,49 @@ func (f *Facade) prepareStaffRevoke(ctx context.Context, tx dal.ReadwriteTransac
 		return nil, staffGrantUnavailable{ErrCalendarUnavailable}
 	}
 	return plan, nil
+}
+
+// viewerGrantAuthority: only the show's host or a Space owner or admin adds
+// or removes a viewer ("Host adds viewers", L35, L40). AskStage refuses a
+// moderator itself, although Calendarius's guest-role rule would allow one.
+func (f *Facade) viewerGrantAuthority(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, caller Caller, role string) error {
+	if role != ParticipantRoleViewer {
+		return nil
+	}
+	if f.roomMemberAccess != nil {
+		a, err := f.roomMemberAccess.ReadRoomMemberAccess(ctx, tx, show, caller.UserID)
+		if err != nil {
+			return staffGrantUnavailable{err}
+		}
+		if a.Member && (a.Owner || a.Admin || slices.Contains(a.Roles, ParticipantRoleHost)) {
+			return nil
+		}
+	} else if f.spaceRoles != nil {
+		roles, err := f.spaceRoles.SpaceRoles(ctx, caller.UserID, show.SpaceID)
+		if err != nil {
+			return staffGrantUnavailable{err}
+		}
+		if slices.Contains(roles, SpaceRoleOwner) || slices.Contains(roles, SpaceRoleAdmin) {
+			return nil
+		}
+		if f.roles != nil {
+			held, err := f.roles.ParticipantRoles(ctx, show.SpaceID, show.ShowID, caller.UserID)
+			if err != nil {
+				return staffGrantUnavailable{err}
+			}
+			if slices.Contains(held, ParticipantRoleHost) {
+				return nil
+			}
+		}
+	}
+	if f.roomStaffAccess != nil {
+		a, err := f.roomStaffAccess.ReadRoomStaffAccess(ctx, tx, show, caller.UserID)
+		if err != nil {
+			return staffGrantUnavailable{err}
+		}
+		if a.Outsider && slices.Contains(a.Roles, ParticipantRoleHost) {
+			return nil
+		}
+	}
+	return staffGrantRefusal{ErrForbidden}
 }

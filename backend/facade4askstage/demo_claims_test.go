@@ -30,14 +30,11 @@ func seedClaim(t *testing.T, db dal.DB, by string, at time.Time, paid bool) {
 
 func claimOf(t *testing.T, v *videoEnv) *dbo4askstage.DemoClaimDbo {
 	t.Helper()
-	var c *demoClaim
-	if err := v.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) (err error) {
-		c, err = showDemoClaim(ctx, tx, v.show)
-		return err
-	}); err != nil || c == nil {
-		t.Fatal("no claim", err)
+	id := v.stored().DemoClaimID
+	if id == "" {
+		t.Fatal("no claim")
 	}
-	return c.data
+	return readRecord[dbo4askstage.DemoClaimDbo](t, v.db, dal4askstage.NewDemoKey(id))
 }
 
 func (v *videoEnv) enterRoom(c Caller) error {
@@ -46,23 +43,28 @@ func (v *videoEnv) enterRoom(c Caller) error {
 
 // AC free-pool-12-per-24h, at the host's first room entry.
 func TestAC_FreePool12Per24h(t *testing.T) {
+	// The room window is 20 minutes, so the AC's times are shifted: the
+	// oldest of 12 free claims frees 5 minutes after the refused opening.
 	v := newDemoEnv(t)
-	first := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
-	for i := range DemoFreePool { // 10:00 yesterday to 09:00 today
-		seedClaim(t, v.db, fmt.Sprintf("other%d", i), first.Add(time.Duration(i)*23*time.Hour/11), false)
+	v.clock.t = friStart.Add(-5 * time.Minute)
+	first := v.clock.t.Add(-DemoPoolWindow + 5*time.Minute)
+	for i := range DemoFreePool {
+		seedClaim(t, v.db, fmt.Sprintf("other%d", i), first.Add(time.Duration(i)*time.Hour), false)
 	}
-	seedClaim(t, v.db, "payer", first.Add(time.Hour), true) // paid: not counted
-	v.clock.t = time.Date(2026, 11, 19, 9, 30, 0, 0, time.UTC)
+	seedClaim(t, v.db, "payer", first.Add(time.Minute), true) // paid: not counted
 	err := v.enterRoom(fullOrganiser)
 	var u *DemoUnavailable
-	if !errors.As(err, &u) || !errors.Is(err, ErrDemoPoolFull) || !u.NextAt.Equal(time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC)) {
+	if !errors.As(err, &u) || !errors.Is(err, ErrDemoPoolFull) || !u.NextAt.Equal(first.Add(DemoPoolWindow)) {
 		t.Fatal(err)
+	}
+	if v.stored().DemoClaimID != "" {
+		t.Fatal("a refusal wrote the show")
 	}
 	slots, err := v.f.DemoSlots(t.Context(), organiser)
 	if err != nil || slots.Free.Used != DemoFreePool || slots.Free.NextFreeAt == nil || len(slots.Slots) != DemoFreePool+1 {
 		t.Fatal(slots, err)
 	}
-	v.clock.t = time.Date(2026, 11, 19, 10, 0, 1, 0, time.UTC)
+	v.clock.t = first.Add(DemoPoolWindow + time.Second)
 	if err := v.enterRoom(fullOrganiser); err != nil {
 		t.Fatal(err)
 	}
@@ -70,22 +72,27 @@ func TestAC_FreePool12Per24h(t *testing.T) {
 	if c.By != organiser.UserID || c.Paid || c.Show != v.show.ShowID || c.Space != string(v.show.SpaceID) || !c.At.Equal(v.clock.t) {
 		t.Fatalf("%+v", c)
 	}
-	if err := v.enterRoom(fullOrganiser); err != nil { // a repeat writes nothing more
+	id := v.stored().DemoClaimID
+	second := Caller{UserID: organiser.UserID, FullSignIn: true}
+	if err := v.enterRoom(second); err != nil || v.stored().DemoClaimID != id { // a repeat enters against the same claim
 		t.Fatal(err)
+	}
+	if slots, _ := v.f.DemoSlots(t.Context(), organiser); slots.Free.Used != DemoFreePool {
+		t.Fatal("a repeat claimed again", slots.Free.Used)
 	}
 }
 
 // AC one-free-per-account-30-days.
 func TestAC_OneFreePerAccount30Days(t *testing.T) {
 	v := newDemoEnv(t)
-	nov1 := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
-	seedClaim(t, v.db, organiser.UserID, nov1, false)
-	seedClaim(t, v.db, organiser.UserID, nov1.Add(-40*24*time.Hour), false) // outside the window
-	seedClaim(t, v.db, organiser.UserID, nov1.Add(time.Hour), true)         // paid: not counted
-	v.clock.t = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	v.clock.t = friStart.Add(-5 * time.Minute)
+	earlier := v.clock.t.Add(-DemoAccountWindow + 5*time.Minute) // the AC's 1 November, shifted into the room window
+	seedClaim(t, v.db, organiser.UserID, earlier, false)
+	seedClaim(t, v.db, organiser.UserID, earlier.Add(-40*24*time.Hour), false) // outside the window
+	seedClaim(t, v.db, organiser.UserID, earlier.Add(time.Hour), true)         // paid: not counted
 	err := v.enterRoom(fullOrganiser)
 	var u *DemoUnavailable
-	if !errors.As(err, &u) || !errors.Is(err, ErrDemoAccountUsed) || !u.NextAt.Equal(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)) {
+	if !errors.As(err, &u) || !errors.Is(err, ErrDemoAccountUsed) || !u.NextAt.Equal(earlier.Add(DemoAccountWindow)) {
 		t.Fatal(err)
 	}
 	slots, err := v.f.DemoSlots(t.Context(), organiser)
@@ -95,7 +102,7 @@ func TestAC_OneFreePerAccount30Days(t *testing.T) {
 	if ok, err := freeDemoAvailable(t.Context(), v.db, organiser.UserID, v.clock.t); err != nil || ok {
 		t.Fatal(ok, err)
 	}
-	v.clock.t = time.Date(2026, 12, 1, 12, 0, 1, 0, time.UTC)
+	v.clock.t = earlier.Add(DemoAccountWindow + time.Second)
 	if err := v.enterRoom(fullOrganiser); err != nil {
 		t.Fatal(err)
 	}
@@ -117,9 +124,27 @@ func TestAC_NoEntryBeforeClaim(t *testing.T) {
 	if _, err := v.f.StartVideoShow(t.Context(), organiser, v.req()); !errors.Is(err, ErrRoomNotOpen) {
 		t.Fatal(err)
 	}
+	v.clock.t = friStart.Add(-11 * time.Minute) // AC one-claim-per-show: too early
+	if err := v.enterRoom(fullOrganiser); !errors.Is(err, ErrInvalidState) || v.stored().DemoClaimID != "" {
+		t.Fatal(err)
+	}
+	v.clock.t = friStart.Add(10 * time.Minute) // the deadline
+	if err := v.enterRoom(fullOrganiser); !errors.Is(err, ErrInvalidState) {
+		t.Fatal(err)
+	}
+	v.clock.t = friStart
 	v.openDemo(t)
 	if d, err := v.f.RoomEntry(t.Context(), v.db, v.show, organiser.UserID); err != nil || !d.Allowed {
 		t.Fatal(d, err)
+	}
+	if s := v.stored(); !s.SweepAt.Equal(friStart.Add(10 * time.Minute)) {
+		t.Fatal(s.SweepAt)
+	}
+	// after the claim the date is fixed
+	later := fri
+	later.Date = "2026-11-28"
+	if _, err := v.f.ChangeShowDate(t.Context(), organiser, ShowDateRequest{ShowRequest: ShowRequest{SpaceID: v.show.SpaceID, ShowID: v.show.ShowID}, Schedule: later}); !errors.Is(err, ErrInvalidState) {
+		t.Fatal(err)
 	}
 	// an unknown show opens nothing
 	if err := v.f.openDemoRoom(t.Context(), fullOrganiser, dal4askstage.ShowRef{SpaceID: v.show.SpaceID, ShowID: "sh_aaaaaaaaaaaaaaaaaaaa"}); err != nil {
@@ -127,8 +152,8 @@ func TestAC_NoEntryBeforeClaim(t *testing.T) {
 	}
 }
 
-// A demo cancelled before its room opened uses nothing; once opened, its
-// claim stays used, listed as live (no end recorded).
+// A demo cancelled before its room opened uses nothing; once opened, Cancel
+// ends it and its claim stays used with liveSeconds 0 (L40).
 func TestDemoClaimSurvivesCancel(t *testing.T) {
 	v := newDemoEnv(t)
 	if _, err := v.f.CancelShow(t.Context(), organiser, ShowRequest{SpaceID: v.show.SpaceID, ShowID: v.show.ShowID}); err != nil {
@@ -139,10 +164,17 @@ func TestDemoClaimSurvivesCancel(t *testing.T) {
 	}
 	w := newDemoEnv(t)
 	w.openDemo(t)
-	if _, err := w.f.CancelShow(t.Context(), organiser, ShowRequest{SpaceID: w.show.SpaceID, ShowID: w.show.ShowID}); err != nil {
-		t.Fatal(err)
+	if slots, err := w.f.DemoSlots(t.Context(), organiser); err != nil || !slots.Slots[0].Live {
+		t.Fatal(slots, err) // opened, not ended: listed as live
 	}
-	if slots, err := w.f.DemoSlots(t.Context(), organiser); err != nil || slots.Free.Used != 1 || slots.Account.Eligible || !slots.Slots[0].Live {
+	p, err := w.f.CancelShow(t.Context(), organiser, ShowRequest{SpaceID: w.show.SpaceID, ShowID: w.show.ShowID})
+	if err != nil || p.State != dbo4askstage.ShowStateEnded {
+		t.Fatal(p, err)
+	}
+	if c := claimOf(t, w); c.EndedAt == nil || c.LiveSeconds != 0 || w.room.terminalCalls != 1 || w.stream.stops != 0 {
+		t.Fatalf("%+v", c)
+	}
+	if slots, err := w.f.DemoSlots(t.Context(), organiser); err != nil || slots.Free.Used != 1 || slots.Account.Eligible || slots.Slots[0].Live {
 		t.Fatal(slots, err)
 	}
 	if _, err := w.f.DemoSlots(t.Context(), Caller{}); !errors.Is(err, ErrUnauthenticated) {
@@ -218,15 +250,13 @@ func TestDemoClaimEndFailures(t *testing.T) {
 	if len(v.failed) != 1 || !errors.Is(v.failed[0], errFault) {
 		t.Fatal(v.failed)
 	}
-	// a never-live demo records 0 seconds; a show without a claim is skipped
+	// a show without a claim ID is skipped; a missing claim is an error
 	v.f.terminalRoom = v.room
 	end := friStart
-	demo := &dbo4askstage.ShowDbo{EndedAt: &end, Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Demo: true}}
-	if err := v.f.completeDemoClaim(t.Context(), v.show, demo); err != nil || claimOf(t, v).LiveSeconds != 0 {
+	if err := v.f.completeDemoClaim(t.Context(), v.show, &dbo4askstage.ShowDbo{EndedAt: &end}); err != nil {
 		t.Fatal(err)
 	}
-	other := dal4askstage.ShowRef{SpaceID: v.show.SpaceID, ShowID: "sh_aaaaaaaaaaaaaaaaaaaa"}
-	if err := v.f.completeDemoClaim(t.Context(), other, demo); err != nil {
+	if err := v.f.completeDemoClaim(t.Context(), v.show, &dbo4askstage.ShowDbo{EndedAt: &end, DemoClaimID: "missing"}); !errors.Is(err, ErrInvalidState) {
 		t.Fatal(err)
 	}
 }
@@ -264,4 +294,24 @@ type faultySession struct{ dal.ReadSession }
 
 func (faultySession) ExecuteQueryToRecordsReader(context.Context, dal.Query) (dal.RecordsReader, error) {
 	return nil, errFault
+}
+
+// AC unstarted-claim-closes: a demo opened at P-8m and never taken live ends
+// at P+10m; its claim gets endedAt and liveSeconds 0; the slot stays used.
+func TestAC_UnstartedClaimCloses(t *testing.T) {
+	v := newDemoEnv(t)
+	v.clock.t = friStart.Add(-8 * time.Minute)
+	v.openDemo(t)
+	v.clock.t = friStart.Add(10 * time.Minute)
+	if _, err := v.f.SweepShows(t.Context(), v.clock.t); err != nil {
+		t.Fatal(err)
+	}
+	s := v.stored()
+	c := claimOf(t, v)
+	if s.State != dbo4askstage.ShowStateEnded || c.EndedAt == nil || c.LiveSeconds != 0 || v.stream.stops != 0 || v.room.terminalCalls != 1 {
+		t.Fatalf("%+v %+v", s, c)
+	}
+	if slots, _ := v.f.DemoSlots(t.Context(), organiser); slots.Free.Used != 1 {
+		t.Fatal(slots)
+	}
 }

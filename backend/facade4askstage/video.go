@@ -250,14 +250,8 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		if s.State != dbo4askstage.ShowStateScheduled || entry.Canceled || !clock.CanGoLive(now) {
 			return ErrInvalidState
 		}
-		if s.IsDemo() { // Go live requires the demo's claim: its room was opened (L39)
-			claim, err := showDemoClaim(ctx, tx, show)
-			if err != nil {
-				return err
-			}
-			if claim == nil {
-				return ErrRoomNotOpen
-			}
+		if s.IsDemo() && s.DemoClaimID == "" {
+			return ErrRoomNotOpen // Go live requires the demo's claim: its room was opened (L39)
 		}
 		o, oRec, err := getOpen(ctx, tx, show)
 		if err != nil {
@@ -360,9 +354,10 @@ func (f *Facade) endVideo(ctx context.Context, show dal4askstage.ShowRef, s *dbo
 		}
 	}
 	var stopErr error
-	// A show live without a stream has nothing to stop (L35); skipping the
-	// stop also skips the driver's location recovery.
-	if f.streamer != nil && s.StreamMode() != dbo4askstage.StreamModeNone {
+	// A show live without a stream, or a demo that never went live, has
+	// nothing to stop (L35, L40); skipping the stop also skips the driver's
+	// location recovery.
+	if f.streamer != nil && s.StreamMode() != dbo4askstage.StreamModeNone && s.LiveAt != nil {
 		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endStreamStopTimeout)
 		stopErr = f.stopTerminalStream(stopCtx, show, noAllocatedRoom)
 		cancel()

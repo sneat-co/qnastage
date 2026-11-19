@@ -54,6 +54,9 @@ type ShowDbo struct {
 	// VideoQuestionsPlayed counts questions presented with a clip (L39,
 	// owner-approved 2026-11-19); hiding one does not lower it.
 	VideoQuestionsPlayed int `json:"videoQuestionsPlayed,omitempty" firestore:"videoQuestionsPlayed,omitempty"`
+	// DemoClaimID names the demo's claim ext/askstage/demos/{id}, set when
+	// its room first opens (L40, owner-approved 2026-11-19).
+	DemoClaimID string `json:"demoClaimID,omitempty" firestore:"demoClaimID,omitempty"`
 	// PublishedAt is set by Publish (Sheet 1c, P2); null while planning.
 	PublishedAt        *time.Time `json:"publishedAt" firestore:"publishedAt"`
 	Code               string     `json:"code" firestore:"code"`

@@ -34,3 +34,24 @@ func (f *Facade) speakerOrViewerEntry(ctx context.Context, tx dal.ReadSession, s
 	return RoomEntryDecision{Allowed: true, Kind: RoomKindViewer, ContactID: viewer,
 		ValidUntil: f.clock().Add(RoomEntryTTL), MaxDevices: RoomMaxDevices}, nil
 }
+
+// holdsViewer reports whether userID holds the viewer role on the show,
+// through whichever role reader is configured; a read error answers false.
+func (f *Facade) holdsViewer(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, userID string) bool {
+	if f.roomMemberAccess != nil {
+		if a, err := f.roomMemberAccess.ReadRoomMemberAccess(ctx, tx, show, userID); err == nil && a.Member {
+			return slices.Contains(a.Roles, ParticipantRoleViewer)
+		}
+	}
+	if f.callInEntitlements != nil {
+		if a, err := f.callInEntitlements.Read(ctx, tx, show, userID); err == nil && slices.Contains(a.Roles, ParticipantRoleViewer) {
+			return true
+		}
+	}
+	if f.roomStaffAccess != nil {
+		if a, err := f.roomStaffAccess.ReadRoomStaffAccess(ctx, tx, show, userID); err == nil && a.Outsider && slices.Contains(a.Roles, ParticipantRoleViewer) {
+			return true
+		}
+	}
+	return false
+}

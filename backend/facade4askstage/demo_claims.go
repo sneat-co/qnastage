@@ -11,6 +11,7 @@ import (
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/showclock4askstage"
 )
 
 // Demo claims (askstage-demo-show, L36, L37, L39): ext/askstage/demos/{demoID},
@@ -77,17 +78,6 @@ func queryDemos(ctx context.Context, tx dal.ReadSession, limit int, build func(q
 	return claims, nil
 }
 
-// showDemoClaim is the show's claim, found by querying show; nil if none.
-func showDemoClaim(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef) (*demoClaim, error) {
-	claims, err := queryDemos(ctx, tx, 1, func(q dal.IQueryBuilder) dal.IQueryBuilder {
-		return q.WhereField("show", dal.Equal, show.ShowID)
-	})
-	if err != nil || len(claims) == 0 {
-		return nil, err
-	}
-	return &claims[0], nil
-}
-
 // demoPool is the free pool and the account's standing at now.
 type demoPool struct {
 	used       int       // free claims of the last 24 hours (at most 12 read)
@@ -130,29 +120,51 @@ func (p demoPool) refusal() error {
 	return nil
 }
 
-// openDemoRoom runs before a room entry: on a demo with no claim, the host's
-// (or a Space owner's or admin's) first entry checks the pool and the
-// account and writes the claim in one transaction (L39). Anyone else, and a
-// guest sign-in, gets ErrRoomNotOpen; the room is not asked.
+// noStartAfter is how long after its planned time a published show that
+// never went live is swept: a demo 10 minutes (L40), any other 24 hours.
+func noStartAfter(s *dbo4askstage.ShowDbo) time.Duration {
+	if s.IsDemo() {
+		return showclock4askstage.DemoLimits.NotLiveCloseAfter
+	}
+	return const4askstage.NoStartAfterHours * time.Hour
+}
+
+// openDemoRoom is the demo's room opening (L39, L40), run by EnterRoomByCode
+// before Meetingus is asked. A claimed demo (demoClaimID set) enters against
+// its claim. Otherwise, in one transaction: the opener is a full sign-in and
+// an owner or admin of the Space (as for Go live); the show is scheduled, its
+// entry not cancelled and now within [planned-10m, planned+10m); for a free
+// demo the pool and the opener's account have room. Then it writes the claim,
+// the show's demoClaimID and sweepAt = planned+10m. Anyone else before the
+// claim gets ErrRoomNotOpen; nothing is written on any refusal.
 func (f *Facade) openDemoRoom(ctx context.Context, caller Caller, show dal4askstage.ShowRef) error {
 	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		s := new(dbo4askstage.ShowDbo)
 		exists, err := get(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s))
-		if err != nil || !exists || !s.IsDemo() || (s.State != dbo4askstage.ShowStateScheduled && s.State != dbo4askstage.ShowStateLive) {
-			return err // not a demo room to open: the room decides as usual
+		if err != nil || !exists || !s.IsDemo() || s.DemoClaimID != "" {
+			return err // not a demo to open, or opened: the room decides as usual
 		}
-		claim, err := showDemoClaim(ctx, tx, show)
-		if err != nil || claim != nil {
+		if !caller.FullSignIn {
+			return ErrRoomNotOpen
+		}
+		if err := f.videoStartAuthority(ctx, tx, show, caller); err != nil {
+			if errors.Is(err, ErrShowNotFound) {
+				return ErrRoomNotOpen
+			}
 			return err
 		}
-		d, err := f.roomEntry(ctx, tx, show, caller.UserID, false)
+		if s.State != dbo4askstage.ShowStateScheduled || f.showEntries == nil {
+			return ErrInvalidState
+		}
+		entry, err := f.readEntryBrief(ctx, tx, show)
 		if err != nil {
 			return err
 		}
-		if !d.Allowed || (d.Kind != RoomKindHost && d.Kind != RoomKindOrganizer) || !caller.FullSignIn {
-			return ErrRoomNotOpen
+		planned := entry.Start.UTC().Truncate(time.Second)
+		now := f.clock().UTC().Truncate(time.Second)
+		if entry.Canceled || !(showclock4askstage.ShowClock{Planned: planned, Demo: true}).CanGoLive(now) {
+			return ErrInvalidState
 		}
-		now := f.clock().UTC()
 		paid := s.Charge != nil && s.Charge.State == "paid"
 		if !paid {
 			pool, err := readDemoPool(ctx, tx, caller.UserID, now)
@@ -163,16 +175,29 @@ func (f *Facade) openDemoRoom(ctx context.Context, caller Caller, show dal4askst
 				return err
 			}
 		}
+		id := dal4askstage.DemoID(now, show.ShowID)
 		c := &dbo4askstage.DemoClaimDbo{By: caller.UserID, Space: string(show.SpaceID), Show: show.ShowID, At: now, Paid: paid}
-		return tx.Insert(ctx, record.NewRecordWithData(dal4askstage.NewDemoKey(dal4askstage.DemoID(now, show.ShowID)), c))
+		if err := tx.Insert(ctx, record.NewRecordWithData(dal4askstage.NewDemoKey(id), c)); err != nil {
+			return err
+		}
+		closes := planned.Add(showclock4askstage.DemoLimits.NotLiveCloseAfter)
+		return write(ctx, tx, dal4askstage.NewShowKey(show), set(id, "demoClaimID"), set(closes, dbo4askstage.FieldSweepAt))
 	})
 }
 
-// completeDemoClaim records an ended demo's live length, its admitted people
-// (from Meetingus) and whether it streamed (L39). It runs after End or the
-// sweep's end, with the other terminal room steps.
+// endUnstartedDemo ends a claimed demo that never went live (L40: at
+// planned+10m by the sweep, or by Cancel): through End's own write, so the
+// usage count and delivery follow as for an ended show.
+func endUnstartedDemo(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, clock func() time.Time) error {
+	s.State = dbo4askstage.ShowStateLive // endLive's precondition; the stored state was scheduled
+	return endLive(ctx, tx, show, s, clock, nil)
+}
+
+// completeDemoClaim records an ended demo's live length (0 if it never went
+// live), its admitted people (from Meetingus) and whether it streamed (L39).
+// It runs after End, Cancel or the sweep's end, with the terminal room steps.
 func (f *Facade) completeDemoClaim(ctx context.Context, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) error {
-	if !s.IsDemo() || s.EndedAt == nil {
+	if s.DemoClaimID == "" || s.EndedAt == nil {
 		return nil
 	}
 	people := 0
@@ -187,12 +212,12 @@ func (f *Facade) completeDemoClaim(ctx context.Context, show dal4askstage.ShowRe
 	if s.LiveAt != nil {
 		seconds = max(0, int(s.EndedAt.Sub(*s.LiveAt)/time.Second))
 	}
+	key := dal4askstage.NewDemoKey(s.DemoClaimID)
 	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		claim, err := showDemoClaim(ctx, tx, show)
-		if err != nil || claim == nil {
+		if err := mustGet(ctx, tx, record.NewRecordWithData(key, new(dbo4askstage.DemoClaimDbo)), ErrInvalidState); err != nil {
 			return err
 		}
-		return write(ctx, tx, claim.key, set(*s.EndedAt, "endedAt"), set(seconds, "liveSeconds"), set(people, "participants"),
+		return write(ctx, tx, key, set(*s.EndedAt, "endedAt"), set(seconds, "liveSeconds"), set(people, "participants"),
 			set(s.StreamMode() == dbo4askstage.StreamModeRTMP && s.LiveAt != nil, "rtmp"))
 	})
 }
