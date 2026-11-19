@@ -596,9 +596,19 @@ describe('organizer purchase management', () => {
     const h = await RouterTestingHarness.create('/purchases?space=a');
     await settle(h);
     expect(button(h, 'Get refund (up to €39)')).toBeUndefined();
+    const bookingHelp =
+      'a[href="mailto:support@askstage.tv?subject=Reserved%20show"]';
+    expect(
+      h.routeNativeElement?.querySelector(bookingHelp)?.textContent,
+    ).toContain('Get help with a reserved show');
+    expect(h.routeNativeElement?.textContent?.replace(/\s+/g, ' ')).toContain(
+      'we check how much of it aired',
+    );
+    expect(api.quote).not.toHaveBeenCalled();
     record = { ...record, reserved: 0 };
     click(h, 'Refresh purchases');
     await settle(h);
+    expect(h.routeNativeElement?.querySelector(bookingHelp)).toBeNull();
     let finish!: (q: ReturnQuote) => void;
     api.quote.mockImplementationOnce(
       () =>

@@ -313,7 +313,15 @@
                 }
                 @let q = quote();
                 @if (p.reserved > 0) {
-                  <p>Resolve open bookings before requesting a return.</p>
+                  <p>
+                    Refunds are on hold while this purchase has a reserved show.
+                    After a show ends, we check how much of it aired. Refresh
+                    purchases to see your refund options once all bookings are
+                    settled.
+                  </p>
+                  <a href="mailto:support@askstage.tv?subject=Reserved%20show"
+                    >Get help with a reserved show</a
+                  >
                 } @else if (q && q.purchaseID === p.purchaseID) {
                   @if (q.refundCents > 0) {
                     <fieldset class="return-destination">
