@@ -549,7 +549,10 @@ func (f *Facade) VideoSend(ctx context.Context, caller Caller, req SendVideoRequ
 		if retried {
 			// The stored key binds both original IDs even after the draft is gone.
 			clip := result.Question.Video
-			if clip == nil || clip.ClipKey != f.clipKey(req.UploadID, req.CheckID) {
+			if clip == nil {
+				return fmt.Errorf("%w: requestID already identifies a question without this recording", ErrBadRequest)
+			}
+			if !hmac.Equal([]byte(clip.ClipKey), []byte(f.clipKey(req.UploadID, req.CheckID))) {
 				return ErrClipChanged
 			}
 			return nil
