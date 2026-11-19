@@ -1,0 +1,109 @@
+<section aria-label="Record a video question">
+  <h3>Record a video question</h3>
+  @if (!supported) {
+    <p>
+      This browser can’t record video questions. You can still type your
+      question.
+    </p>
+  } @else {
+    @if (stage() === 'ready' || stage() === 'starting') {
+      <p>
+        Record up to 30 seconds. You can review or retake the recording before
+        uploading it.
+      </p>
+      @if (config.aiSuggestions) {
+        <p>
+          When you use a clip, Google receives the recording to transcribe it.
+          Our AI provider receives the words to suggest your question. You can
+          edit the suggestion. Its first version stays visible under your name.
+        </p>
+      }
+      <p>
+        If a moderator approves your question, your name and clip appear on the
+        show page. The creator may play it on their stream and keep a recording.
+        Removing the clip here cannot remove it from that recording.
+      </p>
+      <label
+        ><input
+          type="checkbox"
+          [checked]="consent()"
+          [disabled]="stage() !== 'ready'"
+          (change)="consent.set($any($event.target).checked)"
+        />
+        I agree to record and share my question this way.</label
+      >
+      <ion-button
+        (click)="record()"
+        [disabled]="!consent() || stage() !== 'ready'"
+        >Start recording</ion-button
+      >
+    }
+    <video
+      #camera
+      muted
+      playsinline
+      [hidden]="
+        stage() !== 'recording' &&
+        stage() !== 'starting' &&
+        stage() !== 'stopping'
+      "
+    ></video>
+    @if (stage() === 'recording') {
+      <ion-button (click)="stop()">Stop recording</ion-button>
+    }
+    @if (preview()) {
+      <video
+        controls
+        playsinline
+        [src]="preview()"
+        aria-label="Review your recording"
+      ></video>
+    }
+    @if (stage() === 'preview') {
+      <ion-button [disabled]="busy()" (click)="use()">Use this clip</ion-button>
+    }
+    @if (stage() === 'review') {
+      @if (suggestion()) {
+        <p>Original suggested question: {{ suggestion() }}</p>
+      }
+      <label
+        >Your video question<textarea
+          [value]="text()"
+          [disabled]="locked()"
+          (input)="text.set($any($event.target).value)"
+        ></textarea>
+      </label>
+      <label
+        >Your name<input
+          [value]="name()"
+          [disabled]="locked()"
+          (input)="name.set($any($event.target).value)"
+      /></label>
+      <ion-button
+        [disabled]="busy() || problems(text(), name()).length > 0"
+        (click)="send()"
+        >Send video question</ion-button
+      >
+    }
+    @if (stage() === 'preview' || stage() === 'review') {
+      <ion-button
+        fill="outline"
+        [disabled]="busy() || locked()"
+        (click)="discard()"
+        >Discard and retake</ion-button
+      >
+    }
+    @if (busy()) {
+      <p role="status">Please wait…</p>
+    }
+  }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  <ion-button fill="clear" [disabled]="busy()" (click)="exit.emit()"
+    >Back to typed question</ion-button
+  >
+  @if (admitted() && !locked()) {
+    <p>Use Discard and retake to remove your uploaded draft before leaving.</p>
+  }
+</section>

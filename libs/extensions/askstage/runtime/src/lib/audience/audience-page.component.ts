@@ -34,6 +34,11 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { distinctUntilChanged, merge, scan } from 'rxjs';
 import { IonAvatar } from '@ionic/angular/ion-avatar';
+import { ASKSTAGE_PARTICIPANT_CLIPS } from './participant-clip-api';
+import {
+  ParticipantClipComponent,
+  type ClipVisit,
+} from './participant-clip.component';
 import { IonBadge } from '@ionic/angular/ion-badge';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
@@ -154,6 +159,7 @@ type AudienceUserScope = { code: string; user: string | undefined };
     IonLabel,
     IonNote,
     IonAvatar,
+    ParticipantClipComponent,
     IonBadge,
     IonIcon,
     IonText,
@@ -194,6 +200,34 @@ export class AudiencePageComponent implements OnDestroy {
   protected readonly maxText = QUESTION_TEXT_MAX_CHARS;
   protected readonly maxName = DISPLAY_NAME_MAX_CHARS;
   protected readonly maxWaiting = WAITING_QUESTIONS_PER_PERSON;
+  private readonly fullAccountID = this.viewer.fullAccountID
+    ? toSignal(this.viewer.fullAccountID)
+    : () => undefined;
+  private readonly clipConfig = inject(ASKSTAGE_PARTICIPANT_CLIPS, {
+    optional: true,
+  });
+  protected readonly selectedClip = signal<ClipVisit | undefined>(undefined);
+  protected readonly clipVisit = computed<ClipVisit | undefined>(() => {
+    const scope = this.$privateScope();
+    const eligible = () =>
+      !!this.clipConfig &&
+      scope === this.$privateScope() &&
+      !!scope.user &&
+      this.fullAccountID() === scope.user &&
+      this.$signedIn() &&
+      this.$callInVisible() &&
+      this.$live()?.header.code === scope.code &&
+      !this.$ended() &&
+      !this.$planning() &&
+      this.$submissions() === 'open' &&
+      this.clipConfig.eligible(scope.code, scope.user) === true;
+    return eligible() ? { code: scope.code, current: eligible } : undefined;
+  });
+  protected clipSent() {
+    this.selectedClip.set(undefined);
+    this.$sent.set(true);
+    this.askMine(0);
+  }
   protected readonly videoSeconds = VIDEO_QUESTION_MAX_SECONDS;
   protected readonly skeletonRows = [1, 2, 3];
 
@@ -816,6 +850,7 @@ export class AudiencePageComponent implements OnDestroy {
   }
 
   ionViewWillLeave(): void {
+    this.selectedClip.set(undefined);
     this.$callInVisible.set(false);
     this.callIn.close();
     this.broadcast.close();
