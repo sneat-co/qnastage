@@ -73,8 +73,10 @@ const urlOf = (f, root) => '/' + path.relative(root, f).split(path.sep).join('/'
 const NAV = ['/how-it-works/', '/pricing/', '/for-your-audience/', '/guides/'];
 
 // English page with partials expanded (prices still a marker)
+// The one place a page may name Google: the analytics partial, verbatim (check()).
+const analyticsSnippet = gaId ? read('partials/analytics.html').replaceAll('GA_MEASUREMENT_ID', gaId) : '';
 const expand = (src, url) => src
-  .replace(/<!--@include analytics-->\n?/g, () => gaId ? read('partials/analytics.html').replaceAll('GA_MEASUREMENT_ID', gaId) : '')
+  .replace(/<!--@include analytics-->\n?/g, () => analyticsSnippet)
   .replace(/<!--@include (\w+)-->/g, (_, name) => {
     let html = read(`partials/${name}.html`).replace(/\n$/, '');
     // the footer "Cookie settings" link only exists when GA does
@@ -175,11 +177,11 @@ const check = (out, f, url) => {
   // aria-current: on the nav link of the four nav pages, plus the current language
   const want = (NAV.includes(url) ? 1 : 0) + 1;
   if (out.split('aria-current="page"').length - 1 !== want) throw new Error(`${f}: expected ${want} aria-current`);
-  // every page carries GA exactly when an ID is set, and nothing of it otherwise
-  if (out.includes('googletagmanager.com') !== Boolean(gaId)) throw new Error(`${f}: Google Analytics ${gaId ? 'missing' : 'present without an ID'}`);
-  // consent first: Google may be named only inside the analytics partial's inline
-  // loader, never as a static script, link, image or frame on any page
-  if (/<(?:script|link|img|iframe)\b[^>]*(?:googletagmanager\.com|google-analytics\.com)/i.test(out)) throw new Error(`${f}: static Google Analytics tag`);
+  // every page carries the analytics partial exactly once when an ID is set, and
+  // nothing of it otherwise; consent first: outside that one verbatim copy no page
+  // may name Google Analytics or Tag Manager at all (no static tag of any shape)
+  if (gaId && out.split(analyticsSnippet).length !== 2) throw new Error(`${f}: Google Analytics partial missing or repeated`);
+  if (/googletagmanager\.com|google-analytics\.com|analytics\.google\.com/i.test(gaId ? out.replace(analyticsSnippet, '') : out)) throw new Error(`${f}: Google Analytics outside the consent partial`);
   // with no ID, no page may keep any trace of the consent UI (the footer strip is a regex)
   if (!gaId && /ga-consent|data-cookie-settings|>Cookie settings<\/a>/.test(out)) throw new Error(`${f}: consent UI present without an ID`);
   // every JSON-LD block must parse

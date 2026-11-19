@@ -2,7 +2,9 @@
 // Google Analytics 4, consent first everywhere: until the visitor presses Accept,
 // in every region, the page loads no Google script, sends Google nothing and sets
 // no cookies. Accept loads gtag.js; Decline (or Cookie settings) disables it and
-// deletes the _ga* cookies. The choice is kept in localStorage ("ga-consent").
+// deletes the _ga* cookies. The choice is kept in localStorage ("ga-consent") and
+// re-read when a page comes back from the back/forward cache or another tab
+// changes it, so a decline anywhere stops every open AskStage.tv page.
 // Emitted only when analytics.json has a measurement ID.
 (function () {
   var GA_ID = 'GA_MEASUREMENT_ID';
@@ -14,9 +16,12 @@
   window.gtag = gtag;
   gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
   // Anything other than "granted" or "denied" counts as no choice.
-  var stored = null;
-  try { stored = localStorage.getItem('ga-consent'); } catch (e) {}
-  if (stored !== 'granted' && stored !== 'denied') stored = null;
+  function readChoice() {
+    var v = null;
+    try { v = localStorage.getItem('ga-consent'); } catch (e) {}
+    return v === 'granted' || v === 'denied' ? v : null;
+  }
+  var stored = readChoice();
 
   var loaded = false;
   // The only place a request to Google can start; called only after consent.
@@ -41,7 +46,7 @@
   }
   if (stored === 'granted') loadAnalytics();
 
-  // Decline: delete the _ga* cookies this site could have set (host and parent domains).
+  // Delete the _ga* cookies this site could have set (host and parent domains).
   function deleteGaCookies() {
     var parts = location.hostname.split('.'), domains = [''];
     for (var i = 0; i < parts.length - 1; i++) domains.push('; domain=' + parts.slice(i).join('.'));
@@ -56,8 +61,10 @@
     var t = opener && document.contains(opener) ? opener : document.getElementById('main');
     opener = null;
     if (!t) return;
-    if (t === document.getElementById('main') && !t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
-    t.focus();
+    if (t === document.getElementById('main')) {
+      if (!t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
+      t.focus({ preventScroll: true }); // the banner sits at the bottom; keep the reader's place
+    } else t.focus();
   }
   function setConsent(v) {
     try { localStorage.setItem('ga-consent', v); } catch (e) {}
@@ -89,6 +96,18 @@
     disableAnalytics();
     showBanner(true);
   };
+  // Apply a choice made in another tab, or after this page was restored from the
+  // back/forward cache with its tag still running.
+  function resync() {
+    var v = readChoice();
+    if (v === 'granted') loadAnalytics();
+    else {
+      disableAnalytics();
+      if (!v) showBanner();
+    }
+  }
+  window.addEventListener('pageshow', function (e) { if (e.persisted) resync(); });
+  window.addEventListener('storage', function (e) { if (e.key === 'ga-consent' || e.key === null) resync(); });
   document.addEventListener('DOMContentLoaded', function () {
     var link = document.querySelector('[data-cookie-settings]');
     if (link) {
