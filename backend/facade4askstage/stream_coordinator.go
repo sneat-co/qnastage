@@ -273,6 +273,25 @@ func (x *StreamCoordinator) forgetAdoptionFailure(show dal4askstage.ShowRef) {
 	delete(x.failedAdoptions, show)
 }
 
+// SetStreamBanner passes the lower third to a driver that can show it, for a
+// stream this process runs (else ErrStreamNotRunning). A driver error is
+// opaque and never stops the stream: the banner is decoration.
+func (x *StreamCoordinator) SetStreamBanner(ctx context.Context, show dal4askstage.ShowRef, b StreamBanner) error {
+	setter, ok := x.driver.(StreamBannerSetter)
+	if !ok {
+		return ErrRoomUnavailable
+	}
+	release, err := x.acquire(ctx)
+	if err != nil {
+		return errors.Join(ErrVideoSyncUnresolved, err)
+	}
+	defer release()
+	if state, _ := x.state(show); state != StreamRunning {
+		return ErrStreamNotRunning
+	}
+	return opaqueStreamError(setter.SetStreamBanner(ctx, show, b))
+}
+
 // ValidateVertical checks the concrete driver before the go-live transaction commits.
 func (x *StreamCoordinator) ValidateVertical(landscape, portrait StreamTarget) error {
 	d, ok := x.driver.(verticalCapability)

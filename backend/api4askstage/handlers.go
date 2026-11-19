@@ -158,6 +158,7 @@ func (a *API) routes() *http.ServeMux {
 	get(PathStreamChannels, a.streamChannels)
 	get(PathDemoSlots, a.demoSlots)
 	a.captionRoutes(get, post)
+	a.streamBannerRoute(post)
 	// Any other path: the JSON not-found, the same for every origin.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		anyOrigin(w)

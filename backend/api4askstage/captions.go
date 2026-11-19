@@ -19,6 +19,8 @@ const (
 	PathSetCaption    = "set_caption"
 	PathAcceptCaption = "accept_caption"
 	PathRejectCaption = "reject_caption"
+	// PathRequestCaptionRejoin is the staff's "Apply now" for a person.
+	PathRequestCaptionRejoin = "request_caption_rejoin"
 )
 
 // CaptionBody is the body of set_caption, accept_caption and reject_caption.
@@ -72,9 +74,10 @@ func (a *API) captionRoutes(get, post func(string, func(http.ResponseWriter, *ht
 	})
 	type captionStep = func(*facade4askstage.Facade, context.Context, facade4askstage.Caller, facade4askstage.CaptionRequest) (*facade4askstage.Caption, error)
 	for path, step := range map[string]captionStep{
-		PathSetCaption:    (*facade4askstage.Facade).SetShowCaption,
-		PathAcceptCaption: (*facade4askstage.Facade).AcceptShowCaption,
-		PathRejectCaption: (*facade4askstage.Facade).RejectShowCaption,
+		PathSetCaption:           (*facade4askstage.Facade).SetShowCaption,
+		PathAcceptCaption:        (*facade4askstage.Facade).AcceptShowCaption,
+		PathRejectCaption:        (*facade4askstage.Facade).RejectShowCaption,
+		PathRequestCaptionRejoin: (*facade4askstage.Facade).RequestCaptionRejoin,
 	} {
 		post(path, func(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 			signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b CaptionBody) (CaptionAnswer, error) {
@@ -86,4 +89,29 @@ func (a *API) captionRoutes(get, post func(string, func(http.ResponseWriter, *ht
 			})
 		})
 	}
+}
+
+// PathSetStreamBanner is POST set_stream_banner: the Studio's featured-speaker
+// lower third (A16), shown or hidden on the live stream.
+const PathSetStreamBanner = "set_stream_banner"
+
+// StreamBannerBody is set_stream_banner's body; visible false hides it.
+type StreamBannerBody struct {
+	Code     string `json:"code"`
+	Title    string `json:"title,omitempty"`
+	Subtitle string `json:"subtitle,omitempty"`
+	Visible  bool   `json:"visible"`
+}
+
+func (a *API) streamBannerRoute(post func(string, func(http.ResponseWriter, *http.Request, *facade4askstage.Facade))) {
+	post(PathSetStreamBanner, func(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+		signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b StreamBannerBody) (struct{}, error) {
+			err := f.SetStreamBannerByCode(r.Context(), c, facade4askstage.StreamBannerRequest{Code: b.Code,
+				StreamBanner: facade4askstage.StreamBanner{Title: b.Title, Subtitle: b.Subtitle, Visible: b.Visible}})
+			if err != nil && classify(err) == unavailable {
+				err = facade4askstage.ErrRoomUnavailable
+			}
+			return struct{}{}, err
+		})
+	})
 }

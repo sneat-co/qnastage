@@ -18,9 +18,12 @@ import (
 // video tile and in the stream. The participant has a line, a moderator may
 // propose another; the moderator's wins unless the participant rejects it,
 // and while they disagree the participant does not enter the room (R4e: a
-// room-level block, enforced by Meetingus at admission). A mid-call edit
-// stays pending: the agreed line stays on air until both sides accept, and
-// the participant's client then applies it (setUserName).
+// room-level block, enforced by Meetingus at admission). Mid-call (founder,
+// 2026-11-19: "Rejoin + Apply now"): nobody is kicked; an agreed new line
+// goes on the stream at that person's next rejoin (the composed stream keeps
+// the token's name, F-S1); "Apply now" reconnects only that person, chosen
+// by them or by the staff (RequestCaptionRejoin); setUserName still updates
+// the in-room list.
 //
 // The record and its state machine are Meetingus's (the attendee "caption");
 // AskStage reaches them through the ShowCaptions port, which the sneat-go
@@ -64,6 +67,10 @@ type Caption struct {
 	Rev           int       `json:"rev"`
 	UpdatedAt     time.Time `json:"updatedAt,omitzero"`
 	UpdatedBy     string    `json:"updatedBy,omitempty"`
+	// RejoinRequestedAt is when the show's staff asked the person's client
+	// to reconnect, so a newly agreed line goes on the stream (the founder's
+	// "Rejoin + Apply now" ruling, 2026-11-19). Never a server kick.
+	RejoinRequestedAt *time.Time `json:"rejoinRequestedAt,omitempty"`
 }
 
 // CaptionChange is a Set: Line proposed by Actor (self or moderator) for
@@ -90,6 +97,9 @@ type ShowCaptions interface {
 	Set(ctx context.Context, show dal4askstage.ShowRef, c CaptionChange) (Caption, error)
 	Accept(ctx context.Context, show dal4askstage.ShowRef, d CaptionDecision) (Caption, error)
 	Reject(ctx context.Context, show dal4askstage.ShowRef, d CaptionDecision) (Caption, error)
+	// RequestRejoin marks the moderator's "Apply now": the person's client
+	// sees RejoinRequestedAt in its next read and reconnects itself.
+	RequestRejoin(ctx context.Context, show dal4askstage.ShowRef, d CaptionDecision) (Caption, error)
 }
 
 // UserTitles answers a user's display title (full name), "" when none: the
@@ -265,4 +275,15 @@ func (f *Facade) decideCaption(ctx context.Context, caller Caller, req CaptionRe
 		return nil, captionPortError(err)
 	}
 	return &c, nil
+}
+
+// RequestCaptionRejoin is the staff's "Apply now" for someone else: their
+// client reconnects on its next read, so the agreed line goes on the stream
+// (the stream keeps the name the entry token carried until a rejoin). The
+// person's own "Apply now" is their client's, with no server call.
+func (f *Facade) RequestCaptionRejoin(ctx context.Context, caller Caller, req CaptionRequest) (*Caption, error) {
+	if req.UserID == "" || req.UserID == caller.UserID {
+		return nil, fmt.Errorf("%w: apply your own caption by rejoining", ErrBadRequest)
+	}
+	return f.decideCaption(ctx, caller, req, ShowCaptions.RequestRejoin)
 }

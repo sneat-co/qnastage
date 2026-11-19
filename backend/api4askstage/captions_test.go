@@ -71,6 +71,13 @@ func (c *apiCaptions) Accept(_ context.Context, _ dal4askstage.ShowRef, d facade
 		func(cur facade4askstage.Caption) string { return cur.ModeratorLine })
 }
 
+func (c *apiCaptions) RequestRejoin(_ context.Context, _ dal4askstage.ShowRef, d facade4askstage.CaptionDecision) (facade4askstage.Caption, error) {
+	got, err := c.decide(d, func(cur facade4askstage.Caption) string { return cur.State }, func(cur facade4askstage.Caption) string { return cur.Agreed })
+	got.RejoinRequestedAt = &captionAt
+	c.byUser[d.UserID] = got
+	return got, err
+}
+
 func (c *apiCaptions) Reject(_ context.Context, _ dal4askstage.ShowRef, d facade4askstage.CaptionDecision) (facade4askstage.Caption, error) {
 	return c.decide(d, func(facade4askstage.Caption) string { return facade4askstage.CaptionRejectedByUser },
 		func(cur facade4askstage.Caption) string { return cur.Agreed })
@@ -100,6 +107,7 @@ func captionScenario(t *testing.T) []recorded {
 		{"set_caption", e.must(http.MethodPost, PathSetCaption, uidOwner, body(uidViewerA, "Viewer A - Chef", 1))},
 		{"reject_caption", e.must(http.MethodPost, PathRejectCaption, uidViewerA, body("", "", 2))},
 		{"accept_caption", e.must(http.MethodPost, PathAcceptCaption, uidViewerA, body("", "", 3))},
+		{"request_caption_rejoin", e.must(http.MethodPost, PathRequestCaptionRejoin, uidOwner, body(uidViewerA, "", 4))},
 		{"error_caption_stale", e.do(http.MethodPost, PathAcceptCaption, uidViewerA, body("", "", 3))},
 		{"error_caption_not_found", e.do(http.MethodGet, PathShowCaption+"?code="+code, uidViewerB, "")},
 	}
@@ -113,4 +121,38 @@ func TestCaptionRoutesHTTP(t *testing.T) {
 	w := e.do(http.MethodGet, PathShowCaption+"?code="+code, uidViewerA, "")
 	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 	require.NotContains(t, w.Body.String(), "secret")
+}
+
+type bannerPorts struct {
+	*videoStartPorts
+	err error
+}
+
+func (b bannerPorts) SetStreamBanner(context.Context, dal4askstage.ShowRef, facade4askstage.StreamBanner) error {
+	return b.err
+}
+
+// bannerScenario pins set_stream_banner on a live streaming show.
+func bannerScenario(t *testing.T) []recorded {
+	e, ports, opts, id, start := videoStartEnv(t)
+	opts.Streamer = bannerPorts{videoStartPorts: ports}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
+	e.must(http.MethodPost, PathStartVideoShow, uidOwner, start)
+	code := e.storedShow(id).Code
+	return []recorded{{"set_stream_banner", e.must(http.MethodPost, PathSetStreamBanner, uidOwner,
+		fmt.Sprintf(`{"code":%q,"title":"Alex T","subtitle":"Founder of AskStage.tv","visible":true}`, code))}}
+}
+
+func TestStreamBannerHTTP(t *testing.T) {
+	e, ports, opts, id, start := videoStartEnv(t)
+	opts.Streamer = bannerPorts{videoStartPorts: ports, err: errors.New("key=secret")}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
+	e.must(http.MethodPost, PathStartVideoShow, uidOwner, start)
+	body := fmt.Sprintf(`{"code":%q,"visible":false}`, e.storedShow(id).Code)
+	w := e.do(http.MethodPost, PathSetStreamBanner, uidOwner, body)
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
+	require.NotContains(t, w.Body.String(), "secret")
+	opts.Streamer = ports
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
+	require.Equal(t, http.StatusServiceUnavailable, e.do(http.MethodPost, PathSetStreamBanner, uidOwner, body).Code)
 }

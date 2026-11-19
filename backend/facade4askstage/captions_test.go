@@ -83,6 +83,13 @@ func (c *fakeCaptions) Accept(_ context.Context, _ dal4askstage.ShowRef, d Capti
 	return c.decide(d, CaptionAgreed)
 }
 
+func (c *fakeCaptions) RequestRejoin(_ context.Context, _ dal4askstage.ShowRef, d CaptionDecision) (Caption, error) {
+	got, err := c.decide(d, CaptionAgreed)
+	got.RejoinRequestedAt = &friStart
+	c.byUser[d.UserID] = got
+	return got, err
+}
+
 func (c *fakeCaptions) Reject(_ context.Context, _ dal4askstage.ShowRef, d CaptionDecision) (Caption, error) {
 	return c.decide(d, CaptionRejectedByUser)
 }
@@ -131,6 +138,14 @@ func TestShowCaptionFlow(t *testing.T) {
 	require.Equal(t, CaptionAgreed, c.State)
 	require.Equal(t, []string{"get:" + guestID, "set:moderator:" + guestID + ":" + organiser.UserID, "set:moderator:" + guestID + ":" + organiser.UserID,
 		"rejected-by-user:self:" + guestID, "agreed:moderator:" + guestID}, caps.calls)
+
+	c, err = v.f.RequestCaptionRejoin(ctx, organiser, CaptionRequest{Code: v.code, UserID: guestID, Rev: 3})
+	require.NoError(t, err)
+	require.NotNil(t, c.RejoinRequestedAt)
+	_, err = v.f.RequestCaptionRejoin(ctx, guest, CaptionRequest{Code: v.code, Rev: 4})
+	require.ErrorIs(t, err, ErrBadRequest, "one's own Apply now is a client rejoin")
+	_, err = v.f.RequestCaptionRejoin(ctx, guest, CaptionRequest{Code: v.code, UserID: "u_other", Rev: 4})
+	require.ErrorIs(t, err, ErrForbidden)
 
 	list, err := v.f.ShowCaptionsByCode(ctx, organiser, v.code)
 	require.NoError(t, err)
@@ -228,54 +243,61 @@ func TestRoomEntryDefaultCaption(t *testing.T) {
 	require.ErrorIs(t, RoomEntryDecision{Reason: RoomRefusedNotFound, DefaultCaption: "x"}.Validate(), ErrInvalidRoomDecision)
 }
 
-type fakeDestinations struct {
-	list []DestinationStatus
-	err  error
+type fakeInstances struct {
+	ids StreamInstanceIDs
+	err error
 }
 
-func (d fakeDestinations) DestinationStatuses(context.Context, dal4askstage.ShowRef) ([]DestinationStatus, error) {
-	return d.list, d.err
+func (d fakeInstances) StreamInstanceIDs(context.Context, dal4askstage.ShowRef) (StreamInstanceIDs, error) {
+	return d.ids, d.err
 }
 
-// A15: the host board relays each destination's state while live; unknown
-// shapes are dropped, unknown codes cleared, a failed read leaves it out.
-func TestHostBoardDestinationStatuses(t *testing.T) {
+const (
+	landscapeInstance = "6f1c3e2a-4444-5aaa-8bbb-0123456789ab"
+	portraitInstance  = "6f1c3e2a-5555-5aaa-8bbb-0123456789ab"
+)
+
+// A15: the host board names the live stream's instances; the portrait one
+// only for a vertical show; a failed read or a non-UUID leaves it out.
+func TestHostBoardStreamInstances(t *testing.T) {
 	ctx := t.Context()
-	v := newVideoEnv(t)
-	_, err := v.f.StartVideoShow(ctx, organiser, v.req())
+	v, _ := newPictureEnv(t)
+	r := v.channelReq("d7Qa2m", "dV3r9x")
+	r.Vertical = true
+	_, err := v.f.StartVideoShow(ctx, organiser, r)
 	require.NoError(t, err)
 	board, err := v.f.HostBoardByCode(ctx, organiser, v.code)
 	require.NoError(t, err)
-	require.Nil(t, board.Destinations, "no port")
-	v.f.destinations = fakeDestinations{list: []DestinationStatus{
-		{Orientation: OrientationLandscape, State: DestinationStarted, At: friStart},
-		{Orientation: OrientationLandscape, Index: 1, State: DestinationWarning, Code: "Provider said key=secret"},
-		{Orientation: OrientationPortrait, State: DestinationError, Code: "rtmp_rejected"},
-		{Orientation: "square", State: DestinationStarted},
-		{Orientation: OrientationLandscape, State: "exploded"},
-		{Orientation: OrientationLandscape, Index: 2, State: DestinationStarted},
-	}}
+	require.Nil(t, board.StreamInstances, "no port")
+	v.f.streamInstances = fakeInstances{ids: StreamInstanceIDs{Landscape: landscapeInstance, Portrait: portraitInstance}}
 	board, err = v.f.HostBoardByCode(ctx, organiser, v.code)
 	require.NoError(t, err)
-	require.Equal(t, []DestinationStatus{
-		{Orientation: OrientationLandscape, State: DestinationStarted, At: friStart},
-		{Orientation: OrientationLandscape, Index: 1, State: DestinationWarning},
-		{Orientation: OrientationPortrait, State: DestinationError, Code: "rtmp_rejected"},
-	}, board.Destinations)
-	v.f.destinations = fakeDestinations{err: errFault}
-	board, err = v.f.HostBoardByCode(ctx, organiser, v.code)
-	require.NoError(t, err)
-	require.Nil(t, board.Destinations)
+	require.Equal(t, &StreamInstanceIDs{Landscape: landscapeInstance, Portrait: portraitInstance}, board.StreamInstances)
+	v.f.streamInstances = fakeInstances{ids: StreamInstanceIDs{Landscape: landscapeInstance, Portrait: "rtmp://x"}}
+	board, _ = v.f.HostBoardByCode(ctx, organiser, v.code)
+	require.Equal(t, &StreamInstanceIDs{Landscape: landscapeInstance}, board.StreamInstances)
+	for _, bad := range []fakeInstances{{err: errFault}, {ids: StreamInstanceIDs{Landscape: "nope"}}} {
+		v.f.streamInstances = bad
+		board, err = v.f.HostBoardByCode(ctx, organiser, v.code)
+		require.NoError(t, err)
+		require.Nil(t, board.StreamInstances)
+	}
 
-	// A show live without a stream has no destinations to report.
+	// Not vertical: no portrait ID; live without a stream: nothing.
+	p := newVideoEnv(t)
+	p.f.streamInstances = fakeInstances{ids: StreamInstanceIDs{Landscape: landscapeInstance, Portrait: portraitInstance}}
+	_, err = p.f.StartVideoShow(ctx, organiser, p.req())
+	require.NoError(t, err)
+	board, _ = p.f.HostBoardByCode(ctx, organiser, p.code)
+	require.Equal(t, &StreamInstanceIDs{Landscape: landscapeInstance}, board.StreamInstances)
 	n := newVideoEnv(t)
-	n.f.destinations = fakeDestinations{list: []DestinationStatus{{Orientation: OrientationLandscape, State: DestinationStarted}}}
-	r := n.req()
-	r.Target = nil
-	_, err = n.f.StartVideoShow(ctx, organiser, r)
+	n.f.streamInstances = p.f.streamInstances
+	nr := n.req()
+	nr.Target = nil
+	_, err = n.f.StartVideoShow(ctx, organiser, nr)
 	require.NoError(t, err)
 	board, err = n.f.HostBoardByCode(ctx, organiser, n.code)
 	require.NoError(t, err)
-	require.Nil(t, board.Destinations)
+	require.Nil(t, board.StreamInstances)
 	require.Equal(t, dbo4askstage.StreamModeNone, board.StreamMode)
 }
