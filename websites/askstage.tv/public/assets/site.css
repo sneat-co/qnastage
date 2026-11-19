@@ -567,6 +567,7 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 #ga-consent-banner button{min-height:44px;padding:10px 22px;border-radius:40px;border:1px solid #2e1845;font:600 13px/1.4 'Trebuchet MS',Arial,sans-serif;transition:transform .2s,box-shadow .2s}
 #ga-consent-banner button:hover,#ga-consent-banner button:focus-visible{transform:translateY(-2px);box-shadow:0 10px 24px #2e184533}
 #ga-consent-banner .ga-accept{background:#2e1845;color:#fff8ee}
+#ga-consent-banner .ga-check{color:#4ade80;font-weight:800;margin-right:6px}
 #ga-consent-banner .ga-decline{background:transparent;color:#2e1845}
 @media(max-width:480px){#ga-consent-banner{left:12px;right:12px;bottom:12px;padding:16px}#ga-consent-banner .ga-consent-actions button{flex:1}}
 @media(prefers-reduced-motion:reduce){#ga-consent-banner button{transition:none}#ga-consent-banner button:hover{transform:none}}
