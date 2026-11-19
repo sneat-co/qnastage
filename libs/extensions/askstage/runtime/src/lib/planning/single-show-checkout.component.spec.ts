@@ -197,6 +197,7 @@ describe('organizer single-show TEST checkout', () => {
     const text = await settle(f);
     expect(text).toContain('youtube · @studio');
     expect(text).toContain('10,000–99,999');
+    expect(text).toContain('1,800 person-minutes');
     expect(text).toContain('39.00');
     expect(text).toContain(offer.terms.text);
     expect(text).toContain(offer.terms.refundText);

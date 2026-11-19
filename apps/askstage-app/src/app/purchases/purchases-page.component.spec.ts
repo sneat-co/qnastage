@@ -1065,6 +1065,10 @@ describe('organizer purchase management', () => {
     expect(h.routeNativeElement?.textContent).toContain(
       '0 subscribers or followers',
     );
+    expect(h.routeNativeElement?.textContent).toContain('600 person-minutes');
+    expect(h.routeNativeElement?.textContent).not.toContain(
+      '3,600 person-minutes',
+    );
     await enterChannel(h, '@missing');
     api.quoteCheckout.mockResolvedValueOnce({
       ...base,

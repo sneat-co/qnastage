@@ -11,7 +11,7 @@ status: Draft
 
 ## Summary
 
-Paid video shows get a hard length limit: 2 hours included at every price level, optional paid extensions up to 4 hours of live time, host warnings and a 2-minute wrap-up, and the same limits enforced at the video provider so a forgotten room cannot run away. The planning screen is capped to match. The loss per show is bounded: the typical show is profitable, and the unextended 9 EUR show can cost more than it earned (with recording on, a once-extended one can too).
+Paid video shows include 600 to 3,600 in-room person-minutes per show according to audience bracket (decision L31). The separate elapsed-time rules below specify a hard length limit: 2 hours included at every price level, optional paid extensions up to 4 hours of live time, host warnings and a 2-minute wrap-up, and the same limits enforced at the video provider so a forgotten room cannot run away. The planning screen is capped to match. The loss per show is bounded: the typical show is profitable, and the unextended 9 EUR show can cost more than it earned (with recording on, a once-extended one can too).
 
 ## Problem
 
@@ -81,13 +81,21 @@ Most competitors cap the stream or recording at roughly 6 to 10 hours. A hard, p
 
 Owner-approved rules (2026-11-16). Each is a requirement with a stable ID and an example, stated as behaviour only. How each rule is enforced once a room exists is Part 3; the planning cap is Part 2.
 
-Prices today are 9, 19, 29, 39, 49 and 59 EUR per show, the same features at every size (the live pricing page and its source agree), so "every price level" means every one of those.
+The current single-show prices are €19, €29, €39, €49, €59 and €69. Every audience bracket includes the same features. The earlier cost scenarios above use the prices at the time they were written.
 
 #### REQ: included-length
 
 Included length is 2 hours of live time at every price level. There is no feature difference between price levels.
 
-Example: a show at the 9 EUR price and a show at any higher price each include exactly 2 hours of live time.
+Example: a show at the €19 price and a show at any higher price each include 2 hours of elapsed live time.
+
+#### REQ: included-room-person-minutes
+
+For one paid video show, the six audience brackets in ascending order include 600, 1,200, 1,800, 2,400, 3,000 and 3,600 in-room person-minutes. The plan preview shows the allowance for the selected bracket. When reviewing an actual purchase, the creator sees the allowance for the server-verified bracket. Each figure is per show, including shows in a pack or recurring plan.
+
+Example: a pricing link for the largest bracket shows 3,600 person-minutes. If verification places the creator in the smallest bracket for this purchase, the reviewed offer shows 600 person-minutes per show.
+
+Which attendance counts, including host and pre-live time, any person-minute top-up from an extension, recorded-question allowances, and what happens when the room allowance is reached remain open. Elapsed-time warnings and cutoffs in this draft apply to the live clock. [Decision L31](https://github.com/sneat-co/backstage/blob/62fa473f5e4f078260100d2e3137e115e0ad066b/docs/askstage/DECISIONS.md) · [Section 7b and question 14](https://github.com/sneat-co/backstage/blob/62fa473f5e4f078260100d2e3137e115e0ad066b/spec/ideas/askstage-referrals.md)
 
 #### REQ: extension
 

@@ -105,6 +105,7 @@
     </p>
   }
   @if (verified(); as q) {
+    @let bracket = audienceBracket(q.tier);
     <h3>Verified purchase price</h3>
     <dl>
       <dt>Channel</dt>
@@ -112,7 +113,9 @@
       <dt>Verified audience</dt>
       <dd>{{ q.subscribers | number }} subscribers or followers</dd>
       <dt>Pricing band</dt>
-      <dd>{{ audience(q.tier) }}</dd>
+      <dd>{{ bracket?.label }}</dd>
+      <dt>Room time per show in this bracket</dt>
+      <dd>{{ bracket?.roomPersonMinutes | number }} person-minutes</dd>
       <dt>Price per show</dt>
       <dd>
         {{ q.amountMinor / (100 * units[q.plan]) | currency: q.currency }}

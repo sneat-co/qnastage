@@ -1,3 +1,7 @@
+export {
+  paidShowAudienceBrackets,
+  paidShowAudienceBracket,
+} from './lib/planning/paid-show-audience-brackets';
 export { CALLER_BROADCAST_NOTICE } from './lib/call-in/caller-broadcast-notice';
 export { ASKSTAGE_APP_HOME } from './lib/app-home';
 export { ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from './lib/planning/single-show-checkout-api';
