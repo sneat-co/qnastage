@@ -76,12 +76,6 @@ func TestRecordedPurgeAfterColdRestartAndAcrossSpaces(t *testing.T) {
 	}
 	for run := range 2 {
 		worker := f.NewFacade(db, o)
-		if _, err := worker.SweepShows(ctx, clock.t); err != nil {
-			t.Fatal(err)
-		}
-		if !read[dbo4askstage.QuestionDbo](t, db, dal4askstage.NewQuestionKey(first, id)).Video.Purge {
-			t.Fatal("foreign page cleared our mark")
-		}
 		_, err := worker.SweepShows(ctx, clock.t)
 		if run == 0 {
 			if err == nil || !store.present[store.failKey] || store.present[path("a")+".mp4"] || store.present[path("b")+".jpg"] ||

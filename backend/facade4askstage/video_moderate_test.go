@@ -848,12 +848,9 @@ func TestMarkedClipSweepBoundsAndInvalidOriginal(t *testing.T) {
 	if !v.question(id).Video.Purge {
 		t.Fatal("malformed original must remain marked for repair")
 	}
-	f.clipPurgePage.mu.Lock()
-	err := f.retryMarkedClips(v.ctx)
-	f.clipPurgePage.mu.Unlock()
-	if err != nil {
-		t.Fatal(err)
-	}
+	cancelled, cancel := context.WithCancel(v.ctx)
+	cancel()
+	wantErr(t, f.retryMarkedClips(cancelled), context.Canceled)
 	f = v.facade(&faultyDB{inner: v.db, failAt: 1})
 	wantErr(t, f.retryMarkedClips(v.ctx), errFault)
 }
@@ -866,18 +863,15 @@ func TestMarkedClipSweepWalksPastUnrelatedPage(t *testing.T) {
 		v.setRecord(record.NewKeyWithParentAndID(parent, "questions", "shared"), &marked)
 	}
 	v.setRecord(record.NewKeyWithID("questions", "loose"), &marked)
-	if err := v.f.retryMarkedClips(v.ctx); err != nil {
+	id := v.recorded(recorder, "owned", "Original?")
+	v.setPath(questionKey(id), true, dbo4askstage.FieldVideo, dbo4askstage.FieldPurge)
+	if err := v.facade(v.db).retryMarkedClips(v.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if v.f.clipPurgePage.after == "" {
-		t.Fatal("full page must advance")
+	if v.question(id).Video.Purge {
+		t.Fatal("foreign keys used the allowance for the original")
 	}
-	if err := v.f.retryMarkedClips(v.ctx); err != nil {
-		t.Fatal(err)
-	}
-	if v.f.clipPurgePage.after != "" {
-		t.Fatal("finished scan must wrap")
-	}
+
 }
 
 func TestMarkedClipSweepInterruptsBetweenOriginals(t *testing.T) {
@@ -901,4 +895,26 @@ func TestPurgeRefusesMalformedStoredStamp(t *testing.T) {
 	v.setPath(questionKey(id), true, dbo4askstage.FieldVideo, dbo4askstage.FieldPurge)
 	v.setPath(dal4askstage.NewShowKey(testShow), strings.Repeat("/", 23), dbo4askstage.FieldStampID)
 	wantErr(t, v.f.purgeClip(v.ctx, testShow, id), ErrInvalidState)
+}
+
+func TestMarkedClipSweepBoundsSuccessfulOriginals(t *testing.T) {
+	v := newRecordedQuestionEnv(t, false)
+	question := v.recorded(recorder, "template", "Question?")
+	q := v.question(question)
+	q.Video.Purge = true
+	for i := 0; i < SweepBatch+1; i++ {
+		id := fmt.Sprintf("q_%018d", i)
+		q.Video.ClipKey = fmt.Sprintf("k_%032d", i)
+		v.setRecord(questionKey(id), q)
+	}
+	if err := v.f.retryMarkedClips(v.ctx); err != nil {
+		t.Fatal(err)
+	}
+	last := fmt.Sprintf("q_%018d", SweepBatch)
+	if !v.question(last).Video.Purge || v.question("q_000000000000000000").Video.Purge {
+		t.Fatal("tick exceeded or failed to use its allowance")
+	}
+	if err := v.facade(v.db).retryMarkedClips(v.ctx); err != nil || v.question(last).Video.Purge {
+		t.Fatalf("next cold sweep: %v", err)
+	}
 }
