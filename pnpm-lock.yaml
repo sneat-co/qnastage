@@ -155,8 +155,8 @@ importers:
         specifier: 0.27.52
         version: 0.27.52(@angular/common@22.2.5(@angular/core@22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2))
       '@sneat/ext-meeting':
-        specifier: 0.2.0
-        version: 0.2.0(07660141b7ae61c6e70e2cc110f657bb)
+        specifier: 0.3.0
+        version: 0.3.0(07660141b7ae61c6e70e2cc110f657bb)
       '@sneat/extension-askstage':
         specifier: workspace:*
         version: link:libs/extensions/askstage/runtime
@@ -399,8 +399,8 @@ importers:
         specifier: 0.27.52
         version: 0.27.52(8858773208ab515c713bb80393c761fa)
       '@sneat/ext-meeting':
-        specifier: 0.2.0
-        version: 0.2.0(07660141b7ae61c6e70e2cc110f657bb)
+        specifier: 0.3.0
+        version: 0.3.0(07660141b7ae61c6e70e2cc110f657bb)
       firebase:
         specifier: ^12.0.0
         version: 12.19.0
@@ -4812,8 +4812,8 @@ packages:
       '@angular/common': 22.2.5
       '@angular/core': 22.2.5
 
-  '@sneat/ext-meeting@0.2.0':
-    resolution: {integrity: sha512-DWwA00+Agq9mzAy6UyE1bLPQb1nPx9mqBu9sl9EOrVEY237Dau/Ek0xcviBcdb8/G3xQPDN8vtKvjInbQJBiGA==}
+  '@sneat/ext-meeting@0.3.0':
+    resolution: {integrity: sha512-1/DCzjgTjJGjieEpQju50GasL/+LX2fMsoTaofiBqd/QwN3EhePshV3TPA0+tLlHY9Bm080z8BEEhHcO/HP3Nw==}
     peerDependencies:
       '@angular/common': 22.2.5
       '@angular/core': 22.2.5
@@ -14971,7 +14971,7 @@ snapshots:
       '@angular/core': 22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2)
       tslib: 2.9.1
 
-  '@sneat/ext-meeting@0.2.0(07660141b7ae61c6e70e2cc110f657bb)':
+  '@sneat/ext-meeting@0.3.0(07660141b7ae61c6e70e2cc110f657bb)':
     dependencies:
       '@angular/common': 22.2.5(@angular/core@22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core': 22.2.5(@angular/compiler@22.2.5)(rxjs@7.8.2)
