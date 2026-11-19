@@ -1,11 +1,15 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HostViewersComponent } from './host-viewers.component';
 import { ViewerRolesSource, type ShowViewers } from './viewer-roles-source';
 
 function mount(demo = false, initial: ShowViewers | Error = ok([], 20)) {
   let current: ShowViewers | Error = initial;
   const source = {
+    contacts: vi.fn(async (_c: string, q: string) => [
+      { contactID: 'g1', name: `Guest ${q}` },
+      { contactID: 'c1', name: 'Ann Viewer' },
+    ]),
     list: vi.fn(async () => {
       if (current instanceof Error) throw current;
       return current;
@@ -36,9 +40,16 @@ function mount(demo = false, initial: ShowViewers | Error = ok([], 20)) {
   fixture.componentRef.setInput('demo', demo);
   fixture.detectChanges();
   const settle = async () => {
-    await fixture.whenStable();
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
     fixture.detectChanges();
+  };
+  const search = async (q: string) => {
+    fixture.nativeElement
+      .querySelector('[data-test=viewer-search]')
+      .dispatchEvent(new CustomEvent('ionInput', { detail: { value: q } }));
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(300);
+    await settle();
   };
   const input = (v: string) => {
     fixture.nativeElement
@@ -50,7 +61,7 @@ function mount(demo = false, initial: ShowViewers | Error = ok([], 20)) {
     fixture.nativeElement.querySelector(`[data-test=${name}]`).click();
     await settle();
   };
-  return { fixture, source, input, click, settle };
+  return { fixture, source, input, click, settle, search };
 }
 function ok(viewers: { contactID: string; name: string }[], limit: number) {
   return { viewers, limit };
@@ -59,7 +70,11 @@ const text = (f: { nativeElement: HTMLElement }) => f.nativeElement.textContent;
 const rows = (f: { nativeElement: HTMLElement }) =>
   f.nativeElement.querySelectorAll('[data-test=viewer-row]');
 
-afterEach(() => TestBed.resetTestingModule());
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  TestBed.resetTestingModule();
+});
 
 describe('host viewers card', () => {
   it('lists the current viewers by name with "n of limit"', async () => {
@@ -76,17 +91,61 @@ describe('host viewers card', () => {
   it('adds a viewer through grant and reads the list again', async () => {
     const h = mount();
     await h.settle();
-    h.input('guest1');
-    await h.click('add-viewer');
+    await h.search('gu');
+    h.fixture.nativeElement.querySelector('[data-test=add-result]').click();
+    await h.settle();
     expect(h.source.grant).toHaveBeenCalledWith(
       'rc8zf4',
-      'guest1',
+      'g1',
       expect.any(AbortSignal),
     );
     expect(h.source.list).toHaveBeenCalledTimes(2);
     expect(text(h.fixture)).toContain('Viewer added');
-    expect(text(h.fixture)).toContain('Name guest1');
+    expect(text(h.fixture)).toContain('Name g1');
     expect(text(h.fixture)).toContain('1 of 20 viewers');
+  });
+  it('searches after a pause, shows names and leaves out people who are viewers already', async () => {
+    const h = mount(false, ok([{ contactID: 'c1', name: 'Ann Viewer' }], 20));
+    await h.settle();
+    await h.search('a');
+    expect(h.source.contacts).not.toHaveBeenCalled();
+    expect(text(h.fixture)).toContain('Type at least 2 letters');
+    await h.search('an');
+    expect(h.source.contacts).toHaveBeenCalledOnce();
+    expect(h.source.contacts).toHaveBeenCalledWith(
+      'rc8zf4',
+      'an',
+      expect.any(AbortSignal),
+    );
+    const results = h.fixture.nativeElement.querySelectorAll(
+      '[data-test=search-result]',
+    );
+    expect(results).toHaveLength(1);
+    expect(results[0].textContent).toContain('Guest an');
+  });
+  it('says plainly when nobody matches', async () => {
+    const h = mount();
+    h.source.contacts.mockResolvedValueOnce([]);
+    await h.settle();
+    await h.search('zz');
+    expect(text(h.fixture)).toContain('No one matches');
+  });
+  it('shows the typed contact ID fallback only after the search is unavailable', async () => {
+    const h = mount();
+    await h.settle();
+    expect(
+      h.fixture.nativeElement.querySelector('[data-test=viewer-contact]'),
+    ).toBeNull();
+    h.source.contacts.mockRejectedValueOnce({ status: 503 });
+    await h.search('an');
+    expect(text(h.fixture)).toContain('Searching people is not available');
+    h.input('typed');
+    await h.click('add-viewer');
+    expect(h.source.grant).toHaveBeenCalledWith(
+      'rc8zf4',
+      'typed',
+      expect.any(AbortSignal),
+    );
   });
   it('removes a listed viewer through revoke and reads the list again', async () => {
     const h = mount(false, ok([{ contactID: 'c1', name: 'Ann' }], 20));
@@ -119,8 +178,9 @@ describe('host viewers card', () => {
         status: 409,
         error: { error: { code: 'viewer_limit' } },
       });
-      h.input('another');
-      await h.click('add-viewer');
+      await h.search('an');
+      h.fixture.nativeElement.querySelector('[data-test=add-result]').click();
+      await h.settle();
       expect(
         h.fixture.nativeElement.querySelector('[data-test=viewers-problem]')
           .textContent,
@@ -134,6 +194,8 @@ describe('host viewers card', () => {
     expect(
       h.fixture.nativeElement.querySelector('[data-test=viewer-list-problem]'),
     ).toBeTruthy();
+    h.source.contacts.mockRejectedValueOnce({ status: 503 });
+    await h.search('an');
     h.input('typed');
     await h.click('remove-viewer');
     expect(h.source.revoke).toHaveBeenCalledWith(

@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   effect,
   inject,
@@ -18,7 +19,11 @@ import { IonList } from '@ionic/angular/ion-list';
 import { IonNote } from '@ionic/angular/ion-note';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { errorCode, errorText, viewerLimitText } from '../api-errors';
-import { ViewerRolesSource, type ShowViewers } from './viewer-roles-source';
+import {
+  ViewerRolesSource,
+  type ShowContact,
+  type ShowViewers,
+} from './viewer-roles-source';
 
 /**
  * Viewers of a video show, on the host dashboard (also for a demo): add a
@@ -26,9 +31,9 @@ import { ViewerRolesSource, type ShowViewers } from './viewer-roles-source';
  * call, muted and with the camera off. A show has up to 20 viewers, a demo 2.
  * Entry: the host dashboard of a scheduled or live show. No exit: it works in place.
  * The current viewers (with names) come from show_viewers and are read again
- * after every add or remove. The host adds by Space contact ID: the contactus
- * contact picker needs a contactus data layer and space context that this app
- * does not have.
+ * after every add or remove. The host finds people to add with a
+ * search-as-you-type over show_contacts (the Space's people, by name); the
+ * typed contact ID is a fallback shown only when that search is unavailable.
  */
 @Component({
   selector: 'askstage-host-viewers',
@@ -60,34 +65,82 @@ import { ViewerRolesSource, type ShowViewers } from './viewer-roles-source';
         </ion-item>
         <ion-item>
           <ion-input
-            data-test="viewer-contact"
-            label="Space contact ID"
+            data-test="viewer-search"
+            label="Add a viewer"
             labelPlacement="stacked"
+            placeholder="Search people by name"
             autocomplete="off"
-            [value]="$contact()"
-            [disabled]="$busy()"
-            (ionInput)="$contact.set($any($event).detail.value ?? '')"
+            [value]="$query()"
+            [disabled]="$busy() || $searchUnavailable()"
+            (ionInput)="onQuery($any($event).detail.value ?? '')"
           />
-        </ion-item>
-        <ion-item>
-          <ion-button
-            data-test="add-viewer"
-            [disabled]="$busy() || !$contact().trim()"
-            (click)="add()"
-            >Add viewer</ion-button
-          >
-          <ion-button
-            fill="outline"
-            color="medium"
-            data-test="remove-viewer"
-            [disabled]="$busy() || !$contact().trim()"
-            (click)="remove($contact().trim())"
-            >Remove viewer</ion-button
-          >
-          @if ($busy()) {
-            <ion-spinner name="dots" />
+          @if ($searching()) {
+            <ion-spinner slot="end" name="dots" />
           }
         </ion-item>
+        @if ($searchHint(); as hint) {
+          <ion-item>
+            <ion-note
+              class="ion-text-wrap"
+              role="status"
+              data-test="search-hint"
+              >{{ hint }}</ion-note
+            >
+          </ion-item>
+        }
+        @for (c of $results(); track c.contactID) {
+          <ion-item data-test="search-result">
+            <ion-label class="ion-text-wrap">{{
+              c.name || c.contactID
+            }}</ion-label>
+            <ion-button
+              slot="end"
+              size="small"
+              data-test="add-result"
+              [disabled]="$busy()"
+              (click)="add(c.contactID)"
+              >Add</ion-button
+            >
+          </ion-item>
+        }
+        @if ($searchUnavailable()) {
+          <ion-item>
+            <ion-note class="ion-text-wrap" data-test="search-unavailable"
+              >Searching people is not available right now. You can add or
+              remove a viewer by its contact ID.</ion-note
+            >
+          </ion-item>
+          <ion-item>
+            <ion-input
+              data-test="viewer-contact"
+              label="Space contact ID"
+              labelPlacement="stacked"
+              autocomplete="off"
+              [value]="$contact()"
+              [disabled]="$busy()"
+              (ionInput)="$contact.set($any($event).detail.value ?? '')"
+            />
+          </ion-item>
+          <ion-item>
+            <ion-button
+              data-test="add-viewer"
+              [disabled]="$busy() || !$contact().trim()"
+              (click)="add($contact().trim())"
+              >Add viewer</ion-button
+            >
+            <ion-button
+              fill="outline"
+              color="medium"
+              data-test="remove-viewer"
+              [disabled]="$busy() || !$contact().trim()"
+              (click)="remove($contact().trim())"
+              >Remove viewer</ion-button
+            >
+          </ion-item>
+        }
+        @if ($busy()) {
+          <ion-item><ion-spinner name="dots" /></ion-item>
+        }
         @if ($list(); as list) {
           <ion-item data-test="viewer-count">
             <ion-label
@@ -151,14 +204,72 @@ export class HostViewersComponent {
   private readonly source = inject(ViewerRolesSource);
   private readonly life = new AbortController();
   protected readonly $contact = signal('');
+  protected readonly $query = signal('');
+  protected readonly $searching = signal(false);
+  protected readonly $searchUnavailable = signal(false);
+  private readonly $found = signal<readonly ShowContact[] | undefined>(
+    undefined,
+  );
+  /** Matches that are not viewers already. */
+  protected readonly $results = computed(() => {
+    const have = new Set(this.$list()?.viewers.map((v) => v.contactID));
+    return (this.$found() ?? []).filter((c) => !have.has(c.contactID));
+  });
+  protected readonly $searchHint = computed(() => {
+    const q = this.$query().trim();
+    if (this.$searchUnavailable() || this.$searching() || !q) return '';
+    if (q.length < 2) return 'Type at least 2 letters.';
+    const found = this.$found();
+    if (found === undefined) return '';
+    if (!found.length) return 'No one matches. Check the spelling.';
+    return this.$results().length
+      ? ''
+      : 'Everyone who matches is a viewer already.';
+  });
+  private searchTimer?: ReturnType<typeof setTimeout>;
+  private searchSeq = 0;
   protected readonly $busy = signal(false);
   protected readonly $list = signal<ShowViewers | undefined>(undefined);
   protected readonly $listProblem = signal(false);
   protected readonly $message = signal('');
   protected readonly $problem = signal('');
 
+  protected onQuery(value: string): void {
+    this.$query.set(value);
+    clearTimeout(this.searchTimer);
+    const seq = ++this.searchSeq;
+    const q = value.trim();
+    this.$found.set(undefined);
+    if (q.length < 2) {
+      this.$searching.set(false);
+      return;
+    }
+    this.$searching.set(true);
+    this.searchTimer = setTimeout(() => void this.search(q, seq), 300);
+  }
+
+  private async search(q: string, seq: number): Promise<void> {
+    try {
+      const found = await this.source.contacts(
+        this.code(),
+        q,
+        this.life.signal,
+      );
+      if (seq !== this.searchSeq || this.life.signal.aborted) return;
+      this.$found.set(found);
+    } catch {
+      if (seq !== this.searchSeq || this.life.signal.aborted) return;
+      this.$searchUnavailable.set(true);
+    } finally {
+      if (seq === this.searchSeq) this.$searching.set(false);
+    }
+  }
+
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.life.abort());
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.searchTimer);
+      this.life.abort();
+    });
     effect(() => {
       const code = this.code();
       untracked(() => void this.refresh(code));
@@ -179,13 +290,14 @@ export class HostViewersComponent {
     }
   }
 
-  protected async add(): Promise<void> {
-    const id = this.$contact().trim();
+  protected async add(id: string): Promise<void> {
     if (!id || this.$busy()) return;
     await this.run(async () => {
       const a = await this.source.grant(this.code(), id, this.life.signal);
       if (a?.contactID !== id || a.role !== 'viewer') throw new Error();
       this.$contact.set('');
+      this.$query.set('');
+      this.$found.set(undefined);
       this.$message.set('Viewer added. They can watch inside the call.');
       await this.refresh(this.code());
     }, 'The viewer could not be added. Check the contact ID and your permission to assign roles.');

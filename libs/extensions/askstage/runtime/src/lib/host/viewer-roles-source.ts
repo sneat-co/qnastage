@@ -19,6 +19,11 @@ export interface ShowViewers {
   readonly limit: number;
 }
 
+export interface ShowContact {
+  readonly contactID: string;
+  readonly name: string;
+}
+
 /** grant_staff_role / revoke_staff_role with role `viewer` (same body; a show has at most 20 viewers, a demo 2). */
 @Injectable({ providedIn: 'root' })
 export class ViewerRolesSource {
@@ -33,6 +38,19 @@ export class ViewerRolesSource {
         )
         .pipe(takeUntil(fromEvent(signal, 'abort'))),
     );
+  }
+
+  /** `GET askstage/show_contacts?code=&q=`: the Space's people matching 2+ characters (up to 20). */
+  async contacts(code: string, q: string, signal: AbortSignal) {
+    const a = await firstValueFrom(
+      this.api
+        .get<{ contacts: readonly ShowContact[] }>(
+          'askstage/show_contacts',
+          new HttpParams({ fromObject: { code, q } }),
+        )
+        .pipe(takeUntil(fromEvent(signal, 'abort'))),
+    );
+    return a?.contacts ?? [];
   }
 
   grant(code: string, contactID: string, signal: AbortSignal) {
