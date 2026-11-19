@@ -48,6 +48,7 @@ export type AskstageErrorCode =
   | 'channel_forbidden'
   | 'stream_key_unreadable'
   | 'vertical_destination_missing'
+  | 'caption_not_found'
   | 'guest_invite_invalid'
   | 'guest_invite_closed'
   | 'guest_invites_unavailable'
@@ -113,6 +114,7 @@ const ERROR_TEXT: Record<AskstageErrorCode, string> = {
   channel_forbidden:
     'You can’t stream to this channel. Ask its owner to link it here.',
   stream_key_unreadable: 'We could not use the saved key. Paste it again.',
+  caption_not_found: 'This person has no caption on this show yet.',
   vertical_destination_missing:
     'To also stream vertical, add a vertical stream key on the channel page or paste one.',
 };

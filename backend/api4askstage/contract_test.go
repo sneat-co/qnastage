@@ -153,6 +153,8 @@ func TestContract(t *testing.T) {
 	}
 	responses = append(responses, recorded{name: "start_video_show", w: started})
 	responses = append(responses, streamChannelsScenario(t)...)
+	responses = append(responses, captionScenario(t)...)
+	responses = append(responses, bannerScenario(t)...)
 	responses = append(responses, recordedQuestionScenario(t)...)
 	responses = append(responses, callInScenario(t)...)
 	responses = append(responses, promptScenario(t)...)

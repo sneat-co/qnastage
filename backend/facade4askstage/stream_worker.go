@@ -44,6 +44,9 @@ type streamEntry struct {
 	diagnostic               string
 	// vertical: the running stream was started with a portrait destination.
 	vertical bool
+	// adopted: this process took the stream over (Resume) and has not
+	// started it since.
+	adopted bool
 }
 
 func (e *streamEntry) markDirty() { e.generation = &streamGeneration{value: 1} }

@@ -29,6 +29,8 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { VERTICAL_STOPPED } from './video-picture';
+import { HostCaptionsComponent } from '../captions/host-captions.component';
+import { StreamStatusLineComponent } from './stream-status-line.component';
 import { AlertController } from '@ionic/angular/alert-controller';
 import { IonBackButton } from '@ionic/angular/ion-back-button';
 import { IonBadge } from '@ionic/angular/ion-badge';
@@ -134,6 +136,8 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
     HostViewersComponent,
     HostGuestsComponent,
     VideoStartPanelComponent,
+    HostCaptionsComponent,
+    StreamStatusLineComponent,
     HostBroadcastPanelComponent,
     HostCallInOffersComponent,
     HostCallInTurnComponent,

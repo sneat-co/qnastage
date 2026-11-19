@@ -1,0 +1,14 @@
+{
+  "status": 404,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "error": {
+      "code": "caption_not_found",
+      "message": "This person has no caption on this show yet."
+    }
+  }
+}

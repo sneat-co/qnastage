@@ -150,6 +150,7 @@ func (f *Facade) WithdrawBroadcastConsentByCode(ctx context.Context, caller Call
 	}
 	answer := &BroadcastWithdrawalAnswer{Consent: "absent", Cleanup: BroadcastWithdrawalCleanup{Scope: "current_call_in", State: "not_needed"}}
 	f.notifyVideoInvalidated(ctx, show)
+	f.dropFeatured(ctx, show, caller.UserID) // no consent: off the picture now
 	if saved.Present {
 		answer.Consent = "withdrawn"
 	}
