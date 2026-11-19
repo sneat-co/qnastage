@@ -8,7 +8,7 @@ export interface ReferralObservation {
   readonly at: string;
 }
 
-/** The shared @sneat/auth-core referral store exports, once released. */
+/** The shared @sneat/auth-core referral store exports used by the application. */
 export interface ReferralDeviceStore {
   isReferralCode(value: unknown): value is string;
   captureReferralFromUrl(url: URL): boolean;
