@@ -19,7 +19,17 @@ async function installLoopback(actors, file, fault = '') {
         const roster = { local };
         const room = await call.room();
         Object.assign(call, {
-          participants: () => roster,
+          participants() {
+            if (
+              fault === 'duplicate-roster' &&
+              label === 'staff' &&
+              roster['qa-alice'] &&
+              roster['qa-bob']
+            ) {
+              return { ...roster, 'qa-bob': roster['qa-alice'] };
+            }
+            return roster;
+          },
           subscribeToTracksAutomatically: () => true,
           async setInputDevicesAsync({ audioSource, videoSource }) {
             if (label === 'guest' && fault === 'foreign-audio') {
@@ -43,6 +53,25 @@ async function installLoopback(actors, file, fault = '') {
                 await ctx.close();
               });
             }
+            if (label === 'alice' && fault === 'foreign-video') {
+              const canvas = document.createElement('canvas');
+              canvas.width = 96;
+              canvas.height = 64;
+              const drawing = canvas.getContext('2d');
+              const paint = () => {
+                drawing.fillStyle = 'rgb(20,220,20)';
+                drawing.fillRect(0, 0, 96, 64);
+                drawing.fillStyle = 'rgb(20,220,225)';
+                drawing.fillRect(8, 8, 16, 16);
+              };
+              paint();
+              videoSource = canvas.captureStream(12).getVideoTracks()[0];
+              const tick = setInterval(paint, 65);
+              cleanup.push(() => {
+                clearInterval(tick);
+                videoSource.stop();
+              });
+            }
             for (const { audio, video } of links) {
               await audio.sender.replaceTrack(
                 fault === 'missing-audio' && label === 'guest'
@@ -58,7 +87,6 @@ async function installLoopback(actors, file, fault = '') {
         window.localRtp = {
           room: room.name,
           links,
-          audio: [],
           roster,
           label,
           async add(other, offering) {
@@ -237,19 +265,36 @@ async function localControls() {
         options,
       ),
     );
-    const groups = [
+    let groups = [
       ['guest', 'staff'],
       ['alice', 'bob'],
     ];
-    for (const fault of ['', 'cross-room', 'missing-audio', 'foreign-audio']) {
+    for (const fault of [
+      '',
+      'cross-room',
+      'missing-audio',
+      'foreign-audio',
+      'foreign-video',
+      'duplicate-roster',
+    ]) {
+      if (fault === 'duplicate-roster') {
+        const staff = actors.find((a) => a.label === 'staff');
+        staff.room = roomB;
+        await staff.page.evaluate((name) => {
+          window.localOnlyDailyFixture.room = async () => ({ name });
+        }, roomB);
+        groups = [['guest'], ['staff', 'alice', 'bob']];
+      }
       await installLoopback(actors, 'sdk.js', fault);
       try {
         if (fault) {
           await assert.rejects(
             observeGroups(actors, groups, 'sdk.js'),
-            fault === 'cross-room'
+            ['cross-room', 'duplicate-roster'].includes(fault)
               ? /unexpected remote participant roster/
-              : /incomplete remote media|unexpected or missing remote audio/,
+              : fault === 'foreign-video'
+                ? /unexpected or missing remote video marker/
+                : /incomplete remote media|unexpected or missing remote audio/,
           );
         } else {
           const report = await observeGroups(actors, groups, 'sdk.js');

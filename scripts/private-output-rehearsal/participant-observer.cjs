@@ -108,18 +108,21 @@ async function attach({ file, roomName, marker }) {
   tone.connect(volume).connect(mic);
   tone.start();
   const stop = async () => {
-    if (
-      sdk.getCallInstance() === call &&
-      call.meetingState() === 'joined-meeting'
-    ) {
-      call.setLocalAudio(false);
-      call.setLocalVideo(false);
+    try {
+      if (
+        sdk.getCallInstance() === call &&
+        call.meetingState() === 'joined-meeting'
+      ) {
+        call.setLocalAudio(false);
+        call.setLocalVideo(false);
+      }
+    } finally {
+      clearInterval(ticker);
+      camera.getTracks().forEach((track) => track.stop());
+      mic.stream.getTracks().forEach((track) => track.stop());
+      tone.stop();
+      await audio.close();
     }
-    clearInterval(ticker);
-    camera.getTracks().forEach((track) => track.stop());
-    mic.stream.getTracks().forEach((track) => track.stop());
-    tone.stop();
-    await audio.close();
   };
   try {
     await audio.resume();
@@ -146,10 +149,15 @@ async function observe(state, { peers, markers, samples }) {
       all.local?.session_id !== session
     )
       throw Error('admitted session changed');
-    const members = Object.values(all).filter((p) => !p.local);
+    const members = Object.entries(all)
+      .filter(([key]) => key !== 'local')
+      .map(([, participant]) => participant);
+    const observed = new Set(members.map((p) => p.session_id));
     if (
-      members.length !== peers.length ||
-      members.some((p) => !peers.some((peer) => peer.id === p.session_id))
+      members.some((p) => p.local) ||
+      observed.size !== members.length ||
+      observed.size !== peers.length ||
+      !peers.every((peer) => observed.has(peer.id))
     )
       throw Error('unexpected remote participant roster');
     return members;
@@ -201,8 +209,8 @@ async function observe(state, { peers, markers, samples }) {
       video.playsInline = true;
       video.srcObject = new MediaStream([v.track, a.track]);
       const canvas = document.createElement('canvas');
-      canvas.width = 1;
-      canvas.height = 1;
+      canvas.width = 96;
+      canvas.height = 64;
       const drawing = canvas.getContext('2d', { willReadFrequently: true });
       readers.push({
         peer,
@@ -249,8 +257,20 @@ async function observe(state, { peers, markers, samples }) {
         )
           throw Error('missing fresh remote frame');
         reader.lastTime = video.currentTime;
-        drawing.drawImage(video, 0, 0, 1, 1);
-        const rgb = drawing.getImageData(0, 0, 1, 1).data;
+        const { width, height } = drawing.canvas;
+        drawing.drawImage(video, 0, 0, width, height);
+        const frame = drawing.getImageData(0, 0, width, height).data;
+        const expected = markers[peer.label].rgb;
+        for (let i = 0; i < frame.length; i += 4) {
+          if (
+            expected.some(
+              (c, channel) => Math.abs(c - frame[i + channel]) >= 28,
+            )
+          )
+            throw Error(
+              'unexpected or missing remote video marker in ' + peer.label,
+            );
+        }
         const signal = new Float32Array(analyser.fftSize);
         analyser.getFloatTimeDomainData(signal);
         for (const [label, mark] of Object.entries(markers)) {
@@ -262,13 +282,7 @@ async function observe(state, { peers, markers, samples }) {
             im += signal[i] * Math.sin(angle);
           }
           const power = (2 * Math.hypot(re, im)) / signal.length;
-          const color = mark.rgb.every(
-            (component, index) => Math.abs(component - rgb[index]) < 28,
-          );
-          if (
-            color !== (label === peer.label) ||
-            power > 0.035 !== (label === peer.label)
-          )
+          if (power > 0.035 !== (label === peer.label))
             throw Error(
               'unexpected or missing remote audio/video marker ' +
                 label +
@@ -276,8 +290,6 @@ async function observe(state, { peers, markers, samples }) {
                 peer.label +
                 ', sample ' +
                 iteration +
-                ', RGB ' +
-                Array.from(rgb).slice(0, 3) +
                 ', tone ' +
                 power.toFixed(3),
             );
@@ -286,7 +298,7 @@ async function observe(state, { peers, markers, samples }) {
     }
     if ((await call.room())?.name !== roomName)
       throw Error('room changed during observation');
-    return { received: peers.map((peer) => peer.label).sort(), samples };
+    return { received: readers.map(({ peer }) => peer.label).sort(), samples };
   } finally {
     for (const { video, source } of readers) {
       video.pause();
