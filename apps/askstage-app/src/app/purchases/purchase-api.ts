@@ -1,8 +1,23 @@
-import { HttpParams } from '@angular/common/http';
+import { HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom } from 'rxjs';
 import type { CheckoutPlan } from '../checkout/checkout-selection';
+
+export function purchaseErrorCode(err: unknown, code: string, status = 409) {
+  return (
+    err instanceof HttpErrorResponse &&
+    err.status === status &&
+    err.error?.error?.code === code
+  );
+}
+
+export function needsAudienceVerification(err: unknown) {
+  return (
+    purchaseErrorCode(err, 'purchase_audience_unverified') ||
+    purchaseErrorCode(err, 'purchase_audience_unavailable', 503)
+  );
+}
 
 export type PurchasePlan = Exclude<CheckoutPlan, 'single'>;
 export const planNames: Record<PurchasePlan, string> = {

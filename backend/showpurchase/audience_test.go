@@ -359,3 +359,57 @@ func TestOnlySupportedPlansCanReachTheAudienceReader(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, ValidCheckoutRequestID("__reserved__"))
 }
+
+func TestMissingManualAudienceBlocksNewCheckoutAndPreviouslyAcceptedRenewal(t *testing.T) {
+	for _, platform := range []string{"youtube", "other-platform"} {
+		t.Run(platform, func(t *testing.T) {
+			c, authority, scope, locator := audienceEnv(t)
+			ctx := t.Context()
+			at := authority.evidence.MeasuredAt
+			locator.Platform = platform
+			authority.evidence.Platform = platform
+			authority.evidence.Source = "confirmed"
+			authority.evidence.OperatorID = "test_operator"
+			authority.evidence.Subscribers = 1000
+			offer, err := SelectOffer("weekly", "0")
+			require.NoError(t, err)
+			paid := &reviewReceipt{paid: Purchase{Settlement: Settlement{ID: "period", OrderID: "original", Scope: scope, Offer: offer, Start: at.Add(-time.Hour), End: at.Add(5 * time.Minute)}, Renewing: true, RenewalReference: &RenewalReference{Platform: platform, ChannelID: authority.evidence.ChannelID}}}
+			renewals, err := NewRenewals(paid, authority, func() time.Time { return at }, 10*time.Minute)
+			require.NoError(t, err)
+			decision, err := renewals.Review(ctx, scope, paid.paid.ID)
+			require.NoError(t, err)
+			_, err = renewals.Accept(ctx, scope, paid.paid.ID, decision.Revision)
+			require.NoError(t, err)
+			require.Equal(t, RenewalAccepted, paid.paid.NextRenewal.Decision)
+			quote, err := c.Quote(ctx, scope, locator, "pack5", "attempt")
+			require.NoError(t, err)
+			// A prior reviewed price cannot provide the next reading. Use the actual
+			// product reader with a hidden count and no manual channel evidence.
+			reads := 0
+			reader := YouTubePurchaseAudience{Now: func() time.Time { return at }, Transport: audienceTrip(func(r *http.Request) (*http.Response, error) {
+				reads++
+				require.Equal(t, "youtube", platform)
+				body := `{"items":[{"id":"UCaaaaaaaaaaaaaaaaaaaaaa","statistics":{"hiddenSubscriberCount":true,"subscriberCount":"0"}}]}`
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			c.resolver, renewals.resolver = reader, reader
+			_, err = c.Quote(ctx, scope, locator, "pack5", "attempt")
+			require.ErrorIs(t, err, ErrAudienceUnverified)
+			_, err = c.Confirm(ctx, scope, locator, "pack5", quote.Revision, "attempt")
+			require.ErrorIs(t, err, ErrAudienceUnverified)
+			require.Empty(t, authority.existing.ID)
+			require.Empty(t, authority.posted)
+			_, err = renewals.Review(ctx, scope, paid.paid.ID)
+			require.ErrorIs(t, err, ErrAudienceUnverified)
+			permit, err := renewals.Authorize(ctx, scope, paid.paid.ID)
+			require.ErrorIs(t, err, ErrAudienceUnverified)
+			require.False(t, permit.FirstSend)
+			require.Equal(t, RenewalAccepted, paid.paid.NextRenewal.Decision)
+			if platform == "youtube" {
+				require.Equal(t, 4, reads)
+			} else {
+				require.Zero(t, reads)
+			}
+		})
+	}
+}
