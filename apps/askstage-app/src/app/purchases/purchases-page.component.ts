@@ -1,3 +1,7 @@
+import {
+  ASKSTAGE_OPEN_CHECKOUT_PLANS,
+  checkoutOpen,
+} from '../checkout/checkout-admission';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -177,8 +181,12 @@ export class PurchasesPageComponent implements OnDestroy {
       : [];
   });
   protected readonly offer = computed(() => checkoutSelection(this.params()));
+  private readonly openPlans = inject(ASKSTAGE_OPEN_CHECKOUT_PLANS);
   protected readonly single = computed(
-    () => !this.billing() && this.offer()?.plan === 'single',
+    () =>
+      !this.billing() &&
+      this.offer()?.plan === 'single' &&
+      checkoutOpen(this.openPlans, 'single'),
   );
   protected readonly firstPurchase = computed(() => {
     const offer = this.offer();
@@ -193,6 +201,7 @@ export class PurchasesPageComponent implements OnDestroy {
       this.billing() ||
       this.params().has('space') ||
       !offer ||
+      !checkoutOpen(this.openPlans, offer.plan) ||
       offer.plan === 'single'
     )
       return undefined;
@@ -230,7 +239,14 @@ export class PurchasesPageComponent implements OnDestroy {
   protected readonly checkouts = computed(() => {
     const scope = this.scope();
     const offer = this.offer();
-    if (!scope || scope.billing || !offer || offer.plan === 'single') return [];
+    if (
+      !scope ||
+      scope.billing ||
+      !offer ||
+      !checkoutOpen(this.openPlans, offer.plan) ||
+      offer.plan === 'single'
+    )
+      return [];
     return [
       {
         spaceID: scope.spaceID,

@@ -1,4 +1,8 @@
 import {
+  ASKSTAGE_OPEN_CHECKOUT_PLANS,
+  checkoutOpen,
+} from './checkout-admission';
+import {
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -57,6 +61,9 @@ import {
       <main class="checkout">
         <a href="/pricing/">Back to pricing</a>
         <h1>Review your plan</h1>
+        @if ($selection() && !canContinue()) {
+          <p role="status">Paid checkout has not opened for this plan.</p>
+        }
         <ion-select
           class="audience-size"
           label="Audience size"
@@ -184,7 +191,9 @@ import {
             aria-live="polite"
             aria-atomic="true"
           >
-            <h2 id="checkout-total">Total to pay</h2>
+            <h2 id="checkout-total">
+              {{ canContinue() ? 'Total to pay' : 'Plan price' }}
+            </h2>
             <p class="total">
               <strong>€{{ selection.total }}</strong>
               @switch (selection.plan) {
@@ -250,22 +259,26 @@ import {
             >
           </p>
           <p>
-            <a
-              routerLink="/purchases"
-              [queryParams]="{
-                tier: selection.tier,
-                plan: selection.plan,
-                space: $query().get('space'),
-                show: selection.plan === 'single' ? scopedShow() : null,
-              }"
-              >{{
-                selection.plan === 'single'
-                  ? scopedShow()
-                    ? 'Continue with this show'
-                    : 'Choose a show'
-                  : 'Continue with this plan'
-              }}</a
-            >
+            @if (canContinue()) {
+              <a
+                routerLink="/purchases"
+                [queryParams]="{
+                  tier: selection.tier,
+                  plan: selection.plan,
+                  space: $query().get('space'),
+                  show: selection.plan === 'single' ? scopedShow() : null,
+                }"
+                >{{
+                  selection.plan === 'single'
+                    ? scopedShow()
+                      ? 'Continue with this show'
+                      : 'Choose a show'
+                    : 'Continue with this plan'
+                }}</a
+              >
+            } @else {
+              <a routerLink="/purchases">Manage existing purchases</a>
+            }
           </p>
         } @else {
           <p role="alert">
@@ -363,6 +376,11 @@ export class CheckoutPageComponent {
       q.getAll('show').length === 1
       ? q.get('show')
       : null;
+  });
+  private readonly openPlans = inject(ASKSTAGE_OPEN_CHECKOUT_PLANS);
+  protected readonly canContinue = computed(() => {
+    const offer = this.$selection();
+    return !!offer && checkoutOpen(this.openPlans, offer.plan);
   });
   protected readonly tiers = checkoutTiers;
 

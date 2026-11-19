@@ -11,7 +11,10 @@ import {
 } from '@sneat/extension-askstage';
 import { BehaviorSubject, of } from 'rxjs';
 import { appRoutes } from '../app.routes';
-import { sneatAuthGuard } from '@sneat/auth-core';
+import {
+  ASKSTAGE_OPEN_CHECKOUT_PLANS,
+  purchaseEntryGuard,
+} from '../checkout/checkout-admission';
 import {
   hostedCheckoutURL,
   PurchaseApi,
@@ -122,6 +125,10 @@ describe('organizer purchase management', () => {
     api = createApi();
     TestBed.configureTestingModule({
       providers: [
+        {
+          provide: ASKSTAGE_OPEN_CHECKOUT_PLANS,
+          useValue: ['single', 'pack5', 'pack10', 'weekly', 'monthly'],
+        },
         provideRouter([
           { path: 'purchases', component: PurchasesPageComponent },
         ]),
@@ -307,7 +314,7 @@ describe('organizer purchase management', () => {
   }
   it('guards purchase management and requires an authorized team choice', async () => {
     expect(appRoutes.find((r) => r.path === 'purchases')?.canActivate).toEqual([
-      sneatAuthGuard,
+      purchaseEntryGuard,
     ]);
     const h = await RouterTestingHarness.create('/purchases?space=foreign');
     await settle(h);
@@ -320,7 +327,8 @@ describe('organizer purchase management', () => {
     expect(api.list).toHaveBeenCalledWith('b');
     expect(api.checkout).not.toHaveBeenCalled();
   });
-  it('shows the whole current-period surrender and reuses the request ID after ambiguous failure', async () => {
+  it('returns a previously purchased period with admissions closed and reuses the request ID after an ambiguous failure', async () => {
+    TestBed.overrideProvider(ASKSTAGE_OPEN_CHECKOUT_PLANS, { useValue: [] });
     const h = await RouterTestingHarness.create('/purchases?space=a');
     await settle(h);
     click(h, 'Get refund (up to €39)');

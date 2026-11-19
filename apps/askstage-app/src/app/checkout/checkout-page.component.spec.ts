@@ -1,3 +1,4 @@
+import { ASKSTAGE_OPEN_CHECKOUT_PLANS } from './checkout-admission';
 import { TestBed } from '@angular/core/testing';
 import {
   NavigationEnd,
@@ -62,7 +63,30 @@ describe('public AskStage checkout route', () => {
   );
   afterEach(() => TestBed.resetTestingModule());
 
+  it('keeps a closed bookmarked offer public, with its price and separate management link', async () => {
+    const harness = await RouterTestingHarness.create(
+      '/purchases?tier=0&plan=pack5',
+    );
+    expect(TestBed.inject(Router).url).toBe('/checkout?tier=0&plan=pack5');
+    expect(harness.routeNativeElement?.textContent).toContain(
+      'Paid checkout has not opened for this plan.',
+    );
+    expect(
+      harness.routeNativeElement?.querySelector('.total')?.textContent,
+    ).toContain('€75');
+    expect(
+      harness.routeNativeElement?.querySelector('a[href="/purchases"]')
+        ?.textContent,
+    ).toContain('Manage existing purchases');
+    expect(
+      harness.routeNativeElement?.querySelector('a[href^="/purchases?"]'),
+    ).toBeNull();
+  });
+
   it('loads the real root route and changes plans using the URL', async () => {
+    TestBed.overrideProvider(ASKSTAGE_OPEN_CHECKOUT_PLANS, {
+      useValue: ['single'],
+    });
     const harness = await RouterTestingHarness.create(
       '/checkout?tier=1&plan=single&price=1',
     );
@@ -174,7 +198,24 @@ describe('public AskStage checkout route', () => {
     },
   );
 
+  it('retains the original show when single-show admissions are open', async () => {
+    TestBed.overrideProvider(ASKSTAGE_OPEN_CHECKOUT_PLANS, {
+      useValue: ['single'],
+    });
+    const h = await RouterTestingHarness.create(
+      '/checkout?tier=2&plan=single&space=demo-studio&show=sh_demo0000000000000001',
+    );
+    const link = h.routeNativeElement?.querySelector('a[href^="/purchases?"]');
+    expect(link?.textContent?.trim()).toBe('Continue with this show');
+    expect(link?.getAttribute('href')).toBe(
+      '/purchases?tier=2&plan=single&space=demo-studio&show=sh_demo0000000000000001',
+    );
+  });
+
   it('passes the selected team, tier and plan into authenticated purchase management', async () => {
+    TestBed.overrideProvider(ASKSTAGE_OPEN_CHECKOUT_PLANS, {
+      useValue: ['pack10'],
+    });
     const harness = await RouterTestingHarness.create(
       '/checkout?tier=2&plan=pack10&space=teamA',
     );
