@@ -53,7 +53,7 @@ describe('EditShowPageComponent', () => {
         title: 'AMA: small rooms',
       },
     ]);
-    expect(navigate).toHaveBeenCalledWith(['/', 'rc8zf4'], {
+    expect(navigate).toHaveBeenCalledWith(['/show', 'rc8zf4'], {
       replaceUrl: true,
     });
     expect(TestBed.inject(PlanLookup).take('rc8zf4')?.title).toBe(
@@ -101,7 +101,7 @@ describe('EditShowPageComponent', () => {
     el(fixture, 'save').click();
     await settle(fixture);
     expect(api.edits).toEqual([]);
-    expect(navigate).toHaveBeenCalledWith(['/', 'rc8zf4'], {
+    expect(navigate).toHaveBeenCalledWith(['/show', 'rc8zf4'], {
       replaceUrl: true,
     });
   });

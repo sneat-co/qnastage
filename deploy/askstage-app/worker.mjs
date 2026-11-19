@@ -26,7 +26,12 @@ export const pages = new Set([
   '/sso/setup',
 ]);
 export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
-export const showRoute = new RegExp(`^/(?:${code}(?:/edit)?|(?:host|follow-up)/${code})$`);
+// Every page with a code lives under a prefix (founder, 2026-11-19): /show/{code}
+// (and /edit) and /host/{code}; a participant never leaves /show/{code}. The bare /{code}, /{code}/edit and
+// /follow-up/{code} are legacy links the app redirects; keep forwarding them.
+export const showRoute = new RegExp(
+  `^/(?:(?:show|host|follow-up)/${code}|show/${code}/edit|${code}(?:/edit)?)$`,
+);
 export const ssoRoute = /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
 
 export default {

@@ -229,11 +229,11 @@ type ListState =
                           <h3>
                             <a
                               class="row-link"
-                              [routerLink]="['/', show.code]"
+                              [routerLink]="['/show', show.code]"
                               >{{ show.title }}</a
                             >
                           </h3>
-                          <p>askstage.tv/{{ show.code }}</p>
+                          <p>askstage.tv/show/{{ show.code }}</p>
                           @if (startOf(show); as when) {
                             <p data-test="row-start">{{ when }}</p>
                           }
@@ -270,14 +270,14 @@ type ListState =
                     } @else {
                       <ion-item
                         button
-                        [routerLink]="['/', show.code]"
+                        [routerLink]="['/show', show.code]"
                         data-test="plan"
                         animate.enter="enter"
                         animate.leave="leave"
                       >
                         <ion-label>
                           <h3>{{ show.title }}</h3>
-                          <p>askstage.tv/{{ show.code }}</p>
+                          <p>askstage.tv/show/{{ show.code }}</p>
                         </ion-label>
                         @for (s of [show.state]; track s) {
                           <ion-badge

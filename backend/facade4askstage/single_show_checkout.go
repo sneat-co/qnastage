@@ -286,7 +286,7 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 	}
 	code := current.show.Code
 	return SingleShowCheckoutAnswer{Show: current.quote.Show, ChargeID: prepared.ChargeID, State: opened.State, URL: opened.URL, RetryAfter: opened.RetryAfter, Terms: current.quote.Terms,
-		ReturnPath: fmt.Sprintf("/%s?%s", code, url.Values{"singleTier": {current.quote.Tier}, "space": {string(current.quote.Show.SpaceID)}, "show": {current.quote.Show.ShowID}}.Encode())}, nil
+		ReturnPath: fmt.Sprintf("/show/%s?%s", code, url.Values{"singleTier": {current.quote.Tier}, "space": {string(current.quote.Show.SpaceID)}, "show": {current.quote.Show.ShowID}}.Encode())}, nil
 }
 
 // Provider/storage diagnostics can contain private request data. Only known

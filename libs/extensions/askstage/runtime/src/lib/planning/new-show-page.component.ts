@@ -538,7 +538,7 @@ export class NewShowPageComponent {
       this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);
       this.lookup.hold(show);
       this.navigatingGeneration = generation;
-      const navigated = await this.router.navigate(['/', show.code], {
+      const navigated = await this.router.navigate(['/show', show.code], {
         replaceUrl: true,
         ...(this.checkoutTier()
           ? {

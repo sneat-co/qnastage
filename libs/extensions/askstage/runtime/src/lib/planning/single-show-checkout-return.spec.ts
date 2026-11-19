@@ -70,8 +70,8 @@ describe('single-show private per-tab TEST return', () => {
   });
   it.each([
     '//evil.test/rc8zf4?singleTier=2&space=space&show=show',
-    '/rc8zf4?singleTier=2&space=wrong&show=show',
-    '/rc8zf4?singleTier=2&space=space&show=show&next=https://evil.test',
+    '/show/rc8zf4?singleTier=2&space=wrong&show=show',
+    '/show/rc8zf4?singleTier=2&space=space&show=show&next=https://evil.test',
   ])('rejects an arbitrary server return path %s', (path) => {
     expect(
       matchingSingleShowReturnPath(path, DATED_SHOW, {
@@ -119,7 +119,7 @@ describe('single-show private per-tab TEST return', () => {
       f.componentRef.setInput('outcome', outcome);
       expect(await settle(f)).toContain('does not confirm payment');
       f.nativeElement.querySelector('button').click();
-      expect(navigate).toHaveBeenCalledWith(['/', record.code], {
+      expect(navigate).toHaveBeenCalledWith(['/show', record.code], {
         queryParams: {
           singleTier: '2',
           space: record.spaceID,

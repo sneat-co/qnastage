@@ -8,7 +8,7 @@
 //   this page ──Back──▶ /host
 //   this page (signed out) ──Sign in──▶ /login#/host/{code} ──▶ back here
 //   this page (unknown code, not staff, or no connection) ──Enter another code──▶ /host
-//   this page ──Open the audience page──▶ /{code} (new tab)
+//   this page ──Open the audience page──▶ /show/{code} (new tab)
 //   every command ──▶ stays here; the lists refresh from the server
 //   this page (staff confirmed) ──Open video room──▶ shared room panel ──Back──▶ dashboard
 

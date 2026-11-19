@@ -14,7 +14,7 @@ test('home page offers to join a show by code', async ({ page }) => {
 test('the audience page renders the demo show on localhost', async ({ page }) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (e) => pageErrors.push(String(e)));
-  await page.goto('/k7f2xm?demo');
+  await page.goto('/show/k7f2xm?demo');
   await expect(page.getByText('Up next · by votes')).toBeVisible();
   await expect(page.getByText('Can you freeze cooked rice safely?')).toBeVisible();
   expect(pageErrors, `uncaught page errors:\n${pageErrors.join('\n')}`).toEqual([]);

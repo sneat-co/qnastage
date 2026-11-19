@@ -93,7 +93,7 @@ describe('NewShowPageComponent', () => {
     el(fixture, 'create').click();
     await settle(fixture);
     expect(api.creates[0].level?.kind).toBe('video');
-    expect(navigate).toHaveBeenCalledWith(['/', 'rc8zf4'], {
+    expect(navigate).toHaveBeenCalledWith(['/show', 'rc8zf4'], {
       replaceUrl: true,
       queryParams: {
         singleTier: '2',
@@ -121,7 +121,7 @@ describe('NewShowPageComponent', () => {
       settings: { visibility: 'unlisted', callerSeconds: 120, counters: 10 },
       level: { kind: 'text' },
     });
-    expect(navigate).toHaveBeenCalledWith(['/', 'rc8zf4'], {
+    expect(navigate).toHaveBeenCalledWith(['/show', 'rc8zf4'], {
       replaceUrl: true,
     });
     expect(TestBed.inject(PlanLookup).take('rc8zf4')?.id).toBe(
@@ -290,7 +290,7 @@ describe('NewShowPageComponent', () => {
       },
     ]);
     expect(api.creates[0].spaceID).toBe('grp_askstage-organiser-space');
-    expect(navigate).toHaveBeenCalledWith(['/', 'rc8zf4'], {
+    expect(navigate).toHaveBeenCalledWith(['/show', 'rc8zf4'], {
       replaceUrl: true,
     });
   });

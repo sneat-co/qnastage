@@ -13,7 +13,10 @@ export {
 export { provideAskstage } from './lib/provide-askstage';
 export {
   askstageRoutes,
+  followUpCodeMatcher,
   hostCodeMatcher,
+  legacyEditCodeMatcher,
+  legacyShowCodeMatcher,
   showCodeMatcher,
 } from './lib/askstage-routing';
 export { SHOW_CODE_PATTERN, showCodeFrom } from './lib/audience/question-form';

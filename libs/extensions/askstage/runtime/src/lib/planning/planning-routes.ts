@@ -1,18 +1,18 @@
 // The planning screens' routes. Flow map:
 //
 //   side menu "My shows" ──▶ /shows (the plans of one Space, ?space=)
-//   /shows ──"Plan a show"──▶ /shows/new?space= ──Create──▶ /{code} (replaceUrl)
+//   /shows ──"Plan a show"──▶ /shows/new?space= ──Create──▶ /show/{code} (replaceUrl)
 //   /shows/new ──Cancel──▶ /shows?space=
-//   /shows ──a plan──▶ /{code} (the planned page)
-//   /{code} ──Edit──▶ /{code}/edit ──Save / Cancel──▶ /{code} (replaceUrl)
-//   /{code} ──Delete, confirmed──▶ /shows?space= (replaceUrl)
-//   /{code} ──Publish (text, dated)──▶ stays; the badge turns "Published"
-//   /{code} ──Publish (video)──▶ stays; "Paid video shows are not available yet"
-//   /{code} (published) ──Cancel show, confirmed──▶ stays; "Cancelled"
+//   /shows ──a plan──▶ /show/{code} (the planned page)
+//   /show/{code} ──Edit──▶ /show/{code}/edit ──Save / Cancel──▶ /show/{code} (replaceUrl)
+//   /show/{code} ──Delete, confirmed──▶ /shows?space= (replaceUrl)
+//   /show/{code} ──Publish (text, dated)──▶ stays; the badge turns "Published"
+//   /show/{code} ──Publish (video)──▶ stays; "Paid video shows are not available yet"
+//   /show/{code} (published) ──Cancel show, confirmed──▶ stays; "Cancelled"
 //   /shows (a published row) ──Cancel show, confirmed──▶ stays; "Cancelled"
-//   /{code} ──"My shows"──▶ /shows?space=
+//   /show/{code} ──"My shows"──▶ /shows?space=
 //
-// askstage.tv/{code} is the audience's page (askstageRoutes). A plan has the
+// askstage.tv/show/{code} is the audience's page (askstageRoutes). A plan has the
 // same address from its creation (owner, Sheet 1a Q4): the planned page
 // matches it first, but only when show_by_code answers a plan to the signed-in
 // caller (its Space's owner or admin). Everyone else falls through to the
@@ -95,12 +95,12 @@ async function canPlan(planner: Planner): Promise<boolean> {
   );
 }
 
-/** Matches /{code} for a plan the signed-in caller may see; anyone else gets the audience page. */
+/** Matches /show/{code} for a plan the signed-in caller may see; anyone else gets the audience page. */
 export const plannedShowMatch: CanMatchFn = async (_route, segments) => {
   const api = inject(ASKSTAGE_PLANNING_API);
   const lookup = inject(PlanLookup);
   const planner = inject(ASKSTAGE_PLANNER);
-  const code = segments[0]?.path.toLowerCase();
+  const code = segments[1]?.path.toLowerCase();
   if (!code || !(await signedIn())) return false;
   if (!(await canPlan(planner))) return false;
   try {
@@ -121,16 +121,17 @@ export const plannerGuard: CanActivateFn = async (_route, state) => {
   return router.parseUrl(loginRedirectPath(state.url));
 };
 
-/** Matches askstage.tv/{code}/edit. */
+/** Matches askstage.tv/show/{code}/edit. */
 export function editShowMatcher(segments: UrlSegment[]): UrlMatchResult | null {
-  if (segments.length !== 2 || segments[1].path !== 'edit') return null;
-  const code = segments[0].path.toLowerCase();
+  if (segments.length !== 3 || segments[0].path !== 'show') return null;
+  if (segments[2].path !== 'edit') return null;
+  const code = segments[1].path.toLowerCase();
   if (!SHOW_CODE_PATTERN.test(code)) return null;
   return { consumed: segments, posParams: { code: new UrlSegment(code, {}) } };
 }
 
 /**
- * askstage.tv/{code} for the planned page: the audience page's matcher, as
+ * askstage.tv/show/{code} for the planned page: the audience page's matcher, as
  * its own function so the two routes stay told apart.
  */
 export function plannedShowMatcher(

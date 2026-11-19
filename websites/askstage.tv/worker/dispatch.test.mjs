@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import fs from 'node:fs';
 import dispatcher from './dispatch.mjs';
 
 const origin = 'https://askstage.tv';
@@ -15,6 +16,9 @@ function bindings(app, marketing = () => new Response(null, { status: 404 })) {
 }
 
 const expectedDocuments = [
+  '/show/k7f2xm',
+  '/show/K7F2XM/edit',
+  // Legacy links: forwarded so the app redirects them.
   '/k7f2xm',
   '/K7F2XM/edit',
   '/host',
@@ -213,6 +217,11 @@ test('passes marketing, exclusions and unsupported methods to the original asset
     ['GET', '/gigs/example', 404],
     ['GET', '/HOST/k7f2xm', 404],
     ['GET', '/k7f2xm/EDIT', 404],
+    ['GET', '/show', 404],
+    ['GET', '/show/', 404],
+    ['GET', '/show/k7f2x', 404],
+    ['GET', '/show/k7f2xm/extra', 404],
+    ['GET', '/show/k7f2xm/', 404],
     ['GET', '/k7f2xm/edit/extra', 404],
     ['GET', '/k7f2xm/', 404],
     ['GET', '/i7f2xm', 404],
@@ -318,4 +327,16 @@ test('revalidating an app document preserves the cached media policy', async () 
   assert.equal(validated.status, 304);
   assert.equal(validated.headers.get('ETag'), cached.headers.get('ETag'));
   assert.equal(validated.headers.has('Permissions-Policy'), false);
+});
+
+test('no landing page is shadowed by an app prefix or a bare code', () => {
+  // Landing top-level names (and locale prefixes) must not collide with the
+  // app's code prefixes, nor look like a six-character show code.
+  const publicDir = new URL('../public/', import.meta.url);
+  const showCode = /^[2-9bcdfghjkmnpqrstvwxz]{6}$/i;
+  for (const entry of fs.readdirSync(publicDir)) {
+    const name = entry.replace(/\.[^.]+$/, '');
+    assert.equal(['show', 'host', 'follow-up'].includes(name), false, entry);
+    assert.equal(showCode.test(name), false, entry);
+  }
 });

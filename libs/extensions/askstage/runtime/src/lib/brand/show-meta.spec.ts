@@ -14,7 +14,7 @@ describe('showMeta', () => {
     expect(m).toEqual({
       title: 'Cooking on a budget · AskStage.tv',
       description: 'A live hour on cooking well for less.',
-      url: 'https://askstage.tv/k7f2xm',
+      url: 'https://askstage.tv/show/k7f2xm',
       noindex: false,
       canonical: true,
     });

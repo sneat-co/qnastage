@@ -12,7 +12,7 @@
     "state": "awaiting_payment",
     "url": "https://checkout.stripe.com/c/pay/cs_test_http",
     "retryAfter": 1,
-    "returnPath": "/c6z9p3?show=sh_kngdtctb3arhtnxxvs3e\u0026singleTier=0\u0026space=spacezulu7q",
+    "returnPath": "/show/c6z9p3?show=sh_kngdtctb3arhtnxxvs3e\u0026singleTier=0\u0026space=spacezulu7q",
     "terms": {
       "version": "test-show-terms-3ecb874e",
       "refundTerms": "test-show-refunds-3ecb874e",

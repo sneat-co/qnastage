@@ -120,7 +120,7 @@ describe('MyShowsPageComponent', () => {
     );
     expect(rows).toHaveLength(3);
     expect(rows[0].textContent).toContain('Plan 0');
-    expect(rows[0].textContent).toContain('askstage.tv/rc8zf2');
+    expect(rows[0].textContent).toContain('askstage.tv/show/rc8zf2');
     expect(rows[0].textContent).toContain('Planned');
     expect(el(fixture, 'count').textContent?.trim()).toBe(
       '3 of 20 not started',

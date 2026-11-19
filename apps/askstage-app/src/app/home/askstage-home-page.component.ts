@@ -123,6 +123,6 @@ export class AskstageHomePageComponent {
   protected go(): void {
     this.$touched.set(true);
     const code = this.$code();
-    if (code) this.router.navigateByUrl('/' + code).catch(console.error);
+    if (code) this.router.navigateByUrl('/show/' + code).catch(console.error);
   }
 }
