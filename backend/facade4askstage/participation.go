@@ -24,6 +24,8 @@ type ShowParticipation struct {
 	// Viewer: the caller holds the viewer role on this show, so the page
 	// offers Watch (L35). Best effort: an unreadable role answers false.
 	Viewer bool `json:"viewer,omitempty"`
+	// Guest: the caller is an invited guest of the show (R7.1a).
+	Guest bool `json:"guest,omitempty"`
 }
 
 // ParticipationQuestion contains only the author’s own submitted content and status.
@@ -60,7 +62,7 @@ func (f *Facade) MyShowParticipationByCode(ctx context.Context, caller Caller, c
 		if err != nil {
 			return err
 		}
-		page = ShowParticipation{DisplayName: person.DisplayName, Questions: []ParticipationQuestion{}, Votes: []string{}, Viewer: f.holdsViewer(ctx, tx, show, caller.UserID)}
+		page = ShowParticipation{DisplayName: person.DisplayName, Questions: []ParticipationQuestion{}, Votes: []string{}, Viewer: f.holdsViewer(ctx, tx, show, caller.UserID), Guest: f.holdsShowRole(ctx, tx, show, caller.UserID, ParticipantRoleGuest)}
 		if !person.FirstSeenAt.IsZero() {
 			page.FirstSeenAt = &person.FirstSeenAt
 		}

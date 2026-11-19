@@ -46,6 +46,8 @@ func TestMemberRoomAccessPrecedence(t *testing.T) {
 		{"moderator without contributor", RoomMemberAccess{Member: true, ContactID: "current", Roles: []string{"moderator"}}, ""},
 		{"admin", RoomMemberAccess{Member: true, ContactID: "current", Admin: true}, "organizer"},
 		{"member no staff", RoomMemberAccess{Member: true, ContactID: "current"}, ""},
+		{"guest", RoomMemberAccess{Member: true, ContactID: "current", Roles: []string{"guest"}}, "guest"},
+		{"organizer over guest", RoomMemberAccess{Member: true, ContactID: "current", Admin: true, Roles: []string{"guest"}}, "organizer"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, f := roomEnv(t, dbo4askstage.LevelVideo, dbo4askstage.ShowStateLive)

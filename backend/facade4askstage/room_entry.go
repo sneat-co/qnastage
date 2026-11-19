@@ -78,7 +78,7 @@ type RoomEntryDecision struct {
 // a validity, 1..RoomMaxDevices devices, no reason) or a bare known refusal.
 func (d RoomEntryDecision) Validate() error {
 	if d.Allowed {
-		if !slices.Contains([]string{RoomKindHost, RoomKindModerator, RoomKindOrganizer, RoomKindSpeaker, RoomKindViewer}, d.Kind) || d.ContactID == "" || d.ValidUntil.IsZero() ||
+		if !slices.Contains([]string{RoomKindHost, RoomKindModerator, RoomKindOrganizer, RoomKindSpeaker, RoomKindViewer, RoomKindGuest}, d.Kind) || d.ContactID == "" || d.ValidUntil.IsZero() ||
 			d.MaxDevices < 1 || d.MaxDevices > RoomMaxDevices || d.Reason != "" {
 			return ErrInvalidRoomDecision
 		}
@@ -173,7 +173,7 @@ func (f *Facade) roomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 		}
 		speakerReadErr = readErr
 		viewer = viewerContact(access.Roles, access.ContactID)
-		if readErr == nil && slices.Contains(access.Roles, ParticipantRoleSpeaker) && !access.CanHost && !slices.Contains(access.Roles, ParticipantRoleModerator) {
+		if readErr == nil && slices.Contains(access.Roles, ParticipantRoleSpeaker) && !access.CanHost && !slices.Contains(access.Roles, ParticipantRoleModerator) && !slices.Contains(access.Roles, ParticipantRoleGuest) {
 			// An expired turn still falls back to the viewer seat.
 			return f.speakerOrViewerEntry(ctx, tx, show, userID, s, viewer)
 		}
@@ -200,6 +200,8 @@ func (f *Facade) roomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 				kind = RoomKindHost
 			case slices.Contains(access.Roles, ParticipantRoleModerator):
 				kind = RoomKindModerator
+			case slices.Contains(access.Roles, ParticipantRoleGuest):
+				kind = RoomKindGuest // an invited guest (R7.1a): backstage, no producer controls
 			}
 			if v := viewerContact(access.Roles, access.ContactID); v != "" {
 				viewer = v
@@ -251,6 +253,8 @@ func (f *Facade) roomKind(ctx context.Context, show dal4askstage.ShowRef, userID
 		return RoomKindModerator, nil
 	case slices.Contains(spaceRoles, SpaceRoleOwner) || slices.Contains(spaceRoles, SpaceRoleAdmin):
 		return RoomKindOrganizer, nil
+	case slices.Contains(roles, ParticipantRoleGuest):
+		return RoomKindGuest, nil
 	}
 	return "", nil
 }
