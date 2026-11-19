@@ -62,6 +62,19 @@ export interface WaitingQuestion {
   readonly name: string;
   /** RFC 3339. */
   readonly submittedAt: string;
+  /** Omitted on text questions. Only the authenticated staff board supplies this. */
+  readonly video?: WaitingVideo;
+}
+
+export interface ReviewedMediaTags {
+  readonly clipTag: string;
+  readonly stillTag: string;
+}
+
+export interface WaitingVideo extends ReviewedMediaTags {
+  readonly seconds: number;
+  readonly textSource: 'viewer' | 'ai';
+  readonly aiText?: string;
 }
 
 /**
@@ -144,7 +157,9 @@ export interface ShowCommandAnswer {
 export interface HostSource {
   board(code: string): Promise<HostBoardAnswer>;
   /** T3. Moderator or above. Pending → approved; refused above 5,000 approved. */
-  approve(body: QuestionCommandBody): Promise<QuestionCommandAnswer>;
+  approve(
+    body: QuestionCommandBody & Partial<ReviewedMediaTags>,
+  ): Promise<QuestionCommandAnswer>;
   /** T4. Moderator or above. Pending → rejected; frees the author's waiting place. */
   reject(body: QuestionCommandBody): Promise<QuestionCommandAnswer>;
   /**
@@ -210,7 +225,9 @@ export class SneatHostSource implements HostSource {
     );
   }
 
-  approve(body: QuestionCommandBody): Promise<QuestionCommandAnswer> {
+  approve(
+    body: QuestionCommandBody & Partial<ReviewedMediaTags>,
+  ): Promise<QuestionCommandAnswer> {
     return this.command('askstage/approve_question', body);
   }
 

@@ -476,20 +476,34 @@
                       <p>{{ q.name }} · {{ ago(q) }}</p>
                       @if (!$over()) {
                         <div class="qact">
-                          <ion-button
-                            size="small"
-                            [disabled]="!queueActions(q).approve"
-                            (click)="run('approve', q.id)"
-                          >
-                            @if (staff.$busy().has(q.id)) {
-                              <ion-spinner name="dots" />
-                            } @else {
-                              <ion-icon
-                                name="checkmark-outline"
-                                slot="start"
-                              />Approve
+                          @if (q.video !== undefined) {
+                            @if ($videoVisible() && $connectedForReview()) {
+                              @for (key of [clipReviewKey(q)]; track key) {
+                                <askstage-moderator-clip-review
+                                  [code]="code()"
+                                  [question]="q"
+                                  [reviewKey]="key"
+                                  [current]="clipReviewCurrent"
+                                  [disabled]="!queueActions(q).approve"
+                                />
+                              }
                             }
-                          </ion-button>
+                          } @else {
+                            <ion-button
+                              size="small"
+                              [disabled]="!queueActions(q).approve"
+                              (click)="run('approve', q.id)"
+                            >
+                              @if (staff.$busy().has(q.id)) {
+                                <ion-spinner name="dots" />
+                              } @else {
+                                <ion-icon
+                                  name="checkmark-outline"
+                                  slot="start"
+                                />Approve
+                              }
+                            </ion-button>
+                          }
                           <ion-button
                             size="small"
                             fill="outline"

@@ -17,7 +17,7 @@ import {
   ASKSTAGE_HOST_SOURCE,
   type HostBoardAnswer,
   type QuestionCommandAnswer,
-  type QuestionCommandBody,
+  type ReviewedMediaTags,
   type ShowCommandAnswer,
   type WaitingQuestion,
 } from './host-source';
@@ -214,15 +214,32 @@ export class HostBoardService implements OnDestroy {
   async command(
     command: QuestionCommand,
     questionID: string,
+    reviewed?: ReviewedMediaTags,
   ): Promise<boolean> {
     const code = this.code;
     if (!code || this.$busy().has(questionID)) return false;
+    if (command === 'approve') {
+      const q = this.$queue().find((item) => item.id === questionID);
+      if (!q || !this.$connected()) return false;
+      if (q.video !== undefined || reviewed !== undefined) {
+        if (
+          !q.video ||
+          !reviewed ||
+          !reviewed.clipTag ||
+          !reviewed.stillTag ||
+          q.video.clipTag !== reviewed.clipTag ||
+          q.video.stillTag !== reviewed.stillTag
+        )
+          return false;
+      }
+    }
     const gen = this.generation;
     this.setBusy(questionID, true);
     this.$error.set(undefined);
-    const body: QuestionCommandBody = {
+    const body = {
       code,
       questionID,
+      ...(command === 'approve' ? reviewed : undefined),
       requestID: newRequestID(),
     };
     try {

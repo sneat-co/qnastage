@@ -1,8 +1,8 @@
 // The host and moderator dashboard at /host/{code}: the waiting queue
 // (approve, decline), the question on air (mark answered, hide), the approved
 // list by votes (present, hide), the answered list (hide) and the audience's
-// questions switch (pause, reopen any number of times, close for good). Typed questions only: no video-clip UI (clips are not
-// approved) and no AI text.
+// questions switch (pause, reopen any number of times, close for good).
+// Staff can privately review tagged clips when the queue supplies their metadata.
 // Flow map:
 //   side menu "Host a show" / home "Hosting a show?" ──▶ /host (enter code) ──Open──▶ this page
 //   this page ──Back──▶ /host
@@ -54,6 +54,7 @@ import { distinctUntilChanged, merge, scan } from 'rxjs';
 import { AudienceBoardService } from '../audience/audience-board.service';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import type { BoardRow } from '../board/board-sync';
+import { ModeratorClipReviewComponent } from './moderator-clip-review.component';
 import { HostBoardService, type QuestionCommand } from './host-board.service';
 import {
   agoText,
@@ -96,6 +97,7 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
   viewProviders: [AudienceBroadcastConsentService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ModeratorClipReviewComponent,
     FollowUpLinkComponent,
     RouterLink,
     IonHeader,
@@ -452,6 +454,38 @@ export class HostDashboardPageComponent implements OnDestroy {
   protected closeRoom(): void {
     this.$openedRoomEntry.set(undefined);
   }
+
+  protected clipReviewKey(q: WaitingQuestion): string {
+    return JSON.stringify([
+      this.code(),
+      this.$authGeneration(),
+      this.staff.authorityGeneration,
+      q.id,
+      q.video?.clipTag,
+      q.video?.stillTag,
+      q.video?.seconds,
+      q.video?.textSource,
+      q.video?.aiText,
+      q.text,
+    ]);
+  }
+
+  protected readonly clipReviewCurrent = (id: string, key: string): boolean => {
+    const q = this.$queue().find((item) => item.id === id);
+    return (
+      !!q &&
+      !!q.video &&
+      this.$videoVisible() &&
+      this.$connectedForReview() &&
+      this.isCurrentStaff(this.$roomEntry()) &&
+      this.clipReviewKey(q) === key &&
+      !this.$over()
+    );
+  };
+
+  protected readonly $connectedForReview = computed(
+    () => this.staff.$connected() && this.$signedIn() === true,
+  );
 
   protected queueActions(q: WaitingQuestion) {
     return queueActions(this.$ctx(), q);
