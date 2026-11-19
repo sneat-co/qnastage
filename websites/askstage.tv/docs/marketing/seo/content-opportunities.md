@@ -46,6 +46,10 @@ These are backlog candidates for Opus to challenge, not release scope, demand sc
 | 5. Moderated callers and private follow-up | Upgrade caller guide first; avoid thin separate feature pages | Proposed before/on-air/after-call diagram and handoff checklist | Launch-qualified caller/backstage/private-room/thank-you evidence, bounded privacy claims |
 | 6. Recurring-show review | Upgrade recurring and measurable-goal guides as a linked pair | Replace unsupported implication with verifiable process; goals → recurrence → practical review | Creator's own attendance/questions/return evidence; no causal growth assertion without support |
 
+### 7. Creator referral and affiliate program
+
+Added 19 November after the user put the program into the MVP. New page, not an upgrade: no existing page covers partners. [Brief with draft copy and FAQ](pages/creator-partners.md), proposed `/partners/`. Distinct job: a creator, viewer, influencer or agency deciding whether referring creators is worth it, and under which terms. Inbound links: footer, a pricing FAQ, the workflow closing section and the audience page; outbound to pricing, workflow and refund policy. Evidence needed: gates G1–G8 in the brief; explain-only CTA until the link flow and partner terms are verified.
+
 Paid-question/boost/ticket landing pages remain [gated briefs](README.md#linked-page-placeholders). Comparisons, broad monetization and calculator are secondary until a verified workflow and distinct useful contribution exist.
 
 ## Evidence assets to gather without inventing proof

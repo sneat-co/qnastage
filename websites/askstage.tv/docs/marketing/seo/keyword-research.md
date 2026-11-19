@@ -62,6 +62,22 @@ S = exact searched above; V = inferred variant, NOT separately searched. Fit is 
 | live call in show software UK | S Q10 | High / commercial | Shared English page; no country doorway |
 | live Q&A vs polling software | V Q07/Q11/Q12 | Medium-high / comparative | Later guide only with fair current comparison |
 
+## Referral and affiliate vocabulary — 19 November
+
+Three standard web searches on 19 November, US results, no paid tool; observations, not rankings or demand. Queries: `creator referral program refer creators earn recurring commission live streaming platform`; `affiliate program for influencers and agencies SaaS recurring commission 6 months payout minimum`; `StreamYard affiliate program OR Restream affiliate program commission terms`.
+
+Observed result formats: vendor affiliate pages and help-centre articles (OneStream Live, Streamology, WpStream, StreamAlive, StreamYard's affiliate terms and referral help, Restream's referral help and blog), affiliate-network listings, and "best affiliate programs" roundups. Help-centre pages answer how much, how long, payout minimum and what is excluded (refunds, self-referrals, coupon abuse). Search summaries reported StreamYard at 25% recurring (its help centre) and other streaming tools at 10–30%; figures were not opened directly and may be stale.
+
+| Candidate | S/V | Fit / intent | Assignment |
+| --- | --- | --- | --- |
+| askstage affiliate program / askstage referral program | V | High / navigational, brand | `/partners/` title and H1 vocabulary |
+| creator referral program | S (part) | High / evaluation | `/partners/` |
+| affiliate program for live streaming tools | S (part) | Medium / comparison-heavy roundups | `/partners/`; do not chase roundup listings with rate claims |
+| refer creators and earn | V | High / evaluation | `/partners/` lead and FAQ |
+| agency referral program for creators | V | Medium / B2B | `/partners/` "Who can join" |
+
+Implication: readers compare rate, base, duration and payout terms. The page should answer those plainly (6%, two named bases, six months, €100 minimum, payout gates) rather than compete on headline rate.
+
 ## Editorial validation order, exclusions and refresh
 
 Qualitative shortlist: call-in workflow → audience invitation → YouTube moderation → caller queue → creator Q&A evaluation → recorded submissions/playback → fair Q&A/polling comparison. Rubric: precise host task, intended-MVP fit, observed relevance, proximity to an action, existing-page fit and evidence burden. This is not a rank prediction. [Quality-first first-batch recommendation](content-opportunities.md#six-candidate-bets--qualitative-recommendations) may select fewer, existing upgrades or nothing pending evidence.

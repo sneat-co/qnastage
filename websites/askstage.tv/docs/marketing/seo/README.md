@@ -8,7 +8,7 @@ Prepared on 19 November 2026 by native Codex Sol on the local Mac. Base: `sneat-
 
 ## Opus decisions and implementation — 19 November 2026
 
-Scope update from the user during this session: treat the whole MVP as implemented, launching together with this SEO work. Audience paid questions, revenue share and an affiliate program are also in MVP scope. The repository holds no specification for those three (who sets prices, what a buyer receives, refunds, payout or commission terms), so no page describes them yet.
+Scope update from the user during this session: treat the whole MVP as implemented, launching together with this SEO work. Audience paid questions, revenue share and an affiliate program are also in MVP scope. The owner then supplied the creator referral and affiliate program terms (see [partner brief](pages/creator-partners.md)): the commission on hosting payments is MVP; the commission on creator earnings waits for paid boosts and tickets. Audience paid questions still have no specification of price, entitlement or refunds, so no page describes them yet; the brief's planned "paid boosts" may be the same feature, which the owner should confirm.
 
 Implemented (English plus all five locales, build and tests passing):
 
@@ -22,6 +22,7 @@ Deliberately not changed, pending product definitions or a release switch:
 - `/how-it-works/` "A charge to your viewers … coming later" and the matching `llms.txt` sentence: now inaccurate once paid questions ship; rewrite once their mechanics are defined.
 - Launch-status copy: early-access dialog and `data-host` buttons, "Booking is not open yet" (home, pricing), "AskStage.tv is not open yet" endings on three guides, `llms.txt`, draft privacy/terms. Flip these together with the real CTA destination at release.
 - New pages from the briefs below (paid questions, ticketed events, creator hub, comparisons): none published. Paid-question and revenue-share pages can be reconsidered once their terms exist; ticketed events remain outside the confirmed scope.
+- Creator partner page: [brief with full draft English copy and FAQ](pages/creator-partners.md), proposed `/partners/`. Not built: its CTA, tense and payout statements depend on gates G1–G8 in the brief, and the English copy needs owner approval before translation.
 - The recurring guide's "grow faster" title claim is still unassessed.
 
 ## Quality-first selection
@@ -54,6 +55,7 @@ Avoid outdated task lists: [Google's 2026 updates](https://developers.google.com
 | Consider action | Workflow → proposed `/shows/new` (sign-in expected) | Correct sign-in and return destination; future browser verification required. HTTP 200 alone does not verify activation. |
 | Activate | Authenticated preparation → saved show → audience link | Future acceptance must prove a real saved show and a second participant submitting a typed question, host moderation and voting. This has NOT been verified by this SEO work. |
 | Review | Host completes session → reviews actual attendance/questions | Proposed measurement, not a current analytics capability claim. |
+| Refer (parallel path) | Footer, pricing FAQ, workflow and audience pages → [partner page](pages/creator-partners.md) → referral link once verified | A signed-in referrer copies a working link; a referred creator's first "New show" fixes attribution. Commission owed, balance credit and cash payout are verified separately (gates G2–G4). |
 
 If the reader takes no action, the guide must still be useful. Current marketing `data-host` buttons open an early-access dialog that collects nothing; they are not a verified lead or activation funnel. Do not silently replace them in this task.
 
@@ -63,6 +65,7 @@ This is a brief backlog, not a publishing batch or required page list. Priority 
 
 | Order / gate | Brief | Proposed destination / decision |
 | --- | --- | --- |
+| MVP, launch must-have | [Creator referral and affiliate program](pages/creator-partners.md) — draft copy and FAQ ready for review | `/partners/`; planned language and explain-only CTA until gates G1/G8 are verified. |
 | Core hub | [For creators](pages/for-creators.md) | `/for-creators/` |
 | Supported intent | [Live Q&A platform](pages/live-qa-platform.md) | Prefer improving `/how-it-works/`; `/live-qa-platform/` only with distinct intent. |
 | Guide 1 | [First live Q&A with a small audience](pages/first-live-qa-small-audience.md) | `/guides/first-live-qa-small-audience/` |
@@ -73,7 +76,7 @@ This is a brief backlog, not a publishing batch or required page list. Priority 
 | GATED | [Ticketed live events](pages/ticketed-live-events.md) | `/ticketed-live-events/`; paid admission/access control not verified available. |
 | Later / optional | [Comparisons and calculator](pages/future-tools.md) | Research candidates only; no final routes. |
 
-Core links: guide ↔ relevant guide; guide → hub → workflow; hub → guides. Gated commercial briefs may inform future editorial decisions but must not become public “available now” pages. The existing [guide index source](../../../public/guides/index.html) is the eventual index entry, after approval.
+Core links: guide ↔ relevant guide; guide → hub → workflow; hub → guides; footer/pricing/workflow/audience → partners → pricing and workflow. Gated commercial briefs may inform future editorial decisions but must not become public “available now” pages. The existing [guide index source](../../../public/guides/index.html) is the eventual index entry, after approval.
 
 ## Route and overlap decisions for Opus
 
