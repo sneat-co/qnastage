@@ -640,11 +640,12 @@ func TestVideoByCode(t *testing.T) {
 	}
 	v.upload(r, cliptest.MP4(5000, 1), cliptest.JPEG(10, 10))
 	v.clock.tick()
-	if _, err := v.f.VideoCheckByCode(ctx, recorder, VideoByCodeRequest{Code: code}); err != nil {
+	checked, err := v.f.VideoCheckByCode(ctx, recorder, VideoByCodeRequest{Code: code, UploadID: r.UploadID})
+	if err != nil {
 		t.Fatal(err)
 	}
 	v.clock.tick()
-	q, err := v.f.VideoSendByCode(ctx, recorder, VideoByCodeRequest{Code: code, RequestID: "s1", Text: "Q?", DisplayName: "V"})
+	q, err := v.f.VideoSendByCode(ctx, recorder, VideoByCodeRequest{Code: code, UploadID: r.UploadID, CheckID: checked.CheckID, RequestID: "s1", Text: "Q?", DisplayName: "V"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -658,7 +659,7 @@ func TestVideoByCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.clock.tick()
-	if err := v.f.VideoDiscardByCode(ctx, recorder2, VideoByCodeRequest{Code: code}); err != nil {
+	if err := v.f.VideoDiscardByCode(ctx, recorder2, VideoByCodeRequest{Code: code, UploadID: r2.UploadID}); err != nil {
 		t.Fatal(err)
 	}
 	// Unknown code, sign-in, video off.

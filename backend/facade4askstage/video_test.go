@@ -23,7 +23,13 @@ var (
 )
 
 // vEnv is a published show with video switched on.
+// Unknown but well-formed IDs let tests exercise missing drafts and shows.
+const unknownUpload = "up_01234567890123456789"
+const unknownCheck = "at_01234567890123456789"
+
 type vEnv struct {
+	uploads map[string]string
+	checks  map[string]string
 	*env
 	store  *fakeStore
 	files  *fakeFiles
@@ -61,7 +67,21 @@ func (v *vEnv) choose(c Caller, rid string) *ChooseResult {
 	if err != nil {
 		v.t.Fatalf("VideoChoose: %v", err)
 	}
+	if v.uploads == nil {
+		v.uploads = make(map[string]string)
+		v.checks = make(map[string]string)
+	}
+	v.uploads[c.UserID] = r.UploadID
+	delete(v.checks, c.UserID)
 	return r
+}
+
+func (v *vEnv) take(c Caller) VideoRequest {
+	id := v.uploads[c.UserID]
+	if id == "" {
+		id = unknownUpload
+	}
+	return VideoRequest{Show: testShow, UploadID: id}
 }
 
 // upload puts the phone's two files under the draft's quarantine names.
@@ -77,12 +97,22 @@ func (v *vEnv) upload(r *ChooseResult, clip, still []byte) {
 
 func (v *vEnv) check(c Caller) (*CheckResult, error) {
 	v.clock.tick()
-	return v.f.VideoCheck(v.ctx, c, VideoRequest{Show: testShow})
+	result, err := v.f.VideoCheck(v.ctx, c, v.take(c))
+	if err == nil {
+		v.checks[c.UserID] = result.CheckID
+	}
+	return result, err
 }
 
 func (v *vEnv) send(c Caller, rid, text string) (*QuestionResult, error) {
 	v.clock.tick()
-	return v.f.VideoSend(v.ctx, c, SendVideoRequest{VideoRequest: VideoRequest{Show: testShow, RequestID: rid}, Text: text, DisplayName: "Viewer 12"})
+	take := v.take(c)
+	take.RequestID = rid
+	check := v.checks[c.UserID]
+	if check == "" {
+		check = unknownCheck
+	}
+	return v.f.VideoSend(v.ctx, c, SendVideoRequest{VideoRequest: take, CheckID: check, Text: text, DisplayName: "Viewer 12"})
 }
 
 // recorded runs V1, the upload, V3 and V5 for c: a waiting video question.
@@ -166,6 +196,7 @@ func TestVideoIntakeRequiresVideoShow(t *testing.T) {
 			setLevel(video)
 			r := v.choose(recorder, "draft")
 			v.upload(r, cliptest.MP4(1000, 1), cliptest.JPEG(10, 10))
+			req.UploadID = r.UploadID
 			setLevel(tc.level)
 			_, err = v.f.VideoCheckByCode(v.ctx, recorder, req)
 			wantErr(t, err, ErrVideoOff)
@@ -174,6 +205,7 @@ func TestVideoIntakeRequiresVideoShow(t *testing.T) {
 				t.Fatal(err)
 			}
 			setLevel(tc.level)
+			req.CheckID = v.checks[recorder.UserID]
 			req.RequestID, req.Text, req.DisplayName = "send", "A question?", "Viewer"
 			_, err = v.f.VideoSendByCode(v.ctx, recorder, req)
 			wantErr(t, err, ErrVideoOff)
@@ -237,7 +269,7 @@ func TestVideoChoose_Refusals(t *testing.T) {
 	for i := range dbo4askstage.RecordingsPerPerson {
 		v.choose(recorder, "rec"+string(rune('a'+i)))
 		v.clock.tick()
-		if err := v.f.VideoDiscard(ctx, recorder, VideoRequest{Show: testShow}); err != nil {
+		if err := v.f.VideoDiscard(ctx, recorder, v.take(recorder)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -277,7 +309,7 @@ func TestVideoChoose_ShowState(t *testing.T) {
 	_, err := v.f.VideoChoose(v.ctx, recorder, VideoRequest{Show: testShow, RequestID: "r"})
 	wantErr(t, err, ErrSubmissionsClosed)
 	v.clock.tick()
-	_, err = v.f.VideoSend(v.ctx, recorder, SendVideoRequest{VideoRequest: VideoRequest{Show: testShow, RequestID: "r"}, Text: "Q?", DisplayName: "V"})
+	_, err = v.f.VideoSend(v.ctx, recorder, SendVideoRequest{CheckID: unknownCheck, VideoRequest: VideoRequest{UploadID: unknownUpload, Show: testShow, RequestID: "r"}, Text: "Q?", DisplayName: "V"})
 	wantErr(t, err, ErrSubmissionsClosed)
 	v.endShow()
 	v.clock.tick()
@@ -337,7 +369,7 @@ func videoOn(e *env) (*fakeStore, *fakeFiles) {
 func TestVideoDiscard(t *testing.T) {
 	v := newVideoEnv(t, false)
 	// Nothing to discard.
-	if err := v.f.VideoDiscard(v.ctx, recorder, VideoRequest{Show: testShow}); err != nil {
+	if err := v.f.VideoDiscard(v.ctx, recorder, v.take(recorder)); err != nil {
 		t.Fatal(err)
 	}
 	r := v.choose(recorder, "r1")
@@ -351,7 +383,7 @@ func TestVideoDiscard(t *testing.T) {
 		t.Fatal("no checked clip")
 	}
 	v.clock.tick()
-	if err := v.f.VideoDiscard(v.ctx, recorder, VideoRequest{Show: testShow}); err != nil {
+	if err := v.f.VideoDiscard(v.ctx, recorder, v.take(recorder)); err != nil {
 		t.Fatal(err)
 	}
 	p := v.person(recorder.UserID)
@@ -359,7 +391,7 @@ func TestVideoDiscard(t *testing.T) {
 		t.Fatalf("discard: %+v", p)
 	}
 	wantErr(t, v.f.VideoDiscard(v.ctx, recorder, VideoRequest{}), ErrBadRequest)
-	wantErr(t, v.f.VideoDiscard(v.ctx, recorder, VideoRequest{Show: dal4askstage.ShowRef{SpaceID: "space1", ShowID: "sh_x"}}), ErrShowNotFound)
+	wantErr(t, v.f.VideoDiscard(v.ctx, recorder, VideoRequest{UploadID: unknownUpload, Show: dal4askstage.ShowRef{SpaceID: "space1", ShowID: "sh_x"}}), ErrShowNotFound)
 	everyFault(t, func(e *env) {
 		videoOn(e)
 		createVideoFixtureShow(e)
@@ -368,7 +400,7 @@ func TestVideoDiscard(t *testing.T) {
 			t.Fatal(err)
 		}
 	}, func(e *env, f *Facade) error {
-		return f.VideoDiscard(context.Background(), recorder, VideoRequest{Show: testShow})
+		return f.VideoDiscard(context.Background(), recorder, VideoRequest{Show: testShow, UploadID: e.person(recorder.UserID).Draft.UploadID})
 	})
 }
 
@@ -443,7 +475,7 @@ func TestVideoCheck_AILimitsAndFailures(t *testing.T) {
 	// Two AI texts per person: the third recording gets none.
 	for i := range 3 {
 		v.clock.tick()
-		_ = v.f.VideoDiscard(v.ctx, recorder, VideoRequest{Show: testShow})
+		_ = v.f.VideoDiscard(v.ctx, recorder, v.take(recorder))
 		r := v.choose(recorder, "r"+string(rune('a'+i)))
 		v.upload(r, cliptest.MP4(5000, 1), cliptest.JPEG(10, 10))
 		res, err := v.check(recorder)
@@ -483,7 +515,7 @@ func TestVideoCheck_AILimitsAndFailures(t *testing.T) {
 	e := newVideoEnv(t, true)
 	e.video.AI.Writer = writerFunc(func(ctx context.Context, _ QuestionWriterInput) (string, error) {
 		e.clock.tick()
-		if err := e.f.VideoDiscard(ctx, recorder, VideoRequest{Show: testShow}); err != nil {
+		if err := e.f.VideoDiscard(ctx, recorder, e.take(recorder)); err != nil {
 			t.Fatal(err)
 		}
 		return "Late?", nil
@@ -568,7 +600,7 @@ func TestVideoCheck_ClaimsAndRaces(t *testing.T) {
 	v2.files.failWrite = "" // CreateOnly runs; discard from inside it
 	v2.video.Files = &hookFiles{fakeFiles: v2.files, after: func() {
 		v2.clock.tick()
-		_ = v2.f.VideoDiscard(context.Background(), recorder, VideoRequest{Show: testShow})
+		_ = v2.f.VideoDiscard(context.Background(), recorder, v2.take(recorder))
 	}}
 	v2.f = v2.facade(v2.db)
 	_, err = v2.check(recorder)
@@ -584,7 +616,7 @@ func TestVideoCheck_ClaimsAndRaces(t *testing.T) {
 	v3.upload(r, []byte("bad"), cliptest.JPEG(10, 10))
 	v3.video.Files = &hookFiles{fakeFiles: v3.files, beforeRead: func() {
 		v3.clock.tick()
-		_ = v3.f.VideoDiscard(context.Background(), recorder, VideoRequest{Show: testShow})
+		_ = v3.f.VideoDiscard(context.Background(), recorder, v3.take(recorder))
 	}}
 	v3.f = v3.facade(v3.db)
 	_, err = v3.check(recorder)
@@ -666,11 +698,11 @@ func TestVideoCheck_StoreFaults(t *testing.T) {
 	r := v.choose(recorder, "r1")
 	v.upload(r, cliptest.MP4(5000, 1), cliptest.JPEG(10, 10))
 	f := newFacade(v.db, Options{Now: v.clock.now, Random: &failingReader{}, Video: v.env.video})
-	_, err := f.VideoCheck(v.ctx, recorder, VideoRequest{Show: testShow})
+	_, err := f.VideoCheck(v.ctx, recorder, v.take(recorder))
 	wantErr(t, err, errFault)
 	_, err = v.f.VideoCheck(v.ctx, recorder, VideoRequest{})
 	wantErr(t, err, ErrBadRequest)
-	_, err = v.f.VideoCheck(v.ctx, recorder, VideoRequest{Show: dal4askstage.ShowRef{SpaceID: "space1", ShowID: "sh_x"}})
+	_, err = v.f.VideoCheck(v.ctx, recorder, VideoRequest{UploadID: unknownUpload, Show: dal4askstage.ShowRef{SpaceID: "space1", ShowID: "sh_x"}})
 	wantErr(t, err, ErrShowNotFound)
 
 	// Every storage fault of the claim and of the close leaves no partial write.
@@ -694,7 +726,7 @@ func TestVideoCheck_StoreFaults(t *testing.T) {
 		setup(e)
 		e.clock.tick()
 		db := &faultyDB{inner: e.db, failAt: n}
-		_, err := e.facade(db).VideoCheck(context.Background(), recorder, VideoRequest{Show: testShow})
+		_, err := e.facade(db).VideoCheck(context.Background(), recorder, VideoRequest{Show: testShow, UploadID: e.person(recorder.UserID).Draft.UploadID})
 		if db.ops < n {
 			if err != nil {
 				t.Fatal(err)
@@ -814,14 +846,14 @@ func TestVideoSend_Refusals(t *testing.T) {
 	_, err = v.send(recorder, "s", "Q?")
 	wantErr(t, err, ErrNoDraft)
 	v.clock.tick()
-	_, err = v.f.VideoSend(v.ctx, recorder, SendVideoRequest{VideoRequest: VideoRequest{Show: dal4askstage.ShowRef{SpaceID: "space1", ShowID: "sh_x"}, RequestID: "s"}, Text: "Q", DisplayName: "V"})
+	_, err = v.f.VideoSend(v.ctx, recorder, SendVideoRequest{CheckID: unknownCheck, VideoRequest: VideoRequest{UploadID: unknownUpload, Show: dal4askstage.ShowRef{SpaceID: "space1", ShowID: "sh_x"}, RequestID: "s"}, Text: "Q", DisplayName: "V"})
 	wantErr(t, err, ErrShowNotFound)
 	// Not yet checked.
 	v.choose(recorder, "r1")
 	_, err = v.send(recorder, "s", "Q?")
 	wantErr(t, err, ErrNoDraft)
 	// The one-a-second limit.
-	_, err = v.f.VideoSend(v.ctx, recorder, SendVideoRequest{VideoRequest: VideoRequest{Show: testShow, RequestID: "s2"}, Text: "Q", DisplayName: "V"})
+	_, err = v.f.VideoSend(v.ctx, recorder, SendVideoRequest{CheckID: unknownCheck, VideoRequest: VideoRequest{UploadID: unknownUpload, Show: testShow, RequestID: "s2"}, Text: "Q", DisplayName: "V"})
 	wantErr(t, err, ErrTooFast)
 
 	// Three waiting questions in all, typed ones included.
@@ -882,12 +914,78 @@ func TestVideoSend_Refusals(t *testing.T) {
 		files.put(c, cliptest.MP4(5000, 1))
 		files.put(st, cliptest.JPEG(10, 10))
 		e.clock.tick()
-		if _, err := e.f.VideoCheck(context.Background(), recorder, VideoRequest{Show: testShow}); err != nil {
+		if _, err := e.f.VideoCheck(context.Background(), recorder, VideoRequest{Show: testShow, UploadID: r.UploadID}); err != nil {
 			t.Fatal(err)
 		}
 		e.qids = append(e.qids, questionID(recorder.UserID, "s1"))
 	}, func(e *env, f *Facade) error {
-		_, err := f.VideoSend(context.Background(), recorder, SendVideoRequest{VideoRequest: VideoRequest{Show: testShow, RequestID: "s1"}, Text: "Q?", DisplayName: "V"})
+		_, err := f.VideoSend(context.Background(), recorder, SendVideoRequest{CheckID: e.person(recorder.UserID).Draft.Attempt, VideoRequest: VideoRequest{UploadID: e.person(recorder.UserID).Draft.UploadID, Show: testShow, RequestID: "s1"}, Text: "Q?", DisplayName: "V"})
 		return err
 	})
+}
+
+func TestVideoTakeMatchesViewerSelectionAndCommittedRetry(t *testing.T) {
+	v := newVideoEnv(t, false)
+	first := v.choose(recorder, "first")
+	v.upload(first, cliptest.MP4(3000, 1), cliptest.JPEG(12, 12))
+	checkA, err := v.check(recorder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	takeA := VideoByCodeRequest{Code: v.show.Code, UploadID: first.UploadID, CheckID: checkA.CheckID, RequestID: "consent", Text: "First question?", DisplayName: "Viewer"}
+	if err := v.f.VideoDiscardByCode(v.ctx, recorder, takeA); err != nil {
+		t.Fatal(err)
+	}
+	second := v.choose(recorder, "second")
+	v.upload(second, cliptest.MP4(4000, 1), cliptest.JPEG(12, 12))
+	_, err = v.f.VideoCheckByCode(v.ctx, recorder, takeA)
+	wantErr(t, err, ErrClipChanged)
+	wantErr(t, v.f.VideoDiscardByCode(v.ctx, recorder, takeA), ErrClipChanged)
+	takeB := takeA
+	takeB.UploadID = second.UploadID
+	checkB, err := v.f.VideoCheckByCode(v.ctx, recorder, takeB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checkB.UploadID != second.UploadID || checkB.CheckID == "" || checkB.CheckID == checkA.CheckID {
+		t.Fatalf("wrong check result: %+v", checkB)
+	}
+	send := func(req VideoByCodeRequest) (*QuestionResult, error) {
+		v.clock.tick()
+		return v.f.VideoSendByCode(v.ctx, recorder, req)
+	}
+	_, err = send(takeA)
+	wantErr(t, err, ErrClipChanged)
+	_, err = send(takeB)
+	wantErr(t, err, ErrClipChanged)
+	if v.showRec().ClipsHeld != 0 || v.person(recorder.UserID).Draft.UploadID != second.UploadID {
+		t.Fatal("stale operation changed the current take")
+	}
+	takeB.CheckID = checkB.CheckID
+	takeB.Text = "Second question?"
+	q, err := send(takeB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = send(takeA); !errors.Is(err, ErrClipChanged) {
+		t.Fatalf("reused request ID with a different take: %v", err)
+	}
+	replayed, err := send(takeB)
+	if err != nil || replayed.ID != q.ID || v.showRec().ClipsHeld != 1 {
+		t.Fatalf("exact replay: %+v %v", replayed, err)
+	}
+}
+
+func TestVideoTakeRequiresIssuedIDShape(t *testing.T) {
+	v := newVideoEnv(t, false)
+	req := VideoByCodeRequest{Code: v.show.Code, RequestID: "s", Text: "Q?", DisplayName: "Viewer", UploadID: "up_abcdefghijklmnopqrs/"}
+	_, err := v.f.VideoCheckByCode(v.ctx, recorder, req)
+	wantErr(t, err, ErrBadRequest)
+	req.UploadID = ""
+	wantErr(t, v.f.VideoDiscardByCode(v.ctx, recorder, req), ErrBadRequest)
+	_, err = v.f.VideoSendByCode(v.ctx, recorder, req)
+	wantErr(t, err, ErrBadRequest)
+	req.UploadID = unknownUpload
+	_, err = v.f.VideoSendByCode(v.ctx, recorder, req)
+	wantErr(t, err, ErrBadRequest)
 }

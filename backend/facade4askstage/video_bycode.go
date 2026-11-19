@@ -11,10 +11,11 @@ import (
 
 // VideoByCodeRequest names the caller's draft in the show a code names.
 type VideoByCodeRequest struct {
-	Code        string
-	RequestID   string
-	Text        string
-	DisplayName string
+	UploadID, CheckID string
+	Code              string
+	RequestID         string
+	Text              string
+	DisplayName       string
 }
 
 func (f *Facade) videoShow(ctx context.Context, caller Caller, req VideoByCodeRequest) (VideoRequest, error) {
@@ -22,7 +23,7 @@ func (f *Facade) videoShow(ctx context.Context, caller Caller, req VideoByCodeRe
 		return VideoRequest{}, err
 	}
 	show, err := f.ResolveCode(ctx, req.Code)
-	return VideoRequest{Show: show, RequestID: req.RequestID}, err
+	return VideoRequest{Show: show, UploadID: req.UploadID, RequestID: req.RequestID}, err
 }
 
 // VideoChooseByCode is V1 for the show a code names.
@@ -58,7 +59,7 @@ func (f *Facade) VideoSendByCode(ctx context.Context, caller Caller, req VideoBy
 	if err != nil {
 		return nil, err
 	}
-	return f.VideoSend(ctx, caller, SendVideoRequest{VideoRequest: v, Text: req.Text, DisplayName: req.DisplayName})
+	return f.VideoSend(ctx, caller, SendVideoRequest{VideoRequest: v, CheckID: req.CheckID, Text: req.Text, DisplayName: req.DisplayName})
 }
 
 // RejectAllFromPersonByCode is V9b for the show a code names, named by one

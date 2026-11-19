@@ -65,6 +65,8 @@ func (a *API) full(r *http.Request, c facade4askstage.Caller) facade4askstage.Ca
 
 // VideoBody is the viewer's video routes' body.
 type VideoBody struct {
+	UploadID    string `json:"uploadID,omitempty"`
+	CheckID     string `json:"checkID,omitempty"`
 	Code        string `json:"code"`
 	RequestID   string `json:"requestID,omitempty"`
 	Text        string `json:"text,omitempty"`
@@ -72,7 +74,7 @@ type VideoBody struct {
 }
 
 func (b VideoBody) request() facade4askstage.VideoByCodeRequest {
-	return facade4askstage.VideoByCodeRequest{Code: b.Code, RequestID: b.RequestID, Text: b.Text, DisplayName: b.DisplayName}
+	return facade4askstage.VideoByCodeRequest{Code: b.Code, UploadID: b.UploadID, CheckID: b.CheckID, RequestID: b.RequestID, Text: b.Text, DisplayName: b.DisplayName}
 }
 
 func (a *API) videoChoose(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {

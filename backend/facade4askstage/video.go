@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -27,6 +28,7 @@ import (
 // VideoRequest names the caller's video draft in a show; RequestID is V1's
 // and V5's retry key.
 type VideoRequest struct {
+	UploadID  string
 	Show      dal4askstage.ShowRef
 	RequestID string
 }
@@ -39,6 +41,14 @@ func (r VideoRequest) validate(needID bool) error {
 		return fmt.Errorf("%w: requestID is 1 to %d bytes", ErrBadRequest, MaxRequestIDBytes)
 	}
 	return nil
+}
+
+// validateTakeID accepts exactly the opaque identifiers returned by choose and check.
+func validateTakeID(id, prefix string) error {
+	if len(id) == len(prefix)+20 && strings.HasPrefix(id, prefix) && strings.Trim(id[len(prefix):], base62) == "" {
+		return nil
+	}
+	return fmt.Errorf("%w: invalid recording identifier", ErrBadRequest)
 }
 
 // videoOn refuses every video step while video is off, and an anonymous
@@ -206,6 +216,9 @@ func (f *Facade) VideoDiscard(ctx context.Context, caller Caller, req VideoReque
 	if err := req.validate(false); err != nil {
 		return err
 	}
+	if err := validateTakeID(req.UploadID, "up_"); err != nil {
+		return err
+	}
 	var discarded *dbo4askstage.ClipDraft
 	var stampID string
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
@@ -218,6 +231,9 @@ func (f *Facade) VideoDiscard(ctx context.Context, caller Caller, req VideoReque
 		p, pRec, found, err := getPerson(ctx, tx, req.Show, caller.UserID, time.Time{})
 		if err != nil || !found || p.Draft == nil {
 			return err
+		}
+		if p.Draft.UploadID != req.UploadID {
+			return ErrClipChanged
 		}
 		discarded = p.Draft
 		return write(ctx, tx, pRec.Key(), update.DeleteByFieldName(dbo4askstage.FieldDraft))
@@ -248,13 +264,15 @@ func getVideoShow(ctx context.Context, tx dal.Getter, show dal4askstage.ShowRef)
 // CheckResult is V3's answer: the checked draft, and the AI's text when it
 // came.
 type CheckResult struct {
-	State   string `json:"state"`
-	Seconds int    `json:"seconds"`
-	AIText  string `json:"aiText,omitempty"`
+	UploadID string `json:"uploadID"`
+	CheckID  string `json:"checkID"`
+	State    string `json:"state"`
+	Seconds  int    `json:"seconds"`
+	AIText   string `json:"aiText,omitempty"`
 }
 
 func checkResult(d *dbo4askstage.ClipDraft) *CheckResult {
-	return &CheckResult{State: d.State, Seconds: d.Seconds, AIText: d.AIText}
+	return &CheckResult{UploadID: d.UploadID, CheckID: d.Attempt, State: d.State, Seconds: d.Seconds, AIText: d.AIText}
 }
 
 // refusal maps a check failure to the viewer's message.
@@ -293,6 +311,9 @@ func (f *Facade) VideoCheck(ctx context.Context, caller Caller, req VideoRequest
 	if err := req.validate(false); err != nil {
 		return nil, err
 	}
+	if err := validateTakeID(req.UploadID, "up_"); err != nil {
+		return nil, err
+	}
 	// Claim.
 	var draft dbo4askstage.ClipDraft
 	var stampID string
@@ -313,6 +334,9 @@ func (f *Facade) VideoCheck(ctx context.Context, caller Caller, req VideoRequest
 		}
 		now := f.clock()
 		d := p.Draft
+		if d.UploadID != req.UploadID {
+			return ErrClipChanged
+		}
 		switch {
 		case d.State == dbo4askstage.DraftChecked:
 			done = checkResult(d)
@@ -486,6 +510,7 @@ func (f *Facade) aiText(ctx context.Context, caller Caller, show dal4askstage.Sh
 // the viewer's final text. A text equal to the AI's is the AI's (source ai).
 type SendVideoRequest struct {
 	VideoRequest
+	CheckID     string
 	Text        string
 	DisplayName string
 }
@@ -500,6 +525,12 @@ func (f *Facade) VideoSend(ctx context.Context, caller Caller, req SendVideoRequ
 	if err := req.validate(true); err != nil {
 		return nil, err
 	}
+	if err := validateTakeID(req.UploadID, "up_"); err != nil {
+		return nil, err
+	}
+	if err := validateTakeID(req.CheckID, "at_"); err != nil {
+		return nil, err
+	}
 	text, name, err := questionInput(req.Text, req.DisplayName)
 	if err != nil {
 		return nil, err
@@ -512,8 +543,16 @@ func (f *Facade) VideoSend(ctx context.Context, caller Caller, req SendVideoRequ
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		qRec := record.NewRecordWithData(dal4askstage.NewQuestionKey(req.Show, result.ID), result.Question)
 		var err error
-		if retried, err = get(ctx, tx, qRec); err != nil || retried {
+		if retried, err = get(ctx, tx, qRec); err != nil {
 			return err
+		}
+		if retried {
+			// The stored key binds both original IDs even after the draft is gone.
+			clip := result.Question.Video
+			if clip == nil || clip.ClipKey != f.clipKey(req.UploadID, req.CheckID) {
+				return ErrClipChanged
+			}
+			return nil
 		}
 		if err := f.admit(&adm, caller.UserID, actionToken(req.Show, "video_send", result.ID)); err != nil {
 			return err
@@ -531,8 +570,14 @@ func (f *Facade) VideoSend(ctx context.Context, caller Caller, req SendVideoRequ
 		if err != nil {
 			return err
 		}
+		if p.Draft != nil && p.Draft.UploadID != req.UploadID {
+			return ErrClipChanged
+		}
 		if p.Draft == nil || p.Draft.State != dbo4askstage.DraftChecked {
 			return ErrNoDraft
+		}
+		if p.Draft.Attempt != req.CheckID {
+			return ErrClipChanged
 		}
 		if waiting(p) >= const4askstage.WaitingQuestionsPerPerson {
 			return ErrTooManyWaiting
