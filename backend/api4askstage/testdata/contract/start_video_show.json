@@ -20,7 +20,10 @@
       "createdAt": "2026-11-20T18:00:01.1Z",
       "publishedAt": "2026-11-20T18:00:04.4Z",
       "start": "2026-11-21T18:00:00Z",
-      "durationMinutes": 60
+      "durationMinutes": 60,
+      "streamMode": "rtmp",
+      "liveAt": "2026-11-21T18:00:00Z",
+      "grantedMinutes": 120
     }
   }
 }

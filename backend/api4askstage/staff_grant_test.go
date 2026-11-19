@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/stretchr/testify/require"
@@ -28,6 +30,10 @@ func (p *staffHTTPPort) Prepare(_ context.Context, _ dal.ReadwriteTransaction, _
 	p.actor = uid
 	return p, p.err
 }
+func (p *staffHTTPPort) PrepareRevoke(_ context.Context, _ dal.ReadwriteTransaction, _ dal4askstage.ShowRef, uid, _, _ string) (f.StaffGrantWrite, error) {
+	p.actor = uid
+	return p, p.err
+}
 func (p *staffHTTPPort) Apply(context.Context) error { return p.err }
 func staffHTTPEnv(t *testing.T) (*env, *staffHTTPPort, string) {
 	e := newEnv(t)
@@ -39,7 +45,19 @@ func staffHTTPEnv(t *testing.T) (*env, *staffHTTPPort, string) {
 }
 func staffGrantScenario(t *testing.T) []recorded {
 	e, _, b := staffHTTPEnv(t)
-	return []recorded{{"grant_staff_role", e.must(http.MethodPost, PathGrantStaffRole, uidOwner, b)}}
+	// Viewers belong to video shows: make the seeded show one before removing.
+	s := e.storedShow(showID)
+	s.Level = &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}
+	if err := e.db.RunReadwriteTransaction(context.Background(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(testShow), s))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	viewer := strings.Replace(b, `"role":"host"`, `"role":"viewer"`, 1)
+	return []recorded{
+		{"grant_staff_role", e.must(http.MethodPost, PathGrantStaffRole, uidOwner, b)},
+		{"revoke_staff_role", e.must(http.MethodPost, PathRevokeStaffRole, uidOwner, viewer)},
+	}
 }
 func TestStaffGrantStrictHTTP(t *testing.T) {
 	e, p, b := staffHTTPEnv(t)

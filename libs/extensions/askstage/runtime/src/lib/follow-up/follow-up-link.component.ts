@@ -22,6 +22,7 @@ import {
 } from './follow-up-source';
 
 function linkLabel(s: FollowUpStatus) {
+  if (s.demo) return undefined;
   if (s.leavingRoomID) return 'Check private room departure';
   if (s.invitation) return 'Open your private follow-up invitation';
   if (hasFollowUpControls(s)) return 'Private follow-up';

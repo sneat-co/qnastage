@@ -46,19 +46,32 @@ type PlannedShow struct {
 	// (Sheet 1b, D2); both are left out while the show has no date.
 	Start           *time.Time `json:"start,omitempty"`
 	DurationMinutes int        `json:"durationMinutes,omitempty"`
+	// Once live (L35, L36): the stream mode, when it went live and the
+	// granted live minutes (for the host's countdown).
+	StreamMode string `json:"streamMode,omitempty"`
+	// Demo mirrors level.demo (L36).
+	Demo bool `json:"demo,omitempty"`
+	// DemoCaps is a live demo's caps left (L36).
+	DemoCaps       *DemoCaps  `json:"demoCaps,omitempty"`
+	LiveAt         *time.Time `json:"liveAt,omitempty"`
+	GrantedMinutes int        `json:"grantedMinutes,omitempty"`
 }
 
-// ShowLevel is a show's level as answered: text or video.
+// ShowLevel is a show's level as answered: text or video, and a demo (L36).
 type ShowLevel struct {
 	Kind string `json:"kind"`
+	Demo bool   `json:"demo,omitempty"`
 }
 
 func plannedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) *PlannedShow {
 	p := &PlannedShow{ID: show.ShowID, SpaceID: show.SpaceID, State: s.State, Code: s.Code,
-		Title: s.Title, Description: s.Description, Level: ShowLevel{Kind: s.LevelKind()},
+		Title: s.Title, Description: s.Description, Level: ShowLevel{Kind: s.LevelKind(), Demo: s.IsDemo()}, Demo: s.IsDemo(),
 		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, PublishedAt: s.PublishedAt}
 	if s.State == dbo4askstage.ShowStatePlanning && s.LevelKind() == dbo4askstage.LevelVideo {
 		p.Channel = s.Channel
+	}
+	if s.LiveAt != nil && s.LevelKind() == dbo4askstage.LevelVideo {
+		p.StreamMode, p.LiveAt, p.GrantedMinutes = s.StreamMode(), s.LiveAt, s.GrantedMinutes
 	}
 	return p
 }
@@ -141,6 +154,9 @@ type EditShowRequest struct {
 	Description *string
 	// Level is text or video (Sheet 1c, P1: changed freely while planning).
 	Level *string
+	// Demo, when given, makes the plan a demo or not (L36); nil keeps it,
+	// and a text level is never a demo.
+	Demo *bool
 }
 
 // EditShow changes a planning show's title, agenda and/or level kind (R4;
@@ -187,13 +203,21 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 		if req.Level != nil {
 			kind = *req.Level
 		}
+		demo := s.IsDemo()
+		if req.Demo != nil {
+			demo = *req.Demo
+		}
+		if err := checkDemo(kind, req.Demo != nil && *req.Demo); err != nil {
+			return err
+		}
+		demo = demo && kind == dbo4askstage.LevelVideo
 		replaceChannel := req.Channel != nil && (s.Channel == nil || *req.Channel != *s.Channel)
-		if replaceChannel || kind != s.LevelKind() {
+		if replaceChannel || kind != s.LevelKind() || demo != s.IsDemo() {
 			if s.PurchaseID != "" || s.Charge != nil || (replaceChannel && kind != dbo4askstage.LevelVideo) {
 				return ErrInvalidState
 			}
 			// A different channel needs its own pricing and audience evidence.
-			s.Level = &dbo4askstage.ShowLevel{Kind: kind}
+			s.Level = &dbo4askstage.ShowLevel{Kind: kind, Demo: demo}
 			updates = append(updates, set(s.Level, dbo4askstage.FieldLevel))
 			if replaceChannel {
 				s.Channel = req.Channel
@@ -342,6 +366,7 @@ func (f *Facade) ShowByCode(ctx context.Context, caller Caller, code string) (*P
 		return nil, ErrShowNotFound
 	}
 	p := plannedShow(show, s)
+	withDemoCaps(p, s)
 	if s.State != dbo4askstage.ShowStateCancelled { // a cancelled show has no date: its entry is cancelled with it
 		f.withDate(ctx, p)
 	}

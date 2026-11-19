@@ -51,6 +51,12 @@ type ShowDbo struct {
 	Room         *string      `json:"room" firestore:"room"`
 	Stream       *ShowStream  `json:"stream" firestore:"stream"`
 	CallInsAired int          `json:"callInsAired" firestore:"callInsAired"`
+	// VideoQuestionsPlayed counts questions presented with a clip (L39,
+	// owner-approved 2026-11-19); hiding one does not lower it.
+	VideoQuestionsPlayed int `json:"videoQuestionsPlayed,omitempty" firestore:"videoQuestionsPlayed,omitempty"`
+	// DemoClaimID names the demo's claim ext/askstage/demos/{id}, set when
+	// its room first opens (L40, owner-approved 2026-11-19).
+	DemoClaimID string `json:"demoClaimID,omitempty" firestore:"demoClaimID,omitempty"`
 	// PublishedAt is set by Publish (Sheet 1c, P2); null while planning.
 	PublishedAt        *time.Time `json:"publishedAt" firestore:"publishedAt"`
 	Code               string     `json:"code" firestore:"code"`
@@ -112,7 +118,10 @@ const (
 // level of a paid show (revision 14, L23), which is
 // left out of the stored record while unset.
 type ShowLevel struct {
-	Kind        string     `json:"kind" firestore:"kind"`
+	Kind string `json:"kind" firestore:"kind"`
+	// Demo marks a demo video show (L36, owner-approved 2026-11-19: "demo:
+	// true" on the show), kept on the level so a level rewrite keeps it.
+	Demo        bool       `json:"demo,omitempty" firestore:"demo,omitempty"`
 	PriceMinor  int64      `json:"priceMinor,omitempty" firestore:"priceMinor,omitempty"`
 	Currency    string     `json:"currency,omitempty" firestore:"currency,omitempty"`
 	Band        string     `json:"band,omitempty" firestore:"band,omitempty"`
@@ -130,6 +139,11 @@ func (s *ShowDbo) LevelKind() string {
 		return LevelText
 	}
 	return s.Level.Kind
+}
+
+// IsDemo reports a demo video show (L36).
+func (s *ShowDbo) IsDemo() bool {
+	return s.Level != nil && s.Level.Kind == LevelVideo && s.Level.Demo
 }
 
 // ShowTerms is the show record's "terms".
@@ -180,6 +194,25 @@ type ShowStream struct {
 	// LastError is the stream's last failure (storage screen item 6): a
 	// fixed code, never a provider message (it may echo the stream key).
 	LastError string `json:"lastError,omitempty" firestore:"lastError,omitempty"`
+	// Mode is written at Go live (L35, owner-approved 2026-11-19): "rtmp"
+	// when a destination was given, "none" when the show streams nowhere.
+	// A show live before this field existed has none stored and reads as rtmp.
+	Mode string `json:"mode,omitempty" firestore:"mode,omitempty"`
+}
+
+// Stream modes (stream.mode, L35).
+const (
+	StreamModeRTMP = "rtmp"
+	StreamModeNone = "none"
+)
+
+// StreamMode is the show's stored stream mode; a live show without one
+// (written before L35) streams, so it reads as rtmp.
+func (s *ShowDbo) StreamMode() string {
+	if s.Stream != nil && s.Stream.Mode == StreamModeNone {
+		return StreamModeNone
+	}
+	return StreamModeRTMP
 }
 
 // StreamDestination is one of stream.destinations.
@@ -501,6 +534,8 @@ const (
 	FieldGrantedMinutes = "grantedMinutes"
 	FieldExtensions     = "extensions"
 	FieldStream         = "stream"
+	// FieldMode is stream.mode (L35).
+	FieldMode = "mode"
 	// FieldLevel and FieldKind are edit's level.kind (Sheet 1c, A), never
 	// level itself; FieldPublishedAt is Publish's (P2).
 	FieldLevel       = "level"

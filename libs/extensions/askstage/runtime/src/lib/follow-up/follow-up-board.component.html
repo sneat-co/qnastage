@@ -170,7 +170,22 @@
   }
   @if (board.canGrantFollowUpper) {
     <section>
-      <h2>Assign a follow-upper</h2>
+      <h2>Assign a role</h2>
+      <label class="field"
+        >Role
+        <select
+          #role
+          data-test="grant-role"
+          [value]="grantRole()"
+          (change)="setGrantRole(role.value)"
+          [disabled]="busy()"
+        >
+          <option value="follow-upper">Follow-upper</option>
+          <option value="viewer">
+            Viewer (watches, up to {{ board.demo ? 2 : 20 }})
+          </option>
+        </select>
+      </label>
       <label class="field"
         >Organiser’s space contact ID
         <input

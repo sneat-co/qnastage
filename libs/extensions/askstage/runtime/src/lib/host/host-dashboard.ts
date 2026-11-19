@@ -27,6 +27,7 @@ import { type AskstageErrorCode, errorCode, errorText } from '../api-errors';
 import type { ShowState, Submissions } from '../board/board-answers';
 import { type BoardRow, type BoardView, REMOVED_TEXT } from '../board/board-sync';
 import { audienceSections } from '../audience/audience-sections';
+import type { DemoCaps } from '../planning/planning-api';
 import type { StaffRole, WaitingQuestion } from './host-source';
 
 /** Approved questions per show (Appendix A, Limits). */
@@ -95,6 +96,8 @@ export interface DashboardContext {
   readonly connected: boolean;
   /** A command is in flight for this ID (a question ID or 'submissions'). */
   readonly busy: ReadonlySet<string>;
+  /** A live demo's caps; absent for any other show. */
+  readonly demoCaps?: DemoCaps;
 }
 
 export interface QueueActions {
@@ -146,6 +149,11 @@ export interface ApprovedActions {
   readonly presentFinishesCurrent?: true;
 }
 
+/** A demo whose video questions are used up cannot present another clip. */
+export function videoQuestionsUsedUp(ctx: DashboardContext): boolean {
+  return !!ctx.demoCaps && ctx.demoCaps.videoQuestionsLeft <= 0;
+}
+
 export function approvedActions(
   ctx: DashboardContext,
   row: BoardRow,
@@ -157,7 +165,11 @@ export function approvedActions(
   // Hide stays on an ended show's list (owner, 2026-11-15); not on a cancelled one.
   const hideOK =
     free && ctx.connected && !!ctx.state && ctx.state !== 'cancelled';
-  const present = perm.runShow && ok && !row.status;
+  const present =
+    perm.runShow &&
+    ok &&
+    !row.status &&
+    !(row.clip && videoQuestionsUsedUp(ctx));
   const otherOnAir = !!ctx.onAir && ctx.onAir !== row.id;
   return {
     hide: perm.moderate && hideOK && hidable,

@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   effect,
   inject,
   input,
@@ -63,6 +64,11 @@ import {
               </ion-button>
             </ion-item>
           }
+          @if (guestsUsedUp()) {
+            <ion-item role="status" data-test="guests-used-up">
+              <ion-label class="ion-text-wrap">{{ guestsReason }}</ion-label>
+            </ion-item>
+          }
           @for (offer of $rows(); track offer.questionID) {
             <ion-item>
               <ion-label class="ion-text-wrap">
@@ -79,6 +85,7 @@ import {
                     : 'Invite to call in: ') + offer.name
                 "
                 [disabled]="
+                  guestsUsedUp() ||
                   !eligible(offer.questionID) ||
                   !invitations.canInvite(offer.questionID)
                 "
@@ -139,6 +146,14 @@ import {
 })
 export class HostCallInOffersComponent {
   readonly scope = input.required<CallInScope>();
+  /** A live demo's guests-on-air left; 0 turns the invite buttons off. Undefined: no cap. */
+  readonly guestsLeft = input<number | undefined>(undefined);
+  protected readonly guestsReason =
+    'A demo can have 2 guests on air. Both have been on air.';
+  protected readonly guestsUsedUp = computed(() => {
+    const left = this.guestsLeft();
+    return left !== undefined && left <= 0;
+  });
   private readonly source = inject(ASKSTAGE_CALL_IN_SOURCE);
   protected readonly invitations = inject(CallInPromptService);
   private abort?: AbortController;

@@ -17,6 +17,7 @@ import {
   type BoostVisit,
 } from './question-boost.component';
 import { ApprovedClipComponent } from '../board/approved-clip.component';
+import { ViewerWatchComponent } from '../room/viewer-watch.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import { CallerFollowUpComponent } from '../follow-up/caller-follow-up.component';
 import { ASKSTAGE_APP_HOME } from '../app-home';
@@ -155,6 +156,7 @@ type AudienceUserScope = { code: string; user: string | undefined };
     ApprovedClipComponent,
     QuestionBoostComponent,
     FollowUpLinkComponent,
+    ViewerWatchComponent,
     NgTemplateOutlet,
     RouterLink,
     IonHeader,

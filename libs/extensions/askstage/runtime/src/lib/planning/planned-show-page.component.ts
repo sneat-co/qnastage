@@ -17,6 +17,9 @@
 // show_by_code answers plans only, so a published show is on this page only
 // in the visit that published it; reloaded, its address is the public page.
 
+import { loginRedirectPath } from '@sneat/auth-core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import { SingleShowCheckoutComponent } from './single-show-checkout.component';
 import { ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from './single-show-checkout-api';
@@ -71,11 +74,17 @@ import {
   STATE_TEXT,
   singleShowTier,
 } from './plan-labels';
+import { ASKSTAGE_PLANNING_API, type PlannedShow } from './planning-api';
 import {
-  ASKSTAGE_PLANNING_API,
-  type PlannedShow,
-  type ShowLevelKind,
-} from './planning-api';
+  ASKSTAGE_DEMO_SLOTS_API,
+  demoOptionLabel,
+  freeDemoAvailable,
+  levelChoiceOf,
+  levelOfChoice,
+  type DemoSlots,
+  type LevelChoice,
+} from './demo-slots';
+import { DemoSlotsPanelComponent } from './demo-slots-panel.component';
 import {
   CANCEL_CONFIRM,
   DELETE_CONFIRM,
@@ -99,6 +108,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './planning-page.scss',
   imports: [
+    DemoSlotsPanelComponent,
     SingleShowCheckoutComponent,
     FollowUpLinkComponent,
     RouterLink,
@@ -485,7 +495,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                   <ion-item>
                     <ion-segment
                       data-test="level"
-                      [value]="show.level.kind"
+                      [value]="choiceOf(show)"
                       [disabled]="!!$busy()"
                       (ionChange)="setLevel($any($event).detail.value)"
                     >
@@ -499,6 +509,11 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                           levelText.video
                         }}</ion-label></ion-segment-button
                       >
+                      <ion-segment-button value="demo" data-test="level-demo"
+                        ><ion-label>{{
+                          $demoLabel()
+                        }}</ion-label></ion-segment-button
+                      >
                     </ion-segment>
                   </ion-item>
                   <ion-item>
@@ -509,6 +524,10 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                   </ion-item>
                 </ion-list>
               </ion-card>
+            }
+
+            @if (planning && show.level.demo && $slots(); as slots) {
+              <askstage-demo-slots-panel [slots]="slots" />
             }
 
             @if ($error(); as e) {
@@ -576,6 +595,42 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                       >Choose a show</a
                     >
                   </p>
+                } @else if (show.level.demo && !$uid()) {
+                  <section data-test="demo-sign-in">
+                    <p role="status">Sign in to check demo availability.</p>
+                    <ion-button data-test="sign-in" (click)="signIn()"
+                      >Sign in</ion-button
+                    >
+                  </section>
+                } @else if (show.level.demo && !$slots()) {
+                  <section data-test="demo-checking">
+                    <p role="status">Checking demo availability…</p>
+                    <ion-button
+                      fill="outline"
+                      data-test="retry-slots"
+                      (click)="retrySlots()"
+                      >Retry</ion-button
+                    >
+                  </section>
+                } @else if (paidDemo(show)) {
+                  <section data-test="demo-checkout">
+                    <h2>Demo — €5</h2>
+                    <p>
+                      No free demo is available to you now. A demo is a
+                      10-minute video show for €5.
+                    </p>
+                    @if (singleShowTestCheckoutEnabled) {
+                      <askstage-single-show-checkout
+                        [show]="show"
+                        [active]="pageActive()"
+                      />
+                    } @else {
+                      <p>
+                        Payment for {{ show.title }} is not open yet. Your draft
+                        is saved.
+                      </p>
+                    }
+                  </section>
                 } @else if (checkoutTier(); as tier) {
                   <section data-test="single-show-handoff">
                     <h2>Single-show checkout</h2>
@@ -720,6 +775,19 @@ export class PlannedShowPageComponent {
     singleShowTier(this.singleTier()),
   );
 
+  private readonly demoSlotsApi = inject(ASKSTAGE_DEMO_SLOTS_API);
+  protected readonly $uid = toSignal(inject(ASKSTAGE_AUDIENCE_VIEWER).userID);
+  /** The demo slots; unknown until read (or when the read fails). */
+  protected readonly $slots = signal<DemoSlots | undefined>(undefined);
+  protected readonly $demoLabel = computed(() =>
+    demoOptionLabel(this.$slots()),
+  );
+  protected readonly choiceOf = (show: PlannedShow) =>
+    levelChoiceOf(show.level);
+  /** A demo with no free slot for this account: it is published through the EUR 5 checkout. */
+  protected readonly paidDemo = (show: PlannedShow): boolean =>
+    !!show.level.demo && !!this.$slots() && !freeDemoAvailable(this.$slots());
+
   protected readonly levelText = LEVEL_TEXT;
   protected readonly stateText = STATE_TEXT;
   protected readonly startOf = startText;
@@ -749,10 +817,42 @@ export class PlannedShowPageComponent {
   });
 
   constructor() {
+    // The slots belong to the signed-in account: read them when it is known and
+    // again when it changes; until then (or if the read fails) a demo is not published.
+    effect(() => {
+      const uid = this.$uid();
+      untracked(() => {
+        this.$slots.set(undefined);
+        this.slotsUser = uid;
+        if (uid) void this.readSlots(uid);
+      });
+    });
     effect(() => {
       const code = this.code();
       untracked(() => this.load(code, this.lookup.take(code)));
     });
+  }
+
+  private slotsUser?: string;
+  private async readSlots(uid: string): Promise<void> {
+    let slots: DemoSlots | undefined;
+    try {
+      slots = await this.demoSlotsApi.demoSlots();
+    } catch {
+      slots = undefined;
+    }
+    if (this.slotsUser === uid) this.$slots.set(slots);
+  }
+
+  protected signIn(): void {
+    this.router
+      .navigateByUrl(loginRedirectPath(this.router.url))
+      .catch(console.error);
+  }
+
+  protected retrySlots(): void {
+    const uid = this.$uid();
+    if (uid) void this.readSlots(uid);
   }
 
   protected reload(): void {
@@ -873,17 +973,21 @@ export class PlannedShowPageComponent {
     }
   }
 
-  protected async setLevel(kind: ShowLevelKind): Promise<void> {
+  protected async setLevel(choice: LevelChoice): Promise<void> {
     const show = this.$show();
-    if (!show || this.$busy() || kind === show.level.kind) return;
+    if (!show || this.$busy() || choice === levelChoiceOf(show.level)) return;
+    const level = levelOfChoice(choice);
     this.$busy.set('level');
     this.setError(undefined);
-    this.$state.set({ kind: 'show', show: { ...show, level: { kind } } });
+    this.$state.set({
+      kind: 'show',
+      show: { ...show, level, demo: level.demo ?? false },
+    });
     try {
       const saved = await this.api.editShow({
         spaceID: show.spaceID,
         showID: show.id,
-        level: { kind },
+        level,
       });
       this.$state.set({ kind: 'show', show: saved });
     } catch (err) {

@@ -98,6 +98,9 @@ func (a *API) routes() *http.ServeMux {
 	get(PathMyCallIn, a.myCallIn)
 	get(PathCallInOffers, a.callInOffers)
 	post(PathGrantStaffRole, a.grantStaffRole)
+	post(PathRevokeStaffRole, a.revokeStaffRole)
+	get(PathShowViewers, a.showViewers)
+	get(PathShowContacts, a.showContacts)
 	post(PathWithdrawBroadcastConsent, a.withdrawBroadcastConsent)
 	get(PathMyBroadcastConsent, a.myBroadcastConsent)
 	post(PathOfferCallIn, a.offerCallIn)
@@ -145,6 +148,7 @@ func (a *API) routes() *http.ServeMux {
 	post(PathCancelShow, a.cancelShow)
 	post(PathStartShow, a.startShow)
 	post(PathStartVideoShow, a.startVideoShow)
+	get(PathDemoSlots, a.demoSlots)
 	// Any other path: the JSON not-found, the same for every origin.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		anyOrigin(w)
@@ -492,7 +496,7 @@ type RoomEnterAnswer struct {
 // roomEnter is POST room_enter (signed in): enter the show's video room.
 func (a *API) roomEnter(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b RoomEnterBody) (RoomEnterAnswer, error) {
-		p, err := f.EnterRoomByCode(r.Context(), c, facade4askstage.RoomEnterByCodeRequest{Code: b.Code, RequestID: b.RequestID})
+		p, err := f.EnterRoomByCode(r.Context(), a.full(r, c), facade4askstage.RoomEnterByCodeRequest{Code: b.Code, RequestID: b.RequestID})
 		if err != nil {
 			return RoomEnterAnswer{}, err
 		}

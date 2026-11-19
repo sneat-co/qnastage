@@ -38,7 +38,12 @@ import type {
   ShowState,
   Submissions,
 } from '../board/board-answers';
-import type { ShowAnswer, ShowRefBody } from '../planning/planning-api';
+import type {
+  DemoCaps,
+  ShowAnswer,
+  ShowRefBody,
+  StreamMode,
+} from '../planning/planning-api';
 
 /** The caller's role for this show (Appendix B). An organiser is answered as `host`. */
 export type StaffRole = 'host' | 'moderator';
@@ -109,6 +114,18 @@ export interface HostBoardAnswer extends BoardLabels {
   readonly queueMore?: boolean;
   /** RFC 3339: when the records were read. */
   readonly asOf: string;
+  /** True for a video show (it can have viewers). */
+  readonly video?: boolean;
+  /** True for a demo (a 10-minute video show with caps). */
+  readonly demo?: boolean;
+  /** Once live: `none` means nothing is streamed out. */
+  readonly streamMode?: StreamMode;
+  /** RFC 3339, once live: the live clock starts here. */
+  readonly liveAt?: string;
+  /** Minutes the show may run from `liveAt`. */
+  readonly grantedMinutes?: number;
+  /** A live demo's caps; the host's controls say what is left. */
+  readonly demoCaps?: DemoCaps;
 }
 
 /** Body of every question command (QuestionCommandBody; requestID optional on the server). */

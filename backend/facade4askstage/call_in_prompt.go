@@ -136,6 +136,13 @@ func (f *Facade) changeCallInPrompt(ctx context.Context, caller Caller, r CallIn
 		if err := callInShow(ctx, tx, show, r.Code); err != nil {
 			return err
 		}
+		s, err := readShow(ctx, tx, show)
+		if err != nil {
+			return err
+		}
+		if err := checkDemoGuest(s); err != nil {
+			return err // a demo's third guest is refused at prompt too
+		}
 		q, _, err := getQuestion(ctx, tx, QuestionRequest{Show: show, QuestionID: r.QuestionID})
 		if err != nil {
 			return err

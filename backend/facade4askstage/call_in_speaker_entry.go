@@ -20,6 +20,9 @@ func (f *Facade) speakerRoomEntry(ctx context.Context, tx dal.ReadSession, show 
 		return deny, nil
 	}
 	a, err := f.callInEntitlements.Read(ctx, tx, show, uid)
+	if noCallerRole(err) {
+		return deny, nil // no role on the show: refused, not a failure
+	}
 	if err != nil {
 		return RoomEntryDecision{}, err
 	}

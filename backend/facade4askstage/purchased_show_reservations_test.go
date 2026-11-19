@@ -342,7 +342,6 @@ func TestPaidShowPayerScopesAndCheckout(t *testing.T) {
 		{"calendar", func(f *Facade) { f.showEntries = nil }},
 		{"room", func(f *Facade) { f.showRoom = nil }},
 		{"terminal room", func(f *Facade) { f.terminalRoom = nil }},
-		{"streamer", func(f *Facade) { f.streamer = nil }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newPaidPlan(t)

@@ -88,6 +88,7 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 		onAir := dbo4askstage.Value(c.Current)
 		var status, statusOf, timeField string
 		var prev *dbo4askstage.QuestionDbo // the question on air that presenting finishes
+		var countClip func() error         // videoQuestionsPlayed, for a clip
 		var prevRec record.Record
 		if present {
 			switch {
@@ -110,6 +111,9 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 				if prev.Status != dbo4askstage.QuestionPresenting {
 					return fmt.Errorf("%w: the question on air, %s, is %s", ErrInvalidState, onAir, prev.Status)
 				}
+			}
+			if countClip, err = presentClip(ctx, tx, req.Show, q); err != nil {
+				return err
 			}
 			status, statusOf, timeField = dbo4askstage.QuestionPresenting, dbo4askstage.StatusOfPresenting, dbo4askstage.FieldPresentedAt
 			c.Current = dbo4askstage.Str(req.QuestionID)
@@ -171,6 +175,11 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 		}
 		if prev != nil {
 			if err := write(ctx, tx, prevRec.Key(), set(prev.Status, dbo4askstage.FieldStatus), set(now, dbo4askstage.FieldFinishedAt)); err != nil {
+				return err
+			}
+		}
+		if countClip != nil {
+			if err := countClip(); err != nil {
 				return err
 			}
 		}
