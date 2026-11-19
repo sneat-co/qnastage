@@ -461,6 +461,101 @@ describe('P6: public fields and counts', () => {
     );
     expect(board.view().boostRank).toBe('unavailable');
   });
+  it('never ranks rows of one version with scores of another', async () => {
+    await shown(5, [1, 2]);
+    const at = (s: number) => `2026-11-18T19:00:${String(s).padStart(2, '0')}Z`;
+    const scores = () => board.view().rows.map((r) => r.rankScore);
+    board.onLive(
+      live(5, 0, {
+        boostRanking: { available: true, scores: { q1: 1, q2: 2 } },
+        asOf: at(1),
+      }),
+    );
+    expect(scores()).toEqual([1, 2]);
+    // Newer scores arrive before their list: the rows keep the scores of
+    // their own version (the previous consistent ranking).
+    board.onLive(
+      live(6, 0, {
+        boostRanking: { available: true, scores: { q1: 9, q2: 8, q3: 7 } },
+        asOf: at(2),
+      }),
+    );
+    expect(board.view().listVersion).toBe(5);
+    expect(scores()).toEqual([1, 2]);
+    expect(board.view().boostRank).toBe('available');
+    await clock.advance(3_000);
+    tr.lastList().resolve({
+      v: 6,
+      removedAt: 0,
+      entries: [1, 2, 3].map(entry),
+    });
+    await flush();
+    expect(scores()).toEqual([9, 8, 7]);
+    // Scores of a version that no row set shares: plain order, nothing ranked.
+    board.onStamp(stamp(8, 0));
+    board.onLive(
+      live(8, 0, {
+        boostRanking: { available: true, scores: { q1: 1, q2: 1, q3: 1 } },
+        asOf: at(3),
+      }),
+    );
+    board.onLive(
+      live(9, 0, {
+        boostRanking: { available: true, scores: { q1: 2, q2: 2, q3: 2 } },
+        asOf: at(4),
+      }),
+    );
+    expect(scores()).toEqual([undefined, undefined, undefined]);
+    expect(board.view().boostRank).toBe('unavailable');
+  });
+
+  it('ranks only when the scores cover every ranked row', async () => {
+    board.start();
+    await clock.advance(0);
+    tr.lastList().resolve({
+      v: 5,
+      removedAt: 0,
+      entries: [
+        entry(1),
+        entry(2),
+        entry(3),
+        entry(4),
+        { id: 'q5', n: 5, text: "removed at the author's request" },
+      ],
+      statusOf: { q3: 'f', q4: 'p' },
+      current: 'q4',
+    });
+    await flush();
+    const asOf = '2026-11-18T19:00:05Z';
+    // On air (q4) and finished (q3) need no score; a removed question ranks by its votes.
+    board.onLive(
+      live(5, 0, {
+        counts: { q5: 3 },
+        current: 'q4',
+        boostRanking: { available: true, scores: { q1: 1.5, q2: 2 } },
+        asOf,
+      }),
+    );
+    expect(board.view().rows.map((r) => r.rankScore)).toEqual([
+      1.5,
+      2,
+      undefined,
+      undefined,
+      3,
+    ]);
+    board.onLive(
+      live(5, 0, {
+        current: 'q4',
+        boostRanking: { available: true, scores: { q1: 1.5 } },
+        asOf: '2026-11-18T19:00:06Z',
+      }),
+    );
+    expect(board.view().rows.every((r) => r.rankScore === undefined)).toBe(
+      true,
+    );
+    expect(board.view().boostRank).toBe('unavailable');
+  });
+
   it('has no counts age before any counts answer', () => {
     expect(board.view().countsAsOf).toBeUndefined();
   });

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { SneatApiService } from '@sneat/api';
 import { ASKSTAGE_SINGLE_SHOW_CHECKOUT_NAVIGATE } from '../planning/single-show-checkout-api';
+import { HttpErrorResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
 import { QuestionBoostComponent } from './question-boost.component';
 
@@ -24,6 +25,7 @@ function mount(
     otherLot?: boolean;
     user?: string;
     loseCheckout?: boolean;
+    checkoutStatus?: number;
     purchaseState?: string;
     underMinimum?: boolean;
     knownRows?: boolean;
@@ -60,6 +62,10 @@ function mount(
             ? [stored, { ...funded, orderID: 'other-lot' }]
             : [stored],
         });
+      if (path.endsWith('checkout_question_credits') && options.checkoutStatus)
+        return throwError(
+          () => new HttpErrorResponse({ status: options.checkoutStatus }),
+        );
       if (path.endsWith('checkout_question_credits'))
         return options.loseCheckout
           ? throwError(() => Error('response lost'))
@@ -216,6 +222,40 @@ describe('question boost from the signed board', () => {
           ),
         ).toHaveLength(0);
         expect(sessionStorage.length).toBe(0);
+      },
+    );
+  }
+  for (const status of [400, 409]) {
+    it(
+      'drops a refused checkout draft so the viewer can retry; status=' +
+        status,
+      async () => {
+        const m = mount({ checkoutStatus: status });
+        await m.render();
+        m.select(0, row.id);
+        await m.render();
+        m.button('Buy 50 test credits').click();
+        await m.render();
+        if (status === 400) {
+          expect(sessionStorage.length).toBe(0);
+          expect(m.el.textContent).toContain('Checkout was refused');
+          expect(m.el.textContent).not.toContain('Resume original checkout');
+          // A new attempt is a new request, not the refused one.
+          const first = m.post.mock.calls.find(([p]) =>
+            p.endsWith('checkout_question_credits'),
+          )?.[1].input.requestID;
+          m.button('Buy 50 test credits').click();
+          await m.render();
+          const requests = m.post.mock.calls
+            .filter(([p]) => p.endsWith('checkout_question_credits'))
+            .map(([, b]) => b.input.requestID);
+          expect(requests).toHaveLength(2);
+          expect(requests[1]).not.toBe(first);
+        } else {
+          // A conflict may still be in flight: the original consent is kept.
+          expect(sessionStorage.length).toBe(1);
+          expect(m.el.textContent).toContain('Resume original checkout');
+        }
       },
     );
   }

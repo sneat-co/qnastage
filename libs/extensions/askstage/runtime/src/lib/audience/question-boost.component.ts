@@ -9,6 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { IonButton } from '@ionic/angular/ion-button';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom } from 'rxjs';
@@ -26,6 +27,16 @@ import {
   validCreditOffer,
   validCreditOrderID,
 } from './question-credit-draft';
+
+/** A definitive refusal: a 4xx that a retry of the same request cannot change. */
+function refused(e: unknown): boolean {
+  return (
+    e instanceof HttpErrorResponse &&
+    e.status >= 400 &&
+    e.status < 500 &&
+    ![408, 409, 425, 429].includes(e.status)
+  );
+}
 
 export const ASKSTAGE_TEST_QUESTION_BOOSTS = new InjectionToken<boolean>(
   'ASKSTAGE_TEST_QUESTION_BOOSTS',
@@ -224,8 +235,18 @@ export class QuestionBoostComponent implements OnDestroy {
       if (result.url) this.navigate(singleShowTestCheckoutURL(result.url));
       else
         this.checkoutMessage.set('Check the status of your original purchase.');
-    } catch {
-      if (this.current(seq))
+    } catch (e) {
+      if (!this.current(seq)) {
+        // A later action or visit owns the draft now.
+      } else if (!original.orderID && refused(e)) {
+        // The backend refused this request outright and no order exists for
+        // it: the saved consent would only be refused again, so it is dropped.
+        saveCreditDraft(scope, undefined);
+        this.draft.set(undefined);
+        this.checkoutMessage.set(
+          'Checkout was refused. Choose a question to try again.',
+        );
+      } else
         this.checkoutMessage.set(
           'Checkout could not be confirmed. Resume the same purchase to try again.',
         );

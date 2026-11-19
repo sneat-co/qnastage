@@ -45,6 +45,9 @@ export const BOARD_TIMING = {
   requestTimeoutMs: 15_000,
 } as const;
 
+/** A question's text after its author asked for removal (dbo4askstage.RemovedText). */
+export const REMOVED_TEXT = "removed at the author's request";
+
 /** One question on screen. `text` and `name` are absent while text is withheld (P1). */
 export interface BoardRow {
   readonly clip?: string;
@@ -128,6 +131,9 @@ export class BoardSync {
   private counts: Readonly<Record<string, number>> = {};
   private rank?: LiveAnswer['boostRanking'];
   private rankVersion = -1;
+  // The ranking taken before `rank`, kept while it still matches the rows shown.
+  private prevRank?: LiveAnswer['boostRanking'];
+  private prevRankVersion = -1;
   private countsAsOf = Number.NEGATIVE_INFINITY;
 
   private stopped = false;
@@ -180,6 +186,10 @@ export class BoardSync {
     if (!(asOf < this.countsAsOf)) {
       this.countsAsOf = Number.isNaN(asOf) ? this.countsAsOf : asOf;
       this.counts = live.counts ?? {};
+      if (live.v !== this.rankVersion) {
+        this.prevRank = this.rank;
+        this.prevRankVersion = this.rankVersion;
+      }
       this.rank = Number.isFinite(asOf) ? live.boostRanking : undefined;
       this.rankVersion = live.v;
     }
@@ -247,30 +257,29 @@ export class BoardSync {
       }
       for (const e of this.list.entries ?? []) add(e);
     }
-    // A hide or newer board version immediately invalidates scores from the prior snapshot.
-    const rank = this.rank;
-    const ranked =
-      rank?.available && this.rankVersion === this.observed && textShown;
+    const current = cancelled ? undefined : this.current;
+    const scored = textShown ? this.consistentScores(rows, current) : undefined;
     return {
       textShown,
-      ...(rank && {
-        boostRank: ranked ? ('available' as const) : ('unavailable' as const),
+      ...(this.rank && {
+        boostRank: scored ? ('available' as const) : ('unavailable' as const),
       }),
       updating: this.observed > this.L,
-      rows: ranked
-        ? rows.map((row) => {
-            const score = rank?.scores?.[row.id];
-            return score !== undefined && Number.isFinite(score) && score >= 0
-              ? { ...row, rankScore: score }
-              : row;
-          })
+      // Either every ranked row carries a score from the rows' own version,
+      // or none does: the page never mixes credit scores with plain votes.
+      rows: scored
+        ? rows.map((row) =>
+            scored[row.id] !== undefined
+              ? { ...row, rankScore: scored[row.id] }
+              : row,
+          )
         : rows,
       pagesPending: cancelled
         ? []
         : this.closedPages().filter((k) => this.pageOutstanding(k)),
       state: this.state,
       submissions: this.submissions,
-      current: cancelled ? undefined : this.current,
+      current,
       observed: this.observed,
       removed: this.removed,
       listVersion: this.L,
@@ -278,6 +287,37 @@ export class BoardSync {
         ? this.countsAsOf
         : undefined,
     };
+  }
+
+  /**
+   * The credit scores for the rows shown, from a ranking of the rows' own list
+   * version (the latest, else the one before it), and only when that ranking
+   * scores every row the audience ranks (not on air, finished or hidden). A
+   * question removed at its author's request has no credits: its score is its
+   * votes. Otherwise undefined: the rows are shown by votes alone.
+   */
+  private consistentScores(
+    rows: readonly BoardRow[],
+    current: string | undefined,
+  ): Readonly<Record<string, number>> | undefined {
+    const rank =
+      this.rankVersion === this.L
+        ? this.rank
+        : this.prevRankVersion === this.L
+          ? this.prevRank
+          : undefined;
+    if (!rank?.available) return undefined;
+    const scores: Record<string, number> = {};
+    for (const row of rows) {
+      if (row.id === current || row.status === 'f' || row.status === 'h')
+        continue;
+      const score = rank.scores?.[row.id];
+      if (score !== undefined && Number.isFinite(score) && score >= 0)
+        scores[row.id] = score;
+      else if (row.text === REMOVED_TEXT) scores[row.id] = row.votes ?? 0;
+      else return undefined;
+    }
+    return scores;
   }
 
   /** The question texts on screen now, by question ID (for checks and tests). */
