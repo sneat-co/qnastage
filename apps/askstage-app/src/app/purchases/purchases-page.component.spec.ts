@@ -839,9 +839,10 @@ describe('organizer purchase management', () => {
     sessionStorage.setItem(key, original);
     const h = await RouterTestingHarness.create('/purchases?space=a');
     await settle(h);
-    const select = h.routeNativeElement!.querySelector<HTMLSelectElement>(
+    const select = h.routeNativeElement?.querySelector<HTMLSelectElement>(
       'label select:has(option[value="pack5"])',
-    )!;
+    );
+    if (!select) throw new Error('Missing original plan selection');
     select.value = 'pack5';
     select.dispatchEvent(new Event('change'));
     await settle(h);
