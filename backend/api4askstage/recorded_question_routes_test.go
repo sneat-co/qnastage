@@ -130,6 +130,17 @@ func TestRecordedQuestionHTTP(t *testing.T) {
 	require.Equal(t, clip, shown.Body.Bytes())
 	require.Equal(t, "no-store", shown.Header().Get("Cache-Control"))
 	require.Equal(t, "public, max-age=60", shown.Header().Get("CDN-Cache-Control"))
+	// A stale public name must not expose a pending, hidden or purging clip.
+	key := dal4askstage.NewQuestionKey(testShow, result.ID)
+	for _, status := range []string{dbo4askstage.QuestionPending, dbo4askstage.QuestionHidden, dbo4askstage.QuestionRejected} {
+		e.update(key, update.ByFieldName("status", status))
+		hidden := e.do(http.MethodGet, public+row.Video.Pub+".mp4", "", "")
+		require.Equal(t, http.StatusNotFound, hidden.Code)
+		require.Empty(t, hidden.Header().Get("ETag"))
+	}
+	e.update(key, update.ByFieldName("status", dbo4askstage.QuestionApproved), update.ByFieldPath([]string{"video", "purge"}, true))
+	require.Equal(t, http.StatusNotFound, e.do(http.MethodGet, public+row.Video.Pub+".jpg", "", "").Code)
+	e.update(key, update.ByFieldPath([]string{"video", "purge"}, false))
 	reject := QuestionCommandBody{Code: e.code, QuestionID: result.ID, RequestID: strings.Repeat("x", facade4askstage.MaxRequestIDBytes+1)}
 	require.Equal(t, http.StatusBadRequest, e.do(http.MethodPost, PathRejectAllFromPerson, uidModerator, encode(reject)).Code)
 	reject.RequestID = "reject-all"

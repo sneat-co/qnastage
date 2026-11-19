@@ -469,7 +469,7 @@ func (f *Facade) PublicClipByCode(ctx context.Context, code, questionID, pub, fi
 		if err != nil {
 			return err
 		}
-		if q.Video == nil || q.Video.Pub != pub {
+		if !q.HasPublicClip(pub) {
 			return ErrQuestionNotFound
 		}
 		s, err := getShow(ctx, tx, show)

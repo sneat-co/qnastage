@@ -161,6 +161,12 @@ func publicStatus(status string) bool {
 	return status == QuestionApproved || status == QuestionPresenting || status == QuestionFinished
 }
 
+// HasPublicClip requires an approved, presenting or finished question, and
+// the current public file name. A deletion mark revokes access immediately.
+func (q *QuestionDbo) HasPublicClip(name string) bool {
+	return name != "" && q.Video != nil && !q.Video.Purge && q.Video.Pub == name && publicStatus(q.Status)
+}
+
 // Validate checks the question's own limits: every question carries a text;
 // a typed one has no video fields; a video one names its text's source,
 // keeps the AI's text only when it differs, holds a clip of at most 30 s and
