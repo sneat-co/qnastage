@@ -9,8 +9,9 @@ import (
 
 // CheckPurchaseCheckout requires the ports through which a buyer redeems
 // purchased shows. Founder test Spaces always publish video without a purchase.
+// No streamer is required: a show may go live without a stream (L35).
 func (f *Facade) CheckPurchaseCheckout(spaceID coretypes.SpaceID) error {
-	if f.unpaidVideo(spaceID) || f.purchasedShows == nil || f.roomMemberAccess == nil || f.showEntries == nil || f.showRoom == nil || f.terminalRoom == nil || f.streamer == nil {
+	if f.unpaidVideo(spaceID) || f.purchasedShows == nil || f.roomMemberAccess == nil || f.showEntries == nil || f.showRoom == nil || f.terminalRoom == nil {
 		return ErrVideoNotAvailable
 	}
 	return nil

@@ -1,9 +1,11 @@
 package facade4askstage
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
@@ -102,6 +104,7 @@ func paidDemo(t *testing.T) (*videoEnv, *testedServiceCancellation) {
 	d := &testedServiceCancellation{funding: a, saved: make(map[string]p.DirectChargeCancelRequest)}
 	v.f.singleShowLifecycle.Cancellation = d
 	v.f.singleShowLifecycle.Delivery = testIndividualMeasurement{err: errFault} // never asked for a demo
+	v.f.staffGrants = &holdersFixture{staffFixture: &staffFixture{exists: true}, holders: map[string][]string{}}
 	s := v.stored()
 	s.Level.Demo = true
 	due := friStart.Add(10 * time.Minute)
@@ -139,5 +142,46 @@ func TestAC_PaidDemoDeliveryLifecycle(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, w.stored().Refund, cancel)
 		require.NotEmpty(t, wd.saved, cancel)
+	}
+}
+
+// Publishing a pack-funded show needs no streamer: it may stream nowhere.
+func TestCheckPurchaseCheckoutNeedsNoStreamer(t *testing.T) {
+	v := newPaidPlan(t)
+	v.f.streamer = nil
+	require.NoError(t, v.f.CheckPurchaseCheckout(testShow.SpaceID))
+}
+
+// A paid demo whose charge no longer funds it is not opened; a claimed paid
+// demo is never refunded by any sweep branch, even with its entry cancelled
+// or deleted.
+func TestPaidDemoClaimFundingAndNoRefund(t *testing.T) {
+	ctx := t.Context()
+	v, _ := paidDemo(t)
+	v.clock.t = friStart.Add(-5 * time.Minute)
+	s := v.stored()
+	s.Charge.State = "cancelled"
+	v.setRecord(dal4askstage.NewShowKey(v.show), s)
+	require.Error(t, v.f.openDemoRoom(ctx, Caller{UserID: organiser.UserID, FullSignIn: true}, v.show))
+	require.Empty(t, v.stored().DemoClaimID)
+	for _, entryGone := range []bool{false, true} {
+		w, d := paidDemo(t)
+		w.clock.t = friStart.Add(-5 * time.Minute)
+		require.NoError(t, w.f.openDemoRoom(ctx, Caller{UserID: organiser.UserID, FullSignIn: true}, w.show))
+		if entryGone {
+			require.NoError(t, w.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+				return w.f.showEntries.CancelShowEntryBySystem(ctx, tx, w.show, CancelReasonNoStart)
+			}))
+		}
+		w.clock.t = friStart.Add(10 * time.Minute)
+		_, err := w.f.sweepShow(ctx, w.show, dbo4askstage.ShowStateScheduled)
+		require.NoError(t, err)
+		require.Equal(t, dbo4askstage.ShowStateEnded, w.stored().State)
+		w.clock.t = w.stored().SweepAt.Add(time.Second)
+		_, err = w.f.sweepShow(ctx, w.show, dbo4askstage.ShowStateEnded)
+		require.NoError(t, err)
+		require.Nil(t, w.stored().Refund)
+		require.Empty(t, d.saved)
+		require.NotNil(t, w.stored().Usage)
 	}
 }

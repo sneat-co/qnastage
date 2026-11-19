@@ -112,13 +112,15 @@ func TestAC_OneFreePerAccount30Days(t *testing.T) {
 // room and Go live is refused; a guest sign-in or a non-host cannot open it.
 func TestAC_NoEntryBeforeClaim(t *testing.T) {
 	v := newDemoEnv(t)
-	for _, c := range []Caller{organiser, {UserID: "u_guest", FullSignIn: true}} {
-		if err := v.enterRoom(c); !errors.Is(err, ErrRoomNotOpen) {
+	// a room-role holder who cannot open (here: no full sign-in) is told the
+	// room is not open; a stranger that there is no room
+	for c, want := range map[string]error{organiser.UserID: ErrRoomNotOpen, "u_guest": ErrShowNotFound} {
+		if err := v.enterRoom(Caller{UserID: c, FullSignIn: c == "u_guest"}); !errors.Is(err, want) {
 			t.Fatal(c, err)
 		}
 	}
 	d, err := v.f.RoomEntry(t.Context(), v.db, v.show, organiser.UserID)
-	if err != nil || d.Allowed || d.Reason != RoomRefusedNotOpened || d.Validate() != nil {
+	if err != nil || d.Allowed || d.Reason != RoomRefusedNotFound || d.Validate() != nil {
 		t.Fatal(d, err)
 	}
 	if _, err := v.f.StartVideoShow(t.Context(), organiser, v.req()); !errors.Is(err, ErrRoomNotOpen) {
@@ -267,14 +269,25 @@ func TestDemoOpenEveryStorageFault(t *testing.T) {
 		v := newDemoEnv(t)
 		seedClaim(t, v.db, "other", friStart.Add(-time.Hour), false)
 		db := &faultyDB{inner: v.db, failAt: n}
-		f := newFacade(db, Options{Now: v.clock.now, Roles: defaultRoles(), SpaceRoles: defaultSpaceRoles(), ShowEntries: v.calendar, RoomMemberAccess: demoMembers})
+		f := newFacade(db, Options{Now: v.clock.now, Roles: defaultRoles(), SpaceRoles: defaultSpaceRoles(), ShowEntries: v.calendar, RoomMemberAccess: demoMembers,
+			StaffGrants: &holdersFixture{staffFixture: &staffFixture{exists: true}, holders: map[string][]string{}}})
 		err := f.openDemoRoom(t.Context(), fullOrganiser, v.show)
 		if db.ops < n {
+			if err != nil || readRecord[dbo4askstage.ShowDbo](t, v.db, dal4askstage.NewShowKey(v.show)).DemoClaimID == "" {
+				t.Fatal("the fault-free run did not claim", err)
+			}
 			break
 		}
 		if !errors.Is(err, errFault) {
 			t.Fatal(n, err)
 		}
+	}
+	// a non-opener's role probe fault is returned
+	v := newDemoEnv(t)
+	db := &faultyDB{inner: v.db, failAt: 2}
+	f := newFacade(db, Options{Now: v.clock.now, ShowEntries: v.calendar, RoomMemberAccess: demoMembers})
+	if err := f.openDemoRoom(t.Context(), Caller{UserID: "u_guest"}, v.show); !errors.Is(err, errFault) {
+		t.Fatal(err)
 	}
 	for n := 1; n <= 3; n++ {
 		db := &faultyDB{inner: sneatcoretesting.NewMemoryDB(), failAt: n}

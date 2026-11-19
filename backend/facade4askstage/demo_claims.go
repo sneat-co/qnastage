@@ -12,6 +12,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/showclock4askstage"
+	paymentus "github.com/sneat-co/paymentus/backend/contract4paymentus"
 )
 
 // Demo claims (askstage-demo-show, L36, L37, L39): ext/askstage/demos/{demoID},
@@ -35,8 +36,8 @@ var (
 	ErrRoomNotOpen = errors.New("askstage: the host has not opened this demo room yet")
 )
 
-// RoomRefusedNotOpened is the room entry refusal before a demo's claim.
-const RoomRefusedNotOpened = "not_opened"
+// DemoMaxRoomConnections is a demo room's Meetingus connection cap (L36).
+const DemoMaxRoomConnections = 6
 
 // DemoUnavailable refuses a free demo's room opening with the time the next
 // free slot opens (NextAt). It is ErrDemoPoolFull or ErrDemoAccountUsed.
@@ -138,23 +139,42 @@ func noStartAfter(s *dbo4askstage.ShowDbo) time.Duration {
 // the show's demoClaimID and sweepAt = planned+10m. Anyone else before the
 // claim gets ErrRoomNotOpen; nothing is written on any refusal.
 func (f *Facade) openDemoRoom(ctx context.Context, caller Caller, show dal4askstage.ShowRef) error {
-	return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+	return f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *paymentus.DirectChargeFundingRequest) error {
 		s := new(dbo4askstage.ShowDbo)
 		exists, err := get(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s))
 		if err != nil || !exists || !s.IsDemo() || s.DemoClaimID != "" {
 			return err // not a demo to open, or opened: the room decides as usual
 		}
-		if !caller.FullSignIn {
-			return ErrRoomNotOpen
+		opener := caller.FullSignIn
+		if opener {
+			if err := f.videoStartAuthority(ctx, tx, show, caller); err != nil {
+				if !errors.Is(err, ErrShowNotFound) {
+					return err
+				}
+				opener = false
+			}
 		}
-		if err := f.videoStartAuthority(ctx, tx, show, caller); err != nil {
-			if errors.Is(err, ErrShowNotFound) {
+		if !opener {
+			// A room-role holder learns the room is not open yet; anyone
+			// else that there is no room for them.
+			d, err := f.roomEntry(ctx, tx, show, caller.UserID, true)
+			if err != nil {
+				return err
+			}
+			if d.Allowed {
 				return ErrRoomNotOpen
 			}
-			return err
+			return ErrShowNotFound
 		}
 		if s.State != dbo4askstage.ShowStateScheduled || f.showEntries == nil {
 			return ErrInvalidState
+		}
+		// A paid demo's charge must still fund it; a free one needs nothing.
+		if err := f.videoPurchaseGate(ctx, tx, show, s, approved); err != nil {
+			return err
+		}
+		if err := f.checkDemoPlanCaps(ctx, tx, show, s); err != nil {
+			return err
 		}
 		entry, err := f.readEntryBrief(ctx, tx, show)
 		if err != nil {

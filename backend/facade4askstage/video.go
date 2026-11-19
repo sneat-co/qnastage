@@ -253,6 +253,9 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		if s.IsDemo() && s.DemoClaimID == "" {
 			return ErrRoomNotOpen // Go live requires the demo's claim: its room was opened (L39)
 		}
+		if err := f.checkDemoPlanCaps(ctx, tx, show, s); err != nil {
+			return err // still within the demo's co-host and viewer caps
+		}
 		o, oRec, err := getOpen(ctx, tx, show)
 		if err != nil {
 			return err

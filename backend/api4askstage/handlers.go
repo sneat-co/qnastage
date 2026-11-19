@@ -484,7 +484,7 @@ type RoomEnterAnswer struct {
 // roomEnter is POST room_enter (signed in): enter the show's video room.
 func (a *API) roomEnter(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b RoomEnterBody) (RoomEnterAnswer, error) {
-		p, err := f.EnterRoomByCode(r.Context(), c, facade4askstage.RoomEnterByCodeRequest{Code: b.Code, RequestID: b.RequestID})
+		p, err := f.EnterRoomByCode(r.Context(), a.full(r, c), facade4askstage.RoomEnterByCodeRequest{Code: b.Code, RequestID: b.RequestID})
 		if err != nil {
 			return RoomEnterAnswer{}, err
 		}

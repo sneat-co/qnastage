@@ -84,7 +84,7 @@ func (d RoomEntryDecision) Validate() error {
 		}
 		return nil
 	}
-	if (d.Reason != RoomRefusedNotFound && d.Reason != RoomRefusedCancelled && d.Reason != RoomRefusedEnded && d.Reason != RoomRefusedNotOpened) ||
+	if (d.Reason != RoomRefusedNotFound && d.Reason != RoomRefusedCancelled && d.Reason != RoomRefusedEnded) ||
 		d.Kind != "" || d.ContactID != "" || !d.ValidUntil.IsZero() || d.MaxDevices != 0 {
 		return ErrInvalidRoomDecision
 	}
@@ -104,6 +104,13 @@ func refuse(reason string) RoomEntryDecision { return RoomEntryDecision{Reason: 
 // the show through tx (the room's transaction). Missing authority fails closed.
 // Errors always carry a zero decision.
 func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, userID string) (RoomEntryDecision, error) {
+	return f.roomEntry(ctx, tx, show, userID, false)
+}
+
+// roomEntry is RoomEntry; ignoreClaim decides as if an unopened demo were
+// opened, so EnterRoomByCode can tell a room-role holder (room_not_open)
+// from a stranger (not found).
+func (f *Facade) roomEntry(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, userID string, ignoreClaim bool) (RoomEntryDecision, error) {
 	if err := validateShow(show); err != nil {
 		return RoomEntryDecision{}, err
 	}
@@ -123,8 +130,10 @@ func (f *Facade) RoomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 	default:
 		return refuse(RoomRefusedNotFound), nil
 	}
-	if s.IsDemo() && s.DemoClaimID == "" && (s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStateLive) {
-		return refuse(RoomRefusedNotOpened), nil // nobody enters before the room is opened (L40)
+	if !ignoreClaim && s.IsDemo() && s.DemoClaimID == "" && (s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStateLive) {
+		// Nobody enters before the room is opened (L40). not_found is the
+		// reason Meetingus's entry authority knows for it.
+		return refuse(RoomRefusedNotFound), nil
 	}
 	// A private handoff blocks source admission until all private devices leave.
 	person, _, _, err := getPerson(ctx, tx, show, userID, time.Time{})

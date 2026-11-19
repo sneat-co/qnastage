@@ -133,7 +133,9 @@ func TestEnterRoomByCodeBeforeDemoOpened(t *testing.T) {
 	gate := &fakeGate{pass: admitted}
 	v.f.room = gate
 	_, err := v.f.EnterRoomByCode(t.Context(), Caller{UserID: "u_guest", FullSignIn: true}, RoomEnterByCodeRequest{Code: v.code, RequestID: roomRequestIDForTest})
-	require.True(t, errors.Is(err, ErrRoomNotOpen))
+	require.True(t, errors.Is(err, ErrShowNotFound)) // a stranger
+	_, err = v.f.EnterRoomByCode(t.Context(), organiser, RoomEnterByCodeRequest{Code: v.code, RequestID: roomRequestIDForTest})
+	require.True(t, errors.Is(err, ErrRoomNotOpen)) // a room-role holder without a full sign-in
 	require.Empty(t, gate.got)
 	_, err = v.f.EnterRoomByCode(t.Context(), fullOrganiser, RoomEnterByCodeRequest{Code: v.code, RequestID: roomRequestIDForTest})
 	require.NoError(t, err)
@@ -361,4 +363,26 @@ type viewerEntitlements struct{ CallInEntitlements }
 
 func (viewerEntitlements) Read(context.Context, dal.ReadSession, dal4askstage.ShowRef, string) (CallInAccess, error) {
 	return CallInAccess{ContactID: "c", Roles: []string{ParticipantRoleViewer}}, nil
+}
+
+// The co-host and viewer caps are checked again at the claim step and at
+// Go live; the room schedule carries the demo's connection cap.
+func TestDemoCapsAtOpenAndGoLive(t *testing.T) {
+	v := newDemoEnv(t)
+	h := v.f.staffGrants.(*holdersFixture)
+	h.holders[ParticipantRoleModerator] = []string{"m1", "m2", "m3"}
+	require.ErrorIs(t, v.enterRoom(fullOrganiser), ErrDemoCohostLimit)
+	require.Empty(t, v.stored().DemoClaimID)
+	h.holders = map[string][]string{}
+	v.openDemo(t)
+	h.holders[ParticipantRoleViewer] = []string{"v1", "v2", "v3"}
+	_, err := v.f.StartVideoShow(t.Context(), organiser, v.req())
+	require.ErrorIs(t, err, ErrViewerLimit)
+	sched, err := ReadRoomSchedule(t.Context(), v.db, v.show, &roomCalendarFixture{entry: &RoomCalendarEntry{Planned: friStart}})
+	require.NoError(t, err)
+	require.Equal(t, DemoMaxRoomConnections, sched.MaxConnections)
+	w := newVideoEnv(t)
+	sched, err = ReadRoomSchedule(t.Context(), w.db, w.show, &roomCalendarFixture{entry: &RoomCalendarEntry{Planned: friStart}})
+	require.NoError(t, err)
+	require.Zero(t, sched.MaxConnections)
 }
