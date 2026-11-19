@@ -96,7 +96,7 @@ func TestDirectCheckoutFreezesOriginalAndResumes(t *testing.T) {
 	out, err := v.f.OpenSingleShowCheckout(t.Context(), organiser, req)
 	require.NoError(t, err)
 	require.Equal(t, port.result.URL, out.URL)
-	require.True(t, strings.HasPrefix(out.ReturnPath, "/rc8zf4?"))
+	require.True(t, strings.HasPrefix(out.ReturnPath, "/show/rc8zf4?"))
 	require.Contains(t, out.ReturnPath, "singleTier=0")
 	s := v.readShow()
 	require.Equal(t, dbo4askstage.ShowStatePlanning, s.State)

@@ -27,6 +27,8 @@ function isRootDocument(path) {
 }
 
 function appRoute(pathname) {
+  // /show/ is the convenience redirect's address too; the app serves it as /show.
+  if (pathname === '/show/') pathname = '/show';
   if (pathname === '/app') return { pathname, document: true };
   if (!pathname.startsWith('/app/')) {
     // The app publisher only handles /app. This rewrite is internal to the

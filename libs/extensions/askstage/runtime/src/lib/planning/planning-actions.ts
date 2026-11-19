@@ -22,7 +22,7 @@ export const CANCEL_CONFIRM: ConfirmOptions = {
 export function DELETE_CONFIRM(code: string): ConfirmOptions {
   return {
     header: 'Delete this plan?',
-    message: `The plan and its link askstage.tv/${code} are deleted. This cannot be undone.`,
+    message: `The plan and its link askstage.tv/show/${code} are deleted. This cannot be undone.`,
     confirmText: 'Delete the plan',
     keepText: 'Keep it',
   };

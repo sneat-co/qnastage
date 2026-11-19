@@ -2,7 +2,7 @@
 
 This directory prepares the production Angular build for **`/app/`**. Nothing
 here deploys, configures a Cloudflare account, or changes the marketing Worker.
-It is not a complete web launch. Public `https://askstage.tv/{code}` links remain
+It is not a complete web launch. Public `https://askstage.tv/show/{code}` links remain
 unchanged and need a separately reviewed marketing/short-link routing design.
 
 ## Prefix handler
@@ -63,7 +63,7 @@ The fallback route inventory follows `apps/askstage-app/src/main.ts`:
 the app/planning routes and `@sneat/auth-ui` 0.27.51's auth/SSO routes. Static
 paths are `/`, `/signed-out`, `/my`, `/shows`, `/shows/new`, `/host`, `/login`,
 `/sign-in-from-email-link`, `/sso`, `/sso/callback`, and `/sso/setup`. Dynamic
-paths are `/{code}`, `/{code}/edit`, `/host/{code}` (the existing six-character
+paths are `/show/{code}`, `/show/{code}/edit`, `/host/{code}` and, until it is embedded in the show page, `/follow-up/{code}`; there is no bare `/{code}` (the existing six-character
 show-code alphabet), `/spaces/{spaceID}/settings/sso`, and
 `/space/{spaceType}/{spaceID}/settings/sso`. These are app-relative; the handler
 requires `/app` before them. Unknown paths and invented password-reset or

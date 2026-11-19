@@ -45,6 +45,10 @@ approval of the layout, regenerate the snapshot. Never edit the snapshot by hand
 the check (it fails closed on keys it cannot follow, such as a constructor called through a func
 value or a helper that builds from a field).
 
+## Routing and URLs
+
+Every page whose URL carries an ID or code lives under a directory prefix: `/show/{code}`, `/host/{code}`; never a bare `/{id}` at the root. Founder, 2026-11-19: "All pages that have ID should have dir prefix. show, room, etc." A participant's URL does not change when they move between rooms (backstage, on air, follow-up): they stay on `/show/{code}`, and a refresh lands wherever they are currently assigned. Founder, 2026-11-19: "I'd expect user to remain on show page and transition between room transparently." No redirects for legacy paths: a URL change is a clean cut. Founder, 2026-11-19: "No redirects anywhere". That applies to legacy paths only; a convenience redirect is allowed. Founder, 2026-11-19: "No, /show/ should redirect to /shows/ - it's not legacy support -its UX for convinience" and "/show also redirects to /shows/". So `/show` and `/show/` redirect to `/shows`. The management area is `/studio/show/{id}` (founder, 2026-11-19: "yes, /stuidio/show/id is the url for managing a show. We don't need redirects - clean cut"); it replaces `/host/{code}` in a later PR. Until the follow-up room is embedded in the show page, `/follow-up/{code}` stays a real route.
+
 ## Money
 
 Money movement (charges, refunds, payouts, wallets) belongs to Paymentus; consume its

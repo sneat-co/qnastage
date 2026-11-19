@@ -2220,7 +2220,7 @@ describe('#14 review: <head> and landmarks', () => {
     const { fixture, render } = await mount();
     answerList();
     await render(10);
-    expect(meta('property="og:url"')).toBe('https://askstage.tv/k7f2xm');
+    expect(meta('property="og:url"')).toBe('https://askstage.tv/show/k7f2xm');
     expect(head().querySelector('link[rel="canonical"]')).not.toBeNull();
     fixture.destroy();
     expect(document.title).toBe('AskStage.tv');

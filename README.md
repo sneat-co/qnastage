@@ -18,7 +18,7 @@ apps/askstage-app/            # the askstage.tv web app (home: join a show by co
 apps/askstage-app-e2e/        # Playwright smoke tests
 libs/extensions/askstage/runtime/
   src/lib/board/              # the page's version protocol (P0–P6), pure TypeScript
-  src/lib/audience/           # the audience's show page at askstage.tv/{code}
+  src/lib/audience/           # the audience's show page at askstage.tv/show/{code}
 spec/             # SpecScore features and ideas (index links to backstage docs)
 ```
 

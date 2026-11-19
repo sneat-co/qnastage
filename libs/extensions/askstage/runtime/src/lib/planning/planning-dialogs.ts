@@ -24,7 +24,7 @@ export interface PlanningDialogs {
 
 /** The show's public address, as the organiser shares it. */
 export function showLink(code: string): string {
-  return `https://askstage.tv/${code}`;
+  return `https://askstage.tv/show/${code}`;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -49,7 +49,7 @@ export class IonicPlanningDialogs implements PlanningDialogs {
   async shareLink(code: string): Promise<void> {
     const link = showLink(code);
     const toast = await this.toasts.create({
-      message: `Your plan is ready: askstage.tv/${code}`,
+      message: `Your plan is ready: askstage.tv/show/${code}`,
       duration: 8000,
       position: 'bottom',
       buttons: [

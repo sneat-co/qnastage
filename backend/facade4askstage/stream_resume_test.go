@@ -60,7 +60,7 @@ func TestVideoSyncAfterRestartAdoptsTheStream(t *testing.T) {
 	require.NoError(t, v.f.SyncVideoStream(t.Context(), v.show))
 	require.NoError(t, v.f.SyncVideoStream(t.Context(), v.show))
 	// The background URLs stored at go-live (the port's), not re-resolved.
-	require.Equal(t, []StreamResume{{Mark: "AskStage.tv/" + v.code + " @alexlive", Background: bgURLs, Vertical: true}}, d.resumes)
+	require.Equal(t, []StreamResume{{Mark: "AskStage.tv/show/" + v.code + " @alexlive", Background: bgURLs, Vertical: true}}, d.resumes)
 	require.Equal(t, 2, d.update)
 	require.Zero(t, d.stop)
 	require.Equal(t, StreamRunning, x.Snapshot().Obligations[0].State)

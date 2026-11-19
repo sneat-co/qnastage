@@ -33,7 +33,7 @@ test('organizer can edit the selected demo draft and return to its single-show h
   page,
 }) => {
   await page.goto(
-    '/rc8zf4?demo-plan&singleTier=2&space=demo-studio&show=sh_demo0000000000000001',
+    '/show/rc8zf4?demo-plan&singleTier=2&space=demo-studio&show=sh_demo0000000000000001',
   );
   const handoff = page.locator('[data-test=single-show-handoff]');
   await expect(handoff).toContainText('AMA: home studios');

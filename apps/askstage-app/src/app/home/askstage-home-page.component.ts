@@ -17,11 +17,11 @@ import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import { showCodeFrom } from '@sneat/extension-askstage';
 
-/** Accepts "k7f2xm", "askstage.tv/k7f2xm" or a full link; returns the code or undefined. */
+/** Accepts "k7f2xm", "askstage.tv/show/k7f2xm" or a full link; returns the code or undefined. */
 export const codeFrom = showCodeFrom;
 
 // Public landing: the visitor types the show code shown on the stream and
-// goes to that show's page. Exit: askstage.tv/{code}; hosts and moderators
+// goes to that show's page. Exit: askstage.tv/show/{code}; hosts and moderators
 // go on to /host, the host dashboard's code entry.
 @Component({
   selector: 'askstage-home-page',
@@ -123,6 +123,6 @@ export class AskstageHomePageComponent {
   protected go(): void {
     this.$touched.set(true);
     const code = this.$code();
-    if (code) this.router.navigateByUrl('/' + code).catch(console.error);
+    if (code) this.router.navigateByUrl('/show/' + code).catch(console.error);
   }
 }

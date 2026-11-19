@@ -405,7 +405,7 @@ func (p *goLivePicture) checkVertical() error {
 }
 
 // streamMark is the short centred footer mark (lane contract, at most 48
-// runes, one line): "AskStage.tv/{code} @{handle}" while it fits, then
+// runes, one line): "AskStage.tv/show/{code} @{handle}" while it fits, then
 // without the code, then without the handle.
 func streamMark(code string, ch *dbo4askstage.ShowChannel) string {
 	handle := ""
@@ -415,7 +415,7 @@ func streamMark(code string, ch *dbo4askstage.ShowChannel) string {
 	site := "AskStage.tv"
 	withCode := site
 	if code != "" {
-		withCode += "/" + code
+		withCode += "/show/" + code
 	}
 	for _, mark := range []string{withCode + handle, site + handle, withCode} {
 		if utf8.RuneCountInString(mark) <= maxStreamMarkRunes {

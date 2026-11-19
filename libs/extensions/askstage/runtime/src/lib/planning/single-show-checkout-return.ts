@@ -91,7 +91,7 @@ export function matchingSingleShowReturnPath(
     const url = new URL(path, 'https://return.invalid');
     return (
       url.origin === 'https://return.invalid' &&
-      url.pathname === '/' + show.code &&
+      url.pathname === '/show/' + show.code &&
       !url.hash &&
       [...url.searchParams.keys()].length === 3 &&
       url.searchParams.getAll('singleTier').length === 1 &&

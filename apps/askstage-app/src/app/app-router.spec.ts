@@ -59,8 +59,8 @@ describe('canonical-root AskStage navigation with /app assets', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it.each([
-    '/k7f2xm',
-    '/k7f2xm/edit',
+    '/show/k7f2xm',
+    '/show/k7f2xm/edit',
     '/host/K7F2XM',
     '/follow-up/K7F2XM',
     '/shows/new',
@@ -89,8 +89,8 @@ describe('canonical-root AskStage navigation with /app assets', () => {
   );
 
   it.each([
-    '/k7f2xm',
-    '/k7f2xm/edit',
+    '/show/k7f2xm',
+    '/show/k7f2xm/edit',
     '/host',
     '/host/K7F2XM',
     '/follow-up/K7F2XM',
@@ -107,11 +107,20 @@ describe('canonical-root AskStage navigation with /app assets', () => {
   ])(
     'redirects the registered /app alias to %s with query and fragment',
     async (path) => {
-      const suffix = '?returnTo=%2Fk7f2xm&mode=signIn#continue';
+      const suffix = '?returnTo=%2Fshow%2Fk7f2xm&mode=signIn#continue';
       const { router, platform } = await startAt(`/app${path}${suffix}`);
       expect(router.url).toBe(`${path}${suffix}`);
       expect(platform.pathname).toBe(path);
       expect(platform.hash).toBe('#continue');
+    },
+  );
+
+  it.each(['/show', '/show/'])(
+    'redirects %s to /shows, keeping the query (convenience, not legacy)',
+    async (path) => {
+      const { router, platform } = await startAt(`${path}?space=a#top`);
+      expect(router.url).toBe('/shows?space=a#top');
+      expect(platform.pathname).toBe('/shows');
     },
   );
 

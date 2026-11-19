@@ -46,7 +46,7 @@ function clip(s: string, max: number): string {
 }
 
 export function showMeta(input: ShowMetaInput): ShowMeta {
-  const url = `https://askstage.tv/${input.code}`;
+  const url = `https://askstage.tv/show/${input.code}`;
   if (input.notFound) {
     return {
       title: 'Show not found' + SHOW_META_SUFFIX,
