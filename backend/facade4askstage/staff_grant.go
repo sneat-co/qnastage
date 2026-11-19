@@ -212,48 +212,58 @@ func (f *Facade) viewerGrantAuthority(ctx context.Context, tx dal.ReadSession, s
 	if role != ParticipantRoleViewer {
 		return nil
 	}
+	_, err := f.viewerAuthority(ctx, tx, show, caller)
+	return err
+}
+
+// viewerAuthority is viewerGrantAuthority for the viewer role that also says
+// whether the caller is a current member of the show's Space (with Space
+// roles), from the same reads: show_contacts needs both (Opus finding 1).
+// Read faults are staffGrantUnavailable (503), refusals staffGrantRefusal.
+func (f *Facade) viewerAuthority(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, caller Caller) (member bool, err error) {
 	if f.roomMemberAccess != nil {
 		a, err := f.roomMemberAccess.ReadRoomMemberAccess(ctx, tx, show, caller.UserID)
 		if err == nil {
 			err = a.Validate()
 		}
 		if err != nil {
-			return staffGrantUnavailable{err}
+			return false, staffGrantUnavailable{err}
 		}
 		if a.Member {
 			if a.Owner || a.Admin || slices.Contains(a.Roles, ParticipantRoleHost) {
-				return nil
+				return true, nil
 			}
-			return staffGrantRefusal{ErrForbidden} // a member without host, owner or admin
+			return true, staffGrantRefusal{ErrForbidden} // a member without host, owner or admin
 		}
 	} else {
 		if f.spaceRoles != nil {
 			roles, err := f.spaceRoles.SpaceRoles(ctx, caller.UserID, show.SpaceID)
 			if err != nil {
-				return staffGrantUnavailable{err}
+				return false, staffGrantUnavailable{err}
 			}
+			member = len(roles) > 0
 			if slices.Contains(roles, SpaceRoleOwner) || slices.Contains(roles, SpaceRoleAdmin) {
-				return nil
+				return member, nil
 			}
 		}
 		if f.roles != nil {
 			held, err := f.roles.ParticipantRoles(ctx, show.SpaceID, show.ShowID, caller.UserID)
 			if err != nil {
-				return staffGrantUnavailable{err}
+				return member, staffGrantUnavailable{err}
 			}
 			if slices.Contains(held, ParticipantRoleHost) {
-				return nil
+				return member, nil
 			}
 		}
 	}
 	if f.roomStaffAccess != nil {
 		a, err := f.roomStaffAccess.ReadRoomStaffAccess(ctx, tx, show, caller.UserID)
 		if err != nil {
-			return staffGrantUnavailable{err}
+			return member, staffGrantUnavailable{err}
 		}
 		if a.Outsider && slices.Contains(a.Roles, ParticipantRoleHost) {
-			return nil
+			return member, nil
 		}
 	}
-	return staffGrantRefusal{ErrForbidden}
+	return member, staffGrantRefusal{ErrForbidden}
 }

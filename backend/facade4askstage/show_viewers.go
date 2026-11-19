@@ -50,7 +50,7 @@ func (f *Facade) ShowViewersByCode(ctx context.Context, caller Caller, code stri
 	}
 	var answer *ShowViewersAnswer
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-		show, s, err := f.viewerManagerShow(ctx, tx, caller, code)
+		show, s, _, err := f.viewerManagerShow(ctx, tx, caller, code)
 		if err != nil {
 			return err
 		}
@@ -128,10 +128,11 @@ func (f *Facade) ShowContactsByCode(ctx context.Context, caller Caller, code, q 
 	}
 	var show dal4askstage.ShowRef
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
-		if show, _, err = f.viewerManagerShow(ctx, tx, caller, code); err != nil {
-			return err
+		var member bool
+		if show, _, member, err = f.viewerManagerShow(ctx, tx, caller, code); err == nil && !member {
+			err = ErrShowNotFound // an outsider host browses no Space people
 		}
-		return f.requireSpaceMember(ctx, tx, show, caller)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -155,50 +156,23 @@ func (f *Facade) ShowContactsByCode(ctx context.Context, caller Caller, code, q 
 
 // viewerManagerShow resolves code to a video show the caller may manage
 // viewers on (its host or a Space owner or admin).
-func (f *Facade) viewerManagerShow(ctx context.Context, tx dal.ReadSession, caller Caller, code string) (dal4askstage.ShowRef, *dbo4askstage.ShowDbo, error) {
-	s := new(dbo4askstage.ShowDbo)
-	show, err := resolvePrivateShow(ctx, tx, code, s)
-	if err != nil {
-		return show, nil, err
+//
+// member tells whether the caller is also a current member of the show's
+// Space, from the same reads (an outsider host may manage but is no member).
+func (f *Facade) viewerManagerShow(ctx context.Context, tx dal.ReadSession, caller Caller, code string) (show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, member bool, err error) {
+	s = new(dbo4askstage.ShowDbo)
+	if show, err = resolvePrivateShow(ctx, tx, code, s); err != nil {
+		return show, nil, false, err
 	}
-	if err := f.viewerGrantAuthority(ctx, tx, show, caller, ParticipantRoleViewer); err != nil {
+	if member, err = f.viewerAuthority(ctx, tx, show, caller); err != nil {
 		var refusal staffGrantRefusal
 		if errors.As(err, &refusal) {
-			return show, nil, ErrShowNotFound
+			return show, nil, false, ErrShowNotFound
 		}
-		return show, nil, err
+		return show, nil, false, err
 	}
 	if s.LevelKind() != dbo4askstage.LevelVideo {
-		return show, nil, ErrInvalidState // a text show has no viewers
+		return show, nil, false, ErrInvalidState // a text show has no viewers
 	}
-	return show, s, nil
-}
-
-// requireSpaceMember admits a member of the show's Space (with Space roles),
-// through the configured member reader; anyone else is ErrShowNotFound.
-func (f *Facade) requireSpaceMember(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, caller Caller) error {
-	if f.roomMemberAccess != nil {
-		a, err := f.roomMemberAccess.ReadRoomMemberAccess(ctx, tx, show, caller.UserID)
-		if err == nil {
-			err = a.Validate()
-		}
-		if err != nil {
-			return err
-		}
-		if !a.Member {
-			return ErrShowNotFound
-		}
-		return nil
-	}
-	if f.spaceRoles == nil {
-		return ErrShowNotFound
-	}
-	roles, err := f.spaceRoles.SpaceRoles(ctx, caller.UserID, show.SpaceID)
-	if err != nil {
-		return err
-	}
-	if len(roles) == 0 {
-		return ErrShowNotFound
-	}
-	return nil
+	return show, s, member, nil
 }

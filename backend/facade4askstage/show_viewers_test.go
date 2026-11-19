@@ -170,10 +170,25 @@ func TestShowContactsNeedsSpaceMember(t *testing.T) {
 	g := NewFacade(db, Options{StaffGrants: p, Contacts: search, RoomStaffAccess: outsiderHost, SpaceRoles: defaultSpaceRoles()})
 	_, err = g.ShowContactsByCode(ctx, Caller{UserID: "u_out"}, r.Code, "An")
 	require.ErrorIs(t, err, ErrShowNotFound)
-	require.NoError(t, g.requireSpaceMember(ctx, db, testShow, organiser))
-	require.ErrorIs(t, (&Facade{}).requireSpaceMember(ctx, db, testShow, organiser), ErrShowNotFound)
-	require.ErrorIs(t, (&Facade{spaceRoles: &fakeSpaceRoles{err: errFault}}).requireSpaceMember(ctx, db, testShow, organiser), errFault)
-	require.ErrorIs(t, (&Facade{roomMemberAccess: member(RoomMemberAccess{}, errFault)}).requireSpaceMember(ctx, db, testShow, organiser), errFault)
-	require.ErrorIs(t, (&Facade{roomMemberAccess: member(RoomMemberAccess{Member: true}, nil)}).requireSpaceMember(ctx, db, testShow, organiser), ErrInvalidRoomMemberAccess)
-	require.NoError(t, (&Facade{roomMemberAccess: member(RoomMemberAccess{Member: true, ContactID: "c"}, nil)}).requireSpaceMember(ctx, db, testShow, organiser))
+	_, err = g.ShowContactsByCode(ctx, organiser, r.Code, "An")
+	require.NoError(t, err)
+	// a host known only by participant roles, with no Space-roles port, is no member
+	legacy := NewFacade(db, Options{StaffGrants: p, Contacts: search, Roles: defaultRoles()})
+	_, err = legacy.ShowContactsByCode(ctx, hostUser, r.Code, "An")
+	require.ErrorIs(t, err, ErrShowNotFound)
+	// a member through the member reader may
+	owner := NewFacade(db, Options{StaffGrants: p, Contacts: search, RoomMemberAccess: member(RoomMemberAccess{Member: true, ContactID: "c", Owner: true}, nil)})
+	_, err = owner.ShowContactsByCode(ctx, organiser, r.Code, "An")
+	require.NoError(t, err)
+	// read faults answer 503 (staffGrantUnavailable), the way the grant does
+	for name, faulty := range map[string]Options{
+		"space roles":    {SpaceRoles: &fakeSpaceRoles{err: errFault}},
+		"member reader":  {RoomMemberAccess: member(RoomMemberAccess{}, errFault)},
+		"invalid member": {RoomMemberAccess: member(RoomMemberAccess{Member: true}, nil)},
+	} {
+		faulty.StaffGrants, faulty.Contacts = p, search
+		_, err = NewFacade(db, faulty).ShowContactsByCode(ctx, organiser, r.Code, "An")
+		var unavailable staffGrantUnavailable
+		require.ErrorAs(t, err, &unavailable, name)
+	}
 }
