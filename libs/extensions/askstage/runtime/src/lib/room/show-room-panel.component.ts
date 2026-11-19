@@ -32,7 +32,7 @@ import { provideDailyRoomAdapter } from '@sneat/extension-meetingus-ui/daily';
       @if (planDemoLink()) {
         <a
           data-test="plan-demo"
-          routerLink="/shows/new"
+          routerLink="/studio/show/new"
           [queryParams]="{ level: 'demo' }"
           >Plan a new demo</a
         >

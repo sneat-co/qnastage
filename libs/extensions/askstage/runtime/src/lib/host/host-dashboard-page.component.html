@@ -1,7 +1,7 @@
 <ion-header>
   <ion-toolbar color="light">
     <ion-buttons slot="start">
-      <ion-back-button defaultHref="/host" />
+      <ion-back-button defaultHref="/studio" />
     </ion-buttons>
     <ion-title>
       <div class="htitle">
@@ -65,12 +65,12 @@
                 @case ('forbidden') {
                   Only the show's hosts and moderators can open its dashboard
                   for
-                  <strong>{{ code() }}</strong>. Ask the organiser to add you to
-                  the show.
+                  <strong>{{ code() }}</strong
+                  >. Ask the organiser to add you to the show.
                 }
                 @case ('not-found') {
-                  No show answers to the code <strong>{{ code() }}</strong>.
-                  Check the code and try again.
+                  No show answers to the code <strong>{{ code() }}</strong
+                  >. Check the code and try again.
                 }
                 @default {
                   The connection is down. Check it and try again.
@@ -94,7 +94,7 @@
               </ion-button>
             }
             <ion-button
-              routerLink="/host"
+              routerLink="/studio"
               [fill]="problem === 'unreachable' ? 'clear' : 'solid'"
             >
               Enter another code
@@ -147,7 +147,11 @@
               <ion-badge color="medium">Questions closed</ion-badge>
             }
           }
-          <a class="share" [href]="'/show/' + code()" target="_blank" rel="noopener"
+          <a
+            class="share"
+            [href]="'/show/' + code()"
+            target="_blank"
+            rel="noopener"
             >askstage.tv/show/{{ code() }}</a
           >
           <span class="grow"></span>

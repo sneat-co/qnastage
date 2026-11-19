@@ -34,14 +34,18 @@ describe('App', () => {
     expect(host.querySelector('ion-app')).toBeTruthy();
   });
 
-  it('links the side menu to joining and hosting a show', () => {
+  it('links the side menu to joining, finding and hosting a show (Studio)', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
     const items = [...host.querySelectorAll('ion-menu ion-item')].map((i) =>
       i.textContent?.trim(),
     );
-    expect(items.slice(0, 2)).toEqual(['Join a show', 'Host a show']);
+    expect(items.slice(0, 3)).toEqual(['Join a show', 'Find a show', 'Studio']);
+    const links = [...host.querySelectorAll('ion-menu ion-item')].map((i) =>
+      i.getAttribute('href'),
+    );
+    expect(links.slice(0, 3)).toEqual(['/', '/shows', '/studio']);
   });
 
   it('keeps the root home href when no app-home override is provided', () => {
@@ -58,7 +62,7 @@ describe('App', () => {
     const router = TestBed.inject(Router);
     router.resetConfig([
       { path: 'app', component: MenuRoutePage },
-      { path: 'host', component: MenuRoutePage },
+      { path: 'studio', component: MenuRoutePage },
     ]);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -74,7 +78,7 @@ describe('App', () => {
     fixture.detectChanges();
     expect(join.classList.contains('active')).toBe(true);
 
-    await router.navigateByUrl('/host');
+    await router.navigateByUrl('/studio');
     await fixture.whenStable();
     fixture.detectChanges();
     expect(join.classList.contains('active')).toBe(false);

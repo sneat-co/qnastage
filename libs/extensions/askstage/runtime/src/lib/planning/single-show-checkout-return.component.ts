@@ -37,7 +37,7 @@ import { ASKSTAGE_SINGLE_SHOW_RETURN_STORE } from './single-show-checkout-return
           </button>
         } @else {
           <p>No recent checkout is available for this account in this tab.</p>
-          <a routerLink="/shows">My shows</a>
+          <a routerLink="/studio">My shows</a>
         }
       </section>
     }
@@ -66,7 +66,7 @@ export class SingleShowCheckoutReturnComponent {
     this.refresh.update((n) => n + 1);
     const record = this.context();
     if (record)
-      void this.router.navigate(['/show', record.code], {
+      void this.router.navigate(['/studio/show', record.code], {
         queryParams: {
           singleTier: record.tier,
           space: record.spaceID,

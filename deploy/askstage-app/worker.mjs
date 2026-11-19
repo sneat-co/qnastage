@@ -16,8 +16,8 @@ export const pages = new Set([
   '/my',
   '/show',
   '/shows',
-  '/shows/new',
-  '/host',
+  '/studio',
+  '/studio/show/new',
   '/checkout',
   '/purchases',
   '/login',
@@ -27,13 +27,16 @@ export const pages = new Set([
   '/sso/setup',
 ]);
 export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
-// Every page with a code lives under a prefix (founder, 2026-11-19): /show/{code}
-// (and /edit) and /host/{code}, plus /follow-up/{code} until it is embedded in
-// the show page. A bare /{code} is not forwarded: no redirects, clean cut.
+// Every page with a code lives under a prefix (founder, 2026-11-19): the show
+// page /show/{code} (the follow-up room is embedded in it) and Studio's
+// /studio/show/{code} and /studio/show/{code}/edit. A bare /{code}, /host,
+// /host/{code}, /show/{code}/edit and /follow-up/{code} are not forwarded: no
+// redirects, clean cut.
 export const showRoute = new RegExp(
-  `^/(?:(?:show|host|follow-up)/${code}|show/${code}/edit)$`,
+  `^/(?:show/${code}|studio/show/${code}(?:/edit)?)$`,
 );
-export const ssoRoute = /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
+export const ssoRoute =
+  /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
 
 export default {
   async fetch(request, env) {

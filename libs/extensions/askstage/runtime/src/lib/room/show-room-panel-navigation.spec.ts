@@ -94,7 +94,7 @@ async function mount(enter = vi.fn().mockResolvedValue(admitted())) {
       provideIonicAngular({ animated: false }),
       provideRouter(
         [
-          { path: 'host/:code', component: HostDashboardPageComponent },
+          { path: 'studio/show/:code', component: HostDashboardPageComponent },
           { path: 'away', component: TestAwayComponent },
         ],
         withComponentInputBinding(),
@@ -182,7 +182,7 @@ async function mount(enter = vi.fn().mockResolvedValue(admitted())) {
     await navigation;
     await render();
   }
-  await navigate('/host/rc8zf4');
+  await navigate('/studio/show/rc8zf4');
   return { fixture, user, adapters, enter, render, click, navigate };
 }
 
@@ -257,7 +257,7 @@ describe('Host dashboard Ionic cached navigation', () => {
         await page.render();
         expect(adapter.joinRequests).toHaveLength(0);
       }
-      await page.navigate('/host/rc8zf4', true);
+      await page.navigate('/studio/show/rc8zf4', true);
       expect(
         page.fixture.debugElement.query(
           By.directive(HostDashboardPageComponent),

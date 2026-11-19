@@ -14,6 +14,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { combineLatest, distinctUntilChanged, map } from 'rxjs';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
+import { FollowUpBoardComponent } from './follow-up-board.component';
 import {
   FollowUpSource,
   hasFollowUpControls,
@@ -29,19 +30,36 @@ function linkLabel(s: FollowUpStatus) {
   return undefined;
 }
 
+// The private follow-up lives inside the show page (R1, A2): a participant
+// stays on /show/{code}, and a refresh opens it again wherever they are
+// assigned, because the status is read again. With `embed`, the room itself
+// renders here (the show page); without it (Studio, the planned page) this is
+// a link to the show page.
 @Component({
   selector: 'askstage-follow-up-link',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
-  template: `@if (label(); as text) {
-    <a [routerLink]="['/follow-up', code()]">{{ text }}</a>
-  }`,
+  imports: [RouterLink, FollowUpBoardComponent],
+  template: `@if (embed()) {
+      @if (embedded(); as s) {
+        <section
+          class="follow-up"
+          aria-label="Private follow-up"
+          data-test="follow-up-embed"
+        >
+          <askstage-follow-up-board [code]="s.code" [sameActor]="sameActor()" />
+        </section>
+      }
+    } @else if (label(); as text) {
+      <a [routerLink]="['/show', code()]">{{ text }}</a>
+    }`,
   styles:
-    ':host:empty { display: none } a { display: inline-block; padding: .6rem; }',
+    ':host:empty { display: none } a { display: inline-block; padding: .6rem; } .follow-up { display: block; margin: 1rem 0; }',
 })
 export class FollowUpLinkComponent {
   readonly code = input.required<string>();
   readonly phase = input.required<string>();
+  /** Render the follow-up room in place (the show page) instead of a link to it. */
+  readonly embed = input(false);
   readonly callerIdentified = output<{ code: string; user: string }>();
   private readonly viewer = inject(ASKSTAGE_AUDIENCE_VIEWER);
   private readonly injector = inject(Injector);
@@ -53,7 +71,7 @@ export class FollowUpLinkComponent {
       map((uid) => (uid ? { uid } : undefined)),
     ),
   );
-  private readonly scope = computed(() => {
+  protected readonly scope = computed(() => {
     const actor = this.actor();
     return actor ? { actor, code: this.code() } : undefined;
   });
@@ -64,6 +82,27 @@ export class FollowUpLinkComponent {
   protected readonly label = computed(() => {
     const last = this.last();
     return last && last.scope === this.scope() ? last.label : undefined;
+  });
+
+  /**
+   * The scope whose room is open here. It stays open once shown, for the
+   * same viewer and code, so a status between states never closes the room
+   * under the participant; the board itself says when it is over.
+   */
+  private readonly opened = signal<
+    { actor: { uid: string }; code: string } | undefined
+  >(undefined);
+  protected readonly embedded = computed(() => {
+    const scope = this.scope();
+    return scope && (this.opened() === scope || this.label())
+      ? scope
+      : undefined;
+  });
+
+  /** The board acts only while the same signed-in viewer is on the same code. */
+  protected readonly sameActor = computed(() => {
+    const scope = this.embedded();
+    return () => !!scope && this.scope() === scope;
   });
 
   constructor() {
@@ -86,7 +125,9 @@ export class FollowUpLinkComponent {
             .get(FollowUpSource)
             .status(scope.code, op.signal);
           if (op.signal.aborted || this.scope() !== scope) return;
-          this.last.set({ scope, label: linkLabel(status) });
+          const label = linkLabel(status);
+          this.last.set({ scope, label });
+          if (label && this.embed()) this.opened.set(scope);
           if (
             (status.callerTurnEnded && status.ownOnAir === false) ||
             (status.invitation && !status.invitation.entryRequestID)

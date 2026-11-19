@@ -1,9 +1,8 @@
 import { UrlSegment } from '@angular/router';
 import {
   askstageRoutes,
-  followUpCodeMatcher,
-  hostCodeMatcher,
   showCodeMatcher,
+  studioShowMatcher,
 } from '@sneat/extension-askstage';
 import { appRoutes } from './app.routes';
 
@@ -29,12 +28,12 @@ describe('appRoutes', () => {
   });
 
   it('matches only 6-character show codes from the Sheet D alphabet', () => {
-    expect(showCodeMatcher(seg('show', 'k7f2xm'))?.posParams?.['code'].path).toBe(
-      'k7f2xm',
-    );
-    expect(showCodeMatcher(seg('show', 'K7F2XM'))?.posParams?.['code'].path).toBe(
-      'k7f2xm',
-    );
+    expect(
+      showCodeMatcher(seg('show', 'k7f2xm'))?.posParams?.['code'].path,
+    ).toBe('k7f2xm');
+    expect(
+      showCodeMatcher(seg('show', 'K7F2XM'))?.posParams?.['code'].path,
+    ).toBe('k7f2xm');
     expect(showCodeMatcher(seg('show', 'login'))).toBeNull();
     expect(showCodeMatcher(seg('show', 'abcdef'))).toBeNull(); // vowels are not in the alphabet
     expect(showCodeMatcher(seg('show', 'k7f2x1'))).toBeNull(); // 1 is not in the alphabet
@@ -43,32 +42,42 @@ describe('appRoutes', () => {
     expect(showCodeMatcher(seg('follow-up', 'k7f2xm'))).toBeNull();
   });
 
-  it('mounts the host code entry at /host and the dashboard at /host/{code}', () => {
-    const entry = appRoutes.find((r) => r.path === 'host');
-    expect(entry?.pathMatch).toBe('full');
-    expect(typeof entry?.loadComponent).toBe('function');
-    const dash = appRoutes.find((r) => r.matcher === hostCodeMatcher);
+  it("mounts Studio at /studio and the show's Studio page at /studio/show/{code}", () => {
+    const home = appRoutes.find((r) => r.path === 'studio');
+    expect(home?.pathMatch).toBe('full');
+    expect(home?.canActivate?.length).toBe(1);
+    const created = appRoutes.find((r) => r.path === 'studio/show/new');
+    expect(created?.pathMatch).toBe('full');
+    const dash = appRoutes.find((r) => r.matcher === studioShowMatcher);
     expect(typeof dash?.loadComponent).toBe('function');
+    // /host is folded into /studio (AP-1): no route, no redirect.
+    expect(appRoutes.find((r) => r.path === 'host')).toBeUndefined();
+    expect(appRoutes.find((r) => r.path === 'shows/new')).toBeUndefined();
   });
 
-  it('matches /host/{code} only for a valid show code', () => {
+  it('matches /studio/show/{code} only for a valid show code', () => {
     expect(
-      hostCodeMatcher(seg('host', 'K7F2XM'))?.posParams?.['code'].path,
+      studioShowMatcher(seg('studio', 'show', 'K7F2XM'))?.posParams?.['code']
+        .path,
     ).toBe('k7f2xm');
-    expect(hostCodeMatcher(seg('host'))).toBeNull();
-    expect(hostCodeMatcher(seg('host', 'abcdef'))).toBeNull();
-    expect(hostCodeMatcher(seg('show', 'k7f2xm'))).toBeNull();
-    expect(hostCodeMatcher(seg('host', 'k7f2xm', 'x'))).toBeNull();
-    expect(showCodeMatcher(seg('host'))).toBeNull();
+    expect(studioShowMatcher(seg('studio', 'show'))).toBeNull();
+    expect(studioShowMatcher(seg('studio', 'show', 'new'))).toBeNull();
+    expect(studioShowMatcher(seg('studio', 'show', 'abcdef'))).toBeNull();
+    expect(studioShowMatcher(seg('studio', 'k7f2xm'))).toBeNull();
+    expect(studioShowMatcher(seg('show', 'k7f2xm'))).toBeNull();
+    expect(studioShowMatcher(seg('host', 'k7f2xm'))).toBeNull();
+    expect(studioShowMatcher(seg('studio', 'show', 'k7f2xm', 'x'))).toBeNull();
   });
 
   it('puts every ID page under a directory prefix, with no bare /{code} and no redirects', () => {
     const idRoutes = askstageRoutes.filter((r) => r.matcher);
-    // show, host and the interim follow-up page: each matcher rejects a bare code.
-    expect(idRoutes.length).toBe(3);
+    // the show page and Studio's show page: each matcher rejects a bare code.
+    expect(idRoutes.length).toBe(2);
     for (const r of idRoutes) {
       expect(r.matcher?.(seg('k7f2xm'), {} as never, {} as never)).toBeNull();
-      expect(r.matcher?.(seg('k7f2xm', 'edit'), {} as never, {} as never)).toBeNull();
+      expect(
+        r.matcher?.(seg('k7f2xm', 'edit'), {} as never, {} as never),
+      ).toBeNull();
       expect(r.redirectTo).toBeUndefined();
     }
   });
@@ -79,14 +88,20 @@ describe('appRoutes', () => {
     expect(typeof bare?.redirectTo).toBe('function');
   });
 
-  it('serves /follow-up/{code} as a real route until it is embedded in the show page', () => {
+  it('serves "Find a show" at /shows (the redirect target, AP-2)', () => {
+    const shows = askstageRoutes.find((r) => r.path === 'shows');
+    expect(shows?.pathMatch).toBe('full');
+    expect(shows?.canActivate).toBeUndefined();
+    expect(typeof shows?.loadComponent).toBe('function');
+  });
+
+  it('has no /follow-up/{code} route: the room is embedded in the show page (A2)', () => {
+    for (const r of appRoutes.filter((x) => x.matcher))
+      expect(
+        r.matcher?.(seg('follow-up', 'k7f2xm'), {} as never, {} as never),
+      ).toBeNull();
     expect(
-      followUpCodeMatcher(seg('follow-up', 'K7F2XM'))?.posParams?.['code'].path,
-    ).toBe('k7f2xm');
-    const room = askstageRoutes.find((r) => r.matcher === followUpCodeMatcher);
-    expect(typeof room?.loadComponent).toBe('function');
-    expect(room?.redirectTo).toBeUndefined();
-    expect(followUpCodeMatcher(seg('follow-up', 'abc'))).toBeNull();
-    expect(followUpCodeMatcher(seg('room', 'k7f2xm'))).toBeNull();
+      appRoutes.find((r) => r.path?.startsWith('follow-up')),
+    ).toBeUndefined();
   });
 });

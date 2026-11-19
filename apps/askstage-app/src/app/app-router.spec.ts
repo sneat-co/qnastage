@@ -60,10 +60,9 @@ describe('canonical-root AskStage navigation with /app assets', () => {
 
   it.each([
     '/show/k7f2xm',
-    '/show/k7f2xm/edit',
-    '/host/K7F2XM',
-    '/follow-up/K7F2XM',
-    '/shows/new',
+    '/studio/show/k7f2xm/edit',
+    '/studio/show/K7F2XM',
+    '/studio/show/new',
     '/my',
     '/login',
   ])(
@@ -90,12 +89,11 @@ describe('canonical-root AskStage navigation with /app assets', () => {
 
   it.each([
     '/show/k7f2xm',
-    '/show/k7f2xm/edit',
-    '/host',
-    '/host/K7F2XM',
-    '/follow-up/K7F2XM',
+    '/studio',
+    '/studio/show/new',
+    '/studio/show/K7F2XM',
+    '/studio/show/K7F2XM/edit',
     '/shows',
-    '/shows/new',
     '/my',
     '/login',
     '/sign-in-from-email-link',
@@ -147,6 +145,14 @@ describe('canonical-root AskStage navigation with /app assets', () => {
     '/app/k7f2xm/extra',
     '/app/host/abcdef',
     '/app/follow-up/abcdef',
+    // Clean cut (A2, A3): the old addresses are gone, with no redirect.
+    '/app/host',
+    '/app/host/k7f2xm',
+    '/app/follow-up/k7f2xm',
+    '/app/shows/new',
+    '/app/show/k7f2xm/edit',
+    '/app/studio/show/abcdef',
+    '/app/studio/k7f2xm',
     '/app/login/extra',
     '/app/space/group/team/settings/sso/extra',
     '/app/reset-password',

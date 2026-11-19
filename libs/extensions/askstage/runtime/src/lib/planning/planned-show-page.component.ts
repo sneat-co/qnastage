@@ -172,7 +172,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                   >
                 </ion-item>
                 <ion-item>
-                  <ion-button routerLink="/shows" fill="outline"
+                  <ion-button routerLink="/studio" fill="outline"
                     >My shows</ion-button
                   >
                 </ion-item>
@@ -277,7 +277,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                     size="small"
                     data-test="edit"
                     [disabled]="!!$busy()"
-                    [routerLink]="['/show', show.code, 'edit']"
+                    [routerLink]="['/studio/show', show.code, 'edit']"
                     [queryParams]="
                       singleTier() === undefined
                         ? null
@@ -563,7 +563,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                 >
               </p>
               <p>
-                <a [routerLink]="['/show', show.code, 'edit']"
+                <a [routerLink]="['/studio/show', show.code, 'edit']"
                   >Change this show’s channel</a
                 >
               </p>
@@ -664,7 +664,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                       >Review single-show pricing</a
                     >
                     <p>
-                      <a [routerLink]="['/show', show.code]"
+                      <a [routerLink]="['/studio/show', show.code]"
                         >Return to regular publishing</a
                       >
                     </p>
@@ -727,7 +727,7 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
               }
               <ion-button
                 fill="clear"
-                [routerLink]="['/shows']"
+                [routerLink]="['/studio']"
                 [queryParams]="{ space: show.spaceID }"
                 >My shows</ion-button
               >
@@ -1074,7 +1074,7 @@ export class PlannedShowPageComponent {
       // Success also when the plan is already gone (delete_show.json).
       await this.api.deleteShow({ spaceID: show.spaceID, showID: show.id });
       this.$state.set({ kind: 'deleted' });
-      await this.router.navigate(['/shows'], {
+      await this.router.navigate(['/studio'], {
         queryParams: { space: show.spaceID },
         replaceUrl: true,
       });
