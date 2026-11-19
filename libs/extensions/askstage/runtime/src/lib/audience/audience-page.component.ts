@@ -34,7 +34,10 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { distinctUntilChanged, merge, scan } from 'rxjs';
 import { IonAvatar } from '@ionic/angular/ion-avatar';
-import { ASKSTAGE_PARTICIPANT_CLIPS } from './participant-clip-api';
+import {
+  ASKSTAGE_PARTICIPANT_CLIPS,
+  hasParticipantClipConfig,
+} from './participant-clip-api';
 import {
   ParticipantClipComponent,
   type ClipVisit,
@@ -207,22 +210,34 @@ export class AudiencePageComponent implements OnDestroy {
     optional: true,
   });
   protected readonly selectedClip = signal<ClipVisit | undefined>(undefined);
-  protected readonly clipVisit = computed<ClipVisit | undefined>(() => {
-    const scope = this.$privateScope();
-    const eligible = () =>
-      !!this.clipConfig &&
-      scope === this.$privateScope() &&
-      !!scope.user &&
-      this.fullAccountID() === scope.user &&
-      this.$signedIn() &&
-      this.$callInVisible() &&
-      this.$live()?.header.code === scope.code &&
-      !this.$ended() &&
-      !this.$planning() &&
-      this.$submissions() === 'open' &&
-      this.clipConfig.eligible(scope.code, scope.user) === true;
-    return eligible() ? { code: scope.code, current: eligible } : undefined;
-  });
+  protected readonly clipVisit = computed(
+    () => {
+      const scope = this.$privateScope();
+      const stamp = this.$live()?.stampID;
+      const eligible = () =>
+        !!stamp &&
+        this.$live()?.stampID === stamp &&
+        hasParticipantClipConfig(this.clipConfig) &&
+        scope === this.$privateScope() &&
+        !!scope.user &&
+        this.fullAccountID() === scope.user &&
+        this.$signedIn() &&
+        this.$callInVisible() &&
+        this.$live()?.header.code === scope.code &&
+        !this.$ended() &&
+        !this.$planning() &&
+        this.$submissions() === 'open' &&
+        this.clipConfig.eligible(scope.code, scope.user) === true;
+      return eligible()
+        ? { code: scope.code, scope, stamp, current: eligible }
+        : undefined;
+    },
+    {
+      // Counts and board versions change during recording. Only a different
+      // show incarnation, viewer visit or loss of eligibility retires the take.
+      equal: (a, b) => a?.scope === b?.scope && a?.stamp === b?.stamp,
+    },
+  );
   protected clipSent() {
     this.selectedClip.set(undefined);
     this.$sent.set(true);

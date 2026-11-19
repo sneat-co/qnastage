@@ -9,6 +9,22 @@ export interface ParticipantClipConfig {
   readonly uploadOrigin: string;
   readonly aiSuggestions: boolean;
 }
+export function hasParticipantClipConfig(
+  config: ParticipantClipConfig | null,
+): config is ParticipantClipConfig {
+  if (
+    !config ||
+    typeof config.aiSuggestions !== 'boolean' ||
+    typeof config.eligible !== 'function'
+  )
+    return false;
+  try {
+    const url = new URL(config.uploadOrigin);
+    return url.protocol === 'https:' && url.origin === config.uploadOrigin;
+  } catch {
+    return false;
+  }
+}
 export const ASKSTAGE_PARTICIPANT_CLIPS =
   new InjectionToken<ParticipantClipConfig>('ASKSTAGE_PARTICIPANT_CLIPS');
 

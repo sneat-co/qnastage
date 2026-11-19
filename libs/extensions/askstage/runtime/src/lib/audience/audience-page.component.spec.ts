@@ -1,3 +1,9 @@
+import { AudienceBoardService } from './audience-board.service';
+import {
+  ASKSTAGE_PARTICIPANT_CLIPS,
+  ParticipantClipApi,
+} from './participant-clip-api';
+import { ParticipantClipComponent } from './participant-clip.component';
 import { CALLER_BROADCAST_NOTICE } from '../call-in/caller-broadcast-notice';
 // Component-level tests of the audience page (Claude review M4, B1): the real
 // AudiencePageComponent, AudienceBoardService, BoardSync and LivePoller,
@@ -234,6 +240,7 @@ function configure(source: AudienceSource = server.source()) {
         useValue: {
           signedIn: user.pipe(map((u) => !!u)),
           userID: user,
+          fullAccountID: user,
           displayName: of('Viewer'),
         },
       },
@@ -372,6 +379,36 @@ describe('private audience call-in Offer', () => {
       adapters,
     };
   }
+
+  it('keeps the open recording form through a fresh same-show board and retires it on replacement', async () => {
+    TestBed.overrideProvider(ASKSTAGE_PARTICIPANT_CLIPS, {
+      useValue: {
+        eligible: () => true,
+        uploadOrigin: 'https://uploads.test',
+        aiSuggestions: false,
+      },
+    });
+    TestBed.overrideProvider(ParticipantClipApi, { useValue: {} });
+    const { fixture, render } = await mount();
+    const root: HTMLElement = fixture.nativeElement;
+    const board = fixture.debugElement.injector.get(AudienceBoardService);
+    const live = board.$live()!;
+    click(root, 'Record a 30-second video question');
+    await render();
+    const before = fixture.debugElement.query(
+      By.directive(ParticipantClipComponent),
+    );
+    expect(before).toBeTruthy();
+    board.$live.set({ ...live, counts: { q: 2 } });
+    await render();
+    expect(
+      fixture.debugElement.query(By.directive(ParticipantClipComponent))
+        ?.componentInstance,
+    ).toBe(before.componentInstance);
+    board.$live.set({ ...live, stampID: live.stampID + '-different' });
+    await render();
+    expect(root.querySelector('askstage-participant-clip')).toBeNull();
+  });
 
   function click(root: HTMLElement, label: string) {
     const button = [

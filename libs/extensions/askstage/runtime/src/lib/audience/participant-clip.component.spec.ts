@@ -5,6 +5,7 @@ import { ParticipantClipComponent } from './participant-clip.component';
 import {
   ASKSTAGE_PARTICIPANT_CLIPS,
   ParticipantClipApi,
+  hasParticipantClipConfig,
 } from './participant-clip-api';
 import { ParticipantRecording, CLIP_MIME } from './participant-recording';
 
@@ -212,5 +213,41 @@ describe('Participant clip HTTP boundary', () => {
         },
       ],
     ]);
+  });
+});
+
+describe('Participant recording capability', () => {
+  it('requires a valid private HTTPS upload origin and explicit processing policy', () => {
+    expect(hasParticipantClipConfig(cfg)).toBe(true);
+    for (const uploadOrigin of [
+      'http://uploads.test',
+      'https://user@uploads.test',
+      'https://uploads.test/path',
+      'undefined',
+    ]) {
+      expect(hasParticipantClipConfig({ ...cfg, uploadOrigin })).toBe(false);
+    }
+  });
+  it('stops delayed camera and microphone permissions before use after authority changes', async () => {
+    const stop = vi.fn();
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        getUserMedia: vi
+          .fn()
+          .mockResolvedValue({ getTracks: () => [{ stop }, { stop }] }),
+      },
+      configurable: true,
+    });
+    const video = document.createElement('video');
+    const started = vi.fn();
+    await new ParticipantRecording().start(
+      video,
+      vi.fn(),
+      vi.fn(),
+      started,
+      () => false,
+    );
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(started).not.toHaveBeenCalled();
   });
 });

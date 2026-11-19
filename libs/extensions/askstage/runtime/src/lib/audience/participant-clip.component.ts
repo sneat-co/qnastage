@@ -127,6 +127,7 @@ export class ParticipantClipComponent {
         () => {
           if (current()) this.stage.set('recording');
         },
+        current,
       );
     } catch {
       failed();

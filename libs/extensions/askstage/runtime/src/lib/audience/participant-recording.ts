@@ -2,8 +2,8 @@ export const CLIP_MIME = 'video/mp4;codecs=avc1.42E01E,mp4a.40.2';
 export function canRecordQuestion(): boolean {
   return (
     !!globalThis.isSecureContext &&
-    typeof navigator?.mediaDevices?.getUserMedia === 'function' &&
-    typeof MediaRecorder !== 'undefined' &&
+    typeof globalThis.navigator?.mediaDevices?.getUserMedia === 'function' &&
+    typeof globalThis.MediaRecorder?.isTypeSupported === 'function' &&
     MediaRecorder.isTypeSupported(CLIP_MIME)
   );
 }
@@ -22,6 +22,7 @@ export class ParticipantRecording {
     complete: (take: RecordedQuestion) => void,
     failed: () => void,
     started: () => void,
+    current: () => boolean,
   ) {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: {
@@ -33,7 +34,7 @@ export class ParticipantRecording {
       audio: { channelCount: { ideal: 1 } },
     });
     this.stream = stream;
-    if (this.canceled) {
+    if (this.canceled || !current()) {
       this.close();
       return;
     }
@@ -45,7 +46,10 @@ export class ParticipantRecording {
         throw new Error('Camera and microphone required');
       video.srcObject = stream;
       await video.play();
-      if (this.canceled) return;
+      if (this.canceled || !current()) {
+        this.close();
+        return;
+      }
       const recorder = new MediaRecorder(stream, {
         mimeType: CLIP_MIME,
         videoBitsPerSecond: 1_500_000,
