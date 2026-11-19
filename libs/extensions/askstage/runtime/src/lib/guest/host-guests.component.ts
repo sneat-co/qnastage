@@ -27,6 +27,14 @@ import {
   type ShowGuests,
 } from './guest-invite-source';
 
+/**
+ * The "no longer a guest" refusal, keeping the error that revealed it as its
+ * cause (the library's ES2020 lib has no Error options argument).
+ */
+function notAGuest(cause: unknown): Error {
+  return Object.assign(new Error('not_a_guest'), { cause });
+}
+
 const STATUS_TEXT: Record<GuestInvite['status'], string> = {
   pending: 'Not used yet',
   accepted: 'Accepted',
@@ -355,14 +363,14 @@ export class HostGuestsComponent {
           const c = errorCode(e);
           if (c === 'guest_not_found') {
             await this.refresh(code);
-            throw new Error('not_a_guest');
+            throw notAGuest(e);
           }
           if (c !== 'stale') throw e;
           // The stage changed under us: take the new revision and try once more.
           const fresh = await this.source.list(code, this.life.signal);
           this.$list.set(fresh);
           const now = fresh.guests.find((x) => x.contactID === g.contactID);
-          if (!now) throw new Error('not_a_guest');
+          if (!now) throw notAGuest(e);
           if (now.onStage === want) {
             this.$message.set(stageDone(name, want));
             return;
