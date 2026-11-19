@@ -1,5 +1,4 @@
 {
- "{minutes} person-minutes": "{minutes} человеко-минут",
  "EARLY ACCESS · NOT OPEN YET": "РАННИЙ ДОСТУП · ПОКА ЗАКРЫТО",
  "The first shows<br>are hand-picked.": "Первые эфиры<br>отбираем вручную.",
  "We run our own test shows first, then open AskStage.tv to a small group of creators we pick by hand. There is no date yet. A waitlist opens soon; this button does not sign you up for anything yet.": "Сначала мы проведём собственные тестовые эфиры, а потом откроем AskStage.tv для небольшой группы авторов, которых выберем сами. Даты пока нет. Скоро откроется лист ожидания; эта кнопка пока никуда вас не записывает.",
@@ -48,6 +47,7 @@
  "AskStage.tv uses Google Analytics cookies to count visits. Never for ads, never sold. They stay off until you accept.": "AskStage.tv использует cookie Google Analytics, чтобы считать посещения. Не для рекламы и никогда не на продажу. Пока вы не согласитесь, они выключены.",
  "Decline": "Отклонить",
  "Accept": "Принять",
+ "{minutes} person-minutes": "{minutes} человеко-минут",
  "Up to": "До",
  "Prices per show": "Цены за эфир",
  "Subscribers or followers": "Подписчики",
