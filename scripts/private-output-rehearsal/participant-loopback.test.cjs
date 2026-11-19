@@ -60,6 +60,7 @@ async function installLoopback(actors, file, fault = '') {
               'ambiguous-margin': 'rgb(70,180,107)',
               'wrong-video': 'rgb(70,180,180)',
               'foreign-video': 'rgb(70,180,70)',
+              'weak-blend': 'rgb(70,180,70)',
             };
             if (label === 'alice' && videoControls[fault]) {
               const canvas = document.createElement('canvas');
@@ -69,8 +70,11 @@ async function installLoopback(actors, file, fault = '') {
               const paint = () => {
                 drawing.fillStyle = videoControls[fault];
                 drawing.fillRect(0, 0, 96, 64);
-                if (fault === 'foreign-video') {
-                  drawing.fillStyle = 'rgb(70,180,180)';
+                if (fault === 'foreign-video' || fault === 'weak-blend') {
+                  drawing.fillStyle =
+                    fault === 'weak-blend'
+                      ? 'rgba(70,180,180,0.27)'
+                      : 'rgb(70,180,180)';
                   drawing.fillRect(8, 8, 16, 16);
                 }
               };
@@ -282,6 +286,7 @@ async function localControls() {
     for (const fault of [
       '',
       'measured-shift',
+      'weak-blend',
       'ambiguous-midpoint',
       'ambiguous-margin',
       'wrong-video',
@@ -301,7 +306,7 @@ async function localControls() {
       }
       await installLoopback(actors, 'sdk.js', fault);
       try {
-        if (fault && fault !== 'measured-shift') {
+        if (fault && fault !== 'measured-shift' && fault !== 'weak-blend') {
           await assert.rejects(
             observeGroups(actors, groups, 'sdk.js'),
             ['cross-room', 'duplicate-roster'].includes(fault)
@@ -321,6 +326,10 @@ async function localControls() {
           const alice = report.bob.measured.alice;
           assert.ok(alice.maxOwnDeviation <= 39 && alice.minSeparation >= 42);
           if (fault === 'measured-shift') assert.ok(alice.maxOwnDeviation > 27);
+          if (fault === 'weak-blend') {
+            // The tile survived RTP yet stayed within the calibrated acceptance bounds.
+            assert.ok(alice.maxOwnDeviation > 20 && alice.minSeparation < 65);
+          }
         }
       } catch (e) {
         for (const a of actors)
