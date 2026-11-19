@@ -2,12 +2,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-const markers = Object.freeze({
-  guest: { rgb: [70, 180, 180], hz: 440 },
-  staff: { rgb: [180, 160, 70], hz: 1400 },
-  alice: { rgb: [70, 180, 70], hz: 660 },
-  bob: { rgb: [180, 70, 70], hz: 1000 },
-});
+const { private: markers } = require('./markers.json');
 
 function localOrigin(origin) {
   const url = new URL(origin);

@@ -49,8 +49,10 @@ async function run() {
   );
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
-  const participants = [['host', 2, 440], ['caller-a', 1, 660], ['caller-b', 0, 1000]];
-  async function check([label, channel, hz]) {
+  const { host, private: room } = require('./markers.json');
+  const participants = [['host', host], ['caller-a', room.alice], ['caller-b', room.bob],
+    ['guest', room.guest], ['staff', room.staff]];
+  async function check([label, marker]) {
     const browser = await chromium.launch({
       channel: 'chrome', headless: true,
       args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
@@ -65,8 +67,8 @@ async function run() {
       await page.goto(origin);
       const observations = await page.evaluate(observeDevices);
       for (const { rgb, hz: observed } of observations) {
-        assert(rgb[channel] >= 120 && rgb.every((v, i) => i === channel || v < 70));
-        assert(Math.abs(observed - hz) < 20, label + ' mic marker missing');
+        assert(rgb.every((v, i) => Math.abs(v - marker.rgb[i]) <= 39), label + ' camera marker missing');
+        assert(Math.abs(observed - marker.hz) < 20, label + ' mic marker missing');
       }
       return { label, observations };
     } finally {

@@ -8,12 +8,20 @@ import math
 from pathlib import Path
 import subprocess
 
-MARKERS = {"host": ("blue", 440), "caller-a": ("lime", 660), "caller-b": ("red", 1000)}
+PALETTE = json.loads(Path(__file__).with_name("markers.json").read_text())
+ROOM = PALETTE["private"]
+PROGRAM = {"host": PALETTE["host"], "caller-a": ROOM["alice"], "caller-b": ROOM["bob"]}
+PRIVATE_ONLY = {"guest": ROOM["guest"], "staff": ROOM["staff"]}
+ALL_MARKERS = {**PROGRAM, **PRIVATE_ONLY}
 LABELS = ("a-live", "a-replay", "b-live", "b-replay")
 RATE = 8000
 BLOCK = 800  # Sliding 100-ms tone window, 50-ms hop.
-KERNEL = {who: [complex(math.cos(2*math.pi*hz*n/RATE), math.sin(2*math.pi*hz*n/RATE))
-                for n in range(BLOCK)] for who, (_, hz) in MARKERS.items()}
+def tone_kernel(hz):
+    return [complex(math.cos(2*math.pi*hz*n/RATE), math.sin(2*math.pi*hz*n/RATE))
+            for n in range(BLOCK)]
+
+
+KERNEL = {who: tone_kernel(marker["hz"]) for who, marker in ALL_MARKERS.items()}
 
 
 def probe(path, *args):
@@ -46,7 +54,7 @@ def check(path, cut, end):
     if not nframes or nframes > len(times) or len(pixels)%fs:
         raise ValueError("incomplete frame timestamps")
     times = times[:nframes]
-    counts = {phase: {who: collections.Counter() for who in MARKERS} for phase in ("before","after")}
+    counts = {phase: {who: collections.Counter() for who in ALL_MARKERS} for phase in ("before","after")}
     totals = {phase: collections.Counter() for phase in counts}
     faults = set()
     durations = [float(frame.get("duration_time", 0)) for frame in stamps[:nframes]]
@@ -62,13 +70,19 @@ def check(path, cut, end):
         frame = pixels[i*fs:(i+1)*fs]
         hits = collections.Counter()
         for r,g,b in zip(frame[0::3], frame[1::3], frame[2::3]):
+            # Cyan guest and ochre staff come from the existing private room.
+            # Allow the measured codec shift of up to 39 per RGB component.
+            for who, marker in PRIVATE_ONLY.items():
+                cr, cg, cb = marker["rgb"]
+                if max(abs(r-cr), abs(g-cg), abs(b-cb)) <= 39:
+                    hits[who] += 1
             if b > 100 and b > 1.5 * max(r,g):
                 hits["host"] += 1
             if g > 85 and g > 1.5 * max(r,b):
                 hits["caller-a"] += 1
             if r > 100 and r > 1.5 * max(g,b):
                 hits["caller-b"] += 1
-        for who in MARKERS:
+        for who in ALL_MARKERS:
             counts[phase][who]["video"] += hits[who] >= 4
     channels = audio[0]["channels"]
     pcm = array("h", decode(path, end, ["-map","0:a:0","-ar",str(RATE),"-f","s16le"]))
@@ -107,16 +121,16 @@ def check(path, cut, end):
         for kind in ("video","audio"):
             if not totals[phase][kind]:
                 faults.add("incomplete "+kind+" timeline")
-            for who in MARKERS:
+            for who in ALL_MARKERS:
                 present = counts[phase][who][kind]
-                if phase=="before" or who=="host":
+                if who == "host" or (phase == "before" and who in PROGRAM):
                     if present < max(1, totals[phase][kind]*.80):
                         faults.add(f"{phase}: missing {who} {kind}")
                 elif present:
-                    faults.add(f"after: unexpected {who} {kind}")
+                    faults.add(f"{phase}: unexpected {who} {kind}")
     with path.open("rb") as raw:
         digest = hashlib.file_digest(raw,"sha256").hexdigest()
-    return {"sha256":digest,"cutSeconds":cut,"endSeconds":end,"totals":totals,
+    return {"markerProfile":"public-host-and-two-private-groups","sha256":digest,"cutSeconds":cut,"endSeconds":end,"totals":totals,
             "hits":counts,"videoInterval":[times[0],times[-1]+durations[-1]],
             "audioInterval":[offset,expected],"timestampToleranceSeconds":.0011,"failures":sorted(faults)}
 
