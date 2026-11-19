@@ -1,156 +1,195 @@
-import { TestBed } from '@angular/core/testing';
-import { MEETING_MEDIA_ADAPTER_FACTORY } from '@sneat/extension-meetingus-ui';
-import type {
-  DailyApi,
-  DailyCallPort,
-} from '@sneat/extension-meetingus-ui/daily';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  LIVE_STREAMING_EVENTS,
-  LiveStreamStatus,
-  STREAM_STATUS_TEXT,
-  observedDailyLoad,
-  provideObservedDailyRoomAdapter,
-  streamStatusOf,
-} from './stream-status';
+import { describe, expect, it } from 'vitest';
+import { endpointHost, lineText, nextLines } from './stream-status';
 
-afterEach(() => TestBed.resetTestingModule());
-
-describe('streamStatusOf', () => {
-  it('maps each live-streaming event to a fixed status', () => {
-    expect(streamStatusOf('live-streaming-started', {})).toBe('live');
-    expect(
-      streamStatusOf('live-streaming-updated', { state: 'connected' }),
-    ).toBe('live');
-    expect(
-      streamStatusOf('live-streaming-updated', { state: 'interrupted' }),
-    ).toBe('interrupted');
-    expect(streamStatusOf('live-streaming-updated', undefined)).toBe('live');
-    expect(
-      streamStatusOf('live-streaming-warning', { message: 'rtmp://x' }),
-    ).toBe('warning');
-    expect(streamStatusOf('live-streaming-error', { errorMsg: 'x' })).toBe(
-      'error',
-    );
-    expect(streamStatusOf('live-streaming-stopped', {})).toBe('stopped');
-    expect(streamStatusOf('joined-meeting', {})).toBeUndefined();
-  });
-
-  it('never shows a provider message (it may name a destination)', () => {
-    for (const text of Object.values(STREAM_STATUS_TEXT))
-      expect(text).not.toMatch(/rtmp|key/i);
-  });
-});
-
-function fakeCall() {
-  const handlers = new Map<string, (e: unknown) => void>();
-  const call = {
-    on: vi.fn((event: string, h: (e: unknown) => void) => {
-      handlers.set(event, h);
-      return call;
-    }),
-  };
-  return { call, handlers };
+function must<T>(v: T | undefined): T {
+  if (v === undefined) throw new Error('missing');
+  return v;
 }
 
-describe('LiveStreamStatus', () => {
-  it('follows the call it observes', () => {
-    TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
-    const status = TestBed.inject(LiveStreamStatus);
-    const { call, handlers } = fakeCall();
-    status.observe(call as unknown as DailyCallPort);
-    expect([...handlers.keys()]).toEqual([...LIVE_STREAMING_EVENTS]);
-    handlers.get('live-streaming-started')?.({});
-    expect(status.$status()?.kind).toBe('live');
-    handlers.get('live-streaming-error')?.({ errorMsg: 'boom' });
-    expect(status.$status()?.kind).toBe('error');
-    expect(typeof status.$status()?.at).toBe('number');
-  });
+const ids = {
+  landscape: '6f1c3e2a-4444-5aaa-8bbb-0123456789ab',
+  portrait: '6f1c3e2a-5555-5aaa-8bbb-0123456789ab',
+};
 
-  it('summarises instances worst first, and starts empty after reset', () => {
-    TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
-    const status = TestBed.inject(LiveStreamStatus);
-    const { call, handlers } = fakeCall();
-    status.observe(call as unknown as DailyCallPort);
-    handlers.get('live-streaming-started')?.({ instanceId: 'landscape' });
-    handlers.get('live-streaming-started')?.({ instanceId: 'portrait' });
-    // The 9:16 feed stops; landscape is still live.
-    handlers.get('live-streaming-stopped')?.({ instanceId: 'portrait' });
-    expect(status.$status()?.kind).toBe('live');
-    // An error on one instance is not hidden by another's update.
-    handlers.get('live-streaming-error')?.({ instanceId: 'portrait' });
-    handlers.get('live-streaming-updated')?.({
-      instanceId: 'landscape',
-      state: 'connected',
+describe('Studio destination status line (A15)', () => {
+  it('follows each instance through the real event sequence', () => {
+    let lines = nextLines({}, ids, 'live-streaming-started', {
+      instanceId: ids.landscape,
     });
-    expect(status.$status()?.kind).toBe('error');
-    status.reset();
-    expect(status.$status()).toBeUndefined();
+    expect(lines.landscape?.state).toBe('started');
+    lines = nextLines(lines, ids, 'live-streaming-updated', {
+      state: 'connected',
+      instanceId: ids.landscape,
+    });
+    lines = nextLines(lines, ids, 'live-streaming-updated', {
+      state: 'interrupted',
+      instanceId: ids.portrait,
+    });
+    expect(lineText(must(lines.landscape))).toBe('Landscape: live');
+    expect(lineText(must(lines.portrait))).toBe(
+      'Vertical: interrupted, reconnecting',
+    );
+    lines = nextLines(lines, ids, 'nonfatal-error', {
+      action: 'nonfatal-error',
+      type: 'live-streaming-warning',
+      warningMsg:
+        'rtmp-warning: Error from RTMP url: rtmp://a.test:1936/live/SECRETKEY',
+      details: {
+        instanceId: ids.portrait,
+        endpoints: ['rtmp://a.test:1936/live/SECRETKEY', 'nonsense', 7],
+      },
+    });
+    expect(lines.portrait).toEqual({
+      orientation: 'portrait',
+      state: 'warning',
+      endpoints: ['a.test:1936'],
+    });
+    expect(lineText(must(lines.portrait))).toBe(
+      'Vertical: a destination failed (a.test:1936)',
+    );
+    expect(JSON.stringify(lines)).not.toContain('SECRET');
+    lines = nextLines(lines, ids, 'live-streaming-stopped', {
+      instanceId: ids.landscape,
+    });
+    expect(lineText(must(lines.landscape))).toBe('Landscape: stopped');
+  });
+  it('ignores other instances, unknown states and events', () => {
+    const lines = nextLines({}, ids, 'live-streaming-started', {
+      instanceId: 'other',
+    });
+    expect(lines).toEqual({});
+    expect(
+      nextLines({}, undefined, 'live-streaming-started', {
+        instanceId: ids.landscape,
+      }),
+    ).toEqual({});
+    expect(
+      nextLines({}, ids, 'live-streaming-updated', {
+        state: 'weird',
+        instanceId: ids.landscape,
+      }),
+    ).toEqual({});
+    expect(
+      nextLines({}, ids, 'live-streaming-other', { instanceId: ids.landscape }),
+    ).toEqual({});
+    const failed = nextLines({}, ids, 'live-streaming-error', {
+      instanceId: ids.landscape,
+      errorMsg: 'rtmp://a/key=secret',
+    });
+    expect(failed).toEqual({
+      landscape: { orientation: 'landscape', state: 'error' },
+    });
+    expect(lineText(must(failed.landscape))).toBe(
+      'Landscape: the stream failed',
+    );
+    expect(
+      nextLines({}, ids, 'nonfatal-error', {
+        type: 'live-streaming-warning',
+        details: { instanceId: ids.landscape },
+      }).landscape?.endpoints,
+    ).toEqual([]);
+    expect(
+      nextLines(
+        {},
+        { landscape: ids.landscape },
+        'live-streaming-started',
+        null,
+      ),
+    ).toEqual({});
+  });
+  it('hears a warning only as nonfatal-error of type live-streaming-warning', () => {
+    expect(
+      nextLines({}, ids, 'nonfatal-error', {
+        type: 'screen-share-error',
+        details: { instanceId: ids.landscape },
+      }),
+    ).toEqual({});
+    // daily-js 0.94 has no live-streaming-warning event.
+    expect(
+      nextLines({}, ids, 'live-streaming-warning', {
+        details: { instanceId: ids.landscape },
+      }),
+    ).toEqual({});
+    // Without an instance it belongs to the only stream; with two, to none.
+    const one = { landscape: ids.landscape };
+    expect(
+      nextLines({}, one, 'nonfatal-error', { type: 'live-streaming-warning' })
+        .landscape?.state,
+    ).toBe('warning');
+    expect(
+      nextLines({}, ids, 'nonfatal-error', { type: 'live-streaming-warning' }),
+    ).toEqual({});
   });
 
   it('keeps one destination interrupted while its sibling reports connected', () => {
-    TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
-    const status = TestBed.inject(LiveStreamStatus);
-    const { call, handlers } = fakeCall();
-    status.observe(call as unknown as DailyCallPort);
-    handlers.get('live-streaming-started')?.({ instanceId: 'a' });
-    handlers.get('live-streaming-updated')?.({
-      instanceId: 'a',
-      endpoint: { endpointId: 'yt' },
+    const update = (state: string, endpoint: string) => ({
+      instanceId: ids.landscape,
+      state,
+      endpoint: { endpoint },
+    });
+    let lines = nextLines({}, ids, 'live-streaming-started', {
+      instanceId: ids.landscape,
+    });
+    lines = nextLines(
+      lines,
+      ids,
+      'live-streaming-updated',
+      update('interrupted', 'rtmps://a.rtmp.youtube.com/live2/SECRETKEY'),
+    );
+    lines = nextLines(
+      lines,
+      ids,
+      'live-streaming-updated',
+      update('connected', 'tw'),
+    );
+    expect(lines.landscape?.state).toBe('interrupted');
+    expect(JSON.stringify(lines)).not.toContain('SECRET');
+    // A warning in between keeps what each destination last said.
+    lines = nextLines(lines, ids, 'nonfatal-error', {
+      type: 'live-streaming-warning',
+      details: { instanceId: ids.landscape },
+    });
+    lines = nextLines(
+      lines,
+      ids,
+      'live-streaming-updated',
+      update('connected', 'tw'),
+    );
+    expect(lines.landscape?.state).toBe('interrupted');
+    lines = nextLines(
+      lines,
+      ids,
+      'live-streaming-updated',
+      update('connected', 'rtmps://a.rtmp.youtube.com/live2/SECRETKEY'),
+    );
+    expect(lines.landscape?.state).toBe('connected');
+    // A restart forgets the destinations.
+    lines = nextLines(lines, ids, 'live-streaming-started', {
+      instanceId: ids.landscape,
+    });
+    expect(lines.landscape).toEqual({
+      orientation: 'landscape',
+      state: 'started',
+    });
+    // An endpoint that is neither host:port nor a plain name is not kept.
+    lines = nextLines(
+      lines,
+      ids,
+      'live-streaming-updated',
+      update('interrupted', 'https://x.test/a?key=SECRET'),
+    );
+    expect(lines.landscape).toEqual({
+      orientation: 'landscape',
       state: 'interrupted',
     });
-    handlers.get('live-streaming-updated')?.({
-      instanceId: 'a',
-      endpoint: { endpointId: 'tw' },
-      state: 'connected',
-    });
-    expect(status.$status()?.kind).toBe('interrupted');
-    // The instance restarting replaces its destinations.
-    handlers.get('live-streaming-started')?.({ instanceId: 'a' });
-    expect(status.$status()?.kind).toBe('live');
   });
 
-  it('forgets a failed instance when a retry starts under a new ID, and starts empty for a new call', () => {
-    TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
-    const status = TestBed.inject(LiveStreamStatus);
-    const first = fakeCall();
-    status.observe(first.call as unknown as DailyCallPort);
-    first.handlers.get('live-streaming-error')?.({ instanceId: 'old' });
-    expect(status.$status()?.kind).toBe('error');
-    first.handlers.get('live-streaming-started')?.({ instanceId: 'new' });
-    expect(status.$status()?.kind).toBe('live');
-    first.handlers.get('live-streaming-error')?.({ instanceId: 'new' });
-    const second = fakeCall();
-    status.observe(second.call as unknown as DailyCallPort);
-    expect(status.$status()).toBeUndefined();
-  });
-
-  it('observes every call the wrapped daily-js creates', async () => {
-    TestBed.configureTestingModule({ providers: [LiveStreamStatus] });
-    const status = TestBed.inject(LiveStreamStatus);
-    const { call, handlers } = fakeCall();
-    const daily = {
-      createCallObject: vi.fn(() => call),
-      supportedBrowser: () => ({ supported: true }),
-      getCallInstance: () => 'instance',
-    } as unknown as DailyApi;
-    const api = await observedDailyLoad(status, async () => daily)();
-    expect(api.supportedBrowser()).toEqual({ supported: true });
-    expect(api.getCallInstance()).toBe('instance');
-    expect(api.createCallObject({})).toBe(call);
-    handlers.get('live-streaming-warning')?.({});
-    expect(status.$status()?.kind).toBe('warning');
-  });
-
-  it('provides the room adapter factory, observing only where a Studio page provides the status', () => {
-    TestBed.configureTestingModule({
-      providers: [provideObservedDailyRoomAdapter()],
-    });
-    expect(TestBed.inject(LiveStreamStatus, null)).toBeNull();
-    const factory = TestBed.inject(
-      MEETING_MEDIA_ADAPTER_FACTORY,
-    ) as unknown as () => unknown;
-    expect(typeof factory).toBe('function');
-    expect(factory()).toBeTruthy();
+  it('keeps only host:port of RTMP endpoints', () => {
+    expect(endpointHost('rtmps://a.rtmp.youtube.com/live2/key')).toBe(
+      'a.rtmp.youtube.com',
+    );
+    expect(endpointHost('https://x.test/a')).toBeUndefined();
+    expect(endpointHost('not a url')).toBeUndefined();
+    expect(endpointHost(undefined)).toBeUndefined();
   });
 });

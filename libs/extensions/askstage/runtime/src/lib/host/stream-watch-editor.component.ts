@@ -121,6 +121,7 @@ export function watchFrom(
         <ion-item>
           <ion-input
             data-test="youtube-url"
+            [disabled]="$busy()"
             label="YouTube watch URL"
             labelPlacement="stacked"
             placeholder="https://www.youtube.com/watch?v=…"
@@ -140,6 +141,7 @@ export function watchFrom(
         <ion-item>
           <ion-input
             data-test="twitch-channel"
+            [disabled]="$busy()"
             label="Twitch channel"
             labelPlacement="stacked"
             placeholder="thecreator"
@@ -178,6 +180,8 @@ export class StreamWatchEditorComponent {
   readonly code = input.required<string>();
   /** The stored list, from the staff board (never cached); undefined until it is read. */
   readonly current = input<readonly StreamWatch[] | undefined>();
+  /** The board answer it came with, so an unchanged list still reconciles. */
+  readonly read = input<unknown>();
 
   private readonly source = inject(StreamWatchSource);
   protected readonly $youtube = signal('');
@@ -215,12 +219,38 @@ export class StreamWatchEditorComponent {
 
   /** The host has typed: a later read never overwrites the fields. */
   private edited = false;
+  /** The last board list seen, so an unchanged (or stale) poll changes nothing. */
+  private board?: string;
+  /** Just saved: the next disagreeing read may predate the save. */
+  private skipStale = false;
 
   constructor() {
     effect(() => {
       const current = this.current();
-      if (current === undefined || untracked(this.$saved) !== undefined) return;
+      this.read(); // every poll counts, even one answering the same empty list
+      if (current === undefined) return;
+      // A poll answers a fresh array: only a changed list counts.
+      const seen = JSON.stringify(current);
       untracked(() => {
+        if (this.$busy()) {
+          // Mid-save: remember what the board says without touching the form.
+          this.board = seen;
+          this.$saved.set(current);
+          return;
+        }
+        if (seen === this.board) {
+          this.skipStale = false;
+          return;
+        }
+        // One read may have left before the save: it answers the old list.
+        // A list that still differs on the next read is a real change.
+        if (this.skipStale) {
+          this.skipStale = false;
+          return;
+        }
+        this.board = seen;
+        // A later staff-board read (a co-host's save) fills the form until
+        // the host types; after that it only updates what a save compares to.
         if (this.edited) this.$saved.set(current);
         else this.fill(current);
       });
@@ -238,6 +268,9 @@ export class StreamWatchEditorComponent {
     this.$said.set('');
     try {
       const stored = await this.source.set(this.code(), this.$next());
+      this.board = JSON.stringify(stored);
+      this.skipStale = true;
+      this.edited = false;
       this.fill(stored);
       this.$said.set(
         stored.length ? 'Saved. The show page plays it.' : 'Removed.',

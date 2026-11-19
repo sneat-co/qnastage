@@ -8,9 +8,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { IonButton } from '@ionic/angular/ion-button';
 
@@ -63,6 +65,11 @@ export class ShareLinkComponent {
   protected readonly canShare = typeof this.nav?.share === 'function';
   protected readonly said = signal('');
   private readonly url = computed(() => showURL(this.code()));
+  // Another show (the page is reused): nothing said yet.
+  private readonly forget = effect(() => {
+    this.code();
+    untracked(() => this.said.set(''));
+  });
 
   protected async copy(): Promise<void> {
     try {

@@ -13,7 +13,8 @@ import {
   MeetingRoomComponent,
   type IMeetingRoomEntry,
 } from '@sneat/extension-meetingus-ui';
-import { provideObservedDailyRoomAdapter } from '../host/stream-status';
+import { CaptionRejoinComponent } from '../captions/caption-rejoin.component';
+import { provideAskstageDailyRoom } from '../captions/room-call';
 
 /** Dashboard → Open video room → explicit Join → Back to dashboard.
  * Mounting this panel never asks for a pass or accesses devices. The shared
@@ -21,10 +22,13 @@ import { provideObservedDailyRoomAdapter } from '../host/stream-status';
  */
 @Component({
   selector: 'askstage-show-room-panel',
-  imports: [IonButton, MeetingRoomComponent, RouterLink],
-  // The Daily adapter, with the call's live-streaming events heard for
-  // Studio's destination status line (B3).
-  providers: [provideObservedDailyRoomAdapter()],
+  imports: [
+    CaptionRejoinComponent,
+    IonButton,
+    MeetingRoomComponent,
+    RouterLink,
+  ],
+  providers: [provideAskstageDailyRoom()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-label="Video room">
@@ -44,6 +48,9 @@ import { provideObservedDailyRoomAdapter } from '../host/stream-status';
         <p role="status" data-test="room-reconnecting" class="reconnecting">
           Reconnecting… Your place was changed; press Join to come back in.
         </p>
+      }
+      @if (captionCode(); as code) {
+        <askstage-caption-rejoin [code]="code" />
       }
       @for (session of sessions(); track session) {
         <!-- A viewer joins view-only (@sneat/extension-meetingus-ui 0.3.0): no camera, no microphone, nothing published. -->
@@ -68,6 +75,8 @@ export class ShowRoomPanelComponent {
   readonly description = input(
     "Join this show's video room. Joining does not start a broadcast.",
   );
+  /** The show's code, for a participant whose caption may change mid-call (A8). */
+  readonly captionCode = input<string>();
   /** A viewer: camera and microphone off, nothing published. */
   readonly viewOnly = input(false);
   /** A demo host: offer to plan a new demo (the room can be refused when no free slot is left). */

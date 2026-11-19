@@ -13,9 +13,15 @@
     "rxjs": "^7.0.0",
     "@sneat/auth-core": "^0.27.0",
     "@sneat/api": "^0.27.0",
+    "@sneat/core": "^0.27.0",
     "@sneat/extension-meetingus-ui": "0.4.1",
     "firebase": "^12.0.0",
-    "@daily-co/daily-js": "^0.94.0"
+    "@daily-co/daily-js": ">=0.94.0 <1"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "peerDependenciesMeta": {
+    "@daily-co/daily-js": {
+      "optional": true
+    }
+  }
 }

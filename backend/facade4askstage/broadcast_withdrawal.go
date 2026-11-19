@@ -150,6 +150,7 @@ func (f *Facade) WithdrawBroadcastConsentByCode(ctx context.Context, caller Call
 	}
 	answer := &BroadcastWithdrawalAnswer{Consent: "absent", Cleanup: BroadcastWithdrawalCleanup{Scope: "current_call_in", State: "not_needed"}}
 	f.notifyVideoInvalidated(ctx, show)
+	f.dropFeatured(ctx, show, caller.UserID) // no consent: off the picture now
 	if saved.Present {
 		answer.Consent = "withdrawn"
 	}
@@ -159,7 +160,10 @@ func (f *Facade) WithdrawBroadcastConsentByCode(ctx context.Context, caller Call
 
 // Observers are best-effort hints only. Assembly must make them nonblocking;
 // a panic cannot undo a committed privacy change or turn it into HTTP failure.
+// It also forgets the show's kept on_stream answer: every stage or consent
+// change passes here.
 func (f *Facade) notifyVideoInvalidated(ctx context.Context, show dal4askstage.ShowRef) {
+	f.onStream.forget(show)
 	if f.videoInvalidated == nil {
 		return
 	}

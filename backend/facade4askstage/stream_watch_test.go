@@ -88,6 +88,13 @@ func TestSetStreamWatchByCode(t *testing.T) {
 	if err != nil || !board.Video || len(board.Watch) != 1 || board.Watch[0] != got[0] {
 		t.Fatalf("host board = %+v, %v", board, err)
 	}
+	// The host role also gets the visibility (AP-6d); a moderator does not.
+	if board.Visibility != dbo4askstage.ShowVisibilityUnlisted {
+		t.Fatalf("host board visibility = %q", board.Visibility)
+	}
+	if mod, err := f.HostBoardByCode(ctx, uidOnly(modUser), show.Code); err != nil || mod.Visibility != "" {
+		t.Fatalf("moderator board = %+v, %v", mod, err)
+	}
 
 	// The live answer carries the links.
 	live, err := f.Live(ctx, testShow)
@@ -162,4 +169,29 @@ func TestSetStreamWatchByCode_OneASecond(t *testing.T) {
 	req.RequestID = "w2"
 	_, err := f.SetStreamWatchByCode(ctx, uidOnly(hostUser), req)
 	wantErr(t, err, ErrTooFast)
+}
+
+func TestSetShowVisibilityByCode(t *testing.T) {
+	ctx := t.Context()
+	e := newEnv(t)
+	show := e.createShow()
+	f := e.byCode(defaultSpaceRoles())
+
+	_, err := f.SetShowVisibilityByCode(ctx, Caller{}, show.Code, dbo4askstage.ShowVisibilityPublic)
+	wantErr(t, err, ErrUnauthenticated)
+	_, err = f.SetShowVisibilityByCode(ctx, uidOnly(organiser), "bad", dbo4askstage.ShowVisibilityPublic)
+	wantErr(t, err, ErrShowNotFound)
+	// Not the Space's owner or admin.
+	_, err = f.SetShowVisibilityByCode(ctx, uidOnly(modUser), show.Code, dbo4askstage.ShowVisibilityPublic)
+	if err == nil {
+		t.Fatal("a moderator changed the visibility")
+	}
+	got, err := f.SetShowVisibilityByCode(ctx, uidOnly(organiser), show.Code, dbo4askstage.ShowVisibilityPublic)
+	if err != nil || got != dbo4askstage.ShowVisibilityPublic || e.show().Settings.Visibility != dbo4askstage.ShowVisibilityPublic {
+		t.Fatalf("public = %q, %v", got, err)
+	}
+	board, err := f.HostBoardByCode(ctx, uidOnly(organiser), show.Code)
+	if err != nil || board.Visibility != dbo4askstage.ShowVisibilityPublic {
+		t.Fatalf("board = %+v, %v", board, err)
+	}
 }

@@ -17,7 +17,6 @@ import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import { ShareLinkComponent } from '../brand/share-link.component';
 import { StreamWatchEditorComponent } from './stream-watch-editor.component';
 import { ShowVisibilityComponent } from './show-visibility.component';
-import { LiveStreamStatus, STREAM_STATUS_TEXT } from './stream-status';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -33,6 +32,8 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { VERTICAL_STOPPED } from './video-picture';
+import { HostCaptionsComponent } from '../captions/host-captions.component';
+import { StreamStatusLineComponent } from './stream-status-line.component';
 import { AlertController } from '@ionic/angular/alert-controller';
 import { IonBackButton } from '@ionic/angular/ion-back-button';
 import { IonBadge } from '@ionic/angular/ion-badge';
@@ -104,7 +105,7 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
   selector: 'askstage-host-dashboard-page',
   templateUrl: './host-dashboard-page.component.html',
   styleUrl: './host-dashboard-page.component.scss',
-  providers: [AudienceBoardService, HostBoardService, LiveStreamStatus],
+  providers: [AudienceBoardService, HostBoardService],
   viewProviders: [AudienceBroadcastConsentService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
@@ -141,6 +142,8 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
     HostViewersComponent,
     HostGuestsComponent,
     VideoStartPanelComponent,
+    HostCaptionsComponent,
+    StreamStatusLineComponent,
     HostBroadcastPanelComponent,
     HostCallInOffersComponent,
     HostCallInTurnComponent,
@@ -151,13 +154,6 @@ export class HostDashboardPageComponent implements OnDestroy {
   readonly code = input.required<string>();
 
   protected readonly board = inject(AudienceBoardService);
-  /** B3: the destinations' status, heard from this page's open video room. */
-  protected readonly streamStatus = inject(LiveStreamStatus);
-  private readonly resetStreamStatus = effect(() => {
-    this.code(); // another show: start empty
-    untracked(() => this.streamStatus.reset());
-  });
-  protected readonly streamStatusText = STREAM_STATUS_TEXT;
   protected readonly staff = inject(HostBoardService);
   private readonly alerts = inject(AlertController);
   private readonly router = inject(Router);

@@ -100,7 +100,11 @@ describe('StreamWatchEditorComponent', () => {
     const { fixture, cmp } = mount(post, [stored[0]]);
     expect(cmp.$youtube()).toBe('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
     expect(cmp.$canSave()).toBe(false); // nothing changed
-    cmp.$twitch.set('@TheCreator');
+    cmp.$twitch.set(
+      cmp.value(
+        new CustomEvent('ionInput', { detail: { value: '@TheCreator' } }),
+      ),
+    );
     fixture.componentRef.setInput('current', []); // a later read does not overwrite typing
     fixture.detectChanges();
     expect(cmp.$twitch()).toBe('@TheCreator');
@@ -119,6 +123,72 @@ describe('StreamWatchEditorComponent', () => {
     expect(cmp.$canSave()).toBe(false);
     await cmp.save(); // nothing to save
     expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('a read from before the save never reverts it; a co-host change refills the form', async () => {
+    const old: StreamWatch = {
+      platform: 'twitch',
+      channel: 'oldname',
+      source: 'host',
+    };
+    const saved: StreamWatch = { ...old, channel: 'newname' };
+    const post = vi.fn(() => of({ watch: [saved] }));
+    const { fixture, cmp } = mount(post, [old]);
+    cmp.$twitch.set(
+      cmp.value(new CustomEvent('ionInput', { detail: { value: 'newname' } })),
+    );
+    await cmp.save();
+    expect(cmp.$twitch()).toBe('newname');
+    fixture.componentRef.setInput('current', [{ ...old }]); // in flight before the save
+    fixture.detectChanges();
+    expect(cmp.$twitch()).toBe('newname');
+    fixture.componentRef.setInput('current', [{ ...old, channel: 'cohost' }]);
+    fixture.detectChanges();
+    expect(cmp.$twitch()).toBe('cohost');
+  });
+
+  it('follows a co-host who puts the pre-save list back', async () => {
+    const old: StreamWatch = {
+      platform: 'twitch',
+      channel: 'oldname',
+      source: 'host',
+    };
+    const post = vi.fn(() => of({ watch: [{ ...old, channel: 'newname' }] }));
+    const { fixture, cmp } = mount(post, [old]);
+    cmp.$twitch.set(
+      cmp.value(new CustomEvent('ionInput', { detail: { value: 'newname' } })),
+    );
+    await cmp.save();
+    fixture.componentRef.setInput('current', [{ ...old }]); // may predate the save
+    fixture.detectChanges();
+    expect(cmp.$twitch()).toBe('newname');
+    fixture.componentRef.setInput('current', [{ ...old }]); // still: a real revert
+    fixture.detectChanges();
+    expect(cmp.$twitch()).toBe('oldname');
+  });
+
+  it('follows a co-host who clears the links, though every empty read is the same []', async () => {
+    const empty: StreamWatch[] = [];
+    const yt: StreamWatch = {
+      platform: 'youtube',
+      videoID: 'dQw4w9WgXcQ',
+      source: 'host',
+    };
+    const post = vi.fn(() => of({ watch: [yt] }));
+    const { fixture, cmp } = mount(post, empty);
+    cmp.$youtube.set(
+      cmp.value(
+        new CustomEvent('ionInput', {
+          detail: { value: 'https://youtu.be/dQw4w9WgXcQ' },
+        }),
+      ),
+    );
+    await cmp.save();
+    for (const poll of [1, 2]) {
+      fixture.componentRef.setInput('read', { poll });
+      fixture.detectChanges();
+    }
+    expect(cmp.$youtube()).toBe('');
   });
 
   it('never overwrites what the host typed before the first read arrives', () => {

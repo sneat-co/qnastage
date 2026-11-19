@@ -1,4 +1,3 @@
-import { LiveStreamStatus } from '../host/stream-status';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
@@ -134,7 +133,6 @@ async function mount(enter = vi.fn().mockResolvedValue(admitted())) {
       providers: [
         { provide: AudienceBoardService, useValue: board },
         HostBoardService,
-        LiveStreamStatus,
         { provide: ASKSTAGE_HOST_SOURCE, useValue: { board: readBoard } },
       ],
     },

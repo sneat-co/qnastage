@@ -17,6 +17,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   input,
   signal,
   untracked,
@@ -210,9 +211,18 @@ export class StreamPlayerComponent {
   private readonly doc = inject(DOCUMENT);
   private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame');
 
-  private readonly address = toSignal(
+  private readonly routeAddress = toSignal(
     this.route.queryParamMap.pipe(map((q) => q.get('stream'))),
     { initialValue: null },
+  );
+  /** A pick waiting for the address to say it (navigation is async). */
+  // Reset whenever the address moves (the pick landed, or back/forward).
+  private readonly picked = linkedSignal<string | null, string | undefined>({
+    source: this.routeAddress,
+    computation: () => undefined,
+  });
+  private readonly address = computed(
+    () => this.picked() ?? this.routeAddress(),
   );
   private readonly remembered = signal(this.readPreference());
   protected readonly failed = signal<ReadonlySet<string>>(new Set());
@@ -234,15 +244,25 @@ export class StreamPlayerComponent {
 
   constructor() {
     effect(() => {
-      const id = this.choice()?.stream.id;
-      untracked(() => this.onScreen.set(id));
+      const c = this.choice();
+      // Latched only once it plays: a poster before the show does not hold
+      // the choice against the remembered one.
+      // Nothing to choose (another show is loading): the next one starts fresh.
+      if (!c)
+        untracked(() => {
+          this.onScreen.set(undefined);
+          this.picked.set(undefined);
+        });
+      else if (this.playing(c.stream))
+        untracked(() => this.onScreen.set(c.stream.id));
     });
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== 'https://www.youtube.com') return;
       const c = this.choice();
       const frame = this.frame()?.nativeElement;
       if (!c || !frame || event.source !== frame.contentWindow) return;
-      if (youtubeEmbedFailed(event.data))
+      // Only the error of the player on screen (its id is its embed URL).
+      if (youtubeEmbedFailed(event.data) === c.stream.embedURL)
         this.failed.update((s) => new Set(s).add(c.stream.embedURL));
     };
     const win = this.doc.defaultView;
@@ -284,8 +304,22 @@ export class StreamPlayerComponent {
   /** Asks YouTube's player to report its events, so an embed error shows the link instead. */
   protected listen(s: PlayableStream): void {
     if (s.platform !== 'youtube') return;
-    this.frame()?.nativeElement.contentWindow?.postMessage(
-      JSON.stringify({ event: 'listening', id: s.id, channel: 'widget' }),
+    const target = this.frame()?.nativeElement.contentWindow;
+    const id = s.embedURL;
+    // `listening` is enough for YouTube to post onError (spike S6); asking
+    // for onError explicitly costs nothing and does not depend on that.
+    target?.postMessage(
+      JSON.stringify({ event: 'listening', id, channel: 'widget' }),
+      'https://www.youtube.com',
+    );
+    target?.postMessage(
+      JSON.stringify({
+        event: 'command',
+        func: 'addEventListener',
+        args: ['onError'],
+        id,
+        channel: 'widget',
+      }),
       'https://www.youtube.com',
     );
   }
@@ -294,6 +328,9 @@ export class StreamPlayerComponent {
   protected pick(id: string): void {
     if (!id || id === this.choice()?.stream.id) return;
     this.remembered.set(id);
+    // Switch now, not after the address updates.
+    this.picked.set(id);
+    this.onScreen.set(id);
     try {
       this.doc.defaultView?.localStorage.setItem(STREAM_PREFERENCE_KEY, id);
     } catch {

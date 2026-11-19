@@ -152,11 +152,13 @@ describe('the host paste', () => {
   });
 
   it('recognises a YouTube player error message', () => {
-    expect(youtubeEmbedFailed('{"event":"onError","info":150}')).toBe(true);
-    expect(youtubeEmbedFailed({ event: 'onError', info: 101 })).toBe(true);
-    expect(youtubeEmbedFailed('{"event":"infoDelivery"}')).toBe(false);
-    expect(youtubeEmbedFailed('not json')).toBe(false);
-    expect(youtubeEmbedFailed(null)).toBe(false);
+    expect(youtubeEmbedFailed('{"event":"onError","info":150,"id":"p1"}')).toBe(
+      'p1',
+    );
+    expect(youtubeEmbedFailed({ event: 'onError', info: 101 })).toBe('');
+    expect(youtubeEmbedFailed('{"event":"infoDelivery"}')).toBeUndefined();
+    expect(youtubeEmbedFailed('not json')).toBeUndefined();
+    expect(youtubeEmbedFailed(null)).toBeUndefined();
   });
 });
 
@@ -224,6 +226,11 @@ describe('StreamPlayerComponent', () => {
     cmp.pick('twitch'); // already playing: nothing happens
     expect(navigate).not.toHaveBeenCalled();
     cmp.pick('youtube');
+    fixture.detectChanges();
+    // Switches at once, though the address still says twitch.
+    expect(el.querySelector('iframe')?.getAttribute('src')).toContain(
+      'youtube.com/embed',
+    );
     expect(localStorage.getItem(STREAM_PREFERENCE_KEY)).toBe('youtube');
     expect(navigate).toHaveBeenCalledWith(
       [],
@@ -235,12 +242,72 @@ describe('StreamPlayerComponent', () => {
     );
   });
 
+  it('follows the address again once it moves (back/forward)', () => {
+    const { el, fixture, query } = mount([yt, tw], 'live', 'twitch');
+    const cmp = fixture.componentInstance as unknown as {
+      pick(id: string): void;
+    };
+    cmp.pick('youtube');
+    fixture.detectChanges();
+    query.next(convertToParamMap({ stream: 'youtube' })); // the pick lands
+    fixture.detectChanges();
+    query.next(convertToParamMap({ stream: 'twitch' })); // back
+    fixture.detectChanges();
+    expect(el.querySelector('iframe')?.getAttribute('src')).toContain(
+      'player.twitch.tv',
+    );
+  });
+
+  it('starts the next show fresh when the list empties in between', () => {
+    const { el, fixture } = mount([tw]);
+    fixture.componentRef.setInput('watch', []);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('watch', [yt, tw]);
+    fixture.detectChanges();
+    expect(el.querySelector('iframe')?.getAttribute('src')).toContain(
+      'youtube.com/embed',
+    );
+  });
+
+  it('forgets a pick whose navigation never landed when another show loads', () => {
+    const { fixture } = mount([yt, tw]);
+    const cmp = fixture.componentInstance as unknown as {
+      pick(id: string): void;
+      picked(): string | undefined;
+    };
+    cmp.pick('twitch');
+    expect(cmp.picked()).toBe('twitch');
+    fixture.componentRef.setInput('watch', []);
+    fixture.detectChanges();
+    // Only the remembered choice carries over, never the stale pick.
+    expect(cmp.picked()).toBeUndefined();
+  });
+
   it('never switches by itself when the host adds a link that sorts first', () => {
     const { el, fixture } = mount([tw]);
     expect(el.querySelector('iframe')?.getAttribute('src')).toContain('twitch');
     fixture.componentRef.setInput('watch', [yt, tw]);
     fixture.detectChanges();
     expect(el.querySelector('iframe')?.getAttribute('src')).toContain('twitch');
+  });
+
+  it('ignores an error reported for another embed', () => {
+    const { el, fixture } = mount([yt]);
+    const frame = el.querySelector('iframe') as HTMLIFrameElement;
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: 'https://www.youtube.com',
+        source: frame.contentWindow,
+        data: JSON.stringify({
+          event: 'onError',
+          info: 150,
+          id: 'https://www.youtube.com/embed/M7lc1UVf-VE',
+        }),
+      }),
+    );
+    fixture.detectChanges();
+    expect(el.querySelector('[data-test=player-fallback]')).toBeNull();
+    expect(el.querySelector('iframe')).not.toBeNull();
   });
 
   it('forgets an embed failure once the host replaces the video', () => {
@@ -250,7 +317,7 @@ describe('StreamPlayerComponent', () => {
       new MessageEvent('message', {
         origin: 'https://www.youtube.com',
         source: frame.contentWindow,
-        data: '{"event":"onError","info":150}',
+        data: JSON.stringify({ event: 'onError', info: 150, id: frame.src }),
       }),
     );
     fixture.detectChanges();
@@ -309,7 +376,7 @@ describe('StreamPlayerComponent', () => {
       new MessageEvent('message', {
         origin: 'https://www.youtube.com',
         source: frame.contentWindow,
-        data: '{"event":"onError","info":150}',
+        data: JSON.stringify({ event: 'onError', info: 150, id: frame.src }),
       }),
     );
     // A message from elsewhere is ignored.

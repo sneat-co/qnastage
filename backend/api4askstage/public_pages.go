@@ -13,6 +13,8 @@ const (
 	PathPublicPage        = "public_page/{code}"
 	PathPublicQuestion    = "public_page/{code}/q/{questionID}"
 	PathSetShowVisibility = "set_show_visibility"
+	// PathSetShowVisibilityByCode is Studio's switch: {code, visibility} → {visibility}.
+	PathSetShowVisibilityByCode = "set_show_visibility_by_code"
 )
 
 // channelCache keeps a channel answer 30 s at Cloudflare: a QR scan burst
@@ -66,5 +68,25 @@ func (a *API) setShowVisibility(w http.ResponseWriter, r *http.Request, f *facad
 		show, err := f.SetShowVisibility(r.Context(), c, facade4askstage.SetShowVisibilityRequest{
 			ShowRequest: facade4askstage.ShowRequest{SpaceID: coretypes.SpaceID(b.SpaceID), ShowID: b.ShowID}, Visibility: b.Visibility})
 		return http.StatusOK, ShowAnswer{Show: show}, err
+	})
+}
+
+// SetShowVisibilityByCodeBody is POST set_show_visibility_by_code's body.
+type SetShowVisibilityByCodeBody struct {
+	Code       string `json:"code"`
+	Visibility string `json:"visibility"`
+}
+
+// VisibilityAnswer is the visibility after the step.
+type VisibilityAnswer struct {
+	Visibility string `json:"visibility"`
+}
+
+// setShowVisibilityByCode is POST set_show_visibility_by_code (owner or
+// admin), for Studio, which knows the show by its code only.
+func (a *API) setShowVisibilityByCode(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b SetShowVisibilityByCodeBody) (VisibilityAnswer, error) {
+		v, err := f.SetShowVisibilityByCode(r.Context(), c, b.Code, b.Visibility)
+		return VisibilityAnswer{Visibility: v}, err
 	})
 }

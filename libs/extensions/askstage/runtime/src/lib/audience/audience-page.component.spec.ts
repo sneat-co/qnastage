@@ -1,5 +1,6 @@
 import type { PublicShowAnswer } from '../public/public-page-api';
 import { AudienceBoardService } from './audience-board.service';
+import { OnStreamSource, OwnCaption } from '../captions/caption-source';
 import {
   ASKSTAGE_PARTICIPANT_CLIPS,
   ParticipantClipApi,
@@ -233,6 +234,15 @@ function configure(source: AudienceSource = server.source()) {
     providers: [
       provideRouter([]),
       { provide: ASKSTAGE_AUDIENCE_SOURCE, useValue: source },
+      // The page's caption reads never reach the network (vitest.setup.ts).
+      { provide: OnStreamSource, useValue: { lines: async () => [] } },
+      {
+        provide: OwnCaption,
+        useValue: {
+          get: () => Promise.reject(new Error('no caption in this spec')),
+          forget: () => undefined,
+        },
+      },
       { provide: ASKSTAGE_TAB_DRAFTS, useValue: drafts },
       {
         provide: ASKSTAGE_BROADCAST_CONSENT_SOURCE,

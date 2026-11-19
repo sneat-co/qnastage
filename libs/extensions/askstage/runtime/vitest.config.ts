@@ -20,6 +20,8 @@ export default defineConfig({
     isolate: true,
     environment: 'jsdom',
     environmentOptions: { jsdom: { url: 'http://localhost/' } },
+    // Fails any test that tries the network (vitest.setup.ts).
+    setupFiles: ['libs/extensions/askstage/runtime/vitest.setup.ts'],
     dangerouslyIgnoreUnhandledErrors: true,
     server: { deps: { inline: [/@ionic/, /ionicons/, /@sneat/] } },
     deps: {

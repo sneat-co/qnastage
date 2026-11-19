@@ -1,6 +1,7 @@
 package facade4askstage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -263,9 +264,13 @@ type HostBoardAnswer struct {
 	StreamMode     string     `json:"streamMode,omitempty"`
 	// VerticalStatus is "failed" once the 9:16 feed stopped while the main
 	// stream stays live: the host is told.
-	VerticalStatus string    `json:"verticalStatus,omitempty"`
-	Demo           bool      `json:"demo,omitempty"`
-	DemoCaps       *DemoCaps `json:"demoCaps,omitempty"`
+	VerticalStatus string `json:"verticalStatus,omitempty"`
+	// StreamInstances names the live stream's instances (landscape, and
+	// vertical when asked for), so the host's call client can tell the
+	// provider's live-streaming events apart (A15).
+	StreamInstances *StreamInstanceIDs `json:"streamInstances,omitempty"`
+	Demo            bool               `json:"demo,omitempty"`
+	DemoCaps        *DemoCaps          `json:"demoCaps,omitempty"`
 	// Video: the show's level is video, so the dashboard shows its video
 	// controls without reading show_by_code.
 	Video bool `json:"video,omitempty"`
@@ -273,6 +278,11 @@ type HostBoardAnswer struct {
 	// answer may be up to 5 min old), for Studio's watch-link form; with
 	// none set it is left out, which a loaded video answer reads as none.
 	Watch []dbo4askstage.StreamWatch `json:"watch,omitempty"`
+	// Visibility is for the host role only: Studio's Public / Unlisted
+	// switch (AP-6d), saved by code with set_show_visibility_by_code, which
+	// checks the Space's owner or admin itself. show_by_code does not answer
+	// an ended show, when question pages matter most.
+	Visibility string `json:"visibility,omitempty"`
 }
 
 // staffLevelOf answers the caller's staff level on the show: host (an
@@ -388,8 +398,14 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 		if s.Stream != nil {
 			answer.VerticalStatus = s.Stream.VerticalStatus
 		}
+		if s.State == dbo4askstage.ShowStateLive && s.StreamMode() == dbo4askstage.StreamModeRTMP {
+			answer.StreamInstances = f.streamInstanceIDs(ctx, show, s)
+		}
 	}
 	answer.Demo, answer.DemoCaps, answer.Video = s.IsDemo(), demoCaps(s), s.LevelKind() == dbo4askstage.LevelVideo
+	if answer.Role == StaffRoleHost {
+		answer.Visibility = cmp.Or(s.Settings.Visibility, dbo4askstage.ShowVisibilityUnlisted)
+	}
 	if answer.Video {
 		var watch []dbo4askstage.StreamWatch
 		if s.Stream != nil {

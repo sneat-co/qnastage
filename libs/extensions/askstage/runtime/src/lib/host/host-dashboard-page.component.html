@@ -232,22 +232,7 @@
           [demo]="$demo()"
           [demoCaps]="live.demoCaps"
         />
-        @if (streamStatus.$status(); as heard) {
-          <ion-note
-            class="stream-status ion-text-wrap"
-            [color]="
-              heard.kind === 'live'
-                ? 'success'
-                : heard.kind === 'stopped'
-                  ? 'medium'
-                  : 'warning'
-            "
-            role="status"
-            aria-live="polite"
-            data-test="stream-status"
-            >{{ streamStatusText[heard.kind] }}</ion-note
-          >
-        }
+        <askstage-stream-status-line [instances]="live.streamInstances" />
         @if (live.verticalStatus === 'failed') {
           <ion-note
             class="vertical-stopped ion-text-wrap"
@@ -262,6 +247,13 @@
       @if ($canPrepareVideo()) {
         @if ($isVideo()) {
           <askstage-host-guests [code]="code()" />
+          <askstage-host-captions
+            [code]="code()"
+            [role]="$role()"
+            [streaming]="
+              $state() === 'live' && $answer()?.streamMode === 'rtmp'
+            "
+          />
           <askstage-host-viewers [code]="code()" [demo]="$demo()" />
         }
         @for (context of $videoContexts(); track context) {
@@ -283,9 +275,14 @@
         />
       }
 
-      @if ($perm().runShow && $state() !== 'cancelled' && !$demo()) {
-        <!-- Public or unlisted (AP-6d); shown only to the Space's owner or admin. -->
-        <askstage-show-visibility [code]="code()" [state]="$state()" />
+      @if ($role() === 'host' && $state() !== 'cancelled') {
+        <!-- Public or unlisted (AP-6d); the Space's owner or admin may change it. -->
+        <askstage-show-visibility
+          [code]="code()"
+          [state]="$state()"
+          [visibility]="$answer()?.visibility"
+          [read]="$answer()"
+        />
       }
 
       @if ($perm().runShow && $isVideo() && $state() !== 'cancelled') {
@@ -294,6 +291,7 @@
           <askstage-stream-watch-editor
             [code]="c"
             [current]="$answer()?.watch ?? []"
+            [read]="$answer()"
           />
         }
       }
@@ -309,6 +307,7 @@
       @if ($roomOpen() && $canOpenRoom()) {
         <askstage-show-room-panel
           [requestEntry]="$roomEntry()"
+          [captionCode]="code()"
           [planDemoLink]="$demoRefused()"
           (closed)="closeRoom()"
         />

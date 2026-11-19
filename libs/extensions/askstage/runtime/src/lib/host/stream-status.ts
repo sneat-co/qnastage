@@ -1,197 +1,163 @@
-// B3: Studio's destination status line, from Daily's `live-streaming-*`
-// events (architecture.md §8, "Observability"). Daily sends them to everyone
-// in the call, so Studio hears them while the host's video room is open here;
-// nothing is stored. Only fixed texts are shown: Daily's error message may
-// name a destination host, and the stream key never leaves the server.
-//
-// The seam is meetingus's own `load` option (DailyRoomAdapterOptions): the
-// call object daily-js creates is tapped before the room adapter uses it, so
-// no meetingus change is needed.
+// The Studio destination status line (A15, B3): drawn from the host's own
+// call client. daily-js tells every participant `live-streaming-started`,
+// `-updated` (connected | interrupted, per destination), `-error` (the stream
+// failed) and `-stopped`, each with the stream instance ID; a warning comes
+// as `nonfatal-error` with type `live-streaming-warning` (daily-js 0.94 has
+// no event of that name) and the failing endpoints. The
+// host board names which instance is landscape and which vertical. Only an
+// endpoint's host:port is ever kept: an RTMP URL can carry the stream key.
 
-import {
-  type FactoryProvider,
-  Injectable,
-  type Provider,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
-import { MEETING_MEDIA_ADAPTER_FACTORY } from '@sneat/extension-meetingus-ui';
-import {
-  type DailyApi,
-  type DailyCallPort,
-  provideDailyRoomAdapter,
-} from '@sneat/extension-meetingus-ui/daily';
+export type DestinationState =
+  'started' | 'connected' | 'interrupted' | 'warning' | 'error' | 'stopped';
 
-export type StreamStatusKind =
-  'live' | 'interrupted' | 'warning' | 'error' | 'stopped';
-
-export interface StreamStatus {
-  readonly kind: StreamStatusKind;
-  /** When it was heard (ms since the epoch). */
-  readonly at: number;
+export interface StreamInstanceIDs {
+  readonly landscape: string;
+  readonly portrait?: string;
 }
 
-/** The Daily events the status line follows. */
-export const LIVE_STREAMING_EVENTS = [
+export interface DestinationLine {
+  readonly orientation: 'landscape' | 'portrait';
+  readonly state: DestinationState;
+  /** A warning's failing endpoints, host:port only. */
+  readonly endpoints?: readonly string[];
+  /**
+   * Each destination's last update, so one interrupted destination is not
+   * hidden by its sibling reporting connected. Keyed by host:port or a plain
+   * endpoint name, never a URL (it can carry the stream key).
+   */
+  readonly destinations?: Readonly<Record<string, 'connected' | 'interrupted'>>;
+}
+
+export type DestinationLines = Readonly<
+  Partial<Record<'landscape' | 'portrait', DestinationLine>>
+>;
+
+export const STREAM_EVENTS = [
   'live-streaming-started',
   'live-streaming-updated',
-  'live-streaming-stopped',
   'live-streaming-error',
-  'live-streaming-warning',
+  'live-streaming-stopped',
+  'nonfatal-error',
 ] as const;
 
-export const STREAM_STATUS_TEXT: Readonly<Record<StreamStatusKind, string>> = {
-  live: 'Streaming to your destinations.',
-  interrupted:
-    'A destination is interrupted. Daily keeps trying; check it on YouTube or Twitch.',
-  warning:
-    'A destination reported a problem. The stream continues; check each destination.',
-  error: 'The stream to your destinations failed. Check each destination.',
-  stopped: 'Streaming to your destinations stopped.',
+/** host:port of an RTMP(S) URL; nothing for anything else. */
+export function endpointHost(url: unknown): string | undefined {
+  if (typeof url !== 'string') return undefined;
+  try {
+    const u = new URL(url);
+    return ['rtmp:', 'rtmps:'].includes(u.protocol) && u.host
+      ? u.host
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A destination's key: host:port, or a plain name; nothing for anything else. */
+function destinationKey(endpoint: unknown): string | undefined {
+  if (typeof endpoint !== 'string') return undefined;
+  return (
+    endpointHost(endpoint) ??
+    (/^[\w.-]{1,64}$/.test(endpoint) ? endpoint : undefined)
+  );
+}
+
+interface StreamEvent {
+  readonly action?: string;
+  readonly type?: string;
+  readonly instanceId?: string;
+  readonly state?: string;
+  readonly endpoint?: { readonly endpoint?: unknown };
+  readonly details?: {
+    readonly instanceId?: string;
+    readonly endpoints?: unknown;
+  };
+}
+
+/** The lines after one event; an event for another instance changes nothing. */
+export function nextLines(
+  lines: DestinationLines,
+  ids: StreamInstanceIDs | undefined,
+  type: string,
+  raw: unknown,
+): DestinationLines {
+  const e = (raw ?? {}) as StreamEvent;
+  const warning =
+    type === 'nonfatal-error' && e.type === 'live-streaming-warning';
+  if (type === 'nonfatal-error' && !warning) return lines;
+  const id = e.instanceId ?? e.details?.instanceId;
+  const orientation =
+    id && id === ids?.landscape
+      ? 'landscape'
+      : id && id === ids?.portrait
+        ? 'portrait'
+        : // A warning without an instance belongs to the only stream.
+          warning && !id && ids && !ids.portrait
+          ? 'landscape'
+          : undefined;
+  if (!orientation) return lines;
+  let line: DestinationLine | undefined;
+  switch (type) {
+    case 'live-streaming-started':
+      line = { orientation, state: 'started' };
+      break;
+    case 'live-streaming-updated': {
+      if (e.state !== 'connected' && e.state !== 'interrupted') break;
+      const key = destinationKey(e.endpoint?.endpoint);
+      if (!key) {
+        line = { orientation, state: e.state };
+        break;
+      }
+      const state: 'connected' | 'interrupted' = e.state;
+      const destinations: Record<string, 'connected' | 'interrupted'> = {
+        ...lines[orientation]?.destinations,
+        [key]: state,
+      };
+      line = {
+        orientation,
+        state: Object.values(destinations).includes('interrupted')
+          ? 'interrupted'
+          : 'connected',
+        destinations,
+      };
+      break;
+    }
+    case 'nonfatal-error': {
+      const endpoints = (
+        Array.isArray(e.details?.endpoints) ? e.details.endpoints : []
+      )
+        .map(endpointHost)
+        .filter((h): h is string => !!h);
+      const destinations = lines[orientation]?.destinations;
+      // The destinations' last updates stay: a sibling's later "connected"
+      // must not hide one still interrupted.
+      line = destinations
+        ? { orientation, state: 'warning', endpoints, destinations }
+        : { orientation, state: 'warning', endpoints };
+      break;
+    }
+    case 'live-streaming-error':
+      line = { orientation, state: 'error' };
+      break;
+    case 'live-streaming-stopped':
+      line = { orientation, state: 'stopped' };
+      break;
+  }
+  return line ? { ...lines, [orientation]: line } : lines;
+}
+
+const STATE_TEXT: Record<DestinationState, string> = {
+  started: 'starting',
+  connected: 'live',
+  interrupted: 'interrupted, reconnecting',
+  warning: 'a destination failed',
+  error: 'the stream failed',
+  stopped: 'stopped',
 };
 
-/** The status one Daily event means, or undefined for an event it ignores. */
-export function streamStatusOf(
-  event: string,
-  payload: unknown,
-): StreamStatusKind | undefined {
-  switch (event) {
-    case 'live-streaming-started':
-      return 'live';
-    case 'live-streaming-updated':
-      return (payload as { state?: unknown } | undefined)?.state ===
-        'interrupted'
-        ? 'interrupted'
-        : 'live';
-    case 'live-streaming-warning':
-      return 'warning';
-    case 'live-streaming-error':
-      return 'error';
-    case 'live-streaming-stopped':
-      return 'stopped';
-    default:
-      return undefined;
-  }
-}
-
-/**
- * The latest destination status heard from one Studio page's video room.
- * Provided by the Studio page (never root), so a room opened elsewhere (the
- * show page's viewer, guest or caller rooms) is never observed and another
- * show's page starts empty.
- */
-@Injectable()
-export class LiveStreamStatus {
-  private readonly now: () => number = Date.now;
-  /** Each streaming instance's latest status (landscape, 9:16 vertical). */
-  private readonly byInstance = signal<ReadonlyMap<string, StreamStatusKind>>(
-    new Map(),
-  );
-  private readonly at = signal(0);
-  /**
-   * One line for all instances, the worst first: a stopped vertical feed
-   * never hides a live landscape one, and a healthy instance never hides
-   * another's error.
-   */
-  readonly $status = computed<StreamStatus | undefined>(() => {
-    const kinds = new Set(this.byInstance().values());
-    const kind = WORST_FIRST.find((k) => kinds.has(k));
-    return kind && { kind, at: this.at() };
-  });
-
-  /** Another show: nothing heard yet. */
-  reset(): void {
-    this.byInstance.set(new Map());
-  }
-
-  /**
-   * Follows one call's live-streaming events; the call's own off/destroy
-   * ends it. A new call (the room opened again) starts empty. Status is kept
-   * per instance (landscape, 9:16) and, for `updated`, per destination of an
-   * instance, so one destination's recovery never hides its sibling's
-   * interruption. A start, stop or error of an instance replaces all of its
-   * destinations; a start also forgets instances that have stopped or failed
-   * (a retry may get a new instance ID).
-   */
-  observe(call: Pick<DailyCallPort, 'on'>): void {
-    this.reset();
-    for (const event of LIVE_STREAMING_EVENTS)
-      call.on(
-        event as never,
-        ((payload: unknown) => {
-          const kind = streamStatusOf(event, payload);
-          if (!kind) return;
-          const p = payload as
-            | { instanceId?: unknown; endpoint?: { endpointId?: unknown } }
-            | undefined;
-          const instance =
-            typeof p?.instanceId === 'string' ? p.instanceId : '';
-          const endpoint = p?.endpoint?.endpointId;
-          this.byInstance.update((m) => {
-            const next = new Map(m);
-            if (
-              event === 'live-streaming-updated' &&
-              typeof endpoint === 'string'
-            ) {
-              next.set(`${instance}#${endpoint}`, kind);
-              return next;
-            }
-            for (const key of m.keys())
-              if (key.startsWith(`${instance}#`)) next.delete(key);
-            if (event === 'live-streaming-started')
-              for (const [key, k] of m)
-                if (k === 'stopped' || k === 'error') next.delete(key);
-            next.set(instance, kind);
-            return next;
-          });
-          this.at.set(this.now());
-        }) as never,
-      );
-  }
-}
-
-/** Worst first: what the one status line shows when instances differ. */
-const WORST_FIRST: readonly StreamStatusKind[] = [
-  'error',
-  'interrupted',
-  'warning',
-  'live',
-  'stopped',
-];
-
-/** daily-js, with every call object it creates observed by `status`. */
-export function observedDailyLoad(
-  status: LiveStreamStatus,
-  load: () => Promise<DailyApi> = () =>
-    import('@daily-co/daily-js').then((m) => m.default as unknown as DailyApi),
-): () => Promise<DailyApi> {
-  return async () => {
-    const daily = await load();
-    return {
-      supportedBrowser: () => daily.supportedBrowser(),
-      getCallInstance: () => daily.getCallInstance(),
-      createCallObject: (options) => {
-        const call = daily.createCallObject(options);
-        status.observe(call);
-        return call;
-      },
-    };
-  };
-}
-
-/** provideDailyRoomAdapter(), with the call observed when a Studio page provides LiveStreamStatus. */
-export function provideObservedDailyRoomAdapter(): Provider {
-  return {
-    provide: MEETING_MEDIA_ADAPTER_FACTORY,
-    useFactory: () => {
-      // meetingus's own factory (it adds the app's ErrorLogger), given a load
-      // that observes the call; run here, in this injection context.
-      const status = inject(LiveStreamStatus, { optional: true });
-      const daily = provideDailyRoomAdapter(
-        status ? { load: observedDailyLoad(status) } : {},
-      ) as FactoryProvider;
-      return daily.useFactory();
-    },
-  };
+/** "Landscape: live" / "Vertical: a destination failed (a.rtmp.youtube.com:1935)". */
+export function lineText(line: DestinationLine): string {
+  const name = line.orientation === 'landscape' ? 'Landscape' : 'Vertical';
+  const where = line.endpoints?.length ? ` (${line.endpoints.join(', ')})` : '';
+  return `${name}: ${STATE_TEXT[line.state]}${where}`;
 }

@@ -163,8 +163,9 @@ func (f *Facade) SetGuestStageByCode(ctx context.Context, caller Caller, r Guest
 	}
 	var answer *GuestStageAnswer
 	var changed bool
+	var guest string
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		answer, changed = nil, false
+		answer, changed, guest = nil, false, ""
 		if err := callInShow(ctx, tx, show, r.Code); err != nil {
 			return err
 		}
@@ -183,6 +184,7 @@ func (f *Facade) SetGuestStageByCode(ctx context.Context, caller Caller, r Guest
 		if !ok {
 			return ErrGuestNotFound
 		}
+		guest = uid
 		broadcast, err := f.guestBroadcast(ctx, tx, show, uid)
 		if err != nil {
 			return err
@@ -226,6 +228,9 @@ func (f *Facade) SetGuestStageByCode(ctx context.Context, caller Caller, r Guest
 	}
 	if changed { // an idempotent repeat changed nothing to hint about
 		f.notifyVideoInvalidated(ctx, show)
+		if !r.OnStage {
+			f.dropFeatured(ctx, show, guest) // off the picture: no lower third
+		}
 	}
 	return answer, nil
 }
