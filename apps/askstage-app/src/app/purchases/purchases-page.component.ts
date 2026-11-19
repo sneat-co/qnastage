@@ -180,24 +180,32 @@ export class PurchasesPageComponent implements OnDestroy {
   protected readonly single = computed(
     () => !this.billing() && this.offer()?.plan === 'single',
   );
-  protected readonly firstPurchase = computed(() => {
-    const offer = this.offer();
-    const uid = this.uid();
-    if (
-      !this.active() ||
-      !this.signedIn() ||
-      !uid ||
-      this.account() !== 'ready' ||
-      this.spaces()?.length !== 0 ||
-      this.memberSpaces() !== 0 ||
-      this.billing() ||
-      this.params().has('space') ||
-      !offer ||
-      offer.plan === 'single'
-    )
-      return undefined;
-    return { uid, offer };
-  });
+  protected readonly firstPurchase = computed(
+    () => {
+      const offer = this.offer();
+      const uid = this.uid();
+      if (
+        !this.active() ||
+        !this.signedIn() ||
+        !uid ||
+        this.account() !== 'ready' ||
+        this.spaces()?.length !== 0 ||
+        this.memberSpaces() !== 0 ||
+        this.billing() ||
+        this.params().has('space') ||
+        !offer ||
+        offer.plan === 'single'
+      )
+        return undefined;
+      return { uid, offer };
+    },
+    {
+      equal: (a, b) =>
+        a?.uid === b?.uid &&
+        a?.offer.plan === b?.offer.plan &&
+        a?.offer.tier === b?.offer.tier,
+    },
+  );
   private readonly setup = signal<
     { purchase: object; failed: boolean } | undefined
   >(undefined);
@@ -213,6 +221,7 @@ export class PurchasesPageComponent implements OnDestroy {
       // The shared planner waits for the authenticated owner's Space projection.
       // Its arrival selects the new team on this same purchase URL.
       await this.injector.get(OrganiserSpace).ensure();
+      if (purchase === this.firstPurchase()) this.setup.set(undefined);
     } catch {
       if (purchase === this.firstPurchase())
         this.setup.set({ purchase, failed: true });

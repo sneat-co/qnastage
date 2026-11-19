@@ -154,8 +154,12 @@ describe('organizer purchase management', () => {
       const teams = new BehaviorSubject<
         readonly { id: string; title: string }[]
       >([]);
+      let failFirst: (() => void) | undefined;
       const ensure = vi.fn(async () => {
-        if (ensure.mock.calls.length === 1) throw Error('unavailable');
+        if (ensure.mock.calls.length === 1)
+          await new Promise<void>((_, reject) => {
+            failFirst = () => reject(Error('unavailable'));
+          });
         const team = { id: 'new-team', title: 'Creator' };
         teams.next([team]);
         return team;
@@ -176,6 +180,16 @@ describe('organizer purchase management', () => {
       await settle(h);
       expect(ensure).not.toHaveBeenCalled();
       click(h, 'Set up my organizer team');
+      h.detectChanges();
+      teams.next([]);
+      h.detectChanges();
+      const pending = button(h, 'Setting up your team…');
+      expect(pending?.disabled).toBe(true);
+      pending?.click();
+      expect(ensure).toHaveBeenCalledTimes(1);
+      if (!failFirst) throw Error('Missing setup attempt');
+      failFirst();
+      await expect(ensure.mock.results[0].value).rejects.toThrow('unavailable');
       await settle(h);
       expect(h.routeNativeElement?.textContent).toContain(
         'could not be set up',
@@ -198,6 +212,7 @@ describe('organizer purchase management', () => {
     { members: 0, suffix: '?tier=2&plan=pack5&space=unrelated' },
     { members: 0, suffix: '' },
     { members: 0, suffix: '?tier=2&plan=single' },
+    { members: 0, suffix: '?tier=2&plan=weekly&billing=1' },
   ])(
     'does not create a purchase team outside a first-time offer, $suffix ($members membership)',
     async ({ members, suffix }) => {
