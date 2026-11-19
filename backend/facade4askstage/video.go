@@ -250,6 +250,10 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		if s.State != dbo4askstage.ShowStateScheduled || entry.Canceled || !clock.CanGoLive(now) {
 			return ErrInvalidState
 		}
+		claim, err := prepareDemoClaim(ctx, tx, show, s, caller.UserID, mode, now)
+		if err != nil {
+			return err
+		}
 		o, oRec, err := getOpen(ctx, tx, show)
 		if err != nil {
 			return err
@@ -272,6 +276,11 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 			set(s.GrantedMinutes, dbo4askstage.FieldGrantedMinutes), set(0, dbo4askstage.FieldExtensions),
 			set(closes, dbo4askstage.FieldSweepAt), set(mode, dbo4askstage.FieldStream, dbo4askstage.FieldMode)); err != nil {
 			return err
+		}
+		if claim != nil {
+			if err := tx.Insert(ctx, claim); err != nil {
+				return err
+			}
 		}
 		p = publishedShow(show, s, entry)
 		return nil

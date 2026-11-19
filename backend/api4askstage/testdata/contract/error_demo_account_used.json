@@ -1,0 +1,15 @@
+{
+  "status": 409,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "error": {
+      "code": "demo_account_used",
+      "message": "Your free demo is used.",
+      "nextEligibleAt": "2026-12-21T17:00:00Z"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "free": {
+      "used": 1,
+      "limit": 12
+    },
+    "account": {
+      "eligible": false,
+      "nextEligibleAt": "2026-12-21T17:00:00Z"
+    },
+    "slots": [
+      {
+        "at": "2026-11-21T17:00:00Z",
+        "liveSeconds": 600,
+        "participants": 4,
+        "rtmp": true,
+        "paid": false
+      }
+    ]
+  }
+}
