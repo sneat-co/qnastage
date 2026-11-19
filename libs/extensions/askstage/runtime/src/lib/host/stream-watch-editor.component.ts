@@ -180,6 +180,8 @@ export class StreamWatchEditorComponent {
   readonly code = input.required<string>();
   /** The stored list, from the staff board (never cached); undefined until it is read. */
   readonly current = input<readonly StreamWatch[] | undefined>();
+  /** The board answer it came with, so an unchanged list still reconciles. */
+  readonly read = input<unknown>();
 
   private readonly source = inject(StreamWatchSource);
   protected readonly $youtube = signal('');
@@ -225,11 +227,17 @@ export class StreamWatchEditorComponent {
   constructor() {
     effect(() => {
       const current = this.current();
+      this.read(); // every poll counts, even one answering the same empty list
       if (current === undefined) return;
       // A poll answers a fresh array: only a changed list counts.
       const seen = JSON.stringify(current);
       untracked(() => {
-        if (this.$busy()) return;
+        if (this.$busy()) {
+          // Mid-save: remember what the board says without touching the form.
+          this.board = seen;
+          this.$saved.set(current);
+          return;
+        }
         if (seen === this.board) {
           this.skipStale = false;
           return;

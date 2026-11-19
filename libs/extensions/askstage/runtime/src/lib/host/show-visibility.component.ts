@@ -160,6 +160,8 @@ export class ShowVisibilityComponent {
       if (current()) {
         this.saved.set(now);
         this.readsSinceSave = 0;
+        // What the board will say: a later read of it is no change.
+        this.lastBoard = now;
       }
     } catch (err) {
       if (!current()) return;

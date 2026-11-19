@@ -131,6 +131,24 @@ describe('ShowVisibilityComponent (AP-6d in Studio, any state but cancelled)', (
     expect(cmp.$value()).toBe('unlisted');
   });
 
+  it('keeps a refusal when the board catches up with an earlier save', async () => {
+    let fail = false;
+    const post = vi.fn(() =>
+      fail
+        ? throwError(() => new HttpErrorResponse({ status: 503, error: {} }))
+        : of({ visibility: 'public' }),
+    );
+    const { cmp, fixture } = mount(post);
+    await cmp.set(true);
+    fail = true;
+    await cmp.set(false);
+    expect(cmp.$error()).not.toBe('');
+    fixture.componentRef.setInput('visibility', 'public');
+    fixture.detectChanges();
+    expect(cmp.$error()).not.toBe('');
+    expect(cmp.$value()).toBe('public');
+  });
+
   it('has no switch for a cancelled show', () => {
     const { el } = mount(vi.fn(), 'unlisted', 'cancelled');
     expect(el.querySelector('[data-test=visibility-card]')).toBeNull();

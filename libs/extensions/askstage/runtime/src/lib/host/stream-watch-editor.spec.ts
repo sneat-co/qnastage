@@ -167,6 +167,30 @@ describe('StreamWatchEditorComponent', () => {
     expect(cmp.$twitch()).toBe('oldname');
   });
 
+  it('follows a co-host who clears the links, though every empty read is the same []', async () => {
+    const empty: StreamWatch[] = [];
+    const yt: StreamWatch = {
+      platform: 'youtube',
+      videoID: 'dQw4w9WgXcQ',
+      source: 'host',
+    };
+    const post = vi.fn(() => of({ watch: [yt] }));
+    const { fixture, cmp } = mount(post, empty);
+    cmp.$youtube.set(
+      cmp.value(
+        new CustomEvent('ionInput', {
+          detail: { value: 'https://youtu.be/dQw4w9WgXcQ' },
+        }),
+      ),
+    );
+    await cmp.save();
+    for (const poll of [1, 2]) {
+      fixture.componentRef.setInput('read', { poll });
+      fixture.detectChanges();
+    }
+    expect(cmp.$youtube()).toBe('');
+  });
+
   it('never overwrites what the host typed before the first read arrives', () => {
     const post = vi.fn(() => of({ watch: [] }));
     const { fixture, cmp } = mount(post, undefined);
