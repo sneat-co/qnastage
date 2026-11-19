@@ -1,3 +1,4 @@
+import { CALLER_BROADCAST_NOTICE } from '../call-in/caller-broadcast-notice';
 import { inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -105,10 +106,7 @@ describe('private host call-in offer list', () => {
       providers: [
         {
           provide: ASKSTAGE_CALL_IN_CONSENT,
-          useValue: {
-            wording: 'synthetic-v1',
-            text: 'Synthetic test consent.',
-          },
+          useValue: CALLER_BROADCAST_NOTICE,
         },
         { provide: ASKSTAGE_CALL_IN_SOURCE, useValue: { offers } },
         {

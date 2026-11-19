@@ -440,20 +440,28 @@
                         as consent
                       ) {
                         <ion-item lines="none" [id]="'call-in-consent-' + q.id">
-                          <ion-label class="ion-text-wrap">{{
-                            consent.text
-                          }}</ion-label>
+                          <ion-label class="ion-text-wrap">
+                            <h3>{{ consent.heading }}</h3>
+                            <p>{{ consent.live }}</p>
+                            <p>{{ consent.replay }}</p>
+                            <p>{{ consent.text }}</p>
+                          </ion-label>
                         </ion-item>
-                        <ion-item lines="none">
-                          <ion-button
-                            fill="clear"
-                            (click)="callIn.cancel(); offerToggle.focus()"
-                            >Cancel</ion-button
-                          >
-                          <ion-button slot="end" (click)="submitOffer(q.id)"
-                            >Agree and offer</ion-button
-                          >
-                        </ion-item>
+                        <div
+                          role="group"
+                          [attr.aria-describedby]="'call-in-consent-' + q.id"
+                        >
+                          <ion-item lines="none">
+                            <ion-button
+                              fill="clear"
+                              (click)="callIn.cancel(); offerToggle.focus()"
+                              >Cancel</ion-button
+                            >
+                            <ion-button slot="end" (click)="submitOffer(q.id)"
+                              >Agree and offer</ion-button
+                            >
+                          </ion-item>
+                        </div>
                       }
                     }
                   }

@@ -168,16 +168,18 @@ type Options struct {
 	StaffGrants      StaffGrants
 	RoomStaffAccess  RoomStaffAccessReader
 	RoomMemberAccess RoomMemberAccessReader
-	// CallInWording must identify approved copy; empty disables call-in writes.
-	CallInWording      string
-	CallInConsents     CallInConsents
-	CallInPrompts      CallInPrompts
-	CallInTurns        CallInTurns
-	CallInEntitlements CallInEntitlements
-	Now                func() time.Time
-	Random             io.Reader
-	Roles              ParticipantRoles
-	Happenings         Happenings
+	// CallInWording identifies the independently configured host broadcast notice.
+	CallInWording string
+	// CallerBroadcastWording must equal CallerBroadcastNoticeID to enable caller offers.
+	CallerBroadcastWording string
+	CallInConsents         CallInConsents
+	CallInPrompts          CallInPrompts
+	CallInTurns            CallInTurns
+	CallInEntitlements     CallInEntitlements
+	Now                    func() time.Time
+	Random                 io.Reader
+	Roles                  ParticipantRoles
+	Happenings             Happenings
 	// SpaceRoles answers the caller's roles in the show's Space for the
 	// by-code entry points (bycode.go). Without it a by-code caller has the
 	// Space roles it was given (none from HTTP: fail closed).
@@ -245,6 +247,7 @@ type Facade struct {
 	staffGrants                StaffGrants
 	roomStaffAccess            RoomStaffAccessReader
 	roomMemberAccess           RoomMemberAccessReader
+	hostBroadcastWording       string
 	callInWording              string
 	callInConsents             CallInConsents
 	callInPrompts              CallInPrompts
@@ -298,7 +301,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		videoOps:           o.VideoOperations,
 		singleShowCheckout: o.SingleShowCheckout, singleShowAudience: o.SingleShowAudience,
 		followUpRecoveryShows: slices.Clone(o.FollowUpRecoveryShows),
-		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, callInWording: o.CallInWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, hostBroadcastWording: o.CallInWording, callInWording: o.CallerBroadcastWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
 		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, videoFailed: o.VideoFailed,
