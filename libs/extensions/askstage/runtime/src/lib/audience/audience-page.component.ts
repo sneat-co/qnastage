@@ -555,9 +555,6 @@ export class AudiencePageComponent implements OnDestroy {
     ...this.$onAir(),
     ...this.$answered(),
   ]);
-  protected readonly boostHiddenRows = computed(
-    () => this.$view()?.hiddenRows ?? [],
-  );
   protected readonly $answered = computed(() => this.sections().answered);
   protected readonly votable = votable;
 

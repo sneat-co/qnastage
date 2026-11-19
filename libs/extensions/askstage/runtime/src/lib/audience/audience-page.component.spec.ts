@@ -72,8 +72,6 @@ import {
 class Server {
   v = 0;
   removedAt = 0;
-  /** Lists keep a hidden entry as id, n and hidden (the stored open list does). */
-  keepHidden = false;
   entries: BoardEntry[] = [];
   /** list snapshots by version, for stale cached copies. */
   readonly history = new Map<number, ListAnswer>();
@@ -99,7 +97,7 @@ class Server {
       v: this.v,
       removedAt: this.removedAt,
       entries: this.entries
-        .filter((e) => this.keepHidden || !e.hidden)
+        .filter((e) => !e.hidden)
         .map((e) => ({ ...e })),
       pageChangedAt: {},
     });
@@ -1415,8 +1413,10 @@ function answerList() {
 
 describe('AudiencePageComponent: credits reserved on a question the host hid', () => {
   it('offers Release, and no Reserve or Buy, for the hidden question', async () => {
-    server.keepHidden = true;
+    // The real lists strip hidden entries; the server names the viewer's own
+    // reserved hidden questions in question_boost_hidden instead.
     server.approve('qh', 'Hidden later?', 'Ann');
+    server.approve('qs', 'Still shown?', 'Bob');
     server.hide('qh');
     const lot = {
       orderID: 'order-1',
@@ -1430,6 +1430,8 @@ describe('AudiencePageComponent: credits reserved on a question the host hid', (
     const post = vi.fn((path: string) => {
       if (path.endsWith('_offer'))
         return of({ available: false, releaseOnly: true });
+      if (path.endsWith('question_boost_hidden'))
+        return of({ questions: [{ id: 'qh', n: 1 }] });
       if (path.endsWith('_lots')) return of({ lots: [lot] });
       if (path.includes('release_question'))
         return of({ ...lot, reservationState: 'released' });
@@ -1450,7 +1452,7 @@ describe('AudiencePageComponent: credits reserved on a question the host hid', (
     const select = el.querySelector<HTMLSelectElement>(
       'askstage-question-boost select',
     );
-    expect(select?.options.length).toBe(2);
+    expect(select?.options.length).toBe(3); // placeholder, the shown question, the hidden one
     select!.value = 'qh';
     select!.dispatchEvent(new Event('change'));
     await render(10);

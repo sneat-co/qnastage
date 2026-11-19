@@ -165,6 +165,7 @@ func TestContract(t *testing.T) {
 	responses = append(responses, renewalScenario(t)...)
 	responses = append(responses, customerCardScenario(t)...)
 	responses = append(responses, takeScenario(t)...)
+	responses = append(responses, boostHiddenScenario(t)...)
 	dir := filepath.Join("testdata", "contract")
 	var names []string
 	for _, r := range responses {

@@ -74,12 +74,6 @@ export interface BoardView {
   /** True while `observed` > `L`: a newer list is being fetched. */
   readonly updating: boolean;
   readonly rows: readonly BoardRow[];
-  /**
-   * Questions the host hid: id, n and status 'h' only, never in `rows` (no
-   * list shows them). Present only when there are any; the boost panel needs
-   * them so a viewer can release credits reserved before the hide.
-   */
-  readonly hiddenRows?: readonly BoardRow[];
   /** Closed pages the shown list names that are blank or held (being fetched). */
   readonly pagesPending: readonly number[];
   readonly state?: ShowState;
@@ -227,13 +221,9 @@ export class BoardSync {
     const cancelled = this.state === 'cancelled';
     const textShown = this.textShown();
     const rows: BoardRow[] = [];
-    const hiddenRows: BoardRow[] = [];
     const statusOf = this.list?.statusOf ?? {};
     const add = (e: BoardEntry, page?: number) => {
-      if (e.hidden) {
-        hiddenRows.push({ id: e.id, n: e.n, status: 'h' });
-        return;
-      }
+      if (e.hidden) return;
       // Two literals, not an object spread: the Angular test build lowers a
       // spread to slow descriptor-copying helpers, which made this loop most
       // of the property run's time. Same keys, same order.
@@ -281,7 +271,6 @@ export class BoardSync {
       updating: this.observed > this.L,
       // Either every ranked row carries a score from the rows' own version,
       // or none does: the page never mixes credit scores with plain votes.
-      ...(hiddenRows.length > 0 && { hiddenRows }),
       rows: scored
         ? rows.map((row) =>
             scored[row.id] !== undefined

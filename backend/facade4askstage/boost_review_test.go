@@ -323,3 +323,48 @@ func TestScheduledPreviewNeverSettles(t *testing.T) {
 		t.Fatal("a scheduled preview reached settlement", settlement.targets)
 	}
 }
+
+func TestBoostHiddenQuestions(t *testing.T) {
+	ctx := t.Context()
+	e, show, _ := liveTakeEnv(t)
+	first, second := e.submitAs(viewer1, "hid-1", "One?"), e.submitAs(viewer2, "hid-2", "Two?")
+	e.approve(first)
+	e.approve(second)
+	e.clock.tick()
+	e.f.limiter = newActionLimiter()
+	_, err := e.f.HideQuestion(ctx, modUser, qreq(first))
+	wantErr(t, err, nil)
+	// A hidden question on a closed page is listed as well.
+	o := e.open()
+	o.Page = 1
+	e.setRecord(dal4askstage.NewOpenKey(testShow), o)
+	e.setRecord(dal4askstage.NewPageKey(testShow, 0), &dbo4askstage.PageDbo{Entries: []dbo4askstage.Entry{{ID: "qpage", N: 9, Hidden: true}, {ID: "qshown", N: 8, Text: "Shown?"}}})
+	buyer := viewer1
+	buyer.FullSignIn = true
+	b, hidden, err := e.f.BoostHiddenQuestions(ctx, buyer, buyer.UserID, show.Code)
+	wantErr(t, err, nil)
+	if b.ViewerID != buyer.UserID || len(hidden) != 2 || hidden[0].ID != first || hidden[1].ID != "qpage" || hidden[1].N != 9 ||
+		hidden[1].Target != creditTarget(testShow, "qpage") {
+		t.Fatal(b, hidden)
+	}
+	_, _, err = e.f.BoostHiddenQuestions(ctx, viewer1, viewer1.UserID, show.Code)
+	wantErr(t, err, ErrBoostAccountRequired)
+	_, _, err = e.f.BoostHiddenQuestions(ctx, buyer, "another", show.Code)
+	wantErr(t, err, ErrBoostAccountRequired)
+	if _, _, err = e.f.BoostHiddenQuestions(ctx, buyer, buyer.UserID, "X"); err == nil {
+		t.Fatal("missing code")
+	}
+	// Every storage failure is returned, never swallowed.
+	for n := 1; ; n++ {
+		db := &faultyDB{inner: e.db, failAt: n}
+		_, _, err := e.facade(db).BoostHiddenQuestions(ctx, buyer, buyer.UserID, show.Code)
+		if db.ops < n {
+			wantErr(t, err, nil)
+			if n < 4 {
+				t.Fatal("too few storage reads", n)
+			}
+			break
+		}
+		wantErr(t, err, errFault)
+	}
+}

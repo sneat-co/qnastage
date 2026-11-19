@@ -87,6 +87,25 @@ func (a *API) boostRoutes(post func(string, func(http.ResponseWriter, *http.Requ
 	post("question_boost_lots", boostPost(a, false, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, _ bool, i boostList) (p.AudienceCreditPage, error) {
 		return credits.ListCredits(ctx, b, t, i.Cursor)
 	}))
+	post("question_boost_hidden", func(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+		signedInPost(w, r, func(r *http.Request, c facade4askstage.Caller, b boostBody[struct{}]) (boostHeldAnswer, error) {
+			buyer, hidden, err := f.BoostHiddenQuestions(r.Context(), a.full(r, c), b.ExpectedUserID, b.Code)
+			if err != nil {
+				return boostHeldAnswer{}, err
+			}
+			held := boostHeldAnswer{Questions: []facade4askstage.BoostHiddenQuestion{}}
+			for _, q := range hidden {
+				ok, err := holdsReservation(r.Context(), credits, buyer, q.Target)
+				if err != nil {
+					return boostHeldAnswer{}, err
+				}
+				if ok {
+					held.Questions = append(held.Questions, q)
+				}
+			}
+			return held, nil
+		})
+	})
 	post("question_boost_status", boostPost(a, false, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, _ bool, i boostOrder) (p.AudienceCreditLot, error) {
 		if (i.OrderID == "") == (i.RequestID == "") {
 			return p.AudienceCreditLot{}, facade4askstage.ErrBadRequest
@@ -108,4 +127,33 @@ func (a *API) boostRoutes(post func(string, func(http.ResponseWriter, *http.Requ
 	post("release_question_boost", boostPost(a, false, func(ctx context.Context, b p.CreditBuyer, t p.CreditTarget, _ bool, i boostRelease) (p.AudienceCreditLot, error) {
 		return credits.ReleaseCredits(ctx, b, t, i.OrderID, i.RequestID, i.Units, i.ReleaseID)
 	}))
+}
+
+// boostHeldAnswer lists the hidden questions on which the caller holds a
+// reserved credit lot (the public lists leave hidden questions out).
+type boostHeldAnswer struct {
+	Questions []facade4askstage.BoostHiddenQuestion `json:"questions"`
+}
+
+// maxHeldCreditPages bounds the lot pages read for one hidden question.
+const maxHeldCreditPages = 10
+
+func holdsReservation(ctx context.Context, credits p.AudienceCredits, b p.CreditBuyer, t p.CreditTarget) (bool, error) {
+	cursor := ""
+	for range maxHeldCreditPages {
+		page, err := credits.ListCredits(ctx, b, t, cursor)
+		if err != nil {
+			return false, err
+		}
+		for _, l := range page.Lots {
+			if l.ReservationState == "reserved" {
+				return true, nil
+			}
+		}
+		if page.Next == "" {
+			return false, nil
+		}
+		cursor = page.Next
+	}
+	return false, nil
 }

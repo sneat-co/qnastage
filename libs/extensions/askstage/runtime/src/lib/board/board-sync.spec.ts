@@ -613,26 +613,6 @@ describe('P6: public fields and counts', () => {
   });
 });
 
-describe('hidden questions', () => {
-  it('keeps hidden entries out of the rows but lists their id, n and status apart', async () => {
-    board.start();
-    await clock.advance(0);
-    tr.lastList().resolve({
-      v: 2,
-      removedAt: 0,
-      entries: [entry(1), { id: 'qh', n: 2, hidden: true }],
-    });
-    await flush();
-    const v = board.view();
-    expect(v.rows.map((r) => r.id)).toEqual(['q1']);
-    expect(v.hiddenRows).toEqual([{ id: 'qh', n: 2, status: 'h' }]);
-  });
-  it('has no hiddenRows without a hidden entry', async () => {
-    await shown(1, [1]);
-    expect('hiddenRows' in board.view()).toBe(false);
-  });
-});
-
 describe('stop', () => {
   it('cancels timers and ignores later answers and deliveries', async () => {
     await shown(5, [], { '0': 3 });

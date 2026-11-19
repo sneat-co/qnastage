@@ -82,25 +82,22 @@ interface BoostCommand {
 export class QuestionBoostComponent implements OnDestroy {
   readonly visit = input.required<BoostVisit>();
   readonly rows = input.required<readonly BoardRow[]>();
-  /** Questions the host hid (id, n, status 'h'): probed once for the viewer's reservations. */
-  readonly hiddenRows = input<readonly BoardRow[]>([]);
   private readonly api = inject(SneatApiService);
   private destroyed = false;
   private sequence = 0;
   private pending?: BoostCommand;
-  /** Hidden questions on which this viewer holds a reservation (release only). */
-  private readonly heldHidden = signal<ReadonlySet<string>>(new Set());
-  private readonly probedHidden = new Set<string>();
-  /** Failed probes back off (5 s doubling, capped at 5 min) so an outage is not re-probed on every poll. */
-  private readonly probeBackoff = new Map<
-    string,
-    { fails: number; until: number }
-  >();
+  /**
+   * Questions the host hid on which this viewer holds a reserved lot, from
+   * the server (the public lists leave hidden questions out). Release only.
+   */
+  private readonly heldHidden = signal<readonly BoardRow[]>([]);
+  private heldSignature?: string;
+  /** A failed read backs off (5 s doubling, capped at 5 min) so an outage is not retried on every poll. */
+  private heldBackoff = { fails: 0, until: 0 };
   protected readonly questions = computed(() => {
-    const held = this.heldHidden();
     return [
       ...this.rows().filter((r) => !!r.text && r.status !== 'h'),
-      ...this.hiddenRows().filter((r) => held.has(r.id)),
+      ...this.heldHidden(),
     ];
   });
   /** The selected question takes no new credits: the show or the question is closed to boosts. */
@@ -156,38 +153,43 @@ export class QuestionBoostComponent implements OnDestroy {
   });
 
   constructor() {
-    const first = computed(
-      () =>
-        this.questions()[0]?.id ??
-        this.hiddenRows()[0]?.id,
-    );
+    const first = computed(() => this.questions()[0]?.id);
     effect(() => {
-      const visit = this.visit();
-      if (!this.enabled()) return;
-      for (const r of this.hiddenRows()) {
-        const backoff = this.probeBackoff.get(r.id);
-        if (
-          this.probedHidden.has(r.id) ||
-          (backoff && Date.now() < backoff.until)
-        )
-          continue;
-        this.probedHidden.add(r.id);
-        void this.post<CreditPage>('question_boost_lots', r.id, { cursor: '' })
-          .then((p) => {
-            if (this.destroyed || !visit.current()) return;
-            this.probeBackoff.delete(r.id);
-            if (p.lots?.some((l) => l.reservationState === 'reserved'))
-              this.heldHidden.update((h) => new Set(h).add(r.id));
-          })
-          .catch(() => {
-            this.probedHidden.delete(r.id);
-            const fails = (backoff?.fails ?? 0) + 1;
-            this.probeBackoff.set(r.id, {
-              fails,
-              until: Date.now() + Math.min(5_000 * 2 ** (fails - 1), 300_000),
-            });
-          });
-      }
+      // Read again when the board's questions change (a hide removes one).
+      const visit = this.visit(),
+        signature = this.rows()
+          .map((r) => r.id)
+          .join(',');
+      if (
+        signature === this.heldSignature ||
+        Date.now() < this.heldBackoff.until
+      )
+        return;
+      this.heldSignature = signature;
+      void this.post<{ questions: { id: string; n: number }[] | null }>(
+        'question_boost_hidden',
+        '',
+        {},
+      )
+        .then((a) => {
+          if (this.destroyed || !visit.current()) return;
+          this.heldBackoff = { fails: 0, until: 0 };
+          this.heldHidden.set(
+            (a.questions ?? []).map((q) => ({
+              id: q.id,
+              n: q.n,
+              status: 'h',
+            })),
+          );
+        })
+        .catch(() => {
+          this.heldSignature = undefined;
+          const fails = this.heldBackoff.fails + 1;
+          this.heldBackoff = {
+            fails,
+            until: Date.now() + Math.min(5_000 * 2 ** (fails - 1), 300_000),
+          };
+        });
     });
     effect((onCleanup) => {
       const visit = this.visit(),
