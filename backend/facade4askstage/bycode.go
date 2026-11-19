@@ -264,9 +264,13 @@ type HostBoardAnswer struct {
 	StreamMode     string     `json:"streamMode,omitempty"`
 	// VerticalStatus is "failed" once the 9:16 feed stopped while the main
 	// stream stays live: the host is told.
-	VerticalStatus string    `json:"verticalStatus,omitempty"`
-	Demo           bool      `json:"demo,omitempty"`
-	DemoCaps       *DemoCaps `json:"demoCaps,omitempty"`
+	VerticalStatus string `json:"verticalStatus,omitempty"`
+	// StreamInstances names the live stream's instances (landscape, and
+	// vertical when asked for), so the host's call client can tell the
+	// provider's live-streaming events apart (A15).
+	StreamInstances *StreamInstanceIDs `json:"streamInstances,omitempty"`
+	Demo            bool               `json:"demo,omitempty"`
+	DemoCaps        *DemoCaps          `json:"demoCaps,omitempty"`
 	// Video: the show's level is video, so the dashboard shows its video
 	// controls without reading show_by_code.
 	Video bool `json:"video,omitempty"`
@@ -393,6 +397,9 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 		answer.LiveAt, answer.GrantedMinutes, answer.StreamMode = s.LiveAt, s.GrantedMinutes, s.StreamMode()
 		if s.Stream != nil {
 			answer.VerticalStatus = s.Stream.VerticalStatus
+		}
+		if s.State == dbo4askstage.ShowStateLive && s.StreamMode() == dbo4askstage.StreamModeRTMP {
+			answer.StreamInstances = f.streamInstanceIDs(ctx, show, s)
 		}
 	}
 	answer.Demo, answer.DemoCaps, answer.Video = s.IsDemo(), demoCaps(s), s.LevelKind() == dbo4askstage.LevelVideo

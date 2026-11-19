@@ -13,6 +13,7 @@ import (
 	core "github.com/sneat-co/sneat-go-core"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/slugs"
+	"github.com/strongo/logus"
 	"slices"
 )
 
@@ -175,7 +176,15 @@ func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGran
 		return nil, staffGrantUnavailable{err}
 	}
 	if revoke && r.Role == ParticipantRoleGuest {
+		if sw, ok := f.guestRemoval.(GuestRemovalSweeper); ok {
+			if err := sw.SweepAfterGuestRemoval(ctx, committed); err != nil {
+				logus.Warningf(ctx, "askstage guest removal: room sweep failed (the tick retries): show=%s: %v", committed.ShowID, err)
+			}
+		}
 		f.notifyVideoInvalidated(ctx, committed)
+		for _, uid := range guestUIDs {
+			f.dropFeatured(ctx, committed, uid) // no role: off the picture now
+		}
 	}
 	return &StaffGrantAnswer{ContactID: r.ContactID, Role: r.Role}, nil
 }
@@ -304,6 +313,17 @@ func (f *Facade) viewerAuthority(ctx context.Context, tx dal.ReadSession, show d
 // any error, ErrRoomUnavailable included, refuses the removal.
 type GuestRemoval interface {
 	PrepareGuestRemovalInTx(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, actor, guestUID string, rev int, next CallInTurnStage) (CallInStageWrite, error)
+}
+
+// GuestRemovalSweeper is an optional GuestRemoval capability: after the
+// removal committed, sweep the show's room at once so the removed guest is
+// disconnected now, as a standalone revocation does, instead of at the next
+// lifecycle tick. Best effort: the committed removal queued a sweep that the
+// tick runs if this one fails (its error is logged, never returned). It
+// runs on the host's removal request, so it adds the sweep's provider calls
+// to that request's latency, as a standalone revocation does.
+type GuestRemovalSweeper interface {
+	SweepAfterGuestRemoval(ctx context.Context, show dal4askstage.ShowRef) error
 }
 
 // staffWrites applies its plans in order.

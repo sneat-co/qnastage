@@ -133,6 +133,11 @@ export interface HostBoardAnswer extends BoardLabels {
   readonly demoCaps?: DemoCaps;
   /** `failed` once the vertical (9:16) feed stopped; the main stream stays live. */
   readonly verticalStatus?: 'failed';
+  /** The live stream's instance IDs, for the Studio status line (A15). */
+  readonly streamInstances?: {
+    readonly landscape: string;
+    readonly portrait?: string;
+  };
 }
 
 /** Body of every question command (QuestionCommandBody; requestID optional on the server). */

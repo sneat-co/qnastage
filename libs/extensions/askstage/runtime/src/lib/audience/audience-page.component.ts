@@ -18,6 +18,7 @@ import {
 } from './question-boost.component';
 import { ApprovedClipComponent } from '../board/approved-clip.component';
 import { ViewerWatchComponent } from '../room/viewer-watch.component';
+import { OnStreamCaptionsComponent } from '../captions/on-stream-captions.component';
 import { GuestBackstageComponent } from '../guest/guest-backstage.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import { ShareLinkComponent } from '../brand/share-link.component';
@@ -164,6 +165,7 @@ type AudienceUserScope = { code: string; user: string | undefined };
     ShareLinkComponent,
     StreamPlayerComponent,
     ViewerWatchComponent,
+    OnStreamCaptionsComponent,
     NgTemplateOutlet,
     RouterLink,
     GuestBackstageComponent,

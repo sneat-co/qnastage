@@ -419,9 +419,11 @@ func (f *Facade) GuestBroadcastConsentByCode(ctx context.Context, caller Caller,
 	if !validCode(code) {
 		return nil, ErrShowNotFound
 	}
+	var show dal4askstage.ShowRef
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		s := new(dbo4askstage.ShowDbo)
-		show, err := resolvePrivateShow(ctx, tx, code, s)
+		var err error
+		show, err = resolvePrivateShow(ctx, tx, code, s)
 		if err != nil {
 			return err
 		}
@@ -453,6 +455,7 @@ func (f *Facade) GuestBroadcastConsentByCode(ctx context.Context, caller Caller,
 	if err != nil {
 		return nil, err
 	}
+	f.onStream.forget(show) // a new "yes" may put them on the stream now
 	return &MyBroadcastConsentAnswer{Consent: "yes"}, nil
 }
 

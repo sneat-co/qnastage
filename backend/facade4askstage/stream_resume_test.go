@@ -169,3 +169,32 @@ func TestVideoSyncAdoptsNothingOffAir(t *testing.T) {
 		})
 	}
 }
+
+// A7: an adopted stream whose Sync then fails closed (nobody on air) is
+// stopped once and not adopted again on the next Sync; a start forgets it.
+func TestVideoSyncAdoptedStreamFailingClosedIsNotReadopted(t *testing.T) {
+	d := &resumingDriver{verticalTestDriver: verticalTestDriver{&coordinatorDriver{}}}
+	v, x := liveThenRestarted(t, d, verticalChannelReq)
+	d.syncErr = errors.New("nobody on air")
+	require.ErrorIs(t, v.f.SyncVideoStream(t.Context(), v.show), ErrStreamOperation)
+	require.Len(t, d.resumes, 1)
+	require.Equal(t, 1, d.stop)
+	for range 2 {
+		require.ErrorIs(t, v.f.SyncVideoStream(t.Context(), v.show), ErrStreamNotRunning)
+	}
+	require.Len(t, d.resumes, 1, "no resume loop")
+	require.Equal(t, 1, d.stop, "no stop loop")
+	require.Equal(t, 1, d.update)
+	require.True(t, x.adoptionFailed(v.show))
+
+	// A stream this process started is not "adopted": its fail-closed Sync
+	// stops it and a later adoption may try again.
+	d.syncErr = nil
+	_, err := v.f.StartVideoShow(t.Context(), organiser, verticalChannelReq(v))
+	require.NoError(t, err)
+	require.False(t, x.wasAdopted(v.show))
+	d.syncErr = errors.New("nobody on air")
+	require.ErrorIs(t, v.f.SyncVideoStream(t.Context(), v.show), ErrStreamOperation)
+	require.False(t, x.adoptionFailed(v.show))
+	x.setAdopted(dal4askstage.ShowRef{SpaceID: "none", ShowID: "none"}, true) // no entry: no effect
+}
