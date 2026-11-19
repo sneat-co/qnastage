@@ -175,6 +175,9 @@ func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGran
 		return nil, staffGrantUnavailable{err}
 	}
 	if revoke && r.Role == ParticipantRoleGuest {
+		if sw, ok := f.guestRemoval.(GuestRemovalSweeper); ok {
+			sw.SweepAfterGuestRemoval(ctx, committed)
+		}
 		f.notifyVideoInvalidated(ctx, committed)
 	}
 	return &StaffGrantAnswer{ContactID: r.ContactID, Role: r.Role}, nil
@@ -304,6 +307,15 @@ func (f *Facade) viewerAuthority(ctx context.Context, tx dal.ReadSession, show d
 // any error, ErrRoomUnavailable included, refuses the removal.
 type GuestRemoval interface {
 	PrepareGuestRemovalInTx(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, actor, guestUID string, rev int, next CallInTurnStage) (CallInStageWrite, error)
+}
+
+// GuestRemovalSweeper is an optional GuestRemoval capability: after the
+// removal committed, sweep the show's room at once so the removed guest is
+// disconnected now, as a standalone revocation does, instead of at the next
+// lifecycle tick. Best effort: the committed removal queued a sweep that the
+// tick runs if this one fails.
+type GuestRemovalSweeper interface {
+	SweepAfterGuestRemoval(ctx context.Context, show dal4askstage.ShowRef)
 }
 
 // staffWrites applies its plans in order.

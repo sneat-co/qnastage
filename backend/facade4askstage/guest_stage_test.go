@@ -24,7 +24,15 @@ type stageFake struct {
 	removed                       []string
 	prepareTx, removalTx          dal.ReadSession
 	removalActor                  string
+	swept                         []dal4askstage.ShowRef
 }
+
+func (s *stageFake) SweepAfterGuestRemoval(_ context.Context, show dal4askstage.ShowRef) {
+	s.swept = append(s.swept, show)
+}
+
+// removalOnly is a GuestRemoval without the optional sweep.
+type removalOnly struct{ GuestRemoval }
 
 func (s *stageFake) Read(context.Context, dal.ReadSession, dal4askstage.ShowRef) (CallInTurnStage, error) {
 	return cloneCallInTurnStage(s.st), s.readErr
@@ -358,6 +366,7 @@ func TestRevokeGuestRemovesFromStage(t *testing.T) {
 	require.Nil(t, e.stage.st.Turn)
 	require.Equal(t, 4, e.stage.st.Rev)
 	require.Equal(t, hostUser.UserID, e.stage.removalActor)
+	require.Len(t, e.stage.swept, 1, "the room is swept right after the removal commits")
 	require.Same(t, e.b.staffFixture.tx, e.stage.removalTx) // the role removal's transaction
 	require.Contains(t, e.access.txs, e.stage.removalTx)    // the link re-verified in it
 	require.Equal(t, GuestInviteRevoked, e.g.invites[e.ref.InviteID].Status)
@@ -404,6 +413,7 @@ func TestRevokeGuestRetryAndFaults(t *testing.T) {
 				require.ErrorContains(t, err, tc.want.Error())
 				require.Empty(t, e.notified)
 				require.Empty(t, e.stage.removed)
+				require.Empty(t, e.stage.swept, "nothing committed: no sweep")
 				return
 			}
 			require.NoError(t, err)
@@ -531,4 +541,15 @@ func TestSetGuestStageTwoUsersOneContact(t *testing.T) {
 	e.g.invites[twin.InviteID].ClaimedBy = guestUser.UserID
 	_, err = e.set(true, 3)
 	require.NoError(t, err)
+}
+
+// A removal port without the optional sweep still removes; the tick sweeps.
+func TestRevokeGuestWithoutSweeper(t *testing.T) {
+	e := newStageEnv(t)
+	e.f.staffGrants = &revokingFixture{staffFixture: e.b.staffFixture}
+	e.f.guestRemoval = removalOnly{e.stage}
+	_, err := e.f.RevokeStaffRoleByCode(t.Context(), hostUser, StaffGrantRequest{Code: e.code, ContactID: guestContact, Role: ParticipantRoleGuest})
+	require.NoError(t, err)
+	require.Equal(t, []string{guestUser.UserID}, e.stage.removed)
+	require.Empty(t, e.stage.swept)
 }
