@@ -155,6 +155,8 @@ func TestVideo_OffByDefault(t *testing.T) {
 	wantErr(t, err, ErrVideoOff)
 	_, err = e.f.VideoSend(ctx, recorder, SendVideoRequest{VideoRequest: r})
 	wantErr(t, err, ErrVideoOff)
+	_, err = e.f.RejectAllFromPerson(ctx, modUser, QuestionRequest{Show: testShow})
+	wantErr(t, err, ErrVideoOff)
 	_, err = e.f.PublicClipByCode(ctx, "x", "q", "p", "mp4")
 	wantErr(t, err, ErrVideoOff)
 	_, err = e.f.SweepPurgedClips(ctx, testShow)
