@@ -24,3 +24,12 @@ func TestEditShowDemoLevel(t *testing.T) {
 		t.Fatalf("%+v", s.Level)
 	}
 }
+
+// A demo selection must match the show (contract item 4).
+func TestSingleShowDemoSelectionMustMatch(t *testing.T) {
+	e, _, id, _ := singleCheckoutHTTP(t)
+	w := e.do(http.MethodPost, PathSingleShowOffer, uidOwner, `{"spaceID":"`+string(spaceID)+`","showID":"`+id+`","demo":true}`)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "purchase_quote_changed") {
+		t.Fatal(w.Code, w.Body)
+	}
+}

@@ -25,6 +25,18 @@ type Offer struct {
 	Units, PaidCents, SingleCents int
 }
 
+// DemoShowCents is the EUR price of one paid demo show (L37), whatever the
+// audience: a demo has the free demo's limits.
+const DemoShowCents = 500
+
+// SingleShowSelectionCents is a single show's price: the demo's, or the tier's.
+func SingleShowSelectionCents(tier string, demo bool) (int, error) {
+	if demo {
+		return DemoShowCents, nil
+	}
+	return SingleShowCents(tier)
+}
+
 // SingleShowCents is the purchase-time EUR list price for one audience tier.
 func SingleShowCents(tier string) (int, error) { return singleShowCentsV1(tier) }
 

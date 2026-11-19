@@ -54,6 +54,8 @@ type OpenSingleShowCheckoutRequest struct {
 	Currency      string
 	QuoteRevision string
 	Terms         SingleShowConsent
+	// Demo must match the show: the EUR 5 demo (L37) has no tier.
+	Demo bool
 }
 
 type SingleShowCheckoutQuote struct {
@@ -65,6 +67,7 @@ type SingleShowCheckoutQuote struct {
 	ScheduledStart time.Time
 	QuoteRevision  string
 	Terms          SingleShowCheckoutTerms
+	Demo           bool
 }
 
 type SingleShowCheckoutAnswer struct {
@@ -143,10 +146,15 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 	if err != nil {
 		return zero, err
 	}
+	demo := s.IsDemo() // a demo needs no channel: it may stream nowhere (L35, L37)
 	if !validCode(s.Code) || s.Kind != dbo4askstage.ShowKind || s.State != dbo4askstage.ShowStatePlanning || s.LevelKind() != dbo4askstage.LevelVideo ||
-		s.Channel == nil || strings.TrimSpace(s.Channel.Platform) == "" || strings.TrimSpace(s.Channel.Handle) == "" ||
+		(!demo && (s.Channel == nil || strings.TrimSpace(s.Channel.Platform) == "" || strings.TrimSpace(s.Channel.Handle) == "")) ||
 		s.PurchaseID != "" || s.Refund != nil || s.PublishedAt != nil || s.LiveAt != nil {
 		return zero, ErrInvalidState
+	}
+	var channel dbo4askstage.ShowChannel
+	if s.Channel != nil {
+		channel = *s.Channel
 	}
 	if s.Charge != nil && (s.Charge.ID == "" || s.Charge.State != "checkout" && s.Charge.State != "expired" ||
 		s.Terms == nil || s.Terms.By != caller.UserID || s.Terms.Version != f.singleShowCheckout.Terms.Version || s.Terms.RefundTerms != f.singleShowCheckout.Terms.RefundTerms ||
@@ -166,16 +174,30 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 	if !entry.Start.After(f.clock()) {
 		return zero, ErrStartPassed
 	}
-	actual, err := f.singleShowAudience.AudienceTier(ctx, tx, show, s)
-	if err != nil {
-		return zero, err
-	}
-	price, err := showpurchase.SingleShowCents(actual)
-	if err != nil {
-		return zero, showpurchase.ErrAudienceUnverified
-	}
-	if selected != "" && selected != actual {
-		return zero, showpurchase.ErrPurchaseQuoteChanged
+	var actual string
+	var price int
+	description := SingleShowChargeDescription
+	if demo {
+		// The paid demo is offered only when no free demo is; an open
+		// checkout is not re-refused when a free slot frees meanwhile.
+		if s.Charge == nil {
+			if err := f.checkPaidDemo(ctx, tx, caller); err != nil {
+				return zero, err
+			}
+		}
+		price, description = showpurchase.DemoShowCents, DemoShowChargeDescription
+	} else {
+		actual, err = f.singleShowAudience.AudienceTier(ctx, tx, show, s)
+		if err != nil {
+			return zero, err
+		}
+		price, err = showpurchase.SingleShowCents(actual)
+		if err != nil {
+			return zero, showpurchase.ErrAudienceUnverified
+		}
+		if selected != "" && selected != actual {
+			return zero, showpurchase.ErrPurchaseQuoteChanged
+		}
 	}
 	if s.Charge != nil && (s.Level.PriceMinor != int64(price) || s.Level.Currency != "EUR") {
 		return zero, showpurchase.ErrPurchaseQuoteChanged
@@ -190,14 +212,14 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 		level.ConfirmedAt = &at
 	}
 	s.Level = &level
-	quote := SingleShowCheckoutQuote{Show: show, Channel: *s.Channel, Tier: actual, PriceCents: price, Currency: "EUR", ScheduledStart: entry.Start.UTC(), Terms: f.singleShowCheckout.Terms}
+	quote := SingleShowCheckoutQuote{Show: show, Channel: channel, Tier: actual, PriceCents: price, Currency: "EUR", ScheduledStart: entry.Start.UTC(), Terms: f.singleShowCheckout.Terms, Demo: demo}
 	quote.QuoteRevision = singleShowDigest(struct {
 		Show    dal4askstage.ShowRef
 		Payer   string
 		Channel dbo4askstage.ShowChannel
 		Level   dbo4askstage.ShowLevel
 		Terms   SingleShowCheckoutTerms
-	}{show, caller.UserID, *s.Channel, level, quote.Terms})
+	}{show, caller.UserID, channel, level, quote.Terms})
 	terms := s.Terms
 	if s.Charge == nil {
 		if terms != nil {
@@ -207,7 +229,7 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 	}
 	return singleShowCheckoutSnapshot{quote: quote, show: s, original: p.DirectChargeOriginalRequest{
 		OpenRequest: p.DirectChargeOpenRequest{Mode: p.DirectChargeTestMode, ProductKey: "show:" + string(show.SpaceID) + ":" + show.ShowID + ":pay", PayerUserID: terms.By,
-			SpaceID: string(show.SpaceID), Amount: int64(price), Currency: "EUR", Description: SingleShowChargeDescription,
+			SpaceID: string(show.SpaceID), Amount: int64(price), Currency: "EUR", Description: description,
 			ProductRefs: map[string]string{"spaceID": string(show.SpaceID), "showID": show.ShowID, "quote": quote.QuoteRevision, "consent": singleShowDigest(*terms)}},
 		Consumer: SingleShowChargeConsumer, TaxCode: f.singleShowCheckout.TaxCode,
 	}}, nil
@@ -232,7 +254,7 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 	if !req.Terms.Accepted || req.Terms.Version != snap.quote.Terms.Version || req.Terms.RefundTerms != snap.quote.Terms.RefundTerms {
 		return zero, ErrBadRequest
 	}
-	if req.Tier == "" || req.QuoteRevision != snap.quote.QuoteRevision || req.Channel != snap.quote.Channel || req.PriceCents != snap.quote.PriceCents || req.Currency != snap.quote.Currency {
+	if req.Demo != snap.quote.Demo || (req.Tier == "" && !snap.quote.Demo) || req.QuoteRevision != snap.quote.QuoteRevision || req.Channel != snap.quote.Channel || req.PriceCents != snap.quote.PriceCents || req.Currency != snap.quote.Currency {
 		return zero, showpurchase.ErrPurchaseQuoteChanged
 	}
 	// This acceptance time remains fixed across preparation transaction retries.
@@ -285,8 +307,12 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 		return zero, err
 	}
 	code := current.show.Code
+	returnTier := current.quote.Tier
+	if current.quote.Demo {
+		returnTier = "0" // the UI's return match falls back to tier 0 (no tier for a demo)
+	}
 	return SingleShowCheckoutAnswer{Show: current.quote.Show, ChargeID: prepared.ChargeID, State: opened.State, URL: opened.URL, RetryAfter: opened.RetryAfter, Terms: current.quote.Terms,
-		ReturnPath: fmt.Sprintf("/%s?%s", code, url.Values{"singleTier": {current.quote.Tier}, "space": {string(current.quote.Show.SpaceID)}, "show": {current.quote.Show.ShowID}}.Encode())}, nil
+		ReturnPath: fmt.Sprintf("/%s?%s", code, url.Values{"singleTier": {returnTier}, "space": {string(current.quote.Show.SpaceID)}, "show": {current.quote.Show.ShowID}}.Encode())}, nil
 }
 
 // Provider/storage diagnostics can contain private request data. Only known

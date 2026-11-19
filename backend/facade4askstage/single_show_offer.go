@@ -15,6 +15,8 @@ import (
 const (
 	SingleShowChargeConsumer    = "askstage-session"
 	SingleShowChargeDescription = "AskStage.tv single show"
+	// DemoShowChargeDescription names the EUR 5 demo (L37); same consumer.
+	DemoShowChargeDescription = "AskStage.tv demo show"
 )
 
 // ShowAudienceTier reads the tier from verified channel data or an authorized
@@ -33,6 +35,8 @@ type SingleShowOffer struct {
 	Currency       string
 	PriceCents     int
 	ScheduledStart time.Time
+	// Demo is the EUR 5 demo offer (L37): no tier, DemoShowCents.
+	Demo bool
 }
 
 // SingleShowOfferTx reads the organizer's quote inside Paymentus's preparation
@@ -43,7 +47,7 @@ func (f *Facade) SingleShowOfferTx(ctx context.Context, tx dal.ReadwriteTransact
 		return SingleShowOffer{}, ErrBadRequest
 	}
 	offer, err := f.readSingleShowOffer(ctx, tx, caller, req, evidence)
-	if err == nil && offer.Tier != selectedTier {
+	if err == nil && !offer.Demo && offer.Tier != selectedTier { // a demo's tier is ignored
 		return SingleShowOffer{}, showpurchase.ErrPurchaseQuoteChanged
 	}
 	return offer, err
@@ -82,6 +86,14 @@ func (f *Facade) readSingleShowOffer(ctx context.Context, tx dal.ReadwriteTransa
 	if !entry.Start.After(f.clock()) {
 		return zero, ErrStartPassed
 	}
+	productKey := "show:" + string(show.SpaceID) + ":" + show.ShowID + ":pay"
+	if s.IsDemo() {
+		if err := f.checkPaidDemo(ctx, tx, caller); err != nil {
+			return zero, err
+		}
+		return SingleShowOffer{Show: show, PayerUserID: caller.UserID, ProductKey: productKey, Currency: "EUR",
+			PriceCents: showpurchase.DemoShowCents, ScheduledStart: entry.Start.UTC(), Demo: true}, nil
+	}
 	actualTier, err := evidence.AudienceTier(ctx, tx, show, s)
 	if err != nil {
 		return zero, err
@@ -93,7 +105,7 @@ func (f *Facade) readSingleShowOffer(ctx context.Context, tx dal.ReadwriteTransa
 	return SingleShowOffer{
 		Show:           show,
 		PayerUserID:    caller.UserID,
-		ProductKey:     "show:" + string(show.SpaceID) + ":" + show.ShowID + ":pay",
+		ProductKey:     productKey,
 		Tier:           actualTier,
 		Currency:       "EUR",
 		PriceCents:     price,
@@ -118,4 +130,17 @@ func (f *Facade) QuoteSingleShow(ctx context.Context, caller Caller, req ShowReq
 		return SingleShowOffer{}, err
 	}
 	return offer, nil
+}
+
+// checkPaidDemo refuses the EUR 5 demo while the caller can still take a free
+// one (L37): the plan screen offers the free demo instead.
+func (f *Facade) checkPaidDemo(ctx context.Context, tx dal.ReadSession, caller Caller) error {
+	free, err := freeDemoAvailable(ctx, tx, caller.UserID, f.clock())
+	if err != nil {
+		return err
+	}
+	if free {
+		return ErrInvalidState
+	}
+	return nil
 }

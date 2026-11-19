@@ -22,6 +22,7 @@ type openSingleShowCheckoutBody struct {
 	Currency      string                   `json:"currency"`
 	QuoteRevision string                   `json:"quoteRevision"`
 	Terms         f.SingleShowConsent      `json:"terms"`
+	Demo          bool                     `json:"demo,omitempty"`
 }
 
 type singleShowCheckoutQuoteAnswer struct {
@@ -34,6 +35,7 @@ type singleShowCheckoutQuoteAnswer struct {
 	ScheduledStart time.Time                 `json:"scheduledStart"`
 	QuoteRevision  string                    `json:"quoteRevision"`
 	Terms          f.SingleShowCheckoutTerms `json:"terms"`
+	Demo           bool                      `json:"demo,omitempty"`
 }
 
 type singleShowCheckoutAnswer struct {
@@ -50,7 +52,7 @@ type singleShowCheckoutAnswer struct {
 func (a *API) openSingleShowCheckout(w http.ResponseWriter, r *http.Request, facade *f.Facade) {
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, caller f.Caller, b openSingleShowCheckoutBody) (int, any, error) {
 		out, err := facade.OpenSingleShowCheckout(r.Context(), caller, f.OpenSingleShowCheckoutRequest{
-			ShowRequest: f.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, Channel: b.Channel, Tier: b.Tier, PriceCents: b.PriceCents, Currency: b.Currency, QuoteRevision: b.QuoteRevision, Terms: b.Terms,
+			ShowRequest: f.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, Channel: b.Channel, Tier: b.Tier, PriceCents: b.PriceCents, Currency: b.Currency, QuoteRevision: b.QuoteRevision, Terms: b.Terms, Demo: b.Demo,
 		})
 		if err != nil {
 			return 0, nil, err

@@ -51,6 +51,8 @@ func singleShowScenario(t *testing.T) recorded {
 	require.NoError(t, json.Unmarshal(fresh.Body.Bytes(), &quote))
 	require.Equal(t, "0", quote.Tier)
 	require.Equal(t, 1900, quote.PriceCents)
+	demoSelection := e.do(http.MethodPost, route, uidOwner, fmt.Sprintf(`{"spaceID":%q,"showID":%q,"demo":true}`, spaceID, id))
+	require.Equal(t, http.StatusConflict, demoSelection.Code) // a demo selection must match the show
 	require.Nil(t, e.storedShow(id).Charge)
 	return recorded{route, reply}
 }
