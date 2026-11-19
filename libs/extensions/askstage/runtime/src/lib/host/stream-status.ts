@@ -128,7 +128,12 @@ export function nextLines(
       )
         .map(endpointHost)
         .filter((h): h is string => !!h);
-      line = { orientation, state: 'warning', endpoints };
+      const destinations = lines[orientation]?.destinations;
+      // The destinations' last updates stay: a sibling's later "connected"
+      // must not hide one still interrupted.
+      line = destinations
+        ? { orientation, state: 'warning', endpoints, destinations }
+        : { orientation, state: 'warning', endpoints };
       break;
     }
     case 'live-streaming-error':

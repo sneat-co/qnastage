@@ -144,6 +144,18 @@ describe('Studio destination status line (A15)', () => {
     );
     expect(lines.landscape?.state).toBe('interrupted');
     expect(JSON.stringify(lines)).not.toContain('SECRET');
+    // A warning in between keeps what each destination last said.
+    lines = nextLines(lines, ids, 'nonfatal-error', {
+      type: 'live-streaming-warning',
+      details: { instanceId: ids.landscape },
+    });
+    lines = nextLines(
+      lines,
+      ids,
+      'live-streaming-updated',
+      update('connected', 'tw'),
+    );
+    expect(lines.landscape?.state).toBe('interrupted');
     lines = nextLines(
       lines,
       ids,
