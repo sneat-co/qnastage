@@ -7,20 +7,13 @@ import {
   DestroyRef,
 } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
+import { filter, firstValueFrom } from 'rxjs';
 import {
-  catchError,
-  distinctUntilChanged,
-  EMPTY,
-  exhaustMap,
-  fromEvent,
-  map,
-  merge,
-  startWith,
-  switchMap,
-  tap,
-} from 'rxjs';
+  acknowledgeReferralHints,
+  claimReferralHints,
+  referralOwner,
+} from './referral-account-handoff';
 import {
-  clearReferralCodes,
   SneatAuthStateService,
   captureReferralFromUrl,
   isReferralCode,
@@ -34,9 +27,13 @@ import {
 
 /** An explicitly configured landing captures the original URL before auth redirects. */
 export function provideReferralCapture(
-  policy: Omit<AskstageReferralConfig, 'store'>,
+  policy: Omit<AskstageReferralConfig, 'store' | 'beforeNewShow'>,
 ) {
+  let beforeNewShow: (() => Promise<void>) | undefined;
   const config: AskstageReferralConfig = {
+    beforeNewShow: async () => {
+      await beforeNewShow?.();
+    },
     ...policy,
     store: { captureReferralFromUrl, isReferralCode, readReferralCodes },
   };
@@ -49,60 +46,84 @@ export function provideReferralCapture(
         'navigation',
       )[0] as PerformanceNavigationTiming | undefined;
       // Refresh and history traversal preserve the order of previously opened links.
-      if (navigation?.type === 'navigate') {
-        captureAskstageReferral(doc.location.href, config);
-      }
-      if (
-        config.serverAcceptsReferralCodes !== true ||
-        config.accountRecordingEnabled !== true ||
-        !doc.defaultView
-      )
+      let landing =
+        navigation?.type === 'navigate' ? doc.location.href : undefined;
+      const capture = () => {
+        if (landing) captureAskstageReferral(landing, config);
+        landing = undefined;
+      };
+      if (config.accountRecordingEnabled !== true) {
+        capture();
         return;
+      }
+      const view = doc.defaultView;
+      if (config.serverAcceptsReferralCodes !== true || !view?.navigator?.locks)
+        return;
+      const locks = view.navigator.locks;
+      const lock = 'askstage.referral-account-handoff';
       const api = inject(SneatApiService);
       const auth = inject(SneatAuthStateService);
-      const view = doc.defaultView;
+      let generation = 0;
       let account: string | undefined;
-      const subscription = auth.authUser
-        .pipe(
-          map((user) => (user?.isAnonymous === false ? user.uid : undefined)),
-          distinctUntilChanged(),
-          switchMap((uid) => {
-            if (account && account !== uid) clearReferralCodes();
-            account = uid;
-            if (!uid) return EMPTY;
-            return merge(
-              fromEvent(view, 'online'),
-              fromEvent(view, 'focus'),
-            ).pipe(
-              startWith(null),
-              exhaustMap(() => {
-                const codes = readReferralCodes();
-                if (!codes.length) return EMPTY;
-                return api
-                  .post<void>('invites/record_referral_codes', {
-                    productID: 'askstage',
-                    expectedUserID: uid,
-                    codes,
-                  })
-                  .pipe(
-                    tap(() => {
-                      if (
-                        account === uid &&
-                        JSON.stringify(readReferralCodes()) ===
-                          JSON.stringify(codes)
-                      )
-                        clearReferralCodes();
-                    }),
-                    // Device hints survive a lost response. Focus, reconnect or the next
-                    // app visit will retry; the server preserves the first recording.
-                    catchError(() => EMPTY),
-                  );
-              }),
-            );
+      let active: { visit: number; promise: Promise<void> } | undefined;
+      const flush = async (visit: number) => {
+        const uid = account;
+        const { owner, codes } = await locks.request(lock, async () => {
+          // Lock requests follow auth-event order. A switch while hashing
+          // cannot move the first account's outstanding hints to the next one.
+          const owner = uid ? await referralOwner(uid) : undefined;
+          capture();
+          return {
+            owner,
+            codes: owner ? claimReferralHints(view.localStorage, owner) : [],
+          };
+        });
+        if (!uid || !owner || !codes.length || generation !== visit) return;
+        await firstValueFrom(
+          api.post<void>('invites/record_referral_codes', {
+            productID: 'askstage',
+            expectedUserID: uid,
+            codes,
           }),
-        )
-        .subscribe();
-      inject(DestroyRef).onDestroy(() => subscription.unsubscribe());
+        );
+        await locks.request(lock, () =>
+          acknowledgeReferralHints(view.localStorage, owner, codes),
+        );
+      };
+      const sync = () => {
+        const visit = generation;
+        if (active?.visit === visit) return active.promise;
+        const promise = flush(visit).finally(() => {
+          if (active?.visit === visit) active = undefined;
+        });
+        active = { visit, promise };
+        return promise;
+      };
+      const resume = () => {
+        void sync().catch(() => undefined);
+      };
+      beforeNewShow = async () => {
+        if (!account) return;
+        const uid = account;
+        await sync();
+        if (account !== uid) throw new Error('Signed-in account changed');
+      };
+      const subscription = auth.authUser
+        .pipe(filter((user) => user !== undefined))
+        .subscribe((user) => {
+          account = user?.isAnonymous === false ? user.uid : undefined;
+          generation++;
+          resume();
+        });
+
+      view.addEventListener('focus', resume);
+      view.addEventListener('online', resume);
+      inject(DestroyRef).onDestroy(() => {
+        generation++;
+        subscription.unsubscribe();
+        view.removeEventListener('focus', resume);
+        view.removeEventListener('online', resume);
+      });
     }),
   ]);
 }

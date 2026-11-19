@@ -48,6 +48,7 @@ function visit(
 afterEach(() => {
   TestBed.resetTestingModule();
   localStorage.removeItem(REFERRAL_CODES_STORAGE_KEY);
+  localStorage.removeItem('askstage.referrals.pending');
 });
 
 describe('AskStage referral capture on application startup', () => {
@@ -95,11 +96,17 @@ describe('AskStage referral capture on application startup', () => {
 
 describe('recording links on the authenticated account', () => {
   const buyer = { uid: 'buyer-a', isAnonymous: false };
-  function setup() {
+  function setup(href = landing.href + '?ref=' + first, locks = true) {
     const users = new BehaviorSubject<null | typeof buyer>(null);
     const post = vi.fn().mockReturnValue(of(null));
     const view = Object.assign(new EventTarget(), {
       performance: { getEntriesByType: () => [{ type: 'navigate' }] },
+      navigator: {
+        locks: locks
+          ? { request: async (_name: string, work: () => unknown) => work() }
+          : undefined,
+      },
+      localStorage,
     });
     TestBed.configureTestingModule({
       providers: [
@@ -107,7 +114,7 @@ describe('recording links on the authenticated account', () => {
         {
           provide: DOCUMENT,
           useValue: {
-            location: { href: landing.href + '?ref=' + first },
+            location: { href },
             defaultView: view,
           },
         },
@@ -124,33 +131,54 @@ describe('recording links on the authenticated account', () => {
     TestBed.inject(ASKSTAGE_REFERRAL_CONFIG);
     return { users, post, view };
   }
-  it('records after full signup, preserves hints on a lost reply, retries on focus and clears only the confirmed list', () => {
+  it('records after signup, retries a lost reply on focus with the original hints and clears on acknowledgement', async () => {
     const { users, post, view } = setup();
+    await vi.waitFor(() => expect(readReferralCodes()).toHaveLength(1));
     users.next({ uid: 'guest', isAnonymous: true });
     expect(post).not.toHaveBeenCalled();
     const codes = readReferralCodes();
-    post.mockReturnValueOnce(throwError(() => new Error('lost reply')));
+    post.mockReturnValueOnce(throwError(() => new Error('lost')));
     users.next(buyer);
-    expect(post).toHaveBeenCalledWith('invites/record_referral_codes', {
-      expectedUserID: buyer.uid,
-      productID: 'askstage',
-      codes,
-    });
-    expect(readReferralCodes()).toEqual(codes);
-    view.dispatchEvent(new Event('focus'));
-    expect(post).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() =>
+      expect(post).toHaveBeenCalledWith('invites/record_referral_codes', {
+        expectedUserID: buyer.uid,
+        productID: 'askstage',
+        codes,
+      }),
+    );
     expect(readReferralCodes()).toEqual([]);
+    expect(localStorage.getItem('askstage.referrals.pending')).not.toContain(
+      buyer.uid,
+    );
+    view.dispatchEvent(new Event('focus'));
+    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(localStorage.getItem('askstage.referrals.pending')).toBeNull(),
+    );
     view.dispatchEvent(new Event('online'));
     expect(post).toHaveBeenCalledTimes(2);
   });
-  it('does not send an unresolved account handoff to a second UID', () => {
-    const { users, post } = setup();
-    const late = new Subject<void>();
-    post.mockReturnValue(late);
+  it('keeps an ambiguous request with its original account across a cold app restart and a different account', async () => {
+    const firstTab = setup();
+    firstTab.post.mockReturnValue(new Subject<void>());
+    firstTab.users.next(buyer);
+    await vi.waitFor(() => expect(firstTab.post).toHaveBeenCalledTimes(1));
+    const original = firstTab.post.mock.calls[0];
+    TestBed.resetTestingModule();
+    const secondTab = setup('https://askstage.test/my');
+    secondTab.users.next({ uid: 'buyer-b', isAnonymous: false });
+    await new Promise((done) => setTimeout(done, 40));
+    expect(secondTab.post).not.toHaveBeenCalled();
+    secondTab.users.next(buyer);
+    await vi.waitFor(() =>
+      expect(secondTab.post.mock.calls).toEqual([original]),
+    );
+  });
+  it('keeps the account handoff closed when cross-tab ownership cannot be serialized', async () => {
+    const { users, post, view } = setup(landing.href + '?ref=' + first, false);
     users.next(buyer);
-    users.next({ uid: 'other', isAnonymous: false });
-    late.next();
-    expect(post).toHaveBeenCalledTimes(1);
-    expect(readReferralCodes()).toEqual([]);
+    view.dispatchEvent(new Event('focus'));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(post).not.toHaveBeenCalled();
   });
 });
