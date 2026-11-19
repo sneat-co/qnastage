@@ -6,24 +6,24 @@
     "Vary": "Origin"
   },
   "body": {
-    "uploadID": "up_lmcQDh43ZY0ry0PPAjrM",
-    "expiresAt": "2026-11-20T19:00:08.8Z",
-    "recordings": 2,
+    "uploadID": "up_aHfkYKxAFFzw4aISbpZp",
+    "expiresAt": "2026-11-20T19:00:06.6Z",
+    "recordings": 3,
     "clip": {
-      "url": "https://r2.test/draft/st_lRmyFreIO9XhCkbxgqo7/up_lmcQDh43ZY0ry0PPAjrM.mp4",
+      "url": "https://r2.test/draft/st_lRmyFreIO9XhCkbxgqo7/up_aHfkYKxAFFzw4aISbpZp.mp4",
       "method": "PUT",
       "headers": {
         "Content-Type": "video/mp4"
       },
-      "expiresAt": "2026-11-20T18:05:08.8Z"
+      "expiresAt": "2026-11-20T18:05:06.6Z"
     },
     "still": {
-      "url": "https://r2.test/draft/st_lRmyFreIO9XhCkbxgqo7/up_lmcQDh43ZY0ry0PPAjrM.jpg",
+      "url": "https://r2.test/draft/st_lRmyFreIO9XhCkbxgqo7/up_aHfkYKxAFFzw4aISbpZp.jpg",
       "method": "PUT",
       "headers": {
         "Content-Type": "image/jpeg"
       },
-      "expiresAt": "2026-11-20T18:05:08.8Z"
+      "expiresAt": "2026-11-20T18:05:06.6Z"
     }
   }
 }

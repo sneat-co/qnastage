@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ type questionObjects struct {
 	data map[string][]byte
 }
 
-const questionStoreOrigin = "https://objects.invalid/"
+const questionStoreOrigin = "https://r2.test/"
 
 func (o *questionObjects) BeginResumableUpload(_ context.Context, key, mime string, expiry time.Time) (facade4askstage.UploadLink, error) {
 	return facade4askstage.UploadLink{URL: questionStoreOrigin + key, Method: http.MethodPut, Headers: map[string]string{"Content-Type": mime}, ExpiresAt: expiry}, nil
@@ -53,7 +54,8 @@ func (o *questionObjects) CreateOnly(_ context.Context, key, _ string, b []byte)
 	return objectETag(b), nil
 }
 
-func TestRecordedQuestionHTTP(t *testing.T) {
+func recordedQuestionScenario(t *testing.T) []recorded {
+	t.Helper()
 	e := newEnv(t)
 	files := &questionObjects{data: map[string][]byte{}}
 	o := options(e.clock, 2)
@@ -68,32 +70,32 @@ func TestRecordedQuestionHTTP(t *testing.T) {
 		require.NoError(t, err)
 		return string(b)
 	}
-	choose := func(id string) facade4askstage.ChooseResult {
+	choose := func(id string) (facade4askstage.ChooseResult, *httptest.ResponseRecorder) {
 		t.Helper()
 		w := e.must(http.MethodPost, PathVideoChoose, uidViewerA, encode(VideoBody{Code: e.code, RequestID: id}))
 		var r facade4askstage.ChooseResult
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &r))
-		return r
+		return r, w
 	}
-	discard := choose("discard-original")
+	discard, _ := choose("discard-original")
 	discarded := e.must(http.MethodPost, PathVideoDiscard, uidViewerA, encode(VideoBody{Code: e.code, UploadID: discard.UploadID}))
 	require.JSONEq(t, `{"done":true}`, discarded.Body.String())
 
-	bad := choose("invalid-media")
+	bad, _ := choose("invalid-media")
 	files.data[strings.TrimPrefix(bad.Clip.URL, questionStoreOrigin)] = []byte("not an MP4")
 	files.data[strings.TrimPrefix(bad.Still.URL, questionStoreOrigin)] = cliptest.JPEG(20, 10)
 	refused := e.do(http.MethodPost, PathVideoCheck, uidViewerA, encode(VideoBody{Code: e.code, UploadID: bad.UploadID}))
 	require.Equal(t, http.StatusUnprocessableEntity, refused.Code, refused.Body.String())
 	require.Contains(t, refused.Body.String(), "clip_refused")
 	e.must(http.MethodPost, PathVideoDiscard, uidViewerA, encode(VideoBody{Code: e.code, UploadID: bad.UploadID}))
-	take := choose("selected-take")
-	clip := cliptest.MP4(21000, 1)
+	take, chosen := choose("selected-take")
+	clip := cliptest.MP4(30000, 1)
 	files.data[strings.TrimPrefix(take.Clip.URL, questionStoreOrigin)] = clip
 	files.data[strings.TrimPrefix(take.Still.URL, questionStoreOrigin)] = cliptest.JPEG(160, 100)
 	checked := e.must(http.MethodPost, PathVideoCheck, uidViewerA, encode(VideoBody{Code: e.code, UploadID: take.UploadID}))
 	var check facade4askstage.CheckResult
 	require.NoError(t, json.Unmarshal(checked.Body.Bytes(), &check))
-	require.Equal(t, 21, check.Seconds)
+	require.Equal(t, 30, check.Seconds)
 	require.NotEmpty(t, check.CheckID)
 	question := VideoBody{Code: e.code, UploadID: take.UploadID, CheckID: check.CheckID, RequestID: "submitted-take", Text: "How do you record?", DisplayName: "Viewer"}
 	wrong := question
@@ -148,4 +150,5 @@ func TestRecordedQuestionHTTP(t *testing.T) {
 	require.GreaterOrEqual(t, denied.Code, 400)
 	answer := e.must(http.MethodPost, PathRejectAllFromPerson, uidModerator, encode(reject))
 	require.Contains(t, answer.Body.String(), "rejected")
+	return []recorded{{PathVideoChoose, chosen}, {PathVideoCheck, checked}, {PathVideoSend, sent}, {PathVideoDiscard, discarded}}
 }

@@ -246,3 +246,20 @@ func TestEntryValidate(t *testing.T) {
 		wantInvalid(t, name, e.Validate())
 	}
 }
+
+func TestPublicClipRequiresCurrentApprovalAndName(t *testing.T) {
+	for _, status := range []string{QuestionApproved, QuestionPresenting, QuestionFinished, QuestionHidden, QuestionPending, QuestionRejected} {
+		q := &QuestionDbo{Status: status, Video: &QuestionVideo{Pub: testPub}}
+		if got, want := q.HasPublicClip(testPub), status == QuestionApproved || status == QuestionPresenting || status == QuestionFinished; got != want {
+			t.Errorf("status %s: public=%v, want %v", status, got, want)
+		}
+		q.Video.Purge = true
+		if q.HasPublicClip(testPub) {
+			t.Fatalf("public while purging in %s", status)
+		}
+	}
+	q := &QuestionDbo{Status: QuestionApproved, Video: &QuestionVideo{Pub: testPub}}
+	if q.HasPublicClip("") || q.HasPublicClip("stale-name") {
+		t.Fatal("an empty or superseded name served the file")
+	}
+}

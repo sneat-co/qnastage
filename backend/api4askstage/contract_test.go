@@ -151,6 +151,7 @@ func TestContract(t *testing.T) {
 		t.Fatal("video Start contract did not exercise both provider ports")
 	}
 	responses = append(responses, recorded{name: "start_video_show", w: started})
+	responses = append(responses, recordedQuestionScenario(t)...)
 	responses = append(responses, callInScenario(t)...)
 	responses = append(responses, promptScenario(t)...)
 	responses = append(responses, turnScenario(t)...)
