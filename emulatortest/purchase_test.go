@@ -3,6 +3,7 @@
 package emulatortest
 
 import (
+	"bytes"
 	"context"
 	"testing"
 	"time"
@@ -27,10 +28,72 @@ import (
 )
 
 type emulatorFunding struct {
-	order   s.Order
-	invoice s.Invoice
-	at      time.Time
-	stopped bool
+	order     s.Order
+	invoice   s.Invoice
+	at        time.Time
+	stopped   bool
+	reference string
+}
+
+// These ports stand in only for the channel and payment providers. AskStage
+// performs quote signing, admission, reference validation and settlement.
+var purchaseChannel = s.ChannelLocator{Platform: "youtube", Handle: "@pilot"}
+
+const purchaseChannelID = "UCaaaaaaaaaaaaaaaaaaaaaa"
+const merchant = "acct_emulator"
+
+func (e *emulatorFunding) ResolvePurchaseAudience(_ context.Context, scope s.Scope, locator s.ChannelLocator) (s.VerifiedAudience, error) {
+	if scope != e.order.Scope || locator != purchaseChannel {
+		return s.VerifiedAudience{}, s.ErrAudienceUnverified
+	}
+	return s.VerifiedAudience{Platform: locator.Platform, Handle: locator.Handle, ChannelID: purchaseChannelID,
+		Subscribers: 900, Source: "read", MeasuredAt: e.at}, nil
+}
+func (e *emulatorFunding) ReadBoundedOrder(_ context.Context, scope s.Scope, id string) (s.Order, bool, error) {
+	if scope != e.order.Scope {
+		return s.Order{}, false, s.ErrConflict
+	}
+	if e.order.ID == "" {
+		return s.Order{}, false, nil
+	}
+	if id != e.order.ID {
+		return s.Order{}, false, s.ErrConflict
+	}
+	return e.order, true, nil
+}
+func (e *emulatorFunding) admit(o s.Order, reference string) (s.Order, error) {
+	if o.Scope != e.order.Scope || o.Offer != e.order.Offer || o.ID == "" || o.Offer.Recurring() != (reference != "") {
+		return s.Order{}, s.ErrConflict
+	}
+	if e.order.ID != "" && (e.order != o || e.reference != reference) {
+		return s.Order{}, s.ErrConflict
+	}
+	e.order, e.reference = o, reference
+	return o, nil
+}
+func (e *emulatorFunding) AdmitPackOrder(_ context.Context, o s.Order) (s.Order, error) {
+	return e.admit(o, "")
+}
+func (e *emulatorFunding) AdmitBoundedOrder(_ context.Context, o s.Order, ref string) (s.Order, error) {
+	return e.admit(o, ref)
+}
+func (e *emulatorFunding) ReadBoundedReference(_ context.Context, o s.Order) (string, error) {
+	if o != e.order || e.reference == "" {
+		return "", s.ErrConflict
+	}
+	return e.reference, nil
+}
+func (e *emulatorFunding) OpenBoundedSetup(ctx context.Context, id string) (string, error) {
+	if e.reference == "" {
+		return "", s.ErrConflict
+	}
+	return e.Open(ctx, id)
+}
+func (e *emulatorFunding) OpenPackCheckout(ctx context.Context, id string) (string, error) {
+	if e.order.Offer.Recurring() {
+		return "", s.ErrConflict
+	}
+	return e.Open(ctx, id)
 }
 
 func (e *emulatorFunding) OpenOrder(_ context.Context, scope s.Scope, key string, offer s.Offer) (s.Order, error) {
@@ -94,7 +157,7 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			offer, err := s.SelectOffer(tc.plan, "0")
 			require.NoError(t, err)
 			at := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
-			ports := &emulatorFunding{at: at, order: s.Order{ID: "order", Scope: scope, Offer: offer}, invoice: s.Invoice{OrderID: "order", ID: "in_paid", PaymentID: "pi_paid", PaidAt: at, AmountCents: offer.PaidCents, Currency: "EUR"}}
+			ports := &emulatorFunding{at: at, order: s.Order{Scope: scope, Offer: offer}, invoice: s.Invoice{ID: "in_paid", PaymentID: "pi_paid", PaidAt: at, AmountCents: offer.PaidCents, Currency: "EUR"}}
 			if offer.Recurring() {
 				ports.invoice.Start = at
 				ports.invoice.End = at.AddDate(0, 0, 28)
@@ -112,7 +175,7 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 					return err
 				}
 				return tx.Insert(ctx, record.NewRecordWithData(showKey, &dbo4askstage.ShowDbo{
-					State: dbo4askstage.ShowStatePlanning, Channel: &dbo4askstage.ShowChannel{Platform: "youtube", Handle: "@pilot"},
+					State: dbo4askstage.ShowStatePlanning, Channel: &dbo4askstage.ShowChannel{Platform: "youtube", Handle: "@secondchannel"},
 					Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo, Source: "read", ReadAt: at, Band: "Up to 999"},
 				}))
 			}))
@@ -120,20 +183,51 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
 				return err
 			}
-			endedAt := at.Add(12 * time.Minute)
+			liveAt := at.Add(5 * time.Minute)
+			endedAt := liveAt.Add(12 * time.Minute)
+			observedAt := at
+			now := func() time.Time { return observedAt }
 			finalized := false
-			evidence := store.RecordedShowEvidence{Now: func() time.Time { return endedAt }, VerifyFinalMeasurement: func(_ context.Context, _ dal.ReadTransaction, show dal4askstage.ShowRef, snapshot *dbo4askstage.ShowDbo) error {
+			evidence := store.RecordedShowEvidence{Now: now, MaxAudienceAge: 5 * time.Minute, VerifyFinalMeasurement: func(_ context.Context, _ dal.ReadTransaction, show dal4askstage.ShowRef, snapshot *dbo4askstage.ShowDbo) error {
 				if !finalized || show != ref || !snapshot.EndedAt.Equal(endedAt) {
 					return store.ErrShowEvidencePending
 				}
 				return nil
 			}}
-			services, err := store.NewServices(db, ports, ports, ports, evidence, credit, func() time.Time { return at })
+			services, err := store.NewServices(db, ports, ports, ports, evidence, credit, now)
 			require.NoError(t, err)
-			_, err = services.Commerce.OpenCheckout(ctx, scope, ports.order.ID, offer)
+			keys, err := s.NewQuoteKeys("local", map[string][]byte{"local": bytes.Repeat([]byte{7}, 32)})
 			require.NoError(t, err)
-			for range 2 {
-				require.NoError(t, services.Commerce.Settle(ctx, ports.invoice))
+			orders, err := s.NewBoundedOrders(ports, keys, "test", merchant, now)
+			require.NoError(t, err)
+			checkout, err := s.NewAudienceCheckout(ports, orders, orders, now, 5*time.Minute, keys)
+			require.NoError(t, err)
+			const request = "buy-shows"
+			quote, err := checkout.Quote(ctx, scope, purchaseChannel, tc.plan, request)
+			require.NoError(t, err)
+			require.Equal(t, offer.PaidCents, quote.AmountMinor)
+			_, err = checkout.Confirm(ctx, scope, purchaseChannel, tc.plan, quote.Revision, "other-request")
+			require.ErrorIs(t, err, s.ErrPurchaseQuoteChanged)
+			require.Empty(t, ports.order.ID)
+			url, err := checkout.Confirm(ctx, scope, purchaseChannel, tc.plan, quote.Revision, request)
+			require.NoError(t, err)
+			require.NotEmpty(t, url)
+			ports.invoice.OrderID = ports.order.ID
+			if offer.Recurring() {
+				_, err = services.Commerce.OpenCheckout(ctx, scope, request, offer)
+				require.ErrorIs(t, err, s.ErrCheckoutPlanUnavailable)
+				require.ErrorIs(t, services.Commerce.Settle(ctx, ports.invoice), s.ErrConflict)
+				original, err := keys.OpenRenewalReference("test", merchant, ports.order, ports.reference)
+				require.NoError(t, err)
+				require.Equal(t, s.ProviderRenewalReference{Channel: s.RenewalReference{Platform: purchaseChannel.Platform, ChannelID: purchaseChannelID}}, original)
+				for range 2 {
+					require.NoError(t, services.Commerce.SettleReviewed(ctx, ports.invoice, original))
+				}
+			} else {
+				require.Empty(t, ports.reference)
+				for range 2 {
+					require.NoError(t, services.Commerce.Settle(ctx, ports.invoice))
+				}
 			}
 			reserve := func() error {
 				return db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
@@ -141,7 +235,7 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 					if err := tx.Get(ctx, record.NewRecordWithData(showKey, &show)); err != nil {
 						return err
 					}
-					return services.Bookings.Reserve(ctx, tx, ref, f.Caller{UserID: scope.PayerUserID}, &show, at, at)
+					return services.Bookings.Reserve(ctx, tx, ref, f.Caller{UserID: scope.PayerUserID}, &show, observedAt, liveAt)
 				})
 			}
 			require.ErrorIs(t, reserve(), store.ErrShowEvidencePending)
@@ -150,14 +244,22 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 				return tx.Update(ctx, showKey, []update.Update{update.ByFieldPath([]string{"level", "subscribers"}, int64(0))})
 			}))
 			require.Equal(t, new(int64(0)), read[dbo4askstage.ShowDbo](t, db, showKey).Level.Subscribers)
+			observedAt = liveAt
+			require.ErrorIs(t, reserve(), s.ErrAudienceUnverified)
+			lotKey := dal4askstage.NewPurchaseKey(ref.SpaceID, ports.invoice.ID)
+			require.Zero(t, read[dbo4askstage.PurchaseDbo](t, db, lotKey).Reserved)
+			require.NoError(t, db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+				return tx.Update(ctx, showKey, []update.Update{update.ByFieldPath([]string{"level", "readAt"}, observedAt)})
+			}))
 			require.NoError(t, reserve())
 			_, err = services.Commerce.QuoteReturn(ctx, scope, ports.invoice.ID)
 			require.ErrorIs(t, err, s.ErrConflict)
 			require.NoError(t, db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 				return tx.Update(ctx, showKey, []update.Update{update.ByFieldName("state", dbo4askstage.ShowStateEnded),
-					update.ByFieldName("liveAt", at), update.ByFieldName("endedAt", endedAt),
-					update.ByFieldName("stream", dbo4askstage.ShowStream{Measurement: "complete", Intervals: []dbo4askstage.StreamInterval{{Start: at, Stop: &endedAt}}})})
+					update.ByFieldName("liveAt", liveAt), update.ByFieldName("endedAt", endedAt),
+					update.ByFieldName("stream", dbo4askstage.ShowStream{Measurement: "complete", Intervals: []dbo4askstage.StreamInterval{{Start: liveAt, Stop: &endedAt}}})})
 			}))
+			observedAt = endedAt
 			require.ErrorIs(t, services.Bookings.ResolveEnded(ctx, ref), store.ErrShowEvidencePending)
 			finalized = true
 			for range 2 {
@@ -176,6 +278,9 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			require.EqualValues(t, tc.refund, reloaded.Data.Wallet["EUR"].Balance)
 			lot := read[dbo4askstage.PurchaseDbo](t, db, dal4askstage.NewPurchaseKey(ref.SpaceID, ports.invoice.ID))
 			require.True(t, lot.Closed)
+			if offer.Recurring() {
+				require.Equal(t, &dbo4askstage.PurchaseRenewalReference{Platform: purchaseChannel.Platform, ChannelID: purchaseChannelID}, lot.RenewalReference)
+			}
 			require.Equal(t, 1, lot.Delivered)
 			require.Zero(t, lot.Reserved)
 			require.Nil(t, lot.PendingReturn)
