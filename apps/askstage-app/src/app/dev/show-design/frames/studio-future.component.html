@@ -1,0 +1,388 @@
+<askstage-sd-styles />
+<ion-header>
+  <ion-toolbar color="light">
+    <ion-title
+      ><span class="kicker">Studio · control room</span><br />{{
+        title
+      }}</ion-title
+    >
+    @if (state === 'live') {
+      <ion-badge slot="end" color="danger" style="margin-right: 12px"
+        >LIVE {{ $clock() }}</ion-badge
+      >
+    } @else {
+      <ion-badge slot="end" color="dark" style="margin-right: 12px">{{
+        state
+      }}</ion-badge>
+    }
+  </ion-toolbar>
+</ion-header>
+<ion-content>
+  <div class="room">
+    <div class="col">
+      <section class="monitor-card" aria-label="Program monitor">
+        <div class="sd-tagline">
+          <b>Program</b>
+          <askstage-sd-tag
+            scope="exploratory"
+            note="monitor UI; picture itself MVP built (#121)"
+          /><askstage-sd-sim />
+          <span class="spacer"></span>
+          <div class="sd-row" role="group" aria-label="Orientation">
+            <button
+              type="button"
+              class="sd-plain"
+              data-test="orient-landscape"
+              [attr.aria-pressed]="$orientation() === 'landscape'"
+              (click)="$orientation.set('landscape')"
+            >
+              Landscape 16:9
+            </button>
+            <button
+              type="button"
+              class="sd-plain"
+              data-test="orient-portrait"
+              [attr.aria-pressed]="$orientation() === 'portrait'"
+              (click)="$orientation.set('portrait')"
+            >
+              Portrait 9:16
+            </button>
+          </div>
+        </div>
+        <div
+          class="monitor"
+          [class.portrait]="$orientation() === 'portrait'"
+          [style.background]="$backdrop()"
+          data-test="monitor"
+          role="img"
+          [attr.aria-label]="
+            'Simulated ' +
+            $orientation() +
+            ' program, background ' +
+            $background()
+          "
+        >
+          <div class="tiles" [class]="'tiles n' + $onStage().length">
+            @for (p of $onStage(); track p.userID) {
+              <div
+                class="sd-tile"
+                [style.background]="'hsl(' + p.hue + ' 35% 42%)'"
+              >
+                {{ p.initials }}
+                <span class="sd-cap"
+                  ><b>{{ name(p) }}</b>
+                  @if (note(p)) {
+                    <span>{{ note(p) }}</span>
+                  }
+                </span>
+              </div>
+            }
+          </div>
+          @if ($card()) {
+            <div class="qcard" aria-hidden="true">
+              <small>Next question</small>{{ $questions()[0]?.text }}
+            </div>
+          }
+          <div class="band">AskStage.tv &#64;alexlive</div>
+        </div>
+        <p class="sd-small sd-muted pad">
+          @if ($orientation() === 'portrait') {
+            Portrait with 3+ people: dominant-top fallback (the first speaker
+            large on top).
+          } @else {
+            Layout: {{ $layout() }} · background {{ $background() }}
+          }
+        </p>
+        <p class="sd-note sd-small">{{ renderNote }}</p>
+      </section>
+
+      <ion-card>
+        <ion-item-divider color="light"
+          ><ion-label
+            ><h2>Stage</h2>
+            <p>
+              <askstage-sd-tag
+                scope="missing"
+                note="backstage + guest join (R6.7, R7.1a)"
+              />
+              <askstage-sd-tag
+                scope="spike"
+                note="2-line caption"
+              /><askstage-sd-sim /></p></ion-label
+        ></ion-item-divider>
+        <div class="lanes">
+          <section aria-labelledby="lane-stage">
+            <h3 id="lane-stage">
+              On stage
+              <ion-badge color="danger">{{ $onStage().length }}</ion-badge>
+            </h3>
+            @for (p of $onStage(); track p.userID) {
+              <div class="person">
+                <span
+                  class="sd-avatar"
+                  [style.background]="'hsl(' + p.hue + ' 45% 45%)'"
+                  aria-hidden="true"
+                  >{{ p.initials }}</span
+                >
+                <span class="who"
+                  ><b>{{ name(p) }}</b
+                  ><span class="sd-small sd-muted">{{
+                    note(p) || p.role
+                  }}</span></span
+                >
+                <ion-button
+                  size="small"
+                  fill="outline"
+                  [attr.data-test]="'backstage-' + p.userID"
+                  (click)="toBackstage(p)"
+                  >Back to backstage</ion-button
+                >
+                <ion-button
+                  size="small"
+                  fill="clear"
+                  (click)="
+                    $editing.set($editing() === p.userID ? undefined : p.userID)
+                  "
+                  >Caption</ion-button
+                >
+              </div>
+              @if ($editing() === p.userID) {
+                <askstage-sd-caption-editor
+                  [person]="p"
+                  [value]="$captions()[p.userID]"
+                  (draft)="$preview.set({ id: p.userID, caption: $event })"
+                  (saved)="saveCaption(p, $event)"
+                  (cancelled)="$editing.set(undefined); $preview.set(undefined)"
+                />
+              }
+            }
+          </section>
+          <section aria-labelledby="lane-back">
+            <h3 id="lane-back">
+              Backstage
+              <ion-badge color="light">{{ $backstage().length }}</ion-badge>
+            </h3>
+            @for (p of $backstage(); track p.userID) {
+              <div class="person">
+                <span
+                  class="sd-avatar"
+                  [style.background]="'hsl(' + p.hue + ' 45% 45%)'"
+                  aria-hidden="true"
+                  >{{ p.initials }}</span
+                >
+                <span class="who"
+                  ><b>{{ name(p) }}</b
+                  ><span class="sd-small sd-muted">{{ p.role }}</span></span
+                >
+                <ion-button
+                  size="small"
+                  [attr.data-test]="'stage-' + p.userID"
+                  (click)="toStage(p)"
+                  >Move to stage</ion-button
+                >
+              </div>
+            } @empty {
+              <p class="sd-small sd-muted">Nobody backstage.</p>
+            }
+          </section>
+        </div>
+        <p class="sd-note sd-small">
+          Backstage audio is never in the broadcast (layout
+          <code>participants.audio</code> lists only on-stage people, on every
+          start and update). Headphones advised backstage.
+        </p>
+      </ion-card>
+    </div>
+
+    <div class="col side">
+      <ion-card>
+        <ion-item-divider color="light"
+          ><ion-label
+            ><h2>Destinations</h2>
+            <p>
+              <askstage-sd-tag
+                scope="exploratory"
+                note="live status view; Twitch not MVP-approved"
+              /><askstage-sd-sim /></p></ion-label
+        ></ion-item-divider>
+        <ion-list lines="full">
+          @for (d of destinations; track d.name) {
+            <ion-item>
+              <ion-label class="ion-text-wrap"
+                ><h3>{{ d.name }}</h3>
+                <p>
+                  {{ d.orientation }}
+                  @if (d.note) {
+                    · {{ d.note }}
+                  }
+                </p></ion-label
+              >
+              <ion-badge slot="end" [color]="d.color">{{ d.status }}</ion-badge>
+            </ion-item>
+          }
+        </ion-list>
+      </ion-card>
+
+      <ion-card class="desk-only">
+        <ion-item-divider color="light"
+          ><ion-label
+            ><h2>Background</h2>
+            <p>
+              <askstage-sd-tag
+                scope="built"
+                note="8 presets (#121)"
+              /></p></ion-label
+        ></ion-item-divider>
+        <div class="bgs" role="group" aria-label="Background">
+          @for (b of presets; track b.id) {
+            <button
+              type="button"
+              [attr.data-test]="'bg-' + b.id"
+              [attr.aria-pressed]="$background() === b.id"
+              (click)="pickBackground(b.id, b.title)"
+            >
+              <img [src]="b.thumbURL" [alt]="b.title" /><span>{{
+                b.title
+              }}</span>
+            </button>
+          }
+        </div>
+      </ion-card>
+
+      <ion-card class="desk-only">
+        <ion-item-divider color="light"
+          ><ion-label
+            ><h2>Layout</h2>
+            <p>
+              <askstage-sd-tag
+                scope="exploratory"
+                note="AskStage-managed presets only, no editor"
+              /></p></ion-label
+        ></ion-item-divider>
+        <div class="sd-row pad" role="group" aria-label="Layout preset">
+          @for (l of layouts; track l) {
+            <button
+              type="button"
+              class="sd-plain"
+              [attr.aria-pressed]="$layout() === l"
+              (click)="$layout.set(l)"
+            >
+              {{ l }}
+            </button>
+          }
+        </div>
+      </ion-card>
+
+      <ion-card>
+        <ion-item-divider color="light"
+          ><ion-label
+            ><h2>Questions</h2>
+            <p>
+              <askstage-sd-tag scope="built" />
+              <askstage-sd-tag
+                scope="exploratory"
+                note="Next question card"
+              /><askstage-sd-sim /></p></ion-label
+        ></ion-item-divider>
+        <ion-list lines="full">
+          @for (q of $questions(); track q.id; let i = $index) {
+            <ion-item>
+              <ion-label class="ion-text-wrap"
+                ><h3>{{ q.text }}</h3>
+                <p>
+                  {{ q.status === 'onair' ? 'On air' : q.votes + ' votes' }}
+                </p></ion-label
+              >
+            </ion-item>
+          }
+          <ion-item lines="none">
+            <ion-button
+              size="small"
+              data-test="next-question"
+              (click)="nextQuestion()"
+              >Show "Next question" card</ion-button
+            >
+          </ion-item>
+          <ion-item lines="none"
+            ><ion-note class="ion-text-wrap sd-small"
+              >Card animation needs a hosted web overlay; baseline layout
+              changes are a hard cut.</ion-note
+            ></ion-item
+          >
+        </ion-list>
+      </ion-card>
+
+      <ion-card class="desk-only">
+        <ion-item-divider color="light"
+          ><ion-label
+            ><h2>Poll</h2>
+            <p><askstage-sd-tag scope="p5" /><askstage-sd-sim /></p></ion-label
+          ><ion-badge
+            slot="end"
+            [color]="$poll() === 'open' ? 'danger' : 'light'"
+            >{{ $poll() }}</ion-badge
+          ></ion-item-divider
+        >
+        <ion-list lines="none">
+          <ion-item
+            ><ion-label class="ion-text-wrap"
+              ><h3>Which pan should a beginner buy first?</h3></ion-label
+            ></ion-item
+          >
+          @if ($poll() !== 'draft') {
+            @for (o of pollOptions; track o.text) {
+              <ion-item
+                ><ion-label
+                  ><p class="sd-row" style="justify-content: space-between">
+                    <span>{{ o.text }}</span
+                    ><b>{{ o.pct }}%</b>
+                  </p>
+                  <div class="sd-bar">
+                    <span [style.width.%]="o.pct"></span></div></ion-label
+              ></ion-item>
+            }
+          }
+          <ion-item>
+            @switch ($poll()) {
+              @case ('draft') {
+                <ion-button
+                  size="small"
+                  (click)="$poll.set('open'); say('Poll opened (simulated).')"
+                  >Open poll</ion-button
+                >
+              }
+              @case ('open') {
+                <ion-button
+                  size="small"
+                  color="danger"
+                  (click)="
+                    $poll.set('closed');
+                    say(
+                      'Poll closing; delayed viewers get ~30 s more (simulated).'
+                    )
+                  "
+                  >Close poll</ion-button
+                >
+              }
+              @default {
+                <ion-button
+                  size="small"
+                  fill="outline"
+                  (click)="$poll.set('draft')"
+                  >New poll</ion-button
+                >
+              }
+            }
+          </ion-item>
+        </ion-list>
+      </ion-card>
+      <p class="sd-note sd-small mobile-only">
+        Desktop-first: on a phone the control room shows the monitor, stage,
+        destinations and questions only.
+      </p>
+    </div>
+  </div>
+  <p class="sd-note" role="status" aria-live="polite" data-test="announce">
+    {{ $announce() || 'Every control here is simulated.' }}
+  </p>
+</ion-content>
