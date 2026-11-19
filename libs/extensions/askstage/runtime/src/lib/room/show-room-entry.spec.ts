@@ -285,13 +285,7 @@ describe('free demo room entry', () => {
       message: expect.stringContaining('used its free demo'),
     });
   });
-  it('tells a guest the host has not opened the room, as a refusal or a 409', async () => {
-    const refused = vi
-      .fn()
-      .mockResolvedValue({ outcome: 'refused', reason: 'room_not_open' });
-    await expect(run(refused)).rejects.toMatchObject({
-      message: 'The host hasn’t opened this demo room yet.',
-    });
+  it('tells a guest the host has not opened the room (409 room_not_open)', async () => {
     const conflict = vi.fn().mockRejectedValue(
       new HttpErrorResponse({
         status: 409,

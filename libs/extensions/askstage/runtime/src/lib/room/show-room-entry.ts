@@ -101,11 +101,9 @@ export function createShowRoomEntry(
       const message =
         pass.reason === 'ended' || pass.reason === 'cancelled'
           ? 'This show is over. Return to the dashboard.'
-          : pass.reason === 'room_not_open' || pass.reason === 'not_opened'
-            ? NOT_OPENED
-            : viewer
-              ? NOT_A_VIEWER
-              : 'You cannot enter this video room. Return to the dashboard.';
+          : viewer
+            ? NOT_A_VIEWER
+            : 'You cannot enter this video room. Return to the dashboard.';
       throw new MeetingEntryError('entry-refused', message, false);
     }
     throw new MeetingEntryError(

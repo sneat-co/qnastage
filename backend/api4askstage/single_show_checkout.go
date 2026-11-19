@@ -28,14 +28,23 @@ type openSingleShowCheckoutBody struct {
 type singleShowCheckoutQuoteAnswer struct {
 	SpaceID        coretypes.SpaceID         `json:"spaceID"`
 	ShowID         string                    `json:"showID"`
-	Channel        dbo4askstage.ShowChannel  `json:"channel"`
-	Tier           string                    `json:"tier"`
+	Channel        *dbo4askstage.ShowChannel `json:"channel,omitempty"`
+	Tier           string                    `json:"tier,omitempty"`
 	PriceCents     int                       `json:"priceCents"`
 	Currency       string                    `json:"currency"`
 	ScheduledStart time.Time                 `json:"scheduledStart"`
 	QuoteRevision  string                    `json:"quoteRevision"`
 	Terms          f.SingleShowCheckoutTerms `json:"terms"`
 	Demo           bool                      `json:"demo,omitempty"`
+}
+
+// quoteChannel is the quote's verified channel, or nil when there is none: a
+// demo has no channel, and its quote must not carry an empty one.
+func quoteChannel(c dbo4askstage.ShowChannel) *dbo4askstage.ShowChannel {
+	if c.Platform == "" && c.Handle == "" {
+		return nil
+	}
+	return &c
 }
 
 type singleShowCheckoutAnswer struct {

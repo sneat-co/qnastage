@@ -5,6 +5,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { IonButton } from '@ionic/angular/ion-button';
 import {
   MEETING_ROOM_LABELS_EN,
@@ -19,7 +20,7 @@ import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
  */
 @Component({
   selector: 'askstage-show-room-panel',
-  imports: [IonButton, MeetingRoomComponent],
+  imports: [IonButton, MeetingRoomComponent, RouterLink],
   providers: [provideDailyRoomAdapter()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -28,25 +29,24 @@ import { provideDailyRoomAdapter } from '@sneat/ext-meeting/daily';
         backLabel() ?? 'Back to dashboard'
       }}</ion-button>
       <p>{{ description() }}</p>
+      @if (planDemoLink()) {
+        <a
+          data-test="plan-demo"
+          routerLink="/shows/new"
+          [queryParams]="{ level: 'demo' }"
+          >Plan a new demo</a
+        >
+      }
       @for (session of sessions(); track session) {
-        @if (viewOnly()) {
-          <!-- A viewer joins view-only (@sneat/ext-meeting 0.3.0): no camera, no microphone, nothing published. -->
-          <sneat-meeting-room
-            data-test="viewer-room"
-            [labels]="labels()"
-            [requestEntry]="session.enter"
-            [entryTimeoutMs]="65000"
-            [viewOnly]="true"
-            (back)="closed.emit()"
-          />
-        } @else {
-          <sneat-meeting-room
-            [labels]="labels()"
-            [requestEntry]="session.enter"
-            [entryTimeoutMs]="65000"
-            (back)="closed.emit()"
-          />
-        }
+        <!-- A viewer joins view-only (@sneat/ext-meeting 0.3.0): no camera, no microphone, nothing published. -->
+        <sneat-meeting-room
+          [attr.data-test]="viewOnly() ? 'viewer-room' : null"
+          [labels]="labels()"
+          [requestEntry]="session.enter"
+          [entryTimeoutMs]="65000"
+          [viewOnly]="viewOnly()"
+          (back)="closed.emit()"
+        />
       }
     </section>
   `,
@@ -60,6 +60,8 @@ export class ShowRoomPanelComponent {
   );
   /** A viewer: camera and microphone off, nothing published. */
   readonly viewOnly = input(false);
+  /** A demo host: offer to plan a new demo (the room can be refused when no free slot is left). */
+  readonly planDemoLink = input(false);
   readonly closed = output<void>();
   protected readonly labels = computed(() => {
     const label = this.backLabel();

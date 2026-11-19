@@ -128,20 +128,14 @@ describe('Video Start without a target', () => {
     });
     expect('target' in api.post.mock.calls[0][1]).toBe(false);
   });
-  it('words a full free-demo pool with the time it frees, in our own text', async () => {
+  it('tells the host to open the demo room first when Go live answers room_not_open', async () => {
     const { api, source, controller } = mount();
     api.post.mockReturnValue(
       throwError(
         () =>
           new HttpErrorResponse({
             status: 409,
-            error: {
-              error: {
-                code: 'demo_pool_full',
-                message: 'server text',
-                nextFreeAt: '2026-11-19T16:20:00Z',
-              },
-            },
+            error: { error: { code: 'room_not_open', message: 'server text' } },
           }),
       ),
     );
@@ -149,24 +143,22 @@ describe('Video Start without a target', () => {
       .start(show, undefined, controller.signal)
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(GoLiveRefused);
-    expect((err as Error).message).toContain('free demos are taken');
-    expect((err as Error).message).toContain('The next one frees at');
-    expect((err as Error).message).not.toContain('server text');
+    expect((err as GoLiveRefused).roomNotOpen).toBe(true);
+    expect((err as Error).message).toBe('Open the demo room first');
   });
-  it('words an account that used its free demo', async () => {
+  it('keeps the unknown-outcome text for every other refusal', async () => {
     const { api, source, controller } = mount();
     api.post.mockReturnValue(
       throwError(
         () =>
           new HttpErrorResponse({
             status: 409,
-            error: { error: { code: 'demo_account_used' } },
+            error: { error: { code: 'demo_pool_full' } },
           }),
       ),
     );
-    const err = await source
-      .start(show, undefined, controller.signal)
-      .catch((e: unknown) => e);
-    expect((err as Error).message).toContain('used its free demo');
+    await expect(
+      source.start(show, undefined, controller.signal),
+    ).rejects.toThrow(UNKNOWN_VIDEO_START);
   });
 });

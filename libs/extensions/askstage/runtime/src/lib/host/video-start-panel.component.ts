@@ -215,6 +215,15 @@ function endpointIdentity(url: string, key: string): string {
             ></ion-item
           >
         }
+        @if ($roomFirst()) {
+          <ion-item
+            ><ion-button
+              data-test="open-room-first"
+              (click)="openRoomRequested.emit()"
+              >Open room</ion-button
+            ></ion-item
+          >
+        }
         @if ($message()) {
           <ion-item
             ><ion-label
@@ -243,6 +252,9 @@ function endpointIdentity(url: string, key: string): string {
 export class VideoStartPanelComponent implements OnDestroy {
   readonly context = input.required<VideoStartContext>();
   readonly attempted = output<void>();
+  /** The host must open the demo room before going live: the dashboard opens it. */
+  readonly openRoomRequested = output<void>();
+  readonly $roomFirst = signal(false);
   private readonly source = inject(VideoStartSource);
   readonly $show = signal<PlannedShow | undefined>(undefined);
   readonly $url = signal('');
@@ -333,6 +345,7 @@ export class VideoStartPanelComponent implements OnDestroy {
     const controller = (this.controller = new AbortController());
     this.$busy.set(true);
     this.$message.set('');
+    this.$roomFirst.set(false);
     const target = this.$noStream()
       ? undefined
       : { url: this.$url(), key: this.$key() };
@@ -376,6 +389,7 @@ export class VideoStartPanelComponent implements OnDestroy {
           : UNKNOWN_VIDEO_START,
       );
     } catch (err) {
+      this.$roomFirst.set(err instanceof GoLiveRefused && err.roomNotOpen);
       // Never display or log transport errors, even if a future source includes the body.
       // A refusal of ours (the demo's) carries fixed product text and is safe to show.
       if (this.current(context, controller)) {

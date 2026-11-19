@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/askstage/backend/purchase4askstage"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
@@ -65,7 +66,11 @@ func singleCheckoutHTTP(t *testing.T) (*env, *singleCheckoutPort, string, single
 
 func checkoutBody(t *testing.T, quote singleShowCheckoutQuoteAnswer) string {
 	t.Helper()
-	raw, err := json.Marshal(openSingleShowCheckoutBody{SpaceID: quote.SpaceID, ShowID: quote.ShowID, Channel: quote.Channel, Tier: quote.Tier, PriceCents: quote.PriceCents, Currency: quote.Currency, QuoteRevision: quote.QuoteRevision, Terms: f.SingleShowConsent{Accepted: true, Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms}})
+	var channel dbo4askstage.ShowChannel
+	if quote.Channel != nil {
+		channel = *quote.Channel
+	}
+	raw, err := json.Marshal(openSingleShowCheckoutBody{SpaceID: quote.SpaceID, ShowID: quote.ShowID, Channel: channel, Tier: quote.Tier, PriceCents: quote.PriceCents, Currency: quote.Currency, QuoteRevision: quote.QuoteRevision, Terms: f.SingleShowConsent{Accepted: true, Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms}})
 	require.NoError(t, err)
 	return string(raw)
 }

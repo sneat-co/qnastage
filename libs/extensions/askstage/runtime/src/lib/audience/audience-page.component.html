@@ -14,13 +14,6 @@
           (callerIdentified)="restoreCaller($event)"
         />
       }
-      @if ($state() === 'live') {
-        <askstage-viewer-watch
-          [code]="code()"
-          [signedIn]="$signedIn()"
-          [streamMode]="$live()?.streamMode"
-        />
-      }
       @if (!$signedIn()) {
         <ion-button
           fill="outline"
@@ -36,6 +29,13 @@
 
 <ion-content>
   <div class="page">
+    @if ($state() === 'live') {
+      <askstage-viewer-watch
+        [code]="code()"
+        [signedIn]="$signedIn()"
+        [streamMode]="$live()?.streamMode"
+      />
+    }
     @if ($notFound()) {
       <ion-card>
         <ion-item-divider color="light">

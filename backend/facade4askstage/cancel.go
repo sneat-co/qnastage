@@ -44,14 +44,9 @@ func (f *Facade) CancelShow(ctx context.Context, caller Caller, req ShowRequest)
 		}
 		if s.IsDemo() && s.DemoClaimID != "" && s.State == dbo4askstage.ShowStateScheduled {
 			// An opened demo is spent: Cancel ends it, never refunds (L40),
-			// with the same authority and funding checks as Go live.
+			// with Go live's authority check and no funding check: it moves no money, so a reversed charge must not block the owner or admin (the sweep ends it the same way).
 			if err = f.videoStartAuthority(ctx, tx, show, caller); err != nil {
 				return err
-			}
-			if s.Charge != nil {
-				if err = f.singleShowFunding(show, s, approved); err != nil {
-					return err
-				}
 			}
 			endedDemo = true
 			return endUnstartedDemo(ctx, tx, show, s, f.clock)

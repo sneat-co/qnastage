@@ -317,4 +317,20 @@ describe('a demo show with a second destination', () => {
     await h.panel.start();
     expect(h.source.start.mock.calls[0][3]).toBeUndefined();
   });
+  it('offers Open room when Go live is refused because the demo room is not open', async () => {
+    const h = mount();
+    await h.panel.prepare();
+    h.source.start.mockRejectedValueOnce(
+      new GoLiveRefused('Open the demo room first', true),
+    );
+    const requested = vi.fn();
+    h.panel.openRoomRequested.subscribe(requested);
+    await h.panel.start();
+    h.fixture.detectChanges();
+    expect(h.panel.$message()).toBe('Open the demo room first');
+    h.fixture.nativeElement
+      .querySelector('[data-test=open-room-first]')
+      .click();
+    expect(requested).toHaveBeenCalledOnce();
+  });
 });

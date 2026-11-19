@@ -88,7 +88,7 @@ import {
         @if (quote(); as offer) {
           @let bracket = audienceBracket(offer.tier ?? '');
           <ion-list lines="none">
-            @if (offer.channel; as channel) {
+            @if (!isDemo(offer) && channelOf(offer); as channel) {
               <ion-item
                 ><ion-label class="ion-text-wrap"
                   >Verified channel: {{ channel.platform }} ·
@@ -198,6 +198,13 @@ export class SingleShowCheckoutComponent {
   protected readonly principal = signal<string | undefined>(undefined);
   protected readonly audienceBracket = paidShowAudienceBracket;
   protected readonly policyURL = singleShowPolicyURL;
+  /** A demo has no channel or audience tier, even if the answer carries an empty channel. */
+  protected readonly isDemo = (offer: SingleShowQuote) =>
+    !!offer.demo || !!this.show().level.demo;
+  protected readonly channelOf = (offer: SingleShowQuote) =>
+    offer.channel?.platform?.trim() && offer.channel.handle?.trim()
+      ? offer.channel
+      : undefined;
   protected readonly price = (cents: number) =>
     new Intl.NumberFormat(undefined, {
       style: 'currency',
@@ -334,7 +341,7 @@ export class SingleShowCheckoutComponent {
       }
       const checkout = await this.api.open({
         ...ref,
-        ...(fresh.channel ? { channel: fresh.channel } : {}),
+        ...(this.channelOf(fresh) ? { channel: fresh.channel } : {}),
         ...(fresh.tier ? { tier: fresh.tier } : {}),
         priceCents: fresh.priceCents,
         currency: fresh.currency,

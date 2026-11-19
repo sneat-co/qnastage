@@ -63,10 +63,14 @@ func (f *Facade) holdsViewer(ctx context.Context, tx dal.ReadSession, show dal4a
 }
 
 // legacyViewerContact is a viewer's member contact through the legacy role
-// and contact ports, or "" for anyone without the viewer role.
+// and contact ports, or "" for anyone without the viewer role (a role port that
+// answers "no role on this show" counts as none, not as a failure).
 func (f *Facade) legacyViewerContact(ctx context.Context, show dal4askstage.ShowRef, userID string) (string, error) {
 	roles, err := f.roles.ParticipantRoles(ctx, show.SpaceID, show.ShowID, userID)
-	if err != nil || !slices.Contains(roles, ParticipantRoleViewer) {
+	if noCallerRole(err) || (err == nil && !slices.Contains(roles, ParticipantRoleViewer)) {
+		return "", nil
+	}
+	if err != nil {
 		return "", err
 	}
 	return f.contacts.MemberContactID(ctx, show.SpaceID, userID)

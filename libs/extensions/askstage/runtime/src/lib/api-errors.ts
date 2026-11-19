@@ -80,10 +80,10 @@ const ERROR_TEXT: Record<AskstageErrorCode, string> = {
     'A demo can play 2 video questions. Both have been played.',
   demo_guest_limit: 'A demo can have 2 guests on air. Both have been on air.',
   demo_pool_full:
-    'All the free demos are taken for now. Try again later, or choose the €5 demo.',
+    'All the free demos are taken for now. Try again later, or plan a new demo at €5.',
   room_not_open: 'The host hasn’t opened this demo room yet.',
   demo_account_used:
-    'Your account has used its free demo. Choose the €5 demo instead.',
+    'Your account has used its free demo. To demo sooner, plan a new demo at €5.',
 };
 
 /** create_show's limit_reached names its limit (`error.limit`, slice 5 goldens error_limit_*.json). */
@@ -103,7 +103,6 @@ export function errorCode(err: unknown): AskstageErrorCode | undefined {
     : undefined;
 }
 
-/** The page's text for a refusal, or `fallback` when the outcome is unknown. */
 /** A viewer_limit refusal: a demo allows 2 viewers, any other show 20. */
 export function viewerLimitText(demo: boolean): string {
   return demo
@@ -111,6 +110,7 @@ export function viewerLimitText(demo: boolean): string {
     : 'A show can have up to 20 viewers.';
 }
 
+/** The page's text for a refusal, or `fallback` when the outcome is unknown. */
 export function errorText(err: unknown, fallback: string): string {
   const code = errorCode(err);
   if (code === 'demo_pool_full' || code === 'demo_account_used') {
@@ -121,8 +121,8 @@ export function errorText(err: unknown, fallback: string): string {
     );
     return at
       ? code === 'demo_pool_full'
-        ? `All the free demos are taken for now. The next one frees at ${at}. Or choose the €5 demo.`
-        : `Your account has used its free demo. It can have another on ${at}. Or choose the €5 demo.`
+        ? `All the free demos are taken for now. The next one frees at ${at}. To demo sooner, plan a new demo at €5.`
+        : `Your account has used its free demo. It can have another on ${at}. To demo sooner, plan a new demo at €5.`
       : ERROR_TEXT[code];
   }
   if (code === 'limit_reached') {

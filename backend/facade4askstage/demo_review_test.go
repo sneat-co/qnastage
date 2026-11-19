@@ -298,3 +298,51 @@ func TestNoCallerRoleIsARefusal(t *testing.T) {
 	e.setRecord(key, s)
 	require.ErrorIs(t, e.f.openDemoRoom(t.Context(), viewer2, testShow), ErrShowNotFound)
 }
+
+type legacyRolesStub struct {
+	roles []string
+	err   error
+}
+
+func (legacyRolesStub) SpaceRoles(context.Context, string, coretypes.SpaceID) ([]string, error) {
+	return nil, nil
+}
+func (s legacyRolesStub) ParticipantRoles(context.Context, coretypes.SpaceID, string, string) ([]string, error) {
+	return s.roles, s.err
+}
+func (legacyRolesStub) MemberContactID(context.Context, coretypes.SpaceID, string) (string, error) {
+	return "contact-1", nil
+}
+
+// Under the legacy role port, "no role on this show" and a role list without
+// viewer are both no viewer (""), not a failure; a real read error stays one.
+func TestLegacyViewerContactNoRole(t *testing.T) {
+	ask := func(s legacyRolesStub) (string, error) {
+		f := &Facade{roles: s, contacts: s}
+		return f.legacyViewerContact(t.Context(), testShow, "u")
+	}
+	id, err := ask(legacyRolesStub{err: ErrForbidden})
+	require.NoError(t, err)
+	require.Empty(t, id)
+	id, err = ask(legacyRolesStub{roles: []string{"host"}})
+	require.NoError(t, err)
+	require.Empty(t, id)
+	_, err = ask(legacyRolesStub{err: errFault})
+	require.ErrorIs(t, err, errFault)
+	id, err = ask(legacyRolesStub{roles: []string{ParticipantRoleViewer}})
+	require.NoError(t, err)
+	require.Equal(t, "contact-1", id)
+}
+
+// Cancel of an opened paid demo moves no money, so a reversed charge does not
+// block the owner or admin from ending it.
+func TestCancelOpenedPaidDemoNeedsNoFunding(t *testing.T) {
+	v := newDemoEnv(t)
+	v.openDemo(t)
+	s := v.stored()
+	s.Charge = &dbo4askstage.ShowCharge{ID: "dc_reversed", State: "reversed"}
+	v.setRecord(dal4askstage.NewShowKey(v.show), s)
+	_, err := v.f.CancelShow(t.Context(), organiser, ShowRequest{SpaceID: v.show.SpaceID, ShowID: v.show.ShowID})
+	require.NoError(t, err)
+	require.Equal(t, dbo4askstage.ShowStateEnded, v.stored().State)
+}

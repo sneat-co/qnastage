@@ -13,8 +13,10 @@ import type { ShowLevel } from './planning-api';
 export interface DemoSlot {
   /** RFC 3339. */
   readonly at: string;
-  /** Omitted while the demo is still running. */
+  /** 0 while the demo is still running. */
   readonly liveSeconds?: number;
+  /** True while the demo is running: its length and people are not final. */
+  readonly live?: boolean;
   readonly participants: number;
   readonly rtmp: boolean;
 }
@@ -136,8 +138,11 @@ export interface DemoSlotRow {
 export function slotRows(slots: DemoSlots): readonly DemoSlotRow[] {
   return slots.slots.map((s) => ({
     time: clock(s.at) ?? '',
-    length: liveLengthText(s.liveSeconds),
-    participants: `${s.participants} ${s.participants === 1 ? 'person' : 'people'}`,
+    length: s.live ? 'live now' : liveLengthText(s.liveSeconds),
+    // A running demo's people are not final: say nothing rather than "0 people".
+    participants: s.live
+      ? 'in progress'
+      : `${s.participants} ${s.participants === 1 ? 'person' : 'people'}`,
     rtmp: s.rtmp ? 'RTMP: yes' : 'RTMP: no',
   }));
 }

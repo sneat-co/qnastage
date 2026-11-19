@@ -89,13 +89,22 @@ describe('the slots words', () => {
       'time',
     ]);
   });
-  it('calls a running demo live now', () => {
+  it('calls a running demo live now (the wire shape: liveSeconds 0, live true)', () => {
     expect(liveLengthText(undefined)).toBe('live now');
     const [row] = slotRows({
       ...open,
-      slots: [{ at: '2026-11-19T10:00:00Z', participants: 2, rtmp: false }],
+      slots: [
+        {
+          at: '2026-11-19T10:00:00Z',
+          liveSeconds: 0,
+          live: true,
+          participants: 0,
+          rtmp: false,
+        },
+      ],
     });
     expect(row.length).toBe('live now');
+    expect(row.participants).toBe('in progress');
   });
   it('writes short lengths', () => {
     expect(liveLengthText(45)).toBe('45 s');

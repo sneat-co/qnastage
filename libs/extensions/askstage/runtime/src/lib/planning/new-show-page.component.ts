@@ -437,8 +437,10 @@ export class NewShowPageComponent {
   protected readonly $platform = signal('youtube');
   protected readonly $handle = signal('');
   protected readonly $agenda = signal('');
+  /** `?level=demo` preselects the demo (the link after a refused demo room). */
+  readonly level = input<string>();
   protected readonly $level = linkedSignal<LevelChoice>(() =>
-    this.checkoutTier() ? 'video' : DEFAULT_LEVEL,
+    this.initialLevel(),
   );
   private readonly demoSlotsApi = inject(ASKSTAGE_DEMO_SLOTS_API);
   /** The demo slots; unknown until read (or when the read fails). */
@@ -480,18 +482,33 @@ export class NewShowPageComponent {
     this.planner.userID
       .pipe(takeUntilDestroyed(destroyRef))
       .subscribe((uid) => {
-        if (previous !== uid) this.invalidate();
+        if (previous !== uid) {
+          this.slotsUser = undefined;
+          this.invalidate();
+          // Never show one account's demo slots to another.
+          this.$slots.set(undefined);
+        }
         previous = uid;
-        if (uid) void this.loadSlots();
+        if (uid) void this.loadSlots(uid);
       });
   }
 
-  private async loadSlots(): Promise<void> {
+  private slotsUser?: string;
+  private async loadSlots(uid: string): Promise<void> {
+    this.slotsUser = uid;
+    let slots: DemoSlots | undefined;
     try {
-      this.$slots.set(await this.demoSlotsApi.demoSlots());
+      slots = await this.demoSlotsApi.demoSlots();
     } catch {
-      this.$slots.set(undefined);
+      slots = undefined;
     }
+    // A slow answer for a user who has since signed out or switched is dropped.
+    if (this.slotsUser === uid) this.$slots.set(slots);
+  }
+
+  private initialLevel(): LevelChoice {
+    if (this.checkoutTier()) return 'video';
+    return this.level() === 'demo' ? 'demo' : DEFAULT_LEVEL;
   }
 
   protected checkoutTier(): string | undefined {
@@ -506,7 +523,7 @@ export class NewShowPageComponent {
     this.$title.set('');
     this.$agenda.set('');
     this.$chosen.set(undefined);
-    this.$level.set(this.checkoutTier() ? 'video' : DEFAULT_LEVEL);
+    this.$level.set(this.initialLevel());
     this.$audience.set('small');
     this.$tried.set(false);
     this.$error.set(undefined);

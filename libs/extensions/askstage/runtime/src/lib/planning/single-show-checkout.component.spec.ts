@@ -211,6 +211,33 @@ describe('organizer single-show TEST checkout', () => {
         .disabled,
     ).toBe(true);
   });
+  it('shows a demo quote with the wire shape (empty channel, empty tier) as a plain EUR 5 offer', async () => {
+    const demoShow = {
+      ...show,
+      level: { kind: 'video' as const, demo: true },
+      demo: true,
+    };
+    api.quote.mockResolvedValue({
+      ...offer,
+      tier: '',
+      priceCents: 500,
+      channel: { platform: '', handle: '' },
+      demo: true,
+    });
+    const f = setup(true);
+    f.componentRef.setInput('show', demoShow);
+    const text = await settle(f);
+    expect(text).toContain('5.00');
+    expect(text).toContain('Demo');
+    expect(text).not.toContain('Verified channel');
+    expect(text).not.toContain('subscribers or followers');
+    expect(text).not.toContain('person-minutes');
+    expect(api.quote).toHaveBeenCalledWith({
+      spaceID: show.spaceID,
+      showID: show.id,
+      demo: true,
+    });
+  });
   it('requires consent, freshly verifies eligibility, and opens through the authenticated DTO', async () => {
     const f = setup(true);
     await settle(f);

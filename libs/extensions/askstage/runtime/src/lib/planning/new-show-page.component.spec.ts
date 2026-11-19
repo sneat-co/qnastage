@@ -200,6 +200,15 @@ describe('NewShowPageComponent', () => {
     expect('channel' in api.creates[0]).toBe(false);
   });
 
+  it('preselects the demo from ?level=demo', async () => {
+    const { fixture } = setup('spacezulu7q');
+    fixture.componentRef.setInput('level', 'demo');
+    await settle(fixture);
+    expect((el(fixture, 'level') as unknown as { value: string }).value).toBe(
+      'demo',
+    );
+  });
+
   it('reads "Demo — €5" and lists the slots when the pool is full', async () => {
     slots = FULL_SLOTS;
     const { fixture } = setup('spacezulu7q');

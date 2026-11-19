@@ -270,6 +270,25 @@ describe('PlannedShowPageComponent', () => {
     expect(has(fixture, 'demo-checkout')).toBe(false);
   });
 
+  it('does not publish a demo as free while the slots are unknown, and can retry', async () => {
+    slots = undefined;
+    api.shows = [
+      { ...DATED_SHOW, level: { kind: 'video', demo: true }, demo: true },
+    ];
+    const { fixture } = setup();
+    const text = await settle(fixture);
+    expect(text).toContain('Checking demo availability');
+    expect(has(fixture, 'publish')).toBe(false);
+    slots = {
+      free: { used: 1, limit: 12 },
+      account: { eligible: true },
+      slots: [],
+    };
+    el(fixture, 'retry-slots').click();
+    await settle(fixture);
+    expect(has(fixture, 'publish')).toBe(true);
+  });
+
   it('sends a demo through the EUR 5 checkout when no free demo is available', async () => {
     slots = {
       free: { used: 12, limit: 12, nextFreeAt: '2026-11-19T16:20:00Z' },

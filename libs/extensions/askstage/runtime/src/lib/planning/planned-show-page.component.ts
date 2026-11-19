@@ -17,6 +17,8 @@
 // show_by_code answers plans only, so a published show is on this page only
 // in the visit that published it; reloaded, its address is the public page.
 
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
 import { SingleShowCheckoutComponent } from './single-show-checkout.component';
 import { ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from './single-show-checkout-api';
@@ -592,6 +594,16 @@ type Busy = 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
                       >Choose a show</a
                     >
                   </p>
+                } @else if (show.level.demo && !$slots()) {
+                  <section data-test="demo-checking">
+                    <p role="status">Checking demo availability…</p>
+                    <ion-button
+                      fill="outline"
+                      data-test="retry-slots"
+                      (click)="retrySlots()"
+                      >Retry</ion-button
+                    >
+                  </section>
                 } @else if (paidDemo(show)) {
                   <section data-test="demo-checkout">
                     <h2>Demo — €5</h2>
@@ -756,6 +768,7 @@ export class PlannedShowPageComponent {
   );
 
   private readonly demoSlotsApi = inject(ASKSTAGE_DEMO_SLOTS_API);
+  private readonly $uid = toSignal(inject(ASKSTAGE_AUDIENCE_VIEWER).userID);
   /** The demo slots; unknown until read (or when the read fails). */
   protected readonly $slots = signal<DemoSlots | undefined>(undefined);
   protected readonly $demoLabel = computed(() =>
@@ -796,14 +809,36 @@ export class PlannedShowPageComponent {
   });
 
   constructor() {
-    void this.demoSlotsApi.demoSlots().then(
-      (slots) => this.$slots.set(slots),
-      () => this.$slots.set(undefined),
-    );
+    // The slots belong to the signed-in account: read them when it is known and
+    // again when it changes; until then (or if the read fails) a demo is not published.
+    effect(() => {
+      const uid = this.$uid();
+      untracked(() => {
+        this.$slots.set(undefined);
+        this.slotsUser = uid;
+        if (uid) void this.readSlots(uid);
+      });
+    });
     effect(() => {
       const code = this.code();
       untracked(() => this.load(code, this.lookup.take(code)));
     });
+  }
+
+  private slotsUser?: string;
+  private async readSlots(uid: string): Promise<void> {
+    let slots: DemoSlots | undefined;
+    try {
+      slots = await this.demoSlotsApi.demoSlots();
+    } catch {
+      slots = undefined;
+    }
+    if (this.slotsUser === uid) this.$slots.set(slots);
+  }
+
+  protected retrySlots(): void {
+    const uid = this.$uid();
+    if (uid) void this.readSlots(uid);
   }
 
   protected reload(): void {
