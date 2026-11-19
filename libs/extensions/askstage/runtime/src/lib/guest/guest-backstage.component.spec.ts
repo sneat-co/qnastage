@@ -161,4 +161,12 @@ describe('guest backstage on the show page', () => {
     expect(has('join-backstage')).toBe(true);
     expect(router.navigate).toHaveBeenCalled(); // the stale invite query is dropped
   });
+
+  it('tells a pending guest that viewers cannot see or hear them backstage', async () => {
+    const { fixture, settle } = mount({ query: invite });
+    await settle();
+    expect(text(fixture)).toContain(
+      'viewers cannot see or hear you until the host puts you on stage',
+    );
+  });
 });

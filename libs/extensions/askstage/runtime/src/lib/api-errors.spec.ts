@@ -49,6 +49,14 @@ describe('N2: refusals are translated by code', () => {
     expect(text('no_calendar_entry')).toContain('no date');
   });
 
+  it('tells a full stage and a lost guest apart from other refusals', () => {
+    const t = (status: number, code: string) =>
+      errorText(httpError(status, { error: { code } }), 'F');
+    expect(t(409, 'stage_full')).toContain('at most 6 people can be on air');
+    expect(t(404, 'guest_not_found')).toContain('no longer a guest');
+    expect(t(404, 'not_found')).not.toContain('guest');
+  });
+
   it('limit_reached says which limit', () => {
     const lim = (limit?: string) =>
       errorText(
@@ -171,9 +179,7 @@ describe('every route NAME the client calls has a backend contract golden', () =
     const missing = [
       ...[...routes].filter((r) => !goldens.includes(`${r}.json`)),
       ...[...templateRoots].flatMap((r) =>
-        (TEMPLATE_GOLDENS[r] ?? [`${r}_*`]).filter(
-          (g) => !goldens.includes(g),
-        ),
+        (TEMPLATE_GOLDENS[r] ?? [`${r}_*`]).filter((g) => !goldens.includes(g)),
       ),
     ];
     expect(missing).toEqual([]);

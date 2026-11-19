@@ -184,8 +184,17 @@ type Options struct {
 	StaffGrants      StaffGrants
 	// GuestInvites and GuestAdmission enable guest invite links (R7.1a);
 	// without either, the guest routes answer ErrGuestInvitesUnavailable.
-	GuestInvites     GuestInvites
-	GuestAdmission   GuestAdmission
+	GuestInvites   GuestInvites
+	GuestAdmission GuestAdmission
+	// GuestInviteTxReader re-reads an invite inside the guest-role grant
+	// transaction; without it accept_guest_invite answers
+	// ErrGuestInvitesUnavailable (fail closed).
+	GuestInviteTxReader GuestInviteTxReader
+	// GuestRemoval takes a removed guest off stage and bans them from the
+	// show's meeting, in the role removal's transaction. Guests exist only on
+	// video shows (viewerManagerShow requires LevelVideo); without the port,
+	// removing any guest is refused (fail closed).
+	GuestRemoval     GuestRemoval
 	RoomStaffAccess  RoomStaffAccessReader
 	RoomMemberAccess RoomMemberAccessReader
 	// CallInWording identifies the independently configured host broadcast notice.
@@ -289,6 +298,8 @@ type Facade struct {
 	staffGrants                StaffGrants
 	guestInvites               GuestInvites
 	guestAdmission             GuestAdmission
+	guestInviteTx              GuestInviteTxReader
+	guestRemoval               GuestRemoval
 	roomStaffAccess            RoomStaffAccessReader
 	roomMemberAccess           RoomMemberAccessReader
 	hostBroadcastWording       string
@@ -353,7 +364,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		videoOps:           o.VideoOperations,
 		singleShowCheckout: o.SingleShowCheckout, singleShowAudience: o.SingleShowAudience,
 		followUpRecoveryShows: slices.Clone(o.FollowUpRecoveryShows),
-		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, guestInvites: o.GuestInvites, guestAdmission: o.GuestAdmission, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, hostBroadcastWording: o.CallInWording, callInWording: o.CallerBroadcastWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, guestInvites: o.GuestInvites, guestAdmission: o.GuestAdmission, guestInviteTx: o.GuestInviteTxReader, guestRemoval: o.GuestRemoval, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, hostBroadcastWording: o.CallInWording, callInWording: o.CallerBroadcastWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
 		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, streamChannels: o.StreamChannels, captions: o.Captions, userTitles: o.UserTitles, streamInstances: o.StreamInstances, videoFailed: o.VideoFailed,

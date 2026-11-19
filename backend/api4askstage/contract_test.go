@@ -167,6 +167,7 @@ func TestContract(t *testing.T) {
 	responses = append(responses, singleShowScenario(t))
 	responses = append(responses, demoSlotsScenario(t)...)
 	responses = append(responses, showViewersScenario(t)...)
+	responses = append(responses, guestStageScenario(t)...)
 	responses = append(responses, guestScenario(t)...)
 	responses = append(responses, showContactsScenario(t)...)
 	responses = append(responses, paidCheckoutAndReturnScenario(t)...)
