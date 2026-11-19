@@ -732,6 +732,11 @@ export class PurchasesPageComponent implements OnDestroy {
           const q = await this.api.reviewRenewal(space, row.purchaseID);
           if (current() && this.validRenewal(q, row)) {
             this.showRenewal(row, q);
+            if (q.decision === 'awaiting_acceptance') {
+              this.notice.set(
+                'The current renewal price still needs your acceptance.',
+              );
+            }
             return;
           }
         } catch (reviewError) {

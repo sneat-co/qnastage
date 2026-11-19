@@ -681,6 +681,32 @@ describe('organizer purchase management', () => {
     },
   );
 
+  it('explains when the current verified offer still needs consent after a failed acceptance', async () => {
+    reviewedSubscription();
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=former&billing=1',
+    );
+    await settle(h);
+    click(h, 'Review next renewal');
+    await settle(h);
+    api.acceptRenewal.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 503,
+        error: { error: { code: 'purchase_audience_unavailable' } },
+      }),
+    );
+    click(h, 'Accept €216.00 for next period');
+    await settle(h);
+    expect(h.routeNativeElement?.textContent).toContain(
+      'The current renewal price still needs your acceptance.',
+    );
+    expect(h.routeNativeElement?.textContent).not.toContain(
+      'Request manual audience verification',
+    );
+    expect(button(h, 'Accept €216.00 for next period')).toBeDefined();
+    expect(api.acceptRenewal).toHaveBeenCalledTimes(1);
+  });
+
   it('reconciles a lost acceptance without posting it again and moves focus to the paid plan', async () => {
     reviewedSubscription();
     const h = await RouterTestingHarness.create(
