@@ -6,6 +6,26 @@ User direction: “You can use Terra or Sol to create placeholders of the pages 
 
 Prepared on 19 November 2026 by native Codex Sol on the local Mac. Base: `sneat-co/sneat-sites` main `14b9071db33b421015715c2f3250f0bf48d2560f`. Product/source and research evidence, including limits, is in [research and capability notes](research.md).
 
+## Quality-first selection
+
+Latest user priority: “I would want seo content to be optimized for quality rather then quantity”. There is no page-count or word-count quota. Keywords are candidate vocabulary, not separate pages; improve/consolidate existing pages before expansion. The earlier desire for at least two articles is initial context, not authority to publish overlapping or weak material under the newer quality priority.
+
+Reject or defer a candidate if it duplicates an existing intent, lacks a usable original artifact/evidence, relies on unsupported capability, or only summarizes generic advice. A publishable candidate needs a distinct reader job, credible current sources, truthful next action, reader usefulness and editorial/expert review appropriate to its claims. No invented expertise, metrics or screenshots.
+
+First-batch recommendation for Opus: consider **two or three existing improvements at most**, and choose fewer or none until evidence is ready: caller guide with tested host/moderator cue sheet and viewer join/consent steps; YouTube guide with verified watch/ask flow; workflow page refreshed after release proof. These are recommendations, not approved scope or a minimum. New hub/articles and the six opportunity bets are backlog candidates that must earn their place.
+
+## Opus: ordered preparation and decisions
+
+The user subsequently authorized additional keyword/competitor research preparations, while reserving final writing and implementation for Opus. Read this index, then [current scope/release evidence](research.md), [keyword ledger](keyword-research.md), [competitor content samples](competitor-content.md), [existing content and six candidate bets](content-opportunities.md), then the relevant page briefs below.
+
+Decide, in order: which user job to serve first; which existing pages to improve; which genuinely distinct pages to add; what each reader should do next; which capability claims have release evidence; what original example/asset makes the page useful. Routes, titles and translations follow those decisions. One useful page may serve several variants; do not create one page per keyword or country.
+
+Before writing, refresh source scope, sampled competitor pages and current live CTA behavior. Record source/date/environment and distinguish intended MVP, implemented restricted source and publicly accepted behavior. Before implementation, refresh the translation/build contract, verify contextual entry/exit links and agree on the acceptance journey. [Build source](../../../build.mjs) copies `public/`; this research directory is excluded from publication.
+
+Measurement experiment proposals, not current instrumentation: if Search Console access becomes available, export a dated baseline by query/page/country/device with clicks, impressions and CTR; record page changes and review after enough observations rather than promise a result or deadline. Separate discoverability from consented marketing CTA clicks and independently verified saved-show/activation evidence. Use the existing [Performance report dimensions](https://support.google.com/webmasters/answer/7576553?hl=en); account access and baseline are unverified.
+
+Avoid outdated task lists: [Google's 2026 updates](https://developers.google.com/search/updates) say FAQ rich results stopped appearing from 7 May and `llms.txt` has no Google ranking/visibility effect. FAQs can still answer readers; do not sell schema or `llms.txt` as ranking gains. Prioritize [helpful original evidence](https://developers.google.com/search/docs/fundamentals/creating-helpful-content), accurate authorship and [avoid thin doorway/scaled pages](https://developers.google.com/search/docs/essentials/spam-policies). Review [link-shared content index controls](https://developers.google.com/search/docs/monitor-debug/prevent-abuse) separately before changing unlisted show indexing.
+
 ## Suggested acquisition journey
 
 | Stage | Suggested connection | Observable good result to verify later |
@@ -21,7 +41,7 @@ If the reader takes no action, the guide must still be useful. Current marketing
 
 ## Linked page placeholders
 
-Priority is qualitative editorial fit, not measured demand. Every path below is a proposal, not a route created by this branch.
+This is a brief backlog, not a publishing batch or required page list. Priority is qualitative editorial fit, not measured demand. Every path below is a proposal, not a route created by this branch.
 
 | Order / gate | Brief | Proposed destination / decision |
 | --- | --- | --- |

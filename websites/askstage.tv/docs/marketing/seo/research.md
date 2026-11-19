@@ -2,6 +2,8 @@
 
 Status: DRAFT RESEARCH NOTES, not final marketing copy. [Index and journey](README.md). Collected 19 November 2026; source audit and web research were supplied by the coordinating agent. This file records those receipts and their limits rather than claiming a fresh independent browser audit.
 
+Further preparation: [keyword evidence ledger](keyword-research.md), [competitor content samples](competitor-content.md), [source content inventory and candidate bets](content-opportunities.md). Those documents inform editorial choices; this file remains the scope/release map and does not grant new product authority.
+
 ## Capability constraints
 
 Product audit snapshot: `sneat-co/askstage` fetched main `03f103938f7b85ebd13d149aeaa4bb540c89da4e`. Links pin that snapshot. Code evidence establishes implementation presence/restrictions, not a completed public journey.
