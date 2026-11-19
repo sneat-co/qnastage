@@ -16,18 +16,40 @@ function checkedPage(page, scope) {
       api.hostname.endsWith('.localhost'),
   );
 }
-function resultFor(page, scope, operation) {
-  return page.waitForResponse(
-    (response) => {
-      const u = new URL(response.url());
-      return (
-        response.request().method() === 'POST' &&
-        u.origin === scope.apiOrigin &&
-        u.pathname === '/v0/askstage/' + operation
-      );
-    },
-    { timeout: 15000 },
-  );
+async function observeAction(page, scope, operation, matches, click) {
+  const [request] = await Promise.all([
+    page.waitForRequest(
+      (req) => {
+        const url = new URL(req.url());
+        if (
+          req.method() !== 'POST' ||
+          url.origin !== scope.apiOrigin ||
+          url.pathname !== '/v0/askstage/' + operation
+        )
+          return false;
+        const body = req.postDataJSON();
+        return body?.code === scope.code && matches(body);
+      },
+      { timeout: 15000 },
+    ),
+    click(),
+  ]);
+  let timer;
+  try {
+    const response = await Promise.race([
+      request.response(),
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('follow-up action response timed out')),
+          15000,
+        );
+      }),
+    ]);
+    assert.ok(response, 'expected a response to the observed follow-up action');
+    return response;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function transferFromStage(page, scope, participants, destination) {
@@ -94,17 +116,36 @@ async function transferFromStage(page, scope, participants, destination) {
     await page.getByLabel('New room name').fill(target.newRoomName);
   }
   assert.equal(await picker.inputValue(), target.roomID ?? '');
-  const [response] = await Promise.all([
-    resultFor(page, scope, 'follow_up_transfer'),
-    page
-      .getByText('Transfer selected callers (' + participants.length + ')', {
-        exact: true,
-      })
-      .click(),
-  ]);
+  const participantIDs = participants.map((person) => person.id).sort();
+  const response = await observeAction(
+    page,
+    scope,
+    'follow_up_transfer',
+    (body) => {
+      if (
+        !/^[a-zA-Z0-9_-]{16,64}$/.test(body.requestID ?? '') ||
+        body.stageVersion !== board.stageVersion ||
+        body.roomID !== target.roomID ||
+        body.newRoomName !== target.newRoomName ||
+        !Array.isArray(body.participantIDs)
+      )
+        return false;
+      const sent = [...body.participantIDs].sort();
+      return (
+        sent.length === participantIDs.length &&
+        sent.every((id, index) => id === participantIDs[index])
+      );
+    },
+    () =>
+      page
+        .getByText('Transfer selected callers (' + participants.length + ')', {
+          exact: true,
+        })
+        .click(),
+  );
   return transferredRoom(response, {
     ...scope,
-    participantIDs: participants.map((p) => p.id),
+    participantIDs,
     stageVersion: board.stageVersion,
     ...target,
   });
@@ -121,13 +162,17 @@ async function joinFollowUp(page, scope, roomID, name, staff = false) {
     await page.getByRole('heading', { name, exact: true }).waitFor();
     await page.getByText('Open private room', { exact: true }).click();
   }
-  const [response] = await Promise.all([
-    resultFor(page, scope, 'follow_up_enter'),
-    page
-      .locator('sneat-meeting-room')
-      .getByRole('button', { name: 'Join', exact: true })
-      .click(),
-  ]);
+  const response = await observeAction(
+    page,
+    scope,
+    'follow_up_enter',
+    (body) => body.roomID === roomID,
+    () =>
+      page
+        .locator('sneat-meeting-room')
+        .getByRole('button', { name: 'Join', exact: true })
+        .click(),
+  );
   return admittedRoom(response, { ...scope, roomID });
 }
 module.exports = { joinFollowUp, transferFromStage };
