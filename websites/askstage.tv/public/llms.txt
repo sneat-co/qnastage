@@ -18,6 +18,7 @@ AskStage.tv turns a creator's live stream into a live Ask Me Anything (AMA) call
 - https://askstage.tv/guides/earn-from-small-live-audience/ — YouTube and Twitch earning thresholds, and what a small audience can pay for first
 - https://askstage.tv/guides/grow-as-ama-guest/ — growing a channel by appearing as a guest or expert on other creators' AMAs
 - https://askstage.tv/guides/ama-for-large-audience/ — why big channels run AMAs (research, closeness, brand) and how to handle the volume
+- https://askstage.tv/guides/live-stream-qa-upvotes/ — running a live stream Q&A where viewers upvote the questions they want answered
 - https://askstage.tv/about/tech-stack/ — current website technology
 
 Translations: every page above also exists in Spanish, German, French, Brazilian Portuguese and Russian under a language prefix, same path after it (e.g. https://askstage.tv/de/pricing/). English is the original; the privacy and terms pages stay in English in every language.
