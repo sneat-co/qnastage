@@ -72,7 +72,9 @@ describe('single-show private per-tab TEST return', () => {
     '//evil.test/rc8zf4?singleTier=2&space=space&show=show',
     '/studio/show/rc8zf4?singleTier=2&space=wrong&show=show',
     '/rc8zf4?singleTier=2&space=space&show=show', // the bare path is gone
-    '/show/rc8zf4?singleTier=2&space=space&show=show', // the planning page moved to Studio
+    '/show/bcdf23?singleTier=2&space=space&show=show', // another show's code
+    '/studio/show/rc8zf4/edit?singleTier=2&space=space&show=show',
+    '/host/rc8zf4?singleTier=2&space=space&show=show',
     '/studio/show/rc8zf4?singleTier=2&space=space&show=show&next=https://evil.test',
   ])('rejects an arbitrary server return path %s', (path) => {
     expect(
@@ -83,15 +85,19 @@ describe('single-show private per-tab TEST return', () => {
       }),
     ).toBe(false);
   });
-  it('accepts exactly the authorized show, Space and verified bracket, independent of query ordering', () => {
-    expect(
-      matchingSingleShowReturnPath(
-        `/studio/show/${record.code}?show=${record.showID}&singleTier=2&space=${record.spaceID}`,
-        DATED_SHOW,
-        { tier: '2', spaceID: record.spaceID, showID: record.showID },
-      ),
-    ).toBe(true);
-  });
+  it.each(['/studio/show/', '/show/'])(
+    'accepts exactly the authorized show, Space and verified bracket under %s, independent of query ordering',
+    (prefix) => {
+      // Both prefixes across the Studio release (batch review m1).
+      expect(
+        matchingSingleShowReturnPath(
+          `${prefix}${record.code}?show=${record.showID}&singleTier=2&space=${record.spaceID}`,
+          DATED_SHOW,
+          { tier: '2', spaceID: record.spaceID, showID: record.showID },
+        ),
+      ).toBe(true);
+    },
+  );
   it.each(['success', 'cancel'] as const)(
     'restores %s to the same private detail without claiming payment',
     async (outcome) => {

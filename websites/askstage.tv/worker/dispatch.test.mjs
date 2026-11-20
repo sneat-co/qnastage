@@ -22,6 +22,10 @@ const expectedDocuments = [
   '/host/K7F2XM',
   '/follow-up/K7F2XM',
   '/shows/new',
+  '/studio',
+  '/studio/show/new',
+  '/studio/show/K7F2XM',
+  '/studio/show/K7F2XM/edit',
   '/my',
   '/signed-out',
   '/login',
@@ -293,7 +297,7 @@ test('keeps the existing noindex rule on the workers.dev checkout', async () => 
 
 test('marks every per-show page noindex at the edge, and only those', async () => {
   const env = { ASKSTAGE_APP: { fetch: () => new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } }) } };
-  for (const page of ['/show/k7f2xm', '/show/k7f2xm/edit', '/host/k7f2xm', '/follow-up/k7f2xm']) for (const path of [page, `/app${page}`, `/app${page}/`]) {
+  for (const page of ['/show/k7f2xm', '/show/k7f2xm/edit', '/host/k7f2xm', '/follow-up/k7f2xm', '/studio/show/k7f2xm', '/studio/show/k7f2xm/edit']) for (const path of [page, `/app${page}`, `/app${page}/`]) {
     const response = await dispatcher.fetch(new Request(`https://askstage.tv${path}`), env);
     assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
   }
@@ -416,19 +420,42 @@ test('serves the canonical /shows/ as the app document; the /app aliases stay ap
   }
 });
 
-test('until the Studio app release, the landing forwards only what the released app serves', async () => {
-  // Carbon review r2 #5: the landing deploys on a main push, the app with its
-  // batched release. askstage-studio-edge-routes flips this after the release.
-  const env = { ASKSTAGE_APP: { fetch: () => new Response(html, { headers: { 'Content-Type': 'text/html' } }) } };
-  for (const path of ['/studio', '/studio/show/new', '/studio/show/k7f2xm', '/studio/show/k7f2xm/edit']) {
-    const response = await dispatcher.fetch(new Request(origin + path, { headers: { Accept: 'text/html' } }), {
-      ...env,
-      MARKETING_ASSETS: { fetch: () => new Response(null, { status: 404 }) },
-    });
+test('across the Studio app release, the landing forwards the old and the new app routes', async () => {
+  // Batch review M1 (askstage#133): the landing deploys on a main push, the
+  // app with its batched release. Forwarding both lists is safe on either side.
+  const studio = ['/studio', '/studio/show/new', '/studio/show/k7f2xm', '/studio/show/k7f2xm/edit'];
+  const old = ['/host', '/host/k7f2xm', '/follow-up/k7f2xm', '/shows/new', '/show/k7f2xm/edit'];
+  const marketing = () => { throw new Error('a route of either app never reaches marketing'); };
+  // Before: the old app answers its own pages and 404s Studio, as marketing did.
+  let env = { MARKETING_ASSETS: { fetch: marketing }, ASKSTAGE_APP: { fetch: (r) => {
+    const path = new URL(r.url).pathname.replace(/^\/app/, '');
+    return studio.includes(path)
+      ? new Response(null, { status: 404 })
+      : new Response(html, { headers: { 'Content-Type': 'text/html' } });
+  } } };
+  for (const path of studio) {
+    const response = await dispatcher.fetch(new Request(origin + path, { headers: { Accept: 'text/html' } }), env);
     assert.equal(response.status, 404, path);
+    // Studio's per-show pages stay noindex (/studio/show/new is a static page).
+    if (path.startsWith('/studio/show/k7f2xm')) assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
   }
-  for (const path of ['/host', '/host/k7f2xm', '/follow-up/k7f2xm', '/shows/new', '/show/k7f2xm/edit']) {
+  for (const path of old) {
     const response = await dispatcher.fetch(new Request(origin + path, { headers: { Accept: 'text/html' } }), env);
     assert.equal(response.status, 200, path);
+  }
+  // After: the new app serves Studio by URL at once and 404s the old paths.
+  env = { MARKETING_ASSETS: { fetch: marketing }, ASKSTAGE_APP: { fetch: (r) => {
+    const path = new URL(r.url).pathname.replace(/^\/app/, '');
+    return old.includes(path)
+      ? new Response(null, { status: 404 })
+      : new Response(html, { headers: { 'Content-Type': 'text/html' } });
+  } } };
+  for (const path of studio) {
+    const response = await dispatcher.fetch(new Request(origin + path, { headers: { Accept: 'text/html' } }), env);
+    assert.equal(response.status, 200, path);
+  }
+  for (const path of old) {
+    const response = await dispatcher.fetch(new Request(origin + path, { headers: { Accept: 'text/html' } }), env);
+    assert.equal(response.status, 404, path);
   }
 });

@@ -120,10 +120,19 @@ export async function readPublic(apiOrigin, path, fetchImpl = fetch) {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       // The answer is public (60 s at Cloudflare, publicText): a burst of
-      // hits on one page costs one read. A miss is never kept, so a newly
-      // aired question or a show just made public shows at once.
+      // hits on one page costs one read. A 404 (no such show, a question not
+      // aired yet, or a backend without public_page) is kept 30 s, so it
+      // costs one origin read per page per 30 s rather than one per load
+      // (batch review m3, askstage#133); a newly aired question gets its
+      // edge head within 30 s, and the app renders it meanwhile. Any other
+      // miss is never kept.
       cf: {
-        cacheTtlByStatus: { '200-299': 60, '300-599': 0 },
+        cacheTtlByStatus: {
+          '200-299': 60,
+          '300-403': 0,
+          404: 30,
+          '405-599': 0,
+        },
         cacheEverything: true,
       },
     });

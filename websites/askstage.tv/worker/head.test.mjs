@@ -221,12 +221,7 @@ test('pageMeta: question pages carry the question, never the asker, and JSON-LD 
 test('readPublic: one read, any failure leaves the page alone', async () => {
   const asked = [];
   const ok = async (url, init) => {
-    asked.push([
-      url,
-      init.headers.Accept,
-      init.cf.cacheTtlByStatus['200-299'],
-      init.cf.cacheTtlByStatus['300-599'],
-    ]);
+    asked.push([url, init.headers.Accept, init.cf.cacheTtlByStatus]);
     return Response.json({ show: publicShow });
   };
   assert.equal(
@@ -237,8 +232,9 @@ test('readPublic: one read, any failure leaves the page alone', async () => {
     [
       'https://api.example/v0/askstage/public_page/k7f2xm',
       'application/json',
-      60,
-      0,
+      // A 404 is kept 30 s (batch review m3); no other miss is kept. The
+      // ranges do not overlap, so no precedence rule decides a status.
+      { '200-299': 60, '300-403': 0, 404: 30, '405-599': 0 },
     ],
   ]);
   assert.equal(await readPublic(undefined, '/show/k7f2xm', ok), undefined);
@@ -373,10 +369,13 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
   );
 
   const before = reads;
-  // Until the Studio release the landing forwards the released app's host
-  // page (worker.mjs releasedShowRoute); askstage-studio-edge-routes moves
-  // this to /studio/show/{code}.
-  for (const page of ['/host/k7f2xm']) {
+  // Across the Studio release the landing forwards the old host page and
+  // Studio's (worker.mjs forwardedShowRoute); neither reads the public page.
+  for (const page of [
+    '/host/k7f2xm',
+    '/studio/show/k7f2xm',
+    '/studio/show/k7f2xm/edit',
+  ]) {
     r = await get(page);
     assert.equal(r.headers.get('X-Robots-Tag'), 'noindex', page);
     assert.equal(await r.text(), doc, page);
