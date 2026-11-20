@@ -322,11 +322,41 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
                           </ion-select>
                         </ion-item>
                       </div>
-                      <askstage-time-zone-picker
-                        [zone]="$zone()"
-                        [disabled]="!!$busy()"
-                        (zoneChange)="setZone($event)"
-                      />
+                      <!-- Time zone and Save on one row; Save only once the
+                           date changed (founder, 2026-11-20: "I'd prefer
+                           'Save date' And show only when changed"). -->
+                      <div class="zone-row">
+                        <askstage-time-zone-picker
+                          [zone]="$zone()"
+                          [disabled]="!!$busy()"
+                          (zoneChange)="setZone($event)"
+                        />
+                        <div class="zone-actions">
+                          @if (show.start) {
+                            <ion-button
+                              fill="clear"
+                              data-test="cancel-date"
+                              [disabled]="!!$busy()"
+                              (click)="closeDateForm()"
+                              >Cancel</ion-button
+                            >
+                          }
+                          @if (dateChanged(show)) {
+                            <ion-button
+                              data-test="save-date"
+                              animate.enter="enter"
+                              [disabled]="!!$busy()"
+                              (click)="saveDate(show)"
+                            >
+                              @if ($busy() === 'date') {
+                                <ion-spinner name="dots" />
+                              } @else {
+                                Save date
+                              }
+                            </ion-button>
+                          }
+                        </div>
+                      </div>
                       @if ($dateTried()) {
                         @for (p of $dateProblems(); track p) {
                           <ion-item animate.enter="enter" animate.leave="leave">
@@ -338,30 +368,6 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
                           </ion-item>
                         }
                       }
-                      <div class="actions">
-                        <ion-button
-                          data-test="save-date"
-                          [disabled]="!!$busy()"
-                          (click)="saveDate(show)"
-                        >
-                          @if ($busy() === 'date') {
-                            <ion-spinner name="dots" />
-                          } @else if (show.start) {
-                            Save date
-                          } @else {
-                            Set date
-                          }
-                        </ion-button>
-                        @if (show.start) {
-                          <ion-button
-                            fill="clear"
-                            data-test="cancel-date"
-                            [disabled]="!!$busy()"
-                            (click)="closeDateForm()"
-                            >Cancel</ion-button
-                          >
-                        }
-                      </div>
                     </ion-list>
                   } @else {
                     <ion-list
@@ -830,6 +836,22 @@ export class PlannedShowPageComponent {
     return startText(show, this.$zone());
   }
 
+  /** The zone the form opened in, to tell a zone change from none. */
+  private dateBaseZone = this.$zone();
+
+  /** Save shows only once something differs from the saved date (or there is none yet). */
+  protected dateChanged(show: PlannedShow): boolean {
+    if (!show.start) return true;
+    if (this.$zone() !== this.dateBaseZone) return true;
+    const saved = draftOf(show, this.dateBaseZone);
+    const d = this.$draft();
+    return (
+      d.date !== saved.date ||
+      d.time !== saved.time ||
+      d.durationMinutes !== saved.durationMinutes
+    );
+  }
+
   protected setZone(zone: string): void {
     this.$zone.set(zone);
     this.$dateProblems.set(dateProblems(this.$draft(), zone));
@@ -932,6 +954,7 @@ export class PlannedShowPageComponent {
       show.state === 'planning' ? { kind: 'show', show } : { kind: 'missing' },
     );
     this.$draft.set(draftOf(show, this.$zone()));
+    this.dateBaseZone = this.$zone();
     this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
   }
 
@@ -943,6 +966,7 @@ export class PlannedShowPageComponent {
   protected openDateForm(show: PlannedShow): void {
     if (this.$busy()) return;
     this.$draft.set(draftOf(show, this.$zone()));
+    this.dateBaseZone = this.$zone();
     this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
     this.$dateTried.set(false);
     this.$dateError.set(undefined);
@@ -1002,6 +1026,7 @@ export class PlannedShowPageComponent {
         showID: show.id,
       });
       this.$draft.set(draftOf(show, this.$zone()));
+      this.dateBaseZone = this.$zone();
       this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
       this.$dateTried.set(false);
       this.$state.set({ kind: 'show', show: undated });

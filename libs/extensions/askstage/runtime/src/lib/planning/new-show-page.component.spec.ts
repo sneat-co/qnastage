@@ -18,6 +18,7 @@ import {
   settle,
   typeInto,
   choose,
+  find,
 } from './planning-fakes.testing';
 import { ASKSTAGE_DEMO_SLOTS_API, type DemoSlots } from './demo-slots';
 import { PlanLookup } from './planning-routes';
@@ -97,12 +98,28 @@ beforeEach(() => {
 afterEach(() => TestBed.resetTestingModule());
 
 describe('NewShowPageComponent', () => {
-  it('offers the level as "Text · free / Video · paid" and the audience as Small / Large, small by default', async () => {
+  it('offers the show type as a radio list, Video AMA (paid) last and chosen by default, and the audience as Small / Large, small by default', async () => {
     const { fixture } = setup('spacezulu7q');
     const text = await settle(fixture);
-    expect(text).toContain('Text · free');
-    expect(text).toContain('Video · paid');
-    expect(text).toContain('You can change the level until you publish.');
+    expect(find(fixture, '[data-test="show-type-card"] h2').textContent).toBe(
+      'Show type',
+    );
+    const rows = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll(
+        '[data-test^="show-type-"]:not([data-test="show-type-card"])',
+      ),
+    ].map((r) => r.getAttribute('data-test'));
+    expect(rows).toEqual([
+      'show-type-text',
+      'show-type-demo',
+      'show-type-video',
+    ]);
+    expect(text).toContain('Text Q&A — free');
+    expect(text).toContain('Video AMA — from €19 per show');
+    expect(
+      (el(fixture, 'show-type') as unknown as { value: string }).value,
+    ).toBe('video');
+    expect(text).toContain('You can change the show type until you publish.');
     expect(text).toContain('about 2 seconds');
   });
 
@@ -136,6 +153,8 @@ describe('NewShowPageComponent', () => {
     await settle(fixture);
     typeInto(fixture, 'title', '  AMA: home studios ');
     typeInto(fixture, 'agenda', 'We talk about home studios.');
+    choose(fixture, 'show-type', 'text');
+    await settle(fixture);
     el(fixture, 'create').click();
     await settle(fixture);
 
@@ -164,7 +183,7 @@ describe('NewShowPageComponent', () => {
     const { fixture } = setup('spacezulu7q');
     await settle(fixture);
     typeInto(fixture, 'title', 'Mixing');
-    choose(fixture, 'level', 'video');
+    choose(fixture, 'show-type', 'video');
     await settle(fixture);
     typeInto(fixture, 'channel-handle', '@second');
     choose(fixture, 'audience', 'large');
@@ -186,11 +205,10 @@ describe('NewShowPageComponent', () => {
     const { fixture } = setup('spacezulu7q');
     await settle(fixture);
     const text = await settle(fixture);
-    expect(text).toContain('Free demo — 10 min video');
+    expect(text).toContain('Video demo — free, 10 min');
     typeInto(fixture, 'title', 'Try it');
-    choose(fixture, 'level', 'demo');
+    choose(fixture, 'show-type', 'demo');
     const demoText = await settle(fixture);
-    expect(demoText).toContain('It is free.');
     expect(demoText).toContain(
       'Free demos: 3 of 12 used in the last 24 hours.',
     );
@@ -204,19 +222,19 @@ describe('NewShowPageComponent', () => {
     const { fixture } = setup('spacezulu7q');
     fixture.componentRef.setInput('level', 'demo');
     await settle(fixture);
-    expect((el(fixture, 'level') as unknown as { value: string }).value).toBe(
-      'demo',
-    );
+    expect(
+      (el(fixture, 'show-type') as unknown as { value: string }).value,
+    ).toBe('demo');
   });
 
   it('reads "Demo — €5" and lists the slots when the pool is full', async () => {
     slots = FULL_SLOTS;
     const { fixture } = setup('spacezulu7q');
     await settle(fixture);
-    choose(fixture, 'level', 'demo');
+    choose(fixture, 'show-type', 'demo');
     const text = await settle(fixture);
-    expect(text).toContain('Demo — €5');
-    expect(text).not.toContain('Free demo — 10 min video');
+    expect(text).toContain('Video demo — €5, 10 min');
+    expect(text).toContain('so the demo costs €5');
     expect(text).toContain('The next one frees at');
     expect(text).toContain('RTMP: yes');
     expect(text).toContain('4 people');
@@ -226,8 +244,9 @@ describe('NewShowPageComponent', () => {
     slots = new Error('down');
     const { fixture } = setup('spacezulu7q');
     const text = await settle(fixture);
-    expect(text).toContain('Demo — 10 min video');
-    expect(text).not.toContain('Free demo');
+    expect(text).toContain('Video demo — 10 min');
+    expect(text).not.toContain('Video demo — free');
+    expect(text).not.toContain('€5');
   });
 
   it('asks "Plan for" when ?space= is not one the user may plan in', async () => {

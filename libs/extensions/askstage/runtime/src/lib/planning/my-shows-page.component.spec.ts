@@ -10,6 +10,7 @@ import { ASKSTAGE_PLANNING_API, type PlannedShow } from './planning-api';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { DATE_TEXT } from './planning-errors';
 import {
+  choose,
   el,
   FakeDialogs,
   find,
@@ -110,7 +111,7 @@ describe('MyShowsPageComponent', () => {
     },
   );
 
-  it("lists the space's plans with their links, state, and the not-started count", async () => {
+  it("lists the space's plans with bold titles, their links and state, under Planning with its count", async () => {
     api.shows = plans(3);
     const { fixture } = setup();
     const text = await settle(fixture);
@@ -120,64 +121,119 @@ describe('MyShowsPageComponent', () => {
     );
     expect(rows).toHaveLength(3);
     expect(rows[0].textContent).toContain('Plan 0');
+    expect(rows[0].querySelector('h3.row-title')).toBeTruthy();
     expect(rows[0].textContent).toContain('askstage.tv/show/rc8zf2');
     expect(rows[0].textContent).toContain('Planned');
-    expect(el(fixture, 'count').textContent?.trim()).toBe(
-      '3 of 20 not started',
+    expect((el(fixture, 'tabs') as unknown as { value: string }).value).toBe(
+      'planning',
     );
-    expect(el(fixture, 'limit-note').textContent).toContain(
-      'plans and published shows together. Text shows are free.',
-    );
-    expect(text).not.toContain('no other cap');
+    expect(el(fixture, 'count-planning').textContent?.trim()).toBe('3');
+    expect(el(fixture, 'count-live').textContent?.trim()).toBe('0');
+    // The confusing "N of 20 not started" line is gone (founder, 2026-11-20).
+    expect(has(fixture, 'count')).toBe(false);
+    expect(has(fixture, 'limit-note')).toBe(false);
+    expect(text).not.toContain('not started');
   });
 
-  it('says there are no plans yet, shows 0 of 20 not started, and offers to plan one', async () => {
-    api.shows = [];
+  it('puts the tabs in the shows card header', async () => {
+    api.shows = plans(1);
     const { fixture } = setup();
     await settle(fixture);
+    expect(find(fixture, 'ion-item-divider [data-test="tabs"]')).toBeTruthy();
+  });
+
+  it('says there are no upcoming shows yet and offers to plan one', async () => {
+    api.shows = [];
+    const { fixture } = setup();
+    const text = await settle(fixture);
     expect(has(fixture, 'empty')).toBe(true);
-    expect(el(fixture, 'count').textContent?.trim()).toBe(
-      '0 of 20 not started',
-    );
+    expect(text).toContain('No upcoming shows.');
+    expect(el(fixture, 'count-planning').textContent?.trim()).toBe('0');
     expect(el(fixture, 'plan-a-show').hasAttribute('disabled')).toBe(false);
   });
 
-  it('counts only planning and scheduled shows in the four-show mix (a live show does not count)', async () => {
+  it('opens on Live when a show is live, and splits the four-show mix by tab', async () => {
     api.shows = mixedShows();
     const { fixture } = setup();
     await settle(fixture);
-    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll(
-      '[data-test="plan"]',
+    const rows = () =>
+      (fixture.nativeElement as HTMLElement).querySelectorAll(
+        '[data-test="plan"]',
+      ).length;
+    const live = mixedShows().filter((s) => s.state === 'live').length;
+    expect(el(fixture, 'count-live').textContent?.trim()).toBe(String(live));
+    expect(el(fixture, 'count-planning').textContent?.trim()).toBe(
+      String(4 - live),
     );
-    expect(rows).toHaveLength(4);
-    expect(el(fixture, 'count').textContent?.trim()).toBe(
-      '3 of 20 not started',
+    expect((el(fixture, 'tabs') as unknown as { value: string }).value).toBe(
+      live ? 'live' : 'planning',
     );
+    choose(fixture, 'tabs', 'planning');
+    await settle(fixture);
+    expect(rows()).toBe(4 - live);
+    choose(fixture, 'tabs', 'live');
+    await settle(fixture);
+    expect(rows()).toBe(live);
   });
 
-  it('does not count live or cancelled shows toward the 20 not started', async () => {
+  it('reads the completed shows when Completed is first opened, newest first, linking to the show page', async () => {
     api.shows = [
-      { ...GOLDEN_SHOW, id: 'sh_live', code: 'rc8zf2', state: 'live' },
+      ...plans(1),
       {
         ...GOLDEN_SHOW,
-        id: 'sh_cancelled',
-        code: 'rc8zf5',
-        state: 'cancelled',
+        id: 'sh_ended',
+        code: 'rc8zf7',
+        title: 'Last week',
+        state: 'ended',
+        endedAt: '2026-11-13T20:00:00Z',
       },
     ];
     const { fixture } = setup();
     await settle(fixture);
-    expect(el(fixture, 'count').textContent?.trim()).toBe(
-      '0 of 20 not started',
+    expect(api.endedCalls).toEqual([]);
+    choose(fixture, 'tabs', 'completed');
+    await settle(fixture);
+    expect(api.endedCalls).toEqual(['spacezulu7q']);
+    const row = find(fixture, '[data-test="ended"]');
+    expect(row.textContent).toContain('Last week');
+    expect(el(fixture, 'ended-at').textContent).toContain('Ended');
+    choose(fixture, 'tabs', 'planning');
+    choose(fixture, 'tabs', 'completed');
+    await settle(fixture);
+    expect(api.endedCalls).toHaveLength(1);
+  });
+
+  it('says when the completed shows cannot be read, and retries', async () => {
+    api.shows = plans(1);
+    api.failNext.ended = NO_ANSWER;
+    const { fixture } = setup();
+    await settle(fixture);
+    choose(fixture, 'tabs', 'completed');
+    await settle(fixture);
+    expect(el(fixture, 'ended-error').textContent).toContain(
+      'could not load your completed shows',
+    );
+    find(fixture, '[data-test="ended-error"] ion-button').click();
+    await settle(fixture);
+    expect(has(fixture, 'ended-error')).toBe(false);
+    expect(el(fixture, 'empty').textContent).toContain(
+      'No completed shows yet.',
     );
   });
 
-  it('shows 20 of 20 not started and keeps "Plan a show" on at 20 plans (review M1)', async () => {
+  it('notes nothing far from the limit', async () => {
+    api.shows = plans(16);
+    const { fixture } = setup();
+    await settle(fixture);
+    expect(has(fixture, 'limit-note')).toBe(false);
+  });
+
+  it('notes the limit near it and keeps "Plan a show" on (review M1)', async () => {
     api.shows = plans(20);
     const { fixture } = setup();
     await settle(fixture);
-    expect(el(fixture, 'count').textContent?.trim()).toBe(
-      '20 of 20 not started',
+    expect(el(fixture, 'limit-note').textContent).toContain(
+      'You have 20 upcoming and live shows. You can have up to 20 at a time',
     );
     expect(
       (el(fixture, 'plan-a-show') as unknown as { disabled?: boolean })
@@ -233,9 +289,6 @@ describe('MyShowsPageComponent', () => {
       const row = find(fixture, '[data-test="plan"]');
       expect(row.textContent).toContain('Cancelled');
       expect(row.querySelector('[data-test="row-cancel"]')).toBeNull();
-      expect(el(fixture, 'count').textContent?.trim()).toBe(
-        '1 of 20 not started',
-      );
     });
 
     it('"Keep the show" sends nothing', async () => {
@@ -300,10 +353,8 @@ describe('MyShowsPageComponent', () => {
       await settle(fixture);
       await open(fixture);
       expect(has(fixture, 'date-form')).toBe(true);
-      expect(el(fixture, 'zone').textContent).toContain(
-        'Times are in Europe/London time.',
-      );
-      expect(el(fixture, 'zone').textContent).toContain(
+      expect(el(fixture, 'zone').textContent).toContain('Europe / London');
+      expect(el(fixture, 'move-note').textContent).toContain(
         'start can move at most twice',
       );
       expect(el(fixture, 'public-note').textContent).toContain(

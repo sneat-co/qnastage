@@ -225,3 +225,20 @@ ion-radio::part(label) {
     max-width: 1080px;
   }
 }
+// The date form's last row: the time zone, and Cancel / Save date on the right.
+.zone-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  padding-right: 16px;
+  askstage-time-zone-picker {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+}
+.zone-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
