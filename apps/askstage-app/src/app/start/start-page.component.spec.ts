@@ -630,6 +630,13 @@ describe('StartPageComponent (/start)', () => {
     });
   });
 
+  it('cleans an empty first voucher key out of the address bar too', async () => {
+    signedIn.next(true);
+    const h = await open('/start?voucher=&voucher=GIFT2345AB&topic=Studio');
+    await settle(h);
+    expect(url()).toBe('/start?topic=Studio');
+  });
+
   it('a verified channel whose show cannot open says so, and offers to open it', async () => {
     showGate = false;
     signedIn.next(true);

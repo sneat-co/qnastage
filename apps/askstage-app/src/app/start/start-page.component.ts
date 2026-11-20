@@ -924,7 +924,8 @@ export class StartPageComponent implements OnInit {
    */
   private dropDiscountFromUrl(): void {
     if (this.stripping || this.leaving || this.destroyed) return;
-    if (this.$signedIn() !== true || (!this.voucher() && !this.code())) return;
+    if (this.$signedIn() !== true) return;
+    if (this.voucher() === undefined && this.code() === undefined) return;
     this.stripping = true;
     const op = ++this.stripOp;
     const done = () => {
