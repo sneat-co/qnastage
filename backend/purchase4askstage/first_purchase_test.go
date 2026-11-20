@@ -3,6 +3,7 @@ package purchase4askstage
 import (
 	"bytes"
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -90,9 +91,15 @@ func TestACreatorPackSettledUnderTheMarkerRecordsTheFirstPurchase(t *testing.T) 
 	}
 	// The typed-nil hazard: a nil marker (NewFirstPurchaseMarker(nil)) or desk
 	// is unbound, not a recorder.
-	require.Nil(t, c.WithFirstPurchases(f.NewFirstPurchaseMarker(nil)).first)
-	require.Nil(t, c.WithFirstPurchases((*f.FirstDiscountDesk)(nil)).first)
+	require.True(t, c.WithFirstPurchases(f.NewFirstPurchaseMarker(nil)).first == nil) // the interface itself is nil
+	var desk FirstPurchases = (*f.FirstDiscountDesk)(nil)                             // a nil desk through an interface
+	require.True(t, reflect.ValueOf(desk).Kind() == reflect.Pointer)                  // the interface is non-nil: it holds a pointer
+	require.True(t, c.WithFirstPurchases(desk).first == nil)
 	o := c.auth.original
+	// Bound to nothing, a pack still settles.
+	unbound := newStoreCase(t)
+	require.True(t, unbound.WithFirstPurchases(desk).first == nil)
+	require.NoError(t, unbound.ApplyPaid(t.Context(), unbound.auth.original, unbound.paid, func(b *s.Book) error { *b = append(*b, unbound.purchase); return nil }))
 	c.WithFirstPurchases(f.NewFirstPurchaseMarker(svc))
 	require.Nil(t, firstAt())
 	require.NoError(t, c.ApplyPaid(t.Context(), o, c.paid, func(b *s.Book) error { *b = append(*b, c.purchase); return nil }))

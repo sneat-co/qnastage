@@ -285,10 +285,14 @@ type Options struct {
 	// the single-show checkout's discount. Both must be set; with either nil
 	// (a nil pointer included) the feature is off and nothing changes.
 	//
-	// Do not turn discounts off once live (the host unbinds them when the
-	// Invitus discount key is unset): a discounted charge paid while they are
-	// off settles without consuming its discount, so its voucher or code and
-	// channel stay reserved until their holds lapse; the incident is logged.
+	// Do not turn discounts off once live (the host leaves both nil when the
+	// Invitus discount key is unset). A discounted charge paid while they are
+	// off settles without consuming its discount: the payer's first purchase
+	// is still recorded, and the incident logged, only through FirstPurchases
+	// (the host binds a keyless recorder for this); its voucher or code and
+	// channel stay reserved until their holds lapse and are then free to fund
+	// another payer's discount. With no recorder bound either, nothing is
+	// recorded or logged.
 	FirstDiscounts   FirstDiscounts
 	ChannelDiscounts ChannelDiscounts
 	// FirstPurchases records a payer's first purchase (D3 firstPurchaseAt)

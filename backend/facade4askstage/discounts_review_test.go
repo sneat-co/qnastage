@@ -45,7 +45,7 @@ func TestANewAttemptTakesItsOwnConsent(t *testing.T) {
 	require.Equal(t, 1, s.Charge.Attempt)
 	require.Equal(t, cara.UserID, s.Terms.By)
 	require.Equal(t, "terms-v2", s.Terms.Version)
-	require.Equal(t, cara.UserID, x.port.prepared.Original.OpenRequest.PayerUserID)
+	require.Equal(t, cara.UserID, x.port.prepared.Original.PayerUserID)
 	require.Equal(t, cara.UserID, x.state(t, cara.UserID, code).User.DiscountClaim.PayerUserID)
 
 	// The new attempt settles on its own payer's claim.

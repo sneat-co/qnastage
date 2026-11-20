@@ -459,7 +459,7 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 	// session exists. A successful first open answers awaiting_payment with
 	// its expiry, never exhausted. So a zero expiry releases at once, and a
 	// live one only once it, plus ReleaseSkew, has passed.
-	if discounted := prepared.Original.OpenRequest.Discount != nil; discounted && opened.State == SingleShowChargeExhausted {
+	if discounted := prepared.Original.Discount != nil; discounted && opened.State == SingleShowChargeExhausted {
 		// Its one checkout is used up (State, whatever the error). Once every
 		// session it may have started has expired (CheckoutExpiresAt, zero
 		// for none) plus ReleaseSkew, it can never be paid: close the charge
@@ -615,7 +615,7 @@ const SingleShowChargeExhausted = "exhausted"
 // withUntil sets a discounted snapshot's Discount.Until, for a claim held
 // until claimExpires, when no held claim set it.
 func withUntil(s *singleShowCheckoutSnapshot, claimExpires time.Time) {
-	if d := s.original.OpenRequest.Discount; d != nil && d.Until.IsZero() {
+	if d := s.original.Discount; d != nil && d.Until.IsZero() {
 		d.Until = checkoutUntil(claimExpires)
 	}
 }

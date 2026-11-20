@@ -154,8 +154,10 @@ func unbound(port any) bool {
 //
 // Once discounts are live, do not turn them off (unset the Invitus discount
 // key): a charge that reserved a discount and is paid while they are off
-// settles without consuming it, leaving its voucher or code and its channel
-// reserved until each claim's hold lapses (the incident is logged).
+// settles without consuming it. Its voucher or code and its channel stay
+// reserved until each claim's hold lapses, then can fund another payer's
+// discount; the payer's first purchase and the incident are recorded only
+// by a bound FirstPurchaseMarker (Options.FirstPurchases).
 func NewFirstDiscountDesk(db dal.TransactionCoordinator, invitus FirstDiscounts, channels ChannelDiscounts, now func() time.Time) *FirstDiscountDesk {
 	if unbound(db) || unbound(invitus) || unbound(channels) {
 		return nil
@@ -964,6 +966,7 @@ func (f *Facade) CreateVoucher(ctx context.Context, caller Caller, remote dbmode
 	if err := f.discountCaller(caller); err != nil {
 		return discount4invitus.VoucherSummary{}, err
 	}
+	//firestore:path ext/invitus/invites/{id} -- Invitus voucher/code invite (founder-approved storage r3 D1/D2; definition: sneat-co/sneat-datatug#28)
 	if _, err := f.discounts.invitus.MintVoucher(facade.NewContextWithUserID(ctx, caller.UserID), DiscountProductID, remoteOf(remote)); err != nil {
 		return discount4invitus.VoucherSummary{}, discountError(err)
 	}
@@ -980,6 +983,7 @@ func (f *Facade) CreateDiscountCode(ctx context.Context, caller Caller, source s
 	if !dbo4invitus.DiscountSourcePattern.MatchString(source) {
 		return discount4invitus.DiscountCodeSummary{}, ErrBadRequest
 	}
+	//firestore:path ext/invitus/invites/{id} -- Invitus voucher/code invite (founder-approved storage r3 D1/D2; definition: sneat-co/sneat-datatug#28)
 	entry, err := f.discounts.invitus.CreateDiscountCode(facade.NewContextWithUserID(ctx, caller.UserID), DiscountProductID, source, remoteOf(remote))
 	if err != nil {
 		return discount4invitus.DiscountCodeSummary{}, discountError(err)
@@ -995,6 +999,7 @@ func (f *Facade) RevokeDiscount(ctx context.Context, caller Caller, id string) e
 	if !dbo4invitus.IsDiscountInviteID(id) {
 		return ErrDiscountNotFound
 	}
+	//firestore:path ext/invitus/invites/{id} -- Invitus voucher/code invite (founder-approved storage r3 D1/D2; definition: sneat-co/sneat-datatug#28)
 	_, err := f.discounts.invitus.RevokeDiscount(facade.NewContextWithUserID(ctx, caller.UserID), DiscountProductID, id)
 	return discountError(err)
 }

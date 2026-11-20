@@ -376,7 +376,7 @@ func TestASlowConfirmationInsideTheSkewSettlesNormally(t *testing.T) {
 		require.NoError(t, err)
 		noon := x.state(t, organiser.UserID, code).User.DiscountClaim.ExpiresAt // 12:00
 		require.True(t, noon.Equal(x.clock.t.Add(SingleShowDiscountHold)))
-		require.True(t, x.port.prepared.Original.OpenRequest.Discount.Until.Equal(noon.Add(-15*time.Minute))) // 11:45
+		require.True(t, x.port.prepared.Original.Discount.Until.Equal(noon.Add(-15*time.Minute))) // 11:45
 		require.Equal(t, 15*time.Minute, ReleaseSkew)
 		return x, code, noon
 	}
