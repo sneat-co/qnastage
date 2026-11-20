@@ -29,8 +29,10 @@ completes green. In CI it does what manual steps 1 to 5 below do:
    fails. Read the run summary for the ids.
 
 Nothing is checked out from the CI run: the bundle is the verified artifact.
-Deploys never run in parallel; an in-flight deploy is never cancelled, and of
-several waiting the newest runs.
+Only the deploy job holds the lock: deploys never run in parallel, an in-flight
+deploy is never cancelled, and of several waiting the newest runs. A CI run
+that deploys nothing (failed, cancelled, landing-only) never takes the lock, so
+it cannot displace a waiting app deploy.
 
 Known gap: CI cancels an in-flight main run on a new push. If an app change's
 CI is cancelled by a landing-only push, no run builds that app change and CD

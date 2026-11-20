@@ -43,12 +43,6 @@ on:
 
 permissions: {}
 
-# One deploy at a time, never cancelled in flight. GitHub keeps at most one
-# pending run per group and a newer one replaces it, so the newest runs last.
-concurrency:
-  group: deploy-askstage-app
-  cancel-in-progress: false
-
 jobs:
   select:
     name: Select green CI build
@@ -191,6 +185,16 @@ jobs:
     timeout-minutes: 15
     # Same-run download-artifact uses the runtime token; no GITHUB_TOKEN scope.
     permissions: {}
+    # Only this job holds the lock. A CI completion that deploys nothing
+    # (failed, cancelled, landing-only) never reaches it, so it cannot replace
+    # a waiting app deploy. One deploy at a time, never cancelled in flight;
+    # GitHub keeps one pending job per group and a newer one replaces it. Green
+    # main CI runs finish in push order (CI cancels an older in-flight main
+    # run), so their deploy jobs queue in that order too; select stands down
+    # for a re-run of an older run once a newer green app build exists.
+    concurrency:
+      group: deploy-askstage-app
+      cancel-in-progress: false
     env:
       SOURCE_SHA: ${{ needs.select.outputs.source_sha }}
       SOURCE_RUN_ID: ${{ needs.select.outputs.run_id }}
