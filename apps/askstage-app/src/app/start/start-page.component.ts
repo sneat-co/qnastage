@@ -35,7 +35,7 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonAvatar } from '@ionic/angular/ion-avatar';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
@@ -657,6 +657,7 @@ export class StartPageComponent implements OnInit {
 
   protected readonly appHome = inject(ASKSTAGE_APP_HOME);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly planner = inject(ASKSTAGE_PLANNER);
   private readonly organiserSpace = inject(OrganiserSpace);
@@ -669,6 +670,9 @@ export class StartPageComponent implements OnInit {
   private readonly discountLinks = inject(AskstageDiscountLinks);
   /** Signed in: undefined while auth is still being restored. */
   private readonly $signedIn = toSignal(this.planner.signedIn, {
+    initialValue: undefined,
+  });
+  private readonly $userID = toSignal(this.planner.userID, {
     initialValue: undefined,
   });
   /** What #155's discount links hold for this visitor (the voucher wins). */
@@ -847,11 +851,19 @@ export class StartPageComponent implements OnInit {
     // returning account is restored, and a capture then would read as
     // signed out and replace that account's held links. The note follows
     // sign-out and account changes. enter() also syncs before it acts.
+    // A signed-in user's address bar loses the IDs once they are kept (a
+    // voucher is a bearer ID; Carbon review). The account ID is read too, so
+    // an account switch updates the note.
     effect(() => {
       const signedIn = this.$signedIn();
+      this.$userID();
       this.voucher();
       this.code();
-      if (signedIn !== undefined) untracked(() => this.syncDiscount());
+      if (signedIn === undefined) return;
+      untracked(() => {
+        this.syncDiscount();
+        if (this.entered) this.dropDiscountFromUrl();
+      });
     });
     // Each new step's heading takes focus, so keyboard and screen-reader
     // users land on it (not on the first view: the page keeps its focus).
@@ -887,6 +899,20 @@ export class StartPageComponent implements OnInit {
     void this.enter();
   }
 
+  /** enter() has read the first view (and its sign-in return URL). */
+  private entered = false;
+  /** Signed in, the IDs are kept: they leave this page's URL. */
+  private dropDiscountFromUrl(): void {
+    if (this.$signedIn() !== true || this.destroyed) return;
+    if (!this.voucher() && !this.code()) return;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { voucher: null, code: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
   /** The link's IDs, each kept once per page; the note shows what is held. */
   private discountSeen?: string;
   private syncDiscount(): void {
@@ -917,6 +943,7 @@ export class StartPageComponent implements OnInit {
     // may not have run yet when auth resolves.
     this.syncDiscount();
     if (!signedIn) {
+      this.entered = true;
       this.$step.set('channel');
       return;
     }
@@ -925,7 +952,10 @@ export class StartPageComponent implements OnInit {
       // ready. Any other link with a channel waits for Continue.
       const pending = this.tab.get(START_PENDING_KEY);
       this.tab.remove(START_PENDING_KEY);
-      if (pending === this.$resumeUrl()) {
+      const resumed = pending === this.$resumeUrl();
+      this.entered = true;
+      this.dropDiscountFromUrl();
+      if (resumed) {
         await this.accountSettled();
         if (this.destroyed) return;
         void this.setUp();
@@ -934,6 +964,8 @@ export class StartPageComponent implements OnInit {
       }
       return;
     }
+    this.entered = true;
+    this.dropDiscountFromUrl();
     try {
       const mine = await this.channels.myChannels();
       if (this.destroyed) return;

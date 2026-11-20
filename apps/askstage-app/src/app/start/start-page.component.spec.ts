@@ -89,8 +89,11 @@ describe('StartPageComponent (/start)', () => {
   const held = () =>
     JSON.parse(localStorage.getItem(DISCOUNT_LINKS_KEY) ?? '{}');
 
+  let userID: BehaviorSubject<string | undefined>;
+
   beforeEach(() => {
     localStorage.clear();
+    userID = new BehaviorSubject<string | undefined>('uid-a');
     uid = 'uid-a';
     authUser = new BehaviorSubject<
       { uid: string; isAnonymous: boolean } | null | undefined
@@ -130,7 +133,7 @@ describe('StartPageComponent (/start)', () => {
           provide: ASKSTAGE_PLANNER,
           useValue: {
             signedIn,
-            userID: new BehaviorSubject('uid-a'),
+            userID,
             account: new BehaviorSubject('ready'),
             spaces: new BehaviorSubject([SPACE]),
             memberSpaces: new BehaviorSubject(0),
@@ -485,6 +488,34 @@ describe('StartPageComponent (/start)', () => {
     await settle(h);
     expect(url()).toBe('/studio');
     expect(held()).toMatchObject({ voucher: 'GIFT2345AB', owner: 'uid-a' });
+  });
+
+  it("takes a kept voucher out of a signed-in user's address bar", async () => {
+    signedIn.next(true);
+    const h = await open('/start?voucher=GIFT2345AB&topic=Studio');
+    await settle(h);
+    expect(url()).toBe('/start?topic=Studio');
+    expect(held()).toMatchObject({ voucher: 'GIFT2345AB', owner: 'uid-a' });
+    expect(text(h, 'discount-note')).toContain('gift voucher');
+  });
+
+  it('takes the code out of the address bar once the user signs in in place', async () => {
+    const h = await open('/start?code=ASK7QX2P');
+    expect(url()).toBe('/start?code=ASK7QX2P');
+    signedIn.next(true);
+    await settle(h);
+    expect(url()).toBe('/start');
+    expect(held()).toMatchObject({ code: 'ASK7QX2P', owner: 'uid-a' });
+  });
+
+  it('drops the note when another account takes over without a sign-out', async () => {
+    signedIn.next(true);
+    const h = await open('/start?voucher=GIFT2345AB');
+    expect(text(h, 'discount-note')).toContain('gift voucher');
+    userID.next('uid-b');
+    authUser.next({ uid: 'uid-b', isAnonymous: false });
+    await settle(h);
+    expect(has(h, 'discount-note')).toBe(false);
   });
 
   it('keeps only valid IDs in the sign-in return URL', async () => {
