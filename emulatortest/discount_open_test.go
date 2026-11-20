@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
@@ -28,16 +30,121 @@ import (
 
 const discChannel = "UCaaaaaaaaaaaaaaaaaaaaaa"
 
-// discChannels is the videostreaming channel discount fact (D4) in memory:
-// the channel is linked and verified.
-type discChannels struct {
-	mu     sync.Mutex
-	claims map[string]f.ChannelDiscountClaim
+// txDB hands out tracked transactions over the emulator: each records
+// whether it has written yet, and the channel writes the D4 fake buffers in
+// it are applied only once it commits (as a store on that transaction
+// would), never on an aborted attempt.
+type txDB struct {
+	dal.DB
+	t *testing.T
 }
 
-func (c *discChannels) ReadChannelFirstDiscountTx(_ context.Context, _ dal.ReadSession, platform, channelID, _ string) (*f.ChannelDiscountClaim, bool, error) {
+func (d txDB) RunReadwriteTransaction(ctx context.Context, work dal.RWTxWorker, options ...dal.TransactionOption) error {
+	var last *trackedTx
+	err := d.DB.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		last = &trackedTx{ReadwriteTransaction: tx, live: true}
+		defer func() { last.live = false }()
+		return work(ctx, last)
+	}, options...)
+	if err == nil && last != nil {
+		for _, apply := range last.pending {
+			apply()
+		}
+	}
+	return err
+}
+
+func (d txDB) RunReadonlyTransaction(ctx context.Context, work dal.ROTxWorker, options ...dal.TransactionOption) error {
+	return d.DB.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		ro := &trackedROTx{ReadTransaction: tx, live: true}
+		defer func() { ro.live = false }()
+		return work(ctx, ro)
+	}, options...)
+}
+
+type trackedROTx struct {
+	dal.ReadTransaction
+	live bool
+}
+
+type trackedTx struct {
+	dal.ReadwriteTransaction
+	live, wrote bool
+	pending     []func()
+}
+
+func (tx *trackedTx) Set(ctx context.Context, r record.Record) error {
+	tx.wrote = true
+	return tx.ReadwriteTransaction.Set(ctx, r)
+}
+
+func (tx *trackedTx) SetMulti(ctx context.Context, rs []record.Record) error {
+	tx.wrote = true
+	return tx.ReadwriteTransaction.SetMulti(ctx, rs)
+}
+
+func (tx *trackedTx) Insert(ctx context.Context, r record.Record, opts ...dal.InsertOption) error {
+	tx.wrote = true
+	return tx.ReadwriteTransaction.Insert(ctx, r, opts...)
+}
+
+func (tx *trackedTx) InsertMulti(ctx context.Context, rs []record.Record, opts ...dal.InsertOption) error {
+	tx.wrote = true
+	return tx.ReadwriteTransaction.InsertMulti(ctx, rs, opts...)
+}
+
+func (tx *trackedTx) Update(ctx context.Context, key *record.Key, updates []update.Update, pre ...dal.Precondition) error {
+	tx.wrote = true
+	return tx.ReadwriteTransaction.Update(ctx, key, updates, pre...)
+}
+
+func (tx *trackedTx) UpdateMulti(ctx context.Context, keys []*record.Key, updates []update.Update, pre ...dal.Precondition) error {
+	tx.wrote = true
+	return tx.ReadwriteTransaction.UpdateMulti(ctx, keys, updates, pre...)
+}
+
+func (tx *trackedTx) Delete(ctx context.Context, key *record.Key) error {
+	tx.wrote = true
+	return tx.ReadwriteTransaction.Delete(ctx, key)
+}
+
+func (tx *trackedTx) DeleteMulti(ctx context.Context, keys []*record.Key) error {
+	tx.wrote = true
+	return tx.ReadwriteTransaction.DeleteMulti(ctx, keys)
+}
+
+// discChannels is the videostreaming channel discount fact (D4) on the
+// facade's own transactions: a read must come through a live transaction
+// of the fixture's database before that transaction writes anything
+// (Firestore refuses a read after a write), a write is buffered in its
+// transaction until it commits, and both name AskStage's product.
+type discChannels struct {
+	t      *testing.T
+	mu     sync.Mutex
+	claims map[string]f.ChannelDiscountClaim
+	reads  int
+	writes int
+}
+
+func (c *discChannels) ReadChannelFirstDiscountTx(_ context.Context, tx dal.ReadSession, platform, channelID, productID string) (*f.ChannelDiscountClaim, bool, error) {
+	switch s := tx.(type) {
+	case *trackedTx:
+		if !s.live || s.wrote {
+			c.t.Errorf("channel read in a transaction that ended or already wrote (live %v, wrote %v)", s.live, s.wrote)
+		}
+	case *trackedROTx:
+		if !s.live {
+			c.t.Error("channel read in an ended read-only transaction")
+		}
+	default:
+		c.t.Errorf("channel read outside the facade's transactions: %T", tx)
+	}
+	if productID != f.DiscountProductID {
+		c.t.Errorf("channel read for product %q", productID)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.reads++
 	claim, ok := c.claims[platform+"/"+channelID]
 	if !ok {
 		return nil, true, nil
@@ -45,10 +152,25 @@ func (c *discChannels) ReadChannelFirstDiscountTx(_ context.Context, _ dal.ReadS
 	return &claim, true, nil
 }
 
-func (c *discChannels) WriteChannelFirstDiscountTx(_ context.Context, _ dal.ReadwriteTransaction, platform, channelID, _ string, claim f.ChannelDiscountClaim) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.claims[platform+"/"+channelID] = claim
+func (c *discChannels) WriteChannelFirstDiscountTx(_ context.Context, tx dal.ReadwriteTransaction, platform, channelID, productID string, claim f.ChannelDiscountClaim) error {
+	s, ok := tx.(*trackedTx)
+	if !ok || !s.live {
+		c.t.Errorf("channel write outside a live transaction of the facade: %T", tx)
+		return errors.New("untracked transaction")
+	}
+	if productID != f.DiscountProductID {
+		c.t.Errorf("channel write for product %q", productID)
+	}
+	if err := claim.Validate(); err != nil {
+		return err
+	}
+	s.wrote = true
+	s.pending = append(s.pending, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.writes++
+		c.claims[platform+"/"+channelID] = claim
+	})
 	return nil
 }
 
@@ -98,6 +220,8 @@ type discFixture struct {
 	provider *paymentustest.DirectChargeFake
 	store    directcharge.DalgoStore
 	show     dal4askstage.ShowRef
+	quote    f.SingleShowCheckoutQuote // the last open's
+	chargeID string                    // the last charge() read's
 }
 
 // newDiscFixture is a dated video plan in space1 on its linked YouTube
@@ -106,7 +230,7 @@ type discFixture struct {
 // (#235) on the emulator, its provider paymentustest's fake.
 func newDiscFixture(t *testing.T) *discFixture {
 	t.Helper()
-	db := emulatorDB(t)
+	db := txDB{DB: emulatorDB(t), t: t}
 	c := start()
 	ctx := facade.WithSneatDB(t.Context(), db)
 	svc, err := discount4invitus.NewService(discount4invitus.Config{IDKey: bytes.Repeat([]byte("k"), 32), Now: c.now})
@@ -130,7 +254,7 @@ func newDiscFixture(t *testing.T) *discFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	channels := &discChannels{claims: map[string]f.ChannelDiscountClaim{}}
+	channels := &discChannels{t: t, claims: map[string]f.ChannelDiscountClaim{}}
 	x := &discFixture{t: t, ctx: ctx, db: db, clock: c, invitus: svc, channels: channels, provider: provider, store: store}
 	x.f = f.NewFacade(db, f.Options{Now: c.now, Random: seededReader(), Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}, ShowEntries: showEntries{},
 		StreamChannels: discLinked{}, RoomMemberAccess: discMembers{}, SingleShowAudience: discTier{}, FirstDiscounts: svc, ChannelDiscounts: channels,
@@ -187,15 +311,16 @@ func (x *discFixture) open(code string) (f.SingleShowCheckoutAnswer, error) {
 	if err != nil {
 		x.t.Fatalf("quote: %v", err)
 	}
-	if q.Discount == nil || q.Discount.DiscountCents != 1000 {
-		x.t.Fatalf("quote discount: %+v", q.Discount)
+	if q.Discount == nil || q.Discount.DiscountCents != 1000 || q.Discount.ListCents != q.PriceCents || q.Discount.PaidCents != q.PriceCents-1000 {
+		x.t.Fatalf("quote %d, discount %+v", q.PriceCents, q.Discount)
 	}
+	x.quote = q
 	return x.f.OpenSingleShowCheckout(x.ctx, organiser, f.OpenSingleShowCheckoutRequest{ShowRequest: x.req(), Tier: q.Tier, PriceCents: q.PriceCents, Currency: q.Currency,
 		QuoteRevision: q.QuoteRevision, Channel: q.Channel, DiscountCodes: []string{code},
 		Terms: f.SingleShowConsent{Accepted: true, Version: q.Terms.Version, RefundTerms: q.Terms.RefundTerms}})
 }
 
-func (x *discFixture) claim(code string) *dbo4invitus.DiscountClaim {
+func (x *discFixture) state(code string) *discount4invitus.FirstDiscountState {
 	x.t.Helper()
 	var st *discount4invitus.FirstDiscountState
 	if err := x.db.RunReadwriteTransaction(x.ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) (err error) {
@@ -204,7 +329,29 @@ func (x *discFixture) claim(code string) *dbo4invitus.DiscountClaim {
 	}); err != nil {
 		x.t.Fatal(err)
 	}
-	return st.User.DiscountClaim
+	return st
+}
+
+// wantClaims asserts the payer's claim (D3), the code's claim (D2c, not yet
+// counted) and the channel's (D4) are all in status, and the checkout left
+// the code's counters unwritten (only the counting task writes them).
+func (x *discFixture) wantClaims(code, status string) *dbo4invitus.DiscountClaim {
+	x.t.Helper()
+	st := x.state(code)
+	c := st.User.DiscountClaim
+	if c == nil || c.Status != status || c.CodeID != code {
+		x.t.Fatalf("payer claim %+v, want %s", c, status)
+	}
+	if st.CodeClaim == nil || st.CodeClaim.Status != status || st.CodeClaim.ChargeRef != c.ChargeRef || st.CodeClaim.Counted {
+		x.t.Fatalf("code claim %+v, want %s of %s, uncounted", st.CodeClaim, status, c.ChargeRef)
+	}
+	if st.Invite == nil || st.Invite.ReservedCount != 0 || st.Invite.AcceptedCount != 0 {
+		x.t.Fatalf("code counters %+v", st.Invite)
+	}
+	if got := x.channels.status(); got != status {
+		x.t.Fatalf("channel claim %s, want %s", got, status)
+	}
+	return c
 }
 
 func (x *discFixture) charge() *directcharge.Record {
@@ -213,11 +360,26 @@ func (x *discFixture) charge() *directcharge.Record {
 	if show.Charge == nil {
 		x.t.Fatal("the show names no charge")
 	}
+	x.chargeID = show.Charge.ID
 	r, err := x.store.Get(x.ctx, show.Charge.ID)
 	if err != nil || r == nil {
 		x.t.Fatalf("charge %s: %v", show.Charge.ID, err)
 	}
 	return r
+}
+
+// wantMoney asserts the charge Paymentus stored charges the list price less
+// the code's €10 once, and the payer's claim says the same, with the code's
+// creator as its referrer.
+func (x *discFixture) wantMoney(r *directcharge.Record, c *dbo4invitus.DiscountClaim, code string) {
+	x.t.Helper()
+	list := int64(x.quote.PriceCents)
+	if d := r.Discount; d == nil || d.Kind != "code" || d.CodeID != code || d.ListMinor != list || d.AmountOffMinor != 1000 || r.Amount != list-1000 {
+		x.t.Fatalf("charge amount %d, discount %+v, list %d", r.Amount, r.Discount, list)
+	}
+	if c.ListMinor != list || c.AmountOffMinor != 1000 || c.PaidMinor != list-1000 || c.ReferrerUserID != "uAnn" || c.ChargeRef != x.chargeID {
+		x.t.Fatalf("payer claim %+v for charge %s", c, x.chargeID)
+	}
 }
 
 // A first discounted open answers awaiting_payment: its one generation stores
@@ -227,7 +389,7 @@ func TestDiscountedFirstOpenAwaitsPaymentAndKeepsItsClaim(t *testing.T) {
 	x := newDiscFixture(t)
 	code := x.code()
 	out, err := x.open(code)
-	if err != nil || out.URL == "" {
+	if err != nil || out.URL == "" || out.State != directcharge.StateAwaitingPayment {
 		t.Fatalf("open: %+v %v", out, err)
 	}
 	r := x.charge()
@@ -244,20 +406,21 @@ func TestDiscountedFirstOpenAwaitsPaymentAndKeepsItsClaim(t *testing.T) {
 	if got := r.Discount.ClaimExpiresAt.Sub(x.clock.now()); got.Truncate(time.Second) != f.SingleShowDiscountHold-f.ReleaseSkew || got < directcharge.MinCheckoutLife+30*time.Minute {
 		t.Fatalf("Until is %v after open", got)
 	}
-	if c := x.claim(code); c == nil || c.Status != dbo4invitus.DiscountClaimReserved {
-		t.Fatalf("claim %+v", c)
-	}
+	x.wantMoney(r, x.wantClaims(code, dbo4invitus.DiscountClaimReserved), code)
 	again, err := x.open(code)
 	if err != nil || again.URL != out.URL {
 		t.Fatalf("re-open: %+v %v", again, err)
 	}
-	if c := x.claim(code); c.Status != dbo4invitus.DiscountClaimReserved || x.channels.status() != dbo4invitus.DiscountClaimReserved {
-		t.Fatalf("after re-open: claim %s, channel %s", c.Status, x.channels.status())
+	x.wantClaims(code, dbo4invitus.DiscountClaimReserved)
+	if x.channels.reads == 0 || x.channels.writes != 1 {
+		t.Fatalf("channel reads %d, writes %d", x.channels.reads, x.channels.writes)
 	}
 }
 
 // A rejected generation leaves no session: Paymentus answers exhausted with
-// a zero CheckoutExpiresAt, and the claim is released at once.
+// a zero CheckoutExpiresAt and every claim (D3, D2c, D4) is released at once.
+// A fresh quote then takes the same code again: a new charge, awaiting
+// payment, with every claim reserved for it.
 func TestDiscountedRejectedOpenGoesExhaustedAndReleasesItsClaim(t *testing.T) {
 	x := newDiscFixture(t)
 	code := x.code()
@@ -267,14 +430,20 @@ func TestDiscountedRejectedOpenGoesExhaustedAndReleasesItsClaim(t *testing.T) {
 	}
 	// The clock has not moved: a non-zero expiry (now + 1h) would hold the
 	// claim; it is released, so Paymentus answered a zero one.
+	rejected, rejectedID := x.charge(), x.chargeID
+	if rejected.State != directcharge.StateExhausted || len(rejected.Checkouts) != 1 || rejected.Checkouts[0].State != directcharge.GenRejected {
+		t.Fatalf("charge %s, checkouts %+v", rejected.State, rejected.Checkouts)
+	}
+	x.wantClaims(code, dbo4invitus.DiscountClaimReleased)
+
+	x.clock.tick()
+	out, err := x.open(code)
+	if err != nil || out.URL == "" || out.State != directcharge.StateAwaitingPayment {
+		t.Fatalf("retry: %+v %v", out, err)
+	}
 	r := x.charge()
-	if r.State != directcharge.StateExhausted || len(r.Checkouts) != 1 || r.Checkouts[0].State != directcharge.GenRejected {
-		t.Fatalf("charge %s, checkouts %+v", r.State, r.Checkouts)
+	if x.chargeID == rejectedID || r.State != directcharge.StateAwaitingPayment || len(r.Checkouts) != 1 || r.Checkouts[0].ExpiresAt.IsZero() {
+		t.Fatalf("retry charge %s (%s), checkouts %+v", x.chargeID, r.State, r.Checkouts)
 	}
-	if c := x.claim(code); c == nil || c.Status != dbo4invitus.DiscountClaimReleased {
-		t.Fatalf("claim %+v", c)
-	}
-	if s := x.channels.status(); s != dbo4invitus.DiscountClaimReleased {
-		t.Fatalf("channel %s", s)
-	}
+	x.wantMoney(r, x.wantClaims(code, dbo4invitus.DiscountClaimReserved), code)
 }

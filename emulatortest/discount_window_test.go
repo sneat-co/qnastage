@@ -1,5 +1,3 @@
-//go:build emulator
-
 package emulatortest
 
 import (
@@ -13,11 +11,12 @@ import (
 
 // The discounted single-show checkout against the Paymentus #235 terms it
 // relies on (backend/ may import only contract4paymentus, so these are
-// pinned here). Needs no emulator.
+// pinned here). Needs no emulator, so it carries no build tag.
 func TestDiscountedCheckoutMatchesPaymentusDirectCharges(t *testing.T) {
-	// The states the facade reads.
-	if directcharge.StateExhausted != f.SingleShowChargeExhausted || directcharge.StateAwaitingPayment != "awaiting_payment" {
-		t.Fatalf("states: %q %q", directcharge.StateExhausted, directcharge.StateAwaitingPayment)
+	// The one state the facade reads. awaiting_payment it only passes
+	// through; discount_open_test.go pins its answer to Paymentus's.
+	if directcharge.StateExhausted != f.SingleShowChargeExhausted {
+		t.Fatalf("exhausted: %q, facade %q", directcharge.StateExhausted, f.SingleShowChargeExhausted)
 	}
 	// The open answer carries the latest payable expiry (#235).
 	var _ time.Time = p.DirectChargeOpenResult{}.CheckoutExpiresAt
