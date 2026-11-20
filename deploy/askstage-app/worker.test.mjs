@@ -5,10 +5,6 @@ import worker, {
   channelRoute,
   pages,
   questionRoute,
-  releasedPages,
-  releasedShowRoute,
-  forwardedPages,
-  forwardedShowRoute,
   showRoute,
 } from './worker.mjs';
 
@@ -117,11 +113,6 @@ test('root, assets and lazy navigation preserve method, headers and bytes', asyn
     '/app/studio/show/bcdf23/edit',
     '/app/show',
     '/app/show/BCdf23',
-    '/app/sso',
-    '/app/sso/callback',
-    '/app/sso/setup',
-    '/app/spaces/opaque.id/settings/sso',
-    '/app/space/group/opaque-id/settings/sso',
   ]) {
     const h = harness();
     assert.equal(
@@ -197,6 +188,12 @@ test('missing assets, API/auth namespaces and errors never become HTML success',
     '/app/purchases/extra',
     '/app/checkout/review',
     '/app/spaces/x/settings/sso/extra',
+    // Company SSO pages are not routed (askstage#141).
+    '/app/sso',
+    '/app/sso/callback',
+    '/app/sso/setup',
+    '/app/spaces/opaque.id/settings/sso',
+    '/app/space/group/opaque-id/settings/sso',
   ]) {
     const h = harness();
     assert.equal((await worker.fetch(request(path), h.env)).status, 404);
@@ -308,32 +305,30 @@ test('question IDs keep their case: the route never folds them', () => {
   assert.doesNotMatch('/youtube/@TheCreator/', channelRoute);
 });
 
-test('the released list is the old app; the app list is Studio (split for release order)', () => {
-  assert.equal(releasedPages.has('/studio'), false);
-  assert.equal(releasedPages.has('/host'), true);
-  assert.equal(releasedShowRoute.test('/studio/show/bcdf23'), false);
-  assert.equal(releasedShowRoute.test('/follow-up/bcdf23'), true);
+test('the app list is Studio; the pre-Studio routes are gone (clean cut)', () => {
   assert.equal(pages.has('/studio'), true);
-  assert.equal(pages.has('/host'), false);
-  assert.equal(showRoute.test('/studio/show/bcdf23/edit'), true);
-  // The landing forwards both across the release (batch review M1).
-  for (const path of [...releasedPages, ...pages])
-    assert.equal(forwardedPages.has(path), true, path);
+  for (const path of [
+    '/host',
+    '/shows/new',
+    '/sso',
+    '/sso/callback',
+    '/sso/setup',
+  ])
+    assert.equal(pages.has(path), false, path);
   for (const path of [
     '/show/bcdf23',
-    '/host/bcdf23',
-    '/follow-up/bcdf23',
-    '/show/bcdf23/edit',
     '/studio/show/bcdf23',
     '/studio/show/bcdf23/edit',
   ])
-    assert.equal(forwardedShowRoute.test(path), true, path);
+    assert.equal(showRoute.test(path), true, path);
   for (const path of [
     '/bcdf23',
+    '/host/bcdf23',
+    '/follow-up/bcdf23',
+    '/show/bcdf23/edit',
     '/studio/bcdf23',
     '/studio/show/bcdf23/extra',
-    '/host/bcdf23/edit',
     '/xshow/bcdf23',
   ])
-    assert.equal(forwardedShowRoute.test(path), false, path);
+    assert.equal(showRoute.test(path), false, path);
 });
