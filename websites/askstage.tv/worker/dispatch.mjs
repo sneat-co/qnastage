@@ -93,7 +93,8 @@ export default {
       // /shows/". A convenience redirect, the only one here; the query stays.
       url.pathname = showsPage;
       const headers = new Headers({ ...publicHeaders, Location: url.href });
-      if (url.hostname.endsWith('.workers.dev')) headers.set('X-Robots-Tag', 'noindex');
+      if (url.hostname.endsWith('.workers.dev'))
+        headers.set('X-Robots-Tag', 'noindex');
       return new Response(null, { status: 308, headers });
     }
     const route = appRoute(url.pathname);
