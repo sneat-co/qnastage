@@ -387,6 +387,18 @@ describe('StartPageComponent (/start)', () => {
     },
   );
 
+  it('Retry after a refusal asks again and still says why', async () => {
+    signedIn.next(true);
+    channels.claim.mockRejectedValue(refusal('channel_not_found', 404));
+    const h = await back('/start?channel=%40crator&platform=youtube');
+    await page(h).setUp();
+    await settle(h);
+    expect(channels.claim).toHaveBeenCalledTimes(2);
+    expect(text(h, 'error')).toContain('YouTube does not know this channel');
+    expect(has(h, 'back-to-channel')).toBe(true);
+    expect(createShow).not.toHaveBeenCalled();
+  });
+
   it('stops on a channel another account verified, and says so', async () => {
     signedIn.next(true);
     channels.claim.mockRejectedValueOnce(refusal('channel_already_verified'));

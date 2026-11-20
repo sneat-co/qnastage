@@ -960,6 +960,7 @@ export class StartPageComponent implements OnInit {
       if (!space) {
         try {
           space = await this.organiserSpace.ensure();
+          if (this.destroyed) return;
         } catch (err) {
           this.$error.set(
             err instanceof OrganiserSpaceError && err.message === 'member only'
@@ -970,9 +971,12 @@ export class StartPageComponent implements OnInit {
         }
         this.$space.set(space);
       }
-      if (this.$channelState().state === 'waiting')
+      if (this.destroyed) return;
+      // Waiting, or refused last time: (re)claim, so a retry says why again.
+      const claimState = this.$channelState().state;
+      if (claimState === 'waiting' || claimState === 'failed')
         await this.claimChannel(ch, space);
-      if (this.$channelState().state === 'failed') return;
+      if (this.destroyed || this.$channelState().state === 'failed') return;
       if (!this.$show()) {
         try {
           const resolved = this.$resolved();

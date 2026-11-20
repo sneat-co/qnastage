@@ -91,6 +91,17 @@ describe('TimeZonePickerComponent', () => {
     expect(picker(fixture).$open()).toBe(false);
   });
 
+  it("lists this picker's zone even when the browser's list lacks it", () => {
+    const { fixture } = setup('Etc/GMT+5');
+    picker(fixture).open();
+    picker(fixture).$query.set('etc gmt+5');
+    expect(
+      picker(fixture)
+        .$matches()
+        .map((o) => o.id),
+    ).toContain('Etc/GMT+5');
+  });
+
   it('starts each opening with an empty search', () => {
     const { fixture } = setup();
     picker(fixture).$query.set('x');

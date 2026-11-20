@@ -207,8 +207,14 @@ export class TimeZonePickerComponent {
   private readonly search = viewChild<IonSearchbar>('search');
   protected readonly $matches = computed(() => {
     // Built on first open, then shared by every picker on the page.
-    zoneOptions ??= allZones(this.zone()).map((z) => zoneOption(z));
-    return matchZones(zoneOptions, this.$query());
+    zoneOptions ??= allZones().map((z) => zoneOption(z));
+    // This picker's zone, when the browser's list lacks it (an alias).
+    const current = this.zone();
+    const options =
+      zoneOptions.some((o) => o.id === current) || zoneOffset(current) === ''
+        ? zoneOptions
+        : [...zoneOptions, zoneOption(current)];
+    return matchZones(options, this.$query());
   });
 
   protected open(): void {
