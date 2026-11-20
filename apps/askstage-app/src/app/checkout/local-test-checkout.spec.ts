@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from '@sneat/extension-askstage';
 import { describe, expect, it } from 'vitest';
 import { ASKSTAGE_OPEN_CHECKOUT_PLANS } from './checkout-admission';
@@ -30,23 +31,14 @@ interface AppProject {
   >;
 }
 
-/** The app's project.json, found upwards from the working directory (workspace root or the app folder). */
+/** The app's project.json, next to src/ (import.meta.url is this spec's source path). */
 function readAppProject(): AppProject {
-  for (let dir = process.cwd(); ; dir = dirname(dir)) {
-    for (const path of [
-      join(dir, 'apps/askstage-app/project.json'),
-      join(dir, 'project.json'),
-    ]) {
-      if (existsSync(path)) {
-        const project = JSON.parse(readFileSync(path, 'utf8')) as AppProject & {
-          name?: string;
-        };
-        if (project.name === 'askstage-app') return project;
-      }
-    }
-    if (dirname(dir) === dir)
-      throw new Error('askstage-app project.json not found');
-  }
+  // fileURLToPath, not new URL(path, import.meta.url): Vite rewrites that
+  // pattern into an asset URL.
+  const here = dirname(fileURLToPath(import.meta.url));
+  return JSON.parse(
+    readFileSync(join(here, '../../../project.json'), 'utf8'),
+  ) as AppProject;
 }
 
 describe('local TEST checkout plans', () => {
@@ -80,8 +72,8 @@ describe('local TEST checkout plans', () => {
 
   it('counts only a boolean true flag as a local-test build', () => {
     expect(isLocalTestCheckoutFlag(true)).toBe(true);
-    for (const flag of [false, undefined, null, 'true', 1, {}]) {
-      expect(isLocalTestCheckoutFlag(flag)).toBe(false);
+    for (const value of [false, undefined, null, 'true', 1, {}]) {
+      expect(isLocalTestCheckoutFlag(value)).toBe(false);
     }
   });
 
@@ -91,32 +83,37 @@ describe('local TEST checkout plans', () => {
     expect(build.defaultConfiguration).toBe('production');
     expect(serve.defaultConfiguration).toBe('development');
     expect(build.options?.define?.[flag]).toBe('false');
-    // Only local-test sets the flag true. Any other configuration with its own
-    // define block must repeat false (a define block may replace the base one).
+    // Only local-test sets the flag true, and it exists. Any other
+    // configuration with its own define block must repeat false (a define
+    // block may replace the base one).
+    expect(build.configurations?.['local-test']?.define?.[flag]).toBe('true');
     for (const [name, c] of Object.entries(build.configurations ?? {})) {
-      if (name === 'local-test') {
-        expect(c.define?.[flag]).toBe('true');
-      } else if (c.define) {
+      if (name !== 'local-test' && c.define) {
         expect(c.define[flag], name).toBe('false');
       }
     }
-    // No other target sets the flag, and only serve:local-test builds local-test.
+    // Outside build, nothing sets the flag and nothing names local-test (a
+    // buildTarget such as build:production,local-test, a -c local-test
+    // command), except serve's own local-test configuration.
+    expect(serve.configurations?.['local-test']).toEqual({
+      buildTarget: 'askstage-app:build:local-test',
+    });
     for (const [target, t] of Object.entries(project.targets)) {
-      if (target !== 'build') {
-        expect(JSON.stringify(t), target).not.toContain(flag);
-      }
-      const builds = [
-        ['options', t.options?.buildTarget],
-        ...Object.entries(t.configurations ?? {}).map(([n, c]) => [
-          n,
-          c.buildTarget,
-        ]),
-      ].filter(([, b]) => typeof b === 'string' && b.endsWith(':local-test'));
-      expect(builds, target).toEqual(
+      if (target === 'build') continue;
+      const rest =
         target === 'serve'
-          ? [['local-test', 'askstage-app:build:local-test']]
-          : [],
-      );
+          ? {
+              ...t,
+              configurations: Object.fromEntries(
+                Object.entries(t.configurations ?? {}).filter(
+                  ([n]) => n !== 'local-test',
+                ),
+              ),
+            }
+          : t;
+      const text = JSON.stringify(rest);
+      expect(text, target).not.toContain(flag);
+      expect(text, target).not.toContain('local-test');
     }
   });
 
