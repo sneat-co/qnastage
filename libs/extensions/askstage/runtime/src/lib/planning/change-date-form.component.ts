@@ -105,7 +105,8 @@ import { planningErrorText } from './planning-errors';
       </ion-item>
       <ion-item lines="none">
         <ion-note class="ion-text-wrap hint" data-test="public-note"
-          >The public show page shows the new date as soon as you save.</ion-note
+          >The public show page shows the new date as soon as you
+          save.</ion-note
         >
       </ion-item>
       @if ($tried()) {
