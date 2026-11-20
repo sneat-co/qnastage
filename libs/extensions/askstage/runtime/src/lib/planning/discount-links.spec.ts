@@ -155,10 +155,11 @@ describe('AskstageDiscountLinks', () => {
   it('keeps links for the account first signed in with them', () => {
     const user = new BehaviorSubject<AuthUser>(undefined);
     const l = links(document, user);
-    l.capture(VOUCHER, undefined); // opened signed out
-    expect(l.read().owner).toBeUndefined();
+    expect(l.capture(VOUCHER, undefined)).toBe(true); // opened signed out
+    expect(l.effective()).toBe('voucher');
+    expect(l.codes()).toEqual([]); // nothing until the account is known
     user.next({ uid: 'guest', isAnonymous: true });
-    expect(l.read().owner).toBeUndefined();
+    expect(l.codes()).toEqual([]);
     user.next({ uid: 'uA' });
     expect(l.read().owner).toBe('uA');
     expect(l.codes()).toEqual([VOUCHER]);
@@ -168,13 +169,27 @@ describe('AskstageDiscountLinks', () => {
     expect(l.read()).toEqual(expect.objectContaining({ owner: 'uA' }));
     user.next({ uid: 'uB' }); // another account on this browser
     expect(l.codes()).toEqual([]);
-    user.next(null);
-    expect(l.codes()).toEqual([VOUCHER]); // signed out: no account to compare
-    // A link opened while signed in belongs to that account at once.
-    localStorage.clear();
-    user.next({ uid: 'uB' });
+    expect(l.effective()).toBeUndefined();
+    l.capture(undefined, CODE); // its own link replaces the other's
+    expect(l.read()).toEqual(
+      expect.objectContaining({ code: CODE, owner: 'uB' }),
+    );
+    expect(l.read().voucher).toBeUndefined();
+    user.next(null); // signing out forgets them
+    expect(localStorage.getItem(DISCOUNT_LINKS_KEY)).toBeNull();
+    // Signed out, another account's links are neither shown nor merged.
+    localStorage.setItem(
+      DISCOUNT_LINKS_KEY,
+      JSON.stringify({ voucher: VOUCHER, owner: 'uA' }),
+    );
+    expect(l.effective()).toBeUndefined();
     l.capture(undefined, CODE);
-    expect(l.read().owner).toBe('uB');
+    expect(
+      JSON.parse(localStorage.getItem(DISCOUNT_LINKS_KEY) ?? '{}'),
+    ).toEqual(expect.objectContaining({ code: CODE }));
+    expect(
+      JSON.parse(localStorage.getItem(DISCOUNT_LINKS_KEY) ?? '{}').voucher,
+    ).toBeUndefined();
     l.clear();
     expect(l.codes()).toEqual([]);
   });

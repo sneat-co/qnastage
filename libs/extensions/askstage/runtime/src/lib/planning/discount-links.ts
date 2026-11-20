@@ -106,17 +106,22 @@ export function isDiscountCodeID(value: unknown): value is string {
 @Injectable({ providedIn: 'root' })
 export class AskstageDiscountLinks {
   private readonly doc = inject(DOCUMENT);
+  private readonly auth = inject(SneatAuthStateService, { optional: true });
   /** The signed-in (non-guest) account, undefined when none or unknown. */
   private uid: string | undefined;
 
   constructor() {
     // Held links belong to the first account signed in with them: another
-    // account on this device (a shared browser) never inherits them.
-    const auth = inject(SneatAuthStateService, { optional: true });
-    const sub = auth?.authUser.subscribe((user) => {
+    // account on this device (a shared browser) never sees them, and
+    // signing out forgets them.
+    const sub = this.auth?.authUser.subscribe((user) => {
+      const was = this.uid;
       this.uid = user && user.isAnonymous !== true ? user.uid : undefined;
-      if (!this.uid) return;
-      const held = this.read();
+      if (!this.uid) {
+        if (was) this.clear(); // signed out
+        return;
+      }
+      const held = this.stored();
       if ((held.voucher || held.code) && !held.owner)
         this.write({ ...held, owner: this.uid });
     });
@@ -131,7 +136,19 @@ export class AskstageDiscountLinks {
     }
   }
 
+  /**
+   * The links held for the signed-in account: none until it is known (with
+   * sign-in on this page), and none of another account's.
+   */
   read(): HeldDiscounts {
+    const held = this.stored();
+    if (!this.auth) return held; // no accounts here
+    if (!this.uid || (held.owner && held.owner !== this.uid)) return {};
+    return held;
+  }
+
+  /** What this device keeps, whoever's it is. */
+  private stored(): HeldDiscounts {
     try {
       const raw = JSON.parse(
         this.storage()?.getItem(DISCOUNT_LINKS_KEY) ?? '{}',
@@ -143,7 +160,6 @@ export class AskstageDiscountLinks {
       const voucherAt = when(raw.voucherAt) ?? when(raw.at);
       const codeAt = when(raw.codeAt) ?? when(raw.at);
       const owner = typeof raw.owner === 'string' ? raw.owner : undefined;
-      if (owner && this.uid && owner !== this.uid) return {}; // another account's
       return {
         ...(isVoucherID(raw.voucher) ? { voucher: raw.voucher } : {}),
         ...(isDiscountCodeID(raw.code) ? { code: raw.code } : {}),
@@ -179,7 +195,9 @@ export class AskstageDiscountLinks {
     const c = isDiscountCodeID(code) ? code : undefined;
     if (!v && !c) return false;
     const at = now.toISOString();
-    const held = this.read();
+    // Signed in: this account's links; signed out: unclaimed ones only.
+    const kept = this.stored();
+    const held = this.uid ? this.read() : kept.owner ? {} : kept;
     return this.write({
       ...held,
       ...(v ? { voucher: v, voucherAt: at } : {}),
@@ -190,7 +208,8 @@ export class AskstageDiscountLinks {
 
   /** The discount checkout will try first: the voucher wins. */
   effective(): 'voucher' | 'code' | undefined {
-    const held = this.read();
+    const kept = this.stored();
+    const held = this.uid ? this.read() : kept.owner ? {} : kept;
     return held.voucher ? 'voucher' : held.code ? 'code' : undefined;
   }
 
