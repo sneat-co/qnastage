@@ -3,9 +3,56 @@
 The landing (`askstage-tv` Worker) deploys automatically on every main push that
 touches `websites/askstage.tv/**` or `deploy/askstage-app/worker.mjs`
 (`deploy-askstage-tv.yml`, about 50 seconds). The app Worker (`askstage-app`,
-served under `/app/` and reached through the landing's service binding) is
-released by hand. No workflow here deploys it. Run these steps after a change
-under `apps/`, `libs/` or `deploy/askstage-app/` lands on main.
+served under `/app/` and reached through the landing's service binding) deploys
+automatically too, once CI is green (founder, 2026-11-20: "Auto after green main
+CI").
+
+## Normal path: merge to main, CD deploys
+
+`.github/workflows/deploy-askstage-app.yml` runs when a `CI` push run on main
+completes green. It runs steps 1 to 5 below in CI:
+
+1. **select** finds the run's successful `frontend lint · test · build` job, its
+   `askstage-app-production` artifact, the commit's tree and the digests of
+   `worker.mjs` and `wrangler.jsonc`. A run whose frontend job was skipped (a
+   landing-only change) deploys nothing. A re-run of an older CI run deploys
+   nothing once a newer green run has built the app.
+2. **prepare** calls `app-artifact-prepare.yml` as a reusable workflow: the same
+   producer, exact-tree and runtime-digest checks as a manual dispatch.
+3. **deploy** records the live deployment (the rollback target, printed and in
+   the run summary), then runs `wrangler versions upload` and
+   `wrangler versions deploy <id>@100%` from the bundle. It prints the version
+   and deployment ids.
+4. It runs the step-5 route checks against askstage.tv, retrying for about 2.5
+   minutes (the landing caches a public_page 404 for 30 s).
+5. If the deploy or a check fails, it redeploys the recorded version and the job
+   fails. Read the run summary for the ids.
+
+Nothing is checked out from the CI run: the bundle is the verified artifact.
+Deploys never run in parallel; an in-flight deploy is never cancelled, and of
+several waiting the newest runs.
+
+Known gap: CI cancels an in-flight main run on a new push. If an app change's
+CI is cancelled by a landing-only push, no run builds that app change and CD
+deploys nothing; dispatch CD by hand after a green CI run of a later app
+change, or re-run CI for the head commit with an app change.
+
+**Re-deploy or roll back:** dispatch the workflow with a CI run id.
+
+```sh
+gh workflow run deploy-askstage-app.yml -R sneat-co/askstage --ref main -f source_run_id=<CI run id>
+```
+
+Empty `source_run_id` takes the newest green main run that built the app. The
+artifact is kept by CI's retention; an expired one cannot be deployed. Set
+`-f verify_routes=false` only to deploy a release older than the step-5 routes
+(such as one before Studio), which would otherwise fail the checks and roll back.
+
+## Manual fallback
+
+Use these steps when CD is unavailable (Actions outage, a workflow defect).
+Run them after a change under `apps/`, `libs/` or `deploy/askstage-app/` lands
+on main.
 
 If the landing's route list and the app disagree (a path forwarded that the
 live app does not know), those links return 404 until the app is released.
@@ -16,7 +63,7 @@ new app's. Before the release the old app 404s the new paths, the same as the
 marketing 404 does; after it the new app 404s the old ones, which is the agreed
 clean cut. Merge the route change, release the app, then clean up (below).
 
-Last run: 2026-11-19, main `32ea8322682155f50dbb7692f239692d77e2a075`, Worker
+Last manual run: 2026-11-19, main `32ea8322682155f50dbb7692f239692d77e2a075`, Worker
 version `931a71c7-8aca-4d6d-9bf1-a72a27f65444`, deployment
 `2d450d71-cb02-4708-b34c-8701a1744f6c`.
 
@@ -89,7 +136,7 @@ wrangler deployments status --name askstage-app    # the new version at 100%
 Roll back by deploying the previous version id the same way
 (`wrangler versions list --name askstage-app`).
 
-## 5. Verify
+## 5. Verify (CD runs these curls)
 
 ```sh
 curl -sI -H 'Accept: text/html' https://askstage.tv/show/<code>   # 200, x-robots-tag: noindex

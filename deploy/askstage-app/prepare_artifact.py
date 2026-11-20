@@ -14,6 +14,11 @@ import stage_artifact as stager
 import verify_producer as verifier
 
 WORKFLOW = '.github/workflows/app-artifact-prepare.yml'
+DEPLOY = '.github/workflows/deploy-askstage-app.yml'
+# Entry workflow -> events allowed to run it. DEPLOY calls WORKFLOW as a
+# reusable workflow, so the github context (event, ref, workflow ref and sha)
+# is the caller's; the local callee is resolved at that same commit.
+ENTRIES = {WORKFLOW: ('workflow_dispatch',), DEPLOY: ('workflow_run', 'workflow_dispatch')}
 RUNTIME = ('deploy/askstage-app/worker.mjs', 'deploy/askstage-app/wrangler.jsonc')
 TOOLS = (WORKFLOW, 'deploy/askstage-app/prepare_artifact.py',
          'deploy/askstage-app/verify_producer.py', 'deploy/askstage-app/stage_artifact.py')
@@ -27,16 +32,18 @@ def git(root, *args):
 
 
 def trusted_context(env, root):
-    require(env['GITHUB_REPOSITORY'] == verifier.REPOSITORY and
-            env['GITHUB_EVENT_NAME'] == 'workflow_dispatch' and
-            env['GITHUB_REF'] == 'refs/heads/main' and
-            env['GITHUB_WORKFLOW_REF'] == verifier.REPOSITORY + '/' + WORKFLOW + '@refs/heads/main',
+    entries = [path for path in ENTRIES
+               if env['GITHUB_WORKFLOW_REF'] == verifier.REPOSITORY + '/' + path + '@refs/heads/main']
+    require(env['GITHUB_REPOSITORY'] == verifier.REPOSITORY and len(entries) == 1 and
+            env['GITHUB_EVENT_NAME'] in ENTRIES[entries[0]] and
+            env['GITHUB_REF'] == 'refs/heads/main',
             'untrusted-workflow-context')
+    entry = entries[0]
     sha = env['GITHUB_WORKFLOW_SHA']
     require(re.fullmatch('[0-9a-f]{40}', sha), 'invalid-workflow-sha')
     require(git(root, 'rev-parse', 'HEAD').decode().strip() == sha, 'checkout-workflow-mismatch')
     hashes = {}
-    for path in TOOLS:
+    for path in TOOLS + ((entry,) if entry != WORKFLOW else ()):
         local = root / path
         require(local.is_file() and not local.is_symlink() and local.resolve() == local.absolute(),
                 'untrusted-tool-path')
@@ -47,7 +54,7 @@ def trusted_context(env, root):
     for key in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'):
         require(re.fullmatch('[1-9][0-9]{0,19}', env[key]), 'invalid-preparation-run')
         ids[key.removeprefix('GITHUB_').lower()] = int(env[key])
-    return dict(repository=verifier.REPOSITORY, workflow=WORKFLOW, sha=sha,
+    return dict(repository=verifier.REPOSITORY, workflow=entry, sha=sha,
                 tree=git(root, 'rev-parse', 'HEAD^{tree}').decode().strip(), files=hashes, **ids)
 
 
