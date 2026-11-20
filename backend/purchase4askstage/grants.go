@@ -101,17 +101,27 @@ func readGrants(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, chan
 	return b, nil
 }
 
-// writeGrant stores a grant's uses and revision with a field update, so it
-// reads nothing in the write phase (Firestore: reads before writes). The
-// Book that changed them was read from the same grant in this transaction.
+// writeGrant stores a grant's uses, revision and closed flag with a field
+// update, so it reads nothing in the write phase (Firestore: reads before
+// writes). The Book that changed them was read from the same grant in this
+// transaction; the checks here are the grant's own (Validate) on those fields.
 func writeGrant(ctx context.Context, tx dal.ReadwriteTransaction, p s.Purchase) error {
-	uses := make([]dbo4askstage.PurchaseUse, 0, len(p.Uses))
-	for _, u := range p.Uses {
-		uses = append(uses, dbo4askstage.PurchaseUse{ShowID: u.ShowID, Delivered: u.Delivered})
-	}
-	if len(uses) > p.Offer.Units || p.Revision < 1 {
+	code := grantCode(p.ID)
+	if !IsGrantID(p.ID) || !validID(code) || coretypes.ValidateSpaceID(coretypes.SpaceID(p.Scope.SpaceID)) != nil ||
+		len(p.Uses) > p.Offer.Units || p.Revision < 1 {
 		return s.ErrInvalid
 	}
-	key := dal4askstage.NewFreeShowGrantKey(coretypes.SpaceID(p.Scope.SpaceID), grantCode(p.ID))
-	return tx.Update(ctx, key, []update.Update{update.ByFieldName("uses", uses), update.ByFieldName("revision", int64(p.Revision))})
+	uses := make([]dbo4askstage.PurchaseUse, 0, len(p.Uses))
+	seen := make(map[string]bool, len(p.Uses))
+	for _, u := range p.Uses {
+		if u.ShowID == "" || seen[u.ShowID] {
+			return s.ErrInvalid
+		}
+		seen[u.ShowID] = true
+		uses = append(uses, dbo4askstage.PurchaseUse{ShowID: u.ShowID, Delivered: u.Delivered})
+	}
+	key := dal4askstage.NewFreeShowGrantKey(coretypes.SpaceID(p.Scope.SpaceID), code)
+	return tx.Update(ctx, key, []update.Update{
+		update.ByFieldName("uses", uses), update.ByFieldName("revision", int64(p.Revision)), update.ByFieldName("closed", p.Closed),
+	})
 }

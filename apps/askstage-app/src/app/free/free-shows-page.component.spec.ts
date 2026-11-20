@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ASKSTAGE_FREE_SHOWS_API,
   FreeShowsPageComponent,
+  normalizeCode,
   refusalText,
 } from './free-shows-page.component';
 
@@ -28,6 +29,7 @@ const claimed = (spaceID: string) => ({
 
 async function render(opts: {
   spaces: readonly Team[] | undefined;
+  code?: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   account?: string;
   claim?: ReturnType<typeof vi.fn>;
   ensure?: ReturnType<typeof vi.fn>;
@@ -43,7 +45,9 @@ async function render(opts: {
       provideRouter([]),
       {
         provide: ActivatedRoute,
-        useValue: { paramMap: of(convertToParamMap({ code: 'FREECODE22' })) },
+        useValue: {
+          paramMap: opts.code ?? of(convertToParamMap({ code: 'FREECODE22' })),
+        },
       },
       {
         provide: ASKSTAGE_PLANNER,
@@ -93,6 +97,7 @@ describe('FreeShowsPageComponent', () => {
         ?.getAttribute('color'),
     ).toBe('light');
     expect(q(el, 'team')).toHaveLength(0);
+    expect(q(el, 'one-team')[0].textContent).toContain('Mine');
     await (fixture.componentInstance as unknown as Page).claim();
     await settle(fixture);
     expect(claim).toHaveBeenCalledWith('FREECODE22', 'sp1');
@@ -127,6 +132,36 @@ describe('FreeShowsPageComponent', () => {
     expect(claim).toHaveBeenCalledWith('FREECODE22', 'new-team');
   });
 
+  it('never makes a team for a link that is not a code', async () => {
+    const code = new BehaviorSubject(convertToParamMap({ code: 'nope' }));
+    const { fixture, claim, ensure } = await render({ spaces: [], code });
+    await (fixture.componentInstance as unknown as Page).claim();
+    await settle(fixture);
+    expect(ensure).not.toHaveBeenCalled();
+    expect(claim).not.toHaveBeenCalled();
+    expect(q(fixture.nativeElement, 'claim-error')[0].textContent).toContain(
+      'no such code',
+    );
+    expect(normalizeCode(' freecode22 ')).toBe('FREECODE22');
+  });
+
+  it('starts over when the route opens another code', async () => {
+    const code = new BehaviorSubject(convertToParamMap({ code: 'freecode22' }));
+    const { fixture, claim } = await render({
+      spaces: [{ id: 'sp1', title: 'Mine' }],
+      code,
+    });
+    await (fixture.componentInstance as unknown as Page).claim();
+    await settle(fixture);
+    expect(claim).toHaveBeenCalledWith('FREECODE22', 'sp1');
+    expect(q(fixture.nativeElement, 'claimed')).toHaveLength(1);
+    code.next(convertToParamMap({ code: 'OTHERCODE2' }));
+    await settle(fixture);
+    expect(q(fixture.nativeElement, 'claimed')).toHaveLength(0);
+    await (fixture.componentInstance as unknown as Page).claim();
+    expect(claim).toHaveBeenLastCalledWith('OTHERCODE2', 'sp1');
+  });
+
   it('says why a claim was refused', async () => {
     const claim = vi.fn(async () => {
       throw new HttpErrorResponse({
@@ -143,6 +178,23 @@ describe('FreeShowsPageComponent', () => {
     expect(q(fixture.nativeElement, 'claim-error')[0].textContent).toContain(
       'Link the channel',
     );
+    expect(q(fixture.nativeElement, 'link-channel')).toHaveLength(1);
+    expect(
+      refusalText(
+        new HttpErrorResponse({
+          status: 403,
+          error: { error: { code: 'email_not_verified' } },
+        }),
+      ),
+    ).toContain('Verify your email');
+    expect(
+      refusalText(
+        new HttpErrorResponse({
+          status: 401,
+          error: { error: { code: 'unauthenticated' } },
+        }),
+      ),
+    ).toContain('Sign in again');
     expect(refusalText(new Error('x'))).toContain('Try again');
     expect(
       refusalText(

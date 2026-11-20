@@ -185,6 +185,14 @@ export function freeShowsLink(origin: string, id: string): string {
         @case ('failed') {
           <ion-item lines="none" color="danger" data-test="failed">
             <ion-label>Could not load the free-show codes.</ion-label>
+            <ion-button
+              slot="end"
+              fill="clear"
+              color="light"
+              data-test="free-retry"
+              (click)="reload()"
+              >Retry</ion-button
+            >
           </ion-item>
         }
         @default {
@@ -321,6 +329,7 @@ export class AdminFreeShowsCardComponent {
         code,
         ...list.filter((c) => c.id !== code.id),
       ]);
+      if (this.state() === 'failed') void this.reload(); // show the list with the new code
       this.email = '';
       this.channelID = '';
     } catch (err) {
@@ -336,10 +345,11 @@ export class AdminFreeShowsCardComponent {
   }
 
   async revoke(id: string): Promise<void> {
-    if (!(await this.confirm(id))) return;
-    this.busy.set(true);
-    this.error.set('');
+    if (this.busy()) return;
+    this.busy.set(true); // one revoke, one dialog at a time
     try {
+      if (!(await this.confirm(id))) return;
+      this.error.set('');
       await this.api.revokeFreeShows(id);
       if (this.created()?.id === id) this.created.set(undefined);
       await this.reload();

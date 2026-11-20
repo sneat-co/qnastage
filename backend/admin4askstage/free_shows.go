@@ -3,6 +3,7 @@ package admin4askstage
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
@@ -72,9 +73,10 @@ func (s *Service) CreateFreeShows(ctx context.Context, adminUserID string, req C
 	if req.Units == 0 {
 		req.Units = 1
 	}
+	req.ChannelID = strings.TrimSpace(req.ChannelID)
 	var target dbo4invitus.FreeShowsTarget
 	switch {
-	case req.Email != "" && req.ChannelID == "":
+	case req.Email != "" && req.ChannelID == "" && req.Platform == "":
 		email, err := NormalizeEmail(req.Email)
 		if err != nil {
 			return FreeShowsCode{}, err

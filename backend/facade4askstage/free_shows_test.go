@@ -113,7 +113,7 @@ func TestClaimFreeShows_Email(t *testing.T) {
 	req := ClaimFreeShowsRequest{Code: code, SpaceID: "spann"}
 
 	_, err := w.f.ClaimFreeShows(w.ctx, ann, FreeShowsClaimant{Email: "ann@example.com"}, req)
-	assert.ErrorIs(t, err, ErrFreeShowsNotYours, "an unverified email")
+	assert.ErrorIs(t, err, ErrFreeShowsEmailUnverified, "the right email, not verified yet")
 	_, err = w.f.ClaimFreeShows(w.ctx, ann, FreeShowsClaimant{Email: "eve@example.com", EmailVerified: true}, req)
 	assert.ErrorIs(t, err, ErrFreeShowsNotYours, "another email")
 	_, err = w.f.ClaimFreeShows(w.ctx, Caller{UserID: "u-eve"}, annID, req)
@@ -129,8 +129,8 @@ func TestClaimFreeShows_Email(t *testing.T) {
 	assert.Equal(t, "u-ann", g.ClaimantUserID)
 	assert.Equal(t, w.now, *w.firstPurchase("u-ann"), "the claim is the first purchase (founder ruling)")
 
-	again, err := w.f.ClaimFreeShows(w.ctx, ann, annID, req)
-	require.NoError(t, err, "a replay answers the same claim")
+	again, err := w.f.ClaimFreeShows(w.ctx, ann, annID, ClaimFreeShowsRequest{Code: " " + strings.ToLower(code) + " ", SpaceID: "spann"})
+	require.NoError(t, err, "a replay answers the same claim; a typed code is trimmed and upper-cased")
 	assert.Equal(t, got, again)
 	_, err = w.f.ClaimFreeShows(w.ctx, ann, annID, ClaimFreeShowsRequest{Code: code, SpaceID: "spother"})
 	assert.ErrorIs(t, err, discount4invitus.ErrFreeShowsClaimed, "into another Space: claimed")
@@ -243,7 +243,7 @@ func TestClaimFreeShows_Refusals(t *testing.T) {
 	assert.ErrorIs(t, err, ErrFreeShowsUnavailable, "a claim must record the first purchase")
 
 	_, err = w.f.ClaimFreeShows(w.ctx, ann, annID, ClaimFreeShowsRequest{Code: "bad", SpaceID: "spann"})
-	assert.ErrorIs(t, err, ErrBadRequest)
+	assert.ErrorIs(t, err, discount4invitus.ErrFreeShowsNotFound, "a mistyped code is no such code")
 	_, err = w.f.ClaimFreeShows(w.ctx, ann, annID, ClaimFreeShowsRequest{Code: code, SpaceID: "Bad Space"})
 	assert.ErrorIs(t, err, ErrBadRequest)
 	roles := w.o

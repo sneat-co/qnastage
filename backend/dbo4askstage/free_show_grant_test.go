@@ -31,6 +31,7 @@ func TestFreeShowGrantValidate(t *testing.T) {
 		"period":          func(g *FreeShowGrantDbo) { g.PeriodEnd = at },
 		"email channel":   func(g *FreeShowGrantDbo) { g.Target.ChannelID = "x" },
 		"no email":        func(g *FreeShowGrantDbo) { g.Target.Email = "" },
+		"email platform":  func(g *FreeShowGrantDbo) { g.Target.Platform = "youtube" },
 		"channel email": func(g *FreeShowGrantDbo) {
 			g.Target = FreeShowTarget{Kind: "youtube", Platform: "youtube", ChannelID: "UC", Email: "a@b.c"}
 		},

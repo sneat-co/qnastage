@@ -146,6 +146,18 @@ func TestGrantReadsAndWritesRefuse(t *testing.T) {
 		require.ErrorIs(t, writeGrant(ctx, tx, p), s.ErrInvalid, "more uses than units")
 		p.Uses, p.Revision = nil, 0
 		require.ErrorIs(t, writeGrant(ctx, tx, p), s.ErrInvalid, "no revision")
+		p.Revision, p.Offer.Units = 1, 2
+		for name, uses := range map[string][]s.Use{"empty show": {{}}, "twice": {{ShowID: "a"}, {ShowID: "a"}}} {
+			p.Uses = uses
+			require.ErrorIs(t, writeGrant(ctx, tx, p), s.ErrInvalid, name)
+		}
+		p.Uses = nil
+		for _, id := range []string{"in_x", "fsg_bad id"} {
+			p.ID = id
+			require.ErrorIs(t, writeGrant(ctx, tx, p), s.ErrInvalid, id)
+		}
+		p.ID, p.Scope.SpaceID = "fsg_FREECODE44", "Not A Space"
+		require.ErrorIs(t, writeGrant(ctx, tx, p), s.ErrInvalid, "bad Space")
 		return nil
 	}))
 	// The publish read fails on the grants.

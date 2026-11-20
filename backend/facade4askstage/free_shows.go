@@ -44,6 +44,9 @@ var (
 	ErrFreeShowsUnavailable = errors.New("askstage: free-show codes are not available")
 	// ErrFreeShowsNotYours: the code is for another email or channel.
 	ErrFreeShowsNotYours = errors.New("askstage: this free-show code is for another account or channel")
+	// ErrFreeShowsEmailUnverified: an email code claimed by its email's
+	// account before the address is verified.
+	ErrFreeShowsEmailUnverified = errors.New("askstage: verify your email address to claim this code")
 	// ErrFreeShowsChannelNotLinked: a channel code into a Space the channel
 	// is not linked to.
 	ErrFreeShowsChannelNotLinked = errors.New("askstage: link the channel to this Space first")
@@ -79,8 +82,13 @@ func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, who FreeShow
 	if unbound(f.freeShows) || (f.discounts == nil && f.firstPurchases == nil) {
 		return out, ErrFreeShowsUnavailable
 	}
-	if !dbo4invitus.IsFreeShowsID(req.Code) || coretypes.ValidateSpaceID(req.SpaceID) != nil {
+	// A link's code is upper-case; a mistyped one is no such code.
+	req.Code = strings.ToUpper(strings.TrimSpace(req.Code))
+	if coretypes.ValidateSpaceID(req.SpaceID) != nil {
 		return out, ErrBadRequest
+	}
+	if !dbo4invitus.IsFreeShowsID(req.Code) {
+		return out, discount4invitus.ErrFreeShowsNotFound
 	}
 	if err := f.planner(ctx, caller, req.SpaceID); err != nil {
 		if errors.Is(err, ErrShowNotFound) {
@@ -89,13 +97,17 @@ func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, who FreeShow
 		return out, err
 	}
 	// The channel facts come from videostreaming, outside the transaction:
-	// learn the target first, then check ownership, then claim.
+	// learn the target first, then check ownership, then claim. The planner
+	// role and channel ownership are read before the claim transaction, the
+	// way every planner step reads roles; a role or ownership withdrawn in
+	// that window of a request still lets this one claim complete.
 	var target dbo4invitus.FreeShowsTarget
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		entry, err := f.freeShows.ReadFreeShowsTx(ctx, tx, req.Code)
 		if err != nil {
 			return err
 		}
+		// ReadFreeShowsTx validated the stored code: its target parses.
 		target, _ = dbo4invitus.ParseFreeShowsTarget(entry.Data.TargetIDs[1])
 		return nil
 	})
@@ -125,7 +137,9 @@ func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, who FreeShow
 			if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewSpaceRecordKey(req.SpaceID), &space)); err != nil && !record.IsNotFound(err) {
 				return err
 			}
-			if !slices.Contains(space.Channels, dbo4askstage.SpaceChannel{Platform: target.Kind, ChannelID: target.ChannelID}) {
+			if !slices.ContainsFunc(space.Channels, func(c dbo4askstage.SpaceChannel) bool {
+				return c.Platform == target.Kind && c.ChannelID == target.ChannelID
+			}) {
 				return ErrFreeShowsChannelNotLinked
 			}
 		}
@@ -194,8 +208,11 @@ func freeShowTarget(t dbo4invitus.FreeShowsTarget) dbo4askstage.FreeShowTarget {
 // be it; a channel code needs the caller to be a verified owner of it.
 func (f *Facade) checkFreeShowsTarget(ctx context.Context, caller Caller, who FreeShowsClaimant, t dbo4invitus.FreeShowsTarget) error {
 	if t.Kind == dbo4invitus.FreeShowsTargetEmail {
-		if !who.EmailVerified || strings.ToLower(strings.TrimSpace(who.Email)) != t.Email {
+		if strings.ToLower(strings.TrimSpace(who.Email)) != t.Email {
 			return ErrFreeShowsNotYours
+		}
+		if !who.EmailVerified {
+			return ErrFreeShowsEmailUnverified
 		}
 		return nil
 	}

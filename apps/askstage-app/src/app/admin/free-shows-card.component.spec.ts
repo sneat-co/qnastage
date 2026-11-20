@@ -212,6 +212,65 @@ describe('AdminFreeShowsCardComponent', () => {
     expect(api2.revokeFreeShows).not.toHaveBeenCalled();
   });
 
+  it('retries a failed list, and shows it after a create', async () => {
+    const api = fakeApi({
+      freeShows: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('down'))
+        .mockResolvedValue([pending]),
+    });
+    const fixture = await render(api);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(q(el, 'failed')).toHaveLength(1);
+    (q(el, 'free-retry')[0] as HTMLElement).click();
+    await settle(fixture);
+    expect(q(el, 'failed')).toHaveLength(0);
+    expect(q(el, 'free-code')).toHaveLength(1);
+
+    TestBed.resetTestingModule();
+    const api2 = fakeApi({
+      freeShows: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('down'))
+        .mockResolvedValue([]),
+    });
+    const f2 = await render(api2);
+    const card = f2.componentInstance as unknown as Card;
+    card.email = 'a@b.c';
+    await card.create();
+    await settle(f2);
+    expect(api2.freeShows).toHaveBeenCalledTimes(2);
+    expect(q(f2.nativeElement, 'failed')).toHaveLength(0);
+  });
+
+  it('revokes one code at a time', async () => {
+    const api = fakeApi();
+    let answer: (v: { role: string }) => void = () => undefined;
+    const alerts = {
+      create: vi.fn(async () => ({
+        present: async () => undefined,
+        onDidDismiss: () => new Promise<{ role: string }>((r) => (answer = r)),
+      })),
+    };
+    TestBed.configureTestingModule({
+      imports: [AdminFreeShowsCardComponent],
+      providers: [
+        { provide: ASKSTAGE_ADMIN_API, useValue: api },
+        { provide: AlertController, useValue: alerts },
+      ],
+    });
+    const fixture = TestBed.createComponent(AdminFreeShowsCardComponent);
+    await settle(fixture);
+    const card = fixture.componentInstance as unknown as Card;
+    const first = card.revoke('FREECODE22');
+    await card.revoke('FREECODE22'); // a second click while the dialog is open
+    await new Promise((r) => setTimeout(r));
+    expect(alerts.create).toHaveBeenCalledTimes(1);
+    answer({ role: 'destructive' });
+    await first;
+    expect(api.revokeFreeShows).toHaveBeenCalledTimes(1);
+  });
+
   it('passes a refusal of the admin area to the page', async () => {
     const api = fakeApi({
       freeShows: vi.fn(async () => {

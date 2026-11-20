@@ -54,7 +54,7 @@ func TestCreateFreeShows(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, FreeShowsCode{ID: "FREECODE22", TargetKind: "email", Target: "ann@example.com", Units: 1, Band: "2", Status: "pending",
 		CreatedAt: t0, Expires: t0.Add(time.Hour)}, code, "units default to 1")
-	code, err = w.svc.CreateFreeShows(w.ctx, "u-admin", CreateFreeShowsRequest{Platform: "twitch", ChannelID: "4455", Units: 5, Band: "5"}, noRemote)
+	code, err = w.svc.CreateFreeShows(w.ctx, "u-admin", CreateFreeShowsRequest{Platform: "twitch", ChannelID: " 4455 ", Units: 5, Band: "5"}, noRemote)
 	require.NoError(t, err)
 	assert.Equal(t, "twitch", code.TargetKind)
 	assert.Equal(t, "4455", code.Target)
@@ -64,6 +64,7 @@ func TestCreateFreeShows(t *testing.T) {
 		{Band: "0"}, // no target
 		{Email: "a@b.c", Platform: "youtube", ChannelID: "UC", Band: "0"}, // both
 		{Platform: "kick", ChannelID: "x", Band: "0"},
+		{Email: "a@b.c", Platform: "youtube", Band: "0"}, // a platform with an email
 		{Email: "nope", Band: "0"},
 		{Email: "a@b.c", Units: 6, Band: "0"},
 		{Email: "a@b.c", Band: "6"},

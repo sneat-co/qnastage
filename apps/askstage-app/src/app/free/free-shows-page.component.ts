@@ -4,11 +4,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   Injectable,
   InjectionToken,
   Injector,
   signal,
+  untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -77,17 +79,29 @@ const REFUSALS: Record<string, string> = {
   free_shows_not_yours:
     'This code is for another account or channel. Sign in with the email it was sent to, or as the verified owner of the channel.',
   channel_not_linked:
-    'Link the channel to this team first, then claim the code again.',
+    'Link the channel to this team in Studio, then claim the code again.',
   free_shows_claimed: 'This code was already claimed.',
   free_shows_closed: 'This code was revoked or has expired.',
   free_shows_not_found: 'There is no such code. Check the link.',
-  unauthenticated: 'Verify your email address, then claim the code again.',
+  email_not_verified: 'Verify your email address, then claim the code again.',
+  unauthenticated: 'Sign in again to claim this code.',
   forbidden: 'Only an owner or admin of this team can claim shows for it.',
+  free_shows_unavailable:
+    'Free-show codes are not available right now. Try again later.',
 };
 
+/** A link's code: 10 of [A-Z2-9] (backend dbo4invitus.IsFreeShowsID). */
+export function normalizeCode(code: string): string | undefined {
+  const c = code.trim().toUpperCase();
+  return /^[A-Z2-9]{10}$/.test(c) ? c : undefined;
+}
+
+function errorCode(err: unknown): string | undefined {
+  return err instanceof HttpErrorResponse ? err.error?.error?.code : undefined;
+}
+
 export function refusalText(err: unknown): string {
-  const code =
-    err instanceof HttpErrorResponse ? err.error?.error?.code : undefined;
+  const code = errorCode(err);
   return (
     (code && REFUSALS[code]) || 'The code could not be claimed. Try again.'
   );
@@ -173,7 +187,11 @@ export function refusalText(err: unknown): string {
               they work like a show pack, with nothing to pay.
             </ion-label>
           </ion-item>
-          @if (spaces()!.length > 1) {
+          @if (spaces()!.length === 1) {
+            <ion-item lines="none" data-test="one-team">
+              <ion-label>For your team {{ spaces()![0].title }}</ion-label>
+            </ion-item>
+          } @else if (spaces()!.length > 1) {
             <ion-item>
               <ion-select
                 label="Team"
@@ -192,6 +210,17 @@ export function refusalText(err: unknown): string {
           @if (error()) {
             <ion-item lines="none" color="danger" data-test="claim-error">
               <ion-label class="ion-text-wrap">{{ error() }}</ion-label>
+              @if (linkTeam(); as team) {
+                <ion-button
+                  slot="end"
+                  fill="clear"
+                  color="light"
+                  data-test="link-channel"
+                  [routerLink]="['/studio']"
+                  [queryParams]="{ space: team }"
+                  >Open Studio</ion-button
+                >
+              }
             </ion-item>
           }
           <ion-item lines="none">
@@ -232,6 +261,20 @@ export class FreeShowsPageComponent {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly claimed = signal<FreeShowsClaimed | undefined>(undefined);
+  /** The team to link the channel to, after a channel_not_linked refusal. */
+  protected readonly linkTeam = signal<string | undefined>(undefined);
+
+  constructor() {
+    // The route reuses this page for another code: start over.
+    effect(() => {
+      this.code();
+      untracked(() => {
+        this.claimed.set(undefined);
+        this.error.set('');
+        this.linkTeam.set(undefined);
+      });
+    });
+  }
 
   protected retry(): void {
     this.planner.retry();
@@ -243,16 +286,26 @@ export class FreeShowsPageComponent {
 
   async claim(): Promise<void> {
     if (this.busy() || this.claimed()) return;
-    this.busy.set(true);
     this.error.set('');
+    this.linkTeam.set(undefined);
+    const code = normalizeCode(this.code());
+    if (!code) {
+      // Never make a team for a link that can not be a code.
+      this.error.set(REFUSALS['free_shows_not_found']);
+      return;
+    }
+    this.busy.set(true);
+    let spaceID = this.team();
     try {
-      let spaceID = this.team();
+      // No team yet: the organiser team every first "Plan a show" makes
+      // (one per user, made once), which the shows need anyway.
       if (!spaceID && this.spaces()?.length === 0)
         spaceID = (await this.injector.get(OrganiserSpace).ensure()).id;
       if (!spaceID) return;
-      this.claimed.set(await this.api.claim(this.code(), spaceID));
+      this.claimed.set(await this.api.claim(code, spaceID));
     } catch (err) {
       this.error.set(refusalText(err));
+      if (errorCode(err) === 'channel_not_linked') this.linkTeam.set(spaceID);
     } finally {
       this.busy.set(false);
     }

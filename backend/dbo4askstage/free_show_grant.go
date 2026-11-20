@@ -50,7 +50,7 @@ func (g *FreeShowGrantDbo) Validate() error {
 		g.Units < 1 || g.Units > MaxFreeShowUnits || len(g.Uses) > g.Units,
 		len(g.Band) != 1 || g.Band[0] < '0' || g.Band[0] > '5',
 		g.Revision < 1 || g.ClaimedAt.IsZero() || !g.PeriodEnd.After(g.ClaimedAt),
-		g.Target.Kind == "email" && (g.Target.Email == "" || g.Target.ChannelID != ""),
+		g.Target.Kind == "email" && (g.Target.Email == "" || g.Target.ChannelID != "" || g.Target.Platform != ""),
 		channel && (g.Target.ChannelID == "" || g.Target.Platform != g.Target.Kind || g.Target.Email != ""),
 		g.Target.Kind != "email" && !channel:
 		return errBadFreeShowGrant
