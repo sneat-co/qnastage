@@ -92,13 +92,49 @@ func (a *API) admin(method string, h adminHandler) http.HandlerFunc {
 			writeError(w, r, err, perUser)
 			return
 		}
-		answer, err := h(r.Context(), w, r, admin4askstage.NewService(db, a.options.Admin))
+		answer, err := h(r.Context(), w, r, admin4askstage.NewService(db, a.adminConfig()))
 		if err != nil {
 			writeError(w, r, err, perUser)
 			return
 		}
 		writeJSON(w, http.StatusOK, perUser, answer)
 	}
+}
+
+// adminConfig is the host's admin binding with the switches AskStage reads
+// from its own composed options (section 7): whether live video is composed
+// and for which Spaces, the unpaid video Spaces, the checkout admission stop,
+// whether discounts are on, and each rail's mode. The host adds only what
+// AskStage can not see: LivePayments (ASKSTAGE_LIVE_PACK_CONFIG set), and a
+// rail's mode when it sets one.
+func (a *API) adminConfig() admin4askstage.Config {
+	o := a.options
+	cfg := o.Admin
+	sw := &cfg.Switches
+	sw.LiveVideo = o.ShowRoom != nil && o.Streamer != nil
+	sw.LiveVideoAllSpaces, sw.LiveVideoSpaceIDs = sw.LiveVideo, nil
+	if o.VideoSpaces != nil {
+		sw.LiveVideoAllSpaces = sw.LiveVideo && o.VideoSpaces.All
+		for _, id := range o.VideoSpaces.IDs {
+			sw.LiveVideoSpaceIDs = append(sw.LiveVideoSpaceIDs, string(id))
+		}
+	}
+	sw.UnpaidVideoSpaceIDs = nil
+	for _, id := range o.UnpaidVideoSpaces {
+		sw.UnpaidVideoSpaceIDs = append(sw.UnpaidVideoSpaceIDs, string(id))
+	}
+	sw.CheckoutAdmissionStopped = o.PurchaseAdmission.Stopped
+	sw.Discounts = o.FirstDiscounts != nil && o.ChannelDiscounts != nil
+	if sw.PackMode == "" && o.ShowPurchases != nil {
+		sw.PackMode = "test"
+		if sw.LivePayments {
+			sw.PackMode = "live"
+		}
+	}
+	if sw.SingleShowMode == "" && o.SingleShowCheckout != nil {
+		sw.SingleShowMode = "test" // the only single-show rail wired is TEST
+	}
+	return cfg
 }
 
 // dbOrNil is the host's database, errDatabaseUnavailable when there is none.

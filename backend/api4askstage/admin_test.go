@@ -10,10 +10,12 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/admin4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	s "github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/referral4invitus"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -145,4 +147,37 @@ func TestAdminRoutes(t *testing.T) {
 	o.PlatformAdmin = nil
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	assert.Equal(t, 404, e.do(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `{"id":"ASK7QX2P"}`).Code, "unmounted")
+}
+
+type (
+	adminRoom      struct{ f.ShowRoom }
+	adminStreamer  struct{ f.ShowStreamer }
+	adminCommerce  struct{ s.Commerce }
+	adminFirstDisc struct{ f.FirstDiscounts }
+)
+
+func TestAdminConfigDerivesSwitches(t *testing.T) {
+	a := New(nil, f.Options{})
+	assert.Equal(t, admin4askstage.Switches{}, a.adminConfig().Switches, "nothing composed")
+
+	o := f.Options{
+		ShowRoom: adminRoom{}, Streamer: adminStreamer{}, ShowPurchases: adminCommerce{},
+		SingleShowCheckout: &f.SingleShowCheckoutConfig{}, FirstDiscounts: adminFirstDisc{}, ChannelDiscounts: noChannels{},
+		UnpaidVideoSpaces: []coretypes.SpaceID{"spfounder"},
+		Admin:             admin4askstage.Config{Switches: admin4askstage.Switches{LivePayments: true}},
+	}
+	o.PurchaseAdmission.Stopped = true
+	sw := New(nil, o).adminConfig().Switches
+	assert.Equal(t, admin4askstage.Switches{
+		LiveVideo: true, LiveVideoAllSpaces: true, UnpaidVideoSpaceIDs: []string{"spfounder"}, LivePayments: true,
+		PackMode: "live", SingleShowMode: "test", CheckoutAdmissionStopped: true, Discounts: true,
+	}, sw)
+
+	o.VideoSpaces = &f.VideoSpacePolicy{IDs: []coretypes.SpaceID{"spbob"}}
+	o.Admin.Switches = admin4askstage.Switches{SingleShowMode: "live"}
+	sw = New(nil, o).adminConfig().Switches
+	assert.False(t, sw.LiveVideoAllSpaces)
+	assert.Equal(t, []string{"spbob"}, sw.LiveVideoSpaceIDs)
+	assert.Equal(t, "test", sw.PackMode)
+	assert.Equal(t, "live", sw.SingleShowMode, "a host-set mode is kept")
 }
