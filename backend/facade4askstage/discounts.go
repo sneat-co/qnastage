@@ -91,7 +91,10 @@ type ChannelDiscountClaim = dbo4invitus.DiscountClaim
 // ChannelDiscounts is the paid channel's discount fact (D4) through the
 // videostreaming contract (facade4videostreaming Read/WriteChannelFirstDiscountTx).
 // Read answers the product's claim and whether the channel is a linked,
-// verified channel; Write updates only that claim, and issues no read.
+// verified channel (videostreaming#6): a tombstone or unverified channel
+// answers exists=true only with a live claim, and a free claim as
+// (claim, false). AskStage checks the claim's liveness first, then exists.
+// Write updates only that claim and issues no read: Read first in the tx.
 type ChannelDiscounts interface {
 	ReadChannelFirstDiscountTx(ctx context.Context, tx dal.ReadSession, platform, channelID, productID string) (*ChannelDiscountClaim, bool, error)
 	WriteChannelFirstDiscountTx(ctx context.Context, tx dal.ReadwriteTransaction, platform, channelID, productID string, claim ChannelDiscountClaim) error
@@ -185,9 +188,6 @@ func reasonOf(err error) string {
 // needs, and decides it. Nothing is read when no discount ID is presented.
 func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadSession, in discountInput) (*discountPlan, error) {
 	plan := &discountPlan{in: in, discount: showpurchase.FirstDiscount{ListCents: in.listCents, PaidCents: in.listCents}}
-	if len(in.codes) > showpurchase.MaxDiscountCodes {
-		return nil, ErrBadRequest
-	}
 	if len(in.codes) == 0 {
 		return plan, nil
 	}
@@ -199,13 +199,20 @@ func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadSession, in
 	if err != nil {
 		return nil, err
 	}
-	if !linked {
-		plan.discount.Reason = DiscountReasonLinkChannel
-		return plan, nil
-	}
 	now := d.now()
 	plan.channelHeld = in.ours(channelClaim)
 	channelUsed := channelClaim.IsLive(now) && !plan.channelHeld
+	// Liveness first: a deleted or unverified channel's live claim (a
+	// tombstone) still refuses; otherwise a channel not verified and linked
+	// gets no discount ("Not until linked").
+	switch {
+	case channelUsed:
+		plan.blocked, plan.discount.Reason = true, DiscountReasonChannelUsed
+		return plan, nil
+	case !linked:
+		plan.discount.Reason = DiscountReasonLinkChannel
+		return plan, nil
+	}
 	states := map[string]*discount4invitus.FirstDiscountState{}
 	var candidates []p.FirstDiscountCandidate
 	reason := ""
@@ -232,25 +239,21 @@ func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadSession, in
 	}
 	held := in.ours(user.User.DiscountClaim)
 	hadFirst := user.User.FirstPurchaseAt != nil || user.User.DiscountClaim.IsLive(now) && !held
-	plan.blocked = channelUsed || hadFirst
+	plan.blocked = hadFirst
 	decision, err := p.DecideFirstPurchaseDiscount(p.FirstDiscountAskStageRule, p.FirstDiscountRequest{
 		PayerUserID: in.payer, HadFirstPurchase: hadFirst,
-		ChannelUsed: channelUsed, Eligible: true, ListMinor: int64(in.listCents), Units: in.units, Candidates: candidates,
+		Eligible: true, ListMinor: int64(in.listCents), Units: in.units, Candidates: candidates,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrBadRequest, err)
 	}
 	if decision.Kind == p.FirstDiscountNone {
 		switch {
-		case len(candidates) == 0:
-		case user.User.FirstPurchaseAt != nil:
+		case len(candidates) == 0: // reason is the presented discounts' refusal
+		case hadFirst:
 			reason = DiscountReasonAlreadyPurchase
-		case channelUsed:
-			reason = DiscountReasonChannelUsed
-		case plan.blocked:
-			reason = DiscountReasonDiscountUsed
 		default:
-			reason = DiscountReasonNotAllowed
+			reason = DiscountReasonNotAllowed // the keep rule refuses it
 		}
 		plan.discount.Reason = reason
 		return plan, nil
@@ -508,7 +511,11 @@ func (f *Facade) discountCaller(caller Caller) error {
 	return nil
 }
 
-func noRemote() dbmodels.RemoteClientInfo { return dbmodels.RemoteClientInfo{} }
+// remoteOf is the creating client of a new voucher or code, as Invitus
+// records it (the HTTP layer's apicore.GetRemoteClientInfo).
+func remoteOf(remote dbmodels.RemoteClientInfo) func() dbmodels.RemoteClientInfo {
+	return func() dbmodels.RemoteClientInfo { return remote }
+}
 
 // discountError maps an Invitus refusal to AskStage's.
 func discountError(err error) error {
@@ -536,11 +543,11 @@ func (f *Facade) ListDiscounts(ctx context.Context, caller Caller) (discount4inv
 
 // CreateVoucher mints the caller's €15 voucher of this UTC month (replaying
 // it when it exists) and returns its state.
-func (f *Facade) CreateVoucher(ctx context.Context, caller Caller) (discount4invitus.VoucherSummary, error) {
+func (f *Facade) CreateVoucher(ctx context.Context, caller Caller, remote dbmodels.RemoteClientInfo) (discount4invitus.VoucherSummary, error) {
 	if err := f.discountCaller(caller); err != nil {
 		return discount4invitus.VoucherSummary{}, err
 	}
-	if _, err := f.discounts.invitus.MintVoucher(facade.NewContextWithUserID(ctx, caller.UserID), DiscountProductID, noRemote); err != nil {
+	if _, err := f.discounts.invitus.MintVoucher(facade.NewContextWithUserID(ctx, caller.UserID), DiscountProductID, remoteOf(remote)); err != nil {
 		return discount4invitus.VoucherSummary{}, discountError(err)
 	}
 	out, err := f.discounts.invitus.ListAskStageDiscounts(ctx, caller.UserID)
@@ -549,14 +556,14 @@ func (f *Facade) CreateVoucher(ctx context.Context, caller Caller) (discount4inv
 
 // CreateDiscountCode creates a new €10 give-away code tagged source
 // ([a-z0-9_-]{1,32}, for tracking only).
-func (f *Facade) CreateDiscountCode(ctx context.Context, caller Caller, source string) (discount4invitus.DiscountCodeSummary, error) {
+func (f *Facade) CreateDiscountCode(ctx context.Context, caller Caller, source string, remote dbmodels.RemoteClientInfo) (discount4invitus.DiscountCodeSummary, error) {
 	if err := f.discountCaller(caller); err != nil {
 		return discount4invitus.DiscountCodeSummary{}, err
 	}
 	if !dbo4invitus.DiscountSourcePattern.MatchString(source) {
 		return discount4invitus.DiscountCodeSummary{}, ErrBadRequest
 	}
-	entry, err := f.discounts.invitus.CreateDiscountCode(facade.NewContextWithUserID(ctx, caller.UserID), DiscountProductID, source, noRemote)
+	entry, err := f.discounts.invitus.CreateDiscountCode(facade.NewContextWithUserID(ctx, caller.UserID), DiscountProductID, source, remoteOf(remote))
 	if err != nil {
 		return discount4invitus.DiscountCodeSummary{}, discountError(err)
 	}

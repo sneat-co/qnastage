@@ -362,13 +362,13 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 		if d := current.quote.Discount; d != nil && d.Applies() {
 			charge.DiscountCents, charge.DiscountCode = int64(d.DiscountCents), d.CodeID
 		}
-		if err = tx.Update(ctx, dal4askstage.NewShowKey(current.quote.Show), []update.Update{
-			set(current.show.Level, dbo4askstage.FieldLevel), set(terms, "terms"), set(charge, "charge"),
-		}); err != nil {
+		held = current.discount
+		if err = f.discounts.reserveTx(ctx, tx, current.discount, dbo4invitus.DiscountRailDirect, prepared.ChargeID, hold); err != nil {
 			return err
 		}
-		held = current.discount
-		return f.discounts.reserveTx(ctx, tx, current.discount, dbo4invitus.DiscountRailDirect, prepared.ChargeID, hold)
+		return tx.Update(ctx, dal4askstage.NewShowKey(current.quote.Show), []update.Update{
+			set(current.show.Level, dbo4askstage.FieldLevel), set(terms, "terms"), set(charge, "charge"),
+		})
 	})
 	if err != nil {
 		return zero, singleShowPaymentError(err)
@@ -430,15 +430,17 @@ func (f *Facade) singleShowDiscount(ctx context.Context, tx dal.ReadSession, cal
 	}
 	in := discountInput{payer: caller.UserID, spaceID: string(show.SpaceID), channel: showpurchase.ChannelIdentity{Platform: s.Channel.Platform, ID: s.Channel.ChannelID},
 		codes: codes, listCents: price, units: 1}
+	code := ""
+	if s.Charge != nil {
+		in.chargeRef, code = s.Charge.ID, s.Charge.DiscountCode
+	}
+	if code == "" && len(codes) == 0 {
+		return nil, nil
+	}
 	if s.Charge == nil {
 		return f.discounts.decideTx(ctx, tx, in)
 	}
-	in.chargeRef = s.Charge.ID
-	code := s.Charge.DiscountCode
 	if code == "" {
-		if len(codes) == 0 {
-			return nil, nil
-		}
 		return &discountPlan{in: in, discount: showpurchase.FirstDiscount{ListCents: price, PaidCents: price, Reason: DiscountReasonCheckoutOpen}}, nil
 	}
 	in.codes = []string{code}

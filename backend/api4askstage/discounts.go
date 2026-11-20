@@ -5,6 +5,7 @@ import (
 
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
+	"github.com/sneat-co/sneat-go-core/apicore"
 )
 
 // First-purchase discount routes for Studio (signed-in creator only): the
@@ -43,12 +44,12 @@ func (a *API) discountRoutes(get, post func(string, func(http.ResponseWriter, *h
 	})
 	post(PathCreateVoucher, func(w http.ResponseWriter, r *http.Request, fac *f.Facade) {
 		signedInPost(w, r, func(r *http.Request, c f.Caller, _ emptyBody) (discount4invitus.VoucherSummary, error) {
-			return fac.CreateVoucher(r.Context(), c)
+			return fac.CreateVoucher(r.Context(), c, apicore.GetRemoteClientInfo(r))
 		})
 	})
 	post(PathCreateDiscountCode, func(w http.ResponseWriter, r *http.Request, fac *f.Facade) {
 		signedInPost(w, r, func(r *http.Request, c f.Caller, b createDiscountCodeBody) (discount4invitus.DiscountCodeSummary, error) {
-			return fac.CreateDiscountCode(r.Context(), c, b.Source)
+			return fac.CreateDiscountCode(r.Context(), c, b.Source, apicore.GetRemoteClientInfo(r))
 		})
 	})
 	post(PathRevokeDiscount, func(w http.ResponseWriter, r *http.Request, fac *f.Facade) {

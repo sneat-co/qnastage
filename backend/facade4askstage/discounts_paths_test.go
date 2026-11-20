@@ -1,0 +1,337 @@
+package facade4askstage
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/showpurchase"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
+	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
+	"github.com/sneat-co/sneat-go-core/facade"
+	"github.com/stretchr/testify/require"
+)
+
+func TestDiscountDeskIsOffWithoutBothPorts(t *testing.T) {
+	x := newDiscountCheckout(t, "0")
+	require.Nil(t, NewFirstDiscountDesk(nil, x.inv, x.ch, nil))
+	require.Nil(t, NewFirstDiscountDesk(x.db, nil, x.ch, nil))
+	require.Nil(t, NewFirstDiscountDesk(x.db, x.inv, nil, nil))
+	d := NewFirstDiscountDesk(x.db, x.inv, x.ch, nil)
+	require.WithinDuration(t, time.Now(), d.now(), time.Minute)
+
+	var off *FirstDiscountDesk
+	step, err := off.PrepareFirstPurchaseTx(x.ctx, nil, "u", "", "c", time.Now())
+	require.NoError(t, err)
+	require.Nil(t, step)
+	step, err = off.PrepareReleaseTx(x.ctx, nil, "u", "ABCDEFGH", "c")
+	require.NoError(t, err)
+	require.Nil(t, step)
+	require.NoError(t, step.Write(x.ctx, nil))
+	step.AfterCommit(x.ctx)
+	_, err = off.QuotePackDiscount(x.ctx, showpurchase.PackDiscountRequest{})
+	require.ErrorIs(t, err, ErrDiscountsUnavailable)
+	require.ErrorIs(t, off.ReservePackDiscount(x.ctx, showpurchase.PackDiscountRequest{}, showpurchase.FirstDiscount{}), ErrDiscountsUnavailable)
+	require.ErrorIs(t, off.ReleasePackDiscount(x.ctx, showpurchase.Order{}), ErrDiscountsUnavailable)
+
+	f := &Facade{}
+	_, err = f.ListDiscounts(x.ctx, organiser)
+	require.ErrorIs(t, err, ErrDiscountsUnavailable)
+	require.Equal(t, DiscountReasonNotFound, reasonOf(errDiscountTest))
+}
+
+func TestStudioDiscounts(t *testing.T) {
+	x := newDiscountCheckout(t, "0")
+	ann := Caller{UserID: "uAnn"}
+	_, err := x.f.ListDiscounts(x.ctx, Caller{})
+	require.ErrorIs(t, err, ErrUnauthenticated)
+	_, err = x.f.CreateVoucher(x.ctx, Caller{}, testRemote)
+	require.ErrorIs(t, err, ErrUnauthenticated)
+	_, err = x.f.CreateDiscountCode(x.ctx, Caller{}, "youtube", testRemote)
+	require.ErrorIs(t, err, ErrUnauthenticated)
+	require.ErrorIs(t, x.f.RevokeDiscount(x.ctx, Caller{}, "ABCDEFGH"), ErrUnauthenticated)
+
+	v, err := x.f.CreateVoucher(x.ctx, ann, testRemote)
+	require.NoError(t, err)
+	require.Equal(t, discount4invitus.VoucherLeft, v.State)
+	again, err := x.f.CreateVoucher(x.ctx, ann, testRemote)
+	require.NoError(t, err)
+	require.Equal(t, v, again)
+	_, err = x.f.CreateDiscountCode(x.ctx, ann, "No Spaces", testRemote)
+	require.ErrorIs(t, err, ErrBadRequest)
+	code, err := x.f.CreateDiscountCode(x.ctx, ann, "youtube", testRemote)
+	require.NoError(t, err)
+	require.Equal(t, "youtube", code.Source)
+	list, err := x.f.ListDiscounts(x.ctx, ann)
+	require.NoError(t, err)
+	require.Equal(t, v, list.Voucher)
+	require.Len(t, list.Codes, 1)
+	require.Equal(t, code.ID, list.Codes[0].ID)
+
+	require.ErrorIs(t, x.f.RevokeDiscount(x.ctx, ann, "not-an-id"), ErrDiscountNotFound)
+	require.ErrorIs(t, x.f.RevokeDiscount(x.ctx, organiser, code.ID), ErrDiscountNotFound) // not the creator
+	require.NoError(t, x.f.RevokeDiscount(x.ctx, ann, code.ID))
+	x.holdFor(t, "uDan", v.ID, "charge_1", discChannelID)
+	require.ErrorIs(t, x.f.RevokeDiscount(x.ctx, ann, v.ID), ErrDiscountInUse)
+
+	x.inv.mintErr = errDiscountTest
+	_, err = x.f.CreateVoucher(x.ctx, ann, testRemote)
+	require.ErrorIs(t, err, errDiscountTest)
+	x.inv.mintErr, x.inv.listErr = nil, facade.ErrUnauthenticated
+	_, err = x.f.CreateVoucher(x.ctx, ann, testRemote)
+	require.ErrorIs(t, err, ErrUnauthenticated)
+	x.inv.createErr = errDiscountTest
+	_, err = x.f.CreateDiscountCode(x.ctx, ann, "youtube", testRemote)
+	require.ErrorIs(t, err, errDiscountTest)
+	require.NoError(t, discountError(nil))
+}
+
+func TestDiscountedCheckoutRefusals(t *testing.T) {
+	x := newDiscountCheckout(t, "0")
+	_, err := x.f.QuoteSingleShowCheckoutDiscounted(x.ctx, organiser, testReq, "", []string{"ABCDEFGH", "ABCDEFGJ", "ABCDEFGK"})
+	require.ErrorIs(t, err, ErrBadRequest)
+	_, err = x.f.QuoteSingleShowCheckoutDiscounted(x.ctx, organiser, testReq, "", []string{"lower"})
+	require.ErrorIs(t, err, ErrBadRequest)
+	code := x.code(t, "uAnn")
+	x.ch.readErr = errDiscountTest
+	_, err = x.f.QuoteSingleShowCheckoutDiscounted(x.ctx, organiser, testReq, "", []string{code})
+	require.ErrorIs(t, err, errDiscountTest)
+	x.ch.readErr, x.inv.readErr = nil, errDiscountTest
+	_, err = x.f.QuoteSingleShowCheckoutDiscounted(x.ctx, organiser, testReq, "", []string{code})
+	require.ErrorIs(t, err, errDiscountTest)
+	x.inv.readErr = nil
+
+	// The channel is used by another charge between the quote and prepare.
+	_, req := x.quote(t, code)
+	x.port.beforePrepare = func() { x.holdFor(t, "uDan", x.code(t, "uCara"), "other", discChannelID) }
+	_, err = x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+	require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+	require.Nil(t, x.readShow().Charge)
+	// The code is revoked between the quote and prepare: the recheck refuses.
+	y := newDiscountCheckout(t, "0")
+	code = y.code(t, "uAnn")
+	_, req = y.quote(t, code)
+	y.port.beforePrepare = func() {
+		_, err := y.inv.Service.RevokeDiscount(y.as("uAnn"), DiscountProductID, code)
+		require.NoError(t, err)
+	}
+	_, err = y.f.OpenSingleShowCheckout(y.ctx, organiser, req)
+	require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+	require.Nil(t, y.readShow().Charge)
+}
+
+func TestDiscountedCheckoutReserveFailures(t *testing.T) {
+	for name, tc := range map[string]struct {
+		set  func(x *discountFixture)
+		want error
+	}{
+		"lost":    {func(x *discountFixture) { x.inv.reserveErr = discount4invitus.ErrVoucherUsed }, showpurchase.ErrPurchaseQuoteChanged},
+		"invitus": {func(x *discountFixture) { x.inv.reserveErr = errDiscountTest }, ErrTryAgain},
+		"channel": {func(x *discountFixture) { x.ch.writeErr = errDiscountTest }, ErrTryAgain},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := newDiscountCheckout(t, "0")
+			_, req := x.quote(t, x.code(t, "uAnn"))
+			tc.set(x)
+			_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+			require.ErrorIs(t, err, tc.want)
+			require.Nil(t, x.readShow().Charge)
+		})
+	}
+	t.Run("retry", func(t *testing.T) {
+		x := newDiscountCheckout(t, "0")
+		_, req := x.quote(t, x.code(t, "uAnn"))
+		_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+		require.NoError(t, err)
+		x.inv.reserveErr = errDiscountTest
+		x.ch.claims = map[string]ChannelDiscountClaim{} // the channel lost the claim: re-reserve
+		_, err = x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+		require.ErrorIs(t, err, ErrTryAgain)
+	})
+}
+
+func TestDiscountedCheckoutFrozenOnTheCharge(t *testing.T) {
+	t.Run("lost after reservation", func(t *testing.T) {
+		x := newDiscountCheckout(t, "0")
+		_, req := x.quote(t, x.code(t, "uAnn"))
+		_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+		require.NoError(t, err)
+		x.markFirst(t, organiser.UserID) // another purchase settled first
+		_, err = x.f.QuoteSingleShowCheckout(x.ctx, organiser, testReq, "")
+		require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+		x.inv.readErr = errDiscountTest
+		_, err = x.f.QuoteSingleShowCheckout(x.ctx, organiser, testReq, "")
+		require.ErrorIs(t, err, errDiscountTest)
+	})
+	t.Run("open without a discount", func(t *testing.T) {
+		x := newDiscountCheckout(t, "0")
+		q, req := x.quote(t)
+		require.Nil(t, q.Discount)
+		_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+		require.NoError(t, err)
+		q, err = x.f.QuoteSingleShowCheckoutDiscounted(x.ctx, organiser, testReq, "", []string{x.code(t, "uAnn")})
+		require.NoError(t, err)
+		require.Equal(t, &showpurchase.FirstDiscount{ListCents: 1900, PaidCents: 1900, Reason: DiscountReasonCheckoutOpen}, q.Discount)
+		q, err = x.f.QuoteSingleShowCheckout(x.ctx, organiser, testReq, "")
+		require.NoError(t, err)
+		require.Nil(t, q.Discount)
+	})
+}
+
+// openDiscounted opens a discounted checkout for a code of uAnn.
+func openDiscounted(t *testing.T) (*discountFixture, string) {
+	t.Helper()
+	x := newDiscountCheckout(t, "0")
+	code := x.code(t, "uAnn")
+	_, req := x.quote(t, code)
+	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+	require.NoError(t, err)
+	return x, code
+}
+
+func TestDiscountedSettlementFailures(t *testing.T) {
+	for name, tc := range map[string]func(x *discountFixture){
+		"read":    func(x *discountFixture) { x.inv.readErr = errDiscountTest },
+		"channel": func(x *discountFixture) { x.ch.readErr = errDiscountTest },
+		"consume": func(x *discountFixture) { x.inv.consumeErr = errDiscountTest },
+		"write":   func(x *discountFixture) { x.ch.writeErr = errDiscountTest },
+		"mark":    func(x *discountFixture) { x.inv.markErr = errDiscountTest },
+	} {
+		t.Run(name, func(t *testing.T) {
+			x, _ := openDiscounted(t)
+			tc(x)
+			_, err := x.f.applyTestSingleShowPayment(x.ctx, x.payment(900))
+			require.ErrorIs(t, err, errDiscountTest)
+			require.Equal(t, "checkout", x.readShow().Charge.State)
+		})
+	}
+}
+
+func TestDiscountedExpiryReleasesAndALatePaymentStillSettles(t *testing.T) {
+	x, code := openDiscounted(t)
+	h, err := x.f.TestSingleShowFeedback(x.show.SpaceID)
+	require.NoError(t, err)
+	e := expiryEvent(discountPaidEvent(x))
+	for name, set := range map[string]func(){
+		"read":    func() { x.inv.readErr = errDiscountTest },
+		"release": func() { x.inv.releaseErr = errDiscountTest },
+		"channel": func() { x.ch.writeErr = errDiscountTest },
+	} {
+		set()
+		_, err = h.HandleDirectChargeEvent(x.ctx, e)
+		require.ErrorIs(t, err, errDiscountTest, name)
+		x.inv.readErr, x.inv.releaseErr, x.ch.writeErr = nil, nil, nil
+	}
+	got, err := h.HandleDirectChargeEvent(x.ctx, e)
+	require.NoError(t, err)
+	require.Equal(t, "accepted", got)
+	st := x.state(t, organiser.UserID, code)
+	require.Equal(t, dbo4invitus.DiscountClaimReleased, st.User.DiscountClaim.Status)
+	require.Equal(t, dbo4invitus.DiscountClaimReleased, st.CodeClaim.Status)
+	require.Equal(t, dbo4invitus.DiscountClaimReleased, x.channelClaim().Status)
+
+	// Stripe still captured the discounted amount: it settles, recording the
+	// first purchase only.
+	pay := x.payment(900)
+	pay.Seq, pay.EventID = 2, "dc_unit_original:2"
+	answer, err := x.f.applyTestSingleShowPayment(x.ctx, pay)
+	require.NoError(t, err)
+	require.Equal(t, "accepted", answer.Answer)
+	st = x.state(t, organiser.UserID, code)
+	require.Equal(t, dbo4invitus.DiscountClaimReleased, st.User.DiscountClaim.Status)
+	require.NotNil(t, st.User.FirstPurchaseAt)
+}
+
+func discountPaidEvent(x *discountFixture) (e p.DirectChargeFeedbackEvent) {
+	e.ID, e.Kind = "dc_unit_original:1", "paid"
+	e.Route.ChargeID, e.Route.Consumer, e.Route.SpaceID = "dc_unit_original", SingleShowChargeConsumer, string(x.show.SpaceID)
+	e.Route.ProductKey, e.Route.Mode, e.Route.Seq = "show:"+string(x.show.SpaceID)+":"+x.show.ShowID+":pay", p.DirectChargeTestMode, 1
+	return e
+}
+
+func TestUndiscountedSettlementMarksTheFirstPurchase(t *testing.T) {
+	x := newDiscountCheckout(t, "0")
+	_, req := x.quote(t)
+	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+	require.NoError(t, err)
+	_, err = x.f.applyTestSingleShowPayment(x.ctx, x.payment(1900))
+	require.NoError(t, err)
+	require.NotNil(t, x.state(t, organiser.UserID, "").User.FirstPurchaseAt)
+	// The payer's next first-purchase discount is refused.
+	x2 := x.code(t, "uAnn")
+	require.NoError(t, x.db.RunReadwriteTransaction(x.ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		plan, err := x.f.discounts.decideTx(ctx, tx, discountInput{payer: organiser.UserID, channel: showpurchase.ChannelIdentity{Platform: "youtube", ID: "UCbbbbbbbbbbbbbbbbbbbbbb"}, codes: []string{x2}, listCents: 2900, units: 1})
+		require.NoError(t, err)
+		require.Equal(t, DiscountReasonAlreadyPurchase, plan.discount.Reason)
+		return nil
+	}))
+}
+
+func TestPackDiscountDesk(t *testing.T) {
+	x := newDiscountCheckout(t, "0")
+	d := x.f.discounts
+	code := x.code(t, "uAnn")
+	pack, err := showpurchase.SelectOffer("pack5", "0")
+	require.NoError(t, err)
+	req := showpurchase.PackDiscountRequest{Scope: showpurchase.Scope{SpaceID: string(x.show.SpaceID), PayerUserID: organiser.UserID},
+		Channel: showpurchase.ChannelIdentity{Platform: "youtube", ID: discChannelID}, Codes: []string{code}, Offer: pack}
+
+	_, err = d.QuotePackDiscount(x.ctx, showpurchase.PackDiscountRequest{Offer: showpurchase.Offer{Plan: "weekly"}})
+	require.ErrorIs(t, err, ErrDiscountsUnavailable)
+	_, err = d.QuotePackDiscount(x.ctx, showpurchase.PackDiscountRequest{Codes: []string{"bad"}})
+	require.ErrorIs(t, err, showpurchase.ErrInvalid)
+	bad := req
+	bad.Offer.PaidCents = 0
+	_, err = d.QuotePackDiscount(x.ctx, bad)
+	require.ErrorIs(t, err, ErrBadRequest)
+	plain := req
+	plain.Codes = nil
+	nothing, err := d.QuotePackDiscount(x.ctx, plain)
+	require.NoError(t, err)
+	require.Equal(t, showpurchase.FirstDiscount{ListCents: pack.PaidCents, PaidCents: pack.PaidCents}, nothing)
+	want, err := d.QuotePackDiscount(x.ctx, req)
+	require.NoError(t, err)
+	require.Equal(t, showpurchase.FirstDiscount{Kind: "code", CodeID: code, ListCents: pack.PaidCents, DiscountCents: 1000, PaidCents: pack.PaidCents - 1000}, want)
+
+	require.ErrorIs(t, d.ReservePackDiscount(x.ctx, req, want), ErrDiscountsUnavailable) // no order yet
+	req.OrderID, req.ExpiresAt = "askstage_order", x.clock.t.Add(showpurchase.PackDiscountHold)
+	require.ErrorIs(t, d.ReservePackDiscount(x.ctx, bad, want), ErrDiscountsUnavailable)
+	bad.OrderID = req.OrderID
+	require.ErrorIs(t, d.ReservePackDiscount(x.ctx, bad, want), ErrBadRequest)
+	changed := want
+	changed.DiscountCents, changed.PaidCents = 1500, pack.PaidCents-1500
+	require.ErrorIs(t, d.ReservePackDiscount(x.ctx, req, changed), showpurchase.ErrPurchaseQuoteChanged)
+	require.NoError(t, d.ReservePackDiscount(x.ctx, req, want))
+	require.Equal(t, dbo4invitus.DiscountRailHosted, x.state(t, organiser.UserID, code).User.DiscountClaim.Rail)
+	require.NoError(t, d.ReservePackDiscount(x.ctx, req, want)) // held: a replay
+
+	order := showpurchase.Order{ID: req.OrderID, Scope: req.Scope, Offer: pack, DiscountCents: 1000, DiscountCode: code}
+	x.inv.releaseErr = errDiscountTest
+	require.ErrorIs(t, d.ReleasePackDiscount(x.ctx, order), errDiscountTest)
+	x.inv.releaseErr, x.inv.readErr = nil, errDiscountTest
+	require.ErrorIs(t, d.ReleasePackDiscount(x.ctx, order), errDiscountTest)
+	x.inv.readErr = nil
+	require.NoError(t, d.ReleasePackDiscount(x.ctx, order))
+	require.Equal(t, dbo4invitus.DiscountClaimReleased, x.channelClaim().Status)
+	require.NoError(t, d.ReleasePackDiscount(x.ctx, order)) // nothing held any more
+
+	// A pack settlement consumes the claim it holds.
+	require.NoError(t, d.ReservePackDiscount(x.ctx, req, want))
+	var step *FirstPurchaseStep
+	for range 2 { // a replayed settlement changes nothing
+		require.NoError(t, x.db.RunReadwriteTransaction(x.ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			var err error
+			if step, err = d.PrepareFirstPurchaseTx(ctx, tx, organiser.UserID, code, req.OrderID, x.clock.t); err != nil {
+				return err
+			}
+			return step.Write(ctx, tx)
+		}))
+		step.AfterCommit(x.ctx)
+	}
+	require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.channelClaim().Status)
+	none, err := d.PrepareFirstPurchaseTx(x.ctx, nil, "", code, req.OrderID, x.clock.t)
+	require.NoError(t, err)
+	require.Nil(t, none)
+}

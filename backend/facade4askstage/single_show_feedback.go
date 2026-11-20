@@ -116,10 +116,10 @@ func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.Di
 				return err
 			}
 		}
-		if err = write(ctx, tx, key, seq, set("expired", "charge", "state")); err != nil {
+		if err = release.Write(ctx, tx); err != nil {
 			return err
 		}
-		return release.Write(ctx, tx)
+		return write(ctx, tx, key, seq, set("expired", "charge", "state"))
 	})
 	if err != nil {
 		return "retry_later", err

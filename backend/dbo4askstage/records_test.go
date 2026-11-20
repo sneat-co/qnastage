@@ -40,3 +40,18 @@ func TestLevelKind(t *testing.T) {
 		t.Fatalf("a video level reads %q", k)
 	}
 }
+
+func TestShowDboPaidMinor(t *testing.T) {
+	s := &ShowDbo{}
+	if s.PaidMinor() != 0 {
+		t.Fatal("no level pays nothing")
+	}
+	s.Level = &ShowLevel{PriceMinor: 1900}
+	if s.PaidMinor() != 1900 {
+		t.Fatal("without a charge the price is paid")
+	}
+	s.Charge = &ShowCharge{DiscountCents: 1000}
+	if s.PaidMinor() != 900 {
+		t.Fatal("the charge's discount is taken off")
+	}
+}
