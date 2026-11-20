@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pages as appPages } from '../../deploy/askstage-app/worker.mjs';
 import { LOCALES, SITE, jsKeys, keysOf, loadTable, pageFile, plain, translateHtml, translateLd } from './i18n.mjs';
 
 process.chdir(path.dirname(fileURLToPath(import.meta.url))); // run from any directory
@@ -149,7 +150,10 @@ const seoHead = (html, loc, url) => {
 
 // Internal links in a locale page point at that locale's copy. /app and /app/* belong
 // to the app, never get a prefix, and carry ?lang=<code> instead (on every locale).
-const isApp = (p) => p === '/app' || p.startsWith('/app/') || p.startsWith('/app?') || p.startsWith('/app#');
+// The app's root-mounted document pages (deploy/askstage-app/worker.mjs, e.g. /start
+// and /checkout) are app links too: no locale prefix, ?lang=<code> instead.
+const appPage = (p) => p !== '/' && appPages.has(p.replace(/[?#].*$/, ''));
+const isApp = (p) => p === '/app' || p.startsWith('/app/') || p.startsWith('/app?') || p.startsWith('/app#') || appPage(p);
 const withLang = (p, loc) => { const [base, hash = ''] = p.split('#'); return `${base}${base.includes('?') ? '&' : '?'}lang=${loc.lang}${hash ? '#' + hash : ''}`; };
 const rewriteLinks = (html, loc, file) => html.replace(/(\shref=")(\/[^"]*)(")/g, (all, a, p, z) => {
   if (isApp(p)) return /[?&]lang=/.test(p) ? all : a + withLang(p, loc) + z;

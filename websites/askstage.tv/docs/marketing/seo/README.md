@@ -20,7 +20,7 @@ Implemented (English plus all five locales, build and tests passing):
 Deliberately not changed, pending product definitions or a release switch:
 
 - `/how-it-works/` "A charge to your viewers … coming later" and the matching `llms.txt` sentence: now inaccurate once paid questions ship; rewrite once their mechanics are defined.
-- Launch-status copy: early-access dialog and `data-host` buttons, "Booking is not open yet" (home, pricing), "AskStage.tv is not open yet" endings on three guides, `llms.txt`, draft privacy/terms. Flip these together with the real CTA destination at release.
+- Launch-status copy: "Booking is not open yet" (home, pricing), "AskStage.tv is not open yet" endings on three guides, `llms.txt`, draft privacy/terms. Flip these together with the real CTA destination at release.
 - New pages from the briefs below (paid questions, ticketed events, creator hub, comparisons): none published. Paid-question and revenue-share pages can be reconsidered once their terms exist; ticketed events remain outside the confirmed scope.
 - Creator partner page: **implemented 19 November** at `/partners/` in all six languages, from the [brief](pages/creator-partners.md), with an explain-only CTA (no referral-link route is wired yet). Linked from the footer, a pricing FAQ, How it works and the audience page; in the sitemap and `llms.txt`. Same day: "same features" wording now says "same tools; bigger sizes include more room time", with a room-time FAQ on pricing; paid questions are described as boosts (credits spent only when the question is taken on the show; 80% to the host after VAT), replacing "coming later". Rates decided the same day (backstage referral idea AR-O40): 25% of what the creator pays for hosting, VAT included (€25 per €100 paid), 12-month windows, and per-show room allowances of 600 person-minutes plus 600 per bracket; 10% of what the creator earns on audience revenue (AR-O41), from the costing in the referral idea's section 7b (backstage branch `askstage-referrals`). Proposed per-tier room-minute allowances there would make the site's "Same features at every size" claim inaccurate (gate G10). Not built: its CTA, tense and payout statements depend on gates G1–G8 in the brief, and the English copy needs owner approval before translation.
 - The recurring guide's "grow faster" title claim: resolved later the same day (title now "Why a regular AMA can help your channel grow"; slug unchanged).
@@ -65,7 +65,7 @@ Avoid outdated task lists: [Google's 2026 updates](https://developers.google.com
 | Review | Host completes session → reviews actual attendance/questions | Proposed measurement, not a current analytics capability claim. |
 | Refer (parallel path) | Footer, pricing FAQ, workflow and audience pages → [partner page](pages/creator-partners.md) → referral link once verified | A signed-in referrer copies a working link; a referred creator's first "New show" fixes attribution. Commission owed, balance credit and cash payout are verified separately (gates G2–G4). |
 
-If the reader takes no action, the guide must still be useful. Current marketing `data-host` buttons open an early-access dialog that collects nothing; they are not a verified lead or activation funnel. Do not silently replace them in this task.
+If the reader takes no action, the guide must still be useful. Marketing `data-host` buttons link to the app's `/start` page (channel, sign-in, first show); count a host activation there, not a button click.
 
 ## Linked page placeholders
 

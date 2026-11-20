@@ -137,13 +137,6 @@ p{color:var(--muted)}
 .footer{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-block:30px}
 .footer p,.footer a:last-child{font:10px var(--mono);color:var(--muted)}
 .footer .wordmark{font-size:22px}
-.preview-dialog{position:fixed;inset:0;z-index:50;width:min(470px,calc(100% - 40px));height:fit-content;margin:auto;background:var(--panel);color:var(--ink);border:1px solid var(--accent);padding:34px;box-shadow:0 30px 120px #0007}
-.preview-dialog::backdrop{background:#000a;backdrop-filter:blur(5px)}
-.preview-dialog h2{font-size:34px;margin:15px 0}
-.preview-dialog p{font-size:14px;margin-bottom:24px}
-.preview-dialog .button{width:100%}
-.preview-dialog small{font-size:11px;color:var(--muted)}
-.dialog-close{position:absolute;right:12px;top:8px;border:0;background:transparent;color:var(--ink);font-size:25px;padding:8px}
 .soft-glow{animation:glow 4s ease-in-out infinite}
 @keyframes glow{50%{opacity:.6}}
 .hands{--bg:#fff8ee;--panel:#f1e8f5;--ink:#2e1845;--muted:#66516f;--accent:#653c87;--buttonink:#fff8ee;--line:#d9c9dc;--sans:'Trebuchet MS',Arial,sans-serif;--display:'Trebuchet MS',Arial,sans-serif;--mono:'Courier New',monospace;--phone:#fff8ee;--phoneink:#2e1845;--phoneborder:#3e2555;--phoneline:#d9c9dc;--phonesub:#6a5271;--votebg:#e7dbf4;--voteink:#2e1845}
@@ -313,7 +306,6 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 .hands .askform button{min-height:44px;font-size:12px;border-radius:30px;transition:filter .2s,transform .2s var(--ease-out)}
 .hands .askform button:hover{filter:brightness(1.25);transform:translateY(-1px)}
 .hands .askform textarea{font-size:14px}
-.hands .dialog-close{min-width:44px;min-height:44px}
 .hands .footer a:last-child{display:inline-flex;align-items:center;min-height:44px}
 .hands .eyebrow,.hands .hero-actions .hint,.hands .demo-label,.hands .live-badge,.hands .stream-sub,.hands .offair,.hands .phone-head,.hands .phone-head span,.hands .question small,.hands .form-status,.hands .feature-index,.hands .footer p,.hands .footer a:last-child,.hands .ticker{font-size:11px}
 .hands .hero-actions .hint{font-size:12px}

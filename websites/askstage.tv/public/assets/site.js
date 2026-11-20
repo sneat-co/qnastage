@@ -4,22 +4,17 @@
   // Translated pages set window.ASKSTAGE_T (built from i18n/<locale>/common.json); English falls back to the key.
   var T = window.ASKSTAGE_T || {};
   var t = function (s) { return T[s] || s; };
-  var dialog = document.querySelector('.preview-dialog');
 
-  // The "Host your AMA" buttons open a waitlist-style placeholder dialog.
-  // TODO(waitlist): no waitlist exists yet. Wire this to a real sign-up flow
-  // once one is approved; until then it collects nothing and links nowhere.
-  if (dialog) {
-    document.querySelectorAll('[data-host]').forEach(function (button) {
-      button.addEventListener('click', function () { dialog.showModal(); });
-    });
-    dialog.querySelectorAll('[data-close]').forEach(function (button) {
-      button.addEventListener('click', function () { dialog.close(); });
-    });
-    dialog.addEventListener('click', function (e) {
-      if (e.target !== e.currentTarget) return;
-      var r = e.currentTarget.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.currentTarget.close();
+  // The "Host your AMA" links open the app's /start page. A voucher or channel
+  // code the visitor arrived with (?code= or ?voucher=) rides along, so /start
+  // can carry it on to checkout.
+  var landing = new URLSearchParams(location.search);
+  var code = landing.get('code') || landing.get('voucher');
+  if (code && /^[\w-]{1,64}$/.test(code)) {
+    document.querySelectorAll('a[data-host]').forEach(function (link) {
+      var url = new URL(link.href, location.href);
+      url.searchParams.set('code', code);
+      link.href = url.pathname + url.search;
     });
   }
 
