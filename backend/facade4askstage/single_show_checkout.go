@@ -172,13 +172,35 @@ func (f *Facade) singleShowCheckoutRead(ctx context.Context, caller Caller, req 
 	if err != nil {
 		return out, err
 	}
-	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		var e error
-		out, e = f.singleShowCheckoutTx(ctx, tx, caller, show, tier, codes, true)
-		return e
-	})
+	read := func() error {
+		return f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			var e error
+			out, e = f.singleShowCheckoutTx(ctx, tx, caller, show, tier, codes, true)
+			return e
+		})
+	}
+	err = read()
+	if lapsed := (lapsedChargeError{}); errors.As(err, &lapsed) {
+		// The open charge's discount hold lapsed without its expiry event:
+		// close it (releasing the claim) and quote the next attempt.
+		if err = f.lapseSingleShowCharge(ctx, show, lapsed.chargeID); err != nil {
+			return out, err
+		}
+		err = read()
+	}
 	return out, err
 }
+
+// lapsedChargeError is an open discounted charge whose claim is no longer
+// held live: its one checkout can never open again, so it is closed and the
+// next checkout is a new attempt. It is a changed quote.
+type lapsedChargeError struct{ chargeID string }
+
+func (e lapsedChargeError) Error() string {
+	return "askstage: the discount hold of charge " + e.chargeID + " lapsed"
+}
+
+func (lapsedChargeError) Unwrap() error { return showpurchase.ErrPurchaseQuoteChanged }
 
 // quoting reads the discount for a quote (Invitus's peek); preparation
 // re-reads it in the transaction so it can be reserved.
@@ -221,7 +243,9 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 	if !ok {
 		return zero, ErrVideoNotAvailable // no demo terms configured: no paid demo
 	}
-	if s.Charge != nil && (s.Charge.ID == "" || s.Charge.State != "checkout" && s.Charge.State != "expired" ||
+	// A continued charge keeps its payer's consent; a new attempt is a new
+	// charge, consented to afresh by whoever opens it.
+	if charge != nil && (charge.ID == "" || charge.State != "checkout" && charge.State != "expired" ||
 		s.Terms == nil || s.Terms.By != caller.UserID || s.Terms.Version != offerTerms.Version || s.Terms.RefundTerms != offerTerms.RefundTerms ||
 		s.Terms.At.IsZero() || s.Terms.At.After(f.clock())) {
 		return zero, showpurchase.ErrPurchaseQuoteChanged
@@ -305,7 +329,9 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 			quote.QuoteRevision = singleShowDigest(struct {
 				revision
 				Discount showpurchase.FirstDiscount
-			}{base, plan.discount})
+				// ChannelID is the channel the claim names, resolved for a plan.
+				ChannelID string
+			}{base, plan.discount, plan.in.channel.ID})
 			paid, discount = int64(plan.discount.PaidCents), plan.discount.Paymentus(1)
 			if plan.held != nil {
 				discount.Until = plan.held.ExpiresAt // its checkout must expire by it
@@ -313,10 +339,10 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 		}
 	}
 	terms := s.Terms
-	if s.Charge == nil {
-		if terms != nil {
+	if charge == nil {
+		if s.Charge == nil && terms != nil {
 			return zero, ErrInvalidState
-		} // never overwrite other consent
+		} // never overwrite other consent; a lapsed charge's ended with it
 		terms = &dbo4askstage.ShowTerms{Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms, By: caller.UserID, At: f.clock().UTC().Truncate(time.Microsecond)}
 	}
 	return singleShowCheckoutSnapshot{quote: quote, show: s, discount: plan, charge: charge, attempt: attempt, original: p.DirectChargeOriginalRequest{
@@ -352,7 +378,7 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 	}
 	// This acceptance time remains fixed across preparation transaction retries.
 	terms := snap.show.Terms
-	if terms == nil {
+	if snap.charge == nil { // a new charge: this caller's consent
 		terms = &dbo4askstage.ShowTerms{Version: req.Terms.Version, RefundTerms: req.Terms.RefundTerms, By: caller.UserID, At: f.clock().UTC().Truncate(time.Microsecond)}
 	}
 	snap.original.ProductRefs["consent"] = singleShowDigest(*terms)
@@ -485,9 +511,11 @@ func (f *Facade) singleShowDiscount(ctx context.Context, tx dal.ReadwriteTransac
 	}
 	if in.channel.ID == "" {
 		// A plan's channel gets its ID only at go-live: until then it is the
-		// Space's one linked channel on the show's platform, if exactly one.
-		// The show is not rewritten; the claim names the channel.
-		id, err := linkedChannelID(ctx, tx, show.SpaceID, s.Channel.Platform)
+		// Space's one linked channel on the show's platform, when that is
+		// provably the show's channel (its verified handle). The show is not
+		// rewritten; the claim names the channel, and go-live keeps a
+		// discounted show on it (paidChannelGate).
+		id, err := f.linkedChannelID(ctx, tx, caller, show.SpaceID, *s.Channel)
 		if err != nil {
 			return nil, err
 		}
@@ -497,12 +525,16 @@ func (f *Facade) singleShowDiscount(ctx context.Context, tx dal.ReadwriteTransac
 		return f.discounts.decideTx(ctx, tx, in)
 	}
 	if code == "" {
-		return &discountPlan{in: in, discount: showpurchase.FirstDiscount{ListCents: price, PaidCents: price, Reason: DiscountReasonCheckoutOpen}}, nil
+		return &discountPlan{in: in, discount: showpurchase.FirstDiscount{ListCents: price, PaidCents: price, Reason: DiscountReasonCheckoutOpen},
+			request: p.FirstDiscountRequest{PayerUserID: in.payer, ListMinor: int64(price), Units: in.units}}, nil
 	}
 	in.codes = []string{code}
 	plan, err := f.discounts.decideTx(ctx, tx, in)
 	if err != nil {
 		return nil, err
+	}
+	if plan.held == nil {
+		return nil, lapsedChargeError{chargeID: charge.ID} // its claim is no longer held live
 	}
 	frozen := showpurchase.FirstDiscount{Kind: discountKind(code), CodeID: code, ListCents: price, DiscountCents: int(charge.DiscountCents), PaidCents: price - int(charge.DiscountCents)}
 	if plan.discount != frozen {
@@ -512,16 +544,18 @@ func (f *Facade) singleShowDiscount(ctx context.Context, tx dal.ReadwriteTransac
 }
 
 // linkedChannelID is the immutable ID of the Space's only linked channel on
-// platform (the Space record's channels, kept by videostreaming's link and
-// unlink), or "" when none or several are linked there.
-func linkedChannelID(ctx context.Context, tx dal.ReadwriteTransaction, spaceID coretypes.SpaceID, platform string) (string, error) {
+// the show's platform (the Space record's channels, kept by videostreaming's
+// link and unlink) when its verified handle is the show's; "" (no proof:
+// "Link your channel") when none or several are linked there, the stream
+// channel port is off, or the handles differ.
+func (f *Facade) linkedChannelID(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, spaceID coretypes.SpaceID, show dbo4askstage.ShowChannel) (string, error) {
 	space, _, _, err := readSpaceRecord(ctx, tx, spaceID)
 	if err != nil {
 		return "", err
 	}
 	id := ""
 	for _, ch := range space.Channels {
-		if ch.Platform != platform {
+		if ch.Platform != show.Platform {
 			continue
 		}
 		if id != "" {
@@ -529,7 +563,25 @@ func linkedChannelID(ctx context.Context, tx dal.ReadwriteTransaction, spaceID c
 		}
 		id = ch.ChannelID
 	}
-	return id, nil
+	if id == "" || f.streamChannels == nil {
+		return "", nil
+	}
+	linked, err := f.streamChannels.SpaceChannels(ctx, caller.UserID, string(spaceID))
+	if err != nil {
+		return "", channelPortError(err)
+	}
+	for _, ch := range linked {
+		if ch.Platform == show.Platform && ch.ChannelID == id && sameHandle(ch.Handle, show.Handle) {
+			return id, nil
+		}
+	}
+	return "", nil
+}
+
+// sameHandle compares two channel handles, with or without their "@".
+func sameHandle(a, b string) bool {
+	a, b = strings.TrimPrefix(strings.TrimSpace(a), "@"), strings.TrimPrefix(strings.TrimSpace(b), "@")
+	return a != "" && strings.EqualFold(a, b)
 }
 
 // SingleShowChargeExhausted is the direct charge's state once its checkouts

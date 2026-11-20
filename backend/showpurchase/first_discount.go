@@ -108,8 +108,11 @@ func (c *AudienceCheckout) QuoteDiscounted(ctx context.Context, scope Scope, loc
 
 // packDiscount decides o's discount, nil when none is asked or possible.
 func (c *AudienceCheckout) packDiscount(ctx context.Context, o AudienceOrder, codes []string) (*FirstDiscount, error) {
-	if _, ok := c.discountIDs(); !ok || len(codes) == 0 || o.Offer.Recurring() {
+	if _, ok := c.discountIDs(); !ok || len(codes) == 0 {
 		return nil, nil
+	}
+	if o.Offer.Recurring() { // a subscription takes no discount: say why
+		return &FirstDiscount{ListCents: o.Offer.PaidCents, PaidCents: o.Offer.PaidCents, Reason: DiscountReasonNotAllowed}, nil
 	}
 	d, err := c.discounts.QuotePackDiscount(ctx, PackDiscountRequest{Scope: o.Scope, Channel: ChannelIdentity{Platform: o.Audience.Platform, ID: o.Audience.ChannelID}, Codes: codes, Offer: o.Offer})
 	if err != nil {
@@ -118,8 +121,14 @@ func (c *AudienceCheckout) packDiscount(ctx context.Context, o AudienceOrder, co
 	return &d, nil
 }
 
+// DiscountReasonNotAllowed is FirstDiscount.Reason for a purchase that takes
+// no first-purchase discount (a subscription), or that the keep rule refuses.
+const DiscountReasonNotAllowed = "not_allowed"
+
 // reservePackDiscount holds the signed discount for the order admission will
-// create, before it is admitted.
+// create, before it is admitted. A discounted admission must happen soon
+// enough for the claim to outlive the order's session: within
+// PackDiscountHold - HostedSessionLife of the reservation (want.AdmitBefore).
 func (c *AudienceCheckout) reservePackDiscount(ctx context.Context, want *AudienceOrder, key string, d *FirstDiscount) error {
 	if d == nil || !d.Applies() {
 		return nil
@@ -132,6 +141,9 @@ func (c *AudienceCheckout) reservePackDiscount(ctx context.Context, want *Audien
 		Codes: []string{d.CodeID}, Offer: want.Offer, OrderID: ids.AudienceOrderID(want.Scope, key), ExpiresAt: c.now().Add(PackDiscountHold)}
 	if err := c.discounts.ReservePackDiscount(ctx, req, *d); err != nil {
 		return err
+	}
+	if latest := req.ExpiresAt.Add(-HostedSessionLife); want.AdmitBefore.After(latest) {
+		want.AdmitBefore = latest
 	}
 	want.Discount = d
 	want.DiscountCents, want.DiscountCode = d.DiscountCents, d.CodeID
@@ -160,7 +172,7 @@ func (c *AudienceCheckout) checkout(ctx context.Context, order Order) (string, e
 		if err != nil {
 			return "", err
 		}
-		if !held || until.Before(order.CreatedAt.Add(HostedSessionLife)) {
+		if !held || order.CreatedAt.IsZero() || !until.After(c.now()) || until.Before(order.CreatedAt.Add(HostedSessionLife)) {
 			return "", ErrPurchaseQuoteChanged // never open with an unheld discount
 		}
 	}
@@ -169,6 +181,20 @@ func (c *AudienceCheckout) checkout(ctx context.Context, order Order) (string, e
 		c.releasePackDiscount(ctx, order)
 	}
 	return url, err
+}
+
+// releaseUnadmitted releases the claim reserved for an admission that
+// failed, once the order is proven absent: a concurrent or late admission of
+// the same request may hold it for a live session.
+func (c *AudienceCheckout) releaseUnadmitted(ctx context.Context, scope Scope, key string, want AudienceOrder) {
+	ids, ok := c.discountIDs()
+	if !ok || want.Discount == nil {
+		return
+	}
+	if _, found, err := c.orders.OriginalAudienceOrder(context.WithoutCancel(ctx), scope, key); err != nil || found {
+		return // admitted after all, or unknown: the claim expires by itself
+	}
+	c.releasePackDiscount(ctx, Order{ID: ids.AudienceOrderID(scope, key), Scope: scope, DiscountCents: want.DiscountCents, DiscountCode: want.DiscountCode})
 }
 
 // releasePackDiscount releases a discounted order's claim, best effort and

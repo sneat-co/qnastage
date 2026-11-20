@@ -2,6 +2,7 @@ package facade4askstage
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -353,26 +354,46 @@ func TestPackDiscountDesk(t *testing.T) {
 	require.Nil(t, none)
 }
 
+// planOnLinked makes the fixture's show a plan (no channel ID until go-live)
+// and links chs to its Space, the stream channel port listing them with the
+// handles given (handle "" = the show's own, written with its "@").
+func planOnLinked(t *testing.T, x *discountFixture, handle string, chs ...dbo4askstage.SpaceChannel) *fakeChannels {
+	t.Helper()
+	s := x.readShow()
+	s.Channel.ChannelID = "" // a plan: its channel ID is set at go-live
+	x.setRecord(dal4askstage.NewShowKey(x.show), s)
+	port := &fakeChannels{}
+	if handle == "" {
+		handle = "@" + strings.ToUpper(s.Channel.Handle)
+	}
+	for _, ch := range chs {
+		require.NoError(t, inTx(t, x.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			return LinkSpaceChannel(ctx, tx, x.show.SpaceID, ch)
+		}))
+		port.channels = append(port.channels, StreamChannel{Platform: ch.Platform, ChannelID: ch.ChannelID, Handle: handle})
+	}
+	x.f.streamChannels = port
+	return port
+}
+
 func TestDiscountedCheckoutResolvesThePlansLinkedChannel(t *testing.T) {
+	yt := dbo4askstage.SpaceChannel{Platform: "youtube", ChannelID: discChannelID}
 	for name, tc := range map[string]struct {
 		linked []dbo4askstage.SpaceChannel
+		handle string
 		want   string // the discount's reason, "" when it applies
 	}{
-		"none":           {nil, DiscountReasonLinkChannel},
-		"other platform": {[]dbo4askstage.SpaceChannel{{Platform: "twitch", ChannelID: "tw1"}}, DiscountReasonLinkChannel},
-		"one":            {[]dbo4askstage.SpaceChannel{{Platform: "twitch", ChannelID: "tw1"}, {Platform: "youtube", ChannelID: discChannelID}}, ""},
-		"two":            {[]dbo4askstage.SpaceChannel{{Platform: "youtube", ChannelID: discChannelID}, {Platform: "youtube", ChannelID: "UCbbbbbbbbbbbbbbbbbbbbbb"}}, DiscountReasonLinkChannel},
+		"none":           {nil, "", DiscountReasonLinkChannel},
+		"other platform": {[]dbo4askstage.SpaceChannel{{Platform: "twitch", ChannelID: "tw1"}}, "", DiscountReasonLinkChannel},
+		"one":            {[]dbo4askstage.SpaceChannel{{Platform: "twitch", ChannelID: "tw1"}, yt}, "", ""},
+		"two":            {[]dbo4askstage.SpaceChannel{yt, {Platform: "youtube", ChannelID: "UCbbbbbbbbbbbbbbbbbbbbbb"}}, "", DiscountReasonLinkChannel},
+		// The Space's one linked channel is another than the plan's handle
+		// names: not provably the show's channel, so no discount.
+		"another handle": {[]dbo4askstage.SpaceChannel{yt}, "@someone_else", DiscountReasonLinkChannel},
 	} {
 		t.Run(name, func(t *testing.T) {
 			x := newDiscountCheckout(t, "0")
-			s := x.readShow()
-			s.Channel.ChannelID = "" // a plan: its channel ID is set at go-live
-			x.setRecord(dal4askstage.NewShowKey(x.show), s)
-			for _, ch := range tc.linked {
-				require.NoError(t, inTx(t, x.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-					return LinkSpaceChannel(ctx, tx, x.show.SpaceID, ch)
-				}))
-			}
+			planOnLinked(t, x, tc.handle, tc.linked...)
 			code := x.code(t, "uAnn")
 			q, req := x.quote(t, code)
 			require.Equal(t, tc.want, q.Discount.Reason)
@@ -387,10 +408,40 @@ func TestDiscountedCheckoutResolvesThePlansLinkedChannel(t *testing.T) {
 			require.Empty(t, x.readShow().Channel.ChannelID) // the show is not rewritten
 		})
 	}
+	t.Run("port off or failing", func(t *testing.T) {
+		x := newDiscountCheckout(t, "0")
+		port := planOnLinked(t, x, "", yt)
+		code := x.code(t, "uAnn")
+		port.listErr = ErrChannelForbidden
+		_, err := x.f.QuoteSingleShowCheckoutDiscounted(x.ctx, organiser, testReq, "", []string{code})
+		require.ErrorIs(t, err, ErrChannelForbidden)
+		x.f.streamChannels = nil
+		q, _ := x.quote(t, code)
+		require.Equal(t, DiscountReasonLinkChannel, q.Discount.Reason)
+	})
+	t.Run("the quote is bound to the resolved channel", func(t *testing.T) {
+		x := newDiscountCheckout(t, "0")
+		port := planOnLinked(t, x, "", yt)
+		code := x.code(t, "uAnn")
+		q, req := x.quote(t, code)
+		require.True(t, q.Discount.Applies())
+		// The Space swaps its linked channel (same handle) after the quote.
+		other := dbo4askstage.SpaceChannel{Platform: "youtube", ChannelID: "UCbbbbbbbbbbbbbbbbbbbbbb"}
+		require.NoError(t, inTx(t, x.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			return UnlinkSpaceChannel(ctx, tx, x.show.SpaceID, yt)
+		}))
+		require.NoError(t, inTx(t, x.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			return LinkSpaceChannel(ctx, tx, x.show.SpaceID, other)
+		}))
+		port.channels[0].ChannelID = other.ChannelID
+		_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+		require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+		require.Zero(t, x.ch.writes)
+	})
 	t.Run("read failure", func(t *testing.T) {
 		x := newDiscountCheckout(t, "0")
 		require.ErrorIs(t, inTx(t, &faultyDB{inner: x.db, failAt: 1}, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-			_, err := linkedChannelID(ctx, tx, x.show.SpaceID, "youtube")
+			_, err := x.f.linkedChannelID(ctx, tx, organiser, x.show.SpaceID, dbo4askstage.ShowChannel{Platform: "youtube"})
 			return err
 		}), errFault)
 		s := x.readShow()
@@ -401,4 +452,10 @@ func TestDiscountedCheckoutResolvesThePlansLinkedChannel(t *testing.T) {
 			return err
 		}))
 	})
+}
+
+func TestSameHandle(t *testing.T) {
+	require.True(t, sameHandle("@Alex", " alex"))
+	require.False(t, sameHandle("@", ""))
+	require.False(t, sameHandle("alex", "bob"))
 }

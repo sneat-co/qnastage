@@ -59,7 +59,7 @@ func discountedPacks(t *testing.T) (*AudienceCheckout, *packRailFixture, *packDe
 	c, a, scope, loc := audienceEnv(t)
 	now := a.evidence.MeasuredAt
 	c.now = func() time.Time { return now }
-	rail := new(packRailFixture)
+	rail := &packRailFixture{createdAt: now}
 	price := packPrices()["askstage_pack5_0_v1"]
 	catalog, err := NewPackCatalog(map[string]p.HostedPrice{price.LookupKey: price})
 	require.NoError(t, err)
@@ -283,4 +283,77 @@ func TestFirstDiscountValues(t *testing.T) {
 		require.False(t, s.validDiscount(), "%+v", s)
 	}
 	require.True(t, Settlement{Offer: offer, DiscountCents: 1000, DiscountCode: "X"}.validDiscount())
+}
+
+func TestDiscountedPackReviewGuards(t *testing.T) {
+	ctx := t.Context()
+	t.Run("an order without a creation time or a live hold never opens", func(t *testing.T) {
+		c, rail, _, scope, loc := discountedPacks(t)
+		rail.createdAt = time.Time{}
+		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
+		require.NoError(t, err)
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
+		require.Zero(t, rail.opens)
+
+		c, rail, desk, scope, _ := discountedPacks(t)
+		start := c.now()
+		desk.held = func(Order) (time.Time, bool, error) { return start.Add(HostedSessionLife), true, nil }
+		c.now = func() time.Time { return start.Add(HostedSessionLife) } // the hold ends now
+		order := Order{ID: boundedRequestOrder(scope, "req"), Scope: scope, DiscountCents: 1000, DiscountCode: "ABCDEFGH", CreatedAt: start}
+		_, err = c.checkout(ctx, order)
+		require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
+		require.Zero(t, rail.opens)
+	})
+	t.Run("a failed admission releases only a proven absent order", func(t *testing.T) {
+		c, rail, desk, scope, loc := discountedPacks(t)
+		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
+		require.NoError(t, err)
+		// A concurrent confirmation admitted the order meanwhile.
+		rail.admitErr = errDiscountDesk
+		price := packPrices()["askstage_pack5_0_v1"]
+		rail.row = p.HostedOrder{ID: boundedRequestOrder(scope, "req"), SpaceID: scope.SpaceID, PayerUserID: scope.PayerUserID,
+			SKU: price.LookupKey, PriceID: price.ID, AmountMinor: price.AmountMinor, CreatedAt: c.now(),
+			Discount: p.HostedDiscount{Kind: "code", CodeID: "ABCDEFGH", AmountOffMinor: 1000, ListMinor: price.AmountMinor}}
+		unseen := false
+		rail.reported = &unseen // the first look misses it: admission is attempted
+		want, err := c.verified(ctx, scope, loc, "pack5")
+		require.NoError(t, err)
+		want.Discount, want.DiscountCents, want.DiscountCode = &desk.quote, 1000, "ABCDEFGH"
+		rail.reported = nil
+		c.releaseUnadmitted(ctx, scope, "req", want)
+		require.Empty(t, desk.released)
+		// The order can not be looked up: kept too.
+		rail.fail = errDiscountDesk
+		c.releaseUnadmitted(ctx, scope, "req", want)
+		require.Empty(t, desk.released)
+		// Proven absent: released.
+		rail.fail, rail.row = nil, p.HostedOrder{}
+		c.releaseUnadmitted(ctx, scope, "req", want)
+		require.Len(t, desk.released, 1)
+		// Nothing reserved: nothing to release.
+		c.releaseUnadmitted(ctx, scope, "req", AudienceOrder{})
+		require.Len(t, desk.released, 1)
+		require.NotEmpty(t, q.Revision)
+	})
+	t.Run("a discounted admission is due before the claim can not outlive the session", func(t *testing.T) {
+		c, _, desk, scope, _ := discountedPacks(t)
+		ids, _ := c.discountIDs()
+		for _, admitIn := range []time.Duration{time.Minute, 3 * time.Hour} {
+			want := AudienceOrder{Scope: scope, Offer: Offer{Plan: "pack5", Tier: "0", Units: 5, PaidCents: 7500, SingleCents: 1900}, AdmitBefore: c.now().Add(admitIn)}
+			d := desk.quote
+			require.NoError(t, c.reservePackDiscount(ctx, &want, "req", &d))
+			latest := c.now().Add(PackDiscountHold - HostedSessionLife)
+			require.Equal(t, min(admitIn, PackDiscountHold-HostedSessionLife), want.AdmitBefore.Sub(c.now()))
+			require.False(t, want.AdmitBefore.After(latest))
+			require.Equal(t, ids.AudienceOrderID(scope, "req"), desk.reserved[len(desk.reserved)-1].OrderID)
+		}
+	})
+	t.Run("a subscription with discount IDs says why none applies", func(t *testing.T) {
+		c, _, desk, _, _ := discountedPacks(t)
+		d, err := c.packDiscount(ctx, AudienceOrder{Offer: Offer{Plan: "weekly", PaidCents: 2000}}, []string{"ABCDEFGH"})
+		require.NoError(t, err)
+		require.Equal(t, &FirstDiscount{ListCents: 2000, PaidCents: 2000, Reason: DiscountReasonNotAllowed}, d)
+		require.Empty(t, desk.quoted)
+	})
 }

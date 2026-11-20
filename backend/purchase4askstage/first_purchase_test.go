@@ -44,8 +44,29 @@ func TestDiscountedPackPurchaseRecordKeepsItsDiscount(t *testing.T) {
 	c.purchase.DiscountCents, c.purchase.DiscountCode = 1000, "ABCDEFGH"
 	r := fromPurchase(c.purchase)
 	require.Equal(t, 1000, r.DiscountCents)
+	require.Equal(t, o.Offer.PaidCents-1000, r.PaidCents) // S6: paidCents stays the amount paid
 	back, err := toPurchase("spacealpha", c.purchase.ID, r)
 	require.NoError(t, err)
 	require.Equal(t, c.purchase.Settlement, back.Settlement)
 	require.Equal(t, o.Offer.PaidCents-1000, back.AmountPaidCents())
+}
+
+func TestAStoredNegativeDiscountIsInvalid(t *testing.T) {
+	c := newStoreCase(t)
+	r := fromPurchase(c.purchase)
+	r.DiscountCents = -1
+	_, err := toPurchase("spacealpha", c.purchase.ID, r)
+	require.ErrorIs(t, err, s.ErrInvalid)
+}
+
+func TestASettledPurchaseMustKeepItsOrdersDiscount(t *testing.T) {
+	c := newStoreCase(t)
+	o := c.auth.original
+	grant := func(b *s.Book) error {
+		p := c.purchase
+		p.DiscountCents, p.DiscountCode = 1000, "ABCDEFGH" // not the order's
+		*b = append(*b, p)
+		return nil
+	}
+	require.ErrorIs(t, c.ApplyPaid(t.Context(), o, c.paid, grant), s.ErrConflict)
 }

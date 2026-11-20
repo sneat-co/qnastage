@@ -22,6 +22,7 @@ import (
 // studioDiscounts answers the Studio routes from memory.
 type studioDiscounts struct {
 	f.FirstDiscounts
+	created   time.Time
 	revokeErr error
 	remote    dbmodels.RemoteClientInfo
 	list      *discount4invitus.AskStageDiscounts
@@ -32,7 +33,7 @@ func (d *studioDiscounts) MintVoucher(_ facade.ContextWithUser, _ string, remote
 	return facade4invitus.InviteEntry{}, nil
 }
 func (d *studioDiscounts) CreateDiscountCode(_ facade.ContextWithUser, _, source string, _ func() dbmodels.RemoteClientInfo) (facade4invitus.InviteEntry, error) {
-	entry := facade4invitus.NewMassInviteEntryWithDbo("ABCDEFGH", &dbo4invitus.InviteDbo{Status: dbo4invitus.InviteStatusPending})
+	entry := facade4invitus.NewMassInviteEntryWithDbo("ABCDEFGH", &dbo4invitus.InviteDbo{Status: dbo4invitus.InviteStatusPending, CreatedAt: d.created})
 	return entry, nil
 }
 func (d *studioDiscounts) RevokeDiscount(facade.ContextWithUser, string, string) (facade4invitus.InviteEntry, error) {
@@ -92,8 +93,9 @@ func discountsScenario(t *testing.T) []recorded {
 	e := newEnv(t)
 	o := options(e.clock, 3)
 	created := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	o.FirstDiscounts = &studioDiscounts{list: &discount4invitus.AskStageDiscounts{
-		Voucher: discount4invitus.VoucherSummary{Month: "2026-11", State: discount4invitus.VoucherLeft, ID: "ABCDEFGHJK", Expires: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)},
+	// A November voucher expires at the end of December (end of next UTC month).
+	o.FirstDiscounts = &studioDiscounts{created: created, list: &discount4invitus.AskStageDiscounts{
+		Voucher: discount4invitus.VoucherSummary{Month: "2026-11", State: discount4invitus.VoucherLeft, ID: "ABCDEFGHJK", Expires: discount4invitus.VoucherExpires(created)},
 		Codes:   []discount4invitus.DiscountCodeSummary{{ID: "ABCDEFGH", Source: "youtube", Status: dbo4invitus.InviteStatusPending, ReservedCount: 1, AcceptedCount: 3, CreatedAt: created}},
 	}}
 	o.ChannelDiscounts = noChannels{}

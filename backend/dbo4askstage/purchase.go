@@ -16,7 +16,8 @@ type PurchaseDbo struct {
 	PaidCents        int                       `json:"paidCents" firestore:"paidCents"`
 	SingleCents      int                       `json:"singleCents" firestore:"singleCents"`
 	// DiscountCents and DiscountCode are S6: the first-purchase discount of
-	// the pack's order. The amount paid is PaidCents - DiscountCents.
+	// the pack's order. PaidCents stays the amount paid (S6); the pack's
+	// list price is PaidCents + DiscountCents.
 	DiscountCents int             `json:"discountCents,omitempty" firestore:"discountCents,omitempty"`
 	DiscountCode  string          `json:"discountCode,omitempty" firestore:"discountCode,omitempty"`
 	PaidAt        time.Time       `json:"paidAt" firestore:"paidAt"`

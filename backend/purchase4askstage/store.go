@@ -236,10 +236,13 @@ func (store *Store) applyPaid(ctx context.Context, order s.Order, paid s.Invoice
 			return s.ErrConflict
 		}
 		p := b[before]
-		if p.ID != paid.ID || p.PaymentID != paid.PaymentID || p.OrderID != order.ID || p.Scope != order.Scope || p.Offer != order.Offer {
+		if p.ID != paid.ID || p.PaymentID != paid.PaymentID || p.OrderID != order.ID || p.Scope != order.Scope || p.Offer != order.Offer ||
+			p.DiscountCents != order.DiscountCents || p.DiscountCode != order.DiscountCode {
 			return s.ErrConflict
 		}
-		if store.first != nil && !order.Offer.Recurring() {
+		// Any eligible paid creator purchase uses up the first purchase, a
+		// subscription's first period included; its renewals change nothing.
+		if store.first != nil && (!order.Offer.Recurring() || ref == nil || ref.PreviousInvoice == "") {
 			if first, err = store.first.PrepareFirstPurchaseTx(ctx, tx, order.Scope.PayerUserID, p.DiscountCode, order.ID, p.PaidAt); err != nil {
 				return err
 			}

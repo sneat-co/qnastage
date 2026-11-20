@@ -10,7 +10,7 @@
       "month": "2026-11",
       "state": "left",
       "id": "ABCDEFGHJK",
-      "expires": "2026-12-01T00:00:00Z"
+      "expires": "2026-12-31T23:59:59Z"
     },
     "codes": [
       {
