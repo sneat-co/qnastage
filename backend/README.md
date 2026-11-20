@@ -28,17 +28,21 @@ Phase A.
 
 ## Narrow before the write (L68)
 
-When a guest withdraws broadcast consent, or the host takes a guest off
-stage or removes them, the step first asks `Options.RoomNarrowing` (the host
+When a guest withdraws broadcast consent, the host takes a guest off stage
+or removes them, or a call-in turn ends (the host's stop or the caller's
+leave), the step first asks `Options.RoomNarrowing` (the host
 binds it to Meetingus `room4meetingus.Service.NarrowNow` for the show's
 subject) to stop the guest sending and viewers receiving them, and only then
 writes. A narrowing error is logged; the write always goes ahead. A failed
 withdrawal or off-stage write answers the same error as before and, with
 `Options.NarrowRetry` (`facade4askstage.NewDelayedNarrowRetry(queue)`,
 registered once with the host's delayed functions under
-`askstage-narrow-retry`), enqueues a bounded retry (10 attempts, 1 s doubling
+`askstage-narrow-retry`; `askstageext.NewRuntime` binds it to its lazy
+`Runtime.Facade`, so a task runs on a cold instance), enqueues a bounded retry (10 attempts, 1 s doubling
 to 1 min) that narrows again and re-runs the step until it lands, is already
 applied, or is superseded (a newer stage revision; consent given again).
+A failed enqueue of the next attempt fails the task, so the queue redelivers
+that same attempt.
 Nothing new is stored. Both ports nil: behaviour as before.
 
 Accepted gap (i), founder ruling L68: until the write lands, storage still

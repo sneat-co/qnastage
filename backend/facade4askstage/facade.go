@@ -184,8 +184,9 @@ type Options struct {
 	// Meetingus Service.NarrowNow. Nil: no narrowing, exactly as before.
 	RoomNarrowing RoomNarrowing
 	// NarrowRetry retries a failed withdrawal or off-stage write after a
-	// delay (L68). Nil: no retry, exactly as before. A *DelayedNarrowRetry is
-	// bound to this facade as its task runner.
+	// delay (L68). Nil: no retry, exactly as before. A *DelayedNarrowRetry
+	// runs its tasks on the facade getter bound with BindFacade
+	// (askstageext.NewRuntime binds its own).
 	NarrowRetry NarrowRetry
 	// VideoInvalidated is a nonblocking best-effort hint after privacy/stage commits.
 	VideoInvalidated func(context.Context, dal4askstage.ShowRef)
@@ -401,9 +402,6 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	}
 	if f.random == nil {
 		f.random = rand.Reader
-	}
-	if d, ok := o.NarrowRetry.(*DelayedNarrowRetry); ok && d != nil {
-		d.bind(f)
 	}
 	return f
 }

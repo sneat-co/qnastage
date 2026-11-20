@@ -52,6 +52,9 @@ const (
 	NarrowConsentWithdraw NarrowChange = "consent_withdraw"
 	// NarrowStageOff is the host taking a guest off stage.
 	NarrowStageOff NarrowChange = "stage_off"
+	// NarrowCallInEnd is a call-in turn ending: the host stopping it, or the
+	// caller leaving it.
+	NarrowCallInEnd NarrowChange = "call_in_end"
 )
 
 // MaxNarrowRetryAttempts bounds one retry chain.
@@ -80,13 +83,19 @@ type NarrowRetryTask struct {
 	// UserID is the user the change takes off the picture.
 	UserID string       `json:"user"`
 	Change NarrowChange `json:"change"`
-	// Rev (stage_off) is the stage revision the host's request was based on:
-	// a newer stage revision supersedes the intent.
+	// Rev (stage_off, call_in_end) is the stage revision the request was
+	// based on: a newer stage revision supersedes the intent.
 	Rev int `json:"rev,omitempty"`
-	// ContactID and By (stage_off) are the guest's contact and the host who
-	// asked; the retry re-runs the step as that host.
+	// ContactID (stage_off) is the guest's contact.
 	ContactID string `json:"contact,omitempty"`
-	By        string `json:"by,omitempty"`
+	// By (stage_off, call_in_end) is who asked; the retry re-runs the step as
+	// them. Host (call_in_end) tells a host's stop from the caller's leave.
+	By   string `json:"by,omitempty"`
+	Host bool   `json:"host,omitempty"`
+	// QuestionID and PromptID (call_in_end) identify the turn: another turn
+	// supersedes the intent.
+	QuestionID string `json:"question,omitempty"`
+	PromptID   string `json:"prompt,omitempty"`
 	// At (consent_withdraw) is when the withdrawal was asked: a "yes" given
 	// after it supersedes the intent.
 	At time.Time `json:"at,omitzero"`
@@ -107,8 +116,14 @@ func (t NarrowRetryTask) valid() bool {
 		return !t.At.IsZero()
 	case NarrowStageOff:
 		return t.Rev >= 0 && t.ContactID != "" && callInID.MatchString(t.By)
+	case NarrowCallInEnd:
+		return callInID.MatchString(t.By) && validPromptRequest(t.callInRequest())
 	}
 	return false
+}
+
+func (t NarrowRetryTask) callInRequest() CallInPromptRequest {
+	return CallInPromptRequest{Code: t.Code, QuestionID: t.QuestionID, PromptID: t.PromptID, Rev: t.Rev}
 }
 
 // NarrowRetry is the port through which a step asks the host to run
@@ -132,25 +147,31 @@ func (f *Facade) narrow(ctx context.Context, show dal4askstage.ShowRef, uids ...
 	}
 }
 
-// enqueueNarrowRetry asks for the next attempt of task, if any is left.
-func (f *Facade) enqueueNarrowRetry(ctx context.Context, task NarrowRetryTask) {
+// enqueueNarrowRetry asks for the next attempt of task, if any is left. Its
+// error is only a failed enqueue (logged): no port and a chain past its
+// bound are not errors.
+func (f *Facade) enqueueNarrowRetry(ctx context.Context, task NarrowRetryTask) error {
 	if f.narrowRetry == nil {
-		return
+		return nil
 	}
 	if task.Attempt > MaxNarrowRetryAttempts {
 		logus.Errorf(ctx, "askstage narrow-first: giving up after %d attempts: the %s of user=%s on show=%s is NOT saved", MaxNarrowRetryAttempts, task.Change, task.UserID, task.ShowID)
-		return
+		return nil
 	}
-	if err := f.narrowRetry.RetryNarrowWrite(ctx, task, narrowRetryDelay(task.Attempt)); err != nil {
+	err := f.narrowRetry.RetryNarrowWrite(ctx, task, narrowRetryDelay(task.Attempt))
+	if err != nil {
 		logus.Errorf(ctx, "askstage narrow-first: retry not enqueued: %s of user=%s on show=%s attempt=%d: %v", task.Change, task.UserID, task.ShowID, task.Attempt, err)
 	}
+	return err
 }
 
 // RunNarrowRetry runs one delayed retry: narrow again and re-run the same
 // step. It stops when the write lands, when the intent is already applied or
 // superseded, or on a refusal; otherwise it enqueues the next attempt (an
-// ERROR is logged when the last one fails). It always answers nil: the chain
-// is bounded here, not by the task queue's own redelivery.
+// ERROR is logged when the last one fails). It answers nil for every outcome
+// but one: when the next attempt could not be enqueued, it answers that
+// error, so the task queue redelivers this same attempt (the run is
+// idempotent, and redelivery does not grow Attempt, so the bound holds).
 func (f *Facade) RunNarrowRetry(ctx context.Context, task NarrowRetryTask) error {
 	if !task.valid() {
 		logus.Errorf(ctx, "askstage narrow-first: malformed retry task dropped: %+v", task)
@@ -161,8 +182,10 @@ func (f *Facade) RunNarrowRetry(ctx context.Context, task NarrowRetryTask) error
 	switch task.Change {
 	case NarrowConsentWithdraw:
 		_, retry, err = f.withdrawBroadcastConsent(ctx, Caller{UserID: task.UserID}, task.Code, &task)
-	default: // NarrowStageOff (valid)
+	case NarrowStageOff:
 		_, retry, err = f.setGuestStage(ctx, Caller{UserID: task.By}, GuestStageRequest{Code: task.Code, ContactID: task.ContactID, Rev: task.Rev}, &task)
+	default: // NarrowCallInEnd (valid)
+		_, retry, err = f.endCallInStep(ctx, Caller{UserID: task.By}, task.callInRequest(), task.Host, &task)
 	}
 	switch {
 	case err == nil:
@@ -173,7 +196,7 @@ func (f *Facade) RunNarrowRetry(ctx context.Context, task NarrowRetryTask) error
 		logus.Warningf(ctx, "askstage narrow-first: %s of user=%s on show=%s failed on attempt %d: %v", task.Change, task.UserID, task.ShowID, task.Attempt, err)
 		next := task
 		next.Attempt++
-		f.enqueueNarrowRetry(ctx, next)
+		return f.enqueueNarrowRetry(ctx, next)
 	}
 	return nil
 }
@@ -207,14 +230,16 @@ var (
 
 // DelayedNarrowRetry is the NarrowRetry port backed by the host's delayed
 // tasks (github.com/strongo/delaying), in the style of Meetingus
-// room4meetingus.DelayedReceiveRetry. Pass it as Options.NarrowRetry and
-// register it once with the host's delayed-function registry; the facade it
-// is passed to binds itself as the task runner.
+// room4meetingus.DelayedReceiveRetry. Pass it as Options.NarrowRetry,
+// register it once with the host's delayed-function registry, and bind the
+// facade getter that runs its tasks (askstageext.NewRuntime binds its own
+// lazy Runtime.Facade, so a task runs on a cold instance before any HTTP
+// request).
 type DelayedNarrowRetry struct {
 	queue   string
 	mu      sync.Mutex
 	delayer delaying.Delayer
-	facade  *Facade
+	facade  func(context.Context) (*Facade, error)
 	context func(context.Context) context.Context
 }
 
@@ -238,10 +263,13 @@ func (d *DelayedNarrowRetry) Register(mustRegister func(key string, fn any) dela
 	d.delayer = dl
 }
 
-func (d *DelayedNarrowRetry) bind(f *Facade) {
+// BindFacade sets how a task finds the facade that runs it: a getter that
+// builds it on first use (for example askstageext Runtime.Facade). Its
+// error fails the task, so the queue redelivers it.
+func (d *DelayedNarrowRetry) BindFacade(get func(context.Context) (*Facade, error)) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.facade = f
+	d.facade = get
 }
 
 // SetContext sets how a task's context is prepared before it runs (for
@@ -272,13 +300,17 @@ func (d *DelayedNarrowRetry) run(ctx context.Context, payload string) error {
 		return nil
 	}
 	d.mu.Lock()
-	f, prepare := d.facade, d.context
+	get, prepare := d.facade, d.context
 	d.mu.Unlock()
-	if f == nil {
+	if get == nil {
 		return errNarrowRetryNoFacade
 	}
 	if prepare != nil {
 		ctx = prepare(ctx)
+	}
+	f, err := get(ctx)
+	if err != nil {
+		return err
 	}
 	return f.RunNarrowRetry(ctx, task)
 }

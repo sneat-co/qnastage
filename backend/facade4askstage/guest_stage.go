@@ -265,7 +265,7 @@ func (f *Facade) setGuestStage(ctx context.Context, caller Caller, r GuestStageR
 	})
 	if err != nil {
 		if attempted && task == nil && !r.OnStage {
-			f.enqueueNarrowRetry(ctx, NarrowRetryTask{SpaceID: show.SpaceID, ShowID: show.ShowID, Code: r.Code, UserID: guest, Change: NarrowStageOff, Rev: r.Rev, ContactID: r.ContactID, By: caller.UserID, Attempt: 1})
+			_ = f.enqueueNarrowRetry(ctx, NarrowRetryTask{SpaceID: show.SpaceID, ShowID: show.ShowID, Code: r.Code, UserID: guest, Change: NarrowStageOff, Rev: r.Rev, ContactID: r.ContactID, By: caller.UserID, Attempt: 1})
 		}
 		return nil, attempted || !narrowRefusal(err), err
 	}

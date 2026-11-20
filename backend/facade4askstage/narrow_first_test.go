@@ -165,10 +165,13 @@ func TestOffStageRetryBounded(t *testing.T) {
 	task := NarrowRetryTask{SpaceID: testShow.SpaceID, ShowID: testShow.ShowID, Code: e.code, UserID: guestUser.UserID, Change: NarrowStageOff, Rev: 3, ContactID: guestContact, By: hostUser.UserID, Attempt: MaxNarrowRetryAttempts}
 	require.NoError(t, e.f.RunNarrowRetry(t.Context(), task))
 	require.Empty(t, r.tasks)
+	// the next attempt could not be enqueued: the error goes back to the
+	// queue, which redelivers this same attempt
 	r.err = errFault
 	task.Attempt = 1
-	require.NoError(t, e.f.RunNarrowRetry(t.Context(), task))
+	require.ErrorIs(t, e.f.RunNarrowRetry(t.Context(), task), errFault)
 	require.Len(t, r.tasks, 1)
+	require.Equal(t, 2, r.tasks[0].Attempt)
 }
 
 // Nil ports: exactly today's behaviour (the error, no narrowing, no retry).
@@ -415,11 +418,12 @@ func TestDelayedNarrowRetry(t *testing.T) {
 	require.Zero(t, dl.params[0].Delay())
 	payload := dl.args[0][0].(string)
 
-	// the facade binds itself; run decodes the payload and runs it
-	var nilRetry *DelayedNarrowRetry
-	_ = NewFacade(nil, Options{NarrowRetry: nilRetry}) // a typed nil binds nothing
+	// the bound getter builds the facade on demand; its error fails the task
+	d.BindFacade(func(context.Context) (*Facade, error) { return nil, errFault })
+	require.ErrorIs(t, d.run(t.Context(), payload), errFault)
 	db, _, _, _ := staffSeed(t)
-	_ = NewFacade(db, Options{NarrowRetry: d, BroadcastConsentWithdrawal: &consentStore{ev: &events{}}})
+	f := NewFacade(db, Options{NarrowRetry: d, BroadcastConsentWithdrawal: &consentStore{ev: &events{}}})
+	d.BindFacade(func(context.Context) (*Facade, error) { return f, nil })
 	prepared := 0
 	d.SetContext(func(ctx context.Context) context.Context { prepared++; return ctx })
 	require.NoError(t, fn(t.Context(), payload)) // another show behind the code: stops
@@ -430,4 +434,87 @@ func TestDelayedNarrowRetry(t *testing.T) {
 	require.Equal(t, 1, prepared)
 	dl.err = errFault
 	require.ErrorIs(t, d.RetryNarrowWrite(t.Context(), task, 0), errFault)
+}
+
+// narrowSeen is RoomNarrowing calling back when asked.
+type narrowSeen func(exclude []string) error
+
+func (n narrowSeen) NarrowNow(_ context.Context, _ dal4askstage.ShowRef, exclude []string) error {
+	return n(exclude)
+}
+
+// A host stopping a call-in turn (and a caller leaving it) narrows the caller
+// out BEFORE the write.
+func TestCallInEndNarrowsBeforeTheWrite(t *testing.T) {
+	for _, host := range []bool{true, false} {
+		e, turns, _, r := acceptedEnv(t)
+		var calls [][]string
+		e.f.narrowing = narrowSeen(func(exclude []string) error {
+			require.NotNil(t, turns.turn, "narrowed after the write")
+			calls = append(calls, exclude)
+			return errFault // logged; the write goes ahead
+		})
+		r.Rev = turns.p.st.Rev
+		var a *CallInTurnAnswer
+		var err error
+		if host {
+			a, err = e.f.HostStopCallInByCode(t.Context(), hostUser, r)
+		} else {
+			a, err = e.f.LeaveCallInByCode(t.Context(), viewer1, r)
+		}
+		require.NoError(t, err)
+		require.Nil(t, a.Turn)
+		require.Nil(t, turns.turn)
+		require.Equal(t, [][]string{{viewer1.UserID}}, calls)
+		// cleanup only (no turn now): nobody to narrow
+		r.Rev = a.StageRev
+		e.clock.tick()
+		_, _ = e.f.LeaveCallInByCode(t.Context(), viewer1, r)
+		require.Len(t, calls, 1)
+		// stale: nothing narrowed
+		r.Rev = 0
+		_, err = e.f.HostStopCallInByCode(t.Context(), hostUser, r)
+		require.ErrorIs(t, err, ErrStale)
+		require.Len(t, calls, 1)
+	}
+}
+
+// Reads OK, writes fail: today's error, a retry with the intent, applied once
+// storage recovers, then superseded (a newer revision).
+func TestCallInEndWriteFailureRetries(t *testing.T) {
+	e, turns, _, r := acceptedEnv(t)
+	n, rt := &narrowFake{}, &retryFake{}
+	e.f.narrowing, e.f.narrowRetry = n, rt
+	r.Rev = turns.p.st.Rev
+	turns.applyErr = errFault
+	_, err := e.f.HostStopCallInByCode(t.Context(), hostUser, r)
+	require.ErrorIs(t, err, errFault)
+	want := NarrowRetryTask{SpaceID: testShow.SpaceID, ShowID: testShow.ShowID, Code: r.Code, UserID: viewer1.UserID, Change: NarrowCallInEnd, Rev: r.Rev, QuestionID: r.QuestionID, PromptID: r.PromptID, By: hostUser.UserID, Host: true, Attempt: 1}
+	require.Equal(t, []NarrowRetryTask{want}, rt.tasks)
+	require.True(t, want.valid())
+	bad := want
+	bad.PromptID = ""
+	require.False(t, bad.valid())
+
+	e.clock.tick()
+	require.NoError(t, e.f.RunNarrowRetry(t.Context(), want))
+	require.Len(t, rt.tasks, 2) // still failing: the next attempt
+	require.Len(t, n.calls, 2)
+
+	turns.applyErr = nil
+	e.clock.tick()
+	require.NoError(t, e.f.RunNarrowRetry(t.Context(), rt.tasks[1]))
+	require.Nil(t, turns.turn)
+	require.Len(t, n.calls, 3)
+	require.Len(t, rt.tasks, 2)
+	// a duplicate: the revision moved on, so it stops without narrowing
+	e.clock.tick()
+	require.NoError(t, e.f.RunNarrowRetry(t.Context(), rt.tasks[1]))
+	require.Len(t, n.calls, 3)
+	require.Len(t, rt.tasks, 2)
+	// the code names another show now: stop
+	other := want
+	other.ShowID = "other"
+	require.NoError(t, e.f.RunNarrowRetry(t.Context(), other))
+	require.Len(t, rt.tasks, 2)
 }

@@ -174,7 +174,7 @@ func (f *Facade) withdrawBroadcastConsent(ctx context.Context, caller Caller, co
 			return nil, false, refusal.cause
 		}
 		if attempted && task == nil {
-			f.enqueueNarrowRetry(ctx, NarrowRetryTask{SpaceID: show.SpaceID, ShowID: show.ShowID, Code: code, UserID: caller.UserID, Change: NarrowConsentWithdraw, At: askedAt, Attempt: 1})
+			_ = f.enqueueNarrowRetry(ctx, NarrowRetryTask{SpaceID: show.SpaceID, ShowID: show.ShowID, Code: code, UserID: caller.UserID, Change: NarrowConsentWithdraw, At: askedAt, Attempt: 1})
 		}
 		return nil, true, broadcastWithdrawalUnavailable{err}
 	}
