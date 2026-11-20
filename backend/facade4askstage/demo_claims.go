@@ -154,6 +154,9 @@ func (f *Facade) openDemoRoomTx(ctx context.Context, caller Caller, show dal4ask
 		if err != nil || !exists || !s.IsDemo() || s.DemoClaimID != "" || s.State != dbo4askstage.ShowStateScheduled {
 			return err // nothing to open: the room decides as usual (cancelled, ended, opened)
 		}
+		if !f.videoSpace(show.SpaceID) {
+			return ErrVideoNotAvailable // kill switch: no demo room outside the video Spaces
+		}
 		opener := caller.FullSignIn
 		if opener {
 			if err := f.videoStartAuthority(ctx, tx, show, caller); err != nil {

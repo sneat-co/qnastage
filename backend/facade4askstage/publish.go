@@ -78,7 +78,7 @@ func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef, calle
 		if err != nil {
 			return err
 		}
-		if s.LevelKind() != dbo4askstage.LevelText && (s.LevelKind() != dbo4askstage.LevelVideo || (!f.unpaidVideo(show.SpaceID) && !f.purchasedVideo(show, s) && !freeDemo(s))) {
+		if s.LevelKind() != dbo4askstage.LevelText && (s.LevelKind() != dbo4askstage.LevelVideo || !f.videoSpace(show.SpaceID) || (!f.unpaidVideo(show.SpaceID) && !f.purchasedVideo(show, s) && !freeDemo(s))) {
 			return ErrVideoNotAvailable // paid video waits for Paymentus; unpaid only in founder test Spaces (Q8)
 		}
 		switch s.State {
