@@ -191,22 +191,50 @@ func TestOffStageNilPortsAsBefore(t *testing.T) {
 
 // Guest removal narrows the guest's users out before any of its writes.
 func TestGuestRemovalNarrowsFirst(t *testing.T) {
-	e, _, n, _ := narrowStageEnv(t)
-	_, _ = e.f.RevokeStaffRoleByCode(t.Context(), hostUser, StaffGrantRequest{Code: e.code, ContactID: guestContact, Role: ParticipantRoleGuest})
+	e, ev, n, _ := narrowStageEnv(t)
+	e.f.guestInvites = revokeLog{GuestInvites: e.f.guestInvites, ev: ev}
+	rv := &revokingFixture{staffFixture: &staffFixture{exists: true}}
+	e.f.staffGrants = rv
+	r := StaffGrantRequest{Code: e.code, ContactID: guestContact, Role: ParticipantRoleGuest}
+	// not a manager of the show: refused before anything, nothing narrowed
+	_, err := e.f.RevokeStaffRoleByCode(t.Context(), guestUser, r)
+	require.Error(t, err)
+	require.Empty(t, ev.log)
+	a, err := e.f.RevokeStaffRoleByCode(t.Context(), hostUser, r)
+	require.NoError(t, err)
+	require.Equal(t, ParticipantRoleGuest, a.Role)
+	// narrowed first, then the invite revocation, then the removal's stage write
+	require.Equal(t, []string{"narrow " + guestUser.UserID, "revoke " + e.ref.InviteID, "write"}, ev.log)
 	require.Equal(t, [][]string{{guestUser.UserID}}, n.calls)
+	require.Equal(t, []string{guestUser.UserID}, e.stage.removed)
+}
+
+// revokeLog records invite revocations in the event order.
+type revokeLog struct {
+	GuestInvites
+	ev *events
+}
+
+func (r revokeLog) Revoke(ctx context.Context, show dal4askstage.ShowRef, inviteID string) error {
+	r.ev.add("revoke " + inviteID)
+	return r.GuestInvites.Revoke(ctx, show, inviteID)
 }
 
 // consentStore is a BroadcastConsentWithdrawal whose withdrawal really
 // changes the stored consent, so a retry can see it applied.
 type consentStore struct {
-	cur      BroadcastConsentSnapshot
-	ev       *events
-	applyErr error
-	readErr  error
-	applied  int
+	cur        BroadcastConsentSnapshot
+	ev         *events
+	prepareErr error
+	applyErr   error
+	readErr    error
+	applied    int
 }
 
 func (c *consentStore) PrepareSelfWithdrawal(context.Context, dal.ReadwriteTransaction, dal4askstage.ShowRef, string) (BroadcastWithdrawalWrite, error) {
+	if c.prepareErr != nil {
+		return BroadcastWithdrawalWrite{}, c.prepareErr
+	}
 	saved := BroadcastConsentSnapshot{}
 	if c.cur.Present {
 		saved = BroadcastConsentSnapshot{Present: true, Answer: "withdrawn", At: c.cur.At.Add(time.Minute), Wording: c.cur.Wording}
@@ -517,4 +545,24 @@ func TestCallInEndWriteFailureRetries(t *testing.T) {
 	other.ShowID = "other"
 	require.NoError(t, e.f.RunNarrowRetry(t.Context(), other))
 	require.Len(t, rt.tasks, 2)
+}
+
+// A retry stops on a refusal before the write (the same classification as
+// the off-stage and call-in end retries), and keeps going on a fault.
+func TestWithdrawalRetryClassification(t *testing.T) {
+	f, code, c, ev, _, rt := narrowWithdrawEnv(t)
+	task := NarrowRetryTask{SpaceID: testShow.SpaceID, ShowID: testShow.ShowID, Code: code, UserID: viewer1.UserID, Change: NarrowConsentWithdraw, At: withdrawAsked, Attempt: 1}
+	c.prepareErr = ErrInvalidState
+	require.NoError(t, f.RunNarrowRetry(t.Context(), task))
+	require.Empty(t, rt.tasks) // a refusal: stopped
+	c.prepareErr = errFault
+	require.NoError(t, f.RunNarrowRetry(t.Context(), task))
+	require.Len(t, rt.tasks, 1) // a fault: the next attempt
+	// a request never enqueues when the write was not reached
+	c.prepareErr = errFault
+	_, err := f.WithdrawBroadcastConsentByCode(t.Context(), viewer1, code)
+	require.Error(t, err)
+	require.Len(t, rt.tasks, 1)
+	require.NotContains(t, ev.log, "write")
+	require.ErrorIs(t, withdrawalCause(broadcastWithdrawalUnavailable{broadcastWithdrawalUnavailable{ErrStale}}), ErrStale)
 }
