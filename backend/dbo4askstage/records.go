@@ -195,9 +195,12 @@ type ShowCharge struct {
 	// off level.priceMinor. The charge's paid amount is PaidMinor.
 	DiscountCents int64  `json:"discountCents,omitempty" firestore:"discountCents,omitempty"`
 	DiscountCode  string `json:"discountCode,omitempty" firestore:"discountCode,omitempty"`
-	// Attempt (S6) numbers the show's charges: a discounted charge has one
-	// checkout, so after it lapses the next checkout is a new charge under
-	// the product key of attempt+1. 0 is the original key.
+	// Attempt (S6; founder, 2026-11-20: "Approve attempt field
+	// (Recommended)") numbers the show's charges. A discounted charge has one
+	// checkout, so after it lapses the next checkout is a new charge with
+	// attempt+1. Absent (0) is the show's first charge, under the original
+	// product key show:<space>:<show>:pay; attempt n >= 1 is under
+	// show:<space>:<show>:pay:<n> (facade4askstage.SingleShowChargeKeyAt).
 	Attempt int `json:"attempt,omitempty" firestore:"attempt,omitempty"`
 }
 
