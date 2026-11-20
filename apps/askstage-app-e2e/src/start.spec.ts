@@ -76,10 +76,8 @@ test('a new host signs in on /start and lands in Studio on the drafted show', as
   await box('Password').fill(password);
   await panel.getByRole('button', { name: 'Sign in', exact: true }).click();
 
-  // Setting up, then Studio on the drafted show, the code carried along.
-  await expect(page.locator('[data-test=setup]')).toBeVisible({
-    timeout: 30_000,
-  });
+  // Studio on the drafted show, the code carried along (the setting-up
+  // card can be too brief to see on a fast local stack).
   await expect(page).toHaveURL(
     (url) =>
       /^\/studio\/show\/[a-z0-9]{6}$/i.test(url.pathname) &&
