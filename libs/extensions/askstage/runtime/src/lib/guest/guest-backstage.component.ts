@@ -329,7 +329,16 @@ export class GuestBackstageComponent {
       untracked(() => this.hub.releaseMedia(code, 'offstage'));
       this.$onStage.set(undefined);
       const abort = new AbortController();
-      const tick = () => void this.checkStage(code, abort.signal);
+      // One check at a time: a slow answer never races a newer one (an
+      // older "on stage" landing last would release the hold).
+      let checking = false;
+      const tick = () => {
+        if (checking) return;
+        checking = true;
+        void this.checkStage(code, abort.signal).finally(() => {
+          checking = false;
+        });
+      };
       tick();
       const timer = setInterval(tick, GUEST_STAGE_POLL_MS);
       onCleanup(() => {

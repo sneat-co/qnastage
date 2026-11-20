@@ -271,6 +271,24 @@ describe('guest backstage on the show page', () => {
     expect(t.hub.mediaHeld()).toBe(false);
   });
 
+  it('N7: a slow check is never overtaken by the next one', async () => {
+    const t = mount({ guest: true, consent: 'yes', stage: [true, false] });
+    await t.settle();
+    await t.click('join-backstage'); // on stage
+    let answer: (v: boolean) => void = () => undefined;
+    t.source.myStage.mockImplementationOnce(
+      () => new Promise<boolean>((r) => (answer = r)),
+    );
+    await t.poll(); // asks; no answer yet
+    await t.poll(); // still waiting: no second request
+    expect(t.source.myStage).toHaveBeenCalledTimes(2);
+    answer(false); // taken off
+    await t.settle();
+    expect(t.hub.mediaHeld()).toBe(true);
+    await t.poll(); // the next check runs again
+    expect(t.source.myStage).toHaveBeenCalledTimes(3);
+  });
+
   it('N7: a guest the host removed sees why and the room closes', async () => {
     const t = mount({
       guest: true,
