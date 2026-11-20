@@ -430,13 +430,8 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
   );
 
   const before = reads;
-  // Across the Studio release the landing forwards the old host page and
-  // Studio's (worker.mjs forwardedShowRoute); neither reads the public page.
-  for (const page of [
-    '/host/k7f2xm',
-    '/studio/show/k7f2xm',
-    '/studio/show/k7f2xm/edit',
-  ]) {
+  // Studio's pages (worker.mjs showRoute) never read the public page.
+  for (const page of ['/studio/show/k7f2xm', '/studio/show/k7f2xm/edit']) {
     r = await get(page);
     assert.equal(r.headers.get('X-Robots-Tag'), 'noindex', page);
     assert.equal(await r.text(), doc, page);

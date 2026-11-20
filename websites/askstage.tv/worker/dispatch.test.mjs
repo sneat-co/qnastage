@@ -19,11 +19,6 @@ function bindings(app, marketing = () => new Response(null, { status: 404 })) {
 
 const expectedDocuments = [
   '/show/k7f2xm',
-  '/show/K7F2XM/edit',
-  '/host',
-  '/host/K7F2XM',
-  '/follow-up/K7F2XM',
-  '/shows/new',
   '/studio',
   '/studio/show/new',
   '/studio/show/K7F2XM',
@@ -32,11 +27,6 @@ const expectedDocuments = [
   '/signed-out',
   '/login',
   '/sign-in-from-email-link',
-  '/sso',
-  '/sso/callback',
-  '/sso/setup',
-  '/spaces/a-space/settings/sso',
-  '/space/team/a-space/settings/sso',
 ];
 
 test('permits the registered documents at root and under /app with their original query', async () => {
@@ -102,7 +92,7 @@ test('forwards both home forms, preserves the upstream redirect, and negotiates 
     ['GET', '/app/'],
     ['HEAD', '/app/'],
     ['GET', '/show/k7f2xm', '*/*'],
-    ['HEAD', '/show/k7f2xm/edit'],
+    ['HEAD', '/studio/show/k7f2xm/edit'],
   ]) {
     const query = '?lang=es';
     const request = new Request(origin + path + query, {
@@ -311,6 +301,18 @@ test('passes marketing, exclusions and unsupported methods to the original asset
     ['GET', '/k7f2x', 404],
     ['GET', '/k7f2xmm', 404],
     ['GET', '/spaces/a/settings/sso/extra', 404],
+    // Clean cut (A2, A3): the pre-Studio addresses are not forwarded and none
+    // redirects; company SSO pages are not routed (askstage#141).
+    ['GET', '/host', 404],
+    ['GET', '/host/k7f2xm', 404],
+    ['GET', '/follow-up/k7f2xm', 404],
+    ['GET', '/shows/new', 404],
+    ['GET', '/show/k7f2xm/edit', 404],
+    ['GET', '/sso', 404],
+    ['GET', '/sso/callback', 404],
+    ['GET', '/sso/setup', 404],
+    ['GET', '/spaces/a/settings/sso', 404],
+    ['GET', '/space/team/a/settings/sso', 404],
     ['GET', '/es/app/login', 404],
     ['GET', '/checkout/', 404],
     ['GET', '/checkout/extra', 404],
@@ -376,9 +378,6 @@ test('marks every per-show page noindex at the edge, and only those', async () =
   };
   for (const page of [
     '/show/k7f2xm',
-    '/show/k7f2xm/edit',
-    '/host/k7f2xm',
-    '/follow-up/k7f2xm',
     '/studio/show/k7f2xm',
     '/studio/show/k7f2xm/edit',
   ])
@@ -444,7 +443,7 @@ test('keeps upstream misses, revalidation and errors terminal', async () => {
 });
 
 test('revalidating an app document preserves the cached media policy', async () => {
-  const url = origin + '/host';
+  const url = origin + '/studio';
   const cached = await dispatcher.fetch(
     new Request(url),
     bindings(
@@ -553,9 +552,7 @@ test('serves the canonical /shows/ as the app document; the /app aliases stay ap
   }
 });
 
-test('across the Studio app release, the landing forwards the old and the new app routes', async () => {
-  // Batch review M1 (askstage#133): the landing deploys on a main push, the
-  // app with its batched release. Forwarding both lists is safe on either side.
+test('the landing forwards Studio to the app and never the pre-Studio paths (clean cut)', async () => {
   const studio = [
     '/studio',
     '/studio/show/new',
@@ -569,18 +566,13 @@ test('across the Studio app release, the landing forwards the old and the new ap
     '/shows/new',
     '/show/k7f2xm/edit',
   ];
-  const marketing = () => {
-    throw new Error('a route of either app never reaches marketing');
-  };
-  // Before: the old app answers its own pages and 404s Studio, as marketing did.
-  let env = {
-    MARKETING_ASSETS: { fetch: marketing },
+  const app = [];
+  const env = {
+    MARKETING_ASSETS: { fetch: () => new Response(null, { status: 404 }) },
     ASKSTAGE_APP: {
       fetch: (r) => {
-        const path = new URL(r.url).pathname.replace(/^\/app/, '');
-        return studio.includes(path)
-          ? new Response(null, { status: 404 })
-          : new Response(html, { headers: { 'Content-Type': 'text/html' } });
+        app.push(new URL(r.url).pathname);
+        return new Response(html, { headers: { 'Content-Type': 'text/html' } });
       },
     },
   };
@@ -589,42 +581,21 @@ test('across the Studio app release, the landing forwards the old and the new ap
       new Request(origin + path, { headers: { Accept: 'text/html' } }),
       env,
     );
-    assert.equal(response.status, 404, path);
-    // Studio's per-show pages stay noindex (/studio/show/new is a static page).
+    assert.equal(response.status, 200, path);
     if (path.startsWith('/studio/show/k7f2xm'))
       assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
   }
-  for (const path of old) {
-    const response = await dispatcher.fetch(
-      new Request(origin + path, { headers: { Accept: 'text/html' } }),
-      env,
-    );
-    assert.equal(response.status, 200, path);
-  }
-  // After: the new app serves Studio by URL at once and 404s the old paths.
-  env = {
-    MARKETING_ASSETS: { fetch: marketing },
-    ASKSTAGE_APP: {
-      fetch: (r) => {
-        const path = new URL(r.url).pathname.replace(/^\/app/, '');
-        return old.includes(path)
-          ? new Response(null, { status: 404 })
-          : new Response(html, { headers: { 'Content-Type': 'text/html' } });
-      },
-    },
-  };
-  for (const path of studio) {
-    const response = await dispatcher.fetch(
-      new Request(origin + path, { headers: { Accept: 'text/html' } }),
-      env,
-    );
-    assert.equal(response.status, 200, path);
-  }
+  assert.deepEqual(
+    app,
+    studio.map((path) => '/app' + path),
+  );
   for (const path of old) {
     const response = await dispatcher.fetch(
       new Request(origin + path, { headers: { Accept: 'text/html' } }),
       env,
     );
     assert.equal(response.status, 404, path);
+    assert.equal(response.headers.get('Location'), null, path);
   }
+  assert.equal(app.length, studio.length, 'no old path reaches the app');
 });

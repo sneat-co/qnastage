@@ -50,7 +50,7 @@ require (
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
-	github.com/sneat-co/meetingus/backend v0.10.0 // indirect
+	github.com/sneat-co/meetingus/backend v0.10.1 // indirect
 	github.com/sneat-co/sneat-ext-contracts/media v0.1.2 // indirect
 	github.com/strongo/analytics v0.2.12 // indirect
 	github.com/strongo/decimal v0.1.5 // indirect

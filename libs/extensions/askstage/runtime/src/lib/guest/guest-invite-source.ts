@@ -174,6 +174,21 @@ export class GuestInviteSource {
     return a?.guest === true;
   }
 
+  /**
+   * `my_guest_stage`: whether the signed-in guest is on the show's stage now
+   * (N7). A 403 means the caller is not (or no longer) a guest.
+   */
+  async myStage(code: string, signal: AbortSignal): Promise<boolean> {
+    const a = await this.run(
+      this.api.get<{ onStage?: boolean }>(
+        'askstage/my_guest_stage',
+        new HttpParams({ fromObject: { code } }),
+      ),
+      signal,
+    );
+    return a?.onStage === true;
+  }
+
   /** `my_broadcast_consent`: absent, yes or withdrawn. */
   async myConsent(code: string, signal: AbortSignal): Promise<string> {
     const a = await this.run(

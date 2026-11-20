@@ -1,6 +1,8 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { SneatAuthStateService } from '@sneat/auth-core';
 import { ErrorLogger } from '@sneat/core';
+import { BehaviorSubject } from 'rxjs';
 import {
   MEETING_MEDIA_ADAPTER_FACTORY,
   type MeetingConnectionState,
@@ -235,5 +237,121 @@ describe('the room call AskStage reaches', () => {
     hub.useShow('cccccc'); // nothing held: nothing to release
     expect(hub.mediaHeld()).toBe(false);
     hub.detach(a);
+  });
+  it('says why while a guest is off stage (N7)', () => {
+    const hub = TestBed.inject(RoomCallHub);
+    hub.holdMediaOff('aaaaaa', 'offstage');
+    expect(hub.mediaHeldNote()).toContain('The host took you off stage');
+    hub.holdMediaOff('aaaaaa', 'withdrawal'); // withdrawal says it first
+    expect(hub.mediaHeldNote()).toContain('broadcast withdrawal');
+    hub.releaseMedia('aaaaaa', 'withdrawal');
+    hub.holdMediaOff('aaaaaa', 'leave'); // off stage says it before leave
+    expect(hub.mediaHeldNote()).toContain('The host took you off stage');
+  });
+
+  it('ends holds when the signed-in person changes (minor 5)', () => {
+    const user = new BehaviorSubject<{ uid: string } | null | undefined>(
+      undefined,
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: SneatAuthStateService, useValue: { authUser: user } },
+      ],
+    });
+    const hub = TestBed.inject(RoomCallHub);
+    const { inner } = fakeAdapter();
+    const a = new RejoinableAdapter(inner as unknown as MeetingMediaAdapter);
+    hub.attach(a);
+    user.next({ uid: 'u1' }); // signed in: the first person, nothing to end
+    hub.holdMediaOff('aaaaaa', 'withdrawal');
+    user.next({ uid: 'u1' }); // the same person again: the hold stays
+    expect(hub.mediaHeld()).toBe(true);
+    user.next(null); // signed out: their hold ends with them
+    expect(hub.mediaHeld()).toBe(false);
+    a.setCameraOn(true);
+    expect(inner.setCameraOn).toHaveBeenLastCalledWith(true);
+    user.next({ uid: 'u2' }); // another sign-in, nothing held: no change
+    expect(hub.mediaHeld()).toBe(false);
+    hub.holdMediaOff('aaaaaa', 'leave');
+    user.next({ uid: 'u3' });
+    expect(hub.mediaHeld()).toBe(false);
+    TestBed.resetTestingModule(); // the hub stops listening
+    user.next({ uid: 'u4' });
+  });
+
+  it('joins with camera and microphone off while held (join while held)', async () => {
+    const { inner } = fakeAdapter();
+    const a = new RejoinableAdapter(inner as unknown as MeetingMediaAdapter);
+    const request = { startCameraOn: true, startMicOn: true } as never;
+    await a.join(request);
+    expect(inner.join).toHaveBeenLastCalledWith(request); // not held: as asked
+    a.hold(true);
+    await a.join(request);
+    expect(inner.join).toHaveBeenLastCalledWith({
+      startCameraOn: false,
+      startMicOn: false,
+    });
+  });
+
+  it("logs a device that won't turn off to the ErrorLogger, never throwing", () => {
+    const { inner } = fakeAdapter();
+    const gone = new Error('gone');
+    inner.setCameraOn.mockImplementation(() => {
+      throw gone;
+    });
+    inner.setMicOn.mockImplementation(() => {
+      throw gone;
+    });
+    const logger = { logError: vi.fn(), logErrorHandler: vi.fn() };
+    const a = new RejoinableAdapter(
+      inner as unknown as MeetingMediaAdapter,
+      logger,
+    );
+    a.mediaOff();
+    expect(logger.logError).toHaveBeenCalledWith(
+      gone,
+      'askstage room: could not turn the camera off',
+    );
+    expect(logger.logError).toHaveBeenCalledWith(
+      gone,
+      'askstage room: could not turn the microphone off',
+    );
+    // a throwing logger stops nothing
+    logger.logError.mockImplementation(() => {
+      throw new Error('logger down');
+    });
+    expect(() => a.mediaOff()).not.toThrow();
+    expect(inner.setMicOn).toHaveBeenCalledTimes(2);
+    // no logger: the console
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    new RejoinableAdapter(inner as unknown as MeetingMediaAdapter).mediaOff();
+    expect(spy).toHaveBeenCalledWith(
+      'askstage room: could not turn the camera off',
+      gone,
+    );
+    spy.mockRestore();
+  });
+
+  it('passes the provided ErrorLogger to the room adapter', () => {
+    const logger = { logError: vi.fn(), logErrorHandler: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ErrorLogger, useValue: logger },
+        provideAskstageDailyRoom(async () => ({}) as unknown as DailyApi),
+      ],
+    });
+    const adapter = TestBed.inject(
+      MEETING_MEDIA_ADAPTER_FACTORY,
+    )() as RejoinableAdapter;
+    const inner = (adapter as unknown as { inner: MeetingMediaAdapter }).inner;
+    vi.spyOn(inner, 'setCameraOn').mockImplementation(() => {
+      throw new Error('gone');
+    });
+    adapter.mediaOff();
+    expect(logger.logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      'askstage room: could not turn the camera off',
+    );
+    adapter.destroy();
   });
 });

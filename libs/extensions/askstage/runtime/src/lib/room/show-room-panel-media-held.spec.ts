@@ -22,6 +22,7 @@ describe('the room while camera and microphone are held off (L68)', () => {
     const hub = TestBed.inject(RoomCallHub);
     const fixture = TestBed.createComponent(ShowRoomPanelComponent);
     fixture.componentRef.setInput('requestEntry', vi.fn());
+    fixture.componentRef.setInput('showCode', 'bcdf23');
     fixture.detectChanges();
     const note = () =>
       fixture.nativeElement.querySelector('[data-test="media-held"]');
@@ -35,5 +36,34 @@ describe('the room while camera and microphone are held off (L68)', () => {
     hub.releaseMedia('k7f2xm', 'withdrawal');
     fixture.detectChanges();
     expect(note()).toBeNull();
+  });
+
+  it("ends another show's holds when it mounts, and keeps its own (minor 5)", () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        {
+          provide: MEETING_MEDIA_ADAPTER_FACTORY,
+          useValue: () => new FakeMeetingMediaAdapter(),
+        },
+      ],
+    });
+    const hub = TestBed.inject(RoomCallHub);
+    hub.holdMediaOff('k7f2xm', 'withdrawal'); // held on show k7f2xm
+    const mount = (code: string) => {
+      const fixture = TestBed.createComponent(ShowRoomPanelComponent);
+      fixture.componentRef.setInput('requestEntry', vi.fn());
+      fixture.componentRef.setInput('showCode', code);
+      fixture.detectChanges();
+      return fixture;
+    };
+    const same = mount('k7f2xm');
+    expect(hub.mediaHeld()).toBe(true); // its own show: still held
+    same.destroy();
+    const other = mount('bcdf23');
+    expect(hub.mediaHeld()).toBe(false); // another show's room: no leak
+    expect(
+      other.nativeElement.querySelector('[data-test="media-held"]'),
+    ).toBeNull();
   });
 });

@@ -77,6 +77,7 @@ func guestStageScenario(t *testing.T) []recorded {
 	out := []recorded{{"set_guest_stage", e.must(http.MethodPost, PathSetGuestStage, uidOwner, body(true, 1))}}
 	out = append(out, recorded{"show_guests_on_stage", e.must(http.MethodGet, PathShowGuests+"?code="+e.code, uidOwner, "")})
 	out = append(out, recorded{"live_on_air", e.must(http.MethodGet, e.path(PathLive), "", "")})
+	out = append(out, recorded{"my_guest_stage", e.must(http.MethodGet, PathMyGuestStage+"?code="+e.code, uidViewerA, "")})
 	out = append(out, recorded{"error_set_guest_stage_stale", e.do(http.MethodPost, PathSetGuestStage, uidOwner, body(false, 1))})
 	out = append(out, recorded{"error_guest_not_found", e.do(http.MethodPost, PathSetGuestStage, uidOwner,
 		fmt.Sprintf(`{"code":%q,"contactID":"contact9","onStage":true,"rev":2}`, e.code))})
@@ -96,10 +97,11 @@ func TestGuestStageRoutes(t *testing.T) {
 		require.NotContains(t, r.w.Body.String(), uidViewerA, r.name) // no user IDs leak
 	}
 	require.Contains(t, rs[2].w.Body.String(), `"onAir":true`)
-	require.Equal(t, map[string]int{"live_on_air": 200, "set_guest_stage": 200, "show_guests_on_stage": 200, "error_set_guest_stage_stale": 409, "error_guest_not_found": 404, "error_stage_full": 409}, codes)
-	require.Contains(t, rs[5].w.Body.String(), `"code":"stage_full"`)
+	require.Equal(t, map[string]int{"live_on_air": 200, "my_guest_stage": 200, "set_guest_stage": 200, "show_guests_on_stage": 200, "error_set_guest_stage_stale": 409, "error_guest_not_found": 404, "error_stage_full": 409}, codes)
+	require.Contains(t, rs[6].w.Body.String(), `"code":"stage_full"`)
 	require.JSONEq(t, `{"contactID":"contact1","onStage":true,"rev":2,"broadcast":"yes"}`, rs[0].w.Body.String())
-	require.Contains(t, rs[4].w.Body.String(), `"code":"guest_not_found"`)
+	require.JSONEq(t, `{"onStage":true}`, rs[3].w.Body.String())
+	require.Contains(t, rs[5].w.Body.String(), `"code":"guest_not_found"`)
 
 	e, p := guestHTTPEnv(t)
 	e.goLive()
@@ -118,11 +120,33 @@ func TestGuestStageRoutes(t *testing.T) {
 		require.Equal(t, tc.status, w.Code, w.Body.String())
 	}
 	require.Equal(t, http.StatusMethodNotAllowed, e.do(http.MethodGet, PathSetGuestStage, uidOwner, "").Code)
+	// my_guest_stage: the guest reads their own stage; nobody else may
+	mine := PathMyGuestStage + "?code=" + e.code
+	require.JSONEq(t, `{"onStage":false}`, e.must(http.MethodGet, mine, uidViewerA, "").Body.String())
+	p.stage.st.OnAir = []string{uidViewerA}
+	w := e.must(http.MethodGet, mine, uidViewerA, "")
+	require.JSONEq(t, `{"onStage":true}`, w.Body.String())
+	require.Contains(t, w.Header().Get("Cache-Control"), "no-store")
+	for _, tc := range []struct {
+		uid, path string
+		status    int
+	}{
+		{"", mine, 401},
+		{uidOwner, mine, 403},
+		{uidViewerA, PathMyGuestStage, 400},
+		{uidViewerA, mine + "&x=1", 400},
+		{uidViewerA, PathMyGuestStage + "?code=%zz", 400},
+	} {
+		w := e.do(http.MethodGet, tc.path, tc.uid, "")
+		require.Equal(t, tc.status, w.Code, tc.path+" "+w.Body.String())
+	}
+	require.Equal(t, http.StatusMethodNotAllowed, e.do(http.MethodPost, mine, uidViewerA, "{}").Code)
+	p.stage.st.OnAir = nil
 	// full stage: 409
 	e.must(http.MethodPost, PathCreateGuestInvite, uidOwner, fmt.Sprintf(`{"code":%q,"requestID":"rq-guest-1"}`, e.code))
 	e.must(http.MethodPost, PathAcceptGuestInvite, uidViewerA, fmt.Sprintf(`{"code":%q,"inviteID":"inv1","pin":"pin1"}`, e.code))
 	p.stage.st.OnAir = []string{"a", "b", "c", "d", "e", "f"}
-	w := e.do(http.MethodPost, PathSetGuestStage, uidOwner, ok)
+	w = e.do(http.MethodPost, PathSetGuestStage, uidOwner, ok)
 	require.Equal(t, http.StatusConflict, w.Code)
 	require.Contains(t, w.Body.String(), `"code":"stage_full"`)
 	// removal takes the guest off stage and bans them

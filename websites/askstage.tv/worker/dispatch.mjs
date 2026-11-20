@@ -1,15 +1,11 @@
 // The app owns its document routes: deploy/askstage-app/worker.mjs is the one
 // list (a new app page is added there only). '/' is the landing's home, never
 // forwarded.
-// Across the app release with Studio, the landing forwards the old app's and
-// the new app's routes together (forwardedPages, forwardedShowRoute); see
-// worker.mjs.
 import {
-  forwardedPages as appPages,
-  forwardedShowRoute as showDocument,
+  pages as appPages,
+  showRoute as showDocument,
   questionRoute as questionDocument,
   channelRoute as channelDocument,
-  ssoRoute as ssoSettings,
 } from '../../../deploy/askstage-app/worker.mjs';
 import { readPublic, rewriteHead } from './head.mjs';
 
@@ -41,8 +37,7 @@ function isRootDocument(path) {
     documentPaths.has(path) ||
     showDocument.test(path) ||
     questionDocument.test(path) ||
-    channelDocument.test(path) ||
-    (!path.includes('%') && ssoSettings.test(path))
+    channelDocument.test(path)
   );
 }
 

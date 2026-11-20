@@ -59,11 +59,14 @@ on main.
 If the landing's route list and the app disagree (a path forwarded that the
 live app does not know), those links return 404 until the app is released.
 So a route change forwards the old and the new routes together across the
-release: the landing forwards `forwardedPages` and `forwardedShowRoute` from
-`deploy/askstage-app/worker.mjs`, which are the released app's routes plus the
-new app's. Before the release the old app 404s the new paths, the same as the
+release: `deploy/askstage-app/worker.mjs` exports a temporary union of the
+released app's routes and the new app's, and the landing
+(`websites/askstage.tv/worker/dispatch.mjs`) imports it in place of `pages` and
+`showRoute`. Before the release the old app 404s the new paths, the same as the
 marketing 404 does; after it the new app 404s the old ones, which is the agreed
-clean cut. Merge the route change, release the app, then clean up (below).
+clean cut. Merge the route change, release the app, then delete the union and
+point the landing back at `pages` and `showRoute` (the Studio release did this;
+see step 6).
 
 Last manual run: 2026-11-19, main `32ea8322682155f50dbb7692f239692d77e2a075`, Worker
 version `931a71c7-8aca-4d6d-9bf1-a72a27f65444`, deployment
@@ -160,22 +163,23 @@ for p in /host /host/<code> /follow-up/<code>; do curl -s -o /dev/null -w "$p %{
 
 ## 6. After the Studio release
 
-Once the release with Studio is live and verified, open one small PR that:
+Done on the landing and app Worker: `releasedPages`, `releasedShowRoute`,
+`forwardedPages` and `forwardedShowRoute` are gone, the landing imports `pages`
+and `showRoute`, the worker tests 404 the old paths (`/host`, `/host/{code}`,
+`/follow-up/{code}`, `/shows/new`, `/show/{code}/edit`), and the company SSO
+pages (`/sso`, `/sso/callback`, `/sso/setup`, `.../settings/sso`), which the app
+stopped routing in askstage#141, are no longer forwarded. Check after deploy:
 
-- deletes `releasedPages`, `releasedShowRoute`, `forwardedPages` and
-  `forwardedShowRoute` from `worker.mjs`;
-- points `websites/askstage.tv/worker/dispatch.mjs` at `pages` and `showRoute`;
-- drops the old paths (`/host`, `/host/{code}`, `/follow-up/{code}`,
-  `/shows/new`, `/show/{code}/edit`) from the worker tests;
-- moves the backend's single-show checkout return path
-  (`facade4askstage/single_show_checkout.go`) to `/studio/show/{code}`. The
-  live app accepts both prefixes, so this is safe once that backend is
-  deployed through sneat-go.
+```sh
+for p in /studio /studio/show/new /studio/show/<code> /studio/show/<code>/edit /show/<code> /login /my; do curl -s -o /dev/null -w "$p %{http_code}\n" -H 'Accept: text/html' https://askstage.tv$p; done   # 200 each
+for p in /host /host/<code> /follow-up/<code> /shows/new /show/<code>/edit /sso /sso/callback /sso/setup /spaces/x/settings/sso /space/team/x/settings/sso; do curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" -H 'Accept: text/html' https://askstage.tv$p; done   # 404 each, no redirect
+```
 
-Then, only after sneat-go has deployed that backend tag, a second PR (and app
+Backend: the single-show checkout returns to `/studio/show/{code}`
+(`backend/facade4askstage/single_show_checkout.go`). It reaches production only
+when sneat-go deploys the `backend/vX.Y.Z` tag cut from that main push.
+
+Still open: only after sneat-go has deployed that backend, a second PR (and app
 release) narrows `matchingSingleShowReturnPath` to accept only
 `/studio/show/{code}`. Narrowing the app before the backend is deployed would
 turn every checkout return into "Invalid return context".
-
-Until that PR lands, the landing forwards the old paths to the new app, which
-answers them with a bodyless 404.
