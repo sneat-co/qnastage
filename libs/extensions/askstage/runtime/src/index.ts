@@ -133,6 +133,7 @@ export {
   ASKSTAGE_DEVICE_STORE,
   ASKSTAGE_SPACE_CREATOR,
   type CreateSpaceBody,
+  ASKSTAGE_TAB_STORE,
   LAST_PLANNING_SPACE_KEY,
   OrganiserSpace,
   OrganiserSpaceError,

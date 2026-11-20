@@ -562,8 +562,14 @@ export class MyShowsPageComponent {
       if (spaceID)
         untracked(() => {
           this.load(spaceID);
-          if (this.$chosenTab() === 'completed' && this.endedFor !== spaceID)
-            this.loadEnded();
+          if (this.endedFor !== spaceID) {
+            // Another team: drop the previous one's Completed list and any
+            // answer still on its way for it.
+            this.endedGeneration++;
+            this.endedFor = undefined;
+            this.$ended.set({ kind: 'loading' });
+            if (this.$chosenTab() === 'completed') this.loadEnded();
+          }
         });
     });
   }
@@ -571,6 +577,8 @@ export class MyShowsPageComponent {
   protected chooseTab(tab: unknown): void {
     if (tab !== 'planning' && tab !== 'live' && tab !== 'completed') return;
     this.$chosenTab.set(tab);
+    // An open date form belongs to the tab it was opened on.
+    this.$dating.set(undefined);
     if (tab === 'completed' && this.endedFor !== this.$spaceID())
       this.loadEnded();
   }
@@ -578,13 +586,15 @@ export class MyShowsPageComponent {
   protected loadEnded(): void {
     const spaceID = this.$spaceID();
     if (!spaceID) return;
-    this.endedFor = spaceID;
+    // Marked read only on success, so a failed read is retried on reopening.
+    this.endedFor = undefined;
     const gen = ++this.endedGeneration;
     this.$ended.set({ kind: 'loading' });
     this.api.endedShows(spaceID).then(
       (shows) => {
-        if (gen === this.endedGeneration)
-          this.$ended.set({ kind: 'ready', shows });
+        if (gen !== this.endedGeneration) return;
+        this.endedFor = spaceID;
+        this.$ended.set({ kind: 'ready', shows });
       },
       (err: unknown) => {
         if (gen === this.endedGeneration)

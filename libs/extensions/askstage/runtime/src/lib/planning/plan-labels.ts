@@ -47,14 +47,20 @@ export function startText(
   if (!show.start) return undefined;
   const t = new Date(show.start);
   if (Number.isNaN(t.getTime())) return undefined;
-  const when = t.toLocaleString(undefined, {
+  const options: Intl.DateTimeFormatOptions = {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
-    ...(timeZone ? { timeZone } : {}),
-  });
+  };
+  let when: string;
+  try {
+    when = t.toLocaleString(undefined, { ...options, timeZone });
+  } catch {
+    // A zone the browser does not know: its own zone instead.
+    when = t.toLocaleString(undefined, options);
+  }
   return show.durationMinutes ? `${when} · ${show.durationMinutes} min` : when;
 }
 

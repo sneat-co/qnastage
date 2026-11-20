@@ -58,6 +58,7 @@ import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import {
+  dateDiffers,
   ASKSTAGE_TIME_ZONE,
   type DateDraft,
   dateProblems,
@@ -432,13 +433,16 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
                    levels; Private waits for an audience-side gate). -->
                 <ion-card data-test="visibility-card">
                   <ion-item-divider color="light">
-                    <ion-label><h2>Visibility</h2></ion-label>
+                    <ion-label
+                      ><h2 id="visibility-title">Visibility</h2></ion-label
+                    >
                   </ion-item-divider>
                   <ion-list lines="none">
                     <ion-radio-group
                       data-test="visibility"
                       [value]="show.visibility || 'unlisted'"
-                      (ionChange)="setVisibility($any($event).detail.value)"
+                      aria-labelledby="visibility-title"
+                      (ionChange)="onVisibilityChange($any($event))"
                     >
                       @for (v of visibilityOptions; track v.value) {
                         <ion-item [attr.data-test]="'visibility-' + v.value">
@@ -551,9 +555,10 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
             @if (planning) {
               <ion-card data-test="show-type-card">
                 <ion-item-divider color="light">
-                  <ion-label><h2>Show type</h2></ion-label>
+                  <ion-label><h2 id="show-type-title">Show type</h2></ion-label>
                 </ion-item-divider>
                 <askstage-show-type-list
+                  labelledBy="show-type-title"
                   [value]="choiceOf(show)"
                   [slots]="$slots()"
                   [disabled]="!!$busy()"
@@ -842,15 +847,7 @@ export class PlannedShowPageComponent {
 
   /** Save shows only once something differs from the saved date (or there is none yet). */
   protected dateChanged(show: PlannedShow): boolean {
-    if (!show.start) return true;
-    if (this.$zone() !== this.dateBaseZone) return true;
-    const saved = draftOf(show, this.dateBaseZone);
-    const d = this.$draft();
-    return (
-      d.date !== saved.date ||
-      d.time !== saved.time ||
-      d.durationMinutes !== saved.durationMinutes
-    );
+    return dateDiffers(show, this.$draft(), this.$zone());
   }
 
   protected setZone(zone: string): void {
@@ -975,6 +972,8 @@ export class PlannedShowPageComponent {
   }
 
   protected closeDateForm(): void {
+    // Cancel puts the zone back too, so the header and date view read as before.
+    this.$zone.set(this.dateBaseZone);
     this.$dateEditing.set(false);
     this.$dateTried.set(false);
     this.$dateError.set(undefined);
@@ -1046,6 +1045,13 @@ export class PlannedShowPageComponent {
 
   /** Public or unlisted (set_show_visibility); the answer's show is the truth. */
   protected readonly visibilityOptions = VISIBILITY_OPTIONS;
+
+  /** The group is put back to the saved choice at once; see setVisibility. */
+  protected onVisibilityChange(event: CustomEvent<{ value: unknown }>): void {
+    const group = event.target as { value?: unknown } | null;
+    if (group) group.value = this.$show()?.visibility || 'unlisted';
+    void this.setVisibility(event.detail?.value);
+  }
 
   protected async setVisibility(chosen: unknown): Promise<void> {
     if (chosen !== 'public' && chosen !== 'unlisted') return;

@@ -13,7 +13,6 @@ import {
   input,
   OnInit,
   output,
-  computed,
   signal,
 } from '@angular/core';
 import { IonButton } from '@ionic/angular/ion-button';
@@ -25,6 +24,7 @@ import { IonSelect } from '@ionic/angular/ion-select';
 import { IonSelectOption } from '@ionic/angular/ion-select-option';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
 import {
+  dateDiffers,
   ASKSTAGE_TIME_ZONE,
   type DateDraft,
   dateProblems,
@@ -33,7 +33,6 @@ import {
   durationText,
   slotOf,
   todayIn,
-  zoneWords,
 } from './plan-dates';
 import { ASKSTAGE_PLANNING_API, type PlannedShow } from './planning-api';
 import { planningErrorText } from './planning-errors';
@@ -134,13 +133,21 @@ import { TimeZonePickerComponent } from './time-zone-picker.component';
         </ion-item>
       }
       <div class="actions">
-        <ion-button data-test="save-date" [disabled]="$busy()" (click)="save()">
-          @if ($busy()) {
-            <ion-spinner name="dots" />
-          } @else {
-            Save date
-          }
-        </ion-button>
+        @if (dateChanged()) {
+          <ion-button
+            data-test="save-date"
+            animate.enter="enter"
+            [disabled]="$busy()"
+            (click)="save()"
+          >
+            @if ($busy()) {
+              <ion-spinner name="dots" aria-hidden="true" />
+              <span class="sr-only">Saving</span>
+            } @else {
+              Save date
+            }
+          </ion-button>
+        }
         <ion-button
           fill="clear"
           data-test="cancel-date"
@@ -164,7 +171,6 @@ export class ChangeDateFormComponent implements OnInit {
   readonly saved = output<PlannedShow>();
   readonly closed = output<void>();
 
-  protected readonly zoneText = computed(() => zoneWords(this.$zone()));
   protected readonly durations = durationChoices;
   protected readonly durationOf = durationText;
   protected readonly today = () => todayIn(this.$zone());
@@ -177,6 +183,11 @@ export class ChangeDateFormComponent implements OnInit {
   ngOnInit(): void {
     this.$draft.set(draftOf(this.show(), this.$zone()));
     this.$problems.set(dateProblems(this.$draft(), this.$zone()));
+  }
+
+  /** Save shows only once the start or length would move (founder, 2026-11-20). */
+  protected dateChanged(): boolean {
+    return dateDiffers(this.show(), this.$draft(), this.$zone());
   }
 
   protected setZone(zone: string): void {

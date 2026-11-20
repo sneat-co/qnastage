@@ -213,8 +213,11 @@ describe('MyShowsPageComponent', () => {
     expect(el(fixture, 'ended-error').textContent).toContain(
       'could not load your completed shows',
     );
-    find(fixture, '[data-test="ended-error"] ion-button').click();
+    // Leaving and coming back retries a failed read.
+    choose(fixture, 'tabs', 'planning');
+    choose(fixture, 'tabs', 'completed');
     await settle(fixture);
+    expect(api.endedCalls).toHaveLength(2);
     expect(has(fixture, 'ended-error')).toBe(false);
     expect(el(fixture, 'empty').textContent).toContain(
       'No completed shows yet.',
@@ -360,6 +363,10 @@ describe('MyShowsPageComponent', () => {
       expect(el(fixture, 'public-note').textContent).toContain(
         'The public show page shows the new date as soon as you save.',
       );
+      // Save appears only once the date changes (founder, 2026-11-20).
+      expect(has(fixture, 'save-date')).toBe(false);
+      typeInto(fixture, 'date', '2099-01-10');
+      await settle(fixture);
       expect(el(fixture, 'save-date').textContent).toContain('Save date');
       expect(has(fixture, 'remove-date')).toBe(false);
       expect((fixture.nativeElement as HTMLElement).textContent).not.toMatch(
@@ -384,6 +391,7 @@ describe('MyShowsPageComponent', () => {
       await settle(fixture);
       await open(fixture);
       typeInto(fixture, 'date', '2099-01-10');
+      await settle(fixture);
       el(fixture, 'save-date').click();
       await settle(fixture);
       expect(api.dateChanges).toHaveLength(1);
@@ -407,6 +415,7 @@ describe('MyShowsPageComponent', () => {
       for (const day of ['2099-01-10', '2099-01-11', '2099-01-12']) {
         await open(fixture);
         typeInto(fixture, 'date', day);
+        await settle(fixture);
         el(fixture, 'save-date').click();
         await settle(fixture);
       }
@@ -423,6 +432,7 @@ describe('MyShowsPageComponent', () => {
       await settle(fixture);
       await open(fixture);
       typeInto(fixture, 'date', '2020-01-01');
+      await settle(fixture);
       el(fixture, 'save-date').click();
       await settle(fixture);
       expect(api.dateChanges).toEqual([]);
@@ -438,6 +448,7 @@ describe('MyShowsPageComponent', () => {
       await open(fixture);
       typeInto(fixture, 'date', '2099-03-29');
       typeInto(fixture, 'time', '01:30');
+      await settle(fixture);
       el(fixture, 'save-date').click();
       await settle(fixture);
       // Europe/London skips 01:00-02:00 on the last Sunday of March in 2099.
@@ -456,6 +467,7 @@ describe('MyShowsPageComponent', () => {
         await settle(fixture);
         await open(fixture);
         typeInto(fixture, 'date', '2026-11-25');
+        await settle(fixture);
         vi.setSystemTime(new Date('2026-12-01T09:00:00Z'));
         el(fixture, 'save-date').click();
         await settle(fixture);
@@ -475,6 +487,7 @@ describe('MyShowsPageComponent', () => {
       await settle(fixture);
       await open(fixture);
       typeInto(fixture, 'date', '2099-01-10');
+      await settle(fixture);
       el(fixture, 'save-date').click();
       await settle(fixture);
       expect(el(fixture, 'date-error').textContent).toContain(

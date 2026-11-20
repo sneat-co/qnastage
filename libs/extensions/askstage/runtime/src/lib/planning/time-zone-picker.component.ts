@@ -9,11 +9,13 @@ import {
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
 import { IonContent } from '@ionic/angular/ion-content';
 import { IonHeader } from '@ionic/angular/ion-header';
+import { IonIcon } from '@ionic/angular/ion-icon';
 import { IonItem } from '@ionic/angular/ion-item';
 import { IonLabel } from '@ionic/angular/ion-label';
 import { IonList } from '@ionic/angular/ion-list';
@@ -31,13 +33,20 @@ export interface ZoneOption {
   readonly offset: string;
 }
 
-/** Every IANA zone the browser knows (UTC first when it lists none). */
-export function allZones(): readonly string[] {
+/**
+ * Every IANA zone the browser knows, UTC always among them (some engines
+ * leave it out of supportedValuesOf), and `current` when it is a zone the
+ * list lacks (an alias such as Europe/Kiev).
+ */
+export function allZones(current?: string): readonly string[] {
   const intl = Intl as unknown as {
     supportedValuesOf?: (key: string) => string[];
   };
-  const zones = intl.supportedValuesOf?.('timeZone') ?? [];
-  return zones.length ? zones : ['UTC'];
+  const zones = [...(intl.supportedValuesOf?.('timeZone') ?? [])];
+  if (!zones.includes('UTC')) zones.unshift('UTC');
+  if (current && !zones.includes(current) && zoneOffset(current) !== '')
+    zones.push(current);
+  return zones;
 }
 
 /** The zone's current offset as the browser names it, e.g. "GMT+1". */
@@ -49,7 +58,8 @@ export function zoneOffset(zone: string, at: Date = new Date()): string {
     })
       .formatToParts(at)
       .find((p) => p.type === 'timeZoneName');
-    return part?.value ?? '';
+    // ICU may write a negative offset with U+2212; searches type "-".
+    return (part?.value ?? '').replace(/\u2212/g, '-');
   } catch {
     return '';
   }
@@ -63,12 +73,16 @@ export function zoneOption(zone: string, at?: Date): ZoneOption {
   };
 }
 
+/** The zone list, built once per page load (about 420 zones). */
+let zoneOptions: readonly ZoneOption[] | undefined;
+
 /** Zones whose name or offset contains every word of the query. */
 export function matchZones(
   options: readonly ZoneOption[],
   query: string,
 ): readonly ZoneOption[] {
   const words = query
+    .replace(/\u2212/g, '-')
     .toLowerCase()
     .split(/[\s/,_]+/)
     .filter(Boolean);
@@ -87,6 +101,7 @@ export function matchZones(
     IonButtons,
     IonContent,
     IonHeader,
+    IonIcon,
     IonItem,
     IonLabel,
     IonList,
@@ -106,7 +121,7 @@ export function matchZones(
     >
       <ion-label class="ion-text-wrap">
         <p>Time zone</p>
-        <h3 data-test="zone">{{ $current().name }}</h3>
+        <div class="zone-name" data-test="zone">{{ $current().name }}</div>
       </ion-label>
       <ion-note slot="end">{{ $current().offset }}</ion-note>
     </ion-item>
@@ -129,6 +144,7 @@ export function matchZones(
             <ion-searchbar
               #search
               data-test="zone-search"
+              aria-label="Search time zones"
               placeholder="City, region or GMT+1"
               [debounce]="0"
               [value]="$query()"
@@ -143,8 +159,17 @@ export function matchZones(
                 button
                 data-test="zone-option"
                 [detail]="false"
+                [attr.aria-current]="o.id === zone() ? 'true' : null"
                 (click)="choose(o.id)"
               >
+                @if (o.id === zone()) {
+                  <ion-icon
+                    slot="start"
+                    name="checkmark"
+                    aria-hidden="true"
+                    color="primary"
+                  />
+                }
                 <ion-label [class.chosen]="o.id === zone()">{{
                   o.name
                 }}</ion-label>
@@ -166,6 +191,9 @@ export function matchZones(
     .chosen {
       font-weight: 700;
     }
+    .zone-name {
+      font-size: 16px;
+    }
   `,
 })
 export class TimeZonePickerComponent {
@@ -176,11 +204,11 @@ export class TimeZonePickerComponent {
   protected readonly $open = signal(false);
   protected readonly $query = signal('');
   protected readonly $current = computed(() => zoneOption(this.zone()));
-  private options?: readonly ZoneOption[];
+  private readonly search = viewChild<IonSearchbar>('search');
   protected readonly $matches = computed(() => {
-    // Built once, on first open: ~420 zones.
-    this.options ??= allZones().map((z) => zoneOption(z));
-    return matchZones(this.options, this.$query());
+    // Built on first open, then shared by every picker on the page.
+    zoneOptions ??= allZones(this.zone()).map((z) => zoneOption(z));
+    return matchZones(zoneOptions, this.$query());
   });
 
   protected open(): void {
@@ -189,11 +217,7 @@ export class TimeZonePickerComponent {
   }
 
   protected focusSearch(): void {
-    (
-      document.querySelector(
-        'ion-modal ion-searchbar[data-test="zone-search"]',
-      ) as (HTMLElement & { setFocus?: () => void }) | null
-    )?.setFocus?.();
+    void this.search()?.setFocus();
   }
 
   protected choose(zone: string): void {

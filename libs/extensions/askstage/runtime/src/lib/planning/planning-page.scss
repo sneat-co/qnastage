@@ -161,8 +161,14 @@ ion-segment {
 }
 // On a phone the tabs take the whole header: they name the list themselves.
 @media (max-width: 480px) {
+  // Hidden from sight, kept for screen readers (the card's heading).
   .shows-head > ion-label {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .shows-head ion-segment {
     max-width: none;
@@ -203,7 +209,9 @@ ion-segment {
     // Equal heights side by side (founder, 2026-11-20).
     align-items: stretch;
     > ion-card {
-      height: calc(100% - 20px); // less ion-card's vertical margins
+      // Margins set here, so the height is right in iOS mode too (16px there).
+      margin-block: 10px;
+      height: calc(100% - 20px);
     }
   }
 }
@@ -221,6 +229,9 @@ ion-segment {
   display: block;
   font-size: 14px;
   color: var(--ion-color-medium, #636469);
+}
+ion-radio {
+  width: 100%;
 }
 ion-radio::part(label) {
   white-space: normal;
@@ -251,4 +262,13 @@ ion-radio::part(container) {
   display: flex;
   gap: 8px;
   margin-left: auto;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

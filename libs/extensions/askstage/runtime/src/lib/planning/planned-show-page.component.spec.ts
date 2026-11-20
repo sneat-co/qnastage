@@ -2,12 +2,14 @@ import { of } from 'rxjs';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import { FollowUpSource } from '../follow-up/follow-up-source';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ASKSTAGE_DEMO_SLOTS_API, type DemoSlots } from './demo-slots';
 import { ASKSTAGE_TIME_ZONE } from './plan-dates';
 import { DATE_TEXT } from './planning-errors';
 import { PlannedShowPageComponent } from './planned-show-page.component';
+import { TimeZonePickerComponent } from './time-zone-picker.component';
 import { ASKSTAGE_PLANNING_API } from './planning-api';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import {
@@ -369,6 +371,10 @@ describe('PlannedShowPageComponent', () => {
       'This is not possible right now.',
     );
     expect(text).toContain('Publish for free');
+    // The radio is back on the saved type, so Video can be tried again.
+    expect(
+      (el(fixture, 'show-type') as unknown as { value: string }).value,
+    ).toBe('text');
   });
 
   it('publishes a dated text plan with publish_show, and the badge turns "Published" (B1)', async () => {
@@ -472,6 +478,27 @@ describe('PlannedShowPageComponent', () => {
       choose(fixture, 'duration', '90');
       await settle(fixture);
       expect(el(fixture, 'save-date').textContent).toContain('Save date');
+    });
+
+    it('Cancel puts the zone back; the same moment in another zone is no change', async () => {
+      api.shows = [DATED_SHOW];
+      const { fixture } = setup();
+      await settle(fixture);
+      el(fixture, 'change-date').click();
+      await settle(fixture);
+      const picker = fixture.debugElement.query(
+        By.directive(TimeZonePickerComponent),
+      ).componentInstance as TimeZonePickerComponent;
+      // London is UTC in November: 20:30 in UTC is the same moment.
+      picker.zoneChange.emit('UTC');
+      await settle(fixture);
+      expect(has(fixture, 'save-date')).toBe(false);
+      picker.zoneChange.emit('Europe/Paris');
+      await settle(fixture);
+      expect(has(fixture, 'save-date')).toBe(true);
+      el(fixture, 'cancel-date').click();
+      await settle(fixture);
+      expect(el(fixture, 'zone').textContent).toContain('Europe/London');
     });
 
     it('changes a date: change_show_date, Cancel closes the form unchanged', async () => {

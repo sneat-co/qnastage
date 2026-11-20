@@ -439,9 +439,10 @@ export function choose<T>(
   test: string,
   value: string,
 ): void {
-  el(fixture, test).dispatchEvent(
-    new CustomEvent('ionChange', { detail: { value } }),
-  );
+  // As Ionic does: the control takes the value first, then tells.
+  const control = el(fixture, test) as HTMLElement & { value?: unknown };
+  control.value = value;
+  control.dispatchEvent(new CustomEvent('ionChange', { detail: { value } }));
 }
 
 /** The first element matching `selector`, or a failed test. */

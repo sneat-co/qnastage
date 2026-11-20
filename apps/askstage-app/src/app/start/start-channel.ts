@@ -115,7 +115,15 @@ export function parseStartChannel(
       : { problem: START_CHANNEL_HINT };
   }
   if (!YOUTUBE_HOSTS.has(host)) return { problem: START_CHANNEL_HINT };
-  if (parts[0]?.startsWith('@')) return youtube(decodeURIComponent(parts[0]));
+  if (parts[0]?.startsWith('@')) {
+    let handle: string;
+    try {
+      handle = decodeURIComponent(parts[0]);
+    } catch {
+      return { problem: START_CHANNEL_HINT }; // a stray "%" (Neon review)
+    }
+    return youtube(handle);
+  }
   if (parts[0] === 'channel' && parts[1] && YOUTUBE_ID.test(parts[1]))
     return youtube(parts[1]);
   // Legacy /c/name is usually the handle (the server reads it so too).

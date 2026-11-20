@@ -19,11 +19,15 @@
 // No new storage: every write is an existing endpoint.
 
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  effect,
+  ElementRef,
   inject,
+  Injector,
   input,
   OnInit,
   signal,
@@ -58,6 +62,7 @@ import {
   ASKSTAGE_DEVICE_STORE,
   ASKSTAGE_PLANNER,
   ASKSTAGE_PLANNING_API,
+  ASKSTAGE_TAB_STORE,
   COUNTERS_OF,
   DEFAULT_CALLER_SECONDS,
   DEFAULT_VISIBILITY,
@@ -69,15 +74,18 @@ import {
   type PlannedShow,
   type PlanningSpace,
 } from '@sneat/extension-askstage';
-import { filter, firstValueFrom } from 'rxjs';
+import { filter, firstValueFrom, timeout } from 'rxjs';
 import {
   ASKSTAGE_START_CHANNEL_API,
   type ChannelClaim,
   channelErrorCode,
   channelErrorText,
+  claimGone,
+  DEFINITE_CHANNEL_REFUSALS,
 } from './start-channel-api';
 import {
   parseStartChannel,
+  START_CHANNEL_HINT,
   platformName,
   type StartChannel,
   type StartPlatform,
@@ -88,6 +96,15 @@ type TaskState = 'waiting' | 'busy' | 'done' | 'failed' | 'skipped';
 
 /** A topic becomes the show title; the server takes 120 bytes, keep well under. */
 export const TOPIC_MAX_CHARS = 80;
+/**
+ * This tab's note that it left /start for a redirect sign-in with what was
+ * typed (the resume URL). Only a return that matches it continues on its own:
+ * a /start?channel= link opened any other way waits for Continue, so a link
+ * can never draft a show without the user's click (Neon review).
+ */
+export const START_PENDING_KEY = 'askstage.startPending';
+/** How long a return from sign-in waits for the account record. */
+const ACCOUNT_WAIT_MS = 15_000;
 /** A discount link's ID (L71: 10-character voucher, 8-character code). */
 const DISCOUNT_ID = /^[A-Za-z0-9]{1,32}$/;
 
@@ -157,12 +174,16 @@ export function draftTitle(topic: string, channel: StartChannel): string {
         @let ch = $channel();
         @if (step === 'checking') {
           <p class="checking enter" role="status" data-test="checking">
-            <ion-spinner name="dots" /> Opening your shows…
+            <ion-spinner name="dots" aria-hidden="true" /> Opening your shows…
           </p>
         } @else if (step === 'channel') {
           <ion-card class="enter" data-test="channel-card">
             <ion-item-divider color="light" class="channel-head">
-              <ion-label><h2>Your channel</h2></ion-label>
+              <ion-label
+                ><h2 tabindex="-1" data-step-heading>
+                  Your channel
+                </h2></ion-label
+              >
               <ion-segment
                 slot="end"
                 data-test="platform"
@@ -196,40 +217,41 @@ export function draftTitle(topic: string, channel: StartChannel): string {
                     "
                     [value]="$raw()"
                     (ionInput)="setRaw($event.detail.value ?? '')"
+                    (ionBlur)="$touched.set(true)"
                   />
                 </ion-item>
-                @if (ch) {
-                  <ion-item
-                    class="preview enter"
-                    data-test="preview"
-                    aria-live="polite"
-                  >
-                    <ion-avatar slot="start" [class]="ch.platform">
-                      <span aria-hidden="true">{{ initial(ch) }}</span>
-                    </ion-avatar>
-                    <ion-label>
-                      <h3 class="handle">{{ ch.handle }}</h3>
-                      <p>
-                        {{ platformName(ch.platform) }} ·
-                        <a
-                          data-test="open-channel"
-                          [href]="ch.url"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label="Open channel (opens in a new tab)"
-                          >Open channel
-                          <ion-icon name="open-outline" aria-hidden="true"
-                        /></a>
-                      </p>
-                    </ion-label>
-                  </ion-item>
-                } @else if ($problem(); as problem) {
-                  <ion-item class="enter" data-test="channel-problem">
-                    <ion-note color="danger" class="ion-text-wrap">{{
-                      problem
-                    }}</ion-note>
-                  </ion-item>
-                }
+                <!-- One live region for the preview and the problem: it stays
+                     in the page, so screen readers hear each change once. -->
+                <div aria-live="polite">
+                  @if (ch) {
+                    <ion-item class="preview enter" data-test="preview">
+                      <ion-avatar slot="start" [class]="ch.platform">
+                        <span aria-hidden="true">{{ initial(ch) }}</span>
+                      </ion-avatar>
+                      <ion-label>
+                        <h3 class="handle">{{ ch.handle }}</h3>
+                        <p>
+                          {{ platformName(ch.platform) }} ·
+                          <a
+                            data-test="open-channel"
+                            [href]="ch.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label="Open channel (opens in a new tab)"
+                            >Open channel
+                            <ion-icon name="open-outline" aria-hidden="true"
+                          /></a>
+                        </p>
+                      </ion-label>
+                    </ion-item>
+                  } @else if ($touched() && $problem(); as problem) {
+                    <ion-item class="enter" data-test="channel-problem">
+                      <ion-note color="danger" class="ion-text-wrap">{{
+                        problem
+                      }}</ion-note>
+                    </ion-item>
+                  }
+                </div>
                 <ion-item>
                   <ion-input
                     data-test="topic"
@@ -280,7 +302,7 @@ export function draftTitle(topic: string, channel: StartChannel): string {
             </ion-card>
           }
           <section class="signin enter" data-test="signin">
-            <h2>Sign in to save your show</h2>
+            <h2 tabindex="-1" data-step-heading>Sign in to save your show</h2>
             <sneat-auth-panel
               [returnTo]="$resumeUrl()"
               [showIntro]="false"
@@ -290,12 +312,21 @@ export function draftTitle(topic: string, channel: StartChannel): string {
         } @else if (step === 'setup') {
           <ion-card class="enter" data-test="setup">
             <ion-item-divider color="light">
-              <ion-label><h2>Setting up your show</h2></ion-label>
+              <ion-label
+                ><h2 tabindex="-1" data-step-heading>
+                  Setting up your show
+                </h2></ion-label
+              >
             </ion-item-divider>
             <ion-list lines="none">
               @for (t of $tasks(); track t.id) {
                 <ion-item [attr.data-test]="'task-' + t.id">
-                  <span slot="start" class="task-state" [class]="t.state">
+                  <span
+                    slot="start"
+                    class="task-state"
+                    [class]="t.state"
+                    aria-hidden="true"
+                  >
                     @switch (t.state) {
                       @case ('busy') {
                         <ion-spinner name="crescent" />
@@ -316,6 +347,7 @@ export function draftTitle(topic: string, channel: StartChannel): string {
                   </span>
                   <ion-label class="ion-text-wrap">
                     {{ t.label }}
+                    <span class="sr-only">: {{ taskWords[t.state] }}</span>
                     @if (t.note) {
                       <p>{{ t.note }}</p>
                     }
@@ -344,7 +376,11 @@ export function draftTitle(topic: string, channel: StartChannel): string {
           @let claim = $claim();
           <ion-card class="enter" data-test="verify">
             <ion-item-divider color="light">
-              <ion-label><h2>Prove it's your channel</h2></ion-label>
+              <ion-label
+                ><h2 tabindex="-1" data-step-heading>
+                  Prove it's your channel
+                </h2></ion-label
+              >
             </ion-item-divider>
             <ion-list lines="none">
               <ion-item>
@@ -374,8 +410,10 @@ export function draftTitle(topic: string, channel: StartChannel): string {
                   <a
                     href="https://studio.youtube.com/channel/editing/details"
                     target="_blank"
-                    rel="noopener"
-                    >Open YouTube Studio</a
+                    rel="noopener noreferrer"
+                    >Open YouTube Studio<span class="sr-only">
+                      (opens in a new tab)</span
+                    ></a
                   >, paste the code into the description, save, then check. You
                   can remove it once we confirm.
                 </ion-label>
@@ -388,18 +426,31 @@ export function draftTitle(topic: string, channel: StartChannel): string {
             }
             @if ($verified()) {
               <p class="pad enter" role="status" data-test="verified">
-                <ion-icon name="checkmark-circle" color="success" /> Channel
-                verified. Opening your show…
+                <ion-icon
+                  name="checkmark-circle"
+                  color="success"
+                  aria-hidden="true"
+                />
+                Channel verified. Opening your show…
               </p>
             }
             <div class="actions">
+              @if ($claimGone()) {
+                <ion-button
+                  data-test="new-code"
+                  [disabled]="$busy()"
+                  (click)="newCode()"
+                  >Get a new code</ion-button
+                >
+              }
               <ion-button
                 data-test="check"
                 [disabled]="$busy() || $verified()"
                 (click)="check()"
               >
                 @if ($busy()) {
-                  <ion-spinner name="dots" />
+                  <ion-spinner name="dots" aria-hidden="true" />
+                  <span class="sr-only">Checking</span>
                 } @else {
                   Check now
                 }
@@ -444,6 +495,17 @@ export function draftTitle(topic: string, channel: StartChannel): string {
     }
     .pad {
       padding: 0 16px;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    [data-step-heading]:focus {
+      outline: none;
     }
     .problem {
       color: var(--ion-color-danger, #c5000f);
@@ -599,8 +661,18 @@ export class StartPageComponent implements OnInit {
   private readonly channels = inject(ASKSTAGE_START_CHANNEL_API);
   private readonly lookup = inject(PlanLookup);
   private readonly device = inject(ASKSTAGE_DEVICE_STORE);
+  private readonly tab = inject(ASKSTAGE_TAB_STORE);
+  /** Set once the page is gone: late answers never navigate (Neon review). */
+  private destroyed = false;
 
   protected readonly platformName = platformName;
+  protected readonly taskWords: Record<TaskState, string> = {
+    waiting: 'waiting',
+    busy: 'in progress',
+    done: 'done',
+    failed: 'failed',
+    skipped: 'skipped',
+  };
   protected readonly topicMax = TOPIC_MAX_CHARS;
   protected readonly stepNames = [
     { id: 'channel', label: '1 · Channel' },
@@ -620,6 +692,16 @@ export class StartPageComponent implements OnInit {
 
   protected readonly $space = signal<PlanningSpace | undefined>(undefined);
   protected readonly $claim = signal<ChannelClaim | undefined>(undefined);
+  /** The channel as YouTube names it, once known (claim or the user's own). */
+  private readonly $resolved = signal<
+    { readonly channelID: string; readonly handle?: string } | undefined
+  >(undefined);
+  /** verify_channel succeeded; a retry only links (Neon review). */
+  private readonly $proved = signal(false);
+  /** The claim expired or is gone: offer a new code. */
+  protected readonly $claimGone = signal(false);
+  /** The channel field was left once: its problem shows from then on. */
+  protected readonly $touched = signal(false);
   /** The channel is already the user's own and linked: nothing to prove. */
   private readonly $owned = signal(false);
   protected readonly $show = signal<PlannedShow | undefined>(undefined);
@@ -631,8 +713,11 @@ export class StartPageComponent implements OnInit {
   protected readonly $busy = signal(false);
   protected readonly $verified = signal(false);
   protected readonly $copied = signal(false);
-  /** One create per visit: a retry after a lost answer never makes a second show. */
-  private readonly requestID = newPlanRequestID();
+  /**
+   * One create per channel: a retry after a lost answer never makes a second
+   * show; "Change channel" draws a new one (a new channel is a new show).
+   */
+  private requestID = newPlanRequestID();
 
   protected readonly $stepIndex = computed(() => {
     const step = this.$step();
@@ -728,8 +813,34 @@ export class StartPageComponent implements OnInit {
   protected setRaw(value: string): void {
     this.$raw.set(value);
     // A pasted link names its platform: follow it in the segment.
-    const ch = parseStartChannel(value, this.$platform())?.channel;
+    const ch = this.$channel();
     if (ch && ch.platform !== this.$platform()) this.$platform.set(ch.platform);
+  }
+
+  constructor() {
+    this.destroyRef.onDestroy(() => (this.destroyed = true));
+    // Each new step's heading takes focus, so keyboard and screen-reader
+    // users land on it (not on the first view: the page keeps its focus).
+    const host = inject(ElementRef<HTMLElement>);
+    const injector = inject(Injector);
+    let first = true;
+    effect(() => {
+      const step = this.$step();
+      if (step === 'checking') return;
+      if (first) {
+        first = false;
+        return;
+      }
+      afterNextRender(
+        () =>
+          (
+            host.nativeElement.querySelector(
+              '[data-step-heading]',
+            ) as HTMLElement | null
+          )?.focus(),
+        { injector },
+      );
+    });
   }
 
   ngOnInit(): void {
@@ -760,12 +871,22 @@ export class StartPageComponent implements OnInit {
       return;
     }
     if (this.$channel()) {
-      // Back from a redirect sign-in, or a signed-in user's link with a channel.
-      void this.setUp();
+      // Back from this tab's redirect sign-in: continue once the account is
+      // ready. Any other link with a channel waits for Continue.
+      const pending = this.tab.get(START_PENDING_KEY);
+      this.tab.remove(START_PENDING_KEY);
+      if (pending === this.$resumeUrl()) {
+        await this.accountSettled();
+        if (this.destroyed) return;
+        void this.setUp();
+      } else {
+        this.$step.set('channel');
+      }
       return;
     }
     try {
       const mine = await this.channels.myChannels();
+      if (this.destroyed) return;
       if (mine.some((c) => c.status === 'verified')) {
         await this.router.navigate(['/studio'], {
           replaceUrl: true,
@@ -779,22 +900,51 @@ export class StartPageComponent implements OnInit {
     this.$step.set('channel');
   }
 
+  /** The user record is read (or failed, or slow): setUp's own steps say why if not. */
+  private async accountSettled(): Promise<void> {
+    try {
+      await firstValueFrom(
+        this.planner.account.pipe(
+          filter((a) => a !== 'loading'),
+          timeout(ACCOUNT_WAIT_MS),
+          takeUntilDestroyed(this.destroyRef),
+        ),
+      );
+    } catch {
+      // Slow or destroyed: OrganiserSpace.ensure waits and explains.
+    }
+  }
+
   protected async continue(): Promise<void> {
     if (!this.$channel()) return;
     const signedIn = await firstValueFrom(this.planner.signedIn);
-    if (signedIn) void this.setUp();
-    else this.$step.set('signin');
+    if (signedIn) {
+      void this.setUp();
+    } else {
+      // A redirect sign-in (Google, Microsoft, an email link) comes back to
+      // the resume URL: this tab remembers that it sent the user there.
+      this.tab.set(START_PENDING_KEY, this.$resumeUrl());
+      this.$step.set('signin');
+    }
   }
 
   protected accountReady(change: AuthPanelAccountReadyChange): void {
-    if (change.ready && this.$step() === 'signin') void this.setUp();
+    if (change.ready && this.$step() === 'signin') {
+      this.tab.remove(START_PENDING_KEY);
+      void this.setUp();
+    }
   }
 
   protected backToChannel(): void {
     this.$error.set(undefined);
     this.$claim.set(undefined);
+    this.$resolved.set(undefined);
+    this.$proved.set(false);
+    this.$claimGone.set(false);
     this.$owned.set(false);
+    this.$show.set(undefined);
     this.$channelState.set({ state: 'waiting' });
+    this.requestID = newPlanRequestID();
     this.$step.set('channel');
   }
 
@@ -822,17 +972,18 @@ export class StartPageComponent implements OnInit {
       }
       if (this.$channelState().state === 'waiting')
         await this.claimChannel(ch, space);
+      if (this.$channelState().state === 'failed') return;
       if (!this.$show()) {
         try {
-          const claim = this.$claim();
+          const resolved = this.$resolved();
           const show = await this.planning.createShow({
             spaceID: space.id,
             requestID: this.requestID,
             title: draftTitle(this.$topic(), ch),
             channel: {
               platform: ch.platform,
-              handle: claim?.handle || ch.handle,
-              ...(claim?.channelID ? { channelID: claim.channelID } : {}),
+              handle: resolved?.handle || ch.handle,
+              ...(resolved ? { channelID: resolved.channelID } : {}),
             },
             settings: {
               visibility: DEFAULT_VISIBILITY,
@@ -852,6 +1003,7 @@ export class StartPageComponent implements OnInit {
     } finally {
       this.$busy.set(false);
     }
+    if (this.destroyed) return;
     if (this.$claim() && !this.$owned()) this.$step.set('verify');
     else await this.openShow();
   }
@@ -870,10 +1022,13 @@ export class StartPageComponent implements OnInit {
     }
     this.$channelState.set({ state: 'busy' });
     try {
-      this.$claim.set(await this.channels.claim(ch.locator));
+      const claim = await this.channels.claim(ch.locator);
+      this.$claim.set(claim);
+      this.$resolved.set({ channelID: claim.channelID, handle: claim.handle });
       this.$channelState.set({ state: 'done', note: 'Verification started' });
     } catch (err) {
-      if (channelErrorCode(err) === 'channel_already_verified') {
+      const code = channelErrorCode(err);
+      if (code === 'channel_already_verified') {
         // Already the user's own: link it to these shows, nothing to prove.
         const own = (await this.channels.myChannels().catch(() => []))
           .filter((c) => c.status === 'verified')
@@ -886,11 +1041,20 @@ export class StartPageComponent implements OnInit {
           await this.channels
             .linkSpace(own.channelID, space.id)
             .catch(() => undefined);
+          this.$resolved.set({ channelID: own.channelID, handle: own.handle });
           this.$owned.set(true);
           this.$channelState.set({ state: 'done', note: 'Already verified' });
           return;
         }
       }
+      if (code && DEFINITE_CHANNEL_REFUSALS.has(code)) {
+        // This channel cannot be used as typed: stop before drafting a show.
+        const text = channelErrorText(err, START_CHANNEL_HINT);
+        this.$channelState.set({ state: 'failed', note: text });
+        this.$error.set(text);
+        return;
+      }
+      // YouTube or the network is down: draft anyway, verify later.
       this.$channelState.set({
         state: 'skipped',
         note: channelErrorText(
@@ -908,10 +1072,15 @@ export class StartPageComponent implements OnInit {
     this.$busy.set(true);
     this.$error.set(undefined);
     try {
-      await this.channels.verify(claim.channelID);
+      // Proven once is proven: a retry after a failed link only links.
+      if (!this.$proved()) {
+        await this.channels.verify(claim.channelID);
+        this.$proved.set(true);
+      }
       await this.channels.linkSpace(claim.channelID, space.id);
       this.$verified.set(true);
     } catch (err) {
+      this.$claimGone.set(!this.$proved() && claimGone(err));
       this.$error.set(
         channelErrorText(err, 'We could not check right now. Try again soon.'),
       );
@@ -920,6 +1089,26 @@ export class StartPageComponent implements OnInit {
       this.$busy.set(false);
     }
     await this.openShow();
+  }
+
+  /** The code expired: ask for a new one (claim_channel repeats as a new code). */
+  protected async newCode(): Promise<void> {
+    const ch = this.$channel();
+    if (!ch || this.$busy()) return;
+    this.$busy.set(true);
+    this.$error.set(undefined);
+    try {
+      const claim = await this.channels.claim(ch.locator);
+      this.$claim.set(claim);
+      this.$claimGone.set(false);
+      this.$copied.set(false);
+    } catch (err) {
+      this.$error.set(
+        channelErrorText(err, 'We could not get a new code. Try again soon.'),
+      );
+    } finally {
+      this.$busy.set(false);
+    }
   }
 
   protected async copyCode(): Promise<void> {
@@ -936,7 +1125,7 @@ export class StartPageComponent implements OnInit {
   /** Exit: Studio on the drafted show, with the demo and booking choices. */
   protected async openShow(): Promise<void> {
     const show = this.$show();
-    if (!show) return;
+    if (!show || this.destroyed) return;
     this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);
     this.lookup.hold(show);
     await this.router.navigate(['/studio/show', show.code], {

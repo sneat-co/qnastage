@@ -87,6 +87,8 @@ export function channelErrorCode(err: unknown): string | undefined {
 
 const CHANNEL_ERROR_TEXT: Readonly<Record<string, string>> = {
   bad_request: 'YouTube does not know this channel. Check the link.',
+  channel_already_verified:
+    'Another AskStage account has already verified this channel. Ask its owner to add you, or use another channel.',
   channel_not_found: 'YouTube does not know this channel. Check the link.',
   code_not_in_description:
     'We could not find the code in your channel description yet. Save the description on YouTube, wait a minute and check again.',
@@ -101,4 +103,20 @@ const CHANNEL_ERROR_TEXT: Readonly<Record<string, string>> = {
 export function channelErrorText(err: unknown, fallback: string): string {
   const code = channelErrorCode(err);
   return (code && CHANNEL_ERROR_TEXT[code]) || fallback;
+}
+
+/**
+ * Refusals that mean this channel cannot be used as typed: /start stops and
+ * offers "Change channel" instead of drafting a show for it.
+ */
+export const DEFINITE_CHANNEL_REFUSALS: ReadonlySet<string> = new Set([
+  'bad_request',
+  'channel_not_found',
+  'channel_already_verified',
+]);
+
+/** The claim is gone: a new code is needed. */
+export function claimGone(err: unknown): boolean {
+  const code = channelErrorCode(err);
+  return code === 'claim_expired' || code === 'claim_not_found';
 }

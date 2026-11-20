@@ -10,6 +10,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthPanelComponent } from '@sneat/auth-ui';
 import {
   ASKSTAGE_DEVICE_STORE,
+  ASKSTAGE_TAB_STORE,
   ASKSTAGE_PLANNER,
   ASKSTAGE_PLANNING_API,
   OrganiserSpace,
@@ -22,7 +23,7 @@ import {
   type ChannelClaim,
   type MyChannel,
 } from './start-channel-api';
-import { StartPageComponent } from './start-page.component';
+import { START_PENDING_KEY, StartPageComponent } from './start-page.component';
 
 // Stands in for @sneat/auth-ui's panel: same selector, inputs and output.
 // eslint-disable-next-line @angular-eslint/component-selector
@@ -76,6 +77,7 @@ describe('StartPageComponent (/start)', () => {
   let ensure: ReturnType<typeof vi.fn>;
   let createShow: ReturnType<typeof vi.fn>;
   let device: Record<string, string>;
+  let tab: Record<string, string>;
 
   beforeEach(() => {
     signedIn = new BehaviorSubject<boolean | undefined>(false);
@@ -88,6 +90,7 @@ describe('StartPageComponent (/start)', () => {
     ensure = vi.fn(async () => SPACE);
     createShow = vi.fn(async () => SHOW);
     device = {};
+    tab = {};
     TestBed.configureTestingModule({
       providers: [
         provideRouter(
@@ -114,6 +117,14 @@ describe('StartPageComponent (/start)', () => {
         { provide: ASKSTAGE_PLANNING_API, useValue: { createShow } },
         { provide: ASKSTAGE_START_CHANNEL_API, useValue: channels },
         {
+          provide: ASKSTAGE_TAB_STORE,
+          useValue: {
+            get: (k: string) => tab[k],
+            set: (k: string, v: string) => (tab[k] = v),
+            remove: (k: string) => delete tab[k],
+          },
+        },
+        {
           provide: ASKSTAGE_DEVICE_STORE,
           useValue: {
             get: (k: string) => device[k],
@@ -128,6 +139,12 @@ describe('StartPageComponent (/start)', () => {
       add: { imports: [StubAuthPanel] },
     });
   });
+
+  /** Back from this tab's redirect sign-in: the page continues on its own. */
+  async function back(url: string) {
+    tab[START_PENDING_KEY] = url;
+    return open(url);
+  }
 
   async function open(url: string) {
     const harness = await RouterTestingHarness.create(url);
@@ -178,6 +195,8 @@ describe('StartPageComponent (/start)', () => {
     expect(StubAuthPanel.last?.returnTo()).toBe(
       '/start?channel=%40creator&platform=youtube&topic=Home+studios&code=ASK7QX2P',
     );
+    // The tab remembers it sent the user to sign in, for a redirect return.
+    expect(tab[START_PENDING_KEY]).toBe(StubAuthPanel.last?.returnTo());
 
     signedIn.next(true);
     StubAuthPanel.last?.accountReadyChange.emit({ uid: 'uid-a', ready: true });
@@ -210,7 +229,7 @@ describe('StartPageComponent (/start)', () => {
   it('keeps the user on the code when the check fails, and "Later" opens the show', async () => {
     signedIn.next(true);
     channels.verify.mockRejectedValueOnce(refusal('code_not_in_description'));
-    const h = await open('/start?channel=%40creator');
+    const h = await back('/start?channel=%40creator&platform=youtube');
     expect(has(h, 'verify')).toBe(true);
     await page(h).check();
     await settle(h);
@@ -222,8 +241,8 @@ describe('StartPageComponent (/start)', () => {
 
   it('drafts a Twitch show without a claim and goes straight to Studio', async () => {
     signedIn.next(true);
-    const h = await open(
-      '/start?channel=twitch.tv%2Fthecreator&voucher=GIFT2345AB',
+    const h = await back(
+      '/start?channel=twitch.tv%2Fthecreator&platform=twitch&voucher=GIFT2345AB',
     );
     await settle(h);
     expect(channels.claim).not.toHaveBeenCalled();
@@ -281,7 +300,7 @@ describe('StartPageComponent (/start)', () => {
         status: 'verified',
       },
     ]);
-    await open('/start?channel=%40creator');
+    await back('/start?channel=%40creator&platform=youtube');
     expect(channels.linkSpace).toHaveBeenCalledWith(CLAIM.channelID, SPACE.id);
     expect(url()).toBe('/studio/show/k7f2xm');
   });
@@ -289,7 +308,7 @@ describe('StartPageComponent (/start)', () => {
   it('still drafts the show when YouTube cannot be reached', async () => {
     signedIn.next(true);
     channels.claim.mockRejectedValueOnce(refusal('youtube_unavailable', 503));
-    await open('/start?channel=%40creator');
+    await back('/start?channel=%40creator&platform=youtube');
     expect(createShow).toHaveBeenCalledTimes(1);
     expect(url()).toBe('/studio/show/k7f2xm');
   });
@@ -297,9 +316,10 @@ describe('StartPageComponent (/start)', () => {
   it('retries a failed draft with the same request ID and without a second claim', async () => {
     signedIn.next(true);
     createShow.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
-    const h = await open('/start?channel=%40creator');
+    const h = await back('/start?channel=%40creator&platform=youtube');
     expect(text(h, 'error')).toContain('will not be made twice');
-    expect(text(h, 'task-space')).toBeDefined();
+    expect(text(h, 'task-space')).toContain('done');
+    expect(text(h, 'task-show')).toContain('failed');
     await page(h).setUp();
     await settle(h);
     expect(createShow).toHaveBeenCalledTimes(2);
@@ -314,14 +334,162 @@ describe('StartPageComponent (/start)', () => {
   it('tells an invited member to ask the owner', async () => {
     signedIn.next(true);
     ensure.mockRejectedValueOnce(new OrganiserSpaceError('member only'));
-    const h = await open('/start?channel=%40creator');
+    const h = await back('/start?channel=%40creator&platform=youtube');
     expect(text(h, 'error')).toContain('owner or an admin');
     expect(createShow).not.toHaveBeenCalled();
   });
 
   it('ignores a discount param that is not an ID', async () => {
     signedIn.next(true);
-    await open('/start?channel=twitch.tv%2Fthecreator&code=%3Cscript%3E');
+    tab[START_PENDING_KEY] =
+      '/start?channel=twitch.tv%2Fthecreator&platform=twitch';
+    await open(
+      '/start?channel=twitch.tv%2Fthecreator&platform=twitch&code=%3Cscript%3E',
+    );
     expect(url()).toBe('/studio/show/k7f2xm');
+  });
+
+  it('never drafts from a link alone: a /start?channel= link waits for Continue', async () => {
+    signedIn.next(true);
+    const h = await open('/start?channel=%40creator&platform=youtube');
+    expect(has(h, 'channel-card')).toBe(true);
+    expect(text(h, 'preview')).toContain('@creator');
+    expect(ensure).not.toHaveBeenCalled();
+    expect(createShow).not.toHaveBeenCalled();
+    await page(h).continue();
+    await settle(h);
+    expect(createShow).toHaveBeenCalledTimes(1);
+  });
+
+  it('a return from sign-in waits for the account before setting up', async () => {
+    signedIn.next(true);
+    const account = TestBed.inject(ASKSTAGE_PLANNER)
+      .account as BehaviorSubject<string>;
+    account.next('loading');
+    const h = await back('/start?channel=%40creator&platform=youtube');
+    expect(ensure).not.toHaveBeenCalled();
+    account.next('ready');
+    await settle(h);
+    expect(ensure).toHaveBeenCalledTimes(1);
+    expect(tab[START_PENDING_KEY]).toBeUndefined();
+  });
+
+  it.each(['channel_not_found', 'bad_request'])(
+    'stops on %s before drafting, and offers to change the channel',
+    async (code) => {
+      signedIn.next(true);
+      channels.claim.mockRejectedValueOnce(refusal(code, 404));
+      const h = await back('/start?channel=%40crator&platform=youtube');
+      expect(createShow).not.toHaveBeenCalled();
+      expect(text(h, 'error')).toContain('YouTube does not know this channel');
+      expect(text(h, 'task-channel')).toContain('failed');
+      expect(has(h, 'back-to-channel')).toBe(true);
+    },
+  );
+
+  it('stops on a channel another account verified, and says so', async () => {
+    signedIn.next(true);
+    channels.claim.mockRejectedValueOnce(refusal('channel_already_verified'));
+    channels.myChannels.mockResolvedValue([]);
+    const h = await back('/start?channel=%40creator&platform=youtube');
+    expect(createShow).not.toHaveBeenCalled();
+    expect(text(h, 'error')).toContain(
+      'Another AskStage account has already verified this channel',
+    );
+  });
+
+  it('drafts an already-owned channel with its channel ID and handle', async () => {
+    signedIn.next(true);
+    channels.claim.mockRejectedValueOnce(refusal('channel_already_verified'));
+    channels.myChannels.mockResolvedValue([
+      {
+        platform: 'youtube',
+        channelID: CLAIM.channelID,
+        title: 'The Creator',
+        handle: '@Creator',
+        status: 'verified',
+      },
+    ]);
+    await back('/start?channel=%40creator&platform=youtube');
+    expect(createShow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channel: {
+          platform: 'youtube',
+          handle: '@Creator',
+          channelID: CLAIM.channelID,
+        },
+      }),
+    );
+  });
+
+  it('after a proof whose link failed, Check again only links', async () => {
+    signedIn.next(true);
+    channels.linkSpace.mockRejectedValueOnce(refusal('unavailable', 503));
+    const h = await back('/start?channel=%40creator&platform=youtube');
+    await page(h).check();
+    await settle(h);
+    expect(url()).toContain('/start');
+    await page(h).check();
+    await settle(h);
+    expect(channels.verify).toHaveBeenCalledTimes(1);
+    expect(channels.linkSpace).toHaveBeenCalledTimes(2);
+    expect(url()).toBe('/studio/show/k7f2xm');
+  });
+
+  it('offers a new code when the claim expired', async () => {
+    signedIn.next(true);
+    channels.verify.mockRejectedValueOnce(refusal('claim_expired'));
+    const h = await back('/start?channel=%40creator&platform=youtube');
+    await page(h).check();
+    await settle(h);
+    expect(text(h, 'error')).toContain('The code expired');
+    expect(has(h, 'new-code')).toBe(true);
+    channels.claim.mockResolvedValueOnce({ ...CLAIM, code: 'ASK-NEW1' });
+    await page(h).newCode();
+    await settle(h);
+    expect(text(h, 'claim-code')).toContain('ASK-NEW1');
+    expect(has(h, 'new-code')).toBe(false);
+  });
+
+  it('Change channel draws a new request ID: a new channel is a new show', async () => {
+    signedIn.next(true);
+    createShow.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const h = await back('/start?channel=%40creator&platform=youtube');
+    page(h).backToChannel();
+    page(h).setRaw('@other');
+    await page(h).continue();
+    await settle(h);
+    expect(createShow).toHaveBeenCalledTimes(2);
+    expect(createShow.mock.calls[1][0].requestID).not.toBe(
+      createShow.mock.calls[0][0].requestID,
+    );
+  });
+
+  it('shows a problem only once the channel field was left', async () => {
+    const h = await open('/start');
+    page(h).setRaw('a');
+    h.detectChanges();
+    expect(has(h, 'channel-problem')).toBe(false);
+    page(h).$touched.set(true);
+    h.detectChanges();
+    expect(text(h, 'channel-problem')).toContain('3 to 30');
+  });
+
+  it('never navigates after the page is gone', async () => {
+    signedIn.next(true);
+    let answer!: (v: readonly MyChannel[]) => void;
+    channels.myChannels.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    await open('/start');
+    await TestBed.inject(Router).navigateByUrl('/studio/show/zzzzzz');
+    answer([
+      {
+        platform: 'youtube',
+        channelID: 'UCx',
+        title: 'Mine',
+        status: 'verified',
+      },
+    ]);
+    await new Promise((r) => setTimeout(r));
+    expect(url()).toBe('/studio/show/zzzzzz');
   });
 });

@@ -182,3 +182,22 @@ export function slotOf(d: DateDraft, zone: string): ShowSlot {
     durationMinutes: d.durationMinutes,
   };
 }
+
+/**
+ * Whether a date form would move the show: an undated show, a draft that does
+ * not read as a time (Save then explains why), or another instant or length.
+ * The same instant in another zone is no change.
+ */
+export function dateDiffers(
+  show: { readonly start?: string; readonly durationMinutes?: number },
+  d: DateDraft,
+  zone: string,
+): boolean {
+  if (!show.start) return true;
+  const at = wallStart(d.date, d.time, zone);
+  if (!at) return true;
+  return (
+    at.start.getTime() !== Date.parse(show.start) ||
+    d.durationMinutes !== (show.durationMinutes || 60)
+  );
+}

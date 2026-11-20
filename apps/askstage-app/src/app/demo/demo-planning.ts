@@ -210,13 +210,18 @@ export class DemoPlanningApi implements PlanningApi {
   }
 
   async endedShows(spaceID: string): Promise<readonly PlannedShow[]> {
-    return this.shows.filter(
-      (s) => s.spaceID === spaceID && s.state === 'ended',
-    );
+    // As the server answers: most recently ended first.
+    return this.shows
+      .filter((s) => s.spaceID === spaceID && s.state === 'ended')
+      .sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
   }
 
   async planningShows(spaceID: string): Promise<readonly PlannedShow[]> {
-    return this.shows.filter((s) => s.spaceID === spaceID);
+    // As planning_shows: never an ended or cancelled show.
+    return this.shows.filter(
+      (s) =>
+        s.spaceID === spaceID && s.state !== 'ended' && s.state !== 'cancelled',
+    );
   }
 
   async showByCode(code: string): Promise<PlannedShow> {

@@ -70,7 +70,8 @@ export function showTypeOptions(
       <ion-radio-group
         data-test="show-type"
         [value]="value()"
-        (ionChange)="choose($any($event).detail.value)"
+        [attr.aria-labelledby]="labelledBy() ?? null"
+        (ionChange)="choose($any($event))"
       >
         @for (o of $options(); track o.value) {
           <ion-item [attr.data-test]="'show-type-' + o.value">
@@ -115,11 +116,21 @@ export class ShowTypeListComponent {
   readonly value = input.required<LevelChoice>();
   readonly slots = input<DemoSlots | undefined>(undefined);
   readonly disabled = input(false);
+  /** The id of the card heading that names the group. */
+  readonly labelledBy = input<string>();
   readonly valueChange = output<LevelChoice>();
 
   protected readonly $options = computed(() => showTypeOptions(this.slots()));
 
-  protected choose(value: unknown): void {
+  /**
+   * The group shows what `value` says, never just the click: the click is put
+   * back at once, so a refused change (the page rolls `value` back) leaves the
+   * old choice checked and the clicked one can be tried again.
+   */
+  protected choose(event: CustomEvent<{ value: unknown }>): void {
+    const value = event.detail?.value;
+    const group = event.target as { value?: unknown } | null;
+    if (group) group.value = this.value();
     if (
       (value === 'text' || value === 'demo' || value === 'video') &&
       value !== this.value()

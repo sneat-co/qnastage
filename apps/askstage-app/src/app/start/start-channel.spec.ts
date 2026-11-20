@@ -53,5 +53,9 @@ describe('parseStartChannel', () => {
     expect(parseStartChannel('two words', 'youtube')?.problem).toMatch(
       /channel link/,
     );
+    // A stray "%" is a problem, not a crash (Neon review).
+    expect(
+      parseStartChannel('youtube.com/@100%real', 'youtube')?.problem,
+    ).toMatch(/channel link/);
   });
 });
