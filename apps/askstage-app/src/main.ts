@@ -16,6 +16,9 @@ import { provideLocalTestCheckoutPlans } from './app/checkout/local-test-checkou
 import { askstageAppEnvironmentConfig } from './environments/environment';
 import { registerIonicons } from './register-ionicons';
 
+// Defined by build.options (false) and the local-test configuration (true).
+declare const ASKSTAGE_LOCAL_TEST_CHECKOUT: unknown;
+
 // The demo source (localhost with ?demo only) is loaded on demand, so a
 // deployed build never downloads it.
 Promise.all([
@@ -40,7 +43,12 @@ Promise.all([
         ...planningDemo,
         // Local TEST buying only (the `local-test` build on localhost): opens
         // the checkout plans against sneat-go's local TEST host.
-        ...provideLocalTestCheckoutPlans(),
+        // The inline check folds to false outside the local-test build, so
+        // the provider is dropped from those bundles.
+        ...(typeof ASKSTAGE_LOCAL_TEST_CHECKOUT !== 'undefined' &&
+        ASKSTAGE_LOCAL_TEST_CHECKOUT === true
+          ? provideLocalTestCheckoutPlans()
+          : []),
         // `as SneatApp`: 'askstage' is not in @sneat/core's SneatApp union yet.
         provideAppInfo({
           appId: 'askstage' as SneatApp,

@@ -33,16 +33,22 @@ export const localTestCheckoutPlanList = Object.keys(
 
 type Loc = Pick<Location, 'hostname'> | undefined;
 
-/** The build-time flag; undefined where no build defines it (unit tests). */
-function definedFlag(): unknown {
-  return typeof ASKSTAGE_LOCAL_TEST_CHECKOUT === 'undefined'
-    ? undefined
-    : ASKSTAGE_LOCAL_TEST_CHECKOUT;
+/** Whether a build-time flag value means a local-test build: only boolean true. */
+export function isLocalTestCheckoutFlag(flag: unknown): boolean {
+  return flag === true;
 }
 
-/** Whether this build was made with the `local-test` configuration: only boolean true counts. */
-export function localTestCheckoutBuild(flag: unknown = definedFlag()): boolean {
-  return flag === true;
+/**
+ * Whether this build was made with the `local-test` configuration. Every
+ * other build defines the flag false, so this folds to false at build time;
+ * main.ts calls the provider only behind the same inline check, so the
+ * provider and the plan list are dropped from those bundles.
+ */
+export function localTestCheckoutBuild(): boolean {
+  return (
+    typeof ASKSTAGE_LOCAL_TEST_CHECKOUT !== 'undefined' &&
+    isLocalTestCheckoutFlag(ASKSTAGE_LOCAL_TEST_CHECKOUT)
+  );
 }
 
 /** The plans to open, or none when any guard fails. */
