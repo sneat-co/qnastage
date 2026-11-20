@@ -31,6 +31,7 @@ import {
   input,
   OnInit,
   signal,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
@@ -828,6 +829,18 @@ export class StartPageComponent implements OnInit {
 
   constructor() {
     this.destroyRef.onDestroy(() => (this.destroyed = true));
+    // A link's voucher or code is kept as /studio?voucher= or ?code= keeps it
+    // (discount-links.ts, #155): the first show's create_show and checkout
+    // send it from there, so it survives sign-in and reaches checkout
+    // whatever page comes next. Read again if the query changes in place.
+    effect(() => {
+      const voucher = this.voucher();
+      const code = this.code();
+      untracked(() => {
+        if (this.discountLinks.capture(voucher, code))
+          this.$discountHeld.set(this.discountLinks.effective());
+      });
+    });
     // Each new step's heading takes focus, so keyboard and screen-reader
     // users land on it (not on the first view: the page keeps its focus).
     const host = inject(ElementRef<HTMLElement>);
@@ -853,11 +866,6 @@ export class StartPageComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    // Kept as /studio?voucher= or ?code= keeps it (discount-links.ts): the
-    // first show's create_show and checkout send it from there, so it
-    // survives sign-in and reaches checkout whatever page comes next.
-    if (this.discountLinks.capture(this.voucher(), this.code()))
-      this.$discountHeld.set(this.discountLinks.effective());
     const platform = this.platform();
     if (platform === 'youtube' || platform === 'twitch')
       this.$platform.set(platform);

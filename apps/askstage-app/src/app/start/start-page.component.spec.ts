@@ -372,6 +372,12 @@ describe('StartPageComponent (/start)', () => {
     expect(createShow).not.toHaveBeenCalled();
   });
 
+  it('keeps a gift voucher too, and says so', async () => {
+    const h = await open('/start?voucher=GIFT2345AB');
+    expect(captured).toEqual([['GIFT2345AB', undefined]]);
+    expect(text(h, 'discount-note')).toContain('gift voucher');
+  });
+
   it('says nothing about a discount it could not keep', async () => {
     const h = await open('/start?code=nope');
     expect(has(h, 'discount-note')).toBe(false);
