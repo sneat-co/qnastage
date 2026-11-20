@@ -60,6 +60,9 @@ const REASONS: Readonly<Record<string, string>> = {
   not_found: 'This discount is not valid.',
   not_allowed: 'This discount does not apply at this price.',
   checkout_open: 'This checkout was opened without a discount.',
+  // A hold, not a use: kept on the device, it may apply once that ends.
+  checkout_open_elsewhere:
+    'This discount is being used in another checkout. Try again later.',
 };
 
 /** Why a presented discount does not apply, in the user's words. */

@@ -44,6 +44,9 @@ describe('discount reasons and shapes', () => {
     expect(discountReasonText('own_discount')).toBe(
       'You cannot use your own discount.',
     );
+    expect(discountReasonText('checkout_open_elsewhere')).toBe(
+      'This discount is being used in another checkout. Try again later.',
+    );
     expect(discountReasonText('something_new')).toBe(
       'This discount does not apply.',
     );
@@ -135,6 +138,7 @@ describe('AskstageDiscountLinks', () => {
     l.settle([VOUCHER, CODE], undefined);
     l.settle([VOUCHER, CODE], 'not_allowed'); // a price or plan thing: kept
     l.settle([VOUCHER, CODE], 'own_discount'); // which one is unknown: kept
+    l.settle([VOUCHER], 'checkout_open_elsewhere'); // only held elsewhere: kept
     expect(l.codes()).toEqual([VOUCHER, CODE]);
     l.settle([CODE], 'expired');
     expect(l.codes()).toEqual([VOUCHER]);
