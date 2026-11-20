@@ -372,6 +372,22 @@ describe('StartPageComponent (/start)', () => {
     expect(createShow).not.toHaveBeenCalled();
   });
 
+  it('keeps ?code= from /start through sign-in to the Studio show page', async () => {
+    const h = await open('/start?code=ASK7QX2P');
+    // Kept on arrival, for create_show and checkout (#155's discount links).
+    expect(captured).toEqual([[undefined, 'ASK7QX2P']]);
+    page(h).setRaw('twitch.tv/thecreator');
+    await page(h).continue();
+    await settle(h);
+    // Through the sign-in redirect's return URL...
+    expect(StubAuthPanel.last?.returnTo()).toContain('code=ASK7QX2P');
+    signedIn.next(true);
+    StubAuthPanel.last?.accountReadyChange.emit({ uid: 'uid-a', ready: true });
+    await settle(h);
+    // ...to the drafted show in Studio.
+    expect(url()).toBe('/studio/show/k7f2xm?code=ASK7QX2P');
+  });
+
   it('keeps a gift voucher too, and says so', async () => {
     const h = await open('/start?voucher=GIFT2345AB');
     expect(captured).toEqual([['GIFT2345AB', undefined]]);
