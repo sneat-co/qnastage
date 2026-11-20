@@ -18,10 +18,10 @@ require (
 	github.com/dal-go/record v0.1.5
 	github.com/sneat-co/askstage/backend v0.0.0-00010101000000-000000000000
 	github.com/sneat-co/paymentus/backend v0.87.0
-	github.com/sneat-co/sneat-core-modules v0.127.1-0.20261120192350-3055458c61ee
+	github.com/sneat-co/sneat-core-modules v0.128.0
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261119134019-b4557946578d
-	github.com/sneat-co/sneat-go-core v0.80.1
+	github.com/sneat-co/sneat-go-core v0.81.0
 	github.com/stretchr/testify v1.12.1
 	github.com/strongo/strongoapp v0.31.74
 	google.golang.org/api v0.316.0
