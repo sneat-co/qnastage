@@ -1,4 +1,5 @@
 import { HttpParams } from '@angular/common/http';
+import { AskstageDiscountLinks } from './discount-links';
 import { Injector } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { readFileSync } from 'node:fs';
@@ -28,6 +29,9 @@ interface Call {
   params?: Record<string, string>;
 }
 
+/** The discount links this device holds (discount-links.ts). */
+let heldDiscounts: { code: string; at: string }[] = [];
+
 function setup(answer: unknown, referrals?: AskstageReferralConfig) {
   const calls: Call[] = [];
   const fake = {
@@ -46,6 +50,10 @@ function setup(answer: unknown, referrals?: AskstageReferralConfig) {
     providers: [
       { provide: SneatApiService, useValue: fake },
       { provide: SneatPlanningApi, useClass: SneatPlanningApi },
+      {
+        provide: AskstageDiscountLinks,
+        useValue: { referralObservations: () => heldDiscounts },
+      },
       ...(referrals
         ? [{ provide: ASKSTAGE_REFERRAL_CONFIG, useValue: referrals }]
         : []),
@@ -116,6 +124,45 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
       { method: 'post', path: 'askstage/create_show', body: later },
     ]);
     expect(calls[2].body).toBe(later);
+  });
+
+  it('POST askstage/create_show adds held discount IDs to an eligible first request only', async () => {
+    const code = 'mi_00000000000000000000000000000001';
+    const observation = { code, at: '2026-11-16T20:00:00.000Z' };
+    const voucher = { code: 'V7K2QX9MPA', at: '2026-11-17T20:00:00.000Z' };
+    heldDiscounts = [voucher];
+    try {
+      const requestID = 'abcdefghij0123456789';
+      const { api, calls } = setup(golden('create_show'), {
+        serverAcceptsReferralCodes: true,
+        landing: new URL('https://askstage.example/approved-referral'),
+        isFirstNewShowRequest: (id) => id === requestID,
+        store: {
+          isReferralCode: (value): value is string => value === code,
+          captureReferralFromUrl: () => false,
+          readReferralCodes: () => [observation],
+        },
+      });
+      const first = {
+        spaceID: 'spacezulu7q',
+        requestID,
+        title: 'AMA: home studios',
+        settings: { callerSeconds: 120, counters: 10 as const },
+      };
+      const later = { ...first, requestID: 'later-request-0123456789' };
+      await api.createShow(first);
+      await api.createShow(later);
+      expect(calls.map((c) => c.body)).toEqual([
+        { ...first, referralCodes: [observation, voucher] },
+        later,
+      ]);
+      // Without the referral contract nothing local is forwarded.
+      const plain = setup(golden('create_show'));
+      await plain.api.createShow(first);
+      expect(plain.calls[0].body).toBe(first);
+    } finally {
+      heldDiscounts = [];
+    }
   });
 
   it('waits for the signed first recording and never forwards unowned local hints', async () => {

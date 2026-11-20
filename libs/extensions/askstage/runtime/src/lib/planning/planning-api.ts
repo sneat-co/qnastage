@@ -251,6 +251,7 @@ export class SneatPlanningApi implements PlanningApi {
         withDiscountReferrals(
           createShowReferralBody(body, this.referrals),
           this.discounts.referralObservations(),
+          this.referrals,
         ),
       ),
     );

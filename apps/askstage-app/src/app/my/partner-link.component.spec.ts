@@ -78,6 +78,11 @@ describe('Partner referral link on My profile', () => {
     );
     try {
       expect(post).not.toHaveBeenCalled();
+      expect(
+        host
+          .querySelector('[data-test="partner-link"] ion-item-divider')
+          ?.getAttribute('color'),
+      ).toBe('light');
       await click();
       expect(post.mock.calls).toEqual([
         ['invites/my_referral_link', { productID: 'askstage' }],

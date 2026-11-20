@@ -200,6 +200,15 @@ const VOUCHER_TEXT: Readonly<Record<VoucherState, string>> = {
                     label="Voucher link"
                     [url]="linkOf('voucher', v.id)"
                   />
+                  <ion-button
+                    fill="clear"
+                    size="small"
+                    color="danger"
+                    data-test="revoke-voucher"
+                    [disabled]="busy()"
+                    (click)="revokeVoucher(v)"
+                    >Revoke voucher</ion-button
+                  >
                 </div>
               }
               <ion-item lines="none">
@@ -354,6 +363,18 @@ export class StudioDiscountsComponent {
       this.source.set('');
       this.update((d) => ({ ...d, codes: [code, ...d.codes] }));
     }, 'The code could not be created. Try again.');
+  }
+
+  protected revokeVoucher(v: VoucherSummary): Promise<void> {
+    const id = v.id;
+    if (!id) return Promise.resolve();
+    return this.act(async () => {
+      await this.api.revoke(id);
+      this.update((d) => ({
+        ...d,
+        voucher: { ...d.voucher, state: 'revoked' },
+      }));
+    }, 'The voucher could not be revoked. Try again.');
   }
 
   protected revoke(id: string): Promise<void> {

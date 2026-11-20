@@ -13,6 +13,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonCard } from '@ionic/angular/ion-card';
 import { IonCardContent } from '@ionic/angular/ion-card-content';
+import { IonItemDivider } from '@ionic/angular/ion-item-divider';
+import { IonLabel } from '@ionic/angular/ion-label';
 import { SneatApiService } from '@sneat/api';
 import { SneatAuthStateService } from '@sneat/auth-core';
 import {
@@ -74,12 +76,22 @@ export class PartnerLinks {
 @Component({
   selector: 'askstage-partner-link',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonCard, IonCardContent, IonButton, RouterLink, CopyLinkComponent],
+  imports: [
+    IonCard,
+    IonCardContent,
+    IonItemDivider,
+    IonLabel,
+    IonButton,
+    RouterLink,
+    CopyLinkComponent,
+  ],
   template: `
     @if (links.enabled && user()) {
-      <ion-card>
+      <ion-card data-test="partner-link">
+        <ion-item-divider color="light">
+          <ion-label><h2>Your creator referral link</h2></ion-label>
+        </ion-item-divider>
         <ion-card-content>
-          <h2>Your creator referral link</h2>
           @if (url(); as link) {
             <askstage-copy-link
               label="Referral link"

@@ -157,6 +157,7 @@ export { ShareLinkComponent } from './lib/brand/share-link.component';
 export {
   AskstageDiscountLinks,
   appliedDiscount,
+  DISCOUNT_LINKS_KEY,
   discountReasonText,
   LINK_CHANNEL_TEXT,
   type FirstDiscount,

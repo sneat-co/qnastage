@@ -31,6 +31,7 @@ import {
   ASKSTAGE_SINGLE_SHOW_CHECKOUT_NAVIGATE,
   ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED,
 } from './single-show-checkout-api';
+import { ASKSTAGE_STUDIO_DISCOUNTS_API } from './studio-discounts.component';
 
 let api: FakePlanningApi;
 let dialogs: FakeDialogs;
@@ -42,6 +43,15 @@ function setup(code = 'rc8zf4', held?: typeof GOLDEN_SHOW) {
     imports: [PlannedShowPageComponent],
     providers: [
       provideRouter([]),
+      {
+        provide: ASKSTAGE_STUDIO_DISCOUNTS_API,
+        useValue: {
+          list: async () => ({
+            voucher: { month: '2026-11', state: 'used', id: 'V7K2QX9MPA' },
+            codes: [],
+          }),
+        },
+      },
       {
         provide: ASKSTAGE_AUDIENCE_VIEWER,
         useValue: {
@@ -169,6 +179,13 @@ describe('PlannedShowPageComponent', () => {
     expect(text).toContain('askstage.tv/show/rc8zf4');
     expect(text).toContain('Everyone else sees "no such show"');
     expect(text).toContain('Publish for free');
+  });
+
+  it("shows Studio's discounts section on the plan", async () => {
+    const { fixture } = setup();
+    await settle(fixture);
+    expect(has(fixture, 'studio-discounts')).toBe(true);
+    expect(el(fixture, 'voucher-state').textContent?.trim()).toBe('Used');
   });
 
   it("keeps the agenda's line breaks: no ion-text-wrap on it (review m1)", async () => {

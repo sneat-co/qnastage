@@ -772,7 +772,9 @@ type Busy =
                 >Set a date to publish</ion-note
               >
             }
-            <askstage-studio-discounts />
+            @if (planning) {
+              <askstage-studio-discounts />
+            }
           }
         }
       </div>

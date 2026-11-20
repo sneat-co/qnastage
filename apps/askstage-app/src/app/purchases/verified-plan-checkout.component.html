@@ -122,6 +122,10 @@
       </dd>
       @if (q.discount; as d) {
         @if (applied(d)) {
+          <dt>List price</dt>
+          <dd data-test="pack-list-price">
+            {{ q.amountMinor / 100 | currency: q.currency }}
+          </dd>
           <dt>First-purchase discount</dt>
           <dd data-test="pack-discount">
             −{{ d.discountCents / 100 | currency: q.currency }}
