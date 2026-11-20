@@ -356,6 +356,19 @@ func TestPackDiscountDesk(t *testing.T) {
 		step.AfterCommit(x.ctx)
 	}
 	require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.channelClaim().Status)
+	// Gap 4: a host-delivered hosted-expiry for the paid order (a late or
+	// replayed callback) releases nothing: a paid claim is never released.
+	paid := order
+	paid.ID = req.OrderID
+	for range 2 {
+		require.NoError(t, d.ReleasePackDiscount(x.ctx, paid, showpurchase.ReleaseHostedExpired))
+	}
+	require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
+	require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.channelClaim().Status)
+	// An undiscounted order's expiry has nothing to release.
+	undiscounted := paid
+	undiscounted.DiscountCents, undiscounted.DiscountCode = 0, ""
+	require.NoError(t, d.ReleasePackDiscount(x.ctx, undiscounted, showpurchase.ReleaseHostedExpired))
 	none, err := d.PrepareFirstPurchaseTx(x.ctx, nil, "", code, req.OrderID, x.clock.t)
 	require.NoError(t, err)
 	require.Nil(t, none)

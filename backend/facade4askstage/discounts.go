@@ -154,8 +154,10 @@ func unbound(port any) bool {
 //
 // Once discounts are live, do not turn them off (unset the Invitus discount
 // key): a charge that reserved a discount and is paid while they are off
-// settles without consuming it, leaving its voucher or code and its channel
-// reserved until each claim's hold lapses (the incident is logged).
+// settles without consuming it. Its voucher or code and its channel stay
+// reserved until each claim's hold lapses, then can fund another payer's
+// discount; the payer's first purchase and the incident are recorded only
+// by a bound FirstPurchaseMarker (Options.FirstPurchases).
 func NewFirstDiscountDesk(db dal.TransactionCoordinator, invitus FirstDiscounts, channels ChannelDiscounts, now func() time.Time) *FirstDiscountDesk {
 	if unbound(db) || unbound(invitus) || unbound(channels) {
 		return nil

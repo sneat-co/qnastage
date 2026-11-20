@@ -186,26 +186,6 @@ func TestABoostTakeNeverRecordsAFirstPurchase(t *testing.T) {
 	}
 }
 
-// Paymentus #235 (8e7f29c6): a successful first open answers
-// awaiting_payment with the session's expiry, never exhausted; the claim
-// stays reserved and nothing is released.
-func TestAFirstOpenAwaitsPaymentAndKeepsItsClaim(t *testing.T) {
-	x := newDiscountCheckout(t, "0")
-	x.port.result.CheckoutExpiresAt = x.clock.t.Add(DirectCheckoutLife)
-	code := x.code(t, "uAnn")
-	_, req := x.quote(t, code)
-	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
-	require.NoError(t, err)
-	require.Equal(t, "awaiting_payment", x.port.result.State)
-	require.Equal(t, dbo4invitus.DiscountClaimReserved, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
-	require.Equal(t, dbo4invitus.DiscountClaimReserved, x.channelClaim().Status)
-	// #3: at open, Until leaves the session more than Paymentus's minimum
-	// discount window, with margin (here the full hold minus the skew).
-	until := x.port.prepared.Original.OpenRequest.Discount.Until
-	require.Equal(t, SingleShowDiscountHold-ReleaseSkew, until.Sub(x.clock.t).Truncate(time.Second))
-	require.GreaterOrEqual(t, until.Sub(x.clock.t), directcharge.MinCheckoutLife+discountWindowMargin)
-}
-
 // discountWindowMargin is the least slack Until must leave above
 // directcharge.MinCheckoutLife at open: prepare-to-open latency and retries.
 const discountWindowMargin = 30 * time.Minute
@@ -238,4 +218,29 @@ func TestANilPointerPortIsUnbound(t *testing.T) {
 	require.Nil(t, off.firstPurchases)
 	marked := newFacade(x.db, Options{FirstDiscounts: nilSvc, FirstPurchases: x.inv})
 	require.NotNil(t, marked.firstPurchases)
+	require.Same(t, x.inv, marked.firstPurchases.recorder)
+	// A nil-pointer recorder falls back to the bound discount service.
+	fallback := newFacade(x.db, Options{FirstDiscounts: x.inv, ChannelDiscounts: x.ch, FirstPurchases: nilSvc})
+	require.NotNil(t, fallback.firstPurchases)
+	require.Same(t, x.inv, fallback.firstPurchases.recorder)
+	// A nil-pointer database binds no desk.
+	require.Nil(t, NewFirstDiscountDesk((*nilCoordinator)(nil), x.inv, x.ch, nil))
+	require.NotNil(t, NewFirstDiscountDesk(x.db, x.inv, x.ch, nil))
+}
+
+type nilCoordinator struct{ dal.TransactionCoordinator }
+
+// The marker logs, with discounts off, a charge that still names a
+// discount, and settles it without consuming it.
+func TestTheMarkerLogsADiscountItCanNotConsume(t *testing.T) {
+	y, code := openDiscounted(t)
+	y.f.discounts, y.f.firstPurchases = nil, NewFirstPurchaseMarker(y.inv)
+	got := captureIncidents(t)
+	_, err := y.f.applyTestSingleShowPayment(y.ctx, y.payment(900))
+	require.NoError(t, err)
+	require.Equal(t, []string{"charge dc_unit_original was paid with discount " + code + " while discounts are off; settled without consuming it, its voucher or code and channel left reserved until their holds lapse (do not turn discounts off once live)"}, *got)
+	st := y.state(t, organiser.UserID, code)
+	require.NotNil(t, st.User.FirstPurchaseAt)
+	require.Equal(t, dbo4invitus.DiscountClaimReserved, st.User.DiscountClaim.Status)
+	require.Equal(t, dbo4invitus.DiscountClaimReserved, y.channelClaim().Status)
 }

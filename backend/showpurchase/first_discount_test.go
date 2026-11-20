@@ -403,9 +403,20 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 // A nil desk pointer binds no discounts: codes are ignored, never refused by
 // a desk that can not answer.
 func TestANilDeskBindsNoDiscounts(t *testing.T) {
-	c, _, _, _, _ := discountedPacks(t)
-	require.Same(t, c, c.WithDiscounts((*packDesk)(nil)))
-	require.Nil(t, c.discounts)
+	c, _, _, scope, loc := discountedPacks(t)
+	var typedNil PackDiscounts = (*packDesk)(nil) // a non-nil interface holding a nil pointer
+	require.True(t, typedNil != nil)
+	require.Same(t, c, c.WithDiscounts(typedNil))
+	require.True(t, c.discounts == nil) // the interface itself, not its pointer
+	// Codes are then ignored: the quote carries no discount and calls no desk
+	// (a nil *packDesk would panic).
+	q, err := c.QuoteDiscounted(t.Context(), scope, loc, "pack5", "req", []string{"ABCDEFGH"})
+	require.NoError(t, err)
+	require.Nil(t, q.Discount)
 	require.Same(t, c, c.WithDiscounts(nil))
-	require.Nil(t, c.discounts)
+	require.True(t, c.discounts == nil)
+	// A real desk stays bound.
+	desk := &packDesk{quote: code1000(7500)}
+	c.WithDiscounts(desk)
+	require.True(t, c.discounts == PackDiscounts(desk))
 }
