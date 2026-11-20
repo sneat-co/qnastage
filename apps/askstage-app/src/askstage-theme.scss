@@ -127,6 +127,16 @@ ion-button {
   font-weight: 700;
 }
 
+/* Fully round sides need room: Ionic's default 1em side padding leaves the
+ * label and icon crowding the curve. Text buttons get 1.5em; clear and
+ * icon-only buttons keep their own padding.
+ * :root:root outranks the scoped 8px padding the shared email form sets on its
+ * own buttons at phone widths. */
+:root:root ion-button:not(.button-has-icon-only):not([fill='clear']) {
+  --padding-start: 1.5em;
+  --padding-end: 1.5em;
+}
+
 ion-card {
   border: 1px solid var(--askstage-line);
   border-radius: var(--askstage-radius);
