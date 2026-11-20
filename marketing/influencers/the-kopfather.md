@@ -8,9 +8,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 9024
+  count: 8990
   source: https://x.com/TheKopfather88
-  as_of: '2026-11-17'
+  as_of: '2026-11-20'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/TheKopfather88/status/2122465447219966371
@@ -25,7 +25,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: X following (9,084) is close to followers (follow-back pattern); YouTube subscriber count not read (handle lookup failed)
 first_seen: '2026-11-17'
-last_checked: '2026-11-17'
+last_checked: '2026-11-20'
 ---
 
 # TheKopfather (Uncle Rodz TV)
@@ -46,3 +46,5 @@ Liverpool fan channel that has just started a weekly Monday-night call-in show: 
 
 ## Flags
 X following (9,084) is close to followers (follow-back pattern); YouTube subscriber count not read (handle lookup failed)
+
+_Refreshed 2026-11-20 (run 5): X followers re-read: 8,990 (was 9,024)._

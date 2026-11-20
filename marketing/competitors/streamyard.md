@@ -21,8 +21,10 @@ sources:
 - https://support.streamyard.com/hc/en-us/articles/16004149003796-How-to-Create-a-Call-in-Show-using-StreamYard
 - https://x.com/TheXMatriarch/status/2098153535435104454
 - https://x.com/CandyDigital/status/2091983112527876578
+- https://new.streamyard.com/keep-track-of-which-comments-you-ve-already-shown-2OvJL2
+- https://new.streamyard.com/what-s-new-at-streamyard-november-recap-2Ol0QM
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-20'
 ---
 
 # StreamYard
@@ -53,3 +55,6 @@ The incumbent AskStage hosts are already using for call-ins. AskStage should sit
 - https://support.streamyard.com/hc/en-us/articles/16004149003796-How-to-Create-a-Call-in-Show-using-StreamYard
 - https://x.com/TheXMatriarch/status/2098153535435104454
 - https://x.com/CandyDigital/status/2091983112527876578
+
+## Updates
+- Read 2026-11-20 (older updates, newly recorded): comments already shown on stage are now marked (about 6 months ago); Chat Overlay 2.0 with 'automatic question detection', notes/teleprompter, sounds and a QR code generator for guest invites (about 12 months ago). No price change found.

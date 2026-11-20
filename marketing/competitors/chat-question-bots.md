@@ -18,8 +18,10 @@ sources:
 - https://asklive.co/en/
 - https://bloopbot.com/features/viewer-questions
 - https://www.reddit.com/r/Twitch_DE/comments/1rulj8i/ich_baue_gerade_ein_tool_damit_chatfragen_im/
+- https://www.questboard.icu/
+- https://aghenor.tv/en/widgets
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-20'
 ---
 
 # Chat question bots and overlays (Senchabot, AskLive, Bloopbot, QuestBoard)
@@ -47,3 +49,6 @@ Shows the pain is real enough that streamers build their own. AskStage is the cr
 - https://asklive.co/en/
 - https://bloopbot.com/features/viewer-questions
 - https://www.reddit.com/r/Twitch_DE/comments/1rulj8i/ich_baue_gerade_ein_tool_damit_chatfragen_im/
+
+## Updates
+- 2026-11-20: QuestBoard now has a public site (questboard.icu): collects questions from Twitch chat and a public form, moderates and prioritises them in a dashboard, and shows them in stream via an OBS widget ('Valuable questions get lost in fast-moving chats'). Aghenor.TV offers free OBS widgets including a Question Wall (viewers submit with !q). Both are Twitch-centric, with no upvotes from a web page, video questions or call-ins.

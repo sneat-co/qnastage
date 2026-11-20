@@ -1,0 +1,49 @@
+---
+id: caribbean-cricket-podcast
+name: Caribbean Cricket Podcast
+handles:
+  youtube: '@CaribbeanCricketPodcast'
+platforms:
+- YouTube/live
+- podcast
+audience:
+- platform: YouTube
+  count: 19000
+  source: https://www.youtube.com/@CaribbeanCricketPodcast
+  as_of: '2026-11-20'
+  note: shown as 19K
+audience_band: 1k-50k
+ama_evidence:
+- url: https://www.youtube.com/watch?v=sut9hD7DrNM
+  date: ~2026-11-18
+  note: '"Caribbean Cricket Podcast - Live call in show #90" (streamed ~2 days before 2026-11-20; numbered series)'
+contact_route: 'Pointer only: YouTube About page'
+timezone: not confirmed (channel country United Kingdom; covers West Indies cricket)
+region: Europe
+why_fit: 'Already on episode 90 of a live call-in show: a long-running call-in format whose fans span the UK and the Caribbean, so screened video callers and questions sent ahead across time zones fit well.'
+priority: high
+top10_rank: null
+outreach_status: not_contacted
+flags: none found
+first_seen: '2026-11-20'
+last_checked: '2026-11-20'
+---
+
+# Caribbean Cricket Podcast
+
+- **Handles:** youtube: @CaribbeanCricketPodcast
+- **Audience:** YouTube 19,000 ([source](https://www.youtube.com/@CaribbeanCricketPodcast), 2026-11-20)
+- **Band:** 1k-50k
+- **Time zone:** not confirmed (channel country United Kingdom; covers West Indies cricket) (Europe)
+- **Priority:** high
+- **Outreach status:** not_contacted
+- **Contact route (pointer only):** Pointer only: YouTube About page
+
+## AMA / live Q&A evidence
+- ~2026-11-18: "Caribbean Cricket Podcast - Live call in show #90" (streamed ~2 days before 2026-11-20; numbered series) — https://www.youtube.com/watch?v=sut9hD7DrNM
+
+## Why they fit
+Already on episode 90 of a live call-in show: a long-running call-in format whose fans span the UK and the Caribbean, so screened video callers and questions sent ahead across time zones fit well.
+
+## Flags
+none found

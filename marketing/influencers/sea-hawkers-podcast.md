@@ -10,9 +10,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 4918
+  count: 4917
   source: https://x.com/SeaHawkersPod
-  as_of: '2026-11-17'
+  as_of: '2026-11-20'
 - platform: YouTube
   count: 6890
   source: https://www.youtube.com/@SeaHawkersPodcast
@@ -32,7 +32,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: none found
 first_seen: '2026-11-17'
-last_checked: '2026-11-17'
+last_checked: '2026-11-20'
 ---
 
 # Sea Hawkers Podcast
@@ -53,3 +53,5 @@ Fan podcast that has just launched a morning call-in show on YouTube: early in t
 
 ## Flags
 none found
+
+_Refreshed 2026-11-20 (run 5): X followers re-read: 4,917 (was 4,918)._
