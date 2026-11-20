@@ -19,6 +19,7 @@ import (
 	"github.com/sneat-co/askstage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
 // SingleShowCheckoutTerms identifies the exact host-owned text accepted by the
@@ -439,6 +440,16 @@ func (f *Facade) singleShowDiscount(ctx context.Context, tx dal.ReadwriteTransac
 	if code == "" && len(codes) == 0 {
 		return nil, nil
 	}
+	if in.channel.ID == "" {
+		// A plan's channel gets its ID only at go-live: until then it is the
+		// Space's one linked channel on the show's platform, if exactly one.
+		// The show is not rewritten; the claim names the channel.
+		id, err := linkedChannelID(ctx, tx, show.SpaceID, s.Channel.Platform)
+		if err != nil {
+			return nil, err
+		}
+		in.channel.ID = id
+	}
 	if s.Charge == nil {
 		return f.discounts.decideTx(ctx, tx, in)
 	}
@@ -455,4 +466,25 @@ func (f *Facade) singleShowDiscount(ctx context.Context, tx dal.ReadwriteTransac
 		return nil, showpurchase.ErrPurchaseQuoteChanged // the frozen discount can no longer be held
 	}
 	return plan, nil
+}
+
+// linkedChannelID is the immutable ID of the Space's only linked channel on
+// platform (the Space record's channels, kept by videostreaming's link and
+// unlink), or "" when none or several are linked there.
+func linkedChannelID(ctx context.Context, tx dal.ReadwriteTransaction, spaceID coretypes.SpaceID, platform string) (string, error) {
+	space, _, _, err := readSpaceRecord(ctx, tx, spaceID)
+	if err != nil {
+		return "", err
+	}
+	id := ""
+	for _, ch := range space.Channels {
+		if ch.Platform != platform {
+			continue
+		}
+		if id != "" {
+			return "", nil // several: the show must name its channel
+		}
+		id = ch.ChannelID
+	}
+	return id, nil
 }

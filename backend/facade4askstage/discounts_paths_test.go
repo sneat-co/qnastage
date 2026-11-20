@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
@@ -334,4 +336,54 @@ func TestPackDiscountDesk(t *testing.T) {
 	none, err := d.PrepareFirstPurchaseTx(x.ctx, nil, "", code, req.OrderID, x.clock.t)
 	require.NoError(t, err)
 	require.Nil(t, none)
+}
+
+func TestDiscountedCheckoutResolvesThePlansLinkedChannel(t *testing.T) {
+	for name, tc := range map[string]struct {
+		linked []dbo4askstage.SpaceChannel
+		want   string // the discount's reason, "" when it applies
+	}{
+		"none":           {nil, DiscountReasonLinkChannel},
+		"other platform": {[]dbo4askstage.SpaceChannel{{Platform: "twitch", ChannelID: "tw1"}}, DiscountReasonLinkChannel},
+		"one":            {[]dbo4askstage.SpaceChannel{{Platform: "twitch", ChannelID: "tw1"}, {Platform: "youtube", ChannelID: discChannelID}}, ""},
+		"two":            {[]dbo4askstage.SpaceChannel{{Platform: "youtube", ChannelID: discChannelID}, {Platform: "youtube", ChannelID: "UCbbbbbbbbbbbbbbbbbbbbbb"}}, DiscountReasonLinkChannel},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := newDiscountCheckout(t, "0")
+			s := x.readShow()
+			s.Channel.ChannelID = "" // a plan: its channel ID is set at go-live
+			x.setRecord(dal4askstage.NewShowKey(x.show), s)
+			for _, ch := range tc.linked {
+				require.NoError(t, inTx(t, x.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+					return LinkSpaceChannel(ctx, tx, x.show.SpaceID, ch)
+				}))
+			}
+			code := x.code(t, "uAnn")
+			q, req := x.quote(t, code)
+			require.Equal(t, tc.want, q.Discount.Reason)
+			if tc.want != "" {
+				return
+			}
+			require.True(t, q.Discount.Applies())
+			_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+			require.NoError(t, err)
+			require.Equal(t, dbo4invitus.DiscountClaimReserved, x.channelClaim().Status)
+			require.Equal(t, discChannelID, x.state(t, organiser.UserID, code).User.DiscountClaim.Channel.ChannelID)
+			require.Empty(t, x.readShow().Channel.ChannelID) // the show is not rewritten
+		})
+	}
+	t.Run("read failure", func(t *testing.T) {
+		x := newDiscountCheckout(t, "0")
+		require.ErrorIs(t, inTx(t, &faultyDB{inner: x.db, failAt: 1}, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			_, err := linkedChannelID(ctx, tx, x.show.SpaceID, "youtube")
+			return err
+		}), errFault)
+		s := x.readShow()
+		s.Channel.ChannelID = ""
+		x.setRecord(dal4askstage.NewShowKey(x.show), s)
+		require.Error(t, inTx(t, &faultyDB{inner: x.db, failAt: 1}, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			_, err := x.f.singleShowDiscount(ctx, tx, organiser, x.show, s, 1900, []string{"ABCDEFGH"}, false)
+			return err
+		}))
+	})
 }
