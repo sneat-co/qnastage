@@ -1,0 +1,19 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "code": "FREECODE22",
+    "spaceID": "spacezulu7q",
+    "units": 2,
+    "band": "1",
+    "periodEnd": "2027-11-20T18:00:01.1Z",
+    "target": {
+      "kind": "email",
+      "email": "ann@example.com"
+    }
+  }
+}
