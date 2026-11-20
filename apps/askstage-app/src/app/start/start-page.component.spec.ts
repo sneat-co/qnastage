@@ -90,10 +90,13 @@ describe('StartPageComponent (/start)', () => {
     JSON.parse(localStorage.getItem(DISCOUNT_LINKS_KEY) ?? '{}');
 
   let userID: BehaviorSubject<string | undefined>;
+  /** /studio's guard: a slow one overlaps /start's own URL update. */
+  let studioGate: boolean | Promise<boolean>;
 
   beforeEach(() => {
     localStorage.clear();
     userID = new BehaviorSubject<string | undefined>('uid-a');
+    studioGate = true;
     uid = 'uid-a';
     authUser = new BehaviorSubject<
       { uid: string; isAnonymous: boolean } | null | undefined
@@ -124,7 +127,11 @@ describe('StartPageComponent (/start)', () => {
         provideRouter(
           [
             { path: 'start', component: StartPageComponent },
-            { path: 'studio', component: StubPage },
+            {
+              path: 'studio',
+              component: StubPage,
+              canActivate: [() => studioGate],
+            },
             { path: 'studio/show/:code', component: StubPage },
           ],
           withComponentInputBinding(),
@@ -508,12 +515,56 @@ describe('StartPageComponent (/start)', () => {
     expect(held()).toMatchObject({ code: 'ASK7QX2P', owner: 'uid-a' });
   });
 
+  it('reaches Studio even when Studio is slow to open, with the voucher kept', async () => {
+    channels.myChannels.mockResolvedValue([
+      {
+        platform: 'youtube',
+        channelID: 'UCx',
+        title: 'Mine',
+        status: 'verified',
+      },
+    ]);
+    let openStudio: (open: boolean) => void = () => undefined;
+    studioGate = new Promise<boolean>((r) => (openStudio = r));
+    signedIn.next(true);
+    const h = await open('/start?voucher=GIFT2345AB');
+    await settle(h);
+    openStudio(true);
+    await settle(h);
+    expect(url()).toBe('/studio');
+    expect(held()).toMatchObject({ voucher: 'GIFT2345AB', owner: 'uid-a' });
+  });
+
+  it('a redirect return with a voucher continues, then reaches the show', async () => {
+    signedIn.next(true);
+    await back(
+      '/start?channel=twitch.tv%2Fthecreator&platform=twitch&voucher=GIFT2345AB',
+    );
+    expect(createShow).toHaveBeenCalledTimes(1);
+    expect(url()).toBe('/studio/show/k7f2xm');
+  });
+
+  it('stays usable on the channel step when the way to Studio is refused', async () => {
+    channels.myChannels.mockResolvedValue([
+      {
+        platform: 'youtube',
+        channelID: 'UCx',
+        title: 'Mine',
+        status: 'verified',
+      },
+    ]);
+    studioGate = false;
+    signedIn.next(true);
+    const h = await open('/start');
+    expect(has(h, 'channel')).toBe(true);
+  });
+
   it('drops the note when another account takes over without a sign-out', async () => {
     signedIn.next(true);
     const h = await open('/start?voucher=GIFT2345AB');
     expect(text(h, 'discount-note')).toContain('gift voucher');
-    userID.next('uid-b');
     authUser.next({ uid: 'uid-b', isAnonymous: false });
+    userID.next('uid-b');
     await settle(h);
     expect(has(h, 'discount-note')).toBe(false);
   });

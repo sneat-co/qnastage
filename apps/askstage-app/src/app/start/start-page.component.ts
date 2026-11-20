@@ -901,16 +901,38 @@ export class StartPageComponent implements OnInit {
 
   /** enter() has read the first view (and its sign-in return URL). */
   private entered = false;
-  /** Signed in, the IDs are kept: they leave this page's URL. */
+  /** The IDs left the URL once; set while the page navigates away. */
+  private stripped = false;
+  private leaving = false;
+  /**
+   * Signed in, the IDs are kept: they leave this page's URL, once, and
+   * never while the page is leaving (a navigation here would cancel that
+   * one; Neon review).
+   */
   private dropDiscountFromUrl(): void {
-    if (this.$signedIn() !== true || this.destroyed) return;
-    if (!this.voucher() && !this.code()) return;
+    if (this.stripped || this.leaving || this.destroyed) return;
+    if (this.$signedIn() !== true || (!this.voucher() && !this.code())) return;
+    this.stripped = true;
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { voucher: null, code: null },
       queryParamsHandling: 'merge',
+      preserveFragment: true,
       replaceUrl: true,
     });
+  }
+
+  /** Leaves /start; false (and the page stays usable) if it was cancelled. */
+  private async leave(commands: unknown[]): Promise<boolean> {
+    this.leaving = true;
+    try {
+      if (await this.router.navigate(commands, { replaceUrl: true }))
+        return true;
+    } catch {
+      // A failed navigation: the page stays.
+    }
+    this.leaving = false;
+    return false;
   }
 
   /** The link's IDs, each kept once per page; the note shows what is held. */
@@ -970,8 +992,7 @@ export class StartPageComponent implements OnInit {
       const mine = await this.channels.myChannels();
       if (this.destroyed) return;
       if (mine.some((c) => c.status === 'verified')) {
-        await this.router.navigate(['/studio'], { replaceUrl: true });
-        return;
+        if (await this.leave(['/studio'])) return;
       }
     } catch {
       // No channel module or no answer: the channel step still works.
@@ -1211,8 +1232,6 @@ export class StartPageComponent implements OnInit {
     if (!show || this.destroyed) return;
     this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);
     this.lookup.hold(show);
-    await this.router.navigate(['/studio/show', show.code], {
-      replaceUrl: true,
-    });
+    await this.leave(['/studio/show', show.code]);
   }
 }
