@@ -3,6 +3,7 @@ package purchase4askstage
 import (
 	"bytes"
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -92,7 +93,7 @@ func TestACreatorPackSettledUnderTheMarkerRecordsTheFirstPurchase(t *testing.T) 
 	// is unbound, not a recorder.
 	require.True(t, c.WithFirstPurchases(f.NewFirstPurchaseMarker(nil)).first == nil) // the interface itself is nil
 	var desk FirstPurchases = (*f.FirstDiscountDesk)(nil)                             // a nil desk through an interface
-	require.True(t, desk != nil)
+	require.True(t, reflect.ValueOf(desk).Kind() == reflect.Pointer)                  // the interface is non-nil: it holds a pointer
 	require.True(t, c.WithFirstPurchases(desk).first == nil)
 	o := c.auth.original
 	// Bound to nothing, a pack still settles.

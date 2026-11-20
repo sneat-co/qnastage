@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -404,8 +405,8 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 // a desk that can not answer.
 func TestANilDeskBindsNoDiscounts(t *testing.T) {
 	c, _, _, scope, loc := discountedPacks(t)
-	var typedNil PackDiscounts = (*packDesk)(nil) // a non-nil interface holding a nil pointer
-	require.True(t, typedNil != nil)
+	var typedNil PackDiscounts = (*packDesk)(nil)                        // a non-nil interface holding a nil pointer
+	require.True(t, reflect.ValueOf(typedNil).Kind() == reflect.Pointer) // the interface is non-nil: it holds a pointer
 	require.Same(t, c, c.WithDiscounts(typedNil))
 	require.True(t, c.discounts == nil) // the interface itself, not its pointer
 	// Codes are then ignored: the quote carries no discount and calls no desk
