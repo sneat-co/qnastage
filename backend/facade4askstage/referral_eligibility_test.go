@@ -2,10 +2,13 @@ package facade4askstage
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/sneat-go-core/slugs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -77,4 +80,25 @@ func inTxEligible(t *testing.T, db dal.TransactionCoordinator, productID, userID
 	})
 	require.NoError(t, txErr)
 	return ok, err
+}
+
+// The query names slugs' storage by hand (it exports no collection or field
+// name): a claim made through slugs, live or released, must be found.
+func TestFirstShowReferralEligibilityFollowsSlugsStorage(t *testing.T) {
+	e := planEnv(t)
+	for i, release := range []bool{false, true} {
+		user, code := fmt.Sprintf("creator_%d", i), fmt.Sprintf("bcdfg%d", i+2)
+		require.NoError(t, e.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			if _, err := slugs.Claim(ctx, tx, showSlugNamespace(), code, "space/show", const4askstage.ShowSlugKind, slugs.WithClaimedBy(user)); err != nil {
+				return err
+			}
+			if release {
+				return slugs.Release(ctx, tx, showSlugNamespace(), code)
+			}
+			return nil
+		}))
+		ok, err := inTxEligible(t, e.db, DiscountProductID, user)
+		require.NoError(t, err)
+		require.False(t, ok, "a %s claim by %s must make them ineligible", map[bool]string{false: "live", true: "released"}[release], user)
+	}
 }

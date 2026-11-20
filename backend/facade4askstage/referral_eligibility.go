@@ -14,6 +14,20 @@ import (
 // creator (slugs.WithClaimedBy). Deleting a plan releases the code to a
 // tombstone, which keeps claimedBy, so the claims are durable show-creation
 // history per creator.
+//
+// Why this one check is complete for old data, too: create_show is the only
+// production writer of AskStage show records and of show-code claims, and it
+// has claimed each new show's code with WithClaimedBy since its first commit
+// (9d4be6a, 2026-11-14, "T0 create show with stamp and code claim in one
+// transaction"); every other slugs.Claim of this namespace in the history is
+// in a _test.go file. So no show predates claimedBy, and no claim is ever
+// deleted (Release leaves a tombstone). A check of show records instead would
+// be incomplete (DeleteShow removes the record) and need a cross-Space
+// collection-group query; Space membership would need a scan per Space.
+//
+// The slugs package exports neither its collection names nor its field
+// name; TestFirstShowReferralEligibilityFollowsSlugsStorage fails when they
+// change.
 const (
 	showClaimsNamespaces = "slugNamespaces" // slugs' namespace collection
 	showClaimsCollection = "claims"         // slugs' claims collection
