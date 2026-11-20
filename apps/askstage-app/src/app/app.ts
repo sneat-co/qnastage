@@ -1,4 +1,6 @@
 import { Component, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map, of } from 'rxjs';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { IonIcon } from '@ionic/angular/ion-icon';
 import { IonItem } from '@ionic/angular/ion-item';
@@ -14,6 +16,9 @@ import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import { BaseAppComponent } from '@sneat/app';
 import { ASKSTAGE_APP_HOME } from '@sneat/extension-askstage';
 import { AuthMenuItemComponent } from '@sneat/auth-ui';
+import { SneatAuthStateService } from '@sneat/auth-core';
+
+import { PLATFORM_ADMIN_EMAIL } from './admin/admin-api';
 
 // Extends BaseAppComponent for the shared app lifecycle (redirect sign-in
 // completion, title strategy, analytics). The side menu shows the signed-in
@@ -62,6 +67,17 @@ import { AuthMenuItemComponent } from '@sneat/auth-ui';
               <ion-icon name="mic-outline" slot="start" />
               <ion-label>Studio</ion-label>
             </ion-item>
+            @if (isAdmin()) {
+              <ion-item
+                routerLink="/admin"
+                routerLinkActive="active"
+                data-test="admin-menu"
+                (click)="menu.close()"
+              >
+                <ion-icon name="shield-checkmark-outline" slot="start" />
+                <ion-label>Admin</ion-label>
+              </ion-item>
+            }
           </ion-list>
           <sneat-auth-menu-item />
         </ion-content>
@@ -89,4 +105,11 @@ import { AuthMenuItemComponent } from '@sneat/auth-ui';
 })
 export class App extends BaseAppComponent {
   protected readonly appHome = inject(ASKSTAGE_APP_HOME);
+  // Only hides the menu item for others; the server checks the admin.
+  protected readonly isAdmin = toSignal(
+    (
+      inject(SneatAuthStateService, { optional: true })?.authUser ?? of(null)
+    ).pipe(map((user) => user?.email?.toLowerCase() === PLATFORM_ADMIN_EMAIL)),
+    { initialValue: false },
+  );
 }

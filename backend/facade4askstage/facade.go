@@ -21,6 +21,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
+	"github.com/sneat-co/askstage/backend/admin4askstage"
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
@@ -298,6 +299,19 @@ type Options struct {
 	// at every eligible non-demo paid settlement, whether discounts are on
 	// or off: a fact about the purchase. FirstDiscounts serves it when set.
 	FirstPurchases FirstPurchaseRecorder
+	// PlatformAdmin is the host's platform-admin check (/admin; founder,
+	// 2026-11-20: alex@sneat.co only, verified Google or Microsoft sign-in),
+	// asked on every admin request. Nil serves no admin route.
+	PlatformAdmin PlatformAdminCheck
+	// Admin binds the admin view's ports and switches (admin4askstage).
+	Admin admin4askstage.Config
+	// FreeShows claims platform-admin free-show codes (Invitus); nil, no
+	// code can be claimed.
+	FreeShows FreeShows
+	// ClaimantEmail reads userID's account email (and whether it is
+	// verified), for an email free-show code. The host refuses a userID other
+	// than the request's signed-in user. Nil: email codes can't be claimed.
+	ClaimantEmail func(ctx context.Context, userID string) (FreeShowsClaimant, error)
 
 	limitFollowUpPlacements bool
 }
@@ -388,7 +402,11 @@ type Facade struct {
 	discounts *FirstDiscountDesk
 	// firstPurchases records first purchases when the desk is off.
 	firstPurchases *FirstPurchaseMarker
-	calls          atomic.Uint64 // numbers calls, for a token a repeated request cannot share
+	// freeShows and adminChannels serve free-show claims (free_shows.go).
+	freeShows     FreeShows
+	adminChannels admin4askstage.Channels
+	claimantEmail func(ctx context.Context, userID string) (FreeShowsClaimant, error)
+	calls         atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 	// sweepQuery, when set, replaces the sweep's query (tests only: the
 	// in-memory adapter cannot continue a query ordered by a field).
 	sweepQuery func(ctx context.Context, now time.Time, after dal.Cursor) ([]record.Record, dal.Cursor, error)
@@ -437,6 +455,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		recorder = o.FirstDiscounts
 	}
 	f.firstPurchases = NewFirstPurchaseMarker(recorder)
+	f.freeShows, f.adminChannels, f.claimantEmail = o.FreeShows, o.Admin.Channels, o.ClaimantEmail
 	return f
 }
 

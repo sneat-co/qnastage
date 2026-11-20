@@ -46,6 +46,17 @@ func NewPurchasesRef(spaceID coretypes.SpaceID) dal.CollectionRef {
 	return dal.NewCollectionRef(const4askstage.PurchasesCollection, "", NewSpaceRecordKey(spaceID))
 }
 
+// NewFreeShowGrantKey is spaces/{space}/ext/askstage/freeShowGrants/{codeID},
+// the free shows one code granted the Space (storage F2).
+func NewFreeShowGrantKey(spaceID coretypes.SpaceID, codeID string) *record.Key {
+	return record.NewKeyWithParentAndID(NewSpaceRecordKey(spaceID), const4askstage.FreeShowGrantsCollection, codeID)
+}
+
+// NewFreeShowGrantsRef is the collection of a Space's free-show grants.
+func NewFreeShowGrantsRef(spaceID coretypes.SpaceID) dal.CollectionRef {
+	return dal.NewCollectionRef(const4askstage.FreeShowGrantsCollection, "", NewSpaceRecordKey(spaceID))
+}
+
 // NewShowsRef is the collection spaces/{space}/ext/askstage/shows, for T0's
 // count of shows not started and the list of plans (Sheet 1a, R2: the state
 // index).

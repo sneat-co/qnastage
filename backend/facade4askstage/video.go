@@ -243,6 +243,9 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 		if err := f.paidChannelGate(ctx, tx, s, asked); err != nil {
 			return err
 		}
+		if err := grantChannelGate(ctx, tx, show, s, asked); err != nil {
+			return err
+		}
 		if err := f.videoPurchaseGate(ctx, tx, show, s, approved); err != nil {
 			return err
 		}

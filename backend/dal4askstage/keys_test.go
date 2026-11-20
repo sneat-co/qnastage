@@ -16,6 +16,8 @@ func TestKeys(t *testing.T) {
 		{"show", NewShowKey(show).String(), base},
 		{"purchase document", NewPurchaseKey(show.SpaceID, "in_123").String(), "spaces/space1/ext/askstage/purchases/in_123"},
 		{"purchase collection", NewPurchasesRef(show.SpaceID).Parent().String() + "/" + NewPurchasesRef(show.SpaceID).Name(), "spaces/space1/ext/askstage/purchases"},
+		{"free-show grant", NewFreeShowGrantKey(show.SpaceID, "FREECODE22").String(), "spaces/space1/ext/askstage/freeShowGrants/FREECODE22"},
+		{"free-show grants", NewFreeShowGrantsRef(show.SpaceID).Parent().String() + "/" + NewFreeShowGrantsRef(show.SpaceID).Name(), "spaces/space1/ext/askstage/freeShowGrants"},
 		{"shows", NewShowsRef(show.SpaceID).Parent().String() + "/" + NewShowsRef(show.SpaceID).Name(), "spaces/space1/ext/askstage/shows"},
 		{"follow-up room", NewFollowUpKey(show, roomID).String(), base + "/followUps/" + roomID},
 		{"follow-up collection", followUps.Parent().String() + "/" + followUps.Name(), base + "/followUps"},
