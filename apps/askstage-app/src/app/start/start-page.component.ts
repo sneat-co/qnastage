@@ -208,7 +208,7 @@ export function draftTitle(topic: string, channel: StartChannel): string {
                       <span aria-hidden="true">{{ initial(ch) }}</span>
                     </ion-avatar>
                     <ion-label>
-                      <h3>{{ ch.handle }}</h3>
+                      <h3 class="handle">{{ ch.handle }}</h3>
                       <p>
                         {{ platformName(ch.platform) }} ·
                         <a
@@ -273,7 +273,7 @@ export function draftTitle(topic: string, channel: StartChannel): string {
                   <span aria-hidden="true">{{ initial(ch) }}</span>
                 </ion-avatar>
                 <ion-label>
-                  <h3>{{ ch.handle }}</h3>
+                  <h3 class="handle">{{ ch.handle }}</h3>
                   <p>{{ platformName(ch.platform) }}</p>
                 </ion-label>
               </ion-item>
@@ -508,6 +508,9 @@ export function draftTitle(topic: string, channel: StartChannel): string {
     }
     ion-avatar.twitch {
       background: #6441a5;
+    }
+    .handle {
+      font-weight: 700;
     }
     .preview a {
       color: inherit;
