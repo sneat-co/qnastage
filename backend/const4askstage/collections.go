@@ -18,6 +18,12 @@ const (
 
 	// PurchasesCollection holds settled packs and settled subscription periods.
 	PurchasesCollection = "purchases"
+	// FreeShowGrantsCollection holds the free shows a platform admin's code
+	// granted a Space (storage F2, approved 2026-11-20), one per code.
+	FreeShowGrantsCollection = "freeShowGrants"
+	// FreeShowGrantIDPrefix starts a show's purchaseID when a free-show
+	// grant funds it: "fsg_" + the code.
+	FreeShowGrantIDPrefix = "fsg_"
 
 	// QuestionsCollection holds one record per question (Sheet A).
 	QuestionsCollection = "questions"

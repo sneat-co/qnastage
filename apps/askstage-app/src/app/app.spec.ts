@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { getStandardSneatProviders } from '@sneat/app';
 import { askstageAppEnvironmentConfig } from '../environments/environment';
+import { SneatAuthStateService } from '@sneat/auth-core';
+import { BehaviorSubject } from 'rxjs';
 import { App } from './app';
 import { provideAskstageRouter } from './app-router';
 
@@ -82,5 +84,25 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(join.classList.contains('active')).toBe(false);
+  });
+
+  it('shows Admin in the side menu to the platform admin email only', () => {
+    const authUser = new BehaviorSubject<{ email?: string } | null>(null);
+    TestBed.overrideProvider(SneatAuthStateService, {
+      useValue: { authUser, authState: authUser, authStatus: authUser },
+    });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const admin = () =>
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-test="admin-menu"]',
+      );
+    expect(admin()).toBeNull();
+    authUser.next({ email: 'someone@example.com' });
+    fixture.detectChanges();
+    expect(admin()).toBeNull();
+    authUser.next({ email: 'Alex@Sneat.co' });
+    fixture.detectChanges();
+    expect(admin()?.getAttribute('href')).toBe('/admin');
   });
 });

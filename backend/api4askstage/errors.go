@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/sneat-co/askstage/backend/admin4askstage"
 	"github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/askstage/backend/showpurchase"
+	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
 	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/strongo/logus"
 )
@@ -69,6 +71,16 @@ var errorTable = []struct {
 	{[]error{showpurchase.ErrRedemptionAudienceUnavailable}, apiError{http.StatusServiceUnavailable, "redemption_audience_unavailable", "Audience verification is temporarily unavailable. Please try again.", 1, ""}},
 	{[]error{facade4askstage.ErrUnauthenticated, facade.ErrUnauthorized}, apiError{http.StatusUnauthorized, "unauthenticated", "Sign in to do this.", 0, ""}},
 	{[]error{facade4askstage.ErrBoostAccountRequired}, apiError{http.StatusForbidden, "boost_account_required", "Sign in with the same full account to manage question credits.", 0, ""}},
+	{[]error{facade4askstage.ErrNotPlatformAdmin}, apiError{http.StatusForbidden, "admin_only", "Only the platform admin can open this.", 0, ""}},
+	{[]error{admin4askstage.ErrUnavailable}, apiError{http.StatusServiceUnavailable, "admin_unavailable", "This admin section is not available on this server.", 0, ""}},
+	{[]error{facade4askstage.ErrFreeShowsNotYours}, apiError{http.StatusForbidden, "free_shows_not_yours", "This code is for another account or channel.", 0, ""}},
+	{[]error{facade4askstage.ErrFreeShowsEmailUnverified}, apiError{http.StatusForbidden, "email_not_verified", "Verify your email address, then claim the code again.", 0, ""}},
+	{[]error{facade4askstage.ErrFreeShowsChannelNotLinked}, apiError{http.StatusConflict, "channel_not_linked", "Link the channel to this team first.", 0, ""}},
+	{[]error{facade4askstage.ErrFreeShowsUnavailable}, apiError{http.StatusServiceUnavailable, "free_shows_unavailable", "Free-show codes are not available right now.", 0, ""}},
+	{[]error{discount4invitus.ErrFreeShowsNotFound}, apiError{http.StatusNotFound, "free_shows_not_found", "No such free-show code.", 0, ""}},
+	{[]error{discount4invitus.ErrFreeShowsClaimed}, apiError{http.StatusConflict, "free_shows_claimed", "This code was already claimed.", 0, ""}},
+	{[]error{discount4invitus.ErrFreeShowsClosed}, apiError{http.StatusGone, "free_shows_closed", "This code is revoked or expired.", 0, ""}},
+	{[]error{discount4invitus.ErrBadFreeShows}, apiError{http.StatusBadRequest, "bad_request", "The request is not valid.", 0, ""}},
 	{[]error{facade4askstage.ErrForbidden}, apiError{http.StatusForbidden, "forbidden", "You are not on this show's team for this action.", 0, ""}},
 	{[]error{facade4askstage.ErrShowNotFound}, apiError{http.StatusNotFound, "show_not_found", "No show has this code.", 0, ""}},
 	{[]error{facade4askstage.ErrGuestInviteInvalid}, apiError{http.StatusNotFound, "guest_invite_invalid", "This invite link is not valid.", 0, ""}},
@@ -81,12 +93,13 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrGuestInvitesUnavailable}, apiError{http.StatusServiceUnavailable, "guest_invites_unavailable", "Guest invites are not available right now.", 0, ""}},
 	{[]error{facade4askstage.ErrChannelHandleNotFound}, apiError{http.StatusNotFound, "channel_not_found", "No channel answers to this link.", 0, ""}},
 	{[]error{facade4askstage.ErrChannelsUnavailable}, apiError{http.StatusServiceUnavailable, "channels_unavailable", "Channel links are not available right now.", 0, ""}},
+	{[]error{discount4invitus.ErrDiscountNotFound, discount4invitus.ErrWrongTargetType}, apiError{http.StatusNotFound, "discount_not_found", "No such voucher or code.", 0, ""}},
 	{[]error{facade4askstage.ErrDiscountNotFound}, apiError{http.StatusNotFound, "discount_not_found", "No such voucher or code of yours.", 0, ""}},
-	{[]error{facade4askstage.ErrDiscountInUse}, apiError{http.StatusConflict, "discount_in_use", "This voucher is used or held by a checkout.", 0, ""}},
+	{[]error{facade4askstage.ErrDiscountInUse, discount4invitus.ErrDiscountInUse}, apiError{http.StatusConflict, "discount_in_use", "This voucher is used or held by a checkout.", 0, ""}},
 	{[]error{facade4askstage.ErrDiscountsUnavailable}, apiError{http.StatusServiceUnavailable, "discounts_unavailable", "Discounts are not available right now.", 0, ""}},
 	{[]error{facade4askstage.ErrQuestionNotFound}, apiError{http.StatusNotFound, "question_not_found", "No such question in this show.", 0, ""}},
 	{[]error{errNoRoute}, apiError{http.StatusNotFound, "not_found", "No such address.", 0, ""}},
-	{[]error{facade4askstage.ErrBadRequest, errBadBody, showpurchase.ErrInvalid}, apiError{http.StatusBadRequest, "bad_request", "The request is not valid.", 0, ""}},
+	{[]error{facade4askstage.ErrBadRequest, errBadBody, showpurchase.ErrInvalid, admin4askstage.ErrBadRequest}, apiError{http.StatusBadRequest, "bad_request", "The request is not valid.", 0, ""}},
 	{[]error{errBodyTooLarge}, apiError{http.StatusRequestEntityTooLarge, "body_too_large", "The request is too large.", 0, ""}},
 	{[]error{facade4askstage.ErrTooFast}, apiError{http.StatusTooManyRequests, "too_fast", "One action a second; try again.", 1, ""}},
 	{[]error{facade4askstage.ErrTryAgain, facade4askstage.ErrNoFreeCode, context.Canceled, context.DeadlineExceeded}, apiError{http.StatusServiceUnavailable, "try_again", "Busy; try again in a few seconds.", 2, ""}},

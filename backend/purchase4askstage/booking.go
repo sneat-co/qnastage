@@ -25,6 +25,9 @@ type bookings struct {
 }
 
 func (b *bookings) CheckShowFunding(ctx context.Context, tx dal.ReadTransaction, p s.Purchase) error {
+	if IsGrantID(p.ID) {
+		return nil // a free-show grant has no payment to check
+	}
 	return b.funding.CheckFunding(ctx, tx, p.Scope, p.OrderID, p.ID, p.PaymentID)
 }
 func (store *Store) ShowReservations(e ShowEvidence) (f.PurchasedShows, error) {
@@ -58,7 +61,14 @@ func (b *bookings) ReadForPublish(ctx context.Context, tx dal.ReadwriteTransacti
 		return f.Booking{}, err
 	}
 	book, err := readList(ctx, tx, scope, "payerUserID", actor.UserID)
-	return f.Booking{Scope: scope, Tier: tier, Book: book}, err
+	if err != nil {
+		return f.Booking{}, err
+	}
+	grants, err := readGrants(ctx, tx, scope, stored.Channel)
+	if err != nil {
+		return f.Booking{}, err
+	}
+	return f.Booking{Scope: scope, Tier: tier, Book: append(book, grants...)}, nil
 }
 func (b *bookings) ReadBooking(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef) (f.Booking, error) {
 	if !validID(show.ShowID) || coretypes.ValidateSpaceID(show.SpaceID) != nil {
@@ -68,7 +78,11 @@ func (b *bookings) ReadBooking(ctx context.Context, tx dal.ReadwriteTransaction,
 	if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewShowKey(show), &stored)); err != nil {
 		return f.Booking{}, err
 	}
-	p, err := readOne(ctx, tx, string(show.SpaceID), stored.PurchaseID)
+	read := readOne
+	if IsGrantID(stored.PurchaseID) {
+		read = readGrant
+	}
+	p, err := read(ctx, tx, string(show.SpaceID), stored.PurchaseID)
 	if err != nil {
 		return f.Booking{}, err
 	}
@@ -91,7 +105,11 @@ func (b *bookings) SaveBooking(ctx context.Context, tx dal.ReadwriteTransaction,
 	if err != nil {
 		return err
 	}
-	if err = writeOne(ctx, tx, *p); err != nil {
+	write := writeOne
+	if IsGrantID(p.ID) {
+		write = writeGrant
+	}
+	if err = write(ctx, tx, *p); err != nil {
 		return err
 	}
 	return tx.Update(ctx, dal4askstage.NewShowKey(show), []update.Update{update.ByFieldName("purchaseID", p.ID)})
