@@ -97,6 +97,8 @@ export class CallInTurnService implements OnDestroy {
   private readonly document = inject(DOCUMENT);
   private readonly media = inject(RoomCallHub);
   private session?: Session;
+  /** The last recorded answer had a turn (survives a failed read, L68). */
+  private onTurn = false;
   private running?: AbortController;
   private poll?: ReturnType<typeof setTimeout>;
   private ticker?: ReturnType<typeof setInterval>;
@@ -135,6 +137,7 @@ export class CallInTurnService implements OnDestroy {
     questionID?: string,
   ): void {
     this.close();
+    this.onTurn = false;
     this.session = { scope, audience, questionID };
     this.document.addEventListener('visibilitychange', this.visibilityChanged);
     this.visibilityChanged();
@@ -278,6 +281,7 @@ export class CallInTurnService implements OnDestroy {
   }
 
   private record(snapshot: Snapshot): void {
+    this.onTurn = !!snapshot.answer.turn;
     this.$snapshot.set(snapshot);
     this.$now.set(performance.now());
     this.$error.set(undefined);
@@ -315,7 +319,9 @@ export class CallInTurnService implements OnDestroy {
       ) {
         throw Error('Unexpected private call-in status');
       }
-      const before = this.$snapshot()?.answer.turn;
+      // Not this.$snapshot(): a failed read in between clears it, and the
+      // reaction must not be lost to one network blip.
+      const before = this.onTurn;
       this.record(snapshot);
       // The host ended the caller's turn (off stage): camera and microphone
       // go off in the call at once, before the room closes (L68).

@@ -296,4 +296,15 @@ describe('private caller turn', () => {
     await service.refresh();
     expect(media.mediaOff).toHaveBeenCalledOnce(); // no turn before either
   });
+
+  it('still turns camera and microphone off when a failed read came between (L68)', async () => {
+    const { service, read, media } = controller(answer(2, activeTurn));
+    service.open(activeScope, 'caller', activeTurn.questionID);
+    await settle();
+    read.mockRejectedValueOnce({ status: 0 });
+    await service.refresh();
+    read.mockResolvedValueOnce(answer(3));
+    await service.refresh();
+    expect(media.mediaOff).toHaveBeenCalledOnce();
+  });
 });
