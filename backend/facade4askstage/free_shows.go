@@ -3,6 +3,7 @@ package facade4askstage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/sneat-co/askstage/backend/admin4askstage"
+	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
@@ -77,9 +79,9 @@ type FreeShowsClaimed struct {
 // ClaimFreeShows grants a free-show code's shows to req.SpaceID for caller.
 // The caller must own or administer the Space. Replaying a claim the caller
 // already made into the same Space answers it again.
-func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, who FreeShowsClaimant, req ClaimFreeShowsRequest) (FreeShowsClaimed, error) {
+func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, req ClaimFreeShowsRequest) (FreeShowsClaimed, error) {
 	var out FreeShowsClaimed
-	if unbound(f.freeShows) || (f.discounts == nil && f.firstPurchases == nil) {
+	if unbound(f.freeShows) || f.claimantEmail == nil || (f.discounts == nil && f.firstPurchases == nil) {
 		return out, ErrFreeShowsUnavailable
 	}
 	// A link's code is upper-case; a mistyped one is no such code.
@@ -117,11 +119,11 @@ func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, who FreeShow
 		}
 		return out, err
 	}
-	if err = f.checkFreeShowsTarget(ctx, caller, who, target); err != nil {
+	if err = f.checkFreeShowsTarget(ctx, caller, target); err != nil {
 		return out, err
 	}
-	now := f.clock().UTC().Truncate(time.Microsecond)
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		now := f.clock().UTC().Truncate(time.Microsecond) // per attempt: a retry claims at its own time
 		// Reads: the code, the Space record (a channel code needs the link),
 		// the grant (one per code) and the first-purchase state.
 		entry, err := f.freeShows.ReadFreeShowsTx(ctx, tx, req.Code)
@@ -187,7 +189,7 @@ func (f *Facade) replayed(ctx context.Context, caller Caller, req ClaimFreeShows
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		return tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewFreeShowGrantKey(req.SpaceID, req.Code), &grant))
 	})
-	if err != nil || grant.ClaimantUserID != caller.UserID {
+	if err != nil || grant.ClaimantUserID != caller.UserID || grant.CodeID != req.Code || grant.Validate() != nil {
 		return FreeShowsClaimed{}, false
 	}
 	return claimedFrom(req, &grant), true
@@ -205,14 +207,20 @@ func freeShowTarget(t dbo4invitus.FreeShowsTarget) dbo4askstage.FreeShowTarget {
 }
 
 // checkFreeShowsTarget: an email code needs the caller's verified email to
-// be it; a channel code needs the caller to be a verified owner of it.
-func (f *Facade) checkFreeShowsTarget(ctx context.Context, caller Caller, who FreeShowsClaimant, t dbo4invitus.FreeShowsTarget) error {
+// be it; a channel code needs the caller to be a verified owner of it. The
+// email is read only for an email code. An unverified email is refused
+// before it is compared, so the answer never tells whose code it is.
+func (f *Facade) checkFreeShowsTarget(ctx context.Context, caller Caller, t dbo4invitus.FreeShowsTarget) error {
 	if t.Kind == dbo4invitus.FreeShowsTargetEmail {
-		if strings.ToLower(strings.TrimSpace(who.Email)) != t.Email {
-			return ErrFreeShowsNotYours
+		who, err := f.claimantEmail(ctx)
+		if err != nil {
+			return err
 		}
 		if !who.EmailVerified {
 			return ErrFreeShowsEmailUnverified
+		}
+		if strings.ToLower(strings.TrimSpace(who.Email)) != t.Email {
+			return ErrFreeShowsNotYours
 		}
 		return nil
 	}
@@ -227,6 +235,35 @@ func (f *Facade) checkFreeShowsTarget(ctx context.Context, caller Caller, who Fr
 	ch, ok := found[ref]
 	if !ok || !ch.Verified || !slices.Contains(ch.OwnerUserIDs, caller.UserID) {
 		return ErrFreeShowsNotYours
+	}
+	return nil
+}
+
+// ErrGrantChannel refuses streaming a show a channel grant funds anywhere
+// but on that channel (founder ruling: "Only that channel").
+var ErrGrantChannel = fmt.Errorf("%w: these free shows stream only on the channel they were given to", ErrBadRequest)
+
+// grantChannelGate keeps a show funded by a channel grant on the grant's
+// channel at go-live, the one step that can still choose the channel once a
+// show is funded (plan edits refuse a channel change then). Like
+// paidChannelGate, every destination must be a saved destination of that
+// channel; a pasted stream key is refused. Going live without a stream is
+// allowed. It only reads.
+func grantChannelGate(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, asked VideoStartRequest) error {
+	code, ok := strings.CutPrefix(s.PurchaseID, const4askstage.FreeShowGrantIDPrefix)
+	pasted := asked.Target != nil || asked.SecondTarget != nil || asked.VerticalTarget != nil
+	if !ok || !pasted && len(asked.DestinationIDs) == 0 {
+		return nil // not a grant, or no stream
+	}
+	var g dbo4askstage.FreeShowGrantDbo
+	if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewFreeShowGrantKey(show.SpaceID, code), &g)); err != nil {
+		return err
+	}
+	if g.Target.ChannelID == "" {
+		return nil // an email grant funds a show on any channel
+	}
+	if pasted || asked.Channel == nil || asked.Channel.Platform != g.Target.Platform || asked.Channel.ChannelID != g.Target.ChannelID {
+		return ErrGrantChannel
 	}
 	return nil
 }

@@ -58,6 +58,15 @@ type freeShowsWorld struct {
 	now   time.Time
 	roles freeShowRoles
 	chans freeShowChannels
+	// who is what ClaimantEmail answers (set per call with as).
+	who    FreeShowsClaimant
+	whoErr error
+}
+
+// as sets the claimant's sign-in facts for the next claim.
+func (w *freeShowsWorld) as(who FreeShowsClaimant) context.Context {
+	w.who = who
+	return w.ctx
 }
 
 var (
@@ -77,7 +86,8 @@ func newFreeShowsWorld(t *testing.T) *freeShowsWorld {
 		ytBob: {ChannelRef: ytBob, Verified: true, OwnerUserIDs: []string{"u-bob"}},
 	}}
 	w.o = Options{Now: func() time.Time { return w.now }, SpaceRoles: w.roles, FreeShows: w.svc, FirstPurchases: w.svc,
-		Admin: admin4askstage.Config{Channels: w.chans}}
+		Admin:         admin4askstage.Config{Channels: w.chans},
+		ClaimantEmail: func(context.Context) (FreeShowsClaimant, error) { return w.who, w.whoErr }}
 	w.f = NewFacade(w.db, w.o)
 	return w
 }
@@ -112,14 +122,24 @@ func TestClaimFreeShows_Email(t *testing.T) {
 	code := w.code(annEmail)
 	req := ClaimFreeShowsRequest{Code: code, SpaceID: "spann"}
 
-	_, err := w.f.ClaimFreeShows(w.ctx, ann, FreeShowsClaimant{Email: "ann@example.com"}, req)
+	_, err := w.f.ClaimFreeShows(w.as(FreeShowsClaimant{Email: "eve@example.com"}), ann, req)
+	assert.ErrorIs(t, err, ErrFreeShowsEmailUnverified, "unverified: refused before the email is compared")
+	w.whoErr = errors.New("auth down")
+	_, err = w.f.ClaimFreeShows(w.as(annID), ann, req)
+	assert.EqualError(t, err, "auth down")
+	w.whoErr = nil
+	noEmail := w.o
+	noEmail.ClaimantEmail = nil
+	_, err = NewFacade(w.db, noEmail).ClaimFreeShows(w.as(annID), ann, req)
+	assert.ErrorIs(t, err, ErrFreeShowsUnavailable, "no verified-email port")
+	_, err = w.f.ClaimFreeShows(w.as(FreeShowsClaimant{Email: "ann@example.com"}), ann, req)
 	assert.ErrorIs(t, err, ErrFreeShowsEmailUnverified, "the right email, not verified yet")
-	_, err = w.f.ClaimFreeShows(w.ctx, ann, FreeShowsClaimant{Email: "eve@example.com", EmailVerified: true}, req)
+	_, err = w.f.ClaimFreeShows(w.as(FreeShowsClaimant{Email: "eve@example.com", EmailVerified: true}), ann, req)
 	assert.ErrorIs(t, err, ErrFreeShowsNotYours, "another email")
-	_, err = w.f.ClaimFreeShows(w.ctx, Caller{UserID: "u-eve"}, annID, req)
+	_, err = w.f.ClaimFreeShows(w.as(annID), Caller{UserID: "u-eve"}, req)
 	assert.ErrorIs(t, err, ErrForbidden, "not the Space's owner or admin")
 
-	got, err := w.f.ClaimFreeShows(w.ctx, ann, annID, req)
+	got, err := w.f.ClaimFreeShows(w.as(annID), ann, req)
 	require.NoError(t, err)
 	assert.Equal(t, FreeShowsClaimed{Code: code, SpaceID: "spann", Units: 3, Band: "2", PeriodEnd: w.now.Add(dbo4askstage.FreeShowGrantPeriod),
 		Target: dbo4askstage.FreeShowTarget{Kind: "email", Email: "ann@example.com"}}, got)
@@ -129,10 +149,10 @@ func TestClaimFreeShows_Email(t *testing.T) {
 	assert.Equal(t, "u-ann", g.ClaimantUserID)
 	assert.Equal(t, w.now, *w.firstPurchase("u-ann"), "the claim is the first purchase (founder ruling)")
 
-	again, err := w.f.ClaimFreeShows(w.ctx, ann, annID, ClaimFreeShowsRequest{Code: " " + strings.ToLower(code) + " ", SpaceID: "spann"})
+	again, err := w.f.ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: " " + strings.ToLower(code) + " ", SpaceID: "spann"})
 	require.NoError(t, err, "a replay answers the same claim; a typed code is trimmed and upper-cased")
 	assert.Equal(t, got, again)
-	_, err = w.f.ClaimFreeShows(w.ctx, ann, annID, ClaimFreeShowsRequest{Code: code, SpaceID: "spother"})
+	_, err = w.f.ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: code, SpaceID: "spother"})
 	assert.ErrorIs(t, err, discount4invitus.ErrFreeShowsClaimed, "into another Space: claimed")
 }
 
@@ -142,16 +162,18 @@ func TestClaimFreeShows_Channel(t *testing.T) {
 	bob := Caller{UserID: "u-bob"}
 	req := ClaimFreeShowsRequest{Code: code, SpaceID: "spbob"}
 
-	_, err := w.f.ClaimFreeShows(w.ctx, ann, annID, req)
+	_, err := w.f.ClaimFreeShows(w.as(annID), ann, req)
 	assert.ErrorIs(t, err, ErrFreeShowsNotYours, "not an owner of the channel")
-	_, err = w.f.ClaimFreeShows(w.ctx, bob, FreeShowsClaimant{}, req)
+	_, err = w.f.ClaimFreeShows(w.as(FreeShowsClaimant{}), bob, req)
 	assert.ErrorIs(t, err, ErrFreeShowsChannelNotLinked, "the Space has no link to the channel")
 
 	require.NoError(t, w.db.RunReadwriteTransaction(w.ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewSpaceRecordKey("spbob"), &dbo4askstage.SpaceDbo{
 			Channels: []dbo4askstage.SpaceChannel{{Platform: "youtube", ChannelID: "UCbob"}}}))
 	}))
-	got, err := w.f.ClaimFreeShows(w.ctx, bob, FreeShowsClaimant{}, req)
+	w.whoErr = errors.New("auth down") // a channel code never reads the email
+	got, err := w.f.ClaimFreeShows(w.as(FreeShowsClaimant{}), bob, req)
+	w.whoErr = nil
 	require.NoError(t, err)
 	assert.Equal(t, dbo4askstage.FreeShowTarget{Kind: "youtube", Platform: "youtube", ChannelID: "UCbob"}, got.Target)
 
@@ -160,16 +182,16 @@ func TestClaimFreeShows_Channel(t *testing.T) {
 	w.o.Admin.Channels = w.chans
 	f := NewFacade(w.db, w.o)
 	code2 := w.code(dbo4invitus.FreeShowsTarget{Kind: "youtube", ChannelID: "UCbob"})
-	_, err = f.ClaimFreeShows(w.ctx, bob, FreeShowsClaimant{}, ClaimFreeShowsRequest{Code: code2, SpaceID: "spbob"})
+	_, err = f.ClaimFreeShows(w.as(FreeShowsClaimant{}), bob, ClaimFreeShowsRequest{Code: code2, SpaceID: "spbob"})
 	assert.ErrorIs(t, err, ErrFreeShowsNotYours)
 	code3 := w.code(dbo4invitus.FreeShowsTarget{Kind: "twitch", ChannelID: "404"})
-	_, err = f.ClaimFreeShows(w.ctx, bob, FreeShowsClaimant{}, ClaimFreeShowsRequest{Code: code3, SpaceID: "spbob"})
+	_, err = f.ClaimFreeShows(w.as(FreeShowsClaimant{}), bob, ClaimFreeShowsRequest{Code: code3, SpaceID: "spbob"})
 	assert.ErrorIs(t, err, ErrFreeShowsNotYours)
 	w.o.Admin.Channels = freeShowChannels{err: errors.New("down")}
-	_, err = NewFacade(w.db, w.o).ClaimFreeShows(w.ctx, bob, FreeShowsClaimant{}, ClaimFreeShowsRequest{Code: code2, SpaceID: "spbob"})
+	_, err = NewFacade(w.db, w.o).ClaimFreeShows(w.as(FreeShowsClaimant{}), bob, ClaimFreeShowsRequest{Code: code2, SpaceID: "spbob"})
 	assert.EqualError(t, err, "down")
 	w.o.Admin.Channels = nil
-	_, err = NewFacade(w.db, w.o).ClaimFreeShows(w.ctx, bob, FreeShowsClaimant{}, ClaimFreeShowsRequest{Code: code2, SpaceID: "spbob"})
+	_, err = NewFacade(w.db, w.o).ClaimFreeShows(w.as(FreeShowsClaimant{}), bob, ClaimFreeShowsRequest{Code: code2, SpaceID: "spbob"})
 	assert.ErrorIs(t, err, ErrFreeShowsUnavailable)
 }
 
@@ -235,22 +257,22 @@ func TestClaimFreeShows_Refusals(t *testing.T) {
 
 	none := w.o
 	none.FreeShows = nil
-	_, err := NewFacade(w.db, none).ClaimFreeShows(w.ctx, ann, annID, req)
+	_, err := NewFacade(w.db, none).ClaimFreeShows(w.as(annID), ann, req)
 	assert.ErrorIs(t, err, ErrFreeShowsUnavailable)
 	none = w.o
 	none.FirstPurchases = nil
-	_, err = NewFacade(w.db, none).ClaimFreeShows(w.ctx, ann, annID, req)
+	_, err = NewFacade(w.db, none).ClaimFreeShows(w.as(annID), ann, req)
 	assert.ErrorIs(t, err, ErrFreeShowsUnavailable, "a claim must record the first purchase")
 
-	_, err = w.f.ClaimFreeShows(w.ctx, ann, annID, ClaimFreeShowsRequest{Code: "bad", SpaceID: "spann"})
+	_, err = w.f.ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: "bad", SpaceID: "spann"})
 	assert.ErrorIs(t, err, discount4invitus.ErrFreeShowsNotFound, "a mistyped code is no such code")
-	_, err = w.f.ClaimFreeShows(w.ctx, ann, annID, ClaimFreeShowsRequest{Code: code, SpaceID: "Bad Space"})
+	_, err = w.f.ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: code, SpaceID: "Bad Space"})
 	assert.ErrorIs(t, err, ErrBadRequest)
 	roles := w.o
 	roles.SpaceRoles = freeShowRoles{err: errors.New("roles down")}
-	_, err = NewFacade(w.db, roles).ClaimFreeShows(w.ctx, ann, annID, req)
+	_, err = NewFacade(w.db, roles).ClaimFreeShows(w.as(annID), ann, req)
 	assert.EqualError(t, err, "roles down")
-	_, err = w.f.ClaimFreeShows(w.ctx, ann, annID, ClaimFreeShowsRequest{Code: "ZZZZZZZZZZ", SpaceID: "spann"})
+	_, err = w.f.ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: "ZZZZZZZZZZ", SpaceID: "spann"})
 	assert.ErrorIs(t, err, discount4invitus.ErrFreeShowsNotFound)
 
 	stub := func(o Options, st *stubFreeShows) *Facade {
@@ -262,18 +284,18 @@ func TestClaimFreeShows_Refusals(t *testing.T) {
 		e.Data.TargetIDs[1] = "email:eve@example.com"
 		return e, nil
 	}
-	_, err = stub(w.o, &stubFreeShows{second: changed}).ClaimFreeShows(w.ctx, ann, annID, req)
+	_, err = stub(w.o, &stubFreeShows{second: changed}).ClaimFreeShows(w.as(annID), ann, req)
 	assert.ErrorIs(t, err, ErrTryAgain, "the code changed between the reads")
 	_, err = stub(w.o, &stubFreeShows{second: func(facade4invitus.InviteEntry) (facade4invitus.InviteEntry, error) {
 		return facade4invitus.InviteEntry{}, errors.New("read down")
-	}}).ClaimFreeShows(w.ctx, ann, annID, req)
+	}}).ClaimFreeShows(w.as(annID), ann, req)
 	assert.EqualError(t, err, "read down")
 	_, err = stub(w.o, &stubFreeShows{second: func(e facade4invitus.InviteEntry) (facade4invitus.InviteEntry, error) {
 		e.Data.GrantUnits = 0
 		return e, nil
-	}}).ClaimFreeShows(w.ctx, ann, annID, req)
+	}}).ClaimFreeShows(w.as(annID), ann, req)
 	assert.ErrorIs(t, err, ErrBadRequest, "an invalid grant is not written")
-	_, err = stub(w.o, &stubFreeShows{acceptErr: errors.New("accept down")}).ClaimFreeShows(w.ctx, ann, annID, req)
+	_, err = stub(w.o, &stubFreeShows{acceptErr: errors.New("accept down")}).ClaimFreeShows(w.as(annID), ann, req)
 	assert.EqualError(t, err, "accept down")
 
 	// A concurrent claim by the same caller into the same Space: answered.
@@ -285,24 +307,24 @@ func TestClaimFreeShows_Refusals(t *testing.T) {
 	}))
 	got, err := stub(w.o, &stubFreeShows{second: func(facade4invitus.InviteEntry) (facade4invitus.InviteEntry, error) {
 		return facade4invitus.InviteEntry{}, discount4invitus.ErrFreeShowsClaimed
-	}}).ClaimFreeShows(w.ctx, ann, annID, ClaimFreeShowsRequest{Code: raced, SpaceID: "spann"})
+	}}).ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: raced, SpaceID: "spann"})
 	require.NoError(t, err)
 	assert.Equal(t, raced, got.Code)
 
 	// A channel code: the Space record can't be read.
 	chCode := w.code(dbo4invitus.FreeShowsTarget{Kind: "youtube", ChannelID: "UCbob"})
-	_, err = NewFacade(spaceFaultDB{w.db}, w.o).ClaimFreeShows(w.ctx, Caller{UserID: "u-bob"}, FreeShowsClaimant{}, ClaimFreeShowsRequest{Code: chCode, SpaceID: "spbob"})
+	_, err = NewFacade(spaceFaultDB{w.db}, w.o).ClaimFreeShows(w.as(FreeShowsClaimant{}), Caller{UserID: "u-bob"}, ClaimFreeShowsRequest{Code: chCode, SpaceID: "spbob"})
 	assert.EqualError(t, err, "space read down")
 
 	// The first purchase can't be written.
 	mark := w.o
 	mark.FirstPurchases = markFailing{w.svc}
-	_, err = NewFacade(w.db, mark).ClaimFreeShows(w.ctx, ann, annID, ClaimFreeShowsRequest{Code: w.code(annEmail), SpaceID: "spann"})
+	_, err = NewFacade(w.db, mark).ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: w.code(annEmail), SpaceID: "spann"})
 	assert.EqualError(t, err, "mark down")
 
 	d3 := w.o
 	d3.FirstPurchases = failingFirstPurchases{w.svc}
-	_, err = NewFacade(w.db, d3).ClaimFreeShows(w.ctx, ann, annID, req)
+	_, err = NewFacade(w.db, d3).ClaimFreeShows(w.as(annID), ann, req)
 	assert.EqualError(t, err, "d3 down")
 
 	// A grant already stored for the code (insert fails).
@@ -312,13 +334,46 @@ func TestClaimFreeShows_Refusals(t *testing.T) {
 			Units: 1, Band: "0", Uses: []dbo4askstage.PurchaseUse{}, Revision: 1, ClaimedAt: w.now, PeriodEnd: w.now.Add(time.Hour)}
 		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewFreeShowGrantKey("spann", dup), g))
 	}))
-	_, err = w.f.ClaimFreeShows(w.ctx, ann, annID, ClaimFreeShowsRequest{Code: dup, SpaceID: "spann"})
+	_, err = w.f.ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: dup, SpaceID: "spann"})
 	assert.Error(t, err)
 
 	// A replay by someone else is refused as claimed.
 	claimedCode := w.code(annEmail)
-	_, err = w.f.ClaimFreeShows(w.ctx, ann, annID, ClaimFreeShowsRequest{Code: claimedCode, SpaceID: "spann"})
+	_, err = w.f.ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: claimedCode, SpaceID: "spann"})
 	require.NoError(t, err)
-	_, err = w.f.ClaimFreeShows(w.ctx, Caller{UserID: "u-bob"}, annID, ClaimFreeShowsRequest{Code: claimedCode, SpaceID: "spann"})
+	_, err = w.f.ClaimFreeShows(w.as(annID), Caller{UserID: "u-bob"}, ClaimFreeShowsRequest{Code: claimedCode, SpaceID: "spann"})
 	assert.ErrorIs(t, err, discount4invitus.ErrFreeShowsClaimed)
+}
+
+func TestGrantChannelGate(t *testing.T) {
+	w := newFreeShowsWorld(t)
+	show := dal4askstage.ShowRef{SpaceID: "spbob", ShowID: "sh_a"}
+	at := w.now
+	seed := func(code string, target dbo4askstage.FreeShowTarget) {
+		require.NoError(t, w.db.RunReadwriteTransaction(w.ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewFreeShowGrantKey("spbob", code), &dbo4askstage.FreeShowGrantDbo{
+				CodeID: code, GrantedByUserID: "u-admin", ClaimantUserID: "u-bob", Target: target, Units: 1, Band: "0",
+				Uses: []dbo4askstage.PurchaseUse{}, Revision: 1, ClaimedAt: at, PeriodEnd: at.Add(time.Hour)}))
+		}))
+	}
+	seed("EMAILGRANT", dbo4askstage.FreeShowTarget{Kind: "email", Email: "bob@example.com"})
+	seed("CHANLGRANT", dbo4askstage.FreeShowTarget{Kind: "youtube", Platform: "youtube", ChannelID: "UCbob"})
+	saved := []string{"dest1"}
+	gate := func(purchaseID string, asked VideoStartRequest) error {
+		var err error
+		require.NoError(t, w.db.RunReadwriteTransaction(w.ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			err = grantChannelGate(ctx, tx, show, &dbo4askstage.ShowDbo{PurchaseID: purchaseID}, asked)
+			return nil
+		}))
+		return err
+	}
+	bobCh := &ChannelChoice{Platform: "youtube", ChannelID: "UCbob"}
+	assert.NoError(t, gate("in_paid", VideoStartRequest{DestinationIDs: saved}), "not a grant")
+	assert.NoError(t, gate("fsg_CHANLGRANT", VideoStartRequest{}), "no stream")
+	assert.NoError(t, gate("fsg_EMAILGRANT", VideoStartRequest{Target: &StreamTarget{}}), "an email grant: any channel")
+	assert.NoError(t, gate("fsg_CHANLGRANT", VideoStartRequest{Channel: bobCh, DestinationIDs: saved}))
+	assert.ErrorIs(t, gate("fsg_CHANLGRANT", VideoStartRequest{Channel: bobCh, Target: &StreamTarget{}}), ErrGrantChannel, "a pasted key")
+	assert.ErrorIs(t, gate("fsg_CHANLGRANT", VideoStartRequest{Channel: &ChannelChoice{Platform: "youtube", ChannelID: "UCother"}, DestinationIDs: saved}), ErrGrantChannel)
+	assert.ErrorIs(t, gate("fsg_CHANLGRANT", VideoStartRequest{DestinationIDs: saved}), ErrGrantChannel, "no channel named")
+	assert.True(t, record.IsNotFound(gate("fsg_MISSINGGRA", VideoStartRequest{DestinationIDs: saved})))
 }

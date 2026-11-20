@@ -108,11 +108,7 @@ func (a *API) claimRoutes(post func(string, func(http.ResponseWriter, *http.Requ
 	}
 	post(PathClaimFreeShows, func(w http.ResponseWriter, r *http.Request, fac *f.Facade) {
 		signedInPost(w, r, func(r *http.Request, c f.Caller, body f.ClaimFreeShowsRequest) (f.FreeShowsClaimed, error) {
-			who, err := a.options.ClaimantEmail(r.Context())
-			if err != nil {
-				return f.FreeShowsClaimed{}, err
-			}
-			return fac.ClaimFreeShows(r.Context(), c, who, body)
+			return fac.ClaimFreeShows(r.Context(), c, body)
 		})
 	})
 }

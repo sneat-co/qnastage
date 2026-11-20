@@ -2,6 +2,7 @@ package purchase4askstage
 
 import (
 	"context"
+	"math"
 	"reflect"
 	"strings"
 
@@ -25,7 +26,7 @@ const (
 	GrantPlan = "grant"
 	// GrantIDPrefix starts a grant's purchase ID ("fsg_" + its code), the
 	// value a show's purchaseID holds when a grant funds it.
-	GrantIDPrefix = "fsg_"
+	GrantIDPrefix = const4askstage.FreeShowGrantIDPrefix
 )
 
 // IsGrantID reports whether a show's purchaseID names a grant.
@@ -70,6 +71,9 @@ func readGrant(ctx context.Context, tx dal.ReadTransaction, spaceID, id string) 
 		}
 		return s.Purchase{}, err
 	}
+	if g.CodeID != code { // the stored body names another grant
+		return s.Purchase{}, s.ErrInvalid
+	}
 	return toGrant(spaceID, g)
 }
 
@@ -89,6 +93,9 @@ func readGrants(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, chan
 	var b s.Book
 	for _, r := range recs {
 		g := r.Data().(*dbo4askstage.FreeShowGrantDbo)
+		if id, _ := r.Key().ID.(string); g.CodeID != id {
+			return nil, s.ErrInvalid // the stored body names another grant
+		}
 		if g.Target.ChannelID != "" && (channel == nil || channel.Platform != g.Target.Platform || channel.ChannelID != g.Target.ChannelID) {
 			continue
 		}
@@ -108,7 +115,8 @@ func readGrants(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, chan
 func writeGrant(ctx context.Context, tx dal.ReadwriteTransaction, p s.Purchase) error {
 	code := grantCode(p.ID)
 	if !IsGrantID(p.ID) || !validID(code) || coretypes.ValidateSpaceID(coretypes.SpaceID(p.Scope.SpaceID)) != nil ||
-		len(p.Uses) > p.Offer.Units || p.Revision < 1 {
+		p.Offer.Units < 1 || p.Offer.Units > dbo4askstage.MaxFreeShowUnits || len(p.Uses) > p.Offer.Units ||
+		p.Revision < 1 || p.Revision > math.MaxInt64 {
 		return s.ErrInvalid
 	}
 	uses := make([]dbo4askstage.PurchaseUse, 0, len(p.Uses))

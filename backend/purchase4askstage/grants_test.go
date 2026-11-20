@@ -113,6 +113,22 @@ func (t grantFaultTx) ExecuteQueryToRecordsReader(ctx context.Context, q dal.Que
 	return t.ReadwriteTransaction.ExecuteQueryToRecordsReader(ctx, q)
 }
 
+func TestGrantBodyMustMatchItsKey(t *testing.T) {
+	c := newStoreCase(t)
+	ctx := t.Context()
+	g := testGrant("FREECODE55", c.now(), emailTarget) // stored under another code
+	require.NoError(t, c.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewFreeShowGrantKey("spacealpha", "FREECODE66"), g))
+	}))
+	require.NoError(t, c.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		_, e := readGrant(ctx, tx, "spacealpha", "fsg_FREECODE66")
+		require.ErrorIs(t, e, s.ErrInvalid)
+		_, e = readGrants(ctx, tx, s.Scope{SpaceID: "spacealpha", PayerUserID: "payerA"}, nil)
+		require.ErrorIs(t, e, s.ErrInvalid)
+		return nil
+	}))
+}
+
 func TestGrantReadsAndWritesRefuse(t *testing.T) {
 	c := newStoreCase(t)
 	ctx := t.Context()
@@ -158,6 +174,11 @@ func TestGrantReadsAndWritesRefuse(t *testing.T) {
 		}
 		p.ID, p.Scope.SpaceID = "fsg_FREECODE44", "Not A Space"
 		require.ErrorIs(t, writeGrant(ctx, tx, p), s.ErrInvalid, "bad Space")
+		p.Scope.SpaceID = "spacealpha"
+		for _, units := range []int{0, 6} {
+			p.Offer.Units = units
+			require.ErrorIs(t, writeGrant(ctx, tx, p), s.ErrInvalid, units)
+		}
 		return nil
 	}))
 	// The publish read fails on the grants.

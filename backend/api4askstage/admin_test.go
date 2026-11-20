@@ -239,11 +239,6 @@ func TestClaimFreeShowsRoute(t *testing.T) {
 	o.ClaimantEmail = func(context.Context) (f.FreeShowsClaimant, error) { return f.FreeShowsClaimant{}, f.ErrUnauthenticated }
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	assert.Equal(t, 401, e.do(http.MethodPost, PathClaimFreeShows, "", `{"code":"FREECODE22","spaceID":"s1"}`).Code)
-	assert.Equal(t, 401, e.do(http.MethodPost, PathClaimFreeShows, uidOwner, `{"code":"FREECODE22","spaceID":"s1"}`).Code, "no verified email")
-	o.ClaimantEmail = func(context.Context) (f.FreeShowsClaimant, error) {
-		return f.FreeShowsClaimant{Email: "a@b.c", EmailVerified: true}, nil
-	}
-	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	// No first-purchase recorder in these options: the facade refuses.
 	w := e.do(http.MethodPost, PathClaimFreeShows, uidOwner, `{"code":"FREECODE22","spaceID":"s1"}`)
 	assert.Equal(t, 503, w.Code)

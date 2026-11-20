@@ -413,3 +413,24 @@ func TestPaidShowConflictingCachedEvidenceLeavesUsagePending(t *testing.T) {
 		t.Fatal("inconsistent cached evidence must keep durable usage pending and eligible for retry")
 	}
 }
+
+// A show a channel grant funds goes live only on the grant's channel: a
+// pasted stream key is refused before anything starts.
+func TestGrantFundedShowStaysOnItsChannel(t *testing.T) {
+	v := newPaidPlan(t)
+	v.publish()
+	s := v.stored()
+	s.PurchaseID = "fsg_CHANLGRANT"
+	v.setRecord(dal4askstage.NewShowKey(v.show), s)
+	at := v.clock.now()
+	v.setRecord(dal4askstage.NewFreeShowGrantKey(v.show.SpaceID, "CHANLGRANT"), &dbo4askstage.FreeShowGrantDbo{
+		CodeID: "CHANLGRANT", GrantedByUserID: "u-admin", ClaimantUserID: organiser.UserID,
+		Target: dbo4askstage.FreeShowTarget{Kind: "youtube", Platform: "youtube", ChannelID: "UCbob"}, Units: 1, Band: "0",
+		Uses: []dbo4askstage.PurchaseUse{}, Revision: 1, ClaimedAt: at, PeriodEnd: at.Add(time.Hour)})
+	v.clock.t = friStart
+	_, err := v.f.StartVideoShow(t.Context(), organiser, v.req())
+	wantErr(t, err, ErrGrantChannel)
+	if len(v.stream.starts) != 0 {
+		t.Fatal("a grant-funded show streamed to a pasted key")
+	}
+}

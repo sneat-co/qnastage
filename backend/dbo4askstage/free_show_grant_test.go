@@ -22,6 +22,7 @@ func TestFreeShowGrantValidate(t *testing.T) {
 	}
 	for name, edit := range map[string]func(*FreeShowGrantDbo){
 		"no code":         func(g *FreeShowGrantDbo) { g.CodeID = "" },
+		"lower-case code": func(g *FreeShowGrantDbo) { g.CodeID = "freecode22" },
 		"no units":        func(g *FreeShowGrantDbo) { g.Units = 0 },
 		"too many units":  func(g *FreeShowGrantDbo) { g.Units = 6 },
 		"uses over units": func(g *FreeShowGrantDbo) { g.Units = 1; g.Uses = []PurchaseUse{{ShowID: "a"}, {ShowID: "b"}} },

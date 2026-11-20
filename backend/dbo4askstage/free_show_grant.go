@@ -2,6 +2,7 @@ package dbo4askstage
 
 import (
 	"errors"
+	"regexp"
 	"time"
 )
 
@@ -40,13 +41,16 @@ const MaxFreeShowUnits = 5
 // scheduled (founder ruling on the proposal: 12 months).
 const FreeShowGrantPeriod = 365 * 24 * time.Hour
 
+// freeShowCodePattern is a free-show code's ID (Invitus IsFreeShowsID).
+var freeShowCodePattern = regexp.MustCompile(`^[A-Z2-9]{10}$`)
+
 var errBadFreeShowGrant = errors.New("dbo4askstage: invalid free-show grant")
 
 // Validate checks the grant's own invariants.
 func (g *FreeShowGrantDbo) Validate() error {
 	channel := g.Target.Kind == "youtube" || g.Target.Kind == "twitch"
 	switch {
-	case g.CodeID == "" || g.GrantedByUserID == "" || g.ClaimantUserID == "",
+	case !freeShowCodePattern.MatchString(g.CodeID) || g.GrantedByUserID == "" || g.ClaimantUserID == "",
 		g.Units < 1 || g.Units > MaxFreeShowUnits || len(g.Uses) > g.Units,
 		len(g.Band) != 1 || g.Band[0] < '0' || g.Band[0] > '5',
 		g.Revision < 1 || g.ClaimedAt.IsZero() || !g.PeriodEnd.After(g.ClaimedAt),

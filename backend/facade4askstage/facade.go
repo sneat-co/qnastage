@@ -400,6 +400,7 @@ type Facade struct {
 	// freeShows and adminChannels serve free-show claims (free_shows.go).
 	freeShows     FreeShows
 	adminChannels admin4askstage.Channels
+	claimantEmail func(context.Context) (FreeShowsClaimant, error)
 	calls         atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 	// sweepQuery, when set, replaces the sweep's query (tests only: the
 	// in-memory adapter cannot continue a query ordered by a field).
@@ -449,7 +450,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		recorder = o.FirstDiscounts
 	}
 	f.firstPurchases = NewFirstPurchaseMarker(recorder)
-	f.freeShows, f.adminChannels = o.FreeShows, o.Admin.Channels
+	f.freeShows, f.adminChannels, f.claimantEmail = o.FreeShows, o.Admin.Channels, o.ClaimantEmail
 	return f
 }
 
