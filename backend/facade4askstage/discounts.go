@@ -274,7 +274,7 @@ func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadwriteTransa
 	}
 	hadFirst := user.User.FirstPurchaseAt != nil || user.User.DiscountClaim.IsLive(now) && !held
 	plan.request.HadFirstPurchase, plan.request.Eligible, plan.request.Candidates = hadFirst, true, candidates
-	decision, err := p.DecideFirstPurchaseDiscount(p.FirstDiscountAskStageRule, plan.request)
+	decision, err := p.DecideFirstPurchaseDiscount(p.FirstDiscountAskStageRule(), plan.request)
 	self := errors.Is(err, p.ErrFirstDiscountSelfReferral) // full price, with the reason
 	if err != nil && !self {
 		return nil, fmt.Errorf("%w: %v", ErrBadRequest, err)
@@ -326,7 +326,7 @@ func recheck(want showpurchase.FirstDiscount, fresh *discountPlan) error {
 			}
 		}
 	}
-	_, err := p.RecheckFirstPurchaseDiscount(p.FirstDiscountAskStageRule, quoted, fresh.request)
+	_, err := p.RecheckFirstPurchaseDiscount(p.FirstDiscountAskStageRule(), quoted, fresh.request)
 	switch {
 	case err == nil:
 		return nil

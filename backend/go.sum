@@ -112,6 +112,8 @@ github.com/sneat-co/paymentus/backend v0.84.3-0.20261120143250-24e4d9b5a6ee h1:c
 github.com/sneat-co/paymentus/backend v0.84.3-0.20261120143250-24e4d9b5a6ee/go.mod h1:YMhOxJ7KulBm5tQ3Cz7096qO46KDfbn6umKHCHZ5NL0=
 github.com/sneat-co/paymentus/backend v0.84.3-0.20261120145233-ec369749272e h1:4coukk8qVTG0lfy1nQ7hXRdKFD8vMhtpQo1Zpm+NjV4=
 github.com/sneat-co/paymentus/backend v0.84.3-0.20261120145233-ec369749272e/go.mod h1:YMhOxJ7KulBm5tQ3Cz7096qO46KDfbn6umKHCHZ5NL0=
+github.com/sneat-co/paymentus/backend v0.84.3-0.20261120151135-c3a86225db09 h1:1sMe4AoaZsOnfUFgOYnhX7iWObNEKl5axMzmzVWwLZQ=
+github.com/sneat-co/paymentus/backend v0.84.3-0.20261120151135-c3a86225db09/go.mod h1:YMhOxJ7KulBm5tQ3Cz7096qO46KDfbn6umKHCHZ5NL0=
 github.com/sneat-co/sneat-core-modules v0.126.0 h1:dUd7T+BC66Hg3vYVbFUJ6RezVCqhBhNAR2umcnt+6qs=
 github.com/sneat-co/sneat-core-modules v0.126.0/go.mod h1:TgzpfoPP6cd6X2Vm2vlbC910dNCqBz2d1xjVeiYyJUQ=
 github.com/sneat-co/sneat-core-modules v0.126.1-0.20261120133837-2190089b92d5 h1:n850//W/arevTjZHl1w0b0ttkyADnmJLFJ6p6V/Q2SM=
