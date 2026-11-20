@@ -307,6 +307,7 @@
       @if ($roomOpen() && $canOpenRoom()) {
         <askstage-show-room-panel
           [requestEntry]="$roomEntry()"
+          [showCode]="code()"
           [captionCode]="code()"
           [planDemoLink]="$demoRefused()"
           (closed)="closeRoom()"

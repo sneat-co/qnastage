@@ -45,6 +45,7 @@ import { ShowRoomPanelComponent } from './show-room-panel.component';
     } @else if (open()) {
       <askstage-show-room-panel
         [requestEntry]="entry()"
+        [showCode]="code()"
         [viewOnly]="true"
         backLabel="Back to the show"
         description="You watch inside the call, muted and with your camera off."

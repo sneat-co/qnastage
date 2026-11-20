@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonButton } from '@ionic/angular/ion-button';
@@ -83,6 +85,12 @@ export class ShowRoomPanelComponent {
   readonly description = input(
     "Join this show's video room. Joining does not start a broadcast.",
   );
+  /**
+   * The show this room belongs to. Camera and microphone holds of any other
+   * show end when it mounts (RoomCallHub.useShow), so a hold never leaks
+   * into another show's room.
+   */
+  readonly showCode = input.required<string>();
   /** The show's code, for a participant whose caption may change mid-call (A8). */
   readonly captionCode = input<string>();
   /** A viewer: camera and microphone off, nothing published. */
@@ -105,6 +113,13 @@ export class ShowRoomPanelComponent {
   protected readonly sessions = computed(() => [
     { enter: this.requestEntry(), generation: this.$generation() },
   ]);
+
+  constructor() {
+    effect(() => {
+      const code = this.showCode();
+      untracked(() => this.media.useShow(code));
+    });
+  }
 
   /**
    * The room ejects a viewer to apply new permissions; the provider reports it

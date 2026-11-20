@@ -9,7 +9,9 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonCard } from '@ionic/angular/ion-card';
@@ -22,7 +24,9 @@ import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { loginRedirectPath } from '@sneat/auth-core';
 import { map } from 'rxjs';
 import { errorText } from '../api-errors';
+import { ASKSTAGE_BROADCAST_CONSENT_SOURCE } from '../call-in/broadcast-consent-source';
 import { CALLER_BROADCAST_NOTICE } from '../call-in/caller-broadcast-notice';
+import { RoomCallHub } from '../captions/room-call';
 import { SneatRoomAdmissionSource } from '../room/room-admission-source';
 import { createShowRoomEntry } from '../room/show-room-entry';
 import { ShowRoomPanelComponent } from '../room/show-room-panel.component';
@@ -41,6 +45,14 @@ const CLOSED_TEXT: Partial<Record<GuestInviteView['status'], string>> = {
     'Someone else already used this invite. Ask the host for your own link.',
 };
 
+/** How often a guest in the room checks whether they are on stage (N7). */
+export const GUEST_STAGE_POLL_MS = 5000;
+
+const WITHDRAW_FAILED =
+  'Could not confirm that your withdrawal was saved. Your camera and microphone stay off. Retry the withdrawal.';
+const REMOVED =
+  'The host removed you from this show. You can no longer join backstage.';
+
 /**
  * A show guest on the show page (R7.1a, R7.4a, R6.7). The guest stays on
  * /show/{code} throughout: the invite is the page's `invite` and `pin` query.
@@ -51,12 +63,18 @@ const CLOSED_TEXT: Partial<Record<GuestInviteView['status'], string>> = {
  * then Join backstage. In the call the guest has camera and microphone and
  * no producer controls; viewers cannot see or hear them until the host puts
  * them on stage, and never without the broadcast "yes".
+ * In the room the page checks every few seconds whether the host has the
+ * guest on stage (my_guest_stage): when the host takes them off, camera and
+ * microphone go off and stay off until the host puts them back on (N7).
+ * Withdraw broadcast consent (N8): camera and microphone go off first, then
+ * the request; once saved the room closes and the consent notice returns.
  * Exit: Back to the show (closes the room); Decline leaves the normal page.
  */
 @Component({
   selector: 'askstage-guest-backstage',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
     IonButton,
     IonCard,
     IonItem,
@@ -72,11 +90,15 @@ const CLOSED_TEXT: Partial<Record<GuestInviteView['status'], string>> = {
     @if ($open()) {
       <askstage-show-room-panel
         [requestEntry]="entry()"
+        [showCode]="code()"
         [captionCode]="code()"
         backLabel="Back to the show"
         description="You are backstage. Viewers cannot see or hear you until the host puts you on stage."
         (closed)="$open.set(false)"
       />
+      <ion-list lines="none">
+        <ng-container *ngTemplateOutlet="withdrawItem" />
+      </ion-list>
     } @else if ($invite() || $guest()) {
       <ion-card data-test="guest-backstage">
         <ion-item-divider color="light">
@@ -107,7 +129,16 @@ const CLOSED_TEXT: Partial<Record<GuestInviteView['status'], string>> = {
                 [code]="code()"
                 (stateChange)="$captionState.set($event?.state)"
               />
+              <ng-container *ngTemplateOutlet="withdrawItem" />
             } @else if ($consent() !== undefined) {
+              @if ($withdrawn()) {
+                <ion-item>
+                  <ion-note class="ion-text-wrap" data-test="guest-withdrawn"
+                    >You withdrew your broadcast consent. The host cannot put
+                    you on air. To take part again, agree below.</ion-note
+                  >
+                </ion-item>
+              }
               <ion-item>
                 <ion-label class="ion-text-wrap">
                   <h3>{{ notice.heading }}</h3>
@@ -185,6 +216,13 @@ const CLOSED_TEXT: Partial<Record<GuestInviteView['status'], string>> = {
           @if ($busy()) {
             <ion-item><ion-spinner name="dots" /></ion-item>
           }
+          @if ($removed()) {
+            <ion-item>
+              <ion-note class="ion-text-wrap" data-test="guest-removed">{{
+                removedText
+              }}</ion-note>
+            </ion-item>
+          }
           @if ($problem(); as p) {
             <ion-item color="danger">
               <ion-label
@@ -197,7 +235,39 @@ const CLOSED_TEXT: Partial<Record<GuestInviteView['status'], string>> = {
           }
         </ion-list>
       </ion-card>
+    } @else if ($removed()) {
+      <ion-note class="ion-text-wrap" data-test="guest-removed">{{
+        removedText
+      }}</ion-note>
     }
+    <ng-template #withdrawItem>
+      @if ($guest() && $consent() === 'yes') {
+        <ion-item>
+          <ion-button
+            fill="outline"
+            color="medium"
+            data-test="guest-withdraw"
+            [disabled]="$withdrawing()"
+            (click)="withdraw()"
+            >{{
+              $withdrawProblem()
+                ? 'Retry broadcast withdrawal'
+                : 'Withdraw broadcast consent'
+            }}</ion-button
+          >
+        </ion-item>
+        @if ($withdrawProblem(); as p) {
+          <ion-item color="danger">
+            <ion-label
+              class="ion-text-wrap"
+              role="alert"
+              data-test="guest-withdraw-problem"
+              >{{ p }}</ion-label
+            >
+          </ion-item>
+        }
+      }
+    </ng-template>
   `,
 })
 export class GuestBackstageComponent {
@@ -205,10 +275,13 @@ export class GuestBackstageComponent {
   readonly signedIn = input(false);
   private readonly source = inject(GuestInviteSource);
   private readonly admission = inject(SneatRoomAdmissionSource);
+  private readonly hub = inject(RoomCallHub);
+  private readonly consentSource = inject(ASKSTAGE_BROADCAST_CONSENT_SOURCE);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly life = new AbortController();
   protected readonly notice = CALLER_BROADCAST_NOTICE;
+  protected readonly removedText = REMOVED;
   private readonly $query = toSignal(
     this.route.queryParamMap.pipe(
       map((q) => ({ invite: q.get('invite') ?? '', pin: q.get('pin') ?? '' })),
@@ -227,6 +300,13 @@ export class GuestBackstageComponent {
   protected readonly $busy = signal(false);
   protected readonly $problem = signal('');
   protected readonly $open = signal(false);
+  /** The last stage answer in this room: undefined until the first. */
+  private readonly $onStage = signal<boolean | undefined>(undefined);
+  protected readonly $withdrawing = signal(false);
+  protected readonly $withdrawProblem = signal('');
+  protected readonly $withdrawn = signal(false);
+  /** The host removed this guest (my_guest_stage answered 403). */
+  protected readonly $removed = signal(false);
   /** Join waits while the guest rejected the host's caption (R4d/R4e). */
   protected readonly $captionState = signal<CaptionState | undefined>(
     undefined,
@@ -240,6 +320,78 @@ export class GuestBackstageComponent {
       const invite = this.$invite();
       untracked(() => void this.load(code, signedIn, invite));
     });
+    // N7: while the guest is in the room, follow whether they are on stage.
+    effect((onCleanup) => {
+      if (!this.$open() || !this.$guest() || !this.signedIn()) return;
+      const code = this.code();
+      // A fresh room is a fresh call (a new entry token): an earlier take-off
+      // narrowed only the call that has closed.
+      untracked(() => this.hub.releaseMedia(code, 'offstage'));
+      this.$onStage.set(undefined);
+      const abort = new AbortController();
+      const tick = () => void this.checkStage(code, abort.signal);
+      tick();
+      const timer = setInterval(tick, GUEST_STAGE_POLL_MS);
+      onCleanup(() => {
+        clearInterval(timer);
+        abort.abort();
+      });
+    });
+  }
+
+  /**
+   * One stage check. Off stage after being on: camera and microphone go off
+   * and stay off (the room says why) until the host puts the guest back on.
+   * A 403: the host removed the guest, so the room closes. Any other failure
+   * waits for the next check. A hidden tab skips the check.
+   */
+  private async checkStage(code: string, signal: AbortSignal): Promise<void> {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    let onStage: boolean;
+    try {
+      onStage = await this.source.myStage(code, signal);
+    } catch (e) {
+      if (signal.aborted || !this.current(code)) return;
+      if (e instanceof HttpErrorResponse && e.status === 403) {
+        this.hub.releaseMedia(code, 'offstage');
+        this.$removed.set(true);
+        this.$open.set(false);
+        this.$guest.set(false);
+      }
+      return;
+    }
+    if (signal.aborted || !this.current(code)) return;
+    const before = this.$onStage();
+    this.$onStage.set(onStage);
+    if (onStage) this.hub.releaseMedia(code, 'offstage');
+    else if (before === true) this.hub.holdMediaOff(code, 'offstage');
+  }
+
+  /**
+   * N8: withdraw broadcast consent. Narrow first (L68): camera and
+   * microphone go off in the call before the request and stay off until the
+   * server confirms it; a failure keeps them off and offers a retry.
+   */
+  protected async withdraw(): Promise<void> {
+    const code = this.code();
+    if (this.$withdrawing()) return;
+    this.hub.holdMediaOff(code, 'withdrawal');
+    this.$withdrawing.set(true);
+    this.$withdrawProblem.set('');
+    try {
+      const a = await this.consentSource.withdraw(code, this.life.signal);
+      const consent = (a as { consent?: unknown } | null)?.consent;
+      if (consent !== 'withdrawn' && consent !== 'absent') throw Error();
+      if (!this.current(code)) return;
+      this.hub.releaseMedia(code, 'withdrawal');
+      this.$consent.set(consent);
+      this.$withdrawn.set(true);
+      this.$open.set(false);
+    } catch {
+      if (this.current(code)) this.$withdrawProblem.set(WITHDRAW_FAILED);
+    } finally {
+      if (!this.life.signal.aborted) this.$withdrawing.set(false);
+    }
   }
 
   /** One entry per code: a different show remounts the room. */
@@ -266,6 +418,9 @@ export class GuestBackstageComponent {
   ): Promise<void> {
     this.$view.set(undefined);
     this.$problem.set('');
+    this.$removed.set(false);
+    this.$withdrawn.set(false);
+    this.$withdrawProblem.set('');
     if (!signedIn) {
       this.$guest.set(false);
       return;
@@ -344,6 +499,10 @@ export class GuestBackstageComponent {
         this.life.signal,
       );
       if (a?.consent !== 'yes') throw new Error();
+      // Agreeing again is the guest's own choice to be seen and heard.
+      this.hub.releaseMedia(this.code(), 'withdrawal');
+      this.$withdrawn.set(false);
+      this.$withdrawProblem.set('');
       this.$consent.set('yes');
     }, 'Your answer could not be saved. Try again.');
   }

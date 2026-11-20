@@ -19,6 +19,7 @@ function mount(viewOnly: boolean) {
   });
   const fixture = TestBed.createComponent(ShowRoomPanelComponent);
   fixture.componentRef.setInput('requestEntry', vi.fn());
+  fixture.componentRef.setInput('showCode', 'bcdf23');
   fixture.componentRef.setInput('viewOnly', viewOnly);
   fixture.detectChanges();
   const exit = (cause: string) => {
