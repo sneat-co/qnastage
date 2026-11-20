@@ -10,6 +10,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	core "github.com/sneat-co/sneat-go-core"
+	"github.com/strongo/logus"
 )
 
 // Guest on and off stage (M2, design 2026-11-19). The host puts an accepted
@@ -143,58 +144,96 @@ func stageWriteMatches(sw CallInStageWrite, rev int, next CallInTurnStage) bool 
 // takes them off, for the show's host only (the call-in prompt rule). A
 // repeat of the current state answers it without a write; any other request
 // at a revision that is not current is ErrStale.
+//
+// Narrow first (L68, narrow_first.go): taking a guest off stage, with
+// RoomNarrowing configured, narrows the guest out of the room before the
+// transaction; a failed write answers as before and, with NarrowRetry,
+// enqueues a bounded retry at the same revision.
 func (f *Facade) SetGuestStageByCode(ctx context.Context, caller Caller, r GuestStageRequest) (*GuestStageAnswer, error) {
+	answer, _, err := f.setGuestStage(ctx, caller, r, nil)
+	return answer, err
+}
+
+// guestStageView is what set_guest_stage reads before it decides.
+type guestStageView struct {
+	uid, broadcast string
+	st             CallInTurnStage
+	// already: the guest is already so (an idempotent repeat).
+	already bool
+}
+
+// readGuestStage is set_guest_stage's reads and checks, through tx.
+func (f *Facade) readGuestStage(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, caller Caller, r GuestStageRequest, invites []GuestInviteRecord) (guestStageView, error) {
+	var v guestStageView
+	if err := callInShow(ctx, tx, show, r.Code); err != nil {
+		return v, err
+	}
+	access, err := f.callInEntitlements.Read(ctx, tx, show, caller.UserID)
+	if err != nil {
+		return v, err
+	}
+	if !access.CanHost {
+		return v, ErrForbidden
+	}
+	users, err := f.guestUsers(ctx, tx, show, invites)
+	if err != nil {
+		return v, err
+	}
+	uid, ok := users[r.ContactID]
+	if !ok {
+		return v, ErrGuestNotFound
+	}
+	v.uid = uid
+	if v.broadcast, err = f.guestBroadcast(ctx, tx, show, uid); err != nil {
+		return v, err
+	}
+	if v.st, err = f.callInTurns.Read(ctx, tx, show); err != nil {
+		return v, err
+	}
+	v.already = slices.Contains(v.st.OnAir, uid) == r.OnStage
+	return v, nil
+}
+
+// setGuestStage is the set_guest_stage step; task is nil for a request and
+// the retry's intent for a retry. retry reports whether a failure may pass
+// (a fault rather than a refusal).
+func (f *Facade) setGuestStage(ctx context.Context, caller Caller, r GuestStageRequest, task *NarrowRetryTask) (_ *GuestStageAnswer, retry bool, _ error) {
 	if err := callInCaller(caller); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !validCode(r.Code) || !core.IsAlphanumericOrUnderscore(r.ContactID) || r.Rev < 0 {
-		return nil, ErrBadRequest
+		return nil, false, ErrBadRequest
 	}
 	if err := f.guestStageReady(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	show, err := f.ResolveCode(ctx, r.Code)
 	if err != nil {
-		return nil, err
+		return nil, !narrowRefusal(err), err
+	}
+	if task != nil && show != task.show() {
+		return nil, false, errNarrowSettled
 	}
 	invites, err := f.guestInvites.List(ctx, show)
 	if err != nil {
-		return nil, err
+		return nil, true, err
+	}
+	if f.narrowing != nil && !r.OnStage {
+		f.narrowOffStage(ctx, show, caller, r, invites)
 	}
 	var answer *GuestStageAnswer
-	var changed bool
+	var changed, attempted bool
 	var guest string
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		answer, changed, guest = nil, false, ""
-		if err := callInShow(ctx, tx, show, r.Code); err != nil {
-			return err
-		}
-		access, err := f.callInEntitlements.Read(ctx, tx, show, caller.UserID)
+		answer, changed, attempted, guest = nil, false, false, ""
+		v, err := f.readGuestStage(ctx, tx, show, caller, r, invites)
 		if err != nil {
 			return err
 		}
-		if !access.CanHost {
-			return ErrForbidden
-		}
-		users, err := f.guestUsers(ctx, tx, show, invites)
-		if err != nil {
-			return err
-		}
-		uid, ok := users[r.ContactID]
-		if !ok {
-			return ErrGuestNotFound
-		}
-		guest = uid
-		broadcast, err := f.guestBroadcast(ctx, tx, show, uid)
-		if err != nil {
-			return err
-		}
-		st, err := f.callInTurns.Read(ctx, tx, show)
-		if err != nil {
-			return err
-		}
-		answer = &GuestStageAnswer{ContactID: r.ContactID, OnStage: r.OnStage, Rev: st.Rev, Broadcast: broadcast}
-		if slices.Contains(st.OnAir, uid) == r.OnStage {
+		guest = v.uid
+		st := v.st
+		answer = &GuestStageAnswer{ContactID: r.ContactID, OnStage: r.OnStage, Rev: st.Rev, Broadcast: v.broadcast}
+		if v.already {
 			return nil // already so: idempotent
 		}
 		if st.Rev != r.Rev {
@@ -206,9 +245,9 @@ func (f *Facade) SetGuestStageByCode(ctx context.Context, caller Caller, r Guest
 				return ErrStageFull
 			}
 			next = cloneCallInTurnStage(st)
-			next.OnAir = append(next.OnAir, uid)
+			next.OnAir = append(next.OnAir, guest)
 		} else {
-			next = withoutGuest(st, uid)
+			next = withoutGuest(st, guest)
 		}
 		sw, err := f.callInTurns.Prepare(ctx, tx, show, r.Rev, caller.UserID, next)
 		if err != nil {
@@ -217,6 +256,7 @@ func (f *Facade) SetGuestStageByCode(ctx context.Context, caller Caller, r Guest
 		if !stageWriteMatches(sw, r.Rev, next) {
 			return ErrInvalidState
 		}
+		attempted = true
 		if err = sw.Apply(ctx); err != nil {
 			return err
 		}
@@ -224,7 +264,10 @@ func (f *Facade) SetGuestStageByCode(ctx context.Context, caller Caller, r Guest
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		if attempted && task == nil && !r.OnStage {
+			f.enqueueNarrowRetry(ctx, NarrowRetryTask{SpaceID: show.SpaceID, ShowID: show.ShowID, Code: r.Code, UserID: guest, Change: NarrowStageOff, Rev: r.Rev, ContactID: r.ContactID, By: caller.UserID, Attempt: 1})
+		}
+		return nil, attempted || !narrowRefusal(err), err
 	}
 	if changed { // an idempotent repeat changed nothing to hint about
 		f.notifyVideoInvalidated(ctx, show)
@@ -232,7 +275,32 @@ func (f *Facade) SetGuestStageByCode(ctx context.Context, caller Caller, r Guest
 			f.dropFeatured(ctx, show, guest) // off the picture: no lower third
 		}
 	}
-	return answer, nil
+	return answer, false, nil
+}
+
+// narrowOffStage narrows the guest out of the room before the off-stage
+// transaction, only when that transaction would write: the host's request,
+// the guest on stage now, at the request's revision. Anything else (a
+// refusal, a stale or superseded revision, a read fault) narrows nothing and
+// leaves the answer to the transaction.
+func (f *Facade) narrowOffStage(ctx context.Context, show dal4askstage.ShowRef, caller Caller, r GuestStageRequest, invites []GuestInviteRecord) {
+	var uid string
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		v, err := f.readGuestStage(ctx, tx, show, caller, r, invites)
+		if err != nil {
+			return err
+		}
+		if v.already || v.st.Rev != r.Rev {
+			return errNarrowSettled
+		}
+		uid = v.uid
+		return nil
+	})
+	if err != nil {
+		logus.Infof(ctx, "askstage narrow-first: off-stage not narrowed: %v", err)
+		return
+	}
+	f.narrow(ctx, show, uid)
 }
 
 // broadcastOnAir: someone on the show's stage consented to be broadcast. No
