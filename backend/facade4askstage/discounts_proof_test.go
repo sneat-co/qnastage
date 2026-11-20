@@ -142,12 +142,20 @@ func TestALatePaymentSettlesWhateverHappenedToItsDiscount(t *testing.T) {
 		})
 	}
 	t.Run("its invite reads as invalid", func(t *testing.T) {
-		x, code, pay := releasedThenPaid(t)
+		x, code := openDiscounted(t)
 		x.inv.invalid = code
-		_, err := x.f.applyTestSingleShowPayment(x.ctx, pay)
-		require.NoError(t, err) // settled: the first purchase only
+		_, err := x.f.applyTestSingleShowPayment(x.ctx, x.payment(900))
+		require.NoError(t, err) // settled
+		// The channel's discount is still consumed: it can not be used again.
+		require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.channelClaim().Status)
+		// The paid show still goes live to its channel's saved destinations.
+		require.NoError(t, inTx(t, x.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			return x.f.paidChannelGate(ctx, tx, x.readShow(), VideoStartRequest{Channel: &ChannelChoice{Platform: "youtube", ChannelID: discChannelID}, DestinationIDs: []string{"dest1"}})
+		}))
 		x.inv.invalid = ""
-		require.NotNil(t, x.state(t, organiser.UserID, code).User.FirstPurchaseAt)
+		st := x.state(t, organiser.UserID, code)
+		require.NotNil(t, st.User.FirstPurchaseAt)
+		require.Equal(t, dbo4invitus.DiscountClaimReserved, st.User.DiscountClaim.Status) // Invitus could not consume it
 	})
 	t.Run("a claim that does not match", func(t *testing.T) {
 		x, _, pay := releasedThenPaid(t)

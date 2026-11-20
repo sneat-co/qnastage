@@ -531,6 +531,19 @@ func chargeClaim(st *discount4invitus.FirstDiscountState, discountCode, chargeRe
 	return c
 }
 
+// readPayerTx reads the payer's discount state for discountCode in tx. When
+// Invitus refuses the code (its invite can not be read), it reads the
+// payer's record alone, which still names the claim and its channel, and
+// reports unreadable.
+func (d *FirstDiscountDesk) readPayerTx(ctx context.Context, tx dal.ReadwriteTransaction, payer, discountCode string) (st *discount4invitus.FirstDiscountState, unreadable bool, err error) {
+	st, err = d.invitus.ReadFirstDiscountTx(ctx, tx, DiscountProductID, payer, discountCode)
+	if isRefusal(err) {
+		st, err = d.invitus.ReadFirstDiscountTx(ctx, tx, DiscountProductID, payer, "")
+		unreadable = err == nil
+	}
+	return st, unreadable, err
+}
+
 // isRefusal is an Invitus refusal of the discount (Check's, or a claim that
 // does not match), not a storage failure.
 func isRefusal(err error) bool {
@@ -541,25 +554,24 @@ func isRefusal(err error) bool {
 // non-demo creator purchase: it consumes chargeRef's claim of discountCode
 // (when it has one) on the payer, the voucher or code and the channel, and
 // marks the payer's first purchase at `at`. A verified payment always leaves
-// its discount consumed: a claim released before a late payment is reserved
-// and consumed again. Where another charge took the voucher, code or
-// channel meanwhile, the payment still settles and the incident is logged.
+// its discount consumed, a claim released before a late payment included.
+// Where another charge took the voucher, code or channel meanwhile, or the
+// invite can not be read, the payment still settles and the incident is
+// logged; the channel's discount is consumed whenever it is free or ours.
 // It reads now, in tx, before any write; nil desk prepares nothing.
 func (d *FirstDiscountDesk) PrepareFirstPurchaseTx(ctx context.Context, tx dal.ReadwriteTransaction, payer, discountCode, chargeRef string, at time.Time) (*FirstPurchaseStep, error) {
 	if d == nil || payer == "" {
 		return nil, nil
 	}
-	st, err := d.invitus.ReadFirstDiscountTx(ctx, tx, DiscountProductID, payer, discountCode)
-	if isRefusal(err) {
-		// The discount can no longer be read (an invalid invite): the
-		// payment still settles, recording the first purchase only.
-		logus.Errorf(ctx, "askstage: discount incident: charge %s was paid with discount %s, which can not be read (%v); settled without consuming it", chargeRef, discountCode, err)
-		discountCode = ""
-		st, err = d.invitus.ReadFirstDiscountTx(ctx, tx, DiscountProductID, payer, "")
-	}
+	st, unreadable, err := d.readPayerTx(ctx, tx, payer, discountCode)
 	if err != nil {
 		return nil, err
 	}
+	if unreadable {
+		logus.Errorf(ctx, "askstage: discount incident: charge %s was paid with discount %s, whose invite can not be read; settled, the channel's discount consumed, the voucher or code left as it is", chargeRef, discountCode)
+	}
+	// The payer's record names the charge's claim (and its channel) even
+	// when the voucher or code can not be read.
 	claim := chargeClaim(st, discountCode, chargeRef)
 	var channel *ChannelDiscountClaim
 	if claim != nil {
@@ -571,8 +583,10 @@ func (d *FirstDiscountDesk) PrepareFirstPurchaseTx(ctx context.Context, tx dal.R
 	return &FirstPurchaseStep{desk: d, state: st, write: func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		switch {
 		case claim != nil:
-			if err := d.consumeTx(ctx, tx, st, *claim, at); err != nil {
-				return err
+			if !unreadable { // Invitus consumes only a discount it can read
+				if err := d.consumeTx(ctx, tx, st, *claim, at); err != nil {
+					return err
+				}
 			}
 			if err := d.consumeChannelTx(ctx, tx, *claim, channel, at, now); err != nil {
 				return err
@@ -591,11 +605,12 @@ func (d *FirstDiscountDesk) PrepareFirstPurchaseTx(ctx context.Context, tx dal.R
 // regardless. The discount's creator then becomes the buyer's referrer, if
 // none is fixed yet (packs and single shows alike; idempotent on replay).
 //
-// Known gap (founder-confirmed): a payment after its claim was released is
-// impossible by construction (a claim is released only on proof its
-// checkout can not be paid, and Paymentus caps the discounted checkout at
-// the hold); should one still arrive after another charge took the voucher,
-// code or channel, it settles with the incident logged and nothing else.
+// Known gap (founder-confirmed): a payment after its claim was released or
+// taken is impossible by construction (a claim is released only on proof
+// its checkout can not be paid, and the discounted checkout stops being
+// payable ReleaseSkew before the claim's hold ends); should one still arrive
+// after another charge took the voucher, code or channel, it settles with
+// the incident logged and nothing else.
 func (d *FirstDiscountDesk) consumeTx(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim, at time.Time) error {
 	err := d.invitus.ConsumeFirstDiscount(ctx, tx, st, claim, at)
 	if errors.Is(err, discount4invitus.ErrClaimNotFound) || errors.Is(err, discount4invitus.ErrDiscountClaimTaken) || errors.Is(err, discount4invitus.ErrClaimConsumed) || isRefusal(err) {
@@ -678,7 +693,7 @@ func (d *FirstDiscountDesk) paidChannel(ctx context.Context, tx dal.ReadwriteTra
 	if d == nil {
 		return dbo4invitus.DiscountChannel{}, false, ErrDiscountsUnavailable
 	}
-	st, err := d.invitus.ReadFirstDiscountTx(ctx, tx, DiscountProductID, payer, discountCode)
+	st, _, err := d.readPayerTx(ctx, tx, payer, discountCode)
 	if err != nil {
 		return dbo4invitus.DiscountChannel{}, false, err
 	}
