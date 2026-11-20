@@ -61,6 +61,15 @@ export const appRoutes: Route[] = [
     canActivate: [sneatAuthGuard],
     data: { title: 'My profile' },
   },
+  {
+    // The platform admin's page. The server refuses everyone else (403).
+    path: 'admin',
+    pathMatch: 'full',
+    loadComponent: () =>
+      import('./admin/admin-page.component').then((m) => m.AdminPageComponent),
+    canActivate: [sneatAuthGuard],
+    data: { title: 'Admin' },
+  },
   // Dev-only design prototype at /dev/show-design, localhost only.
   ...(typeof ngDevMode === 'undefined' || ngDevMode
     ? [
