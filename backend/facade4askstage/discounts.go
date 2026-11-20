@@ -966,6 +966,7 @@ func (f *Facade) CreateVoucher(ctx context.Context, caller Caller, remote dbmode
 	if err := f.discountCaller(caller); err != nil {
 		return discount4invitus.VoucherSummary{}, err
 	}
+	//firestore:path ext/invitus/invites/{id} -- Invitus voucher/code invite (founder-approved storage r3 D1/D2; definition: sneat-co/sneat-datatug#28)
 	if _, err := f.discounts.invitus.MintVoucher(facade.NewContextWithUserID(ctx, caller.UserID), DiscountProductID, remoteOf(remote)); err != nil {
 		return discount4invitus.VoucherSummary{}, discountError(err)
 	}
@@ -982,6 +983,7 @@ func (f *Facade) CreateDiscountCode(ctx context.Context, caller Caller, source s
 	if !dbo4invitus.DiscountSourcePattern.MatchString(source) {
 		return discount4invitus.DiscountCodeSummary{}, ErrBadRequest
 	}
+	//firestore:path ext/invitus/invites/{id} -- Invitus voucher/code invite (founder-approved storage r3 D1/D2; definition: sneat-co/sneat-datatug#28)
 	entry, err := f.discounts.invitus.CreateDiscountCode(facade.NewContextWithUserID(ctx, caller.UserID), DiscountProductID, source, remoteOf(remote))
 	if err != nil {
 		return discount4invitus.DiscountCodeSummary{}, discountError(err)
@@ -997,6 +999,7 @@ func (f *Facade) RevokeDiscount(ctx context.Context, caller Caller, id string) e
 	if !dbo4invitus.IsDiscountInviteID(id) {
 		return ErrDiscountNotFound
 	}
+	//firestore:path ext/invitus/invites/{id} -- Invitus voucher/code invite (founder-approved storage r3 D1/D2; definition: sneat-co/sneat-datatug#28)
 	_, err := f.discounts.invitus.RevokeDiscount(facade.NewContextWithUserID(ctx, caller.UserID), DiscountProductID, id)
 	return discountError(err)
 }
