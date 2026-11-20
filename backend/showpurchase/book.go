@@ -20,6 +20,10 @@ type Settlement struct {
 	Scope              Scope
 	Offer              Offer
 	PaidAt, Start, End time.Time
+	// DiscountCents and DiscountCode are the order's first-purchase discount
+	// (S6); the payment paid AmountPaidCents.
+	DiscountCents int
+	DiscountCode  string
 }
 type Use struct {
 	ShowID    string
@@ -63,7 +67,7 @@ type Book []Purchase
 // ApplySettlement is called inside the owning store's serialized transaction.
 // Never re-price a historical purchase from today's catalogue on a retry.
 func (b *Book) ApplySettlement(s Settlement) error {
-	if s.OrderID == "" || s.ID == "" || s.PaymentID == "" || s.Scope.SpaceID == "" || s.Scope.PayerUserID == "" || s.PaidAt.IsZero() || s.Start.IsZero() || !s.End.After(s.Start) {
+	if s.OrderID == "" || s.ID == "" || s.PaymentID == "" || s.Scope.SpaceID == "" || s.Scope.PayerUserID == "" || s.PaidAt.IsZero() || s.Start.IsZero() || !s.End.After(s.Start) || !s.validDiscount() {
 		return ErrInvalid
 	}
 	s.PaidAt, s.Start, s.End = s.PaidAt.UTC(), s.Start.UTC(), s.End.UTC()
@@ -295,7 +299,7 @@ func (p Purchase) ReturnFacts(now time.Time) (ReturnFacts, error) {
 		return ReturnFacts{}, ErrConflict
 	}
 	u := p.Summary(now)
-	return ReturnFacts{int64(p.Offer.PaidCents), int64(p.Offer.SingleCents), int64(p.Offer.Units), int64(u.Delivered), int64(u.Reserved), strconv.FormatUint(p.Revision, 10), p.Offer.Recurring()}, nil
+	return ReturnFacts{int64(p.AmountPaidCents()), int64(p.Offer.SingleCents), int64(p.Offer.Units), int64(u.Delivered), int64(u.Reserved), strconv.FormatUint(p.Revision, 10), p.Offer.Recurring()}, nil
 }
 
 // PrepareReturn pins a validated Paymentus quote while its external provider

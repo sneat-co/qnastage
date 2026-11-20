@@ -1,6 +1,7 @@
 package api4askstage
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -77,6 +78,15 @@ type purchaseAudienceBody struct {
 	SpaceID   coretypes.SpaceID           `json:"spaceID"`
 	Channel   showpurchase.ChannelLocator `json:"channel"`
 	Plan      string                      `json:"plan"`
+	// DiscountCodes are the first-purchase discount IDs presented; the quote
+	// then carries the discount, signed into its revision.
+	DiscountCodes []string `json:"discountCodes,omitempty"`
+}
+
+// discountedQuotes is a checkout that quotes first-purchase discounts
+// (*showpurchase.AudienceCheckout).
+type discountedQuotes interface {
+	QuoteDiscounted(ctx context.Context, scope showpurchase.Scope, locator showpurchase.ChannelLocator, plan, request string, codes []string) (showpurchase.AudienceQuote, error)
 }
 
 func (a *API) quotePurchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
@@ -97,7 +107,12 @@ func (a *API) quotePurchaseCheckout(w http.ResponseWriter, r *http.Request, f *f
 		if a.options.PurchaseAudienceCheckout == nil || !a.options.RedemptionAudience.Ready() {
 			return 0, nil, errPurchasesUnavailable
 		}
-		q, err := a.options.PurchaseAudienceCheckout.Quote(r.Context(), scope, b.Channel, b.Plan, b.RequestID)
+		var q showpurchase.AudienceQuote
+		if discounted, ok := a.options.PurchaseAudienceCheckout.(discountedQuotes); ok && len(b.DiscountCodes) > 0 {
+			q, err = discounted.QuoteDiscounted(r.Context(), scope, b.Channel, b.Plan, b.RequestID, b.DiscountCodes)
+		} else {
+			q, err = a.options.PurchaseAudienceCheckout.Quote(r.Context(), scope, b.Channel, b.Plan, b.RequestID)
+		}
 		return http.StatusOK, q, purchaseError(err)
 	})
 }

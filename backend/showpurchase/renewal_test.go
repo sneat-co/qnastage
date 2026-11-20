@@ -233,7 +233,7 @@ func TestGenericCheckoutCannotOpenOrSettleAnUnclassifiedRecurringOrder(t *testin
 	a := time.Now().UTC()
 	scope := Scope{"team", "payer"}
 	o, _ := SelectOffer("weekly", "0")
-	f := &checkoutFixture{order: Order{"order", scope, o}}
+	f := &checkoutFixture{order: Order{ID: "order", Scope: scope, Offer: o}}
 	service, _ := NewService(f, f, time.Now)
 	_, err := service.OpenCheckout(t.Context(), scope, "key", o)
 	require.ErrorIs(t, err, ErrCheckoutPlanUnavailable)

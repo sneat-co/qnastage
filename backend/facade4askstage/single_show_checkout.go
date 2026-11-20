@@ -18,6 +18,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 )
 
 // SingleShowCheckoutTerms identifies the exact host-owned text accepted by the
@@ -70,6 +71,9 @@ type OpenSingleShowCheckoutRequest struct {
 	Terms         SingleShowConsent
 	// Demo must match the show: the EUR 5 demo (L37) has no tier.
 	Demo bool
+	// DiscountCodes are the first-purchase discount IDs presented (a voucher
+	// and/or a code); the quote's Discount must have been read with them.
+	DiscountCodes []string
 }
 
 type SingleShowCheckoutQuote struct {
@@ -82,6 +86,10 @@ type SingleShowCheckoutQuote struct {
 	QuoteRevision  string
 	Terms          SingleShowCheckoutTerms
 	Demo           bool
+	// Discount is the first-purchase discount: PriceCents is the list price
+	// and Discount.PaidCents is charged. Nil when none was presented or the
+	// open checkout has none; with no discount its Reason says why.
+	Discount *showpurchase.FirstDiscount
 }
 
 type SingleShowCheckoutAnswer struct {
@@ -98,6 +106,9 @@ type singleShowCheckoutSnapshot struct {
 	quote    SingleShowCheckoutQuote
 	show     *dbo4askstage.ShowDbo
 	original p.DirectChargeOriginalRequest
+	// discount is the decided first-purchase discount and its reads, nil
+	// when none was asked or the feature is off.
+	discount *discountPlan
 }
 
 func (c *SingleShowCheckoutConfig) valid() bool {
@@ -128,15 +139,25 @@ func (t SingleShowCheckoutTerms) valid() bool {
 // in one snapshot. A prepared original keeps its price/level/consent; a fresh
 // audience result must still fit its exact original bracket.
 func (f *Facade) QuoteSingleShowCheckout(ctx context.Context, caller Caller, req ShowRequest, tier string) (SingleShowCheckoutQuote, error) {
-	snapshot, err := f.singleShowCheckoutRead(ctx, caller, req, tier)
+	return f.QuoteSingleShowCheckoutDiscounted(ctx, caller, req, tier, nil)
+}
+
+// QuoteSingleShowCheckoutDiscounted is QuoteSingleShowCheckout with the
+// first-purchase discount IDs the organizer presented: the quote shows the
+// list price, the discount and what is paid, or why no discount applies.
+func (f *Facade) QuoteSingleShowCheckoutDiscounted(ctx context.Context, caller Caller, req ShowRequest, tier string, codes []string) (SingleShowCheckoutQuote, error) {
+	snapshot, err := f.singleShowCheckoutRead(ctx, caller, req, tier, codes)
 	if err != nil {
 		return SingleShowCheckoutQuote{}, err
 	}
 	return snapshot.quote, nil
 }
 
-func (f *Facade) singleShowCheckoutRead(ctx context.Context, caller Caller, req ShowRequest, tier string) (out singleShowCheckoutSnapshot, err error) {
+func (f *Facade) singleShowCheckoutRead(ctx context.Context, caller Caller, req ShowRequest, tier string, codes []string) (out singleShowCheckoutSnapshot, err error) {
 	if err = f.purchaseAdmission.Check(); err != nil {
+		return out, err
+	}
+	if codes, err = presentedCodes(codes); err != nil {
 		return out, err
 	}
 	if !f.singleShowCheckout.valid() {
@@ -148,13 +169,13 @@ func (f *Facade) singleShowCheckoutRead(ctx context.Context, caller Caller, req 
 	}
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		var e error
-		out, e = f.singleShowCheckoutTx(ctx, tx, caller, show, tier)
+		out, e = f.singleShowCheckoutTx(ctx, tx, caller, show, tier, codes)
 		return e
 	})
 	return out, err
 }
 
-func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, show dal4askstage.ShowRef, selected string) (singleShowCheckoutSnapshot, error) {
+func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, show dal4askstage.ShowRef, selected string, codes []string) (singleShowCheckoutSnapshot, error) {
 	var zero singleShowCheckoutSnapshot
 	if f.roomMemberAccess == nil || f.showEntries == nil || f.unpaidVideo(show.SpaceID) {
 		return zero, ErrVideoNotAvailable
@@ -243,13 +264,31 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 	}
 	s.Level = &level
 	quote := SingleShowCheckoutQuote{Show: show, Channel: channel, Tier: actual, PriceCents: price, Currency: "EUR", ScheduledStart: entry.Start.UTC(), Terms: offerTerms, Demo: demo}
-	quote.QuoteRevision = singleShowDigest(struct {
+	plan, err := f.singleShowDiscount(ctx, tx, caller, show, s, price, codes)
+	if err != nil {
+		return zero, err
+	}
+	type revision struct {
 		Show    dal4askstage.ShowRef
 		Payer   string
 		Channel dbo4askstage.ShowChannel
 		Level   dbo4askstage.ShowLevel
 		Terms   SingleShowCheckoutTerms
-	}{show, caller.UserID, channel, level, quote.Terms})
+	}
+	base := revision{show, caller.UserID, channel, level, quote.Terms}
+	quote.QuoteRevision = singleShowDigest(base)
+	paid, discount := int64(price), (*p.FirstPurchaseDiscount)(nil)
+	if plan != nil {
+		quote.Discount = &plan.discount
+		if plan.discount.Applies() {
+			// An undiscounted quote keeps its original revision.
+			quote.QuoteRevision = singleShowDigest(struct {
+				revision
+				Discount showpurchase.FirstDiscount
+			}{base, plan.discount})
+			paid, discount = int64(plan.discount.PaidCents), plan.discount.Paymentus(1)
+		}
+	}
 	terms := s.Terms
 	if s.Charge == nil {
 		if terms != nil {
@@ -257,9 +296,9 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 		} // never overwrite other consent
 		terms = &dbo4askstage.ShowTerms{Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms, By: caller.UserID, At: f.clock().UTC().Truncate(time.Microsecond)}
 	}
-	return singleShowCheckoutSnapshot{quote: quote, show: s, original: p.DirectChargeOriginalRequest{
+	return singleShowCheckoutSnapshot{quote: quote, show: s, discount: plan, original: p.DirectChargeOriginalRequest{
 		OpenRequest: p.DirectChargeOpenRequest{Mode: p.DirectChargeTestMode, ProductKey: "show:" + string(show.SpaceID) + ":" + show.ShowID + ":pay", PayerUserID: terms.By,
-			SpaceID: string(show.SpaceID), Amount: int64(price), Currency: "EUR", Description: description,
+			SpaceID: string(show.SpaceID), Amount: paid, Currency: "EUR", Description: description, Discount: discount,
 			ProductRefs: map[string]string{"spaceID": string(show.SpaceID), "showID": show.ShowID, "quote": quote.QuoteRevision, "consent": singleShowDigest(*terms)}},
 		Consumer: SingleShowChargeConsumer, TaxCode: f.singleShowCheckout.TaxCode,
 	}}, nil
@@ -277,10 +316,11 @@ func singleShowDigest(value any) string {
 // after its reply; a changed/closed show or removed member receives no URL.
 func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req OpenSingleShowCheckoutRequest) (SingleShowCheckoutAnswer, error) {
 	var zero SingleShowCheckoutAnswer
-	snap, err := f.singleShowCheckoutRead(ctx, caller, req.ShowRequest, req.Tier)
+	snap, err := f.singleShowCheckoutRead(ctx, caller, req.ShowRequest, req.Tier, req.DiscountCodes)
 	if err != nil {
 		return zero, err
 	}
+	codes, _ := presentedCodes(req.DiscountCodes) // the read above validated them
 	if !req.Terms.Accepted || req.Terms.Version != snap.quote.Terms.Version || req.Terms.RefundTerms != snap.quote.Terms.RefundTerms {
 		return zero, ErrBadRequest
 	}
@@ -293,30 +333,49 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 		terms = &dbo4askstage.ShowTerms{Version: req.Terms.Version, RefundTerms: req.Terms.RefundTerms, By: caller.UserID, At: f.clock().UTC().Truncate(time.Microsecond)}
 	}
 	snap.original.ProductRefs["consent"] = singleShowDigest(*terms)
+	var held *discountPlan // the discount reserved by the committed preparation
 	prepared, err := f.singleShowCheckout.Preparation.PrepareTestCharge(ctx, caller.UserID, snap.original, func(ctx context.Context, tx dal.ReadwriteTransaction, prepared p.DirectChargePrepared) error {
-		current, err := f.singleShowCheckoutTx(ctx, tx, caller, snap.quote.Show, req.Tier)
+		held = nil
+		// Re-read everything, the discount's reads included, before any write.
+		current, err := f.singleShowCheckoutTx(ctx, tx, caller, snap.quote.Show, req.Tier, codes)
 		if err != nil {
 			return err
+		}
+		if snap.discount != nil && current.discount != nil {
+			if err = recheck(snap.discount.discount, current.discount); err != nil {
+				return err
+			}
 		}
 		if current.quote.QuoteRevision != snap.quote.QuoteRevision || !reflect.DeepEqual(prepared.Original, snap.original) {
 			return showpurchase.ErrPurchaseQuoteChanged
 		}
+		hold := f.clock().Add(SingleShowDiscountHold)
 		if current.show.Charge != nil {
 			if current.show.Charge.ID != prepared.ChargeID || !reflect.DeepEqual(current.show.Terms, terms) {
 				return showpurchase.ErrPurchaseQuoteChanged
 			}
-			return nil
+			// A retried or reopened checkout holds its discount again.
+			held = current.discount
+			return f.discounts.reserveTx(ctx, tx, current.discount, dbo4invitus.DiscountRailDirect, prepared.ChargeID, hold)
 		}
-		return tx.Update(ctx, dal4askstage.NewShowKey(current.quote.Show), []update.Update{
-			set(current.show.Level, dbo4askstage.FieldLevel), set(terms, "terms"),
-			set(&dbo4askstage.ShowCharge{ID: prepared.ChargeID, State: "checkout"}, "charge"),
-		})
+		charge := &dbo4askstage.ShowCharge{ID: prepared.ChargeID, State: "checkout"}
+		if d := current.quote.Discount; d != nil && d.Applies() {
+			charge.DiscountCents, charge.DiscountCode = int64(d.DiscountCents), d.CodeID
+		}
+		if err = tx.Update(ctx, dal4askstage.NewShowKey(current.quote.Show), []update.Update{
+			set(current.show.Level, dbo4askstage.FieldLevel), set(terms, "terms"), set(charge, "charge"),
+		}); err != nil {
+			return err
+		}
+		held = current.discount
+		return f.discounts.reserveTx(ctx, tx, current.discount, dbo4invitus.DiscountRailDirect, prepared.ChargeID, hold)
 	})
 	if err != nil {
 		return zero, singleShowPaymentError(err)
 	}
+	f.discounts.afterCommit(ctx, held)
 	check := func() (singleShowCheckoutSnapshot, error) {
-		current, err := f.singleShowCheckoutRead(ctx, caller, req.ShowRequest, req.Tier)
+		current, err := f.singleShowCheckoutRead(ctx, caller, req.ShowRequest, req.Tier, codes)
 		if err != nil {
 			return current, err
 		}
@@ -359,4 +418,37 @@ func singleShowPaymentError(err error) error {
 		return ErrInvalidState
 	}
 	return ErrTryAgain
+}
+
+// singleShowDiscount decides a single show's first-purchase discount in the
+// checkout's transaction, before any write. The demo never gets one. A show
+// whose checkout is open keeps the discount frozen on its charge (S6), read
+// again so it is held for that charge; codes then change nothing.
+func (f *Facade) singleShowDiscount(ctx context.Context, tx dal.ReadSession, caller Caller, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, price int, codes []string) (*discountPlan, error) {
+	if f.discounts == nil || s.IsDemo() || s.Channel == nil {
+		return nil, nil
+	}
+	in := discountInput{payer: caller.UserID, spaceID: string(show.SpaceID), channel: showpurchase.ChannelIdentity{Platform: s.Channel.Platform, ID: s.Channel.ChannelID},
+		codes: codes, listCents: price, units: 1}
+	if s.Charge == nil {
+		return f.discounts.decideTx(ctx, tx, in)
+	}
+	in.chargeRef = s.Charge.ID
+	code := s.Charge.DiscountCode
+	if code == "" {
+		if len(codes) == 0 {
+			return nil, nil
+		}
+		return &discountPlan{in: in, discount: showpurchase.FirstDiscount{ListCents: price, PaidCents: price, Reason: DiscountReasonCheckoutOpen}}, nil
+	}
+	in.codes = []string{code}
+	plan, err := f.discounts.decideTx(ctx, tx, in)
+	if err != nil {
+		return nil, err
+	}
+	frozen := showpurchase.FirstDiscount{Kind: discountKind(code), CodeID: code, ListCents: price, DiscountCents: int(s.Charge.DiscountCents), PaidCents: price - int(s.Charge.DiscountCents)}
+	if plan.discount != frozen {
+		return nil, showpurchase.ErrPurchaseQuoteChanged // the frozen discount can no longer be held
+	}
+	return plan, nil
 }

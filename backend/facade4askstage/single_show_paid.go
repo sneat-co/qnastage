@@ -60,10 +60,14 @@ func (f *Facade) applyTestSingleShowPayment(ctx context.Context, e SingleShowPay
 	}
 	for range const4askstage.ShowCodeTries {
 		var decision SingleShowPaidDecision
+		var first *FirstPurchaseStep
 		err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 			var err error
-			decision, err = f.applyPaidTx(ctx, tx, show, e)
-			return err
+			first = nil
+			if decision, err = f.applyPaidTx(ctx, tx, show, e, &first); err != nil {
+				return err
+			}
+			return first.Write(ctx, tx) // after every other write
 		})
 		if record.IsAlreadyExists(err) {
 			continue
@@ -71,6 +75,7 @@ func (f *Facade) applyTestSingleShowPayment(ctx context.Context, e SingleShowPay
 		if err != nil {
 			return retry, err
 		}
+		first.AfterCommit(ctx)
 		return decision, nil
 	}
 	return retry, ErrTryAgain
@@ -96,14 +101,17 @@ func (e SingleShowPayment) originalShow() (dal4askstage.ShowRef, error) {
 	return show, nil
 }
 
-func (f *Facade) applyPaidTx(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, e SingleShowPayment) (SingleShowPaidDecision, error) {
+// first receives the settlement's first-purchase step: a verified payment
+// of a non-demo show consumes its discount claim and marks the payer's first
+// purchase. It is read here, before any write; the caller writes it last.
+func (f *Facade) applyPaidTx(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, e SingleShowPayment, first **FirstPurchaseStep) (SingleShowPaidDecision, error) {
 	var zero SingleShowPaidDecision
 	s, err := readShow(ctx, tx, show)
 	if err != nil {
 		return zero, err
 	}
 	if s.Kind != dbo4askstage.ShowKind || s.LevelKind() != dbo4askstage.LevelVideo || s.PurchaseID != "" ||
-		s.Charge == nil || s.Charge.ID != e.ChargeID || s.Level.Currency != e.Currency || s.Level.PriceMinor != e.AmountMinor {
+		s.Charge == nil || s.Charge.ID != e.ChargeID || s.Level.Currency != e.Currency || s.PaidMinor() != e.AmountMinor {
 		return zero, ErrInvalidState
 	}
 	accepted := SingleShowPaidDecision{Answer: "accepted"}
@@ -124,6 +132,11 @@ func (f *Facade) applyPaidTx(ctx context.Context, tx dal.ReadwriteTransaction, s
 		return zero, ErrInvalidState
 	}
 	s.Charge.LastSeq = e.Seq
+	if !s.IsDemo() && s.Terms != nil {
+		if *first, err = f.discounts.PrepareFirstPurchaseTx(ctx, tx, s.Terms.By, s.Charge.DiscountCode, s.Charge.ID, f.clock()); err != nil {
+			return zero, err
+		}
+	}
 	key := dal4askstage.NewShowKey(show)
 	if s.State == dbo4askstage.ShowStateCancelled {
 		if s.Refund == nil && s.LiveAt == nil {

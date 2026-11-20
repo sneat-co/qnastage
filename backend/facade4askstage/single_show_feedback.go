@@ -84,7 +84,9 @@ func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.Di
 	if err != nil {
 		return "retry_later", err
 	}
+	var release *FirstPurchaseStep
 	err = h.facade.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		release = nil
 		s, err := readShow(ctx, tx, show)
 		if err != nil {
 			return err
@@ -107,11 +109,22 @@ func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.Di
 		if charge.State != "checkout" && charge.State != "expired" {
 			return ErrInvalidState
 		}
-		return write(ctx, tx, key, seq, set("expired", "charge", "state"))
+		// The unpaid checkout's discount claim is released (read first). A
+		// late payment still settles; it then records the first purchase only.
+		if s.Terms != nil {
+			if release, err = h.facade.discounts.PrepareReleaseTx(ctx, tx, s.Terms.By, charge.DiscountCode, charge.ID); err != nil {
+				return err
+			}
+		}
+		if err = write(ctx, tx, key, seq, set("expired", "charge", "state")); err != nil {
+			return err
+		}
+		return release.Write(ctx, tx)
 	})
 	if err != nil {
 		return "retry_later", err
 	}
+	release.AfterCommit(ctx)
 	return "accepted", nil
 }
 

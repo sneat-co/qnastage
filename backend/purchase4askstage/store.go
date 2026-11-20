@@ -15,6 +15,7 @@ import (
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	f "github.com/sneat-co/askstage/backend/facade4askstage"
 	s "github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
@@ -38,6 +39,22 @@ type Store struct {
 	db      dal.DB
 	funding FundingAuthority
 	now     func() time.Time
+	first   FirstPurchases
+}
+
+// FirstPurchases settles a payer's first-purchase discount and first
+// purchase (*facade4askstage.FirstDiscountDesk). Prepare reads in the
+// settlement's transaction before any write and returns the write-only step
+// run after the purchase is granted, or nil.
+type FirstPurchases interface {
+	PrepareFirstPurchaseTx(ctx context.Context, tx dal.ReadwriteTransaction, payerUserID, discountCode, chargeRef string, at time.Time) (*f.FirstPurchaseStep, error)
+}
+
+// WithFirstPurchases records first purchases and consumes discount claims
+// when a new pack purchase is granted. Nil (the default) records nothing.
+func (store *Store) WithFirstPurchases(first FirstPurchases) *Store {
+	store.first = first
+	return store
 }
 
 func NewStore(db dal.DB, funding FundingAuthority, now func() time.Time) (*Store, error) {
@@ -174,7 +191,9 @@ func (store *Store) applyPaid(ctx context.Context, order s.Order, paid s.Invoice
 	if !validScope(order.Scope) || !validID(paid.ID) || order.ID != paid.OrderID || apply == nil {
 		return s.ErrInvalid
 	}
-	return store.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+	var first *f.FirstPurchaseStep
+	err := store.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		first = nil
 		if ref == nil && order.Offer.Recurring() {
 			owner, ok := store.funding.(interface {
 				VerifyLegacyRecurringPayment(context.Context, dal.ReadTransaction, s.Order, s.Invoice) error
@@ -220,12 +239,26 @@ func (store *Store) applyPaid(ctx context.Context, order s.Order, paid s.Invoice
 		if p.ID != paid.ID || p.PaymentID != paid.PaymentID || p.OrderID != order.ID || p.Scope != order.Scope || p.Offer != order.Offer {
 			return s.ErrConflict
 		}
+		if store.first != nil && !order.Offer.Recurring() {
+			if first, err = store.first.PrepareFirstPurchaseTx(ctx, tx, order.Scope.PayerUserID, p.DiscountCode, order.ID, p.PaidAt); err != nil {
+				return err
+			}
+		}
 		if err = commit(); err != nil {
 			return err
 		}
-		return tx.Insert(ctx, record.NewRecordWithData(purchaseKey(order.Scope.SpaceID, p.ID), fromPurchase(p)))
+		if err = tx.Insert(ctx, record.NewRecordWithData(purchaseKey(order.Scope.SpaceID, p.ID), fromPurchase(p))); err != nil {
+			return err
+		}
+		return first.Write(ctx, tx)
 	})
+	if err == nil {
+		first.AfterCommit(ctx)
+	}
+	return err
 }
 func writeOne(ctx context.Context, tx dal.ReadwriteTransaction, p s.Purchase) error {
 	return tx.Set(ctx, record.NewRecordWithData(purchaseKey(p.Scope.SpaceID, p.ID), fromPurchase(p)))
 }
+
+var _ FirstPurchases = (*f.FirstDiscountDesk)(nil)

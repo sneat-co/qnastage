@@ -1,0 +1,160 @@
+package showpurchase
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+)
+
+// MaxDiscountCodes is the most first-purchase discount IDs one checkout may
+// present: a voucher and a code (no stacking; the voucher wins).
+const MaxDiscountCodes = 2
+
+// PackDiscountHold is how long a pack checkout holds its reserved discount
+// claim. A reserved claim past it counts as free, so a lost expiry event can
+// not lock a payer or a channel forever.
+const PackDiscountHold = 24 * time.Hour
+
+// FirstDiscount is a first-purchase discount decided for a checkout: the
+// list price, the amount off and what is paid. Kind is "" when none applies;
+// Reason then says why a presented discount does not apply.
+type FirstDiscount struct {
+	Kind          string `json:"kind,omitempty"`
+	CodeID        string `json:"codeID,omitempty"`
+	ListCents     int    `json:"listCents"`
+	DiscountCents int    `json:"discountCents"`
+	PaidCents     int    `json:"paidCents"`
+	Reason        string `json:"reason,omitempty"`
+}
+
+// Applies reports whether the discount takes money off.
+func (d FirstDiscount) Applies() bool { return d.Kind != "" && d.DiscountCents > 0 }
+
+// Paymentus is the checkout input for the discount over units, nil for none.
+func (d FirstDiscount) Paymentus(units int) *p.FirstPurchaseDiscount {
+	if !d.Applies() {
+		return nil
+	}
+	return &p.FirstPurchaseDiscount{Kind: p.FirstDiscountKind(d.Kind), CodeID: d.CodeID, ListMinor: int64(d.ListCents), AmountOffMinor: int64(d.DiscountCents), Units: units}
+}
+
+// PackDiscountRequest is a one-off pack checkout's first-purchase discount
+// question: who pays for which verified channel, with which presented IDs.
+type PackDiscountRequest struct {
+	Scope   Scope
+	Channel ChannelIdentity
+	Codes   []string
+	Offer   Offer
+	// OrderID is the pack order the claim is reserved for (its charge ref);
+	// empty at quote.
+	OrderID   string
+	ExpiresAt time.Time
+}
+
+// PackDiscounts decides and holds first-purchase discounts of one-off packs.
+// The host binds it (facade4askstage.FirstDiscountDesk); nil means no pack
+// discount and nothing changes.
+type PackDiscounts interface {
+	// QuotePackDiscount reads and decides; it never writes.
+	QuotePackDiscount(context.Context, PackDiscountRequest) (FirstDiscount, error)
+	// ReservePackDiscount re-reads, rechecks and reserves in one transaction.
+	// A decision other than want is ErrPurchaseQuoteChanged.
+	ReservePackDiscount(ctx context.Context, req PackDiscountRequest, want FirstDiscount) error
+	// ReleasePackDiscount releases the order's reserved claim after its
+	// checkout expired unpaid.
+	ReleasePackDiscount(ctx context.Context, order Order) error
+}
+
+// audienceOrderIDs names the order an admission would create, so a discount
+// is reserved for that order before Paymentus admits it.
+type audienceOrderIDs interface {
+	AudienceOrderID(Scope, string) string
+}
+
+// WithDiscounts enables first-purchase discounts on one-off packs. Without
+// it, or when the order authority cannot name its order before admission, a
+// quote carries no discount and checkout is exactly as before.
+func (c *AudienceCheckout) WithDiscounts(d PackDiscounts) *AudienceCheckout {
+	c.discounts = d
+	return c
+}
+
+func (c *AudienceCheckout) discountIDs() (audienceOrderIDs, bool) {
+	ids, ok := c.orders.(audienceOrderIDs)
+	return ids, ok && c.discounts != nil
+}
+
+// QuoteDiscounted is Quote with the first-purchase discount IDs the buyer
+// presented. A one-off pack's quote then carries the decided discount (or
+// the reason none applies) and signs it into the revision.
+func (c *AudienceCheckout) QuoteDiscounted(ctx context.Context, scope Scope, locator ChannelLocator, plan, request string, codes []string) (AudienceQuote, error) {
+	if len(codes) > MaxDiscountCodes {
+		return AudienceQuote{}, ErrInvalid
+	}
+	return c.quote(ctx, scope, locator, plan, request, codes)
+}
+
+// packDiscount decides o's discount, nil when none is asked or possible.
+func (c *AudienceCheckout) packDiscount(ctx context.Context, o AudienceOrder, codes []string) (*FirstDiscount, error) {
+	if _, ok := c.discountIDs(); !ok || len(codes) == 0 || o.Offer.Recurring() {
+		return nil, nil
+	}
+	d, err := c.discounts.QuotePackDiscount(ctx, PackDiscountRequest{Scope: o.Scope, Channel: ChannelIdentity{Platform: o.Audience.Platform, ID: o.Audience.ChannelID}, Codes: codes, Offer: o.Offer})
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+// reservePackDiscount holds the signed discount for the order admission will
+// create, before it is admitted.
+func (c *AudienceCheckout) reservePackDiscount(ctx context.Context, want *AudienceOrder, key string, d *FirstDiscount) error {
+	if d == nil || !d.Applies() {
+		return nil
+	}
+	ids, ok := c.discountIDs()
+	if !ok || want.Offer.Recurring() {
+		return ErrPurchaseQuoteChanged
+	}
+	req := PackDiscountRequest{Scope: want.Scope, Channel: ChannelIdentity{Platform: want.Audience.Platform, ID: want.Audience.ChannelID},
+		Codes: []string{d.CodeID}, Offer: want.Offer, OrderID: ids.AudienceOrderID(want.Scope, key), ExpiresAt: c.now().Add(PackDiscountHold)}
+	if err := c.discounts.ReservePackDiscount(ctx, req, *d); err != nil {
+		return err
+	}
+	want.Discount = d
+	want.DiscountCents, want.DiscountCode = d.DiscountCents, d.CodeID
+	return nil
+}
+
+// sameDiscount reports whether an order carries exactly the signed discount.
+func sameDiscount(order Order, d *FirstDiscount) bool {
+	if d == nil || !d.Applies() {
+		return order.DiscountCents == 0 && order.DiscountCode == ""
+	}
+	return order.DiscountCents == d.DiscountCents && order.DiscountCode == d.CodeID
+}
+
+// checkout opens the order's payment and, when its checkout expired unpaid,
+// releases its discount claim (best effort: an unreleased claim expires).
+func (c *AudienceCheckout) checkout(ctx context.Context, order Order) (string, error) {
+	url, err := c.payments.Checkout(ctx, order)
+	if errors.Is(err, ErrCheckoutExpiredUnpaid) && order.DiscountCents > 0 && c.discounts != nil {
+		_ = c.discounts.ReleasePackDiscount(ctx, order)
+	}
+	return url, err
+}
+
+// validDiscount checks a settlement's frozen discount: none, or a positive
+// amount below the paid price of a one-off pack with its code.
+func (s Settlement) validDiscount() bool {
+	if s.DiscountCents == 0 && s.DiscountCode == "" {
+		return true
+	}
+	return s.DiscountCents > 0 && s.DiscountCents < s.Offer.PaidCents && s.DiscountCode != "" && !s.Offer.Recurring()
+}
+
+// AmountPaidCents is what the purchase's payment paid: the offer's price less
+// its first-purchase discount. Settlement, receipts and refunds use it.
+func (s Settlement) AmountPaidCents() int { return s.Offer.PaidCents - s.DiscountCents }

@@ -97,7 +97,7 @@ func TestOldestEligiblePurchase(t *testing.T) {
 	p, _ := SelectOffer("pack5", "0")
 	p10, _ := SelectOffer("pack10", "0")
 	var b Book
-	for _, s := range []Settlement{{"p2", "p2", "payment-2", scope, p10, at, at, anniversary(at, 12)}, {"p1", "p1", "payment-1", scope, p, at, at.AddDate(0, 0, -1), anniversary(at.AddDate(0, 0, -1), 12)}} {
+	for _, s := range []Settlement{{"p2", "p2", "payment-2", scope, p10, at, at, anniversary(at, 12), 0, ""}, {"p1", "p1", "payment-1", scope, p, at, at.AddDate(0, 0, -1), anniversary(at.AddDate(0, 0, -1), 12), 0, ""}} {
 		if err := b.ApplySettlement(s); err != nil {
 			t.Fatal(err)
 		}

@@ -279,6 +279,12 @@ type Options struct {
 	// (referral.go). Without it create_show reads and writes nothing for
 	// referrals.
 	Referrals Referrals
+	// FirstDiscounts and ChannelDiscounts enable first-purchase discounts
+	// (discounts.go): the €15 voucher and €10 codes, their Studio routes and
+	// the single-show checkout's discount. Both must be set; with either nil
+	// the feature is off and nothing changes.
+	FirstDiscounts   FirstDiscounts
+	ChannelDiscounts ChannelDiscounts
 
 	limitFollowUpPlacements bool
 }
@@ -365,6 +371,8 @@ type Facade struct {
 	videoFailed func(show dal4askstage.ShowRef, err error)
 	// referrals is Options.Referrals.
 	referrals Referrals
+	// discounts is the first-purchase discount desk, nil when off.
+	discounts *FirstDiscountDesk
 	calls     atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 	// sweepQuery, when set, replaces the sweep's query (tests only: the
 	// in-memory adapter cannot continue a query ordered by a field).
@@ -408,6 +416,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	if f.random == nil {
 		f.random = rand.Reader
 	}
+	f.discounts = NewFirstDiscountDesk(db, o.FirstDiscounts, o.ChannelDiscounts, f.clock)
 	return f
 }
 

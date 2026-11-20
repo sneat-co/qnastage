@@ -17,6 +17,9 @@ type singleShowSelection struct {
 	Tier    string            `json:"tier"`
 	// Demo asks for the EUR 5 demo (L37); it must match the show.
 	Demo bool `json:"demo,omitempty"`
+	// DiscountCodes are the first-purchase discount IDs the organizer
+	// presents (a voucher and/or a code).
+	DiscountCodes []string `json:"discountCodes,omitempty"`
 }
 
 type singleShowQuote struct {
@@ -29,14 +32,14 @@ type singleShowQuote struct {
 func (a *API) singleShowOffer(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, c facade4askstage.Caller, b singleShowSelection) (int, any, error) {
 		if a.options.SingleShowCheckout != nil {
-			quote, err := f.QuoteSingleShowCheckout(r.Context(), c, facade4askstage.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, b.Tier)
+			quote, err := f.QuoteSingleShowCheckoutDiscounted(r.Context(), c, facade4askstage.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, b.Tier, b.DiscountCodes)
 			if err == nil && quote.Demo != b.Demo {
 				err = showpurchase.ErrPurchaseQuoteChanged
 			}
 			if err != nil {
 				return 0, nil, err
 			}
-			return http.StatusOK, singleShowCheckoutQuoteAnswer{SpaceID: quote.Show.SpaceID, ShowID: quote.Show.ShowID, Channel: quoteChannel(quote.Channel), Tier: quote.Tier, PriceCents: quote.PriceCents, Currency: quote.Currency, ScheduledStart: quote.ScheduledStart, QuoteRevision: quote.QuoteRevision, Terms: quote.Terms, Demo: quote.Demo}, nil
+			return http.StatusOK, singleShowCheckoutQuoteAnswer{SpaceID: quote.Show.SpaceID, ShowID: quote.Show.ShowID, Channel: quoteChannel(quote.Channel), Tier: quote.Tier, PriceCents: quote.PriceCents, Currency: quote.Currency, ScheduledStart: quote.ScheduledStart, QuoteRevision: quote.QuoteRevision, Terms: quote.Terms, Demo: quote.Demo, Discount: quote.Discount}, nil
 		}
 		offer, err := f.QuoteSingleShow(r.Context(), c, facade4askstage.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, b.Tier, a.options.SingleShowAudience)
 		if err == nil && offer.Demo != b.Demo {

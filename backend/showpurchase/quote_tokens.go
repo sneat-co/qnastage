@@ -41,6 +41,9 @@ type quoteClaims struct {
 	Terms     string            `json:"t"`
 	Offer     Offer             `json:"o"`
 	Expires   int64             `json:"e"`
+	// Discount is the signed first-purchase discount; omitted when none, so
+	// an undiscounted quote keeps its original token.
+	Discount *FirstDiscount `json:"d,omitempty"`
 }
 
 func requestBinding(scope Scope, locator ChannelLocator, plan, request string) string {

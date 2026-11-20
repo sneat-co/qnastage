@@ -8,6 +8,7 @@ import (
 
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
@@ -23,6 +24,7 @@ type openSingleShowCheckoutBody struct {
 	QuoteRevision string                   `json:"quoteRevision"`
 	Terms         f.SingleShowConsent      `json:"terms"`
 	Demo          bool                     `json:"demo,omitempty"`
+	DiscountCodes []string                 `json:"discountCodes,omitempty"`
 }
 
 type singleShowCheckoutQuoteAnswer struct {
@@ -36,6 +38,9 @@ type singleShowCheckoutQuoteAnswer struct {
 	QuoteRevision  string                    `json:"quoteRevision"`
 	Terms          f.SingleShowCheckoutTerms `json:"terms"`
 	Demo           bool                      `json:"demo,omitempty"`
+	// Discount is the first-purchase discount (list priceCents, paidCents
+	// charged), or the reason a presented one does not apply.
+	Discount *showpurchase.FirstDiscount `json:"discount,omitempty"`
 }
 
 // quoteChannel is the quote's verified channel, or nil when there is none: a
@@ -61,7 +66,7 @@ type singleShowCheckoutAnswer struct {
 func (a *API) openSingleShowCheckout(w http.ResponseWriter, r *http.Request, facade *f.Facade) {
 	planPost(w, r, MaxPlanBodyBytes, func(r *http.Request, caller f.Caller, b openSingleShowCheckoutBody) (int, any, error) {
 		out, err := facade.OpenSingleShowCheckout(r.Context(), caller, f.OpenSingleShowCheckoutRequest{
-			ShowRequest: f.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, Channel: b.Channel, Tier: b.Tier, PriceCents: b.PriceCents, Currency: b.Currency, QuoteRevision: b.QuoteRevision, Terms: b.Terms, Demo: b.Demo,
+			ShowRequest: f.ShowRequest{SpaceID: b.SpaceID, ShowID: b.ShowID}, Channel: b.Channel, Tier: b.Tier, PriceCents: b.PriceCents, Currency: b.Currency, QuoteRevision: b.QuoteRevision, Terms: b.Terms, Demo: b.Demo, DiscountCodes: b.DiscountCodes,
 		})
 		if err != nil {
 			return 0, nil, err
