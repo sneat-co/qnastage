@@ -105,11 +105,14 @@ type PageState =
 type Busy =
   'visibility' | 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
 
+import { TimeZonePickerComponent } from './time-zone-picker.component';
+
 @Component({
   selector: 'askstage-planned-show-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './planning-page.scss',
   imports: [
+    TimeZonePickerComponent,
     DemoSlotsPanelComponent,
     SingleShowCheckoutComponent,
     FollowUpLinkComponent,
@@ -213,8 +216,9 @@ type Busy =
             @let show = st.show;
             @let planning = show.state === 'planning';
             <header class="head">
-              <h1 data-test="title">{{ show.title }}</h1>
-              <div class="meta">
+              <!-- The state badge on the title's line (founder, 2026-11-20). -->
+              <div class="title-line">
+                <h1 data-test="title">{{ show.title }}</h1>
                 @for (s of [show.state]; track s) {
                   <ion-badge
                     class="badge-swap"
@@ -223,7 +227,17 @@ type Busy =
                     >{{ stateText[s].label }}</ion-badge
                   >
                 }
-                <ion-note>askstage.tv/show/{{ show.code }}</ion-note>
+              </div>
+              <div class="meta">
+                <!-- The public page, in a new tab (founder, 2026-11-20). -->
+                <a
+                  class="public-link"
+                  data-test="public-link"
+                  [href]="'/show/' + show.code"
+                  target="_blank"
+                  rel="noopener"
+                  >askstage.tv/show/{{ show.code }}</a
+                >
                 @if (startOf(show); as when) {
                   <ion-note data-test="start">{{ when }}</ion-note>
                 }
@@ -306,11 +320,11 @@ type Busy =
                         </ion-select>
                       </ion-item>
                     </div>
-                    <ion-item>
-                      <ion-note class="ion-text-wrap hint" data-test="zone"
-                        >Times are in {{ zoneText }}.</ion-note
-                      >
-                    </ion-item>
+                    <askstage-time-zone-picker
+                      [zone]="$zone()"
+                      [disabled]="!!$busy()"
+                      (zoneChange)="setZone($event)"
+                    />
                     @if ($dateTried()) {
                       @for (p of $dateProblems(); track p) {
                         <ion-item animate.enter="enter" animate.leave="leave">
@@ -356,7 +370,7 @@ type Busy =
                     <ion-item>
                       <ion-label class="ion-text-wrap">
                         <h3 data-test="date-text">{{ startOf(show) }}</h3>
-                        <p data-test="zone">{{ zoneText }}</p>
+                        <p data-test="zone">{{ zoneText() }}</p>
                       </ion-label>
                       @if (planning) {
                         <ion-button
@@ -797,6 +811,8 @@ export class PlannedShowPageComponent {
   private readonly lookup = inject(PlanLookup);
   private readonly router = inject(Router);
   private readonly zone = inject(ASKSTAGE_TIME_ZONE);
+  /** The form's time zone: the browser's until the user picks another (not stored). */
+  protected readonly $zone = signal(this.zone);
 
   /** The show code from the address. */
   readonly code = input.required<string>();
@@ -822,15 +838,23 @@ export class PlannedShowPageComponent {
 
   protected readonly levelText = LEVEL_TEXT;
   protected readonly stateText = STATE_TEXT;
-  protected readonly startOf = startText;
-  protected readonly zoneText = zoneWords(this.zone);
+  /** The start in the form's zone. */
+  protected startOf(show: PlannedShow): string | undefined {
+    return startText(show, this.$zone());
+  }
+
+  protected setZone(zone: string): void {
+    this.$zone.set(zone);
+    this.$dateProblems.set(dateProblems(this.$draft(), zone));
+  }
+  protected readonly zoneText = computed(() => zoneWords(this.$zone()));
   protected readonly durations = durationChoices;
   protected readonly durationOf = durationText;
-  protected readonly today = () => todayIn(this.zone);
+  protected readonly today = () => todayIn(this.$zone());
   protected readonly $state = signal<PageState>({ kind: 'loading' });
   /** The date form of a dated show is open (an undated plan always shows it). */
   protected readonly $dateEditing = signal(false);
-  protected readonly $draft = signal<DateDraft>(draftOf({}, this.zone));
+  protected readonly $draft = signal<DateDraft>(draftOf({}, this.$zone()));
   /** Save was pressed: the form's problems show from then on. */
   protected readonly $dateTried = signal(false);
   protected readonly $dateError = signal<string | undefined>(undefined);
@@ -920,19 +944,19 @@ export class PlannedShowPageComponent {
     this.$state.set(
       show.state === 'planning' ? { kind: 'show', show } : { kind: 'missing' },
     );
-    this.$draft.set(draftOf(show, this.zone));
-    this.$dateProblems.set(dateProblems(this.$draft(), this.zone));
+    this.$draft.set(draftOf(show, this.$zone()));
+    this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
   }
 
   protected setDraft(change: Partial<DateDraft>): void {
     this.$draft.update((d) => ({ ...d, ...change }));
-    this.$dateProblems.set(dateProblems(this.$draft(), this.zone));
+    this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
   }
 
   protected openDateForm(show: PlannedShow): void {
     if (this.$busy()) return;
-    this.$draft.set(draftOf(show, this.zone));
-    this.$dateProblems.set(dateProblems(this.$draft(), this.zone));
+    this.$draft.set(draftOf(show, this.$zone()));
+    this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
     this.$dateTried.set(false);
     this.$dateError.set(undefined);
     this.$dateEditing.set(true);
@@ -950,13 +974,15 @@ export class PlannedShowPageComponent {
     this.$dateTried.set(true);
     this.$dateError.set(undefined);
     // Fresh at submit time: the start can pass while the form sits open.
-    this.$dateProblems.set(dateProblems(this.$draft(), this.zone, new Date()));
+    this.$dateProblems.set(
+      dateProblems(this.$draft(), this.$zone(), new Date()),
+    );
     if (this.$dateProblems().length) return;
     const step = show.start ? 'change-date' : 'set-date';
     const body = {
       spaceID: show.spaceID,
       showID: show.id,
-      ...slotOf(this.$draft(), this.zone),
+      ...slotOf(this.$draft(), this.$zone()),
     };
     this.$busy.set('date');
     try {
@@ -988,8 +1014,8 @@ export class PlannedShowPageComponent {
         spaceID: show.spaceID,
         showID: show.id,
       });
-      this.$draft.set(draftOf(show, this.zone));
-      this.$dateProblems.set(dateProblems(this.$draft(), this.zone));
+      this.$draft.set(draftOf(show, this.$zone()));
+      this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
       this.$dateTried.set(false);
       this.$state.set({ kind: 'show', show: undated });
     } catch (err) {

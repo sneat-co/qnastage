@@ -175,3 +175,18 @@ ion-segment {
 .head-link {
   margin: 4px 16px 8px;
 }
+// The show page's title with its state badge on one line.
+.title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+  h1 {
+    margin: 0;
+  }
+}
+.public-link {
+  font-size: 14px;
+  color: var(--ion-color-primary, #3880ff);
+}

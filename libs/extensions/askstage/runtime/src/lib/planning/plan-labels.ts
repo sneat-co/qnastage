@@ -36,10 +36,14 @@ export const STATE_TEXT: Record<
 };
 
 /** The start as the organiser reads it, in their own time zone. */
-export function startText(show: {
-  readonly start?: string;
-  readonly durationMinutes?: number;
-}): string | undefined {
+export function startText(
+  show: {
+    readonly start?: string;
+    readonly durationMinutes?: number;
+  },
+  /** The zone to show it in; the browser's when left out. */
+  timeZone?: string,
+): string | undefined {
   if (!show.start) return undefined;
   const t = new Date(show.start);
   if (Number.isNaN(t.getTime())) return undefined;
@@ -49,6 +53,7 @@ export function startText(show: {
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    ...(timeZone ? { timeZone } : {}),
   });
   return show.durationMinutes ? `${when} · ${show.durationMinutes} min` : when;
 }
