@@ -94,6 +94,16 @@ type broadcastWithdrawalUnavailable struct{ cause error }
 
 func (broadcastWithdrawalUnavailable) Error() string { return "broadcast withdrawal unavailable" }
 
+// withdrawalCause peels the unavailable wrapping (which deliberately does not
+// unwrap for callers) down to its cause, for retry classification only.
+func withdrawalCause(err error) error {
+	var u broadcastWithdrawalUnavailable
+	for errors.As(err, &u) {
+		err = u.cause
+	}
+	return err
+}
+
 // WithdrawBroadcastConsentByCode saves self-consent independently of stage,
 // roles and provider operations. A cleanup failure cannot roll back this save.
 // It takes no video/provider operation lock and imposes no privacy-action quota.
@@ -176,7 +186,9 @@ func (f *Facade) withdrawBroadcastConsent(ctx context.Context, caller Caller, co
 		if attempted && task == nil {
 			_ = f.enqueueNarrowRetry(ctx, NarrowRetryTask{SpaceID: show.SpaceID, ShowID: show.ShowID, Code: code, UserID: caller.UserID, Change: NarrowConsentWithdraw, At: askedAt, Attempt: 1})
 		}
-		return nil, true, broadcastWithdrawalUnavailable{err}
+		// The same classification as set_guest_stage and the call-in end: a
+		// failed write may pass, and so may a fault; a refusal may not.
+		return nil, attempted || !narrowRefusal(withdrawalCause(err)), broadcastWithdrawalUnavailable{err}
 	}
 	answer := &BroadcastWithdrawalAnswer{Consent: "absent", Cleanup: BroadcastWithdrawalCleanup{Scope: "current_call_in", State: "not_needed"}}
 	f.notifyVideoInvalidated(ctx, show)
@@ -196,7 +208,8 @@ func (f *Facade) narrowWithdrawal(ctx context.Context, caller Caller, code strin
 	var show dal4askstage.ShowRef
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		var err error
-		if show, err = resolvePrivateShow(ctx, tx, code, new(dbo4askstage.ShowDbo)); err != nil || task == nil {
+		// The transaction's own resolver: both resolve the same show.
+		if show, err = resolveBroadcastShow(ctx, tx, code, new(dbo4askstage.ShowDbo)); err != nil || task == nil {
 			return err
 		}
 		return f.withdrawalIntentOpen(ctx, tx, show, caller.UserID, *task)
