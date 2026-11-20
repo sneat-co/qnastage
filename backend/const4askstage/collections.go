@@ -90,6 +90,11 @@ const (
 	// ShowsNotStarted is how many shows of a Space may be planning or
 	// scheduled at once (F6).
 	ShowsNotStarted = 20
+	// EndedShowsRead bounds Studio's Completed list read: one equality query
+	// on the state index, without an order (no composite index), sorted by
+	// endedAt in memory; EndedShowsListed of them are answered.
+	EndedShowsRead   = 100
+	EndedShowsListed = 20
 	// RequestIDMinChars and RequestIDMaxChars bound create's request ID.
 	RequestIDMinChars = 16
 	RequestIDMaxChars = 64

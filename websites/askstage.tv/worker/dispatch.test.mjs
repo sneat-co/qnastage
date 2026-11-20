@@ -166,6 +166,25 @@ test('forwards checkout documents with their tier and plan on GET and HEAD', asy
   }
 });
 
+test('forwards /start ("Host your AMA") to the app document with its query', async () => {
+  const query = '?channel=%40creator&platform=youtube&code=ASK7QX2P&lang=de';
+  for (const path of ['/start', '/app/start']) {
+    const env = bindings(
+      (forwarded) => {
+        assert.equal(forwarded.url, origin + '/app/start' + query);
+        assert.equal(forwarded.headers.get('Accept'), 'text/html');
+        return new Response(html, { headers: { 'Content-Type': 'text/html' } });
+      },
+      () => assert.fail('/start must use the app binding'),
+    );
+    const response = await dispatcher.fetch(
+      new Request(origin + path + query),
+      env,
+    );
+    assert.equal(response.status, 200);
+  }
+});
+
 test('passes purchase-management return URLs to the full app document', async () => {
   const query = '?space=teamA&session_id=cs_test_fixture&tab=orders';
   for (const path of ['/purchases', '/app/purchases', '/app/purchases/']) {

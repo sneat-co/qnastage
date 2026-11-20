@@ -50,16 +50,16 @@ import { IonLabel } from '@ionic/angular/ion-label';
 import { IonList } from '@ionic/angular/ion-list';
 import { IonMenuButton } from '@ionic/angular/ion-menu-button';
 import { IonNote } from '@ionic/angular/ion-note';
-import { IonSegment } from '@ionic/angular/ion-segment';
-import { IonSegmentButton } from '@ionic/angular/ion-segment-button';
 import { IonSelect } from '@ionic/angular/ion-select';
 import { IonSelectOption } from '@ionic/angular/ion-select-option';
 import { IonSkeletonText } from '@ionic/angular/ion-skeleton-text';
+import { IonRadio } from '@ionic/angular/ion-radio';
+import { IonRadioGroup } from '@ionic/angular/ion-radio-group';
 import { IonSpinner } from '@ionic/angular/ion-spinner';
 import { IonTitle } from '@ionic/angular/ion-title';
-import { IonToggle } from '@ionic/angular/ion-toggle';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import {
+  dateDiffers,
   ASKSTAGE_TIME_ZONE,
   type DateDraft,
   dateProblems,
@@ -70,16 +70,10 @@ import {
   todayIn,
   zoneWords,
 } from './plan-dates';
-import {
-  LEVEL_TEXT,
-  startText,
-  STATE_TEXT,
-  singleShowTier,
-} from './plan-labels';
+import { startText, STATE_TEXT, singleShowTier } from './plan-labels';
 import { ASKSTAGE_PLANNING_API, type PlannedShow } from './planning-api';
 import {
   ASKSTAGE_DEMO_SLOTS_API,
-  demoOptionLabel,
   freeDemoAvailable,
   levelChoiceOf,
   levelOfChoice,
@@ -106,11 +100,19 @@ type PageState =
 type Busy =
   'visibility' | 'level' | 'date' | 'publish' | 'delete' | 'cancel' | undefined;
 
+import { TimeZonePickerComponent } from './time-zone-picker.component';
+import { ShowTypeListComponent } from './show-type-list.component';
+import { VISIBILITY_OPTIONS } from './plan-labels';
+
 @Component({
   selector: 'askstage-planned-show-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './planning-page.scss',
   imports: [
+    TimeZonePickerComponent,
+    ShowTypeListComponent,
+    IonRadio,
+    IonRadioGroup,
     StudioDiscountsComponent,
     DemoSlotsPanelComponent,
     SingleShowCheckoutComponent,
@@ -129,14 +131,11 @@ type Busy =
     IonList,
     IonMenuButton,
     IonNote,
-    IonSegment,
-    IonSegmentButton,
     IonSelect,
     IonSelectOption,
     IonSkeletonText,
     IonSpinner,
     IonTitle,
-    IonToggle,
     IonToolbar,
   ],
   template: `
@@ -149,7 +148,7 @@ type Busy =
       </ion-toolbar>
     </ion-header>
     <ion-content>
-      <div class="page">
+      <div class="page wide">
         @let st = $state();
         @switch (st.kind) {
           @case ('loading') {
@@ -215,8 +214,9 @@ type Busy =
             @let show = st.show;
             @let planning = show.state === 'planning';
             <header class="head">
-              <h1 data-test="title">{{ show.title }}</h1>
-              <div class="meta">
+              <!-- The state badge on the title's line (founder, 2026-11-20). -->
+              <div class="title-line">
+                <h1 data-test="title">{{ show.title }}</h1>
                 @for (s of [show.state]; track s) {
                   <ion-badge
                     class="badge-swap"
@@ -225,12 +225,246 @@ type Busy =
                     >{{ stateText[s].label }}</ion-badge
                   >
                 }
-                <ion-note>askstage.tv/show/{{ show.code }}</ion-note>
+              </div>
+              <div class="meta">
+                <!-- The public page, in a new tab (founder, 2026-11-20). -->
+                <a
+                  class="public-link"
+                  data-test="public-link"
+                  [href]="'/show/' + show.code"
+                  target="_blank"
+                  rel="noopener"
+                  >askstage.tv/show/{{ show.code }}</a
+                >
                 @if (startOf(show); as when) {
                   <ion-note data-test="start">{{ when }}</ion-note>
                 }
               </div>
             </header>
+
+            <!-- Date and time first (founder, 2026-11-20: "Date and time
+                 should be first card"). -->
+            <!-- Date and time beside Visibility on larger screens
+                 (founder, 2026-11-20). -->
+            <div class="top-row">
+              @if (planning || show.state === 'scheduled') {
+                @let editing = $dateEditing() || (planning && !show.start);
+                <ion-card data-test="date-card">
+                  <ion-item-divider color="light">
+                    <ion-label><h2>Date and time</h2></ion-label>
+                    @if (!editing) {
+                      <ion-button
+                        slot="end"
+                        fill="clear"
+                        size="small"
+                        data-test="change-date"
+                        [disabled]="!!$busy()"
+                        (click)="openDateForm(show)"
+                        >Change</ion-button
+                      >
+                    }
+                  </ion-item-divider>
+                  @if (editing) {
+                    @let d = $draft();
+                    <ion-list
+                      lines="none"
+                      data-test="date-form"
+                      animate.enter="enter"
+                    >
+                      <div class="date-grid">
+                        <ion-item>
+                          <ion-input
+                            type="date"
+                            label="Date"
+                            labelPlacement="stacked"
+                            data-test="date"
+                            [min]="today()"
+                            [value]="d.date"
+                            [disabled]="!!$busy()"
+                            (ionInput)="
+                              setDraft({
+                                date: $any($event).detail.value ?? '',
+                              })
+                            "
+                          />
+                        </ion-item>
+                        <ion-item>
+                          <ion-input
+                            type="time"
+                            label="Start time"
+                            labelPlacement="stacked"
+                            data-test="time"
+                            [value]="d.time"
+                            [disabled]="!!$busy()"
+                            (ionInput)="
+                              setDraft({
+                                time: $any($event).detail.value ?? '',
+                              })
+                            "
+                          />
+                        </ion-item>
+                        <ion-item>
+                          <ion-select
+                            label="Length"
+                            labelPlacement="stacked"
+                            interface="popover"
+                            data-test="duration"
+                            [value]="d.durationMinutes"
+                            [disabled]="!!$busy()"
+                            (ionChange)="
+                              setDraft({
+                                durationMinutes: +$any($event).detail.value,
+                              })
+                            "
+                          >
+                            @for (m of durations(d.durationMinutes); track m) {
+                              <ion-select-option [value]="m">{{
+                                durationOf(m)
+                              }}</ion-select-option>
+                            }
+                          </ion-select>
+                        </ion-item>
+                      </div>
+                      <!-- Time zone and Save on one row; Save only once the
+                           date changed (founder, 2026-11-20: "I'd prefer
+                           'Save date' And show only when changed"). -->
+                      <div class="zone-row">
+                        <askstage-time-zone-picker
+                          [zone]="$zone()"
+                          [disabled]="!!$busy()"
+                          (zoneChange)="setZone($event)"
+                        />
+                        <div class="zone-actions">
+                          @if (show.start) {
+                            <ion-button
+                              fill="clear"
+                              data-test="cancel-date"
+                              [disabled]="!!$busy()"
+                              (click)="closeDateForm()"
+                              >Cancel</ion-button
+                            >
+                          }
+                          @if (dateChanged(show)) {
+                            <ion-button
+                              data-test="save-date"
+                              animate.enter="enter"
+                              [disabled]="!!$busy()"
+                              (click)="saveDate(show)"
+                            >
+                              @if ($busy() === 'date') {
+                                <ion-spinner name="dots" />
+                              } @else {
+                                Save date
+                              }
+                            </ion-button>
+                          }
+                        </div>
+                      </div>
+                      @if ($dateTried()) {
+                        @for (p of $dateProblems(); track p) {
+                          <ion-item animate.enter="enter" animate.leave="leave">
+                            <ion-label
+                              class="ion-text-wrap problem"
+                              data-test="date-problem"
+                              >{{ p }}</ion-label
+                            >
+                          </ion-item>
+                        }
+                      }
+                    </ion-list>
+                  } @else {
+                    <ion-list
+                      lines="none"
+                      data-test="date-view"
+                      animate.enter="enter"
+                    >
+                      <ion-item>
+                        <ion-label class="ion-text-wrap">
+                          <h3 data-test="date-text">{{ startOf(show) }}</h3>
+                          <p data-test="zone">{{ zoneText() }}</p>
+                        </ion-label>
+                        @if (planning) {
+                          <ion-button
+                            slot="end"
+                            fill="clear"
+                            color="danger"
+                            data-test="remove-date"
+                            [disabled]="!!$busy()"
+                            (click)="removeDate(show)"
+                          >
+                            @if ($busy() === 'date') {
+                              <ion-spinner name="dots" />
+                            } @else {
+                              Remove
+                            }
+                          </ion-button>
+                        }
+                      </ion-item>
+                      @if (show.state === 'scheduled') {
+                        <ion-item>
+                          <ion-note class="ion-text-wrap hint"
+                            >After publishing, the start can move at most twice.
+                            The length can change any time before the
+                            show.</ion-note
+                          >
+                        </ion-item>
+                      }
+                    </ion-list>
+                  }
+                  @if ($dateError(); as e) {
+                    <ion-list
+                      lines="none"
+                      animate.enter="enter"
+                      animate.leave="leave"
+                    >
+                      <ion-item>
+                        <ion-label
+                          class="ion-text-wrap problem"
+                          data-test="date-error"
+                          >{{ e }}</ion-label
+                        >
+                      </ion-item>
+                    </ion-list>
+                  }
+                </ion-card>
+              }
+
+              @if (show.state !== 'cancelled') {
+                <!-- Visibility (founder, 2026-11-20: "Let's have something like
+                   'Visibility' card instead of Settings"; YouTube's three
+                   levels; Private waits for an audience-side gate). -->
+                <ion-card data-test="visibility-card">
+                  <ion-item-divider color="light">
+                    <ion-label
+                      ><h2 id="visibility-title">Visibility</h2></ion-label
+                    >
+                  </ion-item-divider>
+                  <ion-list lines="none">
+                    <ion-radio-group
+                      data-test="visibility"
+                      [value]="show.visibility || 'unlisted'"
+                      aria-labelledby="visibility-title"
+                      (ionChange)="onVisibilityChange($any($event))"
+                    >
+                      @for (v of visibilityOptions; track v.value) {
+                        <ion-item [attr.data-test]="'visibility-' + v.value">
+                          <ion-radio
+                            [value]="v.value"
+                            [disabled]="!!$busy()"
+                            justify="start"
+                            labelPlacement="end"
+                            alignment="start"
+                          >
+                            <span class="type-title">{{ v.title }} </span>
+                            <span class="type-hint">{{ v.hint }}</span>
+                          </ion-radio>
+                        </ion-item>
+                      }
+                    </ion-radio-group>
+                  </ion-list>
+                </ion-card>
+              }
+            </div>
 
             @if (show.state === 'scheduled') {
               <ion-card data-test="published" animate.enter="enter">
@@ -320,238 +554,23 @@ type Busy =
               </ion-list>
             </ion-card>
 
-            @if (show.state !== 'cancelled') {
-              <ion-card data-test="settings-card">
-                <ion-item-divider color="light">
-                  <ion-label><h2>Settings</h2></ion-label>
-                </ion-item-divider>
-                <ion-list lines="none">
-                  <ion-item>
-                    <ion-toggle
-                      data-test="public"
-                      [checked]="show.visibility === 'public'"
-                      [disabled]="!!$busy()"
-                      (ionChange)="setVisibility($any($event).detail.checked)"
-                      >Public</ion-toggle
-                    >
-                  </ion-item>
-                  <ion-item>
-                    <ion-note class="ion-text-wrap hint"
-                      >Public shows can appear in search results and on your
-                      channel page. Unlisted shows are only for people with the
-                      link.</ion-note
-                    >
-                  </ion-item>
-                </ion-list>
-              </ion-card>
-            }
-
-            @if (planning || show.state === 'scheduled') {
-              @let editing = $dateEditing() || (planning && !show.start);
-              <ion-card data-test="date-card">
-                <ion-item-divider color="light">
-                  <ion-label><h2>Date and time</h2></ion-label>
-                  @if (!editing) {
-                    <ion-button
-                      slot="end"
-                      fill="clear"
-                      size="small"
-                      data-test="change-date"
-                      [disabled]="!!$busy()"
-                      (click)="openDateForm(show)"
-                      >Change</ion-button
-                    >
-                  }
-                </ion-item-divider>
-                @if (editing) {
-                  @let d = $draft();
-                  <ion-list
-                    lines="none"
-                    data-test="date-form"
-                    animate.enter="enter"
-                  >
-                    <div class="date-grid">
-                      <ion-item>
-                        <ion-input
-                          type="date"
-                          label="Date"
-                          labelPlacement="stacked"
-                          data-test="date"
-                          [min]="today()"
-                          [value]="d.date"
-                          [disabled]="!!$busy()"
-                          (ionInput)="
-                            setDraft({ date: $any($event).detail.value ?? '' })
-                          "
-                        />
-                      </ion-item>
-                      <ion-item>
-                        <ion-input
-                          type="time"
-                          label="Start time"
-                          labelPlacement="stacked"
-                          data-test="time"
-                          [value]="d.time"
-                          [disabled]="!!$busy()"
-                          (ionInput)="
-                            setDraft({ time: $any($event).detail.value ?? '' })
-                          "
-                        />
-                      </ion-item>
-                      <ion-item>
-                        <ion-select
-                          label="Length"
-                          labelPlacement="stacked"
-                          interface="popover"
-                          data-test="duration"
-                          [value]="d.durationMinutes"
-                          [disabled]="!!$busy()"
-                          (ionChange)="
-                            setDraft({
-                              durationMinutes: +$any($event).detail.value,
-                            })
-                          "
-                        >
-                          @for (m of durations(d.durationMinutes); track m) {
-                            <ion-select-option [value]="m">{{
-                              durationOf(m)
-                            }}</ion-select-option>
-                          }
-                        </ion-select>
-                      </ion-item>
-                    </div>
-                    <ion-item>
-                      <ion-note class="ion-text-wrap hint" data-test="zone"
-                        >Times are in {{ zoneText }}.</ion-note
-                      >
-                    </ion-item>
-                    @if ($dateTried()) {
-                      @for (p of $dateProblems(); track p) {
-                        <ion-item animate.enter="enter" animate.leave="leave">
-                          <ion-label
-                            class="ion-text-wrap problem"
-                            data-test="date-problem"
-                            >{{ p }}</ion-label
-                          >
-                        </ion-item>
-                      }
-                    }
-                    <div class="actions">
-                      <ion-button
-                        data-test="save-date"
-                        [disabled]="!!$busy()"
-                        (click)="saveDate(show)"
-                      >
-                        @if ($busy() === 'date') {
-                          <ion-spinner name="dots" />
-                        } @else if (show.start) {
-                          Save date
-                        } @else {
-                          Set date
-                        }
-                      </ion-button>
-                      @if (show.start) {
-                        <ion-button
-                          fill="clear"
-                          data-test="cancel-date"
-                          [disabled]="!!$busy()"
-                          (click)="closeDateForm()"
-                          >Cancel</ion-button
-                        >
-                      }
-                    </div>
-                  </ion-list>
-                } @else {
-                  <ion-list
-                    lines="none"
-                    data-test="date-view"
-                    animate.enter="enter"
-                  >
-                    <ion-item>
-                      <ion-label class="ion-text-wrap">
-                        <h3 data-test="date-text">{{ startOf(show) }}</h3>
-                        <p data-test="zone">{{ zoneText }}</p>
-                      </ion-label>
-                      @if (planning) {
-                        <ion-button
-                          slot="end"
-                          fill="clear"
-                          color="danger"
-                          data-test="remove-date"
-                          [disabled]="!!$busy()"
-                          (click)="removeDate(show)"
-                        >
-                          @if ($busy() === 'date') {
-                            <ion-spinner name="dots" />
-                          } @else {
-                            Remove
-                          }
-                        </ion-button>
-                      }
-                    </ion-item>
-                    @if (show.state === 'scheduled') {
-                      <ion-item>
-                        <ion-note class="ion-text-wrap hint"
-                          >After publishing, the start can move at most twice.
-                          The length can change any time before the
-                          show.</ion-note
-                        >
-                      </ion-item>
-                    }
-                  </ion-list>
-                }
-                @if ($dateError(); as e) {
-                  <ion-list
-                    lines="none"
-                    animate.enter="enter"
-                    animate.leave="leave"
-                  >
-                    <ion-item>
-                      <ion-label
-                        class="ion-text-wrap problem"
-                        data-test="date-error"
-                        >{{ e }}</ion-label
-                      >
-                    </ion-item>
-                  </ion-list>
-                }
-              </ion-card>
-            }
-
             @if (planning) {
-              <ion-card>
+              <ion-card data-test="show-type-card">
                 <ion-item-divider color="light">
-                  <ion-label><h2>Level</h2></ion-label>
+                  <ion-label><h2 id="show-type-title">Show type</h2></ion-label>
                 </ion-item-divider>
+                <askstage-show-type-list
+                  labelledBy="show-type-title"
+                  [value]="choiceOf(show)"
+                  [slots]="$slots()"
+                  [disabled]="!!$busy()"
+                  (valueChange)="setLevel($event)"
+                />
                 <ion-list lines="none">
                   <ion-item>
-                    <ion-segment
-                      data-test="level"
-                      [value]="choiceOf(show)"
-                      [disabled]="!!$busy()"
-                      (ionChange)="setLevel($any($event).detail.value)"
-                    >
-                      <ion-segment-button value="text"
-                        ><ion-label>{{
-                          levelText.text
-                        }}</ion-label></ion-segment-button
-                      >
-                      <ion-segment-button value="video"
-                        ><ion-label>{{
-                          levelText.video
-                        }}</ion-label></ion-segment-button
-                      >
-                      <ion-segment-button value="demo" data-test="level-demo"
-                        ><ion-label>{{
-                          $demoLabel()
-                        }}</ion-label></ion-segment-button
-                      >
-                    </ion-segment>
-                  </ion-item>
-                  <ion-item>
                     <ion-note class="ion-text-wrap hint"
-                      >You can change the level until you publish. It is fixed
-                      from then on.</ion-note
+                      >You can change the show type until you publish. It is
+                      fixed from then on.</ion-note
                     >
                   </ion-item>
                 </ion-list>
@@ -800,6 +819,8 @@ export class PlannedShowPageComponent {
   private readonly lookup = inject(PlanLookup);
   private readonly router = inject(Router);
   private readonly zone = inject(ASKSTAGE_TIME_ZONE);
+  /** The form's time zone: the browser's until the user picks another (not stored). */
+  protected readonly $zone = signal(this.zone);
 
   /** The show code from the address. */
   readonly code = input.required<string>();
@@ -814,26 +835,38 @@ export class PlannedShowPageComponent {
   protected readonly $uid = toSignal(inject(ASKSTAGE_AUDIENCE_VIEWER).userID);
   /** The demo slots; unknown until read (or when the read fails). */
   protected readonly $slots = signal<DemoSlots | undefined>(undefined);
-  protected readonly $demoLabel = computed(() =>
-    demoOptionLabel(this.$slots()),
-  );
   protected readonly choiceOf = (show: PlannedShow) =>
     levelChoiceOf(show.level);
   /** A demo with no free slot for this account: it is published through the EUR 5 checkout. */
   protected readonly paidDemo = (show: PlannedShow): boolean =>
     !!show.level.demo && !!this.$slots() && !freeDemoAvailable(this.$slots());
 
-  protected readonly levelText = LEVEL_TEXT;
   protected readonly stateText = STATE_TEXT;
-  protected readonly startOf = startText;
-  protected readonly zoneText = zoneWords(this.zone);
+  /** The start in the form's zone. */
+  protected startOf(show: PlannedShow): string | undefined {
+    return startText(show, this.$zone());
+  }
+
+  /** The zone the form opened in, to tell a zone change from none. */
+  private dateBaseZone = this.$zone();
+
+  /** Save shows only once something differs from the saved date (or there is none yet). */
+  protected dateChanged(show: PlannedShow): boolean {
+    return dateDiffers(show, this.$draft(), this.$zone());
+  }
+
+  protected setZone(zone: string): void {
+    this.$zone.set(zone);
+    this.$dateProblems.set(dateProblems(this.$draft(), zone));
+  }
+  protected readonly zoneText = computed(() => zoneWords(this.$zone()));
   protected readonly durations = durationChoices;
   protected readonly durationOf = durationText;
-  protected readonly today = () => todayIn(this.zone);
+  protected readonly today = () => todayIn(this.$zone());
   protected readonly $state = signal<PageState>({ kind: 'loading' });
   /** The date form of a dated show is open (an undated plan always shows it). */
   protected readonly $dateEditing = signal(false);
-  protected readonly $draft = signal<DateDraft>(draftOf({}, this.zone));
+  protected readonly $draft = signal<DateDraft>(draftOf({}, this.$zone()));
   /** Save was pressed: the form's problems show from then on. */
   protected readonly $dateTried = signal(false);
   protected readonly $dateError = signal<string | undefined>(undefined);
@@ -923,25 +956,29 @@ export class PlannedShowPageComponent {
     this.$state.set(
       show.state === 'planning' ? { kind: 'show', show } : { kind: 'missing' },
     );
-    this.$draft.set(draftOf(show, this.zone));
-    this.$dateProblems.set(dateProblems(this.$draft(), this.zone));
+    this.$draft.set(draftOf(show, this.$zone()));
+    this.dateBaseZone = this.$zone();
+    this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
   }
 
   protected setDraft(change: Partial<DateDraft>): void {
     this.$draft.update((d) => ({ ...d, ...change }));
-    this.$dateProblems.set(dateProblems(this.$draft(), this.zone));
+    this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
   }
 
   protected openDateForm(show: PlannedShow): void {
     if (this.$busy()) return;
-    this.$draft.set(draftOf(show, this.zone));
-    this.$dateProblems.set(dateProblems(this.$draft(), this.zone));
+    this.$draft.set(draftOf(show, this.$zone()));
+    this.dateBaseZone = this.$zone();
+    this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
     this.$dateTried.set(false);
     this.$dateError.set(undefined);
     this.$dateEditing.set(true);
   }
 
   protected closeDateForm(): void {
+    // Cancel puts the zone back too, so the header and date view read as before.
+    this.$zone.set(this.dateBaseZone);
     this.$dateEditing.set(false);
     this.$dateTried.set(false);
     this.$dateError.set(undefined);
@@ -953,13 +990,15 @@ export class PlannedShowPageComponent {
     this.$dateTried.set(true);
     this.$dateError.set(undefined);
     // Fresh at submit time: the start can pass while the form sits open.
-    this.$dateProblems.set(dateProblems(this.$draft(), this.zone, new Date()));
+    this.$dateProblems.set(
+      dateProblems(this.$draft(), this.$zone(), new Date()),
+    );
     if (this.$dateProblems().length) return;
     const step = show.start ? 'change-date' : 'set-date';
     const body = {
       spaceID: show.spaceID,
       showID: show.id,
-      ...slotOf(this.$draft(), this.zone),
+      ...slotOf(this.$draft(), this.$zone()),
     };
     this.$busy.set('date');
     try {
@@ -991,8 +1030,9 @@ export class PlannedShowPageComponent {
         spaceID: show.spaceID,
         showID: show.id,
       });
-      this.$draft.set(draftOf(show, this.zone));
-      this.$dateProblems.set(dateProblems(this.$draft(), this.zone));
+      this.$draft.set(draftOf(show, this.$zone()));
+      this.dateBaseZone = this.$zone();
+      this.$dateProblems.set(dateProblems(this.$draft(), this.$zone()));
       this.$dateTried.set(false);
       this.$state.set({ kind: 'show', show: undated });
     } catch (err) {
@@ -1009,9 +1049,19 @@ export class PlannedShowPageComponent {
   }
 
   /** Public or unlisted (set_show_visibility); the answer's show is the truth. */
-  protected async setVisibility(on: boolean): Promise<void> {
+  protected readonly visibilityOptions = VISIBILITY_OPTIONS;
+
+  /** The group is put back to the saved choice at once; see setVisibility. */
+  protected onVisibilityChange(event: CustomEvent<{ value: unknown }>): void {
+    const group = event.target as { value?: unknown } | null;
+    if (group) group.value = this.$show()?.visibility || 'unlisted';
+    void this.setVisibility(event.detail?.value);
+  }
+
+  protected async setVisibility(chosen: unknown): Promise<void> {
+    if (chosen !== 'public' && chosen !== 'unlisted') return;
     const show = this.$show();
-    const visibility = on ? 'public' : 'unlisted';
+    const visibility: 'public' | 'unlisted' = chosen;
     if (!show || this.$busy() || visibility === (show.visibility ?? 'unlisted'))
       return;
     this.$busy.set('visibility');

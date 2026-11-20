@@ -14,9 +14,14 @@
 //
 // The list is what planning_shows answers: planning, scheduled and live
 // shows of the Space (a show that has ended or been cancelled leaves it,
-// bar one cancelled this visit, whose row turns "Cancelled"). Under the list, "N of 20 not started" counts
-// planning and scheduled shows toward the server's limit. "Plan a show" stays
-// on, and a refused create says which limit it hit.
+// bar one cancelled this visit, whose row turns "Cancelled"), split by tabs:
+// Planning (plans and published shows not started) and Live, each with a
+// count badge, and Completed (ended shows, ended_shows, read when opened;
+// a row opens the public page /show/{code}). Founder, 2026-11-20: "I want
+// tabs with counter badges in shows card: Planning, Live, Completed (does not
+// need counter)". A note appears only near the limit of upcoming and live
+// shows ("1 of 20 not started" was confusing: "What 20?"). "Plan a show"
+// stays on, and a refused create says which limit it hit.
 // Discounts: the creator's voucher and codes (StudioDiscountsComponent). A
 // shared link /studio?voucher=ID or ?code=ID keeps its ID on this device for
 // the visitor's first show and checkout, and says so here.
@@ -47,6 +52,8 @@ import { IonLabel } from '@ionic/angular/ion-label';
 import { IonList } from '@ionic/angular/ion-list';
 import { IonMenuButton } from '@ionic/angular/ion-menu-button';
 import { IonNote } from '@ionic/angular/ion-note';
+import { IonSegment } from '@ionic/angular/ion-segment';
+import { IonSegmentButton } from '@ionic/angular/ion-segment-button';
 import { IonSelect } from '@ionic/angular/ion-select';
 import { IonSelectOption } from '@ionic/angular/ion-select-option';
 import { IonSkeletonText } from '@ionic/angular/ion-skeleton-text';
@@ -70,6 +77,11 @@ import { planningErrorText } from './planning-errors';
 import { ChangeDateFormComponent } from './change-date-form.component';
 import { AskstageDiscountLinks } from './discount-links';
 import { StudioDiscountsComponent } from './studio-discounts.component';
+
+type ShowsTab = 'planning' | 'live' | 'completed';
+
+/** The near-limit note shows from this many upcoming and live shows. */
+const NEAR_LIMIT_FROM = NOT_STARTED_LIMIT - 3;
 
 type ListState =
   | { readonly kind: 'loading' }
@@ -97,6 +109,8 @@ type ListState =
     IonList,
     IonMenuButton,
     IonNote,
+    IonSegment,
+    IonSegmentButton,
     IonSelect,
     IonSelectOption,
     IonSkeletonText,
@@ -131,7 +145,7 @@ type ListState =
           </ion-card>
         }
         @if ($spaceID()) {
-          <p>
+          <p class="head-link">
             <a routerLink="/purchases" [queryParams]="{ space: $spaceID() }"
               >Manage show purchases</a
             >
@@ -207,9 +221,48 @@ type ListState =
             </div>
           </ion-card>
         } @else {
+          @let tab = $tab();
           <ion-card>
-            <ion-item-divider color="light">
+            <ion-item-divider color="light" class="shows-head">
               <ion-label><h2>Shows</h2></ion-label>
+
+              <ion-segment
+                slot="end"
+                data-test="tabs"
+                aria-label="Shows by state"
+                [value]="tab"
+                (ionChange)="chooseTab($any($event).detail.value)"
+              >
+                <ion-segment-button value="planning" data-test="tab-planning">
+                  <ion-label
+                    >Planning
+                    @if (st.kind === 'ready') {
+                      <ion-badge
+                        class="tab-count badge-swap"
+                        data-test="count-planning"
+                        color="medium"
+                        >{{ $planningShows().length }}</ion-badge
+                      >
+                    }
+                  </ion-label>
+                </ion-segment-button>
+                <ion-segment-button value="live" data-test="tab-live">
+                  <ion-label
+                    >Live
+                    @if (st.kind === 'ready') {
+                      <ion-badge
+                        class="tab-count badge-swap"
+                        data-test="count-live"
+                        [color]="$liveShows().length ? 'danger' : 'medium'"
+                        >{{ $liveShows().length }}</ion-badge
+                      >
+                    }
+                  </ion-label>
+                </ion-segment-button>
+                <ion-segment-button value="completed" data-test="tab-completed">
+                  <ion-label>Completed</ion-label>
+                </ion-segment-button>
+              </ion-segment>
             </ion-item-divider>
             <ion-list>
               @if (spaces.length > 1) {
@@ -228,141 +281,188 @@ type ListState =
                   </ion-select>
                 </ion-item>
               }
-              @switch (st.kind) {
-                @case ('loading') {
-                  <ion-item lines="none"
-                    ><ion-skeleton-text animated style="width: 70%"
-                  /></ion-item>
-                }
-                @case ('failed') {
-                  <ion-item lines="none" data-test="list-error">
-                    <ion-label class="ion-text-wrap problem">{{
-                      st.text
-                    }}</ion-label>
-                    <ion-button slot="end" fill="outline" (click)="reload()"
-                      >Retry</ion-button
-                    >
-                  </ion-item>
-                }
-                @case ('ready') {
-                  @for (show of st.shows; track show.id) {
-                    @if (show.state === 'scheduled') {
-                      <ion-item
-                        data-test="plan"
-                        animate.enter="enter"
-                        animate.leave="leave"
-                      >
-                        <ion-label class="ion-text-wrap">
-                          <h3>
-                            <a
-                              class="row-link"
-                              [routerLink]="['/studio/show', show.code]"
-                              >{{ show.title }}</a
-                            >
-                          </h3>
-                          <p>askstage.tv/show/{{ show.code }}</p>
-                          @if (startOf(show); as when) {
-                            <p data-test="row-start">{{ when }}</p>
-                          }
-                          <div class="row-actions">
-                            <ion-button
-                              fill="clear"
-                              size="small"
-                              data-test="row-change-date"
-                              [disabled]="$cancelling() === show.id"
-                              (click)="openDate(show)"
-                              >Change date</ion-button
-                            >
-                            <ion-button
-                              fill="clear"
-                              color="danger"
-                              size="small"
-                              data-test="row-cancel"
-                              [disabled]="$cancelling() === show.id"
-                              (click)="cancelShow(show)"
-                              >Cancel show</ion-button
-                            >
-                          </div>
-                        </ion-label>
-                        @for (s of [show.state]; track s) {
-                          <ion-badge
-                            slot="end"
-                            class="badge-swap"
-                            data-test="row-state"
-                            [color]="stateText[s].color"
-                            >{{ stateText[s].label }}</ion-badge
-                          >
-                        }
-                      </ion-item>
-                    } @else {
-                      <ion-item
-                        button
-                        [routerLink]="['/studio/show', show.code]"
-                        data-test="plan"
-                        animate.enter="enter"
-                        animate.leave="leave"
-                      >
-                        <ion-label>
-                          <h3>{{ show.title }}</h3>
-                          <p>askstage.tv/show/{{ show.code }}</p>
-                        </ion-label>
-                        @for (s of [show.state]; track s) {
-                          <ion-badge
-                            slot="end"
-                            class="badge-swap"
-                            data-test="row-state"
-                            [color]="stateText[s].color"
-                            >{{ stateText[s].label }}</ion-badge
-                          >
-                        }
-                      </ion-item>
-                    }
-                    @if ($dating() === show.id) {
-                      <askstage-change-date-form
-                        [show]="show"
-                        (saved)="dateMoved($event)"
-                        (closed)="$dating.set(undefined)"
-                      />
-                    }
-                    @if ($rowError()?.id === show.id) {
-                      <ion-item
-                        lines="none"
-                        data-test="row-error"
-                        animate.enter="enter"
-                        animate.leave="leave"
-                      >
-                        <ion-label class="ion-text-wrap problem">{{
-                          $rowError()?.text
-                        }}</ion-label>
-                      </ion-item>
-                    }
-                  } @empty {
-                    <ion-item
-                      lines="none"
-                      data-test="empty"
-                      animate.enter="enter"
-                    >
-                      <ion-label class="ion-text-wrap"
-                        >No shows here yet.</ion-label
+              @if (tab === 'completed') {
+                @let ended = $ended();
+                @switch (ended.kind) {
+                  @case ('loading') {
+                    <ion-item lines="none"
+                      ><ion-skeleton-text animated style="width: 70%"
+                    /></ion-item>
+                  }
+                  @case ('failed') {
+                    <ion-item lines="none" data-test="ended-error">
+                      <ion-label class="ion-text-wrap problem">{{
+                        ended.text
+                      }}</ion-label>
+                      <ion-button
+                        slot="end"
+                        fill="outline"
+                        (click)="loadEnded()"
+                        >Retry</ion-button
                       >
                     </ion-item>
                   }
+                  @case ('ready') {
+                    @for (show of ended.shows; track show.id) {
+                      <ion-item
+                        button
+                        [routerLink]="['/show', show.code]"
+                        data-test="ended"
+                        animate.enter="enter"
+                      >
+                        <ion-label>
+                          <h3 class="row-title">{{ show.title }}</h3>
+                          <p>askstage.tv/show/{{ show.code }}</p>
+                          @if (endedText(show); as when) {
+                            <p data-test="ended-at">{{ when }}</p>
+                          }
+                        </ion-label>
+                      </ion-item>
+                    } @empty {
+                      <ion-item
+                        lines="none"
+                        data-test="empty"
+                        animate.enter="enter"
+                      >
+                        <ion-label class="ion-text-wrap">{{
+                          emptyText.completed
+                        }}</ion-label>
+                      </ion-item>
+                    }
+                  }
+                }
+              } @else {
+                @switch (st.kind) {
+                  @case ('loading') {
+                    <ion-item lines="none"
+                      ><ion-skeleton-text animated style="width: 70%"
+                    /></ion-item>
+                  }
+                  @case ('failed') {
+                    <ion-item lines="none" data-test="list-error">
+                      <ion-label class="ion-text-wrap problem">{{
+                        st.text
+                      }}</ion-label>
+                      <ion-button slot="end" fill="outline" (click)="reload()"
+                        >Retry</ion-button
+                      >
+                    </ion-item>
+                  }
+                  @case ('ready') {
+                    @for (show of $tabShows(); track show.id) {
+                      @if (show.state === 'scheduled') {
+                        <ion-item
+                          data-test="plan"
+                          animate.enter="enter"
+                          animate.leave="leave"
+                        >
+                          <ion-label class="ion-text-wrap">
+                            <h3 class="row-title">
+                              <a
+                                class="row-link"
+                                [routerLink]="['/studio/show', show.code]"
+                                >{{ show.title }}</a
+                              >
+                            </h3>
+                            <p>askstage.tv/show/{{ show.code }}</p>
+                            @if (startOf(show); as when) {
+                              <p data-test="row-start">{{ when }}</p>
+                            }
+                            <div class="row-actions">
+                              <ion-button
+                                fill="clear"
+                                size="small"
+                                data-test="row-change-date"
+                                [disabled]="$cancelling() === show.id"
+                                (click)="openDate(show)"
+                                >Change date</ion-button
+                              >
+                              <ion-button
+                                fill="clear"
+                                color="danger"
+                                size="small"
+                                data-test="row-cancel"
+                                [disabled]="$cancelling() === show.id"
+                                (click)="cancelShow(show)"
+                                >Cancel show</ion-button
+                              >
+                            </div>
+                          </ion-label>
+                          @for (s of [show.state]; track s) {
+                            <ion-badge
+                              slot="end"
+                              class="badge-swap"
+                              data-test="row-state"
+                              [color]="stateText[s].color"
+                              >{{ stateText[s].label }}</ion-badge
+                            >
+                          }
+                        </ion-item>
+                      } @else {
+                        <ion-item
+                          button
+                          [routerLink]="['/studio/show', show.code]"
+                          data-test="plan"
+                          animate.enter="enter"
+                          animate.leave="leave"
+                        >
+                          <ion-label>
+                            <h3 class="row-title">{{ show.title }}</h3>
+                            <p>askstage.tv/show/{{ show.code }}</p>
+                          </ion-label>
+                          @for (s of [show.state]; track s) {
+                            <ion-badge
+                              slot="end"
+                              class="badge-swap"
+                              data-test="row-state"
+                              [color]="stateText[s].color"
+                              >{{ stateText[s].label }}</ion-badge
+                            >
+                          }
+                        </ion-item>
+                      }
+                      @if ($dating() === show.id) {
+                        <askstage-change-date-form
+                          [show]="show"
+                          (saved)="dateMoved($event)"
+                          (closed)="$dating.set(undefined)"
+                        />
+                      }
+                      @if ($rowError()?.id === show.id) {
+                        <ion-item
+                          lines="none"
+                          data-test="row-error"
+                          animate.enter="enter"
+                          animate.leave="leave"
+                        >
+                          <ion-label class="ion-text-wrap problem">{{
+                            $rowError()?.text
+                          }}</ion-label>
+                        </ion-item>
+                      }
+                    } @empty {
+                      <ion-item
+                        lines="none"
+                        data-test="empty"
+                        animate.enter="enter"
+                      >
+                        <ion-label class="ion-text-wrap">{{
+                          emptyText[tab]
+                        }}</ion-label>
+                      </ion-item>
+                    }
+                  }
                 }
               }
-              @let notStarted = $notStarted();
-              @if (notStarted !== undefined) {
-                <ion-item lines="none">
-                  <ion-note class="ion-text-wrap hint count" data-test="count"
-                    >{{ notStarted }} of {{ limit }} not started</ion-note
+              @if ($nearLimit(); as n) {
+                <ion-item lines="none" animate.enter="enter">
+                  <ion-note class="ion-text-wrap hint" data-test="limit-note"
+                    >You have {{ n }} upcoming and live shows. You can have up
+                    to {{ limit }} at a time; one frees up when a show ends or
+                    is cancelled.</ion-note
                   >
                 </ion-item>
               }
-              <ion-item lines="none">
-                <ion-note class="ion-text-wrap hint" data-test="limit-note">
-                  You can have up to {{ limit }} shows that have not started
-                  yet, plans and published shows together. Text shows are free.
-                </ion-note>
-              </ion-item>
             </ion-list>
             <div class="actions">
               <ion-button
@@ -428,13 +528,49 @@ export class MyShowsPageComponent {
     );
   });
   protected readonly $state = signal<ListState>({ kind: 'loading' });
-  protected readonly $notStarted = computed(() => {
+  /** Planning: plans and published shows not started yet (and one cancelled this visit). */
+  protected readonly $planningShows = computed(() => {
+    const st = this.$state();
+    return st.kind === 'ready'
+      ? st.shows.filter((s) => s.state !== 'live')
+      : [];
+  });
+  protected readonly $liveShows = computed(() => {
+    const st = this.$state();
+    return st.kind === 'ready'
+      ? st.shows.filter((s) => s.state === 'live')
+      : [];
+  });
+  /** The tab the user chose; until then Live when a show is live, else Planning. */
+  private readonly $chosenTab = signal<ShowsTab | undefined>(undefined);
+  protected readonly $tab = computed<ShowsTab>(
+    () => this.$chosenTab() ?? (this.$liveShows().length ? 'live' : 'planning'),
+  );
+  protected readonly $tabShows = computed(() =>
+    this.$tab() === 'live' ? this.$liveShows() : this.$planningShows(),
+  );
+  protected readonly emptyText: Record<ShowsTab, string> = {
+    planning:
+      'No upcoming shows. Plan one: it stays private until you publish it.',
+    live: 'No show is live right now.',
+    completed: 'No completed shows yet.',
+  };
+  /**
+   * Upcoming and live shows count toward the server's limit (F6, C-3); the
+   * note appears only near it.
+   */
+  protected readonly $nearLimit = computed(() => {
     const st = this.$state();
     if (st.kind !== 'ready') return undefined;
-    return st.shows.filter(
-      (s) => s.state === 'planning' || s.state === 'scheduled',
+    const n = st.shows.filter((s) =>
+      ['planning', 'scheduled', 'live'].includes(s.state),
     ).length;
+    return n >= NEAR_LIMIT_FROM ? n : undefined;
   });
+  /** Completed: read when the tab is first opened for a Space. */
+  protected readonly $ended = signal<ListState>({ kind: 'loading' });
+  private endedFor?: string;
+  private endedGeneration = 0;
   protected readonly stateText = STATE_TEXT;
   protected readonly startOf = startText;
   /** The published row whose date form is open. */
@@ -462,8 +598,68 @@ export class MyShowsPageComponent {
     });
     effect(() => {
       const spaceID = this.$spaceID();
-      if (spaceID) untracked(() => this.load(spaceID));
+      if (spaceID)
+        untracked(() => {
+          this.load(spaceID);
+          if (this.endedFor !== spaceID) {
+            // Another team: drop the previous one's Completed list and any
+            // answer still on its way for it.
+            this.endedGeneration++;
+            this.endedFor = undefined;
+            this.$ended.set({ kind: 'loading' });
+            if (this.$chosenTab() === 'completed') this.loadEnded();
+          }
+        });
     });
+  }
+
+  protected chooseTab(tab: unknown): void {
+    if (tab !== 'planning' && tab !== 'live' && tab !== 'completed') return;
+    this.$chosenTab.set(tab);
+    // An open date form belongs to the tab it was opened on.
+    this.$dating.set(undefined);
+    if (tab === 'completed' && this.endedFor !== this.$spaceID())
+      this.loadEnded();
+  }
+
+  protected loadEnded(): void {
+    const spaceID = this.$spaceID();
+    if (!spaceID) return;
+    // Marked read only on success, so a failed read is retried on reopening.
+    this.endedFor = undefined;
+    const gen = ++this.endedGeneration;
+    this.$ended.set({ kind: 'loading' });
+    this.api.endedShows(spaceID).then(
+      (shows) => {
+        if (gen !== this.endedGeneration) return;
+        this.endedFor = spaceID;
+        this.$ended.set({ kind: 'ready', shows });
+      },
+      (err: unknown) => {
+        if (gen === this.endedGeneration)
+          this.$ended.set({
+            kind: 'failed',
+            text: planningErrorText(
+              err,
+              'We could not load your completed shows. Check the connection and retry.',
+            ),
+          });
+      },
+    );
+  }
+
+  /** "Ended Fri, 21 Nov, 19:00" in the organiser's own time. */
+  protected endedText(show: PlannedShow): string | undefined {
+    if (!show.endedAt) return undefined;
+    const at = new Date(show.endedAt);
+    if (Number.isNaN(at.getTime())) return undefined;
+    return `Ended ${at.toLocaleString(undefined, {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    })}`;
   }
 
   protected chooseSpace(spaceID: string): void {

@@ -118,6 +118,30 @@ describe('AskstageDiscountLinks', () => {
     expect(l.codes()).toEqual([VOUCHER, 'BSK7QX2P']);
   });
 
+  it('keeps the first time of an ID opened again, signed in or out', () => {
+    const t1 = new Date('2026-11-20T10:00:00.000Z');
+    const t2 = new Date('2026-11-20T11:00:00.000Z');
+    const out = links(document, new BehaviorSubject<AuthUser>(null));
+    out.capture(VOUCHER, CODE, t1);
+    out.capture(VOUCHER, 'BSK7QX2P', t2);
+    const kept = () =>
+      JSON.parse(localStorage.getItem(DISCOUNT_LINKS_KEY) ?? '{}');
+    expect(kept()).toEqual({
+      voucher: VOUCHER,
+      voucherAt: t1.toISOString(),
+      code: 'BSK7QX2P',
+      codeAt: t2.toISOString(),
+    });
+    localStorage.clear();
+    const signedIn = links(
+      document,
+      new BehaviorSubject<AuthUser>({ uid: 'u1' }),
+    );
+    signedIn.capture(undefined, CODE, t1);
+    signedIn.capture(undefined, CODE, t2);
+    expect(signedIn.read().codeAt).toBe(t1.toISOString());
+  });
+
   it('reads an older device’s one time for both links', () => {
     const at = '2026-11-20T10:00:00.000Z';
     localStorage.setItem(

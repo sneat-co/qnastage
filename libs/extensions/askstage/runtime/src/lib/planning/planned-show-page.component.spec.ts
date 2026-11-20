@@ -2,12 +2,14 @@ import { of } from 'rxjs';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import { FollowUpSource } from '../follow-up/follow-up-source';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ASKSTAGE_DEMO_SLOTS_API, type DemoSlots } from './demo-slots';
 import { ASKSTAGE_TIME_ZONE } from './plan-dates';
 import { DATE_TEXT } from './planning-errors';
 import { PlannedShowPageComponent } from './planned-show-page.component';
+import { TimeZonePickerComponent } from './time-zone-picker.component';
 import { ASKSTAGE_PLANNING_API } from './planning-api';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import {
@@ -254,16 +256,16 @@ describe('PlannedShowPageComponent', () => {
     api.shows = [{ ...DATED_SHOW, level: { kind: 'video' } }];
     const { fixture } = setup();
     const text = await settle(fixture);
-    expect((el(fixture, 'level') as unknown as { value: string }).value).toBe(
-      'video',
-    );
+    expect(
+      (el(fixture, 'show-type') as unknown as { value: string }).value,
+    ).toBe('video');
     expect(text).not.toContain('Publish for free');
   });
 
   it('changes the level with edit_show {level} and keeps what it answers (B1)', async () => {
     const { fixture } = setup();
     await settle(fixture);
-    choose(fixture, 'level', 'video');
+    choose(fixture, 'show-type', 'video');
     const text = await settle(fixture);
     expect(api.edits).toEqual([
       {
@@ -275,17 +277,18 @@ describe('PlannedShowPageComponent', () => {
     expect(text).not.toContain('Publish for free');
   });
 
-  it('the Public toggle is off by default and sends set_show_visibility, keeping its answer', async () => {
+  it('offers Not listed (the default) and Public, and sends set_show_visibility, keeping its answer', async () => {
     const { fixture } = setup();
     const text = await settle(fixture);
-    expect(text).toContain(
-      'Public shows can appear in search results and on your channel page. Unlisted shows are only for people with the link.',
+    expect(find(fixture, '[data-test="visibility-card"] h2').textContent).toBe(
+      'Visibility',
     );
-    const toggle = el(fixture, 'public') as HTMLElement & { checked: boolean };
-    expect(toggle.checked).toBe(false);
-    toggle.dispatchEvent(
-      new CustomEvent('ionChange', { detail: { checked: true } }),
-    );
+    expect(text).toContain('Not listed');
+    expect(text).toContain('Anyone with the link.');
+    expect(text).not.toContain('Private');
+    const group = el(fixture, 'visibility') as unknown as { value: string };
+    expect(group.value).toBe('unlisted');
+    choose(fixture, 'visibility', 'public');
     await settle(fixture);
     expect(api.visibilities).toEqual([
       {
@@ -295,19 +298,18 @@ describe('PlannedShowPageComponent', () => {
       },
     ]);
     expect(api.shows[0].visibility).toBe('public');
-    expect(toggle.checked).toBe(true);
+    expect(group.value).toBe('public');
   });
 
-  it('a refused visibility change puts the toggle back and says so', async () => {
+  it('a refused visibility change puts the choice back and says so', async () => {
     const { fixture } = setup();
     await settle(fixture);
     api.failNext.visibility = NO_ANSWER;
-    const toggle = el(fixture, 'public') as HTMLElement & { checked: boolean };
-    toggle.dispatchEvent(
-      new CustomEvent('ionChange', { detail: { checked: true } }),
-    );
+    choose(fixture, 'visibility', 'public');
     await settle(fixture);
-    expect(toggle.checked).toBe(false);
+    expect(
+      (el(fixture, 'visibility') as unknown as { value: string }).value,
+    ).toBe('unlisted');
     expect(el(fixture, 'error').textContent).toBeTruthy();
   });
 
@@ -319,10 +321,10 @@ describe('PlannedShowPageComponent', () => {
     };
     const { fixture } = setup();
     await settle(fixture);
-    choose(fixture, 'level', 'demo');
+    choose(fixture, 'show-type', 'demo');
     const text = await settle(fixture);
     expect(api.edits[0].level).toEqual({ kind: 'video', demo: true });
-    expect(text).toContain('Free demo — 10 min video');
+    expect(text).toContain('Video demo — free, 10 min');
     expect(text).toContain('Free demos: 1 of 12 used in the last 24 hours.');
     expect(has(fixture, 'publish')).toBe(true);
     expect(has(fixture, 'demo-checkout')).toBe(false);
@@ -371,7 +373,7 @@ describe('PlannedShowPageComponent', () => {
     ];
     const { fixture } = setup();
     const text = await settle(fixture);
-    expect(text).toContain('Demo — €5');
+    expect(text).toContain('Video demo — €5, 10 min');
     expect(has(fixture, 'demo-checkout')).toBe(true);
     expect(has(fixture, 'publish')).toBe(false);
   });
@@ -380,12 +382,16 @@ describe('PlannedShowPageComponent', () => {
     api.failNext.edit = refusal(409, 'invalid_state');
     const { fixture } = setup();
     await settle(fixture);
-    choose(fixture, 'level', 'video');
+    choose(fixture, 'show-type', 'video');
     const text = await settle(fixture);
     expect(el(fixture, 'error').textContent).toContain(
       'This is not possible right now.',
     );
     expect(text).toContain('Publish for free');
+    // The radio is back on the saved type, so Video can be tried again.
+    expect(
+      (el(fixture, 'show-type') as unknown as { value: string }).value,
+    ).toBe('text');
   });
 
   it('publishes a dated text plan with publish_show, and the badge turns "Published" (B1)', async () => {
@@ -426,10 +432,8 @@ describe('PlannedShowPageComponent', () => {
       const { fixture } = setup();
       const text = await settle(fixture);
       expect(has(fixture, 'date-form')).toBe(true);
-      expect(el(fixture, 'zone').textContent).toContain(
-        'Times are in Europe/London time.',
-      );
-      expect(el(fixture, 'save-date').textContent).toContain('Set date');
+      expect(el(fixture, 'zone').textContent).toContain('Europe / London');
+      expect(el(fixture, 'save-date').textContent).toContain('Save date');
       expect(has(fixture, 'cancel-date')).toBe(false);
       expect(text).not.toMatch(/space/i);
     });
@@ -441,6 +445,7 @@ describe('PlannedShowPageComponent', () => {
       typeInto(fixture, 'date', '2099-07-01');
       typeInto(fixture, 'time', '19:30');
       choose(fixture, 'duration', '90');
+      await settle(fixture);
       el(fixture, 'save-date').click();
       await settle(fixture);
       expect(api.dateSets).toEqual([
@@ -466,6 +471,7 @@ describe('PlannedShowPageComponent', () => {
       const { fixture } = setup();
       await settle(fixture);
       typeInto(fixture, 'date', '2020-01-01');
+      await settle(fixture);
       el(fixture, 'save-date').click();
       await settle(fixture);
       expect(api.dateSets).toEqual([]);
@@ -474,19 +480,59 @@ describe('PlannedShowPageComponent', () => {
       );
     });
 
+    it('offers "Save date" on an undated plan, and on a dated one only once the date or zone changed', async () => {
+      api.shows = [GOLDEN_SHOW];
+      const first = setup();
+      await settle(first.fixture);
+      expect(el(first.fixture, 'save-date').textContent).toContain('Save date');
+      TestBed.resetTestingModule();
+      api.shows = [DATED_SHOW];
+      const { fixture } = setup();
+      await settle(fixture);
+      el(fixture, 'change-date').click();
+      await settle(fixture);
+      expect(has(fixture, 'save-date')).toBe(false);
+      choose(fixture, 'duration', '90');
+      await settle(fixture);
+      expect(el(fixture, 'save-date').textContent).toContain('Save date');
+    });
+
+    it('Cancel puts the zone back; the same moment in another zone is no change', async () => {
+      api.shows = [DATED_SHOW];
+      const { fixture } = setup();
+      await settle(fixture);
+      el(fixture, 'change-date').click();
+      await settle(fixture);
+      const picker = fixture.debugElement.query(
+        By.directive(TimeZonePickerComponent),
+      ).componentInstance as TimeZonePickerComponent;
+      // London is UTC in November: 20:30 in UTC is the same moment.
+      picker.zoneChange.emit('UTC');
+      await settle(fixture);
+      expect(has(fixture, 'save-date')).toBe(false);
+      picker.zoneChange.emit('Europe/Paris');
+      await settle(fixture);
+      expect(has(fixture, 'save-date')).toBe(true);
+      el(fixture, 'cancel-date').click();
+      await settle(fixture);
+      expect(el(fixture, 'zone').textContent).toContain('Europe/London');
+    });
+
     it('changes a date: change_show_date, Cancel closes the form unchanged', async () => {
       const { fixture } = setup();
       await settle(fixture);
       expect(has(fixture, 'date-form')).toBe(false);
       el(fixture, 'change-date').click();
       await settle(fixture);
-      expect(el(fixture, 'save-date').textContent).toContain('Save date');
+      // Save appears only once the date changed (founder, 2026-11-20).
+      expect(has(fixture, 'save-date')).toBe(false);
       el(fixture, 'cancel-date').click();
       await settle(fixture);
       expect(has(fixture, 'date-form')).toBe(false);
       el(fixture, 'change-date').click();
       await settle(fixture);
       typeInto(fixture, 'date', '2099-01-10');
+      await settle(fixture);
       el(fixture, 'save-date').click();
       await settle(fixture);
       expect(api.dateChanges).toHaveLength(1);
@@ -539,6 +585,7 @@ describe('PlannedShowPageComponent', () => {
           await settle(fixture);
         }
         typeInto(fixture, 'date', '2099-01-10');
+        await settle(fixture);
         el(fixture, 'save-date').click();
         await settle(fixture);
         expect(el(fixture, 'date-error').textContent).toBe(
@@ -578,6 +625,7 @@ describe('PlannedShowPageComponent', () => {
         el(fixture, 'change-date').click();
         await settle(fixture);
         typeInto(fixture, 'date', day);
+        await settle(fixture);
         el(fixture, 'save-date').click();
         await settle(fixture);
       }
@@ -596,6 +644,7 @@ describe('PlannedShowPageComponent', () => {
         el(fixture, 'change-date').click();
         await settle(fixture);
         typeInto(fixture, 'date', '2026-11-25');
+        await settle(fixture);
         vi.setSystemTime(new Date('2026-12-01T09:00:00Z'));
         el(fixture, 'save-date').click();
         await settle(fixture);
@@ -615,6 +664,7 @@ describe('PlannedShowPageComponent', () => {
       await settle(fixture);
       typeInto(fixture, 'date', '2099-03-29');
       typeInto(fixture, 'time', '01:30');
+      await settle(fixture);
       el(fixture, 'save-date').click();
       await settle(fixture);
       expect(api.dateChanges).toEqual([]);
@@ -629,6 +679,7 @@ describe('PlannedShowPageComponent', () => {
       const { fixture } = setup();
       await settle(fixture);
       typeInto(fixture, 'date', '2099-01-10');
+      await settle(fixture);
       el(fixture, 'save-date').click();
       await settle(fixture);
       expect(el(fixture, 'date-error').textContent).toContain(

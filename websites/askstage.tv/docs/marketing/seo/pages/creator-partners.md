@@ -153,7 +153,7 @@ The rates, the 12-month window and the payout rules are the current program term
 | B — get your link | G1 verified in production (a signed-in account can create and copy a referral link; a signed-out click returns to it after sign-in) and partner terms published (G8) | "Get your referral link" → the verified link route | "Read the partner terms" |
 | C — earn now | B, plus G2–G4 verified, including a real payout run | "Join the program" (still no income promise) | — |
 
-Never use "earn now", "start earning" or "join" wording in state A. The existing `data-host` early-access dialog is not a partner signup.
+Never use "earn now", "start earning" or "join" wording in state A. The `data-host` buttons lead to host onboarding (`/start`), not a partner signup.
 
 ## Publication gates
 

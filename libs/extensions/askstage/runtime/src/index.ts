@@ -95,7 +95,10 @@ export {
 } from './lib/planning/planning-routes';
 export {
   ASKSTAGE_PLANNING_API,
+  COUNTERS_OF,
   type CreateShowBody,
+  DEFAULT_CALLER_SECONDS,
+  DEFAULT_VISIBILITY,
   type EditShowBody,
   NOT_STARTED_LIMIT,
   type PlannedShow,
@@ -108,6 +111,7 @@ export {
   type ShowState as PlannedShowState,
 } from './lib/planning/planning-api';
 export { ASKSTAGE_TIME_ZONE } from './lib/planning/plan-dates';
+export { newPlanRequestID } from './lib/planning/plan-form';
 export {
   ASKSTAGE_REFERRAL_CONFIG,
   captureAskstageReferral,
@@ -126,9 +130,13 @@ export {
   type PlanningSpace,
 } from './lib/planning/planner';
 export {
+  ASKSTAGE_DEVICE_STORE,
   ASKSTAGE_SPACE_CREATOR,
   type CreateSpaceBody,
+  ASKSTAGE_TAB_STORE,
+  LAST_PLANNING_SPACE_KEY,
   OrganiserSpace,
+  OrganiserSpaceError,
   type SpaceCreator,
 } from './lib/planning/organiser-space';
 export { ASKSTAGE_SUPPORT_EMAIL } from './lib/report/report-link';
@@ -160,6 +168,8 @@ export {
   paidCentsOf,
   DISCOUNT_LINKS_KEY,
   discountReasonText,
+  isDiscountCodeID,
+  isVoucherID,
   LINK_CHANNEL_TEXT,
   type FirstDiscount,
 } from './lib/planning/discount-links';

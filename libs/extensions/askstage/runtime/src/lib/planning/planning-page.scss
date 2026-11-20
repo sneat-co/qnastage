@@ -128,3 +128,147 @@ ion-segment {
 .date-panel {
   border-bottom: 1px solid var(--ion-border-color, #d7d8da);
 }
+// My shows (founder, 2026-11-20): show titles bold; Planning / Live /
+// Completed tabs with count badges under the card's header.
+.row-title {
+  font-weight: 700;
+}
+// The tabs sit in the card header beside its title; ion-segment's host is
+// width: 100%, so it is sized to its tabs here.
+.shows-head ion-label {
+  flex: 0 0 auto;
+}
+.shows-head ion-segment {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 420px;
+  margin: 0 0 0 8px;
+}
+.shows-head ion-segment-button {
+  min-width: 0;
+  min-height: 36px;
+  --padding-start: 4px;
+  --padding-end: 4px;
+}
+.tab-count {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.shows-head ion-segment-button ion-label {
+  overflow: visible;
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+// On a phone the tabs take the whole header: they name the list themselves.
+@media (max-width: 480px) {
+  // Hidden from sight, kept for screen readers (the card's heading).
+  .shows-head > ion-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .shows-head ion-segment {
+    max-width: none;
+    margin: 0;
+  }
+  .shows-head ion-segment-button {
+    font-size: 12px;
+  }
+}
+.head-link {
+  margin: 4px 16px 8px;
+}
+// The show page's title with its state badge on one line.
+.title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+  h1 {
+    margin: 0;
+  }
+}
+.public-link {
+  font-size: 14px;
+  color: var(--ion-color-primary, #3880ff);
+}
+// Date and time beside Visibility on larger screens (founder, 2026-11-20);
+// stacked on a phone.
+.top-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .top-row {
+    grid-template-columns: 3fr 2fr;
+    // Equal heights side by side (founder, 2026-11-20).
+    align-items: stretch;
+    > ion-card {
+      // Margins set here, so the height is right in iOS mode too (16px there).
+      margin-block: 10px;
+      height: calc(100% - 20px);
+    }
+  }
+}
+// Radio rows with a title and a hint (Visibility, Show type).
+.type-title {
+  display: block;
+  font-weight: 600;
+  ion-badge {
+    margin-left: 6px;
+    vertical-align: middle;
+    font-weight: 500;
+  }
+}
+.type-hint {
+  display: block;
+  font-size: 14px;
+  color: var(--ion-color-medium, #636469);
+}
+ion-radio {
+  width: 100%;
+}
+ion-radio::part(label) {
+  white-space: normal;
+}
+// Radios level with their bold first line (alignment="start"; the label part
+// has a 10px top margin).
+ion-radio::part(container) {
+  margin-top: 10px;
+}
+@media (min-width: 900px) {
+  .page.wide {
+    max-width: 1080px;
+  }
+}
+// The date form's last row: the time zone, and Cancel / Save date on the right.
+.zone-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  padding-right: 16px;
+  askstage-time-zone-picker {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+}
+.zone-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

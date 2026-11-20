@@ -1,5 +1,6 @@
-// /shows/new?space=: plan a show. Title, agenda, the level (Text · free /
-// Video · paid, Sheet 1c P1) and the expected audience (small by default,
+// /shows/new?space=: plan a show. Title, agenda, the show type (Text Q&A,
+// Video demo, Video AMA; the paid Video AMA by default, founder 2026-11-20)
+// and the expected audience (small by default,
 // P3), all sent with create_show. No date yet: these screens do not use the
 // dating routes yet.
 // Entry: /shows "Plan a show". Exits: Create → /{code} (replaceUrl), with a
@@ -51,7 +52,7 @@ import {
   OrganiserSpaceError,
   silentSpace,
 } from './organiser-space';
-import { AUDIENCE_TEXT, LEVEL_TEXT, singleShowTier } from './plan-labels';
+import { AUDIENCE_TEXT, singleShowTier } from './plan-labels';
 import {
   AGENDA_MAX_BYTES,
   leftText,
@@ -65,18 +66,17 @@ import {
   type AudienceSize,
   COUNTERS_OF,
   DEFAULT_CALLER_SECONDS,
-  DEFAULT_LEVEL,
   DEFAULT_VISIBILITY,
 } from './planning-api';
 import {
   ASKSTAGE_DEMO_SLOTS_API,
-  demoOptionLabel,
   freeDemoAvailable,
   levelOfChoice,
   type DemoSlots,
   type LevelChoice,
 } from './demo-slots';
 import { DemoSlotsPanelComponent } from './demo-slots-panel.component';
+import { ShowTypeListComponent } from './show-type-list.component';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { planningErrorText } from './planning-errors';
 import { PlanLookup } from './planning-routes';
@@ -94,6 +94,7 @@ import { PlanLookup } from './planning-routes';
     IonHeader,
     IonInput,
     ShowChannelFieldsComponent,
+    ShowTypeListComponent,
     DemoSlotsPanelComponent,
     IonItem,
     IonItemDivider,
@@ -218,53 +219,27 @@ import { PlanLookup } from './planning-routes';
             </ion-list>
           </ion-card>
 
-          <ion-card>
+          <ion-card data-test="show-type-card">
             <ion-item-divider color="light">
-              <ion-label><h2>Level</h2></ion-label>
+              <ion-label><h2>Show type</h2></ion-label>
             </ion-item-divider>
+            <askstage-show-type-list
+              [value]="$level()"
+              [slots]="$slots()"
+              [disabled]="$sending()"
+              (valueChange)="$level.set($event)"
+            />
             <ion-list lines="none">
               <ion-item>
-                <ion-segment
-                  data-test="level"
-                  [value]="$level()"
-                  [disabled]="$sending()"
-                  (ionChange)="$level.set($any($event).detail.value)"
-                >
-                  <ion-segment-button value="text"
-                    ><ion-label>{{
-                      levelText.text
-                    }}</ion-label></ion-segment-button
-                  >
-                  <ion-segment-button value="video"
-                    ><ion-label>{{
-                      levelText.video
-                    }}</ion-label></ion-segment-button
-                  >
-                  <ion-segment-button value="demo" data-test="level-demo"
-                    ><ion-label>{{
-                      $demoLabel()
-                    }}</ion-label></ion-segment-button
-                  >
-                </ion-segment>
-              </ion-item>
-              <ion-item>
                 <ion-note class="ion-text-wrap hint">
-                  @if ($level() === 'text') {
-                    Text questions and votes. Publishing is free.
-                  } @else if ($level() === 'demo') {
-                    A 10-minute video show to try AskStage with your team.
-                    @if ($freeDemo()) {
-                      It is free.
-                    } @else {
-                      No free demo is available to you now, so it costs €5 and
-                      you pay when you publish.
-                    }
-                  } @else {
-                    Plan a show with video questions and streaming. When you
-                    publish, we check whether your team can run a show at this
-                    audience tier.
+                  @if ($level() === 'demo' && $slots() && !$freeDemo()) {
+                    No free demo is available to you now, so the demo costs €5
+                    and you pay when you publish.
+                  } @else if ($level() === 'video') {
+                    When you publish, we check whether your team can run a show
+                    at this audience tier.
                   }
-                  You can change the level until you publish.
+                  You can change the show type until you publish.
                 </ion-note>
               </ion-item>
               @if ($level() === 'video') {
@@ -380,7 +355,6 @@ export class NewShowPageComponent {
   readonly space = input<string | undefined>(undefined);
   readonly singleTier = input<string>();
 
-  protected readonly levelText = LEVEL_TEXT;
   protected readonly audienceText = AUDIENCE_TEXT;
 
   protected readonly $spaces = toSignal(this.planner.spaces, {
@@ -445,9 +419,6 @@ export class NewShowPageComponent {
   private readonly demoSlotsApi = inject(ASKSTAGE_DEMO_SLOTS_API);
   /** The demo slots; unknown until read (or when the read fails). */
   protected readonly $slots = signal<DemoSlots | undefined>(undefined);
-  protected readonly $demoLabel = computed(() =>
-    demoOptionLabel(this.$slots()),
-  );
   protected readonly $freeDemo = computed(() =>
     freeDemoAvailable(this.$slots()),
   );
@@ -508,7 +479,10 @@ export class NewShowPageComponent {
 
   private initialLevel(): LevelChoice {
     if (this.checkoutTier()) return 'video';
-    return this.level() === 'demo' ? 'demo' : DEFAULT_LEVEL;
+    // The paid video show is selected by default (founder, 2026-11-20:
+    // "Last option (selected by default) is the current paid").
+    if (this.level() === 'demo') return 'demo';
+    return this.level() === 'text' ? 'text' : 'video';
   }
 
   protected checkoutTier(): string | undefined {

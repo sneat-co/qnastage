@@ -36,20 +36,31 @@ export const STATE_TEXT: Record<
 };
 
 /** The start as the organiser reads it, in their own time zone. */
-export function startText(show: {
-  readonly start?: string;
-  readonly durationMinutes?: number;
-}): string | undefined {
+export function startText(
+  show: {
+    readonly start?: string;
+    readonly durationMinutes?: number;
+  },
+  /** The zone to show it in; the browser's when left out. */
+  timeZone?: string,
+): string | undefined {
   if (!show.start) return undefined;
   const t = new Date(show.start);
   if (Number.isNaN(t.getTime())) return undefined;
-  const when = t.toLocaleString(undefined, {
+  const options: Intl.DateTimeFormatOptions = {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
-  });
+  };
+  let when: string;
+  try {
+    when = t.toLocaleString(undefined, { ...options, timeZone });
+  } catch {
+    // A zone the browser does not know: its own zone instead.
+    when = t.toLocaleString(undefined, options);
+  }
   return show.durationMinutes ? `${when} · ${show.durationMinutes} min` : when;
 }
 
@@ -61,3 +72,25 @@ export function singleShowTier(value: unknown): string | undefined {
     ? value
     : undefined;
 }
+
+/**
+ * The Visibility card's choices (founder, 2026-11-20: "Let's do then 2
+ * options - Public and Not Listed for now"). Private, the third YouTube
+ * level, waits for an audience-side gate.
+ */
+export const VISIBILITY_OPTIONS: readonly {
+  readonly value: 'unlisted' | 'public';
+  readonly title: string;
+  readonly hint: string;
+}[] = [
+  {
+    value: 'unlisted',
+    title: 'Not listed',
+    hint: 'Anyone with the link.',
+  },
+  {
+    value: 'public',
+    title: 'Public',
+    hint: 'Anyone. It can appear in search and on your channel page.',
+  },
+];

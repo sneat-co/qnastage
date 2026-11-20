@@ -73,6 +73,8 @@ export interface PlannedShow {
   readonly streamMode?: StreamMode;
   /** RFC 3339, once live. */
   readonly liveAt?: string;
+  /** When an ended show ended (ended_shows only). */
+  readonly endedAt?: string;
   /** Minutes the show may run from `liveAt`, once live. */
   readonly grantedMinutes?: number;
   /** A live demo's remaining caps. */
@@ -191,6 +193,8 @@ export interface PlanningApi {
   deleteShow(body: ShowRefBody): Promise<void>;
   /** The Space's plans, newest first. */
   planningShows(spaceID: string): Promise<readonly PlannedShow[]>;
+  /** Studio's Completed tab: the Space's ended shows, most recently ended first (at most 20). */
+  endedShows(spaceID: string): Promise<readonly PlannedShow[]>;
   /** The planned page's data; 404 `show_not_found` to everyone but the Space's owner and admins. */
   showByCode(code: string): Promise<PlannedShow>;
   /**
@@ -302,6 +306,16 @@ export class SneatPlanningApi implements PlanningApi {
   private async postShow(path: string, body: object): Promise<PlannedShow> {
     const a = await firstValueFrom(this.api.post<ShowAnswer>(path, body));
     return a.show;
+  }
+
+  async endedShows(spaceID: string): Promise<readonly PlannedShow[]> {
+    const a = await firstValueFrom(
+      this.api.get<ShowsAnswer>(
+        'askstage/ended_shows',
+        new HttpParams({ fromObject: { spaceID } }),
+      ),
+    );
+    return a?.shows ?? [];
   }
 
   async planningShows(spaceID: string): Promise<readonly PlannedShow[]> {

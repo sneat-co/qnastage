@@ -34,7 +34,7 @@ Deploys go through `.github/workflows/deploy-askstage-tv.yml` on push to `main` 
 
 Placeholders, not product decisions:
 
-- The "Host your AMA" and "Prepare your AMA video show now!" buttons open a waitlist-style dialog that collects nothing (`TODO(waitlist)` in `public/assets/site.js` and `partials/dialog.html`).
+- The "Host your AMA" and "Prepare your AMA video show now!" buttons (`data-host`) link to the app's `/start` page (channel, sign-in in place, first show). `public/assets/site.js` carries a `?code=`/`?voucher=` the visitor arrived with onto those links.
 - `/privacy/` and `/terms/` are marked "Draft — not legal text". The privacy page names Petamatic Limited as controller and lists privacy@askstage.tv for privacy questions.
 
 ## Languages

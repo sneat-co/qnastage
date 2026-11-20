@@ -46,6 +46,15 @@ export const appRoutes: Route[] = [
       ),
   },
   {
+    // "Host your AMA" on askstage.tv: channel, sign-in in place, first show.
+    // Public: sign-in happens on the page, at submit.
+    path: 'start',
+    pathMatch: 'full',
+    data: { title: 'Host your AMA' },
+    loadComponent: () =>
+      import('./start/start-page.component').then((m) => m.StartPageComponent),
+  },
+  {
     // sneat-auth-menu-item navigates here on sign-out.
     path: 'signed-out',
     pathMatch: 'full',

@@ -66,6 +66,7 @@ func planScenario(t *testing.T) []recorded {
 	rec("edit_show", e.must(http.MethodPost, PathEditShow, uidOwner, `{"spaceID":"`+string(spaceID)+`","showID":"`+id+`","title":"AMA: small rooms"}`))
 	rec("show_by_code", e.must(http.MethodGet, PathShowByCode+"?code="+code, uidAdmin, ""))
 	rec("planning_shows", e.must(http.MethodGet, PathPlanningShows+"?spaceID="+string(spaceID), uidAdmin, ""))
+	rec("ended_shows", e.must(http.MethodGet, PathEndedShows+"?spaceID="+string(spaceID), uidAdmin, ""))
 	rec("delete_show", e.must(http.MethodPost, PathDeleteShow, uidOwner, refBody(id)))
 	rec("error_plan_not_found", e.do(http.MethodGet, PathShowByCode+"?code="+code, uidMember, ""))
 	rec("error_bad_request_plan", e.do(http.MethodPost, PathEditShow, uidOwner, `{"spaceID":"`+string(spaceID)+`","showID":"`+id+`","title":""}`))
@@ -110,6 +111,9 @@ func TestPlanningRoutes_WhoMayAct(t *testing.T) {
 		{"delete_show", http.MethodPost, func(_ *env, id, _ string) (string, string) { return PathDeleteShow, refBody(id) }, 200},
 		{"planning_shows", http.MethodGet, func(*env, string, string) (string, string) {
 			return PathPlanningShows + "?spaceID=" + string(spaceID), ""
+		}, 200},
+		{"ended_shows", http.MethodGet, func(*env, string, string) (string, string) {
+			return PathEndedShows + "?spaceID=" + string(spaceID), ""
 		}, 200},
 		{"show_by_code", http.MethodGet, func(_ *env, _, code string) (string, string) { return PathShowByCode + "?code=" + code, "" }, 200},
 		{"set_show_date", http.MethodPost, func(_ *env, id, _ string) (string, string) { return PathSetShowDate, dateBody(id, friSlot) }, 200},

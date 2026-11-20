@@ -20,6 +20,7 @@ export const pages = new Set([
   '/studio',
   '/studio/show/new',
   '/checkout',
+  '/start',
   '/purchases',
   '/login',
   '/sign-in-from-email-link',

@@ -24,7 +24,9 @@ const (
 	PathEditShow      = "edit_show"
 	PathDeleteShow    = "delete_show"
 	PathPlanningShows = "planning_shows"
-	PathShowByCode    = "show_by_code"
+	// PathEndedShows is GET ended_shows?spaceID=: Studio's Completed list.
+	PathEndedShows = "ended_shows"
+	PathShowByCode = "show_by_code"
 	// The dating routes (Sheet 1b, approved 2026-11-15), under the same rules.
 	PathSetShowDate    = "set_show_date"
 	PathChangeShowDate = "change_show_date"
@@ -224,6 +226,15 @@ func (a *API) deleteShow(w http.ResponseWriter, r *http.Request, f *facade4askst
 func (a *API) planningShows(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
 	planGet(w, r, func(r *http.Request, c facade4askstage.Caller) (ShowsAnswer, error) {
 		shows, err := f.PlanningShows(r.Context(), c, coretypes.SpaceID(r.URL.Query().Get("spaceID")))
+		return ShowsAnswer{Shows: shows}, err
+	})
+}
+
+// endedShows is GET ended_shows?spaceID=: Studio's Completed list, the
+// Space's ended shows, most recently ended first.
+func (a *API) endedShows(w http.ResponseWriter, r *http.Request, f *facade4askstage.Facade) {
+	planGet(w, r, func(r *http.Request, c facade4askstage.Caller) (ShowsAnswer, error) {
+		shows, err := f.EndedShows(r.Context(), c, coretypes.SpaceID(r.URL.Query().Get("spaceID")))
 		return ShowsAnswer{Shows: shows}, err
 	})
 }
