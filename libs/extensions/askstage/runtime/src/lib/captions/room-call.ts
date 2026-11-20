@@ -112,17 +112,11 @@ export class RoomCallHub {
   /**
    * Turns this person's camera and microphone off now, in the call, before
    * a request that takes them off the picture (L68, narrow first). Never
-   * throws: the request must still be sent.
+   * throws: the request must still be sent. Each device is turned off on its
+   * own, so a camera that throws cannot leave the microphone on.
    */
   mediaOff(): void {
-    const adapter = this.$adapter();
-    if (!adapter) return;
-    try {
-      adapter.setCameraOn(false);
-      adapter.setMicOn(false);
-    } catch {
-      // A call that is already gone sends nothing.
-    }
+    this.$adapter()?.mediaOff();
   }
 
   /**
@@ -136,15 +130,18 @@ export class RoomCallHub {
     if (h.reasons.size) this.$adapter()?.hold(false);
   }
 
-  /** mediaOff, and keeps them off until every hold of this show is released. */
+  /**
+   * mediaOff, and keeps them off until every hold of this show is released.
+   * Never throws: the request it comes before must still be sent, and the
+   * hold stays even when a device could not be turned off.
+   */
   holdMediaOff(code: string, reason: MediaHold): void {
     this.useShow(code);
     this.$holds.update((h) => ({
       code,
       reasons: new Set(h.reasons).add(reason),
     }));
-    this.$adapter()?.hold(true);
-    this.mediaOff();
+    this.$adapter()?.hold(true); // hold(true) turns both devices off
   }
 
   /**
@@ -229,18 +226,31 @@ export class RejoinableAdapter implements MeetingMediaAdapter {
     this.issuedAt.set(request.credentialIssuedAt ?? Date.now());
     this.joinCount.update((n) => n + 1);
     await this.inner.join(request);
-    if (this.held) this.off();
+    if (this.held) this.mediaOff();
   }
 
   /** While held, camera and microphone stay off whatever is asked. */
   hold(on: boolean): void {
     this.held = on;
-    if (on) this.off();
+    if (on) this.mediaOff();
   }
 
-  private off(): void {
-    this.inner.setCameraOn(false);
-    this.inner.setMicOn(false);
+  /**
+   * Camera and microphone off, each on its own: a dead or throwing call
+   * object cannot skip the other device, and nothing here ever throws (the
+   * withdraw or leave request it comes before must still be sent).
+   */
+  mediaOff(): void {
+    try {
+      this.inner.setCameraOn(false);
+    } catch (e) {
+      console.error('askstage room: could not turn the camera off', e);
+    }
+    try {
+      this.inner.setMicOn(false);
+    } catch (e) {
+      console.error('askstage room: could not turn the microphone off', e);
+    }
   }
 
   /** Only while joined; answers whether a reconnect started. */
