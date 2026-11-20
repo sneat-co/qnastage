@@ -94,12 +94,13 @@ var _ FirstDiscounts = (*discount4invitus.Service)(nil)
 type ChannelDiscountClaim = dbo4invitus.DiscountClaim
 
 // ChannelDiscounts is the paid channel's discount fact (D4) through the
-// videostreaming contract (facade4videostreaming Read/WriteChannelFirstDiscountTx).
-// Read answers the product's claim and whether the channel is a linked,
-// verified channel (videostreaming#6): a tombstone or unverified channel
-// answers exists=true only with a live claim, and a free claim as
-// (claim, false). AskStage checks the claim's liveness first, then exists.
-// Write updates only that claim and issues no read: Read first in the tx.
+// videostreaming contract (facade4videostreaming Read/WriteChannelFirstDiscountTx,
+// videostreaming#6 f338471). Read applies no clock or liveness filter: it
+// answers the product's claim whatever its status, and verified = the channel
+// is a verified, linked channel (false for an absent, tombstoned or pending
+// one). A new checkout gets a discount only when verified and the claim is nil
+// or not live at AskStage's clock; settlement and release act on any claim of
+// their charge, verified or not. Write issues no read: Read first in the tx.
 type ChannelDiscounts interface {
 	ReadChannelFirstDiscountTx(ctx context.Context, tx dal.ReadSession, platform, channelID, productID string) (*ChannelDiscountClaim, bool, error)
 	WriteChannelFirstDiscountTx(ctx context.Context, tx dal.ReadwriteTransaction, platform, channelID, productID string, claim ChannelDiscountClaim) error
