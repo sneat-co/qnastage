@@ -14,14 +14,17 @@ audience:
   as_of: '2026-11-15'
   note: channel header; a search listing earlier showed 61.5K
 - platform: X
-  count: 19561
+  count: 19555
   source: https://x.com/DFA_Analyst
-  as_of: '2026-11-15'
+  as_of: '2026-11-20'
 audience_band: 50k-100k
 ama_evidence:
 - url: https://x.com/DFA_Analyst/status/2064255693180305816
   date: '2026-06-09'
   note: '"Going Live 8pm Sydney: DFA Live Q&A" with a guest'
+- url: https://x.com/DFA_Analyst/status/2122601034694423029
+  date: '2026-11-17'
+  note: '"Going Live 8pm Sydney: DFA Live Q&A: Mapping Peak Financial Pain Across Australia" (YouTube: https://www.youtube.com/watch?v=6rUMFElUrdU)'
 contact_route: YouTube About (pointer only)
 timezone: Australia/Sydney (AEST/AEDT)
 region: APAC
@@ -31,7 +34,7 @@ top10_rank: 10
 outreach_status: not_contacted
 flags: Finance commentary.
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-20'
 ---
 
 # Martin North (Digital Finance Analytics)
@@ -52,3 +55,5 @@ Regular 'DFA Live Q&A' shows with guests from Sydney: strong recurring signal in
 
 ## Flags
 Finance commentary.
+
+_Refreshed 2026-11-20 (run 5): X followers re-read: 19,555 (was 19,561). New live Q&A on 2026-11-17 added to the evidence._

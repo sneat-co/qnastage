@@ -2,11 +2,12 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 3
+frequency: 4
 platforms:
 - X / Twitch
+- Reddit
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-20'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -26,16 +27,23 @@ posts:
   platform: X / Twitch
   severity: 3
   gist: '"I''d really love to stream with others. My stream together doesn''t work though."'
+- url: https://www.reddit.com/r/RiversideFM/comments/1kl10kr/horrible_echo_on_live_call_ins/
+  author: r/RiversideFM poster (username not shown in fetch)
+  date: ~2024 ("2y ago")
+  platform: Reddit
+  severity: 3
+  gist: '"every time he does [call in], there''s an echo on the live stream but not always on the recording... We''ve had him buy a new mic and headset, but still no success."'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 3 · **Theme severity:** 3/5
+**Posts found:** 4 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
 | 2026-10-27 | X / Twitch | @GoneForever95 | 3 | Installed Firefox only because Twitch Stream Together doesn't work with Opera and Brave. | [post](https://x.com/GoneForever95/status/2115128527070822459) |
 | 2026-07-04 | X / Twitch | @BerriAquarius | 3 | "Opera doesn't work for stream together." | [post](https://x.com/BerriAquarius/status/2073543791730888866) |
 | 2026-05-23 | X / Twitch | @CozyCryptCafe (streamer) | 3 | "I'd really love to stream with others. My stream together doesn't work though." | [post](https://x.com/CozyCryptCafe/status/2058312493702037959) |
+| ~2024 ("2y ago") | Reddit | r/RiversideFM poster (username not shown in fetch) | 3 | "every time he does [call in], there's an echo on the live stream but not always on the recording... We've had him buy a new mic and headset, but still no success." | [post](https://www.reddit.com/r/RiversideFM/comments/1kl10kr/horrible_echo_on_live_call_ins/) |
