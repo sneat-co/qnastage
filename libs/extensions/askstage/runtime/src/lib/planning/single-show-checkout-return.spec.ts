@@ -85,6 +85,7 @@ describe('single-show private per-tab TEST return', () => {
     `//evil.test${valid()}`,
     `//return.invalid${valid()}`, // a protocol-relative path, even to the base
     `/\\evil.test${valid()}`,
+    `/\\return.invalid${valid()}`,
     valid(`/${record.code}`), // the bare path is gone
     valid(`/show/${record.code}`), // the pre-Studio prefix
     valid(`/host/${record.code}`),
