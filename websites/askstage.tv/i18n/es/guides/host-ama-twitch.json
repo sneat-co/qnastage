@@ -41,6 +41,7 @@
  "<strong>Say where to ask, and only there.</strong> Put the page link in your stream title or panels and in chat, and say it out loud: watch here, ask there.": "<strong>Di dónde preguntar, y solo ahí.</strong> Pon el enlace de la página en el título o en los paneles de tu transmisión y en el chat, y dilo en voz alta: miren aquí, pregunten allá.",
  "<strong>Read every question out loud.</strong> Most of your audience is watching Twitch, not the question page.": "<strong>Lee cada pregunta en voz alta.</strong> La mayor parte de tu público está mirando Twitch, no la página de preguntas.",
  "<strong>Give latecomers the link again.</strong> Repeat it with your frame every 15 minutes or so.": "<strong>Vuelve a dar el enlace a quienes llegan tarde.</strong> Repítelo con tu marco cada 15 minutos más o menos.",
+ "How voting changes which questions you take, and how to keep it fair, is in <a href=\"/guides/live-stream-qa-upvotes/\">live stream Q&amp;A with audience upvotes</a>.": "Cómo cambian los votos las preguntas que tomas, y cómo mantenerlo justo, está en <a href=\"/guides/live-stream-qa-upvotes/\">Q&amp;A en vivo con votos del público</a>.",
  "For recorded questions, read <a href=\"/guides/video-questions-live-ama/\">how to use video questions in a live AMA</a>.": "Para preguntas grabadas, lee <a href=\"/guides/video-questions-live-ama/\">cómo usar preguntas en video en un AMA en vivo</a>.",
  "After the show": "Tras el programa",
  "8. Save the stream before it expires": "8. Guarda la transmisión antes de que caduque",
