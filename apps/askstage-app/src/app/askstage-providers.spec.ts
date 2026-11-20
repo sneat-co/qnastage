@@ -25,9 +25,7 @@ describe('AskStage root providers (no analytics or error-reporting libraries)', 
     const config = TestBed.inject(AUTH_PANEL_UI_CONFIG);
     expect(config).toBe(askstageAuthPanelUiConfig);
     expect(config.quickLoginProviders).toEqual(['google.com', 'microsoft.com']);
-    expect((config as { showCompanySso?: boolean }).showCompanySso).not.toBe(
-      true,
-    );
+    expect(config.showCompanySso).not.toBe(true);
   });
 
   it('logs errors to the console only', () => {

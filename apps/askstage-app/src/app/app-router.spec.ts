@@ -27,7 +27,7 @@ class RoutePage {}
 // Exercise the real registered route shapes and Angular redirects without
 // constructing Firebase/provider-backed screens or consulting product APIs.
 function pages(): Routes {
-  return [...appRoutes, ...authRoutes].map((route) => {
+  return [...appRoutes, ...askstageAuthRoutes].map((route) => {
     if (route.redirectTo !== undefined) return route;
     return {
       ...route,
@@ -113,11 +113,6 @@ describe('canonical-root AskStage navigation with /app assets', () => {
     '/my',
     '/login',
     '/sign-in-from-email-link',
-    '/sso',
-    '/sso/callback',
-    '/sso/setup',
-    '/spaces/team/settings/sso',
-    '/space/group/team/settings/sso',
   ])(
     'redirects the registered /app alias to %s with query and fragment',
     async (path) => {
@@ -197,10 +192,8 @@ describe('canonical-root AskStage navigation with /app assets', () => {
   });
 
   it('retains segment parameters through a prefixed auth alias', async () => {
-    const { router } = await startAt(
-      '/app/spaces/team;view=details/settings/sso?x=1#ok',
-    );
-    expect(router.url).toBe('/spaces/team;view=details/settings/sso?x=1#ok');
+    const { router } = await startAt('/app/show/k7f2xm;view=details?x=1#ok');
+    expect(router.url).toBe('/show/k7f2xm;view=details?x=1#ok');
   });
 
   it('runs the original canonical guard after alias redirection', async () => {
@@ -229,6 +222,12 @@ describe('canonical-root AskStage navigation with /app assets', () => {
     '/app/studio/k7f2xm',
     '/app/login/extra',
     '/app/space/group/team/settings/sso/extra',
+    // Company SSO is not offered: its pages are not routed.
+    '/app/sso',
+    '/app/sso/callback',
+    '/app/sso/setup',
+    '/app/spaces/team/settings/sso',
+    '/app/space/group/team/settings/sso',
     '/app/reset-password',
     '/app/verify-email',
   ])('does not invent a route for %s', async (path) => {
