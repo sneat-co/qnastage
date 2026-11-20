@@ -163,7 +163,7 @@ class PreparationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as parent:
             root = Path(parent).resolve()
             prepare.git(root, 'init', '-q')
-            for name in prepare.TOOLS:
+            for name in prepare.TOOLS + (prepare.DEPLOY,):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('fixed trusted bytes\n')
@@ -176,6 +176,18 @@ class PreparationTests(unittest.TestCase):
             self.assertEqual(result['sha'], env['GITHUB_WORKFLOW_SHA'])
             self.assertEqual(result['tree'], prepare.git(root, 'rev-parse', 'HEAD^{tree}').decode().strip())
             self.assertEqual(set(result['files']), set(prepare.TOOLS))
+            self.assertEqual(result['workflow'], prepare.WORKFLOW)
+            deploy_ref = 'sneat-co/askstage/' + prepare.DEPLOY + '@refs/heads/main'
+            for event in ('workflow_run', 'workflow_dispatch'):
+                with self.subTest(event=event):
+                    called = prepare.trusted_context(
+                        dict(env, GITHUB_EVENT_NAME=event, GITHUB_WORKFLOW_REF=deploy_ref), root)
+                    self.assertEqual(called['workflow'], prepare.DEPLOY)
+                    self.assertEqual(set(called['files']), set(prepare.TOOLS + (prepare.DEPLOY,)))
+            for event, ref in [('workflow_run', env['GITHUB_WORKFLOW_REF']), ('push', deploy_ref),
+                               ('workflow_run', deploy_ref.replace('main', 'feature'))]:
+                with self.subTest(event=event, ref=ref), self.assertRaises(prepare.verifier.Rejected):
+                    prepare.trusted_context(dict(env, GITHUB_EVENT_NAME=event, GITHUB_WORKFLOW_REF=ref), root)
             for key, value in [('GITHUB_REPOSITORY', 'foreign/repo'), ('GITHUB_EVENT_NAME', 'push'),
                                ('GITHUB_REF', 'refs/heads/feature'), ('GITHUB_WORKFLOW_REF', 'wrong'),
                                ('GITHUB_WORKFLOW_SHA', 'bad'), ('GITHUB_WORKFLOW_SHA', 'e' * 40),

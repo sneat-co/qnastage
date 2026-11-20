@@ -8,6 +8,7 @@ on:
       - 'scripts/test-room-access-loss.cjs'
       - '.github/workflows/app-delivery-checks.yml'
       - '.github/workflows/app-artifact-prepare.yml'
+      - '.github/workflows/deploy-askstage-app.yml'
   workflow_dispatch:
 
 permissions:

@@ -36,19 +36,67 @@ on:
         required: true
         type: string
 
+  # deploy-askstage-app.yml calls this as a reusable workflow, so CD runs the
+  # same producer, exact-tree and runtime-digest verification as a manual
+  # dispatch. Its outputs name the bundle artifact in the caller's run.
+  workflow_call:
+    inputs:
+      run_id:
+        description: Successful main-push producer run ID
+        required: true
+        type: string
+      run_attempt:
+        description: Current successful producer attempt
+        required: true
+        type: string
+      artifact_id:
+        description: Exact production artifact ID
+        required: true
+        type: string
+      producer_job_id:
+        description: Successful frontend producer job ID
+        required: true
+        type: string
+      source_sha:
+        description: Exact main-push source commit
+        required: true
+        type: string
+      source_tree:
+        description: Exact source tree
+        required: true
+        type: string
+      expected_worker_sha256:
+        description: Reviewed Worker file SHA256
+        required: true
+        type: string
+      expected_config_sha256:
+        description: Reviewed runtime config SHA256
+        required: true
+        type: string
+    outputs:
+      artifact_name:
+        description: Preparation bundle artifact in this run
+        value: ${{ jobs.prepare.outputs.artifact_name }}
+
 permissions:
   contents: read
   actions: read
 
 jobs:
   prepare:
+    # Called from deploy-askstage-app.yml, the github context is the caller's:
+    # its event, ref and workflow ref. prepare_artifact.py checks the same pairs.
     if: >-
-      github.event_name == 'workflow_dispatch' &&
       github.repository == 'sneat-co/askstage' && github.event.repository.private == true &&
       github.ref == 'refs/heads/main' &&
-      github.workflow_ref == 'sneat-co/askstage/.github/workflows/app-artifact-prepare.yml@refs/heads/main'
+      ((github.event_name == 'workflow_dispatch' &&
+        github.workflow_ref == 'sneat-co/askstage/.github/workflows/app-artifact-prepare.yml@refs/heads/main') ||
+       ((github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch') &&
+        github.workflow_ref == 'sneat-co/askstage/.github/workflows/deploy-askstage-app.yml@refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      artifact_name: askstage-app-preparation-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Check out trusted workflow tools
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
