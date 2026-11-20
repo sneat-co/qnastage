@@ -228,6 +228,10 @@ type Options struct {
 	// publish and go live unpaid (owner, Q8, 2026-11-16). Everywhere else a
 	// video show waits for Paymentus (ErrVideoNotAvailable).
 	UnpaidVideoSpaces []coretypes.SpaceID
+	// VideoSpaces is the live-video kill switch (VideoSpacePolicy): nil keeps
+	// every Space as before; otherwise a video show outside it is refused at
+	// every video step (ErrVideoNotAvailable, room entry not_found).
+	VideoSpaces *VideoSpacePolicy
 	// ShowRoom and Streamer are the video ports (video.go): without them no
 	// video show goes live.
 	ShowRoom     ShowRoom
@@ -333,6 +337,7 @@ type Facade struct {
 	room RoomGate
 	// unpaidVideoSpaces, showRoom, streamer and videoFailed are Options'.
 	unpaidVideoSpaces []coretypes.SpaceID
+	videoSpaces       *VideoSpacePolicy
 	showRoom          ShowRoom
 	terminalRoom      TerminalShowRoom
 	streamer          ShowStreamer
@@ -375,7 +380,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, guestInvites: o.GuestInvites, guestAdmission: o.GuestAdmission, guestInviteTx: o.GuestInviteTxReader, guestRemoval: o.GuestRemoval, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, hostBroadcastWording: o.CallInWording, callInWording: o.CallerBroadcastWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
-		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, streamChannels: o.StreamChannels, channelHandles: o.ChannelHandles, captions: o.Captions, userTitles: o.UserTitles, streamInstances: o.StreamInstances, banners: newFeaturedBanners(), onStream: newOnStreamCache(), videoFailed: o.VideoFailed,
+		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), videoSpaces: o.VideoSpaces.clone(), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, streamChannels: o.StreamChannels, channelHandles: o.ChannelHandles, captions: o.Captions, userTitles: o.UserTitles, streamInstances: o.StreamInstances, banners: newFeaturedBanners(), onStream: newOnStreamCache(), videoFailed: o.VideoFailed,
 		referrals: o.Referrals}
 	f.limitFollowUpPlacements = o.limitFollowUpPlacements
 	if o.FollowUpCleanupOnly {

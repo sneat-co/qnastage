@@ -44,6 +44,9 @@ func freeDemo(s *dbo4askstage.ShowDbo) bool {
 // videoPurchaseGate accepts only a direct reservation for this exact show
 // or the existing explicit founder test Space. Unknown paid states fail closed.
 func (f *Facade) videoPurchaseGate(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, approved *p.DirectChargeFundingRequest) error {
+	if !f.videoSpace(show.SpaceID) {
+		return ErrVideoNotAvailable // the kill switch, before any funding check
+	}
 	if s.Refund == nil && s.Charge != nil {
 		return f.singleShowFunding(show, s, approved)
 	}

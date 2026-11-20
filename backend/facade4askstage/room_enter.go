@@ -116,6 +116,9 @@ func (f *Facade) EnterRoomByCode(ctx context.Context, caller Caller, req RoomEnt
 	if err := f.openDemoRoom(ctx, caller, show); err != nil {
 		return nil, err
 	}
+	if !f.videoSpace(show.SpaceID) {
+		return nil, ErrVideoNotAvailable // kill switch: Meetingus is not asked
+	}
 	pass, err := f.room.EnterRoom(ctx, show, caller.UserID, req.RequestID)
 	if err != nil {
 		return nil, err
