@@ -65,7 +65,7 @@ import {
       }
       @if (selected(); as show) {
         <a
-          [routerLink]="['/show', show.code]"
+          [routerLink]="['/studio/show', show.code]"
           [queryParams]="{
             singleTier: tier(),
             space: show.spaceID,
@@ -76,7 +76,7 @@ import {
       }
       <p>
         <a
-          routerLink="/shows/new"
+          routerLink="/studio/show/new"
           [queryParams]="{ space: organizer().spaceID, singleTier: tier() }"
           >Plan a new video show</a
         >

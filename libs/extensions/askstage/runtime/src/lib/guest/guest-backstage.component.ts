@@ -26,6 +26,8 @@ import { CALLER_BROADCAST_NOTICE } from '../call-in/caller-broadcast-notice';
 import { SneatRoomAdmissionSource } from '../room/room-admission-source';
 import { createShowRoomEntry } from '../room/show-room-entry';
 import { ShowRoomPanelComponent } from '../room/show-room-panel.component';
+import { MyCaptionComponent } from '../captions/my-caption.component';
+import type { CaptionState } from '../captions/caption-source';
 import {
   GuestInviteSource,
   type GuestInviteRef,
@@ -64,13 +66,15 @@ const CLOSED_TEXT: Partial<Record<GuestInviteView['status'], string>> = {
     IonNote,
     IonSpinner,
     ShowRoomPanelComponent,
+    MyCaptionComponent,
   ],
   template: `
     @if ($open()) {
       <askstage-show-room-panel
         [requestEntry]="entry()"
+        [captionCode]="code()"
         backLabel="Back to the show"
-        description="You are backstage. The live stream does not show you until the host puts you on stage; viewers the host invited into the call can see and hear you."
+        description="You are backstage. Viewers cannot see or hear you until the host puts you on stage."
         (closed)="$open.set(false)"
       />
     } @else if ($invite() || $guest()) {
@@ -94,10 +98,15 @@ const CLOSED_TEXT: Partial<Record<GuestInviteView['status'], string>> = {
                 <ion-button
                   slot="end"
                   data-test="join-backstage"
+                  [disabled]="$captionState() === 'rejected-by-user'"
                   (click)="$open.set(true)"
                   >Join backstage</ion-button
                 >
               </ion-item>
+              <askstage-my-caption
+                [code]="code()"
+                (stateChange)="$captionState.set($event?.state)"
+              />
             } @else if ($consent() !== undefined) {
               <ion-item>
                 <ion-label class="ion-text-wrap">
@@ -135,8 +144,8 @@ const CLOSED_TEXT: Partial<Record<GuestInviteView['status'], string>> = {
               <ion-item>
                 <ion-label class="ion-text-wrap"
                   >The host invited you as a guest of this show. You will join
-                  backstage first; the live stream does not show you until the
-                  host puts you on stage.</ion-label
+                  backstage first; viewers cannot see or hear you until the host
+                  puts you on stage.</ion-label
                 >
               </ion-item>
               <ion-item>
@@ -218,6 +227,10 @@ export class GuestBackstageComponent {
   protected readonly $busy = signal(false);
   protected readonly $problem = signal('');
   protected readonly $open = signal(false);
+  /** Join waits while the guest rejected the host's caption (R4d/R4e). */
+  protected readonly $captionState = signal<CaptionState | undefined>(
+    undefined,
+  );
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.life.abort());

@@ -18,8 +18,11 @@ import {
 } from './question-boost.component';
 import { ApprovedClipComponent } from '../board/approved-clip.component';
 import { ViewerWatchComponent } from '../room/viewer-watch.component';
+import { OnStreamCaptionsComponent } from '../captions/on-stream-captions.component';
 import { GuestBackstageComponent } from '../guest/guest-backstage.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
+import { ShareLinkComponent } from '../brand/share-link.component';
+import { StreamPlayerComponent } from './stream-player.component';
 import { CallerFollowUpComponent } from '../follow-up/caller-follow-up.component';
 import { ASKSTAGE_APP_HOME } from '../app-home';
 import {
@@ -82,11 +85,13 @@ import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import { loginRedirectPath } from '@sneat/auth-core';
 import { AskstageSiteFooterComponent } from '../brand/askstage-site-footer.component';
 import { AskstageWordmarkComponent } from '../brand/askstage-wordmark.component';
+import { showMeta } from '../brand/show-meta';
+import type { ShowVisibility } from '../public/public-page-api';
 import {
-  SHOW_META_IMAGE,
-  SITE_META_DEFAULTS,
-  showMeta,
-} from '../brand/show-meta';
+  applyPageMeta,
+  type HeadServices,
+  resetPageMeta,
+} from '../brand/page-meta';
 import {
   DISPLAY_NAME_MAX_CHARS,
   QUESTION_TEXT_MAX_CHARS,
@@ -157,7 +162,10 @@ type AudienceUserScope = { code: string; user: string | undefined };
     ApprovedClipComponent,
     QuestionBoostComponent,
     FollowUpLinkComponent,
+    ShareLinkComponent,
+    StreamPlayerComponent,
     ViewerWatchComponent,
+    OnStreamCaptionsComponent,
     NgTemplateOutlet,
     RouterLink,
     GuestBackstageComponent,
@@ -205,6 +213,26 @@ export class AudiencePageComponent implements OnDestroy {
   /** The draft and a Subscribe tap survive the sign-in round trip (memory + this tab). */
   private readonly drafts = inject(ASKSTAGE_TAB_DRAFTS);
   private readonly titleService = inject(Title);
+  /**
+   * public_page/{code}'s answer for one code: its visibility (unlisted when
+   * the read fails), and the title, description and state that stand in
+   * until the live board answers. Keyed by code, so nothing of one show is
+   * read as another's.
+   */
+  private readonly $public = signal<
+    | {
+        code: string;
+        visibility: ShowVisibility;
+        title?: string;
+        description?: string;
+        state?: string;
+      }
+    | undefined
+  >(undefined);
+  /** The code whose head the edge rendered: the first one this page shows. */
+  private edgeCode?: string;
+  /** The edge's head is still in the document: no other code was shown since. */
+  private edgeHeld = true;
   private readonly meta = inject(Meta);
   private readonly document = inject(DOCUMENT);
   private readonly supportEmail = inject(ASKSTAGE_SUPPORT_EMAIL);
@@ -641,11 +669,28 @@ export class AudiencePageComponent implements OnDestroy {
     });
     effect(() => {
       // A public page: per-show title, description and Open Graph tags.
+      const code = this.code();
+      this.edgeCode ??= code;
+      if (code !== this.edgeCode) this.edgeHeld = false;
+      const pub = this.$public();
+      const own = pub?.code === code ? pub : undefined;
+      const live = this.$live();
+      const liveOwn = live?.header.code === code ? live : undefined;
+      // Until this code's visibility is read (and the show found), keep the
+      // head the edge rendered for it, which already says whether the page
+      // is indexable. Another code (an in-app move) is noindex meanwhile.
+      if (!own && !this.$notFound() && this.edgeHeld) return;
       const m = showMeta({
-        code: this.code(),
-        title: this.$live()?.header.title,
-        description: this.$preShow().description,
-        state: this.$state(),
+        code,
+        title: liveOwn?.header.title ?? own?.title,
+        // This code's own answers only: the live board's agenda, else the
+        // public read's.
+        description:
+          (liveOwn
+            ? this.$preShow().description || liveOwn.header.description
+            : '') || own?.description,
+        state: liveOwn ? this.$state() : own?.state,
+        visibility: own?.visibility,
         notFound: this.$notFound(),
       });
       untracked(() => this.applyMeta(m));
@@ -655,6 +700,7 @@ export class AudiencePageComponent implements OnDestroy {
       untracked(() => {
         // Private state belongs to one show: nothing carries to the next (review B1 / m7).
         this.resetPrivate(true);
+        this.readVisibility(code);
         this.board.open(code);
         if (this.$userID()) this.askMine(0);
       });
@@ -722,53 +768,48 @@ export class AudiencePageComponent implements OnDestroy {
     this.board.close();
     // Leaving the show page: index.html's defaults come back, and nothing
     // of this show stays in <head> (#14 review).
-    this.titleService.setTitle(SITE_META_DEFAULTS.title);
-    const d = SITE_META_DEFAULTS.description;
-    this.meta.updateTag(
-      { name: 'description', content: d },
-      'name="description"',
-    );
-    this.meta.updateTag(
-      { property: 'og:title', content: SITE_META_DEFAULTS.title },
-      'property="og:title"',
-    );
-    this.meta.updateTag(
-      { property: 'og:description', content: d },
-      'property="og:description"',
-    );
-    this.meta.removeTag('property="og:url"');
-    this.meta.removeTag('name="robots"');
-    this.document.head.querySelector('link[rel="canonical"]')?.remove();
+    resetPageMeta(this.head());
+  }
+
+  /**
+   * The show's visibility (public_page/{code}): only a public show's page is
+   * indexable. Unknown until read, and on any failure: the page stays noindex.
+   */
+  private readVisibility(code: string): void {
+    const read = this.source.showPage?.(code);
+    // No read, or a failed one: unlisted, so the page stays noindex.
+    const done = (
+      answer: Omit<NonNullable<ReturnType<typeof this.$public>>, 'code'>,
+    ) => {
+      if (!this.destroyed && this.code() === code)
+        this.$public.set({ code, ...answer });
+    };
+    if (!read) {
+      done({ visibility: 'unlisted' });
+      return;
+    }
+    read
+      .then((a) =>
+        done({
+          visibility: a.show.visibility ?? 'unlisted',
+          title: a.show.title,
+          description: a.show.description,
+          state: a.show.state,
+        }),
+      )
+      .catch(() => done({ visibility: 'unlisted' }));
+  }
+
+  private head(): HeadServices {
+    return {
+      title: this.titleService,
+      meta: this.meta,
+      document: this.document,
+    };
   }
 
   private applyMeta(m: ReturnType<typeof showMeta>): void {
-    this.titleService.setTitle(m.title);
-    const tags: readonly (readonly ['name' | 'property', string, string])[] = [
-      ['name', 'description', m.description],
-      ['property', 'og:title', m.title],
-      ['property', 'og:description', m.description],
-      ['property', 'og:url', m.url],
-      ['property', 'og:type', 'website'],
-      ['property', 'og:image', SHOW_META_IMAGE],
-      ['name', 'twitter:card', 'summary_large_image'],
-    ];
-    for (const [attr, key, content] of tags)
-      this.meta.updateTag({ [attr]: key, content }, `${attr}="${key}"`);
-    if (m.noindex) this.meta.updateTag({ name: 'robots', content: 'noindex' });
-    else this.meta.removeTag('name="robots"');
-    let link = this.document.head.querySelector<HTMLLinkElement>(
-      'link[rel="canonical"]',
-    );
-    if (!m.canonical) {
-      link?.remove();
-      return;
-    }
-    if (!link) {
-      link = this.document.createElement('link');
-      link.rel = 'canonical';
-      this.document.head.appendChild(link);
-    }
-    link.href = m.url;
+    applyPageMeta(this.head(), m);
   }
 
   private resetPrivate(newShow: boolean): void {

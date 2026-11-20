@@ -1,4 +1,6 @@
+import type { PublicShowAnswer } from '../public/public-page-api';
 import { AudienceBoardService } from './audience-board.service';
+import { OnStreamSource, OwnCaption } from '../captions/caption-source';
 import {
   ASKSTAGE_PARTICIPANT_CLIPS,
   ParticipantClipApi,
@@ -232,6 +234,15 @@ function configure(source: AudienceSource = server.source()) {
     providers: [
       provideRouter([]),
       { provide: ASKSTAGE_AUDIENCE_SOURCE, useValue: source },
+      // The page's caption reads never reach the network (vitest.setup.ts).
+      { provide: OnStreamSource, useValue: { lines: async () => [] } },
+      {
+        provide: OwnCaption,
+        useValue: {
+          get: () => Promise.reject(new Error('no caption in this spec')),
+          forget: () => undefined,
+        },
+      },
       { provide: ASKSTAGE_TAB_DRAFTS, useValue: drafts },
       {
         provide: ASKSTAGE_BROADCAST_CONSENT_SOURCE,
@@ -2233,6 +2244,129 @@ describe('#14 review: <head> and landmarks', () => {
     expect(head().querySelector('link[rel="canonical"]')).toBeNull();
   });
 
+  it('a public show (public_page/{code}) is indexable with a canonical link', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    const showPage = vi.fn(async (code: string) => ({
+      show: { code, title: 'T', state: 'live', visibility: 'public' as const },
+    }));
+    src.showPage = showPage;
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    expect(showPage).toHaveBeenCalledWith('k7f2xm');
+    expect(meta('name="robots"')).toBeNull();
+    expect(
+      head().querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href,
+    ).toBe('https://askstage.tv/show/k7f2xm');
+    fixture.destroy();
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+  });
+
+  it('uses the public read for the title while the live board has not answered', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    src.showPage = vi.fn(async (code: string) => ({
+      show: {
+        code,
+        title: 'Friday Q&A',
+        description: 'Ask me anything.',
+        state: 'live',
+        visibility: 'public' as const,
+      },
+    }));
+    vi.spyOn(src, 'board').mockReturnValue({
+      live: () => new Promise<never>(() => undefined),
+      list: () => new Promise<ListAnswer>(() => undefined),
+      page: () => new Promise<PageAnswer>(() => undefined),
+    });
+    const { fixture, render } = await mount();
+    await render(10);
+    expect(document.title).toBe('Friday Q&A · AskStage.tv');
+    expect(meta('name="description"')).toBe('Live now. Ask me anything.');
+    expect(meta('name="robots"')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('keeps the head the edge rendered while the public read is pending, and an in-app move is noindex at once', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    const reads: Record<string, (v: 'public' | 'unlisted') => void> = {};
+    src.showPage = vi.fn(
+      (code: string) =>
+        new Promise<PublicShowAnswer>((resolve) => {
+          reads[code] = (visibility) =>
+            resolve({
+              show: { code, title: 'T ' + code, state: 'live', visibility },
+            });
+        }),
+    );
+    const link = document.createElement('link');
+    link.rel = 'canonical';
+    link.href = 'https://askstage.tv/show/k7f2xm';
+    head().appendChild(link);
+    document.title = 'Edge title · AskStage.tv';
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    // The first code's read is pending: the edge's head stands.
+    expect(document.title).toBe('Edge title · AskStage.tv');
+    expect(
+      head().querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href,
+    ).toBe(link.href);
+    expect(meta('name="robots"')).toBeNull();
+    reads['k7f2xm']('public');
+    await render(10);
+    expect(meta('name="robots"')).toBeNull();
+    // An in-app move: noindex and no canonical until the new code is read.
+    fixture.componentRef.setInput('code', 'bcdfgh');
+    await render(10);
+    expect(meta('name="robots"')).toBe('noindex');
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+    reads['bcdfgh']('public');
+    await render(10);
+    expect(meta('name="robots"')).toBeNull();
+    // Back to the first show: the edge's head is gone, so noindex until read.
+    fixture.componentRef.setInput('code', 'k7f2xm');
+    await render(10);
+    expect(meta('name="robots"')).toBe('noindex');
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('keeps the show agenda once the live board answers (header.description)', async () => {
+    server.liveExtra = {
+      header: {
+        code: 'k7f2xm',
+        title: 'Test show',
+        description: 'The agenda.',
+      },
+    };
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    src.showPage = vi.fn(async (code: string) => ({
+      show: {
+        code,
+        title: 'Test show',
+        description: 'Public read.',
+        state: 'live',
+        visibility: 'public' as const,
+      },
+    }));
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    expect(meta('name="description"')).toBe('Live now. The agenda.');
+    fixture.destroy();
+  });
+
+  it('stays noindex when public_page/{code} cannot be read', async () => {
+    const src = TestBed.inject(ASKSTAGE_AUDIENCE_SOURCE);
+    src.showPage = vi.fn(async () => Promise.reject({ status: 0 }));
+    const { fixture, render } = await mount();
+    answerList();
+    await render(10);
+    expect(meta('name="robots"')).toBe('noindex');
+    expect(head().querySelector('link[rel="canonical"]')).toBeNull();
+    fixture.destroy();
+  });
+
   it.each([undefined, '/app'])(
     'renders the error recovery home link for %s',
     async (home) => {
@@ -2519,6 +2653,10 @@ describe('caller follow-up tab memory', () => {
     'restores the signed caller’s closing without tab memory: %o',
     async (proof) => {
       const status = vi.fn().mockResolvedValue({
+        stageVersion: 1,
+        placementVersion: 0,
+        onAir: [],
+        rooms: [],
         ...proof,
         liveFollowUp: true,
         thankYouMessage: 'Thank you for sharing.',
@@ -2528,14 +2666,17 @@ describe('caller follow-up tab memory', () => {
       answerList();
       expect(await render(20)).toContain('Thank you for sharing.');
       const page = fixture.nativeElement as HTMLElement;
-      expect(page.textContent?.includes('Open private follow-up')).toBe(
+      expect(page.textContent?.includes('It opens below, on')).toBe(
         'invitation' in proof,
       );
-
+      // The room opens on this page (A2): never a link to another address.
       const links = Array.from(page.querySelectorAll('a')).map((a) =>
-        a.textContent?.trim(),
+        a.getAttribute('href'),
       );
-      expect(links.includes('Private follow-up')).toBe('canTransfer' in proof);
+      expect(links.some((h) => h?.includes('follow-up'))).toBe(false);
+      expect(!!page.querySelector('[data-test="follow-up-embed"]')).toBe(
+        'canTransfer' in proof || 'invitation' in proof,
+      );
       status.mockResolvedValue({
         ownOnAir: false,
         thankYouMessage: 'Private text',

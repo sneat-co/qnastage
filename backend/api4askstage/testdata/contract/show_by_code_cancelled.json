@@ -18,7 +18,8 @@
       },
       "createdBy": "uid-owner-t1",
       "createdAt": "2026-11-20T18:00:04.4Z",
-      "publishedAt": "2026-11-20T18:00:06.6Z"
+      "publishedAt": "2026-11-20T18:00:06.6Z",
+      "visibility": "unlisted"
     }
   }
 }

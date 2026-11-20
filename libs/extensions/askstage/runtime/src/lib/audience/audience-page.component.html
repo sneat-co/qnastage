@@ -2,18 +2,6 @@
   <ion-toolbar>
     <askstage-wordmark slot="start" />
     <ion-buttons slot="end">
-      @if (
-        $callInVisible() &&
-        $signedIn() &&
-        !$followUpScopes().length &&
-        ($state() === 'live' || $ended())
-      ) {
-        <askstage-follow-up-link
-          [code]="code()"
-          [phase]="$state() ?? ''"
-          (callerIdentified)="restoreCaller($event)"
-        />
-      }
       @if (!$signedIn()) {
         <ion-button
           fill="outline"
@@ -36,7 +24,9 @@
         [code]="code()"
         [signedIn]="$signedIn()"
         [streamMode]="$live()?.streamMode"
+        [onAir]="$live()?.onAir"
       />
+      <askstage-on-stream-captions [code]="code()" />
     }
     @if ($notFound()) {
       <ion-card>
@@ -61,6 +51,18 @@
     } @else {
       @for (scope of $followUpScopes(); track scope) {
         <askstage-caller-follow-up [code]="scope.code" />
+      }
+      @if (
+        $callInVisible() && $signedIn() && ($state() === 'live' || $ended())
+      ) {
+        <!-- The private follow-up room opens here, on the show page (R1, A2). -->
+        <askstage-follow-up-link
+          [code]="code()"
+          [phase]="$state() ?? ''"
+          [embed]="true"
+          [eager]="$followUpScopes().length > 0"
+          (callerIdentified)="restoreCaller($event)"
+        />
       }
       <section class="show" aria-label="Show">
         <div class="show-in">
@@ -103,9 +105,17 @@
               }
             }
             <span class="code">askstage.tv/show/{{ code() }}</span>
+            <askstage-share-link [code]="code()" [title]="$title()" />
           </div>
         </div>
       </section>
+
+      <!-- The player on top, the platform link under it (AP-4, B1). Only
+           while this page is shown: Ionic keeps a left page in its stack, and
+           its video must not keep playing behind another page. -->
+      @if ($callInVisible()) {
+        <askstage-stream-player [watch]="$live()?.watch" [state]="$state()" />
+      }
 
       @if (
         board.$listPaused() ||

@@ -1,11 +1,16 @@
 // The app owns its document routes: deploy/askstage-app/worker.mjs is the one
 // list (a new app page is added there only). '/' is the landing's home, never
 // forwarded.
+// Until the app release with Studio is live, the landing forwards what the
+// released app serves (releasedPages, releasedShowRoute); see worker.mjs.
 import {
-  pages as appPages,
-  showRoute as showDocument,
+  releasedPages as appPages,
+  releasedShowRoute as showDocument,
+  questionRoute as questionDocument,
+  channelRoute as channelDocument,
   ssoRoute as ssoSettings,
 } from '../../../deploy/askstage-app/worker.mjs';
+import { readPublic, rewriteHead } from './head.mjs';
 
 // The shows page's canonical URL keeps its trailing slash (founder,
 // 2026-11-19: "Rule: canonical is /shows/"), and "/shows, /show and /show/ all
@@ -16,7 +21,8 @@ const showsRedirects = new Set(['/shows', '/show', '/show/']);
 
 const documentPaths = new Set([...appPages].filter((path) => path !== '/'));
 const reservedAppPath = /^\/(?:__|api|v0)(?:\/|$)/i;
-const appMediaPolicy = 'geolocation=(), microphone=(self), camera=(self), interest-cohort=()';
+const appMediaPolicy =
+  'geolocation=(), microphone=(self), camera=(self), interest-cohort=()';
 
 // Keep the public site's security headers on responses from the app binding.
 // Cloudflare applies public/_headers only to marketing asset responses.
@@ -24,13 +30,19 @@ const publicHeaders = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'X-Frame-Options': 'SAMEORIGIN',
-  'Permissions-Policy': 'geolocation=(), microphone=(), camera=(), interest-cohort=()',
+  'Permissions-Policy':
+    'geolocation=(), microphone=(), camera=(), interest-cohort=()',
   'Strict-Transport-Security': 'max-age=31536000',
 };
 
 function isRootDocument(path) {
-  return documentPaths.has(path) || showDocument.test(path) ||
-    (!path.includes('%') && ssoSettings.test(path));
+  return (
+    documentPaths.has(path) ||
+    showDocument.test(path) ||
+    questionDocument.test(path) ||
+    channelDocument.test(path) ||
+    (!path.includes('%') && ssoSettings.test(path))
+  );
 }
 
 function appRoute(pathname) {
@@ -41,7 +53,8 @@ function appRoute(pathname) {
   if (!pathname.startsWith('/app/')) {
     // The app publisher only handles /app. This rewrite is internal to the
     // binding, so Angular still sees the public root URL in the browser.
-    if (isRootDocument(pathname)) return { pathname: '/app' + pathname, document: true };
+    if (isRootDocument(pathname))
+      return { pathname: '/app' + pathname, document: true };
     return;
   }
 
@@ -57,10 +70,12 @@ function appRoute(pathname) {
 
   // The app publisher owns the asset manifest in this namespace. Exact
   // document recognition here controls media headers and content negotiation.
-  const document = relative === '/' || isRootDocument(relative.replace(/\/$/, ''));
+  const document =
+    relative === '/' || isRootDocument(relative.replace(/\/$/, ''));
   if (!document && isRootDocument(decoded.replace(/\/$/, ''))) return;
   return {
-    pathname: document && relative !== '/' ? pathname.replace(/\/$/, '') : pathname,
+    pathname:
+      document && relative !== '/' ? pathname.replace(/\/$/, '') : pathname,
     document,
   };
 }
@@ -83,40 +98,80 @@ export default {
     const route = appRoute(url.pathname);
     if (!route) return env.MARKETING_ASSETS.fetch(request);
     // The routed path, so a trailing slash or the /app prefix cannot skip it.
+    const routed = route.pathname.replace(/^\/app(?=\/)/, '');
     const showPage =
-      route.document && showDocument.test(route.pathname.replace(/^\/app(?=\/)/, ''));
+      route.document &&
+      (showDocument.test(routed) || questionDocument.test(routed));
+    // The pages whose head is rendered here (head.mjs): the show page and its
+    // question pages, never Studio's.
+    const headPage = showPage && routed.startsWith('/show/');
+    // The channel link and profile list no shows yet (MVP): not for search.
+    const channelPage = route.document && channelDocument.test(routed);
 
     const accept = request.headers.get('Accept');
-    const defaultDocumentAccept = route.document && (!accept || accept === '*/*');
+    const defaultDocumentAccept =
+      route.document && (!accept || accept === '*/*');
     url.pathname = route.pathname;
     const appRequest = new Request(url, request);
     appRequest.headers.delete('Authorization');
     appRequest.headers.delete('Cookie');
     if (defaultDocumentAccept) appRequest.headers.set('Accept', 'text/html');
+    if (headPage) {
+      // A per-show document's head depends on the show, not on index.html,
+      // so the app's validator does not stand for it: never revalidate.
+      appRequest.headers.delete('If-None-Match');
+      appRequest.headers.delete('If-Modified-Since');
+    }
 
     const response = await env.ASKSTAGE_APP.fetch(appRequest);
     const headers = new Headers(response.headers);
     for (const [name, value] of Object.entries(publicHeaders)) {
       headers.set(name, value);
     }
-    const contentType = headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase();
+    const contentType = headers
+      .get('Content-Type')
+      ?.split(';', 1)[0]
+      .trim()
+      .toLowerCase();
     if (route.document && response.status === 304) {
       // A revalidation response updates the cached document's headers. Keep
       // the policy selected for its original representation.
       headers.delete('Permissions-Policy');
-    } else if (route.document && response.status === 200 && contentType === 'text/html') {
+    } else if (
+      route.document &&
+      response.status === 200 &&
+      contentType === 'text/html'
+    ) {
       headers.set('Permissions-Policy', appMediaPolicy);
     }
-    // Every show is unlisted today, so per-show pages are noindex for crawlers
-    // that never run the app's JavaScript. When a public visibility exists,
-    // this becomes the per-show decision (studio packet AP-6/AP-7).
-    if (url.hostname.endsWith('.workers.dev') || showPage) {
+    // Per-show pages are noindex for crawlers that never run the app's
+    // JavaScript unless the show is public (AP-6d): then the head is
+    // rendered here from the public read (head.mjs) and the page is
+    // indexable. Studio pages stay noindex, and so does any page whose read
+    // fails. HEAD reads too, for the same robots header; only a GET's
+    // document is rewritten.
+    let meta;
+    const html = response.status === 200 && contentType === 'text/html';
+    const preview = url.hostname.endsWith('.workers.dev');
+    if (headPage && html) {
+      meta = await readPublic(env.ASKSTAGE_API_ORIGIN, routed);
+      // A preview host is never indexed: no canonical link beside noindex.
+      if (meta && preview) meta = { ...meta, indexable: false };
+    }
+    if (preview || channelPage || (showPage && !meta?.indexable)) {
       headers.set('X-Robots-Tag', 'noindex');
     }
-    return new Response(response.body, {
+    const out = new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
       headers,
     });
+    if (meta && request.method === 'GET') {
+      // The rewritten body has another length and validator.
+      out.headers.delete('Content-Length');
+      out.headers.delete('ETag');
+      return rewriteHead(out, meta);
+    }
+    return out;
   },
 };

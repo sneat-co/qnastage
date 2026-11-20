@@ -176,6 +176,26 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
     ]);
   });
 
+  it('POST askstage/set_show_visibility: answers {show} with its visibility', async () => {
+    // Shape from the A10/A11 lane contract (HTTP 4); swap for the golden
+    // set_show_visibility.json once the backend lane lands it.
+    const { api, calls } = setup({
+      show: {
+        ...(golden('edit_show') as { show: object }).show,
+        visibility: 'public',
+      },
+    });
+    const body = {
+      spaceID: 'spacezulu7q',
+      showID: 'sh_w2rh6vxyqudu7ui7ptux',
+      visibility: 'public' as const,
+    };
+    expect((await api.setShowVisibility(body)).visibility).toBe('public');
+    expect(calls).toEqual([
+      { method: 'post', path: 'askstage/set_show_visibility', body },
+    ]);
+  });
+
   it('POST askstage/delete_show: answers {}', async () => {
     const { api, calls } = setup(golden('delete_show'));
     const body = { spaceID: 'spacezulu7q', showID: 'sh_w2rh6vxyqudu7ui7ptux' };
@@ -264,6 +284,8 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
       'spaceID',
       'state',
       'title',
+      // AP-6d: PlannedShow gains its visibility (A10/A11 lane contract, HTTP 4).
+      'visibility',
     ]);
   });
 

@@ -227,7 +227,23 @@ func (x *StreamCoordinator) adopt(ctx context.Context, show dal4askstage.ShowRef
 		return errors.Join(err, x.stopLocked(ctx, show))
 	}
 	_ = x.reserve(show, StreamRunning, false)
+	x.setAdopted(show, true)
 	return nil
+}
+
+func (x *StreamCoordinator) setAdopted(show dal4askstage.ShowRef, v bool) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if e := x.entries[show]; e != nil {
+		e.adopted = v
+	}
+}
+
+func (x *StreamCoordinator) wasAdopted(show dal4askstage.ShowRef) bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	e := x.entries[show]
+	return e != nil && e.adopted
 }
 
 func (x *StreamCoordinator) adoptionFailed(show dal4askstage.ShowRef) bool {
@@ -255,6 +271,28 @@ func (x *StreamCoordinator) forgetAdoptionFailure(show dal4askstage.ShowRef) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	delete(x.failedAdoptions, show)
+}
+
+// SetStreamBanner passes the lower third to a driver that can show it, for a
+// stream this process runs (else ErrStreamNotRunning). The coordinator's
+// state is in-process: it assumes one host instance runs the streams (see
+// the backend README), so a banner sent to another instance answers
+// ErrStreamNotRunning. A driver error is
+// opaque and never stops the stream: the banner is decoration.
+func (x *StreamCoordinator) SetStreamBanner(ctx context.Context, show dal4askstage.ShowRef, b StreamBanner) error {
+	setter, ok := x.driver.(StreamBannerSetter)
+	if !ok {
+		return ErrRoomUnavailable
+	}
+	release, err := x.acquire(ctx)
+	if err != nil {
+		return errors.Join(ErrVideoSyncUnresolved, err)
+	}
+	defer release()
+	if state, _ := x.state(show); state != StreamRunning {
+		return ErrStreamNotRunning
+	}
+	return opaqueStreamError(setter.SetStreamBanner(ctx, show, b))
 }
 
 // ValidateVertical checks the concrete driver before the go-live transaction commits.
@@ -342,6 +380,7 @@ func (x *StreamCoordinator) StartStream(ctx context.Context, show dal4askstage.S
 	if verticalOnly(driverErr, s.Vertical != nil) {
 		_ = x.reserve(show, StreamRunning, false)
 		x.setVertical(show, true)
+		x.setAdopted(show, false)
 		x.forgetAdoptionFailure(show)
 		return ErrVerticalStreamFailed
 	}
@@ -350,6 +389,7 @@ func (x *StreamCoordinator) StartStream(ctx context.Context, show dal4askstage.S
 	}
 	_ = x.reserve(show, StreamRunning, false)
 	x.setVertical(show, s.Vertical != nil)
+	x.setAdopted(show, false)
 	x.forgetAdoptionFailure(show)
 	return nil
 }
@@ -381,6 +421,13 @@ func (x *StreamCoordinator) syncLocked(ctx context.Context, show dal4askstage.Sh
 		return ErrVerticalStreamFailed
 	}
 	if err := opaqueStreamError(driverErr); err != nil {
+		if x.wasAdopted(show) {
+			// Any Sync driver error on an adopted stream (fail closed,
+			// nobody on air, or any other provider failure) stops it and
+			// marks the adoption failed, so the next Sync does not adopt it
+			// again: no resume/stop loop.
+			x.markAdoptionFailed(show)
+		}
 		return errors.Join(err, x.stopLocked(ctx, show))
 	}
 	return nil

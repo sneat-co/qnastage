@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { SHOW_META_DESCRIPTION_MAX, showMeta } from './show-meta';
+import {
+  QUESTION_META_TITLE_MAX,
+  questionMeta,
+  SHOW_META_DESCRIPTION_MAX,
+  showMeta,
+} from './show-meta';
 
 describe('showMeta', () => {
   it('uses the show title and the agenda for a scheduled show', () => {
@@ -95,5 +100,55 @@ describe('showMeta', () => {
     expect(html).toContain(
       `property="og:title" content="${SITE_META_DEFAULTS.title}"`,
     );
+  });
+});
+
+describe('questionMeta', () => {
+  const found = {
+    showTitle: 'Cooking on a budget',
+    text: 'How do you plan a week of dinners for under €40?',
+    number: 3,
+    path: '/show/k7f2xm/q/q_AbCdEf0123456789xY/how-do-you-plan',
+    hasClip: true,
+  };
+
+  it('a found question is indexable, canonical to the server path whatever the visited slug', () => {
+    const m = questionMeta({
+      code: 'k7f2xm',
+      questionID: 'q_AbCdEf0123456789xY',
+      found,
+    });
+    expect(m).toEqual({
+      title: 'How do you plan a week of dinners for under €40? · AskStage.tv',
+      description:
+        'Question 3 from “Cooking on a budget” on AskStage.tv: watch the answer. How do you plan a week of dinners for under €40?',
+      url: 'https://askstage.tv/show/k7f2xm/q/q_AbCdEf0123456789xY/how-do-you-plan',
+      noindex: false,
+      canonical: true,
+    });
+  });
+
+  it('clips a long question in the title and the description', () => {
+    const text = 'Why '.repeat(80);
+    const m = questionMeta({
+      code: 'k7f2xm',
+      questionID: 'q_AbCdEf0123456789xY',
+      found: { ...found, text, hasClip: false },
+    });
+    expect(Array.from(m.title.replace(' · AskStage.tv', '')).length).toBe(
+      QUESTION_META_TITLE_MAX,
+    );
+    expect(Array.from(m.description).length).toBe(SHOW_META_DESCRIPTION_MAX);
+    expect(m.description).not.toContain('watch the answer');
+  });
+
+  it('anything not found is noindex with no canonical link', () => {
+    const m = questionMeta({
+      code: 'k7f2xm',
+      questionID: 'q_AbCdEf0123456789xY',
+    });
+    expect(m.noindex).toBe(true);
+    expect(m.canonical).toBe(false);
+    expect(m.title).toBe('Question not found · AskStage.tv');
   });
 });

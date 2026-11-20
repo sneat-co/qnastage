@@ -1,34 +1,35 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { RenewalNoticesComponent } from './renewal-notices.component';
-import { Router, RouterLink } from '@angular/router';
-import { IonButton } from '@ionic/angular/ion-button';
+import { RouterLink } from '@angular/router';
 import { IonButtons } from '@ionic/angular/ion-buttons';
 import { IonCard } from '@ionic/angular/ion-card';
 import { IonContent } from '@ionic/angular/ion-content';
 import { IonHeader } from '@ionic/angular/ion-header';
-import { IonInput } from '@ionic/angular/ion-input';
 import { IonItem } from '@ionic/angular/ion-item';
 import { IonItemDivider } from '@ionic/angular/ion-item-divider';
 import { IonLabel } from '@ionic/angular/ion-label';
 import { IonList } from '@ionic/angular/ion-list';
 import { IonMenuButton } from '@ionic/angular/ion-menu-button';
-import { IonNote } from '@ionic/angular/ion-note';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
-import { showCodeFrom } from '@sneat/extension-askstage';
+import {
+  ShowCodeEntryComponent,
+  showCodeFrom,
+} from '@sneat/extension-askstage';
 
 /** Accepts "k7f2xm", "askstage.tv/show/k7f2xm" or a full link; returns the code or undefined. */
 export const codeFrom = showCodeFrom;
 
 // Public landing: the visitor types the show code shown on the stream and
 // goes to that show's page. Exit: askstage.tv/show/{code}; hosts and moderators
-// go on to /host, the host dashboard's code entry.
+// go on to /studio.
 @Component({
   selector: 'askstage-home-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
     RenewalNoticesComponent,
+    ShowCodeEntryComponent,
     IonHeader,
     IonToolbar,
     IonTitle,
@@ -40,9 +41,6 @@ export const codeFrom = showCodeFrom;
     IonLabel,
     IonList,
     IonItem,
-    IonInput,
-    IonButton,
-    IonNote,
   ],
   template: `
     <ion-header>
@@ -55,41 +53,22 @@ export const codeFrom = showCodeFrom;
     </ion-header>
     <ion-content>
       <div class="page">
-        @if (visible()) { <askstage-renewal-notices /> }
-        <ion-card>
-          <ion-item-divider color="light">
-            <ion-label><h3>Join a show</h3></ion-label>
-          </ion-item-divider>
-          <ion-list lines="none">
-            <ion-item>
-              <ion-input
-                label="Show code from the stream"
-                labelPlacement="stacked"
-                placeholder="k7f2xm"
-                autocapitalize="off"
-                [value]="$input()"
-                (ionInput)="onInput($event)"
-                (keyup.enter)="go()"
-                [errorText]="$touched() && !$code() ? 'A show code is 6 letters and digits, like k7f2xm.' : ''"
-                [class.ion-invalid]="$touched() && !$code()"
-                [class.ion-touched]="$touched()"
-              />
-            </ion-item>
-            <ion-item>
-              <ion-button [disabled]="!$code()" (click)="go()">Open the show</ion-button>
-              <ion-note slot="end">Read and vote on the questions</ion-note>
-            </ion-item>
-          </ion-list>
-        </ion-card>
+        @if (visible()) {
+          <askstage-renewal-notices />
+        }
+        <askstage-show-code-entry note="Read and vote on the questions" />
         <ion-card>
           <ion-item-divider color="light">
             <ion-label><h3>Hosting a show?</h3></ion-label>
           </ion-item-divider>
           <ion-list lines="none">
-            <ion-item routerLink="/host" [detail]="true">
+            <ion-item routerLink="/studio" [detail]="true">
               <ion-label class="ion-text-wrap">
-                <h3>Open the host dashboard</h3>
-                <p>Approve questions and put them on air. For the show's hosts and moderators.</p>
+                <h3>Open Studio</h3>
+                <p>
+                  Plan shows, approve questions and put them on air. For the
+                  show's hosts and moderators.
+                </p>
               </ion-label>
             </ion-item>
           </ion-list>
@@ -108,21 +87,5 @@ export class AskstageHomePageComponent {
   }
   ionViewWillLeave() {
     this.visible.set(false);
-  }
-
-  private readonly router = inject(Router);
-  protected readonly $input = signal('');
-  protected readonly $touched = signal(false);
-  protected readonly $code = computed(() => codeFrom(this.$input()));
-
-  protected onInput(ev: Event): void {
-    this.$input.set(String((ev as CustomEvent).detail?.value ?? ''));
-    this.$touched.set(this.$input().trim().length >= 6);
-  }
-
-  protected go(): void {
-    this.$touched.set(true);
-    const code = this.$code();
-    if (code) this.router.navigateByUrl('/show/' + code).catch(console.error);
   }
 }

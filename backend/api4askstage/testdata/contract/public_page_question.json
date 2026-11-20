@@ -1,0 +1,31 @@
+{
+  "status": 200,
+  "headers": {
+    "Access-Control-Allow-Origin": "*",
+    "CDN-Cache-Control": "public, max-age=60",
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "show": {
+      "code": "xjgcx2",
+      "title": "Studio questions",
+      "description": "Home studios: microphones, rooms and cables.",
+      "state": "live",
+      "visibility": "public"
+    },
+    "question": {
+      "id": "q_0WLcqPGno4B2W39DJX",
+      "text": "Question rq-contract-1?",
+      "number": 1,
+      "presentedAt": "2026-11-20T18:00:04.4Z",
+      "slug": "question-rq-contract-1",
+      "path": "/show/xjgcx2/q/q_0WLcqPGno4B2W39DJX/question-rq-contract-1",
+      "clip": {
+        "platform": "youtube",
+        "videoID": "dQw4w9WgXcQ",
+        "start": 3
+      }
+    }
+  }
+}

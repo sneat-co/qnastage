@@ -5,7 +5,7 @@
 >
 <ion-content>
   <main>
-    <a routerLink="/shows" [queryParams]="{ space: space() }">My shows</a>
+    <a routerLink="/studio" [queryParams]="{ space: space() }">My shows</a>
     <h1>{{ single() ? 'Single-show checkout' : 'Show purchases' }}</h1>
     @if (singleShowReturn(); as outcome) {
       <askstage-single-show-checkout-return
@@ -186,7 +186,9 @@
     } @else if (!spaces()?.length) {
       <p>You need an organizer team to purchase or manage shows.</p>
       @if (single()) {
-        <a routerLink="/shows/new" [queryParams]="{ singleTier: offer()?.tier }"
+        <a
+          routerLink="/studio/show/new"
+          [queryParams]="{ singleTier: offer()?.tier }"
           >Plan your first video show</a
         >
       } @else if (firstPurchase()) {
@@ -208,7 +210,7 @@
           }}
         </button>
       } @else {
-        <a routerLink="/shows">Open My shows to set up or select your team</a>
+        <a routerLink="/studio">Open My shows to set up or select your team</a>
       }
     } @else {
       <label

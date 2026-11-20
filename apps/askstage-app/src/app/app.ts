@@ -47,20 +47,20 @@ import { AuthMenuItemComponent } from '@sneat/auth-ui';
               <ion-label>Join a show</ion-label>
             </ion-item>
             <ion-item
-              routerLink="/host"
-              routerLinkActive="active"
-              (click)="menu.close()"
-            >
-              <ion-icon name="mic-outline" slot="start" />
-              <ion-label>Host a show</ion-label>
-            </ion-item>
-            <ion-item
               routerLink="/shows"
               routerLinkActive="active"
               (click)="menu.close()"
             >
-              <ion-icon name="calendar-outline" slot="start" />
-              <ion-label>My shows</ion-label>
+              <ion-icon name="search-outline" slot="start" />
+              <ion-label>Find a show</ion-label>
+            </ion-item>
+            <ion-item
+              routerLink="/studio"
+              routerLinkActive="active"
+              (click)="menu.close()"
+            >
+              <ion-icon name="mic-outline" slot="start" />
+              <ion-label>Studio</ion-label>
             </ion-item>
           </ion-list>
           <sneat-auth-menu-item />

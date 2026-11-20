@@ -184,8 +184,17 @@ type Options struct {
 	StaffGrants      StaffGrants
 	// GuestInvites and GuestAdmission enable guest invite links (R7.1a);
 	// without either, the guest routes answer ErrGuestInvitesUnavailable.
-	GuestInvites     GuestInvites
-	GuestAdmission   GuestAdmission
+	GuestInvites   GuestInvites
+	GuestAdmission GuestAdmission
+	// GuestInviteTxReader re-reads an invite inside the guest-role grant
+	// transaction; without it accept_guest_invite answers
+	// ErrGuestInvitesUnavailable (fail closed).
+	GuestInviteTxReader GuestInviteTxReader
+	// GuestRemoval takes a removed guest off stage and bans them from the
+	// show's meeting, in the role removal's transaction. Guests exist only on
+	// video shows (viewerManagerShow requires LevelVideo); without the port,
+	// removing any guest is refused (fail closed).
+	GuestRemoval     GuestRemoval
 	RoomStaffAccess  RoomStaffAccessReader
 	RoomMemberAccess RoomMemberAccessReader
 	// CallInWording identifies the independently configured host broadcast notice.
@@ -230,9 +239,19 @@ type Options struct {
 	// Space's linked channels, their saved destinations and backgrounds.
 	// Without it go-live offers paste and presets only.
 	StreamChannels StreamChannels
+	// ChannelHandles resolves /youtube/@{handle} (A10); nil answers the
+	// channel link as unavailable.
+	ChannelHandles ChannelHandles
 	// VideoFailed is told when End could not stop a video show's stream or
 	// close its room (the host logs and alerts).
 	VideoFailed func(show dal4askstage.ShowRef, err error)
+	// Captions is Meetingus's attendee captions (captions.go, A8); without it
+	// the caption steps answer ErrCaptionsUnavailable.
+	Captions ShowCaptions
+	// UserTitles answers display titles for the default caption (R4b).
+	UserTitles UserTitles
+	// StreamInstances names the stream instances for the Studio status line (A15).
+	StreamInstances StreamInstances
 	// Video switches video questions on (video_ports.go). Nil: every video
 	// step answers ErrVideoOff.
 	Video *VideoOptions
@@ -282,6 +301,8 @@ type Facade struct {
 	staffGrants                StaffGrants
 	guestInvites               GuestInvites
 	guestAdmission             GuestAdmission
+	guestInviteTx              GuestInviteTxReader
+	guestRemoval               GuestRemoval
 	roomStaffAccess            RoomStaffAccessReader
 	roomMemberAccess           RoomMemberAccessReader
 	hostBroadcastWording       string
@@ -317,7 +338,15 @@ type Facade struct {
 	streamer          ShowStreamer
 	videoSynchronizer ShowStreamSynchronizer
 	streamChannels    StreamChannels
-	videoFailed       func(show dal4askstage.ShowRef, err error)
+	channelHandles    ChannelHandles
+	captions          ShowCaptions
+	userTitles        UserTitles
+	streamInstances   StreamInstances
+	// banners is the person each show features in the lower third (A16).
+	banners *featuredBanners
+	// onStream keeps each show's public on_stream answer briefly.
+	onStream    *onStreamCache
+	videoFailed func(show dal4askstage.ShowRef, err error)
 	// referrals is Options.Referrals.
 	referrals Referrals
 	calls     atomic.Uint64 // numbers calls, for a token a repeated request cannot share
@@ -343,10 +372,10 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		videoOps:           o.VideoOperations,
 		singleShowCheckout: o.SingleShowCheckout, singleShowAudience: o.SingleShowAudience,
 		followUpRecoveryShows: slices.Clone(o.FollowUpRecoveryShows),
-		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, guestInvites: o.GuestInvites, guestAdmission: o.GuestAdmission, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, hostBroadcastWording: o.CallInWording, callInWording: o.CallerBroadcastWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, guestInvites: o.GuestInvites, guestAdmission: o.GuestAdmission, guestInviteTx: o.GuestInviteTxReader, guestRemoval: o.GuestRemoval, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, hostBroadcastWording: o.CallInWording, callInWording: o.CallerBroadcastWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
-		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, streamChannels: o.StreamChannels, videoFailed: o.VideoFailed,
+		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, streamChannels: o.StreamChannels, channelHandles: o.ChannelHandles, captions: o.Captions, userTitles: o.UserTitles, streamInstances: o.StreamInstances, banners: newFeaturedBanners(), onStream: newOnStreamCache(), videoFailed: o.VideoFailed,
 		referrals: o.Referrals}
 	f.limitFollowUpPlacements = o.limitFollowUpPlacements
 	if o.FollowUpCleanupOnly {

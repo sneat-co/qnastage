@@ -1,11 +1,11 @@
 <ion-header>
   <ion-toolbar color="light">
     <ion-buttons slot="start">
-      <ion-back-button defaultHref="/host" />
+      <ion-back-button defaultHref="/studio" />
     </ion-buttons>
     <ion-title>
       <div class="htitle">
-        <span class="kicker">Host dashboard</span>
+        <span class="kicker">Studio</span>
         <span class="name">{{ $title() }}</span>
       </div>
     </ion-title>
@@ -65,12 +65,12 @@
                 @case ('forbidden') {
                   Only the show's hosts and moderators can open its dashboard
                   for
-                  <strong>{{ code() }}</strong>. Ask the organiser to add you to
-                  the show.
+                  <strong>{{ code() }}</strong
+                  >. Ask the organiser to add you to the show.
                 }
                 @case ('not-found') {
-                  No show answers to the code <strong>{{ code() }}</strong>.
-                  Check the code and try again.
+                  No show answers to the code <strong>{{ code() }}</strong
+                  >. Check the code and try again.
                 }
                 @default {
                   The connection is down. Check it and try again.
@@ -83,18 +83,12 @@
               <ion-button fill="solid" (click)="retry()">Try again</ion-button>
             }
             @if (problem === 'forbidden') {
-              @if ($videoVisible() && $signedIn()) {
-                <askstage-follow-up-link
-                  [code]="code()"
-                  [phase]="$state() ?? ''"
-                />
-              }
               <ion-button [routerLink]="['/show', code()]" fill="clear">
                 Open the audience page
               </ion-button>
             }
             <ion-button
-              routerLink="/host"
+              routerLink="/studio"
               [fill]="problem === 'unreachable' ? 'clear' : 'solid'"
             >
               Enter another code
@@ -102,11 +96,17 @@
           </ion-item>
         </ion-list>
       </ion-card>
+      @if (problem === 'forbidden' && $videoVisible() && $signedIn()) {
+        <!-- A follow-upper (no staff board) still gets their room here, in
+             every state, as its own block under the card. -->
+        <askstage-follow-up-link
+          [code]="code()"
+          [phase]="$state() ?? ''"
+          [embed]="true"
+        />
+      }
     } @else {
       <div class="strip">
-        @if ($videoVisible() && $signedIn() && !$demo()) {
-          <askstage-follow-up-link [code]="code()" [phase]="$state() ?? ''" />
-        }
         @if (staff.$loading()) {
           <ion-skeleton-text
             [animated]="true"
@@ -147,9 +147,14 @@
               <ion-badge color="medium">Questions closed</ion-badge>
             }
           }
-          <a class="share" [href]="'/show/' + code()" target="_blank" rel="noopener"
+          <a
+            class="share"
+            [href]="'/show/' + code()"
+            target="_blank"
+            rel="noopener"
             >askstage.tv/show/{{ code() }}</a
           >
+          <askstage-share-link [code]="code()" [title]="$title()" />
           <span class="grow"></span>
           @if ($canOpenRoom() && $roomEntry(); as roomEntry) {
             <ion-button
@@ -227,6 +232,7 @@
           [demo]="$demo()"
           [demoCaps]="live.demoCaps"
         />
+        <askstage-stream-status-line [instances]="live.streamInstances" />
         @if (live.verticalStatus === 'failed') {
           <ion-note
             class="vertical-stopped ion-text-wrap"
@@ -241,6 +247,13 @@
       @if ($canPrepareVideo()) {
         @if ($isVideo()) {
           <askstage-host-guests [code]="code()" />
+          <askstage-host-captions
+            [code]="code()"
+            [role]="$role()"
+            [streaming]="
+              $state() === 'live' && $answer()?.streamMode === 'rtmp'
+            "
+          />
           <askstage-host-viewers [code]="code()" [demo]="$demo()" />
         }
         @for (context of $videoContexts(); track context) {
@@ -248,6 +261,37 @@
             [context]="context"
             (attempted)="videoAttempted()"
             (openRoomRequested)="openRoomForVideo()"
+          />
+        }
+      }
+
+      @if ($videoVisible() && $signedIn() && !$demo()) {
+        <!-- Follow-up setup and rooms open here in Studio, in every state:
+             thank-you copy, follow-uppers and transfers (A2). -->
+        <askstage-follow-up-link
+          [code]="code()"
+          [phase]="$state() ?? ''"
+          [embed]="true"
+        />
+      }
+
+      @if ($role() === 'host' && $state() !== 'cancelled') {
+        <!-- Public or unlisted (AP-6d); the Space's owner or admin may change it. -->
+        <askstage-show-visibility
+          [code]="code()"
+          [state]="$state()"
+          [visibility]="$answer()?.visibility"
+          [read]="$answer()"
+        />
+      }
+
+      @if ($perm().runShow && $isVideo() && $state() !== 'cancelled') {
+        <!-- One editor per show: a new code starts a fresh form. -->
+        @for (c of [code()]; track c) {
+          <askstage-stream-watch-editor
+            [code]="c"
+            [current]="$answer()?.watch ?? []"
+            [read]="$answer()"
           />
         }
       }
@@ -263,6 +307,7 @@
       @if ($roomOpen() && $canOpenRoom()) {
         <askstage-show-room-panel
           [requestEntry]="$roomEntry()"
+          [captionCode]="code()"
           [planDemoLink]="$demoRefused()"
           (closed)="closeRoom()"
         />

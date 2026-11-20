@@ -1,19 +1,22 @@
-// The host and moderator dashboard at /host/{code}: the waiting queue
+// The host and moderator dashboard at /studio/show/{code}: the waiting queue
 // (approve, decline), the question on air (mark answered, hide), the approved
 // list by votes (present, hide), the answered list (hide) and the audience's
 // questions switch (pause, reopen any number of times, close for good).
 // Staff can privately review tagged clips when the queue supplies their metadata.
 // Flow map:
-//   side menu "Host a show" / home "Hosting a show?" ──▶ /host (enter code) ──Open──▶ this page
-//   this page ──Back──▶ /host
-//   this page (signed out) ──Sign in──▶ /login#/host/{code} ──▶ back here
-//   this page (unknown code, not staff, or no connection) ──Enter another code──▶ /host
+//   side menu "Studio" / home "Hosting a show?" ──▶ /studio (My shows, or "Open a show by code") ──▶ this page
+//   this page ──Back──▶ /studio
+//   this page (signed out) ──Sign in──▶ /login#/studio/show/{code} ──▶ back here
+//   this page (unknown code, not staff, or no connection) ──Enter another code──▶ /studio
 //   this page ──Open the audience page──▶ /show/{code} (new tab)
 //   every command ──▶ stays here; the lists refresh from the server
 //   this page (staff confirmed) ──Open video room──▶ shared room panel ──Back──▶ dashboard
 
 import { ApprovedClipComponent } from '../board/approved-clip.component';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
+import { ShareLinkComponent } from '../brand/share-link.component';
+import { StreamWatchEditorComponent } from './stream-watch-editor.component';
+import { ShowVisibilityComponent } from './show-visibility.component';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -29,6 +32,8 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { VERTICAL_STOPPED } from './video-picture';
+import { HostCaptionsComponent } from '../captions/host-captions.component';
+import { StreamStatusLineComponent } from './stream-status-line.component';
 import { AlertController } from '@ionic/angular/alert-controller';
 import { IonBackButton } from '@ionic/angular/ion-back-button';
 import { IonBadge } from '@ionic/angular/ion-badge';
@@ -107,6 +112,9 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
     ApprovedClipComponent,
     ModeratorClipReviewComponent,
     FollowUpLinkComponent,
+    ShareLinkComponent,
+    StreamWatchEditorComponent,
+    ShowVisibilityComponent,
     RouterLink,
     IonHeader,
     IonToolbar,
@@ -134,13 +142,15 @@ type ShowRoomEntry = ReturnType<typeof createShowRoomEntry>;
     HostViewersComponent,
     HostGuestsComponent,
     VideoStartPanelComponent,
+    HostCaptionsComponent,
+    StreamStatusLineComponent,
     HostBroadcastPanelComponent,
     HostCallInOffersComponent,
     HostCallInTurnComponent,
   ],
 })
 export class HostDashboardPageComponent implements OnDestroy {
-  /** The show code, from the route (/host/{code}). */
+  /** The show code, from the route (/studio/show/{code}). */
   readonly code = input.required<string>();
 
   protected readonly board = inject(AudienceBoardService);

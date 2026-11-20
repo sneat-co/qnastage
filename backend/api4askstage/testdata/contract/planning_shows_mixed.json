@@ -20,7 +20,8 @@
         "createdBy": "uid-owner-t1",
         "createdAt": "2026-11-20T18:00:13.2Z",
         "start": "2026-11-21T18:00:00Z",
-        "durationMinutes": 60
+        "durationMinutes": 60,
+        "visibility": "unlisted"
       },
       {
         "id": "sh_r5eynfi4esxb2imyvo4g",
@@ -33,7 +34,8 @@
           "kind": "text"
         },
         "createdBy": "uid-owner-t1",
-        "createdAt": "2026-11-20T18:00:12.1Z"
+        "createdAt": "2026-11-20T18:00:12.1Z",
+        "visibility": "unlisted"
       },
       {
         "id": "sh_pftlehqsq2wfsdue7pvv",
@@ -49,7 +51,8 @@
         "createdAt": "2026-11-20T18:00:08.8Z",
         "publishedAt": "2026-11-20T18:00:11Z",
         "start": "2026-11-22T20:30:00Z",
-        "durationMinutes": 45
+        "durationMinutes": 45,
+        "visibility": "unlisted"
       },
       {
         "id": "sh_k3guwx2u3mdmtpefjas6",
@@ -65,7 +68,8 @@
         "createdAt": "2026-11-20T18:00:00Z",
         "publishedAt": "2026-11-20T18:00:00Z",
         "start": "2026-11-20T20:00:00Z",
-        "durationMinutes": 60
+        "durationMinutes": 60,
+        "visibility": "unlisted"
       }
     ]
   }

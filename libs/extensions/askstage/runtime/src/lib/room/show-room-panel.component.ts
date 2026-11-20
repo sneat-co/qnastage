@@ -4,6 +4,7 @@ import {
   computed,
   input,
   output,
+  signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonButton } from '@ionic/angular/ion-button';
@@ -12,7 +13,8 @@ import {
   MeetingRoomComponent,
   type IMeetingRoomEntry,
 } from '@sneat/extension-meetingus-ui';
-import { provideDailyRoomAdapter } from '@sneat/extension-meetingus-ui/daily';
+import { CaptionRejoinComponent } from '../captions/caption-rejoin.component';
+import { provideAskstageDailyRoom } from '../captions/room-call';
 
 /** Dashboard → Open video room → explicit Join → Back to dashboard.
  * Mounting this panel never asks for a pass or accesses devices. The shared
@@ -20,8 +22,13 @@ import { provideDailyRoomAdapter } from '@sneat/extension-meetingus-ui/daily';
  */
 @Component({
   selector: 'askstage-show-room-panel',
-  imports: [IonButton, MeetingRoomComponent, RouterLink],
-  providers: [provideDailyRoomAdapter()],
+  imports: [
+    CaptionRejoinComponent,
+    IonButton,
+    MeetingRoomComponent,
+    RouterLink,
+  ],
+  providers: [provideAskstageDailyRoom()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-label="Video room">
@@ -32,10 +39,18 @@ import { provideDailyRoomAdapter } from '@sneat/extension-meetingus-ui/daily';
       @if (planDemoLink()) {
         <a
           data-test="plan-demo"
-          routerLink="/shows/new"
+          routerLink="/studio/show/new"
           [queryParams]="{ level: 'demo' }"
           >Plan a new demo</a
         >
+      }
+      @if ($reconnecting()) {
+        <p role="status" data-test="room-reconnecting" class="reconnecting">
+          Reconnecting… Your place was changed; press Join to come back in.
+        </p>
+      }
+      @if (captionCode(); as code) {
+        <askstage-caption-rejoin [code]="code" />
       }
       @for (session of sessions(); track session) {
         <!-- A viewer joins view-only (@sneat/extension-meetingus-ui 0.3.0): no camera, no microphone, nothing published. -->
@@ -46,6 +61,8 @@ import { provideDailyRoomAdapter } from '@sneat/extension-meetingus-ui/daily';
           [entryTimeoutMs]="65000"
           [viewOnly]="viewOnly()"
           (back)="closed.emit()"
+          (entered)="$reconnecting.set(false)"
+          (exited)="onExited($event.cause)"
         />
       }
     </section>
@@ -58,6 +75,8 @@ export class ShowRoomPanelComponent {
   readonly description = input(
     "Join this show's video room. Joining does not start a broadcast.",
   );
+  /** The show's code, for a participant whose caption may change mid-call (A8). */
+  readonly captionCode = input<string>();
   /** A viewer: camera and microphone off, nothing published. */
   readonly viewOnly = input(false);
   /** A demo host: offer to plan a new demo (the room can be refused when no free slot is left). */
@@ -71,7 +90,21 @@ export class ShowRoomPanelComponent {
   });
   // A different identity/show callback remounts the room. It cannot inherit an old credential,
   // admission request, countdown, device preview or connected adapter.
+  protected readonly $generation = signal(0);
+  /** A viewer was put out of the call (their permissions changed). */
+  protected readonly $reconnecting = signal(false);
   protected readonly sessions = computed(() => [
-    { enter: this.requestEntry() },
+    { enter: this.requestEntry(), generation: this.$generation() },
   ]);
+
+  /**
+   * The room ejects a viewer to apply new permissions; the provider reports it
+   * as `ended-for-you`. Never a silent drop: say "Reconnecting…" and mount a
+   * fresh room, which asks for a fresh entry (never the old credential).
+   */
+  protected onExited(cause: string): void {
+    if (!this.viewOnly() || cause !== 'ended-for-you') return;
+    this.$reconnecting.set(true);
+    this.$generation.update((n) => n + 1);
+  }
 }

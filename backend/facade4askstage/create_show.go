@@ -1,6 +1,7 @@
 package facade4askstage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,7 +31,7 @@ type CreateShowRequest struct {
 	Description string
 	// Channel is optional; its platform and handle are 1 to 100 bytes.
 	Channel *dbo4askstage.ShowChannel
-	// Visibility is "" or "unlisted", the only one revision 14 names.
+	// Visibility is "" (unlisted), "unlisted" or "public" (AP-6d).
 	Visibility string
 	// Counters is the audience choice, the number of vote tallies (Appendix
 	// A): 10 ("small") or 200 ("large"); nil takes "small" (Sheet 1c, P3). It
@@ -92,8 +93,8 @@ func (r CreateShowRequest) validate() error {
 	if c := r.Channel; c != nil && (!within(c.Platform, const4askstage.ChannelFieldMaxBytes) || !within(c.Handle, const4askstage.ChannelFieldMaxBytes)) {
 		return fmt.Errorf("%w: channel platform and handle are 1 to %d bytes", ErrBadRequest, const4askstage.ChannelFieldMaxBytes)
 	}
-	if r.Visibility != "" && r.Visibility != dbo4askstage.ShowVisibilityUnlisted {
-		return fmt.Errorf("%w: visibility must be %q", ErrBadRequest, dbo4askstage.ShowVisibilityUnlisted)
+	if r.Visibility != "" && !dbo4askstage.ValidVisibility(r.Visibility) {
+		return fmt.Errorf("%w: visibility must be %q or %q", ErrBadRequest, dbo4askstage.ShowVisibilityUnlisted, dbo4askstage.ShowVisibilityPublic)
 	}
 	if n := r.counters(); n != const4askstage.TalliesListen && n != const4askstage.TalliesPoll {
 		return fmt.Errorf("%w: counters must be %d or %d", ErrBadRequest, const4askstage.TalliesListen, const4askstage.TalliesPoll)
@@ -257,7 +258,7 @@ func (f *Facade) CreateShow(ctx context.Context, caller Caller, req CreateShowRe
 			Description: req.Description,
 			Channel:     req.Channel,
 			Settings: dbo4askstage.ShowSettings{
-				Visibility:    dbo4askstage.ShowVisibilityUnlisted,
+				Visibility:    cmp.Or(req.Visibility, dbo4askstage.ShowVisibilityUnlisted),
 				CallerSeconds: req.CallerSeconds,
 				Counters:      req.counters(),
 			},

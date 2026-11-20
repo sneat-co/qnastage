@@ -61,6 +61,9 @@ type PlannedShow struct {
 	Vertical         bool       `json:"vertical,omitempty"`
 	VerticalStatus   string     `json:"verticalStatus,omitempty"`
 	VerticalFailedAt *time.Time `json:"verticalFailedAt,omitempty"`
+	// Visibility is settings.visibility: unlisted (the default) or public
+	// (AP-6d); a show stored before it existed reads as unlisted.
+	Visibility string `json:"visibility"`
 }
 
 // ShowLevel is a show's level as answered: text or video, and a demo (L36).
@@ -72,7 +75,7 @@ type ShowLevel struct {
 func plannedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) *PlannedShow {
 	p := &PlannedShow{ID: show.ShowID, SpaceID: show.SpaceID, State: s.State, Code: s.Code,
 		Title: s.Title, Description: s.Description, Level: ShowLevel{Kind: s.LevelKind(), Demo: s.IsDemo()}, Demo: s.IsDemo(),
-		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, PublishedAt: s.PublishedAt}
+		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, PublishedAt: s.PublishedAt, Visibility: visibility(s)}
 	if s.State == dbo4askstage.ShowStatePlanning && s.LevelKind() == dbo4askstage.LevelVideo {
 		p.Channel = s.Channel
 	}
@@ -182,6 +185,13 @@ func (f *Facade) EditShow(ctx context.Context, caller Caller, req EditShowReques
 	}
 	if c := req.Channel; c != nil && (!within(c.Platform, const4askstage.ChannelFieldMaxBytes) || !within(c.Handle, const4askstage.ChannelFieldMaxBytes)) {
 		return nil, ErrBadRequest
+	}
+	if req.Channel != nil && req.Channel.ChannelID != "" {
+		// channel.channelID is set only at go live, from a verified
+		// videostreaming channel (stream_channels.go); a plan never sends it.
+		c := *req.Channel
+		c.ChannelID = ""
+		req.Channel = &c
 	}
 	if err := checkPlanText(req.Title, req.Description); err != nil {
 		return nil, err

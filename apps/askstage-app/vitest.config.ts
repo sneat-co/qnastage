@@ -9,7 +9,11 @@ export default defineConfig({
     // specs. All assertions still pass; don't let these unhandled async errors
     // fail the run.
     dangerouslyIgnoreUnhandledErrors: true,
-    setupFiles: ['apps/askstage-app/vitest.app-setup.ts'],
+    // The runtime lib's network guard fails any test that tries the network.
+    setupFiles: [
+      'apps/askstage-app/vitest.app-setup.ts',
+      'libs/extensions/askstage/runtime/vitest.setup.ts',
+    ],
     server: { deps: { inline: [/@ionic/, /ionicons/, /@sneat/] } },
     deps: {
       optimizer: {

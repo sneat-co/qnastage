@@ -13,6 +13,7 @@ import (
 	core "github.com/sneat-co/sneat-go-core"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/slugs"
+	"github.com/strongo/logus"
 	"slices"
 )
 
@@ -64,23 +65,36 @@ type privateStaffGrantFailure struct {
 }
 
 func (f *Facade) GrantStaffRoleByCode(ctx context.Context, caller Caller, r StaffGrantRequest) (*StaffGrantAnswer, error) {
-	return f.staffRoleByCode(ctx, caller, r, false)
+	return f.staffRoleByCode(ctx, caller, r, false, nil)
 }
 
 // RevokeStaffRoleByCode removes a viewer (L35) or a guest (R7.1a) through the same path. Only
 // the show's host or a Space owner or admin may (viewerGrantAuthority);
 // AskStage refuses a moderator itself.
+//
+// Removing a guest is permanent for the show (coordinator ruling, R7.1a): their
+// accepted invites are revoked first, then one transaction removes the role,
+// takes them off stage and records a Meetingus attendee removal (ban and
+// eject) through GuestRemoval. Without that port the removal is refused.
 func (f *Facade) RevokeStaffRoleByCode(ctx context.Context, caller Caller, r StaffGrantRequest) (*StaffGrantAnswer, error) {
-	if r.Role == ParticipantRoleGuest && f.guestInvitesReady() == nil && f.callInEntitlements != nil {
-		// A removed guest's link must not admit them again (R7.1a).
-		if err := f.revokeGuestInvitesOf(ctx, caller, r.Code, r.ContactID); err != nil {
-			return nil, err
-		}
+	if r.Role != ParticipantRoleGuest {
+		return f.staffRoleByCode(ctx, caller, r, true, nil)
 	}
-	return f.staffRoleByCode(ctx, caller, r, true)
+	if caller.UserID == "" {
+		return nil, ErrUnauthenticated
+	}
+	if f.guestRemoval == nil || f.callInTurns == nil || f.callInEntitlements == nil || f.guestInvitesReady() != nil {
+		return nil, ErrRoomUnavailable // fail closed: the guest could stay on stage
+	}
+	// A removed guest's link must not admit them again (R7.1a).
+	uids, err := f.revokeGuestInvitesOf(ctx, caller, r.Code, r.ContactID)
+	if err != nil {
+		return nil, err
+	}
+	return f.staffRoleByCode(ctx, caller, r, true, uids)
 }
 
-func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGrantRequest, revoke bool) (*StaffGrantAnswer, error) {
+func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGrantRequest, revoke bool, guestUIDs []string) (*StaffGrantAnswer, error) {
 	if caller.UserID == "" {
 		return nil, ErrUnauthenticated
 	}
@@ -91,6 +105,7 @@ func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGran
 	if f.staffGrants == nil {
 		return nil, ErrCalendarUnavailable
 	}
+	var committed dal4askstage.ShowRef
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		info, e := slugs.Resolve(ctx, staffSlugGetter{tx}, showSlugNamespace(), r.Code)
 		if slugs.IsSlugNotFound(e) {
@@ -128,6 +143,9 @@ func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGran
 			e = staffGrantRefusal{ErrInvalidState} // a text show has no viewers
 		} else if revoke {
 			plan, e = f.prepareStaffRevoke(ctx, tx, show, caller.UserID, r)
+			if e == nil && r.Role == ParticipantRoleGuest {
+				plan, e = f.prepareGuestRemoval(ctx, tx, show, caller.UserID, r.ContactID, guestUIDs, plan)
+			}
 		} else if e = f.checkStaffCaps(ctx, tx, show, s, r); e == nil {
 			plan, e = f.prepareStaffGrant(ctx, tx, show, caller.UserID, r)
 		}
@@ -140,6 +158,7 @@ func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGran
 		if e = plan.Apply(ctx); e != nil {
 			return staffGrantUnavailable{e}
 		}
+		committed = show
 		return nil
 	})
 	if err != nil {
@@ -155,6 +174,17 @@ func (f *Facade) staffRoleByCode(ctx context.Context, caller Caller, r StaffGran
 			return nil, refusal.cause
 		}
 		return nil, staffGrantUnavailable{err}
+	}
+	if revoke && r.Role == ParticipantRoleGuest {
+		if sw, ok := f.guestRemoval.(GuestRemovalSweeper); ok {
+			if err := sw.SweepAfterGuestRemoval(ctx, committed); err != nil {
+				logus.Warningf(ctx, "askstage guest removal: room sweep failed (the tick retries): show=%s: %v", committed.ShowID, err)
+			}
+		}
+		f.notifyVideoInvalidated(ctx, committed)
+		for _, uid := range guestUIDs {
+			f.dropFeatured(ctx, committed, uid) // no role: off the picture now
+		}
 	}
 	return &StaffGrantAnswer{ContactID: r.ContactID, Role: r.Role}, nil
 }
@@ -273,4 +303,86 @@ func (f *Facade) viewerAuthority(ctx context.Context, tx dal.ReadSession, show d
 		}
 	}
 	return member, staffGrantRefusal{ErrForbidden}
+}
+
+// GuestRemoval is the host's (Meetingus) removal of a guest from the show's
+// meeting: in tx, after its reads and before any write, it prepares ONE write
+// of next as the stage (at rev, by actor, so the stage revision becomes
+// rev+1) together with a permanent attendee Removal of guestUID (ban and
+// eject). It is called only after the stage was read, so the room exists;
+// any error, ErrRoomUnavailable included, refuses the removal.
+type GuestRemoval interface {
+	PrepareGuestRemovalInTx(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, actor, guestUID string, rev int, next CallInTurnStage) (CallInStageWrite, error)
+}
+
+// GuestRemovalSweeper is an optional GuestRemoval capability: after the
+// removal committed, sweep the show's room at once so the removed guest is
+// disconnected now, as a standalone revocation does, instead of at the next
+// lifecycle tick. Best effort: the committed removal queued a sweep that the
+// tick runs if this one fails (its error is logged, never returned). It
+// runs on the host's removal request, so it adds the sweep's provider calls
+// to that request's latency, as a standalone revocation does.
+type GuestRemovalSweeper interface {
+	SweepAfterGuestRemoval(ctx context.Context, show dal4askstage.ShowRef) error
+}
+
+// staffWrites applies its plans in order.
+type staffWrites []StaffGrantWrite
+
+func (w staffWrites) Apply(ctx context.Context) error {
+	for _, p := range w {
+		if err := p.Apply(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type stageApply func(context.Context) error
+
+func (a stageApply) Apply(ctx context.Context) error { return a(ctx) }
+
+// prepareGuestRemoval adds the guest's stage removal and Meetingus ban to the
+// role removal plan, in the same transaction. Each user found by the invites
+// is re-verified through tx as the contact's guest; none found means there is
+// no user to take off stage or ban (the role removal still goes ahead).
+func (f *Facade) prepareGuestRemoval(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, actor, contactID string, uids []string, roles StaffGrantWrite) (StaffGrantWrite, error) {
+	var guestUID string
+	for _, uid := range uids {
+		a, err := f.callInEntitlements.Read(ctx, tx, show, uid)
+		if noCallerRole(err) {
+			continue
+		}
+		if err != nil {
+			return nil, staffGrantUnavailable{err}
+		}
+		if a.ContactID != contactID || !slices.Contains(a.Roles, ParticipantRoleGuest) {
+			continue
+		}
+		if guestUID != "" {
+			return nil, staffGrantUnavailable{ErrInvalidState} // one contact, two users
+		}
+		guestUID = uid
+	}
+	if guestUID == "" {
+		return roles, nil
+	}
+	st, err := f.callInTurns.Read(ctx, tx, show)
+	if errors.Is(err, ErrRoomUnavailable) {
+		return roles, nil
+	}
+	if err != nil {
+		return nil, staffGrantUnavailable{err}
+	}
+	next := withoutGuest(st, guestUID)
+	// The room was read above: "no room" now is a fault, never a reason to
+	// drop the ban and eject (fail closed).
+	sw, err := f.guestRemoval.PrepareGuestRemovalInTx(ctx, tx, show, actor, guestUID, st.Rev, next)
+	if err != nil {
+		return nil, staffGrantUnavailable{err}
+	}
+	if !stageWriteMatches(sw, st.Rev, next) {
+		return nil, staffGrantUnavailable{ErrInvalidState}
+	}
+	return staffWrites{roles, stageApply(sw.Apply)}, nil
 }

@@ -49,6 +49,14 @@ describe('N2: refusals are translated by code', () => {
     expect(text('no_calendar_entry')).toContain('no date');
   });
 
+  it('tells a full stage and a lost guest apart from other refusals', () => {
+    const t = (status: number, code: string) =>
+      errorText(httpError(status, { error: { code } }), 'F');
+    expect(t(409, 'stage_full')).toContain('at most 6 people can be on air');
+    expect(t(404, 'guest_not_found')).toContain('no longer a guest');
+    expect(t(404, 'not_found')).not.toContain('guest');
+  });
+
   it('limit_reached says which limit', () => {
     const lim = (limit?: string) =>
       errorText(
@@ -146,6 +154,9 @@ describe('every route NAME the client calls has a backend contract golden', () =
   const TEMPLATE_GOLDENS: Record<string, readonly string[]> = {
     host: ['host_board_host.json'],
     board: ['live_live.json', 'list.json', 'page.json'],
+    // A10/A11 public reads (lane contract 2026-11-19, HTTP 1–3).
+    channel: ['channel.json'],
+    public_page: ['public_page.json', 'public_page_question.json'],
   };
 
   const scan = () => {
@@ -166,14 +177,17 @@ describe('every route NAME the client calls has a backend contract golden', () =
     // The planning screens' date routes are plain literals in planning-api.ts.
     for (const r of ['set_show_date', 'change_show_date', 'remove_show_date'])
       expect(routes).toContain(r);
-    expect([...templateRoots].sort()).toEqual(['board', 'host']);
+    expect([...templateRoots].sort()).toEqual([
+      'board',
+      'channel',
+      'host',
+      'public_page',
+    ]);
     const goldens = readdirSync(CONTRACT);
     const missing = [
       ...[...routes].filter((r) => !goldens.includes(`${r}.json`)),
       ...[...templateRoots].flatMap((r) =>
-        (TEMPLATE_GOLDENS[r] ?? [`${r}_*`]).filter(
-          (g) => !goldens.includes(g),
-        ),
+        (TEMPLATE_GOLDENS[r] ?? [`${r}_*`]).filter((g) => !goldens.includes(g)),
       ),
     ];
     expect(missing).toEqual([]);

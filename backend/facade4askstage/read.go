@@ -51,6 +51,12 @@ type LiveAnswer struct {
 	// StreamMode is a live video show's rtmp or none (L35): with none the
 	// page says the show is only for invited viewers.
 	StreamMode string `json:"streamMode,omitempty"`
+	// Watch are the host's public watch links (stream.watch).
+	Watch []dbo4askstage.StreamWatch `json:"watch,omitempty"`
+	// OnAir is true while a live video show's stage has at least one person
+	// on air who consented to be broadcast (the viewers' "starting soon"
+	// placeholder shows while it is false). Read, never stored.
+	OnAir bool `json:"onAir"`
 }
 
 // Live is T6: one read-only transaction reads S, B, O and the N tallies, so
@@ -137,6 +143,12 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 				}
 			}
 		}
+		if s.State == dbo4askstage.ShowStateLive && s.LevelKind() == dbo4askstage.LevelVideo {
+			var err error
+			if answer.OnAir, err = f.broadcastOnAir(ctx, tx, show); err != nil {
+				return err
+			}
+		}
 		if f.boostRanking != nil && f.boostEnrolled(show) && (s.State == dbo4askstage.ShowStateScheduled || s.State == dbo4askstage.ShowStateLive) {
 			answer.BoostRanking = f.boostRank(ctx, tx, show, o, answer.Counts)
 		}
@@ -150,6 +162,11 @@ func (f *Facade) readLive(ctx context.Context, show dal4askstage.ShowRef) (*Live
 	answer.State, answer.Submissions, answer.Current, answer.Mode, answer.StampID = b.State, b.Submissions, dbo4askstage.Value(b.Current), b.Mode, s.StampID
 	if s.LiveAt != nil && s.LevelKind() == dbo4askstage.LevelVideo {
 		answer.StreamMode = s.StreamMode()
+	}
+	// Watch links are a video show's: a plan switched back to text keeps
+	// stored links (edit does not clear them), but the page never plays them.
+	if s.State != dbo4askstage.ShowStateCancelled && s.LevelKind() == dbo4askstage.LevelVideo && s.Stream != nil {
+		answer.Watch = s.Stream.Watch
 	}
 	return answer, s, nil
 }

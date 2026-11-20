@@ -36,6 +36,7 @@ import type {
   BoardMode,
   LiveHeader,
   ShowState,
+  StreamWatch,
   Submissions,
 } from '../board/board-answers';
 import type {
@@ -116,6 +117,10 @@ export interface HostBoardAnswer extends BoardLabels {
   readonly asOf: string;
   /** True for a video show (it can have viewers). */
   readonly video?: boolean;
+  /** Host role only: public or unlisted (AP-6d), for Studio's switch. */
+  readonly visibility?: 'public' | 'unlisted';
+  /** A video show's stream.watch, never cached; left out when none is set. */
+  readonly watch?: readonly StreamWatch[];
   /** True for a demo (a 10-minute video show with caps). */
   readonly demo?: boolean;
   /** Once live: `none` means nothing is streamed out. */
@@ -128,6 +133,11 @@ export interface HostBoardAnswer extends BoardLabels {
   readonly demoCaps?: DemoCaps;
   /** `failed` once the vertical (9:16) feed stopped; the main stream stays live. */
   readonly verticalStatus?: 'failed';
+  /** The live stream's instance IDs, for the Studio status line (A15). */
+  readonly streamInstances?: {
+    readonly landscape: string;
+    readonly portrait?: string;
+  };
 }
 
 /** Body of every question command (QuestionCommandBody; requestID optional on the server). */
