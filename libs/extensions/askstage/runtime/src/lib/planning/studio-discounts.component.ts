@@ -27,8 +27,10 @@ import { IonLabel } from '@ionic/angular/ion-label';
 import { IonList } from '@ionic/angular/ion-list';
 import { IonNote } from '@ionic/angular/ion-note';
 import { IonSkeletonText } from '@ionic/angular/ion-skeleton-text';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SneatApiService } from '@sneat/api';
-import { firstValueFrom } from 'rxjs';
+import { SneatAuthStateService } from '@sneat/auth-core';
+import { distinctUntilChanged, firstValueFrom, map } from 'rxjs';
 import { CopyLinkComponent } from './copy-link.component';
 import { DISCOUNT_SOURCE_PATTERN } from './discount-links';
 
@@ -256,8 +258,13 @@ const VOUCHER_TEXT: Readonly<Record<VoucherState, string>> = {
                   labelPlacement="stacked"
                   placeholder="youtube"
                   maxlength="32"
+                  autocapitalize="off"
                   [value]="source()"
-                  (ionInput)="source.set($any($event).detail.value ?? '')"
+                  (ionInput)="
+                    source.set(
+                      ($any($event).detail.value ?? '').trim().toLowerCase()
+                    )
+                  "
                 />
                 <ion-button
                   slot="end"
@@ -300,8 +307,31 @@ export class StudioDiscountsComponent {
     DISCOUNT_SOURCE_PATTERN.test(this.source()),
   );
 
+  /** Each signed-in account's load; an older answer is dropped. */
+  private generation = 0;
+
   constructor() {
-    void this.load();
+    const auth = inject(SneatAuthStateService, { optional: true });
+    if (!auth) {
+      void this.load();
+      return;
+    }
+    // Load for the signed-in account, again when it changes; none: off.
+    auth.authUser
+      .pipe(
+        map((user) =>
+          user && user.isAnonymous !== true ? user.uid : undefined,
+        ),
+        distinctUntilChanged(),
+        takeUntilDestroyed(),
+      )
+      .subscribe((uid) => {
+        if (uid) void this.load();
+        else {
+          this.generation++;
+          this.state.set({ kind: 'off' });
+        }
+      });
   }
 
   protected linkOf(kind: 'voucher' | 'code', id: string): string {
@@ -311,10 +341,15 @@ export class StudioDiscountsComponent {
   }
 
   async load(): Promise<void> {
+    const generation = ++this.generation;
     this.state.set({ kind: 'loading' });
+    this.error.set('');
     try {
-      this.state.set({ kind: 'ready', discounts: await this.api.list() });
+      const discounts = await this.api.list();
+      if (generation === this.generation)
+        this.state.set({ kind: 'ready', discounts });
     } catch (err) {
+      if (generation !== this.generation) return;
       const off =
         err instanceof HttpErrorResponse &&
         (err.status === 404 || err.status === 503 || err.status === 401);
@@ -328,23 +363,37 @@ export class StudioDiscountsComponent {
       this.state.set({ kind: 'ready', discounts: f(st.discounts) });
   }
 
+  /**
+   * Runs one action. Only revoking the voucher has a conflict of its own (it
+   * is used or held by a checkout): its state is then reloaded, so the card
+   * shows what is true now.
+   */
   private async act(
     action: () => Promise<void>,
     failure: string,
+    voucherConflict = false,
   ): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set('');
+    let conflict = false;
     try {
       await action();
     } catch (err) {
+      conflict =
+        voucherConflict &&
+        err instanceof HttpErrorResponse &&
+        err.status === 409;
       this.error.set(
-        err instanceof HttpErrorResponse && err.status === 409
-          ? 'This voucher is used or held by a checkout.'
-          : failure,
+        conflict ? 'This voucher is used or held by a checkout.' : failure,
       );
     } finally {
       this.busy.set(false);
+    }
+    if (conflict) {
+      const message = this.error();
+      await this.load();
+      this.error.set(message);
     }
   }
 
@@ -368,13 +417,17 @@ export class StudioDiscountsComponent {
   protected revokeVoucher(v: VoucherSummary): Promise<void> {
     const id = v.id;
     if (!id) return Promise.resolve();
-    return this.act(async () => {
-      await this.api.revoke(id);
-      this.update((d) => ({
-        ...d,
-        voucher: { ...d.voucher, state: 'revoked' },
-      }));
-    }, 'The voucher could not be revoked. Try again.');
+    return this.act(
+      async () => {
+        await this.api.revoke(id);
+        this.update((d) => ({
+          ...d,
+          voucher: { ...d.voucher, state: 'revoked' },
+        }));
+      },
+      'The voucher could not be revoked. Try again.',
+      true,
+    );
   }
 
   protected revoke(id: string): Promise<void> {

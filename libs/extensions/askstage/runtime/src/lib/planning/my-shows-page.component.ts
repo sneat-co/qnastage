@@ -68,7 +68,7 @@ import { CANCEL_CONFIRM, cancelErrorText } from './planning-actions';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { planningErrorText } from './planning-errors';
 import { ChangeDateFormComponent } from './change-date-form.component';
-import { AskstageDiscountLinks, isVoucherID } from './discount-links';
+import { AskstageDiscountLinks } from './discount-links';
 import { StudioDiscountsComponent } from './studio-discounts.component';
 
 type ListState =
@@ -454,7 +454,10 @@ export class MyShowsPageComponent {
       const code = this.code();
       untracked(() => {
         if (this.discountLinks.capture(voucher, code))
-          this.$heldDiscount.set(isVoucherID(voucher) ? '€15' : '€10');
+          // The discount checkout will use: a held voucher wins over a code.
+          this.$heldDiscount.set(
+            this.discountLinks.effective() === 'voucher' ? '€15' : '€10',
+          );
       });
     });
     effect(() => {

@@ -1,8 +1,11 @@
 import { DOCUMENT } from '@angular/common';
 import { Injector } from '@angular/core';
+import { SneatAuthStateService } from '@sneat/auth-core';
+import { BehaviorSubject } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   appliedDiscount,
+  paidCentsOf,
   AskstageDiscountLinks,
   DISCOUNT_LINKS_KEY,
   DISCOUNT_SOURCE_PATTERN,
@@ -15,11 +18,19 @@ import {
 const VOUCHER = 'V7K2QX9MPA';
 const CODE = 'ASK7QX2P';
 
-function links(doc: unknown = document): AskstageDiscountLinks {
+type AuthUser = { uid: string; isAnonymous?: boolean } | null | undefined;
+
+function links(
+  doc: unknown = document,
+  user?: BehaviorSubject<AuthUser>,
+): AskstageDiscountLinks {
   return Injector.create({
     providers: [
       { provide: DOCUMENT, useValue: doc },
       { provide: AskstageDiscountLinks, useClass: AskstageDiscountLinks },
+      ...(user
+        ? [{ provide: SneatAuthStateService, useValue: { authUser: user } }]
+        : []),
     ],
   }).get(AskstageDiscountLinks);
 }
@@ -47,15 +58,22 @@ describe('discount reasons and shapes', () => {
       discountCents: 1000,
       paidCents: 900,
     };
-    expect(appliedDiscount(d)).toBe(true);
-    expect(appliedDiscount(undefined)).toBe(false);
-    expect(appliedDiscount({ ...d, kind: undefined })).toBe(false);
-    expect(appliedDiscount({ ...d, codeID: undefined })).toBe(false);
-    expect(appliedDiscount({ ...d, discountCents: 0, paidCents: 1900 })).toBe(
-      false,
-    );
-    expect(appliedDiscount({ ...d, discountCents: 1.5 })).toBe(false);
-    expect(appliedDiscount({ ...d, paidCents: 1900 })).toBe(false);
+    expect(appliedDiscount(d, 1900)).toBe(true);
+    expect(appliedDiscount(undefined, 1900)).toBe(false);
+    expect(appliedDiscount({ ...d, kind: undefined }, 1900)).toBe(false);
+    expect(appliedDiscount({ ...d, codeID: undefined }, 1900)).toBe(false);
+    expect(
+      appliedDiscount({ ...d, discountCents: 0, paidCents: 1900 }, 1900),
+    ).toBe(false);
+    expect(appliedDiscount({ ...d, discountCents: 1.5 }, 1900)).toBe(false);
+    expect(appliedDiscount({ ...d, paidCents: 1900 }, 1900)).toBe(false);
+    // Another list price than the offer's: neither line nor total applies it.
+    expect(appliedDiscount(d, 2900)).toBe(false);
+    expect(paidCentsOf(d, 2900)).toBe(2900);
+    expect(paidCentsOf(d, 1900)).toBe(900);
+    const negative = { ...d, listCents: 500, paidCents: -500 };
+    expect(appliedDiscount(negative, 500)).toBe(false);
+    expect(appliedDiscount({ ...d, paidCents: 900.5 }, 1900)).toBe(false);
   });
 
   it('knows voucher, code and source shapes', () => {
@@ -71,25 +89,94 @@ describe('discount reasons and shapes', () => {
 });
 
 describe('AskstageDiscountLinks', () => {
-  it('keeps a link’s IDs, voucher first, newest per kind', () => {
+  it('keeps a link’s IDs, voucher first, newest per kind, each at its time', () => {
     const l = links();
     expect(l.codes()).toEqual([]);
+    expect(l.effective()).toBeUndefined();
     expect(l.capture('bad', 'worse')).toBe(false);
-    const at = new Date('2026-11-20T10:00:00.000Z');
-    expect(l.capture(undefined, CODE, at)).toBe(true);
-    expect(l.capture(VOUCHER, undefined, at)).toBe(true);
+    const t1 = new Date('2026-11-20T10:00:00.000Z');
+    const t2 = new Date('2026-11-20T11:00:00.000Z');
+    expect(l.capture(undefined, CODE, t1)).toBe(true);
+    expect(l.effective()).toBe('code');
+    expect(l.capture(VOUCHER, undefined, t2)).toBe(true);
+    expect(l.effective()).toBe('voucher');
     expect(l.read()).toEqual({
       voucher: VOUCHER,
       code: CODE,
-      at: at.toISOString(),
+      voucherAt: t2.toISOString(),
+      codeAt: t1.toISOString(),
     });
     expect(l.codes()).toEqual([VOUCHER, CODE]);
     expect(l.referralObservations()).toEqual([
-      { code: VOUCHER, at: at.toISOString() },
-      { code: CODE, at: at.toISOString() },
+      { code: VOUCHER, at: t2.toISOString() },
+      { code: CODE, at: t1.toISOString() },
     ]);
-    expect(l.capture(undefined, 'BSK7QX2P', at)).toBe(true);
+    expect(l.capture(undefined, 'BSK7QX2P', t2)).toBe(true);
     expect(l.codes()).toEqual([VOUCHER, 'BSK7QX2P']);
+  });
+
+  it('reads an older device’s one time for both links', () => {
+    const at = '2026-11-20T10:00:00.000Z';
+    localStorage.setItem(
+      DISCOUNT_LINKS_KEY,
+      JSON.stringify({ voucher: VOUCHER, code: CODE, at }),
+    );
+    expect(links().read()).toEqual({
+      voucher: VOUCHER,
+      code: CODE,
+      voucherAt: at,
+      codeAt: at,
+    });
+  });
+
+  it('forgets what a checkout proved can never apply', () => {
+    const l = links();
+    l.capture(VOUCHER, CODE);
+    l.settle([VOUCHER, CODE], undefined);
+    l.settle([VOUCHER, CODE], 'not_allowed'); // a price or plan thing: kept
+    l.settle([VOUCHER, CODE], 'own_discount'); // which one is unknown: kept
+    expect(l.codes()).toEqual([VOUCHER, CODE]);
+    l.settle([CODE], 'expired');
+    expect(l.codes()).toEqual([VOUCHER]);
+    l.settle([VOUCHER], 'voucher_used');
+    expect(l.codes()).toEqual([]);
+    expect(localStorage.getItem(DISCOUNT_LINKS_KEY)).toBeNull();
+    l.capture(VOUCHER, CODE);
+    l.settle([VOUCHER], 'revoked');
+    expect(l.codes()).toEqual([CODE]);
+    l.capture(VOUCHER, undefined);
+    l.settle([VOUCHER, CODE], 'already_purchased');
+    expect(l.codes()).toEqual([]);
+    l.capture(VOUCHER, undefined);
+    l.settle([VOUCHER], 'discount_used');
+    expect(l.codes()).toEqual([]);
+  });
+
+  it('keeps links for the account first signed in with them', () => {
+    const user = new BehaviorSubject<AuthUser>(undefined);
+    const l = links(document, user);
+    l.capture(VOUCHER, undefined); // opened signed out
+    expect(l.read().owner).toBeUndefined();
+    user.next({ uid: 'guest', isAnonymous: true });
+    expect(l.read().owner).toBeUndefined();
+    user.next({ uid: 'uA' });
+    expect(l.read().owner).toBe('uA');
+    expect(l.codes()).toEqual([VOUCHER]);
+    l.capture(undefined, CODE);
+    expect(l.read().owner).toBe('uA');
+    l.settle([CODE], 'expired');
+    expect(l.read()).toEqual(expect.objectContaining({ owner: 'uA' }));
+    user.next({ uid: 'uB' }); // another account on this browser
+    expect(l.codes()).toEqual([]);
+    user.next(null);
+    expect(l.codes()).toEqual([VOUCHER]); // signed out: no account to compare
+    // A link opened while signed in belongs to that account at once.
+    localStorage.clear();
+    user.next({ uid: 'uB' });
+    l.capture(undefined, CODE);
+    expect(l.read().owner).toBe('uB');
+    l.clear();
+    expect(l.codes()).toEqual([]);
   });
 
   it('ignores stored data it does not recognise', () => {
@@ -111,7 +198,7 @@ describe('AskstageDiscountLinks', () => {
   it('works without storage', () => {
     const none = links({ defaultView: null });
     expect(none.read()).toEqual({});
-    expect(none.capture(VOUCHER, undefined)).toBe(true); // nothing to keep it in
+    expect(none.capture(VOUCHER, undefined)).toBe(false); // nothing to keep it in
     const throwing = links({
       get defaultView() {
         throw new Error('blocked');

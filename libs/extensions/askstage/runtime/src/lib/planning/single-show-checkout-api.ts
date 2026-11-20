@@ -3,7 +3,7 @@ import { inject, Injectable, InjectionToken } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom } from 'rxjs';
 import type { ShowRefBody } from './planning-api';
-import { appliedDiscount, type FirstDiscount } from './discount-links';
+import { paidCentsOf, type FirstDiscount } from './discount-links';
 
 /** Explicit host opt-in for an authenticated, isolated TEST rehearsal only. */
 export const ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED =
@@ -48,9 +48,7 @@ export interface SingleShowQuote extends ShowRefBody {
 
 /** What the show's checkout charges: the list price less an applied discount. */
 export function singleShowPaidCents(q: SingleShowQuote): number {
-  return appliedDiscount(q.discount) && q.discount.listCents === q.priceCents
-    ? q.discount.paidCents
-    : q.priceCents;
+  return paidCentsOf(q.discount, q.priceCents);
 }
 
 export interface OpenSingleShowBody extends ShowRefBody {

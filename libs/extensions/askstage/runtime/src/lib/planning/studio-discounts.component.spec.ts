@@ -1,9 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { SneatApiService } from '@sneat/api';
+import { SneatAuthStateService } from '@sneat/auth-core';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { settle } from './planning-fakes.testing';
 import {
@@ -172,8 +173,9 @@ describe('StudioDiscountsComponent', () => {
     const { fixture, q } = await mount(api);
     q('revoke-code')?.click();
     await settle(fixture);
+    // A code's conflict is not the voucher's.
     expect(q('discounts-error')?.textContent).toContain(
-      'This voucher is used or held by a checkout.',
+      'The code could not be revoked. Try again.',
     );
     api.createVoucher.mockRejectedValueOnce(new Error('offline'));
     q('create-voucher')?.click();
@@ -196,6 +198,72 @@ describe('StudioDiscountsComponent', () => {
     await first;
     await c.revokeVoucher({}); // no voucher ID: nothing to revoke
     expect(api.revoke).toHaveBeenCalledTimes(2);
+  });
+
+  it('reloads the voucher a conflicting revoke left as it was', async () => {
+    let state: 'left' | 'used' = 'left';
+    const api = fakeApi(async () =>
+      discounts({ voucher: { month: '2026-11', state, id: 'V7K2QX9MPA' } }),
+    );
+    api.revoke.mockImplementationOnce(async () => {
+      state = 'used';
+      throw new HttpErrorResponse({ status: 409 });
+    });
+    const { fixture, q } = await mount(api);
+    q('revoke-voucher')?.click();
+    await settle(fixture);
+    expect(api.list).toHaveBeenCalledTimes(2);
+    expect(q('discounts-error')?.textContent).toContain(
+      'This voucher is used or held by a checkout.',
+    );
+    expect(q('revoke-voucher')).toBeNull(); // a used voucher can not be revoked
+  });
+
+  it('loads for the signed-in account, again when it changes', async () => {
+    const user = new BehaviorSubject<
+      { uid: string; isAnonymous?: boolean } | null | undefined
+    >(undefined);
+    const api = fakeApi(async () => discounts());
+    TestBed.configureTestingModule({
+      imports: [StudioDiscountsComponent],
+      providers: [
+        { provide: ASKSTAGE_STUDIO_DISCOUNTS_API, useValue: api },
+        { provide: SneatAuthStateService, useValue: { authUser: user } },
+      ],
+    });
+    const fixture = TestBed.createComponent(StudioDiscountsComponent);
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(api.list).not.toHaveBeenCalled(); // restoring sign-in: nothing yet
+    expect(root.querySelector('[data-test="studio-discounts"]')).toBeNull();
+    user.next({ uid: 'uA' });
+    await settle(fixture);
+    expect(api.list).toHaveBeenCalledTimes(1);
+    expect(root.querySelectorAll('[data-test="code"]')).toHaveLength(1);
+    user.next({ uid: 'uA' }); // the same account: no reload
+    user.next({ uid: 'uB' });
+    await settle(fixture);
+    expect(api.list).toHaveBeenCalledTimes(2);
+    // An older account's late answer is dropped.
+    let answer!: (d: StudioDiscounts) => void;
+    api.list.mockImplementationOnce(
+      () => new Promise<StudioDiscounts>((r) => (answer = r)),
+    );
+    user.next({ uid: 'uC' });
+    user.next({ uid: 'guest', isAnonymous: true });
+    answer(discounts({ codes: [] }));
+    await settle(fixture);
+    expect(root.querySelector('[data-test="studio-discounts"]')).toBeNull();
+    // A late failure of an older load is dropped too.
+    let fail!: (e: unknown) => void;
+    api.list.mockImplementationOnce(
+      () => new Promise<StudioDiscounts>((_, r) => (fail = r)),
+    );
+    user.next({ uid: 'uD' });
+    user.next(null);
+    fail(new HttpErrorResponse({ status: 500 }));
+    await settle(fixture);
+    expect(root.querySelector('[data-test="discounts-failed"]')).toBeNull();
   });
 
   it('hides itself when the server has no discounts, and retries a failure', async () => {

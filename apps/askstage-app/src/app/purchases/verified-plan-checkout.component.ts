@@ -15,6 +15,7 @@ import {
   AskstageDiscountLinks,
   appliedDiscount,
   discountReasonText,
+  paidCentsOf,
   paidShowAudienceBracket,
 } from '@sneat/extension-askstage';
 import { showsPerPlan } from '../checkout/checkout-selection';
@@ -91,9 +92,7 @@ export class VerifiedPlanCheckoutComponent {
   protected readonly reasonText = discountReasonText;
   /** The pack's paid amount: its list price less an applied discount. */
   protected readonly paidOf = (q: VerifiedPurchaseQuote) =>
-    appliedDiscount(q.discount) && q.discount.listCents === q.amountMinor
-      ? q.discount.paidCents
-      : q.amountMinor;
+    paidCentsOf(q.discount, q.amountMinor);
   protected readonly showDrafts = signal(false);
   protected readonly drafts = resource({
     params: () => (this.showDrafts() ? this.scope() : undefined),
@@ -283,9 +282,9 @@ export class VerifiedPlanCheckoutComponent {
         return;
       }
       const requestID = crypto.randomUUID();
-      // One-off packs may take a first-purchase discount the device holds.
-      const codes =
-        plan === 'pack5' || plan === 'pack10' ? this.discountLinks.codes() : [];
+      // Any plan presents the discount the device holds: the server
+      // decides, and says why a plan (a subscription) takes none.
+      const codes = this.discountLinks.codes();
       const q = await this.api.quoteCheckout(
         spaceID,
         channel,
@@ -297,6 +296,8 @@ export class VerifiedPlanCheckoutComponent {
       if (!this.accept(q)) throw new Error('Incomplete purchase quote');
       this.reviewedRequestID = requestID;
       this.verified.set(q);
+      // The quote is signed: a discount it proved can never apply is forgotten.
+      this.discountLinks.settle(codes, q.discount?.reason);
     } catch (err) {
       if (!this.current(generation)) return;
       if (this.observeOnly()) {

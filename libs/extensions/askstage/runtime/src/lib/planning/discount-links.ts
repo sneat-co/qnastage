@@ -4,7 +4,8 @@
 // codes (its creator becomes the referrer) and checkout sends it as the
 // discount. The server decides whether it applies; nothing here is trusted.
 import { DOCUMENT } from '@angular/common';
-import { inject, Injectable } from '@angular/core';
+import { DestroyRef, inject, Injectable } from '@angular/core';
+import { SneatAuthStateService } from '@sneat/auth-core';
 
 export const DISCOUNT_LINKS_KEY = 'askstage.discountLinks';
 
@@ -16,9 +17,23 @@ export const DISCOUNT_SOURCE_PATTERN = /^[a-z0-9_-]{1,32}$/;
 export interface HeldDiscounts {
   readonly voucher?: string;
   readonly code?: string;
-  /** When the last link was opened (ISO). */
-  readonly at?: string;
+  /** When the voucher's link was opened (ISO). */
+  readonly voucherAt?: string;
+  /** When the code's link was opened (ISO). */
+  readonly codeAt?: string;
+  /** The signed-in account that first saw them on this device. */
+  readonly owner?: string;
 }
+
+/** Reasons that end a held discount on this device: it can never apply. */
+const SPENT_FOR_ACCOUNT = new Set(['already_purchased', 'discount_used']);
+const SPENT_DISCOUNT = new Set([
+  'own_discount',
+  'voucher_used',
+  'expired',
+  'revoked',
+  'not_found',
+]);
 
 /** The server's FirstDiscount: listCents − discountCents = paidCents. */
 export interface FirstDiscount {
@@ -52,9 +67,13 @@ export function discountReasonText(reason: string | undefined): string {
   return (reason && REASONS[reason]) || 'This discount does not apply.';
 }
 
-/** A discount that takes money off. */
+/**
+ * A discount that takes money off the list price: its line and the amount
+ * to pay use this one predicate, so they never disagree.
+ */
 export function appliedDiscount(
   d: FirstDiscount | undefined,
+  listCents: number,
 ): d is FirstDiscount & { kind: 'voucher' | 'code'; codeID: string } {
   return (
     !!d &&
@@ -62,8 +81,19 @@ export function appliedDiscount(
     !!d.codeID &&
     Number.isSafeInteger(d.discountCents) &&
     d.discountCents > 0 &&
+    Number.isSafeInteger(d.paidCents) &&
+    d.paidCents >= 0 &&
+    d.listCents === listCents &&
     d.paidCents === d.listCents - d.discountCents
   );
+}
+
+/** What is paid: the list price less an applied discount. */
+export function paidCentsOf(
+  d: FirstDiscount | undefined,
+  listCents: number,
+): number {
+  return appliedDiscount(d, listCents) ? d.paidCents : listCents;
 }
 
 export function isVoucherID(value: unknown): value is string {
@@ -76,6 +106,22 @@ export function isDiscountCodeID(value: unknown): value is string {
 @Injectable({ providedIn: 'root' })
 export class AskstageDiscountLinks {
   private readonly doc = inject(DOCUMENT);
+  /** The signed-in (non-guest) account, undefined when none or unknown. */
+  private uid: string | undefined;
+
+  constructor() {
+    // Held links belong to the first account signed in with them: another
+    // account on this device (a shared browser) never inherits them.
+    const auth = inject(SneatAuthStateService, { optional: true });
+    const sub = auth?.authUser.subscribe((user) => {
+      this.uid = user && user.isAnonymous !== true ? user.uid : undefined;
+      if (!this.uid) return;
+      const held = this.read();
+      if ((held.voucher || held.code) && !held.owner)
+        this.write({ ...held, owner: this.uid });
+    });
+    inject(DestroyRef).onDestroy(() => sub?.unsubscribe());
+  }
 
   private storage(): Storage | undefined {
     try {
@@ -91,35 +137,92 @@ export class AskstageDiscountLinks {
         this.storage()?.getItem(DISCOUNT_LINKS_KEY) ?? '{}',
       );
       if (!raw || typeof raw !== 'object') return {};
+      const when = (v: unknown) =>
+        typeof v === 'string' && Number.isFinite(Date.parse(v)) ? v : undefined;
+      // An older device kept one time for both links.
+      const voucherAt = when(raw.voucherAt) ?? when(raw.at);
+      const codeAt = when(raw.codeAt) ?? when(raw.at);
+      const owner = typeof raw.owner === 'string' ? raw.owner : undefined;
+      if (owner && this.uid && owner !== this.uid) return {}; // another account's
       return {
         ...(isVoucherID(raw.voucher) ? { voucher: raw.voucher } : {}),
         ...(isDiscountCodeID(raw.code) ? { code: raw.code } : {}),
-        ...(typeof raw.at === 'string' && Number.isFinite(Date.parse(raw.at))
-          ? { at: raw.at }
-          : {}),
+        ...(isVoucherID(raw.voucher) && voucherAt ? { voucherAt } : {}),
+        ...(isDiscountCodeID(raw.code) && codeAt ? { codeAt } : {}),
+        ...(owner ? { owner } : {}),
       };
     } catch {
       return {};
     }
   }
 
-  /** Keeps a link's voucher or code; a new one replaces the held one of its kind. */
-  capture(voucher: unknown, code: unknown, now = new Date()): boolean {
-    const v = isVoucherID(voucher) ? voucher : undefined;
-    const c = isDiscountCodeID(code) ? code : undefined;
-    if (!v && !c) return false;
-    const held = {
-      ...this.read(),
-      ...(v ? { voucher: v } : {}),
-      ...(c ? { code: c } : {}),
-      at: now.toISOString(),
-    };
+  private write(held: HeldDiscounts): boolean {
+    const store = this.storage();
+    if (!store) return false; // nothing can be kept on this device
     try {
-      this.storage()?.setItem(DISCOUNT_LINKS_KEY, JSON.stringify(held));
+      if (held.voucher || held.code)
+        store.setItem(DISCOUNT_LINKS_KEY, JSON.stringify(held));
+      else store.removeItem(DISCOUNT_LINKS_KEY);
       return true;
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Keeps a link's voucher or code, each with when its link was opened; a
+   * new one replaces the held one of its kind. False when nothing could be
+   * kept (no valid ID, or no storage on this device).
+   */
+  capture(voucher: unknown, code: unknown, now = new Date()): boolean {
+    const v = isVoucherID(voucher) ? voucher : undefined;
+    const c = isDiscountCodeID(code) ? code : undefined;
+    if (!v && !c) return false;
+    const at = now.toISOString();
+    const held = this.read();
+    return this.write({
+      ...held,
+      ...(v ? { voucher: v, voucherAt: at } : {}),
+      ...(c ? { code: c, codeAt: at } : {}),
+      ...(this.uid ? { owner: held.owner ?? this.uid } : {}),
+    });
+  }
+
+  /** The discount checkout will try first: the voucher wins. */
+  effective(): 'voucher' | 'code' | undefined {
+    const held = this.read();
+    return held.voucher ? 'voucher' : held.code ? 'code' : undefined;
+  }
+
+  /** Forgets every held discount (sign-out, or an account that used its one). */
+  clear(): void {
+    this.write({});
+  }
+
+  /**
+   * Forgets what a checkout's answer proves can never apply: all held
+   * discounts when the account is past its first purchase or used its
+   * discount; the one presented discount when it is the account's own,
+   * used, expired, revoked or unknown.
+   */
+  settle(presented: readonly string[], reason: string | undefined): void {
+    if (!reason) return;
+    if (SPENT_FOR_ACCOUNT.has(reason)) {
+      this.clear();
+      return;
+    }
+    if (!SPENT_DISCOUNT.has(reason) || presented.length !== 1) return;
+    const held = this.read();
+    const [id] = presented;
+    this.write({
+      ...(held.voucher && held.voucher !== id
+        ? { voucher: held.voucher, voucherAt: held.voucherAt }
+        : {}),
+      ...(held.code && held.code !== id
+        ? { code: held.code, codeAt: held.codeAt }
+        : {}),
+      ...(held.owner ? { owner: held.owner } : {}),
+    });
   }
 
   /** The held IDs, voucher first (it wins when both apply). */
@@ -128,10 +231,15 @@ export class AskstageDiscountLinks {
     return [held.voucher, held.code].filter((c): c is string => !!c);
   }
 
-  /** The held IDs as create_show referral observations. */
+  /** The held IDs as create_show referral observations, each at its own time. */
   referralObservations(): { code: string; at: string }[] {
     const held = this.read();
-    const at = held.at ?? new Date(0).toISOString();
-    return this.codes().map((code) => ({ code, at }));
+    const epoch = new Date(0).toISOString();
+    return [
+      ...(held.voucher
+        ? [{ code: held.voucher, at: held.voucherAt ?? epoch }]
+        : []),
+      ...(held.code ? [{ code: held.code, at: held.codeAt ?? epoch }] : []),
+    ];
   }
 }

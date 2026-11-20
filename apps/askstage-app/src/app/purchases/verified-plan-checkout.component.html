@@ -121,7 +121,7 @@
         {{ q.amountMinor / (100 * units[q.plan]) | currency: q.currency }}
       </dd>
       @if (q.discount; as d) {
-        @if (applied(d)) {
+        @if (applied(d, q.amountMinor)) {
           <dt>List price</dt>
           <dd data-test="pack-list-price">
             {{ q.amountMinor / 100 | currency: q.currency }}

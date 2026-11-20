@@ -125,7 +125,7 @@ import {
               ></ion-item
             >
             @if (offer.discount; as d) {
-              @if (applied(d)) {
+              @if (applied(d, offer.priceCents)) {
                 <ion-item data-test="single-show-discount"
                   ><ion-label class="ion-text-wrap"
                     >First-purchase discount: −{{ price(d.discountCents) }} ·
@@ -407,6 +407,11 @@ export class SingleShowCheckoutComponent {
           chargeID: checkout.chargeID,
           createdAt: Date.now(),
         });
+        // A discount this checkout proved can never apply is forgotten.
+        this.discountLinks.settle(
+          ref.discountCodes ?? [],
+          fresh.discount?.reason,
+        );
         this.navigate(url);
       } else {
         this.accepted.set(false);

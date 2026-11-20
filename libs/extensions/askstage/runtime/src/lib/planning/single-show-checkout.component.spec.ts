@@ -550,6 +550,51 @@ describe('single-show checkout first-purchase discount', () => {
     expect(text).toContain('for this show at €39.00 EUR');
   });
 
+  it('forgets, once its checkout opens, a discount that can never apply', async () => {
+    localStorage.setItem(
+      DISCOUNT_LINKS_KEY,
+      JSON.stringify({ code: held.code, codeAt: held.at }),
+    );
+    api.quote.mockResolvedValue({
+      ...offer,
+      discount: {
+        listCents: 3900,
+        discountCents: 0,
+        paidCents: 3900,
+        reason: 'expired',
+      },
+    });
+    const f = setup(true);
+    await settle(f);
+    expect(localStorage.getItem(DISCOUNT_LINKS_KEY)).not.toBeNull(); // still this checkout's
+    consent(f);
+    click(f, 'open-single-show-checkout');
+    await settle(f);
+    expect(api.open).toHaveBeenCalledWith(
+      expect.objectContaining({ discountCodes: [held.code] }),
+    );
+    expect(localStorage.getItem(DISCOUNT_LINKS_KEY)).toBeNull();
+  });
+
+  it('shows no discount line for another list price than the offer’s', async () => {
+    api.quote.mockResolvedValue({
+      ...offer,
+      discount: {
+        kind: 'voucher',
+        codeID: held.voucher,
+        listCents: 2900,
+        discountCents: 1500,
+        paidCents: 1400,
+      },
+    });
+    const f = setup(true);
+    const text = await settle(f);
+    expect(
+      f.nativeElement.querySelector('[data-test="single-show-discount"]'),
+    ).toBeNull();
+    expect(text).toContain('for this show at €39.00 EUR');
+  });
+
   it('never sends a discount for the demo', async () => {
     api.quote.mockResolvedValue({
       ...offer,

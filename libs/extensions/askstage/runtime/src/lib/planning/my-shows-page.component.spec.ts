@@ -134,6 +134,20 @@ describe('MyShowsPageComponent discounts (Studio)', () => {
     });
   }
 
+  it('names the voucher a code link leaves in effect', async () => {
+    localStorage.setItem(
+      DISCOUNT_LINKS_KEY,
+      JSON.stringify({ voucher: 'V7K2QX9MPA' }),
+    );
+    const { fixture } = setup();
+    fixture.componentRef.setInput('code', 'ASK7QX2P');
+    await settle(fixture);
+    // The voucher wins at checkout, so the saved discount is its €15.
+    expect(el(fixture, 'discount-held').textContent).toContain(
+      '€15 off your first paid show',
+    );
+  });
+
   it('ignores a malformed link, and shows the Studio discounts section', async () => {
     const { fixture } = setup();
     fixture.componentRef.setInput('voucher', 'not-a-voucher');

@@ -1011,6 +1011,51 @@ describe('organizer purchase management', () => {
     ).toContain('Link your channel to use this discount');
     expect(root.querySelector('[data-test="pack-list-price"]')).toBeNull();
   });
+  it('forgets a held discount the quote proved this account can never use', async () => {
+    localStorage.setItem(
+      DISCOUNT_LINKS_KEY,
+      JSON.stringify({ code: 'ASK7QX2P', codeAt: '2026-11-20T10:00:00.000Z' }),
+    );
+    try {
+      api.list.mockResolvedValue({ purchases: [] });
+      api.quoteCheckout.mockImplementationOnce(async (_s, channel, plan) => ({
+        ...channel,
+        handle: '@verified-channel',
+        subscribers: 1010,
+        tier: '1',
+        amountMinor: 12500,
+        currency: 'EUR',
+        plan,
+        revision: 'receipt-1',
+        discount: {
+          listCents: 12500,
+          discountCents: 0,
+          paidCents: 12500,
+          reason: 'already_purchased',
+        },
+      }));
+      const h = await RouterTestingHarness.create(
+        '/purchases?space=a&tier=0&plan=pack10',
+      );
+      await settle(h);
+      await enterChannel(h);
+      await reviewPrice(h);
+      expect(api.quoteCheckout).toHaveBeenCalledWith(
+        'a',
+        { platform: 'youtube', handle: '@creator' },
+        'pack10',
+        expect.any(String),
+        ['ASK7QX2P'],
+      );
+      const root = h.routeNativeElement as HTMLElement;
+      expect(
+        root.querySelector('[data-test="pack-no-discount"]')?.textContent,
+      ).toContain('Discounts apply to a first purchase only.');
+      expect(localStorage.getItem(DISCOUNT_LINKS_KEY)).toBeNull();
+    } finally {
+      localStorage.removeItem(DISCOUNT_LINKS_KEY);
+    }
+  });
   it('checks only the saved original for the signed buyer after admissions close', async () => {
     TestBed.overrideProvider(ASKSTAGE_OPEN_CHECKOUT_PLANS, { useValue: [] });
     api.list.mockResolvedValue({
