@@ -9,10 +9,12 @@ import {
   type Routes,
   UrlSerializer,
 } from '@angular/router';
-import { authRoutes } from '@sneat/auth-ui';
+import { authRoutes, ssoRoutes } from '@sneat/auth-ui';
 import { filter, firstValueFrom } from 'rxjs';
 import { vi } from 'vitest';
 import {
+  askstageAuthRoutes,
+  askstageRouterRoutes,
   AskstageUrlSerializer,
   provideAskstageRouter,
   withAppAliases,
@@ -163,13 +165,14 @@ describe('canonical-root AskStage navigation with /app assets', () => {
       queryParams: { space: 'a' },
     });
     expect(router.serializeUrl(link)).toBe('/shows/?space=a');
-    expect(await router.navigate(['/shows'], { queryParams: { space: 'b' } })).toBe(true);
+    expect(
+      await router.navigate(['/shows'], { queryParams: { space: 'b' } }),
+    ).toBe(true);
     expect(platform.pathname).toBe('/shows/');
     expect(router.serializeUrl(router.createUrlTree(['/shows/new']))).toBe(
       '/shows/new',
     );
   });
-
 
   it('reaches the question page with the question ID exactly as typed (never lowercased)', async () => {
     const id = 'q_AbCdEf0123456789xY';
@@ -265,5 +268,18 @@ describe('AskstageUrlSerializer', () => {
       'shows',
     ]);
     expect(tree.queryParams).toEqual({ space: 'a' });
+  });
+});
+
+describe('AskStage auth routes', () => {
+  it('serves the shared auth routes without the company SSO pages', () => {
+    const ssoPaths = ssoRoutes.map((route) => route.path);
+    expect(ssoPaths.length).toBeGreaterThan(0);
+    expect(askstageAuthRoutes.length).toBeGreaterThan(0);
+    expect(authRoutes.length).toBeGreaterThan(askstageAuthRoutes.length);
+    for (const route of askstageAuthRoutes)
+      expect(ssoPaths).not.toContain(route.path);
+    for (const route of askstageRouterRoutes)
+      expect(route.path ?? '').not.toMatch(/(^|\/)sso(\/|$)/);
   });
 });

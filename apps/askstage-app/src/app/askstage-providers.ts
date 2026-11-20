@@ -62,11 +62,16 @@ import { noAnalytics } from './no-analytics';
 
 /**
  * AskStage offers exactly three sign-in options: email, Google and Microsoft.
- * No Telegram, GitHub, Apple or Facebook. Company SSO is off unless a website
- * sets showCompanySso (sneat-libs#208), so it needs no setting here.
+ * No Telegram, GitHub, Apple or Facebook, and no company SSO.
+ * showCompanySso exists from @sneat/auth-ui 0.27.53 (sneat-libs#208, off by
+ * default); older versions ignore it and still show the SSO button, so bump
+ * @sneat/* before deploying. It is set explicitly so the intent is visible.
  */
-export const askstageAuthPanelUiConfig: AuthPanelUiConfig = {
+export const askstageAuthPanelUiConfig: AuthPanelUiConfig & {
+  readonly showCompanySso: false;
+} = {
   quickLoginProviders: ['google.com', 'microsoft.com'],
+  showCompanySso: false,
 };
 
 /** Errors go to the browser console only: no error-reporting service is approved for this app. */

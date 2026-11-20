@@ -128,13 +128,32 @@ ion-button {
 }
 
 /* Fully round sides need room: Ionic's default 1em side padding leaves the
- * label and icon crowding the curve. Text buttons get 1.5em; clear and
- * icon-only buttons keep their own padding.
- * :root:root outranks the scoped 8px padding the shared email form sets on its
- * own buttons at phone widths. */
-:root:root ion-button:not(.button-has-icon-only):not([fill='clear']) {
+ * label and icon crowding the curve. Text buttons get 1.5em. Clear, small,
+ * icon-only and toolbar (ion-buttons) buttons keep their own compact padding. */
+ion-button:not(.button-clear):not(.button-has-icon-only):not(.in-buttons):not(
+    [size='small']
+  ) {
   --padding-start: 1.5em;
   --padding-end: 1.5em;
+}
+
+/* The shared form keeps its action buttons on one nowrap row; with roomier
+ * padding and enlarged text that clips labels, so let the row wrap. */
+:root sneat-email-login-form .email-login-actions {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+/* The shared sign-in/sign-up form sets 8px padding on its own (small) buttons
+ * at phone widths with a scoped rule; this selector is one element more
+ * specific than that rule, so no !important is needed. */
+:root
+  sneat-email-login-form
+  .email-login-actions
+  ion-button:not(.button-clear) {
+  /* Capped by viewport width so zoomed text and 320px phones keep the label. */
+  --padding-start: clamp(0.75em, 5vw, 1.5em);
+  --padding-end: clamp(0.75em, 5vw, 1.5em);
 }
 
 ion-card {

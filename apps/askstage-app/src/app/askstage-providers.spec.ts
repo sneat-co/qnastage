@@ -1,3 +1,6 @@
+import { TestBed } from '@angular/core/testing';
+import { SneatAuthenticatedLifecycle } from '@sneat/app-auth';
+import { AUTH_PANEL_UI_CONFIG } from '@sneat/auth-ui';
 import { describe, expect, it, vi } from 'vitest';
 import { askstageAppEnvironmentConfig } from '../environments/environment';
 import {
@@ -11,14 +14,19 @@ describe('AskStage root providers (no analytics or error-reporting libraries)', 
     expect(askstageAppProviders(askstageAppEnvironmentConfig)).toHaveLength(8);
   });
 
-  it('offers only email, Google and Microsoft sign-in', () => {
-    expect(askstageAuthPanelUiConfig.quickLoginProviders).toEqual([
-      'google.com',
-      'microsoft.com',
-    ]);
-    // 'telegram' is not in the allowlist, so the panel never renders it.
-    expect(askstageAuthPanelUiConfig.quickLoginProviders).not.toContain(
-      'telegram',
+  it('registers the email, Google and Microsoft only sign-in config', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        ...askstageAppProviders(askstageAppEnvironmentConfig),
+        // Keep the test off Firebase: only the token is read.
+        { provide: SneatAuthenticatedLifecycle, useValue: { start: vi.fn() } },
+      ],
+    });
+    const config = TestBed.inject(AUTH_PANEL_UI_CONFIG);
+    expect(config).toBe(askstageAuthPanelUiConfig);
+    expect(config.quickLoginProviders).toEqual(['google.com', 'microsoft.com']);
+    expect((config as { showCompanySso?: boolean }).showCompanySso).not.toBe(
+      true,
     );
   });
 
