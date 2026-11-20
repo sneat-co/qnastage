@@ -282,7 +282,12 @@ type Options struct {
 	// FirstDiscounts and ChannelDiscounts enable first-purchase discounts
 	// (discounts.go): the €15 voucher and €10 codes, their Studio routes and
 	// the single-show checkout's discount. Both must be set; with either nil
-	// the feature is off and nothing changes.
+	// (a nil pointer included) the feature is off and nothing changes.
+	//
+	// Do not turn discounts off once live (the host unbinds them when the
+	// Invitus discount key is unset): a discounted charge paid while they are
+	// off settles without consuming its discount, so its voucher or code and
+	// channel stay reserved until their holds lapse; the incident is logged.
 	FirstDiscounts   FirstDiscounts
 	ChannelDiscounts ChannelDiscounts
 	// FirstPurchases records a payer's first purchase (D3 firstPurchaseAt)
@@ -424,7 +429,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	}
 	f.discounts = NewFirstDiscountDesk(db, o.FirstDiscounts, o.ChannelDiscounts, f.clock)
 	recorder := o.FirstPurchases
-	if recorder == nil && o.FirstDiscounts != nil {
+	if unbound(recorder) && !unbound(o.FirstDiscounts) {
 		recorder = o.FirstDiscounts
 	}
 	f.firstPurchases = NewFirstPurchaseMarker(recorder)

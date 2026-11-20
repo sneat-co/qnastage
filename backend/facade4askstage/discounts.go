@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"time"
 
@@ -138,9 +139,25 @@ type FirstDiscountDesk struct {
 	now      func() time.Time
 }
 
-// NewFirstDiscountDesk returns the desk, or nil (off) when a port is nil.
+// unbound reports a port that is nil, a nil pointer in an interface (the
+// typed-nil hazard) included: such a port binds nothing.
+func unbound(port any) bool {
+	if port == nil {
+		return true
+	}
+	v := reflect.ValueOf(port)
+	return v.Kind() == reflect.Pointer && v.IsNil()
+}
+
+// NewFirstDiscountDesk returns the desk, or nil (off) when a port is nil (a
+// nil pointer included).
+//
+// Once discounts are live, do not turn them off (unset the Invitus discount
+// key): a charge that reserved a discount and is paid while they are off
+// settles without consuming it, leaving its voucher or code and its channel
+// reserved until each claim's hold lapses (the incident is logged).
 func NewFirstDiscountDesk(db dal.TransactionCoordinator, invitus FirstDiscounts, channels ChannelDiscounts, now func() time.Time) *FirstDiscountDesk {
-	if db == nil || invitus == nil || channels == nil {
+	if unbound(db) || unbound(invitus) || unbound(channels) {
 		return nil
 	}
 	if now == nil {
@@ -493,9 +510,10 @@ var _ FirstPurchaseRecorder = (*discount4invitus.Service)(nil)
 // so a purchase made then counts once discounts are switched on.
 type FirstPurchaseMarker struct{ recorder FirstPurchaseRecorder }
 
-// NewFirstPurchaseMarker returns the marker, nil without a recorder.
+// NewFirstPurchaseMarker returns the marker, nil without a recorder (a nil
+// pointer included).
 func NewFirstPurchaseMarker(recorder FirstPurchaseRecorder) *FirstPurchaseMarker {
-	if recorder == nil {
+	if unbound(recorder) {
 		return nil
 	}
 	return &FirstPurchaseMarker{recorder: recorder}
@@ -516,7 +534,7 @@ func (m *FirstPurchaseMarker) PrepareFirstPurchaseTx(ctx context.Context, tx dal
 	at = at.UTC().Truncate(time.Microsecond)
 	return &FirstPurchaseStep{state: st, write: func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		if discountCode != "" {
-			incident(ctx, "charge %s was paid with discount %s while discounts are off; settled without consuming it", chargeRef, discountCode)
+			incident(ctx, "charge %s was paid with discount %s while discounts are off; settled without consuming it, its voucher or code and channel left reserved until their holds lapse (do not turn discounts off once live)", chargeRef, discountCode)
 		}
 		return m.recorder.MarkFirstPurchase(ctx, tx, st, at)
 	}}, nil

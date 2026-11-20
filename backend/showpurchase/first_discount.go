@@ -3,6 +3,7 @@ package showpurchase
 import (
 	"context"
 	"errors"
+	"reflect"
 	"time"
 
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
@@ -128,6 +129,9 @@ type audienceOrderIDs interface {
 // it, or when the order authority cannot name its order before admission, a
 // quote carries no discount and checkout is exactly as before.
 func (c *AudienceCheckout) WithDiscounts(d PackDiscounts) *AudienceCheckout {
+	if v := reflect.ValueOf(d); v.Kind() == reflect.Pointer && v.IsNil() {
+		d = nil // a nil desk is no discounts, not a desk that refuses every quote
+	}
 	c.discounts = d
 	return c
 }

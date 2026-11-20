@@ -399,3 +399,13 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 		require.Empty(t, desk.quoted)
 	})
 }
+
+// A nil desk pointer binds no discounts: codes are ignored, never refused by
+// a desk that can not answer.
+func TestANilDeskBindsNoDiscounts(t *testing.T) {
+	c, _, _, _, _ := discountedPacks(t)
+	require.Same(t, c, c.WithDiscounts((*packDesk)(nil)))
+	require.Nil(t, c.discounts)
+	require.Same(t, c, c.WithDiscounts(nil))
+	require.Nil(t, c.discounts)
+}

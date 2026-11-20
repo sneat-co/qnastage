@@ -451,6 +451,14 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 		return zero, err
 	}
 	opened, err := f.singleShowCheckout.Preparation.OpenPreparedTestCharge(ctx, caller.UserID, prepared.ChargeID, prepared.Original)
+	// An exhausted answer to a discounted open, per Paymentus #235
+	// (8e7f29c6, directcharge service.go): every allocated generation stores
+	// a non-zero ExpiresAt in the decide transaction, before the provider
+	// call, so CheckoutExpiresAt (the latest payable expiry over non-rejected
+	// generations) is zero only when every generation was rejected and no
+	// session exists. A successful first open answers awaiting_payment with
+	// its expiry, never exhausted. So a zero expiry releases at once, and a
+	// live one only once it, plus ReleaseSkew, has passed.
 	if discounted := prepared.Original.OpenRequest.Discount != nil; discounted && opened.State == SingleShowChargeExhausted {
 		// Its one checkout is used up (State, whatever the error). Once every
 		// session it may have started has expired (CheckoutExpiresAt, zero

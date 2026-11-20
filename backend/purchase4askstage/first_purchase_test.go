@@ -1,6 +1,7 @@
 package purchase4askstage
 
 import (
+	"bytes"
 	"context"
 	"testing"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
 	s "github.com/sneat-co/askstage/backend/showpurchase"
+	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
 	"github.com/stretchr/testify/require"
 )
 
@@ -69,4 +71,41 @@ func TestASettledPurchaseMustKeepItsOrdersDiscount(t *testing.T) {
 		return nil
 	}
 	require.ErrorIs(t, c.ApplyPaid(t.Context(), o, c.paid, grant), s.ErrConflict)
+}
+
+// A creator pack settled with the first-purchase marker (discounts off)
+// records the payer's first purchase once; a nil marker binds nothing.
+func TestACreatorPackSettledUnderTheMarkerRecordsTheFirstPurchase(t *testing.T) {
+	c := newStoreCase(t)
+	svc, err := discount4invitus.NewService(discount4invitus.Config{IDKey: bytes.Repeat([]byte("k"), 32), Now: c.now})
+	require.NoError(t, err)
+	firstAt := func() *time.Time {
+		var st *discount4invitus.FirstDiscountState
+		require.NoError(t, c.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			var err error
+			st, err = svc.ReadFirstDiscountTx(ctx, tx, f.DiscountProductID, "payerA", "")
+			return err
+		}))
+		return st.User.FirstPurchaseAt
+	}
+	// The typed-nil hazard: a nil marker (NewFirstPurchaseMarker(nil)) or desk
+	// is unbound, not a recorder.
+	require.Nil(t, c.WithFirstPurchases(f.NewFirstPurchaseMarker(nil)).first)
+	require.Nil(t, c.WithFirstPurchases((*f.FirstDiscountDesk)(nil)).first)
+	o := c.auth.original
+	c.WithFirstPurchases(f.NewFirstPurchaseMarker(svc))
+	require.Nil(t, firstAt())
+	require.NoError(t, c.ApplyPaid(t.Context(), o, c.paid, func(b *s.Book) error { *b = append(*b, c.purchase); return nil }))
+	at := firstAt()
+	require.NotNil(t, at)
+	require.True(t, at.Equal(c.paid.PaidAt))
+	// A later paid purchase leaves the first one as it is.
+	require.NoError(t, c.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		step, err := c.first.PrepareFirstPurchaseTx(ctx, tx, "payerA", "", "orderB", c.paid.PaidAt.Add(48*time.Hour))
+		if err != nil {
+			return err
+		}
+		return step.Write(ctx, tx)
+	}))
+	require.True(t, firstAt().Equal(c.paid.PaidAt))
 }

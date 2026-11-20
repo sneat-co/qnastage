@@ -51,8 +51,13 @@ type FirstPurchases interface {
 }
 
 // WithFirstPurchases records first purchases and consumes discount claims
-// when a new pack purchase is granted. Nil (the default) records nothing.
+// when a new pack purchase is granted. Nil (the default) records nothing;
+// a nil pointer (*FirstDiscountDesk, *FirstPurchaseMarker) is unbound too,
+// never a bound recorder whose every call panics.
 func (store *Store) WithFirstPurchases(first FirstPurchases) *Store {
+	if v := reflect.ValueOf(first); v.Kind() == reflect.Pointer && v.IsNil() {
+		first = nil
+	}
 	store.first = first
 	return store
 }
