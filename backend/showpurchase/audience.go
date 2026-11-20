@@ -271,6 +271,9 @@ func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator Cha
 		defer cancel()
 		order, err = c.orders.AdmitAudienceOrder(admitCtx, scope, key, want)
 		if err != nil {
+			if ids, ok := c.discountIDs(); ok && want.Discount != nil {
+				c.releasePackDiscount(ctx, Order{ID: ids.AudienceOrderID(scope, key), Scope: scope, DiscountCents: want.DiscountCents, DiscountCode: want.DiscountCode})
+			}
 			return "", err
 		}
 	}

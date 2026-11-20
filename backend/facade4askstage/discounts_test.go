@@ -228,8 +228,10 @@ func TestDiscountedSingleShowCheckoutReservesPaysAndConsumes(t *testing.T) {
 	require.Equal(t, int64(900), s.PaidMinor())
 	original := x.port.prepared.Original.OpenRequest
 	require.Equal(t, int64(900), original.Amount)
-	require.Equal(t, &p.FirstPurchaseDiscount{Kind: "code", CodeID: code, ListMinor: 1900, AmountOffMinor: 1000, Units: 1}, original.Discount)
+	until := x.clock.t.Add(SingleShowDiscountHold).UTC().Truncate(time.Microsecond)
+	require.Equal(t, &p.FirstPurchaseDiscount{Kind: "code", CodeID: code, ListMinor: 1900, AmountOffMinor: 1000, Units: 1, Until: until}, original.Discount)
 	st := x.state(t, organiser.UserID, code)
+	require.True(t, until.Equal(st.User.DiscountClaim.ExpiresAt)) // the claim's expiry is the charge's Until
 	require.Equal(t, dbo4invitus.DiscountClaimReserved, st.User.DiscountClaim.Status)
 	require.Equal(t, "uAnn", st.User.DiscountClaim.ReferrerUserID)
 	require.Equal(t, dbo4invitus.DiscountRailDirect, st.User.DiscountClaim.Rail)
@@ -371,7 +373,8 @@ func (x *discountFixture) holdFor(t *testing.T, payer, code, chargeRef, channelI
 			return err
 		}
 		require.True(t, plan.discount.Applies(), plan.discount.Reason)
-		return x.f.discounts.reserveTx(ctx, tx, plan, dbo4invitus.DiscountRailDirect, chargeRef, x.clock.t.Add(time.Hour))
+		var claim *dbo4invitus.DiscountClaim
+		return x.f.discounts.reserveTx(ctx, tx, plan, dbo4invitus.DiscountRailDirect, chargeRef, x.clock.t.Add(time.Hour), &claim)
 	}))
 }
 

@@ -195,6 +195,17 @@ type ShowCharge struct {
 	// off level.priceMinor. The charge's paid amount is PaidMinor.
 	DiscountCents int64  `json:"discountCents,omitempty" firestore:"discountCents,omitempty"`
 	DiscountCode  string `json:"discountCode,omitempty" firestore:"discountCode,omitempty"`
+	// Attempt (S6) numbers the show's charges: a discounted charge has one
+	// checkout, so after it lapses the next checkout is a new charge under
+	// the product key of attempt+1. 0 is the original key.
+	Attempt int `json:"attempt,omitempty" firestore:"attempt,omitempty"`
+}
+
+// NeedsNewCharge reports whether the next checkout of a show whose current
+// charge is c is a new charge: c lapsed (expired) after its one discounted
+// checkout, or discount IDs are presented to a lapsed full-price charge.
+func (c *ShowCharge) NeedsNewCharge(discountPresented bool) bool {
+	return c != nil && c.State == "expired" && (c.DiscountCents > 0 || discountPresented)
 }
 
 // PaidMinor is what the show's charge pays: the level's price less the

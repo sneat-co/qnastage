@@ -91,6 +91,11 @@ func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.Di
 		if err != nil {
 			return err
 		}
+		if s.Charge != nil && s.Charge.ID != payment.ChargeID && payment.Attempt < s.Charge.Attempt {
+			// An earlier attempt's checkout lapsed: it is closed, and its
+			// claim was released before the show moved to a new charge.
+			return nil
+		}
 		if !originalFeedbackShow(s, payment) {
 			return ErrInvalidState
 		}

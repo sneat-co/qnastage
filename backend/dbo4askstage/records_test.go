@@ -55,3 +55,23 @@ func TestShowDboPaidMinor(t *testing.T) {
 		t.Fatal("the charge's discount is taken off")
 	}
 }
+
+func TestShowChargeNeedsNewCharge(t *testing.T) {
+	var none *ShowCharge
+	for _, tc := range []struct {
+		c         *ShowCharge
+		presented bool
+		want      bool
+	}{
+		{none, true, false},
+		{&ShowCharge{State: "checkout", DiscountCents: 1000}, false, false},
+		{&ShowCharge{State: "expired", DiscountCents: 1000}, false, true},
+		{&ShowCharge{State: "expired"}, false, false},
+		{&ShowCharge{State: "expired"}, true, true},
+		{&ShowCharge{State: "paid", DiscountCents: 1000}, true, false},
+	} {
+		if got := tc.c.NeedsNewCharge(tc.presented); got != tc.want {
+			t.Errorf("%+v presented=%v: got %v, want %v", tc.c, tc.presented, got, tc.want)
+		}
+	}
+}

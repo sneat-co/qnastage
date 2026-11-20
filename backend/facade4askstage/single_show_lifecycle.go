@@ -55,7 +55,7 @@ func (f *Facade) singleShowFunding(show dal4askstage.ShowRef, s *dbo4askstage.Sh
 }
 
 func (f *Facade) singleShowOriginal(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) (p.DirectChargeFundingRequest, error) {
-	key, err := SingleShowChargeKey(show)
+	key, err := singleShowChargeKeyOf(show, s.Charge)
 	binding := f.singleShowLifecycle
 	if err != nil || binding == nil || binding.Funding == nil || binding.SpaceID != show.SpaceID || f.unpaidVideo(show.SpaceID) ||
 		f.roomMemberAccess == nil || s.Kind != dbo4askstage.ShowKind || s.LevelKind() != dbo4askstage.LevelVideo ||

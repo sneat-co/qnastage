@@ -382,7 +382,7 @@ func TestDiscountedCheckoutResolvesThePlansLinkedChannel(t *testing.T) {
 		s.Channel.ChannelID = ""
 		x.setRecord(dal4askstage.NewShowKey(x.show), s)
 		require.Error(t, inTx(t, &faultyDB{inner: x.db, failAt: 1}, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-			_, err := x.f.singleShowDiscount(ctx, tx, organiser, x.show, s, 1900, []string{"ABCDEFGH"}, false)
+			_, err := x.f.singleShowDiscount(ctx, tx, organiser, x.show, s, s.Charge, 1900, []string{"ABCDEFGH"}, false)
 			return err
 		}))
 	})

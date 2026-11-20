@@ -162,6 +162,25 @@ func TestDiscountedPackRefusals(t *testing.T) {
 		require.ErrorIs(t, err, ErrCheckoutExpiredUnpaid)
 		require.Empty(t, desk.released)
 	})
+	t.Run("failed admission releases the claim", func(t *testing.T) {
+		c, rail, desk, scope, loc := discountedPacks(t)
+		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
+		require.NoError(t, err)
+		rail.admitErr = errDiscountDesk
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		require.ErrorIs(t, err, errDiscountDesk)
+		require.Equal(t, []Order{{ID: boundedRequestOrder(scope, "req"), Scope: scope, DiscountCents: 1000, DiscountCode: "ABCDEFGH"}}, desk.released)
+		require.Equal(t, c.now().Add(PackDiscountHold), desk.reserved[0].ExpiresAt) // 25 h: past the session's 24 h
+	})
+	t.Run("a failed open releases the claim", func(t *testing.T) {
+		c, rail, desk, scope, loc := discountedPacks(t)
+		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
+		require.NoError(t, err)
+		rail.openErr = errDiscountDesk
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		require.ErrorIs(t, err, errDiscountDesk)
+		require.Len(t, desk.released, 1)
+	})
 	t.Run("admitted order lost its discount", func(t *testing.T) {
 		c, rail, _, scope, loc := discountedPacks(t)
 		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})

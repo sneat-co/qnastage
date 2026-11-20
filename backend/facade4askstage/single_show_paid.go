@@ -22,6 +22,8 @@ import (
 type SingleShowPayment struct {
 	ChargeID, EventID, Consumer, Mode, SpaceID, ProductKey, Currency string
 	Seq, AmountMinor                                                 int64
+	// Attempt is the show charge's attempt its product key names.
+	Attempt int
 }
 
 type SingleShowPaidDecision struct {
@@ -89,10 +91,39 @@ func SingleShowChargeKey(show dal4askstage.ShowRef) (string, error) {
 	return "show:" + string(show.SpaceID) + ":" + show.ShowID + ":pay", nil
 }
 
-func (e SingleShowPayment) originalShow() (dal4askstage.ShowRef, error) {
-	prefix := "show:" + e.SpaceID + ":"
-	show := dal4askstage.ShowRef{SpaceID: coretypes.SpaceID(e.SpaceID), ShowID: strings.TrimSuffix(strings.TrimPrefix(e.ProductKey, prefix), ":pay")}
+// SingleShowChargeKeyAt is the product key of the show's charge attempt: the
+// original key for 0, then "<key>:<attempt>". A discounted charge has one
+// checkout; when it lapses the next checkout is a new charge (attempt+1).
+func SingleShowChargeKeyAt(show dal4askstage.ShowRef, attempt int) (string, error) {
 	key, err := SingleShowChargeKey(show)
+	if err != nil || attempt < 0 {
+		return "", ErrBadRequest
+	}
+	if attempt > 0 {
+		key += ":" + strconv.Itoa(attempt)
+	}
+	return key, nil
+}
+
+// singleShowChargeKeyOf is the key of a show's charge, its attempt's.
+func singleShowChargeKeyOf(show dal4askstage.ShowRef, c *dbo4askstage.ShowCharge) (string, error) {
+	attempt := 0
+	if c != nil {
+		attempt = c.Attempt
+	}
+	return SingleShowChargeKeyAt(show, attempt)
+}
+
+func (e *SingleShowPayment) originalShow() (dal4askstage.ShowRef, error) {
+	rest := strings.TrimPrefix(e.ProductKey, "show:"+e.SpaceID+":")
+	at := max(strings.LastIndex(rest, ":pay"), 0)
+	show := dal4askstage.ShowRef{SpaceID: coretypes.SpaceID(e.SpaceID), ShowID: rest[:at]}
+	attempt := 0
+	if n := strings.TrimPrefix(rest[at:], ":pay"); n != "" {
+		attempt, _ = strconv.Atoi(strings.TrimPrefix(n, ":"))
+	}
+	key, err := SingleShowChargeKeyAt(show, attempt)
+	e.Attempt = attempt
 	if err != nil || e.ProductKey != key ||
 		e.Mode != "test" || e.Consumer != SingleShowChargeConsumer || e.ChargeID == "" || e.Seq <= 0 ||
 		e.EventID != e.ChargeID+":"+strconv.FormatInt(e.Seq, 10) {

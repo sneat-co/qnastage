@@ -85,7 +85,7 @@ type packRailFixture struct {
 	openErr           error
 	row               p.HostedOrder
 	admissions, opens int
-	fail              error
+	fail, admitErr    error
 	reported          *bool
 }
 
@@ -99,6 +99,9 @@ func (f *packRailFixture) FindPackOrder(_ context.Context, sp, payer, id string)
 	return f.row, true, f.fail
 }
 func (f *packRailFixture) Admit(_ context.Context, o p.HostedOrder) (p.HostedOrder, error) {
+	if f.admitErr != nil {
+		return p.HostedOrder{}, f.admitErr
+	}
 	if f.row.ID == "" {
 		f.row = o
 		f.admissions++

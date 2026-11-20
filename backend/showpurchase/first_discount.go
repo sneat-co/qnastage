@@ -2,7 +2,6 @@ package showpurchase
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
@@ -13,10 +12,12 @@ import (
 const MaxDiscountCodes = 2
 
 // PackDiscountHold is how long a pack checkout holds its reserved discount
-// claim: the hosted session's 23 h payable window, within Invitus's 24 h
-// MaxReservationHold. A reserved claim past it counts as free, so a lost
+// claim, from its reservation just before admission: past the order's
+// CreatedAt + 24 h (its one hosted session's expiry), within Invitus's 26 h
+// MaxReservationHold. A voucher valid for less gets no pack discount
+// (reason "expired"). A reserved claim past it counts as free, so a lost
 // expiry event can not lock a payer or a channel forever.
-const PackDiscountHold = 23 * time.Hour
+const PackDiscountHold = 25 * time.Hour
 
 // FirstDiscount is a first-purchase discount decided for a checkout: the
 // list price, the amount off and what is paid. Kind is "" when none applies;
@@ -137,14 +138,23 @@ func sameDiscount(order Order, d *FirstDiscount) bool {
 	return order.DiscountCents == d.DiscountCents && order.DiscountCode == d.CodeID
 }
 
-// checkout opens the order's payment and, when its checkout expired unpaid,
-// releases its discount claim (best effort: an unreleased claim expires).
+// checkout opens the order's payment and, when that fails (its checkout
+// expired unpaid, or Open refused), releases its discount claim (best
+// effort: an unreleased claim expires).
 func (c *AudienceCheckout) checkout(ctx context.Context, order Order) (string, error) {
 	url, err := c.payments.Checkout(ctx, order)
-	if errors.Is(err, ErrCheckoutExpiredUnpaid) && order.DiscountCents > 0 && c.discounts != nil {
-		_ = c.discounts.ReleasePackDiscount(ctx, order)
+	if err != nil {
+		c.releasePackDiscount(ctx, order)
 	}
 	return url, err
+}
+
+// releasePackDiscount releases a discounted order's claim, best effort and
+// past the caller's cancellation.
+func (c *AudienceCheckout) releasePackDiscount(ctx context.Context, order Order) {
+	if order.DiscountCents > 0 && c.discounts != nil {
+		_ = c.discounts.ReleasePackDiscount(context.WithoutCancel(ctx), order)
+	}
 }
 
 // validDiscount checks a settlement's frozen discount: none, or a positive
