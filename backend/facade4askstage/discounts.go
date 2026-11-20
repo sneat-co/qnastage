@@ -40,7 +40,7 @@ const (
 // reserved discount claim, within Invitus's MaxReservationHold; past it the
 // claim counts as free. A voucher's hold ends at the voucher's expiry. The
 // discounted charge's one checkout (DirectCheckoutLife) must expire by it:
-// the claim's expiresAt is the charge's Discount.Until.
+// the charge's Discount.Until is the claim's expiresAt less ReleaseSkew.
 const SingleShowDiscountHold = discount4invitus.MaxReservationHold - time.Hour
 
 // DirectCheckoutLife is the lifetime of AskStage's direct-charge checkout.
@@ -55,15 +55,19 @@ const SingleShowDiscountMinHold = DirectCheckoutLife + time.Hour
 const (
 	DiscountReasonLinkChannel     = "link_channel"
 	DiscountReasonAlreadyPurchase = "already_purchased"
-	DiscountReasonDiscountUsed    = "discount_used"
-	DiscountReasonChannelUsed     = "channel_used"
-	DiscountReasonVoucherUsed     = "voucher_used"
-	DiscountReasonExpired         = "expired"
-	DiscountReasonRevoked         = "revoked"
-	DiscountReasonOwnDiscount     = "own_discount"
-	DiscountReasonNotFound        = "not_found"
-	DiscountReasonNotAllowed      = showpurchase.DiscountReasonNotAllowed
-	DiscountReasonCheckoutOpen    = "checkout_open"
+	// DiscountReasonDiscountUsed: the payer's claim is consumed while no
+	// first purchase is recorded. Invitus sets firstPurchaseAt with every
+	// consume, so only a record from before that (or repaired by hand)
+	// answers it; a reserved claim answers DiscountReasonHeldElsewhere.
+	DiscountReasonDiscountUsed = "discount_used"
+	DiscountReasonChannelUsed  = "channel_used"
+	DiscountReasonVoucherUsed  = "voucher_used"
+	DiscountReasonExpired      = "expired"
+	DiscountReasonRevoked      = "revoked"
+	DiscountReasonOwnDiscount  = "own_discount"
+	DiscountReasonNotFound     = "not_found"
+	DiscountReasonNotAllowed   = showpurchase.DiscountReasonNotAllowed
+	DiscountReasonCheckoutOpen = "checkout_open"
 	// DiscountReasonHeldElsewhere: another checkout holds the discount for
 	// now (a reserved claim, not a used one); it may apply once that hold
 	// ends.
@@ -393,8 +397,8 @@ func (d *FirstDiscountDesk) holdUntil(plan *discountPlan, hold time.Duration) ti
 // microseconds.
 func capped(plan *discountPlan, at time.Time) time.Time {
 	if plan != nil && plan.state != nil {
-		if inv := plan.state.Invite; inv != nil && !inv.Expires.IsZero() && at.After(inv.Expires) {
-			at = inv.Expires // a voucher holds no longer than it is valid
+		if inv := plan.state.Invite; inv != nil && !inv.Expires.IsZero() && at.After(inv.DiscountEnd()) {
+			at = inv.DiscountEnd() // a voucher holds no longer than it is valid
 		}
 	}
 	return at.UTC().Truncate(time.Microsecond)
@@ -507,10 +511,10 @@ func (d *FirstDiscountDesk) channelStatus(ctx context.Context, tx dal.ReadwriteT
 	return d.channels.WriteChannelFirstDiscountTx(ctx, tx, next.Channel.Platform, next.Channel.ChannelID, DiscountProductID, next)
 }
 
-// ReleaseSkew is how long past a claim's expiresAt its hold-expired release
-// waits: Paymentus caps the checkout at expiresAt by its own clock, and
-// Stripe completes by its own.
-const ReleaseSkew = 2 * time.Minute
+// ReleaseSkew is showpurchase.ReleaseSkew: a checkout stops being payable
+// that long before its claim stops being live, and a hold-expired release
+// waits that long past it.
+const ReleaseSkew = showpurchase.ReleaseSkew
 
 // ErrReleaseUnproven refuses releasing a claim without proof that its
 // checkout can never be paid (showpurchase.ReleaseProof): a claim is never
@@ -546,6 +550,13 @@ func (d *FirstDiscountDesk) PrepareFirstPurchaseTx(ctx context.Context, tx dal.R
 		return nil, nil
 	}
 	st, err := d.invitus.ReadFirstDiscountTx(ctx, tx, DiscountProductID, payer, discountCode)
+	if isRefusal(err) {
+		// The discount can no longer be read (an invalid invite): the
+		// payment still settles, recording the first purchase only.
+		logus.Errorf(ctx, "askstage: discount incident: charge %s was paid with discount %s, which can not be read (%v); settled without consuming it", chargeRef, discountCode, err)
+		discountCode = ""
+		st, err = d.invitus.ReadFirstDiscountTx(ctx, tx, DiscountProductID, payer, "")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -587,7 +598,7 @@ func (d *FirstDiscountDesk) PrepareFirstPurchaseTx(ctx context.Context, tx dal.R
 // code or channel, it settles with the incident logged and nothing else.
 func (d *FirstDiscountDesk) consumeTx(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim, at time.Time) error {
 	err := d.invitus.ConsumeFirstDiscount(ctx, tx, st, claim, at)
-	if errors.Is(err, discount4invitus.ErrClaimNotFound) || errors.Is(err, discount4invitus.ErrDiscountClaimTaken) || errors.Is(err, discount4invitus.ErrClaimConsumed) {
+	if errors.Is(err, discount4invitus.ErrClaimNotFound) || errors.Is(err, discount4invitus.ErrDiscountClaimTaken) || errors.Is(err, discount4invitus.ErrClaimConsumed) || isRefusal(err) {
 		logus.Errorf(ctx, "askstage: discount incident: charge %s was paid, but another claim holds %s (%v); settled without consuming it", claim.ChargeRef, claim.CodeID, err)
 		return nil
 	}

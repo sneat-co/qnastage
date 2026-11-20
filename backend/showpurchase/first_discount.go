@@ -20,6 +20,12 @@ const MaxDiscountCodes = 2
 // expiry event can not lock a payer or a channel forever.
 const PackDiscountHold = 25 * time.Hour
 
+// ReleaseSkew is the clock margin around a claim's hold: a checkout stops
+// being payable this long before its claim stops being live (another
+// checkout may then take it), and a hold-expired release waits this long
+// past its end.
+const ReleaseSkew = 2 * time.Minute
+
 // HostedSessionLife is how long a pack order's one hosted session is
 // payable after the order's CreatedAt.
 const HostedSessionLife = 24 * time.Hour
@@ -174,7 +180,7 @@ func (c *AudienceCheckout) reservePackDiscount(ctx context.Context, want *Audien
 	if err != nil {
 		return err
 	}
-	if latest := until.Add(-HostedSessionLife); want.AdmitBefore.After(latest) {
+	if latest := until.Add(-HostedSessionLife - ReleaseSkew); want.AdmitBefore.After(latest) {
 		want.AdmitBefore = latest
 	}
 	want.Discount = d
@@ -204,7 +210,7 @@ func (c *AudienceCheckout) checkout(ctx context.Context, order Order) (string, e
 		if err != nil {
 			return "", err
 		}
-		if !held || order.CreatedAt.IsZero() || !until.After(c.now()) || until.Before(order.CreatedAt.Add(HostedSessionLife)) {
+		if !held || order.CreatedAt.IsZero() || !until.After(c.now()) || until.Before(order.CreatedAt.Add(HostedSessionLife+ReleaseSkew)) {
 			return "", ErrPurchaseQuoteChanged // never open with an unheld discount
 		}
 	}

@@ -66,6 +66,8 @@ type invitusSpy struct {
 	readErr, reserveErr, consumeErr, releaseErr, markErr, fixErr error
 	mintErr, createErr, revokeErr, listErr                       error
 	enqueued                                                     int
+	// invalid is a code whose invite reads as invalid in a transaction.
+	invalid string
 }
 
 func (s *invitusSpy) MintVoucher(ctx facade.ContextWithUser, productID string, remote func() dbmodels.RemoteClientInfo) (facade4invitus.InviteEntry, error) {
@@ -95,6 +97,9 @@ func (s *invitusSpy) ListAskStageDiscounts(ctx context.Context, userID string) (
 func (s *invitusSpy) ReadFirstDiscountTx(ctx context.Context, tx dal.ReadwriteTransaction, productID, payer, codeID string) (*discount4invitus.FirstDiscountState, error) {
 	if s.readErr != nil {
 		return nil, s.readErr
+	}
+	if codeID != "" && codeID == s.invalid {
+		return nil, discount4invitus.ErrInvalidDiscountInvite
 	}
 	return s.Service.ReadFirstDiscountTx(ctx, tx, productID, payer, codeID)
 }
@@ -235,9 +240,10 @@ func TestDiscountedSingleShowCheckoutReservesPaysAndConsumes(t *testing.T) {
 	original := x.port.prepared.Original.OpenRequest
 	require.Equal(t, int64(900), original.Amount)
 	until := x.clock.t.Add(SingleShowDiscountHold).UTC().Truncate(time.Microsecond)
-	require.Equal(t, &p.FirstPurchaseDiscount{Kind: "code", CodeID: code, ListMinor: 1900, AmountOffMinor: 1000, Units: 1, Until: until}, original.Discount)
+	// The checkout stops being payable ReleaseSkew before the claim ends.
+	require.Equal(t, &p.FirstPurchaseDiscount{Kind: "code", CodeID: code, ListMinor: 1900, AmountOffMinor: 1000, Units: 1, Until: until.Add(-ReleaseSkew)}, original.Discount)
 	st := x.state(t, organiser.UserID, code)
-	require.True(t, until.Equal(st.User.DiscountClaim.ExpiresAt)) // the claim's expiry is the charge's Until
+	require.True(t, until.Equal(st.User.DiscountClaim.ExpiresAt))
 	require.Equal(t, dbo4invitus.DiscountClaimReserved, st.User.DiscountClaim.Status)
 	require.Equal(t, "uAnn", st.User.DiscountClaim.ReferrerUserID)
 	require.Equal(t, dbo4invitus.DiscountRailDirect, st.User.DiscountClaim.Rail)
@@ -288,9 +294,9 @@ func TestDiscountedCheckoutVoucherWinsWhenTheKeepRuleAllows(t *testing.T) {
 	require.NoError(t, err)
 	st := x.state(t, organiser.UserID, voucher)
 	require.Equal(t, dbo4invitus.DiscountClaimReserved, st.Invite.DiscountClaim.Status)
-	require.True(t, ends.Equal(st.Invite.DiscountClaim.ExpiresAt))
-	require.Equal(t, "uAnn", st.Invite.DiscountClaim.ReferrerUserID) // the inviter is the referrer
-	require.Equal(t, 1, x.inv.enqueued)                              // Invitus enqueues nothing for a voucher
+	require.True(t, ends.Add(time.Second).Equal(st.Invite.DiscountClaim.ExpiresAt)) // its DiscountEnd: Expires is its last usable second
+	require.Equal(t, "uAnn", st.Invite.DiscountClaim.ReferrerUserID)                // the inviter is the referrer
+	require.Equal(t, 1, x.inv.enqueued)                                             // Invitus enqueues nothing for a voucher
 }
 
 func TestDiscountedCheckoutReasons(t *testing.T) {

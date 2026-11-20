@@ -179,7 +179,7 @@ func TestPackDiscountRetriesAndCaps(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, vwant.Applies())
 	require.NoError(t, onlyErr(y.f.discounts.ReservePackDiscount(y.ctx, vreq, vwant)))
-	require.True(t, expires.Equal(y.state(t, organiser.UserID, voucher).User.DiscountClaim.ExpiresAt))
+	require.True(t, expires.Add(time.Second).Equal(y.state(t, organiser.UserID, voucher).User.DiscountClaim.ExpiresAt)) // DiscountEnd
 }
 
 // A paid claim is never released.

@@ -51,6 +51,7 @@ export const LINK_CHANNEL_TEXT = 'Link your channel to use this discount';
 const REASONS: Readonly<Record<string, string>> = {
   link_channel: LINK_CHANNEL_TEXT,
   already_purchased: 'Discounts apply to a first purchase only.',
+  // A consumed claim without a recorded first purchase (older records only).
   discount_used: 'Your account already used its discount.',
   channel_used: 'This channel already used a discount.',
   voucher_used: 'This voucher is already used.',

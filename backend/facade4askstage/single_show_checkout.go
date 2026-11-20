@@ -336,7 +336,7 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 			}{base, plan.discount, plan.in.channel.ID})
 			paid, discount = int64(plan.discount.PaidCents), plan.discount.Paymentus(1)
 			if plan.held != nil {
-				discount.Until = plan.held.ExpiresAt // its checkout must expire by it
+				discount.Until = checkoutUntil(plan.held.ExpiresAt) // its checkout must expire before it
 			}
 		}
 	}
@@ -384,7 +384,7 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 		terms = &dbo4askstage.ShowTerms{Version: req.Terms.Version, RefundTerms: req.Terms.RefundTerms, By: caller.UserID, At: f.clock().UTC().Truncate(time.Microsecond)}
 	}
 	snap.original.ProductRefs["consent"] = singleShowDigest(*terms)
-	// The claim's expiry is the charge's Discount.Until: fixed once, so the
+	// The claim's expiry (the charge's Discount.Until + ReleaseSkew) is fixed once, so the
 	// original and the claim stay identical across retries.
 	until := f.discounts.holdUntilOf(snap.discount, SingleShowDiscountHold)
 	withUntil(&snap, until)
@@ -593,12 +593,19 @@ func sameHandle(a, b string) bool {
 // are used up: a discounted charge's one checkout lapsed.
 const SingleShowChargeExhausted = "exhausted"
 
-// withUntil sets a discounted snapshot's Discount.Until when no held claim
-// set it.
-func withUntil(s *singleShowCheckoutSnapshot, until time.Time) {
+// withUntil sets a discounted snapshot's Discount.Until, for a claim held
+// until claimExpires, when no held claim set it.
+func withUntil(s *singleShowCheckoutSnapshot, claimExpires time.Time) {
 	if d := s.original.OpenRequest.Discount; d != nil && d.Until.IsZero() {
-		d.Until = until
+		d.Until = checkoutUntil(claimExpires)
 	}
+}
+
+// checkoutUntil is when a discounted checkout stops being payable for a
+// claim live until claimExpires: ReleaseSkew earlier, so no payment lands
+// once another checkout may take the claim.
+func checkoutUntil(claimExpires time.Time) time.Time {
+	return claimExpires.Add(-ReleaseSkew)
 }
 
 // holdUntilOf is holdUntil of a nil-able desk: zero when discounts are off.

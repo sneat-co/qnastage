@@ -141,6 +141,20 @@ func TestALatePaymentSettlesWhateverHappenedToItsDiscount(t *testing.T) {
 			require.NoError(t, err) // settled, the incident logged
 		})
 	}
+	t.Run("its invite reads as invalid", func(t *testing.T) {
+		x, code, pay := releasedThenPaid(t)
+		x.inv.invalid = code
+		_, err := x.f.applyTestSingleShowPayment(x.ctx, pay)
+		require.NoError(t, err) // settled: the first purchase only
+		x.inv.invalid = ""
+		require.NotNil(t, x.state(t, organiser.UserID, code).User.FirstPurchaseAt)
+	})
+	t.Run("a claim that does not match", func(t *testing.T) {
+		x, _, pay := releasedThenPaid(t)
+		x.inv.consumeErr = fmt.Errorf("refused: %w", discount4invitus.ErrClaimMismatch)
+		_, err := x.f.applyTestSingleShowPayment(x.ctx, pay)
+		require.NoError(t, err)
+	})
 	t.Run("consuming fails", func(t *testing.T) {
 		x, _, pay := releasedThenPaid(t)
 		x.inv.consumeErr = errDiscountTest

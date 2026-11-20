@@ -61,12 +61,12 @@ func (b *PackOrders) original(row p.HostedOrder, sc Scope, id string) (Order, er
 	return o, nil
 }
 
-// AudienceOrderID is the order an admission of request creates, so its
-// first-purchase discount is reserved for that order before admission.
 // notAdmitted is a refusal made before the rail is asked to admit: it
 // proves this call admitted nothing (ErrNotAdmitted).
 func notAdmitted(err error) error { return fmt.Errorf("%w: %w", ErrNotAdmitted, err) }
 
+// AudienceOrderID is the order an admission of request creates, so its
+// first-purchase discount is reserved for that order before admission.
 func (b *PackOrders) AudienceOrderID(sc Scope, request string) string {
 	return boundedRequestOrder(sc, request)
 }

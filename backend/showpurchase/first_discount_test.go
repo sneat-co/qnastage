@@ -369,8 +369,8 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 			want := AudienceOrder{Scope: scope, Offer: Offer{Plan: "pack5", Tier: "0", Units: 5, PaidCents: 7500, SingleCents: 1900}, AdmitBefore: c.now().Add(admitIn)}
 			d := desk.quote
 			require.NoError(t, c.reservePackDiscount(ctx, &want, "req", &d))
-			latest := c.now().Add(PackDiscountHold - HostedSessionLife)
-			require.Equal(t, min(admitIn, PackDiscountHold-HostedSessionLife), want.AdmitBefore.Sub(c.now()))
+			latest := c.now().Add(PackDiscountHold - HostedSessionLife - ReleaseSkew)
+			require.Equal(t, min(admitIn, PackDiscountHold-HostedSessionLife-ReleaseSkew), want.AdmitBefore.Sub(c.now()))
 			require.False(t, want.AdmitBefore.After(latest))
 			require.Equal(t, ids.AudienceOrderID(scope, "req"), desk.reserved[len(desk.reserved)-1].OrderID)
 		}
@@ -381,7 +381,7 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 		want := AudienceOrder{Scope: scope, Offer: Offer{Plan: "pack5", Tier: "0", Units: 5, PaidCents: 7500, SingleCents: 1900}, AdmitBefore: c.now().Add(time.Hour)}
 		d := desk.quote
 		require.NoError(t, c.reservePackDiscount(ctx, &want, "req", &d))
-		require.Equal(t, 10*time.Minute, want.AdmitBefore.Sub(c.now()))
+		require.Equal(t, 10*time.Minute-ReleaseSkew, want.AdmitBefore.Sub(c.now())) // the session ends ReleaseSkew before the claim
 	})
 	t.Run("only proofs release", func(t *testing.T) {
 		for _, p := range []ReleaseProof{ReleaseUnadmitted, ReleaseHostedExpired, ReleaseCheckoutExpired, ReleaseHoldExpired} {
