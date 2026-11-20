@@ -569,6 +569,20 @@ describe('StartPageComponent (/start)', () => {
     expect(held()).toMatchObject({ voucher: 'GIFT2345AB', owner: 'uid-a' });
   });
 
+  it('opens the show once when "Later" is clicked twice', async () => {
+    signedIn.next(true);
+    const h = await back('/start?channel=%40creator&platform=youtube');
+    expect(has(h, 'verify')).toBe(true);
+    const go = vi.spyOn(TestBed.inject(Router), 'navigate');
+    await Promise.all([page(h).openShow(), page(h).openShow()]);
+    await settle(h);
+    expect(go.mock.calls.filter(([c]) => c[0] === '/studio/show')).toHaveLength(
+      1,
+    );
+    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(has(h, 'error')).toBe(false);
+  });
+
   it('says so, with Retry, when the drafted show cannot be opened', async () => {
     showGate = false;
     signedIn.next(true);

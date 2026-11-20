@@ -903,6 +903,8 @@ export class StartPageComponent implements OnInit {
   private entered = false;
   /** Set while the URL clean-up, or a way off this page, is in flight. */
   private stripping = false;
+  /** Each clean-up's own token: a late answer never clears a newer one. */
+  private stripOp = 0;
   private leaving = false;
   /**
    * Signed in, the IDs are kept: they leave this page's URL, once, and
@@ -913,9 +915,13 @@ export class StartPageComponent implements OnInit {
     if (this.stripping || this.leaving || this.destroyed) return;
     if (this.$signedIn() !== true || (!this.voucher() && !this.code())) return;
     this.stripping = true;
+    const op = ++this.stripOp;
+    const done = () => {
+      if (this.stripOp === op) this.stripping = false;
+    };
     // Done: the inputs clear and nothing re-runs. Cancelled: retried by the
     // next query change or a refused way off this page.
-    void this.router
+    this.router
       .navigate([], {
         relativeTo: this.route,
         queryParams: { voucher: null, code: null },
@@ -923,8 +929,7 @@ export class StartPageComponent implements OnInit {
         preserveFragment: true,
         replaceUrl: true,
       })
-      .catch(() => false)
-      .finally(() => (this.stripping = false));
+      .then(done, done);
   }
 
   /** Leaves /start; false (and the page stays usable) if it was cancelled. */
@@ -937,7 +942,10 @@ export class StartPageComponent implements OnInit {
       // A failed navigation: the page stays.
     }
     this.leaving = false;
-    this.dropDiscountFromUrl(); // a clean-up this way superseded
+    // A clean-up this way superseded is over: retry it now.
+    this.stripOp++;
+    this.stripping = false;
+    this.dropDiscountFromUrl();
     return false;
   }
 
@@ -1235,9 +1243,10 @@ export class StartPageComponent implements OnInit {
   /** Exit: Studio on the drafted show, with the demo and booking choices. */
   protected async openShow(): Promise<void> {
     const show = this.$show();
-    if (!show || this.destroyed) return;
+    if (!show || this.destroyed || this.leaving) return; // one way out
     this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);
     this.lookup.hold(show);
+    this.$error.set(undefined);
     if (!(await this.leave(['/studio/show', show.code])) && !this.destroyed)
       this.$error.set('We could not open your show. Try again.');
   }
