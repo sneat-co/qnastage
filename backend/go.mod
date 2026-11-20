@@ -14,6 +14,7 @@ require (
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261119134019-b4557946578d
 	github.com/sneat-co/sneat-go-core v0.80.1
 	github.com/stretchr/testify v1.12.1
+	github.com/strongo/delaying v0.2.10
 	github.com/strongo/logus v0.4.9
 	github.com/strongo/strongoapp v0.31.74
 )
@@ -46,7 +47,6 @@ require (
 	github.com/sneat-co/sneat-translations v0.10.18 // indirect
 	github.com/strongo/analytics v0.2.12 // indirect
 	github.com/strongo/decimal v0.1.5 // indirect
-	github.com/strongo/delaying v0.2.10 // indirect
 	github.com/strongo/i18n v0.8.25 // indirect
 	github.com/strongo/random v0.0.3 // indirect
 	github.com/strongo/slice v0.3.15 // indirect
