@@ -2,8 +2,9 @@
 package facade4askstage
 
 // Narrow before the write (founder ruling L68, 2026-11-20, "Approve, accept
-// the gap"). A guest withdrawing broadcast consent, or the host taking a
-// guest off stage (or removing them), is a storage write, and that write can
+// the gap"). A guest withdrawing broadcast consent, the host taking a guest
+// off stage (or removing them), or a call-in turn ending (the host's stop or
+// the caller's leave) is a storage write, and that write can
 // fail while reads keep working. Every reader would then go on serving the
 // old state, and the guest's connection is a full sender. So, BEFORE the
 // write, the step asks RoomNarrowing to narrow the room now, from the

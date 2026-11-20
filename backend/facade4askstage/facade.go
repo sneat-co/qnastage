@@ -179,12 +179,12 @@ type Options struct {
 	HostBroadcastRoom          HostBroadcastRoom
 	BroadcastConsentWithdrawal BroadcastConsentWithdrawal
 	BroadcastInvitationRemoval BroadcastInvitationRemoval
-	// RoomNarrowing narrows the show's room before a withdrawal, off-stage or
-	// guest-removal write (L68, narrow_first.go); the host binds it to
+	// RoomNarrowing narrows the show's room before a withdrawal, off-stage,
+	// call-in end or guest-removal write (L68, narrow_first.go); the host binds it to
 	// Meetingus Service.NarrowNow. Nil: no narrowing, exactly as before.
 	RoomNarrowing RoomNarrowing
-	// NarrowRetry retries a failed withdrawal or off-stage write after a
-	// delay (L68). Nil: no retry, exactly as before. A *DelayedNarrowRetry
+	// NarrowRetry retries a failed withdrawal, off-stage or call-in end write
+	// after a delay (L68). Nil: no retry, exactly as before. A *DelayedNarrowRetry
 	// runs its tasks on the facade getter bound with BindFacade
 	// (askstageext.NewRuntime binds its own).
 	NarrowRetry NarrowRetry
