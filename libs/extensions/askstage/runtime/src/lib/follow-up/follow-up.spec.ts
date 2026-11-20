@@ -857,13 +857,11 @@ describe('follow-up page visibility', () => {
   });
 
   it('asks again when the tab becomes visible', async () => {
-    const status = vi
-      .fn<FollowUpSource['status']>()
-      .mockResolvedValue({
-        ...board,
-        canTransfer: false,
-        canEditThanks: false,
-      });
+    const status = vi.fn<FollowUpSource['status']>().mockResolvedValue({
+      ...board,
+      canTransfer: false,
+      canEditThanks: false,
+    });
     TestBed.configureTestingModule({
       imports: [FollowUpLinkComponent],
       providers: [

@@ -25,7 +25,11 @@
 
 import { type AskstageErrorCode, errorCode, errorText } from '../api-errors';
 import type { ShowState, Submissions } from '../board/board-answers';
-import { type BoardRow, type BoardView, REMOVED_TEXT } from '../board/board-sync';
+import {
+  type BoardRow,
+  type BoardView,
+  REMOVED_TEXT,
+} from '../board/board-sync';
 import { audienceSections } from '../audience/audience-sections';
 import type { DemoCaps } from '../planning/planning-api';
 import type { StaffRole, WaitingQuestion } from './host-source';

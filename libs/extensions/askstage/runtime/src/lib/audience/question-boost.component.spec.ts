@@ -458,16 +458,18 @@ describe('question boost from the signed board', () => {
     const realSetTimeout = globalThis.setTimeout;
     let retry: (() => void) | undefined;
     let delay = 0;
-    const spy = vi
-      .spyOn(globalThis, 'setTimeout')
-      .mockImplementation(((fn: () => void, ms?: number, ...a: unknown[]) => {
-        if (ms === 5_000) {
-          retry = fn;
-          delay = ms;
-          return 0 as never;
-        }
-        return realSetTimeout(fn, ms, ...a);
-      }) as never);
+    const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      fn: () => void,
+      ms?: number,
+      ...a: unknown[]
+    ) => {
+      if (ms === 5_000) {
+        retry = fn;
+        delay = ms;
+        return 0 as never;
+      }
+      return realSetTimeout(fn, ms, ...a);
+    }) as never);
     let now = Date.now();
     const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
     try {
