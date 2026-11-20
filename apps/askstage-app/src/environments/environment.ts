@@ -24,7 +24,9 @@ export const askstageAppEnvironmentConfig: IEnvironmentConfig =
       // sends no analytics until a consent design covers it (review M6). See
       // app/no-analytics.ts.
     },
-    // Full-page redirect sign-in is the robust default for a freshly-deployed
-    // domain. BaseAppComponent completes it via getRedirectResult().
-    signInMethod: 'redirect',
+    // Popup sign-in. The authDomain is the cross-site auth.sneat.co, and
+    // browsers that partition cross-site storage (Chrome, Safari) drop a
+    // redirect sign-in's result (redirect-result-empty on askstage.tv). A
+    // popup hands the result back to this page directly.
+    signInMethod: 'popup',
   });
