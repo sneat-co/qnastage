@@ -1,12 +1,15 @@
 import {
   computed,
+  DestroyRef,
   inject,
   Injectable,
   signal,
   type Provider,
   type Signal,
 } from '@angular/core';
-import { ErrorLogger } from '@sneat/core';
+import { SneatAuthStateService } from '@sneat/auth-core';
+import { ErrorLogger, type IErrorLogger } from '@sneat/core';
+import { distinctUntilChanged, map } from 'rxjs';
 import {
   MEETING_MEDIA_ADAPTER_FACTORY,
   type IMeetingJoinRequest,
@@ -31,8 +34,11 @@ export interface RoomCallPort {
   off(event: string, handler: (e: unknown) => void): unknown;
 }
 
-/** Why camera and microphone are held off: an unconfirmed request. */
-export type MediaHold = 'withdrawal' | 'leave';
+/**
+ * Why camera and microphone are held off: an unconfirmed request
+ * (withdrawal, leave), or the host took a guest off stage (offstage, N7).
+ */
+export type MediaHold = 'withdrawal' | 'leave' | 'offstage';
 
 /**
  * The page's current room call (one room per page). The room's own adapter
@@ -70,7 +76,8 @@ export class RoomCallHub {
    * Camera and microphone are held off (L68): set by a withdrawal or a
    * leave-stage until the server confirms it, so the person's own controls
    * cannot turn them back on while it may still be unsaved. Holds belong to
-   * one show: opening another show's call-in drops them (useShow).
+   * one show and one signed-in person: opening another show's call-in or
+   * room drops them (useShow), and so does a sign-out or another sign-in.
    */
   private readonly $holds = signal<{
     readonly code?: string;
@@ -81,10 +88,36 @@ export class RoomCallHub {
   readonly mediaHeldNote = computed(() => {
     const reasons = this.$holds().reasons;
     if (!reasons.size) return undefined;
-    return reasons.has('withdrawal')
-      ? 'Your camera and microphone stay off until your broadcast withdrawal is confirmed.'
-      : 'Your camera and microphone stay off until leaving the call-in turn is confirmed.';
+    if (reasons.has('withdrawal'))
+      return 'Your camera and microphone stay off until your broadcast withdrawal is confirmed.';
+    if (reasons.has('offstage'))
+      return 'The host took you off stage: viewers no longer see or hear you. Your camera and microphone stay off until the host puts you back on stage.';
+    return 'Your camera and microphone stay off until leaving the call-in turn is confirmed.';
   });
+
+  constructor() {
+    // A hold belongs to the person who asked: another user (or nobody)
+    // signed in on this page never inherits it.
+    const auth = inject(SneatAuthStateService, { optional: true });
+    const sub = auth?.authUser
+      .pipe(
+        map((u) => u?.uid ?? ''),
+        distinctUntilChanged(),
+      )
+      .subscribe((uid) => this.forHolder(uid));
+    if (sub) inject(DestroyRef).onDestroy(() => sub.unsubscribe());
+  }
+
+  /** The signed-in person changed: their holds end with them. */
+  private holder?: string;
+  private forHolder(uid: string): void {
+    const before = this.holder;
+    this.holder = uid;
+    if (before === undefined || before === uid) return;
+    const h = this.$holds();
+    this.$holds.set({ reasons: new Set() });
+    if (h.reasons.size) this.$adapter()?.hold(false);
+  }
 
   attach(adapter: RejoinableAdapter): void {
     this.$adapter.set(adapter);
@@ -202,7 +235,10 @@ export class RejoinableAdapter implements MeetingMediaAdapter {
   readonly drawsOwnControls;
   readonly connectionQuality;
 
-  constructor(private readonly inner: MeetingMediaAdapter) {
+  constructor(
+    private readonly inner: MeetingMediaAdapter,
+    private readonly logger?: IErrorLogger,
+  ) {
     this.participants = inner.participants;
     this.cameraOn = inner.cameraOn;
     this.micOn = inner.micOn;
@@ -225,7 +261,12 @@ export class RejoinableAdapter implements MeetingMediaAdapter {
     this.lost.set(undefined);
     this.issuedAt.set(request.credentialIssuedAt ?? Date.now());
     this.joinCount.update((n) => n + 1);
-    await this.inner.join(request);
+    // While held the call starts with both devices off: they never come on
+    // during the join only to be turned off after it.
+    const held = this.held;
+    await this.inner.join(
+      held ? { ...request, startCameraOn: false, startMicOn: false } : request,
+    );
     if (this.held) this.mediaOff();
   }
 
@@ -244,12 +285,22 @@ export class RejoinableAdapter implements MeetingMediaAdapter {
     try {
       this.inner.setCameraOn(false);
     } catch (e) {
-      console.error('askstage room: could not turn the camera off', e);
+      this.logFailure(e, 'askstage room: could not turn the camera off');
     }
     try {
       this.inner.setMicOn(false);
     } catch (e) {
-      console.error('askstage room: could not turn the microphone off', e);
+      this.logFailure(e, 'askstage room: could not turn the microphone off');
+    }
+  }
+
+  /** To the app's ErrorLogger when provided; never throws. */
+  private logFailure(e: unknown, message: string): void {
+    try {
+      if (this.logger) this.logger.logError(e, message);
+      else console.error(message, e);
+    } catch {
+      // Logging must not stop the other device or the request after it.
     }
   }
 
@@ -306,6 +357,7 @@ export function provideAskstageDailyRoom(
             load: () => load().then((api) => capturingDaily(api, hub)),
             logger,
           }),
+          logger,
         );
         const destroy = adapter.destroy.bind(adapter);
         adapter.destroy = () => {
