@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/stretchr/testify/require"
@@ -118,6 +119,30 @@ func TestVideoSpacesPurchaseGate(t *testing.T) {
 				charged := &dbo4askstage.ShowDbo{Level: &dbo4askstage.ShowLevel{Kind: dbo4askstage.LevelVideo}, Charge: &dbo4askstage.ShowCharge{}}
 				require.ErrorIs(t, v.f.videoPurchaseGate(t.Context(), nil, v.show, charged, nil), ErrVideoNotAvailable)
 			}
+		})
+	}
+}
+
+// Switching the policy off stops a running stream at its next sync: the
+// purchase gate refuses, the sync answers ErrInvalidState and the stream is
+// stopped. The show itself is left live for its sweep.
+func TestVideoSpacesSyncStopsRunningStream(t *testing.T) {
+	for _, c := range videoSpacePolicies(testShow.SpaceID) {
+		t.Run(c.name, func(t *testing.T) {
+			v := newVideoEnv(t)
+			_, err := v.f.StartVideoShow(t.Context(), organiser, v.req())
+			require.NoError(t, err)
+			v.f.videoSynchronizer = videoSyncFunc(func(context.Context, dal4askstage.ShowRef, string) error { return nil })
+			v.f.videoSpaces = c.policy
+			err = v.f.SyncVideoStream(t.Context(), v.show)
+			if c.allowed {
+				require.NoError(t, err)
+				require.Zero(t, v.stream.stops)
+			} else {
+				require.ErrorIs(t, err, ErrInvalidState)
+				require.Equal(t, 1, v.stream.stops)
+			}
+			require.Equal(t, dbo4askstage.ShowStateLive, v.stored().State)
 		})
 	}
 }
