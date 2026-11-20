@@ -35,6 +35,11 @@ func (h *SingleShowFeedback) serviceLifecycle(ctx context.Context, event p.Direc
 		if err != nil {
 			return err
 		}
+		if supersededAttempt(s, payment) {
+			// An earlier attempt's charge, refunded as superseded_attempt: its
+			// lifecycle events change nothing on the show and are acknowledged.
+			return nil
+		}
 		if !originalFeedbackShow(s, payment) || event.Summary.Paid < s.PaidMinor() {
 			return ErrInvalidState
 		}

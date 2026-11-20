@@ -9,6 +9,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/showpurchase"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 	"github.com/stretchr/testify/require"
 )
@@ -18,10 +19,7 @@ import (
 // with it.
 func TestANewAttemptTakesItsOwnConsent(t *testing.T) {
 	x, code := openDiscounted(t)
-	x.lapse()
-	_, req := x.quote(t, code)
-	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
-	require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+	x.lapse(t, code)
 	require.Equal(t, "expired", x.readShow().Charge.State)
 
 	cara := Caller{UserID: "uCara", SpaceID: organiser.SpaceID, SpaceRoles: organiser.SpaceRoles}
@@ -38,7 +36,7 @@ func TestANewAttemptTakesItsOwnConsent(t *testing.T) {
 	q, err := x.f.QuoteSingleShowCheckoutDiscounted(x.ctx, cara, testReq, "", []string{code})
 	require.NoError(t, err)
 	require.True(t, q.Discount.Applies())
-	req = x.req
+	req := x.req
 	req.Tier, req.PriceCents, req.QuoteRevision, req.Channel, req.DiscountCodes = q.Tier, q.PriceCents, q.QuoteRevision, q.Channel, []string{code}
 	req.Terms.Version = terms.Version
 	_, err = x.f.OpenSingleShowCheckout(x.ctx, cara, req)
@@ -81,7 +79,15 @@ func (x *discountFixture) later(t *testing.T) {
 func TestALapsedHoldClosesTheOpenCharge(t *testing.T) {
 	x, code := openDiscounted(t)
 	x.later(t)
-	x.clock.t = x.clock.t.Add(SingleShowDiscountHold + time.Minute)
+	opened := x.clock.t
+	// Just past the hold, within the skew margin: a changed quote, nothing
+	// released.
+	x.clock.t = opened.Add(SingleShowDiscountHold + time.Minute)
+	_, err := x.f.QuoteSingleShowCheckoutDiscounted(x.ctx, organiser, testReq, "", []string{code})
+	require.ErrorIs(t, err, ErrReleaseUnproven)
+	require.Equal(t, "checkout", x.readShow().Charge.State)
+	require.Equal(t, dbo4invitus.DiscountClaimReserved, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
+	x.clock.t = opened.Add(SingleShowDiscountHold + ReleaseSkew + time.Minute)
 	q, req := x.quote(t, code)
 	require.True(t, q.Discount.Applies())
 	s := x.readShow()
@@ -91,7 +97,7 @@ func TestALapsedHoldClosesTheOpenCharge(t *testing.T) {
 	require.Equal(t, dbo4invitus.DiscountClaimReleased, x.channelClaim().Status)
 
 	x.reopenable()
-	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+	_, err = x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
 	require.NoError(t, err)
 	s = x.readShow()
 	require.Equal(t, &dbo4askstage.ShowCharge{ID: "dc_unit_original_1", State: "checkout", Attempt: 1, DiscountCents: 1000, DiscountCode: code}, s.Charge)
@@ -101,7 +107,7 @@ func TestALapsedHoldClosesTheOpenCharge(t *testing.T) {
 	t.Run("a failing close is reported", func(t *testing.T) {
 		y, ycode := openDiscounted(t)
 		y.later(t)
-		y.clock.t = y.clock.t.Add(SingleShowDiscountHold + time.Minute)
+		y.clock.t = y.clock.t.Add(SingleShowDiscountHold + ReleaseSkew + time.Minute)
 		y.inv.releaseErr = errDiscountTest
 		_, err := y.f.QuoteSingleShowCheckoutDiscounted(y.ctx, organiser, testReq, "", []string{ycode})
 		require.ErrorIs(t, err, errDiscountTest)
@@ -203,31 +209,46 @@ func TestPaidChannelGate(t *testing.T) {
 		})
 	}
 	s := x.readShow()
-	require.NoError(t, gate(s, VideoStartRequest{Channel: paidOn}))
+	saved := func(ch *ChannelChoice) VideoStartRequest {
+		return VideoStartRequest{Channel: ch, DestinationIDs: []string{"dest1"}}
+	}
+	require.NoError(t, gate(s, saved(paidOn)))
 	require.NoError(t, gate(s, VideoStartRequest{}))                                      // no stream
-	require.ErrorIs(t, gate(s, VideoStartRequest{Channel: burner}), ErrDiscountedChannel) // another linked channel
+	require.NoError(t, gate(s, VideoStartRequest{Channel: burner}))                       // a channel's background, no stream
+	require.ErrorIs(t, gate(s, saved(burner)), ErrDiscountedChannel)                      // another linked channel
 	require.ErrorIs(t, gate(s, VideoStartRequest{Target: &target}), ErrDiscountedChannel) // a pasted key, anywhere
-	require.ErrorIs(t, gate(s, VideoStartRequest{Channel: &ChannelChoice{Platform: "twitch", ChannelID: discChannelID}}), ErrDiscountedChannel)
-	require.ErrorIs(t, gate(s, VideoStartRequest{Channel: burner}), ErrBadRequest)
+	for name, req := range map[string]VideoStartRequest{
+		"landscape": {Channel: paidOn, Target: &target},
+		"second":    {Channel: paidOn, SecondTarget: &target},
+		"vertical":  {Channel: paidOn, VerticalTarget: &target},
+	} { // a pasted key beside the paid channel can point anywhere
+		require.ErrorIs(t, gate(s, req), ErrDiscountedChannel, name)
+	}
+	require.ErrorIs(t, gate(s, saved(&ChannelChoice{Platform: "twitch", ChannelID: discChannelID})), ErrDiscountedChannel)
+	require.ErrorIs(t, gate(s, saved(burner)), ErrBadRequest)
 
 	full := *s
 	full.Charge = &dbo4askstage.ShowCharge{ID: "dc_unit_original", State: "paid"}
-	require.NoError(t, gate(&full, VideoStartRequest{Channel: burner})) // undiscounted
+	require.NoError(t, gate(&full, VideoStartRequest{Channel: paidOn, Target: &target})) // undiscounted
 	noTerms := *s
 	noTerms.Terms = nil
-	require.ErrorIs(t, gate(&noTerms, VideoStartRequest{Channel: paidOn}), ErrInvalidState)
+	require.ErrorIs(t, gate(&noTerms, saved(paidOn)), ErrInvalidState)
 	gone := *s
 	charge := *s.Charge
 	charge.ID = "dc_other"
 	gone.Charge = &charge
-	require.NoError(t, gate(&gone, VideoStartRequest{Channel: burner})) // no claim names a channel
+	require.NoError(t, gate(&gone, saved(burner))) // no claim names a channel
 	x.inv.readErr = errDiscountTest
-	require.ErrorIs(t, gate(s, VideoStartRequest{Channel: paidOn}), errDiscountTest)
+	require.ErrorIs(t, gate(s, saved(paidOn)), errDiscountTest)
 	x.inv.readErr = nil
 	desk := x.f.discounts
 	x.f.discounts = nil
-	require.ErrorIs(t, gate(s, VideoStartRequest{Channel: paidOn}), ErrDiscountsUnavailable)
+	require.ErrorIs(t, gate(s, saved(paidOn)), ErrDiscountsUnavailable)
 	x.f.discounts = desk
+
+	// Go-live with the paid channel beside a pasted key is refused too.
+	_, err = x.f.StartVideoShow(x.ctx, organiser, VideoStartRequest{ShowRequest: testReq, Channel: paidOn, Target: &target})
+	require.ErrorIs(t, err, ErrDiscountedChannel)
 
 	// Go-live refuses before anything is opened or written.
 	before := x.readShow()
@@ -235,6 +256,20 @@ func TestPaidChannelGate(t *testing.T) {
 	require.ErrorIs(t, err, ErrDiscountedChannel)
 	require.Equal(t, before, x.readShow())
 	require.Equal(t, code, before.Charge.DiscountCode)
+
+	// The paid channel's saved destinations go live: the gate reads the
+	// host's request, not the targets they resolve to.
+	x.f.streamChannels = &fakeChannels{resolved: ResolvedChannelStream{Landscape: []StreamTarget{landA}, Background: bgURLs, Handle: "@studio_q"}, bg: bgURLs}
+	x.f.streamer = pictureStreamer{x.stream}
+	x.clock.t = friStart
+	x.f.videoSpaces = nil
+	x.f.singleShowLifecycle = &TestSingleShowLifecycle{SpaceID: x.show.SpaceID, Funding: &testedServiceFunding{db: x.db, original: p.DirectChargeFundingRequest{
+		ChargeID: "dc_unit_original", Consumer: SingleShowChargeConsumer, ProductKey: singleShowChargeKey0(t, x), SpaceID: string(x.show.SpaceID),
+		PayerUserID: organiser.UserID, Currency: "EUR", Amount: 900}}}
+	live, err := x.f.StartVideoShow(x.ctx, organiser, VideoStartRequest{ShowRequest: testReq, Channel: paidOn, DestinationIDs: []string{"dest1"}})
+	require.NoError(t, err)
+	require.NotNil(t, live)
+	require.Equal(t, dbo4askstage.ShowStateLive, x.readShow().State)
 }
 
 // onlyErr is a two-value call's error.

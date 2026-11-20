@@ -92,7 +92,7 @@ func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.Di
 		if err != nil {
 			return err
 		}
-		if s.Charge != nil && s.Charge.ID != payment.ChargeID && payment.Attempt < s.Charge.Attempt {
+		if supersededAttempt(s, payment) {
 			// An earlier attempt's checkout lapsed: it is closed, and its
 			// claim was released before the show moved to a new charge.
 			return nil
@@ -133,6 +133,12 @@ func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.Di
 	}
 	release.AfterCommit(ctx)
 	return "accepted", nil
+}
+
+// supersededAttempt reports whether payment is of an earlier attempt's
+// charge than the show's current one.
+func supersededAttempt(s *dbo4askstage.ShowDbo, payment SingleShowPayment) bool {
+	return s.Charge != nil && s.Charge.ID != payment.ChargeID && payment.Attempt < s.Charge.Attempt
 }
 
 func originalFeedbackShow(s *dbo4askstage.ShowDbo, payment SingleShowPayment) bool {

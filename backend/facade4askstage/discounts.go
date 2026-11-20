@@ -64,6 +64,10 @@ const (
 	DiscountReasonNotFound        = "not_found"
 	DiscountReasonNotAllowed      = showpurchase.DiscountReasonNotAllowed
 	DiscountReasonCheckoutOpen    = "checkout_open"
+	// DiscountReasonHeldElsewhere: another checkout holds the discount for
+	// now (a reserved claim, not a used one); it may apply once that hold
+	// ends.
+	DiscountReasonHeldElsewhere = "checkout_open_elsewhere"
 )
 
 // LinkChannelMessage is what checkout says for DiscountReasonLinkChannel: a
@@ -272,7 +276,11 @@ func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadwriteTransa
 		held := in.holds(st.User.DiscountClaim, now) && st.User.DiscountClaim.CodeID == st.CodeID
 		if !held {
 			if err := st.Check(now); err != nil {
-				reason = cmpOr(reason, reasonOf(err))
+				if heldElsewhere(st, err, now) {
+					reason = cmpOr(reason, DiscountReasonHeldElsewhere)
+				} else {
+					reason = cmpOr(reason, reasonOf(err))
+				}
 				continue
 			}
 			if inv := st.Invite; !inv.Expires.IsZero() && inv.Expires.Before(now.Add(in.minHold)) {
@@ -311,6 +319,30 @@ func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadwriteTransa
 	plan.discount = showpurchase.FirstDiscount{Kind: string(decision.Kind), CodeID: decision.CodeID, ListCents: in.listCents,
 		DiscountCents: int(decision.AmountOff), PaidCents: int(decision.PaidMinor)}
 	return plan, nil
+}
+
+// heldElsewhere reports whether Check refused st only because another
+// checkout holds a live reservation of it, on the payer or on the voucher:
+// a hold, not a use.
+func heldElsewhere(st *discount4invitus.FirstDiscountState, err error, now time.Time) bool {
+	reserved := func(c *dbo4invitus.DiscountClaim) bool {
+		return c != nil && c.Status == dbo4invitus.DiscountClaimReserved && c.IsLive(now)
+	}
+	consumed := func(c *dbo4invitus.DiscountClaim) bool {
+		return c != nil && c.Status == dbo4invitus.DiscountClaimConsumed
+	}
+	switch {
+	case errors.Is(err, discount4invitus.ErrUserDiscountUsed):
+		user := st.User.DiscountClaim
+		var code *dbo4invitus.DiscountClaim
+		if st.CodeClaim != nil {
+			code = &st.CodeClaim.DiscountClaim
+		}
+		return !consumed(user) && !consumed(code) && (reserved(user) || reserved(code))
+	case errors.Is(err, discount4invitus.ErrVoucherUsed):
+		return st.Invite.Status == dbo4invitus.InviteStatusPending && reserved(st.Invite.DiscountClaim)
+	}
+	return false
 }
 
 func (d *FirstDiscountDesk) readInvitus(ctx context.Context, tx dal.ReadwriteTransaction, in discountInput, code string) (*discount4invitus.FirstDiscountState, error) {
@@ -398,8 +430,10 @@ func (d *FirstDiscountDesk) reserveTx(ctx context.Context, tx dal.ReadwriteTrans
 		return fmt.Errorf("%w: the claim's channel is not the checkout's", showpurchase.ErrPurchaseQuoteChanged)
 	}
 	if err := d.invitus.ReserveFirstDiscount(ctx, tx, plan.state, claim); err != nil {
-		if errors.Is(err, facade.ErrForbidden) || errors.Is(err, facade.ErrBadRequest) {
-			return fmt.Errorf("%w: %v", showpurchase.ErrPurchaseQuoteChanged, err) // lost to a concurrent claim
+		if isRefusal(err) || errors.Is(err, discount4invitus.ErrClaimReleased) {
+			// lost to a concurrent claim, or this charge's claim was released:
+			// it is never armed again
+			return fmt.Errorf("%w: %v", showpurchase.ErrPurchaseQuoteChanged, err)
 		}
 		return err
 	}
@@ -473,6 +507,11 @@ func (d *FirstDiscountDesk) channelStatus(ctx context.Context, tx dal.ReadwriteT
 	return d.channels.WriteChannelFirstDiscountTx(ctx, tx, next.Channel.Platform, next.Channel.ChannelID, DiscountProductID, next)
 }
 
+// ReleaseSkew is how long past a claim's expiresAt its hold-expired release
+// waits: Paymentus caps the checkout at expiresAt by its own clock, and
+// Stripe completes by its own.
+const ReleaseSkew = 2 * time.Minute
+
 // ErrReleaseUnproven refuses releasing a claim without proof that its
 // checkout can never be paid (showpurchase.ReleaseProof): a claim is never
 // released while a provider checkout for it may still be paid.
@@ -521,7 +560,7 @@ func (d *FirstDiscountDesk) PrepareFirstPurchaseTx(ctx context.Context, tx dal.R
 	return &FirstPurchaseStep{desk: d, state: st, write: func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		switch {
 		case claim != nil:
-			if err := d.consumeTx(ctx, tx, st, *claim, at, now); err != nil {
+			if err := d.consumeTx(ctx, tx, st, *claim, at); err != nil {
 				return err
 			}
 			if err := d.consumeChannelTx(ctx, tx, *claim, channel, at, now); err != nil {
@@ -534,42 +573,27 @@ func (d *FirstDiscountDesk) PrepareFirstPurchaseTx(ctx context.Context, tx dal.R
 	}}, nil
 }
 
-// consumeTx consumes the payer's claim and the voucher's or code's. A
-// released claim is first reserved again (Invitus consumes only a reserved
-// one); when Invitus refuses that, or another charge holds the voucher or
-// code, the incident is logged and the payment settles regardless.
+// consumeTx consumes the payer's claim and the voucher's or code's. Invitus
+// consumes this charge's claim whether reserved, past its hold or released.
+// When another claim holds a copy (ErrClaimNotFound, ErrDiscountClaimTaken,
+// ErrClaimConsumed), the incident is logged and the payment settles
+// regardless. The discount's creator then becomes the buyer's referrer, if
+// none is fixed yet (packs and single shows alike; idempotent on replay).
 //
 // Known gap (founder-confirmed): a payment after its claim was released is
 // impossible by construction (a claim is released only on proof its
 // checkout can not be paid, and Paymentus caps the discounted checkout at
 // the hold); should one still arrive after another charge took the voucher,
 // code or channel, it settles with the incident logged and nothing else.
-func (d *FirstDiscountDesk) consumeTx(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim, at, now time.Time) error {
-	if claim.Status == dbo4invitus.DiscountClaimReleased {
-		again := claim
-		again.Status, again.ReleasedAt, again.ConsumedAt = dbo4invitus.DiscountClaimReserved, nil, nil
-		again.ReservedAt = now
-		again.ExpiresAt = capped(&discountPlan{state: st}, now.Add(time.Minute))
-		if err := d.invitus.ReserveFirstDiscount(ctx, tx, st, again); err != nil {
-			if !isRefusal(err) {
-				return err
-			}
-			logus.Errorf(ctx, "askstage: discount incident: charge %s was paid after its claim of %s was released, and it can not be claimed again (%v); settled without consuming it", claim.ChargeRef, claim.CodeID, err)
-			return nil
-		}
-		claim = again
-	}
-	replay := claim.Status == dbo4invitus.DiscountClaimConsumed
+func (d *FirstDiscountDesk) consumeTx(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim, at time.Time) error {
 	err := d.invitus.ConsumeFirstDiscount(ctx, tx, st, claim, at)
-	if errors.Is(err, discount4invitus.ErrDiscountClaimTaken) {
-		logus.Errorf(ctx, "askstage: discount incident: charge %s was paid, but another charge holds %s; settled, the payer's claim consumed", claim.ChargeRef, claim.CodeID)
+	if errors.Is(err, discount4invitus.ErrClaimNotFound) || errors.Is(err, discount4invitus.ErrDiscountClaimTaken) || errors.Is(err, discount4invitus.ErrClaimConsumed) {
+		logus.Errorf(ctx, "askstage: discount incident: charge %s was paid, but another claim holds %s (%v); settled without consuming it", claim.ChargeRef, claim.CodeID, err)
 		return nil
 	}
-	if err != nil || replay {
-		return err // a replayed settlement already fixed the referrer
+	if err != nil {
+		return err
 	}
-	// The discount's creator becomes the buyer's referrer at the first paid
-	// purchase, if none is fixed yet (packs and single shows alike).
 	if err = d.invitus.FixReferrerFromDiscount(ctx, tx, st, claim, at); err != nil && isRefusal(err) {
 		logus.Errorf(ctx, "askstage: discount incident: charge %s consumed %s, but its referrer was not fixed (%v)", claim.ChargeRef, claim.CodeID, err)
 		return nil
@@ -614,8 +638,8 @@ func (d *FirstDiscountDesk) PrepareReleaseTx(ctx context.Context, tx dal.Readwri
 		return nil, err // nothing held, or paid: a paid claim is never released
 	}
 	at := d.now()
-	if proof == showpurchase.ReleaseHoldExpired && claim.IsLive(at) {
-		return nil, ErrReleaseUnproven // still held: its checkout may be paid
+	if proof == showpurchase.ReleaseHoldExpired && claim.ExpiresAt.Add(ReleaseSkew).After(at) {
+		return nil, ErrReleaseUnproven // still held, or just ended: its checkout may be paid
 	}
 	return &FirstPurchaseStep{desk: d, state: st, write: func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		if err := d.invitus.ReleaseFirstDiscount(ctx, tx, st, *claim, at); err != nil {
@@ -660,11 +684,19 @@ var ErrDiscountedChannel = fmt.Errorf("%w: a discounted show streams only on the
 
 // paidChannelGate keeps a show whose charge took a first-purchase discount
 // on the channel the discount was claimed for (one discount per paid
-// channel): a go-live that streams (a channel or a pasted target) must name
-// that channel. Going live without a stream is allowed. It only reads.
-func (f *Facade) paidChannelGate(ctx context.Context, tx dal.ReadwriteTransaction, s *dbo4askstage.ShowDbo, req VideoStartRequest) error {
-	if s.Charge == nil || s.Charge.DiscountCode == "" || req.Channel == nil && req.Target == nil {
-		return nil
+// channel; founder: "Confirm (Recommended)"). Every destination must be a
+// saved destination of that channel: a pasted stream key (landscape, second
+// or vertical) is refused, even beside the named channel, since it can
+// point anywhere. Going live without a stream is allowed. asked is the
+// go-live as the host sent it, before saved destinations are resolved. It
+// only reads.
+func (f *Facade) paidChannelGate(ctx context.Context, tx dal.ReadwriteTransaction, s *dbo4askstage.ShowDbo, asked VideoStartRequest) error {
+	pasted := asked.Target != nil || asked.SecondTarget != nil || asked.VerticalTarget != nil
+	if s.Charge == nil || s.Charge.DiscountCode == "" || !pasted && len(asked.DestinationIDs) == 0 {
+		return nil // undiscounted, or no stream
+	}
+	if pasted {
+		return ErrDiscountedChannel
 	}
 	if s.Terms == nil {
 		return ErrInvalidState
@@ -673,7 +705,7 @@ func (f *Facade) paidChannelGate(ctx context.Context, tx dal.ReadwriteTransactio
 	if err != nil || !found {
 		return err // no claim names a channel (released before a late payment)
 	}
-	if req.Channel == nil || req.Channel.Platform != ch.Platform || req.Channel.ChannelID != ch.ChannelID {
+	if asked.Channel == nil || asked.Channel.Platform != ch.Platform || asked.Channel.ChannelID != ch.ChannelID {
 		return ErrDiscountedChannel
 	}
 	return nil

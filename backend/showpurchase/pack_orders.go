@@ -3,6 +3,7 @@ package showpurchase
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/sneat-co/askstage/backend/const4askstage"
@@ -62,6 +63,10 @@ func (b *PackOrders) original(row p.HostedOrder, sc Scope, id string) (Order, er
 
 // AudienceOrderID is the order an admission of request creates, so its
 // first-purchase discount is reserved for that order before admission.
+// notAdmitted is a refusal made before the rail is asked to admit: it
+// proves this call admitted nothing (ErrNotAdmitted).
+func notAdmitted(err error) error { return fmt.Errorf("%w: %w", ErrNotAdmitted, err) }
+
 func (b *PackOrders) AudienceOrderID(sc Scope, request string) string {
 	return boundedRequestOrder(sc, request)
 }
@@ -88,25 +93,25 @@ func (b *PackOrders) findOriginal(ctx context.Context, sc Scope, id string) (Ord
 }
 func (b *PackOrders) AdmitAudienceOrder(ctx context.Context, sc Scope, request string, want AudienceOrder) (Order, error) {
 	if err := b.admission.Check(); err != nil {
-		return Order{}, err
+		return Order{}, notAdmitted(err)
 	}
 	if !ValidCheckoutRequestID(request) || sc.PayerUserID == "" || sc.SpaceID == "" || want.Scope != sc || !want.Locator.Valid() {
-		return Order{}, ErrInvalid
+		return Order{}, notAdmitted(ErrInvalid)
 	}
 	now := b.now()
 	if !now.Before(want.AdmitBefore) {
-		return Order{}, ErrPurchaseQuoteChanged
+		return Order{}, notAdmitted(ErrPurchaseQuoteChanged)
 	}
 	if err := want.Audience.validate(want.Locator, now); err != nil {
-		return Order{}, err
+		return Order{}, notAdmitted(err)
 	}
 	_, tier := const4askstage.AudienceBand(want.Audience.Subscribers)
 	if want.Offer.Tier != tier || want.Revision != audienceRevision(sc, want.Locator, want.Audience, want.Offer) {
-		return Order{}, ErrPurchaseQuoteChanged
+		return Order{}, notAdmitted(ErrPurchaseQuoteChanged)
 	}
 	price, err := b.catalog.price(want.Offer)
 	if err != nil {
-		return Order{}, err
+		return Order{}, notAdmitted(err)
 	}
 	id := boundedRequestOrder(sc, request)
 	order := p.HostedOrder{ID: id, SpaceID: sc.SpaceID, PayerUserID: sc.PayerUserID, SKU: price.LookupKey, PriceID: price.ID, AmountMinor: price.AmountMinor}

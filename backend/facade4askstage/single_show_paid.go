@@ -142,7 +142,7 @@ func (f *Facade) applyPaidTx(ctx context.Context, tx dal.ReadwriteTransaction, s
 	if err != nil {
 		return zero, err
 	}
-	if s.Kind == dbo4askstage.ShowKind && s.Charge != nil && s.Charge.ID != e.ChargeID && e.Attempt < s.Charge.Attempt {
+	if s.Kind == dbo4askstage.ShowKind && supersededAttempt(s, e) {
 		// An earlier attempt's charge was paid after the show moved to a new
 		// one, which happens only after Paymentus proved that checkout unpaid
 		// (or its hold ended): the show is settled by its current charge

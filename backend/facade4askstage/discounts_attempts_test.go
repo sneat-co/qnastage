@@ -15,10 +15,31 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// lapse makes the next open answer that the discounted charge's one
-// checkout lapsed (Paymentus: exhausted, checkout_limit).
-func (x *discountFixture) lapse() {
+// exhaust makes the next open answer that the charge's one checkout is used
+// up (Paymentus: exhausted, checkout_limit).
+func (x *discountFixture) exhaust() {
 	x.port.result, x.port.openErr = p.DirectChargeOpenResult{ChargeID: "dc_unit_original", State: SingleShowChargeExhausted}, errDiscountTest
+}
+
+// lapse has the open discounted checkout answer exhausted, which proves
+// nothing (a session may still be payable) and releases nothing, then has
+// Paymentus prove it expired (checkout_expired), which closes the charge
+// and releases its claim.
+func (x *discountFixture) lapse(t *testing.T, code string) {
+	t.Helper()
+	x.exhaust()
+	_, req := x.quote(t, code)
+	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+	require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+	require.Equal(t, "checkout", x.readShow().Charge.State)
+	require.Equal(t, dbo4invitus.DiscountClaimReserved, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
+	h, err := x.f.TestSingleShowFeedback(x.show.SpaceID)
+	require.NoError(t, err)
+	e := expiryEvent(discountPaidEvent(x))
+	e.Summary.State = "exhausted"
+	_, err = h.HandleDirectChargeEvent(x.ctx, e)
+	require.NoError(t, err)
+	require.Equal(t, "expired", x.readShow().Charge.State)
 }
 
 func (x *discountFixture) reopenable() {
@@ -27,10 +48,7 @@ func (x *discountFixture) reopenable() {
 
 func TestDiscountedCheckoutLapsesAndTheNextIsANewCharge(t *testing.T) {
 	x, code := openDiscounted(t)
-	x.lapse()
-	_, req := x.quote(t, code)
-	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
-	require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+	x.lapse(t, code)
 	require.Equal(t, "expired", x.readShow().Charge.State) // the lapsed charge stays closed
 	st := x.state(t, organiser.UserID, code)
 	require.Equal(t, dbo4invitus.DiscountClaimReleased, st.User.DiscountClaim.Status)
@@ -80,14 +98,11 @@ func singleShowChargeKey0(t *testing.T, x *discountFixture) string {
 
 func TestFullPriceRetryAfterADiscountedLapseIsANewCharge(t *testing.T) {
 	x, code := openDiscounted(t)
-	x.lapse()
-	_, req := x.quote(t, code)
-	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
-	require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+	x.lapse(t, code)
 	x.reopenable()
 	q, req := x.quote(t)
 	require.Nil(t, q.Discount)
-	_, err = x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
 	require.NoError(t, err)
 	require.Equal(t, &dbo4askstage.ShowCharge{ID: "dc_unit_original_1", State: "checkout", Attempt: 1}, x.readShow().Charge)
 	require.Nil(t, x.port.prepared.Original.Discount)
@@ -108,22 +123,13 @@ func TestDiscountWindowRefusalReleasesNothing(t *testing.T) {
 func TestAFullPriceExhaustedChargeIsNotLapsed(t *testing.T) {
 	x := newDiscountCheckout(t, "0")
 	_, req := x.quote(t)
-	x.lapse()
+	x.exhaust()
 	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
 	require.ErrorIs(t, err, ErrTryAgain)
 	require.Equal(t, "checkout", x.readShow().Charge.State)
 }
 
 func TestLapseFailures(t *testing.T) {
-	t.Run("lapse fails after open", func(t *testing.T) {
-		x, code := openDiscounted(t)
-		x.lapse()
-		x.port.duringOpen = func() { x.inv.readErr = errDiscountTest }
-		_, req := x.quote(t, code)
-		_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
-		require.ErrorIs(t, err, ErrTryAgain)
-		require.Equal(t, "checkout", x.readShow().Charge.State)
-	})
 	t.Run("release", func(t *testing.T) {
 		x, _ := openDiscounted(t)
 		x.inv.releaseErr = errDiscountTest

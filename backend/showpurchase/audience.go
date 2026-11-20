@@ -271,7 +271,7 @@ func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator Cha
 		defer cancel()
 		order, err = c.orders.AdmitAudienceOrder(admitCtx, scope, key, want)
 		if err != nil {
-			c.releaseUnadmitted(ctx, scope, key, want)
+			c.releaseUnadmitted(ctx, scope, key, want, err)
 			return "", err
 		}
 	}

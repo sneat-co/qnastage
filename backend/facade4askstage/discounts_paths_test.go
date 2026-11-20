@@ -338,6 +338,10 @@ func TestPackDiscountDesk(t *testing.T) {
 	require.Equal(t, dbo4invitus.DiscountClaimReleased, x.channelClaim().Status)
 	require.NoError(t, d.ReleasePackDiscount(x.ctx, order, showpurchase.ReleaseHostedExpired)) // nothing held any more
 
+	// A released order's claim is never armed again: a new order is needed.
+	require.ErrorIs(t, onlyErr(d.ReservePackDiscount(x.ctx, req, want)), showpurchase.ErrPurchaseQuoteChanged)
+	req.OrderID = "askstage_order_2"
+
 	// A pack settlement consumes the claim it holds.
 	require.NoError(t, onlyErr(d.ReservePackDiscount(x.ctx, req, want)))
 	var step *FirstPurchaseStep

@@ -73,17 +73,18 @@ const (
 	ReleaseHostedExpired ReleaseProof = "hosted_expired"
 	// ReleaseCheckoutExpired: Paymentus's checkout_expired event of the charge.
 	ReleaseCheckoutExpired ReleaseProof = "checkout_expired"
-	// ReleaseExhausted: Paymentus answered the charge's one checkout exhausted.
-	ReleaseExhausted ReleaseProof = "exhausted"
-	// ReleaseHoldExpired: the claim's own hold ended; Paymentus caps the
-	// discounted checkout at it, so nothing can be paid past it.
+	// ReleaseHoldExpired: the claim's own hold ended, past a skew margin;
+	// Paymentus caps the discounted checkout at it, so nothing can be paid
+	// past it. (An exhausted checkout is no proof: an abandoned generation's
+	// session may live until its own expiry; its checkout_expired event or
+	// the hold's end releases it.)
 	ReleaseHoldExpired ReleaseProof = "hold_expired"
 )
 
 // Valid reports whether p is one of the proofs.
 func (p ReleaseProof) Valid() bool {
 	switch p {
-	case ReleaseUnadmitted, ReleaseHostedExpired, ReleaseCheckoutExpired, ReleaseExhausted, ReleaseHoldExpired:
+	case ReleaseUnadmitted, ReleaseHostedExpired, ReleaseCheckoutExpired, ReleaseHoldExpired:
 		return true
 	}
 	return false
@@ -214,12 +215,18 @@ func (c *AudienceCheckout) checkout(ctx context.Context, order Order) (string, e
 	return url, err
 }
 
-// releaseUnadmitted releases the claim reserved for an admission that
-// failed, once the order is proven absent: a concurrent or late admission of
-// the same request may hold it for a live session.
-func (c *AudienceCheckout) releaseUnadmitted(ctx context.Context, scope Scope, key string, want AudienceOrder) {
+// ErrNotAdmitted wraps an admission refusal made before the rail was asked
+// to admit: it proves this call admitted nothing.
+var ErrNotAdmitted = errors.New("showpurchase: refused before admission")
+
+// releaseUnadmitted releases the claim reserved for an admission that was
+// definitively refused (ErrNotAdmitted), once the order is also proven
+// absent: a concurrent admission of the same request may hold the claim for
+// a live session. After a timeout or any other error the claim stays held
+// and its hold expires by itself.
+func (c *AudienceCheckout) releaseUnadmitted(ctx context.Context, scope Scope, key string, want AudienceOrder, admitErr error) {
 	ids, ok := c.discountIDs()
-	if !ok || want.Discount == nil {
+	if !ok || want.Discount == nil || !errors.Is(admitErr, ErrNotAdmitted) {
 		return
 	}
 	if _, found, err := c.orders.OriginalAudienceOrder(context.WithoutCancel(ctx), scope, key); err != nil || found {

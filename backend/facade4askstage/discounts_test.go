@@ -324,14 +324,27 @@ func TestDiscountedCheckoutReasons(t *testing.T) {
 			x.editInvite(t, v, func(i *dbo4invitus.InviteDbo) { i.Expires = x.clock.t.Add(-time.Second) })
 			return []string{v}
 		}},
-		{"voucher used", DiscountReasonVoucherUsed, func(t *testing.T, x *discountFixture) []string {
+		// Another checkout's live hold is not a use: it may apply once that
+		// hold ends.
+		{"voucher held", DiscountReasonHeldElsewhere, func(t *testing.T, x *discountFixture) []string {
 			v := x.voucher(t, "uAnn")
 			x.holdFor(t, "uDan", v, "other_charge", "UCbbbbbbbbbbbbbbbbbbbbbb")
 			return []string{v}
 		}},
-		{"discount used", DiscountReasonDiscountUsed, func(t *testing.T, x *discountFixture) []string {
+		{"voucher used", DiscountReasonVoucherUsed, func(t *testing.T, x *discountFixture) []string {
+			v := x.voucher(t, "uAnn")
+			x.holdFor(t, "uDan", v, "other_charge", "UCbbbbbbbbbbbbbbbbbbbbbb")
+			x.consumeFor(t, "uDan", v, "other_charge")
+			return []string{v}
+		}},
+		{"discount held", DiscountReasonHeldElsewhere, func(t *testing.T, x *discountFixture) []string {
 			x.holdFor(t, organiser.UserID, x.code(t, "uCara"), "other_charge", "UCbbbbbbbbbbbbbbbbbbbbbb")
 			return []string{x.code(t, "uAnn")}
+		}},
+		{"code held", DiscountReasonHeldElsewhere, func(t *testing.T, x *discountFixture) []string {
+			code := x.code(t, "uCara")
+			x.holdFor(t, organiser.UserID, code, "other_charge", "UCbbbbbbbbbbbbbbbbbbbbbb")
+			return []string{code}
 		}},
 		{"purchased", DiscountReasonAlreadyPurchase, func(t *testing.T, x *discountFixture) []string {
 			x.markFirst(t, organiser.UserID)
@@ -381,6 +394,17 @@ func (x *discountFixture) holdFor(t *testing.T, payer, code, chargeRef, channelI
 		require.True(t, plan.discount.Applies(), plan.discount.Reason)
 		var claim *dbo4invitus.DiscountClaim
 		return x.f.discounts.reserveTx(ctx, tx, plan, dbo4invitus.DiscountRailDirect, chargeRef, x.clock.t.Add(time.Hour), &claim)
+	}))
+}
+
+func (x *discountFixture) consumeFor(t *testing.T, payer, code, chargeRef string) {
+	t.Helper()
+	require.NoError(t, x.db.RunReadwriteTransaction(x.ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		step, err := x.f.discounts.PrepareFirstPurchaseTx(ctx, tx, payer, code, chargeRef, x.clock.t)
+		if err != nil {
+			return err
+		}
+		return step.Write(ctx, tx)
 	}))
 }
 

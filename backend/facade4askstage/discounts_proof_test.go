@@ -9,6 +9,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/askstage/backend/showpurchase"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
 	"github.com/stretchr/testify/require"
@@ -111,16 +112,16 @@ func releasedThenPaid(t *testing.T) (*discountFixture, string, SingleShowPayment
 // A verified payment always settles; where its discount can not be
 // consumed again, the incident is logged and the payment stands.
 func TestALatePaymentSettlesWhateverHappenedToItsDiscount(t *testing.T) {
-	t.Run("the code was revoked meanwhile", func(t *testing.T) {
+	t.Run("a code revoked meanwhile is still consumed by its payment", func(t *testing.T) {
 		x, code, pay := releasedThenPaid(t)
 		_, err := x.inv.Service.RevokeDiscount(x.as("uAnn"), DiscountProductID, code)
 		require.NoError(t, err)
 		_, err = x.f.applyTestSingleShowPayment(x.ctx, pay)
 		require.NoError(t, err)
 		st := x.state(t, organiser.UserID, code)
-		require.Equal(t, dbo4invitus.DiscountClaimReleased, st.User.DiscountClaim.Status)
+		require.Equal(t, dbo4invitus.DiscountClaimConsumed, st.User.DiscountClaim.Status)
 		require.NotNil(t, st.User.FirstPurchaseAt)
-		require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.channelClaim().Status) // the channel is used
+		require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.channelClaim().Status)
 	})
 	t.Run("another charge holds the channel", func(t *testing.T) {
 		x, code, pay := releasedThenPaid(t)
@@ -132,15 +133,17 @@ func TestALatePaymentSettlesWhateverHappenedToItsDiscount(t *testing.T) {
 		require.Equal(t, "dc_other", x.channelClaim().ChargeRef)
 		require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
 	})
-	t.Run("another charge holds the code", func(t *testing.T) {
+	for _, refusal := range []error{discount4invitus.ErrDiscountClaimTaken, discount4invitus.ErrClaimNotFound, discount4invitus.ErrClaimConsumed} {
+		t.Run("another claim holds a copy: "+refusal.Error(), func(t *testing.T) {
+			x, _, pay := releasedThenPaid(t)
+			x.inv.consumeErr = fmt.Errorf("refused: %w", refusal)
+			_, err := x.f.applyTestSingleShowPayment(x.ctx, pay)
+			require.NoError(t, err) // settled, the incident logged
+		})
+	}
+	t.Run("consuming fails", func(t *testing.T) {
 		x, _, pay := releasedThenPaid(t)
-		x.inv.consumeErr = fmt.Errorf("taken: %w", discount4invitus.ErrDiscountClaimTaken)
-		_, err := x.f.applyTestSingleShowPayment(x.ctx, pay)
-		require.NoError(t, err)
-	})
-	t.Run("claiming again fails", func(t *testing.T) {
-		x, _, pay := releasedThenPaid(t)
-		x.inv.reserveErr = errDiscountTest
+		x.inv.consumeErr = errDiscountTest
 		_, err := x.f.applyTestSingleShowPayment(x.ctx, pay)
 		require.ErrorIs(t, err, errDiscountTest)
 	})
@@ -168,13 +171,10 @@ func TestALatePaymentSettlesWhateverHappenedToItsDiscount(t *testing.T) {
 // never funds the show twice: it is refunded in full.
 func TestAnEarlierAttemptsPaymentIsRefunded(t *testing.T) {
 	x, code := openDiscounted(t)
-	x.lapse()
+	x.lapse(t, code)
+	x.reopenable()
 	_, req := x.quote(t, code)
 	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
-	require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
-	x.reopenable()
-	_, req = x.quote(t, code)
-	_, err = x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
 	require.NoError(t, err)
 	require.Equal(t, 1, x.readShow().Charge.Attempt)
 	for range 2 { // a replay answers the same
@@ -183,6 +183,17 @@ func TestAnEarlierAttemptsPaymentIsRefunded(t *testing.T) {
 		require.Equal(t, SingleShowPaidDecision{Answer: "refund_owed", CancelKey: singleShowCancelKey, Reason: CancelReasonSupersededAttempt}, got)
 	}
 	require.Equal(t, "checkout", x.readShow().Charge.State) // the current attempt is untouched
+
+	// Paymentus refunds it and then reports its lifecycle: acknowledged.
+	h, err := x.f.TestSingleShowFeedback(x.show.SpaceID)
+	require.NoError(t, err)
+	old := p.DirectChargeFundingRequest{ChargeID: "dc_unit_original", Consumer: SingleShowChargeConsumer, SpaceID: string(x.show.SpaceID), ProductKey: singleShowChargeKey0(t, x), Amount: 900}
+	for seq, kind := range map[int]string{2: p.DirectChargeServiceCancelled, 3: p.DirectChargeFullReturnReversed} {
+		answer, err := h.HandleDirectChargeEvent(x.ctx, serviceEvent(old, seq, 1, kind, false))
+		require.NoError(t, err, kind)
+		require.Equal(t, "accepted", answer, kind)
+	}
+	require.Equal(t, "checkout", x.readShow().Charge.State)
 }
 
 func TestAPackReserveOfNothingHoldsNothing(t *testing.T) {

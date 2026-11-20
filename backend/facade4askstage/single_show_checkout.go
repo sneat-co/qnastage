@@ -452,17 +452,12 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 	}
 	opened, err := f.singleShowCheckout.Preparation.OpenPreparedTestCharge(ctx, caller.UserID, prepared.ChargeID, prepared.Original)
 	if err != nil {
-		if discounted := prepared.Original.OpenRequest.Discount != nil; discounted && opened.State == SingleShowChargeExhausted {
-			// Paymentus proves its one checkout is used up (checkout_limit):
-			// close the charge and release its claim; the next quote is a new
-			// charge under a new product key.
-			if lapseErr := f.lapseSingleShowCharge(ctx, snap.quote.Show, prepared.ChargeID, showpurchase.ReleaseExhausted); lapseErr != nil {
-				return zero, singleShowPaymentError(lapseErr)
-			}
+		if discounted := prepared.Original.OpenRequest.Discount != nil; discounted && opened.State == SingleShowChargeExhausted || errors.Is(err, p.ErrDirectChargeDiscountWindow) {
+			// Its one checkout is used up, or can no longer fit in the hold. A
+			// session may still be payable until it expires, so nothing is
+			// released here: Paymentus's checkout_expired event, or the hold's
+			// end, closes the charge; the next quote is then a new attempt.
 			return zero, showpurchase.ErrPurchaseQuoteChanged
-		}
-		if errors.Is(err, p.ErrDirectChargeDiscountWindow) {
-			return zero, showpurchase.ErrPurchaseQuoteChanged // released only once its hold ends
 		}
 		return zero, singleShowPaymentError(err)
 	}

@@ -182,16 +182,30 @@ func TestDiscountedPackRefusals(t *testing.T) {
 		require.ErrorIs(t, err, ErrCheckoutExpiredUnpaid)
 		require.Empty(t, desk.released)
 	})
-	t.Run("failed admission releases the claim", func(t *testing.T) {
+	t.Run("a refused admission releases the claim", func(t *testing.T) {
 		c, rail, desk, scope, loc := discountedPacks(t)
 		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
 		require.NoError(t, err)
-		rail.admitErr = errDiscountDesk
+		// The claim held cannot outlive a session admitted now: admission is
+		// refused before the rail is asked.
+		desk.until = c.now().Add(HostedSessionLife)
 		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
-		require.ErrorIs(t, err, errDiscountDesk)
+		require.ErrorIs(t, err, ErrNotAdmitted)
+		require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
+		require.Zero(t, rail.admissions)
 		require.Equal(t, []Order{{ID: boundedRequestOrder(scope, "req"), Scope: scope, DiscountCents: 1000, DiscountCode: "ABCDEFGH"}}, desk.released)
 		require.Equal(t, []ReleaseProof{ReleaseUnadmitted}, desk.proofs)
 		require.Equal(t, c.now().Add(PackDiscountHold), desk.reserved[0].ExpiresAt) // 25 h: past the session's 24 h
+	})
+	t.Run("a failed rail admission keeps the claim", func(t *testing.T) {
+		c, rail, desk, scope, loc := discountedPacks(t)
+		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
+		require.NoError(t, err)
+		rail.admitErr = errDiscountDesk // a timeout or transport error: it may have committed
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		require.ErrorIs(t, err, errDiscountDesk)
+		require.NotErrorIs(t, err, ErrNotAdmitted)
+		require.Empty(t, desk.released) // its hold expires by itself
 	})
 	t.Run("another open error keeps the claim", func(t *testing.T) {
 		c, rail, desk, scope, loc := discountedPacks(t)
@@ -330,18 +344,21 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 		require.NoError(t, err)
 		want.Discount, want.DiscountCents, want.DiscountCode = &desk.quote, 1000, "ABCDEFGH"
 		rail.reported = nil
-		c.releaseUnadmitted(ctx, scope, "req", want)
+		c.releaseUnadmitted(ctx, scope, "req", want, fmt.Errorf("%w: %w", ErrNotAdmitted, ErrInvalid))
 		require.Empty(t, desk.released)
 		// The order can not be looked up: kept too.
 		rail.fail = errDiscountDesk
-		c.releaseUnadmitted(ctx, scope, "req", want)
+		c.releaseUnadmitted(ctx, scope, "req", want, fmt.Errorf("%w: %w", ErrNotAdmitted, ErrInvalid))
 		require.Empty(t, desk.released)
 		// Proven absent: released.
 		rail.fail, rail.row = nil, p.HostedOrder{}
-		c.releaseUnadmitted(ctx, scope, "req", want)
+		c.releaseUnadmitted(ctx, scope, "req", want, fmt.Errorf("%w: %w", ErrNotAdmitted, ErrInvalid))
 		require.Len(t, desk.released, 1)
 		// Nothing reserved: nothing to release.
-		c.releaseUnadmitted(ctx, scope, "req", AudienceOrder{})
+		c.releaseUnadmitted(ctx, scope, "req", AudienceOrder{}, fmt.Errorf("%w: %w", ErrNotAdmitted, ErrInvalid))
+		require.Len(t, desk.released, 1)
+		// An ambiguous failure: kept.
+		c.releaseUnadmitted(ctx, scope, "req", want, errDiscountDesk)
 		require.Len(t, desk.released, 1)
 		require.NotEmpty(t, q.Revision)
 	})
@@ -367,11 +384,12 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 		require.Equal(t, 10*time.Minute, want.AdmitBefore.Sub(c.now()))
 	})
 	t.Run("only proofs release", func(t *testing.T) {
-		for _, p := range []ReleaseProof{ReleaseUnadmitted, ReleaseHostedExpired, ReleaseCheckoutExpired, ReleaseExhausted, ReleaseHoldExpired} {
+		for _, p := range []ReleaseProof{ReleaseUnadmitted, ReleaseHostedExpired, ReleaseCheckoutExpired, ReleaseHoldExpired} {
 			require.True(t, p.Valid(), p)
 		}
 		require.False(t, ReleaseProof("").Valid())
 		require.False(t, ReleaseProof("quote").Valid())
+		require.False(t, ReleaseProof("exhausted").Valid()) // a session may still be payable
 	})
 	t.Run("a subscription with discount IDs says why none applies", func(t *testing.T) {
 		c, _, desk, _, _ := discountedPacks(t)
