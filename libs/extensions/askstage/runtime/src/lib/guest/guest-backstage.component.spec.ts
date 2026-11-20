@@ -266,8 +266,10 @@ describe('guest backstage on the show page', () => {
     const calls = t.source.myStage.mock.calls.length;
     await t.poll();
     expect(t.source.myStage).toHaveBeenCalledTimes(calls);
-    expect(t.hub.mediaHeld()).toBe(true); // closed: the hold is kept
-    await t.click('join-backstage'); // a fresh call: the take-off is over
+    // closed: the take-off narrowed only that call, so the hold ends with it
+    // and never reaches a later room on the same show
+    expect(t.hub.mediaHeld()).toBe(false);
+    await t.click('join-backstage'); // a fresh call starts unheld
     expect(t.hub.mediaHeld()).toBe(false);
   });
 
@@ -367,5 +369,58 @@ describe('guest backstage on the show page', () => {
     const t = mount({ guest: true, consent: 'absent' });
     await t.settle();
     expect(t.has('guest-withdraw')).toBe(false);
+  });
+
+  it('N7: a 404 from my_guest_stage (backend not deployed yet) changes nothing', async () => {
+    const t = mount({
+      guest: true,
+      consent: 'yes',
+      stage: [true, new HttpErrorResponse({ status: 404 }), false],
+    });
+    await t.settle();
+    await t.click('join-backstage'); // on stage
+    await t.poll(); // 404: not the removal path, the room stays
+    expect(t.has('guest-removed')).toBe(false);
+    expect(
+      t.fixture.nativeElement.querySelector('askstage-show-room-panel'),
+    ).not.toBeNull();
+    expect(t.hub.mediaHeld()).toBe(false);
+    await t.poll(); // checks go on: off after on still holds
+    expect(t.hold).toHaveBeenCalledWith('rc8zf4', 'offstage');
+  });
+
+  it('N8: withdrawing while held off stage ends with nothing held', async () => {
+    const t = mount({ guest: true, consent: 'yes', stage: [true, false] });
+    await t.settle();
+    await t.click('join-backstage');
+    await t.poll(); // taken off stage
+    expect(t.hub.mediaHeld()).toBe(true);
+    await t.click('guest-withdraw');
+    await t.settle();
+    expect(t.consentSource.withdraw).toHaveBeenCalledTimes(1);
+    expect(t.release).toHaveBeenCalledWith('rc8zf4', 'withdrawal');
+    expect(t.release).toHaveBeenCalledWith('rc8zf4', 'offstage');
+    expect(t.hub.mediaHeld()).toBe(false);
+    expect(
+      t.fixture.nativeElement.querySelector('askstage-show-room-panel'),
+    ).toBeNull();
+  });
+
+  it('N8: a saved withdrawal ends its hold even after leaving the show', async () => {
+    const t = mount({ guest: true, consent: 'yes' });
+    await t.settle();
+    let resolve!: (v: unknown) => void;
+    t.consentSource.withdraw.mockImplementation(
+      () => new Promise((r) => (resolve = r)),
+    );
+    await t.click('guest-withdraw');
+    expect(t.hub.mediaHeld()).toBe(true);
+    t.fixture.componentRef.setInput('code', 'bcdf23'); // another show's page
+    t.fixture.detectChanges();
+    resolve({ consent: 'withdrawn', cleanup: {} });
+    await t.settle();
+    expect(t.release).toHaveBeenCalledWith('rc8zf4', 'withdrawal');
+    expect(t.hub.mediaHeld()).toBe(false);
+    expect(t.has('guest-withdrawn')).toBe(false); // that page's state is not shown here
   });
 });
