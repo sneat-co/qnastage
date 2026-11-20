@@ -64,6 +64,8 @@ type PlannedShow struct {
 	// Visibility is settings.visibility: unlisted (the default) or public
 	// (AP-6d); a show stored before it existed reads as unlisted.
 	Visibility string `json:"visibility"`
+	// EndedAt is when an ended show ended, on the Completed list only.
+	EndedAt *time.Time `json:"endedAt,omitempty"`
 }
 
 // ShowLevel is a show's level as answered: text or video, and a demo (L36).
@@ -350,6 +352,55 @@ func (f *Facade) PlanningShows(ctx context.Context, caller Caller, spaceID coret
 		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), strings.Compare(b.ID, a.ID))
 	})
 	return shows, nil
+}
+
+// EndedShows is Studio's Completed list: a Space's ended shows, the most
+// recently ended first, at most EndedShowsListed, for its owner and admins
+// (R5, as PlanningShows). One equality query on the state index, at most
+// EndedShowsRead records and no order (no composite index), sorted by endedAt
+// in memory, so with more ended shows than that the list is a sample of
+// them. No date reads: a show that ended answers endedAt.
+func (f *Facade) EndedShows(ctx context.Context, caller Caller, spaceID coretypes.SpaceID) ([]*PlannedShow, error) {
+	if err := checkSpaceID(spaceID); err != nil {
+		return nil, err
+	}
+	if err := f.planner(ctx, caller, spaceID); err != nil {
+		return nil, err
+	}
+	var records []record.Record
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		var err error
+		records, err = queryShows(ctx, tx, spaceID, dbo4askstage.ShowStateEnded, const4askstage.EndedShowsRead)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	shows := make([]*PlannedShow, 0, len(records))
+	for _, rec := range records {
+		data := rec.Data().(*dbo4askstage.ShowDbo)
+		p := plannedShow(dal4askstage.ShowRef{SpaceID: spaceID, ShowID: fmt.Sprint(rec.Key().ID)}, data)
+		p.EndedAt = data.EndedAt
+		shows = append(shows, p)
+	}
+	slices.SortFunc(shows, func(a, b *PlannedShow) int {
+		return cmp.Or(compareTimes(b.EndedAt, a.EndedAt), b.CreatedAt.Compare(a.CreatedAt), strings.Compare(b.ID, a.ID))
+	})
+	return shows[:min(len(shows), const4askstage.EndedShowsListed)], nil
+}
+
+// compareTimes orders times with a missing one first (an ended show stored
+// before endedAt was written sorts last when newest come first).
+func compareTimes(a, b *time.Time) int {
+	switch {
+	case a == nil && b == nil:
+		return 0
+	case a == nil:
+		return -1
+	case b == nil:
+		return 1
+	}
+	return a.Compare(*b)
 }
 
 // ShowByCode is the organiser page's data (R5): the show a code names, in

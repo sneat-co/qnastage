@@ -154,6 +154,7 @@ func (a *API) routes() *http.ServeMux {
 	post(PathFollowUpThanks, a.followUpThanks)
 	a.videoRoutes(mux, post)
 	get(PathPlanningShows, a.planningShows)
+	get(PathEndedShows, a.endedShows)
 	get(PathShowByCode, a.showByCode)
 	post(PathCreateShow, a.createShow)
 	post(PathEditShow, a.editShow)
