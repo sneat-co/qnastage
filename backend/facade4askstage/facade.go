@@ -21,6 +21,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
+	"github.com/sneat-co/askstage/backend/admin4askstage"
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
@@ -294,6 +295,12 @@ type Options struct {
 	// at every eligible non-demo paid settlement, whether discounts are on
 	// or off: a fact about the purchase. FirstDiscounts serves it when set.
 	FirstPurchases FirstPurchaseRecorder
+	// PlatformAdmin is the host's platform-admin check (/admin; founder,
+	// 2026-11-20: alex@sneat.co only, verified Google or Microsoft sign-in),
+	// asked on every admin request. Nil serves no admin route.
+	PlatformAdmin PlatformAdminCheck
+	// Admin binds the admin view's ports and switches (admin4askstage).
+	Admin admin4askstage.Config
 
 	limitFollowUpPlacements bool
 }

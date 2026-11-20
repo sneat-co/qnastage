@@ -1,0 +1,124 @@
+package api4askstage
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/admin4askstage"
+	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
+	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
+	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
+	"github.com/sneat-co/sneat-core-modules/invitus/referral4invitus"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const uidPlatformAdmin = "u-platform-admin"
+
+// adminCheck is a host check: the admin's token passes, no token is a
+// sign-in refusal, uidOwner is a non-admin, any other token fails the check.
+func adminCheck(r *http.Request) error {
+	switch r.Header.Get("Authorization") {
+	case "Bearer " + token(uidPlatformAdmin):
+		return nil
+	case "":
+		return f.ErrUnauthenticated
+	case "Bearer " + token(uidOwner):
+		return f.ErrNotPlatformAdmin
+	}
+	return errors.New("the check itself failed")
+}
+
+type adminDiscounts struct{ revokeErr error }
+
+func (adminDiscounts) AdminListDiscounts(context.Context, string, int) ([]facade4invitus.InviteEntry, error) {
+	return nil, nil
+}
+func (adminDiscounts) AdminCodeClaims(context.Context, string, int) ([]dbo4invitus.CodeClaim, error) {
+	return nil, nil
+}
+func (d adminDiscounts) AdminRevokeDiscount(context.Context, string, string) (facade4invitus.InviteEntry, error) {
+	return facade4invitus.InviteEntry{}, d.revokeErr
+}
+func (adminDiscounts) AdminUserDiscount(context.Context, string, string) (referral4invitus.Record, error) {
+	return referral4invitus.Record{}, nil
+}
+
+type adminUsers struct{}
+
+func (adminUsers) ReadUsers(context.Context, []string) (map[string]admin4askstage.UserFacts, error) {
+	return map[string]admin4askstage.UserFacts{}, nil
+}
+func (adminUsers) FindUserByEmail(context.Context, string) (string, bool, error) {
+	return "", false, nil
+}
+
+type adminChannels struct{}
+
+func (adminChannels) ReadChannels(context.Context, []admin4askstage.ChannelRef) (map[admin4askstage.ChannelRef]admin4askstage.ChannelFacts, error) {
+	return nil, nil
+}
+
+func TestAdminRoutes(t *testing.T) {
+	e := newEnv(t)
+	o := options(e.clock, 3)
+	require.Equal(t, 404, e.do(http.MethodGet, PathAdminSwitches, uidPlatformAdmin, "").Code, "off without the host's check")
+
+	o.PlatformAdmin = adminCheck
+	o.Admin = admin4askstage.Config{Users: adminUsers{}, Channels: adminChannels{}, Discounts: adminDiscounts{},
+		Switches: admin4askstage.Switches{LivePayments: true, PackMode: "live"}}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+
+	every := []string{PathAdminCreators, PathAdminPurchases, PathAdminDiscounts, PathAdminProblems, PathAdminSwitches,
+		PathAdminLookup + "?email=bob@example.com", PathAdminLookup + "?platform=youtube&channelID=UCbob"}
+	for _, path := range every {
+		assert.Equal(t, 401, e.do(http.MethodGet, path, "", "").Code, path)
+		w := e.do(http.MethodGet, path, uidOwner, "")
+		assert.Equal(t, 403, w.Code, path)
+		assert.Contains(t, w.Body.String(), "admin_only")
+		assert.Equal(t, 403, e.do(http.MethodGet, path, "u-other", "").Code, "a failing check refuses: "+path)
+		w = e.must(http.MethodGet, path, uidPlatformAdmin, "")
+		assert.Contains(t, w.Header().Get("Cache-Control"), "no-store", path)
+	}
+	assert.Equal(t, 403, e.do(http.MethodPost, PathAdminDisableDiscount, uidOwner, `{"id":"ASK7QX2P"}`).Code)
+
+	sw := e.must(http.MethodGet, PathAdminSwitches, uidPlatformAdmin, "")
+	assert.Contains(t, sw.Body.String(), `"livePayments":true`)
+	assert.Contains(t, sw.Body.String(), `"packMode":"live"`)
+	assert.Equal(t, 400, e.do(http.MethodGet, PathAdminLookup+"?platform=youtube", uidPlatformAdmin, "").Code)
+	assert.Equal(t, 400, e.do(http.MethodGet, PathAdminLookup+"?email=nope", uidPlatformAdmin, "").Code)
+
+	require.JSONEq(t, `{"id":"ASK7QX2P","revoked":true}`,
+		e.must(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `{"id":"ASK7QX2P"}`).Body.String())
+	assert.Equal(t, 400, e.do(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `{"id":""}`).Code)
+	assert.Equal(t, 400, e.do(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `not json`).Code)
+
+	o.Admin.Discounts = adminDiscounts{revokeErr: discount4invitus.ErrDiscountInUse}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	assert.Equal(t, 409, e.do(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `{"id":"V7K2QX9MPA"}`).Code)
+	o.Admin.Discounts = adminDiscounts{revokeErr: discount4invitus.ErrDiscountNotFound}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	assert.Equal(t, 404, e.do(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `{"id":"ZZZZZZZZ"}`).Code)
+
+	// A section whose port the host did not bind.
+	o.Admin = admin4askstage.Config{}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	w := e.do(http.MethodGet, PathAdminDiscounts, uidPlatformAdmin, "")
+	assert.Equal(t, 503, w.Code)
+	assert.Contains(t, w.Body.String(), "admin_unavailable")
+
+	// The database goes away after the facade was built.
+	calls := 0
+	e.api = New(func(context.Context) (dal.DB, error) {
+		calls++
+		if calls > 1 {
+			return nil, nil
+		}
+		return e.db, nil
+	}, o)
+	assert.Equal(t, 503, e.do(http.MethodGet, PathAdminSwitches, uidPlatformAdmin, "").Code)
+}
