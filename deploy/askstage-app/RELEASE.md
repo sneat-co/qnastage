@@ -175,13 +175,11 @@ for p in /studio /studio/show/new /studio/show/<code> /studio/show/<code>/edit /
 for p in /host /host/<code> /follow-up/<code> /shows/new /show/<code>/edit /sso /sso/callback /sso/setup /spaces/x/settings/sso /space/team/x/settings/sso; do curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" -H 'Accept: text/html' https://askstage.tv$p; done   # 404 each, no redirect
 ```
 
-Still open:
+Backend: the single-show checkout returns to `/studio/show/{code}`
+(`backend/facade4askstage/single_show_checkout.go`). It reaches production only
+when sneat-go deploys the `backend/vX.Y.Z` tag cut from that main push.
 
-- move the backend's single-show checkout return path
-  (`backend/facade4askstage/single_show_checkout.go`) to `/studio/show/{code}`.
-  The live app accepts both prefixes, so this is safe once that backend is
-  deployed through sneat-go.
-- only after sneat-go has deployed that backend, a second PR (and app release)
-  narrows `matchingSingleShowReturnPath` to accept only `/studio/show/{code}`.
-  Narrowing the app before the backend is deployed would turn every checkout
-  return into "Invalid return context".
+Still open: only after sneat-go has deployed that backend, a second PR (and app
+release) narrows `matchingSingleShowReturnPath` to accept only
+`/studio/show/{code}`. Narrowing the app before the backend is deployed would
+turn every checkout return into "Invalid return context".
