@@ -92,11 +92,13 @@ describe('StartPageComponent (/start)', () => {
   let userID: BehaviorSubject<string | undefined>;
   /** /studio's guard: a slow one overlaps /start's own URL update. */
   let studioGate: boolean | Promise<boolean>;
+  let showGate: boolean;
 
   beforeEach(() => {
     localStorage.clear();
     userID = new BehaviorSubject<string | undefined>('uid-a');
     studioGate = true;
+    showGate = true;
     uid = 'uid-a';
     authUser = new BehaviorSubject<
       { uid: string; isAnonymous: boolean } | null | undefined
@@ -132,7 +134,11 @@ describe('StartPageComponent (/start)', () => {
               component: StubPage,
               canActivate: [() => studioGate],
             },
-            { path: 'studio/show/:code', component: StubPage },
+            {
+              path: 'studio/show/:code',
+              component: StubPage,
+              canActivate: [() => showGate],
+            },
           ],
           withComponentInputBinding(),
         ),
@@ -542,6 +548,7 @@ describe('StartPageComponent (/start)', () => {
     );
     expect(createShow).toHaveBeenCalledTimes(1);
     expect(url()).toBe('/studio/show/k7f2xm');
+    expect(held()).toMatchObject({ voucher: 'GIFT2345AB', owner: 'uid-a' });
   });
 
   it('stays usable on the channel step when the way to Studio is refused', async () => {
@@ -555,8 +562,27 @@ describe('StartPageComponent (/start)', () => {
     ]);
     studioGate = false;
     signedIn.next(true);
-    const h = await open('/start');
+    const h = await open('/start?voucher=GIFT2345AB');
+    await settle(h);
     expect(has(h, 'channel')).toBe(true);
+    expect(url()).toBe('/start');
+    expect(held()).toMatchObject({ voucher: 'GIFT2345AB', owner: 'uid-a' });
+  });
+
+  it('says so, with Retry, when the drafted show cannot be opened', async () => {
+    showGate = false;
+    signedIn.next(true);
+    const h = await back(
+      '/start?channel=twitch.tv%2Fthecreator&platform=twitch',
+    );
+    expect(url()).toContain('/start');
+    expect(text(h, 'error')).toContain('could not open your show');
+    expect(has(h, 'retry')).toBe(true);
+    showGate = true;
+    await page(h).setUp();
+    await settle(h);
+    expect(createShow).toHaveBeenCalledTimes(1);
+    expect(url()).toBe('/studio/show/k7f2xm');
   });
 
   it('drops the note when another account takes over without a sign-out', async () => {

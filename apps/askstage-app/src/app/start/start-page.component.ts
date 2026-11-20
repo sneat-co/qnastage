@@ -901,8 +901,8 @@ export class StartPageComponent implements OnInit {
 
   /** enter() has read the first view (and its sign-in return URL). */
   private entered = false;
-  /** The IDs left the URL once; set while the page navigates away. */
-  private stripped = false;
+  /** Set while the URL clean-up, or a way off this page, is in flight. */
+  private stripping = false;
   private leaving = false;
   /**
    * Signed in, the IDs are kept: they leave this page's URL, once, and
@@ -910,16 +910,21 @@ export class StartPageComponent implements OnInit {
    * one; Neon review).
    */
   private dropDiscountFromUrl(): void {
-    if (this.stripped || this.leaving || this.destroyed) return;
+    if (this.stripping || this.leaving || this.destroyed) return;
     if (this.$signedIn() !== true || (!this.voucher() && !this.code())) return;
-    this.stripped = true;
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: { voucher: null, code: null },
-      queryParamsHandling: 'merge',
-      preserveFragment: true,
-      replaceUrl: true,
-    });
+    this.stripping = true;
+    // Done: the inputs clear and nothing re-runs. Cancelled: retried by the
+    // next query change or a refused way off this page.
+    void this.router
+      .navigate([], {
+        relativeTo: this.route,
+        queryParams: { voucher: null, code: null },
+        queryParamsHandling: 'merge',
+        preserveFragment: true,
+        replaceUrl: true,
+      })
+      .catch(() => false)
+      .finally(() => (this.stripping = false));
   }
 
   /** Leaves /start; false (and the page stays usable) if it was cancelled. */
@@ -932,6 +937,7 @@ export class StartPageComponent implements OnInit {
       // A failed navigation: the page stays.
     }
     this.leaving = false;
+    this.dropDiscountFromUrl(); // a clean-up this way superseded
     return false;
   }
 
@@ -1232,6 +1238,7 @@ export class StartPageComponent implements OnInit {
     if (!show || this.destroyed) return;
     this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);
     this.lookup.hold(show);
-    await this.leave(['/studio/show', show.code]);
+    if (!(await this.leave(['/studio/show', show.code])) && !this.destroyed)
+      this.$error.set('We could not open your show. Try again.');
   }
 }
