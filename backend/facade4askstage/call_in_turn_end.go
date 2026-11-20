@@ -52,7 +52,7 @@ func (f *Facade) endCallInStep(ctx context.Context, caller Caller, r CallInPromp
 	if f.narrowing != nil {
 		f.narrowCallInEnd(ctx, show, caller, r, host)
 	}
-	answer, onTurn, attempted, err := f.endCallInWrite(ctx, show, caller, r, host, nil)
+	answer, onTurn, attempted, err := f.endCallInWrite(ctx, show, caller, r, host, nil, task != nil)
 	if err != nil {
 		if attempted && task == nil && onTurn != "" {
 			_ = f.enqueueNarrowRetry(ctx, NarrowRetryTask{SpaceID: show.SpaceID, ShowID: show.ShowID, Code: r.Code, UserID: onTurn, Change: NarrowCallInEnd, Rev: r.Rev, QuestionID: r.QuestionID, PromptID: r.PromptID, By: caller.UserID, Host: host, Attempt: 1})
@@ -161,13 +161,15 @@ func (f *Facade) endSnapshot(ctx context.Context, tx dal.ReadSession, show dal4a
 	return st, p.CallIn.QuestionID, nil
 }
 func (f *Facade) endCallIn(ctx context.Context, show dal4askstage.ShowRef, caller Caller, r CallInPromptRequest, host bool, expired *expiredTurnReconciliation) (*CallInTurnAnswer, error) {
-	answer, _, _, err := f.endCallInWrite(ctx, show, caller, r, host, expired)
+	answer, _, _, err := f.endCallInWrite(ctx, show, caller, r, host, expired, false)
 	return answer, err
 }
 
 // endCallInWrite is endCallIn's transaction. It also answers the user on the
 // turn it ended ("" for cleanup only) and whether the write was attempted.
-func (f *Facade) endCallInWrite(ctx context.Context, show dal4askstage.ShowRef, caller Caller, r CallInPromptRequest, host bool, expired *expiredTurnReconciliation) (_ *CallInTurnAnswer, onTurn string, attempted bool, _ error) {
+// retried marks a delayed narrow retry (L68): the request it repeats was
+// already admitted, so the retry never takes the person's one-a-second slot.
+func (f *Facade) endCallInWrite(ctx context.Context, show dal4askstage.ShowRef, caller Caller, r CallInPromptRequest, host bool, expired *expiredTurnReconciliation, retried bool) (_ *CallInTurnAnswer, onTurn string, attempted bool, _ error) {
 	var answer *CallInTurnAnswer
 	var adm admission
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
@@ -210,7 +212,8 @@ func (f *Facade) endCallInWrite(ctx context.Context, show dal4askstage.ShowRef, 
 		}
 		// An automatic expiry reconciliation is part of the original Accept call;
 		// its final acceptance owns the rate-limit admission, not a second action.
-		if expired == nil && st.Turn != nil {
+		// A delayed retry repeats an admitted request: no second admission.
+		if expired == nil && !retried && st.Turn != nil {
 			if err = f.admit(&adm, caller.UserID, actionToken(show, "end-call-in", qid, r.PromptID)); err != nil {
 				return err
 			}

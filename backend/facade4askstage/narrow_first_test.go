@@ -547,6 +547,26 @@ func TestCallInEndWriteFailureRetries(t *testing.T) {
 	require.Len(t, rt.tasks, 2)
 }
 
+// A call-in end retry never takes its person's one-a-second slot (R2-1): the
+// host's real action in the same second as the retry is admitted.
+func TestCallInEndRetryKeepsAdmissionSlot(t *testing.T) {
+	e, turns, _, r := acceptedEnv(t)
+	rt := &retryFake{}
+	e.f.narrowing, e.f.narrowRetry = &narrowFake{}, rt
+	r.Rev = turns.p.st.Rev
+	turns.applyErr = errFault
+	_, err := e.f.HostStopCallInByCode(t.Context(), hostUser, r)
+	require.ErrorIs(t, err, errFault)
+	require.Len(t, rt.tasks, 1)
+
+	turns.applyErr = nil
+	e.clock.tick() // the original request's second has passed
+	require.NoError(t, e.f.RunNarrowRetry(t.Context(), rt.tasks[0]))
+	require.Nil(t, turns.turn) // the retry landed
+	// the same second as the retry: another action by the host is admitted
+	require.NoError(t, e.f.limiter.allow(hostUser.UserID, "another-action", e.clock.now()))
+}
+
 // A retry stops on a refusal before the write (the same classification as
 // the off-stage and call-in end retries), and keeps going on a fault.
 func TestWithdrawalRetryClassification(t *testing.T) {
