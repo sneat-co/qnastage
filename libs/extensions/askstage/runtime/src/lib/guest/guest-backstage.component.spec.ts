@@ -395,6 +395,7 @@ describe('guest backstage on the show page', () => {
     await t.click('join-backstage');
     await t.poll(); // taken off stage
     expect(t.hub.mediaHeld()).toBe(true);
+    t.release.mockClear(); // the on-stage check already released 'offstage'
     await t.click('guest-withdraw');
     await t.settle();
     expect(t.consentSource.withdraw).toHaveBeenCalledTimes(1);
