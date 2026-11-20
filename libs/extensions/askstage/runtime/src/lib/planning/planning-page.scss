@@ -190,3 +190,38 @@ ion-segment {
   font-size: 14px;
   color: var(--ion-color-primary, #3880ff);
 }
+// Date and time beside Visibility on larger screens (founder, 2026-11-20);
+// stacked on a phone.
+.top-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .top-row {
+    grid-template-columns: 3fr 2fr;
+  }
+}
+// Radio rows with a title and a hint (Visibility, Show type).
+.type-title {
+  display: block;
+  font-weight: 600;
+  ion-badge {
+    margin-left: 6px;
+    vertical-align: middle;
+    font-weight: 500;
+  }
+}
+.type-hint {
+  display: block;
+  font-size: 14px;
+  color: var(--ion-color-medium, #636469);
+}
+ion-radio::part(label) {
+  white-space: normal;
+}
+@media (min-width: 900px) {
+  .page.wide {
+    max-width: 1080px;
+  }
+}

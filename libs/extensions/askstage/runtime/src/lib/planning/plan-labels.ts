@@ -66,3 +66,25 @@ export function singleShowTier(value: unknown): string | undefined {
     ? value
     : undefined;
 }
+
+/**
+ * The Visibility card's choices (founder, 2026-11-20: "Let's do then 2
+ * options - Public and Not Listed for now"). Private, the third YouTube
+ * level, waits for an audience-side gate.
+ */
+export const VISIBILITY_OPTIONS: readonly {
+  readonly value: 'unlisted' | 'public';
+  readonly title: string;
+  readonly hint: string;
+}[] = [
+  {
+    value: 'unlisted',
+    title: 'Not listed',
+    hint: 'Anyone with the link.',
+  },
+  {
+    value: 'public',
+    title: 'Public',
+    hint: 'Anyone. It can appear in search and on your channel page.',
+  },
+];
