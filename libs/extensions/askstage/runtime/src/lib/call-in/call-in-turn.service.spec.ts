@@ -6,6 +6,7 @@ import {
   type CallInTurnSource,
 } from './call-in-turn-source';
 import { CallInTurnService } from './call-in-turn.service';
+import { RoomCallHub } from '../captions/room-call';
 
 const serverTime = '2026-11-17T19:30:00Z';
 const activeTurn = {
@@ -32,13 +33,19 @@ const refusal = (status: number, code: string) => ({
 function controller(initial: CallInTurnAnswer) {
   const read = vi.fn<CallInTurnSource['read']>().mockResolvedValue(initial);
   const send = vi.fn<CallInTurnSource['send']>();
+  const media = {
+    mediaOff: vi.fn(),
+    holdMediaOff: vi.fn(),
+    releaseMedia: vi.fn(),
+  };
   TestBed.configureTestingModule({
     providers: [
       CallInTurnService,
       { provide: ASKSTAGE_CALL_IN_TURN_SOURCE, useValue: { read, send } },
+      { provide: RoomCallHub, useValue: media },
     ],
   });
-  return { service: TestBed.inject(CallInTurnService), read, send };
+  return { service: TestBed.inject(CallInTurnService), read, send, media };
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -246,5 +253,47 @@ describe('private caller turn', () => {
     expect(service.$acceptPending()).toBe(false);
     expect(service.entryAllowed(body.questionID, body.promptID)).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns camera and microphone off before a Leave request and keeps them off when it fails (L68)', async () => {
+    const { service, send, media } = controller(answer(2, activeTurn));
+    service.open(activeScope, 'caller', activeTurn.questionID);
+    await settle();
+    send.mockRejectedValueOnce({ status: 0 });
+    expect(await service.end({ ...identity, rev: 2 })).toBe(false);
+    expect(media.holdMediaOff).toHaveBeenCalledWith('leave');
+    expect(media.holdMediaOff.mock.invocationCallOrder[0]).toBeLessThan(
+      send.mock.invocationCallOrder[0],
+    );
+    expect(media.releaseMedia).not.toHaveBeenCalled();
+    expect(service.$error()).toContain('Your camera and microphone stay off');
+    await service.refresh();
+    send.mockResolvedValueOnce(answer(3));
+    expect(await service.end({ ...identity, rev: 2 })).toBe(true);
+    expect(media.releaseMedia).toHaveBeenCalledWith('leave');
+  });
+
+  it('a host Stop holds nothing: only a caller leaving holds camera and microphone off', async () => {
+    const { service, send, media } = controller(answer(2, activeTurn));
+    service.open(activeScope, 'host');
+    await settle();
+    send.mockResolvedValueOnce(answer(3));
+    expect(await service.end({ ...identity, rev: 2 })).toBe(true);
+    expect(media.holdMediaOff).not.toHaveBeenCalled();
+    expect(media.mediaOff).not.toHaveBeenCalled();
+  });
+
+  it('turns camera and microphone off when the host ends the caller turn (L68)', async () => {
+    const { service, read, media } = controller(answer(2, activeTurn));
+    service.open(activeScope, 'caller', activeTurn.questionID);
+    await settle();
+    expect(media.mediaOff).not.toHaveBeenCalled();
+    read.mockResolvedValueOnce(answer(3));
+    await service.refresh();
+    expect(media.mediaOff).toHaveBeenCalledOnce();
+    expect(media.releaseMedia).toHaveBeenCalledWith('leave');
+    read.mockResolvedValueOnce(answer(3));
+    await service.refresh();
+    expect(media.mediaOff).toHaveBeenCalledOnce(); // no turn before either
   });
 });

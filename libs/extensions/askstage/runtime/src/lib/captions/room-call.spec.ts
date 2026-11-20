@@ -172,4 +172,45 @@ describe('the room call AskStage reaches', () => {
     adapter.destroy();
     await expect(hub.rejoin()).resolves.toBe(false);
   });
+
+  it('holds camera and microphone off until every hold is released (L68)', async () => {
+    const hub = TestBed.inject(RoomCallHub);
+    hub.mediaOff(); // no call: nothing to do
+    hub.holdMediaOff('leave'); // no call yet
+    const { inner } = fakeAdapter();
+    const a = new RejoinableAdapter(inner as unknown as MeetingMediaAdapter);
+    hub.attach(a); // a room mounted while held starts held
+    expect(inner.setCameraOn).toHaveBeenLastCalledWith(false);
+    expect(inner.setMicOn).toHaveBeenLastCalledWith(false);
+    hub.holdMediaOff('withdrawal');
+    expect(hub.mediaHeld()).toBe(true);
+    a.setCameraOn(true);
+    a.setMicOn(true);
+    expect(inner.setCameraOn).toHaveBeenLastCalledWith(false);
+    expect(inner.setMicOn).toHaveBeenLastCalledWith(false);
+    inner.setCameraOn.mockClear();
+    await a.join({} as never); // a rejoin while held comes back off
+    expect(inner.setCameraOn).toHaveBeenLastCalledWith(false);
+    hub.releaseMedia('leave');
+    hub.releaseMedia('leave'); // released twice: no change
+    expect(hub.mediaHeld()).toBe(true);
+    a.setCameraOn(true);
+    expect(inner.setCameraOn).toHaveBeenLastCalledWith(false);
+    hub.releaseMedia('withdrawal');
+    expect(hub.mediaHeld()).toBe(false);
+    a.setCameraOn(true); // the person's own choice again
+    a.setMicOn(true);
+    expect(inner.setCameraOn).toHaveBeenLastCalledWith(true);
+    expect(inner.setMicOn).toHaveBeenLastCalledWith(true);
+    // released, the camera stays as it was: nothing turns it back on
+    inner.setCameraOn.mockClear();
+    hub.releaseMedia('withdrawal');
+    expect(inner.setCameraOn).not.toHaveBeenCalled();
+    // mediaOff never throws, even from a call that is gone
+    inner.setCameraOn.mockImplementation(() => {
+      throw new Error('gone');
+    });
+    expect(() => hub.mediaOff()).not.toThrow();
+    hub.detach(a);
+  });
 });

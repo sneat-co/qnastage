@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { errorCode, errorText } from '../api-errors';
+import { RoomCallHub } from '../captions/room-call';
 import type { CallInPromptBody, PromptAudience } from './call-in-prompt-source';
 import type { CallInScope } from './call-in-source';
 import {
@@ -94,6 +95,7 @@ function validated(answer: CallInTurnAnswer): Snapshot {
 export class CallInTurnService implements OnDestroy {
   private readonly source = inject(ASKSTAGE_CALL_IN_TURN_SOURCE);
   private readonly document = inject(DOCUMENT);
+  private readonly media = inject(RoomCallHub);
   private session?: Session;
   private running?: AbortController;
   private poll?: ReturnType<typeof setTimeout>;
@@ -313,7 +315,15 @@ export class CallInTurnService implements OnDestroy {
       ) {
         throw Error('Unexpected private call-in status');
       }
+      const before = this.$snapshot()?.answer.turn;
       this.record(snapshot);
+      // The host ended the caller's turn (off stage): camera and microphone
+      // go off in the call at once, before the room closes (L68).
+      if (session.audience === 'caller' && before && !answer.turn)
+        this.media.mediaOff();
+      // Off the turn, confirmed by a read: a failed leave's hold can end.
+      if (session.audience === 'caller' && !answer.turn)
+        this.media.releaseMedia('leave');
       this.reconcile(answer);
       return true;
     } catch (error) {
@@ -369,6 +379,11 @@ export class CallInTurnService implements OnDestroy {
         return false;
       this.$pending.set(previous ?? { action, body, state: 'uncertain' });
       this.$notice.set(undefined);
+      // Narrow first (L68): a caller leaving the stage turns camera and
+      // microphone off in the call BEFORE the request; they stay off until
+      // it is confirmed.
+      const leaving = action === 'leave';
+      if (leaving) this.media.holdMediaOff('leave');
       try {
         const answer = await this.source.send(action, body, operation.signal);
         if (!this.current(session, operation)) return false;
@@ -383,6 +398,7 @@ export class CallInTurnService implements OnDestroy {
           throw Error('Unexpected call-in action response');
         this.record(snapshot);
         this.$pending.set(undefined);
+        if (leaving) this.media.releaseMedia('leave');
         if (answer.rolesCleanupPending) {
           if (action !== 'accept') {
             this.$pending.set({
@@ -429,6 +445,11 @@ export class CallInTurnService implements OnDestroy {
             error,
             'Could not confirm the call-in action. Check the current turn before trying again.',
           );
+          if (leaving)
+            this.$error.update(
+              (e) =>
+                `${e} Your camera and microphone stay off until leaving is confirmed.`,
+            );
         }
         return false;
       }
