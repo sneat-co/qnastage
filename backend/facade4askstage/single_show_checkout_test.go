@@ -96,7 +96,6 @@ func TestDirectCheckoutFreezesOriginalAndResumes(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, port.result.URL, out.URL)
 	require.Equal(t, "/studio/show/rc8zf4?show="+req.ShowID+"&singleTier=0&space="+string(req.SpaceID), out.ReturnPath)
-	require.Contains(t, out.ReturnPath, "singleTier=0")
 	s := v.readShow()
 	require.Equal(t, dbo4askstage.ShowStatePlanning, s.State)
 	require.Equal(t, &dbo4askstage.ShowCharge{ID: out.ChargeID, State: "checkout"}, s.Charge)
