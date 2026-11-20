@@ -9,7 +9,6 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/showpurchase"
-	"github.com/sneat-co/paymentus/backend/directcharge"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
 	"github.com/sneat-co/sneat-go-core/facade"
@@ -186,8 +185,14 @@ func TestABoostTakeNeverRecordsAFirstPurchase(t *testing.T) {
 	}
 }
 
+// paymentusMinCheckoutLife is Paymentus's minimum discount window
+// (directcharge.MinCheckoutLife in paymentus backend/v0.87.0: 30m +
+// DispatchWindow 1m + 1m). The architecture check keeps directcharge out of
+// backend/, so emulatortest/discount_window_test.go pins this copy to it.
+const paymentusMinCheckoutLife = 32 * time.Minute
+
 // discountWindowMargin is the least slack Until must leave above
-// directcharge.MinCheckoutLife at open: prepare-to-open latency and retries.
+// paymentusMinCheckoutLife at open: prepare-to-open latency and retries.
 const discountWindowMargin = 30 * time.Minute
 
 // #3: SingleShowDiscountHold is 25h (Invitus's 26h maximum hold less an
@@ -198,9 +203,8 @@ const discountWindowMargin = 30 * time.Minute
 func TestTheDiscountHoldOutlivesPaymentusMinimumWindow(t *testing.T) {
 	require.Equal(t, 25*time.Hour, SingleShowDiscountHold)
 	require.Equal(t, 2*time.Hour, SingleShowDiscountMinHold)
-	require.Equal(t, 32*time.Minute, directcharge.MinCheckoutLife)
 	for _, hold := range []time.Duration{SingleShowDiscountHold, SingleShowDiscountMinHold} {
-		require.GreaterOrEqual(t, hold-ReleaseSkew, directcharge.MinCheckoutLife+discountWindowMargin, hold)
+		require.GreaterOrEqual(t, hold-ReleaseSkew, paymentusMinCheckoutLife+discountWindowMargin, hold)
 		require.GreaterOrEqual(t, hold-ReleaseSkew, DirectCheckoutLife, hold)
 	}
 }

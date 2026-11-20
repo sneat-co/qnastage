@@ -1,0 +1,38 @@
+//go:build emulator
+
+package emulatortest
+
+import (
+	"testing"
+	"time"
+
+	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/paymentus/backend/directcharge"
+)
+
+// The discounted single-show checkout against the Paymentus #235 terms it
+// relies on (backend/ may import only contract4paymentus, so these are
+// pinned here). Needs no emulator.
+func TestDiscountedCheckoutMatchesPaymentusDirectCharges(t *testing.T) {
+	// The states the facade reads.
+	if directcharge.StateExhausted != f.SingleShowChargeExhausted || directcharge.StateAwaitingPayment != "awaiting_payment" {
+		t.Fatalf("states: %q %q", directcharge.StateExhausted, directcharge.StateAwaitingPayment)
+	}
+	// The open answer carries the latest payable expiry (#235).
+	var _ time.Time = p.DirectChargeOpenResult{}.CheckoutExpiresAt
+	// Paymentus's minimum discount window, copied in facade4askstage tests.
+	if directcharge.MinCheckoutLife != 32*time.Minute {
+		t.Fatalf("MinCheckoutLife %v: update paymentusMinCheckoutLife in facade4askstage", directcharge.MinCheckoutLife)
+	}
+	// The checkout life is a valid registration life, and even the least
+	// hold the desk accepts, less ReleaseSkew, outlives it at open.
+	if f.DirectCheckoutLife < directcharge.MinCheckoutLife || f.DirectCheckoutLife > directcharge.MaxCheckoutLife {
+		t.Fatalf("DirectCheckoutLife %v", f.DirectCheckoutLife)
+	}
+	for _, hold := range []time.Duration{f.SingleShowDiscountHold, f.SingleShowDiscountMinHold} {
+		if hold-f.ReleaseSkew < f.DirectCheckoutLife || hold-f.ReleaseSkew < directcharge.MinCheckoutLife+30*time.Minute {
+			t.Fatalf("hold %v leaves too short a window", hold)
+		}
+	}
+}
