@@ -63,12 +63,12 @@ function channelUrl(c: {
   platform: string;
   channelID: string;
   handle?: string;
-}): string | null {
+}): string | undefined {
   if (c.platform === 'youtube')
     return `https://www.youtube.com/channel/${encodeURIComponent(c.channelID)}`;
   if (c.platform === 'twitch' && c.handle)
     return `https://www.twitch.tv/${encodeURIComponent(c.handle.replace(/^@/, ''))}`;
-  return null;
+  return undefined; // ion-item renders a link for any defined href
 }
 
 const PLATFORM_NAMES: Record<string, string> = {
@@ -420,7 +420,9 @@ const PROBLEM_TITLES: Record<string, string> = {
                       @if (p.discountCents) {
                         <p class="meta" data-test="discount">
                           list {{ euros(p.listCents) }} −
-                          {{ euros(p.discountCents) }} ({{ p.discountCode }})
+                          {{ euros(p.discountCents) }} ({{
+                            p.discountCode || 'no code'
+                          }})
                         </p>
                       }
                       @if (p.refundCents) {
@@ -775,15 +777,24 @@ export class AdminPageComponent {
   /** Paid purchases and what they collected net of refunds; open,
    * expired or cancelled checkouts are not purchases. */
   protected purchasesSummary(rows: PurchaseRow[] | null | undefined): string {
-    const paid = (rows ?? []).filter(
-      (p) => PAID_STATUSES.has(p.status) || p.status.startsWith('refund_'),
-    );
+    const paid = (rows ?? []).filter((p) => {
+      const status = p.status ?? '';
+      return PAID_STATUSES.has(status) || status.startsWith('refund_');
+    });
     if (!paid.length) return 'no purchases';
-    const net = paid.reduce(
-      (sum, p) => sum + p.paidCents - (p.refundCents ?? 0),
-      0,
-    );
-    return `${paid.length} ${paid.length === 1 ? 'purchase' : 'purchases'} · ${euros(net)} net`;
+    // Test and live money are never added together.
+    const net = new Map<string, number>();
+    for (const p of paid) {
+      const mode = p.mode || 'unknown';
+      net.set(
+        mode,
+        (net.get(mode) ?? 0) + (p.paidCents ?? 0) - (p.refundCents ?? 0),
+      );
+    }
+    const totals = [...net]
+      .map(([mode, cents]) => `${euros(cents)} ${mode}`)
+      .join(' · ');
+    return `${paid.length} ${paid.length === 1 ? 'purchase' : 'purchases'} · ${totals}`;
   }
 
   protected discountText(u: LookupUser): string {
@@ -810,7 +821,7 @@ export class AdminPageComponent {
       await this.api.disableDiscount(id);
       await this.load(this.discounts, () => this.api.discounts());
     } catch (err) {
-      if (this.block(err) && this.blocked() === 'denied') return;
+      if (this.block(err)) return;
       this.discountError.set(
         err instanceof HttpErrorResponse && err.status === 409
           ? `${id} is a voucher in use; it can not be disabled.`
@@ -855,7 +866,7 @@ export class AdminPageComponent {
         ),
       );
     } catch (err) {
-      if (this.block(err) && this.blocked() === 'denied') return;
+      if (this.block(err)) return;
       this.lookupError.set(
         err instanceof HttpErrorResponse && err.status === 400
           ? 'That is not a valid email or channel ID.'

@@ -70,9 +70,10 @@ func (s *Service) chargeRow(sh show) *PurchaseRow {
 		DiscountCents: c.DiscountCents, DiscountCode: c.DiscountCode,
 		Status: c.State, Mode: s.cfg.Switches.SingleShowMode, At: sh.dbo.CreatedAt,
 	}
-	// Only a paid charge collected money; an open, expired or cancelled
-	// checkout paid nothing.
-	if c.State == ChargePaid {
+	// Only a paid charge collected money (a refund implies it was paid); an
+	// open, expired or cancelled checkout paid nothing. A show's refund
+	// records no amount, so RefundCents stays unknown (0).
+	if c.State == ChargePaid || sh.dbo.Refund != nil {
 		row.PaidCents = sh.dbo.PaidMinor()
 	}
 	if sh.dbo.Level != nil {

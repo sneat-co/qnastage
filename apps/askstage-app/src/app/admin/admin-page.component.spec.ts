@@ -414,10 +414,16 @@ describe('AdminPageComponent', () => {
       canDisable(c: { kind: string; status: string }): boolean;
       discountText(u: unknown): string;
     };
-    const row = (status: string, paidCents: number, refundCents = 0) => ({
+    const row = (
+      status: string,
+      paidCents: number,
+      refundCents = 0,
+      mode = 'test',
+    ) => ({
       status,
       paidCents,
       refundCents,
+      mode,
     });
     expect(page.purchasesSummary(null)).toBe('no purchases');
     expect(page.purchasesSummary([row('checkout', 0)])).toBe('no purchases');
@@ -427,10 +433,18 @@ describe('AdminPageComponent', () => {
         row('refunded', 4900, 2450),
         row('expired', 0),
       ]),
-    ).toBe('2 purchases · €123.50 net');
+    ).toBe('2 purchases · €123.50 test');
     expect(page.purchasesSummary([row('refund_requested', 1400)])).toBe(
-      '1 purchase · €14.00 net',
+      '1 purchase · €14.00 test',
     );
+    expect(
+      page.purchasesSummary([
+        row('paid', 1400, 0, 'live'),
+        row('active', 9900),
+        { status: 'paid', mode: '' },
+        { mode: 'live' },
+      ]),
+    ).toBe('3 purchases · €14.00 live · €99.00 test · €0.00 unknown');
     expect(page.canDisable({ kind: 'voucher', status: 'accepted' })).toBe(
       false,
     );
@@ -446,7 +460,7 @@ describe('AdminPageComponent', () => {
     const fixture = await render(fakeApi());
     const url = (
       fixture.componentInstance as unknown as {
-        channelUrl(c: object): string | null;
+        channelUrl(c: object): string | undefined;
       }
     ).channelUrl;
     expect(url({ platform: 'youtube', channelID: 'UCx' })).toBe(
@@ -455,7 +469,7 @@ describe('AdminPageComponent', () => {
     expect(
       url({ platform: 'twitch', channelID: '123', handle: '@bobplays' }),
     ).toBe('https://www.twitch.tv/bobplays');
-    expect(url({ platform: 'twitch', channelID: '123' })).toBeNull();
-    expect(url({ platform: 'kick', channelID: 'k' })).toBeNull();
+    expect(url({ platform: 'twitch', channelID: '123' })).toBeUndefined();
+    expect(url({ platform: 'kick', channelID: 'k' })).toBeUndefined();
   });
 });

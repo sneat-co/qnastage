@@ -244,6 +244,7 @@ func TestRecentPurchases(t *testing.T) {
 		ListCents: 2900, DiscountCents: 1500, DiscountCode: "V7K2QX9MPA", Status: "checkout", Mode: "live", At: t0.Add(-2 * time.Hour)}, byID["ch-s2"],
 		"an open checkout paid nothing")
 	assert.Equal(t, "refund_requested", byID["ch-s3"].Status)
+	assert.Zero(t, byID["ch-s3"].PaidCents, "no level: no price")
 	assert.Equal(t, PurchaseRow{Kind: "pack", SpaceID: "spbob", ID: "inv1", PayerUserID: "u-bob", PayerEmail: "bob@example.com", Plan: "pack5", Units: 5,
 		ListCents: 10900, DiscountCents: 1000, DiscountCode: "ASK7QX2P", PaidCents: 9900, Status: "active", Mode: "test", At: t0.Add(-4 * time.Hour)}, byID["inv1"])
 	assert.Equal(t, "plan", byID["inv2"].Kind)

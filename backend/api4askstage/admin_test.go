@@ -95,8 +95,9 @@ func TestAdminRoutes(t *testing.T) {
 	assert.Equal(t, 400, e.do(http.MethodGet, PathAdminLookup+"?platform=youtube", uidPlatformAdmin, "").Code)
 	assert.Equal(t, 400, e.do(http.MethodGet, PathAdminLookup+"?email=nope", uidPlatformAdmin, "").Code)
 
-	require.JSONEq(t, `{"id":"ASK7QX2P","revoked":true}`,
-		e.must(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `{"id":"ASK7QX2P"}`).Body.String())
+	disabled := e.must(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `{"id":"ASK7QX2P"}`)
+	require.JSONEq(t, `{"id":"ASK7QX2P","revoked":true}`, disabled.Body.String())
+	assert.Contains(t, disabled.Header().Get("Cache-Control"), "no-store")
 	assert.Equal(t, 400, e.do(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `{"id":""}`).Code)
 	assert.Equal(t, 400, e.do(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `not json`).Code)
 
