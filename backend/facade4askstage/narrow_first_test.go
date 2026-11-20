@@ -389,7 +389,7 @@ func TestNarrowRetryTaskValidity(t *testing.T) {
 	}
 	f := NewFacade(nil, Options{})
 	require.NoError(t, f.RunNarrowRetry(t.Context(), NarrowRetryTask{})) // dropped
-	f.enqueueNarrowRetry(t.Context(), ok)                                // no port: nothing
+	require.NoError(t, f.enqueueNarrowRetry(t.Context(), ok))            // no port: nothing
 	f.narrow(t.Context(), testShow)                                      // no port, no users
 }
 
