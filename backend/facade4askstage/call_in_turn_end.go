@@ -10,6 +10,7 @@ import (
 	"github.com/dal-go/record"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/strongo/logus"
 )
 
 // HostStopCallInByCode and LeaveCallInByCode clear database turn authority.
@@ -21,20 +22,68 @@ func (f *Facade) LeaveCallInByCode(ctx context.Context, caller Caller, r CallInP
 	return f.endCallInByCode(ctx, caller, r, false)
 }
 func (f *Facade) endCallInByCode(ctx context.Context, caller Caller, r CallInPromptRequest, host bool) (*CallInTurnAnswer, error) {
+	answer, _, err := f.endCallInStep(ctx, caller, r, host, nil)
+	return answer, err
+}
+
+// endCallInStep is the stop/leave step; task is nil for a request and the
+// retry's intent for a retry. Narrow first (L68, narrow_first.go): with
+// RoomNarrowing configured, the caller on the turn is narrowed out of the
+// room before the transaction; a failed write answers as before and, with
+// NarrowRetry, enqueues a bounded retry at the same revision and prompt.
+// retry reports whether a failure may pass (a fault rather than a refusal).
+func (f *Facade) endCallInStep(ctx context.Context, caller Caller, r CallInPromptRequest, host bool, task *NarrowRetryTask) (_ *CallInTurnAnswer, retry bool, _ error) {
 	if err := callInCaller(caller); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !validPromptRequest(r) {
-		return nil, ErrBadRequest
+		return nil, false, ErrBadRequest
 	}
 	if err := f.turnsReady(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	show, err := f.ResolveCode(ctx, r.Code)
 	if err != nil {
-		return nil, err
+		return nil, !narrowRefusal(err), err
 	}
-	return f.endCallIn(ctx, show, caller, r, host, nil)
+	if task != nil && show != task.show() {
+		return nil, false, errNarrowSettled
+	}
+	if f.narrowing != nil {
+		f.narrowCallInEnd(ctx, show, caller, r, host)
+	}
+	answer, onTurn, attempted, err := f.endCallInWrite(ctx, show, caller, r, host, nil)
+	if err != nil {
+		if attempted && task == nil && onTurn != "" {
+			_ = f.enqueueNarrowRetry(ctx, NarrowRetryTask{SpaceID: show.SpaceID, ShowID: show.ShowID, Code: r.Code, UserID: onTurn, Change: NarrowCallInEnd, Rev: r.Rev, QuestionID: r.QuestionID, PromptID: r.PromptID, By: caller.UserID, Host: host, Attempt: 1})
+		}
+		return nil, attempted || !narrowRefusal(err), err
+	}
+	return answer, false, nil
+}
+
+// narrowCallInEnd narrows the caller on the turn out of the room before the
+// stop/leave transaction, only when that transaction would end a turn: the
+// same checks (host, revision, prompt), read-only. Anything else narrows
+// nothing and leaves the answer to the transaction.
+func (f *Facade) narrowCallInEnd(ctx context.Context, show dal4askstage.ShowRef, caller Caller, r CallInPromptRequest, host bool) {
+	var uid string
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		st, _, err := f.endSnapshot(ctx, tx, show, caller, r, host, nil)
+		if err != nil {
+			return err
+		}
+		if st.Turn == nil {
+			return errNarrowSettled // cleanup only: nobody is on the turn
+		}
+		uid = st.Turn.UserID
+		return nil
+	})
+	if err != nil {
+		logus.Infof(ctx, "askstage narrow-first: call-in end not narrowed: %v", err)
+		return
+	}
+	f.narrow(ctx, show, uid)
 }
 func (f *Facade) endExpiredCallIn(ctx context.Context, show dal4askstage.ShowRef, code, by string, expected expiredTurnReconciliation) (*CallInTurnAnswer, error) {
 	return f.endCallIn(ctx, show, Caller{UserID: by}, CallInPromptRequest{Code: code, PromptID: expected.turn.PromptID, Rev: expected.rev}, false, &expected)
@@ -43,7 +92,7 @@ func (f *Facade) endExpiredCallIn(ctx context.Context, show dal4askstage.ShowRef
 // endSnapshot verifies only cleanup authority. Withdrawn consent, a finished
 // question or an ended show must not prevent removal of a matching old turn.
 // Calendar still checks the actual uniquely bound contact for removal only.
-func (f *Facade) endSnapshot(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, caller Caller, r CallInPromptRequest, host bool, expired *expiredTurnReconciliation) (CallInTurnStage, string, error) {
+func (f *Facade) endSnapshot(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, caller Caller, r CallInPromptRequest, host bool, expired *expiredTurnReconciliation) (CallInTurnStage, string, error) {
 	var empty CallInTurnStage
 	s := new(dbo4askstage.ShowDbo)
 	if err := mustGet(ctx, tx, record.NewRecordWithData(dal4askstage.NewShowKey(show), s), ErrShowNotFound); err != nil {
@@ -112,13 +161,23 @@ func (f *Facade) endSnapshot(ctx context.Context, tx dal.ReadwriteTransaction, s
 	return st, p.CallIn.QuestionID, nil
 }
 func (f *Facade) endCallIn(ctx context.Context, show dal4askstage.ShowRef, caller Caller, r CallInPromptRequest, host bool, expired *expiredTurnReconciliation) (*CallInTurnAnswer, error) {
+	answer, _, _, err := f.endCallInWrite(ctx, show, caller, r, host, expired)
+	return answer, err
+}
+
+// endCallInWrite is endCallIn's transaction. It also answers the user on the
+// turn it ended ("" for cleanup only) and whether the write was attempted.
+func (f *Facade) endCallInWrite(ctx context.Context, show dal4askstage.ShowRef, caller Caller, r CallInPromptRequest, host bool, expired *expiredTurnReconciliation) (_ *CallInTurnAnswer, onTurn string, attempted bool, _ error) {
 	var answer *CallInTurnAnswer
 	var adm admission
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		answer = nil
+		answer, onTurn, attempted = nil, "", false
 		st, qid, err := f.endSnapshot(ctx, tx, show, caller, r, host, expired)
 		if err != nil {
 			return err
+		}
+		if st.Turn != nil {
+			onTurn = st.Turn.UserID
 		}
 		// A cleanup-only retry is bound to the retained accepted P/Q identity.
 		// A newer turn (even another caller) must never authorize old cleanup.
@@ -156,6 +215,7 @@ func (f *Facade) endCallIn(ctx context.Context, show dal4askstage.ShowRef, calle
 				return err
 			}
 		}
+		attempted = true
 		if err = plan.Apply(ctx); err != nil {
 			return err
 		}
@@ -164,8 +224,8 @@ func (f *Facade) endCallIn(ctx context.Context, show dal4askstage.ShowRef, calle
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, onTurn, attempted, err
 	}
 	f.notifyVideoInvalidated(ctx, show)
-	return answer, nil
+	return answer, onTurn, attempted, nil
 }

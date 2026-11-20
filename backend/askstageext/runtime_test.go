@@ -16,6 +16,7 @@ import (
 	"github.com/sneat-co/askstage/backend/facade4askstage"
 	"github.com/sneat-co/sneat-go-core/extension"
 	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
+	"github.com/strongo/delaying"
 )
 
 func runtimeHTTP(t *testing.T, r *Runtime) http.HandlerFunc {
@@ -211,4 +212,33 @@ func TestRuntimeShutdownDuringFirstLookup(t *testing.T) {
 	if got, err := r.Facade(t.Context()); got != nil || !errors.Is(err, api4askstage.ErrShutDown) || calls.Load() != 1 {
 		t.Fatal(got, err, calls.Load())
 	}
+}
+
+// A delayed narrow retry runs on a cold instance: the runtime binds its own
+// lazy facade, built on the task's first use, before any HTTP request (L68).
+func TestRuntimeBindsNarrowRetryToItsLazyFacade(t *testing.T) {
+	d, err := facade4askstage.NewDelayedNarrowRetry("q")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var run func(context.Context, string) error
+	d.Register(func(_ string, fn any) delaying.Delayer {
+		run = fn.(func(context.Context, string) error)
+		return nil
+	})
+	var built atomic.Int32
+	db := sneatcoretesting.NewMemoryDB()
+	_ = NewRuntime(func(context.Context) (dal.DB, error) { built.Add(1); return db, nil }, facade4askstage.Options{NarrowRetry: d})
+	if built.Load() != 0 {
+		t.Fatal("the facade must stay lazy until a task needs it")
+	}
+	task := `{"space":"s","show":"x","code":"bbbbbb","user":"u_1","change":"consent_withdraw","at":"2026-11-20T12:00:00Z","attempt":1}`
+	if err = run(t.Context(), task); err != nil {
+		t.Fatal(err)
+	}
+	if built.Load() != 1 {
+		t.Fatal("the task did not build the facade")
+	}
+	var typedNil *facade4askstage.DelayedNarrowRetry
+	_ = NewRuntime(nil, facade4askstage.Options{NarrowRetry: typedNil}) // binds nothing
 }

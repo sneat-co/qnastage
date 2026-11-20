@@ -11,7 +11,7 @@ import {
   UrlTree,
   withComponentInputBinding,
 } from '@angular/router';
-import { authRoutes } from '@sneat/auth-ui';
+import { authRoutes, ssoRoutes } from '@sneat/auth-ui';
 import { ASKSTAGE_APP_HOME } from '@sneat/extension-askstage';
 import { appRoutes } from './app.routes';
 
@@ -70,9 +70,15 @@ export class AskstageUrlSerializer extends DefaultUrlSerializer {
   }
 }
 
+// AskStage has no company SSO: drop the shared /sso pages from the auth routes.
+const ssoPaths = new Set(ssoRoutes.map((route) => route.path));
+export const askstageAuthRoutes = authRoutes.filter(
+  (route) => !ssoPaths.has(route.path),
+);
+
 export const askstageRouterRoutes = withAppAliases([
   ...appRoutes,
-  ...authRoutes,
+  ...askstageAuthRoutes,
 ]);
 
 export function provideAskstageRouter(): (Provider | EnvironmentProviders)[] {

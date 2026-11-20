@@ -35,6 +35,7 @@ import {
   ASKSTAGE_HOST_BROADCAST_WORDING,
   type HostBroadcastSource,
 } from '../host/host-broadcast-source';
+import { HOST_BROADCAST_NOTICE } from '../host/host-broadcast-notice';
 import { HostBoardService } from '../host/host-board.service';
 import {
   ASKSTAGE_HOST_SOURCE,
@@ -569,10 +570,7 @@ async function mount(
 }
 
 describe('private host broadcast consent and stage selection', () => {
-  const approved = {
-    wording: 'synthetic-v1',
-    text: 'Synthetic host consent only.',
-  };
+  const approved = HOST_BROADCAST_NOTICE;
   const status = (digit = '1') => ({
     consent: 'absent',
     selected: false,
@@ -642,7 +640,7 @@ describe('private host broadcast consent and stage selection', () => {
     expect(source.enter).toHaveBeenCalledExactlyOnceWith(
       {
         code: 'rc8zf4',
-        wording: approved.wording,
+        wording: 'askstage-host-broadcast-v1',
         token: status().token,
         affirmative: true,
       },

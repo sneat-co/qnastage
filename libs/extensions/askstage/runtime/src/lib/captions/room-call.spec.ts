@@ -172,4 +172,68 @@ describe('the room call AskStage reaches', () => {
     adapter.destroy();
     await expect(hub.rejoin()).resolves.toBe(false);
   });
+
+  it('holds camera and microphone off until every hold is released (L68)', async () => {
+    const hub = TestBed.inject(RoomCallHub);
+    hub.mediaOff(); // no call: nothing to do
+    hub.holdMediaOff('aaaaaa', 'leave'); // no call yet
+    const { inner } = fakeAdapter();
+    const a = new RejoinableAdapter(inner as unknown as MeetingMediaAdapter);
+    hub.attach(a); // a room mounted while held starts held
+    expect(inner.setCameraOn).toHaveBeenLastCalledWith(false);
+    expect(inner.setMicOn).toHaveBeenLastCalledWith(false);
+    hub.holdMediaOff('aaaaaa', 'withdrawal');
+    expect(hub.mediaHeld()).toBe(true);
+    a.setCameraOn(true);
+    a.setMicOn(true);
+    expect(inner.setCameraOn).toHaveBeenLastCalledWith(false);
+    expect(inner.setMicOn).toHaveBeenLastCalledWith(false);
+    inner.setCameraOn.mockClear();
+    await a.join({} as never); // a rejoin while held comes back off
+    expect(inner.setCameraOn).toHaveBeenLastCalledWith(false);
+    hub.releaseMedia('aaaaaa', 'leave');
+    hub.releaseMedia('aaaaaa', 'leave'); // released twice: no change
+    expect(hub.mediaHeld()).toBe(true);
+    a.setCameraOn(true);
+    expect(inner.setCameraOn).toHaveBeenLastCalledWith(false);
+    hub.releaseMedia('aaaaaa', 'withdrawal');
+    expect(hub.mediaHeld()).toBe(false);
+    a.setCameraOn(true); // the person's own choice again
+    a.setMicOn(true);
+    expect(inner.setCameraOn).toHaveBeenLastCalledWith(true);
+    expect(inner.setMicOn).toHaveBeenLastCalledWith(true);
+    // released, the camera stays as it was: nothing turns it back on
+    inner.setCameraOn.mockClear();
+    hub.releaseMedia('aaaaaa', 'withdrawal');
+    expect(inner.setCameraOn).not.toHaveBeenCalled();
+    // mediaOff never throws, even from a call that is gone
+    inner.setCameraOn.mockImplementation(() => {
+      throw new Error('gone');
+    });
+    expect(() => hub.mediaOff()).not.toThrow();
+    hub.detach(a);
+  });
+
+  it('keeps holds to one show and says why while held (L68)', () => {
+    const hub = TestBed.inject(RoomCallHub);
+    const { inner } = fakeAdapter();
+    const a = new RejoinableAdapter(inner as unknown as MeetingMediaAdapter);
+    hub.attach(a);
+    expect(hub.mediaHeldNote()).toBeUndefined();
+    hub.holdMediaOff('aaaaaa', 'leave');
+    expect(hub.mediaHeldNote()).toContain('leaving the call-in turn');
+    hub.holdMediaOff('aaaaaa', 'withdrawal');
+    expect(hub.mediaHeldNote()).toContain('broadcast withdrawal');
+    hub.releaseMedia('bbbbbb', 'withdrawal'); // another show's answer
+    expect(hub.mediaHeld()).toBe(true);
+    hub.useShow('aaaaaa'); // the same show: holds stay
+    expect(hub.mediaHeld()).toBe(true);
+    hub.useShow('bbbbbb'); // another show: show A's holds end
+    expect(hub.mediaHeld()).toBe(false);
+    a.setCameraOn(true);
+    expect(inner.setCameraOn).toHaveBeenLastCalledWith(true);
+    hub.useShow('cccccc'); // nothing held: nothing to release
+    expect(hub.mediaHeld()).toBe(false);
+    hub.detach(a);
+  });
 });

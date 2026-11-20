@@ -179,6 +179,15 @@ type Options struct {
 	HostBroadcastRoom          HostBroadcastRoom
 	BroadcastConsentWithdrawal BroadcastConsentWithdrawal
 	BroadcastInvitationRemoval BroadcastInvitationRemoval
+	// RoomNarrowing narrows the show's room before a withdrawal, off-stage,
+	// call-in end or guest-removal write (L68, narrow_first.go); the host binds it to
+	// Meetingus Service.NarrowNow. Nil: no narrowing, exactly as before.
+	RoomNarrowing RoomNarrowing
+	// NarrowRetry retries a failed withdrawal, off-stage or call-in end write
+	// after a delay (L68). Nil: no retry, exactly as before. A *DelayedNarrowRetry
+	// runs its tasks on the facade getter bound with BindFacade
+	// (askstageext.NewRuntime binds its own).
+	NarrowRetry NarrowRetry
 	// VideoInvalidated is a nonblocking best-effort hint after privacy/stage commits.
 	VideoInvalidated func(context.Context, dal4askstage.ShowRef)
 	StaffGrants      StaffGrants
@@ -300,6 +309,8 @@ type Facade struct {
 	hostBroadcastRoom          HostBroadcastRoom
 	broadcastWithdrawal        BroadcastConsentWithdrawal
 	broadcastInvitationRemoval BroadcastInvitationRemoval
+	narrowing                  RoomNarrowing
+	narrowRetry                NarrowRetry
 	videoInvalidated           func(context.Context, dal4askstage.ShowRef)
 	videoOps                   *VideoOperations
 	staffGrants                StaffGrants
@@ -377,7 +388,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		videoOps:           o.VideoOperations,
 		singleShowCheckout: o.SingleShowCheckout, singleShowAudience: o.SingleShowAudience,
 		followUpRecoveryShows: slices.Clone(o.FollowUpRecoveryShows),
-		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, guestInvites: o.GuestInvites, guestAdmission: o.GuestAdmission, guestInviteTx: o.GuestInviteTxReader, guestRemoval: o.GuestRemoval, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, hostBroadcastWording: o.CallInWording, callInWording: o.CallerBroadcastWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
+		redemptionAudience:    o.RedemptionAudience, followUpMedia: o.FollowUpMedia, requireAudienceOperator: o.RequireAudienceOperator, purchasedShows: o.PurchasedShows, singleShowLifecycle: o.TestSingleShowLifecycle, hostBroadcastRoom: o.HostBroadcastRoom, broadcastWithdrawal: o.BroadcastConsentWithdrawal, broadcastInvitationRemoval: o.BroadcastInvitationRemoval, narrowing: o.RoomNarrowing, narrowRetry: o.NarrowRetry, videoInvalidated: o.VideoInvalidated, roomMemberAccess: o.RoomMemberAccess, staffGrants: o.StaffGrants, guestInvites: o.GuestInvites, guestAdmission: o.GuestAdmission, guestInviteTx: o.GuestInviteTxReader, guestRemoval: o.GuestRemoval, roomStaffAccess: o.RoomStaffAccess, callInTurns: o.CallInTurns, callInEntitlements: o.CallInEntitlements, callInPrompts: o.CallInPrompts, hostBroadcastWording: o.CallInWording, callInWording: o.CallerBroadcastWording, callInConsents: o.CallInConsents, db: db, now: o.Now, random: o.Random, roles: o.Roles, happenings: o.Happenings, spaceRoles: o.SpaceRoles,
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
 		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), videoSpaces: o.VideoSpaces.clone(), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, streamChannels: o.StreamChannels, channelHandles: o.ChannelHandles, captions: o.Captions, userTitles: o.UserTitles, streamInstances: o.StreamInstances, banners: newFeaturedBanners(), onStream: newOnStreamCache(), videoFailed: o.VideoFailed,

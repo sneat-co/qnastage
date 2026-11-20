@@ -503,6 +503,10 @@ func (f *Facade) revokeGuestInvitesOf(ctx context.Context, caller Caller, code, 
 	if err != nil {
 		return nil, err
 	}
+	// Narrow first (L68): the removal's writes (these revocations, then the
+	// role removal with its ban) can fail while reads work, so the guest's
+	// users are narrowed out of the room before any of them.
+	f.narrow(ctx, show, uids...)
 	for _, id := range theirs {
 		if err = f.guestInvites.Revoke(ctx, show, id); err != nil {
 			return nil, err

@@ -18,8 +18,16 @@ type Runtime struct{ api *api4askstage.API }
 
 // NewRuntime stores the existing host DB provider and ports without consulting
 // the database. A failed first lookup can retry; shutdown forbids late access.
+//
+// A *facade4askstage.DelayedNarrowRetry in options.NarrowRetry is bound to
+// this runtime's lazy Facade, so its delayed tasks run on a cold instance
+// before any HTTP request (L68).
 func NewRuntime(db api4askstage.DBProvider, options facade4askstage.Options) *Runtime {
-	return &Runtime{api: api4askstage.New(db, options)}
+	r := &Runtime{api: api4askstage.New(db, options)}
+	if d, ok := options.NarrowRetry.(*facade4askstage.DelayedNarrowRetry); ok && d != nil {
+		d.BindFacade(r.Facade)
+	}
+	return r
 }
 
 // Extension registers this runtime's HTTP handlers without changing any global.

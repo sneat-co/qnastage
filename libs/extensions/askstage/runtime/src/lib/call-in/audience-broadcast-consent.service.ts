@@ -1,4 +1,5 @@
 import { Injectable, Injector, computed, inject, signal } from '@angular/core';
+import { RoomCallHub } from '../captions/room-call';
 import { ASKSTAGE_BROADCAST_CONSENT_SOURCE } from './broadcast-consent-source';
 import type { CallInScope } from './call-in-source';
 
@@ -76,6 +77,8 @@ export class AudienceBroadcastConsentService {
     if (this.$session()?.scope === scope) return;
     this.close();
     if (!scope?.current()) return;
+    // Holds of another show's request end here (L68).
+    this.injector.get(RoomCallHub).useShow(scope.code);
     if (this.$fenced()?.scope !== scope) this.$fenced.set(undefined);
     if (this.$mayHaveConsent() !== scope) this.$mayHaveConsent.set(undefined);
     const session = {
@@ -179,6 +182,9 @@ export class AudienceBroadcastConsentService {
         this.$consentFromWithdrawal.set(false);
         this.$consent.set(consent);
         this.$mayHaveConsent.set(consent === 'yes' ? scope : undefined);
+        // Saved after all: the camera and microphone hold can end.
+        if (consent !== 'yes')
+          this.injector.get(RoomCallHub).releaseMedia(scope.code, 'withdrawal');
         if (offer && this.confirmedOffer === offer) {
           this.confirmedOffer = undefined;
           if (consent === 'yes' && this.$fenced() === offer.withdrawal) {
@@ -201,6 +207,8 @@ export class AudienceBroadcastConsentService {
     if (!this.current(original) || this.$fenced() !== withdrawal) return;
     // An exact Offer permits explicit withdrawal while consent is unknown.
     this.$mayHaveConsent.set(scope);
+    // Offering again is the person's own choice to be seen and heard.
+    this.injector.get(RoomCallHub).releaseMedia(scope.code, 'withdrawal');
     // A plain status check can confirm a matched explicit Offer after a
     // read failure; it cannot lift a withdrawal fence by itself.
     if (withdrawal) this.confirmedOffer = { withdrawal };
@@ -213,6 +221,10 @@ export class AudienceBroadcastConsentService {
     release: () => void,
   ): Promise<void> {
     if (!this.canWithdraw(scope, unresolvedOffer)) return Promise.resolve();
+    // Narrow first (L68): camera and microphone go off in the call BEFORE
+    // the request, and stay off until the server confirms it.
+    const media = this.injector.get(RoomCallHub);
+    media.holdMediaOff(scope.code, 'withdrawal');
     return this.run(scope, async (session) => {
       const earlierOfferUnresolved =
         unresolvedOffer || this.$earlierOfferUnresolved();
@@ -234,10 +246,11 @@ export class AudienceBroadcastConsentService {
         this.$consentFromWithdrawal.set(true);
         this.$consent.set(answer.consent);
         this.$fenced.set({ ...withdrawal, cleanup: answer.cleanup });
+        media.releaseMedia(scope.code, 'withdrawal');
       } catch {
         if (!this.current(session)) return;
         this.$problem.set(
-          'Could not confirm that withdrawal was saved. Check your consent or retry withdrawal.',
+          'Could not confirm that withdrawal was saved. Your camera and microphone stay off. Check your consent or retry withdrawal.',
         );
       }
     });

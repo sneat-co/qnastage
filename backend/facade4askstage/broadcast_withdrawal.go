@@ -14,6 +14,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/sneat-go-core/slugs"
+	"github.com/strongo/logus"
 )
 
 // BroadcastConsentSnapshot is detached owning evidence, never client input or
@@ -93,28 +94,60 @@ type broadcastWithdrawalUnavailable struct{ cause error }
 
 func (broadcastWithdrawalUnavailable) Error() string { return "broadcast withdrawal unavailable" }
 
+// withdrawalCause peels the unavailable wrapping (which deliberately does not
+// unwrap for callers) down to its cause, for retry classification only.
+func withdrawalCause(err error) error {
+	var u broadcastWithdrawalUnavailable
+	for errors.As(err, &u) {
+		err = u.cause
+	}
+	return err
+}
+
 // WithdrawBroadcastConsentByCode saves self-consent independently of stage,
 // roles and provider operations. A cleanup failure cannot roll back this save.
 // It takes no video/provider operation lock and imposes no privacy-action quota.
+//
+// Narrow first (L68, narrow_first.go): with RoomNarrowing configured, the
+// caller is narrowed out of the show's room before the transaction; a failed
+// write answers as before and, with NarrowRetry, enqueues a bounded retry.
 func (f *Facade) WithdrawBroadcastConsentByCode(ctx context.Context, caller Caller, code string) (*BroadcastWithdrawalAnswer, error) {
+	answer, _, err := f.withdrawBroadcastConsent(ctx, caller, code, nil)
+	return answer, err
+}
+
+// withdrawBroadcastConsent is the withdrawal step; task is nil for a request
+// and the retry's intent for a retry. retry reports whether a failure may
+// pass (a fault rather than a refusal or a settled intent).
+func (f *Facade) withdrawBroadcastConsent(ctx context.Context, caller Caller, code string, task *NarrowRetryTask) (_ *BroadcastWithdrawalAnswer, retry bool, _ error) {
 	if caller.UserID == "" {
-		return nil, ErrUnauthenticated
+		return nil, false, ErrUnauthenticated
 	}
 	if !validCode(code) || !callInID.MatchString(caller.UserID) {
-		return nil, ErrBadRequest
+		return nil, false, ErrBadRequest
 	}
 	if f.broadcastWithdrawal == nil {
-		return nil, broadcastWithdrawalUnavailable{ErrCallInUnavailable}
+		return nil, false, broadcastWithdrawalUnavailable{ErrCallInUnavailable}
+	}
+	askedAt := f.clock()
+	if f.narrowing != nil {
+		f.narrowWithdrawal(ctx, caller, code, task)
 	}
 	var show dal4askstage.ShowRef
 	var saved BroadcastConsentSnapshot
+	var attempted bool
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		show, saved = dal4askstage.ShowRef{}, BroadcastConsentSnapshot{}
+		show, saved, attempted = dal4askstage.ShowRef{}, BroadcastConsentSnapshot{}, false
 		var err error
 		s := new(dbo4askstage.ShowDbo)
 		show, err = resolveBroadcastShow(ctx, tx, code, s)
 		if err != nil {
 			return err
+		}
+		if task != nil {
+			if err = f.withdrawalIntentOpen(ctx, tx, show, caller.UserID, *task); err != nil {
+				return err
+			}
 		}
 		plan, err := f.broadcastWithdrawal.PrepareSelfWithdrawal(ctx, tx, show, caller.UserID)
 		if err == nil && (!plan.Saved.valid() || (plan.Saved.Present && plan.Saved.Answer != "withdrawn") || plan.Apply == nil) {
@@ -134,6 +167,7 @@ func (f *Facade) WithdrawBroadcastConsentByCode(ctx context.Context, caller Call
 		if s.State == dbo4askstage.ShowStatePlanning && !plan.Saved.Present {
 			return staffGrantRefusal{ErrShowNotFound}
 		}
+		attempted = true
 		if err = plan.Apply(ctx); err != nil {
 			return broadcastWithdrawalUnavailable{err}
 		}
@@ -142,11 +176,19 @@ func (f *Facade) WithdrawBroadcastConsentByCode(ctx context.Context, caller Call
 		return nil
 	})
 	if err != nil {
+		if errors.Is(err, errNarrowSettled) {
+			return nil, false, errNarrowSettled
+		}
 		var refusal staffGrantRefusal
 		if errors.As(err, &refusal) {
-			return nil, refusal.cause
+			return nil, false, refusal.cause
 		}
-		return nil, broadcastWithdrawalUnavailable{err}
+		if attempted && task == nil {
+			_ = f.enqueueNarrowRetry(ctx, NarrowRetryTask{SpaceID: show.SpaceID, ShowID: show.ShowID, Code: code, UserID: caller.UserID, Change: NarrowConsentWithdraw, At: askedAt, Attempt: 1})
+		}
+		// The same classification as set_guest_stage and the call-in end: a
+		// failed write may pass, and so may a fault; a refusal may not.
+		return nil, attempted || !narrowRefusal(withdrawalCause(err)), broadcastWithdrawalUnavailable{err}
 	}
 	answer := &BroadcastWithdrawalAnswer{Consent: "absent", Cleanup: BroadcastWithdrawalCleanup{Scope: "current_call_in", State: "not_needed"}}
 	f.notifyVideoInvalidated(ctx, show)
@@ -155,7 +197,45 @@ func (f *Facade) WithdrawBroadcastConsentByCode(ctx context.Context, caller Call
 		answer.Consent = "withdrawn"
 	}
 	answer.Cleanup.State = f.cleanupWithdrawnTurn(ctx, show, caller, code, saved)
-	return answer, nil
+	return answer, false, nil
+}
+
+// narrowWithdrawal narrows the caller out of the show's room before the
+// withdrawal's transaction. A read that cannot find the show narrows
+// nothing (the transaction then answers). A retry first checks that its
+// intent is still open, so a consent given again is never narrowed.
+func (f *Facade) narrowWithdrawal(ctx context.Context, caller Caller, code string, task *NarrowRetryTask) {
+	var show dal4askstage.ShowRef
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		var err error
+		// The transaction's own resolver: both resolve the same show.
+		if show, err = resolveBroadcastShow(ctx, tx, code, new(dbo4askstage.ShowDbo)); err != nil || task == nil {
+			return err
+		}
+		return f.withdrawalIntentOpen(ctx, tx, show, caller.UserID, *task)
+	})
+	if err != nil {
+		logus.Infof(ctx, "askstage narrow-first: withdrawal not narrowed: %v", err)
+		return
+	}
+	f.narrow(ctx, show, caller.UserID)
+}
+
+// withdrawalIntentOpen answers errNarrowSettled when the retry's show is not
+// the code's any more, or the consent is already withdrawn or given again
+// after the withdrawal was asked.
+func (f *Facade) withdrawalIntentOpen(ctx context.Context, tx dal.ReadSession, show dal4askstage.ShowRef, uid string, task NarrowRetryTask) error {
+	if show != task.show() {
+		return errNarrowSettled
+	}
+	c, err := f.broadcastWithdrawal.ReadOwnConsent(ctx, tx, show, uid)
+	if err != nil {
+		return err
+	}
+	if withdrawalSettled(c, task.At) {
+		return errNarrowSettled
+	}
+	return nil
 }
 
 // Observers are best-effort hints only. Assembly must make them nonblocking;

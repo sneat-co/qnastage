@@ -31,6 +31,9 @@ export interface RoomCallPort {
   off(event: string, handler: (e: unknown) => void): unknown;
 }
 
+/** Why camera and microphone are held off: an unconfirmed request. */
+export type MediaHold = 'withdrawal' | 'leave';
+
 /**
  * The page's current room call (one room per page). The room's own adapter
  * owns the call; this only lets AskStage rename the person, read stream
@@ -63,8 +66,29 @@ export class RoomCallHub {
         .find((p) => p.isLocal)?.displayName,
   );
 
+  /**
+   * Camera and microphone are held off (L68): set by a withdrawal or a
+   * leave-stage until the server confirms it, so the person's own controls
+   * cannot turn them back on while it may still be unsaved. Holds belong to
+   * one show: opening another show's call-in drops them (useShow).
+   */
+  private readonly $holds = signal<{
+    readonly code?: string;
+    readonly reasons: ReadonlySet<MediaHold>;
+  }>({ reasons: new Set() });
+  readonly mediaHeld = computed(() => this.$holds().reasons.size > 0);
+  /** What the room says while held, so a pressed toggle is never silent. */
+  readonly mediaHeldNote = computed(() => {
+    const reasons = this.$holds().reasons;
+    if (!reasons.size) return undefined;
+    return reasons.has('withdrawal')
+      ? 'Your camera and microphone stay off until your broadcast withdrawal is confirmed.'
+      : 'Your camera and microphone stay off until leaving the call-in turn is confirmed.';
+  });
+
   attach(adapter: RejoinableAdapter): void {
     this.$adapter.set(adapter);
+    if (this.mediaHeld()) adapter.hold(true);
   }
   detach(adapter: RejoinableAdapter): void {
     if (this.$adapter() === adapter) {
@@ -83,6 +107,54 @@ export class RoomCallHub {
     } catch {
       // A rename is cosmetic: the agreed line is on the next entry token.
     }
+  }
+
+  /**
+   * Turns this person's camera and microphone off now, in the call, before
+   * a request that takes them off the picture (L68, narrow first). Never
+   * throws: the request must still be sent. Each device is turned off on its
+   * own, so a camera that throws cannot leave the microphone on.
+   */
+  mediaOff(): void {
+    this.$adapter()?.mediaOff();
+  }
+
+  /**
+   * The page now acts for this show: holds of any other show end (their
+   * request belongs to a page the person left).
+   */
+  useShow(code: string): void {
+    const h = this.$holds();
+    if (h.code === code) return;
+    this.$holds.set({ code, reasons: new Set() });
+    if (h.reasons.size) this.$adapter()?.hold(false);
+  }
+
+  /**
+   * mediaOff, and keeps them off until every hold of this show is released.
+   * Never throws: the request it comes before must still be sent, and the
+   * hold stays even when a device could not be turned off.
+   */
+  holdMediaOff(code: string, reason: MediaHold): void {
+    this.useShow(code);
+    this.$holds.update((h) => ({
+      code,
+      reasons: new Set(h.reasons).add(reason),
+    }));
+    this.$adapter()?.hold(true); // hold(true) turns both devices off
+  }
+
+  /**
+   * Ends one hold of this show (another show's answer never ends it);
+   * camera and microphone stay off until the person turns them on.
+   */
+  releaseMedia(code: string, reason: MediaHold): void {
+    const h = this.$holds();
+    if (h.code !== code || !h.reasons.has(reason)) return;
+    const reasons = new Set(h.reasons);
+    reasons.delete(reason);
+    this.$holds.set({ code, reasons });
+    if (!reasons.size) this.$adapter()?.hold(false);
   }
 
   /** Reconnects only this person with a fresh entry (Apply now). */
@@ -115,6 +187,7 @@ export class RejoinableAdapter implements MeetingMediaAdapter {
   private readonly joinCount = signal(0);
   private readonly issuedAt = signal<number | undefined>(undefined);
   private leaving?: Promise<void>;
+  private held = false;
   readonly connection = computed<MeetingConnectionState>(
     () => this.lost() ?? this.inner.connection(),
   );
@@ -152,7 +225,32 @@ export class RejoinableAdapter implements MeetingMediaAdapter {
     this.lost.set(undefined);
     this.issuedAt.set(request.credentialIssuedAt ?? Date.now());
     this.joinCount.update((n) => n + 1);
-    return this.inner.join(request);
+    await this.inner.join(request);
+    if (this.held) this.mediaOff();
+  }
+
+  /** While held, camera and microphone stay off whatever is asked. */
+  hold(on: boolean): void {
+    this.held = on;
+    if (on) this.mediaOff();
+  }
+
+  /**
+   * Camera and microphone off, each on its own: a dead or throwing call
+   * object cannot skip the other device, and nothing here ever throws (the
+   * withdraw or leave request it comes before must still be sent).
+   */
+  mediaOff(): void {
+    try {
+      this.inner.setCameraOn(false);
+    } catch (e) {
+      console.error('askstage room: could not turn the camera off', e);
+    }
+    try {
+      this.inner.setMicOn(false);
+    } catch (e) {
+      console.error('askstage room: could not turn the microphone off', e);
+    }
   }
 
   /** Only while joined; answers whether a reconnect started. */
@@ -176,10 +274,10 @@ export class RejoinableAdapter implements MeetingMediaAdapter {
     this.inner.destroy();
   }
   setCameraOn(on: boolean): void {
-    this.inner.setCameraOn(on);
+    this.inner.setCameraOn(on && !this.held);
   }
   setMicOn(on: boolean): void {
-    this.inner.setMicOn(on);
+    this.inner.setMicOn(on && !this.held);
   }
   selectDevice(kind: MeetingDeviceKind, id: string): void {
     this.inner.selectDevice(kind, id);
