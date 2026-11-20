@@ -144,14 +144,20 @@ func TestALatePaymentSettlesWhateverHappenedToItsDiscount(t *testing.T) {
 	t.Run("its invite reads as invalid", func(t *testing.T) {
 		x, code := openDiscounted(t)
 		x.inv.invalid = code
+		incidents := countIncidents(t)
 		_, err := x.f.applyTestSingleShowPayment(x.ctx, x.payment(900))
-		require.NoError(t, err) // settled
+		require.NoError(t, err)         // settled
+		require.Equal(t, 1, *incidents) // logged once
 		// The channel's discount is still consumed: it can not be used again.
 		require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.channelClaim().Status)
 		// The paid show still goes live to its channel's saved destinations.
 		require.NoError(t, inTx(t, x.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 			return x.f.paidChannelGate(ctx, tx, x.readShow(), VideoStartRequest{Channel: &ChannelChoice{Platform: "youtube", ChannelID: discChannelID}, DestinationIDs: []string{"dest1"}})
 		}))
+		// Another channel is still refused.
+		require.ErrorIs(t, inTx(t, x.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			return x.f.paidChannelGate(ctx, tx, x.readShow(), VideoStartRequest{Channel: &ChannelChoice{Platform: "youtube", ChannelID: "UCbbbbbbbbbbbbbbbbbbbbbb"}, DestinationIDs: []string{"dest1"}})
+		}), ErrDiscountedChannel)
 		x.inv.invalid = ""
 		st := x.state(t, organiser.UserID, code)
 		require.NotNil(t, st.User.FirstPurchaseAt)
@@ -248,4 +254,159 @@ func TestAFirstPaidPurchaseFixesTheReferrerFromItsDiscount(t *testing.T) {
 	z.inv.fixErr = errDiscountTest
 	_, err = z.f.applyTestSingleShowPayment(z.ctx, z.payment(900))
 	require.ErrorIs(t, err, errDiscountTest)
+}
+
+// An exhausted discounted charge is closed, and its claim released, once
+// every session it may have started expired more than ReleaseSkew ago
+// (Paymentus CheckoutExpiresAt; zero: none was started), whatever the error.
+func TestAnExhaustedChargeReleasesOnceItsSessionsExpired(t *testing.T) {
+	for name, tc := range map[string]struct {
+		expires  func(now time.Time) time.Time
+		err      error
+		released bool
+	}{
+		"still payable":         {func(now time.Time) time.Time { return now.Add(time.Hour) }, errDiscountTest, false},
+		"within the skew":       {func(now time.Time) time.Time { return now.Add(-ReleaseSkew) }, errDiscountTest, false},
+		"expired past the skew": {func(now time.Time) time.Time { return now.Add(-ReleaseSkew - time.Second) }, errDiscountTest, true},
+		"no session ever":       {func(time.Time) time.Time { return time.Time{} }, errDiscountTest, true},
+		"a paused worker's nil": {func(now time.Time) time.Time { return now.Add(-ReleaseSkew - time.Minute) }, nil, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x, code := openDiscounted(t)
+			x.port.result, x.port.openErr = p.DirectChargeOpenResult{ChargeID: "dc_unit_original", State: SingleShowChargeExhausted, CheckoutExpiresAt: tc.expires(x.clock.t)}, tc.err
+			_, req := x.quote(t, code)
+			_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+			require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+			status, state := dbo4invitus.DiscountClaimReserved, "checkout"
+			if tc.released {
+				status, state = dbo4invitus.DiscountClaimReleased, "expired"
+			}
+			require.Equal(t, state, x.readShow().Charge.State)
+			require.Equal(t, status, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
+			require.Equal(t, status, x.channelClaim().Status)
+		})
+	}
+	t.Run("a failing close is reported", func(t *testing.T) {
+		x, code := openDiscounted(t)
+		x.port.result, x.port.openErr = p.DirectChargeOpenResult{ChargeID: "dc_unit_original", State: SingleShowChargeExhausted}, errDiscountTest
+		_, req := x.quote(t, code)
+		x.port.duringOpen = func() { x.inv.releaseErr = errDiscountTest }
+		_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+		require.ErrorIs(t, err, ErrTryAgain)
+		require.Equal(t, "checkout", x.readShow().Charge.State)
+	})
+}
+
+// countIncidents counts the discount incidents logged during the test.
+func countIncidents(t *testing.T) *int {
+	t.Helper()
+	n, was := new(int), incident
+	incident = func(context.Context, string, ...any) { *n++ }
+	t.Cleanup(func() { incident = was })
+	return n
+}
+
+// Discounts off (no key): every eligible non-demo paid settlement still
+// records the payer's first purchase, so it counts once discounts are on.
+func TestFirstPurchaseIsRecordedWithDiscountsOff(t *testing.T) {
+	x := newDiscountCheckout(t, "0")
+	_, req := x.quote(t)
+	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+	require.NoError(t, err)
+	x.f.discounts, x.f.firstPurchases = nil, NewFirstPurchaseMarker(x.inv)
+	incidents := countIncidents(t)
+	_, err = x.f.applyTestSingleShowPayment(x.ctx, x.payment(1900))
+	require.NoError(t, err)
+	require.NotNil(t, x.state(t, organiser.UserID, "").User.FirstPurchaseAt)
+	require.Zero(t, *incidents)
+
+	// A charge that took a discount before they were switched off settles
+	// too, marking the first purchase and logging the unconsumed discount.
+	y, _ := openDiscounted(t)
+	y.f.discounts, y.f.firstPurchases = nil, NewFirstPurchaseMarker(y.inv)
+	_, err = y.f.applyTestSingleShowPayment(y.ctx, y.payment(900))
+	require.NoError(t, err)
+	require.NotNil(t, y.state(t, organiser.UserID, "").User.FirstPurchaseAt)
+	require.Equal(t, 1, *incidents)
+
+	// A failing read is retried.
+	z := newDiscountCheckout(t, "0")
+	_, req = z.quote(t)
+	_, err = z.f.OpenSingleShowCheckout(z.ctx, organiser, req)
+	require.NoError(t, err)
+	z.f.discounts, z.f.firstPurchases = nil, NewFirstPurchaseMarker(z.inv)
+	z.inv.readErr = errDiscountTest
+	_, err = z.f.applyTestSingleShowPayment(z.ctx, z.payment(1900))
+	require.ErrorIs(t, err, errDiscountTest)
+
+	// No recorder, no marker; nil prepares nothing.
+	require.Nil(t, NewFirstPurchaseMarker(nil))
+	step, err := (*FirstPurchaseMarker)(nil).PrepareFirstPurchaseTx(x.ctx, nil, organiser.UserID, "", "c", x.clock.t)
+	require.NoError(t, err)
+	require.Nil(t, step)
+	step.AfterCommit(x.ctx)
+	(&FirstPurchaseStep{}).AfterCommit(x.ctx) // a marker's step enqueues nothing
+}
+
+func TestTheFirstPurchaseRecorderIsAlwaysBound(t *testing.T) {
+	x := newDiscountCheckout(t, "0")
+	off := newFacade(x.db, Options{FirstPurchases: x.inv})
+	require.Nil(t, off.discounts)
+	require.NotNil(t, off.firstPurchases)
+	on := newFacade(x.db, Options{FirstDiscounts: x.inv, ChannelDiscounts: x.ch})
+	require.NotNil(t, on.discounts)
+	require.NotNil(t, on.firstPurchases) // FirstDiscounts serves it
+	none := newFacade(x.db, Options{})
+	require.Nil(t, none.firstPurchases)
+}
+
+// The 3-D Secure example (founder): the hold ends 12:00, so the checkout's
+// Until is 11:45 and the claim can not be released before 12:15. A payment
+// confirmed at 12:06 settles on P's still-held claim, consumed normally,
+// with no incident; a hold-expired release at 12:10 is refused, at 12:16 it
+// succeeds.
+func TestASlowConfirmationInsideTheSkewSettlesNormally(t *testing.T) {
+	open := func(t *testing.T) (*discountFixture, string, time.Time) {
+		t.Helper()
+		x := newDiscountCheckout(t, "0")
+		x.later(t)
+		code := x.code(t, "uAnn")
+		_, req := x.quote(t, code)
+		_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+		require.NoError(t, err)
+		noon := x.state(t, organiser.UserID, code).User.DiscountClaim.ExpiresAt // 12:00
+		require.True(t, noon.Equal(x.clock.t.Add(SingleShowDiscountHold)))
+		require.True(t, x.port.prepared.Original.OpenRequest.Discount.Until.Equal(noon.Add(-15*time.Minute))) // 11:45
+		require.Equal(t, 15*time.Minute, ReleaseSkew)
+		return x, code, noon
+	}
+	t.Run("paid at 12:06", func(t *testing.T) {
+		x, code, noon := open(t)
+		incidents := countIncidents(t)
+		x.clock.t = noon.Add(6 * time.Minute)
+		_, err := x.f.applyTestSingleShowPayment(x.ctx, x.payment(900))
+		require.NoError(t, err)
+		st := x.state(t, organiser.UserID, code)
+		require.Equal(t, dbo4invitus.DiscountClaimConsumed, st.User.DiscountClaim.Status)
+		require.Equal(t, dbo4invitus.DiscountClaimConsumed, st.CodeClaim.Status)
+		require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.channelClaim().Status)
+		require.Zero(t, *incidents)
+	})
+	t.Run("released only after 12:15", func(t *testing.T) {
+		x, code, noon := open(t)
+		release := func(at time.Time) error {
+			x.clock.t = at
+			return inTx(t, x.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+				step, err := x.f.discounts.PrepareReleaseTx(ctx, tx, showpurchase.ReleaseHoldExpired, organiser.UserID, code, "dc_unit_original")
+				if err != nil {
+					return err
+				}
+				return step.Write(ctx, tx)
+			})
+		}
+		require.ErrorIs(t, release(noon.Add(10*time.Minute)), ErrReleaseUnproven)
+		require.Equal(t, dbo4invitus.DiscountClaimReserved, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
+		require.NoError(t, release(noon.Add(16*time.Minute)))
+		require.Equal(t, dbo4invitus.DiscountClaimReleased, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
+	})
 }

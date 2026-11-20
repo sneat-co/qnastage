@@ -285,6 +285,10 @@ type Options struct {
 	// the feature is off and nothing changes.
 	FirstDiscounts   FirstDiscounts
 	ChannelDiscounts ChannelDiscounts
+	// FirstPurchases records a payer's first purchase (D3 firstPurchaseAt)
+	// at every eligible non-demo paid settlement, whether discounts are on
+	// or off: a fact about the purchase. FirstDiscounts serves it when set.
+	FirstPurchases FirstPurchaseRecorder
 
 	limitFollowUpPlacements bool
 }
@@ -373,7 +377,9 @@ type Facade struct {
 	referrals Referrals
 	// discounts is the first-purchase discount desk, nil when off.
 	discounts *FirstDiscountDesk
-	calls     atomic.Uint64 // numbers calls, for a token a repeated request cannot share
+	// firstPurchases records first purchases when the desk is off.
+	firstPurchases *FirstPurchaseMarker
+	calls          atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 	// sweepQuery, when set, replaces the sweep's query (tests only: the
 	// in-memory adapter cannot continue a query ordered by a field).
 	sweepQuery func(ctx context.Context, now time.Time, after dal.Cursor) ([]record.Record, dal.Cursor, error)
@@ -417,6 +423,11 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		f.random = rand.Reader
 	}
 	f.discounts = NewFirstDiscountDesk(db, o.FirstDiscounts, o.ChannelDiscounts, f.clock)
+	recorder := o.FirstPurchases
+	if recorder == nil && o.FirstDiscounts != nil {
+		recorder = o.FirstDiscounts
+	}
+	f.firstPurchases = NewFirstPurchaseMarker(recorder)
 	return f
 }
 

@@ -24,7 +24,9 @@ const PackDiscountHold = 25 * time.Hour
 // being payable this long before its claim stops being live (another
 // checkout may then take it), and a hold-expired release waits this long
 // past its end.
-const ReleaseSkew = 2 * time.Minute
+// Founder: 15 minutes covers a slow 3-D Secure confirmation after the
+// checkout's own cap.
+const ReleaseSkew = 15 * time.Minute
 
 // HostedSessionLife is how long a pack order's one hosted session is
 // payable after the order's CreatedAt.
@@ -79,18 +81,20 @@ const (
 	ReleaseHostedExpired ReleaseProof = "hosted_expired"
 	// ReleaseCheckoutExpired: Paymentus's checkout_expired event of the charge.
 	ReleaseCheckoutExpired ReleaseProof = "checkout_expired"
+	// ReleaseCheckoutsExpired: the charge's one checkout is used up
+	// (Paymentus exhausted) and every session it may have started expired
+	// (its CheckoutExpiresAt, zero for none) more than ReleaseSkew ago.
+	ReleaseCheckoutsExpired ReleaseProof = "checkouts_expired"
 	// ReleaseHoldExpired: the claim's own hold ended, past a skew margin;
 	// Paymentus caps the discounted checkout at it, so nothing can be paid
-	// past it. (An exhausted checkout is no proof: an abandoned generation's
-	// session may live until its own expiry; its checkout_expired event or
-	// the hold's end releases it.)
+	// past it.
 	ReleaseHoldExpired ReleaseProof = "hold_expired"
 )
 
 // Valid reports whether p is one of the proofs.
 func (p ReleaseProof) Valid() bool {
 	switch p {
-	case ReleaseUnadmitted, ReleaseHostedExpired, ReleaseCheckoutExpired, ReleaseHoldExpired:
+	case ReleaseUnadmitted, ReleaseHostedExpired, ReleaseCheckoutExpired, ReleaseCheckoutsExpired, ReleaseHoldExpired:
 		return true
 	}
 	return false

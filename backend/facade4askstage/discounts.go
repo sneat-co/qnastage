@@ -474,9 +474,61 @@ func (s *FirstPurchaseStep) Write(ctx context.Context, tx dal.ReadwriteTransacti
 
 // AfterCommit enqueues the code count the step's writes made due.
 func (s *FirstPurchaseStep) AfterCommit(ctx context.Context) {
-	if s != nil {
+	if s != nil && s.desk != nil {
 		s.desk.invitus.EnqueueCodeCount(ctx, s.state)
 	}
+}
+
+// FirstPurchaseRecorder records a payer's first purchase (D3): Invitus's
+// *discount4invitus.Service, bound whatever the discount key's state.
+type FirstPurchaseRecorder interface {
+	ReadFirstDiscountTx(ctx context.Context, tx dal.ReadwriteTransaction, productID, payerUserID, codeID string) (*discount4invitus.FirstDiscountState, error)
+	MarkFirstPurchase(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, at time.Time) error
+}
+
+var _ FirstPurchaseRecorder = (*discount4invitus.Service)(nil)
+
+// FirstPurchaseMarker records first purchases while discounts are off (no
+// desk): an eligible non-demo paid settlement still sets firstPurchaseAt,
+// so a purchase made then counts once discounts are switched on.
+type FirstPurchaseMarker struct{ recorder FirstPurchaseRecorder }
+
+// NewFirstPurchaseMarker returns the marker, nil without a recorder.
+func NewFirstPurchaseMarker(recorder FirstPurchaseRecorder) *FirstPurchaseMarker {
+	if recorder == nil {
+		return nil
+	}
+	return &FirstPurchaseMarker{recorder: recorder}
+}
+
+// PrepareFirstPurchaseTx prepares marking the payer's first purchase at
+// `at` (purchase4askstage.FirstPurchases). With discounts off nothing is
+// consumed; a charge that still names a discount is logged. It reads now,
+// in tx, before any write.
+func (m *FirstPurchaseMarker) PrepareFirstPurchaseTx(ctx context.Context, tx dal.ReadwriteTransaction, payer, discountCode, chargeRef string, at time.Time) (*FirstPurchaseStep, error) {
+	if m == nil || payer == "" {
+		return nil, nil
+	}
+	st, err := m.recorder.ReadFirstDiscountTx(ctx, tx, DiscountProductID, payer, "")
+	if err != nil {
+		return nil, err
+	}
+	at = at.UTC().Truncate(time.Microsecond)
+	return &FirstPurchaseStep{state: st, write: func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if discountCode != "" {
+			incident(ctx, "charge %s was paid with discount %s while discounts are off; settled without consuming it", chargeRef, discountCode)
+		}
+		return m.recorder.MarkFirstPurchase(ctx, tx, st, at)
+	}}, nil
+}
+
+// prepareFirstPurchaseTx is the desk's settlement step, or the marker's
+// while discounts are off.
+func (f *Facade) prepareFirstPurchaseTx(ctx context.Context, tx dal.ReadwriteTransaction, payer, discountCode, chargeRef string, at time.Time) (*FirstPurchaseStep, error) {
+	if f.discounts != nil {
+		return f.discounts.PrepareFirstPurchaseTx(ctx, tx, payer, discountCode, chargeRef, at)
+	}
+	return f.firstPurchases.PrepareFirstPurchaseTx(ctx, tx, payer, discountCode, chargeRef, at)
 }
 
 // heldClaim reads chargeRef's claim of discountCode on the payer and its
@@ -532,16 +584,25 @@ func chargeClaim(st *discount4invitus.FirstDiscountState, discountCode, chargeRe
 }
 
 // readPayerTx reads the payer's discount state for discountCode in tx. When
-// Invitus refuses the code (its invite can not be read), it reads the
-// payer's record alone, which still names the claim and its channel, and
-// reports unreadable.
-func (d *FirstDiscountDesk) readPayerTx(ctx context.Context, tx dal.ReadwriteTransaction, payer, discountCode string) (st *discount4invitus.FirstDiscountState, unreadable bool, err error) {
+// Invitus refuses a presented code (its invite can not be read), it reads
+// the payer's record alone, which still names the claim and its channel,
+// and answers the refusal.
+func (d *FirstDiscountDesk) readPayerTx(ctx context.Context, tx dal.ReadwriteTransaction, payer, discountCode string) (st *discount4invitus.FirstDiscountState, refusal, err error) {
 	st, err = d.invitus.ReadFirstDiscountTx(ctx, tx, DiscountProductID, payer, discountCode)
-	if isRefusal(err) {
+	if discountCode != "" && isRefusal(err) {
+		refusal = err
 		st, err = d.invitus.ReadFirstDiscountTx(ctx, tx, DiscountProductID, payer, "")
-		unreadable = err == nil
 	}
-	return st, unreadable, err
+	if err != nil {
+		return nil, nil, err
+	}
+	return st, refusal, nil
+}
+
+// incident logs a discount incident: a verified payment settled although
+// its discount could not be consumed as reserved. A seam for tests.
+var incident = func(ctx context.Context, format string, args ...any) {
+	logus.Errorf(ctx, "askstage: discount incident: "+format, args...)
 }
 
 // isRefusal is an Invitus refusal of the discount (Check's, or a claim that
@@ -563,12 +624,9 @@ func (d *FirstDiscountDesk) PrepareFirstPurchaseTx(ctx context.Context, tx dal.R
 	if d == nil || payer == "" {
 		return nil, nil
 	}
-	st, unreadable, err := d.readPayerTx(ctx, tx, payer, discountCode)
+	st, refusal, err := d.readPayerTx(ctx, tx, payer, discountCode)
 	if err != nil {
 		return nil, err
-	}
-	if unreadable {
-		logus.Errorf(ctx, "askstage: discount incident: charge %s was paid with discount %s, whose invite can not be read; settled, the channel's discount consumed, the voucher or code left as it is", chargeRef, discountCode)
 	}
 	// The payer's record names the charge's claim (and its channel) even
 	// when the voucher or code can not be read.
@@ -581,18 +639,23 @@ func (d *FirstDiscountDesk) PrepareFirstPurchaseTx(ctx context.Context, tx dal.R
 	}
 	now, at := d.now(), at.UTC().Truncate(time.Microsecond)
 	return &FirstPurchaseStep{desk: d, state: st, write: func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		switch {
-		case claim != nil:
-			if !unreadable { // Invitus consumes only a discount it can read
+		channelOutcome := "not touched: the payer holds no claim of it"
+		if claim != nil {
+			if refusal == nil { // Invitus consumes only a discount it can read
 				if err := d.consumeTx(ctx, tx, st, *claim, at); err != nil {
 					return err
 				}
 			}
-			if err := d.consumeChannelTx(ctx, tx, *claim, channel, at, now); err != nil {
+			var err error
+			if channelOutcome, err = d.consumeChannelTx(ctx, tx, *claim, channel, at, now); err != nil {
 				return err
 			}
-		case discountCode != "":
-			logus.Errorf(ctx, "askstage: discount incident: charge %s was paid with discount %s, but its payer %s holds no claim of it; settled without consuming it", chargeRef, discountCode, payer)
+		}
+		switch {
+		case refusal != nil:
+			incident(ctx, "charge %s was paid with discount %s, whose invite can not be read (%v); settled, the voucher or code left as it is, the channel's discount %s", chargeRef, discountCode, refusal, channelOutcome)
+		case claim == nil && discountCode != "":
+			incident(ctx, "charge %s was paid with discount %s, but its payer %s holds no claim of it; settled without consuming it", chargeRef, discountCode, payer)
 		}
 		return d.invitus.MarkFirstPurchase(ctx, tx, st, at)
 	}}, nil
@@ -614,37 +677,38 @@ func (d *FirstDiscountDesk) PrepareFirstPurchaseTx(ctx context.Context, tx dal.R
 func (d *FirstDiscountDesk) consumeTx(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim, at time.Time) error {
 	err := d.invitus.ConsumeFirstDiscount(ctx, tx, st, claim, at)
 	if errors.Is(err, discount4invitus.ErrClaimNotFound) || errors.Is(err, discount4invitus.ErrDiscountClaimTaken) || errors.Is(err, discount4invitus.ErrClaimConsumed) || isRefusal(err) {
-		logus.Errorf(ctx, "askstage: discount incident: charge %s was paid, but another claim holds %s (%v); settled without consuming it", claim.ChargeRef, claim.CodeID, err)
+		incident(ctx, "charge %s was paid, but another claim holds %s (%v); settled without consuming it", claim.ChargeRef, claim.CodeID, err)
 		return nil
 	}
 	if err != nil {
 		return err
 	}
 	if err = d.invitus.FixReferrerFromDiscount(ctx, tx, st, claim, at); err != nil && isRefusal(err) {
-		logus.Errorf(ctx, "askstage: discount incident: charge %s consumed %s, but its referrer was not fixed (%v)", claim.ChargeRef, claim.CodeID, err)
+		incident(ctx, "charge %s consumed %s, but its referrer was not fixed (%v)", claim.ChargeRef, claim.CodeID, err)
 		return nil
 	}
 	return err
 }
 
 // consumeChannelTx leaves the channel's discount (D4) consumed by this
-// charge: its own copy, or a free one, becomes the consumed claim. A live
-// claim of another charge is left alone and logged as an incident.
-func (d *FirstDiscountDesk) consumeChannelTx(ctx context.Context, tx dal.ReadwriteTransaction, claim dbo4invitus.DiscountClaim, channel *ChannelDiscountClaim, at, now time.Time) error {
+// charge: its own copy is consumed, or a free one re-asserted as consumed.
+// A live claim of another charge is left alone and logged as an incident.
+// It answers what it did, for an incident report.
+func (d *FirstDiscountDesk) consumeChannelTx(ctx context.Context, tx dal.ReadwriteTransaction, claim dbo4invitus.DiscountClaim, channel *ChannelDiscountClaim, at, now time.Time) (string, error) {
 	mine := channel != nil && channel.ChargeRef == claim.ChargeRef && channel.CodeID == claim.CodeID
 	switch {
 	case mine && channel.Status == dbo4invitus.DiscountClaimConsumed:
-		return nil
+		return "already consumed", nil
 	case !mine && channel.IsLive(now):
-		logus.Errorf(ctx, "askstage: discount incident: charge %s was paid, but channel %s/%s holds charge %s's discount; settled, the channel left as it is", claim.ChargeRef, claim.Channel.Platform, claim.Channel.ChannelID, channel.ChargeRef)
-		return nil
+		incident(ctx, "charge %s was paid, but channel %s/%s holds charge %s's discount; settled, the channel left as it is", claim.ChargeRef, claim.Channel.Platform, claim.Channel.ChannelID, channel.ChargeRef)
+		return "not touched: another charge holds it", nil
 	}
-	next := claim
+	next, outcome := claim, "re-asserted as consumed"
 	if mine {
-		next = *channel
+		next, outcome = *channel, "consumed"
 	}
 	next.Status, next.ConsumedAt, next.ReleasedAt = dbo4invitus.DiscountClaimConsumed, &at, nil
-	return d.channels.WriteChannelFirstDiscountTx(ctx, tx, next.Channel.Platform, next.Channel.ChannelID, DiscountProductID, next)
+	return outcome, d.channels.WriteChannelFirstDiscountTx(ctx, tx, next.Channel.Platform, next.Channel.ChannelID, DiscountProductID, next)
 }
 
 // PrepareReleaseTx prepares releasing chargeRef's reserved claim of
@@ -693,7 +757,7 @@ func (d *FirstDiscountDesk) paidChannel(ctx context.Context, tx dal.ReadwriteTra
 	if d == nil {
 		return dbo4invitus.DiscountChannel{}, false, ErrDiscountsUnavailable
 	}
-	st, _, err := d.readPayerTx(ctx, tx, payer, discountCode)
+	st, _, err := d.readPayerTx(ctx, tx, payer, discountCode) // a refused invite still names its channel
 	if err != nil {
 		return dbo4invitus.DiscountChannel{}, false, err
 	}

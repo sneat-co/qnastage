@@ -18,7 +18,8 @@ import (
 // exhaust makes the next open answer that the charge's one checkout is used
 // up (Paymentus: exhausted, checkout_limit).
 func (x *discountFixture) exhaust() {
-	x.port.result, x.port.openErr = p.DirectChargeOpenResult{ChargeID: "dc_unit_original", State: SingleShowChargeExhausted}, errDiscountTest
+	// A session it may have started is still payable for an hour.
+	x.port.result, x.port.openErr = p.DirectChargeOpenResult{ChargeID: "dc_unit_original", State: SingleShowChargeExhausted, CheckoutExpiresAt: x.clock.t.Add(time.Hour)}, errDiscountTest
 }
 
 // lapse has the open discounted checkout answer exhausted, which proves

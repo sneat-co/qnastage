@@ -264,4 +264,7 @@ func writeOne(ctx context.Context, tx dal.ReadwriteTransaction, p s.Purchase) er
 	return tx.Set(ctx, record.NewRecordWithData(purchaseKey(p.Scope.SpaceID, p.ID), fromPurchase(p)))
 }
 
-var _ FirstPurchases = (*f.FirstDiscountDesk)(nil)
+var (
+	_ FirstPurchases = (*f.FirstDiscountDesk)(nil)
+	_ FirstPurchases = (*f.FirstPurchaseMarker)(nil) // discounts off: records first purchases only
+)

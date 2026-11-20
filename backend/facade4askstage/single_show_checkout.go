@@ -451,12 +451,23 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 		return zero, err
 	}
 	opened, err := f.singleShowCheckout.Preparation.OpenPreparedTestCharge(ctx, caller.UserID, prepared.ChargeID, prepared.Original)
+	if discounted := prepared.Original.OpenRequest.Discount != nil; discounted && opened.State == SingleShowChargeExhausted {
+		// Its one checkout is used up (State, whatever the error). Once every
+		// session it may have started has expired (CheckoutExpiresAt, zero
+		// for none) plus ReleaseSkew, it can never be paid: close the charge
+		// and release its claim, so the next quote is a new attempt. Before
+		// that nothing is released.
+		if expires := opened.CheckoutExpiresAt; expires.IsZero() || f.clock().After(expires.Add(ReleaseSkew)) {
+			if lapseErr := f.lapseSingleShowCharge(ctx, snap.quote.Show, prepared.ChargeID, showpurchase.ReleaseCheckoutsExpired); lapseErr != nil {
+				return zero, singleShowPaymentError(lapseErr)
+			}
+		}
+		return zero, showpurchase.ErrPurchaseQuoteChanged
+	}
 	if err != nil {
-		if discounted := prepared.Original.OpenRequest.Discount != nil; discounted && opened.State == SingleShowChargeExhausted || errors.Is(err, p.ErrDirectChargeDiscountWindow) {
-			// Its one checkout is used up, or can no longer fit in the hold. A
-			// session may still be payable until it expires, so nothing is
-			// released here: Paymentus's checkout_expired event, or the hold's
-			// end, closes the charge; the next quote is then a new attempt.
+		if errors.Is(err, p.ErrDirectChargeDiscountWindow) {
+			// It can no longer fit in the hold: the hold's end (or Paymentus's
+			// checkout_expired event) closes the charge.
 			return zero, showpurchase.ErrPurchaseQuoteChanged
 		}
 		return zero, singleShowPaymentError(err)

@@ -175,7 +175,7 @@ func (f *Facade) applyPaidTx(ctx context.Context, tx dal.ReadwriteTransaction, s
 	}
 	s.Charge.LastSeq = e.Seq
 	if !s.IsDemo() && s.Terms != nil {
-		if *first, err = f.discounts.PrepareFirstPurchaseTx(ctx, tx, s.Terms.By, s.Charge.DiscountCode, s.Charge.ID, f.clock()); err != nil {
+		if *first, err = f.prepareFirstPurchaseTx(ctx, tx, s.Terms.By, s.Charge.DiscountCode, s.Charge.ID, f.clock()); err != nil {
 			return zero, err
 		}
 	}
