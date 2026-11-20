@@ -118,11 +118,33 @@ func TestGuestStageRoutes(t *testing.T) {
 		require.Equal(t, tc.status, w.Code, w.Body.String())
 	}
 	require.Equal(t, http.StatusMethodNotAllowed, e.do(http.MethodGet, PathSetGuestStage, uidOwner, "").Code)
+	// my_guest_stage: the guest reads their own stage; nobody else may
+	mine := PathMyGuestStage + "?code=" + e.code
+	require.JSONEq(t, `{"onStage":false}`, e.must(http.MethodGet, mine, uidViewerA, "").Body.String())
+	p.stage.st.OnAir = []string{uidViewerA}
+	w := e.must(http.MethodGet, mine, uidViewerA, "")
+	require.JSONEq(t, `{"onStage":true}`, w.Body.String())
+	require.Contains(t, w.Header().Get("Cache-Control"), "no-store")
+	for _, tc := range []struct {
+		uid, path string
+		status    int
+	}{
+		{"", mine, 401},
+		{uidOwner, mine, 403},
+		{uidViewerA, PathMyGuestStage, 400},
+		{uidViewerA, mine + "&x=1", 400},
+		{uidViewerA, PathMyGuestStage + "?code=%zz", 400},
+	} {
+		w := e.do(http.MethodGet, tc.path, tc.uid, "")
+		require.Equal(t, tc.status, w.Code, tc.path+" "+w.Body.String())
+	}
+	require.Equal(t, http.StatusMethodNotAllowed, e.do(http.MethodPost, mine, uidViewerA, "{}").Code)
+	p.stage.st.OnAir = nil
 	// full stage: 409
 	e.must(http.MethodPost, PathCreateGuestInvite, uidOwner, fmt.Sprintf(`{"code":%q,"requestID":"rq-guest-1"}`, e.code))
 	e.must(http.MethodPost, PathAcceptGuestInvite, uidViewerA, fmt.Sprintf(`{"code":%q,"inviteID":"inv1","pin":"pin1"}`, e.code))
 	p.stage.st.OnAir = []string{"a", "b", "c", "d", "e", "f"}
-	w := e.do(http.MethodPost, PathSetGuestStage, uidOwner, ok)
+	w = e.do(http.MethodPost, PathSetGuestStage, uidOwner, ok)
 	require.Equal(t, http.StatusConflict, w.Code)
 	require.Contains(t, w.Body.String(), `"code":"stage_full"`)
 	// removal takes the guest off stage and bans them
