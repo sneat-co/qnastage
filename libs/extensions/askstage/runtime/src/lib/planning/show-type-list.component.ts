@@ -79,6 +79,7 @@ export function showTypeOptions(
               [disabled]="disabled()"
               justify="start"
               labelPlacement="end"
+              alignment="start"
             >
               <span class="type-title">{{ o.title }}</span>
               <span class="type-hint">{{ o.hint }}</span>
@@ -94,6 +95,10 @@ export function showTypeOptions(
     }
     ion-radio::part(label) {
       white-space: normal;
+    }
+    // Level with the bold first line: the label part has a 10px top margin.
+    ion-radio::part(container) {
+      margin-top: 10px;
     }
     .type-title {
       display: block;

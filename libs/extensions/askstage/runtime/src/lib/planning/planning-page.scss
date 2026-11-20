@@ -200,6 +200,11 @@ ion-segment {
 @media (min-width: 900px) {
   .top-row {
     grid-template-columns: 3fr 2fr;
+    // Equal heights side by side (founder, 2026-11-20).
+    align-items: stretch;
+    > ion-card {
+      height: calc(100% - 20px); // less ion-card's vertical margins
+    }
   }
 }
 // Radio rows with a title and a hint (Visibility, Show type).
@@ -219,6 +224,11 @@ ion-segment {
 }
 ion-radio::part(label) {
   white-space: normal;
+}
+// Radios level with their bold first line (alignment="start"; the label part
+// has a 10px top margin).
+ion-radio::part(container) {
+  margin-top: 10px;
 }
 @media (min-width: 900px) {
   .page.wide {

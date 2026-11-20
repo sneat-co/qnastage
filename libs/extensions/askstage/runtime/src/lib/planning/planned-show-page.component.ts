@@ -447,6 +447,7 @@ import { VISIBILITY_OPTIONS } from './plan-labels';
                             [disabled]="!!$busy()"
                             justify="start"
                             labelPlacement="end"
+                            alignment="start"
                           >
                             <span class="type-title">{{ v.title }} </span>
                             <span class="type-hint">{{ v.hint }}</span>
