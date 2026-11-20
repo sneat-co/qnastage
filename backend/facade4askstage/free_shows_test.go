@@ -59,8 +59,9 @@ type freeShowsWorld struct {
 	roles freeShowRoles
 	chans freeShowChannels
 	// who is what ClaimantEmail answers (set per call with as).
-	who    FreeShowsClaimant
-	whoErr error
+	who      FreeShowsClaimant
+	whoErr   error
+	whoAsked string // the user ID the last ClaimantEmail call named
 }
 
 // as sets the claimant's sign-in facts for the next claim.
@@ -86,8 +87,11 @@ func newFreeShowsWorld(t *testing.T) *freeShowsWorld {
 		ytBob: {ChannelRef: ytBob, Verified: true, OwnerUserIDs: []string{"u-bob"}},
 	}}
 	w.o = Options{Now: func() time.Time { return w.now }, SpaceRoles: w.roles, FreeShows: w.svc, FirstPurchases: w.svc,
-		Admin:         admin4askstage.Config{Channels: w.chans},
-		ClaimantEmail: func(context.Context) (FreeShowsClaimant, error) { return w.who, w.whoErr }}
+		Admin: admin4askstage.Config{Channels: w.chans},
+		ClaimantEmail: func(_ context.Context, userID string) (FreeShowsClaimant, error) {
+			w.whoAsked = userID
+			return w.who, w.whoErr
+		}}
 	w.f = NewFacade(w.db, w.o)
 	return w
 }
@@ -339,10 +343,40 @@ func TestClaimFreeShows_Refusals(t *testing.T) {
 
 	// A replay by someone else is refused as claimed.
 	claimedCode := w.code(annEmail)
+	w.whoAsked = ""
 	_, err = w.f.ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: claimedCode, SpaceID: "spann"})
 	require.NoError(t, err)
+	assert.Equal(t, "u-ann", w.whoAsked, "the email is the caller's, by user ID")
 	_, err = w.f.ClaimFreeShows(w.as(annID), Caller{UserID: "u-bob"}, ClaimFreeShowsRequest{Code: claimedCode, SpaceID: "spann"})
 	assert.ErrorIs(t, err, discount4invitus.ErrFreeShowsClaimed)
+
+	// A replay whose grant read fails, or whose stored grant is invalid, is
+	// the server's fault, never "claimed".
+	_, err = NewFacade(readFaultDB{DB: w.db, failAfter: 1, n: new(int)}, w.o).ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: claimedCode, SpaceID: "spann"})
+	assert.EqualError(t, err, "read down")
+	require.NoError(t, w.db.RunReadwriteTransaction(w.ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewFreeShowGrantKey("spann", claimedCode),
+			map[string]any{"codeID": claimedCode, "claimantUserID": "u-ann", "units": 0}))
+	}))
+	_, err = w.f.ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: claimedCode, SpaceID: "spann"})
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, discount4invitus.ErrFreeShowsClaimed)
+	assert.Contains(t, err.Error(), "is invalid")
+}
+
+// readFaultDB fails read-only transactions after the first failAfter.
+type readFaultDB struct {
+	dal.DB
+	failAfter int
+	n         *int
+}
+
+func (d readFaultDB) RunReadonlyTransaction(ctx context.Context, fn dal.ROTxWorker, o ...dal.TransactionOption) error {
+	if *d.n >= d.failAfter {
+		return errors.New("read down")
+	}
+	*d.n++
+	return d.DB.RunReadonlyTransaction(ctx, fn, o...)
 }
 
 func TestGrantChannelGate(t *testing.T) {
@@ -358,6 +392,19 @@ func TestGrantChannelGate(t *testing.T) {
 	}
 	seed("EMAILGRANT", dbo4askstage.FreeShowTarget{Kind: "email", Email: "bob@example.com"})
 	seed("CHANLGRANT", dbo4askstage.FreeShowTarget{Kind: "youtube", Platform: "youtube", ChannelID: "UCbob"})
+	require.NoError(t, w.db.RunReadwriteTransaction(w.ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		var g dbo4askstage.FreeShowGrantDbo // EMAILGRANT's body under another key
+		if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewFreeShowGrantKey("spbob", "EMAILGRANT"), &g)); err != nil {
+			return err
+		}
+		return tx.Set(ctx, record.NewRecordWithData(dal4askstage.NewFreeShowGrantKey("spbob", "SWAPPEDGRA"), &g))
+	}))
+	failing := errors.New("get down")
+	require.NoError(t, w.db.RunReadwriteTransaction(w.ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		err := grantChannelGate(ctx, getFaultTx{tx, failing}, show, &dbo4askstage.ShowDbo{PurchaseID: "fsg_CHANLGRANT"}, VideoStartRequest{DestinationIDs: []string{"dest1"}})
+		assert.ErrorIs(t, err, failing)
+		return nil
+	}))
 	saved := []string{"dest1"}
 	gate := func(purchaseID string, asked VideoStartRequest) error {
 		var err error
@@ -375,5 +422,16 @@ func TestGrantChannelGate(t *testing.T) {
 	assert.ErrorIs(t, gate("fsg_CHANLGRANT", VideoStartRequest{Channel: bobCh, Target: &StreamTarget{}}), ErrGrantChannel, "a pasted key")
 	assert.ErrorIs(t, gate("fsg_CHANLGRANT", VideoStartRequest{Channel: &ChannelChoice{Platform: "youtube", ChannelID: "UCother"}, DestinationIDs: saved}), ErrGrantChannel)
 	assert.ErrorIs(t, gate("fsg_CHANLGRANT", VideoStartRequest{DestinationIDs: saved}), ErrGrantChannel, "no channel named")
-	assert.True(t, record.IsNotFound(gate("fsg_MISSINGGRA", VideoStartRequest{DestinationIDs: saved})))
+	for name, id := range map[string]string{"missing": "fsg_MISSINGGRA", "not a code": "fsg_", "swapped": "fsg_SWAPPEDGRA"} {
+		err := gate(id, VideoStartRequest{DestinationIDs: saved})
+		require.Error(t, err, name)
+		assert.False(t, record.IsNotFound(err), "%s: a broken invariant, never 'no such show'", name)
+	}
 }
+
+type getFaultTx struct {
+	dal.ReadwriteTransaction
+	err error
+}
+
+func (t getFaultTx) Get(context.Context, record.Record) error { return t.err }

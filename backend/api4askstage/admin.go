@@ -100,10 +100,10 @@ func (a *API) adminRoutes(mux *http.ServeMux) {
 	}))
 }
 
-// claimRoutes mounts the claimant's route when the host binds both the
-// free-show port and the claimant's verified email.
+// claimRoutes mounts the claimant's route when the host binds the free-show
+// port; without the claimant's email port only channel codes can be claimed.
 func (a *API) claimRoutes(post func(string, func(http.ResponseWriter, *http.Request, *f.Facade))) {
-	if a.options.FreeShows == nil || a.options.ClaimantEmail == nil {
+	if a.options.FreeShows == nil {
 		return
 	}
 	post(PathClaimFreeShows, func(w http.ResponseWriter, r *http.Request, fac *f.Facade) {

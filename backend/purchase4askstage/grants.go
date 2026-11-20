@@ -96,12 +96,12 @@ func readGrants(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, chan
 		if id, _ := r.Key().ID.(string); g.CodeID != id {
 			return nil, s.ErrInvalid // the stored body names another grant
 		}
-		if g.Target.ChannelID != "" && (channel == nil || channel.Platform != g.Target.Platform || channel.ChannelID != g.Target.ChannelID) {
-			continue
-		}
-		p, err := toGrant(scope.SpaceID, g)
+		p, err := toGrant(scope.SpaceID, g) // every grant is checked, used or not
 		if err != nil {
 			return nil, err
+		}
+		if g.Target.ChannelID != "" && (channel == nil || channel.Platform != g.Target.Platform || channel.ChannelID != g.Target.ChannelID) {
+			continue
 		}
 		b = append(b, p)
 	}

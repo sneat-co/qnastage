@@ -304,9 +304,10 @@ type Options struct {
 	// FreeShows claims platform-admin free-show codes (Invitus); nil, no
 	// code can be claimed.
 	FreeShows FreeShows
-	// ClaimantEmail reads the verified sign-in's email (and whether it is
-	// verified) from the request context, for an email free-show code.
-	ClaimantEmail func(context.Context) (FreeShowsClaimant, error)
+	// ClaimantEmail reads userID's account email (and whether it is
+	// verified), for an email free-show code. The host refuses a userID other
+	// than the request's signed-in user. Nil: email codes can't be claimed.
+	ClaimantEmail func(ctx context.Context, userID string) (FreeShowsClaimant, error)
 
 	limitFollowUpPlacements bool
 }
@@ -400,7 +401,7 @@ type Facade struct {
 	// freeShows and adminChannels serve free-show claims (free_shows.go).
 	freeShows     FreeShows
 	adminChannels admin4askstage.Channels
-	claimantEmail func(context.Context) (FreeShowsClaimant, error)
+	claimantEmail func(ctx context.Context, userID string) (FreeShowsClaimant, error)
 	calls         atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 	// sweepQuery, when set, replaces the sweep's query (tests only: the
 	// in-memory adapter cannot continue a query ordered by a field).

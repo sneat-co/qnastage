@@ -81,7 +81,7 @@ type FreeShowsClaimed struct {
 // already made into the same Space answers it again.
 func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, req ClaimFreeShowsRequest) (FreeShowsClaimed, error) {
 	var out FreeShowsClaimed
-	if unbound(f.freeShows) || f.claimantEmail == nil || (f.discounts == nil && f.firstPurchases == nil) {
+	if unbound(f.freeShows) || (f.discounts == nil && f.firstPurchases == nil) {
 		return out, ErrFreeShowsUnavailable
 	}
 	// A link's code is upper-case; a mistyped one is no such code.
@@ -114,8 +114,8 @@ func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, req ClaimFre
 		return nil
 	})
 	if err != nil {
-		if claimed, ok := f.replayed(ctx, caller, req, err); ok {
-			return claimed, nil
+		if claimed, ok, fault := f.replayed(ctx, caller, req, err); fault != nil || ok {
+			return claimed, fault
 		}
 		return out, err
 	}
@@ -171,8 +171,8 @@ func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, req ClaimFre
 		return nil
 	})
 	if err != nil {
-		if claimed, ok := f.replayed(ctx, caller, req, err); ok {
-			return claimed, nil // claimed by this caller's concurrent request
+		if claimed, ok, fault := f.replayed(ctx, caller, req, err); fault != nil || ok {
+			return claimed, fault // claimed by this caller's concurrent request
 		}
 		return FreeShowsClaimed{}, err
 	}
@@ -180,19 +180,30 @@ func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, req ClaimFre
 }
 
 // replayed answers a replay: the code is claimed and its grant is the
-// caller's in this Space.
-func (f *Facade) replayed(ctx context.Context, caller Caller, req ClaimFreeShowsRequest, refusal error) (FreeShowsClaimed, bool) {
+// caller's in this Space. A grant that is missing or another claimant's is
+// no replay (false); a failed read or a stored grant that breaks its rules
+// is a server fault (the error), never "claimed".
+func (f *Facade) replayed(ctx context.Context, caller Caller, req ClaimFreeShowsRequest, refusal error) (FreeShowsClaimed, bool, error) {
 	if !errors.Is(refusal, discount4invitus.ErrFreeShowsClaimed) {
-		return FreeShowsClaimed{}, false
+		return FreeShowsClaimed{}, false, nil
 	}
 	var grant dbo4askstage.FreeShowGrantDbo
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		return tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewFreeShowGrantKey(req.SpaceID, req.Code), &grant))
 	})
-	if err != nil || grant.ClaimantUserID != caller.UserID || grant.CodeID != req.Code || grant.Validate() != nil {
-		return FreeShowsClaimed{}, false
+	if record.IsNotFound(err) {
+		return FreeShowsClaimed{}, false, nil
 	}
-	return claimedFrom(req, &grant), true
+	if err != nil {
+		return FreeShowsClaimed{}, false, err
+	}
+	if grant.CodeID != req.Code || grant.Validate() != nil {
+		return FreeShowsClaimed{}, false, fmt.Errorf("askstage: stored free-show grant %s in %s is invalid", req.Code, req.SpaceID)
+	}
+	if grant.ClaimantUserID != caller.UserID {
+		return FreeShowsClaimed{}, false, nil
+	}
+	return claimedFrom(req, &grant), true, nil
 }
 
 func claimedFrom(req ClaimFreeShowsRequest, g *dbo4askstage.FreeShowGrantDbo) FreeShowsClaimed {
@@ -212,7 +223,10 @@ func freeShowTarget(t dbo4invitus.FreeShowsTarget) dbo4askstage.FreeShowTarget {
 // before it is compared, so the answer never tells whose code it is.
 func (f *Facade) checkFreeShowsTarget(ctx context.Context, caller Caller, t dbo4invitus.FreeShowsTarget) error {
 	if t.Kind == dbo4invitus.FreeShowsTargetEmail {
-		who, err := f.claimantEmail(ctx)
+		if f.claimantEmail == nil {
+			return ErrFreeShowsUnavailable
+		}
+		who, err := f.claimantEmail(ctx, caller.UserID)
 		if err != nil {
 			return err
 		}
@@ -255,11 +269,23 @@ func grantChannelGate(ctx context.Context, tx dal.ReadwriteTransaction, show dal
 	if !ok || !pasted && len(asked.DestinationIDs) == 0 {
 		return nil // not a grant, or no stream
 	}
+	// The show names a grant: it must exist and be valid, else the server
+	// broke an invariant (fail closed, never as "no such show").
+	fault := fmt.Errorf("askstage: show %s names free-show grant %q that is missing or invalid", show.ShowID, code)
+	if !dbo4invitus.IsFreeShowsID(code) {
+		return fault
+	}
 	var g dbo4askstage.FreeShowGrantDbo
 	if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewFreeShowGrantKey(show.SpaceID, code), &g)); err != nil {
+		if record.IsNotFound(err) {
+			return fault
+		}
 		return err
 	}
-	if g.Target.ChannelID == "" {
+	if g.CodeID != code || g.Validate() != nil {
+		return fault
+	}
+	if g.Target.Kind == dbo4invitus.FreeShowsTargetEmail {
 		return nil // an email grant funds a show on any channel
 	}
 	if pasted || asked.Channel == nil || asked.Channel.Platform != g.Target.Platform || asked.Channel.ChannelID != g.Target.ChannelID {

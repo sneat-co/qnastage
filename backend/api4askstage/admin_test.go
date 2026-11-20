@@ -234,9 +234,8 @@ func TestAdminFreeShowsRoutes(t *testing.T) {
 func TestClaimFreeShowsRoute(t *testing.T) {
 	e := newEnv(t)
 	o := options(e.clock, 3)
-	require.Equal(t, 404, e.do(http.MethodPost, PathClaimFreeShows, uidOwner, `{}`).Code, "off without the ports")
+	require.Equal(t, 404, e.do(http.MethodPost, PathClaimFreeShows, uidOwner, `{}`).Code, "off without the free-show port")
 	o.FreeShows = claimFreeShows{}
-	o.ClaimantEmail = func(context.Context) (f.FreeShowsClaimant, error) { return f.FreeShowsClaimant{}, f.ErrUnauthenticated }
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	assert.Equal(t, 401, e.do(http.MethodPost, PathClaimFreeShows, "", `{"code":"FREECODE22","spaceID":"s1"}`).Code)
 	// No first-purchase recorder in these options: the facade refuses.
