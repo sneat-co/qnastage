@@ -16,6 +16,7 @@ import (
 	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
 	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/sneat-co/sneat-go-core/models/dbmodels"
+	"github.com/strongo/logus"
 )
 
 // First-purchase discounts (ruling L71; storage r3 D1-D4, S6 and r4 D2c,
@@ -91,6 +92,10 @@ type FirstDiscounts interface {
 	PeekFirstDiscount(ctx context.Context, productID, payerUserID, codeID string) (*discount4invitus.FirstDiscountState, error)
 	ReserveFirstDiscount(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim) error
 	ConsumeFirstDiscount(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim, at time.Time) error
+	// FixReferrerFromDiscount fixes the payer's referrer from the claim just
+	// consumed on st, when none is fixed yet (founder: "Also at first paid
+	// purchase"). It writes only.
+	FixReferrerFromDiscount(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim, at time.Time) error
 	ReleaseFirstDiscount(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim, at time.Time) error
 	MarkFirstPurchase(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, at time.Time) error
 	EnqueueCodeCount(ctx context.Context, st *discount4invitus.FirstDiscountState)
@@ -375,6 +380,7 @@ func (d *FirstDiscountDesk) reserveTx(ctx context.Context, tx dal.ReadwriteTrans
 	switch m := *memo; {
 	case plan.held != nil:
 		claim = *plan.held
+		*memo = &claim
 	case m != nil && m.ChargeRef == chargeRef && m.CodeID == plan.discount.CodeID:
 		claim = *m
 	default:
@@ -456,72 +462,178 @@ func (d *FirstDiscountDesk) heldClaim(ctx context.Context, tx dal.ReadwriteTrans
 	return st, &held, channel, nil
 }
 
-// channelStatus writes the channel's copy of the claim with a new status.
+// channelStatus writes the channel's reserved copy of the claim released;
+// a consumed one is never released.
 func (d *FirstDiscountDesk) channelStatus(ctx context.Context, tx dal.ReadwriteTransaction, c *ChannelDiscountClaim, status string, at time.Time) error {
-	if c == nil || c.Status == status {
+	if c == nil || c.Status != dbo4invitus.DiscountClaimReserved {
 		return nil
 	}
 	next := *c
-	next.Status = status
-	if status == dbo4invitus.DiscountClaimConsumed {
-		next.ConsumedAt = &at
-	} else {
-		next.ReleasedAt = &at
-	}
+	next.Status, next.ReleasedAt = status, &at
 	return d.channels.WriteChannelFirstDiscountTx(ctx, tx, next.Channel.Platform, next.Channel.ChannelID, DiscountProductID, next)
 }
 
-// settlementClaimGone is a held claim the settlement can no longer consume:
-// it was released after an unpaid expiry and then paid, or replaced. The
-// payment stands; only the first purchase is recorded.
-func settlementClaimGone(err error) bool {
-	return errors.Is(err, discount4invitus.ErrClaimNotFound) || errors.Is(err, discount4invitus.ErrClaimReleased) || errors.Is(err, discount4invitus.ErrDiscountClaimTaken)
+// ErrReleaseUnproven refuses releasing a claim without proof that its
+// checkout can never be paid (showpurchase.ReleaseProof): a claim is never
+// released while a provider checkout for it may still be paid.
+var ErrReleaseUnproven = fmt.Errorf("%w: a discount claim is released only on proof its checkout can not be paid", showpurchase.ErrPurchaseQuoteChanged)
+
+// chargeClaim is chargeRef's claim of discountCode on the payer (D3), in
+// any status, released included; nil for none.
+func chargeClaim(st *discount4invitus.FirstDiscountState, discountCode, chargeRef string) *dbo4invitus.DiscountClaim {
+	c := st.User.DiscountClaim
+	if c == nil || discountCode == "" || chargeRef == "" || c.ChargeRef != chargeRef || c.CodeID != discountCode {
+		return nil
+	}
+	return c
+}
+
+// isRefusal is an Invitus refusal of the discount (Check's, or a claim that
+// does not match), not a storage failure.
+func isRefusal(err error) bool {
+	return errors.Is(err, facade.ErrForbidden) || errors.Is(err, facade.ErrBadRequest)
 }
 
 // PrepareFirstPurchaseTx prepares a verified settlement of an eligible,
 // non-demo creator purchase: it consumes chargeRef's claim of discountCode
-// (when it has one) and marks the payer's first purchase at `at`. It reads
-// now, in tx, before any write; nil desk prepares nothing.
+// (when it has one) on the payer, the voucher or code and the channel, and
+// marks the payer's first purchase at `at`. A verified payment always leaves
+// its discount consumed: a claim released before a late payment is reserved
+// and consumed again. Where another charge took the voucher, code or
+// channel meanwhile, the payment still settles and the incident is logged.
+// It reads now, in tx, before any write; nil desk prepares nothing.
 func (d *FirstDiscountDesk) PrepareFirstPurchaseTx(ctx context.Context, tx dal.ReadwriteTransaction, payer, discountCode, chargeRef string, at time.Time) (*FirstPurchaseStep, error) {
 	if d == nil || payer == "" {
 		return nil, nil
 	}
-	st, claim, channel, err := d.heldClaim(ctx, tx, payer, discountCode, chargeRef)
+	st, err := d.invitus.ReadFirstDiscountTx(ctx, tx, DiscountProductID, payer, discountCode)
 	if err != nil {
 		return nil, err
 	}
-	at = at.UTC().Truncate(time.Microsecond)
+	claim := chargeClaim(st, discountCode, chargeRef)
+	var channel *ChannelDiscountClaim
+	if claim != nil {
+		if channel, _, err = d.channels.ReadChannelFirstDiscountTx(ctx, tx, claim.Channel.Platform, claim.Channel.ChannelID, DiscountProductID); err != nil {
+			return nil, err
+		}
+	}
+	now, at := d.now(), at.UTC().Truncate(time.Microsecond)
 	return &FirstPurchaseStep{desk: d, state: st, write: func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if claim != nil {
-			if err := d.invitus.ConsumeFirstDiscount(ctx, tx, st, *claim, at); err != nil && !settlementClaimGone(err) {
+		switch {
+		case claim != nil:
+			if err := d.consumeTx(ctx, tx, st, *claim, at, now); err != nil {
 				return err
 			}
-			if err := d.channelStatus(ctx, tx, channel, dbo4invitus.DiscountClaimConsumed, at); err != nil {
+			if err := d.consumeChannelTx(ctx, tx, *claim, channel, at, now); err != nil {
 				return err
 			}
+		case discountCode != "":
+			logus.Errorf(ctx, "askstage: discount incident: charge %s was paid with discount %s, but its payer %s holds no claim of it; settled without consuming it", chargeRef, discountCode, payer)
 		}
 		return d.invitus.MarkFirstPurchase(ctx, tx, st, at)
 	}}, nil
 }
 
+// consumeTx consumes the payer's claim and the voucher's or code's. A
+// released claim is first reserved again (Invitus consumes only a reserved
+// one); when Invitus refuses that, or another charge holds the voucher or
+// code, the incident is logged and the payment settles regardless.
+//
+// Known gap (founder-confirmed): a payment after its claim was released is
+// impossible by construction (a claim is released only on proof its
+// checkout can not be paid, and Paymentus caps the discounted checkout at
+// the hold); should one still arrive after another charge took the voucher,
+// code or channel, it settles with the incident logged and nothing else.
+func (d *FirstDiscountDesk) consumeTx(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim, at, now time.Time) error {
+	if claim.Status == dbo4invitus.DiscountClaimReleased {
+		again := claim
+		again.Status, again.ReleasedAt, again.ConsumedAt = dbo4invitus.DiscountClaimReserved, nil, nil
+		again.ReservedAt = now
+		again.ExpiresAt = capped(&discountPlan{state: st}, now.Add(time.Minute))
+		if err := d.invitus.ReserveFirstDiscount(ctx, tx, st, again); err != nil {
+			if !isRefusal(err) {
+				return err
+			}
+			logus.Errorf(ctx, "askstage: discount incident: charge %s was paid after its claim of %s was released, and it can not be claimed again (%v); settled without consuming it", claim.ChargeRef, claim.CodeID, err)
+			return nil
+		}
+		claim = again
+	}
+	replay := claim.Status == dbo4invitus.DiscountClaimConsumed
+	err := d.invitus.ConsumeFirstDiscount(ctx, tx, st, claim, at)
+	if errors.Is(err, discount4invitus.ErrDiscountClaimTaken) {
+		logus.Errorf(ctx, "askstage: discount incident: charge %s was paid, but another charge holds %s; settled, the payer's claim consumed", claim.ChargeRef, claim.CodeID)
+		return nil
+	}
+	if err != nil || replay {
+		return err // a replayed settlement already fixed the referrer
+	}
+	// The discount's creator becomes the buyer's referrer at the first paid
+	// purchase, if none is fixed yet (packs and single shows alike).
+	if err = d.invitus.FixReferrerFromDiscount(ctx, tx, st, claim, at); err != nil && isRefusal(err) {
+		logus.Errorf(ctx, "askstage: discount incident: charge %s consumed %s, but its referrer was not fixed (%v)", claim.ChargeRef, claim.CodeID, err)
+		return nil
+	}
+	return err
+}
+
+// consumeChannelTx leaves the channel's discount (D4) consumed by this
+// charge: its own copy, or a free one, becomes the consumed claim. A live
+// claim of another charge is left alone and logged as an incident.
+func (d *FirstDiscountDesk) consumeChannelTx(ctx context.Context, tx dal.ReadwriteTransaction, claim dbo4invitus.DiscountClaim, channel *ChannelDiscountClaim, at, now time.Time) error {
+	mine := channel != nil && channel.ChargeRef == claim.ChargeRef && channel.CodeID == claim.CodeID
+	switch {
+	case mine && channel.Status == dbo4invitus.DiscountClaimConsumed:
+		return nil
+	case !mine && channel.IsLive(now):
+		logus.Errorf(ctx, "askstage: discount incident: charge %s was paid, but channel %s/%s holds charge %s's discount; settled, the channel left as it is", claim.ChargeRef, claim.Channel.Platform, claim.Channel.ChannelID, channel.ChargeRef)
+		return nil
+	}
+	next := claim
+	if mine {
+		next = *channel
+	}
+	next.Status, next.ConsumedAt, next.ReleasedAt = dbo4invitus.DiscountClaimConsumed, &at, nil
+	return d.channels.WriteChannelFirstDiscountTx(ctx, tx, next.Channel.Platform, next.Channel.ChannelID, DiscountProductID, next)
+}
+
 // PrepareReleaseTx prepares releasing chargeRef's reserved claim of
-// discountCode after its checkout expired or was cancelled unpaid. It reads
-// now, in tx, before any write; with no held claim it prepares nothing.
-func (d *FirstDiscountDesk) PrepareReleaseTx(ctx context.Context, tx dal.ReadwriteTransaction, payer, discountCode, chargeRef string) (*FirstPurchaseStep, error) {
+// discountCode, on proof that its checkout can never be paid; there is no
+// other release. ReleaseHoldExpired is checked here: the claim must no
+// longer be live. It reads now, in tx, before any write; with no held claim,
+// or a paid one, it prepares nothing.
+func (d *FirstDiscountDesk) PrepareReleaseTx(ctx context.Context, tx dal.ReadwriteTransaction, proof showpurchase.ReleaseProof, payer, discountCode, chargeRef string) (*FirstPurchaseStep, error) {
 	if d == nil || discountCode == "" || payer == "" {
 		return nil, nil
+	}
+	if !proof.Valid() {
+		return nil, ErrReleaseUnproven
 	}
 	st, claim, channel, err := d.heldClaim(ctx, tx, payer, discountCode, chargeRef)
 	if err != nil || claim == nil || claim.Status == dbo4invitus.DiscountClaimConsumed {
 		return nil, err // nothing held, or paid: a paid claim is never released
 	}
 	at := d.now()
+	if proof == showpurchase.ReleaseHoldExpired && claim.IsLive(at) {
+		return nil, ErrReleaseUnproven // still held: its checkout may be paid
+	}
 	return &FirstPurchaseStep{desk: d, state: st, write: func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		if err := d.invitus.ReleaseFirstDiscount(ctx, tx, st, *claim, at); err != nil {
 			return err
 		}
 		return d.channelStatus(ctx, tx, channel, dbo4invitus.DiscountClaimReleased, at)
 	}}, nil
+}
+
+// chargeHeld reports whether in.chargeRef still holds a live reserved claim
+// of code on the payer: read for a quote (peek) or in the transaction.
+func (d *FirstDiscountDesk) chargeHeld(ctx context.Context, tx dal.ReadwriteTransaction, in discountInput, code string) (bool, error) {
+	st, err := d.readInvitus(ctx, tx, in, code)
+	if err != nil {
+		return false, err
+	}
+	c := chargeClaim(st, code, in.chargeRef)
+	return in.holds(c, d.now()), nil
 }
 
 // paidChannel is the channel chargeRef's claim of discountCode names on
@@ -592,13 +704,13 @@ func (d *FirstDiscountDesk) QuotePackDiscount(ctx context.Context, req showpurch
 
 // ReservePackDiscount re-reads, rechecks and reserves want for the pack
 // order req.OrderID, in one transaction (showpurchase.PackDiscounts).
-func (d *FirstDiscountDesk) ReservePackDiscount(ctx context.Context, req showpurchase.PackDiscountRequest, want showpurchase.FirstDiscount) error {
+func (d *FirstDiscountDesk) ReservePackDiscount(ctx context.Context, req showpurchase.PackDiscountRequest, want showpurchase.FirstDiscount) (time.Time, error) {
 	if d == nil || req.OrderID == "" || req.Offer.Recurring() {
-		return ErrDiscountsUnavailable
+		return time.Time{}, ErrDiscountsUnavailable
 	}
 	var err error
 	if req.Codes, err = presentedCodes(req.Codes); err != nil {
-		return showpurchase.ErrInvalid
+		return time.Time{}, showpurchase.ErrInvalid
 	}
 	var plan *discountPlan
 	var claim *dbo4invitus.DiscountClaim // built once, reused on retries
@@ -613,10 +725,14 @@ func (d *FirstDiscountDesk) ReservePackDiscount(ctx context.Context, req showpur
 		// Held from now for the order's session, no later than the voucher.
 		return d.reserveTx(ctx, tx, plan, dbo4invitus.DiscountRailHosted, req.OrderID, capped(plan, req.ExpiresAt), &claim)
 	})
-	if err == nil {
-		d.afterCommit(ctx, plan)
+	if err != nil {
+		return time.Time{}, err
 	}
-	return err
+	if claim == nil {
+		return time.Time{}, showpurchase.ErrPurchaseQuoteChanged // want takes nothing off: nothing to hold
+	}
+	d.afterCommit(ctx, plan)
+	return claim.ExpiresAt, nil // the held claim's, reused or new
 }
 
 // HeldPackDiscountUntil reads the pack order's claim of its discount: its
@@ -636,16 +752,20 @@ func (d *FirstDiscountDesk) HeldPackDiscountUntil(ctx context.Context, order sho
 	return c.ExpiresAt, true, nil
 }
 
-// ReleasePackDiscount releases a pack order's claim after its checkout
-// expired unpaid (showpurchase.PackDiscounts).
-func (d *FirstDiscountDesk) ReleasePackDiscount(ctx context.Context, order showpurchase.Order) error {
+// ReleasePackDiscount releases a pack order's claim on proof it can never
+// be paid: its admission failed with the order proven absent, or its hosted
+// checkout expired unpaid (showpurchase.PackDiscounts).
+func (d *FirstDiscountDesk) ReleasePackDiscount(ctx context.Context, order showpurchase.Order, proof showpurchase.ReleaseProof) error {
 	if d == nil {
 		return ErrDiscountsUnavailable
+	}
+	if proof != showpurchase.ReleaseUnadmitted && proof != showpurchase.ReleaseHostedExpired {
+		return ErrReleaseUnproven
 	}
 	var step *FirstPurchaseStep
 	err := d.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		var err error
-		if step, err = d.PrepareReleaseTx(ctx, tx, order.Scope.PayerUserID, order.DiscountCode, order.ID); err != nil {
+		if step, err = d.PrepareReleaseTx(ctx, tx, proof, order.Scope.PayerUserID, order.DiscountCode, order.ID); err != nil {
 			return err
 		}
 		return step.Write(ctx, tx)

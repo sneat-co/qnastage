@@ -60,18 +60,48 @@ type PackDiscountRequest struct {
 	ExpiresAt time.Time
 }
 
+// ReleaseProof names the proof that a discount claim's checkout can never be
+// paid: a claim is released on one of these only, never while a provider
+// checkout for it may still be paid.
+type ReleaseProof string
+
+const (
+	// ReleaseUnadmitted: a pack admission failed and the order is proven absent.
+	ReleaseUnadmitted ReleaseProof = "unadmitted"
+	// ReleaseHostedExpired: the hosted pack checkout expired unpaid
+	// (Paymentus ErrTestHostedExpired).
+	ReleaseHostedExpired ReleaseProof = "hosted_expired"
+	// ReleaseCheckoutExpired: Paymentus's checkout_expired event of the charge.
+	ReleaseCheckoutExpired ReleaseProof = "checkout_expired"
+	// ReleaseExhausted: Paymentus answered the charge's one checkout exhausted.
+	ReleaseExhausted ReleaseProof = "exhausted"
+	// ReleaseHoldExpired: the claim's own hold ended; Paymentus caps the
+	// discounted checkout at it, so nothing can be paid past it.
+	ReleaseHoldExpired ReleaseProof = "hold_expired"
+)
+
+// Valid reports whether p is one of the proofs.
+func (p ReleaseProof) Valid() bool {
+	switch p {
+	case ReleaseUnadmitted, ReleaseHostedExpired, ReleaseCheckoutExpired, ReleaseExhausted, ReleaseHoldExpired:
+		return true
+	}
+	return false
+}
+
 // PackDiscounts decides and holds first-purchase discounts of one-off packs.
 // The host binds it (facade4askstage.FirstDiscountDesk); nil means no pack
 // discount and nothing changes.
 type PackDiscounts interface {
 	// QuotePackDiscount reads and decides; it never writes.
 	QuotePackDiscount(context.Context, PackDiscountRequest) (FirstDiscount, error)
-	// ReservePackDiscount re-reads, rechecks and reserves in one transaction.
-	// A decision other than want is ErrPurchaseQuoteChanged.
-	ReservePackDiscount(ctx context.Context, req PackDiscountRequest, want FirstDiscount) error
-	// ReleasePackDiscount releases the order's reserved claim after its
-	// checkout expired unpaid.
-	ReleasePackDiscount(ctx context.Context, order Order) error
+	// ReservePackDiscount re-reads, rechecks and reserves in one transaction,
+	// answering the held claim's expiry (a retry reuses the claim and its
+	// expiry). A decision other than want is ErrPurchaseQuoteChanged.
+	ReservePackDiscount(ctx context.Context, req PackDiscountRequest, want FirstDiscount) (time.Time, error)
+	// ReleasePackDiscount releases the order's reserved claim on proof it can
+	// never be paid (ReleaseUnadmitted or ReleaseHostedExpired).
+	ReleasePackDiscount(ctx context.Context, order Order, proof ReleaseProof) error
 	// HeldPackDiscountUntil reads the order's claim of its discount: when it
 	// expires, and false when the order holds none (absent or released).
 	HeldPackDiscountUntil(ctx context.Context, order Order) (time.Time, bool, error)
@@ -139,10 +169,11 @@ func (c *AudienceCheckout) reservePackDiscount(ctx context.Context, want *Audien
 	}
 	req := PackDiscountRequest{Scope: want.Scope, Channel: ChannelIdentity{Platform: want.Audience.Platform, ID: want.Audience.ChannelID},
 		Codes: []string{d.CodeID}, Offer: want.Offer, OrderID: ids.AudienceOrderID(want.Scope, key), ExpiresAt: c.now().Add(PackDiscountHold)}
-	if err := c.discounts.ReservePackDiscount(ctx, req, *d); err != nil {
+	until, err := c.discounts.ReservePackDiscount(ctx, req, *d)
+	if err != nil {
 		return err
 	}
-	if latest := req.ExpiresAt.Add(-HostedSessionLife); want.AdmitBefore.After(latest) {
+	if latest := until.Add(-HostedSessionLife); want.AdmitBefore.After(latest) {
 		want.AdmitBefore = latest
 	}
 	want.Discount = d
@@ -178,7 +209,7 @@ func (c *AudienceCheckout) checkout(ctx context.Context, order Order) (string, e
 	}
 	url, err := c.payments.Checkout(ctx, order)
 	if errors.Is(err, ErrCheckoutExpiredUnpaid) {
-		c.releasePackDiscount(ctx, order)
+		c.releasePackDiscount(ctx, order, ReleaseHostedExpired)
 	}
 	return url, err
 }
@@ -194,14 +225,14 @@ func (c *AudienceCheckout) releaseUnadmitted(ctx context.Context, scope Scope, k
 	if _, found, err := c.orders.OriginalAudienceOrder(context.WithoutCancel(ctx), scope, key); err != nil || found {
 		return // admitted after all, or unknown: the claim expires by itself
 	}
-	c.releasePackDiscount(ctx, Order{ID: ids.AudienceOrderID(scope, key), Scope: scope, DiscountCents: want.DiscountCents, DiscountCode: want.DiscountCode})
+	c.releasePackDiscount(ctx, Order{ID: ids.AudienceOrderID(scope, key), Scope: scope, DiscountCents: want.DiscountCents, DiscountCode: want.DiscountCode}, ReleaseUnadmitted)
 }
 
 // releasePackDiscount releases a discounted order's claim, best effort and
 // past the caller's cancellation.
-func (c *AudienceCheckout) releasePackDiscount(ctx context.Context, order Order) {
+func (c *AudienceCheckout) releasePackDiscount(ctx context.Context, order Order, proof ReleaseProof) {
 	if order.DiscountCents > 0 && c.discounts != nil {
-		_ = c.discounts.ReleasePackDiscount(context.WithoutCancel(ctx), order)
+		_ = c.discounts.ReleasePackDiscount(context.WithoutCancel(ctx), order, proof)
 	}
 }
 

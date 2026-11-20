@@ -183,7 +183,7 @@ func (f *Facade) singleShowCheckoutRead(ctx context.Context, caller Caller, req 
 	if lapsed := (lapsedChargeError{}); errors.As(err, &lapsed) {
 		// The open charge's discount hold lapsed without its expiry event:
 		// close it (releasing the claim) and quote the next attempt.
-		if err = f.lapseSingleShowCharge(ctx, show, lapsed.chargeID); err != nil {
+		if err = f.lapseSingleShowCharge(ctx, show, lapsed.chargeID, showpurchase.ReleaseHoldExpired); err != nil {
 			return out, err
 		}
 		err = read()
@@ -191,9 +191,11 @@ func (f *Facade) singleShowCheckoutRead(ctx context.Context, caller Caller, req 
 	return out, err
 }
 
-// lapsedChargeError is an open discounted charge whose claim is no longer
-// held live: its one checkout can never open again, so it is closed and the
-// next checkout is a new attempt. It is a changed quote.
+// lapsedChargeError is an open discounted charge whose payer claim is no
+// longer held live (its hold ended, or a proven event released it):
+// Paymentus caps its checkout at the hold, so it can never be paid or open
+// again; it is closed and the next checkout is a new attempt. It is a
+// changed quote.
 type lapsedChargeError struct{ chargeID string }
 
 func (e lapsedChargeError) Error() string {
@@ -425,13 +427,10 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 		})
 	})
 	if errors.Is(err, p.ErrDirectChargeDiscountWindow) {
-		// Nothing was committed: the held claim ends too soon for a checkout.
-		// A continued charge can never open; close it and release the claim.
-		if snap.charge != nil {
-			if lapseErr := f.lapseSingleShowCharge(ctx, snap.quote.Show, snap.charge.ID); lapseErr != nil {
-				return zero, singleShowPaymentError(lapseErr)
-			}
-		}
+		// Nothing was committed: the held claim ends too soon for a new
+		// checkout. An earlier one may still be payable until the hold ends,
+		// so nothing is released: once it ends, the next quote closes the
+		// charge (ReleaseHoldExpired).
 		return zero, showpurchase.ErrPurchaseQuoteChanged
 	}
 	if err != nil {
@@ -453,13 +452,17 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 	}
 	opened, err := f.singleShowCheckout.Preparation.OpenPreparedTestCharge(ctx, caller.UserID, prepared.ChargeID, prepared.Original)
 	if err != nil {
-		if discounted := prepared.Original.OpenRequest.Discount != nil; discounted && opened.State == SingleShowChargeExhausted || errors.Is(err, p.ErrDirectChargeDiscountWindow) {
-			// Its one checkout lapsed: close the charge and release its claim;
-			// the next quote is a new charge under a new product key.
-			if lapseErr := f.lapseSingleShowCharge(ctx, snap.quote.Show, prepared.ChargeID); lapseErr != nil {
+		if discounted := prepared.Original.OpenRequest.Discount != nil; discounted && opened.State == SingleShowChargeExhausted {
+			// Paymentus proves its one checkout is used up (checkout_limit):
+			// close the charge and release its claim; the next quote is a new
+			// charge under a new product key.
+			if lapseErr := f.lapseSingleShowCharge(ctx, snap.quote.Show, prepared.ChargeID, showpurchase.ReleaseExhausted); lapseErr != nil {
 				return zero, singleShowPaymentError(lapseErr)
 			}
 			return zero, showpurchase.ErrPurchaseQuoteChanged
+		}
+		if errors.Is(err, p.ErrDirectChargeDiscountWindow) {
+			return zero, showpurchase.ErrPurchaseQuoteChanged // released only once its hold ends
 		}
 		return zero, singleShowPaymentError(err)
 	}
@@ -528,16 +531,23 @@ func (f *Facade) singleShowDiscount(ctx context.Context, tx dal.ReadwriteTransac
 		return &discountPlan{in: in, discount: showpurchase.FirstDiscount{ListCents: price, PaidCents: price, Reason: DiscountReasonCheckoutOpen},
 			request: p.FirstDiscountRequest{PayerUserID: in.payer, ListMinor: int64(price), Units: in.units}}, nil
 	}
+	// Only the payer's claim itself not being live closes the charge; any
+	// other refusal (a channel unlinked or unverified, a handle changed) is a
+	// changed quote, and the claim stays held for the payable checkout.
+	live, err := f.discounts.chargeHeld(ctx, tx, in, code)
+	if err != nil {
+		return nil, err
+	}
+	if !live {
+		return nil, lapsedChargeError{chargeID: charge.ID}
+	}
 	in.codes = []string{code}
 	plan, err := f.discounts.decideTx(ctx, tx, in)
 	if err != nil {
 		return nil, err
 	}
-	if plan.held == nil {
-		return nil, lapsedChargeError{chargeID: charge.ID} // its claim is no longer held live
-	}
 	frozen := showpurchase.FirstDiscount{Kind: discountKind(code), CodeID: code, ListCents: price, DiscountCents: int(charge.DiscountCents), PaidCents: price - int(charge.DiscountCents)}
-	if plan.discount != frozen {
+	if plan.held == nil || plan.discount != frozen {
 		return nil, showpurchase.ErrPurchaseQuoteChanged // the frozen discount can no longer be held
 	}
 	return plan, nil
@@ -604,10 +614,10 @@ func (d *FirstDiscountDesk) holdUntilOf(plan *discountPlan, hold time.Duration) 
 	return d.holdUntil(plan, hold)
 }
 
-// lapseSingleShowCharge closes the show's charge chargeID after its one
-// discounted checkout lapsed: the charge becomes "expired" and its claim is
-// released (read first), so a new attempt can be quoted.
-func (f *Facade) lapseSingleShowCharge(ctx context.Context, show dal4askstage.ShowRef, chargeID string) error {
+// lapseSingleShowCharge closes the show's charge chargeID on proof its one
+// discounted checkout can never be paid: the charge becomes "expired" and
+// its claim is released (read first), so a new attempt can be quoted.
+func (f *Facade) lapseSingleShowCharge(ctx context.Context, show dal4askstage.ShowRef, chargeID string, proof showpurchase.ReleaseProof) error {
 	var release *FirstPurchaseStep
 	err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		release = nil
@@ -619,7 +629,7 @@ func (f *Facade) lapseSingleShowCharge(ctx context.Context, show dal4askstage.Sh
 			return nil // already closed, paid or replaced
 		}
 		if s.Terms != nil {
-			if release, err = f.discounts.PrepareReleaseTx(ctx, tx, s.Terms.By, s.Charge.DiscountCode, s.Charge.ID); err != nil {
+			if release, err = f.discounts.PrepareReleaseTx(ctx, tx, proof, s.Terms.By, s.Charge.DiscountCode, s.Charge.ID); err != nil {
 				return err
 			}
 		}

@@ -63,9 +63,9 @@ func (c *channelFake) WriteChannelFirstDiscountTx(_ context.Context, _ dal.Readw
 // invitusSpy is the real Invitus discount service with injectable failures.
 type invitusSpy struct {
 	*discount4invitus.Service
-	readErr, reserveErr, consumeErr, releaseErr, markErr error
-	mintErr, createErr, revokeErr, listErr               error
-	enqueued                                             int
+	readErr, reserveErr, consumeErr, releaseErr, markErr, fixErr error
+	mintErr, createErr, revokeErr, listErr                       error
+	enqueued                                                     int
 }
 
 func (s *invitusSpy) MintVoucher(ctx facade.ContextWithUser, productID string, remote func() dbmodels.RemoteClientInfo) (facade4invitus.InviteEntry, error) {
@@ -115,6 +115,12 @@ func (s *invitusSpy) ConsumeFirstDiscount(ctx context.Context, tx dal.ReadwriteT
 		return s.consumeErr
 	}
 	return s.Service.ConsumeFirstDiscount(ctx, tx, st, claim, at)
+}
+func (s *invitusSpy) FixReferrerFromDiscount(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim, at time.Time) error {
+	if s.fixErr != nil {
+		return s.fixErr
+	}
+	return s.Service.FixReferrerFromDiscount(ctx, tx, st, claim, at)
 }
 func (s *invitusSpy) ReleaseFirstDiscount(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim, at time.Time) error {
 	if s.releaseErr != nil {

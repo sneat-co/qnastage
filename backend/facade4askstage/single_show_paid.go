@@ -15,6 +15,7 @@ import (
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/slugs"
+	"github.com/strongo/logus"
 )
 
 // SingleShowPayment is delivered only by the registered Paymentus worker. The
@@ -140,6 +141,16 @@ func (f *Facade) applyPaidTx(ctx context.Context, tx dal.ReadwriteTransaction, s
 	s, err := readShow(ctx, tx, show)
 	if err != nil {
 		return zero, err
+	}
+	if s.Kind == dbo4askstage.ShowKind && s.Charge != nil && s.Charge.ID != e.ChargeID && e.Attempt < s.Charge.Attempt {
+		// An earlier attempt's charge was paid after the show moved to a new
+		// one, which happens only after Paymentus proved that checkout unpaid
+		// (or its hold ended): the show is settled by its current charge
+		// alone, so this payment is refunded in full through the product's
+		// cancellation, never funding the show twice. Deterministic, so a
+		// replay answers the same.
+		logus.Errorf(ctx, "askstage: payment incident: charge %s (attempt %d) of %s/%s was paid after the show moved to attempt %d; refunded", e.ChargeID, e.Attempt, show.SpaceID, show.ShowID, s.Charge.Attempt)
+		return SingleShowPaidDecision{Answer: "refund_owed", CancelKey: singleShowCancelKey, Reason: CancelReasonSupersededAttempt}, nil
 	}
 	if s.Kind != dbo4askstage.ShowKind || s.LevelKind() != dbo4askstage.LevelVideo || s.PurchaseID != "" ||
 		s.Charge == nil || s.Charge.ID != e.ChargeID || s.Level.Currency != e.Currency || s.PaidMinor() != e.AmountMinor {
@@ -285,6 +296,10 @@ func verifyPaidShowCode(ctx context.Context, tx dal.ReadwriteTransaction, show d
 }
 
 const singleShowCancelKey = "askstage:cancel"
+
+// CancelReasonSupersededAttempt refunds a payment of an earlier charge
+// attempt of a show that moved to a new charge.
+const CancelReasonSupersededAttempt = "superseded_attempt"
 
 func storedCancelDecision(refund *dbo4askstage.ShowRefund) (SingleShowPaidDecision, error) {
 	if refund != nil {

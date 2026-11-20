@@ -29,15 +29,15 @@ func TestDiscountDeskIsOffWithoutBothPorts(t *testing.T) {
 	step, err := off.PrepareFirstPurchaseTx(x.ctx, nil, "u", "", "c", time.Now())
 	require.NoError(t, err)
 	require.Nil(t, step)
-	step, err = off.PrepareReleaseTx(x.ctx, nil, "u", "ABCDEFGH", "c")
+	step, err = off.PrepareReleaseTx(x.ctx, nil, showpurchase.ReleaseCheckoutExpired, "u", "ABCDEFGH", "c")
 	require.NoError(t, err)
 	require.Nil(t, step)
 	require.NoError(t, step.Write(x.ctx, nil))
 	step.AfterCommit(x.ctx)
 	_, err = off.QuotePackDiscount(x.ctx, showpurchase.PackDiscountRequest{})
 	require.ErrorIs(t, err, ErrDiscountsUnavailable)
-	require.ErrorIs(t, off.ReservePackDiscount(x.ctx, showpurchase.PackDiscountRequest{}, showpurchase.FirstDiscount{}), ErrDiscountsUnavailable)
-	require.ErrorIs(t, off.ReleasePackDiscount(x.ctx, showpurchase.Order{}), ErrDiscountsUnavailable)
+	require.ErrorIs(t, onlyErr(off.ReservePackDiscount(x.ctx, showpurchase.PackDiscountRequest{}, showpurchase.FirstDiscount{})), ErrDiscountsUnavailable)
+	require.ErrorIs(t, off.ReleasePackDiscount(x.ctx, showpurchase.Order{}, showpurchase.ReleaseHostedExpired), ErrDiscountsUnavailable)
 
 	f := &Facade{}
 	_, err = f.ListDiscounts(x.ctx, organiser)
@@ -235,15 +235,18 @@ func TestDiscountedExpiryReleasesAndALatePaymentStillSettles(t *testing.T) {
 	require.Equal(t, dbo4invitus.DiscountClaimReleased, st.CodeClaim.Status)
 	require.Equal(t, dbo4invitus.DiscountClaimReleased, x.channelClaim().Status)
 
-	// Stripe still captured the discounted amount: it settles, recording the
-	// first purchase only.
+	// A payment after the proven expiry should be impossible (Paymentus caps
+	// the checkout at the hold); defensively it settles and consumes the
+	// discount again, so the voucher, code and channel are never left free.
 	pay := x.payment(900)
 	pay.Seq, pay.EventID = 2, "dc_unit_original:2"
 	answer, err := x.f.applyTestSingleShowPayment(x.ctx, pay)
 	require.NoError(t, err)
 	require.Equal(t, "accepted", answer.Answer)
 	st = x.state(t, organiser.UserID, code)
-	require.Equal(t, dbo4invitus.DiscountClaimReleased, st.User.DiscountClaim.Status)
+	require.Equal(t, dbo4invitus.DiscountClaimConsumed, st.User.DiscountClaim.Status)
+	require.Equal(t, dbo4invitus.DiscountClaimConsumed, st.CodeClaim.Status)
+	require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.channelClaim().Status)
 	require.NotNil(t, st.User.FirstPurchaseAt)
 }
 
@@ -298,17 +301,17 @@ func TestPackDiscountDesk(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, showpurchase.FirstDiscount{Kind: "code", CodeID: code, ListCents: pack.PaidCents, DiscountCents: 1000, PaidCents: pack.PaidCents - 1000}, want)
 
-	require.ErrorIs(t, d.ReservePackDiscount(x.ctx, req, want), ErrDiscountsUnavailable) // no order yet
+	require.ErrorIs(t, onlyErr(d.ReservePackDiscount(x.ctx, req, want)), ErrDiscountsUnavailable) // no order yet
 	req.OrderID, req.ExpiresAt = "askstage_order", x.clock.t.Add(showpurchase.PackDiscountHold)
-	require.ErrorIs(t, d.ReservePackDiscount(x.ctx, bad, want), ErrDiscountsUnavailable)
+	require.ErrorIs(t, onlyErr(d.ReservePackDiscount(x.ctx, bad, want)), ErrDiscountsUnavailable)
 	bad.OrderID = req.OrderID
-	require.ErrorIs(t, d.ReservePackDiscount(x.ctx, bad, want), ErrBadRequest)
+	require.ErrorIs(t, onlyErr(d.ReservePackDiscount(x.ctx, bad, want)), ErrBadRequest)
 	changed := want
 	changed.DiscountCents, changed.PaidCents = 1500, pack.PaidCents-1500
-	require.ErrorIs(t, d.ReservePackDiscount(x.ctx, req, changed), showpurchase.ErrPurchaseQuoteChanged)
-	require.NoError(t, d.ReservePackDiscount(x.ctx, req, want))
+	require.ErrorIs(t, onlyErr(d.ReservePackDiscount(x.ctx, req, changed)), showpurchase.ErrPurchaseQuoteChanged)
+	require.NoError(t, onlyErr(d.ReservePackDiscount(x.ctx, req, want)))
 	require.Equal(t, dbo4invitus.DiscountRailHosted, x.state(t, organiser.UserID, code).User.DiscountClaim.Rail)
-	require.NoError(t, d.ReservePackDiscount(x.ctx, req, want)) // held: a replay
+	require.NoError(t, onlyErr(d.ReservePackDiscount(x.ctx, req, want))) // held: a replay
 
 	order := showpurchase.Order{ID: req.OrderID, Scope: req.Scope, Offer: pack, DiscountCents: 1000, DiscountCode: code}
 	until, held, err := d.HeldPackDiscountUntil(x.ctx, order)
@@ -327,16 +330,16 @@ func TestPackDiscountDesk(t *testing.T) {
 	_, _, err = (*FirstDiscountDesk)(nil).HeldPackDiscountUntil(x.ctx, order)
 	require.ErrorIs(t, err, ErrDiscountsUnavailable)
 	x.inv.releaseErr = errDiscountTest
-	require.ErrorIs(t, d.ReleasePackDiscount(x.ctx, order), errDiscountTest)
+	require.ErrorIs(t, d.ReleasePackDiscount(x.ctx, order, showpurchase.ReleaseHostedExpired), errDiscountTest)
 	x.inv.releaseErr, x.inv.readErr = nil, errDiscountTest
-	require.ErrorIs(t, d.ReleasePackDiscount(x.ctx, order), errDiscountTest)
+	require.ErrorIs(t, d.ReleasePackDiscount(x.ctx, order, showpurchase.ReleaseHostedExpired), errDiscountTest)
 	x.inv.readErr = nil
-	require.NoError(t, d.ReleasePackDiscount(x.ctx, order))
+	require.NoError(t, d.ReleasePackDiscount(x.ctx, order, showpurchase.ReleaseHostedExpired))
 	require.Equal(t, dbo4invitus.DiscountClaimReleased, x.channelClaim().Status)
-	require.NoError(t, d.ReleasePackDiscount(x.ctx, order)) // nothing held any more
+	require.NoError(t, d.ReleasePackDiscount(x.ctx, order, showpurchase.ReleaseHostedExpired)) // nothing held any more
 
 	// A pack settlement consumes the claim it holds.
-	require.NoError(t, d.ReservePackDiscount(x.ctx, req, want))
+	require.NoError(t, onlyErr(d.ReservePackDiscount(x.ctx, req, want)))
 	var step *FirstPurchaseStep
 	for range 2 { // a replayed settlement changes nothing
 		require.NoError(t, x.db.RunReadwriteTransaction(x.ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {

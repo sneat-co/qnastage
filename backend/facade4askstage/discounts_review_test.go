@@ -140,23 +140,23 @@ func TestPackDiscountRetriesAndCaps(t *testing.T) {
 	t.Run("bad codes", func(t *testing.T) {
 		bad := req
 		bad.Codes = []string{"bad"}
-		require.ErrorIs(t, d.ReservePackDiscount(x.ctx, bad, want), showpurchase.ErrInvalid)
+		require.ErrorIs(t, onlyErr(d.ReservePackDiscount(x.ctx, bad, want)), showpurchase.ErrInvalid)
 	})
 
 	req.ExpiresAt = x.clock.t.Add(showpurchase.PackDiscountHold)
-	require.NoError(t, d.ReservePackDiscount(x.ctx, req, want))
+	require.NoError(t, onlyErr(d.ReservePackDiscount(x.ctx, req, want)))
 	require.Equal(t, 1, x.ch.writes)
 
 	// A held claim names its channel: it is not held for another one.
 	other := req
 	other.Channel.ID = "UCbbbbbbbbbbbbbbbbbbbbbb"
-	require.ErrorIs(t, d.ReservePackDiscount(x.ctx, other, want), showpurchase.ErrPurchaseQuoteChanged)
+	require.ErrorIs(t, onlyErr(d.ReservePackDiscount(x.ctx, other, want)), showpurchase.ErrPurchaseQuoteChanged)
 
 	// Past its hold the claim is free: a retry for the same order reserves
 	// it from scratch, the channel's copy included.
 	x.clock.t = x.clock.t.Add(showpurchase.PackDiscountHold + time.Minute)
 	req.ExpiresAt = x.clock.t.Add(showpurchase.PackDiscountHold)
-	require.NoError(t, d.ReservePackDiscount(x.ctx, req, want))
+	require.NoError(t, onlyErr(d.ReservePackDiscount(x.ctx, req, want)))
 	require.Equal(t, 2, x.ch.writes)
 	live := x.channelClaim()
 	require.True(t, live.IsLive(x.clock.t))
@@ -172,7 +172,7 @@ func TestPackDiscountRetriesAndCaps(t *testing.T) {
 	vwant, err := y.f.discounts.QuotePackDiscount(y.ctx, vreq)
 	require.NoError(t, err)
 	require.True(t, vwant.Applies())
-	require.NoError(t, y.f.discounts.ReservePackDiscount(y.ctx, vreq, vwant))
+	require.NoError(t, onlyErr(y.f.discounts.ReservePackDiscount(y.ctx, vreq, vwant)))
 	require.True(t, expires.Equal(y.state(t, organiser.UserID, voucher).User.DiscountClaim.ExpiresAt))
 }
 
@@ -182,7 +182,7 @@ func TestAConsumedClaimIsNotReleased(t *testing.T) {
 	_, err := x.f.applyTestSingleShowPayment(x.ctx, x.payment(900))
 	require.NoError(t, err)
 	require.NoError(t, inTx(t, x.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		step, err := x.f.discounts.PrepareReleaseTx(ctx, tx, organiser.UserID, code, "dc_unit_original")
+		step, err := x.f.discounts.PrepareReleaseTx(ctx, tx, showpurchase.ReleaseCheckoutExpired, organiser.UserID, code, "dc_unit_original")
 		require.Nil(t, step)
 		return err
 	}))
@@ -236,3 +236,6 @@ func TestPaidChannelGate(t *testing.T) {
 	require.Equal(t, before, x.readShow())
 	require.Equal(t, code, before.Charge.DiscountCode)
 }
+
+// onlyErr is a two-value call's error.
+func onlyErr(_ time.Time, err error) error { return err }

@@ -8,6 +8,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
@@ -114,10 +115,11 @@ func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.Di
 		if charge.State != "checkout" && charge.State != "expired" {
 			return ErrInvalidState
 		}
-		// The unpaid checkout's discount claim is released (read first). A
-		// late payment still settles; it then records the first purchase only.
+		// Paymentus proves the checkout expired unpaid: its discount claim is
+		// released (read first). A late payment would still settle and
+		// consume the discount again (PrepareFirstPurchaseTx).
 		if s.Terms != nil {
-			if release, err = h.facade.discounts.PrepareReleaseTx(ctx, tx, s.Terms.By, charge.DiscountCode, charge.ID); err != nil {
+			if release, err = h.facade.discounts.PrepareReleaseTx(ctx, tx, showpurchase.ReleaseCheckoutExpired, s.Terms.By, charge.DiscountCode, charge.ID); err != nil {
 				return err
 			}
 		}

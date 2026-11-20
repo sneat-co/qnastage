@@ -19,6 +19,9 @@ type packDesk struct {
 	quoteErr, reserveErr, release error
 	quoted, reserved              []PackDiscountRequest
 	released                      []Order
+	proofs                        []ReleaseProof
+	// until answers ReservePackDiscount: zero is the request's ExpiresAt.
+	until time.Time
 	// held answers HeldPackDiscountUntil: nil holds every order until
 	// its reservation's expiry.
 	held    func(Order) (time.Time, bool, error)
@@ -37,15 +40,19 @@ func (d *packDesk) QuotePackDiscount(_ context.Context, req PackDiscountRequest)
 	d.quoted = append(d.quoted, req)
 	return d.quote, d.quoteErr
 }
-func (d *packDesk) ReservePackDiscount(_ context.Context, req PackDiscountRequest, want FirstDiscount) error {
+func (d *packDesk) ReservePackDiscount(_ context.Context, req PackDiscountRequest, want FirstDiscount) (time.Time, error) {
 	d.reserved = append(d.reserved, req)
 	if want != d.quote {
-		return ErrPurchaseQuoteChanged
+		return time.Time{}, ErrPurchaseQuoteChanged
 	}
-	return d.reserveErr
+	if !d.until.IsZero() {
+		return d.until, d.reserveErr
+	}
+	return req.ExpiresAt, d.reserveErr
 }
-func (d *packDesk) ReleasePackDiscount(_ context.Context, order Order) error {
+func (d *packDesk) ReleasePackDiscount(_ context.Context, order Order, proof ReleaseProof) error {
 	d.released = append(d.released, order)
+	d.proofs = append(d.proofs, proof)
 	return d.release
 }
 
@@ -131,6 +138,7 @@ func TestDiscountedPackQuoteReserveAdmitSettle(t *testing.T) {
 	_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
 	require.ErrorIs(t, err, ErrCheckoutExpiredUnpaid)
 	require.Equal(t, []Order{order}, desk.released)
+	require.Equal(t, []ReleaseProof{ReleaseHostedExpired}, desk.proofs)
 }
 
 func TestDiscountedPackRefusals(t *testing.T) {
@@ -182,6 +190,7 @@ func TestDiscountedPackRefusals(t *testing.T) {
 		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
 		require.ErrorIs(t, err, errDiscountDesk)
 		require.Equal(t, []Order{{ID: boundedRequestOrder(scope, "req"), Scope: scope, DiscountCents: 1000, DiscountCode: "ABCDEFGH"}}, desk.released)
+		require.Equal(t, []ReleaseProof{ReleaseUnadmitted}, desk.proofs)
 		require.Equal(t, c.now().Add(PackDiscountHold), desk.reserved[0].ExpiresAt) // 25 h: past the session's 24 h
 	})
 	t.Run("another open error keeps the claim", func(t *testing.T) {
@@ -348,6 +357,21 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 			require.False(t, want.AdmitBefore.After(latest))
 			require.Equal(t, ids.AudienceOrderID(scope, "req"), desk.reserved[len(desk.reserved)-1].OrderID)
 		}
+	})
+	t.Run("a retried confirm admits by the held claim's expiry", func(t *testing.T) {
+		c, _, desk, scope, _ := discountedPacks(t)
+		desk.until = c.now().Add(HostedSessionLife + 10*time.Minute) // the claim held by the first try
+		want := AudienceOrder{Scope: scope, Offer: Offer{Plan: "pack5", Tier: "0", Units: 5, PaidCents: 7500, SingleCents: 1900}, AdmitBefore: c.now().Add(time.Hour)}
+		d := desk.quote
+		require.NoError(t, c.reservePackDiscount(ctx, &want, "req", &d))
+		require.Equal(t, 10*time.Minute, want.AdmitBefore.Sub(c.now()))
+	})
+	t.Run("only proofs release", func(t *testing.T) {
+		for _, p := range []ReleaseProof{ReleaseUnadmitted, ReleaseHostedExpired, ReleaseCheckoutExpired, ReleaseExhausted, ReleaseHoldExpired} {
+			require.True(t, p.Valid(), p)
+		}
+		require.False(t, ReleaseProof("").Valid())
+		require.False(t, ReleaseProof("quote").Valid())
 	})
 	t.Run("a subscription with discount IDs says why none applies", func(t *testing.T) {
 		c, _, desk, _, _ := discountedPacks(t)

@@ -1,0 +1,218 @@
+package facade4askstage
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
+	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
+	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
+	"github.com/stretchr/testify/require"
+)
+
+// A quote never releases a payable checkout's claim: a channel unlinked or
+// unverified after the checkout opened is a changed quote, and the claim
+// stays held until a proof (its expiry, an exhausted checkout, its hold's
+// end) releases it.
+func TestAQuoteNeverReleasesAPayableCheckout(t *testing.T) {
+	t.Run("unverified channel", func(t *testing.T) {
+		x, code := openDiscounted(t)
+		x.ch.unlinked = true
+		_, err := x.f.QuoteSingleShowCheckoutDiscounted(x.ctx, organiser, testReq, "", []string{code})
+		require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+		require.Equal(t, "checkout", x.readShow().Charge.State)
+		require.Equal(t, dbo4invitus.DiscountClaimReserved, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
+		require.Equal(t, dbo4invitus.DiscountClaimReserved, x.channelClaim().Status)
+	})
+	t.Run("plan's channel unlinked", func(t *testing.T) {
+		x := newDiscountCheckout(t, "0")
+		yt := dbo4askstage.SpaceChannel{Platform: "youtube", ChannelID: discChannelID}
+		planOnLinked(t, x, "", yt)
+		code := x.code(t, "uAnn")
+		_, req := x.quote(t, code)
+		_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+		require.NoError(t, err)
+		require.NoError(t, inTx(t, x.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			return UnlinkSpaceChannel(ctx, tx, x.show.SpaceID, yt)
+		}))
+		_, err = x.f.QuoteSingleShowCheckoutDiscounted(x.ctx, organiser, testReq, "", []string{code})
+		require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+		require.Equal(t, "checkout", x.readShow().Charge.State)
+		require.Equal(t, dbo4invitus.DiscountClaimReserved, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
+		// The old checkout is paid: it settles and consumes everything.
+		_, err = x.f.applyTestSingleShowPayment(x.ctx, x.payment(900))
+		require.NoError(t, err)
+		require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.channelClaim().Status)
+	})
+	t.Run("the channel's read fails", func(t *testing.T) {
+		x, code := openDiscounted(t)
+		x.ch.readErr = errDiscountTest
+		_, err := x.f.QuoteSingleShowCheckoutDiscounted(x.ctx, organiser, testReq, "", []string{code})
+		require.ErrorIs(t, err, errDiscountTest)
+	})
+	t.Run("the claim's read fails", func(t *testing.T) {
+		x, code := openDiscounted(t)
+		x.inv.readErr = errDiscountTest
+		_, err := x.f.QuoteSingleShowCheckoutDiscounted(x.ctx, organiser, testReq, "", []string{code})
+		require.ErrorIs(t, err, errDiscountTest)
+	})
+}
+
+// Only a proof releases.
+func TestReleaseNeedsAProof(t *testing.T) {
+	x, code := openDiscounted(t)
+	d := x.f.discounts
+	release := func(proof showpurchase.ReleaseProof) error {
+		return inTx(t, x.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			step, err := d.PrepareReleaseTx(ctx, tx, proof, organiser.UserID, code, "dc_unit_original")
+			if err != nil {
+				return err
+			}
+			return step.Write(ctx, tx)
+		})
+	}
+	require.ErrorIs(t, release(""), ErrReleaseUnproven)
+	require.ErrorIs(t, release(showpurchase.ReleaseHoldExpired), ErrReleaseUnproven) // still live
+	require.ErrorIs(t, release(showpurchase.ReleaseHoldExpired), showpurchase.ErrPurchaseQuoteChanged)
+	x.ch.readErr = errDiscountTest
+	require.ErrorIs(t, release(showpurchase.ReleaseCheckoutExpired), errDiscountTest)
+	x.ch.readErr = nil
+	require.Equal(t, dbo4invitus.DiscountClaimReserved, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
+	require.ErrorIs(t, d.ReleasePackDiscount(x.ctx, showpurchase.Order{}, showpurchase.ReleaseHoldExpired), ErrReleaseUnproven)
+
+	// A channel copy already consumed is never released.
+	c := x.channelClaim()
+	c.Status, c.ConsumedAt = dbo4invitus.DiscountClaimConsumed, &x.clock.t
+	x.ch.claims["youtube/"+discChannelID] = c
+	require.NoError(t, release(showpurchase.ReleaseCheckoutExpired))
+	require.Equal(t, dbo4invitus.DiscountClaimReleased, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
+	require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.channelClaim().Status)
+}
+
+// releasedThenPaid opens a discounted checkout, has Paymentus prove it
+// expired (releasing the claim), and returns the late payment.
+func releasedThenPaid(t *testing.T) (*discountFixture, string, SingleShowPayment) {
+	t.Helper()
+	x, code := openDiscounted(t)
+	h, err := x.f.TestSingleShowFeedback(x.show.SpaceID)
+	require.NoError(t, err)
+	_, err = h.HandleDirectChargeEvent(x.ctx, expiryEvent(discountPaidEvent(x)))
+	require.NoError(t, err)
+	require.Equal(t, dbo4invitus.DiscountClaimReleased, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
+	pay := x.payment(900)
+	pay.Seq, pay.EventID = 2, "dc_unit_original:2"
+	return x, code, pay
+}
+
+// A verified payment always settles; where its discount can not be
+// consumed again, the incident is logged and the payment stands.
+func TestALatePaymentSettlesWhateverHappenedToItsDiscount(t *testing.T) {
+	t.Run("the code was revoked meanwhile", func(t *testing.T) {
+		x, code, pay := releasedThenPaid(t)
+		_, err := x.inv.Service.RevokeDiscount(x.as("uAnn"), DiscountProductID, code)
+		require.NoError(t, err)
+		_, err = x.f.applyTestSingleShowPayment(x.ctx, pay)
+		require.NoError(t, err)
+		st := x.state(t, organiser.UserID, code)
+		require.Equal(t, dbo4invitus.DiscountClaimReleased, st.User.DiscountClaim.Status)
+		require.NotNil(t, st.User.FirstPurchaseAt)
+		require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.channelClaim().Status) // the channel is used
+	})
+	t.Run("another charge holds the channel", func(t *testing.T) {
+		x, code, pay := releasedThenPaid(t)
+		other := x.channelClaim()
+		other.ChargeRef, other.Status, other.ReleasedAt, other.ExpiresAt = "dc_other", dbo4invitus.DiscountClaimReserved, nil, x.clock.t.Add(time.Hour)
+		x.ch.claims["youtube/"+discChannelID] = other
+		_, err := x.f.applyTestSingleShowPayment(x.ctx, pay)
+		require.NoError(t, err)
+		require.Equal(t, "dc_other", x.channelClaim().ChargeRef)
+		require.Equal(t, dbo4invitus.DiscountClaimConsumed, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
+	})
+	t.Run("another charge holds the code", func(t *testing.T) {
+		x, _, pay := releasedThenPaid(t)
+		x.inv.consumeErr = fmt.Errorf("taken: %w", discount4invitus.ErrDiscountClaimTaken)
+		_, err := x.f.applyTestSingleShowPayment(x.ctx, pay)
+		require.NoError(t, err)
+	})
+	t.Run("claiming again fails", func(t *testing.T) {
+		x, _, pay := releasedThenPaid(t)
+		x.inv.reserveErr = errDiscountTest
+		_, err := x.f.applyTestSingleShowPayment(x.ctx, pay)
+		require.ErrorIs(t, err, errDiscountTest)
+	})
+	t.Run("the channel's read fails", func(t *testing.T) {
+		x, _, pay := releasedThenPaid(t)
+		x.ch.readErr = errDiscountTest
+		_, err := x.f.applyTestSingleShowPayment(x.ctx, pay)
+		require.ErrorIs(t, err, errDiscountTest)
+	})
+	t.Run("the payer holds no claim of it", func(t *testing.T) {
+		x := newDiscountCheckout(t, "0")
+		code := x.code(t, "uAnn")
+		require.NoError(t, inTx(t, x.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			step, err := x.f.discounts.PrepareFirstPurchaseTx(ctx, tx, organiser.UserID, code, "dc_none", x.clock.t)
+			if err != nil {
+				return err
+			}
+			return step.Write(ctx, tx)
+		}))
+		require.NotNil(t, x.state(t, organiser.UserID, code).User.FirstPurchaseAt)
+	})
+}
+
+// A payment of an earlier attempt, after the show moved to a new charge,
+// never funds the show twice: it is refunded in full.
+func TestAnEarlierAttemptsPaymentIsRefunded(t *testing.T) {
+	x, code := openDiscounted(t)
+	x.lapse()
+	_, req := x.quote(t, code)
+	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+	require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+	x.reopenable()
+	_, req = x.quote(t, code)
+	_, err = x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+	require.NoError(t, err)
+	require.Equal(t, 1, x.readShow().Charge.Attempt)
+	for range 2 { // a replay answers the same
+		got, err := x.f.applyTestSingleShowPayment(x.ctx, x.payment(900))
+		require.NoError(t, err)
+		require.Equal(t, SingleShowPaidDecision{Answer: "refund_owed", CancelKey: singleShowCancelKey, Reason: CancelReasonSupersededAttempt}, got)
+	}
+	require.Equal(t, "checkout", x.readShow().Charge.State) // the current attempt is untouched
+}
+
+func TestAPackReserveOfNothingHoldsNothing(t *testing.T) {
+	x := newDiscountCheckout(t, "0")
+	offer := showpurchase.Offer{Plan: "pack5", Tier: "0", Units: 5, PaidCents: 7500, SingleCents: 1900}
+	req := showpurchase.PackDiscountRequest{Scope: showpurchase.Scope{SpaceID: string(x.show.SpaceID), PayerUserID: organiser.UserID},
+		Channel: showpurchase.ChannelIdentity{Platform: "youtube", ID: discChannelID}, Offer: offer, OrderID: "order_1", ExpiresAt: x.clock.t.Add(time.Hour)}
+	_, err := x.f.discounts.ReservePackDiscount(x.ctx, req, showpurchase.FirstDiscount{ListCents: 7500, PaidCents: 7500})
+	require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+}
+
+// The discount's creator becomes the buyer's referrer at the first paid
+// purchase; a refusal to fix it is logged, a storage failure retried.
+func TestAFirstPaidPurchaseFixesTheReferrerFromItsDiscount(t *testing.T) {
+	x, code := openDiscounted(t)
+	_, err := x.f.applyTestSingleShowPayment(x.ctx, x.payment(900))
+	require.NoError(t, err)
+	st := x.state(t, organiser.UserID, code)
+	require.NotNil(t, st.User.Fixed)
+	require.Equal(t, "uAnn", st.User.Fixed.ReferrerID)
+	_, err = x.f.applyTestSingleShowPayment(x.ctx, x.payment(900)) // a replay
+	require.NoError(t, err)
+
+	y, _ := openDiscounted(t)
+	y.inv.fixErr = fmt.Errorf("refused: %w", discount4invitus.ErrClaimMismatch)
+	_, err = y.f.applyTestSingleShowPayment(y.ctx, y.payment(900))
+	require.NoError(t, err)
+
+	z, _ := openDiscounted(t)
+	z.inv.fixErr = errDiscountTest
+	_, err = z.f.applyTestSingleShowPayment(z.ctx, z.payment(900))
+	require.ErrorIs(t, err, errDiscountTest)
+}
