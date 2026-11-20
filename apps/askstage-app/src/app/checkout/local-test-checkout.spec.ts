@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from '@sneat/extension-askstage';
 import { describe, expect, it } from 'vitest';
 import { ASKSTAGE_OPEN_CHECKOUT_PLANS } from './checkout-admission';
 import {
@@ -39,17 +40,23 @@ describe('local TEST checkout plans', () => {
     expect(provideLocalTestCheckoutPlans(at('localhost'))).toEqual([]);
   });
 
-  it('provides the plans to the open-plans token, and nothing otherwise', () => {
+  it('opens the plans and the single-show TEST checkout, and nothing otherwise', () => {
     TestBed.configureTestingModule({
       providers: provideLocalTestCheckoutPlans(at('localhost'), true, true),
     });
     expect(TestBed.inject(ASKSTAGE_OPEN_CHECKOUT_PLANS)).toEqual(
       localTestCheckoutPlanList,
     );
+    expect(TestBed.inject(ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED)).toBe(
+      true,
+    );
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: provideLocalTestCheckoutPlans(at('askstage.tv'), true, true),
     });
     expect(TestBed.inject(ASKSTAGE_OPEN_CHECKOUT_PLANS)).toEqual([]);
+    expect(TestBed.inject(ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED)).toBe(
+      false,
+    );
   });
 });

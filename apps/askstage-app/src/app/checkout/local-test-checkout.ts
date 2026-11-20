@@ -5,10 +5,12 @@
 //     (production never does, so the branch is removed from its bundle);
 //   - a development build (isDevMode());
 //   - the page is served from localhost or 127.0.0.1.
-// Anywhere else ASKSTAGE_OPEN_CHECKOUT_PLANS keeps its default (no plan).
+// Anywhere else ASKSTAGE_OPEN_CHECKOUT_PLANS keeps its default (no plan) and
+// ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED its default (off).
 // The server still verifies every purchase.
 
 import { isDevMode, type Provider } from '@angular/core';
+import { ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from '@sneat/extension-askstage';
 import { ASKSTAGE_OPEN_CHECKOUT_PLANS } from './checkout-admission';
 import type { CheckoutPlan } from './checkout-selection';
 
@@ -49,7 +51,10 @@ export function localTestCheckoutPlans(
   return localTestCheckoutPlanList;
 }
 
-/** ASKSTAGE_OPEN_CHECKOUT_PLANS for a local TEST build on localhost; nothing elsewhere. */
+/**
+ * For a local TEST build on localhost: every plan in ASKSTAGE_OPEN_CHECKOUT_PLANS
+ * and the single-show TEST checkout on; nothing elsewhere.
+ */
 export function provideLocalTestCheckoutPlans(
   location: Loc = globalThis.location,
   build = localTestCheckoutBuild(),
@@ -57,6 +62,9 @@ export function provideLocalTestCheckoutPlans(
 ): Provider[] {
   const plans = localTestCheckoutPlans(location, build, devMode);
   return plans.length
-    ? [{ provide: ASKSTAGE_OPEN_CHECKOUT_PLANS, useValue: plans }]
+    ? [
+        { provide: ASKSTAGE_OPEN_CHECKOUT_PLANS, useValue: plans },
+        { provide: ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED, useValue: true },
+      ]
     : [];
 }
