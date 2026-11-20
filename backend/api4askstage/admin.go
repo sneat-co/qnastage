@@ -7,6 +7,8 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/admin4askstage"
 	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/sneat-go-core/apicore"
+	"github.com/sneat-co/sneat-go-core/models/dbmodels"
 )
 
 // The platform admin's routes (/admin). Each asks the host's PlatformAdmin
@@ -21,7 +23,16 @@ const (
 	PathAdminProblems        = "admin/problems"
 	PathAdminLookup          = "admin/lookup"
 	PathAdminSwitches        = "admin/switches"
+	PathAdminFreeShows       = "admin/free_shows"
+	PathAdminCreateFreeShows = "admin/create_free_shows"
+	PathAdminRevokeFreeShows = "admin/revoke_free_shows"
+	// PathClaimFreeShows is the claimant's (signed in, not the admin's).
+	PathClaimFreeShows = "claim_free_shows"
 )
+
+type idBody struct {
+	ID string `json:"id"`
+}
 
 type adminHandler func(context.Context, http.ResponseWriter, *http.Request, *admin4askstage.Service) (any, error)
 
@@ -52,6 +63,31 @@ func (a *API) adminRoutes(mux *http.ServeMux) {
 		}
 		return s.LookupChannel(ctx, admin4askstage.ChannelRef{Platform: q.Get("platform"), ChannelID: q.Get("channelID")})
 	})
+	read(PathAdminFreeShows, func(ctx context.Context, _ http.ResponseWriter, _ *http.Request, s *admin4askstage.Service) (any, error) {
+		return s.ListFreeShows(ctx)
+	})
+	mux.HandleFunc(RoutePrefix+PathAdminCreateFreeShows, a.admin(http.MethodPost, func(ctx context.Context, w http.ResponseWriter, r *http.Request, s *admin4askstage.Service) (any, error) {
+		r, c, err := caller(w, r) // the admin's own user ID: the code's creator
+		if err != nil {
+			return nil, err
+		}
+		var body admin4askstage.CreateFreeShowsRequest
+		if err := decodeBody(w, r, &body); err != nil {
+			return nil, err
+		}
+		remote := apicore.GetRemoteClientInfo(r)
+		return s.CreateFreeShows(ctx, c.UserID, body, func() dbmodels.RemoteClientInfo { return remote })
+	}))
+	mux.HandleFunc(RoutePrefix+PathAdminRevokeFreeShows, a.admin(http.MethodPost, func(ctx context.Context, w http.ResponseWriter, r *http.Request, s *admin4askstage.Service) (any, error) {
+		var body idBody
+		if err := decodeBody(w, r, &body); err != nil {
+			return nil, err
+		}
+		if err := s.RevokeFreeShows(ctx, body.ID); err != nil {
+			return nil, err
+		}
+		return revokedDiscount{ID: body.ID, Revoked: true}, nil
+	}))
 	mux.HandleFunc(RoutePrefix+PathAdminDisableDiscount, a.admin(http.MethodPost, func(ctx context.Context, w http.ResponseWriter, r *http.Request, s *admin4askstage.Service) (any, error) {
 		var body revokeDiscountBody
 		if err := decodeBody(w, r, &body); err != nil {
@@ -62,6 +98,23 @@ func (a *API) adminRoutes(mux *http.ServeMux) {
 		}
 		return revokedDiscount{ID: body.ID, Revoked: true}, nil
 	}))
+}
+
+// claimRoutes mounts the claimant's route when the host binds both the
+// free-show port and the claimant's verified email.
+func (a *API) claimRoutes(post func(string, func(http.ResponseWriter, *http.Request, *f.Facade))) {
+	if a.options.FreeShows == nil || a.options.ClaimantEmail == nil {
+		return
+	}
+	post(PathClaimFreeShows, func(w http.ResponseWriter, r *http.Request, fac *f.Facade) {
+		signedInPost(w, r, func(r *http.Request, c f.Caller, body f.ClaimFreeShowsRequest) (f.FreeShowsClaimed, error) {
+			who, err := a.options.ClaimantEmail(r.Context())
+			if err != nil {
+				return f.FreeShowsClaimed{}, err
+			}
+			return fac.ClaimFreeShows(r.Context(), c, who, body)
+		})
+	})
 }
 
 // admin answers one admin route: the origin check, the method, then the

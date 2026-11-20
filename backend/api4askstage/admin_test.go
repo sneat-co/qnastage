@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/dal-go/dalgo/dal"
@@ -16,6 +17,7 @@ import (
 	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/referral4invitus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
+	"github.com/sneat-co/sneat-go-core/models/dbmodels"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -181,4 +183,75 @@ func TestAdminConfigDerivesSwitches(t *testing.T) {
 	assert.Equal(t, []string{"spbob"}, sw.LiveVideoSpaceIDs)
 	assert.Equal(t, "test", sw.PackMode)
 	assert.Equal(t, "live", sw.SingleShowMode, "a host-set mode is kept")
+}
+
+type adminFreeShows struct{ createErr error }
+
+func (a adminFreeShows) CreateFreeShows(_ context.Context, _, admin string, target dbo4invitus.FreeShowsTarget, units int, band string, remote func() dbmodels.RemoteClientInfo) (facade4invitus.InviteEntry, error) {
+	_ = remote()
+	return facade4invitus.NewInviteEntryWithDbo("FREECODE22", &dbo4invitus.InviteDbo{TargetIDs: []string{admin, target.String()},
+		Status: dbo4invitus.InviteStatusPending, GrantUnits: units, GrantBand: band}), a.createErr
+}
+func (adminFreeShows) AdminListFreeShows(context.Context, string, int) ([]facade4invitus.InviteEntry, error) {
+	return nil, nil
+}
+func (adminFreeShows) AdminRevokeFreeShows(_ context.Context, _, id string) error {
+	if id == "CLAIMEDXXX" {
+		return discount4invitus.ErrFreeShowsClaimed
+	}
+	return nil
+}
+
+type claimFreeShows struct{ f.FreeShows }
+
+func TestAdminFreeShowsRoutes(t *testing.T) {
+	e := newEnv(t)
+	o := options(e.clock, 3)
+	o.PlatformAdmin = adminCheck
+	o.Admin = admin4askstage.Config{Users: adminUsers{}, FreeShows: adminFreeShows{}}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+
+	assert.Equal(t, 403, e.do(http.MethodPost, PathAdminCreateFreeShows, uidOwner, `{"email":"a@b.c","band":"0"}`).Code)
+	created := e.must(http.MethodPost, PathAdminCreateFreeShows, uidPlatformAdmin, `{"email":"Ann@Example.com","units":3,"band":"2"}`)
+	assert.Contains(t, created.Body.String(), `"id":"FREECODE22"`)
+	assert.Contains(t, created.Body.String(), `"target":"ann@example.com"`)
+	assert.Contains(t, created.Body.String(), `"units":3`)
+	assert.Equal(t, 400, e.do(http.MethodPost, PathAdminCreateFreeShows, uidPlatformAdmin, `not json`).Code)
+	assert.Equal(t, 400, e.do(http.MethodPost, PathAdminCreateFreeShows, uidPlatformAdmin, `{"band":"0"}`).Code)
+	assert.Equal(t, "[]", strings.TrimSpace(e.must(http.MethodGet, PathAdminFreeShows, uidPlatformAdmin, "").Body.String()))
+	require.JSONEq(t, `{"id":"FREECODE22","revoked":true}`, e.must(http.MethodPost, PathAdminRevokeFreeShows, uidPlatformAdmin, `{"id":"FREECODE22"}`).Body.String())
+	assert.Equal(t, 409, e.do(http.MethodPost, PathAdminRevokeFreeShows, uidPlatformAdmin, `{"id":"CLAIMEDXXX"}`).Code)
+	assert.Equal(t, 400, e.do(http.MethodPost, PathAdminRevokeFreeShows, uidPlatformAdmin, `{"id":""}`).Code)
+	assert.Equal(t, 400, e.do(http.MethodPost, PathAdminRevokeFreeShows, uidPlatformAdmin, `[]`).Code)
+
+	// The creator's ID comes from a verified sign-in: a check that passes a
+	// request without one still gets 401 here.
+	o.PlatformAdmin = func(*http.Request) error { return nil }
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	assert.Equal(t, 401, e.do(http.MethodPost, PathAdminCreateFreeShows, "", `{"email":"a@b.c","band":"0"}`).Code)
+}
+
+func TestClaimFreeShowsRoute(t *testing.T) {
+	e := newEnv(t)
+	o := options(e.clock, 3)
+	require.Equal(t, 404, e.do(http.MethodPost, PathClaimFreeShows, uidOwner, `{}`).Code, "off without the ports")
+	o.FreeShows = claimFreeShows{}
+	o.ClaimantEmail = func(context.Context) (f.FreeShowsClaimant, error) { return f.FreeShowsClaimant{}, f.ErrUnauthenticated }
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	assert.Equal(t, 401, e.do(http.MethodPost, PathClaimFreeShows, "", `{"code":"FREECODE22","spaceID":"s1"}`).Code)
+	assert.Equal(t, 401, e.do(http.MethodPost, PathClaimFreeShows, uidOwner, `{"code":"FREECODE22","spaceID":"s1"}`).Code, "no verified email")
+	o.ClaimantEmail = func(context.Context) (f.FreeShowsClaimant, error) {
+		return f.FreeShowsClaimant{Email: "a@b.c", EmailVerified: true}, nil
+	}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	// No first-purchase recorder in these options: the facade refuses.
+	w := e.do(http.MethodPost, PathClaimFreeShows, uidOwner, `{"code":"FREECODE22","spaceID":"s1"}`)
+	assert.Equal(t, 503, w.Code)
+	assert.Contains(t, w.Body.String(), "free_shows_unavailable")
+	for err, status := range map[error]int{
+		f.ErrFreeShowsNotYours: 403, f.ErrFreeShowsChannelNotLinked: 409, discount4invitus.ErrFreeShowsNotFound: 404,
+		discount4invitus.ErrFreeShowsClaimed: 409, discount4invitus.ErrFreeShowsClosed: 410, discount4invitus.ErrBadFreeShows: 400,
+	} {
+		assert.Equal(t, status, classify(err).Status, err.Error())
+	}
 }

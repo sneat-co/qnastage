@@ -111,6 +111,7 @@ type Config struct {
 	Users     Users
 	Channels  Channels
 	Discounts Discounts
+	FreeShows FreeShowsAdmin
 	Switches  Switches
 	Now       func() time.Time
 }

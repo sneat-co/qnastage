@@ -1,0 +1,117 @@
+package purchase4askstage
+
+import (
+	"context"
+	"reflect"
+	"strings"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
+	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	s "github.com/sneat-co/askstage/backend/showpurchase"
+	"github.com/sneat-co/sneat-go-core/coretypes"
+)
+
+// Free-show grants (storage F2) in the Book: a grant is read as a purchase
+// with no money (plan GrantPlan, PaidCents 0, no order or payment), so
+// booking, release and delivery count its shows exactly like a pack's.
+// Nothing about a grant reaches Paymentus: CheckShowFunding passes it, and
+// the order-based reads (returns, renewals, delivered packs) never see it.
+const (
+	// GrantPlan is a grant's plan in the Book.
+	GrantPlan = "grant"
+	// GrantIDPrefix starts a grant's purchase ID ("fsg_" + its code), the
+	// value a show's purchaseID holds when a grant funds it.
+	GrantIDPrefix = "fsg_"
+)
+
+// IsGrantID reports whether a show's purchaseID names a grant.
+func IsGrantID(id string) bool { return strings.HasPrefix(id, GrantIDPrefix) }
+
+func grantCode(id string) string { return strings.TrimPrefix(id, GrantIDPrefix) }
+
+// toGrant reads a grant as a Book entry.
+func toGrant(spaceID string, g *dbo4askstage.FreeShowGrantDbo) (s.Purchase, error) {
+	if err := g.Validate(); err != nil || !validID(g.CodeID) {
+		return s.Purchase{}, s.ErrInvalid
+	}
+	p := s.Purchase{
+		Settlement: s.Settlement{
+			ID: GrantIDPrefix + g.CodeID, Scope: s.Scope{SpaceID: spaceID, PayerUserID: g.ClaimantUserID},
+			Offer:  s.Offer{Plan: GrantPlan, Tier: g.Band, Units: g.Units},
+			PaidAt: g.ClaimedAt, Start: g.ClaimedAt, End: g.PeriodEnd,
+		},
+		Closed: g.Closed, Revision: uint64(g.Revision),
+	}
+	for _, u := range g.Uses {
+		p.Uses = append(p.Uses, s.Use{ShowID: u.ShowID, Delivered: u.Delivered})
+	}
+	return p, nil
+}
+
+func grantRecord(spaceID, codeID string) (record.Record, *dbo4askstage.FreeShowGrantDbo) {
+	g := new(dbo4askstage.FreeShowGrantDbo)
+	return record.NewRecordWithData(dal4askstage.NewFreeShowGrantKey(coretypes.SpaceID(spaceID), codeID), g), g
+}
+
+// readGrant reads one grant by its purchase ID.
+func readGrant(ctx context.Context, tx dal.ReadTransaction, spaceID, id string) (s.Purchase, error) {
+	code := grantCode(id)
+	if !validID(code) || coretypes.ValidateSpaceID(coretypes.SpaceID(spaceID)) != nil {
+		return s.Purchase{}, s.ErrInvalid
+	}
+	rec, g := grantRecord(spaceID, code)
+	if err := tx.Get(ctx, rec); err != nil {
+		if record.IsNotFound(err) {
+			return s.Purchase{}, s.ErrConflict
+		}
+		return s.Purchase{}, err
+	}
+	return toGrant(spaceID, g)
+}
+
+// readGrants reads the claimant's grants in the Space that may fund a show
+// on channel: an email grant funds any show, a channel grant only shows on
+// that channel (founder ruling: "Only that channel").
+func readGrants(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, channel *dbo4askstage.ShowChannel) (s.Book, error) {
+	q := dal.NewQueryBuilder(dal.From(dal4askstage.NewFreeShowGrantsRef(coretypes.SpaceID(scope.SpaceID)))).
+		WhereField("claimantUserID", dal.Equal, scope.PayerUserID).
+		SelectIntoRecord(func() record.Record {
+			return record.NewRecordWithIncompleteKey(const4askstage.FreeShowGrantsCollection, reflect.String, new(dbo4askstage.FreeShowGrantDbo))
+		})
+	recs, err := dal.ExecuteQueryAndReadAllToRecords(ctx, q, tx)
+	if err != nil {
+		return nil, err
+	}
+	var b s.Book
+	for _, r := range recs {
+		g := r.Data().(*dbo4askstage.FreeShowGrantDbo)
+		if g.Target.ChannelID != "" && (channel == nil || channel.Platform != g.Target.Platform || channel.ChannelID != g.Target.ChannelID) {
+			continue
+		}
+		p, err := toGrant(scope.SpaceID, g)
+		if err != nil {
+			return nil, err
+		}
+		b = append(b, p)
+	}
+	return b, nil
+}
+
+// writeGrant stores a grant's uses and revision with a field update, so it
+// reads nothing in the write phase (Firestore: reads before writes). The
+// Book that changed them was read from the same grant in this transaction.
+func writeGrant(ctx context.Context, tx dal.ReadwriteTransaction, p s.Purchase) error {
+	uses := make([]dbo4askstage.PurchaseUse, 0, len(p.Uses))
+	for _, u := range p.Uses {
+		uses = append(uses, dbo4askstage.PurchaseUse{ShowID: u.ShowID, Delivered: u.Delivered})
+	}
+	if len(uses) > p.Offer.Units || p.Revision < 1 {
+		return s.ErrInvalid
+	}
+	key := dal4askstage.NewFreeShowGrantKey(coretypes.SpaceID(p.Scope.SpaceID), grantCode(p.ID))
+	return tx.Update(ctx, key, []update.Update{update.ByFieldName("uses", uses), update.ByFieldName("revision", int64(p.Revision))})
+}

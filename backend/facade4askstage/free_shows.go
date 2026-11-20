@@ -1,0 +1,215 @@
+package facade4askstage
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/sneat-co/askstage/backend/admin4askstage"
+	"github.com/sneat-co/askstage/backend/dal4askstage"
+	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
+	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
+	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
+	"github.com/sneat-co/sneat-go-core/coretypes"
+)
+
+// Free-show codes (section 2 of /admin; storage F1+F2, approved 2026-11-20).
+// A platform admin's code grants N free shows at one audience band to one
+// email or one channel. Claiming it (founder rulings, 2026-11-20):
+//   - an email code: only a signed-in account whose verified email is it;
+//   - a channel code: only a verified owner of that channel, into a Space
+//     the channel is linked to, and only that channel's shows draw on it;
+//   - the claim counts as the claimant's first purchase (D3
+//     firstPurchaseAt), ending voucher and €10-code eligibility.
+// The claim writes, in one transaction: the grant record (F2), the code's
+// one acceptance (F1) and the first purchase.
+
+// FreeShows is Invitus's free-show code surface (discount4invitus.Service).
+type FreeShows interface {
+	ReadFreeShowsTx(ctx context.Context, tx dal.ReadSession, id string) (facade4invitus.InviteEntry, error)
+	AcceptFreeShowsTx(ctx context.Context, tx dal.ReadwriteTransaction, entry facade4invitus.InviteEntry, userID string, at time.Time) error
+}
+
+var _ FreeShows = (*discount4invitus.Service)(nil)
+
+// Refusals of a free-show claim.
+var (
+	// ErrFreeShowsUnavailable: the host bound no free-show port, or no
+	// first-purchase recorder (a claim must record the first purchase).
+	ErrFreeShowsUnavailable = errors.New("askstage: free-show codes are not available")
+	// ErrFreeShowsNotYours: the code is for another email or channel.
+	ErrFreeShowsNotYours = errors.New("askstage: this free-show code is for another account or channel")
+	// ErrFreeShowsChannelNotLinked: a channel code into a Space the channel
+	// is not linked to.
+	ErrFreeShowsChannelNotLinked = errors.New("askstage: link the channel to this Space first")
+)
+
+// FreeShowsClaimant is what the verified sign-in says about the claimant.
+type FreeShowsClaimant struct {
+	Email         string
+	EmailVerified bool
+}
+
+// ClaimFreeShowsRequest names the code and the Space to grant the shows to.
+type ClaimFreeShowsRequest struct {
+	Code    string            `json:"code"`
+	SpaceID coretypes.SpaceID `json:"spaceID"`
+}
+
+// FreeShowsClaimed is a successful claim.
+type FreeShowsClaimed struct {
+	Code      string                      `json:"code"`
+	SpaceID   coretypes.SpaceID           `json:"spaceID"`
+	Units     int                         `json:"units"`
+	Band      string                      `json:"band"`
+	PeriodEnd time.Time                   `json:"periodEnd"`
+	Target    dbo4askstage.FreeShowTarget `json:"target"`
+}
+
+// ClaimFreeShows grants a free-show code's shows to req.SpaceID for caller.
+// The caller must own or administer the Space. Replaying a claim the caller
+// already made into the same Space answers it again.
+func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, who FreeShowsClaimant, req ClaimFreeShowsRequest) (FreeShowsClaimed, error) {
+	var out FreeShowsClaimed
+	if unbound(f.freeShows) || (f.discounts == nil && f.firstPurchases == nil) {
+		return out, ErrFreeShowsUnavailable
+	}
+	if !dbo4invitus.IsFreeShowsID(req.Code) || coretypes.ValidateSpaceID(req.SpaceID) != nil {
+		return out, ErrBadRequest
+	}
+	if err := f.planner(ctx, caller, req.SpaceID); err != nil {
+		if errors.Is(err, ErrShowNotFound) {
+			return out, ErrForbidden
+		}
+		return out, err
+	}
+	// The channel facts come from videostreaming, outside the transaction:
+	// learn the target first, then check ownership, then claim.
+	var target dbo4invitus.FreeShowsTarget
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		entry, err := f.freeShows.ReadFreeShowsTx(ctx, tx, req.Code)
+		if err != nil {
+			return err
+		}
+		target, _ = dbo4invitus.ParseFreeShowsTarget(entry.Data.TargetIDs[1])
+		return nil
+	})
+	if err != nil {
+		if claimed, ok := f.replayed(ctx, caller, req, err); ok {
+			return claimed, nil
+		}
+		return out, err
+	}
+	if err = f.checkFreeShowsTarget(ctx, caller, who, target); err != nil {
+		return out, err
+	}
+	now := f.clock().UTC().Truncate(time.Microsecond)
+	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		// Reads: the code, the Space record (a channel code needs the link),
+		// the grant (one per code) and the first-purchase state.
+		entry, err := f.freeShows.ReadFreeShowsTx(ctx, tx, req.Code)
+		if err != nil {
+			return err
+		}
+		inv := entry.Data
+		if inv.TargetIDs[1] != target.String() {
+			return ErrTryAgain // the code changed between the reads
+		}
+		if target.ChannelID != "" {
+			var space dbo4askstage.SpaceDbo
+			if err := tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewSpaceRecordKey(req.SpaceID), &space)); err != nil && !record.IsNotFound(err) {
+				return err
+			}
+			if !slices.Contains(space.Channels, dbo4askstage.SpaceChannel{Platform: target.Kind, ChannelID: target.ChannelID}) {
+				return ErrFreeShowsChannelNotLinked
+			}
+		}
+		step, err := f.prepareFirstPurchaseTx(ctx, tx, caller.UserID, "", "free-shows:"+req.Code, now)
+		if err != nil {
+			return err
+		}
+		grant := &dbo4askstage.FreeShowGrantDbo{
+			CodeID: req.Code, GrantedByUserID: inv.FromUserID, ClaimantUserID: caller.UserID,
+			Target: freeShowTarget(target), Units: inv.GrantUnits, Band: inv.GrantBand,
+			Uses: []dbo4askstage.PurchaseUse{}, Revision: 1, ClaimedAt: now, PeriodEnd: now.Add(dbo4askstage.FreeShowGrantPeriod),
+		}
+		if err := grant.Validate(); err != nil {
+			return ErrBadRequest
+		}
+		// Writes.
+		if err := tx.Insert(ctx, record.NewRecordWithData(dal4askstage.NewFreeShowGrantKey(req.SpaceID, req.Code), grant)); err != nil {
+			return err
+		}
+		if err := f.freeShows.AcceptFreeShowsTx(ctx, tx, entry, caller.UserID, now); err != nil {
+			return err
+		}
+		if err := step.Write(ctx, tx); err != nil {
+			return err
+		}
+		out = claimedFrom(req, grant)
+		return nil
+	})
+	if err != nil {
+		if claimed, ok := f.replayed(ctx, caller, req, err); ok {
+			return claimed, nil // claimed by this caller's concurrent request
+		}
+		return FreeShowsClaimed{}, err
+	}
+	return out, nil
+}
+
+// replayed answers a replay: the code is claimed and its grant is the
+// caller's in this Space.
+func (f *Facade) replayed(ctx context.Context, caller Caller, req ClaimFreeShowsRequest, refusal error) (FreeShowsClaimed, bool) {
+	if !errors.Is(refusal, discount4invitus.ErrFreeShowsClaimed) {
+		return FreeShowsClaimed{}, false
+	}
+	var grant dbo4askstage.FreeShowGrantDbo
+	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		return tx.Get(ctx, record.NewRecordWithData(dal4askstage.NewFreeShowGrantKey(req.SpaceID, req.Code), &grant))
+	})
+	if err != nil || grant.ClaimantUserID != caller.UserID {
+		return FreeShowsClaimed{}, false
+	}
+	return claimedFrom(req, &grant), true
+}
+
+func claimedFrom(req ClaimFreeShowsRequest, g *dbo4askstage.FreeShowGrantDbo) FreeShowsClaimed {
+	return FreeShowsClaimed{Code: req.Code, SpaceID: req.SpaceID, Units: g.Units, Band: g.Band, PeriodEnd: g.PeriodEnd, Target: g.Target}
+}
+
+func freeShowTarget(t dbo4invitus.FreeShowsTarget) dbo4askstage.FreeShowTarget {
+	if t.Kind == dbo4invitus.FreeShowsTargetEmail {
+		return dbo4askstage.FreeShowTarget{Kind: t.Kind, Email: t.Email}
+	}
+	return dbo4askstage.FreeShowTarget{Kind: t.Kind, Platform: t.Kind, ChannelID: t.ChannelID}
+}
+
+// checkFreeShowsTarget: an email code needs the caller's verified email to
+// be it; a channel code needs the caller to be a verified owner of it.
+func (f *Facade) checkFreeShowsTarget(ctx context.Context, caller Caller, who FreeShowsClaimant, t dbo4invitus.FreeShowsTarget) error {
+	if t.Kind == dbo4invitus.FreeShowsTargetEmail {
+		if !who.EmailVerified || strings.ToLower(strings.TrimSpace(who.Email)) != t.Email {
+			return ErrFreeShowsNotYours
+		}
+		return nil
+	}
+	if f.adminChannels == nil {
+		return ErrFreeShowsUnavailable
+	}
+	ref := admin4askstage.ChannelRef{Platform: t.Kind, ChannelID: t.ChannelID}
+	found, err := f.adminChannels.ReadChannels(ctx, []admin4askstage.ChannelRef{ref})
+	if err != nil {
+		return err
+	}
+	ch, ok := found[ref]
+	if !ok || !ch.Verified || !slices.Contains(ch.OwnerUserIDs, caller.UserID) {
+		return ErrFreeShowsNotYours
+	}
+	return nil
+}
