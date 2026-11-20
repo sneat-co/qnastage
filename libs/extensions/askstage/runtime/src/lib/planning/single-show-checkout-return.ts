@@ -85,7 +85,13 @@ export function matchingSingleShowReturnPath(
   show: PlannedShow,
   quote: Pick<SingleShowQuote, 'tier' | 'spaceID' | 'showID'>,
 ): boolean {
-  if (!path?.startsWith('/') || !SHOW_CODE_PATTERN.test(show.code))
+  // Only a same-origin path: never a protocol-relative "//host" or "/\\host".
+  if (
+    !path?.startsWith('/') ||
+    path.startsWith('//') ||
+    path.startsWith('/\\') ||
+    !SHOW_CODE_PATTERN.test(show.code)
+  )
     return false;
   try {
     const url = new URL(path, 'https://return.invalid');

@@ -68,23 +68,52 @@ describe('single-show private per-tab TEST return', () => {
     const store = singleShowReturnStore(memory(), () => 1000);
     expect(() => store.save({ ...record, ...change })).toThrow();
   });
+  // Each case differs from the accepted address in one thing only, so a
+  // check that stops rejecting it fails here.
+  const valid = (path = `/studio/show/${record.code}`, query = '') =>
+    `${path}?singleTier=2&space=${record.spaceID}&show=${record.showID}${query}`;
+  it('accepts the control address used by the rejections below', () => {
+    expect(
+      matchingSingleShowReturnPath(valid(), DATED_SHOW, {
+        tier: '2',
+        spaceID: record.spaceID,
+        showID: record.showID,
+      }),
+    ).toBe(true);
+  });
   it.each([
-    '//evil.test/rc8zf4?singleTier=2&space=space&show=show',
-    '/studio/show/rc8zf4?singleTier=2&space=wrong&show=show',
-    '/rc8zf4?singleTier=2&space=space&show=show', // the bare path is gone
-    '/show/bcdf23?singleTier=2&space=space&show=show', // another show's code
-    '/studio/show/rc8zf4/edit?singleTier=2&space=space&show=show',
-    '/host/rc8zf4?singleTier=2&space=space&show=show',
-    '/show/rc8zf4?singleTier=2&space=space&show=show', // the pre-Studio prefix
-    '/studio/show/rc8zf4?singleTier=2&space=space&show=show&next=https://evil.test',
+    `//evil.test${valid()}`,
+    `//return.invalid${valid()}`, // a protocol-relative path, even to the base
+    `/\\evil.test${valid()}`,
+    valid(`/${record.code}`), // the bare path is gone
+    valid(`/show/${record.code}`), // the pre-Studio prefix
+    valid(`/host/${record.code}`),
+    valid('/studio/show/bcdf23'), // another show's code
+    valid(`/studio/show/${record.code}/edit`),
+    valid(`/studio/show/${record.code}/`),
+    valid(`/studio/show/${record.code.toUpperCase()}`),
+    valid(undefined, '&next=https://evil.test'),
+    valid(undefined, '&show=other'),
+    valid(undefined, '#top'),
+    valid().replace('singleTier=2', 'singleTier=3'),
+    valid().replace(`space=${record.spaceID}`, 'space=wrong'),
+    valid().replace(`show=${record.showID}`, 'show=other'),
   ])('rejects an arbitrary server return path %s', (path) => {
     expect(
       matchingSingleShowReturnPath(path, DATED_SHOW, {
         tier: '2',
-        spaceID: DATED_SHOW.spaceID,
-        showID: DATED_SHOW.id,
+        spaceID: record.spaceID,
+        showID: record.showID,
       }),
     ).toBe(false);
+  });
+  it('matches a demo (no tier) only with singleTier=0', () => {
+    const quote = { spaceID: record.spaceID, showID: record.showID };
+    const demo = valid().replace('singleTier=2', 'singleTier=0');
+    expect(matchingSingleShowReturnPath(demo, DATED_SHOW, quote)).toBe(true);
+    expect(matchingSingleShowReturnPath(valid(), DATED_SHOW, quote)).toBe(
+      false,
+    );
   });
   it('accepts exactly the authorized show, Space and verified bracket under /studio/show/, independent of query ordering', () => {
     expect(

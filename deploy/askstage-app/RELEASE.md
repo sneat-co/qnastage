@@ -175,8 +175,10 @@ for p in /studio /studio/show/new /studio/show/<code> /studio/show/<code>/edit /
 for p in /host /host/<code> /follow-up/<code> /shows/new /show/<code>/edit /sso /sso/callback /sso/setup /spaces/x/settings/sso /space/team/x/settings/sso; do curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" -H 'Accept: text/html' https://askstage.tv$p; done   # 404 each, no redirect
 ```
 
-The single-show checkout: the backend returns to `/studio/show/{code}`
-(`backend/facade4askstage/single_show_checkout.go`), and the app's
-`matchingSingleShowReturnPath` accepts only that address. The narrowing must
-ship after sneat-go has deployed the backend, else every checkout return shows
-"Invalid return context". Step 6 is then complete.
+The single-show checkout: the backend's `returnPath` points to
+`/studio/show/{code}` (`backend/facade4askstage/single_show_checkout.go`), and
+the app's `matchingSingleShowReturnPath` accepts only that address. The
+narrowing must ship after sneat-go has deployed the backend; otherwise opening
+single-show checkout fails client-side (`Invalid return context`, shown as
+"Checkout could not be opened…") after the backend prepares the charge. Step 6
+is then complete.
