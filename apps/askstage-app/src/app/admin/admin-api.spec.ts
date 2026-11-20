@@ -22,6 +22,9 @@ describe('SneatAdminApi', () => {
     await api.lookup({ email: 'a+b@example.com' });
     await api.lookup({ platform: 'youtube', channelID: 'UC x' });
     await api.disableDiscount('ASK7QX2P');
+    await api.freeShows();
+    await api.createFreeShows({ email: 'a@b.c', units: 2, band: '1' });
+    await api.revokeFreeShows('FREECODE22');
     expect(http.get.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
       'askstage/admin/creators',
       'askstage/admin/purchases',
@@ -30,7 +33,16 @@ describe('SneatAdminApi', () => {
       'askstage/admin/switches',
       'askstage/admin/lookup?email=a%2Bb%40example.com',
       'askstage/admin/lookup?platform=youtube&channelID=UC+x',
+      'askstage/admin/free_shows',
     ]);
+    expect(http.post).toHaveBeenCalledWith('askstage/admin/create_free_shows', {
+      email: 'a@b.c',
+      units: 2,
+      band: '1',
+    });
+    expect(http.post).toHaveBeenCalledWith('askstage/admin/revoke_free_shows', {
+      id: 'FREECODE22',
+    });
     expect(http.post).toHaveBeenCalledWith('askstage/admin/disable_discount', {
       id: 'ASK7QX2P',
     });

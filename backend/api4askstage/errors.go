@@ -74,7 +74,7 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrNotPlatformAdmin}, apiError{http.StatusForbidden, "admin_only", "Only the platform admin can open this.", 0, ""}},
 	{[]error{admin4askstage.ErrUnavailable}, apiError{http.StatusServiceUnavailable, "admin_unavailable", "This admin section is not available on this server.", 0, ""}},
 	{[]error{facade4askstage.ErrFreeShowsNotYours}, apiError{http.StatusForbidden, "free_shows_not_yours", "This code is for another account or channel.", 0, ""}},
-	{[]error{facade4askstage.ErrFreeShowsChannelNotLinked}, apiError{http.StatusConflict, "channel_not_linked", "Link the channel to this Space first.", 0, ""}},
+	{[]error{facade4askstage.ErrFreeShowsChannelNotLinked}, apiError{http.StatusConflict, "channel_not_linked", "Link the channel to this team first.", 0, ""}},
 	{[]error{facade4askstage.ErrFreeShowsUnavailable}, apiError{http.StatusServiceUnavailable, "free_shows_unavailable", "Free-show codes are not available right now.", 0, ""}},
 	{[]error{discount4invitus.ErrFreeShowsNotFound}, apiError{http.StatusNotFound, "free_shows_not_found", "No such free-show code.", 0, ""}},
 	{[]error{discount4invitus.ErrFreeShowsClaimed}, apiError{http.StatusConflict, "free_shows_claimed", "This code was already claimed.", 0, ""}},

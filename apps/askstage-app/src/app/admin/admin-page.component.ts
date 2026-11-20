@@ -46,6 +46,7 @@ import {
   PurchaseRow,
   Switches,
 } from './admin-api';
+import { AdminFreeShowsCardComponent } from './free-shows-card.component';
 
 // /admin: the platform admin's page (founder, 2026-11-20, "Do all 7").
 // Entry: the side menu's "Admin" item (shown to the admin's email only) or
@@ -100,6 +101,7 @@ const PROBLEM_TITLES: Record<string, string> = {
     DatePipe,
     FormsModule,
     RouterLink,
+    AdminFreeShowsCardComponent,
     IonHeader,
     IonToolbar,
     IonButtons,
@@ -179,7 +181,7 @@ const PROBLEM_TITLES: Record<string, string> = {
                 This server does not serve the admin area.
               } @else {
                 This page is for the AskStage platform admin. Sign in with that
-                account (Google or Microsoft) to open it.
+                account (Google) to open it.
               }
             </ion-label>
           </ion-item>
@@ -537,6 +539,9 @@ const PROBLEM_TITLES: Record<string, string> = {
           }
         </ion-card>
 
+        <!-- 2. Free-show codes -->
+        <askstage-admin-free-shows (refused)="block($event)" />
+
         <!-- 6. Lookup -->
         <ion-card data-test="lookup">
           <ion-item-divider color="light">
@@ -723,7 +728,7 @@ export class AdminPageComponent {
   }
 
   /** Turns a refusal of the whole admin area into the one notice. */
-  private block(err: unknown): boolean {
+  protected block(err: unknown): boolean {
     if (!(err instanceof HttpErrorResponse)) return false;
     if (err.status === 401 || err.status === 403) this.blocked.set('denied');
     else if (err.status === 404 && err.error?.error?.code === 'not_found')

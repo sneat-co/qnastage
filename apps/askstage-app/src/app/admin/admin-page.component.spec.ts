@@ -184,6 +184,11 @@ function fakeApi(over: Partial<AdminApi> = {}): AdminApi {
       ],
     })),
     disableDiscount: vi.fn(async () => undefined),
+    freeShows: vi.fn(async () => []),
+    createFreeShows: vi.fn(async () => {
+      throw new Error('not in this spec');
+    }),
+    revokeFreeShows: vi.fn(async () => undefined),
     ...over,
   };
 }
@@ -238,6 +243,7 @@ describe('AdminPageComponent', () => {
       'creators',
       'purchases',
       'discounts',
+      'free-shows',
       'lookup',
     ]) {
       const divider = el.querySelector(
@@ -275,6 +281,7 @@ describe('AdminPageComponent', () => {
         creators: denied,
         purchases: denied,
         discounts: denied,
+        freeShows: denied,
       }),
     );
     const el: HTMLElement = fixture.nativeElement;
@@ -295,7 +302,7 @@ describe('AdminPageComponent', () => {
     );
     const el: HTMLElement = fixture.nativeElement;
     expect(q(el, 'failed')).toHaveLength(1);
-    expect(q(el, 'empty')).toHaveLength(4);
+    expect(q(el, 'empty')).toHaveLength(5); // free-show codes too
     expect(q(el, 'denied')).toHaveLength(0);
   });
 

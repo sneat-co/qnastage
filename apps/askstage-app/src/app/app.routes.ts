@@ -70,6 +70,16 @@ export const appRoutes: Route[] = [
     canActivate: [sneatAuthGuard],
     data: { title: 'Admin' },
   },
+  {
+    // A free-show code's claim page; the admin sends its link (/admin).
+    path: 'free/:code',
+    loadComponent: () =>
+      import('./free/free-shows-page.component').then(
+        (m) => m.FreeShowsPageComponent,
+      ),
+    canActivate: [sneatAuthGuard],
+    data: { title: 'Free shows' },
+  },
   // Dev-only design prototype at /dev/show-design, localhost only.
   ...(typeof ngDevMode === 'undefined' || ngDevMode
     ? [

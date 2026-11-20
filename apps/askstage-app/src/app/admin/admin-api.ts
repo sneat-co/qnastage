@@ -140,6 +140,26 @@ export interface Switches {
   discounts: boolean;
 }
 
+/** A free-show code (section 2). */
+export interface FreeShowsCode {
+  id: string;
+  targetKind: 'email' | 'youtube' | 'twitch' | '';
+  target: string;
+  units: number;
+  band: string;
+  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  createdAt: string;
+  expires: string;
+  claimedBy?: string;
+  claimEmail?: string;
+  claimedAt?: string;
+}
+
+/** Section 2's form: an email, or a YouTube or Twitch channel ID. */
+export type CreateFreeShowsRequest = { units: number; band: string } & (
+  { email: string } | { platform: 'youtube' | 'twitch'; channelID: string }
+);
+
 export type LookupQuery = { email: string } | ChannelRef;
 
 export interface AdminApi {
@@ -150,6 +170,9 @@ export interface AdminApi {
   switches(): Promise<Switches>;
   lookup(q: LookupQuery): Promise<Lookup>;
   disableDiscount(id: string): Promise<void>;
+  freeShows(): Promise<FreeShowsCode[]>;
+  createFreeShows(req: CreateFreeShowsRequest): Promise<FreeShowsCode>;
+  revokeFreeShows(id: string): Promise<void>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -176,6 +199,16 @@ export class SneatAdminApi implements AdminApi {
   disableDiscount = async (id: string) => {
     await firstValueFrom(
       this.api.post<unknown>('askstage/admin/disable_discount', { id }),
+    );
+  };
+  freeShows = () => this.get<FreeShowsCode[]>('free_shows');
+  createFreeShows = (req: CreateFreeShowsRequest) =>
+    firstValueFrom(
+      this.api.post<FreeShowsCode>('askstage/admin/create_free_shows', req),
+    );
+  revokeFreeShows = async (id: string) => {
+    await firstValueFrom(
+      this.api.post<unknown>('askstage/admin/revoke_free_shows', { id }),
     );
   };
 }
