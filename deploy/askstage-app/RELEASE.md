@@ -172,7 +172,7 @@ stopped routing in askstage#141, are no longer forwarded. Check after deploy:
 
 ```sh
 for p in /studio /studio/show/new /studio/show/<code> /studio/show/<code>/edit /show/<code> /login /my; do curl -s -o /dev/null -w "$p %{http_code}\n" -H 'Accept: text/html' https://askstage.tv$p; done   # 200 each
-for p in /host /host/<code> /follow-up/<code> /shows/new /show/<code>/edit /sso /sso/callback /sso/setup /spaces/x/settings/sso; do curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" -H 'Accept: text/html' https://askstage.tv$p; done   # 404 each, no redirect
+for p in /host /host/<code> /follow-up/<code> /shows/new /show/<code>/edit /sso /sso/callback /sso/setup /spaces/x/settings/sso /space/team/x/settings/sso; do curl -s -o /dev/null -w "$p %{http_code} %{redirect_url}\n" -H 'Accept: text/html' https://askstage.tv$p; done   # 404 each, no redirect
 ```
 
 Still open:

@@ -1,6 +1,6 @@
 // ASSETS must use html_handling="none", not_found_handling="none", and
 // run_worker_first=true. The deployment/routing activation is a separate gate.
-// Mirrors main.ts appRoutes + @sneat/auth-ui 0.27.51 authRoutes (company SSO
+// Mirrors app.routes.ts appRoutes + @sneat/auth-ui 0.27.53 authRoutes (company SSO
 // pages are not routed, askstage#141).
 // Keep static names case-sensitive, matching Angular; only show codes fold case.
 // This is the one list of the app's document routes: the askstage.tv landing

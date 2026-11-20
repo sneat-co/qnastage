@@ -59,15 +59,16 @@ the selection. The license file may occur in the original package outside
 `browser/`, but is not moved into the public root.
 It is preserved beside `receipt.json` and its digest is recorded there.
 
-The fallback route inventory follows `apps/askstage-app/src/main.ts`:
-the app/planning routes and `@sneat/auth-ui` 0.27.51's auth routes (company SSO
-pages are not routed, askstage#141). Static paths are `/`, `/signed-out`, `/my`,
-`/show`, `/shows` (public URL `askstage.tv/shows/`), `/studio`,
-`/studio/show/new`, `/checkout`, `/purchases`, `/login` and
+The fallback route inventory follows `apps/askstage-app/src/app/app-router.ts`
+(`app.routes.ts`, the app/planning routes, and `@sneat/auth-ui` 0.27.53's auth
+routes; company SSO pages are not routed, askstage#141). Static paths are `/`,
+`/signed-out`, `/my`, `/show`, `/shows` (public URL `askstage.tv/shows/`),
+`/studio`, `/studio/show/new`, `/checkout`, `/purchases`, `/login` and
 `/sign-in-from-email-link`. Dynamic paths are `/show/{code}`,
 `/studio/show/{code}` and `/studio/show/{code}/edit` (the six-character
-show-code alphabet), public question pages `/show/{code}/q/{questionID}` and the
-channel link `/youtube/@{handle}`; there is no bare `/{code}`. `/host`,
+show-code alphabet), public question pages `/show/{code}/q/{questionID}` and
+`/show/{code}/q/{questionID}/{slug}`, and the channel routes `/youtube/@{handle}`
+and `/youtube/@{handle}/profile`; there is no bare `/{code}`. `/host`,
 `/host/{code}`, `/shows/new`, `/show/{code}/edit` and `/follow-up/{code}` are gone
 (clean cut, no redirects). These are app-relative; the handler
 requires `/app` before them. Unknown paths and invented password-reset or

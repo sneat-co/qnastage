@@ -137,7 +137,7 @@ for (const path of ['/', '/guides', '/bcdf23', '/v0/askstage/room_enter', '/__/a
   assert.equal((await head.arrayBuffer()).byteLength, 0, path);
 }
 for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS']) {
-  const response = await get('/app/host/bcdf23', method);
+  const response = await get('/app/studio/show/bcdf23', method);
   assert.equal(response.status, 405, method);
   assert.equal(response.headers.get('allow'), 'GET, HEAD');
 }
@@ -158,7 +158,7 @@ const navigate = (path) => new Promise((resolve, reject) => {
   request.on('error', reject);
 });
 const navigationChecks = [];
-for (const [path, status] of [['/app/host/bcdf23', 200], ['/app/missing-lazy-chunk.js', 404], ['/', 404]]) {
+for (const [path, status] of [['/app/studio/show/bcdf23', 200], ['/app/missing-lazy-chunk.js', 404], ['/', 404]]) {
   const result = await navigate(path);
   assert.equal(result.status, status, path);
   if (status === 200) assert.equal(hash(result.body), hash(index), path);
