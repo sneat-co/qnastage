@@ -118,10 +118,15 @@ Once the release with Studio is live and verified, open one small PR that:
 - points `websites/askstage.tv/worker/dispatch.mjs` at `pages` and `showRoute`;
 - drops the old paths (`/host`, `/host/{code}`, `/follow-up/{code}`,
   `/shows/new`, `/show/{code}/edit`) from the worker tests;
-- moves the single-show checkout return path to `/studio/show/{code}`: the
-  backend (`facade4askstage/single_show_checkout.go`) answers it, and the app
-  (`matchingSingleShowReturnPath`) accepts only it. Until then the backend
-  answers `/show/{code}`, which apps on both sides of the release accept.
+- moves the backend's single-show checkout return path
+  (`facade4askstage/single_show_checkout.go`) to `/studio/show/{code}`. The
+  live app accepts both prefixes, so this is safe once that backend is
+  deployed through sneat-go.
+
+Then, only after sneat-go has deployed that backend tag, a second PR (and app
+release) narrows `matchingSingleShowReturnPath` to accept only
+`/studio/show/{code}`. Narrowing the app before the backend is deployed would
+turn every checkout return into "Invalid return context".
 
 Until that PR lands, the landing forwards the old paths to the new app, which
 answers them with a bodyless 404.

@@ -7,6 +7,7 @@ import {
   publicReadPath,
   readPublic,
   rewriteHead,
+  MISS_TTL_S,
 } from './head.mjs';
 
 // FakeRewriter applies HTMLRewriter's element API to the fixture document
@@ -218,6 +219,68 @@ test('pageMeta: question pages carry the question, never the asker, and JSON-LD 
   );
 });
 
+test('readPublic: a 404 is kept 30 s in this zone; nothing else is (batch review m3)', async () => {
+  const kept = new Map();
+  const cache = {
+    match: async (key) => kept.get(key.url),
+    put: async (key, response) => {
+      assert.equal(
+        response.headers.get('Cache-Control'),
+        `max-age=${MISS_TTL_S}`,
+      );
+      kept.set(key.url, response);
+    },
+  };
+  let reads = 0;
+  const missing = async () => (reads++, new Response('{}', { status: 404 }));
+  assert.equal(
+    await readPublic('https://api.example', '/show/k7f2xm', missing, cache),
+    undefined,
+  );
+  assert.equal(
+    await readPublic('https://api.example', '/show/k7f2xm', missing, cache),
+    undefined,
+  );
+  assert.equal(reads, 1, 'the second load reads nothing');
+  assert.deepEqual(
+    [...kept.keys()],
+    [
+      'https://askstage.tv/__edge/public-page-miss/v0/askstage/public_page/k7f2xm',
+    ],
+  );
+  // Another page reads; an answer, a 5xx and a failure are never kept.
+  const ok = async () => (reads++, Response.json({ show: publicShow }));
+  assert.equal(
+    (await readPublic('https://api.example', '/show/bcdf23', ok, cache))
+      .indexable,
+    true,
+  );
+  assert.equal(
+    (await readPublic('https://api.example', '/show/bcdf23', ok, cache))
+      .indexable,
+    true,
+  );
+  const down = async () => (reads++, new Response('', { status: 503 }));
+  await readPublic('https://api.example', '/show/ghjk45', down, cache);
+  await readPublic('https://api.example', '/show/ghjk45', down, cache);
+  assert.equal(reads, 5);
+  assert.equal(kept.size, 1);
+  // A failing cache is no cache: the page is read.
+  const broken = {
+    match: async () => {
+      throw new Error('x');
+    },
+    put: async () => {
+      throw new Error('x');
+    },
+  };
+  assert.equal(
+    (await readPublic('https://api.example', '/show/bcdf23', ok, broken))
+      .indexable,
+    true,
+  );
+});
+
 test('readPublic: one read, any failure leaves the page alone', async () => {
   const asked = [];
   const ok = async (url, init) => {
@@ -232,9 +295,7 @@ test('readPublic: one read, any failure leaves the page alone', async () => {
     [
       'https://api.example/v0/askstage/public_page/k7f2xm',
       'application/json',
-      // A 404 is kept 30 s (batch review m3); no other miss is kept. The
-      // ranges do not overlap, so no precedence rule decides a status.
-      { '200-299': 60, '300-403': 0, 404: 30, '405-599': 0 },
+      { '200-299': 60, '300-599': 0 },
     ],
   ]);
   assert.equal(await readPublic(undefined, '/show/k7f2xm', ok), undefined);
