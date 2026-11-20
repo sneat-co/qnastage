@@ -61,6 +61,11 @@ func (store *Store) readDeliveredShow(ctx context.Context, tx dal.ReadTransactio
 	if err != nil {
 		return result, err
 	}
+	if purchase.DiscountCents > 0 {
+		// A discounted pack's unit is what was paid for it, not its list
+		// price (rounded down to a cent).
+		cents = purchase.AmountPaidCents() / purchase.Offer.Units
+	}
 	for _, use := range purchase.Uses {
 		if use.ShowID == show.ShowID && use.Delivered {
 			if err = store.funding.CheckFunding(ctx, tx, original.Scope, original.ID, purchase.ID, purchase.PaymentID); err != nil {

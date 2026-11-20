@@ -74,6 +74,16 @@ func checkDeliveredShow(t *testing.T, plan string, unit int, unusedTotal int64) 
 	got, err := read(original)
 	require.NoError(t, err)
 	require.Equal(t, unit, got.UnitCents)
+	if !e.lot.Offer.Recurring() {
+		// A discounted pack's delivered unit is what was paid per show.
+		e.lot.DiscountCents, e.lot.DiscountCode = 1000, "ABCDEFGH"
+		e.save(t)
+		discounted, err := read(original)
+		require.NoError(t, err)
+		require.Equal(t, (e.lot.Offer.PaidCents-1000)/e.lot.Offer.Units, discounted.UnitCents)
+		e.lot.DiscountCents, e.lot.DiscountCode = 0, ""
+		e.save(t)
+	}
 	require.ErrorIs(t, e.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) error {
 		_, err := wrongReader(ctx, tx, ref, original)
 		return err

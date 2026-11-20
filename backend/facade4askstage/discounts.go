@@ -287,7 +287,7 @@ func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadwriteTransa
 				}
 				continue
 			}
-			if inv := st.Invite; !inv.Expires.IsZero() && inv.Expires.Before(now.Add(in.minHold)) {
+			if inv := st.Invite; !inv.Expires.IsZero() && inv.DiscountEnd().Before(now.Add(in.minHold)) {
 				reason = cmpOr(reason, DiscountReasonExpired) // valid too briefly to hold for this checkout
 				continue
 			}
