@@ -111,6 +111,13 @@ export const START_PENDING_KEY = 'askstage.startPending';
 /** How long a return from sign-in waits for the account record. */
 const ACCOUNT_WAIT_MS = 15_000;
 
+/** A query param's first value, as queryParamMap.get() reads it. */
+export function firstQueryValue(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value) && typeof value[0] === 'string') return value[0];
+  return undefined;
+}
+
 /** The draft's title: the topic, or "AMA with <handle>". */
 export function draftTitle(topic: string, channel: StartChannel): string {
   const t = topic.trim().slice(0, TOPIC_MAX_CHARS);
@@ -434,7 +441,7 @@ export function draftTitle(topic: string, channel: StartChannel): string {
                   color="success"
                   aria-hidden="true"
                 />
-                Channel verified. Opening your show…
+                Channel verified.{{ $error() ? '' : ' Opening your show…' }}
               </p>
             }
             <div class="actions">
@@ -463,7 +470,9 @@ export function draftTitle(topic: string, channel: StartChannel): string {
                 data-test="later"
                 [disabled]="$busy()"
                 (click)="openShow()"
-                >Later: open my show</ion-button
+                >{{
+                  $verified() ? 'Open my show' : 'Later: open my show'
+                }}</ion-button
               >
             </div>
           </ion-card>
@@ -649,11 +658,13 @@ export function draftTitle(topic: string, channel: StartChannel): string {
 })
 export class StartPageComponent implements OnInit {
   // Query params (withComponentInputBinding).
-  readonly channel = input<string>();
-  readonly platform = input<string>();
-  readonly topic = input<string>();
-  readonly voucher = input<string>();
-  readonly code = input<string>();
+  // A repeated key (?code=A&code=B) binds as an array: read its first value,
+  // as queryParamMap.get() does (Carbon review).
+  readonly channel = input(undefined, { transform: firstQueryValue });
+  readonly platform = input(undefined, { transform: firstQueryValue });
+  readonly topic = input(undefined, { transform: firstQueryValue });
+  readonly voucher = input(undefined, { transform: firstQueryValue });
+  readonly code = input(undefined, { transform: firstQueryValue });
 
   protected readonly appHome = inject(ASKSTAGE_APP_HOME);
   private readonly router = inject(Router);
@@ -1186,7 +1197,7 @@ export class StartPageComponent implements OnInit {
   protected async check(): Promise<void> {
     const claim = this.$claim();
     const space = this.$space();
-    if (!claim || !space || this.$busy()) return;
+    if (!claim || !space || this.$busy() || this.leaving) return;
     this.$busy.set(true);
     this.$error.set(undefined);
     try {
@@ -1212,7 +1223,7 @@ export class StartPageComponent implements OnInit {
   /** The code expired: ask for a new one (claim_channel repeats as a new code). */
   protected async newCode(): Promise<void> {
     const ch = this.$channel();
-    if (!ch || this.$busy()) return;
+    if (!ch || this.$busy() || this.leaving) return;
     this.$busy.set(true);
     this.$error.set(undefined);
     try {

@@ -609,6 +609,39 @@ describe('StartPageComponent (/start)', () => {
     expect(has(h, 'discount-note')).toBe(false);
   });
 
+  it('reads the first of a repeated key, and still moves on', async () => {
+    channels.myChannels.mockResolvedValue([
+      {
+        platform: 'youtube',
+        channelID: 'UCx',
+        title: 'Mine',
+        status: 'verified',
+      },
+    ]);
+    signedIn.next(true);
+    await open(
+      '/start?code=ASK7QX2P&code=BSK7QX2P&voucher=GIFT2345AB&voucher=x',
+    );
+    expect(url()).toBe('/studio');
+    expect(held()).toMatchObject({
+      voucher: 'GIFT2345AB',
+      code: 'ASK7QX2P',
+      owner: 'uid-a',
+    });
+  });
+
+  it('a verified channel whose show cannot open says so, and offers to open it', async () => {
+    showGate = false;
+    signedIn.next(true);
+    const h = await back('/start?channel=%40creator&platform=youtube');
+    await page(h).check();
+    await settle(h);
+    expect(text(h, 'verified')).not.toContain('Opening your show');
+    expect(text(h, 'error')).toContain('could not open your show');
+    expect(text(h, 'later')).toContain('Open my show');
+    expect(text(h, 'later')).not.toContain('Later');
+  });
+
   it('keeps only valid IDs in the sign-in return URL', async () => {
     const h = await open('/start?voucher=nope&code=ASK7QX2P');
     page(h).setRaw('twitch.tv/thecreator');
