@@ -230,120 +230,8 @@ type Busy =
               </div>
             </header>
 
-            @if (show.state === 'scheduled') {
-              <ion-card data-test="published" animate.enter="enter">
-                <ion-item-divider color="light">
-                  <ion-label><h2>Published</h2></ion-label>
-                </ion-item-divider>
-                <ion-list lines="none">
-                  <ion-item>
-                    <ion-label class="ion-text-wrap">
-                      The show is published. Its page at askstage.tv/show/{{
-                        show.code
-                      }}
-                      opens to everyone within about a minute.
-                    </ion-label>
-                  </ion-item>
-                </ion-list>
-              </ion-card>
-            }
-            @if (show.state === 'cancelled') {
-              <ion-card data-test="cancelled" animate.enter="enter">
-                <ion-item-divider color="light">
-                  <ion-label><h2>Cancelled</h2></ion-label>
-                </ion-item-divider>
-                <ion-list lines="none">
-                  <ion-item>
-                    <ion-label class="ion-text-wrap">
-                      The show page says Cancelled. Questions are no longer
-                      shown.
-                    </ion-label>
-                  </ion-item>
-                </ion-list>
-              </ion-card>
-            }
-
-            @if (pageActive() && show.level.kind === 'video') {
-              <askstage-follow-up-link
-                [code]="show.code"
-                [phase]="show.state"
-                [embed]="true"
-              />
-            }
-
-            <ion-card>
-              <ion-item-divider color="light">
-                <ion-label><h2>Agenda</h2></ion-label>
-                @if (planning) {
-                  <ion-button
-                    slot="end"
-                    fill="clear"
-                    size="small"
-                    data-test="edit"
-                    [disabled]="!!$busy()"
-                    [routerLink]="['/studio/show', show.code, 'edit']"
-                    [queryParams]="
-                      singleTier() === undefined
-                        ? null
-                        : {
-                            singleTier: singleTier(),
-                            space: space(),
-                            show: this.show(),
-                          }
-                    "
-                    >Edit</ion-button
-                  >
-                }
-              </ion-item-divider>
-              <ion-list lines="none">
-                <ion-item>
-                  <!-- Not ion-text-wrap: its white-space: normal !important
-                       would drop the agenda's line breaks. -->
-                  <ion-label class="agenda" data-test="agenda">
-                    @if (show.description) {
-                      {{ show.description }}
-                    } @else {
-                      <span class="hint">No agenda yet.</span>
-                    }
-                  </ion-label>
-                </ion-item>
-                @if (planning) {
-                  <ion-item>
-                    <ion-note class="ion-text-wrap hint"
-                      >Only you and your team's admins can see this page until
-                      you publish. Everyone else sees "no such show".</ion-note
-                    >
-                  </ion-item>
-                }
-              </ion-list>
-            </ion-card>
-
-            @if (show.state !== 'cancelled') {
-              <ion-card data-test="settings-card">
-                <ion-item-divider color="light">
-                  <ion-label><h2>Settings</h2></ion-label>
-                </ion-item-divider>
-                <ion-list lines="none">
-                  <ion-item>
-                    <ion-toggle
-                      data-test="public"
-                      [checked]="show.visibility === 'public'"
-                      [disabled]="!!$busy()"
-                      (ionChange)="setVisibility($any($event).detail.checked)"
-                      >Public</ion-toggle
-                    >
-                  </ion-item>
-                  <ion-item>
-                    <ion-note class="ion-text-wrap hint"
-                      >Public shows can appear in search results and on your
-                      channel page. Unlisted shows are only for people with the
-                      link.</ion-note
-                    >
-                  </ion-item>
-                </ion-list>
-              </ion-card>
-            }
-
+            <!-- Date and time first (founder, 2026-11-20: "Date and time
+                 should be first card"). -->
             @if (planning || show.state === 'scheduled') {
               @let editing = $dateEditing() || (planning && !show.start);
               <ion-card data-test="date-card">
@@ -513,6 +401,120 @@ type Busy =
                     </ion-item>
                   </ion-list>
                 }
+              </ion-card>
+            }
+
+            @if (show.state === 'scheduled') {
+              <ion-card data-test="published" animate.enter="enter">
+                <ion-item-divider color="light">
+                  <ion-label><h2>Published</h2></ion-label>
+                </ion-item-divider>
+                <ion-list lines="none">
+                  <ion-item>
+                    <ion-label class="ion-text-wrap">
+                      The show is published. Its page at askstage.tv/show/{{
+                        show.code
+                      }}
+                      opens to everyone within about a minute.
+                    </ion-label>
+                  </ion-item>
+                </ion-list>
+              </ion-card>
+            }
+            @if (show.state === 'cancelled') {
+              <ion-card data-test="cancelled" animate.enter="enter">
+                <ion-item-divider color="light">
+                  <ion-label><h2>Cancelled</h2></ion-label>
+                </ion-item-divider>
+                <ion-list lines="none">
+                  <ion-item>
+                    <ion-label class="ion-text-wrap">
+                      The show page says Cancelled. Questions are no longer
+                      shown.
+                    </ion-label>
+                  </ion-item>
+                </ion-list>
+              </ion-card>
+            }
+
+            @if (pageActive() && show.level.kind === 'video') {
+              <askstage-follow-up-link
+                [code]="show.code"
+                [phase]="show.state"
+                [embed]="true"
+              />
+            }
+
+            <ion-card>
+              <ion-item-divider color="light">
+                <ion-label><h2>Agenda</h2></ion-label>
+                @if (planning) {
+                  <ion-button
+                    slot="end"
+                    fill="clear"
+                    size="small"
+                    data-test="edit"
+                    [disabled]="!!$busy()"
+                    [routerLink]="['/studio/show', show.code, 'edit']"
+                    [queryParams]="
+                      singleTier() === undefined
+                        ? null
+                        : {
+                            singleTier: singleTier(),
+                            space: space(),
+                            show: this.show(),
+                          }
+                    "
+                    >Edit</ion-button
+                  >
+                }
+              </ion-item-divider>
+              <ion-list lines="none">
+                <ion-item>
+                  <!-- Not ion-text-wrap: its white-space: normal !important
+                       would drop the agenda's line breaks. -->
+                  <ion-label class="agenda" data-test="agenda">
+                    @if (show.description) {
+                      {{ show.description }}
+                    } @else {
+                      <span class="hint">No agenda yet.</span>
+                    }
+                  </ion-label>
+                </ion-item>
+                @if (planning) {
+                  <ion-item>
+                    <ion-note class="ion-text-wrap hint"
+                      >Only you and your team's admins can see this page until
+                      you publish. Everyone else sees "no such show".</ion-note
+                    >
+                  </ion-item>
+                }
+              </ion-list>
+            </ion-card>
+
+            @if (show.state !== 'cancelled') {
+              <ion-card data-test="settings-card">
+                <ion-item-divider color="light">
+                  <ion-label><h2>Settings</h2></ion-label>
+                </ion-item-divider>
+                <ion-list lines="none">
+                  <ion-item>
+                    <ion-toggle
+                      data-test="public"
+                      [checked]="show.visibility === 'public'"
+                      [disabled]="!!$busy()"
+                      (ionChange)="setVisibility($any($event).detail.checked)"
+                      >Public</ion-toggle
+                    >
+                  </ion-item>
+                  <ion-item>
+                    <ion-note class="ion-text-wrap hint"
+                      >Public shows can appear in search results and on your
+                      channel page. Unlisted shows are only for people with the
+                      link.</ion-note
+                    >
+                  </ion-item>
+                </ion-list>
               </ion-card>
             }
 

@@ -128,3 +128,50 @@ ion-segment {
 .date-panel {
   border-bottom: 1px solid var(--ion-border-color, #d7d8da);
 }
+// My shows (founder, 2026-11-20): show titles bold; Planning / Live /
+// Completed tabs with count badges under the card's header.
+.row-title {
+  font-weight: 700;
+}
+// The tabs sit in the card header beside its title; ion-segment's host is
+// width: 100%, so it is sized to its tabs here.
+.shows-head ion-label {
+  flex: 0 0 auto;
+}
+.shows-head ion-segment {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 420px;
+  margin: 0 0 0 8px;
+}
+.shows-head ion-segment-button {
+  min-width: 0;
+  min-height: 36px;
+  --padding-start: 4px;
+  --padding-end: 4px;
+}
+.tab-count {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.shows-head ion-segment-button ion-label {
+  overflow: visible;
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+// On a phone the tabs take the whole header: they name the list themselves.
+@media (max-width: 480px) {
+  .shows-head > ion-label {
+    display: none;
+  }
+  .shows-head ion-segment {
+    max-width: none;
+    margin: 0;
+  }
+  .shows-head ion-segment-button {
+    font-size: 12px;
+  }
+}
+.head-link {
+  margin: 4px 16px 8px;
+}

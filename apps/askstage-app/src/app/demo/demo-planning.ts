@@ -209,6 +209,12 @@ export class DemoPlanningApi implements PlanningApi {
     if (i >= 0) this.shows.splice(i, 1);
   }
 
+  async endedShows(spaceID: string): Promise<readonly PlannedShow[]> {
+    return this.shows.filter(
+      (s) => s.spaceID === spaceID && s.state === 'ended',
+    );
+  }
+
   async planningShows(spaceID: string): Promise<readonly PlannedShow[]> {
     return this.shows.filter((s) => s.spaceID === spaceID);
   }

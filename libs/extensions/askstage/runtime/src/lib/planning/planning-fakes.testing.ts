@@ -88,6 +88,7 @@ export class FakePlanningApi implements PlanningApi {
       | 'edit'
       | 'delete'
       | 'list'
+      | 'ended'
       | 'byCode'
       | 'publish'
       | 'cancel'
@@ -243,6 +244,14 @@ export class FakePlanningApi implements PlanningApi {
     this.listCalls.push(spaceID);
     return this.run('list', async () =>
       this.shows.filter((s) => s.spaceID === spaceID),
+    );
+  }
+
+  readonly endedCalls: string[] = [];
+  endedShows(spaceID: string): Promise<readonly PlannedShow[]> {
+    this.endedCalls.push(spaceID);
+    return this.run('ended', async () =>
+      this.shows.filter((s) => s.spaceID === spaceID && s.state === 'ended'),
     );
   }
 
