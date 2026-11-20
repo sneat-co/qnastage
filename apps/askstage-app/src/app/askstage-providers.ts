@@ -53,11 +53,22 @@ import {
   loggerFactory,
   TopMenuService,
 } from '@sneat/core';
+import { AUTH_PANEL_UI_CONFIG, type AuthPanelUiConfig } from '@sneat/auth-ui';
 import { provideChunkLoadErrorRecovery } from '@sneat/logging';
 import { RANDOM_ID_OPTIONS } from '@sneat/random';
 import type { AskstageReferralConfig } from '@sneat/extension-askstage';
 import { provideReferralCapture } from './referral-capture';
 import { noAnalytics } from './no-analytics';
+
+/**
+ * AskStage offers exactly three sign-in options: email, Google and Microsoft.
+ * No Telegram, GitHub, Apple or Facebook, and no company SSO (showCompanySso
+ * is off by default since @sneat/auth-ui 0.27.53; it is set explicitly here).
+ */
+export const askstageAuthPanelUiConfig: AuthPanelUiConfig = {
+  quickLoginProviders: ['google.com', 'microsoft.com'],
+  showCompanySso: false,
+};
 
 /** Errors go to the browser console only: no error-reporting service is approved for this app. */
 export const consoleErrorLogger: IErrorLogger = {
@@ -79,6 +90,7 @@ function askstageAuthenticatedProviders(
     provideSneatFirestore(config.firebaseConfig),
     provideFirebaseSneatApiAuth(),
     { provide: AnalyticsService, useValue: noAnalytics },
+    { provide: AUTH_PANEL_UI_CONFIG, useValue: askstageAuthPanelUiConfig },
     SneatAuthStateService,
     SneatAuthGuard,
     SneatUserService,

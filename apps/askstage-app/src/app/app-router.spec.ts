@@ -9,10 +9,12 @@ import {
   type Routes,
   UrlSerializer,
 } from '@angular/router';
-import { authRoutes } from '@sneat/auth-ui';
+import { authRoutes, ssoRoutes } from '@sneat/auth-ui';
 import { filter, firstValueFrom } from 'rxjs';
 import { vi } from 'vitest';
 import {
+  askstageAuthRoutes,
+  askstageRouterRoutes,
   AskstageUrlSerializer,
   provideAskstageRouter,
   withAppAliases,
@@ -25,7 +27,7 @@ class RoutePage {}
 // Exercise the real registered route shapes and Angular redirects without
 // constructing Firebase/provider-backed screens or consulting product APIs.
 function pages(): Routes {
-  return [...appRoutes, ...authRoutes].map((route) => {
+  return [...appRoutes, ...askstageAuthRoutes].map((route) => {
     if (route.redirectTo !== undefined) return route;
     return {
       ...route,
@@ -111,11 +113,6 @@ describe('canonical-root AskStage navigation with /app assets', () => {
     '/my',
     '/login',
     '/sign-in-from-email-link',
-    '/sso',
-    '/sso/callback',
-    '/sso/setup',
-    '/spaces/team/settings/sso',
-    '/space/group/team/settings/sso',
   ])(
     'redirects the registered /app alias to %s with query and fragment',
     async (path) => {
@@ -163,13 +160,14 @@ describe('canonical-root AskStage navigation with /app assets', () => {
       queryParams: { space: 'a' },
     });
     expect(router.serializeUrl(link)).toBe('/shows/?space=a');
-    expect(await router.navigate(['/shows'], { queryParams: { space: 'b' } })).toBe(true);
+    expect(
+      await router.navigate(['/shows'], { queryParams: { space: 'b' } }),
+    ).toBe(true);
     expect(platform.pathname).toBe('/shows/');
     expect(router.serializeUrl(router.createUrlTree(['/shows/new']))).toBe(
       '/shows/new',
     );
   });
-
 
   it('reaches the question page with the question ID exactly as typed (never lowercased)', async () => {
     const id = 'q_AbCdEf0123456789xY';
@@ -194,10 +192,8 @@ describe('canonical-root AskStage navigation with /app assets', () => {
   });
 
   it('retains segment parameters through a prefixed auth alias', async () => {
-    const { router } = await startAt(
-      '/app/spaces/team;view=details/settings/sso?x=1#ok',
-    );
-    expect(router.url).toBe('/spaces/team;view=details/settings/sso?x=1#ok');
+    const { router } = await startAt('/app/show/k7f2xm;view=details?x=1#ok');
+    expect(router.url).toBe('/show/k7f2xm;view=details?x=1#ok');
   });
 
   it('runs the original canonical guard after alias redirection', async () => {
@@ -226,6 +222,12 @@ describe('canonical-root AskStage navigation with /app assets', () => {
     '/app/studio/k7f2xm',
     '/app/login/extra',
     '/app/space/group/team/settings/sso/extra',
+    // Company SSO is not offered: its pages are not routed.
+    '/app/sso',
+    '/app/sso/callback',
+    '/app/sso/setup',
+    '/app/spaces/team/settings/sso',
+    '/app/space/group/team/settings/sso',
     '/app/reset-password',
     '/app/verify-email',
   ])('does not invent a route for %s', async (path) => {
@@ -265,5 +267,18 @@ describe('AskstageUrlSerializer', () => {
       'shows',
     ]);
     expect(tree.queryParams).toEqual({ space: 'a' });
+  });
+});
+
+describe('AskStage auth routes', () => {
+  it('serves the shared auth routes without the company SSO pages', () => {
+    const ssoPaths = ssoRoutes.map((route) => route.path);
+    expect(ssoPaths.length).toBeGreaterThan(0);
+    expect(askstageAuthRoutes.length).toBeGreaterThan(0);
+    expect(authRoutes.length).toBeGreaterThan(askstageAuthRoutes.length);
+    for (const route of askstageAuthRoutes)
+      expect(ssoPaths).not.toContain(route.path);
+    for (const route of askstageRouterRoutes)
+      expect(route.path ?? '').not.toMatch(/(^|\/)sso(\/|$)/);
   });
 });
