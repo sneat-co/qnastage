@@ -12,6 +12,7 @@ import { askstageAppProviders } from './app/askstage-providers';
 import { withoutAnalytics } from './app/no-analytics';
 import { demoProviders } from './app/demo/demo-gate';
 import { demoPlanningProviders } from './app/demo/demo-planning-gate';
+import { provideLocalTestCheckoutPlans } from './app/checkout/local-test-checkout';
 import { askstageAppEnvironmentConfig } from './environments/environment';
 import { registerIonicons } from './register-ionicons';
 
@@ -37,6 +38,9 @@ Promise.all([
         // Local preview only (localhost with ?demo-plan): invented Spaces and
         // plans for the planning screens.
         ...planningDemo,
+        // Local TEST buying only (the `local-test` build on localhost): opens
+        // the checkout plans against sneat-go's local TEST host.
+        ...provideLocalTestCheckoutPlans(),
         // `as SneatApp`: 'askstage' is not in @sneat/core's SneatApp union yet.
         provideAppInfo({
           appId: 'askstage' as SneatApp,
