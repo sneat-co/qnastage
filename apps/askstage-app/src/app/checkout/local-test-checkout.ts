@@ -33,17 +33,13 @@ export const localTestCheckoutPlanList = /* @__PURE__ */ Object.keys(
 
 type Loc = Pick<Location, 'hostname'> | undefined;
 
-/** Whether a build-time flag value means a local-test build: only boolean true. */
-export function isLocalTestCheckoutFlag(flag: unknown): boolean {
-  return flag === true;
-}
-
 /**
  * Whether this build was made with the `local-test` configuration. Every
  * other build defines the flag false, so the inline comparison folds to
- * false at build time (the same check isLocalTestCheckoutFlag makes; main.ts
- * repeats it inline, so the provider and the plan list are dropped from
- * those bundles).
+ * false at build time (main.ts repeats it inline, so the provider and the
+ * plan list are dropped from those bundles). The unit-test build applies the
+ * same define, so tests cannot drive this true; the spec pins the define
+ * values in project.json instead.
  */
 export function localTestCheckoutBuild(): boolean {
   return (

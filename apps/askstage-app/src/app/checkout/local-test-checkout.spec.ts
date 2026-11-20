@@ -6,7 +6,6 @@ import { ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from '@sneat/extension-ask
 import { describe, expect, it } from 'vitest';
 import { ASKSTAGE_OPEN_CHECKOUT_PLANS } from './checkout-admission';
 import {
-  isLocalTestCheckoutFlag,
   localTestCheckoutBuild,
   localTestCheckoutPlanList,
   localTestCheckoutPlans,
@@ -21,6 +20,7 @@ interface TargetConfig {
   buildTarget?: string;
 }
 interface AppProject {
+  name: string;
   targets: Record<
     string,
     {
@@ -70,15 +70,9 @@ describe('local TEST checkout plans', () => {
     expect(provideLocalTestCheckoutPlans(at('localhost'))).toEqual([]);
   });
 
-  it('counts only a boolean true flag as a local-test build', () => {
-    expect(isLocalTestCheckoutFlag(true)).toBe(true);
-    for (const value of [false, undefined, null, 'true', 1, {}]) {
-      expect(isLocalTestCheckoutFlag(value)).toBe(false);
-    }
-  });
-
   it('defines the flag false for every build and true only for local-test', () => {
     const project = readAppProject();
+    expect(project.name).toBe('askstage-app');
     const { build, serve } = project.targets;
     expect(build.defaultConfiguration).toBe('production');
     expect(serve.defaultConfiguration).toBe('development');
