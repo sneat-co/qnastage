@@ -1,6 +1,7 @@
 // ASSETS must use html_handling="none", not_found_handling="none", and
 // run_worker_first=true. The deployment/routing activation is a separate gate.
-// Mirrors main.ts appRoutes + @sneat/auth-ui 0.27.51 authRoutes/ssoRoutes.
+// Mirrors main.ts appRoutes + @sneat/auth-ui 0.27.51 authRoutes (company SSO
+// pages are not routed, askstage#141).
 // Keep static names case-sensitive, matching Angular; only show codes fold case.
 // This is the one list of the app's document routes: the askstage.tv landing
 // worker (websites/askstage.tv/worker/dispatch.mjs) imports these exports to
@@ -22,9 +23,6 @@ export const pages = new Set([
   '/purchases',
   '/login',
   '/sign-in-from-email-link',
-  '/sso',
-  '/sso/callback',
-  '/sso/setup',
 ]);
 export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
 // Every page with a code lives under a prefix (founder, 2026-11-19): the show
@@ -49,43 +47,6 @@ export const questionRoute = new RegExp(
 // more character, no "/", "@", ";" or white space, so the app never boots on
 // an address it cannot match.
 export const channelRoute = /^\/youtube\/@[^/@\s;]+(?:\/profile)?$/;
-// What the app released before Studio serves (Carbon review r2 #5): the
-// landing redeploys on every main push that touches this file, but this
-// Worker and the app ship with the batched app release.
-export const releasedPages = new Set([
-  '/',
-  '/signed-out',
-  '/my',
-  '/show',
-  '/shows',
-  '/shows/new',
-  '/host',
-  '/checkout',
-  '/purchases',
-  '/login',
-  '/sign-in-from-email-link',
-  '/sso',
-  '/sso/callback',
-  '/sso/setup',
-]);
-export const releasedShowRoute = new RegExp(
-  `^/(?:(?:show|host|follow-up)/${code}|show/${code}/edit)$`,
-);
-// What the askstage.tv landing forwards across that release: the old app's
-// routes and the new app's together (batch review M1, askstage#133). Safe on
-// either side of the release: before it, the old app 404s /studio* just as
-// the marketing 404 does, and a Studio page stays noindex; after it, Studio
-// opens by URL at once and the new app 404s the old paths (the clean cut).
-// Once the Studio release is live, delete releasedPages/releasedShowRoute and
-// these two unions, and point the landing at `pages` and `showRoute`
-// (RELEASE.md, "After the Studio release").
-export const forwardedPages = new Set([...releasedPages, ...pages]);
-export const forwardedShowRoute = new RegExp(
-  `${releasedShowRoute.source}|${showRoute.source}`,
-);
-export const ssoRoute =
-  /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -135,8 +96,7 @@ export default {
       pages.has(decoded) ||
       showRoute.test(decoded) ||
       questionRoute.test(decoded) ||
-      channelRoute.test(decoded) ||
-      ssoRoute.test(decoded);
+      channelRoute.test(decoded);
     if (response.status === 404 && navigation && registered) {
       url.pathname = '/index.html';
       response = await env.ASSETS.fetch(new Request(url, request));

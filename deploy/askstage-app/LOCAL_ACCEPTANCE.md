@@ -102,7 +102,7 @@ const redirect = await get('/app?return=%2Fmy&x=1');
 assert.equal(redirect.status, 308);
 assert.equal(redirect.headers.get('location'), origin + '/app/?return=%2Fmy&x=1');
 
-for (const path of ['/app/', '/app/host/bcdf23?view=room', '/app/login', '/app/sso/callback']) {
+for (const path of ['/app/', '/app/studio/show/bcdf23?view=room', '/app/login', '/app/sign-in-from-email-link']) {
   const response = await get(path);
   assert.equal(response.status, 200, path);
   assert.match(response.headers.get('content-type'), /text\/html/);
