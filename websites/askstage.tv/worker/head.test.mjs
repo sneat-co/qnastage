@@ -7,6 +7,7 @@ import {
   publicReadPath,
   readPublic,
   rewriteHead,
+  MISS_TTL_S,
 } from './head.mjs';
 
 // FakeRewriter applies HTMLRewriter's element API to the fixture document
@@ -218,15 +219,72 @@ test('pageMeta: question pages carry the question, never the asker, and JSON-LD 
   );
 });
 
+test('readPublic: a 404 is kept 30 s in this zone; nothing else is (batch review m3)', async () => {
+  const kept = new Map();
+  const cache = {
+    match: async (key) => kept.get(key.url),
+    put: async (key, response) => {
+      assert.equal(
+        response.headers.get('Cache-Control'),
+        `max-age=${MISS_TTL_S}`,
+      );
+      kept.set(key.url, response);
+    },
+  };
+  let reads = 0;
+  const missing = async () => (reads++, new Response('{}', { status: 404 }));
+  assert.equal(
+    await readPublic('https://api.example', '/show/k7f2xm', missing, cache),
+    undefined,
+  );
+  assert.equal(
+    await readPublic('https://api.example', '/show/k7f2xm', missing, cache),
+    undefined,
+  );
+  assert.equal(reads, 1, 'the second load reads nothing');
+  assert.deepEqual(
+    [...kept.keys()],
+    [
+      'https://askstage.tv/__edge/public-page-miss/v0/askstage/public_page/k7f2xm',
+    ],
+  );
+  // Another page reads; an answer, a 5xx and a failure are never kept.
+  const ok = async () => (reads++, Response.json({ show: publicShow }));
+  assert.equal(
+    (await readPublic('https://api.example', '/show/bcdf23', ok, cache))
+      .indexable,
+    true,
+  );
+  assert.equal(
+    (await readPublic('https://api.example', '/show/bcdf23', ok, cache))
+      .indexable,
+    true,
+  );
+  const down = async () => (reads++, new Response('', { status: 503 }));
+  await readPublic('https://api.example', '/show/ghjk45', down, cache);
+  await readPublic('https://api.example', '/show/ghjk45', down, cache);
+  assert.equal(reads, 5);
+  assert.equal(kept.size, 1);
+  // A failing cache is no cache: the page is read.
+  const broken = {
+    match: async () => {
+      throw new Error('x');
+    },
+    put: async () => {
+      throw new Error('x');
+    },
+  };
+  assert.equal(
+    (await readPublic('https://api.example', '/show/bcdf23', ok, broken))
+      .indexable,
+    true,
+  );
+});
+
 test('readPublic: one read, any failure leaves the page alone', async () => {
   const asked = [];
   const ok = async (url, init) => {
-    asked.push([
-      url,
-      init.headers.Accept,
-      init.cf.cacheTtlByStatus['200-299'],
-      init.cf.cacheTtlByStatus['300-599'],
-    ]);
+    asked.push([url, init.headers.Accept, init.cf.cacheTtlByStatus]);
     return Response.json({ show: publicShow });
   };
   assert.equal(
@@ -237,8 +295,7 @@ test('readPublic: one read, any failure leaves the page alone', async () => {
     [
       'https://api.example/v0/askstage/public_page/k7f2xm',
       'application/json',
-      60,
-      0,
+      { '200-299': 60, '300-599': 0 },
     ],
   ]);
   assert.equal(await readPublic(undefined, '/show/k7f2xm', ok), undefined);
@@ -373,10 +430,13 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
   );
 
   const before = reads;
-  // Until the Studio release the landing forwards the released app's host
-  // page (worker.mjs releasedShowRoute); askstage-studio-edge-routes moves
-  // this to /studio/show/{code}.
-  for (const page of ['/host/k7f2xm']) {
+  // Across the Studio release the landing forwards the old host page and
+  // Studio's (worker.mjs forwardedShowRoute); neither reads the public page.
+  for (const page of [
+    '/host/k7f2xm',
+    '/studio/show/k7f2xm',
+    '/studio/show/k7f2xm/edit',
+  ]) {
     r = await get(page);
     assert.equal(r.headers.get('X-Robots-Tag'), 'noindex', page);
     assert.equal(await r.text(), doc, page);

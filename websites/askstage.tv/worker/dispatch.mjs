@@ -1,11 +1,12 @@
 // The app owns its document routes: deploy/askstage-app/worker.mjs is the one
 // list (a new app page is added there only). '/' is the landing's home, never
 // forwarded.
-// Until the app release with Studio is live, the landing forwards what the
-// released app serves (releasedPages, releasedShowRoute); see worker.mjs.
+// Across the app release with Studio, the landing forwards the old app's and
+// the new app's routes together (forwardedPages, forwardedShowRoute); see
+// worker.mjs.
 import {
-  releasedPages as appPages,
-  releasedShowRoute as showDocument,
+  forwardedPages as appPages,
+  forwardedShowRoute as showDocument,
   questionRoute as questionDocument,
   channelRoute as channelDocument,
   ssoRoute as ssoSettings,
@@ -92,7 +93,8 @@ export default {
       // /shows/". A convenience redirect, the only one here; the query stays.
       url.pathname = showsPage;
       const headers = new Headers({ ...publicHeaders, Location: url.href });
-      if (url.hostname.endsWith('.workers.dev')) headers.set('X-Robots-Tag', 'noindex');
+      if (url.hostname.endsWith('.workers.dev'))
+        headers.set('X-Robots-Tag', 'noindex');
       return new Response(null, { status: 308, headers });
     }
     const route = appRoute(url.pathname);

@@ -49,14 +49,9 @@ export const questionRoute = new RegExp(
 // more character, no "/", "@", ";" or white space, so the app never boots on
 // an address it cannot match.
 export const channelRoute = /^\/youtube\/@[^/@\s;]+(?:\/profile)?$/;
-// What the RELEASED app serves, which the askstage.tv landing forwards
-// (Carbon review r2 #5): the landing redeploys on every main push that
-// touches this file, but this Worker and the app ship with the batched app
-// release. Until the release with Studio (/studio*) and the embedded
-// follow-up is live, the landing must keep forwarding the old pages and must
-// not forward /studio* (the old app 404s them). The branch
-// askstage-studio-edge-routes, merged right after that release, points the
-// landing at `pages` and `showRoute` and deletes these two exports.
+// What the app released before Studio serves (Carbon review r2 #5): the
+// landing redeploys on every main push that touches this file, but this
+// Worker and the app ship with the batched app release.
 export const releasedPages = new Set([
   '/',
   '/signed-out',
@@ -75,6 +70,18 @@ export const releasedPages = new Set([
 ]);
 export const releasedShowRoute = new RegExp(
   `^/(?:(?:show|host|follow-up)/${code}|show/${code}/edit)$`,
+);
+// What the askstage.tv landing forwards across that release: the old app's
+// routes and the new app's together (batch review M1, askstage#133). Safe on
+// either side of the release: before it, the old app 404s /studio* just as
+// the marketing 404 does, and a Studio page stays noindex; after it, Studio
+// opens by URL at once and the new app 404s the old paths (the clean cut).
+// Once the Studio release is live, delete releasedPages/releasedShowRoute and
+// these two unions, and point the landing at `pages` and `showRoute`
+// (RELEASE.md, "After the Studio release").
+export const forwardedPages = new Set([...releasedPages, ...pages]);
+export const forwardedShowRoute = new RegExp(
+  `${releasedShowRoute.source}|${showRoute.source}`,
 );
 export const ssoRoute =
   /^\/(?:spaces\/[^/]+|space\/[^/]+\/[^/]+)\/settings\/sso$/;

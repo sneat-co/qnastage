@@ -7,6 +7,8 @@ import worker, {
   questionRoute,
   releasedPages,
   releasedShowRoute,
+  forwardedPages,
+  forwardedShowRoute,
   showRoute,
 } from './worker.mjs';
 
@@ -314,4 +316,24 @@ test('the released list is the old app; the app list is Studio (split for releas
   assert.equal(pages.has('/studio'), true);
   assert.equal(pages.has('/host'), false);
   assert.equal(showRoute.test('/studio/show/bcdf23/edit'), true);
+  // The landing forwards both across the release (batch review M1).
+  for (const path of [...releasedPages, ...pages])
+    assert.equal(forwardedPages.has(path), true, path);
+  for (const path of [
+    '/show/bcdf23',
+    '/host/bcdf23',
+    '/follow-up/bcdf23',
+    '/show/bcdf23/edit',
+    '/studio/show/bcdf23',
+    '/studio/show/bcdf23/edit',
+  ])
+    assert.equal(forwardedShowRoute.test(path), true, path);
+  for (const path of [
+    '/bcdf23',
+    '/studio/bcdf23',
+    '/studio/show/bcdf23/extra',
+    '/host/bcdf23/edit',
+    '/xshow/bcdf23',
+  ])
+    assert.equal(forwardedShowRoute.test(path), false, path);
 });

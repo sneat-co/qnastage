@@ -111,22 +111,53 @@ export function pageMeta(answer) {
   };
 }
 
+// A public_page 404 (no such show, a question not aired yet, or a backend
+// without public_page) is kept this long in this Worker's own cache (batch
+// review m3, askstage#133): one origin read per page per 30 s, not one per
+// load. The API is another Cloudflare zone, which honours its own no-store
+// on a miss, so a `cf` TTL on the subrequest would not keep it. A newly
+// aired question gets its edge head within 30 s; the app renders it meanwhile.
+export const MISS_TTL_S = 30;
+const MISS_KEY = `${SITE}/__edge/public-page-miss`;
+
 /** Reads a page's public answer; undefined on any failure (the page stays as it is). */
-export async function readPublic(apiOrigin, path, fetchImpl = fetch) {
+export async function readPublic(
+  apiOrigin,
+  path,
+  fetchImpl = fetch,
+  cache = globalThis.caches?.default,
+) {
   const read = publicReadPath(path);
   if (!apiOrigin || !read) return undefined;
+  const key = cache ? new Request(MISS_KEY + read) : undefined;
+  try {
+    if (key && (await cache.match(key))) return undefined;
+  } catch {
+    // A cache that fails is no cache: read the answer.
+  }
   try {
     const response = await fetchImpl(apiOrigin.replace(/\/$/, '') + read, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       // The answer is public (60 s at Cloudflare, publicText): a burst of
-      // hits on one page costs one read. A miss is never kept, so a newly
-      // aired question or a show just made public shows at once.
+      // hits on one page costs one read.
       cf: {
         cacheTtlByStatus: { '200-299': 60, '300-599': 0 },
         cacheEverything: true,
       },
     });
+    if (response.status === 404 && key) {
+      try {
+        await cache.put(
+          key,
+          new Response('', {
+            headers: { 'Cache-Control': `max-age=${MISS_TTL_S}` },
+          }),
+        );
+      } catch {
+        // Not kept: the next load reads again.
+      }
+    }
     if (response.status !== 200) return undefined;
     return pageMeta(await response.json());
   } catch {
