@@ -22,6 +22,7 @@ type RenewalWorker struct {
 	reviews *s.Renewals
 	spaces  []coretypes.SpaceID
 	keys    *s.QuoteKeys
+	mode    string
 	account string
 	window  time.Duration
 	asPayer func(context.Context, string) context.Context
@@ -39,7 +40,15 @@ func NewRenewalWorker(store *Store, reviews *s.Renewals, spaces []coretypes.Spac
 			return nil, s.ErrInvalid
 		}
 	}
-	return &RenewalWorker{store: store, reviews: reviews, spaces: slices.Compact(allowed), keys: keys, account: account, window: window, asPayer: asPayer, submit: submit}, nil
+	return &RenewalWorker{store: store, reviews: reviews, spaces: slices.Compact(allowed), keys: keys, mode: "test", account: account, window: window, asPayer: asPayer, submit: submit}, nil
+}
+
+// WithMode sets the provider mode ("test" or "live") of the rail that admits
+// successors, the mode their references are sealed for. It is "test" unless
+// set: the bounded rail admits only TEST orders today.
+func (w RenewalWorker) WithMode(mode string) *RenewalWorker {
+	w.mode = mode
+	return &w
 }
 
 // WithPriceChangeNotice binds an idempotent delivery to the buyer. A failed
@@ -62,7 +71,7 @@ func (w *RenewalWorker) Run(ctx context.Context) error {
 		}
 		for _, p := range periods {
 			payer := w.asPayer(ctx, p.Scope.PayerUserID)
-			child, quote, e := w.reviews.PrepareReviewedSuccessor(payer, p.Scope, p.ID, w.keys, w.account)
+			child, quote, e := w.reviews.PrepareReviewedSuccessor(payer, p.Scope, p.ID, w.keys, w.mode, w.account)
 			if errors.Is(e, s.ErrRenewalNeedsAcceptance) {
 				if w.notify != nil && quote.CurrentAmountMinor != quote.AmountMinor {
 					if err := w.notify(payer, p.Scope, quote); err != nil {

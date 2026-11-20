@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MyShowsPageComponent } from './my-shows-page.component';
+import { DISCOUNT_LINKS_KEY } from './discount-links';
+import { ASKSTAGE_STUDIO_DISCOUNTS_API } from './studio-discounts.component';
 import { ASKSTAGE_DEVICE_STORE } from './organiser-space';
 import { ASKSTAGE_TIME_ZONE } from './plan-dates';
 import { ASKSTAGE_PLANNER } from './planner';
@@ -29,6 +31,17 @@ let api: FakePlanningApi;
 let planner: ReturnType<typeof fakePlanner>;
 let device: ReturnType<typeof memoryStore>;
 let dialogs: FakeDialogs;
+const studioDiscounts = {
+  list: async () => ({
+    voucher: { month: '2026-11', state: 'none' as const },
+    codes: [],
+  }),
+  createVoucher: async () => ({ month: '2026-11', state: 'left' as const }),
+  createCode: async () => {
+    throw new Error('unused');
+  },
+  revoke: async () => undefined,
+};
 
 function setup(space?: string) {
   TestBed.configureTestingModule({
@@ -40,6 +53,7 @@ function setup(space?: string) {
       { provide: ASKSTAGE_DEVICE_STORE, useValue: device },
       { provide: ASKSTAGE_PLANNING_DIALOGS, useValue: dialogs },
       { provide: ASKSTAGE_TIME_ZONE, useValue: 'Europe/London' },
+      { provide: ASKSTAGE_STUDIO_DISCOUNTS_API, useValue: studioDiscounts },
     ],
   });
   const router = TestBed.inject(Router);
@@ -94,6 +108,55 @@ beforeEach(() => {
 });
 
 afterEach(() => TestBed.resetTestingModule());
+
+describe('MyShowsPageComponent discounts (Studio)', () => {
+  afterEach(() => localStorage.removeItem(DISCOUNT_LINKS_KEY));
+
+  for (const [param, id, amount] of [
+    ['voucher', 'V7K2QX9MPA', '€15'],
+    ['code', 'ASK7QX2P', '€10'],
+  ] as const) {
+    it(`keeps a shared ?${param}= link on this device and says so`, async () => {
+      const { fixture } = setup();
+      fixture.componentRef.setInput(param, id);
+      await settle(fixture);
+      expect(el(fixture, 'discount-held').textContent).toContain(
+        `${amount} off your first paid show`,
+      );
+      expect(
+        el(fixture, 'discount-held')
+          .querySelector('ion-item-divider')
+          ?.getAttribute('color'),
+      ).toBe('light');
+      expect(
+        JSON.parse(localStorage.getItem(DISCOUNT_LINKS_KEY) ?? '{}')[param],
+      ).toBe(id);
+    });
+  }
+
+  it('names the voucher a code link leaves in effect', async () => {
+    localStorage.setItem(
+      DISCOUNT_LINKS_KEY,
+      JSON.stringify({ voucher: 'V7K2QX9MPA' }),
+    );
+    const { fixture } = setup();
+    fixture.componentRef.setInput('code', 'ASK7QX2P');
+    await settle(fixture);
+    // The voucher wins at checkout, so the saved discount is its €15.
+    expect(el(fixture, 'discount-held').textContent).toContain(
+      '€15 off your first paid show',
+    );
+  });
+
+  it('ignores a malformed link, and shows the Studio discounts section', async () => {
+    const { fixture } = setup();
+    fixture.componentRef.setInput('voucher', 'not-a-voucher');
+    await settle(fixture);
+    expect(has(fixture, 'discount-held')).toBe(false);
+    expect(localStorage.getItem(DISCOUNT_LINKS_KEY)).toBeNull();
+    expect(has(fixture, 'studio-discounts')).toBe(true);
+  });
+});
 
 describe('MyShowsPageComponent', () => {
   it.each([undefined, '/app'])(

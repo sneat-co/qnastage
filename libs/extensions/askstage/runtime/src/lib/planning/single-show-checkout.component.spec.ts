@@ -15,6 +15,7 @@ import { SneatApiService } from '@sneat/api';
 import { BehaviorSubject, of } from 'rxjs';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import { ASKSTAGE_SINGLE_SHOW_RETURN_STORE } from './single-show-checkout-return';
+import { DISCOUNT_LINKS_KEY, LINK_CHANNEL_TEXT } from './discount-links';
 
 const show = {
   ...DATED_SHOW,
@@ -476,5 +477,143 @@ describe('single-show authenticated transport and URL boundaries', () => {
     'https://checkout.stripe.com/c/pay/cs_live_a',
   ])('rejects unsafe checkout URL %s', (url) => {
     expect(() => singleShowTestCheckoutURL(url)).toThrow();
+  });
+});
+
+describe('single-show checkout first-purchase discount', () => {
+  const held = {
+    voucher: 'V7K2QX9MPA',
+    code: 'ASK7QX2P',
+    at: '2026-11-20T10:00:00.000Z',
+  };
+  beforeEach(() =>
+    localStorage.setItem(DISCOUNT_LINKS_KEY, JSON.stringify(held)),
+  );
+  afterEach(() => localStorage.removeItem(DISCOUNT_LINKS_KEY));
+
+  it('sends the held IDs and shows list, discount and paid', async () => {
+    api.quote.mockResolvedValue({
+      ...offer,
+      discount: {
+        kind: 'voucher',
+        codeID: held.voucher,
+        listCents: 3900,
+        discountCents: 1500,
+        paidCents: 2400,
+      },
+    });
+    const f = setup(true);
+    const text = await settle(f);
+    expect(api.quote).toHaveBeenCalledWith({
+      spaceID: show.spaceID,
+      showID: show.id,
+      discountCodes: [held.voucher, held.code],
+    });
+    expect(text).toContain('39.00'); // the list price
+    const line = f.nativeElement.querySelector(
+      '[data-test="single-show-discount"]',
+    );
+    expect(line.textContent).toContain('15.00');
+    expect(line.textContent).toContain('you pay €24.00');
+    expect(text).toContain('for this show at €24.00 EUR');
+    consent(f);
+    click(f, 'open-single-show-checkout');
+    await settle(f);
+    expect(api.open).toHaveBeenCalledWith(
+      expect.objectContaining({
+        discountCodes: [held.voucher, held.code],
+        priceCents: 3900,
+      }),
+    );
+  });
+
+  it('says why a presented discount does not apply', async () => {
+    api.quote.mockResolvedValue({
+      ...offer,
+      discount: {
+        listCents: 3900,
+        discountCents: 0,
+        paidCents: 3900,
+        reason: 'link_channel',
+      },
+    });
+    const f = setup(true);
+    const text = await settle(f);
+    expect(
+      f.nativeElement
+        .querySelector('[data-test="single-show-no-discount"]')
+        .textContent.trim(),
+    ).toBe(LINK_CHANNEL_TEXT);
+    expect(
+      f.nativeElement.querySelector('[data-test="single-show-discount"]'),
+    ).toBeNull();
+    expect(text).toContain('for this show at €39.00 EUR');
+  });
+
+  it('forgets, once its checkout opens, a discount that can never apply', async () => {
+    localStorage.setItem(
+      DISCOUNT_LINKS_KEY,
+      JSON.stringify({ code: held.code, codeAt: held.at }),
+    );
+    api.quote.mockResolvedValue({
+      ...offer,
+      discount: {
+        listCents: 3900,
+        discountCents: 0,
+        paidCents: 3900,
+        reason: 'expired',
+      },
+    });
+    const f = setup(true);
+    await settle(f);
+    expect(localStorage.getItem(DISCOUNT_LINKS_KEY)).not.toBeNull(); // still this checkout's
+    consent(f);
+    click(f, 'open-single-show-checkout');
+    await settle(f);
+    expect(api.open).toHaveBeenCalledWith(
+      expect.objectContaining({ discountCodes: [held.code] }),
+    );
+    expect(localStorage.getItem(DISCOUNT_LINKS_KEY)).toBeNull();
+  });
+
+  it('shows no discount line for another list price than the offer’s', async () => {
+    api.quote.mockResolvedValue({
+      ...offer,
+      discount: {
+        kind: 'voucher',
+        codeID: held.voucher,
+        listCents: 2900,
+        discountCents: 1500,
+        paidCents: 1400,
+      },
+    });
+    const f = setup(true);
+    const text = await settle(f);
+    expect(
+      f.nativeElement.querySelector('[data-test="single-show-discount"]'),
+    ).toBeNull();
+    expect(text).toContain('for this show at €39.00 EUR');
+  });
+
+  it('never sends a discount for the demo', async () => {
+    api.quote.mockResolvedValue({
+      ...offer,
+      tier: '',
+      priceCents: 500,
+      channel: { platform: '', handle: '' },
+      demo: true,
+    });
+    const f = setup(true);
+    f.componentRef.setInput('show', {
+      ...show,
+      level: { kind: 'video' as const, demo: true },
+      demo: true,
+    });
+    await settle(f);
+    expect(api.quote).toHaveBeenLastCalledWith({
+      spaceID: show.spaceID,
+      showID: show.id,
+      demo: true,
+    });
   });
 });

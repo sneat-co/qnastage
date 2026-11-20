@@ -19,7 +19,7 @@ func storedQuote(q *s.Quote) *dbo4askstage.PurchaseReturn {
 	return &dbo4askstage.PurchaseReturn{Revision: q.Revision, RefundCents: q.RefundCents, Remaining: q.Remaining}
 }
 func fromPurchase(p s.Purchase) *dbo4askstage.PurchaseDbo {
-	r := &dbo4askstage.PurchaseDbo{RenewalReference: (*dbo4askstage.PurchaseRenewalReference)(p.RenewalReference), NextRenewal: (*dbo4askstage.PurchaseNextRenewal)(p.NextRenewal), PayerUserID: p.Scope.PayerUserID, OrderID: p.OrderID, PaymentID: p.PaymentID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Units: p.Offer.Units, PaidCents: p.Offer.PaidCents, SingleCents: p.Offer.SingleCents, PaidAt: p.PaidAt, PeriodStart: p.Start, PeriodEnd: p.End, Revision: int64(p.Revision), Restricted: p.Restricted, Closed: p.Closed, StoppedAt: p.StoppedAt, PendingReturn: storedQuote(p.Pending), ReturnReceipt: storedQuote(p.Receipt), Uses: make([]dbo4askstage.PurchaseUse, 0, len(p.Uses))}
+	r := &dbo4askstage.PurchaseDbo{RenewalReference: (*dbo4askstage.PurchaseRenewalReference)(p.RenewalReference), NextRenewal: (*dbo4askstage.PurchaseNextRenewal)(p.NextRenewal), PayerUserID: p.Scope.PayerUserID, OrderID: p.OrderID, PaymentID: p.PaymentID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Units: p.Offer.Units, PaidCents: p.AmountPaidCents(), SingleCents: p.Offer.SingleCents, DiscountCents: p.DiscountCents, DiscountCode: p.DiscountCode, PaidAt: p.PaidAt, PeriodStart: p.Start, PeriodEnd: p.End, Revision: int64(p.Revision), Restricted: p.Restricted, Closed: p.Closed, StoppedAt: p.StoppedAt, PendingReturn: storedQuote(p.Pending), ReturnReceipt: storedQuote(p.Receipt), Uses: make([]dbo4askstage.PurchaseUse, 0, len(p.Uses))}
 	for _, u := range p.Uses {
 		r.Uses = append(r.Uses, dbo4askstage.PurchaseUse{ShowID: u.ShowID, Delivered: u.Delivered})
 		if u.Delivered {
@@ -31,10 +31,12 @@ func fromPurchase(p s.Purchase) *dbo4askstage.PurchaseDbo {
 	return r
 }
 func toPurchase(spaceID, id string, r *dbo4askstage.PurchaseDbo) (s.Purchase, error) {
-	if !validID(id) || r.Revision < 1 || r.Revision == math.MaxInt64 || r.Delivered < 0 || r.Reserved < 0 || r.Reserved+r.Delivered != len(r.Uses) || len(r.Uses) > r.Units {
+	// S6: paidCents is the amount paid; the offer's price is it plus the
+	// stored discount.
+	if !validID(id) || r.DiscountCents < 0 || r.Revision < 1 || r.Revision == math.MaxInt64 || r.Delivered < 0 || r.Reserved < 0 || r.Reserved+r.Delivered != len(r.Uses) || len(r.Uses) > r.Units {
 		return s.Purchase{}, s.ErrInvalid
 	}
-	st := s.Settlement{OrderID: r.OrderID, ID: id, PaymentID: r.PaymentID, Scope: s.Scope{SpaceID: spaceID, PayerUserID: r.PayerUserID}, Offer: s.Offer{Plan: r.Plan, Tier: r.Tier, Units: r.Units, PaidCents: r.PaidCents, SingleCents: r.SingleCents}, PaidAt: r.PaidAt, Start: r.PeriodStart, End: r.PeriodEnd}
+	st := s.Settlement{OrderID: r.OrderID, ID: id, PaymentID: r.PaymentID, Scope: s.Scope{SpaceID: spaceID, PayerUserID: r.PayerUserID}, Offer: s.Offer{Plan: r.Plan, Tier: r.Tier, Units: r.Units, PaidCents: r.PaidCents + r.DiscountCents, SingleCents: r.SingleCents}, PaidAt: r.PaidAt, Start: r.PeriodStart, End: r.PeriodEnd, DiscountCents: r.DiscountCents, DiscountCode: r.DiscountCode}
 	var b s.Book
 	if err := b.ApplySettlement(st); err != nil {
 		return s.Purchase{}, err

@@ -152,3 +152,62 @@ func TestCompetingPilotCountsCannotBothConfirm(t *testing.T) {
 	actual := readRecord[d.ShowDbo](t, e.db, dal4askstage.NewShowKey(testShow))
 	require.Equal(t, stored, actual)
 }
+
+// Evidence older than the delivery check accepts can be confirmed again;
+// current evidence never is.
+func TestExpiredAudienceEvidenceCanBeConfirmedAgain(t *testing.T) {
+	e := planEnv(t)
+	ctx := t.Context()
+	channel := d.ShowChannel{Platform: "twitch", Handle: "@pilot"}
+	e.f.requireAudienceOperator = func(context.Context, dal.ReadTransaction, string, coretypes.SpaceID, string) error { return nil }
+	maxAge := 24 * time.Hour
+	now := e.clock.now()
+	old := now.Add(-maxAge)
+	req := func(count int64) ConfirmShowAudienceRequest {
+		return ConfirmShowAudienceRequest{ShowRequest: ShowRequest{SpaceID: testShow.SpaceID, ShowID: testShow.ShowID}, Channel: channel, Subscribers: &count}
+	}
+	put := func(level d.ShowLevel) {
+		level.Kind = d.LevelVideo
+		putShow(t, e.db, testShow, &d.ShowDbo{Kind: d.ShowKind, CreatedBy: organiser.UserID, Channel: &channel, State: d.ShowStatePlanning, Level: &level})
+	}
+	stored := func() *d.ShowLevel { return readRecord[d.ShowDbo](t, e.db, dal4askstage.NewShowKey(testShow)).Level }
+	confirmedAt := func(at time.Time) d.ShowLevel {
+		return d.ShowLevel{Source: "confirmed", Subscribers: new(int64(500)), Band: "up to 999", ConfirmedBy: new("operator_a"), ConfirmedAt: &at}
+	}
+
+	// Without a configured maximum age nothing expires.
+	put(confirmedAt(old))
+	require.ErrorIs(t, e.f.ConfirmShowAudience(ctx, organiser, req(1500)), ErrStale)
+
+	e.f.redemptionAudience = &RedemptionAudience{MaxAge: maxAge}
+	require.NoError(t, e.f.ConfirmShowAudience(ctx, organiser, req(1500)))
+	level := stored()
+	require.Equal(t, int64(1500), *level.Subscribers)
+	require.Equal(t, organiser.UserID, *level.ConfirmedBy)
+	require.True(t, now.Equal(*level.ConfirmedAt))
+
+	// The same count by the same operator also refreshes an expired one.
+	expired := confirmedAt(old)
+	expired.ConfirmedBy, expired.Subscribers, expired.Band = &organiser.UserID, new(int64(1500)), level.Band
+	put(expired)
+	require.NoError(t, e.f.ConfirmShowAudience(ctx, organiser, req(1500)))
+	require.True(t, now.Equal(*stored().ConfirmedAt))
+
+	// An expired read is replaced by a manual assessment.
+	put(d.ShowLevel{Source: "read", Subscribers: new(int64(20)), Band: "up to 999", ReadAt: old})
+	require.NoError(t, e.f.ConfirmShowAudience(ctx, organiser, req(30)))
+	level = stored()
+	require.Equal(t, "confirmed", level.Source)
+	require.True(t, level.ReadAt.IsZero())
+
+	// Current, future or incomplete evidence is never overwritten.
+	for name, l := range map[string]d.ShowLevel{
+		"current":    confirmedAt(now.Add(-maxAge + time.Minute)),
+		"future":     confirmedAt(now.Add(time.Hour)),
+		"incomplete": {Source: "confirmed", Subscribers: new(int64(500)), Band: "up to 999", ConfirmedAt: &old},
+		"fresh read": {Source: "read", Subscribers: new(int64(20)), Band: "up to 999", ReadAt: now},
+	} {
+		put(l)
+		require.ErrorIs(t, e.f.ConfirmShowAudience(ctx, organiser, req(1500)), ErrStale, name)
+	}
+}

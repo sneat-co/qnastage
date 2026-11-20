@@ -8,6 +8,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
@@ -84,10 +85,17 @@ func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.Di
 	if err != nil {
 		return "retry_later", err
 	}
+	var release *FirstPurchaseStep
 	err = h.facade.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		release = nil
 		s, err := readShow(ctx, tx, show)
 		if err != nil {
 			return err
+		}
+		if supersededAttempt(s, payment) {
+			// An earlier attempt's checkout lapsed: it is closed, and its
+			// claim was released before the show moved to a new charge.
+			return nil
 		}
 		if !originalFeedbackShow(s, payment) {
 			return ErrInvalidState
@@ -107,12 +115,30 @@ func (h *SingleShowFeedback) HandleDirectChargeEvent(ctx context.Context, e p.Di
 		if charge.State != "checkout" && charge.State != "expired" {
 			return ErrInvalidState
 		}
+		// Paymentus proves the checkout expired unpaid: its discount claim is
+		// released (read first). A late payment would still settle and
+		// consume the discount again (PrepareFirstPurchaseTx).
+		if s.Terms != nil {
+			if release, err = h.facade.discounts.PrepareReleaseTx(ctx, tx, showpurchase.ReleaseCheckoutExpired, s.Terms.By, charge.DiscountCode, charge.ID); err != nil {
+				return err
+			}
+		}
+		if err = release.Write(ctx, tx); err != nil {
+			return err
+		}
 		return write(ctx, tx, key, seq, set("expired", "charge", "state"))
 	})
 	if err != nil {
 		return "retry_later", err
 	}
+	release.AfterCommit(ctx)
 	return "accepted", nil
+}
+
+// supersededAttempt reports whether payment is of an earlier attempt's
+// charge than the show's current one.
+func supersededAttempt(s *dbo4askstage.ShowDbo, payment SingleShowPayment) bool {
+	return s.Charge != nil && s.Charge.ID != payment.ChargeID && payment.Attempt < s.Charge.Attempt
 }
 
 func originalFeedbackShow(s *dbo4askstage.ShowDbo, payment SingleShowPayment) bool {

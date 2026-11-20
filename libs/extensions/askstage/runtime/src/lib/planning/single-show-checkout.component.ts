@@ -32,9 +32,15 @@ import {
   singleShowQuoteIdentity,
   singleShowTestCheckoutURL,
   type SingleShowRef,
+  singleShowPaidCents,
   validSingleShowQuote,
   type SingleShowQuote,
 } from './single-show-checkout-api';
+import {
+  AskstageDiscountLinks,
+  appliedDiscount,
+  discountReasonText,
+} from './discount-links';
 
 // Entry: the existing organizer's single-show handoff on /:code. Checkout returns
 // to that same server-derived show address; a cold reload reads a fresh offer.
@@ -118,6 +124,22 @@ import {
                 {{ price(offer.priceCents) }} EUR, including VAT</ion-label
               ></ion-item
             >
+            @if (offer.discount; as d) {
+              @if (applied(d, offer.priceCents)) {
+                <ion-item data-test="single-show-discount"
+                  ><ion-label class="ion-text-wrap"
+                    >First-purchase discount: −{{ price(d.discountCents) }} ·
+                    you pay {{ price(d.paidCents) }} EUR</ion-label
+                  ></ion-item
+                >
+              } @else {
+                <ion-item data-test="single-show-no-discount"
+                  ><ion-label class="ion-text-wrap">{{
+                    reasonText(d.reason)
+                  }}</ion-label></ion-item
+                >
+              }
+            }
             <ion-item
               ><ion-label class="ion-text-wrap"
                 >Scheduled start: {{ start(offer.scheduledStart) }}</ion-label
@@ -155,7 +177,7 @@ import {
               >
                 I agree to terms {{ offer.terms.version }} and refund terms
                 {{ offer.terms.refundTerms }} for this show at
-                {{ price(offer.priceCents) }} EUR.
+                {{ price(paidOf(offer)) }} EUR.
               </ion-checkbox>
             </ion-item>
           </ion-list>
@@ -198,6 +220,10 @@ export class SingleShowCheckoutComponent {
   protected readonly principal = signal<string | undefined>(undefined);
   protected readonly audienceBracket = paidShowAudienceBracket;
   protected readonly policyURL = singleShowPolicyURL;
+  private readonly discountLinks = inject(AskstageDiscountLinks);
+  protected readonly applied = appliedDiscount;
+  protected readonly reasonText = discountReasonText;
+  protected readonly paidOf = singleShowPaidCents;
   /** A demo has no channel or audience tier, even if the answer carries an empty channel. */
   protected readonly isDemo = (offer: SingleShowQuote) =>
     !!offer.demo || !!this.show().level.demo;
@@ -254,10 +280,13 @@ export class SingleShowCheckoutComponent {
   }
 
   private refOf(show: PlannedShow): SingleShowRef {
+    // The demo never takes a discount.
+    const codes = show.level.demo ? [] : this.discountLinks.codes();
     return {
       spaceID: show.spaceID,
       showID: show.id,
       ...(show.level.demo ? { demo: true as const } : {}),
+      ...(codes.length ? { discountCodes: codes } : {}),
     };
   }
 
@@ -378,6 +407,11 @@ export class SingleShowCheckoutComponent {
           chargeID: checkout.chargeID,
           createdAt: Date.now(),
         });
+        // A discount this checkout proved can never apply is forgotten.
+        this.discountLinks.settle(
+          ref.discountCodes ?? [],
+          fresh.discount?.reason,
+        );
         this.navigate(url);
       } else {
         this.accepted.set(false);

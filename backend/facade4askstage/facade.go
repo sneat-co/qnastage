@@ -279,6 +279,25 @@ type Options struct {
 	// (referral.go). Without it create_show reads and writes nothing for
 	// referrals.
 	Referrals Referrals
+	// FirstDiscounts and ChannelDiscounts enable first-purchase discounts
+	// (discounts.go): the €15 voucher and €10 codes, their Studio routes and
+	// the single-show checkout's discount. Both must be set; with either nil
+	// (a nil pointer included) the feature is off and nothing changes.
+	//
+	// Do not turn discounts off once live (the host leaves both nil when the
+	// Invitus discount key is unset). A discounted charge paid while they are
+	// off settles without consuming its discount: the payer's first purchase
+	// is still recorded, and the incident logged, only through FirstPurchases
+	// (the host binds a keyless recorder for this); its voucher or code and
+	// channel stay reserved until their holds lapse and are then free to fund
+	// another payer's discount. With no recorder bound either, nothing is
+	// recorded or logged.
+	FirstDiscounts   FirstDiscounts
+	ChannelDiscounts ChannelDiscounts
+	// FirstPurchases records a payer's first purchase (D3 firstPurchaseAt)
+	// at every eligible non-demo paid settlement, whether discounts are on
+	// or off: a fact about the purchase. FirstDiscounts serves it when set.
+	FirstPurchases FirstPurchaseRecorder
 
 	limitFollowUpPlacements bool
 }
@@ -365,7 +384,11 @@ type Facade struct {
 	videoFailed func(show dal4askstage.ShowRef, err error)
 	// referrals is Options.Referrals.
 	referrals Referrals
-	calls     atomic.Uint64 // numbers calls, for a token a repeated request cannot share
+	// discounts is the first-purchase discount desk, nil when off.
+	discounts *FirstDiscountDesk
+	// firstPurchases records first purchases when the desk is off.
+	firstPurchases *FirstPurchaseMarker
+	calls          atomic.Uint64 // numbers calls, for a token a repeated request cannot share
 	// sweepQuery, when set, replaces the sweep's query (tests only: the
 	// in-memory adapter cannot continue a query ordered by a field).
 	sweepQuery func(ctx context.Context, now time.Time, after dal.Cursor) ([]record.Record, dal.Cursor, error)
@@ -408,6 +431,12 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	if f.random == nil {
 		f.random = rand.Reader
 	}
+	f.discounts = NewFirstDiscountDesk(db, o.FirstDiscounts, o.ChannelDiscounts, f.clock)
+	recorder := o.FirstPurchases
+	if unbound(recorder) && !unbound(o.FirstDiscounts) {
+		recorder = o.FirstDiscounts
+	}
+	f.firstPurchases = NewFirstPurchaseMarker(recorder)
 	return f
 }
 

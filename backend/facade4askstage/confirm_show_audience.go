@@ -3,6 +3,7 @@ package facade4askstage
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
@@ -30,6 +31,10 @@ type ConfirmShowAudienceRequest struct {
 
 // ConfirmShowAudience records the first manual assessment of an unbooked video
 // plan. A replay of the same assessment retains the original verifier and time.
+// Once the plan's audience evidence (a read or a confirmation) is older than
+// the delivery check accepts (RedemptionAudience.MaxAge), checkout can no
+// longer use it, so a new assessment replaces it; current evidence is never
+// overwritten, so two competing counts cannot both confirm.
 func (f *Facade) ConfirmShowAudience(ctx context.Context, caller Caller, req ConfirmShowAudienceRequest) error {
 	if f.requireAudienceOperator == nil || !callInID.MatchString(caller.UserID) ||
 		strings.HasPrefix(caller.UserID, "__") && strings.HasSuffix(caller.UserID, "__") {
@@ -66,19 +71,37 @@ func (f *Facade) ConfirmShowAudience(ctx context.Context, caller Caller, req Con
 		if now.IsZero() {
 			return ErrInvalidState
 		}
-		if level.Source != "" {
+		if level.Source != "" && f.audienceExpired(level, now) {
+			level.ReadAt = time.Time{} // a fresh assessment replaces the expired evidence
+		} else if level.Source != "" {
 			if level.Source == "confirmed" && level.Subscribers != nil && *level.Subscribers == *req.Subscribers &&
 				level.Band == band && level.ConfirmedBy != nil && *level.ConfirmedBy == caller.UserID &&
 				level.ConfirmedAt != nil && !level.ConfirmedAt.IsZero() && !level.ConfirmedAt.After(now) {
 				return nil
 			}
 			return ErrStale
-		}
-		if level.Subscribers != nil || level.Band != "" || !level.ReadAt.IsZero() || level.ConfirmedAt != nil || level.ConfirmedBy != nil {
+		} else if level.Subscribers != nil || level.Band != "" || !level.ReadAt.IsZero() || level.ConfirmedAt != nil || level.ConfirmedBy != nil {
 			return ErrStale
 		}
 		level.Source, level.Subscribers, level.Band = "confirmed", req.Subscribers, band
 		level.ConfirmedBy, level.ConfirmedAt = &caller.UserID, &now
 		return tx.Update(ctx, key, []update.Update{set(level, dbo4askstage.FieldLevel)})
 	})
+}
+
+// audienceExpired reports whether level's complete evidence is past the
+// delivery check's maximum age at now. Without a configured age nothing
+// expires here; incomplete or future evidence is not expired.
+func (f *Facade) audienceExpired(level *dbo4askstage.ShowLevel, now time.Time) bool {
+	if f.redemptionAudience == nil || f.redemptionAudience.MaxAge <= 0 {
+		return false
+	}
+	var sampled time.Time
+	switch {
+	case level.Source == "read":
+		sampled = level.ReadAt
+	case level.Source == "confirmed" && level.ConfirmedAt != nil && level.ConfirmedBy != nil:
+		sampled = *level.ConfirmedAt
+	}
+	return !sampled.IsZero() && !sampled.After(now) && !now.Before(sampled.Add(f.redemptionAudience.MaxAge))
 }

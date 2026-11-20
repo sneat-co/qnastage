@@ -1,6 +1,7 @@
 package showpurchase
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -20,6 +21,10 @@ type Settlement struct {
 	Scope              Scope
 	Offer              Offer
 	PaidAt, Start, End time.Time
+	// DiscountCents and DiscountCode are the order's first-purchase discount
+	// (S6); the payment paid AmountPaidCents.
+	DiscountCents int
+	DiscountCode  string
 }
 type Use struct {
 	ShowID    string
@@ -63,7 +68,7 @@ type Book []Purchase
 // ApplySettlement is called inside the owning store's serialized transaction.
 // Never re-price a historical purchase from today's catalogue on a retry.
 func (b *Book) ApplySettlement(s Settlement) error {
-	if s.OrderID == "" || s.ID == "" || s.PaymentID == "" || s.Scope.SpaceID == "" || s.Scope.PayerUserID == "" || s.PaidAt.IsZero() || s.Start.IsZero() || !s.End.After(s.Start) {
+	if s.OrderID == "" || s.ID == "" || s.PaymentID == "" || s.Scope.SpaceID == "" || s.Scope.PayerUserID == "" || s.PaidAt.IsZero() || s.Start.IsZero() || !s.End.After(s.Start) || !s.validDiscount() {
 		return ErrInvalid
 	}
 	s.PaidAt, s.Start, s.End = s.PaidAt.UTC(), s.Start.UTC(), s.End.UTC()
@@ -208,12 +213,7 @@ func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time
 			}
 		}
 	}
-	slices.SortFunc(candidates, func(a, b *Purchase) int {
-		if order := a.Start.Compare(b.Start); order != 0 {
-			return order
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
+	slices.SortFunc(candidates, func(a, b *Purchase) int { return redemptionOrder(a, b, tier) })
 	for _, p := range candidates {
 		if err := check(p); err != nil {
 			if errors.Is(err, ErrFundingRestricted) {
@@ -235,6 +235,28 @@ func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time
 		return nil, ErrRedemptionAudienceExceedsBand
 	}
 	return nil, ErrConflict
+}
+
+// redemptionOrder is the order a show of tier draws on covering purchases
+// (founder, 2026-11-20: "Matching tier first"): a purchase of the show's own
+// tier first, then the cheapest that covers it (the lowest price per show),
+// and only on a tie the oldest start, then the invoice ID.
+func redemptionOrder(a, b *Purchase, tier string) int {
+	if ownA, ownB := a.Offer.Tier == tier, b.Offer.Tier == tier; ownA != ownB {
+		if ownA {
+			return -1
+		}
+		return 1
+	} else if !ownA {
+		// a's price per show against b's, without division.
+		if c := cmp.Compare(int64(a.Offer.PaidCents)*int64(b.Offer.Units), int64(b.Offer.PaidCents)*int64(a.Offer.Units)); c != 0 {
+			return c
+		}
+	}
+	if order := a.Start.Compare(b.Start); order != 0 {
+		return order
+	}
+	return strings.Compare(a.ID, b.ID)
 }
 
 // Finish applies the authoritative outcome of the reserved show. The owning
@@ -295,7 +317,7 @@ func (p Purchase) ReturnFacts(now time.Time) (ReturnFacts, error) {
 		return ReturnFacts{}, ErrConflict
 	}
 	u := p.Summary(now)
-	return ReturnFacts{int64(p.Offer.PaidCents), int64(p.Offer.SingleCents), int64(p.Offer.Units), int64(u.Delivered), int64(u.Reserved), strconv.FormatUint(p.Revision, 10), p.Offer.Recurring()}, nil
+	return ReturnFacts{int64(p.AmountPaidCents()), int64(p.Offer.SingleCents), int64(p.Offer.Units), int64(u.Delivered), int64(u.Reserved), strconv.FormatUint(p.Revision, 10), p.Offer.Recurring()}, nil
 }
 
 // PrepareReturn pins a validated Paymentus quote while its external provider

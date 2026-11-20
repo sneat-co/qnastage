@@ -190,6 +190,37 @@ type ShowCharge struct {
 	CancelEpisode int64  `json:"cancelEpisode" firestore:"cancelEpisode"`
 	// Dispute's shape is not defined by the sheet; it is kept as stored.
 	Dispute any `json:"dispute" firestore:"dispute"`
+	// DiscountCents and DiscountCode are S6 (storage r3, approved
+	// 2026-11-20): the first-purchase discount frozen on this charge, taken
+	// off level.priceMinor. The charge's paid amount is PaidMinor.
+	DiscountCents int64  `json:"discountCents,omitempty" firestore:"discountCents,omitempty"`
+	DiscountCode  string `json:"discountCode,omitempty" firestore:"discountCode,omitempty"`
+	// Attempt (S6; founder, 2026-11-20: "Approve attempt field
+	// (Recommended)") numbers the show's charges. A discounted charge has one
+	// checkout, so after it lapses the next checkout is a new charge with
+	// attempt+1. Absent (0) is the show's first charge, under the original
+	// product key show:<space>:<show>:pay; attempt n >= 1 is under
+	// show:<space>:<show>:pay:<n> (facade4askstage.SingleShowChargeKeyAt).
+	Attempt int `json:"attempt,omitempty" firestore:"attempt,omitempty"`
+}
+
+// NeedsNewCharge reports whether the next checkout of a show whose current
+// charge is c is a new charge: c lapsed (expired) after its one discounted
+// checkout, or discount IDs are presented to a lapsed full-price charge.
+func (c *ShowCharge) NeedsNewCharge(discountPresented bool) bool {
+	return c != nil && c.State == "expired" && (c.DiscountCents > 0 || discountPresented)
+}
+
+// PaidMinor is what the show's charge pays: the level's price less the
+// charge's first-purchase discount (S6). Without a charge it is the price.
+func (s *ShowDbo) PaidMinor() int64 {
+	if s.Level == nil {
+		return 0
+	}
+	if s.Charge == nil {
+		return s.Level.PriceMinor
+	}
+	return s.Level.PriceMinor - s.Charge.DiscountCents
 }
 
 // ShowRefund is the show record's "refund", set once (T12).

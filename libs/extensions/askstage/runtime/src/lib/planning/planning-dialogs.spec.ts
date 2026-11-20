@@ -80,7 +80,9 @@ describe('IonicPlanningDialogs', () => {
     });
     const { dialogs, toasts, presented } = setup(undefined);
     await dialogs.shareLink('rc8zf4');
-    expect(toasts[0].message).toBe('Your plan is ready: askstage.tv/show/rc8zf4');
+    expect(toasts[0].message).toBe(
+      'Your plan is ready: askstage.tv/show/rc8zf4',
+    );
     expect(presented).toEqual(['toast']);
     const copy = toasts[0].buttons.find((b) => b.text === 'Copy');
     copy?.handler?.();

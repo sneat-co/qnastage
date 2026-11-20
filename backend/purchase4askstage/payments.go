@@ -111,7 +111,7 @@ func (r *payments) verified(ctx context.Context, scope s.Scope, id string) (lot 
 	if err != nil || lot.Closed {
 		return
 	}
-	paid := p.TestHostedPayment{OrderID: lot.OrderID, InvoiceID: id, PaymentID: lot.PaymentID, Currency: "EUR", AmountMinor: int64(lot.Offer.PaidCents), PaidAt: lot.PaidAt}
+	paid := p.TestHostedPayment{OrderID: lot.OrderID, InvoiceID: id, PaymentID: lot.PaymentID, Currency: "EUR", AmountMinor: int64(lot.AmountPaidCents()), PaidAt: lot.PaidAt}
 	if lot.Offer.Recurring() {
 		paid.Start, paid.End = lot.Start, lot.End
 	}

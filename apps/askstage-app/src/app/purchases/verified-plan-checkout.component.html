@@ -120,9 +120,24 @@
       <dd>
         {{ q.amountMinor / (100 * units[q.plan]) | currency: q.currency }}
       </dd>
+      @if (q.discount; as d) {
+        @if (applied(d, q.amountMinor)) {
+          <dt>List price</dt>
+          <dd data-test="pack-list-price">
+            {{ q.amountMinor / 100 | currency: q.currency }}
+          </dd>
+          <dt>First-purchase discount</dt>
+          <dd data-test="pack-discount">
+            −{{ d.discountCents / 100 | currency: q.currency }}
+          </dd>
+        } @else {
+          <dt>Discount</dt>
+          <dd data-test="pack-no-discount">{{ reasonText(d.reason) }}</dd>
+        }
+      }
       <dt>Amount to pay</dt>
       <dd>
-        {{ q.amountMinor / 100 | currency: q.currency }}
+        {{ paidOf(q) / 100 | currency: q.currency }}
         @switch (q.plan) {
           @case ('weekly') {
             for this four-week period

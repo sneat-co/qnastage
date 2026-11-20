@@ -70,6 +70,8 @@ func TestBoundedRenewalRechecksAndAcceptsOnlyOneChangedPricePeriod(t *testing.T)
 			db := sneatcoretesting.NewInMemoryTestDB()
 			store, err := NewStore(db, funding, func() time.Time { return now })
 			require.NoError(t, err)
+			first := &firstPurchasesProbe{}
+			store.WithFirstPurchases(first)
 			scope := s.Scope{SpaceID: "spacealpha", PayerUserID: "payer"}
 			offer, _ := s.SelectOffer("weekly", tc.original)
 			orig := s.Order{ID: "original", Scope: scope, Offer: offer}
@@ -163,6 +165,9 @@ func TestBoundedRenewalRechecksAndAcceptsOnlyOneChangedPricePeriod(t *testing.T)
 			require.ErrorIs(t, prove(spliced, current.ID, end), s.ErrConflict)
 			require.NoError(t, service.SettleReviewed(ctx, paid, successor))
 			require.NoError(t, service.SettleReviewed(ctx, paid, successor))
+			// The subscription's first period used up the first purchase; its
+			// renewal records nothing.
+			require.Equal(t, []string{"payer||original"}, first.calls)
 			now = end.Add(time.Hour)
 			_, err = authority.Authorize(ctx, scope, current.ID)
 			require.ErrorIs(t, err, s.ErrConflict)

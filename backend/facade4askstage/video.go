@@ -197,6 +197,7 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 	if err := req.validatePicture(); err != nil {
 		return nil, err
 	}
+	asked := req // as sent: the resolved destinations replace its targets below
 	var pic *goLivePicture
 	checkPorts := func() error {
 		if err := validateVideoTargets(req.Target, req.SecondTarget, f.streamer); err != nil {
@@ -237,6 +238,9 @@ func (f *Facade) StartVideoShow(ctx context.Context, caller Caller, req VideoSta
 			}
 		}
 		if s, err = readShow(ctx, tx, show); err != nil {
+			return err
+		}
+		if err := f.paidChannelGate(ctx, tx, s, asked); err != nil {
 			return err
 		}
 		if err := f.videoPurchaseGate(ctx, tx, show, s, approved); err != nil {
