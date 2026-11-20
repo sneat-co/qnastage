@@ -1,6 +1,7 @@
 package showpurchase
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -212,12 +213,7 @@ func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time
 			}
 		}
 	}
-	slices.SortFunc(candidates, func(a, b *Purchase) int {
-		if order := a.Start.Compare(b.Start); order != 0 {
-			return order
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
+	slices.SortFunc(candidates, func(a, b *Purchase) int { return redemptionOrder(a, b, tier) })
 	for _, p := range candidates {
 		if err := check(p); err != nil {
 			if errors.Is(err, ErrFundingRestricted) {
@@ -239,6 +235,28 @@ func (b Book) ReserveFunded(scope Scope, showID, tier string, at, scheduled time
 		return nil, ErrRedemptionAudienceExceedsBand
 	}
 	return nil, ErrConflict
+}
+
+// redemptionOrder is the order a show of tier draws on covering purchases
+// (founder, 2026-11-20: "Matching tier first"): a purchase of the show's own
+// tier first, then the cheapest that covers it (the lowest price per show),
+// and only on a tie the oldest start, then the invoice ID.
+func redemptionOrder(a, b *Purchase, tier string) int {
+	if ownA, ownB := a.Offer.Tier == tier, b.Offer.Tier == tier; ownA != ownB {
+		if ownA {
+			return -1
+		}
+		return 1
+	} else if !ownA {
+		// a's price per show against b's, without division.
+		if c := cmp.Compare(int64(a.Offer.PaidCents)*int64(b.Offer.Units), int64(b.Offer.PaidCents)*int64(a.Offer.Units)); c != 0 {
+			return c
+		}
+	}
+	if order := a.Start.Compare(b.Start); order != 0 {
+		return order
+	}
+	return strings.Compare(a.ID, b.ID)
 }
 
 // Finish applies the authoritative outcome of the reserved show. The owning

@@ -2,6 +2,7 @@ package showpurchase
 
 import (
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -432,4 +433,50 @@ func TestRedemptionUsesFundedCapacityWithoutChannelAffinity(t *testing.T) {
 		require.False(t, (Offer{Tier: tier}).CoversTier("0"))
 	}
 	require.False(t, (Offer{Tier: "5"}).CoversTier("6"))
+}
+
+// A show draws on a purchase of its own tier first, then the cheapest that
+// covers it, and only on a tie the oldest (founder: "Matching tier first").
+func TestRedemptionMatchesTierFirstThenCheapest(t *testing.T) {
+	at := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	scope := Scope{"creator", "payer"}
+	check := func(*Purchase) error { return nil }
+	book := func(t *testing.T, packs ...[3]string) Book { // plan, tier, id; older first
+		t.Helper()
+		var b Book
+		for i, p := range packs {
+			offer, err := SelectOffer(p[0], p[1])
+			require.NoError(t, err)
+			start := at.Add(time.Duration(i-len(packs)) * time.Hour)
+			require.NoError(t, b.ApplySettlement(Settlement{ID: p[2], PaymentID: "pi" + p[2], OrderID: "order" + p[2], Scope: scope, Offer: offer, Start: start, End: start.AddDate(1, 0, 0), PaidAt: start}))
+		}
+		return b
+	}
+	t.Run("own tier before an older larger pack", func(t *testing.T) {
+		b := book(t, [3]string{"pack5", "4", "older-tier4"}, [3]string{"pack5", "0", "tier0"})
+		for i := range 5 {
+			p, err := b.ReserveFunded(scope, "show"+strconv.Itoa(i), "0", at, at, check)
+			require.NoError(t, err)
+			require.Equal(t, "tier0", p.ID, "the tier-0 pack has units left")
+		}
+		p, err := b.ReserveFunded(scope, "show5", "0", at, at, check)
+		require.NoError(t, err)
+		require.Equal(t, "older-tier4", p.ID) // only once the own tier is used up
+	})
+	t.Run("cheapest covering pack when none matches", func(t *testing.T) {
+		b := book(t, [3]string{"pack5", "4", "tier4"}, [3]string{"pack5", "2", "tier2"}, [3]string{"pack5", "3", "tier3"})
+		p, err := b.ReserveFunded(scope, "show", "1", at, at, check)
+		require.NoError(t, err)
+		require.Equal(t, "tier2", p.ID)
+	})
+	t.Run("a tie falls back to the oldest", func(t *testing.T) {
+		b := book(t, [3]string{"pack5", "3", "old"}, [3]string{"pack5", "3", "new"})
+		p, err := b.ReserveFunded(scope, "show", "1", at, at, check)
+		require.NoError(t, err)
+		require.Equal(t, "old", p.ID)
+		own := book(t, [3]string{"pack10", "1", "old-own"}, [3]string{"pack5", "1", "new-own"})
+		p, err = own.ReserveFunded(scope, "show", "1", at, at, check)
+		require.NoError(t, err)
+		require.Equal(t, "old-own", p.ID) // own tier: oldest first, whatever the pack size
+	})
 }
