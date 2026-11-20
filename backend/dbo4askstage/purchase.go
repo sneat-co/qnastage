@@ -15,18 +15,23 @@ type PurchaseDbo struct {
 	Units            int                       `json:"units" firestore:"units"`
 	PaidCents        int                       `json:"paidCents" firestore:"paidCents"`
 	SingleCents      int                       `json:"singleCents" firestore:"singleCents"`
-	PaidAt           time.Time                 `json:"paidAt" firestore:"paidAt"`
-	PeriodStart      time.Time                 `json:"periodStart" firestore:"periodStart"`
-	PeriodEnd        time.Time                 `json:"periodEnd" firestore:"periodEnd"`
-	Reserved         int                       `json:"reserved" firestore:"reserved"`
-	Delivered        int                       `json:"delivered" firestore:"delivered"`
-	Uses             []PurchaseUse             `json:"uses" firestore:"uses"`
-	Revision         int64                     `json:"revision" firestore:"revision"`
-	Restricted       bool                      `json:"restricted" firestore:"restricted"`
-	Closed           bool                      `json:"closed" firestore:"closed"`
-	StoppedAt        *time.Time                `json:"stoppedAt,omitempty" firestore:"stoppedAt,omitempty"`
-	PendingReturn    *PurchaseReturn           `json:"pendingReturn,omitempty" firestore:"pendingReturn,omitempty"`
-	ReturnReceipt    *PurchaseReturn           `json:"returnReceipt,omitempty" firestore:"returnReceipt,omitempty"`
+	// DiscountCents and DiscountCode are S6: the first-purchase discount of
+	// the pack's order. PaidCents stays the amount paid (S6); the pack's
+	// list price is PaidCents + DiscountCents.
+	DiscountCents int             `json:"discountCents,omitempty" firestore:"discountCents,omitempty"`
+	DiscountCode  string          `json:"discountCode,omitempty" firestore:"discountCode,omitempty"`
+	PaidAt        time.Time       `json:"paidAt" firestore:"paidAt"`
+	PeriodStart   time.Time       `json:"periodStart" firestore:"periodStart"`
+	PeriodEnd     time.Time       `json:"periodEnd" firestore:"periodEnd"`
+	Reserved      int             `json:"reserved" firestore:"reserved"`
+	Delivered     int             `json:"delivered" firestore:"delivered"`
+	Uses          []PurchaseUse   `json:"uses" firestore:"uses"`
+	Revision      int64           `json:"revision" firestore:"revision"`
+	Restricted    bool            `json:"restricted" firestore:"restricted"`
+	Closed        bool            `json:"closed" firestore:"closed"`
+	StoppedAt     *time.Time      `json:"stoppedAt,omitempty" firestore:"stoppedAt,omitempty"`
+	PendingReturn *PurchaseReturn `json:"pendingReturn,omitempty" firestore:"pendingReturn,omitempty"`
+	ReturnReceipt *PurchaseReturn `json:"returnReceipt,omitempty" firestore:"returnReceipt,omitempty"`
 }
 type PurchaseUse struct {
 	ShowID    string `json:"showID" firestore:"showID"`

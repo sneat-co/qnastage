@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,10 +42,15 @@ func (s *directPrepareStub) PrepareTestCharge(ctx context.Context, actor string,
 	if s.prepareErr != nil {
 		return p.DirectChargePrepared{}, s.prepareErr
 	}
-	if s.prepared != nil && !reflect.DeepEqual(s.prepared.Original, q) {
+	if s.prepared != nil && s.prepared.Original.ProductKey == q.ProductKey && !reflect.DeepEqual(s.prepared.Original, q) {
 		return p.DirectChargePrepared{}, showpurchase.ErrConflict
 	}
-	prepared := p.DirectChargePrepared{ChargeID: "dc_unit_original", Original: copyDirectOriginal(q)}
+	// A charge per product key: the original key's, then each attempt's.
+	id := "dc_unit_original"
+	if _, n, ok := strings.Cut(q.ProductKey, ":pay:"); ok {
+		id += "_" + n
+	}
+	prepared := p.DirectChargePrepared{ChargeID: id, Original: copyDirectOriginal(q)}
 	err := s.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error { return product(ctx, tx, prepared) })
 	if err != nil {
 		return p.DirectChargePrepared{}, err

@@ -13,9 +13,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonCard } from '@ionic/angular/ion-card';
 import { IonCardContent } from '@ionic/angular/ion-card-content';
+import { IonItemDivider } from '@ionic/angular/ion-item-divider';
+import { IonLabel } from '@ionic/angular/ion-label';
 import { SneatApiService } from '@sneat/api';
 import { SneatAuthStateService } from '@sneat/auth-core';
-import { ASKSTAGE_REFERRAL_CONFIG } from '@sneat/extension-askstage';
+import {
+  ASKSTAGE_REFERRAL_CONFIG,
+  CopyLinkComponent,
+} from '@sneat/extension-askstage';
 import { distinctUntilChanged, firstValueFrom, map } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
@@ -71,23 +76,28 @@ export class PartnerLinks {
 @Component({
   selector: 'askstage-partner-link',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IonCard, IonCardContent, IonButton, RouterLink],
+  imports: [
+    IonCard,
+    IonCardContent,
+    IonItemDivider,
+    IonLabel,
+    IonButton,
+    RouterLink,
+    CopyLinkComponent,
+  ],
   template: `
     @if (links.enabled && user()) {
-      <ion-card>
+      <ion-card data-test="partner-link">
+        <ion-item-divider color="light">
+          <ion-label><h2>Your creator referral link</h2></ion-label>
+        </ion-item-divider>
         <ion-card-content>
-          <h2>Your creator referral link</h2>
           @if (url(); as link) {
-            <label
-              >Referral link<input
-                readonly
-                [value]="link"
-                (focus)="field.select()"
-                #field
-            /></label>
-            <ion-button (click)="copy()" [disabled]="busy()"
-              >Copy link</ion-button
-            >
+            <askstage-copy-link
+              label="Referral link"
+              manual="Select the referral link and copy it manually."
+              [url]="link"
+            />
           } @else {
             <ion-button (click)="get()" [disabled]="busy()"
               >Get referral link</ion-button
@@ -107,8 +117,6 @@ export class PartnerLinks {
       </p>
     }
   `,
-  styles:
-    'input { display:block; box-sizing:border-box; width:100%; font:inherit; padding:.45rem; }',
 })
 export class PartnerLinkComponent {
   readonly directEntry = input(false);
@@ -165,21 +173,6 @@ export class PartnerLinkComponent {
       } else {
         this.message.set('Your referral link is unavailable. Try again later.');
       }
-    } finally {
-      if (visit === this.visit) this.busy.set(false);
-    }
-  }
-
-  protected async copy() {
-    if (!this.user() || !this.url() || this.busy()) return;
-    const visit = this.visit;
-    this.busy.set(true);
-    try {
-      await navigator.clipboard.writeText(this.url());
-      if (visit === this.visit) this.message.set('Link copied.');
-    } catch {
-      if (visit === this.visit)
-        this.message.set('Select the referral link and copy it manually.');
     } finally {
       if (visit === this.visit) this.busy.set(false);
     }

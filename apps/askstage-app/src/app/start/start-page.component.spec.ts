@@ -9,6 +9,7 @@ import {
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthPanelComponent } from '@sneat/auth-ui';
 import {
+  AskstageDiscountLinks,
   ASKSTAGE_DEVICE_STORE,
   ASKSTAGE_TAB_STORE,
   ASKSTAGE_PLANNER,
@@ -78,6 +79,7 @@ describe('StartPageComponent (/start)', () => {
   let createShow: ReturnType<typeof vi.fn>;
   let device: Record<string, string>;
   let tab: Record<string, string>;
+  let captured: unknown[][];
 
   beforeEach(() => {
     signedIn = new BehaviorSubject<boolean | undefined>(false);
@@ -91,6 +93,7 @@ describe('StartPageComponent (/start)', () => {
     createShow = vi.fn(async () => SHOW);
     device = {};
     tab = {};
+    captured = [];
     TestBed.configureTestingModule({
       providers: [
         provideRouter(
@@ -116,6 +119,19 @@ describe('StartPageComponent (/start)', () => {
         { provide: OrganiserSpace, useValue: { ensure } },
         { provide: ASKSTAGE_PLANNING_API, useValue: { createShow } },
         { provide: ASKSTAGE_START_CHANNEL_API, useValue: channels },
+        {
+          provide: AskstageDiscountLinks,
+          useValue: {
+            capture: (voucher: unknown, code: unknown) => {
+              captured.push([voucher, code]);
+              return /^[A-Z2-9]{8,10}$/.test(String(voucher ?? code ?? ''));
+            },
+            effective: () =>
+              captured[captured.length - 1]?.[0]
+                ? ('voucher' as const)
+                : ('code' as const),
+          },
+        },
         {
           provide: ASKSTAGE_TAB_STORE,
           useValue: {
@@ -347,6 +363,18 @@ describe('StartPageComponent (/start)', () => {
       '/start?channel=twitch.tv%2Fthecreator&platform=twitch&code=%3Cscript%3E',
     );
     expect(url()).toBe('/studio/show/k7f2xm');
+  });
+
+  it("keeps a link's voucher or code with #155's discount links, before any show is drafted", async () => {
+    const h = await open('/start?code=ASK7QX2P');
+    expect(captured).toEqual([[undefined, 'ASK7QX2P']]);
+    expect(text(h, 'discount-note')).toContain('discount code');
+    expect(createShow).not.toHaveBeenCalled();
+  });
+
+  it('says nothing about a discount it could not keep', async () => {
+    const h = await open('/start?code=nope');
+    expect(has(h, 'discount-note')).toBe(false);
   });
 
   it('never drafts from a link alone: a /start?channel= link waits for Continue', async () => {

@@ -3,6 +3,7 @@ import { inject, Injectable, InjectionToken } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom } from 'rxjs';
 import type { ShowRefBody } from './planning-api';
+import { paidCentsOf, type FirstDiscount } from './discount-links';
 
 /** Explicit host opt-in for an authenticated, isolated TEST rehearsal only. */
 export const ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED =
@@ -26,6 +27,8 @@ export const DEMO_PRICE_CENTS = 500;
 /** A show reference that asks for the demo offer (`demo: true`; the tier is ignored). */
 export interface SingleShowRef extends ShowRefBody {
   readonly demo?: true;
+  /** First-purchase discount IDs this device holds (a voucher and/or a code). */
+  readonly discountCodes?: readonly string[];
 }
 
 export interface SingleShowQuote extends ShowRefBody {
@@ -39,6 +42,13 @@ export interface SingleShowQuote extends ShowRefBody {
   readonly channel?: { readonly platform: string; readonly handle: string };
   readonly quoteRevision: string;
   readonly terms: SingleShowTerms;
+  /** The first-purchase discount (priceCents is the list price), or why none applies. */
+  readonly discount?: FirstDiscount;
+}
+
+/** What the show's checkout charges: the list price less an applied discount. */
+export function singleShowPaidCents(q: SingleShowQuote): number {
+  return paidCentsOf(q.discount, q.priceCents);
 }
 
 export interface OpenSingleShowBody extends ShowRefBody {
@@ -48,6 +58,7 @@ export interface OpenSingleShowBody extends ShowRefBody {
   readonly priceCents: number;
   readonly currency: string;
   readonly quoteRevision: string;
+  readonly discountCodes?: readonly string[];
   readonly terms: {
     readonly accepted: true;
     readonly version: string;
@@ -173,5 +184,6 @@ export function singleShowQuoteIdentity(q: SingleShowQuote): string {
     q.terms.refundText,
     q.terms.termsURL,
     q.terms.refundTermsURL,
+    q.discount ?? null,
   ]);
 }

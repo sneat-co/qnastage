@@ -35,7 +35,12 @@ func (h *SingleShowFeedback) serviceLifecycle(ctx context.Context, event p.Direc
 		if err != nil {
 			return err
 		}
-		if !originalFeedbackShow(s, payment) || event.Summary.Paid < s.Level.PriceMinor {
+		if supersededAttempt(s, payment) {
+			// An earlier attempt's charge, refunded as superseded_attempt: its
+			// lifecycle events change nothing on the show and are acknowledged.
+			return nil
+		}
+		if !originalFeedbackShow(s, payment) || event.Summary.Paid < s.PaidMinor() {
 			return ErrInvalidState
 		}
 		ch := s.Charge
@@ -54,7 +59,7 @@ func (h *SingleShowFeedback) serviceLifecycle(ctx context.Context, event p.Direc
 			}
 			return write(ctx, tx, key, seq)
 		}
-		if episode != ch.CancelEpisode+1 || facts.ByRefunds+facts.ByDisputes < s.Level.PriceMinor || event.Summary.Returned < facts.ByRefunds+facts.ByDisputes {
+		if episode != ch.CancelEpisode+1 || facts.ByRefunds+facts.ByDisputes < s.PaidMinor() || event.Summary.Returned < facts.ByRefunds+facts.ByDisputes {
 			return ErrInvalidState
 		}
 		if episode == 1 {

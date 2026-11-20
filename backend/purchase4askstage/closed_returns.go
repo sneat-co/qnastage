@@ -70,7 +70,7 @@ func closedCardReceipt(spaceID string, row record.Record) (p.PurchaseReturnQuote
 	if lot.Offer.Recurring() {
 		kind = p.PurchaseReturnPeriod
 	}
-	expected, err := p.QuotePurchaseReturn(q.Ref, p.PurchaseReturnTerms{Kind: kind, Currency: q.Currency, Revision: q.Revision, PaidMinor: int64(stored.PaidCents), UnitMinor: int64(stored.SingleCents), Units: int64(stored.Units), Used: int64(stored.Delivered), Reserved: int64(stored.Reserved)})
+	expected, err := p.QuotePurchaseReturn(q.Ref, p.PurchaseReturnTerms{Kind: kind, Currency: q.Currency, Revision: q.Revision, PaidMinor: int64(lot.AmountPaidCents()), UnitMinor: int64(stored.SingleCents), Units: int64(stored.Units), Used: int64(stored.Delivered), Reserved: int64(stored.Reserved)})
 	if err != nil || expected != q {
 		return p.PurchaseReturnQuote{}, s.ErrInvalid
 	}

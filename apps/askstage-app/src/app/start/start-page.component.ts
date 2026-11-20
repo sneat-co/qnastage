@@ -63,6 +63,7 @@ import {
   ASKSTAGE_PLANNER,
   ASKSTAGE_PLANNING_API,
   ASKSTAGE_TAB_STORE,
+  AskstageDiscountLinks,
   COUNTERS_OF,
   DEFAULT_CALLER_SECONDS,
   DEFAULT_VISIBILITY,
@@ -662,6 +663,12 @@ export class StartPageComponent implements OnInit {
   private readonly lookup = inject(PlanLookup);
   private readonly device = inject(ASKSTAGE_DEVICE_STORE);
   private readonly tab = inject(ASKSTAGE_TAB_STORE);
+  /** #155's discount links: the one place a voucher or code is kept. */
+  private readonly discountLinks = inject(AskstageDiscountLinks);
+  /** A voucher or code from the link was kept for the first show and checkout. */
+  private readonly $discountHeld = signal<'voucher' | 'code' | undefined>(
+    undefined,
+  );
   /** Set once the page is gone: late answers never navigate (Neon review). */
   private destroyed = false;
 
@@ -781,9 +788,11 @@ export class StartPageComponent implements OnInit {
   });
 
   protected readonly $discountNote = computed(() => {
-    const d = this.$discount();
-    if (d['voucher']) return 'Your gift voucher comes with you to checkout.';
-    if (d['code']) return 'Your discount code comes with you to checkout.';
+    const held = this.$discountHeld();
+    if (held === 'voucher')
+      return 'Your gift voucher comes with you to checkout.';
+    if (held === 'code')
+      return 'Your discount code comes with you to checkout.';
     return undefined;
   });
 
@@ -844,6 +853,11 @@ export class StartPageComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    // Kept as /studio?voucher= or ?code= keeps it (discount-links.ts): the
+    // first show's create_show and checkout send it from there, so it
+    // survives sign-in and reaches checkout whatever page comes next.
+    if (this.discountLinks.capture(this.voucher(), this.code()))
+      this.$discountHeld.set(this.discountLinks.effective());
     const platform = this.platform();
     if (platform === 'youtube' || platform === 'twitch')
       this.$platform.set(platform);

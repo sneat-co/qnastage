@@ -12,6 +12,13 @@ type Order struct {
 	ID    string
 	Scope Scope
 	Offer Offer
+	// DiscountCents and DiscountCode are the pending pack order's frozen
+	// first-purchase discount (S6): it pays Offer.PaidCents - DiscountCents.
+	DiscountCents int
+	DiscountCode  string
+	// CreatedAt is when Paymentus admitted the order: its one hosted session
+	// is payable until CreatedAt + HostedSessionLife.
+	CreatedAt time.Time
 }
 
 // Invoice is supplied exclusively by verified Paymentus ingress; order ID and
@@ -112,7 +119,9 @@ func (s *Service) settle(ctx context.Context, paid Invoice, ref *ProviderRenewal
 	if strings.HasPrefix(order.ID, "askstage_cycle_") != (ref != nil && ref.PreviousInvoice != "") {
 		return ErrConflict
 	}
-	if order.ID != paid.OrderID || paid.AmountCents != order.Offer.PaidCents {
+	// The paid amount is the stored order's price less its stored discount,
+	// never a client's figure.
+	if order.ID != paid.OrderID || paid.AmountCents != order.Offer.PaidCents-order.DiscountCents {
 		return ErrConflict
 	}
 	if !order.Offer.Recurring() {
@@ -133,7 +142,7 @@ func (s *Service) settle(ctx context.Context, paid Invoice, ref *ProviderRenewal
 				return ErrConflict
 			}
 		}
-		err := b.ApplySettlement(Settlement{OrderID: order.ID, ID: paid.ID, PaymentID: paid.PaymentID, Scope: order.Scope, Offer: order.Offer, PaidAt: paid.PaidAt, Start: paid.Start, End: paid.End})
+		err := b.ApplySettlement(Settlement{OrderID: order.ID, ID: paid.ID, PaymentID: paid.PaymentID, Scope: order.Scope, Offer: order.Offer, PaidAt: paid.PaidAt, Start: paid.Start, End: paid.End, DiscountCents: order.DiscountCents, DiscountCode: order.DiscountCode})
 		if err == nil && ref != nil && len(*b) > before {
 			(*b)[before].RenewalReference = &ref.Channel
 		}

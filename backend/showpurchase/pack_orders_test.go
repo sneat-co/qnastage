@@ -85,8 +85,10 @@ type packRailFixture struct {
 	openErr           error
 	row               p.HostedOrder
 	admissions, opens int
-	fail              error
+	fail, admitErr    error
 	reported          *bool
+	// createdAt is what Paymentus stamps on an admitted order.
+	createdAt time.Time
 }
 
 func (f *packRailFixture) FindPackOrder(_ context.Context, sp, payer, id string) (p.HostedOrder, bool, error) {
@@ -99,7 +101,13 @@ func (f *packRailFixture) FindPackOrder(_ context.Context, sp, payer, id string)
 	return f.row, true, f.fail
 }
 func (f *packRailFixture) Admit(_ context.Context, o p.HostedOrder) (p.HostedOrder, error) {
+	if f.admitErr != nil {
+		return p.HostedOrder{}, f.admitErr
+	}
 	if f.row.ID == "" {
+		if o.CreatedAt.IsZero() {
+			o.CreatedAt = f.createdAt
+		}
 		f.row = o
 		f.admissions++
 	}

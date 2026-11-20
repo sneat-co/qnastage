@@ -1,3 +1,4 @@
+import type { FirstDiscount } from '@sneat/extension-askstage';
 import { HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
@@ -39,6 +40,8 @@ export interface VerifiedPurchaseQuote extends PurchaseChannel {
   currency: 'EUR';
   plan: PurchasePlan;
   revision: string;
+  /** The first-purchase discount (amountMinor is the list price), or why none applies. */
+  discount?: FirstDiscount;
 }
 
 export interface ShowPurchase {
@@ -245,6 +248,7 @@ export class PurchaseApi {
     channel: PurchaseChannel,
     plan: PurchasePlan,
     requestID: string,
+    discountCodes: readonly string[] = [],
   ) {
     return firstValueFrom(
       this.api.post<VerifiedPurchaseQuote>('askstage/quote_purchase_checkout', {
@@ -252,6 +256,7 @@ export class PurchaseApi {
         spaceID,
         channel,
         plan,
+        ...(discountCodes.length ? { discountCodes } : {}),
       }),
     );
   }

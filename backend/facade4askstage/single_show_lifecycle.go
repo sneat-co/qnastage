@@ -55,18 +55,18 @@ func (f *Facade) singleShowFunding(show dal4askstage.ShowRef, s *dbo4askstage.Sh
 }
 
 func (f *Facade) singleShowOriginal(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) (p.DirectChargeFundingRequest, error) {
-	key, err := SingleShowChargeKey(show)
+	key, err := singleShowChargeKeyOf(show, s.Charge)
 	binding := f.singleShowLifecycle
 	if err != nil || binding == nil || binding.Funding == nil || binding.SpaceID != show.SpaceID || f.unpaidVideo(show.SpaceID) ||
 		f.roomMemberAccess == nil || s.Kind != dbo4askstage.ShowKind || s.LevelKind() != dbo4askstage.LevelVideo ||
 		s.PurchaseID != "" || s.Charge == nil || s.Charge.ID == "" || s.Charge.State != "paid" || s.Charge.LastSeq <= 0 ||
 		s.Terms == nil || s.Terms.By == "" || s.Terms.At.IsZero() || s.Terms.Version == "" || s.Terms.RefundTerms == "" ||
-		s.Level.Currency != "EUR" || s.Level.PriceMinor <= 0 {
+		s.Level.Currency != "EUR" || s.PaidMinor() <= 0 {
 		return p.DirectChargeFundingRequest{}, ErrVideoNotAvailable
 	}
 	return p.DirectChargeFundingRequest{
 		ChargeID: s.Charge.ID, Consumer: SingleShowChargeConsumer, SpaceID: string(show.SpaceID),
 		ProductKey: key, PayerUserID: s.Terms.By,
-		Currency: s.Level.Currency, Amount: s.Level.PriceMinor,
+		Currency: s.Level.Currency, Amount: s.PaidMinor(),
 	}, nil
 }

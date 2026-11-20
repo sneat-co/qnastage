@@ -15,6 +15,7 @@ import (
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/slugs"
+	"github.com/strongo/logus"
 )
 
 // SingleShowPayment is delivered only by the registered Paymentus worker. The
@@ -22,6 +23,8 @@ import (
 type SingleShowPayment struct {
 	ChargeID, EventID, Consumer, Mode, SpaceID, ProductKey, Currency string
 	Seq, AmountMinor                                                 int64
+	// Attempt is the show charge's attempt its product key names.
+	Attempt int
 }
 
 type SingleShowPaidDecision struct {
@@ -60,10 +63,14 @@ func (f *Facade) applyTestSingleShowPayment(ctx context.Context, e SingleShowPay
 	}
 	for range const4askstage.ShowCodeTries {
 		var decision SingleShowPaidDecision
+		var first *FirstPurchaseStep
 		err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 			var err error
-			decision, err = f.applyPaidTx(ctx, tx, show, e)
-			return err
+			first = nil
+			if decision, err = f.applyPaidTx(ctx, tx, show, e, &first); err != nil {
+				return err
+			}
+			return first.Write(ctx, tx) // after every other write
 		})
 		if record.IsAlreadyExists(err) {
 			continue
@@ -71,6 +78,7 @@ func (f *Facade) applyTestSingleShowPayment(ctx context.Context, e SingleShowPay
 		if err != nil {
 			return retry, err
 		}
+		first.AfterCommit(ctx)
 		return decision, nil
 	}
 	return retry, ErrTryAgain
@@ -84,10 +92,39 @@ func SingleShowChargeKey(show dal4askstage.ShowRef) (string, error) {
 	return "show:" + string(show.SpaceID) + ":" + show.ShowID + ":pay", nil
 }
 
-func (e SingleShowPayment) originalShow() (dal4askstage.ShowRef, error) {
-	prefix := "show:" + e.SpaceID + ":"
-	show := dal4askstage.ShowRef{SpaceID: coretypes.SpaceID(e.SpaceID), ShowID: strings.TrimSuffix(strings.TrimPrefix(e.ProductKey, prefix), ":pay")}
+// SingleShowChargeKeyAt is the product key of the show's charge attempt: the
+// original key for 0, then "<key>:<attempt>". A discounted charge has one
+// checkout; when it lapses the next checkout is a new charge (attempt+1).
+func SingleShowChargeKeyAt(show dal4askstage.ShowRef, attempt int) (string, error) {
 	key, err := SingleShowChargeKey(show)
+	if err != nil || attempt < 0 {
+		return "", ErrBadRequest
+	}
+	if attempt > 0 {
+		key += ":" + strconv.Itoa(attempt)
+	}
+	return key, nil
+}
+
+// singleShowChargeKeyOf is the key of a show's charge, its attempt's.
+func singleShowChargeKeyOf(show dal4askstage.ShowRef, c *dbo4askstage.ShowCharge) (string, error) {
+	attempt := 0
+	if c != nil {
+		attempt = c.Attempt
+	}
+	return SingleShowChargeKeyAt(show, attempt)
+}
+
+func (e *SingleShowPayment) originalShow() (dal4askstage.ShowRef, error) {
+	rest := strings.TrimPrefix(e.ProductKey, "show:"+e.SpaceID+":")
+	at := max(strings.LastIndex(rest, ":pay"), 0)
+	show := dal4askstage.ShowRef{SpaceID: coretypes.SpaceID(e.SpaceID), ShowID: rest[:at]}
+	attempt := 0
+	if n := strings.TrimPrefix(rest[at:], ":pay"); n != "" {
+		attempt, _ = strconv.Atoi(strings.TrimPrefix(n, ":"))
+	}
+	key, err := SingleShowChargeKeyAt(show, attempt)
+	e.Attempt = attempt
 	if err != nil || e.ProductKey != key ||
 		e.Mode != "test" || e.Consumer != SingleShowChargeConsumer || e.ChargeID == "" || e.Seq <= 0 ||
 		e.EventID != e.ChargeID+":"+strconv.FormatInt(e.Seq, 10) {
@@ -96,14 +133,27 @@ func (e SingleShowPayment) originalShow() (dal4askstage.ShowRef, error) {
 	return show, nil
 }
 
-func (f *Facade) applyPaidTx(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, e SingleShowPayment) (SingleShowPaidDecision, error) {
+// first receives the settlement's first-purchase step: a verified payment
+// of a non-demo show consumes its discount claim and marks the payer's first
+// purchase. It is read here, before any write; the caller writes it last.
+func (f *Facade) applyPaidTx(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, e SingleShowPayment, first **FirstPurchaseStep) (SingleShowPaidDecision, error) {
 	var zero SingleShowPaidDecision
 	s, err := readShow(ctx, tx, show)
 	if err != nil {
 		return zero, err
 	}
+	if s.Kind == dbo4askstage.ShowKind && supersededAttempt(s, e) {
+		// An earlier attempt's charge was paid after the show moved to a new
+		// one, which happens only after Paymentus proved that checkout unpaid
+		// (or its hold ended): the show is settled by its current charge
+		// alone, so this payment is refunded in full through the product's
+		// cancellation, never funding the show twice. Deterministic, so a
+		// replay answers the same.
+		logus.Errorf(ctx, "askstage: payment incident: charge %s (attempt %d) of %s/%s was paid after the show moved to attempt %d; refunded", e.ChargeID, e.Attempt, show.SpaceID, show.ShowID, s.Charge.Attempt)
+		return SingleShowPaidDecision{Answer: "refund_owed", CancelKey: singleShowCancelKey, Reason: CancelReasonSupersededAttempt}, nil
+	}
 	if s.Kind != dbo4askstage.ShowKind || s.LevelKind() != dbo4askstage.LevelVideo || s.PurchaseID != "" ||
-		s.Charge == nil || s.Charge.ID != e.ChargeID || s.Level.Currency != e.Currency || s.Level.PriceMinor != e.AmountMinor {
+		s.Charge == nil || s.Charge.ID != e.ChargeID || s.Level.Currency != e.Currency || s.PaidMinor() != e.AmountMinor {
 		return zero, ErrInvalidState
 	}
 	accepted := SingleShowPaidDecision{Answer: "accepted"}
@@ -124,6 +174,11 @@ func (f *Facade) applyPaidTx(ctx context.Context, tx dal.ReadwriteTransaction, s
 		return zero, ErrInvalidState
 	}
 	s.Charge.LastSeq = e.Seq
+	if !s.IsDemo() && s.Terms != nil {
+		if *first, err = f.prepareFirstPurchaseTx(ctx, tx, s.Terms.By, s.Charge.DiscountCode, s.Charge.ID, f.clock()); err != nil {
+			return zero, err
+		}
+	}
 	key := dal4askstage.NewShowKey(show)
 	if s.State == dbo4askstage.ShowStateCancelled {
 		if s.Refund == nil && s.LiveAt == nil {
@@ -241,6 +296,10 @@ func verifyPaidShowCode(ctx context.Context, tx dal.ReadwriteTransaction, show d
 }
 
 const singleShowCancelKey = "askstage:cancel"
+
+// CancelReasonSupersededAttempt refunds a payment of an earlier charge
+// attempt of a show that moved to a new charge.
+const CancelReasonSupersededAttempt = "superseded_attempt"
 
 func storedCancelDecision(refund *dbo4askstage.ShowRefund) (SingleShowPaidDecision, error) {
 	if refund != nil {

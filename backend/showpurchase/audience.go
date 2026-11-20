@@ -56,6 +56,9 @@ type AudienceOrder struct {
 	Locator  ChannelLocator
 	Audience VerifiedAudience
 	Revision string
+	// Discount is the signed first-purchase discount reserved for this
+	// admission, nil for none.
+	Discount *FirstDiscount
 	// AdmitBefore limits a new financial admission. Existing orders may be recovered afterwards.
 	AdmitBefore time.Time
 }
@@ -80,6 +83,10 @@ type AudienceQuote struct {
 	Currency    string `json:"currency"`
 	Plan        string `json:"plan"`
 	Revision    string `json:"revision"`
+	// Discount is the first-purchase discount decided for the presented IDs:
+	// AmountMinor stays the list price and Discount.PaidCents is what is paid.
+	// Nil when no discount ID was presented.
+	Discount *FirstDiscount `json:"discount,omitempty"`
 }
 
 type VerifiedCheckout interface {
@@ -109,13 +116,14 @@ type AudienceCheckout struct {
 	maxEvidenceAge time.Duration
 	keys           *QuoteKeys
 	admission      AdmissionPolicy
+	discounts      PackDiscounts
 }
 
 func NewAudienceCheckout(r PurchaseAudienceResolver, o AudienceOrderAuthority, p HostedCheckout, now func() time.Time, maxEvidenceAge time.Duration, keys *QuoteKeys, admission ...AdmissionPolicy) (*AudienceCheckout, error) {
 	if r == nil || o == nil || p == nil || now == nil || maxEvidenceAge <= 0 || keys == nil || len(keys.secrets[keys.active]) < 32 {
 		return nil, ErrInvalid
 	}
-	return &AudienceCheckout{r, o, p, now, maxEvidenceAge, keys, admissionPolicy(admission)}, nil
+	return &AudienceCheckout{r, o, p, now, maxEvidenceAge, keys, admissionPolicy(admission), nil}, nil
 }
 
 func audienceRevision(scope Scope, locator ChannelLocator, evidence VerifiedAudience, offer Offer) string {
@@ -193,6 +201,10 @@ func (c *AudienceCheckout) verified(ctx context.Context, scope Scope, locator Ch
 }
 
 func (c *AudienceCheckout) Quote(ctx context.Context, scope Scope, locator ChannelLocator, plan, request string) (AudienceQuote, error) {
+	return c.quote(ctx, scope, locator, plan, request, nil)
+}
+
+func (c *AudienceCheckout) quote(ctx context.Context, scope Scope, locator ChannelLocator, plan, request string, codes []string) (AudienceQuote, error) {
 	if err := c.admission.Check(); err != nil {
 		return AudienceQuote{}, err
 	}
@@ -207,8 +219,15 @@ func (c *AudienceCheckout) Quote(ctx context.Context, scope Scope, locator Chann
 	if o.Offer.Recurring() {
 		claims.Reference = &RenewalReference{Platform: o.Audience.Platform, ChannelID: o.Audience.ChannelID}
 	}
+	discount, err := c.packDiscount(ctx, o, codes)
+	if err != nil {
+		return AudienceQuote{}, err
+	}
+	if discount != nil && discount.Applies() {
+		claims.Discount = discount
+	}
 	token := c.keys.sign(claims)
-	return AudienceQuote{Platform: o.Audience.Platform, Handle: o.Audience.Handle, Subscribers: o.Audience.Subscribers, Tier: o.Offer.Tier, AmountMinor: o.Offer.PaidCents, Currency: "EUR", Plan: plan, Revision: token}, nil
+	return AudienceQuote{Platform: o.Audience.Platform, Handle: o.Audience.Handle, Subscribers: o.Audience.Subscribers, Tier: o.Offer.Tier, AmountMinor: o.Offer.PaidCents, Currency: "EUR", Plan: plan, Revision: token, Discount: discount}, nil
 }
 
 func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator ChannelLocator, plan, revision, key string) (string, error) {
@@ -245,14 +264,18 @@ func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator Cha
 			return "", ErrPurchaseQuoteChanged
 		}
 		want.AdmitBefore = time.Unix(0, claims.Expires).UTC()
+		if err := c.reservePackDiscount(ctx, &want, key, claims.Discount); err != nil {
+			return "", err
+		}
 		admitCtx, cancel := context.WithTimeout(ctx, want.AdmitBefore.Sub(c.now()))
 		defer cancel()
 		order, err = c.orders.AdmitAudienceOrder(admitCtx, scope, key, want)
 		if err != nil {
+			c.releaseUnadmitted(ctx, scope, key, want, err)
 			return "", err
 		}
 	}
-	if order.ID == "" || order.Scope != scope || order.Offer != claims.Offer {
+	if order.ID == "" || order.Scope != scope || order.Offer != claims.Offer || !sameDiscount(order, claims.Discount) {
 		return "", ErrPurchaseQuoteChanged
 	}
 	if order.Offer.Recurring() {
@@ -265,5 +288,5 @@ func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator Cha
 		}
 		return bounded.CheckoutReviewedSubscription(ctx, order, original)
 	}
-	return c.payments.Checkout(ctx, order)
+	return c.checkout(ctx, order)
 }

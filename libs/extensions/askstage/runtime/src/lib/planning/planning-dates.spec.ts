@@ -5,6 +5,7 @@
 // new refusal, a renamed field or a changed answer fails here.
 
 import { HttpErrorResponse } from '@angular/common/http';
+import { AskstageDiscountLinks } from './discount-links';
 import { Injector } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
 import { readFileSync } from 'node:fs';
@@ -36,6 +37,9 @@ interface Golden {
 const golden = (name: string): Golden =>
   JSON.parse(readFileSync(join(CONTRACT, `${name}.json`), 'utf8')) as Golden;
 
+/** The discount links this device holds (discount-links.ts). */
+const heldDiscounts: { code: string; at: string }[] = [];
+
 function setup(answer: unknown) {
   const calls: { path: string; body: unknown }[] = [];
   const fake = {
@@ -48,6 +52,10 @@ function setup(answer: unknown) {
     providers: [
       { provide: SneatApiService, useValue: fake },
       { provide: SneatPlanningApi, useClass: SneatPlanningApi },
+      {
+        provide: AskstageDiscountLinks,
+        useValue: { referralObservations: () => heldDiscounts },
+      },
     ],
   });
   return { api: injector.get(SneatPlanningApi), calls };

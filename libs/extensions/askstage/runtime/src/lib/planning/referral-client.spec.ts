@@ -5,6 +5,7 @@ import {
   captureAskstageReferral,
   createShowReferralBody,
   type ReferralObservation,
+  withDiscountReferrals,
 } from './referral-client';
 
 const landing = 'https://askstage.example/approved-referral';
@@ -157,5 +158,54 @@ describe('AskStage first New show referral body', () => {
       throw new Error('unavailable');
     });
     expect(createShowReferralBody(createBody, config)).toBe(createBody);
+  });
+});
+
+describe('withDiscountReferrals', () => {
+  const voucher = { code: 'V7K2QX9MPA', at };
+  const discountCode = { code: 'ASK7QX2P', at };
+
+  it('adds held discount IDs to an eligible first request, newest kept', () => {
+    const { config } = fixture();
+    const older = Array.from({ length: 10 }, (_, i) => ({ code: code(i), at }));
+    const body = { ...createBody, referralCodes: [...older, { ...voucher }] };
+    const out = withDiscountReferrals(body, [voucher, discountCode], config);
+    expect(out.referralCodes).toHaveLength(10);
+    expect(out.referralCodes?.slice(-2)).toEqual([voucher, discountCode]);
+    expect(
+      out.referralCodes?.filter((c) => c.code === voucher.code),
+    ).toHaveLength(1);
+    expect(withDiscountReferrals(createBody, [voucher], config)).toEqual({
+      ...createBody,
+      referralCodes: [voucher],
+    });
+  });
+
+  it('forwards nothing without the referral contract or eligibility', () => {
+    const { config } = fixture();
+    expect(withDiscountReferrals(createBody, [], config)).toBe(createBody);
+    expect(withDiscountReferrals(createBody, [voucher], null)).toBe(createBody);
+    expect(
+      withDiscountReferrals(createBody, [voucher], {
+        ...config,
+        serverAcceptsReferralCodes: false,
+      }),
+    ).toBe(createBody);
+    expect(
+      withDiscountReferrals(createBody, [voucher], {
+        ...config,
+        accountRecordingEnabled: true,
+      }),
+    ).toBe(createBody);
+    const later = { ...createBody, requestID: 'a-later-request-0001' };
+    expect(withDiscountReferrals(later, [voucher], config)).toBe(later);
+    expect(
+      withDiscountReferrals(createBody, [voucher], {
+        ...config,
+        isFirstNewShowRequest: () => {
+          throw new Error('unavailable');
+        },
+      }),
+    ).toBe(createBody);
   });
 });

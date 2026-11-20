@@ -19,7 +19,9 @@ describe('link builders reach the app through the edge route', () => {
   });
 
   it('showMeta og:url', () => {
-    const meta = showMeta({ code, title: 'AMA' } as Parameters<typeof showMeta>[0]);
+    const meta = showMeta({ code, title: 'AMA' } as Parameters<
+      typeof showMeta
+    >[0]);
     expect((showRoute as RegExp).test(pathOf(meta.url))).toBe(true);
   });
 

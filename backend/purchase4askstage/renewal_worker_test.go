@@ -90,6 +90,16 @@ func TestRenewalWorkerRequiresCurrentPayerAcceptanceAndRecoversPartialInventory(
 	require.Len(t, posted, 2)
 	require.Equal(t, posted[0], posted[1])
 	require.Len(t, notified, 2)
+	_, err = keys.OpenRenewalReference("test", "acct_test", posted[1].Order, posted[1].Reference)
+	require.NoError(t, err) // sealed for the TEST rail by default
+	live := w.WithMode("live")
+	require.ErrorIs(t, live.Run(ctx), s.ErrInvalid)
+	require.Len(t, posted, 3)
+	_, err = keys.OpenRenewalReference("live", "acct_test", posted[2].Order, posted[2].Reference)
+	require.NoError(t, err) // a live rail's successor is sealed live
+	_, err = keys.OpenRenewalReference("test", "acct_test", posted[2].Order, posted[2].Reference)
+	require.Error(t, err)
+	posted = posted[:2]
 	// A fresh pending period at its original band follows the ordinary grant
 	// path without asking the payer to approve the same price.
 	e.save(t)
