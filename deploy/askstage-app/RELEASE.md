@@ -10,7 +10,7 @@ CI").
 ## Normal path: merge to main, CD deploys
 
 `.github/workflows/deploy-askstage-app.yml` runs when a `CI` push run on main
-completes green. It runs steps 1 to 5 below in CI:
+completes green. In CI it does what manual steps 1 to 5 below do:
 
 1. **select** finds the run's successful `frontend lint · test · build` job, its
    `askstage-app-production` artifact, the commit's tree and the digests of

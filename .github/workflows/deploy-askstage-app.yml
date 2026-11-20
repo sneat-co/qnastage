@@ -189,8 +189,8 @@ jobs:
     if: needs.select.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      actions: read
+    # Same-run download-artifact uses the runtime token; no GITHUB_TOKEN scope.
+    permissions: {}
     env:
       SOURCE_SHA: ${{ needs.select.outputs.source_sha }}
       SOURCE_RUN_ID: ${{ needs.select.outputs.run_id }}
@@ -293,13 +293,18 @@ jobs:
             done
             return "$bad"
           }
-          # The landing caches a public_page 404 for 30 s; allow ~2.5 min.
-          for attempt in $(seq 1 15); do
+          # The landing caches a public_page 404 for 30 s; allow ~2.5 min. A
+          # wall-clock deadline, not a sweep count: hanging curls must not run
+          # the job into timeout-minutes, which cancels it and skips rollback.
+          deadline=$((SECONDS + 150)) attempt=0
+          while :; do
+            attempt=$((attempt + 1))
             echo "Route sweep $attempt"
             if sweep; then echo "All step-5 route checks pass"; exit 0; fi
+            [ "$SECONDS" -lt "$deadline" ] || break
             sleep 10
           done
-          echo "::error::step-5 route checks still failing after 15 sweeps"
+          echo "::error::step-5 route checks still failing after $attempt sweeps"
           exit 1
       - name: Roll back to the recorded version
         if: failure() && steps.upload.outcome == 'success' && steps.previous.outputs.spec != ''
