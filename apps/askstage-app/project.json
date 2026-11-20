@@ -28,7 +28,10 @@
         "styles": [
           "node_modules/@sneat/extension-meetingus-ui/styles/meeting-room-theme.css",
           "apps/askstage-app/src/styles.scss"
-        ]
+        ],
+        "define": {
+          "ASKSTAGE_LOCAL_TEST_CHECKOUT": "false"
+        }
       },
       "configurations": {
         "production": {

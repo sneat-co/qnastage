@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from '@sneat/extension-askstage';
 import { describe, expect, it } from 'vitest';
 import { ASKSTAGE_OPEN_CHECKOUT_PLANS } from './checkout-admission';
@@ -38,6 +40,49 @@ describe('local TEST checkout plans', () => {
   it('is not a local-test build under the unit-test configuration', () => {
     expect(localTestCheckoutBuild()).toBe(false);
     expect(provideLocalTestCheckoutPlans(at('localhost'))).toEqual([]);
+  });
+
+  it('counts only a boolean true flag as a local-test build', () => {
+    expect(localTestCheckoutBuild(true)).toBe(true);
+    for (const flag of [false, undefined, null, 'true', 1, {}]) {
+      expect(localTestCheckoutBuild(flag)).toBe(false);
+    }
+  });
+
+  it('defines the flag false for every build and true only for local-test', () => {
+    const project = JSON.parse(
+      readFileSync(
+        resolve(process.cwd(), 'apps/askstage-app/project.json'),
+        'utf8',
+      ),
+    ) as {
+      targets: Record<
+        string,
+        {
+          options?: { define?: Record<string, string> };
+          configurations?: Record<
+            string,
+            { define?: Record<string, string>; buildTarget?: string }
+          >;
+          defaultConfiguration?: string;
+        }
+      >;
+    };
+    const { build, serve } = project.targets;
+    expect(build.defaultConfiguration).toBe('production');
+    expect(serve.defaultConfiguration).toBe('development');
+    expect(build.options?.define?.['ASKSTAGE_LOCAL_TEST_CHECKOUT']).toBe(
+      'false',
+    );
+    const overriding = Object.entries(build.configurations ?? {})
+      .filter(
+        ([, c]) => c.define?.['ASKSTAGE_LOCAL_TEST_CHECKOUT'] !== undefined,
+      )
+      .map(([name, c]) => [name, c.define?.['ASKSTAGE_LOCAL_TEST_CHECKOUT']]);
+    expect(overriding).toEqual([['local-test', 'true']]);
+    expect(serve.configurations?.['local-test']?.buildTarget).toBe(
+      'askstage-app:build:local-test',
+    );
   });
 
   it('opens the plans and the single-show TEST checkout, and nothing otherwise', () => {

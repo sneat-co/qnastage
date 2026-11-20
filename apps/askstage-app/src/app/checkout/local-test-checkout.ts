@@ -1,8 +1,9 @@
 // Local TEST buying: opens every checkout plan against the sneat-go local
 // TEST host (ASKSTAGE_LOCAL_TEST_CHECKOUT=1, emulators and Stripe TEST keys
 // only). Three guards, all required:
-//   - the `local-test` build configuration defines ASKSTAGE_LOCAL_TEST_CHECKOUT
-//     (production never does, so the branch is removed from its bundle);
+//   - the build defines ASKSTAGE_LOCAL_TEST_CHECKOUT as true: build.options
+//     define it false for every configuration and only `local-test` overrides
+//     it, so other bundles fold the check to false and drop the branch;
 //   - a development build (isDevMode());
 //   - the page is served from localhost or 127.0.0.1.
 // Anywhere else ASKSTAGE_OPEN_CHECKOUT_PLANS keeps its default (no plan) and
@@ -14,24 +15,34 @@ import { ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from '@sneat/extension-ask
 import { ASKSTAGE_OPEN_CHECKOUT_PLANS } from './checkout-admission';
 import type { CheckoutPlan } from './checkout-selection';
 
-declare const ASKSTAGE_LOCAL_TEST_CHECKOUT: boolean | undefined;
+declare const ASKSTAGE_LOCAL_TEST_CHECKOUT: unknown;
 
-export const localTestCheckoutPlanList: readonly CheckoutPlan[] = [
-  'single',
-  'pack5',
-  'pack10',
-  'weekly',
-  'monthly',
-];
+// Every plan, in display order. The Record type makes a new CheckoutPlan a
+// compile error here until it is listed.
+const everyPlan: Record<CheckoutPlan, true> = {
+  single: true,
+  pack5: true,
+  pack10: true,
+  weekly: true,
+  monthly: true,
+};
+
+export const localTestCheckoutPlanList = Object.keys(
+  everyPlan,
+) as readonly CheckoutPlan[];
 
 type Loc = Pick<Location, 'hostname'> | undefined;
 
-/** Whether this build was made with the `local-test` configuration. */
-export function localTestCheckoutBuild(): boolean {
-  return (
-    typeof ASKSTAGE_LOCAL_TEST_CHECKOUT !== 'undefined' &&
-    ASKSTAGE_LOCAL_TEST_CHECKOUT === true
-  );
+/** The build-time flag; undefined where no build defines it (unit tests). */
+function definedFlag(): unknown {
+  return typeof ASKSTAGE_LOCAL_TEST_CHECKOUT === 'undefined'
+    ? undefined
+    : ASKSTAGE_LOCAL_TEST_CHECKOUT;
+}
+
+/** Whether this build was made with the `local-test` configuration: only boolean true counts. */
+export function localTestCheckoutBuild(flag: unknown = definedFlag()): boolean {
+  return flag === true;
 }
 
 /** The plans to open, or none when any guard fails. */
