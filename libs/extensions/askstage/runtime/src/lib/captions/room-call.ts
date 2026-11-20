@@ -69,10 +69,22 @@ export class RoomCallHub {
   /**
    * Camera and microphone are held off (L68): set by a withdrawal or a
    * leave-stage until the server confirms it, so the person's own controls
-   * cannot turn them back on while it may still be unsaved.
+   * cannot turn them back on while it may still be unsaved. Holds belong to
+   * one show: opening another show's call-in drops them (useShow).
    */
-  private readonly $holds = signal<ReadonlySet<MediaHold>>(new Set());
-  readonly mediaHeld = computed(() => this.$holds().size > 0);
+  private readonly $holds = signal<{
+    readonly code?: string;
+    readonly reasons: ReadonlySet<MediaHold>;
+  }>({ reasons: new Set() });
+  readonly mediaHeld = computed(() => this.$holds().reasons.size > 0);
+  /** What the room says while held, so a pressed toggle is never silent. */
+  readonly mediaHeldNote = computed(() => {
+    const reasons = this.$holds().reasons;
+    if (!reasons.size) return undefined;
+    return reasons.has('withdrawal')
+      ? 'Your camera and microphone stay off until your broadcast withdrawal is confirmed.'
+      : 'Your camera and microphone stay off until leaving the call-in turn is confirmed.';
+  });
 
   attach(adapter: RejoinableAdapter): void {
     this.$adapter.set(adapter);
@@ -113,22 +125,39 @@ export class RoomCallHub {
     }
   }
 
-  /** mediaOff, and keeps them off until every hold is released. */
-  holdMediaOff(reason: MediaHold): void {
-    this.$holds.update((h) => new Set(h).add(reason));
+  /**
+   * The page now acts for this show: holds of any other show end (their
+   * request belongs to a page the person left).
+   */
+  useShow(code: string): void {
+    const h = this.$holds();
+    if (h.code === code) return;
+    this.$holds.set({ code, reasons: new Set() });
+    if (h.reasons.size) this.$adapter()?.hold(false);
+  }
+
+  /** mediaOff, and keeps them off until every hold of this show is released. */
+  holdMediaOff(code: string, reason: MediaHold): void {
+    this.useShow(code);
+    this.$holds.update((h) => ({
+      code,
+      reasons: new Set(h.reasons).add(reason),
+    }));
     this.$adapter()?.hold(true);
     this.mediaOff();
   }
 
-  /** Ends one hold; camera and microphone stay off until the person turns them on. */
-  releaseMedia(reason: MediaHold): void {
-    if (!this.$holds().has(reason)) return;
-    this.$holds.update((h) => {
-      const next = new Set(h);
-      next.delete(reason);
-      return next;
-    });
-    if (!this.mediaHeld()) this.$adapter()?.hold(false);
+  /**
+   * Ends one hold of this show (another show's answer never ends it);
+   * camera and microphone stay off until the person turns them on.
+   */
+  releaseMedia(code: string, reason: MediaHold): void {
+    const h = this.$holds();
+    if (h.code !== code || !h.reasons.has(reason)) return;
+    const reasons = new Set(h.reasons);
+    reasons.delete(reason);
+    this.$holds.set({ code, reasons });
+    if (!reasons.size) this.$adapter()?.hold(false);
   }
 
   /** Reconnects only this person with a fresh entry (Apply now). */

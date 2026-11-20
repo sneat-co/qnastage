@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
   output,
   signal,
@@ -14,7 +15,7 @@ import {
   type IMeetingRoomEntry,
 } from '@sneat/extension-meetingus-ui';
 import { CaptionRejoinComponent } from '../captions/caption-rejoin.component';
-import { provideAskstageDailyRoom } from '../captions/room-call';
+import { provideAskstageDailyRoom, RoomCallHub } from '../captions/room-call';
 
 /** Dashboard → Open video room → explicit Join → Back to dashboard.
  * Mounting this panel never asks for a pass or accesses devices. The shared
@@ -43,6 +44,13 @@ import { provideAskstageDailyRoom } from '../captions/room-call';
           [queryParams]="{ level: 'demo' }"
           >Plan a new demo</a
         >
+      }
+      @if (media.mediaHeldNote(); as note) {
+        <!-- L68: while a request is unconfirmed the camera and microphone
+             toggles do nothing; say so instead of failing silently. -->
+        <p role="status" data-test="media-held" class="media-held">
+          {{ note }}
+        </p>
       }
       @if ($reconnecting()) {
         <p role="status" data-test="room-reconnecting" class="reconnecting">
@@ -82,6 +90,7 @@ export class ShowRoomPanelComponent {
   /** A demo host: offer to plan a new demo (the room can be refused when no free slot is left). */
   readonly planDemoLink = input(false);
   readonly closed = output<void>();
+  protected readonly media = inject(RoomCallHub);
   protected readonly labels = computed(() => {
     const label = this.backLabel();
     return label

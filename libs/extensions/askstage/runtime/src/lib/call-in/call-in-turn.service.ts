@@ -139,6 +139,8 @@ export class CallInTurnService implements OnDestroy {
     this.close();
     this.onTurn = false;
     this.session = { scope, audience, questionID };
+    // Holds of another show's request end here (L68).
+    this.media.useShow(scope.code);
     this.document.addEventListener('visibilitychange', this.visibilityChanged);
     this.visibilityChanged();
   }
@@ -329,7 +331,7 @@ export class CallInTurnService implements OnDestroy {
         this.media.mediaOff();
       // Off the turn, confirmed by a read: a failed leave's hold can end.
       if (session.audience === 'caller' && !answer.turn)
-        this.media.releaseMedia('leave');
+        this.media.releaseMedia(session.scope.code, 'leave');
       this.reconcile(answer);
       return true;
     } catch (error) {
@@ -389,7 +391,7 @@ export class CallInTurnService implements OnDestroy {
       // microphone off in the call BEFORE the request; they stay off until
       // it is confirmed.
       const leaving = action === 'leave';
-      if (leaving) this.media.holdMediaOff('leave');
+      if (leaving) this.media.holdMediaOff(session.scope.code, 'leave');
       try {
         const answer = await this.source.send(action, body, operation.signal);
         if (!this.current(session, operation)) return false;
@@ -404,7 +406,7 @@ export class CallInTurnService implements OnDestroy {
           throw Error('Unexpected call-in action response');
         this.record(snapshot);
         this.$pending.set(undefined);
-        if (leaving) this.media.releaseMedia('leave');
+        if (leaving) this.media.releaseMedia(session.scope.code, 'leave');
         if (answer.rolesCleanupPending) {
           if (action !== 'accept') {
             this.$pending.set({

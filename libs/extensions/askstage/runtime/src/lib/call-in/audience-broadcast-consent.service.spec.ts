@@ -22,6 +22,7 @@ function controller() {
     mediaOff: vi.fn(),
     holdMediaOff: vi.fn(),
     releaseMedia: vi.fn(),
+    useShow: vi.fn(),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -47,14 +48,14 @@ describe('broadcast withdrawal narrows first (L68)', () => {
     const release = vi.fn();
     withdraw.mockResolvedValueOnce(withdrawn);
     await service.withdraw(scope, false, release);
-    expect(media.holdMediaOff).toHaveBeenCalledWith('withdrawal');
+    expect(media.holdMediaOff).toHaveBeenCalledWith('k7f2xm', 'withdrawal');
     expect(media.holdMediaOff.mock.invocationCallOrder[0]).toBeLessThan(
       withdraw.mock.invocationCallOrder[0],
     );
     expect(media.holdMediaOff.mock.invocationCallOrder[0]).toBeLessThan(
       release.mock.invocationCallOrder[0],
     );
-    expect(media.releaseMedia).toHaveBeenCalledWith('withdrawal');
+    expect(media.releaseMedia).toHaveBeenCalledWith('k7f2xm', 'withdrawal');
     expect(service.$consent()).toBe('withdrawn');
   });
 
@@ -73,13 +74,13 @@ describe('broadcast withdrawal narrows first (L68)', () => {
     // a read showing it saved after all ends the hold
     read.mockResolvedValueOnce({ consent: 'withdrawn' });
     await service.check(scope);
-    expect(media.releaseMedia).toHaveBeenCalledWith('withdrawal');
+    expect(media.releaseMedia).toHaveBeenCalledWith('k7f2xm', 'withdrawal');
   });
 
   it('ends the hold when the person offers again', async () => {
     const { service, media } = controller();
     service.open(scope);
     await service.confirmOffer(scope);
-    expect(media.releaseMedia).toHaveBeenCalledWith('withdrawal');
+    expect(media.releaseMedia).toHaveBeenCalledWith('k7f2xm', 'withdrawal');
   });
 });

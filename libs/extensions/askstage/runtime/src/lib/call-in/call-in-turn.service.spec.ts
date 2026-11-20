@@ -37,6 +37,7 @@ function controller(initial: CallInTurnAnswer) {
     mediaOff: vi.fn(),
     holdMediaOff: vi.fn(),
     releaseMedia: vi.fn(),
+    useShow: vi.fn(),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -261,7 +262,7 @@ describe('private caller turn', () => {
     await settle();
     send.mockRejectedValueOnce({ status: 0 });
     expect(await service.end({ ...identity, rev: 2 })).toBe(false);
-    expect(media.holdMediaOff).toHaveBeenCalledWith('leave');
+    expect(media.holdMediaOff).toHaveBeenCalledWith('k7f2xm', 'leave');
     expect(media.holdMediaOff.mock.invocationCallOrder[0]).toBeLessThan(
       send.mock.invocationCallOrder[0],
     );
@@ -270,7 +271,7 @@ describe('private caller turn', () => {
     await service.refresh();
     send.mockResolvedValueOnce(answer(3));
     expect(await service.end({ ...identity, rev: 2 })).toBe(true);
-    expect(media.releaseMedia).toHaveBeenCalledWith('leave');
+    expect(media.releaseMedia).toHaveBeenCalledWith('k7f2xm', 'leave');
   });
 
   it('a host Stop holds nothing: only a caller leaving holds camera and microphone off', async () => {
@@ -291,7 +292,7 @@ describe('private caller turn', () => {
     read.mockResolvedValueOnce(answer(3));
     await service.refresh();
     expect(media.mediaOff).toHaveBeenCalledOnce();
-    expect(media.releaseMedia).toHaveBeenCalledWith('leave');
+    expect(media.releaseMedia).toHaveBeenCalledWith('k7f2xm', 'leave');
     read.mockResolvedValueOnce(answer(3));
     await service.refresh();
     expect(media.mediaOff).toHaveBeenCalledOnce(); // no turn before either
