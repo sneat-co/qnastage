@@ -91,12 +91,9 @@ export function matchingSingleShowReturnPath(
     const url = new URL(path, 'https://return.invalid');
     return (
       url.origin === 'https://return.invalid' &&
-      // Both prefixes across the Studio release (batch review m1,
-      // askstage#133): a backend from before it answers /show/{code}, and
-      // this backend keeps doing so until every app reads /studio/show/.
-      // Only the authorized show's code, either way; navigation uses the code.
-      (url.pathname === '/studio/show/' + show.code ||
-        url.pathname === '/show/' + show.code) &&
+      // Only the authorized show's Studio address (RELEASE.md step 6: the
+      // deployed backend answers /studio/show/{code}); navigation uses the code.
+      url.pathname === '/studio/show/' + show.code &&
       !url.hash &&
       [...url.searchParams.keys()].length === 3 &&
       url.searchParams.getAll('singleTier').length === 1 &&
