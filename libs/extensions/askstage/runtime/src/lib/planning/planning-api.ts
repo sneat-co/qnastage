@@ -20,7 +20,9 @@ import type { ShowVisibility } from '../public/public-page-api';
 import {
   ASKSTAGE_REFERRAL_CONFIG,
   createShowReferralBody,
+  withDiscountReferrals,
 } from './referral-client';
+import { AskstageDiscountLinks } from './discount-links';
 
 /** A show's level (Sheet 1c, P1): `text` is free, `video` is paid. */
 export type ShowLevelKind = 'text' | 'video';
@@ -238,6 +240,7 @@ export class SneatPlanningApi implements PlanningApi {
   private readonly referrals = inject(ASKSTAGE_REFERRAL_CONFIG, {
     optional: true,
   });
+  private readonly discounts = inject(AskstageDiscountLinks);
 
   async createShow(body: CreateShowBody): Promise<PlannedShow> {
     if (this.referrals?.accountRecordingEnabled === true)
@@ -245,7 +248,10 @@ export class SneatPlanningApi implements PlanningApi {
     const a = await firstValueFrom(
       this.api.post<ShowAnswer>(
         'askstage/create_show',
-        createShowReferralBody(body, this.referrals),
+        withDiscountReferrals(
+          createShowReferralBody(body, this.referrals),
+          this.discounts.referralObservations(),
+        ),
       ),
     );
     return a.show;

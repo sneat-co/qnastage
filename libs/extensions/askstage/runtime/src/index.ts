@@ -154,3 +154,11 @@ export {
 } from './lib/audience/stream-player';
 export { StreamPlayerComponent } from './lib/audience/stream-player.component';
 export { ShareLinkComponent } from './lib/brand/share-link.component';
+export {
+  AskstageDiscountLinks,
+  appliedDiscount,
+  discountReasonText,
+  LINK_CHANNEL_TEXT,
+  type FirstDiscount,
+} from './lib/planning/discount-links';
+export { CopyLinkComponent } from './lib/planning/copy-link.component';

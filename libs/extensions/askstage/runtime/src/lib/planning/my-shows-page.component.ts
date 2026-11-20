@@ -17,6 +17,9 @@
 // bar one cancelled this visit, whose row turns "Cancelled"). Under the list, "N of 20 not started" counts
 // planning and scheduled shows toward the server's limit. "Plan a show" stays
 // on, and a refused create says which limit it hit.
+// Discounts: the creator's voucher and codes (StudioDiscountsComponent). A
+// shared link /studio?voucher=ID or ?code=ID keeps its ID on this device for
+// the visitor's first show and checkout, and says so here.
 
 import { ASKSTAGE_APP_HOME } from '../app-home';
 import { ShowCodeEntryComponent } from '../audience/show-code-entry.component';
@@ -65,6 +68,8 @@ import { CANCEL_CONFIRM, cancelErrorText } from './planning-actions';
 import { ASKSTAGE_PLANNING_DIALOGS } from './planning-dialogs';
 import { planningErrorText } from './planning-errors';
 import { ChangeDateFormComponent } from './change-date-form.component';
+import { AskstageDiscountLinks } from './discount-links';
+import { StudioDiscountsComponent } from './studio-discounts.component';
 
 type ListState =
   | { readonly kind: 'loading' }
@@ -78,6 +83,7 @@ type ListState =
   imports: [
     ShowCodeEntryComponent,
     ChangeDateFormComponent,
+    StudioDiscountsComponent,
     RouterLink,
     IonBadge,
     IonButton,
@@ -109,6 +115,21 @@ type ListState =
     <ion-content>
       <div class="page">
         <header class="head"><h1>My shows</h1></header>
+        @if ($heldDiscount(); as held) {
+          <ion-card data-test="discount-held">
+            <ion-item-divider color="light">
+              <ion-label><h2>Your discount is saved</h2></ion-label>
+            </ion-item-divider>
+            <ion-list lines="none">
+              <ion-item>
+                <ion-label class="ion-text-wrap"
+                  >{{ held }} off your first paid show: it is applied at
+                  checkout. Link your channel to use it.</ion-label
+                >
+              </ion-item>
+            </ion-list>
+          </ion-card>
+        }
         @if ($spaceID()) {
           <p>
             <a routerLink="/purchases" [queryParams]="{ space: $spaceID() }"
@@ -353,6 +374,7 @@ type ListState =
             </div>
           </ion-card>
         }
+        <askstage-studio-discounts />
         <askstage-show-code-entry
           heading="Open a show by code"
           label="Show code"
@@ -372,6 +394,12 @@ export class MyShowsPageComponent {
 
   /** `?space=`: the Space whose plans are shown; the first one by title when absent. */
   readonly space = input<string | undefined>(undefined);
+  /** `?voucher=` / `?code=`: a shared discount link, kept on this device. */
+  readonly voucher = input<string | undefined>(undefined);
+  readonly code = input<string | undefined>(undefined);
+  private readonly discountLinks = inject(AskstageDiscountLinks);
+  /** What the link just opened takes off, or undefined. */
+  protected readonly $heldDiscount = signal<string | undefined>(undefined);
 
   protected readonly limit = NOT_STARTED_LIMIT;
   protected readonly $spaces = toSignal(this.planner.spaces, {
@@ -421,6 +449,16 @@ export class MyShowsPageComponent {
   private generation = 0;
 
   constructor() {
+    effect(() => {
+      const voucher = this.voucher();
+      const code = this.code();
+      untracked(() => {
+        if (this.discountLinks.capture(voucher, code))
+          this.$heldDiscount.set(
+            this.discountLinks.read().voucher === voucher ? '€15' : '€10',
+          );
+      });
+    });
     effect(() => {
       const spaceID = this.$spaceID();
       if (spaceID) untracked(() => this.load(spaceID));

@@ -136,3 +136,22 @@ export function createShowReferralBody(
     return base;
   }
 }
+
+/**
+ * Adds the discount links this device opened (a voucher or code ID) to the
+ * referral codes: Invitus resolves each to its inviter or creator, who
+ * becomes the referrer at the creator's first show. The newest observations
+ * are kept, at most MAX_REFERRAL_CODES.
+ */
+export function withDiscountReferrals<T extends CreateShowBody>(
+  body: T & { readonly referralCodes?: readonly ReferralObservation[] },
+  discounts: readonly ReferralObservation[],
+): T & { readonly referralCodes?: readonly ReferralObservation[] } {
+  if (!discounts.length) return body;
+  const seen = new Set(discounts.map((d) => d.code));
+  const codes = [
+    ...(body.referralCodes ?? []).filter((c) => !seen.has(c.code)),
+    ...discounts,
+  ].slice(-MAX_REFERRAL_CODES);
+  return { ...body, referralCodes: codes };
+}

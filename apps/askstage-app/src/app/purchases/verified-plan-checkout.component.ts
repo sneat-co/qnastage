@@ -12,6 +12,9 @@ import {
 } from '@angular/core';
 import {
   ASKSTAGE_PLANNING_API,
+  AskstageDiscountLinks,
+  appliedDiscount,
+  discountReasonText,
   paidShowAudienceBracket,
 } from '@sneat/extension-askstage';
 import { showsPerPlan } from '../checkout/checkout-selection';
@@ -83,6 +86,14 @@ export class VerifiedPlanCheckoutComponent {
   protected readonly names = planNames;
   protected readonly units = showsPerPlan;
   private readonly planning = inject(ASKSTAGE_PLANNING_API);
+  private readonly discountLinks = inject(AskstageDiscountLinks);
+  protected readonly applied = appliedDiscount;
+  protected readonly reasonText = discountReasonText;
+  /** The pack's paid amount: its list price less an applied discount. */
+  protected readonly paidOf = (q: VerifiedPurchaseQuote) =>
+    appliedDiscount(q.discount) && q.discount.listCents === q.amountMinor
+      ? q.discount.paidCents
+      : q.amountMinor;
   protected readonly showDrafts = signal(false);
   protected readonly drafts = resource({
     params: () => (this.showDrafts() ? this.scope() : undefined),
@@ -272,7 +283,16 @@ export class VerifiedPlanCheckoutComponent {
         return;
       }
       const requestID = crypto.randomUUID();
-      const q = await this.api.quoteCheckout(spaceID, channel, plan, requestID);
+      // One-off packs may take a first-purchase discount the device holds.
+      const codes =
+        plan === 'pack5' || plan === 'pack10' ? this.discountLinks.codes() : [];
+      const q = await this.api.quoteCheckout(
+        spaceID,
+        channel,
+        plan,
+        requestID,
+        codes,
+      );
       if (!this.current(generation)) return;
       if (!this.accept(q)) throw new Error('Incomplete purchase quote');
       this.reviewedRequestID = requestID;

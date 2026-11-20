@@ -18,6 +18,7 @@
 // in the visit that published it; reloaded, its address is the public page.
 
 import { loginRedirectPath } from '@sneat/auth-core';
+import { StudioDiscountsComponent } from './studio-discounts.component';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import { FollowUpLinkComponent } from '../follow-up/follow-up-link.component';
@@ -110,6 +111,7 @@ type Busy =
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './planning-page.scss',
   imports: [
+    StudioDiscountsComponent,
     DemoSlotsPanelComponent,
     SingleShowCheckoutComponent,
     FollowUpLinkComponent,
@@ -770,6 +772,7 @@ type Busy =
                 >Set a date to publish</ion-note
               >
             }
+            <askstage-studio-discounts />
           }
         }
       </div>
