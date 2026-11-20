@@ -74,6 +74,8 @@ github.com/sneat-co/meetingus/backend v0.8.1 h1:8WundnHi9yoXpN8eKvQGCDSvV3lSSuwK
 github.com/sneat-co/meetingus/backend v0.8.1/go.mod h1:TrQs0jgQKssfgBCLoj4ShD7RZCVui9IA7z59IyW51Hk=
 github.com/sneat-co/meetingus/backend v0.9.0 h1:K/faT3x++J8/VOncaub06V1n2p3Y6BieFxUIM8F/5Pw=
 github.com/sneat-co/meetingus/backend v0.9.0/go.mod h1:jY+8cyw/9vBYY8PR3+cZRsvDXjeSS4wcD7fupr/x4GQ=
+github.com/sneat-co/meetingus/backend v0.10.0 h1:epB9sntn+Jg9zKXfnEh1f+9zaLLFmgAXTwWDj6+Wvdw=
+github.com/sneat-co/meetingus/backend v0.10.0/go.mod h1:jY+8cyw/9vBYY8PR3+cZRsvDXjeSS4wcD7fupr/x4GQ=
 github.com/sneat-co/paymentus/backend v0.84.0 h1:vZDk16ubIXYziHbpfZ1J6D0QnWapb8rcnXCTT+6EMgI=
 github.com/sneat-co/paymentus/backend v0.84.0/go.mod h1:pBolr630DWPP4EDEBoV7z0z8++YX76x+RK5i0H3K0mw=
 github.com/sneat-co/sneat-core-modules v0.126.0 h1:dUd7T+BC66Hg3vYVbFUJ6RezVCqhBhNAR2umcnt+6qs=
