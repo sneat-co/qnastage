@@ -76,14 +76,20 @@ test('a new host signs in on /start and lands in Studio on the drafted show', as
   await box('Password').fill(password);
   await panel.getByRole('button', { name: 'Sign in', exact: true }).click();
 
-  // Studio on the drafted show, the code carried along (the setting-up
-  // card can be too brief to see on a fast local stack).
+  // Studio on the drafted show (the setting-up card can be too brief to
+  // see on a fast local stack). The code is held on the device for this
+  // account's checkout, never in Studio's URL.
   await expect(page).toHaveURL(
     (url) =>
       /^\/studio\/show\/[a-z0-9]{6}$/i.test(url.pathname) &&
-      url.searchParams.get('code') === 'ASK7QX2P',
+      !url.searchParams.has('code'),
     { timeout: 30_000 },
   );
+  const held = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('askstage.discountLinks') ?? '{}'),
+  );
+  expect(held.code).toBe('ASK7QX2P');
+  expect(typeof held.owner).toBe('string');
   await expect(page.getByText('Home studio Q&A').first()).toBeVisible({
     timeout: 30_000,
   });

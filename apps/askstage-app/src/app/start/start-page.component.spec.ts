@@ -7,10 +7,12 @@ import {
   withComponentInputBinding,
 } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { SneatAuthStateService } from '@sneat/auth-core';
 import { AuthPanelComponent } from '@sneat/auth-ui';
 import {
   AskstageDiscountLinks,
   ASKSTAGE_DEVICE_STORE,
+  DISCOUNT_LINKS_KEY,
   ASKSTAGE_TAB_STORE,
   ASKSTAGE_PLANNER,
   ASKSTAGE_PLANNING_API,
@@ -79,10 +81,31 @@ describe('StartPageComponent (/start)', () => {
   let createShow: ReturnType<typeof vi.fn>;
   let device: Record<string, string>;
   let tab: Record<string, string>;
-  let captured: unknown[][];
+  /** The account auth restores: set before the status, as Sneat's auth does. */
+  let authUser: BehaviorSubject<
+    { uid: string; isAnonymous: boolean } | null | undefined
+  >;
+  let uid: string;
+  const held = () =>
+    JSON.parse(localStorage.getItem(DISCOUNT_LINKS_KEY) ?? '{}');
 
   beforeEach(() => {
-    signedIn = new BehaviorSubject<boolean | undefined>(false);
+    localStorage.clear();
+    uid = 'uid-a';
+    authUser = new BehaviorSubject<
+      { uid: string; isAnonymous: boolean } | null | undefined
+    >(null);
+    // Sneat's auth emits the user before the status: the real discount
+    // links see the account by the time /start sees "signed in".
+    class AuthStatus extends BehaviorSubject<boolean | undefined> {
+      override next(v: boolean | undefined): void {
+        authUser.next(
+          v === undefined ? undefined : v ? { uid, isAnonymous: false } : null,
+        );
+        super.next(v);
+      }
+    }
+    signedIn = new AuthStatus(false);
     channels = {
       myChannels: vi.fn(async () => []),
       claim: vi.fn(async () => CLAIM),
@@ -93,7 +116,6 @@ describe('StartPageComponent (/start)', () => {
     createShow = vi.fn(async () => SHOW);
     device = {};
     tab = {};
-    captured = [];
     TestBed.configureTestingModule({
       providers: [
         provideRouter(
@@ -119,19 +141,7 @@ describe('StartPageComponent (/start)', () => {
         { provide: OrganiserSpace, useValue: { ensure } },
         { provide: ASKSTAGE_PLANNING_API, useValue: { createShow } },
         { provide: ASKSTAGE_START_CHANNEL_API, useValue: channels },
-        {
-          provide: AskstageDiscountLinks,
-          useValue: {
-            capture: (voucher: unknown, code: unknown) => {
-              captured.push([voucher, code]);
-              return /^[A-Z2-9]{8,10}$/.test(String(voucher ?? code ?? ''));
-            },
-            effective: () =>
-              captured[captured.length - 1]?.[0]
-                ? ('voucher' as const)
-                : ('code' as const),
-          },
-        },
+        { provide: SneatAuthStateService, useValue: { authUser } },
         {
           provide: ASKSTAGE_TAB_STORE,
           useValue: {
@@ -238,7 +248,8 @@ describe('StartPageComponent (/start)', () => {
     await settle(h);
     expect(channels.verify).toHaveBeenCalledWith(CLAIM.channelID);
     expect(channels.linkSpace).toHaveBeenCalledWith(CLAIM.channelID, SPACE.id);
-    expect(url()).toBe('/studio/show/k7f2xm?code=ASK7QX2P');
+    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(held().code).toBe('ASK7QX2P');
     expect(device['askstage.lastPlanningSpace']).toBe(SPACE.id);
   });
 
@@ -268,7 +279,9 @@ describe('StartPageComponent (/start)', () => {
         channel: { platform: 'twitch', handle: 'thecreator' },
       }),
     );
-    expect(url()).toBe('/studio/show/k7f2xm?voucher=GIFT2345AB');
+    // The voucher is a bearer ID: kept on the device, never in Studio's URL.
+    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(held()).toMatchObject({ voucher: 'GIFT2345AB', owner: 'uid-a' });
   });
 
   it('sends a signed-in user with a verified channel to Studio', async () => {
@@ -282,7 +295,8 @@ describe('StartPageComponent (/start)', () => {
       },
     ]);
     await open('/start?code=ASK7QX2P');
-    expect(url()).toBe('/studio?code=ASK7QX2P');
+    expect(url()).toBe('/studio');
+    expect(held()).toMatchObject({ code: 'ASK7QX2P', owner: 'uid-a' });
   });
 
   it('starts a signed-in user without a verified channel at the channel step', async () => {
@@ -367,7 +381,7 @@ describe('StartPageComponent (/start)', () => {
 
   it("keeps a link's voucher or code with #155's discount links, before any show is drafted", async () => {
     const h = await open('/start?code=ASK7QX2P');
-    expect(captured).toEqual([[undefined, 'ASK7QX2P']]);
+    expect(held()).toMatchObject({ code: 'ASK7QX2P' });
     expect(text(h, 'discount-note')).toContain('discount code');
     expect(createShow).not.toHaveBeenCalled();
   });
@@ -375,7 +389,7 @@ describe('StartPageComponent (/start)', () => {
   it('keeps ?code= from /start through sign-in to the Studio show page', async () => {
     const h = await open('/start?code=ASK7QX2P');
     // Kept on arrival, for create_show and checkout (#155's discount links).
-    expect(captured).toEqual([[undefined, 'ASK7QX2P']]);
+    expect(held()).toMatchObject({ code: 'ASK7QX2P' });
     page(h).setRaw('twitch.tv/thecreator');
     await page(h).continue();
     await settle(h);
@@ -384,13 +398,76 @@ describe('StartPageComponent (/start)', () => {
     signedIn.next(true);
     StubAuthPanel.last?.accountReadyChange.emit({ uid: 'uid-a', ready: true });
     await settle(h);
-    // ...to the drafted show in Studio.
-    expect(url()).toBe('/studio/show/k7f2xm?code=ASK7QX2P');
+    // ...to the drafted show in Studio, held for this account's checkout
+    // (not in the URL: Studio's checkout reads the discount links).
+    expect(url()).toBe('/studio/show/k7f2xm');
+    expect(held()).toMatchObject({ code: 'ASK7QX2P', owner: 'uid-a' });
+    expect(TestBed.inject(AskstageDiscountLinks).codes()).toEqual(['ASK7QX2P']);
+  });
+
+  it("waits for auth before keeping a link's code: a held voucher survives a cold boot", async () => {
+    localStorage.setItem(
+      DISCOUNT_LINKS_KEY,
+      JSON.stringify({
+        voucher: 'GIFT2345AB',
+        voucherAt: '2026-11-01T10:00:00.000Z',
+        owner: 'uid-a',
+      }),
+    );
+    signedIn.next(undefined); // auth still restoring uid-a
+    const h = await open('/start?code=ASK7QX2P');
+    expect(held().code).toBeUndefined();
+    expect(has(h, 'discount-note')).toBe(false);
+    signedIn.next(true);
+    await settle(h);
+    expect(held()).toMatchObject({
+      voucher: 'GIFT2345AB',
+      voucherAt: '2026-11-01T10:00:00.000Z',
+      code: 'ASK7QX2P',
+      owner: 'uid-a',
+    });
+    expect(text(h, 'discount-note')).toContain('gift voucher');
+  });
+
+  it('keeps the first time of an ID it already holds', async () => {
+    signedIn.next(true);
+    localStorage.setItem(
+      DISCOUNT_LINKS_KEY,
+      JSON.stringify({
+        code: 'ASK7QX2P',
+        codeAt: '2026-11-01T10:00:00.000Z',
+        owner: 'uid-a',
+      }),
+    );
+    await open('/start?code=ASK7QX2P');
+    expect(held().codeAt).toBe('2026-11-01T10:00:00.000Z');
+  });
+
+  it('drops the discount note when the user signs out', async () => {
+    signedIn.next(true);
+    const h = await open('/start?voucher=GIFT2345AB');
+    expect(text(h, 'discount-note')).toContain('gift voucher');
+    signedIn.next(false);
+    await settle(h);
+    expect(has(h, 'discount-note')).toBe(false);
+    expect(localStorage.getItem(DISCOUNT_LINKS_KEY)).toBeNull();
+  });
+
+  it('keeps only valid IDs in the sign-in return URL', async () => {
+    const h = await open('/start?voucher=nope&code=ASK7QX2P');
+    page(h).setRaw('twitch.tv/thecreator');
+    await page(h).continue();
+    await settle(h);
+    expect(StubAuthPanel.last?.returnTo()).toBe(
+      '/start?channel=twitch.tv%2Fthecreator&platform=twitch&code=ASK7QX2P',
+    );
+    expect(held()).toMatchObject({ code: 'ASK7QX2P' });
+    expect(held().voucher).toBeUndefined();
   });
 
   it('keeps a gift voucher too, and says so', async () => {
     const h = await open('/start?voucher=GIFT2345AB');
-    expect(captured).toEqual([['GIFT2345AB', undefined]]);
+    expect(held()).toMatchObject({ voucher: 'GIFT2345AB' });
     expect(text(h, 'discount-note')).toContain('gift voucher');
   });
 

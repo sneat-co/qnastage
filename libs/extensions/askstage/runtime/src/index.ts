@@ -168,6 +168,8 @@ export {
   paidCentsOf,
   DISCOUNT_LINKS_KEY,
   discountReasonText,
+  isDiscountCodeID,
+  isVoucherID,
   LINK_CHANNEL_TEXT,
   type FirstDiscount,
 } from './lib/planning/discount-links';

@@ -15,7 +15,8 @@
 //   with its words and a Retry.
 // Entry params: ?channel=&platform=&topic= (kept across a redirect sign-in
 // through the auth panel's returnTo) and ?voucher= / ?code= (a discount
-// link), carried to Studio's URL, where the discount links are read.
+// link): kept on this device by #155's discount links once the account is
+// known, and never put in Studio's URL (a voucher is a bearer ID).
 // No new storage: every write is an existing endpoint.
 
 import {
@@ -33,7 +34,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { IonAvatar } from '@ionic/angular/ion-avatar';
 import { IonButton } from '@ionic/angular/ion-button';
@@ -65,6 +66,8 @@ import {
   ASKSTAGE_PLANNING_API,
   ASKSTAGE_TAB_STORE,
   AskstageDiscountLinks,
+  isDiscountCodeID,
+  isVoucherID,
   COUNTERS_OF,
   DEFAULT_CALLER_SECONDS,
   DEFAULT_VISIBILITY,
@@ -107,8 +110,6 @@ export const TOPIC_MAX_CHARS = 80;
 export const START_PENDING_KEY = 'askstage.startPending';
 /** How long a return from sign-in waits for the account record. */
 const ACCOUNT_WAIT_MS = 15_000;
-/** A discount link's ID (L71: 10-character voucher, 8-character code). */
-const DISCOUNT_ID = /^[A-Za-z0-9]{1,32}$/;
 
 /** The draft's title: the topic, or "AMA with <handle>". */
 export function draftTitle(topic: string, channel: StartChannel): string {
@@ -666,7 +667,11 @@ export class StartPageComponent implements OnInit {
   private readonly tab = inject(ASKSTAGE_TAB_STORE);
   /** #155's discount links: the one place a voucher or code is kept. */
   private readonly discountLinks = inject(AskstageDiscountLinks);
-  /** A voucher or code from the link was kept for the first show and checkout. */
+  /** Signed in: undefined while auth is still being restored. */
+  private readonly $signedIn = toSignal(this.planner.signedIn, {
+    initialValue: undefined,
+  });
+  /** What #155's discount links hold for this visitor (the voucher wins). */
   private readonly $discountHeld = signal<'voucher' | 'code' | undefined>(
     undefined,
   );
@@ -778,13 +783,13 @@ export class StartPageComponent implements OnInit {
     ];
   });
 
-  /** Discount link params, as Studio reads them (?voucher= / ?code=). */
+  /** The link's valid discount IDs, for this page's own return URL only. */
   protected readonly $discount = computed(() => {
     const out: Record<string, string> = {};
     const voucher = this.voucher()?.trim();
     const code = this.code()?.trim();
-    if (voucher && DISCOUNT_ID.test(voucher)) out['voucher'] = voucher;
-    if (code && DISCOUNT_ID.test(code)) out['code'] = code;
+    if (isVoucherID(voucher)) out['voucher'] = voucher;
+    if (isDiscountCodeID(code)) out['code'] = code;
     return out;
   });
 
@@ -833,12 +838,27 @@ export class StartPageComponent implements OnInit {
     // (discount-links.ts, #155): the first show's create_show and checkout
     // send it from there, so it survives sign-in and reaches checkout
     // whatever page comes next. Read again if the query changes in place.
+    // Only once auth is known (Carbon review): /start mounts before a
+    // returning account is restored, and a capture then would read as
+    // signed out and replace that account's held links. An ID already held
+    // keeps its first time; the note follows sign-out and account changes.
+    let seen = '';
     effect(() => {
-      const voucher = this.voucher();
-      const code = this.code();
+      const signedIn = this.$signedIn();
+      const voucher = this.voucher()?.trim();
+      const code = this.code()?.trim();
+      if (signedIn === undefined) return;
       untracked(() => {
-        if (this.discountLinks.capture(voucher, code))
-          this.$discountHeld.set(this.discountLinks.effective());
+        const key = `${voucher ?? ''}|${code ?? ''}`;
+        if (key !== seen) {
+          seen = key;
+          const held = this.discountLinks.codes();
+          this.discountLinks.capture(
+            voucher && held.includes(voucher) ? undefined : voucher,
+            code && held.includes(code) ? undefined : code,
+          );
+        }
+        this.$discountHeld.set(this.discountLinks.effective());
       });
     });
     // Each new step's heading takes focus, so keyboard and screen-reader
@@ -910,10 +930,7 @@ export class StartPageComponent implements OnInit {
       const mine = await this.channels.myChannels();
       if (this.destroyed) return;
       if (mine.some((c) => c.status === 'verified')) {
-        await this.router.navigate(['/studio'], {
-          replaceUrl: true,
-          queryParams: this.$discount(),
-        });
+        await this.router.navigate(['/studio'], { replaceUrl: true });
         return;
       }
     } catch {
@@ -1156,7 +1173,6 @@ export class StartPageComponent implements OnInit {
     this.lookup.hold(show);
     await this.router.navigate(['/studio/show', show.code], {
       replaceUrl: true,
-      queryParams: this.$discount(),
     });
   }
 }
