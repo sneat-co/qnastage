@@ -1,1 +1,10 @@
-{"$schema":"https://docs.renovatebot.com/renovate-schema.json","extends":["config:recommended","github>sneat-co/cicd"]}
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "github>sneat-co/cicd"
+  ],
+  "postUpdateOptions": [
+    "gomodTidy"
+  ]
+}

@@ -324,9 +324,6 @@ export class GuestBackstageComponent {
     effect((onCleanup) => {
       if (!this.$open() || !this.$guest() || !this.signedIn()) return;
       const code = this.code();
-      // A fresh room is a fresh call (a new entry token): an earlier take-off
-      // narrowed only the call that has closed.
-      untracked(() => this.hub.releaseMedia(code, 'offstage'));
       this.$onStage.set(undefined);
       const abort = new AbortController();
       // One check at a time: a slow answer never races a newer one (an
@@ -344,6 +341,10 @@ export class GuestBackstageComponent {
       onCleanup(() => {
         clearInterval(timer);
         abort.abort();
+        // The take-off narrowed only this backstage call: once it closes the
+        // hold ends, so it never reaches a later room (a call-in room on the
+        // same show keeps same-show holds, RoomCallHub.useShow).
+        this.hub.releaseMedia(code, 'offstage');
       });
     });
   }
@@ -391,8 +392,10 @@ export class GuestBackstageComponent {
       const a = await this.consentSource.withdraw(code, this.life.signal);
       const consent = (a as { consent?: unknown } | null)?.consent;
       if (consent !== 'withdrawn' && consent !== 'absent') throw Error();
-      if (!this.current(code)) return;
+      // Saved: the hold ends even if the guest has left this show's page
+      // meanwhile (releaseMedia is scoped by code).
       this.hub.releaseMedia(code, 'withdrawal');
+      if (!this.current(code)) return;
       this.$consent.set(consent);
       this.$withdrawn.set(true);
       this.$open.set(false);
