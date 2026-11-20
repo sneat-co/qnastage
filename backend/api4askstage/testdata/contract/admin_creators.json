@@ -1,0 +1,33 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": [
+    {
+      "user": {
+        "userID": "uid-owner-t1",
+        "emailVerified": false
+      },
+      "showsCreated": 1,
+      "lastShowAt": "2026-11-20T18:00:00Z",
+      "spaceID": "spacezulu7q",
+      "shows": [
+        {
+          "spaceID": "spacezulu7q",
+          "showID": "sh_k3guwx2u3mdmtpefjas6",
+          "code": "xjgcx2",
+          "title": "Studio questions",
+          "state": "scheduled",
+          "level": "text",
+          "createdBy": "uid-owner-t1",
+          "createdAt": "2026-11-20T18:00:00Z"
+        }
+      ],
+      "channels": [],
+      "purchases": []
+    }
+  ]
+}

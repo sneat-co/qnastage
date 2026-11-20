@@ -157,6 +157,19 @@ describe('every route NAME the client calls has a backend contract golden', () =
     // A10/A11 public reads (lane contract 2026-11-19, HTTP 1–3).
     channel: ['channel.json'],
     public_page: ['public_page.json', 'public_page_question.json'],
+    // The platform admin's page (askstage#158): askstage/admin/${name}.
+    admin: [
+      'admin_switches.json',
+      'admin_creators.json',
+      'admin_purchases.json',
+      'admin_discounts.json',
+      'admin_problems.json',
+      'admin_lookup.json',
+      'admin_free_shows.json',
+      'admin_disable_discount.json',
+      'admin_create_free_shows.json',
+      'admin_revoke_free_shows.json',
+    ],
   };
 
   const scan = () => {
@@ -178,6 +191,7 @@ describe('every route NAME the client calls has a backend contract golden', () =
     for (const r of ['set_show_date', 'change_show_date', 'remove_show_date'])
       expect(routes).toContain(r);
     expect([...templateRoots].sort()).toEqual([
+      'admin',
       'board',
       'channel',
       'host',
