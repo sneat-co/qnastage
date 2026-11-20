@@ -116,7 +116,11 @@ func (s *Service) showsOf(ctx context.Context, q dal.Query) ([]show, error) {
 }
 
 // recentPurchases are the newest purchases of every Space (the collection
-// group purchases: paidAt DESC).
+// group purchases: paidAt DESC). AskStage's is the only "purchases"
+// collection the fleet defines (sneat-datatug; the firestore-collections CI
+// gate fails on an undefined path), so the group holds AskStage's records
+// only; askstageSpace still drops any other path. dalgo has no field-IN
+// filter to narrow it by plan.
 func (s *Service) recentPurchases(ctx context.Context, limit int) ([]purchase, error) {
 	q := dal.NewQueryBuilder(dal.From(dal.NewCollectionGroupRef(const4askstage.PurchasesCollection, ""))).
 		OrderBy(dal.DescendingField(fieldPaidAt)).

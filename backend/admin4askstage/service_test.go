@@ -241,7 +241,8 @@ func TestRecentPurchases(t *testing.T) {
 	}
 	assert.Equal(t, "ch-s3", rows[0].ID, "newest first")
 	assert.Equal(t, PurchaseRow{Kind: "single", SpaceID: "spbob", ID: "ch-s2", ShowID: "s2", PayerUserID: "u-bob", PayerEmail: "bob@example.com",
-		ListCents: 2900, DiscountCents: 1500, DiscountCode: "V7K2QX9MPA", PaidCents: 1400, Status: "checkout", Mode: "live", At: t0.Add(-2 * time.Hour)}, byID["ch-s2"])
+		ListCents: 2900, DiscountCents: 1500, DiscountCode: "V7K2QX9MPA", Status: "checkout", Mode: "live", At: t0.Add(-2 * time.Hour)}, byID["ch-s2"],
+		"an open checkout paid nothing")
 	assert.Equal(t, "refund_requested", byID["ch-s3"].Status)
 	assert.Equal(t, PurchaseRow{Kind: "pack", SpaceID: "spbob", ID: "inv1", PayerUserID: "u-bob", PayerEmail: "bob@example.com", Plan: "pack5", Units: 5,
 		ListCents: 10900, DiscountCents: 1000, DiscountCode: "ASK7QX2P", PaidCents: 9900, Status: "active", Mode: "test", At: t0.Add(-4 * time.Hour)}, byID["inv1"])
@@ -299,6 +300,8 @@ func TestDiscountsAndProblems(t *testing.T) {
 				Status: dbo4invitus.DiscountClaimConsumed, AmountOffMinor: 1500, ConsumedAt: &consumed, ExpiresAt: t0.Add(time.Hour)},
 		}),
 		facade4invitus.NewInviteEntryWithDbo("V0NOCLAIM", &dbo4invitus.InviteDbo{TargetType: dbo4invitus.TargetTypeAskStageVoucher, FromUserID: "u-bob"}),
+		facade4invitus.NewInviteEntryWithDbo("V0HELDNOW", &dbo4invitus.InviteDbo{TargetType: dbo4invitus.TargetTypeAskStageVoucher, FromUserID: "u-bob",
+			DiscountClaim: &dbo4invitus.DiscountClaim{PayerUserID: "u-gil", Status: dbo4invitus.DiscountClaimReserved, ExpiresAt: t0.Add(time.Minute)}}),
 		facade4invitus.NewInviteEntryWithDbo("ASK7QX2P", &dbo4invitus.InviteDbo{
 			TargetType: dbo4invitus.TargetTypeAskStageDiscountCode, TargetIDs: []string{"u-cara", "youtube"}, FromUserID: "u-cara",
 			Status: dbo4invitus.InviteStatusPending, ReservedCount: 1, AcceptedCount: 1,
@@ -314,12 +317,14 @@ func TestDiscountsAndProblems(t *testing.T) {
 	}
 	view, err := w.svc.ListDiscounts(w.ctx)
 	require.NoError(t, err)
-	require.Len(t, view.Codes, 4)
+	require.Len(t, view.Codes, 5)
 	assert.Equal(t, "voucher", view.Codes[0].Kind)
 	assert.Equal(t, "cara@example.com", view.Codes[0].CreatorEmail)
 	assert.Equal(t, "bob@example.com", view.Codes[0].Claims[0].PayerEmail)
+	assert.Equal(t, 1, view.Codes[0].Used, "a voucher's counts are its claim's")
 	assert.Empty(t, view.Codes[1].Claims)
-	code := view.Codes[2]
+	assert.Equal(t, [2]int{1, 0}, [2]int{view.Codes[2].Reserved, view.Codes[2].Used}, "a live hold is reserved")
+	code := view.Codes[3]
 	assert.Equal(t, "youtube", code.Source)
 	assert.Equal(t, 1, code.Used)
 	require.Len(t, code.Claims, 3)
@@ -335,6 +340,10 @@ func TestDiscountsAndProblems(t *testing.T) {
 	assert.Equal(t, map[string]int{"stuck_checkout": 1, "stream_failed": 1, "vertical_failed": 2, "discount_hold_expired": 1}, kinds)
 	assert.Equal(t, "discount_hold_expired", problems[0].Kind, "newest first")
 
+	w.u.err = errBoom
+	_, err = w.svc.Problems(w.ctx)
+	assert.NoError(t, err, "problems need no emails")
+	w.u.err = nil
 	w.d.claimsErr = errBoom
 	_, err = w.svc.ListDiscounts(w.ctx)
 	assert.ErrorIs(t, err, errBoom)

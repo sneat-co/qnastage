@@ -364,4 +364,98 @@ describe('AdminPageComponent', () => {
     expect(euros(1400)).toBe('€14.00');
     expect(euros(undefined)).toBe('€0.00');
   });
+
+  it('shows "Admin is off" when the server serves no admin routes', async () => {
+    const off = () =>
+      Promise.reject(
+        new HttpErrorResponse({
+          status: 404,
+          error: { error: { code: 'not_found' } },
+        }),
+      );
+    const fixture = await render(
+      fakeApi({
+        switches: off,
+        problems: off,
+        creators: off,
+        purchases: off,
+        discounts: off,
+      }),
+    );
+    expect(q(fixture.nativeElement, 'denied')[0].textContent).toContain(
+      'Admin is off',
+    );
+  });
+
+  it('switches to "Admin only" when the session is refused mid-way', async () => {
+    const api = fakeApi();
+    const fixture = await render(api);
+    (api.disableDiscount as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new HttpErrorResponse({ status: 401 }),
+    );
+    await fixture.componentInstance.disable('ASK7QX2P');
+    (api.lookup as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new HttpErrorResponse({ status: 403 }),
+    );
+    (fixture.componentInstance as unknown as { email: string }).email =
+      'bob@example.com';
+    await fixture.componentInstance.search();
+    await settle(fixture);
+    expect(q(fixture.nativeElement, 'denied')[0].textContent).toContain(
+      'Admin only',
+    );
+    expect(q(fixture.nativeElement, 'discount-error')).toHaveLength(0);
+  });
+
+  it('summarizes only paid purchases, net of refunds', async () => {
+    const fixture = await render(fakeApi());
+    const page = fixture.componentInstance as unknown as {
+      purchasesSummary(rows: unknown): string;
+      canDisable(c: { kind: string; status: string }): boolean;
+      discountText(u: unknown): string;
+    };
+    const row = (status: string, paidCents: number, refundCents = 0) => ({
+      status,
+      paidCents,
+      refundCents,
+    });
+    expect(page.purchasesSummary(null)).toBe('no purchases');
+    expect(page.purchasesSummary([row('checkout', 0)])).toBe('no purchases');
+    expect(
+      page.purchasesSummary([
+        row('active', 9900),
+        row('refunded', 4900, 2450),
+        row('expired', 0),
+      ]),
+    ).toBe('2 purchases · €123.50 net');
+    expect(page.purchasesSummary([row('refund_requested', 1400)])).toBe(
+      '1 purchase · €14.00 net',
+    );
+    expect(page.canDisable({ kind: 'voucher', status: 'accepted' })).toBe(
+      false,
+    );
+    expect(page.canDisable({ kind: 'code', status: 'accepted' })).toBe(true);
+    expect(page.canDisable({ kind: 'code', status: 'expired' })).toBe(false);
+    expect(page.discountText({ discountCode: 'X' })).toBe('X (unknown)');
+    expect(
+      page.discountText({ discountClaim: { status: 'consumed', channel: {} } }),
+    ).toBe('unknown code (used)');
+  });
+
+  it('links YouTube by channel ID and Twitch only by its login', async () => {
+    const fixture = await render(fakeApi());
+    const url = (
+      fixture.componentInstance as unknown as {
+        channelUrl(c: object): string | null;
+      }
+    ).channelUrl;
+    expect(url({ platform: 'youtube', channelID: 'UCx' })).toBe(
+      'https://www.youtube.com/channel/UCx',
+    );
+    expect(
+      url({ platform: 'twitch', channelID: '123', handle: '@bobplays' }),
+    ).toBe('https://www.twitch.tv/bobplays');
+    expect(url({ platform: 'twitch', channelID: '123' })).toBeNull();
+    expect(url({ platform: 'kick', channelID: 'k' })).toBeNull();
+  });
 });

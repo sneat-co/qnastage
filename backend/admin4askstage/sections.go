@@ -10,6 +10,9 @@ import (
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 )
 
+// ChargePaid is a single show's charge state once paid.
+const ChargePaid = "paid"
+
 // PurchaseRow is a purchase as the admin lists it: a pack or plan
 // (spaces/{space}/ext/askstage/purchases) or a single show's charge (the
 // show's charge).
@@ -64,8 +67,13 @@ func (s *Service) chargeRow(sh show) *PurchaseRow {
 	}
 	row := &PurchaseRow{
 		Kind: "single", SpaceID: sh.spaceID, ID: c.ID, ShowID: sh.showID, PayerUserID: sh.dbo.CreatedBy,
-		DiscountCents: c.DiscountCents, DiscountCode: c.DiscountCode, PaidCents: sh.dbo.PaidMinor(),
+		DiscountCents: c.DiscountCents, DiscountCode: c.DiscountCode,
 		Status: c.State, Mode: s.cfg.Switches.SingleShowMode, At: sh.dbo.CreatedAt,
+	}
+	// Only a paid charge collected money; an open, expired or cancelled
+	// checkout paid nothing.
+	if c.State == ChargePaid {
+		row.PaidCents = sh.dbo.PaidMinor()
 	}
 	if sh.dbo.Level != nil {
 		row.ListCents = sh.dbo.Level.PriceMinor
@@ -278,6 +286,12 @@ func (s *Service) claimRow(c *dbo4invitus.DiscountClaim, now time.Time) ClaimRow
 // ListDiscounts is section 4: every voucher and code, newest first, with
 // their claims (a voucher's one claim is on it; a code's are its D2c rows).
 func (s *Service) ListDiscounts(ctx context.Context) (DiscountsView, error) {
+	return s.listDiscounts(ctx, true)
+}
+
+// listDiscounts reads the codes and their claims; withEmails adds the
+// people's emails (Problems needs none, so a Users failure can't break it).
+func (s *Service) listDiscounts(ctx context.Context, withEmails bool) (DiscountsView, error) {
 	out := DiscountsView{Codes: []CodeRow{}, Channels: []ClaimRow{}}
 	if s.cfg.Discounts == nil {
 		return out, ErrUnavailable
@@ -295,9 +309,17 @@ func (s *Service) ListDiscounts(ctx context.Context) (DiscountsView, error) {
 			Reserved: inv.ReservedCount, Used: inv.AcceptedCount, CreatedAt: inv.CreatedAt, Expires: inv.Expires, Claims: []ClaimRow{},
 		}
 		if inv.TargetType == dbo4invitus.TargetTypeAskStageVoucher {
-			row.Kind = dbo4invitus.DiscountKindVoucher
+			// A voucher's one claim is on it; its counts are that claim's.
+			row.Kind, row.Reserved, row.Used = dbo4invitus.DiscountKindVoucher, 0, 0
 			if c := inv.DiscountClaim; c != nil {
-				row.Claims = append(row.Claims, s.claimRow(c, now))
+				claim := s.claimRow(c, now)
+				row.Claims = append(row.Claims, claim)
+				switch {
+				case c.Status == dbo4invitus.DiscountClaimConsumed:
+					row.Used = 1
+				case c.Status == dbo4invitus.DiscountClaimReserved && !claim.Expired:
+					row.Reserved = 1
+				}
 			}
 		} else {
 			if len(inv.TargetIDs) > 1 {
@@ -317,9 +339,12 @@ func (s *Service) ListDiscounts(ctx context.Context) (DiscountsView, error) {
 		}
 		out.Codes = append(out.Codes, row)
 	}
-	people, err := s.users(ctx, uniq(ids))
-	if err != nil {
-		return out, err
+	people := map[string]UserFacts{}
+	if withEmails {
+		var err error
+		if people, err = s.users(ctx, uniq(ids)); err != nil {
+			return out, err
+		}
 	}
 	for i := range out.Codes {
 		code := &out.Codes[i]
@@ -393,7 +418,7 @@ func (s *Service) Problems(ctx context.Context) ([]Problem, error) {
 		}
 	}
 	if s.cfg.Discounts != nil {
-		discounts, err := s.ListDiscounts(ctx)
+		discounts, err := s.listDiscounts(ctx, false)
 		if err != nil {
 			return nil, err
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/dal-go/dalgo/dal"
@@ -100,9 +101,11 @@ func TestAdminRoutes(t *testing.T) {
 	o.Admin.Discounts = adminDiscounts{revokeErr: discount4invitus.ErrDiscountInUse}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	assert.Equal(t, 409, e.do(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `{"id":"V7K2QX9MPA"}`).Code)
-	o.Admin.Discounts = adminDiscounts{revokeErr: discount4invitus.ErrDiscountNotFound}
-	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
-	assert.Equal(t, 404, e.do(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `{"id":"ZZZZZZZZ"}`).Code)
+	for _, err := range []error{discount4invitus.ErrDiscountNotFound, discount4invitus.ErrWrongTargetType} {
+		o.Admin.Discounts = adminDiscounts{revokeErr: err}
+		e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+		assert.Equal(t, 404, e.do(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `{"id":"ZZZZZZZZ"}`).Code)
+	}
 
 	// A section whose port the host did not bind.
 	o.Admin = admin4askstage.Config{}
@@ -111,14 +114,35 @@ func TestAdminRoutes(t *testing.T) {
 	assert.Equal(t, 503, w.Code)
 	assert.Contains(t, w.Body.String(), "admin_unavailable")
 
-	// The database goes away after the facade was built.
-	calls := 0
-	e.api = New(func(context.Context) (dal.DB, error) {
-		calls++
-		if calls > 1 {
-			return nil, nil
-		}
-		return e.db, nil
-	}, o)
+	// The only write: the same refusals, and no-store.
+	assert.Equal(t, 401, e.do(http.MethodPost, PathAdminDisableDiscount, "", `{"id":"ASK7QX2P"}`).Code)
+	assert.Equal(t, 403, e.do(http.MethodPost, PathAdminDisableDiscount, "u-other", `{"id":"ASK7QX2P"}`).Code)
+	assert.Equal(t, 405, e.do(http.MethodGet, PathAdminDisableDiscount, uidPlatformAdmin, "").Code)
+	assert.Equal(t, 405, e.do(http.MethodPost, PathAdminSwitches, uidPlatformAdmin, `{}`).Code)
+
+	// A refused origin is refused before the check.
+	r := httptest.NewRequest(http.MethodGet, RoutePrefix+PathAdminSwitches, nil)
+	r.Header.Set("Origin", "https://evil.example")
+	r.Header.Set("Authorization", "Bearer "+token(uidPlatformAdmin))
+	w = httptest.NewRecorder()
+	e.api.ServeHTTP(w, r)
+	assert.Equal(t, 403, w.Code)
+
+	// No database: refused for the admin, never reached for anyone else.
+	for _, db := range []DBProvider{
+		nil,
+		func(context.Context) (dal.DB, error) { return nil, nil },
+		func(context.Context) (dal.DB, error) { return nil, errors.New("down") },
+	} {
+		e.api = New(db, o)
+		assert.Equal(t, 503, e.do(http.MethodGet, PathAdminSwitches, uidPlatformAdmin, "").Code)
+		assert.Equal(t, 403, e.do(http.MethodGet, PathAdminSwitches, uidOwner, "").Code)
+	}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	require.NoError(t, e.api.Shutdown(context.Background()))
 	assert.Equal(t, 503, e.do(http.MethodGet, PathAdminSwitches, uidPlatformAdmin, "").Code)
+
+	o.PlatformAdmin = nil
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	assert.Equal(t, 404, e.do(http.MethodPost, PathAdminDisableDiscount, uidPlatformAdmin, `{"id":"ASK7QX2P"}`).Code, "unmounted")
 }

@@ -41,6 +41,7 @@ import {
   DiscountsView,
   euros,
   Lookup,
+  LookupUser,
   Problem,
   PurchaseRow,
   Switches,
@@ -56,11 +57,34 @@ import {
 type Section<T> =
   { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; data: T };
 
-function channelUrl(c: { platform: string; channelID: string }): string {
-  return c.platform === 'twitch'
-    ? `https://www.twitch.tv/${encodeURIComponent(c.channelID)}`
-    : `https://www.youtube.com/channel/${encodeURIComponent(c.channelID)}`;
+/** The channel's page, or null when it has no addressable URL (a Twitch
+ * channel is addressed by its login, not its numeric ID). */
+function channelUrl(c: {
+  platform: string;
+  channelID: string;
+  handle?: string;
+}): string | null {
+  if (c.platform === 'youtube')
+    return `https://www.youtube.com/channel/${encodeURIComponent(c.channelID)}`;
+  if (c.platform === 'twitch' && c.handle)
+    return `https://www.twitch.tv/${encodeURIComponent(c.handle.replace(/^@/, ''))}`;
+  return null;
 }
+
+const PLATFORM_NAMES: Record<string, string> = {
+  youtube: 'YouTube',
+  twitch: 'Twitch',
+};
+
+/** Statuses of a purchase row that collected money. */
+const PAID_STATUSES = new Set([
+  'active',
+  'closed',
+  'restricted',
+  'refunded',
+  'refund_pending',
+  'paid',
+]);
 
 const PROBLEM_TITLES: Record<string, string> = {
   stuck_checkout: 'Stuck checkout',
@@ -143,12 +167,20 @@ const PROBLEM_TITLES: Record<string, string> = {
       @if (denied()) {
         <ion-card data-test="denied">
           <ion-item-divider color="warning">
-            <ion-label><h2>Admin only</h2></ion-label>
+            <ion-label
+              ><h2>
+                {{ blocked() === 'off' ? 'Admin is off' : 'Admin only' }}
+              </h2></ion-label
+            >
           </ion-item-divider>
           <ion-item lines="none">
             <ion-label class="ion-text-wrap">
-              This page is for the AskStage platform admin. Sign in with that
-              account (Google or Microsoft) to open it.
+              @if (blocked() === 'off') {
+                This server does not serve the admin area.
+              } @else {
+                This page is for the AskStage platform admin. Sign in with that
+                account (Google or Microsoft) to open it.
+              }
             </ion-label>
           </ion-item>
         </ion-card>
@@ -180,7 +212,7 @@ const PROBLEM_TITLES: Record<string, string> = {
                 <ion-item>
                   <ion-label>Unpaid video Spaces</ion-label>
                   <ion-note slot="end">
-                    {{ s.unpaidVideoSpaceIDs.join(', ') || 'none' }}
+                    {{ (s.unpaidVideoSpaceIDs ?? []).join(', ') || 'none' }}
                   </ion-note>
                 </ion-item>
                 <ion-item>
@@ -314,7 +346,10 @@ const PROBLEM_TITLES: Record<string, string> = {
                       </p>
                     </ion-label>
                   </ion-item>
-                  @for (ch of c.channels; track ch.platform + ch.channelID) {
+                  @for (
+                    ch of c.channels ?? [];
+                    track ch.platform + ch.channelID
+                  ) {
                     <ion-item
                       class="sub"
                       [href]="channelUrl(ch)"
@@ -438,6 +473,10 @@ const PROBLEM_TITLES: Record<string, string> = {
                         }}</ion-badge>
                         @if (code.status === 'revoked') {
                           <ion-badge color="danger">disabled</ion-badge>
+                        } @else if (code.status === 'accepted') {
+                          <ion-badge color="success">used</ion-badge>
+                        } @else if (code.status === 'expired') {
+                          <ion-badge color="medium">expired</ion-badge>
                         }
                       </h3>
                       <p class="meta">
@@ -448,7 +487,7 @@ const PROBLEM_TITLES: Record<string, string> = {
                         · {{ code.reserved }} reserved · {{ code.used }} used
                       </p>
                     </ion-label>
-                    @if (code.status !== 'revoked') {
+                    @if (canDisable(code)) {
                       <ion-button
                         slot="end"
                         fill="clear"
@@ -585,14 +624,7 @@ const PROBLEM_TITLES: Record<string, string> = {
                           : 'none'
                       }}
                       · Discount:
-                      {{
-                        u.discountClaim
-                          ? u.discountCode +
-                            ' (' +
-                            claimStatus(u.discountClaim) +
-                            ')'
-                          : 'none'
-                      }}
+                      {{ discountText(u) }}
                     </p>
                   </ion-label>
                 </ion-item>
@@ -601,13 +633,13 @@ const PROBLEM_TITLES: Record<string, string> = {
                     <ion-label class="ion-text-wrap">
                       <h3>Space {{ s.spaceID }}</h3>
                       <p class="meta">
-                        {{ s.shows.length }} shows ·
+                        {{ (s.shows ?? []).length }} shows ·
                         {{ purchasesSummary(s.purchases) }} ·
-                        {{ s.channels.length }} channels
+                        {{ (s.channels ?? []).length }} channels
                       </p>
                     </ion-label>
                   </ion-item>
-                  @for (sh of s.shows; track sh.showID) {
+                  @for (sh of s.shows ?? []; track sh.showID) {
                     <ion-item
                       class="sub"
                       [routerLink]="sh.code ? ['/show', sh.code] : null"
@@ -633,12 +665,15 @@ const PROBLEM_TITLES: Record<string, string> = {
 })
 export class AdminPageComponent {
   private readonly api: AdminApi = inject(ASKSTAGE_ADMIN_API);
-  private readonly alerts = inject(AlertController, { optional: true });
+  private readonly alerts = inject(AlertController);
 
   protected readonly euros = euros;
   protected readonly channelUrl = channelUrl;
 
-  protected readonly denied = signal(false);
+  /** "denied": not the admin (401/403); "off": this server serves no admin
+   * routes (404). Either replaces every card with one notice. */
+  protected readonly blocked = signal<'' | 'denied' | 'off'>('');
+  protected readonly denied = () => this.blocked() !== '';
   protected readonly switches = signal<Section<Switches>>({ kind: 'loading' });
   protected readonly problems = signal<Section<Problem[]>>({ kind: 'loading' });
   protected readonly creators = signal<Section<Creator[]>>({ kind: 'loading' });
@@ -664,7 +699,7 @@ export class AdminPageComponent {
   }
 
   loadAll(): void {
-    this.denied.set(false);
+    this.blocked.set('');
     void this.load(this.switches, () => this.api.switches());
     void this.load(this.problems, () => this.api.problems());
     void this.load(this.creators, () => this.api.creators());
@@ -680,16 +715,19 @@ export class AdminPageComponent {
     try {
       section.set({ kind: 'ready', data: await read() });
     } catch (err) {
-      if (this.isDenied(err)) this.denied.set(true);
+      this.block(err);
       section.set({ kind: 'failed' });
     }
   }
 
-  private isDenied(err: unknown): boolean {
-    return (
-      err instanceof HttpErrorResponse &&
-      (err.status === 401 || err.status === 403)
-    );
+  /** Turns a refusal of the whole admin area into the one notice. */
+  private block(err: unknown): boolean {
+    if (!(err instanceof HttpErrorResponse)) return false;
+    if (err.status === 401 || err.status === 403) this.blocked.set('denied');
+    else if (err.status === 404 && err.error?.error?.code === 'not_found')
+      this.blocked.set('off');
+    else return false;
+    return true;
   }
 
   private data<T>(s: Section<T>): T | undefined {
@@ -706,7 +744,7 @@ export class AdminPageComponent {
   protected liveVideoText(s: Switches): string {
     if (!s.liveVideo) return 'off';
     if (s.liveVideoAllSpaces) return 'on, every Space';
-    return 'on: ' + (s.liveVideoSpaceIDs.join(', ') || 'no Space');
+    return 'on: ' + ((s.liveVideoSpaceIDs ?? []).join(', ') || 'no Space');
   }
 
   protected problemTitle(p: Problem): string {
@@ -715,7 +753,7 @@ export class AdminPageComponent {
 
   protected channelName(ch: ChannelFacts): string {
     const name = ch.title || ch.handle || ch.channelID;
-    return `${ch.platform === 'twitch' ? 'Twitch' : 'YouTube'} · ${name}`;
+    return `${PLATFORM_NAMES[ch.platform] ?? ch.platform} · ${name}`;
   }
 
   protected claimChannel(c: ClaimRow): string {
@@ -725,19 +763,43 @@ export class AdminPageComponent {
   }
 
   protected claimStatus(c: ClaimRow): string {
-    if (c.expired) return 'reserved, expired';
+    if (c.expired && c.status === 'reserved') return 'reserved, expired';
     return c.status === 'consumed' ? 'used' : c.status;
   }
 
   protected purchaseWhat(p: PurchaseRow): string {
     if (p.kind === 'single') return 'single show';
-    return `${p.plan}${p.units ? ' · ' + p.units + ' shows' : ''}`;
+    return `${p.plan || p.kind}${p.units ? ' · ' + p.units + ' shows' : ''}`;
   }
 
-  protected purchasesSummary(rows: PurchaseRow[]): string {
-    if (!rows.length) return 'no purchases';
-    const paid = rows.reduce((sum, p) => sum + p.paidCents, 0);
-    return `${rows.length} ${rows.length === 1 ? 'purchase' : 'purchases'} · ${euros(paid)}`;
+  /** Paid purchases and what they collected net of refunds; open,
+   * expired or cancelled checkouts are not purchases. */
+  protected purchasesSummary(rows: PurchaseRow[] | null | undefined): string {
+    const paid = (rows ?? []).filter(
+      (p) => PAID_STATUSES.has(p.status) || p.status.startsWith('refund_'),
+    );
+    if (!paid.length) return 'no purchases';
+    const net = paid.reduce(
+      (sum, p) => sum + p.paidCents - (p.refundCents ?? 0),
+      0,
+    );
+    return `${paid.length} ${paid.length === 1 ? 'purchase' : 'purchases'} · ${euros(net)} net`;
+  }
+
+  protected discountText(u: LookupUser): string {
+    const c = u.discountClaim;
+    if (!c && !u.discountCode) return 'none';
+    const status = c ? this.claimStatus(c) : 'unknown';
+    return `${u.discountCode || 'unknown code'} (${status})`;
+  }
+
+  /** A voucher that is used can not be disabled; nor can a disabled one. */
+  protected canDisable(code: { kind: string; status: string }): boolean {
+    return (
+      code.status !== 'revoked' &&
+      code.status !== 'expired' &&
+      !(code.kind === 'voucher' && code.status === 'accepted')
+    );
   }
 
   async disable(id: string): Promise<void> {
@@ -748,6 +810,7 @@ export class AdminPageComponent {
       await this.api.disableDiscount(id);
       await this.load(this.discounts, () => this.api.discounts());
     } catch (err) {
+      if (this.block(err) && this.blocked() === 'denied') return;
       this.discountError.set(
         err instanceof HttpErrorResponse && err.status === 409
           ? `${id} is a voucher in use; it can not be disabled.`
@@ -759,7 +822,6 @@ export class AdminPageComponent {
   }
 
   private async confirm(id: string): Promise<boolean> {
-    if (!this.alerts) return true;
     const alert = await this.alerts.create({
       header: `Disable ${id}?`,
       message: 'Nobody can claim it after this. Live checkouts finish.',
@@ -780,7 +842,7 @@ export class AdminPageComponent {
   }
 
   async search(): Promise<void> {
-    if (!this.canSearch()) return;
+    if (this.lookupBusy() || !this.canSearch()) return;
     this.lookupBusy.set(true);
     this.lookupError.set('');
     this.lookup.set(undefined);
@@ -793,6 +855,7 @@ export class AdminPageComponent {
         ),
       );
     } catch (err) {
+      if (this.block(err) && this.blocked() === 'denied') return;
       this.lookupError.set(
         err instanceof HttpErrorResponse && err.status === 400
           ? 'That is not a valid email or channel ID.'
