@@ -1,0 +1,944 @@
+// askstage.tv/start: "Host your AMA" (every landing button links here).
+// Sign-up at submit (rule signup-at-submit-principle): the channel first,
+// sign-in in place only when the user presses Continue.
+//
+// Flow map:
+//   landing [data-host] ──▶ /start ─Continue─▶ (signed out) sign in here
+//        ─▶ setting up: organiser Space (OrganiserSpace.ensure) · YouTube
+//           channel claim (videostreaming claim_channel) · first show drafted
+//           (askstage create_show, with the channel)
+//        ─▶ YouTube: "Prove it's your channel" (the claim's code; Check →
+//           verify_channel + link_space) ─▶ /studio/show/{code} (replaceUrl)
+//        ─▶ Twitch, or a claim YouTube refused: /studio/show/{code} directly
+//   Signed in, with a verified channel and no channel asked ─▶ /studio
+//   Back: the toolbar's AskStage.tv (the app home); a refusal stays here
+//   with its words and a Retry.
+// Entry params: ?channel=&platform=&topic= (kept across a redirect sign-in
+// through the auth panel's returnTo) and ?voucher= / ?code= (a discount
+// link), carried to Studio's URL, where the discount links are read.
+// No new storage: every write is an existing endpoint.
+
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  input,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router, RouterLink } from '@angular/router';
+import { IonAvatar } from '@ionic/angular/ion-avatar';
+import { IonButton } from '@ionic/angular/ion-button';
+import { IonButtons } from '@ionic/angular/ion-buttons';
+import { IonCard } from '@ionic/angular/ion-card';
+import { IonContent } from '@ionic/angular/ion-content';
+import { IonHeader } from '@ionic/angular/ion-header';
+import { IonIcon } from '@ionic/angular/ion-icon';
+import { IonInput } from '@ionic/angular/ion-input';
+import { IonItem } from '@ionic/angular/ion-item';
+import { IonItemDivider } from '@ionic/angular/ion-item-divider';
+import { IonLabel } from '@ionic/angular/ion-label';
+import { IonList } from '@ionic/angular/ion-list';
+import { IonMenuButton } from '@ionic/angular/ion-menu-button';
+import { IonNote } from '@ionic/angular/ion-note';
+import { IonSegment } from '@ionic/angular/ion-segment';
+import { IonSegmentButton } from '@ionic/angular/ion-segment-button';
+import { IonSpinner } from '@ionic/angular/ion-spinner';
+import { IonTitle } from '@ionic/angular/ion-title';
+import { IonToolbar } from '@ionic/angular/ion-toolbar';
+import {
+  type AuthPanelAccountReadyChange,
+  AuthPanelComponent,
+} from '@sneat/auth-ui';
+import {
+  ASKSTAGE_APP_HOME,
+  ASKSTAGE_DEVICE_STORE,
+  ASKSTAGE_PLANNER,
+  ASKSTAGE_PLANNING_API,
+  COUNTERS_OF,
+  DEFAULT_CALLER_SECONDS,
+  DEFAULT_VISIBILITY,
+  LAST_PLANNING_SPACE_KEY,
+  newPlanRequestID,
+  OrganiserSpace,
+  OrganiserSpaceError,
+  PlanLookup,
+  type PlannedShow,
+  type PlanningSpace,
+} from '@sneat/extension-askstage';
+import { filter, firstValueFrom } from 'rxjs';
+import {
+  ASKSTAGE_START_CHANNEL_API,
+  type ChannelClaim,
+  channelErrorCode,
+  channelErrorText,
+} from './start-channel-api';
+import {
+  parseStartChannel,
+  platformName,
+  type StartChannel,
+  type StartPlatform,
+} from './start-channel';
+
+export type StartStep = 'checking' | 'channel' | 'signin' | 'setup' | 'verify';
+type TaskState = 'waiting' | 'busy' | 'done' | 'failed' | 'skipped';
+
+/** A topic becomes the show title; the server takes 120 bytes, keep well under. */
+export const TOPIC_MAX_CHARS = 80;
+/** A discount link's ID (L71: 10-character voucher, 8-character code). */
+const DISCOUNT_ID = /^[A-Za-z0-9]{1,32}$/;
+
+/** The draft's title: the topic, or "AMA with <handle>". */
+export function draftTitle(topic: string, channel: StartChannel): string {
+  const t = topic.trim().slice(0, TOPIC_MAX_CHARS);
+  return t || `AMA with ${channel.handle}`;
+}
+
+@Component({
+  selector: 'askstage-start-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    AuthPanelComponent,
+    RouterLink,
+    IonAvatar,
+    IonButton,
+    IonButtons,
+    IonCard,
+    IonContent,
+    IonHeader,
+    IonIcon,
+    IonInput,
+    IonItem,
+    IonItemDivider,
+    IonLabel,
+    IonList,
+    IonMenuButton,
+    IonNote,
+    IonSegment,
+    IonSegmentButton,
+    IonSpinner,
+    IonTitle,
+    IonToolbar,
+  ],
+  template: `
+    <ion-header>
+      <ion-toolbar color="light">
+        <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
+        <ion-title
+          ><a [routerLink]="appHome" class="brand">AskStage.tv</a></ion-title
+        >
+      </ion-toolbar>
+    </ion-header>
+    <ion-content>
+      <main class="page">
+        <header class="head">
+          <h1>Host your AMA</h1>
+          <p class="hint">
+            Add your channel, sign in, and your first show is drafted in Studio,
+            ready for a demo or to book.
+          </p>
+          <ol class="steps" aria-label="Steps">
+            @for (s of stepNames; track s.id; let i = $index) {
+              <li
+                [class.current]="$stepIndex() === i"
+                [class.done]="$stepIndex() > i"
+                [attr.aria-current]="$stepIndex() === i ? 'step' : null"
+              >
+                {{ s.label }}
+              </li>
+            }
+          </ol>
+        </header>
+
+        @let step = $step();
+        @let ch = $channel();
+        @if (step === 'checking') {
+          <p class="checking enter" role="status" data-test="checking">
+            <ion-spinner name="dots" /> Opening your shows…
+          </p>
+        } @else if (step === 'channel') {
+          <ion-card class="enter" data-test="channel-card">
+            <ion-item-divider color="light" class="channel-head">
+              <ion-label><h2>Your channel</h2></ion-label>
+              <ion-segment
+                slot="end"
+                data-test="platform"
+                aria-label="Platform"
+                [value]="$platform()"
+                (ionChange)="setPlatform($any($event).detail.value)"
+              >
+                <ion-segment-button value="youtube"
+                  ><ion-label>YouTube</ion-label></ion-segment-button
+                >
+                <ion-segment-button value="twitch"
+                  ><ion-label>Twitch</ion-label></ion-segment-button
+                >
+              </ion-segment>
+            </ion-item-divider>
+            <form (submit)="$event.preventDefault(); continue()">
+              <ion-list lines="none">
+                <ion-item>
+                  <ion-input
+                    data-test="channel"
+                    label="Channel link or @handle"
+                    labelPlacement="stacked"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    inputmode="url"
+                    enterkeyhint="next"
+                    [placeholder]="
+                      $platform() === 'twitch'
+                        ? 'twitch.tv/yourname'
+                        : 'youtube.com/@yourname'
+                    "
+                    [value]="$raw()"
+                    (ionInput)="setRaw($event.detail.value ?? '')"
+                  />
+                </ion-item>
+                @if (ch) {
+                  <ion-item
+                    class="preview enter"
+                    data-test="preview"
+                    aria-live="polite"
+                  >
+                    <ion-avatar slot="start" [class]="ch.platform">
+                      <span aria-hidden="true">{{ initial(ch) }}</span>
+                    </ion-avatar>
+                    <ion-label>
+                      <h3>{{ ch.handle }}</h3>
+                      <p>
+                        {{ platformName(ch.platform) }} ·
+                        <a
+                          data-test="open-channel"
+                          [href]="ch.url"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="Open channel (opens in a new tab)"
+                          >Open channel
+                          <ion-icon name="open-outline" aria-hidden="true"
+                        /></a>
+                      </p>
+                    </ion-label>
+                  </ion-item>
+                } @else if ($problem(); as problem) {
+                  <ion-item class="enter" data-test="channel-problem">
+                    <ion-note color="danger" class="ion-text-wrap">{{
+                      problem
+                    }}</ion-note>
+                  </ion-item>
+                }
+                <ion-item>
+                  <ion-input
+                    data-test="topic"
+                    label="Topic of your first AMA (optional)"
+                    labelPlacement="stacked"
+                    placeholder="Ask me anything about home studios"
+                    enterkeyhint="go"
+                    [maxlength]="topicMax"
+                    [counter]="true"
+                    [value]="$topic()"
+                    (ionInput)="$topic.set($event.detail.value ?? '')"
+                  />
+                </ion-item>
+              </ion-list>
+              <div class="actions">
+                <ion-button type="submit" data-test="continue" [disabled]="!ch"
+                  >Continue</ion-button
+                >
+              </div>
+            </form>
+          </ion-card>
+          @if ($discountNote(); as note) {
+            <p class="hint pad enter" data-test="discount-note">{{ note }}</p>
+          }
+        } @else if (step === 'signin') {
+          @if (ch) {
+            <ion-card class="enter" data-test="channel-summary">
+              <ion-item-divider color="light">
+                <ion-label><h2>Your channel</h2></ion-label>
+                <ion-button
+                  slot="end"
+                  fill="clear"
+                  size="small"
+                  data-test="change-channel"
+                  (click)="$step.set('channel')"
+                  >Change</ion-button
+                >
+              </ion-item-divider>
+              <ion-item lines="none">
+                <ion-avatar slot="start" [class]="ch.platform">
+                  <span aria-hidden="true">{{ initial(ch) }}</span>
+                </ion-avatar>
+                <ion-label>
+                  <h3>{{ ch.handle }}</h3>
+                  <p>{{ platformName(ch.platform) }}</p>
+                </ion-label>
+              </ion-item>
+            </ion-card>
+          }
+          <section class="signin enter" data-test="signin">
+            <h2>Sign in to save your show</h2>
+            <sneat-auth-panel
+              [returnTo]="$resumeUrl()"
+              [showIntro]="false"
+              (accountReadyChange)="accountReady($event)"
+            />
+          </section>
+        } @else if (step === 'setup') {
+          <ion-card class="enter" data-test="setup">
+            <ion-item-divider color="light">
+              <ion-label><h2>Setting up your show</h2></ion-label>
+            </ion-item-divider>
+            <ion-list lines="none">
+              @for (t of $tasks(); track t.id) {
+                <ion-item [attr.data-test]="'task-' + t.id">
+                  <span slot="start" class="task-state" [class]="t.state">
+                    @switch (t.state) {
+                      @case ('busy') {
+                        <ion-spinner name="crescent" />
+                      }
+                      @case ('done') {
+                        <ion-icon name="checkmark-circle" color="success" />
+                      }
+                      @case ('failed') {
+                        <ion-icon name="alert-circle" color="danger" />
+                      }
+                      @case ('skipped') {
+                        <ion-icon name="remove-circle-outline" color="medium" />
+                      }
+                      @default {
+                        <ion-icon name="ellipse-outline" color="medium" />
+                      }
+                    }
+                  </span>
+                  <ion-label class="ion-text-wrap">
+                    {{ t.label }}
+                    @if (t.note) {
+                      <p>{{ t.note }}</p>
+                    }
+                  </ion-label>
+                </ion-item>
+              }
+            </ion-list>
+            @if ($error(); as error) {
+              <p class="problem pad enter" role="alert" data-test="error">
+                {{ error }}
+              </p>
+              <div class="actions">
+                <ion-button data-test="retry" (click)="setUp()"
+                  >Retry</ion-button
+                >
+                <ion-button
+                  fill="outline"
+                  data-test="back-to-channel"
+                  (click)="backToChannel()"
+                  >Change channel</ion-button
+                >
+              </div>
+            }
+          </ion-card>
+        } @else if (step === 'verify') {
+          @let claim = $claim();
+          <ion-card class="enter" data-test="verify">
+            <ion-item-divider color="light">
+              <ion-label><h2>Prove it's your channel</h2></ion-label>
+            </ion-item-divider>
+            <ion-list lines="none">
+              <ion-item>
+                <ion-label class="ion-text-wrap">
+                  Your show "{{ $show()?.title }}" is drafted. To stream to
+                  {{ claim?.title || ch?.handle }} from Studio, show us it is
+                  yours: add this code anywhere in its YouTube description.
+                </ion-label>
+              </ion-item>
+              <ion-item>
+                <ion-label>
+                  <p>Your code</p>
+                  <h2 class="code" data-test="claim-code">
+                    {{ claim?.code }}
+                  </h2>
+                </ion-label>
+                <ion-button
+                  slot="end"
+                  fill="outline"
+                  data-test="copy-code"
+                  (click)="copyCode()"
+                  >{{ $copied() ? 'Copied' : 'Copy' }}</ion-button
+                >
+              </ion-item>
+              <ion-item>
+                <ion-label class="ion-text-wrap">
+                  <a
+                    href="https://studio.youtube.com/channel/editing/details"
+                    target="_blank"
+                    rel="noopener"
+                    >Open YouTube Studio</a
+                  >, paste the code into the description, save, then check. You
+                  can remove it once we confirm.
+                </ion-label>
+              </ion-item>
+            </ion-list>
+            @if ($error(); as error) {
+              <p class="problem pad enter" role="alert" data-test="error">
+                {{ error }}
+              </p>
+            }
+            @if ($verified()) {
+              <p class="pad enter" role="status" data-test="verified">
+                <ion-icon name="checkmark-circle" color="success" /> Channel
+                verified. Opening your show…
+              </p>
+            }
+            <div class="actions">
+              <ion-button
+                data-test="check"
+                [disabled]="$busy() || $verified()"
+                (click)="check()"
+              >
+                @if ($busy()) {
+                  <ion-spinner name="dots" />
+                } @else {
+                  Check now
+                }
+              </ion-button>
+              <ion-button
+                fill="outline"
+                data-test="later"
+                [disabled]="$busy()"
+                (click)="openShow()"
+                >Later: open my show</ion-button
+              >
+            </div>
+          </ion-card>
+        }
+      </main>
+    </ion-content>
+  `,
+  styles: `
+    .page {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 8px 0 32px;
+    }
+    .brand {
+      color: inherit;
+      text-decoration: none;
+      font-weight: 700;
+    }
+    .head {
+      padding: 8px 16px 0;
+      h1 {
+        margin: 0 0 4px;
+        font-size: 24px;
+      }
+      p {
+        margin: 0 0 8px;
+      }
+    }
+    .hint {
+      color: var(--ion-color-medium, #636469);
+      font-size: 14px;
+    }
+    .pad {
+      padding: 0 16px;
+    }
+    .problem {
+      color: var(--ion-color-danger, #c5000f);
+    }
+    .steps {
+      display: flex;
+      gap: 6px;
+      list-style: none;
+      margin: 4px 0 0;
+      padding: 0;
+      font-size: 12px;
+      li {
+        flex: 1;
+        padding-top: 6px;
+        border-top: 3px solid var(--ion-color-light-shade, #d7d8da);
+        color: var(--ion-color-medium, #636469);
+        transition:
+          border-color 240ms ease,
+          color 240ms ease;
+      }
+      li.done {
+        border-color: var(--ion-color-primary-tint, #4c8dff);
+      }
+      li.current {
+        border-color: var(--ion-color-primary, #3880ff);
+        color: inherit;
+        font-weight: 600;
+      }
+    }
+    .checking {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 16px;
+    }
+    // The platform tabs sit in the card header, beside its title.
+    .channel-head ion-label {
+      flex: 1 0 auto;
+    }
+    // ion-segment's host is width: 100%; in the header it fits its tabs.
+    .channel-head ion-segment {
+      flex: 0 0 auto;
+      width: fit-content;
+      max-width: 60%;
+      margin: 0;
+    }
+    .channel-head ion-segment-button {
+      min-height: 36px;
+      min-width: 84px;
+    }
+    ion-avatar {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      font-weight: 700;
+      color: #fff;
+      background: var(--ion-color-medium, #636469);
+    }
+    ion-avatar.youtube {
+      background: #c4302b;
+    }
+    ion-avatar.twitch {
+      background: #6441a5;
+    }
+    .preview a {
+      color: inherit;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 16px 16px;
+    }
+    .signin {
+      padding: 8px 0 0;
+      h2 {
+        margin: 8px 16px 0;
+        font-size: 18px;
+      }
+    }
+    .task-state {
+      display: grid;
+      place-items: center;
+      width: 24px;
+      font-size: 22px;
+    }
+    .task-state.done ion-icon {
+      animation: start-pop 320ms ease-out both;
+    }
+    .code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 22px;
+      letter-spacing: 0.08em;
+      user-select: all;
+    }
+    // Transitions (UI bible: always add transitions): each step's card
+    // enters with a short fade and slide; a finished task pops its check.
+    .enter {
+      animation: start-enter 200ms ease-out both;
+    }
+    @keyframes start-enter {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+    @keyframes start-pop {
+      0% {
+        transform: scale(0.6);
+        opacity: 0;
+      }
+      70% {
+        transform: scale(1.15);
+        opacity: 1;
+      }
+      100% {
+        transform: none;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .enter,
+      .task-state.done ion-icon {
+        animation: none;
+      }
+      .steps li {
+        transition: none;
+      }
+    }
+  `,
+})
+export class StartPageComponent implements OnInit {
+  // Query params (withComponentInputBinding).
+  readonly channel = input<string>();
+  readonly platform = input<string>();
+  readonly topic = input<string>();
+  readonly voucher = input<string>();
+  readonly code = input<string>();
+
+  protected readonly appHome = inject(ASKSTAGE_APP_HOME);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly planner = inject(ASKSTAGE_PLANNER);
+  private readonly organiserSpace = inject(OrganiserSpace);
+  private readonly planning = inject(ASKSTAGE_PLANNING_API);
+  private readonly channels = inject(ASKSTAGE_START_CHANNEL_API);
+  private readonly lookup = inject(PlanLookup);
+  private readonly device = inject(ASKSTAGE_DEVICE_STORE);
+
+  protected readonly platformName = platformName;
+  protected readonly topicMax = TOPIC_MAX_CHARS;
+  protected readonly stepNames = [
+    { id: 'channel', label: '1 · Channel' },
+    { id: 'signin', label: '2 · Sign in' },
+    { id: 'show', label: '3 · Your show' },
+  ] as const;
+
+  protected readonly $step = signal<StartStep>('checking');
+  protected readonly $platform = signal<StartPlatform>('youtube');
+  protected readonly $raw = signal('');
+  protected readonly $topic = signal('');
+  private readonly $parsed = computed(() =>
+    parseStartChannel(this.$raw(), this.$platform()),
+  );
+  protected readonly $channel = computed(() => this.$parsed()?.channel);
+  protected readonly $problem = computed(() => this.$parsed()?.problem);
+
+  protected readonly $space = signal<PlanningSpace | undefined>(undefined);
+  protected readonly $claim = signal<ChannelClaim | undefined>(undefined);
+  /** The channel is already the user's own and linked: nothing to prove. */
+  private readonly $owned = signal(false);
+  protected readonly $show = signal<PlannedShow | undefined>(undefined);
+  private readonly $channelState = signal<{
+    state: TaskState;
+    note?: string;
+  }>({ state: 'waiting' });
+  protected readonly $error = signal<string | undefined>(undefined);
+  protected readonly $busy = signal(false);
+  protected readonly $verified = signal(false);
+  protected readonly $copied = signal(false);
+  /** One create per visit: a retry after a lost answer never makes a second show. */
+  private readonly requestID = newPlanRequestID();
+
+  protected readonly $stepIndex = computed(() => {
+    const step = this.$step();
+    return step === 'signin'
+      ? 1
+      : step === 'setup' || step === 'verify'
+        ? 2
+        : 0;
+  });
+
+  protected readonly $tasks = computed(() => {
+    const space = this.$space();
+    const show = this.$show();
+    const ch = this.$channel();
+    const busy = this.$busy();
+    const failed = !!this.$error();
+    const pending = (done: boolean, current: boolean): TaskState =>
+      done
+        ? 'done'
+        : current
+          ? failed
+            ? 'failed'
+            : busy
+              ? 'busy'
+              : 'waiting'
+          : 'waiting';
+    const channel = this.$channelState();
+    return [
+      {
+        id: 'space',
+        label: 'Your shows',
+        state: pending(!!space, !space),
+      },
+      {
+        id: 'channel',
+        label: ch
+          ? `${platformName(ch.platform)} channel ${ch.handle}`
+          : 'Your channel',
+        state: channel.state,
+        note: channel.note,
+      },
+      {
+        id: 'show',
+        label: 'First show drafted',
+        state: pending(
+          !!show,
+          !!space && channel.state !== 'waiting' && channel.state !== 'busy',
+        ),
+      },
+    ];
+  });
+
+  /** Discount link params, as Studio reads them (?voucher= / ?code=). */
+  protected readonly $discount = computed(() => {
+    const out: Record<string, string> = {};
+    const voucher = this.voucher()?.trim();
+    const code = this.code()?.trim();
+    if (voucher && DISCOUNT_ID.test(voucher)) out['voucher'] = voucher;
+    if (code && DISCOUNT_ID.test(code)) out['code'] = code;
+    return out;
+  });
+
+  protected readonly $discountNote = computed(() => {
+    const d = this.$discount();
+    if (d['voucher']) return 'Your gift voucher comes with you to checkout.';
+    if (d['code']) return 'Your discount code comes with you to checkout.';
+    return undefined;
+  });
+
+  /** Where a redirect sign-in returns: this page, with what was typed. */
+  protected readonly $resumeUrl = computed(() => {
+    const ch = this.$channel();
+    const q = new URLSearchParams();
+    if (ch) {
+      q.set('channel', this.$raw().trim());
+      q.set('platform', ch.platform);
+    }
+    const topic = this.$topic().trim();
+    if (topic) q.set('topic', topic);
+    for (const [k, v] of Object.entries(this.$discount())) q.set(k, v);
+    const query = q.toString();
+    return query ? `/start?${query}` : '/start';
+  });
+
+  protected initial(ch: StartChannel): string {
+    return ch.handle.replace(/^@/, '').charAt(0).toUpperCase() || '?';
+  }
+
+  protected setPlatform(value: unknown): void {
+    if (value === 'youtube' || value === 'twitch') this.$platform.set(value);
+  }
+
+  protected setRaw(value: string): void {
+    this.$raw.set(value);
+    // A pasted link names its platform: follow it in the segment.
+    const ch = parseStartChannel(value, this.$platform())?.channel;
+    if (ch && ch.platform !== this.$platform()) this.$platform.set(ch.platform);
+  }
+
+  ngOnInit(): void {
+    const platform = this.platform();
+    if (platform === 'youtube' || platform === 'twitch')
+      this.$platform.set(platform);
+    if (this.channel()) this.setRaw(this.channel() ?? '');
+    const topic = this.topic();
+    if (topic) this.$topic.set(topic.slice(0, TOPIC_MAX_CHARS));
+    void this.enter();
+  }
+
+  /** First view: a signed-in user skips ahead; everyone else starts at the channel. */
+  private async enter(): Promise<void> {
+    let signedIn: boolean | undefined;
+    try {
+      signedIn = await firstValueFrom(
+        this.planner.signedIn.pipe(
+          filter((s) => s !== undefined),
+          takeUntilDestroyed(this.destroyRef),
+        ),
+      );
+    } catch {
+      return; // destroyed
+    }
+    if (!signedIn) {
+      this.$step.set('channel');
+      return;
+    }
+    if (this.$channel()) {
+      // Back from a redirect sign-in, or a signed-in user's link with a channel.
+      void this.setUp();
+      return;
+    }
+    try {
+      const mine = await this.channels.myChannels();
+      if (mine.some((c) => c.status === 'verified')) {
+        await this.router.navigate(['/studio'], {
+          replaceUrl: true,
+          queryParams: this.$discount(),
+        });
+        return;
+      }
+    } catch {
+      // No channel module or no answer: the channel step still works.
+    }
+    this.$step.set('channel');
+  }
+
+  protected async continue(): Promise<void> {
+    if (!this.$channel()) return;
+    const signedIn = await firstValueFrom(this.planner.signedIn);
+    if (signedIn) void this.setUp();
+    else this.$step.set('signin');
+  }
+
+  protected accountReady(change: AuthPanelAccountReadyChange): void {
+    if (change.ready && this.$step() === 'signin') void this.setUp();
+  }
+
+  protected backToChannel(): void {
+    this.$error.set(undefined);
+    this.$claim.set(undefined);
+    this.$owned.set(false);
+    this.$channelState.set({ state: 'waiting' });
+    this.$step.set('channel');
+  }
+
+  /** Space, channel, show: each done once, so Retry picks up where it failed. */
+  async setUp(): Promise<void> {
+    const ch = this.$channel();
+    if (!ch || this.$busy()) return;
+    this.$step.set('setup');
+    this.$error.set(undefined);
+    this.$busy.set(true);
+    try {
+      let space = this.$space();
+      if (!space) {
+        try {
+          space = await this.organiserSpace.ensure();
+        } catch (err) {
+          this.$error.set(
+            err instanceof OrganiserSpaceError && err.message === 'member only'
+              ? 'Only your team’s owner or an admin can plan shows. Ask them to make you an admin.'
+              : 'We could not set up your shows. Check the connection and try again.',
+          );
+          return;
+        }
+        this.$space.set(space);
+      }
+      if (this.$channelState().state === 'waiting')
+        await this.claimChannel(ch, space);
+      if (!this.$show()) {
+        try {
+          const claim = this.$claim();
+          const show = await this.planning.createShow({
+            spaceID: space.id,
+            requestID: this.requestID,
+            title: draftTitle(this.$topic(), ch),
+            channel: {
+              platform: ch.platform,
+              handle: claim?.handle || ch.handle,
+              ...(claim?.channelID ? { channelID: claim.channelID } : {}),
+            },
+            settings: {
+              visibility: DEFAULT_VISIBILITY,
+              callerSeconds: DEFAULT_CALLER_SECONDS,
+              counters: COUNTERS_OF.small,
+            },
+            level: { kind: 'video' },
+          });
+          this.$show.set(show);
+        } catch {
+          this.$error.set(
+            'We could not tell whether your show was drafted. Retry: it will not be made twice.',
+          );
+          return;
+        }
+      }
+    } finally {
+      this.$busy.set(false);
+    }
+    if (this.$claim() && !this.$owned()) this.$step.set('verify');
+    else await this.openShow();
+  }
+
+  /** YouTube: start the description-code claim. Never blocks the draft. */
+  private async claimChannel(
+    ch: StartChannel,
+    space: PlanningSpace,
+  ): Promise<void> {
+    if (ch.platform !== 'youtube') {
+      this.$channelState.set({
+        state: 'skipped',
+        note: 'Twitch channels are verified later.',
+      });
+      return;
+    }
+    this.$channelState.set({ state: 'busy' });
+    try {
+      this.$claim.set(await this.channels.claim(ch.locator));
+      this.$channelState.set({ state: 'done', note: 'Verification started' });
+    } catch (err) {
+      if (channelErrorCode(err) === 'channel_already_verified') {
+        // Already the user's own: link it to these shows, nothing to prove.
+        const own = (await this.channels.myChannels().catch(() => []))
+          .filter((c) => c.status === 'verified')
+          .find(
+            (c) =>
+              c.handle?.toLowerCase() === ch.handle.toLowerCase() ||
+              c.channelID === ch.handle,
+          );
+        if (own) {
+          await this.channels
+            .linkSpace(own.channelID, space.id)
+            .catch(() => undefined);
+          this.$owned.set(true);
+          this.$channelState.set({ state: 'done', note: 'Already verified' });
+          return;
+        }
+      }
+      this.$channelState.set({
+        state: 'skipped',
+        note: channelErrorText(
+          err,
+          'We could not reach YouTube. Verify the channel later from Studio.',
+        ),
+      });
+    }
+  }
+
+  protected async check(): Promise<void> {
+    const claim = this.$claim();
+    const space = this.$space();
+    if (!claim || !space || this.$busy()) return;
+    this.$busy.set(true);
+    this.$error.set(undefined);
+    try {
+      await this.channels.verify(claim.channelID);
+      await this.channels.linkSpace(claim.channelID, space.id);
+      this.$verified.set(true);
+    } catch (err) {
+      this.$error.set(
+        channelErrorText(err, 'We could not check right now. Try again soon.'),
+      );
+      return;
+    } finally {
+      this.$busy.set(false);
+    }
+    await this.openShow();
+  }
+
+  protected async copyCode(): Promise<void> {
+    const code = this.$claim()?.code;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      this.$copied.set(true);
+    } catch {
+      // No clipboard: the code is selectable (user-select: all).
+    }
+  }
+
+  /** Exit: Studio on the drafted show, with the demo and booking choices. */
+  protected async openShow(): Promise<void> {
+    const show = this.$show();
+    if (!show) return;
+    this.device.set(LAST_PLANNING_SPACE_KEY, show.spaceID);
+    this.lookup.hold(show);
+    await this.router.navigate(['/studio/show', show.code], {
+      replaceUrl: true,
+      queryParams: this.$discount(),
+    });
+  }
+}

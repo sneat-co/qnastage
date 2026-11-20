@@ -5,15 +5,17 @@
   var T = window.ASKSTAGE_T || {};
   var t = function (s) { return T[s] || s; };
 
-  // The "Host your AMA" links open the app's /start page. A voucher or channel
-  // code the visitor arrived with (?code= or ?voucher=) rides along, so /start
-  // can carry it on to checkout.
+  // The "Host your AMA" links open the app's /start page. A discount the
+  // visitor arrived with (?voucher= gift voucher, ?code= give-away code) rides
+  // along, so /start can carry it on to Studio and checkout.
   var landing = new URLSearchParams(location.search);
-  var code = landing.get('code') || landing.get('voucher');
-  if (code && /^[\w-]{1,64}$/.test(code)) {
+  var carried = ['voucher', 'code'].filter(function (name) {
+    return /^[A-Za-z0-9]{1,32}$/.test(landing.get(name) || '');
+  });
+  if (carried.length) {
     document.querySelectorAll('a[data-host]').forEach(function (link) {
       var url = new URL(link.href, location.href);
-      url.searchParams.set('code', code);
+      carried.forEach(function (name) { url.searchParams.set(name, landing.get(name)); });
       link.href = url.pathname + url.search;
     });
   }

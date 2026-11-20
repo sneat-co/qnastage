@@ -1,0 +1,327 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, EventEmitter, input, Output } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import {
+  provideRouter,
+  Router,
+  withComponentInputBinding,
+} from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { AuthPanelComponent } from '@sneat/auth-ui';
+import {
+  ASKSTAGE_DEVICE_STORE,
+  ASKSTAGE_PLANNER,
+  ASKSTAGE_PLANNING_API,
+  OrganiserSpace,
+  OrganiserSpaceError,
+  type PlannedShow,
+} from '@sneat/extension-askstage';
+import { BehaviorSubject } from 'rxjs';
+import {
+  ASKSTAGE_START_CHANNEL_API,
+  type ChannelClaim,
+  type MyChannel,
+} from './start-channel-api';
+import { StartPageComponent } from './start-page.component';
+
+// Stands in for @sneat/auth-ui's panel: same selector, inputs and output.
+// eslint-disable-next-line @angular-eslint/component-selector
+@Component({ selector: 'sneat-auth-panel', template: '<i>auth panel</i>' })
+class StubAuthPanel {
+  static last?: StubAuthPanel;
+  readonly returnTo = input<string>();
+  readonly showIntro = input(true);
+  @Output() readonly accountReadyChange = new EventEmitter<{
+    uid?: string;
+    ready: boolean;
+  }>();
+  constructor() {
+    StubAuthPanel.last = this;
+  }
+}
+
+@Component({ selector: 'askstage-stub-page', template: 'studio' })
+class StubPage {}
+
+const SPACE = { id: 'spacezulu7q', title: 'Zulu studio' };
+const SHOW = {
+  id: 'sh_1',
+  code: 'k7f2xm',
+  spaceID: SPACE.id,
+  title: 'AMA with @creator',
+} as PlannedShow;
+const CLAIM: ChannelClaim = {
+  platform: 'youtube',
+  channelID: 'UC' + 'a'.repeat(22),
+  title: 'The Creator',
+  handle: '@creator',
+  code: 'ASK-7QX2',
+  expiresAt: '2026-11-21T00:00:00Z',
+};
+
+function refusal(code: string, status = 409): HttpErrorResponse {
+  return new HttpErrorResponse({ status, error: { error: code } });
+}
+
+describe('StartPageComponent (/start)', () => {
+  let signedIn: BehaviorSubject<boolean | undefined>;
+  let channels: {
+    myChannels: ReturnType<typeof vi.fn<() => Promise<readonly MyChannel[]>>>;
+    claim: ReturnType<typeof vi.fn<(c: string) => Promise<ChannelClaim>>>;
+    verify: ReturnType<typeof vi.fn<(id: string) => Promise<void>>>;
+    linkSpace: ReturnType<
+      typeof vi.fn<(id: string, space: string) => Promise<void>>
+    >;
+  };
+  let ensure: ReturnType<typeof vi.fn>;
+  let createShow: ReturnType<typeof vi.fn>;
+  let device: Record<string, string>;
+
+  beforeEach(() => {
+    signedIn = new BehaviorSubject<boolean | undefined>(false);
+    channels = {
+      myChannels: vi.fn(async () => []),
+      claim: vi.fn(async () => CLAIM),
+      verify: vi.fn(async () => undefined),
+      linkSpace: vi.fn(async () => undefined),
+    };
+    ensure = vi.fn(async () => SPACE);
+    createShow = vi.fn(async () => SHOW);
+    device = {};
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(
+          [
+            { path: 'start', component: StartPageComponent },
+            { path: 'studio', component: StubPage },
+            { path: 'studio/show/:code', component: StubPage },
+          ],
+          withComponentInputBinding(),
+        ),
+        {
+          provide: ASKSTAGE_PLANNER,
+          useValue: {
+            signedIn,
+            userID: new BehaviorSubject('uid-a'),
+            account: new BehaviorSubject('ready'),
+            spaces: new BehaviorSubject([SPACE]),
+            memberSpaces: new BehaviorSubject(0),
+            displayName: new BehaviorSubject('Ada'),
+            retry: () => undefined,
+          },
+        },
+        { provide: OrganiserSpace, useValue: { ensure } },
+        { provide: ASKSTAGE_PLANNING_API, useValue: { createShow } },
+        { provide: ASKSTAGE_START_CHANNEL_API, useValue: channels },
+        {
+          provide: ASKSTAGE_DEVICE_STORE,
+          useValue: {
+            get: (k: string) => device[k],
+            set: (k: string, v: string) => (device[k] = v),
+            remove: (k: string) => delete device[k],
+          },
+        },
+      ],
+    });
+    TestBed.overrideComponent(StartPageComponent, {
+      remove: { imports: [AuthPanelComponent] },
+      add: { imports: [StubAuthPanel] },
+    });
+  });
+
+  async function open(url: string) {
+    const harness = await RouterTestingHarness.create(url);
+    await settle(harness);
+    return harness;
+  }
+  async function settle(h: RouterTestingHarness) {
+    for (let i = 0; i < 6; i++) {
+      await new Promise((r) => setTimeout(r));
+      h.detectChanges();
+    }
+  }
+  // The page's protected handlers, called as its template would.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const page = (h: RouterTestingHarness): any =>
+    h.routeDebugElement?.componentInstance as StartPageComponent;
+  const has = (h: RouterTestingHarness, test: string) =>
+    !!(h.routeNativeElement as HTMLElement | null)?.querySelector(
+      `[data-test="${test}"]`,
+    );
+  const text = (h: RouterTestingHarness, test: string) =>
+    (h.routeNativeElement as HTMLElement).querySelector(`[data-test="${test}"]`)
+      ?.textContent ?? '';
+  const url = () => TestBed.inject(Router).url;
+
+  it('asks for the channel first, with a live preview and no sign-in yet', async () => {
+    const h = await open('/start');
+    expect(has(h, 'channel-card')).toBe(true);
+    expect(has(h, 'signin')).toBe(false);
+    expect(page(h).$channel()).toBeUndefined();
+    page(h).setRaw('youtube.com/@creator');
+    h.detectChanges();
+    expect(text(h, 'preview')).toContain('@creator');
+    expect(text(h, 'preview')).toContain('YouTube');
+    page(h).setRaw('twitch.tv/thecreator');
+    h.detectChanges();
+    expect(page(h).$platform()).toBe('twitch');
+    expect(text(h, 'preview')).toContain('Twitch');
+  });
+
+  it('signs in in place on Continue, then drafts the show and asks to prove the channel', async () => {
+    const h = await open('/start?code=ASK7QX2P');
+    page(h).setRaw('@creator');
+    page(h).$topic.set('Home studios');
+    await page(h).continue();
+    await settle(h);
+    expect(has(h, 'signin')).toBe(true);
+    expect(StubAuthPanel.last?.returnTo()).toBe(
+      '/start?channel=%40creator&platform=youtube&topic=Home+studios&code=ASK7QX2P',
+    );
+
+    signedIn.next(true);
+    StubAuthPanel.last?.accountReadyChange.emit({ uid: 'uid-a', ready: true });
+    await settle(h);
+    expect(ensure).toHaveBeenCalledTimes(1);
+    expect(channels.claim).toHaveBeenCalledWith('@creator');
+    expect(createShow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        spaceID: SPACE.id,
+        title: 'Home studios',
+        channel: {
+          platform: 'youtube',
+          handle: '@creator',
+          channelID: CLAIM.channelID,
+        },
+        level: { kind: 'video' },
+      }),
+    );
+    expect(has(h, 'verify')).toBe(true);
+    expect(text(h, 'claim-code')).toContain('ASK-7QX2');
+
+    await page(h).check();
+    await settle(h);
+    expect(channels.verify).toHaveBeenCalledWith(CLAIM.channelID);
+    expect(channels.linkSpace).toHaveBeenCalledWith(CLAIM.channelID, SPACE.id);
+    expect(url()).toBe('/studio/show/k7f2xm?code=ASK7QX2P');
+    expect(device['askstage.lastPlanningSpace']).toBe(SPACE.id);
+  });
+
+  it('keeps the user on the code when the check fails, and "Later" opens the show', async () => {
+    signedIn.next(true);
+    channels.verify.mockRejectedValueOnce(refusal('code_not_in_description'));
+    const h = await open('/start?channel=%40creator');
+    expect(has(h, 'verify')).toBe(true);
+    await page(h).check();
+    await settle(h);
+    expect(text(h, 'error')).toContain('could not find the code');
+    expect(url()).toContain('/start');
+    await page(h).openShow();
+    expect(url()).toBe('/studio/show/k7f2xm');
+  });
+
+  it('drafts a Twitch show without a claim and goes straight to Studio', async () => {
+    signedIn.next(true);
+    const h = await open(
+      '/start?channel=twitch.tv%2Fthecreator&voucher=GIFT2345AB',
+    );
+    await settle(h);
+    expect(channels.claim).not.toHaveBeenCalled();
+    expect(createShow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'AMA with thecreator',
+        channel: { platform: 'twitch', handle: 'thecreator' },
+      }),
+    );
+    expect(url()).toBe('/studio/show/k7f2xm?voucher=GIFT2345AB');
+  });
+
+  it('sends a signed-in user with a verified channel to Studio', async () => {
+    signedIn.next(true);
+    channels.myChannels.mockResolvedValue([
+      {
+        platform: 'youtube',
+        channelID: 'UCx',
+        title: 'Mine',
+        status: 'verified',
+      },
+    ]);
+    await open('/start?code=ASK7QX2P');
+    expect(url()).toBe('/studio?code=ASK7QX2P');
+  });
+
+  it('starts a signed-in user without a verified channel at the channel step', async () => {
+    signedIn.next(true);
+    channels.myChannels.mockResolvedValue([
+      {
+        platform: 'youtube',
+        channelID: 'UCx',
+        title: 'Mine',
+        status: 'pending',
+      },
+    ]);
+    const h = await open('/start');
+    expect(has(h, 'channel-card')).toBe(true);
+    await page(h).setRaw('@creator');
+    await page(h).continue();
+    await settle(h);
+    expect(has(h, 'signin')).toBe(false);
+    expect(has(h, 'verify')).toBe(true);
+  });
+
+  it('links an already-verified channel and skips the proof', async () => {
+    signedIn.next(true);
+    channels.claim.mockRejectedValueOnce(refusal('channel_already_verified'));
+    channels.myChannels.mockResolvedValue([
+      {
+        platform: 'youtube',
+        channelID: CLAIM.channelID,
+        title: 'The Creator',
+        handle: '@Creator',
+        status: 'verified',
+      },
+    ]);
+    await open('/start?channel=%40creator');
+    expect(channels.linkSpace).toHaveBeenCalledWith(CLAIM.channelID, SPACE.id);
+    expect(url()).toBe('/studio/show/k7f2xm');
+  });
+
+  it('still drafts the show when YouTube cannot be reached', async () => {
+    signedIn.next(true);
+    channels.claim.mockRejectedValueOnce(refusal('youtube_unavailable', 503));
+    await open('/start?channel=%40creator');
+    expect(createShow).toHaveBeenCalledTimes(1);
+    expect(url()).toBe('/studio/show/k7f2xm');
+  });
+
+  it('retries a failed draft with the same request ID and without a second claim', async () => {
+    signedIn.next(true);
+    createShow.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const h = await open('/start?channel=%40creator');
+    expect(text(h, 'error')).toContain('will not be made twice');
+    expect(text(h, 'task-space')).toBeDefined();
+    await page(h).setUp();
+    await settle(h);
+    expect(createShow).toHaveBeenCalledTimes(2);
+    expect(createShow.mock.calls[1][0].requestID).toBe(
+      createShow.mock.calls[0][0].requestID,
+    );
+    expect(channels.claim).toHaveBeenCalledTimes(1);
+    expect(ensure).toHaveBeenCalledTimes(1);
+    expect(has(h, 'verify')).toBe(true);
+  });
+
+  it('tells an invited member to ask the owner', async () => {
+    signedIn.next(true);
+    ensure.mockRejectedValueOnce(new OrganiserSpaceError('member only'));
+    const h = await open('/start?channel=%40creator');
+    expect(text(h, 'error')).toContain('owner or an admin');
+    expect(createShow).not.toHaveBeenCalled();
+  });
+
+  it('ignores a discount param that is not an ID', async () => {
+    signedIn.next(true);
+    await open('/start?channel=twitch.tv%2Fthecreator&code=%3Cscript%3E');
+    expect(url()).toBe('/studio/show/k7f2xm');
+  });
+});
