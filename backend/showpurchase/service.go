@@ -16,6 +16,9 @@ type Order struct {
 	// first-purchase discount (S6): it pays Offer.PaidCents - DiscountCents.
 	DiscountCents int
 	DiscountCode  string
+	// CreatedAt is when Paymentus admitted the order: its one hosted session
+	// is payable until CreatedAt + HostedSessionLife.
+	CreatedAt time.Time
 }
 
 // Invoice is supplied exclusively by verified Paymentus ingress; order ID and

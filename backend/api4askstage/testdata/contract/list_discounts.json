@@ -1,0 +1,26 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "voucher": {
+      "month": "2026-11",
+      "state": "left",
+      "id": "ABCDEFGHJK",
+      "expires": "2026-12-01T00:00:00Z"
+    },
+    "codes": [
+      {
+        "id": "ABCDEFGH",
+        "source": "youtube",
+        "status": "pending",
+        "reservedCount": 1,
+        "acceptedCount": 3,
+        "createdAt": "2026-11-20T09:30:00Z"
+      }
+    ]
+  }
+}

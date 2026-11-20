@@ -2,6 +2,7 @@ package showpurchase
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
@@ -18,6 +19,10 @@ const MaxDiscountCodes = 2
 // (reason "expired"). A reserved claim past it counts as free, so a lost
 // expiry event can not lock a payer or a channel forever.
 const PackDiscountHold = 25 * time.Hour
+
+// HostedSessionLife is how long a pack order's one hosted session is
+// payable after the order's CreatedAt.
+const HostedSessionLife = 24 * time.Hour
 
 // FirstDiscount is a first-purchase discount decided for a checkout: the
 // list price, the amount off and what is paid. Kind is "" when none applies;
@@ -67,6 +72,9 @@ type PackDiscounts interface {
 	// ReleasePackDiscount releases the order's reserved claim after its
 	// checkout expired unpaid.
 	ReleasePackDiscount(ctx context.Context, order Order) error
+	// HeldPackDiscountUntil reads the order's claim of its discount: when it
+	// expires, and false when the order holds none (absent or released).
+	HeldPackDiscountUntil(ctx context.Context, order Order) (time.Time, bool, error)
 }
 
 // audienceOrderIDs names the order an admission would create, so a discount
@@ -138,12 +146,26 @@ func sameDiscount(order Order, d *FirstDiscount) bool {
 	return order.DiscountCents == d.DiscountCents && order.DiscountCode == d.CodeID
 }
 
-// checkout opens the order's payment and, when that fails (its checkout
-// expired unpaid, or Open refused), releases its discount claim (best
-// effort: an unreleased claim expires).
+// checkout opens the order's payment. A discounted order opens only while
+// it holds its claim past its session (CreatedAt + HostedSessionLife). The
+// claim is released (best effort: an unreleased claim expires) only once the
+// order is proven unpaid and closed; any other Open error keeps it, since a
+// session may exist and be paid.
 func (c *AudienceCheckout) checkout(ctx context.Context, order Order) (string, error) {
+	if order.DiscountCents > 0 {
+		if c.discounts == nil {
+			return "", ErrPurchaseQuoteChanged
+		}
+		until, held, err := c.discounts.HeldPackDiscountUntil(ctx, order)
+		if err != nil {
+			return "", err
+		}
+		if !held || until.Before(order.CreatedAt.Add(HostedSessionLife)) {
+			return "", ErrPurchaseQuoteChanged // never open with an unheld discount
+		}
+	}
 	url, err := c.payments.Checkout(ctx, order)
-	if err != nil {
+	if errors.Is(err, ErrCheckoutExpiredUnpaid) {
 		c.releasePackDiscount(ctx, order)
 	}
 	return url, err

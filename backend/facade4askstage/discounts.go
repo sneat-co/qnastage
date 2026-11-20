@@ -239,6 +239,7 @@ func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadwriteTransa
 		plan.discount.Reason = DiscountReasonLinkChannel
 		return plan, nil
 	}
+	plan.request.ChannelLinked = true // an immutable channel ID, verified and linked
 	states := map[string]*discount4invitus.FirstDiscountState{}
 	var candidates []p.FirstDiscountCandidate
 	reason := ""
@@ -548,6 +549,23 @@ func (d *FirstDiscountDesk) ReservePackDiscount(ctx context.Context, req showpur
 		d.afterCommit(ctx, plan)
 	}
 	return err
+}
+
+// HeldPackDiscountUntil reads the pack order's claim of its discount: its
+// expiry, and false when the payer holds none for the order (showpurchase.PackDiscounts).
+func (d *FirstDiscountDesk) HeldPackDiscountUntil(ctx context.Context, order showpurchase.Order) (time.Time, bool, error) {
+	if d == nil {
+		return time.Time{}, false, ErrDiscountsUnavailable
+	}
+	st, err := d.invitus.PeekFirstDiscount(ctx, DiscountProductID, order.Scope.PayerUserID, order.DiscountCode)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	c := st.User.DiscountClaim
+	if !(discountInput{chargeRef: order.ID}).ours(c) || c.CodeID != order.DiscountCode {
+		return time.Time{}, false, nil
+	}
+	return c.ExpiresAt, true, nil
 }
 
 // ReleasePackDiscount releases a pack order's claim after its checkout

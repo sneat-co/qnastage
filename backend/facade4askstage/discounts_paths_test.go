@@ -310,6 +310,21 @@ func TestPackDiscountDesk(t *testing.T) {
 	require.NoError(t, d.ReservePackDiscount(x.ctx, req, want)) // held: a replay
 
 	order := showpurchase.Order{ID: req.OrderID, Scope: req.Scope, Offer: pack, DiscountCents: 1000, DiscountCode: code}
+	until, held, err := d.HeldPackDiscountUntil(x.ctx, order)
+	require.NoError(t, err)
+	require.True(t, held)
+	require.True(t, req.ExpiresAt.UTC().Truncate(time.Microsecond).Equal(until))
+	other := order
+	other.ID = "askstage_other"
+	_, held, err = d.HeldPackDiscountUntil(x.ctx, other)
+	require.NoError(t, err)
+	require.False(t, held)
+	x.inv.readErr = errDiscountTest
+	_, _, err = d.HeldPackDiscountUntil(x.ctx, order)
+	require.ErrorIs(t, err, errDiscountTest)
+	x.inv.readErr = nil
+	_, _, err = (*FirstDiscountDesk)(nil).HeldPackDiscountUntil(x.ctx, order)
+	require.ErrorIs(t, err, ErrDiscountsUnavailable)
 	x.inv.releaseErr = errDiscountTest
 	require.ErrorIs(t, d.ReleasePackDiscount(x.ctx, order), errDiscountTest)
 	x.inv.releaseErr, x.inv.readErr = nil, errDiscountTest

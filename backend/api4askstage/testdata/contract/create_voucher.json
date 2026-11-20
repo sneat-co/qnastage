@@ -1,0 +1,14 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "month": "2026-11",
+    "state": "left",
+    "id": "ABCDEFGHJK",
+    "expires": "2026-12-01T00:00:00Z"
+  }
+}

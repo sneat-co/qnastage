@@ -204,3 +204,30 @@ func TestAReservedClaimIsBuiltOncePerCharge(t *testing.T) {
 	require.Equal(t, first, *memo)
 	require.True(t, first.ReservedAt.Equal(x.state(t, organiser.UserID, code).User.DiscountClaim.ReservedAt))
 }
+
+func TestAPrepareWindowRefusalClosesAContinuedCharge(t *testing.T) {
+	x, code := openDiscounted(t)
+	x.port.prepareErr = p.ErrDirectChargeDiscountWindow
+	_, req := x.quote(t, code)
+	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
+	require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+	require.Equal(t, "expired", x.readShow().Charge.State)
+	require.Equal(t, dbo4invitus.DiscountClaimReleased, x.state(t, organiser.UserID, code).User.DiscountClaim.Status)
+
+	// A first checkout refused so has nothing to close.
+	y := newDiscountCheckout(t, "0")
+	code = y.code(t, "uAnn")
+	y.port.prepareErr = p.ErrDirectChargeDiscountWindow
+	_, req = y.quote(t, code)
+	_, err = y.f.OpenSingleShowCheckout(y.ctx, organiser, req)
+	require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
+	require.Nil(t, y.readShow().Charge)
+
+	// A failing close is reported.
+	z, zcode := openDiscounted(t)
+	z.port.prepareErr = p.ErrDirectChargeDiscountWindow
+	_, req = z.quote(t, zcode)
+	z.port.beforePrepare = func() { z.inv.releaseErr = errDiscountTest }
+	_, err = z.f.OpenSingleShowCheckout(z.ctx, organiser, req)
+	require.ErrorIs(t, err, ErrTryAgain)
+}

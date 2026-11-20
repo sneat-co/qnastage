@@ -1,0 +1,16 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "id": "ABCDEFGH",
+    "source": "youtube",
+    "status": "pending",
+    "reservedCount": 0,
+    "acceptedCount": 0,
+    "createdAt": "0001-01-01T00:00:00Z"
+  }
+}

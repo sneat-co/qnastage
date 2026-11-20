@@ -24,6 +24,7 @@ type studioDiscounts struct {
 	f.FirstDiscounts
 	revokeErr error
 	remote    dbmodels.RemoteClientInfo
+	list      *discount4invitus.AskStageDiscounts
 }
 
 func (d *studioDiscounts) MintVoucher(_ facade.ContextWithUser, _ string, remote func() dbmodels.RemoteClientInfo) (facade4invitus.InviteEntry, error) {
@@ -38,6 +39,9 @@ func (d *studioDiscounts) RevokeDiscount(facade.ContextWithUser, string, string)
 	return facade4invitus.InviteEntry{}, d.revokeErr
 }
 func (d *studioDiscounts) ListAskStageDiscounts(context.Context, string) (discount4invitus.AskStageDiscounts, error) {
+	if d.list != nil {
+		return *d.list, nil
+	}
 	return discount4invitus.AskStageDiscounts{Voucher: discount4invitus.VoucherSummary{Month: "2026-11", State: discount4invitus.VoucherLeft, ID: "ABCDEFGHJK"}, Codes: []discount4invitus.DiscountCodeSummary{}}, nil
 }
 
@@ -81,4 +85,23 @@ func TestPackQuoteTakesDiscountCodes(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &q))
 	require.Nil(t, q.Discount) // this checkout cannot hold a discount
 	require.Equal(t, 400, e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, fmt.Sprintf(`{"spaceID":%q,"plan":"pack5","requestID":"r2","channel":{"platform":"youtube","handle":"@test"},"discountCodes":["A","B","C"]}`, spaceID)).Code)
+}
+
+// discountsScenario pins the Studio discount routes the UI calls.
+func discountsScenario(t *testing.T) []recorded {
+	e := newEnv(t)
+	o := options(e.clock, 3)
+	created := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
+	o.FirstDiscounts = &studioDiscounts{list: &discount4invitus.AskStageDiscounts{
+		Voucher: discount4invitus.VoucherSummary{Month: "2026-11", State: discount4invitus.VoucherLeft, ID: "ABCDEFGHJK", Expires: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)},
+		Codes:   []discount4invitus.DiscountCodeSummary{{ID: "ABCDEFGH", Source: "youtube", Status: dbo4invitus.InviteStatusPending, ReservedCount: 1, AcceptedCount: 3, CreatedAt: created}},
+	}}
+	o.ChannelDiscounts = noChannels{}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	return []recorded{
+		{"list_discounts", e.must(http.MethodGet, PathListDiscounts, uidOwner, "")},
+		{"create_voucher", e.must(http.MethodPost, PathCreateVoucher, uidOwner, `{}`)},
+		{"create_discount_code", e.must(http.MethodPost, PathCreateDiscountCode, uidOwner, `{"source":"youtube"}`)},
+		{"revoke_discount", e.must(http.MethodPost, PathRevokeDiscount, uidOwner, `{"id":"ABCDEFGH"}`)},
+	}
 }

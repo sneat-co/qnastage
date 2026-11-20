@@ -19,6 +19,18 @@ type packDesk struct {
 	quoteErr, reserveErr, release error
 	quoted, reserved              []PackDiscountRequest
 	released                      []Order
+	// held answers HeldPackDiscountUntil: nil holds every order until
+	// its reservation's expiry.
+	held    func(Order) (time.Time, bool, error)
+	heldFor []Order
+}
+
+func (d *packDesk) HeldPackDiscountUntil(_ context.Context, order Order) (time.Time, bool, error) {
+	d.heldFor = append(d.heldFor, order)
+	if d.held != nil {
+		return d.held(order)
+	}
+	return d.reserved[len(d.reserved)-1].ExpiresAt, true, nil
 }
 
 func (d *packDesk) QuotePackDiscount(_ context.Context, req PackDiscountRequest) (FirstDiscount, error) {
@@ -172,14 +184,42 @@ func TestDiscountedPackRefusals(t *testing.T) {
 		require.Equal(t, []Order{{ID: boundedRequestOrder(scope, "req"), Scope: scope, DiscountCents: 1000, DiscountCode: "ABCDEFGH"}}, desk.released)
 		require.Equal(t, c.now().Add(PackDiscountHold), desk.reserved[0].ExpiresAt) // 25 h: past the session's 24 h
 	})
-	t.Run("a failed open releases the claim", func(t *testing.T) {
+	t.Run("another open error keeps the claim", func(t *testing.T) {
 		c, rail, desk, scope, loc := discountedPacks(t)
 		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
 		require.NoError(t, err)
 		rail.openErr = errDiscountDesk
 		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
 		require.ErrorIs(t, err, errDiscountDesk)
-		require.Len(t, desk.released, 1)
+		require.Empty(t, desk.released) // a session may exist and be paid
+	})
+	t.Run("never opens without a claim past the session", func(t *testing.T) {
+		for name, held := range map[string]func(Order) (time.Time, bool, error){
+			"too short": func(o Order) (time.Time, bool, error) {
+				return o.CreatedAt.Add(HostedSessionLife - time.Second), true, nil
+			},
+			"not held": func(Order) (time.Time, bool, error) { return time.Time{}, false, nil },
+		} {
+			c, rail, desk, scope, loc := discountedPacks(t)
+			q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
+			require.NoError(t, err)
+			desk.held = held
+			_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+			require.ErrorIs(t, err, ErrPurchaseQuoteChanged, name)
+			require.Zero(t, rail.opens, name)
+			require.Empty(t, desk.released, name)
+		}
+		c, rail, desk, scope, loc := discountedPacks(t)
+		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
+		require.NoError(t, err)
+		desk.held = func(Order) (time.Time, bool, error) { return time.Time{}, false, errDiscountDesk }
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		require.ErrorIs(t, err, errDiscountDesk)
+		require.Zero(t, rail.opens)
+		// Discounts withdrawn: a discounted order is not opened.
+		c.discounts = nil
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 	})
 	t.Run("admitted order lost its discount", func(t *testing.T) {
 		c, rail, _, scope, loc := discountedPacks(t)

@@ -49,7 +49,7 @@ func (b *PackOrders) original(row p.HostedOrder, sc Scope, id string) (Order, er
 	if err != nil {
 		return Order{}, err
 	}
-	o := Order{ID: id, Scope: sc, Offer: offer}
+	o := Order{ID: id, Scope: sc, Offer: offer, CreatedAt: row.CreatedAt}
 	if d := row.Discount; d != (p.HostedDiscount{}) {
 		// S5 keeps the list price on the order; the pending order pays less.
 		if d.ListMinor != row.AmountMinor || d.AmountOffMinor <= 0 || d.AmountOffMinor >= d.ListMinor || d.CodeID == "" {

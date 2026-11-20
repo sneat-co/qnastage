@@ -398,6 +398,16 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 			set(current.show.Level, dbo4askstage.FieldLevel), set(terms, "terms"), set(charge, "charge"),
 		})
 	})
+	if errors.Is(err, p.ErrDirectChargeDiscountWindow) {
+		// Nothing was committed: the held claim ends too soon for a checkout.
+		// A continued charge can never open; close it and release the claim.
+		if snap.charge != nil {
+			if lapseErr := f.lapseSingleShowCharge(ctx, snap.quote.Show, snap.charge.ID); lapseErr != nil {
+				return zero, singleShowPaymentError(lapseErr)
+			}
+		}
+		return zero, showpurchase.ErrPurchaseQuoteChanged
+	}
 	if err != nil {
 		return zero, singleShowPaymentError(err)
 	}
