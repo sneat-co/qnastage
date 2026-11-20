@@ -90,6 +90,7 @@ func (s *Service) CreateFreeShows(ctx context.Context, adminUserID string, req C
 	if _, ok := dbo4invitus.ParseFreeShowsTarget(target.String()); !ok || req.Units < 1 || req.Units > dbo4invitus.MaxGrantUnits || !dbo4invitus.IsGrantBand(req.Band) {
 		return FreeShowsCode{}, fmt.Errorf("%w: 1 to 5 shows at a band 0 to 5 for a valid target", ErrBadRequest)
 	}
+	//firestore:path ext/invitus/invites/{id} -- Invitus free-show code invite (founder-approved storage F1, 2026-11-20; collection definition: sneat-co/sneat-datatug#28)
 	entry, err := s.cfg.FreeShows.CreateFreeShows(ctx, ProductID, adminUserID, target, req.Units, req.Band, remote)
 	if err != nil {
 		return FreeShowsCode{}, err

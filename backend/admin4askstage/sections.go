@@ -369,6 +369,7 @@ func (s *Service) DisableDiscount(ctx context.Context, id string) error {
 	if id == "" {
 		return fmt.Errorf("%w: id", ErrBadRequest)
 	}
+	//firestore:path ext/invitus/invites/{id} -- Invitus voucher/code invite (founder-approved storage r3 D1/D2; definition: sneat-co/sneat-datatug#28)
 	_, err := s.cfg.Discounts.AdminRevokeDiscount(ctx, ProductID, id)
 	return err
 }

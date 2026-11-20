@@ -105,6 +105,7 @@ func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, req ClaimFre
 	// that window of a request still lets this one claim complete.
 	var target dbo4invitus.FreeShowsTarget
 	err := f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		//firestore:path ext/invitus/invites/{id} -- Invitus free-show code invite (founder-approved storage F1, 2026-11-20; collection definition: sneat-co/sneat-datatug#28)
 		entry, err := f.freeShows.ReadFreeShowsTx(ctx, tx, req.Code)
 		if err != nil {
 			return err
@@ -126,6 +127,7 @@ func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, req ClaimFre
 		now := f.clock().UTC().Truncate(time.Microsecond) // per attempt: a retry claims at its own time
 		// Reads: the code, the Space record (a channel code needs the link),
 		// the grant (one per code) and the first-purchase state.
+		//firestore:path ext/invitus/invites/{id} -- Invitus free-show code invite (founder-approved storage F1, 2026-11-20; collection definition: sneat-co/sneat-datatug#28)
 		entry, err := f.freeShows.ReadFreeShowsTx(ctx, tx, req.Code)
 		if err != nil {
 			return err
