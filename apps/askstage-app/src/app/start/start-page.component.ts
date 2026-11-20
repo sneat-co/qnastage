@@ -783,9 +783,14 @@ export class StartPageComponent implements OnInit {
     ];
   });
 
-  /** The link's valid discount IDs, for this page's own return URL only. */
+  /**
+   * The link's valid discount IDs, for this page's own return URL only, and
+   * only while this visitor still holds a discount: after another account
+   * signs out here, the next one's sign-in never carries its IDs (Neon).
+   */
   protected readonly $discount = computed(() => {
     const out: Record<string, string> = {};
+    if (!this.$discountHeld()) return out;
     const voucher = this.voucher()?.trim();
     const code = this.code()?.trim();
     if (isVoucherID(voucher)) out['voucher'] = voucher;
@@ -840,26 +845,13 @@ export class StartPageComponent implements OnInit {
     // whatever page comes next. Read again if the query changes in place.
     // Only once auth is known (Carbon review): /start mounts before a
     // returning account is restored, and a capture then would read as
-    // signed out and replace that account's held links. An ID already held
-    // keeps its first time; the note follows sign-out and account changes.
-    let seen = '';
+    // signed out and replace that account's held links. The note follows
+    // sign-out and account changes. enter() also syncs before it acts.
     effect(() => {
       const signedIn = this.$signedIn();
-      const voucher = this.voucher()?.trim();
-      const code = this.code()?.trim();
-      if (signedIn === undefined) return;
-      untracked(() => {
-        const key = `${voucher ?? ''}|${code ?? ''}`;
-        if (key !== seen) {
-          seen = key;
-          const held = this.discountLinks.codes();
-          this.discountLinks.capture(
-            voucher && held.includes(voucher) ? undefined : voucher,
-            code && held.includes(code) ? undefined : code,
-          );
-        }
-        this.$discountHeld.set(this.discountLinks.effective());
-      });
+      this.voucher();
+      this.code();
+      if (signedIn !== undefined) untracked(() => this.syncDiscount());
     });
     // Each new step's heading takes focus, so keyboard and screen-reader
     // users land on it (not on the first view: the page keeps its focus).
@@ -895,6 +887,19 @@ export class StartPageComponent implements OnInit {
     void this.enter();
   }
 
+  /** The link's IDs, each kept once per page; the note shows what is held. */
+  private discountSeen?: string;
+  private syncDiscount(): void {
+    const voucher = this.voucher()?.trim();
+    const code = this.code()?.trim();
+    const key = `${voucher ?? ''}|${code ?? ''}`;
+    if (key !== this.discountSeen) {
+      this.discountSeen = key;
+      this.discountLinks.capture(voucher, code);
+    }
+    this.$discountHeld.set(this.discountLinks.effective());
+  }
+
   /** First view: a signed-in user skips ahead; everyone else starts at the channel. */
   private async enter(): Promise<void> {
     let signedIn: boolean | undefined;
@@ -908,6 +913,9 @@ export class StartPageComponent implements OnInit {
     } catch {
       return; // destroyed
     }
+    // Kept before anything navigates or drafts (Neon review): the effect
+    // may not have run yet when auth resolves.
+    this.syncDiscount();
     if (!signedIn) {
       this.$step.set('channel');
       return;

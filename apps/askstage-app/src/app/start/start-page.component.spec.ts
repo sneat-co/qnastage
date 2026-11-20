@@ -453,6 +453,40 @@ describe('StartPageComponent (/start)', () => {
     expect(localStorage.getItem(DISCOUNT_LINKS_KEY)).toBeNull();
   });
 
+  it("never carries a signed-out account's discount into the next sign-in", async () => {
+    signedIn.next(true);
+    const h = await open('/start?voucher=GIFT2345AB');
+    signedIn.next(false); // uid-a signs out: the voucher is forgotten
+    await settle(h);
+    uid = 'uid-b';
+    page(h).setRaw('twitch.tv/thecreator');
+    await page(h).continue();
+    await settle(h);
+    expect(StubAuthPanel.last?.returnTo()).toBe(
+      '/start?channel=twitch.tv%2Fthecreator&platform=twitch',
+    );
+    signedIn.next(true);
+    await settle(h);
+    expect(localStorage.getItem(DISCOUNT_LINKS_KEY)).toBeNull();
+  });
+
+  it('keeps the discount before a cold boot sends a verified user to Studio', async () => {
+    channels.myChannels.mockResolvedValue([
+      {
+        platform: 'youtube',
+        channelID: 'UCx',
+        title: 'Mine',
+        status: 'verified',
+      },
+    ]);
+    signedIn.next(undefined);
+    const h = await open('/start?voucher=GIFT2345AB');
+    signedIn.next(true);
+    await settle(h);
+    expect(url()).toBe('/studio');
+    expect(held()).toMatchObject({ voucher: 'GIFT2345AB', owner: 'uid-a' });
+  });
+
   it('keeps only valid IDs in the sign-in return URL', async () => {
     const h = await open('/start?voucher=nope&code=ASK7QX2P');
     page(h).setRaw('twitch.tv/thecreator');

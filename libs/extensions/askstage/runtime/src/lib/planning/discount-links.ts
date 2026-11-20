@@ -190,9 +190,10 @@ export class AskstageDiscountLinks {
   }
 
   /**
-   * Keeps a link's voucher or code, each with when its link was opened; a
-   * new one replaces the held one of its kind. False when nothing could be
-   * kept (no valid ID, or no storage on this device).
+   * Keeps a link's voucher or code, each with when its link was first
+   * opened (a held ID opened again keeps its time); a new one replaces the
+   * held one of its kind. False when nothing could be kept (no valid ID, or
+   * no storage on this device).
    */
   capture(voucher: unknown, code: unknown, now = new Date()): boolean {
     const v = isVoucherID(voucher) ? voucher : undefined;
@@ -204,8 +205,16 @@ export class AskstageDiscountLinks {
     const held = this.uid ? this.read() : kept.owner ? {} : kept;
     return this.write({
       ...held,
-      ...(v ? { voucher: v, voucherAt: at } : {}),
-      ...(c ? { code: c, codeAt: at } : {}),
+      ...(v
+        ? {
+            voucher: v,
+            voucherAt:
+              v === held.voucher && held.voucherAt ? held.voucherAt : at,
+          }
+        : {}),
+      ...(c
+        ? { code: c, codeAt: c === held.code && held.codeAt ? held.codeAt : at }
+        : {}),
       ...(this.uid ? { owner: held.owner ?? this.uid } : {}),
     });
   }
