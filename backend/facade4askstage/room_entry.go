@@ -133,8 +133,8 @@ func (f *Facade) roomEntry(ctx context.Context, tx dal.ReadSession, show dal4ask
 	if err != nil {
 		return RoomEntryDecision{}, err
 	}
-	if !exists || s.LevelKind() != dbo4askstage.LevelVideo {
-		return refuse(RoomRefusedNotFound), nil
+	if !exists || s.LevelKind() != dbo4askstage.LevelVideo || !f.videoSpace(show.SpaceID) {
+		return refuse(RoomRefusedNotFound), nil // the kill switch: no room outside the video Spaces
 	}
 	switch s.State {
 	case dbo4askstage.ShowStateScheduled, dbo4askstage.ShowStateLive, dbo4askstage.ShowStateCancelled, dbo4askstage.ShowStateEnded:

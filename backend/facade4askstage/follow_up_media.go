@@ -77,7 +77,7 @@ func (f *Facade) FollowUpAccess(ctx context.Context, tx dal.ReadSession, show da
 	if err != nil {
 		return reject, err
 	}
-	if f.followUpMedia == nil || p.FollowUpRoomID != roomID {
+	if f.followUpMedia == nil || p.FollowUpRoomID != roomID || !f.videoSpace(show.SpaceID) {
 		return reject, nil
 	}
 	room, _, found, err := readFollowUp(ctx, tx, show, roomID)
@@ -142,6 +142,9 @@ func (f *Facade) EnterFollowUpByCode(ctx context.Context, c Caller, r FollowUpEn
 	show, err := f.ResolveCode(ctx, r.Code)
 	if err != nil {
 		return zero, err
+	}
+	if !f.videoSpace(show.SpaceID) {
+		return zero, ErrVideoNotAvailable // kill switch: no follow-up room outside the video Spaces
 	}
 	var committedVersion int
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
