@@ -13,9 +13,10 @@ import (
 const MaxDiscountCodes = 2
 
 // PackDiscountHold is how long a pack checkout holds its reserved discount
-// claim. A reserved claim past it counts as free, so a lost expiry event can
-// not lock a payer or a channel forever.
-const PackDiscountHold = 24 * time.Hour
+// claim: the hosted session's 23 h payable window, within Invitus's 24 h
+// MaxReservationHold. A reserved claim past it counts as free, so a lost
+// expiry event can not lock a payer or a channel forever.
+const PackDiscountHold = 23 * time.Hour
 
 // FirstDiscount is a first-purchase discount decided for a checkout: the
 // list price, the amount off and what is paid. Kind is "" when none applies;

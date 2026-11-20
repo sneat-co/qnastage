@@ -92,11 +92,17 @@ func (s *invitusSpy) ListAskStageDiscounts(ctx context.Context, userID string) (
 	}
 	return s.Service.ListAskStageDiscounts(ctx, userID)
 }
-func (s *invitusSpy) ReadFirstDiscountTx(ctx context.Context, tx dal.ReadSession, productID, payer, codeID string) (*discount4invitus.FirstDiscountState, error) {
+func (s *invitusSpy) ReadFirstDiscountTx(ctx context.Context, tx dal.ReadwriteTransaction, productID, payer, codeID string) (*discount4invitus.FirstDiscountState, error) {
 	if s.readErr != nil {
 		return nil, s.readErr
 	}
 	return s.Service.ReadFirstDiscountTx(ctx, tx, productID, payer, codeID)
+}
+func (s *invitusSpy) PeekFirstDiscount(ctx context.Context, productID, payer, codeID string) (*discount4invitus.FirstDiscountState, error) {
+	if s.readErr != nil {
+		return nil, s.readErr
+	}
+	return s.Service.PeekFirstDiscount(ctx, productID, payer, codeID)
 }
 func (s *invitusSpy) ReserveFirstDiscount(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim) error {
 	if s.reserveErr != nil {
@@ -268,11 +274,15 @@ func TestDiscountedCheckoutVoucherWinsWhenTheKeepRuleAllows(t *testing.T) {
 	x.f.singleShowAudience = singleTierEvidence{tier: "1"}
 	q, req := x.quote(t, code, voucher)
 	require.Equal(t, &showpurchase.FirstDiscount{Kind: "voucher", CodeID: voucher, ListCents: 2900, DiscountCents: 1500, PaidCents: 1400}, q.Discount)
+	ends := x.clock.t.Add(2 * time.Hour).Truncate(time.Second)
+	x.editInvite(t, voucher, func(i *dbo4invitus.InviteDbo) { i.Expires = ends }) // the voucher ends before the session
 	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)
 	require.NoError(t, err)
 	st := x.state(t, organiser.UserID, voucher)
 	require.Equal(t, dbo4invitus.DiscountClaimReserved, st.Invite.DiscountClaim.Status)
-	require.Equal(t, 1, x.inv.enqueued) // Invitus enqueues nothing for a voucher
+	require.True(t, ends.Equal(st.Invite.DiscountClaim.ExpiresAt))
+	require.Equal(t, "uAnn", st.Invite.DiscountClaim.ReferrerUserID) // the inviter is the referrer
+	require.Equal(t, 1, x.inv.enqueued)                              // Invitus enqueues nothing for a voucher
 }
 
 func TestDiscountedCheckoutReasons(t *testing.T) {

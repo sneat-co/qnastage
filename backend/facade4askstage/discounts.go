@@ -35,8 +35,10 @@ const (
 )
 
 // SingleShowDiscountHold is how long a single show's checkout holds its
-// reserved discount claim; past it the claim counts as free.
-const SingleShowDiscountHold = 24 * time.Hour
+// reserved discount claim; past it the claim counts as free. It is the
+// checkout session's payable window (23 h of its 24 h), within Invitus's
+// MaxReservationHold; a voucher's hold ends at the voucher's expiry.
+const SingleShowDiscountHold = discount4invitus.MaxReservationHold - time.Hour
 
 // Reasons a presented discount does not apply (FirstDiscount.Reason).
 const (
@@ -73,7 +75,10 @@ type FirstDiscounts interface {
 	CreateDiscountCode(ctx facade.ContextWithUser, productID, source string, remote func() dbmodels.RemoteClientInfo) (facade4invitus.InviteEntry, error)
 	RevokeDiscount(ctx facade.ContextWithUser, productID, inviteID string) (facade4invitus.InviteEntry, error)
 	ListAskStageDiscounts(ctx context.Context, userID string) (discount4invitus.AskStageDiscounts, error)
-	ReadFirstDiscountTx(ctx context.Context, tx dal.ReadSession, productID, payerUserID, codeID string) (*discount4invitus.FirstDiscountState, error)
+	ReadFirstDiscountTx(ctx context.Context, tx dal.ReadwriteTransaction, productID, payerUserID, codeID string) (*discount4invitus.FirstDiscountState, error)
+	// PeekFirstDiscount reads for a quote, outside the checkout's
+	// transaction; its state can only be checked, never written.
+	PeekFirstDiscount(ctx context.Context, productID, payerUserID, codeID string) (*discount4invitus.FirstDiscountState, error)
 	ReserveFirstDiscount(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim) error
 	ConsumeFirstDiscount(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim, at time.Time) error
 	ReleaseFirstDiscount(ctx context.Context, tx dal.ReadwriteTransaction, st *discount4invitus.FirstDiscountState, claim dbo4invitus.DiscountClaim, at time.Time) error
@@ -146,14 +151,17 @@ type discountInput struct {
 	units          int
 	// chargeRef is the charge this purchase already holds a claim for, "" for none.
 	chargeRef string
+	// peek reads Invitus for a quote, outside the transaction; a plan read
+	// so can not be reserved.
+	peek bool
 }
 
 // discountPlan is a decision with what was read for it.
 type discountPlan struct {
 	in       discountInput
 	discount showpurchase.FirstDiscount
-	// blocked is the payer's or channel's earlier discount or purchase.
-	blocked bool
+	// request is the D1-D4 facts read, as Paymentus decides on them.
+	request p.FirstDiscountRequest
 	// state is the chosen discount's Invitus state, nil for none.
 	state *discount4invitus.FirstDiscountState
 	// channelHeld is true when the channel already holds this charge's claim.
@@ -186,8 +194,10 @@ func reasonOf(err error) string {
 
 // decideTx reads, in tx and before any write, what deciding in's discount
 // needs, and decides it. Nothing is read when no discount ID is presented.
-func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadSession, in discountInput) (*discountPlan, error) {
-	plan := &discountPlan{in: in, discount: showpurchase.FirstDiscount{ListCents: in.listCents, PaidCents: in.listCents}}
+func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadwriteTransaction, in discountInput) (*discountPlan, error) {
+	plan := &discountPlan{in: in, discount: showpurchase.FirstDiscount{ListCents: in.listCents, PaidCents: in.listCents},
+		// The facts as far as read: no candidate, so no discount.
+		request: p.FirstDiscountRequest{PayerUserID: in.payer, ListMinor: int64(in.listCents), Units: in.units}}
 	if len(in.codes) == 0 {
 		return plan, nil
 	}
@@ -207,7 +217,7 @@ func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadSession, in
 	// gets no discount ("Not until linked").
 	switch {
 	case channelUsed:
-		plan.blocked, plan.discount.Reason = true, DiscountReasonChannelUsed
+		plan.discount.Reason, plan.request.ChannelUsed = DiscountReasonChannelUsed, true
 		return plan, nil
 	case !linked:
 		plan.discount.Reason = DiscountReasonLinkChannel
@@ -218,7 +228,7 @@ func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadSession, in
 	reason := ""
 	var user *discount4invitus.FirstDiscountState
 	for _, code := range in.codes {
-		st, err := d.invitus.ReadFirstDiscountTx(ctx, tx, DiscountProductID, in.payer, code)
+		st, err := d.readInvitus(ctx, tx, in, code)
 		if err != nil {
 			return nil, err
 		}
@@ -239,11 +249,8 @@ func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadSession, in
 	}
 	held := in.ours(user.User.DiscountClaim)
 	hadFirst := user.User.FirstPurchaseAt != nil || user.User.DiscountClaim.IsLive(now) && !held
-	plan.blocked = hadFirst
-	decision, err := p.DecideFirstPurchaseDiscount(p.FirstDiscountAskStageRule, p.FirstDiscountRequest{
-		PayerUserID: in.payer, HadFirstPurchase: hadFirst,
-		Eligible: true, ListMinor: int64(in.listCents), Units: in.units, Candidates: candidates,
-	})
+	plan.request.HadFirstPurchase, plan.request.Eligible, plan.request.Candidates = hadFirst, true, candidates
+	decision, err := p.DecideFirstPurchaseDiscount(p.FirstDiscountAskStageRule, plan.request)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrBadRequest, err)
 	}
@@ -264,6 +271,13 @@ func (d *FirstDiscountDesk) decideTx(ctx context.Context, tx dal.ReadSession, in
 	return plan, nil
 }
 
+func (d *FirstDiscountDesk) readInvitus(ctx context.Context, tx dal.ReadwriteTransaction, in discountInput, code string) (*discount4invitus.FirstDiscountState, error) {
+	if in.peek {
+		return d.invitus.PeekFirstDiscount(ctx, DiscountProductID, in.payer, code)
+	}
+	return d.invitus.ReadFirstDiscountTx(ctx, tx, DiscountProductID, in.payer, code)
+}
+
 func cmpOr(a, b string) string {
 	if a != "" {
 		return a
@@ -271,18 +285,22 @@ func cmpOr(a, b string) string {
 	return b
 }
 
-// recheck re-validates the discount want, decided before the transaction,
-// against the plan re-read in it: a payer or channel that meanwhile used a
-// discount loses it, and any other change is a changed quote.
+// recheck re-decides, with Paymentus, the discount want quoted before the
+// transaction on the facts re-read in it (fresh): the payer's first purchase
+// (D3), the channel's live claim (D4) and the candidates still usable (D1,
+// D2). Any other result is a changed quote.
 func recheck(want showpurchase.FirstDiscount, fresh *discountPlan) error {
-	decision := p.FirstDiscountDecision{ListMinor: int64(want.ListCents), PaidMinor: int64(want.PaidCents)}
+	quoted := p.FirstDiscountDecision{ListMinor: int64(want.ListCents), PaidMinor: int64(want.PaidCents)}
 	if want.Applies() {
-		decision.Candidate = p.FirstDiscountCandidate{Kind: p.FirstDiscountKind(want.Kind), CodeID: want.CodeID, AmountOff: int64(want.DiscountCents)}
+		quoted.Candidate = p.FirstDiscountCandidate{Kind: p.FirstDiscountKind(want.Kind), CodeID: want.CodeID, AmountOff: int64(want.DiscountCents)}
+		for _, c := range fresh.request.Candidates {
+			if c.Kind == quoted.Kind && c.CodeID == quoted.CodeID {
+				quoted.ReferrerID = c.ReferrerID // the invite names it; a quote does not carry it
+			}
+		}
 	}
-	decision = p.RecheckFirstPurchaseDiscount(decision, fresh.blocked)
-	got := fresh.discount
-	if string(decision.Kind) != got.Kind || decision.CodeID != got.CodeID || decision.PaidMinor != int64(got.PaidCents) || want.ListCents != got.ListCents {
-		return showpurchase.ErrPurchaseQuoteChanged
+	if _, err := p.RecheckFirstPurchaseDiscount(p.FirstDiscountAskStageRule, quoted, fresh.request); err != nil {
+		return fmt.Errorf("%w: %v", showpurchase.ErrPurchaseQuoteChanged, err)
 	}
 	return nil
 }
@@ -294,6 +312,9 @@ func (d *FirstDiscountDesk) reserveTx(ctx context.Context, tx dal.ReadwriteTrans
 		return nil
 	}
 	now := d.now()
+	if invite := plan.state.Invite; invite != nil && !invite.Expires.IsZero() && expiresAt.After(invite.Expires) {
+		expiresAt = invite.Expires // a voucher holds no longer than it is valid
+	}
 	claim := dbo4invitus.DiscountClaim{
 		Kind: plan.discount.Kind, CodeID: plan.discount.CodeID, ReferrerUserID: plan.state.ReferrerUserID(), PayerUserID: plan.in.payer,
 		Channel: dbo4invitus.DiscountChannel{Platform: plan.in.channel.Platform, ChannelID: plan.in.channel.ID}, SpaceID: plan.in.spaceID,
@@ -346,7 +367,7 @@ func (s *FirstPurchaseStep) AfterCommit(ctx context.Context) {
 
 // heldClaim reads chargeRef's claim of discountCode on the payer and its
 // channel's copy. It only reads.
-func (d *FirstDiscountDesk) heldClaim(ctx context.Context, tx dal.ReadSession, payer, discountCode, chargeRef string) (st *discount4invitus.FirstDiscountState, claim *dbo4invitus.DiscountClaim, channel *ChannelDiscountClaim, err error) {
+func (d *FirstDiscountDesk) heldClaim(ctx context.Context, tx dal.ReadwriteTransaction, payer, discountCode, chargeRef string) (st *discount4invitus.FirstDiscountState, claim *dbo4invitus.DiscountClaim, channel *ChannelDiscountClaim, err error) {
 	if st, err = d.invitus.ReadFirstDiscountTx(ctx, tx, DiscountProductID, payer, discountCode); err != nil {
 		return nil, nil, nil, err
 	}
@@ -416,7 +437,7 @@ func (d *FirstDiscountDesk) PrepareFirstPurchaseTx(ctx context.Context, tx dal.R
 // PrepareReleaseTx prepares releasing chargeRef's reserved claim of
 // discountCode after its checkout expired or was cancelled unpaid. It reads
 // now, in tx, before any write; with no held claim it prepares nothing.
-func (d *FirstDiscountDesk) PrepareReleaseTx(ctx context.Context, tx dal.ReadSession, payer, discountCode, chargeRef string) (*FirstPurchaseStep, error) {
+func (d *FirstDiscountDesk) PrepareReleaseTx(ctx context.Context, tx dal.ReadwriteTransaction, payer, discountCode, chargeRef string) (*FirstPurchaseStep, error) {
 	if d == nil || discountCode == "" || payer == "" {
 		return nil, nil
 	}
@@ -433,9 +454,9 @@ func (d *FirstDiscountDesk) PrepareReleaseTx(ctx context.Context, tx dal.ReadSes
 	}}, nil
 }
 
-func packInput(req showpurchase.PackDiscountRequest) discountInput {
+func packInput(req showpurchase.PackDiscountRequest, peek bool) discountInput {
 	return discountInput{payer: req.Scope.PayerUserID, spaceID: req.Scope.SpaceID, channel: req.Channel, codes: req.Codes,
-		listCents: req.Offer.PaidCents, units: req.Offer.Units, chargeRef: req.OrderID}
+		listCents: req.Offer.PaidCents, units: req.Offer.Units, chargeRef: req.OrderID, peek: peek}
 }
 
 // QuotePackDiscount decides a one-off pack's discount (showpurchase.PackDiscounts).
@@ -447,7 +468,7 @@ func (d *FirstDiscountDesk) QuotePackDiscount(ctx context.Context, req showpurch
 		return out, showpurchase.ErrInvalid
 	}
 	err = d.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		plan, err := d.decideTx(ctx, tx, packInput(req))
+		plan, err := d.decideTx(ctx, tx, packInput(req, true))
 		if err == nil {
 			out = plan.discount
 		}
@@ -465,7 +486,7 @@ func (d *FirstDiscountDesk) ReservePackDiscount(ctx context.Context, req showpur
 	var plan *discountPlan
 	err := d.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		var err error
-		if plan, err = d.decideTx(ctx, tx, packInput(req)); err != nil {
+		if plan, err = d.decideTx(ctx, tx, packInput(req, false)); err != nil {
 			return err
 		}
 		if err = recheck(want, plan); err != nil {

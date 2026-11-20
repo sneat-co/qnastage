@@ -169,13 +169,15 @@ func (f *Facade) singleShowCheckoutRead(ctx context.Context, caller Caller, req 
 	}
 	err = f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		var e error
-		out, e = f.singleShowCheckoutTx(ctx, tx, caller, show, tier, codes)
+		out, e = f.singleShowCheckoutTx(ctx, tx, caller, show, tier, codes, true)
 		return e
 	})
 	return out, err
 }
 
-func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, show dal4askstage.ShowRef, selected string, codes []string) (singleShowCheckoutSnapshot, error) {
+// quoting reads the discount for a quote (Invitus's peek); preparation
+// re-reads it in the transaction so it can be reserved.
+func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, show dal4askstage.ShowRef, selected string, codes []string, quoting bool) (singleShowCheckoutSnapshot, error) {
 	var zero singleShowCheckoutSnapshot
 	if f.roomMemberAccess == nil || f.showEntries == nil || f.unpaidVideo(show.SpaceID) {
 		return zero, ErrVideoNotAvailable
@@ -264,7 +266,7 @@ func (f *Facade) singleShowCheckoutTx(ctx context.Context, tx dal.ReadwriteTrans
 	}
 	s.Level = &level
 	quote := SingleShowCheckoutQuote{Show: show, Channel: channel, Tier: actual, PriceCents: price, Currency: "EUR", ScheduledStart: entry.Start.UTC(), Terms: offerTerms, Demo: demo}
-	plan, err := f.singleShowDiscount(ctx, tx, caller, show, s, price, codes)
+	plan, err := f.singleShowDiscount(ctx, tx, caller, show, s, price, codes, quoting)
 	if err != nil {
 		return zero, err
 	}
@@ -337,7 +339,7 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 	prepared, err := f.singleShowCheckout.Preparation.PrepareTestCharge(ctx, caller.UserID, snap.original, func(ctx context.Context, tx dal.ReadwriteTransaction, prepared p.DirectChargePrepared) error {
 		held = nil
 		// Re-read everything, the discount's reads included, before any write.
-		current, err := f.singleShowCheckoutTx(ctx, tx, caller, snap.quote.Show, req.Tier, codes)
+		current, err := f.singleShowCheckoutTx(ctx, tx, caller, snap.quote.Show, req.Tier, codes, false)
 		if err != nil {
 			return err
 		}
@@ -424,12 +426,12 @@ func singleShowPaymentError(err error) error {
 // checkout's transaction, before any write. The demo never gets one. A show
 // whose checkout is open keeps the discount frozen on its charge (S6), read
 // again so it is held for that charge; codes then change nothing.
-func (f *Facade) singleShowDiscount(ctx context.Context, tx dal.ReadSession, caller Caller, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, price int, codes []string) (*discountPlan, error) {
+func (f *Facade) singleShowDiscount(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, price int, codes []string, quoting bool) (*discountPlan, error) {
 	if f.discounts == nil || s.IsDemo() || s.Channel == nil {
 		return nil, nil
 	}
 	in := discountInput{payer: caller.UserID, spaceID: string(show.SpaceID), channel: showpurchase.ChannelIdentity{Platform: s.Channel.Platform, ID: s.Channel.ChannelID},
-		codes: codes, listCents: price, units: 1}
+		codes: codes, listCents: price, units: 1, peek: quoting}
 	code := ""
 	if s.Charge != nil {
 		in.chargeRef, code = s.Charge.ID, s.Charge.DiscountCode
