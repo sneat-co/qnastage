@@ -24,11 +24,13 @@ import (
 // Launch is YouTube-only. A show is certified only when it streamed to
 // exactly one destination and names exactly one YouTube watch video on the
 // show's verified channel (ShowChannel.ChannelID is set only from a linked,
-// verified videostreaming channel). A scheduled broadcast YouTube never
-// started certifies "nothing received". Anything else, a video YouTube does
-// not return, one on another channel, one that never was a broadcast, one
-// still live or an inconsistent record, stays pending for the operator; it
-// never resolves to "not delivered".
+// verified videostreaming channel). The host sets that watch link, so the
+// record only confirms delivery: it certifies a span that reaches the D12
+// threshold. Anything else (a shorter or no overlap, a broadcast that never
+// started, a video YouTube does not return, one on another channel, one that
+// never was a broadcast, one still live, an inconsistent record) stays
+// pending for the operator; it never resolves to "not delivered". YouTube's
+// start and end bound the broadcast's lifecycle, which L72 accepts as receipt.
 //
 // Transport is host-authenticated (it adds the platform API key), as for
 // showpurchase.YouTubePurchaseAudience. It only reads Google's fixed endpoint.
@@ -77,19 +79,19 @@ func (y YouTubeFinalDestinations) read(ctx context.Context, tx dal.ReadTransacti
 	if err != nil || b.ID != videoID || b.Snippet.ChannelID != show.Channel.ChannelID || b.Live == nil {
 		return empty, ErrShowEvidencePending
 	}
-	receipt := DestinationReceipt{Label: stream.Destinations[0].Label, OriginalID: videoID, ReceiverID: b.ID, Complete: true, Received: []ReceivedSpan{}}
 	started, ended := b.Live.ActualStartTime, b.Live.ActualEndTime
-	switch {
-	case started == nil && ended == nil && b.Live.ScheduledStartTime != nil:
-		// A scheduled broadcast YouTube never received: not delivered.
-	case started == nil || ended == nil || !started.Before(*ended):
-		return empty, ErrShowEvidencePending // still live, or an incomplete or inconsistent record
-	default:
-		start, end := latest(*started, *show.LiveAt), earliest(*ended, *show.EndedAt)
-		if start.Before(end) {
-			receipt.Received = append(receipt.Received, ReceivedSpan{Start: start, End: end})
-		}
+	if started == nil || ended == nil || !started.Before(*ended) {
+		return empty, ErrShowEvidencePending // never started, still live, or an incomplete or inconsistent record
 	}
+	span := ReceivedSpan{Start: latest(*started, *show.LiveAt), End: earliest(*ended, *show.EndedAt)}
+	// The host names the watch video, and the creator is the payer, so this
+	// record only ever confirms a delivery: a span short of the D12
+	// threshold, no overlap or a broadcast that never started goes to the
+	// operator, never to an automatic "not delivered" refund.
+	if !span.Start.Before(span.End) || !receivedTenMinutes([]ReceivedSpan{span}) {
+		return empty, ErrShowEvidencePending
+	}
+	receipt := DestinationReceipt{Label: stream.Destinations[0].Label, OriginalID: videoID, ReceiverID: b.ID, Complete: true, Received: []ReceivedSpan{span}}
 	return FinalDestinationReport{Show: ref, StampID: show.StampID, ProviderStreamID: *stream.ProviderStreamID,
 		LiveAt: *show.LiveAt, EndedAt: *show.EndedAt, Sealed: true, Destinations: []DestinationReceipt{receipt}}, nil
 }

@@ -106,38 +106,35 @@ func TestYouTubeRecordCertifiesTheBroadcastWithinTheShow(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, delivered)
 
-	// A broadcast inside the show: its own span.
-	api.body = youtubeItem(testChannel, rfc(start.Add(2*time.Minute)), rfc(start.Add(7*time.Minute)))
+	// A broadcast inside the show: its own span, once it reaches ten minutes.
+	api.body = youtubeItem(testChannel, rfc(start.Add(2*time.Minute)), rfc(start.Add(12*time.Minute)))
 	got, err = report()
 	require.NoError(t, err)
-	require.Equal(t, []ReceivedSpan{{start.Add(2 * time.Minute), start.Add(7 * time.Minute)}}, got.Destinations[0].Received)
-
-	// A broadcast under ten minutes is not delivered; ten minutes is.
-	api.body = youtubeItem(testChannel, rfc(start.Add(time.Minute)), rfc(start.Add(10*time.Minute)))
-	delivered, err = deliveredBy(t, e, ref, read)
-	require.NoError(t, err)
-	require.False(t, delivered, "nine minutes")
-	api.body = youtubeItem(testChannel, rfc(start.Add(time.Minute)), rfc(start.Add(11*time.Minute)))
+	require.Equal(t, []ReceivedSpan{{start.Add(2 * time.Minute), start.Add(12 * time.Minute)}}, got.Destinations[0].Received)
 	delivered, err = deliveredBy(t, e, ref, read)
 	require.NoError(t, err)
 	require.True(t, delivered, "ten minutes")
 
-	// A scheduled broadcast YouTube never started: certified, with no span
-	// (not delivered).
-	api.body = youtubeItem(testChannel, "", "")
+	// The host names the watch video and the creator pays, so the record never
+	// refunds on its own: a short, absent or never-started broadcast goes to
+	// the operator (pending), never to "not delivered".
+	for name, body := range map[string]string{
+		"nine minutes":              youtubeItem(testChannel, rfc(start.Add(time.Minute)), rfc(start.Add(10*time.Minute))),
+		"ten minutes, one edge out": youtubeItem(testChannel, rfc(end.Add(-9*time.Minute)), rfc(end.Add(time.Hour))),
+		"after the show":            youtubeItem(testChannel, rfc(end.Add(time.Minute)), rfc(end.Add(time.Hour))),
+		"never started":             youtubeItem(testChannel, "", ""),
+	} {
+		api.body = body
+		_, err = report()
+		require.ErrorIs(t, err, ErrShowEvidencePending, name)
+		_, err = deliveredBy(t, e, ref, read)
+		require.ErrorIs(t, err, ErrShowEvidencePending, name)
+	}
+	// Straddling the start edge: clipped to the show, then certified.
+	api.body = youtubeItem(testChannel, rfc(start.Add(-time.Hour)), rfc(start.Add(10*time.Minute)))
 	got, err = report()
 	require.NoError(t, err)
-	require.Empty(t, got.Destinations[0].Received)
-	require.True(t, got.Destinations[0].Complete)
-	delivered, err = deliveredBy(t, e, ref, read)
-	require.NoError(t, err)
-	require.False(t, delivered)
-
-	// A broadcast entirely outside the show's window: no span.
-	api.body = youtubeItem(testChannel, rfc(end.Add(time.Minute)), rfc(end.Add(time.Hour)))
-	got, err = report()
-	require.NoError(t, err)
-	require.Empty(t, got.Destinations[0].Received)
+	require.Equal(t, []ReceivedSpan{{start, start.Add(10 * time.Minute)}}, got.Destinations[0].Received)
 
 	for name, body := range map[string]string{
 		"still live":            youtubeItem(testChannel, rfc(start), ""),
