@@ -22,16 +22,18 @@ func TestStreamIdentity(t *testing.T) {
 	require.Equal(t, []string{"d7Qa2m"}, outputs)
 
 	for name, show := range map[string]*d.ShowDbo{
-		"no show":                  nil,
-		"no stamp":                 {Stream: &d.ShowStream{Mode: d.StreamModeRTMP, DestinationIDs: []string{"x"}}},
-		"no stream":                {StampID: "stamp"},
-		"pasted target":            {StampID: "stamp", Stream: &d.ShowStream{Mode: d.StreamModeRTMP}},
-		"two saved destinations":   {StampID: "stamp", Stream: &d.ShowStream{Mode: d.StreamModeRTMP, DestinationIDs: []string{"x", "y"}}},
-		"empty destination ID":     {StampID: "stamp", Stream: &d.ShowStream{Mode: d.StreamModeRTMP, DestinationIDs: []string{""}}},
-		"no stream mode recorded":  {StampID: "stamp", Stream: &d.ShowStream{DestinationIDs: []string{"x"}}},
-		"streamed nowhere":         {StampID: "stamp", Stream: &d.ShowStream{Mode: d.StreamModeNone, DestinationIDs: []string{"x"}}},
-		"provider without outputs": {StampID: "stamp", Stream: &d.ShowStream{ProviderStreamID: new("instance")}},
-		"empty provider stream":    {StampID: "stamp", Stream: &d.ShowStream{ProviderStreamID: new(""), Destinations: []d.StreamDestination{{Label: "a"}}}},
+		"no show":                            nil,
+		"no stamp":                           {Stream: &d.ShowStream{Mode: d.StreamModeRTMP, DestinationIDs: []string{"x"}}},
+		"no stream":                          {StampID: "stamp"},
+		"pasted target":                      {StampID: "stamp", Stream: &d.ShowStream{Mode: d.StreamModeRTMP}},
+		"two saved destinations":             {StampID: "stamp", Stream: &d.ShowStream{Mode: d.StreamModeRTMP, DestinationIDs: []string{"x", "y"}}},
+		"empty destination ID":               {StampID: "stamp", Stream: &d.ShowStream{Mode: d.StreamModeRTMP, DestinationIDs: []string{""}}},
+		"no stream mode recorded":            {StampID: "stamp", Stream: &d.ShowStream{DestinationIDs: []string{"x"}}},
+		"streamed nowhere":                   {StampID: "stamp", Stream: &d.ShowStream{Mode: d.StreamModeNone, DestinationIDs: []string{"x"}}},
+		"provider without outputs":           {StampID: "stamp", Stream: &d.ShowStream{ProviderStreamID: new("instance")}},
+		"empty provider stream":              {StampID: "stamp", Stream: &d.ShowStream{ProviderStreamID: new(""), Destinations: []d.StreamDestination{{Label: "a"}}}},
+		"provider and one saved destination": {StampID: "stamp", Stream: &d.ShowStream{ProviderStreamID: new("instance"), Mode: d.StreamModeRTMP, DestinationIDs: []string{"x"}}},
+		"outputs and one saved destination":  {StampID: "stamp", Stream: &d.ShowStream{Destinations: []d.StreamDestination{{Label: "a"}, {Label: "b"}}, Mode: d.StreamModeRTMP, DestinationIDs: []string{"x"}}},
 	} {
 		_, _, ok := streamIdentity(show)
 		require.False(t, ok, name)

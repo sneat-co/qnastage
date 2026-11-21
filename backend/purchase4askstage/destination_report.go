@@ -223,7 +223,8 @@ func streamIdentity(show *d.ShowDbo) (string, []string, bool) {
 		}
 		return *stream.ProviderStreamID, labels, true
 	}
-	if stream.Mode == d.StreamModeRTMP && len(stream.DestinationIDs) == 1 && stream.DestinationIDs[0] != "" {
+	// Only the exact go-live shape: no provider stream and no outputs recorded.
+	if stream.ProviderStreamID == nil && len(stream.Destinations) == 0 && stream.Mode == d.StreamModeRTMP && len(stream.DestinationIDs) == 1 && stream.DestinationIDs[0] != "" {
 		return show.StampID, []string{stream.DestinationIDs[0]}, true
 	}
 	return "", nil, false
