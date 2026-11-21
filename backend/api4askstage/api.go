@@ -64,6 +64,9 @@ func New(db DBProvider, options facade4askstage.Options) *API {
 	if options.CountFailed == nil {
 		options.CountFailed = logCountFailure
 	}
+	if !facade4askstage.FreeShowsRedeemable(options) {
+		options.FreeShows, options.Admin.FreeShows = nil, nil // no code is created, listed or claimed
+	}
 	a := &API{db: db, options: options}
 	a.mux = a.routes()
 	return a

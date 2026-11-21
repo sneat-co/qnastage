@@ -204,11 +204,28 @@ func (adminFreeShows) AdminRevokeFreeShows(_ context.Context, _, id string) erro
 
 type claimFreeShows struct{ f.FreeShows }
 
+// failingRecorder is a bound first-purchase recorder the route test never reaches.
+type failingRecorder struct{ f.FirstPurchaseRecorder }
+
 func TestAdminFreeShowsRoutes(t *testing.T) {
 	e := newEnv(t)
 	o := options(e.clock, 3)
 	o.PlatformAdmin = adminCheck
 	o.Admin = admin4askstage.Config{Users: adminUsers{}, FreeShows: adminFreeShows{}}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	assert.Equal(t, 503, e.do(http.MethodPost, PathAdminCreateFreeShows, uidPlatformAdmin, `{"email":"a@b.c","units":1,"band":"0"}`).Code,
+		"no purchase reservation: a grant could fund no show, so no code is created")
+	assert.Equal(t, 503, e.do(http.MethodGet, PathAdminFreeShows, uidPlatformAdmin, "").Code)
+	assert.Equal(t, 503, e.do(http.MethodPost, PathAdminRevokeFreeShows, uidPlatformAdmin, `{"id":"FREECODE22"}`).Code)
+	o.PurchasedShows = contractBookings{}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	assert.Equal(t, 503, e.do(http.MethodPost, PathAdminCreateFreeShows, uidPlatformAdmin, `{"email":"a@b.c","units":1,"band":"0"}`).Code,
+		"no redemption audience: PublishShow could not redeem a grant")
+	o.RedemptionAudience = testRedemption(e.clock.now, false)
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	assert.Equal(t, 503, e.do(http.MethodPost, PathAdminCreateFreeShows, uidPlatformAdmin, `{"email":"a@b.c","units":1,"band":"0"}`).Code,
+		"no first-purchase recorder: no claim could succeed")
+	o.FirstPurchases = failingRecorder{}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 
 	assert.Equal(t, 403, e.do(http.MethodPost, PathAdminCreateFreeShows, uidOwner, `{"email":"a@b.c","band":"0"}`).Code)
@@ -237,13 +254,18 @@ func TestClaimFreeShowsRoute(t *testing.T) {
 	require.Equal(t, 404, e.do(http.MethodPost, PathClaimFreeShows, uidOwner, `{}`).Code, "off without the free-show port")
 	o.FreeShows = claimFreeShows{}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	require.Equal(t, 404, e.do(http.MethodPost, PathClaimFreeShows, uidOwner, `{}`).Code, "off without the purchase reservation")
+	o.PurchasedShows, o.RedemptionAudience = contractBookings{}, testRedemption(e.clock.now, false)
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	require.Equal(t, 404, e.do(http.MethodPost, PathClaimFreeShows, uidOwner, `{}`).Code, "off without a first-purchase recorder")
+	o.FirstPurchases = failingRecorder{}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	assert.Equal(t, 401, e.do(http.MethodPost, PathClaimFreeShows, "", `{"code":"FREECODE22","spaceID":"s1"}`).Code)
-	// No first-purchase recorder in these options: the facade refuses.
+	// The claim reaches the facade: the free-show port (an empty fake) answers.
 	w := e.do(http.MethodPost, PathClaimFreeShows, uidOwner, `{"code":"FREECODE22","spaceID":"s1"}`)
-	assert.Equal(t, 503, w.Code)
-	assert.Contains(t, w.Body.String(), "free_shows_unavailable")
+	assert.NotEqual(t, 404, w.Code)
 	for err, status := range map[error]int{
-		f.ErrFreeShowsNotYours: 403, f.ErrFreeShowsEmailUnverified: 403, f.ErrFreeShowsChannelNotLinked: 409, discount4invitus.ErrFreeShowsNotFound: 404,
+		f.ErrFreeShowsNotYours: 403, f.ErrFreeShowsEmailUnverified: 403, f.ErrFreeShowsChannelNotLinked: 409, f.ErrFreeShowsDiscountHeld: 409, discount4invitus.ErrFreeShowsNotFound: 404,
 		discount4invitus.ErrFreeShowsClaimed: 409, discount4invitus.ErrFreeShowsClosed: 410, discount4invitus.ErrBadFreeShows: 400,
 	} {
 		assert.Equal(t, status, classify(err).Status, err.Error())

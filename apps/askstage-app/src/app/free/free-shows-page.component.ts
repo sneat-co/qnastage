@@ -84,10 +84,14 @@ const REFUSALS: Record<string, string> = {
   free_shows_closed: 'This code was revoked or has expired.',
   free_shows_not_found: 'There is no such code. Check the link.',
   email_not_verified: 'Verify your email address, then claim the code again.',
+  discount_checkout_open:
+    'You have an open discounted checkout. Finish it, or wait until its hold ends, then claim the code.',
   unauthenticated: 'Sign in again to claim this code.',
   forbidden: 'Only an owner or admin of this team can claim shows for it.',
   free_shows_unavailable:
     'Free-show codes are not available right now. Try again later.',
+  // The server mounts no claim route while codes are off.
+  not_found: 'Free-show codes are not available right now. Try again later.',
 };
 
 /** A link's code: 10 of [A-Z2-9] (backend dbo4invitus.IsFreeShowsID). */
