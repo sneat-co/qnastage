@@ -14,6 +14,7 @@ import {
   ASKSTAGE_PLANNING_API,
   AskstageDiscountLinks,
   WithdrawalConsentComponent,
+  withdrawalConsentBody,
   appliedDiscount,
   discountReasonText,
   paidCentsOf,
@@ -364,6 +365,7 @@ export class VerifiedPlanCheckoutComponent {
           channel,
           plan,
           q.revision,
+          withdrawalConsentBody(),
         );
         if (!this.current(generation)) return;
         window.location.assign(hostedCheckoutURL(response.checkoutURL));

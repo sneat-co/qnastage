@@ -1,6 +1,6 @@
-import {
-  type FirstDiscount,
-  withdrawalConsentBody,
+import type {
+  FirstDiscount,
+  WithdrawalConsentBody,
 } from '@sneat/extension-askstage';
 import { HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
@@ -288,6 +288,8 @@ export class PurchaseApi {
     channel: PurchaseChannel,
     plan: PurchasePlan,
     revision: string,
+    /** The payer's ticked withdrawal-right line (verified-plan-checkout). */
+    consent: WithdrawalConsentBody,
   ) {
     return firstValueFrom(
       this.api.post<{ checkoutURL: string }>('askstage/purchase_checkout', {
@@ -296,7 +298,7 @@ export class PurchaseApi {
         channel,
         plan,
         revision,
-        consent: withdrawalConsentBody(),
+        consent,
       }),
     );
   }

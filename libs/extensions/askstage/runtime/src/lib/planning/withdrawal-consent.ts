@@ -21,7 +21,7 @@ export const WITHDRAWAL_CONSENT_VERSION = 'askstage-withdrawal-2026-11-21';
 export function withdrawalConsentText(units: number): string {
   return units === 1
     ? 'Start my AskStage access now, within the 14-day withdrawal period. I understand I lose my right to withdraw once my show is delivered.'
-    : 'Start my AskStage access now, within the 14-day withdrawal period. I understand I lose my right to withdraw once my shows are used.';
+    : 'Start my AskStage access now, within the 14-day withdrawal period. I understand I lose my right to withdraw once all my shows are delivered.';
 }
 
 /** The answer a new checkout request carries. */
@@ -66,6 +66,7 @@ export const withdrawalConsentBody = (): WithdrawalConsentBody => ({
   template: `
     <ion-checkbox
       data-test="withdrawal-consent"
+      aria-required="true"
       labelPlacement="end"
       justify="start"
       [checked]="accepted()"
@@ -74,8 +75,19 @@ export const withdrawalConsentBody = (): WithdrawalConsentBody => ({
       >{{ text() }}</ion-checkbox
     >
     <p>
-      <a href="/terms/" target="_blank" rel="noopener">Terms</a> ·
-      <a href="/payment-and-refund-policy/" target="_blank" rel="noopener"
+      <a
+        href="/terms/"
+        target="_blank"
+        rel="noopener"
+        aria-label="Terms (opens in a new tab)"
+        >Terms</a
+      >
+      ·
+      <a
+        href="/payment-and-refund-policy/"
+        target="_blank"
+        rel="noopener"
+        aria-label="Payment and refund policy (opens in a new tab)"
         >Payment and refund policy</a
       >
     </p>

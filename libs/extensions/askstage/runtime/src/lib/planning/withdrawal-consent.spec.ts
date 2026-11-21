@@ -35,7 +35,9 @@ describe('withdrawal consent', () => {
       expect(text).toContain('I lose my right to withdraw');
     }
     expect(withdrawalConsentText(1)).toContain('once my show is delivered');
-    expect(withdrawalConsentText(5)).toContain('once my shows are used');
+    expect(withdrawalConsentText(5)).toContain(
+      'once all my shows are delivered',
+    );
   });
 
   it('starts unticked, links the policies and reports a tick', () => {
@@ -47,6 +49,7 @@ describe('withdrawal consent', () => {
       '[data-test=withdrawal-consent]',
     );
     expect(box?.checked).toBe(false);
+    expect(box?.getAttribute('aria-required')).toBe('true');
     expect(box?.textContent?.trim()).toBe(withdrawalConsentText(5));
     expect(el.querySelector('a[href="/terms/"]')).toBeTruthy();
     expect(

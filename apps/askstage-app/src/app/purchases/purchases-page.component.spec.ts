@@ -938,7 +938,7 @@ describe('organizer purchase management', () => {
     const box = withdrawalBox(h);
     expect(box?.checked).toBe(false);
     expect(box?.textContent).toContain(
-      'I understand I lose my right to withdraw once my shows are used.',
+      'I understand I lose my right to withdraw once all my shows are delivered.',
     );
     expect(box?.parentElement?.querySelector('a[href="/terms/"]')).toBeTruthy();
     expect(button(h, 'Continue to payment')?.disabled).toBe(true);
@@ -948,6 +948,14 @@ describe('organizer purchase management', () => {
     tickWithdrawal(h);
     expect(button(h, 'Continue to payment')?.disabled).toBe(false);
     tickWithdrawal(h, false);
+    expect(button(h, 'Continue to payment')?.disabled).toBe(true);
+    // A tick never survives a new review: editing the channel discards it.
+    tickWithdrawal(h);
+    await enterChannel(h, '@creator ');
+    expect(withdrawalBox(h)).toBeFalsy();
+    await enterChannel(h);
+    await reviewPrice(h);
+    expect(withdrawalBox(h)?.checked).toBe(false);
     expect(button(h, 'Continue to payment')?.disabled).toBe(true);
     tickWithdrawal(h);
     click(h, 'Continue to payment');
@@ -959,6 +967,7 @@ describe('organizer purchase management', () => {
       { platform: 'youtube', handle: '@creator' },
       'pack5',
       'receipt-1',
+      { accepted: true, version: WITHDRAWAL_CONSENT_VERSION },
     );
     expect(h.routeNativeElement?.querySelector('[role=alert]')).toBeTruthy();
   });
@@ -1409,7 +1418,10 @@ describe('signed-in purchase quote transport', () => {
     const api = TestBed.inject(PurchaseApi);
     const channel = { platform: 'youtube', handle: '@channel' };
     await api.quoteCheckout('team', channel, 'weekly', 'request');
-    await api.checkout('team', 'request', channel, 'weekly', 'review-id');
+    await api.checkout('team', 'request', channel, 'weekly', 'review-id', {
+      accepted: true,
+      version: WITHDRAWAL_CONSENT_VERSION,
+    });
     expect(post.mock.calls).toEqual([
       [
         'askstage/quote_purchase_checkout',
