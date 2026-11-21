@@ -462,13 +462,14 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 	return f
 }
 
-// FreeShowsRedeemable reports whether a free-show grant could fund a show
-// under o: grants fund shows only through the purchase reservation at
-// PublishShow, which also needs the redemption audience. Without both a
-// claim would spend the code and the first purchase on shows that can never
-// be published, so no code is created, listed or claimed.
+// FreeShowsRedeemable reports whether free-show codes can work under o: a
+// claim records the first purchase (FirstPurchases, or FirstDiscounts as its
+// recorder), and grants fund shows only through the purchase reservation at
+// PublishShow, which also needs the redemption audience. Otherwise a claim
+// would fail, or spend the code and the first purchase on shows that can
+// never be published, so no code is created, listed or claimed.
 func FreeShowsRedeemable(o Options) bool {
-	return !unbound(o.PurchasedShows) && o.RedemptionAudience.Ready()
+	return !unbound(o.PurchasedShows) && o.RedemptionAudience.Ready() && (!unbound(o.FirstPurchases) || !unbound(o.FirstDiscounts))
 }
 
 func (f *Facade) clock() time.Time {

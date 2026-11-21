@@ -453,13 +453,18 @@ func TestPaidShowReservationSeesVerifiedChannel(t *testing.T) {
 			}), nil)
 		}
 	}
-	grant := func(v *paidShowFixture, code, platform, id string) {
+	spentGrant := func(v *paidShowFixture, code, platform, id string, spend func(*dbo4askstage.FreeShowGrantDbo)) {
 		at := v.clock.now()
-		v.setRecord(dal4askstage.NewFreeShowGrantKey(v.show.SpaceID, code), &dbo4askstage.FreeShowGrantDbo{
+		g := &dbo4askstage.FreeShowGrantDbo{
 			CodeID: code, GrantedByUserID: "u-admin", ClaimantUserID: organiser.UserID,
 			Target: dbo4askstage.FreeShowTarget{Kind: platform, Platform: platform, ChannelID: id},
-			Units:  2, Band: "1", Uses: []dbo4askstage.PurchaseUse{}, Revision: 1, ClaimedAt: at, PeriodEnd: at.Add(dbo4askstage.FreeShowGrantPeriod)})
+			Units:  2, Band: "1", Uses: []dbo4askstage.PurchaseUse{}, Revision: 1, ClaimedAt: at, PeriodEnd: at.Add(dbo4askstage.FreeShowGrantPeriod)}
+		if spend != nil {
+			spend(g)
+		}
+		v.setRecord(dal4askstage.NewFreeShowGrantKey(v.show.SpaceID, code), g)
 	}
+	grant := func(v *paidShowFixture, code, platform, id string) { spentGrant(v, code, platform, id, nil) }
 	bob := StreamChannel{Platform: "youtube", ChannelID: "UCbob", Handle: "@studio_q"}
 	clips := StreamChannel{Platform: "youtube", ChannelID: "UCclips", Handle: "@clips"}
 	down := &fakeChannels{listErr: errFault}
@@ -490,7 +495,23 @@ func TestPaidShowReservationSeesVerifiedChannel(t *testing.T) {
 			link(v, "UCbob")
 			v.f.streamChannels = &fakeChannels{channels: []StreamChannel{{Platform: "youtube", ChannelID: "UCbob", Handle: "@other"}}}
 		}, ""},
-		"no port": {func(v *paidShowFixture) { grant(v, "CHANLGRANT", "youtube", "UCbob"); link(v, "UCbob") }, ""},
+		"a closed grant: the port is never asked": {func(v *paidShowFixture) {
+			spentGrant(v, "CHANLGRANT", "youtube", "UCbob", func(g *dbo4askstage.FreeShowGrantDbo) { g.Closed = true })
+			link(v, "UCbob")
+			v.f.streamChannels = down
+		}, ""},
+		"a used-up grant": {func(v *paidShowFixture) {
+			spentGrant(v, "CHANLGRANT", "youtube", "UCbob", func(g *dbo4askstage.FreeShowGrantDbo) {
+				g.Units, g.Uses = 1, []dbo4askstage.PurchaseUse{{ShowID: "other"}}
+			})
+			link(v, "UCbob")
+			v.f.streamChannels = down
+		}, ""},
+		"a grant whose period ends before the show": {func(v *paidShowFixture) {
+			spentGrant(v, "CHANLGRANT", "youtube", "UCbob", func(g *dbo4askstage.FreeShowGrantDbo) { g.PeriodEnd = v.clock.now().Add(time.Hour) })
+			link(v, "UCbob")
+			v.f.streamChannels = down
+		}, ""},
 		"a stored ID is not trusted": {func(v *paidShowFixture) {
 			grant(v, "CHANLGRANT", "youtube", "UCbob")
 			s := readRecord[dbo4askstage.ShowDbo](v.t, v.db, dal4askstage.NewShowKey(v.show))
@@ -517,6 +538,7 @@ func TestPaidShowReservationSeesVerifiedChannel(t *testing.T) {
 			link(v, "UCbob")
 			v.f.streamChannels = down
 		},
+		"no port": func(v *paidShowFixture) { grant(v, "CHANLGRANT", "youtube", "UCbob"); link(v, "UCbob") },
 		"grant read down": func(v *paidShowFixture) {
 			v.setRecord(dal4askstage.NewFreeShowGrantKey(v.show.SpaceID, "BADGRANT22"), map[string]any{"claimantUserID": organiser.UserID, "units": "not a number"})
 		},
@@ -542,7 +564,7 @@ func TestGrantChannelEdges(t *testing.T) {
 	v := newPaidPlan(t)
 	noChannel := &dbo4askstage.ShowDbo{}
 	wantErr(t, inTx(t, v.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		got, err := v.f.grantChannel(ctx, tx, organiser, v.show, noChannel)
+		got, err := v.f.grantChannel(ctx, tx, organiser, v.show, noChannel, v.clock.now())
 		if got != noChannel {
 			t.Fatal("a show without a channel is as stored")
 		}

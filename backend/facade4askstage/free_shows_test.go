@@ -275,6 +275,11 @@ func TestClaimFreeShows_Refusals(t *testing.T) {
 	_, err = NewFacade(w.db, none).ClaimFreeShows(w.as(annID), ann, req)
 	assert.ErrorIs(t, err, ErrFreeShowsUnavailable, "a typed nil is unbound")
 	none = w.o
+	none.FirstPurchases, none.FirstDiscounts = nil, nil
+	assert.False(t, FreeShowsRedeemable(none), "a claim must record the first purchase")
+	none.FirstDiscounts = w.svc
+	assert.True(t, FreeShowsRedeemable(none), "the discount service records it")
+	none = w.o
 	none.RedemptionAudience = nil
 	_, err = NewFacade(w.db, none).ClaimFreeShows(w.as(annID), ann, req)
 	assert.ErrorIs(t, err, ErrFreeShowsUnavailable, "no redemption audience")

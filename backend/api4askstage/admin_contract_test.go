@@ -25,7 +25,7 @@ func adminScenario(t *testing.T) []recorded {
 	o.PlatformAdmin = adminCheck
 	o.Admin = admin4askstage.Config{Users: adminUsers{}, Channels: adminChannels{}, Discounts: adminDiscounts{},
 		FreeShows: adminFreeShows{}, Switches: admin4askstage.Switches{LivePayments: true, PackMode: "live"}}
-	o.PurchasedShows, o.RedemptionAudience = contractBookings{}, testRedemption(e.clock.now, false)
+	o.PurchasedShows, o.RedemptionAudience, o.FirstPurchases = contractBookings{}, testRedemption(e.clock.now, false), failingRecorder{}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	get := func(path string) *httptest.ResponseRecorder {
 		return e.must(http.MethodGet, path, uidPlatformAdmin, "")

@@ -124,7 +124,7 @@ func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef, calle
 			if err := f.redemptionAudience.apply(s, evidence, now); err != nil {
 				return err
 			}
-			funded, err := f.grantChannel(ctx, tx, caller, show, s)
+			funded, err := f.grantChannel(ctx, tx, caller, show, s, entry.Start)
 			if err != nil {
 				return err
 			}
@@ -220,11 +220,11 @@ func publishedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, entry *ca
 // read beyond the grants: packs and email grants never wait on the port. The
 // show is not rewritten; go-live keeps a show funded by a channel grant on
 // that channel (grantChannelGate). It only reads.
-func (f *Facade) grantChannel(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) (*dbo4askstage.ShowDbo, error) {
+func (f *Facade) grantChannel(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, scheduled time.Time) (*dbo4askstage.ShowDbo, error) {
 	if s.Channel == nil {
 		return s, nil
 	}
-	targets, err := channelGrantTargets(ctx, tx, show.SpaceID, caller.UserID, s.Channel.Platform)
+	targets, err := channelGrantTargets(ctx, tx, show.SpaceID, caller.UserID, s.Channel.Platform, scheduled)
 	if err != nil || len(targets) == 0 {
 		return s, err
 	}
@@ -239,9 +239,11 @@ func (f *Facade) grantChannel(ctx context.Context, tx dal.ReadwriteTransaction, 
 }
 
 // channelGrantTargets is the set of channel IDs on platform that the
-// claimant's free-show grants in the Space name. Validity is the
+// claimant's free-show grants in the Space name and that could still fund a
+// show scheduled then: not closed, a show left, the period not over. A spent
+// grant never makes the publish wait on the port. Validity is the
 // reservation's to check (purchase4askstage).
-func channelGrantTargets(ctx context.Context, tx dal.ReadTransaction, spaceID coretypes.SpaceID, claimant, platform string) (map[string]bool, error) {
+func channelGrantTargets(ctx context.Context, tx dal.ReadTransaction, spaceID coretypes.SpaceID, claimant, platform string, scheduled time.Time) (map[string]bool, error) {
 	q := dal.NewQueryBuilder(dal.From(dal4askstage.NewFreeShowGrantsRef(spaceID))).
 		WhereField("claimantUserID", dal.Equal, claimant).
 		SelectIntoRecord(func() record.Record {
@@ -253,7 +255,8 @@ func channelGrantTargets(ctx context.Context, tx dal.ReadTransaction, spaceID co
 	}
 	targets := map[string]bool{}
 	for _, r := range recs {
-		if g := r.Data().(*dbo4askstage.FreeShowGrantDbo); g.Target.ChannelID != "" && g.Target.Platform == platform {
+		g := r.Data().(*dbo4askstage.FreeShowGrantDbo)
+		if g.Target.ChannelID != "" && g.Target.Platform == platform && !g.Closed && len(g.Uses) < g.Units && scheduled.Before(g.PeriodEnd) {
 			targets[g.Target.ChannelID] = true
 		}
 	}
@@ -261,9 +264,9 @@ func channelGrantTargets(ctx context.Context, tx dal.ReadTransaction, spaceID co
 }
 
 // verifiedGrantChannel is the one of targets that is linked to the Space and
-// whose verified handle is the show's, "" when none is (or the stream channel
-// port is off). A failing port fails the publish: falling back would spend a
-// pack instead of the grant.
+// whose verified handle is the show's, "" when none is. A failing or absent
+// stream channel port fails the publish (ErrChannelsUnavailable when off):
+// falling back would spend a pack instead of the grant.
 func (f *Facade) verifiedGrantChannel(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, spaceID coretypes.SpaceID, show dbo4askstage.ShowChannel, targets map[string]bool) (string, error) {
 	space, _, _, err := readSpaceRecord(ctx, tx, spaceID)
 	if err != nil {
@@ -275,8 +278,11 @@ func (f *Facade) verifiedGrantChannel(ctx context.Context, tx dal.ReadwriteTrans
 			linked[ch.ChannelID] = true
 		}
 	}
-	if len(linked) == 0 || f.streamChannels == nil {
+	if len(linked) == 0 {
 		return "", nil
+	}
+	if f.streamChannels == nil {
+		return "", ErrChannelsUnavailable
 	}
 	verified, err := f.streamChannels.SpaceChannels(ctx, caller.UserID, string(spaceID))
 	if err != nil {
