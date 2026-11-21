@@ -64,6 +64,13 @@ func New(db DBProvider, options facade4askstage.Options) *API {
 	if options.CountFailed == nil {
 		options.CountFailed = logCountFailure
 	}
+	if options.PurchasedShows == nil {
+		// A free-show grant funds a show only through the purchase
+		// reservation (PublishShow). Without one, a claim would spend the
+		// code and the first purchase on shows that can never be published,
+		// so no code is created, listed or claimed.
+		options.FreeShows, options.Admin.FreeShows = nil, nil
+	}
 	a := &API{db: db, options: options}
 	a.mux = a.routes()
 	return a
