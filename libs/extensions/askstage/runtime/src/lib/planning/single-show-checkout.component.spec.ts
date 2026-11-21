@@ -475,8 +475,18 @@ describe('single-show authenticated transport and URL boundaries', () => {
     'https://u:p@checkout.stripe.com/c/pay/cs_test_a',
     'https://checkout.stripe.com:444/c/pay/cs_test_a',
     'https://checkout.stripe.com/c/pay/cs_live_a',
+    'https://checkout.stripe.com/g/pay/cs_live_a',
+    'https://checkout.stripe.com/g/pay/cs_test_',
+    'https://checkout.stripe.com/pay/cs_test_a',
+    'https://checkout.stripe.com/c/x/pay/cs_test_a',
   ])('rejects unsafe checkout URL %s', (url) => {
     expect(() => singleShowTestCheckoutURL(url)).toThrow();
+  });
+  it.each([
+    'https://checkout.stripe.com/c/pay/cs_test_a',
+    'https://checkout.stripe.com/g/pay/cs_test_a#fragment',
+  ])('accepts a Stripe-hosted TEST checkout URL %s', (url) => {
+    expect(singleShowTestCheckoutURL(url)).toBe(url);
   });
 });
 
