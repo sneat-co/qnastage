@@ -89,7 +89,7 @@ func newFreeShowsWorld(t *testing.T) *freeShowsWorld {
 		ytBob: {ChannelRef: ytBob, Verified: true, OwnerUserIDs: []string{"u-bob"}},
 	}}
 	w.o = Options{Now: func() time.Time { return w.now }, SpaceRoles: w.roles, FreeShows: w.svc, FirstPurchases: w.svc,
-		PurchasedShows: boundBookings{}, RedemptionAudience: &RedemptionAudience{MaxAge: time.Minute, Resolver: redemptionResolver(nil)},
+		StreamChannels: &fakeChannels{}, PurchasedShows: boundBookings{}, RedemptionAudience: &RedemptionAudience{MaxAge: time.Minute, Resolver: redemptionResolver(nil)},
 		Admin: admin4askstage.Config{Channels: w.chans},
 		ClaimantEmail: func(_ context.Context, userID string) (FreeShowsClaimant, error) {
 			w.whoAsked = userID
@@ -200,6 +200,9 @@ func TestClaimFreeShows_Channel(t *testing.T) {
 	w.o.Admin.Channels = nil
 	_, err = NewFacade(w.db, w.o).ClaimFreeShows(w.as(FreeShowsClaimant{}), bob, ClaimFreeShowsRequest{Code: code2, SpaceID: "spbob"})
 	assert.ErrorIs(t, err, ErrFreeShowsUnavailable)
+	w.o.Admin.Channels, w.o.StreamChannels = w.chans, nil
+	_, err = NewFacade(w.db, w.o).ClaimFreeShows(w.as(FreeShowsClaimant{}), bob, ClaimFreeShowsRequest{Code: code2, SpaceID: "spbob"})
+	assert.ErrorIs(t, err, ErrFreeShowsUnavailable, "no stream channel port: publish could never verify the channel")
 }
 
 // stubFreeShows wraps the real service: second rewrites the second read

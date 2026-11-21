@@ -264,9 +264,10 @@ func channelGrantTargets(ctx context.Context, tx dal.ReadTransaction, spaceID co
 }
 
 // verifiedGrantChannel is the one of targets that is linked to the Space and
-// whose verified handle is the show's, "" when none is. A failing or absent
-// stream channel port fails the publish (ErrChannelsUnavailable when off):
-// falling back would spend a pack instead of the grant.
+// whose verified handle is the show's, "" when none is or the stream channel
+// port is off (no channel code is claimed then: checkFreeShowsTarget). A
+// failing port fails the publish: falling back would spend a pack instead of
+// the grant.
 func (f *Facade) verifiedGrantChannel(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, spaceID coretypes.SpaceID, show dbo4askstage.ShowChannel, targets map[string]bool) (string, error) {
 	space, _, _, err := readSpaceRecord(ctx, tx, spaceID)
 	if err != nil {
@@ -278,11 +279,8 @@ func (f *Facade) verifiedGrantChannel(ctx context.Context, tx dal.ReadwriteTrans
 			linked[ch.ChannelID] = true
 		}
 	}
-	if len(linked) == 0 {
+	if len(linked) == 0 || f.streamChannels == nil {
 		return "", nil
-	}
-	if f.streamChannels == nil {
-		return "", ErrChannelsUnavailable
 	}
 	verified, err := f.streamChannels.SpaceChannels(ctx, caller.UserID, string(spaceID))
 	if err != nil {

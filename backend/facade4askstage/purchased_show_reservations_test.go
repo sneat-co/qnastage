@@ -495,6 +495,7 @@ func TestPaidShowReservationSeesVerifiedChannel(t *testing.T) {
 			link(v, "UCbob")
 			v.f.streamChannels = &fakeChannels{channels: []StreamChannel{{Platform: "youtube", ChannelID: "UCbob", Handle: "@other"}}}
 		}, ""},
+		"no port: no proof (no channel code is claimed then)": {func(v *paidShowFixture) { grant(v, "CHANLGRANT", "youtube", "UCbob"); link(v, "UCbob") }, ""},
 		"a closed grant: the port is never asked": {func(v *paidShowFixture) {
 			spentGrant(v, "CHANLGRANT", "youtube", "UCbob", func(g *dbo4askstage.FreeShowGrantDbo) { g.Closed = true })
 			link(v, "UCbob")
@@ -538,7 +539,6 @@ func TestPaidShowReservationSeesVerifiedChannel(t *testing.T) {
 			link(v, "UCbob")
 			v.f.streamChannels = down
 		},
-		"no port": func(v *paidShowFixture) { grant(v, "CHANLGRANT", "youtube", "UCbob"); link(v, "UCbob") },
 		"grant read down": func(v *paidShowFixture) {
 			v.setRecord(dal4askstage.NewFreeShowGrantKey(v.show.SpaceID, "BADGRANT22"), map[string]any{"claimantUserID": organiser.UserID, "units": "not a number"})
 		},

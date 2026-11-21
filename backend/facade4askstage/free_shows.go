@@ -229,7 +229,8 @@ func freeShowTarget(t dbo4invitus.FreeShowsTarget) dbo4askstage.FreeShowTarget {
 }
 
 // checkFreeShowsTarget: an email code needs the caller's verified email to
-// be it; a channel code needs the caller to be a verified owner of it. The
+// be it; a channel code needs the caller to be a verified owner of it, and
+// the stream channel port that verifies a show's channel at publish. The
 // email is read only for an email code. An unverified email is refused
 // before it is compared, so the answer never tells whose code it is.
 func (f *Facade) checkFreeShowsTarget(ctx context.Context, caller Caller, t dbo4invitus.FreeShowsTarget) error {
@@ -249,7 +250,9 @@ func (f *Facade) checkFreeShowsTarget(ctx context.Context, caller Caller, t dbo4
 		}
 		return nil
 	}
-	if f.adminChannels == nil {
+	if f.adminChannels == nil || f.streamChannels == nil {
+		// Without the stream channel port PublishShow can never verify the
+		// show's channel, so a channel grant could fund no show.
 		return ErrFreeShowsUnavailable
 	}
 	ref := admin4askstage.ChannelRef{Platform: t.Kind, ChannelID: t.ChannelID}
