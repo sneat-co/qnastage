@@ -141,9 +141,14 @@ describe('PlannedShowPageComponent', () => {
     fixture.componentRef.setInput('space', show.spaceID);
     fixture.componentRef.setInput('show', show.id);
     await settle(fixture);
-    find(fixture, 'ion-checkbox').dispatchEvent(
-      new CustomEvent('ionChange', { detail: { checked: true } }),
-    );
+    // Both required lines: the terms and the withdrawal right.
+    for (const box of [
+      '[data-test=single-show-consent]',
+      '[data-test=withdrawal-consent]',
+    ])
+      find(fixture, box).dispatchEvent(
+        new CustomEvent('ionChange', { detail: { checked: true } }),
+      );
     fixture.detectChanges();
     find(fixture, '[data-test=open-single-show-checkout]').click();
     await settle(fixture);
@@ -162,10 +167,13 @@ describe('PlannedShowPageComponent', () => {
     expect(navigate).not.toHaveBeenCalled();
     fixture.componentInstance.ionViewWillEnter();
     await settle(fixture);
-    expect(
-      (find(fixture, 'ion-checkbox') as HTMLElement & { checked: boolean })
-        .checked,
-    ).toBe(false);
+    for (const box of [
+      '[data-test=single-show-consent]',
+      '[data-test=withdrawal-consent]',
+    ])
+      expect(
+        (find(fixture, box) as HTMLElement & { checked: boolean }).checked,
+      ).toBe(false);
   });
   it('shows the plan from show_by_code: title, agenda, "Planned", its link, its date and who can see it', async () => {
     const { fixture } = setup();
