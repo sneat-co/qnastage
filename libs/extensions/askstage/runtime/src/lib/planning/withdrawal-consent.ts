@@ -66,7 +66,7 @@ export const withdrawalConsentBody = (): WithdrawalConsentBody => ({
   template: `
     <ion-checkbox
       data-test="withdrawal-consent"
-      aria-required="true"
+      required
       labelPlacement="end"
       justify="start"
       [checked]="accepted()"

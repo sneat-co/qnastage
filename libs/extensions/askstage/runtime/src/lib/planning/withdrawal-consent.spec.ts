@@ -49,7 +49,7 @@ describe('withdrawal consent', () => {
       '[data-test=withdrawal-consent]',
     );
     expect(box?.checked).toBe(false);
-    expect(box?.getAttribute('aria-required')).toBe('true');
+    expect(box?.hasAttribute('required')).toBe(true);
     expect(box?.textContent?.trim()).toBe(withdrawalConsentText(5));
     expect(el.querySelector('a[href="/terms/"]')).toBeTruthy();
     expect(

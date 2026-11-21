@@ -353,6 +353,9 @@ describe('organizer single-show TEST checkout', () => {
       expect(await settle(f)).toContain('The offer changed');
       expect(api.open).not.toHaveBeenCalled();
       expect(f.nativeElement.querySelector('ion-checkbox').checked).toBe(false);
+      expect(
+        f.nativeElement.querySelector('[data-test=withdrawal-consent]').checked,
+      ).toBe(false);
     },
   );
   it('ignores an earlier offer if the selected show changes while it is loading', async () => {
