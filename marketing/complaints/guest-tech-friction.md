@@ -2,12 +2,13 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 4
+frequency: 5
 platforms:
 - X / Twitch
 - Reddit
+- X
 first_seen: '2026-11-15'
-last_checked: '2026-11-20'
+last_checked: '2026-11-21'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -33,13 +34,19 @@ posts:
   platform: Reddit
   severity: 3
   gist: '"every time he does [call in], there''s an echo on the live stream but not always on the recording... We''ve had him buy a new mic and headset, but still no success."'
+- url: https://x.com/cauvee/status/2123524279287328884
+  author: '@cauvee (1,299 followers)'
+  date: '2026-11-19'
+  platform: X
+  severity: 2
+  gist: '"@streamyardapp what has happened with your platform…video on older OS models are now super choppy at 1080"'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 4 · **Theme severity:** 3/5
+**Posts found:** 5 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -47,3 +54,4 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | 2026-07-04 | X / Twitch | @BerriAquarius | 3 | "Opera doesn't work for stream together." | [post](https://x.com/BerriAquarius/status/2073543791730888866) |
 | 2026-05-23 | X / Twitch | @CozyCryptCafe (streamer) | 3 | "I'd really love to stream with others. My stream together doesn't work though." | [post](https://x.com/CozyCryptCafe/status/2058312493702037959) |
 | ~2024 ("2y ago") | Reddit | r/RiversideFM poster (username not shown in fetch) | 3 | "every time he does [call in], there's an echo on the live stream but not always on the recording... We've had him buy a new mic and headset, but still no success." | [post](https://www.reddit.com/r/RiversideFM/comments/1kl10kr/horrible_echo_on_live_call_ins/) |
+| 2026-11-19 | X | @cauvee (1,299 followers) | 2 | "@streamyardapp what has happened with your platform…video on older OS models are now super choppy at 1080" | [post](https://x.com/cauvee/status/2123524279287328884) |

@@ -3,7 +3,7 @@ id: streamyard
 name: StreamYard
 url: https://streamyard.com/pricing
 category: browser studio with guests
-pricing: Free; Core $35.99/mo yearly ($44.99 monthly); Advanced $68.99/mo yearly ($88.99 monthly); Business $249/mo yearly
+pricing: Free; Essential $14.99/mo yearly ($18.99 monthly, plan added ~2026-10-26 per PricingSaaS); Core $35.99/mo yearly ($44.99 monthly); Advanced $68.99/mo yearly ($88.99 monthly); Business $249/mo yearly
 overlap: high
 stronger_than_askstage:
 - The de facto call-in tool for small shows (many X posts pin a StreamYard link in chat)
@@ -23,8 +23,10 @@ sources:
 - https://x.com/CandyDigital/status/2091983112527876578
 - https://new.streamyard.com/keep-track-of-which-comments-you-ve-already-shown-2OvJL2
 - https://new.streamyard.com/what-s-new-at-streamyard-november-recap-2Ol0QM
+- https://pricingsaas.com/companies/streamyard/diffs/2026W44
+- https://headsup.bot/changes/streamyard-com
 first_seen: '2026-11-15'
-last_checked: '2026-11-20'
+last_checked: '2026-11-21'
 ---
 
 # StreamYard
@@ -58,3 +60,4 @@ The incumbent AskStage hosts are already using for call-ins. AskStage should sit
 
 ## Updates
 - Read 2026-11-20 (older updates, newly recorded): comments already shown on stage are now marked (about 6 months ago); Chat Overlay 2.0 with 'automatic question detection', notes/teleprompter, sounds and a QR code generator for guest invites (about 12 months ago). No price change found.
+- 2026-11-21: plan change newly recorded here: PricingSaaS Pulse detected a new paid Essential plan between its 2026-10-19 and 2026-10-26 captures: USD 18.99/mo monthly (14.99/mo yearly), unlimited streaming, 2-destination multistream, 1080p; Core now builds on Essential. Pulse's 2026-11-16 capture lists Essential 14.99, Core 35.99, Advanced 68.99, Business 249 (yearly per-month). Already in pricing/competitor-pricing-2026-11.md; this file's pricing line was missing Essential. Also new: 'super choppy' 1080p video on older OS versions reported on X on 2026-11-19 (see complaints/guest-tech-friction.md).

@@ -9,9 +9,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 18250
+  count: 18248
   source: https://x.com/tompanos
-  as_of: '2026-11-20'
+  as_of: '2026-11-21'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/tompanos/status/2122891142132019646
@@ -26,7 +26,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: X following low (219), so not a follow-back account; YouTube channel for this handle not confirmed (the @tompanos channel found has 27 subscribers, maybe not his)
 first_seen: '2026-11-20'
-last_checked: '2026-11-20'
+last_checked: '2026-11-21'
 ---
 
 # Tom Panos
@@ -47,3 +47,5 @@ Sydney real-estate coach and trainer running live AMAs with call-ins on Instagra
 
 ## Flags
 X following low (219), so not a follow-back account; YouTube channel for this handle not confirmed (the @tompanos channel found has 27 subscribers, maybe not his)
+
+_Refreshed 2026-11-21 (run 6): X followers re-read: 18,248 (was 18,250)._
