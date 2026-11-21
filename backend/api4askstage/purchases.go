@@ -29,6 +29,9 @@ type purchaseCheckoutBody struct {
 	Channel   showpurchase.ChannelLocator `json:"channel"`
 	Revision  string                      `json:"revision"`
 	Plan      string                      `json:"plan"`
+	// Consent is the payer's withdrawal-right line; a new checkout requires
+	// it, observing an earlier one does not.
+	Consent showpurchase.WithdrawalConsent `json:"consent,omitzero"`
 }
 type purchaseRef struct {
 	SpaceID    coretypes.SpaceID `json:"spaceID"`
@@ -129,7 +132,7 @@ func (a *API) purchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade
 		if err := a.options.PurchaseAdmission.Check(); err != nil {
 			return 0, nil, err
 		}
-		if !b.Channel.Valid() || b.Revision == "" || !showpurchase.ValidCheckoutRequestID(b.RequestID) {
+		if !b.Channel.Valid() || b.Revision == "" || !b.Consent.Valid() || !showpurchase.ValidCheckoutRequestID(b.RequestID) {
 			return 0, nil, facade4askstage.ErrBadRequest
 		}
 		if a.options.PurchaseAudienceCheckout == nil || !a.options.RedemptionAudience.Ready() {

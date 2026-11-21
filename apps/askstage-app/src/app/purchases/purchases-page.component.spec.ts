@@ -1,4 +1,7 @@
-import { DISCOUNT_LINKS_KEY } from '@sneat/extension-askstage';
+import {
+  DISCOUNT_LINKS_KEY,
+  WITHDRAWAL_CONSENT_VERSION,
+} from '@sneat/extension-askstage';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { SneatApiService } from '@sneat/api';
@@ -311,6 +314,17 @@ describe('organizer purchase management', () => {
     const action = button(h, label);
     if (!action) throw new Error('Missing action ' + label);
     action.click();
+  }
+  function withdrawalBox(h: RouterTestingHarness) {
+    return h.routeNativeElement?.querySelector<HTMLIonCheckboxElement>(
+      'askstage-verified-plan-checkout [data-test=withdrawal-consent]',
+    );
+  }
+  function tickWithdrawal(h: RouterTestingHarness, checked = true) {
+    const box = withdrawalBox(h);
+    if (!box) throw new Error('Missing withdrawal consent');
+    box.dispatchEvent(new CustomEvent('ionChange', { detail: { checked } }));
+    h.detectChanges();
   }
   async function settle(h: RouterTestingHarness) {
     await h.fixture.whenStable();
@@ -920,6 +934,30 @@ describe('organizer purchase management', () => {
         'a[href="/payment-and-refund-policy/"]',
       ),
     ).toBeTruthy();
+    // EU withdrawal-right line: required, unticked, and blocks payment.
+    const box = withdrawalBox(h);
+    expect(box?.checked).toBe(false);
+    expect(box?.textContent).toContain(
+      'I understand I lose my right to withdraw once all my shows are delivered.',
+    );
+    expect(box?.parentElement?.querySelector('a[href="/terms/"]')).toBeTruthy();
+    expect(button(h, 'Continue to payment')?.disabled).toBe(true);
+    click(h, 'Continue to payment');
+    await settle(h);
+    expect(api.checkout).not.toHaveBeenCalled();
+    tickWithdrawal(h);
+    expect(button(h, 'Continue to payment')?.disabled).toBe(false);
+    tickWithdrawal(h, false);
+    expect(button(h, 'Continue to payment')?.disabled).toBe(true);
+    // A tick never survives a new review: editing the channel discards it.
+    tickWithdrawal(h);
+    await enterChannel(h, '@creator ');
+    expect(withdrawalBox(h)).toBeFalsy();
+    await enterChannel(h);
+    await reviewPrice(h);
+    expect(withdrawalBox(h)?.checked).toBe(false);
+    expect(button(h, 'Continue to payment')?.disabled).toBe(true);
+    tickWithdrawal(h);
     click(h, 'Continue to payment');
     await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(1));
     await settle(h);
@@ -929,6 +967,7 @@ describe('organizer purchase management', () => {
       { platform: 'youtube', handle: '@creator' },
       'pack5',
       'receipt-1',
+      { accepted: true, version: WITHDRAWAL_CONSENT_VERSION },
     );
     expect(h.routeNativeElement?.querySelector('[role=alert]')).toBeTruthy();
   });
@@ -1185,6 +1224,7 @@ describe('organizer purchase management', () => {
     await enterChannel(h);
     await reviewPrice(h);
     api.checkout.mockRejectedValueOnce(new Error('network'));
+    tickWithdrawal(h);
     click(h, 'Continue to payment');
     await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(1));
     await settle(h);
@@ -1214,6 +1254,7 @@ describe('organizer purchase management', () => {
         error: { error: { code: 'checkout_expired_unpaid' } },
       }),
     );
+    tickWithdrawal(h);
     click(h, 'Continue to payment');
     await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(2));
     await settle(h);
@@ -1226,6 +1267,7 @@ describe('organizer purchase management', () => {
       'expired without payment',
     );
     await reviewPrice(h);
+    tickWithdrawal(h);
     click(h, 'Continue to payment');
     await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(3));
     expect(api.checkout.mock.calls[2][1]).not.toBe(
@@ -1245,6 +1287,7 @@ describe('organizer purchase management', () => {
         error: { error: { code: 'purchase_quote_changed' } },
       }),
     );
+    tickWithdrawal(h);
     click(h, 'Continue to payment');
     await vi.waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(1));
     await settle(h);
@@ -1375,7 +1418,10 @@ describe('signed-in purchase quote transport', () => {
     const api = TestBed.inject(PurchaseApi);
     const channel = { platform: 'youtube', handle: '@channel' };
     await api.quoteCheckout('team', channel, 'weekly', 'request');
-    await api.checkout('team', 'request', channel, 'weekly', 'review-id');
+    await api.checkout('team', 'request', channel, 'weekly', 'review-id', {
+      accepted: true,
+      version: WITHDRAWAL_CONSENT_VERSION,
+    });
     expect(post.mock.calls).toEqual([
       [
         'askstage/quote_purchase_checkout',
@@ -1389,6 +1435,10 @@ describe('signed-in purchase quote transport', () => {
           plan: 'weekly',
           revision: 'review-id',
           requestID: 'request',
+          consent: {
+            accepted: true,
+            version: WITHDRAWAL_CONSENT_VERSION,
+          },
         },
       ],
     ]);

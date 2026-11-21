@@ -56,7 +56,7 @@ func TestAC_PaidDemoWhenNoFree(t *testing.T) {
 	require.True(t, quote.Demo)
 	require.Equal(t, 500, quote.PriceCents)
 	req := OpenSingleShowCheckoutRequest{ShowRequest: testReq, Channel: quote.Channel, PriceCents: quote.PriceCents, Currency: quote.Currency, QuoteRevision: quote.QuoteRevision,
-		Terms: SingleShowConsent{Accepted: true, Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms}}
+		Terms: SingleShowConsent{Withdrawal: showpurchase.WithdrawalConsent{Accepted: true, Version: showpurchase.WithdrawalConsentVersion}, Accepted: true, Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms}}
 	_, err = v.f.OpenSingleShowCheckout(t.Context(), organiser, req) // Demo must match the show
 	require.ErrorIs(t, err, showpurchase.ErrPurchaseQuoteChanged)
 	req.Demo = true

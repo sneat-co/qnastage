@@ -46,6 +46,13 @@ func checkoutObservationScenario(t *testing.T) []recorded {
 	db := func(context.Context) (dal.DB, error) { return e.db, nil }
 	e.api = New(db, o)
 	body := confirmedPurchaseBody(t, e, "pack5", "original")
+	// No checkout starts until the payer ticks the current withdrawal-right line.
+	for _, consent := range []string{"", `,"consent":{"accepted":false,"version":"` + s.WithdrawalConsentVersion + `"}`, `,"consent":{"accepted":true,"version":"askstage-withdrawal-older"}`} {
+		unticked := strings.Replace(body, ","+withdrawalConsentJSON, consent, 1)
+		require.NotEqual(t, body, unticked)
+		require.Equal(t, http.StatusBadRequest, e.do(http.MethodPost, PathPurchaseCheckout, uidOwner, unticked).Code)
+	}
+	require.Zero(t, rail.opens)
 	e.must(http.MethodPost, PathPurchaseCheckout, uidOwner, body)
 	require.Equal(t, 1, rail.opens)
 	o.PurchaseAdmission.Stopped = true

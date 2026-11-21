@@ -83,7 +83,7 @@ func TestPaidDemoTerms(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "test-demo-terms-l40", quote.Terms.Version)
 	req := OpenSingleShowCheckoutRequest{ShowRequest: testReq, Channel: quote.Channel, PriceCents: quote.PriceCents, Currency: quote.Currency, QuoteRevision: quote.QuoteRevision, Demo: true,
-		Terms: SingleShowConsent{Accepted: true, Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms}}
+		Terms: SingleShowConsent{Withdrawal: showpurchase.WithdrawalConsent{Accepted: true, Version: showpurchase.WithdrawalConsentVersion}, Accepted: true, Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms}}
 	tiered := req
 	tiered.Tier = "3"
 	_, err = v.f.OpenSingleShowCheckout(t.Context(), organiser, tiered)

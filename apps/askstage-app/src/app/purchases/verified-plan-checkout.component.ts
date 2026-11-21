@@ -13,6 +13,8 @@ import {
 import {
   ASKSTAGE_PLANNING_API,
   AskstageDiscountLinks,
+  WithdrawalConsentComponent,
+  withdrawalConsentBody,
   appliedDiscount,
   discountReasonText,
   paidCentsOf,
@@ -32,7 +34,7 @@ import {
 
 @Component({
   selector: 'askstage-verified-plan-checkout',
-  imports: [CurrencyPipe, DecimalPipe],
+  imports: [CurrencyPipe, DecimalPipe, WithdrawalConsentComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './verified-plan-checkout.component.html',
   styles: `
@@ -65,6 +67,10 @@ import {
     .confirm {
       background: var(--ion-color-primary);
       color: var(--ion-color-primary-contrast);
+    }
+    .confirm:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
     dd {
       margin-inline-start: 0;
@@ -127,6 +133,8 @@ export class VerifiedPlanCheckoutComponent {
   protected readonly verified = signal<VerifiedPurchaseQuote | undefined>(
     undefined,
   );
+  /** The withdrawal-right line; cleared whenever the reviewed quote changes. */
+  protected readonly withdrawal = signal(false);
   protected readonly manual = signal(false);
   protected readonly message = signal('');
   private generation = 0;
@@ -147,6 +155,7 @@ export class VerifiedPlanCheckoutComponent {
     this[field].set(value);
     this.generation++;
     this.verified.set(undefined);
+    this.withdrawal.set(false);
     this.manual.set(false);
     this.message.set('');
     this.busy.set(false);
@@ -219,6 +228,7 @@ export class VerifiedPlanCheckoutComponent {
   private showOriginal(id: string, q: VerifiedPurchaseQuote) {
     this.reviewedRequestID = id;
     this.verified.set(q);
+    this.withdrawal.set(false);
     this.message.set(
       'Your previous checkout may still be open. Continue to resume the original price and payment.',
     );
@@ -238,6 +248,7 @@ export class VerifiedPlanCheckoutComponent {
     this.message.set('');
     this.manual.set(false);
     this.verified.set(undefined);
+    this.withdrawal.set(false);
     try {
       const key = await this.attemptKey(
         this.scope().userID,
@@ -296,6 +307,7 @@ export class VerifiedPlanCheckoutComponent {
       if (!this.accept(q)) throw new Error('Incomplete purchase quote');
       this.reviewedRequestID = requestID;
       this.verified.set(q);
+      this.withdrawal.set(false);
       // The quote is signed: a discount it proved can never apply is forgotten.
       this.discountLinks.settle(codes, q.discount?.reason);
     } catch (err) {
@@ -326,6 +338,7 @@ export class VerifiedPlanCheckoutComponent {
       this.observeOnly() ||
       !q ||
       !reviewedID ||
+      !this.withdrawal() ||
       this.busy() ||
       !this.scope().current()
     )
@@ -352,6 +365,7 @@ export class VerifiedPlanCheckoutComponent {
           channel,
           plan,
           q.revision,
+          withdrawalConsentBody(),
         );
         if (!this.current(generation)) return;
         window.location.assign(hostedCheckoutURL(response.checkoutURL));
@@ -367,6 +381,7 @@ export class VerifiedPlanCheckoutComponent {
         ) {
           sessionStorage.removeItem(key);
           this.verified.set(undefined);
+          this.withdrawal.set(false);
           this.manual.set(needsVerification);
           if (!this.manual())
             this.message.set(

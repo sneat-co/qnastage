@@ -91,7 +91,7 @@ func newDirectCheckout(t *testing.T) (*paidShowFixture, *directPrepareStub, Open
 	v.setRecord(dal4askstage.NewShowKey(v.show), s)
 	quote, err := v.f.QuoteSingleShowCheckout(t.Context(), organiser, testReq, "")
 	require.NoError(t, err)
-	return v, port, OpenSingleShowCheckoutRequest{ShowRequest: testReq, Channel: quote.Channel, Tier: quote.Tier, PriceCents: quote.PriceCents, Currency: quote.Currency, QuoteRevision: quote.QuoteRevision, Terms: SingleShowConsent{Accepted: true, Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms}}
+	return v, port, OpenSingleShowCheckoutRequest{ShowRequest: testReq, Channel: quote.Channel, Tier: quote.Tier, PriceCents: quote.PriceCents, Currency: quote.Currency, QuoteRevision: quote.QuoteRevision, Terms: SingleShowConsent{Withdrawal: showpurchase.WithdrawalConsent{Accepted: true, Version: showpurchase.WithdrawalConsentVersion}, Accepted: true, Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms}}
 }
 
 func TestDirectCheckoutFreezesOriginalAndResumes(t *testing.T) {

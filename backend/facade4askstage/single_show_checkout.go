@@ -60,6 +60,8 @@ type SingleShowConsent struct {
 	Accepted    bool   `json:"accepted"`
 	Version     string `json:"version"`
 	RefundTerms string `json:"refundTerms"`
+	// Withdrawal is the payer's withdrawal-right line, required with the terms.
+	Withdrawal showpurchase.WithdrawalConsent `json:"withdrawal"`
 }
 
 type OpenSingleShowCheckoutRequest struct {
@@ -372,7 +374,7 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 		return zero, err
 	}
 	codes, _ := presentedCodes(req.DiscountCodes) // the read above validated them
-	if !req.Terms.Accepted || req.Terms.Version != snap.quote.Terms.Version || req.Terms.RefundTerms != snap.quote.Terms.RefundTerms {
+	if !req.Terms.Accepted || !req.Terms.Withdrawal.Valid() || req.Terms.Version != snap.quote.Terms.Version || req.Terms.RefundTerms != snap.quote.Terms.RefundTerms {
 		return zero, ErrBadRequest
 	}
 	if req.Demo != snap.quote.Demo || (req.Tier == "" && !snap.quote.Demo) || req.Tier != snap.quote.Tier || req.QuoteRevision != snap.quote.QuoteRevision || req.Channel != snap.quote.Channel || req.PriceCents != snap.quote.PriceCents || req.Currency != snap.quote.Currency {

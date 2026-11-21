@@ -11,6 +11,13 @@ export { ASKSTAGE_APP_HOME } from './lib/app-home';
 export { ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED } from './lib/planning/single-show-checkout-api';
 export { SingleShowCheckoutReturnComponent } from './lib/planning/single-show-checkout-return.component';
 export {
+  WITHDRAWAL_CONSENT_VERSION,
+  WithdrawalConsentComponent,
+  withdrawalConsentBody,
+  withdrawalConsentText,
+  type WithdrawalConsentBody,
+} from './lib/planning/withdrawal-consent';
+export {
   ASKSTAGE_CALL_IN_CONSENT,
   type CallInConsent,
 } from './lib/call-in/call-in-source';
