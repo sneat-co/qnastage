@@ -167,6 +167,9 @@ func TestContract(t *testing.T) {
 		t.Fatal("video Start contract did not exercise both provider ports")
 	}
 	responses = append(responses, recorded{name: "start_video_show", w: started})
+	// checkout_plans: the closed answer production gives today.
+	plans := newEnv(t)
+	responses = append(responses, recorded{name: PathCheckoutPlans, w: plans.must(http.MethodGet, PathCheckoutPlans, "", "")})
 	responses = append(responses, streamChannelsScenario(t)...)
 	responses = append(responses, captionScenario(t)...)
 	responses = append(responses, bannerScenario(t)...)
