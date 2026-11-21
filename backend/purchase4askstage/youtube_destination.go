@@ -59,7 +59,8 @@ func (y YouTubeFinalDestinations) read(ctx context.Context, tx dal.ReadTransacti
 		return empty, err
 	}
 	stream := show.Stream
-	if show.LiveAt == nil || show.EndedAt == nil || !show.LiveAt.Before(*show.EndedAt) || stream == nil || stream.ProviderStreamID == nil || len(stream.Destinations) != 1 ||
+	streamID, outputs, ok := streamIdentity(show)
+	if show.LiveAt == nil || show.EndedAt == nil || !show.LiveAt.Before(*show.EndedAt) || !ok || len(outputs) != 1 ||
 		show.Channel == nil || show.Channel.Platform != d.WatchYouTube || !youtubeChannelID.MatchString(show.Channel.ChannelID) {
 		return empty, ErrShowEvidencePending
 	}
@@ -91,8 +92,8 @@ func (y YouTubeFinalDestinations) read(ctx context.Context, tx dal.ReadTransacti
 	if !span.Start.Before(span.End) || !receivedTenMinutes([]ReceivedSpan{span}) {
 		return empty, ErrShowEvidencePending
 	}
-	receipt := DestinationReceipt{Label: stream.Destinations[0].Label, OriginalID: videoID, ReceiverID: b.ID, Complete: true, Received: []ReceivedSpan{span}}
-	return FinalDestinationReport{Show: ref, StampID: show.StampID, ProviderStreamID: *stream.ProviderStreamID,
+	receipt := DestinationReceipt{Label: outputs[0], OriginalID: videoID, ReceiverID: b.ID, Complete: true, Received: []ReceivedSpan{span}}
+	return FinalDestinationReport{Show: ref, StampID: show.StampID, ProviderStreamID: streamID,
 		LiveAt: *show.LiveAt, EndedAt: *show.EndedAt, Sealed: true, Destinations: []DestinationReceipt{receipt}}, nil
 }
 

@@ -121,22 +121,22 @@ func sameMeasurement(stream *d.ShowStream, intervals []d.StreamInterval, quality
 }
 
 func (read FinalDestinationReader) projection(ctx context.Context, tx dal.ReadTransaction, ref dal4askstage.ShowRef, show *d.ShowDbo) ([]d.StreamInterval, string, error) {
+	streamID, outputs, ok := streamIdentity(show)
 	if read == nil || tx == nil || show == nil || show.State != d.ShowStateEnded || show.LevelKind() != d.LevelVideo ||
-		show.LiveAt == nil || show.LiveAt.IsZero() || show.EndedAt == nil || show.EndedAt.Before(*show.LiveAt) ||
-		show.StampID == "" || show.Stream == nil || show.Stream.ProviderStreamID == nil || *show.Stream.ProviderStreamID == "" || len(show.Stream.Destinations) == 0 {
+		show.LiveAt == nil || show.LiveAt.IsZero() || show.EndedAt == nil || show.EndedAt.Before(*show.LiveAt) || !ok {
 		return nil, "", ErrShowEvidencePending
 	}
 	report, err := read(ctx, tx, ref)
 	if err != nil {
 		return nil, "", err
 	}
-	if !report.Sealed || ref != report.Show || report.StampID != show.StampID || report.ProviderStreamID != *show.Stream.ProviderStreamID ||
-		!report.LiveAt.Equal(*show.LiveAt) || !report.EndedAt.Equal(*show.EndedAt) || len(report.Destinations) != len(show.Stream.Destinations) {
+	if !report.Sealed || ref != report.Show || report.StampID != show.StampID || report.ProviderStreamID != streamID ||
+		!report.LiveAt.Equal(*show.LiveAt) || !report.EndedAt.Equal(*show.EndedAt) || len(report.Destinations) != len(outputs) {
 		return nil, "", ErrShowEvidencePending
 	}
 	labels := make(map[string]bool, len(report.Destinations))
-	for _, output := range show.Stream.Destinations {
-		labels[output.Label] = true
+	for _, label := range outputs {
+		labels[label] = true
 	}
 	seen := make(map[string]bool)
 	spans := make([]ReceivedSpan, 0)
@@ -203,4 +203,28 @@ func (read FinalDestinationReader) SingleShowDelivery(ctx context.Context, tx da
 		result.Decision = f.SingleShowMeasurementIncomplete
 	}
 	return result, nil
+}
+
+// streamIdentity is the show's stream and its outputs as the destination
+// report names them. A show with a recorded provider stream and outputs uses
+// them. A show that went live in rtmp mode on exactly one saved destination
+// (what go-live stores today: stream.mode and stream.destinationIDs) is
+// identified by its stamp and that destination ID. Anything else cannot be
+// matched to a report.
+func streamIdentity(show *d.ShowDbo) (string, []string, bool) {
+	if show == nil || show.StampID == "" || show.Stream == nil {
+		return "", nil, false
+	}
+	stream := show.Stream
+	if stream.ProviderStreamID != nil && *stream.ProviderStreamID != "" && len(stream.Destinations) != 0 {
+		labels := make([]string, 0, len(stream.Destinations))
+		for _, output := range stream.Destinations {
+			labels = append(labels, output.Label)
+		}
+		return *stream.ProviderStreamID, labels, true
+	}
+	if stream.Mode == d.StreamModeRTMP && len(stream.DestinationIDs) == 1 && stream.DestinationIDs[0] != "" {
+		return show.StampID, []string{stream.DestinationIDs[0]}, true
+	}
+	return "", nil, false
 }
