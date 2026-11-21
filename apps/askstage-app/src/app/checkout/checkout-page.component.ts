@@ -1,8 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import {
-  ASKSTAGE_OPEN_CHECKOUT_PLANS,
-  checkoutOpen,
-} from './checkout-admission';
+import { ServedCheckoutPlans } from './checkout-admission';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -384,10 +381,11 @@ export class CheckoutPageComponent {
       ? q.get('show')
       : null;
   });
-  private readonly openPlans = inject(ASKSTAGE_OPEN_CHECKOUT_PLANS);
+  // The server's answer opens the packs it sells; this build's own list stays open too.
+  private readonly openPlans = inject(ServedCheckoutPlans);
   protected readonly canContinue = computed(() => {
     const offer = this.$selection();
-    return !!offer && checkoutOpen(this.openPlans, offer.plan);
+    return !!offer && this.openPlans.isOpen(offer.plan);
   });
   protected readonly tiers = checkoutTiers;
 
