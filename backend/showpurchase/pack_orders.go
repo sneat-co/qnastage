@@ -95,7 +95,7 @@ func (b *PackOrders) AdmitAudienceOrder(ctx context.Context, sc Scope, request s
 	if err := b.admission.Check(); err != nil {
 		return Order{}, notAdmitted(err)
 	}
-	if !ValidCheckoutRequestID(request) || sc.PayerUserID == "" || sc.SpaceID == "" || want.Scope != sc || !want.Locator.Valid() {
+	if !ValidCheckoutRequestID(request) || sc.PayerUserID == "" || sc.SpaceID == "" || want.Scope != sc || !want.Locator.Valid() || !want.consented() {
 		return Order{}, notAdmitted(ErrInvalid)
 	}
 	now := b.now()
@@ -118,6 +118,7 @@ func (b *PackOrders) AdmitAudienceOrder(ctx context.Context, sc Scope, request s
 	if want.Discount != nil {
 		order.Discount = p.NewHostedDiscount(want.Discount.Paymentus(want.Offer.Units))
 	}
+	order.Consent = p.HostedConsent{Version: want.ConsentVersion}
 	row, err := b.rail.Admit(ctx, order)
 	if err != nil {
 		return Order{}, err

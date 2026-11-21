@@ -383,7 +383,7 @@ func (f *Facade) OpenSingleShowCheckout(ctx context.Context, caller Caller, req 
 	// This acceptance time remains fixed across preparation transaction retries.
 	terms := snap.show.Terms
 	if snap.charge == nil { // a new charge: this caller's consent
-		terms = &dbo4askstage.ShowTerms{Version: req.Terms.Version, RefundTerms: req.Terms.RefundTerms, By: caller.UserID, At: f.clock().UTC().Truncate(time.Microsecond)}
+		terms = &dbo4askstage.ShowTerms{Version: req.Terms.Version, RefundTerms: req.Terms.RefundTerms, Withdrawal: req.Terms.Withdrawal.Version, By: caller.UserID, At: f.clock().UTC().Truncate(time.Microsecond)}
 	}
 	snap.original.ProductRefs["consent"] = singleShowDigest(*terms)
 	// The claim's expiry (the charge's Discount.Until + ReleaseSkew) is fixed once, so the

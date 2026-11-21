@@ -146,21 +146,28 @@ func TestVerifiedPackCheckoutAndRetiredPaidPrice(t *testing.T) {
 	q, err := c.Quote(ctx, scope, loc, "pack5", "req")
 	require.NoError(t, err)
 	require.Equal(t, 7500, q.AmountMinor)
-	_, err = c.Confirm(ctx, Scope{scope.SpaceID, "another"}, loc, "pack5", q.Revision, "req")
+	_, err = c.Confirm(ctx, Scope{scope.SpaceID, "another"}, loc, "pack5", q.Revision, "req", consented)
 	require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 	require.Zero(t, rail.admissions)
-	url, err := c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+	for _, unticked := range []WithdrawalConsent{{}, {Version: WithdrawalConsentVersion}, {Accepted: true, Version: "askstage-withdrawal-older"}} {
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", unticked)
+		require.ErrorIs(t, err, ErrInvalid)
+	}
+	require.Zero(t, rail.admissions)
+	url, err := c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 	require.NoError(t, err)
 	require.Equal(t, "hosted", url)
 	require.Equal(t, 1, rail.admissions)
 	require.Equal(t, price.ID, rail.row.PriceID)
+	// Paymentus stamps the time; AskStage names the version the payer ticked.
+	require.Equal(t, p.HostedConsent{Version: WithdrawalConsentVersion}, rail.row.Consent)
 	other := all["askstage_pack5_1_v1"]
 	retired, err := NewPackCatalog(map[string]p.HostedPrice{other.LookupKey: other}, price)
 	require.NoError(t, err)
 	o.catalog = retired
 	now = now.Add(24 * time.Hour)
 	a.lookupErr = errors.New("measurement unavailable")
-	url, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+	url, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 	require.NoError(t, err)
 	require.Equal(t, "hosted", url)
 	require.Equal(t, 1, rail.admissions)
@@ -198,6 +205,7 @@ func TestPackOrdersRequireVerifiedTermsAndRecoverOnlyTheOriginal(t *testing.T) {
 	want, err := c.verified(ctx, scope, loc, "pack5")
 	require.NoError(t, err)
 	want.AdmitBefore = c.now().Add(time.Minute)
+	want.ConsentVersion = WithdrawalConsentVersion
 	_, err = NewPackOrders(nil, catalog, c.now)
 	require.ErrorIs(t, err, ErrInvalid)
 	rail := new(packRailFixture)
@@ -214,6 +222,8 @@ func TestPackOrdersRequireVerifiedTermsAndRecoverOnlyTheOriginal(t *testing.T) {
 		expected error
 	}{
 		{"different payer", func(o *AudienceOrder) { o.Scope.PayerUserID = "different" }, ErrInvalid},
+		{"no withdrawal consent", func(o *AudienceOrder) { o.ConsentVersion = "" }, ErrInvalid},
+		{"older withdrawal consent", func(o *AudienceOrder) { o.ConsentVersion = "askstage-withdrawal-older" }, ErrInvalid},
 		{"expired", func(o *AudienceOrder) { o.AdmitBefore = c.now() }, ErrPurchaseQuoteChanged},
 		{"unverified", func(o *AudienceOrder) { o.Audience.Source = "buyer" }, ErrAudienceUnverified},
 		{"smaller band", func(o *AudienceOrder) { o.Audience.Subscribers = 1000 }, ErrPurchaseQuoteChanged},

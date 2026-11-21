@@ -27,7 +27,7 @@ func TestPackUsesExistingOrderWithoutStoringAudience(t *testing.T) {
 	require.ErrorIs(t, err, s.ErrInvalid)
 	orders, err := c.PackOrders(r)
 	require.NoError(t, err)
-	want := s.AudienceOrder{Order: c.auth.original, AdmitBefore: c.now().Add(time.Minute)}
+	want := s.AudienceOrder{ConsentVersion: s.WithdrawalConsentVersion, Order: c.auth.original, AdmitBefore: c.now().Add(time.Minute)}
 	scope := want.Scope
 	_, _, err = orders.OriginalAudienceOrder(ctx, scope, "")
 	require.ErrorIs(t, err, s.ErrInvalid)

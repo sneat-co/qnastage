@@ -61,7 +61,14 @@ type AudienceOrder struct {
 	Discount *FirstDiscount
 	// AdmitBefore limits a new financial admission. Existing orders may be recovered afterwards.
 	AdmitBefore time.Time
+	// ConsentVersion is the withdrawal-right line the payer ticked for this
+	// admission. Paymentus records it on the order with its admission time.
+	ConsentVersion string
 }
+
+// consented reports whether a new admission carries the current
+// withdrawal-right line: no rail admits a first purchase without it.
+func (o AudienceOrder) consented() bool { return o.ConsentVersion == WithdrawalConsentVersion }
 
 // The original is the Paymentus order for the exact authenticated payer, Space
 // and request. Only a definitive miss permits new admission. Admission is
@@ -91,7 +98,7 @@ type AudienceQuote struct {
 
 type VerifiedCheckout interface {
 	Quote(context.Context, Scope, ChannelLocator, string, string) (AudienceQuote, error)
-	Confirm(context.Context, Scope, ChannelLocator, string, string, string) (string, error)
+	Confirm(context.Context, Scope, ChannelLocator, string, string, string, WithdrawalConsent) (string, error)
 }
 
 type HostedCheckout interface {
@@ -230,11 +237,14 @@ func (c *AudienceCheckout) quote(ctx context.Context, scope Scope, locator Chann
 	return AudienceQuote{Platform: o.Audience.Platform, Handle: o.Audience.Handle, Subscribers: o.Audience.Subscribers, Tier: o.Offer.Tier, AmountMinor: o.Offer.PaidCents, Currency: "EUR", Plan: plan, Revision: token, Discount: discount}, nil
 }
 
-func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator ChannelLocator, plan, revision, key string) (string, error) {
+// Confirm admits (or recovers) the order and opens its checkout. A new
+// admission carries the payer's withdrawal-right consent, which must name a
+// known version; a recovered original keeps the consent it was admitted with.
+func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator ChannelLocator, plan, revision, key string, consent WithdrawalConsent) (string, error) {
 	if err := c.admission.Check(); err != nil {
 		return "", err
 	}
-	if scope.SpaceID == "" || scope.PayerUserID == "" || !locator.Valid() || !ValidCheckoutRequestID(key) {
+	if scope.SpaceID == "" || scope.PayerUserID == "" || !locator.Valid() || !ValidCheckoutRequestID(key) || !consent.Valid() {
 		return "", ErrInvalid
 	}
 	claims, err := c.keys.verify(revision)
@@ -264,6 +274,7 @@ func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator Cha
 			return "", ErrPurchaseQuoteChanged
 		}
 		want.AdmitBefore = time.Unix(0, claims.Expires).UTC()
+		want.ConsentVersion = consent.Version
 		if err := c.reservePackDiscount(ctx, &want, key, claims.Discount); err != nil {
 			return "", err
 		}

@@ -71,11 +71,11 @@ func TestPurchaseTimeAudienceGrowsAfterPayment(t *testing.T) {
 	same, err := c.Quote(ctx, scope, loc, "pack5", "A")
 	require.NoError(t, err)
 	require.Equal(t, q.Revision, same.Revision)
-	_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "A")
+	_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "A", consented)
 	require.NoError(t, err)
 	a.evidence.Subscribers = 1010
 	oldReads := a.resolves
-	_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "A")
+	_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "A", consented)
 	require.NoError(t, err)
 	require.Equal(t, oldReads, a.resolves)
 	require.Equal(t, a.posted[0], a.posted[1])
@@ -84,8 +84,8 @@ func TestPurchaseTimeAudienceGrowsAfterPayment(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 12500, newQuote.AmountMinor)
 	require.NotEqual(t, q.Revision, newQuote.Revision)
-	a.existing = AudienceOrder{}
-	_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "B")
+	a.existing = AudienceOrder{ConsentVersion: WithdrawalConsentVersion}
+	_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "B", consented)
 	require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 	require.Len(t, a.posted, 2)
 }
@@ -124,7 +124,7 @@ func TestPurchaseTimeAudienceCannotSubstituteScopeOrChannel(t *testing.T) {
 			case "changed result":
 				a.mutate = func(o *AudienceOrder) { o.Offer.Tier = "2" }
 			}
-			_, err = c.Confirm(t.Context(), scope, loc, plan, q.Revision, "R")
+			_, err = c.Confirm(t.Context(), scope, loc, plan, q.Revision, "R", consented)
 			require.ErrorIs(t, err, want)
 			require.Empty(t, a.posted)
 		})
@@ -138,7 +138,7 @@ func TestAudienceAuthorityRejectsInvalidEvidence(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 	_, err = c.Quote(t.Context(), scope, loc, "bad", "R")
 	require.ErrorIs(t, err, ErrInvalid)
-	_, err = c.Confirm(t.Context(), scope, loc, "weekly", "bad", "R")
+	_, err = c.Confirm(t.Context(), scope, loc, "weekly", "bad", "R", consented)
 	require.ErrorIs(t, err, ErrInvalid)
 	original := a.evidence
 	for _, mutate := range []func(*VerifiedAudience){func(v *VerifiedAudience) { v.ChannelID = "" }, func(v *VerifiedAudience) { v.ChannelID = "@display-handle" }, func(v *VerifiedAudience) { v.MeasuredAt = time.Now().Add(time.Hour) }, func(v *VerifiedAudience) { v.Subscribers = -1 }, func(v *VerifiedAudience) { v.Platform = "other" }, func(v *VerifiedAudience) { v.Source = "guessed" }, func(v *VerifiedAudience) { v.OperatorID = "unexpected" }} {
@@ -214,15 +214,15 @@ func TestManualPurchaseAudienceExpiresOnlyForNewAdmissions(t *testing.T) {
 	a.evidence.OperatorID = "verified_operator"
 	q, err := c.Quote(t.Context(), scope, loc, "pack5", "admitted")
 	require.NoError(t, err)
-	_, err = c.Confirm(t.Context(), scope, loc, "pack5", q.Revision, "admitted")
+	_, err = c.Confirm(t.Context(), scope, loc, "pack5", q.Revision, "admitted", consented)
 	require.NoError(t, err)
 	now = measured.Add(10 * time.Minute)
-	_, err = c.Confirm(t.Context(), scope, loc, "pack5", q.Revision, "admitted")
+	_, err = c.Confirm(t.Context(), scope, loc, "pack5", q.Revision, "admitted", consented)
 	require.NoError(t, err)
 	_, err = c.Quote(t.Context(), scope, loc, "pack5", "admitted")
 	require.ErrorIs(t, err, ErrAudienceUnverified)
-	a.existing = AudienceOrder{}
-	_, err = c.Confirm(t.Context(), scope, loc, "pack5", q.Revision, "admitted")
+	a.existing = AudienceOrder{ConsentVersion: WithdrawalConsentVersion}
+	_, err = c.Confirm(t.Context(), scope, loc, "pack5", q.Revision, "admitted", consented)
 	require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 	require.Len(t, a.posted, 2)
 }
@@ -288,7 +288,10 @@ func TestPortablePackTwoEqualPricedQuotesRecoverTheSameOriginalFinancialOrder(t 
 		loc ChannelLocator
 		q   AudienceQuote
 	}{{one, q1}, {two, q2}} {
-		go func() { _, e := c.Confirm(t.Context(), scope, v.loc, "pack5", v.q.Revision, key); results <- e }()
+		go func() {
+			_, e := c.Confirm(t.Context(), scope, v.loc, "pack5", v.q.Revision, key, consented)
+			results <- e
+		}()
 	}
 	require.NoError(t, <-results)
 	require.NoError(t, <-results)
@@ -299,14 +302,14 @@ func TestPortablePackTwoEqualPricedQuotesRecoverTheSameOriginalFinancialOrder(t 
 	require.NoError(t, err)
 	restarted, err := NewAudienceCheckout(portableReader{}, orders, orders, func() time.Time { return now }, time.Minute, rotated)
 	require.NoError(t, err)
-	url, err := restarted.Confirm(t.Context(), scope, one, "pack5", q1.Revision, key)
+	url, err := restarted.Confirm(t.Context(), scope, one, "pack5", q1.Revision, key, consented)
 	require.NoError(t, err)
 	require.Equal(t, "hosted-session-for-paid-owner-order", url)
 	require.Equal(t, 1, orders.admissions)
-	_, err = restarted.Confirm(t.Context(), scope, one, "pack5", q2.Revision, key)
+	_, err = restarted.Confirm(t.Context(), scope, one, "pack5", q2.Revision, key, consented)
 	require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 	orders.original.Offer.PaidCents++
-	_, err = restarted.Confirm(t.Context(), scope, one, "pack5", q1.Revision, key)
+	_, err = restarted.Confirm(t.Context(), scope, one, "pack5", q1.Revision, key, consented)
 	require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 	require.Equal(t, 3, orders.opened)
 }
@@ -318,15 +321,15 @@ func TestQuoteTokenRejectsForgeryAndUnknownKey(t *testing.T) {
 	c, _, scope, loc := audienceEnv(t)
 	_, err := c.Quote(t.Context(), scope, loc, "pack5", "")
 	require.ErrorIs(t, err, ErrInvalid)
-	_, err = c.Confirm(t.Context(), scope, loc, "pack5", "", "")
+	_, err = c.Confirm(t.Context(), scope, loc, "pack5", "", "", consented)
 	require.ErrorIs(t, err, ErrInvalid)
 	q, err := c.Quote(t.Context(), scope, loc, "pack5", "nonce")
 	require.NoError(t, err)
 	parts := strings.Split(q.Revision, ".")
-	_, err = c.Confirm(t.Context(), scope, loc, "pack5", "other."+parts[1]+"."+parts[2], "nonce")
+	_, err = c.Confirm(t.Context(), scope, loc, "pack5", "other."+parts[1]+"."+parts[2], "nonce", consented)
 	require.ErrorIs(t, err, ErrQuoteKeyUnavailable)
 	for _, tok := range []string{parts[0] + "." + parts[1] + ".bad", parts[0] + "." + parts[1] + "x." + parts[2]} {
-		_, err = c.Confirm(t.Context(), scope, loc, "pack5", tok, "nonce")
+		_, err = c.Confirm(t.Context(), scope, loc, "pack5", tok, "nonce", consented)
 		require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 	}
 	for _, payload := range []string{"%%%%", "bnVsbHh4"} {
@@ -337,7 +340,7 @@ func TestQuoteTokenRejectsForgeryAndUnknownKey(t *testing.T) {
 	}
 	_, err = c.keys.verify(strings.Repeat("x", 2049))
 	require.ErrorIs(t, err, ErrInvalid)
-	_, err = c.Confirm(t.Context(), scope, loc, "pack5", q.Revision, "another")
+	_, err = c.Confirm(t.Context(), scope, loc, "pack5", q.Revision, "another", consented)
 	require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 }
 
@@ -395,7 +398,7 @@ func TestMissingManualAudienceBlocksNewCheckoutAndPreviouslyAcceptedRenewal(t *t
 			c.resolver, renewals.resolver = reader, reader
 			_, err = c.Quote(ctx, scope, locator, "pack5", "attempt")
 			require.ErrorIs(t, err, ErrAudienceUnverified)
-			_, err = c.Confirm(ctx, scope, locator, "pack5", quote.Revision, "attempt")
+			_, err = c.Confirm(ctx, scope, locator, "pack5", quote.Revision, "attempt", consented)
 			require.ErrorIs(t, err, ErrAudienceUnverified)
 			require.Empty(t, authority.existing.ID)
 			require.Empty(t, authority.posted)
