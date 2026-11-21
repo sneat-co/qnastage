@@ -1,7 +1,4 @@
-import {
-  ASKSTAGE_OPEN_CHECKOUT_PLANS,
-  checkoutOpen,
-} from '../checkout/checkout-admission';
+import { ServedCheckoutPlans } from '../checkout/checkout-admission';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -183,12 +180,13 @@ export class PurchasesPageComponent implements OnDestroy {
       : [];
   });
   protected readonly offer = computed(() => checkoutSelection(this.params()));
-  private readonly openPlans = inject(ASKSTAGE_OPEN_CHECKOUT_PLANS);
+  // The server's answer opens the packs it sells; this build's own list stays open too.
+  private readonly openPlans = inject(ServedCheckoutPlans);
   protected readonly single = computed(
     () =>
       !this.billing() &&
       this.offer()?.plan === 'single' &&
-      checkoutOpen(this.openPlans, 'single'),
+      this.openPlans.isOpen('single'),
   );
   protected readonly firstPurchase = computed(() => {
     const offer = this.offer();
@@ -203,7 +201,7 @@ export class PurchasesPageComponent implements OnDestroy {
       this.billing() ||
       this.params().has('space') ||
       !offer ||
-      !checkoutOpen(this.openPlans, offer.plan) ||
+      !this.openPlans.isOpen(offer.plan) ||
       offer.plan === 'single'
     )
       return undefined;
@@ -245,7 +243,7 @@ export class PurchasesPageComponent implements OnDestroy {
       !scope ||
       scope.billing ||
       !offer ||
-      !checkoutOpen(this.openPlans, offer.plan) ||
+      !this.openPlans.isOpen(offer.plan) ||
       offer.plan === 'single'
     )
       return [];
