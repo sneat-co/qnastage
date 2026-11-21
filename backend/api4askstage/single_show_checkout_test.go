@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -128,4 +129,37 @@ func TestSingleShowCheckoutHTTPRefusesNonTestURLAndStaleQuote(t *testing.T) {
 	reply := e.do(http.MethodPost, PathOpenSingleShowCheckout, uidOwner, checkoutBody(t, quote))
 	require.Equal(t, http.StatusServiceUnavailable, reply.Code)
 	require.NotContains(t, reply.Body.String(), "cs_live_")
+}
+
+func TestIsTestCheckoutPath(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"https://checkout.stripe.com/c/pay/cs_test_a1":                 true,
+		"https://checkout.stripe.com/g/pay/cs_test_a1#fragment":        true,
+		"https://checkout.stripe.com/g/pay/cs_live_a1":                 false,
+		"https://checkout.stripe.com/g/pay/cs_test_":                   false,
+		"https://checkout.stripe.com/g/pay/cs_test_/":                  false,
+		"https://checkout.stripe.com/g/pay/cs_test_a/x":                false,
+		"https://checkout.stripe.com/g/pay/cs_test_/../cs_live_a":      false,
+		"https://checkout.stripe.com/g/pay/cs_test_a/../cs_live_a":     false,
+		"https://checkout.stripe.com/g/pay/cs_test_%2F..%2Fcs_live_a":  false,
+		"https://checkout.stripe.com/g/pay/cs_test_a%2F..%2Fcs_live_a": false,
+		"https://checkout.stripe.com/pay/cs_test_a1":                   false,
+		"https://checkout.stripe.com//pay/cs_test_a1":                  false,
+		"https://checkout.stripe.com/G/pay/cs_test_a1":                 false,
+		"https://checkout.stripe.com/c/x/pay/cs_test_a1":               false,
+		"https://checkout.stripe.com/c/checkout/cs_test_a1":            false,
+		"https://checkout.stripe.com":                                  false,
+	} {
+		u, err := url.Parse(raw)
+		require.NoError(t, err, raw)
+		require.Equal(t, want, isTestCheckoutPath(u), raw)
+	}
+}
+
+func TestSingleShowCheckoutHTTPAcceptsGPayURL(t *testing.T) {
+	e, port, _, quote := singleCheckoutHTTP(t)
+	port.url = "https://checkout.stripe.com/g/pay/cs_test_gpay#fragment"
+	reply := e.do(http.MethodPost, PathOpenSingleShowCheckout, uidOwner, checkoutBody(t, quote))
+	require.Equal(t, http.StatusOK, reply.Code, reply.Body.String())
+	require.Contains(t, reply.Body.String(), "/g/pay/cs_test_gpay")
 }

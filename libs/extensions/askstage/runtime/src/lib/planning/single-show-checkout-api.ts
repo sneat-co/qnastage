@@ -105,6 +105,15 @@ export class SneatSingleShowCheckoutApi implements SingleShowCheckoutApi {
   }
 }
 
+/**
+ * A Stripe-hosted TEST Checkout Session path, /{segment}/pay/cs_test_{id}:
+ * Stripe serves both /c/pay/ and /g/pay/ (observed on API 2026-10-28.endive).
+ * Exactly three segments and an alphanumeric ID, so no dot segment, encoded
+ * slash or extra segment passes. Same expression as the backend's
+ * testCheckoutPath.
+ */
+const TEST_CHECKOUT_PATH = /^\/[a-z]+\/pay\/cs_test_[A-Za-z0-9]+$/;
+
 /** A live Checkout Session must never be opened from this TEST-only surface. */
 export function singleShowTestCheckoutURL(value: string): string {
   const url = new URL(value);
@@ -112,7 +121,7 @@ export function singleShowTestCheckoutURL(value: string): string {
     url.origin !== 'https://checkout.stripe.com' ||
     url.username ||
     url.password ||
-    !url.pathname.startsWith('/c/pay/cs_test_')
+    !TEST_CHECKOUT_PATH.test(url.pathname)
   )
     throw new Error('Invalid TEST checkout');
   return url.href;

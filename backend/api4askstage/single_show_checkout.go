@@ -3,7 +3,7 @@ package api4askstage
 import (
 	"net/http"
 	"net/url"
-	"strings"
+	"regexp"
 	"time"
 
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
@@ -73,10 +73,21 @@ func (a *API) openSingleShowCheckout(w http.ResponseWriter, r *http.Request, fac
 		}
 		if out.URL != "" {
 			u, parseErr := url.Parse(out.URL)
-			if parseErr != nil || u.Scheme != "https" || u.Host != "checkout.stripe.com" || u.User != nil || !strings.HasPrefix(u.Path, "/c/pay/cs_test_") {
+			if parseErr != nil || u.Scheme != "https" || u.Host != "checkout.stripe.com" || u.User != nil || !isTestCheckoutPath(u) {
 				return 0, nil, errPurchasesUnavailable
 			}
 		}
 		return http.StatusOK, singleShowCheckoutAnswer{SpaceID: out.Show.SpaceID, ShowID: out.Show.ShowID, ChargeID: out.ChargeID, State: out.State, URL: out.URL, RetryAfter: int64((out.RetryAfter + time.Second - 1) / time.Second), ReturnPath: out.ReturnPath, Terms: out.Terms}, nil
 	})
 }
+
+// testCheckoutPath is a Stripe-hosted TEST Checkout Session path,
+// /{segment}/pay/cs_test_{id}: Stripe serves both /c/pay/ and /g/pay/
+// (observed on API 2026-10-28.endive), so only the segment's shape is fixed.
+// Exactly three segments and an alphanumeric ID: no dot segments, encoded
+// slashes or extra segments can turn it into another session. LIVE sessions
+// (cs_live_) stay refused.
+var testCheckoutPath = regexp.MustCompile(`^/[a-z]+/pay/cs_test_[A-Za-z0-9]+$`)
+
+// isTestCheckoutPath judges the escaped path, as the browser will follow it.
+func isTestCheckoutPath(u *url.URL) bool { return testCheckoutPath.MatchString(u.EscapedPath()) }

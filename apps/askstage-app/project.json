@@ -28,7 +28,10 @@
         "styles": [
           "node_modules/@sneat/extension-meetingus-ui/styles/meeting-room-theme.css",
           "apps/askstage-app/src/styles.scss"
-        ]
+        ],
+        "define": {
+          "ASKSTAGE_LOCAL_TEST_CHECKOUT": "false"
+        }
       },
       "configurations": {
         "production": {
@@ -51,6 +54,14 @@
           "optimization": false,
           "extractLicenses": false,
           "sourceMap": true
+        },
+        "local-test": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true,
+          "define": {
+            "ASKSTAGE_LOCAL_TEST_CHECKOUT": "true"
+          }
         }
       },
       "defaultConfiguration": "production"
@@ -69,6 +80,9 @@
         },
         "development": {
           "buildTarget": "askstage-app:build:development"
+        },
+        "local-test": {
+          "buildTarget": "askstage-app:build:local-test"
         }
       },
       "defaultConfiguration": "development"
