@@ -455,8 +455,21 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		recorder = o.FirstDiscounts
 	}
 	f.firstPurchases = NewFirstPurchaseMarker(recorder)
-	f.freeShows, f.adminChannels, f.claimantEmail = o.FreeShows, o.Admin.Channels, o.ClaimantEmail
+	f.adminChannels, f.claimantEmail = o.Admin.Channels, o.ClaimantEmail
+	if FreeShowsRedeemable(o) {
+		f.freeShows = o.FreeShows
+	}
 	return f
+}
+
+// FreeShowsRedeemable reports whether free-show codes can work under o: a
+// claim records the first purchase (FirstPurchases, or FirstDiscounts as its
+// recorder), and grants fund shows only through the purchase reservation at
+// PublishShow, which also needs the redemption audience. Otherwise a claim
+// would fail, or spend the code and the first purchase on shows that can
+// never be published, so no code is created, listed or claimed.
+func FreeShowsRedeemable(o Options) bool {
+	return !unbound(o.PurchasedShows) && o.RedemptionAudience.Ready() && (!unbound(o.FirstPurchases) || !unbound(o.FirstDiscounts))
 }
 
 func (f *Facade) clock() time.Time {

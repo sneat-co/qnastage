@@ -3,6 +3,7 @@ package facade4askstage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/sneat-co/askstage/backend/admin4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
@@ -87,6 +89,7 @@ func newFreeShowsWorld(t *testing.T) *freeShowsWorld {
 		ytBob: {ChannelRef: ytBob, Verified: true, OwnerUserIDs: []string{"u-bob"}},
 	}}
 	w.o = Options{Now: func() time.Time { return w.now }, SpaceRoles: w.roles, FreeShows: w.svc, FirstPurchases: w.svc,
+		StreamChannels: &fakeChannels{}, PurchasedShows: boundBookings{}, RedemptionAudience: &RedemptionAudience{MaxAge: time.Minute, Resolver: redemptionResolver(nil)},
 		Admin: admin4askstage.Config{Channels: w.chans},
 		ClaimantEmail: func(_ context.Context, userID string) (FreeShowsClaimant, error) {
 			w.whoAsked = userID
@@ -197,6 +200,9 @@ func TestClaimFreeShows_Channel(t *testing.T) {
 	w.o.Admin.Channels = nil
 	_, err = NewFacade(w.db, w.o).ClaimFreeShows(w.as(FreeShowsClaimant{}), bob, ClaimFreeShowsRequest{Code: code2, SpaceID: "spbob"})
 	assert.ErrorIs(t, err, ErrFreeShowsUnavailable)
+	w.o.Admin.Channels, w.o.StreamChannels = w.chans, nil
+	_, err = NewFacade(w.db, w.o).ClaimFreeShows(w.as(FreeShowsClaimant{}), bob, ClaimFreeShowsRequest{Code: code2, SpaceID: "spbob"})
+	assert.ErrorIs(t, err, ErrFreeShowsUnavailable, "no stream channel port: publish could never verify the channel")
 }
 
 // stubFreeShows wraps the real service: second rewrites the second read
@@ -263,6 +269,23 @@ func TestClaimFreeShows_Refusals(t *testing.T) {
 	none.FreeShows = nil
 	_, err := NewFacade(w.db, none).ClaimFreeShows(w.as(annID), ann, req)
 	assert.ErrorIs(t, err, ErrFreeShowsUnavailable)
+	none = w.o
+	none.PurchasedShows = nil
+	_, err = NewFacade(w.db, none).ClaimFreeShows(w.as(annID), ann, req)
+	assert.ErrorIs(t, err, ErrFreeShowsUnavailable, "no purchase reservation: a grant could fund no show")
+	none = w.o
+	none.PurchasedShows = (*showReservations)(nil)
+	_, err = NewFacade(w.db, none).ClaimFreeShows(w.as(annID), ann, req)
+	assert.ErrorIs(t, err, ErrFreeShowsUnavailable, "a typed nil is unbound")
+	none = w.o
+	none.FirstPurchases, none.FirstDiscounts = nil, nil
+	assert.False(t, FreeShowsRedeemable(none), "a claim must record the first purchase")
+	none.FirstDiscounts = w.svc
+	assert.True(t, FreeShowsRedeemable(none), "the discount service records it")
+	none = w.o
+	none.RedemptionAudience = nil
+	_, err = NewFacade(w.db, none).ClaimFreeShows(w.as(annID), ann, req)
+	assert.ErrorIs(t, err, ErrFreeShowsUnavailable, "no redemption audience")
 	none = w.o
 	none.FirstPurchases = nil
 	_, err = NewFacade(w.db, none).ClaimFreeShows(w.as(annID), ann, req)
@@ -435,3 +458,65 @@ type getFaultTx struct {
 }
 
 func (t getFaultTx) Get(context.Context, record.Record) error { return t.err }
+
+// boundBookings is a bound purchase reservation: the claim only checks it is.
+type boundBookings struct{ PurchasedShows }
+
+func TestDiscountHeldNilState(t *testing.T) {
+	assert.False(t, discountHeld(nil, time.Now()))
+}
+
+// A claimant holding a live reserved first-purchase discount (an open
+// discounted checkout) can not claim: the claim would be the first purchase
+// and that checkout's payment would still consume the discount (no
+// stacking). The checkout stays payable ReleaseSkew past its hold, so the
+// claim waits that long too. A released claim does not block.
+func TestClaimFreeShows_DiscountHeld(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status  string
+		expires time.Duration
+		refused bool
+	}{
+		"reserved, live":               {dbo4invitus.DiscountClaimReserved, time.Hour, true},
+		"reserved, hold ended":         {dbo4invitus.DiscountClaimReserved, 0, true},
+		"reserved, within ReleaseSkew": {dbo4invitus.DiscountClaimReserved, -showpurchase.ReleaseSkew + time.Second, true},
+		"reserved, past ReleaseSkew":   {dbo4invitus.DiscountClaimReserved, -showpurchase.ReleaseSkew, false},
+		"released":                     {dbo4invitus.DiscountClaimReleased, time.Hour, false},
+	} {
+		for _, desk := range []bool{false, true} { // discounts off (the marker) and on (the desk)
+			t.Run(fmt.Sprintf("%s, desk %v", name, desk), func(t *testing.T) {
+				w := newFreeShowsWorld(t)
+				if desk {
+					w.o.FirstDiscounts, w.o.ChannelDiscounts = w.svc, &channelFake{claims: map[string]ChannelDiscountClaim{}}
+					w.f = NewFacade(w.db, w.o)
+					require.NotNil(t, w.f.discounts)
+				}
+				code := w.code(annEmail)
+				claim := &dbo4invitus.DiscountClaim{
+					Kind: dbo4invitus.DiscountKindVoucher, CodeID: "VOUCHER222", ReferrerUserID: "u-cara", PayerUserID: "u-ann",
+					Channel: dbo4invitus.DiscountChannel{Platform: "youtube", ChannelID: "UCann"}, SpaceID: "spann",
+					AmountOffMinor: 1500, ListMinor: 2900, PaidMinor: 1400, Units: 1,
+					Rail: dbo4invitus.DiscountRailHosted, ChargeRef: "ch1", Status: tc.status,
+					ReservedAt: w.now.Add(-time.Hour), ExpiresAt: w.now.Add(tc.expires),
+				}
+				if tc.status == dbo4invitus.DiscountClaimReleased {
+					at := w.now.Add(-time.Minute)
+					claim.ReleasedAt = &at
+				}
+				require.NoError(t, w.db.RunReadwriteTransaction(w.ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+					return tx.Set(ctx, record.NewRecordWithData(referral4invitus.ProductRecordKey("u-ann", dbo4invitus.AskStageProductID),
+						&referral4invitus.Record{DiscountClaim: claim}))
+				}))
+				_, err := w.f.ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: code, SpaceID: "spann"})
+				if tc.refused {
+					assert.ErrorIs(t, err, ErrFreeShowsDiscountHeld)
+					assert.Nil(t, w.grant("spann", code), "nothing is written")
+					assert.Nil(t, w.firstPurchase("u-ann"))
+					return
+				}
+				require.NoError(t, err)
+				assert.Equal(t, w.now, *w.firstPurchase("u-ann"))
+			})
+		}
+	}
+}

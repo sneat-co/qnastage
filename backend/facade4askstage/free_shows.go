@@ -14,6 +14,7 @@ import (
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
@@ -52,6 +53,11 @@ var (
 	// ErrFreeShowsChannelNotLinked: a channel code into a Space the channel
 	// is not linked to.
 	ErrFreeShowsChannelNotLinked = errors.New("askstage: link the channel to this Space first")
+	// ErrFreeShowsDiscountHeld: the claimant holds a live reserved
+	// first-purchase discount (an open discounted checkout). The claim is
+	// their first purchase, so it waits until that checkout is paid or its
+	// hold lapses: else both would count as the first (no stacking).
+	ErrFreeShowsDiscountHeld = errors.New("askstage: finish or let lapse your open discounted checkout first")
 )
 
 // FreeShowsClaimant is what the verified sign-in says about the claimant.
@@ -151,6 +157,9 @@ func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, req ClaimFre
 		if err != nil {
 			return err
 		}
+		if step != nil && discountHeld(step.state, now) {
+			return ErrFreeShowsDiscountHeld
+		}
 		grant := &dbo4askstage.FreeShowGrantDbo{
 			CodeID: req.Code, GrantedByUserID: inv.FromUserID, ClaimantUserID: caller.UserID,
 			Target: freeShowTarget(target), Units: inv.GrantUnits, Band: inv.GrantBand,
@@ -220,7 +229,8 @@ func freeShowTarget(t dbo4invitus.FreeShowsTarget) dbo4askstage.FreeShowTarget {
 }
 
 // checkFreeShowsTarget: an email code needs the caller's verified email to
-// be it; a channel code needs the caller to be a verified owner of it. The
+// be it; a channel code needs the caller to be a verified owner of it, and
+// the stream channel port that verifies a show's channel at publish. The
 // email is read only for an email code. An unverified email is refused
 // before it is compared, so the answer never tells whose code it is.
 func (f *Facade) checkFreeShowsTarget(ctx context.Context, caller Caller, t dbo4invitus.FreeShowsTarget) error {
@@ -240,7 +250,9 @@ func (f *Facade) checkFreeShowsTarget(ctx context.Context, caller Caller, t dbo4
 		}
 		return nil
 	}
-	if f.adminChannels == nil {
+	if f.adminChannels == nil || f.streamChannels == nil {
+		// Without the stream channel port PublishShow can never verify the
+		// show's channel, so a channel grant could fund no show.
 		return ErrFreeShowsUnavailable
 	}
 	ref := admin4askstage.ChannelRef{Platform: t.Kind, ChannelID: t.ChannelID}
@@ -294,4 +306,17 @@ func grantChannelGate(ctx context.Context, tx dal.ReadwriteTransaction, show dal
 		return ErrGrantChannel
 	}
 	return nil
+}
+
+// discountHeld reports whether the payer holds a reserved first-purchase
+// discount claim whose checkout may still be paid at now: that payment
+// would consume the discount after the claim.
+func discountHeld(st *discount4invitus.FirstDiscountState, now time.Time) bool {
+	if st == nil {
+		return false
+	}
+	c := st.User.DiscountClaim
+	// The checkout stays payable ReleaseSkew past the hold (a slow 3-D
+	// Secure confirmation), as the release proof counts it (PrepareReleaseTx).
+	return c != nil && c.Status == dbo4invitus.DiscountClaimReserved && c.ExpiresAt.Add(showpurchase.ReleaseSkew).After(now)
 }
