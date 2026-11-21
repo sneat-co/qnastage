@@ -23,9 +23,12 @@ import (
 //
 // Launch is YouTube-only. A show is certified only when it streamed to
 // exactly one destination and names exactly one YouTube watch video on the
-// show's verified channel. Anything else, a broadcast YouTube does not
-// return, one on another channel, or one still live, stays pending for the
-// operator; it never resolves to "not delivered".
+// show's verified channel (ShowChannel.ChannelID is set only from a linked,
+// verified videostreaming channel). A scheduled broadcast YouTube never
+// started certifies "nothing received". Anything else, a video YouTube does
+// not return, one on another channel, one that never was a broadcast, one
+// still live or an inconsistent record, stays pending for the operator; it
+// never resolves to "not delivered".
 //
 // Transport is host-authenticated (it adds the platform API key), as for
 // showpurchase.YouTubePurchaseAudience. It only reads Google's fixed endpoint.
@@ -54,7 +57,7 @@ func (y YouTubeFinalDestinations) read(ctx context.Context, tx dal.ReadTransacti
 		return empty, err
 	}
 	stream := show.Stream
-	if show.LiveAt == nil || show.EndedAt == nil || stream == nil || stream.ProviderStreamID == nil || len(stream.Destinations) != 1 ||
+	if show.LiveAt == nil || show.EndedAt == nil || !show.LiveAt.Before(*show.EndedAt) || stream == nil || stream.ProviderStreamID == nil || len(stream.Destinations) != 1 ||
 		show.Channel == nil || show.Channel.Platform != d.WatchYouTube || !youtubeChannelID.MatchString(show.Channel.ChannelID) {
 		return empty, ErrShowEvidencePending
 	}
@@ -71,16 +74,16 @@ func (y YouTubeFinalDestinations) read(ctx context.Context, tx dal.ReadTransacti
 		return empty, ErrShowEvidencePending
 	}
 	b, err := y.broadcast(ctx, videoID)
-	if err != nil || b.ID != videoID || b.Snippet.ChannelID != show.Channel.ChannelID {
+	if err != nil || b.ID != videoID || b.Snippet.ChannelID != show.Channel.ChannelID || b.Live == nil {
 		return empty, ErrShowEvidencePending
 	}
 	receipt := DestinationReceipt{Label: stream.Destinations[0].Label, OriginalID: videoID, ReceiverID: b.ID, Complete: true, Received: []ReceivedSpan{}}
 	started, ended := b.Live.ActualStartTime, b.Live.ActualEndTime
 	switch {
-	case started == nil && ended == nil:
-		// YouTube never received the broadcast.
-	case started == nil || ended == nil:
-		return empty, ErrShowEvidencePending // still live, or an inconsistent record
+	case started == nil && ended == nil && b.Live.ScheduledStartTime != nil:
+		// A scheduled broadcast YouTube never received: not delivered.
+	case started == nil || ended == nil || !started.Before(*ended):
+		return empty, ErrShowEvidencePending // still live, or an incomplete or inconsistent record
 	default:
 		start, end := latest(*started, *show.LiveAt), earliest(*ended, *show.EndedAt)
 		if start.Before(end) {
@@ -96,9 +99,11 @@ type youtubeBroadcast struct {
 	Snippet struct {
 		ChannelID string `json:"channelId"`
 	} `json:"snippet"`
-	Live struct {
-		ActualStartTime *time.Time `json:"actualStartTime"`
-		ActualEndTime   *time.Time `json:"actualEndTime"`
+	// Live is nil for a video that never was a broadcast.
+	Live *struct {
+		ScheduledStartTime *time.Time `json:"scheduledStartTime"`
+		ActualStartTime    *time.Time `json:"actualStartTime"`
+		ActualEndTime      *time.Time `json:"actualEndTime"`
 	} `json:"liveStreamingDetails"`
 }
 
@@ -106,7 +111,7 @@ type youtubeBroadcast struct {
 func (y YouTubeFinalDestinations) broadcast(ctx context.Context, videoID string) (youtubeBroadcast, error) {
 	var empty youtubeBroadcast
 	query := url.Values{"part": {"snippet,liveStreamingDetails"}, "id": {videoID},
-		"fields": {"items(id,snippet/channelId,liveStreamingDetails(actualStartTime,actualEndTime))"}}
+		"fields": {"items(id,snippet/channelId,liveStreamingDetails(scheduledStartTime,actualStartTime,actualEndTime))"}}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	endpoint := &url.URL{Scheme: "https", Host: "www.googleapis.com", Path: "/youtube/v3/videos", RawQuery: query.Encode()}

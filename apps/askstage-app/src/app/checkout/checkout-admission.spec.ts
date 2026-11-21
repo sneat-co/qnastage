@@ -100,12 +100,13 @@ describe('the server opens pack checkout', () => {
 
   it('gives up on a slow answer and stays closed', async () => {
     vi.useFakeTimers();
+    const getAsAnonymous = vi.fn(() => NEVER);
     try {
       TestBed.configureTestingModule({
         providers: [
           {
             provide: SneatApiService,
-            useValue: { getAsAnonymous: () => NEVER },
+            useValue: { getAsAnonymous },
           },
         ],
       });
@@ -114,6 +115,14 @@ describe('the server opens pack checkout', () => {
       await vi.advanceTimersByTimeAsync(5001);
       await loaded;
       expect(plans.isOpen('pack5')).toBe(false);
+      expect(getAsAnonymous).toHaveBeenCalledTimes(1);
+      // A timeout pauses like a failure: no request until 30 s have passed.
+      await vi.advanceTimersByTimeAsync(29_000);
+      await plans.load();
+      expect(getAsAnonymous).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      void plans.load();
+      expect(getAsAnonymous).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }

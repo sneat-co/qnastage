@@ -37,16 +37,26 @@ const (
 )
 
 func youtubeItem(channel, start, end string) string {
-	live := ""
-	if start != "" {
-		live = `"actualStartTime":"` + start + `"`
-		if end != "" {
-			live += `,"actualEndTime":"` + end + `"`
+	return youtubeRecord(channel, `"scheduledStartTime":"2026-01-01T00:00:00Z"`, start, end)
+}
+
+// youtubeRecord is one videos.list item; details is the start of
+// liveStreamingDetails ("" for none), or "-" for a video with no live record.
+func youtubeRecord(channel, details, start, end string) string {
+	live := details
+	for name, at := range map[string]string{"actualStartTime": start, "actualEndTime": end} {
+		if at != "" {
+			if live != "" {
+				live += ","
+			}
+			live += `"` + name + `":"` + at + `"`
 		}
-	} else if end != "" {
-		live = `"actualEndTime":"` + end + `"`
 	}
-	return `{"items":[{"id":"` + testVideo + `","snippet":{"channelId":"` + channel + `"},"liveStreamingDetails":{` + live + `}}]}`
+	item := `{"id":"` + testVideo + `","snippet":{"channelId":"` + channel + `"}`
+	if details != "-" {
+		item += `,"liveStreamingDetails":{` + live + `}`
+	}
+	return `{"items":[` + item + `}]}`
 }
 
 func TestYouTubeRecordCertifiesTheBroadcastWithinTheShow(t *testing.T) {
@@ -102,12 +112,26 @@ func TestYouTubeRecordCertifiesTheBroadcastWithinTheShow(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []ReceivedSpan{{start.Add(2 * time.Minute), start.Add(7 * time.Minute)}}, got.Destinations[0].Received)
 
-	// YouTube never received it: certified, with no span (not delivered).
+	// A broadcast under ten minutes is not delivered; ten minutes is.
+	api.body = youtubeItem(testChannel, rfc(start.Add(time.Minute)), rfc(start.Add(10*time.Minute)))
+	delivered, err = deliveredBy(t, e, ref, read)
+	require.NoError(t, err)
+	require.False(t, delivered, "nine minutes")
+	api.body = youtubeItem(testChannel, rfc(start.Add(time.Minute)), rfc(start.Add(11*time.Minute)))
+	delivered, err = deliveredBy(t, e, ref, read)
+	require.NoError(t, err)
+	require.True(t, delivered, "ten minutes")
+
+	// A scheduled broadcast YouTube never started: certified, with no span
+	// (not delivered).
 	api.body = youtubeItem(testChannel, "", "")
 	got, err = report()
 	require.NoError(t, err)
 	require.Empty(t, got.Destinations[0].Received)
 	require.True(t, got.Destinations[0].Complete)
+	delivered, err = deliveredBy(t, e, ref, read)
+	require.NoError(t, err)
+	require.False(t, delivered)
 
 	// A broadcast entirely outside the show's window: no span.
 	api.body = youtubeItem(testChannel, rfc(end.Add(time.Minute)), rfc(end.Add(time.Hour)))
@@ -116,14 +140,17 @@ func TestYouTubeRecordCertifiesTheBroadcastWithinTheShow(t *testing.T) {
 	require.Empty(t, got.Destinations[0].Received)
 
 	for name, body := range map[string]string{
-		"still live":        youtubeItem(testChannel, rfc(start), ""),
-		"end without start": youtubeItem(testChannel, "", rfc(end)),
-		"another channel":   youtubeItem("UCzzzzzzzzzzzzzzzzzzzzzz", rfc(start), rfc(end)),
-		"no such video":     `{"items":[]}`,
-		"two videos":        `{"items":[{"id":"a"},{"id":"b"}]}`,
-		"another video":     strings.Replace(youtubeItem(testChannel, rfc(start), rfc(end)), testVideo, "zzzzzzzzzzz", 1),
-		"not json":          `{`,
-		"too large":         strings.Repeat(" ", 65537),
+		"still live":            youtubeItem(testChannel, rfc(start), ""),
+		"never a broadcast":     youtubeRecord(testChannel, "-", "", ""),
+		"no schedule, no start": youtubeRecord(testChannel, "", "", ""),
+		"reversed record":       youtubeItem(testChannel, rfc(end), rfc(start)),
+		"end without start":     youtubeItem(testChannel, "", rfc(end)),
+		"another channel":       youtubeItem("UCzzzzzzzzzzzzzzzzzzzzzz", rfc(start), rfc(end)),
+		"no such video":         `{"items":[]}`,
+		"two videos":            `{"items":[{"id":"a"},{"id":"b"}]}`,
+		"another video":         strings.Replace(youtubeItem(testChannel, rfc(start), rfc(end)), testVideo, "zzzzzzzzzzz", 1),
+		"not json":              `{`,
+		"too large":             strings.Repeat(" ", 65537),
 	} {
 		api.body = body
 		_, err = report()
@@ -175,6 +202,10 @@ func TestYouTubeRecordCertifiesTheBroadcastWithinTheShow(t *testing.T) {
 
 func deliveredBy(t *testing.T, e *paymentSetup, ref dal4askstage.ShowRef, read FinalDestinationReader) (delivered bool, err error) {
 	t.Helper()
+	// The sweep projects the current report first (Project), then decides.
+	if err = read.Project(t.Context(), e.db, ref); err != nil {
+		return false, err
+	}
 	err = e.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		delivered, err = (RecordedShowEvidence{VerifyFinalMeasurement: read.VerifyFinalMeasurement}).Delivered(ctx, tx, ref)
 		return err
