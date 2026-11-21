@@ -73,10 +73,27 @@ func (a *API) openSingleShowCheckout(w http.ResponseWriter, r *http.Request, fac
 		}
 		if out.URL != "" {
 			u, parseErr := url.Parse(out.URL)
-			if parseErr != nil || u.Scheme != "https" || u.Host != "checkout.stripe.com" || u.User != nil || !strings.HasPrefix(u.Path, "/c/pay/cs_test_") {
+			if parseErr != nil || u.Scheme != "https" || u.Host != "checkout.stripe.com" || u.User != nil || !isTestCheckoutPath(u.Path) {
 				return 0, nil, errPurchasesUnavailable
 			}
 		}
 		return http.StatusOK, singleShowCheckoutAnswer{SpaceID: out.Show.SpaceID, ShowID: out.Show.ShowID, ChargeID: out.ChargeID, State: out.State, URL: out.URL, RetryAfter: int64((out.RetryAfter + time.Second - 1) / time.Second), ReturnPath: out.ReturnPath, Terms: out.Terms}, nil
 	})
+}
+
+// isTestCheckoutPath accepts a Stripe-hosted TEST Checkout Session path,
+// /{segment}/pay/cs_test_…: Stripe serves both /c/pay/ and /g/pay/ (observed
+// on API 2026-10-28.endive), so only the segment's shape is fixed. LIVE
+// sessions (cs_live_) stay refused.
+func isTestCheckoutPath(p string) bool {
+	parts := strings.SplitN(strings.TrimPrefix(p, "/"), "/", 3)
+	if len(parts) != 3 || parts[0] == "" || parts[1] != "pay" || !strings.HasPrefix(parts[2], "cs_test_") || len(parts[2]) == len("cs_test_") {
+		return false
+	}
+	for _, c := range parts[0] {
+		if c < 'a' || c > 'z' {
+			return false
+		}
+	}
+	return true
 }

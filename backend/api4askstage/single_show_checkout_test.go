@@ -129,3 +129,28 @@ func TestSingleShowCheckoutHTTPRefusesNonTestURLAndStaleQuote(t *testing.T) {
 	require.Equal(t, http.StatusServiceUnavailable, reply.Code)
 	require.NotContains(t, reply.Body.String(), "cs_live_")
 }
+
+func TestIsTestCheckoutPath(t *testing.T) {
+	for p, want := range map[string]bool{
+		"/c/pay/cs_test_a1":      true,
+		"/g/pay/cs_test_a1":      true,
+		"/g/pay/cs_live_a1":      false,
+		"/g/pay/cs_test_":        false,
+		"/pay/cs_test_a1":        false,
+		"//pay/cs_test_a1":       false,
+		"/G/pay/cs_test_a1":      false,
+		"/c/x/pay/cs_test_a1":    false,
+		"/c/checkout/cs_test_a1": false,
+		"":                       false,
+	} {
+		require.Equal(t, want, isTestCheckoutPath(p), p)
+	}
+}
+
+func TestSingleShowCheckoutHTTPAcceptsGPayURL(t *testing.T) {
+	e, port, _, quote := singleCheckoutHTTP(t)
+	port.url = "https://checkout.stripe.com/g/pay/cs_test_gpay#fragment"
+	reply := e.do(http.MethodPost, PathOpenSingleShowCheckout, uidOwner, checkoutBody(t, quote))
+	require.Equal(t, http.StatusOK, reply.Code, reply.Body.String())
+	require.Contains(t, reply.Body.String(), "/g/pay/cs_test_gpay")
+}
