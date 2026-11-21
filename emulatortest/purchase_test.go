@@ -207,10 +207,10 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			quote, err := checkout.Quote(ctx, scope, purchaseChannel, tc.plan, request)
 			require.NoError(t, err)
 			require.Equal(t, offer.PaidCents, quote.AmountMinor)
-			_, err = checkout.Confirm(ctx, scope, purchaseChannel, tc.plan, quote.Revision, "other-request")
+			_, err = checkout.Confirm(ctx, scope, purchaseChannel, tc.plan, quote.Revision, "other-request", consented)
 			require.ErrorIs(t, err, s.ErrPurchaseQuoteChanged)
 			require.Empty(t, ports.order.ID)
-			url, err := checkout.Confirm(ctx, scope, purchaseChannel, tc.plan, quote.Revision, request)
+			url, err := checkout.Confirm(ctx, scope, purchaseChannel, tc.plan, quote.Revision, request, consented)
 			require.NoError(t, err)
 			require.NotEmpty(t, url)
 			ports.invoice.OrderID = ports.order.ID
@@ -298,3 +298,6 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 		})
 	}
 }
+
+// consented is the ticked current withdrawal-right line a new checkout carries.
+var consented = s.WithdrawalConsent{Accepted: true, Version: s.WithdrawalConsentVersion}
