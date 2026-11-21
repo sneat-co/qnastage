@@ -2,12 +2,13 @@
 id: no-way-on-air
 theme: No (working) way to get a viewer on air
 severity: 4
-frequency: 7
+frequency: 9
 platforms:
 - X
 - X Spaces
+- Reddit
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-21'
 posts:
 - url: https://x.com/CasedInSteel/status/2056168814446854349
   author: '@CasedInSteel'
@@ -51,13 +52,25 @@ posts:
   platform: X
   severity: 2
   gist: '"I wish some of these podcasts/shows could take callers. That''s the one thing I miss about AM radio."'
+- url: https://www.reddit.com/r/podcasting/comments/1rcmmfp/anyone_using_riverside_to_record_a_live_callin/
+  author: r/podcasting poster (username not shown in fetch)
+  date: ~2026 ("9mo ago")
+  platform: Reddit
+  severity: 3
+  gist: 'Call-in-radio style podcaster: "I''ve always wanted to record the show with a livestream audience so that I could pull callers directly from the audience instead of spending time finding and scheduling callers to call-in to ask questions."'
+- url: https://www.reddit.com/r/podcasting/comments/1va3iza/what_are_some_podcasting_platforms_that_take_live/
+  author: r/podcasting poster (username not shown in fetch)
+  date: 2026 (exact date not shown in fetch)
+  platform: Reddit
+  severity: 3
+  gist: '"I had a show on blog talk, that shut down. Then I went to podbean and that stopped live shows. Now I''m on Talshoe. What are some alternatives... I like the live caller feature."'
 ---
 
 # No (working) way to get a viewer on air
 
 Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows could take callers.
 
-**Posts found:** 7 · **Theme severity:** 4/5
+**Posts found:** 9 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -68,3 +81,5 @@ Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows c
 | 2026-09-23 | X Spaces | @ChristinaR26882 | 3 | "I requested to speak multiple times on her last Spaces and she ignored me." | [post](https://x.com/ChristinaR26882/status/2102873979765584153) |
 | 2026-04-27 | X | @AndrewClayTV (host) | 3 | Host: "I wish we could take callers on Xtra Points." | [post](https://x.com/AndrewClayTV/status/2048756513066418504) |
 | 2026-08-19 | X | @22brinks | 2 | "I wish some of these podcasts/shows could take callers. That's the one thing I miss about AM radio." | [post](https://x.com/22brinks/status/2090164502239248734) |
+| ~2026 ("9mo ago") | Reddit | r/podcasting poster (username not shown in fetch) | 3 | Call-in-radio style podcaster: "I've always wanted to record the show with a livestream audience so that I could pull callers directly from the audience instead of spending time finding and scheduling callers to call-in to ask questions." | [post](https://www.reddit.com/r/podcasting/comments/1rcmmfp/anyone_using_riverside_to_record_a_live_callin/) |
+| 2026 (exact date not shown in fetch) | Reddit | r/podcasting poster (username not shown in fetch) | 3 | "I had a show on blog talk, that shut down. Then I went to podbean and that stopped live shows. Now I'm on Talshoe. What are some alternatives... I like the live caller feature." | [post](https://www.reddit.com/r/podcasting/comments/1va3iza/what_are_some_podcasting_platforms_that_take_live/) |

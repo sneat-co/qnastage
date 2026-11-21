@@ -2,13 +2,13 @@
 id: unanswered-after-ama
 theme: Questions left unanswered after AMAs and lives
 severity: 3
-frequency: 7
+frequency: 8
 platforms:
 - X
 - X / YouTube live
 - X Spaces
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-21'
 posts:
 - url: https://x.com/cchronobreakk/status/2119419735003578640
   author: '@cchronobreakk'
@@ -52,13 +52,19 @@ posts:
   platform: X
   severity: 2
   gist: 'Portuguese: viewer says the host of a live Q&A deliberately ignored the many comments asking about one topic ("IGNORAR de PROPÓSITO os comentários"); trust lost when popular questions are skipped.'
+- url: https://x.com/007PanDemetrios/status/2123612715474366725
+  author: '@007PanDemetrios (343 followers, viewer)'
+  date: '2026-11-20'
+  platform: X
+  severity: 2
+  gist: 'About an "ask him anything" stream: "He also didn''t answer my question about aliens and went on a tangent... this stream was hard to watch"'
 ---
 
 # Questions left unanswered after AMAs and lives
 
 Viewers chase hosts afterwards because their AMA/live question was never answered or the session ended first.
 
-**Posts found:** 7 · **Theme severity:** 3/5
+**Posts found:** 8 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -69,3 +75,4 @@ Viewers chase hosts afterwards because their AMA/live question was never answere
 | 2026-09-12 | X | @DAMN_Adaobi | 2 | "You never answered my question from when you went live." | [post](https://x.com/DAMN_Adaobi/status/2098584775145766957) |
 | 2026-09-25 | X / YouTube live | @attackdog166816 | 2 | "You never answered my question during this stream... I asked you multiple times." | [post](https://x.com/attackdog166816/status/2103577613822251093) |
 | 2026-11-15 | X | @digigibe | 2 | Portuguese: viewer says the host of a live Q&A deliberately ignored the many comments asking about one topic ("IGNORAR de PROPÓSITO os comentários"); trust lost when popular questions are skipped. | [post](https://x.com/digigibe/status/2121756203885764961) |
+| 2026-11-20 | X | @007PanDemetrios (343 followers, viewer) | 2 | About an "ask him anything" stream: "He also didn't answer my question about aliens and went on a tangent... this stream was hard to watch" | [post](https://x.com/007PanDemetrios/status/2123612715474366725) |

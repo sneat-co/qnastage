@@ -9,9 +9,9 @@ platforms:
 - X
 audience:
 - platform: X
-  count: 19121
+  count: 19120
   source: https://x.com/LynchOnSports
-  as_of: '2026-11-20'
+  as_of: '2026-11-21'
 - platform: YouTube
   count: 2610
   source: https://www.youtube.com/channel/UCsK80SSNnnGkb2pwPgblMsA
@@ -31,7 +31,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: 'Betting-adjacent sponsors on channel (picks content): check fit'
 first_seen: '2026-11-17'
-last_checked: '2026-11-20'
+last_checked: '2026-11-21'
 ---
 
 # James Lynch (LynchOnSports)
@@ -54,3 +54,5 @@ Freelance MMA journalist and host who ends each live preview with a viewer Q&A: 
 Betting-adjacent sponsors on channel (picks content): check fit
 
 _Refreshed 2026-11-20 (run 5): X followers re-read: 19,121 (was 19,124)._
+
+_Refreshed 2026-11-21 (run 6): X followers re-read: 19,120 (was 19,121)._

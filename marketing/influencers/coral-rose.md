@@ -9,9 +9,9 @@ platforms:
 - radio
 audience:
 - platform: X
-  count: 15811
+  count: 15810
   source: https://x.com/coralroseradio
-  as_of: '2026-11-20'
+  as_of: '2026-11-21'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/coralroseradio/status/2121895874733216144
@@ -28,7 +28,7 @@ flags: Live sessions run on her company's event page, not YouTube/Twitch yet; al
 cohost_candidate: true
 cohost_note: Broadcast journalist / podcaster / speaker (X bio); interviewer track record to verify; no published rates found
 first_seen: '2026-11-17'
-last_checked: '2026-11-20'
+last_checked: '2026-11-21'
 ---
 
 # Coral Rose
@@ -52,3 +52,5 @@ Broadcast journalist and podcaster running live Q&A sessions with a co-host; fit
 Live sessions run on her company's event page, not YouTube/Twitch yet; also co-founder of an AI business (Datumra)
 
 _Refreshed 2026-11-20 (run 5): X followers re-read: 15,811 (was 15,811)._
+
+_Refreshed 2026-11-21 (run 6): X followers re-read: 15,810 (was 15,811)._
