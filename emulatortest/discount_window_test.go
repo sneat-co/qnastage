@@ -19,7 +19,9 @@ func TestDiscountedCheckoutMatchesPaymentusDirectCharges(t *testing.T) {
 		t.Fatalf("exhausted: %q, facade %q", directcharge.StateExhausted, f.SingleShowChargeExhausted)
 	}
 	// The open answer carries the latest payable expiry (#235).
-	var _ time.Time = p.DirectChargeOpenResult{}.CheckoutExpiresAt
+	// The type assertion is the point: the field must stay a time.Time.
+	expiresAt := func(at time.Time) time.Time { return at }
+	_ = expiresAt(p.DirectChargeOpenResult{}.CheckoutExpiresAt)
 	// Paymentus's minimum discount window, copied in facade4askstage tests.
 	if directcharge.MinCheckoutLife != 32*time.Minute {
 		t.Fatalf("MinCheckoutLife %v: update paymentusMinCheckoutLife in facade4askstage", directcharge.MinCheckoutLife)

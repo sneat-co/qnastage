@@ -161,7 +161,7 @@ func newDiscountCheckout(t *testing.T, tier string) *discountFixture {
 	port := &directPrepareStub{db: v.db, result: p.DirectChargeOpenResult{ChargeID: "dc_unit_original", State: "awaiting_payment", URL: "https://checkout.stripe.com/c/pay/cs_test_original"}}
 	v.f.singleShowCheckout = &SingleShowCheckoutConfig{Preparation: port, TaxCode: "txcd_10000000", Terms: unitSingleTerms()}
 	v.f.singleShowAudience = singleTierEvidence{tier: tier}
-	req := OpenSingleShowCheckoutRequest{ShowRequest: testReq, Currency: "EUR", Terms: SingleShowConsent{Accepted: true, Version: unitSingleTerms().Version, RefundTerms: unitSingleTerms().RefundTerms}}
+	req := OpenSingleShowCheckoutRequest{ShowRequest: testReq, Currency: "EUR", Terms: SingleShowConsent{Withdrawal: showpurchase.WithdrawalConsent{Accepted: true, Version: showpurchase.WithdrawalConsentVersion}, Accepted: true, Version: unitSingleTerms().Version, RefundTerms: unitSingleTerms().RefundTerms}}
 	s := v.readShow()
 	s.Channel.ChannelID = discChannelID
 	v.setRecord(dal4askstage.NewShowKey(v.show), s)

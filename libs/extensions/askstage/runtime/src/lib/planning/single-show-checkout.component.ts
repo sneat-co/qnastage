@@ -41,6 +41,10 @@ import {
   appliedDiscount,
   discountReasonText,
 } from './discount-links';
+import {
+  WithdrawalConsentComponent,
+  withdrawalConsentBody,
+} from './withdrawal-consent';
 
 // Entry: the existing organizer's single-show handoff on /:code. Checkout returns
 // to that same server-derived show address; a cold reload reads a fresh offer.
@@ -56,6 +60,7 @@ import {
     IonLabel,
     IonList,
     IonSpinner,
+    WithdrawalConsentComponent,
   ],
   styles: `
     :host {
@@ -181,10 +186,15 @@ import {
               </ion-checkbox>
             </ion-item>
           </ion-list>
+          <askstage-withdrawal-consent
+            [units]="1"
+            [disabled]="busy()"
+            [(accepted)]="withdrawal"
+          />
           <ion-button
             expand="block"
             data-test="open-single-show-checkout"
-            [disabled]="busy() || !accepted()"
+            [disabled]="busy() || !accepted() || !withdrawal()"
             (click)="open()"
             >Open TEST checkout</ion-button
           >
@@ -240,6 +250,8 @@ export class SingleShowCheckoutComponent {
     new Date(value).toLocaleString();
   protected readonly quote = signal<SingleShowQuote | undefined>(undefined);
   protected readonly accepted = signal(false);
+  /** The separate withdrawal-right line; reset with `accepted`. */
+  protected readonly withdrawal = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | undefined>(undefined);
   protected readonly message = signal<string | undefined>(undefined);
@@ -290,10 +302,15 @@ export class SingleShowCheckoutComponent {
     };
   }
 
+  private clearConsent(): void {
+    this.accepted.set(false);
+    this.withdrawal.set(false);
+  }
+
   private invalidate(): void {
     this.generation++;
     this.quote.set(undefined);
-    this.accepted.set(false);
+    this.clearConsent();
     this.busy.set(false);
     this.error.set(undefined);
     this.message.set(undefined);
@@ -313,7 +330,7 @@ export class SingleShowCheckoutComponent {
       return;
     const show = this.show();
     const generation = ++this.generation;
-    this.accepted.set(false);
+    this.clearConsent();
     this.quote.set(undefined);
     this.error.set(undefined);
     this.message.set(undefined);
@@ -344,6 +361,7 @@ export class SingleShowCheckoutComponent {
       !this.principal() ||
       this.busy() ||
       !this.accepted() ||
+      !this.withdrawal() ||
       !offer ||
       offer.spaceID !== show.spaceID ||
       offer.showID !== show.id
@@ -362,7 +380,7 @@ export class SingleShowCheckoutComponent {
         throw new Error('Incomplete offer');
       if (singleShowQuoteIdentity(fresh) !== singleShowQuoteIdentity(offer)) {
         this.quote.set(fresh);
-        this.accepted.set(false);
+        this.clearConsent();
         this.message.set(
           'The offer changed. Review the current details and agree again.',
         );
@@ -379,6 +397,7 @@ export class SingleShowCheckoutComponent {
           accepted: true,
           version: fresh.terms.version,
           refundTerms: fresh.terms.refundTerms,
+          withdrawal: withdrawalConsentBody(),
         },
       });
       if (!this.current(generation, show)) return;
@@ -414,7 +433,7 @@ export class SingleShowCheckoutComponent {
         );
         this.navigate(url);
       } else {
-        this.accepted.set(false);
+        this.clearConsent();
         this.quote.set(undefined);
         this.message.set(
           'Checkout has no payment link available yet. Refresh to check its current status.',
@@ -422,7 +441,7 @@ export class SingleShowCheckoutComponent {
       }
     } catch {
       if (this.current(generation, show)) {
-        this.accepted.set(false);
+        this.clearConsent();
         this.quote.set(undefined);
         this.error.set(
           'Checkout could not be opened. Refresh to check the current offer and retry safely.',

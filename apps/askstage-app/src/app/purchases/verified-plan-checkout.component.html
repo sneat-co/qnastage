@@ -188,7 +188,17 @@
         return ends the period and its remaining grants.
       </p>
     }
-    <button class="confirm" type="button" [disabled]="busy()" (click)="buy()">
+    <askstage-withdrawal-consent
+      [units]="units[q.plan]"
+      [disabled]="busy()"
+      [(accepted)]="withdrawal"
+    />
+    <button
+      class="confirm"
+      type="button"
+      [disabled]="busy() || !withdrawal()"
+      (click)="buy()"
+    >
       Continue to payment
     </button>
   }

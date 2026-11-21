@@ -317,7 +317,7 @@ func (x *discFixture) open(code string) (f.SingleShowCheckoutAnswer, error) {
 	x.quote = q
 	return x.f.OpenSingleShowCheckout(x.ctx, organiser, f.OpenSingleShowCheckoutRequest{ShowRequest: x.req(), Tier: q.Tier, PriceCents: q.PriceCents, Currency: q.Currency,
 		QuoteRevision: q.QuoteRevision, Channel: q.Channel, DiscountCodes: []string{code},
-		Terms: f.SingleShowConsent{Accepted: true, Version: q.Terms.Version, RefundTerms: q.Terms.RefundTerms}})
+		Terms: f.SingleShowConsent{Withdrawal: showpurchase.WithdrawalConsent{Accepted: true, Version: showpurchase.WithdrawalConsentVersion}, Accepted: true, Version: q.Terms.Version, RefundTerms: q.Terms.RefundTerms}})
 }
 
 func (x *discFixture) state(code string) *discount4invitus.FirstDiscountState {
