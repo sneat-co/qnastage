@@ -1,4 +1,7 @@
-import { ASKSTAGE_OPEN_CHECKOUT_PLANS } from './checkout-admission';
+import {
+  ASKSTAGE_CHECKOUT_PLANS_ANSWER,
+  ASKSTAGE_OPEN_CHECKOUT_PLANS,
+} from './checkout-admission';
 import { TestBed } from '@angular/core/testing';
 import {
   NavigationEnd,
@@ -58,7 +61,13 @@ describe('AskStage checkout offer amounts', () => {
 describe('public AskStage checkout route', () => {
   beforeEach(() =>
     TestBed.configureTestingModule({
-      providers: [provideRouter(askstageRouterRoutes)],
+      providers: [
+        provideRouter(askstageRouterRoutes),
+        {
+          provide: ASKSTAGE_CHECKOUT_PLANS_ANSWER,
+          useValue: () => Promise.resolve({ open: [] }),
+        },
+      ],
     }),
   );
   afterEach(() => TestBed.resetTestingModule());

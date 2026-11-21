@@ -91,6 +91,7 @@ func (a *API) routes() *http.ServeMux {
 		post(PathReviewShowRenewal, a.reviewShowRenewal)
 		post(PathAcceptShowRenewal, a.acceptShowRenewal)
 	}
+	public(PathCheckoutPlans, a.checkoutPlans)
 	public(PathLive, a.live)
 	public(PathList, a.list)
 	public(PathPage, a.page)

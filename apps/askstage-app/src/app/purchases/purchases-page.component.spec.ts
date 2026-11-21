@@ -13,6 +13,7 @@ import {
 import { BehaviorSubject, of } from 'rxjs';
 import { appRoutes } from '../app.routes';
 import {
+  ASKSTAGE_CHECKOUT_PLANS_ANSWER,
   ASKSTAGE_OPEN_CHECKOUT_PLANS,
   purchaseEntryGuard,
 } from '../checkout/checkout-admission';
@@ -129,6 +130,10 @@ describe('organizer purchase management', () => {
     api = createApi();
     TestBed.configureTestingModule({
       providers: [
+        {
+          provide: ASKSTAGE_CHECKOUT_PLANS_ANSWER,
+          useValue: () => Promise.resolve({ open: [] }),
+        },
         {
           provide: ASKSTAGE_OPEN_CHECKOUT_PLANS,
           useValue: ['single', 'pack5', 'pack10', 'weekly', 'monthly'],
