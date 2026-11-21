@@ -435,3 +435,48 @@ type getFaultTx struct {
 }
 
 func (t getFaultTx) Get(context.Context, record.Record) error { return t.err }
+
+// A claimant holding a live reserved first-purchase discount (an open
+// discounted checkout) can not claim: the claim would be the first purchase
+// and that checkout's payment would still consume the discount (no
+// stacking). A released claim, or a hold that has ended, does not block.
+func TestClaimFreeShows_DiscountHeld(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status  string
+		expires time.Duration
+		refused bool
+	}{
+		"reserved, live":  {dbo4invitus.DiscountClaimReserved, time.Hour, true},
+		"reserved, ended": {dbo4invitus.DiscountClaimReserved, 0, false},
+		"released":        {dbo4invitus.DiscountClaimReleased, time.Hour, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newFreeShowsWorld(t)
+			code := w.code(annEmail)
+			claim := &dbo4invitus.DiscountClaim{
+				Kind: dbo4invitus.DiscountKindVoucher, CodeID: "VOUCHER222", ReferrerUserID: "u-cara", PayerUserID: "u-ann",
+				Channel: dbo4invitus.DiscountChannel{Platform: "youtube", ChannelID: "UCann"}, SpaceID: "spann",
+				AmountOffMinor: 1500, ListMinor: 2900, PaidMinor: 1400, Units: 1,
+				Rail: dbo4invitus.DiscountRailHosted, ChargeRef: "ch1", Status: tc.status,
+				ReservedAt: w.now.Add(-time.Hour), ExpiresAt: w.now.Add(tc.expires),
+			}
+			if tc.status == dbo4invitus.DiscountClaimReleased {
+				at := w.now.Add(-time.Minute)
+				claim.ReleasedAt = &at
+			}
+			require.NoError(t, w.db.RunReadwriteTransaction(w.ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+				return tx.Set(ctx, record.NewRecordWithData(referral4invitus.ProductRecordKey("u-ann", dbo4invitus.AskStageProductID),
+					&referral4invitus.Record{DiscountClaim: claim}))
+			}))
+			_, err := w.f.ClaimFreeShows(w.as(annID), ann, ClaimFreeShowsRequest{Code: code, SpaceID: "spann"})
+			if tc.refused {
+				assert.ErrorIs(t, err, ErrFreeShowsDiscountHeld)
+				assert.Nil(t, w.grant("spann", code), "nothing is written")
+				assert.Nil(t, w.firstPurchase("u-ann"))
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, w.now, *w.firstPurchase("u-ann"))
+		})
+	}
+}

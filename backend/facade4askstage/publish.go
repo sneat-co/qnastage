@@ -122,7 +122,11 @@ func (f *Facade) publishTx(ctx context.Context, show dal4askstage.ShowRef, calle
 			if err := f.redemptionAudience.apply(s, evidence, now); err != nil {
 				return err
 			}
-			if err := f.purchasedShows.Reserve(ctx, tx, show, caller, s, now, entry.Start); err != nil {
+			funded, err := f.grantChannel(ctx, tx, caller, show, s)
+			if err != nil {
+				return err
+			}
+			if err := f.purchasedShows.Reserve(ctx, tx, show, caller, funded, now, entry.Start); err != nil {
 				return err
 			}
 		}
@@ -202,4 +206,26 @@ func publishedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, entry *ca
 		return plannedShow(show, s)
 	}
 	return datedShow(show, s, entry.Start.UTC(), entry.DurationMinutes)
+}
+
+// grantChannel is the show as its reservation sees it: with its channel's
+// immutable ID, so a channel free-show grant (founder: "Only that channel")
+// can fund it. A plan's channel gets its ID only at go-live; until then it is
+// the Space's one linked channel on the show's platform whose verified handle
+// is the show's (linkedChannelID, as for a single show's discount). Without
+// that proof the show is as stored and only email grants fund it. The show is
+// not rewritten: go-live keeps a show funded by a channel grant on that
+// channel (grantChannelGate). It only reads.
+func (f *Facade) grantChannel(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) (*dbo4askstage.ShowDbo, error) {
+	if s.Channel == nil || s.Channel.ChannelID != "" {
+		return s, nil
+	}
+	id, err := f.linkedChannelID(ctx, tx, caller, show.SpaceID, *s.Channel)
+	if err != nil || id == "" {
+		return s, err
+	}
+	funded, channel := *s, *s.Channel
+	channel.ChannelID = id
+	funded.Channel = &channel
+	return &funded, nil
 }

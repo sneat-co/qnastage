@@ -52,6 +52,11 @@ var (
 	// ErrFreeShowsChannelNotLinked: a channel code into a Space the channel
 	// is not linked to.
 	ErrFreeShowsChannelNotLinked = errors.New("askstage: link the channel to this Space first")
+	// ErrFreeShowsDiscountHeld: the claimant holds a live reserved
+	// first-purchase discount (an open discounted checkout). The claim is
+	// their first purchase, so it waits until that checkout is paid or its
+	// hold lapses: else both would count as the first (no stacking).
+	ErrFreeShowsDiscountHeld = errors.New("askstage: finish or let lapse your open discounted checkout first")
 )
 
 // FreeShowsClaimant is what the verified sign-in says about the claimant.
@@ -150,6 +155,9 @@ func (f *Facade) ClaimFreeShows(ctx context.Context, caller Caller, req ClaimFre
 		step, err := f.prepareFirstPurchaseTx(ctx, tx, caller.UserID, "", "free-shows:"+req.Code, now)
 		if err != nil {
 			return err
+		}
+		if step != nil && discountHeld(step.state, now) {
+			return ErrFreeShowsDiscountHeld
 		}
 		grant := &dbo4askstage.FreeShowGrantDbo{
 			CodeID: req.Code, GrantedByUserID: inv.FromUserID, ClaimantUserID: caller.UserID,
@@ -294,4 +302,12 @@ func grantChannelGate(ctx context.Context, tx dal.ReadwriteTransaction, show dal
 		return ErrGrantChannel
 	}
 	return nil
+}
+
+// discountHeld reports whether the payer holds a reserved first-purchase
+// discount claim whose hold has not lapsed at now: its checkout may still
+// be paid, and that payment would consume the discount after the claim.
+func discountHeld(st *discount4invitus.FirstDiscountState, now time.Time) bool {
+	c := st.User.DiscountClaim
+	return c != nil && c.Status == dbo4invitus.DiscountClaimReserved && c.ExpiresAt.After(now)
 }

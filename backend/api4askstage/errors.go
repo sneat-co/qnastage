@@ -76,6 +76,7 @@ var errorTable = []struct {
 	{[]error{facade4askstage.ErrFreeShowsNotYours}, apiError{http.StatusForbidden, "free_shows_not_yours", "This code is for another account or channel.", 0, ""}},
 	{[]error{facade4askstage.ErrFreeShowsEmailUnverified}, apiError{http.StatusForbidden, "email_not_verified", "Verify your email address, then claim the code again.", 0, ""}},
 	{[]error{facade4askstage.ErrFreeShowsChannelNotLinked}, apiError{http.StatusConflict, "channel_not_linked", "Link the channel to this team first.", 0, ""}},
+	{[]error{facade4askstage.ErrFreeShowsDiscountHeld}, apiError{http.StatusConflict, "discount_checkout_open", "Finish your open discounted checkout, or wait until its hold ends, then claim the code.", 0, ""}},
 	{[]error{facade4askstage.ErrFreeShowsUnavailable}, apiError{http.StatusServiceUnavailable, "free_shows_unavailable", "Free-show codes are not available right now.", 0, ""}},
 	{[]error{discount4invitus.ErrFreeShowsNotFound}, apiError{http.StatusNotFound, "free_shows_not_found", "No such free-show code.", 0, ""}},
 	{[]error{discount4invitus.ErrFreeShowsClaimed}, apiError{http.StatusConflict, "free_shows_claimed", "This code was already claimed.", 0, ""}},

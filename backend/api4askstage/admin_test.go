@@ -243,7 +243,7 @@ func TestClaimFreeShowsRoute(t *testing.T) {
 	assert.Equal(t, 503, w.Code)
 	assert.Contains(t, w.Body.String(), "free_shows_unavailable")
 	for err, status := range map[error]int{
-		f.ErrFreeShowsNotYours: 403, f.ErrFreeShowsEmailUnverified: 403, f.ErrFreeShowsChannelNotLinked: 409, discount4invitus.ErrFreeShowsNotFound: 404,
+		f.ErrFreeShowsNotYours: 403, f.ErrFreeShowsEmailUnverified: 403, f.ErrFreeShowsChannelNotLinked: 409, f.ErrFreeShowsDiscountHeld: 409, discount4invitus.ErrFreeShowsNotFound: 404,
 		discount4invitus.ErrFreeShowsClaimed: 409, discount4invitus.ErrFreeShowsClosed: 410, discount4invitus.ErrBadFreeShows: 400,
 	} {
 		assert.Equal(t, status, classify(err).Status, err.Error())

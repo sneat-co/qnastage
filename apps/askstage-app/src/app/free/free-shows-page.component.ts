@@ -84,6 +84,8 @@ const REFUSALS: Record<string, string> = {
   free_shows_closed: 'This code was revoked or has expired.',
   free_shows_not_found: 'There is no such code. Check the link.',
   email_not_verified: 'Verify your email address, then claim the code again.',
+  discount_checkout_open:
+    'You have an open discounted checkout. Finish it, or wait until its hold ends, then claim the code.',
   unauthenticated: 'Sign in again to claim this code.',
   forbidden: 'Only an owner or admin of this team can claim shows for it.',
   free_shows_unavailable:

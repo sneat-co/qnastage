@@ -190,6 +190,14 @@ describe('FreeShowsPageComponent', () => {
     expect(
       refusalText(
         new HttpErrorResponse({
+          status: 409,
+          error: { error: { code: 'discount_checkout_open' } },
+        }),
+      ),
+    ).toContain('open discounted checkout');
+    expect(
+      refusalText(
+        new HttpErrorResponse({
           status: 401,
           error: { error: { code: 'unauthenticated' } },
         }),

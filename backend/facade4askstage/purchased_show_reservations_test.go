@@ -20,6 +20,7 @@ type reservationStore struct {
 	publishErr, bindingErr, saveErr, evidenceErr error
 	delivered                                    bool
 	evidenceReads                                int
+	seen                                         *dbo4askstage.ShowDbo // the show ReadForPublish was given
 }
 
 func reservationKey(show dal4askstage.ShowRef) *record.Key {
@@ -32,7 +33,8 @@ func readReservation(ctx context.Context, tx dal.ReadwriteTransaction, show dal4
 	return b, err
 }
 
-func (s *reservationStore) ReadForPublish(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, _ Caller, _ *dbo4askstage.ShowDbo) (Booking, error) {
+func (s *reservationStore) ReadForPublish(ctx context.Context, tx dal.ReadwriteTransaction, show dal4askstage.ShowRef, _ Caller, stored *dbo4askstage.ShowDbo) (Booking, error) {
+	s.seen = stored
 	if s.publishErr != nil {
 		return Booking{}, s.publishErr
 	}
@@ -433,4 +435,77 @@ func TestGrantFundedShowStaysOnItsChannel(t *testing.T) {
 	if len(v.stream.starts) != 0 {
 		t.Fatal("a grant-funded show streamed to a pasted key")
 	}
+}
+
+// A plan's channel has no ID until go-live, so the reservation is given the
+// Space's one linked channel on the show's platform whose verified handle is
+// the show's: a channel free-show grant for it can then fund the show. The
+// stored show is not rewritten. Without that proof the show is as stored; a
+// failing channel port fails the publish, writing nothing.
+func TestPaidShowReservationSeesVerifiedChannel(t *testing.T) {
+	link := func(v *paidShowFixture, id string) {
+		v.t.Helper()
+		wantErr(v.t, v.db.RunReadwriteTransaction(v.t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+			return LinkSpaceChannel(ctx, tx, v.show.SpaceID, dbo4askstage.SpaceChannel{Platform: "youtube", ChannelID: id})
+		}), nil)
+	}
+	verified := []StreamChannel{{Platform: "youtube", ChannelID: "UCbob", Handle: "@studio_q"}}
+
+	v := newPaidPlan(t)
+	link(v, "UCbob")
+	v.f.streamChannels = &fakeChannels{channels: verified}
+	v.publish()
+	if v.store.seen == nil || v.store.seen.Channel.ChannelID != "UCbob" || v.store.seen.Channel.Handle != "studio_q" {
+		t.Fatalf("reservation saw %+v", v.store.seen)
+	}
+	if s := readRecord[dbo4askstage.ShowDbo](t, v.db, dal4askstage.NewShowKey(v.show)); s.Channel.ChannelID != "" {
+		t.Fatalf("the show was rewritten: %+v", s.Channel)
+	}
+
+	for name, setup := range map[string]func(*paidShowFixture){
+		"not linked": func(v *paidShowFixture) { v.f.streamChannels = &fakeChannels{channels: verified} },
+		"other handle": func(v *paidShowFixture) {
+			link(v, "UCbob")
+			v.f.streamChannels = &fakeChannels{channels: []StreamChannel{{Platform: "youtube", ChannelID: "UCbob", Handle: "@other"}}}
+		},
+		"no port": func(v *paidShowFixture) { link(v, "UCbob") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := newPaidPlan(t)
+			setup(v)
+			v.publish()
+			if v.store.seen == nil || v.store.seen.Channel.ChannelID != "" {
+				t.Fatalf("reservation saw %+v", v.store.seen)
+			}
+		})
+	}
+
+	t.Run("channel already identified", func(t *testing.T) {
+		v := newPaidPlan(t)
+		s := readRecord[dbo4askstage.ShowDbo](t, v.db, dal4askstage.NewShowKey(v.show))
+		s.Channel.ChannelID = "UCset"
+		v.setRecord(dal4askstage.NewShowKey(v.show), s)
+		v.f.streamChannels = &fakeChannels{listErr: errFault} // never asked
+		v.publish()
+		if v.store.seen.Channel.ChannelID != "UCset" {
+			t.Fatalf("reservation saw %+v", v.store.seen.Channel)
+		}
+	})
+
+	t.Run("port down", func(t *testing.T) {
+		v := newPaidPlan(t)
+		link(v, "UCbob")
+		v.f.streamChannels = &fakeChannels{listErr: errFault}
+		before := v.snapshot(reservationKey(v.show), entryKey(v.show))
+		_, err := v.f.PublishShow(t.Context(), organiser, v.req().ShowRequest)
+		if err == nil {
+			t.Fatal("published without the channel port")
+		}
+		if after := v.snapshot(reservationKey(v.show), entryKey(v.show)); !maps.Equal(before, after) {
+			t.Fatalf("failed publish changed stored state: before %v, after %v", before, after)
+		}
+		if v.store.seen != nil {
+			t.Fatal("reserved without the channel's proof")
+		}
+	})
 }
