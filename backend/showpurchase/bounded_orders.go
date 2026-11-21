@@ -82,7 +82,7 @@ func (b *BoundedOrders) AdmitAudienceOrder(ctx context.Context, scope Scope, req
 	if err := b.admission.Check(); err != nil {
 		return Order{}, err
 	}
-	if !ValidCheckoutRequestID(request) || scope != want.Scope || b.CheckCheckoutPlan(want.Offer.Plan) != nil {
+	if !ValidCheckoutRequestID(request) || scope != want.Scope || b.CheckCheckoutPlan(want.Offer.Plan) != nil || !want.consented() {
 		return Order{}, ErrInvalid
 	}
 	if !b.now().Before(want.AdmitBefore) {
@@ -90,6 +90,7 @@ func (b *BoundedOrders) AdmitAudienceOrder(ctx context.Context, scope Scope, req
 	}
 	o := want.Order
 	o.ID = boundedRequestOrder(scope, request)
+	ctx = WithCheckoutConsent(ctx, want.ConsentVersion)
 	if pack, ok := b.packRail(o.Offer.Plan); ok {
 		got, err := pack.AdmitPackOrder(ctx, o)
 		if err != nil {

@@ -18,3 +18,15 @@ func TestWithdrawalConsentValid(t *testing.T) {
 		}
 	}
 }
+
+// consented is the ticked current withdrawal-right line every new checkout carries.
+var consented = WithdrawalConsent{Accepted: true, Version: WithdrawalConsentVersion}
+
+func TestCheckoutConsentContext(t *testing.T) {
+	if got := CheckoutConsent(t.Context()); got != "" {
+		t.Fatalf("no consent: %q", got)
+	}
+	if got := CheckoutConsent(WithCheckoutConsent(t.Context(), WithdrawalConsentVersion)); got != WithdrawalConsentVersion {
+		t.Fatalf("consent: %q", got)
+	}
+}

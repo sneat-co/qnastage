@@ -224,13 +224,13 @@ func TestRecurringAdmissionRequiresBoundedProviderForQuoteAndReplay(t *testing.T
 	c, a, scope, locator := audienceEnv(t)
 	q, err := c.Quote(ctx, scope, locator, "weekly", "renewal")
 	require.NoError(t, err)
-	_, err = c.Confirm(ctx, scope, locator, "weekly", q.Revision, "renewal")
+	_, err = c.Confirm(ctx, scope, locator, "weekly", q.Revision, "renewal", consented)
 	require.NoError(t, err)
 	require.Len(t, a.posted, 1)
 	c.payments = struct{ HostedCheckout }{a}
 	_, err = c.Quote(ctx, scope, locator, "weekly", "renewal")
 	require.ErrorIs(t, err, ErrCheckoutPlanUnavailable)
-	_, err = c.Confirm(ctx, scope, locator, "weekly", q.Revision, "renewal")
+	_, err = c.Confirm(ctx, scope, locator, "weekly", q.Revision, "renewal", consented)
 	require.ErrorIs(t, err, ErrCheckoutPlanUnavailable)
 	require.Len(t, a.posted, 1)
 }
@@ -262,16 +262,16 @@ func TestCompetingSamePriceRecurringLocatorCannotReplaceOriginalSignedBinding(t 
 	key := "same-key"
 	q, err := c.Quote(t.Context(), scope, loc, "weekly", key)
 	require.NoError(t, err)
-	_, err = c.Confirm(t.Context(), scope, loc, "weekly", q.Revision, key)
+	_, err = c.Confirm(t.Context(), scope, loc, "weekly", q.Revision, key, consented)
 	require.NoError(t, err)
 	p.evidence.ChannelID = "UCbbbbbbbbbbbbbbbbbbbbbb"
 	other, err := c.Quote(t.Context(), scope, loc, "weekly", key)
 	require.NoError(t, err)
-	_, err = c.Confirm(t.Context(), scope, loc, "weekly", other.Revision, key)
+	_, err = c.Confirm(t.Context(), scope, loc, "weekly", other.Revision, key, consented)
 	require.ErrorIs(t, err, ErrConflict)
 	require.Len(t, p.posted, 1)
 	p.bindErr = errors.New("terms unavailable")
-	_, err = c.Confirm(t.Context(), scope, loc, "weekly", q.Revision, key)
+	_, err = c.Confirm(t.Context(), scope, loc, "weekly", q.Revision, key, consented)
 	require.ErrorIs(t, err, p.bindErr)
 	require.Len(t, p.posted, 1)
 }

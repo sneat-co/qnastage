@@ -138,7 +138,7 @@ func (a *API) purchaseCheckout(w http.ResponseWriter, r *http.Request, f *facade
 		if a.options.PurchaseAudienceCheckout == nil || !a.options.RedemptionAudience.Ready() {
 			return 0, nil, errPurchasesUnavailable
 		}
-		raw, err := a.options.PurchaseAudienceCheckout.Confirm(r.Context(), scope, b.Channel, b.Plan, b.Revision, b.RequestID)
+		raw, err := a.options.PurchaseAudienceCheckout.Confirm(r.Context(), scope, b.Channel, b.Plan, b.Revision, b.RequestID, b.Consent)
 		if err != nil {
 			return 0, nil, purchaseError(err)
 		}

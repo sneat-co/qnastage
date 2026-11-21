@@ -171,6 +171,9 @@ type ShowTerms struct {
 	RefundTerms string    `json:"refundTerms" firestore:"refundTerms"`
 	By          string    `json:"by" firestore:"by"`
 	At          time.Time `json:"at" firestore:"at"`
+	// Withdrawal is the version of the EU withdrawal-right line the payer
+	// ticked with these terms (By, At). Absent on terms accepted before it.
+	Withdrawal string `json:"withdrawal,omitempty" firestore:"withdrawal,omitempty"`
 }
 
 // ShowSettings is the show record's "settings".
