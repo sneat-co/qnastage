@@ -9,7 +9,7 @@ import {
 import { Router, type CanActivateFn } from '@angular/router';
 import { SneatApiService } from '@sneat/api';
 import { sneatAuthGuard } from '@sneat/auth-core';
-import { firstValueFrom, isObservable } from 'rxjs';
+import { firstValueFrom, isObservable, timeout } from 'rxjs';
 import { checkoutSelection, type CheckoutPlan } from './checkout-selection';
 
 /** Plans whose new-buyer flow this build offers (the local TEST build). The server verifies every purchase. */
@@ -27,6 +27,11 @@ export function checkoutOpen(
 /** The only plans the server's answer can open: plans and single shows have no LIVE rail. */
 const servablePlans: readonly CheckoutPlan[] = ['pack5', 'pack10'];
 
+/** How long a navigation waits for the answer; a slower answer leaves plans closed. */
+const answerTimeoutMs = 5000;
+/** After a failed answer, the next load waits this long before asking again. */
+const retryAfterMs = 30000;
+
 /** Reads the server's admission answer (GET askstage/checkout_plans, public). */
 export const ASKSTAGE_CHECKOUT_PLANS_ANSWER = new InjectionToken<
   () => Promise<unknown>
@@ -38,7 +43,8 @@ export const ASKSTAGE_CHECKOUT_PLANS_ANSWER = new InjectionToken<
       firstValueFrom(
         injector
           .get(SneatApiService)
-          .getAsAnonymous<unknown>('askstage/checkout_plans'),
+          .getAsAnonymous<unknown>('askstage/checkout_plans')
+          .pipe(timeout(answerTimeoutMs)),
       );
   },
 });
@@ -58,10 +64,14 @@ export class ServedCheckoutPlans {
     void this.load();
   }
 
-  /** Loads the answer once; a failed load is retried on the next call. */
+  private retryAt = 0;
+
+  /** Loads the answer once; a failed load is retried after a short pause. */
   load(): Promise<void> {
+    if (!this.loading && Date.now() < this.retryAt) return Promise.resolve();
     this.loading ??= this.fetch().catch(() => {
       this.loading = undefined;
+      this.retryAt = Date.now() + retryAfterMs;
     });
     return this.loading;
   }

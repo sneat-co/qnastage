@@ -19,6 +19,8 @@ import (
 // each original output to its actual receiver. It must independently certify
 // continuous media receipt within each span. Instance uptime, two positive
 // samples or an archive's container duration cannot establish such a span.
+// D12 (L72, 2026-11-21) accepts YouTube's own broadcast record
+// (YouTubeFinalDestinations) as that receipt.
 type FinalDestinationReader func(context.Context, dal.ReadTransaction, dal4askstage.ShowRef) (FinalDestinationReport, error)
 
 type FinalDestinationReport struct {

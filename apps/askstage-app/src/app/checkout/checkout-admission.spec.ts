@@ -9,7 +9,7 @@ import {
 } from '@angular/router';
 import { SneatApiService } from '@sneat/api';
 import { AuthStatuses, SneatAuthStateService } from '@sneat/auth-core';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, NEVER, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   ASKSTAGE_CHECKOUT_PLANS_ANSWER,
@@ -76,18 +76,56 @@ describe('the server opens pack checkout', () => {
     },
   );
 
-  it('stays closed when the answer fails, and asks again next time', async () => {
-    const answer = vi
-      .fn<() => Promise<unknown>>()
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValue({ open: ['pack5'] });
-    const plans = setup(answer);
-    await plans.load();
-    expect(plans.isOpen('pack5')).toBe(false);
-    await plans.load();
-    expect(plans.isOpen('pack5')).toBe(true);
-    await plans.load();
-    expect(answer).toHaveBeenCalledTimes(2);
+  it('stays closed when the answer fails, and asks again after a pause', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const answer = vi
+        .fn<() => Promise<unknown>>()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue({ open: ['pack5'] });
+      const plans = setup(answer);
+      await plans.load();
+      expect(plans.isOpen('pack5')).toBe(false);
+      await plans.load();
+      expect(answer).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() + 30001);
+      await plans.load();
+      expect(plans.isOpen('pack5')).toBe(true);
+      await plans.load();
+      expect(answer).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives up on a slow answer and stays closed', async () => {
+    vi.useFakeTimers();
+    const getAsAnonymous = vi.fn(() => NEVER);
+    try {
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: SneatApiService,
+            useValue: { getAsAnonymous },
+          },
+        ],
+      });
+      const plans = TestBed.inject(ServedCheckoutPlans);
+      const loaded = plans.load();
+      await vi.advanceTimersByTimeAsync(5001);
+      await loaded;
+      expect(plans.isOpen('pack5')).toBe(false);
+      expect(getAsAnonymous).toHaveBeenCalledTimes(1);
+      // A timeout pauses like a failure: no request until 30 s have passed.
+      await vi.advanceTimersByTimeAsync(29_000);
+      await plans.load();
+      expect(getAsAnonymous).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      void plans.load();
+      expect(getAsAnonymous).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps this build's own open plans", async () => {
