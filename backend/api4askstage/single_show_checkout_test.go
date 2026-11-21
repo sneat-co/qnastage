@@ -97,6 +97,7 @@ func TestSingleShowCheckoutHTTPAuthConsentAndRepeat(t *testing.T) {
 	require.Equal(t, "checkout", s.Charge.State)
 	require.Equal(t, uidOwner, s.Terms.By)
 	require.Equal(t, quote.Terms.Version, s.Terms.Version)
+	require.Equal(t, showpurchase.WithdrawalConsentVersion, s.Terms.Withdrawal)
 	retry := e.must(http.MethodPost, PathOpenSingleShowCheckout, uidOwner, body)
 	require.JSONEq(t, reply.Body.String(), retry.Body.String())
 	require.Equal(t, 2, port.opens)

@@ -31,7 +31,7 @@ func TestObservePriorCheckout(t *testing.T) {
 			observer, err := NewCheckoutObserver(c.keys, a, read)
 			require.NoError(t, err)
 			observe := func() (string, error) { return observer.Observe(ctx, scope, ch, plan, token, "attempt") }
-			a.existing = AudienceOrder{}
+			a.existing = AudienceOrder{ConsentVersion: WithdrawalConsentVersion}
 			state, err := observe()
 			require.NoError(t, err)
 			require.Equal(t, "pending", state)

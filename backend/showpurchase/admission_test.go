@@ -62,21 +62,21 @@ func TestAdmissionStopBlocksQuotesAndExistingOrderCheckoutRecovery(t *testing.T)
 			reads := a.resolves
 			_, err = stopped.Quote(t.Context(), scope, locator, plan, "another")
 			require.ErrorIs(t, err, ErrAdmissionStopped)
-			_, err = stopped.Confirm(t.Context(), scope, locator, plan, q.Revision, "request")
+			_, err = stopped.Confirm(t.Context(), scope, locator, plan, q.Revision, "request", consented)
 			require.ErrorIs(t, err, ErrAdmissionStopped)
 			require.Equal(t, reads, a.resolves)
 			require.Empty(t, a.existing.ID)
 			require.Empty(t, a.posted)
-			_, err = open.Confirm(t.Context(), scope, locator, plan, q.Revision, "request")
+			_, err = open.Confirm(t.Context(), scope, locator, plan, q.Revision, "request", consented)
 			require.NoError(t, err)
 			original := a.existing
-			_, err = stopped.Confirm(t.Context(), scope, locator, plan, q.Revision, "request")
+			_, err = stopped.Confirm(t.Context(), scope, locator, plan, q.Revision, "request", consented)
 			require.ErrorIs(t, err, ErrAdmissionStopped)
 			require.Equal(t, original, a.existing)
 			require.Len(t, a.posted, 1)
 			reopened, err := NewAudienceCheckout(a, a, a, open.now, open.maxEvidenceAge, open.keys, AdmissionPolicy{})
 			require.NoError(t, err)
-			_, err = reopened.Confirm(t.Context(), scope, locator, plan, q.Revision, "request")
+			_, err = reopened.Confirm(t.Context(), scope, locator, plan, q.Revision, "request", consented)
 			require.NoError(t, err)
 			require.Len(t, a.posted, 2)
 		})
@@ -90,7 +90,7 @@ func TestAdmissionStopProtectsDirectBoundedOrderEntryPoints(t *testing.T) {
 	require.NoError(t, err)
 	for _, plan := range []string{"pack5", "weekly"} {
 		offer, _ := SelectOffer(plan, "0")
-		want := AudienceOrder{Order: Order{Scope: scope, Offer: offer}, Audience: VerifiedAudience{Platform: "youtube", ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa"}, AdmitBefore: time.Now().Add(time.Minute)}
+		want := AudienceOrder{ConsentVersion: WithdrawalConsentVersion, Order: Order{Scope: scope, Offer: offer}, Audience: VerifiedAudience{Platform: "youtube", ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa"}, AdmitBefore: time.Now().Add(time.Minute)}
 		_, err = stopped.AdmitAudienceOrder(t.Context(), scope, "request", want)
 		require.ErrorIs(t, err, ErrAdmissionStopped)
 	}
@@ -104,7 +104,7 @@ func TestAdmissionStopProtectsDirectBoundedOrderEntryPoints(t *testing.T) {
 	reopened, err := NewBoundedOrders(rail, c.keys, "test", "acct_one", time.Now, AdmissionPolicy{})
 	require.NoError(t, err)
 	offer, _ := SelectOffer("pack5", "0")
-	order, err := reopened.AdmitAudienceOrder(t.Context(), scope, "request", AudienceOrder{Order: Order{Scope: scope, Offer: offer}, AdmitBefore: time.Now().Add(time.Minute)})
+	order, err := reopened.AdmitAudienceOrder(t.Context(), scope, "request", AudienceOrder{ConsentVersion: WithdrawalConsentVersion, Order: Order{Scope: scope, Offer: offer}, AdmitBefore: time.Now().Add(time.Minute)})
 	require.NoError(t, err)
 	_, err = reopened.Checkout(t.Context(), order)
 	require.NoError(t, err)

@@ -1,5 +1,7 @@
 package showpurchase
 
+import "context"
+
 // WithdrawalConsentVersion names the exact checkout line in which the payer
 // asks for performance to start inside the 14-day withdrawal period and
 // acknowledges losing the withdrawal right once it is performed (EU Consumer
@@ -19,4 +21,19 @@ type WithdrawalConsent struct {
 // Valid reports whether the payer ticked the current line.
 func (c WithdrawalConsent) Valid() bool {
 	return c.Accepted && c.Version == WithdrawalConsentVersion
+}
+
+type checkoutConsentKey struct{}
+
+// WithCheckoutConsent hands an admission's consent version to a host rail
+// whose port takes only the Order (PackOrderRail, BoundedOrderRail). The
+// rail records it on the Paymentus order (TestHostedOrder.Consent).
+func WithCheckoutConsent(ctx context.Context, version string) context.Context {
+	return context.WithValue(ctx, checkoutConsentKey{}, version)
+}
+
+// CheckoutConsent is the consent version WithCheckoutConsent set, or "".
+func CheckoutConsent(ctx context.Context) string {
+	v, _ := ctx.Value(checkoutConsentKey{}).(string)
+	return v
 }

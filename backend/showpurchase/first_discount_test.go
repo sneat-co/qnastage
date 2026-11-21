@@ -99,11 +99,11 @@ func TestDiscountedPackQuoteReserveAdmitSettle(t *testing.T) {
 	require.Equal(t, ChannelIdentity{Platform: "youtube", ID: "UCaaaaaaaaaaaaaaaaaaaaaa"}, desk.quoted[1].Channel)
 
 	desk.reserveErr = errDiscountDesk
-	_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+	_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 	require.ErrorIs(t, err, errDiscountDesk)
 	require.Zero(t, rail.admissions)
 	desk.reserveErr = nil
-	url, err := c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+	url, err := c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 	require.NoError(t, err)
 	require.Equal(t, "hosted", url)
 	require.Equal(t, boundedRequestOrder(scope, "req"), desk.reserved[1].OrderID)
@@ -112,7 +112,7 @@ func TestDiscountedPackQuoteReserveAdmitSettle(t *testing.T) {
 	require.Equal(t, int64(7500), rail.row.AmountMinor)
 
 	// The undiscounted quote does not match the discounted order.
-	_, err = c.Confirm(ctx, scope, loc, "pack5", plain.Revision, "req")
+	_, err = c.Confirm(ctx, scope, loc, "pack5", plain.Revision, "req", consented)
 	require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 
 	order, found, err := c.orders.OriginalAudienceOrder(ctx, scope, "req")
@@ -136,7 +136,7 @@ func TestDiscountedPackQuoteReserveAdmitSettle(t *testing.T) {
 
 	// An expired unpaid checkout releases its claim.
 	rail.openErr = p.ErrTestHostedExpired
-	_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+	_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 	require.ErrorIs(t, err, ErrCheckoutExpiredUnpaid)
 	require.Equal(t, []Order{order}, desk.released)
 	require.Equal(t, []ReleaseProof{ReleaseHostedExpired}, desk.proofs)
@@ -150,7 +150,7 @@ func TestDiscountedPackRefusals(t *testing.T) {
 		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
 		require.NoError(t, err)
 		require.Equal(t, "own_discount", q.Discount.Reason)
-		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 		require.NoError(t, err)
 		require.Empty(t, desk.reserved)
 		require.Equal(t, p.HostedDiscount{}, rail.row.Discount)
@@ -160,7 +160,7 @@ func TestDiscountedPackRefusals(t *testing.T) {
 		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
 		require.NoError(t, err)
 		c.discounts = nil
-		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 		require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 		require.Zero(t, rail.admissions)
 	})
@@ -179,7 +179,7 @@ func TestDiscountedPackRefusals(t *testing.T) {
 		q, err := c.Quote(ctx, scope, loc, "pack5", "req")
 		require.NoError(t, err)
 		rail.openErr = p.ErrTestHostedExpired
-		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 		require.ErrorIs(t, err, ErrCheckoutExpiredUnpaid)
 		require.Empty(t, desk.released)
 	})
@@ -190,7 +190,7 @@ func TestDiscountedPackRefusals(t *testing.T) {
 		// The claim held cannot outlive a session admitted now: admission is
 		// refused before the rail is asked.
 		desk.until = c.now().Add(HostedSessionLife)
-		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 		require.ErrorIs(t, err, ErrNotAdmitted)
 		require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 		require.Zero(t, rail.admissions)
@@ -203,7 +203,7 @@ func TestDiscountedPackRefusals(t *testing.T) {
 		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
 		require.NoError(t, err)
 		rail.admitErr = errDiscountDesk // a timeout or transport error: it may have committed
-		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 		require.ErrorIs(t, err, errDiscountDesk)
 		require.NotErrorIs(t, err, ErrNotAdmitted)
 		require.Empty(t, desk.released) // its hold expires by itself
@@ -213,7 +213,7 @@ func TestDiscountedPackRefusals(t *testing.T) {
 		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
 		require.NoError(t, err)
 		rail.openErr = errDiscountDesk
-		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 		require.ErrorIs(t, err, errDiscountDesk)
 		require.Empty(t, desk.released) // a session may exist and be paid
 	})
@@ -228,7 +228,7 @@ func TestDiscountedPackRefusals(t *testing.T) {
 			q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
 			require.NoError(t, err)
 			desk.held = held
-			_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+			_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 			require.ErrorIs(t, err, ErrPurchaseQuoteChanged, name)
 			require.Zero(t, rail.opens, name)
 			require.Empty(t, desk.released, name)
@@ -237,12 +237,12 @@ func TestDiscountedPackRefusals(t *testing.T) {
 		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
 		require.NoError(t, err)
 		desk.held = func(Order) (time.Time, bool, error) { return time.Time{}, false, errDiscountDesk }
-		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 		require.ErrorIs(t, err, errDiscountDesk)
 		require.Zero(t, rail.opens)
 		// Discounts withdrawn: a discounted order is not opened.
 		c.discounts = nil
-		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 		require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 	})
 	t.Run("admitted order lost its discount", func(t *testing.T) {
@@ -253,7 +253,7 @@ func TestDiscountedPackRefusals(t *testing.T) {
 		price := packPrices()["askstage_pack5_0_v1"]
 		rail.row.SKU, rail.row.PriceID, rail.row.AmountMinor = price.LookupKey, price.ID, price.AmountMinor
 		rail.reported = new(bool) // a definitive miss, then Admit answers this undiscounted row
-		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 		require.ErrorIs(t, err, ErrConflict)
 	})
 }
@@ -316,7 +316,7 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 		rail.createdAt = time.Time{}
 		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
 		require.NoError(t, err)
-		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req")
+		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
 		require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 		require.Zero(t, rail.opens)
 
@@ -356,7 +356,7 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 		c.releaseUnadmitted(ctx, scope, "req", want, fmt.Errorf("%w: %w", ErrNotAdmitted, ErrInvalid))
 		require.Len(t, desk.released, 1)
 		// Nothing reserved: nothing to release.
-		c.releaseUnadmitted(ctx, scope, "req", AudienceOrder{}, fmt.Errorf("%w: %w", ErrNotAdmitted, ErrInvalid))
+		c.releaseUnadmitted(ctx, scope, "req", AudienceOrder{ConsentVersion: WithdrawalConsentVersion}, fmt.Errorf("%w: %w", ErrNotAdmitted, ErrInvalid))
 		require.Len(t, desk.released, 1)
 		// An ambiguous failure: kept.
 		c.releaseUnadmitted(ctx, scope, "req", want, errDiscountDesk)
@@ -367,7 +367,7 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 		c, _, desk, scope, _ := discountedPacks(t)
 		ids, _ := c.discountIDs()
 		for _, admitIn := range []time.Duration{time.Minute, 3 * time.Hour} {
-			want := AudienceOrder{Scope: scope, Offer: Offer{Plan: "pack5", Tier: "0", Units: 5, PaidCents: 7500, SingleCents: 1900}, AdmitBefore: c.now().Add(admitIn)}
+			want := AudienceOrder{ConsentVersion: WithdrawalConsentVersion, Scope: scope, Offer: Offer{Plan: "pack5", Tier: "0", Units: 5, PaidCents: 7500, SingleCents: 1900}, AdmitBefore: c.now().Add(admitIn)}
 			d := desk.quote
 			require.NoError(t, c.reservePackDiscount(ctx, &want, "req", &d))
 			latest := c.now().Add(PackDiscountHold - HostedSessionLife - ReleaseSkew)
@@ -379,7 +379,7 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 	t.Run("a retried confirm admits by the held claim's expiry", func(t *testing.T) {
 		c, _, desk, scope, _ := discountedPacks(t)
 		desk.until = c.now().Add(HostedSessionLife + 10*time.Minute) // the claim held by the first try
-		want := AudienceOrder{Scope: scope, Offer: Offer{Plan: "pack5", Tier: "0", Units: 5, PaidCents: 7500, SingleCents: 1900}, AdmitBefore: c.now().Add(time.Hour)}
+		want := AudienceOrder{ConsentVersion: WithdrawalConsentVersion, Scope: scope, Offer: Offer{Plan: "pack5", Tier: "0", Units: 5, PaidCents: 7500, SingleCents: 1900}, AdmitBefore: c.now().Add(time.Hour)}
 		d := desk.quote
 		require.NoError(t, c.reservePackDiscount(ctx, &want, "req", &d))
 		require.Equal(t, 10*time.Minute-ReleaseSkew, want.AdmitBefore.Sub(c.now())) // the session ends ReleaseSkew before the claim
@@ -394,7 +394,7 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 	})
 	t.Run("a subscription with discount IDs says why none applies", func(t *testing.T) {
 		c, _, desk, _, _ := discountedPacks(t)
-		d, err := c.packDiscount(ctx, AudienceOrder{Offer: Offer{Plan: "weekly", PaidCents: 2000}}, []string{"ABCDEFGH"})
+		d, err := c.packDiscount(ctx, AudienceOrder{ConsentVersion: WithdrawalConsentVersion, Offer: Offer{Plan: "weekly", PaidCents: 2000}}, []string{"ABCDEFGH"})
 		require.NoError(t, err)
 		require.Equal(t, &FirstDiscount{ListCents: 2000, PaidCents: 2000, Reason: DiscountReasonNotAllowed}, d)
 		require.Empty(t, desk.quoted)

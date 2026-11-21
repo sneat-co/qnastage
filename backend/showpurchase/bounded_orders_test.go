@@ -11,6 +11,7 @@ import (
 )
 
 type testBoundedRail struct {
+	consent  string // CheckoutConsent seen by the last admission
 	order    Order
 	found    bool
 	token    string
@@ -22,7 +23,8 @@ type testBoundedRail struct {
 func (r *testBoundedRail) ReadBoundedOrder(context.Context, Scope, string) (Order, bool, error) {
 	return r.order, r.found, r.fail
 }
-func (r *testBoundedRail) AdmitBoundedOrder(_ context.Context, o Order, token string) (Order, error) {
+func (r *testBoundedRail) AdmitBoundedOrder(ctx context.Context, o Order, token string) (Order, error) {
+	r.consent = CheckoutConsent(ctx)
 	if r.fail != nil {
 		return Order{}, r.fail
 	}
@@ -49,7 +51,7 @@ func TestBoundedOriginalOrderAdmission(t *testing.T) {
 	at := time.Now().UTC()
 	now := func() time.Time { return at }
 	ch := RenewalReference{Platform: "youtube", ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa"}
-	want := AudienceOrder{Order: Order{Scope: sc, Offer: offer}, Audience: VerifiedAudience{Platform: ch.Platform, ChannelID: ch.ChannelID}, AdmitBefore: at.Add(time.Minute)}
+	want := AudienceOrder{ConsentVersion: WithdrawalConsentVersion, Order: Order{Scope: sc, Offer: offer}, Audience: VerifiedAudience{Platform: ch.Platform, ChannelID: ch.ChannelID}, AdmitBefore: at.Add(time.Minute)}
 	rail := &testBoundedRail{}
 	keys, err := NewQuoteKeys("first", map[string][]byte{"first": bytes.Repeat([]byte{8}, 32)})
 	require.NoError(t, err)
@@ -142,7 +144,14 @@ func TestPackCheckoutSharesOriginalRequestWithSubscription(t *testing.T) {
 	scope := Scope{"space", "payer"}
 	offer, err := SelectOffer("pack5", "0")
 	require.NoError(t, err)
-	want := AudienceOrder{Order: Order{Scope: scope, Offer: offer}, AdmitBefore: time.Now().Add(time.Minute)}
+	want := AudienceOrder{ConsentVersion: WithdrawalConsentVersion, Order: Order{Scope: scope, Offer: offer}, AdmitBefore: time.Now().Add(time.Minute)}
+	for _, version := range []string{"", "askstage-withdrawal-older"} {
+		unconsented := want
+		unconsented.ConsentVersion = version
+		_, err = b.AdmitAudienceOrder(t.Context(), scope, "req", unconsented)
+		require.ErrorIs(t, err, ErrInvalid)
+	}
+	require.False(t, r.found)
 	r.fail = errors.New("offline")
 	_, err = b.AdmitAudienceOrder(t.Context(), scope, "req", want)
 	require.ErrorIs(t, err, r.fail)
@@ -153,6 +162,7 @@ func TestPackCheckoutSharesOriginalRequestWithSubscription(t *testing.T) {
 	r.mismatch = false
 	o, err := b.AdmitAudienceOrder(t.Context(), scope, "req", want)
 	require.NoError(t, err)
+	require.Equal(t, WithdrawalConsentVersion, r.consent)
 	got, found, err := b.OriginalAudienceOrder(t.Context(), scope, "req")
 	require.NoError(t, err)
 	require.True(t, found)
