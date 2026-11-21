@@ -25,7 +25,7 @@ func adminScenario(t *testing.T) []recorded {
 	o.PlatformAdmin = adminCheck
 	o.Admin = admin4askstage.Config{Users: adminUsers{}, Channels: adminChannels{}, Discounts: adminDiscounts{},
 		FreeShows: adminFreeShows{}, Switches: admin4askstage.Switches{LivePayments: true, PackMode: "live"}}
-	o.PurchasedShows = contractBookings{}
+	o.PurchasedShows, o.RedemptionAudience = contractBookings{}, testRedemption(e.clock.now, false)
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	get := func(path string) *httptest.ResponseRecorder {
 		return e.must(http.MethodGet, path, uidPlatformAdmin, "")
@@ -56,7 +56,7 @@ func claimScenario(t *testing.T) *httptest.ResponseRecorder {
 	svc, err := discount4invitus.NewService(discount4invitus.Config{IDKey: make([]byte, 32), Now: e.clock.now})
 	require.NoError(t, err)
 	o := options(e.clock, 3)
-	o.FreeShows, o.FirstPurchases, o.PurchasedShows = svc, svc, contractBookings{}
+	o.FreeShows, o.FirstPurchases, o.PurchasedShows, o.RedemptionAudience = svc, svc, contractBookings{}, testRedemption(e.clock.now, false)
 	o.ClaimantEmail = func(context.Context, string) (f.FreeShowsClaimant, error) {
 		return f.FreeShowsClaimant{Email: "ann@example.com", EmailVerified: true}, nil
 	}

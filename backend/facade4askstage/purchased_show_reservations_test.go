@@ -437,75 +437,122 @@ func TestGrantFundedShowStaysOnItsChannel(t *testing.T) {
 	}
 }
 
-// A plan's channel has no ID until go-live, so the reservation is given the
-// Space's one linked channel on the show's platform whose verified handle is
-// the show's: a channel free-show grant for it can then fund the show. The
-// stored show is not rewritten. Without that proof the show is as stored; a
-// failing channel port fails the publish, writing nothing.
+// A plan's channel has no ID until go-live. When the caller holds a channel
+// free-show grant on the show's platform, the reservation is given the
+// grant's channel that is linked to the Space and whose verified handle is
+// the show's, so that grant can fund it (several channels linked on the
+// platform included). Without that proof the ID is "" (a stored one is never
+// trusted). Without a channel grant the port is never asked. The stored show
+// is not rewritten; a failing port fails the publish, writing nothing.
 func TestPaidShowReservationSeesVerifiedChannel(t *testing.T) {
-	link := func(v *paidShowFixture, id string) {
+	link := func(v *paidShowFixture, ids ...string) {
 		v.t.Helper()
-		wantErr(v.t, v.db.RunReadwriteTransaction(v.t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-			return LinkSpaceChannel(ctx, tx, v.show.SpaceID, dbo4askstage.SpaceChannel{Platform: "youtube", ChannelID: id})
-		}), nil)
+		for _, id := range ids {
+			wantErr(v.t, v.db.RunReadwriteTransaction(v.t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+				return LinkSpaceChannel(ctx, tx, v.show.SpaceID, dbo4askstage.SpaceChannel{Platform: "youtube", ChannelID: id})
+			}), nil)
+		}
 	}
-	verified := []StreamChannel{{Platform: "youtube", ChannelID: "UCbob", Handle: "@studio_q"}}
+	grant := func(v *paidShowFixture, code, platform, id string) {
+		at := v.clock.now()
+		v.setRecord(dal4askstage.NewFreeShowGrantKey(v.show.SpaceID, code), &dbo4askstage.FreeShowGrantDbo{
+			CodeID: code, GrantedByUserID: "u-admin", ClaimantUserID: organiser.UserID,
+			Target: dbo4askstage.FreeShowTarget{Kind: platform, Platform: platform, ChannelID: id},
+			Units:  2, Band: "1", Uses: []dbo4askstage.PurchaseUse{}, Revision: 1, ClaimedAt: at, PeriodEnd: at.Add(dbo4askstage.FreeShowGrantPeriod)})
+	}
+	bob := StreamChannel{Platform: "youtube", ChannelID: "UCbob", Handle: "@studio_q"}
+	clips := StreamChannel{Platform: "youtube", ChannelID: "UCclips", Handle: "@clips"}
+	down := &fakeChannels{listErr: errFault}
 
-	v := newPaidPlan(t)
-	link(v, "UCbob")
-	v.f.streamChannels = &fakeChannels{channels: verified}
-	v.publish()
-	if v.store.seen == nil || v.store.seen.Channel.ChannelID != "UCbob" || v.store.seen.Channel.Handle != "studio_q" {
-		t.Fatalf("reservation saw %+v", v.store.seen)
-	}
-	if s := readRecord[dbo4askstage.ShowDbo](t, v.db, dal4askstage.NewShowKey(v.show)); s.Channel.ChannelID != "" {
-		t.Fatalf("the show was rewritten: %+v", s.Channel)
-	}
-
-	for name, setup := range map[string]func(*paidShowFixture){
-		"not linked": func(v *paidShowFixture) { v.f.streamChannels = &fakeChannels{channels: verified} },
-		"other handle": func(v *paidShowFixture) {
+	for name, tc := range map[string]struct {
+		setup func(*paidShowFixture)
+		want  string
+	}{
+		"no grant: the port is never asked": {func(v *paidShowFixture) { link(v, "UCbob"); v.f.streamChannels = down }, ""},
+		"another platform's grant":          {func(v *paidShowFixture) { grant(v, "TWITCHGRNT", "twitch", "tw1"); v.f.streamChannels = down }, ""},
+		"verified": {func(v *paidShowFixture) {
+			grant(v, "CHANLGRANT", "youtube", "UCbob")
+			link(v, "UCbob")
+			v.f.streamChannels = &fakeChannels{channels: []StreamChannel{bob}}
+		}, "UCbob"},
+		"two channels on the platform": {func(v *paidShowFixture) {
+			grant(v, "CHANLGRANT", "youtube", "UCbob")
+			link(v, "UCclips", "UCbob")
+			v.f.streamChannels = &fakeChannels{channels: []StreamChannel{clips, bob}}
+		}, "UCbob"},
+		"the grant's channel not linked": {func(v *paidShowFixture) {
+			grant(v, "CHANLGRANT", "youtube", "UCbob")
+			link(v, "UCclips")
+			v.f.streamChannels = down
+		}, ""},
+		"another handle": {func(v *paidShowFixture) {
+			grant(v, "CHANLGRANT", "youtube", "UCbob")
 			link(v, "UCbob")
 			v.f.streamChannels = &fakeChannels{channels: []StreamChannel{{Platform: "youtube", ChannelID: "UCbob", Handle: "@other"}}}
-		},
-		"no port": func(v *paidShowFixture) { link(v, "UCbob") },
+		}, ""},
+		"no port": {func(v *paidShowFixture) { grant(v, "CHANLGRANT", "youtube", "UCbob"); link(v, "UCbob") }, ""},
+		"a stored ID is not trusted": {func(v *paidShowFixture) {
+			grant(v, "CHANLGRANT", "youtube", "UCbob")
+			s := readRecord[dbo4askstage.ShowDbo](v.t, v.db, dal4askstage.NewShowKey(v.show))
+			s.Channel.ChannelID = "UCbob"
+			v.setRecord(dal4askstage.NewShowKey(v.show), s)
+		}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			v := newPaidPlan(t)
-			setup(v)
+			tc.setup(v)
 			v.publish()
-			if v.store.seen == nil || v.store.seen.Channel.ChannelID != "" {
-				t.Fatalf("reservation saw %+v", v.store.seen)
+			if v.store.seen == nil || v.store.seen.Channel.ChannelID != tc.want || v.store.seen.Channel.Handle != "studio_q" {
+				t.Fatalf("reservation saw %+v, want ID %q", v.store.seen, tc.want)
+			}
+			if s := readRecord[dbo4askstage.ShowDbo](t, v.db, dal4askstage.NewShowKey(v.show)); tc.want != "" && s.Channel.ChannelID != "" {
+				t.Fatalf("the show was rewritten: %+v", s.Channel)
 			}
 		})
 	}
 
-	t.Run("channel already identified", func(t *testing.T) {
-		v := newPaidPlan(t)
-		s := readRecord[dbo4askstage.ShowDbo](t, v.db, dal4askstage.NewShowKey(v.show))
-		s.Channel.ChannelID = "UCset"
-		v.setRecord(dal4askstage.NewShowKey(v.show), s)
-		v.f.streamChannels = &fakeChannels{listErr: errFault} // never asked
-		v.publish()
-		if v.store.seen.Channel.ChannelID != "UCset" {
-			t.Fatalf("reservation saw %+v", v.store.seen.Channel)
-		}
-	})
+	for name, setup := range map[string]func(*paidShowFixture){
+		"port down": func(v *paidShowFixture) {
+			grant(v, "CHANLGRANT", "youtube", "UCbob")
+			link(v, "UCbob")
+			v.f.streamChannels = down
+		},
+		"grant read down": func(v *paidShowFixture) {
+			v.setRecord(dal4askstage.NewFreeShowGrantKey(v.show.SpaceID, "BADGRANT22"), map[string]any{"claimantUserID": organiser.UserID, "units": "not a number"})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := newPaidPlan(t)
+			setup(v)
+			before := v.snapshot(reservationKey(v.show), entryKey(v.show))
+			if _, err := v.f.PublishShow(t.Context(), organiser, v.req().ShowRequest); err == nil {
+				t.Fatal("published without the channel's proof")
+			}
+			if after := v.snapshot(reservationKey(v.show), entryKey(v.show)); !maps.Equal(before, after) {
+				t.Fatalf("failed publish changed stored state: before %v, after %v", before, after)
+			}
+			if v.store.seen != nil {
+				t.Fatal("reserved without the channel's proof")
+			}
+		})
+	}
+}
 
-	t.Run("port down", func(t *testing.T) {
-		v := newPaidPlan(t)
-		link(v, "UCbob")
-		v.f.streamChannels = &fakeChannels{listErr: errFault}
-		before := v.snapshot(reservationKey(v.show), entryKey(v.show))
-		_, err := v.f.PublishShow(t.Context(), organiser, v.req().ShowRequest)
-		if err == nil {
-			t.Fatal("published without the channel port")
+func TestGrantChannelEdges(t *testing.T) {
+	v := newPaidPlan(t)
+	noChannel := &dbo4askstage.ShowDbo{}
+	wantErr(t, inTx(t, v.db, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		got, err := v.f.grantChannel(ctx, tx, organiser, v.show, noChannel)
+		if got != noChannel {
+			t.Fatal("a show without a channel is as stored")
 		}
-		if after := v.snapshot(reservationKey(v.show), entryKey(v.show)); !maps.Equal(before, after) {
-			t.Fatalf("failed publish changed stored state: before %v, after %v", before, after)
-		}
-		if v.store.seen != nil {
-			t.Fatal("reserved without the channel's proof")
-		}
+		return err
+	}), nil)
+	err := inTx(t, spaceFaultDB{v.db}, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		_, err := v.f.verifiedGrantChannel(ctx, tx, organiser, v.show.SpaceID, dbo4askstage.ShowChannel{Platform: "youtube"}, map[string]bool{"UCbob": true})
+		return err
 	})
+	if err == nil || err.Error() != "space read down" {
+		t.Fatal(err)
+	}
 }

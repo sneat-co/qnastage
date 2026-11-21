@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -13,6 +14,7 @@ import (
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
 // Publishing a free text show (backstage docs/askstage/SHOW_PUBLISH_SHEET.md,
@@ -208,24 +210,82 @@ func publishedShow(show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo, entry *ca
 	return datedShow(show, s, entry.Start.UTC(), entry.DurationMinutes)
 }
 
-// grantChannel is the show as its reservation sees it: with its channel's
-// immutable ID, so a channel free-show grant (founder: "Only that channel")
-// can fund it. A plan's channel gets its ID only at go-live; until then it is
-// the Space's one linked channel on the show's platform whose verified handle
-// is the show's (linkedChannelID, as for a single show's discount). Without
-// that proof the show is as stored and only email grants fund it. The show is
-// not rewritten: go-live keeps a show funded by a channel grant on that
-// channel (grantChannelGate). It only reads.
+// grantChannel is the show as its reservation sees it, for a channel
+// free-show grant (founder: "Only that channel"). A plan's channel holds no
+// ID until go-live, so when the caller holds a channel grant on the show's
+// platform in this Space, the show's channel ID is the grant's channel that
+// is linked to the Space and whose verified handle (the videostreaming port)
+// is the show's; "" without that proof, so only email grants fund it. A
+// stored ID is never trusted for a grant. Without a channel grant nothing is
+// read beyond the grants: packs and email grants never wait on the port. The
+// show is not rewritten; go-live keeps a show funded by a channel grant on
+// that channel (grantChannelGate). It only reads.
 func (f *Facade) grantChannel(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, show dal4askstage.ShowRef, s *dbo4askstage.ShowDbo) (*dbo4askstage.ShowDbo, error) {
-	if s.Channel == nil || s.Channel.ChannelID != "" {
+	if s.Channel == nil {
 		return s, nil
 	}
-	id, err := f.linkedChannelID(ctx, tx, caller, show.SpaceID, *s.Channel)
-	if err != nil || id == "" {
+	targets, err := channelGrantTargets(ctx, tx, show.SpaceID, caller.UserID, s.Channel.Platform)
+	if err != nil || len(targets) == 0 {
 		return s, err
+	}
+	id, err := f.verifiedGrantChannel(ctx, tx, caller, show.SpaceID, *s.Channel, targets)
+	if err != nil {
+		return nil, err
 	}
 	funded, channel := *s, *s.Channel
 	channel.ChannelID = id
 	funded.Channel = &channel
 	return &funded, nil
+}
+
+// channelGrantTargets is the set of channel IDs on platform that the
+// claimant's free-show grants in the Space name. Validity is the
+// reservation's to check (purchase4askstage).
+func channelGrantTargets(ctx context.Context, tx dal.ReadTransaction, spaceID coretypes.SpaceID, claimant, platform string) (map[string]bool, error) {
+	q := dal.NewQueryBuilder(dal.From(dal4askstage.NewFreeShowGrantsRef(spaceID))).
+		WhereField("claimantUserID", dal.Equal, claimant).
+		SelectIntoRecord(func() record.Record {
+			return record.NewRecordWithIncompleteKey(const4askstage.FreeShowGrantsCollection, reflect.String, new(dbo4askstage.FreeShowGrantDbo))
+		})
+	recs, err := dal.ExecuteQueryAndReadAllToRecords(ctx, q, tx)
+	if err != nil {
+		return nil, err
+	}
+	targets := map[string]bool{}
+	for _, r := range recs {
+		if g := r.Data().(*dbo4askstage.FreeShowGrantDbo); g.Target.ChannelID != "" && g.Target.Platform == platform {
+			targets[g.Target.ChannelID] = true
+		}
+	}
+	return targets, nil
+}
+
+// verifiedGrantChannel is the one of targets that is linked to the Space and
+// whose verified handle is the show's, "" when none is (or the stream channel
+// port is off). A failing port fails the publish: falling back would spend a
+// pack instead of the grant.
+func (f *Facade) verifiedGrantChannel(ctx context.Context, tx dal.ReadwriteTransaction, caller Caller, spaceID coretypes.SpaceID, show dbo4askstage.ShowChannel, targets map[string]bool) (string, error) {
+	space, _, _, err := readSpaceRecord(ctx, tx, spaceID)
+	if err != nil {
+		return "", err
+	}
+	linked := map[string]bool{}
+	for _, ch := range space.Channels {
+		if ch.Platform == show.Platform && targets[ch.ChannelID] {
+			linked[ch.ChannelID] = true
+		}
+	}
+	if len(linked) == 0 || f.streamChannels == nil {
+		return "", nil
+	}
+	verified, err := f.streamChannels.SpaceChannels(ctx, caller.UserID, string(spaceID))
+	if err != nil {
+		return "", channelPortError(err)
+	}
+	for _, ch := range verified {
+		if ch.Platform == show.Platform && linked[ch.ChannelID] && sameHandle(ch.Handle, show.Handle) {
+			return ch.ChannelID, nil
+		}
+	}
+	return "", nil
 }

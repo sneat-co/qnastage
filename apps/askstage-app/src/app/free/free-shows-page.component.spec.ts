@@ -198,6 +198,14 @@ describe('FreeShowsPageComponent', () => {
     expect(
       refusalText(
         new HttpErrorResponse({
+          status: 404,
+          error: { error: { code: 'not_found' } },
+        }),
+      ),
+    ).toContain('not available right now');
+    expect(
+      refusalText(
+        new HttpErrorResponse({
           status: 401,
           error: { error: { code: 'unauthenticated' } },
         }),

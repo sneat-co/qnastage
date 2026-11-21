@@ -212,7 +212,13 @@ func TestAdminFreeShowsRoutes(t *testing.T) {
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	assert.Equal(t, 503, e.do(http.MethodPost, PathAdminCreateFreeShows, uidPlatformAdmin, `{"email":"a@b.c","units":1,"band":"0"}`).Code,
 		"no purchase reservation: a grant could fund no show, so no code is created")
+	assert.Equal(t, 503, e.do(http.MethodGet, PathAdminFreeShows, uidPlatformAdmin, "").Code)
+	assert.Equal(t, 503, e.do(http.MethodPost, PathAdminRevokeFreeShows, uidPlatformAdmin, `{"id":"FREECODE22"}`).Code)
 	o.PurchasedShows = contractBookings{}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	assert.Equal(t, 503, e.do(http.MethodPost, PathAdminCreateFreeShows, uidPlatformAdmin, `{"email":"a@b.c","units":1,"band":"0"}`).Code,
+		"no redemption audience: PublishShow could not redeem a grant")
+	o.RedemptionAudience = testRedemption(e.clock.now, false)
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 
 	assert.Equal(t, 403, e.do(http.MethodPost, PathAdminCreateFreeShows, uidOwner, `{"email":"a@b.c","band":"0"}`).Code)
@@ -242,7 +248,7 @@ func TestClaimFreeShowsRoute(t *testing.T) {
 	o.FreeShows = claimFreeShows{}
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	require.Equal(t, 404, e.do(http.MethodPost, PathClaimFreeShows, uidOwner, `{}`).Code, "off without the purchase reservation")
-	o.PurchasedShows = contractBookings{}
+	o.PurchasedShows, o.RedemptionAudience = contractBookings{}, testRedemption(e.clock.now, false)
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
 	assert.Equal(t, 401, e.do(http.MethodPost, PathClaimFreeShows, "", `{"code":"FREECODE22","spaceID":"s1"}`).Code)
 	// No first-purchase recorder in these options: the facade refuses.

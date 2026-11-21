@@ -14,6 +14,7 @@ import (
 	"github.com/sneat-co/askstage/backend/const4askstage"
 	"github.com/sneat-co/askstage/backend/dal4askstage"
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 	"github.com/sneat-co/sneat-core-modules/invitus/dbo4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
 	"github.com/sneat-co/sneat-core-modules/invitus/facade4invitus"
@@ -305,9 +306,14 @@ func grantChannelGate(ctx context.Context, tx dal.ReadwriteTransaction, show dal
 }
 
 // discountHeld reports whether the payer holds a reserved first-purchase
-// discount claim whose hold has not lapsed at now: its checkout may still
-// be paid, and that payment would consume the discount after the claim.
+// discount claim whose checkout may still be paid at now: that payment
+// would consume the discount after the claim.
 func discountHeld(st *discount4invitus.FirstDiscountState, now time.Time) bool {
+	if st == nil {
+		return false
+	}
 	c := st.User.DiscountClaim
-	return c != nil && c.Status == dbo4invitus.DiscountClaimReserved && c.ExpiresAt.After(now)
+	// The checkout stays payable ReleaseSkew past the hold (a slow 3-D
+	// Secure confirmation), as the release proof counts it (PrepareReleaseTx).
+	return c != nil && c.Status == dbo4invitus.DiscountClaimReserved && c.ExpiresAt.Add(showpurchase.ReleaseSkew).After(now)
 }
