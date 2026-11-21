@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -131,19 +132,27 @@ func TestSingleShowCheckoutHTTPRefusesNonTestURLAndStaleQuote(t *testing.T) {
 }
 
 func TestIsTestCheckoutPath(t *testing.T) {
-	for p, want := range map[string]bool{
-		"/c/pay/cs_test_a1":      true,
-		"/g/pay/cs_test_a1":      true,
-		"/g/pay/cs_live_a1":      false,
-		"/g/pay/cs_test_":        false,
-		"/pay/cs_test_a1":        false,
-		"//pay/cs_test_a1":       false,
-		"/G/pay/cs_test_a1":      false,
-		"/c/x/pay/cs_test_a1":    false,
-		"/c/checkout/cs_test_a1": false,
-		"":                       false,
+	for raw, want := range map[string]bool{
+		"https://checkout.stripe.com/c/pay/cs_test_a1":                 true,
+		"https://checkout.stripe.com/g/pay/cs_test_a1#fragment":        true,
+		"https://checkout.stripe.com/g/pay/cs_live_a1":                 false,
+		"https://checkout.stripe.com/g/pay/cs_test_":                   false,
+		"https://checkout.stripe.com/g/pay/cs_test_/":                  false,
+		"https://checkout.stripe.com/g/pay/cs_test_a/x":                false,
+		"https://checkout.stripe.com/g/pay/cs_test_/../cs_live_a":      false,
+		"https://checkout.stripe.com/g/pay/cs_test_a/../cs_live_a":     false,
+		"https://checkout.stripe.com/g/pay/cs_test_%2F..%2Fcs_live_a":  false,
+		"https://checkout.stripe.com/g/pay/cs_test_a%2F..%2Fcs_live_a": false,
+		"https://checkout.stripe.com/pay/cs_test_a1":                   false,
+		"https://checkout.stripe.com//pay/cs_test_a1":                  false,
+		"https://checkout.stripe.com/G/pay/cs_test_a1":                 false,
+		"https://checkout.stripe.com/c/x/pay/cs_test_a1":               false,
+		"https://checkout.stripe.com/c/checkout/cs_test_a1":            false,
+		"https://checkout.stripe.com":                                  false,
 	} {
-		require.Equal(t, want, isTestCheckoutPath(p), p)
+		u, err := url.Parse(raw)
+		require.NoError(t, err, raw)
+		require.Equal(t, want, isTestCheckoutPath(u), raw)
 	}
 }
 

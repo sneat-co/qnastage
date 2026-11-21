@@ -479,6 +479,11 @@ describe('single-show authenticated transport and URL boundaries', () => {
     'https://checkout.stripe.com/g/pay/cs_test_',
     'https://checkout.stripe.com/pay/cs_test_a',
     'https://checkout.stripe.com/c/x/pay/cs_test_a',
+    'https://checkout.stripe.com/g/pay/cs_test_/',
+    'https://checkout.stripe.com/g/pay/cs_test_a/x',
+    'https://checkout.stripe.com/g/pay/cs_test_%2F..%2Fcs_live_a',
+    'https://checkout.stripe.com/g/pay/cs_test_a%2F..%2Fcs_live_a',
+    'https://checkout.stripe.com/g/pay/cs_test_a/../cs_live_a',
   ])('rejects unsafe checkout URL %s', (url) => {
     expect(() => singleShowTestCheckoutURL(url)).toThrow();
   });

@@ -96,8 +96,6 @@ github.com/russellhaering/goxmldsig v1.6.1 h1:SB7R5ttvrGIDB2juJAK/i7DQ2Ivr7agG+o
 github.com/russellhaering/goxmldsig v1.6.1/go.mod h1:haZkRcLs9W/Xp989fIjP3BrTdbFQveRF0QNZSYoH09w=
 github.com/sneat-co/meetingus/backend v0.10.1 h1:drI8hOLJ80887r8FvDsz3qKR3hhRpZ6vdrH2u+sbEiA=
 github.com/sneat-co/meetingus/backend v0.10.1/go.mod h1:jY+8cyw/9vBYY8PR3+cZRsvDXjeSS4wcD7fupr/x4GQ=
-github.com/sneat-co/paymentus/backend v0.87.0 h1:7XN36iQ97rMHCOhQ6YJw9V9tP+6iEojEtut1J0bu7Uw=
-github.com/sneat-co/paymentus/backend v0.87.0/go.mod h1:YMhOxJ7KulBm5tQ3Cz7096qO46KDfbn6umKHCHZ5NL0=
 github.com/sneat-co/paymentus/backend v0.88.1 h1:uU5cQ6MIsBAS+xcfDqSd4VL/qBkAz8TK3QWutJOrUOQ=
 github.com/sneat-co/paymentus/backend v0.88.1/go.mod h1:YMhOxJ7KulBm5tQ3Cz7096qO46KDfbn6umKHCHZ5NL0=
 github.com/sneat-co/sneat-core-modules v0.127.0 h1:RfyMcSbyIMeZvvbUqjyZSepsgSK865TGqBjCHo9QJuE=

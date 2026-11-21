@@ -3,7 +3,7 @@ package api4askstage
 import (
 	"net/http"
 	"net/url"
-	"strings"
+	"regexp"
 	"time"
 
 	"github.com/sneat-co/askstage/backend/dbo4askstage"
@@ -73,7 +73,7 @@ func (a *API) openSingleShowCheckout(w http.ResponseWriter, r *http.Request, fac
 		}
 		if out.URL != "" {
 			u, parseErr := url.Parse(out.URL)
-			if parseErr != nil || u.Scheme != "https" || u.Host != "checkout.stripe.com" || u.User != nil || !isTestCheckoutPath(u.Path) {
+			if parseErr != nil || u.Scheme != "https" || u.Host != "checkout.stripe.com" || u.User != nil || !isTestCheckoutPath(u) {
 				return 0, nil, errPurchasesUnavailable
 			}
 		}
@@ -81,19 +81,13 @@ func (a *API) openSingleShowCheckout(w http.ResponseWriter, r *http.Request, fac
 	})
 }
 
-// isTestCheckoutPath accepts a Stripe-hosted TEST Checkout Session path,
-// /{segment}/pay/cs_test_…: Stripe serves both /c/pay/ and /g/pay/ (observed
-// on API 2026-10-28.endive), so only the segment's shape is fixed. LIVE
-// sessions (cs_live_) stay refused.
-func isTestCheckoutPath(p string) bool {
-	parts := strings.SplitN(strings.TrimPrefix(p, "/"), "/", 3)
-	if len(parts) != 3 || parts[0] == "" || parts[1] != "pay" || !strings.HasPrefix(parts[2], "cs_test_") || len(parts[2]) == len("cs_test_") {
-		return false
-	}
-	for _, c := range parts[0] {
-		if c < 'a' || c > 'z' {
-			return false
-		}
-	}
-	return true
-}
+// testCheckoutPath is a Stripe-hosted TEST Checkout Session path,
+// /{segment}/pay/cs_test_{id}: Stripe serves both /c/pay/ and /g/pay/
+// (observed on API 2026-10-28.endive), so only the segment's shape is fixed.
+// Exactly three segments and an alphanumeric ID: no dot segments, encoded
+// slashes or extra segments can turn it into another session. LIVE sessions
+// (cs_live_) stay refused.
+var testCheckoutPath = regexp.MustCompile(`^/[a-z]+/pay/cs_test_[A-Za-z0-9]+$`)
+
+// isTestCheckoutPath judges the escaped path, as the browser will follow it.
+func isTestCheckoutPath(u *url.URL) bool { return testCheckoutPath.MatchString(u.EscapedPath()) }
