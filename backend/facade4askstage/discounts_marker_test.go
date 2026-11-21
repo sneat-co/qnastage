@@ -157,7 +157,7 @@ func TestAPaidDemoLeavesTheFirstPurchaseUnsetUnderTheMarker(t *testing.T) {
 	quote, err := v.f.QuoteSingleShowCheckout(ctx, organiser, testReq, "")
 	require.NoError(t, err)
 	_, err = v.f.OpenSingleShowCheckout(ctx, organiser, OpenSingleShowCheckoutRequest{ShowRequest: testReq, Channel: quote.Channel, PriceCents: quote.PriceCents, Currency: quote.Currency, QuoteRevision: quote.QuoteRevision, Demo: true,
-		Terms: SingleShowConsent{Accepted: true, Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms}})
+		Terms: SingleShowConsent{Withdrawal: showpurchase.WithdrawalConsent{Accepted: true, Version: showpurchase.WithdrawalConsentVersion}, Accepted: true, Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms}})
 	require.NoError(t, err)
 	got, err := v.f.applyTestSingleShowPayment(ctx, SingleShowPayment{ChargeID: "dc_unit_original", EventID: "dc_unit_original:1", Consumer: SingleShowChargeConsumer, Mode: "test", SpaceID: string(v.show.SpaceID),
 		ProductKey: "show:" + string(v.show.SpaceID) + ":" + v.show.ShowID + ":pay", Currency: "EUR", Seq: 1, AmountMinor: 500})

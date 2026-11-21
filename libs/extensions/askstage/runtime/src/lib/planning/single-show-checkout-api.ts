@@ -4,6 +4,7 @@ import { SneatApiService } from '@sneat/api';
 import { firstValueFrom } from 'rxjs';
 import type { ShowRefBody } from './planning-api';
 import { paidCentsOf, type FirstDiscount } from './discount-links';
+import type { WithdrawalConsentBody } from './withdrawal-consent';
 
 /** Explicit host opt-in for an authenticated, isolated TEST rehearsal only. */
 export const ASKSTAGE_SINGLE_SHOW_TEST_CHECKOUT_ENABLED =
@@ -63,6 +64,8 @@ export interface OpenSingleShowBody extends ShowRefBody {
     readonly accepted: true;
     readonly version: string;
     readonly refundTerms: string;
+    /** The ticked withdrawal-right line; the server refuses without it. */
+    readonly withdrawal: WithdrawalConsentBody;
   };
 }
 

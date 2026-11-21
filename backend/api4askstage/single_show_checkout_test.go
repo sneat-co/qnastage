@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 	"net/http"
 	"net/url"
 	"strings"
@@ -71,7 +72,7 @@ func checkoutBody(t *testing.T, quote singleShowCheckoutQuoteAnswer) string {
 	if quote.Channel != nil {
 		channel = *quote.Channel
 	}
-	raw, err := json.Marshal(openSingleShowCheckoutBody{SpaceID: quote.SpaceID, ShowID: quote.ShowID, Channel: channel, Tier: quote.Tier, PriceCents: quote.PriceCents, Currency: quote.Currency, QuoteRevision: quote.QuoteRevision, Terms: f.SingleShowConsent{Accepted: true, Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms}})
+	raw, err := json.Marshal(openSingleShowCheckoutBody{SpaceID: quote.SpaceID, ShowID: quote.ShowID, Channel: channel, Tier: quote.Tier, PriceCents: quote.PriceCents, Currency: quote.Currency, QuoteRevision: quote.QuoteRevision, Terms: f.SingleShowConsent{Withdrawal: showpurchase.WithdrawalConsent{Accepted: true, Version: showpurchase.WithdrawalConsentVersion}, Accepted: true, Version: quote.Terms.Version, RefundTerms: quote.Terms.RefundTerms}})
 	require.NoError(t, err)
 	return string(raw)
 }
@@ -108,6 +109,8 @@ func TestSingleShowCheckoutHTTPRejectsUnacceptedTamperedOrUnknownFields(t *testi
 	good := checkoutBody(t, quote)
 	for _, bad := range []string{
 		strings.Replace(good, `"accepted":true`, `"accepted":false`, 1),
+		strings.Replace(good, `"withdrawal":{"accepted":true`, `"withdrawal":{"accepted":false`, 1),
+		strings.Replace(good, showpurchase.WithdrawalConsentVersion, "askstage-withdrawal-older", 1),
 		strings.Replace(good, `"test-show-terms-3ecb874e"`, `"placeholder"`, 1),
 		strings.Replace(good, `"priceCents":1900`, `"priceCents":1`, 1),
 		strings.Replace(good, `"handle":"@example-channel"`, `"handle":"@other"`, 1),

@@ -59,6 +59,9 @@ func (a *testAudienceOrders) CheckoutReviewedSubscription(ctx context.Context, o
 	return a.Checkout(ctx, o)
 }
 
+// withdrawalConsentJSON is the ticked withdrawal-right line a new checkout requires.
+var withdrawalConsentJSON = fmt.Sprintf(`"consent":{"accepted":true,"version":%q}`, s.WithdrawalConsentVersion)
+
 func confirmedPurchaseBody(t *testing.T, e *env, plan, request string) string {
 	t.Helper()
 	const channel = `"channel":{"platform":"youtube","handle":"@test"}`
@@ -66,7 +69,7 @@ func confirmedPurchaseBody(t *testing.T, e *env, plan, request string) string {
 	var q s.AudienceQuote
 	require.NoError(t, json.Unmarshal(preview.Body.Bytes(), &q))
 	require.NotEmpty(t, q.Revision)
-	return fmt.Sprintf(`{"spaceID":%q,%s,"plan":%q,"revision":%q,"requestID":%q}`, spaceID, channel, plan, q.Revision, request)
+	return fmt.Sprintf(`{"spaceID":%q,%s,"plan":%q,"revision":%q,"requestID":%q,%s}`, spaceID, channel, plan, q.Revision, request, withdrawalConsentJSON)
 }
 
 func TestCheckoutRequiresServerAudienceEvidence(t *testing.T) {
@@ -75,7 +78,7 @@ func TestCheckoutRequiresServerAudienceEvidence(t *testing.T) {
 	db := func(context.Context) (dal.DB, error) { return e.db, nil }
 	e.api = New(db, o)
 	const valid = `{"spaceID":"spacezulu7q","channel":{"platform":"youtube","handle":"@test"},"plan":"pack5","requestID":"attempt"}`
-	const confirm = `{"spaceID":"spacezulu7q","channel":{"platform":"youtube","handle":"@test"},"plan":"pack5","requestID":"attempt","revision":"anything"}`
+	confirm := `{"spaceID":"spacezulu7q","channel":{"platform":"youtube","handle":"@test"},"plan":"pack5","requestID":"attempt","revision":"anything",` + withdrawalConsentJSON + `}`
 	require.Equal(t, 404, e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOutsider, valid).Code)
 	require.Equal(t, 400, e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, `{"spaceID":"spacezulu7q","plan":"pack5"}`).Code)
 	require.Equal(t, 503, e.do(http.MethodPost, PathQuotePurchaseCheckout, uidOwner, valid).Code)

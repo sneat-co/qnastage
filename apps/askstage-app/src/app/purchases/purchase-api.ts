@@ -1,4 +1,7 @@
-import type { FirstDiscount } from '@sneat/extension-askstage';
+import {
+  type FirstDiscount,
+  withdrawalConsentBody,
+} from '@sneat/extension-askstage';
 import { HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { SneatApiService } from '@sneat/api';
@@ -293,6 +296,7 @@ export class PurchaseApi {
         channel,
         plan,
         revision,
+        consent: withdrawalConsentBody(),
       }),
     );
   }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/sneat-co/askstage/backend/showpurchase"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -511,7 +512,7 @@ func (x *prepFixture) quote() prepQuote {
 	return q
 }
 func prepBody(q prepQuote) map[string]any {
-	return map[string]any{"spaceID": q.SpaceID, "showID": q.ShowID, "channel": q.Channel, "tier": q.Tier, "priceCents": q.PriceCents, "currency": q.Currency, "quoteRevision": q.QuoteRevision, "terms": map[string]any{"accepted": true, "version": q.Terms.Version, "refundTerms": q.Terms.RefundTerms}}
+	return map[string]any{"spaceID": q.SpaceID, "showID": q.ShowID, "channel": q.Channel, "tier": q.Tier, "priceCents": q.PriceCents, "currency": q.Currency, "quoteRevision": q.QuoteRevision, "terms": map[string]any{"accepted": true, "version": q.Terms.Version, "refundTerms": q.Terms.RefundTerms, "withdrawal": map[string]any{"accepted": true, "version": showpurchase.WithdrawalConsentVersion}}}
 }
 
 func TestDirectCheckoutAdmissionStopPhysical(t *testing.T) {

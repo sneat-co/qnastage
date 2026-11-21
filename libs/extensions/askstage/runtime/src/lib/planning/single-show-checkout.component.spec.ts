@@ -16,6 +16,10 @@ import { BehaviorSubject, of } from 'rxjs';
 import { ASKSTAGE_AUDIENCE_VIEWER } from '../audience/audience-source';
 import { ASKSTAGE_SINGLE_SHOW_RETURN_STORE } from './single-show-checkout-return';
 import { DISCOUNT_LINKS_KEY, LINK_CHANNEL_TEXT } from './discount-links';
+import {
+  WITHDRAWAL_CONSENT_VERSION,
+  withdrawalConsentBody,
+} from './withdrawal-consent';
 
 const show = {
   ...DATED_SHOW,
@@ -71,11 +75,16 @@ function setup(enabled?: boolean) {
   fixture.componentRef.setInput('show', show);
   return fixture;
 }
-function consent(fixture: ReturnType<typeof setup>) {
+function tick(fixture: ReturnType<typeof setup>, selector: string) {
   fixture.nativeElement
-    .querySelector('ion-checkbox')
+    .querySelector(selector)
     .dispatchEvent(new CustomEvent('ionChange', { detail: { checked: true } }));
   fixture.detectChanges();
+}
+/** Ticks both required lines: the terms and the withdrawal right. */
+function consent(fixture: ReturnType<typeof setup>) {
+  tick(fixture, '[data-test=single-show-consent]');
+  tick(fixture, '[data-test=withdrawal-consent]');
 }
 function click(fixture: ReturnType<typeof setup>, name: string) {
   fixture.nativeElement.querySelector(`[data-test="${name}"]`).click();
@@ -245,7 +254,23 @@ describe('organizer single-show TEST checkout', () => {
     click(f, 'open-single-show-checkout');
     await settle(f);
     expect(api.open).not.toHaveBeenCalled();
-    consent(f);
+    // The terms alone are not enough: the withdrawal-right line is separate.
+    tick(f, '[data-test=single-show-consent]');
+    const pay = f.nativeElement.querySelector(
+      '[data-test=open-single-show-checkout]',
+    );
+    expect(pay.disabled).toBe(true);
+    expect(
+      f.nativeElement.querySelector('[data-test=withdrawal-consent]')
+        .textContent,
+    ).toContain(
+      'I understand I lose my right to withdraw once my show is delivered.',
+    );
+    click(f, 'open-single-show-checkout');
+    await settle(f);
+    expect(api.open).not.toHaveBeenCalled();
+    tick(f, '[data-test=withdrawal-consent]');
+    expect(pay.disabled).toBe(false);
     click(f, 'open-single-show-checkout');
     await settle(f);
     expect(api.quote).toHaveBeenCalledTimes(2);
@@ -261,6 +286,10 @@ describe('organizer single-show TEST checkout', () => {
         accepted: true,
         version: 'test-terms-1',
         refundTerms: 'test-refund-1',
+        withdrawal: {
+          accepted: true,
+          version: WITHDRAWAL_CONSENT_VERSION,
+        },
       },
     });
     expect(navigate).toHaveBeenCalledWith(
@@ -454,6 +483,7 @@ describe('single-show authenticated transport and URL boundaries', () => {
         accepted: true as const,
         version: offer.terms.version,
         refundTerms: offer.terms.refundTerms,
+        withdrawal: withdrawalConsentBody(),
       },
     };
     await source.open(body);
