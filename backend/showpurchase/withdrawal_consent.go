@@ -6,10 +6,10 @@ import "context"
 // asks for performance to start inside the 14-day withdrawal period and
 // acknowledges losing the withdrawal right once it is performed (EU Consumer
 // Rights Directive, Art. 16(m)). The app shows that text next to this version
-// (libs/extensions/askstage/runtime/src/lib/planning/withdrawal-consent.ts);
+// (libs/extensions/askmic/runtime/src/lib/planning/withdrawal-consent.ts);
 // any change to the text is a new version, and the app spec checks the two
 // values match.
-const WithdrawalConsentVersion = "askstage-withdrawal-2026-11-21"
+const WithdrawalConsentVersion = "askmic-withdrawal-2026-11-21"
 
 // WithdrawalConsent is the payer's explicit answer to that line. Every new
 // checkout (pack, plan or single show) is refused without it.

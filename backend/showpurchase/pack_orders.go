@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/askmic/backend/const4askmic"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 )
 
@@ -105,7 +105,7 @@ func (b *PackOrders) AdmitAudienceOrder(ctx context.Context, sc Scope, request s
 	if err := want.Audience.validate(want.Locator, now); err != nil {
 		return Order{}, notAdmitted(err)
 	}
-	_, tier := const4askstage.AudienceBand(want.Audience.Subscribers)
+	_, tier := const4askmic.AudienceBand(want.Audience.Subscribers)
 	if want.Offer.Tier != tier || want.Revision != audienceRevision(sc, want.Locator, want.Audience, want.Offer) {
 		return Order{}, notAdmitted(ErrPurchaseQuoteChanged)
 	}

@@ -1,8 +1,8 @@
 {
-  "name": "askstage-intro-film",
+  "name": "askmic-intro-film",
   "version": "0.0.0",
   "private": true,
-  "description": "AskStage.tv English intro film and Remotion components",
+  "description": "AskMic.tv English intro film and Remotion components",
   "type": "module",
   "engines": {
     "node": ">=22"

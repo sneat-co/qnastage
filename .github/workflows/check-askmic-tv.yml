@@ -1,0 +1,36 @@
+name: Check askmic.tv
+
+# Runs the dependency-free landing build and its worker/routing tests on pull
+# requests. Deploy: deploy-askmic-tv.yml.
+on:
+  pull_request:
+    paths:
+      - websites/askmic.tv/**
+      - deploy/askmic-app/worker.mjs
+      # pricing.test.mjs checks prices.json against the app's brackets
+      - libs/extensions/askmic/runtime/src/lib/planning/paid-show-audience-brackets.ts
+      - apps/askmic-app/src/app/checkout/checkout-selection.ts
+      - .github/workflows/check-askmic-tv.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-askmic-tv-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # build.mjs dates sitemap <lastmod> from git log; a shallow clone fails it
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.23.5'
+      # pricing.test.mjs runs the full build first, so no separate build step
+      - run: npm --prefix websites/askmic.tv test

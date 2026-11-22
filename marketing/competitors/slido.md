@@ -5,13 +5,13 @@ url: https://eventtechnews.com/listing/slido/
 category: event Q&A and polling
 pricing: Free up to 100 participants; one-time Engage GBP 60, Pro GBP 180; annual from GBP 12/mo
 overlap: medium
-stronger_than_askstage:
+stronger_than_askmic:
 - Mature upvoted Q&A and moderation
-- Per-event option, like AskStage
-weaker_than_askstage:
+- Per-event option, like AskMic
+weaker_than_askmic:
 - Built for meetings/events, not stream overlays
 - No video questions or call-ins
-verdict: Reference for upvoted Q&A; not a creator-stream tool. AskStage per-show price (from EUR 9) undercuts its one-time plans.
+verdict: Reference for upvoted Q&A; not a creator-stream tool. AskMic per-show price (from EUR 9) undercuts its one-time plans.
 sources:
 - https://eventtechnews.com/listing/slido/
 - https://checkthat.ai/brands/slido/pricing
@@ -25,18 +25,18 @@ last_checked: '2026-11-15'
 
 **Pricing (as published, checked 2026-11-15):** Free up to 100 participants; one-time Engage GBP 60, Pro GBP 180; annual from GBP 12/mo
 
-**Overlap with AskStage:** medium
+**Overlap with AskMic:** medium
 
 ## Where it is stronger
 - Mature upvoted Q&A and moderation
-- Per-event option, like AskStage
+- Per-event option, like AskMic
 
 ## Where it is weaker
 - Built for meetings/events, not stream overlays
 - No video questions or call-ins
 
 ## Verdict
-Reference for upvoted Q&A; not a creator-stream tool. AskStage per-show price (from EUR 9) undercuts its one-time plans.
+Reference for upvoted Q&A; not a creator-stream tool. AskMic per-show price (from EUR 9) undercuts its one-time plans.
 
 ## Sources
 - https://eventtechnews.com/listing/slido/

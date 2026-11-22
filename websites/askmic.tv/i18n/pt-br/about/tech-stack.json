@@ -1,0 +1,18 @@
+{
+ "Website tech stack — AskMic.tv": "Tecnologia do site — AskMic.tv",
+ "Skip to content": "Pular para o conteúdo",
+ "<span class=\"dot soft-glow\"></span><span><span class=\"brand\">AskMic.tv</span> / TECH STACK</span>": "<span class=\"dot soft-glow\"></span><span><span class=\"brand\">AskMic.tv</span> / TECNOLOGIA</span>",
+ "How this website <em>is built.</em>": "Como este site <em>é feito.</em>",
+ "A tech stack is the languages, libraries and services used to build a product. AskMic.tv is a planned call-in tool for live streams; this website introduces it.": "Um tech stack é o conjunto de linguagens, bibliotecas e serviços usados para construir um produto. O AskMic.tv é uma ferramenta planejada para participações ao vivo em lives; este site a apresenta.",
+ "This website": "Este site",
+ "Plain HTML, CSS and a little JavaScript, copied into a static build and served as Cloudflare Workers static assets. No app framework.": "HTML e CSS simples e um pouco de JavaScript, copiados para um build estático e servidos como arquivos estáticos do Cloudflare Workers. Sem framework de app.",
+ "We use Google Analytics to count visits, but only after you accept. Until then the page loads nothing from Google and sets no analytics cookies. See our <a href=\"/privacy/#cookies\">privacy notice and cookie choices</a>.": "Usamos o Google Analytics para contar visitas, mas só depois que você aceitar. Até lá, a página não carrega nada do Google nem define cookies de análise. Consulte o <a href=\"/privacy/#cookies\">aviso de privacidade e as opções de cookies</a>.",
+ "The product": "O produto",
+ "The question page, call-ins and backstage described on these pages are a plan. This website does not run an AskMic.tv app yet.": "A página de perguntas, as participações ao vivo e os bastidores descritos nestas páginas são um plano. Este site ainda não roda um app do AskMic.tv.",
+ "Related projects": "Projetos relacionados",
+ "AskMic.tv is part of the Sneat Co. product family. <a class=\"text-link\" href=\"https://sneat.co/products/\" rel=\"noopener\">Browse Sneat Co. products</a>": "O AskMic.tv faz parte da família de produtos Sneat Co. <a class=\"text-link\" href=\"https://sneat.co/products/\" rel=\"noopener\">Conheça os produtos Sneat Co.</a>",
+ "How the AskMic.tv website is published today: static HTML and CSS served by Cloudflare. Part of the Sneat Co. product family.": "Como o site do AskMic.tv é publicado hoje: HTML e CSS estáticos servidos pela Cloudflare. Parte da família de produtos Sneat Co.",
+ "Two people at a workbench fit simple building blocks together around a small glowing stage, with a warm lamp and a dusk sky behind them.": "Duas pessoas numa bancada encaixam blocos de montar simples em volta de um pequeno palco luminoso, com um abajur aconchegante e um céu de entardecer ao fundo.",
+ "Website tech stack": "Tecnologia do site",
+ "Home": "Início"
+}

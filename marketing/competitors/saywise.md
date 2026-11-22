@@ -5,9 +5,9 @@ url: https://saywise.com
 category: Former live-video AMA platform (pivoted)
 pricing: n/a
 overlap: none now
-stronger_than_askstage:
+stronger_than_askmic:
 - Had a strong launch line-up of well-known hosts
-weaker_than_askstage:
+weaker_than_askmic:
 - No longer offers live AMAs (homepage read 2026-11-20)
 verdict: 'A live-video AMA product that launched with well-known hosts pivoted away from the category: worth knowing as a lesson on demand; it is no longer a competitor.'
 sources:
@@ -23,7 +23,7 @@ last_checked: '2026-11-20'
 
 **Pricing (as published, checked 2026-11-20):** n/a
 
-**Overlap with AskStage:** none now
+**Overlap with AskMic:** none now
 
 ## Where it is stronger
 - Had a strong launch line-up of well-known hosts

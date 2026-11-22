@@ -1,4 +1,4 @@
-// Operator harness for already-authenticated synthetic AskStage pages. It
+// Operator harness for already-authenticated synthetic AskMic pages. It
 // operates the existing follow-up UI; all grants still come from the product.
 const assert = require('node:assert/strict');
 const { admittedRoom, transferredRoom } = require('./participant-observer.cjs');
@@ -24,7 +24,7 @@ async function observeAction(page, scope, operation, matches, click) {
         if (
           req.method() !== 'POST' ||
           url.origin !== scope.apiOrigin ||
-          url.pathname !== '/v0/askstage/' + operation
+          url.pathname !== '/v0/askmic/' + operation
         )
           return false;
         const body = req.postDataJSON();
@@ -65,7 +65,7 @@ async function transferFromStage(page, scope, participants, destination) {
       return (
         response.request().method() === 'GET' &&
         url.origin === scope.apiOrigin &&
-        url.pathname === '/v0/askstage/follow_up_status' &&
+        url.pathname === '/v0/askmic/follow_up_status' &&
         url.searchParams.get('code') === scope.code
       );
     },

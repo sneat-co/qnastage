@@ -5,10 +5,10 @@ url: https://startama.com
 category: Async text AMA pages
 pricing: Not read
 overlap: low
-stronger_than_askstage:
+stronger_than_askmic:
 - Collects askers' emails for the host
 - Shareable on newsletters, LinkedIn and websites
-weaker_than_askstage:
+weaker_than_askmic:
 - 'Text only and async: no live show, video questions or call-ins'
 verdict: Low overlap; useful as proof that creators want one place for scattered questions ('LinkedIn DMs, post comments, emails').
 sources:
@@ -23,7 +23,7 @@ last_checked: '2026-11-20'
 
 **Pricing (as published, checked 2026-11-20):** Not read
 
-**Overlap with AskStage:** low
+**Overlap with AskMic:** low
 
 ## Where it is stronger
 - Collects askers' emails for the host

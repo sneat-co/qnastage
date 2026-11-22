@@ -1,6 +1,6 @@
 # Specifications
 
-SpecScore-formatted specifications for AskStage.tv.
+SpecScore-formatted specifications for AskMic.tv.
 
 ## Contents
 
@@ -10,7 +10,7 @@ SpecScore-formatted specifications for AskStage.tv.
 | [`ideas/`](ideas/README.md) | Pre-spec one-pagers exploring problem-direction-MVP |
 
 Product docs (product spec, architecture, decisions, storage sheets, plans) live in
-[`sneat-co/backstage` `docs/askstage/`](https://github.com/sneat-co/backstage/tree/main/docs/askstage).
+[`sneat-co/backstage` `docs/askmic/`](https://github.com/sneat-co/backstage/tree/main/docs/askmic).
 
 ## Open Questions
 

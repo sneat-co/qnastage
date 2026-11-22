@@ -1,0 +1,182 @@
+/*
+ * AskMic.tv brand theme: the tokens of the askmic.tv landing
+ * (sneat-sites websites/askmic.tv/public/assets/site.css, the ".hands"
+ * direction) as CSS custom properties, and Ionic's palette mapped onto them.
+ * The landing has no dark mode, so neither does the app: light only.
+ * The landing loads no web fonts; it uses these system stacks.
+ */
+:root {
+  color-scheme: light;
+
+  /* Brand tokens (site.css .hands) */
+  --askmic-bg: #fff8ee;
+  --askmic-surface: #fffdf9;
+  --askmic-panel: #f1e8f5;
+  --askmic-vote-bg: #e7dbf4;
+  --askmic-ink: #2e1845;
+  --askmic-muted: #66516f;
+  --askmic-accent: #653c87;
+  --askmic-plum: #8c4e73;
+  --askmic-line: #d9c9dc;
+  --askmic-gold: #f6d38a;
+  --askmic-live: #a92e21;
+  --askmic-hero: linear-gradient(
+    120deg,
+    #fff0db 5%,
+    #f8dccd 45%,
+    #d2bce7 100%
+  );
+  --askmic-sans: 'Trebuchet MS', Arial, sans-serif;
+  --askmic-serif: Georgia, serif;
+  --askmic-mono: 'Courier New', monospace;
+  --askmic-ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* site.css .hands --phonesub: the landing's placeholder and small text;
+   * 6.5:1 on --askmic-bg, so it meets WCAG AA (4.5:1). */
+  --askmic-sub: #6a5271;
+  /* site.css panels: 26–28px corners; the feature-art hover shadow. */
+  --askmic-radius: 26px;
+  --askmic-shadow: 0 14px 30px #59366b1f;
+
+  /* Ionic base */
+  --ion-font-family: var(--askmic-sans);
+  --ion-background-color: var(--askmic-bg);
+  --ion-background-color-rgb: 255, 248, 238;
+  --ion-text-color: var(--askmic-ink);
+  --ion-text-color-rgb: 46, 24, 69;
+  --ion-card-background: var(--askmic-surface);
+  --ion-item-background: var(--askmic-surface);
+  --ion-border-color: var(--askmic-line);
+  --ion-toolbar-background: var(--askmic-bg);
+  --ion-toolbar-color: var(--askmic-ink);
+  --ion-placeholder-color: var(--askmic-sub);
+
+  /* Ionic palette: primary = the landing's accent; secondary/dark = its ink. */
+  --ion-color-primary: var(--askmic-accent);
+  --ion-color-primary-rgb: 101, 60, 135;
+  --ion-color-primary-contrast: var(--askmic-bg);
+  --ion-color-primary-contrast-rgb: 255, 248, 238;
+  --ion-color-primary-shade: #593577;
+  --ion-color-primary-tint: #745093;
+
+  --ion-color-secondary: var(--askmic-ink);
+  --ion-color-secondary-rgb: 46, 24, 69;
+  --ion-color-secondary-contrast: var(--askmic-bg);
+  --ion-color-secondary-contrast-rgb: 255, 248, 238;
+  --ion-color-secondary-shade: #28153d;
+  --ion-color-secondary-tint: #432f58;
+
+  --ion-color-tertiary: var(--askmic-plum);
+  --ion-color-tertiary-rgb: 140, 78, 115;
+  --ion-color-tertiary-contrast: var(--askmic-bg);
+  --ion-color-tertiary-contrast-rgb: 255, 248, 238;
+  --ion-color-tertiary-shade: #7b4565;
+  --ion-color-tertiary-tint: #986081;
+
+  --ion-color-success: #2e7d55;
+  --ion-color-success-rgb: 46, 125, 85;
+  --ion-color-success-contrast: #ffffff;
+  --ion-color-success-contrast-rgb: 255, 255, 255;
+  --ion-color-success-shade: #286e4b;
+  --ion-color-success-tint: #438a66;
+
+  /* The logo's gold, with ink text. */
+  --ion-color-warning: var(--askmic-gold);
+  --ion-color-warning-rgb: 246, 211, 138;
+  --ion-color-warning-contrast: var(--askmic-ink);
+  --ion-color-warning-contrast-rgb: 46, 24, 69;
+  --ion-color-warning-shade: #d8ba79;
+  --ion-color-warning-tint: #f7d796;
+
+  /* The landing's LIVE badge red. */
+  --ion-color-danger: var(--askmic-live);
+  --ion-color-danger-rgb: 169, 46, 33;
+  --ion-color-danger-contrast: #ffffff;
+  --ion-color-danger-contrast-rgb: 255, 255, 255;
+  --ion-color-danger-shade: #95281d;
+  --ion-color-danger-tint: #b24337;
+
+  --ion-color-medium: var(--askmic-muted);
+  --ion-color-medium-rgb: 102, 81, 111;
+  --ion-color-medium-contrast: var(--askmic-bg);
+  --ion-color-medium-contrast-rgb: 255, 248, 238;
+  --ion-color-medium-shade: #5a4762;
+  --ion-color-medium-tint: #75627d;
+
+  /* Card headers (ion-item-divider color="light") read as the landing's lilac panel. */
+  --ion-color-light: var(--askmic-panel);
+  --ion-color-light-rgb: 241, 232, 245;
+  --ion-color-light-contrast: var(--askmic-ink);
+  --ion-color-light-contrast-rgb: 46, 24, 69;
+  --ion-color-light-shade: #d4ccd8;
+  --ion-color-light-tint: #f2eaf6;
+
+  --ion-color-dark: var(--askmic-ink);
+  --ion-color-dark-rgb: 46, 24, 69;
+  --ion-color-dark-contrast: var(--askmic-bg);
+  --ion-color-dark-contrast-rgb: 255, 248, 238;
+  --ion-color-dark-shade: #28153d;
+  --ion-color-dark-tint: #432f58;
+}
+
+/* Landing buttons: pill-shaped, sentence case, bold. */
+ion-button {
+  --border-radius: 999px;
+  --box-shadow: none;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 700;
+}
+
+/* Fully round sides need room: Ionic's default 1em side padding leaves the
+ * label and icon crowding the curve. Text buttons get 1.5em. Clear, small,
+ * icon-only and toolbar (ion-buttons) buttons keep their own compact padding. */
+ion-button:not(.button-clear):not(.button-has-icon-only):not(.in-buttons):not(
+    [size='small']
+  ) {
+  --padding-start: 1.5em;
+  --padding-end: 1.5em;
+}
+
+/* The shared form keeps its action buttons on one nowrap row; with roomier
+ * padding and enlarged text that clips labels, so let the row wrap. */
+:root sneat-email-login-form .email-login-actions {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+/* The shared sign-in/sign-up form sets 8px padding on its own (small) buttons
+ * at phone widths with a scoped rule; this selector is one element more
+ * specific than that rule, so no !important is needed. */
+:root
+  sneat-email-login-form
+  .email-login-actions
+  ion-button:not(.button-clear) {
+  /* Capped by viewport width so zoomed text and 320px phones keep the label. */
+  --padding-start: clamp(0.75em, 5vw, 1.5em);
+  --padding-end: clamp(0.75em, 5vw, 1.5em);
+}
+
+ion-card {
+  border: 1px solid var(--askmic-line);
+  border-radius: var(--askmic-radius);
+  box-shadow: var(--askmic-shadow);
+}
+
+/* Toolbar buttons keep Ionic's 2px corners unless shape="round" is set.
+ * :root raises specificity over Ionic's scoped toolbar and label rules. */
+:root ion-buttons ion-button {
+  --padding-start: 14px;
+  --padding-end: 14px;
+}
+
+ion-badge {
+  border-radius: 999px;
+  --padding-start: 8px;
+  --padding-end: 8px;
+}
+
+:root ion-card ion-item-divider h2 {
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}

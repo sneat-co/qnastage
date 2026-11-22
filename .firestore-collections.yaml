@@ -1,25 +1,25 @@
 # generated — do not edit; source sneat-datatug@6badd97e4fd9617491498d80c1ea34780be8c510
-# Regenerate in sneat-co/sneat-datatug: python3 tools/collections/fscheck.py snapshot --target askstage --out <this file>
+# Regenerate in sneat-co/sneat-datatug: python3 tools/collections/fscheck.py snapshot --target askmic --out <this file>
 # A new collection: add its definition in sneat-datatug, get the owner's approval of the layout, then regenerate.
 # sneat-datatug ./check.sh fails when this file differs from a regeneration (snapshot-drift).
 # Read first: https://github.com/sneat-co/sneat-specs/blob/main/standards/data-storage-design.md
 format: firestore-collections/v1
 source: sneat-co/sneat-datatug@6badd97e4fd9617491498d80c1ea34780be8c510
 collections:
-- path: ext/askstage
+- path: ext/askmic
   role: parent
   covered_by: commitius
-- path: ext/askstage/demos/{demoID}
-  owner: askstage
+- path: ext/askmic/demos/{demoID}
+  owner: askmic
   review: approved
-- path: ext/askstage/showStamps/{stampID}
-  owner: askstage
+- path: ext/askmic/showStamps/{stampID}
+  owner: askmic
   review: approved
-- path: ext/askstage/slugNamespaces/show
-  owner: askstage
+- path: ext/askmic/slugNamespaces/show
+  owner: askmic
   review: approved
-- path: ext/askstage/slugNamespaces/show/claims/{code}
-  owner: askstage
+- path: ext/askmic/slugNamespaces/show/claims/{code}
+  owner: askmic
   review: approved
 - path: ext/invitus/invites/{id}
   owner: invitus
@@ -30,30 +30,30 @@ collections:
 - path: spaces/{space}
   role: parent
   covered_by: spaceus
-- path: spaces/{space}/ext/askstage
+- path: spaces/{space}/ext/askmic
   role: parent
   covered_by: spaceus
-- path: spaces/{space}/ext/askstage/freeShowGrants/{codeID}
-  owner: askstage
+- path: spaces/{space}/ext/askmic/freeShowGrants/{codeID}
+  owner: askmic
   review: approved
-- path: spaces/{space}/ext/askstage/purchases/{purchaseID}
-  owner: askstage
+- path: spaces/{space}/ext/askmic/purchases/{purchaseID}
+  owner: askmic
   review: approved
-- path: spaces/{space}/ext/askstage/shows/{show}
-  owner: askstage
+- path: spaces/{space}/ext/askmic/shows/{show}
+  owner: askmic
   review: approved
-- path: spaces/{space}/ext/askstage/shows/{show}/board/{boardDoc}
-  owner: askstage
+- path: spaces/{space}/ext/askmic/shows/{show}/board/{boardDoc}
+  owner: askmic
   review: approved
-- path: spaces/{space}/ext/askstage/shows/{show}/followUps/{roomID}
-  owner: askstage
+- path: spaces/{space}/ext/askmic/shows/{show}/followUps/{roomID}
+  owner: askmic
   review: approved
-- path: spaces/{space}/ext/askstage/shows/{show}/people/{user}
-  owner: askstage
+- path: spaces/{space}/ext/askmic/shows/{show}/people/{user}
+  owner: askmic
   review: approved
-- path: spaces/{space}/ext/askstage/shows/{show}/questions/{question}
-  owner: askstage
+- path: spaces/{space}/ext/askmic/shows/{show}/questions/{question}
+  owner: askmic
   review: approved
-- path: spaces/{space}/ext/askstage/shows/{show}/voteCounts/{n}
-  owner: askstage
+- path: spaces/{space}/ext/askmic/shows/{show}/voteCounts/{n}
+  owner: askmic
   review: approved

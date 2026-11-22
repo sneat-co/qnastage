@@ -9,9 +9,9 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/dalgo2firestore"
-	"github.com/sneat-co/askstage/backend/dal4askstage"
-	"github.com/sneat-co/askstage/backend/dbo4askstage"
-	f "github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/askmic/backend/dal4askmic"
+	"github.com/sneat-co/askmic/backend/dbo4askmic"
+	f "github.com/sneat-co/askmic/backend/facade4askmic"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/stretchr/testify/require"
@@ -19,7 +19,7 @@ import (
 
 type lifecycleCalendar struct{ prepCalendar }
 
-func (c lifecycleCalendar) ShowEntryForPayment(ctx context.Context, tx dal.ReadwriteTransaction, ref dal4askstage.ShowRef) (*calendariusmodels.HappeningBrief, error) {
+func (c lifecycleCalendar) ShowEntryForPayment(ctx context.Context, tx dal.ReadwriteTransaction, ref dal4askmic.ShowRef) (*calendariusmodels.HappeningBrief, error) {
 	return c.ShowEntryBrief(ctx, tx, ref)
 }
 
@@ -48,7 +48,7 @@ func TestPhysicalOriginalCancellationAndReversalAfterRestart(t *testing.T) {
 	decision, err := receiver().DecideDirectChargePaid(ctx, e)
 	require.NoError(t, err)
 	require.Equal(t, "accepted", decision.Answer)
-	require.Equal(t, dbo4askstage.ShowStateScheduled, x.readShow().State)
+	require.Equal(t, dbo4askmic.ShowStateScheduled, x.readShow().State)
 	e.Kind, e.ID, e.Route.Seq = p.DirectChargeServiceCancelled, x.charge+":2", 2
 	e.Summary.Returned = e.Summary.Paid
 	e.Payload = []byte(fmt.Sprintf(`{"p":1,"episode":1,"byRefunds":%d,"byDisputes":0}`, q.PriceCents))
@@ -57,7 +57,7 @@ func TestPhysicalOriginalCancellationAndReversalAfterRestart(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "accepted", answer)
 		s := x.readShow()
-		require.Equal(t, dbo4askstage.ShowStateCancelled, s.State)
+		require.Equal(t, dbo4askmic.ShowStateCancelled, s.State)
 		require.Equal(t, int64(2), s.Charge.LastSeq)
 		require.Equal(t, int64(1), s.Charge.CancelEpisode)
 		require.Nil(t, s.Refund)
@@ -69,7 +69,7 @@ func TestPhysicalOriginalCancellationAndReversalAfterRestart(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "accepted", answer)
 	s := x.readShow()
-	require.Equal(t, dbo4askstage.ShowStateCancelled, s.State)
+	require.Equal(t, dbo4askmic.ShowStateCancelled, s.State)
 	require.Equal(t, int64(3), s.Charge.LastSeq)
 	require.Equal(t, int64(1), s.Charge.CancelEpisode)
 	require.Nil(t, s.Refund)

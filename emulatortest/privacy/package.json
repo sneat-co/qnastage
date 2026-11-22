@@ -1,5 +1,5 @@
 {
-  "name": "@sneat/askstage-firestore-tests",
+  "name": "@sneat/askmic-firestore-tests",
   "version": "0.0.0",
   "private": true,
   "type": "module",

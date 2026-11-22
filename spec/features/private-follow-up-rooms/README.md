@@ -5,13 +5,13 @@ status: Draft
 
 # Feature: Private follow-up rooms
 
-> [SpecScore.**Studio**](https://specscore.studio): | [Explore](https://specscore.studio/app/github.com/sneat-co/askstage/spec/features/private-follow-up-rooms?op=explore) | [Edit](https://specscore.studio/app/github.com/sneat-co/askstage/spec/features/private-follow-up-rooms?op=edit) | [Ask question](https://specscore.studio/app/github.com/sneat-co/askstage/spec/features/private-follow-up-rooms?op=ask) | [Request change](https://specscore.studio/app/github.com/sneat-co/askstage/spec/features/private-follow-up-rooms?op=request-change) |
+> [SpecScore.**Studio**](https://specscore.studio): | [Explore](https://specscore.studio/app/github.com/sneat-co/askmic/spec/features/private-follow-up-rooms?op=explore) | [Edit](https://specscore.studio/app/github.com/sneat-co/askmic/spec/features/private-follow-up-rooms?op=edit) | [Ask question](https://specscore.studio/app/github.com/sneat-co/askmic/spec/features/private-follow-up-rooms?op=ask) | [Request change](https://specscore.studio/app/github.com/sneat-co/askmic/spec/features/private-follow-up-rooms?op=request-change) |
 **Status:** Draft
 **Source Ideas:** —
 
 ## Summary
 
-Private follow-up rooms are required for the AskStage MVP. A host or moderator can move selected on-air participants into a private group follow-up. A caller whose turn ends sees a thank-you and can join an invitation or leave.
+Private follow-up rooms are required for the AskMic MVP. A host or moderator can move selected on-air participants into a private group follow-up. A caller whose turn ends sees a thank-you and can join an invitation or leave.
 
 ## Problem
 
@@ -27,7 +27,7 @@ Each selected participant, including an on-air staff member, receives the thank-
 
 An organizer holding the show's **follow-upper** role can see the open follow-ups and join the relevant group. A host or moderator can transfer participants, but entering as staff requires the follow-upper role. Roles are rechecked on admission and reconnect. Entry to a room as an invitee grants no staff permissions.
 
-AskStage stores the room under its show, a pointer on the selected caller’s existing show-person record, and the optional thank-you in show settings. Meetingus provides separate private media for each room. Before private media starts, new source admissions are blocked across devices, reusable source credentials are exhausted or invalidated, and the provider confirms the person is absent from the source call. If the source restarts or the evidence is incomplete, the caller can wait with microphone and camera disconnected or leave. The same exclusion applies in reverse before returning to air and when an organizer switches private rooms. Follow-up media is excluded from the broadcast and show recording. Returning to air requires a fresh, separate broadcast action and consent.
+AskMic stores the room under its show, a pointer on the selected caller’s existing show-person record, and the optional thank-you in show settings. Meetingus provides separate private media for each room. Before private media starts, new source admissions are blocked across devices, reusable source credentials are exhausted or invalidated, and the provider confirms the person is absent from the source call. If the source restarts or the evidence is incomplete, the caller can wait with microphone and camera disconnected or leave. The same exclusion applies in reverse before returning to air and when an organizer switches private rooms. Follow-up media is excluded from the broadcast and show recording. Returning to air requires a fresh, separate broadcast action and consent.
 
 Only a host or moderator authorized to transfer sees the on-air participant references in the follow-up board. A follow-upper can list open rooms. A caller without a staff role sees only their own invitation. Every transfer checks the acting user's current role, and every room entry checks the caller's own invitation or current follow-upper role.
 

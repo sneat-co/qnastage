@@ -5,7 +5,7 @@ status: Draft
 
 # Feature: Show length limit for paid video shows
 
-> [SpecScore.**Studio**](https://specscore.studio): | [Explore](https://specscore.studio/app/github.com/sneat-co/askstage/spec/features/show-length-limit?op=explore) | [Edit](https://specscore.studio/app/github.com/sneat-co/askstage/spec/features/show-length-limit?op=edit) | [Ask question](https://specscore.studio/app/github.com/sneat-co/askstage/spec/features/show-length-limit?op=ask) | [Request change](https://specscore.studio/app/github.com/sneat-co/askstage/spec/features/show-length-limit?op=request-change) |
+> [SpecScore.**Studio**](https://specscore.studio): | [Explore](https://specscore.studio/app/github.com/sneat-co/askmic/spec/features/show-length-limit?op=explore) | [Edit](https://specscore.studio/app/github.com/sneat-co/askmic/spec/features/show-length-limit?op=edit) | [Ask question](https://specscore.studio/app/github.com/sneat-co/askmic/spec/features/show-length-limit?op=ask) | [Request change](https://specscore.studio/app/github.com/sneat-co/askmic/spec/features/show-length-limit?op=request-change) |
 **Status:** Draft
 **Source Ideas:** —
 
@@ -19,7 +19,7 @@ Paid video shows run in a room at a video provider (Daily.co). The provider bill
 
 When this draft was written on 16 November, the product had no video room code or length limit. The planning screen's length dropdown offers 15 to 240 minutes for every level; the date routes accept a planned length of up to a week (10,080 minutes), so a show can carry a length the dropdown never offers.
 
-Figures below come from `spec/research/askstage-host-hosted-video-2026-11.md` (strategy repository). Confidence marks follow the report: CONFIRMED = read in a source the report fetched; NOT CONFIRMED = could not verify; MY INFERENCE = reasoning, not read.
+Figures below come from `spec/research/askmic-host-hosted-video-2026-11.md` (strategy repository). Confidence marks follow the report: CONFIRMED = read in a source the report fetched; NOT CONFIRMED = could not verify; MY INFERENCE = reasoning, not read.
 
 ### Cost per hour
 
@@ -95,7 +95,7 @@ For one paid video show, the six audience brackets in ascending order include 60
 
 Example: a pricing link for the largest bracket shows 3,600 person-minutes. If verification places the creator in the smallest bracket for this purchase, the reviewed offer shows 600 person-minutes per show.
 
-Which attendance counts, including host and pre-live time, any person-minute top-up from an extension, recorded-question allowances, and what happens when the room allowance is reached remain open. Elapsed-time warnings and cutoffs in this draft apply to the live clock. [Decision L31](https://github.com/sneat-co/backstage/blob/62fa473f5e4f078260100d2e3137e115e0ad066b/docs/askstage/DECISIONS.md) · [Section 7b and question 14](https://github.com/sneat-co/backstage/blob/62fa473f5e4f078260100d2e3137e115e0ad066b/spec/ideas/askstage-referrals.md)
+Which attendance counts, including host and pre-live time, any person-minute top-up from an extension, recorded-question allowances, and what happens when the room allowance is reached remain open. Elapsed-time warnings and cutoffs in this draft apply to the live clock. [Decision L31](https://github.com/sneat-co/backstage/blob/62fa473f5e4f078260100d2e3137e115e0ad066b/docs/askmic/DECISIONS.md) · [Section 7b and question 14](https://github.com/sneat-co/backstage/blob/62fa473f5e4f078260100d2e3137e115e0ad066b/spec/ideas/askmic-referrals.md)
 
 #### REQ: extension
 
@@ -111,9 +111,9 @@ Example: a retried confirmation for charge `ch_123` advances the limit by 30 min
 
 #### REQ: extension-refund
 
-A confirmed charge whose extension is not granted is always handed back. This product must request the refund through the payment extension's refund contract, by the charge's identity; the refund itself is the payment extension's, not AskStage's.
+A confirmed charge whose extension is not granted is always handed back. This product must request the refund through the payment extension's refund contract, by the charge's identity; the refund itself is the payment extension's, not AskMic's.
 
-Example: Paymentus confirms `ch_124` but the extension cannot be granted; AskStage asks Paymentus to refund `ch_124` and the limit stays put.
+Example: Paymentus confirms `ch_124` but the extension cannot be granted; AskMic asks Paymentus to refund `ch_124` and the limit stays put.
 
 #### REQ: warnings-and-wrap-up
 
@@ -147,9 +147,9 @@ Example: a Space that already ran 3 video shows today is refused a 4th; a show e
 
 #### REQ: enforcement-two-layers
 
-The limits above are enforced in two layers: by AskStage's own clock and by the video provider, so that a failure of AskStage's code cannot leave a room, a stream or a recording running past its limit.
+The limits above are enforced in two layers: by AskMic's own clock and by the video provider, so that a failure of AskMic's code cannot leave a room, a stream or a recording running past its limit.
 
-Example: a room whose provider-side limit has passed ends even if AskStage's clock is dead; an 11th person is refused at the provider; streaming and recording stop at the provider even if AskStage cannot reach it.
+Example: a room whose provider-side limit has passed ends even if AskMic's clock is dead; an 11th person is refused at the provider; streaming and recording stop at the provider even if AskMic cannot reach it.
 
 ## Part 2 — Buildable now: planned-length cap (normative)
 
@@ -169,9 +169,9 @@ Example: the video plan's dropdown stops at 4 h; a text plan carrying a stored 5
 
 ### The routes and the screen (verified against the code)
 
-- `set_show_date` / `change_show_date` (`backend/facade4askstage/dating.go`): `dateShow` runs `planShow` first (dating.go:114) — `planner` answers 404 `show_not_found` to everyone but the owner/admin before any show read — then the schedule's 1-to-a-week check (dating.go:121). The one change: inside the transaction, after `readShow` (dating.go:150, 184), a video show whose requested length exceeds 240 minutes is refused 400 `bad_request` and nothing is written; a text show keeps the week limit.
-- `edit_show` (`backend/facade4askstage/plan.go`): it does **not** check the stored length. Today it runs `planShow` (plan.go:147), `checkPlanText` (plan.go:151), `checkLevel` (plan.go:154), then in the transaction `mustGet` (plan.go:160) and `s.State != planning` (plan.go:163), both 404 `show_not_found`, before the write; it reads the calendar entry only for a rename, guarded by `f.showEntries != nil` (plan.go:183). So a dated text plan over 240 minutes switched to video is **allowed**: the level becomes video and the stored date and length are unchanged. The length is checked only when the date is next set/changed (above) and at the future video publish. No calendar read is added, so the unwired-calendar case stays as it is (plan.go:183: no title update, the edit still succeeds) and a non-owner and a published show keep 404 `show_not_found` — no 404/409 oracle.
-- `publish_show` (`backend/facade4askstage/publish.go`): today it refuses every video plan with 409 `video_not_available` before any length check (publish.go:73-75); the future video publish will refuse a video plan over 240 minutes.
+- `set_show_date` / `change_show_date` (`backend/facade4askmic/dating.go`): `dateShow` runs `planShow` first (dating.go:114) — `planner` answers 404 `show_not_found` to everyone but the owner/admin before any show read — then the schedule's 1-to-a-week check (dating.go:121). The one change: inside the transaction, after `readShow` (dating.go:150, 184), a video show whose requested length exceeds 240 minutes is refused 400 `bad_request` and nothing is written; a text show keeps the week limit.
+- `edit_show` (`backend/facade4askmic/plan.go`): it does **not** check the stored length. Today it runs `planShow` (plan.go:147), `checkPlanText` (plan.go:151), `checkLevel` (plan.go:154), then in the transaction `mustGet` (plan.go:160) and `s.State != planning` (plan.go:163), both 404 `show_not_found`, before the write; it reads the calendar entry only for a rename, guarded by `f.showEntries != nil` (plan.go:183). So a dated text plan over 240 minutes switched to video is **allowed**: the level becomes video and the stored date and length are unchanged. The length is checked only when the date is next set/changed (above) and at the future video publish. No calendar read is added, so the unwired-calendar case stays as it is (plan.go:183: no title update, the edit still succeeds) and a non-owner and a published show keep 404 `show_not_found` — no 404/409 oracle.
+- `publish_show` (`backend/facade4askmic/publish.go`): today it refuses every video plan with 409 `video_not_available` before any length check (publish.go:73-75); the future video publish will refuse a video plan over 240 minutes.
 - Screen (`planned-show-page.component.ts`, `plan-dates.ts`, `planning-errors.ts`, `edit-show-page.component.ts`): the dropdown offers the same choices for text and video, and a stored length outside them is still shown. Today `dateProblems` caps every draft at a week with "Pick how long the show runs." (plan-dates.ts:147-151), so a video draft over 240 would reach the API uncaught; and `edit_show` answers without `start`/`durationMinutes` (`edit_show_level.json`), so `setLevel` (planned-show-page.component.ts:739) and the edit page's save (edit-show-page.component.ts:301) would drop a dated plan's date on screen. Smallest change: `dateProblems` takes the show's level and, for video, caps at 240 with a message naming the 4-hour cap, so `saveDate` (planned-show-page.component.ts:674) stops before the API; `DATE_TEXT`'s 400 stays "up to a week" (planning-errors.ts:32, 42) for the text week limit and other bad slots; and `setLevel` and the edit page's save keep the `start`/`durationMinutes` they already had (no reset on a level switch or Remove — the stored length stays in the dropdown until the owner shortens it).
 
 ### Acceptance criteria
@@ -180,19 +180,19 @@ Example: the video plan's dropdown stops at 4 h; a text plan carrying a stored 5
 
 **Requirements:** show-length-limit#req:planned-length-cap
 
-`set_show_date` and `change_show_date` accept a video show at exactly 240 minutes and refuse 241 minutes with 400 `bad_request`, writing nothing; a text show at 241 minutes and up to a week is accepted. Test: `backend/facade4askstage/dating_test.go`.
+`set_show_date` and `change_show_date` accept a video show at exactly 240 minutes and refuse 241 minutes with 400 `bad_request`, writing nothing; a text show at 241 minutes and up to a week is accepted. Test: `backend/facade4askmic/dating_test.go`.
 
 #### AC: planned-length-no-leak
 
 **Requirements:** show-length-limit#req:planned-length-cap
 
-A non-owner calling `set_show_date` or `change_show_date` for a video show over 4 hours gets 404 `show_not_found` — the owner-or-admin check runs first (dating.go:114), so the length refusal never reveals the show. `edit_show` answers no length refusal, so a non-owner and a published show keep their 404 `show_not_found` (plan.go:80-92, 163-165). Tests: `backend/facade4askstage/dating_test.go` (`TestDatingSteps_WhoMayAct`) and `backend/facade4askstage/plan_test.go`.
+A non-owner calling `set_show_date` or `change_show_date` for a video show over 4 hours gets 404 `show_not_found` — the owner-or-admin check runs first (dating.go:114), so the length refusal never reveals the show. `edit_show` answers no length refusal, so a non-owner and a published show keep their 404 `show_not_found` (plan.go:80-92, 163-165). Tests: `backend/facade4askmic/dating_test.go` (`TestDatingSteps_WhoMayAct`) and `backend/facade4askmic/plan_test.go`.
 
 #### AC: planned-length-level-switch
 
 **Requirements:** show-length-limit#req:planned-length-cap
 
-`edit_show` switching a dated text plan to video succeeds and keeps the stored date and length (at exactly 240 and at over 240); the over-long length is refused only at the next `set_show_date`/`change_show_date` and at the future video publish. Tests: `backend/facade4askstage/plan_test.go` (the switch keeps the date) and `backend/facade4askstage/dating_test.go` (the next date change refuses).
+`edit_show` switching a dated text plan to video succeeds and keeps the stored date and length (at exactly 240 and at over 240); the over-long length is refused only at the next `set_show_date`/`change_show_date` and at the future video publish. Tests: `backend/facade4askmic/plan_test.go` (the switch keeps the date) and `backend/facade4askmic/dating_test.go` (the next date change refuses).
 
 #### AC: planned-length-screen
 
@@ -264,9 +264,9 @@ Facts read on 2026-11-16 (origin/main of each repository; not re-verified by run
 
 - **One server-side video client exists**, for CommittedMe mentorship (`commitius`, `backend/daily4commitius`). It creates private rooms with an expiry, forced ejection at expiry, a participant cap, unique user IDs and recording explicitly off, and reads the room back to check each property. It has a call that moves a room's expiry (an absolute update followed by a read-back) — what an extension needs — and a call that removes a person. It never deletes rooms: the provider ends them at expiry. It has no idle or empty-room handling.
 - **The shared meeting client library** (`@sneat/extension-meetingus-ui`) only joins a room with a URL and a token from the server; it creates nothing.
-- **AskStage has no video room code.** The room slices should reuse or lift the existing client rather than write a second one; where the client lives after that is a decision for those slices, not for this feature.
+- **AskMic has no video room code.** The room slices should reuse or lift the existing client rather than write a second one; where the client lives after that is a decision for those slices, not for this feature.
 - **Presence metering** exists there in three forms (signed webhooks, presence polling, historical reconciliation). The idle rule "host not connected for 10 minutes" needs a presence signal; which one is an open question below.
-- **No charge is tied to a show length today.** The payment specification's only time rule is the approved "delivered after 10 minutes live" threshold for refunds, which AskStage evaluates. An extension is a new, separate charge through Paymentus.
+- **No charge is tied to a show length today.** The payment specification's only time rule is the approved "delivered after 10 minutes live" threshold for refunds, which AskMic evaluates. An extension is a new, separate charge through Paymentus.
 
 ## Decisions for the owner
 
@@ -274,7 +274,7 @@ Each item is a real product choice the approved rules leave open. The resolution
 
 ### Decision 1: what "per account" means for the daily guard
 
-**Context:** The guard is "at most 3 video shows per account per day". AskStage scopes shows and its daily counters to a Space, several admins can act in one Space, and one user can own several Spaces, so "per account" needs a subject.
+**Context:** The guard is "at most 3 video shows per account per day". AskMic scopes shows and its daily counters to a Space, several admins can act in one Space, and one user can own several Spaces, so "per account" needs a subject.
 
 **Options:**
 - (a) Per Space. Matches how shows and counters are stored today; a user with several Spaces gets 3 shows in each.
@@ -341,7 +341,7 @@ Each item is a real product choice the approved rules leave open. The resolution
 ## Out of Scope
 
 - Changing any live price. The existing show prices are unchanged; the 4 EUR extension block is a new charge handled by Paymentus.
-- The host-hosted (self-hosted) mode, tracked as the idea `askstage-self-hosted-shows` in the strategy repository.
+- The host-hosted (self-hosted) mode, tracked as the idea `askmic-self-hosted-shows` in the strategy repository.
 - Recording retention.
 
 ## Open Questions

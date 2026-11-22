@@ -5,9 +5,9 @@ url: https://pigeonholelive.com/pricing/
 category: event Q&A
 pricing: Starter USD 0 (100 participants); Presenter USD 13/mo billed yearly; Standard USD 150/mo billed yearly; Enterprise custom (plans since 2026-07-22; read 2026-11-17)
 overlap: low
-stronger_than_askstage:
+stronger_than_askmic:
 - Upvoted Q&A, free tier
-weaker_than_askstage:
+weaker_than_askmic:
 - Events/presentations focus
 - No stream integration or call-ins
 verdict: Adjacent event tool; low overlap with creator streams.
@@ -25,7 +25,7 @@ last_checked: '2026-11-17'
 
 **Pricing (as published, checked 2026-11-17):** Starter USD 0 (100 participants); Presenter USD 13/mo billed yearly; Standard USD 150/mo billed yearly; Enterprise custom (plans since 2026-07-22)
 
-**Overlap with AskStage:** low
+**Overlap with AskMic:** low
 
 ## Where it is stronger
 - Upvoted Q&A, free tier
