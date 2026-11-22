@@ -44,7 +44,7 @@ type CallInStatus struct {
 type OfferCallInRequest struct{ Code, QuestionID, RequestID, Wording string }
 
 // CallerBroadcastNoticeID identifies the complete caller notice displayed before an offer.
-const CallerBroadcastNoticeID = "caller-06df0fd86b447caca54e1205b1e3ea0f47f448910512de2bf218e53d0b3ad99a"
+const CallerBroadcastNoticeID = "caller-7c1bb67c30765488b2b955018008c210eb95d001ae5ac8b29779d079c064f6b4"
 
 func (f *Facade) callInReady() error {
 	if f.callInConsents == nil || f.callInWording != CallerBroadcastNoticeID {

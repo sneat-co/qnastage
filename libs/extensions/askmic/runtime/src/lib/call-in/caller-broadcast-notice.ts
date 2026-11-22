@@ -3,7 +3,7 @@
 // line requires a fresh identifier and matching server configuration.
 export const CALLER_BROADCAST_NOTICE = Object.freeze({
   wording:
-    'caller-06df0fd86b447caca54e1205b1e3ea0f47f448910512de2bf218e53d0b3ad99a',
+    'caller-7c1bb67c30765488b2b955018008c210eb95d001ae5ac8b29779d079c064f6b4',
   heading: 'Before you offer to go on air',
   live: 'If you accept the host’s invitation, viewers on the creator’s public channels can see your name and video and hear your voice.',
   replay:
