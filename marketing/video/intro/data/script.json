@@ -24,7 +24,7 @@
     {
       "id": "link",
       "text": "With AskMic, keep streaming on your channel. Share one link.",
-      "say": "With Ask Stage, keep streaming on your channel. Share one link.",
+      "say": "With Ask Mic, keep streaming on your channel. Share one link.",
       "speaker": "Narrator",
       "gap": 0.25
     },
@@ -67,7 +67,7 @@
     {
       "id": "brand",
       "text": "AskMic.tv. Now you can make the show together.",
-      "say": "Ask Stage dot TV. Now you can make the show together.",
+      "say": "Ask Mic dot TV. Now you can make the show together.",
       "speaker": "Narrator"
     }
   ],

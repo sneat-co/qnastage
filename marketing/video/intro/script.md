@@ -1,7 +1,7 @@
 # AskMic.tv intro film script
 
 English. 16:9 at 30 fps. Speech windows and motion cues come from the frame-aligned narration timings.
-“AskMic.tv” is pronounced “Ask Stage dot TV.” The illustration depicts the call-in flow.
+“AskMic.tv” is pronounced “Ask Mic dot TV.” The illustration depicts the call-in flow.
 
 ## Caller-dialogue cut · 42.367 seconds
 

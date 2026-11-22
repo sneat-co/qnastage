@@ -83,7 +83,7 @@
   },
   "link": {
    "file": "narration/en/link.mp3",
-   "text": "With Ask Stage, keep streaming on your channel. Share one link.",
+   "text": "With Ask Mic, keep streaming on your channel. Share one link.",
    "length": 4.72,
    "words": [
     {
@@ -95,7 +95,7 @@
      "t": 0.24
     },
     {
-     "w": "Stage,",
+     "w": "Mic,",
      "t": 0.56
     },
     {
@@ -435,7 +435,7 @@
   },
   "brand": {
    "file": "narration/en/brand.mp3",
-   "text": "Ask Stage dot TV. Now you can make the show together.",
+   "text": "Ask Mic dot TV. Now you can make the show together.",
    "voiceId": "MFZUKuGQUsGJPQjTS4wC",
    "length": 4.16,
    "words": [
@@ -444,7 +444,7 @@
      "t": 0
     },
     {
-     "w": "Stage",
+     "w": "Mic",
      "t": 0.4
     },
     {
