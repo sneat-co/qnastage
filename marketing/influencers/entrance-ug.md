@@ -9,7 +9,7 @@ audience:
 - platform: YouTube
   count: 5930
   source: https://www.youtube.com/@EntranceUG
-  as_of: '2026-11-21'
+  as_of: '2026-11-22'
   note: shown as 5.93K
 audience_band: 1k-50k
 ama_evidence:
@@ -25,13 +25,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Exam-prep business channel rather than a personal creator (sells mocks and courses); per-show pricing for a daily show needs care
 first_seen: '2026-11-21'
-last_checked: '2026-11-21'
+last_checked: '2026-11-22'
 ---
 
 # Entrance UG
 
 - **Handles:** youtube: @EntranceUG
-- **Audience:** YouTube 5,930 ([source](https://www.youtube.com/@EntranceUG), 2026-11-21)
+- **Audience:** YouTube 5,930 ([source](https://www.youtube.com/@EntranceUG), 2026-11-22)
 - **Band:** 1k-50k
 - **Time zone:** Asia/Kolkata (8PM daily, channel country India) (APAC)
 - **Priority:** high
@@ -46,3 +46,5 @@ Runs a daily live AMA for Indian undergraduate entrance-exam students and asks t
 
 ## Flags
 Exam-prep business channel rather than a personal creator (sells mocks and courses); per-show pricing for a daily show needs care
+
+_Refreshed 2026-11-22 (run 7): YouTube subscribers re-read: 5,930 (was 5,930)._

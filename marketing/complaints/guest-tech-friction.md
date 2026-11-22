@@ -2,13 +2,13 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 5
+frequency: 7
 platforms:
 - X / Twitch
 - Reddit
 - X
 first_seen: '2026-11-15'
-last_checked: '2026-11-21'
+last_checked: '2026-11-22'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -40,13 +40,25 @@ posts:
   platform: X
   severity: 2
   gist: '"@streamyardapp what has happened with your platform…video on older OS models are now super choppy at 1080"'
+- url: https://www.reddit.com/r/Streamyard/comments/1vj2k20/audio_issues_on_streamyard/
+  author: r/Streamyard poster (username not shown in fetch)
+  date: ~2026-07 ("4mo ago")
+  platform: Reddit
+  severity: 3
+  gist: '"Is anyone else having issues where streams with multiple panelists have a bad echo? I''ve had multiple Streams recently where a panel show will have echos... & all echo cancellation buttons are switched on"'
+- url: https://www.reddit.com/r/podcasting/comments/1n9gxhq/i_was_just_supposed_to_be_a_guest_on_a_show_using/
+  author: r/podcasting poster (username not shown in fetch)
+  date: ~2025 (exact date not shown in fetch)
+  platform: Reddit
+  severity: 4
+  gist: '"I was just supposed to be a guest on a show on Riverside... couldn''t get the camera or audio to work" (missed the show despite browser permissions and a restart)'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 5 · **Theme severity:** 3/5
+**Posts found:** 7 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -55,3 +67,5 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | 2026-05-23 | X / Twitch | @CozyCryptCafe (streamer) | 3 | "I'd really love to stream with others. My stream together doesn't work though." | [post](https://x.com/CozyCryptCafe/status/2058312493702037959) |
 | ~2024 ("2y ago") | Reddit | r/RiversideFM poster (username not shown in fetch) | 3 | "every time he does [call in], there's an echo on the live stream but not always on the recording... We've had him buy a new mic and headset, but still no success." | [post](https://www.reddit.com/r/RiversideFM/comments/1kl10kr/horrible_echo_on_live_call_ins/) |
 | 2026-11-19 | X | @cauvee (1,299 followers) | 2 | "@streamyardapp what has happened with your platform…video on older OS models are now super choppy at 1080" | [post](https://x.com/cauvee/status/2123524279287328884) |
+| ~2026-07 ("4mo ago") | Reddit | r/Streamyard poster (username not shown in fetch) | 3 | "Is anyone else having issues where streams with multiple panelists have a bad echo? I've had multiple Streams recently where a panel show will have echos... & all echo cancellation buttons are switched on" | [post](https://www.reddit.com/r/Streamyard/comments/1vj2k20/audio_issues_on_streamyard/) |
+| ~2025 (exact date not shown in fetch) | Reddit | r/podcasting poster (username not shown in fetch) | 4 | "I was just supposed to be a guest on a show on Riverside... couldn't get the camera or audio to work" (missed the show despite browser permissions and a restart) | [post](https://www.reddit.com/r/podcasting/comments/1n9gxhq/i_was_just_supposed_to_be_a_guest_on_a_show_using/) |
