@@ -15,8 +15,10 @@ verdict: Where many call-in style AMAs happen today. AskStage brings that patter
 sources:
 - https://spacesai.app/blog/twitter-space-vs-x-space-2026
 - https://www.peepstune.com/clubhouse-is-trying-to-make-a-comeback-but-it-isnt-bringing-back-the-app-you-remember/
+- https://x.com/realkatepeter/status/2124125056146067636
+- https://x.com/Truethingsexist/status/2124323700690600411
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-22'
 ---
 
 # X Spaces and Clubhouse (live audio)
@@ -41,3 +43,6 @@ Where many call-in style AMAs happen today. AskStage brings that pattern to vide
 ## Sources
 - https://spacesai.app/blog/twitter-space-vs-x-space-2026
 - https://www.peepstune.com/clubhouse-is-trying-to-make-a-comeback-but-it-isnt-bringing-back-the-app-you-remember/
+
+## Updates
+- 2026-11-22: a Spaces host (@realkatepeter, 1,090 followers) quit X Spaces on 2026-11-21 after connection problems and being kicked off ('broken and useless') and moved her panels to YouTube via StreamYard; 188 likes. Two listeners also reported request-to-speak failures on 2026-11-21 (see complaints/no-way-on-air.md). Unverified: a small account (@Truethingsexist) claims a 2026-11-20/21 app update lets iPad users join and host Spaces; not confirmed by X.

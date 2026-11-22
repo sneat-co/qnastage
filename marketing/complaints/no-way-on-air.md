@@ -2,13 +2,13 @@
 id: no-way-on-air
 theme: No (working) way to get a viewer on air
 severity: 4
-frequency: 9
+frequency: 12
 platforms:
 - X
 - X Spaces
 - Reddit
 first_seen: '2026-11-15'
-last_checked: '2026-11-21'
+last_checked: '2026-11-22'
 posts:
 - url: https://x.com/CasedInSteel/status/2056168814446854349
   author: '@CasedInSteel'
@@ -64,13 +64,31 @@ posts:
   platform: Reddit
   severity: 3
   gist: '"I had a show on blog talk, that shut down. Then I went to podbean and that stopped live shows. Now I''m on Talshoe. What are some alternatives... I like the live caller feature."'
+- url: https://x.com/realkatepeter/status/2124125056146067636
+  author: '@realkatepeter (Kate Peter, 1,090 followers, Spaces host)'
+  date: '2026-11-21'
+  platform: X Spaces
+  severity: 4
+  gist: '"After a billion times of having connection issues, randomly getting kicked off spaces, and generally hating the platform, I am renouncing X spaces all together. It is broken and useless. I will instead host YouTube panels via streamyard" (10.8K views, 188 likes)'
+- url: https://x.com/noir_sette/status/2124230846253072425
+  author: '@noir_sette (1,075 followers, listener)'
+  date: '2026-11-21'
+  platform: X Spaces
+  severity: 2
+  gist: '"as soon as i request to speak everything goes silent and i can''t hear anything"'
+- url: https://x.com/crypto_ola1/status/2123945643010101561
+  author: '@crypto_ola1 (1,483 followers, listener)'
+  date: '2026-11-21'
+  platform: X Spaces
+  severity: 2
+  gist: 'To a Space host: "I request to speak for 2hour but never got too"'
 ---
 
 # No (working) way to get a viewer on air
 
 Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows could take callers.
 
-**Posts found:** 9 · **Theme severity:** 4/5
+**Posts found:** 12 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -83,3 +101,6 @@ Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows c
 | 2026-08-19 | X | @22brinks | 2 | "I wish some of these podcasts/shows could take callers. That's the one thing I miss about AM radio." | [post](https://x.com/22brinks/status/2090164502239248734) |
 | ~2026 ("9mo ago") | Reddit | r/podcasting poster (username not shown in fetch) | 3 | Call-in-radio style podcaster: "I've always wanted to record the show with a livestream audience so that I could pull callers directly from the audience instead of spending time finding and scheduling callers to call-in to ask questions." | [post](https://www.reddit.com/r/podcasting/comments/1rcmmfp/anyone_using_riverside_to_record_a_live_callin/) |
 | 2026 (exact date not shown in fetch) | Reddit | r/podcasting poster (username not shown in fetch) | 3 | "I had a show on blog talk, that shut down. Then I went to podbean and that stopped live shows. Now I'm on Talshoe. What are some alternatives... I like the live caller feature." | [post](https://www.reddit.com/r/podcasting/comments/1va3iza/what_are_some_podcasting_platforms_that_take_live/) |
+| 2026-11-21 | X Spaces | @realkatepeter (Kate Peter, 1,090 followers, Spaces host) | 4 | "After a billion times of having connection issues, randomly getting kicked off spaces, and generally hating the platform, I am renouncing X spaces all together. It is broken and useless. I will instead host YouTube panels via streamyard" (10.8K views, 188 likes) | [post](https://x.com/realkatepeter/status/2124125056146067636) |
+| 2026-11-21 | X Spaces | @noir_sette (1,075 followers, listener) | 2 | "as soon as i request to speak everything goes silent and i can't hear anything" | [post](https://x.com/noir_sette/status/2124230846253072425) |
+| 2026-11-21 | X Spaces | @crypto_ola1 (1,483 followers, listener) | 2 | To a Space host: "I request to speak for 2hour but never got too" | [post](https://x.com/crypto_ola1/status/2123945643010101561) |

@@ -9,7 +9,7 @@ audience:
 - platform: YouTube
   count: 24600
   source: https://www.youtube.com/@RobertoDellanoFotografia
-  as_of: '2026-11-21'
+  as_of: '2026-11-22'
   note: shown as 24.6K
 audience_band: 1k-50k
 ama_evidence:
@@ -25,13 +25,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Portuguese-language; descriptions carry affiliate links (Evoto)
 first_seen: '2026-11-21'
-last_checked: '2026-11-21'
+last_checked: '2026-11-22'
 ---
 
 # Roberto Dellano (Escola de Fotografia)
 
 - **Handles:** youtube: @RobertoDellanoFotografia
-- **Audience:** YouTube 24,600 ([source](https://www.youtube.com/@RobertoDellanoFotografia), 2026-11-21)
+- **Audience:** YouTube 24,600 ([source](https://www.youtube.com/@RobertoDellanoFotografia), 2026-11-22)
 - **Band:** 1k-50k
 - **Time zone:** America/Sao_Paulo (channel country Brazil) (LatAm)
 - **Priority:** high
@@ -46,3 +46,5 @@ Brazilian photography teacher running dated live question clinics: students ask 
 
 ## Flags
 Portuguese-language; descriptions carry affiliate links (Evoto)
+
+_Refreshed 2026-11-22 (run 7): YouTube subscribers re-read: 24,600 (was 24,600)._
