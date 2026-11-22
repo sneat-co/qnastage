@@ -22,7 +22,7 @@ ama_evidence:
 contact_route: 'Pointer only: links on YouTube About page (taiwoimpactpodcast.org, Instagram, Facebook)'
 timezone: 'Africa/Lagos (channel country: Nigeria)'
 region: Africa
-why_fit: 'Already runs live Q&As with viewers calling in over WhatsApp: AskStage''s backstage queue replaces the WhatsApp juggling with screened video callers tied to upvoted questions. Opens the Africa time zone.'
+why_fit: 'Already runs live Q&As with viewers calling in over WhatsApp: AskMic''s backstage queue replaces the WhatsApp juggling with screened video callers tied to upvoted questions. Opens the Africa time zone.'
 priority: high
 top10_rank: null
 outreach_status: not_contacted
@@ -45,7 +45,7 @@ last_checked: '2026-11-22'
 - 2026-11-14: "Agribusiness Idea Q&A with Taiwo Balogun | Live WhatsApp Call-In (Micro-Agri Wealth Series)" (live, started 20:03 UTC) — https://www.youtube.com/watch?v=b3fhDJNf63o
 
 ## Why they fit
-Already runs live Q&As with viewers calling in over WhatsApp: AskStage's backstage queue replaces the WhatsApp juggling with screened video callers tied to upvoted questions. Opens the Africa time zone.
+Already runs live Q&As with viewers calling in over WhatsApp: AskMic's backstage queue replaces the WhatsApp juggling with screened video callers tied to upvoted questions. Opens the Africa time zone.
 
 ## Flags
 Business-opportunity / capital content: check claims before outreach

@@ -254,7 +254,7 @@ async function localControls() {
       roomID: 'a'.repeat(32),
     };
     const response = {
-      url: () => origin + '/v0/askstage/follow_up_enter',
+      url: () => origin + '/v0/askmic/follow_up_enter',
       status: () => 200,
       request: () => ({
         method: () => 'POST',

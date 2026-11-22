@@ -15,8 +15,8 @@ func packPrices() map[string]p.HostedPrice {
 	// Independent expected cents from the approved EUR price sheet.
 	for plan, amounts := range map[string][]int64{"pack5": {7500, 12500, 17500, 22500, 27500, 32500}, "pack10": {11000, 21000, 31000, 41000, 51000, 61000}} {
 		for tier, amount := range amounts {
-			sku := fmt.Sprintf("askstage_%s_%d_v1", plan, tier)
-			prices[sku] = p.HostedPrice{ID: fmt.Sprintf("price_fixture_%s_%d", plan, tier), LookupKey: sku, ProductID: "prod_fixture", ProductMarker: "askstage", TaxCode: "txcd_fixture", AmountMinor: amount}
+			sku := fmt.Sprintf("askmic_%s_%d_v1", plan, tier)
+			prices[sku] = p.HostedPrice{ID: fmt.Sprintf("price_fixture_%s_%d", plan, tier), LookupKey: sku, ProductID: "prod_fixture", ProductMarker: "askmic", TaxCode: "txcd_fixture", AmountMinor: amount}
 		}
 	}
 	return prices
@@ -28,7 +28,7 @@ func TestPackCatalogVersionsAndOriginalTerms(t *testing.T) {
 	singles := []int{1900, 2900, 3900, 4900, 5900, 6900}
 	for i, single := range singles {
 		for plan, units := range map[string]int{"pack5": 5, "pack10": 10} {
-			sku := fmt.Sprintf("askstage_%s_%d_v1", plan, i)
+			sku := fmt.Sprintf("askmic_%s_%d_v1", plan, i)
 			price := prices[sku]
 			order := p.HostedOrder{SKU: sku, PriceID: price.ID, AmountMinor: price.AmountMinor}
 			got, err := catalog.OriginalOffer(order)
@@ -42,7 +42,7 @@ func TestPackCatalogVersionsAndOriginalTerms(t *testing.T) {
 			require.Equal(t, price, admitted)
 		}
 	}
-	price := prices["askstage_pack5_0_v1"]
+	price := prices["askmic_pack5_0_v1"]
 	for _, mutate := range []func(*p.HostedPrice){
 		func(v *p.HostedPrice) { v.ID = "" },
 		func(v *p.HostedPrice) { v.ProductID = "" },
@@ -50,9 +50,9 @@ func TestPackCatalogVersionsAndOriginalTerms(t *testing.T) {
 		func(v *p.HostedPrice) { v.AmountMinor++ },
 		func(v *p.HostedPrice) { v.Interval = "month" },
 		func(v *p.HostedPrice) { v.Count = 1 },
-		func(v *p.HostedPrice) { v.LookupKey = "askstage_pack5_0_v9" },
-		func(v *p.HostedPrice) { v.LookupKey = "askstage_single_0_v1" },
-		func(v *p.HostedPrice) { v.LookupKey = "askstage_pack5_6_v1" },
+		func(v *p.HostedPrice) { v.LookupKey = "askmic_pack5_0_v9" },
+		func(v *p.HostedPrice) { v.LookupKey = "askmic_single_0_v1" },
+		func(v *p.HostedPrice) { v.LookupKey = "askmic_pack5_6_v1" },
 	} {
 		bad := price
 		mutate(&bad)
@@ -70,7 +70,7 @@ func TestPackCatalogVersionsAndOriginalTerms(t *testing.T) {
 	for _, change := range []func(*p.HostedOrder){
 		func(v *p.HostedOrder) { v.PriceID = "price_foreign" },
 		func(v *p.HostedOrder) { v.AmountMinor++ },
-		func(v *p.HostedOrder) { v.SKU = "askstage_pack10_0_v1" },
+		func(v *p.HostedOrder) { v.SKU = "askmic_pack10_0_v1" },
 		func(v *p.HostedOrder) { v.Interval = "week" },
 		func(v *p.HostedOrder) { v.IntervalCount = 4 },
 	} {
@@ -127,7 +127,7 @@ func TestVerifiedPackCheckoutAndRetiredPaidPrice(t *testing.T) {
 	c.now = func() time.Time { return now }
 	rail := new(packRailFixture)
 	all := packPrices()
-	price := all["askstage_pack5_0_v1"]
+	price := all["askmic_pack5_0_v1"]
 	catalog, err := NewPackCatalog(map[string]p.HostedPrice{price.LookupKey: price})
 	require.NoError(t, err)
 	o, err := NewPackOrders(rail, catalog, c.now)
@@ -149,7 +149,7 @@ func TestVerifiedPackCheckoutAndRetiredPaidPrice(t *testing.T) {
 	_, err = c.Confirm(ctx, Scope{scope.SpaceID, "another"}, loc, "pack5", q.Revision, "req", consented)
 	require.ErrorIs(t, err, ErrPurchaseQuoteChanged)
 	require.Zero(t, rail.admissions)
-	for _, unticked := range []WithdrawalConsent{{}, {Version: WithdrawalConsentVersion}, {Accepted: true, Version: "askstage-withdrawal-older"}} {
+	for _, unticked := range []WithdrawalConsent{{}, {Version: WithdrawalConsentVersion}, {Accepted: true, Version: "askmic-withdrawal-older"}} {
 		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", unticked)
 		require.ErrorIs(t, err, ErrInvalid)
 	}
@@ -159,9 +159,9 @@ func TestVerifiedPackCheckoutAndRetiredPaidPrice(t *testing.T) {
 	require.Equal(t, "hosted", url)
 	require.Equal(t, 1, rail.admissions)
 	require.Equal(t, price.ID, rail.row.PriceID)
-	// Paymentus stamps the time; AskStage names the version the payer ticked.
+	// Paymentus stamps the time; AskMic names the version the payer ticked.
 	require.Equal(t, p.HostedConsent{Version: WithdrawalConsentVersion}, rail.row.Consent)
-	other := all["askstage_pack5_1_v1"]
+	other := all["askmic_pack5_1_v1"]
 	retired, err := NewPackCatalog(map[string]p.HostedPrice{other.LookupKey: other}, price)
 	require.NoError(t, err)
 	o.catalog = retired
@@ -199,7 +199,7 @@ func TestPackOrdersRequireVerifiedTermsAndRecoverOnlyTheOriginal(t *testing.T) {
 	c, a, scope, loc := audienceEnv(t)
 	req := "request"
 	ctx := t.Context()
-	price := packPrices()["askstage_pack5_0_v1"]
+	price := packPrices()["askmic_pack5_0_v1"]
 	catalog, err := NewPackCatalog(map[string]p.HostedPrice{price.LookupKey: price})
 	require.NoError(t, err)
 	want, err := c.verified(ctx, scope, loc, "pack5")
@@ -223,7 +223,7 @@ func TestPackOrdersRequireVerifiedTermsAndRecoverOnlyTheOriginal(t *testing.T) {
 	}{
 		{"different payer", func(o *AudienceOrder) { o.Scope.PayerUserID = "different" }, ErrInvalid},
 		{"no withdrawal consent", func(o *AudienceOrder) { o.ConsentVersion = "" }, ErrInvalid},
-		{"older withdrawal consent", func(o *AudienceOrder) { o.ConsentVersion = "askstage-withdrawal-older" }, ErrInvalid},
+		{"older withdrawal consent", func(o *AudienceOrder) { o.ConsentVersion = "askmic-withdrawal-older" }, ErrInvalid},
 		{"expired", func(o *AudienceOrder) { o.AdmitBefore = c.now() }, ErrPurchaseQuoteChanged},
 		{"unverified", func(o *AudienceOrder) { o.Audience.Source = "buyer" }, ErrAudienceUnverified},
 		{"smaller band", func(o *AudienceOrder) { o.Audience.Subscribers = 1000 }, ErrPurchaseQuoteChanged},
@@ -283,14 +283,14 @@ func TestPackOrdersRequireVerifiedTermsAndRecoverOnlyTheOriginal(t *testing.T) {
 	prices := packPrices()
 	orders.catalog, err = NewPackCatalog(prices)
 	require.NoError(t, err)
-	other := prices["askstage_pack10_0_v1"]
+	other := prices["askmic_pack10_0_v1"]
 	rail.row.SKU, rail.row.PriceID, rail.row.AmountMinor = other.LookupKey, other.ID, other.AmountMinor
 	_, err = orders.AdmitAudienceOrder(ctx, scope, req, want)
 	require.ErrorIs(t, err, ErrConflict)
 }
 
 func TestPackCheckoutMapsOnlyAnAuthoritativelyExpiredUnpaidSession(t *testing.T) {
-	price := packPrices()["askstage_pack5_0_v1"]
+	price := packPrices()["askmic_pack5_0_v1"]
 	catalog, err := NewPackCatalog(map[string]p.HostedPrice{price.LookupKey: price})
 	require.NoError(t, err)
 	row := p.HostedOrder{ID: "original", SpaceID: "space", PayerUserID: "buyer", SKU: price.LookupKey, PriceID: price.ID, AmountMinor: price.AmountMinor}

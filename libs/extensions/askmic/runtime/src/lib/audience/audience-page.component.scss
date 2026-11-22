@@ -1,0 +1,239 @@
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 0 24px;
+}
+// ---- Brand (askmic.tv landing): header, show hero, status chip
+.brand-header ion-toolbar {
+  --padding-start: 12px;
+  --padding-end: 12px;
+  --min-height: 60px;
+  border-bottom: 1px solid var(--askmic-line);
+}
+.show {
+  margin: 12px 10px 4px;
+  padding: 20px 16px 18px;
+  border-radius: var(--askmic-radius);
+  background: var(--askmic-hero);
+  /* site.css .hands h1: line-height 1.02, letter-spacing -0.055em. */
+  h1 {
+    margin: 6px 0 12px;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.02;
+    letter-spacing: -0.055em;
+    overflow-wrap: anywhere;
+  }
+}
+.chip,
+.code {
+  font: 700 11px/1.4 var(--askmic-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+/* site.css .eyebrow: 600 11px/1.4 mono, letter-spacing .16em. */
+.eyebrow {
+  font: 600 11px/1.4 var(--askmic-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--askmic-accent);
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 10px currentColor;
+}
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--askmic-surface);
+  color: var(--askmic-muted);
+  letter-spacing: 0.08em;
+}
+.chip-scheduled {
+  background: var(--askmic-ink);
+  color: var(--askmic-bg);
+  .dot {
+    color: var(--askmic-gold);
+  }
+}
+.chip-planning {
+  background: var(--askmic-gold);
+  color: var(--askmic-ink);
+}
+.chip-cancelled {
+  background: var(--askmic-muted);
+  color: var(--askmic-bg);
+}
+.chip-live {
+  background: var(--askmic-live);
+  color: #fff;
+}
+.code {
+  color: var(--askmic-muted);
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+.notice {
+  margin: 8px 16px 0;
+  border-radius: 14px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.col-side {
+  min-width: 0;
+}
+.askbar {
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+}
+.col-main {
+  min-width: 0;
+}
+.q-text {
+  color: var(--ion-text-color);
+  font-size: 16px;
+}
+.vote {
+  min-width: 68px;
+  --border-width: 1.5px;
+}
+.call-in-toggle {
+  min-height: 44px;
+  max-width: 100%;
+  margin-block: 4px;
+  padding: 6px 12px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ion-color-primary);
+  font: inherit;
+  font-weight: 600;
+}
+.call-in-toggle:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.full {
+  width: 100%;
+}
+@media (min-width: 760px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    align-items: start;
+  }
+  .askbar {
+    display: none;
+  }
+  .col-side {
+    position: sticky;
+    top: 0;
+  }
+  .show {
+    padding: 32px 28px 28px;
+    h1 {
+      font-size: 44px;
+    }
+  }
+}
+
+.counter {
+  --min-height: 0;
+  font-size: 0.8em;
+}
+
+// ---- Before the show (pre-show page)
+.preshow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  ion-card {
+    animation: preshow-in 240ms var(--askmic-ease-out) both;
+  }
+}
+.when {
+  font-size: 18px;
+  font-weight: 600;
+}
+.countdown {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--askmic-accent);
+  font-variant-numeric: tabular-nums;
+}
+.agenda {
+  white-space: pre-line;
+  color: var(--ion-text-color);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.count {
+  color: var(--ion-color-medium);
+}
+.initials {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--askmic-vote-bg);
+  color: var(--askmic-ink);
+  font-weight: 600;
+}
+.state-card {
+  margin-top: 12px;
+}
+@keyframes preshow-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preshow ion-card {
+    animation: none;
+  }
+}
+@media (min-width: 760px) {
+  .preshow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+.report {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ion-color-medium);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.report-show {
+  margin: 8px 16px 0;
+}

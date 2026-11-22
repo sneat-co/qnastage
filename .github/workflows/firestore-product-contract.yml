@@ -1,25 +1,25 @@
 name: Firestore product contract
 
-# A landing-only change (askstage.tv, its own check-askstage-tv.yml) skips this.
+# A landing-only change (askmic.tv, its own check-askmic-tv.yml) skips this.
 on:
   pull_request:
     paths-ignore:
-      - 'websites/askstage.tv/**'
-      - '.github/workflows/deploy-askstage-tv.yml'
-      - '.github/workflows/check-askstage-tv.yml'
+      - 'websites/askmic.tv/**'
+      - '.github/workflows/deploy-askmic-tv.yml'
+      - '.github/workflows/check-askmic-tv.yml'
   push:
     branches: [main]
     paths-ignore:
-      - 'websites/askstage.tv/**'
-      - '.github/workflows/deploy-askstage-tv.yml'
-      - '.github/workflows/check-askstage-tv.yml'
+      - 'websites/askmic.tv/**'
+      - '.github/workflows/deploy-askmic-tv.yml'
+      - '.github/workflows/check-askmic-tv.yml'
 
 permissions:
   contents: read
 
 jobs:
   firestore-product-contract:
-    name: AskStage privacy and sweep index
+    name: AskMic privacy and sweep index
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -60,6 +60,6 @@ jobs:
       - name: Exercise product access rules and verify the deployed index definition
         working-directory: emulatortest/privacy
         env:
-          ASKSTAGE_RULES_ARTIFACT: ${{ runner.temp }}/shared-firestore/firestore.rules
-          ASKSTAGE_INDEXES_ARTIFACT: ${{ runner.temp }}/shared-firestore/firestore.indexes.json
-        run: firebase emulators:exec --only firestore --config ../firebase.json --project demo-askstage "npm test --prefix '$GITHUB_WORKSPACE/emulatortest/privacy'"
+          ASKMIC_RULES_ARTIFACT: ${{ runner.temp }}/shared-firestore/firestore.rules
+          ASKMIC_INDEXES_ARTIFACT: ${{ runner.temp }}/shared-firestore/firestore.indexes.json
+        run: firebase emulators:exec --only firestore --config ../firebase.json --project demo-askmic "npm test --prefix '$GITHUB_WORKSPACE/emulatortest/privacy'"

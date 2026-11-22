@@ -5,15 +5,15 @@ url: https://ovi.live
 category: all-in-one live studio with viewer call-ins, multistreaming and creator monetisation
 pricing: Free $0 (10 live hours/mo, 4 on stage, 1 platform); Creator $14.99/mo (unlimited live time, 8 on stage, 1 co-host, 5 platforms); Pro $34.99/mo (3 co-hosts, 10 platforms); Teams $149/mo; about 20% off yearly (ovi.live/pricing, read 2026-11-22)
 overlap: high
-stronger_than_askstage:
+stronger_than_askmic:
 - Viewers 'knock' and the host lets them on stage in seconds (up to 4-8 on stage)
 - Multistreams to 7 platforms with one merged chat; polls
 - Bundles fan payments (tips, subscriptions, tickets, shop, auctions), clips and a community layer (LOQI)
-weaker_than_askstage:
+weaker_than_askmic:
 - Monthly subscription, not per show
 - No question page with typed or video questions and upvotes found on its pages
 - Broad all-in-one aimed at gamers, DJs, card breakers and live sellers; a whole platform to switch to
-verdict: 'New direct overlap on bringing viewers on air: its comparison table claims ''Viewers join the stage'' as something Restream and StreamYard lack. AskStage stays different on the questions-first flow (typed or video questions, upvotes, host approval) on the creator''s own YouTube/Twitch stream, priced per show from EUR 9. Watch its X account (@OviMediaNetwork, 2,699 followers on 2026-11-22), which targets Restream, StreamYard and Riverside users directly.'
+verdict: 'New direct overlap on bringing viewers on air: its comparison table claims ''Viewers join the stage'' as something Restream and StreamYard lack. AskMic stays different on the questions-first flow (typed or video questions, upvotes, host approval) on the creator''s own YouTube/Twitch stream, priced per show from EUR 9. Watch its X account (@OviMediaNetwork, 2,699 followers on 2026-11-22), which targets Restream, StreamYard and Riverside users directly.'
 sources:
 - https://ovi.live/about
 - https://ovi.live/pricing
@@ -29,7 +29,7 @@ last_checked: '2026-11-22'
 
 **Pricing (as published, checked 2026-11-22):** Free $0 (10 live hours/mo, 4 on stage, 1 platform); Creator $14.99/mo (unlimited live time, 8 on stage, 1 co-host, 5 platforms); Pro $34.99/mo (3 co-hosts, 10 platforms); Teams $149/mo; about 20% off yearly (ovi.live/pricing, read 2026-11-22)
 
-**Overlap with AskStage:** high
+**Overlap with AskMic:** high
 
 ## Where it is stronger
 - Viewers 'knock' and the host lets them on stage in seconds (up to 4-8 on stage)
@@ -42,7 +42,7 @@ last_checked: '2026-11-22'
 - Broad all-in-one aimed at gamers, DJs, card breakers and live sellers; a whole platform to switch to
 
 ## Verdict
-New direct overlap on bringing viewers on air: its comparison table claims 'Viewers join the stage' as something Restream and StreamYard lack. AskStage stays different on the questions-first flow (typed or video questions, upvotes, host approval) on the creator's own YouTube/Twitch stream, priced per show from EUR 9. Watch its X account (@OviMediaNetwork, 2,699 followers on 2026-11-22), which targets Restream, StreamYard and Riverside users directly.
+New direct overlap on bringing viewers on air: its comparison table claims 'Viewers join the stage' as something Restream and StreamYard lack. AskMic stays different on the questions-first flow (typed or video questions, upvotes, host approval) on the creator's own YouTube/Twitch stream, priced per show from EUR 9. Watch its X account (@OviMediaNetwork, 2,699 followers on 2026-11-22), which targets Restream, StreamYard and Riverside users directly.
 
 ## Sources
 - https://ovi.live/about

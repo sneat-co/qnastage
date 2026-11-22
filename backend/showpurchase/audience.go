@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/sneat-co/askstage/backend/const4askstage"
+	"github.com/sneat-co/askmic/backend/const4askmic"
 )
 
 var ErrAudienceUnverified = errors.New("purchase audience requires verification")
@@ -33,7 +33,7 @@ func (c ChannelLocator) Valid() bool {
 	return channelText(c.Platform) && channelText(c.Handle)
 }
 func channelText(s string) bool {
-	return s != "" && len(s) <= const4askstage.ChannelFieldMaxBytes && s == strings.TrimSpace(s) && strings.IndexFunc(s, unicode.IsControl) < 0
+	return s != "" && len(s) <= const4askmic.ChannelFieldMaxBytes && s == strings.TrimSpace(s) && strings.IndexFunc(s, unicode.IsControl) < 0
 }
 
 // VerifiedAudience comes only from the server's current channel resolver.
@@ -136,7 +136,7 @@ func NewAudienceCheckout(r PurchaseAudienceResolver, o AudienceOrderAuthority, p
 func audienceRevision(scope Scope, locator ChannelLocator, evidence VerifiedAudience, offer Offer) string {
 	// A new sample or small change within the agreed band may have the same price.
 	// A different underlying channel, payer, locator, plan or price requires a new confirmation.
-	return commitment([]any{"askstage-purchase-audience", scope, locator, evidence.Platform, evidence.ChannelID, offer})
+	return commitment([]any{"askmic-purchase-audience", scope, locator, evidence.Platform, evidence.ChannelID, offer})
 }
 func commitment(parts []any) string {
 	payload, _ := json.Marshal(parts)
@@ -197,7 +197,7 @@ func (c *AudienceCheckout) verified(ctx context.Context, scope Scope, locator Ch
 	if err := a.CheckFresh(locator, at, c.maxEvidenceAge); err != nil {
 		return AudienceOrder{}, err
 	}
-	_, tier := const4askstage.AudienceBand(a.Subscribers)
+	_, tier := const4askmic.AudienceBand(a.Subscribers)
 	offer, _ = SelectOffer(plan, tier)
 	if available, ok := c.orders.(interface{ CheckCheckoutOffer(Offer) error }); ok {
 		if err := available.CheckCheckoutOffer(offer); err != nil {

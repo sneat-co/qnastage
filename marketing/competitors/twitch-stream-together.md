@@ -5,15 +5,15 @@ url: https://help.twitch.tv/s/article/stream-together
 category: platform-native call-in
 pricing: Free (built into Twitch)
 overlap: high
-stronger_than_askstage:
+stronger_than_askmic:
 - Native to Twitch, no extra tool
 - Request queue built in
 - Limited to phone-verified users (a safety plus)
-weaker_than_askstage:
+weaker_than_askmic:
 - Twitch-only; useless for YouTube shows
 - No question collection or voting tied to requests
 - Users report it not working in Opera/Brave and failing for some streamers (see complaints/guest-tech-friction)
-verdict: Strongest native call-in rival on Twitch. AskStage differentiates by tying call-ins to the questions people asked and upvoted, and by working the same on YouTube.
+verdict: Strongest native call-in rival on Twitch. AskMic differentiates by tying call-ins to the questions people asked and upvoted, and by working the same on YouTube.
 sources:
 - https://help.twitch.tv/s/article/stream-together?language=pt_BR
 - https://techcrunch.com/2022/11/01/twitch-guest-star-wide-release/
@@ -27,7 +27,7 @@ last_checked: '2026-11-15'
 
 **Pricing (as published, checked 2026-11-15):** Free (built into Twitch)
 
-**Overlap with AskStage:** high
+**Overlap with AskMic:** high
 
 ## Where it is stronger
 - Native to Twitch, no extra tool
@@ -40,7 +40,7 @@ last_checked: '2026-11-15'
 - Users report it not working in Opera/Brave and failing for some streamers (see complaints/guest-tech-friction)
 
 ## Verdict
-Strongest native call-in rival on Twitch. AskStage differentiates by tying call-ins to the questions people asked and upvoted, and by working the same on YouTube.
+Strongest native call-in rival on Twitch. AskMic differentiates by tying call-ins to the questions people asked and upvoted, and by working the same on YouTube.
 
 ## Sources
 - https://help.twitch.tv/s/article/stream-together?language=pt_BR

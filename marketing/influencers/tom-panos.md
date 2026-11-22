@@ -20,7 +20,7 @@ ama_evidence:
 contact_route: 'Pointer only: X profile @tompanos'
 timezone: Australia/Sydney
 region: APAC
-why_fit: 'Sydney real-estate coach and trainer running live AMAs with call-ins on Instagram and YouTube: AskStage gives callers one page to ask, upvote and offer to call in, wherever they watch.'
+why_fit: 'Sydney real-estate coach and trainer running live AMAs with call-ins on Instagram and YouTube: AskMic gives callers one page to ask, upvote and offer to call in, wherever they watch.'
 priority: high
 top10_rank: null
 outreach_status: not_contacted
@@ -43,7 +43,7 @@ last_checked: '2026-11-21'
 - 2026-11-18: "Tonight: Ask me anything about Real Estate... Join me live tonight from 7–8pm on Instagram and YouTube. Call in and ask your question directly" — https://x.com/tompanos/status/2122891142132019646
 
 ## Why they fit
-Sydney real-estate coach and trainer running live AMAs with call-ins on Instagram and YouTube: AskStage gives callers one page to ask, upvote and offer to call in, wherever they watch.
+Sydney real-estate coach and trainer running live AMAs with call-ins on Instagram and YouTube: AskMic gives callers one page to ask, upvote and offer to call in, wherever they watch.
 
 ## Flags
 X following low (219), so not a follow-back account; YouTube channel for this handle not confirmed (the @tompanos channel found has 27 subscribers, maybe not his)

@@ -11,18 +11,18 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record/update"
-	"github.com/sneat-co/askstage/backend/dal4askstage"
-	"github.com/sneat-co/askstage/backend/dbo4askstage"
-	"github.com/sneat-co/askstage/backend/facade4askstage"
+	"github.com/sneat-co/askmic/backend/dal4askmic"
+	"github.com/sneat-co/askmic/backend/dbo4askmic"
+	"github.com/sneat-co/askmic/backend/facade4askmic"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/stretchr/testify/require"
 )
 
 type retryStream struct{ beforeFailure func() }
 
-func (*retryStream) SetRoomClose(context.Context, dal4askstage.ShowRef, time.Time) error { return nil }
-func (*retryStream) StopStream(context.Context, dal4askstage.ShowRef) error              { return nil }
-func (p *retryStream) StartStream(_ context.Context, _ dal4askstage.ShowRef, s facade4askstage.VideoStream) error {
+func (*retryStream) SetRoomClose(context.Context, dal4askmic.ShowRef, time.Time) error { return nil }
+func (*retryStream) StopStream(context.Context, dal4askmic.ShowRef) error              { return nil }
+func (p *retryStream) StartStream(_ context.Context, _ dal4askmic.ShowRef, s facade4askmic.VideoStream) error {
 	if p.beforeFailure == nil {
 		return nil
 	}
@@ -35,25 +35,25 @@ func TestFailedStreamRetryPreservesFirestoreFields(t *testing.T) {
 	db := emulatorDB(t)
 	c := start()
 	streamer := new(retryStream)
-	f := facade4askstage.NewFacade(db, facade4askstage.Options{
+	f := facade4askmic.NewFacade(db, facade4askmic.Options{
 		Now: c.now, Random: rand.Reader, Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}, ShowEntries: showEntries{},
 		UnpaidVideoSpaces: []coretypes.SpaceID{organiser.SpaceID}, ShowRoom: streamer, Streamer: streamer,
 	})
 	create := createReq("rq-emulator-stream-retry")
-	kind := dbo4askstage.LevelVideo
+	kind := dbo4askmic.LevelVideo
 	create.Level = &kind
 	created, _, err := f.CreateShow(ctx, organiser, create)
 	require.NoError(t, err)
-	req := facade4askstage.ShowRequest{SpaceID: created.SpaceID, ShowID: created.ID}
-	_, err = f.SetShowDate(ctx, organiser, facade4askstage.ShowDateRequest{ShowRequest: req, Schedule: friday})
+	req := facade4askmic.ShowRequest{SpaceID: created.SpaceID, ShowID: created.ID}
+	_, err = f.SetShowDate(ctx, organiser, facade4askmic.ShowDateRequest{ShowRequest: req, Schedule: friday})
 	require.NoError(t, err)
 	_, err = f.PublishShow(ctx, organiser, req)
 	require.NoError(t, err)
 	c.add(24 * time.Hour)
-	goLive := facade4askstage.VideoStartRequest{ShowRequest: req, Target: &facade4askstage.StreamTarget{URL: "rtmps://video.example.test/live", Key: "test-only-secret"}}
+	goLive := facade4askmic.VideoStartRequest{ShowRequest: req, Target: &facade4askmic.StreamTarget{URL: "rtmps://video.example.test/live", Key: "test-only-secret"}}
 	_, err = f.StartVideoShow(ctx, organiser, goLive)
 	require.NoError(t, err)
-	key := dal4askstage.NewShowKey(dal4askstage.ShowRef{SpaceID: req.SpaceID, ShowID: req.ShowID})
+	key := dal4askmic.NewShowKey(dal4askmic.ShowRef{SpaceID: req.SpaceID, ShowID: req.ShowID})
 	// Reproduce storage changes that arrive after the retry's dispatch snapshot.
 	observed := map[string]any{"measurement": "incomplete", "futureDeliveryField": map[string]any{"version": "next"}}
 	for _, tc := range []struct {
@@ -71,8 +71,8 @@ func TestFailedStreamRetryPreservesFirestoreFields(t *testing.T) {
 				}))
 			}
 			_, err := f.StartVideoShow(ctx, organiser, goLive)
-			require.Equal(t, facade4askstage.ErrStreamFailed, err)
-			want := map[string]any{"lastError": facade4askstage.StreamErrorStart}
+			require.Equal(t, facade4askmic.ErrStreamFailed, err)
+			want := map[string]any{"lastError": facade4askmic.StreamErrorStart}
 			if tc.name == "observations" {
 				for k, v := range observed {
 					want[k] = v

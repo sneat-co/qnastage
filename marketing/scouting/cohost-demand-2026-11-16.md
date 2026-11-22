@@ -17,7 +17,7 @@ notes: >
   "not shown" means the page did not show a price. Older posts are included on purpose.
 ---
 
-# Co-host and moderator demand: AskStage research, 2026-11-16
+# Co-host and moderator demand: AskMic research, 2026-11-16
 
 Types: **1** fears or complaints about going live alone · **2** wishes or requests for a co-host or moderator · **3** services for hire, with published prices · **4** what AMA and streaming competitors offer.
 
@@ -133,9 +133,9 @@ Result: none of the creator AMA/streaming tools we track sells a human co-host o
 - **Signal strength: moderate and real, but mostly a "fear" signal, not a "buying" signal.** Fear of going live alone shows up constantly: silence, being scared, freezing, trolls. People ask for a co-host or mod in public every week on X. But most of those asks are for a friend or peer to share the show, not for a paid service. On Reddit, the advice for small streamers is consistently "don't pay for mods, grow them from regulars".
 - **Who feels it most:** (a) first-time or rare streamers, including experts, coaches and founders doing their first LinkedIn Live or AMA. Several of them solved it by pairing with someone (Maja Kovacic-Kalra, @melanwisegirl, @olexalysenko). (b) Show-format hosts (debates, call-ins, Spaces, finance shows) who need someone to "run/ask questions" (@justincohn_). (c) Streamers whose chat moves faster than they can read (r/streaming 1kh3ard).
 - **What people pay today:** freelance human mods cost USD 5-42/hour (Fliam, Fiverr, Contra, Reddit, modwork), or roughly USD 30 per stream and USD 70-100/week. Business webinar producers who moderate Q&A cost USD 600-1,300 per event (GoTo), USD 300-400/hour (Zoom) or GBP 750+ (UK studio). AI co-hosts and moderators cost USD 0-20/month at the low end (Alesha, Cohosty, ModdyGuard, ChatMod, DayBot) and up to USD 39.99-249.99/month (ai_licia).
-- **Implications for AskStage (opinion, no roadmap claim):**
+- **Implications for AskMic (opinion, no roadmap claim):**
   1. The core pitch already answers part of the fear. Audience questions arrive sorted by upvotes and the host approves what goes on screen, so there is no dead air and no troll on screen. That is worth saying in problem-first copy ("never stare at an empty chat").
-  2. An optional "moderator seat" (a second person who screens the backstage queue and approves questions while the host talks) fits the evidence best. People already bring a friend; AskStage could make that seat easy.
+  2. An optional "moderator seat" (a second person who screens the backstage queue and approves questions while the host talks) fits the evidence best. People already bring a friend; AskMic could make that seat easy.
   3. A paid human co-host or moderator add-on per show is plausible for experts and founders running a one-off AMA. Freelance rates (about USD 20-40 per show-hour) would sit on top of the €9-per-show base. Small gaming streamers are unlikely to pay. It is worth testing with a few pilot hosts before building anything.
   4. An AI "question producer" (grouping duplicate questions, suggesting the next question, filling silence with the top-voted pending question) matches the cheapest tier people already pay for (USD 5-20/month AI co-hosts), without needing staff.
 

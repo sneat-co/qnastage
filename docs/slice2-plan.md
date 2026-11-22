@@ -1,6 +1,6 @@
 # Backend slice 2: plan
 
-Date: 2026-11-15. Source of truth: `sneat-co/backstage` main, `docs/askstage/STORAGE_SHEETS.md`
+Date: 2026-11-15. Source of truth: `sneat-co/backstage` main, `docs/askmic/STORAGE_SHEETS.md`
 (revision 13, approvals of 2026-11-14), as in slice 1 (`docs/slice1-plan.md`, whose conventions
 hold here: field updates only on existing records, the prefix-path guard, a fault at every storage
 operation leaves every record byte-identical, idempotent retries, roles bound to the show's Space).
@@ -195,7 +195,7 @@ sorted map keys), so two servers give the same bytes for the same W.
 
 **What the HTTP layer must add** (none of it is in this slice):
 
-- the three `GET` routes of Appendix P under `/v0/askstage/board/{code}/…`, mapping
+- the three `GET` routes of Appendix P under `/v0/askmic/board/{code}/…`, mapping
   `ErrShowNotFound` and `PageAnswer.NotFound` to 404, `ErrBadRequest` to 400, `ErrTryAgain` and
   other errors to 503;
 - cache headers: `list/{V}` and page answers `Cache-Control` for 60 s at Cloudflare and
@@ -219,13 +219,13 @@ A separate Go module, `emulatortest/` at the repository root, so the backend mod
 storage driver (its `storage-driver-boundary` check). It pins the adapter sneat-go runs
 (`dalgo2firestore` v0.11.0, and sneat-go's fork of the Firestore client) and refers to the backend
 through a `replace`. Its tests have the build tag `emulator` and refuse to start unless
-`FIRESTORE_EMULATOR_HOST` names a local address; the project ID is `demo-askstage` (a `demo-`
+`FIRESTORE_EMULATOR_HOST` names a local address; the project ID is `demo-askmic` (a `demo-`
 project never reaches a real one). No credentials. The repository's CI has no emulator, so it is
 not run in CI. The command, run locally once for this slice:
 
 ```sh
 cd emulatortest
-firebase emulators:exec --only firestore --project demo-askstage \
+firebase emulators:exec --only firestore --project demo-askmic \
   'go test -tags emulator -count=1 ./...'
 ```
 

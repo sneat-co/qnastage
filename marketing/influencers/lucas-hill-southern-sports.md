@@ -24,7 +24,7 @@ ama_evidence:
 contact_route: YouTube linked in X bio (pointer only)
 timezone: America (US South; exact zone unverified)
 region: Americas
-why_fit: 'Takes listener calls by StreamYard link and a phone number: the exact juggling AskStage simplifies.'
+why_fit: 'Takes listener calls by StreamYard link and a phone number: the exact juggling AskMic simplifies.'
 priority: medium
 top10_rank: null
 outreach_status: not_contacted
@@ -47,7 +47,7 @@ last_checked: '2026-11-15'
 - 2026-01-01: Live show taking calls via StreamYard link or phone number — https://x.com/LucasHillSEC/status/2006573882334130390
 
 ## Why they fit
-Takes listener calls by StreamYard link and a phone number: the exact juggling AskStage simplifies.
+Takes listener calls by StreamYard link and a phone number: the exact juggling AskMic simplifies.
 
 ## Flags
 Small YouTube.

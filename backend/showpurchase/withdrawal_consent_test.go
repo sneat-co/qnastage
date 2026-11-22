@@ -10,7 +10,7 @@ func TestWithdrawalConsentValid(t *testing.T) {
 	}{
 		{"current line ticked", WithdrawalConsent{Accepted: true, Version: WithdrawalConsentVersion}, true},
 		{"not ticked", WithdrawalConsent{Version: WithdrawalConsentVersion}, false},
-		{"older line", WithdrawalConsent{Accepted: true, Version: "askstage-withdrawal-2020-01-01"}, false},
+		{"older line", WithdrawalConsent{Accepted: true, Version: "askmic-withdrawal-2020-01-01"}, false},
 		{"missing", WithdrawalConsent{}, false},
 	} {
 		if got := tc.c.Valid(); got != tc.want {

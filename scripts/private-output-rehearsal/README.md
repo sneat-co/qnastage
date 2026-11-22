@@ -7,9 +7,9 @@ This rehearsal follows a host and two consented synthetic callers from an on-air
 From the repository root, use Python 3.11+, FFmpeg/FFprobe with H.264, AAC, VP9 and Opus, Go with the repository dependencies available locally, and Chrome with the repository's Playwright dependency. Use a fresh path for every receipt and input folder.
 
 ```sh
-python3 -B scripts/private-output-rehearsal/rehearse.py dry-run /private/tmp/askstage-two-output.json
-python3 -B scripts/private-output-rehearsal/rehearse.py prepare-inputs /private/tmp/askstage-test-cameras
-node scripts/private-output-rehearsal/check_devices.cjs /private/tmp/askstage-test-cameras
+python3 -B scripts/private-output-rehearsal/rehearse.py dry-run /private/tmp/askmic-two-output.json
+python3 -B scripts/private-output-rehearsal/rehearse.py prepare-inputs /private/tmp/askmic-test-cameras
+node scripts/private-output-rehearsal/check_devices.cjs /private/tmp/askmic-test-cameras
 ```
 
 The tagged Go test reads the organizer board, selects both on-air handles, submits one group transfer at second 3 of the fixture clock, and verifies that both invitations refer to the same room. The local mixer uses that before/after membership. Two receivers on independent loopback sockets capture its output and separately transcode their own replay. The receipt includes both listener closures, SHA-256 values, detection counts, negative controls and temporary media deletion. The Chromium check opens a browser process per participant and measures its actual camera pixels and microphone spectrum before and after second 3. Both commands close their own browsers and listeners. Remove the ten generated device files and their directory after inspection.
@@ -27,7 +27,7 @@ Use the organizer’s primary target for **A** and the secondary target for **B*
 
 Associate each capture hash and measured transfer boundary with its event and observation type. A local encode of a live capture exercises the offline scanner only. A missing binding, inaccessible replay or unaligned observation leaves that part of G13 open.
 
-1. Use two separately authorized **private** destination events with private replay enabled. Check both downstream identities, visibility and recording settings first. Launch a fresh browser process/profile per participant with the matching fake camera and microphone files. The browser check above contains the exact Chromium flags. Use the public host, callers A and B, and the guest and assigned staff member in their normal signed-in AskStage flows. Use the five device pairs generated together for this run. Keep private URLs, tokens, destination keys and profiles out of receipts.
+1. Use two separately authorized **private** destination events with private replay enabled. Check both downstream identities, visibility and recording settings first. Launch a fresh browser process/profile per participant with the matching fake camera and microphone files. The browser check above contains the exact Chromium flags. Use the public host, callers A and B, and the guest and assigned staff member in their normal signed-in AskMic flows. Use the five device pairs generated together for this run. Keep private URLs, tokens, destination keys and profiles out of receipts.
 2. In the organizer dashboard, select the two destinations and start the show. Have both callers consent and join the stage. Use independent viewers of the respective downstream broadcasts to capture audio and video locally. Start the measured window after the guest and staff have joined the first private room. Confirm their own markers independently inside that room. On both public outputs verify the host and both on-air callers before the timed transfer.
 3. Use the follow-up board to select both callers, choose one private room and submit one group transfer. Record the confirmed product action time against a common reference visible in each capture, including replay. Keep the before/after capture continuous. Bound each output's latency from independent synchronization evidence. If the boundary cannot be located to a frame, record the uncertainty and leave that interval unqualified. Inferring the cutoff from when the callers disappear would hide precisely the failure being tested.
 4. Both callers enter the same private conversation and independently confirm each other's continuing markers there. Keep both cameras and mics active. Observe the host continuously on both public outputs through the post-transfer interval. End via the normal product action. Obtain each destination's own privately saved replay. Record the downstream event and capture provenance in the private operator receipt. Separate files alone cannot establish separate downstream events.
@@ -47,7 +47,7 @@ The public host carries blue video and 220 Hz audio. Caller A (Alice) carries gr
 
 ### Private participants
 
-The participant observer runs in the existing signed-in AskStage browser pages. It imports the exact Daily JS chunk already loaded by the app and samples each remote participant’s playable microphone and camera tracks. It reads the current SDK room and participant sessions. It publishes synthetic solid colours and tones on those already admitted calls. It never creates a room, mints an admission token, starts a stream or records the call.
+The participant observer runs in the existing signed-in AskMic browser pages. It imports the exact Daily JS chunk already loaded by the app and samples each remote participant’s playable microphone and camera tracks. It reads the current SDK room and participant sessions. It publishes synthetic solid colours and tones on those already admitted calls. It never creates a room, mints an admission token, starts a stream or records the call.
 
 The isolated host owns the authenticated organizer, four synthetic participants, original caller turns, approved TEST account, room lifetimes and budget. The page origin must be localhost. The API origin, show code and expected Daily domain come from trusted local configuration. Keep bearer URLs, bodies, traces and session IDs out of reports.
 

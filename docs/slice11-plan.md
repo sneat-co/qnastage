@@ -1,6 +1,6 @@
 # Backend slice 11: plan (the sweep job)
 
-Source: Sheet 1d (backstage `docs/askstage/SHOW_GO_LIVE_SHEET.md`, revision 2, 2026-11-16), section
+Source: Sheet 1d (backstage `docs/askmic/SHOW_GO_LIVE_SHEET.md`, revision 2, 2026-11-16), section
 B, "C-5. What `sweepAt` holds" and "Storage (decided by the owner)". One background job with three
 rules: a scheduled show nobody started is cancelled 24 hours after its planned start, a live show
 nobody ended is ended 6 hours after going live, and an ended show nobody watched gets its count. No
@@ -32,10 +32,10 @@ Each value is set in the write to S the step already makes.
 
 ## 3. `(f *Facade) SweepShows(ctx, now) (SweepSummary, error)`
 
-- **Finding due shows.** `DueShowsQuery`: collection group `shows`, `kind` = `askstageShow`,
+- **Finding due shows.** `DueShowsQuery`: collection group `shows`, `kind` = `askmicShow`,
   `sweepAt` <= now, ordered by `sweepAt` then the document, pages of 100 continued with the
   driver's cursor, at most 5 pages per tick, or until `ctx` ends. `now` is used only here.
-- **Key shape.** A result whose key is not `spaces/{spaceID}/ext/askstage/shows/{showID}` is logged
+- **Key shape.** A result whose key is not `spaces/{spaceID}/ext/askmic/shows/{showID}` is logged
   and counted as skipped.
 - **Each show in its own transaction**, on the clock read inside the attempt. It acts only if the
   state is still the one the query found, `sweepAt` is set and not after that clock, and the show
@@ -45,15 +45,15 @@ Each value is set in the write to S the step already makes.
   state → `sweepAt` cleared.
 - **Failures.** A show whose step fails is logged and counted in `failed`; the run goes on. The
   sweep answers an error only when the query fails.
-- **No starvation** (the VM's ruling on askstage#37): a skipped show (paid) gets its `sweepAt`
+- **No starvation** (the VM's ruling on askmic#37): a skipped show (paid) gets its `sweepAt`
   moved one hour on in its guard transaction (its only write), and a failed show in a small
   transaction of its own (`retryLater`, under the same guard). So shows that never leave the due set
   by themselves cannot hold the first 500 places on every tick. A key of another shape is not
-  AskStage's record and is not written.
+  AskMic's record and is not written.
 - **Summary:** `cancelled`, `ended`, `counted`, `cleared`, `skipped`, `failed`.
 
-`askstageext.SweepShows(ctx, now) (any, error)` has the shape of the host's cron sweep, for the host
-to register (for example as `askstage-shows`). It is not registered in `sneat-go` in this slice.
+`askmicext.SweepShows(ctx, now) (any, error)` has the shape of the host's cron sweep, for the host
+to register (for example as `askmic-shows`). It is not registered in `sneat-go` in this slice.
 
 ## 4. Index
 
@@ -63,9 +63,9 @@ push to main), so it lands only when the deployment is approved; the sweep is re
 
 ## 5. Tests
 
-- Facade (`facade4askstage/sweep_test.go`): the query never returns a null `sweepAt` on the
+- Facade (`facade4askmic/sweep_test.go`): the query never returns a null `sweepAt` on the
   in-memory adapter; the no-start cancel leaves exactly the records the host's Cancel leaves, with
-  the entry cancelled by AskStage (`no_start`); an entry already gone or cancelled; no calendar port;
+  the entry cancelled by AskMic (`no_start`); an entry already gone or cancelled; no calendar port;
   the forgotten End on the transaction's clock (a slow tick does not back-date it) and then the
   count; every guard; legacy states; a fault at every storage operation is one failed show and
   nothing half written; paging, the 5-page cap, bad keys and the deadline (the in-memory adapter

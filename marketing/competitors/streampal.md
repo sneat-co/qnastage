@@ -5,10 +5,10 @@ url: https://streampal.gg/streampals
 category: Marketplace to book co-hosts, moderators and guests for streams
 pricing: 'Per-stream prices in PAL coins (1 PAL = USD 1, topped up with crypto): co-host from 40 PAL per stream, guest from 35, moderator from 15 (streampal.gg, read 2026-11-20)'
 overlap: low
-stronger_than_askstage:
-- Offers co-host, moderator and guest booking, which AskStage does not
+stronger_than_askmic:
+- Offers co-host, moderator and guest booking, which AskMic does not
 - Per-stream pricing with escrow until the booked person accepts
-weaker_than_askstage:
+weaker_than_askmic:
 - No audience questions, upvotes or call-in queue
 - Tiny supply so far (page says 3 streampals listed)
 - Crypto-only wallet top-up
@@ -26,10 +26,10 @@ last_checked: '2026-11-20'
 
 **Pricing (as published, checked 2026-11-20):** Per-stream prices in PAL coins (1 PAL = USD 1, topped up with crypto): co-host from 40 PAL per stream, guest from 35, moderator from 15 (streampal.gg, read 2026-11-20)
 
-**Overlap with AskStage:** low
+**Overlap with AskMic:** low
 
 ## Where it is stronger
-- Offers co-host, moderator and guest booking, which AskStage does not
+- Offers co-host, moderator and guest booking, which AskMic does not
 - Per-stream pricing with escrow until the booked person accepts
 
 ## Where it is weaker

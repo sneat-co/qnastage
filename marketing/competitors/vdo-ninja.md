@@ -5,15 +5,15 @@ url: https://docs.vdo.ninja/guides/call-in-show-with-obs
 category: free DIY call-in stack
 pricing: Free, open source
 overlap: medium
-stronger_than_askstage:
+stronger_than_askmic:
 - Free and very flexible
 - Lobby/approval options exist
 - Used under the hood by others (Live Lobby)
-weaker_than_askstage:
+weaker_than_askmic:
 - Setup needs OBS, virtual audio cables and scene routing (official guide is long)
 - No audience question collection or voting
 - Audio routing and echo handling are left to the host
-verdict: Power-user baseline. AskStage's value is doing the queue and backstage without the OBS plumbing.
+verdict: Power-user baseline. AskMic's value is doing the queue and backstage without the OBS plumbing.
 sources:
 - https://docs.vdo.ninja/guides/call-in-show-with-obs
 first_seen: '2026-11-15'
@@ -26,7 +26,7 @@ last_checked: '2026-11-15'
 
 **Pricing (as published, checked 2026-11-15):** Free, open source
 
-**Overlap with AskStage:** medium
+**Overlap with AskMic:** medium
 
 ## Where it is stronger
 - Free and very flexible
@@ -39,7 +39,7 @@ last_checked: '2026-11-15'
 - Audio routing and echo handling are left to the host
 
 ## Verdict
-Power-user baseline. AskStage's value is doing the queue and backstage without the OBS plumbing.
+Power-user baseline. AskMic's value is doing the queue and backstage without the OBS plumbing.
 
 ## Sources
 - https://docs.vdo.ninja/guides/call-in-show-with-obs

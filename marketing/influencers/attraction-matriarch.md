@@ -26,7 +26,7 @@ ama_evidence:
 contact_route: Link in X bio (Patreon 'start here' post); no email checked
 timezone: America/Chicago (Fort Worth, TX; shows 4-6pm CST)
 region: Americas
-why_fit: 'Runs a recurring one-caller-at-a-time call-in show and has hand-built a form + StreamYard queue: exactly the backstage-queue AskStage replaces. Mid-size, growth-focused (Patreon funnel).'
+why_fit: 'Runs a recurring one-caller-at-a-time call-in show and has hand-built a form + StreamYard queue: exactly the backstage-queue AskMic replaces. Mid-size, growth-focused (Patreon funnel).'
 priority: high
 top10_rank: 1
 outreach_status: not_contacted
@@ -51,7 +51,7 @@ last_checked: '2026-11-15'
 - 2026-10-08: Another call-in show with the same form + StreamYard queue — https://x.com/TheXMatriarch/status/2108286314672169260
 
 ## Why they fit
-Runs a recurring one-caller-at-a-time call-in show and has hand-built a form + StreamYard queue: exactly the backstage-queue AskStage replaces. Mid-size, growth-focused (Patreon funnel).
+Runs a recurring one-caller-at-a-time call-in show and has hand-built a form + StreamYard queue: exactly the backstage-queue AskMic replaces. Mid-size, growth-focused (Patreon funnel).
 
 ## Flags
 Relationship/gender-roles commentary; brand-safety review before outreach.

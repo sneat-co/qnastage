@@ -1,6 +1,6 @@
 # Backend slice 6: plan (dating a show through the calendar port)
 
-Source: backstage `docs/askstage/SHOW_DATING_SHEET.md` (Sheet 1b, revision 4): D1–D5 approved by the
+Source: backstage `docs/askmic/SHOW_DATING_SHEET.md` (Sheet 1b, revision 4): D1–D5 approved by the
 owner 2026-11-15 (G12); readings N-1 to N-10 are the author's and the coordinator's, followed here.
 Builds on Sheet 1a (slice 5, `docs/slice5-plan.md`) and `STORAGE_SHEETS.md` revision 14.
 
@@ -8,19 +8,19 @@ Not in this slice: Publish, payment, levels, subscribe, video, the sweep, the ho
 
 ## 1. The port (D3; calendarius `backend/facade4calendarius/show_entries.go`, main `9542edab`)
 
-AskStage declares its own interface (`facade4askstage.ShowEntryPort`, as for `Happenings` and
+AskMic declares its own interface (`facade4askmic.ShowEntryPort`, as for `Happenings` and
 `ParticipantRoles`) and does not import Calendarius. The host adapts it to
 `facade4calendarius.ShowEntries`, converting `ShowRef` to `ShowEntryRef`, `ShowSchedule` to
 `ShowEntrySchedule`, and the two errors below.
 
 ```go
 type ShowEntryPort interface {
-	CreateShowEntry(ctx, tx dal.ReadwriteTransaction, actorUserID string, show dal4askstage.ShowRef, title string, schedule ShowSchedule) error
-	UpdateShowEntrySchedule(ctx, tx, actorUserID string, show dal4askstage.ShowRef, schedule ShowSchedule) error
-	UpdateShowEntryTitle(ctx, tx, actorUserID string, show dal4askstage.ShowRef, title string) error
-	DeleteShowEntry(ctx, tx, actorUserID string, show dal4askstage.ShowRef) error
-	CancelShowEntry(ctx, tx, actorUserID string, show dal4askstage.ShowRef, reason string) error
-	CancelShowEntryBySystem(ctx, tx, show dal4askstage.ShowRef, reason string) error
+	CreateShowEntry(ctx, tx dal.ReadwriteTransaction, actorUserID string, show dal4askmic.ShowRef, title string, schedule ShowSchedule) error
+	UpdateShowEntrySchedule(ctx, tx, actorUserID string, show dal4askmic.ShowRef, schedule ShowSchedule) error
+	UpdateShowEntryTitle(ctx, tx, actorUserID string, show dal4askmic.ShowRef, title string) error
+	DeleteShowEntry(ctx, tx, actorUserID string, show dal4askmic.ShowRef) error
+	CancelShowEntry(ctx, tx, actorUserID string, show dal4askmic.ShowRef, reason string) error
+	CancelShowEntryBySystem(ctx, tx, show dal4askmic.ShowRef, reason string) error
 }
 type ShowSchedule struct { Date, Time, TimeZone, UTCOffset string; DurationMinutes int }
 ```
@@ -29,13 +29,13 @@ type ShowSchedule struct { Date, Time, TimeZone, UTCOffset string; DurationMinut
   `ErrShowEntryNotFound`). `ErrNotAShowEntry` and `ErrShowExtensionNotRegistered` are faults: they
   pass through and answer 503 `unavailable` (logged).
 - D5's reasons are constants: `no_start`, `payment_returned`, `cancelled_before_live`.
-- Calling convention: in each step's transaction AskStage does its reads, then at most one port call
+- Calling convention: in each step's transaction AskMic does its reads, then at most one port call
   (which reads and writes the entry), then its own writes.
 - Unwired port: the dating routes answer `ErrCalendarUnavailable` (503 `unavailable`, the built
   refusal for a host that lacks a part). Create, edit, delete and the list work as in slice 5;
   edit and delete then make no calendar call (no plan can have a date without the port).
 
-## 2. Routes, under `/v0/askstage/`, `Cache-Control: private, no-store`
+## 2. Routes, under `/v0/askmic/`, `Cache-Control: private, no-store`
 
 | Route | Body | Answer |
 |---|---|---|
@@ -60,7 +60,7 @@ frozen). After Publish a start change counts toward 2 (D4); a length change alon
 
 ## 3. Steps: reads and writes (sheet's step table)
 
-| Step | Reads (sheet) | Reads (code: AskStage + port) | Writes (sheet) | Writes (code) |
+| Step | Reads (sheet) | Reads (code: AskMic + port) | Writes (sheet) | Writes (code) |
 |---|---|---|---|---|
 | Set date | S; SP; E | S + port (SP, E) | create E | port: create E |
 | Change, plan | S; SP; E; CM | S + port | E | port: E |
@@ -75,9 +75,9 @@ The port's own reads (SP, CM) are Calendarius's; the fake reads E only.
 
 ## 4. Sheet says X, code does Y
 
-1. Sheet: AskStage reads the start where needed through the entry. Code: a published show's
+1. Sheet: AskMic reads the start where needed through the entry. Code: a published show's
    current start, for "did the start move", is `sweepAt − 24 h`: Publish sets `sweepAt` = start +
-   24 h (D2's table, Sheet 1c), only AskStage can move a show's entry (G9), and the change step's
+   24 h (D2's table, Sheet 1c), only AskMic can move a show's entry (G9), and the change step's
    sheet reads (S; SP; E; CM) include no other read of the start. A published show with no
    `sweepAt` counts the change as a move. **The rule** (accepted by the coordinator 2026-11-15):
    after Publish, `sweepAt` always equals the entry's start + 24 h after every dating step, so
@@ -125,7 +125,7 @@ The port's own reads (SP, CM) are Calendarius's; the fake reads E only.
   entry errors, a cancelled entry left as it is, D5's reasons, an actor for person operations; it
   records every call and can fail any one.
 - `everyFault` over each step with the entry in the snapshot: a fault at any storage operation
-  (AskStage's or the port's) leaves the show, claim and entry unchanged. Plus a port error with no
+  (AskMic's or the port's) leaves the show, claim and entry unchanged. Plus a port error with no
   storage fault: nothing written.
 - Each step: states, bounds, limits (2 moves; a length change is not one), repeats, unwired port.
 - Privacy: the three new routes × every identity, a failing role port × existing and unknown show.
