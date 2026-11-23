@@ -40,7 +40,7 @@ func (o Offer) PackUnitCentsV1() (int, error) {
 }
 
 // PackCatalog binds one merchant/environment's registered Stripe prices to
-// AskMic's versioned commercial terms. Paymentus verifies the provider objects.
+// AMAStage's versioned commercial terms. Paymentus verifies the provider objects.
 type PackCatalog struct {
 	active   map[Offer]p.HostedPrice
 	original map[string]packRegistration
@@ -56,7 +56,7 @@ var packProductID = regexp.MustCompile(`^prod_[A-Za-z0-9_-]+$`)
 
 func registeredPackOffer(price p.HostedPrice) (Offer, error) {
 	parts := strings.Split(price.LookupKey, "_")
-	if len(parts) != 4 || parts[0] != "askmic" || parts[3] != "v1" || price.ProductMarker != "askmic" || !packPriceID.MatchString(price.ID) || !packProductID.MatchString(price.ProductID) || price.Interval != "" || price.Count != 0 {
+	if len(parts) != 4 || parts[0] != "amastage" || parts[3] != "v1" || price.ProductMarker != "amastage" || !packPriceID.MatchString(price.ID) || !packProductID.MatchString(price.ProductID) || price.Interval != "" || price.Count != 0 {
 		return Offer{}, ErrInvalid
 	}
 	offer, err := packOfferV1(parts[1], parts[2])

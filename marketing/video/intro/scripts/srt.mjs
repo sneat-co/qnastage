@@ -18,8 +18,8 @@ function captionStarts(line) {
   if (line.id === 'brand') {
     const tagline = line.clip.words.find(({ w }) => clean(w) === 'now');
     if (!tagline) throw new Error('Missing closing tagline timing');
-    return [{ at: line.at, text: 'AskMic.tv.' },
-      { at: line.at + tagline.t, text: line.text.slice('AskMic.tv. '.length) }];
+    return [{ at: line.at, text: 'AMAStage.tv.' },
+      { at: line.at + tagline.t, text: line.text.slice('AMAStage.tv. '.length) }];
   }
   if (!splitClips.has(line.id)) {
     return [{ at: line.at, text: line.speaker === 'Caller' ? `[Caller] ${line.text}` : line.text }];

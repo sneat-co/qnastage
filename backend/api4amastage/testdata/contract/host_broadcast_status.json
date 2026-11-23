@@ -1,0 +1,14 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "consent": "absent",
+    "selected": false,
+    "wording": "synthetic-v1",
+    "token": "hb1-874f3a7eb2b32c1e360c43143a9cf6d6062db07b2b0bfe1bbb8d5e9c99d137f3"
+  }
+}

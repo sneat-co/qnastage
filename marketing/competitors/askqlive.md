@@ -5,11 +5,11 @@ url: https://askqlive.com
 category: Event live Q&A (new entrant, Product Hunt)
 pricing: Not checked (site is a JS app; no pricing read)
 overlap: medium
-stronger_than_askmic:
+stronger_than_amastage:
 - No-account audience join by code/QR
 - Host moderation plus a speaker teleprompter for the next question
 - Series mode for multi-talk workshops
-weaker_than_askmic:
+weaker_than_amastage:
 - Built for conferences, town halls and panels, not YouTube/Twitch creator shows
 - No video questions or call-ins found
 - 'Tiny traction so far (2 upvotes, #84 on its Product Hunt day)'
@@ -27,7 +27,7 @@ last_checked: '2026-11-17'
 
 **Pricing (as published, checked 2026-11-17):** Not checked (site is a JS app; no pricing read)
 
-**Overlap with AskMic:** medium
+**Overlap with AMAStage:** medium
 
 ## Where it is stronger
 - No-account audience join by code/QR

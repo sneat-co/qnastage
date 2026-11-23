@@ -3,7 +3,7 @@
 Source: the owner's answer of 2026-11-15 to revision 14's still-to-ask item 8, asked as "May an
 organiser cancel a free show before it goes live? … A (recommended): yes. The show page reads
 'Cancelled', and its calendar entry is cancelled with it. There is no money involved, so no refund
-question." Answer: "Yes". The steps follow backstage `docs/askmic/SHOW_DATING_SHEET.md` (Sheet
+question." Answer: "Yes". The steps follow backstage `docs/amastage/SHOW_DATING_SHEET.md` (Sheet
 1b, "Cancel before the start" row and D5), `SHOW_RECORD_SHEET.md` (1a F3, F4, F7) and
 `STORAGE_SHEETS.md` revision 14 (T7's note, T16's cancel, Appendix B's cancel on a deleted entry,
 Appendix P's "By show state").
@@ -11,7 +11,7 @@ Appendix P's "By show state").
 Not in this slice: a host's (non-admin) cancel, a paid cancel and its refund, `start_show`, the
 no-start sweep, notifications to subscribers.
 
-## 1. Route, under `/v0/askmic/`, `Cache-Control: private, no-store`
+## 1. Route, under `/v0/amastage/`, `Cache-Control: private, no-store`
 
 | Route | Body | Answer |
 |---|---|---|
@@ -55,7 +55,7 @@ every code this route answers.
 3. **Cancel time, canceller and reason** are stored on the calendar entry only (D5); no sheet
    approves a cancel field on the show, so none is written.
 4. **No separate entry read.** The brief's "read the entry via the in-transaction port read":
-   `CancelShowEntry` reads `E` itself in the transaction (the port's contract), after AskMic's
+   `CancelShowEntry` reads `E` itself in the transaction (the port's contract), after AMAStage's
    reads and before its writes; a separate `ShowEntryBrief` would be a 7th read with no use. An
    entry already cancelled is left as it is by the port (Calendarius `cancelSingleHappeningWith`);
    a missing one (`ErrShowEntryNotFound`) is no calendar write, and the cancel goes ahead (Sheet

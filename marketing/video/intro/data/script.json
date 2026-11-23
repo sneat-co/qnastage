@@ -23,8 +23,8 @@
     },
     {
       "id": "link",
-      "text": "With AskMic, keep streaming on your channel. Share one link.",
-      "say": "With Ask Mic, keep streaming on your channel. Share one link.",
+      "text": "With AMAStage, keep streaming on your channel. Share one link.",
+      "say": "With AMAStage, keep streaming on your channel. Share one link.",
       "speaker": "Narrator",
       "gap": 0.25
     },
@@ -66,8 +66,8 @@
     },
     {
       "id": "brand",
-      "text": "AskMic.tv. Now you can make the show together.",
-      "say": "Ask Mic dot TV. Now you can make the show together.",
+      "text": "AMAStage.tv. Now you can make the show together.",
+      "say": "AMAStage dot TV. Now you can make the show together.",
       "speaker": "Narrator"
     }
   ],

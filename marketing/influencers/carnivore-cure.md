@@ -26,7 +26,7 @@ ama_evidence:
 contact_route: 'Link in X bio: linktr.ee/thecarnivorecure'
 timezone: America/Denver (shows 5pm Mountain)
 region: Americas
-why_fit: 'Weekly two-hour multi-platform Q&A livestream: exactly the recurring cadence AskMic serves.'
+why_fit: 'Weekly two-hour multi-platform Q&A livestream: exactly the recurring cadence AMAStage serves.'
 priority: medium
 top10_rank: null
 outreach_status: not_contacted
@@ -49,7 +49,7 @@ last_checked: '2026-11-15'
 - 2026-09-13: Free weekly Sunday 2-hour Q&A livestream on YouTube, Instagram, X and Facebook — https://x.com/Carnivorecure/status/2099161240933192163
 
 ## Why they fit
-Weekly two-hour multi-platform Q&A livestream: exactly the recurring cadence AskMic serves.
+Weekly two-hour multi-platform Q&A livestream: exactly the recurring cadence AMAStage serves.
 
 ## Flags
 Health claims content; brand-safety review.

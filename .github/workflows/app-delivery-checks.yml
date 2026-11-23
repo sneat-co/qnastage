@@ -3,12 +3,12 @@ name: App delivery preparation checks
 on:
   pull_request:
     paths:
-      - 'deploy/askmic-app/**'
-      - 'apps/askmic-app/project.json'
+      - 'deploy/amastage-app/**'
+      - 'apps/amastage-app/project.json'
       - 'scripts/test-room-access-loss.cjs'
       - '.github/workflows/app-delivery-checks.yml'
       - '.github/workflows/app-artifact-prepare.yml'
-      - '.github/workflows/deploy-askmic-app.yml'
+      - '.github/workflows/deploy-amastage-app.yml'
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
       - name: Prefix handler tests with full coverage
         run: >-
           node --test --experimental-test-coverage --test-coverage-lines=100
-          --test-coverage-functions=100 deploy/askmic-app/worker.test.mjs
+          --test-coverage-functions=100 deploy/amastage-app/worker.test.mjs
       - name: Archive and producer tests with full executable-line coverage
         shell: bash
         run: |
@@ -40,7 +40,7 @@ jobs:
           import unittest
 
           tracer = trace.Trace(count=True, trace=False, ignoredirs=[sysconfig.get_path('stdlib')])
-          suite = tracer.runfunc(unittest.defaultTestLoader.discover, 'deploy/askmic-app', pattern='test_*.py')
+          suite = tracer.runfunc(unittest.defaultTestLoader.discover, 'deploy/amastage-app', pattern='test_*.py')
           result = tracer.runfunc(unittest.TextTestRunner().run, suite)
           if not result.wasSuccessful():
               raise SystemExit(1)

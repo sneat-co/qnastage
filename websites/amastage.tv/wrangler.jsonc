@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "amastage-tv",
+  "main": "worker/dispatch.mjs",
+  "compatibility_date": "2025-01-01",
+  // Serve existing marketing assets first. A missing navigation must reach
+  // the dispatcher before the marketing 404 so the app can serve its routes.
+  "compatibility_flags": ["assets_navigation_has_no_effect"],
+  "assets": {
+    "directory": "./dist",
+    "binding": "MARKETING_ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  // The public API the edge reads for show and question page heads (head.mjs);
+  // unset, every per-show page stays noindex with index.html's defaults.
+  "vars": { "AMASTAGE_API_ORIGIN": "https://api.sneat.cloud" },
+  "services": [
+    { "binding": "AMASTAGE_APP", "service": "amastage-app" }
+  ],
+  // amastage.tv is on Cloudflare. The apex is a Workers custom domain; every
+  // page's canonical URL is https://amastage.tv/. www.amastage.tv is NOT served
+  // here: a zone Redirect Rule is to send it to the apex with a 301 (pending: a dashboard change) (the agendum.app /
+  // sneat.money pattern), backed by a proxied placeholder DNS record for www.
+  // A custom domain creates its own DNS record, so the first attach needs a
+  // deploy token with Zone:DNS:Edit, or a one-time dashboard step:
+  // Workers → amastage-tv → Settings → Domains & Routes → Add custom domain.
+  "routes": [
+    { "pattern": "amastage.tv", "custom_domain": true }
+  ],
+  // Keep the workers.dev preview URL working alongside the domain.
+  "workers_dev": true
+}

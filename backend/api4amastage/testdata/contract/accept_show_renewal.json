@@ -1,0 +1,19 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "purchaseID": "in_renewal",
+    "periodStart": "2026-11-21T18:00:00Z",
+    "plan": "monthly",
+    "currentAmountMinor": 21600,
+    "amountMinor": 9600,
+    "currency": "EUR",
+    "tier": "0",
+    "decision": "accepted",
+    "revision": "95d33490086d85a041775702e93cc240c96d81cd01cc80f7eb3401b94bf287d0"
+  }
+}

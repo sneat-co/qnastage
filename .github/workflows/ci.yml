@@ -19,9 +19,9 @@ concurrency:
 jobs:
   # Selects whether backend/ changed so the backend job below cuts a
   # backend/vX.Y.Z tag only on a push that touched the Go module, and whether
-  # anything but the askmic.tv landing changed: a landing-only change skips
+  # anything but the amastage.tv landing changed: a landing-only change skips
   # the app's frontend and backend jobs (the landing has its own
-  # check-askmic-tv.yml). architecture and firestore-collections always run:
+  # check-amastage-tv.yml). architecture and firestore-collections always run:
   # firestore-collections is the required status check.
   changes:
     name: Select changed stacks
@@ -47,7 +47,7 @@ jobs:
               - 'backend/**'
               - '.github/workflows/ci.yml'
       - id: app
-        name: Select app (anything but the askmic.tv landing)
+        name: Select app (anything but the amastage.tv landing)
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           # 'every' (own step: it applies to all of a step's filters): a file
@@ -57,9 +57,9 @@ jobs:
           filters: |
             app:
               - '**'
-              - '!websites/askmic.tv/**'
-              - '!.github/workflows/deploy-askmic-tv.yml'
-              - '!.github/workflows/check-askmic-tv.yml'
+              - '!websites/amastage.tv/**'
+              - '!.github/workflows/deploy-amastage-tv.yml'
+              - '!.github/workflows/check-amastage-tv.yml'
 
   architecture:
     name: implementation capability boundary
@@ -153,10 +153,10 @@ jobs:
     with:
       working-directory: "."
       targets: "lint test build"
-      artifact-name: askmic-app-production
-      artifact-paths: dist/apps/askmic-app
+      artifact-name: amastage-app-production
+      artifact-paths: dist/apps/amastage-app
       artifact-on-main-only: false
-      # The job runs ~19.5 min (ext-askmic-runtime:test alone is ~18.7 min on
+      # The job runs ~19.5 min (ext-amastage-runtime:test alone is ~18.7 min on
       # the 2-core runner); the shared default of 20 cancelled it at random.
       timeout-minutes: 30
 
@@ -195,11 +195,11 @@ jobs:
         working-directory: emulatortest
         shell: bash
         env:
-          GCLOUD_PROJECT: demo-askmic
+          GCLOUD_PROJECT: demo-amastage
           GOPRIVATE: github.com/sneat-co
         run: |
           set -euo pipefail
-          firebase emulators:exec --only firestore --project demo-askmic \
+          firebase emulators:exec --only firestore --project demo-amastage \
             "go test -v -tags emulator -count=1 ./..." 2>&1 | tee "${{ runner.temp }}/emulator-test.log"
       - name: Verify every discovered emulator test passed
         working-directory: emulatortest

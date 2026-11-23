@@ -83,7 +83,7 @@
   },
   "link": {
    "file": "narration/en/link.mp3",
-   "text": "With Ask Mic, keep streaming on your channel. Share one link.",
+   "text": "With AMAStage, keep streaming on your channel. Share one link.",
    "length": 4.72,
    "words": [
     {
@@ -435,7 +435,7 @@
   },
   "brand": {
    "file": "narration/en/brand.mp3",
-   "text": "Ask Mic dot TV. Now you can make the show together.",
+   "text": "AMAStage dot TV. Now you can make the show together.",
    "voiceId": "MFZUKuGQUsGJPQjTS4wC",
    "length": 4.16,
    "words": [

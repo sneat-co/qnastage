@@ -1,0 +1,477 @@
+<ion-header
+  ><ion-toolbar color="light"
+    ><ion-title>Show purchases</ion-title></ion-toolbar
+  ></ion-header
+>
+<ion-content>
+  <main>
+    <a routerLink="/studio" [queryParams]="{ space: space() }">My shows</a>
+    <h1>{{ single() ? 'Single-show checkout' : 'Show purchases' }}</h1>
+    @if (singleShowReturn(); as outcome) {
+      <amastage-single-show-checkout-return
+        [outcome]="outcome"
+        [active]="returnActive()"
+      />
+    }
+    @if (!billing() && !single()) {
+      <p>
+        <a
+          routerLink="/purchases"
+          [queryParams]="{ billing: '1', space: space() ?? null }"
+          >Manage my subscription billing</a
+        >
+      </p>
+    }
+    @if (billing()) {
+      <h2>My subscription billing</h2>
+      <form (submit)="$event.preventDefault(); openBilling(teamRef.value)">
+        <label
+          >Team reference <input #teamRef required [value]="space() ?? ''"
+        /></label>
+        <button type="submit">Find my subscriptions</button>
+      </form>
+      @if (error()) {
+        <p role="alert">{{ error() }}</p>
+        <button (click)="reload()">Retry</button>
+      }
+      <p role="status" aria-live="polite">{{ notice() }}</p>
+      @if (missingRequestedPlan()) {
+        <p role="status">
+          This plan is unavailable to your billing account for this team.
+        </p>
+      }
+      @if (subscriptions(); as rows) {
+        @for (row of rows; track row.purchaseID) {
+          <section
+            tabindex="-1"
+            [id]="'plan-' + row.purchaseID"
+            [attr.aria-labelledby]="'plan-name-' + row.purchaseID"
+          >
+            <h3 [id]="'plan-name-' + row.purchaseID">{{ names[row.plan] }}</h3>
+            <p>Paid through {{ row.periodEnd | date: 'medium' : 'UTC' }} UTC</p>
+            @if (row.renewalDecision === 'payment_unconfirmed') {
+              <p>
+                Your paid period ended. Payment for the next period is still
+                unconfirmed.
+              </p>
+              <button [disabled]="busy()" (click)="reload()">
+                Refresh billing status
+              </button>
+            } @else if (row.renewing) {
+              @if (canReview(row)) {
+                @let offer = renewals()[row.purchaseID];
+                @if (offer) {
+                  <p>
+                    Your current
+                    {{ row.plan === 'weekly' ? 'four-week' : 'annual' }} price
+                    is
+                    <strong>{{
+                      offer.currentAmountMinor / 100 | currency: 'EUR'
+                    }}</strong
+                    >. The next period starts
+                    {{ offer.periodStart | date: 'medium' : 'UTC' }} UTC at
+                    <strong>{{
+                      offer.amountMinor / 100 | currency: 'EUR'
+                    }}</strong>
+                    for {{ audience(offer.tier) }} subscribers or followers.
+                  </p>
+                  @switch (offer.decision) {
+                    @case ('awaiting_acceptance') {
+                      <p>
+                        If you do not accept before the next period starts, this
+                        plan will end after the paid period.
+                      </p>
+                      <button
+                        class="confirm"
+                        [disabled]="busy()"
+                        [attr.aria-describedby]="'plan-name-' + row.purchaseID"
+                        (click)="acceptRenewal(row)"
+                      >
+                        Accept
+                        {{ offer.amountMinor / 100 | currency: 'EUR' }} for next
+                        period
+                      </button>
+                    }
+                    @case ('unchanged') {
+                      <p>
+                        Your price is unchanged. The plan can renew at this
+                        price.
+                      </p>
+                    }
+                    @case ('accepted') {
+                      <p role="status">
+                        You accepted this price for the next period.
+                      </p>
+                    }
+                    @case ('authorized') {
+                      <p role="status">
+                        This price is authorized for the next period.
+                      </p>
+                    }
+                  }
+                } @else {
+                  @if (row.renewalDecision === 'awaiting_acceptance') {
+                    <p>
+                      A new renewal price needs your approval before the paid
+                      period ends. Without acceptance, the plan ends then.
+                    </p>
+                  }
+                  <button
+                    [disabled]="busy()"
+                    [attr.aria-label]="
+                      'Review next renewal for ' + names[row.plan]
+                    "
+                    (click)="reviewRenewal(row)"
+                  >
+                    Review next renewal
+                  </button>
+                }
+              }
+              @if (canReview(row)) {
+                <div role="status">
+                  @if (audienceReviewPurchase() === row.purchaseID) {
+                    <p>
+                      We couldn't verify the audience for this subscription's
+                      channel. Retry the review or send your public channel link
+                      to AMAStage support.
+                    </p>
+                    <a
+                      href="mailto:support@amastage.tv?subject=Channel%20audience%20verification"
+                    >
+                      Request manual audience verification
+                    </a>
+                  }
+                </div>
+              }
+              @if (row.renewalDecision && !canReview(row)) {
+                <p>Renewal review is unavailable for this period.</p>
+                <button [disabled]="busy()" (click)="reload()">
+                  Refresh billing status
+                </button>
+              }
+              <p>Stopping renewal keeps your shows through this paid period.</p>
+              <button
+                [disabled]="busy()"
+                [attr.aria-describedby]="'plan-name-' + row.purchaseID"
+                (click)="stop(row)"
+              >
+                {{
+                  (renewals()[row.purchaseID]?.decision ??
+                    row.renewalDecision) === 'awaiting_acceptance'
+                    ? 'Decline and stop renewal'
+                    : 'Stop renewal'
+                }}
+              </button>
+            } @else if (
+              row.renewalDecision && row.renewalDecision !== 'stopped'
+            ) {
+              <p>This paid period ended.</p>
+            } @else {
+              <p>Renewal stopped</p>
+            }
+          </section>
+        } @empty {
+          <p>
+            No subscriptions found for your account and this team reference.
+          </p>
+        }
+      } @else if (space() && !error()) {
+        <p role="status">Loading subscriptions…</p>
+      }
+    } @else if (account() === 'failed') {
+      <p role="alert">Your teams could not be loaded.</p>
+      <button (click)="planner.retry()">Retry</button>
+    } @else if (!spaces()) {
+      <p role="status">Loading teams…</p>
+    } @else if (!spaces()?.length) {
+      <p>You need an organizer team to purchase or manage shows.</p>
+      @if (single()) {
+        <a
+          routerLink="/studio/show/new"
+          [queryParams]="{ singleTier: offer()?.tier }"
+          >Plan your first video show</a
+        >
+      } @else if (firstPurchase()) {
+        @if (teamSetup()?.failed) {
+          <p role="alert">
+            Your organizer team could not be set up. Try again.
+          </p>
+        }
+        <button
+          class="confirm"
+          type="button"
+          (click)="createPurchaseTeam()"
+          [disabled]="teamSetup()?.failed === false"
+        >
+          {{
+            teamSetup()?.failed === false
+              ? 'Setting up your team…'
+              : 'Set up my organizer team'
+          }}
+        </button>
+      } @else {
+        <a routerLink="/studio">Open My shows to set up or select your team</a>
+      }
+    } @else {
+      <label
+        >Organizer team
+        <select [value]="space() ?? ''" (change)="choose($event)">
+          <option value="" disabled>Choose your team</option>
+          @for (team of spaces(); track team.id) {
+            <option [value]="team.id">{{ team.title }}</option>
+          }
+        </select>
+      </label>
+      @if (single()) {
+        @if (scope(); as organizer) {
+          @if (offer(); as selected) {
+            <amastage-single-show-picker
+              [organizer]="organizer"
+              [tier]="selected.tier"
+              [audience]="selected.audience"
+              [price]="selected.total"
+              [requestedShow]="requestedShow()"
+            />
+          }
+        }
+      } @else if (space()) {
+        @if (error()) {
+          <p role="alert">{{ error() }}</p>
+        }
+        @if (notice()) {
+          <p role="status">{{ notice() }}</p>
+        }
+        @if (purchases(); as list) {
+          @if (canObserve()) {
+            <label
+              >Check an earlier checkout
+              <select
+                #recovery
+                [value]="recoveryPlan() ?? ''"
+                (change)="
+                  recoveryPlan.set(recoveryPlans[recovery.selectedIndex - 1])
+                "
+              >
+                <option value="">Choose the original plan</option>
+                @for (plan of recoveryPlans; track plan) {
+                  <option [value]="plan">{{ names[plan] }}</option>
+                }
+              </select>
+            </label>
+            @for (recovery of recoveries(); track recovery) {
+              <amastage-verified-plan-checkout
+                [scope]="recovery"
+                [observeOnly]="true"
+              />
+            }
+          }
+          @for (checkout of checkouts(); track checkout) {
+            <amastage-verified-plan-checkout [scope]="checkout" />
+          }
+          @if (!list.length) {
+            <p>You have no show purchases for this team.</p>
+          }
+          @if (list.length) {
+            <section aria-labelledby="available-shows">
+              <h2 id="available-shows">Available shows</h2>
+              @if (availableBands().length > 1) {
+                <p>
+                  {{ availableTotal() }} shows available across your purchases.
+                </p>
+                <table aria-labelledby="available-shows">
+                  <thead>
+                    <tr>
+                      <th scope="col">Subscribers or followers</th>
+                      <th scope="col">Shows</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (band of availableBands(); track band.id) {
+                      <tr>
+                        <th scope="row">{{ band.label }}</th>
+                        <td>{{ band.count }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              } @else if (availableBands()[0]; as band) {
+                <p>
+                  {{ band.label }} — {{ band.count }}
+                  {{ band.count === 1 ? 'show' : 'shows' }}
+                </p>
+              } @else {
+                <p>0 shows available across your purchases.</p>
+              }
+              @if (availableBands().length) {
+                <p>
+                  Each credit covers any of your channels in this team at or
+                  below its paid audience band.
+                </p>
+              }
+            </section>
+          }
+          @for (p of list; track p.purchaseID) {
+            <section>
+              <h2>{{ names[p.plan] }}</h2>
+              <p>{{ audience(p.tier) }} subscribers or followers</p>
+              <p>
+                {{
+                  p.closed || p.expired || p.restricted || p.pendingReturn
+                    ? 0
+                    : p.available
+                }}
+                available · {{ p.reserved }} reserved ·
+                {{ p.delivered }} delivered
+              </p>
+              @if (p.periodEnd) {
+                <p>
+                  Valid through
+                  {{ p.periodEnd | date: 'medium' : 'UTC' }} UTC
+                </p>
+              }
+              @if (p.closed) {
+                <p>Closed</p>
+              } @else if (p.restricted) {
+                <p>This purchase is on hold while its payment is reviewed.</p>
+              } @else if (p.pendingReturn; as pending) {
+                <p>
+                  Your return of
+                  {{ pending.refundCents / 100 | currency: 'EUR' }} to your
+                  shared euro balance is pending.
+                </p>
+                <button [disabled]="busy()" (click)="confirm(p)">
+                  Resume return
+                </button>
+              } @else if (p.expired) {
+                <p>Expired</p>
+              } @else {
+                @if (p.scheduledGrants?.length) {
+                  <p>Your next shows become available on these dates</p>
+                  <ul>
+                    @for (at of p.scheduledGrants; track at) {
+                      <li>{{ at | date: 'medium' : 'UTC' }} UTC</li>
+                    }
+                  </ul>
+                }
+                @if (p.renewing) {
+                  <p>
+                    <a
+                      routerLink="/purchases"
+                      [queryParams]="{ billing: '1', space: space() }"
+                      [fragment]="'plan-' + p.purchaseID"
+                      >Manage this plan’s renewal</a
+                    >
+                  </p>
+                  <p>
+                    Stopping renewal keeps shows scheduled through the end of
+                    this paid period.
+                  </p>
+                  <button [disabled]="busy()" (click)="stop(p)">
+                    Stop renewal
+                  </button>
+                }
+                @let q = quote();
+                @if (p.reserved > 0) {
+                  <p>
+                    Refunds are on hold while this purchase has a reserved show.
+                    After a show ends, we check how much of it aired. Refresh
+                    purchases to see your refund options once all bookings are
+                    settled.
+                  </p>
+                  <a href="mailto:support@amastage.tv?subject=Reserved%20show"
+                    >Get help with a reserved show</a
+                  >
+                } @else if (q && q.purchaseID === p.purchaseID) {
+                  @if (q.refundCents > 0) {
+                    <fieldset class="return-destination">
+                      <legend>Return to wallet</legend>
+                      <p>
+                        Return all {{ q.remaining }} remaining shows for
+                        {{ q.refundCents / 100 | currency: 'EUR' }} in your
+                        shared euro balance?
+                      </p>
+                      @if (p.plan === 'weekly' || p.plan === 'monthly') {
+                        <p>
+                          Confirming ends this paid period, cancels future show
+                          grants and stops renewal.
+                        </p>
+                      }
+                      <button
+                        [disabled]="busy()"
+                        (click)="quote.set(undefined)"
+                      >
+                        Keep shows
+                      </button>
+                      <button
+                        class="confirm"
+                        [disabled]="
+                          busy() || unresolvedCards().has(cardKey(p.purchaseID))
+                        "
+                        (click)="confirm(p)"
+                      >
+                        Confirm return to balance
+                      </button>
+                    </fieldset>
+                  } @else if (q.remaining === 0) {
+                    <p>
+                      The return value is €0. This purchase has no shows left to
+                      return.
+                    </p>
+                  } @else {
+                    <p>
+                      The return value is €0. You keep your remaining shows.
+                    </p>
+                  }
+                } @else {
+                  <button [disabled]="busy()" (click)="preview(p)">
+                    @if (p.refundEstimateCents === 0) {
+                      See refund calculation
+                    } @else if (
+                      p.refundEstimateCents && p.refundEstimateCents > 0
+                    ) {
+                      Get refund (up to
+                      {{
+                        p.refundEstimateCents / 100
+                          | currency: 'EUR' : 'symbol' : '1.0-2'
+                      }})
+                    } @else {
+                      Check refund amount
+                    }
+                  </button>
+                }
+              }
+              @if (cardReturnsEnabled() && scope(); as current) {
+                <amastage-purchase-card-return
+                  [userID]="current.userID"
+                  [spaceID]="current.spaceID"
+                  [purchase]="p"
+                  [scopeCurrent]="currentCardScope"
+                  (unresolved)="markCardRequest(p.purchaseID, $event)"
+                  [preview]="
+                    quote()?.purchaseID === p.purchaseID ? quote() : undefined
+                  "
+                  (changed)="cardReturnChanged($event)"
+                />
+              }
+            </section>
+          }
+          <a
+            routerLink="/checkout"
+            [queryParams]="{ tier: '0', space: space() }"
+            >Choose a show plan</a
+          >
+        } @else if (!error()) {
+          <p role="status">Loading purchases…</p>
+        }
+        <p>
+          <button [disabled]="busy()" (click)="reload()">
+            Refresh purchases
+          </button>
+        </p>
+      }
+    }
+    @for (payer of walletUsers(); track payer) {
+      <amastage-card-withdrawal [payer]="payer" />
+    }
+  </main>
+</ion-content>

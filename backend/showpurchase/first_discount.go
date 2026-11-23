@@ -102,7 +102,7 @@ func (p ReleaseProof) Valid() bool {
 }
 
 // PackDiscounts decides and holds first-purchase discounts of one-off packs.
-// The host binds it (facade4askmic.FirstDiscountDesk); nil means no pack
+// The host binds it (facade4amastage.FirstDiscountDesk); nil means no pack
 // discount and nothing changes.
 type PackDiscounts interface {
 	// QuotePackDiscount reads and decides; it never writes.

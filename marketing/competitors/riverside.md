@@ -5,16 +5,16 @@ url: https://riverside.com/pricing
 category: recording studio with live call-ins
 pricing: Pro $24/mo yearly; Grow $34/mo adds live streaming and call-ins; Webinar $79/mo yearly adds Q&A and polls
 overlap: medium
-stronger_than_askmic:
-- Viewer request + host accept flow, close to AskMic call-ins
+stronger_than_amastage:
+- Viewer request + host accept flow, close to AMAStage call-ins
 - High-quality recording studio
-- 'Async flow (2026-08-10): collect video recordings from many people via one shared link with prompts; close to AskMic video questions, but offline, not tied to a live show'
-weaker_than_askmic:
+- 'Async flow (2026-08-10): collect video recordings from many people via one shared link with prompts; close to AMAStage video questions, but offline, not tied to a live show'
+weaker_than_amastage:
 - Call-ins only for viewers watching on Riverside, not on YouTube/Twitch (help centre)
 - Chrome/Edge on a computer only
 - Q&A and polls need the $79+ Webinar plan
 - Subscription
-verdict: Closest studio-side call-in feature, but it pulls viewers off the creator's channel. AskMic's pitch is that the audience stays on YouTube/Twitch.
+verdict: Closest studio-side call-in feature, but it pulls viewers off the creator's channel. AMAStage's pitch is that the audience stays on YouTube/Twitch.
 sources:
 - https://support.riverside.com/hc/en-us/articles/5287448939549-Live-call-in-Overview
 - https://riverside.com/pricing
@@ -31,10 +31,10 @@ last_checked: '2026-11-17'
 
 **Pricing (as published, checked 2026-11-15):** Pro $24/mo yearly; Grow $34/mo adds live streaming and call-ins; Webinar $79/mo yearly adds Q&A and polls
 
-**Overlap with AskMic:** medium
+**Overlap with AMAStage:** medium
 
 ## Where it is stronger
-- Viewer request + host accept flow, close to AskMic call-ins
+- Viewer request + host accept flow, close to AMAStage call-ins
 - High-quality recording studio
 
 ## Where it is weaker
@@ -44,7 +44,7 @@ last_checked: '2026-11-17'
 - Subscription
 
 ## Verdict
-Closest studio-side call-in feature, but it pulls viewers off the creator's channel. AskMic's pitch is that the audience stays on YouTube/Twitch.
+Closest studio-side call-in feature, but it pulls viewers off the creator's channel. AMAStage's pitch is that the audience stays on YouTube/Twitch.
 
 ## Sources
 - https://support.riverside.com/hc/en-us/articles/5287448939549-Live-call-in-Overview
@@ -54,4 +54,4 @@ Closest studio-side call-in feature, but it pulls viewers off the creator's chan
 ## Updates
 - 2026-08-10: Async flow: shared link with prompts and an intro video collects recordings from many guests (https://riverside.com/university-videos/async-flow). Watch item: a short step from here to audience video questions.
 - 2026-11-03: Magic Clips add b-roll and motion graphics; 2026-10-26 Riverside Agents (AI production). Not live-Q&A related (https://riverside.com/university/product-updates).
-- 2026-11-10: banners and scrolling tickers (sponsor banners) for live shows; 2026-10-13: X live comments in Omnichat. Help centre (read 2026-11-17): live call-in requests only work for viewers watching the live session in Chrome or Edge on a computer; viewers on YouTube, Facebook or LinkedIn cannot request to join. That gap is exactly AskMic's call-in-from-the-audience-page flow.
+- 2026-11-10: banners and scrolling tickers (sponsor banners) for live shows; 2026-10-13: X live comments in Omnichat. Help centre (read 2026-11-17): live call-in requests only work for viewers watching the live session in Chrome or Edge on a computer; viewers on YouTube, Facebook or LinkedIn cannot request to join. That gap is exactly AMAStage's call-in-from-the-audience-page flow.

@@ -145,7 +145,7 @@ func TestPackCheckoutSharesOriginalRequestWithSubscription(t *testing.T) {
 	offer, err := SelectOffer("pack5", "0")
 	require.NoError(t, err)
 	want := AudienceOrder{ConsentVersion: WithdrawalConsentVersion, Order: Order{Scope: scope, Offer: offer}, AdmitBefore: time.Now().Add(time.Minute)}
-	for _, version := range []string{"", "askmic-withdrawal-older"} {
+	for _, version := range []string{"", "amastage-withdrawal-older"} {
 		unconsented := want
 		unconsented.ConsentVersion = version
 		_, err = b.AdmitAudienceOrder(t.Context(), scope, "req", unconsented)

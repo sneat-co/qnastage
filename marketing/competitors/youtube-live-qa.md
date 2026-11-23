@@ -5,15 +5,15 @@ url: https://support.google.com/youtube/answer/2524549
 category: platform-native live Q&A
 pricing: Free (built into YouTube live chat)
 overlap: high
-stronger_than_askmic:
+stronger_than_amastage:
 - Zero setup for YouTube streamers; viewers already in chat
 - Pinned question gives viewers a shared reference
-weaker_than_askmic:
+weaker_than_amastage:
 - Ending the Q&A deletes all unanswered questions (YouTube help)
 - Questions listed in arrival order with no audience upvotes; moderators cannot manage the list; not on mobile-camera streams (TechCrunch, Nov 2022 launch coverage)
 - Text only, no video questions
 - No way to bring a viewer on air
-verdict: The default every YouTube host already has. AskMic wins on upvotes, video questions, persistence and call-ins; position as the upgrade, not a replacement for YouTube.
+verdict: The default every YouTube host already has. AMAStage wins on upvotes, video questions, persistence and call-ins; position as the upgrade, not a replacement for YouTube.
 sources:
 - https://support.google.com/youtube/answer/2524549
 - https://techcrunch.com/2022/11/11/youtubes-new-live-qa-feature-makes-it-easier-to-manage-questions-during-livestreams/
@@ -27,7 +27,7 @@ last_checked: '2026-11-15'
 
 **Pricing (as published, checked 2026-11-15):** Free (built into YouTube live chat)
 
-**Overlap with AskMic:** high
+**Overlap with AMAStage:** high
 
 ## Where it is stronger
 - Zero setup for YouTube streamers; viewers already in chat
@@ -40,7 +40,7 @@ last_checked: '2026-11-15'
 - No way to bring a viewer on air
 
 ## Verdict
-The default every YouTube host already has. AskMic wins on upvotes, video questions, persistence and call-ins; position as the upgrade, not a replacement for YouTube.
+The default every YouTube host already has. AMAStage wins on upvotes, video questions, persistence and call-ins; position as the upgrade, not a replacement for YouTube.
 
 ## Sources
 - https://support.google.com/youtube/answer/2524549

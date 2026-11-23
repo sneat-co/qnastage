@@ -6,7 +6,7 @@ if [[ $# != 1 ]]; then
   exit 2
 fi
 
-askmic_root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+amastage_root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 meetingus_root=$(git -C "$1" rev-parse --show-toplevel)
 meetingus_head=c9a2165fe35a80a0d38f6bb7789622bec1cbc5d9
 
@@ -16,13 +16,13 @@ if [[ $(git -C "$meetingus_root" rev-parse HEAD) != "$meetingus_head" ]] ||
   exit 2
 fi
 
-askmic_revisions=(
+amastage_revisions=(
   3f89a02edb7f50361c2d2c2ea684ab6ff4be3c85
   72760cc7281a5c377c5bec0c3a53633c717d5f51
 )
-for revision in "${askmic_revisions[@]}"; do
-  if ! git -C "$askmic_root" merge-base --is-ancestor "$revision" HEAD; then
-    printf 'The rehearsal checkout must include AskMic revision %s.\n' "$revision" >&2
+for revision in "${amastage_revisions[@]}"; do
+  if ! git -C "$amastage_root" merge-base --is-ancestor "$revision" HEAD; then
+    printf 'The rehearsal checkout must include AMAStage revision %s.\n' "$revision" >&2
     exit 2
   fi
 done
@@ -31,17 +31,17 @@ export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off
 go_bin=${GO_BIN:-go}
 wb_bin=${WB_BIN:-wb}
 
-printf '%s\n' 'AskMic HTTP room entry and End with test-only room and stream ports'
+printf '%s\n' 'AMAStage HTTP room entry and End with test-only room and stream ports'
 (
-  cd "$askmic_root"
-  "$wb_bin" run -- "$go_bin" -C backend test -race -count=1 -v ./api4askmic \
+  cd "$amastage_root"
+  "$wb_bin" run -- "$go_bin" -C backend test -race -count=1 -v ./api4amastage \
     -run '^(TestVideoRoomHTTPRehearsal|TestRoomEnter(Admitted|RefusedAndPending|MalformedPass|Errors|RequestIDBounds))$'
 )
 
-printf '%s\n' 'AskMic facade rehearsal with test-only room and stream ports'
+printf '%s\n' 'AMAStage facade rehearsal with test-only room and stream ports'
 (
-  cd "$askmic_root"
-  "$wb_bin" run -- "$go_bin" -C backend test -race -count=1 -v ./facade4askmic ./showclock4askmic \
+  cd "$amastage_root"
+  "$wb_bin" run -- "$go_bin" -C backend test -race -count=1 -v ./facade4amastage ./showclock4amastage \
     -run '^(TestOfflineVideoRoomRehearsal|TestStartVideoShowPortFailures|TestEndVideo(Show|SlowStopPreservesRoomRetime|CleanupFailuresAreIndependent|RetryAfterRoomDeadline|StopDoesNotDependOnRoomPort)|TestCanExtendOnlyDuringLiveGrant|TestHostAbsence)$'
 )
 

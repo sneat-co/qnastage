@@ -5,10 +5,10 @@ url: https://askflow.co.kr/
 category: Live Q&A with AI grouping (Korea, new entrant)
 pricing: Not read
 overlap: medium
-stronger_than_askmic:
+stronger_than_amastage:
 - AI merges differently worded duplicate questions and counts them
 - Built for live commerce and lectures as well as broadcasts
-weaker_than_askmic:
+weaker_than_amastage:
 - Korean-language market
 - No video questions or call-ins found
 - No on-stream overlay found
@@ -25,7 +25,7 @@ last_checked: '2026-11-20'
 
 **Pricing (as published, checked 2026-11-20):** Not read
 
-**Overlap with AskMic:** medium
+**Overlap with AMAStage:** medium
 
 ## Where it is stronger
 - AI merges differently worded duplicate questions and counts them

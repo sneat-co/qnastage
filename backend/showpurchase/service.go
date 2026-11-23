@@ -116,7 +116,7 @@ func (s *Service) settle(ctx context.Context, paid Invoice, ref *ProviderRenewal
 	if err != nil {
 		return err
 	}
-	if strings.HasPrefix(order.ID, "askmic_cycle_") != (ref != nil && ref.PreviousInvoice != "") {
+	if strings.HasPrefix(order.ID, "amastage_cycle_") != (ref != nil && ref.PreviousInvoice != "") {
 		return ErrConflict
 	}
 	// The paid amount is the stored order's price less its stored discount,

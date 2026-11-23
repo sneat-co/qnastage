@@ -1,0 +1,18 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "platform": "youtube",
+    "handle": "@test",
+    "subscribers": 900,
+    "tier": "0",
+    "amountMinor": 3600,
+    "currency": "EUR",
+    "plan": "weekly",
+    "revision": "test.eyJyIjp7InBsYXRmb3JtIjoieW91dHViZSIsImNoYW5uZWxJRCI6IlVDYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSJ9LCJiIjoiMzJmMjU1YjU3MzU0ZTVmM2UwN2I1ODY4NjAyZTlkMGZhMGEyZTFjMDNhZThmZWY4ZDVlOGIwMzEzODA1YzRkMiIsInQiOiI0ZGZhZTg5OTllZmIyMmQ1MjY5MjIwNTI5MjIzMTRiOTJlMGQxMGZmYjhjNDg1Yjg4YzliNTYxZDhjY2IyNWQ2IiwibyI6eyJQbGFuIjoid2Vla2x5IiwiVGllciI6IjAiLCJVbml0cyI6NCwiUGFpZENlbnRzIjozNjAwLCJTaW5nbGVDZW50cyI6MTkwMH0sImUiOjE3OTUxOTgyMDAwMDAwMDAwMDB9.v8UxHxfg84-FupjSHSnSEetq6qLUeMf59rBCBR_lLCE"
+  }
+}

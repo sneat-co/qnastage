@@ -5,10 +5,10 @@ url: https://www.reactlive.com/creators
 category: AI-assisted AMA tool
 pricing: Free up to 100 fans per event; Creator Pro EUR 49/mo
 overlap: medium
-stronger_than_askmic:
+stronger_than_amastage:
 - Groups repeated questions
 - Sponsor slots
-weaker_than_askmic:
+weaker_than_amastage:
 - Text answers drafted by AI, not a live on-air exchange
 - No call-ins
 verdict: Different job (answer everyone in text). Shares the lost/repeated-question pain messaging.
@@ -24,7 +24,7 @@ last_checked: '2026-11-15'
 
 **Pricing (as published, checked 2026-11-15):** Free up to 100 fans per event; Creator Pro EUR 49/mo
 
-**Overlap with AskMic:** medium
+**Overlap with AMAStage:** medium
 
 ## Where it is stronger
 - Groups repeated questions
