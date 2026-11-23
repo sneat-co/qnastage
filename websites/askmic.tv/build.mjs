@@ -216,6 +216,43 @@ const checkCoreLd = (out, f, loc, url) => {
   if (bad.length) throw new Error(`${f} (${loc.lang}): ${bad.join('; ')}`);
 };
 
+// Every guide article (not the /guides/ hub) carries Article + BreadcrumbList
+// JSON-LD that matches the page's title, description, canonical and language.
+const checkGuideLd = (out, f, loc, url) => {
+  if (!url.startsWith('/guides/') || url === '/guides/') return;
+  const lds = [...out.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  const article = lds.find((d) => d['@type'] === 'Article'), crumbs = lds.find((d) => d['@type'] === 'BreadcrumbList');
+  if (!article || !crumbs) throw new Error(`${f} (${loc.lang}): missing ${article ? 'BreadcrumbList' : 'Article'} JSON-LD`);
+  const self = `${SITE}${href(loc, url)}`, home = `${SITE}${href(loc, '/')}`, guides = `${SITE}${href(loc, '/guides/')}`;
+  const decode = (value) => value.replaceAll('&amp;', '&').replaceAll('&#39;', "'").replaceAll('&quot;', '"');
+  const desc = decode((out.match(/<meta name="description" content="([^"]*)"/) || [])[1] || '');
+  const image = (out.match(/<meta property="og:image" content="([^"]*)"/) || [])[1];
+  const bad = [];
+  if (!article.headline) bad.push('missing headline');
+  if (article.description !== desc) bad.push('description is not the meta description');
+  if (article.mainEntityOfPage !== self) bad.push(`mainEntityOfPage is not ${self}`);
+  if (article.inLanguage !== loc.lang) bad.push(`inLanguage is not ${loc.lang}`);
+  if (article.image !== image) bad.push('image is not the og:image');
+  if (article.author?.name !== 'AskMic.tv' || article.publisher?.name !== 'AskMic.tv') bad.push('author/publisher must be AskMic.tv');
+  const items = crumbs.itemListElement || [];
+  if (items.length !== 3 || items[0].item !== home || items[1].item !== guides || items[2].item !== self
+      || items.some((it, i) => it.position !== i + 1 || !it.name) || items[2].name !== article.headline) {
+    bad.push('BreadcrumbList must be Home > Guides > this guide');
+  }
+  if (bad.length) throw new Error(`${f} (${loc.lang}): ${bad.join('; ')}`);
+};
+
+const checkGuideLlms = () => {
+  const llms = read('dist/llms.txt');
+  const slugs = fs.readdirSync('public/guides', { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+  for (const slug of slugs) {
+    const pathUrl = `/guides/${slug}/`;
+    if (!new RegExp(`^- https://askmic\\.tv${pathUrl.replaceAll('/', '\\/')} — `, 'm').test(llms)) {
+      throw new Error(`llms.txt: missing guide ${pathUrl}`);
+    }
+  }
+};
+
 // every locale page must have these, or the build fails
 const checkLocale = (out, f, loc, url) => {
   const need = [[`<html lang="${loc.lang}">`, 'lang attribute'], ['class="lang-menu"', 'language selector']];
@@ -281,7 +318,7 @@ for (const f of walk('public')) {
     });
     out = out.replaceAll('{{singleStart}}', () => euro(loc).format(bands[0].single));
     check(out, f, url);
-    if (f.endsWith('.html')) { checkLocale(out, f, loc, url); checkCoreLd(out, f, loc, url); }
+    if (f.endsWith('.html')) { checkLocale(out, f, loc, url); checkCoreLd(out, f, loc, url); checkGuideLd(out, f, loc, url); }
     if (CHECK) continue;
     const dest = path.join('dist', loc.path, path.relative('public', f));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -301,6 +338,7 @@ for (const f of htmlPages) for (const loc of LOCALES.filter((l) => l.path)) {
   const dest = path.join('dist', loc.path, path.relative('public', f));
   if (!fs.existsSync(dest)) throw new Error(`${dest}: missing locale page`);
 }
+checkGuideLlms();
 // /app and /app/* belong to the app on this origin: the landing never writes there.
 for (const l of LOCALES) if (fs.existsSync(path.join('dist', l.path, 'app'))) throw new Error(`dist/${l.path ? l.path + '/' : ''}app: the landing must never write under /app (the app owns it)`);
 
