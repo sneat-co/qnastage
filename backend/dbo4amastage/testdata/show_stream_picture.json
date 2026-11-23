@@ -1,0 +1,28 @@
+{
+  "channel": {
+    "platform": "youtube",
+    "channelID": "UCa1B2c3D4e5F6g7H8i9J0kL",
+    "handle": "alexlive"
+  },
+  "stream": {
+    "providerStreamID": null,
+    "destinations": null,
+    "intervals": null,
+    "measurement": "",
+    "mode": "rtmp",
+    "vertical": true,
+    "background": {
+      "preset": "sunrise-soft"
+    },
+    "destinationIDs": [
+      "d7Qa2m",
+      "dV3r9x"
+    ],
+    "backgroundURLs": {
+      "landscape": "https://amastage.tv/assets/stream-backgrounds/sunrise-soft-landscape.png",
+      "portrait": "https://amastage.tv/assets/stream-backgrounds/sunrise-soft-portrait.png"
+    },
+    "verticalStatus": "failed",
+    "verticalFailedAt": "2026-11-21T18:02:00Z"
+  }
+}

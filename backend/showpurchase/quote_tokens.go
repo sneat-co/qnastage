@@ -53,7 +53,7 @@ func requestBinding(scope Scope, locator ChannelLocator, plan, request string) s
 }
 func quoteMAC(key []byte, message string) []byte {
 	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte("askmic.purchase.quote.v1\x00"))
+	mac.Write([]byte("amastage.purchase.quote.v1\x00"))
 	mac.Write([]byte(message))
 	return mac.Sum(nil)
 }

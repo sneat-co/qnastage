@@ -1,6 +1,6 @@
 # Backend slice 7: plan (the show level, and publishing a free text show)
 
-Source: backstage `docs/askmic/SHOW_PUBLISH_SHEET.md` (Sheet 1c, revision 4): P1–P3 approved by
+Source: backstage `docs/amastage/SHOW_PUBLISH_SHEET.md` (Sheet 1c, revision 4): P1–P3 approved by
 the owner 2026-11-15 (H12); readings T-1 to T-9 and sections A and B are the author's and the
 coordinator's, followed here. Builds on Sheet 1a (slice 5), Sheet 1b (slice 6) and
 `STORAGE_SHEETS.md` revision 14.
@@ -8,7 +8,7 @@ coordinator's, followed here. Builds on Sheet 1a (slice 5), Sheet 1b (slice 6) a
 Not in this slice: payment and checkout, video Publish, Start, the no-start sweep, subscribe, the
 upgrade from text to video, and the organiser's cancel before live (section 5).
 
-## 1. Routes, under `/v0/askmic/`, `Cache-Control: private, no-store`
+## 1. Routes, under `/v0/amastage/`, `Cache-Control: private, no-store`
 
 | Route | Body | Answer |
 |---|---|---|
@@ -52,7 +52,7 @@ calendar entry are not written.
 1. Sheet: Publish reads `E` in its transaction, "through the existing ports". Code: the existing
    ports cannot: `Happenings.HappeningBrief` reads outside the transaction, so a date change
    committed between that read and Publish's commit would leave `sweepAt` on the old start
-   (breaking slice 6's invariant). AskMic's own `ShowEntryPort` gains one read,
+   (breaking slice 6's invariant). AMAStage's own `ShowEntryPort` gains one read,
    `ShowEntryBrief(ctx, tx, show)`, in the caller's transaction (start, length, cancelled; missing
    → `ErrShowEntryNotFound`). Before wiring, the host's adapter implements it; Calendarius's
    `ShowEntries` (main `9542eda`) has no read operation today.

@@ -1,4 +1,4 @@
-// QA only. The normal authenticated AskMic pages own all transfer and entry requests.
+// QA only. The normal authenticated AMAStage pages own all transfer and entry requests.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
@@ -37,7 +37,7 @@ async function admittedRoom(response, { apiOrigin, code, roomID, dailyHost }) {
   const url = new URL(response.url());
   const request = response.request();
   assert.equal(url.origin, localOrigin(apiOrigin));
-  assert.equal(url.pathname, '/v0/askmic/follow_up_enter');
+  assert.equal(url.pathname, '/v0/amastage/follow_up_enter');
   assert.equal(request.method(), 'POST');
   const visit = request.postDataJSON();
   assert.equal(visit.code, code);
@@ -423,7 +423,7 @@ async function transferredRoom(
 ) {
   const url = new URL(response.url());
   assert.equal(url.origin, localOrigin(apiOrigin));
-  assert.equal(url.pathname, '/v0/askmic/follow_up_transfer');
+  assert.equal(url.pathname, '/v0/amastage/follow_up_transfer');
   const req = response.request();
   assert.equal(req.method(), 'POST');
   const body = req.postDataJSON();

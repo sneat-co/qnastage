@@ -1,5 +1,5 @@
 {
-  "name": "@sneat/askmic-frontend",
+  "name": "@sneat/amastage-frontend",
   "version": "0.0.0",
   "license": "MIT",
   "scripts": {},
@@ -36,7 +36,7 @@
     "@sneat/datagrid": "0.27.53",
     "@sneat/dto": "0.27.53",
     "@sneat/extension-meetingus-ui": "0.4.1",
-    "@sneat/extension-askmic": "workspace:*",
+    "@sneat/extension-amastage": "workspace:*",
     "@sneat/extension-contactus-contract": "0.12.13",
     "@sneat/grid": "0.27.53",
     "@sneat/logging": "0.27.53",

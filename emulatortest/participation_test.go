@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/sneat-co/askmic/backend/facade4askmic"
+	"github.com/sneat-co/amastage/backend/facade4amastage"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,19 +18,19 @@ func TestPhysicalOwnShowParticipation(t *testing.T) {
 	f := newFacade(db, clock, seededReader())
 	ctx := t.Context()
 	_, show := publish(t, ctx, f, db, "rq-own-participation-emu", friday)
-	owner := facade4askmic.Caller{UserID: "u_requester"}
-	other := facade4askmic.Caller{UserID: "u_other"}
-	submit := func(c facade4askmic.Caller, id, text string) string {
+	owner := facade4amastage.Caller{UserID: "u_requester"}
+	other := facade4amastage.Caller{UserID: "u_other"}
+	submit := func(c facade4amastage.Caller, id, text string) string {
 		t.Helper()
 		clock.tick()
-		result, err := f.SubmitQuestionByCode(ctx, c, facade4askmic.SubmitByCodeRequest{Code: show.Code, RequestID: id, Text: text, DisplayName: "Synthetic"})
+		result, err := f.SubmitQuestionByCode(ctx, c, facade4amastage.SubmitByCodeRequest{Code: show.Code, RequestID: id, Text: text, DisplayName: "Synthetic"})
 		require.NoError(t, err)
 		return result.ID
 	}
 	approve := func(id string) {
 		t.Helper()
 		clock.tick()
-		_, err := f.ApproveQuestionByCode(ctx, organiser, facade4askmic.QuestionByCodeRequest{Code: show.Code, QuestionID: id})
+		_, err := f.ApproveQuestionByCode(ctx, organiser, facade4amastage.QuestionByCodeRequest{Code: show.Code, QuestionID: id})
 		require.NoError(t, err)
 	}
 	foreign := submit(other, "other", "Unrelated person's own question")
@@ -39,7 +39,7 @@ func TestPhysicalOwnShowParticipation(t *testing.T) {
 		approve(submit(owner, fmt.Sprintf("mine-%d", i), "My submitted question"))
 	}
 	clock.tick()
-	_, err := f.VoteByCode(ctx, owner, facade4askmic.VoteByCodeRequest{Code: show.Code, QuestionID: foreign})
+	_, err := f.VoteByCode(ctx, owner, facade4amastage.VoteByCodeRequest{Code: show.Code, QuestionID: foreign})
 	require.NoError(t, err)
 	first, err := f.MyShowParticipationByCode(ctx, owner, show.Code, "")
 	require.NoError(t, err)

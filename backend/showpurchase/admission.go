@@ -3,7 +3,7 @@ package showpurchase
 import "errors"
 
 // ErrAdmissionStopped refuses a new purchase or approval of another paid period.
-var ErrAdmissionStopped = errors.New("AskMic purchase admission is stopped")
+var ErrAdmissionStopped = errors.New("AMAStage purchase admission is stopped")
 
 // AdmissionPolicy is selected once when composing product services. It blocks
 // checkout issuance (including recovery links), new orders, and acceptance or

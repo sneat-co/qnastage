@@ -54,7 +54,7 @@ func (b *BoundedOrders) CheckCheckoutPlan(plan string) error {
 }
 
 func boundedRequestOrder(scope Scope, request string) string {
-	return "askmic_" + commitment([]any{scope.SpaceID, scope.PayerUserID, request})
+	return "amastage_" + commitment([]any{scope.SpaceID, scope.PayerUserID, request})
 }
 
 func (b *BoundedOrders) OriginalAudienceOrder(ctx context.Context, scope Scope, request string) (Order, bool, error) {

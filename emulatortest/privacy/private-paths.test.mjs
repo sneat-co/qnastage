@@ -1,31 +1,31 @@
-// AskMic server-only paths. Private records include the per-space module
+// AMAStage server-only paths. Private records include the per-space module
 // document, settled purchases, shows and their questions/people/followUps/voteCounts/board, and the global
-// ext/askmic coordination records except the single public show stamp. Private
+// ext/amastage coordination records except the single public show stamp. Private
 // records are read and written only through the
-// AskMic backend API (Admin SDK). An unpublished show must stay invisible to
+// AMAStage backend API (Admin SDK). An unpublished show must stay invisible to
 // ordinary Space members, so no client may get, list, query, create, update or
 // delete these paths, whether signed out, a non-member, a Space member, the
 // Space owner, or a user named in the document's own userIDs/spaceIDs.
 // The control block proves the suite distinguishes: the same membership shape
 // is still readable under an ordinary module (contactus).
-// Set ASKMIC_RULES_ARTIFACT to a previous ruleset to watch these tests fail.
+// Set AMASTAGE_RULES_ARTIFACT to a previous ruleset to watch these tests fail.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
 
-const projectId = 'demo-askmic';
+const projectId = 'demo-amastage';
 const address = process.env.FIRESTORE_EMULATOR_HOST;
 if (!address || !/^(127\.0\.0\.1|localhost):\d+$/.test(address)) {
- throw new Error('AskMic privacy tests require an explicit loopback Firestore emulator');
+ throw new Error('AMAStage privacy tests require an explicit loopback Firestore emulator');
 }
 const [host, port] = address.split(':');
-const rules = readFileSync(process.env.ASKMIC_RULES_ARTIFACT, 'utf8');
+const rules = readFileSync(process.env.AMASTAGE_RULES_ARTIFACT, 'utf8');
 
 const owner = 'as-owner', member = 'as-member', listed = 'as-listed-on-doc', sharer = 'as-shares-space', outsider = 'as-outsider';
 const space = 'AS_SPACE', otherSpace = 'AS_OTHER';
-const ext = `spaces/${space}/ext/askmic`;
+const ext = `spaces/${space}/ext/amastage`;
 const show = `${ext}/shows/show1`;
 const scoped = [
  ext,
@@ -37,17 +37,17 @@ const scoped = [
  `${show}/voteCounts/v1`,
  `${show}/board/current`,
 ];
-// Root-level AskMic coordination documents.
-const stampPath = 'ext/askmic/showStamps/st_0123456789abcdefghij';
+// Root-level AMAStage coordination documents.
+const stampPath = 'ext/amastage/showStamps/st_0123456789abcdefghij';
 const stamp = { v: 3, removedAt: 2, state: 'live', submissions: 'open' };
 const global = [
- 'ext/askmic',
- 'ext/askmic/slugNamespaces/ns1',
- 'ext/askmic/slugNamespaces/ns1/slugs/slug1',
+ 'ext/amastage',
+ 'ext/amastage/slugNamespaces/ns1',
+ 'ext/amastage/slugNamespaces/ns1/slugs/slug1',
 ];
-// User-scoped namespace: AskMic stores nothing here today, but the whole
-// askmic namespace is backend-only, even for the owning user.
-const userPaths = [`users/${member}/ext/askmic`, `users/${member}/ext/askmic/shows/show1`];
+// User-scoped namespace: AMAStage stores nothing here today, but the whole
+// amastage namespace is backend-only, even for the owning user.
+const userPaths = [`users/${member}/ext/amastage`, `users/${member}/ext/amastage/shows/show1`];
 const docPaths = [...scoped, ...global, ...userPaths];
 const groupNames = ['purchases', 'shows', 'questions', 'people', 'followUps', 'voteCounts', 'board', 'showStamps', 'slugNamespaces', 'slugs'];
 // Membership-shaped fields on every record: none of them may grant a read.
@@ -68,7 +68,7 @@ before(async () => {
   // Control fixtures: the same shape under ordinary modules.
   await setDoc(doc(db, `spaces/${space}/ext/contactus`), { title: 'contactus module' });
   await setDoc(doc(db, `spaces/${space}/ext/contactus/contacts/c1`), fields);
-  await setDoc(doc(db, `spaces/${space}/ext/askmicx/shows/near-miss`), fields);
+  await setDoc(doc(db, `spaces/${space}/ext/amastagex/shows/near-miss`), fields);
   await setDoc(doc(db, 'ext/contactus/globalThings/g1'), fields);
   await setDoc(doc(db, `users/${member}/ext/contactus`), fields);
   await setDoc(doc(db, `users/${member}/ext/contactus/things/t1`), fields);
@@ -97,10 +97,10 @@ describe('only a known public show stamp can be read directly', () => {
    await assertFails(getDoc(doc(db, `${ext}/shows/missing-show`)));
    await assertFails(getDoc(doc(db, `${show}/questions/missing`)));
    await assertFails(getDoc(doc(db, `${show}/followUps/missing`)));
-   await assertFails(getDoc(doc(db, `spaces/${space}_EMPTY/ext/askmic`)));
+   await assertFails(getDoc(doc(db, `spaces/${space}_EMPTY/ext/amastage`)));
    assert.deepEqual((await assertSucceeds(getDoc(doc(db, stampPath)))).data(), stamp);
-   assert.equal((await assertSucceeds(getDoc(doc(db, 'ext/askmic/showStamps/missing')))).exists(), false);
-   for (const near of [stampPath + '/children/one', `${ext}/showStamps/stamp1`, 'ext/askmic/showStamp/stamp1']) {
+   assert.equal((await assertSucceeds(getDoc(doc(db, 'ext/amastage/showStamps/missing')))).exists(), false);
+   for (const near of [stampPath + '/children/one', `${ext}/showStamps/stamp1`, 'ext/amastage/showStamp/stamp1']) {
     await assertFails(getDoc(doc(db, near)));
    }
   });
@@ -131,20 +131,20 @@ describe('only a known public show stamp can be read directly', () => {
    await assertFails(setDoc(doc(db, `${show}/followUps/fedcba9876543210fedcba9876543210`), { ...fields, open: true, members: { [member]: { staff: true } } }));
    await assertFails(setDoc(doc(db, `${ext}/purchases/brand-new`), { ...fields, payerUserID: owner }));
    await assertFails(setDoc(doc(db, `${ext}/shows/brand-new`), { userIDs: [member], spaceIDs: [space] }));
-   await assertFails(setDoc(doc(db, 'ext/askmic/showStamps/brand-new'), { userIDs: [member] }));
+   await assertFails(setDoc(doc(db, 'ext/amastage/showStamps/brand-new'), { userIDs: [member] }));
   });
  }
 });
 
-describe('users/{user}/ext/askmic is server-only for its own user too', () => {
+describe('users/{user}/ext/amastage is server-only for its own user too', () => {
  const readers = [['owning user', member], ['user listed in the document userIDs', listed], ['user sharing the space through spaceIDs', sharer]];
  for (const [name, uid] of readers) {
-  it(`${name} cannot get or list users/{user}/ext/askmic or a descendant`, async () => {
+  it(`${name} cannot get or list users/{user}/ext/amastage or a descendant`, async () => {
    const db = env.authenticatedContext(uid).firestore();
    for (const path of userPaths) await assertFails(getDoc(doc(db, path)));
-   await assertFails(getDoc(doc(db, `users/${member}/ext/askmic/shows/missing`)));
-   await assertFails(getDocs(collection(db, `users/${member}/ext/askmic/shows`)));
-   await assertFails(getDocs(query(collection(db, `users/${member}/ext/askmic/shows`), where('userIDs', 'array-contains', uid))));
+   await assertFails(getDoc(doc(db, `users/${member}/ext/amastage/shows/missing`)));
+   await assertFails(getDocs(collection(db, `users/${member}/ext/amastage/shows`)));
+   await assertFails(getDocs(query(collection(db, `users/${member}/ext/amastage/shows`), where('userIDs', 'array-contains', uid))));
   });
  }
  it('control: another module under users/{user}/ext stays readable by its user, listed and sharing users', async () => {
@@ -165,7 +165,7 @@ describe('control: ordinary modules keep their reads', () => {
    await assertSucceeds(getDoc(doc(db, `spaces/${space}/ext/contactus`)));
    await assertSucceeds(getDoc(doc(db, `spaces/${space}/ext/contactus/contacts/c1`)));
    await assertSucceeds(getDocs(collection(db, `spaces/${space}/ext/contactus/contacts`)));
-   await assertSucceeds(getDoc(doc(db, `spaces/${space}/ext/askmicx/shows/near-miss`)));
+   await assertSucceeds(getDoc(doc(db, `spaces/${space}/ext/amastagex/shows/near-miss`)));
    await assertFails(setDoc(doc(db, `spaces/${space}/ext/contactus/contacts/new`), { title: 'forged' }));
   }
   await assertSucceeds(getDoc(doc(env.authenticatedContext(listed).firestore(), `spaces/${space}/ext/contactus/contacts/c1`)));

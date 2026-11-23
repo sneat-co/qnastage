@@ -93,7 +93,7 @@
   },
   "release": {
     "projects": [
-      "ext-askmic-runtime"
+      "ext-amastage-runtime"
     ],
     "projectsRelationship": "fixed",
     "docker": {

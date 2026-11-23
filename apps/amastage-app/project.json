@@ -1,0 +1,111 @@
+{
+  "name": "amastage-app",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "amastage",
+  "sourceRoot": "apps/amastage-app/src",
+  "tags": [
+    "domain:amastage",
+    "layer:app"
+  ],
+  "targets": {
+    "build": {
+      "executor": "@angular/build:application",
+      "outputs": [
+        "{options.outputPath}"
+      ],
+      "options": {
+        "outputPath": "dist/apps/amastage-app",
+        "browser": "apps/amastage-app/src/main.ts",
+        "tsConfig": "apps/amastage-app/tsconfig.app.json",
+        "inlineStyleLanguage": "scss",
+        "assets": [
+          {
+            "glob": "**/*",
+            "input": "apps/amastage-app/public"
+          }
+        ],
+        "styles": [
+          "node_modules/@sneat/extension-meetingus-ui/styles/meeting-room-theme.css",
+          "apps/amastage-app/src/styles.scss"
+        ],
+        "define": {
+          "AMASTAGE_LOCAL_TEST_CHECKOUT": "false"
+        }
+      },
+      "configurations": {
+        "production": {
+          "baseHref": "/app/",
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "4mb",
+              "maximumError": "6mb"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "4kb",
+              "maximumError": "8kb"
+            }
+          ],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        },
+        "local-test": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true,
+          "define": {
+            "AMASTAGE_LOCAL_TEST_CHECKOUT": "true"
+          }
+        }
+      },
+      "defaultConfiguration": "production"
+    },
+    "serve": {
+      "continuous": true,
+      "executor": "@angular/build:dev-server",
+      "// options.prebundle": "Vite's dev-server dependency pre-bundling mishandles @ionic-native/core's partially-Ivy-compiled output, throwing 'needs to be compiled using the JIT compiler, but @angular/compiler is not available' at runtime in dev-server (production `nx build` is unaffected \u2014 it AOT-compiles the whole graph, no Vite prebundling involved).",
+      "options": {
+        "prebundle": false,
+        "port": 4341
+      },
+      "configurations": {
+        "production": {
+          "buildTarget": "amastage-app:build:production"
+        },
+        "development": {
+          "buildTarget": "amastage-app:build:development"
+        },
+        "local-test": {
+          "buildTarget": "amastage-app:build:local-test"
+        }
+      },
+      "defaultConfiguration": "development"
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "options": {
+        "watch": false,
+        "runnerConfig": "apps/amastage-app/vitest.config.ts"
+      }
+    },
+    "serve-static": {
+      "continuous": true,
+      "executor": "@nx/web:file-server",
+      "options": {
+        "buildTarget": "amastage-app:build",
+        "port": 4200,
+        "staticFilePath": "dist/apps/amastage-app/browser",
+        "spa": true
+      }
+    }
+  }
+}

@@ -28,7 +28,7 @@ func (p Purchase) refundEstimate(at time.Time) *int64 {
 	if err != nil || terms.Units <= terms.Used {
 		return nil
 	}
-	ref := paymentus.PurchaseReturnRef{ProductID: "askmic", SpaceID: p.Scope.SpaceID, PayerUserID: p.Scope.PayerUserID, PurchaseID: p.ID}
+	ref := paymentus.PurchaseReturnRef{ProductID: "amastage", SpaceID: p.Scope.SpaceID, PayerUserID: p.Scope.PayerUserID, PurchaseID: p.ID}
 	q, err := paymentus.QuotePurchaseReturn(ref, terms)
 	if err != nil {
 		return nil
