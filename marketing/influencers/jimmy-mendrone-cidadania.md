@@ -10,7 +10,7 @@ audience:
 - platform: YouTube
   count: 6270
   source: https://www.youtube.com/@jimmymendronecidadania
-  as_of: '2026-11-21'
+  as_of: '2026-11-23'
   note: shown as 6.27K
 audience_band: 1k-50k
 ama_evidence:
@@ -26,13 +26,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Legal services firm; channel country listed as Italy. Keep outreach to the show format
 first_seen: '2026-11-21'
-last_checked: '2026-11-21'
+last_checked: '2026-11-23'
 ---
 
 # Avv. Jimmy Mendrone (Mendrone Cidadania)
 
 - **Handles:** youtube: @jimmymendronecidadania, instagram: jimmymendronecidadania
-- **Audience:** YouTube 6,270 ([source](https://www.youtube.com/@jimmymendronecidadania), 2026-11-21)
+- **Audience:** YouTube 6,270 ([source](https://www.youtube.com/@jimmymendronecidadania), 2026-11-23)
 - **Band:** 1k-50k
 - **Time zone:** America/Sao_Paulo (show runs at 19h Brasília; firm has offices in Italy and Brazil) (LatAm)
 - **Priority:** high

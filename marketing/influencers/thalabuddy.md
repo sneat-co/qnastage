@@ -8,10 +8,10 @@ platforms:
 - YouTube/live
 audience:
 - platform: YouTube
-  count: 18400
+  count: 18500
   source: https://www.youtube.com/@ThalaBuddy
-  as_of: '2026-11-17'
-  note: shown as 18.4K
+  as_of: '2026-11-23'
+  note: shown as 18.5K
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=ONTvdiyoUe4
@@ -26,13 +26,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Runs giveaways on streams (normal for the niche)
 first_seen: '2026-11-17'
-last_checked: '2026-11-17'
+last_checked: '2026-11-23'
 ---
 
 # ThalaBuddy
 
 - **Handles:** youtube: @ThalaBuddy, instagram: thethalabuddy
-- **Audience:** YouTube 18,400 ([source](https://www.youtube.com/@ThalaBuddy), 2026-11-17)
+- **Audience:** YouTube 18,500 ([source](https://www.youtube.com/@ThalaBuddy), 2026-11-23)
 - **Band:** 1k-50k
 - **Time zone:** Asia/Kolkata (channel country: India) (APAC)
 - **Priority:** medium
