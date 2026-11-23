@@ -183,7 +183,7 @@ const ROUTES = {
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="https://amastage.tv/" rel="noopener">Visit AMAStage.tv</a>
-          <a class="btn btn-secondary" href="https://amastage.tv/about/" rel="noopener">More on AMAStage.tv</a>
+          <a class="btn btn-secondary" href="https://amastage.tv/about/tech-stack/" rel="noopener">Tech stack on AMAStage.tv</a>
         </div>
       </section>
 

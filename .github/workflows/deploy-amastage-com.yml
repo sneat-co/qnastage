@@ -1,31 +1,32 @@
-name: Deploy amastage.com
+name: Deploy amastage.com (Cloudflare)
 
+# Deploys the amastage.com SPA hub (websites/amastage.com; worker `amastage-com`)
+# to Cloudflare (Workers static assets) via the shared reusable cf-deploy
+# workflow (sneat-co/cicd).
+#
+# Auth is org-level: CLOUDFLARE_API_TOKEN org secret + CLOUDFLARE_ACCOUNT_ID
+# org variable (an identifier, not a secret). No per-repo secrets needed.
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'websites/amastage.com/**'
-      - '.github/workflows/deploy-amastage-com.yml'
-  workflow_dispatch:
+      - websites/amastage.com/**
+      - .github/workflows/deploy-amastage-com.yml
+
+permissions:
+  contents: read
 
 concurrency:
-  group: deploy-amastage-com
+  group: deploy-amastage-com-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Run SPA tests
-        working-directory: websites/amastage.com
-        run: npm test
-      - name: Deploy amastage-com Worker
-        working-directory: websites/amastage.com
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 deploy
+    uses: sneat-co/cicd/.github/workflows/cf-deploy.yml@295ec306a0d49bd2be9bfbbca08f959d7f293cd5
+    with:
+      working-directory: websites/amastage.com
+      build-command: npm test
+      cloudflare-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
