@@ -420,7 +420,8 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 .who li strong{display:block;color:var(--ink);font-size:11px;font-family:var(--mono);letter-spacing:.12em;text-transform:uppercase;margin-bottom:2px}
 .mark-demo{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:22px}
 .mark-demo .stream-mark{position:static}
-.pricing .includes-block,.pricing .demo-callout{grid-column:1/-1}
+.pricing .includes-block,.pricing .demo-callout,.pricing .support-note{grid-column:1/-1}
+.support-note{margin:0;font-size:14px;color:var(--muted)}
 .demo-callout{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 24px;padding:20px 24px;border:1px solid #b18cbb;border-radius:14px;background:#f4ebf7}
 .demo-callout h3{margin:0 0 6px;font-size:18px;font-weight:700;color:var(--ink)}
 .demo-callout p{margin:0;font-size:14px;line-height:1.6;color:var(--muted);max-width:560px}
