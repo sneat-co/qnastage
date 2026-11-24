@@ -9,10 +9,13 @@ audience:
 - platform: YouTube
   count: 31100
   source: https://www.youtube.com/@MovingHomewithCharlie
-  as_of: '2026-11-17'
-  note: shown as 31.1K
+  as_of: '2026-11-24'
+  note: shown as 31.1K (unchanged since 2026-11-17)
 audience_band: 1k-50k
 ama_evidence:
+- url: https://www.youtube.com/watch?v=V8rKdd68SD0
+  date: '2026-11-23'
+  note: '"Jensen Huang Nvidia board reappointment cuts chances of house price crash | Live Q&A" (plus a second live Q&A the same day: https://www.youtube.com/watch?v=jIv-T7ZkgpY)'
 - url: https://www.youtube.com/watch?v=vzYTykkS4R4
   date: '2026-11-16'
   note: 'Live stream "Live Q&A: Sellers need help (from good agents). Rightmove Prices Plunge." (started 20:01 UTC); a second live Q&A the same day: https://www.youtube.com/watch?v=rV6Ixh9m0-0'
@@ -25,13 +28,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Channel also promotes his agent-matching business (commercial intent, fine for fit); 1,715 videos, very active
 first_seen: '2026-11-17'
-last_checked: '2026-11-17'
+last_checked: '2026-11-24'
 ---
 
 # Moving Home with Charlie
 
 - **Handles:** youtube: @MovingHomewithCharlie
-- **Audience:** YouTube 31,100 ([source](https://www.youtube.com/@MovingHomewithCharlie), 2026-11-17)
+- **Audience:** YouTube 31,100 ([source](https://www.youtube.com/@MovingHomewithCharlie), 2026-11-24)
 - **Band:** 1k-50k
 - **Time zone:** Europe/London (Europe)
 - **Priority:** high
@@ -39,6 +42,7 @@ last_checked: '2026-11-17'
 - **Contact route (pointer only):** Pointer only: links on the YouTube About page (linktr.ee/movinghomewithcharlie, mhwc.co.uk)
 
 ## AMA / live Q&A evidence
+- 2026-11-23: "Jensen Huang Nvidia board reappointment cuts chances of house price crash | Live Q&A" (plus a second live Q&A the same day: https://www.youtube.com/watch?v=jIv-T7ZkgpY) — https://www.youtube.com/watch?v=V8rKdd68SD0
 - 2026-11-16: Live stream "Live Q&A: Sellers need help (from good agents). Rightmove Prices Plunge." (started 20:01 UTC); a second live Q&A the same day: https://www.youtube.com/watch?v=rV6Ixh9m0-0 — https://www.youtube.com/watch?v=vzYTykkS4R4
 
 ## Why they fit

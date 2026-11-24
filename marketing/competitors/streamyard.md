@@ -27,8 +27,10 @@ sources:
 - https://headsup.bot/changes/streamyard-com
 - https://x.com/realkatepeter/status/2124125056146067636
 - https://www.youtube.com/watch?v=-2IroDP16TU
+- https://x.com/GCPPodcast1/status/2124986492959265192
+- https://x.com/jasontestifies/status/2125035479338787033
 first_seen: '2026-11-15'
-last_checked: '2026-11-23'
+last_checked: '2026-11-24'
 ---
 
 # StreamYard
@@ -65,3 +67,4 @@ The incumbent AMAStage hosts are already using for call-ins. AMAStage should sit
 - 2026-11-21: plan change newly recorded here: PricingSaaS Pulse detected a new paid Essential plan between its 2026-10-19 and 2026-10-26 captures: USD 18.99/mo monthly (14.99/mo yearly), unlimited streaming, 2-destination multistream, 1080p; Core now builds on Essential. Pulse's 2026-11-16 capture lists Essential 14.99, Core 35.99, Advanced 68.99, Business 249 (yearly per-month). Already in pricing/competitor-pricing-2026-11.md; this file's pricing line was missing Essential. Also new: 'super choppy' 1080p video on older OS versions reported on X on 2026-11-19 (see complaints/guest-tech-friction.md).
 - 2026-11-22: picked as the replacement by a host leaving X Spaces ('I will instead host YouTube panels via streamyard, where you can join the conversation'). New competitor OVI.LIVE markets directly at StreamYard users and claims StreamYard lacks 'Viewers join the stage' (see ovi-live.md). Pricing not rechecked today (last change recorded 2026-11-21).
 - 2026-11-23: an existing pilot candidate (Jimmy Mendrone, weekly Italian-citizenship Q&A #102) runs his lives on StreamYard and carries a StreamYard referral link in the description. Product updates page shows nothing new in the last 3 months; pricing not rechecked today.
+- 2026-11-24: two small complaints on X (Chromebook audio crackle on a remote co-host; a guest who lost his StreamYard link before a live debate), recorded under guest tech friction. Product updates page unchanged (latest items about 3 months old).

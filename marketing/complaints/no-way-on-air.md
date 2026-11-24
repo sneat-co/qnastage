@@ -2,13 +2,13 @@
 id: no-way-on-air
 theme: No (working) way to get a viewer on air
 severity: 4
-frequency: 13
+frequency: 14
 platforms:
 - X
 - X Spaces
 - Reddit
 first_seen: '2026-11-15'
-last_checked: '2026-11-23'
+last_checked: '2026-11-24'
 posts:
 - url: https://x.com/CasedInSteel/status/2056168814446854349
   author: '@CasedInSteel'
@@ -88,13 +88,19 @@ posts:
   platform: X Spaces
   severity: 2
   gist: '"I rarely speak in spaces any longer... many of the X spaces are echo chambers of the same people on the mics."'
+- url: https://x.com/ajconnect12/status/2124793875994640682
+  author: '@ajconnect12 (353 followers, Nigeria)'
+  date: '2026-11-23'
+  platform: X Spaces
+  severity: 2
+  gist: 'Listener ignored when asking to speak in a brand''s Space: "Yesterday I just Dey request to speak for space Una ignore me" (Nigerian Pidgin: I kept requesting to speak and you ignored me).'
 ---
 
 # No (working) way to get a viewer on air
 
 Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows could take callers.
 
-**Posts found:** 13 · **Theme severity:** 4/5
+**Posts found:** 14 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -111,3 +117,4 @@ Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows c
 | 2026-11-21 | X Spaces | @noir_sette (1,075 followers, listener) | 2 | "as soon as i request to speak everything goes silent and i can't hear anything" | [post](https://x.com/noir_sette/status/2124230846253072425) |
 | 2026-11-21 | X Spaces | @crypto_ola1 (1,483 followers, listener) | 2 | To a Space host: "I request to speak for 2hour but never got too" | [post](https://x.com/crypto_ola1/status/2123945643010101561) |
 | 2026-11-22 | X Spaces | @SoulWorkMSW (5,473 followers) | 2 | "I rarely speak in spaces any longer... many of the X spaces are echo chambers of the same people on the mics." | [post](https://x.com/SoulWorkMSW/status/2124630679451541807) |
+| 2026-11-23 | X Spaces | @ajconnect12 (353 followers, Nigeria) | 2 | Listener ignored when asking to speak in a brand's Space: "Yesterday I just Dey request to speak for space Una ignore me" (Nigerian Pidgin: I kept requesting to speak and you ignored me). | [post](https://x.com/ajconnect12/status/2124793875994640682) |
