@@ -25,10 +25,10 @@ const bands = JSON.parse(read('prices.json'));
 // GA4 measurement ID: one place, analytics.json. Empty = no gtag script, no banner.
 const gaId = JSON.parse(read('analytics.json')).ga4MeasurementId || '';
 if (gaId && !/^G-[A-Z0-9]+$/.test(gaId)) throw new Error(`analytics.json: bad ga4MeasurementId ${gaId}`);
-const showPrices = (b) => [b.single - 4, b.single - 8, b.single, b.weeklyTotal / 4, b.yearlyTotal / 12];
+const showPrices = (b) => [b.single, b.single - 4, b.single - 8, b.weeklyTotal / 4, b.yearlyTotal / 12];
 const llmsBands = bands.map((b) => {
-  const [pack5, pack10, single, weekly, monthly] = showPrices(b);
-  return `${b.label.replace(/–/g, '-')}: €${pack5} 5-show pack, €${pack10} 10-show pack, €${single} single, €${weekly} weekly, €${monthly} monthly`;
+  const [single, pack5, pack10, weekly, monthly] = showPrices(b);
+  return `${b.label.replace(/–/g, '-')}: €${single} single, €${pack5} 5-show pack, €${pack10} 10-show pack, €${weekly} weekly, €${monthly} monthly`;
 }).join('; ');
 const euro = (loc) => new Intl.NumberFormat(loc.lang, {
   style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2,
@@ -40,17 +40,19 @@ const priceTable = (loc, t) => {
   const choosePlan = t('Choose plan');
   const rows = bands.map((b, tier) => {
     const label = b.label.replace(/\d[\d,]*/g, (n) => num.format(Number(n.replace(/,/g, '')))).replace(/^Up to/, t('Up to'));
-    const [pack5, pack10, single, weekly, monthly] = showPrices(b).map((price) => eur.format(price));
+    const [single, pack5, pack10, weekly, monthly] = showPrices(b).map((price) => eur.format(price));
     const allowance = t('{minutes} person-minutes').replace('{minutes}', num.format(b.roomPersonMinutes));
     const choose = `<a class="price-choice" href="/checkout?tier=${tier}&amp;plan=pack5" aria-label="${choosePlan} · ${label}">${choosePlan}</a>`;
-    return `<tr><th scope="row">${label.replace('–', '–<wbr>')}<small class="price-allowance">${allowance}</small>${choose}</th><td>${pack5}</td><td>${pack10}</td><td>${single}</td><td>${weekly}</td><td class="price-recommended">${monthly}</td></tr>`;
+    const cell = (plan, planName, price) =>
+      `<a class="price-link" href="/checkout?tier=${tier}&amp;plan=${plan}" aria-label="${planName} · ${label} · ${price}">${price}</a>`;
+    return `<tr><th scope="row">${label.replace('–', '–<wbr>')}<small class="price-allowance">${allowance}</small>${choose}</th><td>${cell('pack1', t('Single show'), single)}</td><td>${cell('pack5', t('5-show pack'), pack5)}</td><td>${cell('pack10', t('10-show pack'), pack10)}</td><td>${cell('weekly', t('Weekly show'), weekly)}</td><td class="price-recommended">${cell('monthly', t('Monthly show'), monthly)}</td></tr>`;
   }).join('');
   return `<table class="price-comparison" aria-labelledby="prices-per-show">
 <thead><tr>
 <th scope="col" class="price-plan-heading">${t('Subscribers or followers')}<small id="prices-per-show">${t('Prices per show')}</small></th>
+<th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('Single show')}</span><small>${t('One-time payment')}</small></th>
 <th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('5-show pack')}</span><small>${t('One-time pack')}</small></th>
 <th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('10-show pack')}</span><small>${t('One-time pack')}</small></th>
-<th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('Single show')}</span><small>${t('One-time payment')}</small></th>
 <th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('Weekly show')}</span><small>${t('Billed every 4 weeks')}</small></th>
 <th scope="col" class="price-plan-heading price-recommended"><span class="price-recommendation">${t('Recommended')}</span><span class="price-plan-name">${t('Monthly show')}</span><small>${t('Billed yearly')}</small></th>
 </tr></thead>
