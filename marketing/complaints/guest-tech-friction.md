@@ -2,13 +2,14 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 9
+frequency: 12
 platforms:
 - X / Twitch
 - Reddit
 - X
+- X Spaces
 first_seen: '2026-11-15'
-last_checked: '2026-11-23'
+last_checked: '2026-11-24'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -64,13 +65,31 @@ posts:
   platform: Reddit
   severity: 3
   gist: 'Guest locked out of the host''s studio the night before a show: "I can only get to preview window... it takes me to a screen that says: An error occurred"; worried support would not answer in time.'
+- url: https://x.com/tahirsaeedreal/status/2124930233002524877
+  author: '@tahirsaeedreal (40 followers)'
+  date: '2026-11-23'
+  platform: X Spaces
+  severity: 3
+  gist: '"When I request to speak voice of the space went away and I have to leave and rejoin as listner. Unable to listen when request for speak."'
+- url: https://x.com/GCPPodcast1/status/2124986492959265192
+  author: '@GCPPodcast1 (280 followers, wrestling podcast)'
+  date: '2026-11-23'
+  platform: X
+  severity: 3
+  gist: 'Published episode with a remote co-host''s audio crackling: "Sorry for the crackles on Andy''s end, Streamyard has decided it hates Google Chromebooks."'
+- url: https://x.com/jasontestifies/status/2125035479338787033
+  author: '@jasontestifies (21 followers)'
+  date: '2026-11-24'
+  platform: X
+  severity: 2
+  gist: 'Live debate delayed by guest-link handling: the guest "messaged me a little while ago for the StreamYard link because he didn''t save it"; viewers'' questions only "at the end".'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 9 · **Theme severity:** 3/5
+**Posts found:** 12 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -83,3 +102,6 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | ~2025 (exact date not shown in fetch) | Reddit | r/podcasting poster (username not shown in fetch) | 4 | "I was just supposed to be a guest on a show on Riverside... couldn't get the camera or audio to work" (missed the show despite browser permissions and a restart) | [post](https://www.reddit.com/r/podcasting/comments/1n9gxhq/i_was_just_supposed_to_be_a_guest_on_a_show_using/) |
 | 2026-06-22 | Reddit | u/decembersveryown_ (OP), u/Maximum_Okra_139 (reply) | 3 | Weekly podcast producer: "After the video clip plays, the guest can no longer hear the host or I." Another producer (2026-08-04): "This first happened for us on April 27th and seems to be happening every episode since." | [post](https://www.reddit.com/r/Streamyard/comments/1ucwuak/guest_audio_cuts_out_after_video_clip/) |
 | 2026-04-07 | Reddit | u/Turbulent_Claim4883 | 3 | Guest locked out of the host's studio the night before a show: "I can only get to preview window... it takes me to a screen that says: An error occurred"; worried support would not answer in time. | [post](https://www.reddit.com/r/Streamyard/comments/1seiwn1/im_a_guest_on_someones_show_early_tomorrow/) |
+| 2026-11-23 | X Spaces | @tahirsaeedreal (40 followers) | 3 | "When I request to speak voice of the space went away and I have to leave and rejoin as listner. Unable to listen when request for speak." | [post](https://x.com/tahirsaeedreal/status/2124930233002524877) |
+| 2026-11-23 | X | @GCPPodcast1 (280 followers, wrestling podcast) | 3 | Published episode with a remote co-host's audio crackling: "Sorry for the crackles on Andy's end, Streamyard has decided it hates Google Chromebooks." | [post](https://x.com/GCPPodcast1/status/2124986492959265192) |
+| 2026-11-24 | X | @jasontestifies (21 followers) | 2 | Live debate delayed by guest-link handling: the guest "messaged me a little while ago for the StreamYard link because he didn't save it"; viewers' questions only "at the end". | [post](https://x.com/jasontestifies/status/2125035479338787033) |
