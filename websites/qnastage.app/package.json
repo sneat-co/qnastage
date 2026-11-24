@@ -1,0 +1,14 @@
+{
+  "name": "qnastage-app-site",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "qnastage.app — coming-soon page for QnAStage text Q&A boards",
+  "scripts": {
+    "test": "node --test site.test.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

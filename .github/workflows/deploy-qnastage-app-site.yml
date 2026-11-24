@@ -1,0 +1,29 @@
+name: Deploy qnastage.app (Cloudflare)
+
+# Deploys the qnastage.app coming-soon site (websites/qnastage.app; worker
+# `qnastage-app-site`) to Cloudflare (Workers static assets) via the shared
+# reusable cf-deploy workflow (sneat-co/cicd).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - websites/qnastage.app/**
+      - .github/workflows/deploy-qnastage-app-site.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-qnastage-app-site-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    uses: sneat-co/cicd/.github/workflows/cf-deploy.yml@295ec306a0d49bd2be9bfbbca08f959d7f293cd5
+    with:
+      working-directory: websites/qnastage.app
+      build-command: npm test
+      cloudflare-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

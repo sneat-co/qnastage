@@ -134,6 +134,9 @@ import {
                 >
                   <ion-radio
                     [value]="selection.plan === 'single' ? 'single' : 'pack1'"
+                    [attr.value]="
+                      selection.plan === 'single' ? 'single' : 'pack1'
+                    "
                     labelPlacement="end"
                     justify="space-between"
                   >
