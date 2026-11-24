@@ -374,6 +374,10 @@ import {
             </ion-list>
           </ion-card>
         }
+        <p class="support-note">
+          Questions or running into an issue? Email
+          <a href="mailto:support@qnastage.tv">support&#64;qnastage.tv</a>.
+        </p>
       </main>
     </ion-content>
   `,
@@ -502,6 +506,11 @@ import {
     .checkout-manage-link {
       display: inline-block;
       font-weight: 600;
+    }
+    .support-note {
+      margin: 1.25rem 0 0;
+      font-size: 0.9rem;
+      color: var(--ion-color-medium-shade, #5f5f5f);
     }
   `,
 })

@@ -100,19 +100,21 @@ p{color:var(--muted)}
 .feature h3{margin-bottom:12px;font-family:var(--display);font-size:28px;font-weight:400}
 .feature p{font-size:14px;line-height:1.75;max-width:320px}
 .feature-index{font:10px var(--mono);letter-spacing:.12em;color:var(--accent);display:block;margin-bottom:13px}
-.pricing{border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:100px;align-items:start}
-.pricing-copy{padding-top:5px;position:sticky;top:40px}
+.pricing{border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(24px,4vw,48px);align-items:start}
+.pricing-copy{padding-top:0;position:static}
 .pricing-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 24px;margin:20px 0 12px}
 .pricing-copy h2{margin:0}
 .pricing-copy>p{font-size:15px;max-width:560px}
 .pricing-note{font-size:15px!important;color:var(--ink);margin-top:14px;line-height:1.65;max-width:560px!important}
+.pricing-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 24px;padding:18px 22px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.55)}
+.pricing-cta p{margin:0;font-size:16px;font-weight:700;color:var(--ink)}
 .price-table{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .price-comparison{width:100%;min-width:560px;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .price-comparison th,.price-comparison td{text-align:right;padding:14px 5px;border-bottom:1px solid var(--line)}
 .price-comparison th:first-child{width:28%;text-align:left;padding-left:0}
 .price-comparison th:last-child,.price-comparison td:last-child{padding-right:0}
 .price-comparison th{overflow-wrap:anywhere;font-size:clamp(11px,1.25vw,14px)}
-.price-comparison thead th{vertical-align:bottom}
+.price-comparison thead th{vertical-align:bottom;border-top:1px solid var(--line)}
 .price-comparison thead small{display:block;margin-top:4px;font-size:inherit;font-weight:400;color:var(--muted)}
 .price-comparison td{white-space:nowrap;font:clamp(15px,2vw,23px)/1 Georgia,serif;vertical-align:top}
 .price-comparison tbody th{vertical-align:top}
@@ -253,7 +255,7 @@ p{color:var(--muted)}
 .feature h3{font-size:28px}
 .feature p{font-size:14px;max-width:340px}
 .feature-index{font-size:9px;margin-bottom:9px}
-.pricing{display:block;padding-top:45px}
+.pricing{padding-top:45px}
 .pricing-copy{position:static}
 .pricing-copy h2{font-size:40px!important;margin-block:18px}
 .pricing-copy>p{max-width:320px}
@@ -418,7 +420,8 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 .who li strong{display:block;color:var(--ink);font-size:11px;font-family:var(--mono);letter-spacing:.12em;text-transform:uppercase;margin-bottom:2px}
 .mark-demo{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:22px}
 .mark-demo .stream-mark{position:static}
-.pricing .includes-block,.pricing .demo-callout{grid-column:1/-1}
+.pricing .includes-block,.pricing .demo-callout,.pricing .support-note{grid-column:1/-1}
+.support-note{margin:0;font-size:14px;color:var(--muted)}
 .demo-callout{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 24px;padding:20px 24px;border:1px solid #b18cbb;border-radius:14px;background:#f4ebf7}
 .demo-callout h3{margin:0 0 6px;font-size:18px;font-weight:700;color:var(--ink)}
 .demo-callout p{margin:0;font-size:14px;line-height:1.6;color:var(--muted);max-width:560px}
