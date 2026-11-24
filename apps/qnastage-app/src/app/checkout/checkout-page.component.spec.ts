@@ -111,14 +111,17 @@ describe('public QnAStage checkout route', () => {
     expect(
       page?.querySelector('a[href*=purchases]')?.getAttribute('href'),
     ).toBe('/purchases?tier=1&plan=single');
-    expect(page?.querySelector('a')?.getAttribute('href')).toBe('/pricing/');
+    expect(page?.querySelector('a.brand-link')?.getAttribute('href')).toBe('/');
+    expect(page?.querySelector('main a')?.getAttribute('href')).toBe(
+      '/pricing/',
+    );
     expect(page?.querySelector('[type=submit]')).toBeNull();
     const plans = page?.querySelector('ion-radio-group');
     // Ionic uses the first divider label as the group's accessible name.
     const heading = plans
       ?.querySelector('ion-item-divider')
       ?.querySelector('ion-label > h2');
-    expect(heading?.textContent).toBe('Show packs');
+    expect(heading?.textContent).toBe('Choose your plan');
 
     for (const [plan, amount, cadence] of [
       ['pack5', '€125', 'one-time payment'],
@@ -145,12 +148,12 @@ describe('public QnAStage checkout route', () => {
   });
 
   it.each([
-    ['0', ['€15', '€11', '€19', '€9', '€8']],
-    ['1', ['€25', '€21', '€29', '€19', '€18']],
-    ['2', ['€35', '€31', '€39', '€29', '€28']],
-    ['3', ['€45', '€41', '€49', '€39', '€38']],
-    ['4', ['€55', '€51', '€59', '€49', '€48']],
-    ['5', ['€65', '€61', '€69', '€59', '€58']],
+    ['0', ['€19', '€15', '€11', '€9', '€8']],
+    ['1', ['€29', '€25', '€21', '€19', '€18']],
+    ['2', ['€39', '€35', '€31', '€29', '€28']],
+    ['3', ['€49', '€45', '€41', '€39', '€38']],
+    ['4', ['€59', '€55', '€51', '€49', '€48']],
+    ['5', ['€69', '€65', '€61', '€59', '€58']],
   ] as const)(
     'shows the price per show in every option for tier %s',
     async (tier, amounts) => {
@@ -159,7 +162,7 @@ describe('public QnAStage checkout route', () => {
       );
       const allowances = ['600', '1,200', '1,800', '2,400', '3,000', '3,600'];
       expect(
-        harness.routeNativeElement?.querySelector('.checkout-summary')
+        harness.routeNativeElement?.querySelector('.room-time-note')
           ?.textContent,
       ).toContain(allowances[Number(tier)] + ' person-minutes');
       const rows = harness.routeNativeElement?.querySelectorAll(
@@ -171,11 +174,10 @@ describe('public QnAStage checkout route', () => {
     },
   );
 
-  it.each([
-    ['/checkout?tier=0&plan=pack5', 'pack5', '€125'],
-    ['/checkout?tier=unknown', 'single', '€29'],
-  ] as const)('changes audience size from %s', async (url, plan, total) => {
-    const harness = await RouterTestingHarness.create(url);
+  it('changes audience size from dropdown when a tier is selected', async () => {
+    const harness = await RouterTestingHarness.create(
+      '/checkout?tier=0&plan=pack5',
+    );
     const router = TestBed.inject(Router);
     const select = harness.routeNativeElement?.querySelector('ion-select');
     expect(select?.querySelectorAll('ion-select-option')).toHaveLength(6);
@@ -187,10 +189,39 @@ describe('public QnAStage checkout route', () => {
     );
     await navigated;
     harness.detectChanges();
-    expect(router.url).toBe(`/checkout?tier=1&plan=${plan}`);
+    expect(router.url).toBe('/checkout?tier=1&plan=pack5');
     expect(
       harness.routeNativeElement?.querySelector('.total strong')?.textContent,
-    ).toBe(total);
+    ).toBe('€125');
+  });
+
+  it('shows audience size radio list with from-prices when no tier is set', async () => {
+    const harness = await RouterTestingHarness.create('/checkout');
+    const router = TestBed.inject(Router);
+    const page = harness.routeNativeElement;
+    expect(page?.querySelector('[role=alert]')).toBeNull();
+    expect(page?.querySelector('ion-select')).toBeNull();
+    expect(page?.querySelector('.total')).toBeNull();
+    const rows = page?.querySelectorAll('ion-radio .per-show');
+    expect(Array.from(rows ?? [], (row) => row.textContent?.trim())).toEqual([
+      'from €8/show',
+      'from €18/show',
+      'from €28/show',
+      'from €38/show',
+      'from €48/show',
+      'from €58/show',
+    ]);
+    const navigated = firstValueFrom(
+      router.events.pipe(filter((event) => event instanceof NavigationEnd)),
+    );
+    page
+      ?.querySelector('ion-radio-group')
+      ?.dispatchEvent(new CustomEvent('ionChange', { detail: { value: '1' } }));
+    await navigated;
+    harness.detectChanges();
+    expect(router.url).toBe('/checkout?tier=1&plan=single');
+    expect(page?.querySelector('ion-select')).not.toBeNull();
+    expect(page?.querySelector('.total strong')?.textContent).toBe('€29');
   });
 
   it.each([
@@ -237,7 +268,7 @@ describe('public QnAStage checkout route', () => {
     const link = harness.routeNativeElement?.querySelector(
       'a[href^="/purchases"]',
     );
-    expect(link?.textContent?.trim()).toBe('Continue with this plan');
+    expect(link?.textContent?.trim()).toBe('Continue to checkout — €310');
     expect(link?.getAttribute('href')).toBe(
       '/purchases?tier=2&plan=pack10&space=teamA',
     );
@@ -272,15 +303,16 @@ describe('public QnAStage checkout route', () => {
     '/checkout?tier=6&plan=single',
     '/checkout?tier=0&plan=',
     '/app/checkout?tier=0&plan=pack',
-    '/checkout',
   ])('shows a recoverable error for %s', async (url) => {
     const harness = await RouterTestingHarness.create(url);
     const page = harness.routeNativeElement;
     expect(page?.querySelector('[role=alert]')?.textContent).toContain(
       'invalid audience level or plan',
     );
-    expect(page?.querySelector('a')?.getAttribute('href')).toBe('/pricing/');
+    expect(page?.querySelector('main a')?.getAttribute('href')).toBe(
+      '/pricing/',
+    );
     expect(page?.querySelector('.total')).toBeNull();
-    expect(page?.querySelector('ion-radio-group')).toBeNull();
+    expect(page?.querySelectorAll('ion-radio')).toHaveLength(6);
   });
 });

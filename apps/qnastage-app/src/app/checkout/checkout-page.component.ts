@@ -53,33 +53,44 @@ import {
   template: `
     <ion-header>
       <ion-toolbar color="light">
-        <ion-title>Checkout</ion-title>
+        <ion-title>
+          <a class="brand-link" href="/">QnAStage.tv</a>
+          <span aria-hidden="true"> · </span>
+          <span>Checkout</span>
+        </ion-title>
       </ion-toolbar>
     </ion-header>
     <ion-content>
       <main class="checkout">
         <a href="/pricing/">Back to pricing</a>
-        <h1>Review your plan</h1>
-        @if ($selection() && !canContinue()) {
-          <p role="status">Paid checkout has not opened for this plan.</p>
-        }
-        <ion-select
-          class="audience-size"
-          label="Audience size"
-          labelPlacement="stacked"
-          fill="outline"
-          interface="popover"
-          placeholder="Choose an audience size"
-          [value]="$selection()?.tier"
-          (ionChange)="selectTier($event)"
-        >
-          @for (tier of tiers; track tier.id) {
-            <ion-select-option [value]="tier.id">
-              {{ tier.label }} subscribers or followers
-            </ion-select-option>
-          }
-        </ion-select>
+        <h1>
+          {{ $selection() ? 'Review your plan' : 'Choose your audience size' }}
+        </h1>
         @if ($selection(); as selection) {
+          @if (!canContinue()) {
+            <p role="status">Paid checkout has not opened for this plan.</p>
+          }
+          <ion-select
+            class="audience-size"
+            label="Audience size"
+            labelPlacement="stacked"
+            fill="outline"
+            interface="popover"
+            placeholder="Choose an audience size"
+            [value]="selection.tier"
+            (ionChange)="selectTier($event)"
+          >
+            @for (tier of tiers; track tier.id) {
+              <ion-select-option [value]="tier.id">
+                {{ tier.label }} subscribers or followers
+              </ion-select-option>
+            }
+          </ion-select>
+          <p class="room-time-note">
+            Each show in this audience bracket includes
+            {{ selection.roomPersonMinutes | number }} person-minutes of room
+            time.
+          </p>
           <ion-card>
             <ion-list class="plan-list" lines="full">
               <ion-radio-group
@@ -87,7 +98,32 @@ import {
                 (ionChange)="selectPlan($event)"
               >
                 <ion-item-divider color="light">
-                  <ion-label><h2>Show packs</h2></ion-label>
+                  <ion-label><h2>Choose your plan</h2></ion-label>
+                </ion-item-divider>
+                <ion-item
+                  class="plan-row"
+                  [class.plan-row--selected]="
+                    selection.plan === 'pack1' || selection.plan === 'single'
+                  "
+                >
+                  <ion-radio
+                    [value]="selection.plan === 'single' ? 'single' : 'pack1'"
+                    [attr.value]="
+                      selection.plan === 'single' ? 'single' : 'pack1'
+                    "
+                    labelPlacement="end"
+                    justify="space-between"
+                  >
+                    <span class="plan-option">
+                      <span>Single show</span>
+                      <span class="per-show">{{
+                        formatPerShow(selection.perShow.pack1)
+                      }}</span>
+                    </span>
+                  </ion-radio>
+                </ion-item>
+                <ion-item-divider color="light">
+                  <ion-label>Show packs</ion-label>
                 </ion-item-divider>
                 <ion-item
                   class="plan-row"
@@ -119,31 +155,6 @@ import {
                       <span>Pack of 10 shows</span>
                       <span class="per-show">{{
                         formatPerShow(selection.perShow.pack10)
-                      }}</span>
-                    </span>
-                  </ion-radio>
-                </ion-item>
-                <ion-item-divider color="light">
-                  <ion-label>Single show</ion-label>
-                </ion-item-divider>
-                <ion-item
-                  class="plan-row"
-                  [class.plan-row--selected]="
-                    selection.plan === 'pack1' || selection.plan === 'single'
-                  "
-                >
-                  <ion-radio
-                    [value]="selection.plan === 'single' ? 'single' : 'pack1'"
-                    [attr.value]="
-                      selection.plan === 'single' ? 'single' : 'pack1'
-                    "
-                    labelPlacement="end"
-                    justify="space-between"
-                  >
-                    <span class="plan-option">
-                      <span>Single show</span>
-                      <span class="per-show">{{
-                        formatPerShow(selection.perShow.pack1)
                       }}</span>
                     </span>
                   </ion-radio>
@@ -189,35 +200,57 @@ import {
               </ion-radio-group>
             </ion-list>
           </ion-card>
-          <section
-            class="checkout-summary"
-            aria-labelledby="checkout-total"
-            aria-live="polite"
-            aria-atomic="true"
-          >
-            <h2 id="checkout-total">
-              {{ canContinue() ? 'Total to pay' : 'Plan price' }}
-            </h2>
-            <p class="total">
-              <strong>€{{ selection.total }}</strong>
-              @switch (selection.plan) {
-                @case ('weekly') {
-                  <span>every 4 weeks</span>
+          <ion-card class="checkout-summary-card">
+            <section
+              class="checkout-summary"
+              aria-labelledby="checkout-total"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              <h2 id="checkout-total">
+                {{ canContinue() ? 'Total to pay' : 'Plan price' }}
+              </h2>
+              <p class="total">
+                <strong>€{{ selection.total }}</strong>
+                @switch (selection.plan) {
+                  @case ('weekly') {
+                    <span>every 4 weeks</span>
+                  }
+                  @case ('monthly') {
+                    <span>billed yearly</span>
+                  }
+                  @default {
+                    <span>one-time payment</span>
+                  }
                 }
-                @case ('monthly') {
-                  <span>billed yearly</span>
-                }
-                @default {
-                  <span>one-time payment</span>
-                }
+              </p>
+            </section>
+            <div class="checkout-cta-row">
+              @if (canContinue()) {
+                <a
+                  class="checkout-cta"
+                  routerLink="/purchases"
+                  [queryParams]="{
+                    tier: selection.tier,
+                    plan: effectivePlan(),
+                    space: $query().get('space'),
+                    show: effectivePlan() === 'single' ? scopedShow() : null,
+                  }"
+                  >{{
+                    effectivePlan() === 'single'
+                      ? scopedShow()
+                        ? 'Continue with this show'
+                        : 'Choose a show'
+                      : 'Continue to checkout — €' + selection.total
+                  }}</a
+                >
+              } @else {
+                <a class="checkout-manage-link" routerLink="/purchases"
+                  >Manage existing purchases</a
+                >
               }
-            </p>
-            <p>
-              Each show in this audience bracket includes
-              {{ selection.roomPersonMinutes | number }} person-minutes of room
-              time.
-            </p>
-          </section>
+            </div>
+          </ion-card>
           @if (selection.packReturnExample; as example) {
             <section aria-labelledby="return-terms">
               <h2 id="return-terms">Returning unused shows</h2>
@@ -267,38 +300,60 @@ import {
               >Payment and refund policy and FAQ</a
             >
           </p>
-          <p>
-            @if (canContinue()) {
-              <a
-                routerLink="/purchases"
-                [queryParams]="{
-                  tier: selection.tier,
-                  plan: effectivePlan(),
-                  space: $query().get('space'),
-                  show: effectivePlan() === 'single' ? scopedShow() : null,
-                }"
-                >{{
-                  effectivePlan() === 'single'
-                    ? scopedShow()
-                      ? 'Continue with this show'
-                      : 'Choose a show'
-                    : 'Continue with this plan'
-                }}</a
-              >
-            } @else {
-              <a routerLink="/purchases">Manage existing purchases</a>
-            }
-          </p>
         } @else {
-          <p role="alert">
-            This link has an invalid audience level or plan. Choose an audience
-            size above to start with a single show.
-          </p>
+          @if (hasInvalidSelection()) {
+            <p role="alert">
+              This link has an invalid audience level or plan. Choose your
+              audience size below to continue.
+            </p>
+          } @else {
+            <p class="audience-intro">
+              Select your channel’s subscribers or followers to see plans and
+              prices.
+            </p>
+          }
+          <ion-card>
+            <ion-list class="plan-list" lines="full">
+              <ion-radio-group
+                aria-label="Audience size"
+                (ionChange)="selectTier($event)"
+              >
+                <ion-item-divider color="light">
+                  <ion-label><h2>Subscribers or followers</h2></ion-label>
+                </ion-item-divider>
+                @for (tier of tiers; track tier.id; let last = $last) {
+                  <ion-item class="plan-row" [lines]="last ? 'none' : 'full'">
+                    <ion-radio
+                      [value]="tier.id"
+                      labelPlacement="end"
+                      justify="space-between"
+                    >
+                      <span class="plan-option">
+                        <span>{{ tier.label }} subscribers or followers</span>
+                        <span class="per-show"
+                          >from €{{ tier.single - 11 }}/show</span
+                        >
+                      </span>
+                    </ion-radio>
+                  </ion-item>
+                }
+              </ion-radio-group>
+            </ion-list>
+          </ion-card>
         }
       </main>
     </ion-content>
   `,
   styles: `
+    .brand-link {
+      color: inherit;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .brand-link:hover,
+    .brand-link:focus-visible {
+      text-decoration: underline;
+    }
     .checkout {
       --plan-end-padding: 1rem;
       max-width: 38rem;
@@ -306,7 +361,13 @@ import {
       padding: 1.25rem 1rem 2rem;
     }
     .audience-size {
-      margin-block: 1rem;
+      margin-block: 1rem 0.5rem;
+    }
+    .room-time-note,
+    .audience-intro {
+      margin: 0.25rem 0 1rem;
+      color: var(--ion-color-medium-shade, #5f5f5f);
+      font-size: 0.92rem;
     }
     ion-card {
       margin-inline: 0;
@@ -346,25 +407,59 @@ import {
       font-weight: 600;
       white-space: nowrap;
     }
+    .checkout-summary-card {
+      padding: 1.25rem 1.125rem;
+      border: 1.5px solid rgba(var(--ion-color-primary-rgb), 0.3);
+      background: rgba(var(--ion-color-primary-rgb), 0.05);
+    }
     .checkout-summary {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: baseline;
       column-gap: 0.75rem;
-      padding-inline-end: var(--plan-end-padding);
     }
-    .checkout-summary h2,
+    .checkout-summary h2 {
+      margin-block: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
     .total {
       margin-block: 0;
-    }
-    .total {
       display: flex;
       flex-direction: column;
       gap: 0.125rem;
       text-align: end;
     }
     .total strong {
-      font-size: 1.5rem;
+      font-size: 2rem;
+      line-height: 1.1;
+    }
+    .total span {
+      font-size: 0.875rem;
+      color: var(--ion-color-medium-shade, #5f5f5f);
+    }
+    .checkout-cta-row {
+      margin-top: 1rem;
+    }
+    .checkout-cta {
+      display: block;
+      width: 100%;
+      padding: 0.9rem 1.25rem;
+      border-radius: 10px;
+      background: var(--ion-color-primary, #3880ff);
+      color: var(--ion-color-primary-contrast, #ffffff);
+      font-size: 1.05rem;
+      font-weight: 700;
+      text-align: center;
+      text-decoration: none;
+    }
+    .checkout-cta:hover,
+    .checkout-cta:focus-visible {
+      filter: brightness(0.94);
+    }
+    .checkout-manage-link {
+      display: inline-block;
+      font-weight: 600;
     }
   `,
 })
@@ -403,6 +498,11 @@ export class CheckoutPageComponent {
     const plan = this.effectivePlan();
     return !!plan && this.openPlans.isOpen(plan);
   });
+  protected readonly hasInvalidSelection = computed(
+    () =>
+      !this.$selection() &&
+      (this.$query().has('tier') || this.$query().has('plan')),
+  );
   protected readonly tiers = checkoutTiers;
 
   protected formatPerShow(price: number): string {
@@ -425,7 +525,10 @@ export class CheckoutPageComponent {
       return;
     const selection = this.$selection();
     if (selection?.tier === tier) return;
-    this.updateSelection(tier, selection?.plan ?? 'single');
+    this.updateSelection(
+      tier,
+      selection?.plan ?? (this.openPlans.isOpen('pack1') ? 'pack1' : 'single'),
+    );
   }
 
   private updateSelection(tier: string, plan: CheckoutPlan): void {
