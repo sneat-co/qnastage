@@ -58,7 +58,7 @@ var packProductID = regexp.MustCompile(`^prod_[A-Za-z0-9_-]+$`)
 
 func registeredPackOffer(price p.HostedPrice) (Offer, error) {
 	parts := strings.Split(price.LookupKey, "_")
-	if len(parts) != 4 || parts[0] != "qnastage" || parts[3] != "v1" || price.ProductMarker != "qnastage" || !packPriceID.MatchString(price.ID) || !packProductID.MatchString(price.ProductID) || price.Interval != "" || price.Count != 0 {
+	if len(parts) != 4 || parts[0] != "qnastage" || parts[3] != "v2" || price.ProductMarker != "qnastage" || !packPriceID.MatchString(price.ID) || !packProductID.MatchString(price.ProductID) || price.Interval != "" || price.Count != 0 {
 		return Offer{}, ErrInvalid
 	}
 	offer, err := packOfferV1(parts[1], parts[2])

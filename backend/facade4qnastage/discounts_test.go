@@ -287,7 +287,7 @@ func TestDiscountedCheckoutVoucherWinsWhenTheKeepRuleAllows(t *testing.T) {
 	require.Equal(t, &showpurchase.FirstDiscount{ListCents: 1900, PaidCents: 1900, Reason: DiscountReasonNotAllowed}, q.Discount)
 	x.f.singleShowAudience = singleTierEvidence{tier: "1"}
 	q, req := x.quote(t, code, voucher)
-	require.Equal(t, &showpurchase.FirstDiscount{Kind: "voucher", CodeID: voucher, ListCents: 2900, DiscountCents: 1500, PaidCents: 1400}, q.Discount)
+	require.Equal(t, &showpurchase.FirstDiscount{Kind: "voucher", CodeID: voucher, ListCents: 2400, DiscountCents: 1500, PaidCents: 900}, q.Discount)
 	ends := x.clock.t.Add(2 * time.Hour).Truncate(time.Second)
 	x.editInvite(t, voucher, func(i *dbo4invitus.InviteDbo) { i.Expires = ends }) // the voucher ends before the session
 	_, err := x.f.OpenSingleShowCheckout(x.ctx, organiser, req)

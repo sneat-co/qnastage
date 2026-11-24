@@ -9,11 +9,11 @@
     "purchaseID": "in_renewal",
     "periodStart": "2026-11-21T18:00:00Z",
     "plan": "monthly",
-    "currentAmountMinor": 21600,
+    "currentAmountMinor": 14400,
     "amountMinor": 9600,
     "currency": "EUR",
     "tier": "0",
     "decision": "awaiting_acceptance",
-    "revision": "694de68061fb70ea1d904b70f5dc9c0a46f992887cadb8bf75670a22bb32f3c0"
+    "revision": "0a6099007b7de9dd860b85260cfea6b684f598afdfa00db69444d14c6c1eb142"
   }
 }

@@ -114,7 +114,8 @@ p{color:var(--muted)}
 .price-comparison th{overflow-wrap:anywhere;font-size:clamp(11px,1.25vw,14px)}
 .price-comparison thead th{vertical-align:bottom}
 .price-comparison thead small{display:block;margin-top:4px;font-size:inherit;font-weight:400;color:var(--muted)}
-.price-comparison td{white-space:nowrap;font:clamp(15px,2vw,23px)/1 Georgia,serif}
+.price-comparison td{white-space:nowrap;font:clamp(15px,2vw,23px)/1 Georgia,serif;vertical-align:top}
+.price-comparison tbody th{vertical-align:top}
 .price-comparison th.price-recommended,.price-comparison td.price-recommended{background:#eadbf0;border-inline-start:1px solid #b18cbb;padding-inline-end:clamp(4px,1vw,12px)}
 .price-comparison td.price-recommended{font-weight:700}
 .price-comparison .price-plan-heading{vertical-align:top}
@@ -134,6 +135,7 @@ p{color:var(--muted)}
 .price-choice:hover,.price-choice:focus-visible{color:var(--ink)}
 .price-link{display:inline-block;padding:4px 6px;border-radius:8px;color:inherit;text-decoration:underline;text-decoration-color:rgba(46,24,69,.28);text-underline-offset:4px;transition:background .15s,text-decoration-color .15s}
 .price-link:hover,.price-link:focus-visible{background:rgba(121,71,121,.12);text-decoration-color:currentColor}
+.price-unit{font-family:var(--sans);font-size:.55em;font-weight:600;color:var(--muted)}
 .price-sub{display:block;margin-top:4px;font:400 11px/1.25 var(--sans);color:var(--muted);white-space:nowrap}
 .pricing-pick{margin:0 0 12px;font-size:14px;font-weight:600;color:var(--ink)}
 .closing{text-align:center;padding:85px 20px 95px;position:relative;overflow:hidden;border-block:1px solid var(--line);isolation:isolate}

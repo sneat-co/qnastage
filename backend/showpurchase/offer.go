@@ -40,12 +40,13 @@ func SingleShowSelectionCents(tier string, demo bool) (int, error) {
 // SingleShowCents is the purchase-time EUR list price for one audience tier.
 func SingleShowCents(tier string) (int, error) { return singleShowCentsV1(tier) }
 
-// Retained for original orders using the first published price version.
+// singleShowCentsV1 returns the purchase-time EUR list price in cents for one
+// audience tier (€19 + €5 × tier).
 func singleShowCentsV1(tier string) (int, error) {
 	if len(tier) != 1 || tier[0] < '0' || tier[0] > '5' {
 		return 0, ErrInvalid
 	}
-	return 1900 + 1000*int(tier[0]-'0'), nil
+	return 1900 + 500*int(tier[0]-'0'), nil
 }
 
 // SelectOffer is the server-side catalogue. Client-supplied amounts never
@@ -58,16 +59,17 @@ func SelectOffer(plan, tier string) (Offer, error) {
 	if err != nil {
 		return Offer{}, err
 	}
-	units, discount := 0, 0
+	tierIdx := int(tier[0] - '0')
+	var units, unitCents int
 	switch plan {
 	case "weekly":
-		units, discount = 4, 1000
+		units, unitCents = 4, single-1000
 	case "monthly":
-		units, discount = 12, 1100
+		units, unitCents = 12, 800+400*tierIdx
 	default:
 		return Offer{}, ErrInvalid
 	}
-	return Offer{Plan: plan, Tier: tier, Units: units, PaidCents: units * (single - discount), SingleCents: single}, nil
+	return Offer{Plan: plan, Tier: tier, Units: units, PaidCents: units * unitCents, SingleCents: single}, nil
 }
 
 // SubscriptionUnitCentsV1 validates the original four-week or annual invoice
@@ -82,9 +84,9 @@ func (o Offer) SubscriptionUnitCentsV1() (int, error) {
 	var units, unitCents int
 	switch o.Plan {
 	case "weekly":
-		units, unitCents = 4, 900+1000*tier
+		units, unitCents = 4, 900+500*tier
 	case "monthly":
-		units, unitCents = 12, 800+1000*tier
+		units, unitCents = 12, 800+400*tier
 	default:
 		return 0, ErrConflict
 	}

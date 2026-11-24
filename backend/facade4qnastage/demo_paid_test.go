@@ -78,7 +78,7 @@ func TestAC_PaidDemoWhenNoFree(t *testing.T) {
 	require.Equal(t, 500, func() int { c, _ := showpurchase.SingleShowSelectionCents("", true); return c }())
 	c, err := showpurchase.SingleShowSelectionCents("1", false)
 	require.NoError(t, err)
-	require.Equal(t, 2900, c)
+	require.Equal(t, 2400, c)
 	require.NoError(t, v.f.checkPaidDemo(t.Context(), v.db, organiser))
 	require.Error(t, v.f.checkPaidDemo(t.Context(), faultySession{}, organiser))
 }

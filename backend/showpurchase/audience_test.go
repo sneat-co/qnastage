@@ -82,7 +82,7 @@ func TestPurchaseTimeAudienceGrowsAfterPayment(t *testing.T) {
 	require.Equal(t, 1900, a.existing.Offer.SingleCents)
 	newQuote, err := c.Quote(ctx, scope, loc, "pack5", "A")
 	require.NoError(t, err)
-	require.Equal(t, 12500, newQuote.AmountMinor)
+	require.Equal(t, 10000, newQuote.AmountMinor)
 	require.NotEqual(t, q.Revision, newQuote.Revision)
 	a.existing = AudienceOrder{ConsentVersion: WithdrawalConsentVersion}
 	_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "B", consented)
