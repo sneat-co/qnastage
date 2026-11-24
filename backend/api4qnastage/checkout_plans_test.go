@@ -41,3 +41,30 @@ func TestCheckoutPlansNamesPacksOnlyWhenTheVerifiedCheckoutIsOpen(t *testing.T) 
 		require.JSONEq(t, `{"open":[]}`, answer(closed), name)
 	}
 }
+
+type openPlansCheckout struct {
+	s.VerifiedCheckout
+	plans []string
+}
+
+func (c openPlansCheckout) OpenPlans() []string { return c.plans }
+
+type bareVerifiedCheckout struct{ s.VerifiedCheckout }
+
+func TestCheckoutPlansOpensSubscriptionsWhenCheckoutReportsThem(t *testing.T) {
+	e, o := purchaseEnv(t)
+	o.ShowPurchases = contractPurchases{}
+	o.PurchaseAudienceCheckout = openPlansCheckout{
+		VerifiedCheckout: newTestAudienceCheckout(t, o.ShowPurchases),
+		plans:            []string{"pack1", "pack5", "pack10", "weekly", "monthly"},
+	}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	r := e.must(http.MethodGet, PathCheckoutPlans, "", "")
+	require.JSONEq(t, `{"open":["pack1","pack5","pack10","weekly","monthly"]}`, r.Body.String())
+
+	// A VerifiedCheckout without OpenPlans falls back to packs-only.
+	o.PurchaseAudienceCheckout = bareVerifiedCheckout{newTestAudienceCheckout(t, o.ShowPurchases)}
+	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, o)
+	r = e.must(http.MethodGet, PathCheckoutPlans, "", "")
+	require.JSONEq(t, `{"open":["pack1","pack5","pack10"]}`, r.Body.String())
+}

@@ -301,3 +301,27 @@ func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator Cha
 	}
 	return c.checkout(ctx, order)
 }
+
+// OpenPlans reports which catalogue plans this checkout instance can open.
+// Packs are open unless orders rejects them; recurring plans require both a
+// BoundedRenewalCheckout payment rail and an order authority that explicitly
+// opens the plan.
+func (c *AudienceCheckout) OpenPlans() []string {
+	if c.admission.Check() != nil {
+		return []string{}
+	}
+	_, canRecur := c.payments.(BoundedRenewalCheckout)
+	checker, hasChecker := c.orders.(interface{ CheckCheckoutPlan(string) error })
+	out := make([]string, 0, 5)
+	for _, plan := range []string{"pack1", "pack5", "pack10", "weekly", "monthly"} {
+		if (Offer{Plan: plan}).Recurring() {
+			if !canRecur || !hasChecker || checker.CheckCheckoutPlan(plan) != nil {
+				continue
+			}
+		} else if hasChecker && checker.CheckCheckoutPlan(plan) != nil {
+			continue
+		}
+		out = append(out, plan)
+	}
+	return out
+}
