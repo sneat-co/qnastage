@@ -27,6 +27,7 @@ import {
   isCheckoutPlan,
   type CheckoutPlan,
 } from './checkout-selection';
+import { landingPageHref, landingRootHref } from '../landing-root-href';
 
 // Entry is the selected audience row on the public pricing site. The Back
 // link is a document navigation because the marketing site owns /pricing/.
@@ -54,7 +55,7 @@ import {
     <ion-header>
       <ion-toolbar color="light">
         <ion-title>
-          <a class="brand-link" href="/">QnAStage.tv</a>
+          <a class="brand-link" [href]="landingHref()">QnAStage.tv</a>
           <span aria-hidden="true"> · </span>
           <span>Checkout</span>
         </ion-title>
@@ -62,7 +63,7 @@ import {
     </ion-header>
     <ion-content>
       <main class="checkout">
-        <a href="/pricing/">Back to pricing</a>
+        <a [href]="pricingHref()">Back to pricing</a>
         <h1>
           {{ $selection() ? 'Review your plan' : 'Choose your audience size' }}
         </h1>
@@ -547,6 +548,12 @@ export class CheckoutPageComponent {
   protected readonly $selection = computed(() =>
     checkoutSelection(this.$query()),
   );
+  protected readonly landingHref = computed(() =>
+    landingRootHref({ queryLang: this.$query().get('lang') }),
+  );
+  protected readonly pricingHref = computed(() =>
+    landingPageHref('pricing/', { queryLang: this.$query().get('lang') }),
+  );
 
   protected readonly scopedShow = computed(() => {
     const q = this.$query();
@@ -612,6 +619,7 @@ export class CheckoutPageComponent {
       queryParams: {
         tier,
         plan,
+        lang: this.$query().get('lang'),
         space: this.$query().get('space'),
         show: this.scopedShow(),
       },

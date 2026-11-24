@@ -71,8 +71,8 @@ describe('App', () => {
     const host = fixture.nativeElement as HTMLElement;
     const brand = host.querySelector('a.brand') as HTMLAnchorElement;
     const join = host.querySelector('ion-menu ion-item') as HTMLElement;
-    expect(brand.getAttribute('href')).toBe('/app');
-    expect(new URL(brand.href).pathname).toBe('/app');
+    expect(brand.getAttribute('href')).toBe('/');
+    expect(new URL(brand.href).pathname).toBe('/');
     expect(join.getAttribute('href')).toBe('/app');
 
     await router.navigateByUrl('/app');
