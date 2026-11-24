@@ -16,15 +16,17 @@ type checkoutPlansAnswer struct {
 	Open []string `json:"open"`
 }
 
-// openCheckoutPlans names the packs only when a verified pack checkout, its
-// audience check, the purchased-show binding and the video delivery ports
-// are all wired and admission is open. Plans and single shows are never
-// opened here: they have no LIVE rail.
+// openCheckoutPlans names the plans only when verified checkout, its audience
+// check, the purchased-show binding and the video delivery ports are all wired
+// and admission is open.
 func (a *API) openCheckoutPlans() []string {
 	o := a.options
 	if o.ShowPurchases == nil || o.PurchaseAudienceCheckout == nil || !o.RedemptionAudience.Ready() || o.PurchasedShows == nil ||
 		o.ShowRoom == nil || o.TerminalRoom == nil || o.Streamer == nil || o.PurchaseAdmission.Check() != nil {
 		return []string{}
+	}
+	if reporter, ok := o.PurchaseAudienceCheckout.(interface{ OpenPlans() []string }); ok {
+		return reporter.OpenPlans()
 	}
 	return []string{"pack1", "pack5", "pack10"}
 }

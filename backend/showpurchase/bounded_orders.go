@@ -32,7 +32,7 @@ type BoundedOrders struct {
 }
 
 func NewBoundedOrders(rail BoundedOrderRail, keys *QuoteKeys, mode, account string, now func() time.Time, admission ...AdmissionPolicy) (*BoundedOrders, error) {
-	if rail == nil || keys == nil || mode != "test" || account == "" || now == nil {
+	if rail == nil || keys == nil || (mode != "test" && mode != "live") || account == "" || now == nil {
 		return nil, ErrInvalid
 	}
 	return &BoundedOrders{rail, keys, mode, account, now, admissionPolicy(admission)}, nil
@@ -49,6 +49,9 @@ func (b *BoundedOrders) CheckCheckoutPlan(plan string) error {
 	}
 	if !(Offer{Plan: plan}).Recurring() {
 		return ErrCheckoutPlanUnavailable
+	}
+	if checker, ok := b.rail.(interface{ CheckCheckoutPlan(string) error }); ok {
+		return checker.CheckCheckoutPlan(plan)
 	}
 	return nil
 }
@@ -72,7 +75,8 @@ func (b *BoundedOrders) OriginalAudienceOrder(ctx context.Context, scope Scope, 
 		}
 		return Order{}, false, nil
 	}
-	if o.ID != id || o.Scope != scope || b.CheckCheckoutPlan(o.Offer.Plan) != nil {
+	_, isPackOrder := b.packRail(o.Offer.Plan)
+	if o.ID != id || o.Scope != scope || (!o.Offer.Recurring() && !isPackOrder) {
 		return Order{}, false, ErrConflict
 	}
 	return o, true, nil
