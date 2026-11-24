@@ -142,6 +142,7 @@
  "They remember how you handled it.": "Запомнят, как вы справились.",
  "Decide the response before the show. Live, you only follow it: end calmly, one neutral line, next question.": "Решите, как реагировать, до эфира. В эфире останется только следовать плану: спокойно завершить, одна нейтральная фраза, следующий вопрос.",
  "Decide your response now, so you do not have to think about it live. End the call calmly, do not argue, say one short neutral line to your audience, and move to the next question. The quicker and quieter you are, the less the moment sticks. Your viewers will remember how you handled it far more than what the caller said.": "Решите, как будете реагировать, заранее, чтобы не думать об этом в эфире. Спокойно завершите разговор, не спорьте, скажите зрителям одну короткую нейтральную фразу и переходите к следующему вопросу. Чем быстрее и тише вы это сделаете, тем меньше момент запомнится. Зрители запомнят скорее то, как вы справились, чем то, что сказал зритель в эфире.",
+ "For screening the question queue and live stream moderation before anyone is on air, read <a href=\"/guides/handle-trolls-live-ama/\">how to deal with trolls on a live stream</a>.": "О проверке очереди вопросов и модерации трансляции до выхода кого-либо в эфир читайте <a href=\"/guides/handle-trolls-live-ama/\">как справляться с троллями в прямом эфире</a>.",
  "A simple run of show for each call": "Простой план для каждого разговора",
  "Audience": "Зрители",
  "watching your stream": "смотрят ваш стрим",
@@ -197,6 +198,5 @@
  "Your plan, decided before the show: 1, end the call calmly and do not argue. 2, say one short, neutral line to your audience. 3, move to the next question; viewers remember how you handled it.": "Ваш план, решённый до эфира: 1 — спокойно завершить разговор и не спорить. 2 — сказать зрителям одну короткую нейтральную фразу. 3 — перейти к следующему вопросу; зрители запомнят, как вы справились.",
  "The caller path. In the audience a viewer asks by video or typed, the question rises by upvotes, you pick it, and the viewer offers to call in. You approve them, they wait backstage off air and check their camera, then come on air one caller at a time with the time limit stated. After the call you thank them, end it and go to the next question.": "Путь зрителя в эфир. В зале зритель задаёт вопрос видео или текстом, вопрос поднимается по голосам, вы его выбираете, и зритель просится в эфир. Вы его одобряете, он ждёт за кулисами вне эфира и проверяет камеру, затем выходит в эфир — по одному зрителю за раз, с названным лимитом времени. После разговора вы благодарите его, завершаете разговор и переходите к следующему вопросу.",
  "How to bring viewers on air in a live AMA": "Как выводить зрителей в эфир на AMA",
- "Home": "Главная",
- "For screening the question queue and live stream moderation before anyone is on air, read <a href=\"/guides/handle-trolls-live-ama/\">how to deal with trolls on a live stream</a>.": "О проверке очереди вопросов и модерации трансляции до выхода кого-либо в эфир читайте <a href=\"/guides/handle-trolls-live-ama/\">как справляться с троллями в прямом эфире</a>."
+ "Home": "Главная"
 }
