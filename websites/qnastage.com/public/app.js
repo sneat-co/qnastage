@@ -77,7 +77,7 @@ const ROUTES = {
       <section class="strip view-enter" aria-label="Why QnAStage">
         <div>
           <h3>Built for creators first</h3>
-          <p>Designed around YouTube live streams, creator Q&amp;As, and community Q&amp;As where speed and moderation matter.</p>
+          <p>Designed around YouTube live streams, live broadcasts, and community Q&amp;As where speed and moderation matter.</p>
         </div>
         <div>
           <h3>Two focused domains</h3>
@@ -137,7 +137,7 @@ const ROUTES = {
     render: () => `
       <section class="hero view-enter">
         <p class="eyebrow">QnAStage.app &middot; Coming soon</p>
-        <h1>Structured <em>text Q&amp;A</em> for every Q&amp;A.</h1>
+        <h1>Structured <em>text Q&amp;A</em> for every audience.</h1>
         <p class="lead">
           <strong>QnAStage.app</strong> is our upcoming companion space for text-first Q&amp;A sessions — built for
           asynchronous Q&amp;A, community voting, and clean readable archives.
