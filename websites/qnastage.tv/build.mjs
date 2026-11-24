@@ -68,8 +68,28 @@ const priceTable = (loc, t) => {
 </tr></thead>
 <tbody>${rows}</tbody></table>`;
 };
+const compactPriceTable = (loc, t) => {
+  const num = new Intl.NumberFormat(loc.lang, { useGrouping: 'always' });
+  const eur = euro(loc);
+  const selectLabel = t('Select');
+  const fromLabel = t('from');
+  const perShow = t('/show');
+  const rows = bands.map((b, tier) => {
+    const label = b.label.replace(/\d[\d,]*/g, (n) => num.format(Number(n.replace(/,/g, '')))).replace(/^Up to/, t('Up to'));
+    const monthly = eur.format(b.yearlyTotal / 12);
+    const allowance = t('{minutes} person-minutes').replace('{minutes}', num.format(b.roomPersonMinutes));
+    return `<tr><th scope="row">${label.replace('–', '–<wbr>')}<small class="price-allowance">${allowance}</small></th><td class="price-compact-price"><span class="price-from">${fromLabel}</span> <strong>${monthly}</strong><span class="price-unit">${perShow}</span></td><td class="price-compact-action"><a class="button price-row-btn" href="/checkout?tier=${tier}" aria-label="${selectLabel} · ${label} · ${fromLabel} ${monthly}${perShow}">${selectLabel}</a></td></tr>`;
+  }).join('');
+  return `<table class="price-comparison price-compact" aria-labelledby="prices-compact-sub">
+<thead><tr>
+<th scope="col">${t('Subscribers or followers')}<small id="prices-compact-sub">${t('VAT included')}</small></th>
+<th scope="col">${t('Price')}<small>${t('Per show')}</small></th>
+<th scope="col" class="price-compact-action-col"><span class="sr-only">${t('Choose plan')}</span></th>
+</tr></thead>
+<tbody>${rows}</tbody></table>`;
+};
 // strings the build itself writes into locale pages
-const BUILD_KEYS = ['{minutes} person-minutes', '/show', '{total} total', '{total} / 4 wks', '{total} / yr', 'Up to', 'Per show · VAT included', 'Subscribers or followers', 'One show', 'Pay once, no subscription', '5-pack', '5 shows, pay once', '10-pack', '10 shows, pay once', 'Weekly host', '4 shows every 4 weeks', 'Monthly host', '12 shows a year', 'Recommended', 'Choose plan', 'Language', 'The legal text is available in English only for now.'];
+const BUILD_KEYS = ['{minutes} person-minutes', '/show', '{total} total', '{total} / 4 wks', '{total} / yr', 'Up to', 'Per show · VAT included', 'Subscribers or followers', 'One show', 'Pay once, no subscription', '5-pack', '5 shows, pay once', '10-pack', '10 shows, pay once', 'Weekly host', '4 shows every 4 weeks', 'Monthly host', '12 shows a year', 'Recommended', 'Choose plan', 'from', 'Price', 'Per show', 'VAT included', 'Select', 'Language', 'The legal text is available in English only for now.'];
 // Legal pages are never machine-translated: in every locale their <main> stays the
 // English text (lang="en"), under a one-line note in the locale's language. Drafted
 // translations wait, unpublished, in i18n-drafts/ until the owner approves a language.
@@ -92,7 +112,7 @@ const NAV = ['/how-it-works/', '/pricing/', '/for-your-audience/', '/guides/'];
 const analyticsSnippet = gaId ? read('partials/analytics.html').replaceAll('GA_MEASUREMENT_ID', gaId) : '';
 const expand = (src, url) => src
   .replace(/<!--@include analytics-->\n?/g, () => analyticsSnippet)
-  .replace(/<!--@include (\w+)-->/g, (_, name) => {
+  .replace(/<!--@include ([\w-]+)-->/g, (_, name) => {
     let html = read(`partials/${name}.html`).replace(/\n$/, '');
     // the footer "Cookie settings" link only exists when GA does
     if (name === 'footer' && !gaId) html = html.replace(/<li hidden><a [^>]*data-cookie-settings[^>]*>[^<]*<\/a><\/li>/, '');
@@ -325,10 +345,11 @@ for (const f of walk('public')) {
       out = out.replace('<!--@langmenu-->', () => langMenu(loc, url, loc.path ? t('Language') || 'Language' : 'Language'));
       out = seoHead(out, loc, url);
     }
-    out = out.replaceAll(/<!--@prices-->|\{\{bands\}\}/g, (m, i, all) => {
+    out = out.replaceAll(/<!--@prices-compact-->|<!--@prices-->|\{\{bands\}\}/g, (m, i, all) => {
       if (all.indexOf(m) !== i) throw new Error(`${f}: duplicate marker ${m}`);
       // Pricing links point to the app checkout, outside the localized marketing pages.
-      return m === '{{bands}}' ? llmsBands : priceTable(loc, translateBuild);
+      if (m === '{{bands}}') return llmsBands;
+      return m === '<!--@prices-compact-->' ? compactPriceTable(loc, translateBuild) : priceTable(loc, translateBuild);
     });
     out = out.replaceAll('{{singleStart}}', () => euro(loc).format(bands[0].single));
     out = out.replaceAll('{{lowestStart}}', () => euro(loc).format(Math.min(...showPrices(bands[0]))));
