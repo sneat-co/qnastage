@@ -32,7 +32,7 @@ func TestSingleShowOfferForOrganizer(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, SingleShowOffer{
 			Show: v.show, PayerUserID: organiser.UserID, ProductKey: "show:" + string(v.show.SpaceID) + ":" + v.show.ShowID + ":pay",
-			Tier: selected, Currency: "EUR", PriceCents: 1900 + tier*1000, ScheduledStart: friStart.UTC(),
+			Tier: selected, Currency: "EUR", PriceCents: 1900 + tier*500, ScheduledStart: friStart.UTC(),
 		}, got)
 	}
 	require.Equal(t, before, raw(t, v.db, dal4qnastage.NewShowKey(v.show)))
@@ -44,7 +44,7 @@ func TestSingleShowPreparationRequiresTheVerifiedTier(t *testing.T) {
 	offer, err := v.f.QuoteSingleShow(t.Context(), organiser, testReq, "", evidence)
 	require.NoError(t, err)
 	require.Equal(t, "2", offer.Tier)
-	require.Equal(t, 3900, offer.PriceCents)
+	require.Equal(t, 2900, offer.PriceCents)
 	require.NoError(t, v.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		_, err := v.f.SingleShowOfferTx(ctx, tx, organiser, testReq, "", evidence)
 		require.ErrorIs(t, err, ErrBadRequest)

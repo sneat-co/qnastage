@@ -167,7 +167,7 @@ func TestAVoucherValidTooBrieflyIsExpired(t *testing.T) {
 	voucher := x.voucher(t, "uAnn")
 	x.editInvite(t, voucher, func(i *dbo4invitus.InviteDbo) { i.Expires = x.clock.t.Add(SingleShowDiscountMinHold - time.Minute) })
 	q, _ := x.quote(t, voucher)
-	require.Equal(t, &showpurchase.FirstDiscount{ListCents: 2900, PaidCents: 2900, Reason: DiscountReasonExpired}, q.Discount)
+	require.Equal(t, &showpurchase.FirstDiscount{ListCents: 2400, PaidCents: 2400, Reason: DiscountReasonExpired}, q.Discount)
 }
 
 func TestAHeldDiscountOfItsOwnPayerIsRefusedAsOwn(t *testing.T) {

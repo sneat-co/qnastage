@@ -42,33 +42,34 @@ const priceTable = (loc, t) => {
     const label = b.label.replace(/\d[\d,]*/g, (n) => num.format(Number(n.replace(/,/g, '')))).replace(/^Up to/, t('Up to'));
     const [singleNum, pack5Num, pack10Num, weeklyNum, monthlyNum] = showPrices(b);
     const single = eur.format(singleNum);
-    const pack5Total = eur.format(pack5Num * 5);
-    const pack5Per = t('{price}/show').replace('{price}', eur.format(pack5Num));
-    const pack10Total = eur.format(pack10Num * 10);
-    const pack10Per = t('{price}/show').replace('{price}', eur.format(pack10Num));
+    const pack5 = eur.format(pack5Num);
+    const pack5Total = t('{total} total').replace('{total}', eur.format(pack5Num * 5));
+    const pack10 = eur.format(pack10Num);
+    const pack10Total = t('{total} total').replace('{total}', eur.format(pack10Num * 10));
     const weekly = eur.format(weeklyNum);
     const weeklyTotal = t('{total} / 4 wks').replace('{total}', eur.format(b.weeklyTotal));
     const monthly = eur.format(monthlyNum);
     const yearlyTotal = t('{total} / yr').replace('{total}', eur.format(b.yearlyTotal));
     const allowance = t('{minutes} person-minutes').replace('{minutes}', num.format(b.roomPersonMinutes));
     const choose = `<a class="price-choice" href="/checkout?tier=${tier}&amp;plan=pack5" aria-label="${choosePlan} · ${label}">${choosePlan}</a>`;
-    const cell = (plan, planName, price, sub = '') =>
-      `<a class="price-link" href="/checkout?tier=${tier}&amp;plan=${plan}" aria-label="${planName} · ${label} · ${price}${sub ? ' · ' + sub : ''}">${price}${sub ? `<small class="price-sub">${sub}</small>` : ''}</a>`;
-    return `<tr><th scope="row">${label.replace('–', '–<wbr>')}<small class="price-allowance">${allowance}</small>${choose}</th><td>${cell('pack1', t('One show'), single)}</td><td>${cell('pack5', t('5-pack total'), pack5Total, pack5Per)}</td><td>${cell('pack10', t('10-pack total'), pack10Total, pack10Per)}</td><td>${cell('weekly', t('Weekly host'), weekly, weeklyTotal)}</td><td class="price-recommended">${cell('monthly', t('Monthly host'), monthly, yearlyTotal)}</td></tr>`;
+    const perShowSuffix = `<span class="price-unit">${t('/show')}</span>`;
+    const cell = (plan, planName, price, sub = '', withUnit = false) =>
+      `<a class="price-link" href="/checkout?tier=${tier}&amp;plan=${plan}" aria-label="${planName} · ${label} · ${price}${withUnit ? t('/show') : ''}${sub ? ' · ' + sub : ''}">${price}${withUnit ? perShowSuffix : ''}${sub ? `<small class="price-sub">${sub}</small>` : ''}</a>`;
+    return `<tr><th scope="row">${label.replace('–', '–<wbr>')}<small class="price-allowance">${allowance}</small>${choose}</th><td>${cell('pack1', t('One show'), single)}</td><td>${cell('pack5', t('5-pack'), pack5, pack5Total, true)}</td><td>${cell('pack10', t('10-pack'), pack10, pack10Total, true)}</td><td>${cell('weekly', t('Weekly host'), weekly, weeklyTotal, true)}</td><td class="price-recommended">${cell('monthly', t('Monthly host'), monthly, yearlyTotal, true)}</td></tr>`;
   }).join('');
   return `<table class="price-comparison" aria-labelledby="prices-per-show">
 <thead><tr>
-<th scope="col" class="price-plan-heading">${t('Subscribers or followers')}<small id="prices-per-show">${t('Prices include VAT')}</small></th>
+<th scope="col" class="price-plan-heading">${t('Subscribers or followers')}<small id="prices-per-show">${t('Per show · VAT included')}</small></th>
 <th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('One show')}</span><small>${t('Pay once, no subscription')}</small></th>
-<th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('5-pack total')}</span><small>${t('5 shows, pay once')}</small></th>
-<th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('10-pack total')}</span><small>${t('10 shows, pay once')}</small></th>
+<th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('5-pack')}</span><small>${t('5 shows, pay once')}</small></th>
+<th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('10-pack')}</span><small>${t('10 shows, pay once')}</small></th>
 <th scope="col" class="price-plan-heading"><span class="price-plan-name">${t('Weekly host')}</span><small>${t('4 shows every 4 weeks')}</small></th>
 <th scope="col" class="price-plan-heading price-recommended"><span class="price-recommendation">${t('Recommended')}</span><span class="price-plan-name">${t('Monthly host')}</span><small>${t('12 shows a year')}</small></th>
 </tr></thead>
 <tbody>${rows}</tbody></table>`;
 };
 // strings the build itself writes into locale pages
-const BUILD_KEYS = ['{minutes} person-minutes', '{price}/show', '{total} / 4 wks', '{total} / yr', 'Up to', 'Prices include VAT', 'Subscribers or followers', 'One show', 'Pay once, no subscription', '5-pack total', '5 shows, pay once', '10-pack total', '10 shows, pay once', 'Weekly host', '4 shows every 4 weeks', 'Monthly host', '12 shows a year', 'Recommended', 'Choose plan', 'Language', 'The legal text is available in English only for now.'];
+const BUILD_KEYS = ['{minutes} person-minutes', '/show', '{total} total', '{total} / 4 wks', '{total} / yr', 'Up to', 'Per show · VAT included', 'Subscribers or followers', 'One show', 'Pay once, no subscription', '5-pack', '5 shows, pay once', '10-pack', '10 shows, pay once', 'Weekly host', '4 shows every 4 weeks', 'Monthly host', '12 shows a year', 'Recommended', 'Choose plan', 'Language', 'The legal text is available in English only for now.'];
 // Legal pages are never machine-translated: in every locale their <main> stays the
 // English text (lang="en"), under a one-line note in the locale's language. Drafted
 // translations wait, unpublished, in i18n-drafts/ until the owner approves a language.

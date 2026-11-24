@@ -90,7 +90,7 @@ func (h *syntheticHost) setupProvider(t *testing.T, plan string, paidAt time.Tim
 	require.NoError(t, json.Unmarshal(bytes.ReplaceAll(raw, []byte(`"AMOUNT"`), []byte(strconv.Itoa(offer.PaidCents))), &h.wire.objects))
 	objects := h.wire.objects
 	objects["/v1/charges/ch_one"]["payment_method_details"] = map[string]any{"type": "card"}
-	price := p.TestHostedPrice{ID: "price_one", ProductID: "prod_one", LookupKey: "qnastage_" + plan + "_0_v1", ProductMarker: "qnastage", TaxCode: "txcd_10103001", AmountMinor: int64(offer.PaidCents)}
+	price := p.TestHostedPrice{ID: "price_one", ProductID: "prod_one", LookupKey: "qnastage_" + plan + "_0_v2", ProductMarker: "qnastage", TaxCode: "txcd_10103001", AmountMinor: int64(offer.PaidCents)}
 	if plan == "weekly" {
 		price.Interval, price.Count = "week", 4
 	}

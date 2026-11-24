@@ -43,8 +43,8 @@ func TestSubscriptionUnitCentsV1UsesTheOriginalTierAndPeriod(t *testing.T) {
 		units       int
 		prices      [6]int
 	}{
-		{"weekly", "monthly", 4, [6]int{900, 1900, 2900, 3900, 4900, 5900}},
-		{"monthly", "weekly", 12, [6]int{800, 1800, 2800, 3800, 4800, 5800}},
+		{"weekly", "monthly", 4, [6]int{900, 1400, 1900, 2400, 2900, 3400}},
+		{"monthly", "weekly", 12, [6]int{800, 1200, 1600, 2000, 2400, 2800}},
 	} {
 		for n, tier := range []string{"0", "1", "2", "3", "4", "5"} {
 			original, err := SelectOffer(tc.plan, tier)
