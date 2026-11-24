@@ -19,6 +19,7 @@ AMAStage.tv turns a creator's live stream into a live Ask Me Anything (AMA) call
 - https://amastage.tv/guides/grow-as-ama-guest/ — growing a channel by appearing as a guest or expert on other creators' AMAs
 - https://amastage.tv/guides/ama-for-large-audience/ — why big channels run AMAs (research, closeness, brand) and how to handle the volume
 - https://amastage.tv/guides/live-stream-qa-upvotes/ — running a live stream Q&A where viewers upvote the questions they want answered
+- https://amastage.tv/guides/handle-trolls-live-ama/ — how to deal with trolls on a live stream, screening the question queue and taking a guest off air
 - https://amastage.tv/guides/set-a-measurable-ama-goal/ — setting one measurable goal for your next four AMAs and reviewing it after each show
 - https://amastage.tv/about/tech-stack/ — current website technology
 
