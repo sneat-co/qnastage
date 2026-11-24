@@ -97,7 +97,7 @@ import {
                 [value]="selection.plan"
                 (ionChange)="selectPlan($event)"
               >
-                <ion-item-divider color="light">
+                <ion-item-divider class="plan-card-header" color="light">
                   <ion-label><h2>Choose your plan</h2></ion-label>
                 </ion-item-divider>
                 <ion-item
@@ -127,7 +127,7 @@ import {
                     </span>
                   </ion-radio>
                 </ion-item>
-                <ion-item-divider color="light">
+                <ion-item-divider class="plan-group-divider" color="light">
                   <ion-label>Show packs</ion-label>
                 </ion-item-divider>
                 <ion-item
@@ -176,7 +176,7 @@ import {
                     </span>
                   </ion-radio>
                 </ion-item>
-                <ion-item-divider color="light">
+                <ion-item-divider class="plan-group-divider" color="light">
                   <ion-label>Subscriptions</ion-label>
                 </ion-item-divider>
                 <ion-item
@@ -412,11 +412,35 @@ import {
     .plan-list {
       padding-block: 0;
     }
+    .plan-card-header {
+      --border-color: var(--ion-color-step-200, #d8d8d8);
+    }
+    .plan-group-divider {
+      --min-height: 2rem;
+      --padding-top: 0.35rem;
+      --padding-bottom: 0.35rem;
+      --color: var(--ion-color-medium-shade, #5f5f5f);
+      --border-color: var(--ion-color-step-200, #d8d8d8);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
     .plan-row {
       --inner-padding-end: var(--plan-end-padding);
     }
     .plan-row--selected {
-      --background: rgba(var(--ion-color-primary-rgb), 0.1);
+      --background: rgba(var(--ion-color-primary-rgb, 56, 128, 255), 0.16);
+      --border-color: rgba(var(--ion-color-primary-rgb, 56, 128, 255), 0.4);
+      box-shadow: inset 4px 0 0 var(--ion-color-primary, #3880ff);
+    }
+    .plan-row--selected .plan-option > :first-child {
+      font-weight: 700;
+      color: var(--ion-color-primary-shade, var(--ion-color-primary, #3171e0));
+    }
+    .plan-row--selected .per-show {
+      color: var(--ion-color-primary-shade, var(--ion-color-primary, #3171e0));
+      font-weight: 700;
     }
     ion-radio {
       width: 100%;
