@@ -21,8 +21,10 @@ sources:
 - https://webinaruniversity.com/riverside-pricing/
 - https://riverside.com/university-videos/async-flow
 - https://riverside.com/university/product-updates
+- https://www.riverside.com/university-videos/producer-push-to-talk
+- https://riverside.com/university-videos/live-captions-while-you-record
 first_seen: '2026-11-15'
-last_checked: '2026-11-17'
+last_checked: '2026-11-23'
 ---
 
 # Riverside
@@ -55,3 +57,4 @@ Closest studio-side call-in feature, but it pulls viewers off the creator's chan
 - 2026-08-10: Async flow: shared link with prompts and an intro video collects recordings from many guests (https://riverside.com/university-videos/async-flow). Watch item: a short step from here to audience video questions.
 - 2026-11-03: Magic Clips add b-roll and motion graphics; 2026-10-26 Riverside Agents (AI production). Not live-Q&A related (https://riverside.com/university/product-updates).
 - 2026-11-10: banners and scrolling tickers (sponsor banners) for live shows; 2026-10-13: X live comments in Omnichat. Help centre (read 2026-11-17): live call-in requests only work for viewers watching the live session in Chrome or Edge on a computer; viewers on YouTube, Facebook or LinkedIn cannot request to join. That gap is exactly AMAStage's call-in-from-the-audience-page flow.
+- 2026-11-23: 2026-11-15 producer push-to-talk: a producer can speak privately into a host's or guest's ear 'whether they're on stage or backstage', never recorded or streamed; 2026-11-04 live captions in recording sessions. Strengthens its backstage handling for invited guests; still no audience question page or upvotes. No price change found.

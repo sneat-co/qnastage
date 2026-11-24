@@ -2,13 +2,13 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 7
+frequency: 9
 platforms:
 - X / Twitch
 - Reddit
 - X
 first_seen: '2026-11-15'
-last_checked: '2026-11-22'
+last_checked: '2026-11-23'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -52,13 +52,25 @@ posts:
   platform: Reddit
   severity: 4
   gist: '"I was just supposed to be a guest on a show on Riverside... couldn''t get the camera or audio to work" (missed the show despite browser permissions and a restart)'
+- url: https://www.reddit.com/r/Streamyard/comments/1ucwuak/guest_audio_cuts_out_after_video_clip/
+  author: u/decembersveryown_ (OP), u/Maximum_Okra_139 (reply)
+  date: '2026-06-22'
+  platform: Reddit
+  severity: 3
+  gist: 'Weekly podcast producer: "After the video clip plays, the guest can no longer hear the host or I." Another producer (2026-08-04): "This first happened for us on April 27th and seems to be happening every episode since."'
+- url: https://www.reddit.com/r/Streamyard/comments/1seiwn1/im_a_guest_on_someones_show_early_tomorrow/
+  author: u/Turbulent_Claim4883
+  date: '2026-04-07'
+  platform: Reddit
+  severity: 3
+  gist: 'Guest locked out of the host''s studio the night before a show: "I can only get to preview window... it takes me to a screen that says: An error occurred"; worried support would not answer in time.'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 7 · **Theme severity:** 3/5
+**Posts found:** 9 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -69,3 +81,5 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | 2026-11-19 | X | @cauvee (1,299 followers) | 2 | "@streamyardapp what has happened with your platform…video on older OS models are now super choppy at 1080" | [post](https://x.com/cauvee/status/2123524279287328884) |
 | ~2026-07 ("4mo ago") | Reddit | r/Streamyard poster (username not shown in fetch) | 3 | "Is anyone else having issues where streams with multiple panelists have a bad echo? I've had multiple Streams recently where a panel show will have echos... & all echo cancellation buttons are switched on" | [post](https://www.reddit.com/r/Streamyard/comments/1vj2k20/audio_issues_on_streamyard/) |
 | ~2025 (exact date not shown in fetch) | Reddit | r/podcasting poster (username not shown in fetch) | 4 | "I was just supposed to be a guest on a show on Riverside... couldn't get the camera or audio to work" (missed the show despite browser permissions and a restart) | [post](https://www.reddit.com/r/podcasting/comments/1n9gxhq/i_was_just_supposed_to_be_a_guest_on_a_show_using/) |
+| 2026-06-22 | Reddit | u/decembersveryown_ (OP), u/Maximum_Okra_139 (reply) | 3 | Weekly podcast producer: "After the video clip plays, the guest can no longer hear the host or I." Another producer (2026-08-04): "This first happened for us on April 27th and seems to be happening every episode since." | [post](https://www.reddit.com/r/Streamyard/comments/1ucwuak/guest_audio_cuts_out_after_video_clip/) |
+| 2026-04-07 | Reddit | u/Turbulent_Claim4883 | 3 | Guest locked out of the host's studio the night before a show: "I can only get to preview window... it takes me to a screen that says: An error occurred"; worried support would not answer in time. | [post](https://www.reddit.com/r/Streamyard/comments/1seiwn1/im_a_guest_on_someones_show_early_tomorrow/) |
