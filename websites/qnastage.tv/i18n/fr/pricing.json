@@ -1,10 +1,11 @@
 {
- "AMA prices for single shows and plans — QnAStage.tv": "Tarifs des AMA à l’unité et des formules — QnAStage.tv",
+ "Live Q&A prices for single shows and plans — QnAStage.tv": "Tarifs Q&A en direct à l’unité et forfaits — QnAStage.tv",
  "Skip to content": "Aller au contenu",
  "<a href=\"/how-it-works/\">How it works</a><a href=\"/pricing/\" aria-current=\"page\">Pricing</a><a href=\"/for-your-audience/\">For your audience</a><a href=\"/guides/\">Guides</a>": "<a href=\"/how-it-works/\">Fonctionnement</a><a href=\"/pricing/\" aria-current=\"page\">Tarifs</a><a href=\"/for-your-audience/\">Votre public</a><a href=\"/guides/\">Guides</a>",
  "<span class=\"dot soft-glow\"></span>PRICED FOR YOUR CHANNEL": "<span class=\"dot soft-glow\"></span>UN PRIX À LA TAILLE DE VOTRE CHAÎNE",
  "A price that fits <em>your room.</em>": "Un prix adapté <em>à votre salle.</em>",
  "Compare single shows with weekly and monthly plans. Your tier is based on your subscribers or followers.": "Comparez les émissions à l’unité aux formules hebdomadaires et mensuelles. Votre tarif dépend du nombre d’abonnés ou de followers.",
+ "<span class=\"mic\" aria-hidden=\"true\">🎙️</span> Host your Q&A": "<span class=\"mic\" aria-hidden=\"true\">🎙️</span> Animer votre Q&A",
  "PER SHOW · EUR": "PAR ÉMISSION · EUR",
  "Six sizes.<br><em>One set of tools.</em>": "Six tailles.<br><em>Les mêmes outils.</em>",
  "Same tools at every size; bigger sizes include more room time. These prices are for launch. Booking is not open yet.": "Les mêmes outils pour toutes les tailles ; les plus grandes incluent plus de temps en salle. Ces prix sont ceux du lancement. Les réservations ne sont pas encore ouvertes.",
@@ -39,11 +40,11 @@
  "Email <a href=\"mailto:support@qnastage.tv\">support@qnastage.tv</a>.": "Écrivez à <a href=\"mailto:support@qnastage.tv\">support@qnastage.tv</a>.",
  "YOUR NEXT SHOW STARTS HERE": "VOTRE PROCHAINE ÉMISSION COMMENCE ICI",
  "There’s a whole room<br><em>waiting to talk.</em>": "Toute une salle<br><em>attend de parler.</em>",
- "Prepare your AMA video show now! <span class=\"arrow\" aria-hidden=\"true\">↗</span>": "Préparez votre émission AMA dès maintenant ! <span class=\"arrow\" aria-hidden=\"true\">↗</span>",
+ "Prepare your Q&A video show now! <span class=\"arrow\" aria-hidden=\"true\">↗</span>": "Préparez votre Q&A vidéo maintenant ! <span class=\"arrow\" aria-hidden=\"true\">↗</span>",
  "Your channel. Your audience. A show together.": "Votre chaîne. Votre public. Une émission ensemble.",
- "Compare single-show, weekly and monthly AMA prices for six audience tiers. The same tools are included with each plan.": "Comparez les prix AMA à l’unité, hebdomadaires et mensuels pour six tailles d’audience. Chaque formule inclut les mêmes outils.",
+ "Compare single-show, weekly and monthly live Q&A prices for six audience tiers. The same tools are included with each plan.": "Comparez les tarifs à l’unité, hebdomadaires et mensuels de Q&A en direct selon six tailles d’audience. Les mêmes outils sont inclus dans chaque formule.",
  "Three stages under one dusk sky, a cosy small room, a mid-size hall and a big arena, each with a glowing microphone and a growing crowd.": "Trois scènes sous un même ciel de crépuscule : une petite salle chaleureuse, une salle moyenne et une grande arène, chacune avec un micro lumineux et un public de plus en plus nombreux.",
  "Included at every size": "Inclus pour toutes les tailles",
- "AMA prices for single shows and plans": "Tarifs des AMA à l’unité et des formules",
+ "Live Q&A prices for single shows and plans": "Tarifs Q&A en direct à l’unité et forfaits",
  "Home": "Accueil"
 }

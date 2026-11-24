@@ -1,10 +1,11 @@
 {
- "How a live AMA show works: from link to live — QnAStage.tv": "Cómo funciona un AMA: del enlace al aire — QnAStage.tv",
+ "How a live Q&A show works: from link to live — QnAStage.tv": "Cómo funciona un Q&A en vivo: del enlace al directo — QnAStage.tv",
  "Skip to content": "Saltar al contenido",
  "<a href=\"/how-it-works/\" aria-current=\"page\">How it works</a><a href=\"/pricing/\">Pricing</a><a href=\"/for-your-audience/\">For your audience</a><a href=\"/guides/\">Guides</a>": "<a href=\"/how-it-works/\" aria-current=\"page\">Cómo funciona</a><a href=\"/pricing/\">Precios</a><a href=\"/for-your-audience/\">Para tu público</a><a href=\"/guides/\">Guías</a>",
  "<span class=\"dot soft-glow\"></span>HOW IT WORKS": "<span class=\"dot soft-glow\"></span>CÓMO FUNCIONA",
  "From link to <em>live.</em>": "Del enlace <em>al aire.</em>",
- "QnAStage.tv adds a live AMA call-in show to the stream you already run. Your audience keeps watching on your own YouTube or Twitch; QnAStage.tv is where they ask, vote and offer to call in.": "QnAStage.tv suma un programa AMA en vivo con llamadas a la transmisión que ya haces. Tu público sigue mirando en tu propio YouTube o Twitch; en QnAStage.tv pregunta, vota y se ofrece a llamar.",
+ "QnAStage.tv adds a live Q&A call-in show to the stream you already run. Your audience keeps watching on your own YouTube or Twitch; QnAStage.tv is where they ask, vote and offer to call in.": "QnAStage.tv añade un programa de Q&A en vivo al directo que ya haces. Tu público sigue viéndote en tu propio YouTube o Twitch; QnAStage.tv es donde pregunta, vota y pide entrar al aire.",
+ "<span class=\"mic\" aria-hidden=\"true\">🎙️</span> Host your Q&A": "<span class=\"mic\" aria-hidden=\"true\">🎙️</span> Organiza tu Q&A",
  "ONE QUESTION, START TO FINISH": "UNA PREGUNTA, DE PRINCIPIO A FIN",
  "From a raised hand<br><em>to on air.</em>": "De una mano levantada<br><em>al aire.</em>",
  "Follow one viewer’s question across the two screens of a show: the page your audience opens, and the queue you run it from.": "Sigue la pregunta de un espectador por las dos pantallas de un programa: la página que abre tu público y la cola desde la que tú lo conduces.",
@@ -98,7 +99,7 @@
  "See prices per show <span class=\"arrow\" aria-hidden=\"true\">↗</span>": "Ver precios por programa <span class=\"arrow\" aria-hidden=\"true\">↗</span>",
  "Compare single shows with weekly and monthly plans.": "Compara los programas individuales con los planes semanales y mensuales.",
  "Know other creators? Refer them and earn a share →": "¿Conoces a otros creadores? Recomiéndalos y gana una parte →",
- "Run a live Ask Me Anything (AMA) on your stream: share your page, let viewers ask and upvote, approve questions, and bring callers on air by invitation.": "Haz un AMA (pregúntame lo que quieras) en vivo: comparte tu página, que el público pregunte y vote, aprueba preguntas y lleva participantes al aire.",
+ "Run a live Q&A call-in show on your stream: share your page, let viewers ask and upvote, approve questions, and bring callers on air by invitation.": "Dirige un Q&A en vivo en tu directo: comparte tu página, deja que el público pregunte y vote, aprueba preguntas e invita a participar al aire.",
  "A viewer on a sofa sends a glowing question card from her phone along a curved path to a creator at a desk with a lit microphone, who catches it as the viewer appears on a screen behind.": "Una espectadora en un sofá envía desde su celular una tarjeta de pregunta luminosa por un camino curvo hasta un creador en su escritorio con un micrófono encendido, que la recibe mientras ella aparece en una pantalla detrás.",
  "A show, step by step": "Un programa, paso a paso",
  "On-stream mark: QnAStage.tv, at yourchannel": "Marca en pantalla: QnAStage.tv, en yourchannel",
@@ -115,6 +116,6 @@
  "What would you like to ask?": "¿Qué te gustaría preguntar?",
  "A host and one caller sharing a live microphone": "Un anfitrión y un participante comparten un micrófono en vivo",
  "Three callers seated off air beside the next question cards": "Tres participantes sentados fuera del aire junto a las próximas tarjetas de preguntas",
- "How a live AMA show works: from link to live": "Cómo funciona un AMA: del enlace al aire",
+ "How a live Q&A show works: from link to live": "Cómo funciona un Q&A en vivo: del enlace al directo",
  "Home": "Inicio"
 }

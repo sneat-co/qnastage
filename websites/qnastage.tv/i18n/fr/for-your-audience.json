@@ -1,5 +1,5 @@
 {
- "Your audience in a live AMA: ask, vote, call in — QnAStage.tv": "Votre public dans un AMA : demander, voter, intervenir — QnAStage.tv",
+ "Your audience in a live Q&A: ask, vote, call in — QnAStage.tv": "Votre public en Q&A en direct : poser, voter, appeler — QnAStage.tv",
  "Skip to content": "Aller au contenu",
  "<a href=\"/how-it-works/\">How it works</a><a href=\"/pricing/\">Pricing</a><a href=\"/for-your-audience/\" aria-current=\"page\">For your audience</a><a href=\"/guides/\">Guides</a>": "<a href=\"/how-it-works/\">Fonctionnement</a><a href=\"/pricing/\">Tarifs</a><a href=\"/for-your-audience/\" aria-current=\"page\">Votre public</a><a href=\"/guides/\">Guides</a>",
  "<span class=\"dot soft-glow\"></span>FOR YOUR AUDIENCE": "<span class=\"dot soft-glow\"></span>POUR VOTRE PUBLIC",
@@ -36,9 +36,9 @@
  "Know a creator who should run shows like this? Refer them →": "Vous connaissez un créateur qui devrait faire ce genre d’émission ? Recommandez-le →",
  "YOUR NEXT SHOW STARTS HERE": "VOTRE PROCHAINE ÉMISSION COMMENCE ICI",
  "There’s a whole room<br><em>waiting to talk.</em>": "Toute une salle<br><em>attend de parler.</em>",
- "Prepare your AMA video show now! <span class=\"arrow\" aria-hidden=\"true\">↗</span>": "Préparez votre émission AMA dès maintenant ! <span class=\"arrow\" aria-hidden=\"true\">↗</span>",
+ "Prepare your Q&A video show now! <span class=\"arrow\" aria-hidden=\"true\">↗</span>": "Préparez votre Q&A vidéo maintenant ! <span class=\"arrow\" aria-hidden=\"true\">↗</span>",
  "Your channel. Your audience. A show together.": "Votre chaîne. Votre public. Une émission ensemble.",
- "In your live AMA, viewers keep watching on YouTube or Twitch, ask and upvote on your QnAStage.tv page, and come on air by invitation.": "Dans votre AMA en direct, le public regarde sur YouTube ou Twitch, pose ses questions et vote sur votre page QnAStage.tv, et passe à l’antenne sur invitation.",
+ "In your live Q&A, viewers keep watching on YouTube or Twitch, ask and upvote on your QnAStage.tv page, and come on air by invitation.": "Dans votre Q&A en direct, le public regarde sur YouTube ou Twitch, pose et vote des questions sur QnAStage.tv et passe à l’antenne sur invitation.",
  "Viewers at home on phones and laptops raise their hands and send glowing question cards upward, while one smiling viewer appears on the stage screen.": "Des spectateurs chez eux, sur téléphone et ordinateur portable, lèvent la main et envoient vers le haut des cartes-questions lumineuses, pendant qu’un spectateur souriant apparaît sur l’écran de la scène.",
  "The audience, step by step": "Le public, étape par étape",
  "On-stream mark: QnAStage.tv, at yourchannel": "Marque à l’écran : QnAStage.tv, sur yourchannel",
@@ -56,6 +56,6 @@
  "A host and one caller sharing a live microphone": "Un animateur et un intervenant partagent un micro en direct",
  "Three callers seated off air beside the next question cards": "Trois intervenants assis hors antenne, à côté des prochaines cartes de questions",
  "Who is who": "Qui est qui",
- "Your audience in a live AMA: ask, vote, call in": "Votre public dans un AMA : demander, voter, intervenir",
+ "Your audience in a live Q&A: ask, vote, call in": "Votre public en Q&A en direct : poser, voter, appeler",
  "Home": "Accueil"
 }

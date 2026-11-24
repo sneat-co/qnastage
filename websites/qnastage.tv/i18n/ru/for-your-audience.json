@@ -1,5 +1,5 @@
 {
- "Your audience in a live AMA: ask, vote, call in — QnAStage.tv": "Зрители на AMA: спрашивают, голосуют, выходят в эфир — QnAStage.tv",
+ "Your audience in a live Q&A: ask, vote, call in — QnAStage.tv": "Ваша аудитория в живом Q&A: вопросы, голоса, эфир — QnAStage.tv",
  "Skip to content": "Перейти к содержимому",
  "<a href=\"/how-it-works/\">How it works</a><a href=\"/pricing/\">Pricing</a><a href=\"/for-your-audience/\" aria-current=\"page\">For your audience</a><a href=\"/guides/\">Guides</a>": "<a href=\"/how-it-works/\">Как это работает</a><a href=\"/pricing/\">Цены</a><a href=\"/for-your-audience/\" aria-current=\"page\">Для зрителей</a><a href=\"/guides/\">Гайды</a>",
  "<span class=\"dot soft-glow\"></span>FOR YOUR AUDIENCE": "<span class=\"dot soft-glow\"></span>ДЛЯ ЗРИТЕЛЕЙ",
@@ -36,9 +36,9 @@
  "Know a creator who should run shows like this? Refer them →": "Знаете автора, которому стоит вести такие эфиры? Порекомендуйте его →",
  "YOUR NEXT SHOW STARTS HERE": "ВАШ СЛЕДУЮЩИЙ ЭФИР НАЧИНАЕТСЯ ЗДЕСЬ",
  "There’s a whole room<br><em>waiting to talk.</em>": "Целый зал<br><em>ждёт разговора.</em>",
- "Prepare your AMA video show now! <span class=\"arrow\" aria-hidden=\"true\">↗</span>": "Подготовить AMA-видеоэфир <span class=\"arrow\" aria-hidden=\"true\">↗</span>",
+ "Prepare your Q&A video show now! <span class=\"arrow\" aria-hidden=\"true\">↗</span>": "Подготовьте ваше Q&A-видеошоу сейчас! <span class=\"arrow\" aria-hidden=\"true\">↗</span>",
  "Your channel. Your audience. A show together.": "Ваш канал. Ваши зрители. Общий эфир.",
- "In your live AMA, viewers keep watching on YouTube or Twitch, ask and upvote on your QnAStage.tv page, and come on air by invitation.": "На вашем AMA зрители смотрят стрим на YouTube или Twitch, спрашивают и голосуют на странице QnAStage.tv и выходят в эфир по приглашению.",
+ "In your live Q&A, viewers keep watching on YouTube or Twitch, ask and upvote on your QnAStage.tv page, and come on air by invitation.": "В вашем живом Q&A зрители продолжают смотреть YouTube или Twitch, задают вопросы и голосуют на странице QnAStage.tv и выходят в эфир по приглашению.",
  "Viewers at home on phones and laptops raise their hands and send glowing question cards upward, while one smiling viewer appears on the stage screen.": "Зрители дома со смартфонами и ноутбуками поднимают руки и отправляют вверх светящиеся карточки с вопросами, а улыбающийся зритель появляется на экране сцены.",
  "The audience, step by step": "Зрители шаг за шагом",
  "On-stream mark: QnAStage.tv, at yourchannel": "Значок на стриме: QnAStage.tv, канал yourchannel",
@@ -56,6 +56,6 @@
  "A host and one caller sharing a live microphone": "Ведущий и зритель в эфире у одного микрофона",
  "Three callers seated off air beside the next question cards": "Три зрителя ждут вне эфира рядом с карточками следующих вопросов",
  "Who is who": "Кто есть кто",
- "Your audience in a live AMA: ask, vote, call in": "Зрители на AMA: спрашивают, голосуют, выходят в эфир",
+ "Your audience in a live Q&A: ask, vote, call in": "Ваша аудитория в живом Q&A: вопросы, голоса, эфир",
  "Home": "Главная"
 }
