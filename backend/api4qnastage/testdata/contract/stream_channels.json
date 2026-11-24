@@ -1,0 +1,94 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/json",
+    "Vary": "Origin"
+  },
+  "body": {
+    "channels": [
+      {
+        "platform": "youtube",
+        "channelID": "UCa1",
+        "title": "Alex Live",
+        "destinations": [
+          {
+            "id": "d7Qa2m",
+            "orientation": "landscape",
+            "keyLast4": "x7Qa",
+            "platform": "youtube"
+          }
+        ],
+        "backgrounds": [],
+        "presets": [],
+        "default": {}
+      }
+    ],
+    "presets": [
+      {
+        "id": "sunrise-soft",
+        "title": "Sunrise soft",
+        "landscapeURL": "https://qnastage.tv/assets/stream-backgrounds/sunrise-soft-landscape.png",
+        "portraitURL": "https://qnastage.tv/assets/stream-backgrounds/sunrise-soft-portrait.png",
+        "thumbURL": "https://qnastage.tv/assets/stream-backgrounds/sunrise-soft-thumb.webp",
+        "preset": true
+      },
+      {
+        "id": "peach-haze",
+        "title": "Peach haze",
+        "landscapeURL": "https://qnastage.tv/assets/stream-backgrounds/peach-haze-landscape.png",
+        "portraitURL": "https://qnastage.tv/assets/stream-backgrounds/peach-haze-portrait.png",
+        "thumbURL": "https://qnastage.tv/assets/stream-backgrounds/peach-haze-thumb.webp",
+        "preset": true
+      },
+      {
+        "id": "dawn-linen",
+        "title": "Dawn linen",
+        "landscapeURL": "https://qnastage.tv/assets/stream-backgrounds/dawn-linen-landscape.png",
+        "portraitURL": "https://qnastage.tv/assets/stream-backgrounds/dawn-linen-portrait.png",
+        "thumbURL": "https://qnastage.tv/assets/stream-backgrounds/dawn-linen-thumb.webp",
+        "preset": true
+      },
+      {
+        "id": "apricot-glow",
+        "title": "Apricot glow",
+        "landscapeURL": "https://qnastage.tv/assets/stream-backgrounds/apricot-glow-landscape.png",
+        "portraitURL": "https://qnastage.tv/assets/stream-backgrounds/apricot-glow-portrait.png",
+        "thumbURL": "https://qnastage.tv/assets/stream-backgrounds/apricot-glow-thumb.webp",
+        "preset": true
+      },
+      {
+        "id": "sand-dune",
+        "title": "Sand dune",
+        "landscapeURL": "https://qnastage.tv/assets/stream-backgrounds/sand-dune-landscape.png",
+        "portraitURL": "https://qnastage.tv/assets/stream-backgrounds/sand-dune-portrait.png",
+        "thumbURL": "https://qnastage.tv/assets/stream-backgrounds/sand-dune-thumb.webp",
+        "preset": true
+      },
+      {
+        "id": "morning-mist",
+        "title": "Morning mist",
+        "landscapeURL": "https://qnastage.tv/assets/stream-backgrounds/morning-mist-landscape.png",
+        "portraitURL": "https://qnastage.tv/assets/stream-backgrounds/morning-mist-portrait.png",
+        "thumbURL": "https://qnastage.tv/assets/stream-backgrounds/morning-mist-thumb.webp",
+        "preset": true
+      },
+      {
+        "id": "honey-light",
+        "title": "Honey light",
+        "landscapeURL": "https://qnastage.tv/assets/stream-backgrounds/honey-light-landscape.png",
+        "portraitURL": "https://qnastage.tv/assets/stream-backgrounds/honey-light-portrait.png",
+        "thumbURL": "https://qnastage.tv/assets/stream-backgrounds/honey-light-thumb.webp",
+        "preset": true
+      },
+      {
+        "id": "coral-calm",
+        "title": "Coral calm",
+        "landscapeURL": "https://qnastage.tv/assets/stream-backgrounds/coral-calm-landscape.png",
+        "portraitURL": "https://qnastage.tv/assets/stream-backgrounds/coral-calm-portrait.png",
+        "thumbURL": "https://qnastage.tv/assets/stream-backgrounds/coral-calm-thumb.webp",
+        "preset": true
+      }
+    ]
+  }
+}

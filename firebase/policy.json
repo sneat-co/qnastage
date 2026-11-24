@@ -1,5 +1,5 @@
 {
-  "serverOnlyExtension": "amastage",
+  "serverOnlyExtension": "qnastage",
   "publicGlobalDocumentGets": ["showStamps"],
   "indexes": [
     {

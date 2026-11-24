@@ -7,8 +7,8 @@ export default [
   {
     ignores: [
       '**/dist',
-      // The amastage.tv landing is a dependency-free static site with its own
-      // build and tests (check-amastage-tv.yml); it ships plain browser JS.
+      // The qnastage.tv landing is a dependency-free static site with its own
+      // build and tests (check-qnastage-tv.yml); it ships plain browser JS.
       'websites/**',
       '**/.astro',
       '**/vite.config.*.timestamp*',

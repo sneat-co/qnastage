@@ -1,25 +1,25 @@
 name: Firestore product contract
 
-# A landing-only change (amastage.tv, its own check-amastage-tv.yml) skips this.
+# A landing-only change (qnastage.tv, its own check-qnastage-tv.yml) skips this.
 on:
   pull_request:
     paths-ignore:
-      - 'websites/amastage.tv/**'
-      - '.github/workflows/deploy-amastage-tv.yml'
-      - '.github/workflows/check-amastage-tv.yml'
+      - 'websites/qnastage.tv/**'
+      - '.github/workflows/deploy-qnastage-tv.yml'
+      - '.github/workflows/check-qnastage-tv.yml'
   push:
     branches: [main]
     paths-ignore:
-      - 'websites/amastage.tv/**'
-      - '.github/workflows/deploy-amastage-tv.yml'
-      - '.github/workflows/check-amastage-tv.yml'
+      - 'websites/qnastage.tv/**'
+      - '.github/workflows/deploy-qnastage-tv.yml'
+      - '.github/workflows/check-qnastage-tv.yml'
 
 permissions:
   contents: read
 
 jobs:
   firestore-product-contract:
-    name: AMAStage privacy and sweep index
+    name: QnAStage privacy and sweep index
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -60,6 +60,6 @@ jobs:
       - name: Exercise product access rules and verify the deployed index definition
         working-directory: emulatortest/privacy
         env:
-          AMASTAGE_RULES_ARTIFACT: ${{ runner.temp }}/shared-firestore/firestore.rules
-          AMASTAGE_INDEXES_ARTIFACT: ${{ runner.temp }}/shared-firestore/firestore.indexes.json
-        run: firebase emulators:exec --only firestore --config ../firebase.json --project demo-amastage "npm test --prefix '$GITHUB_WORKSPACE/emulatortest/privacy'"
+          QNASTAGE_RULES_ARTIFACT: ${{ runner.temp }}/shared-firestore/firestore.rules
+          QNASTAGE_INDEXES_ARTIFACT: ${{ runner.temp }}/shared-firestore/firestore.indexes.json
+        run: firebase emulators:exec --only firestore --config ../firebase.json --project demo-qnastage "npm test --prefix '$GITHUB_WORKSPACE/emulatortest/privacy'"

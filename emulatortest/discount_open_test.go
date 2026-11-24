@@ -14,10 +14,10 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
-	"github.com/sneat-co/amastage/backend/dal4amastage"
-	"github.com/sneat-co/amastage/backend/dbo4amastage"
-	f "github.com/sneat-co/amastage/backend/facade4amastage"
-	"github.com/sneat-co/amastage/backend/showpurchase"
+	"github.com/sneat-co/qnastage/backend/dal4qnastage"
+	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
+	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
+	"github.com/sneat-co/qnastage/backend/showpurchase"
 	"github.com/sneat-co/paymentus/backend/directcharge"
 	"github.com/sneat-co/paymentus/backend/directcharge/dcport"
 	"github.com/sneat-co/paymentus/backend/firstdiscount"
@@ -117,7 +117,7 @@ func (tx *trackedTx) DeleteMulti(ctx context.Context, keys []*record.Key) error 
 // facade's own transactions: a read must come through a live transaction
 // of the fixture's database before that transaction writes anything
 // (Firestore refuses a read after a write), a write is buffered in its
-// transaction until it commits, and both name AMAStage's product.
+// transaction until it commits, and both name QnAStage's product.
 type discChannels struct {
 	t      *testing.T
 	mu     sync.Mutex
@@ -190,7 +190,7 @@ func (discLinked) SpaceChannels(context.Context, string, string) ([]f.StreamChan
 // discMembers makes the organiser the show's owning member.
 type discMembers struct{}
 
-func (discMembers) ReadRoomMemberAccess(_ context.Context, _ dal.ReadSession, _ dal4amastage.ShowRef, uid string) (f.RoomMemberAccess, error) {
+func (discMembers) ReadRoomMemberAccess(_ context.Context, _ dal.ReadSession, _ dal4qnastage.ShowRef, uid string) (f.RoomMemberAccess, error) {
 	if uid != organiser.UserID {
 		return f.RoomMemberAccess{}, nil
 	}
@@ -199,7 +199,7 @@ func (discMembers) ReadRoomMemberAccess(_ context.Context, _ dal.ReadSession, _ 
 
 type discTier struct{}
 
-func (discTier) AudienceTier(context.Context, dal.ReadTransaction, dal4amastage.ShowRef, *dbo4amastage.ShowDbo) (string, error) {
+func (discTier) AudienceTier(context.Context, dal.ReadTransaction, dal4qnastage.ShowRef, *dbo4qnastage.ShowDbo) (string, error) {
 	return "0", nil
 }
 
@@ -219,7 +219,7 @@ type discFixture struct {
 	channels *discChannels
 	provider *paymentustest.DirectChargeFake
 	store    directcharge.DalgoStore
-	show     dal4amastage.ShowRef
+	show     dal4qnastage.ShowRef
 	quote    f.SingleShowCheckoutQuote // the last open's
 	chargeID string                    // the last charge() read's
 }
@@ -239,12 +239,12 @@ func newDiscFixture(t *testing.T) *discFixture {
 	}
 	provider := paymentustest.NewDirectChargeFake(dcport.Test, c.now())
 	store := directcharge.DalgoStore{DB: db}
-	rule := firstdiscount.AMAStageRule()
+	rule := firstdiscount.QnAStageRule()
 	n := 0
 	service, err := directcharge.New(directcharge.Config{DB: projectID + "/(default)", Store: store, Now: c.now,
 		Providers: map[dcport.Mode]dcport.Provider{dcport.Test: provider},
-		Registrations: []directcharge.Registration{{Tag: f.SingleShowChargeConsumer, DisplayName: "AMAStage show", TaxCode: "txcd_10000000",
-			SuccessURL: "https://amastage.test/paid", CancelURL: "https://amastage.test/cancel", Currency: "EUR", MaxAmount: 5900,
+		Registrations: []directcharge.Registration{{Tag: f.SingleShowChargeConsumer, DisplayName: "QnAStage show", TaxCode: "txcd_10000000",
+			SuccessURL: "https://qnastage.test/paid", CancelURL: "https://qnastage.test/cancel", Currency: "EUR", MaxAmount: 5900,
 			CheckoutLife: f.DirectCheckoutLife, Modes: []dcport.Mode{dcport.Test}, Handler: discFeedback{}, FirstDiscountRule: &rule, FirstDiscountUnits: 1}},
 		Token: func() string { n++; return fmt.Sprintf("token-%d", n) }})
 	if err != nil {
@@ -259,20 +259,20 @@ func newDiscFixture(t *testing.T) *discFixture {
 	x.f = f.NewFacade(db, f.Options{Now: c.now, Random: seededReader(), Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}, ShowEntries: showEntries{},
 		StreamChannels: discLinked{}, RoomMemberAccess: discMembers{}, SingleShowAudience: discTier{}, FirstDiscounts: svc, ChannelDiscounts: channels,
 		SingleShowCheckout: &f.SingleShowCheckoutConfig{Preparation: consumer, TaxCode: "txcd_10000000", Terms: prepTermsLocal()}})
-	k := dbo4amastage.LevelVideo
+	k := dbo4qnastage.LevelVideo
 	req := createReq("discount-open-0001")
 	req.Level = &k
-	req.Channel = &dbo4amastage.ShowChannel{Platform: "youtube", Handle: "studio_q"}
+	req.Channel = &dbo4qnastage.ShowChannel{Platform: "youtube", Handle: "studio_q"}
 	planned, _, err := x.f.CreateShow(ctx, organiser, req)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	x.show = dal4amastage.ShowRef{SpaceID: planned.SpaceID, ShowID: planned.ID}
+	x.show = dal4qnastage.ShowRef{SpaceID: planned.SpaceID, ShowID: planned.ID}
 	if _, err = x.f.SetShowDate(ctx, organiser, f.ShowDateRequest{ShowRequest: x.req(), Schedule: friday}); err != nil {
 		t.Fatalf("set date: %v", err)
 	}
 	if err = db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		return f.LinkSpaceChannel(ctx, tx, "space1", dbo4amastage.SpaceChannel{Platform: "youtube", ChannelID: discChannel})
+		return f.LinkSpaceChannel(ctx, tx, "space1", dbo4qnastage.SpaceChannel{Platform: "youtube", ChannelID: discChannel})
 	}); err != nil {
 		t.Fatalf("link: %v", err)
 	}
@@ -284,7 +284,7 @@ func prepTermsLocal() f.SingleShowCheckoutTerms {
 	return f.SingleShowCheckoutTerms{Version: "test-show-terms-3ecb874e", RefundTerms: "test-show-refunds-3ecb874e",
 		Text:       "LOCAL TEST ONLY. One individually charged video show at the displayed fixed EUR price. No live purchase or production legal approval.",
 		RefundText: "LOCAL TEST ONLY. The original show charge is returned in full if not delivered, cancelled before live, not started within 24 hours, its calendar entry deleted, or paid late after cancellation. A full return ends the show.",
-		TermsURL:   "https://github.com/sneat-co/backstage/blob/3ecb874eb2f4d8bf9b43f142416d32d6accd5ded/docs/amastage/STORAGE_SHEETS.md#sheet-b--the-show-record-and-the-charge"}
+		TermsURL:   "https://github.com/sneat-co/backstage/blob/3ecb874eb2f4d8bf9b43f142416d32d6accd5ded/docs/qnastage/STORAGE_SHEETS.md#sheet-b--the-show-record-and-the-charge"}
 }
 
 func (x *discFixture) req() f.ShowRequest {
@@ -296,7 +296,7 @@ func (x *discFixture) code() string {
 	x.t.Helper()
 	entry, err := x.invitus.CreateDiscountCode(facade.NewContextWithUserID(x.ctx, "uAnn"), f.DiscountProductID, "youtube",
 		func() dbmodels.RemoteClientInfo {
-			return dbmodels.RemoteClientInfo{HostOrApp: "amastage.test", RemoteAddr: "127.0.0.1"}
+			return dbmodels.RemoteClientInfo{HostOrApp: "qnastage.test", RemoteAddr: "127.0.0.1"}
 		})
 	if err != nil {
 		x.t.Fatal(err)
@@ -356,7 +356,7 @@ func (x *discFixture) wantClaims(code, status string) *dbo4invitus.DiscountClaim
 
 func (x *discFixture) charge() *directcharge.Record {
 	x.t.Helper()
-	show := read[dbo4amastage.ShowDbo](x.t, x.db, dal4amastage.NewShowKey(x.show))
+	show := read[dbo4qnastage.ShowDbo](x.t, x.db, dal4qnastage.NewShowKey(x.show))
 	if show.Charge == nil {
 		x.t.Fatal("the show names no charge")
 	}

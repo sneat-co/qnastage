@@ -5,9 +5,9 @@ url: https://elysiantechbridge.com/compare/ahaslides-vs-mentimeter-vs-slido/
 category: presentation interaction
 pricing: Free; Basic EUR 14 per presenter/mo yearly; Pro EUR 28
 overlap: low
-stronger_than_amastage:
+stronger_than_qnastage:
 - Well known in education and business
-weaker_than_amastage:
+weaker_than_qnastage:
 - Presentation-centric; no streaming or call-in workflow
 verdict: Low overlap; mentioned for completeness.
 sources:
@@ -23,7 +23,7 @@ last_checked: '2026-11-23'
 
 **Pricing (as published, checked 2026-11-15):** Free; Basic EUR 14 per presenter/mo yearly; Pro EUR 28
 
-**Overlap with AMAStage:** low
+**Overlap with QnAStage:** low
 
 ## Where it is stronger
 - Well known in education and business

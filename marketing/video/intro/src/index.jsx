@@ -7,7 +7,7 @@ import narration from './narration.json';
 
 function Root() {
   return [false, true].filter((audience) => !audience || narration.lines.audience).map((audience) => (
-    <Composition key={String(audience)} id={audience ? 'AMAStageIntro' : 'AMAStageIntroBaseline'} component={Film}
+    <Composition key={String(audience)} id={audience ? 'QnAStageIntro' : 'QnAStageIntroBaseline'} component={Film}
       defaultProps={{ audience }} width={1920} height={1080} fps={FPS}
       durationInFrames={buildTimeline(script, narration, audience).durationFrames} />
   ));

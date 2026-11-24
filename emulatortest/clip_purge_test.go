@@ -14,9 +14,9 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
-	"github.com/sneat-co/amastage/backend/dal4amastage"
-	"github.com/sneat-co/amastage/backend/dbo4amastage"
-	f "github.com/sneat-co/amastage/backend/facade4amastage"
+	"github.com/sneat-co/qnastage/backend/dal4qnastage"
+	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
+	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
 )
 
 type purgeObjects struct {
@@ -38,16 +38,16 @@ func TestRecordedPurgeAfterColdRestartAndAcrossSpaces(t *testing.T) {
 	ctx := context.Background()
 	db := emulatorDB(t)
 	clock := start()
-	first := dal4amastage.ShowRef{SpaceID: "space1", ShowID: "same-show"}
-	second := dal4amastage.ShowRef{SpaceID: "space2", ShowID: first.ShowID}
+	first := dal4qnastage.ShowRef{SpaceID: "space1", ShowID: "same-show"}
+	second := dal4qnastage.ShowRef{SpaceID: "space2", ShowID: first.ShowID}
 	id := "q_" + strings.Repeat("q", 18)
 	clipKey := "k_" + strings.Repeat("k", 32)
 	stamp := func(letter string) string { return "st_" + strings.Repeat(letter, 20) }
 	path := func(letter string) string { return "clip/" + stamp(letter) + "/" + clipKey }
 	store := &purgeObjects{present: map[string]bool{}, failKey: path("a") + ".jpg"}
 	o := f.Options{Now: clock.now, Video: &f.VideoOptions{Files: store, Store: store, ClipKeySecret: bytes.Repeat([]byte{1}, 32), RetryMarkedClips: true}}
-	marked := &dbo4amastage.QuestionDbo{Text: "Recorded?", Status: dbo4amastage.QuestionRejected, TextSource: dbo4amastage.TextSourceViewer,
-		Video: &dbo4amastage.QuestionVideo{ClipKey: clipKey, Purge: true, Seconds: 5, Bytes: 128, ClipTag: "clip", StillTag: "still", ClipSha: strings.Repeat("a", 64), StillSha: strings.Repeat("b", 64)}}
+	marked := &dbo4qnastage.QuestionDbo{Text: "Recorded?", Status: dbo4qnastage.QuestionRejected, TextSource: dbo4qnastage.TextSourceViewer,
+		Video: &dbo4qnastage.QuestionVideo{ClipKey: clipKey, Purge: true, Seconds: 5, Bytes: 128, ClipTag: "clip", StillTag: "still", ClipSha: strings.Repeat("a", 64), StillSha: strings.Repeat("b", 64)}}
 	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		for i := range f.SweepBatch {
 			// A different extension has identically named collections and fields.
@@ -57,13 +57,13 @@ func TestRecordedPurgeAfterColdRestartAndAcrossSpaces(t *testing.T) {
 				return err
 			}
 		}
-		for i, show := range []dal4amastage.ShowRef{first, second} {
+		for i, show := range []dal4qnastage.ShowRef{first, second} {
 			letter := []string{"a", "b"}[i]
-			showRecord := &dbo4amastage.ShowDbo{Kind: dbo4amastage.ShowKind, State: dbo4amastage.ShowStateEnded, EndedAt: &clock.t, StampID: stamp(letter), Level: &dbo4amastage.ShowLevel{Kind: dbo4amastage.LevelVideo}}
-			if err := tx.Set(ctx, record.NewRecordWithData(dal4amastage.NewShowKey(show), showRecord)); err != nil {
+			showRecord := &dbo4qnastage.ShowDbo{Kind: dbo4qnastage.ShowKind, State: dbo4qnastage.ShowStateEnded, EndedAt: &clock.t, StampID: stamp(letter), Level: &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo}}
+			if err := tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(show), showRecord)); err != nil {
 				return err
 			}
-			if err := tx.Set(ctx, record.NewRecordWithData(dal4amastage.NewQuestionKey(show, id), marked)); err != nil {
+			if err := tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewQuestionKey(show, id), marked)); err != nil {
 				return err
 			}
 		}
@@ -81,11 +81,11 @@ func TestRecordedPurgeAfterColdRestartAndAcrossSpaces(t *testing.T) {
 		_, err := worker.SweepShows(ctx, clock.t)
 		if run == 0 {
 			if err == nil || !store.present[store.failKey] || store.present[path("a")+".mp4"] || store.present[path("b")+".jpg"] ||
-				read[dbo4amastage.QuestionDbo](t, db, dal4amastage.NewQuestionKey(second, id)).Video.Purge {
+				read[dbo4qnastage.QuestionDbo](t, db, dal4qnastage.NewQuestionKey(second, id)).Video.Purge {
 				t.Fatalf("wrong first-pass disposition: err=%v files=%v", err, store.present)
 			}
 			store.failKey = ""
-		} else if err != nil || len(store.present) != 0 || read[dbo4amastage.QuestionDbo](t, db, dal4amastage.NewQuestionKey(first, id)).Video.Purge {
+		} else if err != nil || len(store.present) != 0 || read[dbo4qnastage.QuestionDbo](t, db, dal4qnastage.NewQuestionKey(first, id)).Video.Purge {
 			t.Fatalf("lost original mark after restart: %v, files %v", err, store.present)
 		}
 	}
@@ -102,13 +102,13 @@ func TestRecordedCountAndColdWorkerUseCommittedPrivateMarks(t *testing.T) {
 	show, original := publish(t, ctx, product, db, "recorded-v12-terminal-count", friday)
 	id := "q_" + strings.Repeat("p", 18)
 	key := "k_" + strings.Repeat("q", 32)
-	q := &dbo4amastage.QuestionDbo{Text: "Private?", TextSource: dbo4amastage.TextSourceViewer, Status: dbo4amastage.QuestionPending, Video: &dbo4amastage.QuestionVideo{
+	q := &dbo4qnastage.QuestionDbo{Text: "Private?", TextSource: dbo4qnastage.TextSourceViewer, Status: dbo4qnastage.QuestionPending, Video: &dbo4qnastage.QuestionVideo{
 		ClipKey: key, Seconds: 10, Bytes: 100, ClipTag: "clip", StillTag: "still", ClipSha: strings.Repeat("a", 64), StillSha: strings.Repeat("b", 64)}}
 	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if err := tx.Update(ctx, dal4amastage.NewShowKey(show), []update.Update{update.ByFieldName("state", dbo4amastage.ShowStateLive), update.ByFieldName("level", &dbo4amastage.ShowLevel{Kind: dbo4amastage.LevelVideo})}); err != nil {
+		if err := tx.Update(ctx, dal4qnastage.NewShowKey(show), []update.Update{update.ByFieldName("state", dbo4qnastage.ShowStateLive), update.ByFieldName("level", &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo})}); err != nil {
 			return err
 		}
-		return tx.Set(ctx, record.NewRecordWithData(dal4amastage.NewQuestionKey(show, id), q))
+		return tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewQuestionKey(show, id), q))
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestRecordedCountAndColdWorkerUseCommittedPrivateMarks(t *testing.T) {
 	writerOptions.Video = nil
 	writer := f.NewFacade(db, writerOptions)
 	usage, err := writer.CountUsage(ctx, show)
-	if err != nil || usage.Questions != 1 || !read[dbo4amastage.QuestionDbo](t, db, dal4amastage.NewQuestionKey(show, id)).Video.Purge {
+	if err != nil || usage.Questions != 1 || !read[dbo4qnastage.QuestionDbo](t, db, dal4qnastage.NewQuestionKey(show, id)).Video.Purge {
 		t.Fatal("terminal count lost private marker", usage, err)
 	}
 	cold := f.NewFacade(db, o)
@@ -135,7 +135,7 @@ func TestRecordedCountAndColdWorkerUseCommittedPrivateMarks(t *testing.T) {
 	}
 	store.failKey = ""
 	cold = f.NewFacade(db, o)
-	if _, err = cold.SweepShows(ctx, c.now()); err != nil || len(store.present) != 0 || read[dbo4amastage.QuestionDbo](t, db, dal4amastage.NewQuestionKey(show, id)).Video.Purge {
+	if _, err = cold.SweepShows(ctx, c.now()); err != nil || len(store.present) != 0 || read[dbo4qnastage.QuestionDbo](t, db, dal4qnastage.NewQuestionKey(show, id)).Video.Purge {
 		t.Fatal("cold recovery did not drain original", err)
 	}
 }
@@ -147,18 +147,18 @@ func TestRecordedCountLegacyBoardStampOnPhysicalQuestions(t *testing.T) {
 	product := f.NewFacade(db, f.Options{Now: c.now, Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}, ShowEntries: showEntries{}})
 	for _, kind := range []string{"typed", "hidden", "marked"} {
 		show, _ := publish(t, ctx, product, db, "legacy-typed-count-"+kind, friday)
-		key := dal4amastage.NewShowKey(show)
-		q := &dbo4amastage.QuestionDbo{Text: "Typed question?", Status: dbo4amastage.QuestionPending}
+		key := dal4qnastage.NewShowKey(show)
+		q := &dbo4qnastage.QuestionDbo{Text: "Typed question?", Status: dbo4qnastage.QuestionPending}
 		if kind != "typed" {
-			q.Status = dbo4amastage.QuestionHidden
-			q.TextSource = dbo4amastage.TextSourceViewer
-			q.Video = &dbo4amastage.QuestionVideo{ClipKey: "k_" + strings.Repeat("a", 32), Seconds: 10, Bytes: 100, ClipTag: "clip", StillTag: "still", ClipSha: strings.Repeat("a", 64), StillSha: strings.Repeat("b", 64), Purge: kind == "marked"}
+			q.Status = dbo4qnastage.QuestionHidden
+			q.TextSource = dbo4qnastage.TextSourceViewer
+			q.Video = &dbo4qnastage.QuestionVideo{ClipKey: "k_" + strings.Repeat("a", 32), Seconds: 10, Bytes: 100, ClipTag: "clip", StillTag: "still", ClipSha: strings.Repeat("a", 64), StillSha: strings.Repeat("b", 64), Purge: kind == "marked"}
 		}
 		if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-			if err := tx.Update(ctx, key, []update.Update{update.ByFieldName("state", dbo4amastage.ShowStateLive), update.ByFieldName("level", &dbo4amastage.ShowLevel{Kind: dbo4amastage.LevelVideo})}); err != nil {
+			if err := tx.Update(ctx, key, []update.Update{update.ByFieldName("state", dbo4qnastage.ShowStateLive), update.ByFieldName("level", &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo})}); err != nil {
 				return err
 			}
-			return tx.Set(ctx, record.NewRecordWithData(dal4amastage.NewQuestionKey(show, "q_"+strings.Repeat("b", 18)), q))
+			return tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewQuestionKey(show, "q_"+strings.Repeat("b", 18)), q))
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -168,7 +168,7 @@ func TestRecordedCountLegacyBoardStampOnPhysicalQuestions(t *testing.T) {
 		}
 		c.add(time.Minute)
 		if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-			return tx.Update(ctx, key, []update.Update{update.DeleteByFieldName(dbo4amastage.FieldStampID)})
+			return tx.Update(ctx, key, []update.Update{update.DeleteByFieldName(dbo4qnastage.FieldStampID)})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -177,7 +177,7 @@ func TestRecordedCountLegacyBoardStampOnPhysicalQuestions(t *testing.T) {
 			if err != nil || usage.Questions != 1 {
 				t.Fatalf("typed legacy count: %+v %v", usage, err)
 			}
-		} else if !errors.Is(err, f.ErrInvalidState) || read[dbo4amastage.ShowDbo](t, db, key).Usage != nil {
+		} else if !errors.Is(err, f.ErrInvalidState) || read[dbo4qnastage.ShowDbo](t, db, key).Usage != nil {
 			t.Fatalf("%s original lost its recovery fence: %+v %v", kind, usage, err)
 		}
 	}

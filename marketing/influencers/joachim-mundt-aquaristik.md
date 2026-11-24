@@ -23,7 +23,7 @@ ama_evidence:
 contact_route: 'Pointer only: aquaristik-hilfe.de (YouTube About)'
 timezone: Europe/Berlin (channel country Germany)
 region: Europe
-why_fit: '676 numbered live Q&As and an existing segment where viewers present their own tank live: that is a call-in from the audience, which AMAStage''s backstage queue makes safe and smooth; upvotes would surface the most common water-chemistry questions. Runs German and English episodes. Adds Europe.'
+why_fit: '676 numbered live Q&As and an existing segment where viewers present their own tank live: that is a call-in from the audience, which QnAStage''s backstage queue makes safe and smooth; upvotes would surface the most common water-chemistry questions. Runs German and English episodes. Adds Europe.'
 priority: high
 top10_rank: null
 outreach_status: not_contacted
@@ -47,7 +47,7 @@ last_checked: '2026-11-24'
 - 2026-11-16: "LIVE - mit Q&A #675"; the Streams tab shows numbered lives #665-#676, some run in English ("Ask the Aquarium Pro") — https://www.youtube.com/watch?v=5_Hh1mh8Elc
 
 ## Why they fit
-676 numbered live Q&As and an existing segment where viewers present their own tank live: that is a call-in from the audience, which AMAStage's backstage queue makes safe and smooth; upvotes would surface the most common water-chemistry questions. Runs German and English episodes. Adds Europe.
+676 numbered live Q&As and an existing segment where viewers present their own tank live: that is a call-in from the audience, which QnAStage's backstage queue makes safe and smooth; upvotes would surface the most common water-chemistry questions. Runs German and English episodes. Adds Europe.
 
 ## Flags
 Sells products in his own shop and Amazon storefront (commercial intent, fine); camera by family member

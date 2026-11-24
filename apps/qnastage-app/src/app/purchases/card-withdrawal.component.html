@@ -1,0 +1,179 @@
+@if (wallet(); as w) {
+  <section aria-labelledby="withdrawal-heading">
+    <h2 id="withdrawal-heading">Withdraw to a card</h2>
+    <p>
+      Available in your shared euro balance:
+      <strong>{{ w.availableMinor / 100 | currency: 'EUR' }}</strong>
+    </p>
+    <p>
+      Test payments only. Withdrawals go to a card used for an eligible QnAStage
+      payment.
+    </p>
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+    }
+    @if (message()) {
+      <p role="status">{{ message() }}</p>
+    }
+    @if (pendingRequest() || recovering()) {
+      <button [disabled]="busy()" (click)="recover()">
+        Check original request
+      </button>
+    }
+    @if (!recovering() && w.availableMinor > 0 && !stale()) {
+      @if (quote(); as q) {
+        @if (q.selected; as selected) {
+          <p>
+            Withdraw
+            <strong>{{ q.amountMinor / 100 | currency: 'EUR' }}</strong> to your
+            original card ending in <strong>{{ selected.last4 }}</strong
+            >?
+          </p>
+          @if (q.options.length > 1) {
+            <label
+              >Original payment
+              <select
+                #source
+                [disabled]="busy()"
+                [value]="selected.sourceID"
+                (change)="preview(source.value)"
+              >
+                @for (option of q.options; track option.sourceID) {
+                  <option
+                    [value]="option.sourceID"
+                    [disabled]="option.maxMinor < q.amountMinor"
+                  >
+                    Card ending in {{ option.last4 }} · up to
+                    {{ option.maxMinor / 100 | currency: 'EUR' }}
+                  </option>
+                }
+              </select>
+            </label>
+          }
+          @if (sameRequest()) {
+            <button class="confirm" [disabled]="busy()" (click)="confirm()">
+              Confirm withdrawal
+            </button>
+          } @else {
+            <p role="alert">
+              A previous withdrawal is still awaiting confirmation. Only its
+              original amount and card can be retried.
+            </p>
+          }
+        } @else {
+          <p>No eligible original payment covers this amount.</p>
+          @if (q.options.length) {
+            <ul>
+              @for (option of q.options; track option.sourceID) {
+                <li>
+                  Card ending in {{ option.last4 }} · up to
+                  {{ option.maxMinor / 100 | currency: 'EUR' }}
+                </li>
+              }
+            </ul>
+          }
+        }
+        <button [disabled]="busy()" (click)="edit(amount())">
+          Change amount
+        </button>
+      } @else {
+        <form (submit)="$event.preventDefault(); preview()">
+          <label
+            >Amount in euros
+            <input
+              #value
+              inputmode="decimal"
+              required
+              [value]="amount()"
+              [disabled]="busy()"
+              (input)="edit(value.value)"
+            />
+          </label>
+          <button type="submit" [disabled]="busy()">Review withdrawal</button>
+        </form>
+      }
+    }
+    @if (busy()) {
+      <p role="status">Checking withdrawal…</p>
+    }
+    @if (w.operations.length) {
+      <h3>Your card withdrawals</h3>
+      <ul>
+        @for (op of w.operations; track op.operationID) {
+          <li>
+            <strong>{{ op.amountMinor / 100 | currency: 'EUR' }}</strong> ·
+            {{ labels[op.status] }}
+            @if (op.createdAt) {
+              <p>
+                Requested
+                <time [attr.datetime]="op.createdAt">{{
+                  op.createdAt | date: 'medium'
+                }}</time>
+              </p>
+            }
+            @switch (op.status) {
+              @case ('reserved') {
+                <p>You can cancel before the payment is sent.</p>
+                <button [disabled]="busy()" (click)="update(op, 'cancel')">
+                  Cancel withdrawal
+                </button>
+              }
+              @case ('processing') {
+                @if (op.needsReview) {
+                  <p>
+                    Your card refund still needs confirmation. The amount is
+                    held in your wallet until the payment provider confirms the
+                    result.
+                  </p>
+                  @if (supportEmail) {
+                    <a
+                      [href]="
+                        'mailto:' +
+                        supportEmail +
+                        '?subject=Card%20withdrawal%20' +
+                        encodeReference(op.operationID)
+                      "
+                      >Contact support about this withdrawal</a
+                    >
+                  }
+                } @else {
+                  <p>
+                    Your withdrawal is being processed. The amount is still
+                    held.
+                  </p>
+                }
+                <details>
+                  <summary>Withdrawal reference</summary>
+                  <code style="overflow-wrap: anywhere">{{
+                    op.operationID
+                  }}</code>
+                </details>
+              }
+              @case ('canceled') {
+                <p>The reserved amount was released to your balance.</p>
+              }
+              @case ('failed') {
+                <p>The amount was returned to your balance.</p>
+              }
+            }
+            @if (
+              op.status === 'reserved' ||
+              op.status === 'processing' ||
+              op.status === 'succeeded'
+            ) {
+              @if (retryRequest(op)) {
+                <button [disabled]="busy()" (click)="update(op, 'retry')">
+                  Retry original withdrawal
+                </button>
+              }
+              <button [disabled]="busy()" (click)="update(op, 'check')">
+                Check status
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+    <button [disabled]="busy()" (click)="refresh()">Refresh balance</button>
+  </section>
+}

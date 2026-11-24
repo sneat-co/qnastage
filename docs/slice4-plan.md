@@ -1,9 +1,9 @@
 # Backend slice 4: plan (the HTTP layer)
 
-Date: 2026-11-15. Source of truth: `sneat-co/backstage` main, `docs/amastage/STORAGE_SHEETS.md`
+Date: 2026-11-15. Source of truth: `sneat-co/backstage` main, `docs/qnastage/STORAGE_SHEETS.md`
 **revision 14** (Appendix P for routes and caching, Appendix T for the steps, Appendix A for limits),
 the owner's answers of 2026-11-15 built in slice 3, and the frontend contracts written against the
-sheet: `libs/extensions/amastage/runtime/src/lib/audience/audience-source.ts`,
+sheet: `libs/extensions/qnastage/runtime/src/lib/audience/audience-source.ts`,
 `board/board-answers.ts`, `board/labelled-error.ts` (PR #6) and `host/host-source.ts` (PR #8, the
 host lane's report). The conventions of `docs/slice1-plan.md` … `docs/slice3-plan.md` hold.
 **Nothing here adds a record, field, path, value or index.**
@@ -25,7 +25,7 @@ anonymous (guest) submit, subscribe, planning / publish / cancel / start steps, 
   origin and sets `Access-Control-Allow-Origin`).
 - Paths with parameters: `sneat-go/pkg/modules/eventius/module.go` registers one catch-all per
   method (`/v0/api4eventius/*path`) and lets its own Go `http.ServeMux` match the full path, so
-  `r.PathValue` works. AMAStage does the same: `GET` and `POST` on `/v0/amastage/*path`.
+  `r.PathValue` works. QnAStage does the same: `GET` and `POST` on `/v0/qnastage/*path`.
 - Sign-in: `apicore.VerifyRequest` (origin, then the host's `apicore.GetAuthTokenFromHttpRequest`)
   puts the verified token in the context; the user ID is `sneatauth.AuthTokenFromContext(ctx).UID`.
   Nothing in a body names the caller.
@@ -33,9 +33,9 @@ anonymous (guest) submit, subscribe, planning / publish / cancel / start steps, 
   and the count flights are instance memory): built once, on the first request, from
   `facade.GetSneatDB` (as `sneat-go/pkg/modules/bookius/bookiusext` builds its handler lazily).
 
-Package `api4amastage` holds the routes, decoding, the error table and the cache headers.
-`amastageext.Extension(options...)` registers them and takes the host's ports as options;
-`amastageext.Shutdown(ctx)` calls the facade's `Shutdown`.
+Package `api4qnastage` holds the routes, decoding, the error table and the cache headers.
+`qnastageext.Extension(options...)` registers them and takes the host's ports as options;
+`qnastageext.Shutdown(ctx)` calls the facade's `Shutdown`.
 
 ## 2. Routes
 
@@ -43,21 +43,21 @@ All under `/v0/`. "Code" is the 6-character show code (Sheet D).
 
 | Method | Path | Sign-in | Facade | Cache headers |
 |---|---|---|---|---|
-| GET | `amastage/board/{code}/live` | none | `LiveByCode` | `Cache-Control: public, max-age=0`; `CDN-Cache-Control: public, max-age=N`, N = 5 (live, ending), 60 (scheduled, from 1 h before the start), 300 (scheduled earlier, ended, cancelled); `ETag` of the answer without `asOf`; `X-Amastage-As-Of` |
-| GET | `amastage/board/{code}/list/{V}` | none | `ListByCode` | `Cache-Control: no-store`; `CDN-Cache-Control: public, max-age=60`; "not yet": `no-store` only |
-| GET | `amastage/board/{code}/page/{k}/{V}` | none | `PageByCode` | as list; k not a closed page: 404 with both labels, kept 60 s |
-| POST | `amastage/submit_question` | yes | `SubmitQuestionByCode` | `private, no-store` |
-| POST | `amastage/vote` | yes | `VoteByCode` | `private, no-store` |
-| POST | `amastage/withdraw_question` | yes | `RemoveOwnQuestionByCode` (new wrapper) | `private, no-store` |
-| GET | `amastage/my_questions?code=` | yes | `MyQuestionsByCode` | `private, no-store` (the author-only exception, below) |
-| GET | `amastage/host/{code}/board` | moderator+ | `HostBoardByCode` (new read) | `private, no-store` |
-| POST | `amastage/approve_question` | moderator+ | `ApproveQuestionByCode` (T3) | `private, no-store` |
-| POST | `amastage/reject_question` | moderator+ | `RejectQuestionByCode` (T4) | `private, no-store` |
-| POST | `amastage/hide_question` | moderator+ | `HideQuestionByCode` (T4b) | `private, no-store` |
-| POST | `amastage/present_question` | host+ | `PresentQuestionByCode` (T5) | `private, no-store` |
-| POST | `amastage/finish_question` | host+ | `FinishQuestionByCode` (T5) | `private, no-store` |
-| POST | `amastage/set_submissions` | host+ | `SetSubmissionsByCode` (T5) | `private, no-store` |
-| POST | `amastage/end_show` | host+ | `EndShowByCode` (T7) | `private, no-store` |
+| GET | `qnastage/board/{code}/live` | none | `LiveByCode` | `Cache-Control: public, max-age=0`; `CDN-Cache-Control: public, max-age=N`, N = 5 (live, ending), 60 (scheduled, from 1 h before the start), 300 (scheduled earlier, ended, cancelled); `ETag` of the answer without `asOf`; `X-Qnastage-As-Of` |
+| GET | `qnastage/board/{code}/list/{V}` | none | `ListByCode` | `Cache-Control: no-store`; `CDN-Cache-Control: public, max-age=60`; "not yet": `no-store` only |
+| GET | `qnastage/board/{code}/page/{k}/{V}` | none | `PageByCode` | as list; k not a closed page: 404 with both labels, kept 60 s |
+| POST | `qnastage/submit_question` | yes | `SubmitQuestionByCode` | `private, no-store` |
+| POST | `qnastage/vote` | yes | `VoteByCode` | `private, no-store` |
+| POST | `qnastage/withdraw_question` | yes | `RemoveOwnQuestionByCode` (new wrapper) | `private, no-store` |
+| GET | `qnastage/my_questions?code=` | yes | `MyQuestionsByCode` | `private, no-store` (the author-only exception, below) |
+| GET | `qnastage/host/{code}/board` | moderator+ | `HostBoardByCode` (new read) | `private, no-store` |
+| POST | `qnastage/approve_question` | moderator+ | `ApproveQuestionByCode` (T3) | `private, no-store` |
+| POST | `qnastage/reject_question` | moderator+ | `RejectQuestionByCode` (T4) | `private, no-store` |
+| POST | `qnastage/hide_question` | moderator+ | `HideQuestionByCode` (T4b) | `private, no-store` |
+| POST | `qnastage/present_question` | host+ | `PresentQuestionByCode` (T5) | `private, no-store` |
+| POST | `qnastage/finish_question` | host+ | `FinishQuestionByCode` (T5) | `private, no-store` |
+| POST | `qnastage/set_submissions` | host+ | `SetSubmissionsByCode` (T5) | `private, no-store` |
+| POST | `qnastage/end_show` | host+ | `EndShowByCode` (T7) | `private, no-store` |
 
 Where the sheet says it: S4 and "Who caches what" (list and pages 60 s at Cloudflare, browsers
 `no-store`; "not yet" not kept; `live` kept by Cloudflare for its state's period, `max-age=0` for
@@ -224,7 +224,7 @@ learns nothing about a code; a signed-in non-member gets 403 for a show whose co
 - No internal IDs: a scenario calls every route (successes and errors), and every body and header
   is scanned for the Space ID, the happening ID, every account ID and the claim's target.
 - The contract: one golden file per route's answer (status, cache headers, body) under
-  `api4amastage/testdata/contract/`; `go test ./api4amastage -update` rewrites them, so a change of
+  `api4qnastage/testdata/contract/`; `go test ./api4qnastage -update` rewrites them, so a change of
   shape shows in review and the TS client is aligned in the same PR.
 - Facade: the by-code wrappers' refusal order, the board read (order, the 50 cap, "more", roles,
   the header port, after End, a storage fault).
@@ -232,8 +232,8 @@ learns nothing about a code; a signed-in non-member gets 403 for a show whose co
 
 ## 6. Owner and coordinator items
 
-- The brief named the public routes `amastage/live/{code}`, `list/{code}`, `page/{code}/{n}`; the
-  sheet (Appendix P, Routes) and the TS client use `amastage/board/{code}/live`,
+- The brief named the public routes `qnastage/live/{code}`, `list/{code}`, `page/{code}/{n}`; the
+  sheet (Appendix P, Routes) and the TS client use `qnastage/board/{code}/live`,
   `…/list/{V}`, `…/page/{k}/{V}`. Built as the sheet and the client say.
 - The brief asked for not-found on cancelled codes; the sheet's "By show state" answers a cancelled
   show's `live` with its state, kept 5 minutes, and the pre-show page (PR #12) shows "cancelled".
@@ -251,8 +251,8 @@ routes answer the same not-found as for any unknown code after the 60 s memory.
 `httphost/wrap.go`: `allowedOrigin` then `Set("Access-Control-Allow-Origin", origin)`). But
 `WrapWith` answers a foreign `Origin` with its own plain-text 403 before the handler runs, so
 "identical for a foreign Origin" holds only once the wiring does one of: register
-`/v0/amastage/board/*` without `WrapWith`'s origin check, or have the Worker drop `Origin` on the
-origin fetch of `/v0/amastage/board/*` (they carry no credentials). The host's httprouter
+`/v0/qnastage/board/*` without `WrapWith`'s origin check, or have the Worker drop `Origin` on the
+origin fetch of `/v0/qnastage/board/*` (they carry no credentials). The host's httprouter
 redirects only when no route matches; the catch-all always matches, so path cleaning is the
 handler's (done).
 

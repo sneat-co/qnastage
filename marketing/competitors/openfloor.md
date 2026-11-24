@@ -5,10 +5,10 @@ url: https://openfloor.app/
 category: Event Q&A with AI grouping and moderation
 pricing: Not read
 overlap: medium
-stronger_than_amastage:
+stronger_than_qnastage:
 - Automatic grouping of similar questions
 - AI and topic-based moderation lighten the moderator's load
-weaker_than_amastage:
+weaker_than_qnastage:
 - Built for sessions and events, not YouTube/Twitch creator shows
 - No video questions or call-ins found
 verdict: Another sign that AI de-duplication and moderation are becoming table stakes in Q&A tools. Low threat for creator call-in shows today.
@@ -24,7 +24,7 @@ last_checked: '2026-11-20'
 
 **Pricing (as published, checked 2026-11-20):** Not read
 
-**Overlap with AMAStage:** medium
+**Overlap with QnAStage:** medium
 
 ## Where it is stronger
 - Automatic grouping of similar questions

@@ -1,0 +1,28 @@
+{
+  "status": 200,
+  "headers": {
+    "Access-Control-Allow-Origin": "*",
+    "CDN-Cache-Control": "public, max-age=300",
+    "Cache-Control": "public, max-age=0",
+    "Content-Type": "application/json",
+    "ETag": "\"17e04b36459f9421a755068c4e3d3731\"",
+    "X-Qnastage-As-Of": "2026-11-20T18:00:12.1Z"
+  },
+  "body": {
+    "v": 3,
+    "removedAt": 3,
+    "header": {
+      "title": "AMA: home studios",
+      "description": "We talk about home studios.",
+      "code": "rc8zf4"
+    },
+    "state": "cancelled",
+    "submissions": "closed",
+    "mode": "listen",
+    "stampID": "st_rq1BbfXLST4CTCxYmyNV",
+    "counts": {},
+    "asOf": "2026-11-20T18:00:12.1Z",
+    "pollSeconds": 0,
+    "onAir": false
+  }
+}

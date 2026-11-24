@@ -1,7 +1,7 @@
 # Backend slice 3: plan
 
 Date: 2026-11-15. Source of truth: `sneat-co/backstage` main `32e23bd6`,
-`docs/amastage/STORAGE_SHEETS.md` **revision 14**, which records the owner's answers of 2026-11-15
+`docs/qnastage/STORAGE_SHEETS.md` **revision 14**, which records the owner's answers of 2026-11-15
 marked "approved 2026-11-15, not built yet". This slice builds them. The conventions of
 `docs/slice1-plan.md` and `docs/slice2-plan.md` hold: field updates only on existing records, the
 prefix-path guard, a fault at every storage operation leaves every record byte-identical, unknown
@@ -143,7 +143,7 @@ the vote's 5 s copy and 10 s deadline. Sign-in is checked before the code is loo
 - Statement coverage 100% (CI gate, `-race`).
 - Mutants: at least 20 on the new code, run by hand; killed and survived listed in the PR.
 - The `emulatortest/` scenario gains pause, reopen, present over the one on air and hide on air; it
-  runs once locally on the Firestore emulator (project `demo-amastage`).
+  runs once locally on the Firestore emulator (project `demo-qnastage`).
 
 ## Owner questions
 

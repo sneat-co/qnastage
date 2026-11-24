@@ -10,16 +10,16 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
-	"github.com/sneat-co/amastage/backend/dal4amastage"
-	d "github.com/sneat-co/amastage/backend/dbo4amastage"
-	p "github.com/sneat-co/amastage/backend/purchase4amastage"
+	"github.com/sneat-co/qnastage/backend/dal4qnastage"
+	d "github.com/sneat-co/qnastage/backend/dbo4qnastage"
+	p "github.com/sneat-co/qnastage/backend/purchase4qnastage"
 	"github.com/stretchr/testify/require"
 )
 
 func TestSealedDestinationReportOnFirestore(t *testing.T) {
 	db, ctx := emulatorDB(t), t.Context()
-	ref := dal4amastage.ShowRef{SpaceID: "space1", ShowID: "verified"}
-	key := dal4amastage.NewShowKey(ref)
+	ref := dal4qnastage.ShowRef{SpaceID: "space1", ShowID: "verified"}
+	key := dal4qnastage.NewShowKey(ref)
 	start := time.Date(2026, 11, 15, 14, 2, 1, 123000000, time.UTC)
 	end := start.Add(12 * time.Minute)
 	show := &d.ShowDbo{StampID: "stamp", State: d.ShowStateEnded, LiveAt: &start, EndedAt: &end, Level: &d.ShowLevel{Kind: d.LevelVideo}, Stream: &d.ShowStream{
@@ -32,7 +32,7 @@ func TestSealedDestinationReportOnFirestore(t *testing.T) {
 		return tx.Update(ctx, key, []update.Update{update.ByFieldPath([]string{"stream", "futureFact"}, true)})
 	}))
 	output := p.DestinationReceipt{Label: "private-event", Complete: true, OriginalID: "bound", ReceiverID: "bound"}
-	destination := p.FinalDestinationReader(func(_ context.Context, tx dal.ReadTransaction, requested dal4amastage.ShowRef) (p.FinalDestinationReport, error) {
+	destination := p.FinalDestinationReader(func(_ context.Context, tx dal.ReadTransaction, requested dal4qnastage.ShowRef) (p.FinalDestinationReport, error) {
 		require.NotNil(t, tx)
 		require.Equal(t, ref, requested)
 		return p.FinalDestinationReport{Show: ref, StampID: "stamp", ProviderStreamID: "stream", Sealed: true, LiveAt: start, EndedAt: end, Destinations: []p.DestinationReceipt{output}}, nil

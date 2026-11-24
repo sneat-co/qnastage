@@ -11,5 +11,5 @@ export const stills = ({ scene, action }) => [
   [action.request + 1.05, 'Walk to the stage'], [action.control + 0.55, 'Closed barrier'], [action.release + 0.47, 'Question in flight'],
   [action.arrive + 0.26, 'Question reaches the stage'], [action.mic + 0.15, 'Microphone check'],
   [action.briefing + 0.67, 'Co-host briefing'], [action.bring + 0.17, 'Host brings caller on air'],
-  [scene.exchange + 1.18, 'On-air exchange'], [scene.brand + 2.35, 'AMAStage.tv'],
+  [scene.exchange + 1.18, 'On-air exchange'], [scene.brand + 2.35, 'QnAStage.tv'],
 ].map(([time, label]) => [Math.round(time * FPS) / FPS, label]);

@@ -1,0 +1,15 @@
+{
+  "name": "qnastage-app-e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/qnastage-app-e2e/src",
+  "implicitDependencies": [
+    "qnastage-app"
+  ],
+  "// targets": "to see all targets run: nx show project qnastage-app-e2e --web",
+  "targets": {},
+  "tags": [
+    "domain:qnastage",
+    "layer:e2e"
+  ]
+}

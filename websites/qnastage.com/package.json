@@ -1,0 +1,14 @@
+{
+  "name": "qnastage-com-site",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "qnastage.com — SPA hub promoting QnAStage.tv (video Q&A sessions) and QnAStage.app (text questions)",
+  "scripts": {
+    "test": "node --test spa.test.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

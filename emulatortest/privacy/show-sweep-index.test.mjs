@@ -5,8 +5,8 @@ import { isDeepStrictEqual } from 'node:util';
 
 const policy = JSON.parse(readFileSync(new URL('../../firebase/policy.json', import.meta.url), 'utf8'));
 
-test('AMAStage declares its extension as server-only', () => {
- assert.equal(policy.serverOnlyExtension, 'amastage');
+test('QnAStage declares its extension as server-only', () => {
+ assert.equal(policy.serverOnlyExtension, 'qnastage');
 });
 
 test('the deployed index includes the product declaration for DueShowsQuery', () => {
@@ -19,7 +19,7 @@ test('the deployed index includes the product declaration for DueShowsQuery', ()
   ],
  };
  const declaration = policy.indexes.find(index => isDeepStrictEqual(index, sweep));
- assert.ok(declaration, 'AMAStage policy must index kind ASC, sweepAt ASC on the shows collection group');
- const deployed = JSON.parse(readFileSync(process.env.AMASTAGE_INDEXES_ARTIFACT, 'utf8'));
- assert.ok(deployed.indexes.some(index => isDeepStrictEqual(index, declaration)), 'Missing declared AMAStage show sweep index from deployment');
+ assert.ok(declaration, 'QnAStage policy must index kind ASC, sweepAt ASC on the shows collection group');
+ const deployed = JSON.parse(readFileSync(process.env.QNASTAGE_INDEXES_ARTIFACT, 'utf8'));
+ assert.ok(deployed.indexes.some(index => isDeepStrictEqual(index, declaration)), 'Missing declared QnAStage show sweep index from deployment');
 });

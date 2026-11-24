@@ -6,7 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/sneat-co/amastage/backend/showpurchase"
+	"github.com/sneat-co/qnastage/backend/showpurchase"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -24,11 +24,11 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/dalgo2firestore"
 	"github.com/dal-go/record"
-	"github.com/sneat-co/amastage/backend/api4amastage"
-	"github.com/sneat-co/amastage/backend/dal4amastage"
-	"github.com/sneat-co/amastage/backend/dbo4amastage"
-	f "github.com/sneat-co/amastage/backend/facade4amastage"
-	"github.com/sneat-co/amastage/backend/purchase4amastage"
+	"github.com/sneat-co/qnastage/backend/api4qnastage"
+	"github.com/sneat-co/qnastage/backend/dal4qnastage"
+	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
+	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
+	"github.com/sneat-co/qnastage/backend/purchase4qnastage"
 	"github.com/sneat-co/paymentus/backend/directcharge"
 	"github.com/sneat-co/paymentus/backend/directcharge/dcport"
 	"github.com/sneat-co/paymentus/backend/directcharge/dcstripe"
@@ -49,22 +49,22 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-const prepProject = "demo-amastage-direct-prepare"
-const prepSpace coretypes.SpaceID = "testamastage"
+const prepProject = "demo-qnastage-direct-prepare"
+const prepSpace coretypes.SpaceID = "testqnastage"
 const prepUser = "local-organizer"
-const prepBearer = "amastage-local-organizer-test"
+const prepBearer = "qnastage-local-organizer-test"
 const prepCheckoutURL = "https://checkout.stripe.com/c/pay/cs_test_local_rehearsal"
-const prepSuccessURL = "https://amastage.test/purchases?singleShowCheckout=success"
-const prepCancelURL = "https://amastage.test/purchases?singleShowCheckout=cancel"
+const prepSuccessURL = "https://qnastage.test/purchases?singleShowCheckout=success"
+const prepCancelURL = "https://qnastage.test/purchases?singleShowCheckout=cancel"
 
 // These are LOCAL TEST versions of the approved commercial rules, not final
 // organizer legal terms. Sources are immutable Backstage records: Sheet B and
 // decision 6 at 3ecb874eb2f4d8bf9b43f142416d32d6accd5ded.
 func prepTerms() f.SingleShowCheckoutTerms {
-	const source = "https://github.com/sneat-co/backstage/blob/3ecb874eb2f4d8bf9b43f142416d32d6accd5ded/docs/amastage/STORAGE_SHEETS.md"
+	const source = "https://github.com/sneat-co/backstage/blob/3ecb874eb2f4d8bf9b43f142416d32d6accd5ded/docs/qnastage/STORAGE_SHEETS.md"
 	return f.SingleShowCheckoutTerms{
 		Version: "test-show-terms-3ecb874e", RefundTerms: "test-show-refunds-3ecb874e",
-		Text:       "LOCAL TEST REHEARSAL: no live purchase. One individual AMAStage.tv video show is charged once at the displayed fixed EUR price and audience level. The charge belongs to this show and its original payer. These TEST commercial terms come from approved Sheet B and decision 6; final organizer legal terms are not available.",
+		Text:       "LOCAL TEST REHEARSAL: no live purchase. One individual QnAStage.tv video show is charged once at the displayed fixed EUR price and audience level. The charge belongs to this show and its original payer. These TEST commercial terms come from approved Sheet B and decision 6; final organizer legal terms are not available.",
 		RefundText: "LOCAL TEST REHEARSAL: the full original show charge is returned when the show is not delivered, cancelled before going live, does not start within 24 hours of its scheduled start, its calendar entry is deleted, or payment arrives after cancellation or the no-start deadline. A full refund cancels or ends the show; a partial refund leaves it. Paymentus owns refund execution. These are the approved decision 6 and Sheet B commercial rules.",
 		TermsURL:   source + "#sheet-b--the-show-record-and-the-charge", RefundTermsURL: source + "#individual-show-charges",
 	}
@@ -141,7 +141,7 @@ func (c *prepTime) tick()          { c.mu.Lock(); c.at = c.at.Add(2 * time.Secon
 // owner/admin authority. It supplies the real owning transaction, not a role map.
 type prepMembers struct{ db dal.DB }
 
-func (a prepMembers) ReadRoomMemberAccess(ctx context.Context, tx dal.ReadSession, show dal4amastage.ShowRef, uid string) (f.RoomMemberAccess, error) {
+func (a prepMembers) ReadRoomMemberAccess(ctx context.Context, tx dal.ReadSession, show dal4qnastage.ShowRef, uid string) (f.RoomMemberAccess, error) {
 	_, user, err := dal4spaceus.ReadSpaceManagerInSession(ctx, tx, show.SpaceID, uid)
 	if err != nil {
 		return f.RoomMemberAccess{}, f.ErrShowNotFound
@@ -165,10 +165,10 @@ func (a prepMembers) SpaceRoles(ctx context.Context, uid string, space coretypes
 // seeds its approved native location; unrelated mutation APIs fail closed.
 type prepCalendar struct{ db dal.DB }
 
-func prepEntryKey(show dal4amastage.ShowRef) *record.Key {
+func prepEntryKey(show dal4qnastage.ShowRef) *record.Key {
 	return record.NewKeyWithParentAndID(record.NewKeyWithParentAndID(coretypes.NewSpaceKey(show.SpaceID), "ext", "calendarius"), "happenings", show.ShowID)
 }
-func (a prepCalendar) ShowEntryBrief(ctx context.Context, tx dal.ReadwriteTransaction, show dal4amastage.ShowRef) (*calendariusmodels.HappeningBrief, error) {
+func (a prepCalendar) ShowEntryBrief(ctx context.Context, tx dal.ReadwriteTransaction, show dal4qnastage.ShowRef) (*calendariusmodels.HappeningBrief, error) {
 	b := new(calendariusmodels.HappeningBrief)
 	err := tx.Get(ctx, record.NewRecordWithData(prepEntryKey(show), b))
 	if record.IsNotFound(err) {
@@ -178,27 +178,27 @@ func (a prepCalendar) ShowEntryBrief(ctx context.Context, tx dal.ReadwriteTransa
 }
 func (a prepCalendar) HappeningBrief(ctx context.Context, space coretypes.SpaceID, id string) (out *calendariusmodels.HappeningBrief, err error) {
 	err = a.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		out, err = a.ShowEntryBrief(ctx, tx, dal4amastage.ShowRef{SpaceID: space, ShowID: id})
+		out, err = a.ShowEntryBrief(ctx, tx, dal4qnastage.ShowRef{SpaceID: space, ShowID: id})
 		return err
 	})
 	return
 }
-func (prepCalendar) CreateShowEntry(context.Context, dal.ReadwriteTransaction, string, dal4amastage.ShowRef, string, f.ShowSchedule) error {
+func (prepCalendar) CreateShowEntry(context.Context, dal.ReadwriteTransaction, string, dal4qnastage.ShowRef, string, f.ShowSchedule) error {
 	return f.ErrCalendarUnavailable
 }
-func (prepCalendar) UpdateShowEntrySchedule(context.Context, dal.ReadwriteTransaction, string, dal4amastage.ShowRef, f.ShowSchedule) error {
+func (prepCalendar) UpdateShowEntrySchedule(context.Context, dal.ReadwriteTransaction, string, dal4qnastage.ShowRef, f.ShowSchedule) error {
 	return f.ErrCalendarUnavailable
 }
-func (prepCalendar) UpdateShowEntryTitle(context.Context, dal.ReadwriteTransaction, string, dal4amastage.ShowRef, string) error {
+func (prepCalendar) UpdateShowEntryTitle(context.Context, dal.ReadwriteTransaction, string, dal4qnastage.ShowRef, string) error {
 	return f.ErrCalendarUnavailable
 }
-func (prepCalendar) DeleteShowEntry(context.Context, dal.ReadwriteTransaction, string, dal4amastage.ShowRef) error {
+func (prepCalendar) DeleteShowEntry(context.Context, dal.ReadwriteTransaction, string, dal4qnastage.ShowRef) error {
 	return f.ErrCalendarUnavailable
 }
-func (prepCalendar) CancelShowEntry(context.Context, dal.ReadwriteTransaction, string, dal4amastage.ShowRef, string) error {
+func (prepCalendar) CancelShowEntry(context.Context, dal.ReadwriteTransaction, string, dal4qnastage.ShowRef, string) error {
 	return f.ErrCalendarUnavailable
 }
-func (prepCalendar) CancelShowEntryBySystem(context.Context, dal.ReadwriteTransaction, dal4amastage.ShowRef, string) error {
+func (prepCalendar) CancelShowEntryBySystem(context.Context, dal.ReadwriteTransaction, dal4qnastage.ShowRef, string) error {
 	return f.ErrCalendarUnavailable
 }
 
@@ -317,9 +317,9 @@ type prepFixture struct {
 	db        *prepObservedDB
 	clock     *prepTime
 	wire      *prepWire
-	api       *api4amastage.API
+	api       *api4qnastage.API
 	options   f.Options
-	show      dal4amastage.ShowRef
+	show      dal4qnastage.ShowRef
 	code      string
 	charge    string
 }
@@ -331,7 +331,7 @@ func prepVerify(t *testing.T) {
 		switch r.Header.Get("Authorization") {
 		case "Bearer " + prepBearer:
 			return &sneatauth.Token{UID: prepUser}, nil
-		case "Bearer amastage-local-admin-test":
+		case "Bearer qnastage-local-admin-test":
 			return &sneatauth.Token{UID: "local-admin"}, nil
 		case "Bearer local-outsider":
 			return &sneatauth.Token{UID: "local-outsider"}, nil
@@ -358,16 +358,16 @@ func newPrepFixture(t *testing.T) *prepFixture {
 	if err := json.Unmarshal(reply.Body.Bytes(), &made); err != nil {
 		t.Fatal(err)
 	}
-	x.show = dal4amastage.ShowRef{SpaceID: prepSpace, ShowID: made.Show.ID}
+	x.show = dal4qnastage.ShowRef{SpaceID: prepSpace, ShowID: made.Show.ID}
 	x.code = made.Show.Code
 	x.charge = directcharge.ChargeID(dcport.Test, f.SingleShowChargeConsumer, "show:"+string(prepSpace)+":"+x.show.ShowID+":pay")
 	x.db.charge = x.charge
 	show := x.readShow()
 	subs := int64(250)
-	show.Level = &dbo4amastage.ShowLevel{Kind: dbo4amastage.LevelVideo, Band: "Up to 999", Source: "read", Subscribers: &subs, ReadAt: x.clock.now()}
+	show.Level = &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo, Band: "Up to 999", Source: "read", Subscribers: &subs, ReadAt: x.clock.now()}
 	entry := &calendariusmodels.HappeningBrief{ID: x.show.ShowID, Title: show.Title, Start: x.clock.now().Add(2 * time.Hour), DurationMinutes: 60}
 	if err := db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		if err := tx.Set(ctx, record.NewRecordWithData(dal4amastage.NewShowKey(x.show), show)); err != nil {
+		if err := tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(x.show), show)); err != nil {
 			return err
 		}
 		return tx.Set(ctx, record.NewRecordWithData(prepEntryKey(x.show), entry))
@@ -379,9 +379,9 @@ func newPrepFixture(t *testing.T) *prepFixture {
 func (x *prepFixture) seedMembers() {
 	space := dbo4spaceus.NewSpaceEntry(prepSpace)
 	space.Data.Type = coretypes.SpaceTypeGroup
-	space.Data.Title = "Local TEST AMAStage"
+	space.Data.Title = "Local TEST QnAStage"
 	space.Data.Status = dbmodels.StatusActive
-	space.Data.Modules = []string{"amastage"}
+	space.Data.Modules = []string{"qnastage"}
 	space.Data.UserIDs = []string{prepUser, "local-admin"}
 	space.Data.CreatedAt = x.clock.now()
 	space.Data.CreatedBy = prepUser
@@ -430,7 +430,7 @@ func (x *prepFixture) configure() {
 	if err != nil {
 		x.t.Fatal(err)
 	}
-	reg := directcharge.Registration{Tag: f.SingleShowChargeConsumer, DisplayName: "AMAStage.tv local TEST show", TaxCode: "txcd_10000000", SuccessURL: "https://amastage.test/purchases?singleShowCheckout=success", CancelURL: "https://amastage.test/purchases?singleShowCheckout=cancel", Currency: "EUR", MaxAmount: 6900, CheckoutLife: time.Hour, Modes: []dcport.Mode{dcport.Test}, Handler: prepUnusedFeedback{}}
+	reg := directcharge.Registration{Tag: f.SingleShowChargeConsumer, DisplayName: "QnAStage.tv local TEST show", TaxCode: "txcd_10000000", SuccessURL: "https://qnastage.test/purchases?singleShowCheckout=success", CancelURL: "https://qnastage.test/purchases?singleShowCheckout=cancel", Currency: "EUR", MaxAmount: 6900, CheckoutLife: time.Hour, Modes: []dcport.Mode{dcport.Test}, Handler: prepUnusedFeedback{}}
 	service, err := directcharge.New(directcharge.Config{DB: prepProject + "/(default)", Registrations: []directcharge.Registration{reg}, Providers: map[dcport.Mode]dcport.Provider{dcport.Test: provider}, Store: directcharge.DalgoStore{DB: x.db}, Now: x.clock.now})
 	if err != nil {
 		x.t.Fatal(err)
@@ -441,8 +441,8 @@ func (x *prepFixture) configure() {
 	}
 	member := prepMembers{db: x.db}
 	calendar := prepCalendar{db: x.db}
-	x.options = f.Options{Now: x.clock.now, SpaceRoles: member, RoomMemberAccess: member, ShowEntries: calendar, Happenings: calendar, SingleShowAudience: purchase4amastage.RecordedShowEvidence{Now: x.clock.now, MaxAudienceAge: time.Hour}, SingleShowCheckout: &f.SingleShowCheckoutConfig{Preparation: consumer, TaxCode: reg.TaxCode, Terms: prepTerms()}}
-	x.api = api4amastage.New(func(context.Context) (dal.DB, error) { return x.db, nil }, x.options)
+	x.options = f.Options{Now: x.clock.now, SpaceRoles: member, RoomMemberAccess: member, ShowEntries: calendar, Happenings: calendar, SingleShowAudience: purchase4qnastage.RecordedShowEvidence{Now: x.clock.now, MaxAudienceAge: time.Hour}, SingleShowCheckout: &f.SingleShowCheckoutConfig{Preparation: consumer, TaxCode: reg.TaxCode, Terms: prepTerms()}}
+	x.api = api4qnastage.New(func(context.Context) (dal.DB, error) { return x.db, nil }, x.options)
 }
 
 type prepUnusedFeedback struct{}
@@ -457,7 +457,7 @@ func (x *prepFixture) call(path, bearer string, body any) *httptest.ResponseReco
 	if err != nil {
 		x.t.Fatal(err)
 	}
-	r := httptest.NewRequest(http.MethodPost, api4amastage.RoutePrefix+path, strings.NewReader(string(raw)))
+	r := httptest.NewRequest(http.MethodPost, api4qnastage.RoutePrefix+path, strings.NewReader(string(raw)))
 	r.Header.Set("Content-Type", "application/json")
 	if bearer != "" {
 		r.Header.Set("Authorization", "Bearer "+bearer)
@@ -466,11 +466,11 @@ func (x *prepFixture) call(path, bearer string, body any) *httptest.ResponseReco
 	x.api.ServeHTTP(w, r)
 	return w
 }
-func (x *prepFixture) readShow() *dbo4amastage.ShowDbo {
+func (x *prepFixture) readShow() *dbo4qnastage.ShowDbo {
 	x.t.Helper()
-	out := new(dbo4amastage.ShowDbo)
+	out := new(dbo4qnastage.ShowDbo)
 	if err := x.db.DB.RunReadonlyTransaction(x.t.Context(), func(ctx context.Context, tx dal.ReadTransaction) error {
-		return tx.Get(ctx, record.NewRecordWithData(dal4amastage.NewShowKey(x.show), out))
+		return tx.Get(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(x.show), out))
 	}); err != nil {
 		x.t.Fatal(err)
 	}
@@ -488,7 +488,7 @@ func (x *prepFixture) chargeRecord() *directcharge.Record {
 type prepQuote struct {
 	SpaceID       coretypes.SpaceID         `json:"spaceID"`
 	ShowID        string                    `json:"showID"`
-	Channel       dbo4amastage.ShowChannel  `json:"channel"`
+	Channel       dbo4qnastage.ShowChannel  `json:"channel"`
 	Tier          string                    `json:"tier"`
 	PriceCents    int                       `json:"priceCents"`
 	Currency      string                    `json:"currency"`
@@ -521,7 +521,7 @@ func TestDirectCheckoutAdmissionStopPhysical(t *testing.T) {
 	body := prepBody(q)
 	restart := func(stopped bool) {
 		x.options.PurchaseAdmission.Stopped = stopped
-		x.api = api4amastage.New(func(context.Context) (dal.DB, error) { return x.db, nil }, x.options)
+		x.api = api4qnastage.New(func(context.Context) (dal.DB, error) { return x.db, nil }, x.options)
 	}
 	refused := func() {
 		t.Helper()
@@ -568,11 +568,11 @@ func TestDirectPreparationPhysicalAuthenticatedOriginal(t *testing.T) {
 	before := x.readShow()
 	disabled := x.options
 	disabled.SingleShowCheckout = nil
-	x.api = api4amastage.New(func(context.Context) (dal.DB, error) { return x.db, nil }, disabled)
+	x.api = api4qnastage.New(func(context.Context) (dal.DB, error) { return x.db, nil }, disabled)
 	if reply := x.call("open_single_show_checkout", prepBearer, body); reply.Code != 404 {
 		t.Fatalf("default-off: %d %s", reply.Code, reply.Body)
 	}
-	x.api = api4amastage.New(func(context.Context) (dal.DB, error) { return x.db, nil }, x.options)
+	x.api = api4qnastage.New(func(context.Context) (dal.DB, error) { return x.db, nil }, x.options)
 	for _, scenario := range []string{"anonymous", "outsider", "missing consent", "old terms", "old refunds", "stale revision", "wrong tier", "wrong amount", "wrong currency", "wrong channel"} {
 		t.Run(scenario, func(t *testing.T) {
 			bad := prepBody(q)
@@ -597,7 +597,7 @@ func TestDirectPreparationPhysicalAuthenticatedOriginal(t *testing.T) {
 			case "wrong currency":
 				bad["currency"] = "USD"
 			case "wrong channel":
-				bad["channel"] = dbo4amastage.ShowChannel{Platform: "youtube", Handle: "@different"}
+				bad["channel"] = dbo4qnastage.ShowChannel{Platform: "youtube", Handle: "@different"}
 			}
 			reply := x.call("open_single_show_checkout", bearer, bad)
 			if reply.Code == 200 || strings.Contains(reply.Body.String(), "\"url\"") {
@@ -643,7 +643,7 @@ func TestDirectPreparationPhysicalAuthenticatedOriginal(t *testing.T) {
 		t.Fatal("resuming changed original level, terms or charge link")
 	}
 	// Even a current admin cannot reuse the original payer's prepared checkout.
-	for _, bearer := range []string{"", "local-outsider", "amastage-local-admin-test"} {
+	for _, bearer := range []string{"", "local-outsider", "qnastage-local-admin-test"} {
 		leak := x.call("open_single_show_checkout", bearer, body)
 		if leak.Code == 200 || strings.Contains(leak.Body.String(), "\"url\"") {
 			t.Fatalf("checkout URL leaked: %d %s", leak.Code, leak.Body)
@@ -658,10 +658,10 @@ func TestDirectPreparationPhysicalAuthenticatedOriginal(t *testing.T) {
 	}
 }
 
-func (x *prepFixture) writeShow(show *dbo4amastage.ShowDbo) {
+func (x *prepFixture) writeShow(show *dbo4qnastage.ShowDbo) {
 	x.t.Helper()
 	if err := x.db.DB.RunReadwriteTransaction(x.t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		return tx.Set(ctx, record.NewRecordWithData(dal4amastage.NewShowKey(x.show), show))
+		return tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(x.show), show))
 	}); err != nil {
 		x.t.Fatal(err)
 	}
@@ -724,13 +724,13 @@ func TestDirectPreparationPhysicalCurrentAuthority(t *testing.T) {
 // Keep a real API+native database alive only when an explicit local rehearsal
 // controller asks. The controller owns the stop file and the ephemeral URL.
 func TestDirectPreparationBrowserFixture(t *testing.T) {
-	infoPath := os.Getenv("AMASTAGE_PREPARATION_INFO_FILE")
+	infoPath := os.Getenv("QNASTAGE_PREPARATION_INFO_FILE")
 	if infoPath == "" {
 		t.Skip("explicit local organizer browser rehearsal only")
 	}
 	// This dedicated process is the local test host. Configure its one exact
 	// browser origin through the supported host API; keep origin verification.
-	security.AddKnownHosts("amastage.test")
+	security.AddKnownHosts("qnastage.test")
 	x := newPrepFixture(t)
 	server := httptest.NewServer(x.api)
 	t.Cleanup(server.Close)
@@ -760,7 +760,7 @@ func TestDirectPreparationBrowserFixture(t *testing.T) {
 		case <-poll.C:
 			if _, err := os.Stat(infoPath + ".stop"); err == nil {
 				show, money := x.readShow(), x.chargeRecord()
-				if show.State != dbo4amastage.ShowStatePlanning || show.PublishedAt != nil || show.Charge == nil || show.Charge.State != "checkout" || money == nil || money.State != directcharge.StateAwaitingPayment || len(money.Payments) != 0 || x.wire.count() != 1 {
+				if show.State != dbo4qnastage.ShowStatePlanning || show.PublishedAt != nil || show.Charge == nil || show.Charge.State != "checkout" || money == nil || money.State != directcharge.StateAwaitingPayment || len(money.Payments) != 0 || x.wire.count() != 1 {
 					t.Fatalf("browser return/cancel changed payment or publication authority: show=%+v S1=%+v calls=%d", show, money, x.wire.count())
 				}
 				t.Log("browser success/cancel returned to original planning show; native TEST S1 remains awaiting_payment with zero payments and one provider opening")

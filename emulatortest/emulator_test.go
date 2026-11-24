@@ -1,12 +1,12 @@
 //go:build emulator
 
-// Package emulatortest runs AMAStage's steps on the local Firestore emulator
+// Package emulatortest runs QnAStage's steps on the local Firestore emulator
 // through dalgo2firestore, the adapter sneat-go runs (docs/slice2-plan.md,
 // section 4). It never reaches a real project: it refuses to start unless
 // FIRESTORE_EMULATOR_HOST names a local address, and its project ID is a
 // "demo-" project. Run it with:
 //
-//	firebase emulators:exec --only firestore --project demo-amastage 'go test -tags emulator -count=1 ./...'
+//	firebase emulators:exec --only firestore --project demo-qnastage 'go test -tags emulator -count=1 ./...'
 package emulatortest
 
 import (
@@ -31,55 +31,55 @@ import (
 	"github.com/dal-go/dalgo2firestore"
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
-	"github.com/sneat-co/amastage/backend/dal4amastage"
-	"github.com/sneat-co/amastage/backend/dbo4amastage"
-	"github.com/sneat-co/amastage/backend/facade4amastage"
+	"github.com/sneat-co/qnastage/backend/dal4qnastage"
+	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
+	"github.com/sneat-co/qnastage/backend/facade4qnastage"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
 // projectID is a demo project: the emulator serves it and no real project
 // can have this ID.
-const projectID = "demo-amastage"
+const projectID = "demo-qnastage"
 
 var (
-	organiser = facade4amastage.Caller{UserID: "u_org", SpaceID: "space1", SpaceRoles: []string{facade4amastage.SpaceRoleOwner}}
-	moderator = facade4amastage.Caller{UserID: "u_mod", SpaceID: "space1", SpaceRoles: []string{facade4amastage.SpaceRoleOwner}}
-	host      = facade4amastage.Caller{UserID: "u_host", SpaceID: "space1", SpaceRoles: []string{facade4amastage.SpaceRoleOwner}}
+	organiser = facade4qnastage.Caller{UserID: "u_org", SpaceID: "space1", SpaceRoles: []string{facade4qnastage.SpaceRoleOwner}}
+	moderator = facade4qnastage.Caller{UserID: "u_mod", SpaceID: "space1", SpaceRoles: []string{facade4qnastage.SpaceRoleOwner}}
+	host      = facade4qnastage.Caller{UserID: "u_host", SpaceID: "space1", SpaceRoles: []string{facade4qnastage.SpaceRoleOwner}}
 )
 
 // createReq is the owner's create request rid in space1: a text show,
 // "small" (the defaults).
-func createReq(rid string) facade4amastage.CreateShowRequest {
-	return facade4amastage.CreateShowRequest{SpaceID: "space1", RequestID: rid, Title: "Studio Q&A", CallerSeconds: 120}
+func createReq(rid string) facade4qnastage.CreateShowRequest {
+	return facade4qnastage.CreateShowRequest{SpaceID: "space1", RequestID: rid, Title: "Studio Q&A", CallerSeconds: 120}
 }
 
 // friday is the date every published show of these tests gets: after the
 // test clock (2026-11-20 18:00 UTC).
-var friday = facade4amastage.ShowSchedule{Date: "2026-11-21", Time: "18:00", TimeZone: "Europe/Dublin", UTCOffset: "+00:00", DurationMinutes: 60}
+var friday = facade4qnastage.ShowSchedule{Date: "2026-11-21", Time: "18:00", TimeZone: "Europe/Dublin", UTCOffset: "+00:00", DurationMinutes: 60}
 
 // publish creates the owner's show of request rid, dates it and publishes it,
 // through the real steps (Sheet 1c), and answers it with its stored record.
-func publish(t *testing.T, ctx context.Context, f *facade4amastage.Facade, db dal.DB, rid string, schedule facade4amastage.ShowSchedule) (dal4amastage.ShowRef, *dbo4amastage.ShowDbo) {
+func publish(t *testing.T, ctx context.Context, f *facade4qnastage.Facade, db dal.DB, rid string, schedule facade4qnastage.ShowSchedule) (dal4qnastage.ShowRef, *dbo4qnastage.ShowDbo) {
 	t.Helper()
 	p, _, err := f.CreateShow(ctx, organiser, createReq(rid))
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	req := facade4amastage.ShowRequest{SpaceID: p.SpaceID, ShowID: p.ID}
-	if _, err := f.SetShowDate(ctx, organiser, facade4amastage.ShowDateRequest{ShowRequest: req, Schedule: schedule}); err != nil {
+	req := facade4qnastage.ShowRequest{SpaceID: p.SpaceID, ShowID: p.ID}
+	if _, err := f.SetShowDate(ctx, organiser, facade4qnastage.ShowDateRequest{ShowRequest: req, Schedule: schedule}); err != nil {
 		t.Fatalf("set date: %v", err)
 	}
 	if _, err := f.PublishShow(ctx, organiser, req); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
-	ref := dal4amastage.ShowRef{SpaceID: p.SpaceID, ShowID: p.ID}
-	return ref, read[dbo4amastage.ShowDbo](t, db, dal4amastage.NewShowKey(ref))
+	ref := dal4qnastage.ShowRef{SpaceID: p.SpaceID, ShowID: p.ID}
+	return ref, read[dbo4qnastage.ShowDbo](t, db, dal4qnastage.NewShowKey(ref))
 }
 
 // showOf is the show the owner's request rid makes in space1.
-func showOf(rid string) dal4amastage.ShowRef {
-	return dal4amastage.ShowRef{SpaceID: "space1", ShowID: facade4amastage.ShowIDFor("space1", organiser.UserID, rid)}
+func showOf(rid string) dal4qnastage.ShowRef {
+	return dal4qnastage.ShowRef{SpaceID: "space1", ShowID: facade4qnastage.ShowIDFor("space1", organiser.UserID, rid)}
 }
 
 // emulatorDB connects to the local emulator and empties it first.
@@ -140,9 +140,9 @@ func (spaceRoles) SpaceRoles(_ context.Context, userID string, spaceID coretypes
 	}
 	switch userID {
 	case organiser.UserID, moderator.UserID, host.UserID:
-		return []string{facade4amastage.SpaceRoleOwner}, nil
+		return []string{facade4qnastage.SpaceRoleOwner}, nil
 	case "u_adm":
-		return []string{facade4amastage.SpaceRoleAdmin}, nil
+		return []string{facade4qnastage.SpaceRoleAdmin}, nil
 	}
 	return nil, nil
 }
@@ -153,8 +153,8 @@ func (happenings) HappeningBrief(_ context.Context, _ coretypes.SpaceID, id stri
 	return &calendariusmodels.HappeningBrief{ID: id, Title: "Studio Q&A"}, nil
 }
 
-func newFacade(db dal.DB, c *clock, random io.Reader) *facade4amastage.Facade {
-	return facade4amastage.NewFacade(db, facade4amastage.Options{Now: c.now, Random: random, Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}, ShowEntries: showEntries{}})
+func newFacade(db dal.DB, c *clock, random io.Reader) *facade4qnastage.Facade {
+	return facade4qnastage.NewFacade(db, facade4qnastage.Options{Now: c.now, Random: random, Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}, ShowEntries: showEntries{}})
 }
 
 func start() *clock { return &clock{t: time.Date(2026, 11, 20, 18, 0, 0, 0, time.UTC)} }
@@ -222,7 +222,7 @@ func TestCreateShow_ClashesDrawAgain(t *testing.T) {
 			if first.Code != "222222" || first.StampID != "st_00000000000000000000" {
 				t.Fatalf("first show code %q stamp %q", first.Code, first.StampID)
 			}
-			stampBefore := read[dbo4amastage.StampDbo](t, db, dal4amastage.NewStampKey(first.StampID))
+			stampBefore := read[dbo4qnastage.StampDbo](t, db, dal4qnastage.NewStampKey(first.StampID))
 
 			c.tick()
 			rec := &recordingDB{DB: db}
@@ -250,7 +250,7 @@ func TestCreateShow_ClashesDrawAgain(t *testing.T) {
 			if got, err := reader.ResolveCode(ctx, second.Code); err != nil || got != secondRef {
 				t.Fatalf("the second code resolves to %+v, %v", got, err)
 			}
-			stampAfter := read[dbo4amastage.StampDbo](t, db, dal4amastage.NewStampKey(first.StampID))
+			stampAfter := read[dbo4qnastage.StampDbo](t, db, dal4qnastage.NewStampKey(first.StampID))
 			if *stampAfter != *stampBefore {
 				t.Fatalf("the first show's stamp changed: %+v -> %+v", stampBefore, stampAfter)
 			}
@@ -286,7 +286,7 @@ func scenario(t *testing.T, db dal.DB) map[string]string {
 	submit := func(u, requestID string) string {
 		t.Helper()
 		c.tick()
-		r, err := f.SubmitQuestion(ctx, facade4amastage.Caller{UserID: u}, facade4amastage.SubmitQuestionRequest{
+		r, err := f.SubmitQuestion(ctx, facade4qnastage.Caller{UserID: u}, facade4qnastage.SubmitQuestionRequest{
 			Show: sh, RequestID: requestID, Text: "Question " + requestID + "?", DisplayName: "Viewer " + u})
 		if err != nil {
 			t.Fatalf("submit %s/%s: %v", u, requestID, err)
@@ -294,14 +294,14 @@ func scenario(t *testing.T, db dal.DB) map[string]string {
 		ids = append(ids, r.ID)
 		return r.ID
 	}
-	step := func(name string, run func(q facade4amastage.QuestionRequest) error, q string) {
+	step := func(name string, run func(q facade4qnastage.QuestionRequest) error, q string) {
 		t.Helper()
 		c.tick()
-		if err := run(facade4amastage.QuestionRequest{Show: sh, QuestionID: q}); err != nil {
+		if err := run(facade4qnastage.QuestionRequest{Show: sh, QuestionID: q}); err != nil {
 			t.Fatalf("%s %s: %v", name, q, err)
 		}
 	}
-	approve := func(q facade4amastage.QuestionRequest) error {
+	approve := func(q facade4qnastage.QuestionRequest) error {
 		_, err := f.ApproveQuestion(ctx, moderator, q)
 		return err
 	}
@@ -311,7 +311,7 @@ func scenario(t *testing.T, db dal.DB) map[string]string {
 	a1, a2, a3 := submit("u_a", "1"), submit("u_a", "2"), submit("u_a", "3")
 	b1 := submit("u_b", "1")
 	step("approve", approve, a1)
-	step("reject", func(q facade4amastage.QuestionRequest) error {
+	step("reject", func(q facade4qnastage.QuestionRequest) error {
 		_, err := f.RejectQuestion(ctx, moderator, q)
 		return err
 	}, b1)
@@ -324,7 +324,7 @@ func scenario(t *testing.T, db dal.DB) map[string]string {
 	vote := func(u, q string) {
 		t.Helper()
 		c.tick()
-		if _, err := f.Vote(ctx, facade4amastage.Caller{UserID: u}, facade4amastage.VoteRequest{Show: sh, QuestionID: q}); err != nil {
+		if _, err := f.Vote(ctx, facade4qnastage.Caller{UserID: u}, facade4qnastage.VoteRequest{Show: sh, QuestionID: q}); err != nil {
 			t.Fatalf("vote %s %s: %v", u, q, err)
 		}
 	}
@@ -333,10 +333,10 @@ func scenario(t *testing.T, db dal.DB) map[string]string {
 	vote("u_v2", a1)
 	vote("u_a", a2)
 	users = append(users, "u_v1", "u_v2")
-	hide := func(q facade4amastage.QuestionRequest) error { _, err := f.HideQuestion(ctx, moderator, q); return err }
+	hide := func(q facade4qnastage.QuestionRequest) error { _, err := f.HideQuestion(ctx, moderator, q); return err }
 	step("hide on the closed page", hide, ids[5])
 	step("hide in open", hide, a2)
-	present := func(q facade4amastage.QuestionRequest) error { _, err := f.PresentQuestion(ctx, host, q); return err }
+	present := func(q facade4qnastage.QuestionRequest) error { _, err := f.PresentQuestion(ctx, host, q); return err }
 	step("present", present, ids[10])
 	// Slice 3: presenting over the one on air (two question records and
 	// statusOf.X and statusOf.Y in one transaction), hiding the one on air
@@ -344,25 +344,25 @@ func scenario(t *testing.T, db dal.DB) map[string]string {
 	step("present over the one on air", present, ids[11])
 	step("hide the one on air", hide, ids[11])
 	step("present again", present, ids[12])
-	for _, state := range []string{dbo4amastage.SubmissionsPaused, dbo4amastage.SubmissionsOpen} {
+	for _, state := range []string{dbo4qnastage.SubmissionsPaused, dbo4qnastage.SubmissionsOpen} {
 		c.tick()
-		rev := read[dbo4amastage.ControlsDbo](t, db, dal4amastage.NewControlsKey(sh)).Rev // slice 4: from the revision the host saw
-		if _, err := f.SetSubmissions(ctx, host, facade4amastage.SetSubmissionsRequest{Show: sh, Rev: rev, Submissions: state}); err != nil {
+		rev := read[dbo4qnastage.ControlsDbo](t, db, dal4qnastage.NewControlsKey(sh)).Rev // slice 4: from the revision the host saw
+		if _, err := f.SetSubmissions(ctx, host, facade4qnastage.SetSubmissionsRequest{Show: sh, Rev: rev, Submissions: state}); err != nil {
 			t.Fatalf("submissions %s: %v", state, err)
 		}
 	}
-	step("remove a waiting question", func(q facade4amastage.QuestionRequest) error {
-		_, err := f.RemoveOwnQuestion(ctx, facade4amastage.Caller{UserID: "u_a"}, q)
+	step("remove a waiting question", func(q facade4qnastage.QuestionRequest) error {
+		_, err := f.RemoveOwnQuestion(ctx, facade4qnastage.Caller{UserID: "u_a"}, q)
 		return err
 	}, a3)
-	step("remove from the closed page", func(q facade4amastage.QuestionRequest) error {
-		_, err := f.RemoveOwnQuestion(ctx, facade4amastage.Caller{UserID: "u_a"}, q)
+	step("remove from the closed page", func(q facade4qnastage.QuestionRequest) error {
+		_, err := f.RemoveOwnQuestion(ctx, facade4qnastage.Caller{UserID: "u_a"}, q)
 		return err
 	}, a1)
 	// Going live is not designed (U9): the state is set directly, as the
 	// backend's tests do, so End accepts the show.
 	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		return tx.Update(ctx, dal4amastage.NewShowKey(sh), []update.Update{update.ByFieldName("state", dbo4amastage.ShowStateLive)})
+		return tx.Update(ctx, dal4qnastage.NewShowKey(sh), []update.Update{update.ByFieldName("state", dbo4qnastage.ShowStateLive)})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -374,8 +374,8 @@ func scenario(t *testing.T, db dal.DB) map[string]string {
 	// A discarded recording and a follow-up visit create real person documents;
 	// neither contributes to the final asked-or-voted total checked below.
 	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		for uid, person := range map[string]*dbo4amastage.PersonDbo{"u_recorded_only": {Recordings: 1}, "u_follow_up_only": {FollowUpRevision: 1}} {
-			if err := tx.Set(ctx, record.NewRecordWithData(dal4amastage.NewPersonKey(sh, uid), person)); err != nil {
+		for uid, person := range map[string]*dbo4qnastage.PersonDbo{"u_recorded_only": {Recordings: 1}, "u_follow_up_only": {FollowUpRevision: 1}} {
+			if err := tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewPersonKey(sh, uid), person)); err != nil {
 				return err
 			}
 		}
@@ -395,27 +395,27 @@ func scenario(t *testing.T, db dal.DB) map[string]string {
 		}
 		out[key.String()] = string(b)
 	}
-	k := dal4amastage.NewShowKey(sh)
-	put(k, read[dbo4amastage.ShowDbo](t, db, k))
-	k = dal4amastage.NewControlsKey(sh)
-	put(k, read[dbo4amastage.ControlsDbo](t, db, k))
-	k = dal4amastage.NewOpenKey(sh)
-	put(k, read[dbo4amastage.OpenDbo](t, db, k))
-	k = dal4amastage.NewPageKey(sh, 0)
-	put(k, read[dbo4amastage.PageDbo](t, db, k))
-	k = dal4amastage.NewStampKey(created.StampID)
-	put(k, read[dbo4amastage.StampDbo](t, db, k))
+	k := dal4qnastage.NewShowKey(sh)
+	put(k, read[dbo4qnastage.ShowDbo](t, db, k))
+	k = dal4qnastage.NewControlsKey(sh)
+	put(k, read[dbo4qnastage.ControlsDbo](t, db, k))
+	k = dal4qnastage.NewOpenKey(sh)
+	put(k, read[dbo4qnastage.OpenDbo](t, db, k))
+	k = dal4qnastage.NewPageKey(sh, 0)
+	put(k, read[dbo4qnastage.PageDbo](t, db, k))
+	k = dal4qnastage.NewStampKey(created.StampID)
+	put(k, read[dbo4qnastage.StampDbo](t, db, k))
 	for _, q := range ids {
-		k = dal4amastage.NewQuestionKey(sh, q)
-		put(k, read[dbo4amastage.QuestionDbo](t, db, k))
+		k = dal4qnastage.NewQuestionKey(sh, q)
+		put(k, read[dbo4qnastage.QuestionDbo](t, db, k))
 	}
 	for _, u := range users {
-		k = dal4amastage.NewPersonKey(sh, u)
-		put(k, read[dbo4amastage.PersonDbo](t, db, k))
+		k = dal4qnastage.NewPersonKey(sh, u)
+		put(k, read[dbo4qnastage.PersonDbo](t, db, k))
 	}
 	for n := range 10 {
-		k = dal4amastage.NewVoteCountKey(sh, n)
-		tally := new(dbo4amastage.VoteCountDbo)
+		k = dal4qnastage.NewVoteCountKey(sh, n)
+		tally := new(dbo4qnastage.VoteCountDbo)
 		if err := db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 			return tx.Get(ctx, record.NewRecordWithData(k, tally))
 		}); err != nil && !record.IsNotFound(err) {
@@ -446,11 +446,11 @@ func TestFieldPathUpdatesMatchTheInMemoryDatabase(t *testing.T) {
 	}
 	// The scenario reached the count on the emulator: its keys-only queries
 	// ran there.
-	var counted dbo4amastage.ShowDbo
-	if err := json.Unmarshal([]byte(onEmulator[dal4amastage.NewShowKey(showOf("rq-emulator-scenario")).String()]), &counted); err != nil {
+	var counted dbo4qnastage.ShowDbo
+	if err := json.Unmarshal([]byte(onEmulator[dal4qnastage.NewShowKey(showOf("rq-emulator-scenario")).String()]), &counted); err != nil {
 		t.Fatal(err)
 	}
-	want := dbo4amastage.ShowUsage{Questions: 104, Approved: 102, Votes: 4, CallIns: 0, Participants: 104}
+	want := dbo4qnastage.ShowUsage{Questions: 104, Approved: 102, Votes: 4, CallIns: 0, Participants: 104}
 	if counted.Usage == nil || *counted.Usage != want {
 		t.Fatalf("usage on the emulator = %+v, want %+v", counted.Usage, want)
 	}
@@ -464,9 +464,9 @@ func TestCreateShow_LimitsHoldWhenTwoRace(t *testing.T) {
 	ctx := context.Background()
 	race := func(t *testing.T, db dal.DB, c *clock, want error) {
 		t.Helper()
-		admin := facade4amastage.Caller{UserID: "u_adm"}
-		reqs := []facade4amastage.CreateShowRequest{createReq("rq-emulator-race-a"), createReq("rq-emulator-race-b")}
-		callers := []facade4amastage.Caller{organiser, admin}
+		admin := facade4qnastage.Caller{UserID: "u_adm"}
+		reqs := []facade4qnastage.CreateShowRequest{createReq("rq-emulator-race-a"), createReq("rq-emulator-race-b")}
+		callers := []facade4qnastage.Caller{organiser, admin}
 		errs := make([]error, 2)
 		var wg sync.WaitGroup
 		for i := range 2 {
@@ -487,9 +487,9 @@ func TestCreateShow_LimitsHoldWhenTwoRace(t *testing.T) {
 			t.Fatalf("results %v: want one success and one %v", errs, want)
 		}
 	}
-	counter := func(t *testing.T, db dal.DB) dbo4amastage.ShowsCreated {
+	counter := func(t *testing.T, db dal.DB) dbo4qnastage.ShowsCreated {
 		t.Helper()
-		return *read[dbo4amastage.SpaceDbo](t, db, dal4amastage.NewSpaceRecordKey("space1")).ShowsCreated
+		return *read[dbo4qnastage.SpaceDbo](t, db, dal4qnastage.NewSpaceRecordKey("space1")).ShowsCreated
 	}
 	t.Run("the 20th not started", func(t *testing.T) {
 		db := emulatorDB(t)
@@ -502,7 +502,7 @@ func TestCreateShow_LimitsHoldWhenTwoRace(t *testing.T) {
 			}
 		}
 		c.tick()
-		race(t, db, c, facade4amastage.ErrNotStartedLimit)
+		race(t, db, c, facade4qnastage.ErrNotStartedLimit)
 		if got := counter(t, db); got.Count != 20 {
 			t.Fatalf("counter = %+v, want 20", got)
 		}
@@ -518,13 +518,13 @@ func TestCreateShow_LimitsHoldWhenTwoRace(t *testing.T) {
 				t.Fatal(err)
 			}
 			c.tick()
-			if err := f.DeleteShow(ctx, organiser, facade4amastage.ShowRequest{SpaceID: p.SpaceID, ShowID: p.ID}); err != nil {
+			if err := f.DeleteShow(ctx, organiser, facade4qnastage.ShowRequest{SpaceID: p.SpaceID, ShowID: p.ID}); err != nil {
 				t.Fatal(err)
 			}
 		}
 		c.tick()
-		race(t, db, c, facade4amastage.ErrPerDayLimit)
-		if got := counter(t, db); got != (dbo4amastage.ShowsCreated{Day: "2026-11-20", Count: 50}) {
+		race(t, db, c, facade4qnastage.ErrPerDayLimit)
+		if got := counter(t, db); got != (dbo4qnastage.ShowsCreated{Day: "2026-11-20", Count: 50}) {
 			t.Fatalf("counter = %+v, want 50 on 2026-11-20", got)
 		}
 	})
@@ -534,31 +534,31 @@ func TestCreateShow_LimitsHoldWhenTwoRace(t *testing.T) {
 // transaction, at Calendarius's happening path (the record's ID is the
 // show's), as the host's adapter does. It keeps only the slot: enough for a
 // published show's moves on the emulator.
-type showEntries struct{ facade4amastage.ShowEntryPort }
+type showEntries struct{ facade4qnastage.ShowEntryPort }
 
 type showEntry struct {
 	Title    string                       `json:"title" firestore:"title"`
-	Schedule facade4amastage.ShowSchedule `json:"schedule" firestore:"schedule"`
+	Schedule facade4qnastage.ShowSchedule `json:"schedule" firestore:"schedule"`
 	// Canceled is the cancel's reason (D5), once the entry is cancelled.
 	Canceled string `json:"canceled,omitempty" firestore:"canceled,omitempty"`
 }
 
-func entryKey(show dal4amastage.ShowRef) *record.Key {
+func entryKey(show dal4qnastage.ShowRef) *record.Key {
 	ext := record.NewKeyWithParentAndID(coretypes.NewSpaceKey(show.SpaceID), "ext", "calendarius")
 	return record.NewKeyWithParentAndID(ext, "happenings", show.ShowID)
 }
 
-func (showEntries) CreateShowEntry(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4amastage.ShowRef, title string, s facade4amastage.ShowSchedule) error {
+func (showEntries) CreateShowEntry(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4qnastage.ShowRef, title string, s facade4qnastage.ShowSchedule) error {
 	return tx.Insert(ctx, record.NewRecordWithData(entryKey(show), &showEntry{Title: title, Schedule: s}))
 }
 
 // ShowEntryBrief reads the entry in the step's transaction, as the host's
 // adapter must (Publish's read of E).
-func (showEntries) ShowEntryBrief(ctx context.Context, tx dal.ReadwriteTransaction, show dal4amastage.ShowRef) (*calendariusmodels.HappeningBrief, error) {
+func (showEntries) ShowEntryBrief(ctx context.Context, tx dal.ReadwriteTransaction, show dal4qnastage.ShowRef) (*calendariusmodels.HappeningBrief, error) {
 	e := new(showEntry)
 	if err := tx.Get(ctx, record.NewRecordWithData(entryKey(show), e)); err != nil {
 		if record.IsNotFound(err) {
-			return nil, facade4amastage.ErrShowEntryNotFound
+			return nil, facade4qnastage.ErrShowEntryNotFound
 		}
 		return nil, err
 	}
@@ -568,12 +568,12 @@ func (showEntries) ShowEntryBrief(ctx context.Context, tx dal.ReadwriteTransacti
 
 // CancelShowEntry cancels the entry with its reason in the step's
 // transaction; a cancelled entry is left as it is (the organiser's cancel).
-func (showEntries) CancelShowEntry(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4amastage.ShowRef, reason string) error {
+func (showEntries) CancelShowEntry(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4qnastage.ShowRef, reason string) error {
 	e := new(showEntry)
 	rec := record.NewRecordWithData(entryKey(show), e)
 	if err := tx.Get(ctx, rec); err != nil {
 		if record.IsNotFound(err) {
-			return facade4amastage.ErrShowEntryNotFound
+			return facade4qnastage.ErrShowEntryNotFound
 		}
 		return err
 	}
@@ -584,29 +584,29 @@ func (showEntries) CancelShowEntry(ctx context.Context, tx dal.ReadwriteTransact
 	return tx.Set(ctx, rec)
 }
 
-// CancelShowEntryBySystem is AMAStage's own cancel (the sweep's no_start):
+// CancelShowEntryBySystem is QnAStage's own cancel (the sweep's no_start):
 // the same write, with no person.
-func (p showEntries) CancelShowEntryBySystem(ctx context.Context, tx dal.ReadwriteTransaction, show dal4amastage.ShowRef, reason string) error {
+func (p showEntries) CancelShowEntryBySystem(ctx context.Context, tx dal.ReadwriteTransaction, show dal4qnastage.ShowRef, reason string) error {
 	return p.CancelShowEntry(ctx, tx, "", show, reason)
 }
 
 // DeleteShowEntry deletes the entry, if any (a plan's delete).
-func (showEntries) DeleteShowEntry(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4amastage.ShowRef) error {
+func (showEntries) DeleteShowEntry(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4qnastage.ShowRef) error {
 	if err := tx.Get(ctx, record.NewRecordWithData(entryKey(show), new(showEntry))); err != nil {
 		if record.IsNotFound(err) {
-			return facade4amastage.ErrShowEntryNotFound
+			return facade4qnastage.ErrShowEntryNotFound
 		}
 		return err
 	}
 	return tx.Delete(ctx, entryKey(show))
 }
 
-func (showEntries) UpdateShowEntrySchedule(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4amastage.ShowRef, s facade4amastage.ShowSchedule) error {
+func (showEntries) UpdateShowEntrySchedule(ctx context.Context, tx dal.ReadwriteTransaction, _ string, show dal4qnastage.ShowRef, s facade4qnastage.ShowSchedule) error {
 	e := new(showEntry)
 	rec := record.NewRecordWithData(entryKey(show), e)
 	if err := tx.Get(ctx, rec); err != nil {
 		if record.IsNotFound(err) {
-			return facade4amastage.ErrShowEntryNotFound
+			return facade4qnastage.ErrShowEntryNotFound
 		}
 		return err
 	}
@@ -621,27 +621,27 @@ func moves(t *testing.T, db dal.DB) map[string]string {
 	t.Helper()
 	ctx := context.Background()
 	c := start()
-	f := facade4amastage.NewFacade(db, facade4amastage.Options{Now: c.now, Random: seededReader(), Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}, ShowEntries: showEntries{}})
+	f := facade4qnastage.NewFacade(db, facade4qnastage.Options{Now: c.now, Random: seededReader(), Roles: roles{}, Happenings: happenings{}, SpaceRoles: spaceRoles{}, ShowEntries: showEntries{}})
 	c.tick()
-	slot := func(date, at string, minutes int) facade4amastage.ShowSchedule {
-		return facade4amastage.ShowSchedule{Date: date, Time: at, TimeZone: "Europe/Dublin", UTCOffset: "+00:00", DurationMinutes: minutes}
+	slot := func(date, at string, minutes int) facade4qnastage.ShowSchedule {
+		return facade4qnastage.ShowSchedule{Date: date, Time: at, TimeZone: "Europe/Dublin", UTCOffset: "+00:00", DurationMinutes: minutes}
 	}
 	sh, _ := publish(t, ctx, f, db, "rq-emulator-moves", slot("2026-11-25", "18:00", 60))
-	move := func(s facade4amastage.ShowSchedule) facade4amastage.ShowDateRequest {
-		return facade4amastage.ShowDateRequest{ShowRequest: facade4amastage.ShowRequest{SpaceID: sh.SpaceID, ShowID: sh.ShowID}, Schedule: s}
+	move := func(s facade4qnastage.ShowSchedule) facade4qnastage.ShowDateRequest {
+		return facade4qnastage.ShowDateRequest{ShowRequest: facade4qnastage.ShowRequest{SpaceID: sh.SpaceID, ShowID: sh.ShowID}, Schedule: s}
 	}
-	for _, r := range []facade4amastage.ShowDateRequest{move(slot("2026-11-26", "18:00", 60)), move(slot("2026-11-26", "18:00", 90)), move(slot("2026-11-27", "19:30", 90))} {
+	for _, r := range []facade4qnastage.ShowDateRequest{move(slot("2026-11-26", "18:00", 60)), move(slot("2026-11-26", "18:00", 90)), move(slot("2026-11-27", "19:30", 90))} {
 		c.tick()
 		if _, err := f.ChangeShowDate(ctx, organiser, r); err != nil {
 			t.Fatalf("move to %+v: %v", r.Schedule, err)
 		}
 	}
 	c.tick()
-	if _, err := f.ChangeShowDate(ctx, organiser, move(slot("2026-11-28", "18:00", 90))); !errors.Is(err, facade4amastage.ErrMovesLimit) {
+	if _, err := f.ChangeShowDate(ctx, organiser, move(slot("2026-11-28", "18:00", 90))); !errors.Is(err, facade4qnastage.ErrMovesLimit) {
 		t.Fatalf("a third move: %v", err)
 	}
 	out := map[string]string{}
-	for k, v := range map[*record.Key]any{dal4amastage.NewShowKey(sh): read[dbo4amastage.ShowDbo](t, db, dal4amastage.NewShowKey(sh)), entryKey(sh): read[showEntry](t, db, entryKey(sh))} {
+	for k, v := range map[*record.Key]any{dal4qnastage.NewShowKey(sh): read[dbo4qnastage.ShowDbo](t, db, dal4qnastage.NewShowKey(sh)), entryKey(sh): read[showEntry](t, db, entryKey(sh))} {
 		b, err := json.Marshal(v)
 		if err != nil {
 			t.Fatal(err)
@@ -660,8 +660,8 @@ func TestPublishedMovesMatchTheInMemoryDatabase(t *testing.T) {
 			t.Errorf("%s differs:\nemulator  %s\nin memory %s", k, got, want)
 		}
 	}
-	var s dbo4amastage.ShowDbo
-	if err := json.Unmarshal([]byte(inMemory[dal4amastage.NewShowKey(showOf("rq-emulator-moves")).String()]), &s); err != nil {
+	var s dbo4qnastage.ShowDbo
+	if err := json.Unmarshal([]byte(inMemory[dal4qnastage.NewShowKey(showOf("rq-emulator-moves")).String()]), &s); err != nil {
 		t.Fatal(err)
 	}
 	if s.Moves.Count != 2 || s.SweepAt == nil || !s.SweepAt.Equal(time.Date(2026, 11, 28, 19, 30, 0, 0, time.UTC)) {
@@ -679,7 +679,7 @@ func freeTextShow(t *testing.T, db dal.DB) map[string]string {
 	ctx := context.Background()
 	c := start()
 	f := newFacade(db, c, seededReader())
-	if _, err := f.ResolveCode(ctx, "zzzzzz"); !errors.Is(err, facade4amastage.ErrShowNotFound) {
+	if _, err := f.ResolveCode(ctx, "zzzzzz"); !errors.Is(err, facade4qnastage.ErrShowNotFound) {
 		t.Fatalf("an unknown code: %v", err)
 	}
 	c.tick()
@@ -687,17 +687,17 @@ func freeTextShow(t *testing.T, db dal.DB) map[string]string {
 	if ref, err := f.ResolveCode(ctx, s.Code); err != nil || ref != sh {
 		t.Fatalf("the published code resolves to %+v, %v", ref, err)
 	}
-	viewer := facade4amastage.Caller{UserID: "u_viewer"}
+	viewer := facade4qnastage.Caller{UserID: "u_viewer"}
 	c.tick()
-	q, err := f.SubmitQuestionByCode(ctx, viewer, facade4amastage.SubmitByCodeRequest{Code: s.Code, RequestID: "rq-1", Text: "What mic do you use?", DisplayName: "Viewer"})
+	q, err := f.SubmitQuestionByCode(ctx, viewer, facade4qnastage.SubmitByCodeRequest{Code: s.Code, RequestID: "rq-1", Text: "What mic do you use?", DisplayName: "Viewer"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	byCode := facade4amastage.QuestionByCodeRequest{Code: s.Code, QuestionID: q.ID}
+	byCode := facade4qnastage.QuestionByCodeRequest{Code: s.Code, QuestionID: q.ID}
 	steps := []func() error{
 		func() error { _, err := f.ApproveQuestionByCode(ctx, organiser, byCode); return err },
 		func() error {
-			_, err := f.VoteByCode(ctx, facade4amastage.Caller{UserID: "u_voter"}, facade4amastage.VoteByCodeRequest{Code: s.Code, QuestionID: q.ID})
+			_, err := f.VoteByCode(ctx, facade4qnastage.Caller{UserID: "u_voter"}, facade4qnastage.VoteByCodeRequest{Code: s.Code, QuestionID: q.ID})
 			return err
 		},
 		func() error { _, err := f.PresentQuestionByCode(ctx, organiser, byCode); return err },
@@ -710,7 +710,7 @@ func freeTextShow(t *testing.T, db dal.DB) map[string]string {
 		}
 	}
 	c.tick()
-	if _, err := f.EndShowByCode(ctx, organiser, s.Code); !errors.Is(err, facade4amastage.ErrShowNotStarted) {
+	if _, err := f.EndShowByCode(ctx, organiser, s.Code); !errors.Is(err, facade4qnastage.ErrShowNotStarted) {
 		t.Fatalf("End of a show not started: %v", err)
 	}
 	out := map[string]string{}
@@ -721,11 +721,11 @@ func freeTextShow(t *testing.T, db dal.DB) map[string]string {
 		}
 		out[key.String()] = string(b)
 	}
-	put(dal4amastage.NewShowKey(sh), read[dbo4amastage.ShowDbo](t, db, dal4amastage.NewShowKey(sh)))
-	put(dal4amastage.NewControlsKey(sh), read[dbo4amastage.ControlsDbo](t, db, dal4amastage.NewControlsKey(sh)))
-	put(dal4amastage.NewOpenKey(sh), read[dbo4amastage.OpenDbo](t, db, dal4amastage.NewOpenKey(sh)))
-	put(dal4amastage.NewStampKey(s.StampID), read[dbo4amastage.StampDbo](t, db, dal4amastage.NewStampKey(s.StampID)))
-	put(dal4amastage.NewQuestionKey(sh, q.ID), read[dbo4amastage.QuestionDbo](t, db, dal4amastage.NewQuestionKey(sh, q.ID)))
+	put(dal4qnastage.NewShowKey(sh), read[dbo4qnastage.ShowDbo](t, db, dal4qnastage.NewShowKey(sh)))
+	put(dal4qnastage.NewControlsKey(sh), read[dbo4qnastage.ControlsDbo](t, db, dal4qnastage.NewControlsKey(sh)))
+	put(dal4qnastage.NewOpenKey(sh), read[dbo4qnastage.OpenDbo](t, db, dal4qnastage.NewOpenKey(sh)))
+	put(dal4qnastage.NewStampKey(s.StampID), read[dbo4qnastage.StampDbo](t, db, dal4qnastage.NewStampKey(s.StampID)))
+	put(dal4qnastage.NewQuestionKey(sh, q.ID), read[dbo4qnastage.QuestionDbo](t, db, dal4qnastage.NewQuestionKey(sh, q.ID)))
 	put(entryKey(sh), read[showEntry](t, db, entryKey(sh)))
 	return out
 }
@@ -743,11 +743,11 @@ func TestFreeTextShowEndToEnd(t *testing.T) {
 			t.Errorf("%s differs:\nemulator  %s\nin memory %s", k, got, want)
 		}
 	}
-	var s dbo4amastage.ShowDbo
-	if err := json.Unmarshal([]byte(inMemory[dal4amastage.NewShowKey(showOf("rq-emulator-free-text")).String()]), &s); err != nil {
+	var s dbo4qnastage.ShowDbo
+	if err := json.Unmarshal([]byte(inMemory[dal4qnastage.NewShowKey(showOf("rq-emulator-free-text")).String()]), &s); err != nil {
 		t.Fatal(err)
 	}
-	if s.State != dbo4amastage.ShowStateScheduled || s.LevelKind() != dbo4amastage.LevelText || s.Charge != nil || s.Settings.Counters != 10 ||
+	if s.State != dbo4qnastage.ShowStateScheduled || s.LevelKind() != dbo4qnastage.LevelText || s.Charge != nil || s.Settings.Counters != 10 ||
 		s.SweepAt == nil || !s.SweepAt.Equal(time.Date(2026, 11, 22, 18, 0, 0, 0, time.UTC)) || s.PublishedAt == nil {
 		t.Fatalf("the published show: %+v", s)
 	}
@@ -766,35 +766,35 @@ func cancelledShow(t *testing.T, db dal.DB) map[string]string {
 	f := newFacade(db, c, seededReader())
 	c.tick()
 	sh, s := publish(t, ctx, f, db, "rq-emulator-cancel", friday)
-	viewer := facade4amastage.Caller{UserID: "u_viewer"}
+	viewer := facade4qnastage.Caller{UserID: "u_viewer"}
 	c.tick()
-	q, err := f.SubmitQuestionByCode(ctx, viewer, facade4amastage.SubmitByCodeRequest{Code: s.Code, RequestID: "rq-1", Text: "What mic do you use?", DisplayName: "Viewer"})
+	q, err := f.SubmitQuestionByCode(ctx, viewer, facade4qnastage.SubmitByCodeRequest{Code: s.Code, RequestID: "rq-1", Text: "What mic do you use?", DisplayName: "Viewer"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	c.tick()
-	if _, err := f.ApproveQuestionByCode(ctx, organiser, facade4amastage.QuestionByCodeRequest{Code: s.Code, QuestionID: q.ID}); err != nil {
+	if _, err := f.ApproveQuestionByCode(ctx, organiser, facade4qnastage.QuestionByCodeRequest{Code: s.Code, QuestionID: q.ID}); err != nil {
 		t.Fatal(err)
 	}
 	c.tick()
-	if _, err := f.VoteByCode(ctx, facade4amastage.Caller{UserID: "u_voter"}, facade4amastage.VoteByCodeRequest{Code: s.Code, QuestionID: q.ID}); err != nil {
+	if _, err := f.VoteByCode(ctx, facade4qnastage.Caller{UserID: "u_voter"}, facade4qnastage.VoteByCodeRequest{Code: s.Code, QuestionID: q.ID}); err != nil {
 		t.Fatal(err)
 	}
 	c.tick()
-	cancelled, err := f.CancelShow(ctx, organiser, facade4amastage.ShowRequest{SpaceID: sh.SpaceID, ShowID: sh.ShowID})
-	if err != nil || cancelled.State != dbo4amastage.ShowStateCancelled || cancelled.Start != nil {
+	cancelled, err := f.CancelShow(ctx, organiser, facade4qnastage.ShowRequest{SpaceID: sh.SpaceID, ShowID: sh.ShowID})
+	if err != nil || cancelled.State != dbo4qnastage.ShowStateCancelled || cancelled.Start != nil {
 		t.Fatalf("cancel = %+v, %v", cancelled, err)
 	}
 	live, err := f.LiveByCode(ctx, s.Code)
-	if err != nil || live.State != dbo4amastage.StampCancelled || len(live.Counts) != 0 || live.PollSeconds != 0 || live.Header.Title != "Studio Q&A" {
+	if err != nil || live.State != dbo4qnastage.StampCancelled || len(live.Counts) != 0 || live.PollSeconds != 0 || live.Header.Title != "Studio Q&A" {
 		t.Fatalf("live = %+v, %v", live, err)
 	}
 	c.tick()
-	if _, err := f.SubmitQuestionByCode(ctx, viewer, facade4amastage.SubmitByCodeRequest{Code: s.Code, RequestID: "rq-2", Text: "Still on?", DisplayName: "Viewer"}); !errors.Is(err, facade4amastage.ErrSubmissionsClosed) {
+	if _, err := f.SubmitQuestionByCode(ctx, viewer, facade4qnastage.SubmitByCodeRequest{Code: s.Code, RequestID: "rq-2", Text: "Still on?", DisplayName: "Viewer"}); !errors.Is(err, facade4qnastage.ErrSubmissionsClosed) {
 		t.Fatalf("a question after the cancel: %v", err)
 	}
 	c.tick() // within T2's 5 s: the cancel dropped this instance's copy
-	if _, err := f.VoteByCode(ctx, viewer, facade4amastage.VoteByCodeRequest{Code: s.Code, QuestionID: q.ID}); !errors.Is(err, facade4amastage.ErrNotVotable) {
+	if _, err := f.VoteByCode(ctx, viewer, facade4qnastage.VoteByCodeRequest{Code: s.Code, QuestionID: q.ID}); !errors.Is(err, facade4qnastage.ErrNotVotable) {
 		t.Fatalf("a vote after the cancel: %v", err)
 	}
 	out := map[string]string{}
@@ -805,11 +805,11 @@ func cancelledShow(t *testing.T, db dal.DB) map[string]string {
 		}
 		out[key.String()] = string(b)
 	}
-	put(dal4amastage.NewShowKey(sh), read[dbo4amastage.ShowDbo](t, db, dal4amastage.NewShowKey(sh)))
-	put(dal4amastage.NewControlsKey(sh), read[dbo4amastage.ControlsDbo](t, db, dal4amastage.NewControlsKey(sh)))
-	put(dal4amastage.NewOpenKey(sh), read[dbo4amastage.OpenDbo](t, db, dal4amastage.NewOpenKey(sh)))
-	put(dal4amastage.NewStampKey(s.StampID), read[dbo4amastage.StampDbo](t, db, dal4amastage.NewStampKey(s.StampID)))
-	put(dal4amastage.NewQuestionKey(sh, q.ID), read[dbo4amastage.QuestionDbo](t, db, dal4amastage.NewQuestionKey(sh, q.ID)))
+	put(dal4qnastage.NewShowKey(sh), read[dbo4qnastage.ShowDbo](t, db, dal4qnastage.NewShowKey(sh)))
+	put(dal4qnastage.NewControlsKey(sh), read[dbo4qnastage.ControlsDbo](t, db, dal4qnastage.NewControlsKey(sh)))
+	put(dal4qnastage.NewOpenKey(sh), read[dbo4qnastage.OpenDbo](t, db, dal4qnastage.NewOpenKey(sh)))
+	put(dal4qnastage.NewStampKey(s.StampID), read[dbo4qnastage.StampDbo](t, db, dal4qnastage.NewStampKey(s.StampID)))
+	put(dal4qnastage.NewQuestionKey(sh, q.ID), read[dbo4qnastage.QuestionDbo](t, db, dal4qnastage.NewQuestionKey(sh, q.ID)))
 	put(entryKey(sh), read[showEntry](t, db, entryKey(sh)))
 	return out
 }
@@ -829,30 +829,30 @@ func TestCancelledShowEndToEnd(t *testing.T) {
 		}
 	}
 	sh := showOf("rq-emulator-cancel")
-	var s dbo4amastage.ShowDbo
-	var b dbo4amastage.StampDbo
+	var s dbo4qnastage.ShowDbo
+	var b dbo4qnastage.StampDbo
 	var e showEntry
-	for v, key := range map[any]*record.Key{&s: dal4amastage.NewShowKey(sh), &e: entryKey(sh)} {
+	for v, key := range map[any]*record.Key{&s: dal4qnastage.NewShowKey(sh), &e: entryKey(sh)} {
 		if err := json.Unmarshal([]byte(inMemory[key.String()]), v); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := json.Unmarshal([]byte(inMemory[dal4amastage.NewStampKey(s.StampID).String()]), &b); err != nil {
+	if err := json.Unmarshal([]byte(inMemory[dal4qnastage.NewStampKey(s.StampID).String()]), &b); err != nil {
 		t.Fatal(err)
 	}
-	if s.State != dbo4amastage.ShowStateCancelled || s.Charge != nil || s.Refund != nil || b.State != dbo4amastage.StampCancelled ||
-		b.Submissions != dbo4amastage.SubmissionsClosed || b.V != 2 || e.Canceled != facade4amastage.CancelReasonCancelledBeforeLive {
+	if s.State != dbo4qnastage.ShowStateCancelled || s.Charge != nil || s.Refund != nil || b.State != dbo4qnastage.StampCancelled ||
+		b.Submissions != dbo4qnastage.SubmissionsClosed || b.V != 2 || e.Canceled != facade4qnastage.CancelReasonCancelledBeforeLive {
 		t.Fatalf("show %+v, stamp %+v, entry %+v", s, b, e)
 	}
 }
 
-// dueShows runs the sweep's query (facade4amastage.DueShowsQuery, on the
+// dueShows runs the sweep's query (facade4qnastage.DueShowsQuery, on the
 // index kind + sweepAt) and answers the paths it returns, in order.
 func dueShows(t *testing.T, db dal.DB, now time.Time) []string {
 	t.Helper()
 	var paths []string
 	if err := db.RunReadonlyTransaction(context.Background(), func(ctx context.Context, tx dal.ReadTransaction) error {
-		records, err := dal.ExecuteQueryAndReadAllToRecords(ctx, facade4amastage.DueShowsQuery(now, 100, ""), tx)
+		records, err := dal.ExecuteQueryAndReadAllToRecords(ctx, facade4qnastage.DueShowsQuery(now, 100, ""), tx)
 		paths = paths[:0]
 		for _, rec := range records {
 			paths = append(paths, rec.Key().String())
@@ -881,15 +881,15 @@ func nullSweepAt(t *testing.T, db dal.DB) (atDeadline, before []string) {
 	c.tick()
 	cancelled, _ := publish(t, ctx, f, db, "rq-emulator-null-cancelled", friday)
 	c.tick()
-	if _, err := f.CancelShow(ctx, organiser, facade4amastage.ShowRequest{SpaceID: cancelled.SpaceID, ShowID: cancelled.ShowID}); err != nil {
+	if _, err := f.CancelShow(ctx, organiser, facade4qnastage.ShowRequest{SpaceID: cancelled.SpaceID, ShowID: cancelled.ShowID}); err != nil {
 		t.Fatal(err)
 	}
 	c.tick()
 	_, s := publish(t, ctx, f, db, "rq-emulator-null-due", friday)
-	counted := dal4amastage.ShowRef{SpaceID: "space2", ShowID: "counted"}
+	counted := dal4qnastage.ShowRef{SpaceID: "space2", ShowID: "counted"}
 	if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		return tx.Set(ctx, record.NewRecordWithData(dal4amastage.NewShowKey(counted),
-			&dbo4amastage.ShowDbo{Kind: dbo4amastage.ShowKind, State: dbo4amastage.ShowStateEnded, Usage: &dbo4amastage.ShowUsage{}}))
+		return tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(counted),
+			&dbo4qnastage.ShowDbo{Kind: dbo4qnastage.ShowKind, State: dbo4qnastage.ShowStateEnded, Usage: &dbo4qnastage.ShowUsage{}}))
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -897,27 +897,27 @@ func nullSweepAt(t *testing.T, db dal.DB) (atDeadline, before []string) {
 }
 
 // The sweep's query at the driver level (Sheet 1d, "Not verified"): kind =
-// amastageShow and sweepAt <= now never returns a show whose sweepAt is null
+// qnastageShow and sweepAt <= now never returns a show whose sweepAt is null
 // (a plan, a cancelled show, a counted show), on the emulator as in memory.
 func TestDueShowsQuery_NeverReturnsNullSweepAt(t *testing.T) {
 	// The emulator can execute an unindexed query. Verify the actual driver
 	// query uses the group and field order declared in firebase/policy.json.
 	now := time.Unix(1, 0)
-	actual, ok := facade4amastage.DueShowsQuery(now, 1, "").(dal.StructuredQuery)
+	actual, ok := facade4qnastage.DueShowsQuery(now, 1, "").(dal.StructuredQuery)
 	if !ok {
-		t.Fatal("the AMAStage sweep must be a structured Firestore query")
+		t.Fatal("the QnAStage sweep must be a structured Firestore query")
 	}
 	expected := dal.NewQueryBuilder(dal.From(dal.NewCollectionGroupRef("shows", ""))).
-		WhereField("kind", dal.Equal, "amastageShow").
+		WhereField("kind", dal.Equal, "qnastageShow").
 		WhereField("sweepAt", dal.LessOrEqual, now).
 		OrderBy(dal.AscendingField("sweepAt"), dal.Ascending(dal.DocumentID())).
 		SelectIntoRecord(func() record.Record { return nil })
 	if !reflect.DeepEqual(actual.From().Base(), expected.From().Base()) ||
 		!reflect.DeepEqual(actual.Where(), expected.Where()) ||
 		!reflect.DeepEqual(actual.OrderBy(), expected.OrderBy()) {
-		t.Fatalf("AMAStage sweep index contract changed: %v", actual)
+		t.Fatalf("QnAStage sweep index contract changed: %v", actual)
 	}
-	due := dal4amastage.NewShowKey(showOf("rq-emulator-null-due")).String()
+	due := dal4qnastage.NewShowKey(showOf("rq-emulator-null-due")).String()
 	for name, db := range map[string]dal.DB{"emulator": emulatorDB(t), "memory": memoryDB()} {
 		atDeadline, before := nullSweepAt(t, db)
 		if len(atDeadline) != 1 || atDeadline[0] != due || len(before) != 0 {
@@ -940,15 +940,15 @@ func TestSweepShows_PagesPastSkippedShows(t *testing.T) {
 	c.tick()
 	sh, s := publish(t, ctx, f, db, "rq-emulator-sweep-paged", friday)
 	paidDue := s.SweepAt.Add(-time.Hour)
-	paid := func(i int) dal4amastage.ShowRef {
-		return dal4amastage.ShowRef{SpaceID: "space3", ShowID: fmt.Sprintf("paid%03d", i)}
+	paid := func(i int) dal4qnastage.ShowRef {
+		return dal4qnastage.ShowRef{SpaceID: "space3", ShowID: fmt.Sprintf("paid%03d", i)}
 	}
 	for from := 0; from < 501; from += 250 { // a transaction writes at most 500 records
 		if err := db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 			for i := from; i < min(from+250, 501); i++ {
-				if err := tx.Set(ctx, record.NewRecordWithData(dal4amastage.NewShowKey(paid(i)), &dbo4amastage.ShowDbo{
-					Kind: dbo4amastage.ShowKind, State: dbo4amastage.ShowStateScheduled, SweepAt: &paidDue,
-					Level: &dbo4amastage.ShowLevel{Kind: dbo4amastage.LevelVideo}})); err != nil {
+				if err := tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(paid(i)), &dbo4qnastage.ShowDbo{
+					Kind: dbo4qnastage.ShowKind, State: dbo4qnastage.ShowStateScheduled, SweepAt: &paidDue,
+					Level: &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo}})); err != nil {
 					return err
 				}
 			}
@@ -959,19 +959,19 @@ func TestSweepShows_PagesPastSkippedShows(t *testing.T) {
 	}
 	c.t = *s.SweepAt
 	first, err := f.SweepShows(ctx, c.t)
-	if err != nil || first != (facade4amastage.SweepSummary{Skipped: 500}) {
+	if err != nil || first != (facade4qnastage.SweepSummary{Skipped: 500}) {
 		t.Fatalf("first run = %+v, %v", first, err)
 	}
 	second, err := f.SweepShows(ctx, c.t)
-	if err != nil || second != (facade4amastage.SweepSummary{Cancelled: 1, Skipped: 1}) {
+	if err != nil || second != (facade4qnastage.SweepSummary{Cancelled: 1, Skipped: 1}) {
 		t.Fatalf("second run = %+v, %v", second, err)
 	}
-	got := read[dbo4amastage.ShowDbo](t, db, dal4amastage.NewShowKey(sh))
-	if got.State != dbo4amastage.ShowStateCancelled || got.SweepAt != nil || read[showEntry](t, db, entryKey(sh)).Canceled != facade4amastage.CancelReasonNoStart {
+	got := read[dbo4qnastage.ShowDbo](t, db, dal4qnastage.NewShowKey(sh))
+	if got.State != dbo4qnastage.ShowStateCancelled || got.SweepAt != nil || read[showEntry](t, db, entryKey(sh)).Canceled != facade4qnastage.CancelReasonNoStart {
 		t.Fatalf("show %+v", got)
 	}
 	for _, i := range []int{0, 499, 500} {
-		if p := read[dbo4amastage.ShowDbo](t, db, dal4amastage.NewShowKey(paid(i))); p.SweepAt == nil || !p.SweepAt.Equal(c.t.Add(time.Hour)) || p.State != dbo4amastage.ShowStateScheduled {
+		if p := read[dbo4qnastage.ShowDbo](t, db, dal4qnastage.NewShowKey(paid(i))); p.SweepAt == nil || !p.SweepAt.Equal(c.t.Add(time.Hour)) || p.State != dbo4qnastage.ShowStateScheduled {
 			t.Fatalf("paid %d: %+v", i, p)
 		}
 	}

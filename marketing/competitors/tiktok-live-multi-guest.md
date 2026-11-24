@@ -5,9 +5,9 @@ url: https://support.tiktok.com/en/live-gifts-wallet/tiktok-live/tiktok-live-mul
 category: platform-native call-in
 pricing: Free (eligibility rules apply)
 overlap: medium
-stronger_than_amastage:
+stronger_than_qnastage:
 - Native and mobile-first
-weaker_than_amastage:
+weaker_than_qnastage:
 - TikTok-only; availability varies by region/eligibility
 - Users complain about unwanted guest-request pings (see complaints)
 verdict: Normalises viewer call-ins for younger audiences; not usable for YouTube/Twitch shows.
@@ -24,7 +24,7 @@ last_checked: '2026-11-15'
 
 **Pricing (as published, checked 2026-11-15):** Free (eligibility rules apply)
 
-**Overlap with AMAStage:** medium
+**Overlap with QnAStage:** medium
 
 ## Where it is stronger
 - Native and mobile-first

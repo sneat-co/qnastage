@@ -1,4 +1,4 @@
-# AMAStage Studio, public show page and channel link: approval packet (2026-11-19)
+# QnAStage Studio, public show page and channel link: approval packet (2026-11-19)
 
 **Status: APPROVED 2026-11-19 (founder dialog).** No founder question is open for this scope; unrelated open items U5–U7 stay in the register. The only code is the dev-only
 mock route `/dev/show-design`. Only a development build contains it, and it answers only on localhost. It runs
@@ -14,7 +14,7 @@ on fixtures and starts no real stream, charge, invitation or write.
 
 ## MVP launch scope (approved)
 
-- **Audience page `/show/{code}`** (amastage#115 merged): questions, votes, boosts (L33), video questions,
+- **Audience page `/show/{code}`** (qnastage#115 merged): questions, votes, boosts (L33), video questions,
   call-in. The private follow-up room moves into this page (R1; task A2).
 - **Embedded YouTube/Twitch player on `/show/{code}`** (AP-4). The founder reads F025 as this player, so it is
   MVP. This ruling supersedes L07 ("simulcast only") and R6.12 (own player P5) for watching. Task A12: the host
@@ -26,16 +26,16 @@ on fixtures and starts no real stream, charge, invitation or write.
   AP-1). This is a route move of today's host dashboard with **no redirects** (R2b), and `/host` folds into
   `/studio`. The canonical URL is `/shows/` ("Rule: canonical is /shows/"): `/shows`, `/show` and `/show/` all
   redirect (308) to `/shows/`, which is a "Find a show" code-entry page (AP-2). The MVP session builds the
-  redirect in its own amastage PR.
+  redirect in its own qnastage PR.
 - **Low-cost additions B1–B4** (AP-3), now Phase A tasks A13–A16: the "Watch on YouTube/Twitch" link-out, the
   share link, the Studio destination status line and the featured-speaker lower third.
-- **Stream picture** (amastage#121): landscape plus portrait with a footer band, background presets plus a
+- **Stream picture** (qnastage#121): landscape plus portrait with a footer band, background presets plus a
   per-channel library, saved keys in the videostreaming channel, up to 2 destinations (L38). Twitch works as a
   pasted RTMP URL (B083).
-- **One-line tile caption** "Alex T - Founder of AMAStage.tv" (R4c), default = display title (R4b), with the
+- **One-line tile caption** "Alex T - Founder of QnAStage.tv" (R4c), default = display title (R4b), with the
   user/moderator agreement rule (R4d). Until the two agree, the guest cannot join the room (R4e). The mid-call
   rule stays the default (AP-5).
-- **Channel link** `amastage.tv/youtube/@handle` (R6c). It dispatches to `/show/{code}` when exactly one public
+- **Channel link** `qnastage.tv/youtube/@handle` (R6c). It dispatches to `/show/{code}` when exactly one public
   show is live, and otherwise to `/youtube/@handle/profile` (R6b). Storage: the `handles/{handleLower}` doc
   (AP-6b) and opt-in `public` visibility (AP-6d). 6a and 6c were declined, so the profile has no show list,
   the dispatcher finds a live show through the go-live channel, and no composite index is needed.
@@ -49,7 +49,7 @@ on fixtures and starts no real stream, charge, invitation or write.
 Public discovery `/shows`, `/shows/live`, `/shows/upcoming` (P3); profiles with a show list, and series (P3);
 automatic live/VOD video lookup through the YouTube Data API or OAuth ("Connect YouTube"); polls (P5); QR in the broadcast; "Next
 question" transitions (need a hosted WebFrame, because a baseline layout change is a hard cut); two-line
-captions; OBS overlay; AI participant; chat unification. Clickable polls exist only on AMAStage's own page,
+captions; OBS overlay; AI participant; chat unification. Clickable polls exist only on QnAStage's own page,
 never inside YouTube or Twitch video.
 
 ## Approval results (founder dialog, 2026-11-19)
@@ -84,12 +84,12 @@ The full text and example documents are in [phased-plan.md](phased-plan.md#appro
   names in tokens is a privacy decision, which R4c rests on.
 - The YouTube VOD ID is not stored anywhere, and shows have no `public` visibility today. The approved
   `stream.watch[]` adds the video ID, and AP-6d adds `public`.
-- Defect found and fixed: unlisted show pages were indexable (amastage#125, merged).
+- Defect found and fixed: unlisted show pages were indexable (qnastage#125, merged).
 
 ## Preview the mocks
 
 ```bash
-pnpm install && pnpm nx serve amastage-app
+pnpm install && pnpm nx serve qnastage-app
 ```
 
 Then open `http://localhost:4341/dev/show-design`. Surfaces: Public show (Current = the real audience page ·
@@ -113,4 +113,4 @@ Interactions to try:
 
 Every proposal block carries a scope tag (`MVP · built`, `MVP · missing`, `Post-MVP P5`, `Exploratory` …).
 
-Remove the mocks by deleting `apps/amastage-app/src/app/dev/show-design/` and its one route entry in `app.routes.ts`.
+Remove the mocks by deleting `apps/qnastage-app/src/app/dev/show-design/` and its one route entry in `app.routes.ts`.
