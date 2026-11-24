@@ -25,7 +25,7 @@ func TestCheckoutPlansNamesPacksOnlyWhenTheVerifiedCheckoutIsOpen(t *testing.T) 
 		require.Equal(t, "no-store", r.Header().Get("Cache-Control"))
 		return r.Body.String()
 	}
-	require.JSONEq(t, `{"open":["pack5","pack10"]}`, answer(o))
+	require.JSONEq(t, `{"open":["pack1","pack5","pack10"]}`, answer(o))
 	for name, change := range map[string]func(*f.Options){
 		"admission stopped":    func(o *f.Options) { o.PurchaseAdmission = s.AdmissionPolicy{Stopped: true} },
 		"no purchases":         func(o *f.Options) { o.ShowPurchases = nil },

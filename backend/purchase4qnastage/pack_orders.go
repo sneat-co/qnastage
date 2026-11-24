@@ -28,7 +28,7 @@ func (store *Store) PackOrders(reader RequestOrderReader) (*PackOrders, error) {
 	return &PackOrders{store: store, reader: reader}, nil
 }
 func (p *PackOrders) CheckCheckoutPlan(plan string) error {
-	if plan != "pack5" && plan != "pack10" {
+	if plan != "pack1" && plan != "pack5" && plan != "pack10" {
 		return s.ErrCheckoutPlanUnavailable
 	}
 	return nil

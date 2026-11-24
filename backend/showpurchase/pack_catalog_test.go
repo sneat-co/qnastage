@@ -6,14 +6,19 @@ import (
 )
 
 func TestDeliveredUnitUsesEntireOriginalPackOffer(t *testing.T) {
-	for _, plan := range []string{"pack5", "pack10"} {
+	for _, plan := range []string{"pack1", "pack5", "pack10"} {
 		for _, tier := range []string{"0", "1", "2", "3", "4", "5"} {
 			o, err := packOfferV1(plan, tier)
 			require.NoError(t, err)
 			unit, err := o.PackUnitCentsV1()
 			require.NoError(t, err)
 			require.Equal(t, o.PaidCents, unit*o.Units)
-			require.Less(t, unit, o.SingleCents)
+			if plan == "pack1" {
+				require.Equal(t, 1, o.Units)
+				require.Equal(t, o.SingleCents, unit)
+			} else {
+				require.Less(t, unit, o.SingleCents)
+			}
 		}
 	}
 	o, err := packOfferV1("pack5", "0")

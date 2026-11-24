@@ -16,12 +16,12 @@ import { checkoutSelection } from './checkout-selection';
 
 describe('QnAStage checkout offer amounts', () => {
   const expected = [
-    { single: 19, pack5: 75, pack10: 110, weekly: 36, monthly: 96 },
-    { single: 29, pack5: 125, pack10: 210, weekly: 76, monthly: 216 },
-    { single: 39, pack5: 175, pack10: 310, weekly: 116, monthly: 336 },
-    { single: 49, pack5: 225, pack10: 410, weekly: 156, monthly: 456 },
-    { single: 59, pack5: 275, pack10: 510, weekly: 196, monthly: 576 },
-    { single: 69, pack5: 325, pack10: 610, weekly: 236, monthly: 696 },
+    { pack5: 75, pack10: 110, pack1: 19, single: 19, weekly: 36, monthly: 96 },
+    { pack5: 125, pack10: 210, pack1: 29, single: 29, weekly: 76, monthly: 216 },
+    { pack5: 175, pack10: 310, pack1: 39, single: 39, weekly: 116, monthly: 336 },
+    { pack5: 225, pack10: 410, pack1: 49, single: 49, weekly: 156, monthly: 456 },
+    { pack5: 275, pack10: 510, pack1: 59, single: 59, weekly: 196, monthly: 576 },
+    { pack5: 325, pack10: 610, pack1: 69, single: 69, weekly: 236, monthly: 696 },
   ];
 
   it.each(expected.map((amounts, tier) => [String(tier), amounts] as const))(
@@ -118,11 +118,12 @@ describe('public QnAStage checkout route', () => {
     const heading = plans
       ?.querySelector('ion-item-divider')
       ?.querySelector('ion-label > h2');
-    expect(heading?.textContent).toBe('Choose a plan');
+    expect(heading?.textContent).toBe('Show packs');
 
     for (const [plan, amount, cadence] of [
       ['pack5', '€125', 'one-time payment'],
       ['pack10', '€210', 'one-time payment'],
+      ['pack1', '€29', 'one-time payment'],
       ['weekly', '€76', 'every 4 weeks'],
       ['monthly', '€216', 'billed yearly'],
     ]) {
@@ -144,12 +145,12 @@ describe('public QnAStage checkout route', () => {
   });
 
   it.each([
-    ['0', ['€19', '€15', '€11', '€9', '€8']],
-    ['1', ['€29', '€25', '€21', '€19', '€18']],
-    ['2', ['€39', '€35', '€31', '€29', '€28']],
-    ['3', ['€49', '€45', '€41', '€39', '€38']],
-    ['4', ['€59', '€55', '€51', '€49', '€48']],
-    ['5', ['€69', '€65', '€61', '€59', '€58']],
+    ['0', ['€15', '€11', '€19', '€9', '€8']],
+    ['1', ['€25', '€21', '€29', '€19', '€18']],
+    ['2', ['€35', '€31', '€39', '€29', '€28']],
+    ['3', ['€45', '€41', '€49', '€39', '€38']],
+    ['4', ['€55', '€51', '€59', '€49', '€48']],
+    ['5', ['€65', '€61', '€69', '€59', '€58']],
   ] as const)(
     'shows the price per show in every option for tier %s',
     async (tier, amounts) => {

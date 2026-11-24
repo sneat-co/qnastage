@@ -24,8 +24,8 @@ export function checkoutOpen(
   return Array.isArray(plans) && plans.includes(plan);
 }
 
-/** The only plans the server's answer can open: plans and single shows have no LIVE rail. */
-const servablePlans: readonly CheckoutPlan[] = ['pack5', 'pack10'];
+/** The only plans the server's answer can open: recurring plans and legacy single-show rail have no LIVE rail. */
+const servablePlans: readonly CheckoutPlan[] = ['pack1', 'pack5', 'pack10'];
 
 /** How long a navigation waits for the answer; a slower answer leaves plans closed. */
 const answerTimeoutMs = 5000;
