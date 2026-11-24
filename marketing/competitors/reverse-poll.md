@@ -5,10 +5,10 @@ url: https://reversepoll.com/en/
 category: ranked Q&A with paid boosts
 pricing: Free; 12% fee on optional stablecoin contributions at withdrawal
 overlap: medium
-stronger_than_askmic:
+stronger_than_amastage:
 - Upvote-style ranking next to an embedded stream (YouTube, Twitch, Kick...)
 - Embeds the creator's existing stream
-weaker_than_askmic:
+weaker_than_amastage:
 - Contributions are crypto/stablecoin only in its pilot
 - No video questions or call-ins
 - Pay-to-rank may feel off for some creators
@@ -25,7 +25,7 @@ last_checked: '2026-11-15'
 
 **Pricing (as published, checked 2026-11-15):** Free; 12% fee on optional stablecoin contributions at withdrawal
 
-**Overlap with AskMic:** medium
+**Overlap with AMAStage:** medium
 
 ## Where it is stronger
 - Upvote-style ranking next to an embedded stream (YouTube, Twitch, Kick...)

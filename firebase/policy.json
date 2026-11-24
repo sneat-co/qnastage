@@ -1,5 +1,5 @@
 {
-  "serverOnlyExtension": "askmic",
+  "serverOnlyExtension": "amastage",
   "publicGlobalDocumentGets": ["showStamps"],
   "indexes": [
     {

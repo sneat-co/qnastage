@@ -20,7 +20,7 @@ ama_evidence:
 contact_route: 'Pointer only: link in X bio'
 timezone: America/Chicago (Auburn, AL)
 region: Americas
-why_fit: 'Runs a live Auburn football call-in show taking callers over a phone number: AskMic''s backstage call-in queue replaces the phone line with screened video callers tied to upvoted questions.'
+why_fit: 'Runs a live Auburn football call-in show taking callers over a phone number: AMAStage''s backstage call-in queue replaces the phone line with screened video callers tied to upvoted questions.'
 priority: medium
 top10_rank: null
 outreach_status: not_contacted
@@ -43,7 +43,7 @@ last_checked: '2026-11-17'
 - 2026-11-16: "The Corner Call-In Show ... going LIVE in FIVE! ... talk Auburn football. Call 727-731-2704" (stream link in post) — https://x.com/JLeeAUSports/status/2122124711660548368
 
 ## Why they fit
-Runs a live Auburn football call-in show taking callers over a phone number: AskMic's backstage call-in queue replaces the phone line with screened video callers tied to upvoted questions.
+Runs a live Auburn football call-in show taking callers over a phone number: AMAStage's backstage call-in queue replaces the phone line with screened video callers tied to upvoted questions.
 
 ## Flags
 Senior Recruiting Editor at a publication; the show may be owned by the outlet, not by him personally

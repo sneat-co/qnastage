@@ -5,14 +5,14 @@ url: https://extensions.senchabot.com/setup/featured-message
 category: Twitch/Kick !q queues
 pricing: Varies; mostly free or low cost (unverified per tool)
 overlap: medium
-stronger_than_askmic:
+stronger_than_amastage:
 - Lives inside chat, no extra page
 - Mods can queue/skip
-weaker_than_askmic:
+weaker_than_amastage:
 - Twitch/Kick-centric
 - No upvotes, video questions or call-ins in most
 - QuestBoard was a closed beta (Reddit, ~Mar 2026)
-verdict: Shows the pain is real enough that streamers build their own. AskMic is the cross-platform, call-in-capable version.
+verdict: Shows the pain is real enough that streamers build their own. AMAStage is the cross-platform, call-in-capable version.
 sources:
 - https://extensions.senchabot.com/setup/featured-message
 - https://asklive.co/en/
@@ -32,7 +32,7 @@ last_checked: '2026-11-21'
 
 **Pricing (as published, checked 2026-11-15):** Varies; mostly free or low cost (unverified per tool)
 
-**Overlap with AskMic:** medium
+**Overlap with AMAStage:** medium
 
 ## Where it is stronger
 - Lives inside chat, no extra page
@@ -44,7 +44,7 @@ last_checked: '2026-11-21'
 - QuestBoard was a closed beta (Reddit, ~Mar 2026)
 
 ## Verdict
-Shows the pain is real enough that streamers build their own. AskMic is the cross-platform, call-in-capable version.
+Shows the pain is real enough that streamers build their own. AMAStage is the cross-platform, call-in-capable version.
 
 ## Sources
 - https://extensions.senchabot.com/setup/featured-message

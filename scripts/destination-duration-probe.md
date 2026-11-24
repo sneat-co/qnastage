@@ -4,8 +4,8 @@ The probe generates a blue host feed with a 440 Hz tone and a visual marker that
 
 ```sh
 challenge=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
-python3 scripts/destination-duration-probe.py --challenge "$challenge" render /tmp/askmic-host-test.mp4 --seconds 620
-python3 scripts/destination-duration-probe.py --challenge "$challenge" scan /tmp/askmic-host-test.mp4
+python3 scripts/destination-duration-probe.py --challenge "$challenge" render /tmp/amastage-host-test.mp4 --seconds 620
+python3 scripts/destination-duration-probe.py --challenge "$challenge" scan /tmp/amastage-host-test.mp4
 ```
 
 The generated file is suitable for checking the scanner before rehearsal. At the original 160 × 90 size the marker is a 64 × 64 square beginning at (48, 12). To analyze a composited recording, use `scan <local-capture.mp4> --crop WIDTH HEIGHT LEFT TOP` for its marker. If the marker moves, measure each stable layout independently and keep the original capture timeline. Keep the existing public-output privacy test for audio and caller visibility.

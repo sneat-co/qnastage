@@ -1,4 +1,4 @@
-// From the repo root, build askmic-app:build:production --stats-json,
+// From the repo root, build amastage-app:build:production --stats-json,
 // then run node scripts/test-room-access-loss.cjs with Chromium installed.
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
@@ -11,14 +11,14 @@ const {
   transferFromStage,
 } = require('./private-output-rehearsal/participant-journey.cjs');
 
-const build = path.resolve('dist/apps/askmic-app');
+const build = path.resolve('dist/apps/amastage-app');
 const browserRoot = path.join(build, 'browser');
-const contracts = path.resolve('backend/api4askmic/testdata/contract');
+const contracts = path.resolve('backend/api4amastage/testdata/contract');
 const apiOrigin = 'https://sneat-api.dev.localhost:4300';
 const authOrigin = 'http://127.0.0.1:9099';
 const uid = 'fixture-host';
 const token = 'fixture-room-token';
-const roomURL = 'https://askmic-fixture.daily.co/local-browser-test';
+const roomURL = 'https://amastage-fixture.daily.co/local-browser-test';
 const mime = new Map([
   ['.html', 'text/html'],
   ['.js', 'text/javascript'],
@@ -156,7 +156,7 @@ async function seedAuth(page) {
 
 async function run() {
   const { default: appWorker } =
-    await import('../deploy/askmic-app/worker.mjs');
+    await import('../deploy/amastage-app/worker.mjs');
   const [host, denied, live, list, stats, index] = await Promise.all([
     contract('host_board_host'),
     contract('error_forbidden'),
@@ -166,8 +166,8 @@ async function run() {
     readFile(path.join(browserRoot, 'index.html')),
   ]);
   const code = host.header.code;
-  const boardPath = '/v0/askmic/host/' + code + '/board';
-  const admissionPath = '/v0/askmic/room_enter';
+  const boardPath = '/v0/amastage/host/' + code + '/board';
+  const admissionPath = '/v0/amastage/room_enter';
   const outputs = Object.entries(JSON.parse(stats).outputs).filter(
     ([, output]) =>
       /\/@daily-co\/daily-js\/dist\/daily-esm\.js$/.test(
@@ -205,10 +205,10 @@ async function run() {
   };
   // An owning-site checkout can supply the exact public dispatcher for a
   // two-Worker rehearsal, while the app-only fixture remains self-contained.
-  const publicWorker = process.env.ASKMIC_TEST_PUBLIC_WORKER
+  const publicWorker = process.env.AMASTAGE_TEST_PUBLIC_WORKER
     ? (
         await import(
-          pathToFileURL(path.resolve(process.env.ASKMIC_TEST_PUBLIC_WORKER))
+          pathToFileURL(path.resolve(process.env.AMASTAGE_TEST_PUBLIC_WORKER))
             .href
         )
       ).default
@@ -242,7 +242,7 @@ async function run() {
         };
         const result = publicWorker
           ? await publicWorker.fetch(incoming, {
-              ASKMIC_APP: appBinding,
+              AMASTAGE_APP: appBinding,
               MARKETING_ASSETS: {
                 fetch: () => new Response('Marketing fixture', { status: 404 }),
               },
@@ -345,7 +345,7 @@ async function run() {
         });
       }
       if (url.origin === apiOrigin) {
-        if (url.pathname.startsWith('/v0/askmic/follow_up_')) {
+        if (url.pathname.startsWith('/v0/amastage/follow_up_')) {
           assert.match(req.headers().authorization ?? '', /^Bearer /);
           if (url.pathname.endsWith('/follow_up_status')) {
             assert.equal(url.searchParams.get('code'), code);
@@ -438,7 +438,7 @@ async function run() {
         }
         if (url.pathname.endsWith('/live')) return reply(200, live);
         if (url.pathname.includes('/list/')) return reply(200, list);
-        if (url.pathname === '/v0/users/askmic/init_user_record')
+        if (url.pathname === '/v0/users/amastage/init_user_record')
           return reply(200, {});
       }
       blocked.add(url.origin);

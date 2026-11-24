@@ -37,7 +37,7 @@ if (!values.clip) {
 const escape = (value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const file = encodeURIComponent(basename(input));
 const captions = encodeURIComponent(`${stem}.srt`);
-const title = escape(values.title ?? 'AskMic.tv intro review');
+const title = escape(values.title ?? 'AMAStage.tv intro review');
 const buttons = beats.map(([time, label]) => `<button data-time="${time}">${escape(label)}</button>`).join('\n');
 const page = `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

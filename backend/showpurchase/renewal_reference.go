@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// ProviderRenewalReference is signed by AskMic for the original Stripe
+// ProviderRenewalReference is signed by AMAStage for the original Stripe
 // session/subscription. A later period also identifies its preceding paid
 // invoice. No actor contact or monetary secret is stored in provider metadata.
 type ProviderRenewalReference struct {
@@ -19,7 +19,7 @@ type storedReference struct {
 }
 
 func providerReferenceBinding(mode, account string, o Order) string {
-	return commitment([]any{"askmic.stripe.renewal.reference.1", mode, account, o})
+	return commitment([]any{"amastage.stripe.renewal.reference.1", mode, account, o})
 }
 func (k *QuoteKeys) SealRenewalReference(mode, account string, o Order, ref ProviderRenewalReference) (string, error) {
 	if k == nil || k.active == "" || len(k.secrets[k.active]) < 32 {
@@ -61,5 +61,5 @@ func (k *QuoteKeys) OpenRenewalReference(mode, account string, o Order, token st
 // NextRenewalOrderID names one financial order for this period's single
 // authorized successor, across retries, price changes and provider restarts.
 func NextRenewalOrderID(p Purchase) string {
-	return "askmic_cycle_" + commitment([]any{p.Scope, p.OrderID, p.ID, p.End.UTC()})
+	return "amastage_cycle_" + commitment([]any{p.Scope, p.OrderID, p.ID, p.End.UTC()})
 }

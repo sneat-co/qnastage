@@ -25,7 +25,7 @@ const { values, positionals } = parseArgs({
 if (positionals.length !== 1 || positionals[0].endsWith('.mp4') || !['0.5', '1', '2'].includes(values.scale)
   || !/^[1-3]$/.test(values.concurrency)) throw new Error('Usage: npm run render -- <output-base> [--scale 0.5|1|2] [--concurrency 1–3] [--frames a-b | --excerpt barrier|backstage|voice|faces|share] [--baseline] [--stills]');
 const audience = hasAudience && !values.baseline;
-const composition = audience ? 'AskMicIntro' : 'AskMicIntroBaseline';
+const composition = audience ? 'AMAStageIntro' : 'AMAStageIntroBaseline';
 const timeline = timing(audience);
 const { scene, action, duration } = timeline;
 const frameRange = (start, end) => `${Math.round(start * FPS)}-${Math.round(end * FPS) - 1}`;

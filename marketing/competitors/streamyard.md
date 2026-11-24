@@ -5,16 +5,16 @@ url: https://streamyard.com/pricing
 category: browser studio with guests
 pricing: Free; Essential $14.99/mo yearly ($18.99 monthly, plan added ~2026-10-26 per PricingSaaS); Core $35.99/mo yearly ($44.99 monthly); Advanced $68.99/mo yearly ($88.99 monthly); Business $249/mo yearly
 overlap: high
-stronger_than_askmic:
+stronger_than_amastage:
 - The de facto call-in tool for small shows (many X posts pin a StreamYard link in chat)
 - No download for guests
 - Backstage for 15 on Advanced
-weaker_than_askmic:
+weaker_than_amastage:
 - Call-in = posting a raw guest link publicly; hosts bolt on Google Forms to screen
 - No audience question collection, upvotes or video questions
 - Users report incoming comments not all displayed (e.g. X comments)
 - Subscription pricing; On-Air needs Advanced
-verdict: The incumbent AskMic hosts are already using for call-ins. AskMic should sit beside it (questions + vetted backstage queue), not fight it as a studio.
+verdict: The incumbent AMAStage hosts are already using for call-ins. AMAStage should sit beside it (questions + vetted backstage queue), not fight it as a studio.
 sources:
 - https://streamyard.com/pricing
 - https://webinaruniversity.com/streamyard-pricing/
@@ -37,7 +37,7 @@ last_checked: '2026-11-23'
 
 **Pricing (as published, checked 2026-11-15):** Free; Core $35.99/mo yearly ($44.99 monthly); Advanced $68.99/mo yearly ($88.99 monthly); Business $249/mo yearly
 
-**Overlap with AskMic:** high
+**Overlap with AMAStage:** high
 
 ## Where it is stronger
 - The de facto call-in tool for small shows (many X posts pin a StreamYard link in chat)
@@ -51,7 +51,7 @@ last_checked: '2026-11-23'
 - Subscription pricing; On-Air needs Advanced
 
 ## Verdict
-The incumbent AskMic hosts are already using for call-ins. AskMic should sit beside it (questions + vetted backstage queue), not fight it as a studio.
+The incumbent AMAStage hosts are already using for call-ins. AMAStage should sit beside it (questions + vetted backstage queue), not fight it as a studio.
 
 ## Sources
 - https://streamyard.com/pricing

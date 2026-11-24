@@ -5,12 +5,12 @@ url: https://shuffleturn.com/ama-tool
 category: free upvote AMA tool
 pricing: Free
 overlap: medium
-stronger_than_askmic:
+stronger_than_amastage:
 - Free, no participant accounts
 - Overlay display view
-weaker_than_askmic:
+weaker_than_amastage:
 - Written only; no video questions or call-ins
-verdict: Free substitute for the question half of AskMic. Price anchor to keep in mind.
+verdict: Free substitute for the question half of AMAStage. Price anchor to keep in mind.
 sources:
 - https://shuffleturn.com/ama-tool
 first_seen: '2026-11-15'
@@ -23,7 +23,7 @@ last_checked: '2026-11-15'
 
 **Pricing (as published, checked 2026-11-15):** Free
 
-**Overlap with AskMic:** medium
+**Overlap with AMAStage:** medium
 
 ## Where it is stronger
 - Free, no participant accounts
@@ -33,7 +33,7 @@ last_checked: '2026-11-15'
 - Written only; no video questions or call-ins
 
 ## Verdict
-Free substitute for the question half of AskMic. Price anchor to keep in mind.
+Free substitute for the question half of AMAStage. Price anchor to keep in mind.
 
 ## Sources
 - https://shuffleturn.com/ama-tool

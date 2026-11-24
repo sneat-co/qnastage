@@ -1,17 +1,17 @@
-# AskMic.tv competitor pricing analysis, November 2026
+# AMAStage.tv competitor pricing analysis, November 2026
 
 - **Asked by:** Alexander, 15 Nov 2026 (relayed by Grobot): "Make someone to do competitors pricing analysis. Should we have monthly plans to stay competitive or per show is fine?"
 - **Prepared by:** Marketer. Prices read on **2026-11-15** (Europe/Dublin, UTC+0) from the public pages linked below. Scout's baseline (`marketing/competitors/`, `marketing/scouting/2026-11-15.md`, PR #7) was the starting list.
-- **Status:** analysis, with P1–P8 decided 16 Nov 2026, relayed via Grobot (section 7). Nothing here changes a live price or the site. The decided per-show list (backstage `docs/askmic/DECISIONS.md` L14–L16) is unchanged. The 30-day pass is decided policy, not yet on the site: it waits until checkout launches and pilots show repeat use, and needs a legal check on unused shows.
+- **Status:** analysis, with P1–P8 decided 16 Nov 2026, relayed via Grobot (section 7). Nothing here changes a live price or the site. The decided per-show list (backstage `docs/amastage/DECISIONS.md` L14–L16) is unchanged. The 30-day pass is decided policy, not yet on the site: it waits until checkout launches and pilots show repeat use, and needs a legal check on unused shows.
 - **Currency:** USD converted at the ECB euro reference rate of **13 Nov 2026: €1 = $1.1052** (the latest published rate on 15 Nov; [ECB daily XML](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml)). EUR figures for USD plans are conversions, rounded to the cent.
 
 ## 1. Headline
 
-Per show is right for occasional hosts, and for small channels it is the cheapest call-in option we found. It is not competitive for the regular weekly host that our own guides and Alexander's show format promote. A weekly host at 1,000–9,999 subscribers pays €76 a month on AskMic. Live Lobby Solo, the most direct call-in rival, costs about €17 a month ($19), Q&A With Me's 4-event plan about €53 ($59), and the free YouTube Q&A plus a free upvote tool cost nothing. **Recommendation: a hybrid.** Keep per show as the headline and the only price at checkout launch. Then add a prepaid **30-day pass that does not renew** ("pay for 3 shows, run up to 5"). **Decided 16 Nov 2026, relayed via Grobot.** It gives weekly hosts a predictable monthly cost without a subscription and without recurring billing, which Paymentus does not have yet. The pass is an exception to B098 for the pass only, and is not yet on the site.
+Per show is right for occasional hosts, and for small channels it is the cheapest call-in option we found. It is not competitive for the regular weekly host that our own guides and Alexander's show format promote. A weekly host at 1,000–9,999 subscribers pays €76 a month on AMAStage. Live Lobby Solo, the most direct call-in rival, costs about €17 a month ($19), Q&A With Me's 4-event plan about €53 ($59), and the free YouTube Q&A plus a free upvote tool cost nothing. **Recommendation: a hybrid.** Keep per show as the headline and the only price at checkout launch. Then add a prepaid **30-day pass that does not renew** ("pay for 3 shows, run up to 5"). **Decided 16 Nov 2026, relayed via Grobot.** It gives weekly hosts a predictable monthly cost without a subscription and without recurring billing, which Paymentus does not have yet. The pass is an exception to B098 for the pass only, and is not yet on the site.
 
-## 2. AskMic's current model (verified)
+## 2. AMAStage's current model (verified)
 
-Read on [askmic.tv/pricing](https://askmic.tv/pricing/) and the [home page](https://askmic.tv/) on 2026-11-15. The site lists six levels, one more than the four in the brief for this analysis (the brief stopped at 999,999):
+Read on [amastage.tv/pricing](https://amastage.tv/pricing/) and the [home page](https://amastage.tv/) on 2026-11-15. The site lists six levels, one more than the four in the brief for this analysis (the brief stopped at 999,999):
 
 | Level | YouTube subscribers (or followers on the creator's own platform) | Price per show |
 |---|---|---:|
@@ -22,9 +22,9 @@ Read on [askmic.tv/pricing](https://askmic.tv/pricing/) and the [home page](http
 | 05 | 1,000,000–9,999,999 | €49 |
 | 06 | 10,000,000+ | €59 |
 
-What the pricing page says is included at every level: "Your AskMic.tv page for questions and upvotes", "Host approval for every question that shows", "Call-ins one caller on air at a time", "Backstage guests and callers wait off air", and the on-stream mark "🎙️ AskMic.tv @yourchannel". Its FAQ also says: "No. You pay one fixed price per show." (to "Is there a subscription?"), "Every size gets the same features", "A boundary belongs to the higher level: 1,000 subscribers is €19", and that the audience watches "On your own YouTube or Twitch stream". The pricing page lists no viewer cap.
+What the pricing page says is included at every level: "Your AMAStage.tv page for questions and upvotes", "Host approval for every question that shows", "Call-ins one caller on air at a time", "Backstage guests and callers wait off air", and the on-stream mark "🎙️ AMAStage.tv @yourchannel". Its FAQ also says: "No. You pay one fixed price per show." (to "Is there a subscription?"), "Every size gets the same features", "A boundary belongs to the higher level: 1,000 subscribers is €19", and that the audience watches "On your own YouTube or Twitch stream". The pricing page lists no viewer cap.
 
-**Repo check:** the site matches the decided price list in backstage `docs/askmic/PHASED_PLAN.md` (session price table) and `DECISIONS.md` L14–L16 (six levels, €9/19/29/39/49/59, identical features), with the band edges from D5 (L24). **No conflict, so nothing needs to win.** If the two ever differ, DECISIONS.md is the source of truth and the site is the thing to fix.
+**Repo check:** the site matches the decided price list in backstage `docs/amastage/PHASED_PLAN.md` (session price table) and `DECISIONS.md` L14–L16 (six levels, €9/19/29/39/49/59, identical features), with the band edges from D5 (L24). **No conflict, so nothing needs to win.** If the two ever differ, DECISIONS.md is the source of truth and the site is the thing to fix.
 
 **VAT:** the site does not say whether prices include VAT. The plan treats €9–€59 as **VAT-inclusive** by applying CommittedMe decision D-120 (a), a reading still waiting for Paymentus to confirm it (DECISIONS.md L11; PHASED_PLAN.md "How the creator is charged"). No creator pays until Paymentus handles VAT posting, receipts and tax details for a one-off charge (gate G5, L26).
 
@@ -54,13 +54,13 @@ What the pricing page says is included at every level: "Your AskMic.tv page for 
 | X Spaces, Clubhouse, TikTok LIVE multi-guest, Reddit AMA, VDO.Ninja | Free | €0 | Native or DIY call-in and AMA formats | Free | Not re-read today; free by nature (Scout's files) |
 | Callin / Rumble Studio | — | — | Exited | — | n/a |
 
-**Corrections to earlier notes:** StreamYard's Essential and Advanced plans are $18.99 and $88.99 a month, not the "$18" and "$88" in the GTM plan (backstage `ASKMIC_GTM_PLAN.md` §7). Slido's pricing is readable with a browser that runs JavaScript, so the GTM plan's "not readable" applies to the plain page only. Scout's Restream figures are the annual per-month prices. Q&A With Me's pricing is now verified.
+**Corrections to earlier notes:** StreamYard's Essential and Advanced plans are $18.99 and $88.99 a month, not the "$18" and "$88" in the GTM plan (backstage `AMASTAGE_GTM_PLAN.md` §7). Slido's pricing is readable with a browser that runs JavaScript, so the GTM plan's "not readable" applies to the plain page only. Scout's Restream figures are the annual per-month prices. Q&A With Me's pricing is now verified.
 
 ## 4. Effective cost per month
 
-Shows per month: 1, 2, 4 and 8. A weekly host runs 4–5 shows a month (52 ÷ 12 = 4.33 on average). Alexander's own Format A show is weekly (GTM plan §3), and the site's [regular AMA guide](https://askmic.tv/guides/regular-ama-grow-channel-faster/) recommends a fixed regular slot.
+Shows per month: 1, 2, 4 and 8. A weekly host runs 4–5 shows a month (52 ÷ 12 = 4.33 on average). Alexander's own Format A show is weekly (GTM plan §3), and the site's [regular AMA guide](https://amastage.tv/guides/regular-ama-grow-channel-faster/) recommends a fixed regular slot.
 
-### 4.1 AskMic per show (VAT-inclusive reading)
+### 4.1 AMAStage per show (VAT-inclusive reading)
 
 | Level | 1 show | 2 shows | 4 shows | 8 shows |
 |---|---:|---:|---:|---:|
@@ -73,7 +73,7 @@ Shows per month: 1, 2, 4 and 8. A weekly host runs 4–5 shows a month (52 ÷ 12
 
 Competitors charge a flat monthly fee whatever the channel size, so one row covers every level. Q&A With Me sells a number of events per plan, so its row uses the cheapest plan that covers the shows: 1–2 Starter, 3–4 Workshop, 5–8 Studio.
 
-| Plan | 1 show | 2 shows | 4 shows | 8 shows | Closest AskMic feature overlap |
+| Plan | 1 show | 2 shows | 4 shows | 8 shows | Closest AMAStage feature overlap |
 |---|---:|---:|---:|---:|---|
 | Live Lobby Solo | €17.19 | €17.19 | €17.19 | €17.19 | Call-ins (2 on stage), no questions |
 | Live Lobby Studio | €44.34 | €44.34 | €44.34 | €44.34 | Call-ins (10 on stage), no questions |
@@ -85,22 +85,22 @@ Competitors charge a flat monthly fee whatever the channel size, so one row cove
 | ShuffleTurn + YouTube/Twitch native | €0 | €0 | €0 | €0 | Upvoted written questions, native Q&A / Twitch guests |
 | DIY: ShuffleTurn (free) + Live Lobby Solo | €17.19 | €17.19 | €17.19 | €17.19 | Upvoted questions and call-ins, two tools |
 
-**Cheaper option at each point** (AskMic vs Live Lobby Solo / Q&A With Me):
+**Cheaper option at each point** (AMAStage vs Live Lobby Solo / Q&A With Me):
 
 | Level | 1 show | 2 shows | 4 shows | 8 shows |
 |---|---|---|---|---|
-| 01 (€9) | AskMic (€9 vs €17.19 / €26.24) | Live Lobby (€18 vs €17.19); AskMic beats Q&A With Me | Live Lobby; AskMic beats Q&A With Me (€36 vs €53.38) | Live Lobby; AskMic beats Q&A With Me (€72 vs €89.58) |
-| 02 (€19) | Live Lobby; AskMic beats Q&A With Me (€19 vs €26.24) | Both cheaper | Both cheaper (€76 vs €17.19 / €53.38) | Both cheaper (€152 vs €17.19 / €89.58) |
+| 01 (€9) | AMAStage (€9 vs €17.19 / €26.24) | Live Lobby (€18 vs €17.19); AMAStage beats Q&A With Me | Live Lobby; AMAStage beats Q&A With Me (€36 vs €53.38) | Live Lobby; AMAStage beats Q&A With Me (€72 vs €89.58) |
+| 02 (€19) | Live Lobby; AMAStage beats Q&A With Me (€19 vs €26.24) | Both cheaper | Both cheaper (€76 vs €17.19 / €53.38) | Both cheaper (€152 vs €17.19 / €89.58) |
 | 03 (€29) | Both cheaper | Both cheaper | Both cheaper | Both cheaper |
 | 04 (€39) | Both cheaper | Both cheaper | Both cheaper | Both cheaper |
 
-**VAT note:** AskMic's prices are read as VAT-inclusive. Slido, Mentimeter and ReactLive say their prices exclude VAT. Live Lobby, Q&A With Me, StreamYard, Riverside, Restream and Ecamm do not state VAT handling on the pages read (**UNVERIFIED**). For an Irish consumer, adding Ireland's 23% standard VAT to an ex-VAT price makes Live Lobby Solo about €21.15 and Q&A With Me Workshop about €65.66. That moves the Live Lobby Solo break-even from 2 to 3 shows at level 01, and from 1 to 2 shows at level 02. Levels 03–04 stay at 1 show. Business buyers with a VAT number usually reverse-charge, so the list price is their real cost.
+**VAT note:** AMAStage's prices are read as VAT-inclusive. Slido, Mentimeter and ReactLive say their prices exclude VAT. Live Lobby, Q&A With Me, StreamYard, Riverside, Restream and Ecamm do not state VAT handling on the pages read (**UNVERIFIED**). For an Irish consumer, adding Ireland's 23% standard VAT to an ex-VAT price makes Live Lobby Solo about €21.15 and Q&A With Me Workshop about €65.66. That moves the Live Lobby Solo break-even from 2 to 3 shows at level 01, and from 1 to 2 shows at level 02. Levels 03–04 stay at 1 show. Business buyers with a VAT number usually reverse-charge, so the list price is their real cost.
 
-**What the comparison leaves out:** AskMic is not a studio. A host who runs AskMic still streams with OBS, StreamYard or similar, so for many hosts AskMic is an extra cost on top of a studio subscription, not a replacement for it. For example, a weekly level 02 host on StreamYard Core pays €40.71 + €76 = about €117 a month in total.
+**What the comparison leaves out:** AMAStage is not a studio. A host who runs AMAStage still streams with OBS, StreamYard or similar, so for many hosts AMAStage is an extra cost on top of a studio subscription, not a replacement for it. For example, a weekly level 02 host on StreamYard Core pays €40.71 + €76 = about €117 a month in total.
 
 ## 5. Break-even points
 
-Here, break-even is the number of shows a month from which a competitor's monthly plan costs less than AskMic per show (competitor monthly € ÷ AskMic show price, rounded up to the next whole show). These are list prices with monthly billing unless marked. Q&A With Me is limited to the events its plan includes.
+Here, break-even is the number of shows a month from which a competitor's monthly plan costs less than AMAStage per show (competitor monthly € ÷ AMAStage show price, rounded up to the next whole show). These are list prices with monthly billing unless marked. Q&A With Me is limited to the events its plan includes.
 
 | Competitor plan (EUR/month) | Level 01 €9 | Level 02 €19 | Level 03 €29 | Level 04 €39 |
 |---|---:|---:|---:|---:|
@@ -114,9 +114,9 @@ Here, break-even is the number of shows a month from which a competitor's monthl
 | Riverside Webinar €89.58 (yearly €71.48) | 10 (8) | 5 (4) | 4 (3) | 3 (2) |
 | Restream Standard + Webinars €106.77 | 12 | 6 | 4 | 3 |
 | Slido Professional €60 (annual only) | 7 | 4 | 3 | 2 |
-| Slido one-time Professional €240 per event | AskMic always cheaper per event | same | same | same |
+| Slido one-time Professional €240 per event | AMAStage always cheaper per event | same | same | same |
 
-Reading: at level 01, four shows on AskMic (€36) cost less than every paid plan in the table except Live Lobby Solo and StreamYard Core billed yearly. At level 02, a weekly host (€76) pays more than on Live Lobby, Q&A With Me Workshop, StreamYard Core or Slido Professional, and less than on StreamYard Advanced billed monthly (€80.52; the yearly rate is €62.42), Riverside Webinar or the Restream combination. From level 03 up, four shows on AskMic cost more than any monthly plan in the table (the Slido one-time Professional event at €240 is still more expensive per event).
+Reading: at level 01, four shows on AMAStage (€36) cost less than every paid plan in the table except Live Lobby Solo and StreamYard Core billed yearly. At level 02, a weekly host (€76) pays more than on Live Lobby, Q&A With Me Workshop, StreamYard Core or Slido Professional, and less than on StreamYard Advanced billed monthly (€80.52; the yearly rate is €62.42), Riverside Webinar or the Restream combination. From level 03 up, four shows on AMAStage cost more than any monthly plan in the table (the Slido one-time Professional event at €240 is still more expensive per event).
 
 ## 6. Recommendation: hybrid, per show first (decided 16 Nov 2026, relayed via Grobot)
 
@@ -125,7 +125,7 @@ Reading: at level 01, four shows on AskMic (€36) cost less than every paid pla
 - It fits the payment rail that exists. Paymentus can take a one-off charge with a full refund. Recurring billing is listed as "to write" (DECISIONS.md C07). A monthly subscription would need recurring billing, a dunning and cancellation flow, and VAT on renewals before it could launch. That is all new Paymentus work behind G5.
 - "No subscription" is a real difference. Every direct rival except the free tools and Q&A With Me's ticketed model charges a subscription. Creators who run an AMA occasionally, such as around a launch, a season or a milestone, pay only when they host. At level 01 per show is the cheapest paid call-in option we found, which supports the €9 floor's aim of exposure through indie creators (L15).
 
-**Do not add classic monthly subscription plans.** They would remove the "no subscription" message, need recurring billing, and still lose on price to Live Lobby Solo ($19). AskMic cannot win a flat-fee race against a $19 tool. Its case is questions, upvotes and call-ins on the creator's own channel, in one place.
+**Do not add classic monthly subscription plans.** They would remove the "no subscription" message, need recurring billing, and still lose on price to Live Lobby Solo ($19). AMAStage cannot win a flat-fee race against a $19 tool. Its case is questions, upvotes and call-ins on the creator's own channel, in one place.
 
 **Add a prepaid 30-day show pass for regular hosts, after checkout takes payments (G5) and once the pilot shows repeat use** (decided 16 Nov 2026, relayed via Grobot):
 - **Rule:** "Pay for 3 shows, run up to 5 within 30 days." The price is three times the level's show price, charged once, with no auto-renewal.
@@ -144,9 +144,9 @@ Why a pass rather than a subscription:
 
 **Alexander's own show (Format A):** he does not pay himself, so the price does not apply to him. The name, slot, length, language and channel are still open. A weekly cadence, if he adopts one, is the use case this pass is for. His episodes are the place to tell the "one price per show" story, and later "or a pass for weekly hosts".
 
-**Pilot:** **Decided 16 Nov 2026, relayed via Grobot, in his words: “No free pilot shows, pilots pay.”** Pilot hosts pay at an approved price level (€9–€59). The opening offer is pending his choice among the paid options in backstage `ASKMIC_GTM_PLAN.md` section 5.1. Measure how many pilot hosts book a third and fourth show within 30 days; that evidence, once checkout has launched, is when the 30-day pass may be offered. The pass is not part of the opening offer.
+**Pilot:** **Decided 16 Nov 2026, relayed via Grobot, in his words: “No free pilot shows, pilots pay.”** Pilot hosts pay at an approved price level (€9–€59). The opening offer is pending his choice among the paid options in backstage `AMASTAGE_GTM_PLAN.md` section 5.1. Measure how many pilot hosts book a third and fourth show within 30 days; that evidence, once checkout has launched, is when the 30-day pass may be offered. The pass is not part of the opening offer.
 
-**Site copy, once VAT is confirmed:** add "incl. VAT" next to the prices, because rivals show ex-VAT prices and an EU creator comparing them should see that AskMic's price is final. Only after Paymentus confirms the VAT reading (G5).
+**Site copy, once VAT is confirmed:** add "incl. VAT" next to the prices, because rivals show ex-VAT prices and an EU creator comparing them should see that AMAStage's price is final. Only after Paymentus confirms the VAT reading (G5).
 
 ## 7. Decisions (decided 16 Nov 2026, relayed via Grobot)
 
@@ -165,7 +165,7 @@ Alexander answered on 16 Nov 2026, relayed via Grobot. Each item below is decide
 
 ## 8. Sources and method
 
-- AskMic: [askmic.tv/pricing](https://askmic.tv/pricing/), [askmic.tv](https://askmic.tv/) (read 2026-11-15); backstage `docs/askmic/DECISIONS.md` (L09–L16, L24–L26, B098, C07, S15), `PHASED_PLAN.md` (session price, "How the creator is charged", D12–D19), `ASKMIC_GTM_PLAN.md` (#697, merged 15 Nov).
+- AMAStage: [amastage.tv/pricing](https://amastage.tv/pricing/), [amastage.tv](https://amastage.tv/) (read 2026-11-15); backstage `docs/amastage/DECISIONS.md` (L09–L16, L24–L26, B098, C07, S15), `PHASED_PLAN.md` (session price, "How the creator is charged", D12–D19), `AMASTAGE_GTM_PLAN.md` (#697, merged 15 Nov).
 - Competitors: the vendor pages linked in section 3, read on 2026-11-15 with plain HTTP. Slido, Mentimeter, Restream (annual toggle), Ecamm and Twitch were also read with a rendered headless browser because their prices or text load with JavaScript. No page was blocked. Where a page left something unclear, the cell says UNVERIFIED with the reason.
 - Exchange rate: ECB reference rate, 13 Nov 2026, €1 = $1.1052.
 - Not done: no prices were changed, no one was contacted, nothing was bought, and no account or trial was created.

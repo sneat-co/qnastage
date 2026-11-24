@@ -11,7 +11,7 @@ Not in this slice: the client changes (the Go-live button and the limit text on 
 sweep job, and clearing `sweepAt` in `end_show`/`cancel_show` — those are slice 11 and the client
 slice.
 
-## 1. Route, under `/v0/askmic/`, `Cache-Control: private, no-store`
+## 1. Route, under `/v0/amastage/`, `Cache-Control: private, no-store`
 
 `POST start_show`, body `{spaceID, showID}`. Answer: 200 `{show}` with `state` `live`, `start` and
 `durationMinutes` from the entry, exactly as `publish_show` answers it; a show already live
@@ -40,7 +40,7 @@ with its date. Refusals, in order:
 A successful Go live: 3 reads, 3 writes, plus the role check. Controls C are not read or written
 (C-6); the calendar entry is not written. Nothing is written on any refusal. No new error code.
 
-The window's named constants sit next to `NoStartAfterHours` in `const4askmic`:
+The window's named constants sit next to `NoStartAfterHours` in `const4amastage`:
 `StartLiveWindowMinutes` (30) and `LiveSweepAfterHours` (6).
 
 ## 2. `create_show`'s limit counts live shows
@@ -66,7 +66,7 @@ regenerated. `planning_shows` (slice 9) is unchanged: its three bounded queries 
 
 ## 4. Tests
 
-- Facade (`facade4askmic/start_test.go`): the exact writes (S `live` with `sweepAt` = now + 6 h,
+- Facade (`facade4amastage/start_test.go`): the exact writes (S `live` with `sweepAt` = now + 6 h,
   the stamp bumped to `live`, O's `v`; controls, claim and entry untouched, the calendar only
   read); a repeat answers live with the date and writes nothing (2 reads), tolerating a missing
   entry or one without a start; every refusal row of the table, with nothing written and no
@@ -74,7 +74,7 @@ regenerated. `planning_shows` (slice 9) is unchanged: its three bounded queries 
   attempt (a retry writes the retry's time); two Go lives at once both answer live with the date
   and bump once; non-owners get `ErrShowNotFound` with no storage read. `create_show`'s count test
   now proves live counts and ended/cancelled free one slot each.
-- HTTP (`api4askmic/start_test.go`): the route, body and every refusal class; the auth matrix
+- HTTP (`api4amastage/start_test.go`): the route, body and every refusal class; the auth matrix
   with and without the calendar port; the non-admin 404 is byte-identical with and without the
   calendar port. Contract goldens: `start_show`, `start_show_repeat`, `error_start_planning`,
   `error_start_video`, `error_start_no_entry`, `error_start_entry_cancelled`,

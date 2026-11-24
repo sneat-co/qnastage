@@ -154,7 +154,7 @@ export function SharedStream({ t, timing, hideFlyout = false, headingOpacity = 1
 
 export function AudienceLinkControl() {
   return <div style={{ display: 'flex', alignItems: 'center', gap: 17, padding: 15, borderRadius: 14, background: C.cream, color: C.dark }}>
-    <div style={{ flex: 1, minWidth: 0, font: `27px/1.1 ${mono}`, padding: '0 9px' }}>askmic.tv/your-show</div>
+    <div style={{ flex: 1, minWidth: 0, font: `27px/1.1 ${mono}`, padding: '0 9px' }}>amastage.tv/your-show</div>
     <div style={{ color: C.cream, background: C.plum, borderRadius: 10, padding: '16px 19px', font: `650 23px ${sans}` }}>Copy link</div>
   </div>;
 }
@@ -164,7 +164,7 @@ export function AudienceInvite({ inPanel = false }) {
     border: `2px solid ${inPanel ? 'transparent' : '#bd9ac6'}`, borderRadius: 24,
     background: inPanel ? 'transparent' : '#e9d9f3', color: C.dark }}>
     <div style={{ font: `650 45px/1.08 ${sans}`, letterSpacing: '-0.035em' }}>Invite your audience</div>
-    <div style={{ font: `520 28px/1.35 ${sans}`, marginTop: 19 }}>Send them your AskMic question page.</div>
+    <div style={{ font: `520 28px/1.35 ${sans}`, marginTop: 19 }}>Send them your AMAStage question page.</div>
     <Caption color={C.wine} style={{ fontSize: 18, marginTop: 32, marginBottom: 10, letterSpacing: 2 }}>Example link</Caption>
     {inPanel ? <div style={{ height: audienceLinkFrame.h }} /> : <AudienceLinkControl />}
     <div style={{ marginTop: 25, display: 'flex', alignItems: 'center', gap: 13, color: C.plum, font: `600 21px/1 ${sans}` }}>

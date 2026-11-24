@@ -1,24 +1,24 @@
-# AskMic.tv
+# AMAStage.tv
 
-AskMic.tv product implementation repo: the Go backend extension, the
+AMAStage.tv product implementation repo: the Go backend extension, the
 Angular/Ionic frontend (the audience's show page) and the product's SpecScore
 specs. It is a Sneat extension with the extension id
-`askmic`.
+`amastage`.
 
 Product docs — spec, architecture, decisions, storage sheets and plans — live in
-[`sneat-co/backstage` `docs/askmic/`](https://github.com/sneat-co/backstage/tree/main/docs/askmic).
+[`sneat-co/backstage` `docs/amastage/`](https://github.com/sneat-co/backstage/tree/main/docs/amastage).
 
 ## Layout
 
 ```text
-backend/          # Go module github.com/sneat-co/askmic/backend
-  askmicext/    # Extension() — what a Sneat host wires in
-  const4askmic/ # ExtensionID and other constants
-apps/askmic-app/            # the askmic.tv web app (home: join a show by code)
-apps/askmic-app-e2e/        # Playwright smoke tests
-libs/extensions/askmic/runtime/
+backend/          # Go module github.com/sneat-co/amastage/backend
+  amastageext/    # Extension() — what a Sneat host wires in
+  const4amastage/ # ExtensionID and other constants
+apps/amastage-app/            # the amastage.tv web app (home: join a show by code)
+apps/amastage-app-e2e/        # Playwright smoke tests
+libs/extensions/amastage/runtime/
   src/lib/board/              # the page's version protocol (P0–P6), pure TypeScript
-  src/lib/audience/           # the audience's show page at askmic.tv/show/{code}
+  src/lib/audience/           # the audience's show page at amastage.tv/show/{code}
 spec/             # SpecScore features and ideas (index links to backstage docs)
 ```
 
@@ -26,7 +26,7 @@ spec/             # SpecScore features and ideas (index links to backstage docs)
 
 ### The page's version protocol
 
-`libs/extensions/askmic/runtime/src/lib/board/board-sync.ts` implements page
+`libs/extensions/amastage/runtime/src/lib/board/board-sync.ts` implements page
 rules P0–P6 of the storage sheets' Appendix P with an injected clock and
 transport. `board-answers.ts` holds every answer shape in one file, to align
 with the backend's read side in one edit. `board-sync.property.spec.ts` runs
@@ -39,12 +39,12 @@ page converges) and I3 (hidden within one note delivery);
 
 ```bash
 pnpm install
-pnpm nx serve askmic-app            # http://localhost:4341
+pnpm nx serve amastage-app            # http://localhost:4341
 # http://localhost:4341/k7f2xm?demo   an in-memory show (localhost only)
 #   ?demo=empty|scheduled|paused|ended|notfound|hiding, &as=member for the composer
 ```
 
-AskMic owns its [Firestore policy input](firebase/policy.json). It declares which extension paths are server-only and the index its show sweep needs. Product tests check both the backend query and the pinned Firebase deployment artifacts.
+AMAStage owns its [Firestore policy input](firebase/policy.json). It declares which extension paths are server-only and the index its show sweep needs. Product tests check both the backend query and the pinned Firebase deployment artifacts.
 
 ## CI
 
