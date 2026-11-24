@@ -102,9 +102,10 @@ p{color:var(--muted)}
 .feature-index{font:10px var(--mono);letter-spacing:.12em;color:var(--accent);display:block;margin-bottom:13px}
 .pricing{border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:100px;align-items:start}
 .pricing-copy{padding-top:5px;position:sticky;top:40px}
-.pricing-copy h2{margin:20px 0}
-.pricing-copy>p{font-size:14px;max-width:290px}
-.pricing-note{font-size:12px!important;margin-top:25px;line-height:1.8;max-width:290px!important}
+.pricing-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 24px;margin:20px 0 12px}
+.pricing-copy h2{margin:0}
+.pricing-copy>p{font-size:15px;max-width:560px}
+.pricing-note{font-size:15px!important;color:var(--ink);margin-top:14px;line-height:1.65;max-width:560px!important}
 .price-table{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .price-comparison{width:100%;min-width:560px;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .price-comparison th,.price-comparison td{text-align:right;padding:14px 5px;border-bottom:1px solid var(--line)}
