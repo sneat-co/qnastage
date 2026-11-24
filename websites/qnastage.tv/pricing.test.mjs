@@ -14,17 +14,26 @@ test('each localized price row shows the allowance for its own checkout bracket'
     const prefix = lang === 'en' ? '' : lang + '/';
     const units = lang === 'en' ? '{minutes} person-minutes' : JSON.parse(read('i18n/' + lang + '/common.json'))['{minutes} person-minutes'];
     const number = new Intl.NumberFormat(lang, { useGrouping: 'always' });
-    for (const page of ['', 'pricing/']) {
-      const html = read('dist/' + prefix + page + 'index.html');
-      const table = html.match(/<table class="price-comparison"[^>]*>([\s\S]*?)<\/table>/)?.[1];
-      assert.ok(table, lang + ' ' + page);
-      const rows = [...table.matchAll(/<tr><th scope="row">([\s\S]*?)<\/tr>/g)];
-      assert.equal(rows.length, allowances.length);
-      rows.forEach((row, i) => {
-        assert.ok(row[1].includes('<small class="price-allowance">' + units.replace('{minutes}', number.format(allowances[i])) + '</small>'));
-        assert.match(row[1], new RegExp('href="/checkout\\?tier=' + i + '&amp;plan=pack5'));
-      });
-    }
+    // Home page: compact 3-column table linking each audience tier to /checkout?tier=N
+    const homeHtml = read('dist/' + prefix + 'index.html');
+    const compactTable = homeHtml.match(/<table class="price-comparison price-compact"[^>]*>([\s\S]*?)<\/table>/)?.[1];
+    assert.ok(compactTable, lang + ' home compact table');
+    const compactRows = [...compactTable.matchAll(/<tr><th scope="row">([\s\S]*?)<\/tr>/g)];
+    assert.equal(compactRows.length, allowances.length);
+    compactRows.forEach((row, i) => {
+      assert.ok(row[1].includes('<small class="price-allowance">' + units.replace('{minutes}', number.format(allowances[i])) + '</small>'));
+      assert.match(row[1], new RegExp('href="/checkout\\?tier=' + i + '(?:&amp;lang=|")'));
+    });
+    // Pricing page: full comparison table linking each tier to /checkout?tier=N&plan=pack5
+    const pricingHtml = read('dist/' + prefix + 'pricing/index.html');
+    const fullTable = pricingHtml.match(/<table class="price-comparison"[^>]*>([\s\S]*?)<\/table>/)?.[1];
+    assert.ok(fullTable, lang + ' pricing/ full table');
+    const fullRows = [...fullTable.matchAll(/<tr><th scope="row">([\s\S]*?)<\/tr>/g)];
+    assert.equal(fullRows.length, allowances.length);
+    fullRows.forEach((row, i) => {
+      assert.ok(row[1].includes('<small class="price-allowance">' + units.replace('{minutes}', number.format(allowances[i])) + '</small>'));
+      assert.match(row[1], new RegExp('href="/checkout\\?tier=' + i + '&amp;plan=pack5'));
+    });
   }
 });
 
