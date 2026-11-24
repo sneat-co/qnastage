@@ -87,27 +87,7 @@ import {
                 (ionChange)="selectPlan($event)"
               >
                 <ion-item-divider color="light">
-                  <ion-label><h2>Choose a plan</h2></ion-label>
-                </ion-item-divider>
-                <ion-item
-                  class="plan-row"
-                  [class.plan-row--selected]="selection.plan === 'single'"
-                >
-                  <ion-radio
-                    value="single"
-                    labelPlacement="end"
-                    justify="space-between"
-                  >
-                    <span class="plan-option">
-                      <span>Single show</span>
-                      <span class="per-show">{{
-                        formatPerShow(selection.perShow.single)
-                      }}</span>
-                    </span>
-                  </ion-radio>
-                </ion-item>
-                <ion-item-divider color="light">
-                  <ion-label>Show packs</ion-label>
+                  <ion-label><h2>Show packs</h2></ion-label>
                 </ion-item-divider>
                 <ion-item
                   class="plan-row"
@@ -144,7 +124,29 @@ import {
                   </ion-radio>
                 </ion-item>
                 <ion-item-divider color="light">
-                  <ion-label>Recurring plans</ion-label>
+                  <ion-label>Single show</ion-label>
+                </ion-item-divider>
+                <ion-item
+                  class="plan-row"
+                  [class.plan-row--selected]="
+                    selection.plan === 'pack1' || selection.plan === 'single'
+                  "
+                >
+                  <ion-radio
+                    [value]="selection.plan === 'single' ? 'single' : 'pack1'"
+                    labelPlacement="end"
+                    justify="space-between"
+                  >
+                    <span class="plan-option">
+                      <span>Single show</span>
+                      <span class="per-show">{{
+                        formatPerShow(selection.perShow.pack1)
+                      }}</span>
+                    </span>
+                  </ion-radio>
+                </ion-item>
+                <ion-item-divider color="light">
+                  <ion-label>Subscriptions</ion-label>
                 </ion-item-divider>
                 <ion-item
                   class="plan-row"
@@ -268,12 +270,12 @@ import {
                 routerLink="/purchases"
                 [queryParams]="{
                   tier: selection.tier,
-                  plan: selection.plan,
+                  plan: effectivePlan(),
                   space: $query().get('space'),
-                  show: selection.plan === 'single' ? scopedShow() : null,
+                  show: effectivePlan() === 'single' ? scopedShow() : null,
                 }"
                 >{{
-                  selection.plan === 'single'
+                  effectivePlan() === 'single'
                     ? scopedShow()
                       ? 'Continue with this show'
                       : 'Choose a show'
@@ -383,9 +385,20 @@ export class CheckoutPageComponent {
   });
   // The server's answer opens the packs it sells; this build's own list stays open too.
   private readonly openPlans = inject(ServedCheckoutPlans);
+  protected readonly effectivePlan = computed<CheckoutPlan | undefined>(() => {
+    const plan = this.$selection()?.plan;
+    if (
+      plan === 'single' &&
+      !this.openPlans.isOpen('single') &&
+      this.openPlans.isOpen('pack1')
+    ) {
+      return 'pack1';
+    }
+    return plan;
+  });
   protected readonly canContinue = computed(() => {
-    const offer = this.$selection();
-    return !!offer && this.openPlans.isOpen(offer.plan);
+    const plan = this.effectivePlan();
+    return !!plan && this.openPlans.isOpen(plan);
   });
   protected readonly tiers = checkoutTiers;
 

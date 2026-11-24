@@ -48,12 +48,13 @@ function guard(query: Record<string, string>) {
 describe('the server opens pack checkout', () => {
   it('opens only the packs the server names', async () => {
     const plans = setup(() =>
-      Promise.resolve({ open: ['pack5', 'pack10', 'weekly', 'single'] }),
+      Promise.resolve({ open: ['pack1', 'pack5', 'pack10', 'weekly', 'single'] }),
     );
     await plans.load();
+    expect(plans.isOpen('pack1')).toBe(true);
     expect(plans.isOpen('pack5')).toBe(true);
     expect(plans.isOpen('pack10')).toBe(true);
-    // Plans and single shows have no LIVE rail: only this build opens them.
+    // Recurring plans and legacy single-show rail have no LIVE rail: only this build opens them.
     expect(plans.isOpen('weekly')).toBe(false);
     expect(plans.isOpen('single')).toBe(false);
   });

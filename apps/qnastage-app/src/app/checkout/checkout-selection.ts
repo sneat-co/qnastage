@@ -3,13 +3,14 @@ import type { ParamMap } from '@angular/router';
 
 export const checkoutTiers = paidShowAudienceBrackets;
 
-const plans = ['single', 'pack5', 'pack10', 'weekly', 'monthly'] as const;
+const plans = ['pack5', 'pack10', 'pack1', 'single', 'weekly', 'monthly'] as const;
 export type CheckoutPlan = (typeof plans)[number];
 
 export const showsPerPlan = {
-  single: 1,
   pack5: 5,
   pack10: 10,
+  pack1: 1,
+  single: 1,
   weekly: 4,
   monthly: 12,
 } satisfies Record<CheckoutPlan, number>;
@@ -34,9 +35,10 @@ export function checkoutSelection(query: ParamMap) {
   }
 
   const perShow = {
-    single: prices.single,
     pack5: prices.single - 4,
     pack10: prices.single - 8,
+    pack1: prices.single,
+    single: prices.single,
     weekly: prices.single - 10,
     monthly: prices.single - 11,
   };

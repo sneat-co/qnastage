@@ -26,7 +26,7 @@ func (a *API) openCheckoutPlans() []string {
 		o.ShowRoom == nil || o.TerminalRoom == nil || o.Streamer == nil || o.PurchaseAdmission.Check() != nil {
 		return []string{}
 	}
-	return []string{"pack5", "pack10"}
+	return []string{"pack1", "pack5", "pack10"}
 }
 
 func (a *API) checkoutPlans(w http.ResponseWriter, _ *http.Request, _ *facade4qnastage.Facade) {

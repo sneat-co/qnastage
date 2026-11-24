@@ -27,6 +27,7 @@ export type PurchasePlan = Exclude<CheckoutPlan, 'single'>;
 export const planNames: Record<PurchasePlan, string> = {
   pack5: 'Five-show pack',
   pack10: 'Ten-show pack',
+  pack1: 'Single show',
   weekly: 'Weekly plan',
   monthly: 'Monthly plan',
 };

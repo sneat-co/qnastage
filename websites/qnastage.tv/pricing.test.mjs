@@ -22,7 +22,7 @@ test('each localized price row shows the allowance for its own checkout bracket'
       assert.equal(rows.length, allowances.length);
       rows.forEach((row, i) => {
         assert.ok(row[1].includes('<small class="price-allowance">' + units.replace('{minutes}', number.format(allowances[i])) + '</small>'));
-        assert.match(row[1], new RegExp('href="/checkout\\?tier=' + i + '&amp;plan=single'));
+        assert.match(row[1], new RegExp('href="/checkout\\?tier=' + i + '&amp;plan=pack5'));
       });
     }
   }

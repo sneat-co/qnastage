@@ -115,7 +115,7 @@ func (b *Book) ApplySettlement(s Settlement) error {
 	}
 	// The host has already verified these frozen commercial terms against the
 	// initiating order, including the amount, currency, and period of the invoice.
-	units := map[string]int{"pack5": 5, "pack10": 10, "weekly": 4, "monthly": 12}
+	units := map[string]int{"pack1": 1, "pack5": 5, "pack10": 10, "weekly": 4, "monthly": 12}
 	if units[s.Offer.Plan] == 0 || s.Offer.Units != units[s.Offer.Plan] || s.Offer.SingleCents <= 0 || s.Offer.PaidCents <= 0 || len(s.Offer.Tier) != 1 || s.Offer.Tier[0] < '0' || s.Offer.Tier[0] > '5' {
 		return ErrInvalid
 	}

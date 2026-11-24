@@ -7,7 +7,7 @@ import (
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 )
 
-func isPack(plan string) bool { return plan == "pack5" || plan == "pack10" }
+func isPack(plan string) bool { return plan == "pack1" || plan == "pack5" || plan == "pack10" }
 
 // packOfferV1 is shared by today's quote and historical v1 receipts. A new
 // commercial version gets its own pricing rule and SKU, including when only
@@ -19,6 +19,8 @@ func packOfferV1(plan, tier string) (Offer, error) {
 	}
 	units, discount := 5, 400
 	switch plan {
+	case "pack1":
+		units, discount = 1, 0
 	case "pack5":
 	case "pack10":
 		units, discount = 10, 800

@@ -105,9 +105,10 @@ p{color:var(--muted)}
 .pricing-copy h2{margin:20px 0}
 .pricing-copy>p{font-size:14px;max-width:290px}
 .pricing-note{font-size:12px!important;margin-top:25px;line-height:1.8;max-width:290px!important}
-.price-comparison{width:100%;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.price-table{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.price-comparison{width:100%;min-width:560px;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .price-comparison th,.price-comparison td{text-align:right;padding:14px 5px;border-bottom:1px solid var(--line)}
-.price-comparison th:first-child{width:32%;text-align:left;padding-left:0}
+.price-comparison th:first-child{width:28%;text-align:left;padding-left:0}
 .price-comparison th:last-child,.price-comparison td:last-child{padding-right:0}
 .price-comparison th{overflow-wrap:anywhere;font-size:clamp(11px,1.25vw,14px)}
 .price-comparison thead th{vertical-align:bottom}
