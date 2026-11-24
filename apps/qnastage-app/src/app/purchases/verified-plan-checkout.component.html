@@ -145,6 +145,9 @@
           @case ('monthly') {
             for this yearly period
           }
+          @case ('pack1') {
+            for this show
+          }
           @default {
             for this pack
           }
@@ -162,6 +165,12 @@
         <p>
           One show becomes available each month for twelve months. The
           subscription renews yearly.
+        </p>
+      }
+      @case ('pack1') {
+        <p>
+          Your show becomes available after payment and expires twelve months
+          later.
         </p>
       }
       @default {

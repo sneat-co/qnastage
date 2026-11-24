@@ -50,9 +50,10 @@ describe('local TEST checkout plans', () => {
       localTestCheckoutPlanList,
     );
     expect(localTestCheckoutPlanList).toEqual([
-      'single',
       'pack5',
       'pack10',
+      'pack1',
+      'single',
       'weekly',
       'monthly',
     ]);

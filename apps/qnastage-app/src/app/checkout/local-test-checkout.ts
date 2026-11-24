@@ -20,9 +20,10 @@ declare const QNASTAGE_LOCAL_TEST_CHECKOUT: unknown;
 // Every plan, in display order. The Record type makes a new CheckoutPlan a
 // compile error here until it is listed.
 const everyPlan: Record<CheckoutPlan, true> = {
-  single: true,
   pack5: true,
   pack10: true,
+  pack1: true,
+  single: true,
   weekly: true,
   monthly: true,
 };

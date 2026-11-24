@@ -270,12 +270,12 @@ import {
                 routerLink="/purchases"
                 [queryParams]="{
                   tier: selection.tier,
-                  plan: selection.plan,
+                  plan: effectivePlan(),
                   space: $query().get('space'),
-                  show: selection.plan === 'single' ? scopedShow() : null,
+                  show: effectivePlan() === 'single' ? scopedShow() : null,
                 }"
                 >{{
-                  selection.plan === 'single'
+                  effectivePlan() === 'single'
                     ? scopedShow()
                       ? 'Continue with this show'
                       : 'Choose a show'
@@ -385,9 +385,20 @@ export class CheckoutPageComponent {
   });
   // The server's answer opens the packs it sells; this build's own list stays open too.
   private readonly openPlans = inject(ServedCheckoutPlans);
+  protected readonly effectivePlan = computed<CheckoutPlan | undefined>(() => {
+    const plan = this.$selection()?.plan;
+    if (
+      plan === 'single' &&
+      !this.openPlans.isOpen('single') &&
+      this.openPlans.isOpen('pack1')
+    ) {
+      return 'pack1';
+    }
+    return plan;
+  });
   protected readonly canContinue = computed(() => {
-    const offer = this.$selection();
-    return !!offer && this.openPlans.isOpen(offer.plan);
+    const plan = this.effectivePlan();
+    return !!plan && this.openPlans.isOpen(plan);
   });
   protected readonly tiers = checkoutTiers;
 
