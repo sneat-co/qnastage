@@ -35,7 +35,7 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { IonAvatar } from '@ionic/angular/ion-avatar';
 import { IonButton } from '@ionic/angular/ion-button';
 import { IonButtons } from '@ionic/angular/ion-buttons';
@@ -60,7 +60,6 @@ import {
   AuthPanelComponent,
 } from '@sneat/auth-ui';
 import {
-  QNASTAGE_APP_HOME,
   QNASTAGE_DEVICE_STORE,
   QNASTAGE_PLANNER,
   QNASTAGE_PLANNING_API,
@@ -80,6 +79,7 @@ import {
   type PlanningSpace,
 } from '@sneat/extension-qnastage';
 import { filter, firstValueFrom, timeout } from 'rxjs';
+import { landingRootHref } from '../landing-root-href';
 import {
   QNASTAGE_START_CHANNEL_API,
   type ChannelClaim,
@@ -129,7 +129,6 @@ export function draftTitle(topic: string, channel: StartChannel): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AuthPanelComponent,
-    RouterLink,
     IonAvatar,
     IonButton,
     IonButtons,
@@ -155,7 +154,7 @@ export function draftTitle(topic: string, channel: StartChannel): string {
       <ion-toolbar color="light">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title
-          ><a [routerLink]="appHome" class="brand">QnAStage.tv</a></ion-title
+          ><a [href]="landingHref()" class="brand">QnAStage.tv</a></ion-title
         >
       </ion-toolbar>
     </ion-header>
@@ -665,8 +664,11 @@ export class StartPageComponent implements OnInit {
   readonly topic = input(undefined, { transform: firstQueryValue });
   readonly voucher = input(undefined, { transform: firstQueryValue });
   readonly code = input(undefined, { transform: firstQueryValue });
+  readonly lang = input(undefined, { transform: firstQueryValue });
 
-  protected readonly appHome = inject(QNASTAGE_APP_HOME);
+  protected readonly landingHref = computed(() =>
+    landingRootHref({ queryLang: this.lang() }),
+  );
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);

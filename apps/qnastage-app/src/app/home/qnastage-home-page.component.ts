@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { landingRootHref } from '../landing-root-href';
 import { RenewalNoticesComponent } from './renewal-notices.component';
 import { RouterLink } from '@angular/router';
 import { IonButtons } from '@ionic/angular/ion-buttons';
@@ -48,7 +49,7 @@ export const codeFrom = showCodeFrom;
         <ion-buttons slot="start">
           <ion-menu-button />
         </ion-buttons>
-        <ion-title>QnAStage.tv</ion-title>
+        <ion-title><a class="brand" [href]="landingHref()">QnAStage.tv</a></ion-title>
       </ion-toolbar>
     </ion-header>
     <ion-content>
@@ -76,9 +77,13 @@ export const codeFrom = showCodeFrom;
       </div>
     </ion-content>
   `,
-  styles: '.page { max-width: 560px; margin: 0 auto; }',
+  styles:
+    '.brand { color: inherit; text-decoration: none; } .page { max-width: 560px; margin: 0 auto; }',
 })
 export class QnastageHomePageComponent {
+  protected landingHref(): string {
+    return landingRootHref();
+  }
   // Ionic retains pages in its router outlet. Drop the private inbox listener
   // when Home is hidden and reacquire it against the current signed-in user.
   protected readonly visible = signal(true);

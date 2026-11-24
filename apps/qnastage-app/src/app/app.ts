@@ -19,6 +19,7 @@ import { AuthMenuItemComponent } from '@sneat/auth-ui';
 import { SneatAuthStateService } from '@sneat/auth-core';
 
 import { PLATFORM_ADMIN_EMAIL } from './admin/admin-api';
+import { landingRootHref } from './landing-root-href';
 
 // Extends BaseAppComponent for the shared app lifecycle (redirect sign-in
 // completion, title strategy, analytics). The side menu shows the signed-in
@@ -34,9 +35,7 @@ import { PLATFORM_ADMIN_EMAIL } from './admin/admin-api';
         <ion-header>
           <ion-toolbar color="light">
             <ion-title>
-              <a class="brand" [routerLink]="appHome" (click)="menu.close()"
-                >QnAStage.tv</a
-              >
+              <a class="brand" [href]="landingHref()">QnAStage.tv</a>
             </ion-title>
           </ion-toolbar>
         </ion-header>
@@ -105,6 +104,9 @@ import { PLATFORM_ADMIN_EMAIL } from './admin/admin-api';
 })
 export class App extends BaseAppComponent {
   protected readonly appHome = inject(QNASTAGE_APP_HOME);
+  protected landingHref(): string {
+    return landingRootHref();
+  }
   // Only hides the menu item for others; the server checks the admin.
   protected readonly isAdmin = toSignal(
     (
