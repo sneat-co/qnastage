@@ -115,7 +115,12 @@ import {
                     justify="space-between"
                   >
                     <span class="plan-option">
-                      <span>Single show</span>
+                      <span>
+                        One show
+                        <small class="plan-sub"
+                          >Pay once, no subscription</small
+                        >
+                      </span>
                       <span class="per-show">{{
                         formatPerShow(selection.perShow.pack1)
                       }}</span>
@@ -135,7 +140,13 @@ import {
                     justify="space-between"
                   >
                     <span class="plan-option">
-                      <span>Pack of 5 shows</span>
+                      <span>
+                        5-show pack
+                        <small class="plan-sub"
+                          >€{{ selection.perShow.pack5 * 5 }} total · pay
+                          once</small
+                        >
+                      </span>
                       <span class="per-show">{{
                         formatPerShow(selection.perShow.pack5)
                       }}</span>
@@ -152,7 +163,13 @@ import {
                     justify="space-between"
                   >
                     <span class="plan-option">
-                      <span>Pack of 10 shows</span>
+                      <span>
+                        10-show pack
+                        <small class="plan-sub"
+                          >€{{ selection.perShow.pack10 * 10 }} total · pay
+                          once</small
+                        >
+                      </span>
                       <span class="per-show">{{
                         formatPerShow(selection.perShow.pack10)
                       }}</span>
@@ -172,7 +189,15 @@ import {
                     justify="space-between"
                   >
                     <span class="plan-option">
-                      <span>Weekly · 4 shows every 4 weeks</span>
+                      <span>
+                        Weekly host
+                        <small class="plan-sub"
+                          >4 shows every 4 weeks, €{{
+                            selection.perShow.weekly * 4
+                          }}
+                          billed every 4 weeks</small
+                        >
+                      </span>
                       <span class="per-show">{{
                         formatPerShow(selection.perShow.weekly)
                       }}</span>
@@ -190,7 +215,15 @@ import {
                     justify="space-between"
                   >
                     <span class="plan-option">
-                      <span>Monthly · 12 shows a year</span>
+                      <span>
+                        Monthly host
+                        <small class="plan-sub"
+                          >12 shows a year, €{{
+                            selection.perShow.monthly * 12
+                          }}
+                          billed once a year</small
+                        >
+                      </span>
                       <span class="per-show">{{
                         formatPerShow(selection.perShow.monthly)
                       }}</span>
@@ -214,13 +247,13 @@ import {
                 <strong>€{{ selection.total }}</strong>
                 @switch (selection.plan) {
                   @case ('weekly') {
-                    <span>every 4 weeks</span>
+                    <span>billed every 4 weeks · includes VAT</span>
                   }
                   @case ('monthly') {
-                    <span>billed yearly</span>
+                    <span>billed once a year · includes VAT</span>
                   }
                   @default {
-                    <span>one-time payment</span>
+                    <span>one-time payment · includes VAT</span>
                   }
                 }
               </p>
@@ -308,8 +341,8 @@ import {
             </p>
           } @else {
             <p class="audience-intro">
-              Select your channel’s subscribers or followers to see plans and
-              prices.
+              Pick the row for your biggest channel to see plans and prices
+              (prices include VAT).
             </p>
           }
           <ion-card>
@@ -331,7 +364,7 @@ import {
                       <span class="plan-option">
                         <span>{{ tier.label }} subscribers or followers</span>
                         <span class="per-show"
-                          >from €{{ tier.single - 11 }}/show</span
+                          >from €{{ tier.monthly }}/show</span
                         >
                       </span>
                     </ion-radio>
@@ -400,6 +433,13 @@ import {
     .plan-option > :first-child {
       min-inline-size: 0;
       white-space: normal;
+    }
+    .plan-sub {
+      display: block;
+      margin-top: 0.125rem;
+      font-size: 0.82rem;
+      font-weight: 400;
+      color: var(--ion-color-medium-shade, #5f5f5f);
     }
     .per-show {
       margin-inline-start: auto;

@@ -102,7 +102,7 @@ describe('FreeShowsPageComponent', () => {
     await settle(fixture);
     expect(claim).toHaveBeenCalledWith('FREECODE22', 'sp1');
     expect(q(el, 'claimed')[0].textContent).toContain('3 free shows are yours');
-    expect(q(el, 'claimed')[0].textContent).toContain('10,000–99,999');
+    expect(q(el, 'claimed')[0].textContent).toContain('10,000+');
     expect(q(el, 'plan')).toHaveLength(1);
     expect(q(el, 'my-shows')).toHaveLength(1);
     await (fixture.componentInstance as unknown as Page).claim();

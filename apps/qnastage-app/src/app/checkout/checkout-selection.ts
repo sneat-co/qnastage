@@ -40,7 +40,7 @@ export function checkoutSelection(query: ParamMap) {
     pack1: prices.single,
     single: prices.single,
     weekly: prices.single - 10,
-    monthly: prices.single - 11,
+    monthly: prices.monthly,
   };
   const total = perShow[plan] * showsPerPlan[plan];
   // Illustrative checkout copy. Paymentus calculates any actual refund
