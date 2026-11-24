@@ -43,7 +43,9 @@ const priceTable = (loc, t) => {
     const [single, pack5, pack10, weekly, monthly] = showPrices(b).map((price) => eur.format(price));
     const allowance = t('{minutes} person-minutes').replace('{minutes}', num.format(b.roomPersonMinutes));
     const choose = `<a class="price-choice" href="/checkout?tier=${tier}&amp;plan=pack5" aria-label="${choosePlan} · ${label}">${choosePlan}</a>`;
-    return `<tr><th scope="row">${label.replace('–', '–<wbr>')}<small class="price-allowance">${allowance}</small>${choose}</th><td>${single}</td><td>${pack5}</td><td>${pack10}</td><td>${weekly}</td><td class="price-recommended">${monthly}</td></tr>`;
+    const cell = (plan, planName, price) =>
+      `<a class="price-link" href="/checkout?tier=${tier}&amp;plan=${plan}" aria-label="${planName} · ${label} · ${price}">${price}</a>`;
+    return `<tr><th scope="row">${label.replace('–', '–<wbr>')}<small class="price-allowance">${allowance}</small>${choose}</th><td>${cell('pack1', t('Single show'), single)}</td><td>${cell('pack5', t('5-show pack'), pack5)}</td><td>${cell('pack10', t('10-show pack'), pack10)}</td><td>${cell('weekly', t('Weekly show'), weekly)}</td><td class="price-recommended">${cell('monthly', t('Monthly show'), monthly)}</td></tr>`;
   }).join('');
   return `<table class="price-comparison" aria-labelledby="prices-per-show">
 <thead><tr>
