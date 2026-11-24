@@ -17,11 +17,11 @@ import { checkoutSelection } from './checkout-selection';
 describe('QnAStage checkout offer amounts', () => {
   const expected = [
     { pack5: 75, pack10: 110, pack1: 19, single: 19, weekly: 36, monthly: 96 },
-    { pack5: 125, pack10: 210, pack1: 29, single: 29, weekly: 76, monthly: 216 },
-    { pack5: 175, pack10: 310, pack1: 39, single: 39, weekly: 116, monthly: 336 },
-    { pack5: 225, pack10: 410, pack1: 49, single: 49, weekly: 156, monthly: 456 },
-    { pack5: 275, pack10: 510, pack1: 59, single: 59, weekly: 196, monthly: 576 },
-    { pack5: 325, pack10: 610, pack1: 69, single: 69, weekly: 236, monthly: 696 },
+    { pack5: 100, pack10: 160, pack1: 24, single: 24, weekly: 56, monthly: 144 },
+    { pack5: 125, pack10: 210, pack1: 29, single: 29, weekly: 76, monthly: 192 },
+    { pack5: 150, pack10: 260, pack1: 34, single: 34, weekly: 96, monthly: 240 },
+    { pack5: 175, pack10: 310, pack1: 39, single: 39, weekly: 116, monthly: 288 },
+    { pack5: 200, pack10: 360, pack1: 44, single: 44, weekly: 136, monthly: 336 },
   ];
 
   it.each(expected.map((amounts, tier) => [String(tier), amounts] as const))(
@@ -102,9 +102,9 @@ describe('public QnAStage checkout route', () => {
     const router = TestBed.inject(Router);
     const page = harness.routeNativeElement;
     expect(page?.querySelector('ion-select')?.textContent).toContain(
-      '1,000–9,999 subscribers or followers',
+      '1,000+ subscribers or followers',
     );
-    expect(page?.querySelector('.total')?.textContent).toContain('€29');
+    expect(page?.querySelector('.total')?.textContent).toContain('€24');
     expect(page?.querySelector('.total')?.textContent).toContain(
       'one-time payment',
     );
@@ -124,11 +124,11 @@ describe('public QnAStage checkout route', () => {
     expect(heading?.textContent).toBe('Choose your plan');
 
     for (const [plan, amount, cadence] of [
-      ['pack5', '€125', 'one-time payment'],
-      ['pack10', '€210', 'one-time payment'],
-      ['pack1', '€29', 'one-time payment'],
-      ['weekly', '€76', 'every 4 weeks'],
-      ['monthly', '€216', 'billed yearly'],
+      ['pack5', '€100', 'one-time payment'],
+      ['pack10', '€160', 'one-time payment'],
+      ['pack1', '€24', 'one-time payment'],
+      ['weekly', '€56', 'billed every 4 weeks'],
+      ['monthly', '€144', 'billed once a year'],
     ]) {
       const navigated = firstValueFrom(
         router.events.pipe(filter((event) => event instanceof NavigationEnd)),
@@ -149,18 +149,18 @@ describe('public QnAStage checkout route', () => {
 
   it.each([
     ['0', ['€19', '€15', '€11', '€9', '€8']],
-    ['1', ['€29', '€25', '€21', '€19', '€18']],
-    ['2', ['€39', '€35', '€31', '€29', '€28']],
-    ['3', ['€49', '€45', '€41', '€39', '€38']],
-    ['4', ['€59', '€55', '€51', '€49', '€48']],
-    ['5', ['€69', '€65', '€61', '€59', '€58']],
+    ['1', ['€24', '€20', '€16', '€14', '€12']],
+    ['2', ['€29', '€25', '€21', '€19', '€16']],
+    ['3', ['€34', '€30', '€26', '€24', '€20']],
+    ['4', ['€39', '€35', '€31', '€29', '€24']],
+    ['5', ['€44', '€40', '€36', '€34', '€28']],
   ] as const)(
     'shows the price per show in every option for tier %s',
     async (tier, amounts) => {
       const harness = await RouterTestingHarness.create(
         `/checkout?tier=${tier}&plan=pack5`,
       );
-      const allowances = ['600', '1,200', '1,800', '2,400', '3,000', '3,600'];
+      const allowances = ['300', '600', '900', '1,200', '1,500', '1,800'];
       expect(
         harness.routeNativeElement?.querySelector('.room-time-note')
           ?.textContent,
@@ -192,7 +192,7 @@ describe('public QnAStage checkout route', () => {
     expect(router.url).toBe('/checkout?tier=1&plan=pack5');
     expect(
       harness.routeNativeElement?.querySelector('.total strong')?.textContent,
-    ).toBe('€125');
+    ).toBe('€100');
   });
 
   it('shows audience size radio list with from-prices when no tier is set', async () => {
@@ -205,11 +205,11 @@ describe('public QnAStage checkout route', () => {
     const rows = page?.querySelectorAll('ion-radio .per-show');
     expect(Array.from(rows ?? [], (row) => row.textContent?.trim())).toEqual([
       'from €8/show',
-      'from €18/show',
+      'from €12/show',
+      'from €16/show',
+      'from €20/show',
+      'from €24/show',
       'from €28/show',
-      'from €38/show',
-      'from €48/show',
-      'from €58/show',
     ]);
     const navigated = firstValueFrom(
       router.events.pipe(filter((event) => event instanceof NavigationEnd)),
@@ -221,14 +221,14 @@ describe('public QnAStage checkout route', () => {
     harness.detectChanges();
     expect(router.url).toBe('/checkout?tier=1&plan=single');
     expect(page?.querySelector('ion-select')).not.toBeNull();
-    expect(page?.querySelector('.total strong')?.textContent).toBe('€29');
+    expect(page?.querySelector('.total strong')?.textContent).toBe('€24');
   });
 
   it.each([
     ['0', 'pack5', 'return them for €18'],
     ['0', 'pack10', 'return them for €15'],
-    ['1', 'pack5', 'return them for €38'],
-    ['5', 'pack10', 'return them for €265'],
+    ['1', 'pack5', 'return them for €28'],
+    ['5', 'pack10', 'return them for €140'],
     ['0', 'weekly', 'each week'],
     ['0', 'monthly', 'each month'],
   ])(
@@ -268,7 +268,7 @@ describe('public QnAStage checkout route', () => {
     const link = harness.routeNativeElement?.querySelector(
       'a[href^="/purchases"]',
     );
-    expect(link?.textContent?.trim()).toBe('Continue to checkout — €310');
+    expect(link?.textContent?.trim()).toBe('Continue to checkout — €210');
     expect(link?.getAttribute('href')).toBe(
       '/purchases?tier=2&plan=pack10&space=teamA',
     );
@@ -283,7 +283,7 @@ describe('public QnAStage checkout route', () => {
     );
     expect(
       harness.routeNativeElement?.querySelector('.total')?.textContent,
-    ).toContain('€696');
+    ).toContain('€336');
   });
 
   it.each(['/checkout', '/app/checkout'])(

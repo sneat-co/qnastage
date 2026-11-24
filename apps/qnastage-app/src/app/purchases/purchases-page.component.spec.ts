@@ -276,7 +276,7 @@ describe('organizer purchase management', () => {
       'qnastage-single-show-picker',
     );
     if (!picker) throw new Error('Missing organizer show picker');
-    expect(picker.textContent).toContain('€39');
+    expect(picker.textContent).toContain('€29');
     expect(
       Array.from(picker.querySelectorAll('option'), (o) => o.value),
     ).toEqual(['', 'draft']);
@@ -500,17 +500,17 @@ describe('organizer purchase management', () => {
         Array.from(row.children, (cell) => cell.textContent?.trim()),
       ),
     ).toEqual([
-      ['1,000–9,999', '2'],
-      ['10,000–99,999', '3'],
+      ['1,000+', '2'],
+      ['10,000+', '3'],
     ]);
-    expect(summary()).not.toContain('100,000–999,999');
+    expect(summary()).not.toContain('100,000+');
     api.list.mockResolvedValue({
       purchases: [{ ...bought, tier: '1', available: 1 }],
     });
     click(h, 'Refresh purchases');
     await settle(h);
-    expect(summary()).toContain('1,000–9,999 — 1 show');
-    expect(summary()).not.toContain('10,000–99,999');
+    expect(summary()).toContain('1,000+ — 1 show');
+    expect(summary()).not.toContain('10,000+');
   });
   it('shows the exact expiry and removes actions for an expired period', async () => {
     record = { ...record, expired: true, available: 1 };
@@ -823,7 +823,7 @@ describe('organizer purchase management', () => {
     expect(button(h, 'Stop renewal')).toBeUndefined();
     user.next(undefined);
     await settle(h);
-    expect(h.routeNativeElement?.textContent).not.toContain('Monthly plan');
+    expect(h.routeNativeElement?.textContent).not.toContain('Monthly host');
   });
   it('resumes a positive accepted return after expiry with the original revision', async () => {
     record = {
@@ -928,7 +928,7 @@ describe('organizer purchase management', () => {
     for (const evidence of [
       '@verified-channel',
       '1,010',
-      '1,000–9,999',
+      '1,000+',
       '€125.00',
     ])
       expect(visible).toContain(evidence);
@@ -1370,9 +1370,9 @@ describe('organizer purchase management', () => {
     expect(h.routeNativeElement?.textContent).toContain(
       '0 subscribers or followers',
     );
-    expect(h.routeNativeElement?.textContent).toContain('600 person-minutes');
+    expect(h.routeNativeElement?.textContent).toContain('300 person-minutes');
     expect(h.routeNativeElement?.textContent).not.toContain(
-      '3,600 person-minutes',
+      '1,800 person-minutes',
     );
     await enterChannel(h, '@missing');
     api.quoteCheckout.mockResolvedValueOnce({

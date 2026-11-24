@@ -119,7 +119,7 @@ describe('AdminFreeShowsCardComponent', () => {
     expect(rows[1].textContent).toContain('claimed');
     expect(rows[1].textContent).toContain('YouTube UCbob');
     expect(rows[1].textContent).toContain('3 shows');
-    expect(rows[1].textContent).toContain('10,000–99,999');
+    expect(rows[1].textContent).toContain('10,000+');
     expect(rows[1].textContent).toContain('bob@example.com');
     expect(q(el, 'free-revoke')).toHaveLength(1);
     expect(freeShowsLink('https://qnastage.tv', 'AB CD')).toBe(

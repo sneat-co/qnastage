@@ -9,7 +9,7 @@ const read = (path) => readFileSync(new URL(path, root), 'utf8');
 
 test('each localized price row shows the allowance for its own checkout bracket', () => {
   execFileSync(process.execPath, ['build.mjs'], { cwd: root });
-  const allowances = [600, 1200, 1800, 2400, 3000, 3600];
+  const allowances = [300, 600, 900, 1200, 1500, 1800];
   for (const lang of ['en', 'de', 'es', 'fr', 'pt-br', 'ru']) {
     const prefix = lang === 'en' ? '' : lang + '/';
     const units = lang === 'en' ? '{minutes} person-minutes' : JSON.parse(read('i18n/' + lang + '/common.json'))['{minutes} person-minutes'];
@@ -32,7 +32,7 @@ test('each localized price row shows the allowance for its own checkout bracket'
 // tier decides the charge; this keeps the public table honest). The weekly and
 // yearly totals use the app's per-show plan prices from
 // apps/qnastage-app/src/app/checkout/checkout-selection.ts: weekly = single - 10
-// for 4 shows, monthly = single - 11 for 12 shows.
+// for 4 shows, monthly = explicit per-tier amount for 12 shows.
 test('prices.json matches the app audience brackets and plan prices', async () => {
   const { paidShowAudienceBrackets } = await import(
     '../../libs/extensions/qnastage/runtime/src/lib/planning/paid-show-audience-brackets.ts'
@@ -40,12 +40,14 @@ test('prices.json matches the app audience brackets and plan prices', async () =
   const bands = JSON.parse(read('prices.json'));
   assert.deepEqual(
     bands,
-    paidShowAudienceBrackets.map(({ label, single, roomPersonMinutes }) => ({
-      label,
-      roomPersonMinutes,
-      single,
-      weeklyTotal: (single - 10) * 4,
-      yearlyTotal: (single - 11) * 12,
-    })),
+    paidShowAudienceBrackets.map(
+      ({ label, single, monthly, roomPersonMinutes }) => ({
+        label,
+        roomPersonMinutes,
+        single,
+        weeklyTotal: (single - 10) * 4,
+        yearlyTotal: monthly * 12,
+      }),
+    ),
   );
 });
