@@ -1,0 +1,421 @@
+<qnastage-sd-styles />
+<ion-header>
+  <ion-toolbar color="light">
+    <ion-title>
+      <span class="kicker">Studio</span><br />
+      {{ $view() === 'show' ? title : 'My shows' }}
+    </ion-title>
+    <ion-badge slot="end" color="primary" style="margin-right: 12px"
+      >Host</ion-badge
+    >
+  </ion-toolbar>
+  <ion-toolbar color="light">
+    <ion-segment
+      [value]="$view()"
+      (ionChange)="$view.set($any($event).detail.value)"
+      aria-label="Studio view"
+    >
+      <ion-segment-button value="show"
+        ><ion-label>/studio/show/{{ code }}</ion-label></ion-segment-button
+      >
+      <ion-segment-button value="list" data-test="studio-list-tab"
+        ><ion-label>/studio (My shows)</ion-label></ion-segment-button
+      >
+    </ion-segment>
+  </ion-toolbar>
+</ion-header>
+<ion-content>
+  <div class="sd-page">
+    <p class="sd-row" style="padding: 8px 12px 0; margin: 0">
+      <qnastage-sd-tag
+        scope="missing"
+        note="route move only (R2), not started; after #115"
+      />
+    </p>
+
+    @if ($view() === 'list') {
+      <ion-card>
+        <ion-item-divider color="light"
+          ><ion-label
+            ><h2>My shows</h2>
+            <p><qnastage-sd-tag scope="built" note="today at /shows" /></p
+          ></ion-label>
+          <ion-button
+            slot="end"
+            size="small"
+            (click)="say('New show form (/studio/shows/new) is simulated.')"
+            >New show</ion-button
+          ></ion-item-divider
+        >
+        <ion-list lines="full">
+          @for (s of shows; track s.code) {
+            <ion-item button detail="true" (click)="$view.set('show')">
+              <ion-label
+                ><h3>{{ s.title }}</h3>
+                <p>/studio/show/{{ s.code }}</p></ion-label
+              >
+              <ion-badge
+                slot="end"
+                [color]="s.state === 'Live' ? 'danger' : 'light'"
+                >{{ s.state }}</ion-badge
+              >
+            </ion-item>
+          }
+        </ion-list>
+      </ion-card>
+    } @else {
+      <ion-card>
+        <ion-item-divider color="light"
+          ><ion-label
+            ><h2>Show status</h2>
+            <p>
+              <qnastage-sd-tag
+                scope="built"
+              /><qnastage-sd-sim /></p></ion-label
+        ></ion-item-divider>
+        <div class="strip">
+          @switch ($state()) {
+            @case ('live') {
+              <ion-badge color="danger">LIVE</ion-badge>
+            }
+            @case ('ended') {
+              <ion-badge color="medium">Ended</ion-badge>
+            }
+            @case ('preparing') {
+              <ion-badge color="warning">Off air · room open</ion-badge>
+            }
+            @default {
+              <ion-badge color="dark">Off air · scheduled</ion-badge>
+            }
+          }
+          <span class="sd-small">{{
+            $state() === 'live' ? 'Live for ' + $clock() : 'Starts ' + startText
+          }}</span>
+          <ion-badge [color]="$submissions() === 'open' ? 'success' : 'medium'"
+            >Questions {{ $submissions() }}</ion-badge
+          >
+          <span class="sd-code">{{ link }}</span>
+          @if ($state() !== 'ended') {
+            <ion-button
+              size="small"
+              fill="outline"
+              (click)="
+                say('Simulated: the prototype never opens the video room.')
+              "
+              >Open video room</ion-button
+            >
+            <ion-button
+              size="small"
+              fill="outline"
+              (click)="
+                $submissions.set($submissions() === 'open' ? 'paused' : 'open')
+              "
+              >{{
+                $submissions() === 'open'
+                  ? 'Pause questions'
+                  : 'Reopen questions'
+              }}</ion-button
+            >
+            <ion-button
+              size="small"
+              fill="clear"
+              color="danger"
+              (click)="$state.set('ended'); say('Show ended (simulated).')"
+              >End show</ion-button
+            >
+          }
+        </div>
+      </ion-card>
+
+      @if ($state() === 'preparing' || $state() === 'live') {
+        <ion-card>
+          <ion-item-divider color="light"
+            ><ion-label
+              ><h2>People in the room</h2>
+              <p>
+                <qnastage-sd-tag
+                  scope="built"
+                  note="call-in turn: on air / off air"
+                />
+                <qnastage-sd-tag scope="approved-r4c" note="one-line caption" />
+                <qnastage-sd-tag
+                  scope="approved-r4cd"
+                  note="caption agreement"
+                /></p></ion-label
+          ></ion-item-divider>
+          <p class="sd-note sd-small">
+            Optional: set each person's caption on their tile. {{ captionNote }}
+          </p>
+          @for (p of people; track p.userID) {
+            <div class="people-row" [attr.data-test]="'person-' + p.userID">
+              <div
+                class="sd-tile mini"
+                [style.background]="'hsl(' + p.hue + ' 35% 42%)'"
+                aria-hidden="true"
+              >
+                {{ p.initials }}
+                <span class="sd-cap">{{ line(p) }}</span>
+              </div>
+              <div class="info">
+                <div class="sd-row">
+                  <b>{{ p.fullName || p.userID }}</b
+                  ><span class="sd-small sd-muted">{{ p.role }}</span>
+                  <ion-badge
+                    [color]="$onStage().has(p.userID) ? 'danger' : 'light'"
+                    >{{
+                      $onStage().has(p.userID) ? 'On air' : 'In room'
+                    }}</ion-badge
+                  >
+                  <ion-button
+                    size="small"
+                    fill="outline"
+                    [attr.data-test]="'stage-' + p.userID"
+                    (click)="toggleStage(p)"
+                    >{{
+                      $onStage().has(p.userID) ? 'Off air' : 'Take on air'
+                    }}</ion-button
+                  >
+                </div>
+                <p class="lines">
+                  <span class="sd-muted">User's line:</span> {{ userLine(p) }}
+                </p>
+                @if (modLine(p); as m) {
+                  <p class="lines">
+                    <span class="sd-muted">Moderator's line:</span> {{ m }}
+                  </p>
+                }
+                @switch (status(p)) {
+                  @case ('agreed') {
+                    <ion-badge color="success">Agreed</ion-badge>
+                  }
+                  @case ('pending') {
+                    <ion-badge color="warning"
+                      >Moderator edit pending · user to accept</ion-badge
+                    >
+                  }
+                  @case ('rejected') {
+                    <ion-badge color="danger"
+                      >User rejected · not joining until agreed</ion-badge
+                    >
+                    <div class="sd-row" style="margin-top: 4px">
+                      <ion-button
+                        size="small"
+                        [attr.data-test]="'accept-user-' + p.userID"
+                        (click)="acceptUser(p)"
+                        >Accept user's line</ion-button
+                      >
+                      <ion-button
+                        size="small"
+                        fill="outline"
+                        (click)="$editing.set(p.userID)"
+                        >Edit again</ion-button
+                      >
+                    </div>
+                  }
+                }
+                @if ($editing() === p.userID) {
+                  <qnastage-sd-caption-editor
+                    [person]="p"
+                    [value]="$captions()[p.userID]?.moderator"
+                    saveLabel="Send to participant"
+                    (saved)="moderatorEdit(p, $event)"
+                    (cancelled)="$editing.set(undefined)"
+                  />
+                } @else if (status(p) !== 'rejected') {
+                  <ion-button
+                    size="small"
+                    fill="clear"
+                    [attr.data-test]="'edit-caption-' + p.userID"
+                    (click)="$editing.set(p.userID)"
+                    >Edit caption</ion-button
+                  >
+                }
+              </div>
+            </div>
+          }
+        </ion-card>
+      }
+
+      @if ($state() === 'scheduled' || $state() === 'preparing') {
+        <div class="sd-tagline">
+          <qnastage-sd-tag
+            scope="built"
+            note="real qnastage-video-start-panel (#121), fixture channel"
+          />
+        </div>
+        <qnastage-video-start-panel
+          [context]="videoContext"
+          (attempted)="
+            say(
+              'Start attempt refused by the fixture source: nothing goes live.'
+            )
+          "
+          (openRoomRequested)="
+            say('Simulated: the prototype never opens the video room.')
+          "
+        />
+        <ion-card>
+          <ion-item-divider color="light"
+            ><ion-label
+              ><h2>Invite guest link</h2>
+              <p>
+                <qnastage-sd-tag
+                  scope="missing"
+                  note="R7.1a guest join"
+                /></p></ion-label
+          ></ion-item-divider>
+          <ion-list lines="none"
+            ><ion-item
+              ><ion-label class="ion-text-wrap sd-muted"
+                >MVP gap: a revocable invite link for a guest, with consent and
+                a backstage A/V check. Not built.</ion-label
+              ></ion-item
+            ></ion-list
+          >
+        </ion-card>
+      }
+
+      @if ($state() === 'live') {
+        <ion-card>
+          <ion-item-divider color="light"
+            ><ion-label
+              ><h2>Show clock</h2>
+              <p><qnastage-sd-tag scope="built" /></p></ion-label
+          ></ion-item-divider>
+          <ion-list lines="none"
+            ><ion-item
+              ><ion-label
+                ><p>Live for</p>
+                <span class="clockv" aria-live="off">{{
+                  $clock()
+                }}</span></ion-label
+              ></ion-item
+            ></ion-list
+          >
+        </ion-card>
+        <ion-card>
+          <ion-item-divider color="light"
+            ><ion-label
+              ><h2>Questions</h2>
+              <p>
+                <qnastage-sd-tag
+                  scope="built"
+                /><qnastage-sd-sim /></p></ion-label
+          ></ion-item-divider>
+          <div class="tabs">
+            <ion-segment
+              [value]="$queue()"
+              (ionChange)="$queue.set($any($event).detail.value)"
+              aria-label="Question queue"
+            >
+              <ion-segment-button value="waiting"
+                ><ion-label
+                  >Waiting ({{ $waiting().length }})</ion-label
+                ></ion-segment-button
+              >
+              <ion-segment-button value="approved" data-test="queue-approved"
+                ><ion-label
+                  >Approved ({{ $approved().length }})</ion-label
+                ></ion-segment-button
+              >
+              <ion-segment-button value="onair"
+                ><ion-label
+                  >On air ({{ $onAir().length }})</ion-label
+                ></ion-segment-button
+              >
+            </ion-segment>
+          </div>
+          <ion-list lines="full">
+            @for (
+              q of $queue() === 'waiting'
+                ? $waiting()
+                : $queue() === 'approved'
+                  ? $approved()
+                  : $onAir();
+              track q.id
+            ) {
+              <ion-item>
+                <ion-label class="ion-text-wrap"
+                  ><h3>{{ q.text }}</h3>
+                  <p>
+                    {{ q.name }} · {{ q.votes }} votes
+                    @if (q.video) {
+                      · video
+                    }
+                  </p></ion-label
+                >
+                @if (q.status === 'waiting') {
+                  <ion-button
+                    slot="end"
+                    size="small"
+                    [attr.data-test]="'approve-' + q.id"
+                    (click)="move(q, 'approved')"
+                    >Approve</ion-button
+                  >
+                  <ion-button
+                    slot="end"
+                    size="small"
+                    fill="clear"
+                    (click)="move(q, 'answered')"
+                    >Decline</ion-button
+                  >
+                } @else if (q.status === 'approved') {
+                  <ion-button
+                    slot="end"
+                    size="small"
+                    [attr.data-test]="'take-' + q.id"
+                    (click)="move(q, 'onair')"
+                    >Take on air</ion-button
+                  >
+                } @else {
+                  <ion-button
+                    slot="end"
+                    size="small"
+                    fill="outline"
+                    (click)="move(q, 'answered')"
+                    >Mark answered</ion-button
+                  >
+                }
+              </ion-item>
+            } @empty {
+              <ion-item
+                ><ion-label class="sd-muted">Nothing here.</ion-label></ion-item
+              >
+            }
+          </ion-list>
+        </ion-card>
+      }
+
+      @if ($state() === 'ended') {
+        <ion-card>
+          <ion-item-divider color="light"
+            ><ion-label
+              ><h2>Show summary</h2>
+              <p><qnastage-sd-tag scope="built" /></p></ion-label
+          ></ion-item-divider>
+          <ion-list lines="full">
+            <ion-item
+              ><ion-label>Answered</ion-label
+              ><ion-note slot="end">{{
+                $answered().length
+              }}</ion-note></ion-item
+            >
+            <ion-item
+              ><ion-label>Questions asked</ion-label
+              ><ion-note slot="end">{{
+                $questions().length
+              }}</ion-note></ion-item
+            >
+            <ion-item
+              ><ion-label>Duration</ion-label
+              ><ion-note slot="end">58 min</ion-note></ion-item
+            >
+          </ion-list>
+        </ion-card>
+      }
+    }
+    <p class="sd-note" role="status" aria-live="polite" data-test="announce">
+      {{ $announce() || 'Every action here is simulated.' }}
+    </p>
+  </div>
+</ion-content>

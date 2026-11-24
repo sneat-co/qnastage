@@ -23,7 +23,7 @@ ama_evidence:
 contact_route: 'Pointer only: reefdudes.com (YouTube About)'
 timezone: Canada (province not shown; lives start about 00:10 UTC, evening in North America)
 region: Americas
-why_fit: 'Long-running reef-aquarium channel with a recurring live Q&A that already collects questions ahead on its own ''ask a question'' page and brings on guests: AMAStage''s question page with upvotes and a vetted call-in for a viewer''s tank problem fits directly. 50k-100k, kept for strong signals: recurring live Q&A series, pre-submitted questions, guest episodes.'
+why_fit: 'Long-running reef-aquarium channel with a recurring live Q&A that already collects questions ahead on its own ''ask a question'' page and brings on guests: QnAStage''s question page with upvotes and a vetted call-in for a viewer''s tank problem fits directly. 50k-100k, kept for strong signals: recurring live Q&A series, pre-submitted questions, guest episodes.'
 priority: medium
 top10_rank: null
 outreach_status: not_contacted
@@ -47,7 +47,7 @@ last_checked: '2026-11-23'
 - 2026-10-08: "ReefDudes Saltwater Reef Chat Live Q&A w/Guest Moe - 3DReefing" (live 2026-10-08); the 4 latest streams are all Reef Chat Q&A — https://www.youtube.com/watch?v=wbV4w_gJLGk
 
 ## Why they fit
-Long-running reef-aquarium channel with a recurring live Q&A that already collects questions ahead on its own 'ask a question' page and brings on guests: AMAStage's question page with upvotes and a vetted call-in for a viewer's tank problem fits directly. 50k-100k, kept for strong signals: recurring live Q&A series, pre-submitted questions, guest episodes.
+Long-running reef-aquarium channel with a recurring live Q&A that already collects questions ahead on its own 'ask a question' page and brings on guests: QnAStage's question page with upvotes and a vetted call-in for a viewer's tank problem fits directly. 50k-100k, kept for strong signals: recurring live Q&A series, pre-submitted questions, guest episodes.
 
 ## Flags
 50k-100k band; Amazon and retailer affiliate links, Patreon

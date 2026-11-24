@@ -32,13 +32,13 @@ func allowed(file, dependency string) bool {
 		}
 	}
 	peer := peerBackend.FindStringSubmatch(dependency)
-	if peer == nil || peer[1] == "amastage" || extension.MatchString(peer[1]) || dependency == paymentus+"contract4paymentus" || dependency == meetingus+"contract4meetingus" {
+	if peer == nil || peer[1] == "qnastage" || extension.MatchString(peer[1]) || dependency == paymentus+"contract4paymentus" || dependency == meetingus+"contract4meetingus" {
 		return true
 	}
 	// Paymentus's hosted TEST contract takes a provider client. Only organizer
 	// API tests compose that client with their offline HTTP transport. Go does
 	// not compile their helpers into application packages.
-	return dependency == paymentus+"stripeplumbing" && path.Dir(file) == "api4amastage" && strings.HasSuffix(file, "_test.go")
+	return dependency == paymentus+"stripeplumbing" && path.Dir(file) == "api4qnastage" && strings.HasSuffix(file, "_test.go")
 }
 
 func checkImports(file string, source []byte) error {
@@ -84,17 +84,17 @@ func TestCapabilityBoundary(t *testing.T) {
 		wantAllowed      bool
 	}{
 		{"showpurchase/estimate.go", paymentus + "contract4paymentus", true},
-		{"api4amastage/hosted_test.go", paymentus + "stripeplumbing", true},
-		{"api4amastage/hosted.go", paymentus + "stripeplumbing", false},
+		{"api4qnastage/hosted_test.go", paymentus + "stripeplumbing", true},
+		{"api4qnastage/hosted.go", paymentus + "stripeplumbing", false},
 		{"internal/helper.go", paymentus + "stripeplumbing", false},
 		{"internal/helper_test.go", paymentus + "stripeplumbing", false},
-		{"api4amastage/hosted_test.go", paymentus + "stripeplumbing/internal", false},
+		{"api4qnastage/hosted_test.go", paymentus + "stripeplumbing/internal", false},
 		{"showpurchase/estimate.go", paymentus + "contract4paymentus/impl", false},
 		{"showpurchase/estimate.go", paymentus + "contract4paymentusExtra", false},
-		{"facade4amastage/captions.go", meetingus + "contract4meetingus", true},
-		{"facade4amastage/captions.go", meetingus + "line4meetingus", false},
-		{"facade4amastage/captions.go", meetingus + "contract4meetingus/impl", false},
-		{"facade4amastage/captions.go", meetingus + "room4meetingus", false},
+		{"facade4qnastage/captions.go", meetingus + "contract4meetingus", true},
+		{"facade4qnastage/captions.go", meetingus + "line4meetingus", false},
+		{"facade4qnastage/captions.go", meetingus + "contract4meetingus/impl", false},
+		{"facade4qnastage/captions.go", meetingus + "room4meetingus", false},
 		{"internal/helper.go", "github.com/sneat-co/sneat-go/host", false},
 		{"internal/helper_test.go", "github.com/sneat-co/sneat-bots", false},
 		{"internal/helper.go", "github.com/bots-go-framework/bots-fw", false},

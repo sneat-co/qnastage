@@ -5,9 +5,9 @@ url: https://www.rum.group/blog/rumble-acquires-podcasting-and-live-streaming-pl
 category: exited call-in apps
 pricing: n/a (shut down)
 overlap: medium
-stronger_than_amastage:
+stronger_than_qnastage:
 - Proved demand for audience call-in shows
-weaker_than_amastage:
+weaker_than_qnastage:
 - Gone; creators who used it need a new home
 verdict: Gap left in the market for call-in shows; worth a mention in positioning research.
 sources:
@@ -24,7 +24,7 @@ last_checked: '2026-11-15'
 
 **Pricing (as published, checked 2026-11-15):** n/a (shut down)
 
-**Overlap with AMAStage:** medium
+**Overlap with QnAStage:** medium
 
 ## Where it is stronger
 - Proved demand for audience call-in shows

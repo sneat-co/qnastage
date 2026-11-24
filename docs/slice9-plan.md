@@ -1,6 +1,6 @@
 # Backend slice 9: plan (the organiser's list and page include published shows)
 
-Why: the organiser's "My shows" screen calls `GET /v0/amastage/planning_shows` and the planned page
+Why: the organiser's "My shows" screen calls `GET /v0/qnastage/planning_shows` and the planned page
 calls `show_by_code`. Both answered plans only, so once a show was published the organiser could
 not see it in the list, could not get back to it to cancel it, and the screen could not show "N of
 20 not started". No storage change: no new index, field, collection or record. Same caller rule as

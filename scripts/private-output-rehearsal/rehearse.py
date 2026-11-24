@@ -30,7 +30,7 @@ def devices(out):
 
 def stage_receipt():
     proc = subprocess.run(["go","test","-count=1","-tags=mediarehearsal",
-        "-run","^TestPrivateOutputRehearsalGroup$","-v","./facade4amastage"],
+        "-run","^TestPrivateOutputRehearsalGroup$","-v","./facade4qnastage"],
         cwd=ROOT/"backend",env={**os.environ,"GOPROXY":"off","GOWORK":"off"},
         capture_output=True,text=True,check=False)
     if proc.returncode:
@@ -133,8 +133,8 @@ def capture_inputs(folder, cut):
 
 def run(receipt):
     stage=stage_receipt()
-    report={"source":"offline model using actual AMAStage group placement","stage":stage}
-    with tempfile.TemporaryDirectory(prefix="amastage-private-output-") as temp:
+    report={"source":"offline model using actual QnAStage group placement","stage":stage}
+    with tempfile.TemporaryDirectory(prefix="qnastage-private-output-") as temp:
         out=Path(temp)
         devices(out)
         source=render(out,stage,"public.mp4")

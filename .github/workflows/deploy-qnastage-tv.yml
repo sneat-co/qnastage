@@ -1,0 +1,40 @@
+name: Deploy qnastage.tv (Cloudflare)
+
+# Deploys the qnastage.tv landing (websites/qnastage.tv; worker `qnastage-tv`)
+# to Cloudflare (Workers static assets) via the shared reusable cf-deploy
+# workflow (sneat-co/cicd), which checks out full history (sitemap <lastmod>).
+#
+# Path-filtered on purpose: the landing deploys on its own, independently of
+# the app's batched releases. It also redeploys when the app's route list
+# (deploy/qnastage-app/worker.mjs, bundled into the landing worker) changes.
+#
+# qnastage.tv is attached as a Workers custom domain in
+# websites/qnastage.tv/wrangler.jsonc; www is redirected to the apex by a zone
+# Redirect Rule.
+#
+# Auth is org-level: CLOUDFLARE_API_TOKEN org secret + CLOUDFLARE_ACCOUNT_ID
+# org variable (an identifier, not a secret). No per-repo secrets needed.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - websites/qnastage.tv/**
+      - deploy/qnastage-app/worker.mjs
+      - .github/workflows/deploy-qnastage-tv.yml
+
+concurrency:
+  group: deploy-qnastage-tv-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Pinned like ci.yml's reusable workflows: a mutable ref can pull in an
+    # action the Actions allowlist rejects.
+    uses: sneat-co/cicd/.github/workflows/cf-deploy.yml@295ec306a0d49bd2be9bfbbca08f959d7f293cd5
+    with:
+      working-directory: websites/qnastage.tv
+      build-command: pnpm build
+      cloudflare-account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

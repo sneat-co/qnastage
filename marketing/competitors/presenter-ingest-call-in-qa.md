@@ -5,15 +5,15 @@ url: https://presenteringest.com
 category: remote-presenter links for vMix/VDO.Ninja/Jitsi producers, with an audience call-in queue add-on
 pricing: 'Booked by the week or month, no subscription: Solo 1 presenter GBP 2.50/month or GBP 1/week (packages up to 24 presenters); Call in Q&A add-on GBP 10/week or GBP 20/month for 1 guest slot, GBP 17.50/week or GBP 35/month for 2, GBP 30/week or GBP 60/month for 4; first week free for up to 4 presenters with code FREEWEEK until 2027-03-31 (presenteringest.com, read 2026-11-24)'
 overlap: high
-stronger_than_amastage:
+stronger_than_qnastage:
 - Mature viewer call-in queue with device check, reorder, remove-with-message and block
 - Pay-per-week pricing with no subscription, very cheap entry
 - Lands guests straight into vMix/VDO.Ninja/Jitsi inputs for professional productions
-weaker_than_amastage:
+weaker_than_qnastage:
 - Built for AV crews with vMix or VDO.Ninja, not solo creators streaming to YouTube or Twitch
 - No public question page with upvotes, no typed or recorded video questions on screen
 - UK, GBP pricing; event-producer positioning
-verdict: 'Closest call-in competitor found so far: same ''one join link, camera/mic check, visible queue, Bring in'' flow and per-week pricing without subscription. It targets AV crews running vMix, not creators streaming to YouTube/Twitch, and has no upvoted question page, so AMAStage''s creator-friendly setup and question board are the difference. Watch closely.'
+verdict: 'Closest call-in competitor found so far: same ''one join link, camera/mic check, visible queue, Bring in'' flow and per-week pricing without subscription. It targets AV crews running vMix, not creators streaming to YouTube/Twitch, and has no upvoted question page, so QnAStage''s creator-friendly setup and question board are the difference. Watch closely.'
 sources:
 - https://presenteringest.com/
 - https://presenteringest.com/help/live-control/call-in-qa
@@ -27,7 +27,7 @@ last_checked: '2026-11-24'
 
 **Pricing (as published, checked 2026-11-24):** Booked by the week or month, no subscription: Solo 1 presenter GBP 2.50/month or GBP 1/week (packages up to 24 presenters); Call in Q&A add-on GBP 10/week or GBP 20/month for 1 guest slot, GBP 17.50/week or GBP 35/month for 2, GBP 30/week or GBP 60/month for 4; first week free for up to 4 presenters with code FREEWEEK until 2027-03-31 (presenteringest.com, read 2026-11-24)
 
-**Overlap with AMAStage:** high
+**Overlap with QnAStage:** high
 
 ## Where it is stronger
 - Mature viewer call-in queue with device check, reorder, remove-with-message and block
@@ -40,7 +40,7 @@ last_checked: '2026-11-24'
 - UK, GBP pricing; event-producer positioning
 
 ## Verdict
-Closest call-in competitor found so far: same 'one join link, camera/mic check, visible queue, Bring in' flow and per-week pricing without subscription. It targets AV crews running vMix, not creators streaming to YouTube/Twitch, and has no upvoted question page, so AMAStage's creator-friendly setup and question board are the difference. Watch closely.
+Closest call-in competitor found so far: same 'one join link, camera/mic check, visible queue, Bring in' flow and per-week pricing without subscription. It targets AV crews running vMix, not creators streaming to YouTube/Twitch, and has no upvoted question page, so QnAStage's creator-friendly setup and question board are the difference. Watch closely.
 
 ## Sources
 - https://presenteringest.com/

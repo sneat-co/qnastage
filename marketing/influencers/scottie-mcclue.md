@@ -19,7 +19,7 @@ ama_evidence:
 contact_route: 'Pointer only: links in X bio'
 timezone: Europe/London (Glasgow, Scotland)
 region: Europe
-why_fit: 'Veteran broadcaster running a weekly phone-in talk show online from Glasgow: the classic call-in format AMAStage modernises, and a Europe time-zone slot.'
+why_fit: 'Veteran broadcaster running a weekly phone-in talk show online from Glasgow: the classic call-in format QnAStage modernises, and a Europe time-zone slot.'
 priority: medium
 top10_rank: null
 outreach_status: not_contacted
@@ -42,7 +42,7 @@ last_checked: '2026-11-17'
 - 2026-11-15: "SATURDAY NIGHT 10PM ... THE SCOTTIE McCLUE PHONE-IN TALK SHOW" (stream link in post) — https://x.com/ScottieMcClue/status/2121841546811101685
 
 ## Why they fit
-Veteran broadcaster running a weekly phone-in talk show online from Glasgow: the classic call-in format AMAStage modernises, and a Europe time-zone slot.
+Veteran broadcaster running a weekly phone-in talk show online from Glasgow: the classic call-in format QnAStage modernises, and a Europe time-zone slot.
 
 ## Flags
 Provocative talk-show persona: check content fit before outreach; YouTube size not yet read

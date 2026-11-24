@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sneat-co/amastage/backend/const4amastage"
+	"github.com/sneat-co/qnastage/backend/const4qnastage"
 )
 
 const (
@@ -130,13 +130,13 @@ func (r *Renewals) measure(ctx context.Context, scope Scope, id string) (renewal
 	if a.ChannelID != ref.ChannelID || a.CheckFresh(loc, r.now(), r.maxAge) != nil {
 		return sample, ErrAudienceUnverified
 	}
-	_, tier := const4amastage.AudienceBand(a.Subscribers)
+	_, tier := const4qnastage.AudienceBand(a.Subscribers)
 	offer, _ := SelectOffer(p.Offer.Plan, tier)
 	revision := renewalRevision(p, ref, offer)
 	return renewalSample{p, loc, a, offer, revision}, nil
 }
 func renewalRevision(p Purchase, ref RenewalReference, o Offer) string {
-	return commitment([]any{"amastage.renewal.review.1", p.Scope, p.OrderID, p.ID, p.End.UTC(), p.Offer, ref, o})
+	return commitment([]any{"qnastage.renewal.review.1", p.Scope, p.OrderID, p.ID, p.End.UTC(), p.Offer, ref, o})
 }
 func (r *Renewals) apply(ctx context.Context, scope Scope, id, action, accepted string, onAuthorized func(Purchase, Offer, bool) error) (RenewalQuote, error) {
 	var out RenewalQuote

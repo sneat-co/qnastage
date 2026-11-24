@@ -5,10 +5,10 @@ url: https://shooshlive.com/
 category: All-in-one stream toolkit (TTS, alerts, question queue)
 pricing: Not checked (pricing not on the fetched page)
 overlap: low
-stronger_than_amastage:
+stronger_than_qnastage:
 - One overlay and queue across Twitch, YouTube and TikTok
 - Bundled with tools streamers use every stream (TTS, alerts, mod commands)
-weaker_than_amastage:
+weaker_than_qnastage:
 - Question queue is a side feature; no upvotes or video questions found
 - No call-in or guest features found
 verdict: Adjacent suite; signals that question queues are becoming a standard streamer feature. Low direct threat.
@@ -24,7 +24,7 @@ last_checked: '2026-11-16'
 
 **Pricing (as published, checked 2026-11-16):** Not checked (pricing not on the fetched page)
 
-**Overlap with AMAStage:** low
+**Overlap with QnAStage:** low
 
 ## Where it is stronger
 - One overlay and queue across Twitch, YouTube and TikTok

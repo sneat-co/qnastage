@@ -5,11 +5,11 @@ url: https://restream.io/pricing
 category: multistream studio with guests
 pricing: Free; Standard $16/mo; Professional $39/mo; Business $199/mo; webinars are an add-on
 overlap: medium
-stronger_than_amastage:
+stronger_than_qnastage:
 - Multistreaming to many platforms
 - Attendee call-in via webinar add-on
 - Full chat history across platforms since 2026-11-09 (weakens 'questions lost in chat' a little, but still no question queue or upvotes)
-weaker_than_amastage:
+weaker_than_qnastage:
 - Guest cap 5 free / 9 paid
 - Audience call-in requires the webinar add-on
 - No upvoted question queue or video questions
@@ -30,7 +30,7 @@ last_checked: '2026-11-24'
 
 **Pricing (as published, checked 2026-11-15):** Free; Standard $16/mo; Professional $39/mo; Business $199/mo; webinars are an add-on
 
-**Overlap with AMAStage:** medium
+**Overlap with QnAStage:** medium
 
 ## Where it is stronger
 - Multistreaming to many platforms

@@ -1,7 +1,7 @@
 # SpecScore Repo Config Schema: https://specscore.md/repo-config
 
 project:
-    title: AMAStage.tv
+    title: QnAStage.tv
     host: github.com
     org: sneat-co
-    repo: amastage
+    repo: qnastage

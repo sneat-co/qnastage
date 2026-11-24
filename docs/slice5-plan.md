@@ -1,6 +1,6 @@
 # Backend slice 5: plan (a standalone show record, and planning)
 
-Source: backstage `docs/amastage/SHOW_RECORD_SHEET.md` (Sheet 1a, revision 12): R1–R6 approved by
+Source: backstage `docs/qnastage/SHOW_RECORD_SHEET.md` (Sheet 1a, revision 12): R1–R6 approved by
 the owner 2026-11-15 (F12); the detail below them and readings M-1 to M-13 are the coordinator's
 readings, followed here. Base: `STORAGE_SHEETS.md` revision 14. Sheet 1b (dating) is not built,
 but its "the calendar entry has the show's ID" (F11) shapes the record: no `happeningID` field.
@@ -12,13 +12,13 @@ erasure job, the rules change in `sneat-firebase`.
 
 | Record | Before | After |
 |---|---|---|
-| show | `spaces/{space}/ext/calendarius/happenings/{showID}/ext/amastage` | `spaces/{space}/ext/amastage/shows/{showID}` |
+| show | `spaces/{space}/ext/calendarius/happenings/{showID}/ext/qnastage` | `spaces/{space}/ext/qnastage/shows/{showID}` |
 | questions, people, voteCounts, board/* | under the show, as before | under the show, same shapes |
-| AMAStage space record | approved, not written | `spaces/{space}/ext/amastage`, gains `showsCreated` (R3) |
-| code claim | `ext/amastage/slugNamespaces/show/claims/{code}` | unchanged; target `{space}/{showID}` |
+| QnAStage space record | approved, not written | `spaces/{space}/ext/qnastage`, gains `showsCreated` (R3) |
+| code claim | `ext/qnastage/slugNamespaces/show/claims/{code}` | unchanged; target `{space}/{showID}` |
 
 - `ShowRef { SpaceID, HappeningID }` becomes `ShowRef { SpaceID, ShowID }`. `NewHappeningKey` goes:
-  AMAStage never reads the calendar entry itself. The two ports keep their interfaces and are given
+  QnAStage never reads the calendar entry itself. The two ports keep their interfaces and are given
   the show ID, which is the calendar entry's ID (F11): `ParticipantRoles(space, showID, user)`,
   `HappeningBrief(space, showID)`.
 - The live answer's and the host board's title come from the show (M-4); the start still comes
@@ -58,7 +58,7 @@ erasure job, the rules change in `sneat-firebase`.
   transaction; a missing show or a `planning` one answers `ErrShowNotFound`, the unknown-code
   error, and is not remembered. Every by-code route goes through it, so one step covers all.
 
-## 3. Routes (R5), under `/v0/amastage/`, every answer `Cache-Control: private, no-store`
+## 3. Routes (R5), under `/v0/qnastage/`, every answer `Cache-Control: private, no-store`
 
 | Route | Body / query | Answer |
 |---|---|---|
@@ -109,14 +109,14 @@ This slice regenerates it (`fscheck.py snapshot --allow-unmerged`, the tool's mo
 pull request) from a local, unpushed sneat-datatug commit that carries the definitions below; a
 sneat-datatug pull request with those definitions must land first, and the snapshot is then
 regenerated from its merge commit. The new paths need its
-definitions: the old show subtree moves to `spaces/{space}/ext/amastage/shows/{show}/…`, the space
-record `spaces/{space}/ext/amastage` gets an AMAStage row, and `targets.yaml`'s `snapshot_paths`
-for amastage drops the Calendarius parents. The indexes live in those definitions' `indexes`
+definitions: the old show subtree moves to `spaces/{space}/ext/qnastage/shows/{show}/…`, the space
+record `spaces/{space}/ext/qnastage` gets an QnAStage row, and `targets.yaml`'s `snapshot_paths`
+for qnastage drops the Calendarius parents. The indexes live in those definitions' `indexes`
 (this repo declares none):
 - collection group `shows`: `kind + sweepAt`, `kind + state`, `kind + state + endedAt` (moved from `ext`);
 - collection `shows`: `state` (new: T0's count and the list);
 - collection group `shows`: `createdBy` (new, R6);
-- collection `ext/amastage/slugNamespaces/show/claims`: `claimedBy` (new, R6).
+- collection `ext/qnastage/slugNamespaces/show/claims`: `claimedBy` (new, R6).
 
 ## 6. Sheet says X, code does Y
 
@@ -139,7 +139,7 @@ for amastage drops the Calendarius parents. The indexes live in those definition
 7. Sheet (R5): members' browser read rules in `sneat-firebase` change before any show is written at
    the new path. Code: not in this repository; nothing is deployed.
 8. Sheet's example: `"stampID": null` in planning. Code: `""` (the field is a string since slice 1).
-9. `api4amastage`'s rule "no answer carries a Space ID or an account ID" now has an exception: the
+9. `api4qnastage`'s rule "no answer carries a Space ID or an account ID" now has an exception: the
    five staff routes answer `spaceID` and `createdBy` (the sheet's answer), to owners and admins only.
 
 ## 7. Tests (in-memory database, as the repo does)

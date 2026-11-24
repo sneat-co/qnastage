@@ -29,7 +29,7 @@ export function KineticHeadline({ children, progress = 1, size = 100, color = C.
 }
 
 export function BrandLockup({ size = 100, color = C.cream, accent = C.apricot, elapsed }) {
-  const mark = 'AMAStage.tv';
+  const mark = 'QnAStage.tv';
   const icon = elapsed === undefined ? 1 : snap(elapsed, 0, 0.32);
   return <div style={{ display: 'flex', alignItems: 'center', gap: size * 0.23 }}>
     <Img src={staticFile('art/mark.svg')} style={{ width: size * 0.8, height: size * 0.8, opacity: icon }} />

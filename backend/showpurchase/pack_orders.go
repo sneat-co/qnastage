@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sneat-co/amastage/backend/const4amastage"
+	"github.com/sneat-co/qnastage/backend/const4qnastage"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 )
 
@@ -105,7 +105,7 @@ func (b *PackOrders) AdmitAudienceOrder(ctx context.Context, sc Scope, request s
 	if err := want.Audience.validate(want.Locator, now); err != nil {
 		return Order{}, notAdmitted(err)
 	}
-	_, tier := const4amastage.AudienceBand(want.Audience.Subscribers)
+	_, tier := const4qnastage.AudienceBand(want.Audience.Subscribers)
 	if want.Offer.Tier != tier || want.Revision != audienceRevision(sc, want.Locator, want.Audience, want.Offer) {
 		return Order{}, notAdmitted(ErrPurchaseQuoteChanged)
 	}

@@ -5,15 +5,15 @@ url: https://kinescope.com
 category: video hosting and live streaming platform with a built-in Q&A tab with voting in its own player chat
 pricing: 'Free: live streams up to 20 minutes and 20 viewers; Super from EUR 10/month minimum plus usage (CDN EUR 0.03/GB for the first 1,000 GB, storage, transcoding); Mega custom (kinescope.com/pricing, read 2026-11-24)'
 overlap: medium
-stronger_than_amastage:
+stronger_than_qnastage:
 - Question list with votes, sorting by popularity and premoderation, built into the player
 - Moderators can convert chat messages into questions
 - Hosting, DRM and analytics in one platform
-weaker_than_amastage:
+weaker_than_qnastage:
 - Works only for viewers in Kinescope's player, not YouTube or Twitch audiences
 - No video questions, no on-screen question display for the host's stream, no call-ins
 - Pay-as-you-go traffic billing
-verdict: Has the question list with votes and moderation AMAStage offers, but only for streams watched in Kinescope's own player (courses, webinars, corporate). Not for creators whose audience watches on YouTube or Twitch, and no call-ins.
+verdict: Has the question list with votes and moderation QnAStage offers, but only for streams watched in Kinescope's own player (courses, webinars, corporate). Not for creators whose audience watches on YouTube or Twitch, and no call-ins.
 sources:
 - https://docs.kinescope.com/live-streams/live-stream-guide/stream-chat/chat-questions/
 - https://kinescope.com/pricing
@@ -27,7 +27,7 @@ last_checked: '2026-11-24'
 
 **Pricing (as published, checked 2026-11-24):** Free: live streams up to 20 minutes and 20 viewers; Super from EUR 10/month minimum plus usage (CDN EUR 0.03/GB for the first 1,000 GB, storage, transcoding); Mega custom (kinescope.com/pricing, read 2026-11-24)
 
-**Overlap with AMAStage:** medium
+**Overlap with QnAStage:** medium
 
 ## Where it is stronger
 - Question list with votes, sorting by popularity and premoderation, built into the player
@@ -40,7 +40,7 @@ last_checked: '2026-11-24'
 - Pay-as-you-go traffic billing
 
 ## Verdict
-Has the question list with votes and moderation AMAStage offers, but only for streams watched in Kinescope's own player (courses, webinars, corporate). Not for creators whose audience watches on YouTube or Twitch, and no call-ins.
+Has the question list with votes and moderation QnAStage offers, but only for streams watched in Kinescope's own player (courses, webinars, corporate). Not for creators whose audience watches on YouTube or Twitch, and no call-ins.
 
 ## Sources
 - https://docs.kinescope.com/live-streams/live-stream-guide/stream-chat/chat-questions/

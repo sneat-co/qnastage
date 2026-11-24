@@ -1,11 +1,11 @@
-module github.com/sneat-co/amastage/emulatortest
+module github.com/sneat-co/qnastage/emulatortest
 
 go 1.27.0
 
 toolchain go1.27.4
 
 // The backend under test, from this checkout.
-replace github.com/sneat-co/amastage/backend => ../backend
+replace github.com/sneat-co/qnastage/backend => ../backend
 
 // The Firestore client sneat-go runs (sneat-go go.mod): its fork of the
 // official client.
@@ -16,12 +16,12 @@ require (
 	github.com/dal-go/dalgo v0.102.6
 	github.com/dal-go/dalgo2firestore v0.11.3
 	github.com/dal-go/record v0.1.5
-	github.com/sneat-co/amastage/backend v0.0.0-00010101000000-000000000000
-	github.com/sneat-co/paymentus/backend v0.90.3-0.20261123203645-5f00eabc15ac
-	github.com/sneat-co/sneat-core-modules v0.128.3
+	github.com/sneat-co/paymentus/backend v0.90.4-0.20261124092049-c832dfb16d05
+	github.com/sneat-co/qnastage/backend v0.0.0-00010101000000-000000000000
+	github.com/sneat-co/sneat-core-modules v0.128.4
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261119134019-b4557946578d
-	github.com/sneat-co/sneat-go-core v0.81.2
+	github.com/sneat-co/sneat-go-core v0.81.3
 	github.com/stretchr/testify v1.12.1
 	github.com/strongo/strongoapp v0.31.74
 	google.golang.org/api v0.316.0

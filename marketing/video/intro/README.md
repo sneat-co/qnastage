@@ -1,4 +1,4 @@
-# AMAStage.tv intro film
+# QnAStage.tv intro film
 
 English creator-facing film. A question travels from the audience, through the
 vote ranking and host selection, into one opted-in caller’s on-air exchange.
@@ -22,7 +22,7 @@ npm ci
 npm run render -- out/preview --scale 1 --concurrency 3
 npm run review -- out/preview.mp4
 node scripts/transitions.mjs out/preview.mp4
-npm run render -- out/amastage-intro-en --scale 2 --concurrency 3
+npm run render -- out/qnastage-intro-en --scale 2 --concurrency 3
 ```
 
 The full render produces an H.264 MP4, English SRT, and WebP poster. Scale 1 is
@@ -92,11 +92,11 @@ before the card travels to the guest’s hand. In the private backstage,
 
 ## Media provenance
 
-- Site artwork and wordmark use AMAStage.tv's existing `hero.png`,
+- Site artwork and wordmark use QnAStage.tv's existing `hero.png`,
   `mark.svg`, and `guides/bring-viewers-on-air-live-ama.webp` from
   `sneat-co/sneat-sites` checkout
   `09b1086a4681a5485d4e2892421c8b328b1eaf02`, under
-  `websites/amastage.tv/public/assets/`. The film mark preserves those paths and adds
+  `websites/qnastage.tv/public/assets/`. The film mark preserves those paths and adds
   room in the viewBox for the rotated badge. The supplied illustrations are 1200×800. The finished type, transitions, and composition render at
   the requested output resolution.
 - `public/art/stream-crowd-clean.png` is a 1536×1024 OpenAI ImageGen removal
@@ -136,7 +136,7 @@ before the card travels to the guest’s hand. In the private backstage,
   `src/fonts`.
 - English voice is ElevenLabs public library voice “Jon - Warm & Grounded
   Storyteller” using `eleven_v4` at 1.1×. ElevenLabs Scribe returned “Turn your
-  next stream into a live ask me anything” and “AMAStage.tv. Now you can make
+  next stream into a live ask me anything” and “QnAStage.tv. Now you can make
   the show together” for the stage and closing lines.
   The 7.60-second submission and vote line, and 8.32-second private
   backstage line, were rerecorded at the same settings for the polish cut.

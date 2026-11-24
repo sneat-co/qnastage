@@ -5,16 +5,16 @@ url: https://meldstudio.co/gallery/x-ama-question-queue/
 category: Free streaming-studio widget (question queue overlay)
 pricing: Free with Meld Studio (as published)
 overlap: medium
-stronger_than_amastage:
+stronger_than_qnastage:
 - Free and built into a streaming studio creators already use
 - Merges questions from Twitch, YouTube, Kick and TikTok chats into one queue
 - Questions stay inside chat, no extra page
-weaker_than_amastage:
+weaker_than_qnastage:
 - No upvotes, so the host still picks by eye
 - 'Text only: no video questions'
 - No call-in / backstage queue to bring viewers on air
 - Tied to Meld Studio as the broadcaster
-verdict: 'The free baseline for ''questions lost in chat'' among Meld users. AMAStage must lead with what Meld lacks: audience upvotes, video questions and vetted call-ins.'
+verdict: 'The free baseline for ''questions lost in chat'' among Meld users. QnAStage must lead with what Meld lacks: audience upvotes, video questions and vetted call-ins.'
 sources:
 - https://meldstudio.co/gallery/x-ama-question-queue/
 first_seen: '2026-11-16'
@@ -27,7 +27,7 @@ last_checked: '2026-11-16'
 
 **Pricing (as published, checked 2026-11-16):** Free with Meld Studio (as published)
 
-**Overlap with AMAStage:** medium
+**Overlap with QnAStage:** medium
 
 ## Where it is stronger
 - Free and built into a streaming studio creators already use
@@ -41,6 +41,6 @@ last_checked: '2026-11-16'
 - Tied to Meld Studio as the broadcaster
 
 ## Verdict
-The free baseline for 'questions lost in chat' among Meld users. AMAStage must lead with what Meld lacks: audience upvotes, video questions and vetted call-ins.
+The free baseline for 'questions lost in chat' among Meld users. QnAStage must lead with what Meld lacks: audience upvotes, video questions and vetted call-ins.
 
 Source: https://meldstudio.co/gallery/x-ama-question-queue/

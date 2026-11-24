@@ -5,14 +5,14 @@ url: https://qawith.me/live
 category: creator live Q&A platform
 pricing: Not shown on the live page (unverified); supports ticketed sessions
 overlap: high
-stronger_than_amastage:
-- 'Text and video questions, bring viewers on stage: same core as AMAStage'
+stronger_than_qnastage:
+- 'Text and video questions, bring viewers on stage: same core as QnAStage'
 - Ticketing and auto-clips
 - Replays
-weaker_than_amastage:
+weaker_than_qnastage:
 - Q&A happens on its own stage, away from the creator's channel
 - Pricing not public on the page
-verdict: Closest feature twin. AMAStage keeps the audience on the creator's own YouTube/Twitch stream; Q&A With Me pulls them to its platform.
+verdict: Closest feature twin. QnAStage keeps the audience on the creator's own YouTube/Twitch stream; Q&A With Me pulls them to its platform.
 sources:
 - https://qawith.me/live
 first_seen: '2026-11-15'
@@ -25,10 +25,10 @@ last_checked: '2026-11-15'
 
 **Pricing (as published, checked 2026-11-15):** Not shown on the live page (unverified); supports ticketed sessions
 
-**Overlap with AMAStage:** high
+**Overlap with QnAStage:** high
 
 ## Where it is stronger
-- Text and video questions, bring viewers on stage: same core as AMAStage
+- Text and video questions, bring viewers on stage: same core as QnAStage
 - Ticketing and auto-clips
 - Replays
 
@@ -37,7 +37,7 @@ last_checked: '2026-11-15'
 - Pricing not public on the page
 
 ## Verdict
-Closest feature twin. AMAStage keeps the audience on the creator's own YouTube/Twitch stream; Q&A With Me pulls them to its platform.
+Closest feature twin. QnAStage keeps the audience on the creator's own YouTube/Twitch stream; Q&A With Me pulls them to its platform.
 
 ## Sources
 - https://qawith.me/live

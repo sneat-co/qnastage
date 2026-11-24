@@ -1,25 +1,25 @@
 # generated — do not edit; source sneat-datatug@6badd97e4fd9617491498d80c1ea34780be8c510
-# Regenerate in sneat-co/sneat-datatug: python3 tools/collections/fscheck.py snapshot --target amastage --out <this file>
+# Regenerate in sneat-co/sneat-datatug: python3 tools/collections/fscheck.py snapshot --target qnastage --out <this file>
 # A new collection: add its definition in sneat-datatug, get the owner's approval of the layout, then regenerate.
 # sneat-datatug ./check.sh fails when this file differs from a regeneration (snapshot-drift).
 # Read first: https://github.com/sneat-co/sneat-specs/blob/main/standards/data-storage-design.md
 format: firestore-collections/v1
 source: sneat-co/sneat-datatug@6badd97e4fd9617491498d80c1ea34780be8c510
 collections:
-- path: ext/amastage
+- path: ext/qnastage
   role: parent
   covered_by: commitius
-- path: ext/amastage/demos/{demoID}
-  owner: amastage
+- path: ext/qnastage/demos/{demoID}
+  owner: qnastage
   review: approved
-- path: ext/amastage/showStamps/{stampID}
-  owner: amastage
+- path: ext/qnastage/showStamps/{stampID}
+  owner: qnastage
   review: approved
-- path: ext/amastage/slugNamespaces/show
-  owner: amastage
+- path: ext/qnastage/slugNamespaces/show
+  owner: qnastage
   review: approved
-- path: ext/amastage/slugNamespaces/show/claims/{code}
-  owner: amastage
+- path: ext/qnastage/slugNamespaces/show/claims/{code}
+  owner: qnastage
   review: approved
 - path: ext/invitus/invites/{id}
   owner: invitus
@@ -30,30 +30,30 @@ collections:
 - path: spaces/{space}
   role: parent
   covered_by: spaceus
-- path: spaces/{space}/ext/amastage
+- path: spaces/{space}/ext/qnastage
   role: parent
   covered_by: spaceus
-- path: spaces/{space}/ext/amastage/freeShowGrants/{codeID}
-  owner: amastage
+- path: spaces/{space}/ext/qnastage/freeShowGrants/{codeID}
+  owner: qnastage
   review: approved
-- path: spaces/{space}/ext/amastage/purchases/{purchaseID}
-  owner: amastage
+- path: spaces/{space}/ext/qnastage/purchases/{purchaseID}
+  owner: qnastage
   review: approved
-- path: spaces/{space}/ext/amastage/shows/{show}
-  owner: amastage
+- path: spaces/{space}/ext/qnastage/shows/{show}
+  owner: qnastage
   review: approved
-- path: spaces/{space}/ext/amastage/shows/{show}/board/{boardDoc}
-  owner: amastage
+- path: spaces/{space}/ext/qnastage/shows/{show}/board/{boardDoc}
+  owner: qnastage
   review: approved
-- path: spaces/{space}/ext/amastage/shows/{show}/followUps/{roomID}
-  owner: amastage
+- path: spaces/{space}/ext/qnastage/shows/{show}/followUps/{roomID}
+  owner: qnastage
   review: approved
-- path: spaces/{space}/ext/amastage/shows/{show}/people/{user}
-  owner: amastage
+- path: spaces/{space}/ext/qnastage/shows/{show}/people/{user}
+  owner: qnastage
   review: approved
-- path: spaces/{space}/ext/amastage/shows/{show}/questions/{question}
-  owner: amastage
+- path: spaces/{space}/ext/qnastage/shows/{show}/questions/{question}
+  owner: qnastage
   review: approved
-- path: spaces/{space}/ext/amastage/shows/{show}/voteCounts/{n}
-  owner: amastage
+- path: spaces/{space}/ext/qnastage/shows/{show}/voteCounts/{n}
+  owner: qnastage
   review: approved

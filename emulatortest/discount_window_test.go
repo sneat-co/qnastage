@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	f "github.com/sneat-co/amastage/backend/facade4amastage"
+	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/paymentus/backend/directcharge"
 )
@@ -22,9 +22,9 @@ func TestDiscountedCheckoutMatchesPaymentusDirectCharges(t *testing.T) {
 	// The type assertion is the point: the field must stay a time.Time.
 	expiresAt := func(at time.Time) time.Time { return at }
 	_ = expiresAt(p.DirectChargeOpenResult{}.CheckoutExpiresAt)
-	// Paymentus's minimum discount window, copied in facade4amastage tests.
+	// Paymentus's minimum discount window, copied in facade4qnastage tests.
 	if directcharge.MinCheckoutLife != 32*time.Minute {
-		t.Fatalf("MinCheckoutLife %v: update paymentusMinCheckoutLife in facade4amastage", directcharge.MinCheckoutLife)
+		t.Fatalf("MinCheckoutLife %v: update paymentusMinCheckoutLife in facade4qnastage", directcharge.MinCheckoutLife)
 	}
 	// The checkout life is a valid registration life, and even the least
 	// hold the desk accepts, less ReleaseSkew, outlives it at open.

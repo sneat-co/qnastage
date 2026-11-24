@@ -1,15 +1,15 @@
 # Backend slice 1: plan
 
-Source of truth: `sneat-co/backstage` main `a45ce170`, `docs/amastage/STORAGE_SHEETS.md`
+Source of truth: `sneat-co/backstage` main `a45ce170`, `docs/qnastage/STORAGE_SHEETS.md`
 (revision 13). The owner's approvals are dated 2026-11-14. "§X" below names the part of that
 sheet. Nothing here adds a record, field, path or index.
 
 ## Package layout (`backend/`, after sourcer/bookius)
 
-- `const4amastage` - extension ID, collection names, fixed IDs, limits (§A Limits).
-- `dbo4amastage` - stored records: show, controls, open, page, question, person, vote tally, stamp.
-- `dal4amastage` - keys: the show under the Calendarius happening, its sub-records, the stamp.
-- `facade4amastage` - steps T0-T6c as functions over `dal.DB`; ports for roles and the happening.
+- `const4qnastage` - extension ID, collection names, fixed IDs, limits (§A Limits).
+- `dbo4qnastage` - stored records: show, controls, open, page, question, person, vote tally, stamp.
+- `dal4qnastage` - keys: the show under the Calendarius happening, its sub-records, the stamp.
+- `facade4qnastage` - steps T0-T6c as functions over `dal.DB`; ports for roles and the happening.
   Tests run on `sneatcoretesting.NewMemoryDB()` (dalgo2memory, Firestore profile).
 
 Happening key: `spaces/{space}/ext/calendarius/happenings/{h}` built from the Calendarius
@@ -26,18 +26,18 @@ field. A value the sheet shows as `null` is a pointer, stored as `null` while un
 
 | Record (path) | Fields (all carried) | Written by slice 1 | Sheet |
 |---|---|---|---|
-| show `…/happenings/{h}/ext/amastage` | `kind`, `channel`, `level{priceMinor,currency,band,source,subscribers,readAt,confirmedBy,confirmedAt}`, `terms{version,refundTerms,by,at}`, `settings{visibility,callerSeconds,counters}`, `state`, `outcome`, `charge{id,state,lastSeq,cancelEpisode,dispute}`, `refund{reason,state,at}`, `moves{count}`, `room`, `stream{providerStreamID,destinations[{label,health}],intervals[{start,stop,confirmedAt}],measurement}`, `callInsAired`, `code`, `stampID`, `sweepAt`, `happeningCheckedAt`, `usage{questions,approved,votes,callIns,participants}`, `endedAt`, `createdBy`, `createdAt` | T0 sets `kind`, `settings`, `state`, `code`, `stampID`, `createdBy`, `createdAt`; the rest null or zero | Appendix B JSON; `endedAt` from T7 and the `kind + state + endedAt` index; `usage` keys from Sheet E |
+| show `…/happenings/{h}/ext/qnastage` | `kind`, `channel`, `level{priceMinor,currency,band,source,subscribers,readAt,confirmedBy,confirmedAt}`, `terms{version,refundTerms,by,at}`, `settings{visibility,callerSeconds,counters}`, `state`, `outcome`, `charge{id,state,lastSeq,cancelEpisode,dispute}`, `refund{reason,state,at}`, `moves{count}`, `room`, `stream{providerStreamID,destinations[{label,health}],intervals[{start,stop,confirmedAt}],measurement}`, `callInsAired`, `code`, `stampID`, `sweepAt`, `happeningCheckedAt`, `usage{questions,approved,votes,callIns,participants}`, `endedAt`, `createdBy`, `createdAt` | T0 sets `kind`, `settings`, `state`, `code`, `stampID`, `createdBy`, `createdAt`; the rest null or zero | Appendix B JSON; `endedAt` from T7 and the `kind + state + endedAt` index; `usage` keys from Sheet E |
 | controls `…/board/controls` | `submissions`, `voting`, `current`, `rev`, `endedAt`, `stampID` | all | §A Controls |
 | open `…/board/open` | `v`, `removedAt`, `current`, `stampID`, `nextNumber`, `page`, `pageChangedAt`, `statusOf`, `entries[{id,n,text,name,at,hidden}]` | all | §A Open |
 | page `…/board/page-{k}` | `entries`, `changedAt` | all | §A Page |
 | question `…/questions/{q}` | `text`, `author{userID,displayName}`, `status`, `number` (null until approved), `submittedAt`, `decided{by,at,action}`, `presentedAt`, `finishedAt`, `callIn{state,requestID,outcome}` | all but `callIn` | §A Question |
 | person `…/people/{u}` | `displayName`, `firstSeenAt`, `pending{q:{text,at}}`, `mine{q:status}`, `votes{q:true}`, `callIn{questionID,state,prompts,promptID,expiresAt}` | all but `callIn` | §A Person |
 | tally `…/voteCounts/{n}` | `counts{q:int}`, `total` | all | §A Vote tally |
-| stamp `ext/amastage/showStamps/{stampID}` | `v`, `removedAt`, `at`, `state`, `submissions`, `current`, `mode` | all | §A Stamp |
-| code claim `ext/amastage/slugNamespaces/show/claims/{code}` | the slugs package's own shape | T0 | Sheet D, Appendix D |
+| stamp `ext/qnastage/showStamps/{stampID}` | `v`, `removedAt`, `at`, `state`, `submissions`, `current`, `mode` | all | §A Stamp |
+| code claim `ext/qnastage/slugNamespaces/show/claims/{code}` | the slugs package's own shape | T0 | Sheet D, Appendix D |
 
 `charge.dispute` and `stream.destinations[].health` have no shape in the sheet; they are kept as
-stored (`any`). The AMAStage space record `spaces/{space}/ext/amastage` is not built.
+stored (`any`). The QnAStage space record `spaces/{space}/ext/qnastage` is not built.
 
 ## Facade functions: each transaction's reads and writes
 
@@ -177,5 +177,5 @@ T7 End and the count (Sheet E), going live, T8-T16, the charge (Sheet B's charge
 questions, AI text, the video room, caller queue, HTTP routes and hosting, Cloudflare caching,
 per-instance `live` build periods and fallback, T6c's page memory copy, the instance's share of
 the vote limit, visitor lookup limits and the 60 s code memory, indexes, security rules, the
-AMAStage space record, the per-Space show limits, resuming a paused show (the sheet has pause
+QnAStage space record, the per-Space show limits, resuming a paused show (the sheet has pause
 and close only), and hiding a question that is on air or finished (revision 13, "Also to ask").

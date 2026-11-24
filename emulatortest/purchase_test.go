@@ -11,11 +11,11 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
-	"github.com/sneat-co/amastage/backend/dal4amastage"
-	"github.com/sneat-co/amastage/backend/dbo4amastage"
-	f "github.com/sneat-co/amastage/backend/facade4amastage"
-	store "github.com/sneat-co/amastage/backend/purchase4amastage"
-	s "github.com/sneat-co/amastage/backend/showpurchase"
+	"github.com/sneat-co/qnastage/backend/dal4qnastage"
+	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
+	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
+	store "github.com/sneat-co/qnastage/backend/purchase4qnastage"
+	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
 	"github.com/sneat-co/sneat-core-modules/wallet/facade4wallet"
@@ -35,7 +35,7 @@ type emulatorFunding struct {
 	reference string
 }
 
-// These ports stand in only for the channel and payment providers. AMAStage
+// These ports stand in only for the channel and payment providers. QnAStage
 // performs quote signing, admission, reference validation and settlement.
 var purchaseChannel = s.ChannelLocator{Platform: "youtube", Handle: "@pilot"}
 
@@ -169,15 +169,15 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			user.Data.CreatedAt = at
 			user.Data.CreatedBy = scope.PayerUserID
 			user.Data.Created = dbmodels.CreatedInfo{Client: dbmodels.RemoteClientInfo{HostOrApp: "test", RemoteAddr: "127.0.0.1"}}
-			ref := dal4amastage.ShowRef{SpaceID: "space1", ShowID: "show"}
-			showKey := dal4amastage.NewShowKey(ref)
+			ref := dal4qnastage.ShowRef{SpaceID: "space1", ShowID: "show"}
+			showKey := dal4qnastage.NewShowKey(ref)
 			require.NoError(t, db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 				if err := tx.Insert(ctx, user.Record); err != nil {
 					return err
 				}
-				return tx.Insert(ctx, record.NewRecordWithData(showKey, &dbo4amastage.ShowDbo{
-					State: dbo4amastage.ShowStatePlanning, Channel: &dbo4amastage.ShowChannel{Platform: "youtube", Handle: "@secondchannel"},
-					Level: &dbo4amastage.ShowLevel{Kind: dbo4amastage.LevelVideo, Source: "read", ReadAt: at, Band: "Up to 999"},
+				return tx.Insert(ctx, record.NewRecordWithData(showKey, &dbo4qnastage.ShowDbo{
+					State: dbo4qnastage.ShowStatePlanning, Channel: &dbo4qnastage.ShowChannel{Platform: "youtube", Handle: "@secondchannel"},
+					Level: &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo, Source: "read", ReadAt: at, Band: "Up to 999"},
 				}))
 			}))
 			credit := func(ctx context.Context, tx dal.ReadwriteTransaction, q p.PurchaseReturnQuote, key string) error {
@@ -189,7 +189,7 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			observedAt := at
 			now := func() time.Time { return observedAt }
 			finalized := false
-			evidence := store.RecordedShowEvidence{Now: now, MaxAudienceAge: 5 * time.Minute, VerifyFinalMeasurement: func(_ context.Context, _ dal.ReadTransaction, show dal4amastage.ShowRef, snapshot *dbo4amastage.ShowDbo) error {
+			evidence := store.RecordedShowEvidence{Now: now, MaxAudienceAge: 5 * time.Minute, VerifyFinalMeasurement: func(_ context.Context, _ dal.ReadTransaction, show dal4qnastage.ShowRef, snapshot *dbo4qnastage.ShowDbo) error {
 				if !finalized || show != ref || !snapshot.EndedAt.Equal(endedAt) {
 					return store.ErrShowEvidencePending
 				}
@@ -232,7 +232,7 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			}
 			reserve := func() error {
 				return db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-					var show dbo4amastage.ShowDbo
+					var show dbo4qnastage.ShowDbo
 					if err := tx.Get(ctx, record.NewRecordWithData(showKey, &show)); err != nil {
 						return err
 					}
@@ -240,15 +240,15 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 				})
 			}
 			require.ErrorIs(t, reserve(), store.ErrShowEvidencePending)
-			require.Nil(t, read[dbo4amastage.ShowDbo](t, db, showKey).Level.Subscribers)
+			require.Nil(t, read[dbo4qnastage.ShowDbo](t, db, showKey).Level.Subscribers)
 			require.NoError(t, db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 				return tx.Update(ctx, showKey, []update.Update{update.ByFieldPath([]string{"level", "subscribers"}, int64(0))})
 			}))
-			require.Equal(t, new(int64(0)), read[dbo4amastage.ShowDbo](t, db, showKey).Level.Subscribers)
+			require.Equal(t, new(int64(0)), read[dbo4qnastage.ShowDbo](t, db, showKey).Level.Subscribers)
 			observedAt = liveAt
 			require.ErrorIs(t, reserve(), s.ErrAudienceUnverified)
-			lotKey := dal4amastage.NewPurchaseKey(ref.SpaceID, ports.invoice.ID)
-			require.Zero(t, read[dbo4amastage.PurchaseDbo](t, db, lotKey).Reserved)
+			lotKey := dal4qnastage.NewPurchaseKey(ref.SpaceID, ports.invoice.ID)
+			require.Zero(t, read[dbo4qnastage.PurchaseDbo](t, db, lotKey).Reserved)
 			require.NoError(t, db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 				return tx.Update(ctx, showKey, []update.Update{update.ByFieldPath([]string{"level", "readAt"}, observedAt)})
 			}))
@@ -256,9 +256,9 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			_, err = services.Commerce.QuoteReturn(ctx, scope, ports.invoice.ID)
 			require.ErrorIs(t, err, s.ErrConflict)
 			require.NoError(t, db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-				return tx.Update(ctx, showKey, []update.Update{update.ByFieldName("state", dbo4amastage.ShowStateEnded),
+				return tx.Update(ctx, showKey, []update.Update{update.ByFieldName("state", dbo4qnastage.ShowStateEnded),
 					update.ByFieldName("liveAt", liveAt), update.ByFieldName("endedAt", endedAt),
-					update.ByFieldName("stream", dbo4amastage.ShowStream{Measurement: "complete", Intervals: []dbo4amastage.StreamInterval{{Start: liveAt, Stop: &endedAt}}})})
+					update.ByFieldName("stream", dbo4qnastage.ShowStream{Measurement: "complete", Intervals: []dbo4qnastage.StreamInterval{{Start: liveAt, Stop: &endedAt}}})})
 			}))
 			observedAt = endedAt
 			require.ErrorIs(t, services.Bookings.ResolveEnded(ctx, ref), store.ErrShowEvidencePending)
@@ -277,7 +277,7 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			reloaded := dbo4userus.NewUserEntry(scope.PayerUserID)
 			require.NoError(t, db.Get(ctx, reloaded.Record))
 			require.EqualValues(t, tc.refund, reloaded.Data.Wallet["EUR"].Balance)
-			lot := read[dbo4amastage.PurchaseDbo](t, db, dal4amastage.NewPurchaseKey(ref.SpaceID, ports.invoice.ID))
+			lot := read[dbo4qnastage.PurchaseDbo](t, db, dal4qnastage.NewPurchaseKey(ref.SpaceID, ports.invoice.ID))
 			require.True(t, lot.Closed)
 			require.True(t, lot.PaidAt.Equal(invoiceAt.Truncate(time.Microsecond)))
 			require.True(t, lot.PeriodStart.Equal(invoiceAt.Truncate(time.Microsecond)))
@@ -287,14 +287,14 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			}
 			require.True(t, lot.PeriodEnd.Equal(wantEnd.Truncate(time.Microsecond)))
 			if offer.Recurring() {
-				require.Equal(t, &dbo4amastage.PurchaseRenewalReference{Platform: purchaseChannel.Platform, ChannelID: purchaseChannelID}, lot.RenewalReference)
+				require.Equal(t, &dbo4qnastage.PurchaseRenewalReference{Platform: purchaseChannel.Platform, ChannelID: purchaseChannelID}, lot.RenewalReference)
 			}
 			require.Equal(t, 1, lot.Delivered)
 			require.Zero(t, lot.Reserved)
 			require.Nil(t, lot.PendingReturn)
 			require.Equal(t, tc.refund, lot.ReturnReceipt.RefundCents)
 			require.Equal(t, offer.Recurring(), ports.stopped)
-			require.Equal(t, ports.invoice.ID, read[dbo4amastage.ShowDbo](t, db, showKey).PurchaseID)
+			require.Equal(t, ports.invoice.ID, read[dbo4qnastage.ShowDbo](t, db, showKey).PurchaseID)
 		})
 	}
 }

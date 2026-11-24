@@ -68,7 +68,7 @@ func discountedPacks(t *testing.T) (*AudienceCheckout, *packRailFixture, *packDe
 	now := a.evidence.MeasuredAt
 	c.now = func() time.Time { return now }
 	rail := &packRailFixture{createdAt: now}
-	price := packPrices()["amastage_pack5_0_v1"]
+	price := packPrices()["qnastage_pack5_0_v1"]
 	catalog, err := NewPackCatalog(map[string]p.HostedPrice{price.LookupKey: price})
 	require.NoError(t, err)
 	o, err := NewPackOrders(rail, catalog, c.now)
@@ -250,7 +250,7 @@ func TestDiscountedPackRefusals(t *testing.T) {
 		q, err := c.QuoteDiscounted(ctx, scope, loc, "pack5", "req", []string{"ABCDEFGH"})
 		require.NoError(t, err)
 		rail.row = p.HostedOrder{ID: boundedRequestOrder(scope, "req"), SpaceID: scope.SpaceID, PayerUserID: scope.PayerUserID}
-		price := packPrices()["amastage_pack5_0_v1"]
+		price := packPrices()["qnastage_pack5_0_v1"]
 		rail.row.SKU, rail.row.PriceID, rail.row.AmountMinor = price.LookupKey, price.ID, price.AmountMinor
 		rail.reported = new(bool) // a definitive miss, then Admit answers this undiscounted row
 		_, err = c.Confirm(ctx, scope, loc, "pack5", q.Revision, "req", consented)
@@ -259,7 +259,7 @@ func TestDiscountedPackRefusals(t *testing.T) {
 }
 
 func TestPackOrderDiscountShapes(t *testing.T) {
-	price := packPrices()["amastage_pack5_0_v1"]
+	price := packPrices()["qnastage_pack5_0_v1"]
 	catalog, err := NewPackCatalog(map[string]p.HostedPrice{price.LookupKey: price})
 	require.NoError(t, err)
 	orders, err := NewPackOrders(&packRailFixture{}, catalog, time.Now)
@@ -335,7 +335,7 @@ func TestDiscountedPackReviewGuards(t *testing.T) {
 		require.NoError(t, err)
 		// A concurrent confirmation admitted the order meanwhile.
 		rail.admitErr = errDiscountDesk
-		price := packPrices()["amastage_pack5_0_v1"]
+		price := packPrices()["qnastage_pack5_0_v1"]
 		rail.row = p.HostedOrder{ID: boundedRequestOrder(scope, "req"), SpaceID: scope.SpaceID, PayerUserID: scope.PayerUserID,
 			SKU: price.LookupKey, PriceID: price.ID, AmountMinor: price.AmountMinor, CreatedAt: c.now(),
 			Discount: p.HostedDiscount{Kind: "code", CodeID: "ABCDEFGH", AmountOffMinor: 1000, ListMinor: price.AmountMinor}}

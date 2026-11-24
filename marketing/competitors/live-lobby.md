@@ -5,16 +5,16 @@ url: https://livelobby.io
 category: call-in control room for Twitch/YouTube
 pricing: Solo $19/mo ($205/yr), 2 guests on stage; Studio $49/mo ($529/yr), up to 10
 overlap: high
-stronger_than_amastage:
+stronger_than_qnastage:
 - Directly targets bringing viewers on stage from Twitch/YouTube
 - Green room, approval of cameras, scoped moderators, 18+ gate
 - Join by chat command, link or QR code
-weaker_than_amastage:
+weaker_than_qnastage:
 - Subscription, not per show
 - Debate/panel focus; no question submission or upvote queue (only !vote polls)
 - Requires OBS/Meld browser source setup
 - Adults only
-verdict: Most direct call-in competitor found. AMAStage differs on questions-first flow (type or video, upvotes) and per-show pricing from EUR 9. Watch closely; it replies to creators on X.
+verdict: Most direct call-in competitor found. QnAStage differs on questions-first flow (type or video, upvotes) and per-show pricing from EUR 9. Watch closely; it replies to creators on X.
 sources:
 - https://livelobby.io
 - https://x.com/LiveLobbyIO/status/2114809674742837559
@@ -28,7 +28,7 @@ last_checked: '2026-11-15'
 
 **Pricing (as published, checked 2026-11-15):** Solo $19/mo ($205/yr), 2 guests on stage; Studio $49/mo ($529/yr), up to 10
 
-**Overlap with AMAStage:** high
+**Overlap with QnAStage:** high
 
 ## Where it is stronger
 - Directly targets bringing viewers on stage from Twitch/YouTube
@@ -42,7 +42,7 @@ last_checked: '2026-11-15'
 - Adults only
 
 ## Verdict
-Most direct call-in competitor found. AMAStage differs on questions-first flow (type or video, upvotes) and per-show pricing from EUR 9. Watch closely; it replies to creators on X.
+Most direct call-in competitor found. QnAStage differs on questions-first flow (type or video, upvotes) and per-show pricing from EUR 9. Watch closely; it replies to creators on X.
 
 ## Sources
 - https://livelobby.io
