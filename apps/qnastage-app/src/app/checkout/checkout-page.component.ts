@@ -422,6 +422,7 @@ import {
       margin-block: 0;
       font-size: 1.15rem;
       font-weight: 700;
+      color: #000000;
     }
     .total {
       margin-block: 0;
@@ -433,6 +434,7 @@ import {
     .total strong {
       font-size: 2rem;
       line-height: 1.1;
+      color: #000000;
     }
     .total span {
       font-size: 0.875rem;
