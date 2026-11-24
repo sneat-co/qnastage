@@ -418,14 +418,19 @@ body.hands{--ease-out:cubic-bezier(.2,.7,.2,1)}
 .who li strong{display:block;color:var(--ink);font-size:11px;font-family:var(--mono);letter-spacing:.12em;text-transform:uppercase;margin-bottom:2px}
 .mark-demo{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:22px}
 .mark-demo .stream-mark{position:static}
+.pricing .includes-block,.pricing .demo-callout{grid-column:1/-1}
+.demo-callout{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 24px;padding:20px 24px;border:1px solid #b18cbb;border-radius:14px;background:#f4ebf7}
+.demo-callout h3{margin:0 0 6px;font-size:18px;font-weight:700;color:var(--ink)}
+.demo-callout p{margin:0;font-size:14px;line-height:1.6;color:var(--muted);max-width:560px}
+.includes-title{margin:0 0 14px;font-family:var(--display);font-size:clamp(22px,2.4vw,30px);font-weight:400;color:var(--ink)}
 .includes{margin-top:30px;padding:0;list-style:none;display:grid;gap:0}
 .includes li{position:relative;padding:14px 0 14px 28px;border-top:1px solid var(--line);font-size:15px;font-weight:700;color:var(--ink)}
 .includes li:before{content:'✓';position:absolute;left:2px;top:14px;color:#8c4e73}
 .includes li span{display:block;font-weight:400;color:var(--muted)}
 .includes li .mark-text{white-space:pre}
-.pricing-page .includes{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(20px,4vw,50px);margin:0}
+.pricing .includes{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(20px,4vw,50px);margin:0}
 @media(max-width:600px){
-.pricing-page .includes{grid-template-columns:minmax(0,1fr)}
+.pricing .includes{grid-template-columns:minmax(0,1fr)}
 }
 .faq{max-width:760px}
 .faq details{border-top:1px solid var(--line)}
