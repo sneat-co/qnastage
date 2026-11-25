@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>QnAStage · Competitor parity, pricing and landing plan · 25 Nov 2026</title>
+  <style>
+    :root { --ink:#251b33; --muted:#625a6c; --paper:#fcf9f6; --panel:#fff; --line:#e5dde8; --purple:#653c87; --violet:#eee5f5; --peach:#ffe6d6; --green:#d8efe7; --red:#fae1dd; --blue:#dfeafa; --shadow:0 14px 40px #2b174211; }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body { margin:0; font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif; color:var(--ink); background:var(--paper); }
+    button,input,select { font:inherit; }
+    button { cursor:pointer; }
+    a { color:var(--purple); }
+    a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline:3px solid #d88958; outline-offset:3px; }
+    .shell { max-width:1220px; margin:auto; padding:0 28px; }
+    header { background:linear-gradient(130deg,#291a3f 0%,#56336e 55%,#a26378 100%); color:white; padding:42px 0 54px; }
+    .eyebrow { text-transform:uppercase; letter-spacing:.13em; font-size:.76rem; font-weight:800; }
+    h1,h2,h3 { line-height:1.12; letter-spacing:-.035em; }
+    h1 { max-width:900px; font-size:clamp(2.7rem,6vw,5.3rem); margin:20px 0; }
+    h2 { font-size:clamp(1.8rem,3.1vw,2.65rem); margin:0 0 17px; }
+    h3 { font-size:1.18rem; margin:0 0 10px; }
+    p { margin:0 0 15px; }
+    header p { max-width:770px; color:#f2e9f4; font-size:1.15rem; }
+    .meta { display:flex; flex-wrap:wrap; gap:10px; margin-top:25px; }
+    .meta span { border:1px solid #ffffff60; border-radius:100px; padding:6px 12px; font-size:.82rem; }
+    nav { position:sticky; top:0; z-index:20; background:#fcf9f6f2; backdrop-filter:blur(12px); border-bottom:1px solid var(--line); }
+    nav .shell { display:flex; gap:18px; overflow:auto; white-space:nowrap; padding-top:12px; padding-bottom:12px; }
+    nav a { color:var(--ink); text-decoration:none; font-size:.88rem; font-weight:700; }
+    nav a:hover { color:var(--purple); }
+    main { padding-top:42px; padding-bottom:75px; }
+    section { margin-bottom:66px; scroll-margin-top:76px; }
+    .lede { font-size:1.13rem; max-width:1000px; }
+    .grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px; }
+    .grid.two { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .card { border:1px solid var(--line); border-radius:17px; padding:22px; background:var(--panel); box-shadow:var(--shadow); }
+    .card.soft { background:#f5eef8; box-shadow:none; }
+    .card.warm { background:#fff1e7; box-shadow:none; }
+    .card.green { background:#e7f5ee; box-shadow:none; }
+    .stat { font-size:2.55rem; font-weight:850; line-height:1; color:var(--purple); margin:8px 0 12px; }
+    .kicker { font-size:.76rem; letter-spacing:.09em; text-transform:uppercase; font-weight:800; color:var(--purple); }
+    .small { font-size:.84rem; color:var(--muted); }
+    .callout { padding:18px 22px; border-left:5px solid var(--purple); background:var(--violet); border-radius:0 12px 12px 0; margin:20px 0; }
+    .warning { border-color:#b26549; background:#fff0e8; }
+    ul,ol { padding-left:22px; }
+    li { margin:5px 0; }
+    .table-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:16px; background:white; }
+    table { width:100%; border-collapse:collapse; min-width:760px; }
+    th,td { text-align:left; vertical-align:top; padding:12px 14px; border-bottom:1px solid var(--line); }
+    tr:last-child td { border-bottom:0; }
+    th { background:#f3edf6; font-size:.79rem; text-transform:uppercase; letter-spacing:.04em; }
+    td { font-size:.91rem; }
+    .badge { display:inline-block; padding:3px 8px; border-radius:100px; font-size:.72rem; font-weight:800; white-space:nowrap; }
+    .yes { background:var(--green); color:#205943; }
+    .partial { background:#fff0c7; color:#7d5706; }
+    .gap { background:var(--red); color:#913d35; }
+    .unknown { background:#eeeaf1; color:#5f5764; }
+    .controls { display:flex; flex-wrap:wrap; gap:9px; margin:17px 0; }
+    .controls button { border:1px solid #cfc1d8; background:white; color:var(--ink); border-radius:100px; padding:7px 13px; font-weight:700; font-size:.84rem; }
+    .controls button[aria-pressed="true"] { background:var(--purple); color:white; border-color:var(--purple); }
+    .price-card { display:flex; flex-direction:column; }
+    .price-card .price { font-size:3rem; font-weight:850; color:var(--purple); line-height:1.1; margin:8px 0; }
+    .price-card .price small { font-size:.95rem; font-weight:500; color:var(--muted); }
+    .price-card ul { margin-top:8px; }
+    .barplot { display:grid; gap:11px; margin:20px 0 8px; }
+    .barrow { display:grid; grid-template-columns:105px 1fr 72px; gap:12px; align-items:center; font-size:.87rem; }
+    .bartrack { height:22px; background:#eee8f1; border-radius:6px; overflow:hidden; }
+    .barfill { height:100%; border-radius:6px; transition:width .25s; }
+    .barfill.solo { background:#8958a9; }.barfill.studio { background:#e59a76; }
+    .slider { width:min(470px,100%); accent-color:var(--purple); }
+    .scenario { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-top:16px; }
+    .scenario label { font-weight:700; }
+    .mini-chart { display:grid; gap:10px; margin-top:15px; }
+    .mini-row { display:grid; grid-template-columns:120px 1fr 90px; align-items:center; gap:10px; font-size:.85rem; }
+    .mini-fill { background:#eee8f1; height:18px; border-radius:5px; overflow:hidden; }
+    .mini-fill span { display:block; background:#9472a6; height:100%; }
+    .step { display:flex; gap:16px; padding:18px 0; border-bottom:1px solid var(--line); }
+    .step .number { flex:0 0 36px; color:var(--purple); font-size:1.55rem; font-weight:850; }
+    .step:last-child { border:0; }
+    details { border:1px solid var(--line); background:white; border-radius:12px; margin:8px 0; padding:13px 16px; }
+    summary { cursor:pointer; font-weight:800; }
+    details p,details ul { margin-top:12px; }
+    code { font-size:.87em; background:#eee9f1; border-radius:4px; padding:2px 4px; overflow-wrap:anywhere; }
+    footer { border-top:1px solid var(--line); padding:30px 0 55px; font-size:.83rem; color:var(--muted); }
+    @media(max-width:780px){ .grid,.grid.two { grid-template-columns:1fr; } .shell { padding:0 17px; } header { padding:30px 0 40px; } .barrow { grid-template-columns:77px 1fr 62px; } }
+    @media print { nav,.controls,.scenario { display:none; } body { background:white; } .card { box-shadow:none; } section { break-inside:avoid; } }
+  </style>
+</head>
+<body>
+  <header><div class="shell">
+    <div class="eyebrow">Strategy report · QnAStage.tv</div>
+    <h1>One place for questions, people and the live show.</h1>
+    <p>A sourced comparison with Q&amp;A With Me and Live Lobby, a Solo / Studio pricing proposal, and a phased plan for product parity and clearer landing pages.</p>
+    <div class="meta"><span>25 November 2026</span><span>Based on QnAStage main at 57e440fe</span><span>Interactive feature map and pricing charts</span></div>
+  </div></header>
+  <nav aria-label="Report sections"><div class="shell"><a href="#summary">Summary</a><a href="#comparison">Competitors</a><a href="#matrix">Feature map</a><a href="#pricing">Pricing</a><a href="#landing">Landing</a><a href="#roadmap">Roadmap</a><a href="#questions">Open questions</a><a href="#sources">Sources</a></div></nav>
+  <main class="shell">
+    <section id="summary">
+      <div class="kicker">Executive summary</div><h2>Keep the simple choice. Show the richer outcome.</h2>
+      <p class="lede">Q&amp;A With Me is strongest at the creator journey: a standing question link, live sessions, tickets, replays and clips. Live Lobby is strongest at the live call-in promise: one obvious path from stream chat or a link into a screened green room. QnAStage already joins questions, votes, video questions and call-ins on a creator's own channel. The new proposition should be <strong>“Questions become conversations on your channel”</strong>, sold as two event sizes rather than six audience bands.</p>
+      <div class="grid">
+        <article class="card soft"><div class="kicker">Product move</div><h3>Solo and Studio</h3><p>Solo: one host and one guest at a time, 90 minutes, €12 including VAT. Studio: up to three control seats, six people across live and backstage rooms, 120 minutes, €19 including VAT. Viewer size does not set the price.</p></article>
+        <article class="card warm"><div class="kicker">Parity move</div><h3>Build in layers</h3><p>First make the new event limits and safe call-in flow real. Then add the standing ask page, ticketing, replay and clips. Live Lobby's chat / QR entry and moderator controls follow with explicit safety gates.</p></article>
+        <article class="card green"><div class="kicker">Landing move</div><h3>Demonstrate a complete show</h3><p>Use Q&amp;A With Me's short creator story and pricing clarity, Live Lobby's fast “join → screen → on air” explanation, and QnAStage's own channel-first advantage. Put a real demo and two price cards above a deeper comparison.</p></article>
+      </div>
+      <div class="callout"><strong>Decision boundary.</strong> This is a proposed commercial and delivery plan. The €12 / €19 prices and 5% / 10% pack discounts come from the owner brief. No live price, entitlement or checkout was changed. Live Lobby's site returned HTTP 403 on 25 November, so its cited feature and price details are from the repository's 15 November research snapshot and need a fresh confirmation before parity is signed off.</div>
+      <div class="grid two">
+        <div class="card"><h3>Where we have a useful lead</h3><p>QnAStage's current public flow puts typed and recorded questions, votes, host approval, backstage and an on-air caller around the creator's YouTube show. A demo show and public pricing exist. That is a strong bridge between the two competitors.</p><p class="small">Evidence: current QnAStage home/pricing pages and source at the commit above. This describes observable public copy and code paths, not a production reliability claim.</p></div>
+        <div class="card"><h3>Where parity is still missing</h3><p>The public experience does not present a standing creator ask page, self-service ticketed attendance, creator answer clips, session replay, email list integrations, chat-command / QR call-ins, or a mature moderator role story. Current checkout also still keys products by audience tier.</p><p class="small">“Missing” means absent from the reviewed public offer and inspected repo paths; it does not assert no unreleased work exists.</p></div>
+      </div>
+    </section>
+
+    <section id="comparison">
+      <div class="kicker">Competitive synthesis</div><h2>The three products solve different parts of one job.</h2>
+      <div class="table-wrap"><table><thead><tr><th>Dimension</th><th>Q&amp;A With Me</th><th>Live Lobby</th><th>QnAStage today</th><th>Best combination</th></tr></thead><tbody>
+        <tr><td><strong>Entry</strong></td><td>Claim a standing <code>/yourname</code> ask link; collect before booking.</td><td>Join from chat command, link or QR into a green room (15 Nov snapshot).</td><td>Show-scoped page / code, with questions and votes.</td><td>Standing creator link feeds show-specific queues; show page also has QR/chat entry.</td></tr>
+        <tr><td><strong>Question format</strong></td><td>Text and video questions; AI screening and relevance queue.</td><td>Call-in / debate focus; no question queue evidenced in snapshot.</td><td>Text/video questions, upvotes, host approval.</td><td>Preserve votes; add optional smart triage without hiding host control.</td></tr>
+        <tr><td><strong>Conversation</strong></td><td>Invite a viewer on stage, with a browser/phone session.</td><td>Screened green room, moderator approval, on-stage call-ins.</td><td>Guest/caller backstage and on-air flow; private follow-up path in code.</td><td>Visible stages: requested → screened → backstage → live → complete.</td></tr>
+        <tr><td><strong>Broadcast</strong></td><td>Native live stage; optional simulcast on Studio plan.</td><td>OBS/Meld browser-source workflow in snapshot.</td><td>YouTube channel-first stream; Twitch is marketed as coming soon.</td><td>One-click YouTube first, browser source/OBS and Twitch next, with clear destination status.</td></tr>
+        <tr><td><strong>After show</strong></td><td>Replay, answer clips, private replies, owned list.</td><td>No comparable post-show workflow established.</td><td>Question clips exist, but answer clips/replay are not offered publicly.</td><td>Turn each approved answer into a rights-cleared clip, replay and opt-in follow-up.</td></tr>
+        <tr><td><strong>Money</strong></td><td>Free ask page, ticketed events with 10% platform fee + $0.50 buyer fee, subscriptions for free events.</td><td>Solo/Studio monthly subscription, historical $19/$49.</td><td>Six audience tiers with one-off show, 5/10 packs and four-week/annual subscriptions.</td><td>Two event types, one-off and packs now; decide how recurring offers map before retiring old tier SKUs.</td></tr>
+      </tbody></table></div>
+      <p class="small">Q&amp;A With Me details are from its current public <a href="https://qawith.me/">home</a>, <a href="https://qawith.me/live">live</a>, <a href="https://qawith.me/ask-page">ask-page</a> and <a href="https://qawith.me/docs/pricing">pricing docs</a>. Live Lobby details are from the 15 Nov research file in this repository; direct access was blocked on 25 Nov.</p>
+      <div class="grid two" style="margin-top:20px">
+        <div class="card"><h3>What to borrow from Q&amp;A With Me</h3><ul><li>The “start free with a question link” entry is a lower-commitment first action than booking a show.</li><li>Its home explains a complete content loop: collect, react/live, publish a clip.</li><li>Pricing makes the buyer/host economics legible with an interactive calculator, examples and direct FAQ answers.</li><li>Separate pages explain the ask page and live product without overloading the home hero.</li></ul></div>
+        <div class="card"><h3>What to borrow from Live Lobby</h3><ul><li>Make Solo vs Studio obvious at a glance; explain capacity by people and control seats.</li><li>Show exactly how a viewer enters the green room and how the host keeps control before going live.</li><li>Offer chat, link and QR entry when supported, plus a clear OBS/browser-source path.</li><li>Use a safety story that is operational: moderator roles, approval, remove/ban and age gating where needed.</li></ul><p class="small">These are recommendations grounded in the 15 Nov snapshot, pending a fresh vendor check.</p></div>
+      </div>
+    </section>
+
+    <section id="matrix">
+      <div class="kicker">Feature parity map</div><h2>Filter by workstream to see what is ready and what needs building.</h2>
+      <p>QnAStage status refers to reviewed current public copy and source. “Partial” means a related path exists but the competitor-level journey is incomplete. “Unknown” keeps blocked Live Lobby facts out of firm parity claims. The matrix is a planning inventory, not a percentage score.</p>
+      <div class="controls" role="group" aria-label="Feature category filter"><button type="button" data-filter="all" aria-pressed="true">All features</button><button type="button" data-filter="questions" aria-pressed="false">Questions</button><button type="button" data-filter="live" aria-pressed="false">Live room</button><button type="button" data-filter="broadcast" aria-pressed="false">Broadcast</button><button type="button" data-filter="after" aria-pressed="false">After show</button><button type="button" data-filter="commerce" aria-pressed="false">Commerce</button></div>
+      <div class="table-wrap"><table id="feature-table"><thead><tr><th>Capability</th><th>Q&amp;A With Me</th><th>Live Lobby</th><th>QnAStage</th><th>Parity action</th></tr></thead><tbody></tbody></table></div>
+      <p class="small" id="feature-count" aria-live="polite"></p>
+    </section>
+
+    <section id="pricing">
+      <div class="kicker">Commercial proposal</div><h2>Two event types, four clear ways to buy.</h2>
+      <p>The recent 24 Nov code and site commits put six audience bands on both the site and checkout: €19, €24, €29, €34, €39 and €44 single shows, with 300–1,800 room person-minutes. The backend uses tier-indexed pack prices and four-week/annual subscription SKUs. The owner's new event prices supersede the six-band <em>new-sale</em> catalogue; historical receipts retain their original terms.</p>
+      <div class="callout warning"><strong>Competitive tension.</strong> Four Solo shows cost €48 one by one; four Studio shows cost €76. Live Lobby's historical flat monthly prices are $19 Solo and $49 Studio. Even after changing event sizes, QnAStage does not win a heavy-user price race against a flat subscription. Its value claim must be the complete question → approval → call-in workflow on the creator's channel, plus a low-commitment one-show entry. If weekly hosts are a core segment, set new recurring terms deliberately rather than assuming packs solve that gap.</div>
+      <div class="grid two">
+        <article class="card price-card"><div class="kicker">Solo event</div><div class="price">€12 <small>incl. VAT / event</small></div><ul><li>1 host and 1 guest on air at a time</li><li>Up to 90 minutes of live event time</li><li>Text and video questions, votes, approval and caller queue</li><li>One control desk/seat proposed</li></ul><p class="small">Define whether backstage also holds a waiting caller beyond the live two before launch.</p></article>
+        <article class="card price-card"><div class="kicker">Studio event</div><div class="price">€19 <small>incl. VAT / event</small></div><ul><li>Up to 3 desk / console seats</li><li>Up to 6 people total across live and backstage rooms</li><li>Up to 120 minutes of live event time</li><li>Same question tools as Solo</li></ul><p class="small">A desk seat is a control permission, while six people is a simultaneous media-room cap; the product should label these separately.</p></article>
+      </div>
+      <div class="table-wrap" style="margin-top:20px"><table><thead><tr><th>Event</th><th>One</th><th>5 events · 5% off</th><th>10 events · 10% off</th><th>Effective per event</th></tr></thead><tbody>
+        <tr><td>Solo</td><td>€12.00</td><td>€57.00</td><td>€108.00</td><td>€11.40 / €10.80 in the 5 / 10 pack</td></tr>
+        <tr><td>Studio</td><td>€19.00</td><td>€90.25</td><td>€171.00</td><td>€18.05 / €17.10 in the 5 / 10 pack</td></tr>
+      </tbody></table></div>
+      <p class="small">Exact arithmetic: list price × quantity × (1 − discount). All shown totals include VAT per the owner's proposal. No invented rounding hides the Studio 5-pack's €90.25.</p>
+      <details><summary>What changed from the 24 November catalogue?</summary><p>Current six-tier prices are €19 / €24 / €29 / €34 / €39 / €44 per show, with room allowances of 300 / 600 / 900 / 1,200 / 1,500 / 1,800 person-minutes. The current code discounts five-packs by a fixed €4 per event and ten-packs by a fixed €8 per event, rather than a percentage. Four-week subscriptions allocate four shows at €9 / €14 / €19 / €24 / €29 / €34 each; yearly-billed subscriptions allocate twelve at €8 / €12 / €16 / €20 / €24 / €28 each. The proposed two-type catalogue removes subscriber verification and replaces fixed-euro pack discounts with 5% / 10%. Existing paid terms need a historical resolver.</p></details>
+      <div class="grid two" style="margin-top:22px">
+        <div class="card"><h3>Interactive: spend for a planned run</h3><div class="scenario"><label for="event-count">Events: <output id="count-output">5</output></label><input id="event-count" class="slider" type="range" min="1" max="20" value="5"><label for="event-type">Type</label><select id="event-type"><option value="solo">Solo</option><option value="studio">Studio</option></select></div><div id="spend-bars" class="barplot" role="img" aria-label="Comparison of single-event, five-pack and ten-pack purchase costs"></div><p class="small" id="spend-explanation"></p></div>
+        <div class="card"><h3>Competitor price anchors</h3><p class="small">Native advertised currencies; different billing units mean these bars are context, not an apples-to-apples value ranking.</p><div class="mini-chart"><div class="mini-row"><span>QnAStage Solo</span><div class="mini-fill"><span style="width:24%"></span></div><strong>€12/event</strong></div><div class="mini-row"><span>QnAStage Studio</span><div class="mini-fill"><span style="width:38%"></span></div><strong>€19/event</strong></div><div class="mini-row"><span>Live Lobby Solo*</span><div class="mini-fill"><span style="width:38%"></span></div><strong>$19/mo</strong></div><div class="mini-row"><span>Live Lobby Studio*</span><div class="mini-fill"><span style="width:98%"></span></div><strong>$49/mo</strong></div><div class="mini-row"><span>Q&amp;A Starter</span><div class="mini-fill"><span style="width:58%"></span></div><strong>$29/mo</strong></div></div><p class="small">*Live Lobby prices observed 15 Nov only. Q&amp;A Starter includes 2 free-to-watch events and a 25-attendee cap; its paid ticket model uses a fee instead of an event charge. Currency, included scope and VAT differ.</p></div>
+      </div>
+      <div class="callout"><strong>Four purchase choices at checkout.</strong> Event type first, then One / Pack of 5 / Pack of 10 / Recurring, with the selected event's per-event price visible on the landing page. The checkout shows total, VAT, expiry, renewal and redemption terms before payment. Existing four-week and annual subscriptions should not silently disappear: preserve current entitlements and renewal obligations, then decide whether to reprice Solo/Studio recurring plans or stop new recurring sales with clear notice.</div>
+      <h3 style="margin-top:28px">Migration contract</h3>
+      <ol><li><strong>Version the offer:</strong> new <code>solo</code> and <code>studio</code> event types, duration and seat/people limits, and new immutable catalogue version. Keep historical tier 0–5 price resolution for paid orders and returns.</li><li><strong>Separate eligibility from audience:</strong> remove subscriber lookup from new quote, checkout and redemption; retain it only for historical products until exhausted.</li><li><strong>Align provider prices:</strong> register exact new Paymentus / Stripe prices for one, five and ten packs; verify merchant, amount, currency, VAT treatment and immutable SKU at quote and webhook.</li><li><strong>Protect old subscribers:</strong> decide whether existing subscriptions renew on original terms, migrate with explicit consent, or end at term. Never reinterpret an old audience-tier invoice as a Solo/Studio entitlement.</li><li><strong>Enforce limits server-side:</strong> the event type governs schedule duration, control seats and simultaneous room count; UI text alone is not a limit. Specify warning, overrun and reconnect behavior.</li><li><strong>Cut over all surfaces together:</strong> homepage, pricing page, localized copy, checkout, purchase history, receipt email, refund policy, admin grant, API contracts and search metadata.</li></ol>
+    </section>
+
+    <section id="landing">
+      <div class="kicker">Landing page architecture</div><h2>Teach the show in one screen, then let buyers pick its size.</h2>
+      <p>The current QnAStage home already contains a split host/audience illustration, an interactive question mock, an intro link, a three-step explanation and prices. Keep that product proof. Replace the audience-band headline and “6 sizes” proof with a two-event choice. Avoid advertising Twitch, replay, tickets or clips as included until their complete journey is live.</p>
+      <div class="grid two">
+        <div class="card"><h3>Home page, proposed order</h3><ol><li><strong>Hero:</strong> “Turn audience questions into a live conversation on your channel.” Subhead: typed or video questions, votes, screened call-ins. Primary CTA “Try a demo”; secondary “See how a caller joins”.</li><li><strong>Real product motion:</strong> viewer asks → queue gains a vote → host approves → caller moves backstage → on air. Label it a simulation if it is one.</li><li><strong>Two-sided proof:</strong> creator controls beside audience phone, with the same show code. Keep the current own-channel differentiator and make the live destination explicit.</li><li><strong>Outcome loop:</strong> collect before, host safely live, reuse the answer afterward. Show future replay/clip steps only when delivered.</li><li><strong>Two compact price cards:</strong> Solo €12 and Studio €19 including VAT; a short “save 5% / 10% with packs” line and “View all prices”.</li><li><strong>Demo, FAQ and final CTA:</strong> public demo route, exact limits, support/refund links and a real next step.</li></ol></div>
+        <div class="card"><h3>Pricing page, proposed order</h3><ol><li><strong>Two event cards above the fold:</strong> price per show and the capacity difference, using Live Lobby's simplicity.</li><li><strong>Purchase selector:</strong> One / 5-pack / 10-pack, with the calculator at left and a clear total at checkout. Keep the landing comparison about per-event price.</li><li><strong>“Everything included” row:</strong> questions, votes, approval, backstage, YouTube output, room time; distinguish actual from planned features.</li><li><strong>Advanced comparison:</strong> detailed seat, people, duration, destinations, replay and support. Use plain terms rather than “person-minutes” as the top-level benefit.</li><li><strong>FAQ:</strong> What counts as an event? When does time start? Who is a desk user? Do packs expire? Can I change event type? What happens to unused shows and refunds?</li></ol><p class="small">This takes Q&amp;A With Me's explanatory pricing and calculator, while keeping Live Lobby's two-plan scanning speed.</p></div>
+      </div>
+      <div class="grid two" style="margin-top:16px"><div class="card warm"><h3>Dedicated “For creators” landing</h3><p>Lead with the standing ask link and content loop once built: collect questions between shows, run a safe live Q&amp;A, publish selected answers. Show the creator's channel rather than moving the audience to a new venue. CTA: “Start collecting questions”; secondary: “Run a demo show”.</p></div><div class="card soft"><h3>Dedicated “For live hosts” landing</h3><p>Lead with chat / QR / link joining, lobby screening, moderator workflow and OBS/browser-source output once those paths are live. Show the host's console and the guest's waiting state. CTA: “Try the call-in demo”; secondary: “Compare Solo and Studio”.</p></div></div>
+      <div class="callout warning"><strong>Evidence limit.</strong> This landing plan compares copy, information hierarchy and publicly described flows. It does not claim a screenshot audit of Live Lobby's current visual design because the site blocked automated access. Before final art direction, capture desktop and mobile views of both competitors and the current QnAStage pages in an approved browser, inspect consent/cookie states, and test the price/CTA path.</div>
+    </section>
+
+    <section id="roadmap">
+      <div class="kicker">Delivery plan</div><h2>Four release tracks with explicit exit checks.</h2>
+      <p>Order by dependencies rather than calendar promises. A feature counts as parity when the whole host-and-viewer flow works, permissions and money are correct, and the landing page can truthfully demonstrate it.</p>
+      <div class="step"><div class="number">01</div><div><h3>Commercial cutover: Solo / Studio</h3><p><strong>Work:</strong> product decision record in backstage; versioned offers and SKU registry; Paymentus prices; independent historical receipt resolver; event-type entitlements; server-side 90/120-minute caps and 1/3 desk seats; Studio six-person admission; new quote/checkout, purchase history, returns and localized website copy. Decide old subscription behavior before turning off old new-sale SKUs.</p><p><strong>Exit:</strong> new buyer can quote, pay and redeem each of six new SKUs; totals and VAT match the exact table; old paid pack/subscription can still redeem/refund under original terms; a seventh Studio participant or unentitled control user is refused safely; the same offer appears on home, pricing, checkout and receipt.</p></div></div>
+      <div class="step"><div class="number">02</div><div><h3>Live Lobby parity: safe participation and distribution</h3><p><strong>Work:</strong> clear invite state machine, camera/mic preview, guest approval and return to backstage, moderator capabilities and audit trail, remove/ban, reconnect and abuse controls. Add link and QR joins, then Twitch/YouTube chat command if platform permissions and anti-spam behavior are viable. Add browser-source/OBS output and destination health indicators.</p><p><strong>Exit:</strong> in a six-person Studio rehearsal, three controllers can manage a queued caller while a fourth is denied control, with live/backstage isolation, no accidental broadcast, safe kick/rejoin behavior, and a working on-stream output. Document platform-specific chat limitations.</p></div></div>
+      <div class="step"><div class="number">03</div><div><h3>Q&amp;A With Me parity: creator loop</h3><p><strong>Work:</strong> standing creator ask page and question inbox across events; moderation, identity and consent; video replies; ticketed event registration/payment and participant access; replays with access windows; answer clips with rights and render jobs; opt-in email export/integrations; optional smart queue. Add solo/friends reaction episodes with queued links, images and posts, plus mobile capture/hosting parity. Reuse existing video questions and vote machinery where it fits.</p><p><strong>Exit:</strong> viewer can ask before an event, optionally buy a ticket, join from one page, be brought on stage, watch a permitted replay, and receive a private reply; creator can produce a consented reaction episode, download an answer clip and export opted-in contacts. Phone hosting and refund/deletion paths work end to end.</p></div></div>
+      <div class="step"><div class="number">04</div><div><h3>Landing, onboarding and launch evidence</h3><p><strong>Work:</strong> rewrite home/pricing and two use-case landings; create genuine product footage or a clearly marked simulation; connect each CTA to the correct demo or checkout state; migrate all supported locales and SEO; instrument demo → start → quote → pay → first show → repeat show. Publish a comparison page with measured claims and source dates.</p><p><strong>Exit:</strong> visitors can explain Solo vs Studio and the QnAStage advantage after one screen; pricing and checkout agree; mobile and keyboard paths are usable; no “coming soon” item is described as included; conversion and retention events are observable.</p></div></div>
+      <h3 style="margin-top:25px">Cross-cutting risks and owners</h3>
+      <div class="table-wrap"><table><thead><tr><th>Area</th><th>Why it matters</th><th>Plan</th></tr></thead><tbody>
+        <tr><td>Paymentus and VAT</td><td>New pack prices and ticket payouts require verified tax, refund and settlement rules.</td><td>Paymentus owns money movement; QnAStage stores entitlements and event access only. Get VAT display approval before launch.</td></tr>
+        <tr><td>Media and safety</td><td>Live/stage/backstage moves can leak audio, video or private callers if state is inconsistent.</td><td>Server-authoritative roles and capacity, rehearsal evidence, failure/reconnect states and scoped moderator logs.</td></tr>
+        <tr><td>Privacy and rights</td><td>Video questions, replays, clips, boosted answers and mailing-list opt-ins have different consent and retention needs.</td><td>Separate explicit consents; retention/delete controls; rights review before auto-clipping or email integration.</td></tr>
+        <tr><td>Historical customers</td><td>Audience-tier receipts and subscriptions already have immutable amounts and refund terms.</td><td>Keep v1/v2 resolvers and retired SKU registrations; migrate only with an explicit contract.</td></tr>
+        <tr><td>Source confidence</td><td>Live Lobby's current feature/price state is blocked to this review.</td><td>Refresh vendor capture before declaring parity or publishing direct competitor claims.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section id="questions">
+      <div class="kicker">Outstanding owner / product questions</div><h2>Decisions to resolve before a live cutover.</h2>
+      <details><summary>1. Do weekly (billed every four weeks) and monthly (billed yearly) plans remain on sale?</summary><p>Earlier decisions and current code include both. This brief explicitly retains one-off shows and packs but does not say whether recurring offers continue. Recommendation: keep existing customers' contracts intact; show only One / Pack 5 / Pack 10 for new Solo/Studio sales until new recurring price and renewal terms are approved. If recurring remains, specify per-event Solo and Studio rates and whether unused allocations expire.</p></details>
+      <details><summary>2. What exactly counts against Solo's room capacity?</summary><p>“1 host and 1 guest at a time” defines on-air composition, while Studio explicitly caps all live/backstage people. Recommendation: state Solo's simultaneous total room cap and whether one waiting caller may be backstage. Count controllers separately from guests, but each connected controller also consumes a media room place when present.</p></details>
+      <details><summary>3. When does the 90 / 120-minute clock start, and what happens at the limit?</summary><p>Proposed rule: start at the first successful Go Live, pause never, warn at 15 and 5 minutes, then end broadcast and room safely at the limit. Decide whether rehearsal time, pre-show waiting, reconnect time and late starting count.</p></details>
+      <details><summary>4. Do packs expire, and can unused Solo credits upgrade to Studio?</summary><p>Show exact expiry, allocation, partial refund and upgrade arithmetic at checkout. A prior 30-day “pay 3, run 5” pass decision conflicts with the newly requested 5% / 10% packs; recommend superseding that unlaunched pass in the product decision record.</p></details>
+      <details><summary>5. Does feature parity include tickets, paid questions, replies, replay, clips and email integrations at launch?</summary><p>These are visible Q&amp;A With Me features, but they add payment, rights and privacy work. Recommendation: define parity as a multi-release goal; launch the Solo/Studio cutover and safe live path first, then ticketing and after-show tools. Public copy should only promise delivered capabilities.</p></details>
+      <details><summary>6. Which platforms must work at launch?</summary><p>Current site says YouTube Live is included and Twitch is coming soon. Live Lobby's historical snapshot names Twitch/YouTube chat commands and OBS/Meld. Confirm Twitch, OBS browser source, LinkedIn or broader simulcast priority before scoping distribution parity.</p></details>
+      <details><summary>7. Can we verify Live Lobby's current offer directly?</summary><p>Its site returned Cloudflare 403 in this research run. A manual, approved browser capture or vendor-provided current page is needed for visual comparison and for current price/feature sign-off. The November 15 snapshot is useful for planning but not a current-price guarantee.</p></details>
+    </section>
+
+    <section id="sources">
+      <div class="kicker">Sources and method</div><h2>Claims linked to public pages and code.</h2>
+      <ol>
+        <li><a href="https://qawith.me/">Q&amp;A With Me home</a>, <a href="https://qawith.me/live">live</a>, <a href="https://qawith.me/ask-page">ask page</a>, <a href="https://qawith.me/pricing">pricing</a> and <a href="https://qawith.me/docs/pricing">pricing documentation</a>, accessed 25 Nov 2026. The docs give current plan/event caps, ticket fee, replay, cancellation and payment rules.</li>
+        <li><a href="https://livelobby.io/">Live Lobby</a>, direct request on 25 Nov 2026 returned HTTP 403. Historical observations came from <code>marketing/competitors/live-lobby.md</code> and <code>marketing/pricing/competitor-pricing-2026-11.md</code>, both checked 15 Nov 2026.</li>
+        <li><a href="https://qnastage.tv/">QnAStage home</a> and <a href="https://qnastage.tv/pricing/">pricing</a>, accessed 25 Nov 2026. Source reviewed at <code>57e440fe</code>: <code>websites/qnastage.tv/prices.json</code>, <code>public/index.html</code>, <code>partials/home-pricing.html</code>, <code>backend/showpurchase/offer.go</code>, <code>pack_catalog.go</code>, <code>subscription_catalog.go</code>, <code>apps/qnastage-app/src/app/app.routes.ts</code>.</li>
+        <li>Recent pricing commits reviewed: <code>38386d54</code> (site tier prices and room minutes), <code>f96f639b</code> (backend v2 cutover), <code>79d110fb</code> (LIVE bounded subscriptions and dynamic checkout plans), plus current home layout <code>769fdd29</code>.</li>
+      </ol>
+      <p class="small">Method: current public pages and local source review, with explicit source dates for historical evidence. No purchase, account creation, hosted live call, screenshot audit or production payment verification was performed. Feature labels are planning assessments, not reliability scores.</p>
+    </section>
+  </main>
+  <footer><div class="shell">QnAStage competitor parity and landing plan · 25 Nov 2026 · Self-contained interactive HTML with no external assets; print from a browser after the page loads.</div></footer>
+  <script>
+    const rows = [
+      ['questions','Standing creator ask page','yes','unknown','gap','Create durable creator URL and inbox shared across shows.'],
+      ['questions','Text question submission','yes','unknown','yes','Keep current show queue; connect standing inbox when built.'],
+      ['questions','Video question submission','yes','unknown','yes','Keep recording path; confirm consent and retention.'],
+      ['questions','Audience upvotes','unknown','unknown','yes','Keep as QnAStage differentiator.'],
+      ['questions','AI screening / relevance sorting','yes','unknown','partial','Add optional explainable triage; preserve host approval.'],
+      ['questions','Private video reply outside a live event','yes','unknown','gap','Build creator reply, private delivery and retention.'],
+      ['questions','Paid / boosted questions','yes','unknown','partial','Define offer, refund timer and Paymentus payout contract.'],
+      ['questions','Solo/friends reaction episodes','yes','unknown','gap','Queue posts, links and images; record vertical reaction output.'],
+      ['live','Viewer invitation to stage','yes','yes','yes','Make stage transition observable and reversible.'],
+      ['live','Green room / backstage','partial','yes','yes','Strengthen admission, preview and audio isolation.'],
+      ['live','Scoped moderator control','partial','yes','partial','Define permissions, audit log and safe handoff.'],
+      ['live','Remove / ban / abuse controls','partial','yes','partial','Define kick, ban, repeat entry and 18+ policy.'],
+      ['live','Explicit adult / age gate','unknown','yes','gap','Decide age policy, verification and moderation requirements.'],
+      ['live','Phone-first host workflow','yes','unknown','partial','Make host capture and control usable on a real phone.'],
+      ['live','Chat command entry','unknown','yes','gap','Build Twitch/YouTube integration after platform review.'],
+      ['live','Link / QR caller entry','partial','yes','partial','Add QR and explicit waiting state to existing link flow.'],
+      ['live','Multiple control desks / seats','unknown','yes','partial','Enforce 3 Studio controller seats server-side.'],
+      ['live','Six people across live and backstage','unknown','yes','partial','Enforce Studio six-person connected-room limit.'],
+      ['broadcast','Native creator video stage','yes','unknown','partial','Clarify current host media path; harden full show output.'],
+      ['broadcast','YouTube channel output','yes','yes','yes','Keep channel-first promise and surface destination health.'],
+      ['broadcast','Twitch output','unknown','yes','partial','Current site says coming soon; finish before claiming included.'],
+      ['broadcast','OBS / browser source workflow','unknown','yes','partial','Provide dependable scene source, docs and rehearsal.'],
+      ['broadcast','Multiple destinations / simulcast','yes','unknown','partial','Scope destinations and reliable failure handling.'],
+      ['broadcast','Twitch Storm mode / chat poll','unknown','yes','gap','Decide whether live voting mode fits QnAStage; build if needed for parity.'],
+      ['broadcast','Studio media-server option','unknown','yes','unknown','Verify current Live Lobby details; define equivalent distribution capacity.'],
+      ['after','Session replay with access window','yes','unknown','gap','Record, store, gate and expire replay access.'],
+      ['after','Shareable answer clips','yes','unknown','gap','Rights-cleared answer extraction and render pipeline.'],
+      ['after','Opt-in email list integrations','yes','unknown','gap','Consent, export and selected provider integrations.'],
+      ['after','iOS and Android creator apps','yes','unknown','gap','Scope native capture/host parity after mobile web workflow.'],
+      ['commerce','Single paid host event','unknown','unknown','yes','Reprice by event type, preserve old receipts.'],
+      ['commerce','Five / ten event packs','unknown','unknown','yes','Set 5% / 10% exact discounts with new SKUs.'],
+      ['commerce','Ticketed viewer events','yes','unknown','gap','Build ticket sale, admission, refunds and payout.'],
+      ['commerce','Recurring host plans','yes','yes','yes','Decide new Solo/Studio recurring terms and migration.'],
+      ['commerce','Free trial / demo entry','yes','unknown','yes','Keep 10-minute demo; connect to honest upgrade path.']
+    ];
+    const tbody=document.querySelector('#feature-table tbody');
+    const badge=(s)=>'<span class="badge '+s+'">'+({yes:'Present',partial:'Partial',gap:'Gap',unknown:'Unverified'}[s])+'</span>';
+    let active='all';
+    function renderRows(){
+      const visible=rows.filter(r=>active==='all'||r[0]===active);
+      tbody.innerHTML=visible.map(r=>'<tr><td><strong>'+r[1]+'</strong></td><td>'+badge(r[2])+'</td><td>'+badge(r[3])+'</td><td>'+badge(r[4])+'</td><td>'+r[5]+'</td></tr>').join('');
+      document.getElementById('feature-count').textContent=visible.length+' capabilities shown · QnAStage present '+visible.filter(r=>r[4]==='yes').length+', partial '+visible.filter(r=>r[4]==='partial').length+', gap '+visible.filter(r=>r[4]==='gap').length+'.';
+    }
+    document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{active=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderRows();}));
+    renderRows();
+    const money=n=>new Intl.NumberFormat('en-IE',{style:'currency',currency:'EUR'}).format(n);
+    const count=document.getElementById('event-count'),type=document.getElementById('event-type');
+    function compute(n,base,pack){const dp=Array(n+1).fill(Infinity),choice=Array(n+1).fill('');dp[0]=0;for(let i=1;i<=n;i++){for(const [q,price,label] of pack){if(i>=q&&dp[i-q]+price<dp[i]-0.00001){dp[i]=dp[i-q]+price;choice[i]=label;}}}const parts=[];for(let i=n;i>0;){const p=pack.find(x=>x[2]===choice[i]);parts.push(p[2]);i-=p[0];}return {total:dp[n],parts};}
+    function renderSpend(){const n=+count.value,base=type.value==='solo'?12:19;document.getElementById('count-output').value=n;const list=[['Singles',n*base],['Singles + 5-packs',compute(n,base,[[1,base,'single'],[5,base*5*.95,'5-pack']]).total],['Best exact mix',compute(n,base,[[1,base,'single'],[5,base*5*.95,'5-pack'],[10,base*10*.9,'10-pack']]).total]];const max=n*base;document.getElementById('spend-bars').innerHTML=list.map(([label,value])=>'<div class="barrow"><span>'+label+'</span><div class="bartrack"><div class="barfill '+type.value+'" style="width:'+(value/max*100)+'%"></div></div><strong>'+money(value)+'</strong></div>').join('');const best=compute(n,base,[[1,base,'single'],[5,base*5*.95,'5-pack'],[10,base*10*.9,'10-pack']]);document.getElementById('spend-explanation').textContent='Cheapest exact allocation: '+best.parts.join(' + ')+'. Shows are allocated exactly; the chart does not value unused pack credits. Checkout must show expiry and total.';document.getElementById('spend-bars').setAttribute('aria-label',n+' '+type.value+' events: '+list.map(x=>x[0]+' '+money(x[1])).join(', '));}
+    count.addEventListener('input',renderSpend);type.addEventListener('change',renderSpend);renderSpend();
+  </script>
+</body>
+</html>
