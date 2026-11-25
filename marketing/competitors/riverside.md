@@ -3,7 +3,7 @@ id: riverside
 name: Riverside
 url: https://riverside.com/pricing
 category: recording studio with live call-ins
-pricing: Pro $24/mo yearly; Grow $34/mo adds live streaming and call-ins; Webinar $79/mo yearly adds Q&A and polls
+pricing: 'Monthly billing (since 2026-11-15): Pro $35, Grow $45 (adds live streaming and call-ins), Webinar $99 (adds Q&A and polls); yearly billing: Pro $24/mo ($288/yr), Grow $34/mo ($408/yr), Webinar $79/mo ($948/yr) (riverside.com/pricing cards via ToolsGavel and Podcast Tool Guide, re-checked 2026-11-21)'
 overlap: medium
 stronger_than_qnastage:
 - Viewer request + host accept flow, close to QnAStage call-ins
@@ -24,8 +24,11 @@ sources:
 - https://www.riverside.com/university-videos/producer-push-to-talk
 - https://riverside.com/university-videos/live-captions-while-you-record
 - https://x.com/ai_algoit/status/2124923574217830471
+- https://toolsgavel.com/pricing-notes/riverside-monthly-pro-grow-up-6/
+- https://podcasttoolguide.com/riverside-pricing/
+- https://x.com/PodcastHostLab/status/2125341286060195980
 first_seen: '2026-11-15'
-last_checked: '2026-11-24'
+last_checked: '2026-11-25'
 ---
 
 # Riverside
@@ -60,3 +63,4 @@ Closest studio-side call-in feature, but it pulls viewers off the creator's chan
 - 2026-11-10: banners and scrolling tickers (sponsor banners) for live shows; 2026-10-13: X live comments in Omnichat. Help centre (read 2026-11-17): live call-in requests only work for viewers watching the live session in Chrome or Edge on a computer; viewers on YouTube, Facebook or LinkedIn cannot request to join. That gap is exactly QnAStage's call-in-from-the-audience-page flow.
 - 2026-11-23: 2026-11-15 producer push-to-talk: a producer can speak privately into a host's or guest's ear 'whether they're on stage or backstage', never recorded or streamed; 2026-11-04 live captions in recording sessions. Strengthens its backstage handling for invited guests; still no audience question page or upvotes. No price change found.
 - 2026-11-24: product-updates page also lists Focus view (2026-11-08, Free: 'Your guest fills the screen and the studio controls get out of the way') and Webinar Practice Mode (2026-11-17, Webinar plan: hosts rehearse privately with their team and watch from the audience's view before going live), plus network alerts for unstable guest connections (reported by @ai_algoit, 2026-11-23). Practice Mode targets the fear of going live; still nothing for audience questions or call-ins from YouTube viewers. No price change found.
+- 2026-11-25: PRICE CHANGE (not caught earlier): overnight 2026-11-14/15 monthly billing went Pro $29 -> $35 and Grow $39 -> $45; yearly unchanged (Pro $24/mo = $288/yr, Grow $34/mo = $408/yr, Webinar $79/mo yearly or $99 monthly). Sources: ToolsGavel (published 2026-11-15, Wayback copy of 2026-11-12 vs live page 2026-11-15) and Podcast Tool Guide (re-checked 2026-11-21; Riverside's own FAQ still quotes $29/$39). Black Friday code RSBF: 35% off annual plans for new customers, 2026-11-20 to 2026-12-10 (Podcast Tool Guide). @PodcastHostLab (2026-11-24) is already pushing 'if Riverside's price changes caught you out' switch guides.

@@ -9,12 +9,15 @@ platforms:
 - YouTube/live
 audience:
 - platform: YouTube
-  count: 1250
+  count: 1260
   source: https://www.youtube.com/channel/UCFS2xIkpIXx4XHhwYvb0m1Q
-  as_of: '2026-11-24'
-  note: shown as 1.25K
+  as_of: '2026-11-25'
+  note: shown as 1.26K (was 1.25K on 2026-11-24)
 audience_band: 1k-50k
 ama_evidence:
+- url: https://www.youtube.com/watch?v=vKOqMbM9aJw
+  date: upcoming (scheduled about 2026-11-28, seen 2026-11-25)
+  note: '"LIVE Q&A Session: Mastercard Foundation Scholars Program" rescheduled as a new stream; the earlier scheduled stream (sp9hPcMgyig) was removed by the uploader'
 - url: https://www.youtube.com/watch?v=sp9hPcMgyig
   date: upcoming (scheduled, seen 2026-11-24)
   note: '"LIVE Q&A Session: Mastercard Foundation Scholars Program | Sciences Po Paris | How to Apply & Win"'
@@ -30,13 +33,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Small (1.25K) and first live Q&A not yet held; education advice only, nothing unsafe seen
 first_seen: '2026-11-24'
-last_checked: '2026-11-24'
+last_checked: '2026-11-25'
 ---
 
 # Victoria Adewuyi (Mastercard Foundation scholarships)
 
 - **Handles:** youtube: channel UCFS2xIkpIXx4XHhwYvb0m1Q, instagram: _victoria.adewuyi, linkedin: in/victoria-adewuyi-a276371b2
-- **Audience:** YouTube 1,250 ([source](https://www.youtube.com/channel/UCFS2xIkpIXx4XHhwYvb0m1Q), 2026-11-24)
+- **Audience:** YouTube 1,260 ([source](https://www.youtube.com/channel/UCFS2xIkpIXx4XHhwYvb0m1Q), 2026-11-25)
 - **Band:** 1k-50k
 - **Time zone:** Europe/Paris (Sciences Po master's student; audience mainly African scholarship applicants, about UTC+0 to +3) (Africa)
 - **Priority:** medium
@@ -44,6 +47,7 @@ last_checked: '2026-11-24'
 - **Contact route (pointer only):** Pointer only: instagram.com/_victoria.adewuyi and LinkedIn (YouTube About)
 
 ## AMA / live Q&A evidence
+- upcoming (scheduled about 2026-11-28, seen 2026-11-25): "LIVE Q&A Session: Mastercard Foundation Scholars Program" rescheduled as a new stream; the earlier scheduled stream (sp9hPcMgyig) was removed by the uploader — https://www.youtube.com/watch?v=vKOqMbM9aJw
 - upcoming (scheduled, seen 2026-11-24): "LIVE Q&A Session: Mastercard Foundation Scholars Program | Sciences Po Paris | How to Apply & Win" — https://www.youtube.com/watch?v=sp9hPcMgyig
 - 2026-11-04: "Everything You Need to Know About the Mastercard Foundation Scholars Program | 50 Q&A!" (recorded, not live; shows the audience sends many questions) — https://www.youtube.com/watch?v=zGeemJQywXA
 
