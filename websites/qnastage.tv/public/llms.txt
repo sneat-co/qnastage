@@ -20,6 +20,7 @@ QnAStage.tv turns a creator's live stream into a live Q&A call-in show. The audi
 - https://qnastage.tv/guides/ama-for-large-audience/ — why big channels run AMAs (research, closeness, brand) and how to handle the volume
 - https://qnastage.tv/guides/live-stream-qa-upvotes/ — running a live stream Q&A where viewers upvote the questions they want answered
 - https://qnastage.tv/guides/handle-trolls-live-ama/ — how to deal with trolls on a live stream, screening the question queue and taking a guest off air
+- https://qnastage.tv/guides/ama-question-ideas/ — AMA question ideas, seed questions and how to word a prompt so viewers ask useful questions
 - https://qnastage.tv/guides/set-a-measurable-ama-goal/ — setting one measurable goal for your next four AMAs and reviewing it after each show
 - https://qnastage.tv/about/tech-stack/ — current website technology
 
