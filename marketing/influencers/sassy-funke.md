@@ -10,8 +10,8 @@ audience:
 - platform: YouTube
   count: 90100
   source: https://www.youtube.com/@SassyFunke
-  as_of: '2026-11-22'
-  note: shown as 90.1K
+  as_of: '2026-11-25'
+  note: shown as 90.1K (unchanged)
 audience_band: 50k-100k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=hVf2L2Zg_vA
@@ -29,13 +29,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: 50k-100k band; brand partners listed (Delta Air Lines, WhatsApp, WorldRemit), so she may expect sponsor-style terms
 first_seen: '2026-11-22'
-last_checked: '2026-11-22'
+last_checked: '2026-11-25'
 ---
 
 # Funké Ogunkoya (Sassy Funke)
 
 - **Handles:** youtube: @SassyFunke, instagram: sassy_funke
-- **Audience:** YouTube 90,100 ([source](https://www.youtube.com/@SassyFunke), 2026-11-22)
+- **Audience:** YouTube 90,100 ([source](https://www.youtube.com/@SassyFunke), 2026-11-25)
 - **Band:** 50k-100k
 - **Time zone:** Europe/London (channel country United Kingdom); audience Nigerian and African travellers worldwide (Europe)
 - **Priority:** high

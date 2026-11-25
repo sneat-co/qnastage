@@ -10,8 +10,8 @@ audience:
 - platform: YouTube
   count: 12200
   source: https://www.youtube.com/channel/UCq1Ul_g7_ODWPxFqz8N8iOg
-  as_of: '2026-11-24'
-  note: shown as 12.2K
+  as_of: '2026-11-25'
+  note: shown as 12.2K (unchanged since 2026-11-24)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=3cuagSY31GA
@@ -29,13 +29,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Sells products in his own shop and Amazon storefront (commercial intent, fine); camera by family member
 first_seen: '2026-11-24'
-last_checked: '2026-11-24'
+last_checked: '2026-11-25'
 ---
 
 # Joachim Mundt (Aquaristik-Hilfe)
 
 - **Handles:** youtube: channel UCq1Ul_g7_ODWPxFqz8N8iOg, facebook: joachim.mundt.1232
-- **Audience:** YouTube 12,200 ([source](https://www.youtube.com/channel/UCq1Ul_g7_ODWPxFqz8N8iOg), 2026-11-24)
+- **Audience:** YouTube 12,200 ([source](https://www.youtube.com/channel/UCq1Ul_g7_ODWPxFqz8N8iOg), 2026-11-25)
 - **Band:** 1k-50k
 - **Time zone:** Europe/Berlin (channel country Germany) (Europe)
 - **Priority:** high

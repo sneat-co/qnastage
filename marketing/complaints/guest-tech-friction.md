@@ -2,14 +2,14 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 12
+frequency: 14
 platforms:
 - X / Twitch
 - Reddit
 - X
 - X Spaces
 first_seen: '2026-11-15'
-last_checked: '2026-11-24'
+last_checked: '2026-11-25'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -83,13 +83,25 @@ posts:
   platform: X
   severity: 2
   gist: 'Live debate delayed by guest-link handling: the guest "messaged me a little while ago for the StreamYard link because he didn''t save it"; viewers'' questions only "at the end".'
+- url: https://x.com/blankspeaker/status/2125400117603889360
+  author: '@blankspeaker (17,053 followers)'
+  date: '2026-11-25'
+  platform: X Spaces
+  severity: 2
+  gist: 'Spaces UI bug report: "the comment button not on screen when the request to speak button is on in a space with clipping enabled" (listeners cannot comment while waiting to speak).'
+- url: https://x.com/CityLifeMMA/status/2125389022751043898
+  author: '@CityLifeMMA (225 followers)'
+  date: '2026-11-25'
+  platform: X
+  severity: 1
+  gist: 'Booking a live guest by hand: "Is 10pmET okay? If not, we can Go at 9pmET ... DM me and I''ll send you the streamyard link" (time-zone juggling plus a private guest link per guest).'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 12 · **Theme severity:** 3/5
+**Posts found:** 14 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -105,3 +117,5 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | 2026-11-23 | X Spaces | @tahirsaeedreal (40 followers) | 3 | "When I request to speak voice of the space went away and I have to leave and rejoin as listner. Unable to listen when request for speak." | [post](https://x.com/tahirsaeedreal/status/2124930233002524877) |
 | 2026-11-23 | X | @GCPPodcast1 (280 followers, wrestling podcast) | 3 | Published episode with a remote co-host's audio crackling: "Sorry for the crackles on Andy's end, Streamyard has decided it hates Google Chromebooks." | [post](https://x.com/GCPPodcast1/status/2124986492959265192) |
 | 2026-11-24 | X | @jasontestifies (21 followers) | 2 | Live debate delayed by guest-link handling: the guest "messaged me a little while ago for the StreamYard link because he didn't save it"; viewers' questions only "at the end". | [post](https://x.com/jasontestifies/status/2125035479338787033) |
+| 2026-11-25 | X Spaces | @blankspeaker (17,053 followers) | 2 | Spaces UI bug report: "the comment button not on screen when the request to speak button is on in a space with clipping enabled" (listeners cannot comment while waiting to speak). | [post](https://x.com/blankspeaker/status/2125400117603889360) |
+| 2026-11-25 | X | @CityLifeMMA (225 followers) | 1 | Booking a live guest by hand: "Is 10pmET okay? If not, we can Go at 9pmET ... DM me and I'll send you the streamyard link" (time-zone juggling plus a private guest link per guest). | [post](https://x.com/CityLifeMMA/status/2125389022751043898) |
