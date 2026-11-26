@@ -32,6 +32,9 @@ func SubscriptionNotice(offer Offer) (string, error) {
 
 func subscriptionNotice(offer Offer) string {
 	euros, cents := offer.PaidCents/100, offer.PaidCents%100
+	if offer.OfferVersion != "" {
+		return fmt.Sprintf("I authorize EUR %d.%02d every month for 1 QnAStage show.", euros, cents)
+	}
 	if offer.Plan == "weekly" {
 		return fmt.Sprintf("I authorize EUR %d.%02d every 4 weeks for 4 QnAStage shows.", euros, cents)
 	}
@@ -63,6 +66,13 @@ func registeredSubscriptionOffer(price p.HostedPrice) (Offer, error) {
 		return Offer{}, ErrInvalid
 	}
 	plan := parts[1]
+	if parts[2] == "monthly" {
+		offer, err := monthlySubscriptionOffer(plan + "-v1")
+		if err != nil || price.Interval != "month" || price.Count != 1 || int64(offer.PaidCents) != price.AmountMinor {
+			return Offer{}, ErrInvalid
+		}
+		return offer, nil
+	}
 	switch plan {
 	case "weekly":
 		if price.Interval != "week" || price.Count != 4 {
@@ -109,6 +119,11 @@ func NewSubscriptionCatalog(active map[string]p.HostedPrice, retired ...p.Hosted
 		offer, err := register(price)
 		if err != nil {
 			return nil, err
+		}
+		// These offers can be read through the original registry while
+		// buyer-facing entitlement limits are being finalized.
+		if offer.OfferVersion != "" {
+			return nil, ErrCheckoutPlanUnavailable
 		}
 		c.active[offer] = price
 	}

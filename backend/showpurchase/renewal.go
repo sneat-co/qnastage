@@ -121,6 +121,11 @@ func (r *Renewals) measure(ctx context.Context, scope Scope, id string) (renewal
 	if p.ID != id || p.Scope != scope || !p.renewable(r.now()) {
 		return sample, ErrConflict
 	}
+	// Versioned offers remain readable after payment, but need approved
+	// entitlement and renewal terms before a successor can be authorized.
+	if p.Offer.OfferVersion != "" {
+		return sample, ErrCheckoutPlanUnavailable
+	}
 	ref := *p.RenewalReference
 	loc := ChannelLocator{Platform: ref.Platform, Handle: ref.ChannelID}
 	a, err := r.resolver.ResolvePurchaseAudience(ctx, scope, loc)
