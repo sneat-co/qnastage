@@ -8,6 +8,26 @@
   Permissions-Policy: geolocation=(), microphone=(), camera=(), interest-cohort=()
   Strict-Transport-Security: max-age=31536000
 
+# The interactive home demo can record on request. Clips stay in the tab.
+/
+  ! Permissions-Policy
+  Permissions-Policy: geolocation=(), microphone=(self), camera=(self), interest-cohort=()
+/es/
+  ! Permissions-Policy
+  Permissions-Policy: geolocation=(), microphone=(self), camera=(self), interest-cohort=()
+/de/
+  ! Permissions-Policy
+  Permissions-Policy: geolocation=(), microphone=(self), camera=(self), interest-cohort=()
+/fr/
+  ! Permissions-Policy
+  Permissions-Policy: geolocation=(), microphone=(self), camera=(self), interest-cohort=()
+/pt-br/
+  ! Permissions-Policy
+  Permissions-Policy: geolocation=(), microphone=(self), camera=(self), interest-cohort=()
+/ru/
+  ! Permissions-Policy
+  Permissions-Policy: geolocation=(), microphone=(self), camera=(self), interest-cohort=()
+
 # Only https://qnastage.tv/ is indexed. The worker's workers.dev URL
 # (<worker>.<account-subdomain>.workers.dev) stays up as a preview but gets noindex.
 # A placeholder matches one host label; a rule may hold only one splat, so the
