@@ -26,13 +26,11 @@ export const appRoutes: Route[] = [
       ),
   },
   {
-    path: 'ask/qnastage',
+    path: 'ask/:handle',
     pathMatch: 'full',
-    data: { title: 'Ask the QnAStage team' },
+    data: { title: 'Ask' },
     loadComponent: () =>
-      import('./ask/team-ask-page.component').then(
-        (m) => m.TeamAskPageComponent,
-      ),
+      import('./ask/ask-page.component').then((m) => m.AskPageRouteComponent),
   },
   {
     path: 'checkout',

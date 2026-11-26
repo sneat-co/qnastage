@@ -137,3 +137,36 @@ test('an author sends once, a manager publishes, and the author withdraws', asyn
     await manager.close();
   }
 });
+
+test('claimed Ask handles have separate questions and drafts', async ({
+  page,
+}) => {
+  await page.route('**/v0/qnastage/ask/*', (route) => {
+    const handle = decodeURIComponent(
+      new URL(route.request().url()).pathname.split('/').at(-1) ?? '',
+    );
+    return route.fulfill({
+      json: {
+        handle,
+        consentVersion: 'ask-publication-v1',
+        questions: [{ id: 'published', text: 'Question for ' + handle }],
+      },
+    });
+  });
+  await page.goto('/ask/caf%C3%A9-studio');
+  await expect(
+    page.getByRole('heading', { name: 'Ask café-studio' }),
+  ).toBeVisible();
+  await expect(page.getByText('Question for café-studio')).toBeVisible();
+  const text = page.getByRole('textbox', { name: 'Your question' });
+  await text.fill('A private draft for the café');
+  await page.getByRole('checkbox', { name: /I agree/ }).check();
+  await page.getByRole('button', { name: 'Sign in to send' }).click();
+  await expect(page.locator('sneat-auth-panel')).toBeVisible();
+  await page.goto('/ask/qnastage');
+  await expect(page.getByText('Question for qnastage')).toBeVisible();
+  await expect(text).toHaveValue('');
+  await page.goto('/ask/caf%C3%A9-studio');
+  await expect(text).toHaveValue('A private draft for the café');
+  await expect(page.locator('sneat-auth-panel')).toBeVisible();
+});

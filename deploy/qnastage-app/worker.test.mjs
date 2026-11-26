@@ -108,6 +108,8 @@ test('root, assets and lazy navigation preserve method, headers and bytes', asyn
     '/app/purchases',
     '/app/start',
     '/app/ask/qnastage',
+    '/app/ask/another-team',
+    '/app/ask/caf%C3%A9',
     '/app/shows',
     '/app/studio',
     '/app/studio/show/new',

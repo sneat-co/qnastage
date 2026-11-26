@@ -25,8 +25,9 @@ export const pages = new Set([
   '/login',
   '/sign-in-from-email-link',
 ]);
-// Release the app document before adding the public root route to pages.
-const teamAskDocument = '/ask/qnastage';
+// The provider stores canonical slugs as letters or digits separated by single hyphens.
+// The landing enables this route separately after the app release.
+export const askRoute = /^\/ask\/[\p{L}\p{Nd}]+(?:-[\p{L}\p{Nd}]+)*$/u;
 export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
 // Every page with a code lives under a prefix (founder, 2026-11-19): the show
 // page /show/{code} (the follow-up room is embedded in it) and Studio's
@@ -96,7 +97,7 @@ export default {
           !/;\s*q=0(?:\.0*)?(?:\s*;|\s*$)/i.test(part),
       );
     const registered =
-      decoded === teamAskDocument ||
+      askRoute.test(decoded) ||
       pages.has(decoded) ||
       showRoute.test(decoded) ||
       questionRoute.test(decoded) ||
