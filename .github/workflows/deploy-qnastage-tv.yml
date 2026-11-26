@@ -20,6 +20,7 @@ on:
     branches: [main]
     paths:
       - websites/qnastage.tv/**
+      - backend/showpurchase/studio-pricing-v1.json
       - deploy/qnastage-app/worker.mjs
       - .github/workflows/deploy-qnastage-tv.yml
 
