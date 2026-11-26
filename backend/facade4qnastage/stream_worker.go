@@ -47,6 +47,7 @@ type streamEntry struct {
 	// adopted: this process took the stream over (Resume) and has not
 	// started it since.
 	adopted bool
+	layout  StreamLayoutPreset
 }
 
 func (e *streamEntry) markDirty() { e.generation = &streamGeneration{value: 1} }

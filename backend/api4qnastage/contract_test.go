@@ -173,6 +173,7 @@ func TestContract(t *testing.T) {
 	responses = append(responses, streamChannelsScenario(t)...)
 	responses = append(responses, captionScenario(t)...)
 	responses = append(responses, bannerScenario(t)...)
+	responses = append(responses, streamLayoutScenario(t)...)
 	responses = append(responses, recordedQuestionScenario(t)...)
 	responses = append(responses, teamAskScenario(t)...)
 	responses = append(responses, callInScenario(t)...)

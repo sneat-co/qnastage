@@ -43,8 +43,39 @@ describe("Studio status line from the host's call events", () => {
     expect((f.nativeElement as HTMLElement).textContent).toContain(
       'Vertical: the stream failed',
     );
+    const update = handlers.get('live-streaming-updated');
+    update?.({
+      state: 'connected',
+      instanceId: 'L',
+      endpoint: { endpoint: 'rtmps://youtube.test:1936/live/PRIVATEKEY' },
+    });
+    update?.({
+      state: 'interrupted',
+      instanceId: 'L',
+      endpoint: { endpoint: 'rtmp://twitch.test/live/ANOTHERKEY' },
+    });
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const destinations = el.querySelector(
+      '[aria-label="landscape ingest endpoints"]',
+    );
+    expect(destinations?.textContent).toContain('youtube.test:1936');
+    expect(destinations?.textContent).toContain('twitch.test');
+    expect(destinations?.textContent).toContain('interrupted, reconnecting');
+    expect(el.textContent).not.toMatch(/PRIVATEKEY|ANOTHERKEY/);
+
+    f.componentRef.setInput('instances', { landscape: 'L' });
+    f.detectChanges();
+    expect(el.querySelector('[data-test="stream-status-portrait"]')).toBeNull();
+    expect(
+      el.querySelector('[aria-label="landscape ingest endpoints"]'),
+    ).not.toBeNull();
+
     current.set(undefined);
     TestBed.tick();
+    update?.({ state: 'connected', instanceId: 'L' });
+    f.detectChanges();
+    expect(el.querySelector('ion-note')).toBeNull();
     expect(call.off).toHaveBeenCalledTimes(5);
   });
 });

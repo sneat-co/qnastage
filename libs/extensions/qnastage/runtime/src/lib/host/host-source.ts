@@ -83,6 +83,9 @@ export interface WaitingVideo extends ReviewedMediaTags {
   readonly aiText?: string;
 }
 
+export type StreamLayoutPreset =
+  'automatic' | 'side-by-side' | 'speaker-focus' | 'question-focus';
+
 /**
  * `GET qnastage/host/{code}/board` (signed in; host, moderator or organiser).
  * Uncached. Read in one read-only transaction: the code claim, `S`, `C`, `O`
@@ -133,6 +136,9 @@ export interface HostBoardAnswer extends BoardLabels {
   readonly demoCaps?: DemoCaps;
   /** `failed` once the vertical (9:16) feed stopped; the main stream stays live. */
   readonly verticalStatus?: 'failed';
+  readonly streamLayoutAvailable?: boolean;
+  readonly currentStreamLayout?: StreamLayoutPreset;
+  readonly streamQuestionFocusAvailable?: boolean;
   /** The live stream's instance IDs, for the Studio status line (A15). */
   readonly streamInstances?: {
     readonly landscape: string;

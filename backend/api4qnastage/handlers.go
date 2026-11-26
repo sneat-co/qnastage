@@ -177,6 +177,7 @@ func (a *API) routes() *http.ServeMux {
 	get(PathDemoSlots, a.demoSlots)
 	a.captionRoutes(get, post)
 	a.streamBannerRoute(post)
+	post(PathSetStreamLayout, a.setStreamLayout)
 	a.discountRoutes(get, post)
 	a.adminRoutes(mux)
 	a.claimRoutes(post)
