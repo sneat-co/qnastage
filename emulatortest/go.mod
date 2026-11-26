@@ -16,7 +16,7 @@ require (
 	github.com/dal-go/dalgo v0.102.6
 	github.com/dal-go/dalgo2firestore v0.11.3
 	github.com/dal-go/record v0.1.5
-	github.com/sneat-co/paymentus/backend v0.90.4-0.20261124092049-c832dfb16d05
+	github.com/sneat-co/paymentus/backend v0.95.0
 	github.com/sneat-co/qnastage/backend v0.0.0-00010101000000-000000000000
 	github.com/sneat-co/sneat-core-modules v0.128.4
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0

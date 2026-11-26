@@ -44,6 +44,8 @@ export interface VerifiedPurchaseQuote extends PurchaseChannel {
   currency: 'EUR';
   plan: PurchasePlan;
   revision: string;
+  privatePackOffer?: { id: string; plan: PurchasePlan; paidMinor: number };
+  requestID?: string;
   /** The first-purchase discount (amountMinor is the list price), or why none applies. */
   discount?: FirstDiscount;
 }
@@ -253,6 +255,7 @@ export class PurchaseApi {
     plan: PurchasePlan,
     requestID: string,
     discountCodes: readonly string[] = [],
+    packOffer?: string,
   ) {
     return firstValueFrom(
       this.api.post<VerifiedPurchaseQuote>('qnastage/quote_purchase_checkout', {
@@ -260,6 +263,7 @@ export class PurchaseApi {
         spaceID,
         channel,
         plan,
+        ...(packOffer ? { packOffer } : {}),
         ...(discountCodes.length ? { discountCodes } : {}),
       }),
     );

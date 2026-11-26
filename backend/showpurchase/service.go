@@ -14,8 +14,9 @@ type Order struct {
 	Offer Offer
 	// DiscountCents and DiscountCode are the pending pack order's frozen
 	// first-purchase discount (S6): it pays Offer.PaidCents - DiscountCents.
-	DiscountCents int
-	DiscountCode  string
+	DiscountCents    int
+	DiscountCode     string
+	PrivatePackOffer bool
 	// CreatedAt is when Paymentus admitted the order: its one hosted session
 	// is payable until CreatedAt + HostedSessionLife.
 	CreatedAt time.Time
