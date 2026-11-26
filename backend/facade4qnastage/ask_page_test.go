@@ -293,6 +293,10 @@ func TestClaimedAskPageUsesItsSpaceAuthority(t *testing.T) {
 	e := newEnv(t)
 	ctx := t.Context()
 	const handle, spaceID = "café-studio", coretypes.SpaceID("space_other")
+	for _, malformed := range []string{"", "CAFÉ-STUDIO", "café/studio"} {
+		_, err := e.f.ReadAskPage(ctx, malformed, "")
+		require.ErrorIs(t, err, ErrAskPageNotFound, "handle %q", malformed)
+	}
 	manager := seedAskSpace(t, e, spaceID, "studio-owner")
 	team := seedAskSpace(t, e, teamAskHandle, "team-owner")
 	require.NoError(t, e.f.ProvisionTeamAskPage(ctx, team.UserID))
