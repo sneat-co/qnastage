@@ -34,6 +34,13 @@ func packOfferV1(plan, tier string) (Offer, error) {
 // offer matches the fixed-price v1 catalog. Other pricing models need their
 // own allocation rule.
 func (o Offer) PackUnitCentsV1() (int, error) {
+	if o.OfferVersion != "" {
+		term, err := o.versionedTerm()
+		if err != nil || term.Interval != "" {
+			return 0, ErrConflict
+		}
+		return term.TotalCents / term.Units, nil
+	}
 	registered, err := packOfferV1(o.Plan, o.Tier)
 	if err != nil || registered != o {
 		return 0, ErrConflict
@@ -58,7 +65,17 @@ var packProductID = regexp.MustCompile(`^prod_[A-Za-z0-9_-]+$`)
 
 func registeredPackOffer(price p.HostedPrice) (Offer, error) {
 	parts := strings.Split(price.LookupKey, "_")
-	if len(parts) != 4 || parts[0] != "qnastage" || parts[3] != "v2" || price.ProductMarker != "qnastage" || !packPriceID.MatchString(price.ID) || !packProductID.MatchString(price.ProductID) || price.Interval != "" || price.Count != 0 {
+	if len(parts) != 4 || parts[0] != "qnastage" || price.ProductMarker != "qnastage" || !packPriceID.MatchString(price.ID) || !packProductID.MatchString(price.ProductID) || price.Interval != "" || price.Count != 0 {
+		return Offer{}, ErrInvalid
+	}
+	if parts[3] == "v1" {
+		offer, term, err := versionedOffer(parts[1]+"-v1", parts[2])
+		if err != nil || term.Interval != "" || int64(offer.PaidCents) != price.AmountMinor {
+			return Offer{}, ErrInvalid
+		}
+		return offer, nil
+	}
+	if parts[3] != "v2" {
 		return Offer{}, ErrInvalid
 	}
 	offer, err := packOfferV1(parts[1], parts[2])
@@ -91,6 +108,9 @@ func NewPackCatalog(active map[string]p.HostedPrice, retired ...p.HostedPrice) (
 		offer, err := register(price)
 		if err != nil {
 			return nil, err
+		}
+		if offer.OfferVersion != "" {
+			return nil, ErrCheckoutPlanUnavailable
 		}
 		c.active[offer] = price
 	}

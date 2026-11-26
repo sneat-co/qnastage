@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - websites/qnastage.tv/**
+      - backend/showpurchase/studio-pricing-v1.json
       - deploy/qnastage-app/worker.mjs
       # pricing.test.mjs checks prices.json against the app's brackets
       - libs/extensions/qnastage/runtime/src/lib/planning/paid-show-audience-brackets.ts

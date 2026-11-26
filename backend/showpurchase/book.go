@@ -109,13 +109,12 @@ func (b *Book) ApplySettlement(s Settlement) error {
 	}
 	// The host has already verified these frozen commercial terms against the
 	// initiating order, including the amount, currency, and period of the invoice.
-	units := map[string]int{"pack1": 1, "pack5": 5, "pack10": 10, "weekly": 4, "monthly": 12}
-	if s.Offer.OfferVersion != "" {
-		if _, err := s.Offer.SubscriptionUnitCentsV1(); err != nil || s.DiscountCents != 0 {
+	// Versioned terms were checked together with the period above.
+	if s.Offer.OfferVersion == "" {
+		units := map[string]int{"pack1": 1, "pack5": 5, "pack10": 10, "weekly": 4, "monthly": 12}
+		if units[s.Offer.Plan] == 0 || s.Offer.Units != units[s.Offer.Plan] || s.Offer.SingleCents <= 0 || s.Offer.PaidCents <= 0 || len(s.Offer.Tier) != 1 || s.Offer.Tier[0] < '0' || s.Offer.Tier[0] > '5' {
 			return ErrInvalid
 		}
-	} else if units[s.Offer.Plan] == 0 || s.Offer.Units != units[s.Offer.Plan] || s.Offer.SingleCents <= 0 || s.Offer.PaidCents <= 0 || len(s.Offer.Tier) != 1 || s.Offer.Tier[0] < '0' || s.Offer.Tier[0] > '5' {
-		return ErrInvalid
 	}
 	*b = append(*b, Purchase{Settlement: s, Revision: 1, Renewing: s.Offer.Recurring() && stop == nil, StoppedAt: stop})
 	return nil
@@ -123,6 +122,13 @@ func (b *Book) ApplySettlement(s Settlement) error {
 
 func (s Settlement) validPurchasePeriod() bool {
 	if s.Offer.OfferVersion != "" {
+		term, err := s.Offer.versionedTerm()
+		if err != nil || term.Interval == "" {
+			return false
+		}
+		if term.Interval == "week" {
+			return s.End.Equal(s.Start.AddDate(0, 0, 7*int(term.IntervalCount)))
+		}
 		end := anniversary(s.Start, 1)
 		if s.End.Equal(end) {
 			return true

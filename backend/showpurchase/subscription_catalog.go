@@ -32,10 +32,15 @@ func SubscriptionNotice(offer Offer) (string, error) {
 
 func subscriptionNotice(offer Offer) string {
 	euros, cents := offer.PaidCents/100, offer.PaidCents%100
+	weekly := offer.Plan == "weekly"
 	if offer.OfferVersion != "" {
-		return fmt.Sprintf("I authorize EUR %d.%02d every month for 1 QnAStage show.", euros, cents)
+		term, _ := offer.versionedTerm()
+		if term.Interval == "month" {
+			return fmt.Sprintf("I authorize EUR %d.%02d every month for 1 QnAStage show.", euros, cents)
+		}
+		weekly = term.Interval == "week"
 	}
-	if offer.Plan == "weekly" {
+	if weekly {
 		return fmt.Sprintf("I authorize EUR %d.%02d every 4 weeks for 4 QnAStage shows.", euros, cents)
 	}
 	return fmt.Sprintf("I authorize EUR %d.%02d every year for 12 QnAStage shows.", euros, cents)
@@ -66,9 +71,9 @@ func registeredSubscriptionOffer(price p.HostedPrice) (Offer, error) {
 		return Offer{}, ErrInvalid
 	}
 	plan := parts[1]
-	if parts[2] == "monthly" {
-		offer, err := monthlySubscriptionOffer(plan + "-v1")
-		if err != nil || price.Interval != "month" || price.Count != 1 || int64(offer.PaidCents) != price.AmountMinor {
+	if parts[2] == "monthly" || parts[2] == "weekly" {
+		offer, term, err := versionedOffer(plan+"-v1", parts[2])
+		if err != nil || price.Interval != term.Interval || price.Count != term.IntervalCount || int64(offer.PaidCents) != price.AmountMinor {
 			return Offer{}, ErrInvalid
 		}
 		return offer, nil
