@@ -26,6 +26,13 @@ export const appRoutes: Route[] = [
       ),
   },
   {
+    path: 'ask/:handle',
+    pathMatch: 'full',
+    data: { title: 'Ask' },
+    loadComponent: () =>
+      import('./ask/ask-page.component').then((m) => m.AskPageRouteComponent),
+  },
+  {
     path: 'checkout',
     pathMatch: 'full',
     data: { title: 'Checkout' },

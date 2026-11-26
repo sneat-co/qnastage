@@ -153,6 +153,7 @@ describe('every route NAME the client calls has a backend contract golden', () =
   // that stand for it (a golden name is `<root>_*` or one of the listed ones).
   const TEMPLATE_GOLDENS: Record<string, readonly string[]> = {
     host: ['host_board_host.json'],
+    ask: ['ask.json'],
     board: ['live_live.json', 'list.json', 'page.json'],
     // A10/A11 public reads (lane contract 2026-11-19, HTTP 1–3).
     channel: ['channel.json'],
@@ -192,6 +193,7 @@ describe('every route NAME the client calls has a backend contract golden', () =
       expect(routes).toContain(r);
     expect([...templateRoots].sort()).toEqual([
       'admin',
+      'ask',
       'board',
       'channel',
       'host',

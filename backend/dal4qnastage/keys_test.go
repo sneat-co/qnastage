@@ -7,6 +7,7 @@ func TestKeys(t *testing.T) {
 	const base = "spaces/space1/ext/qnastage/shows/sh_k3v9"
 	const roomID = "aabbccddeeff00112233445566778899"
 	followUps := NewFollowUpsRef(show)
+	askQuestions := NewAskQuestionsRef(show.SpaceID)
 	for _, tc := range []struct {
 		name string
 		got  string
@@ -22,6 +23,8 @@ func TestKeys(t *testing.T) {
 		{"follow-up room", NewFollowUpKey(show, roomID).String(), base + "/followUps/" + roomID},
 		{"follow-up collection", followUps.Parent().String() + "/" + followUps.Name(), base + "/followUps"},
 		{"question", NewQuestionKey(show, "q_1").String(), base + "/questions/q_1"},
+		{"Ask question", NewAskQuestionKey(show.SpaceID, "q_1").String(), "spaces/space1/ext/qnastage/askQuestions/q_1"},
+		{"Ask questions", askQuestions.Parent().String() + "/" + askQuestions.Name(), "spaces/space1/ext/qnastage/askQuestions"},
 		{"person", NewPersonKey(show, "u1").String(), base + "/people/u1"},
 		{"tally", NewVoteCountKey(show, 7).String(), base + "/voteCounts/7"},
 		{"controls", NewControlsKey(show).String(), base + "/board/controls"},
