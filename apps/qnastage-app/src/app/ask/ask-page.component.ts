@@ -44,146 +44,141 @@ const projectHandle = 'qnastage';
 
 @Component({
   selector: 'qnastage-ask-page',
-  imports: [AuthPanelComponent, FormsModule, IonContent, RouterLink],
+  imports: [AuthPanelComponent, FormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <ion-content>
-      <main>
-        <a routerLink="/app">QnAStage</a>
-        <h1>{{ title() }}</h1>
+    <main>
+      <a routerLink="/app">QnAStage</a>
+      <h1>{{ title() }}</h1>
 
-        @if (error(); as message) {
-          <p role="alert">{{ message }}</p>
-        }
+      @if (error(); as message) {
+        <p role="alert">{{ message }}</p>
+      }
 
-        @if (receipt(); as id) {
-          <section aria-label="Submission receipt">
-            <p>Your question was sent for review.</p>
-            <button type="button" [disabled]="busy()" (click)="withdraw(id)">
-              Withdraw question
-            </button>
-            <a [routerLink]="['/ask', handle()]">Ask another question</a>
-          </section>
-        } @else if (page()) {
-          <form (ngSubmit)="submit()">
-            <label for="question">Your question</label>
-            <textarea
-              id="question"
-              name="question"
-              [(ngModel)]="text"
+      @if (receipt(); as id) {
+        <section aria-label="Submission receipt">
+          <p>Your question was sent for review.</p>
+          <button type="button" [disabled]="busy()" (click)="withdraw(id)">
+            Withdraw question
+          </button>
+          <a [routerLink]="['/ask', handle()]">Ask another question</a>
+        </section>
+      } @else if (page()) {
+        <form (ngSubmit)="submit()">
+          <label for="question">Your question</label>
+          <textarea
+            id="question"
+            name="question"
+            [(ngModel)]="text"
+            required
+            [readOnly]="!!pending()"
+            maxlength="300"
+            rows="4"
+          ></textarea>
+          <label>
+            <input
+              type="checkbox"
+              name="consent"
+              [(ngModel)]="consent"
+              [disabled]="!!pending()"
               required
-              [readOnly]="!!pending()"
-              maxlength="300"
-              rows="4"
-            ></textarea>
-            <label>
-              <input
-                type="checkbox"
-                name="consent"
-                [(ngModel)]="consent"
-                [disabled]="!!pending()"
-                required
-              />
-              I agree that QnAStage may publish this question if the Space
-              approves it.
-            </label>
-            <button
-              type="submit"
-              [disabled]="
-                busy() ||
-                !consent() ||
-                !text().trim() ||
-                signedIn() === undefined
-              "
-            >
-              {{ signedIn() === false ? 'Sign in to send' : 'Send question' }}
-            </button>
-          </form>
-        } @else if (!error()) {
-          <p role="status">Loading questions…</p>
-        } @else {
-          <button type="button" (click)="loadPublic()">Try again</button>
-        }
+            />
+            I agree that QnAStage may publish this question if the Space
+            approves it.
+          </label>
+          <button
+            type="submit"
+            [disabled]="
+              busy() || !consent || !text.trim() || signedIn() === undefined
+            "
+          >
+            {{ signedIn() === false ? 'Sign in to send' : 'Send question' }}
+          </button>
+        </form>
+      } @else if (!error()) {
+        <p role="status">Loading questions…</p>
+      } @else {
+        <button type="button" (click)="loadPublic()">Try again</button>
+      }
 
-        @if (showSignIn()) {
-          <sneat-auth-panel [returnTo]="returnTo()" [showIntro]="false" />
-          <button type="button" (click)="cancelSignIn()">Cancel sign-in</button>
+      @if (showSignIn()) {
+        <sneat-auth-panel [returnTo]="returnTo()" [showIntro]="false" />
+        <button type="button" (click)="cancelSignIn()">Cancel sign-in</button>
+      }
+      @if (page(); as publicPage) {
+        <h2>Published questions</h2>
+        @for (question of publicPage.questions; track question.id) {
+          <p>{{ question.text }}</p>
+        } @empty {
+          <p>No questions have been published yet.</p>
         }
-        @if (page(); as publicPage) {
-          <h2>Published questions</h2>
-          @for (question of publicPage.questions; track question.id) {
+        @if (publicPage.next; as next) {
+          <button
+            type="button"
+            [disabled]="loadingPublic()"
+            (click)="loadPublic(next)"
+          >
+            Load more
+          </button>
+        }
+      }
+
+      @if (signedIn() === false && !showSignIn()) {
+        <p>
+          <a routerLink="/login" [fragment]="path()">Sign in to moderate</a>
+        </p>
+      }
+
+      @if (moderation(); as queue) {
+        <h2>Moderation</h2>
+        <button
+          type="button"
+          [disabled]="busy()"
+          (click)="loadModeration('pending')"
+        >
+          Pending
+        </button>
+        <button
+          type="button"
+          [disabled]="busy()"
+          (click)="loadModeration('approved')"
+        >
+          Published
+        </button>
+        @for (question of queue.questions; track question.id) {
+          <article>
             <p>{{ question.text }}</p>
-          } @empty {
-            <p>No questions have been published yet.</p>
-          }
-          @if (publicPage.next; as next) {
-            <button
-              type="button"
-              [disabled]="loadingPublic()"
-              (click)="loadPublic(next)"
-            >
-              Load more
-            </button>
-          }
-        }
-
-        @if (signedIn() === false && !showSignIn()) {
-          <p>
-            <a routerLink="/login" [fragment]="path()">Sign in to moderate</a>
-          </p>
-        }
-
-        @if (moderation(); as queue) {
-          <h2>Moderation</h2>
-          <button
-            type="button"
-            [disabled]="busy()"
-            (click)="loadModeration('pending')"
-          >
-            Pending
-          </button>
-          <button
-            type="button"
-            [disabled]="busy()"
-            (click)="loadModeration('approved')"
-          >
-            Published
-          </button>
-          @for (question of queue.questions; track question.id) {
-            <article>
-              <p>{{ question.text }}</p>
-              @if (state() === 'pending') {
-                <button
-                  type="button"
-                  [disabled]="busy()"
-                  (click)="moderate(question.id, 'approve')"
-                >
-                  Approve
-                </button>
-              }
+            @if (state() === 'pending') {
               <button
                 type="button"
                 [disabled]="busy()"
-                (click)="moderate(question.id, 'reject')"
+                (click)="moderate(question.id, 'approve')"
               >
-                Remove
+                Approve
               </button>
-            </article>
-          } @empty {
-            <p>No questions in this queue.</p>
-          }
-          @if (queue.next; as next) {
+            }
             <button
               type="button"
               [disabled]="busy()"
-              (click)="loadModeration(state(), next)"
+              (click)="moderate(question.id, 'reject')"
             >
-              Load more
+              Remove
             </button>
-          }
+          </article>
+        } @empty {
+          <p>No questions in this queue.</p>
         }
-      </main>
-    </ion-content>
+        @if (queue.next; as next) {
+          <button
+            type="button"
+            [disabled]="busy()"
+            (click)="loadModeration(state(), next)"
+          >
+            Load more
+          </button>
+        }
+      }
+    </main>
   `,
   styles: `
     main {
@@ -257,8 +252,8 @@ export class AskPageComponent implements OnInit {
   protected readonly loadingPublic = signal(false);
   protected readonly showSignIn = signal(false);
   protected readonly pending = signal<Submission | undefined>(undefined);
-  protected readonly text = signal('');
-  protected readonly consent = signal(false);
+  protected text = '';
+  protected consent = false;
 
   constructor() {
     effect(() => {
@@ -289,8 +284,8 @@ export class AskPageComponent implements OnInit {
       try {
         const draft = JSON.parse(saved) as Submission;
         this.pending.set(draft);
-        this.text.set(draft.text);
-        this.consent.set(true);
+        this.text = draft.text;
+        this.consent = true;
         this.showSignIn.set(!draft.userId);
       } catch {
         this.tab.remove(this.draftKey());
@@ -320,16 +315,11 @@ export class AskPageComponent implements OnInit {
 
   protected async submit(): Promise<void> {
     const consentVersion = this.page()?.consentVersion;
-    if (
-      this.busy() ||
-      !this.consent() ||
-      !this.text().trim() ||
-      !consentVersion
-    )
+    if (this.busy() || !this.consent || !this.text.trim() || !consentVersion)
       return;
     const submission = this.pending() ?? {
       requestId: crypto.randomUUID(),
-      text: this.text().trim(),
+      text: this.text.trim(),
       consentVersion,
     };
     if (submission.consentVersion !== consentVersion) {
@@ -344,8 +334,8 @@ export class AskPageComponent implements OnInit {
     if (submission.userId && submission.userId !== userId) {
       this.tab.remove(this.draftKey());
       this.pending.set(undefined);
-      this.text.set('');
-      this.consent.set(false);
+      this.text = '';
+      this.consent = false;
       this.error.set('The draft belonged to a different account.');
       return;
     }
@@ -370,8 +360,8 @@ export class AskPageComponent implements OnInit {
       if (this.lifecycle.destroyed) return;
       this.tab.remove(this.draftKey());
       this.pending.set(undefined);
-      this.text.set('');
-      this.consent.set(false);
+      this.text = '';
+      this.consent = false;
       await this.router.navigate(['/ask', this.handle()], {
         queryParams: { question: id },
         replaceUrl: true,
@@ -389,7 +379,7 @@ export class AskPageComponent implements OnInit {
     this.showSignIn.set(false);
     this.tab.remove(this.draftKey());
     this.pending.set(undefined);
-    this.consent.set(false);
+    this.consent = false;
   }
 
   protected async loadModeration(
@@ -484,13 +474,15 @@ export class AskPageComponent implements OnInit {
 @Component({
   selector: 'qnastage-ask-page-route',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AskPageComponent],
+  imports: [AskPageComponent, IonContent],
   template: `
-    @if (handle(); as selected) {
-      @for (handle of [selected]; track handle) {
-        <qnastage-ask-page [handle]="handle" />
+    <ion-content>
+      @if (handle(); as selected) {
+        @for (handle of [selected]; track handle) {
+          <qnastage-ask-page [handle]="handle" />
+        }
       }
-    }
+    </ion-content>
   `,
 })
 export class AskPageRouteComponent {
