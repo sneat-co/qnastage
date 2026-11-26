@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   effect,
   inject,
@@ -110,52 +111,74 @@ const STATUS_TEXT: Record<GuestInvite['status'], string> = {
           }
         </ion-item>
         @if ($list(); as list) {
-          @for (g of list.guests; track g.contactID) {
-            <ion-item data-test="guest-row">
-              <ion-label class="ion-text-wrap">
-                <h3>{{ g.name || 'Guest' }}</h3>
-                <p data-test="stage-state">
-                  {{ g.onStage ? 'On stage' : 'Backstage' }}
-                </p>
-                @if (g.broadcast === 'yes') {
-                  <p data-test="consent-badge" class="consent consent-yes">
-                    Agreed to broadcast
-                  </p>
-                } @else {
-                  <p data-test="consent-badge" class="consent consent-wait">
-                    Waiting for consent
-                  </p>
-                  <p data-test="consent-note">
-                    {{
-                      g.broadcast === 'withdrawn'
-                        ? 'They withdrew consent, so they will not appear on the stream until they agree again.'
-                        : 'They will not appear on the stream until they agree.'
-                    }}
-                  </p>
-                }
-              </ion-label>
-              @if ($staging() === g.contactID) {
-                <ion-spinner slot="end" name="dots" data-test="stage-busy" />
+          @for (lane of $guestLanes(); track lane.name) {
+            <section [attr.aria-label]="lane.name">
+              <ion-item-divider color="light">
+                <ion-label
+                  ><h3>{{ lane.name }}</h3></ion-label
+                >
+                <ion-note slot="end">{{ lane.guests.length }}</ion-note>
+              </ion-item-divider>
+              @for (g of lane.guests; track g.contactID) {
+                <ion-item data-test="guest-row">
+                  <ion-label class="ion-text-wrap">
+                    <h3>{{ g.name || 'Guest' }}</h3>
+                    @if (g.broadcast === 'yes') {
+                      <p data-test="consent-badge" class="consent consent-yes">
+                        Agreed to broadcast
+                      </p>
+                    } @else {
+                      <p data-test="consent-badge" class="consent consent-wait">
+                        Waiting for consent
+                      </p>
+                      <p data-test="consent-note">
+                        {{
+                          g.broadcast === 'withdrawn'
+                            ? 'They withdrew consent, so they will not appear on the stream until they agree again.'
+                            : 'They will not appear on the stream until they agree.'
+                        }}
+                      </p>
+                    }
+                  </ion-label>
+                  @if ($staging() === g.contactID) {
+                    <ion-spinner
+                      slot="end"
+                      name="dots"
+                      data-test="stage-busy"
+                    />
+                  }
+                  <ion-button
+                    slot="end"
+                    fill="outline"
+                    size="small"
+                    data-test="toggle-stage"
+                    [disabled]="$busy()"
+                    (click)="toggleStage(g)"
+                    >{{
+                      g.onStage ? 'Take off stage' : 'Put on stage'
+                    }}</ion-button
+                  >
+                  <ion-button
+                    slot="end"
+                    fill="clear"
+                    size="small"
+                    data-test="remove-guest"
+                    [disabled]="$busy()"
+                    (click)="removeGuest(g.contactID)"
+                    >Remove</ion-button
+                  >
+                </ion-item>
+              } @empty {
+                <ion-item>
+                  <ion-note>{{ lane.empty }}</ion-note>
+                </ion-item>
               }
-              <ion-button
-                slot="end"
-                fill="outline"
-                size="small"
-                data-test="toggle-stage"
-                [disabled]="$busy()"
-                (click)="toggleStage(g)"
-                >{{ g.onStage ? 'Take off stage' : 'Put on stage' }}</ion-button
-              >
-              <ion-button
-                slot="end"
-                fill="clear"
-                size="small"
-                data-test="remove-guest"
-                [disabled]="$busy()"
-                (click)="removeGuest(g.contactID)"
-                >Remove</ion-button
-              >
-            </ion-item>
+            </section>
+          }
+          @if (list.invites.length) {
+            <ion-item-divider color="light">
+              <ion-label><h3>Invites</h3></ion-label>
+            </ion-item-divider>
           }
           @for (i of list.invites; track i.inviteID) {
             <ion-item data-test="invite-row">
@@ -242,6 +265,22 @@ export class HostGuestsComponent {
   /** The guest whose stage change is in flight. */
   protected readonly $staging = signal('');
   protected readonly $list = signal<ShowGuests | undefined>(undefined);
+  protected readonly $guestLanes = computed(() => {
+    const guests = this.$list()?.guests;
+    if (!guests?.length) return [];
+    return [
+      {
+        name: 'On stage',
+        empty: 'Nobody is on stage.',
+        guests: guests.filter((guest) => guest.onStage),
+      },
+      {
+        name: 'Backstage',
+        empty: 'Nobody is backstage.',
+        guests: guests.filter((guest) => !guest.onStage),
+      },
+    ];
+  });
   protected readonly $listProblem = signal(false);
   protected readonly $link = signal('');
   protected readonly $message = signal('');

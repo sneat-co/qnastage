@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { endpointHost, lineText, nextLines } from './stream-status';
+import {
+  endpointHost,
+  endpointStatuses,
+  lineText,
+  nextLines,
+} from './stream-status';
 
 function must<T>(v: T | undefined): T {
   if (v === undefined) throw new Error('missing');
@@ -140,7 +145,7 @@ describe('Studio destination status line (A15)', () => {
       lines,
       ids,
       'live-streaming-updated',
-      update('connected', 'tw'),
+      update('connected', 'rtmp://twitch.test/live/SECRETKEY'),
     );
     expect(lines.landscape?.state).toBe('interrupted');
     expect(JSON.stringify(lines)).not.toContain('SECRET');
@@ -153,7 +158,7 @@ describe('Studio destination status line (A15)', () => {
       lines,
       ids,
       'live-streaming-updated',
-      update('connected', 'tw'),
+      update('connected', 'rtmp://twitch.test/live/SECRETKEY'),
     );
     expect(lines.landscape?.state).toBe('interrupted');
     lines = nextLines(
@@ -182,6 +187,34 @@ describe('Studio destination status line (A15)', () => {
       orientation: 'landscape',
       state: 'interrupted',
     });
+  });
+
+  it('retains a destination warning until its own ingest reconnects', () => {
+    const start = nextLines({}, ids, 'nonfatal-error', {
+      type: 'live-streaming-warning',
+      instanceId: ids.landscape,
+      details: { endpoints: ['rtmp://failed.test/live/SECRET'] },
+    });
+    const update = (lines: typeof start, endpoint: string) =>
+      nextLines(lines, ids, 'live-streaming-updated', {
+        state: 'connected',
+        instanceId: ids.landscape,
+        endpoint: { endpoint },
+      });
+
+    const sibling = update(start, 'rtmps://working.test/live/SECRET');
+    expect(sibling.landscape?.state).toBe('warning');
+    expect(endpointStatuses(must(sibling.landscape))).toEqual([
+      { host: 'failed.test', state: 'warning' },
+      { host: 'working.test', state: 'connected' },
+    ]);
+    expect(update(sibling, 'UNTRUSTED_PLAIN_KEY')).toEqual(sibling);
+    const restored = update(sibling, 'rtmp://failed.test/live/SECRET');
+    expect(restored.landscape?.state).toBe('connected');
+    expect(endpointStatuses(must(restored.landscape))).toEqual([
+      { host: 'failed.test', state: 'connected' },
+      { host: 'working.test', state: 'connected' },
+    ]);
   });
 
   it('keeps only host:port of RTMP endpoints', () => {
