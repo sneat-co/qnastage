@@ -11,6 +11,11 @@
   "targets": {
     "build": {
       "executor": "@angular/build:application",
+      "inputs": [
+        "production",
+        "^production",
+        "{workspaceRoot}/websites/qnastage.tv/public/assets/studio/ask.webp"
+      ],
       "outputs": [
         "{options.outputPath}"
       ],
@@ -23,6 +28,11 @@
           {
             "glob": "**/*",
             "input": "apps/qnastage-app/public"
+          },
+          {
+            "glob": "ask.webp",
+            "input": "websites/qnastage.tv/public/assets/studio",
+            "output": "assets/studio"
           }
         ],
         "styles": [
