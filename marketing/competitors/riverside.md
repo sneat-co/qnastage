@@ -27,8 +27,9 @@ sources:
 - https://toolsgavel.com/pricing-notes/riverside-monthly-pro-grow-up-6/
 - https://podcasttoolguide.com/riverside-pricing/
 - https://x.com/PodcastHostLab/status/2125341286060195980
+- https://riverside.com/university-videos/q-a-ai-moderator
 first_seen: '2026-11-15'
-last_checked: '2026-11-25'
+last_checked: '2026-11-26'
 ---
 
 # Riverside
@@ -64,3 +65,4 @@ Closest studio-side call-in feature, but it pulls viewers off the creator's chan
 - 2026-11-23: 2026-11-15 producer push-to-talk: a producer can speak privately into a host's or guest's ear 'whether they're on stage or backstage', never recorded or streamed; 2026-11-04 live captions in recording sessions. Strengthens its backstage handling for invited guests; still no audience question page or upvotes. No price change found.
 - 2026-11-24: product-updates page also lists Focus view (2026-11-08, Free: 'Your guest fills the screen and the studio controls get out of the way') and Webinar Practice Mode (2026-11-17, Webinar plan: hosts rehearse privately with their team and watch from the audience's view before going live), plus network alerts for unstable guest connections (reported by @ai_algoit, 2026-11-23). Practice Mode targets the fear of going live; still nothing for audience questions or call-ins from YouTube viewers. No price change found.
 - 2026-11-25: PRICE CHANGE (not caught earlier): overnight 2026-11-14/15 monthly billing went Pro $29 -> $35 and Grow $39 -> $45; yearly unchanged (Pro $24/mo = $288/yr, Grow $34/mo = $408/yr, Webinar $79/mo yearly or $99 monthly). Sources: ToolsGavel (published 2026-11-15, Wayback copy of 2026-11-12 vs live page 2026-11-15) and Podcast Tool Guide (re-checked 2026-11-21; Riverside's own FAQ still quotes $29/$39). Black Friday code RSBF: 35% off annual plans for new customers, 2026-11-20 to 2026-12-10 (Podcast Tool Guide). @PodcastHostLab (2026-11-24) is already pushing 'if Riverside's price changes caught you out' switch guides.
+- 2026-11-26: newly found (feature dated 2026-09-27): Q&A AI Moderator for webinars. Hosts add up to 10 sources; the AI 'groups duplicate questions with an "N asking" count, drafts answers based only on the host's sources, and flags spam. The host always reviews before anything is sent.' Webinar plan only; still no upvoting audience page for YouTube/Twitch viewers. Closest Riverside move to QnAStage's repeated-questions pain. No price change since the 2026-11-15 monthly increase.
