@@ -9,6 +9,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func monthlySubscriptionOffer(version string) (Offer, error) {
+	offer, _, err := versionedOffer(version, "monthly")
+	return offer, err
+}
+
 func TestOriginalMonthlyOffersRequireExactTrustedRegistration(t *testing.T) {
 	solo := p.HostedPrice{
 		ID: "price_solo_new", LookupKey: "qnastage_solo_monthly_v1", ProductID: "prod_solo",
@@ -25,8 +30,8 @@ func TestOriginalMonthlyOffersRequireExactTrustedRegistration(t *testing.T) {
 		version string
 		plan    string
 	}{
-		{solo, OfferSoloV1, planSoloMonthly},
-		{studio, OfferStudioV1, planStudioMonthly},
+		{solo, OfferSoloV1, "solo-monthly"},
+		{studio, OfferStudioV1, "studio-monthly"},
 	} {
 		order := p.HostedOrder{
 			PriceID: tc.price.ID, SKU: tc.price.LookupKey, AmountMinor: tc.price.AmountMinor,
