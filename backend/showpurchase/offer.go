@@ -23,6 +23,27 @@ type Scope struct{ SpaceID, PayerUserID string }
 type Offer struct {
 	Plan, Tier                    string
 	Units, PaidCents, SingleCents int
+	OfferVersion                  string `json:"offerVersion,omitempty"`
+}
+
+const (
+	OfferSoloV1       = "solo-v1"
+	OfferStudioV1     = "studio-v1"
+	planSoloMonthly   = "solo-monthly"
+	planStudioMonthly = "studio-monthly"
+)
+
+// monthlySubscriptionOffer freezes the commercial terms associated with the
+// new monthly provider SKUs. They carry no legacy audience-tier entitlement.
+func monthlySubscriptionOffer(version string) (Offer, error) {
+	switch version {
+	case OfferSoloV1:
+		return Offer{Plan: planSoloMonthly, Units: 1, PaidCents: 1100, SingleCents: 1200, OfferVersion: version}, nil
+	case OfferStudioV1:
+		return Offer{Plan: planStudioMonthly, Units: 1, PaidCents: 1750, SingleCents: 1900, OfferVersion: version}, nil
+	default:
+		return Offer{}, ErrInvalid
+	}
 }
 
 // DemoShowCents is the EUR price of one paid demo show (L37), whatever the
@@ -72,10 +93,17 @@ func SelectOffer(plan, tier string) (Offer, error) {
 	return Offer{Plan: plan, Tier: tier, Units: units, PaidCents: units * unitCents, SingleCents: single}, nil
 }
 
-// SubscriptionUnitCentsV1 validates the original four-week or annual invoice
-// against the launch catalogue. Keep this snapshot independent of SelectOffer
-// so a future change to the price on sale cannot reprice a delivered show.
+// SubscriptionUnitCentsV1 validates the offer against its frozen catalogue.
+// Keep this snapshot independent of SelectOffer so a change to the sale price
+// cannot reprice a delivered show.
 func (o Offer) SubscriptionUnitCentsV1() (int, error) {
+	if o.OfferVersion != "" {
+		want, err := monthlySubscriptionOffer(o.OfferVersion)
+		if err != nil || o != want {
+			return 0, ErrConflict
+		}
+		return want.PaidCents, nil
+	}
 	single, err := singleShowCentsV1(o.Tier)
 	if err != nil || o.SingleCents != single {
 		return 0, ErrConflict
@@ -96,7 +124,18 @@ func (o Offer) SubscriptionUnitCentsV1() (int, error) {
 	return unitCents, nil
 }
 
-func (o Offer) Recurring() bool { return o.Plan == "weekly" || o.Plan == "monthly" }
+func (o Offer) Recurring() bool {
+	switch o.OfferVersion {
+	case "":
+		return o.Plan == "weekly" || o.Plan == "monthly"
+	case OfferSoloV1:
+		return o.Plan == planSoloMonthly
+	case OfferStudioV1:
+		return o.Plan == planStudioMonthly
+	default:
+		return false
+	}
+}
 
 // anniversary preserves the original UTC day where possible, clamping Jan 31
 // to Feb 28/29 rather than accidentally unlocking March's show in March twice.
@@ -109,6 +148,6 @@ func anniversary(start time.Time, months int) time.Time {
 // CoversTier checks a verified show's size against the purchased capacity.
 // Both values must be one of the six published bands.
 func (o Offer) CoversTier(showTier string) bool {
-	return len(o.Tier) == 1 && o.Tier[0] >= '0' && o.Tier[0] <= '5' &&
+	return o.OfferVersion == "" && len(o.Tier) == 1 && o.Tier[0] >= '0' && o.Tier[0] <= '5' &&
 		len(showTier) == 1 && showTier[0] >= '0' && showTier[0] <= o.Tier[0]
 }
