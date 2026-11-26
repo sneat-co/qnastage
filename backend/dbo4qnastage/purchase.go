@@ -11,6 +11,7 @@ type PurchaseDbo struct {
 	OrderID          string                    `json:"orderID" firestore:"orderID"`
 	PaymentID        string                    `json:"paymentID" firestore:"paymentID"`
 	Plan             string                    `json:"plan" firestore:"plan"`
+	OfferVersion     string                    `json:"offerVersion,omitempty" firestore:"offerVersion,omitempty"`
 	Tier             string                    `json:"tier" firestore:"tier"`
 	Units            int                       `json:"units" firestore:"units"`
 	PaidCents        int                       `json:"paidCents" firestore:"paidCents"`
