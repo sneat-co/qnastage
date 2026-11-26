@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	paymentus "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	"github.com/sneat-co/qnastage/backend/showclock4qnastage"
-	paymentus "github.com/sneat-co/paymentus/backend/contract4paymentus"
 )
 
 // ShowStreamSynchronizer is a trusted runtime capability, not a public route.
@@ -57,7 +57,11 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4qnastage.ShowRef,
 			return nil // retired work cannot touch a replacement reservation
 		}
 	}
-	var overlay string
+	if work == nil {
+		owner, _ = f.videoSynchronizer.(*StreamCoordinator)
+	}
+	focus := owner != nil && owner.CurrentStreamLayout(show) == StreamLayoutQuestion
+	var overlay, question string
 	var live *dbo4qnastage.ShowDbo
 	noStream := false
 	err = f.withShowFunding(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction, approved *paymentus.DirectChargeFundingRequest) error {
@@ -94,7 +98,10 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4qnastage.ShowRef,
 			return ErrInvalidState
 		}
 		overlay, live = streamMark(s.Code, s.Channel), s
-		return nil
+		if focus {
+			question, err = currentStreamQuestion(ctx, tx, show)
+		}
+		return err
 	})
 	if err == nil && noStream {
 		return nil
@@ -127,7 +134,11 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4qnastage.ShowRef,
 	vertical := live.Stream != nil && live.Stream.Vertical
 	if work != nil {
 		owner.setVertical(show, vertical)
-		err = owner.syncLocked(ctx, show, overlay)
+		if focus {
+			err = owner.setQuestionFocusLocked(ctx, show, question)
+		} else {
+			err = owner.syncLocked(ctx, show, overlay)
+		}
 	} else {
 		if x, ok := f.videoSynchronizer.(*StreamCoordinator); ok {
 			// After a restart this process does not know the running stream:
@@ -139,7 +150,11 @@ func (f *Facade) syncVideoStream(ctx context.Context, show dal4qnastage.ShowRef,
 			x.setVertical(show, vertical)
 		}
 		if err == nil {
-			err = f.videoSynchronizer.SyncStream(ctx, show, overlay)
+			if focus {
+				err = owner.SetStreamQuestionFocus(ctx, show, question)
+			} else {
+				err = f.videoSynchronizer.SyncStream(ctx, show, overlay)
+			}
 		}
 	}
 	if err == ErrVerticalStreamFailed && vertical { //nolint:errorlint // exactly the bare sentinel

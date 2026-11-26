@@ -22,8 +22,7 @@ export interface DestinationLine {
   readonly endpoints?: readonly string[];
   /**
    * Each destination's last update, so one interrupted destination is not
-   * hidden by its sibling reporting connected. Keyed by host:port or a plain
-   * endpoint name, never a URL (it can carry the stream key).
+   * hidden by its sibling reporting connected. Keyed by RTMP host:port only.
    */
   readonly destinations?: Readonly<Record<string, 'connected' | 'interrupted'>>;
 }
@@ -51,15 +50,6 @@ export function endpointHost(url: unknown): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** A destination's key: host:port, or a plain name; nothing for anything else. */
-function destinationKey(endpoint: unknown): string | undefined {
-  if (typeof endpoint !== 'string') return undefined;
-  return (
-    endpointHost(endpoint) ??
-    (/^[\w.-]{1,64}$/.test(endpoint) ? endpoint : undefined)
-  );
 }
 
 interface StreamEvent {
@@ -102,32 +92,38 @@ export function nextLines(
       line = { orientation, state: 'started' };
       break;
     case 'live-streaming-updated': {
-      if (e.state !== 'connected' && e.state !== 'interrupted') break;
-      const key = destinationKey(e.endpoint?.endpoint);
-      if (!key) {
-        line = { orientation, state: e.state };
-        break;
-      }
-      const state: 'connected' | 'interrupted' = e.state;
-      const destinations: Record<string, 'connected' | 'interrupted'> = {
-        ...lines[orientation]?.destinations,
-        [key]: state,
-      };
+      const state = e.state;
+      if (state !== 'connected' && state !== 'interrupted') break;
+      const host = endpointHost(e.endpoint?.endpoint);
+      const prior = lines[orientation];
+      const destinations: DestinationLine['destinations'] = host
+        ? { ...prior?.destinations, [host]: state }
+        : prior?.destinations;
+      const endpoints = prior?.endpoints?.filter(
+        (endpoint) => endpoint !== host || state !== 'connected',
+      );
+      const interrupted =
+        state === 'interrupted' ||
+        Object.values(destinations ?? {}).includes('interrupted');
       line = {
         orientation,
-        state: Object.values(destinations).includes('interrupted')
+        state: interrupted
           ? 'interrupted'
-          : 'connected',
-        destinations,
+          : endpoints?.length
+            ? 'warning'
+            : 'connected',
+        ...(destinations ? { destinations } : {}),
+        ...(endpoints?.length ? { endpoints } : {}),
       };
       break;
     }
     case 'nonfatal-error': {
-      const endpoints = (
-        Array.isArray(e.details?.endpoints) ? e.details.endpoints : []
-      )
-        .map(endpointHost)
-        .filter((h): h is string => !!h);
+      const reported = Array.isArray(e.details?.endpoints)
+        ? e.details.endpoints.map(endpointHost).filter((h): h is string => !!h)
+        : [];
+      const endpoints = [
+        ...new Set([...(lines[orientation]?.endpoints ?? []), ...reported]),
+      ];
       const destinations = lines[orientation]?.destinations;
       // The destinations' last updates stay: a sibling's later "connected"
       // must not hide one still interrupted.
@@ -146,7 +142,7 @@ export function nextLines(
   return line ? { ...lines, [orientation]: line } : lines;
 }
 
-const STATE_TEXT: Record<DestinationState, string> = {
+export const STATE_TEXT: Record<DestinationState, string> = {
   started: 'starting',
   connected: 'live',
   interrupted: 'interrupted, reconnecting',
@@ -160,4 +156,20 @@ export function lineText(line: DestinationLine): string {
   const name = line.orientation === 'landscape' ? 'Landscape' : 'Vertical';
   const where = line.endpoints?.length ? ` (${line.endpoints.join(', ')})` : '';
   return `${name}: ${STATE_TEXT[line.state]}${where}`;
+}
+
+/** Ingest hosts reported by the current provider instance and their last status. */
+export function endpointStatuses(line: DestinationLine): ReadonlyArray<{
+  readonly host: string;
+  readonly state: 'connected' | 'interrupted' | 'warning';
+}> {
+  const warnings = new Set(line.endpoints);
+  return [...new Set([...Object.keys(line.destinations ?? {}), ...warnings])]
+    .sort()
+    .map((host) => ({
+      host,
+      state: warnings.has(host)
+        ? 'warning'
+        : (line.destinations?.[host] ?? 'warning'),
+    }));
 }
