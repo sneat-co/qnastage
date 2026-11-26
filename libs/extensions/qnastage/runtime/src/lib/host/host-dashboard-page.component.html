@@ -233,6 +233,11 @@
           [demoCaps]="live.demoCaps"
         />
         <qnastage-stream-status-line [instances]="live.streamInstances" />
+        @if ($role() === 'host' && live.streamMode === 'rtmp') {
+          @for (showCode of [code()]; track showCode) {
+            <qnastage-host-program-monitor [watch]="live.watch" />
+          }
+        }
         @if (live.streamLayoutAvailable) {
           @for (showCode of [code()]; track showCode) {
             <qnastage-stream-layout-controls
