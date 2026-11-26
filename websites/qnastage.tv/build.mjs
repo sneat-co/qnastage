@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pages as appPages } from '../../deploy/qnastage-app/worker.mjs';
+import { isAskDocument } from './worker/dispatch.mjs';
 import { LOCALES, SITE, jsKeys, keysOf, loadTable, pageFile, plain, translateHtml, translateLd } from './i18n.mjs';
 
 process.chdir(path.dirname(fileURLToPath(import.meta.url))); // run from any directory
@@ -191,7 +192,10 @@ const seoHead = (html, loc, url) => {
 // to the app, never get a prefix, and carry ?lang=<code> instead (on every locale).
 // The app's root-mounted document pages (deploy/qnastage-app/worker.mjs, e.g. /start
 // and /checkout) are app links too: no locale prefix, ?lang=<code> instead.
-const appPage = (p) => p !== '/' && appPages.has(p.replace(/[?#].*$/, ''));
+const appPage = (p) => {
+  const path = p.replace(/[?#].*$/, '');
+  return path !== '/' && (appPages.has(path) || isAskDocument(path));
+};
 const isApp = (p) => p === '/app' || p.startsWith('/app/') || p.startsWith('/app?') || p.startsWith('/app#') || appPage(p);
 const withLang = (p, loc) => { const [base, hash = ''] = p.split('#'); return `${base}${base.includes('?') ? '&' : '?'}lang=${loc.lang}${hash ? '#' + hash : ''}`; };
 const rewriteLinks = (html, loc, file) => html.replace(/(\shref=")(\/[^"]*)(")/g, (all, a, p, z) => {
