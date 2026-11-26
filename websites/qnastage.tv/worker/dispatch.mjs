@@ -33,7 +33,7 @@ const publicHeaders = {
   'Strict-Transport-Security': 'max-age=31536000',
 };
 
-function isAskDocument(path) {
+export function isAskDocument(path) {
   try {
     return askRoute.test(decodeURIComponent(path));
   } catch {
