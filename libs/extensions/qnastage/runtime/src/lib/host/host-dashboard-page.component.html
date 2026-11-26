@@ -237,7 +237,9 @@
           @for (showCode of [code()]; track showCode) {
             <qnastage-stream-layout-controls
               [code]="showCode"
+              [currentLayout]="live.currentStreamLayout"
               [connected]="staff.$connected()"
+              (settled)="staff.read()"
             />
           }
         }

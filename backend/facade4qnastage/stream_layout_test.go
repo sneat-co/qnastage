@@ -17,6 +17,10 @@ type layoutStreamer struct {
 
 func (*layoutStreamer) StreamLayoutAvailable() bool { return true }
 
+func (s *layoutStreamer) CurrentStreamLayout(dal4qnastage.ShowRef) StreamLayoutPreset {
+	return s.preset
+}
+
 func (s *layoutStreamer) SetStreamLayout(_ context.Context, _ dal4qnastage.ShowRef, preset StreamLayoutPreset) error {
 	s.preset = preset
 	return s.err
@@ -48,6 +52,12 @@ func TestSetStreamLayoutRequiresLiveHost(t *testing.T) {
 	require.True(t, board.StreamLayoutAvailable)
 	require.NoError(t, apply(organiser, StreamLayoutSpeaker))
 	require.Equal(t, StreamLayoutSpeaker, stream.preset)
+	board, err = v.f.HostBoardByCode(ctx, organiser, v.code)
+	require.NoError(t, err)
+	require.Equal(t, StreamLayoutSpeaker, board.CurrentStreamLayout)
+	board, err = v.f.HostBoardByCode(ctx, modUser, v.code)
+	require.NoError(t, err)
+	require.Empty(t, board.CurrentStreamLayout)
 	stream.err = ErrVerticalStreamFailed
 	require.ErrorIs(t, apply(organiser, StreamLayoutSideBySide), ErrVerticalStreamFailed)
 	stream.err = errors.New("private provider diagnostic")
@@ -85,12 +95,16 @@ func TestStreamCoordinatorSerializesLayoutWithStreamChanges(t *testing.T) {
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	require.ErrorIs(t, x.SetStreamLayout(cancelled, testShow, StreamLayoutSpeaker), ErrVideoSyncUnresolved)
+	require.Empty(t, x.CurrentStreamLayout(testShow))
 	require.NoError(t, x.StartStream(ctx, testShow, coordinatorVideo()))
+	require.Equal(t, StreamLayoutAutomatic, x.CurrentStreamLayout(testShow))
 	require.NoError(t, x.SetStreamLayout(ctx, testShow, StreamLayoutSpeaker))
 	require.Equal(t, StreamLayoutSpeaker, driver.preset)
+	require.Equal(t, StreamLayoutSpeaker, x.CurrentStreamLayout(testShow))
 	driver.err = errors.New("private provider diagnostic")
 	err := x.SetStreamLayout(ctx, testShow, StreamLayoutAutomatic)
 	require.ErrorIs(t, err, ErrStreamOperation)
 	require.NotContains(t, err.Error(), "private")
 	require.Equal(t, 1, inner.stop)
+	require.Empty(t, x.CurrentStreamLayout(testShow))
 }

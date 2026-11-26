@@ -3,6 +3,7 @@ import {
   Component,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { IonButton } from '@ionic/angular/ion-button';
@@ -12,12 +13,13 @@ import { IonCardHeader } from '@ionic/angular/ion-card-header';
 import { IonCardTitle } from '@ionic/angular/ion-card-title';
 import { SneatApiService } from '@sneat/api';
 import { firstValueFrom } from 'rxjs';
+import type { StreamLayoutPreset } from './host-source';
 
 const layouts = [
   { key: 'automatic', label: 'Automatic' },
   { key: 'side-by-side', label: 'Side by side' },
   { key: 'speaker-focus', label: 'Speaker focus' },
-] as const;
+] as const satisfies readonly { key: StreamLayoutPreset; label: string }[];
 type Layout = (typeof layouts)[number];
 
 @Component({
@@ -33,7 +35,8 @@ type Layout = (typeof layouts)[number];
         @for (layout of layouts; track layout.key) {
           <ion-button
             size="small"
-            fill="outline"
+            [attr.aria-pressed]="currentLayout() === layout.key"
+            [fill]="currentLayout() === layout.key ? 'solid' : 'outline'"
             [disabled]="busy() || !connected()"
             (click)="apply(layout)"
             >{{ layout.label }}</ion-button
@@ -49,6 +52,8 @@ type Layout = (typeof layouts)[number];
 export class StreamLayoutControlsComponent {
   readonly code = input.required<string>();
   readonly connected = input.required<boolean>();
+  readonly currentLayout = input<StreamLayoutPreset>();
+  readonly settled = output<void>();
   protected readonly layouts = layouts;
   protected readonly busy = signal(false);
   protected readonly notice = signal('');
@@ -79,6 +84,7 @@ export class StreamLayoutControlsComponent {
       );
     } finally {
       this.busy.set(false);
+      this.settled.emit();
     }
   }
 }

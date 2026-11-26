@@ -133,6 +133,9 @@ func (x *StreamCoordinator) reserve(show dal4qnastage.ShowRef, state StreamCoord
 	}
 	entry.state = state
 	entry.starting = starting
+	if starting {
+		entry.layout = StreamLayoutAutomatic
+	}
 	entry.markDirty()
 	x.used = true
 	return nil
@@ -415,6 +418,16 @@ func (x *StreamCoordinator) StreamLayoutAvailable() bool {
 	return ok && setter.StreamLayoutAvailable()
 }
 
+// CurrentStreamLayout reports a layout confirmed by this stream owner.
+func (x *StreamCoordinator) CurrentStreamLayout(show dal4qnastage.ShowRef) StreamLayoutPreset {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if entry := x.entries[show]; entry != nil && entry.state == StreamRunning && !x.closing {
+		return entry.layout
+	}
+	return ""
+}
+
 // SetStreamLayout serializes the layout update with participant changes and stops.
 func (x *StreamCoordinator) SetStreamLayout(ctx context.Context, show dal4qnastage.ShowRef, preset StreamLayoutPreset) error {
 	setter, ok := x.driver.(StreamLayoutSetter)
@@ -426,7 +439,13 @@ func (x *StreamCoordinator) SetStreamLayout(ctx context.Context, show dal4qnasta
 		return errors.Join(ErrVideoSyncUnresolved, err)
 	}
 	defer release()
-	return x.updatePictureLocked(ctx, show, func() error { return setter.SetStreamLayout(ctx, show, preset) })
+	err = x.updatePictureLocked(ctx, show, func() error { return setter.SetStreamLayout(ctx, show, preset) })
+	if err == nil || errors.Is(err, ErrVerticalStreamFailed) {
+		x.mu.Lock()
+		x.entries[show].layout = preset
+		x.mu.Unlock()
+	}
+	return err
 }
 
 func (x *StreamCoordinator) updatePictureLocked(ctx context.Context, show dal4qnastage.ShowRef, update func() error) error {

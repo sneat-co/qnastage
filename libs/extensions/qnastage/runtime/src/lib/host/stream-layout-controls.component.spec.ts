@@ -17,10 +17,14 @@ describe('broadcast layout controls', () => {
     const fixture = TestBed.createComponent(StreamLayoutControlsComponent);
     fixture.componentRef.setInput('code', 'rc8zf4');
     fixture.componentRef.setInput('connected', true);
+    fixture.componentRef.setInput('currentLayout', 'automatic');
+    const settled = vi.fn();
+    fixture.componentInstance.settled.subscribe(settled);
     fixture.detectChanges();
     const speaker = Array.from<HTMLElement>(
       fixture.nativeElement.querySelectorAll('ion-button'),
     ).find((button) => button.textContent?.includes('Speaker focus'));
+    expect(speaker?.getAttribute('aria-pressed')).toBe('false');
     speaker?.click();
     fixture.detectChanges();
     expect(post).toHaveBeenCalledOnce();
@@ -31,12 +35,18 @@ describe('broadcast layout controls', () => {
     expect(fixture.nativeElement.textContent).toContain(
       'Changing broadcast layout',
     );
+    expect(speaker?.getAttribute('aria-pressed')).toBe('false');
+    expect(settled).not.toHaveBeenCalled();
     response.next({ verticalStopped: true });
     await fixture.whenStable();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain(
       'The portrait feed stopped.',
     );
+    expect(settled).toHaveBeenCalledOnce();
+    fixture.componentRef.setInput('currentLayout', 'speaker-focus');
+    fixture.detectChanges();
+    expect(speaker?.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('disables the controls while the show desk reconnects', () => {

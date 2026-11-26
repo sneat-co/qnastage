@@ -270,6 +270,7 @@ type HostBoardAnswer struct {
 	// provider's live-streaming events apart (A15).
 	StreamInstances       *StreamInstanceIDs `json:"streamInstances,omitempty"`
 	StreamLayoutAvailable bool               `json:"streamLayoutAvailable,omitempty"`
+	CurrentStreamLayout   StreamLayoutPreset `json:"currentStreamLayout,omitempty"`
 	Demo                  bool               `json:"demo,omitempty"`
 	DemoCaps              *DemoCaps          `json:"demoCaps,omitempty"`
 	// Video: the show's level is video, so the dashboard shows its video
@@ -403,6 +404,11 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 			answer.StreamInstances = f.streamInstanceIDs(ctx, show, s)
 			if setter, ok := f.streamer.(StreamLayoutSetter); ok && answer.Role == StaffRoleHost {
 				answer.StreamLayoutAvailable = setter.StreamLayoutAvailable()
+				if reader, ok := setter.(interface {
+					CurrentStreamLayout(dal4qnastage.ShowRef) StreamLayoutPreset
+				}); ok && answer.StreamLayoutAvailable {
+					answer.CurrentStreamLayout = reader.CurrentStreamLayout(show)
+				}
 			}
 		}
 	}

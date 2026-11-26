@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/dal-go/dalgo/dal"
@@ -20,6 +21,10 @@ type streamLayoutPorts struct {
 
 func (*streamLayoutPorts) StreamLayoutAvailable() bool { return true }
 
+func (p *streamLayoutPorts) CurrentStreamLayout(dal4qnastage.ShowRef) q.StreamLayoutPreset {
+	return p.preset
+}
+
 func (p *streamLayoutPorts) SetStreamLayout(_ context.Context, _ dal4qnastage.ShowRef, preset q.StreamLayoutPreset) error {
 	p.preset = preset
 	return p.err
@@ -32,9 +37,12 @@ func streamLayoutScenario(t *testing.T) []recorded {
 	opts.Streamer = port
 	e.api = New(func(context.Context) (dal.DB, error) { return e.db, nil }, opts)
 	e.must(http.MethodPost, PathStartVideoShow, uidOwner, start)
-	body := fmt.Sprintf(`{"code":%q,"preset":"speaker-focus"}`, e.storedShow(id).Code)
+	code := e.storedShow(id).Code
+	body := fmt.Sprintf(`{"code":%q,"preset":"speaker-focus"}`, code)
 	w := e.must(http.MethodPost, PathSetStreamLayout, uidOwner, body)
 	require.Equal(t, q.StreamLayoutSpeaker, port.preset)
+	board := e.must(http.MethodGet, strings.ReplaceAll(PathHostBoard, "{code}", code), uidOwner, "")
+	require.Equal(t, "speaker-focus", jsonField(t, board.Body.Bytes(), "currentStreamLayout"))
 	port.err = q.ErrVerticalStreamFailed
 	portrait := e.must(http.MethodPost, PathSetStreamLayout, uidOwner, body)
 	require.JSONEq(t, `{"verticalStopped":true}`, portrait.Body.String())
