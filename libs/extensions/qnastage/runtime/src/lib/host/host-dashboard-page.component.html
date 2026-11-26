@@ -233,6 +233,22 @@
           [demoCaps]="live.demoCaps"
         />
         <qnastage-stream-status-line [instances]="live.streamInstances" />
+        @if ($role() === 'host' && live.streamMode === 'rtmp') {
+          @for (showCode of [code()]; track showCode) {
+            <qnastage-host-program-monitor [watch]="live.watch" />
+          }
+        }
+        @if (live.streamLayoutAvailable) {
+          @for (showCode of [code()]; track showCode) {
+            <qnastage-stream-layout-controls
+              [code]="showCode"
+              [currentLayout]="live.currentStreamLayout"
+              [questionFocusAvailable]="!!live.streamQuestionFocusAvailable"
+              [connected]="staff.$connected()"
+              (settled)="staff.read()"
+            />
+          }
+        }
         @if (live.verticalStatus === 'failed') {
           <ion-note
             class="vertical-stopped ion-text-wrap"

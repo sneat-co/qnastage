@@ -192,6 +192,7 @@ func (f *Facade) presentOrFinish(ctx context.Context, caller Caller, req Questio
 	if err != nil {
 		return nil, err
 	}
+	f.hintStreamQuestion(ctx, req.Show)
 	return result, nil
 }
 

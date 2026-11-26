@@ -133,6 +133,9 @@ func (x *StreamCoordinator) reserve(show dal4qnastage.ShowRef, state StreamCoord
 	}
 	entry.state = state
 	entry.starting = starting
+	if starting {
+		entry.layout = StreamLayoutAutomatic
+	}
 	entry.markDirty()
 	x.used = true
 	return nil
@@ -406,6 +409,75 @@ func (x *StreamCoordinator) SyncStream(ctx context.Context, show dal4qnastage.Sh
 }
 
 func (x *StreamCoordinator) syncLocked(ctx context.Context, show dal4qnastage.ShowRef, overlay string) error {
+	return x.updatePictureLocked(ctx, show, func() error { return x.driver.SyncStream(ctx, show, overlay) })
+}
+
+// StreamLayoutAvailable reports a driver with preset support.
+func (x *StreamCoordinator) StreamLayoutAvailable() bool {
+	setter, ok := x.driver.(StreamLayoutSetter)
+	return ok && setter.StreamLayoutAvailable()
+}
+
+// CurrentStreamLayout reports a layout confirmed by this stream owner.
+func (x *StreamCoordinator) CurrentStreamLayout(show dal4qnastage.ShowRef) StreamLayoutPreset {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if entry := x.entries[show]; entry != nil && entry.state == StreamRunning && !x.closing {
+		return entry.layout
+	}
+	return ""
+}
+
+// SetStreamLayout serializes the layout update with participant changes and stops.
+func (x *StreamCoordinator) SetStreamLayout(ctx context.Context, show dal4qnastage.ShowRef, preset StreamLayoutPreset) error {
+	setter, ok := x.driver.(StreamLayoutSetter)
+	if !ok || !setter.StreamLayoutAvailable() {
+		return ErrRoomUnavailable
+	}
+	release, err := x.acquire(ctx)
+	if err != nil {
+		return errors.Join(ErrVideoSyncUnresolved, err)
+	}
+	defer release()
+	return x.applyLayoutLocked(ctx, show, preset, func() error { return setter.SetStreamLayout(ctx, show, preset) })
+}
+
+// StreamQuestionFocusAvailable reports a driver that can render a question card.
+func (x *StreamCoordinator) StreamQuestionFocusAvailable() bool {
+	setter, ok := x.driver.(StreamQuestionFocusSetter)
+	return ok && setter.StreamQuestionFocusAvailable()
+}
+
+func (x *StreamCoordinator) SetStreamQuestionFocus(ctx context.Context, show dal4qnastage.ShowRef, question string) error {
+	release, err := x.acquire(ctx)
+	if err != nil {
+		return errors.Join(ErrVideoSyncUnresolved, err)
+	}
+	defer release()
+	return x.setQuestionFocusLocked(ctx, show, question)
+}
+
+func (x *StreamCoordinator) setQuestionFocusLocked(ctx context.Context, show dal4qnastage.ShowRef, question string) error {
+	setter, ok := x.driver.(StreamQuestionFocusSetter)
+	if !ok || !setter.StreamQuestionFocusAvailable() {
+		return ErrRoomUnavailable
+	}
+	return x.applyLayoutLocked(ctx, show, StreamLayoutQuestion, func() error {
+		return setter.SetStreamQuestionFocus(ctx, show, question)
+	})
+}
+
+func (x *StreamCoordinator) applyLayoutLocked(ctx context.Context, show dal4qnastage.ShowRef, preset StreamLayoutPreset, apply func() error) error {
+	err := x.updatePictureLocked(ctx, show, apply)
+	if err == nil || errors.Is(err, ErrVerticalStreamFailed) {
+		x.mu.Lock()
+		x.entries[show].layout = preset
+		x.mu.Unlock()
+	}
+	return err
+}
+
+func (x *StreamCoordinator) updatePictureLocked(ctx context.Context, show dal4qnastage.ShowRef, update func() error) error {
 	state, closing := x.state(show)
 	if state == StreamRecoveryRequired {
 		return ErrStreamRecoveryRequired
@@ -416,7 +488,7 @@ func (x *StreamCoordinator) syncLocked(ctx context.Context, show dal4qnastage.Sh
 	if closing || state == StreamCleanupRequired {
 		return errors.Join(ErrStreamNotRunning, x.stopLocked(ctx, show))
 	}
-	driverErr := x.driver.SyncStream(ctx, show, overlay)
+	driverErr := update()
 	if verticalOnly(driverErr, x.isVertical(show)) {
 		return ErrVerticalStreamFailed
 	}

@@ -241,6 +241,48 @@ describe('guest stage and consent', () => {
     expect(source.removeGuest).not.toHaveBeenCalled();
   });
 
+  it('moves participant controls between lanes after the server confirms a stage change', async () => {
+    const bob = G({ onStage: true, broadcast: 'yes' });
+    const mira = G({ contactID: 'c10', name: 'Mira' });
+    const initial = {
+      invites: [],
+      guests: [bob, mira],
+      limit: 20,
+      stageRev: 7,
+    };
+    const { fixture, settle, setCurrent, setGuestStage } = mount(initial);
+    setGuestStage.mockImplementationOnce(
+      async (_code, contactID, onStage, rev) => {
+        setCurrent({
+          ...initial,
+          guests: [bob, { ...mira, onStage }],
+          stageRev: rev + 1,
+        });
+        return { contactID, onStage, rev: rev + 1, broadcast: 'yes' };
+      },
+    );
+    await settle();
+    const stage = fixture.nativeElement.querySelector(
+      'section[aria-label="On stage"]',
+    );
+    const backstage = fixture.nativeElement.querySelector(
+      'section[aria-label="Backstage"]',
+    );
+    expect(stage.textContent).toContain('Bob');
+    expect(backstage.textContent).toContain('Mira');
+    backstage.querySelector('[data-test="toggle-stage"]').click();
+    await settle();
+    expect(setGuestStage).toHaveBeenCalledWith(
+      'rc8zf4',
+      'c10',
+      true,
+      7,
+      expect.anything(),
+    );
+    expect(stage.textContent).toContain('Mira');
+    expect(backstage.textContent).toContain('Nobody is backstage.');
+  });
+
   it('puts a guest on stage with the current revision', async () => {
     const { fixture, click, settle, setGuestStage } = mount({
       invites: [],
