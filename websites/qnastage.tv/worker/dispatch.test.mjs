@@ -629,3 +629,17 @@ test('the landing forwards Studio to the app and never the pre-Studio paths (cle
   }
   assert.equal(app.length, studio.length, 'no old path reaches the app');
 });
+
+test('admin and private offer documents are noindex and suppress referrers', async () => {
+  for (const path of ['/admin', '/purchases?plan=pack5&packOffer=offer']) {
+    const response = await dispatcher.fetch(
+      new Request(origin + path),
+      bindings(
+        () => new Response(html, { headers: { 'Content-Type': 'text/html' } }),
+      ),
+    );
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex');
+    assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
+  }
+});

@@ -135,6 +135,13 @@ export default {
     for (const [name, value] of Object.entries(publicHeaders)) {
       headers.set(name, value);
     }
+    if (
+      routed === '/admin' ||
+      (routed === '/purchases' && url.searchParams.has('packOffer'))
+    ) {
+      headers.set('X-Robots-Tag', 'noindex');
+      headers.set('Referrer-Policy', 'no-referrer');
+    }
     const contentType = headers
       .get('Content-Type')
       ?.split(';', 1)[0]

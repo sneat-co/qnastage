@@ -906,6 +906,64 @@ describe('organizer purchase management', () => {
       ).toBeNull();
     });
   }
+  it('will not substitute a regular-price quote for a private offer', async () => {
+    const offerID = '9a557ce7-641a-446e-9968-f9d593a75853';
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&tier=0&plan=pack5&packOffer=' + offerID,
+    );
+    await settle(h);
+    await enterChannel(h);
+    await reviewPrice(h);
+    expect(api.quoteCheckout).toHaveBeenCalledWith(
+      'a',
+      { platform: 'youtube', handle: '@creator' },
+      'pack5',
+      expect.any(String),
+      [],
+      offerID,
+    );
+    expect(button(h, 'Continue to payment')).toBeUndefined();
+    expect(api.checkout).not.toHaveBeenCalled();
+  });
+
+  it('reviews a private €1 quote and confirms its original checkout request', async () => {
+    const offerID = '9a557ce7-641a-446e-9968-f9d593a75853';
+    const requestID = '8a557ce7-641a-446e-9968-f9d593a75853';
+    api.quoteCheckout.mockResolvedValueOnce({
+      platform: 'youtube',
+      handle: '@verified-channel',
+      subscribers: 1010,
+      tier: '1',
+      amountMinor: 12500,
+      currency: 'EUR',
+      plan: 'pack5',
+      revision: 'private-token',
+      privatePackOffer: { id: offerID, plan: 'pack5', paidMinor: 100 },
+      requestID,
+    });
+    const h = await RouterTestingHarness.create(
+      '/purchases?space=a&tier=0&plan=pack5&packOffer=' + offerID,
+    );
+    await settle(h);
+    await enterChannel(h);
+    await reviewPrice(h);
+    expect(h.routeNativeElement?.textContent).toContain('€1.00');
+    expect(h.routeNativeElement?.textContent).not.toContain('€125.00');
+
+    tickWithdrawal(h);
+    click(h, 'Continue to payment');
+    await vi.waitFor(() =>
+      expect(api.checkout).toHaveBeenCalledWith(
+        'a',
+        requestID,
+        { platform: 'youtube', handle: '@creator' },
+        'pack5',
+        'private-token',
+        expect.objectContaining({ accepted: true }),
+      ),
+    );
+  });
+
   it('prices the selected channel at purchase for a first-time creator and ignores the public tier', async () => {
     api.list.mockResolvedValue({ purchases: [] });
     const h = await RouterTestingHarness.create(
@@ -925,12 +983,7 @@ describe('organizer purchase management', () => {
       [],
     );
     const visible = h.routeNativeElement?.textContent;
-    for (const evidence of [
-      '@verified-channel',
-      '1,010',
-      '1,000+',
-      '€125.00',
-    ])
+    for (const evidence of ['@verified-channel', '1,010', '1,000+', '€125.00'])
       expect(visible).toContain(evidence);
     expect(visible).not.toContain('€75.00');
     expect(api.checkout).not.toHaveBeenCalled();

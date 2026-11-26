@@ -104,16 +104,19 @@ type Switches struct {
 	CheckoutAdmissionStopped bool `json:"checkoutAdmissionStopped"`
 	// Discounts is whether first-purchase discounts are on.
 	Discounts bool `json:"discounts"`
+	// PrivatePackOffers permits applying an account-specific price to a one-time pack.
+	PrivatePackOffers bool `json:"privatePackOffers,omitempty"`
 }
 
 // Config is the host's binding of the admin view.
 type Config struct {
-	Users     Users
-	Channels  Channels
-	Discounts Discounts
-	FreeShows FreeShowsAdmin
-	Switches  Switches
-	Now       func() time.Time
+	Users             Users
+	Channels          Channels
+	Discounts         Discounts
+	FreeShows         FreeShowsAdmin
+	PrivatePackOffers PrivatePackOffers
+	Switches          Switches
+	Now               func() time.Time
 }
 
 // Service answers the admin page's reads over one database.

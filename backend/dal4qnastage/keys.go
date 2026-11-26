@@ -13,6 +13,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/sneat-co/qnastage/backend/const4qnastage"
+	"github.com/sneat-co/sneat-core-modules/userus/dal4userus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
@@ -150,4 +151,9 @@ func NewAskQuestionKey(spaceID coretypes.SpaceID, id string) *record.Key {
 
 func NewAskQuestionsRef(spaceID coretypes.SpaceID) dal.CollectionRef {
 	return dal.NewCollectionRef(const4qnastage.AskQuestionsCollection, "", NewSpaceRecordKey(spaceID))
+}
+
+// NewPrivatePackOfferKey names a server-only offer for a single buyer.
+func NewPrivatePackOfferKey(userID, offerID string) *record.Key {
+	return record.NewKeyWithParentAndID(dal4userus.NewUserExtKey(userID, const4qnastage.ExtensionID), "privatePackOffers", offerID)
 }

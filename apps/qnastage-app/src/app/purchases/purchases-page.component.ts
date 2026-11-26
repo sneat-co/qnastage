@@ -180,11 +180,24 @@ export class PurchasesPageComponent implements OnDestroy {
       : [];
   });
   protected readonly offer = computed(() => checkoutSelection(this.params()));
+  protected readonly packOffer = computed(() => {
+    const ids = this.params().getAll('packOffer');
+    const plan = this.offer()?.plan;
+    return ids.length === 1 &&
+      /^[0-9a-f-]{36}$/.test(ids[0]) &&
+      (plan === 'pack1' || plan === 'pack5' || plan === 'pack10')
+      ? ids[0]
+      : undefined;
+  });
+  protected readonly invalidPackOffer = computed(
+    () => this.params().has('packOffer') && !this.packOffer(),
+  );
   // The server's answer opens the packs it sells; this build's own list stays open too.
   private readonly openPlans = inject(ServedCheckoutPlans);
   protected readonly single = computed(
     () =>
       !this.billing() &&
+      !this.params().has('packOffer') &&
       this.offer()?.plan === 'single' &&
       this.openPlans.isOpen('single'),
   );
@@ -200,6 +213,7 @@ export class PurchasesPageComponent implements OnDestroy {
       this.memberSpaces() !== 0 ||
       this.billing() ||
       this.params().has('space') ||
+      this.invalidPackOffer() ||
       !offer ||
       !this.openPlans.isOpen(offer.plan) ||
       offer.plan === 'single'
@@ -239,9 +253,11 @@ export class PurchasesPageComponent implements OnDestroy {
   protected readonly checkouts = computed(() => {
     const scope = this.scope();
     const offer = this.offer();
+    const packOffer = this.packOffer();
     if (
       !scope ||
       scope.billing ||
+      this.invalidPackOffer() ||
       !offer ||
       !this.openPlans.isOpen(offer.plan) ||
       offer.plan === 'single'
@@ -252,7 +268,11 @@ export class PurchasesPageComponent implements OnDestroy {
         spaceID: scope.spaceID,
         userID: scope.userID,
         plan: offer.plan,
-        current: () => scope === this.scope() && offer === this.offer(),
+        packOffer,
+        current: () =>
+          scope === this.scope() &&
+          offer === this.offer() &&
+          packOffer === this.packOffer(),
       },
     ];
   });

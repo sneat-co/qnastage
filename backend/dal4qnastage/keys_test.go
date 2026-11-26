@@ -39,3 +39,9 @@ func TestKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivatePackOfferKey(t *testing.T) {
+	if got := NewPrivatePackOfferKey("buyer", "offer").String(); got != "users/buyer/ext/qnastage/privatePackOffers/offer" {
+		t.Fatalf("offer key = %q", got)
+	}
+}
