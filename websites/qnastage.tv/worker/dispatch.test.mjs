@@ -27,6 +27,7 @@ const expectedDocuments = [
   '/signed-out',
   '/login',
   '/sign-in-from-email-link',
+  '/ask/qnastage',
 ];
 
 test('permits the registered documents at root and under /app with their original query', async () => {
@@ -83,6 +84,14 @@ test('permits the registered documents at root and under /app with their origina
       );
       assert.equal(request.url, origin + path + query);
     }
+  }
+});
+
+test('Team Ask only forwards the team handle', async () => {
+  for (const path of ['/ask/another-team', '/ask/qnastage/manage', '/ask']) {
+    const env = bindings(() => assert.fail(`app received ${path}`));
+    const response = await dispatcher.fetch(new Request(origin + path), env);
+    assert.equal(response.status, 404);
   }
 });
 

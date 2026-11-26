@@ -24,9 +24,8 @@ export const pages = new Set([
   '/purchases',
   '/login',
   '/sign-in-from-email-link',
+  '/ask/qnastage',
 ]);
-// Release the app document before adding the public root route to pages.
-const teamAskDocument = '/ask/qnastage';
 export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
 // Every page with a code lives under a prefix (founder, 2026-11-19): the show
 // page /show/{code} (the follow-up room is embedded in it) and Studio's
@@ -96,7 +95,6 @@ export default {
           !/;\s*q=0(?:\.0*)?(?:\s*;|\s*$)/i.test(part),
       );
     const registered =
-      decoded === teamAskDocument ||
       pages.has(decoded) ||
       showRoute.test(decoded) ||
       questionRoute.test(decoded) ||
