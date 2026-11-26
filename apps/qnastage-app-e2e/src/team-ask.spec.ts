@@ -21,6 +21,11 @@ test('visitors draft on the team Ask page before sign-in', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: 'Ask the QnAStage team' }),
   ).toBeVisible();
+  await expect(
+    page.getByRole('img', {
+      name: 'A woman wearing headphones speaks into a microphone.',
+    }),
+  ).toHaveJSProperty('naturalWidth', 900);
   await expect(page.getByText('What is QnAStage?')).toBeVisible();
   const question = page.getByRole('textbox', { name: 'Your question' });
   const signIn = page.getByRole('button', {
@@ -158,6 +163,11 @@ test('claimed Ask handles have separate questions and drafts', async ({
     page.getByRole('heading', { name: 'Ask café-studio' }),
   ).toBeVisible();
   await expect(page.getByText('Question for café-studio')).toBeVisible();
+  await expect(
+    page.getByRole('img', {
+      name: 'A woman wearing headphones speaks into a microphone.',
+    }),
+  ).toHaveCount(0);
   const text = page.getByRole('textbox', { name: 'Your question' });
   await text.fill('A private draft for the café');
   await page.getByRole('checkbox', { name: /I agree/ }).check();

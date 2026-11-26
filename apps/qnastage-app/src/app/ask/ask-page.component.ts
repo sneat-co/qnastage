@@ -47,9 +47,28 @@ const projectHandle = 'qnastage';
   imports: [AuthPanelComponent, FormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <main>
-      <a routerLink="/app">QnAStage</a>
-      <h1>{{ title() }}</h1>
+    <main [class.team-page]="teamPage()">
+      @if (teamPage()) {
+        <a class="home-link" href="/">QnAStage.tv home</a>
+        <header class="ask-hero">
+          <div>
+            <h1>Ask the <em>QnAStage team</em></h1>
+            <p>
+              Ask about running your first show, working with a crew, or
+              anything else about the product.
+            </p>
+          </div>
+          <img
+            src="assets/studio/ask.webp"
+            width="900"
+            height="600"
+            alt="A woman wearing headphones speaks into a microphone."
+          />
+        </header>
+      } @else {
+        <a routerLink="/app">QnAStage</a>
+        <h1>Ask {{ handle() }}</h1>
+      }
 
       @if (error(); as message) {
         <p role="alert">{{ message }}</p>
@@ -64,7 +83,7 @@ const projectHandle = 'qnastage';
           <a [routerLink]="['/ask', handle()]">Ask another question</a>
         </section>
       } @else if (page()) {
-        <form (ngSubmit)="submit()">
+        <form class="question-form" (ngSubmit)="submit()">
           <label for="question">Your question</label>
           <textarea
             id="question"
@@ -186,6 +205,61 @@ const projectHandle = 'qnastage';
       margin: auto;
       padding: 1.5rem;
     }
+    .team-page {
+      max-width: 64rem;
+      padding: clamp(1rem, 4vw, 2rem);
+    }
+    .home-link {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+    .ask-hero {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: center;
+      gap: clamp(1rem, 4vw, 2.5rem);
+      margin-block: 1rem 1.5rem;
+      padding: clamp(1rem, 4vw, 2rem);
+      border-radius: var(--qnastage-radius);
+      background: var(--qnastage-hero);
+    }
+    .ask-hero h1 {
+      margin-block: 0 0.75rem;
+      font-size: clamp(2rem, 5vw, 3.5rem);
+      font-weight: 700;
+      line-height: 1.05;
+    }
+    .ask-hero em {
+      display: block;
+      color: var(--qnastage-plum);
+      font-family: var(--qnastage-serif);
+    }
+    .ask-hero p {
+      max-width: 37ch;
+      margin: 0;
+    }
+    .ask-hero img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 1rem;
+    }
+    .team-page .question-form {
+      padding: clamp(1rem, 4vw, 1.75rem);
+      border: 1px solid var(--qnastage-line);
+      border-radius: 1rem;
+      background: var(--qnastage-surface);
+    }
+    .team-page .question-form button {
+      justify-self: start;
+      min-height: 2.75rem;
+      border-radius: 999px;
+    }
+    @media (max-width: 40rem) {
+      .ask-hero {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
     form,
     section {
       display: grid;
@@ -214,16 +288,12 @@ const projectHandle = 'qnastage';
 })
 export class AskPageComponent implements OnInit {
   readonly handle = input.required<string>();
-  protected readonly title = computed(() =>
-    this.handle() === projectHandle
-      ? 'Ask the QnAStage team'
-      : 'Ask ' + this.handle(),
-  );
+  protected readonly teamPage = computed(() => this.handle() === projectHandle);
   protected readonly path = computed(
     () => '/ask/' + encodeURIComponent(this.handle()),
   );
   private readonly draftKey = computed(() =>
-    this.handle() === projectHandle
+    this.teamPage()
       ? 'qnastage:team-ask:submission'
       : 'qnastage:ask:submission:' + this.handle(),
   );
