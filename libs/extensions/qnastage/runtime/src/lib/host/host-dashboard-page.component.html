@@ -233,6 +233,14 @@
           [demoCaps]="live.demoCaps"
         />
         <qnastage-stream-status-line [instances]="live.streamInstances" />
+        @if (live.streamLayoutAvailable) {
+          @for (showCode of [code()]; track showCode) {
+            <qnastage-stream-layout-controls
+              [code]="showCode"
+              [connected]="staff.$connected()"
+            />
+          }
+        }
         @if (live.verticalStatus === 'failed') {
           <ion-note
             class="vertical-stopped ion-text-wrap"

@@ -268,9 +268,10 @@ type HostBoardAnswer struct {
 	// StreamInstances names the live stream's instances (landscape, and
 	// vertical when asked for), so the host's call client can tell the
 	// provider's live-streaming events apart (A15).
-	StreamInstances *StreamInstanceIDs `json:"streamInstances,omitempty"`
-	Demo            bool               `json:"demo,omitempty"`
-	DemoCaps        *DemoCaps          `json:"demoCaps,omitempty"`
+	StreamInstances       *StreamInstanceIDs `json:"streamInstances,omitempty"`
+	StreamLayoutAvailable bool               `json:"streamLayoutAvailable,omitempty"`
+	Demo                  bool               `json:"demo,omitempty"`
+	DemoCaps              *DemoCaps          `json:"demoCaps,omitempty"`
 	// Video: the show's level is video, so the dashboard shows its video
 	// controls without reading show_by_code.
 	Video bool `json:"video,omitempty"`
@@ -400,6 +401,9 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 		}
 		if s.State == dbo4qnastage.ShowStateLive && s.StreamMode() == dbo4qnastage.StreamModeRTMP {
 			answer.StreamInstances = f.streamInstanceIDs(ctx, show, s)
+			if setter, ok := f.streamer.(StreamLayoutSetter); ok && answer.Role == StaffRoleHost {
+				answer.StreamLayoutAvailable = setter.StreamLayoutAvailable()
+			}
 		}
 	}
 	answer.Demo, answer.DemoCaps, answer.Video = s.IsDemo(), demoCaps(s), s.LevelKind() == dbo4qnastage.LevelVideo

@@ -406,6 +406,30 @@ func (x *StreamCoordinator) SyncStream(ctx context.Context, show dal4qnastage.Sh
 }
 
 func (x *StreamCoordinator) syncLocked(ctx context.Context, show dal4qnastage.ShowRef, overlay string) error {
+	return x.updatePictureLocked(ctx, show, func() error { return x.driver.SyncStream(ctx, show, overlay) })
+}
+
+// StreamLayoutAvailable reports a driver with preset support.
+func (x *StreamCoordinator) StreamLayoutAvailable() bool {
+	setter, ok := x.driver.(StreamLayoutSetter)
+	return ok && setter.StreamLayoutAvailable()
+}
+
+// SetStreamLayout serializes the layout update with participant changes and stops.
+func (x *StreamCoordinator) SetStreamLayout(ctx context.Context, show dal4qnastage.ShowRef, preset StreamLayoutPreset) error {
+	setter, ok := x.driver.(StreamLayoutSetter)
+	if !ok || !setter.StreamLayoutAvailable() {
+		return ErrRoomUnavailable
+	}
+	release, err := x.acquire(ctx)
+	if err != nil {
+		return errors.Join(ErrVideoSyncUnresolved, err)
+	}
+	defer release()
+	return x.updatePictureLocked(ctx, show, func() error { return setter.SetStreamLayout(ctx, show, preset) })
+}
+
+func (x *StreamCoordinator) updatePictureLocked(ctx context.Context, show dal4qnastage.ShowRef, update func() error) error {
 	state, closing := x.state(show)
 	if state == StreamRecoveryRequired {
 		return ErrStreamRecoveryRequired
@@ -416,7 +440,7 @@ func (x *StreamCoordinator) syncLocked(ctx context.Context, show dal4qnastage.Sh
 	if closing || state == StreamCleanupRequired {
 		return errors.Join(ErrStreamNotRunning, x.stopLocked(ctx, show))
 	}
-	driverErr := x.driver.SyncStream(ctx, show, overlay)
+	driverErr := update()
 	if verticalOnly(driverErr, x.isVertical(show)) {
 		return ErrVerticalStreamFailed
 	}
