@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sneat-co/qnastage/backend/const4qnastage"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/qnastage/backend/const4qnastage"
 )
 
 // HostedPackRail runs within one authenticated Paymentus merchant and mode.
@@ -57,6 +57,7 @@ func (b *PackOrders) original(row p.HostedOrder, sc Scope, id string) (Order, er
 			return Order{}, ErrConflict
 		}
 		o.DiscountCents, o.DiscountCode = int(d.AmountOffMinor), d.CodeID
+		o.PrivatePackOffer = d.Kind == p.HostedPrivateDiscount
 	}
 	return o, nil
 }
@@ -115,7 +116,10 @@ func (b *PackOrders) AdmitAudienceOrder(ctx context.Context, sc Scope, request s
 	}
 	id := boundedRequestOrder(sc, request)
 	order := p.HostedOrder{ID: id, SpaceID: sc.SpaceID, PayerUserID: sc.PayerUserID, SKU: price.LookupKey, PriceID: price.ID, AmountMinor: price.AmountMinor}
-	if want.Discount != nil {
+	if want.PrivatePackOffer {
+		order.Discount = p.HostedDiscount{Kind: p.HostedPrivateDiscount, CodeID: want.DiscountCode,
+			ListMinor: price.AmountMinor, AmountOffMinor: int64(want.DiscountCents)}
+	} else if want.Discount != nil {
 		order.Discount = p.NewHostedDiscount(want.Discount.Paymentus(want.Offer.Units))
 	}
 	order.Consent = p.HostedConsent{Version: want.ConsentVersion}
@@ -127,7 +131,9 @@ func (b *PackOrders) AdmitAudienceOrder(ctx context.Context, sc Scope, request s
 	if err != nil {
 		return Order{}, err
 	}
-	if o.Offer != want.Offer || !sameDiscount(o, want.Discount) {
+	if o.Offer != want.Offer || o.PrivatePackOffer != want.PrivatePackOffer ||
+		(want.PrivatePackOffer && (o.DiscountCode != want.DiscountCode || o.DiscountCents != want.DiscountCents)) ||
+		(!want.PrivatePackOffer && !sameDiscount(o, want.Discount)) {
 		return Order{}, ErrConflict
 	}
 	return o, nil

@@ -85,6 +85,7 @@ export class VerifiedPlanCheckoutComponent {
     spaceID: string;
     userID: string;
     plan: PurchasePlan;
+    packOffer?: string;
     current: () => boolean;
   }>();
   readonly observeOnly = input(false);
@@ -98,7 +99,7 @@ export class VerifiedPlanCheckoutComponent {
   protected readonly reasonText = discountReasonText;
   /** The pack's paid amount: its list price less an applied discount. */
   protected readonly paidOf = (q: VerifiedPurchaseQuote) =>
-    paidCentsOf(q.discount, q.amountMinor);
+    q.privatePackOffer?.paidMinor ?? paidCentsOf(q.discount, q.amountMinor);
   protected readonly showDrafts = signal(false);
   protected readonly drafts = resource({
     params: () => (this.showDrafts() ? this.scope() : undefined),
@@ -182,9 +183,27 @@ export class VerifiedPlanCheckoutComponent {
       q.currency === 'EUR' &&
       q.plan === this.scope().plan &&
       typeof q.revision === 'string' &&
-      !!q.revision.trim()
+      !!q.revision.trim() &&
+      this.acceptPrivatePackOffer(q)
     );
   }
+  private acceptPrivatePackOffer(q: VerifiedPurchaseQuote): boolean {
+    const expected = this.scope().packOffer;
+    const offer = q.privatePackOffer;
+    if (!expected) return !offer;
+    return (
+      !!offer &&
+      offer.id === expected &&
+      offer.plan === q.plan &&
+      typeof q.requestID === 'string' &&
+      /^[0-9a-f-]{36}$/.test(q.requestID) &&
+      !q.discount &&
+      Number.isSafeInteger(offer.paidMinor) &&
+      offer.paidMinor >= 50 &&
+      offer.paidMinor < q.amountMinor
+    );
+  }
+
   private async attemptKey(
     userID: string,
     spaceID: string,
@@ -197,6 +216,7 @@ export class VerifiedPlanCheckoutComponent {
       plan,
       channel.platform,
       channel.handle,
+      ...(this.scope().packOffer ? [this.scope().packOffer] : []),
     ]);
     const digest = await crypto.subtle.digest(
       'SHA-256',
@@ -295,21 +315,23 @@ export class VerifiedPlanCheckoutComponent {
       const requestID = crypto.randomUUID();
       // Any plan presents the discount the device holds: the server
       // decides, and says why a plan (a subscription) takes none.
-      const codes = this.discountLinks.codes();
+      const packOffer = this.scope().packOffer;
+      const codes = packOffer ? [] : this.discountLinks.codes();
       const q = await this.api.quoteCheckout(
         spaceID,
         channel,
         plan,
         requestID,
         codes,
+        ...(packOffer ? [packOffer] : []),
       );
       if (!this.current(generation)) return;
       if (!this.accept(q)) throw new Error('Incomplete purchase quote');
-      this.reviewedRequestID = requestID;
+      this.reviewedRequestID = q.requestID ?? requestID;
       this.verified.set(q);
       this.withdrawal.set(false);
       // The quote is signed: a discount it proved can never apply is forgotten.
-      this.discountLinks.settle(codes, q.discount?.reason);
+      if (!packOffer) this.discountLinks.settle(codes, q.discount?.reason);
     } catch (err) {
       if (!this.current(generation)) return;
       if (this.observeOnly()) {
@@ -319,6 +341,13 @@ export class VerifiedPlanCheckoutComponent {
         return;
       }
       if (needsAudienceVerification(err)) this.manual.set(true);
+      else if (
+        this.scope().packOffer &&
+        purchaseErrorCode(err, 'pack_offer_unavailable')
+      )
+        this.message.set(
+          'This offer is unavailable to this account or has already been used.',
+        );
       else if (err instanceof HttpErrorResponse && err.status === 400)
         this.message.set(
           'Check the platform and enter a channel handle or channel ID.',

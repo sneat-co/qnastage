@@ -245,10 +245,18 @@ func (store *Store) applyPaid(ctx context.Context, order s.Order, paid s.Invoice
 			p.DiscountCents != order.DiscountCents || p.DiscountCode != order.DiscountCode {
 			return s.ErrConflict
 		}
+		var redeemPrivatePack func() error
+		firstDiscountCode := p.DiscountCode
+		if order.PrivatePackOffer {
+			firstDiscountCode = ""
+			if redeemPrivatePack, err = preparePrivatePackRedemption(ctx, tx, order, paid); err != nil {
+				return err
+			}
+		}
 		// Any eligible paid creator purchase uses up the first purchase, a
 		// subscription's first period included; its renewals change nothing.
 		if store.first != nil && (!order.Offer.Recurring() || ref == nil || ref.PreviousInvoice == "") {
-			if first, err = store.first.PrepareFirstPurchaseTx(ctx, tx, order.Scope.PayerUserID, p.DiscountCode, order.ID, p.PaidAt); err != nil {
+			if first, err = store.first.PrepareFirstPurchaseTx(ctx, tx, order.Scope.PayerUserID, firstDiscountCode, order.ID, p.PaidAt); err != nil {
 				return err
 			}
 		}
@@ -257,6 +265,11 @@ func (store *Store) applyPaid(ctx context.Context, order s.Order, paid s.Invoice
 		}
 		if err = tx.Insert(ctx, record.NewRecordWithData(purchaseKey(order.Scope.SpaceID, p.ID), fromPurchase(p))); err != nil {
 			return err
+		}
+		if redeemPrivatePack != nil {
+			if err = redeemPrivatePack(); err != nil {
+				return err
+			}
 		}
 		return first.Write(ctx, tx)
 	})

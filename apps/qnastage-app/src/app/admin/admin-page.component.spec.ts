@@ -189,6 +189,11 @@ function fakeApi(over: Partial<AdminApi> = {}): AdminApi {
       throw new Error('not in this spec');
     }),
     revokeFreeShows: vi.fn(async () => undefined),
+    assignPrivatePackOffer: vi.fn(async () => ({
+      id: 'offer-1',
+      plan: 'pack5' as const,
+      paidMinor: 100,
+    })),
     ...over,
   };
 }
