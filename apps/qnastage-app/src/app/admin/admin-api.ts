@@ -138,6 +138,7 @@ export interface Switches {
   singleShowMode: string;
   checkoutAdmissionStopped: boolean;
   discounts: boolean;
+  privatePackOffers?: boolean;
 }
 
 /** A free-show code (section 2). */
@@ -160,6 +161,28 @@ export type CreateFreeShowsRequest = { units: number; band: string } & (
   { email: string } | { platform: 'youtube' | 'twitch'; channelID: string }
 );
 
+export const privatePackPlans = [
+  { id: 'pack1', label: 'Single show' },
+  { id: 'pack5', label: '5-show pack' },
+  { id: 'pack10', label: '10-show pack' },
+] as const;
+
+export type PrivatePackPlan = (typeof privatePackPlans)[number]['id'];
+
+export interface AssignPrivatePackOffer {
+  email: string;
+  userID: string;
+  plan: PrivatePackPlan;
+  paidMinor: number;
+  requestID: string;
+}
+
+export interface PrivatePackOffer {
+  id: string;
+  plan: PrivatePackPlan;
+  paidMinor: number;
+}
+
 export type LookupQuery = { email: string } | ChannelRef;
 
 export interface AdminApi {
@@ -173,6 +196,9 @@ export interface AdminApi {
   freeShows(): Promise<FreeShowsCode[]>;
   createFreeShows(req: CreateFreeShowsRequest): Promise<FreeShowsCode>;
   revokeFreeShows(id: string): Promise<void>;
+  assignPrivatePackOffer(
+    req: AssignPrivatePackOffer,
+  ): Promise<PrivatePackOffer>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -205,6 +231,10 @@ export class SneatAdminApi implements AdminApi {
   createFreeShows = (req: CreateFreeShowsRequest) =>
     firstValueFrom(
       this.api.post<FreeShowsCode>('qnastage/admin/create_free_shows', req),
+    );
+  assignPrivatePackOffer = (req: AssignPrivatePackOffer) =>
+    firstValueFrom(
+      this.api.post<PrivatePackOffer>('qnastage/admin/assign_pack_offer', req),
     );
   revokeFreeShows = async (id: string) => {
     await firstValueFrom(

@@ -22,6 +22,7 @@ export const pages = new Set([
   '/checkout',
   '/start',
   '/purchases',
+  '/admin',
   '/login',
   '/sign-in-from-email-link',
 ]);
@@ -101,6 +102,18 @@ export default {
     if (response.status === 404 && navigation && registered) {
       url.pathname = '/index.html';
       response = await env.ASSETS.fetch(new Request(url, request));
+    }
+    if (
+      decoded === '/admin' ||
+      (decoded === '/purchases' && url.searchParams.has('packOffer'))
+    ) {
+      const headers = new Headers(response.headers);
+      headers.set('X-Robots-Tag', 'noindex');
+      headers.set('Referrer-Policy', 'no-referrer');
+      response = new Response(response.body, {
+        status: response.status,
+        headers,
+      });
     }
     return request.method === 'HEAD' ? new Response(null, response) : response;
   },

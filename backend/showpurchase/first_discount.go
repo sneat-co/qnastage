@@ -148,7 +148,7 @@ func (c *AudienceCheckout) QuoteDiscounted(ctx context.Context, scope Scope, loc
 	if len(codes) > MaxDiscountCodes {
 		return AudienceQuote{}, ErrInvalid
 	}
-	return c.quote(ctx, scope, locator, plan, request, codes)
+	return c.quote(ctx, scope, locator, plan, request, codes, "")
 }
 
 // packDiscount decides o's discount, nil when none is asked or possible.
@@ -210,6 +210,18 @@ func sameDiscount(order Order, d *FirstDiscount) bool {
 // order is proven unpaid and closed; any other Open error keeps it, since a
 // session may exist and be paid.
 func (c *AudienceCheckout) checkout(ctx context.Context, order Order) (string, error) {
+	if order.PrivatePackOffer {
+		if c.privateOffers == nil {
+			return "", ErrPrivatePackOfferUnavailable
+		}
+		url, err := c.payments.Checkout(ctx, order)
+		if errors.Is(err, ErrCheckoutExpiredUnpaid) {
+			if e := c.privateOffers.ReleaseExpired(ctx, order.Scope, order.DiscountCode, order.ID); e != nil {
+				return "", e
+			}
+		}
+		return url, err
+	}
 	if order.DiscountCents > 0 {
 		if c.discounts == nil {
 			return "", ErrPurchaseQuoteChanged

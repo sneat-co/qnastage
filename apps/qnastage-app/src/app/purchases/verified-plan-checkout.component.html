@@ -106,7 +106,11 @@
   }
   @if (verified(); as q) {
     @let bracket = audienceBracket(q.tier);
-    <h3>Verified purchase price</h3>
+    <h3>
+      {{
+        q.privatePackOffer ? 'Private pack offer' : 'Verified purchase price'
+      }}
+    </h3>
     <dl>
       <dt>Channel</dt>
       <dd>{{ q.platform }} · {{ q.handle }}</dd>
@@ -116,10 +120,12 @@
       <dd>{{ bracket?.label }}</dd>
       <dt>Room time per show in this bracket</dt>
       <dd>{{ bracket?.roomPersonMinutes | number }} person-minutes</dd>
-      <dt>Price per show</dt>
-      <dd>
-        {{ q.amountMinor / (100 * units[q.plan]) | currency: q.currency }}
-      </dd>
+      @if (!q.privatePackOffer) {
+        <dt>Price per show</dt>
+        <dd>
+          {{ q.amountMinor / (100 * units[q.plan]) | currency: q.currency }}
+        </dd>
+      }
       @if (q.discount; as d) {
         @if (applied(d, q.amountMinor)) {
           <dt>List price</dt>

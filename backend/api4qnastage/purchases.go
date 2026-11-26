@@ -69,6 +69,8 @@ func purchaseError(err error) error {
 		return showpurchase.ErrPurchaseQuoteChanged
 	case errors.Is(err, showpurchase.ErrInvalid):
 		return showpurchase.ErrInvalid
+	case errors.Is(err, showpurchase.ErrPrivatePackOfferUnavailable):
+		return showpurchase.ErrPrivatePackOfferUnavailable
 	case errors.Is(err, showpurchase.ErrConflict):
 		return showpurchase.ErrConflict
 	default:
@@ -84,6 +86,7 @@ type purchaseAudienceBody struct {
 	// DiscountCodes are the first-purchase discount IDs presented; the quote
 	// then carries the discount, signed into its revision.
 	DiscountCodes []string `json:"discountCodes,omitempty"`
+	PackOffer     string   `json:"packOffer,omitempty"`
 }
 
 // discountedQuotes is a checkout that quotes first-purchase discounts
@@ -111,7 +114,13 @@ func (a *API) quotePurchaseCheckout(w http.ResponseWriter, r *http.Request, f *f
 			return 0, nil, errPurchasesUnavailable
 		}
 		var q showpurchase.AudienceQuote
-		if discounted, ok := a.options.PurchaseAudienceCheckout.(discountedQuotes); ok && len(b.DiscountCodes) > 0 {
+		if b.PackOffer != "" {
+			checkout, ok := a.options.PurchaseAudienceCheckout.(*showpurchase.AudienceCheckout)
+			if !ok || len(b.DiscountCodes) != 0 {
+				return 0, nil, showpurchase.ErrPrivatePackOfferUnavailable
+			}
+			q, err = checkout.QuotePrivatePack(r.Context(), scope, b.Channel, b.Plan, b.RequestID, b.PackOffer)
+		} else if discounted, ok := a.options.PurchaseAudienceCheckout.(discountedQuotes); ok && len(b.DiscountCodes) > 0 {
 			q, err = discounted.QuoteDiscounted(r.Context(), scope, b.Channel, b.Plan, b.RequestID, b.DiscountCodes)
 		} else {
 			q, err = a.options.PurchaseAudienceCheckout.Quote(r.Context(), scope, b.Channel, b.Plan, b.RequestID)
