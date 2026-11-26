@@ -222,7 +222,7 @@ export function translateLd(html, t, url, lang) {
 
 // Keys used by scripts: t('...') in public/assets/*.js and the analytics partial.
 export function jsKeys(src) {
-  return [...src.matchAll(/\bt\('((?:[^'\\]|\\.)*)'\)/g)].map((m) => m[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\'));
+  return [...src.matchAll(/\bt\('((?:[^'\\]|\\.)*)'(?=\s*[,)])/g)].map((m) => m[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\'));
 }
 
 // ---- tables ----------------------------------------------------------------

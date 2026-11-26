@@ -22,6 +22,8 @@ const I18N = process.env.QNASTAGE_I18N_DIR || 'i18n';
 
 const read = (f) => fs.readFileSync(f, 'utf8');
 const bands = JSON.parse(read('prices.json'));
+// Display prices for the Solo Creator and Studio preview. Checkout has its own catalogue.
+const studioOffers = JSON.parse(read('studio-pricing.json'));
 // GA4 measurement ID: one place, analytics.json. Empty = no gtag script, no banner.
 const gaId = JSON.parse(read('analytics.json')).ga4MeasurementId || '';
 if (gaId && !/^G-[A-Z0-9]+$/.test(gaId)) throw new Error(`analytics.json: bad ga4MeasurementId ${gaId}`);
@@ -105,7 +107,7 @@ const localDates = (html, loc) => html.replace(/(<time datetime="(\d{4}-\d{2}-\d
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const urlOf = (f, root) => '/' + path.relative(root, f).split(path.sep).join('/').replace(/index\.html$/, '');
-const NAV = ['/how-it-works/', '/pricing/', '/for-your-audience/', '/guides/'];
+const NAV = ['/how-it-works/', '/pricing/', '/earn/'];
 
 // English page with partials expanded (prices still a marker)
 // The one place a page may name Google: the analytics partial, verbatim (check()).
@@ -117,7 +119,10 @@ const expand = (src, url) => src
     // the footer "Cookie settings" link only exists when GA does
     if (name === 'footer' && !gaId) html = html.replace(/<li hidden><a [^>]*data-cookie-settings[^>]*>[^<]*<\/a><\/li>/, '');
     // mark the nav link to the current page
-    return name === 'nav' ? html.replace(`<a href="${url}">`, `<a href="${url}" aria-current="page">`) : html;
+    if (name !== 'nav' || !NAV.includes(url)) return html;
+    return html.replace(/<a\b[^>]*>/g, (tag) =>
+      tag.includes(`href="${url}"`) ? tag.slice(0, -1) + ' aria-current="page">' : tag,
+    );
   });
 
 const htmlPages = walk('public').filter((f) => f.endsWith('.html')).sort();
@@ -157,7 +162,7 @@ if (!CHECK) {
   fs.rmSync('dist', { recursive: true, force: true });
   fs.cpSync('public', 'dist', { recursive: true });
 }
-const ACTIVE = CHECK ? LOCALES.filter((l) => l.path === CHECK) : LOCALES;
+const ACTIVE = CHECK ? LOCALES.filter((l) => (l.path || 'en') === CHECK) : LOCALES;
 if (!ACTIVE.length) throw new Error(`check: unknown locale ${CHECK}`);
 
 // The language selector: the disclosure pattern. <summary> is the native toggle button
@@ -353,6 +358,9 @@ for (const f of walk('public')) {
     });
     out = out.replaceAll('{{singleStart}}', () => euro(loc).format(bands[0].single));
     out = out.replaceAll('{{lowestStart}}', () => euro(loc).format(Math.min(...showPrices(bands[0]))));
+    out = out.replace('<!--@studio-offer-data-->', () =>
+      `<script id="qna-studio-offer-data" type="application/json">${JSON.stringify(studioOffers).replace(/</g, '\\u003c')}</script>`,
+    );
     check(out, f, url);
     if (f.endsWith('.html')) { checkLocale(out, f, loc, url); checkCoreLd(out, f, loc, url); checkGuideLd(out, f, loc, url); }
     if (CHECK) continue;
