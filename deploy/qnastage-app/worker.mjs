@@ -3,7 +3,7 @@
 // Mirrors app.routes.ts appRoutes + @sneat/auth-ui 0.27.53 authRoutes (company SSO
 // pages are not routed, qnastage#141).
 // Keep static names case-sensitive, matching Angular; only show codes fold case.
-// This is the one list of the app's document routes: the qnastage.tv landing
+// The shared route list governs public activation: the qnastage.tv landing
 // worker (websites/qnastage.tv/worker/dispatch.mjs) imports these exports to
 // decide which root paths it forwards to this app, so a new app page is added
 // here only. The landing redeploys on every main push that touches this file,
@@ -25,6 +25,8 @@ export const pages = new Set([
   '/login',
   '/sign-in-from-email-link',
 ]);
+// Release the app document before adding the public root route to pages.
+const teamAskDocument = '/ask/qnastage';
 export const code = '[2-9bcdfghjkmnpqrstvwxzBCDFGHJKMNPQRSTVWXZ]{6}';
 // Every page with a code lives under a prefix (founder, 2026-11-19): the show
 // page /show/{code} (the follow-up room is embedded in it) and Studio's
@@ -94,6 +96,7 @@ export default {
           !/;\s*q=0(?:\.0*)?(?:\s*;|\s*$)/i.test(part),
       );
     const registered =
+      decoded === teamAskDocument ||
       pages.has(decoded) ||
       showRoute.test(decoded) ||
       questionRoute.test(decoded) ||

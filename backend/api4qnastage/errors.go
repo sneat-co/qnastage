@@ -69,6 +69,8 @@ var errorTable = []struct {
 	{[]error{showpurchase.ErrRedemptionAudienceExceedsBand}, apiError{http.StatusConflict, "redemption_audience_exceeds_band", "The available shows cover a smaller audience. Choose another purchase or channel.", 0, ""}},
 	{[]error{showpurchase.ErrRedemptionAudienceUnverified}, apiError{http.StatusConflict, "redemption_audience_unverified", "We need to verify this show's audience before using a show.", 0, ""}},
 	{[]error{showpurchase.ErrRedemptionAudienceUnavailable}, apiError{http.StatusServiceUnavailable, "redemption_audience_unavailable", "Audience verification is temporarily unavailable. Please try again.", 1, ""}},
+	{[]error{facade4qnastage.ErrAskPageNotFound}, apiError{http.StatusNotFound, "ask_page_not_found", "This Ask page is unavailable.", 0, ""}},
+	{[]error{facade4qnastage.ErrAskHandleTaken}, apiError{http.StatusConflict, "ask_handle_unavailable", "This Ask page handle is unavailable.", 0, ""}},
 	{[]error{facade4qnastage.ErrUnauthenticated, facade.ErrUnauthorized}, apiError{http.StatusUnauthorized, "unauthenticated", "Sign in to do this.", 0, ""}},
 	{[]error{facade4qnastage.ErrBoostAccountRequired}, apiError{http.StatusForbidden, "boost_account_required", "Sign in with the same full account to manage question credits.", 0, ""}},
 	{[]error{facade4qnastage.ErrNotPlatformAdmin}, apiError{http.StatusForbidden, "admin_only", "Only the platform admin can open this.", 0, ""}},

@@ -21,12 +21,12 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/qnastage/backend/admin4qnastage"
 	"github.com/sneat-co/qnastage/backend/const4qnastage"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	"github.com/sneat-co/qnastage/backend/showpurchase"
-	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-ext-contracts/calendarius/calendariusmodels"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/sneatauth"
@@ -139,6 +139,7 @@ type TestCustomerCards interface {
 	ServeAuthenticatedCardWithdrawal(http.ResponseWriter, *http.Request, string, string)
 }
 type Options struct {
+	EnableAskPages bool
 	// EnableQuestionLiveTakes opts the host into private evidence of explicit on-air takes.
 	EnableQuestionLiveTakes bool
 	QuestionTakeSettlement  QuestionTakeSettlement

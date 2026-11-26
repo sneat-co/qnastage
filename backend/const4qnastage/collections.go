@@ -18,6 +18,8 @@ const (
 
 	// PurchasesCollection holds settled packs and settled subscription periods.
 	PurchasesCollection = "purchases"
+	// AskQuestionsCollection holds private submissions to the Space Ask page.
+	AskQuestionsCollection = "askQuestions"
 	// FreeShowGrantsCollection holds the free shows a platform admin's code
 	// granted a Space (storage F2, approved 2026-11-20), one per code.
 	FreeShowGrantsCollection = "freeShowGrants"

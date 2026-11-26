@@ -87,6 +87,7 @@ type ShowDbo struct {
 // SpaceDbo is the QnAStage space record spaces/{space}/ext/qnastage
 // (revision 14, Appendix B; Sheet 1a, R3).
 type SpaceDbo struct {
+	AskPage *AskPage `json:"askPage,omitempty" firestore:"askPage,omitempty"`
 	// AutoRefunds counts automatic refunds per UTC month (T12, not built).
 	AutoRefunds map[string]int `json:"autoRefunds,omitempty" firestore:"autoRefunds,omitempty"`
 	// ShowsCreated is the creation counter of the 50-a-day limit (R3).

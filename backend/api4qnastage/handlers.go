@@ -91,6 +91,12 @@ func (a *API) routes() *http.ServeMux {
 		post(PathReviewShowRenewal, a.reviewShowRenewal)
 		post(PathAcceptShowRenewal, a.acceptShowRenewal)
 	}
+	if a.options.EnableAskPages && a.options.FullSignIn != nil {
+		public("ask/{handle}", a.readAskPage)
+		get("ask_moderation", a.readAskModeration)
+		post("submit_ask_question", a.submitAskQuestion)
+		post("update_ask_question", a.updateAskQuestion)
+	}
 	public(PathCheckoutPlans, a.checkoutPlans)
 	public(PathLive, a.live)
 	public(PathList, a.list)

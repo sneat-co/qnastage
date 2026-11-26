@@ -30,6 +30,8 @@ const show = `${ext}/shows/show1`;
 const scoped = [
  ext,
  `${ext}/purchases/settled-period`,
+ `${ext}/askQuestions/pending`,
+ `${ext}/askQuestions/approved`,
  show,
  `${show}/questions/q1`,
  `${show}/people/p1`,
@@ -43,13 +45,14 @@ const stamp = { v: 3, removedAt: 2, state: 'live', submissions: 'open' };
 const global = [
  'ext/qnastage',
  'ext/qnastage/slugNamespaces/ns1',
+ 'ext/qnastage/slugNamespaces/askPage/claims/qnastage',
  'ext/qnastage/slugNamespaces/ns1/slugs/slug1',
 ];
 // User-scoped namespace: QnAStage stores nothing here today, but the whole
 // qnastage namespace is backend-only, even for the owning user.
 const userPaths = [`users/${member}/ext/qnastage`, `users/${member}/ext/qnastage/shows/show1`];
 const docPaths = [...scoped, ...global, ...userPaths];
-const groupNames = ['purchases', 'shows', 'questions', 'people', 'followUps', 'voteCounts', 'board', 'showStamps', 'slugNamespaces', 'slugs'];
+const groupNames = ['askQuestions', 'claims', 'purchases', 'shows', 'questions', 'people', 'followUps', 'voteCounts', 'board', 'showStamps', 'slugNamespaces', 'slugs'];
 // Membership-shaped fields on every record: none of them may grant a read.
 const fields = { userIDs: [owner, member, listed], spaceIDs: [space], status: 'draft', secret: 'disposable' };
 
@@ -65,6 +68,12 @@ before(async () => {
   for (const uid of [listed, outsider]) await setDoc(doc(db, `users/${uid}`), { spaceIDs: [otherSpace] });
   await setDoc(doc(db, stampPath), stamp);
   for (const path of docPaths) await setDoc(doc(db, path), fields);
+  for (const state of ['pending', 'approved']) {
+   await setDoc(doc(db, `${ext}/askQuestions/${state}`), {
+    ...fields, authorUserId: listed, kind: 'text', text: 'A private record',
+    state, consentVersion: 'ask-publication-v1',
+   });
+  }
   // Control fixtures: the same shape under ordinary modules.
   await setDoc(doc(db, `spaces/${space}/ext/contactus`), { title: 'contactus module' });
   await setDoc(doc(db, `spaces/${space}/ext/contactus/contacts/c1`), fields);
@@ -130,6 +139,7 @@ describe('only a known public show stamp can be read directly', () => {
    }
    await assertFails(setDoc(doc(db, `${show}/followUps/fedcba9876543210fedcba9876543210`), { ...fields, open: true, members: { [member]: { staff: true } } }));
    await assertFails(setDoc(doc(db, `${ext}/purchases/brand-new`), { ...fields, payerUserID: owner }));
+   await assertFails(setDoc(doc(db, `${ext}/askQuestions/brand-new`), { state: 'approved' }));
    await assertFails(setDoc(doc(db, `${ext}/shows/brand-new`), { userIDs: [member], spaceIDs: [space] }));
    await assertFails(setDoc(doc(db, 'ext/qnastage/showStamps/brand-new'), { userIDs: [member] }));
   });

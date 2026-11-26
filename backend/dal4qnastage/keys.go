@@ -142,3 +142,12 @@ func NewFollowUpKey(show ShowRef, roomID string) *record.Key {
 func NewFollowUpsRef(show ShowRef) dal.CollectionRef {
 	return dal.NewCollectionRef(const4qnastage.FollowUpsCollection, "", NewShowKey(show))
 }
+
+// NewAskQuestionKey identifies a submission to a Space's permanent Ask page.
+func NewAskQuestionKey(spaceID coretypes.SpaceID, id string) *record.Key {
+	return record.NewKeyWithParentAndID(NewSpaceRecordKey(spaceID), const4qnastage.AskQuestionsCollection, id)
+}
+
+func NewAskQuestionsRef(spaceID coretypes.SpaceID) dal.CollectionRef {
+	return dal.NewCollectionRef(const4qnastage.AskQuestionsCollection, "", NewSpaceRecordKey(spaceID))
+}
