@@ -29,8 +29,10 @@ sources:
 - https://www.youtube.com/watch?v=-2IroDP16TU
 - https://x.com/GCPPodcast1/status/2124986492959265192
 - https://x.com/jasontestifies/status/2125035479338787033
+- https://x.com/Shoshi/status/2125788352439832617
+- https://diffvibe.com/articles/bf2026-webinar-event-tools
 first_seen: '2026-11-15'
-last_checked: '2026-11-24'
+last_checked: '2026-11-26'
 ---
 
 # StreamYard
@@ -68,3 +70,4 @@ The incumbent QnAStage hosts are already using for call-ins. QnAStage should sit
 - 2026-11-22: picked as the replacement by a host leaving X Spaces ('I will instead host YouTube panels via streamyard, where you can join the conversation'). New competitor OVI.LIVE markets directly at StreamYard users and claims StreamYard lacks 'Viewers join the stage' (see ovi-live.md). Pricing not rechecked today (last change recorded 2026-11-21).
 - 2026-11-23: an existing pilot candidate (Jimmy Mendrone, weekly Italian-citizenship Q&A #102) runs his lives on StreamYard and carries a StreamYard referral link in the description. Product updates page shows nothing new in the last 3 months; pricing not rechecked today.
 - 2026-11-24: two small complaints on X (Chromebook audio crackle on a remote co-host; a guest who lost his StreamYard link before a live debate), recorded under guest tech friction. Product updates page unchanged (latest items about 3 months old).
+- 2026-11-26: Black Friday: @Shoshi (34,051 followers) posted on 2026-11-26 'StreamYard just sent me a Black Friday deal' (terms not public). DiffVibe (read 2026-11-21) found no public StreamYard Black Friday offer, only the standing 22% yearly discount, and noted Cyber Week banner strings in the app. Treat as an emailed offer, unverified; list prices unchanged (Essential $18.99/$14.99, Core $44.99/$35.99, Advanced $88.99/$68.99).

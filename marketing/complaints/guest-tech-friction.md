@@ -2,14 +2,14 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 14
+frequency: 15
 platforms:
 - X / Twitch
 - Reddit
 - X
 - X Spaces
 first_seen: '2026-11-15'
-last_checked: '2026-11-25'
+last_checked: '2026-11-26'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -95,13 +95,19 @@ posts:
   platform: X
   severity: 1
   gist: 'Booking a live guest by hand: "Is 10pmET okay? If not, we can Go at 9pmET ... DM me and I''ll send you the streamyard link" (time-zone juggling plus a private guest link per guest).'
+- url: https://x.com/BioDustX/status/2125786100509614086
+  author: '@BioDustX (519 followers)'
+  date: '2026-11-26'
+  platform: X
+  severity: 2
+  gist: 'Viewer clipping a live show: "Jeanetta Brantley struggles with her audio on streamyard" (on-air audio failure on StreamYard, mocked publicly).'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 14 · **Theme severity:** 3/5
+**Posts found:** 15 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -119,3 +125,4 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | 2026-11-24 | X | @jasontestifies (21 followers) | 2 | Live debate delayed by guest-link handling: the guest "messaged me a little while ago for the StreamYard link because he didn't save it"; viewers' questions only "at the end". | [post](https://x.com/jasontestifies/status/2125035479338787033) |
 | 2026-11-25 | X Spaces | @blankspeaker (17,053 followers) | 2 | Spaces UI bug report: "the comment button not on screen when the request to speak button is on in a space with clipping enabled" (listeners cannot comment while waiting to speak). | [post](https://x.com/blankspeaker/status/2125400117603889360) |
 | 2026-11-25 | X | @CityLifeMMA (225 followers) | 1 | Booking a live guest by hand: "Is 10pmET okay? If not, we can Go at 9pmET ... DM me and I'll send you the streamyard link" (time-zone juggling plus a private guest link per guest). | [post](https://x.com/CityLifeMMA/status/2125389022751043898) |
+| 2026-11-26 | X | @BioDustX (519 followers) | 2 | Viewer clipping a live show: "Jeanetta Brantley struggles with her audio on streamyard" (on-air audio failure on StreamYard, mocked publicly). | [post](https://x.com/BioDustX/status/2125786100509614086) |

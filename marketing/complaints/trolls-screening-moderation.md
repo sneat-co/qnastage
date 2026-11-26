@@ -2,7 +2,7 @@
 id: trolls-screening-moderation
 theme: Trolls, caller screening and moderation load
 severity: 4
-frequency: 9
+frequency: 10
 platforms:
 - Reddit
 - X / StreamYard
@@ -10,8 +10,9 @@ platforms:
 - X / Twitch
 - X / YouTube
 - X
+- X Spaces
 first_seen: '2026-11-15'
-last_checked: '2026-11-20'
+last_checked: '2026-11-26'
 posts:
 - url: https://x.com/NYJets_Media/status/2114747882360152380
   author: '@NYJets_Media (host)'
@@ -67,13 +68,19 @@ posts:
   platform: X
   severity: 3
   gist: 'About a streamer''s call-ins: "Dean tries to find serious people to talk to. Just alot of trolls who call in."'
+- url: https://x.com/GreekAlpha369/status/2125783129390457344
+  author: '@GreekAlpha369 (4,307 followers, Spaces host)'
+  date: '2026-11-26'
+  platform: X Spaces
+  severity: 2
+  gist: 'Spaces host on a troll sent into his open Space: "has deployed his troll! ... Our TimeOut Bot will not reinstate him" (open Spaces need bots to keep trolls off the mic).'
 ---
 
 # Trolls, caller screening and moderation load
 
 Hosts get trolled on call-in shows, lack a way to vet callers behind a public link, and mis-moderate under pressure.
 
-**Posts found:** 9 · **Theme severity:** 4/5
+**Posts found:** 10 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -86,3 +93,4 @@ Hosts get trolled on call-in shows, lack a way to vet callers behind a public li
 | 2022-12-17 | Reddit | u/halfwayokay | 4 | "I want to do a live call-in show, but I am afraid of trolls calling in and slinging hate speech" ... "how is there not a dump button plug-in for OBS??" | [post](https://www.reddit.com/r/streaming/comments/zoi8vw/afraid_to_do_a_live_callin_show/) |
 | 2020-08-19 | Reddit | u/Freckles182 | 3 | Asks how to do call-ins without trolls; reply: "You're responsible for every single thing you broadcast... Allow only people you trust on the stream." | [post](https://www.reddit.com/r/Twitch/comments/icl5m5/live_call_in_trolls/) |
 | 2026-11-17 | X | @hinataw777 (viewer) | 3 | About a streamer's call-ins: "Dean tries to find serious people to talk to. Just alot of trolls who call in." | [post](https://x.com/hinataw777/status/2122697426641326105) |
+| 2026-11-26 | X Spaces | @GreekAlpha369 (4,307 followers, Spaces host) | 2 | Spaces host on a troll sent into his open Space: "has deployed his troll! ... Our TimeOut Bot will not reinstate him" (open Spaces need bots to keep trolls off the mic). | [post](https://x.com/GreekAlpha369/status/2125783129390457344) |
