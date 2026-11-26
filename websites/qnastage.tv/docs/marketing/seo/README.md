@@ -83,6 +83,7 @@ This is a brief backlog, not a publishing batch or required page list. Priority 
 | GATED | [Paid questions](pages/paid-questions.md) | `/paid-questions/`; distinguish async answers, priority and guaranteed answers. |
 | GATED | [Ticketed live events](pages/ticketed-live-events.md) | `/ticketed-live-events/`; paid admission/access control not verified available. |
 | Later / optional | [Comparisons and calculator](pages/future-tools.md) | Research candidates only; no final routes. |
+| Idea brief (26 Nov 2026) | [Practice a not-listed Q&A before going public on YouTube](pages/practice-ama-before-going-public.md) | Proposed `/guides/practice-ama-before-going-public/`; idea only, see #211. Not authorized to write or publish the article from this brief alone. |
 
 Core links: guide ↔ relevant guide; guide → hub → workflow; hub → guides; footer/pricing/workflow/audience → partners → pricing and workflow. Gated commercial briefs may inform future editorial decisions but must not become public “available now” pages. The existing [guide index source](../../../public/guides/index.html) is the eventual index entry, after approval.
 
