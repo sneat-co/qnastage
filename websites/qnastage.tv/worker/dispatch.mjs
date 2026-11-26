@@ -3,6 +3,7 @@
 // forwarded.
 import {
   pages as appPages,
+  askRoute,
   showRoute as showDocument,
   questionRoute as questionDocument,
   channelRoute as channelDocument,
@@ -32,9 +33,18 @@ const publicHeaders = {
   'Strict-Transport-Security': 'max-age=31536000',
 };
 
+function isAskDocument(path) {
+  try {
+    return askRoute.test(decodeURIComponent(path));
+  } catch {
+    return false;
+  }
+}
+
 function isRootDocument(path) {
   return (
     documentPaths.has(path) ||
+    isAskDocument(path) ||
     showDocument.test(path) ||
     questionDocument.test(path) ||
     channelDocument.test(path)

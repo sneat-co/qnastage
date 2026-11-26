@@ -28,6 +28,8 @@ const expectedDocuments = [
   '/login',
   '/sign-in-from-email-link',
   '/ask/qnastage',
+  '/ask/another-team',
+  '/ask/caf%C3%A9-studio',
 ];
 
 test('permits the registered documents at root and under /app with their original query', async () => {
@@ -87,8 +89,8 @@ test('permits the registered documents at root and under /app with their origina
   }
 });
 
-test('Team Ask only forwards the team handle', async () => {
-  for (const path of ['/ask/another-team', '/ask/qnastage/manage', '/ask']) {
+test('Ask forwards only one valid handle segment', async () => {
+  for (const path of ['/ask/qnastage/manage', '/ask', '/ask/invalid%2Fhandle', '/ask/%ZZ']) {
     const env = bindings(() => assert.fail(`app received ${path}`));
     const response = await dispatcher.fetch(new Request(origin + path), env);
     assert.equal(response.status, 404);
