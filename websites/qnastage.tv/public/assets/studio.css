@@ -26,7 +26,6 @@
   #main.studio-showcase h1 em { display: block; font: italic 500 1.035em/.99 var(--serif); letter-spacing: -.05em; color: var(--orchid); padding-bottom: .06em; }
   #main.studio-showcase h2 { font: 560 clamp(1.85rem,4cqw,2.75rem)/1.08 var(--serif); letter-spacing: -.045em; }
   #main.studio-showcase h3 { font-size: 1.12rem; font-weight: 720; letter-spacing: -.015em; }
-  #main.studio-showcase a { color: inherit; }
   #main.studio-showcase :is(button,input,select) { font: inherit; }
   #main.studio-showcase :is(button,summary,select) { cursor: pointer; }
   #main.studio-showcase button { color: inherit; }
