@@ -2,9 +2,12 @@ import { HttpParams } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
+  input,
+  type OnInit,
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -17,7 +20,7 @@ import {
   QNASTAGE_PLANNER,
   QNASTAGE_TAB_STORE,
 } from '@sneat/extension-qnastage';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, map } from 'rxjs';
 
 interface Question {
   readonly id: string;
@@ -37,19 +40,17 @@ interface Submission {
   readonly userId?: string;
 }
 
-const handle = 'qnastage';
-const path = '/ask/qnastage';
-const draftKey = 'qnastage:team-ask:submission';
+const projectHandle = 'qnastage';
 
 @Component({
-  selector: 'qnastage-team-ask-page',
+  selector: 'qnastage-ask-page',
   imports: [AuthPanelComponent, FormsModule, IonContent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content>
       <main>
         <a routerLink="/app">QnAStage</a>
-        <h1>Ask the QnAStage team</h1>
+        <h1>{{ title() }}</h1>
 
         @if (error(); as message) {
           <p role="alert">{{ message }}</p>
@@ -61,7 +62,7 @@ const draftKey = 'qnastage:team-ask:submission';
             <button type="button" [disabled]="busy()" (click)="withdraw(id)">
               Withdraw question
             </button>
-            <a routerLink="/ask/qnastage">Ask another question</a>
+            <a [routerLink]="['/ask', handle()]">Ask another question</a>
           </section>
         } @else if (page()) {
           <form (ngSubmit)="submit()">
@@ -83,13 +84,16 @@ const draftKey = 'qnastage:team-ask:submission';
                 [disabled]="!!pending()"
                 required
               />
-              I agree that QnAStage may publish this question if the team
+              I agree that QnAStage may publish this question if the Space
               approves it.
             </label>
             <button
               type="submit"
               [disabled]="
-                busy() || !consent || !text.trim() || signedIn() === undefined
+                busy() ||
+                !consent() ||
+                !text().trim() ||
+                signedIn() === undefined
               "
             >
               {{ signedIn() === false ? 'Sign in to send' : 'Send question' }}
@@ -125,9 +129,7 @@ const draftKey = 'qnastage:team-ask:submission';
 
         @if (signedIn() === false && !showSignIn()) {
           <p>
-            <a routerLink="/login" fragment="/ask/qnastage"
-              >Sign in to moderate</a
-            >
+            <a routerLink="/login" [fragment]="path()">Sign in to moderate</a>
           </p>
         }
 
@@ -215,14 +217,29 @@ const draftKey = 'qnastage:team-ask:submission';
     }
   `,
 })
-export class TeamAskPageComponent {
+export class AskPageComponent implements OnInit {
+  readonly handle = input.required<string>();
+  protected readonly title = computed(() =>
+    this.handle() === projectHandle
+      ? 'Ask the QnAStage team'
+      : 'Ask ' + this.handle(),
+  );
+  protected readonly path = computed(
+    () => '/ask/' + encodeURIComponent(this.handle()),
+  );
+  private readonly draftKey = computed(() =>
+    this.handle() === projectHandle
+      ? 'qnastage:team-ask:submission'
+      : 'qnastage:ask:submission:' + this.handle(),
+  );
+  private readonly lifecycle = inject(DestroyRef);
   private readonly api = inject(SneatApiService);
   private readonly planner = inject(QNASTAGE_PLANNER);
   private readonly tab = inject(QNASTAGE_TAB_STORE);
   private readonly router = inject(Router);
   protected readonly returnTo = computed(() => {
     const receipt = this.receipt();
-    return receipt ? path + '?question=' + receipt : path;
+    return receipt ? this.path() + '?question=' + receipt : this.path();
   });
   protected readonly signedIn = toSignal(this.planner.signedIn);
   private readonly userId = toSignal(this.planner.userID);
@@ -240,23 +257,10 @@ export class TeamAskPageComponent {
   protected readonly loadingPublic = signal(false);
   protected readonly showSignIn = signal(false);
   protected readonly pending = signal<Submission | undefined>(undefined);
-  protected text = '';
-  protected consent = false;
+  protected readonly text = signal('');
+  protected readonly consent = signal(false);
 
   constructor() {
-    const saved = this.tab.get(draftKey);
-    if (saved) {
-      try {
-        const draft = JSON.parse(saved) as Submission;
-        this.pending.set(draft);
-        this.text = draft.text;
-        this.consent = true;
-        this.showSignIn.set(!draft.userId);
-      } catch {
-        this.tab.remove(draftKey);
-      }
-    }
-    void this.loadPublic();
     effect(() => {
       const user = this.userId();
       this.moderation.set(undefined);
@@ -279,13 +283,29 @@ export class TeamAskPageComponent {
     });
   }
 
+  ngOnInit(): void {
+    const saved = this.tab.get(this.draftKey());
+    if (saved) {
+      try {
+        const draft = JSON.parse(saved) as Submission;
+        this.pending.set(draft);
+        this.text.set(draft.text);
+        this.consent.set(true);
+        this.showSignIn.set(!draft.userId);
+      } catch {
+        this.tab.remove(this.draftKey());
+      }
+    }
+    void this.loadPublic();
+  }
+
   protected async loadPublic(after?: string): Promise<void> {
     if (this.loadingPublic()) return;
     this.loadingPublic.set(true);
     try {
       const response = await firstValueFrom(
         this.api.getAsAnonymous<QuestionPage>(
-          `qnastage/ask/${handle}`,
+          `qnastage/ask/${encodeURIComponent(this.handle())}`,
           after ? new HttpParams().set('after', after) : undefined,
         ),
       );
@@ -300,11 +320,16 @@ export class TeamAskPageComponent {
 
   protected async submit(): Promise<void> {
     const consentVersion = this.page()?.consentVersion;
-    if (this.busy() || !this.consent || !this.text.trim() || !consentVersion)
+    if (
+      this.busy() ||
+      !this.consent() ||
+      !this.text().trim() ||
+      !consentVersion
+    )
       return;
     const submission = this.pending() ?? {
       requestId: crypto.randomUUID(),
-      text: this.text.trim(),
+      text: this.text().trim(),
       consentVersion,
     };
     if (submission.consentVersion !== consentVersion) {
@@ -317,16 +342,16 @@ export class TeamAskPageComponent {
     const userId = this.userId();
     if (this.signedIn() && !userId) return;
     if (submission.userId && submission.userId !== userId) {
-      this.tab.remove(draftKey);
+      this.tab.remove(this.draftKey());
       this.pending.set(undefined);
-      this.text = '';
-      this.consent = false;
+      this.text.set('');
+      this.consent.set(false);
       this.error.set('The draft belonged to a different account.');
       return;
     }
     const bound = { ...submission, userId };
     this.pending.set(bound);
-    this.tab.set(draftKey, JSON.stringify(bound));
+    this.tab.set(this.draftKey(), JSON.stringify(bound));
     if (!this.signedIn()) {
       this.showSignIn.set(true);
       return;
@@ -336,17 +361,18 @@ export class TeamAskPageComponent {
     try {
       const { id } = await firstValueFrom(
         this.api.post<{ id: string }>('qnastage/submit_ask_question', {
-          handle,
+          handle: this.handle(),
           requestId: submission.requestId,
           text: submission.text,
           consentVersion: submission.consentVersion,
         }),
       );
-      this.tab.remove(draftKey);
+      if (this.lifecycle.destroyed) return;
+      this.tab.remove(this.draftKey());
       this.pending.set(undefined);
-      this.text = '';
-      this.consent = false;
-      await this.router.navigate([path], {
+      this.text.set('');
+      this.consent.set(false);
+      await this.router.navigate(['/ask', this.handle()], {
         queryParams: { question: id },
         replaceUrl: true,
       });
@@ -361,9 +387,9 @@ export class TeamAskPageComponent {
 
   protected cancelSignIn(): void {
     this.showSignIn.set(false);
-    this.tab.remove(draftKey);
+    this.tab.remove(this.draftKey());
     this.pending.set(undefined);
-    this.consent = false;
+    this.consent.set(false);
   }
 
   protected async loadModeration(
@@ -374,7 +400,9 @@ export class TeamAskPageComponent {
     const user = this.userId();
     if (!user) return;
     try {
-      let params = new HttpParams().set('handle', handle).set('state', state);
+      let params = new HttpParams()
+        .set('handle', this.handle())
+        .set('state', state);
       if (after) params = params.set('after', after);
       const response = await firstValueFrom(
         this.api.get<QuestionPage>('qnastage/ask_moderation', params),
@@ -398,7 +426,7 @@ export class TeamAskPageComponent {
     questionId: string,
     action: 'approve' | 'reject',
   ): Promise<void> {
-    if (await this.update(questionId, action)) {
+    if ((await this.update(questionId, action)) && !this.lifecycle.destroyed) {
       await Promise.all([this.loadModeration(this.state()), this.loadPublic()]);
     }
   }
@@ -408,9 +436,12 @@ export class TeamAskPageComponent {
       this.showSignIn.set(true);
       return;
     }
-    if (await this.update(questionId, 'withdraw')) {
+    if (
+      (await this.update(questionId, 'withdraw')) &&
+      !this.lifecycle.destroyed
+    ) {
       this.showSignIn.set(false);
-      await this.router.navigate([path], { replaceUrl: true });
+      await this.router.navigate(['/ask', this.handle()], { replaceUrl: true });
       await this.loadPublic();
     }
   }
@@ -425,7 +456,7 @@ export class TeamAskPageComponent {
     try {
       await firstValueFrom(
         this.api.post('qnastage/update_ask_question', {
-          handle,
+          handle: this.handle(),
           questionId,
           action,
         }),
@@ -448,4 +479,24 @@ export class TeamAskPageComponent {
       ? { ...page, questions: [...previous.questions, ...page.questions] }
       : page;
   }
+}
+
+@Component({
+  selector: 'qnastage-ask-page-route',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [AskPageComponent],
+  template: `
+    @if (handle(); as selected) {
+      @for (handle of [selected]; track handle) {
+        <qnastage-ask-page [handle]="handle" />
+      }
+    }
+  `,
+})
+export class AskPageRouteComponent {
+  private readonly route = inject(ActivatedRoute);
+  protected readonly handle = toSignal(
+    this.route.paramMap.pipe(map((params) => params.get('handle'))),
+    { initialValue: this.route.snapshot.paramMap.get('handle') },
+  );
 }

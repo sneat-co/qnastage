@@ -288,3 +288,46 @@ func TestTeamAskPublicPageBoundsAndValidatesStorage(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalidState)
 	require.Empty(t, page.Questions)
 }
+
+func TestClaimedAskPageUsesItsSpaceAuthority(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	const handle, spaceID = "café-studio", coretypes.SpaceID("space_other")
+	manager := seedAskSpace(t, e, spaceID, "studio-owner")
+	team := seedAskSpace(t, e, teamAskHandle, "team-owner")
+	require.NoError(t, e.f.ProvisionTeamAskPage(ctx, team.UserID))
+	require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if _, err := slugs.Claim(ctx, tx, askNamespace(), handle, string(spaceID), "space"); err != nil {
+			return err
+		}
+		return write(ctx, tx, dal4qnastage.NewSpaceRecordKey(spaceID),
+			set(&dbo4qnastage.AskPage{Handle: handle, PublishedAt: e.clock.now()}, "askPage"))
+	}))
+	author := Caller{UserID: "studio-visitor", FullSignIn: true}
+	id, err := e.f.SubmitAskQuestion(ctx, author, AskSubmission{
+		Handle: handle, RequestID: "studio-visitor-request", Text: "What is next?",
+		ConsentVersion: AskConsentVersion,
+	})
+	require.NoError(t, err)
+	public, err := e.f.ReadAskPage(ctx, handle, "")
+	require.NoError(t, err)
+	require.Equal(t, handle, public.Handle)
+	require.Empty(t, public.Questions)
+	_, err = e.f.ReadAskModeration(ctx, team, handle, "", askPending)
+	require.ErrorIs(t, err, ErrAskPageNotFound)
+	pending, err := e.f.ReadAskModeration(ctx, manager, handle, "", askPending)
+	require.NoError(t, err)
+	require.Len(t, pending.Questions, 1)
+	require.NoError(t, e.f.UpdateAskQuestion(ctx, manager, AskQuestionCommand{Handle: handle, QuestionID: id, Action: "approve"}))
+	public, err = e.f.ReadAskPage(ctx, handle, "")
+	require.NoError(t, err)
+	require.Len(t, public.Questions, 1)
+	require.Equal(t, id, public.Questions[0].ID)
+	project, err := e.f.ReadAskPage(ctx, teamAskHandle, "")
+	require.NoError(t, err)
+	require.Empty(t, project.Questions)
+	require.NoError(t, e.f.UpdateAskQuestion(ctx, author, AskQuestionCommand{Handle: handle, QuestionID: id, Action: "withdraw"}))
+	public, err = e.f.ReadAskPage(ctx, handle, "")
+	require.NoError(t, err)
+	require.Empty(t, public.Questions)
+}

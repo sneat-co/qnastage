@@ -67,7 +67,7 @@ func askPageManager(ctx context.Context, tx dal.ReadTransaction, spaceID coretyp
 }
 
 func (f *Facade) resolveAskPage(ctx context.Context, tx dal.ReadTransaction, handle string, checkPublished bool) (coretypes.SpaceID, error) {
-	if handle != teamAskHandle {
+	if handle == "" || slugs.Normalize(handle) != handle {
 		return "", ErrAskPageNotFound
 	}
 	claim, err := slugs.Resolve(ctx, tx, askNamespace(), handle)
@@ -78,7 +78,8 @@ func (f *Facade) resolveAskPage(ctx context.Context, tx dal.ReadTransaction, han
 		return "", err
 	}
 	spaceID := coretypes.SpaceID(claim.TargetID)
-	if claim.Tombstoned || claim.TargetKind != "space" || spaceID != teamAskHandle {
+	if claim.Tombstoned || claim.TargetKind != "space" || coretypes.ValidateSpaceID(spaceID) != nil ||
+		((handle == teamAskHandle) != (spaceID == teamAskHandle)) {
 		return "", ErrAskPageNotFound
 	}
 	page := new(dbo4qnastage.SpaceDbo)
