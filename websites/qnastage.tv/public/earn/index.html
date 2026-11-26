@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How creators can earn — QnAStage.tv</title>
+<meta name="description" content="Estimate what your live Q&amp;A could earn from tickets, question boosts, and referrals.">
+<link rel="canonical" href="https://qnastage.tv/earn/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta property="og:site_name" content="QnAStage.tv">
+<meta property="og:title" content="How creators can earn — QnAStage.tv">
+<meta property="og:description" content="Estimate what your live Q&amp;A could earn from tickets, question boosts, and referrals.">
+<meta property="og:url" content="https://qnastage.tv/earn/">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://qnastage.tv/assets/studio/earn.webp">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/studio.css">
+<!--@include analytics-->
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body class="hands studio-design" id="top">
+<a class="skip" href="#main">Skip to content</a>
+<!--@include nav-->
+<main id="main" class="studio-showcase">
+    <section class="page-pad price-intro illustrated-hero">
+      <div><h1>How you can earn</h1><p>Explore ticket, boost and referral earnings with example rates. Tickets are sold through a separate ticketing service.</p></div>
+      <img class="hero-illustration" src="/assets/studio/earn.webp" width="900" height="600" alt="Maya hosting a live conversation with Jules.">
+    </section>
+    <nav class="page-pad commercial-tabs" aria-label="Pricing and earnings">
+      <div class="desk-tabs"><a class="desk-tab" href="/pricing/">What you pay</a><a class="desk-tab" href="/earn/" aria-current="location">How you can earn</a></div>
+    </nav>
+    <section class="page-pad earn" aria-labelledby="qna-earn-title">
+        <h2 class="sr-only" id="qna-earn-title">How you can earn</h2>
+        <div class="earn-tabs" id="qna-earn-tabs" role="tablist" aria-orientation="vertical" aria-label="Ways to earn">
+          <button class="desk-tab" type="button" id="qna-earn-tab-tickets" data-earn-tab="tickets" role="tab" aria-selected="true" aria-controls="qna-earn-tickets"><i data-lucide="ticket" aria-hidden="true"></i><span><strong>Sell tickets</strong><small>Estimate what a separately ticketed show could earn.</small></span></button>
+          <button class="desk-tab" type="button" id="qna-earn-tab-boosts" data-earn-tab="boosts" role="tab" aria-selected="false" tabindex="-1" aria-controls="qna-earn-boosts"><i data-lucide="arrow-up-circle" aria-hidden="true"></i><span><strong>Boosts</strong><small>Estimate your share of boosts spent when you take a question on air.</small></span></button>
+          <button class="desk-tab" type="button" id="qna-earn-tab-referrals" data-earn-tab="referrals" role="tab" aria-selected="false" tabindex="-1" aria-controls="qna-earn-referrals"><i data-lucide="users" aria-hidden="true"></i><span><strong>Referrals</strong><small>Preview a share of eligible hosting payments and boost earnings from referred creators.</small></span></button>
+        </div>
+        <div class="earn-panel" id="qna-earn-tickets" data-earn-panel="tickets" role="tabpanel" aria-labelledby="qna-earn-tab-tickets">
+          <div>
+            <h3>Estimate ticket earnings</h3>
+            <div class="earn-inputs">
+              <label class="earn-field"><span>Tickets sold</span><input id="qna-ticket-count" type="number" min="0" step="1" value="25" inputmode="numeric" required></label>
+              <label class="earn-field"><span>Ticket price (€)<small>VAT included</small></span><input id="qna-ticket-price" type="number" min="0" step=".01" value="20" inputmode="decimal" required></label>
+              <label class="earn-field"><span>Example VAT rate (%)</span><input id="qna-ticket-vat" type="number" min="0" max="100" step=".01" value="20" inputmode="decimal" required></label>
+            </div>
+            <p class="earn-note">This planning example assumes a 20% commission after VAT. Replace the estimate with the costs of your own ticketing service when you budget.</p>
+          </div>
+          <div class="earn-result">
+            <dl><div><dt>Ticket sales · VAT included</dt><dd id="qna-ticket-gross">€500</dd></div><div><dt>VAT</dt><dd id="qna-ticket-tax">−€83.33</dd></div><div><dt>Platform commission · 20%</dt><dd id="qna-ticket-fee">−€83.33</dd></div></dl>
+            <div class="earn-total" role="status"><span>You keep</span><strong id="qna-ticket-net">€333.34</strong></div>
+          </div>
+        </div>
+        <div class="earn-panel" id="qna-earn-boosts" data-earn-panel="boosts" role="tabpanel" aria-labelledby="qna-earn-tab-boosts" hidden>
+          <div>
+            <h3>Estimate boost earnings</h3>
+            <div class="earn-inputs">
+              <label class="earn-field"><span>Boosted questions taken on air</span><input id="qna-boost-questions" type="number" min="0" step="1" value="20" inputmode="numeric" required></label>
+              <label class="earn-field"><span>Average credits per question</span><input id="qna-boost-credits" type="number" min="0" step=".1" value="25" inputmode="decimal" required></label>
+              <label class="earn-field"><span>Example VAT rate (%)</span><input id="qna-boost-vat" type="number" min="0" max="100" step=".01" value="20" inputmode="decimal" required></label>
+            </div>
+            <p class="earn-note">The example assumes €0.10 per credit including VAT and an 80% creator share after VAT.</p>
+          </div>
+          <div class="earn-result">
+            <dl><div><dt>Audience boost spend</dt><dd id="qna-boost-gross">€50</dd></div><div><dt>VAT</dt><dd id="qna-boost-tax">−€8.33</dd></div><div><dt>Platform commission · 20%</dt><dd id="qna-boost-fee">−€8.33</dd></div></dl>
+            <div class="earn-total" role="status"><span>You keep</span><strong id="qna-boost-net">€33.34</strong></div>
+          </div>
+        </div>
+        <div class="earn-panel" id="qna-earn-referrals" data-earn-panel="referrals" role="tabpanel" aria-labelledby="qna-earn-tab-referrals" hidden>
+          <div>
+            <h3>Estimate referral earnings</h3>
+            <div class="earn-inputs">
+              <label class="earn-field"><span>Creators you refer</span><input id="qna-referral-count" type="number" min="0" step="1" value="4" inputmode="numeric" required></label>
+              <label class="earn-field"><span>Average hosting paid (€)<small>Per creator · VAT included</small></span><input id="qna-referral-hosting" type="number" min="0" step=".01" value="120" inputmode="decimal" required></label>
+              <label class="earn-field"><span>Average audience earnings (€)<small>Per creator · after VAT and commission</small></span><input id="qna-referral-audience" type="number" min="0" step=".01" value="300" inputmode="decimal" required></label>
+            </div>
+            <p class="earn-note">Use eligible activity in the 12 months after your referral code is recorded on each creator’s account.</p>
+          </div>
+          <div class="earn-result">
+            <dl><div><dt>From hosting payments · 25%</dt><dd id="qna-referral-hosting-share">€120</dd></div><div><dt>From audience earnings · 10%</dt><dd id="qna-referral-audience-share">€120</dd></div></dl>
+            <div class="earn-total" role="status"><span>You earn</span><strong id="qna-referral-net">€240</strong></div>
+          </div>
+        </div>
+      </section>
+    <section class="page-pad earn-next" aria-labelledby="qna-earn-next">
+      <h2 id="qna-earn-next">Ready to host?</h2>
+      <div>
+        <a class="action primary" href="/pricing/">View pricing</a>
+        <a class="action secondary" href="/partners/">Referral program</a>
+      </div>
+    </section>
+</main>
+<!--@include footer-->
+<script src="/assets/site.js" defer></script>
+<script src="/assets/studio-icons.js" defer></script>
+<script src="/assets/studio-earn.js" defer></script>
+</body>
+</html>

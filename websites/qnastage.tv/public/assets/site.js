@@ -144,7 +144,7 @@
   // The homepage demo follows the reader once. Direct interaction makes the
   // entire queue available immediately and lets the visitor take over.
   var experience = document.getElementById('experience-title');
-  var phoneColumn = experience && experience.closest('section').querySelector('.phone-column');
+  var phoneColumn = document.querySelector('.studio-phone') || (experience && experience.closest('section').querySelector('.phone-column'));
   if (phoneColumn) {
     if (!calm.matches && typeof Element.prototype.animate === 'function') {
       startPhoneDemo(phoneColumn);
@@ -361,4 +361,41 @@
       }
     });
   }, { threshold: 0.15 }).observe(phone);
+})();
+
+// Shared appearance preference. Leaving System selected follows device changes.
+(() => {
+  const menu = document.querySelector('.site-theme');
+  if (!menu) return;
+  const summary = menu.querySelector('summary');
+  const buttons = [...menu.querySelectorAll('[data-site-theme]')];
+  const icons = {system: '◐', light: '☼', dark: '☾'};
+  const preference = 'qnastage-site-theme';
+  function apply(theme) {
+    document.documentElement.dataset.siteTheme = theme;
+    summary.textContent = icons[theme];
+    for (const button of buttons) {
+      button.setAttribute('aria-pressed', String(button.dataset.siteTheme === theme));
+    }
+  }
+  let saved;
+  try { saved = localStorage.getItem(preference); } catch {}
+  apply(Object.hasOwn(icons, saved) ? saved : 'light');
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      const theme = button.dataset.siteTheme;
+      apply(theme);
+      try { localStorage.setItem(preference, theme); } catch {}
+      menu.open = false;
+      summary.focus({preventScroll: true});
+    });
+  }
+  menu.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    menu.open = false;
+    summary.focus({preventScroll: true});
+  });
+  document.addEventListener('click', (event) => {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+  });
 })();
