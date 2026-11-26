@@ -1,8 +1,10 @@
 package purchase4qnastage
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
@@ -73,4 +75,34 @@ func TestPurchaseRecordRejectsInvalidStoredFacts(t *testing.T) {
 			require.Empty(t, p.ID)
 		})
 	}
+}
+
+func TestPurchaseRecordRetainsOptionalOfferVersion(t *testing.T) {
+	c := newStoreCase(t)
+	legacy := fromPurchase(c.purchase)
+	raw, err := json.Marshal(legacy)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "offerVersion")
+	original, err := toPurchase(c.purchase.Scope.SpaceID, c.purchase.ID, legacy)
+	require.NoError(t, err)
+	require.Equal(t, c.purchase.Offer, original.Offer)
+
+	row := c.purchase.Settlement
+	row.Offer = s.Offer{Plan: "studio-monthly", Units: 1, PaidCents: 1750, SingleCents: 1900, OfferVersion: s.OfferStudioV1}
+	row.PaidAt = time.Date(2026, 3, 31, 12, 0, 0, 0, time.UTC)
+	row.Start, row.End = row.PaidAt, row.PaidAt.AddDate(0, 0, 30)
+	var book s.Book
+	require.NoError(t, book.ApplySettlement(row))
+	stored := fromPurchase(book[0])
+	raw, err = json.Marshal(stored)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"offerVersion":"studio-v1"`)
+	var reread dbo4qnastage.PurchaseDbo
+	require.NoError(t, json.Unmarshal(raw, &reread))
+	purchase, err := toPurchase(row.Scope.SpaceID, row.ID, &reread)
+	require.NoError(t, err)
+	require.Equal(t, row, purchase.Settlement)
+	reread.OfferVersion = s.OfferSoloV1
+	_, err = toPurchase(row.Scope.SpaceID, row.ID, &reread)
+	require.ErrorIs(t, err, s.ErrInvalid)
 }

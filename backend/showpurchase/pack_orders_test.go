@@ -33,7 +33,7 @@ func TestPackCatalogVersionsAndOriginalTerms(t *testing.T) {
 			order := p.HostedOrder{SKU: sku, PriceID: price.ID, AmountMinor: price.AmountMinor}
 			got, err := catalog.OriginalOffer(order)
 			require.NoError(t, err)
-			require.Equal(t, Offer{plan, fmt.Sprint(i), units, int(price.AmountMinor), single}, got)
+			require.Equal(t, Offer{Plan: plan, Tier: fmt.Sprint(i), Units: units, PaidCents: int(price.AmountMinor), SingleCents: single}, got)
 			current, err := SelectOffer(plan, fmt.Sprint(i))
 			require.NoError(t, err)
 			require.Equal(t, got, current)
