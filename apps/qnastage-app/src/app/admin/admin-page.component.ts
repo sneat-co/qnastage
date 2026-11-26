@@ -47,6 +47,7 @@ import {
   Switches,
 } from './admin-api';
 import { AdminFreeShowsCardComponent } from './free-shows-card.component';
+import { AdminPrivatePackOfferComponent } from './private-pack-offer.component';
 
 // /admin: the platform admin's page (founder, 2026-11-20, "Do all 7").
 // Entry: the side menu's "Admin" item (shown to the admin's email only) or
@@ -102,6 +103,7 @@ const PROBLEM_TITLES: Record<string, string> = {
     FormsModule,
     RouterLink,
     AdminFreeShowsCardComponent,
+    AdminPrivatePackOfferComponent,
     IonHeader,
     IonToolbar,
     IonButtons,
@@ -541,6 +543,9 @@ const PROBLEM_TITLES: Record<string, string> = {
 
         <!-- 2. Free-show codes -->
         <qnastage-admin-free-shows (refused)="block($event)" />
+        @if (switchesData()?.privatePackOffers) {
+          <qnastage-admin-private-pack-offer (refused)="block($event)" />
+        }
 
         <!-- 6. Lookup -->
         <ion-card data-test="lookup">

@@ -93,7 +93,9 @@ type AudienceQuote struct {
 	// Discount is the first-purchase discount decided for the presented IDs:
 	// AmountMinor stays the list price and Discount.PaidCents is what is paid.
 	// Nil when no discount ID was presented.
-	Discount *FirstDiscount `json:"discount,omitempty"`
+	Discount         *FirstDiscount    `json:"discount,omitempty"`
+	PrivatePackOffer *PrivatePackOffer `json:"privatePackOffer,omitempty"`
+	RequestID        string            `json:"requestID,omitempty"`
 }
 
 type VerifiedCheckout interface {
@@ -124,13 +126,14 @@ type AudienceCheckout struct {
 	keys           *QuoteKeys
 	admission      AdmissionPolicy
 	discounts      PackDiscounts
+	privateOffers  PrivatePackOffers
 }
 
 func NewAudienceCheckout(r PurchaseAudienceResolver, o AudienceOrderAuthority, p HostedCheckout, now func() time.Time, maxEvidenceAge time.Duration, keys *QuoteKeys, admission ...AdmissionPolicy) (*AudienceCheckout, error) {
 	if r == nil || o == nil || p == nil || now == nil || maxEvidenceAge <= 0 || keys == nil || len(keys.secrets[keys.active]) < 32 {
 		return nil, ErrInvalid
 	}
-	return &AudienceCheckout{r, o, p, now, maxEvidenceAge, keys, admissionPolicy(admission), nil}, nil
+	return &AudienceCheckout{r, o, p, now, maxEvidenceAge, keys, admissionPolicy(admission), nil, nil}, nil
 }
 
 func audienceRevision(scope Scope, locator ChannelLocator, evidence VerifiedAudience, offer Offer) string {
@@ -208,10 +211,10 @@ func (c *AudienceCheckout) verified(ctx context.Context, scope Scope, locator Ch
 }
 
 func (c *AudienceCheckout) Quote(ctx context.Context, scope Scope, locator ChannelLocator, plan, request string) (AudienceQuote, error) {
-	return c.quote(ctx, scope, locator, plan, request, nil)
+	return c.quote(ctx, scope, locator, plan, request, nil, "")
 }
 
-func (c *AudienceCheckout) quote(ctx context.Context, scope Scope, locator ChannelLocator, plan, request string, codes []string) (AudienceQuote, error) {
+func (c *AudienceCheckout) quote(ctx context.Context, scope Scope, locator ChannelLocator, plan, request string, codes []string, privateOfferID string) (AudienceQuote, error) {
 	if err := c.admission.Check(); err != nil {
 		return AudienceQuote{}, err
 	}
@@ -222,7 +225,15 @@ func (c *AudienceCheckout) quote(ctx context.Context, scope Scope, locator Chann
 	if err != nil {
 		return AudienceQuote{}, err
 	}
-	claims := quoteClaims{Binding: requestBinding(scope, locator, plan, request), Terms: o.Revision, Offer: o.Offer, Expires: o.Audience.MeasuredAt.Add(c.maxEvidenceAge).UnixNano()}
+	var promo *PrivatePackOffer
+	if privateOfferID != "" {
+		offer, effectiveRequest, err := c.privatePack(ctx, scope, o.Offer, privateOfferID, request)
+		if err != nil {
+			return AudienceQuote{}, err
+		}
+		promo, request = &offer, effectiveRequest
+	}
+	claims := quoteClaims{PrivatePackOffer: promo, Binding: requestBinding(scope, locator, plan, request), Terms: o.Revision, Offer: o.Offer, Expires: o.Audience.MeasuredAt.Add(c.maxEvidenceAge).UnixNano()}
 	if o.Offer.Recurring() {
 		claims.Reference = &RenewalReference{Platform: o.Audience.Platform, ChannelID: o.Audience.ChannelID}
 	}
@@ -234,7 +245,11 @@ func (c *AudienceCheckout) quote(ctx context.Context, scope Scope, locator Chann
 		claims.Discount = discount
 	}
 	token := c.keys.sign(claims)
-	return AudienceQuote{Platform: o.Audience.Platform, Handle: o.Audience.Handle, Subscribers: o.Audience.Subscribers, Tier: o.Offer.Tier, AmountMinor: o.Offer.PaidCents, Currency: "EUR", Plan: plan, Revision: token, Discount: discount}, nil
+	responseRequestID := ""
+	if promo != nil {
+		responseRequestID = request
+	}
+	return AudienceQuote{PrivatePackOffer: promo, RequestID: responseRequestID, Platform: o.Audience.Platform, Handle: o.Audience.Handle, Subscribers: o.Audience.Subscribers, Tier: o.Offer.Tier, AmountMinor: o.Offer.PaidCents, Currency: "EUR", Plan: plan, Revision: token, Discount: discount}, nil
 }
 
 // Confirm admits (or recovers) the order and opens its checkout. A new
@@ -275,7 +290,11 @@ func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator Cha
 		}
 		want.AdmitBefore = time.Unix(0, claims.Expires).UTC()
 		want.ConsentVersion = consent.Version
-		if err := c.reservePackDiscount(ctx, &want, key, claims.Discount); err != nil {
+		if promo := claims.PrivatePackOffer; promo != nil {
+			if err := c.bindPrivatePack(ctx, &want, key, *promo); err != nil {
+				return "", err
+			}
+		} else if err := c.reservePackDiscount(ctx, &want, key, claims.Discount); err != nil {
 			return "", err
 		}
 		admitCtx, cancel := context.WithTimeout(ctx, want.AdmitBefore.Sub(c.now()))
@@ -286,7 +305,7 @@ func (c *AudienceCheckout) Confirm(ctx context.Context, scope Scope, locator Cha
 			return "", err
 		}
 	}
-	if order.ID == "" || order.Scope != scope || order.Offer != claims.Offer || !sameDiscount(order, claims.Discount) {
+	if order.ID == "" || order.Scope != scope || order.Offer != claims.Offer || !matchesQuotedOrder(order, claims) {
 		return "", ErrPurchaseQuoteChanged
 	}
 	if order.Offer.Recurring() {

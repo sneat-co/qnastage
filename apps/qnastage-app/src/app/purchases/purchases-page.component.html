@@ -6,7 +6,18 @@
 <ion-content>
   <main>
     <a routerLink="/studio" [queryParams]="{ space: space() }">My shows</a>
-    <h1>{{ single() ? 'Single-show checkout' : 'Show purchases' }}</h1>
+    <h1>
+      {{
+        single()
+          ? 'Single-show checkout'
+          : packOffer()
+            ? 'Private pack offer'
+            : 'Show purchases'
+      }}
+    </h1>
+    @if (invalidPackOffer()) {
+      <p role="alert">This private offer link is invalid.</p>
+    }
     @if (singleShowReturn(); as outcome) {
       <qnastage-single-show-checkout-return
         [outcome]="outcome"

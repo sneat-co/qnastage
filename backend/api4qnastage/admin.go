@@ -23,6 +23,7 @@ const (
 	PathAdminProblems        = "admin/problems"
 	PathAdminLookup          = "admin/lookup"
 	PathAdminSwitches        = "admin/switches"
+	PathAdminAssignPackOffer = "admin/assign_pack_offer"
 	PathAdminFreeShows       = "admin/free_shows"
 	PathAdminCreateFreeShows = "admin/create_free_shows"
 	PathAdminRevokeFreeShows = "admin/revoke_free_shows"
@@ -66,6 +67,17 @@ func (a *API) adminRoutes(mux *http.ServeMux) {
 	read(PathAdminFreeShows, func(ctx context.Context, _ http.ResponseWriter, _ *http.Request, s *admin4qnastage.Service) (any, error) {
 		return s.ListFreeShows(ctx)
 	})
+	mux.HandleFunc(RoutePrefix+PathAdminAssignPackOffer, a.admin(http.MethodPost, func(ctx context.Context, w http.ResponseWriter, r *http.Request, s *admin4qnastage.Service) (any, error) {
+		r, c, err := caller(w, r)
+		if err != nil {
+			return nil, err
+		}
+		var body admin4qnastage.AssignPrivatePackOfferRequest
+		if err := decodeBody(w, r, &body); err != nil {
+			return nil, err
+		}
+		return s.AssignPrivatePackOffer(ctx, c.UserID, body)
+	}))
 	mux.HandleFunc(RoutePrefix+PathAdminCreateFreeShows, a.admin(http.MethodPost, func(ctx context.Context, w http.ResponseWriter, r *http.Request, s *admin4qnastage.Service) (any, error) {
 		r, c, err := caller(w, r) // the admin's own user ID: the code's creator
 		if err != nil {
@@ -174,6 +186,7 @@ func (a *API) adminConfig() admin4qnastage.Config {
 	}
 	sw.CheckoutAdmissionStopped = o.PurchaseAdmission.Stopped
 	sw.Discounts = o.FirstDiscounts != nil && o.ChannelDiscounts != nil
+	sw.PrivatePackOffers = o.Admin.PrivatePackOffers != nil && !sw.CheckoutAdmissionStopped
 	if sw.PackMode == "" && o.ShowPurchases != nil {
 		sw.PackMode = "test"
 		if sw.LivePayments {

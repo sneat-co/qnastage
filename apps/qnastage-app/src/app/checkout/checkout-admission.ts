@@ -98,6 +98,7 @@ export const purchaseEntryGuard: CanActivateFn = async (route, state) => {
   const injector = inject(Injector);
   if (
     offer &&
+    !params.has('packOffer') &&
     params.get('billing') !== '1' &&
     !['success', 'cancel'].includes(params.get('singleShowCheckout') ?? '')
   ) {

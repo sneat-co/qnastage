@@ -45,6 +45,11 @@ function fakeApi(over: Partial<AdminApi> = {}) {
       target: 'email' in req ? req.email : req.channelID,
     })),
     revokeFreeShows: vi.fn(async () => undefined),
+    assignPrivatePackOffer: vi.fn(async () => ({
+      id: 'offer-1',
+      plan: 'pack5' as const,
+      paidMinor: 100,
+    })),
     ...over,
   } as unknown as AdminApi & {
     freeShows: ReturnType<typeof vi.fn>;
