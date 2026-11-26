@@ -49,6 +49,31 @@ describe('broadcast layout controls', () => {
     expect(speaker?.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('offers Question focus only when the broadcast supports it', async () => {
+    const post = vi.fn(() => of({}));
+    TestBed.configureTestingModule({
+      imports: [StreamLayoutControlsComponent],
+      providers: [{ provide: SneatApiService, useValue: { post } }],
+    });
+    const fixture = TestBed.createComponent(StreamLayoutControlsComponent);
+    fixture.componentRef.setInput('code', 'rc8zf4');
+    fixture.componentRef.setInput('connected', true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Question focus');
+
+    fixture.componentRef.setInput('questionFocusAvailable', true);
+    fixture.detectChanges();
+    const questionFocus = Array.from<HTMLElement>(
+      fixture.nativeElement.querySelectorAll('ion-button'),
+    ).find((button) => button.textContent?.includes('Question focus'));
+    questionFocus?.click();
+    await fixture.whenStable();
+    expect(post).toHaveBeenCalledExactlyOnceWith('qnastage/set_stream_layout', {
+      code: 'rc8zf4',
+      preset: 'question-focus',
+    });
+  });
+
   it('disables the controls while the show desk reconnects', () => {
     const post = vi.fn(() => of({}));
     TestBed.configureTestingModule({

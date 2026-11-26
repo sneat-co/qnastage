@@ -268,11 +268,12 @@ type HostBoardAnswer struct {
 	// StreamInstances names the live stream's instances (landscape, and
 	// vertical when asked for), so the host's call client can tell the
 	// provider's live-streaming events apart (A15).
-	StreamInstances       *StreamInstanceIDs `json:"streamInstances,omitempty"`
-	StreamLayoutAvailable bool               `json:"streamLayoutAvailable,omitempty"`
-	CurrentStreamLayout   StreamLayoutPreset `json:"currentStreamLayout,omitempty"`
-	Demo                  bool               `json:"demo,omitempty"`
-	DemoCaps              *DemoCaps          `json:"demoCaps,omitempty"`
+	StreamInstances              *StreamInstanceIDs `json:"streamInstances,omitempty"`
+	StreamLayoutAvailable        bool               `json:"streamLayoutAvailable,omitempty"`
+	CurrentStreamLayout          StreamLayoutPreset `json:"currentStreamLayout,omitempty"`
+	StreamQuestionFocusAvailable bool               `json:"streamQuestionFocusAvailable,omitempty"`
+	Demo                         bool               `json:"demo,omitempty"`
+	DemoCaps                     *DemoCaps          `json:"demoCaps,omitempty"`
 	// Video: the show's level is video, so the dashboard shows its video
 	// controls without reading show_by_code.
 	Video bool `json:"video,omitempty"`
@@ -404,6 +405,9 @@ func (f *Facade) HostBoardByCode(ctx context.Context, caller Caller, code string
 			answer.StreamInstances = f.streamInstanceIDs(ctx, show, s)
 			if setter, ok := f.streamer.(StreamLayoutSetter); ok && answer.Role == StaffRoleHost {
 				answer.StreamLayoutAvailable = setter.StreamLayoutAvailable()
+				if focus, ok := setter.(StreamQuestionFocusSetter); ok && answer.StreamLayoutAvailable {
+					answer.StreamQuestionFocusAvailable = focus.StreamQuestionFocusAvailable()
+				}
 				if reader, ok := setter.(interface {
 					CurrentStreamLayout(dal4qnastage.ShowRef) StreamLayoutPreset
 				}); ok && answer.StreamLayoutAvailable {

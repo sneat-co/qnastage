@@ -238,6 +238,7 @@
             <qnastage-stream-layout-controls
               [code]="showCode"
               [currentLayout]="live.currentStreamLayout"
+              [questionFocusAvailable]="!!live.streamQuestionFocusAvailable"
               [connected]="staff.$connected()"
               (settled)="staff.read()"
             />

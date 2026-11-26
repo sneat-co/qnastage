@@ -83,7 +83,8 @@ export interface WaitingVideo extends ReviewedMediaTags {
   readonly aiText?: string;
 }
 
-export type StreamLayoutPreset = 'automatic' | 'side-by-side' | 'speaker-focus';
+export type StreamLayoutPreset =
+  'automatic' | 'side-by-side' | 'speaker-focus' | 'question-focus';
 
 /**
  * `GET qnastage/host/{code}/board` (signed in; host, moderator or organiser).
@@ -137,6 +138,7 @@ export interface HostBoardAnswer extends BoardLabels {
   readonly verticalStatus?: 'failed';
   readonly streamLayoutAvailable?: boolean;
   readonly currentStreamLayout?: StreamLayoutPreset;
+  readonly streamQuestionFocusAvailable?: boolean;
   /** The live stream's instance IDs, for the Studio status line (A15). */
   readonly streamInstances?: {
     readonly landscape: string;

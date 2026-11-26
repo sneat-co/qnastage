@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   inject,
   input,
   output,
@@ -19,6 +20,7 @@ const layouts = [
   { key: 'automatic', label: 'Automatic' },
   { key: 'side-by-side', label: 'Side by side' },
   { key: 'speaker-focus', label: 'Speaker focus' },
+  { key: 'question-focus', label: 'Question focus' },
 ] as const satisfies readonly { key: StreamLayoutPreset; label: string }[];
 type Layout = (typeof layouts)[number];
 
@@ -32,7 +34,7 @@ type Layout = (typeof layouts)[number];
         <ion-card-title>Broadcast layout</ion-card-title>
       </ion-card-header>
       <ion-card-content>
-        @for (layout of layouts; track layout.key) {
+        @for (layout of availableLayouts(); track layout.key) {
           <ion-button
             size="small"
             [attr.aria-pressed]="currentLayout() === layout.key"
@@ -54,7 +56,12 @@ export class StreamLayoutControlsComponent {
   readonly connected = input.required<boolean>();
   readonly currentLayout = input<StreamLayoutPreset>();
   readonly settled = output<void>();
-  protected readonly layouts = layouts;
+  readonly questionFocusAvailable = input(false);
+  protected readonly availableLayouts = computed(() =>
+    layouts.filter(
+      ({ key }) => key !== 'question-focus' || this.questionFocusAvailable(),
+    ),
+  );
   protected readonly busy = signal(false);
   protected readonly notice = signal('');
   private readonly api = inject(SneatApiService);

@@ -422,6 +422,7 @@ func (f *Facade) HideQuestion(ctx context.Context, caller Caller, req QuestionRe
 	if err != nil {
 		return nil, err
 	}
+	f.hintStreamQuestion(ctx, req.Show)
 	return result, nil
 }
 
@@ -523,5 +524,6 @@ func (f *Facade) RemoveOwnQuestion(ctx context.Context, caller Caller, req Quest
 	if err != nil {
 		return nil, err
 	}
+	f.hintStreamQuestion(ctx, req.Show)
 	return result, f.purgeAfter(ctx, req.Show, req.QuestionID, result)
 }
