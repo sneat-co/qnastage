@@ -27,24 +27,9 @@ type Offer struct {
 }
 
 const (
-	OfferSoloV1       = "solo-v1"
-	OfferStudioV1     = "studio-v1"
-	planSoloMonthly   = "solo-monthly"
-	planStudioMonthly = "studio-monthly"
+	OfferSoloV1   = "solo-v1"
+	OfferStudioV1 = "studio-v1"
 )
-
-// monthlySubscriptionOffer freezes the commercial terms associated with the
-// new monthly provider SKUs. They carry no legacy audience-tier entitlement.
-func monthlySubscriptionOffer(version string) (Offer, error) {
-	switch version {
-	case OfferSoloV1:
-		return Offer{Plan: planSoloMonthly, Units: 1, PaidCents: 1100, SingleCents: 1200, OfferVersion: version}, nil
-	case OfferStudioV1:
-		return Offer{Plan: planStudioMonthly, Units: 1, PaidCents: 1750, SingleCents: 1900, OfferVersion: version}, nil
-	default:
-		return Offer{}, ErrInvalid
-	}
-}
 
 // DemoShowCents is the EUR price of one paid demo show (L37), whatever the
 // audience: a demo has the free demo's limits.
@@ -98,11 +83,11 @@ func SelectOffer(plan, tier string) (Offer, error) {
 // cannot reprice a delivered show.
 func (o Offer) SubscriptionUnitCentsV1() (int, error) {
 	if o.OfferVersion != "" {
-		want, err := monthlySubscriptionOffer(o.OfferVersion)
-		if err != nil || o != want {
+		term, err := o.versionedTerm()
+		if err != nil || term.Interval == "" {
 			return 0, ErrConflict
 		}
-		return want.PaidCents, nil
+		return term.TotalCents / term.Units, nil
 	}
 	single, err := singleShowCentsV1(o.Tier)
 	if err != nil || o.SingleCents != single {
@@ -125,16 +110,11 @@ func (o Offer) SubscriptionUnitCentsV1() (int, error) {
 }
 
 func (o Offer) Recurring() bool {
-	switch o.OfferVersion {
-	case "":
+	if o.OfferVersion == "" {
 		return o.Plan == "weekly" || o.Plan == "monthly"
-	case OfferSoloV1:
-		return o.Plan == planSoloMonthly
-	case OfferStudioV1:
-		return o.Plan == planStudioMonthly
-	default:
-		return false
 	}
+	term, err := o.versionedTerm()
+	return err == nil && term.Interval != ""
 }
 
 // anniversary preserves the original UTC day where possible, clamping Jan 31

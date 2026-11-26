@@ -22,8 +22,8 @@ const I18N = process.env.QNASTAGE_I18N_DIR || 'i18n';
 
 const read = (f) => fs.readFileSync(f, 'utf8');
 const bands = JSON.parse(read('prices.json'));
-// Display prices for the Solo Creator and Studio preview. Checkout has its own catalogue.
-const studioOffers = JSON.parse(read('studio-pricing.json'));
+// The website previews the same frozen amounts the backend verifies.
+const studioOffers = JSON.parse(read('../../backend/showpurchase/studio-pricing-v1.json'));
 // GA4 measurement ID: one place, analytics.json. Empty = no gtag script, no banner.
 const gaId = JSON.parse(read('analytics.json')).ga4MeasurementId || '';
 if (gaId && !/^G-[A-Z0-9]+$/.test(gaId)) throw new Error(`analytics.json: bad ga4MeasurementId ${gaId}`);
