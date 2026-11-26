@@ -285,7 +285,7 @@ export class TeamAskPageComponent {
     try {
       const response = await firstValueFrom(
         this.api.getAsAnonymous<QuestionPage>(
-          'qnastage/ask/' + handle,
+          `qnastage/ask/${handle}`,
           after ? new HttpParams().set('after', after) : undefined,
         ),
       );

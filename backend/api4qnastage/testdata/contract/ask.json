@@ -1,0 +1,19 @@
+{
+  "status": 200,
+  "headers": {
+    "Access-Control-Allow-Origin": "*",
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "handle": "qnastage",
+    "consentVersion": "ask-publication-v1",
+    "questions": [
+      {
+        "id": "q_nYYtJT1XSm4jMXfnRj",
+        "text": "When is the next show?",
+        "at": "2026-11-20T18:00:13.2Z"
+      }
+    ]
+  }
+}

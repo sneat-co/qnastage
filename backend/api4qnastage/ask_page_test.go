@@ -16,7 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestTeamAskRoutes(t *testing.T) {
+func teamAskScenario(t *testing.T) []recorded {
+	t.Helper()
 	e := newEnv(t)
 	const team, author = "qnastage", uidViewerA
 	const public = "ask/" + team
@@ -76,7 +77,7 @@ func TestTeamAskRoutes(t *testing.T) {
 	command := f.AskQuestionCommand{Handle: team, QuestionID: receipt.ID, Action: "approve"}
 	const update = "update_ask_question"
 	require.Equal(t, http.StatusNotFound, e.do(http.MethodPost, update, author, encode(command)).Code)
-	e.must(http.MethodPost, update, uidOwner, encode(command))
+	approved := e.must(http.MethodPost, update, uidOwner, encode(command))
 	published := e.must(http.MethodGet, public, "", "")
 	require.Contains(t, published.Body.String(), text)
 	for _, field := range []string{"authorUserId", "createdAt", "consentedAt", "mediaRef", "state"} {
@@ -89,4 +90,10 @@ func TestTeamAskRoutes(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, e.do(http.MethodPost, update, uidOwner, encode(command)).Code)
 	e.must(http.MethodPost, update, author, encode(command))
 	e.must(http.MethodPost, update, author, encode(command))
+	return []recorded{
+		{"ask", published},
+		{"ask_moderation", queue},
+		{submit, first},
+		{update, approved},
+	}
 }
