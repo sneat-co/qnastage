@@ -7,23 +7,20 @@ import { test } from 'node:test';
 const root = new URL('./', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 
-test('each localized price row shows the allowance for its own checkout bracket', () => {
+test('localized homepages preview show plans and detailed pricing rows match their checkout bracket', () => {
   execFileSync(process.execPath, ['build.mjs'], { cwd: root });
   const allowances = [300, 600, 900, 1200, 1500, 1800];
   for (const lang of ['en', 'de', 'es', 'fr', 'pt-br', 'ru']) {
     const prefix = lang === 'en' ? '' : lang + '/';
     const units = lang === 'en' ? '{minutes} person-minutes' : JSON.parse(read('i18n/' + lang + '/common.json'))['{minutes} person-minutes'];
     const number = new Intl.NumberFormat(lang, { useGrouping: 'always' });
-    // Home page: compact 3-column table linking each audience tier to /checkout?tier=N
     const homeHtml = read('dist/' + prefix + 'index.html');
-    const compactTable = homeHtml.match(/<table class="price-comparison price-compact"[^>]*>([\s\S]*?)<\/table>/)?.[1];
-    assert.ok(compactTable, lang + ' home compact table');
-    const compactRows = [...compactTable.matchAll(/<tr><th scope="row">([\s\S]*?)<\/tr>/g)];
-    assert.equal(compactRows.length, allowances.length);
-    compactRows.forEach((row, i) => {
-      assert.ok(row[1].includes('<small class="price-allowance">' + units.replace('{minutes}', number.format(allowances[i])) + '</small>'));
-      assert.match(row[1], new RegExp('href="/checkout\\?tier=' + i + '(?:&amp;lang=|")'));
-    });
+    const homePricing = homeHtml.match(/<section class="pricing pricing-home[^>]*>([\s\S]*?)<\/section>/)?.[1];
+    assert.ok(homePricing, lang + ' homepage pricing');
+    assert.match(homePricing, /<li>Solo Creator <span>/);
+    assert.match(homePricing, /<li>Studio <span>/);
+    assert.ok(homePricing.includes('href="/' + prefix + 'pricing/#qna-pay-title"'));
+    assert.doesNotMatch(homePricing, /price-comparison|checkout\?tier=|person-minutes/);
     // Pricing page: full comparison table linking each tier to /checkout?tier=N&plan=pack5
     const pricingHtml = read('dist/' + prefix + 'pricing/index.html');
     const fullTable = pricingHtml.match(/<table class="price-comparison"[^>]*>([\s\S]*?)<\/table>/)?.[1];
