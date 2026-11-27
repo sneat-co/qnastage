@@ -2,15 +2,16 @@
 id: questions-lost-in-chat
 theme: Questions lost in fast-moving chat
 severity: 4
-frequency: 12
+frequency: 13
 platforms:
 - Reddit
 - X
 - X / StreamYard
 - X / StreamYard + YouTube
 - X / TikTok LIVE
+- X / Weverse LIVE
 first_seen: '2026-11-15'
-last_checked: '2026-11-22'
+last_checked: '2026-11-27'
 posts:
 - url: https://x.com/Juangcruz20/status/2108703826123640872
   author: '@Juangcruz20'
@@ -84,13 +85,19 @@ posts:
   platform: X
   severity: 2
   gist: 'To a sports show host: "why don''t yall pay attention to the live chat during the show? Yall need a moderator"'
+- url: https://x.com/AHOFonWeverse/status/2125840522858426618
+  author: '@AHOFonWeverse (16,227 followers; translating a K-pop idol''s Weverse message)'
+  date: '2026-11-26'
+  platform: X / Weverse LIVE
+  severity: 2
+  gist: 'Host after a livestream: "Since the phone was far away and I couldn''t see the chat, I kept squinting my eyes" (the host could not read viewer messages live).'
 ---
 
 # Questions lost in fast-moving chat
 
 Viewers' questions scroll away before the host sees them; hosts apologise for missing them; studio tools do not show every incoming comment.
 
-**Posts found:** 12 · **Theme severity:** 4/5
+**Posts found:** 13 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -106,3 +113,4 @@ Viewers' questions scroll away before the host sees them; hosts apologise for mi
 | 2026-09-12 | Reddit | u/OpenAstronaut4756 (OP), u/juliexfett (reply) | 3 | "if someone actually asks a genuine question in there, it just scrolls past and the streamer never sees it." Viewer reply: "my question or comment usually gets buried... I'll leave it 5 or so minutes before reposting. 3rd time I just give up." | [post](https://www.reddit.com/r/Twitch/comments/1we4cwv/does_anyone_else_feel_like_real_questions_get/) |
 | 2025-05-07 | Reddit | OP n/a; u/kissmyAlexibuns, u/FerretBomb (replies) | 3 | "Twitch chat goes too fast — how do you all keep up with questions while streaming?" Replies: "if I miss a comment or question just repeat it in a bit"; one uses a Chatty highlights window "as a question-catcher". | [post](https://www.reddit.com/r/Twitch/comments/1kgusxz/twitch_chat_goes_too_fast_how_do_you_all_keep_up/) |
 | 2026-11-20 | X | @bigomar2424 (viewer) | 2 | To a sports show host: "why don't yall pay attention to the live chat during the show? Yall need a moderator" | [post](https://x.com/bigomar2424/status/2123865529169416684) |
+| 2026-11-26 | X / Weverse LIVE | @AHOFonWeverse (16,227 followers; translating a K-pop idol's Weverse message) | 2 | Host after a livestream: "Since the phone was far away and I couldn't see the chat, I kept squinting my eyes" (the host could not read viewer messages live). | [post](https://x.com/AHOFonWeverse/status/2125840522858426618) |

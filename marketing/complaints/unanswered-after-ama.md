@@ -2,13 +2,14 @@
 id: unanswered-after-ama
 theme: Questions left unanswered after AMAs and lives
 severity: 3
-frequency: 8
+frequency: 9
 platforms:
 - X
 - X / YouTube live
 - X Spaces
+- X / TikTok LIVE
 first_seen: '2026-11-15'
-last_checked: '2026-11-21'
+last_checked: '2026-11-27'
 posts:
 - url: https://x.com/cchronobreakk/status/2119419735003578640
   author: '@cchronobreakk'
@@ -58,13 +59,19 @@ posts:
   platform: X
   severity: 2
   gist: 'About an "ask him anything" stream: "He also didn''t answer my question about aliens and went on a tangent... this stream was hard to watch"'
+- url: https://x.com/TheIEPCoach1/status/2125983226598437093
+  author: '@TheIEPCoach1 (117 followers, special-education advocate)'
+  date: '2026-11-26'
+  platform: X / TikTok LIVE
+  severity: 2
+  gist: '"I had more questions than time in this session, five to seven more that I didn''t get to. I''ll answer them in the next session." (live Q&A on TikTok)'
 ---
 
 # Questions left unanswered after AMAs and lives
 
 Viewers chase hosts afterwards because their AMA/live question was never answered or the session ended first.
 
-**Posts found:** 8 · **Theme severity:** 3/5
+**Posts found:** 9 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -76,3 +83,4 @@ Viewers chase hosts afterwards because their AMA/live question was never answere
 | 2026-09-25 | X / YouTube live | @attackdog166816 | 2 | "You never answered my question during this stream... I asked you multiple times." | [post](https://x.com/attackdog166816/status/2103577613822251093) |
 | 2026-11-15 | X | @digigibe | 2 | Portuguese: viewer says the host of a live Q&A deliberately ignored the many comments asking about one topic ("IGNORAR de PROPÓSITO os comentários"); trust lost when popular questions are skipped. | [post](https://x.com/digigibe/status/2121756203885764961) |
 | 2026-11-20 | X | @007PanDemetrios (343 followers, viewer) | 2 | About an "ask him anything" stream: "He also didn't answer my question about aliens and went on a tangent... this stream was hard to watch" | [post](https://x.com/007PanDemetrios/status/2123612715474366725) |
+| 2026-11-26 | X / TikTok LIVE | @TheIEPCoach1 (117 followers, special-education advocate) | 2 | "I had more questions than time in this session, five to seven more that I didn't get to. I'll answer them in the next session." (live Q&A on TikTok) | [post](https://x.com/TheIEPCoach1/status/2125983226598437093) |

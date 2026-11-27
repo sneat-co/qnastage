@@ -16,8 +16,9 @@ verdict: Production tool for Mac creators; could coexist with QnAStage. Low thre
 sources:
 - https://support.ecamm.com/en/articles/4494648-interview-mode-faq
 - https://ecamm.com/mac/ecammlive/pro.html
+- https://www.ecamm.com/blackfriday/
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-27'
 ---
 
 # Ecamm Live
@@ -43,3 +44,6 @@ Production tool for Mac creators; could coexist with QnAStage. Low threat.
 ## Sources
 - https://support.ecamm.com/en/articles/4494648-interview-mode-faq
 - https://ecamm.com/mac/ecammlive/pro.html
+
+## Updates
+- 2026-11-27: Black Friday sale (read on ecamm.com/blackfriday on 2026-11-27): 40% off the first year of an annual plan for new customers, 24-30 Nov 2026: Standard $9.60/mo ($115.20 first year, list $16/mo annual), Pro $19.20/mo ($230.40, list $32/mo annual); renews at the regular annual price; free December training sessions included. First-year promotion, not a list-price change.
