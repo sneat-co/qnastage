@@ -11,6 +11,7 @@ import {
   type OnDestroy,
   type OnInit,
   signal,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -373,12 +374,28 @@ export class AskPageComponent implements OnInit, OnDestroy {
     void this.loadPublic();
   }
 
-  /** Set on leave, so a read still in flight cannot write the next page's head. */
-  private destroyed = false;
+  /**
+   * False once the page is left, so a read still in flight cannot write the
+   * next page's head. Ionic's router outlet keeps a page alive on forward
+   * navigation without destroying it, so its route wrapper calls leave() and
+   * enter() too.
+   */
+  private active = true;
+
+  /** Leaving the page (destroyed, or cached by Ionic): the defaults come back. */
+  leave(): void {
+    this.active = false;
+    resetAskMeta(this.head);
+  }
+
+  /** Coming back to a cached page: its head again, once the page has loaded. */
+  enter(): void {
+    this.active = true;
+    if (this.page()) applyAskMeta(this.head, askMeta(this.handle()));
+  }
 
   ngOnDestroy(): void {
-    this.destroyed = true;
-    resetAskMeta(this.head);
+    this.leave();
   }
 
   protected async loadPublic(after?: string): Promise<void> {
@@ -395,7 +412,7 @@ export class AskPageComponent implements OnInit, OnDestroy {
       this.error.set('');
       // The edge renders this head for crawlers; the same one here keeps
       // in-app navigation consistent. Only a page that exists gets it.
-      if (!this.destroyed) applyAskMeta(this.head, askMeta(this.handle()));
+      if (this.active) applyAskMeta(this.head, askMeta(this.handle()));
     } catch {
       this.error.set('The Ask page is unavailable. Try again.');
     } finally {
@@ -577,6 +594,16 @@ export class AskPageComponent implements OnInit, OnDestroy {
 })
 export class AskPageRouteComponent {
   private readonly route = inject(ActivatedRoute);
+  private readonly askPage = viewChild(AskPageComponent);
+
+  // Ionic lifecycle: the outlet keeps this page alive under the next one.
+  ionViewWillLeave(): void {
+    this.askPage()?.leave();
+  }
+
+  ionViewWillEnter(): void {
+    this.askPage()?.enter();
+  }
   protected readonly handle = toSignal(
     this.route.paramMap.pipe(map((params) => params.get('handle'))),
     { initialValue: this.route.snapshot.paramMap.get('handle') },
