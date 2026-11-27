@@ -2,14 +2,15 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 15
+frequency: 17
 platforms:
 - X / Twitch
 - Reddit
 - X
 - X Spaces
+- X / StreamYard
 first_seen: '2026-11-15'
-last_checked: '2026-11-26'
+last_checked: '2026-11-27'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -101,13 +102,25 @@ posts:
   platform: X
   severity: 2
   gist: 'Viewer clipping a live show: "Jeanetta Brantley struggles with her audio on streamyard" (on-air audio failure on StreamYard, mocked publicly).'
+- url: https://x.com/CryptAncap/status/2126152534372876332
+  author: '@CryptAncap (3,558 followers)'
+  date: '2026-11-27'
+  platform: X / StreamYard
+  severity: 3
+  gist: 'Would-be guest on a weekly show: "I tried to join once in the past but was unable to get StreamYard to properly detect my microphone & OBS virtual camera on my Linux machine."'
+- url: https://x.com/JDtheBotGuy/status/2126028278787969053
+  author: '@JDtheBotGuy (806 followers, podcast host)'
+  date: '2026-11-26'
+  platform: X / StreamYard
+  severity: 2
+  gist: '"I uninstalled Voicemod from my Mac. It was causing StreamYard drops and other problems ... If StreamYard keeps dropping on you, look at your audio add-ons."'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 15 · **Theme severity:** 3/5
+**Posts found:** 17 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -126,3 +139,5 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | 2026-11-25 | X Spaces | @blankspeaker (17,053 followers) | 2 | Spaces UI bug report: "the comment button not on screen when the request to speak button is on in a space with clipping enabled" (listeners cannot comment while waiting to speak). | [post](https://x.com/blankspeaker/status/2125400117603889360) |
 | 2026-11-25 | X | @CityLifeMMA (225 followers) | 1 | Booking a live guest by hand: "Is 10pmET okay? If not, we can Go at 9pmET ... DM me and I'll send you the streamyard link" (time-zone juggling plus a private guest link per guest). | [post](https://x.com/CityLifeMMA/status/2125389022751043898) |
 | 2026-11-26 | X | @BioDustX (519 followers) | 2 | Viewer clipping a live show: "Jeanetta Brantley struggles with her audio on streamyard" (on-air audio failure on StreamYard, mocked publicly). | [post](https://x.com/BioDustX/status/2125786100509614086) |
+| 2026-11-27 | X / StreamYard | @CryptAncap (3,558 followers) | 3 | Would-be guest on a weekly show: "I tried to join once in the past but was unable to get StreamYard to properly detect my microphone & OBS virtual camera on my Linux machine." | [post](https://x.com/CryptAncap/status/2126152534372876332) |
+| 2026-11-26 | X / StreamYard | @JDtheBotGuy (806 followers, podcast host) | 2 | "I uninstalled Voicemod from my Mac. It was causing StreamYard drops and other problems ... If StreamYard keeps dropping on you, look at your audio add-ons." | [post](https://x.com/JDtheBotGuy/status/2126028278787969053) |

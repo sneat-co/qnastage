@@ -21,8 +21,9 @@ sources:
 - https://x.com/TheTekShow/status/2122181207412928787
 - https://pricingsaas.com/companies/restream/diffs/2026W09
 - https://x.com/HitishiTheFox/status/2125757245917151414
+- https://join.restream.io/partners
 first_seen: '2026-11-15'
-last_checked: '2026-11-26'
+last_checked: '2026-11-27'
 ---
 
 # Restream Studio
@@ -57,3 +58,4 @@ Source: https://restream.io/learn/whats-new/
 - 2026-11-21: no price change: PricingSaaS Pulse's 2026-11-16 capture still lists Standard $16, Professional $39, Business $199, Clips add-ons $19 (Standard) and $59 (Business). Instagram Live connector (2026-11-03) and full chat history (2026-11-09) were recorded on 2026-11-15; Restream promoted the Instagram update with a live demo and Q&A on LinkedIn around 2026-11-12.
 - 2026-11-24: 2026-11-23 changelog: poll results from Webinar and Studio events now kept in post-stream analytics (votes per answer, percentages, CSV export; named votes for Webinar registrants, multistream votes anonymised). Polls only, still no audience question queue or viewer call-ins. No price change seen.
 - 2026-11-26: no new changelog entry since 2026-11-23 (poll analytics). User complaint: @HitishiTheFox (2,110 followers) 'last time i used that i was hit with major stream delay and lag, and at some point it stopped streaming all together' (2026-11-26). No price change seen.
+- 2026-11-27: partner landing page (read 2026-11-27) shows 'Claim 30% Off Today – Limited Time Offer!' on yearly plans: Standard $11/mo (billed $133, was $16), Professional $29/mo (billed $329, was $39), Business $139/mo (billed $1,673, was $199). No end date shown; restream.io/pricing shows no Black Friday offer. Treat as a time-limited promotion, not a list-price change. Complaint thread continues: @NoxKingVT asked whether Restream caused @HitishiTheFox's lag (https://x.com/NoxKingVT/status/2125809590432645143).
