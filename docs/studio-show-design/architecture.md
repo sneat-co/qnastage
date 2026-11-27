@@ -160,7 +160,7 @@ The MVP stable link is the **text mark** in the footer band. After the X1 fix (#
 ## 8. Reliability, security, observability
 
 - **Idempotency:** control commands carry request IDs (existing pattern, e.g. `rq-…` in api tests). Stage writes are one plan per transaction attempt (`CallInStageWrite`: "never reuse a plan across retries").
-- **Ordering:** drafts #63/#64 cover start/end fencing.
+- **Ordering:** the draft notes [`VIDEO_START_END_FENCE.md`](../../scripts/VIDEO_START_END_FENCE.md) and [`VIDEO_ROOM_LIFECYCLE_CONTRACT.md`](../../scripts/VIDEO_ROOM_LIFECYCLE_CONTRACT.md) (from closed #63/#64) cover start/end fencing.
 - **Recovery:** #123 (open) adopts a running Daily stream after a backend restart. A portrait failure leaves landscape live (lane contract). Destination retry is R8.8b, P1.
 - **Reconnect:** the Studio and show pages rebuild from the stamp plus the board (stateless tab).
 - **Key secrecy:** keys go only server to server in `rtmpUrl`. They are never stored in room `streaming_endpoints` and never logged; Daily error events truncate URLs to the host. Never move the stream start to the browser (daily-js exposes `rtmpUrl`). Still unknown: whether the Daily dashboard shows the URL (S7). sneat-firebase#119 makes videostreaming server-only in the rules.

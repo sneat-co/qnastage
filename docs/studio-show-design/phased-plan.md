@@ -78,7 +78,7 @@ Empty. AP-3 approved B1–B4, and they are now Phase A tasks A13–A16.
 | C2  | Host/guest public profiles, follow                                                                                                                                                                                                                                    | R10.4 P3         | Contactus               | M   |
 | C3  | Series / recurring via Calendarius recurrence                                                                                                                                                                                                                         | R3.1b–R3.7 P3    | —                       | L   |
 | C5  | Audience polls with stream-time open/close and delayed results                                                                                                                                                                                                        | R6.11 P5         | poll ownership decision | L   |
-| C6  | Twitch preset / per-destination status / follower reader (#103)                                                                                                                                                                                                       | default post-MVP | —                       | M   |
+| C6  | Twitch preset / per-destination status / follower reader ([twitch-streaming](../../spec/features/twitch-streaming/README.md))                                                                                                                                                                                                       | default post-MVP | —                       | M   |
 | C7  | Host layout override, branding                                                                                                                                                                                                                                        | R6.10b, R8.7 P1  | —                       | M   |
 | C8  | Two-line captions (bold name + note) via CustomOverlay (F-S3) or WebFrame (F-S4)                                                                                                                                                                                      | R4c Future       | F-S3/F-S4               | M–L |
 | C9  | Question pages and player follow-ups: automatic live/VOD lookup (Data API `search.list` or OAuth "Connect YouTube"), dynamic sitemap, asker-name opt-in, JSON-LD, discussions; a profile show list (needs 6c or a listing record); a board delay matched to the video | R7 later         | A11, P3 listing         | M–L |
@@ -88,7 +88,7 @@ Empty. AP-3 approved B1–B4, and they are now Phase A tasks A13–A16.
 - Transitions ("Next question" card): only via WebFrame (S4); baseline tile changes are hard cuts.
 - QR in the broadcast: PNG declared at start (`session_assets` are start-only) or inside a WebFrame (S3).
 - AI participant: no record anywhere; concept only.
-- OBS overlay page: #103 idea with its own disproof gate (L20 test show).
+- OBS overlay page: [obs-overlay](../../spec/ideas/obs-overlay.md) idea with its own disproof gate (L20 test show).
 
 ## Thin-slice spikes (unverified Daily behaviour; none run; within the $15 probe cap)
 
