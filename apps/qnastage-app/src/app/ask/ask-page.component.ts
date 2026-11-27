@@ -381,8 +381,11 @@ export class AskPageComponent implements OnInit, OnDestroy {
    * enter() too.
    */
   private active = true;
+  /** The Ask page whose head is in the document; none while the edge's is. */
+  private static owner?: AskPageComponent;
 
   private applyHead(): void {
+    AskPageComponent.owner = this;
     applyAskMeta(this.head, askMeta(this.handle()));
   }
 
@@ -391,14 +394,20 @@ export class AskPageComponent implements OnInit, OnDestroy {
    * but only while the head is still this page's. Ionic initialises the next
    * page before the outgoing one's ionViewWillLeave, and destroys a popped
    * page after the next one entered, so the next page may already have set
-   * its own head. The title tells them apart; it also covers the head the
-   * edge rendered before this page's read finished. A second leave
-   * (ngOnDestroy after ionViewWillLeave) finds the defaults and does nothing.
+   * its own head. So the page resets only the head it owns, or, before any
+   * Ask page has written one, the edge-rendered head of this handle. A second
+   * leave (ngOnDestroy after ionViewWillLeave) owns nothing and does nothing.
    */
   leave(): void {
     this.active = false;
-    if (this.head.title.getTitle() === askMeta(this.handle()).title)
+    const owner = AskPageComponent.owner;
+    if (
+      owner === this ||
+      (!owner && this.head.title.getTitle() === askMeta(this.handle()).title)
+    ) {
+      AskPageComponent.owner = undefined;
       resetAskMeta(this.head);
+    }
   }
 
   /** Coming back to a cached page: its head again, once the page has loaded. */

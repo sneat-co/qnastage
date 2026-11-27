@@ -110,6 +110,29 @@ describe('applyAskMeta / resetAskMeta', () => {
     ).toBeNull();
   });
 
+  it("drops another handle's edge JSON-LD and keeps this page's", () => {
+    for (const url of [
+      'https://qnastage.tv/ask/alex',
+      'https://qnastage.tv/ask/sam',
+    ]) {
+      const ld = document.createElement('script');
+      ld.type = 'application/ld+json';
+      ld.textContent = JSON.stringify({ '@type': 'ProfilePage', url });
+      document.head.appendChild(ld);
+    }
+
+    applyAskMeta(head(), askMeta('sam'));
+    const left = [
+      ...document.head.querySelectorAll('script[type="application/ld+json"]'),
+    ].map((s) => s.textContent);
+    expect(left).toEqual([
+      JSON.stringify({
+        '@type': 'ProfilePage',
+        url: 'https://qnastage.tv/ask/sam',
+      }),
+    ]);
+  });
+
   it('never adds a canonical on a preview host (*.workers.dev), and removes the edge one', () => {
     const edge = document.createElement('link');
     edge.rel = 'canonical';

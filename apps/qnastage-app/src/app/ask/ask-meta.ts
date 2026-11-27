@@ -69,6 +69,13 @@ export function applyAskMeta(h: AskHeadServices, m: AskMeta): void {
   let link = h.document.head.querySelector<HTMLLinkElement>(
     'link[rel="canonical"]',
   );
+  // The edge's JSON-LD describes the page it rendered: one for another
+  // handle (left by an earlier Ask page) goes, this page's stays.
+  h.document.head
+    .querySelectorAll('script[type="application/ld+json"]')
+    .forEach((s) => {
+      if (!s.textContent?.includes(JSON.stringify(m.url))) s.remove();
+    });
   if (isPreview(h.document)) {
     link?.remove();
     return;
