@@ -62,9 +62,6 @@ describe('applyAskMeta / resetAskMeta', () => {
 
   it('sets the title, description, social tags and canonical, and restores the defaults', () => {
     const h = head();
-    const ld = document.createElement('script');
-    ld.type = 'application/ld+json';
-    document.head.appendChild(ld);
 
     applyAskMeta(h, askMeta('alex'));
     expect(document.title).toBe('Ask @alex — live Q&A on QnAStage.tv');
@@ -94,6 +91,12 @@ describe('applyAskMeta / resetAskMeta', () => {
     expect(
       document.head.querySelectorAll('meta[name="twitter:title"]').length,
     ).toBe(1);
+
+    // The edge's JSON-LD for this page goes on leave too.
+    const ld = document.createElement('script');
+    ld.type = 'application/ld+json';
+    ld.textContent = JSON.stringify({ url: 'https://qnastage.tv/ask/sam' });
+    document.head.appendChild(ld);
 
     resetAskMeta(h);
     expect(document.title).toBe(ASK_META_DEFAULTS.title);
