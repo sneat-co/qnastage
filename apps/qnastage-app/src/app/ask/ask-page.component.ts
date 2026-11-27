@@ -382,16 +382,29 @@ export class AskPageComponent implements OnInit, OnDestroy {
    */
   private active = true;
 
-  /** Leaving the page (destroyed, or cached by Ionic): the defaults come back. */
+  private applyHead(): void {
+    applyAskMeta(this.head, askMeta(this.handle()));
+  }
+
+  /**
+   * Leaving the page (cached by Ionic, or destroyed): the defaults come back,
+   * but only while the head is still this page's. Ionic initialises the next
+   * page before the outgoing one's ionViewWillLeave, and destroys a popped
+   * page after the next one entered, so the next page may already have set
+   * its own head. The title tells them apart; it also covers the head the
+   * edge rendered before this page's read finished. A second leave
+   * (ngOnDestroy after ionViewWillLeave) finds the defaults and does nothing.
+   */
   leave(): void {
     this.active = false;
-    resetAskMeta(this.head);
+    if (this.head.title.getTitle() === askMeta(this.handle()).title)
+      resetAskMeta(this.head);
   }
 
   /** Coming back to a cached page: its head again, once the page has loaded. */
   enter(): void {
     this.active = true;
-    if (this.page()) applyAskMeta(this.head, askMeta(this.handle()));
+    if (this.page()) this.applyHead();
   }
 
   ngOnDestroy(): void {
@@ -412,7 +425,7 @@ export class AskPageComponent implements OnInit, OnDestroy {
       this.error.set('');
       // The edge renders this head for crawlers; the same one here keeps
       // in-app navigation consistent. Only a page that exists gets it.
-      if (this.active) applyAskMeta(this.head, askMeta(this.handle()));
+      if (this.active) this.applyHead();
     } catch {
       this.error.set('The Ask page is unavailable. Try again.');
     } finally {
