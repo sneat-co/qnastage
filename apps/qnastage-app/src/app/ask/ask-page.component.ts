@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { HttpParams } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -7,11 +8,13 @@ import {
   effect,
   inject,
   input,
+  type OnDestroy,
   type OnInit,
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonContent } from '@ionic/angular/ion-content';
 import { SneatApiService } from '@sneat/api';
@@ -21,6 +24,7 @@ import {
   QNASTAGE_TAB_STORE,
 } from '@sneat/extension-qnastage';
 import { firstValueFrom, map } from 'rxjs';
+import { applyAskMeta, askMeta, resetAskMeta } from './ask-meta';
 
 interface Question {
   readonly id: string;
@@ -286,7 +290,7 @@ const projectHandle = 'qnastage';
     }
   `,
 })
-export class AskPageComponent implements OnInit {
+export class AskPageComponent implements OnInit, OnDestroy {
   readonly handle = input.required<string>();
   protected readonly teamPage = computed(() => this.handle() === projectHandle);
   protected readonly path = computed(
@@ -298,6 +302,11 @@ export class AskPageComponent implements OnInit {
       : 'qnastage:ask:submission:' + this.handle(),
   );
   private readonly lifecycle = inject(DestroyRef);
+  private readonly head = {
+    title: inject(Title),
+    meta: inject(Meta),
+    document: inject(DOCUMENT),
+  };
   private readonly api = inject(SneatApiService);
   private readonly planner = inject(QNASTAGE_PLANNER);
   private readonly tab = inject(QNASTAGE_TAB_STORE);
@@ -364,6 +373,10 @@ export class AskPageComponent implements OnInit {
     void this.loadPublic();
   }
 
+  ngOnDestroy(): void {
+    resetAskMeta(this.head);
+  }
+
   protected async loadPublic(after?: string): Promise<void> {
     if (this.loadingPublic()) return;
     this.loadingPublic.set(true);
@@ -376,6 +389,9 @@ export class AskPageComponent implements OnInit {
       );
       this.page.set(this.append(this.page(), response, after));
       this.error.set('');
+      // The edge renders this head for crawlers; the same one here keeps
+      // in-app navigation consistent. Only a page that exists gets it.
+      applyAskMeta(this.head, askMeta(this.handle()));
     } catch {
       this.error.set('The Ask page is unavailable. Try again.');
     } finally {
