@@ -111,6 +111,67 @@ export function pageMeta(answer) {
   };
 }
 
+const askPath = /^\/ask\/([\p{L}\p{Nd}]+(?:-[\p{L}\p{Nd}]+)*)$/u;
+const ASK_IMAGE = `${SITE}/assets/og.jpg`;
+
+/** The handle of an /ask/{handle} path (percent-decoded), or undefined. */
+export function askHandle(path) {
+  try {
+    return askPath.exec(decodeURIComponent(path))?.[1];
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The head of a public creator Ask page. The public Ask read answers only
+ * the handle, the consent version and the published questions: there is no
+ * display name, avatar or bio to use, so the page is named by its @handle.
+ * The Ask page has no upvotes and holds questions for review, so the
+ * description says only that. The Ask crumb of the breadcrumb is left out:
+ * there is no /ask/ page to link it to.
+ */
+export function askMeta(handle) {
+  const who = '@' + clip(handle, 40);
+  const title = clip(`Ask ${who} — live Q&A on QnAStage.tv`, 70);
+  const description = clip(
+    `Ask ${who} a question on QnAStage.tv. Questions are reviewed first, and approved ones are published on the page.`,
+    DESCRIPTION_MAX,
+  );
+  const url = `${SITE}/ask/${encodeURIComponent(handle)}`;
+  const ld = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'ProfilePage',
+      url,
+      mainEntity: { '@type': 'Person', name: who, url },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        {
+          '@type': 'ListItem',
+          position: 1,
+          name: 'QnAStage.tv',
+          item: `${SITE}/`,
+        },
+        { '@type': 'ListItem', position: 2, name: `Ask ${who}`, item: url },
+      ],
+    },
+  ];
+  return {
+    title,
+    description,
+    url,
+    image: ASK_IMAGE,
+    twitter: true,
+    indexable: true,
+    // "<" never ends the script: JSON-LD is data, not markup.
+    jsonLD: JSON.stringify(ld).replace(/</g, '\\u003c'),
+  };
+}
+
 // A public_page 404 (no such show, a question not aired yet, or a backend
 // without public_page) is kept this long in this Worker's own cache (batch
 // review m3, qnastage#133): one origin read per page per 30 s, not one per
@@ -165,6 +226,71 @@ export async function readPublic(
   }
 }
 
+/**
+ * Reads an Ask page's public answer. {meta} for a claimed, published handle;
+ * {missing: true} when the API answers ask_page_not_found (kept 30 s like a missing
+ * show page); undefined on any other failure, so the page is served as it is,
+ * noindex.
+ */
+export async function readAsk(
+  apiOrigin,
+  path,
+  fetchImpl = fetch,
+  cache = globalThis.caches?.default,
+) {
+  const handle = askHandle(path);
+  if (!apiOrigin || !handle) return undefined;
+  const read = `/v0/qnastage/ask/${encodeURIComponent(handle)}`;
+  const key = cache ? new Request(MISS_KEY + read) : undefined;
+  try {
+    if (key && (await cache.match(key))) return { missing: true };
+  } catch {
+    // A cache that fails is no cache: read the answer.
+  }
+  try {
+    const response = await fetchImpl(apiOrigin.replace(/\/$/, '') + read, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      cf: {
+        cacheTtlByStatus: { '200-299': 60, '300-599': 0 },
+        cacheEverything: true,
+      },
+    });
+    // Only the API's own "no such page" is an unclaimed handle. Any other 404
+    // (a route not registered during a rollout, a proxy page) is a failure,
+    // so a claimed handle is never served or cached as missing.
+    if (
+      response.status === 404 &&
+      (await response.json().catch(() => undefined))?.error?.code ===
+        'ask_page_not_found'
+    ) {
+      if (key) {
+        try {
+          await cache.put(
+            key,
+            new Response('', {
+              headers: { 'Cache-Control': `max-age=${MISS_TTL_S}` },
+            }),
+          );
+        } catch {
+          // Not kept: the next load reads again.
+        }
+      }
+      return { missing: true };
+    }
+    if (response.status !== 200) return undefined;
+    const answer = await response.json();
+    if (
+      typeof answer?.handle !== 'string' ||
+      !askHandle('/ask/' + answer.handle)
+    )
+      return undefined;
+    return { meta: askMeta(answer.handle) };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Rewrites the document's head (and a noscript block) with meta. */
 export function rewriteHead(
   response,
@@ -178,6 +304,10 @@ export function rewriteHead(
   if (meta.indexable)
     extra += `<link rel="canonical" href="${escapeHtml(meta.url)}" />`;
   else extra += '<meta name="robots" content="noindex" />';
+  if (meta.twitter)
+    extra +=
+      `<meta name="twitter:title" content="${escapeHtml(meta.title)}" />` +
+      `<meta name="twitter:description" content="${escapeHtml(meta.description)}" />`;
   if (meta.jsonLD)
     extra += `<script type="application/ld+json">${meta.jsonLD}</script>`;
   let rewriter = new Rewriter()
@@ -186,6 +316,8 @@ export function rewriteHead(
     .on('meta[property="og:title"]', content(meta.title))
     .on('meta[property="og:description"]', content(meta.description))
     .on('head', { element: (el) => el.append(extra, { html: true }) });
+  if (meta.image)
+    rewriter = rewriter.on('meta[property="og:image"]', content(meta.image));
   if (meta.noscript) {
     rewriter = rewriter.on('body', {
       element: (el) =>

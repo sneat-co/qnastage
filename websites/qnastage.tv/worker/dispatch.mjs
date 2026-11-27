@@ -8,7 +8,7 @@ import {
   questionRoute as questionDocument,
   channelRoute as channelDocument,
 } from '../../../deploy/qnastage-app/worker.mjs';
-import { readPublic, rewriteHead } from './head.mjs';
+import { readAsk, readPublic, rewriteHead } from './head.mjs';
 
 // The shows page's canonical URL keeps its trailing slash (founder,
 // 2026-11-19: "Rule: canonical is /shows/"), and "/shows, /show and /show/ all
@@ -102,6 +102,19 @@ export default {
         headers.set('X-Robots-Tag', 'noindex');
       return new Response(null, { status: 308, headers });
     }
+    if (
+      url.pathname.endsWith('/') &&
+      !/%2f/i.test(url.pathname) &&
+      isAskDocument(url.pathname.slice(0, -1))
+    ) {
+      // /ask/{handle}/ is not a page of its own: one canonical form, with
+      // no slash (a permanent redirect; the query stays).
+      url.pathname = url.pathname.slice(0, -1);
+      const headers = new Headers({ ...publicHeaders, Location: url.href });
+      if (url.hostname.endsWith('.workers.dev'))
+        headers.set('X-Robots-Tag', 'noindex');
+      return new Response(null, { status: 301, headers });
+    }
     const route = appRoute(url.pathname);
     if (!route) return env.MARKETING_ASSETS.fetch(request);
     // The routed path, so a trailing slash or the /app prefix cannot skip it.
@@ -112,6 +125,9 @@ export default {
     // The pages whose head is rendered here (head.mjs): the show page and its
     // question pages, never Studio's.
     const headPage = showPage && routed.startsWith('/show/');
+    // A creator's Ask page (/ask/{handle}): its head is rendered here from
+    // the public Ask read, and a handle nobody has claimed is a real 404.
+    const askPage = route.document && isAskDocument(routed);
     // The channel link and profile list no shows yet (MVP): not for search.
     const channelPage = route.document && channelDocument.test(routed);
 
@@ -123,9 +139,10 @@ export default {
     appRequest.headers.delete('Authorization');
     appRequest.headers.delete('Cookie');
     if (defaultDocumentAccept) appRequest.headers.set('Accept', 'text/html');
-    if (headPage) {
-      // A per-show document's head depends on the show, not on index.html,
-      // so the app's validator does not stand for it: never revalidate.
+    if (headPage || askPage) {
+      // A per-show or per-handle document's head depends on the show or the
+      // handle, not on index.html, so the app's validator does not stand for
+      // it: never revalidate.
       appRequest.headers.delete('If-None-Match');
       appRequest.headers.delete('If-Modified-Since');
     }
@@ -172,19 +189,30 @@ export default {
       // A preview host is never indexed: no canonical link beside noindex.
       if (meta && preview) meta = { ...meta, indexable: false };
     }
-    if (preview || channelPage || (showPage && !meta?.indexable)) {
+    let missing = false;
+    if (askPage && html) {
+      // HEAD reads too, for the same status and robots header.
+      const ask = await readAsk(env.QNASTAGE_API_ORIGIN, routed);
+      missing = !!ask?.missing;
+      meta = ask?.meta;
+      if (meta && preview) meta = { ...meta, indexable: false };
+    }
+    if (preview || channelPage || ((showPage || askPage) && !meta?.indexable)) {
       headers.set('X-Robots-Tag', 'noindex');
     }
     const out = new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
+      // An Ask page nobody has claimed answers 404 with the app's document,
+      // which shows its unavailable state.
+      status: missing ? 404 : response.status,
+      statusText: missing ? 'Not Found' : response.statusText,
       headers,
     });
-    if (meta && request.method === 'GET') {
-      // The rewritten body has another length and validator.
+    if (meta) {
+      // The rewritten body has another length and validator, so neither GET
+      // nor HEAD advertises index.html's.
       out.headers.delete('Content-Length');
       out.headers.delete('ETag');
-      return rewriteHead(out, meta);
+      if (request.method === 'GET') return rewriteHead(out, meta);
     }
     return out;
   },

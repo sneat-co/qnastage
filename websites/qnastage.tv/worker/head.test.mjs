@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import dispatcher from './dispatch.mjs';
 import {
+  askHandle,
+  askMeta,
   escapeHtml,
   pageMeta,
   publicReadPath,
+  readAsk,
   readPublic,
   rewriteHead,
   MISS_TTL_S,
@@ -496,4 +499,307 @@ test('dispatch: a public show page is indexable with its head; unlisted, failed 
   const preview = await r.text();
   assert.doesNotMatch(preview, /rel="canonical"/);
   assert.match(preview, /name="robots" content="noindex"/);
+});
+
+const askDoc =
+  '<!doctype html><html><head><title>QnAStage.tv</title><meta name="description" content="default" />' +
+  '<meta property="og:title" content="QnAStage.tv" /><meta property="og:description" content="default" />' +
+  '<meta property="og:image" content="https://qnastage.tv/assets/og.jpg" /></head>' +
+  '<body><qnastage-root></qnastage-root></body></html>';
+
+test('askHandle reads one handle segment, percent-decoded', () => {
+  assert.equal(askHandle('/ask/alex'), 'alex');
+  assert.equal(askHandle('/ask/caf%C3%A9-studio'), 'café-studio');
+  for (const path of [
+    '/ask',
+    '/ask/',
+    '/ask/alex/',
+    '/ask/alex/more',
+    '/ask/a--b',
+    '/ask/%ZZ',
+    '/ask/a%2Fb',
+    '/show/k7f2xm',
+  ])
+    assert.equal(askHandle(path), undefined, path);
+});
+
+test('askMeta names the handle only: title, description, canonical, social tags and JSON-LD', () => {
+  const m = askMeta('alex');
+  assert.equal(m.title, 'Ask @alex — live Q&A on QnAStage.tv');
+  assert.ok(Array.from(m.title).length <= 60);
+  assert.match(m.description, /^Ask @alex a question on QnAStage\.tv\./);
+  assert.ok(Array.from(m.description).length <= 160);
+  assert.doesNotMatch(m.description, /upvote/i);
+  assert.equal(m.url, 'https://qnastage.tv/ask/alex');
+  assert.equal(m.image, 'https://qnastage.tv/assets/og.jpg');
+  assert.equal(m.indexable, true);
+  const [profile, crumbs] = JSON.parse(m.jsonLD);
+  assert.deepEqual(profile, {
+    '@context': 'https://schema.org',
+    '@type': 'ProfilePage',
+    url: 'https://qnastage.tv/ask/alex',
+    mainEntity: {
+      '@type': 'Person',
+      name: '@alex',
+      url: 'https://qnastage.tv/ask/alex',
+    },
+  });
+  assert.equal(crumbs['@type'], 'BreadcrumbList');
+  assert.deepEqual(
+    crumbs.itemListElement.map((i) => [i.position, i.name, i.item]),
+    [
+      [1, 'QnAStage.tv', 'https://qnastage.tv/'],
+      [2, 'Ask @alex', 'https://qnastage.tv/ask/alex'],
+    ],
+  );
+  // A Unicode handle keeps its percent-encoded canonical URL; a long one is clipped.
+  assert.equal(
+    askMeta('café-studio').url,
+    'https://qnastage.tv/ask/caf%C3%A9-studio',
+  );
+  assert.ok(Array.from(askMeta('a'.repeat(200)).title).length <= 70);
+});
+
+test('rewriteHead renders an Ask page: title, description, canonical, og, twitter and JSON-LD', async () => {
+  const html = await (
+    await rewriteHead(new Response(askDoc), askMeta('alex'), FakeRewriter)
+  ).text();
+  assert.match(html, /<title>Ask @alex — live Q&amp;A on QnAStage.tv<\/title>/);
+  assert.match(html, /<meta name="description" content="Ask @alex a question/);
+  assert.match(html, /<meta property="og:title" content="Ask @alex — live/);
+  assert.match(html, /<meta property="og:description" content="Ask @alex a/);
+  assert.match(
+    html,
+    /<meta property="og:image" content="https:\/\/qnastage.tv\/assets\/og.jpg"/,
+  );
+  assert.match(
+    html,
+    /<meta property="og:url" content="https:\/\/qnastage.tv\/ask\/alex" \/>/,
+  );
+  assert.match(
+    html,
+    /<link rel="canonical" href="https:\/\/qnastage.tv\/ask\/alex" \/>/,
+  );
+  assert.match(html, /<meta name="twitter:title" content="Ask @alex — live/);
+  assert.match(html, /<meta name="twitter:description" content="Ask @alex a/);
+  assert.match(html, /<script type="application\/ld\+json">\[\{"@context"/);
+  assert.equal(html.match(/rel="canonical"/g).length, 1);
+  assert.doesNotMatch(html, /name="robots"/);
+});
+
+test('readAsk: a claimed handle is read once; 404 is missing and kept 30 s; any other failure leaves the page alone', async () => {
+  const asked = [];
+  const ok = async (url, init) => {
+    asked.push([url, init.headers.Accept]);
+    return Response.json({ handle: 'alex', questions: [] });
+  };
+  const read = await readAsk('https://api.example/', '/ask/alex', ok, null);
+  assert.equal(read.meta.url, 'https://qnastage.tv/ask/alex');
+  assert.deepEqual(asked, [
+    ['https://api.example/v0/qnastage/ask/alex', 'application/json'],
+  ]);
+  // The handle is percent-encoded for the API, decoded from the page's path.
+  const unicode = async (url) =>
+    Response.json({ handle: 'café-studio', questions: [], echo: url });
+  const cafe = await readAsk(
+    'https://api.example',
+    '/ask/caf%C3%A9-studio',
+    unicode,
+    null,
+  );
+  assert.equal(cafe.meta.url, 'https://qnastage.tv/ask/caf%C3%A9-studio');
+
+  const kept = new Map();
+  const cache = {
+    match: async (key) => kept.get(key.url),
+    put: async (key, response) => {
+      assert.equal(
+        response.headers.get('Cache-Control'),
+        `max-age=${MISS_TTL_S}`,
+      );
+      kept.set(key.url, response);
+    },
+  };
+  let reads = 0;
+  const missing = async () => (
+    reads++,
+    new Response('{"error":{"code":"ask_page_not_found"}}', { status: 404 })
+  );
+  for (let i = 0; i < 2; i++)
+    assert.deepEqual(
+      await readAsk('https://api.example', '/ask/nobody', missing, cache),
+      { missing: true },
+    );
+  assert.equal(reads, 1, 'the second load reads nothing');
+  assert.deepEqual(
+    [...kept.keys()],
+    ['https://qnastage.tv/__edge/public-page-miss/v0/qnastage/ask/nobody'],
+  );
+
+  const bad = [
+    async () => new Response('', { status: 503 }),
+    // A 404 that is not the API's own answer (an unregistered route).
+    async () => new Response('404 page not found', { status: 404 }),
+    async () =>
+      new Response('{"error":{"code":"not_found"}}', { status: 404 }),
+    async () => new Response('not json', { status: 200 }),
+    async () => Response.json({ handle: 'Not A Handle' }),
+    async () => Response.json({}),
+    async () => {
+      throw new Error('down');
+    },
+  ];
+  for (const fetchImpl of bad)
+    assert.equal(
+      await readAsk('https://api.example', '/ask/alex', fetchImpl, null),
+      undefined,
+    );
+  // No API origin, or a path that is no Ask page: nothing is read.
+  assert.equal(await readAsk('', '/ask/alex', ok, null), undefined);
+  assert.equal(
+    await readAsk('https://api.example', '/show/k7f2xm', ok, null),
+    undefined,
+  );
+  assert.equal(asked.length, 1);
+});
+
+test('dispatch: Ask pages are indexable with their own head when claimed, a real 404 when not, and noindex when unknown', async (t) => {
+  const realFetch = globalThis.fetch;
+  const realRewriter = globalThis.HTMLRewriter;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+    globalThis.HTMLRewriter = realRewriter;
+  });
+  globalThis.HTMLRewriter = FakeRewriter;
+  let reads = [];
+  let api = (handle) =>
+    handle === 'alex'
+      ? Response.json({ handle: 'alex', questions: [] })
+      : new Response('{"error":{"code":"ask_page_not_found"}}', {
+          status: 404,
+        });
+  globalThis.fetch = async (url) => {
+    reads.push(url);
+    return api(decodeURIComponent(url.split('/').pop()));
+  };
+  const env = {
+    QNASTAGE_API_ORIGIN: 'https://api.example',
+    MARKETING_ASSETS: { fetch: () => new Response(null, { status: 404 }) },
+    QNASTAGE_APP: {
+      fetch: () =>
+        new Response(askDoc, {
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            ETag: '"app"',
+            'Content-Length': String(askDoc.length),
+          },
+        }),
+    },
+  };
+  const get = (path, method = 'GET', host = 'https://qnastage.tv') =>
+    dispatcher.fetch(
+      new Request(host + path, { method, headers: { Accept: 'text/html' } }),
+      env,
+    );
+
+  // A claimed handle: 200, its own head, no noindex, also behind /app.
+  for (const path of ['/ask/alex', '/app/ask/alex']) {
+    const r = await get(path);
+    assert.equal(r.status, 200, path);
+    assert.equal(r.headers.get('X-Robots-Tag'), null, path);
+    assert.equal(r.headers.get('ETag'), null, path);
+    assert.equal(r.headers.get('Content-Length'), null, path);
+    const html = await r.text();
+    assert.match(
+      html,
+      /<title>Ask @alex — live Q&amp;A on QnAStage.tv<\/title>/,
+    );
+    assert.match(
+      html,
+      /<link rel="canonical" href="https:\/\/qnastage.tv\/ask\/alex" \/>/,
+    );
+    assert.match(html, /"@type":"ProfilePage"/);
+    assert.match(html, /"@type":"BreadcrumbList"/);
+  }
+
+  // HEAD on a claimed page advertises no validator or length of index.html.
+  {
+    const r = await get('/ask/alex', 'HEAD');
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('ETag'), null);
+    assert.equal(r.headers.get('Content-Length'), null);
+  }
+
+  // An unclaimed handle: a real 404, noindex, the app's document untouched.
+  let r = await get('/ask/nonexistent-handle-xyz');
+  assert.equal(r.status, 404);
+  assert.equal(r.statusText, 'Not Found');
+  assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
+  assert.equal(await r.text(), askDoc);
+  r = await get('/ask/nonexistent-handle-xyz', 'HEAD');
+  assert.equal(r.status, 404);
+  assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
+
+  // The API failing is not a 404: the page is served as it is, noindex.
+  api = () => new Response('', { status: 503 });
+  r = await get('/ask/alex');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
+  assert.equal(await r.text(), askDoc);
+
+  // /ask/{handle}/ redirects (301) to /ask/{handle}, keeping the query and
+  // reading nothing; /app paths and other shapes are not redirected.
+  reads = [];
+  r = await get('/ask/alex/?question=q_AbCdEf0123456789xY');
+  assert.equal(r.status, 301);
+  assert.equal(
+    r.headers.get('Location'),
+    'https://qnastage.tv/ask/alex?question=q_AbCdEf0123456789xY',
+  );
+  assert.equal(r.headers.get('X-Robots-Tag'), null);
+  assert.equal(r.headers.get('X-Frame-Options'), 'SAMEORIGIN');
+  r = await get('/ask/caf%C3%A9-studio/');
+  assert.equal(r.status, 301);
+  assert.equal(
+    r.headers.get('Location'),
+    'https://qnastage.tv/ask/caf%C3%A9-studio',
+  );
+  r = await get('/ask/alex/', 'GET', 'https://qnastage-tv.account.workers.dev');
+  assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
+  for (const path of [
+    '/ask/',
+    '/ask//',
+    '/ask/alex/more/',
+    '/ask/a--b/',
+    // An encoded separator would redirect to a path the app refuses.
+    '/ask%2Falex/',
+    '/ask%2falex/',
+  ]) {
+    r = await get(path);
+    assert.notEqual(r.status, 301, path);
+  }
+  assert.deepEqual(reads, []);
+
+  // A preview host: noindex and no canonical link, though the handle is claimed.
+  api = (handle) => Response.json({ handle, questions: [] });
+  r = await get('/ask/alex', 'GET', 'https://qnastage-tv.account.workers.dev');
+  assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
+  const preview = await r.text();
+  assert.doesNotMatch(preview, /rel="canonical"/);
+  assert.match(preview, /name="robots" content="noindex"/);
+
+  // An Ask page is never revalidated against index.html's validator.
+  let forwarded;
+  env.QNASTAGE_APP.fetch = (req) => {
+    forwarded = req;
+    return new Response(askDoc, { headers: { 'Content-Type': 'text/html' } });
+  };
+  r = await dispatcher.fetch(
+    new Request('https://qnastage.tv/ask/alex', {
+      headers: { Accept: 'text/html', 'If-None-Match': '"app"' },
+    }),
+    env,
+  );
+  assert.equal(r.status, 200);
+  assert.equal(forwarded.headers.get('If-None-Match'), null);
 });

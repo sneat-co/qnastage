@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { HttpParams } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -7,11 +8,14 @@ import {
   effect,
   inject,
   input,
+  type OnDestroy,
   type OnInit,
   signal,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonContent } from '@ionic/angular/ion-content';
 import { SneatApiService } from '@sneat/api';
@@ -21,6 +25,7 @@ import {
   QNASTAGE_TAB_STORE,
 } from '@sneat/extension-qnastage';
 import { firstValueFrom, map } from 'rxjs';
+import { applyAskMeta, askMeta, resetAskMeta } from './ask-meta';
 
 interface Question {
   readonly id: string;
@@ -286,7 +291,7 @@ const projectHandle = 'qnastage';
     }
   `,
 })
-export class AskPageComponent implements OnInit {
+export class AskPageComponent implements OnInit, OnDestroy {
   readonly handle = input.required<string>();
   protected readonly teamPage = computed(() => this.handle() === projectHandle);
   protected readonly path = computed(
@@ -298,6 +303,11 @@ export class AskPageComponent implements OnInit {
       : 'qnastage:ask:submission:' + this.handle(),
   );
   private readonly lifecycle = inject(DestroyRef);
+  private readonly head = {
+    title: inject(Title),
+    meta: inject(Meta),
+    document: inject(DOCUMENT),
+  };
   private readonly api = inject(SneatApiService);
   private readonly planner = inject(QNASTAGE_PLANNER);
   private readonly tab = inject(QNASTAGE_TAB_STORE);
@@ -364,6 +374,52 @@ export class AskPageComponent implements OnInit {
     void this.loadPublic();
   }
 
+  /**
+   * False once the page is left, so a read still in flight cannot write the
+   * next page's head. Ionic's router outlet keeps a page alive on forward
+   * navigation without destroying it, so its route wrapper calls leave() and
+   * enter() too.
+   */
+  private active = true;
+  /** The Ask page whose head is in the document; none while the edge's is. */
+  private static owner?: AskPageComponent;
+
+  private applyHead(): void {
+    AskPageComponent.owner = this;
+    applyAskMeta(this.head, askMeta(this.handle()));
+  }
+
+  /**
+   * Leaving the page (cached by Ionic, or destroyed): the defaults come back,
+   * but only while the head is still this page's. Ionic initialises the next
+   * page before the outgoing one's ionViewWillLeave, and destroys a popped
+   * page after the next one entered, so the next page may already have set
+   * its own head. So the page resets only the head it owns, or, before any
+   * Ask page has written one, the edge-rendered head of this handle. A second
+   * leave (ngOnDestroy after ionViewWillLeave) owns nothing and does nothing.
+   */
+  leave(): void {
+    this.active = false;
+    const owner = AskPageComponent.owner;
+    if (
+      owner === this ||
+      (!owner && this.head.title.getTitle() === askMeta(this.handle()).title)
+    ) {
+      AskPageComponent.owner = undefined;
+      resetAskMeta(this.head);
+    }
+  }
+
+  /** Coming back to a cached page: its head again, once the page has loaded. */
+  enter(): void {
+    this.active = true;
+    if (this.page()) this.applyHead();
+  }
+
+  ngOnDestroy(): void {
+    this.leave();
+  }
+
   protected async loadPublic(after?: string): Promise<void> {
     if (this.loadingPublic()) return;
     this.loadingPublic.set(true);
@@ -376,6 +432,9 @@ export class AskPageComponent implements OnInit {
       );
       this.page.set(this.append(this.page(), response, after));
       this.error.set('');
+      // The edge renders this head for crawlers; the same one here keeps
+      // in-app navigation consistent. Only a page that exists gets it.
+      if (this.active) this.applyHead();
     } catch {
       this.error.set('The Ask page is unavailable. Try again.');
     } finally {
@@ -557,6 +616,16 @@ export class AskPageComponent implements OnInit {
 })
 export class AskPageRouteComponent {
   private readonly route = inject(ActivatedRoute);
+  private readonly askPage = viewChild(AskPageComponent);
+
+  // Ionic lifecycle: the outlet keeps this page alive under the next one.
+  ionViewWillLeave(): void {
+    this.askPage()?.leave();
+  }
+
+  ionViewWillEnter(): void {
+    this.askPage()?.enter();
+  }
   protected readonly handle = toSignal(
     this.route.paramMap.pipe(map((params) => params.get('handle'))),
     { initialValue: this.route.snapshot.paramMap.get('handle') },
