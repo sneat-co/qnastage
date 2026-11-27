@@ -373,7 +373,11 @@ export class AskPageComponent implements OnInit, OnDestroy {
     void this.loadPublic();
   }
 
+  /** Set on leave, so a read still in flight cannot write the next page's head. */
+  private destroyed = false;
+
   ngOnDestroy(): void {
+    this.destroyed = true;
     resetAskMeta(this.head);
   }
 
@@ -391,7 +395,7 @@ export class AskPageComponent implements OnInit, OnDestroy {
       this.error.set('');
       // The edge renders this head for crawlers; the same one here keeps
       // in-app navigation consistent. Only a page that exists gets it.
-      applyAskMeta(this.head, askMeta(this.handle()));
+      if (!this.destroyed) applyAskMeta(this.head, askMeta(this.handle()));
     } catch {
       this.error.set('The Ask page is unavailable. Try again.');
     } finally {

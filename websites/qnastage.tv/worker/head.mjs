@@ -228,7 +228,7 @@ export async function readPublic(
 
 /**
  * Reads an Ask page's public answer. {meta} for a claimed, published handle;
- * {missing: true} when the API says no such page (kept 30 s like a missing
+ * {missing: true} when the API answers ask_page_not_found (kept 30 s like a missing
  * show page); undefined on any other failure, so the page is served as it is,
  * noindex.
  */
@@ -256,7 +256,14 @@ export async function readAsk(
         cacheEverything: true,
       },
     });
-    if (response.status === 404) {
+    // Only the API's own "no such page" is an unclaimed handle. Any other 404
+    // (a route not registered during a rollout, a proxy page) is a failure,
+    // so a claimed handle is never served or cached as missing.
+    if (
+      response.status === 404 &&
+      (await response.json().catch(() => undefined))?.error?.code ===
+        'ask_page_not_found'
+    ) {
       if (key) {
         try {
           await cache.put(

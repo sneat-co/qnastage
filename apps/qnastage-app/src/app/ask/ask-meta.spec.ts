@@ -109,4 +109,19 @@ describe('applyAskMeta / resetAskMeta', () => {
       document.head.querySelector('script[type="application/ld+json"]'),
     ).toBeNull();
   });
+
+  it('never adds a canonical on a preview host (*.workers.dev), and removes the edge one', () => {
+    const edge = document.createElement('link');
+    edge.rel = 'canonical';
+    document.head.appendChild(edge);
+    const preview = {
+      head: document.head,
+      createElement: document.createElement.bind(document),
+      location: { hostname: 'qnastage-tv.account.workers.dev' },
+    } as unknown as Document;
+
+    applyAskMeta({ ...head(), document: preview }, askMeta('alex'));
+    expect(document.title).toBe('Ask @alex — live Q&A on QnAStage.tv');
+    expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
+  });
 });

@@ -621,7 +621,10 @@ test('readAsk: a claimed handle is read once; 404 is missing and kept 30 s; any 
     },
   };
   let reads = 0;
-  const missing = async () => (reads++, new Response('{}', { status: 404 }));
+  const missing = async () => (
+    reads++,
+    new Response('{"error":{"code":"ask_page_not_found"}}', { status: 404 })
+  );
   for (let i = 0; i < 2; i++)
     assert.deepEqual(
       await readAsk('https://api.example', '/ask/nobody', missing, cache),
@@ -635,6 +638,10 @@ test('readAsk: a claimed handle is read once; 404 is missing and kept 30 s; any 
 
   const bad = [
     async () => new Response('', { status: 503 }),
+    // A 404 that is not the API's own answer (an unregistered route).
+    async () => new Response('404 page not found', { status: 404 }),
+    async () =>
+      new Response('{"error":{"code":"not_found"}}', { status: 404 }),
     async () => new Response('not json', { status: 200 }),
     async () => Response.json({ handle: 'Not A Handle' }),
     async () => Response.json({}),
@@ -715,6 +722,14 @@ test('dispatch: Ask pages are indexable with their own head when claimed, a real
     assert.match(html, /"@type":"BreadcrumbList"/);
   }
 
+  // HEAD on a claimed page advertises no validator or length of index.html.
+  {
+    const r = await get('/ask/alex', 'HEAD');
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('ETag'), null);
+    assert.equal(r.headers.get('Content-Length'), null);
+  }
+
   // An unclaimed handle: a real 404, noindex, the app's document untouched.
   let r = await get('/ask/nonexistent-handle-xyz');
   assert.equal(r.status, 404);
@@ -751,7 +766,15 @@ test('dispatch: Ask pages are indexable with their own head when claimed, a real
   );
   r = await get('/ask/alex/', 'GET', 'https://qnastage-tv.account.workers.dev');
   assert.equal(r.headers.get('X-Robots-Tag'), 'noindex');
-  for (const path of ['/ask/', '/ask//', '/ask/alex/more/', '/ask/a--b/']) {
+  for (const path of [
+    '/ask/',
+    '/ask//',
+    '/ask/alex/more/',
+    '/ask/a--b/',
+    // An encoded separator would redirect to a path the app refuses.
+    '/ask%2Falex/',
+    '/ask%2falex/',
+  ]) {
     r = await get(path);
     assert.notEqual(r.status, 301, path);
   }

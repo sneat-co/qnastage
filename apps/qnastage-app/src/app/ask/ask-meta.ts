@@ -69,12 +69,21 @@ export function applyAskMeta(h: AskHeadServices, m: AskMeta): void {
   let link = h.document.head.querySelector<HTMLLinkElement>(
     'link[rel="canonical"]',
   );
+  if (isPreview(h.document)) {
+    link?.remove();
+    return;
+  }
   if (!link) {
     link = h.document.createElement('link');
     link.rel = 'canonical';
     h.document.head.appendChild(link);
   }
   link.href = m.url;
+}
+
+/** A preview host (*.workers.dev) is noindex at the edge and never gets a canonical. */
+function isPreview(d: Document): boolean {
+  return !!d.location?.hostname.endsWith('.workers.dev');
 }
 
 /** Leaving the Ask page: index.html's defaults come back and nothing of it stays in <head>. */

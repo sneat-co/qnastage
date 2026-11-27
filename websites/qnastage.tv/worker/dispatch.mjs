@@ -104,6 +104,7 @@ export default {
     }
     if (
       url.pathname.endsWith('/') &&
+      !/%2f/i.test(url.pathname) &&
       isAskDocument(url.pathname.slice(0, -1))
     ) {
       // /ask/{handle}/ is not a page of its own: one canonical form, with
@@ -206,11 +207,12 @@ export default {
       statusText: missing ? 'Not Found' : response.statusText,
       headers,
     });
-    if (meta && request.method === 'GET') {
-      // The rewritten body has another length and validator.
+    if (meta) {
+      // The rewritten body has another length and validator, so neither GET
+      // nor HEAD advertises index.html's.
       out.headers.delete('Content-Length');
       out.headers.delete('ETag');
-      return rewriteHead(out, meta);
+      if (request.method === 'GET') return rewriteHead(out, meta);
     }
     return out;
   },
