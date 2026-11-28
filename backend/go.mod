@@ -8,11 +8,11 @@ require (
 	github.com/dal-go/dalgo v0.104.0
 	github.com/dal-go/record v0.1.5
 	github.com/sneat-co/meetingus/backend v0.12.1
-	github.com/sneat-co/paymentus/backend v0.95.4
-	github.com/sneat-co/sneat-core-modules v0.129.2
+	github.com/sneat-co/paymentus/backend v0.95.5
+	github.com/sneat-co/sneat-core-modules v0.129.4
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261128103951-7adf1035b7e6
-	github.com/sneat-co/sneat-go-core v0.85.1
+	github.com/sneat-co/sneat-go-core v0.85.2
 	github.com/stretchr/testify v1.12.1
 	github.com/strongo/delaying v0.2.11
 	github.com/strongo/logus v0.4.9
@@ -50,7 +50,7 @@ require (
 	github.com/strongo/i18n v0.8.26 // indirect
 	github.com/strongo/random v0.0.3 // indirect
 	github.com/strongo/slice v0.3.15 // indirect
-	github.com/strongo/validation v0.0.18 // indirect
+	github.com/strongo/validation v0.0.19 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.72.0 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0 // indirect
