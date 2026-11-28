@@ -35,8 +35,9 @@ sources:
 - https://x.com/CryptAncap/status/2126152534372876332
 - https://x.com/JDtheBotGuy/status/2126028278787969053
 - https://dupple.com/learn/streamyard-pricing
+- https://x.com/nosoupErivelton/status/2126445376169275397
 first_seen: '2026-11-15'
-last_checked: '2026-11-27'
+last_checked: '2026-11-28'
 ---
 
 # StreamYard
@@ -76,3 +77,4 @@ The incumbent QnAStage hosts are already using for call-ins. QnAStage should sit
 - 2026-11-24: two small complaints on X (Chromebook audio crackle on a remote co-host; a guest who lost his StreamYard link before a live debate), recorded under guest tech friction. Product updates page unchanged (latest items about 3 months old).
 - 2026-11-26: Black Friday: @Shoshi (34,051 followers) posted on 2026-11-26 'StreamYard just sent me a Black Friday deal' (terms not public). DiffVibe (read 2026-11-21) found no public StreamYard Black Friday offer, only the standing 22% yearly discount, and noted Cyber Week banner strings in the app. Treat as an emailed offer, unverified; list prices unchanged (Essential $18.99/$14.99, Core $44.99/$35.99, Advanced $88.99/$68.99).
 - 2026-11-27: still no public Black Friday offer found (list prices unchanged: Essential $18.99/$14.99, Core $44.99/$35.99, Advanced $88.99/$68.99; dupple.com, verified November 2026). New entrant: @CreationsOz (322 followers, Australian indie developer) is recruiting 5 YouTube streamers to test 'ChatCG, a free browser-based live-streaming studio I've been building (Streamyard replacement)', asking for feedback on guest audio (2026-11-27). Two new complaints: Linux mic/virtual-camera detection for a guest, and drops caused by a voice-effect add-on.
+- 2026-11-28: still no StreamYard Black Friday offer on its own site (DiffVibe read all vendor Black Friday URLs on 21 Nov: StreamYard's renders a 404; list prices unchanged at Essential $18.99/$14.99, Core $44.99/$35.99, Advanced $88.99/$68.99). Coupon-site '75% off' claims are not supported by StreamYard's pages. New entrant: @nosoupErivelton (58 followers) shipped 'Casthop 0.1.0 ... an open-source live studio. basically StreamYard, but you can host it yourself. guests join from a link, you go live on YouTube and Twitch at the same time', launching on Product Hunt on 28 Nov (2026-11-27 post).

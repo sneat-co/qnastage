@@ -2,15 +2,16 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 17
+frequency: 18
 platforms:
 - X / Twitch
 - Reddit
 - X
 - X Spaces
 - X / StreamYard
+- X / Restream
 first_seen: '2026-11-15'
-last_checked: '2026-11-27'
+last_checked: '2026-11-28'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -114,13 +115,19 @@ posts:
   platform: X / StreamYard
   severity: 2
   gist: '"I uninstalled Voicemod from my Mac. It was causing StreamYard drops and other problems ... If StreamYard keeps dropping on you, look at your audio add-ons."'
+- url: https://x.com/JonaldBarley/status/2126497565424431473
+  author: '@JonaldBarley (353 followers, wrestling watch-party streamer)'
+  date: '2026-11-28'
+  platform: X / Restream
+  severity: 2
+  gist: '"I scheduled a YouTube livestream and then forgot to tell Restream to broadcast to the scheduled livestream. I''m simultaneously live and waiting to go live." Same night: "Restream betrayed me, and we''re late" (https://x.com/JonaldBarley/status/2126497407584317611)'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 17 · **Theme severity:** 3/5
+**Posts found:** 18 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -141,3 +148,4 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | 2026-11-26 | X | @BioDustX (519 followers) | 2 | Viewer clipping a live show: "Jeanetta Brantley struggles with her audio on streamyard" (on-air audio failure on StreamYard, mocked publicly). | [post](https://x.com/BioDustX/status/2125786100509614086) |
 | 2026-11-27 | X / StreamYard | @CryptAncap (3,558 followers) | 3 | Would-be guest on a weekly show: "I tried to join once in the past but was unable to get StreamYard to properly detect my microphone & OBS virtual camera on my Linux machine." | [post](https://x.com/CryptAncap/status/2126152534372876332) |
 | 2026-11-26 | X / StreamYard | @JDtheBotGuy (806 followers, podcast host) | 2 | "I uninstalled Voicemod from my Mac. It was causing StreamYard drops and other problems ... If StreamYard keeps dropping on you, look at your audio add-ons." | [post](https://x.com/JDtheBotGuy/status/2126028278787969053) |
+| 2026-11-28 | X / Restream | @JonaldBarley (353 followers, wrestling watch-party streamer) | 2 | "I scheduled a YouTube livestream and then forgot to tell Restream to broadcast to the scheduled livestream. I'm simultaneously live and waiting to go live." Same night: "Restream betrayed me, and we're late" (https://x.com/JonaldBarley/status/2126497407584317611) | [post](https://x.com/JonaldBarley/status/2126497565424431473) |
