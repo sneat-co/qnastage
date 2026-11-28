@@ -7,10 +7,10 @@ platforms:
 - YouTube/live
 audience:
 - platform: YouTube
-  count: 32200
+  count: 32400
   source: https://www.youtube.com/@BillionaireFarmer01
-  as_of: '2026-11-17'
-  note: shown as 32.2K
+  as_of: '2026-11-28'
+  note: shown as 32.4K (was 32.2K on 2026-11-17); latest lives include 'Agribusiness Gist With BillionaireFarmer' and export-deal streams
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=QY4NbJEhoDw
@@ -25,13 +25,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: 'Channel mixes agribusiness with finance and ''spiritual growth'' content: check fit before outreach'
 first_seen: '2026-11-17'
-last_checked: '2026-11-17'
+last_checked: '2026-11-28'
 ---
 
 # Tsekohol Denison (BillionaireFarmer)
 
 - **Handles:** youtube: @BillionaireFarmer01
-- **Audience:** YouTube 32,200 ([source](https://www.youtube.com/@BillionaireFarmer01), 2026-11-17)
+- **Audience:** YouTube 32,400 ([source](https://www.youtube.com/@BillionaireFarmer01), 2026-11-28)
 - **Band:** 1k-50k
 - **Time zone:** Africa/Lagos (channel country: Nigeria) (Africa)
 - **Priority:** medium

@@ -9,10 +9,13 @@ audience:
 - platform: YouTube
   count: 70000
   source: https://www.youtube.com/@ExpatLifeGhana
-  as_of: '2026-11-22'
-  note: shown as 70K
+  as_of: '2026-11-28'
+  note: 'shown as 70K (unchanged); new live ''Ayo''s 45-Minute Line at Accra Arrivals: Ghana''s New Form (December in Ghana Travel Tips)'''
 audience_band: 50k-100k
 ama_evidence:
+- url: https://www.youtube.com/watch?v=qzu0Dnr17LM
+  date: not read (recent; Streams tab order)
+  note: '"Ayo''s 45-Minute Line at Accra Arrivals: Ghana''s New Form (December in Ghana Travel Tips)" (latest live on the Streams tab, read 2026-11-28)'
 - url: https://www.youtube.com/watch?v=gjLnm2I-cP8
   date: '2026-10-23'
   note: '"Our Worst Week in Ghana: Stories + Q&A (LIVE) | Has This Happened To You?" (live stream started 2026-10-23 19:03 UTC; "Bring yours in the chat"; the first 13 minutes had no sound after a power cut)'
@@ -28,13 +31,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: '50k-100k band. Some live titles touch race and US politics ("BLAXIT", US visa fee for Black travellers): review tone before outreach. Sells relocation tours and events'
 first_seen: '2026-11-22'
-last_checked: '2026-11-22'
+last_checked: '2026-11-28'
 ---
 
 # Expat Life Ghana (Tony and Ayo Jones)
 
 - **Handles:** youtube: @ExpatLifeGhana
-- **Audience:** YouTube 70,000 ([source](https://www.youtube.com/@ExpatLifeGhana), 2026-11-22)
+- **Audience:** YouTube 70,000 ([source](https://www.youtube.com/@ExpatLifeGhana), 2026-11-28)
 - **Band:** 50k-100k
 - **Time zone:** Africa/Accra (family based in Ghana; channel country United States) (Africa)
 - **Priority:** medium
@@ -42,6 +45,7 @@ last_checked: '2026-11-22'
 - **Contact route (pointer only):** Pointer only: expatlifeghana.com (YouTube About)
 
 ## AMA / live Q&A evidence
+- date not read: "Ayo's 45-Minute Line at Accra Arrivals: Ghana's New Form (December in Ghana Travel Tips)" (latest live on the Streams tab, read 2026-11-28) — https://www.youtube.com/watch?v=qzu0Dnr17LM
 - 2026-10-23: "Our Worst Week in Ghana: Stories + Q&A (LIVE) | Has This Happened To You?" (live stream started 2026-10-23 19:03 UTC; "Bring yours in the chat"; the first 13 minutes had no sound after a power cut) — https://www.youtube.com/watch?v=gjLnm2I-cP8
 - 2026-06-05: "The Reality of Ghana You Don't See on Social Media | LIVE from Tema" (live 2026-06-05); the Streams tab lists 12 recent lives — https://www.youtube.com/watch?v=R-xiSr3Gm0c
 

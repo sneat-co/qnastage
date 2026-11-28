@@ -15,8 +15,10 @@ verdict: Reference for upvoted Q&A; not a creator-stream tool. QnAStage per-show
 sources:
 - https://eventtechnews.com/listing/slido/
 - https://checkthat.ai/brands/slido/pricing
+- https://www.saasdealer.com/black-friday-software-deals
+- https://qboard.net/en/blog/question-tools
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-11-28'
 ---
 
 # Slido
@@ -41,3 +43,6 @@ Reference for upvoted Q&A; not a creator-stream tool. QnAStage per-show price (f
 ## Sources
 - https://eventtechnews.com/listing/slido/
 - https://checkthat.ai/brands/slido/pricing
+
+## Updates
+- 2026-11-28: no Black Friday offer found for Slido, Mentimeter or Pigeonhole Live (SaaS Dealer's 28 Nov read of vendor pages; QBoard's 23 Nov comparison). Prices unchanged.
