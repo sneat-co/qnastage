@@ -25,7 +25,7 @@ jobs:
   # firestore-collections is the required status check.
   changes:
     name: Select changed stacks
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event.repository.private && vars.CI_RUNS_ON) || '"ubuntu-latest"') }}
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       emulator: ${{ steps.filter.outputs.emulator }}
@@ -63,7 +63,7 @@ jobs:
 
   architecture:
     name: implementation capability boundary
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event.repository.private && vars.CI_RUNS_ON) || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
       - name: Check backend capability imports
@@ -100,7 +100,7 @@ jobs:
     if: needs.changes.outputs.app == 'true'
     # Pinned to the reviewed revision commitius uses; following mutable `main`
     # can pull in an action the repository's Actions allowlist rejects.
-    uses: strongo/cicd/.github/workflows/workflow.yml@751025d2bac74e10f666325a39e76d849adcfa0c
+    uses: strongo/cicd/.github/workflows/workflow.yml@28352de52e25d014654c4f88e2d0c5076421ea8c # strongo/cicd@v1.27.0
     permissions:
       contents: write
     secrets:
@@ -121,7 +121,7 @@ jobs:
     name: 100% backend statement coverage
     needs: [architecture, changes]
     if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event.repository.private && vars.CI_RUNS_ON) || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -164,7 +164,7 @@ jobs:
     name: Firestore emulator tests
     needs: changes
     if: needs.changes.outputs.emulator == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event.repository.private && vars.CI_RUNS_ON) || '"ubuntu-latest"') }}
     timeout-minutes: 15
     permissions:
       contents: read

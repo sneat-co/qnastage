@@ -93,7 +93,7 @@ jobs:
         github.workflow_ref == 'sneat-co/qnastage/.github/workflows/app-artifact-prepare.yml@refs/heads/main') ||
        ((github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch') &&
         github.workflow_ref == 'sneat-co/qnastage/.github/workflows/deploy-qnastage-app.yml@refs/heads/main'))
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((github.event.repository.private && vars.CI_RUNS_ON) || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       artifact_name: qnastage-app-preparation-${{ github.run_id }}-${{ github.run_attempt }}
