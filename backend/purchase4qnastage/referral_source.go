@@ -13,6 +13,7 @@ import (
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	"github.com/sneat-co/sneat-core-modules/invitus/referral4invitus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
+	"github.com/strongo/logus"
 )
 
 // ReferralProductID is the product key of the creator's Invitus referral record.
@@ -25,6 +26,9 @@ var (
 	// ErrDirectChargeUnreported: a single show paid by direct charge carries no
 	// purchase and is deliberately not reported (founder question Q11, pending).
 	ErrDirectChargeUnreported = errors.New("purchase4qnastage: direct-charge single shows earn no referral commission yet")
+	// ErrNoReferrer: the creator has no positively server-dated winning referral
+	// code, so nothing is owed. It is final for the delivery.
+	ErrNoReferrer = errors.New("purchase4qnastage: the creator has no referrer to pay")
 )
 
 // ReferralSourceConfig configures ReferralSource. Mode and MerchantID name the
@@ -32,8 +36,9 @@ var (
 type ReferralSourceConfig struct {
 	Mode       string // "test" | "live"
 	MerchantID string // acct_...
-	// Referrals reads the creator's fixed referrer.
-	Referrals referral4invitus.Store
+	// Referrals is the canonical Invitus configuration (key, products and
+	// store) that reads the creator's fixed, server-dated winning code.
+	Referrals referral4invitus.Config
 	// WalletFunded reports a purchase paid from the shared wallet. QnAStage has
 	// no such purchase today (nil means none); Paymentus refuses it.
 	WalletFunded func(s.Purchase) bool
@@ -50,7 +55,7 @@ var _ cp.ReferralEvidenceSource = (*ReferralSource)(nil)
 
 // ReferralSource builds the evidence source over this store's purchases and funding.
 func (store *Store) ReferralSource(cfg ReferralSourceConfig) (*ReferralSource, error) {
-	if store == nil || (cfg.Mode != "test" && cfg.Mode != "live") || cfg.MerchantID == "" || cfg.Referrals == nil {
+	if store == nil || (cfg.Mode != "test" && cfg.Mode != "live") || cfg.MerchantID == "" || cfg.Referrals.Store == nil {
 		return nil, s.ErrInvalid
 	}
 	return &ReferralSource{store, cfg}, nil
@@ -102,21 +107,20 @@ func (src *ReferralSource) ResolveDelivery(ctx context.Context, tx dal.ReadTrans
 	// A validated pack always pays at least a cent per show; a zero base would
 	// be refused by Paymentus (ErrEvidence), never claimed.
 	payer := purchase.Scope.PayerUserID
-	rec, err := src.cfg.Referrals.ReadTx(ctx, tx, payer, ReferralProductID)
+	code, fixedAt, err := src.cfg.Referrals.FixedCodeRecording(ctx, tx, ReferralProductID, payer)
 	if err != nil {
 		return none, err
 	}
-	if rec.Fixed == nil || rec.Fixed.RecordedAt == nil || rec.Fixed.ReferrerID == "" {
-		// No fixed referrer: nothing is owed.
-		return cp.ReferralEvidence{Free: true, EarnedAt: earnedAt}, nil
+	if code.ReferrerID == "" {
+		return none, ErrNoReferrer
 	}
 	funding, err := src.funding(ctx, tx, purchase)
 	if err != nil {
 		return none, err
 	}
 	return cp.ReferralEvidence{
-		Funding: funding, PayeeUID: rec.Fixed.ReferrerID, AttributionID: "invitus:" + ReferralProductID + ":" + payer,
-		Association: cp.ReferralAssociation{CodeID: rec.Fixed.Code, RecordedAt: micro(*rec.Fixed.RecordedAt), FixedAt: micro(rec.FixedAt)},
+		Funding: funding, PayeeUID: code.ReferrerID, AttributionID: "invitus:" + ReferralProductID + ":" + payer,
+		Association: cp.ReferralAssociation{CodeID: code.Code, RecordedAt: micro(*code.RecordedAt), FixedAt: micro(fixedAt)},
 		BaseMinor:   int64(base), EarnedAt: earnedAt,
 	}, nil
 }
@@ -179,16 +183,30 @@ func NewReferralReporter(claims ReferralClaimer) (*ReferralReporter, error) {
 	return &ReferralReporter{claims}, nil
 }
 
-// ReportDelivered claims the show's commission. A show with nothing to report
-// (not delivered, a direct-charge single show) and a permanent refusal (a
-// fenced, wallet-funded or plan payment) are not errors; anything else is
-// returned so that the caller logs it and the sweep retries.
+// ReportDelivered claims the show's commission. Final outcomes are logged and
+// return nil, so the sweep retires the show: nothing to report (not delivered,
+// a direct-charge single show, no referrer), a payment that cannot earn (fenced,
+// wallet-funded, plan) and a verified permanent refusal (expired window,
+// self-referral, a competing claim, an exhausted payment). Every other failure,
+// a generic evidence error included, is logged as an error and returned so the
+// sweep retries it.
 func (r *ReferralReporter) ReportDelivered(ctx context.Context, show dal4qnastage.ShowRef) error {
 	_, err := r.claims.Claim(ctx, string(show.SpaceID), show.ShowID)
-	switch {
-	case err == nil, errors.Is(err, ErrNotDelivered), errors.Is(err, ErrDirectChargeUnreported),
-		errors.Is(err, cp.ErrReferralPaymentFenced), errors.Is(err, cp.ErrReferralWalletFunded), errors.Is(err, cp.ErrReferralPlanNotSupported):
+	if err == nil {
 		return nil
 	}
+	for _, final := range finalReferralRefusals {
+		if errors.Is(err, final) {
+			logus.Warningf(ctx, "referral commission of show %s is final, not retried: %v", show.ShowID, err)
+			return nil
+		}
+	}
+	logus.Errorf(ctx, "referral report of show %s failed: %v", show.ShowID, err)
 	return err
+}
+
+var finalReferralRefusals = []error{
+	ErrNotDelivered, ErrDirectChargeUnreported, ErrNoReferrer,
+	cp.ErrReferralPaymentFenced, cp.ErrReferralWalletFunded, cp.ErrReferralPlanNotSupported,
+	cp.ErrReferralWindowExpired, cp.ErrReferralSelfReferral, cp.ErrReferralClaimConflict, cp.ErrReferralOverAllocated,
 }

@@ -1,8 +1,11 @@
 package purchase4qnastage
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,9 +32,20 @@ func (fakeReferrals) WriteTx(context.Context, dal.ReadwriteTransaction, string, 
 	return nil
 }
 
+var testIDKey = bytes.Repeat([]byte{7}, referral4invitus.MinIDKeyLength)
+
+func testReferralConfig(store referral4invitus.Store) referral4invitus.Config {
+	return referral4invitus.Config{IDKey: testIDKey, Products: []string{ReferralProductID}, Store: store}
+}
+
+func referrerCode(referrer string) string {
+	return referral4invitus.InviteID(testIDKey, ReferralProductID, referrer)
+}
+
+// fixedReferrer is the creator's record: a server-dated winning code of partner.
 func fixedReferrer(at time.Time) referral4invitus.Record {
-	c := referral4invitus.Candidate{Kind: referral4invitus.CandidateReferral, Code: "CODE1", ReferrerID: "partner", RecordedAt: &at}
-	return referral4invitus.Record{FixedAt: at.Add(time.Minute), Fixed: &c}
+	c := referral4invitus.Candidate{Kind: referral4invitus.CandidateReferral, Code: referrerCode("partner"), ReferrerID: "partner", At: at, RecordedAt: &at}
+	return referral4invitus.Record{FixedAt: at.Add(time.Minute), Fixed: &c, Candidates: []referral4invitus.Candidate{c}}
 }
 
 type referralFixture struct {
@@ -47,7 +61,7 @@ func newReferralFixture(t *testing.T) *referralFixture {
 	t.Helper()
 	e := newPaymentSetup(t, "pack5")
 	refs := &fakeReferrals{rec: fixedReferrer(e.lot.PaidAt.Add(-time.Hour))}
-	src, err := e.ReferralSource(ReferralSourceConfig{Mode: "live", MerchantID: "acct_1", Referrals: refs})
+	src, err := e.ReferralSource(ReferralSourceConfig{Mode: "live", MerchantID: "acct_1", Referrals: testReferralConfig(refs)})
 	require.NoError(t, err)
 	end := e.lot.PaidAt.Add(time.Hour).Add(123 * time.Nanosecond)
 	f := &referralFixture{paymentSetup: e, src: src, refs: refs, show: dal4qnastage.ShowRef{SpaceID: coretypes.SpaceID(e.lot.Scope.SpaceID), ShowID: "unit"}, end: end}
@@ -83,8 +97,8 @@ func (f *referralFixture) delivery() (cp.ReferralEvidence, error) {
 
 func TestReferralSourceConfig(t *testing.T) {
 	e := newPaymentSetup(t, "pack5")
-	ok := ReferralSourceConfig{Mode: "test", MerchantID: "acct_1", Referrals: fakeReferrals{}}
-	for _, bad := range []ReferralSourceConfig{{MerchantID: "acct_1", Referrals: fakeReferrals{}}, {Mode: "test", Referrals: fakeReferrals{}}, {Mode: "test", MerchantID: "acct_1"}} {
+	ok := ReferralSourceConfig{Mode: "test", MerchantID: "acct_1", Referrals: testReferralConfig(fakeReferrals{})}
+	for _, bad := range []ReferralSourceConfig{{MerchantID: "acct_1", Referrals: testReferralConfig(fakeReferrals{})}, {Mode: "test", Referrals: testReferralConfig(fakeReferrals{})}, {Mode: "test", MerchantID: "acct_1"}} {
 		_, err := e.ReferralSource(bad)
 		require.ErrorIs(t, err, s.ErrInvalid)
 	}
@@ -102,7 +116,7 @@ func TestResolveDeliveryForADeliveredPackShow(t *testing.T) {
 	require.Equal(t, paid/5, ev.BaseMinor)
 	require.Equal(t, "partner", ev.PayeeUID)
 	require.Equal(t, "invitus:qnastage:payer", ev.AttributionID)
-	require.Equal(t, "CODE1", ev.Association.CodeID)
+	require.Equal(t, referrerCode("partner"), ev.Association.CodeID)
 	require.Equal(t, f.end.UTC().Truncate(time.Microsecond), ev.EarnedAt)
 	require.Equal(t, cp.ReferralFunding{PaymentID: "pi_1", PaidMinor: paid, Currency: "EUR", Mode: "live", MerchantID: "acct_1", PayerUID: "payer", SourceOrderID: "order", InvoiceID: "in_1", PaidAt: f.lot.PaidAt}, ev.Funding)
 	require.False(t, ev.Free || ev.Plan || ev.WalletFunded)
@@ -154,14 +168,20 @@ func TestResolveDeliveryFreeAndNoCommissionShows(t *testing.T) {
 
 	f = newReferralFixture(t)
 	f.refs.rec = referral4invitus.Record{}
-	ev, err = f.delivery()
-	require.NoError(t, err)
-	require.True(t, ev.Free, "no fixed referrer: nothing owed")
+	_, err = f.delivery()
+	require.ErrorIs(t, err, ErrNoReferrer, "a paid show with no referrer is not Free")
+	// An unowned code, an undated code and a self-referral give no payee either.
+	for _, mutate := range []func(*referral4invitus.Record){
+		func(r *referral4invitus.Record) { r.Fixed.Code = "mi_" + strings.Repeat("a", 32) },
+		func(r *referral4invitus.Record) { r.Fixed.RecordedAt = nil },
+		func(r *referral4invitus.Record) { r.Fixed.ReferrerID = "payer" },
+	} {
+		f.refs.rec = fixedReferrer(f.lot.PaidAt)
+		mutate(&f.refs.rec)
+		_, err = f.delivery()
+		require.Error(t, err)
+	}
 	f.refs.rec = fixedReferrer(f.lot.PaidAt)
-	f.refs.rec.Fixed.RecordedAt = nil
-	ev, err = f.delivery()
-	require.NoError(t, err)
-	require.True(t, ev.Free)
 	f.refs.err = errors.New("read")
 	_, err = f.delivery()
 	require.ErrorContains(t, err, "read")
@@ -172,7 +192,7 @@ func TestResolveDeliveryPlansWalletAndBrokenUnits(t *testing.T) {
 	weekly := newPaymentSetup(t, "weekly")
 	weekly.lot.Uses = []s.Use{{ShowID: "unit", Delivered: true}}
 	weekly.save(t)
-	src, err := weekly.ReferralSource(ReferralSourceConfig{Mode: "live", MerchantID: "acct_1", Referrals: m.refs})
+	src, err := weekly.ReferralSource(ReferralSourceConfig{Mode: "live", MerchantID: "acct_1", Referrals: testReferralConfig(m.refs)})
 	require.NoError(t, err)
 	w := &referralFixture{paymentSetup: weekly, src: src, show: m.show, row: m.row, end: m.end}
 	w.row.PurchaseID = weekly.lot.ID
@@ -260,10 +280,18 @@ func TestReferralReporter(t *testing.T) {
 	show := dal4qnastage.ShowRef{SpaceID: "spaceabc", ShowID: "unit"}
 	require.NoError(t, r.ReportDelivered(t.Context(), show))
 	require.Equal(t, [][2]string{{"spaceabc", "unit"}}, claims.calls)
-	for _, benign := range []error{ErrNotDelivered, ErrDirectChargeUnreported, cp.ErrReferralPaymentFenced, cp.ErrReferralWalletFunded, cp.ErrReferralPlanNotSupported} {
-		claims.err = benign
-		require.NoError(t, r.ReportDelivered(t.Context(), show), benign)
+	// Final outcomes retire the show; wrapped sentinels count too.
+	for _, final := range []error{ErrNotDelivered, ErrDirectChargeUnreported, ErrNoReferrer, cp.ErrReferralPaymentFenced, cp.ErrReferralWalletFunded,
+		cp.ErrReferralPlanNotSupported, cp.ErrReferralWindowExpired, cp.ErrReferralSelfReferral, cp.ErrReferralClaimConflict, cp.ErrReferralOverAllocated} {
+		claims.err = fmt.Errorf("claim: %w", final)
+		require.NoError(t, r.ReportDelivered(t.Context(), show), final)
 	}
-	claims.err = errRail
-	require.ErrorIs(t, r.ReportDelivered(t.Context(), show), errRail)
+	// The expired window and self-referral still match the general evidence
+	// errors, yet are final; a generic evidence error is retried.
+	require.ErrorIs(t, cp.ErrReferralWindowExpired, cp.ErrReferralPayoutEvidence)
+	require.ErrorIs(t, cp.ErrReferralSelfReferral, cp.ErrReferralEvidenceInvalid)
+	for _, retry := range []error{errRail, cp.ErrReferralEvidenceInvalid, cp.ErrReferralPayoutEvidence, cp.ErrReferralEvidenceChanged, cp.ErrReferralClaimInvalid} {
+		claims.err = retry
+		require.ErrorIs(t, r.ReportDelivered(t.Context(), show), retry)
+	}
 }
