@@ -2,7 +2,7 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 18
+frequency: 20
 platforms:
 - X / Twitch
 - Reddit
@@ -11,7 +11,7 @@ platforms:
 - X / StreamYard
 - X / Restream
 first_seen: '2026-11-15'
-last_checked: '2026-11-28'
+last_checked: '2026-11-29'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -121,13 +121,25 @@ posts:
   platform: X / Restream
   severity: 2
   gist: '"I scheduled a YouTube livestream and then forgot to tell Restream to broadcast to the scheduled livestream. I''m simultaneously live and waiting to go live." Same night: "Restream betrayed me, and we''re late" (https://x.com/JonaldBarley/status/2126497407584317611)'
+- url: https://x.com/piselliii/status/2126733192811962856
+  author: '@piselliii (1,247 followers, founder)'
+  date: '2026-11-28'
+  platform: X / StreamYard
+  severity: 4
+  gist: 'Fake "podcast invite": "an email arrives with a link that reads streamyard .com but leads to streamyard .here, and clicking ''join'' starts downloading a file, most likely an info stealer ... hover before clicking, real streamyard never makes you download anything" (guest links have become a phishing vector)'
+- url: https://x.com/JoePro/status/2126661706076110863
+  author: '@JoePro (1,127 followers)'
+  date: '2026-11-28'
+  platform: X / StreamYard
+  severity: 3
+  gist: 'Same fake-invite campaign: booked for a 90-minute show "StreamYard or Huddle01. The link would come ''on the day.''" then got a spoofed streamyard link and a "StreamYardInstaller.application" file; advice: "Verify hosts through a channel you already trust before the show."'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 18 · **Theme severity:** 3/5
+**Posts found:** 20 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -149,3 +161,5 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | 2026-11-27 | X / StreamYard | @CryptAncap (3,558 followers) | 3 | Would-be guest on a weekly show: "I tried to join once in the past but was unable to get StreamYard to properly detect my microphone & OBS virtual camera on my Linux machine." | [post](https://x.com/CryptAncap/status/2126152534372876332) |
 | 2026-11-26 | X / StreamYard | @JDtheBotGuy (806 followers, podcast host) | 2 | "I uninstalled Voicemod from my Mac. It was causing StreamYard drops and other problems ... If StreamYard keeps dropping on you, look at your audio add-ons." | [post](https://x.com/JDtheBotGuy/status/2126028278787969053) |
 | 2026-11-28 | X / Restream | @JonaldBarley (353 followers, wrestling watch-party streamer) | 2 | "I scheduled a YouTube livestream and then forgot to tell Restream to broadcast to the scheduled livestream. I'm simultaneously live and waiting to go live." Same night: "Restream betrayed me, and we're late" (https://x.com/JonaldBarley/status/2126497407584317611) | [post](https://x.com/JonaldBarley/status/2126497565424431473) |
+| 2026-11-28 | X / StreamYard | @piselliii (1,247 followers, founder) | 4 | Fake "podcast invite": "an email arrives with a link that reads streamyard .com but leads to streamyard .here, and clicking 'join' starts downloading a file, most likely an info stealer ... hover before clicking, real streamyard never makes you download anything" (guest links have become a phishing vector) | [post](https://x.com/piselliii/status/2126733192811962856) |
+| 2026-11-28 | X / StreamYard | @JoePro (1,127 followers) | 3 | Same fake-invite campaign: booked for a 90-minute show "StreamYard or Huddle01. The link would come 'on the day.'" then got a spoofed streamyard link and a "StreamYardInstaller.application" file; advice: "Verify hosts through a channel you already trust before the show." | [post](https://x.com/JoePro/status/2126661706076110863) |

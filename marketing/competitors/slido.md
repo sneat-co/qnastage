@@ -17,8 +17,10 @@ sources:
 - https://checkthat.ai/brands/slido/pricing
 - https://www.saasdealer.com/black-friday-software-deals
 - https://qboard.net/en/blog/question-tools
+- https://www.capterra.com/p/154051/Slido/pricing/
+- https://www.g2.com/products/pigeonhole-live/pricing
 first_seen: '2026-11-15'
-last_checked: '2026-11-28'
+last_checked: '2026-11-29'
 ---
 
 # Slido
@@ -46,3 +48,4 @@ Reference for upvoted Q&A; not a creator-stream tool. QnAStage per-show price (f
 
 ## Updates
 - 2026-11-28: no Black Friday offer found for Slido, Mentimeter or Pigeonhole Live (SaaS Dealer's 28 Nov read of vendor pages; QBoard's 23 Nov comparison). Prices unchanged.
+- 2026-11-29: no Cyber Monday offer found for Slido, Mentimeter or Pigeonhole Live; listed prices unchanged (Slido Engage $17.50, Professional $75, Enterprise $200 per month on Capterra; Pigeonhole Presenter $13, Standard $150 per month on G2).

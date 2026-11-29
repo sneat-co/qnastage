@@ -8,12 +8,15 @@ platforms:
 - YouTube/live
 audience:
 - platform: YouTube
-  count: 3240
+  count: 3600
   source: https://www.youtube.com/@tuxevil
-  as_of: '2026-11-23'
-  note: shown as 3.24K
+  as_of: '2026-11-29'
+  note: shown as 3.6K
 audience_band: 1k-50k
 ama_evidence:
+- url: https://www.youtube.com/watch?v=B5rHLFKcpTQ
+  date: 2026-11 (in YouTube's this-week search on 2026-11-29)
+  note: '"Preguntas y Respuestas en Vivo: Vida Off-Grid, Homelab Solar y Charlamos de Todo"'
 - url: https://www.youtube.com/watch?v=ikdsAfZTVdk
   date: '2026-11-22'
   note: '"Preguntas y Respuestas en Vivo: Vida Off-Grid, Homelab Solar y Charlamos de Todo" (live stream started 2026-11-22 14:00 UTC); description: "una sesión abierta de Preguntas y Respuestas" about Linux, homelab and off-grid living, plus the plan for the next Sunday lives'
@@ -29,13 +32,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: none found (Ko-fi link); also runs 24/7 farm and lo-fi streams
 first_seen: '2026-11-23'
-last_checked: '2026-11-23'
+last_checked: '2026-11-29'
 ---
 
 # tuxevil (off-grid homelab, Ecuador)
 
 - **Handles:** youtube: @tuxevil, github: tuxevil
-- **Audience:** YouTube 3,240 ([source](https://www.youtube.com/@tuxevil), 2026-11-23)
+- **Audience:** YouTube 3,600 ([source](https://www.youtube.com/@tuxevil), 2026-11-29)
 - **Band:** 1k-50k
 - **Time zone:** America/Guayaquil (lives off-grid in the Ecuadorian Andes; channel country Ecuador) (LatAm)
 - **Priority:** medium
@@ -43,6 +46,7 @@ last_checked: '2026-11-23'
 - **Contact route (pointer only):** Pointer only: tuxevil.com (YouTube About)
 
 ## AMA / live Q&A evidence
+- 2026-11 (in YouTube's this-week search on 2026-11-29): "Preguntas y Respuestas en Vivo: Vida Off-Grid, Homelab Solar y Charlamos de Todo" — https://www.youtube.com/watch?v=B5rHLFKcpTQ
 - 2026-11-22: "Preguntas y Respuestas en Vivo: Vida Off-Grid, Homelab Solar y Charlamos de Todo" (live stream started 2026-11-22 14:00 UTC); description: "una sesión abierta de Preguntas y Respuestas" about Linux, homelab and off-grid living, plus the plan for the next Sunday lives — https://www.youtube.com/watch?v=ikdsAfZTVdk
 - 2026-11-21: "En vivo con Programador Silvestre" (live 2026-11-21 22:30 UTC): a joint live with another creator, "responder preguntas del chat" — https://www.youtube.com/watch?v=MUlLSVwWYSU
 
