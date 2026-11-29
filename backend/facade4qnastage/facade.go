@@ -281,6 +281,9 @@ type Options struct {
 	// (referral.go). Without it create_show reads and writes nothing for
 	// referrals.
 	Referrals Referrals
+	// DeliveryReports reports a delivered purchased show to Paymentus for its
+	// referral commission (delivery_report.go). Nil (the default) reports nothing.
+	DeliveryReports DeliveryReporter
 	// FirstDiscounts and ChannelDiscounts enable first-purchase discounts
 	// (discounts.go): the €15 voucher and €10 codes, their Studio routes and
 	// the single-show checkout's discount. Both must be set; with either nil
@@ -399,6 +402,8 @@ type Facade struct {
 	videoFailed func(show dal4qnastage.ShowRef, err error)
 	// referrals is Options.Referrals.
 	referrals Referrals
+	// deliveryReports is Options.DeliveryReports.
+	deliveryReports DeliveryReporter
 	// discounts is the first-purchase discount desk, nil when off.
 	discounts *FirstDiscountDesk
 	// firstPurchases records first purchases when the desk is off.
@@ -434,7 +439,7 @@ func newFacade(db dal.TransactionCoordinator, o Options) *Facade {
 		showEntries: o.ShowEntries, limiter: newActionLimiter(), votes: newVoteStateCache(), codes: newCodeMemory(),
 		counts: newCountFlights(), countFailed: o.CountFailed, contacts: o.Contacts, room: o.Room,
 		unpaidVideoSpaces: slices.Clone(o.UnpaidVideoSpaces), videoSpaces: o.VideoSpaces.clone(), showRoom: o.ShowRoom, terminalRoom: o.TerminalRoom, streamer: o.Streamer, videoSynchronizer: o.VideoSynchronizer, streamChannels: o.StreamChannels, channelHandles: o.ChannelHandles, captions: o.Captions, userTitles: o.UserTitles, streamInstances: o.StreamInstances, banners: newFeaturedBanners(), onStream: newOnStreamCache(), videoFailed: o.VideoFailed,
-		referrals: o.Referrals}
+		referrals: o.Referrals, deliveryReports: o.DeliveryReports}
 	f.limitFollowUpPlacements = o.limitFollowUpPlacements
 	if o.FollowUpCleanupOnly {
 		f.followUpDeparture = f.followUpMedia

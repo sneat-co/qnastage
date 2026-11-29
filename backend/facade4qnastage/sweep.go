@@ -330,6 +330,10 @@ func (f *Facade) sweepShow(ctx context.Context, show dal4qnastage.ShowRef, found
 			}
 		}
 		if paid != nil {
+			// Reported again until it succeeds: the show stays due until then.
+			if err := f.reportDelivered(ctx, show); err != nil {
+				return sweepNothing, f.retryLater(ctx, show, found, err)
+			}
 			err := f.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 				s, err := readShow(ctx, tx, show)
 				if err != nil {

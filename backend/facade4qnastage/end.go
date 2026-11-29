@@ -71,6 +71,9 @@ func (f *Facade) EndShow(ctx context.Context, caller Caller, show dal4qnastage.S
 		if err := f.purchasedShows.ResolveEnded(ctx, show); err != nil {
 			return nil, err
 		}
+		// Best effort, after the ending committed: the sweep reports again
+		// before it retires the show. The reporter logs its own failure.
+		_ = f.reportDelivered(ctx, show)
 	}
 	return result, nil
 }
