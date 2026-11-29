@@ -12,6 +12,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	cp "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/paymentus/backend/referrals"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
@@ -282,7 +283,7 @@ func TestReferralReporter(t *testing.T) {
 	require.Equal(t, [][2]string{{"spaceabc", "unit"}}, claims.calls)
 	// Final outcomes retire the show; wrapped sentinels count too.
 	for _, final := range []error{ErrNotDelivered, ErrDirectChargeUnreported, ErrNoReferrer, cp.ErrReferralPaymentFenced, cp.ErrReferralWalletFunded,
-		cp.ErrReferralPlanNotSupported, cp.ErrReferralWindowExpired, cp.ErrReferralSelfReferral, cp.ErrReferralClaimConflict, cp.ErrReferralOverAllocated} {
+		cp.ErrReferralPlanNotSupported, referrals.ErrAllocationFull, cp.ErrReferralWindowExpired, cp.ErrReferralSelfReferral, cp.ErrReferralClaimConflict, cp.ErrReferralOverAllocated} {
 		claims.err = fmt.Errorf("claim: %w", final)
 		require.NoError(t, r.ReportDelivered(t.Context(), show), final)
 	}
