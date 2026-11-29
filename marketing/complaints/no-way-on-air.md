@@ -2,13 +2,13 @@
 id: no-way-on-air
 theme: No (working) way to get a viewer on air
 severity: 4
-frequency: 16
+frequency: 17
 platforms:
 - X
 - X Spaces
 - Reddit
 first_seen: '2026-11-15'
-last_checked: '2026-11-26'
+last_checked: '2026-11-29'
 posts:
 - url: https://x.com/CasedInSteel/status/2056168814446854349
   author: '@CasedInSteel'
@@ -106,13 +106,19 @@ posts:
   platform: X
   severity: 2
   gist: 'Reply to a host''s live link: "It wont let me request to speak" (listener blocked from getting on air).'
+- url: https://x.com/velvetteakgae/status/2126864620757606740
+  author: '@velvetteakgae (2,898 followers)'
+  date: '2026-11-29'
+  platform: X Spaces
+  severity: 2
+  gist: 'Listener removed from a Space and blocked from speaking: "I GOT KICKED OUT AND THEY WONT LET ME REQUEST TO SPEAK"'
 ---
 
 # No (working) way to get a viewer on air
 
 Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows could take callers.
 
-**Posts found:** 16 · **Theme severity:** 4/5
+**Posts found:** 17 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -132,3 +138,4 @@ Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows c
 | 2026-11-23 | X Spaces | @ajconnect12 (353 followers, Nigeria) | 2 | Listener ignored when asking to speak in a brand's Space: "Yesterday I just Dey request to speak for space Una ignore me" (Nigerian Pidgin: I kept requesting to speak and you ignored me). | [post](https://x.com/ajconnect12/status/2124793875994640682) |
 | 2026-11-25 | X Spaces | @Lightmnq (20 followers) | 2 | Listener stuck waiting to be brought up, asking twice in 15 minutes: "yo can u guys acept my request to speak" then "can you acept my request to speak". | [post](https://x.com/Lightmnq/status/2125395267688206731) |
 | 2026-11-25 | X | @maryklkusa (538 followers) | 2 | Reply to a host's live link: "It wont let me request to speak" (listener blocked from getting on air). | [post](https://x.com/maryklkusa/status/2125637017820082443) |
+| 2026-11-29 | X Spaces | @velvetteakgae (2,898 followers) | 2 | Listener removed from a Space and blocked from speaking: "I GOT KICKED OUT AND THEY WONT LET ME REQUEST TO SPEAK" | [post](https://x.com/velvetteakgae/status/2126864620757606740) |
