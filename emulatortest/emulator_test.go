@@ -25,8 +25,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
+
 	"cloud.google.com/go/firestore"
-	"github.com/dal-go/dalgo/adapters/dalgo2memory"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/dalgo2firestore"
 	"github.com/dal-go/record"
@@ -113,7 +114,7 @@ func emulatorDB(t *testing.T) dal.DB {
 // memoryDB is the in-memory database the backend's unit tests use
 // (sneatcoretesting.NewMemoryDB).
 func memoryDB() dal.DB {
-	return dalgo2memory.New(dalgo2memory.FirestoreProfile())
+	return sneatcoretesting.NewInMemoryTestDB()
 }
 
 type clock struct{ t time.Time }
