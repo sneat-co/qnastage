@@ -11,6 +11,7 @@ import (
 	"github.com/sneat-co/qnastage/backend/const4qnastage"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
+	"github.com/strongo/logus"
 )
 
 // countWait is how long the count waits after End (Appendix E: "Counting
@@ -70,6 +71,11 @@ func (f *Facade) EndShow(ctx context.Context, caller Caller, show dal4qnastage.S
 	if f.purchasedVideo(show, result) {
 		if err := f.purchasedShows.ResolveEnded(ctx, show); err != nil {
 			return nil, err
+		}
+		// Best effort, after the ending committed: the sweep reports again
+		// before it retires the show.
+		if err := f.reportDelivered(ctx, show); err != nil {
+			logus.Warningf(ctx, "referral report of show %s failed: %v", show.ShowID, err)
 		}
 	}
 	return result, nil
