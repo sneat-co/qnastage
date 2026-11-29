@@ -8,7 +8,6 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	cp "github.com/sneat-co/paymentus/backend/contract4paymentus"
-	"github.com/sneat-co/paymentus/backend/referrals"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
@@ -210,6 +209,6 @@ var finalReferralRefusals = []error{
 	ErrNotDelivered, ErrDirectChargeUnreported, ErrNoReferrer,
 	cp.ErrReferralPaymentFenced, cp.ErrReferralWalletFunded, cp.ErrReferralPlanNotSupported,
 	cp.ErrReferralWindowExpired, cp.ErrReferralSelfReferral, cp.ErrReferralClaimConflict, cp.ErrReferralOverAllocated,
-	// Not exported by contract4paymentus yet (v0.98.1): the claims map is full.
-	referrals.ErrAllocationFull,
+	// The claims map is full.
+	cp.ErrReferralAllocationFull,
 }
