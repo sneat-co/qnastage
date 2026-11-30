@@ -217,9 +217,12 @@ const check = (out, f, url) => {
   }
 };
 
+// Meta attributes store & as &amp;; JSON-LD stores the character, same as guides.
+const decodeEntities = (value) => String(value ?? '').replaceAll('&amp;', '&').replaceAll('&#39;', "'").replaceAll('&quot;', '"');
+
 // Core pages carry WebPage + BreadcrumbList JSON-LD that matches the page's own <title>,
 // description, canonical and language (Home > page), in every locale.
-const CORE = ['/how-it-works/', '/pricing/', '/for-your-audience/', '/about/tech-stack/'];
+const CORE = ['/how-it-works/', '/pricing/', '/earn/', '/for-your-audience/', '/about/tech-stack/'];
 const checkCoreLd = (out, f, loc, url) => {
   if (!CORE.includes(url)) return;
   const lds = [...out.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
@@ -227,7 +230,7 @@ const checkCoreLd = (out, f, loc, url) => {
   if (!page || !crumbs) throw new Error(`${f} (${loc.lang}): missing ${page ? 'BreadcrumbList' : 'WebPage'} JSON-LD`);
   const self = `${SITE}${href(loc, url)}`, home = `${SITE}${href(loc, '/')}`;
   const title = plain(out.match(/<title>([^<]*)<\/title>/)[1]);
-  const desc = (out.match(/<meta name="description" content="([^"]*)"/) || [])[1];
+  const desc = decodeEntities((out.match(/<meta name="description" content="([^"]*)"/) || [])[1]);
   const bad = [];
   if (`${page.name} — QnAStage.tv` !== title) bad.push('name is not the <title> without " — QnAStage.tv"');
   if (page.description !== desc) bad.push('description is not the meta description');
@@ -247,8 +250,7 @@ const checkGuideLd = (out, f, loc, url) => {
   const article = lds.find((d) => d['@type'] === 'Article'), crumbs = lds.find((d) => d['@type'] === 'BreadcrumbList');
   if (!article || !crumbs) throw new Error(`${f} (${loc.lang}): missing ${article ? 'BreadcrumbList' : 'Article'} JSON-LD`);
   const self = `${SITE}${href(loc, url)}`, home = `${SITE}${href(loc, '/')}`, guides = `${SITE}${href(loc, '/guides/')}`;
-  const decode = (value) => value.replaceAll('&amp;', '&').replaceAll('&#39;', "'").replaceAll('&quot;', '"');
-  const desc = decode((out.match(/<meta name="description" content="([^"]*)"/) || [])[1] || '');
+  const desc = decodeEntities((out.match(/<meta name="description" content="([^"]*)"/) || [])[1]);
   const image = (out.match(/<meta property="og:image" content="([^"]*)"/) || [])[1];
   const bad = [];
   if (!article.headline) bad.push('missing headline');
