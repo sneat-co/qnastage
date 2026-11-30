@@ -2,13 +2,14 @@
 id: no-way-on-air
 theme: No (working) way to get a viewer on air
 severity: 4
-frequency: 17
+frequency: 18
 platforms:
 - X
 - X Spaces
 - Reddit
+- X / Paramount+ live show
 first_seen: '2026-11-15'
-last_checked: '2026-11-29'
+last_checked: '2026-11-30'
 posts:
 - url: https://x.com/CasedInSteel/status/2056168814446854349
   author: '@CasedInSteel'
@@ -112,13 +113,19 @@ posts:
   platform: X Spaces
   severity: 2
   gist: 'Listener removed from a Space and blocked from speaking: "I GOT KICKED OUT AND THEY WONT LET ME REQUEST TO SPEAK"'
+- url: https://x.com/CoinOfMilano/status/2127062347185283236
+  author: '@CoinOfMilano (100 followers)'
+  date: '2026-11-29'
+  platform: X / Paramount+ live show
+  severity: 2
+  gist: 'Viewer asking a live sports show for a way in: "Can you guys open up the phones so I can call in live"'
 ---
 
 # No (working) way to get a viewer on air
 
 Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows could take callers.
 
-**Posts found:** 17 · **Theme severity:** 4/5
+**Posts found:** 18 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -139,3 +146,4 @@ Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows c
 | 2026-11-25 | X Spaces | @Lightmnq (20 followers) | 2 | Listener stuck waiting to be brought up, asking twice in 15 minutes: "yo can u guys acept my request to speak" then "can you acept my request to speak". | [post](https://x.com/Lightmnq/status/2125395267688206731) |
 | 2026-11-25 | X | @maryklkusa (538 followers) | 2 | Reply to a host's live link: "It wont let me request to speak" (listener blocked from getting on air). | [post](https://x.com/maryklkusa/status/2125637017820082443) |
 | 2026-11-29 | X Spaces | @velvetteakgae (2,898 followers) | 2 | Listener removed from a Space and blocked from speaking: "I GOT KICKED OUT AND THEY WONT LET ME REQUEST TO SPEAK" | [post](https://x.com/velvetteakgae/status/2126864620757606740) |
+| 2026-11-29 | X / Paramount+ live show | @CoinOfMilano (100 followers) | 2 | Viewer asking a live sports show for a way in: "Can you guys open up the phones so I can call in live" | [post](https://x.com/CoinOfMilano/status/2127062347185283236) |

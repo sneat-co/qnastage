@@ -23,8 +23,9 @@ sources:
 - https://x.com/HitishiTheFox/status/2125757245917151414
 - https://join.restream.io/partners
 - https://x.com/JonaldBarley/status/2126497565424431473
+- https://restream.io/pricing
 first_seen: '2026-11-15'
-last_checked: '2026-11-29'
+last_checked: '2026-11-30'
 ---
 
 # Restream Studio
@@ -62,3 +63,4 @@ Source: https://restream.io/learn/whats-new/
 - 2026-11-27: partner landing page (read 2026-11-27) shows 'Claim 30% Off Today – Limited Time Offer!' on yearly plans: Standard $11/mo (billed $133, was $16), Professional $29/mo (billed $329, was $39), Business $139/mo (billed $1,673, was $199). No end date shown; restream.io/pricing shows no Black Friday offer. Treat as a time-limited promotion, not a list-price change. Complaint thread continues: @NoxKingVT asked whether Restream caused @HitishiTheFox's lag (https://x.com/NoxKingVT/status/2125809590432645143).
 - 2026-11-28: no new list-price change found (the 30%-off yearly partner-page promotion recorded on 2026-11-27 is the only offer seen). New complaint: a streamer scheduled a YouTube live but Restream broadcast to a different event, leaving him 'simultaneously live and waiting to go live'.
 - 2026-11-29: changelog unchanged since 2026-11-23 (poll analytics); no price change seen.
+- 2026-11-30: changelog unchanged since 2026-11-23. Pricing page read today shows monthly billing Standard $19, Professional $49, Business $239 per month (annual figures did not render; record keeps $16/$39/$199 annual until confirmed). No Cyber Monday offer shown.

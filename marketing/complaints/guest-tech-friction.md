@@ -2,7 +2,7 @@
 id: guest-tech-friction
 theme: Guest-link and call-in tech friction
 severity: 3
-frequency: 20
+frequency: 21
 platforms:
 - X / Twitch
 - Reddit
@@ -10,8 +10,9 @@ platforms:
 - X Spaces
 - X / StreamYard
 - X / Restream
+- X / Riverside
 first_seen: '2026-11-15'
-last_checked: '2026-11-29'
+last_checked: '2026-11-30'
 posts:
 - url: https://x.com/GoneForever95/status/2115128527070822459
   author: '@GoneForever95'
@@ -133,13 +134,19 @@ posts:
   platform: X / StreamYard
   severity: 3
   gist: 'Same fake-invite campaign: booked for a 90-minute show "StreamYard or Huddle01. The link would come ''on the day.''" then got a spoofed streamyard link and a "StreamYardInstaller.application" file; advice: "Verify hosts through a channel you already trust before the show."'
+- url: https://x.com/SaharaCosmos/status/2127051991847162090
+  author: '@SaharaCosmos (303 followers)'
+  date: '2026-11-29'
+  platform: X / Riverside
+  severity: 3
+  gist: 'Live multi-guest show stalled: "Please standby for an update regarding today''s Trialogue w/ [three guests] ... Riverside is experiencing technical difficulties and we are unable to access our studio."'
 ---
 
 # Guest-link and call-in tech friction
 
 Native call-in features fail in some browsers or for some streamers; hosts run multi-step form + link workflows.
 
-**Posts found:** 20 · **Theme severity:** 3/5
+**Posts found:** 21 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -163,3 +170,4 @@ Native call-in features fail in some browsers or for some streamers; hosts run m
 | 2026-11-28 | X / Restream | @JonaldBarley (353 followers, wrestling watch-party streamer) | 2 | "I scheduled a YouTube livestream and then forgot to tell Restream to broadcast to the scheduled livestream. I'm simultaneously live and waiting to go live." Same night: "Restream betrayed me, and we're late" (https://x.com/JonaldBarley/status/2126497407584317611) | [post](https://x.com/JonaldBarley/status/2126497565424431473) |
 | 2026-11-28 | X / StreamYard | @piselliii (1,247 followers, founder) | 4 | Fake "podcast invite": "an email arrives with a link that reads streamyard .com but leads to streamyard .here, and clicking 'join' starts downloading a file, most likely an info stealer ... hover before clicking, real streamyard never makes you download anything" (guest links have become a phishing vector) | [post](https://x.com/piselliii/status/2126733192811962856) |
 | 2026-11-28 | X / StreamYard | @JoePro (1,127 followers) | 3 | Same fake-invite campaign: booked for a 90-minute show "StreamYard or Huddle01. The link would come 'on the day.'" then got a spoofed streamyard link and a "StreamYardInstaller.application" file; advice: "Verify hosts through a channel you already trust before the show." | [post](https://x.com/JoePro/status/2126661706076110863) |
+| 2026-11-29 | X / Riverside | @SaharaCosmos (303 followers) | 3 | Live multi-guest show stalled: "Please standby for an update regarding today's Trialogue w/ [three guests] ... Riverside is experiencing technical difficulties and we are unable to access our studio." | [post](https://x.com/SaharaCosmos/status/2127051991847162090) |
