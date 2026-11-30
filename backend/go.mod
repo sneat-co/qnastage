@@ -7,7 +7,7 @@ toolchain go1.27.4
 require (
 	github.com/dal-go/dalgo v0.104.1
 	github.com/dal-go/record v0.1.5
-	github.com/sneat-co/meetingus/backend v0.12.2
+	github.com/sneat-co/meetingus/backend v0.12.3
 	github.com/sneat-co/paymentus/backend v0.98.4
 	github.com/sneat-co/sneat-core-modules v0.135.3
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.29.0
