@@ -16,12 +16,12 @@ require (
 	github.com/dal-go/dalgo v0.104.1
 	github.com/dal-go/dalgo2firestore v0.11.4
 	github.com/dal-go/record v0.1.5
-	github.com/sneat-co/paymentus/backend v0.98.2
+	github.com/sneat-co/paymentus/backend v0.98.4
 	github.com/sneat-co/qnastage/backend v0.0.0-00010101000000-000000000000
-	github.com/sneat-co/sneat-core-modules v0.132.1
-	github.com/sneat-co/sneat-ext-contracts/calendarius v0.28.0
+	github.com/sneat-co/sneat-core-modules v0.135.3
+	github.com/sneat-co/sneat-ext-contracts/calendarius v0.29.0
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261128103951-7adf1035b7e6
-	github.com/sneat-co/sneat-go-core v0.86.0
+	github.com/sneat-co/sneat-go-core v0.87.0
 	github.com/stretchr/testify v1.12.1
 	github.com/strongo/strongoapp v0.31.74
 	google.golang.org/api v0.317.0
@@ -50,16 +50,16 @@ require (
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
-	github.com/sneat-co/meetingus/backend v0.12.1 // indirect
+	github.com/sneat-co/meetingus/backend v0.12.2 // indirect
 	github.com/sneat-co/sneat-ext-contracts/media v0.1.2 // indirect
-	github.com/sneat-co/sneat-translations v0.10.19 // indirect
+	github.com/sneat-co/sneat-translations v0.11.1 // indirect
 	github.com/strongo/analytics v0.2.13 // indirect
 	github.com/strongo/decimal v0.1.5 // indirect
 	github.com/strongo/delaying v0.2.11 // indirect
-	github.com/strongo/i18n v0.8.26 // indirect
+	github.com/strongo/i18n v0.8.27 // indirect
 	github.com/strongo/logus v0.4.9 // indirect
 	github.com/strongo/random v0.0.3 // indirect
-	github.com/strongo/slice v0.3.15 // indirect
+	github.com/strongo/slice v0.3.16 // indirect
 	github.com/strongo/validation v0.0.19 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.72.0 // indirect

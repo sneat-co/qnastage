@@ -5,6 +5,7 @@ QnAStage.tv turns a creator's live stream into a live Q&A call-in show. The audi
 - https://qnastage.tv/ — overview
 - https://qnastage.tv/how-it-works/ — a show, step by step
 - https://qnastage.tv/pricing/ — price per show by channel size
+- https://qnastage.tv/earn/ — estimate what a live Q&A could earn from tickets, question boosts and referrals
 - https://qnastage.tv/for-your-audience/ — what viewers, voters, callers and guests see
 - https://qnastage.tv/partners/ — creator referral and affiliate program
 - https://qnastage.tv/guides/ — guides to hosting a live AMA
