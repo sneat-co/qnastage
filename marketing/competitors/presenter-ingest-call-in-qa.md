@@ -18,7 +18,7 @@ sources:
 - https://presenteringest.com/
 - https://presenteringest.com/help/live-control/call-in-qa
 first_seen: '2026-11-24'
-last_checked: '2026-11-24'
+last_checked: '2026-12-01'
 ---
 
 # Presenter Ingest (Call in Q&A add-on)
@@ -48,3 +48,4 @@ Closest call-in competitor found so far: same 'one join link, camera/mic check, 
 
 ## Updates
 - 2026-11-24: first recorded.
+- 2026-12-01: presenteringest.com re-read: no change (Call in Q&A add-on GBP 10/week or GBP 20/month for 1 guest slot, GBP 17.50/GBP 35 for 2, GBP 30/GBP 60 for 4). Packages: Solo 1 presenter GBP 2.50/mo or GBP 1/week, Panel 4 GBP 10/mo, Programme 8 GBP 20/mo, Conference 16 GBP 30/mo, Large 24 GBP 50/mo. FREEWEEK code still valid until 31 March 2027.

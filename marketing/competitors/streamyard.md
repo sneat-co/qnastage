@@ -41,7 +41,7 @@ sources:
 - https://hunted.space/product/casthop
 - https://github.com/casthop/casthop
 first_seen: '2026-11-15'
-last_checked: '2026-11-29'
+last_checked: '2026-12-01'
 ---
 
 # StreamYard
@@ -83,3 +83,4 @@ The incumbent QnAStage hosts are already using for call-ins. QnAStage should sit
 - 2026-11-27: still no public Black Friday offer found (list prices unchanged: Essential $18.99/$14.99, Core $44.99/$35.99, Advanced $88.99/$68.99; dupple.com, verified November 2026). New entrant: @CreationsOz (322 followers, Australian indie developer) is recruiting 5 YouTube streamers to test 'ChatCG, a free browser-based live-streaming studio I've been building (Streamyard replacement)', asking for feedback on guest audio (2026-11-27). Two new complaints: Linux mic/virtual-camera detection for a guest, and drops caused by a voice-effect add-on.
 - 2026-11-28: still no StreamYard Black Friday offer on its own site (DiffVibe read all vendor Black Friday URLs on 21 Nov: StreamYard's renders a 404; list prices unchanged at Essential $18.99/$14.99, Core $44.99/$35.99, Advanced $88.99/$68.99). Coupon-site '75% off' claims are not supported by StreamYard's pages. New entrant: @nosoupErivelton (58 followers) shipped 'Casthop 0.1.0 ... an open-source live studio. basically StreamYard, but you can host it yourself. guests join from a link, you go live on YouTube and Twitch at the same time', launching on Product Hunt on 28 Nov (2026-11-27 post).
 - 2026-11-29: StreamYard guest links are being spoofed in fake 'podcast invite' phishing (streamyard[.]here / streamyard[.]me domains pushing a 'StreamYardInstaller.application' file), reported by @piselliii and @JoePro on 28 Nov; real StreamYard guests never install anything. Casthop (open-source StreamYard alternative) launched on Product Hunt 28 Nov but was not featured (2 upvotes); its maker claims 'StreamYard started moving people to its Business plan at renewal' (unverified claim, no StreamYard source). No StreamYard list-price change found.
+- 2026-12-01: streamyard.com/pricing re-read: no change (Free; Essential USD 14.99 yearly / 18.99 monthly; Core 35.99 / 44.99; Advanced 68.99 / 88.99). Free tier: StreamYard logo, 6 on-screen participants, 1 seat. Core adds 10 on-screen participants, no logo, chat overlay; Advanced adds 15 backstage participants and On-Air webinars (100 viewers). Business plan price not shown on the individuals view.

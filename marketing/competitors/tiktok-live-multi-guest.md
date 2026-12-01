@@ -39,3 +39,6 @@ Normalises viewer call-ins for younger audiences; not usable for YouTube/Twitch 
 ## Sources
 - https://support.tiktok.com/en/live-gifts-wallet/tiktok-live/tiktok-live-multi-guest
 - https://x.com/Anie_Mayx/status/2114603921968873829
+
+## Updates
+- 2026-12-01: free / non-commercial; noted as free, not re-fetched this month. No change known.

@@ -20,7 +20,7 @@ sources:
 - https://qboard.net/en/pricing
 - https://qboard.net/en/blog/question-tools
 first_seen: '2026-11-28'
-last_checked: '2026-11-28'
+last_checked: '2026-12-01'
 ---
 
 # QBoard (qboard.net)
@@ -52,3 +52,4 @@ Japanese-origin, 16-language event Q&A tool sold per event with no subscription,
 
 ## Updates
 - 2026-11-28: first recorded.
+- 2026-12-01: qboard.net/en/pricing re-read: no change (trial 30 attendees/60 min; $19 per event up to 1,000 attendees and 4 hours; 5 events $79; 20 events $249; Black Friday 20-event pack $174 until 7 December 2026).

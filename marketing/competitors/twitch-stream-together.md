@@ -45,3 +45,6 @@ Strongest native call-in rival on Twitch. QnAStage differentiates by tying call-
 ## Sources
 - https://help.twitch.tv/s/article/stream-together?language=pt_BR
 - https://techcrunch.com/2022/11/01/twitch-guest-star-wide-release/
+
+## Updates
+- 2026-12-01: free / non-commercial; noted as free, not re-fetched this month. No change known.

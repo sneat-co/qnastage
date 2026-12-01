@@ -39,3 +39,6 @@ Gap left in the market for call-in shows; worth a mention in positioning researc
 - https://www.rum.group/blog/rumble-acquires-podcasting-and-live-streaming-platform-callin/
 - https://www.reddit.com/r/RumbleForum/comments/1bhv1f6/breaking_callin_httpcallincom_announces_shutdown/
 - https://spoken.systems/documentation/screens/rumble-studio/
+
+## Updates
+- 2026-12-01: shut down (no change); not re-fetched.

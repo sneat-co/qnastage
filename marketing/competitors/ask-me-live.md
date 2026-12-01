@@ -18,7 +18,7 @@ sources:
 - https://www.ask-me.live/
 - https://chrome-stats.com/d/com.askme.live
 first_seen: '2026-11-25'
-last_checked: '2026-11-25'
+last_checked: '2026-12-01'
 ---
 
 # Ask-me.live (AskMe)
@@ -48,3 +48,4 @@ Same core promise as QnAStage's question page ('never buried in chat noise', que
 
 ## Updates
 - 2026-11-25: first recorded.
+- 2026-12-01: ask-me.live re-read: still no creator price published; 'creators keep up to 94.5%' unchanged. No change.

@@ -14,7 +14,7 @@ sources:
 - https://www.linkedin.com/posts/changkim_im-super-excited-to-announce-my-new-company-activity-7300282593701203968-StrD
 - https://saywise.com
 first_seen: '2026-11-20'
-last_checked: '2026-11-20'
+last_checked: '2026-12-01'
 ---
 
 # Saywise (pivoted)
@@ -35,3 +35,6 @@ last_checked: '2026-11-20'
 A live-video AMA product that launched with well-known hosts pivoted away from the category: worth knowing as a lesson on demand; it is no longer a competitor.
 
 Sources: https://www.linkedin.com/posts/changkim_im-super-excited-to-announce-my-new-company-activity-7300282593701203968-StrD, https://saywise.com
+
+## Updates
+- 2026-12-01: saywise.com homepage re-read: it is an AI job-search service, not a Q&A product; no pricing; likely not a real competitor. No change.

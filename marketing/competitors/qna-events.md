@@ -21,7 +21,7 @@ sources:
 - https://qna.events/for/streamers
 - https://qna.events/features
 first_seen: '2026-11-27'
-last_checked: '2026-11-27'
+last_checked: '2026-12-01'
 ---
 
 # Q&A Events (qna.events)
@@ -54,3 +54,4 @@ The closest pricing model to QnAStage found so far: per-event, no subscription, 
 
 ## Updates
 - 2026-11-27: first recorded.
+- 2026-12-01: qna.events/pricing re-read: no change (Basic EUR 5, Extended EUR 10, Pro EUR 15 per event; one-time payments). Minor: the page now lists polls, reactions, CSV export and custom branding in the Basic card text; whether that is a feature moved between tiers is not clear from the page.
