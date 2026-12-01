@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
-	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/stretchr/testify/require"
 )
 
@@ -141,11 +141,12 @@ func TestSingleShowExpiryMissingOriginal(t *testing.T) {
 
 func TestPaidFeedbackRejectsForeignSpaceWithoutConsumingSequence(t *testing.T) {
 	v, handler, event := workerPaid(t)
-	foreign := event
-	foreign.Route.SpaceID = "another-space"
-	answer, err := handler.DecideDirectChargePaid(t.Context(), foreign)
+	foreign, err := v.f.TestSingleShowFeedback("spaceother")
+	require.NoError(t, err)
+	answer, err := foreign.DecideDirectChargePaid(t.Context(), event)
 	require.Error(t, err)
 	require.Equal(t, "retry_later", answer.Answer)
+	require.Zero(t, v.readShow().Charge.LastSeq)
 
 	for range 2 {
 		answer, err = handler.DecideDirectChargePaid(t.Context(), event)
