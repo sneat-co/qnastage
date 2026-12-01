@@ -18,8 +18,9 @@ verdict: Most direct call-in competitor found. QnAStage differs on questions-fir
 sources:
 - https://livelobby.io
 - https://x.com/LiveLobbyIO/status/2114809674742837559
+- https://x.com/LiveLobbyIO/status/2127421259520921860
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-01'
 ---
 
 # Live Lobby
@@ -47,3 +48,6 @@ Most direct call-in competitor found. QnAStage differs on questions-first flow (
 ## Sources
 - https://livelobby.io
 - https://x.com/LiveLobbyIO/status/2114809674742837559
+
+## Updates
+- 2026-12-01: still marketing by replying to sports call-in and postgame shows on X (seven replies on 30 Nov, several pitching 'type !debate, wait in a green room, and join in one click'), plus a joke post on call-in show caller types. Site read today still says 'From $19 a month'; no price change.

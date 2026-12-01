@@ -42,8 +42,10 @@ sources:
 - https://github.com/casthop/casthop
 - https://futuretweets.com/restream-vs-streamyard-vs-streamlabs-2026/
 - https://x.com/nosoupErivelton/status/2127070297438237161
+- https://x.com/Weir4Liberty/status/2127573143673856263
+- https://new.streamyard.com/
 first_seen: '2026-11-15'
-last_checked: '2026-11-30'
+last_checked: '2026-12-01'
 ---
 
 # StreamYard
@@ -86,3 +88,4 @@ The incumbent QnAStage hosts are already using for call-ins. QnAStage should sit
 - 2026-11-28: still no StreamYard Black Friday offer on its own site (DiffVibe read all vendor Black Friday URLs on 21 Nov: StreamYard's renders a 404; list prices unchanged at Essential $18.99/$14.99, Core $44.99/$35.99, Advanced $88.99/$68.99). Coupon-site '75% off' claims are not supported by StreamYard's pages. New entrant: @nosoupErivelton (58 followers) shipped 'Casthop 0.1.0 ... an open-source live studio. basically StreamYard, but you can host it yourself. guests join from a link, you go live on YouTube and Twitch at the same time', launching on Product Hunt on 28 Nov (2026-11-27 post).
 - 2026-11-29: StreamYard guest links are being spoofed in fake 'podcast invite' phishing (streamyard[.]here / streamyard[.]me domains pushing a 'StreamYardInstaller.application' file), reported by @piselliii and @JoePro on 28 Nov; real StreamYard guests never install anything. Casthop (open-source StreamYard alternative) launched on Product Hunt 28 Nov but was not featured (2 upvotes); its maker claims 'StreamYard started moving people to its Business plan at renewal' (unverified claim, no StreamYard source). No StreamYard list-price change found.
 - 2026-11-30: futuretweets.com (published 2026-11-26) says StreamYard's product-update log lists, for November 2026, MARS (multi-aspect-ratio streaming that optimises one layout for desktop and mobile), a new recording pipeline and AI Background, and claims AI Clips generation fell from about 28 to 8.5 minutes (vendor claim; StreamYard's own page is script-rendered and could not be read). Pricing page read today: Essential $18.99/$14.99, Core $44.99/$35.99, Advanced $88.99/$68.99 (monthly/yearly), unchanged; no Cyber Monday offer shown. Casthop's maker @nosoupErivelton (66 followers) on 29 Nov: 'the StreamYard style stuff where people join from a link is still almost all SaaS'.
+- 2026-12-01: user complaint/praise pair: @Weir4Liberty (5,575 followers) 'I recommend using Riverside instead of Streamyard or any of those other garbage platforms.' Product-updates page shows no new item since the last read.

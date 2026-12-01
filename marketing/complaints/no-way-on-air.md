@@ -2,14 +2,15 @@
 id: no-way-on-air
 theme: No (working) way to get a viewer on air
 severity: 4
-frequency: 18
+frequency: 19
 platforms:
 - X
 - X Spaces
 - Reddit
 - X / Paramount+ live show
+- X / radio call-in show
 first_seen: '2026-11-15'
-last_checked: '2026-11-30'
+last_checked: '2026-12-01'
 posts:
 - url: https://x.com/CasedInSteel/status/2056168814446854349
   author: '@CasedInSteel'
@@ -119,13 +120,19 @@ posts:
   platform: X / Paramount+ live show
   severity: 2
   gist: 'Viewer asking a live sports show for a way in: "Can you guys open up the phones so I can call in live"'
+- url: https://x.com/swcat1/status/2127566759373029872
+  author: '@swcat1 (141 followers)'
+  date: '2026-12-01'
+  platform: X / radio call-in show
+  severity: 2
+  gist: 'Listener of a coach''s call-in show: "This version is not taking call in questions."'
 ---
 
 # No (working) way to get a viewer on air
 
 Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows could take callers.
 
-**Posts found:** 18 · **Theme severity:** 4/5
+**Posts found:** 19 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -147,3 +154,4 @@ Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows c
 | 2026-11-25 | X | @maryklkusa (538 followers) | 2 | Reply to a host's live link: "It wont let me request to speak" (listener blocked from getting on air). | [post](https://x.com/maryklkusa/status/2125637017820082443) |
 | 2026-11-29 | X Spaces | @velvetteakgae (2,898 followers) | 2 | Listener removed from a Space and blocked from speaking: "I GOT KICKED OUT AND THEY WONT LET ME REQUEST TO SPEAK" | [post](https://x.com/velvetteakgae/status/2126864620757606740) |
 | 2026-11-29 | X / Paramount+ live show | @CoinOfMilano (100 followers) | 2 | Viewer asking a live sports show for a way in: "Can you guys open up the phones so I can call in live" | [post](https://x.com/CoinOfMilano/status/2127062347185283236) |
+| 2026-12-01 | X / radio call-in show | @swcat1 (141 followers) | 2 | Listener of a coach's call-in show: "This version is not taking call in questions." | [post](https://x.com/swcat1/status/2127566759373029872) |

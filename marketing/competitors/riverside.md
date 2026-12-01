@@ -29,8 +29,9 @@ sources:
 - https://x.com/PodcastHostLab/status/2125341286060195980
 - https://riverside.com/university-videos/q-a-ai-moderator
 - https://x.com/SaharaCosmos/status/2127051991847162090
+- https://x.com/Weir4Liberty/status/2127573143673856263
 first_seen: '2026-11-15'
-last_checked: '2026-11-30'
+last_checked: '2026-12-01'
 ---
 
 # Riverside
@@ -69,3 +70,4 @@ Closest studio-side call-in feature, but it pulls viewers off the creator's chan
 - 2026-11-26: newly found (feature dated 2026-09-27): Q&A AI Moderator for webinars. Hosts add up to 10 sources; the AI 'groups duplicate questions with an "N asking" count, drafts answers based only on the host's sources, and flags spam. The host always reviews before anything is sent.' Webinar plan only; still no upvoting audience page for YouTube/Twitch viewers. Closest Riverside move to QnAStage's repeated-questions pain. No price change since the 2026-11-15 monthly increase.
 - 2026-11-29: product-updates page adds nothing new beyond items already recorded (latest 2026-11-17 Webinar Practice Mode; 2026-11-10 banners and tickers for live shows). No price change since the 2026-11-15 monthly increase.
 - 2026-11-30: user report of an outage on Sunday 29 Nov: @SaharaCosmos said 'Riverside is experiencing technical difficulties and we are unable to access our studio', delaying a three-guest live show (no Riverside status post found). Product-updates page unchanged since items on file; no price change since the 2026-11-15 monthly increase.
+- 2026-12-01: praise from @Weir4Liberty (5,575 followers): 'Riverside has the best quality and best editing platform by a mile and it's not even close.' No price change.
