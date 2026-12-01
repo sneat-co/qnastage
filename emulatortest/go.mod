@@ -13,15 +13,15 @@ replace cloud.google.com/go/firestore => github.com/trakhimenok/google-cloud-go/
 
 require (
 	cloud.google.com/go/firestore v1.29.2
-	github.com/dal-go/dalgo v0.104.2
+	github.com/dal-go/dalgo v0.104.3
 	github.com/dal-go/dalgo2firestore v0.11.5
-	github.com/dal-go/record v0.1.5
-	github.com/sneat-co/paymentus/backend v0.99.0
+	github.com/dal-go/record v0.1.6-0.20261201094123-a7001b3b931a
+	github.com/sneat-co/paymentus/backend v0.99.2
 	github.com/sneat-co/qnastage/backend v0.0.0-00010101000000-000000000000
-	github.com/sneat-co/sneat-core-modules v0.135.4
+	github.com/sneat-co/sneat-core-modules v0.135.8
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.29.0
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261128103951-7adf1035b7e6
-	github.com/sneat-co/sneat-go-core v0.87.2
+	github.com/sneat-co/sneat-go-core v0.87.3
 	github.com/stretchr/testify v1.12.1
 	github.com/strongo/strongoapp v0.31.75
 	google.golang.org/api v0.317.0
@@ -36,7 +36,7 @@ require (
 	cloud.google.com/go/longrunning v1.5.0 // indirect
 	github.com/RoaringBitmap/roaring/v2 v2.30.0 // indirect
 	github.com/alexsergivan/transliterator v1.0.1 // indirect
-	github.com/bits-and-blooms/bitset v1.24.6 // indirect
+	github.com/bits-and-blooms/bitset v1.29.0 // indirect
 	github.com/bots-go-framework/bots-fw-store v0.14.2 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/crediterra/money v0.4.2 // indirect
@@ -52,9 +52,9 @@ require (
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/sneat-co/meetingus/backend v0.12.5 // indirect
 	github.com/sneat-co/sneat-ext-contracts/media v0.1.2 // indirect
-	github.com/sneat-co/sneat-translations v0.11.1 // indirect
+	github.com/sneat-co/sneat-translations v0.11.2 // indirect
 	github.com/strongo/analytics v0.2.13 // indirect
-	github.com/strongo/decimal v0.1.5 // indirect
+	github.com/strongo/decimal v0.2.0 // indirect
 	github.com/strongo/delaying v0.2.11 // indirect
 	github.com/strongo/i18n v0.8.27 // indirect
 	github.com/strongo/logus v0.4.9 // indirect
