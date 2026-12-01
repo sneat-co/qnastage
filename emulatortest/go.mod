@@ -13,17 +13,17 @@ replace cloud.google.com/go/firestore => github.com/trakhimenok/google-cloud-go/
 
 require (
 	cloud.google.com/go/firestore v1.29.2
-	github.com/dal-go/dalgo v0.104.1
-	github.com/dal-go/dalgo2firestore v0.11.4
+	github.com/dal-go/dalgo v0.104.2
+	github.com/dal-go/dalgo2firestore v0.11.5
 	github.com/dal-go/record v0.1.5
-	github.com/sneat-co/paymentus/backend v0.98.4
+	github.com/sneat-co/paymentus/backend v0.99.0
 	github.com/sneat-co/qnastage/backend v0.0.0-00010101000000-000000000000
 	github.com/sneat-co/sneat-core-modules v0.135.3
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.29.0
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261128103951-7adf1035b7e6
-	github.com/sneat-co/sneat-go-core v0.87.0
+	github.com/sneat-co/sneat-go-core v0.87.2
 	github.com/stretchr/testify v1.12.1
-	github.com/strongo/strongoapp v0.31.74
+	github.com/strongo/strongoapp v0.31.75
 	google.golang.org/api v0.317.0
 	google.golang.org/grpc v1.85.0
 )
@@ -50,7 +50,7 @@ require (
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
-	github.com/sneat-co/meetingus/backend v0.12.2 // indirect
+	github.com/sneat-co/meetingus/backend v0.12.5 // indirect
 	github.com/sneat-co/sneat-ext-contracts/media v0.1.2 // indirect
 	github.com/sneat-co/sneat-translations v0.11.1 // indirect
 	github.com/strongo/analytics v0.2.13 // indirect
