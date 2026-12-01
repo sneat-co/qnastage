@@ -222,7 +222,7 @@ const decodeEntities = (value) => String(value ?? '').replaceAll('&amp;', '&').r
 
 // Core pages carry WebPage + BreadcrumbList JSON-LD that matches the page's own <title>,
 // description, canonical and language (Home > page), in every locale.
-const CORE = ['/how-it-works/', '/pricing/', '/earn/', '/for-your-audience/', '/about/tech-stack/'];
+const CORE = ['/how-it-works/', '/pricing/', '/earn/', '/for-your-audience/', '/about/tech-stack/', '/compare/live-qa-question-tools/'];
 const checkCoreLd = (out, f, loc, url) => {
   if (!CORE.includes(url)) return;
   const lds = [...out.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
