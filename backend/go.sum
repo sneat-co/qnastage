@@ -74,8 +74,8 @@ github.com/sneat-co/meetingus/backend v0.12.5 h1:DgiTG0SfQbpr8NX65XJqf9Ch2eL7ul6
 github.com/sneat-co/meetingus/backend v0.12.5/go.mod h1:uZPnDbIZHYZG/WhWZMPtvfHllLq9CBcspHURNJyG7NA=
 github.com/sneat-co/paymentus/backend v0.99.0 h1:XkqBofUHXr+Ja5ZKB0Ea80QlA4r+IebwxdMl50xb4DA=
 github.com/sneat-co/paymentus/backend v0.99.0/go.mod h1:cHxJwsK4rdG7ZQNPmAszGIkdKMCVy3t6kO4RtVYEjJg=
-github.com/sneat-co/sneat-core-modules v0.135.3 h1:dDrUBM2fM2VlTjLVlcRtrTQ9LWCLcauVVuKLfONzYpM=
-github.com/sneat-co/sneat-core-modules v0.135.3/go.mod h1:6WT+tLFQuvVC2BGOFrooEMQbZDBqQrlv4GDAjnDlZg4=
+github.com/sneat-co/sneat-core-modules v0.135.4 h1:SJhn4atk5g+44t48YLqzeykocsDp3b+DG5jWLBzH1YI=
+github.com/sneat-co/sneat-core-modules v0.135.4/go.mod h1:gFLCTJqqIK8z/wYTZdQC7+9QGFzD57A2TmPztlulBEc=
 github.com/sneat-co/sneat-ext-contracts/calendarius v0.29.0 h1:BEpbIIjNoRzTswgLQ9eIi1z3U55KjsHUpbF0j4VVbRQ=
 github.com/sneat-co/sneat-ext-contracts/calendarius v0.29.0/go.mod h1:hHOiP6BiqbkK970rAmGd3EtvTxIfN8qArcqFR3Jsz0s=
 github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261128103951-7adf1035b7e6 h1:tAVCH3jI8m6360bei+8Z1jzIftWvw2L01M7beQLHg7U=
