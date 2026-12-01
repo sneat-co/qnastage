@@ -5,18 +5,18 @@ go 1.27.0
 toolchain go1.27.4
 
 require (
-	github.com/dal-go/dalgo v0.104.1
+	github.com/dal-go/dalgo v0.104.2
 	github.com/dal-go/record v0.1.5
-	github.com/sneat-co/meetingus/backend v0.12.3
-	github.com/sneat-co/paymentus/backend v0.98.4
+	github.com/sneat-co/meetingus/backend v0.12.5
+	github.com/sneat-co/paymentus/backend v0.99.0
 	github.com/sneat-co/sneat-core-modules v0.135.3
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.29.0
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261128103951-7adf1035b7e6
-	github.com/sneat-co/sneat-go-core v0.87.0
+	github.com/sneat-co/sneat-go-core v0.87.2
 	github.com/stretchr/testify v1.12.1
 	github.com/strongo/delaying v0.2.11
 	github.com/strongo/logus v0.4.9
-	github.com/strongo/strongoapp v0.31.74
+	github.com/strongo/strongoapp v0.31.75
 )
 
 require (
@@ -32,7 +32,7 @@ require (
 	github.com/bots-go-framework/bots-fw-store v0.14.2 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/crediterra/money v0.4.2 // indirect
-	github.com/dal-go/dalgo2firestore v0.11.4 // indirect
+	github.com/dal-go/dalgo2firestore v0.11.5 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
