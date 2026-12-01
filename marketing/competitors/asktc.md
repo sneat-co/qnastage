@@ -15,7 +15,7 @@ weaker_than_qnastage:
 - No video questions
 - Built for events, not creators' YouTube/Twitch shows
 - Overlay and async questions only on paid tiers
-verdict: 'Event-first Q&A (conferences, churches, classrooms) that added a stream overlay on 2026-11-04 and sells a one-event pass ($39 as of 2026-12-01, was $7.50) to QnAStage''s per-show pricing seen so far. Nigerian roots (case studies from Nigerian tech events). No call-ins, no video questions and no creator/streamer positioning. Watch its stream-overlay and per-event pricing.'
+verdict: 'Event-first Q&A (conferences, churches, classrooms) that added a stream overlay on 2026-11-04 and sells a one-event pass ($39 as of 2026-12-01, was $7.50), the nearest per-event price point to QnAStage''s per-show pricing seen so far. Nigerian roots (case studies from Nigerian tech events). No call-ins, no video questions and no creator/streamer positioning. Watch its stream-overlay and per-event pricing.'
 sources:
 - https://asktc.live/
 - https://asktc.live/pricing
@@ -45,7 +45,7 @@ last_checked: '2026-12-01'
 - Overlay and async questions only on paid tiers
 
 ## Verdict
-Event-first Q&A (conferences, churches, classrooms) that added a stream overlay on 2026-11-04 and sells a one-event pass ($39 as of 2026-12-01, was $7.50) to QnAStage's per-show pricing seen so far. Nigerian roots (case studies from Nigerian tech events). No call-ins, no video questions and no creator/streamer positioning. Watch its stream-overlay and per-event pricing.
+Event-first Q&A (conferences, churches, classrooms) that added a stream overlay on 2026-11-04 and sells a one-event pass ($39 as of 2026-12-01, was $7.50), the nearest per-event price point to QnAStage's per-show pricing seen so far. Nigerian roots (case studies from Nigerian tech events). No call-ins, no video questions and no creator/streamer positioning. Watch its stream-overlay and per-event pricing.
 
 ## Sources
 - https://asktc.live/
