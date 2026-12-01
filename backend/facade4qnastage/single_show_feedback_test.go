@@ -138,3 +138,19 @@ func TestSingleShowExpiryMissingOriginal(t *testing.T) {
 	require.ErrorIs(t, err, ErrShowNotFound)
 	require.Equal(t, "retry_later", answer)
 }
+
+func TestPaidFeedbackRejectsForeignSpaceWithoutConsumingSequence(t *testing.T) {
+	v, handler, event := workerPaid(t)
+	foreign := event
+	foreign.Route.SpaceID = "another-space"
+	answer, err := handler.DecideDirectChargePaid(t.Context(), foreign)
+	require.Error(t, err)
+	require.Equal(t, "retry_later", answer.Answer)
+
+	for range 2 {
+		answer, err = handler.DecideDirectChargePaid(t.Context(), event)
+		require.NoError(t, err)
+		require.Equal(t, "accepted", answer.Answer)
+		require.Equal(t, int64(1), v.readShow().Charge.LastSeq)
+	}
+}
