@@ -9,10 +9,13 @@ audience:
 - platform: YouTube
   count: 9900
   source: https://www.youtube.com/@Maisha_states
-  as_of: '2026-11-26'
-  note: shown as 9.9K (was 9.89K on 2026-11-24)
+  as_of: '2026-11-30'
+  note: shown as 9.9K
 audience_band: 1k-50k
 ama_evidence:
+- url: https://www.youtube.com/watch?v=eGRoW0r7KGM
+  date: '2026-11-26'
+  note: '"Man Cave Talk #173 : Live Q&A – No Filters, Just Real Talk!"'
 - url: https://www.youtube.com/watch?v=HHYRZ376uWU
   date: '2026-11-22'
   note: '"Man Cave Talk Live!! Episode 145 | Live Q&A – No Filters, Just Real Talk!" second part, live from 18:30 UTC'
@@ -34,13 +37,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: 'Format is "uncensored, unfiltered" men''s talk: watch a few episodes for brand safety before outreach'
 first_seen: '2026-11-22'
-last_checked: '2026-11-26'
+last_checked: '2026-11-30'
 ---
 
 # Maisha States (Albert, Man Cave Talk Live)
 
 - **Handles:** youtube: @Maisha_states
-- **Audience:** YouTube 9,900 ([source](https://www.youtube.com/@Maisha_states), 2026-11-26)
+- **Audience:** YouTube 9,900 ([source](https://www.youtube.com/@Maisha_states), 2026-11-30)
 - **Band:** 1k-50k
 - **Time zone:** America/Chicago (show time given in CST); audience English, Swahili and Sheng speakers worldwide (Americas)
 - **Priority:** medium
@@ -48,6 +51,7 @@ last_checked: '2026-11-26'
 - **Contact route (pointer only):** Pointer only: YouTube About page
 
 ## AMA / live Q&A evidence
+- 2026-11-26: "Man Cave Talk #173 : Live Q&A – No Filters, Just Real Talk!" — https://www.youtube.com/watch?v=eGRoW0r7KGM
 - 2026-11-22: "Man Cave Talk Live!! Episode 145 | Live Q&A – No Filters, Just Real Talk!" second part, live from 18:30 UTC — https://www.youtube.com/watch?v=HHYRZ376uWU
 - 2026-11-22: "Man Cave Talk Live!! Episode 145 | Live Q&A - No Filters, Just Real Talk!" (same title as the 15 Nov stream; weekly Sunday 3-hour Q&A for English, Swahili and Sheng-speaking audiences) — https://www.youtube.com/watch?v=BBA-7Nkkg48
 - 2026-11-15: "Man Cave Talk Live!! Episode 145 | Live Q&A – No Filters, Just Real Talk!" (live stream started 2026-11-15 19:01 UTC); description: "a live Q&A session every Sunday at 11 AM/12 PM CST... During the 3-hour session, subscribers and followers can ask me anything" — https://www.youtube.com/watch?v=6oMHrLwdSb4

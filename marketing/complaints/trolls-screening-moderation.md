@@ -2,7 +2,7 @@
 id: trolls-screening-moderation
 theme: Trolls, caller screening and moderation load
 severity: 4
-frequency: 10
+frequency: 12
 platforms:
 - Reddit
 - X / StreamYard
@@ -11,8 +11,10 @@ platforms:
 - X / YouTube
 - X
 - X Spaces
+- X / radio call-in show
+- X / Slido
 first_seen: '2026-11-15'
-last_checked: '2026-11-26'
+last_checked: '2026-12-02'
 posts:
 - url: https://x.com/NYJets_Media/status/2114747882360152380
   author: '@NYJets_Media (host)'
@@ -74,13 +76,25 @@ posts:
   platform: X Spaces
   severity: 2
   gist: 'Spaces host on a troll sent into his open Space: "has deployed his troll! ... Our TimeOut Bot will not reinstate him" (open Spaces need bots to keep trolls off the mic).'
+- url: https://x.com/HeyItsMossy/status/2127538004910649805
+  author: '@HeyItsMossy (604 followers)'
+  date: '2026-11-30'
+  platform: X / radio call-in show
+  severity: 2
+  gist: After a heated week, a coach's call-in show goes ahead but "will only answer hand-picked questions" (screening instead of open calls).
+- url: https://x.com/ConfusedTeenaga/status/2127793844611678226
+  author: '@ConfusedTeenaga (473 followers)'
+  date: '2026-12-01'
+  platform: X / Slido
+  severity: 2
+  gist: 'Audience side of moderation: "They''re censoring my questions on the work slido so they better not ask me for feedback after this"'
 ---
 
 # Trolls, caller screening and moderation load
 
 Hosts get trolled on call-in shows, lack a way to vet callers behind a public link, and mis-moderate under pressure.
 
-**Posts found:** 10 · **Theme severity:** 4/5
+**Posts found:** 12 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -94,3 +108,5 @@ Hosts get trolled on call-in shows, lack a way to vet callers behind a public li
 | 2020-08-19 | Reddit | u/Freckles182 | 3 | Asks how to do call-ins without trolls; reply: "You're responsible for every single thing you broadcast... Allow only people you trust on the stream." | [post](https://www.reddit.com/r/Twitch/comments/icl5m5/live_call_in_trolls/) |
 | 2026-11-17 | X | @hinataw777 (viewer) | 3 | About a streamer's call-ins: "Dean tries to find serious people to talk to. Just alot of trolls who call in." | [post](https://x.com/hinataw777/status/2122697426641326105) |
 | 2026-11-26 | X Spaces | @GreekAlpha369 (4,307 followers, Spaces host) | 2 | Spaces host on a troll sent into his open Space: "has deployed his troll! ... Our TimeOut Bot will not reinstate him" (open Spaces need bots to keep trolls off the mic). | [post](https://x.com/GreekAlpha369/status/2125783129390457344) |
+| 2026-11-30 | X / radio call-in show | @HeyItsMossy (604 followers) | 2 | After a heated week, a coach's call-in show goes ahead but "will only answer hand-picked questions" (screening instead of open calls). | [post](https://x.com/HeyItsMossy/status/2127538004910649805) |
+| 2026-12-01 | X / Slido | @ConfusedTeenaga (473 followers) | 2 | Audience side of moderation: "They're censoring my questions on the work slido so they better not ask me for feedback after this" | [post](https://x.com/ConfusedTeenaga/status/2127793844611678226) |

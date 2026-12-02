@@ -9,8 +9,8 @@ audience:
 - platform: YouTube
   count: 16200
   source: https://www.youtube.com/channel/UCh8uEz1mBZKKQz-d_L9yoqg
-  as_of: '2026-11-29'
-  note: shown as 16.2K
+  as_of: '2026-12-01'
+  note: channel_follower_count via yt-dlp
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=TD3Eun-n1TU
@@ -31,13 +31,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Car media site (commercial intent; may carry dealer or brand ties); nothing unsafe seen
 first_seen: '2026-11-29'
-last_checked: '2026-11-29'
+last_checked: '2026-12-01'
 ---
 
 # Thomas Yap (Evomalaysia.com, weekly car-buying Q&A)
 
 - **Handles:** youtube: channel UCh8uEz1mBZKKQz-d_L9yoqg (@ThomasYap)
-- **Audience:** YouTube 16,200 ([source](https://www.youtube.com/channel/UCh8uEz1mBZKKQz-d_L9yoqg), 2026-11-29)
+- **Audience:** YouTube 16,200 ([source](https://www.youtube.com/channel/UCh8uEz1mBZKKQz-d_L9yoqg), 2026-12-01)
 - **Band:** 1k-50k
 - **Time zone:** Asia/Kuala_Lumpur (inferred: Malaysian car site Evomalaysia.com and Malaysian car-buying topics; location not stated on the channel) (APAC)
 - **Priority:** high

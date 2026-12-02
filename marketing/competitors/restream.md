@@ -23,8 +23,11 @@ sources:
 - https://x.com/HitishiTheFox/status/2125757245917151414
 - https://join.restream.io/partners
 - https://x.com/JonaldBarley/status/2126497565424431473
+- https://restream.io/pricing
+- https://restream.io/mcp
+- https://x.com/Creator_Toolbox/status/2127738325486191000
 first_seen: '2026-11-15'
-last_checked: '2026-12-01'
+last_checked: '2026-12-02'
 ---
 
 # Restream Studio
@@ -62,4 +65,6 @@ Source: https://restream.io/learn/whats-new/
 - 2026-11-27: partner landing page (read 2026-11-27) shows 'Claim 30% Off Today – Limited Time Offer!' on yearly plans: Standard $11/mo (billed $133, was $16), Professional $29/mo (billed $329, was $39), Business $139/mo (billed $1,673, was $199). No end date shown; restream.io/pricing shows no Black Friday offer. Treat as a time-limited promotion, not a list-price change. Complaint thread continues: @NoxKingVT asked whether Restream caused @HitishiTheFox's lag (https://x.com/NoxKingVT/status/2125809590432645143).
 - 2026-11-28: no new list-price change found (the 30%-off yearly partner-page promotion recorded on 2026-11-27 is the only offer seen). New complaint: a streamer scheduled a YouTube live but Restream broadcast to a different event, leaving him 'simultaneously live and waiting to go live'.
 - 2026-11-29: changelog unchanged since 2026-11-23 (poll analytics); no price change seen.
+- 2026-11-30: changelog unchanged since 2026-11-23. Pricing page read today shows monthly billing Standard $19, Professional $49, Business $239 per month (annual figures did not render; record keeps $16/$39/$199 annual until confirmed). No Cyber Monday offer shown.
 - 2026-12-01: restream.io/pricing shows Standard $19, Professional $49, Business $239 a month and the 'Annually, save 20%' toggle. The recorded $16/$39/$199 look like annual prices but the annual toggle is not readable from the fetched page, so a price change cannot be confirmed or ruled out. Webinars add-on $99/mo (100 attendees) up to $299 (500).
+- 2026-12-02: AI-agent control. Restream's changelog lists an MCP server (25 Jun 2026) and a listing in the Claude Connectors Directory (20 Oct 2026): agents can schedule streams, update destinations, check analytics, access chat and transcripts, and create clips. Recapped on X by @Creator_Toolbox (5,874) on 1 Dec. No audience Q&A or call-in features in it; no price change seen.

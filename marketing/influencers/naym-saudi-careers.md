@@ -12,8 +12,8 @@ audience:
 - platform: YouTube
   count: 30800
   source: https://www.youtube.com/channel/UCyMr5AFbKecmI_T7y-EK7PQ
-  as_of: '2026-11-24'
-  note: shown as 30.8K
+  as_of: '2026-12-02'
+  note: channel_follower_count via yt-dlp
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=4kCnPfOgOvc
@@ -31,13 +31,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Career/immigration advice (not regulated advice); WhatsApp channel; nothing unsafe seen in titles
 first_seen: '2026-11-24'
-last_checked: '2026-11-24'
+last_checked: '2026-12-02'
 ---
 
 # NAYM (Naeem Shahzad, Saudi careers)
 
 - **Handles:** youtube: channel UCyMr5AFbKecmI_T7y-EK7PQ, x: @naymshahzad, linkedin: in/naymshahzad, tiktok: @naymshahzad
-- **Audience:** YouTube 30,800 ([source](https://www.youtube.com/channel/UCyMr5AFbKecmI_T7y-EK7PQ), 2026-11-24)
+- **Audience:** YouTube 30,800 ([source](https://www.youtube.com/channel/UCyMr5AFbKecmI_T7y-EK7PQ), 2026-12-02)
 - **Band:** 1k-50k
 - **Time zone:** Asia/Riyadh (channel country Saudi Arabia) (APAC)
 - **Priority:** medium
