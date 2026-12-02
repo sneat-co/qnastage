@@ -37,3 +37,6 @@ Format reference (upvotes) rather than a tool competitor.
 ## Sources
 - https://www.reddit.com/r/IAmA/
 - https://x.com/StartupReddit/status/2106341105021440298
+
+## Updates
+- 2026-12-01: free / non-commercial; noted as free, not re-fetched this month. No change known.

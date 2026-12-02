@@ -50,4 +50,5 @@ Reference for upvoted Q&A; not a creator-stream tool. QnAStage per-show price (f
 ## Updates
 - 2026-11-28: no Black Friday offer found for Slido, Mentimeter or Pigeonhole Live (SaaS Dealer's 28 Nov read of vendor pages; QBoard's 23 Nov comparison). Prices unchanged.
 - 2026-11-29: no Cyber Monday offer found for Slido, Mentimeter or Pigeonhole Live; listed prices unchanged (Slido Engage $17.50, Professional $75, Enterprise $200 per month on Capterra; Pigeonhole Presenter $13, Standard $150 per month on G2).
+- 2026-12-01: pricing page (slido.com/pricing) renders only with JavaScript, so no price could be read; recorded prices not re-verified (no change known). Last read via Capterra on 2026-11-29. Still unresolved.
 - 2026-12-02: audience complaint about host moderation from @ConfusedTeenaga (473): 'They're censoring my questions on the work slido'. Workplace use, not creator streams.

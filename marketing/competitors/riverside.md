@@ -3,7 +3,7 @@ id: riverside
 name: Riverside
 url: https://riverside.com/pricing
 category: recording studio with live call-ins
-pricing: 'Monthly billing (since 2026-11-15): Pro $35, Grow $45 (adds live streaming and call-ins), Webinar $99 (adds Q&A and polls); yearly billing: Pro $24/mo ($288/yr), Grow $34/mo ($408/yr), Webinar $79/mo ($948/yr) (riverside.com/pricing cards via ToolsGavel and Podcast Tool Guide, re-checked 2026-11-21)'
+pricing: 'Monthly billing: Pro $29, Grow $39 (live streaming), Webinar $99 (adds Q&A, live call-ins, polls and reactions); yearly billing: Pro $24/mo ($288/yr), Grow $34/mo ($408/yr), Webinar $79/mo; Free $0 (2 hours of recording); Business custom (riverside.com/pricing, read 2026-12-01)'
 overlap: medium
 stronger_than_qnastage:
 - Viewer request + host accept flow, close to QnAStage call-ins
@@ -38,7 +38,7 @@ last_checked: '2026-12-01'
 
 **What it does:** Audience watching inside Riverside can request a live call-in; host accepts or declines.
 
-**Pricing (as published, checked 2026-11-15):** Pro $24/mo yearly; Grow $34/mo adds live streaming and call-ins; Webinar $79/mo yearly adds Q&A and polls
+**Pricing (as published, checked 2026-12-01):** Monthly billing: Pro $29, Grow $39 (live streaming), Webinar $99 (adds Q&A, live call-ins, polls and reactions); yearly billing: Pro $24/mo ($288/yr), Grow $34/mo ($408/yr), Webinar $79/mo; Free $0 (2 hours of recording); Business custom (riverside.com/pricing, read 2026-12-01)
 
 **Overlap with QnAStage:** medium
 
@@ -71,3 +71,4 @@ Closest studio-side call-in feature, but it pulls viewers off the creator's chan
 - 2026-11-29: product-updates page adds nothing new beyond items already recorded (latest 2026-11-17 Webinar Practice Mode; 2026-11-10 banners and tickers for live shows). No price change since the 2026-11-15 monthly increase.
 - 2026-11-30: user report of an outage on Sunday 29 Nov: @SaharaCosmos said 'Riverside is experiencing technical difficulties and we are unable to access our studio', delaying a three-guest live show (no Riverside status post found). Product-updates page unchanged since items on file; no price change since the 2026-11-15 monthly increase.
 - 2026-12-01: praise from @Weir4Liberty (5,575 followers): 'Riverside has the best quality and best editing platform by a mile and it's not even close.' No price change.
+- 2026-12-01: riverside.com/pricing read directly. CHANGE: monthly-billing prices are lower than recorded: Pro $29 (was $35), Grow $39 (was $45); Webinar $99 and the yearly prices ($24, $34, $79 a month) unchanged. Feature note: the page lists 'Q&A, live call-ins, polls & reactions' under the Webinar plan, and its FAQ says Grow has live streaming but needs Webinar for Q&A and polls; the earlier note that Grow adds call-ins is not confirmed.

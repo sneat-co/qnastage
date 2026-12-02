@@ -16,7 +16,7 @@ verdict: Similar question page; no call-in layer. Low brand risk, medium overlap
 sources:
 - https://reversepoll.com/en/
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-01'
 ---
 
 # Reverse Poll
@@ -41,3 +41,6 @@ Similar question page; no call-in layer. Low brand risk, medium overlap.
 
 ## Sources
 - https://reversepoll.com/en/
+
+## Updates
+- 2026-12-01: reversepoll.com re-read: creators receive 88% of contributions (12% fee) unchanged; free to use. No change.

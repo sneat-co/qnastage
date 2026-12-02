@@ -51,3 +51,4 @@ Most direct call-in competitor found. QnAStage differs on questions-first flow (
 
 ## Updates
 - 2026-12-01: still marketing by replying to sports call-in and postgame shows on X (seven replies on 30 Nov, several pitching 'type !debate, wait in a green room, and join in one click'), plus a joke post on call-in show caller types. Site read today still says 'From $19 a month'; no price change.
+- 2026-12-01: livelobby.io re-read: no change (Solo $19/mo or $205/yr, 2 guests; Studio $49/mo or $529/yr, up to 10).

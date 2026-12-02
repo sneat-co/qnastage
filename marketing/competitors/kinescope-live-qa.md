@@ -18,7 +18,7 @@ sources:
 - https://docs.kinescope.com/live-streams/live-stream-guide/stream-chat/chat-questions/
 - https://kinescope.com/pricing
 first_seen: '2026-11-24'
-last_checked: '2026-11-24'
+last_checked: '2026-12-01'
 ---
 
 # Kinescope (live Q&A tab)
@@ -48,3 +48,4 @@ Has the question list with votes and moderation QnAStage offers, but only for st
 
 ## Updates
 - 2026-11-24: first recorded.
+- 2026-12-01: kinescope.com/pricing re-read: no change (Free: 20 min and 20 attendees per HD live stream; Super from EUR 10/mo plus usage; Mega custom).

@@ -3,7 +3,7 @@ id: meld-studio-ama-queue
 name: Meld Studio AMA Question Queue widget
 url: https://meldstudio.co/gallery/x-ama-question-queue/
 category: Free streaming-studio widget (question queue overlay)
-pricing: Free with Meld Studio (as published)
+pricing: 'Free: Meld Studio is free (multistream, 4K recording, clipping) and the AMA question queue overlay is in the free gallery; paid plans only for Meld Spark (AI overlays): Pro $17/mo ($200/yr), Max $50/mo ($600/yr) (meldstudio.co/pricing, read 2026-12-01)'
 overlap: medium
 stronger_than_qnastage:
 - Free and built into a streaming studio creators already use
@@ -17,15 +17,16 @@ weaker_than_qnastage:
 verdict: 'The free baseline for ''questions lost in chat'' among Meld users. QnAStage must lead with what Meld lacks: audience upvotes, video questions and vetted call-ins.'
 sources:
 - https://meldstudio.co/gallery/x-ama-question-queue/
+- https://meldstudio.co/pricing
 first_seen: '2026-11-16'
-last_checked: '2026-11-16'
+last_checked: '2026-12-01'
 ---
 
 # Meld Studio AMA Question Queue widget
 
 **What it does:** Collects chat messages ending in '?' or sent with !ask from Twitch, YouTube Live, Kick and TikTok Live into one on-screen AMA queue; host clicks the next question to bring it to the top.
 
-**Pricing (as published, checked 2026-11-16):** Free with Meld Studio (as published)
+**Pricing (as published, checked 2026-12-01):** Free: Meld Studio is free (multistream, 4K recording, clipping) and the AMA question queue overlay is in the free gallery; paid plans only for Meld Spark (AI overlays): Pro $17/mo ($200/yr), Max $50/mo ($600/yr) (meldstudio.co/pricing, read 2026-12-01)
 
 **Overlap with QnAStage:** medium
 
@@ -44,3 +45,6 @@ last_checked: '2026-11-16'
 The free baseline for 'questions lost in chat' among Meld users. QnAStage must lead with what Meld lacks: audience upvotes, video questions and vetted call-ins.
 
 Source: https://meldstudio.co/gallery/x-ama-question-queue/
+
+## Updates
+- 2026-12-01: meldstudio.co/pricing read: Meld Free USD 0; new Spark paid plans Pro USD 17/mo (billed USD 200 yearly) and Max USD 50/mo (USD 600 yearly) for AI-built overlays. The AMA question queue is still listed as a free overlay; no change to its price.

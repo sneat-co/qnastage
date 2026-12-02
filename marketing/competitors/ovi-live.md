@@ -20,7 +20,7 @@ sources:
 - https://x.com/OviMediaNetwork/status/2124186427672207550
 - https://loqi.live
 first_seen: '2026-11-22'
-last_checked: '2026-11-22'
+last_checked: '2026-12-01'
 ---
 
 # OVI.LIVE (OVI Media Network)
@@ -52,3 +52,4 @@ New direct overlap on bringing viewers on air: its comparison table claims 'View
 
 ## Updates
 - 2026-11-22: first recorded. On X on 2026-11-21 OVI pitched itself at Restream, StreamYard, Riverside and Discord users: "stop paying multiple subs - get an all in one for less" with the same Free / $14.99 / $34.99 / $149 prices as the plans page.
+- 2026-12-01: ovi.live/pricing re-read: no change (Free $0: 10 live hours a month, 4 on stage, 1 platform; Creator $14.99/mo: unlimited live time, 8 on stage, 1 co-host, 5 platforms; Pro $34.99/mo; Teams $149/mo). Page quotes USD only; the yearly discount was not shown.

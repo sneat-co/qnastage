@@ -16,7 +16,7 @@ verdict: 'Adjacent co-host/moderator service, evidence that creators pay for hel
 sources:
 - https://modwork.io/
 first_seen: '2026-11-23'
-last_checked: '2026-11-23'
+last_checked: '2026-12-01'
 ---
 
 # modwork (moderator marketplace)
@@ -44,3 +44,4 @@ Adjacent co-host/moderator service, evidence that creators pay for help running 
 
 ## Updates
 - 2026-11-23: first recorded (co-host/moderator services watch item).
+- 2026-12-01: modwork.io re-read: 12% flat platform fee unchanged; homepage now says sessions 'from $35/hr' (earlier examples USD 30, 35, 42), a possible small change in the lowest example rate.

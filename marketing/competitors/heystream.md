@@ -18,7 +18,7 @@ sources:
 - https://heystream.com/pricing
 - https://help.heystream.com/qa-tqgx1
 first_seen: '2026-11-29'
-last_checked: '2026-11-29'
+last_checked: '2026-12-01'
 ---
 
 # HeyStream (heystream.com)
@@ -48,3 +48,4 @@ Webinar-first tool for marketing teams with its own watch page, CRM and CTAs. It
 
 ## Updates
 - 2026-11-29: first recorded.
+- 2026-12-01: heystream.com/pricing re-read: no change (Launch $49/mo billed yearly, 100 live attendees; Growth $149/mo, adds Go-live requests; Scale $399/mo; 7-day trial).

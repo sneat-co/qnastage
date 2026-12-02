@@ -19,7 +19,7 @@ sources:
 - https://www.callinstudio.com/how-it-works/call-screening/
 - https://www.callinstudio.com/how-it-works/connect-stream-with-obs/
 first_seen: '2026-11-24'
-last_checked: '2026-11-24'
+last_checked: '2026-12-01'
 ---
 
 # Call in Studio
@@ -50,3 +50,4 @@ Long-running (since 2011) radio-style call-in tool: proves the screener-plus-que
 
 ## Updates
 - 2026-11-24: first recorded.
+- 2026-12-01: callinstudio.com homepage re-read: no change (3 cents/min calls, toll-free incoming 5.9 cents/min; numbers from USD 14/mo, toll-free USD 16/mo; USD 18 free trial credit).
