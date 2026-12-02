@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
-	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/stretchr/testify/require"
 )
 
@@ -137,4 +137,21 @@ func TestSingleShowExpiryMissingOriginal(t *testing.T) {
 	answer, err := h.HandleDirectChargeEvent(t.Context(), expiryEvent(base))
 	require.ErrorIs(t, err, ErrShowNotFound)
 	require.Equal(t, "retry_later", answer)
+}
+
+func TestPaidFeedbackRejectsForeignSpaceWithoutConsumingSequence(t *testing.T) {
+	v, handler, event := workerPaid(t)
+	foreign, err := v.f.TestSingleShowFeedback("spaceother")
+	require.NoError(t, err)
+	answer, err := foreign.DecideDirectChargePaid(t.Context(), event)
+	require.Error(t, err)
+	require.Equal(t, "retry_later", answer.Answer)
+	require.Zero(t, v.readShow().Charge.LastSeq)
+
+	for range 2 {
+		answer, err = handler.DecideDirectChargePaid(t.Context(), event)
+		require.NoError(t, err)
+		require.Equal(t, "accepted", answer.Answer)
+		require.Equal(t, int64(1), v.readShow().Charge.LastSeq)
+	}
 }

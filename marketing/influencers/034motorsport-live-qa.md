@@ -9,8 +9,8 @@ audience:
 - platform: YouTube
   count: 17700
   source: https://www.youtube.com/channel/UCgqUKyn3_JFLA7k0ASBgHqQ
-  as_of: '2026-11-26'
-  note: shown as 17.7K
+  as_of: '2026-12-01'
+  note: channel_follower_count via yt-dlp
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=DwatDDa369s
@@ -28,13 +28,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Company channel selling tuning parts (commercial intent, fine; brand, not an individual creator); nothing unsafe seen
 first_seen: '2026-11-26'
-last_checked: '2026-11-26'
+last_checked: '2026-12-01'
 ---
 
 # 034Motorsport
 
 - **Handles:** youtube: channel UCgqUKyn3_JFLA7k0ASBgHqQ (@034motorsport)
-- **Audience:** YouTube 17,700 ([source](https://www.youtube.com/channel/UCgqUKyn3_JFLA7k0ASBgHqQ), 2026-11-26)
+- **Audience:** YouTube 17,700 ([source](https://www.youtube.com/channel/UCgqUKyn3_JFLA7k0ASBgHqQ), 2026-12-01)
 - **Band:** 1k-50k
 - **Time zone:** America/* (channel country United States; exact zone not published) (Americas)
 - **Priority:** medium

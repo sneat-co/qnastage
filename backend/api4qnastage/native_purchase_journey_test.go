@@ -12,6 +12,7 @@ import (
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	rail "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
+	"github.com/sneat-co/sneat-core-modules/wallet/dbo4wallet"
 	"github.com/sneat-co/sneat-core-modules/wallet/facade4wallet"
 	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/briefs4contactus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
@@ -69,6 +70,8 @@ func (h *syntheticHost) PrepareStop(ctx context.Context, tx dal.ReadwriteTransac
 	return h.now(), func() error { return nil }, nil
 }
 func TestNativePurchaseStoreJourney(t *testing.T) {
+	const product = "qnastage"
+	require.NoError(t, dbo4wallet.RegisterScope(dbo4wallet.ScopeSpec{Product: product, Currencies: []string{dbo4wallet.EUR}, TopUpAllowed: true}))
 	for _, scenario := range []string{"pack5", "weekly", "before-settlement", "grant-during-fence", "reserved-reversal", "live-reversal"} {
 		plan := "pack5"
 		if scenario == "weekly" {
@@ -93,7 +96,7 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 				return tx.Insert(ctx, record.NewRecordWithData(railKey(), &fixtureRail{}))
 			}))
 			services, err := a.NewServices(e.db, h, h, h.hosted, h, func(ctx context.Context, tx dal.ReadwriteTransaction, q rail.PurchaseReturnQuote, key string) error {
-				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
+				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Product: product, Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
 				return err
 			}, e.clock.now)
 			require.NoError(t, err)
@@ -226,7 +229,7 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			require.Equal(t, amount, lot.ReturnReceipt.RefundCents)
 			fresh := dbo4userus.NewUserEntry(uidOwner)
 			require.NoError(t, e.db.Get(ctx, fresh.Record))
-			require.Equal(t, int(amount), fresh.Data.Wallet["EUR"].Balance)
+			require.Equal(t, int(amount), fresh.Data.Wallet["qnastage:EUR"].Balance)
 			if plan == "weekly" {
 				require.NotNil(t, lot.StoppedAt)
 				require.Equal(t, 1, h.wire.stopped)
