@@ -22,6 +22,7 @@ import (
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
+	"github.com/sneat-co/sneat-core-modules/wallet/dbo4wallet"
 	"github.com/sneat-co/sneat-core-modules/wallet/facade4wallet"
 	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/briefs4contactus"
 	"github.com/sneat-co/sneat-go-core/facade"
@@ -343,6 +344,8 @@ func (h *syntheticHost) Delivered(context.Context, dal.ReadwriteTransaction, dal
 	return true, nil
 } // synthetic destination evidence
 func TestOrganizerPaymentJourney(t *testing.T) {
+	const product = "qnastage"
+	require.NoError(t, dbo4wallet.RegisterScope(dbo4wallet.ScopeSpec{Product: product, Currencies: []string{dbo4wallet.EUR}, TopUpAllowed: true}))
 	for _, tc := range []struct {
 		plan       string
 		used       int
@@ -388,7 +391,7 @@ func TestOrganizerPaymentJourney(t *testing.T) {
 				if h.walletFail {
 					return errors.New("injected wallet transaction failure")
 				}
-				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
+				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Product: product, Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
 				return err
 			})
 			require.NoError(t, err)
@@ -567,7 +570,7 @@ func TestOrganizerPaymentJourney(t *testing.T) {
 			fresh := dbo4userus.NewUserEntry(uidOwner)
 			require.NoError(t, e.db.Get(ctx, fresh.Record))
 			if tc.refund > 0 {
-				require.Equal(t, int(tc.refund), fresh.Data.Wallet["EUR"].Balance)
+				require.Equal(t, int(tc.refund), fresh.Data.Wallet["qnastage:EUR"].Balance)
 			} else {
 				require.Empty(t, fresh.Data.Wallet)
 			}
