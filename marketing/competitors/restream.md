@@ -24,8 +24,10 @@ sources:
 - https://join.restream.io/partners
 - https://x.com/JonaldBarley/status/2126497565424431473
 - https://restream.io/pricing
+- https://restream.io/mcp
+- https://x.com/Creator_Toolbox/status/2127738325486191000
 first_seen: '2026-11-15'
-last_checked: '2026-11-30'
+last_checked: '2026-12-02'
 ---
 
 # Restream Studio
@@ -64,3 +66,4 @@ Source: https://restream.io/learn/whats-new/
 - 2026-11-28: no new list-price change found (the 30%-off yearly partner-page promotion recorded on 2026-11-27 is the only offer seen). New complaint: a streamer scheduled a YouTube live but Restream broadcast to a different event, leaving him 'simultaneously live and waiting to go live'.
 - 2026-11-29: changelog unchanged since 2026-11-23 (poll analytics); no price change seen.
 - 2026-11-30: changelog unchanged since 2026-11-23. Pricing page read today shows monthly billing Standard $19, Professional $49, Business $239 per month (annual figures did not render; record keeps $16/$39/$199 annual until confirmed). No Cyber Monday offer shown.
+- 2026-12-02: AI-agent control. Restream's changelog lists an MCP server (25 Jun 2026) and a listing in the Claude Connectors Directory (20 Oct 2026): agents can schedule streams, update destinations, check analytics, access chat and transcripts, and create clips. Recapped on X by @Creator_Toolbox (5,874) on 1 Dec. No audience Q&A or call-in features in it; no price change seen.
