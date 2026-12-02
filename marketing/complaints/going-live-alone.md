@@ -2,12 +2,12 @@
 id: going-live-alone
 theme: 'Fear of going live alone: nerves, silent chat, dead air'
 severity: 2
-frequency: 3
+frequency: 6
 platforms:
 - Reddit
 - X
 first_seen: '2026-11-20'
-last_checked: '2026-11-26'
+last_checked: '2026-12-02'
 posts:
 - url: https://www.reddit.com/r/NewTubers/comments/1l4drh2/livestreams_with_an_audience_yet_nobody_chats/
   author: r/NewTubers poster (username not shown in fetch)
@@ -27,16 +27,37 @@ posts:
   platform: X
   severity: 2
   gist: 'Artist trying live streaming: "Say hi in the chat so I know you''re there. Otherwise I''ll just be signing along with the background music or talking to myself. Which can be awkward."'
+- url: https://x.com/vampegf/status/2127603900148559890
+  author: '@vampegf (92 followers)'
+  date: '2026-12-01'
+  platform: X
+  severity: 3
+  gist: 'Streamer who stopped: "maybe maybe i play again and get over my stage fright to stream again"'
+- url: https://x.com/streamingintern/status/2127396791880659374
+  author: '@streamingintern (119 followers)'
+  date: '2026-11-30'
+  platform: X
+  severity: 2
+  gist: '"the stage fright flip the second you hit go live is so real"'
+- url: https://x.com/VeneBunVT/status/2127973395396444393
+  author: '@VeneBunVT (2,487 followers)'
+  date: '2026-12-02'
+  platform: X
+  severity: 3
+  gist: 'VTuber: "Stage fright and a little anxiety kicked in. I''m going to see about trying to do 30 minutes streams from now on"'
 ---
 
 # Fear of going live alone: nerves, silent chat, dead air
 
 Creators are nervous to go live, or go live and get no questions, so the show stalls. Background research: ../scouting/cohost-demand-2026-11-16.md.
 
-**Posts found:** 3 · **Theme severity:** 2/5
+**Posts found:** 6 · **Theme severity:** 2/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
 | ~2025 ("1y ago") | Reddit | r/NewTubers poster (username not shown in fetch) | 2 | "gathered an audience of 30-40 people at the same time. Then I start asking them questions, yet nobody types. Are they bots?... It feels weird" | [post](https://www.reddit.com/r/NewTubers/comments/1l4drh2/livestreams_with_an_audience_yet_nobody_chats/) |
 | 2026-11-18 | X | @itssunnyrayy (5,542 followers) | 2 | "I'm to nervous to go live on X lol 👀 yall be wilding" | [post](https://x.com/itssunnyrayy/status/2122908265382334733) |
 | 2026-11-25 | X | @seizuresalad (27,951 followers) | 2 | Artist trying live streaming: "Say hi in the chat so I know you're there. Otherwise I'll just be signing along with the background music or talking to myself. Which can be awkward." | [post](https://x.com/seizuresalad/status/2125710399869976724) |
+| 2026-12-01 | X | @vampegf (92 followers) | 3 | Streamer who stopped: "maybe maybe i play again and get over my stage fright to stream again" | [post](https://x.com/vampegf/status/2127603900148559890) |
+| 2026-11-30 | X | @streamingintern (119 followers) | 2 | "the stage fright flip the second you hit go live is so real" | [post](https://x.com/streamingintern/status/2127396791880659374) |
+| 2026-12-02 | X | @VeneBunVT (2,487 followers) | 3 | VTuber: "Stage fright and a little anxiety kicked in. I'm going to see about trying to do 30 minutes streams from now on" | [post](https://x.com/VeneBunVT/status/2127973395396444393) |
