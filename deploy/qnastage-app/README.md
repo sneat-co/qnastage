@@ -309,7 +309,7 @@ receipt explicitly leaves human-review and deployment authorization false. No
 raw API responses, personal metadata, tokens or signed storage URLs are retained.
 Failures discard partial output; upload runs only after successful preparation.
 The fixed artifact name includes the preparation run and attempt and is retained
-for seven days in the same private repository. Repository collaborators with
+for one day in the same private repository. Repository collaborators with
 Actions artifact access can read it; it is not an additional secret store.
 
 Network behavior and its limits are inherited unchanged from the verifier:

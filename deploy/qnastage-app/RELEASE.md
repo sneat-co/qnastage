@@ -46,7 +46,7 @@ gh workflow run deploy-qnastage-app.yml -R sneat-co/qnastage --ref main -f sourc
 ```
 
 Empty `source_run_id` takes the newest green main run that built the app. The
-artifact is kept by CI's retention; an expired one cannot be deployed. Set
+build artifact is available for one day after upload. Set
 `-f verify_routes=false` only to deploy a release older than the step-5 routes
 (such as one before Studio), which would otherwise fail the checks and roll back.
 
@@ -122,7 +122,7 @@ gh run download <prepare run id> -R sneat-co/qnastage \
 The bundle holds `dist/qnastage-app-staged/` (browser files and `receipt.json`),
 `deploy/qnastage-app/{worker.mjs,wrangler.jsonc}` and
 `provenance/preparation.json`. The layout matches `wrangler.jsonc`'s
-`../../dist/qnastage-app-staged/browser`. It is kept 7 days.
+`../../dist/qnastage-app-staged/browser`. It is available for one day after upload.
 
 ## 4. Upload and deploy the version
 

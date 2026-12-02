@@ -156,6 +156,7 @@ jobs:
       artifact-name: qnastage-app-production
       artifact-paths: dist/apps/qnastage-app
       artifact-on-main-only: false
+      artifact-retention-days: 1
       # The job runs ~19.5 min (ext-qnastage-runtime:test alone is ~18.7 min on
       # the 2-core runner); the shared default of 20 cancelled it at random.
       timeout-minutes: 30
