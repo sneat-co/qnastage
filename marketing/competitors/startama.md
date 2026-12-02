@@ -36,3 +36,6 @@ last_checked: '2026-11-20'
 Low overlap; useful as proof that creators want one place for scattered questions ('LinkedIn DMs, post comments, emails').
 
 Sources: https://www.producthunt.com/products/startama
+
+## Updates
+- 2026-12-01: producthunt.com page returned HTTP 403 to our fetch; no pricing could be read. Unresolved.

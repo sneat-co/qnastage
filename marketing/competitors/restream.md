@@ -3,7 +3,7 @@ id: restream
 name: Restream Studio
 url: https://restream.io/pricing
 category: multistream studio with guests
-pricing: Free; Standard $16/mo; Professional $39/mo; Business $199/mo; webinars are an add-on
+pricing: 'Free (2 channels, Restream branding); list prices on the page now: Standard $19/mo, Professional $49/mo, Business $239/mo (the page says annual billing saves 20%; the annual toggle could not be read); extra seats $25/seat/mo; webinars add-on from $99/mo (100 attendees) (restream.io/pricing, read 2026-12-01). Previously recorded: Standard $16, Professional $39, Business $199'
 overlap: medium
 stronger_than_qnastage:
 - Multistreaming to many platforms
@@ -24,14 +24,14 @@ sources:
 - https://join.restream.io/partners
 - https://x.com/JonaldBarley/status/2126497565424431473
 first_seen: '2026-11-15'
-last_checked: '2026-11-29'
+last_checked: '2026-12-01'
 ---
 
 # Restream Studio
 
 **What it does:** Multistreaming studio; guests join by invite link; webinar add-on lets attendees call in.
 
-**Pricing (as published, checked 2026-11-15):** Free; Standard $16/mo; Professional $39/mo; Business $199/mo; webinars are an add-on
+**Pricing (as published, checked 2026-12-01):** Free (2 channels, Restream branding); list prices on the page now: Standard $19/mo, Professional $49/mo, Business $239/mo (the page says annual billing saves 20%; the annual toggle could not be read); extra seats $25/seat/mo; webinars add-on from $99/mo (100 attendees) (restream.io/pricing, read 2026-12-01). Previously recorded: Standard $16, Professional $39, Business $199
 
 **Overlap with QnAStage:** medium
 
@@ -62,3 +62,4 @@ Source: https://restream.io/learn/whats-new/
 - 2026-11-27: partner landing page (read 2026-11-27) shows 'Claim 30% Off Today – Limited Time Offer!' on yearly plans: Standard $11/mo (billed $133, was $16), Professional $29/mo (billed $329, was $39), Business $139/mo (billed $1,673, was $199). No end date shown; restream.io/pricing shows no Black Friday offer. Treat as a time-limited promotion, not a list-price change. Complaint thread continues: @NoxKingVT asked whether Restream caused @HitishiTheFox's lag (https://x.com/NoxKingVT/status/2125809590432645143).
 - 2026-11-28: no new list-price change found (the 30%-off yearly partner-page promotion recorded on 2026-11-27 is the only offer seen). New complaint: a streamer scheduled a YouTube live but Restream broadcast to a different event, leaving him 'simultaneously live and waiting to go live'.
 - 2026-11-29: changelog unchanged since 2026-11-23 (poll analytics); no price change seen.
+- 2026-12-01: restream.io/pricing shows Standard $19, Professional $49, Business $239 a month and the 'Annually, save 20%' toggle. The recorded $16/$39/$199 look like annual prices but the annual toggle is not readable from the fetched page, so a price change cannot be confirmed or ruled out. Webinars add-on $99/mo (100 attendees) up to $299 (500).

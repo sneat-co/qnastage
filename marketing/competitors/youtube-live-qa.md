@@ -45,3 +45,6 @@ The default every YouTube host already has. QnAStage wins on upvotes, video ques
 ## Sources
 - https://support.google.com/youtube/answer/2524549
 - https://techcrunch.com/2022/11/11/youtubes-new-live-qa-feature-makes-it-easier-to-manage-questions-during-livestreams/
+
+## Updates
+- 2026-12-01: free / non-commercial; noted as free, not re-fetched this month. No change known.

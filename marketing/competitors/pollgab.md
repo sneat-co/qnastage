@@ -46,3 +46,4 @@ Older streamer-focused question board (PollGab, LLC) aimed squarely at 'question
 
 ## Updates
 - 2026-11-27: first recorded.
+- 2026-12-01: pollgab.com homepage re-read: 'free room, no credit card' only; the Pricing menu target could not be found (guessed URLs returned 404). Paid prices still not public/readable.

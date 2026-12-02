@@ -19,7 +19,7 @@ sources:
 - https://livelobby.io
 - https://x.com/LiveLobbyIO/status/2114809674742837559
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-01'
 ---
 
 # Live Lobby
@@ -47,3 +47,6 @@ Most direct call-in competitor found. QnAStage differs on questions-first flow (
 ## Sources
 - https://livelobby.io
 - https://x.com/LiveLobbyIO/status/2114809674742837559
+
+## Updates
+- 2026-12-01: livelobby.io re-read: no change (Solo $19/mo or $205/yr, 2 guests; Studio $49/mo or $529/yr, up to 10).

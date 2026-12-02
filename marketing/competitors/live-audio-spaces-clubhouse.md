@@ -46,3 +46,4 @@ Where many call-in style AMAs happen today. QnAStage brings that pattern to vide
 
 ## Updates
 - 2026-11-22: a Spaces host (@realkatepeter, 1,090 followers) quit X Spaces on 2026-11-21 after connection problems and being kicked off ('broken and useless') and moved her panels to YouTube via StreamYard; 188 likes. Two listeners also reported request-to-speak failures on 2026-11-21 (see complaints/no-way-on-air.md). Unverified: a small account (@Truethingsexist) claims a 2026-11-20/21 app update lets iPad users join and host Spaces; not confirmed by X.
+- 2026-12-01: free / non-commercial; noted as free, not re-fetched this month. No change known.

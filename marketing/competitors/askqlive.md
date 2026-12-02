@@ -43,3 +43,6 @@ last_checked: '2026-11-17'
 Another sign that upvote + approve + 'next question' is becoming table stakes in event Q&A; low threat for creator shows today. Watch whether it adds stream overlays.
 
 Sources: https://hunted.space/product/askqlive, https://askqlive.com
+
+## Updates
+- 2026-12-01: askqlive.com is a JavaScript app; the fetched page shows only its title, so no pricing could be read. Unresolved (no change known).

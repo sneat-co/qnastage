@@ -17,7 +17,7 @@ verdict: Competitor offering a co-host, moderator and guest-booking service, as 
 sources:
 - https://streampal.gg/streampals
 first_seen: '2026-11-20'
-last_checked: '2026-11-20'
+last_checked: '2026-12-01'
 ---
 
 # Streampal
@@ -42,3 +42,6 @@ last_checked: '2026-11-20'
 Competitor offering a co-host, moderator and guest-booking service, as the brief asks to note. Not a Q&A tool. It shows a paid market for 'a second voice on the mic', which supports Alexander's plan to offer hired hosts.
 
 Sources: https://streampal.gg/streampals
+
+## Updates
+- 2026-12-01: streampal.gg listing re-read: co-host from 40 PAL per stream still shown (other examples 45 and 55 PAL); guest and moderator rates not re-confirmed on the page. No change seen.

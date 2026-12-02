@@ -43,3 +43,6 @@ Power-user baseline. QnAStage's value is doing the queue and backstage without t
 
 ## Sources
 - https://docs.vdo.ninja/guides/call-in-show-with-obs
+
+## Updates
+- 2026-12-01: free / non-commercial; noted as free, not re-fetched this month. No change known.
