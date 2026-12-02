@@ -18,6 +18,7 @@ import (
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
+	"github.com/sneat-co/sneat-core-modules/wallet/dbo4wallet"
 	"github.com/sneat-co/sneat-core-modules/wallet/facade4wallet"
 	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/briefs4contactus"
 	"github.com/sneat-co/sneat-go-core/facade"
@@ -146,6 +147,8 @@ func (e *emulatorFunding) StopRenewal(_ context.Context, id string) error {
 	return nil
 }
 func TestPurchasePartialReturnOnFirestore(t *testing.T) {
+	const product = "qnastage"
+	require.NoError(t, dbo4wallet.RegisterScope(dbo4wallet.ScopeSpec{Product: product, Currencies: []string{dbo4wallet.EUR}, TopUpAllowed: true}))
 	for _, tc := range []struct {
 		plan   string
 		refund int64
@@ -181,7 +184,7 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 				}))
 			}))
 			credit := func(ctx context.Context, tx dal.ReadwriteTransaction, q p.PurchaseReturnQuote, key string) error {
-				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
+				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Product: product, Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
 				return err
 			}
 			liveAt := at.Add(5 * time.Minute)
@@ -276,7 +279,7 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			}
 			reloaded := dbo4userus.NewUserEntry(scope.PayerUserID)
 			require.NoError(t, db.Get(ctx, reloaded.Record))
-			require.EqualValues(t, tc.refund, reloaded.Data.Wallet["EUR"].Balance)
+			require.EqualValues(t, tc.refund, reloaded.Data.Wallet["qnastage:EUR"].Balance)
 			lot := read[dbo4qnastage.PurchaseDbo](t, db, dal4qnastage.NewPurchaseKey(ref.SpaceID, ports.invoice.ID))
 			require.True(t, lot.Closed)
 			require.True(t, lot.PaidAt.Equal(invoiceAt.Truncate(time.Microsecond)))
