@@ -45,8 +45,10 @@ sources:
 - https://x.com/Weir4Liberty/status/2127573143673856263
 - https://new.streamyard.com/
 - https://x.com/Anglican_Man/status/2127833528230433114
+- https://x.com/NewsBlast17/status/2128287678567506148
+- https://x.com/DcLidstone/status/2128296357018710480
 first_seen: '2026-11-15'
-last_checked: '2026-12-02'
+last_checked: '2026-12-03'
 ---
 
 # StreamYard
@@ -92,3 +94,4 @@ The incumbent QnAStage hosts are already using for call-ins. QnAStage should sit
 - 2026-12-01: user complaint/praise pair: @Weir4Liberty (5,575 followers) 'I recommend using Riverside instead of Streamyard or any of those other garbage platforms.' Product-updates page shows no new item since the last read.
 - 2026-12-01: streamyard.com/pricing re-read: no change (Free; Essential USD 14.99 yearly / 18.99 monthly; Core 35.99 / 44.99; Advanced 68.99 / 88.99). Free tier: StreamYard logo, 6 on-screen participants, 1 seat. Core adds 10 on-screen participants, no logo, chat overlay; Advanced adds 15 backstage participants and On-Air webinars (100 viewers). Business plan price not shown on the individuals view.
 - 2026-12-02: guest-side complaint from @Anglican_Man (1,883): declines a StreamYard discussion because 'my mic was acting weird ... it's only on streamyard that it does this'; prefers X Spaces and Discord calls.
+- 2026-12-03: audio complaints: @NewsBlast17 (45,793): 'Podcasts that use Streamyard and share screen always have the worst audio'; @DcLidstone (42,847): 'Both Streamyard and Rumble have been having issues lately.' No price change.

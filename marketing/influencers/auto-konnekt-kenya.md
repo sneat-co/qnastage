@@ -11,8 +11,8 @@ audience:
 - platform: YouTube
   count: 72100
   source: https://www.youtube.com/channel/UCBXe79nnuPRYci4acLafjHA
-  as_of: '2026-11-26'
-  note: shown as 72.1K
+  as_of: '2026-12-03'
+  note: channel_follower_count via yt-dlp
 audience_band: 50k-100k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=zOlwOZNIhHw
@@ -30,13 +30,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Car dealer and inspection business (commercial intent, fine); nothing unsafe seen
 first_seen: '2026-11-26'
-last_checked: '2026-11-26'
+last_checked: '2026-12-03'
 ---
 
 # Auto Konnekt Kenya
 
 - **Handles:** youtube: channel UCBXe79nnuPRYci4acLafjHA (@AutoKonnectKenya), instagram: autokonnekt_kenya, tiktok: @autokonnekt.kenya
-- **Audience:** YouTube 72,100 ([source](https://www.youtube.com/channel/UCBXe79nnuPRYci4acLafjHA), 2026-11-26)
+- **Audience:** YouTube 72,100 ([source](https://www.youtube.com/channel/UCBXe79nnuPRYci4acLafjHA), 2026-12-03)
 - **Band:** 50k-100k
 - **Time zone:** Africa/Nairobi (Kenyan business, +254 phone; YouTube channel country not set) (Africa)
 - **Priority:** high
