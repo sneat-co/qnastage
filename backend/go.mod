@@ -5,14 +5,14 @@ go 1.27.0
 toolchain go1.27.4
 
 require (
-	github.com/dal-go/dalgo v0.104.3
+	github.com/dal-go/dalgo v0.104.4
 	github.com/dal-go/record v0.1.6-0.20261201094123-a7001b3b931a
 	github.com/sneat-co/meetingus/backend v0.12.5
 	github.com/sneat-co/paymentus/backend v0.99.5
-	github.com/sneat-co/sneat-core-modules v0.135.10
+	github.com/sneat-co/sneat-core-modules v0.135.11
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.29.0
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261128103951-7adf1035b7e6
-	github.com/sneat-co/sneat-go-core v0.87.5
+	github.com/sneat-co/sneat-go-core v0.87.6
 	github.com/stretchr/testify v1.12.1
 	github.com/strongo/delaying v0.2.11
 	github.com/strongo/logus v0.4.9
@@ -26,7 +26,7 @@ require (
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	cloud.google.com/go/firestore v1.29.2 // indirect
 	cloud.google.com/go/longrunning v1.5.0 // indirect
-	github.com/RoaringBitmap/roaring/v2 v2.30.0 // indirect
+	github.com/RoaringBitmap/roaring/v2 v2.32.1 // indirect
 	github.com/alexsergivan/transliterator v1.0.1 // indirect
 	github.com/bits-and-blooms/bitset v1.29.0 // indirect
 	github.com/bots-go-framework/bots-fw-store v0.14.2 // indirect
