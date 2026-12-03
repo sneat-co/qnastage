@@ -9,8 +9,8 @@ audience:
 - platform: YouTube
   count: 70000
   source: https://www.youtube.com/@ExpatLifeGhana
-  as_of: '2026-11-28'
-  note: 'shown as 70K (unchanged); new live ''Ayo''s 45-Minute Line at Accra Arrivals: Ghana''s New Form (December in Ghana Travel Tips)'''
+  as_of: '2026-12-03'
+  note: channel_follower_count via yt-dlp
 audience_band: 50k-100k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=qzu0Dnr17LM
@@ -31,13 +31,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: '50k-100k band. Some live titles touch race and US politics ("BLAXIT", US visa fee for Black travellers): review tone before outreach. Sells relocation tours and events'
 first_seen: '2026-11-22'
-last_checked: '2026-11-28'
+last_checked: '2026-12-03'
 ---
 
 # Expat Life Ghana (Tony and Ayo Jones)
 
 - **Handles:** youtube: @ExpatLifeGhana
-- **Audience:** YouTube 70,000 ([source](https://www.youtube.com/@ExpatLifeGhana), 2026-11-28)
+- **Audience:** YouTube 70,000 ([source](https://www.youtube.com/@ExpatLifeGhana), 2026-12-03)
 - **Band:** 50k-100k
 - **Time zone:** Africa/Accra (family based in Ghana; channel country United States) (Africa)
 - **Priority:** medium

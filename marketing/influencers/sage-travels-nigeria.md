@@ -9,10 +9,10 @@ platforms:
 - YouTube/live
 audience:
 - platform: YouTube
-  count: 4590
+  count: 4600
   source: https://www.youtube.com/channel/UCFvSVDMM7zeLvF78pNfInzg
-  as_of: '2026-11-25'
-  note: shown as 4.59K
+  as_of: '2026-12-03'
+  note: channel_follower_count via yt-dlp
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=fANbeDBs5gU
@@ -30,13 +30,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Travel agency (commercial intent, fine); small live audiences so far; visa info is not legal advice
 first_seen: '2026-11-25'
-last_checked: '2026-11-25'
+last_checked: '2026-12-03'
 ---
 
 # Sage Travels
 
 - **Handles:** youtube: channel UCFvSVDMM7zeLvF78pNfInzg, x: @sagetravels, instagram: sagetravelsltd
-- **Audience:** YouTube 4,590 ([source](https://www.youtube.com/channel/UCFvSVDMM7zeLvF78pNfInzg), 2026-11-25)
+- **Audience:** YouTube 4,600 ([source](https://www.youtube.com/channel/UCFvSVDMM7zeLvF78pNfInzg), 2026-12-03)
 - **Band:** 1k-50k
 - **Time zone:** Africa/Lagos (channel country Nigeria) (Africa)
 - **Priority:** medium
