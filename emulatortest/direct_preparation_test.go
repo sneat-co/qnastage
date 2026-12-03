@@ -53,7 +53,8 @@ const prepProject = "demo-qnastage-direct-prepare"
 const prepSpace coretypes.SpaceID = "testqnastage"
 const prepUser = "local-organizer"
 const prepBearer = "qnastage-local-organizer-test"
-const prepCheckoutURL = "https://checkout.stripe.com/c/pay/cs_test_local_rehearsal"
+const prepSessionID = "cs_test_localRehearsal"
+const prepCheckoutURL = "https://checkout.stripe.com/c/pay/" + prepSessionID
 const prepSuccessURL = "https://qnastage.test/purchases?singleShowCheckout=success"
 const prepCancelURL = "https://qnastage.test/purchases?singleShowCheckout=cancel"
 
@@ -242,7 +243,7 @@ func newPrepWire(t *testing.T) *prepWire {
 		w.calls++
 		before := w.before
 		w.before = nil
-		w.object = map[string]any{"id": "cs_test_local_rehearsal", "object": "checkout.session", "url": prepCheckoutURL, "status": "open", "payment_status": "unpaid", "payment_intent": nil, "expires_at": expires, "currency": "eur", "mode": "payment", "amount_total": amount, "livemode": false, "metadata": metadata}
+		w.object = map[string]any{"id": prepSessionID, "object": "checkout.session", "url": prepCheckoutURL, "status": "open", "payment_status": "unpaid", "payment_intent": nil, "expires_at": expires, "currency": "eur", "mode": "payment", "amount_total": amount, "livemode": false, "metadata": metadata}
 		obj := w.object
 		w.mu.Unlock()
 		if before != nil {
