@@ -13,15 +13,15 @@ replace cloud.google.com/go/firestore => github.com/trakhimenok/google-cloud-go/
 
 require (
 	cloud.google.com/go/firestore v1.29.2
-	github.com/dal-go/dalgo v0.104.4
+	github.com/dal-go/dalgo v0.105.0
 	github.com/dal-go/dalgo2firestore v0.11.6
 	github.com/dal-go/record v0.1.6-0.20261201094123-a7001b3b931a
-	github.com/sneat-co/paymentus/backend v0.99.7
+	github.com/sneat-co/paymentus/backend v0.102.0
 	github.com/sneat-co/qnastage/backend v0.0.0-00010101000000-000000000000
 	github.com/sneat-co/sneat-core-modules v0.135.12
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.29.0
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261128103951-7adf1035b7e6
-	github.com/sneat-co/sneat-go-core v0.87.6
+	github.com/sneat-co/sneat-go-core v0.88.0
 	github.com/stretchr/testify v1.12.1
 	github.com/strongo/strongoapp v0.31.75
 	google.golang.org/api v0.317.0

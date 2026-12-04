@@ -1,6 +1,7 @@
 package showpurchase
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -63,7 +64,15 @@ type packRegistration struct {
 var packPriceID = regexp.MustCompile(`^price_[A-Za-z0-9_-]+$`)
 var packProductID = regexp.MustCompile(`^prod_[A-Za-z0-9_-]+$`)
 
+// packCurrency is the only currency QnAStage sells packs in: its quotes,
+// orders and settlement are EUR, so a pack price in any other currency would
+// be quoted in EUR and then refused at checkout.
+const packCurrency = "EUR"
+
 func registeredPackOffer(price p.HostedPrice) (Offer, error) {
+	if code := price.CurrencyCode(); code != packCurrency {
+		return Offer{}, fmt.Errorf("%w: pack price %q is in %q; QnAStage packs are sold in %s only", ErrInvalid, price.ID, code, packCurrency)
+	}
 	parts := strings.Split(price.LookupKey, "_")
 	if len(parts) != 4 || parts[0] != "qnastage" || price.ProductMarker != "qnastage" || !packPriceID.MatchString(price.ID) || !packProductID.MatchString(price.ProductID) || price.Interval != "" || price.Count != 0 {
 		return Offer{}, ErrInvalid
