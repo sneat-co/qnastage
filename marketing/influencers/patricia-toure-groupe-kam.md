@@ -13,6 +13,9 @@ audience:
   note: shown as 3.18K
 audience_band: 1k-50k
 ama_evidence:
+- url: https://www.youtube.com/watch?v=8R5165YqJDk
+  date: 2026-11-30 (18:34 UTC)
+  note: '"LIVE Q&A 11/30/2026" (newest in a run of weekly real-estate Q&A lives)'
 - url: https://www.youtube.com/watch?v=LHixcSCcRJM
   date: '2026-11-27'
   note: '"LIVE QUESTIONS IMMOBILIER" (French-language real-estate Q&A live); description: "J''ai crée ma structure Immobilière pour la diaspora Afro-caribéenne qui souhaite investir en Afrique en toute sécurité"'
@@ -31,7 +34,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Sells property investment services (commercial intent; property-investment claims need the usual care); nothing unsafe seen
 first_seen: '2026-11-28'
-last_checked: '2026-11-28'
+last_checked: '2026-12-04'
 ---
 
 # Patricia Touré (Groupe KAM Immobilier)
@@ -45,6 +48,7 @@ last_checked: '2026-11-28'
 - **Contact route (pointer only):** Pointer only: YouTube About page and the Groupe KAM Immobilier website (groupekam.com) contact page; descriptions also list Abidjan and Paris offices
 
 ## AMA / live Q&A evidence
+- 2026-11-30 (18:34 UTC): "LIVE Q&A 11/30/2026" (newest in a run of weekly real-estate Q&A lives) — https://www.youtube.com/watch?v=8R5165YqJDk
 - 2026-11-27: "LIVE QUESTIONS IMMOBILIER" (French-language real-estate Q&A live); description: "J'ai crée ma structure Immobilière pour la diaspora Afro-caribéenne qui souhaite investir en Afrique en toute sécurité" — https://www.youtube.com/watch?v=LHixcSCcRJM
 - 2026-11-26: "LIVE QUESTIONS IMMOBILIER" (shown in English as "LIVE REAL ESTATE Q&A"; the previous day; the Streams tab also lists "LIVE QUESTIONS REPONSES 12102026", "Live questions réponses immobilier 21092026" and "LIVE QUESTIONS REPONSES IMMOBILIER 150926") — https://www.youtube.com/watch?v=DK1GFp3BE0U
 - 2026-10-12: "LIVE QUESTIONS REPONSES 12102026" — https://www.youtube.com/watch?v=dhn6oCcKOOg

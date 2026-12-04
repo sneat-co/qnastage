@@ -9,10 +9,10 @@ platforms:
 - YouTube/live
 audience:
 - platform: YouTube
-  count: 1260
+  count: 1360
   source: https://www.youtube.com/channel/UCFS2xIkpIXx4XHhwYvb0m1Q
-  as_of: '2026-11-25'
-  note: shown as 1.26K (was 1.25K on 2026-11-24)
+  as_of: '2026-12-04'
+  note: channel_follower_count via yt-dlp
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=vKOqMbM9aJw
@@ -33,13 +33,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Small (1.25K) and first live Q&A not yet held; education advice only, nothing unsafe seen
 first_seen: '2026-11-24'
-last_checked: '2026-11-25'
+last_checked: '2026-12-04'
 ---
 
 # Victoria Adewuyi (Mastercard Foundation scholarships)
 
 - **Handles:** youtube: channel UCFS2xIkpIXx4XHhwYvb0m1Q, instagram: _victoria.adewuyi, linkedin: in/victoria-adewuyi-a276371b2
-- **Audience:** YouTube 1,260 ([source](https://www.youtube.com/channel/UCFS2xIkpIXx4XHhwYvb0m1Q), 2026-11-25)
+- **Audience:** YouTube 1,360 ([source](https://www.youtube.com/channel/UCFS2xIkpIXx4XHhwYvb0m1Q), 2026-12-04)
 - **Band:** 1k-50k
 - **Time zone:** Europe/Paris (Sciences Po master's student; audience mainly African scholarship applicants, about UTC+0 to +3) (Africa)
 - **Priority:** medium

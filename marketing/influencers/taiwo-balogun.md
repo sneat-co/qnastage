@@ -28,7 +28,7 @@ top10_rank: null
 outreach_status: not_contacted
 flags: 'Business-opportunity / capital content: check claims before outreach'
 first_seen: '2026-11-17'
-last_checked: '2026-11-22'
+last_checked: '2026-12-04'
 ---
 
 # Taiwo Balogun
