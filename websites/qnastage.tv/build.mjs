@@ -288,10 +288,11 @@ const checkLocale = (out, f, loc, url) => {
   }
   need.push([`<meta property="og:locale" content="${loc.og}">`, 'og:locale']);
   for (const [s, what] of need) if (!out.includes(s)) throw new Error(`${f}: missing ${what}`);
+  const title = plain(out.match(/<title>([^<]*)<\/title>/)[1]);
+  // 65, not 60: other titles are still 61–65. Snippets cut near 60, so aim under that.
+  if (title.length > 65) throw new Error(`${f}: <title> is ${title.length} characters (keep it near 60)`);
   if (loc.path) {
-    const title = plain(out.match(/<title>([^<]*)<\/title>/)[1]);
     const desc = (out.match(/<meta name="description" content="([^"]*)"/) || [])[1] || '';
-    if (title.length > 70) throw new Error(`${f}: <title> is ${title.length} characters (keep it near 60)`);
     if (desc.length > 170) throw new Error(`${f}: meta description is ${desc.length} characters (keep it near 160)`);
   }
 };
