@@ -69,9 +69,13 @@ var packProductID = regexp.MustCompile(`^prod_[A-Za-z0-9_-]+$`)
 // be quoted in EUR and then refused at checkout.
 const packCurrency = "EUR"
 
+var errPackCurrency = fmt.Errorf("%w: a pack price is not in %s; QnAStage packs are sold in %s only", ErrInvalid, packCurrency, packCurrency)
+
 func registeredPackOffer(price p.HostedPrice) (Offer, error) {
-	if code := price.CurrencyCode(); code != packCurrency {
-		return Offer{}, fmt.Errorf("%w: pack price %q is in %q; QnAStage packs are sold in %s only", ErrInvalid, price.ID, code, packCurrency)
+	// The message names no configured value: startup logs it, and an
+	// unvalidated field could hold anything an operator pasted.
+	if price.CurrencyCode() != packCurrency {
+		return Offer{}, errPackCurrency
 	}
 	parts := strings.Split(price.LookupKey, "_")
 	if len(parts) != 4 || parts[0] != "qnastage" || price.ProductMarker != "qnastage" || !packPriceID.MatchString(price.ID) || !packProductID.MatchString(price.ProductID) || price.Interval != "" || price.Count != 0 {

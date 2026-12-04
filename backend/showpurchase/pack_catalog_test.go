@@ -95,7 +95,8 @@ func TestPackCatalogRefusesNonEURPrices(t *testing.T) {
 		bad.Currency = currency
 		_, err := NewPackCatalog(map[string]p.HostedPrice{bad.LookupKey: bad})
 		require.ErrorIs(t, err, ErrInvalid, currency)
-		require.ErrorContains(t, err, `pack price "price_fixture_pack5_0" is in "`+currency+`"; QnAStage packs are sold in EUR only`)
+		require.EqualError(t, err, "invalid show purchase: a pack price is not in EUR; QnAStage packs are sold in EUR only")
+		require.NotContains(t, err.Error(), price.ID)
 		_, err = NewPackCatalog(nil, bad)
 		require.ErrorIs(t, err, ErrInvalid, currency)
 	}
