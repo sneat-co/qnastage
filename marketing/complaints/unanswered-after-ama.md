@@ -2,14 +2,14 @@
 id: unanswered-after-ama
 theme: Questions left unanswered after AMAs and lives
 severity: 3
-frequency: 10
+frequency: 11
 platforms:
 - X
 - X / YouTube live
 - X Spaces
 - X / TikTok LIVE
 first_seen: '2026-11-15'
-last_checked: '2026-11-28'
+last_checked: '2026-12-04'
 posts:
 - url: https://x.com/cchronobreakk/status/2119419735003578640
   author: '@cchronobreakk'
@@ -71,13 +71,19 @@ posts:
   platform: X
   severity: 1
   gist: 'To an AMA host: "i thought this was an AMA but you didn''t answer my question. Can i ask a better one?"'
+- url: https://x.com/Addisonraiwan/status/2128580777739006042
+  author: '@Addisonraiwan (78 followers)'
+  date: '2026-12-03'
+  platform: X
+  severity: 2
+  gist: '"The way I genuinely asked them this during their AMA and they did not respond. They just skipped my question and proceed with the next in queue omg."'
 ---
 
 # Questions left unanswered after AMAs and lives
 
 Viewers chase hosts afterwards because their AMA/live question was never answered or the session ended first.
 
-**Posts found:** 10 · **Theme severity:** 3/5
+**Posts found:** 11 · **Theme severity:** 3/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -91,3 +97,4 @@ Viewers chase hosts afterwards because their AMA/live question was never answere
 | 2026-11-20 | X | @007PanDemetrios (343 followers, viewer) | 2 | About an "ask him anything" stream: "He also didn't answer my question about aliens and went on a tangent... this stream was hard to watch" | [post](https://x.com/007PanDemetrios/status/2123612715474366725) |
 | 2026-11-26 | X / TikTok LIVE | @TheIEPCoach1 (117 followers, special-education advocate) | 2 | "I had more questions than time in this session, five to seven more that I didn't get to. I'll answer them in the next session." (live Q&A on TikTok) | [post](https://x.com/TheIEPCoach1/status/2125983226598437093) |
 | 2026-11-27 | X | @shabnakkingit (23 followers) | 1 | To an AMA host: "i thought this was an AMA but you didn't answer my question. Can i ask a better one?" | [post](https://x.com/shabnakkingit/status/2126117753798938871) |
+| 2026-12-03 | X | @Addisonraiwan (78 followers) | 2 | "The way I genuinely asked them this during their AMA and they did not respond. They just skipped my question and proceed with the next in queue omg." | [post](https://x.com/Addisonraiwan/status/2128580777739006042) |

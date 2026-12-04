@@ -14,8 +14,9 @@ sources:
 - https://elysiantechbridge.com/compare/ahaslides-vs-mentimeter-vs-slido/
 - https://mentimeter.canny.io/changelog/product-updates-november-2026
 - https://mentimeter.canny.io/changelog
+- https://eventtechnews.com/mentimeter-slido-prices/
 first_seen: '2026-11-15'
-last_checked: '2026-12-03'
+last_checked: '2026-12-04'
 ---
 
 # Mentimeter
@@ -43,3 +44,4 @@ Low overlap; mentioned for completeness.
 - 2026-11-23: plan change reported by Elysian TechBridge (updated 2026-11-17, citing Mentimeter's help centre): Free accounts created after 2026-11-04 have no participant limit but see only limited results after a session until they upgrade; older Free accounts keep 50 participants a month. Basic EUR 14 and Pro EUR 28 per presenter/month billed yearly, unchanged. Not verified on Mentimeter's own plans page, which still shows the 50-a-month Free plan.
 - 2026-12-01: mentimeter.com/plans read in USD (Basic USD 11.99, Pro USD 24.99 per presenter/month billed yearly); the previous record was EUR 14 and EUR 28. Cannot tell whether this is a price cut or only currency localisation, so flagged as unconfirmed. New detail: Free has a 50-participants-a-month cap, and Q&A moderation (pre-approve questions) is Pro-only.
 - 2026-12-03: 'Product Updates - December 2026' (changelog dated 2026-12-02): AI Response Grouping for open-ended answers rebuilt ('faster, more stable, produces better groups'; 'Off-topic, gibberish or abusive responses now land in a separate "Other" group'), custom participation-link endings, bigger mobile presenter controls, Form insights and collaboration. Relevant to repeated-question grouping and screening; no price change seen.
+- 2026-12-04: Event Tech News (2026-12-01, updated 2026-12-03) read UK prices on 2026-12-01: Basic GBP 12 and Pro GBP 23 per presenter a month, billed yearly only; conference plans GBP 290 (4 presenters) and GBP 600 (20 presenters) for 30 days; Pro adds moderating Q&A. Confirms the USD 11.99/24.99 reading of 2026-12-01 was currency localisation, not a price rise. No change.
