@@ -1,6 +1,7 @@
 package showpurchase
 
 import (
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/stretchr/testify/require"
 	"testing"
 )
@@ -75,5 +76,27 @@ func TestSubscriptionUnitCentsV1UsesTheOriginalTierAndPeriod(t *testing.T) {
 				require.ErrorIs(t, err, ErrConflict)
 			}
 		}
+	}
+}
+
+// QnAStage quotes, admits and settles packs in EUR only, so a pack price in
+// any other currency is refused when the catalogue is built.
+func TestPackCatalogRefusesNonEURPrices(t *testing.T) {
+	prices := packPrices()
+	price := prices["qnastage_pack5_0_v2"]
+	for _, currency := range []string{"", "EUR"} {
+		ok := price
+		ok.Currency = currency
+		_, err := NewPackCatalog(map[string]p.HostedPrice{ok.LookupKey: ok})
+		require.NoError(t, err, currency)
+	}
+	for _, currency := range []string{"USD", "eur", "GBP"} {
+		bad := price
+		bad.Currency = currency
+		_, err := NewPackCatalog(map[string]p.HostedPrice{bad.LookupKey: bad})
+		require.ErrorIs(t, err, ErrInvalid, currency)
+		require.ErrorContains(t, err, `pack price "price_fixture_pack5_0" is in "`+currency+`"; QnAStage packs are sold in EUR only`)
+		_, err = NewPackCatalog(nil, bad)
+		require.ErrorIs(t, err, ErrInvalid, currency)
 	}
 }
