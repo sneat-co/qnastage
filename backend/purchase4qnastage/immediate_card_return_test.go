@@ -210,3 +210,34 @@ func TestClosedReceiptInventoryValidatesStoredEvidence(t *testing.T) {
 		})
 	}
 }
+
+// TestImmediateCardReturnFreezesPayerSpaceWallet: an immediate card return
+// snapshot carries the paying wallet the original order froze (the payer's
+// Personal Space), read in the same transaction, while open and once closed.
+// Paymentus refuses an immediate return whose snapshot has no space wallet.
+func TestImmediateCardReturnFreezesPayerSpaceWallet(t *testing.T) {
+	load := func(t *testing.T, e *paymentSetup) (snap p.PurchaseReturnSnapshot, err error) {
+		err = e.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) error {
+			snap, err = e.LoadImmediateCardReturn(ctx, tx, productRef(e.lot.Scope, e.lot.ID))
+			return err
+		})
+		return
+	}
+	e := newPaymentSetup(t, "pack5")
+	snap, err := load(t, e)
+	require.NoError(t, err)
+	require.Equal(t, new(p.SpaceWalletRef(payerSpace)), snap.PayerWallet, "immediate return must freeze the payer's space wallet")
+	require.NotEqual(t, e.lot.Scope.SpaceID, snap.PayerWallet.OwnerID)
+	q, err := p.QuotePurchaseReturn(snap.Ref, snap.Terms)
+	require.NoError(t, err)
+	require.NoError(t, e.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return e.ClosePurchaseReturn(ctx, tx, q)
+	}))
+	closed, err := load(t, e)
+	require.NoError(t, err)
+	require.NotNil(t, closed.ClosedBy)
+	require.Equal(t, snap.PayerWallet, closed.PayerWallet)
+	e.a.payerWalletErr = errRail
+	_, err = load(t, e)
+	require.ErrorIs(t, err, errRail)
+}
