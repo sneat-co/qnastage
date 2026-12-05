@@ -432,3 +432,71 @@ func TestReferralCarriesBeneficiarySpace(t *testing.T) {
 		})
 	}
 }
+
+// TestReferralFinalOnOurSideSkipsTheResolver: a delivery whose payment is
+// already fenced in QnAStage's own record is final before the referrer's space
+// is resolved, so a failing resolver cannot keep it retrying and no Personal
+// Space is created for a claim Paymentus would refuse.
+func TestReferralFinalOnOurSideSkipsTheResolver(t *testing.T) {
+	f := newReferralFixture(t)
+	f.lot.Restricted = true
+	f.save(t)
+	f.spaces.err = errRail
+	claims := &paymentusClaimer{f: f}
+	r, err := NewReferralReporter(claims, f.src)
+	require.NoError(t, err)
+	require.NoError(t, r.ReportDelivered(t.Context(), f.show))
+	require.Empty(t, f.spaces.calls)
+	require.Empty(t, claims.ev)
+	_, err = f.src.WithBeneficiarySpace(t.Context(), f.show)
+	require.ErrorIs(t, err, cp.ErrReferralPaymentFenced)
+}
+
+// TestReferrerGoneIsFinal: a resolver "not found" (the referrer's account is
+// gone) retires the show; any other resolver failure is retried.
+func TestReferrerGoneIsFinal(t *testing.T) {
+	f := newReferralFixture(t)
+	f.spaces.err = fmt.Errorf("user partner: %w", record.ErrRecordNotFound)
+	claims := &paymentusClaimer{f: f}
+	r, err := NewReferralReporter(claims, f.src)
+	require.NoError(t, err)
+	require.NoError(t, r.ReportDelivered(t.Context(), f.show))
+	require.Empty(t, claims.ev)
+	_, err = f.src.WithBeneficiarySpace(t.Context(), f.show)
+	require.ErrorIs(t, err, ErrReferrerGone)
+	require.ErrorIs(t, err, record.ErrRecordNotFound)
+	f.spaces.err = errRail
+	require.ErrorIs(t, r.ReportDelivered(t.Context(), f.show), errRail)
+}
+
+// TestBeneficiaryPreStepReadsOnlyTheReferrer: the pre-step needs only the
+// referrer's UID; it does not read the funding authority (Paymentus reads it
+// twice in the claim itself).
+func TestBeneficiaryPreStepReadsOnlyTheReferrer(t *testing.T) {
+	f := newReferralFixture(t)
+	var checks int
+	f.a.check = func(context.Context) error { checks++; return nil }
+	_, err := f.src.WithBeneficiarySpace(t.Context(), f.show)
+	require.NoError(t, err)
+	require.Zero(t, checks)
+}
+
+// TestBeneficiarySpaceIsBoundToItsShow: a ctx prepared for one show never
+// supplies the space for another, even with the same referrer.
+func TestBeneficiarySpaceIsBoundToItsShow(t *testing.T) {
+	f := newReferralFixture(t)
+	ctx, err := f.src.WithBeneficiarySpace(t.Context(), f.show)
+	require.NoError(t, err)
+	f.lot.Uses = append(f.lot.Uses, s.Use{ShowID: "unit2", Delivered: true})
+	f.save(t)
+	other := f.show
+	other.ShowID = "unit2"
+	require.NoError(t, f.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(other), &f.row))
+	}))
+	_, err = f.resolveIn(ctx, string(other.SpaceID), other.ShowID)
+	require.ErrorIs(t, err, ErrBeneficiarySpaceUnresolved)
+	ev, err := f.resolveIn(ctx, string(f.show.SpaceID), f.show.ShowID)
+	require.NoError(t, err)
+	require.Equal(t, partnerSpace, ev.BeneficiarySpaceID)
+}

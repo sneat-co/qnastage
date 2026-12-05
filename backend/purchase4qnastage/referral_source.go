@@ -33,6 +33,9 @@ var (
 	// resolved before the claim (WithBeneficiarySpace). It is never final:
 	// the sweep retries the show.
 	ErrBeneficiarySpaceUnresolved = errors.New("purchase4qnastage: the referrer's Personal Space was not resolved before the claim")
+	// ErrReferrerGone: the resolver reports the referrer as not found
+	// (record.ErrRecordNotFound). It is final.
+	ErrReferrerGone = errors.New("purchase4qnastage: the referrer's account is gone")
 )
 
 // ReferralSourceConfig configures ReferralSource. Mode and MerchantID name the
