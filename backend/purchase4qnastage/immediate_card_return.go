@@ -48,6 +48,13 @@ func (r *payments) LoadImmediateCardReturn(ctx context.Context, tx dal.ReadTrans
 		return snap, err
 	}
 	snap.Ref = ref
+	// Like LoadPurchaseReturn: the return credits the paying wallet the
+	// original order froze (the payer's Personal Space), read in this tx.
+	wallet, err := r.funding.PayerWallet(ctx, tx, scope, lot.OrderID)
+	if err != nil {
+		return snap, err
+	}
+	snap.PayerWallet = &wallet
 	if lot.Closed {
 		q := paymentQuote(ref, *lot.Receipt)
 		snap.ClosedBy = &q
