@@ -14,9 +14,9 @@ audience:
   source: https://www.youtube.com/@123valencia
   as_of: '2026-11-15'
 - platform: X
-  count: 1392
+  count: 1391
   source: https://x.com/123Valencia_
-  as_of: '2026-11-15'
+  as_of: '2026-12-05'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/123Valencia_/status/2056700678836281539
@@ -34,7 +34,7 @@ top10_rank: 9
 outreach_status: not_contacted
 flags: null
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-05'
 ---
 
 # 1,2,3 València

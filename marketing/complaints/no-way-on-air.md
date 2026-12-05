@@ -2,7 +2,7 @@
 id: no-way-on-air
 theme: No (working) way to get a viewer on air
 severity: 4
-frequency: 22
+frequency: 23
 platforms:
 - X
 - X Spaces
@@ -10,7 +10,7 @@ platforms:
 - X / Paramount+ live show
 - X / radio call-in show
 first_seen: '2026-11-15'
-last_checked: '2026-12-04'
+last_checked: '2026-12-05'
 posts:
 - url: https://x.com/CasedInSteel/status/2056168814446854349
   author: '@CasedInSteel'
@@ -144,13 +144,19 @@ posts:
   platform: X / radio call-in show
   severity: 2
   gist: 'To a sports call-in show: "Can''t even call into this show without that goofball JP interrupting ... Every other sports area in the country allows callers to call in, speak for more than 5 seconds, and actually have a back and forth."'
+- url: https://x.com/NikfrenchNik/status/2129043552206254584
+  author: '@NikfrenchNik (1,721 followers)'
+  date: '2026-12-05'
+  platform: X / radio call-in show
+  severity: 2
+  gist: 'To a call-in host: "I wish that I could call-In to just say hi, but I can''t speak very well. :(" (a listener shut out because the only way in is a voice call)'
 ---
 
 # No (working) way to get a viewer on air
 
 Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows could take callers.
 
-**Posts found:** 22 · **Theme severity:** 4/5
+**Posts found:** 23 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -176,3 +182,4 @@ Viewers' request-to-speak is broken or ignored; listeners and hosts wish shows c
 | 2026-12-04 | X Spaces | @OptimizerAdamW (739 followers) | 3 | Listener trying to get on stage: "when i clikc the mic it says request to speak and nothing happens. rebooted only app open etc idk what else to try" | [post](https://x.com/OptimizerAdamW/status/2128674134259274215) |
 | 2026-12-03 | X Spaces | @ashes2ash3s (279 followers) | 2 | Waiting in a Space with no response from the hosts: "yell out to wake Ken up and answer my speaker request please!" | [post](https://x.com/ashes2ash3s/status/2128621852478300249) |
 | 2026-12-03 | X / radio call-in show | @Skooma_Steve (1,715 followers) | 2 | To a sports call-in show: "Can't even call into this show without that goofball JP interrupting ... Every other sports area in the country allows callers to call in, speak for more than 5 seconds, and actually have a back and forth." | [post](https://x.com/Skooma_Steve/status/2128500341994107059) |
+| 2026-12-05 | X / radio call-in show | @NikfrenchNik (1,721 followers) | 2 | To a call-in host: "I wish that I could call-In to just say hi, but I can't speak very well. :(" (a listener shut out because the only way in is a voice call) | [post](https://x.com/NikfrenchNik/status/2129043552206254584) |

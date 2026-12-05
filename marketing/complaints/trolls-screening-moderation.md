@@ -2,7 +2,7 @@
 id: trolls-screening-moderation
 theme: Trolls, caller screening and moderation load
 severity: 4
-frequency: 13
+frequency: 15
 platforms:
 - Reddit
 - X / StreamYard
@@ -13,8 +13,10 @@ platforms:
 - X Spaces
 - X / radio call-in show
 - X / Slido
+- YouTube / StreamYard
+- X / AMA
 first_seen: '2026-11-15'
-last_checked: '2026-12-03'
+last_checked: '2026-12-05'
 posts:
 - url: https://x.com/NYJets_Media/status/2114747882360152380
   author: '@NYJets_Media (host)'
@@ -94,13 +96,25 @@ posts:
   platform: X
   severity: 2
   gist: 'Starting a weekly mental-health livestream: "I''ll simply block any trolls or bots, no questions asked to make this a safe space for all."'
+- url: https://x.com/LottoKing52260/status/2128929755818807312
+  author: '@LottoKing52260 (1 follower)'
+  date: '2026-12-04'
+  platform: YouTube / StreamYard
+  severity: 5
+  gist: 'To @TeamYouTube: "Creator since 2013, no prior strikes. Terminated after a Streamyard guest played explicit content (real account holder said it was impersonation). Stopped Streamyard after."'
+- url: https://x.com/clowchan/status/2128862816132096105
+  author: '@clowchan (1,324 followers)'
+  date: '2026-12-04'
+  platform: X / AMA
+  severity: 2
+  gist: '"There are a few trolls in there nglll. Like if you don''t like the show cool. Leave the AMA and let those who do enjoy it have fun."'
 ---
 
 # Trolls, caller screening and moderation load
 
 Hosts get trolled on call-in shows, lack a way to vet callers behind a public link, and mis-moderate under pressure.
 
-**Posts found:** 13 · **Theme severity:** 4/5
+**Posts found:** 15 · **Theme severity:** 4/5
 
 | Date (UTC) | Platform | Author | Sev | Gist | Link |
 |---|---|---|---|---|---|
@@ -117,3 +131,5 @@ Hosts get trolled on call-in shows, lack a way to vet callers behind a public li
 | 2026-11-30 | X / radio call-in show | @HeyItsMossy (604 followers) | 2 | After a heated week, a coach's call-in show goes ahead but "will only answer hand-picked questions" (screening instead of open calls). | [post](https://x.com/HeyItsMossy/status/2127538004910649805) |
 | 2026-12-01 | X / Slido | @ConfusedTeenaga (473 followers) | 2 | Audience side of moderation: "They're censoring my questions on the work slido so they better not ask me for feedback after this" | [post](https://x.com/ConfusedTeenaga/status/2127793844611678226) |
 | 2026-12-02 | X | @KevinFrankish (160,872 followers) | 2 | Starting a weekly mental-health livestream: "I'll simply block any trolls or bots, no questions asked to make this a safe space for all." | [post](https://x.com/KevinFrankish/status/2128225754534072398) |
+| 2026-12-04 | YouTube / StreamYard | @LottoKing52260 (1 follower) | 5 | To @TeamYouTube: "Creator since 2013, no prior strikes. Terminated after a Streamyard guest played explicit content (real account holder said it was impersonation). Stopped Streamyard after." | [post](https://x.com/LottoKing52260/status/2128929755818807312) |
+| 2026-12-04 | X / AMA | @clowchan (1,324 followers) | 2 | "There are a few trolls in there nglll. Like if you don't like the show cool. Leave the AMA and let those who do enjoy it have fun." | [post](https://x.com/clowchan/status/2128862816132096105) |

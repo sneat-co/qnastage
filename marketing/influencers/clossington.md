@@ -11,11 +11,11 @@ audience:
 - platform: YouTube
   count: 3860
   source: https://www.youtube.com/@Clossington
-  as_of: '2026-11-15'
+  as_of: '2026-12-05'
 - platform: X
-  count: 3143
+  count: 3138
   source: https://x.com/Chossingstone1
-  as_of: '2026-11-15'
+  as_of: '2026-12-05'
 audience_band: 1k-50k
 ama_evidence:
 - url: https://x.com/Chossingstone1/status/2010194668781441060
@@ -33,7 +33,7 @@ top10_rank: 8
 outreach_status: not_contacted
 flags: null
 first_seen: '2026-11-15'
-last_checked: '2026-11-15'
+last_checked: '2026-12-05'
 ---
 
 # Clossington (Nautical Chronicle)
