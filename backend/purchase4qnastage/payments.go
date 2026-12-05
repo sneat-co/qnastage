@@ -222,6 +222,13 @@ func (r *payments) LoadPurchaseReturn(ctx context.Context, tx dal.ReadTransactio
 		return snap, err
 	}
 	snap.Ref = ref
+	// The return credits the paying wallet the original order froze (the
+	// payer's Personal Space), closed retries included.
+	wallet, err := r.funding.PayerWallet(ctx, tx, scope, lot.OrderID)
+	if err != nil {
+		return snap, err
+	}
+	snap.PayerWallet = &wallet
 	if lot.Closed {
 		q := paymentQuote(ref, *lot.Receipt)
 		snap.ClosedBy = &q

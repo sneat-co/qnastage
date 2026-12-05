@@ -389,10 +389,12 @@ func TestReferralCarriesBeneficiarySpace(t *testing.T) {
 	other := newReferralFixture(t)
 	ctx, err := other.src.WithBeneficiarySpace(t.Context(), other.show)
 	require.NoError(t, err)
-	f.refs.rec.Fixed.ReferrerID = "stranger"
-	f.refs.rec.Fixed.Code = referrerCode("stranger")
-	_, err = f.resolveIn(ctx, string(f.show.SpaceID), f.show.ShowID)
+	at := f.lot.PaidAt.Add(-time.Hour)
+	c := referral4invitus.Candidate{Kind: referral4invitus.CandidateReferral, Code: referrerCode("stranger"), ReferrerID: "stranger", At: at, RecordedAt: &at}
+	f.refs.rec = referral4invitus.Record{FixedAt: at.Add(time.Minute), Fixed: &c, Candidates: []referral4invitus.Candidate{c}}
+	ev, err := f.resolveIn(ctx, string(f.show.SpaceID), f.show.ShowID) // ctx carries partner's space
 	require.ErrorIs(t, err, ErrBeneficiarySpaceUnresolved)
+	require.Empty(t, ev.BeneficiarySpaceID)
 
 	// A resolver failure or an empty space is retried; nothing is claimed.
 	for name, set := range map[string]func(*fakeSpaces){

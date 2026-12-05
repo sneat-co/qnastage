@@ -75,7 +75,54 @@ func micro(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
 // The mapping is immutable: a show's purchaseID is bound once, the purchase's
 // payment and payer never change, and a creator's fixed referrer is never
 // overwritten.
+//
+// A payable delivery also names the referrer's Personal Space
+// (BeneficiarySpaceID), which WithBeneficiarySpace resolved before the claim
+// and ctx carries; without it the delivery is ErrBeneficiarySpaceUnresolved.
 func (src *ReferralSource) ResolveDelivery(ctx context.Context, tx dal.ReadTransaction, spaceID, deliveryID string) (cp.ReferralEvidence, error) {
+	ev, err := src.resolveDelivery(ctx, tx, spaceID, deliveryID)
+	if err != nil || ev.PayeeUID == "" {
+		return ev, err
+	}
+	b, ok := ctx.Value(beneficiaryKey{}).(beneficiary)
+	if !ok || b.uid != ev.PayeeUID {
+		return cp.ReferralEvidence{}, ErrBeneficiarySpaceUnresolved
+	}
+	ev.BeneficiarySpaceID = b.spaceID
+	return ev, nil
+}
+
+// beneficiaryKey carries the referrer's resolved Personal Space from
+// WithBeneficiarySpace to ResolveDelivery through the claim's ctx.
+type beneficiaryKey struct{}
+type beneficiary struct{ uid, spaceID string }
+
+// WithBeneficiarySpace resolves the show's referrer's Personal Space before
+// the claim and returns ctx carrying it for ResolveDelivery. It reads the
+// referrer in its own read-only transaction and calls the resolver outside
+// any transaction (it may create the space). A delivery with no payee (free,
+// plan, wallet-funded) resolves nothing; a delivery that cannot be reported
+// returns the same error ResolveDelivery would.
+func (src *ReferralSource) WithBeneficiarySpace(ctx context.Context, show dal4qnastage.ShowRef) (context.Context, error) {
+	var ev cp.ReferralEvidence
+	err := src.store.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
+		ev, err = src.resolveDelivery(ctx, tx, string(show.SpaceID), show.ShowID)
+		return err
+	})
+	if err != nil || ev.PayeeUID == "" {
+		return ctx, err
+	}
+	spaceID, err := src.cfg.Spaces.Resolve(ctx, ev.PayeeUID)
+	if err != nil {
+		return ctx, err
+	}
+	if spaceID == "" {
+		return ctx, ErrBeneficiarySpaceUnresolved
+	}
+	return context.WithValue(ctx, beneficiaryKey{}, beneficiary{ev.PayeeUID, spaceID}), nil
+}
+
+func (src *ReferralSource) resolveDelivery(ctx context.Context, tx dal.ReadTransaction, spaceID, deliveryID string) (cp.ReferralEvidence, error) {
 	var none cp.ReferralEvidence
 	if !validID(deliveryID) || coretypes.ValidateSpaceID(coretypes.SpaceID(spaceID)) != nil {
 		return none, s.ErrInvalid
@@ -172,12 +219,6 @@ func (src *ReferralSource) ResolveFunding(ctx context.Context, tx dal.ReadTransa
 		return none, s.ErrConflict
 	}
 	return src.funding(ctx, tx, purchase)
-}
-
-// WithBeneficiarySpace resolves the show's referrer's Personal Space before
-// the claim and returns ctx carrying it for ResolveDelivery.
-func (src *ReferralSource) WithBeneficiarySpace(ctx context.Context, _ dal4qnastage.ShowRef) (context.Context, error) {
-	return ctx, nil // TODO(Q1L): fail-first stub
 }
 
 // ReferralClaimer is the Paymentus referral service.
