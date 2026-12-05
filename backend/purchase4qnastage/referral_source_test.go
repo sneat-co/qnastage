@@ -259,9 +259,14 @@ func TestResolveDeliveryReadsTheFence(t *testing.T) {
 	_, err = f.delivery()
 	require.ErrorIs(t, err, errRail)
 	f.a.check = nil
+	// A stored fence: the pre-step retires it as final before any resolve
+	// (TestReferralFinalOnOurSideSkipsTheResolver); evidence read with a
+	// space prepared earlier still reports the fence to Paymentus.
+	ctx, err := f.src.WithBeneficiarySpace(t.Context(), f.show)
+	require.NoError(t, err)
 	f.lot.Restricted = true
 	f.save(t)
-	ev, err = f.delivery()
+	ev, err = f.resolveIn(ctx, string(f.show.SpaceID), f.show.ShowID)
 	require.NoError(t, err)
 	require.True(t, ev.Funding.Fenced)
 }

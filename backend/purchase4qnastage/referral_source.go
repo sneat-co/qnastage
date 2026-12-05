@@ -3,6 +3,7 @@ package purchase4qnastage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
@@ -81,106 +82,127 @@ func micro(t time.Time) time.Time { return t.UTC().Truncate(time.Microsecond) }
 //
 // A payable delivery also names the referrer's Personal Space
 // (BeneficiarySpaceID), which WithBeneficiarySpace resolved before the claim
-// and ctx carries; without it the delivery is ErrBeneficiarySpaceUnresolved.
+// for this very show and ctx carries; without it the delivery is
+// ErrBeneficiarySpaceUnresolved.
 func (src *ReferralSource) ResolveDelivery(ctx context.Context, tx dal.ReadTransaction, spaceID, deliveryID string) (cp.ReferralEvidence, error) {
-	ev, err := src.resolveDelivery(ctx, tx, spaceID, deliveryID)
-	if err != nil || ev.PayeeUID == "" {
-		return ev, err
+	d, err := src.readDelivery(ctx, tx, spaceID, deliveryID)
+	if err != nil || d.code.ReferrerID == "" {
+		return d.ev, err
 	}
 	b, ok := ctx.Value(beneficiaryKey{}).(beneficiary)
-	if !ok || b.uid != ev.PayeeUID {
+	if !ok || b != (beneficiary{spaceID, deliveryID, d.code.ReferrerID, b.beneficiarySpaceID}) {
 		return cp.ReferralEvidence{}, ErrBeneficiarySpaceUnresolved
 	}
-	ev.BeneficiarySpaceID = b.spaceID
-	return ev, nil
+	funding, err := src.funding(ctx, tx, d.purchase)
+	if err != nil {
+		return cp.ReferralEvidence{}, err
+	}
+	payer := d.purchase.Scope.PayerUserID
+	return cp.ReferralEvidence{
+		Funding: funding, PayeeUID: d.code.ReferrerID, BeneficiarySpaceID: b.beneficiarySpaceID, AttributionID: "invitus:" + ReferralProductID + ":" + payer,
+		Association: cp.ReferralAssociation{CodeID: d.code.Code, RecordedAt: micro(*d.code.RecordedAt), FixedAt: micro(d.fixedAt)},
+		// A stored purchase is validated on read: units are positive, and a
+		// validated pack pays at least a cent per show (a zero base would be
+		// refused by Paymentus, never claimed).
+		BaseMinor: int64(d.purchase.AmountPaidCents() / d.purchase.Offer.Units), EarnedAt: d.earnedAt,
+	}, nil
 }
 
 // beneficiaryKey carries the referrer's resolved Personal Space from
-// WithBeneficiarySpace to ResolveDelivery through the claim's ctx.
+// WithBeneficiarySpace to ResolveDelivery through the claim's ctx, bound to
+// the show it was resolved for.
 type beneficiaryKey struct{}
-type beneficiary struct{ uid, spaceID string }
+type beneficiary struct{ spaceID, showID, uid, beneficiarySpaceID string }
 
 // WithBeneficiarySpace resolves the show's referrer's Personal Space before
-// the claim and returns ctx carrying it for ResolveDelivery. It reads the
-// referrer in its own read-only transaction and calls the resolver outside
-// any transaction (it may create the space). A delivery with no payee (free,
-// plan, wallet-funded) resolves nothing; a delivery that cannot be reported
-// returns the same error ResolveDelivery would.
+// the claim and returns ctx carrying it for ResolveDelivery. It reads only the
+// referrer (show, purchase, fixed code; not the funding authority) in its own
+// read-only transaction and calls the resolver outside any transaction (it may
+// create the space). A delivery with no payee (free, plan, wallet-funded)
+// resolves nothing; a delivery that cannot be reported returns the error
+// ResolveDelivery would; a payment QnAStage already fenced is final
+// (cp.ErrReferralPaymentFenced) before any resolve; a referrer the resolver
+// does not find is final (ErrReferrerGone).
 func (src *ReferralSource) WithBeneficiarySpace(ctx context.Context, show dal4qnastage.ShowRef) (context.Context, error) {
-	var ev cp.ReferralEvidence
+	var d delivery
 	err := src.store.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
-		ev, err = src.resolveDelivery(ctx, tx, string(show.SpaceID), show.ShowID)
+		d, err = src.readDelivery(ctx, tx, string(show.SpaceID), show.ShowID)
 		return err
 	})
-	if err != nil || ev.PayeeUID == "" {
+	if err != nil || d.code.ReferrerID == "" {
 		return ctx, err
 	}
-	spaceID, err := src.cfg.Spaces.Resolve(ctx, ev.PayeeUID)
+	if d.purchase.Restricted {
+		return ctx, fmt.Errorf("show %s: %w", show.ShowID, cp.ErrReferralPaymentFenced)
+	}
+	spaceID, err := src.cfg.Spaces.Resolve(ctx, d.code.ReferrerID)
+	if record.IsNotFound(err) {
+		return ctx, fmt.Errorf("%w: %w", ErrReferrerGone, err)
+	}
 	if err != nil {
 		return ctx, err
 	}
 	if spaceID == "" {
 		return ctx, ErrBeneficiarySpaceUnresolved
 	}
-	return context.WithValue(ctx, beneficiaryKey{}, beneficiary{ev.PayeeUID, spaceID}), nil
+	return context.WithValue(ctx, beneficiaryKey{}, beneficiary{string(show.SpaceID), show.ShowID, d.code.ReferrerID, spaceID}), nil
 }
 
-func (src *ReferralSource) resolveDelivery(ctx context.Context, tx dal.ReadTransaction, spaceID, deliveryID string) (cp.ReferralEvidence, error) {
-	var none cp.ReferralEvidence
+// delivery is a delivered show's purchase and fixed referrer. ev is set, and
+// code is empty, for a final no-payee outcome (free, plan, wallet-funded).
+type delivery struct {
+	ev       cp.ReferralEvidence
+	purchase s.Purchase
+	code     referral4invitus.Candidate
+	fixedAt  time.Time
+	earnedAt time.Time
+}
+
+// readDelivery reads the show, its purchase and the creator's fixed referrer;
+// it does not read the funding authority.
+func (src *ReferralSource) readDelivery(ctx context.Context, tx dal.ReadTransaction, spaceID, deliveryID string) (d delivery, err error) {
 	if !validID(deliveryID) || coretypes.ValidateSpaceID(coretypes.SpaceID(spaceID)) != nil {
-		return none, s.ErrInvalid
+		return d, s.ErrInvalid
 	}
 	show := dal4qnastage.ShowRef{SpaceID: coretypes.SpaceID(spaceID), ShowID: deliveryID}
 	var row dbo4qnastage.ShowDbo
-	if err := tx.Get(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(show), &row)); err != nil {
-		return none, err
+	if err = tx.Get(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(show), &row)); err != nil {
+		return d, err
 	}
 	if row.Kind != dbo4qnastage.ShowKind || row.State != dbo4qnastage.ShowStateEnded || row.EndedAt == nil || row.EndedAt.IsZero() {
-		return none, ErrNotDelivered
+		return d, ErrNotDelivered
 	}
 	if row.PurchaseID == "" {
 		// TODO(backstage#852, founder question Q11): a direct-charge single
 		// show (ShowDbo.Charge) has its own refund fence and is not reported.
-		return none, ErrDirectChargeUnreported
+		return d, ErrDirectChargeUnreported
 	}
-	earnedAt := micro(*row.EndedAt)
+	d.earnedAt = micro(*row.EndedAt)
 	if IsGrantID(row.PurchaseID) {
-		return cp.ReferralEvidence{Free: true, EarnedAt: earnedAt}, nil
+		d.ev = cp.ReferralEvidence{Free: true, EarnedAt: d.earnedAt}
+		return d, nil
 	}
-	purchase, err := readOne(ctx, tx, spaceID, row.PurchaseID)
-	if err != nil {
-		return none, err
+	if d.purchase, err = readOne(ctx, tx, spaceID, row.PurchaseID); err != nil {
+		return d, err
 	}
-	if !deliveredUse(purchase, deliveryID) {
-		return none, ErrNotDelivered
+	if !deliveredUse(d.purchase, deliveryID) {
+		return d, ErrNotDelivered
 	}
-	if purchase.Offer.Recurring() {
-		return cp.ReferralEvidence{Plan: true}, nil
+	if d.purchase.Offer.Recurring() {
+		d.ev = cp.ReferralEvidence{Plan: true}
+		return d, nil
 	}
-	if src.cfg.WalletFunded != nil && src.cfg.WalletFunded(purchase) {
-		return cp.ReferralEvidence{WalletFunded: true}, nil
+	if src.cfg.WalletFunded != nil && src.cfg.WalletFunded(d.purchase) {
+		d.ev = cp.ReferralEvidence{WalletFunded: true}
+		return d, nil
 	}
-	// A stored purchase is validated on read: units are positive.
-	base := purchase.AmountPaidCents() / purchase.Offer.Units // a pack's delivered unit: its share of what was paid
-	// A validated pack always pays at least a cent per show; a zero base would
-	// be refused by Paymentus (ErrEvidence), never claimed.
-	payer := purchase.Scope.PayerUserID
-	code, fixedAt, err := src.cfg.Referrals.FixedCodeRecording(ctx, tx, ReferralProductID, payer)
-	if err != nil {
-		return none, err
+	if d.code, d.fixedAt, err = src.cfg.Referrals.FixedCodeRecording(ctx, tx, ReferralProductID, d.purchase.Scope.PayerUserID); err != nil {
+		return d, err
 	}
-	if code.ReferrerID == "" {
-		return none, ErrNoReferrer
+	if d.code.ReferrerID == "" {
+		return d, ErrNoReferrer
 	}
-	funding, err := src.funding(ctx, tx, purchase)
-	if err != nil {
-		return none, err
-	}
-	return cp.ReferralEvidence{
-		Funding: funding, PayeeUID: code.ReferrerID, AttributionID: "invitus:" + ReferralProductID + ":" + payer,
-		Association: cp.ReferralAssociation{CodeID: code.Code, RecordedAt: micro(*code.RecordedAt), FixedAt: micro(fixedAt)},
-		BaseMinor:   int64(base), EarnedAt: earnedAt,
-	}, nil
+	return d, nil
 }
 
 func deliveredUse(p s.Purchase, showID string) bool {
@@ -276,7 +298,7 @@ func (r *ReferralReporter) ReportDelivered(ctx context.Context, show dal4qnastag
 }
 
 var finalReferralRefusals = []error{
-	ErrNotDelivered, ErrDirectChargeUnreported, ErrNoReferrer,
+	ErrNotDelivered, ErrDirectChargeUnreported, ErrNoReferrer, ErrReferrerGone,
 	cp.ErrReferralPaymentFenced, cp.ErrReferralWalletFunded, cp.ErrReferralPlanNotSupported,
 	cp.ErrReferralWindowExpired, cp.ErrReferralSelfReferral, cp.ErrReferralClaimConflict, cp.ErrReferralOverAllocated,
 	// The claims map is full.
