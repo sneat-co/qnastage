@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/paymentus/backend/directcharge"
+	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
 )
 
 // The discounted single-show checkout against the Paymentus #235 terms it

@@ -11,12 +11,12 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
 	store "github.com/sneat-co/qnastage/backend/purchase4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
-	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
 	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/briefs4contactus"
 	"github.com/sneat-co/sneat-go-core/models/dbmodels"
@@ -118,6 +118,7 @@ func (e *emulatorFunding) CheckFunding(_ context.Context, _ dal.ReadTransaction,
 	}
 	return nil
 }
+
 // payerPersonalSpace is the payer's Personal Space, frozen by the order as its
 // paying wallet; never the show space.
 const payerPersonalSpace = "payerpersonal1"

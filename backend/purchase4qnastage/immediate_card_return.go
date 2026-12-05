@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/dal-go/dalgo/dal"
-	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	s "github.com/sneat-co/qnastage/backend/showpurchase"
 )
 
 func immediateScope(ref p.PurchaseReturnRef) (s.Scope, error) {

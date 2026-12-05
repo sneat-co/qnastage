@@ -9,9 +9,9 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record/update"
+	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
-	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 )
 
 // HostedRail is satisfied by Paymentus's TEST hosted checkout. Provider reads

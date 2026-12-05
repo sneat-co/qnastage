@@ -96,6 +96,7 @@ func (f *referralFixture) saveShow(t *testing.T) {
 		return tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(f.show), &f.row))
 	}))
 }
+
 // resolve runs the claim's two steps as Paymentus does: the referrer's space
 // is resolved first, outside any transaction, then the delivery in a read tx.
 func (f *referralFixture) resolve(space, show string) (ev cp.ReferralEvidence, err error) {
