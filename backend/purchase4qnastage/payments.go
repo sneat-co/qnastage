@@ -209,7 +209,8 @@ func (r *payments) SettleReturn(ctx context.Context, scope s.Scope, id string, q
 		return err
 	}
 	ref := productRef(scope, id)
-	return productErr(r.returns.Return(ctx, ref, paymentQuote(ref, q)))
+	_, err := r.returns.Return(ctx, ref, paymentQuote(ref, q))
+	return productErr(err)
 }
 func (r *payments) LoadPurchaseReturn(ctx context.Context, tx dal.ReadTransaction, ref p.PurchaseReturnRef) (snap p.PurchaseReturnSnapshot, err error) {
 	if ref.ProductID != "qnastage" {

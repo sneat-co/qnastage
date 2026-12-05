@@ -29,6 +29,10 @@ var (
 	// ErrNoReferrer: the creator has no positively server-dated winning referral
 	// code, so nothing is owed. It is final for the delivery.
 	ErrNoReferrer = errors.New("purchase4qnastage: the creator has no referrer to pay")
+	// ErrBeneficiarySpaceUnresolved: the referrer's Personal Space was not
+	// resolved before the claim (WithBeneficiarySpace). It is never final:
+	// the sweep retries the show.
+	ErrBeneficiarySpaceUnresolved = errors.New("purchase4qnastage: the referrer's Personal Space was not resolved before the claim")
 )
 
 // ReferralSourceConfig configures ReferralSource. Mode and MerchantID name the
@@ -42,6 +46,10 @@ type ReferralSourceConfig struct {
 	// WalletFunded reports a purchase paid from the shared wallet. QnAStage has
 	// no such purchase today (nil means none); Paymentus refuses it.
 	WalletFunded func(s.Purchase) bool
+	// Spaces resolves the referrer's Personal Space (sneat-go:
+	// facade4auth.ResolvePersonalSpace). It may write, so it runs only in
+	// WithBeneficiarySpace, before and outside any transaction. Required.
+	Spaces cp.PersonalSpaces
 }
 
 // ReferralSource resolves a delivered hosted-pack show for Paymentus referral
@@ -55,7 +63,7 @@ var _ cp.ReferralEvidenceSource = (*ReferralSource)(nil)
 
 // ReferralSource builds the evidence source over this store's purchases and funding.
 func (store *Store) ReferralSource(cfg ReferralSourceConfig) (*ReferralSource, error) {
-	if store == nil || (cfg.Mode != "test" && cfg.Mode != "live") || cfg.MerchantID == "" || cfg.Referrals.Store == nil {
+	if store == nil || (cfg.Mode != "test" && cfg.Mode != "live") || cfg.MerchantID == "" || cfg.Referrals.Store == nil || cfg.Spaces == nil {
 		return nil, s.ErrInvalid
 	}
 	return &ReferralSource{store, cfg}, nil
@@ -166,21 +174,36 @@ func (src *ReferralSource) ResolveFunding(ctx context.Context, tx dal.ReadTransa
 	return src.funding(ctx, tx, purchase)
 }
 
+// WithBeneficiarySpace resolves the show's referrer's Personal Space before
+// the claim and returns ctx carrying it for ResolveDelivery.
+func (src *ReferralSource) WithBeneficiarySpace(ctx context.Context, _ dal4qnastage.ShowRef) (context.Context, error) {
+	return ctx, nil // TODO(Q1L): fail-first stub
+}
+
 // ReferralClaimer is the Paymentus referral service.
 type ReferralClaimer interface {
 	Claim(ctx context.Context, spaceID, deliveryID string) (cp.ReferralClaimResult, error)
 }
 
+// ReferralBeneficiaries resolves a show's referrer's Personal Space before the
+// claim (*ReferralSource).
+type ReferralBeneficiaries interface {
+	WithBeneficiarySpace(ctx context.Context, show dal4qnastage.ShowRef) (context.Context, error)
+}
+
 // ReferralReporter reports a delivered show to Paymentus. It is idempotent
 // (Claim replays are safe) and must run after the QnAStage transaction commits.
-type ReferralReporter struct{ claims ReferralClaimer }
+type ReferralReporter struct {
+	claims        ReferralClaimer
+	beneficiaries ReferralBeneficiaries
+}
 
-// NewReferralReporter builds the reporter; claims is required.
-func NewReferralReporter(claims ReferralClaimer) (*ReferralReporter, error) {
-	if claims == nil {
+// NewReferralReporter builds the reporter; both ports are required.
+func NewReferralReporter(claims ReferralClaimer, beneficiaries ReferralBeneficiaries) (*ReferralReporter, error) {
+	if claims == nil || beneficiaries == nil {
 		return nil, s.ErrInvalid
 	}
-	return &ReferralReporter{claims}, nil
+	return &ReferralReporter{claims, beneficiaries}, nil
 }
 
 // ReportDelivered claims the show's commission. Final outcomes are logged and
@@ -191,7 +214,10 @@ func NewReferralReporter(claims ReferralClaimer) (*ReferralReporter, error) {
 // a generic evidence error included, is logged as an error and returned so the
 // sweep retries it.
 func (r *ReferralReporter) ReportDelivered(ctx context.Context, show dal4qnastage.ShowRef) error {
-	_, err := r.claims.Claim(ctx, string(show.SpaceID), show.ShowID)
+	claimCtx, err := r.beneficiaries.WithBeneficiarySpace(ctx, show)
+	if err == nil {
+		_, err = r.claims.Claim(claimCtx, string(show.SpaceID), show.ShowID)
+	}
 	if err == nil {
 		return nil
 	}

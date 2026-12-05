@@ -22,10 +22,7 @@ import (
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
-	"github.com/sneat-co/sneat-core-modules/wallet/dbo4wallet"
-	"github.com/sneat-co/sneat-core-modules/wallet/facade4wallet"
 	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/briefs4contactus"
-	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/sneat-co/sneat-go-core/models/dbmodels"
 	"github.com/stretchr/testify/require"
 	"github.com/strongo/strongoapp/person"
@@ -49,6 +46,36 @@ type syntheticHost struct {
 	returns *p.PurchaseReturnService
 	key     *record.Key
 }
+// ownerPersonalSpace is the payer's Personal Space: the order froze it as the
+// paying wallet. It is never the show space (spaceID).
+const ownerPersonalSpace = "ownerpersonal1"
+
+// registerQnAStageWallet registers the host's qnastage:EUR wallet product, as
+// sneat-go does at composition (one identical spec for every test).
+func registerQnAStageWallet(t *testing.T) {
+	t.Helper()
+	require.NoError(t, p.RegisterWalletProducts(p.WalletProductSpec{Product: "qnastage", Currencies: []string{"EUR"}, TopUpAllowed: true}))
+}
+
+// qnastageBalance is space's qnastage:EUR wallet balance.
+func qnastageBalance(t *testing.T, db dal.DB, space string) int64 {
+	t.Helper()
+	var card p.WalletBalanceCard
+	require.NoError(t, db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) (err error) {
+		card, err = p.WalletBalanceTx(ctx, tx, space, "qnastage", "EUR")
+		return err
+	}))
+	return card.Balance
+}
+
+// PayerWallet is the paying wallet the synthetic order froze.
+func (h *syntheticHost) PayerWallet(_ context.Context, _ dal.ReadTransaction, scope s.Scope, orderID string) (p.WalletRef, error) {
+	if scope != h.order.Scope || orderID != h.order.ID {
+		return p.WalletRef{}, s.ErrConflict
+	}
+	return p.SpaceWalletRef(ownerPersonalSpace), nil
+}
+
 type fixtureRail struct {
 	OrderID, InvoiceID, PaymentID string
 	Fenced                        bool
@@ -287,7 +314,8 @@ func (h *syntheticHost) SettleReturn(ctx context.Context, scope s.Scope, id stri
 		return err
 	}
 	ref := returnRef(scope, id)
-	return returnError(h.returns.Return(ctx, ref, p.PurchaseReturnQuote{Ref: ref, Currency: "EUR", Revision: quote.Revision, AmountMinor: quote.RefundCents, Remaining: quote.Remaining}))
+	_, err := h.returns.Return(ctx, ref, p.PurchaseReturnQuote{Ref: ref, Currency: "EUR", Revision: quote.Revision, AmountMinor: quote.RefundCents, Remaining: quote.Remaining})
+	return returnError(err)
 }
 func returnError(err error) error {
 	if errors.Is(err, p.ErrPurchaseReturnReserved) || errors.Is(err, p.ErrPurchaseReturnChanged) || errors.Is(err, p.ErrPurchaseReturnZero) {
@@ -309,6 +337,11 @@ func (h *syntheticHost) LoadPurchaseReturn(ctx context.Context, tx dal.ReadTrans
 	}
 	snap.Ref = ref
 	snap.ClosedBy = receipt
+	wallet, err := h.PayerWallet(ctx, tx, h.order.Scope, h.order.ID)
+	if err != nil {
+		return snap, err
+	}
+	snap.PayerWallet = &wallet
 	if receipt != nil {
 		return snap, nil
 	}
@@ -344,8 +377,7 @@ func (h *syntheticHost) Delivered(context.Context, dal.ReadwriteTransaction, dal
 	return true, nil
 } // synthetic destination evidence
 func TestOrganizerPaymentJourney(t *testing.T) {
-	const product = "qnastage"
-	require.NoError(t, dbo4wallet.RegisterScope(dbo4wallet.ScopeSpec{Product: product, Currencies: []string{dbo4wallet.EUR}, TopUpAllowed: true}))
+	registerQnAStageWallet(t)
 	for _, tc := range []struct {
 		plan       string
 		used       int
@@ -387,12 +419,11 @@ func TestOrganizerPaymentJourney(t *testing.T) {
 			paidAt := time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
 			h.setupProvider(t, tc.plan, paidAt)
 			var err error
-			h.returns, err = p.NewTransactionalPurchaseReturnService(e.db, h, func(ctx context.Context, tx dal.ReadwriteTransaction, q p.PurchaseReturnQuote, key string) error {
+			h.returns, err = p.NewTransactionalPurchaseReturnService(e.db, h, func(ctx context.Context, tx dal.ReadwriteTransaction, space string, q p.PurchaseReturnQuote, key string) error {
 				if h.walletFail {
 					return errors.New("injected wallet transaction failure")
 				}
-				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Product: product, Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
-				return err
+				return p.PurchaseReturnCreditSpaceWallet(ctx, tx, space, q, key)
 			})
 			require.NoError(t, err)
 			h.service, err = s.NewService(h, h, e.clock.now)
@@ -545,9 +576,7 @@ func TestOrganizerPaymentJourney(t *testing.T) {
 				h.walletFail = true
 				require.Equal(t, 503, e.do(http.MethodPost, PathReturnShowPurchase, uidOwner, body).Code)
 				require.Equal(t, 1, h.wire.stopped)
-				failureUser := dbo4userus.NewUserEntry(uidOwner)
-				require.NoError(t, e.db.Get(ctx, failureUser.Record))
-				require.Empty(t, failureUser.Data.Wallet)
+				require.Zero(t, qnastageBalance(t, e.db, ownerPersonalSpace))
 				during, err := h.Read(ctx, h.order.Scope)
 				require.NoError(t, err)
 				require.NotNil(t, during[0].Pending)
@@ -567,13 +596,9 @@ func TestOrganizerPaymentJourney(t *testing.T) {
 			} else if order.Offer.Recurring() {
 				require.Zero(t, h.wire.stopped)
 			}
-			fresh := dbo4userus.NewUserEntry(uidOwner)
-			require.NoError(t, e.db.Get(ctx, fresh.Record))
-			if tc.refund > 0 {
-				require.Equal(t, int(tc.refund), fresh.Data.Wallet["qnastage:EUR"].Balance)
-			} else {
-				require.Empty(t, fresh.Data.Wallet)
-			}
+			// The return credits the payer's Personal Space, never the show space.
+			require.Equal(t, tc.refund, qnastageBalance(t, e.db, ownerPersonalSpace))
+			require.Zero(t, qnastageBalance(t, e.db, string(spaceID)))
 			list := e.must(http.MethodGet, PathShowPurchases+"?spaceID="+string(spaceID), uidOwner, "").Body.String()
 			if tc.refund > 0 {
 				require.Contains(t, list, `"closed":true`)
@@ -595,7 +620,7 @@ func TestOrganizerPaymentJourney(t *testing.T) {
 				require.Contains(t, list, `"restricted":true`)
 				require.Contains(t, list, `"available":0`)
 			}
-			t.Logf("%s paid %d, delivered %d, canceled one booking, credited %d euro cents to existing wallet", tc.plan, order.Offer.PaidCents, tc.used, tc.refund)
+			t.Logf("%s paid %d, delivered %d, canceled one booking, credited %d euro cents to the payer's Personal Space wallet", tc.plan, order.Offer.PaidCents, tc.used, tc.refund)
 		})
 	}
 }

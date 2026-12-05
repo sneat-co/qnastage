@@ -32,6 +32,23 @@ func (fakeReferrals) WriteTx(context.Context, dal.ReadwriteTransaction, string, 
 	return nil
 }
 
+// fakeSpaces is the host's Personal Space resolver (PersonalSpaces).
+type fakeSpaces struct {
+	spaces map[string]string
+	err    error
+	calls  []string
+}
+
+func (f *fakeSpaces) Resolve(_ context.Context, uid string) (string, error) {
+	f.calls = append(f.calls, uid)
+	return f.spaces[uid], f.err
+}
+
+// partnerSpace is the referrer's Personal Space, never the show space.
+const partnerSpace = "partnerpersonal"
+
+func testSpaces() *fakeSpaces { return &fakeSpaces{spaces: map[string]string{"partner": partnerSpace}} }
+
 var testIDKey = bytes.Repeat([]byte{7}, referral4invitus.MinIDKeyLength)
 
 func testReferralConfig(store referral4invitus.Store) referral4invitus.Config {
@@ -50,21 +67,23 @@ func fixedReferrer(at time.Time) referral4invitus.Record {
 
 type referralFixture struct {
 	*paymentSetup
-	src  *ReferralSource
-	refs *fakeReferrals
-	show dal4qnastage.ShowRef
-	row  dbo4qnastage.ShowDbo
-	end  time.Time
+	src    *ReferralSource
+	refs   *fakeReferrals
+	spaces *fakeSpaces
+	show   dal4qnastage.ShowRef
+	row    dbo4qnastage.ShowDbo
+	end    time.Time
 }
 
 func newReferralFixture(t *testing.T) *referralFixture {
 	t.Helper()
 	e := newPaymentSetup(t, "pack5")
 	refs := &fakeReferrals{rec: fixedReferrer(e.lot.PaidAt.Add(-time.Hour))}
-	src, err := e.ReferralSource(ReferralSourceConfig{Mode: "live", MerchantID: "acct_1", Referrals: testReferralConfig(refs)})
+	spaces := testSpaces()
+	src, err := e.ReferralSource(ReferralSourceConfig{Mode: "live", MerchantID: "acct_1", Referrals: testReferralConfig(refs), Spaces: spaces})
 	require.NoError(t, err)
 	end := e.lot.PaidAt.Add(time.Hour).Add(123 * time.Nanosecond)
-	f := &referralFixture{paymentSetup: e, src: src, refs: refs, show: dal4qnastage.ShowRef{SpaceID: coretypes.SpaceID(e.lot.Scope.SpaceID), ShowID: "unit"}, end: end}
+	f := &referralFixture{paymentSetup: e, src: src, refs: refs, spaces: spaces, show: dal4qnastage.ShowRef{SpaceID: coretypes.SpaceID(e.lot.Scope.SpaceID), ShowID: "unit"}, end: end}
 	f.row = dbo4qnastage.ShowDbo{Kind: dbo4qnastage.ShowKind, State: dbo4qnastage.ShowStateEnded, PurchaseID: e.lot.ID, EndedAt: &f.end}
 	e.lot.Uses = []s.Use{{ShowID: "unit", Delivered: true}}
 	e.save(t)
@@ -77,8 +96,19 @@ func (f *referralFixture) saveShow(t *testing.T) {
 		return tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(f.show), &f.row))
 	}))
 }
+// resolve runs the claim's two steps as Paymentus does: the referrer's space
+// is resolved first, outside any transaction, then the delivery in a read tx.
 func (f *referralFixture) resolve(space, show string) (ev cp.ReferralEvidence, err error) {
-	err = f.db.RunReadonlyTransaction(context.Background(), func(ctx context.Context, tx dal.ReadTransaction) error {
+	ctx, err := f.src.WithBeneficiarySpace(context.Background(), dal4qnastage.ShowRef{SpaceID: coretypes.SpaceID(space), ShowID: show})
+	if err != nil {
+		return ev, err
+	}
+	return f.resolveIn(ctx, space, show)
+}
+
+// resolveIn resolves the delivery in a read tx with whatever ctx carries.
+func (f *referralFixture) resolveIn(ctx context.Context, space, show string) (ev cp.ReferralEvidence, err error) {
+	err = f.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		ev, err = f.src.ResolveDelivery(ctx, tx, space, show)
 		return err
 	})
@@ -97,8 +127,9 @@ func (f *referralFixture) delivery() (cp.ReferralEvidence, error) {
 
 func TestReferralSourceConfig(t *testing.T) {
 	e := newPaymentSetup(t, "pack5")
-	ok := ReferralSourceConfig{Mode: "test", MerchantID: "acct_1", Referrals: testReferralConfig(fakeReferrals{})}
-	for _, bad := range []ReferralSourceConfig{{MerchantID: "acct_1", Referrals: testReferralConfig(fakeReferrals{})}, {Mode: "test", Referrals: testReferralConfig(fakeReferrals{})}, {Mode: "test", MerchantID: "acct_1"}} {
+	ok := ReferralSourceConfig{Mode: "test", MerchantID: "acct_1", Referrals: testReferralConfig(fakeReferrals{}), Spaces: testSpaces()}
+	for _, bad := range []ReferralSourceConfig{{MerchantID: "acct_1", Referrals: testReferralConfig(fakeReferrals{}), Spaces: testSpaces()}, {Mode: "test", Referrals: testReferralConfig(fakeReferrals{}), Spaces: testSpaces()},
+		{Mode: "test", MerchantID: "acct_1", Spaces: testSpaces()}, {Mode: "test", MerchantID: "acct_1", Referrals: testReferralConfig(fakeReferrals{})}} {
 		_, err := e.ReferralSource(bad)
 		require.ErrorIs(t, err, s.ErrInvalid)
 	}
@@ -115,6 +146,7 @@ func TestResolveDeliveryForADeliveredPackShow(t *testing.T) {
 	paid := int64(f.lot.AmountPaidCents())
 	require.Equal(t, paid/5, ev.BaseMinor)
 	require.Equal(t, "partner", ev.PayeeUID)
+	require.Equal(t, partnerSpace, ev.BeneficiarySpaceID)
 	require.Equal(t, "invitus:qnastage:payer", ev.AttributionID)
 	require.Equal(t, referrerCode("partner"), ev.Association.CodeID)
 	require.Equal(t, f.end.UTC().Truncate(time.Microsecond), ev.EarnedAt)
@@ -192,7 +224,7 @@ func TestResolveDeliveryPlansWalletAndBrokenUnits(t *testing.T) {
 	weekly := newPaymentSetup(t, "weekly")
 	weekly.lot.Uses = []s.Use{{ShowID: "unit", Delivered: true}}
 	weekly.save(t)
-	src, err := weekly.ReferralSource(ReferralSourceConfig{Mode: "live", MerchantID: "acct_1", Referrals: testReferralConfig(m.refs)})
+	src, err := weekly.ReferralSource(ReferralSourceConfig{Mode: "live", MerchantID: "acct_1", Referrals: testReferralConfig(m.refs), Spaces: testSpaces()})
 	require.NoError(t, err)
 	w := &referralFixture{paymentSetup: weekly, src: src, show: m.show, row: m.row, end: m.end}
 	w.row.PurchaseID = weekly.lot.ID
@@ -271,11 +303,21 @@ func (c *fakeClaimer) Claim(_ context.Context, space, delivery string) (cp.Refer
 	return cp.ReferralClaimResult{}, c.err
 }
 
+// passBeneficiaries leaves ctx as it is, or fails the pre-step with err.
+type passBeneficiaries struct{ err error }
+
+func (b *passBeneficiaries) WithBeneficiarySpace(ctx context.Context, _ dal4qnastage.ShowRef) (context.Context, error) {
+	return ctx, b.err
+}
+
 func TestReferralReporter(t *testing.T) {
-	_, err := NewReferralReporter(nil)
+	_, err := NewReferralReporter(nil, &passBeneficiaries{})
+	require.ErrorIs(t, err, s.ErrInvalid)
+	_, err = NewReferralReporter(&fakeClaimer{}, nil)
 	require.ErrorIs(t, err, s.ErrInvalid)
 	claims := &fakeClaimer{}
-	r, err := NewReferralReporter(claims)
+	pre := &passBeneficiaries{}
+	r, err := NewReferralReporter(claims, pre)
 	require.NoError(t, err)
 	show := dal4qnastage.ShowRef{SpaceID: "spaceabc", ShowID: "unit"}
 	require.NoError(t, r.ReportDelivered(t.Context(), show))
@@ -290,8 +332,100 @@ func TestReferralReporter(t *testing.T) {
 	// errors, yet are final; a generic evidence error is retried.
 	require.ErrorIs(t, cp.ErrReferralWindowExpired, cp.ErrReferralPayoutEvidence)
 	require.ErrorIs(t, cp.ErrReferralSelfReferral, cp.ErrReferralEvidenceInvalid)
-	for _, retry := range []error{errRail, cp.ErrReferralEvidenceInvalid, cp.ErrReferralPayoutEvidence, cp.ErrReferralEvidenceChanged, cp.ErrReferralClaimInvalid} {
+	for _, retry := range []error{errRail, cp.ErrReferralEvidenceInvalid, cp.ErrReferralPayoutEvidence, cp.ErrReferralEvidenceChanged, cp.ErrReferralClaimInvalid, ErrBeneficiarySpaceUnresolved} {
 		claims.err = retry
 		require.ErrorIs(t, r.ReportDelivered(t.Context(), show), retry)
+	}
+	// The pre-step's outcome is classified like the claim's, and a failed
+	// pre-step claims nothing.
+	claims.err, claims.calls = nil, nil
+	pre.err = fmt.Errorf("pre: %w", ErrNoReferrer)
+	require.NoError(t, r.ReportDelivered(t.Context(), show))
+	pre.err = errRail
+	require.ErrorIs(t, r.ReportDelivered(t.Context(), show), errRail)
+	require.Empty(t, claims.calls)
+}
+
+// paymentusClaimer stands in for the Paymentus referral service's evidence
+// read: it resolves the delivery inside its own read transaction with the
+// reporter's ctx, as cp.ReferralService.Claim does (twice).
+type paymentusClaimer struct {
+	f  *referralFixture
+	ev []cp.ReferralEvidence
+}
+
+func (c *paymentusClaimer) Claim(ctx context.Context, space, delivery string) (cp.ReferralClaimResult, error) {
+	for range 2 {
+		ev, err := c.f.resolveIn(ctx, space, delivery)
+		if err != nil {
+			return cp.ReferralClaimResult{}, err
+		}
+		c.ev = append(c.ev, ev)
+	}
+	return cp.ReferralClaimResult{Outcome: cp.ReferralClaimRecorded}, nil
+}
+
+// TestReferralCarriesBeneficiarySpace: the referral evidence names the
+// referrer's Personal Space beside the referrer's UID. The space is resolved
+// once, before Paymentus's transactions, and both evidence reads carry it.
+func TestReferralCarriesBeneficiarySpace(t *testing.T) {
+	f := newReferralFixture(t)
+	claims := &paymentusClaimer{f: f}
+	r, err := NewReferralReporter(claims, f.src)
+	require.NoError(t, err)
+	require.NoError(t, r.ReportDelivered(t.Context(), f.show))
+	require.Len(t, claims.ev, 2)
+	for _, ev := range claims.ev {
+		require.Equal(t, "partner", ev.PayeeUID)
+		require.Equal(t, partnerSpace, ev.BeneficiarySpaceID)
+		require.NotEqual(t, string(f.show.SpaceID), ev.BeneficiarySpaceID)
+	}
+	require.Equal(t, []string{"partner"}, f.spaces.calls)
+
+	// Evidence read without the pre-step, or for another referrer, never
+	// guesses a space: it is retried.
+	_, err = f.resolveIn(t.Context(), string(f.show.SpaceID), f.show.ShowID)
+	require.ErrorIs(t, err, ErrBeneficiarySpaceUnresolved)
+	other := newReferralFixture(t)
+	ctx, err := other.src.WithBeneficiarySpace(t.Context(), other.show)
+	require.NoError(t, err)
+	f.refs.rec.Fixed.ReferrerID = "stranger"
+	f.refs.rec.Fixed.Code = referrerCode("stranger")
+	_, err = f.resolveIn(ctx, string(f.show.SpaceID), f.show.ShowID)
+	require.ErrorIs(t, err, ErrBeneficiarySpaceUnresolved)
+
+	// A resolver failure or an empty space is retried; nothing is claimed.
+	for name, set := range map[string]func(*fakeSpaces){
+		"error": func(s *fakeSpaces) { s.err = errRail },
+		"empty": func(s *fakeSpaces) { s.spaces = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newReferralFixture(t)
+			set(f.spaces)
+			claims := &paymentusClaimer{f: f}
+			r, err := NewReferralReporter(claims, f.src)
+			require.NoError(t, err)
+			require.Error(t, r.ReportDelivered(t.Context(), f.show))
+			require.Empty(t, claims.ev)
+		})
+	}
+
+	// Outcomes with no payee resolve no space.
+	for name, set := range map[string]func(*referralFixture){
+		"no referrer": func(f *referralFixture) { f.refs.rec = referral4invitus.Record{} },
+		"free show": func(f *referralFixture) {
+			f.row.PurchaseID = GrantIDPrefix + "FREECODE"
+		},
+		"wallet funded": func(f *referralFixture) { f.src.cfg.WalletFunded = func(s.Purchase) bool { return true } },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newReferralFixture(t)
+			set(f)
+			f.saveShow(t)
+			r, err := NewReferralReporter(&paymentusClaimer{f: f}, f.src)
+			require.NoError(t, err)
+			_ = r.ReportDelivered(t.Context(), f.show)
+			require.Empty(t, f.spaces.calls)
+		})
 	}
 }

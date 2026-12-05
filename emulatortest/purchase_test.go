@@ -18,10 +18,7 @@ import (
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
-	"github.com/sneat-co/sneat-core-modules/wallet/dbo4wallet"
-	"github.com/sneat-co/sneat-core-modules/wallet/facade4wallet"
 	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/briefs4contactus"
-	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/sneat-co/sneat-go-core/models/dbmodels"
 	"github.com/stretchr/testify/require"
 	"github.com/strongo/strongoapp/person"
@@ -121,6 +118,16 @@ func (e *emulatorFunding) CheckFunding(_ context.Context, _ dal.ReadTransaction,
 	}
 	return nil
 }
+// payerPersonalSpace is the payer's Personal Space, frozen by the order as its
+// paying wallet; never the show space.
+const payerPersonalSpace = "payerpersonal1"
+
+func (e *emulatorFunding) PayerWallet(_ context.Context, _ dal.ReadTransaction, scope s.Scope, order string) (p.WalletRef, error) {
+	if scope != e.order.Scope || order != e.order.ID {
+		return p.WalletRef{}, s.ErrConflict
+	}
+	return p.SpaceWalletRef(payerPersonalSpace), nil
+}
 func (e *emulatorFunding) PrepareStop(_ context.Context, _ dal.ReadwriteTransaction, scope s.Scope, order string) (time.Time, func() error, error) {
 	if !e.stopped || scope != e.order.Scope || order != e.order.ID {
 		return time.Time{}, nil, s.ErrConflict
@@ -147,8 +154,7 @@ func (e *emulatorFunding) StopRenewal(_ context.Context, id string) error {
 	return nil
 }
 func TestPurchasePartialReturnOnFirestore(t *testing.T) {
-	const product = "qnastage"
-	require.NoError(t, dbo4wallet.RegisterScope(dbo4wallet.ScopeSpec{Product: product, Currencies: []string{dbo4wallet.EUR}, TopUpAllowed: true}))
+	require.NoError(t, p.RegisterWalletProducts(p.WalletProductSpec{Product: "qnastage", Currencies: []string{"EUR"}, TopUpAllowed: true}))
 	for _, tc := range []struct {
 		plan   string
 		refund int64
@@ -183,10 +189,7 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 					Level: &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo, Source: "read", ReadAt: at, Band: "Up to 999"},
 				}))
 			}))
-			credit := func(ctx context.Context, tx dal.ReadwriteTransaction, q p.PurchaseReturnQuote, key string) error {
-				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Product: product, Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
-				return err
-			}
+			credit := p.PurchaseReturnCreditSpaceWallet
 			liveAt := at.Add(5 * time.Minute)
 			endedAt := liveAt.Add(12 * time.Minute)
 			observedAt := at
@@ -277,9 +280,17 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, q, confirmed)
 			}
-			reloaded := dbo4userus.NewUserEntry(scope.PayerUserID)
-			require.NoError(t, db.Get(ctx, reloaded.Record))
-			require.EqualValues(t, tc.refund, reloaded.Data.Wallet["qnastage:EUR"].Balance)
+			// The return credits the payer's Personal Space, never the show space.
+			balance := func(space string) int64 {
+				var card p.WalletBalanceCard
+				require.NoError(t, db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
+					card, err = p.WalletBalanceTx(ctx, tx, space, "qnastage", "EUR")
+					return err
+				}))
+				return card.Balance
+			}
+			require.Equal(t, tc.refund, balance(payerPersonalSpace))
+			require.Zero(t, balance(scope.SpaceID))
 			lot := read[dbo4qnastage.PurchaseDbo](t, db, dal4qnastage.NewPurchaseKey(ref.SpaceID, ports.invoice.ID))
 			require.True(t, lot.Closed)
 			require.True(t, lot.PaidAt.Equal(invoiceAt.Truncate(time.Microsecond)))

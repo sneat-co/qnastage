@@ -34,6 +34,8 @@ type paymentPorts struct {
 	onVerify       func()
 	check          func(context.Context) error
 	verified       p.TestHostedPayment
+	payerWallet    p.WalletRef
+	payerWalletErr error
 }
 
 func (a *paymentPorts) Order(context.Context, string) (s.Order, error) { return a.order, a.orderErr }
@@ -42,6 +44,12 @@ func (a *paymentPorts) CheckFunding(ctx context.Context, _ dal.ReadTransaction, 
 		return a.check(ctx)
 	}
 	return nil
+}
+func (a *paymentPorts) PayerWallet(_ context.Context, _ dal.ReadTransaction, scope s.Scope, orderID string) (p.WalletRef, error) {
+	if scope != a.order.Scope || orderID != a.order.ID {
+		return p.WalletRef{}, s.ErrConflict
+	}
+	return a.payerWallet, a.payerWalletErr
 }
 func (a *paymentPorts) Open(context.Context, string) (string, error) {
 	return "test-checkout", a.openErr
@@ -58,12 +66,17 @@ func (a *paymentPorts) PrepareStop(context.Context, dal.ReadwriteTransaction, s.
 	return a.at, func() error { return a.ackErr }, a.prepareStopErr
 }
 
+// payerSpace is the payer's Personal Space, which the order froze; it is never
+// the show space.
+const payerSpace = "payerpersonal"
+
 type paymentSetup struct {
 	*payments
-	db     dal.DB
-	a      *paymentPorts
-	lot    s.Purchase
-	wallet int64
+	db       dal.DB
+	a        *paymentPorts
+	lot      s.Purchase
+	wallet   int64
+	credited []string // the paying space of every return credit
 }
 
 func newPaymentSetup(t *testing.T, plan string) *paymentSetup {
@@ -72,7 +85,7 @@ func newPaymentSetup(t *testing.T, plan string) *paymentSetup {
 	scope := s.Scope{SpaceID: "spaceabc", PayerUserID: "payer"}
 	offer, err := s.SelectOffer(plan, "0")
 	require.NoError(t, err)
-	a := &paymentPorts{at: at, order: s.Order{ID: "order", Scope: scope, Offer: offer}}
+	a := &paymentPorts{at: at, order: s.Order{ID: "order", Scope: scope, Offer: offer}, payerWallet: p.SpaceWalletRef(payerSpace)}
 	db := sneatcoretesting.NewInMemoryTestDB()
 	store, err := NewStore(db, a, func() time.Time { return at })
 	require.NoError(t, err)
@@ -84,7 +97,8 @@ func newPaymentSetup(t *testing.T, plan string) *paymentSetup {
 	var book s.Book
 	require.NoError(t, book.ApplySettlement(s.Settlement{OrderID: a.order.ID, ID: "in_1", PaymentID: "pi_1", Scope: scope, Offer: offer, PaidAt: at, Start: at, End: end}))
 	env := &paymentSetup{payments: r, db: db, a: a, lot: book[0]}
-	r.returns, err = p.NewTransactionalPurchaseReturnService(db, r, func(_ context.Context, _ dal.ReadwriteTransaction, q p.PurchaseReturnQuote, _ string) error {
+	r.returns, err = p.NewTransactionalPurchaseReturnService(db, r, func(_ context.Context, _ dal.ReadwriteTransaction, space string, q p.PurchaseReturnQuote, _ string) error {
+		env.credited = append(env.credited, space)
 		env.wallet += q.AmountMinor
 		return nil
 	})
@@ -98,7 +112,7 @@ func (e *paymentSetup) save(t *testing.T) {
 }
 func TestPurchaseCompositionAndWalletResponses(t *testing.T) {
 	e := newPaymentSetup(t, "pack5")
-	credit := func(context.Context, dal.ReadwriteTransaction, p.PurchaseReturnQuote, string) error { return nil }
+	credit := func(context.Context, dal.ReadwriteTransaction, string, p.PurchaseReturnQuote, string) error { return nil }
 	for _, tc := range []struct {
 		name     string
 		db       dal.DB
@@ -144,6 +158,57 @@ func TestPurchaseCompositionAndWalletResponses(t *testing.T) {
 	// A client retry against the wallet service also reads the atomic closure.
 	require.NoError(t, e.SettleReturn(ctx, scope, id, q))
 	require.EqualValues(t, 5600, e.wallet)
+	require.Equal(t, []string{payerSpace}, e.credited)
+}
+
+// TestReturnCreditsTheOrdersFrozenPayerWallet: a return credits the paying
+// wallet the original order froze (the payer's Personal Space), never the
+// show space; the snapshot carries it while open and once closed.
+func TestReturnCreditsTheOrdersFrozenPayerWallet(t *testing.T) {
+	snapshot := func(t *testing.T, e *paymentSetup) (snap p.PurchaseReturnSnapshot, err error) {
+		err = e.db.RunReadonlyTransaction(t.Context(), func(ctx context.Context, tx dal.ReadTransaction) error {
+			snap, err = e.LoadPurchaseReturn(ctx, tx, productRef(e.lot.Scope, e.lot.ID))
+			return err
+		})
+		return
+	}
+	pending := func(t *testing.T, e *paymentSetup) s.Quote {
+		q, err := quoteFor(e.lot, e.a.at)
+		require.NoError(t, err)
+		e.lot.Pending = &q
+		e.save(t)
+		return q
+	}
+	t.Run("frozen wallet", func(t *testing.T) {
+		e := newPaymentSetup(t, "pack5")
+		q := pending(t, e)
+		snap, err := snapshot(t, e)
+		require.NoError(t, err)
+		require.Equal(t, new(p.SpaceWalletRef(payerSpace)), snap.PayerWallet)
+		require.NotEqual(t, e.lot.Scope.SpaceID, snap.PayerWallet.OwnerID)
+		require.NoError(t, e.SettleReturn(t.Context(), e.lot.Scope, e.lot.ID, q))
+		require.Equal(t, []string{payerSpace}, e.credited)
+		closed, err := snapshot(t, e)
+		require.NoError(t, err)
+		require.NotNil(t, closed.ClosedBy)
+		require.Equal(t, snap.PayerWallet, closed.PayerWallet)
+	})
+	for name, set := range map[string]func(*paymentPorts){
+		"unreadable": func(a *paymentPorts) { a.payerWalletErr = errRail },
+		"legacy":     func(a *paymentPorts) { a.payerWallet = p.WalletRef{Kind: "user", OwnerID: "payer"} },
+		"malformed":  func(a *paymentPorts) { a.payerWallet = p.WalletRef{Kind: p.WalletRefKindSpace} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newPaymentSetup(t, "pack5")
+			q := pending(t, e)
+			set(e.a)
+			require.Error(t, e.SettleReturn(t.Context(), e.lot.Scope, e.lot.ID, q))
+			require.Empty(t, e.credited)
+			lot, err := e.Read(t.Context(), e.lot.Scope)
+			require.NoError(t, err)
+			require.False(t, lot[0].Closed)
+		})
+	}
 }
 
 func TestPrepareRechecksCurrentFundingAndQuote(t *testing.T) {

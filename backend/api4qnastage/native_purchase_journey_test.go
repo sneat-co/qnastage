@@ -12,11 +12,8 @@ import (
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	rail "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
-	"github.com/sneat-co/sneat-core-modules/wallet/dbo4wallet"
-	"github.com/sneat-co/sneat-core-modules/wallet/facade4wallet"
 	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/briefs4contactus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
-	"github.com/sneat-co/sneat-go-core/facade"
 	"github.com/sneat-co/sneat-go-core/models/dbmodels"
 	"github.com/stretchr/testify/require"
 	"github.com/strongo/strongoapp/person"
@@ -70,8 +67,7 @@ func (h *syntheticHost) PrepareStop(ctx context.Context, tx dal.ReadwriteTransac
 	return h.now(), func() error { return nil }, nil
 }
 func TestNativePurchaseStoreJourney(t *testing.T) {
-	const product = "qnastage"
-	require.NoError(t, dbo4wallet.RegisterScope(dbo4wallet.ScopeSpec{Product: product, Currencies: []string{dbo4wallet.EUR}, TopUpAllowed: true}))
+	registerQnAStageWallet(t)
 	for _, scenario := range []string{"pack5", "weekly", "before-settlement", "grant-during-fence", "reserved-reversal", "live-reversal"} {
 		plan := "pack5"
 		if scenario == "weekly" {
@@ -95,10 +91,7 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 				}
 				return tx.Insert(ctx, record.NewRecordWithData(railKey(), &fixtureRail{}))
 			}))
-			services, err := a.NewServices(e.db, h, h, h.hosted, h, func(ctx context.Context, tx dal.ReadwriteTransaction, q rail.PurchaseReturnQuote, key string) error {
-				_, err := facade4wallet.CreditUserWalletTx(facade.NewContextWithUserID(ctx, q.Ref.PayerUserID), tx, facade4wallet.WalletMoveRequest{Product: product, Currency: q.Currency, Amount: int(q.AmountMinor), Operation: "purchase-return", IdempotencyKey: key})
-				return err
-			}, e.clock.now)
+			services, err := a.NewServices(e.db, h, h, h.hosted, h, rail.PurchaseReturnCreditSpaceWallet, e.clock.now)
 			require.NoError(t, err)
 			h.actual, h.service = services.Store, services.Commerce
 			opts := options(e.clock, 3)
@@ -227,9 +220,10 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			require.NotContains(t, list(), "refundEstimateCents")
 			require.Nil(t, lot.PendingReturn)
 			require.Equal(t, amount, lot.ReturnReceipt.RefundCents)
-			fresh := dbo4userus.NewUserEntry(uidOwner)
-			require.NoError(t, e.db.Get(ctx, fresh.Record))
-			require.Equal(t, int(amount), fresh.Data.Wallet["qnastage:EUR"].Balance)
+			// The return credits the payer's Personal Space the order froze,
+			// never the show space.
+			require.Equal(t, amount, qnastageBalance(t, e.db, ownerPersonalSpace))
+			require.Zero(t, qnastageBalance(t, e.db, string(spaceID)))
 			if plan == "weekly" {
 				require.NotNil(t, lot.StoppedAt)
 				require.Equal(t, 1, h.wire.stopped)
