@@ -72,8 +72,8 @@ github.com/rogpeppe/go-internal v1.14.1 h1:UQB4HGPB6osV0SQTLymcB4TgvyWu6ZyliaW0t
 github.com/rogpeppe/go-internal v1.14.1/go.mod h1:MaRKkUm5W0goXpeCfT7UZI6fk/L7L7so1lCWt35ZSgc=
 github.com/sneat-co/meetingus/backend v0.12.5 h1:DgiTG0SfQbpr8NX65XJqf9Ch2eL7ul6NYzUMVzPuJRo=
 github.com/sneat-co/meetingus/backend v0.12.5/go.mod h1:uZPnDbIZHYZG/WhWZMPtvfHllLq9CBcspHURNJyG7NA=
-github.com/sneat-co/paymentus/backend v0.103.2-0.20261205135912-61ed290d2e79 h1:TiipKUYw9du00DGiyx8DfUiydO7cljwya21MW+GTcQo=
-github.com/sneat-co/paymentus/backend v0.103.2-0.20261205135912-61ed290d2e79/go.mod h1:OLeVEERM5jDe8pnkCeRK0chMQyc9DRafOdUGTbJiCkc=
+github.com/sneat-co/paymentus/backend v0.103.2-0.20261205152229-146f86e43781 h1:YTNfAUrx49Q6Bw1WaJcnZWr+enY9aS9Hai0zqPNq8iA=
+github.com/sneat-co/paymentus/backend v0.103.2-0.20261205152229-146f86e43781/go.mod h1:OLeVEERM5jDe8pnkCeRK0chMQyc9DRafOdUGTbJiCkc=
 github.com/sneat-co/sneat-core-modules v0.137.2-0.20261205103032-a6c934e649f9 h1:TKKWTpYE/WzYcRis5RoIlrBF074elqLmE608w0cjJVM=
 github.com/sneat-co/sneat-core-modules v0.137.2-0.20261205103032-a6c934e649f9/go.mod h1:1HjRxiB5fVkmJXW2Rp7XKQ9yM9Ub6W4DFIbaGmqVdOk=
 github.com/sneat-co/sneat-ext-contracts/calendarius v0.29.0 h1:BEpbIIjNoRzTswgLQ9eIi1z3U55KjsHUpbF0j4VVbRQ=
