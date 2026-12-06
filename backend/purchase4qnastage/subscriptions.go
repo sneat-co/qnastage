@@ -465,7 +465,7 @@ func (p *Product) WithdrawSubscriptionRenewal(ctx context.Context, runner *exact
 			}
 			return err
 		}
-		if sub.SubscriberUserID != payerUserID || sub.Gate == nil || !sub.Gate.PeriodStart.UTC().Truncate(time.Microsecond).Equal(wantStart) {
+		if sub.SubscriberUserID != payerUserID || sub.Gate == nil || sub.Gate.Consumed || !sub.Gate.PeriodStart.UTC().Truncate(time.Microsecond).Equal(wantStart) {
 			return s.ErrConflict
 		}
 		if !sub.Gate.Approved {
@@ -852,6 +852,10 @@ func (p *Product) loadSubFact(ctx context.Context, tx dal.ReadTransaction, fact 
 		}
 		if stopped {
 			t := factStopTime(fact)
+			b[0].StoppedAt = &t
+			b[0].Renewing = false
+		} else if sub.StoppedAt != nil {
+			t := sub.StoppedAt.UTC().Truncate(time.Microsecond)
 			b[0].StoppedAt = &t
 			b[0].Renewing = false
 		}

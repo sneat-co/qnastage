@@ -215,6 +215,39 @@ func (f *emuSubStripe) InvoiceWalletCredits(context.Context, string) ([]stripepl
 func (f *emuSubStripe) AddInvoiceCredit(context.Context, stripeplumbing.NewInvoiceCredit, string) (stripeplumbing.InvoiceCreditResult, error) {
 	return stripeplumbing.InvoiceCreditResult{}, nil
 }
+func (f *emuSubStripe) ListInvoicePayments(_ context.Context, pi string, _ bool) ([]string, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, inv := range f.invoices {
+		if inv.PaymentIntent == pi {
+			out = append(out, inv.ID)
+		}
+	}
+	return out, false, nil
+}
+func (f *emuSubStripe) ReadInvoiceSubscription(_ context.Context, invoice string, _ bool) (string, map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	inv, ok := f.invoices[invoice]
+	if !ok {
+		return "", nil, nil
+	}
+	g, ok := f.subs[inv.Subscription]
+	if !ok {
+		return inv.Subscription, nil, nil
+	}
+	return inv.Subscription, g.Metadata, nil
+}
+func (f *emuSubStripe) ReadSubscriptionMetadata(_ context.Context, id string, _ bool) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	g, ok := f.subs[id]
+	if !ok {
+		return nil, nil
+	}
+	return g.Metadata, nil
+}
 
 func TestAskStageBoundedSubscriptionsOnFirestoreEmulator(t *testing.T) {
 	require.NoError(t, cp.RegisterWalletProducts(cp.WalletProductSpec{Product: p4q.ProductID, Currencies: []string{"EUR"}, TopUpAllowed: true}))
@@ -416,6 +449,12 @@ func TestAskStageBoundedSubscriptionsOnFirestoreEmulator(t *testing.T) {
 	})
 	require.ErrorIs(t, err, s.ErrConflict)
 
+	// Blocker B on real Firestore: withdrawing an already-consumed (paid) period returns ErrConflict and never cancels Stripe!
+	err = prod.WithdrawSubscriptionRenewal(ctx, runner, "emu-wd-consumed", space1, payer, ref1, p1End)
+	require.ErrorIs(t, err, s.ErrConflict)
+	require.Empty(t, drain())
+	require.Empty(t, subStripe.subs[subID1].Metadata[stripesubs.MetadataGateCanceled])
+
 	// Stale stripeObservedAt snapshot is skipped with zero writes on real Firestore!
 	subKey1 := dal4qnastage.NewPurchaseKey(coretypes.SpaceID(space1), p4q.SubscriptionDocID(ref1))
 	obsBefore := read[dbo4qnastage.SubscriptionDbo](t, hostedDB, subKey1).StripeObservedAt
@@ -527,9 +566,9 @@ func TestAskStageBoundedSubscriptionsOnFirestoreEmulator(t *testing.T) {
 	require.NotEmpty(t, subStripe.subs[subID3].Metadata[stripesubs.MetadataGateCanceled])
 
 	// G2 dispute open -> freezes bounded subscription PurchaseDbo -> won unfreezes -> lost stays frozen & fences SubscriptionDbo!
+	// Blocker A: Metadata is nil on real Stripe subscription invoice PaymentIntents!
 	moneyStripe.payments[pi3] = moneymodule.Payment{
 		ID: pi3, Captured: 3600, Currency: "EUR", Live: false,
-		Metadata: map[string]string{stripemeta.KeyProduct: p4q.ProductID, stripemeta.KeyScope: "emulators", stripemeta.KeySpace: space3, stripemeta.KeyRef: ref3},
 	}
 	now = now.Add(time.Second)
 	moneyStripe.disputes[pi3] = moneymodule.DisputeFacts{Open: true, Out: 3600}

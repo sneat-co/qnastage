@@ -46,6 +46,13 @@ type fakeSubStripe struct {
 	createErr       error
 	getGatedErr     error
 	previewAmountFn func(stripeplumbing.SubscriptionPrice) int64
+	listInvErr      error
+	listInvMore     bool
+	listInvOverride map[string][]string
+	readInvErr      error
+	readInvNoMeta   bool
+	readSubMetaErr  error
+	readSubMetaMap  map[string]map[string]string
 }
 
 var _ stripesubs.Stripe = (*fakeSubStripe)(nil)
@@ -311,6 +318,63 @@ func (f *fakeSubStripe) PayInvoice(_ context.Context, id, _ string) error {
 		f.invoices[id] = inv
 	}
 	return nil
+}
+
+func (f *fakeSubStripe) ListInvoicePayments(_ context.Context, pi string, _ bool) ([]string, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.listInvErr != nil {
+		return nil, false, f.listInvErr
+	}
+	if f.listInvMore {
+		return []string{"in_more_1", "in_more_2", "in_more_3"}, true, nil
+	}
+	if ov, ok := f.listInvOverride[pi]; ok {
+		return append([]string(nil), ov...), false, nil
+	}
+	var out []string
+	for _, inv := range f.invoices {
+		if inv.PaymentIntent == pi {
+			out = append(out, inv.ID)
+		}
+	}
+	return out, false, nil
+}
+
+func (f *fakeSubStripe) ReadInvoiceSubscription(_ context.Context, invoice string, _ bool) (string, map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.readInvErr != nil {
+		return "", nil, f.readInvErr
+	}
+	inv, ok := f.invoices[invoice]
+	if !ok {
+		return "", nil, nil
+	}
+	if f.readInvNoMeta {
+		return inv.Subscription, nil, nil
+	}
+	g, ok := f.subs[inv.Subscription]
+	if !ok {
+		return inv.Subscription, nil, nil
+	}
+	return inv.Subscription, g.Metadata, nil
+}
+
+func (f *fakeSubStripe) ReadSubscriptionMetadata(_ context.Context, id string, _ bool) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.readSubMetaErr != nil {
+		return nil, f.readSubMetaErr
+	}
+	if md, ok := f.readSubMetaMap[id]; ok {
+		return md, nil
+	}
+	g, ok := f.subs[id]
+	if !ok {
+		return nil, nil
+	}
+	return g.Metadata, nil
 }
 func (f *fakeSubStripe) GetHostedInvoice(_ context.Context, id string) (stripeplumbing.HostedInvoice, error) {
 	f.mu.Lock()
@@ -1301,6 +1365,12 @@ func TestBoundedSubscriptionReviewBlockers1To4(t *testing.T) {
 	require.True(t, r.readSub(sp1, ref1).Gate.Consumed)
 	require.False(t, r.readSub(sp1, ref1).Gate.Approved)
 
+	// Blocker B: Withdrawing an already-consumed (paid) period gate MUST return ErrConflict and NEVER cancel the active subscription!
+	err = r.product.WithdrawSubscriptionRenewal(ctx, r.runner, "blkB-consumed", sp1, "host1", ref1, p1End)
+	require.ErrorIs(t, err, s.ErrConflict)
+	require.Empty(t, r.drain(), "withdrawing a consumed period must not enqueue cancel")
+	require.Empty(t, r.subStripe.subs[subID1].Metadata[stripesubs.MetadataGateCanceled], "active paid subscription must not be canceled")
+
 	// Blocker 1c: Duplicate invoice ID for the SAME Period 2 is REJECTED (no double grant).
 	r.now = p1End.Add(2 * time.Minute)
 	r.subStripe.invoices["in_b1_p2_dup"] = stripeplumbing.SubscriptionInvoice{
@@ -1405,9 +1475,10 @@ func TestBoundedSubscriptionReviewBlockers1To4(t *testing.T) {
 	_, err = strictStore.ReadRenewal(ctx, scope3, "in_b3_p1")
 	require.NoError(t, err)
 
+	// Blocker A: Real Stripe subscription invoice PaymentIntents carry empty Metadata!
+	// G2 must resolve the target via ListInvoicePayments -> ReadInvoiceSubscription.
 	r.moneyStripe.setPayment(moneymodule.Payment{
 		ID: pi3, Captured: 3600, Currency: "EUR", Live: false,
-		Metadata: map[string]string{stripemeta.KeyProduct: ProductID, stripemeta.KeyScope: "testscope", stripemeta.KeySpace: sp3, stripemeta.KeyRef: ref3},
 	})
 	// Dispute open freezes PurchaseDbo & ReadAvailability reports Restricted!
 	r.now = r.now.Add(time.Second)
@@ -1479,7 +1550,10 @@ func TestBoundedSubscriptionReviewBlockers1To4(t *testing.T) {
 		require.ErrorIs(t, strictStore.checkPurchaseFunding(ctx, errReadTx{ReadTransaction: tx, failKey: subscriptionKey(sp3, ref3).String(), err: errRail}, lot3), errRail)
 
 		// readSubscriptionTargetTx mismatch/non-match branches.
-		got, err := r.product.readSubscriptionTargetTx(ctx, tx, moneymodule.Payment{ID: pi3, Metadata: map[string]string{stripemeta.KeySpace: sp3, stripemeta.KeyRef: "wrongref"}})
+		got, err := r.product.readSubscriptionTargetTx(ctx, tx, pi3, sp3, "wrongref")
+		require.NoError(t, err)
+		require.False(t, got.found)
+		got, err = r.product.readSubscriptionTargetTx(ctx, tx, pi3, "bad space!", ref3)
 		require.NoError(t, err)
 		require.False(t, got.found)
 		return nil
@@ -1527,17 +1601,143 @@ func TestBoundedSubscriptionReviewBlockers1To4(t *testing.T) {
 		require.ErrorIs(t, hook.Apply(ctx, errWriteTx{ReadwriteTransaction: tx, updateErr: errRail}, subOnly, &capabilities.Draft{}, noopEffects{}), errRail)
 		return nil
 	}))
-	// Cover valid stampedGateEnd timestamp and missing subscription target lookup.
+	// Cover valid stampedGateEnd timestamp, missing subscription target lookup,
+	// Blocker A resolveSubscriptionOwner/resolvePaymentTarget branches, and late KindPaid after sub.StoppedAt.
 	require.Equal(t, time.Unix(1798761600, 0).UTC(), stampedGateEnd("1798761600:1"))
 	require.NoError(t, r.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
-		got, err := r.product.readSubscriptionTargetTx(ctx, tx, moneymodule.Payment{
-			ID:       "pi_missing_sub_001",
-			Metadata: map[string]string{stripemeta.KeySpace: sp3},
-		})
+		got, err := r.product.readSubscriptionTargetTx(ctx, tx, "pi_missing_sub_001", sp3, "")
 		require.NoError(t, err)
 		require.False(t, got.found)
 		return nil
 	}))
+	// Direct metadata path on resolvePaymentTarget (non-empty pay.Metadata[KeySpace]).
+	require.NoError(t, r.product.resolvePaymentTarget(ctx, moneymodule.Payment{
+		ID:       "pi_meta_direct_001",
+		Metadata: map[string]string{stripemeta.KeySpace: sp3},
+	}, false))
+	// Fallback to ReadSubscriptionMetadata when invoice metadata omits space.
+	r.subStripe.readInvNoMeta = true
+	spResolved, refResolved, err := r.product.resolveSubscriptionOwner(ctx, pi3, false)
+	require.NoError(t, err)
+	require.Equal(t, sp3, spResolved)
+	require.Equal(t, ref3, refResolved)
+	// ReadSubscriptionMetadata error propagates.
+	r.subStripe.readSubMetaErr = errRail
+	_, _, err = r.product.resolveSubscriptionOwner(ctx, pi3, false)
+	require.ErrorIs(t, err, errRail)
+	r.subStripe.readSubMetaErr = nil
+	r.subStripe.readInvNoMeta = false
+	// ListInvoicePayments error and more=true.
+	r.subStripe.listInvErr = errRail
+	require.ErrorIs(t, r.product.resolvePaymentTarget(ctx, moneymodule.Payment{ID: "pi_err_list_001"}, false), errRail)
+	r.subStripe.listInvErr = nil
+	r.subStripe.listInvMore = true
+	_, _, err = r.product.resolveSubscriptionOwner(ctx, "pi_more_001", false)
+	require.ErrorIs(t, err, s.ErrConflict)
+	r.subStripe.listInvMore = false
+	// ReadInvoiceSubscription error propagates.
+	r.subStripe.readInvErr = errRail
+	_, _, err = r.product.resolveSubscriptionOwner(ctx, pi3, false)
+	require.ErrorIs(t, err, errRail)
+	r.subStripe.readInvErr = nil
+	// Other-product invoice, empty-space invoice, and conflicting owners across two invoices.
+	r.subStripe.invoices["in_other_prod"] = stripeplumbing.SubscriptionInvoice{ID: "in_other_prod", Subscription: "sub_other_prod"}
+	r.subStripe.invoices["in_no_space"] = stripeplumbing.SubscriptionInvoice{ID: "in_no_space", Subscription: "sub_no_space"}
+	r.subStripe.readSubMetaMap = map[string]map[string]string{
+		"sub_other_prod": {stripemeta.KeyProduct: "otherprod", stripemeta.KeySpace: "sp_other"},
+		"sub_no_space":   {stripemeta.KeyProduct: ProductID},
+	}
+	r.subStripe.readInvNoMeta = true
+	r.subStripe.listInvOverride = map[string][]string{
+		"pi_mixed_001":    {"in_other_prod", "in_no_space", "in_b3_p1"},
+		"pi_conflict_001": {"in_b3_p1", "in_b1_p1"},
+	}
+	spMixed, refMixed, err := r.product.resolveSubscriptionOwner(ctx, "pi_mixed_001", false)
+	require.NoError(t, err)
+	require.Equal(t, sp3, spMixed)
+	require.Equal(t, ref3, refMixed)
+	_, _, err = r.product.resolveSubscriptionOwner(ctx, "pi_conflict_001", false)
+	require.ErrorIs(t, err, s.ErrConflict)
+	r.subStripe.readInvNoMeta = false
+	r.subStripe.listInvOverride = nil
+	r.subStripe.readSubMetaMap = nil
+	// No Subscriptions config or Stripe not implementing subscriptionInvoiceReader returns empty cleanly.
+	noSubProd := &Product{cfg: ProductConfig{}}
+	spNone, refNone, err := noSubProd.resolveSubscriptionOwner(ctx, pi3, false)
+	require.NoError(t, err)
+	require.Empty(t, spNone)
+	require.Empty(t, refNone)
+	nonReaderProd := &Product{cfg: ProductConfig{
+		Subscriptions: &SubscriptionsConfig{Stripe: func(bool) stripesubs.Stripe { return struct{ stripesubs.Stripe }{} }},
+	}}
+	spNone, refNone, err = nonReaderProd.resolveSubscriptionOwner(ctx, pi3, false)
+	require.NoError(t, err)
+	require.Empty(t, spNone)
+	require.Empty(t, refNone)
+	// Second read-only tx error in resolvePaymentTarget after resolving subscription owner.
+	rFail2 := newSubRig(t, nil, "prod_qnastage_sub")
+	rFail2.subStripe.subs[subID3] = r.subStripe.subs[subID3]
+	rFail2.subStripe.invoices["in_b3_p1"] = r.subStripe.invoices["in_b3_p1"]
+	failSecondStore, err := hostedfundingdal.New(
+		&secondROFailDB{DB: rFail2.db, err: errRail},
+		rFail2.product.cfg.GrantSource.Store.Binding(),
+		testIdentity{},
+		hostedfundingdal.LegacyGuards{
+			Claim: func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string) error { return nil },
+			Unresolved: func(context.Context, dal.ReadTransaction, stripeplumbing.ServiceMode, string, string) error {
+				return nil
+			},
+		},
+		&fakeSpaces{spaces: map[string]string{"host1": "personalhost1"}},
+	)
+	require.NoError(t, err)
+	rFail2.product.cfg.GrantSource = &hostedfundingdal.GrantSource{Store: failSecondStore}
+	require.ErrorIs(t, rFail2.product.resolvePaymentTarget(ctx, moneymodule.Payment{ID: pi3}, false), errRail)
+
+	// Minor note: late KindPaid arriving after a newer cancel/delete already set sub.StoppedAt
+	// copies sub.StoppedAt onto the newly inserted PurchaseDbo.
+	stoppedKey := subscriptionKey(sp3, "sublate1")
+	stoppedAt := r.now.Add(time.Hour).UTC().Truncate(time.Microsecond)
+	require.NoError(t, r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(stoppedKey, &dbo4qnastage.SubscriptionDbo{
+			StartRef: "sublate1", SubscriberUserID: "host1", SubscriptionID: "sub_late1",
+			Plan: "weekly", Tier: "0", Units: 4, PaidCents: 3600, SingleCents: 1900,
+			Interval: "week", IntervalCount: 4,
+			StripeObservedAt: stoppedAt, StoppedAt: &stoppedAt, Ended: true,
+		}))
+	}))
+	require.NoError(t, r.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		stLate, err := r.product.loadSubFact(ctx, tx, stripesubs.Fact{
+			Kind:         stripesubs.KindPaid,
+			Start:        stripesubs.Start{Space: sp3, Ref: "sublate1"},
+			Subscription: stripeplumbing.Subscription{ID: "sub_late1", Status: "active"},
+			ObservedAt:   r.now,
+			Invoice: &stripeplumbing.SubscriptionInvoice{
+				ID: "in_late_paid1", Currency: "EUR", AmountPaid: 3600, PaymentIntent: "pi_AskSubLate00001",
+				PeriodStart: r.now, PeriodEnd: r.now.AddDate(0, 0, 28),
+			},
+		})
+		require.NoError(t, err)
+		require.True(t, stLate.subStateStale)
+		require.NotNil(t, stLate.purchase.StoppedAt)
+		require.Equal(t, stoppedAt, *stLate.purchase.StoppedAt)
+		require.False(t, stLate.purchase.Renewing)
+		return nil
+	}))
+}
+
+type secondROFailDB struct {
+	dal.DB
+	calls int
+	err   error
+}
+
+func (d *secondROFailDB) RunReadonlyTransaction(ctx context.Context, f dal.ROTxWorker, opts ...dal.TransactionOption) error {
+	d.calls++
+	if d.calls >= 2 {
+		return d.err
+	}
+	return d.DB.RunReadonlyTransaction(ctx, f, opts...)
 }
 
 type getErrRWDB struct {

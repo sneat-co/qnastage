@@ -487,7 +487,7 @@ func TestProductHooksAndGuardsFullCoverage(t *testing.T) {
 	}, r.spaces)
 	require.NoError(t, err)
 	pFailOrder := &Product{cfg: ProductConfig{GrantSource: &hostedfundingdal.GrantSource{Store: failOrderStore}}}
-	require.ErrorIs(t, pFailOrder.resolvePaymentTarget(ctx, moneymodule.Payment{ID: "pi_PackGrantGuard01"}), errRail)
+	require.ErrorIs(t, pFailOrder.resolvePaymentTarget(ctx, moneymodule.Payment{ID: "pi_PackGrantGuard01"}, false), errRail)
 	// Test originLegs + policyHook direct error branches.
 	r.product.targets.Store("pi_SynthTarget00001", hostedTarget{found: true, entitleSpace: "spaceg", payingSpace: "personalpayer", purchaseID: "missing_inv"})
 	require.NoError(t, r.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {

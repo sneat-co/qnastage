@@ -20,6 +20,7 @@ import (
 	"github.com/sneat-co/paymentus/backend/moneymodule"
 	"github.com/sneat-co/paymentus/backend/paymentreversal"
 	"github.com/sneat-co/paymentus/backend/stripemeta"
+	"github.com/sneat-co/paymentus/backend/stripeplumbing"
 	"github.com/sneat-co/paymentus/backend/stripesubs"
 	"github.com/sneat-co/paymentus/backend/wallets"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
@@ -442,6 +443,18 @@ type hostedTarget struct {
 	subRef       string
 }
 
+// subscriptionInvoiceReader is the subset of stripeevents.Parents implemented
+// by *stripeplumbing.Client used to resolve the owning subscription metadata
+// of a subscription invoice PaymentIntent (whose own Metadata is empty on real
+// Stripe).
+type subscriptionInvoiceReader interface {
+	ListInvoicePayments(ctx context.Context, pi string, live bool) (invoices []string, more bool, err error)
+	ReadInvoiceSubscription(ctx context.Context, invoice string, live bool) (subscription string, metadata map[string]string, err error)
+	ReadSubscriptionMetadata(ctx context.Context, id string, live bool) (map[string]string, error)
+}
+
+var _ subscriptionInvoiceReader = (*stripeplumbing.Client)(nil)
+
 type hostedStripe struct {
 	inner moneymodule.Stripe
 	p     *Product
@@ -452,7 +465,7 @@ func (h hostedStripe) ReadPayment(ctx context.Context, account, pi string, live 
 	if err != nil {
 		return moneymodule.Payment{}, err
 	}
-	if err := h.p.resolvePaymentTarget(ctx, pay); err != nil {
+	if err := h.p.resolvePaymentTarget(ctx, pay, live); err != nil {
 		return moneymodule.Payment{}, err
 	}
 	return pay, nil
@@ -473,22 +486,43 @@ func (h hostedStripe) CreateRefund(ctx context.Context, account string, live boo
 // resolvePaymentTarget reads the immutable G8 hosted claim + order (or, for G7
 // bounded subscription payments, the paid period PurchaseDbo) in a standalone
 // read-only transaction during moneymodule's Fetch phase (before exactlyonce
-// wraps the engine transaction in its read-only adapter).
-func (p *Product) resolvePaymentTarget(ctx context.Context, pay moneymodule.Payment) error {
+// wraps the engine transaction in its read-only adapter). For real Stripe G7
+// subscription invoice PaymentIntents (which carry empty Metadata), it first
+// resolves the owning subscription metadata via ListInvoicePayments ->
+// ReadInvoiceSubscription (-> ReadSubscriptionMetadata) outside the Firestore
+// transaction.
+func (p *Product) resolvePaymentTarget(ctx context.Context, pay moneymodule.Payment, live bool) error {
 	if _, ok := p.targets.Load(pay.ID); ok {
 		return nil
 	}
+	space := pay.Metadata[stripemeta.KeySpace]
+	ref := pay.Metadata[stripemeta.KeyRef]
 	var target hostedTarget
 	err := p.cfg.GrantSource.Store.Database().RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
 		target, err = p.readHostedTargetTx(ctx, tx, pay.ID)
-		if err != nil || target.found {
+		if err != nil || target.found || space == "" {
 			return err
 		}
-		target, err = p.readSubscriptionTargetTx(ctx, tx, pay)
+		target, err = p.readSubscriptionTargetTx(ctx, tx, pay.ID, space, ref)
 		return err
 	})
 	if err != nil {
 		return err
+	}
+	if !target.found && space == "" {
+		space, ref, err = p.resolveSubscriptionOwner(ctx, pay.ID, live)
+		if err != nil {
+			return err
+		}
+		if space != "" {
+			err = p.cfg.GrantSource.Store.Database().RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
+				target, err = p.readSubscriptionTargetTx(ctx, tx, pay.ID, space, ref)
+				return err
+			})
+			if err != nil {
+				return err
+			}
+		}
 	}
 	if target.found {
 		p.targets.Store(pay.ID, target)
@@ -496,19 +530,59 @@ func (p *Product) resolvePaymentTarget(ctx context.Context, pay moneymodule.Paym
 	return nil
 }
 
-func (p *Product) readSubscriptionTargetTx(ctx context.Context, tx dal.ReadTransaction, pay moneymodule.Payment) (hostedTarget, error) {
-	space := pay.Metadata[stripemeta.KeySpace]
-	ref := pay.Metadata[stripemeta.KeyRef]
+func (p *Product) resolveSubscriptionOwner(ctx context.Context, pi string, live bool) (space, ref string, err error) {
+	if p.cfg.Subscriptions == nil || p.cfg.Subscriptions.Stripe == nil {
+		return "", "", nil
+	}
+	reader, ok := p.cfg.Subscriptions.Stripe(live).(subscriptionInvoiceReader)
+	if !ok {
+		return "", "", nil
+	}
+	invoices, more, err := reader.ListInvoicePayments(ctx, pi, live)
+	if err != nil {
+		return "", "", err
+	}
+	if more {
+		return "", "", fmt.Errorf("%w: payment %s attached to more than %d invoice payments", s.ErrConflict, pi, len(invoices))
+	}
+	for _, inv := range invoices {
+		subID, md, err := reader.ReadInvoiceSubscription(ctx, inv, live)
+		if err != nil {
+			return "", "", err
+		}
+		if md[stripemeta.KeySpace] == "" && subID != "" {
+			md, err = reader.ReadSubscriptionMetadata(ctx, subID, live)
+			if err != nil {
+				return "", "", err
+			}
+		}
+		if md[stripemeta.KeyProduct] != "" && md[stripemeta.KeyProduct] != ProductID {
+			continue
+		}
+		sp := md[stripemeta.KeySpace]
+		if sp == "" {
+			continue
+		}
+		rf := md[stripemeta.KeyRef]
+		if space != "" && (space != sp || ref != rf) {
+			return "", "", fmt.Errorf("%w: payment %s has conflicting invoice owners", s.ErrConflict, pi)
+		}
+		space, ref = sp, rf
+	}
+	return space, ref, nil
+}
+
+func (p *Product) readSubscriptionTargetTx(ctx context.Context, tx dal.ReadTransaction, pi, space, ref string) (hostedTarget, error) {
 	if coretypes.ValidateSpaceID(coretypes.SpaceID(space)) != nil || strings.HasPrefix(ref, "show:") {
 		return hostedTarget{}, nil
 	}
-	rows, err := purchaseRows(ctx, tx, space, "paymentID", pay.ID)
+	rows, err := purchaseRows(ctx, tx, space, "paymentID", pi)
 	if err != nil || len(rows) != 1 {
 		return hostedTarget{}, err
 	}
 	id, ok := rows[0].Key().ID.(string)
 	row := rows[0].Data().(*dbo4qnastage.PurchaseDbo)
-	if !ok || !validID(id) || row.PaymentID != pay.ID || !validSubRef(row.OrderID) || (ref != "" && row.OrderID != ref) {
+	if !ok || !validID(id) || row.PaymentID != pi || !validSubRef(row.OrderID) || (ref != "" && row.OrderID != ref) {
 		return hostedTarget{}, nil
 	}
 	return hostedTarget{
