@@ -59,15 +59,6 @@ func (h *syntheticHost) PrepareGrant(ctx context.Context, tx dal.ReadwriteTransa
 	r.OrderID, r.InvoiceID, r.PaymentID, r.Payment = o.ID, invoice.ID, invoice.PaymentID, &paid
 	return func() error { return tx.Set(ctx, record.NewRecordWithData(railKey(), &r)) }, nil
 }
-func (h *syntheticHost) PrepareStop(ctx context.Context, tx dal.ReadwriteTransaction, scope s.Scope, id string) (time.Time, func() error, error) {
-	if scope != h.order.Scope || h.order.ID != id {
-		return time.Time{}, nil, s.ErrConflict
-	}
-	if _, err := readRail(ctx, tx); err != nil {
-		return time.Time{}, nil, err
-	}
-	return h.now(), func() error { return nil }, nil
-}
 
 type nativeReturnRunner struct {
 	db dal.DB
@@ -154,11 +145,8 @@ func (r nativeReturnRunner) RunAction(ctx context.Context, act exactlyonce.Actio
 
 func TestNativePurchaseStoreJourney(t *testing.T) {
 	registerQnAStageWallet(t)
-	for _, scenario := range []string{"pack5", "weekly", "before-settlement", "grant-during-fence", "reserved-reversal", "live-reversal"} {
+	for _, scenario := range []string{"pack5", "before-settlement", "grant-during-fence", "reserved-reversal", "live-reversal"} {
 		plan := "pack5"
-		if scenario == "weekly" {
-			plan = "weekly"
-		}
 		t.Run(scenario, func(t *testing.T) {
 			e := newEnv(t)
 			ctx := t.Context()
@@ -177,7 +165,7 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 				}
 				return tx.Insert(ctx, record.NewRecordWithData(railKey(), &fixtureRail{}))
 			}))
-			services, err := a.NewServices(e.db, h, h, h.hosted, h, nativeReturnRunner{db: e.db, h: h}, e.clock.now)
+			services, err := a.NewServices(e.db, h, h.hosted, h, nativeReturnRunner{db: e.db, h: h}, e.clock.now)
 			require.NoError(t, err)
 			h.actual, h.service = services.Store, services.Commerce
 			opts := options(e.clock, 3)

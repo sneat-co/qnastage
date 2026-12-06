@@ -18,14 +18,11 @@ var errRail = errors.New("test authority unavailable")
 type paymentPorts struct {
 	FundingAuthority
 	ShowEvidence
-	order          s.Order
-	at             time.Time
-	orderErr       error
-	openErr        error
-	stopErr        error
-	prepareStopErr error
-	ackErr         error
-	check          func(context.Context) error
+	order    s.Order
+	at       time.Time
+	orderErr error
+	openErr  error
+	check    func(context.Context) error
 }
 
 func (a *paymentPorts) Order(context.Context, string) (s.Order, error) { return a.order, a.orderErr }
@@ -37,10 +34,6 @@ func (a *paymentPorts) CheckFunding(ctx context.Context, _ dal.ReadTransaction, 
 }
 func (a *paymentPorts) Open(context.Context, string) (string, error) {
 	return "test-checkout", a.openErr
-}
-func (a *paymentPorts) StopRenewal(context.Context, string) error { return a.stopErr }
-func (a *paymentPorts) PrepareStop(context.Context, dal.ReadwriteTransaction, s.Scope, string) (time.Time, func() error, error) {
-	return a.at, func() error { return a.ackErr }, a.prepareStopErr
 }
 
 type paymentSetup struct {
@@ -128,7 +121,7 @@ func newPaymentSetup(t *testing.T, plan string) *paymentSetup {
 		OrderID: a.order.ID, ID: "in_1", PaymentID: "pi_1", Scope: scope, Offer: offer, PaidAt: at, Start: at, End: end,
 	}))
 	env := &paymentSetup{Store: store, db: db, a: a, lot: book[0]}
-	env.payments = &commercePayments{Store: store, hosted: a, stop: a, runner: stubReturnRunner{env: env}}
+	env.payments = &commercePayments{Store: store, opener: a, runner: stubReturnRunner{env: env}}
 	env.save(t)
 	return env
 }

@@ -6,28 +6,23 @@ import (
 	"time"
 
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 	cp "github.com/sneat-co/paymentus/backend/contract4paymentus"
-	"github.com/sneat-co/paymentus/backend/exactlyonce"
 	"github.com/sneat-co/paymentus/backend/paymentreversal"
+	"github.com/sneat-co/paymentus/backend/stripesubs"
+	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 )
 
-// HostedRail opens a Stripe hosted checkout URL and stops bounded subscriptions
-// (C-Q2 moves subscription stopping onto G7 stripesubs).
-type HostedRail interface {
+// CheckoutOpener opens a hosted one-off pack checkout URL for an admitted order.
+// Bounded subscriptions use G7 stripesubs directly (SaveCard / Cancel).
+type CheckoutOpener interface {
 	Open(context.Context, string) (string, error)
-	StopRenewal(context.Context, string) error
-}
-
-// StopAuthority records a bounded subscription's acknowledged stop time
-// (retained for C-Q2).
-type StopAuthority interface {
-	PrepareStop(context.Context, dal.ReadwriteTransaction, s.Scope, string) (effective time.Time, commit func() error, err error)
 }
 
 // Services groups AskStage's purchase store, commerce facade, and show booking
-// port backed by Paymentus's G8 K5b OnReturn action.
+// port backed by Paymentus's G8 K5b OnReturn and G7 stripesubs actions.
 type Services struct {
 	Store    *Store
 	Commerce *s.Service
@@ -36,32 +31,31 @@ type Services struct {
 
 type commercePayments struct {
 	*Store
-	hosted HostedRail
-	stop   StopAuthority
+	opener CheckoutOpener
 	runner ActionRunner
 }
 
 // NewServices builds AskStage's purchase store, booking port and showpurchase
-// commerce service backed by Paymentus's K5b OnReturn action.
-func NewServices(db dal.DB, funding FundingAuthority, stop StopAuthority, hosted HostedRail, evidence ShowEvidence, runner ActionRunner, now func() time.Time, admission ...s.AdmissionPolicy) (Services, error) {
+// commerce service backed by Paymentus's G8 K5b OnReturn and G7 Cancel actions.
+func NewServices(db dal.DB, funding FundingAuthority, opener CheckoutOpener, evidence ShowEvidence, runner ActionRunner, now func() time.Time, admission ...s.AdmissionPolicy) (Services, error) {
 	store, err := NewStore(db, funding, now)
 	if err != nil {
 		return Services{}, err
 	}
-	if stop == nil || hosted == nil || runner == nil {
+	if opener == nil || runner == nil {
 		return Services{}, s.ErrInvalid
 	}
 	booking, err := store.ShowReservations(evidence)
 	if err != nil {
 		return Services{}, err
 	}
-	pay := &commercePayments{Store: store, hosted: hosted, stop: stop, runner: runner}
+	pay := &commercePayments{Store: store, opener: opener, runner: runner}
 	commerce, err := s.NewService(store, pay, now, admission...)
 	return Services{Store: store, Commerce: commerce, Bookings: booking}, err
 }
 
 func (c *commercePayments) Checkout(ctx context.Context, order s.Order) (string, error) {
-	url, err := c.hosted.Open(ctx, order.ID)
+	url, err := c.opener.Open(ctx, order.ID)
 	if errors.Is(err, cp.ErrTestHostedExpired) {
 		return "", s.ErrCheckoutExpiredUnpaid
 	}
@@ -101,10 +95,7 @@ func (c *commercePayments) Quote(ctx context.Context, scope s.Scope, id string) 
 
 func (c *commercePayments) Confirm(ctx context.Context, scope s.Scope, id, key, rev string) (s.Quote, error) {
 	if _, err := c.runner.RunAction(ctx, ReturnRequestAction(key, scope, id, rev)); err != nil {
-		if errors.Is(err, exactlyonce.ErrRefused) {
-			return s.Quote{}, s.ErrConflict
-		}
-		return s.Quote{}, err
+		return s.Quote{}, mapActionErr(err)
 	}
 	var q s.Quote
 	err := c.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
@@ -125,46 +116,31 @@ func (c *commercePayments) Confirm(ctx context.Context, scope s.Scope, id, key, 
 	return q, err
 }
 
-func (c *commercePayments) Stop(ctx context.Context, scope s.Scope, orderID, _ string) error {
-	o, err := c.funding.Order(ctx, orderID)
+// Stop cancels a G7 bounded subscription at period end through stripesubs's
+// subscription_cancel action. The cancel stamps MetadataGateCanceled at Stripe,
+// and the resulting subscription fact marks the period stopped.
+func (c *commercePayments) Stop(ctx context.Context, scope s.Scope, orderID, key string) error {
+	if !validScope(scope) || !validSubRef(orderID) || key == "" {
+		return s.ErrInvalid
+	}
+	var sub dbo4qnastage.SubscriptionDbo
+	err := c.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		return tx.Get(ctx, record.NewRecordWithData(subscriptionKey(scope.SpaceID, orderID), &sub))
+	})
+	if record.IsNotFound(err) {
+		return s.ErrConflict
+	}
 	if err != nil {
 		return err
 	}
-	if o.Scope != scope || o.ID != orderID || !o.Offer.Recurring() {
+	if sub.SubscriberUserID != scope.PayerUserID || sub.SubscriptionID == "" {
 		return s.ErrConflict
 	}
-	if err = c.hosted.StopRenewal(ctx, orderID); err != nil {
-		return err
-	}
-	return c.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		at, ack, err := c.stop.PrepareStop(ctx, tx, scope, orderID)
-		if err != nil {
-			return err
-		}
-		if ack == nil || at.IsZero() {
-			return s.ErrConflict
-		}
-		b, err := readList(ctx, tx, scope, "orderID", orderID)
-		if err != nil {
-			return err
-		}
-		changed := []int{}
-		for i := range b {
-			if b[i].StoppedAt == nil {
-				changed = append(changed, i)
-			}
-		}
-		if err = b.StopOrder(scope, orderID, at); err != nil {
-			return err
-		}
-		if err = ack(); err != nil {
-			return err
-		}
-		for _, i := range changed {
-			if err := writeOne(ctx, tx, b[i]); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	_, err = c.runner.RunAction(ctx, CancelSubscriptionAction(key, stripesubs.Command{
+		Space:        scope.SpaceID,
+		Ref:          orderID,
+		Live:         sub.Live,
+		Subscription: sub.SubscriptionID,
+	}, true))
+	return mapActionErr(err)
 }

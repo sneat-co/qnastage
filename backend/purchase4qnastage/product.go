@@ -20,6 +20,7 @@ import (
 	"github.com/sneat-co/paymentus/backend/moneymodule"
 	"github.com/sneat-co/paymentus/backend/paymentreversal"
 	"github.com/sneat-co/paymentus/backend/stripemeta"
+	"github.com/sneat-co/paymentus/backend/stripesubs"
 	"github.com/sneat-co/paymentus/backend/wallets"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
@@ -79,6 +80,9 @@ type ProductConfig struct {
 	// Referrals optionally enables the G5 referral_commission action via
 	// moneymodule.WithEarningHold.
 	Referrals *ReferralHoldConfig
+	// Subscriptions optionally enables G7 bounded host subscriptions with K7b
+	// RenewalGate (plan generic-paymentus, lane C-Q2).
+	Subscriptions *SubscriptionsConfig
 	// Now is the clock (defaults to Store.now).
 	Now func() time.Time
 }
@@ -88,6 +92,7 @@ type ProductConfig struct {
 type Product struct {
 	Capability *capabilities.Product
 	money      *moneymodule.Module[policyState]
+	subs       *stripesubs.Module
 	cfg        ProductConfig
 	targets    sync.Map // immutable pi -> hostedTarget resolved in Fetch
 }
@@ -141,12 +146,23 @@ func NewProduct(cfg ProductConfig) (*Product, error) {
 		}
 		actions = append(actions, refAction)
 	}
+	events := []capabilities.Route{money.Route()}
 	tasks := append(money.Tasks(), returnTask)
+	if cfg.Subscriptions != nil {
+		subs, err := p.newSubscriptionsModule(*cfg.Subscriptions)
+		if err != nil {
+			return nil, err
+		}
+		p.subs = subs
+		events = append(events, subs.Events...)
+		tasks = append(tasks, subs.Tasks...)
+		actions = append(actions, subs.Actions...)
+	}
 	p.Capability, err = capabilities.NewProduct(capabilities.Spec{
 		ID:           ProductID,
 		Currencies:   []string{"EUR"},
 		TopUpAllowed: true,
-		Events:       []capabilities.Route{money.Route()},
+		Events:       events,
 		Tasks:        tasks,
 		Actions:      actions,
 	})

@@ -127,30 +127,11 @@ func (e *emulatorFunding) CheckFunding(_ context.Context, _ dal.ReadTransaction,
 // paying wallet; never the show space.
 const payerPersonalSpace = "payerpersonal1"
 
-func (e *emulatorFunding) PrepareStop(_ context.Context, _ dal.ReadwriteTransaction, scope s.Scope, order string) (time.Time, func() error, error) {
-	if !e.stopped || scope != e.order.Scope || order != e.order.ID {
-		return time.Time{}, nil, s.ErrConflict
-	}
-	return e.at, func() error { return nil }, nil
-}
 func (e *emulatorFunding) Open(_ context.Context, id string) (string, error) {
 	if id != e.order.ID {
 		return "", s.ErrConflict
 	}
 	return "https://checkout.stripe.com/c/pay/synthetic", nil
-}
-func (e *emulatorFunding) VerifyReturnEligible(_ context.Context, paid p.TestHostedPayment) error {
-	if paid.InvoiceID != e.invoice.ID || paid.PaymentID != e.invoice.PaymentID || paid.OrderID != e.order.ID {
-		return s.ErrConflict
-	}
-	return nil
-}
-func (e *emulatorFunding) StopRenewal(_ context.Context, id string) error {
-	if id != e.order.ID {
-		return s.ErrConflict
-	}
-	e.stopped = true
-	return nil
 }
 
 type emulatorReturnRunner struct {
@@ -180,13 +161,6 @@ func (r emulatorReturnRunner) RunAction(ctx context.Context, act exactlyonce.Act
 	q, err := lot.QuoteReturn(r.now())
 	if err != nil || q.Revision != rev || q.RefundCents <= 0 {
 		return exactlyonce.Result{}, exactlyonce.ErrRefused
-	}
-	stopOrder := ""
-	if lot.Offer.Recurring() {
-		stopOrder = lot.OrderID
-		if err := r.ports.StopRenewal(ctx, stopOrder); err != nil {
-			return exactlyonce.Result{}, err
-		}
 	}
 	err = r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		ctx = wallets.WithTxScope(ctx)
@@ -219,10 +193,6 @@ func (r emulatorReturnRunner) RunAction(ctx context.Context, act exactlyonce.Act
 		if err != nil {
 			return err
 		}
-		if stopOrder != "" {
-			now := r.now()
-			row.StoppedAt = &now
-		}
 		row.Closed = true
 		row.PendingReturn = nil
 		row.ReturnReceipt = &dbo4qnastage.PurchaseReturn{Revision: q.Revision, RefundCents: q.RefundCents, Remaining: q.Remaining}
@@ -243,7 +213,7 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 	for _, tc := range []struct {
 		plan   string
 		refund int64
-	}{{"pack5", 5600}, {"weekly", 1700}} {
+	}{{"pack5", 5600}} {
 		t.Run(tc.plan, func(t *testing.T) {
 			ctx := t.Context()
 			db := emulatorDB(t)
@@ -286,7 +256,7 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 				return nil
 			}}
 			var svcStore *store.Store
-			services, err := store.NewServices(db, ports, ports, ports, evidence, emulatorReturnRunner{db: db, ports: ports, store: &svcStore, now: now}, now)
+			services, err := store.NewServices(db, ports, ports, evidence, emulatorReturnRunner{db: db, ports: ports, store: &svcStore, now: now}, now)
 			require.NoError(t, err)
 			svcStore = services.Store
 			keys, err := s.NewQuoteKeys("local", map[string][]byte{"local": bytes.Repeat([]byte{7}, 32)})

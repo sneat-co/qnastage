@@ -89,12 +89,6 @@ func (noopEffects) Enqueue(context.Context, string, time.Duration, map[string]st
 	return nil
 }
 
-type zeroStopAuthority struct{}
-
-func (zeroStopAuthority) PrepareStop(context.Context, dal.ReadwriteTransaction, s.Scope, string) (time.Time, func() error, error) {
-	return time.Time{}, nil, nil
-}
-
 func TestCommercePaymentsFullCoverage(t *testing.T) {
 	ctx := t.Context()
 
@@ -142,11 +136,11 @@ func TestCommercePaymentsFullCoverage(t *testing.T) {
 	require.ErrorIs(t, err, s.ErrConflict)
 
 	badS1DB := &Store{db: closedInventoryReader{tx: corruptReadTx{err: errRail}}, funding: e.a, now: e.now}
-	badPay := &commercePayments{Store: badS1DB, hosted: e.a, stop: e.a, runner: errRunner{err: errRail}}
+	badPay := &commercePayments{Store: badS1DB, opener: e.a, runner: errRunner{err: errRail}}
 	// Inject S1 read failure after purchase read succeeds.
 	s1FailPay := &commercePayments{
 		Store:  &Store{db: s1FailDB{DB: e.db, s1Key: paymentreversal.Key(e.lot.PaymentID).String(), err: errRail}, funding: e.a, now: e.now},
-		hosted: e.a, stop: e.a, runner: errRunner{},
+		opener: e.a, runner: errRunner{},
 	}
 	_, err = s1FailPay.Quote(ctx, e.lot.Scope, e.lot.ID)
 	require.ErrorIs(t, err, errRail)
@@ -154,56 +148,37 @@ func TestCommercePaymentsFullCoverage(t *testing.T) {
 	// Confirm: non-refused runner err, post-action readScoped err, default (neither closed nor pending) -> ErrConflict.
 	_, err = badPay.Confirm(ctx, e.lot.Scope, e.lot.ID, "k", "1")
 	require.ErrorIs(t, err, errRail)
-	noopConfirm := &commercePayments{Store: e.Store, hosted: e.a, stop: e.a, runner: errRunner{err: nil}}
+	noopConfirm := &commercePayments{Store: e.Store, opener: e.a, runner: errRunner{err: nil}}
 	_, err = noopConfirm.Confirm(ctx, e.lot.Scope, "missing", "k", "1")
 	require.ErrorIs(t, err, s.ErrConflict)
 	_, err = noopConfirm.Confirm(ctx, e.lot.Scope, e.lot.ID, "k", "1")
 	require.ErrorIs(t, err, s.ErrConflict)
 
-	// Stop: Order err, scope/non-recurring conflict, StopRenewal err, PrepareStop err, zero ack, readList err, StopOrder err, ack err, write err, and success + idempotent replay.
-	e.a.orderErr = errRail
-	require.ErrorIs(t, e.payments.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"), errRail)
-	e.a.orderErr = nil
-	require.ErrorIs(t, e.payments.Stop(ctx, e.lot.Scope, "wrong", "k"), s.ErrConflict)
-	e.a.stopErr = errRail
-	require.ErrorIs(t, e.payments.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"), errRail)
-	e.a.stopErr = nil
-	e.a.prepareStopErr = errRail
-	require.ErrorIs(t, e.payments.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"), errRail)
-	e.a.prepareStopErr = nil
+	// Stop (G7 stripesubs Cancel action): invalid args, missing sub, DB read error, wrong payer/no subID, refused action, runner error, success.
+	require.ErrorIs(t, noopConfirm.Stop(ctx, s.Scope{}, e.lot.OrderID, "k"), s.ErrInvalid)
+	require.ErrorIs(t, noopConfirm.Stop(ctx, e.lot.Scope, "bad-ref!", "k"), s.ErrInvalid)
+	require.ErrorIs(t, noopConfirm.Stop(ctx, e.lot.Scope, e.lot.OrderID, ""), s.ErrInvalid)
+	require.ErrorIs(t, noopConfirm.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"), s.ErrConflict)
+	require.ErrorIs(t, badPay.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"), errRail)
 
-	zeroStopPay := &commercePayments{Store: e.Store, hosted: e.a, stop: zeroStopAuthority{}, runner: errRunner{}}
-	require.ErrorIs(t, zeroStopPay.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"), s.ErrConflict)
+	subKey := subscriptionKey(e.lot.Scope.SpaceID, e.lot.OrderID)
+	require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(subKey, &dbo4qnastage.SubscriptionDbo{
+			StartRef: e.lot.OrderID, SubscriberUserID: "other_payer", SubscriptionID: "sub_1",
+		}))
+	}))
+	require.ErrorIs(t, noopConfirm.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"), s.ErrConflict)
 
-	e.a.ackErr = errRail
-	require.ErrorIs(t, e.payments.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"), errRail)
-	e.a.ackErr = nil
-
-	// readList error in Stop.
-	readFailStop := &commercePayments{
-		Store:  &Store{db: rwFailDB{DB: e.db, queryErr: errRail}, funding: e.a, now: e.now},
-		hosted: e.a, stop: e.a, runner: errRunner{},
-	}
-	require.ErrorIs(t, readFailStop.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"), errRail)
-
-	// writeOne error in Stop.
-	setFailStop := &commercePayments{
-		Store:  &Store{db: rwFailDB{DB: e.db, setErr: errRail}, funding: e.a, now: e.now},
-		hosted: e.a, stop: e.a, runner: errRunner{},
-	}
-	require.ErrorIs(t, setFailStop.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"), errRail)
-
-	// StopOrder error (no matching purchases for order in space).
-	emptyScope := s.Scope{SpaceID: "empty1", PayerUserID: "payer"}
-	emptyOrder := e.a.order
-	emptyOrder.Scope = emptyScope
-	eEmpty := newPaymentSetup(t, "weekly")
-	eEmpty.a.order = emptyOrder
-	require.ErrorIs(t, eEmpty.payments.Stop(ctx, emptyScope, emptyOrder.ID, "k"), s.ErrConflict)
-
-	// Successful Stop + idempotent second Stop (already StoppedAt != nil).
-	require.NoError(t, e.payments.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"))
-	require.NoError(t, e.payments.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"))
+	require.NoError(t, e.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(subKey, &dbo4qnastage.SubscriptionDbo{
+			StartRef: e.lot.OrderID, SubscriberUserID: e.lot.Scope.PayerUserID, SubscriptionID: "sub_1", Live: true,
+		}))
+	}))
+	refusedStop := &commercePayments{Store: e.Store, opener: e.a, runner: errRunner{err: exactlyonce.ErrRefused}}
+	require.ErrorIs(t, refusedStop.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"), s.ErrConflict)
+	errStop := &commercePayments{Store: e.Store, opener: e.a, runner: errRunner{err: errRail}}
+	require.ErrorIs(t, errStop.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"), errRail)
+	require.NoError(t, noopConfirm.Stop(ctx, e.lot.Scope, e.lot.OrderID, "k"))
 }
 
 type s1FailDB struct {

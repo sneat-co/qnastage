@@ -944,18 +944,18 @@ func TestAskStageProductGuardsAndCommerceServices(t *testing.T) {
 	})
 	require.ErrorIs(t, err, moneymodule.ErrFundingNotBooked)
 
-	// Commerce NewServices wiring on K5b ActionRunner.
+	// Commerce NewServices wiring on K5b ActionRunner + G7 Cancel.
 	e := newPaymentSetup(t, "pack5")
-	_, err = NewServices(nil, e.a, e.a, e.a, e.a, r.runner, e.now)
+	_, err = NewServices(nil, e.a, e.a, e.a, r.runner, e.now)
 	require.ErrorIs(t, err, s.ErrInvalid)
-	_, err = NewServices(e.db, e.a, nil, e.a, e.a, r.runner, e.now)
+	_, err = NewServices(e.db, e.a, nil, e.a, r.runner, e.now)
 	require.ErrorIs(t, err, s.ErrInvalid)
-	_, err = NewServices(e.db, e.a, e.a, e.a, nil, r.runner, e.now)
+	_, err = NewServices(e.db, e.a, e.a, nil, r.runner, e.now)
 	require.ErrorIs(t, err, s.ErrInvalid)
-	_, err = NewServices(e.db, e.a, e.a, e.a, e.a, nil, e.now)
+	_, err = NewServices(e.db, e.a, e.a, e.a, nil, e.now)
 	require.ErrorIs(t, err, s.ErrInvalid)
 
-	svcs, err := NewServices(r.db, &paymentPorts{at: r.now}, &paymentPorts{at: r.now}, &paymentPorts{at: r.now}, &paymentPorts{at: r.now}, r.runner, func() time.Time { return r.now })
+	svcs, err := NewServices(r.db, &paymentPorts{at: r.now}, &paymentPorts{at: r.now}, &paymentPorts{at: r.now}, r.runner, func() time.Time { return r.now })
 	require.NoError(t, err)
 	const (
 		showSpace = "spacecomm1"

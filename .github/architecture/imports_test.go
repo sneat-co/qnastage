@@ -64,6 +64,13 @@ func allowed(file, dependency string) bool {
 	if paymentusCapabilities[dependency] && paymentusConsumers[dir] {
 		return true
 	}
+	// G7 stripesubs exposes stripeplumbing types directly in its public hook
+	// signatures (Approval.Approved() -> stripeplumbing.SubscriptionPrice,
+	// SaveCard/UpdateCard -> stripeplumbing.SetupCheckout). Allow stripeplumbing
+	// in purchase4qnastage only, keeping stripeplumbing/internal forbidden.
+	if dependency == paymentus+"stripeplumbing" && dir == "purchase4qnastage" {
+		return true
+	}
 	// Paymentus's hosted TEST contract takes a provider client and test owner
 	// metadata. Only payment/purchase/API tests compose that client with their
 	// offline HTTP transport; Go does not compile them into application packages.
@@ -139,7 +146,8 @@ func TestCapabilityBoundary(t *testing.T) {
 		{"purchase4qnastage/product_test.go", paymentus + "stripemeta/stripemetatest", true},
 		{"api4qnastage/hosted.go", paymentus + "stripeplumbing", false},
 		{"api4qnastage/hosted.go", paymentus + "stripemeta/stripemetatest", false},
-		{"purchase4qnastage/product.go", paymentus + "stripeplumbing", false},
+		{"purchase4qnastage/product.go", paymentus + "stripeplumbing", true},
+		{"purchase4qnastage/product.go", paymentus + "stripeplumbing/internal", false},
 		{"purchase4qnastage/product.go", paymentus + "stripemeta/stripemetatest", false},
 		{"internal/helper.go", paymentus + "stripeplumbing", false},
 		{"internal/helper_test.go", paymentus + "stripeplumbing", false},
