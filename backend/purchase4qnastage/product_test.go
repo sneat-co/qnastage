@@ -191,8 +191,9 @@ func newProductRig(t *testing.T) *productRig {
 		refs:   &fakeReferrals{rec: fixedReferrer(now.Add(-24 * time.Hour))},
 		spaces: &fakeSpaces{spaces: map[string]string{"payer": "personalpayer", "partner": partnerSpace}},
 		offers: mapOffers{
-			"qnastage_pack5_2500": {Plan: "pack5", Tier: "0", Units: 5, PaidCents: 2500, SingleCents: 500},
-			"qnastage_pack5_0_v2": {Plan: "pack5", Tier: "0", Units: 5, PaidCents: 7500, SingleCents: 1900},
+			"qnastage_pack5_2500":   {Plan: "pack5", Tier: "0", Units: 5, PaidCents: 2500, SingleCents: 500},
+			"qnastage_pack5_250000": {Plan: "pack5", Tier: "0", Units: 5, PaidCents: 250000, SingleCents: 50000},
+			"qnastage_pack5_0_v2":   {Plan: "pack5", Tier: "0", Units: 5, PaidCents: 7500, SingleCents: 1900},
 		},
 	}
 	clock := func() time.Time { return r.now }
@@ -821,6 +822,88 @@ func TestAskStageG5ReferralHoldAndG2Clawback(t *testing.T) {
 	r.drainTasks()
 	// 50% of 50 = 25 clawed back on reconcile -> 100 (pi1 + piDispWon) + 25 (piLate) = 125!
 	require.Equal(t, int64(125), r.walletCard(partnerSpace).Held)
+}
+
+// Blocker 1: EUR 2,500 pack5 under referrer Alice (10%) -> Show #1 delivered (EUR 50 = 5000) ->
+// Show #2 delivered (second EUR 50 = 5000 on the SAME pi_ in Alice's space, EUR 100 = 10000 total) ->
+// 40% refund (EUR 1,000) claws back EUR 20 (2000) from EACH hold -> open dispute claws back all ->
+// won dispute + failed refund restores BOTH holds back to EUR 50 each (EUR 100 total) ->
+// Show #3 delivered after S1 exists attaches a 3rd EUR 50 hold (EUR 150 total).
+func TestAskStageG5MultiShowPackSameReferrerHolds(t *testing.T) {
+	r := newProductRig(t)
+	const (
+		showSpace = "spacemulti1"
+		payer     = "payer"
+		orderID   = "ord_multi_1"
+		invoiceID = "in_multi_1"
+		pi        = "pi_AskStageMulti0001"
+	)
+	r.grantPack(showSpace, payer, orderID, invoiceID, pi, "qnastage_pack5_250000", 250000)
+	r.deliverShows(showSpace, invoiceID, "mshow1", "mshow2")
+
+	rep, err := NewReferralReporter(r.store, *r.product.cfg.Referrals, r.runner)
+	require.NoError(t, err)
+
+	readEarning := func(showID string) walletdbo.EarningDbo {
+		t.Helper()
+		var e walletdbo.EarningDbo
+		key := record.NewKeyWithParentAndID(record.NewKeyWithParentAndID(coretypes.NewSpaceKey(partnerSpace), "ext", "paymentus"), "earnings", ReferralEarningID(showSpace, showID))
+		require.NoError(t, r.db.Get(t.Context(), record.NewRecordWithData(key, &e)))
+		return e
+	}
+
+	// Show #1 delivered -> EUR 50 (5000) held in Alice's space.
+	require.NoError(t, rep.ReportDelivered(t.Context(), dal4qnastage.ShowRef{SpaceID: showSpace, ShowID: "mshow1"}))
+	require.Equal(t, int64(5000), r.walletCard(partnerSpace).Held)
+	require.Len(t, r.readPurchase(showSpace, invoiceID).ReferralHolds, 1)
+
+	// Show #2 delivered -> second EUR 50 (5000) held on SAME pi_ in Alice's space (EUR 100 total).
+	require.NoError(t, rep.ReportDelivered(t.Context(), dal4qnastage.ShowRef{SpaceID: showSpace, ShowID: "mshow2"}))
+	require.Equal(t, int64(10000), r.walletCard(partnerSpace).Held)
+	row := r.readPurchase(showSpace, invoiceID)
+	require.Len(t, row.ReferralHolds, 2)
+	require.Equal(t, "mshow1", row.ReferralHolds[0].ShowID)
+	require.Equal(t, "mshow2", row.ReferralHolds[1].ShowID)
+
+	// 40% refund (EUR 1,000 of EUR 2,500) -> claws back EUR 20 (2000) from EACH hold (Held: 10000 -> 6000).
+	r.stripe.setRefunds(pi, moneymodule.Refund{ID: "re_m40", Status: moneymodule.RefundSucceeded, Amount: 100000})
+	_, err = r.dispatchEvent("refund.created", map[string]any{
+		"id": "re_m40", "object": "refund", "payment_intent": pi, "status": "succeeded",
+		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, int64(6000), r.walletCard(partnerSpace).Held)
+	require.Equal(t, int64(2000), readEarning("mshow1").ReversedMinor)
+	require.Equal(t, int64(2000), readEarning("mshow2").ReversedMinor)
+
+	// Dispute opens (EUR 2,500) -> claws back remaining EUR 30 from EACH hold (Held: 6000 -> 0).
+	r.stripe.setDispute(pi, moneymodule.DisputeFacts{Open: true, Out: 250000})
+	_, err = r.dispatchEvent("charge.dispute.created", map[string]any{
+		"id": "dp_m1", "object": "dispute", "payment_intent": pi,
+		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, int64(0), r.walletCard(partnerSpace).Held)
+	require.Equal(t, int64(5000), readEarning("mshow1").ReversedMinor)
+	require.Equal(t, int64(5000), readEarning("mshow2").ReversedMinor)
+
+	// Dispute won + refund failed (0 out) -> restores BOTH holds to EUR 50 each (Held: 0 -> 10000).
+	r.stripe.setDispute(pi, moneymodule.DisputeFacts{Open: false, Lost: false, Out: 0})
+	r.stripe.setRefunds(pi, moneymodule.Refund{ID: "re_m40", Status: moneymodule.RefundFailed, Amount: 100000})
+	_, err = r.dispatchEvent("charge.dispute.closed", map[string]any{
+		"id": "dp_m1", "object": "dispute", "payment_intent": pi,
+		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, int64(10000), r.walletCard(partnerSpace).Held)
+	require.Zero(t, readEarning("mshow1").ReversedMinor)
+	require.Zero(t, readEarning("mshow2").ReversedMinor)
+
+	// Show #3 delivered AFTER S1 already exists -> appends a 3rd hold leg on the same S1 (Held: 10000 -> 15000).
+	r.deliverShows(showSpace, invoiceID, "mshow3")
+	require.NoError(t, rep.ReportDelivered(t.Context(), dal4qnastage.ShowRef{SpaceID: showSpace, ShowID: "mshow3"}))
+	require.Equal(t, int64(15000), r.walletCard(partnerSpace).Held)
+	require.Len(t, r.readPurchase(showSpace, invoiceID).ReferralHolds, 3)
 }
 
 func TestAskStageProductGuardsAndCommerceServices(t *testing.T) {

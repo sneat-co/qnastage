@@ -22,6 +22,7 @@ import (
 	"github.com/sneat-co/paymentus/backend/stripeevents"
 	"github.com/sneat-co/paymentus/backend/stripemeta"
 	"github.com/sneat-co/paymentus/backend/stripeplumbing"
+	"github.com/sneat-co/paymentus/backend/wallets/walletdbo"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	p4q "github.com/sneat-co/qnastage/backend/purchase4qnastage"
@@ -211,11 +212,14 @@ func TestAskStageGenericPaymentusOnFirestoreEmulator(t *testing.T) {
 		Scope:       "emulators",
 		Store:       store,
 		GrantSource: &hostedfundingdal.GrantSource{Store: hostedStore, Authority: funding},
-		Offers:      emuOffers{"qnastage_pack5_2500": {Plan: "pack5", Tier: "0", Units: 5, PaidCents: 2500, SingleCents: 500}},
-		Stripe:      stripe,
-		Disputes:    stripe,
-		Referrals:   &refCfg,
-		Now:         clock,
+		Offers: emuOffers{
+			"qnastage_pack5_2500":   {Plan: "pack5", Tier: "0", Units: 5, PaidCents: 2500, SingleCents: 500},
+			"qnastage_pack5_250000": {Plan: "pack5", Tier: "0", Units: 5, PaidCents: 250000, SingleCents: 50000},
+		},
+		Stripe:    stripe,
+		Disputes:  stripe,
+		Referrals: &refCfg,
+		Now:       clock,
 	})
 	require.NoError(t, err)
 
@@ -388,15 +392,51 @@ func TestAskStageGenericPaymentusOnFirestoreEmulator(t *testing.T) {
 		}
 	}
 
-	// 4. G5 referral hold + G2 clawback.
+	// 4. Blocker 1 on real Firestore: EUR 2,500 pack5 under referrer Alice (10%) -> Show #1 (EUR 50) +
+	// Show #2 (EUR 50 on SAME pi_ in Alice's space = EUR 100) -> 40% refund claws back EUR 20 from EACH ->
+	// dispute open claws back remaining -> won dispute + failed refund restores BOTH holds to EUR 50 each!
 	const piRef = "pi_EmuAskRef0000003"
-	grantPack("emuref1", "ord_emu_3", "in_emu_3", piRef)
-	deliver("emuref1", "in_emu_3", "rs1")
+	admRef, err := funding.AdmitVerifiedPack(ctx, stripeplumbing.TestHostedOrder{
+		ID: "ord_emu_3", SpaceID: "emuref1", PayerUserID: payer, SKU: "qnastage_pack5_250000", PriceID: "price_pack5", AmountMinor: 250000, Currency: "EUR",
+	}, "cus_"+payer)
+	require.NoError(t, err)
+	require.NoError(t, funding.BeginHostedDispatch(ctx, admRef))
+	require.NoError(t, funding.BindHostedSession(ctx, admRef, "cs_live_ord_emu_3"))
+	if now.Before(admRef.CreatedAt.Add(time.Second)) {
+		now = admRef.CreatedAt.Add(time.Second)
+	}
+	require.NoError(t, funding.ApplyHostedPayment(ctx, stripeplumbing.TestHostedPayment{
+		OrderID: "ord_emu_3", InvoiceID: "in_emu_3", PaymentID: piRef, Currency: "EUR", AmountMinor: 250000, PaidAt: now,
+	}))
+	stripe.payments[piRef] = moneymodule.Payment{
+		ID: piRef, Captured: 250000, Currency: "EUR", Live: true,
+		Metadata: map[string]string{stripemeta.KeyProduct: p4q.ProductID, stripemeta.KeyScope: "emulators", stripemeta.KeySpace: "emuref1"},
+	}
+	deliver("emuref1", "in_emu_3", "rs1", "rs2")
 	rep, err := p4q.NewReferralReporter(store, refCfg, runner)
 	require.NoError(t, err)
 	require.NoError(t, rep.ReportDelivered(ctx, dal4qnastage.ShowRef{SpaceID: "emuref1", ShowID: "rs1"}))
-	require.Equal(t, int64(50), walletCard(partnerSpace).Held)
-	stripe.refunds[piRef] = []moneymodule.Refund{{ID: "re_er1", Status: moneymodule.RefundSucceeded, Amount: 1000}}
+	require.Equal(t, int64(5000), walletCard(partnerSpace).Held)
+	require.NoError(t, rep.ReportDelivered(ctx, dal4qnastage.ShowRef{SpaceID: "emuref1", ShowID: "rs2"}))
+	require.Equal(t, int64(10000), walletCard(partnerSpace).Held)
+	readEarning := func(showID string) *walletdbo.EarningDbo {
+		return read[walletdbo.EarningDbo](t, db, record.NewKeyWithParentAndID(record.NewKeyWithParentAndID(coretypes.NewSpaceKey(partnerSpace), "ext", "paymentus"), "earnings", p4q.ReferralEarningID("emuref1", showID)))
+	}
+	// 40% refund (EUR 1,000) -> claws back EUR 20 (2000) from EACH hold (Held: 10000 -> 6000).
+	stripe.refunds[piRef] = []moneymodule.Refund{{ID: "re_er1", Status: moneymodule.RefundSucceeded, Amount: 100000}}
 	dispatch("refund.created", map[string]any{"id": "re_er1", "object": "refund", "payment_intent": piRef, "status": "succeeded", "metadata": map[string]string{"product": p4q.ProductID, "scope": "emulators"}})
-	require.Equal(t, int64(30), walletCard(partnerSpace).Held)
+	require.Equal(t, int64(6000), walletCard(partnerSpace).Held)
+	require.Equal(t, int64(2000), readEarning("rs1").ReversedMinor)
+	require.Equal(t, int64(2000), readEarning("rs2").ReversedMinor)
+	// Dispute opens (EUR 2,500) -> claws back remaining EUR 30 from EACH hold (Held: 6000 -> 0).
+	stripe.disputes[piRef] = moneymodule.DisputeFacts{Open: true, Out: 250000}
+	dispatch("charge.dispute.created", map[string]any{"id": "dp_er1", "object": "dispute", "payment_intent": piRef, "metadata": map[string]string{"product": p4q.ProductID, "scope": "emulators"}})
+	require.Equal(t, int64(0), walletCard(partnerSpace).Held)
+	// Won dispute + failed refund -> restores BOTH holds to EUR 50 each (Held: 0 -> 10000).
+	stripe.disputes[piRef] = moneymodule.DisputeFacts{Open: false, Lost: false, Out: 0}
+	stripe.refunds[piRef] = []moneymodule.Refund{{ID: "re_er1", Status: moneymodule.RefundFailed, Amount: 100000}}
+	dispatch("charge.dispute.closed", map[string]any{"id": "dp_er1", "object": "dispute", "payment_intent": piRef, "metadata": map[string]string{"product": p4q.ProductID, "scope": "emulators"}})
+	require.Equal(t, int64(10000), walletCard(partnerSpace).Held)
+	require.Zero(t, readEarning("rs1").ReversedMinor)
+	require.Zero(t, readEarning("rs2").ReversedMinor)
 }
