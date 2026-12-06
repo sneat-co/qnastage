@@ -237,7 +237,7 @@ func TestDiscountedSingleShowCheckoutReservesPaysAndConsumes(t *testing.T) {
 	s := x.readShow()
 	require.Equal(t, &dbo4qnastage.ShowCharge{ID: "dc_unit_original", State: "checkout", DiscountCents: 1000, DiscountCode: code}, s.Charge)
 	require.Equal(t, int64(900), s.PaidMinor())
-	original := x.port.prepared.Original.OpenRequest
+	original := x.port.prepared.Original.DirectChargeOpenRequest
 	require.Equal(t, int64(900), original.Amount)
 	until := x.clock.t.Add(SingleShowDiscountHold).UTC().Truncate(time.Microsecond)
 	// The checkout stops being payable ReleaseSkew before the claim ends.

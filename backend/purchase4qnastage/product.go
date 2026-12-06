@@ -72,6 +72,14 @@ type ProductConfig struct {
 	Store *Store
 	// GrantSource is Paymentus's G8 hosted funding source for QnAStage.
 	GrantSource *hostedfundingdal.GrantSource
+	// CheckoutVerifier optionally verifies completed G8 one-off pack Checkout
+	// Sessions against Stripe and the admitted order. When set, pack
+	// checkout.session.completed and checkout.session.async_payment_succeeded
+	// webhooks route directly through exactlyonce:
+	//   - via stripesubs.Config.OtherSessions (hostedfundingdal.OtherSessionsHook)
+	//     when Subscriptions is configured (dual G7+G8 product);
+	//   - via hostedfundingdal.OnCheckoutSession when Subscriptions is nil.
+	CheckoutVerifier hostedfundingdal.CheckoutSessionVerifier
 	// Offers resolves a verified hosted order's commercial Offer (e.g. *showpurchase.PackCatalog).
 	Offers OfferResolver
 	// Stripe reads payments/refunds and sends G3 refunds.
@@ -130,9 +138,24 @@ func NewProduct(cfg ProductConfig) (*Product, error) {
 	}
 	p.money = money
 
-	grantAction, grantErr := hostedfundingdal.OnGrant(cfg.GrantSource, p.packGrantHook())
+	grantHook := p.packGrantHook()
+	grantAction, grantErr := hostedfundingdal.OnGrant(cfg.GrantSource, grantHook)
 	returnTask, retErr := hostedfundingdal.OnReturn(cfg.GrantSource, p.packReturnHook())
-	if err := errors.Join(grantErr, retErr); err != nil {
+	var (
+		otherSessions capabilities.Hook[capabilities.Message[capabilities.Event, stripeplumbing.SetupSession], any]
+		checkoutRoute *capabilities.Route
+		checkoutErr   error
+	)
+	if cfg.CheckoutVerifier != nil {
+		if cfg.Subscriptions != nil {
+			otherSessions, checkoutErr = hostedfundingdal.OtherSessionsHook(cfg.GrantSource, cfg.CheckoutVerifier, grantHook)
+		} else {
+			var r capabilities.Route
+			r, checkoutErr = hostedfundingdal.OnCheckoutSession(cfg.GrantSource, cfg.CheckoutVerifier, grantHook)
+			checkoutRoute = &r
+		}
+	}
+	if err := errors.Join(grantErr, retErr, checkoutErr); err != nil {
 		return nil, err
 	}
 	actions := []capabilities.ActionRoute{
@@ -148,9 +171,12 @@ func NewProduct(cfg ProductConfig) (*Product, error) {
 		actions = append(actions, refAction)
 	}
 	events := []capabilities.Route{money.Route()}
+	if checkoutRoute != nil {
+		events = append(events, *checkoutRoute)
+	}
 	tasks := append(money.Tasks(), returnTask)
 	if cfg.Subscriptions != nil {
-		subs, err := p.newSubscriptionsModule(*cfg.Subscriptions)
+		subs, err := p.newSubscriptionsModule(*cfg.Subscriptions, otherSessions)
 		if err != nil {
 			return nil, err
 		}

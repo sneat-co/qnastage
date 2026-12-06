@@ -16,7 +16,7 @@ require (
 	github.com/dal-go/dalgo v0.105.0
 	github.com/dal-go/dalgo2firestore v0.11.7
 	github.com/dal-go/record v0.1.6-0.20261201094123-a7001b3b931a
-	github.com/sneat-co/paymentus/backend v0.104.1-0.20261206155621-fd6bddad9955
+	github.com/sneat-co/paymentus/backend v0.104.1-0.20261206191114-c74cd18e7652
 	github.com/sneat-co/qnastage/backend v0.0.0-00010101000000-000000000000
 	github.com/sneat-co/sneat-core-modules v0.138.0
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.29.0
@@ -24,8 +24,6 @@ require (
 	github.com/sneat-co/sneat-go-core v0.88.0
 	github.com/stretchr/testify v1.12.1
 	github.com/strongo/strongoapp v0.31.75
-	google.golang.org/api v0.317.0
-	google.golang.org/grpc v1.85.0
 )
 
 require (
@@ -44,7 +42,6 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/s2a-go v0.1.11 // indirect
-	github.com/google/uuid v1.6.0 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.25 // indirect
 	github.com/googleapis/gax-go/v2 v2.27.0 // indirect
 	github.com/mschoch/smat v0.2.0 // indirect
@@ -76,9 +73,11 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
+	google.golang.org/api v0.317.0 // indirect
 	google.golang.org/genproto v0.0.0-20261110000943-09e21b237f2c // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261110000943-09e21b237f2c // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261118221215-c8830f628b3f // indirect
+	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

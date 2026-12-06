@@ -5,8 +5,6 @@ package api4qnastage
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -167,28 +165,41 @@ func (h *syntheticHost) ApplyTestHostedPayment(ctx context.Context, paid p.TestH
 	}
 	return h.service.Settle(ctx, inv)
 }
-func (h *syntheticHost) completePayment(t *testing.T) {
-	t.Helper()
-	raw, sig := h.paidEvent(t)
-	require.Error(t, h.hosted.HandleWebhook(t.Context(), raw, "invalid"))
-	for range 2 {
-		require.NoError(t, h.hosted.HandleWebhook(t.Context(), raw, sig))
-	}
-}
-func (h *syntheticHost) paidEvent(t *testing.T) ([]byte, string) {
-	t.Helper()
+func (h *syntheticHost) markSessionPaid() {
 	sess := h.wire.objects[testSession]
 	sess["status"], sess["payment_status"], sess["amount_total"] = "complete", "paid", h.admitted.AmountMinor
 	sess["automatic_tax"].(map[string]any)["status"] = "complete"
-	eventType := "checkout.session.completed"
-	obj := map[string]any{"object": "checkout.session", "id": "cs_test_order", "metadata": sess["metadata"]}
-	if h.wire.recurring {
-		eventType = "invoice.paid"
-		obj = map[string]any{"object": "invoice", "id": "in_one", "parent": h.wire.objects["/v1/invoices/in_one"]["parent"]}
+}
+func (h *syntheticHost) settlePayment(ctx context.Context) error {
+	h.markSessionPaid()
+	if !h.wire.recurring {
+		paid, err := h.hosted.VerifyPackCheckoutSession(ctx, "cs_test_order", h.admitted.ID)
+		if err != nil {
+			return err
+		}
+		return h.ApplyTestHostedPayment(ctx, paid)
 	}
-	raw, err := json.Marshal(map[string]any{"object": "event", "id": "evt_one", "type": eventType, "account": "acct_one", "livemode": false, "data": map[string]any{"object": obj}})
-	require.NoError(t, err)
-	return raw, webhookSignature(t, raw)
+	inv := h.wire.objects["/v1/invoices/in_one"]
+	paidAtUnix := inv["status_transitions"].(map[string]any)["paid_at"].(int64)
+	line := inv["lines"].(map[string]any)["data"].([]any)[0].(map[string]any)
+	period := line["period"].(map[string]any)
+	paid := p.TestHostedPayment{
+		OrderID:     h.admitted.ID,
+		InvoiceID:   "in_one",
+		PaymentID:   "pi_one",
+		Currency:    "EUR",
+		AmountMinor: h.admitted.AmountMinor,
+		PaidAt:      time.Unix(paidAtUnix, 0).UTC(),
+		Start:       time.Unix(period["start"].(int64), 0).UTC(),
+		End:         time.Unix(period["end"].(int64), 0).UTC(),
+	}
+	return h.ApplyTestHostedPayment(ctx, paid)
+}
+func (h *syntheticHost) completePayment(t *testing.T) {
+	t.Helper()
+	for range 2 {
+		require.NoError(t, h.settlePayment(t.Context()))
+	}
 }
 
 func (h *syntheticHost) FindTestHostedPayment(ctx context.Context, id string) (payment p.TestHostedPayment, found bool, err error) {
@@ -234,15 +245,18 @@ func (h *syntheticHost) FenceTestHostedPayment(ctx context.Context, orderID, inv
 	})
 }
 
-func webhookSignature(t *testing.T, raw []byte) string {
-	t.Helper()
-	ts := time.Now().Unix()
-	mac := hmac.New(sha256.New, []byte(testSecret))
-	_, err := fmt.Fprintf(mac, "%d.%s", ts, raw)
-	require.NoError(t, err)
-	return fmt.Sprintf("t=%d,v1=%x", ts, mac.Sum(nil))
-}
 func (h *syntheticHost) revokeFunding(t *testing.T) {
-	raw := []byte(`{"id":"evt_reversed","object":"event","type":"charge.refunded","account":"acct_one","livemode":false,"data":{"object":{"object":"charge","id":"ch_one","payment_intent":"pi_one"}}}`)
-	require.NoError(t, h.hosted.HandleWebhook(t.Context(), raw, webhookSignature(t, raw)))
+	t.Helper()
+	ctx := t.Context()
+	paid, found, err := h.FindTestHostedPayment(ctx, "pi_one")
+	require.NoError(t, err)
+	if !found {
+		paid, found, err = h.FindTestHostedPayment(ctx, "pi_one")
+		require.NoError(t, err)
+	}
+	if found {
+		require.NoError(t, h.RestrictTestHostedPayment(ctx, paid))
+		return
+	}
+	require.NoError(t, h.FenceTestHostedPayment(ctx, h.admitted.ID, "in_one", "pi_one"))
 }

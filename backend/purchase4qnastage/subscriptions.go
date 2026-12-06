@@ -106,7 +106,7 @@ func CancelSubscriptionAction(requestID string, c stripesubs.Command, atPeriodEn
 	}
 }
 
-func (p *Product) newSubscriptionsModule(cfg SubscriptionsConfig) (*stripesubs.Module, error) {
+func (p *Product) newSubscriptionsModule(cfg SubscriptionsConfig, otherSessions capabilities.Hook[capabilities.Message[capabilities.Event, stripeplumbing.SetupSession], any]) (*stripesubs.Module, error) {
 	if cfg.Stripe == nil {
 		return nil, s.ErrInvalid
 	}
@@ -123,6 +123,7 @@ func (p *Product) newSubscriptionsModule(cfg SubscriptionsConfig) (*stripesubs.M
 		Refused:        capabilities.HookFuncs(p.loadSubRefused, p.applySubRefused),
 		RenewalGate:    capabilities.HookFuncs(p.loadRenewalGate, p.applyRenewalGate),
 		RenewalRefused: capabilities.HookFuncs(p.loadRenewalRefused, p.applyRenewalRefused),
+		OtherSessions:  otherSessions,
 	})
 }
 

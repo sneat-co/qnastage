@@ -8,7 +8,7 @@ require (
 	github.com/dal-go/dalgo v0.105.0
 	github.com/dal-go/record v0.1.6-0.20261201094123-a7001b3b931a
 	github.com/sneat-co/meetingus/backend v0.12.5
-	github.com/sneat-co/paymentus/backend v0.104.1-0.20261206155621-fd6bddad9955
+	github.com/sneat-co/paymentus/backend v0.104.1-0.20261206191114-c74cd18e7652
 	github.com/sneat-co/sneat-core-modules v0.138.0
 	github.com/sneat-co/sneat-ext-contracts/calendarius v0.29.0
 	github.com/sneat-co/sneat-ext-contracts/contactus v0.12.14-0.20261128103951-7adf1035b7e6
@@ -37,7 +37,6 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/s2a-go v0.1.11 // indirect
-	github.com/google/uuid v1.6.0 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.25 // indirect
 	github.com/googleapis/gax-go/v2 v2.27.0 // indirect
 	github.com/mschoch/smat v0.2.0 // indirect

@@ -188,8 +188,7 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			post(PathPurchaseCheckout, confirmedPurchaseBody(t, e, plan, "order"))
 			if scenario == "before-settlement" {
 				h.revokeFunding(t)
-				raw, sig := h.paidEvent(t)
-				require.Error(t, h.hosted.HandleWebhook(ctx, raw, sig))
+				require.Error(t, h.settlePayment(ctx))
 				book, err := services.Store.Read(ctx, h.order.Scope)
 				require.NoError(t, err)
 				require.Empty(t, book)

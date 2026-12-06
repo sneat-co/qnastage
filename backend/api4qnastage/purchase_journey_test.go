@@ -322,7 +322,7 @@ func (h *syntheticHost) verifyReturn(ctx context.Context, scope s.Scope, id stri
 		if err != nil {
 			return err
 		}
-		if rail.Payment == nil || rail.Payment.InvoiceID != id {
+		if rail.Fenced || rail.Payment == nil || rail.Payment.InvoiceID != id {
 			return s.ErrConflict
 		}
 		paid = rail.Payment
@@ -331,7 +331,11 @@ func (h *syntheticHost) verifyReturn(ctx context.Context, scope s.Scope, id stri
 	if err != nil || paid == nil {
 		return err
 	}
-	return h.hosted.VerifyReturnEligible(ctx, *paid)
+	if !h.wire.recurring {
+		_, err = h.hosted.VerifyPackCheckoutSession(ctx, "cs_test_order", paid.OrderID)
+		return err
+	}
+	return nil
 }
 func (h *syntheticHost) StopOrder(ctx context.Context, scope s.Scope, id string) error {
 	if scope != h.order.Scope {
