@@ -435,9 +435,11 @@ func (p *Product) packReturnHook() capabilities.Hook[hostedfundingdal.Paid, host
 
 type hostedTarget struct {
 	found        bool
+	subscription bool
 	entitleSpace string
 	payingSpace  string
 	purchaseID   string
+	subRef       string
 }
 
 type hostedStripe struct {
@@ -450,7 +452,7 @@ func (h hostedStripe) ReadPayment(ctx context.Context, account, pi string, live 
 	if err != nil {
 		return moneymodule.Payment{}, err
 	}
-	if err := h.p.resolveHostedTarget(ctx, pi); err != nil {
+	if err := h.p.resolvePaymentTarget(ctx, pay); err != nil {
 		return moneymodule.Payment{}, err
 	}
 	return pay, nil
@@ -468,25 +470,55 @@ func (h hostedStripe) CreateRefund(ctx context.Context, account string, live boo
 	return h.inner.CreateRefund(ctx, account, live, r, idem)
 }
 
-// resolveHostedTarget reads the immutable hosted claim + order in a standalone
+// resolvePaymentTarget reads the immutable G8 hosted claim + order (or, for G7
+// bounded subscription payments, the paid period PurchaseDbo) in a standalone
 // read-only transaction during moneymodule's Fetch phase (before exactlyonce
 // wraps the engine transaction in its read-only adapter).
-func (p *Product) resolveHostedTarget(ctx context.Context, pi string) error {
-	if _, ok := p.targets.Load(pi); ok {
+func (p *Product) resolvePaymentTarget(ctx context.Context, pay moneymodule.Payment) error {
+	if _, ok := p.targets.Load(pay.ID); ok {
 		return nil
 	}
 	var target hostedTarget
 	err := p.cfg.GrantSource.Store.Database().RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
-		target, err = p.readHostedTargetTx(ctx, tx, pi)
+		target, err = p.readHostedTargetTx(ctx, tx, pay.ID)
+		if err != nil || target.found {
+			return err
+		}
+		target, err = p.readSubscriptionTargetTx(ctx, tx, pay)
 		return err
 	})
 	if err != nil {
 		return err
 	}
 	if target.found {
-		p.targets.Store(pi, target)
+		p.targets.Store(pay.ID, target)
 	}
 	return nil
+}
+
+func (p *Product) readSubscriptionTargetTx(ctx context.Context, tx dal.ReadTransaction, pay moneymodule.Payment) (hostedTarget, error) {
+	space := pay.Metadata[stripemeta.KeySpace]
+	ref := pay.Metadata[stripemeta.KeyRef]
+	if coretypes.ValidateSpaceID(coretypes.SpaceID(space)) != nil || strings.HasPrefix(ref, "show:") {
+		return hostedTarget{}, nil
+	}
+	rows, err := purchaseRows(ctx, tx, space, "paymentID", pay.ID)
+	if err != nil || len(rows) != 1 {
+		return hostedTarget{}, err
+	}
+	id, ok := rows[0].Key().ID.(string)
+	row := rows[0].Data().(*dbo4qnastage.PurchaseDbo)
+	if !ok || !validID(id) || row.PaymentID != pay.ID || !validSubRef(row.OrderID) || (ref != "" && row.OrderID != ref) {
+		return hostedTarget{}, nil
+	}
+	return hostedTarget{
+		found:        true,
+		subscription: true,
+		entitleSpace: space,
+		payingSpace:  space,
+		purchaseID:   id,
+		subRef:       row.OrderID,
+	}, nil
 }
 
 func (p *Product) readHostedTargetTx(ctx context.Context, tx dal.ReadTransaction, pi string) (hostedTarget, error) {
@@ -529,12 +561,16 @@ func (p *Product) cachedHostedTarget(pi string) (hostedTarget, bool) {
 func (p *Product) originLegs(ctx context.Context, tx dal.ReadTransaction, pay moneymodule.Payment) (moneymodule.Origin, error) {
 	if target, ok := p.cachedHostedTarget(pay.ID); ok {
 		hd := paymentreversal.Header{Product: ProductID, SpaceID: target.payingSpace, Live: pay.Live}
-		legs, err := p.cfg.GrantSource.PaidLegs(ctx, tx, hd, pay)
-		if err != nil {
-			return moneymodule.Origin{}, err
+		var legs []paymentreversal.Leg
+		if !target.subscription {
+			var err error
+			legs, err = p.cfg.GrantSource.PaidLegs(ctx, tx, hd, pay)
+			if err != nil {
+				return moneymodule.Origin{}, err
+			}
 		}
 		var row dbo4qnastage.PurchaseDbo
-		err = tx.Get(ctx, record.NewRecordWithData(purchaseKey(target.entitleSpace, target.purchaseID), &row))
+		err := tx.Get(ctx, record.NewRecordWithData(purchaseKey(target.entitleSpace, target.purchaseID), &row))
 		if record.IsNotFound(err) {
 			return moneymodule.Origin{}, fmt.Errorf("%w: purchase %s/%s not booked", moneymodule.ErrFundingNotBooked, target.entitleSpace, target.purchaseID)
 		}
@@ -580,14 +616,20 @@ func (p *Product) originLegs(ctx context.Context, tx dal.ReadTransaction, pay mo
 }
 
 type policyState struct {
-	write        bool
-	key          *record.Key
-	restricted   bool
-	disputeOpen  bool
-	disputeLost  bool
-	clearPending bool
-	paymentID    string
-	purchaseID   string
+	writePurchase bool
+	key           *record.Key
+	restricted    bool
+	disputeOpen   bool
+	disputeLost   bool
+	clearPending  bool
+	stopPurchase  bool
+	fenceSub      bool
+	subKey        *record.Key
+	subGate       *dbo4qnastage.SubscriptionGateDbo
+	cancelRefs    map[string]string
+	stoppedAt     time.Time
+	paymentID     string
+	purchaseID    string
 }
 
 func (p *Product) policyHook() capabilities.Hook[moneymodule.Rights, policyState] {
@@ -609,35 +651,94 @@ func (p *Product) policyHook() capabilities.Hook[moneymodule.Rights, policyState
 				return policyState{}, fmt.Errorf("%w: purchase %s/%s payment mismatch", moneymodule.ErrInvalidSnapshot, target.entitleSpace, target.purchaseID)
 			}
 			clearPending := rights.Frozen && !row.Closed && row.PendingReturn != nil
-			if row.Restricted == rights.Frozen && row.DisputeOpen == rights.State.DisputeOpen && row.DisputeLost == rights.State.DisputeLost && !clearPending {
+			stopPurchase := target.subscription && rights.Ended && row.StoppedAt == nil
+			writePurchase := row.Restricted != rights.Frozen || row.DisputeOpen != rights.State.DisputeOpen ||
+				row.DisputeLost != rights.State.DisputeLost || clearPending || stopPurchase
+			st := policyState{
+				writePurchase: writePurchase,
+				key:           key,
+				restricted:    rights.Frozen,
+				disputeOpen:   rights.State.DisputeOpen,
+				disputeLost:   rights.State.DisputeLost,
+				clearPending:  clearPending,
+				stopPurchase:  stopPurchase,
+				stoppedAt:     p.cfg.Now().UTC().Truncate(time.Microsecond),
+				paymentID:     rights.State.PaymentID,
+				purchaseID:    target.purchaseID,
+			}
+			if target.subscription && rights.Ended {
+				subKey := subscriptionKey(target.entitleSpace, target.subRef)
+				var sub dbo4qnastage.SubscriptionDbo
+				err := tx.Get(ctx, record.NewRecordWithData(subKey, &sub))
+				if err != nil && !record.IsNotFound(err) {
+					return policyState{}, err
+				}
+				if err == nil && (!sub.GateCanceled || sub.StoppedAt == nil || (sub.Gate != nil && sub.Gate.Approved)) {
+					st.fenceSub = true
+					st.subKey = subKey
+					if sub.Gate != nil {
+						g := *sub.Gate
+						g.Approved = false
+						st.subGate = &g
+					}
+					if p.subs != nil && sub.SubscriptionID != "" && !sub.GateCanceled {
+						mode := "test"
+						if sub.Live {
+							mode = "live"
+						}
+						st.cancelRefs = map[string]string{
+							"mode":   mode,
+							"space":  target.entitleSpace,
+							"ref":    target.subRef,
+							"sub":    sub.SubscriptionID,
+							"cancel": "period_end",
+							"cmd":    hashActionID("disp", target.entitleSpace, target.subRef, rights.State.PaymentID),
+						}
+					}
+				}
+			}
+			if !st.writePurchase && !st.fenceSub {
 				return policyState{}, nil
 			}
-			return policyState{
-				write:        true,
-				key:          key,
-				restricted:   rights.Frozen,
-				disputeOpen:  rights.State.DisputeOpen,
-				disputeLost:  rights.State.DisputeLost,
-				clearPending: clearPending,
-				paymentID:    rights.State.PaymentID,
-				purchaseID:   target.purchaseID,
-			}, nil
+			return st, nil
 		},
-		func(ctx context.Context, tx dal.ReadwriteTransaction, st policyState, _ *capabilities.Draft, _ capabilities.Effects) error {
-			if !st.write {
-				return nil
+		func(ctx context.Context, tx dal.ReadwriteTransaction, st policyState, _ *capabilities.Draft, fx capabilities.Effects) error {
+			if st.writePurchase {
+				if st.disputeLost {
+					logus.Warningf(ctx, "alert=dispute_lost product=%s pi=%s purchase=%s", ProductID, st.paymentID, st.purchaseID)
+				}
+				updates := []update.Update{
+					update.ByFieldName("restricted", st.restricted),
+					update.ByFieldName("disputeOpen", st.disputeOpen),
+					update.ByFieldName("disputeLost", st.disputeLost),
+				}
+				if st.clearPending {
+					updates = append(updates, update.ByFieldName("pendingReturn", nil))
+				}
+				if st.stopPurchase {
+					t := st.stoppedAt
+					updates = append(updates, update.ByFieldName("stoppedAt", &t))
+				}
+				if err := tx.Update(ctx, st.key, updates); err != nil {
+					return err
+				}
 			}
-			if st.disputeLost {
-				logus.Warningf(ctx, "alert=dispute_lost product=%s pi=%s purchase=%s", ProductID, st.paymentID, st.purchaseID)
+			if st.fenceSub {
+				t := st.stoppedAt
+				subUpdates := []update.Update{
+					update.ByFieldName("gateCanceled", true),
+					update.ByFieldName("stoppedAt", &t),
+				}
+				if st.subGate != nil {
+					subUpdates = append(subUpdates, update.ByFieldName("gate", st.subGate))
+				}
+				if err := tx.Update(ctx, st.subKey, subUpdates); err != nil {
+					return err
+				}
+				if len(st.cancelRefs) > 0 {
+					return fx.Enqueue(ctx, stripesubs.EffectCancel, exactlyonce.DefaultTaskDelay, st.cancelRefs)
+				}
 			}
-			updates := []update.Update{
-				update.ByFieldName("restricted", st.restricted),
-				update.ByFieldName("disputeOpen", st.disputeOpen),
-				update.ByFieldName("disputeLost", st.disputeLost),
-			}
-			if st.clearPending {
-				updates = append(updates, update.ByFieldName("pendingReturn", nil))
-			}
-			return tx.Update(ctx, st.key, updates)
+			return nil
 		})
 }

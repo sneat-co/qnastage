@@ -14,7 +14,7 @@ func (store *Store) fundedRenewal(ctx context.Context, tx dal.ReadTransaction, s
 	if err != nil {
 		return s.Purchase{}, err
 	}
-	if err = store.funding.CheckFunding(ctx, tx, scope, p.OrderID, p.ID, p.PaymentID); err != nil {
+	if err = store.checkPurchaseFunding(ctx, tx, p); err != nil {
 		return s.Purchase{}, err
 	}
 	return p, nil

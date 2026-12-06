@@ -101,6 +101,7 @@ type SubscriptionDbo struct {
 	CurrentPeriodEnd   *time.Time                `json:"currentPeriodEnd,omitempty" firestore:"currentPeriodEnd,omitempty"`
 	LatestInvoiceID    string                    `json:"latestInvoiceID,omitempty" firestore:"latestInvoiceID,omitempty"`
 	PaidPeriods        int                       `json:"paidPeriods,omitempty" firestore:"paidPeriods,omitempty"`
+	LastPaidPeriodEnd  *time.Time                `json:"lastPaidPeriodEnd,omitempty" firestore:"lastPaidPeriodEnd,omitempty"`
 	PaymentFailed      bool                      `json:"paymentFailed,omitempty" firestore:"paymentFailed,omitempty"`
 	ActionRequired     bool                      `json:"actionRequired,omitempty" firestore:"actionRequired,omitempty"`
 	ActionInvoiceID    string                    `json:"actionInvoiceID,omitempty" firestore:"actionInvoiceID,omitempty"`
@@ -120,6 +121,7 @@ type SubscriptionGateDbo struct {
 	PeriodStart       time.Time  `json:"periodStart,omitempty" firestore:"periodStart,omitempty"`
 	RevisionSeq       int64      `json:"revisionSeq,omitempty" firestore:"revisionSeq,omitempty"`
 	Approved          bool       `json:"approved,omitempty" firestore:"approved,omitempty"`
+	Consumed          bool       `json:"consumed,omitempty" firestore:"consumed,omitempty"`
 	Plan              string     `json:"plan,omitempty" firestore:"plan,omitempty"`
 	OfferVersion      string     `json:"offerVersion,omitempty" firestore:"offerVersion,omitempty"`
 	Tier              string     `json:"tier,omitempty" firestore:"tier,omitempty"`

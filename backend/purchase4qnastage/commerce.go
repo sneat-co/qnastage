@@ -75,7 +75,7 @@ func (c *commercePayments) Quote(ctx context.Context, scope s.Scope, id string) 
 		if lot.Restricted {
 			return s.ErrConflict
 		}
-		if err := c.funding.CheckFunding(ctx, tx, scope, lot.OrderID, id, lot.PaymentID); err != nil {
+		if err := c.checkPurchaseFunding(ctx, tx, lot); err != nil {
 			return err
 		}
 		if paymentreversal.ValidPaymentID(lot.PaymentID) {

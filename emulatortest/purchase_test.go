@@ -33,7 +33,6 @@ type emulatorFunding struct {
 	order     s.Order
 	invoice   s.Invoice
 	at        time.Time
-	stopped   bool
 	reference string
 }
 
@@ -223,10 +222,6 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			at := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
 			invoiceAt := at.Add(123456789 * time.Nanosecond)
 			ports := &emulatorFunding{at: at, order: s.Order{Scope: scope, Offer: offer}, invoice: s.Invoice{ID: "in_paid", PaymentID: "pi_paid", PaidAt: invoiceAt, AmountCents: offer.PaidCents, Currency: "EUR"}}
-			if offer.Recurring() {
-				ports.invoice.Start = invoiceAt
-				ports.invoice.End = invoiceAt.AddDate(0, 0, 28)
-			}
 			user := dbo4userus.NewUserEntry(scope.PayerUserID)
 			user.Data.ContactBase = briefs4contactus.ContactBase{ContactBrief: briefs4contactus.ContactBrief{Type: briefs4contactus.ContactTypePerson, Gender: "unknown", AgeGroup: "unknown", Names: &person.NameFields{FirstName: "Test"}}, Status: briefs4contactus.ContactStatusActive}
 			user.Data.CountryID = with.UnknownCountryID
@@ -276,21 +271,9 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			require.NoError(t, err)
 			require.NotEmpty(t, url)
 			ports.invoice.OrderID = ports.order.ID
-			if offer.Recurring() {
-				_, err = services.Commerce.OpenCheckout(ctx, scope, request, offer)
-				require.ErrorIs(t, err, s.ErrCheckoutPlanUnavailable)
-				require.ErrorIs(t, services.Commerce.Settle(ctx, ports.invoice), s.ErrConflict)
-				original, err := keys.OpenRenewalReference("test", merchant, ports.order, ports.reference)
-				require.NoError(t, err)
-				require.Equal(t, s.ProviderRenewalReference{Channel: s.RenewalReference{Platform: purchaseChannel.Platform, ChannelID: purchaseChannelID}}, original)
-				for range 2 {
-					require.NoError(t, services.Commerce.SettleReviewed(ctx, ports.invoice, original))
-				}
-			} else {
-				require.Empty(t, ports.reference)
-				for range 2 {
-					require.NoError(t, services.Commerce.Settle(ctx, ports.invoice))
-				}
+			require.Empty(t, ports.reference)
+			for range 2 {
+				require.NoError(t, services.Commerce.Settle(ctx, ports.invoice))
 			}
 			reserve := func() error {
 				return db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
@@ -351,19 +334,11 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 			require.True(t, lot.Closed)
 			require.True(t, lot.PaidAt.Equal(invoiceAt.Truncate(time.Microsecond)))
 			require.True(t, lot.PeriodStart.Equal(invoiceAt.Truncate(time.Microsecond)))
-			wantEnd := invoiceAt.AddDate(1, 0, 0)
-			if offer.Recurring() {
-				wantEnd = ports.invoice.End
-			}
-			require.True(t, lot.PeriodEnd.Equal(wantEnd.Truncate(time.Microsecond)))
-			if offer.Recurring() {
-				require.Equal(t, &dbo4qnastage.PurchaseRenewalReference{Platform: purchaseChannel.Platform, ChannelID: purchaseChannelID}, lot.RenewalReference)
-			}
+			require.True(t, lot.PeriodEnd.Equal(invoiceAt.AddDate(1, 0, 0).Truncate(time.Microsecond)))
 			require.Equal(t, 1, lot.Delivered)
 			require.Zero(t, lot.Reserved)
 			require.Nil(t, lot.PendingReturn)
 			require.Equal(t, tc.refund, lot.ReturnReceipt.RefundCents)
-			require.Equal(t, offer.Recurring(), ports.stopped)
 			require.Equal(t, ports.invoice.ID, read[dbo4qnastage.ShowDbo](t, db, showKey).PurchaseID)
 		})
 	}

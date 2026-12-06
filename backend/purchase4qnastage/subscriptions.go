@@ -31,10 +31,10 @@ type SubscriptionsConfig struct {
 	// stripesubs.GateStripe) for live or test mode.
 	Stripe func(live bool) stripesubs.Stripe
 	// Catalog optionally validates and resolves registered recurring Stripe
-	// price IDs.
+	// price IDs. Required whenever explicit PriceIDs are supplied.
 	Catalog *s.SubscriptionCatalog
 	// StripeProductID is the Stripe product ID used when inline price_data is
-	// sent (optional when Catalog or explicit PriceID is used).
+	// sent (optional when Catalog is used).
 	StripeProductID string
 }
 
@@ -142,11 +142,12 @@ func (p *Product) resolveSubPrice(offer s.Offer, explicit stripeplumbing.Subscri
 	}
 	cfg := p.cfg.Subscriptions
 	if explicit.Price != "" {
-		if cfg.Catalog != nil {
-			hp, _, err := cfg.Catalog.Price(offer)
-			if err != nil || hp.ID != explicit.Price {
-				return stripeplumbing.SubscriptionPrice{}, "", 0, s.ErrConflict
-			}
+		if cfg.Catalog == nil {
+			return stripeplumbing.SubscriptionPrice{}, "", 0, s.ErrInvalid
+		}
+		hp, _, err := cfg.Catalog.Price(offer)
+		if err != nil || hp.ID != explicit.Price {
+			return stripeplumbing.SubscriptionPrice{}, "", 0, s.ErrConflict
 		}
 		return stripeplumbing.SubscriptionPrice{Price: explicit.Price}, interval, count, nil
 	}
@@ -209,6 +210,42 @@ func gateOffer(g *dbo4qnastage.SubscriptionGateDbo) s.Offer {
 		Plan: g.Plan, OfferVersion: g.OfferVersion, Tier: g.Tier,
 		Units: g.Units, PaidCents: g.PaidCents, SingleCents: g.SingleCents,
 	}
+}
+
+// checkPurchaseFunding verifies funding for a purchase period inside a read
+// transaction. Free-show grants need no payment check. G7 bounded subscription
+// periods (backed by SubscriptionDbo) verify subscription ownership plus
+// PurchaseDbo/S1 reversal state rather than G8 hosted pack claims.
+func (store *Store) checkPurchaseFunding(ctx context.Context, tx dal.ReadTransaction, p s.Purchase) error {
+	if IsGrantID(p.ID) {
+		return nil
+	}
+	if p.Offer.Recurring() && validSubRef(p.OrderID) {
+		var sub dbo4qnastage.SubscriptionDbo
+		err := tx.Get(ctx, record.NewRecordWithData(subscriptionKey(p.Scope.SpaceID, p.OrderID), &sub))
+		if err == nil {
+			if sub.SubscriberUserID != p.Scope.PayerUserID {
+				return s.ErrConflict
+			}
+			if p.Restricted || p.DisputeOpen || p.DisputeLost {
+				return s.ErrFundingRestricted
+			}
+			if paymentreversal.ValidPaymentID(p.PaymentID) {
+				s1, err := paymentreversal.Load(ctx, tx, p.PaymentID)
+				if err != nil {
+					return err
+				}
+				if rec := s1.Record(); s1.Exists() && (rec.TargetOut > 0 || len(rec.Requests) > 0) {
+					return s.ErrFundingRestricted
+				}
+			}
+			return nil
+		}
+		if !record.IsNotFound(err) {
+			return err
+		}
+	}
+	return store.funding.CheckFunding(ctx, tx, p.Scope, p.OrderID, p.ID, p.PaymentID)
 }
 
 // StartSubscriptionCheckout records AskStage's bounded subscription start and
@@ -332,19 +369,22 @@ func (p *Product) ApproveSubscriptionRenewal(ctx context.Context, runner *exactl
 		if sub.SubscriberUserID != req.PayerUserID || sub.SubscriptionID == "" || sub.Ended || sub.GateCanceled {
 			return s.ErrConflict
 		}
+		if sub.CurrentPeriodEnd != nil && !periodStart.Equal(sub.CurrentPeriodEnd.UTC().Truncate(time.Microsecond)) {
+			return s.ErrConflict
+		}
 		if sub.Interval != "" && (sub.Interval != interval || max(sub.IntervalCount, 1) != count) {
 			return s.ErrConflict
 		}
 		var rev int64
 		if sub.Gate != nil {
 			rev = sub.Gate.RevisionSeq
-			if sub.Gate.Approved && sub.Gate.PeriodStart.UTC().Truncate(time.Microsecond).Equal(periodStart) &&
+			if sub.Gate.Approved && !sub.Gate.Consumed && sub.Gate.PeriodStart.UTC().Truncate(time.Microsecond).Equal(periodStart) &&
 				gateOffer(sub.Gate) == req.Offer && gatePrice(sub.Gate) == price {
 				return nil
 			}
 		}
 		rev++
-		sub.Gate = &dbo4qnastage.SubscriptionGateDbo{
+		gate := &dbo4qnastage.SubscriptionGateDbo{
 			PeriodStart:     periodStart,
 			RevisionSeq:     rev,
 			Approved:        true,
@@ -361,7 +401,7 @@ func (p *Product) ApproveSubscriptionRenewal(ctx context.Context, runner *exactl
 			ApprovedBy:      req.PayerUserID,
 			ApprovedAt:      &now,
 		}
-		return tx.Set(ctx, record.NewRecordWithData(key, &sub))
+		return tx.Update(ctx, key, []update.Update{update.ByFieldName("gate", gate)})
 	}); err != nil {
 		return exactlyonce.Result{}, err
 	}
@@ -392,10 +432,21 @@ func (p *Product) ApproveReviewedSuccessor(ctx context.Context, runner *exactlyo
 	})
 }
 
+func stampedGateEnd(stamp string) time.Time {
+	until, _, _ := strings.Cut(stamp, ":")
+	sec, err := strconv.ParseInt(until, 10, 64)
+	if err != nil {
+		return time.Time{}
+	}
+	return time.Unix(sec, 0).UTC()
+}
+
 // WithdrawSubscriptionRenewal withdraws a pending RenewalGate approval for
-// periodStart, bumping RevisionSeq so any in-flight or re-sync renewal_extend
-// task moves Stripe's end back to periodStart.
-func (p *Product) WithdrawSubscriptionRenewal(ctx context.Context, spaceID, payerUserID, ref string, periodStart time.Time) error {
+// periodStart, bumping RevisionSeq so any in-flight renewal_extend task leaves
+// Stripe ending at periodStart. If Stripe has already been extended past
+// periodStart (after OutcomeExtended), it routes through G7 Cancel(atPeriodEnd=true)
+// so Stripe stops at periodStart and never charges the withdrawn renewal.
+func (p *Product) WithdrawSubscriptionRenewal(ctx context.Context, runner *exactlyonce.Runner, actionID, spaceID, payerUserID, ref string, periodStart time.Time) error {
 	if p.subs == nil {
 		return s.ErrRenewalUnavailable
 	}
@@ -405,8 +456,9 @@ func (p *Product) WithdrawSubscriptionRenewal(ctx context.Context, spaceID, paye
 	}
 	wantStart := periodStart.UTC().Truncate(time.Microsecond)
 	key := subscriptionKey(spaceID, ref)
-	return p.cfg.Store.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		var sub dbo4qnastage.SubscriptionDbo
+	var sub dbo4qnastage.SubscriptionDbo
+	if err := p.cfg.Store.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		sub = dbo4qnastage.SubscriptionDbo{}
 		if err := tx.Get(ctx, record.NewRecordWithData(key, &sub)); err != nil {
 			if record.IsNotFound(err) {
 				return s.ErrConflict
@@ -421,8 +473,30 @@ func (p *Product) WithdrawSubscriptionRenewal(ctx context.Context, spaceID, paye
 		}
 		sub.Gate.Approved = false
 		sub.Gate.RevisionSeq++
-		return tx.Set(ctx, record.NewRecordWithData(key, &sub))
-	})
+		return tx.Update(ctx, key, []update.Update{update.ByFieldName("gate", sub.Gate)})
+	}); err != nil {
+		return err
+	}
+	extended := (sub.CancelAt != nil && sub.CancelAt.After(wantStart)) || stampedGateEnd(sub.GateStamp).After(wantStart)
+	if !extended && sub.SubscriptionID != "" {
+		if client, ok := p.cfg.Subscriptions.Stripe(sub.Live).(stripesubs.GateStripe); ok {
+			g, err := client.GetGatedSubscription(ctx, sub.SubscriptionID)
+			if err != nil {
+				return err
+			}
+			extended = g.End().After(wantStart) && g.Metadata[stripesubs.MetadataGateCanceled] == ""
+		}
+	}
+	if !extended {
+		return nil
+	}
+	if runner == nil || actionID == "" || sub.SubscriptionID == "" {
+		return s.ErrConflict
+	}
+	_, err := p.subs.Cancel(ctx, runner, hashActionID("subc", spaceID, ref, actionID), stripesubs.Command{
+		Space: spaceID, Ref: ref, Live: sub.Live, Subscription: sub.SubscriptionID,
+	}, true)
+	return mapActionErr(err)
 }
 
 // CancelSubscription cancels a bounded subscription through G7 stripesubs.Cancel,
@@ -532,9 +606,10 @@ func (p *Product) loadSubReady(ctx context.Context, tx dal.ReadTransaction, card
 }
 
 func (p *Product) applySubReady(ctx context.Context, tx dal.ReadwriteTransaction, st subReadyState, _ *capabilities.Draft, _ capabilities.Effects) error {
-	st.sub.SetupSessionID = st.card.Session
-	st.sub.CustomerID = st.card.Customer
-	return tx.Set(ctx, record.NewRecordWithData(st.key, &st.sub))
+	return tx.Update(ctx, st.key, []update.Update{
+		update.ByFieldName("setupSessionID", st.card.Session),
+		update.ByFieldName("customerID", st.card.Customer),
+	})
 }
 
 func (p *Product) loadSubTerms(ctx context.Context, tx dal.ReadTransaction, start stripesubs.Start) (stripesubs.Terms, error) {
@@ -551,22 +626,20 @@ func (p *Product) loadSubTerms(ctx context.Context, tx dal.ReadTransaction, star
 
 type subRefusedState struct {
 	key  *record.Key
-	sub  dbo4qnastage.SubscriptionDbo
 	code string
 }
 
 func (p *Product) loadSubRefused(ctx context.Context, tx dal.ReadTransaction, r stripesubs.Refusal) (any, error) {
-	key, sub, err := readSubscriptionTx(ctx, tx, r.Space, r.Ref)
+	key, _, err := readSubscriptionTx(ctx, tx, r.Space, r.Ref)
 	if err != nil {
 		return nil, err
 	}
-	return subRefusedState{key: key, sub: sub, code: r.Code}, nil
+	return subRefusedState{key: key, code: r.Code}, nil
 }
 
 func (p *Product) applySubRefused(ctx context.Context, tx dal.ReadwriteTransaction, raw any, _ *capabilities.Draft, _ capabilities.Effects) error {
 	st := raw.(subRefusedState)
-	st.sub.RefusalCode = st.code
-	return tx.Set(ctx, record.NewRecordWithData(st.key, &st.sub))
+	return tx.Update(ctx, st.key, []update.Update{update.ByFieldName("refusalCode", st.code)})
 }
 
 // --- K7b RenewalGate / RenewalRefused hooks ---
@@ -592,7 +665,7 @@ func (p *Product) loadRenewalGate(ctx context.Context, tx dal.ReadTransaction, r
 		return subApproval{ok: false, rev: "0"}, nil
 	}
 	rev := strconv.FormatInt(sub.Gate.RevisionSeq, 10)
-	if !sub.Gate.Approved || sub.GateCanceled || sub.Ended ||
+	if !sub.Gate.Approved || sub.Gate.Consumed || sub.GateCanceled || sub.Ended ||
 		!sub.Gate.PeriodStart.UTC().Truncate(time.Microsecond).Equal(r.PeriodStart.UTC().Truncate(time.Microsecond)) {
 		return subApproval{ok: false, rev: rev}, nil
 	}
@@ -605,7 +678,7 @@ func (p *Product) applyRenewalGate(context.Context, dal.ReadwriteTransaction, st
 
 type renewalRefusedState struct {
 	key    *record.Key
-	sub    dbo4qnastage.SubscriptionDbo
+	gate   *dbo4qnastage.SubscriptionGateDbo
 	period time.Time
 	code   string
 }
@@ -615,21 +688,27 @@ func (p *Product) loadRenewalRefused(ctx context.Context, tx dal.ReadTransaction
 	if err != nil {
 		return nil, err
 	}
-	return renewalRefusedState{key: key, sub: sub, period: r.PeriodStart.UTC().Truncate(time.Microsecond), code: r.Code}, nil
+	return renewalRefusedState{key: key, gate: sub.Gate, period: r.PeriodStart.UTC().Truncate(time.Microsecond), code: r.Code}, nil
 }
 
 func (p *Product) applyRenewalRefused(ctx context.Context, tx dal.ReadwriteTransaction, raw any, _ *capabilities.Draft, _ capabilities.Effects) error {
 	st := raw.(renewalRefusedState)
-	if st.sub.Gate == nil {
-		st.sub.Gate = &dbo4qnastage.SubscriptionGateDbo{}
+	gate := &dbo4qnastage.SubscriptionGateDbo{}
+	if st.gate != nil {
+		*gate = *st.gate
 	}
 	period := st.period
-	st.sub.Gate.LastRefusalCode = st.code
-	st.sub.Gate.LastRefusalPeriod = &period
+	gate.Approved = false
+	gate.LastRefusalCode = st.code
+	gate.LastRefusalPeriod = &period
+	updates := []update.Update{update.ByFieldName("gate", gate)}
 	if st.code == stripesubs.CodeCanceled {
-		st.sub.GateCanceled = true
+		updates = append(updates, update.ByFieldName("gateCanceled", true))
 	}
-	return tx.Set(ctx, record.NewRecordWithData(st.key, &st.sub))
+	if st.code == stripesubs.CodeEnded {
+		updates = append(updates, update.ByFieldName("ended", true))
+	}
+	return tx.Update(ctx, st.key, updates)
 }
 
 // --- G7 Facts hook with stripeObservedAt ordering guard ---
@@ -638,17 +717,28 @@ type subFactState struct {
 	key             *record.Key
 	sub             dbo4qnastage.SubscriptionDbo
 	fact            stripesubs.Fact
+	subStateStale   bool
 	insertPurchase  bool
 	purchase        s.Purchase
 	paidOffer       s.Offer
 	paidPrice       stripeplumbing.SubscriptionPrice
 	paidInterval    string
 	paidCount       int
+	paidEnd         time.Time
 	first           *f.FirstPurchaseStep
 	stopPurchaseKey *record.Key
 }
 
-func (st subFactState) ObservedAt() time.Time { return st.sub.StripeObservedAt }
+// ObservedAt returns zero when an unbooked invoice.paid must still insert its
+// PurchaseDbo even if a concurrent customer.subscription.updated committed
+// with a slightly newer ObservedAt; applySubFact keeps SubscriptionDbo's newer
+// snapshot fields intact whenever subStateStale is true.
+func (st subFactState) ObservedAt() time.Time {
+	if st.insertPurchase {
+		return time.Time{}
+	}
+	return st.sub.StripeObservedAt
+}
 
 func optTime(t time.Time) *time.Time {
 	if t.IsZero() {
@@ -684,8 +774,9 @@ func (p *Product) loadSubFact(ctx context.Context, tx dal.ReadTransaction, fact 
 	if sub.Live != fact.Start.Live || (sub.SubscriptionID != "" && sub.SubscriptionID != fact.Subscription.ID) {
 		return subFactState{}, s.ErrConflict
 	}
-	st := subFactState{key: key, sub: sub, fact: fact}
-	if paymentreversal.Guard(sub.StripeObservedAt, fact.ObservedAt) == paymentreversal.Stale {
+	stale := paymentreversal.Guard(sub.StripeObservedAt, fact.ObservedAt) == paymentreversal.Stale
+	st := subFactState{key: key, sub: sub, fact: fact, subStateStale: stale}
+	if stale && fact.Kind != stripesubs.KindPaid {
 		return st, nil
 	}
 	stopped := factStopped(fact)
@@ -694,23 +785,53 @@ func (p *Product) loadSubFact(ctx context.Context, tx dal.ReadTransaction, fact 
 		if inv == nil || !validID(inv.ID) || !strings.EqualFold(inv.Currency, "EUR") || inv.PeriodStart.IsZero() || !inv.PeriodEnd.After(inv.PeriodStart) {
 			return subFactState{}, s.ErrInvalid
 		}
-		offer := subOffer(sub)
-		price := subPrice(sub)
-		interval, count := sub.Interval, sub.IntervalCount
-		invStart := inv.PeriodStart.UTC().Truncate(time.Microsecond)
-		if sub.Gate != nil && sub.Gate.PeriodStart.UTC().Truncate(time.Microsecond).Equal(invStart) {
-			offer = gateOffer(sub.Gate)
-			price = gatePrice(sub.Gate)
-			interval, count = sub.Gate.Interval, sub.Gate.IntervalCount
-		}
-		if inv.AmountPaid != int64(offer.PaidCents) {
-			return subFactState{}, fmt.Errorf("%w: invoice %s amount %d != offer %d", s.ErrConflict, inv.ID, inv.AmountPaid, offer.PaidCents)
-		}
 		paymentID := inv.PaymentIntent
 		if paymentID == "" {
 			paymentID = inv.ID
 		}
 		scope := s.Scope{SpaceID: fact.Start.Space, PayerUserID: sub.SubscriberUserID}
+		invStart := inv.PeriodStart.UTC().Truncate(time.Microsecond)
+		invEnd := inv.PeriodEnd.UTC().Truncate(time.Microsecond)
+
+		// Check existing PurchaseDbo FIRST so replays (including Period 1 after
+		// a Period 2 price change) stay idempotent without consulting sub.Gate.
+		var existing dbo4qnastage.PurchaseDbo
+		err = tx.Get(ctx, record.NewRecordWithData(purchaseKey(scope.SpaceID, inv.ID), &existing))
+		if err == nil {
+			got, convErr := toPurchase(scope.SpaceID, inv.ID, &existing)
+			if convErr != nil || got.OrderID != sub.StartRef || got.Scope != scope || got.ID != inv.ID ||
+				got.PaymentID != paymentID || !got.Start.Equal(invStart) || !got.End.Equal(invEnd) ||
+				int64(got.AmountPaidCents()) != inv.AmountPaid {
+				return subFactState{}, s.ErrConflict
+			}
+			return st, nil
+		}
+		if !record.IsNotFound(err) {
+			return subFactState{}, err
+		}
+
+		// Reject duplicate or overlapping periods (two distinct invoice IDs
+		// covering the same or earlier period).
+		if sub.LastPaidPeriodEnd != nil && invStart.Before(sub.LastPaidPeriodEnd.UTC().Truncate(time.Microsecond)) {
+			return subFactState{}, fmt.Errorf("%w: overlapping period %s before %s", s.ErrConflict, invStart.Format(time.RFC3339), sub.LastPaidPeriodEnd.Format(time.RFC3339))
+		}
+
+		var offer s.Offer
+		var price stripeplumbing.SubscriptionPrice
+		var interval string
+		var count int
+		if sub.PaidPeriods == 0 {
+			offer, price, interval, count = subOffer(sub), subPrice(sub), sub.Interval, sub.IntervalCount
+		} else {
+			if sub.Gate == nil || !sub.Gate.Approved || sub.Gate.Consumed || sub.GateCanceled ||
+				!sub.Gate.PeriodStart.UTC().Truncate(time.Microsecond).Equal(invStart) {
+				return subFactState{}, fmt.Errorf("%w: renewal period %s not approved", s.ErrConflict, invStart.Format(time.RFC3339))
+			}
+			offer, price, interval, count = gateOffer(sub.Gate), gatePrice(sub.Gate), sub.Gate.Interval, sub.Gate.IntervalCount
+		}
+		if inv.AmountPaid != int64(offer.PaidCents) {
+			return subFactState{}, fmt.Errorf("%w: invoice %s amount %d != offer %d", s.ErrConflict, inv.ID, inv.AmountPaid, offer.PaidCents)
+		}
 		settle := s.Settlement{
 			OrderID:   sub.StartRef,
 			ID:        inv.ID,
@@ -734,21 +855,9 @@ func (p *Product) loadSubFact(ctx context.Context, tx dal.ReadTransaction, fact 
 			b[0].StoppedAt = &t
 			b[0].Renewing = false
 		}
-		st.paidOffer, st.paidPrice, st.paidInterval, st.paidCount = offer, price, interval, count
-		var existing dbo4qnastage.PurchaseDbo
-		err = tx.Get(ctx, record.NewRecordWithData(purchaseKey(scope.SpaceID, inv.ID), &existing))
-		if err == nil {
-			got, convErr := toPurchase(scope.SpaceID, inv.ID, &existing)
-			if convErr != nil || !sameSubscriptionSettlement(got.Settlement, b[0].Settlement) {
-				return subFactState{}, s.ErrConflict
-			}
-			return st, nil
-		}
-		if !record.IsNotFound(err) {
-			return subFactState{}, err
-		}
 		st.insertPurchase = true
 		st.purchase = b[0]
+		st.paidOffer, st.paidPrice, st.paidInterval, st.paidCount, st.paidEnd = offer, price, interval, count, invEnd
 		if p.cfg.Store.first != nil && sub.PaidPeriods == 0 {
 			if st.first, err = p.cfg.Store.first.PrepareFirstPurchaseTx(ctx, firstPurchaseReadTx{r: tx}, scope.PayerUserID, "", sub.StartRef, settle.PaidAt); err != nil {
 				return subFactState{}, err
@@ -773,53 +882,61 @@ func (p *Product) loadSubFact(ctx context.Context, tx dal.ReadTransaction, fact 
 func (p *Product) applySubFact(ctx context.Context, tx dal.ReadwriteTransaction, st subFactState, _ *capabilities.Draft, _ capabilities.Effects) error {
 	fSub := st.fact.Subscription
 	sub := st.sub
-	sub.SubscriptionID = fSub.ID
-	sub.Status = fSub.Status
-	sub.CancelAtPeriodEnd = fSub.CancelAtPeriodEnd
-	sub.CancelAt = optTime(fSub.CancelAt)
-	sub.CanceledAt = optTime(fSub.CanceledAt)
-	sub.EndedAt = optTime(fSub.EndedAt)
-	sub.CurrentPeriodStart = optTime(fSub.CurrentPeriodStart)
-	sub.CurrentPeriodEnd = optTime(fSub.CurrentPeriodEnd)
-	sub.GateStamp = fSub.Metadata[stripesubs.MetadataGate]
-	if fSub.Metadata[stripesubs.MetadataGateCanceled] != "" {
-		sub.GateCanceled = true
-	}
-	sub.StripeObservedAt = st.fact.ObservedAt.UTC().Truncate(time.Microsecond)
+	if !st.subStateStale {
+		sub.SubscriptionID = fSub.ID
+		sub.Status = fSub.Status
+		sub.CancelAtPeriodEnd = fSub.CancelAtPeriodEnd
+		sub.CancelAt = optTime(fSub.CancelAt)
+		sub.CanceledAt = optTime(fSub.CanceledAt)
+		sub.EndedAt = optTime(fSub.EndedAt)
+		sub.CurrentPeriodStart = optTime(fSub.CurrentPeriodStart)
+		sub.CurrentPeriodEnd = optTime(fSub.CurrentPeriodEnd)
+		sub.GateStamp = fSub.Metadata[stripesubs.MetadataGate]
+		if fSub.Metadata[stripesubs.MetadataGateCanceled] != "" {
+			sub.GateCanceled = true
+		}
+		sub.StripeObservedAt = st.fact.ObservedAt.UTC().Truncate(time.Microsecond)
 
-	switch st.fact.Kind {
-	case stripesubs.KindStarted:
-		sub.PaymentFailed, sub.ActionRequired, sub.ActionInvoiceID = false, false, ""
-	case stripesubs.KindPaid:
-		sub.PaymentFailed, sub.ActionRequired, sub.ActionInvoiceID = false, false, ""
-		sub.LatestInvoiceID = st.fact.Invoice.ID
+		switch st.fact.Kind {
+		case stripesubs.KindStarted:
+			sub.PaymentFailed, sub.ActionRequired, sub.ActionInvoiceID = false, false, ""
+		case stripesubs.KindPaid:
+			sub.PaymentFailed, sub.ActionRequired, sub.ActionInvoiceID = false, false, ""
+		case stripesubs.KindPaymentFailed:
+			sub.PaymentFailed = true
+			if st.fact.Invoice != nil {
+				sub.ActionInvoiceID = st.fact.Invoice.ID
+			}
+		case stripesubs.KindActionRequired:
+			sub.ActionRequired = true
+			if st.fact.Invoice != nil {
+				sub.ActionInvoiceID = st.fact.Invoice.ID
+			}
+		case stripesubs.KindUpdated:
+			if fSub.Status == "active" {
+				sub.PaymentFailed, sub.ActionRequired, sub.ActionInvoiceID = false, false, ""
+			}
+		case stripesubs.KindEnded:
+			sub.Ended = true
+		}
+		if factStopped(st.fact) && sub.StoppedAt == nil {
+			t := factStopTime(st.fact)
+			sub.StoppedAt = &t
+		}
+	}
+	if st.insertPurchase {
+		sub.PaidPeriods++
+		paidEnd := st.paidEnd
+		sub.LastPaidPeriodEnd = &paidEnd
+		sub.LatestInvoiceID = st.purchase.ID
 		sub.Plan, sub.OfferVersion, sub.Tier = st.paidOffer.Plan, st.paidOffer.OfferVersion, st.paidOffer.Tier
 		sub.Units, sub.PaidCents, sub.SingleCents = st.paidOffer.Units, st.paidOffer.PaidCents, st.paidOffer.SingleCents
 		sub.PriceID, sub.StripeProductID = st.paidPrice.Price, st.paidPrice.ProductID
 		sub.Interval, sub.IntervalCount = st.paidInterval, st.paidCount
-		if st.insertPurchase {
-			sub.PaidPeriods++
+		if sub.Gate != nil && sub.Gate.PeriodStart.UTC().Truncate(time.Microsecond).Equal(st.purchase.Start.UTC().Truncate(time.Microsecond)) {
+			sub.Gate.Approved = false
+			sub.Gate.Consumed = true
 		}
-	case stripesubs.KindPaymentFailed:
-		sub.PaymentFailed = true
-		if st.fact.Invoice != nil {
-			sub.ActionInvoiceID = st.fact.Invoice.ID
-		}
-	case stripesubs.KindActionRequired:
-		sub.ActionRequired = true
-		if st.fact.Invoice != nil {
-			sub.ActionInvoiceID = st.fact.Invoice.ID
-		}
-	case stripesubs.KindUpdated:
-		if fSub.Status == "active" {
-			sub.PaymentFailed, sub.ActionRequired, sub.ActionInvoiceID = false, false, ""
-		}
-	case stripesubs.KindEnded:
-		sub.Ended = true
-	}
-	if factStopped(st.fact) && sub.StoppedAt == nil {
-		t := factStopTime(st.fact)
-		sub.StoppedAt = &t
 	}
 	if err := tx.Set(ctx, record.NewRecordWithData(st.key, &sub)); err != nil {
 		return err
@@ -835,14 +952,6 @@ func (p *Product) applySubFact(ctx context.Context, tx dal.ReadwriteTransaction,
 		return tx.Update(ctx, st.stopPurchaseKey, []update.Update{update.ByFieldName("stoppedAt", &t)})
 	}
 	return nil
-}
-
-// sameSubscriptionSettlement compares the immutable commercial terms of a
-// subscription period settlement, ignoring PaidAt (which tracks fetch ObservedAt).
-func sameSubscriptionSettlement(a, b s.Settlement) bool {
-	return a.OrderID == b.OrderID && a.ID == b.ID && a.PaymentID == b.PaymentID &&
-		a.Scope == b.Scope && a.Offer == b.Offer && a.Start.Equal(b.Start) && a.End.Equal(b.End) &&
-		a.DiscountCents == b.DiscountCents && a.DiscountCode == b.DiscountCode
 }
 
 // mapActionErr maps exactlyonce.ErrRefused from a G7 action into s.ErrConflict.

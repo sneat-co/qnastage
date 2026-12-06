@@ -281,9 +281,6 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			}
 			q := post(PathQuoteShowReturn, "{"+ref+"}")
 			amount := int64(5600)
-			if plan == "weekly" {
-				amount = 1700
-			}
 			require.Contains(t, list(), fmt.Sprintf(`"refundEstimateCents":%d`, amount))
 			require.Contains(t, q, fmt.Sprintf(`"refundCents":%d`, amount))
 			body := "{" + ref + fmt.Sprintf(`,"requestID":"confirm","revision":"%d"}`, getLot().Revision)
@@ -298,24 +295,6 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 			// never the show space.
 			require.Equal(t, amount, qnastageBalance(t, e.db, ownerPersonalSpace))
 			require.Zero(t, qnastageBalance(t, e.db, string(spaceID)))
-			if plan == "weekly" {
-				require.NotNil(t, lot.StoppedAt)
-				require.Equal(t, 1, h.wire.stopped)
-			}
 		})
 	}
-}
-
-// These regression fixtures explicitly import the original hosted-payment rail.
-func (h *syntheticHost) VerifyLegacyRecurringPayment(_ context.Context, _ dal.ReadTransaction, o s.Order, i s.Invoice) error {
-	if o != h.order || i.ID != h.paid.InvoiceID || i.PaymentID != h.paid.PaymentID || i.OrderID != h.admitted.ID || h.admitted.Interval == "" {
-		return s.ErrConflict
-	}
-	return nil
-}
-func (h *syntheticHost) ApplyLegacyRecurringPayment(ctx context.Context, o s.Order, i s.Invoice, apply func(*s.Book) error) error {
-	if err := h.VerifyLegacyRecurringPayment(ctx, nil, o, i); err != nil {
-		return err
-	}
-	return h.ApplyPaid(ctx, o, i, apply)
 }

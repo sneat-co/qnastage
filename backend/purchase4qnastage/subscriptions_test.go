@@ -17,6 +17,8 @@ import (
 	"github.com/sneat-co/paymentus/backend/exactlyonce"
 	"github.com/sneat-co/paymentus/backend/hostedfundingdal"
 	h "github.com/sneat-co/paymentus/backend/hostedteststore"
+	"github.com/sneat-co/paymentus/backend/moneymodule"
+	"github.com/sneat-co/paymentus/backend/paymentreversal"
 	"github.com/sneat-co/paymentus/backend/stripeevents"
 	"github.com/sneat-co/paymentus/backend/stripemeta"
 	"github.com/sneat-co/paymentus/backend/stripeplumbing"
@@ -42,6 +44,7 @@ type fakeSubStripe struct {
 	updates         []stripeplumbing.SubscriptionUpdate
 	paidInvoices    []string
 	createErr       error
+	getGatedErr     error
 	previewAmountFn func(stripeplumbing.SubscriptionPrice) int64
 }
 
@@ -171,6 +174,9 @@ func (f *fakeSubStripe) GetSubscription(_ context.Context, id string) (stripeplu
 func (f *fakeSubStripe) GetGatedSubscription(_ context.Context, id string) (stripeplumbing.GatedSubscription, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.getGatedErr != nil {
+		return stripeplumbing.GatedSubscription{}, f.getGatedErr
+	}
 	g, ok := f.subs[id]
 	if !ok {
 		return stripeplumbing.GatedSubscription{}, fmt.Errorf("subscription %s not found", id)
@@ -328,17 +334,18 @@ func (f *fakeSubStripe) AddInvoiceCredit(context.Context, stripeplumbing.NewInvo
 }
 
 type subRig struct {
-	t         *testing.T
-	db        dal.DB
-	store     *Store
-	product   *Product
-	runner    *exactlyonce.Runner
-	disp      *stripeevents.Dispatcher
-	queue     *fakeTaskQueue
-	subStripe *fakeSubStripe
-	first     *firstPurchasesProbe
-	now       time.Time
-	evtSeq    int
+	t           *testing.T
+	db          dal.DB
+	store       *Store
+	product     *Product
+	runner      *exactlyonce.Runner
+	disp        *stripeevents.Dispatcher
+	queue       *fakeTaskQueue
+	moneyStripe *fakeStripe
+	subStripe   *fakeSubStripe
+	first       *firstPurchasesProbe
+	now         time.Time
+	evtSeq      int
 }
 
 func newSubRig(t *testing.T, catalog *s.SubscriptionCatalog, stripeProdID string) *subRig {
@@ -371,14 +378,14 @@ func newSubRig(t *testing.T, catalog *s.SubscriptionCatalog, stripeProdID string
 	require.NoError(t, err)
 	r.store.WithFirstPurchases(r.first)
 
-	moneyStripe := newFakeStripe()
+	r.moneyStripe = newFakeStripe()
 	r.product, err = NewProduct(ProductConfig{
 		Scope:       "testscope",
 		Store:       r.store,
 		GrantSource: &hostedfundingdal.GrantSource{Store: hostedStore, Authority: funding},
 		Offers:      mapOffers{},
-		Stripe:      moneyStripe,
-		Disputes:    moneyStripe,
+		Stripe:      r.moneyStripe,
+		Disputes:    r.moneyStripe,
 		Subscriptions: &SubscriptionsConfig{
 			Stripe:          func(bool) stripesubs.Stripe { return r.subStripe },
 			Catalog:         catalog,
@@ -395,14 +402,19 @@ func newSubRig(t *testing.T, catalog *s.SubscriptionCatalog, stripeProdID string
 	return r
 }
 
-func (r *subRig) dispatch(typ string, obj map[string]any) exactlyonce.Result {
+func (r *subRig) dispatchErr(typ string, obj map[string]any) (exactlyonce.Result, error) {
 	r.t.Helper()
 	r.evtSeq++
 	raw, err := json.Marshal(obj)
 	require.NoError(r.t, err)
-	res, err := r.disp.Dispatch(r.t.Context(), stripeevents.Event{
+	return r.disp.Dispatch(r.t.Context(), stripeevents.Event{
 		ID: fmt.Sprintf("evt_sub_%d", r.evtSeq), Type: typ, Live: false, Created: r.now.Unix(), Object: raw,
 	})
+}
+
+func (r *subRig) dispatch(typ string, obj map[string]any) exactlyonce.Result {
+	r.t.Helper()
+	res, err := r.dispatchErr(typ, obj)
 	require.NoError(r.t, err)
 	return res
 }
@@ -754,24 +766,37 @@ func TestBoundedSubscriptionCatalogCancelWithdrawAndRefusals(t *testing.T) {
 	})
 	require.ErrorIs(t, err, s.ErrConflict)
 
-	// RenewalRefused on period_mismatch (mismatched PeriodStart).
+	// Blocker 4: mismatched PeriodStart against known CurrentPeriodEnd is refused BEFORE touching Gate.
 	_, err = r.product.ApproveSubscriptionRenewal(ctx, r.runner, ApproveRenewalRequest{
 		ActionID: "bad_period_00001", SpaceID: space, PayerUserID: payer, Ref: ref, PeriodStart: p1End.Add(time.Hour), Offer: weeklyT0,
 	})
-	require.NoError(t, err)
-	resList := r.drain()
-	require.Equal(t, stripesubs.OutcomeRenewalRefused, resList[0].RecordOutcome)
-	require.Equal(t, stripesubs.CodePeriodMismatch, r.readSub(space, ref).Gate.LastRefusalCode)
+	require.ErrorIs(t, err, s.ErrConflict)
+	require.Nil(t, r.readSub(space, ref).Gate)
 
 	// Approve valid Period 2, then Withdraw BEFORE task runs -> OutcomeWithdrawn!
 	_, err = r.product.ApproveSubscriptionRenewal(ctx, r.runner, ApproveRenewalRequest{
 		ActionID: "ok_then_wd_00001", SpaceID: space, PayerUserID: payer, Ref: ref, PeriodStart: p1End, Offer: weeklyT0,
 	})
 	require.NoError(t, err)
-	require.NoError(t, r.product.WithdrawSubscriptionRenewal(ctx, space, payer, ref, p1End))
-	require.NoError(t, r.product.WithdrawSubscriptionRenewal(ctx, space, payer, ref, p1End)) // idempotent
-	resList = r.drain()
+	require.NoError(t, r.product.WithdrawSubscriptionRenewal(ctx, r.runner, "wd_before_1", space, payer, ref, p1End))
+	require.NoError(t, r.product.WithdrawSubscriptionRenewal(ctx, r.runner, "wd_before_1", space, payer, ref, p1End)) // idempotent
+	resList := r.drain()
 	require.Equal(t, stripesubs.OutcomeWithdrawn, resList[0].RecordOutcome)
+
+	// Simulate Stripe period race (Stripe CurrentPeriodEnd moved ahead of Firestore) -> RenewalRefused(period_mismatch) clears Gate.Approved=false!
+	_, err = r.product.ApproveSubscriptionRenewal(ctx, r.runner, ApproveRenewalRequest{
+		ActionID: "race_period_00001", SpaceID: space, PayerUserID: payer, Ref: ref, PeriodStart: p1End, Offer: weeklyT0,
+	})
+	require.NoError(t, err)
+	gMoved := r.subStripe.subs[subID]
+	gMoved.CurrentPeriodEnd = p1End.Add(time.Hour)
+	r.subStripe.subs[subID] = gMoved
+	resList = r.drain()
+	require.Equal(t, stripesubs.OutcomeRenewalRefused, resList[0].RecordOutcome)
+	require.Equal(t, stripesubs.CodePeriodMismatch, r.readSub(space, ref).Gate.LastRefusalCode)
+	require.False(t, r.readSub(space, ref).Gate.Approved)
+	gMoved.CurrentPeriodEnd = p1End
+	r.subStripe.subs[subID] = gMoved
 
 	// Re-approve Period 2 -> extends Stripe; then Cancel via commercePayments.Stop (ShowPurchases.StopRenewal)!
 	_, err = r.product.ApproveSubscriptionRenewal(ctx, r.runner, ApproveRenewalRequest{
@@ -908,7 +933,7 @@ func TestBoundedSubscriptionValidationAndErrorBranches(t *testing.T) {
 	require.ErrorIs(t, err, s.ErrRenewalUnavailable)
 	_, err = rNoSub.product.ApproveSubscriptionRenewal(ctx, rNoSub.runner, ApproveRenewalRequest{})
 	require.ErrorIs(t, err, s.ErrRenewalUnavailable)
-	err = rNoSub.product.WithdrawSubscriptionRenewal(ctx, "sp1", "p1", "ref1", time.Now())
+	err = rNoSub.product.WithdrawSubscriptionRenewal(ctx, rNoSub.runner, "wd1", "sp1", "p1", "ref1", time.Now())
 	require.ErrorIs(t, err, s.ErrRenewalUnavailable)
 	_, err = rNoSub.product.CancelSubscription(ctx, rNoSub.runner, "a", "sp1", "p1", "ref1", true)
 	require.ErrorIs(t, err, s.ErrRenewalUnavailable)
@@ -954,6 +979,8 @@ func TestBoundedSubscriptionValidationAndErrorBranches(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "prod_1", pr.ProductID)
 	rEmpty := newSubRig(t, nil, "")
+	_, _, _, err = rEmpty.product.resolveSubPrice(weeklyT0, stripeplumbing.SubscriptionPrice{Price: "price_uncataloged"})
+	require.ErrorIs(t, err, s.ErrInvalid)
 	_, _, _, err = rEmpty.product.resolveSubPrice(monthlyT0, stripeplumbing.SubscriptionPrice{})
 	require.ErrorIs(t, err, s.ErrInvalid)
 
@@ -983,8 +1010,8 @@ func TestBoundedSubscriptionValidationAndErrorBranches(t *testing.T) {
 	})
 	require.ErrorIs(t, err, s.ErrConflict)
 
-	require.ErrorIs(t, r.product.WithdrawSubscriptionRenewal(ctx, "sp1", "host1", "bad-ref!", r.now), s.ErrInvalid)
-	require.ErrorIs(t, r.product.WithdrawSubscriptionRenewal(ctx, "sp1", "host1", "missingref", r.now), s.ErrConflict)
+	require.ErrorIs(t, r.product.WithdrawSubscriptionRenewal(ctx, r.runner, "wd1", "sp1", "host1", "bad-ref!", r.now), s.ErrInvalid)
+	require.ErrorIs(t, r.product.WithdrawSubscriptionRenewal(ctx, r.runner, "wd1", "sp1", "host1", "missingref", r.now), s.ErrConflict)
 
 	_, err = r.product.CancelSubscription(ctx, r.runner, "", "sp1", "host1", "missingref", true)
 	require.ErrorIs(t, err, s.ErrConflict)
@@ -1008,7 +1035,7 @@ func TestBoundedSubscriptionValidationAndErrorBranches(t *testing.T) {
 		ActionID: "a", SpaceID: "sp1", PayerUserID: "other", Ref: "seed1", PeriodStart: r.now, Offer: weeklyT0,
 	})
 	require.ErrorIs(t, err, s.ErrConflict)
-	require.ErrorIs(t, r.product.WithdrawSubscriptionRenewal(ctx, "sp1", "other", "seed1", r.now), s.ErrConflict)
+	require.ErrorIs(t, r.product.WithdrawSubscriptionRenewal(ctx, r.runner, "wd1", "sp1", "other", "seed1", r.now), s.ErrConflict)
 	_, err = r.product.CancelSubscription(ctx, r.runner, "", "sp1", "host1", "seed1", true)
 	require.ErrorIs(t, err, s.ErrInvalid)
 	_, err = r.product.CancelSubscription(ctx, r.runner, "a", "sp1", "other", "seed1", true)
@@ -1125,10 +1152,10 @@ func TestBoundedSubscriptionValidationAndErrorBranches(t *testing.T) {
 		return nil
 	}))
 
-	// applyRenewalRefused allocates Gate when nil; applySubFact write error branches (Insert, first.Write, Set).
+	// applyRenewalRefused allocates Gate when nil & sets Ended on CodeEnded; applySubFact write error branches (Insert, Set).
 	require.NoError(t, r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		err := r.product.applyRenewalRefused(ctx, tx, renewalRefusedState{
-			key: seedKey, sub: dbo4qnastage.SubscriptionDbo{StartRef: "seed1"}, period: r.now, code: stripesubs.CodeTooLate,
+			key: seedKey, period: r.now, code: stripesubs.CodeEnded,
 		}, &capabilities.Draft{}, noopEffects{})
 		require.NoError(t, err)
 
@@ -1168,8 +1195,349 @@ func TestBoundedSubscriptionValidationAndErrorBranches(t *testing.T) {
 		ActionID: "a", SpaceID: "sp1", PayerUserID: "host1", Ref: "ref1", PeriodStart: r.now, Offer: weeklyT0,
 	})
 	require.ErrorIs(t, err, errRail)
-	err = rFail.product.WithdrawSubscriptionRenewal(ctx, "sp1", "host1", "ref1", r.now)
+	err = rFail.product.WithdrawSubscriptionRenewal(ctx, rFail.runner, "wd1", "sp1", "host1", "ref1", r.now)
 	require.ErrorIs(t, err, errRail)
+}
+
+func TestBoundedSubscriptionReviewBlockers1To4(t *testing.T) {
+	ctx := t.Context()
+	r := newSubRig(t, nil, "prod_qnastage_sub")
+	weeklyT0, _ := s.SelectOffer("weekly", "0") // EUR 36.00 (3600)
+	weeklyT1, _ := s.SelectOffer("weekly", "1") // EUR 56.00 (5600)
+	ch := s.RenewalReference{Platform: "youtube", ChannelID: "UCaaaaaaaaaaaaaaaaaaaaaa"}
+
+	startSub := func(space, ref, reqID string) (string, stripeplumbing.GatedSubscription) {
+		t.Helper()
+		sess, err := r.product.StartSubscriptionCheckout(ctx, SubscriptionCheckoutRequest{
+			SpaceID: space, PayerUserID: "host1", Ref: ref, RequestID: reqID,
+			Offer: weeklyT0, Channel: ch, SuccessURL: "https://qnastage.tv/ok", CancelURL: "https://qnastage.tv/cancel",
+		})
+		require.NoError(t, err)
+		r.dispatch("checkout.session.completed", map[string]any{
+			"id": sess.ID, "object": "checkout.session", "mode": "setup",
+			"metadata": map[string]string{"product": ProductID, "scope": "testscope", "space": space, "ref": ref},
+		})
+		r.drain()
+		for id, g := range r.subStripe.subs {
+			if g.Metadata[stripemeta.KeyRef] == ref {
+				return id, g
+			}
+		}
+		t.Fatalf("subscription for %s not created", ref)
+		return "", stripeplumbing.GatedSubscription{}
+	}
+
+	// --- Blocker 1 + Blocker 4 + Note 1 ---
+	const (
+		sp1  = "hostblk1"
+		ref1 = "subblk1"
+	)
+	subID1, g1 := startSub(sp1, ref1, "req_blk1")
+	p1Start, p1End := g1.CurrentPeriodStart, g1.CurrentPeriodEnd
+	p2End := p1End.AddDate(0, 0, 28)
+
+	// Note 1: Concurrent customer.subscription.updated (t2) commits BEFORE invoice.paid Period 1 (t1 < t2):
+	// Period 1 PurchaseDbo is STILL inserted while preserving newer StripeObservedAt (t2)!
+	r.now = p1Start.Add(10 * time.Second) // t2
+	r.dispatch("customer.subscription.updated", map[string]any{"id": subID1, "object": "subscription", "metadata": g1.Metadata})
+	t2 := r.readSub(sp1, ref1).StripeObservedAt
+	r.now = p1Start.Add(2 * time.Second) // t1 < t2
+	r.subStripe.invoices["in_b1_p1"] = stripeplumbing.SubscriptionInvoice{
+		ID: "in_b1_p1", Customer: g1.Customer, Subscription: subID1, Status: "paid",
+		BillingReason: "subscription_create", Currency: "EUR", AmountPaid: 3600, PaymentIntent: "pi_AskSubBlk100001",
+		PeriodStart: p1Start, PeriodEnd: p1End,
+	}
+	r.dispatch("invoice.paid", map[string]any{
+		"id": "in_b1_p1", "object": "invoice",
+		"parent": map[string]any{"subscription_details": map[string]any{"subscription": subID1, "metadata": g1.Metadata}},
+	})
+	require.Equal(t, 3600, r.readPurchase(sp1, "in_b1_p1").PaidCents)
+	require.Equal(t, 1, r.readSub(sp1, ref1).PaidPeriods)
+	require.Equal(t, t2, r.readSub(sp1, ref1).StripeObservedAt, "newer SubscriptionDbo snapshot must not regress")
+
+	// Blocker 1a: Unapproved Period 2 invoice.paid (even matching Period 1 price 3600!) is REJECTED.
+	r.now = p1End.Add(time.Second)
+	r.subStripe.invoices["in_b1_unapproved"] = stripeplumbing.SubscriptionInvoice{
+		ID: "in_b1_unapproved", Customer: g1.Customer, Subscription: subID1, Status: "paid",
+		BillingReason: "subscription_cycle", Currency: "EUR", AmountPaid: 3600, PaymentIntent: "pi_AskSubUnapp0001",
+		PeriodStart: p1End, PeriodEnd: p2End,
+	}
+	_, err := r.dispatchErr("invoice.paid", map[string]any{
+		"id": "in_b1_unapproved", "object": "invoice",
+		"parent": map[string]any{"subscription_details": map[string]any{"subscription": subID1, "metadata": g1.Metadata}},
+	})
+	require.ErrorIs(t, err, s.ErrConflict)
+	require.Equal(t, 1, r.readSub(sp1, ref1).PaidPeriods)
+
+	// Blocker 1b + Blocker 4: Approve Period 2 at Tier 1 (5600), verify mismatched PeriodStart does NOT clobber active Gate.
+	r.now = p1End.Add(-2 * time.Hour)
+	_, err = r.product.ChangeSubscriptionPrice(ctx, r.runner, ApproveRenewalRequest{
+		ActionID: "blk1-p2-t1", SpaceID: sp1, PayerUserID: "host1", Ref: ref1, PeriodStart: p1End, Offer: weeklyT1,
+	})
+	require.NoError(t, err)
+	require.Equal(t, stripesubs.OutcomeExtended, r.drain()[0].RecordOutcome)
+	_, err = r.product.ApproveSubscriptionRenewal(ctx, r.runner, ApproveRenewalRequest{
+		ActionID: "blk4-mismatch", SpaceID: sp1, PayerUserID: "host1", Ref: ref1, PeriodStart: p1End.Add(time.Hour), Offer: weeklyT0,
+	})
+	require.ErrorIs(t, err, s.ErrConflict)
+	require.Equal(t, 5600, r.readSub(sp1, ref1).Gate.PaidCents, "mismatched approval must never clobber active Period 2 gate")
+	require.True(t, r.readSub(sp1, ref1).Gate.Approved)
+
+	// Pay Period 2 at 5600 -> Gate consumed (Approved=false, Consumed=true), LastPaidPeriodEnd=p2End.
+	r.now = p1End.Add(time.Minute)
+	g1 = r.subStripe.subs[subID1]
+	g1.CurrentPeriodStart, g1.CurrentPeriodEnd = p1End, p2End
+	r.subStripe.subs[subID1] = g1
+	r.subStripe.invoices["in_b1_p2"] = stripeplumbing.SubscriptionInvoice{
+		ID: "in_b1_p2", Customer: g1.Customer, Subscription: subID1, Status: "paid",
+		BillingReason: "subscription_cycle", Currency: "EUR", AmountPaid: 5600, PaymentIntent: "pi_AskSubBlk100002",
+		PeriodStart: p1End, PeriodEnd: p2End,
+	}
+	r.dispatch("invoice.paid", map[string]any{
+		"id": "in_b1_p2", "object": "invoice",
+		"parent": map[string]any{"subscription_details": map[string]any{"subscription": subID1, "metadata": g1.Metadata}},
+	})
+	require.Equal(t, 5600, r.readPurchase(sp1, "in_b1_p2").PaidCents)
+	require.True(t, r.readSub(sp1, ref1).Gate.Consumed)
+	require.False(t, r.readSub(sp1, ref1).Gate.Approved)
+
+	// Blocker 1c: Duplicate invoice ID for the SAME Period 2 is REJECTED (no double grant).
+	r.now = p1End.Add(2 * time.Minute)
+	r.subStripe.invoices["in_b1_p2_dup"] = stripeplumbing.SubscriptionInvoice{
+		ID: "in_b1_p2_dup", Customer: g1.Customer, Subscription: subID1, Status: "paid",
+		BillingReason: "subscription_cycle", Currency: "EUR", AmountPaid: 5600, PaymentIntent: "pi_AskSubBlk100003",
+		PeriodStart: p1End, PeriodEnd: p2End,
+	}
+	_, err = r.dispatchErr("invoice.paid", map[string]any{
+		"id": "in_b1_p2_dup", "object": "invoice",
+		"parent": map[string]any{"subscription_details": map[string]any{"subscription": subID1, "metadata": g1.Metadata}},
+	})
+	require.ErrorIs(t, err, s.ErrConflict)
+	require.ErrorContains(t, err, "overlapping period")
+	require.Equal(t, 2, r.readSub(sp1, ref1).PaidPeriods)
+
+	// Blocker 1d: Redelivered Period 1 invoice.paid AFTER Period 2 price change (3600 -> 5600) replays idempotently!
+	r.now = p1End.Add(3 * time.Minute)
+	r.dispatch("invoice.paid", map[string]any{
+		"id": "in_b1_p1", "object": "invoice",
+		"parent": map[string]any{"subscription_details": map[string]any{"subscription": subID1, "metadata": g1.Metadata}},
+	})
+	require.Equal(t, 2, r.readSub(sp1, ref1).PaidPeriods)
+
+	// --- Blocker 2: WithdrawSubscriptionRenewal AFTER OutcomeExtended cancels at Stripe! ---
+	const (
+		sp2  = "hostblk2"
+		ref2 = "subblk2"
+	)
+	subID2, g2 := startSub(sp2, ref2, "req_blk2")
+	r.now = g2.CurrentPeriodStart.Add(time.Second)
+	r.subStripe.invoices["in_b2_p1"] = stripeplumbing.SubscriptionInvoice{
+		ID: "in_b2_p1", Customer: g2.Customer, Subscription: subID2, Status: "paid",
+		Currency: "EUR", AmountPaid: 3600, PaymentIntent: "pi_AskSubBlk200001",
+		PeriodStart: g2.CurrentPeriodStart, PeriodEnd: g2.CurrentPeriodEnd,
+	}
+	r.dispatch("invoice.paid", map[string]any{
+		"id": "in_b2_p1", "object": "invoice",
+		"parent": map[string]any{"subscription_details": map[string]any{"subscription": subID2, "metadata": g2.Metadata}},
+	})
+	r.now = g2.CurrentPeriodEnd.Add(-2 * time.Hour)
+	_, err = r.product.ApproveSubscriptionRenewal(ctx, r.runner, ApproveRenewalRequest{
+		ActionID: "blk2-p2", SpaceID: sp2, PayerUserID: "host1", Ref: ref2, PeriodStart: g2.CurrentPeriodEnd, Offer: weeklyT0,
+	})
+	require.NoError(t, err)
+	require.Equal(t, stripesubs.OutcomeExtended, r.drain()[0].RecordOutcome)
+	// Stripe error during GetGatedSubscription propagates.
+	r.subStripe.getGatedErr = errRail
+	require.ErrorIs(t, r.product.WithdrawSubscriptionRenewal(ctx, r.runner, "blk2-wd-err", sp2, "host1", ref2, g2.CurrentPeriodEnd), errRail)
+	r.subStripe.getGatedErr = nil
+	// Re-approve (or withdraw with nil runner while already extended on Stripe -> refuses with ErrConflict, never silent nil!).
+	require.ErrorIs(t, r.product.WithdrawSubscriptionRenewal(ctx, nil, "", sp2, "host1", ref2, g2.CurrentPeriodEnd), s.ErrConflict)
+	// Withdraw AFTER OutcomeExtended with runner + actionID -> enqueues Cancel(atPeriodEnd=true) -> MetadataGateCanceled stamped!
+	require.NoError(t, r.product.WithdrawSubscriptionRenewal(ctx, r.runner, "blk2-wd-after", sp2, "host1", ref2, g2.CurrentPeriodEnd))
+	require.Equal(t, stripesubs.OutcomeUpdated, r.drain()[0].RecordOutcome)
+	require.NotEmpty(t, r.subStripe.subs[subID2].Metadata[stripesubs.MetadataGateCanceled])
+	require.True(t, r.subStripe.subs[subID2].CancelAtPeriodEnd)
+	// Withdrawn Period 2 invoice.paid is rejected too.
+	r.subStripe.invoices["in_b2_p2_wd"] = stripeplumbing.SubscriptionInvoice{
+		ID: "in_b2_p2_wd", Customer: g2.Customer, Subscription: subID2, Status: "paid",
+		Currency: "EUR", AmountPaid: 3600, PaymentIntent: "pi_AskSubBlk200002",
+		PeriodStart: g2.CurrentPeriodEnd, PeriodEnd: g2.CurrentPeriodEnd.AddDate(0, 0, 28),
+	}
+	_, err = r.dispatchErr("invoice.paid", map[string]any{
+		"id": "in_b2_p2_wd", "object": "invoice",
+		"parent": map[string]any{"subscription_details": map[string]any{"subscription": subID2, "metadata": g2.Metadata}},
+	})
+	require.ErrorIs(t, err, s.ErrConflict)
+
+	// --- Blocker 3: G2 moneymodule (dispute open -> won -> refund -> failed -> dispute lost) + CheckFunding on G7 subscription period! ---
+	const (
+		sp3  = "hostblk3"
+		ref3 = "subblk3"
+		pi3  = "pi_AskSubG2000001"
+	)
+	subID3, g3 := startSub(sp3, ref3, "req_blk3")
+	r.now = g3.CurrentPeriodStart.Add(time.Second)
+	r.subStripe.invoices["in_b3_p1"] = stripeplumbing.SubscriptionInvoice{
+		ID: "in_b3_p1", Customer: g3.Customer, Subscription: subID3, Status: "paid",
+		Currency: "EUR", AmountPaid: 3600, PaymentIntent: pi3,
+		PeriodStart: g3.CurrentPeriodStart, PeriodEnd: g3.CurrentPeriodEnd,
+	}
+	r.dispatch("invoice.paid", map[string]any{
+		"id": "in_b3_p1", "object": "invoice",
+		"parent": map[string]any{"subscription_details": map[string]any{"subscription": subID3, "metadata": g3.Metadata}},
+	})
+	// Approve Period 2 so we verify dispute_lost ALSO clears Gate.Approved and cancels Stripe!
+	r.now = g3.CurrentPeriodEnd.Add(-2 * time.Hour)
+	_, err = r.product.ApproveSubscriptionRenewal(ctx, r.runner, ApproveRenewalRequest{
+		ActionID: "blk3-p2", SpaceID: sp3, PayerUserID: "host1", Ref: ref3, PeriodStart: g3.CurrentPeriodEnd, Offer: weeklyT0,
+	})
+	require.NoError(t, err)
+	r.drain()
+
+	// Strict G8 FundingAuthority that rejects every non-G8 order: G7 CheckFunding MUST pass via SubscriptionDbo + S1!
+	strictStore, err := NewStore(r.db, &paymentPorts{at: r.now, check: func(context.Context) error { return s.ErrConflict }}, func() time.Time { return r.now })
+	require.NoError(t, err)
+	scope3 := s.Scope{SpaceID: sp3, PayerUserID: "host1"}
+	avail, err := strictStore.ReadAvailability(ctx, scope3, r.now)
+	require.NoError(t, err)
+	require.Len(t, avail, 1)
+	require.False(t, avail[0].Restricted)
+	_, err = strictStore.ReadRenewal(ctx, scope3, "in_b3_p1")
+	require.NoError(t, err)
+
+	r.moneyStripe.setPayment(moneymodule.Payment{
+		ID: pi3, Captured: 3600, Currency: "EUR", Live: false,
+		Metadata: map[string]string{stripemeta.KeyProduct: ProductID, stripemeta.KeyScope: "testscope", stripemeta.KeySpace: sp3, stripemeta.KeyRef: ref3},
+	})
+	// Dispute open freezes PurchaseDbo & ReadAvailability reports Restricted!
+	r.now = r.now.Add(time.Second)
+	r.moneyStripe.setDispute(pi3, moneymodule.DisputeFacts{Open: true, Out: 3600})
+	r.dispatch("charge.dispute.created", map[string]any{
+		"id": "dp_sub_1", "object": "dispute", "payment_intent": pi3,
+		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
+	})
+	row3 := r.readPurchase(sp3, "in_b3_p1")
+	require.True(t, row3.Restricted && row3.DisputeOpen && !row3.DisputeLost)
+	_, err = strictStore.ReadRenewal(ctx, scope3, "in_b3_p1")
+	require.ErrorIs(t, err, s.ErrFundingRestricted)
+
+	// Dispute won unfreezes PurchaseDbo!
+	r.now = r.now.Add(time.Second)
+	r.moneyStripe.setDispute(pi3, moneymodule.DisputeFacts{Open: false, Lost: false, Out: 0})
+	r.dispatch("charge.dispute.closed", map[string]any{
+		"id": "dp_sub_1", "object": "dispute", "payment_intent": pi3,
+		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
+	})
+	row3 = r.readPurchase(sp3, "in_b3_p1")
+	require.False(t, row3.Restricted || row3.DisputeOpen || row3.DisputeLost)
+	_, err = strictStore.ReadRenewal(ctx, scope3, "in_b3_p1")
+	require.NoError(t, err)
+
+	// Refund created freezes -> refund failed unfreezes!
+	r.now = r.now.Add(time.Second)
+	r.moneyStripe.setRefunds(pi3, moneymodule.Refund{ID: "re_sub_1", Status: moneymodule.RefundSucceeded, Amount: 1000})
+	r.dispatch("refund.created", map[string]any{
+		"id": "re_sub_1", "object": "refund", "payment_intent": pi3, "status": "succeeded",
+		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
+	})
+	require.True(t, r.readPurchase(sp3, "in_b3_p1").Restricted)
+	r.now = r.now.Add(time.Second)
+	r.moneyStripe.setRefunds(pi3, moneymodule.Refund{ID: "re_sub_1", Status: moneymodule.RefundFailed, Amount: 1000})
+	r.dispatch("refund.failed", map[string]any{
+		"id": "re_sub_1", "object": "refund", "payment_intent": pi3, "status": "failed",
+		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
+	})
+	require.False(t, r.readPurchase(sp3, "in_b3_p1").Restricted)
+
+	// Dispute lost stays frozen, fences SubscriptionDbo (GateCanceled=true, Gate.Approved=false, StoppedAt!=nil), sets PurchaseDbo.StoppedAt, and enqueues Stripe Cancel!
+	r.now = r.now.Add(time.Second)
+	r.moneyStripe.setDispute(pi3, moneymodule.DisputeFacts{Open: false, Lost: true, Out: 3600})
+	r.dispatch("charge.dispute.closed", map[string]any{
+		"id": "dp_sub_2", "object": "dispute", "payment_intent": pi3,
+		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
+	})
+	row3 = r.readPurchase(sp3, "in_b3_p1")
+	require.True(t, row3.Restricted && !row3.DisputeOpen && row3.DisputeLost && row3.StoppedAt != nil)
+	sub3 := r.readSub(sp3, ref3)
+	require.True(t, sub3.GateCanceled && sub3.StoppedAt != nil && !sub3.Gate.Approved)
+	r.drain()
+	require.NotEmpty(t, r.subStripe.subs[subID3].Metadata[stripesubs.MetadataGateCanceled])
+
+	// checkPurchaseFunding edge branches: wrong payer on SubscriptionDbo, S1 open while PurchaseDbo not yet restricted, S1 read error, SubscriptionDbo read error, stampedGateEnd invalid.
+	require.True(t, stampedGateEnd("notanumber").IsZero())
+	require.NoError(t, r.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		lot3, err := readOne(ctx, tx, sp3, "in_b3_p1")
+		require.NoError(t, err)
+		wrongPayer := lot3
+		wrongPayer.Scope.PayerUserID = "other"
+		require.ErrorIs(t, strictStore.checkPurchaseFunding(ctx, tx, wrongPayer), s.ErrConflict)
+
+		unrestrictedWithS1 := lot3
+		unrestrictedWithS1.Restricted, unrestrictedWithS1.DisputeOpen, unrestrictedWithS1.DisputeLost = false, false, false
+		require.ErrorIs(t, strictStore.checkPurchaseFunding(ctx, tx, unrestrictedWithS1), s.ErrFundingRestricted)
+		require.ErrorIs(t, strictStore.checkPurchaseFunding(ctx, errReadTx{ReadTransaction: tx, failKey: paymentreversal.Key(pi3).String(), err: errRail}, unrestrictedWithS1), errRail)
+		require.ErrorIs(t, strictStore.checkPurchaseFunding(ctx, errReadTx{ReadTransaction: tx, failKey: subscriptionKey(sp3, ref3).String(), err: errRail}, lot3), errRail)
+
+		// readSubscriptionTargetTx mismatch/non-match branches.
+		got, err := r.product.readSubscriptionTargetTx(ctx, tx, moneymodule.Payment{ID: pi3, Metadata: map[string]string{stripemeta.KeySpace: sp3, stripemeta.KeyRef: "wrongref"}})
+		require.NoError(t, err)
+		require.False(t, got.found)
+		return nil
+	}))
+
+	// policyHook error branches on subscription disputeLost: SubscriptionDbo get err, live mode cancelRefs, purchase/sub tx.Update errors.
+	require.NoError(t, r.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		hook := r.product.policyHook()
+		_, err := hook.Load(ctx, errReadTx{ReadTransaction: tx, failKey: subscriptionKey(sp3, ref3).String(), err: errRail}, moneymodule.Rights{
+			State: moneymodule.PaymentState{PaymentID: pi3, DisputeLost: true, TargetOut: 3600}, Frozen: true, Ended: true,
+		})
+		require.ErrorIs(t, err, errRail)
+		return nil
+	}))
+	// Test live=true mode branch in policyHook + update errors on PurchaseDbo and SubscriptionDbo.
+	liveSubKey := subscriptionKey(sp3, "sublive1")
+	require.NoError(t, r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		if err := tx.Set(ctx, record.NewRecordWithData(liveSubKey, &dbo4qnastage.SubscriptionDbo{
+			StartRef: "sublive1", SubscriberUserID: "host1", Live: true, SubscriptionID: "sub_live1",
+		})); err != nil {
+			return err
+		}
+		return tx.Set(ctx, record.NewRecordWithData(purchaseKey(sp3, "in_live1"), &dbo4qnastage.PurchaseDbo{
+			PayerUserID: "host1", OrderID: "sublive1", PaymentID: "pi_AskSubLive00001", Plan: "weekly", Tier: "0",
+			Units: 4, PaidCents: 3600, SingleCents: 1900, PaidAt: r.now, PeriodStart: r.now, PeriodEnd: r.now.AddDate(0, 0, 28), Revision: 1,
+		}))
+	}))
+	r.product.targets.Store("pi_AskSubLive00001", hostedTarget{
+		found: true, subscription: true, entitleSpace: sp3, payingSpace: sp3, purchaseID: "in_live1", subRef: "sublive1",
+	})
+	hook := r.product.policyHook()
+	var liveSt policyState
+	require.NoError(t, r.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		var err error
+		liveSt, err = hook.Load(ctx, tx, moneymodule.Rights{
+			State: moneymodule.PaymentState{PaymentID: "pi_AskSubLive00001", DisputeLost: true, TargetOut: 3600}, Frozen: true, Ended: true,
+		})
+		return err
+	}))
+	require.Equal(t, "live", liveSt.cancelRefs["mode"])
+	require.NoError(t, r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		require.ErrorIs(t, hook.Apply(ctx, errWriteTx{ReadwriteTransaction: tx, updateErr: errRail}, liveSt, &capabilities.Draft{}, noopEffects{}), errRail)
+		subOnly := liveSt
+		subOnly.writePurchase = false
+		require.ErrorIs(t, hook.Apply(ctx, errWriteTx{ReadwriteTransaction: tx, updateErr: errRail}, subOnly, &capabilities.Draft{}, noopEffects{}), errRail)
+		return nil
+	}))
+	// Cover valid stampedGateEnd timestamp and missing subscription target lookup.
+	require.Equal(t, time.Unix(1798761600, 0).UTC(), stampedGateEnd("1798761600:1"))
+	require.NoError(t, r.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		got, err := r.product.readSubscriptionTargetTx(ctx, tx, moneymodule.Payment{
+			ID:       "pi_missing_sub_001",
+			Metadata: map[string]string{stripemeta.KeySpace: sp3},
+		})
+		require.NoError(t, err)
+		require.False(t, got.found)
+		return nil
+	}))
 }
 
 type getErrRWDB struct {

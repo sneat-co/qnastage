@@ -153,7 +153,19 @@ func (h *syntheticHost) BindTestHostedSession(_ context.Context, o p.TestHostedO
 }
 func (h *syntheticHost) ApplyTestHostedPayment(ctx context.Context, paid p.TestHostedPayment) error {
 	h.paid = paid
-	return h.service.Settle(ctx, s.Invoice{ID: paid.InvoiceID, PaymentID: paid.PaymentID, OrderID: paid.OrderID, Currency: paid.Currency, AmountCents: int(paid.AmountMinor), PaidAt: paid.PaidAt, Start: paid.Start, End: paid.End})
+	inv := s.Invoice{ID: paid.InvoiceID, PaymentID: paid.PaymentID, OrderID: paid.OrderID, Currency: paid.Currency, AmountCents: int(paid.AmountMinor), PaidAt: paid.PaidAt, Start: paid.Start, End: paid.End}
+	if h.order.Offer.Recurring() && h.actual == nil {
+		if inv.ID != h.paid.InvoiceID || inv.PaymentID != h.paid.PaymentID || inv.OrderID != h.admitted.ID || h.admitted.Interval == "" {
+			return s.ErrConflict
+		}
+		return h.ApplyPaid(ctx, h.order, inv, func(b *s.Book) error {
+			return b.ApplySettlement(s.Settlement{
+				OrderID: h.order.ID, ID: inv.ID, PaymentID: inv.PaymentID, Scope: h.order.Scope,
+				Offer: h.order.Offer, PaidAt: inv.PaidAt, Start: inv.Start, End: inv.End,
+			})
+		})
+	}
+	return h.service.Settle(ctx, inv)
 }
 func (h *syntheticHost) completePayment(t *testing.T) {
 	t.Helper()

@@ -170,7 +170,7 @@ func (store *Store) ReadAvailability(ctx context.Context, scope s.Scope, at time
 			if p.Closed || p.Restricted || (!at.Before(p.End) && p.Pending == nil) {
 				continue
 			}
-			err = store.funding.CheckFunding(ctx, tx, scope, p.OrderID, p.ID, p.PaymentID)
+			err = store.checkPurchaseFunding(ctx, tx, *p)
 			if errors.Is(err, s.ErrFundingRestricted) {
 				p.Restricted = true
 			} else if err != nil {
