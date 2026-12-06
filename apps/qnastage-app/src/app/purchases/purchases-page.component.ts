@@ -18,12 +18,16 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { IonBadge } from '@ionic/angular/ion-badge';
+import { IonCard } from '@ionic/angular/ion-card';
+import { IonCardContent } from '@ionic/angular/ion-card-content';
 import { IonContent } from '@ionic/angular/ion-content';
 import { IonHeader } from '@ionic/angular/ion-header';
+import { IonItemDivider } from '@ionic/angular/ion-item-divider';
+import { IonLabel } from '@ionic/angular/ion-label';
 import { IonTitle } from '@ionic/angular/ion-title';
 import { IonToolbar } from '@ionic/angular/ion-toolbar';
 import { VerifiedPlanCheckoutComponent } from './verified-plan-checkout.component';
-import { PurchaseCardReturnComponent } from './purchase-card-return.component';
 import { CardWithdrawalComponent } from './card-withdrawal.component';
 import { SingleShowPickerComponent } from './single-show-picker.component';
 import { QNASTAGE_PLANNER, OrganiserSpace } from '@sneat/extension-qnastage';
@@ -50,12 +54,16 @@ import {
     SingleShowPickerComponent,
     VerifiedPlanCheckoutComponent,
     CardWithdrawalComponent,
-    PurchaseCardReturnComponent,
     CurrencyPipe,
     DatePipe,
     RouterLink,
+    IonBadge,
+    IonCard,
+    IonCardContent,
     IonContent,
     IonHeader,
+    IonItemDivider,
+    IonLabel,
     IonTitle,
     IonToolbar,
   ],
@@ -105,16 +113,19 @@ import {
       margin: 0.25rem 0.5rem 0.25rem 0;
       border-radius: 0.45rem;
     }
-    .return-destination {
-      margin: 1rem 0;
-      min-width: 0;
-      padding: 0.75rem 1rem;
-      border: 1px solid var(--ion-color-light-shade);
-      border-radius: 0.5rem;
+    .return-confirmation {
+      margin-block-start: 0.75rem;
+      padding-block-start: 0.75rem;
+      border-block-start: 1px solid var(--ion-color-light-shade);
     }
-    .return-destination legend {
-      padding-inline: 0.35rem;
-      font-weight: 600;
+    .rights-notice {
+      margin-block: 0.5rem;
+      padding-inline-start: 0.75rem;
+      border-inline-start: 3px solid var(--ion-color-warning);
+      color: var(--ion-color-dark);
+    }
+    .rights-notice--ended {
+      border-inline-start-color: var(--ion-color-medium);
     }
     .confirm {
       background: var(--ion-color-primary);
@@ -281,7 +292,6 @@ export class PurchasesPageComponent implements OnDestroy {
     | {
         scope: { userID: string; spaceID: string };
         rows: ShowPurchase[];
-        cardReturns: boolean;
         observation: boolean;
       }
     | undefined
@@ -296,10 +306,6 @@ export class PurchasesPageComponent implements OnDestroy {
   protected readonly purchases = computed(() => {
     const listing = this.listing();
     return listing && listing.scope === this.scope() ? listing.rows : undefined;
-  });
-  protected readonly cardReturnsEnabled = computed(() => {
-    const listing = this.listing();
-    return !!listing && listing.scope === this.scope() && listing.cardReturns;
   });
   protected readonly recoveryPlans = Object.keys(planNames) as PurchasePlan[];
   protected readonly recoveryPlan = signal<PurchasePlan | undefined>(undefined);
@@ -323,13 +329,20 @@ export class PurchasesPageComponent implements OnDestroy {
       },
     ];
   });
+  protected isFrozen(purchase: ShowPurchase): boolean {
+    return !!(
+      purchase.restricted ||
+      purchase.disputeOpen ||
+      purchase.disputeLost
+    );
+  }
   protected readonly availableBands = computed(() => {
     const totals = new Map<string, number>();
     for (const purchase of this.purchases() ?? []) {
       if (
         purchase.closed ||
         purchase.expired ||
-        purchase.restricted ||
+        this.isFrozen(purchase) ||
         purchase.pendingReturn ||
         !Number.isSafeInteger(purchase.available) ||
         purchase.available <= 0
@@ -459,7 +472,6 @@ export class PurchasesPageComponent implements OnDestroy {
         this.listing.set({
           scope,
           rows: result.purchases,
-          cardReturns: result.immediateCardReturns === true,
           observation: result.checkoutObservation === true,
         });
     } catch {
@@ -512,7 +524,7 @@ export class PurchasesPageComponent implements OnDestroy {
     if (
       purchase.closed ||
       purchase.expired ||
-      purchase.restricted ||
+      this.isFrozen(purchase) ||
       purchase.pendingReturn ||
       purchase.reserved > 0
     )
@@ -538,12 +550,11 @@ export class PurchasesPageComponent implements OnDestroy {
       : this.quote();
     if (
       !quote ||
-      this.unresolvedCards().has(this.cardKey(purchase.purchaseID)) ||
       quote.purchaseID !== purchase.purchaseID ||
       quote.refundCents <= 0 ||
       purchase.closed ||
       (purchase.expired && !purchase.pendingReturn) ||
-      purchase.restricted ||
+      this.isFrozen(purchase) ||
       purchase.reserved > 0
     )
       return Promise.resolve();
@@ -571,33 +582,6 @@ export class PurchasesPageComponent implements OnDestroy {
       void this.walletPanel()?.refresh();
       await this.reload(true);
     });
-  }
-
-  protected readonly currentCardScope = (userID: string, spaceID: string) => {
-    const scope = this.scope();
-    return (
-      scope?.userID === userID &&
-      scope.spaceID === spaceID &&
-      this.cardReturnsEnabled()
-    );
-  };
-  protected readonly unresolvedCards = signal<ReadonlySet<string>>(new Set());
-  protected cardKey(id: string) {
-    const scope = this.scope();
-    return JSON.stringify([scope?.userID, scope?.spaceID, id]);
-  }
-  protected markCardRequest(id: string, unresolved: boolean) {
-    const key = this.cardKey(id);
-    if (this.unresolvedCards().has(key) === unresolved) return;
-    const next = new Set(this.unresolvedCards());
-    if (unresolved) next.add(key);
-    else next.delete(key);
-    this.unresolvedCards.set(next);
-  }
-  protected cardReturnChanged(message: string) {
-    this.notice.set(message);
-    void this.walletPanel()?.refresh();
-    void this.reload(true);
   }
 
   private focusPlan(id: string) {

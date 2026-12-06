@@ -63,6 +63,8 @@ export interface ShowPurchase {
   closed: boolean;
   expired: boolean;
   restricted?: boolean;
+  disputeOpen?: boolean;
+  disputeLost?: boolean;
   refundEstimateCents?: number;
   pendingReturn?: ReturnQuote;
   scheduledGrants?: readonly string[];
@@ -113,14 +115,6 @@ export interface WithdrawalSource {
   sourceID: string;
   last4: string;
   maxMinor: number;
-}
-
-export interface PurchaseCardQuote extends ReturnQuote {
-  currency: 'EUR';
-  options: WithdrawalSource[];
-  selected?: WithdrawalSource;
-  confirmation?: string;
-  operationID?: string;
 }
 
 export interface WithdrawalQuote {
@@ -207,31 +201,10 @@ export class PurchaseApi {
     );
   }
 
-  quoteCardReturn(spaceID: string, purchaseID: string, sourceID?: string) {
-    return firstValueFrom(
-      this.api.post<PurchaseCardQuote>('qnastage/quote_purchase_card_return', {
-        spaceID,
-        purchaseID,
-        ...(sourceID ? { sourceID } : {}),
-      }),
-    );
-  }
-
-  confirmCardReturn(spaceID: string, purchaseID: string, confirmation: string) {
-    return firstValueFrom(
-      this.api.post<CardWithdrawal>('qnastage/confirm_purchase_card_return', {
-        spaceID,
-        purchaseID,
-        confirmation,
-      }),
-    );
-  }
-
   list(spaceID: string) {
     return firstValueFrom(
       this.api.get<{
         purchases: ShowPurchase[];
-        immediateCardReturns?: boolean;
         checkoutObservation?: boolean;
       }>(
         'qnastage/show_purchases',
