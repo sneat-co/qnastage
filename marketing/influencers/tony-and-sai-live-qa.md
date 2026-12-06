@@ -7,10 +7,10 @@ platforms:
 - YouTube/live
 audience:
 - platform: YouTube
-  count: 1130
+  count: 1150
   source: https://www.youtube.com/channel/UCEgOGcKBQjSIDHonmg2hqgA
-  as_of: '2026-12-05'
-  note: subscriber count shown on the YouTube channel page (read with curl)
+  as_of: '2026-12-06'
+  note: subscriber count shown on the YouTube channel page (read with curl) (was 1,130 on 2026-12-05)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=MU1eLIWfwuk
@@ -28,13 +28,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Lifestyle/relationship topic; nothing unsafe seen
 first_seen: '2026-12-05'
-last_checked: '2026-12-05'
+last_checked: '2026-12-06'
 ---
 
 # Tony & Sai (US-Philippines couple, Ask Us Anything lives)
 
 - **Handles:** youtube: channel UCEgOGcKBQjSIDHonmg2hqgA
-- **Audience:** YouTube 1,130 ([source](https://www.youtube.com/channel/UCEgOGcKBQjSIDHonmg2hqgA), 2026-12-05)
+- **Audience:** YouTube 1,150 ([source](https://www.youtube.com/channel/UCEgOGcKBQjSIDHonmg2hqgA), 2026-12-06)
 - **Band:** 1k-50k
 - **Time zone:** Asia/Manila assumed (couple based in the Philippines per titles; not confirmed) (APAC)
 - **Priority:** medium

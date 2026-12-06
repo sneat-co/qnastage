@@ -9,8 +9,8 @@ audience:
 - platform: YouTube
   count: 4030
   source: https://www.youtube.com/channel/UC6Qo3i5G_EVR19PWSn1siBA
-  as_of: '2026-12-05'
-  note: subscriber count shown on the YouTube channel page (read with curl)
+  as_of: '2026-12-06'
+  note: subscriber count shown on the YouTube channel page (read with curl) (unchanged since 2026-12-05)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=JxgQHWPMNCE
@@ -25,13 +25,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: General lifestyle; nothing unsafe seen. Only one Q&A-titled live confirmed; review the channel before shortlisting
 first_seen: '2026-12-05'
-last_checked: '2026-12-05'
+last_checked: '2026-12-06'
 ---
 
 # عالم لطيفة المتنوع (Latifa's varied world, Moroccan live chats with followers)
 
 - **Handles:** youtube: channel UC6Qo3i5G_EVR19PWSn1siBA
-- **Audience:** YouTube 4,030 ([source](https://www.youtube.com/channel/UC6Qo3i5G_EVR19PWSn1siBA), 2026-12-05)
+- **Audience:** YouTube 4,030 ([source](https://www.youtube.com/channel/UC6Qo3i5G_EVR19PWSn1siBA), 2026-12-06)
 - **Band:** 1k-50k
 - **Time zone:** Africa/Casablanca (channel country Morocco) (Africa)
 - **Priority:** medium
