@@ -30,18 +30,27 @@ type Use struct {
 	ShowID    string
 	Delivered bool
 }
+type ReferralHold struct {
+	EarningID          string
+	BeneficiarySpaceID string
+	ShowID             string
+}
 type Purchase struct {
 	RenewalReference *RenewalReference
 	NextRenewal      *NextRenewal
 	Settlement
-	Receipt    *Quote
-	Pending    *Quote
-	Restricted bool
-	StoppedAt  *time.Time
-	Uses       []Use
-	Closed     bool
-	Renewing   bool
-	Revision   uint64
+	Receipt       *Quote
+	Pending       *Quote
+	Restricted    bool
+	DisputeOpen   bool
+	DisputeLost   bool
+	ReferralHold  *ReferralHold
+	PayingSpaceID string
+	StoppedAt     *time.Time
+	Uses          []Use
+	Closed        bool
+	Renewing      bool
+	Revision      uint64
 }
 type Summary struct {
 	RenewalStopped      bool        `json:"renewalStopped,omitempty"`
@@ -61,6 +70,8 @@ type Summary struct {
 	RefundEstimateCents *int64      `json:"refundEstimateCents,omitempty"`
 	PendingReturn       *Quote      `json:"pendingReturn,omitempty"`
 	Restricted          bool        `json:"restricted"`
+	DisputeOpen         bool        `json:"disputeOpen,omitempty"`
+	DisputeLost         bool        `json:"disputeLost,omitempty"`
 	TotalUnits          int         `json:"totalUnits"`
 }
 type Book []Purchase
@@ -150,7 +161,7 @@ func (s Settlement) validPurchasePeriod() bool {
 func (p Purchase) Covers(at time.Time) bool { return !at.Before(p.Start) && at.Before(p.End) }
 
 func (p Purchase) Summary(at time.Time) Summary {
-	s := Summary{RenewalStopped: p.StoppedAt != nil, PurchaseID: p.ID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Renewing: p.Renewing && !at.Before(p.Start) && at.Before(p.End), Closed: p.Closed, PeriodEnd: p.End, PeriodStart: p.Start, Expired: !at.Before(p.End), TotalUnits: p.Offer.Units, PendingReturn: p.Pending, Restricted: p.Restricted, ScheduledGrants: []time.Time{}}
+	s := Summary{RenewalStopped: p.StoppedAt != nil, PurchaseID: p.ID, Plan: p.Offer.Plan, Tier: p.Offer.Tier, Renewing: p.Renewing && !at.Before(p.Start) && at.Before(p.End), Closed: p.Closed, PeriodEnd: p.End, PeriodStart: p.Start, Expired: !at.Before(p.End), TotalUnits: p.Offer.Units, PendingReturn: p.Pending, Restricted: p.Restricted, DisputeOpen: p.DisputeOpen, DisputeLost: p.DisputeLost, ScheduledGrants: []time.Time{}}
 	for _, u := range p.Uses {
 		if u.Delivered {
 			s.Delivered++

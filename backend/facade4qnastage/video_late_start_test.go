@@ -123,7 +123,7 @@ func TestConfiguredVideoOperationsSerializeTwoFacades(t *testing.T) {
 	_, err = h.HandleDirectChargeEvent(ctx, event)
 	cancel()
 	require.ErrorIs(t, err, context.DeadlineExceeded)
-	require.Equal(t, int64(1), v.stored().Charge.LastSeq)
+	require.Zero(t, v.stored().Charge.CancelEpisode)
 	close(release)
 	require.NoError(t, <-done)
 	answer, err := h.HandleDirectChargeEvent(t.Context(), event)

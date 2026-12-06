@@ -50,7 +50,6 @@ func TestOriginalServiceLifecycleBeforeLiveAndOperatorReversal(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, "accepted", answer)
 			}
-			require.Equal(t, int64(4), v.stored().Charge.LastSeq)
 			require.Equal(t, int64(2), v.stored().Charge.CancelEpisode)
 			_, err = v.f.StartVideoShow(t.Context(), organiser, v.req())
 			require.Error(t, err)
@@ -102,7 +101,7 @@ func TestOriginalServiceLifecycleEndsRunningShowAndRecordsAfterEnd(t *testing.T)
 }
 
 func TestOriginalServiceLifecycleRejectsForeignOrOutOfOrder(t *testing.T) {
-	for _, name := range []string{"text", "pack", "foreign charge", "wrong space", "sequence gap", "episode gap", "reversal first", "wrong amount", "malformed", "wrong state", "missing show", "cancelled context", "underpaid", "no paid sequence", "unpublished", "already live clock", "missing claim", "wrong returned", "unknown charge"} {
+	for _, name := range []string{"text", "pack", "foreign charge", "wrong space", "episode gap", "reversal first", "wrong amount", "malformed", "wrong state", "missing show", "cancelled context", "underpaid", "unpublished", "already live clock", "missing claim", "wrong returned", "unknown charge"} {
 		t.Run(name, func(t *testing.T) {
 			v, a := individualVideo(t)
 			h, err := v.f.TestSingleShowFeedback(v.show.SpaceID)
@@ -119,8 +118,6 @@ func TestOriginalServiceLifecycleRejectsForeignOrOutOfOrder(t *testing.T) {
 				s.Charge.ID = "dc_unrelated"
 			case "wrong space":
 				e.Route.SpaceID = "another"
-			case "sequence gap":
-				e = serviceEvent(a.original, 3, 1, e.Kind, false)
 			case "episode gap":
 				e = serviceEvent(a.original, 2, 2, e.Kind, false)
 			case "reversal first":
@@ -140,9 +137,6 @@ func TestOriginalServiceLifecycleRejectsForeignOrOutOfOrder(t *testing.T) {
 			case "underpaid":
 				e.Summary.Paid--
 				e.Summary.Returned--
-			case "no paid sequence":
-				s.Charge.LastSeq = 0
-				e = serviceEvent(a.original, 1, 1, e.Kind, false)
 			case "unpublished":
 				s.State = dbo4qnastage.ShowStatePlanning
 			case "already live clock":
@@ -191,7 +185,7 @@ func TestOriginalLifecycleRejectsBrokenPublicClosure(t *testing.T) {
 	require.NoError(t, v.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error { return tx.Delete(ctx, key) }))
 	_, err = h.HandleDirectChargeEvent(t.Context(), serviceEvent(a.original, 2, 1, p.DirectChargeServiceCancelled, false))
 	require.Error(t, err)
-	require.Equal(t, int64(1), v.stored().Charge.LastSeq)
+	require.Zero(t, v.stored().Charge.CancelEpisode)
 	require.Zero(t, v.stream.stops)
 }
 
@@ -258,7 +252,7 @@ func TestOriginalLifecycleRejectsBrokenLiveStateAndRetriesTerminalMedia(t *testi
 			if problem != "stream unavailable" {
 				require.Error(t, err)
 				require.Equal(t, "retry_later", answer)
-				require.Equal(t, int64(1), v.stored().Charge.LastSeq)
+				require.Zero(t, v.stored().Charge.CancelEpisode)
 				return
 			}
 			require.NoError(t, err)

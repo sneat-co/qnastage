@@ -14,8 +14,9 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
-	"github.com/dal-go/record/update"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/paymentus/backend/hostedfundingdal"
+	"github.com/sneat-co/paymentus/backend/wallets"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
@@ -40,11 +41,10 @@ type syntheticHost struct {
 	walletFail      bool
 	paid            p.TestHostedPayment
 
-	db      dal.DB
-	now     func() time.Time
-	order   s.Order
-	returns *p.PurchaseReturnService
-	key     *record.Key
+	db    dal.DB
+	now   func() time.Time
+	order s.Order
+	key   *record.Key
 }
 
 // ownerPersonalSpace is the payer's Personal Space: the order froze it as the
@@ -91,10 +91,9 @@ func readRail(ctx context.Context, tx dal.ReadTransaction) (r fixtureRail, err e
 
 type fixtureState struct {
 	BookJSON string
-	Receipt  *p.PurchaseReturnQuote
 }
 
-func (h *syntheticHost) load(ctx context.Context, tx dal.ReadTransaction) (s.Book, *p.PurchaseReturnQuote, error) {
+func (h *syntheticHost) load(ctx context.Context, tx dal.ReadTransaction) (s.Book, *s.Quote, error) {
 	var state fixtureState
 	if err := tx.Get(ctx, record.NewRecordWithData(h.key, &state)); err != nil {
 		return nil, nil, err
@@ -114,17 +113,14 @@ func (h *syntheticHost) load(ctx context.Context, tx dal.ReadTransaction) (s.Boo
 			}
 		}
 	}
-	if state.Receipt != nil {
-		q := state.Receipt
-		purchase, err := b.Find(h.order.Scope, q.Ref.PurchaseID)
-		if err != nil {
-			return nil, nil, err
+	var receipt *s.Quote
+	for i := range b {
+		if b[i].Closed && b[i].Receipt != nil {
+			receipt = b[i].Receipt
+			break
 		}
-		purchase.Closed, purchase.Renewing, purchase.Pending = true, false, nil
-		receipt := appQuote(*q)
-		purchase.Receipt = &receipt
 	}
-	return b, state.Receipt, nil
+	return b, receipt, nil
 }
 func (h *syntheticHost) save(ctx context.Context, tx dal.ReadwriteTransaction, b s.Book) error {
 	raw, err := json.Marshal(b)
@@ -197,21 +193,119 @@ func (h *syntheticHost) Checkout(ctx context.Context, order s.Order) (string, er
 	}
 	return raw, err
 }
-func returnRef(scope s.Scope, id string) p.PurchaseReturnRef {
-	return p.PurchaseReturnRef{ProductID: "qnastage", SpaceID: scope.SpaceID, PayerUserID: scope.PayerUserID, PurchaseID: id}
-}
-func appQuote(q p.PurchaseReturnQuote) s.Quote {
-	return s.Quote{RefundCents: q.AmountMinor, Remaining: q.Remaining, Revision: q.Revision}
-}
-func (h *syntheticHost) Quote(ctx context.Context, scope s.Scope, id string) (s.Quote, error) {
+func (h *syntheticHost) Quote(ctx context.Context, scope s.Scope, id string) (q s.Quote, err error) {
 	if err := h.verifyReturn(ctx, scope, id); err != nil {
 		return s.Quote{}, err
 	}
-	q, e := h.returns.Quote(ctx, returnRef(scope, id))
-	return appQuote(q), returnError(e)
+	err = h.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
+		b, _, err := h.load(ctx, tx)
+		if err != nil {
+			return err
+		}
+		purchase, err := b.Find(scope, id)
+		if err != nil {
+			return err
+		}
+		if purchase.Closed && purchase.Receipt != nil {
+			q = *purchase.Receipt
+			return nil
+		}
+		q, err = purchase.QuoteReturn(h.now())
+		return err
+	})
+	return q, err
 }
-func (h *syntheticHost) Confirm(ctx context.Context, scope s.Scope, id, key, revision string) (s.Quote, error) {
-	return s.ConfirmPurchaseReturn(ctx, h, scope, id, revision)
+
+func (h *syntheticHost) Confirm(ctx context.Context, scope s.Scope, id, _, revision string) (s.Quote, error) {
+	if err := h.verifyReturn(ctx, scope, id); err != nil {
+		return s.Quote{}, err
+	}
+	var (
+		q           s.Quote
+		orderID     string
+		paymentID   string
+		completed   bool
+		stopRenewal bool
+	)
+	err := h.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		b, _, err := h.load(ctx, tx)
+		if err != nil {
+			return err
+		}
+		purchase, err := b.Find(scope, id)
+		if err != nil {
+			return err
+		}
+		orderID, paymentID = purchase.OrderID, purchase.PaymentID
+		if purchase.Closed && purchase.Receipt != nil {
+			if purchase.Receipt.Revision != revision {
+				return s.ErrConflict
+			}
+			q, completed = *purchase.Receipt, true
+			return nil
+		}
+		q, err = purchase.QuoteReturn(h.now())
+		if err != nil {
+			return err
+		}
+		if q.Revision != revision || q.RefundCents <= 0 {
+			return s.ErrConflict
+		}
+		if err := purchase.PrepareReturn(q, h.now()); err != nil {
+			return err
+		}
+		stopRenewal = purchase.Offer.Recurring()
+		return h.save(ctx, tx, b)
+	})
+	if err != nil || completed {
+		return q, err
+	}
+	if stopRenewal {
+		if err := h.StopOrder(ctx, scope, orderID); err != nil {
+			return s.Quote{}, err
+		}
+	}
+	err = h.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		ctx = wallets.WithTxScope(ctx)
+		b, _, err := h.load(ctx, tx)
+		if err != nil {
+			return err
+		}
+		purchase, err := b.Find(scope, id)
+		if err != nil {
+			return err
+		}
+		if purchase.Closed && purchase.Receipt != nil {
+			q = *purchase.Receipt
+			return nil
+		}
+		if h.walletFail {
+			return errors.New("injected wallet transaction failure")
+		}
+		plan, err := wallets.PlanMoves(ctx, tx, []wallets.SpaceWalletMove{{
+			SpaceID: ownerPersonalSpace,
+			Actor:   wallets.Person(scope.PayerUserID),
+			Legs: []wallets.Leg{{
+				Kind:           wallets.MoveCredit,
+				Product:        "qnastage",
+				Currency:       "EUR",
+				Amount:         q.RefundCents,
+				Operation:      "return",
+				IdempotencyKey: hostedfundingdal.ReturnKey("qnastage", paymentID, "EUR"),
+			}},
+		}})
+		if err != nil {
+			return err
+		}
+		if err := purchase.ApplyReturn(q, h.now()); err != nil {
+			return err
+		}
+		if err := h.save(ctx, tx, b); err != nil {
+			return err
+		}
+		return wallets.WritePlan(ctx, tx, plan)
+	})
+	return q, err
 }
 
 // A completed receipt can be replayed if the provider later becomes unavailable.
@@ -247,48 +341,6 @@ func (h *syntheticHost) verifyReturn(ctx context.Context, scope s.Scope, id stri
 	}
 	return h.hosted.VerifyReturnEligible(ctx, *paid)
 }
-func (h *syntheticHost) Prepare(ctx context.Context, scope s.Scope, id, rev string) (intent s.ReturnIntent, err error) {
-	if err := h.verifyReturn(ctx, scope, id); err != nil {
-		return intent, err
-	}
-	ref := returnRef(scope, id)
-	err = h.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		b, receipt, err := h.load(ctx, tx)
-		if err != nil {
-			return err
-		}
-		purchase, err := b.Find(scope, id)
-		if err != nil {
-			return err
-		}
-		intent.OrderID = purchase.OrderID
-		if receipt != nil {
-			if appQuote(*receipt).Revision != rev {
-				return s.ErrConflict
-			}
-			intent.Quote, intent.Completed = appQuote(*receipt), true
-			return nil
-		}
-		snap, err := h.LoadPurchaseReturn(ctx, tx, ref)
-		if err != nil {
-			return err
-		}
-		q, err := p.QuotePurchaseReturn(ref, snap.Terms)
-		if err != nil {
-			return returnError(err)
-		}
-		if q.Revision != rev {
-			return s.ErrConflict
-		}
-		intent.Quote = appQuote(q)
-		if err := purchase.PrepareReturn(intent.Quote, h.now()); err != nil {
-			return err
-		}
-		intent.StopRenewal = purchase.Offer.Recurring()
-		return h.save(ctx, tx, b)
-	})
-	return
-}
 func (h *syntheticHost) StopOrder(ctx context.Context, scope s.Scope, id string) error {
 	if scope != h.order.Scope {
 		return s.ErrConflict
@@ -310,55 +362,8 @@ func (h *syntheticHost) StopOrder(ctx context.Context, scope s.Scope, id string)
 		return h.save(ctx, tx, b)
 	})
 }
-func (h *syntheticHost) SettleReturn(ctx context.Context, scope s.Scope, id string, quote s.Quote) error {
-	if err := h.verifyReturn(ctx, scope, id); err != nil {
-		return err
-	}
-	ref := returnRef(scope, id)
-	_, err := h.returns.Return(ctx, ref, p.PurchaseReturnQuote{Ref: ref, Currency: "EUR", Revision: quote.Revision, AmountMinor: quote.RefundCents, Remaining: quote.Remaining})
-	return returnError(err)
-}
-func returnError(err error) error {
-	if errors.Is(err, p.ErrPurchaseReturnReserved) || errors.Is(err, p.ErrPurchaseReturnChanged) || errors.Is(err, p.ErrPurchaseReturnZero) {
-		return s.ErrConflict
-	}
-	return err
-}
 func (h *syntheticHost) Stop(ctx context.Context, scope s.Scope, orderID, key string) error {
 	return h.StopOrder(ctx, scope, orderID)
-}
-func (h *syntheticHost) LoadPurchaseReturn(ctx context.Context, tx dal.ReadTransaction, ref p.PurchaseReturnRef) (snap p.PurchaseReturnSnapshot, err error) {
-	b, receipt, err := h.load(ctx, tx)
-	if err != nil {
-		return snap, err
-	}
-	purchase, err := b.Find(s.Scope{SpaceID: ref.SpaceID, PayerUserID: ref.PayerUserID}, ref.PurchaseID)
-	if err != nil || ref.ProductID != "qnastage" {
-		return snap, s.ErrConflict
-	}
-	snap.Ref = ref
-	snap.ClosedBy = receipt
-	wallet, err := h.PayerWallet(ctx, tx, h.order.Scope, h.order.ID)
-	if err != nil {
-		return snap, err
-	}
-	snap.PayerWallet = &wallet
-	if receipt != nil {
-		return snap, nil
-	}
-	facts, err := purchase.ReturnFacts(h.now())
-	if err != nil {
-		return snap, err
-	}
-	kind := p.PurchaseReturnPack
-	if facts.Recurring {
-		kind = p.PurchaseReturnPeriod
-	}
-	snap.Terms = p.PurchaseReturnTerms{Kind: kind, Currency: "EUR", Revision: facts.Revision, PaidMinor: facts.PaidCents, UnitMinor: facts.SingleCents, Units: facts.Units, Used: facts.Delivered, Reserved: facts.Reserved}
-	return snap, nil
-}
-func (h *syntheticHost) ClosePurchaseReturn(ctx context.Context, tx dal.ReadwriteTransaction, q p.PurchaseReturnQuote) error {
-	return tx.Update(ctx, h.key, []update.Update{update.ByFieldName("Receipt", &q)})
 }
 func (h *syntheticHost) ReadForPublish(ctx context.Context, tx dal.ReadwriteTransaction, ref dal4qnastage.ShowRef, c f.Caller, _ *dbo4qnastage.ShowDbo) (f.Booking, error) {
 	b, _, err := h.load(ctx, tx)
@@ -420,13 +425,6 @@ func TestOrganizerPaymentJourney(t *testing.T) {
 			paidAt := time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
 			h.setupProvider(t, tc.plan, paidAt)
 			var err error
-			h.returns, err = p.NewTransactionalPurchaseReturnService(e.db, h, func(ctx context.Context, tx dal.ReadwriteTransaction, space string, q p.PurchaseReturnQuote, key string) error {
-				if h.walletFail {
-					return errors.New("injected wallet transaction failure")
-				}
-				return p.PurchaseReturnCreditSpaceWallet(ctx, tx, space, q, key)
-			})
-			require.NoError(t, err)
 			h.service, err = s.NewService(h, h, e.clock.now)
 			require.NoError(t, err)
 			booking, err := f.NewShowReservations(e.db, h)

@@ -45,7 +45,7 @@ func TestSingleShowPaidPublishesOnlyOnce(t *testing.T) {
 	require.Equal(t, dbo4qnastage.ShowStateScheduled, s.State)
 	require.NotEmpty(t, s.StampID)
 	require.Equal(t, friStart.Add(24*time.Hour), s.SweepAt.UTC())
-	require.Equal(t, int64(1), s.Charge.LastSeq)
+	require.Equal(t, "paid", s.Charge.State)
 	require.Empty(t, v.booking().Book[0].Uses)
 	require.Nil(t, s.Refund)
 	v.clock.t = friStart.Add(25 * time.Hour)
@@ -87,7 +87,7 @@ func TestSingleShowPaidCancellation(t *testing.T) {
 }
 
 func TestSingleShowPaidFailuresLeaveOriginalUntouched(t *testing.T) {
-	for _, name := range []string{"read outage", "ambiguous entry", "foreign calendar", "wrong currency", "amount", "other product", "other charge", "wrong space", "unrelated key", "event ID", "sequence gap", "live mode", "failed cancellation"} {
+	for _, name := range []string{"read outage", "ambiguous entry", "foreign calendar", "wrong currency", "amount", "other product", "other charge", "wrong space", "unrelated key", "event ID", "live mode", "failed cancellation"} {
 		t.Run(name, func(t *testing.T) {
 			v, e := originalShowPayment(t)
 			switch name {
@@ -111,8 +111,6 @@ func TestSingleShowPaidFailuresLeaveOriginalUntouched(t *testing.T) {
 				e.ProductKey += ":extra"
 			case "event ID":
 				e.EventID = "dc_one:3"
-			case "sequence gap":
-				e.Seq, e.EventID = 2, "dc_one:2"
 			case "live mode":
 				e.Mode = "live"
 			case "failed cancellation":
@@ -129,7 +127,7 @@ func TestSingleShowPaidFailuresLeaveOriginalUntouched(t *testing.T) {
 }
 
 func TestSingleShowPaidReadsCurrentBookingAndOriginalOutcome(t *testing.T) {
-	for _, name := range []string{"scheduled", "moved", "missing sweep", "started", "ended", "missing live time", "inconsistent live time", "started no entry", "unknown state", "missing date", "cancelled before capture", "previous refund", "operator", "refund without cancellation", "after later refund", "replay corrupt charge", "expired"} {
+	for _, name := range []string{"scheduled", "moved", "missing sweep", "started", "ended", "missing live time", "inconsistent live time", "started no entry", "unknown state", "missing date", "cancelled before capture", "previous refund", "operator", "refund without cancellation", "after later refund", "cancelled charge non-cancelled show", "replay corrupt charge", "expired"} {
 		t.Run(name, func(t *testing.T) {
 			v, e := originalShowPayment(t)
 			s := v.readShow()
@@ -184,11 +182,13 @@ func TestSingleShowPaidReadsCurrentBookingAndOriginalOutcome(t *testing.T) {
 				want = "retry_later"
 			case "after later refund":
 				s.Charge.State = "paid"
-				s.Charge.LastSeq = e.Seq
 				s.State = dbo4qnastage.ShowStateCancelled
 				s.Refund = &dbo4qnastage.ShowRefund{Reason: CancelReasonNoStart, State: "declared", At: at}
+			case "cancelled charge non-cancelled show":
+				s.Charge.State = "cancelled"
+				want = "retry_later"
 			case "replay corrupt charge":
-				s.Charge.LastSeq = e.Seq
+				s.Charge.State = "corrupt"
 				want = "retry_later"
 			case "expired":
 				s.Charge.State = "expired"
@@ -356,7 +356,7 @@ func TestSingleShowPaidRequiresConsistentPublication(t *testing.T) {
 			got, err := v.f.applyTestSingleShowPayment(t.Context(), e)
 			require.Error(t, err)
 			require.Equal(t, "retry_later", got.Answer)
-			require.Zero(t, v.readShow().Charge.LastSeq)
+			require.Equal(t, "checkout", v.readShow().Charge.State)
 		})
 	}
 }
@@ -401,5 +401,5 @@ func TestSingleShowPaidMalformedHappeningDoesNotRefund(t *testing.T) {
 	require.ErrorIs(t, err, errNotAShowEntry)
 	require.Equal(t, "retry_later", got.Answer)
 	require.Nil(t, v.readShow().Refund)
-	require.Zero(t, v.readShow().Charge.LastSeq)
+	require.Equal(t, "checkout", v.readShow().Charge.State)
 }

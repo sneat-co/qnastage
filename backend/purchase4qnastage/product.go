@@ -1,0 +1,585 @@
+package purchase4qnastage
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
+	"github.com/dal-go/record/update"
+	"github.com/sneat-co/paymentus/backend/capabilities"
+	cp "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/paymentus/backend/exactlyonce"
+	"github.com/sneat-co/paymentus/backend/hostedfundingdal"
+	"github.com/sneat-co/paymentus/backend/moneymodule"
+	"github.com/sneat-co/paymentus/backend/paymentreversal"
+	"github.com/sneat-co/paymentus/backend/stripemeta"
+	"github.com/sneat-co/paymentus/backend/wallets"
+	"github.com/sneat-co/qnastage/backend/dal4qnastage"
+	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
+	s "github.com/sneat-co/qnastage/backend/showpurchase"
+	"github.com/sneat-co/sneat-go-core/coretypes"
+	"github.com/strongo/logus"
+)
+
+// ProductID is AskStage's Paymentus product identifier.
+const ProductID = "qnastage"
+
+// Action types registered by AskStage on the shared Paymentus engine.
+const (
+	ActionReturnRequest      = "return_request"
+	ActionReferralCommission = "referral_commission"
+)
+
+// Outcomes recorded by AskStage's product actions.
+const (
+	OutcomeAlreadyClosed         = "already_closed"
+	OutcomeReturnRequested       = "requested"
+	OutcomeNoCommission          = "no_commission"
+	OutcomeReferralHeld          = "referral_held"
+	OutcomeReferralHeldReconcile = "referral_held_reconcile"
+)
+
+// User/policy refusals wrap exactlyonce.ErrRefused so RunAction answers 4xx
+// and writes nothing.
+var (
+	ErrReturnRefused = fmt.Errorf("%w: return refused", exactlyonce.ErrRefused)
+)
+
+// OfferResolver maps a verified Paymentus hosted order back to AskStage's
+// frozen commercial Offer (*showpurchase.PackCatalog implements this).
+type OfferResolver interface {
+	OriginalOffer(cp.HostedOrder) (s.Offer, error)
+}
+
+// ProductConfig configures AskStage's generic Paymentus capabilities product
+// (plan generic-paymentus, lane C-Q1): G8 pack grants + K5b returns, G2
+// refund/dispute money module + policy, G3 Sneat-started refunds, and G5
+// referral commission holds.
+type ProductConfig struct {
+	// Scope is the deployment scope (e.g. "prod", "test") stamped on G3 refunds.
+	Scope string
+	// Store is AskStage's purchase store (same DB as GrantSource.Store).
+	Store *Store
+	// GrantSource is Paymentus's G8 hosted funding source for QnAStage.
+	GrantSource *hostedfundingdal.GrantSource
+	// Offers resolves a verified hosted order's commercial Offer (e.g. *showpurchase.PackCatalog).
+	Offers OfferResolver
+	// Stripe reads payments/refunds and sends G3 refunds.
+	Stripe moneymodule.Stripe
+	// Disputes reads dispute facts for G2.
+	Disputes moneymodule.Disputes
+	// Referrals optionally enables the G5 referral_commission action via
+	// moneymodule.WithEarningHold.
+	Referrals *ReferralHoldConfig
+	// Now is the clock (defaults to Store.now).
+	Now func() time.Time
+}
+
+// Product is AskStage's validated Paymentus capability product, ready for
+// capabilities.Register.
+type Product struct {
+	Capability *capabilities.Product
+	money      *moneymodule.Module[policyState]
+	cfg        ProductConfig
+	targets    sync.Map // immutable pi -> hostedTarget resolved in Fetch
+}
+
+// NewProduct validates cfg and builds AskStage's capabilities.Product:
+//   - G8 pack grants (hostedfundingdal.OnGrant)
+//   - G8 K5b unit returns (hostedfundingdal.OnReturn + ActionReturnRequest)
+//   - G2 refund/dispute money module + AskStageRights policy
+//   - G3 Sneat-started refunds (moneymodule.RequestAction) with 2/month cap
+//   - G5 referral commission holds (moneymodule.WithEarningHold) when configured
+func NewProduct(cfg ProductConfig) (*Product, error) {
+	if cfg.Store == nil || cfg.GrantSource == nil || cfg.Offers == nil {
+		return nil, s.ErrInvalid
+	}
+	if cfg.Now == nil {
+		cfg.Now = cfg.Store.now
+	}
+	p := &Product{cfg: cfg}
+	var stripe moneymodule.Stripe
+	if cfg.Stripe != nil {
+		stripe = hostedStripe{inner: cfg.Stripe, p: p}
+	}
+	money, err := moneymodule.New(moneymodule.Config[policyState]{
+		Product:  ProductID,
+		Scope:    cfg.Scope,
+		Stripe:   stripe,
+		Disputes: cfg.Disputes,
+		Legs:     moneymodule.LegSourceFunc(p.originLegs),
+		Policy:   moneymodule.RightsPolicy(AskStageRights, p.policyHook()),
+		Now:      cfg.Now,
+	})
+	if err != nil {
+		return nil, err
+	}
+	p.money = money
+
+	grantAction, grantErr := hostedfundingdal.OnGrant(cfg.GrantSource, p.packGrantHook())
+	returnTask, retErr := hostedfundingdal.OnReturn(cfg.GrantSource, p.packReturnHook())
+	if err := errors.Join(grantErr, retErr); err != nil {
+		return nil, err
+	}
+	actions := []capabilities.ActionRoute{
+		grantAction,
+		p.returnRequestRoute(),
+		moneymodule.RequestAction(money, p.refundRequestHook()),
+	}
+	if cfg.Referrals != nil {
+		refAction, err := p.referralCommissionRoute(*cfg.Referrals)
+		if err != nil {
+			return nil, err
+		}
+		actions = append(actions, refAction)
+	}
+	tasks := append(money.Tasks(), returnTask)
+	p.Capability, err = capabilities.NewProduct(capabilities.Spec{
+		ID:           ProductID,
+		Currencies:   []string{"EUR"},
+		TopUpAllowed: true,
+		Events:       []capabilities.Route{money.Route()},
+		Tasks:        tasks,
+		Actions:      actions,
+	})
+	return p, err
+}
+
+// hashActionID formats a valid exactlyonce action ID "{prefix}_{32 hex chars}"
+// from deterministic parts (letters, digits and "_" only, length 16..128).
+func hashActionID(prefix string, parts ...string) string {
+	h := sha256.New()
+	for i, part := range parts {
+		if i > 0 {
+			_, _ = h.Write([]byte{0})
+		}
+		_, _ = h.Write([]byte(part))
+	}
+	return prefix + "_" + hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+// ReturnRequestAction builds the ActionReturnRequest action for a pack return.
+func ReturnRequestAction(requestID string, scope s.Scope, purchaseID, revision string) exactlyonce.Action {
+	return exactlyonce.Action{
+		ID:      hashActionID("ret", scope.SpaceID, purchaseID, requestID),
+		Product: ProductID,
+		Type:    ActionReturnRequest,
+		Refs: map[string]string{
+			"space":    scope.SpaceID,
+			"payer":    scope.PayerUserID,
+			"purchase": purchaseID,
+			"rev":      revision,
+		},
+	}
+}
+
+// AskStageRights implements AskStage's refund and dispute rights policy
+// (plan generic-paymentus §0 batch 1 item 3):
+//   - Dispute open: unused show rights frozen.
+//   - Dispute lost: stay frozen and record the loss (Ended = true).
+//   - Dispute won / refund failed: unfrozen once TargetOut == 0 && !DisputeOpen && !DisputeLost.
+//   - Any refund or open refund request (TargetOut > 0): unused show rights frozen.
+//
+// Shows already delivered are never taken back.
+func AskStageRights(st moneymodule.PaymentState) moneymodule.Rights {
+	return moneymodule.Rights{
+		State:  st,
+		Frozen: st.TargetOut > 0 || st.DisputeOpen || st.DisputeLost,
+		Ended:  st.DisputeLost,
+	}
+}
+
+type packGrantState struct {
+	alreadyExists bool
+	purchase      s.Purchase
+	redeemPrivate func(dal.ReadwriteTransaction) error
+}
+
+func (p *Product) packGrantHook() capabilities.Hook[hostedfundingdal.Paid, hostedfundingdal.Decision[packGrantState]] {
+	return capabilities.HookFuncs(
+		func(ctx context.Context, tx dal.ReadTransaction, paid hostedfundingdal.Paid) (hostedfundingdal.Decision[packGrantState], error) {
+			if paid.Payment.Currency != "EUR" || paid.Payment.PaidAt.IsZero() {
+				return hostedfundingdal.Decision[packGrantState]{}, s.ErrInvalid
+			}
+			offer, err := p.cfg.Offers.OriginalOffer(paid.Order)
+			if err != nil {
+				return hostedfundingdal.Decision[packGrantState]{}, err
+			}
+			if offer.Recurring() {
+				return hostedfundingdal.Decision[packGrantState]{}, s.ErrConflict
+			}
+			scope := s.Scope{SpaceID: paid.Order.SpaceID, PayerUserID: paid.Order.PayerUserID}
+			if !validScope(scope) || !validID(paid.Payment.InvoiceID) {
+				return hostedfundingdal.Decision[packGrantState]{}, s.ErrInvalid
+			}
+			var discountCents int
+			var discountCode string
+			var privateOffer bool
+			if d := paid.Order.Discount; d != (cp.HostedDiscount{}) {
+				if d.ListMinor != paid.Order.AmountMinor || d.AmountOffMinor <= 0 || d.AmountOffMinor >= d.ListMinor || d.CodeID == "" {
+					return hostedfundingdal.Decision[packGrantState]{}, s.ErrConflict
+				}
+				discountCents = int(d.AmountOffMinor)
+				discountCode = d.CodeID
+				privateOffer = d.Kind == cp.HostedPrivateDiscount
+			}
+			if paid.Payment.AmountMinor != int64(offer.PaidCents-discountCents) {
+				return hostedfundingdal.Decision[packGrantState]{}, s.ErrConflict
+			}
+			start := paid.Payment.PaidAt.UTC()
+			end := s.PackPeriodEnd(start)
+			st := s.Settlement{
+				OrderID:       paid.Order.ID,
+				ID:            paid.Payment.InvoiceID,
+				PaymentID:     paid.Payment.PaymentID,
+				Scope:         scope,
+				Offer:         offer,
+				PaidAt:        paid.Payment.PaidAt,
+				Start:         start,
+				End:           end,
+				DiscountCents: discountCents,
+				DiscountCode:  discountCode,
+			}
+			var b s.Book
+			if err := b.ApplySettlement(st); err != nil {
+				return hostedfundingdal.Decision[packGrantState]{}, err
+			}
+			b[0].PayingSpaceID = paid.PayingSpaceID
+			// Check whether the purchase document already exists (idempotent replay).
+			var existing dbo4qnastage.PurchaseDbo
+			err = tx.Get(ctx, record.NewRecordWithData(purchaseKey(scope.SpaceID, paid.Payment.InvoiceID), &existing))
+			if err == nil {
+				got, err := toPurchase(scope.SpaceID, paid.Payment.InvoiceID, &existing)
+				if err != nil || got.Settlement != b[0].Settlement {
+					return hostedfundingdal.Decision[packGrantState]{}, s.ErrConflict
+				}
+				return hostedfundingdal.Decision[packGrantState]{State: packGrantState{alreadyExists: true, purchase: got}}, nil
+			}
+			if !record.IsNotFound(err) {
+				return hostedfundingdal.Decision[packGrantState]{}, err
+			}
+			var redeemPrivate func(dal.ReadwriteTransaction) error
+			if privateOffer {
+				order := s.Order{ID: paid.Order.ID, Scope: scope, Offer: offer, DiscountCents: discountCents, DiscountCode: discountCode, PrivatePackOffer: true}
+				inv := s.Invoice{ID: paid.Payment.InvoiceID, PaymentID: paid.Payment.PaymentID, OrderID: paid.Order.ID, Currency: paid.Payment.Currency, AmountCents: int(paid.Payment.AmountMinor), PaidAt: paid.Payment.PaidAt}
+				if redeemPrivate, err = preparePrivatePackRedemptionRead(ctx, tx, order, inv); err != nil {
+					return hostedfundingdal.Decision[packGrantState]{}, err
+				}
+			}
+			return hostedfundingdal.Decision[packGrantState]{State: packGrantState{purchase: b[0], redeemPrivate: redeemPrivate}}, nil
+		},
+		func(ctx context.Context, tx dal.ReadwriteTransaction, dec hostedfundingdal.Decision[packGrantState], _ *capabilities.Draft, _ capabilities.Effects) error {
+			if dec.State.alreadyExists {
+				return nil
+			}
+			if err := tx.Insert(ctx, record.NewRecordWithData(purchaseKey(dec.State.purchase.Scope.SpaceID, dec.State.purchase.ID), fromPurchase(dec.State.purchase))); err != nil {
+				return err
+			}
+			if dec.State.redeemPrivate != nil {
+				return dec.State.redeemPrivate(tx)
+			}
+			return nil
+		})
+}
+
+type returnRequestState struct {
+	alreadyClosed bool
+	lot           s.Purchase
+}
+
+func (p *Product) returnRequestRoute() capabilities.ActionRoute {
+	return capabilities.OnAction[struct{}](ActionReturnRequest, nil, p.returnRequestHook())
+}
+
+func (p *Product) returnRequestHook() capabilities.Hook[capabilities.Message[capabilities.Action, struct{}], returnRequestState] {
+	return capabilities.HookFuncs(
+		func(ctx context.Context, tx dal.ReadTransaction, in capabilities.Message[capabilities.Action, struct{}]) (returnRequestState, error) {
+			refs := in.Msg.Refs
+			scope := s.Scope{SpaceID: refs["space"], PayerUserID: refs["payer"]}
+			purchaseID, rev := refs["purchase"], refs["rev"]
+			if !validScope(scope) || !validID(purchaseID) || rev == "" {
+				return returnRequestState{}, fmt.Errorf("%w: invalid return refs", ErrReturnRefused)
+			}
+			lot, err := readScoped(ctx, tx, scope, purchaseID)
+			if errors.Is(err, s.ErrConflict) || errors.Is(err, s.ErrInvalid) {
+				return returnRequestState{}, fmt.Errorf("%w: %v", ErrReturnRefused, err)
+			}
+			if err != nil {
+				return returnRequestState{}, err
+			}
+			if lot.Offer.Recurring() || lot.Restricted {
+				return returnRequestState{}, fmt.Errorf("%w: purchase not returnable", ErrReturnRefused)
+			}
+			if lot.Closed {
+				if lot.Receipt != nil && lot.Receipt.Revision == rev {
+					return returnRequestState{alreadyClosed: true, lot: lot}, nil
+				}
+				return returnRequestState{}, fmt.Errorf("%w: purchase already closed", ErrReturnRefused)
+			}
+			s1, err := paymentreversal.Load(ctx, tx, lot.PaymentID)
+			if err != nil {
+				return returnRequestState{}, err
+			}
+			if rec := s1.Record(); s1.Exists() && (rec.TargetOut > 0 || len(rec.Requests) > 0) {
+				return returnRequestState{}, fmt.Errorf("%w: refund or dispute open", ErrReturnRefused)
+			}
+			now := p.cfg.Now()
+			q, err := lot.QuoteReturn(now)
+			if err != nil || q.Revision != rev || q.RefundCents <= 0 || q.Remaining <= 0 {
+				return returnRequestState{}, fmt.Errorf("%w: stale or zero return quote", ErrReturnRefused)
+			}
+			if err := lot.PrepareReturn(q, now); err != nil {
+				return returnRequestState{}, fmt.Errorf("%w: %v", ErrReturnRefused, err)
+			}
+			return returnRequestState{lot: lot}, nil
+		},
+		func(ctx context.Context, tx dal.ReadwriteTransaction, st returnRequestState, d *capabilities.Draft, fx capabilities.Effects) error {
+			if st.alreadyClosed {
+				d.Outcome = OutcomeAlreadyClosed
+				return nil
+			}
+			if err := writeOne(ctx, tx, st.lot); err != nil {
+				return err
+			}
+			d.Outcome = OutcomeReturnRequested
+			return fx.Enqueue(ctx, hostedfundingdal.ReturnEffect, exactlyonce.MinTaskDelay, hostedfundingdal.ReturnRefs(st.lot.OrderID, st.lot.PaymentID))
+		})
+}
+
+func (p *Product) packReturnHook() capabilities.Hook[hostedfundingdal.Paid, hostedfundingdal.ReturnQuote[s.Purchase]] {
+	return capabilities.HookFuncs(
+		func(ctx context.Context, tx dal.ReadTransaction, paid hostedfundingdal.Paid) (hostedfundingdal.ReturnQuote[s.Purchase], error) {
+			scope := s.Scope{SpaceID: paid.Order.SpaceID, PayerUserID: paid.Order.PayerUserID}
+			lot, err := readScoped(ctx, tx, scope, paid.Payment.InvoiceID)
+			if err != nil {
+				return hostedfundingdal.ReturnQuote[s.Purchase]{}, err
+			}
+			if lot.OrderID != paid.Order.ID || lot.PaymentID != paid.Payment.PaymentID {
+				return hostedfundingdal.ReturnQuote[s.Purchase]{}, s.ErrConflict
+			}
+			if lot.Closed || lot.Restricted {
+				return hostedfundingdal.ReturnQuote[s.Purchase]{AmountMinor: 0}, nil
+			}
+			now := p.cfg.Now()
+			q, err := lot.QuoteReturn(now)
+			if err != nil || q.RefundCents <= 0 || q.Remaining <= 0 {
+				return hostedfundingdal.ReturnQuote[s.Purchase]{AmountMinor: 0}, nil
+			}
+			if err := lot.ApplyReturn(q, now); err != nil {
+				return hostedfundingdal.ReturnQuote[s.Purchase]{}, err
+			}
+			return hostedfundingdal.ReturnQuote[s.Purchase]{State: lot, AmountMinor: q.RefundCents}, nil
+		},
+		func(ctx context.Context, tx dal.ReadwriteTransaction, quote hostedfundingdal.ReturnQuote[s.Purchase], _ *capabilities.Draft, _ capabilities.Effects) error {
+			return writeOne(ctx, tx, quote.State)
+		})
+}
+
+type hostedTarget struct {
+	found        bool
+	entitleSpace string
+	payingSpace  string
+	purchaseID   string
+}
+
+type hostedStripe struct {
+	inner moneymodule.Stripe
+	p     *Product
+}
+
+func (h hostedStripe) ReadPayment(ctx context.Context, account, pi string, live bool) (moneymodule.Payment, error) {
+	pay, err := h.inner.ReadPayment(ctx, account, pi, live)
+	if err != nil {
+		return moneymodule.Payment{}, err
+	}
+	if err := h.p.resolveHostedTarget(ctx, pi); err != nil {
+		return moneymodule.Payment{}, err
+	}
+	return pay, nil
+}
+
+func (h hostedStripe) ListRefunds(ctx context.Context, account, pi string, live bool) ([]moneymodule.Refund, error) {
+	return h.inner.ListRefunds(ctx, account, pi, live)
+}
+
+func (h hostedStripe) ReadRefund(ctx context.Context, account, id string, live bool) (moneymodule.Refund, error) {
+	return h.inner.ReadRefund(ctx, account, id, live)
+}
+
+func (h hostedStripe) CreateRefund(ctx context.Context, account string, live bool, r moneymodule.NewRefund, idem string) (moneymodule.Refund, error) {
+	return h.inner.CreateRefund(ctx, account, live, r, idem)
+}
+
+// resolveHostedTarget reads the immutable hosted claim + order in a standalone
+// read-only transaction during moneymodule's Fetch phase (before exactlyonce
+// wraps the engine transaction in its read-only adapter).
+func (p *Product) resolveHostedTarget(ctx context.Context, pi string) error {
+	if _, ok := p.targets.Load(pi); ok {
+		return nil
+	}
+	var target hostedTarget
+	err := p.cfg.GrantSource.Store.Database().RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) (err error) {
+		target, err = p.readHostedTargetTx(ctx, tx, pi)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if target.found {
+		p.targets.Store(pi, target)
+	}
+	return nil
+}
+
+func (p *Product) readHostedTargetTx(ctx context.Context, tx dal.ReadTransaction, pi string) (hostedTarget, error) {
+	store := p.cfg.GrantSource.Store
+	ftx, err := store.FundingTransaction(ctx, tx)
+	if err != nil {
+		return hostedTarget{}, err
+	}
+	claim, found, err := ftx.Claim(ctx, store.Binding().Account, pi)
+	if err != nil || !found || claim.Fenced || claim.InvoiceID == "" {
+		return hostedTarget{}, err
+	}
+	if claim.Owner.Scope.ProductID != ProductID {
+		return hostedTarget{}, fmt.Errorf("%w: payment %s belongs to %s", moneymodule.ErrInvalidSnapshot, pi, claim.Owner.Scope.ProductID)
+	}
+	order, ok, err := ftx.Order(ctx, claim.Owner)
+	if err != nil || !ok {
+		return hostedTarget{}, err
+	}
+	payingSpace := order.SpaceID
+	if order.Wallet != nil && order.Wallet.Classify() == wallets.RefSpace {
+		payingSpace = order.Wallet.OwnerID
+	}
+	return hostedTarget{
+		found:        true,
+		entitleSpace: order.SpaceID,
+		payingSpace:  payingSpace,
+		purchaseID:   claim.InvoiceID,
+	}, nil
+}
+
+func (p *Product) cachedHostedTarget(pi string) (hostedTarget, bool) {
+	v, ok := p.targets.Load(pi)
+	if !ok {
+		return hostedTarget{}, false
+	}
+	return v.(hostedTarget), true
+}
+
+func (p *Product) originLegs(ctx context.Context, tx dal.ReadTransaction, pay moneymodule.Payment) (moneymodule.Origin, error) {
+	if target, ok := p.cachedHostedTarget(pay.ID); ok {
+		hd := paymentreversal.Header{Product: ProductID, SpaceID: target.payingSpace, Live: pay.Live}
+		legs, err := p.cfg.GrantSource.PaidLegs(ctx, tx, hd, pay)
+		if err != nil {
+			return moneymodule.Origin{}, err
+		}
+		var row dbo4qnastage.PurchaseDbo
+		err = tx.Get(ctx, record.NewRecordWithData(purchaseKey(target.entitleSpace, target.purchaseID), &row))
+		if record.IsNotFound(err) {
+			return moneymodule.Origin{}, fmt.Errorf("%w: purchase %s/%s not booked", moneymodule.ErrFundingNotBooked, target.entitleSpace, target.purchaseID)
+		}
+		if err != nil {
+			return moneymodule.Origin{}, err
+		}
+		if row.PaymentID != pay.ID {
+			return moneymodule.Origin{}, fmt.Errorf("%w: purchase %s/%s payment mismatch", moneymodule.ErrInvalidSnapshot, target.entitleSpace, target.purchaseID)
+		}
+		if row.ReferralHold != nil {
+			hk, err := wallets.HoldKey(ProductID, row.ReferralHold.EarningID, pay.Currency)
+			if err != nil {
+				return moneymodule.Origin{}, err
+			}
+			holdLegs, err := moneymodule.ReceiptLegs(ctx, tx, moneymodule.Candidate{
+				Key:       hk,
+				Space:     row.ReferralHold.BeneficiarySpaceID,
+				Direction: paymentreversal.Hold,
+				Kind:      paymentreversal.KindHold,
+			})
+			if err != nil {
+				return moneymodule.Origin{}, err
+			}
+			legs = append(legs, holdLegs...)
+		}
+		return moneymodule.Origin{Header: hd, Legs: legs}, nil
+	}
+	// Direct-charge single show (metadata carries space + ref="show:<showID>").
+	space := pay.Metadata[stripemeta.KeySpace]
+	ref := pay.Metadata[stripemeta.KeyRef]
+	if showID, ok := strings.CutPrefix(ref, "show:"); ok && coretypes.ValidateSpaceID(coretypes.SpaceID(space)) == nil && validID(showID) {
+		var show dbo4qnastage.ShowDbo
+		err := tx.Get(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(dal4qnastage.ShowRef{SpaceID: coretypes.SpaceID(space), ShowID: showID}), &show))
+		if record.IsNotFound(err) {
+			return moneymodule.Origin{}, fmt.Errorf("%w: show %s/%s not found", moneymodule.ErrFundingNotBooked, space, showID)
+		}
+		if err != nil {
+			return moneymodule.Origin{}, err
+		}
+		return moneymodule.Origin{Header: paymentreversal.Header{Product: ProductID, SpaceID: space, Live: pay.Live}}, nil
+	}
+	return moneymodule.Origin{}, fmt.Errorf("%w: payment %s has no askstage record", moneymodule.ErrFundingNotBooked, pay.ID)
+}
+
+type policyState struct {
+	write       bool
+	key         *record.Key
+	restricted  bool
+	disputeOpen bool
+	disputeLost bool
+	paymentID   string
+	purchaseID  string
+}
+
+func (p *Product) policyHook() capabilities.Hook[moneymodule.Rights, policyState] {
+	return capabilities.HookFuncs(
+		func(ctx context.Context, tx dal.ReadTransaction, rights moneymodule.Rights) (policyState, error) {
+			target, ok := p.cachedHostedTarget(rights.State.PaymentID)
+			if !ok {
+				return policyState{}, nil
+			}
+			key := purchaseKey(target.entitleSpace, target.purchaseID)
+			var row dbo4qnastage.PurchaseDbo
+			if err := tx.Get(ctx, record.NewRecordWithData(key, &row)); err != nil {
+				if record.IsNotFound(err) {
+					return policyState{}, fmt.Errorf("%w: purchase %s/%s missing", moneymodule.ErrFundingNotBooked, target.entitleSpace, target.purchaseID)
+				}
+				return policyState{}, err
+			}
+			if row.PaymentID != rights.State.PaymentID {
+				return policyState{}, fmt.Errorf("%w: purchase %s/%s payment mismatch", moneymodule.ErrInvalidSnapshot, target.entitleSpace, target.purchaseID)
+			}
+			if row.Restricted == rights.Frozen && row.DisputeOpen == rights.State.DisputeOpen && row.DisputeLost == rights.State.DisputeLost {
+				return policyState{}, nil
+			}
+			return policyState{
+				write:       true,
+				key:         key,
+				restricted:  rights.Frozen,
+				disputeOpen: rights.State.DisputeOpen,
+				disputeLost: rights.State.DisputeLost,
+				paymentID:   rights.State.PaymentID,
+				purchaseID:  target.purchaseID,
+			}, nil
+		},
+		func(ctx context.Context, tx dal.ReadwriteTransaction, st policyState, _ *capabilities.Draft, _ capabilities.Effects) error {
+			if !st.write {
+				return nil
+			}
+			if st.disputeLost {
+				logus.Warningf(ctx, "alert=dispute_lost product=%s pi=%s purchase=%s", ProductID, st.paymentID, st.purchaseID)
+			}
+			return tx.Update(ctx, st.key, []update.Update{
+				update.ByFieldName("restricted", st.restricted),
+				update.ByFieldName("disputeOpen", st.disputeOpen),
+				update.ByFieldName("disputeLost", st.disputeLost),
+			})
+		})
+}

@@ -59,7 +59,7 @@ func (f *Facade) singleShowOriginal(show dal4qnastage.ShowRef, s *dbo4qnastage.S
 	binding := f.singleShowLifecycle
 	if err != nil || binding == nil || binding.Funding == nil || binding.SpaceID != show.SpaceID || f.unpaidVideo(show.SpaceID) ||
 		f.roomMemberAccess == nil || s.Kind != dbo4qnastage.ShowKind || s.LevelKind() != dbo4qnastage.LevelVideo ||
-		s.PurchaseID != "" || s.Charge == nil || s.Charge.ID == "" || s.Charge.State != "paid" || s.Charge.LastSeq <= 0 ||
+		s.PurchaseID != "" || s.Charge == nil || s.Charge.ID == "" || s.Charge.State != "paid" ||
 		s.Terms == nil || s.Terms.By == "" || s.Terms.At.IsZero() || s.Terms.Version == "" || s.Terms.RefundTerms == "" ||
 		s.Level.Currency != "EUR" || s.PaidMinor() <= 0 {
 		return p.DirectChargeFundingRequest{}, ErrVideoNotAvailable

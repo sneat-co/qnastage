@@ -19,6 +19,7 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/paymentus/backend/stripemeta/stripemetatest"
 	"github.com/sneat-co/paymentus/backend/stripeplumbing"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	"github.com/sneat-co/sneat-go-core/sneatauth"
@@ -126,7 +127,7 @@ func (h *syntheticHost) setupProvider(t *testing.T, plan string, paidAt time.Tim
 		invoice["parent"], line["parent"] = nil, nil
 		priceJSON["type"], priceJSON["recurring"] = "one_time", nil
 	}
-	client := stripeplumbing.NewClient("sk_test_offline_fixture").WithHTTPClient(&http.Client{Transport: h.wire})
+	client := stripeplumbing.NewClient("sk_test_offline_fixture").ForOwner(stripemetatest.Owner).WithHTTPClient(&http.Client{Transport: h.wire})
 	h.hosted, err = p.NewTestHostedCheckout(cfg, client, h)
 	require.NoError(t, err)
 }

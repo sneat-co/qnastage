@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
-	rail "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/paymentus/backend/exactlyonce"
+	"github.com/sneat-co/paymentus/backend/hostedfundingdal"
+	"github.com/sneat-co/paymentus/backend/wallets"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
@@ -66,6 +68,90 @@ func (h *syntheticHost) PrepareStop(ctx context.Context, tx dal.ReadwriteTransac
 	}
 	return h.now(), func() error { return nil }, nil
 }
+
+type nativeReturnRunner struct {
+	db dal.DB
+	h  *syntheticHost
+}
+
+func (r nativeReturnRunner) RunAction(ctx context.Context, act exactlyonce.Action) (exactlyonce.Result, error) {
+	scope := s.Scope{SpaceID: act.Refs["space"], PayerUserID: act.Refs["payer"]}
+	id, rev := act.Refs["purchase"], act.Refs["rev"]
+	b, err := r.h.actual.Read(ctx, scope)
+	if err != nil {
+		return exactlyonce.Result{}, err
+	}
+	lot, err := b.Find(scope, id)
+	if err != nil {
+		return exactlyonce.Result{}, err
+	}
+	if lot.Closed {
+		if lot.Receipt == nil || lot.Receipt.Revision != rev {
+			return exactlyonce.Result{}, exactlyonce.ErrRefused
+		}
+		return exactlyonce.Result{Outcome: exactlyonce.OutcomeProcessed}, nil
+	}
+	q, err := lot.QuoteReturn(r.h.now())
+	if err != nil || q.Revision != rev || q.RefundCents <= 0 {
+		return exactlyonce.Result{}, exactlyonce.ErrRefused
+	}
+	stopOrder := ""
+	if lot.Offer.Recurring() {
+		stopOrder = lot.OrderID
+		if err := r.h.hosted.StopRenewal(ctx, stopOrder); err != nil {
+			return exactlyonce.Result{}, err
+		}
+	}
+	err = r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		ctx = wallets.WithTxScope(ctx)
+		key := dal4qnastage.NewPurchaseKey(coretypes.SpaceID(scope.SpaceID), id)
+		var row dbo4qnastage.PurchaseDbo
+		if err := tx.Get(ctx, record.NewRecordWithData(key, &row)); err != nil {
+			return err
+		}
+		if row.Closed {
+			if row.ReturnReceipt == nil || row.ReturnReceipt.Revision != rev {
+				return exactlyonce.ErrRefused
+			}
+			return nil
+		}
+		if err := r.h.CheckFunding(ctx, tx, scope, row.OrderID, id, row.PaymentID); err != nil {
+			return err
+		}
+		plan, err := wallets.PlanMoves(ctx, tx, []wallets.SpaceWalletMove{{
+			SpaceID: ownerPersonalSpace,
+			Actor:   wallets.Person(scope.PayerUserID),
+			Legs: []wallets.Leg{{
+				Kind:           wallets.MoveCredit,
+				Product:        "qnastage",
+				Currency:       "EUR",
+				Amount:         q.RefundCents,
+				Operation:      "return",
+				IdempotencyKey: hostedfundingdal.ReturnKey("qnastage", lot.PaymentID, "EUR"),
+			}},
+		}})
+		if err != nil {
+			return err
+		}
+		if stopOrder != "" {
+			now := r.h.now()
+			row.StoppedAt = &now
+		}
+		row.Closed = true
+		row.PendingReturn = nil
+		row.ReturnReceipt = &dbo4qnastage.PurchaseReturn{Revision: q.Revision, RefundCents: q.RefundCents, Remaining: q.Remaining}
+		row.Revision++
+		if err := tx.Set(ctx, record.NewRecordWithData(key, &row)); err != nil {
+			return err
+		}
+		return wallets.WritePlan(ctx, tx, plan)
+	})
+	if err != nil {
+		return exactlyonce.Result{}, err
+	}
+	return exactlyonce.Result{Outcome: exactlyonce.OutcomeProcessed}, nil
+}
+
 func TestNativePurchaseStoreJourney(t *testing.T) {
 	registerQnAStageWallet(t)
 	for _, scenario := range []string{"pack5", "weekly", "before-settlement", "grant-during-fence", "reserved-reversal", "live-reversal"} {
@@ -91,7 +177,7 @@ func TestNativePurchaseStoreJourney(t *testing.T) {
 				}
 				return tx.Insert(ctx, record.NewRecordWithData(railKey(), &fixtureRail{}))
 			}))
-			services, err := a.NewServices(e.db, h, h, h.hosted, h, rail.PurchaseReturnCreditSpaceWallet, e.clock.now)
+			services, err := a.NewServices(e.db, h, h, h.hosted, h, nativeReturnRunner{db: e.db, h: h}, e.clock.now)
 			require.NoError(t, err)
 			h.actual, h.service = services.Store, services.Commerce
 			opts := options(e.clock, 3)

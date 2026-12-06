@@ -44,20 +44,19 @@ func (h *SingleShowFeedback) serviceLifecycle(ctx context.Context, event p.Direc
 			return ErrInvalidState
 		}
 		ch := s.Charge
-		if ch.LastSeq >= payment.Seq {
-			return nil
-		}
-		if ch.LastSeq < 1 || payment.Seq != ch.LastSeq+1 || (ch.State != "paid" && ch.State != "cancelled") {
+		if ch.State != "paid" && ch.State != "cancelled" {
 			return ErrInvalidState
 		}
 		episode := int64(facts.Episode)
 		key := dal4qnastage.NewShowKey(show)
-		seq := set(payment.Seq, "charge", "lastSeq")
 		if event.Kind == p.DirectChargeFullReturnReversed {
-			if ch.CancelEpisode != episode {
+			if ch.CancelEpisode < episode {
 				return ErrInvalidState
 			}
-			return write(ctx, tx, key, seq)
+			return nil
+		}
+		if episode <= ch.CancelEpisode {
+			return nil
 		}
 		if episode != ch.CancelEpisode+1 || facts.ByRefunds+facts.ByDisputes < s.PaidMinor() || event.Summary.Returned < facts.ByRefunds+facts.ByDisputes {
 			return ErrInvalidState
@@ -94,7 +93,7 @@ func (h *SingleShowFeedback) serviceLifecycle(ctx context.Context, event p.Direc
 				return ErrInvalidState
 			}
 		}
-		return write(ctx, tx, key, seq, set(episode, "charge", "cancelEpisode"))
+		return write(ctx, tx, key, set(episode, "charge", "cancelEpisode"))
 	})
 	if err != nil {
 		return err

@@ -117,6 +117,10 @@ func (o Offer) Recurring() bool {
 	return err == nil && term.Interval != ""
 }
 
+// PackPeriodEnd returns the validity end of a one-off pack paid at paidAt
+// (12-month UTC anniversary, matching Settle).
+func PackPeriodEnd(paidAt time.Time) time.Time { return anniversary(paidAt.UTC(), 12) }
+
 // anniversary preserves the original UTC day where possible, clamping Jan 31
 // to Feb 28/29 rather than accidentally unlocking March's show in March twice.
 func anniversary(start time.Time, months int) time.Time {

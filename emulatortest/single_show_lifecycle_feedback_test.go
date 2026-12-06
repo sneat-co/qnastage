@@ -58,7 +58,6 @@ func TestPhysicalOriginalCancellationAndReversalAfterRestart(t *testing.T) {
 		require.Equal(t, "accepted", answer)
 		s := x.readShow()
 		require.Equal(t, dbo4qnastage.ShowStateCancelled, s.State)
-		require.Equal(t, int64(2), s.Charge.LastSeq)
 		require.Equal(t, int64(1), s.Charge.CancelEpisode)
 		require.Nil(t, s.Refund)
 	}
@@ -70,7 +69,6 @@ func TestPhysicalOriginalCancellationAndReversalAfterRestart(t *testing.T) {
 	require.Equal(t, "accepted", answer)
 	s := x.readShow()
 	require.Equal(t, dbo4qnastage.ShowStateCancelled, s.State)
-	require.Equal(t, int64(3), s.Charge.LastSeq)
 	require.Equal(t, int64(1), s.Charge.CancelEpisode)
 	require.Nil(t, s.Refund)
 	require.Equal(t, 1, x.wire.count())

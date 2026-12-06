@@ -12,6 +12,9 @@ import (
 	"github.com/dal-go/record"
 	"github.com/dal-go/record/update"
 	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
+	"github.com/sneat-co/paymentus/backend/exactlyonce"
+	"github.com/sneat-co/paymentus/backend/hostedfundingdal"
+	"github.com/sneat-co/paymentus/backend/wallets"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
 	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
@@ -19,6 +22,7 @@ import (
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	"github.com/sneat-co/sneat-core-modules/userus/dbo4userus"
 	"github.com/sneat-co/sneat-ext-contracts/contactus/contactusmodels/briefs4contactus"
+	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/models/dbmodels"
 	"github.com/stretchr/testify/require"
 	"github.com/strongo/strongoapp/person"
@@ -154,6 +158,92 @@ func (e *emulatorFunding) StopRenewal(_ context.Context, id string) error {
 	e.stopped = true
 	return nil
 }
+
+type emulatorReturnRunner struct {
+	db    dal.DB
+	ports *emulatorFunding
+	store **store.Store
+	now   func() time.Time
+}
+
+func (r emulatorReturnRunner) RunAction(ctx context.Context, act exactlyonce.Action) (exactlyonce.Result, error) {
+	scope := s.Scope{SpaceID: act.Refs["space"], PayerUserID: act.Refs["payer"]}
+	id, rev := act.Refs["purchase"], act.Refs["rev"]
+	b, err := (*r.store).Read(ctx, scope)
+	if err != nil {
+		return exactlyonce.Result{}, err
+	}
+	lot, err := b.Find(scope, id)
+	if err != nil {
+		return exactlyonce.Result{}, err
+	}
+	if lot.Closed {
+		if lot.Receipt == nil || lot.Receipt.Revision != rev {
+			return exactlyonce.Result{}, exactlyonce.ErrRefused
+		}
+		return exactlyonce.Result{Outcome: exactlyonce.OutcomeProcessed}, nil
+	}
+	q, err := lot.QuoteReturn(r.now())
+	if err != nil || q.Revision != rev || q.RefundCents <= 0 {
+		return exactlyonce.Result{}, exactlyonce.ErrRefused
+	}
+	stopOrder := ""
+	if lot.Offer.Recurring() {
+		stopOrder = lot.OrderID
+		if err := r.ports.StopRenewal(ctx, stopOrder); err != nil {
+			return exactlyonce.Result{}, err
+		}
+	}
+	err = r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		ctx = wallets.WithTxScope(ctx)
+		key := dal4qnastage.NewPurchaseKey(coretypes.SpaceID(scope.SpaceID), id)
+		var row dbo4qnastage.PurchaseDbo
+		if err := tx.Get(ctx, record.NewRecordWithData(key, &row)); err != nil {
+			return err
+		}
+		if row.Closed {
+			if row.ReturnReceipt == nil || row.ReturnReceipt.Revision != rev {
+				return exactlyonce.ErrRefused
+			}
+			return nil
+		}
+		if err := r.ports.CheckFunding(ctx, tx, scope, row.OrderID, id, row.PaymentID); err != nil {
+			return err
+		}
+		plan, err := wallets.PlanMoves(ctx, tx, []wallets.SpaceWalletMove{{
+			SpaceID: payerPersonalSpace,
+			Actor:   wallets.Person(scope.PayerUserID),
+			Legs: []wallets.Leg{{
+				Kind:           wallets.MoveCredit,
+				Product:        "qnastage",
+				Currency:       "EUR",
+				Amount:         q.RefundCents,
+				Operation:      "return",
+				IdempotencyKey: hostedfundingdal.ReturnKey("qnastage", lot.PaymentID, "EUR"),
+			}},
+		}})
+		if err != nil {
+			return err
+		}
+		if stopOrder != "" {
+			now := r.now()
+			row.StoppedAt = &now
+		}
+		row.Closed = true
+		row.PendingReturn = nil
+		row.ReturnReceipt = &dbo4qnastage.PurchaseReturn{Revision: q.Revision, RefundCents: q.RefundCents, Remaining: q.Remaining}
+		row.Revision++
+		if err := tx.Set(ctx, record.NewRecordWithData(key, &row)); err != nil {
+			return err
+		}
+		return wallets.WritePlan(ctx, tx, plan)
+	})
+	if err != nil {
+		return exactlyonce.Result{}, err
+	}
+	return exactlyonce.Result{Outcome: exactlyonce.OutcomeProcessed}, nil
+}
+
 func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 	require.NoError(t, p.RegisterWalletProducts(p.WalletProductSpec{Product: "qnastage", Currencies: []string{"EUR"}, TopUpAllowed: true}))
 	for _, tc := range []struct {
@@ -190,7 +280,6 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 					Level: &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo, Source: "read", ReadAt: at, Band: "Up to 999"},
 				}))
 			}))
-			credit := p.PurchaseReturnCreditSpaceWallet
 			liveAt := at.Add(5 * time.Minute)
 			endedAt := liveAt.Add(12 * time.Minute)
 			observedAt := at
@@ -202,8 +291,10 @@ func TestPurchasePartialReturnOnFirestore(t *testing.T) {
 				}
 				return nil
 			}}
-			services, err := store.NewServices(db, ports, ports, ports, evidence, credit, now)
+			var svcStore *store.Store
+			services, err := store.NewServices(db, ports, ports, ports, evidence, emulatorReturnRunner{db: db, ports: ports, store: &svcStore, now: now}, now)
 			require.NoError(t, err)
+			svcStore = services.Store
 			keys, err := s.NewQuoteKeys("local", map[string][]byte{"local": bytes.Repeat([]byte{7}, 32)})
 			require.NoError(t, err)
 			orders, err := s.NewBoundedOrders(ports, keys, "test", merchant, now)

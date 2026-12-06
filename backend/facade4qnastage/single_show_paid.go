@@ -159,21 +159,20 @@ func (f *Facade) applyPaidTx(ctx context.Context, tx dal.ReadwriteTransaction, s
 	accepted := SingleShowPaidDecision{Answer: "accepted"}
 	// A later host cancellation has its own refund request. A replay of an
 	// accepted payment must still acknowledge its original publication.
-	if s.Charge.LastSeq >= e.Seq {
-		switch s.Charge.State {
-		case "paid":
-			return accepted, nil
-		case "cancelled":
+	switch s.Charge.State {
+	case "paid":
+		return accepted, nil
+	case "cancelled":
+		if s.Refund != nil {
 			return storedCancelDecision(s.Refund)
-		default:
+		}
+		if s.State != dbo4qnastage.ShowStateCancelled {
 			return zero, ErrInvalidState
 		}
-	}
-	eligibleCharge := s.Charge.State == "checkout" || s.Charge.State == "expired" || (s.Charge.State == "cancelled" && s.State == dbo4qnastage.ShowStateCancelled)
-	if s.Charge.LastSeq != e.Seq-1 || !eligibleCharge {
+	case "checkout", "expired":
+	default:
 		return zero, ErrInvalidState
 	}
-	s.Charge.LastSeq = e.Seq
 	if !s.IsDemo() && s.Terms != nil {
 		if *first, err = f.prepareFirstPurchaseTx(ctx, tx, s.Terms.By, s.Charge.DiscountCode, s.Charge.ID, f.clock()); err != nil {
 			return zero, err

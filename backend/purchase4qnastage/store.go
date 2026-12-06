@@ -12,7 +12,6 @@ import (
 
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
-	p "github.com/sneat-co/paymentus/backend/contract4paymentus"
 	"github.com/sneat-co/qnastage/backend/const4qnastage"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
@@ -35,11 +34,6 @@ type FundingAuthority interface {
 	// authority returns showpurchase.ErrFundingRestricted. All other errors
 	// prevent booking even if a different purchase appears available.
 	CheckFunding(context.Context, dal.ReadTransaction, s.Scope, string, string, string) error
-	// PayerWallet reads, in tx, the paying wallet the original order froze
-	// (the payer's Personal Space: a hosted order's wallet{kind:"space",
-	// ownerID}). A purchase return credits only this wallet, never the show
-	// space and never a space resolved again from the payer's UID.
-	PayerWallet(ctx context.Context, tx dal.ReadTransaction, scope s.Scope, orderID string) (p.WalletRef, error)
 }
 type Store struct {
 	db      dal.DB
