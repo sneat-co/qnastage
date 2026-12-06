@@ -127,12 +127,6 @@ func (e *emulatorFunding) CheckFunding(_ context.Context, _ dal.ReadTransaction,
 // paying wallet; never the show space.
 const payerPersonalSpace = "payerpersonal1"
 
-func (e *emulatorFunding) PayerWallet(_ context.Context, _ dal.ReadTransaction, scope s.Scope, order string) (p.WalletRef, error) {
-	if scope != e.order.Scope || order != e.order.ID {
-		return p.WalletRef{}, s.ErrConflict
-	}
-	return p.SpaceWalletRef(payerPersonalSpace), nil
-}
 func (e *emulatorFunding) PrepareStop(_ context.Context, _ dal.ReadwriteTransaction, scope s.Scope, order string) (time.Time, func() error, error) {
 	if !e.stopped || scope != e.order.Scope || order != e.order.ID {
 		return time.Time{}, nil, s.ErrConflict

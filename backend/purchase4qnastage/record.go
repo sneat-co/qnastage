@@ -18,20 +18,28 @@ func storedQuote(q *s.Quote) *dbo4qnastage.PurchaseReturn {
 	}
 	return &dbo4qnastage.PurchaseReturn{Revision: q.Revision, RefundCents: q.RefundCents, Remaining: q.Remaining}
 }
-func domainReferralHold(h *dbo4qnastage.PurchaseReferralHold) *s.ReferralHold {
-	if h == nil {
+func domainReferralHolds(hs []dbo4qnastage.PurchaseReferralHold) []s.ReferralHold {
+	if len(hs) == 0 {
 		return nil
 	}
-	return &s.ReferralHold{EarningID: h.EarningID, BeneficiarySpaceID: h.BeneficiarySpaceID, ShowID: h.ShowID}
+	out := make([]s.ReferralHold, len(hs))
+	for i, h := range hs {
+		out[i] = s.ReferralHold{EarningID: h.EarningID, BeneficiarySpaceID: h.BeneficiarySpaceID, ShowID: h.ShowID}
+	}
+	return out
 }
-func storedReferralHold(h *s.ReferralHold) *dbo4qnastage.PurchaseReferralHold {
-	if h == nil {
+func storedReferralHolds(hs []s.ReferralHold) []dbo4qnastage.PurchaseReferralHold {
+	if len(hs) == 0 {
 		return nil
 	}
-	return &dbo4qnastage.PurchaseReferralHold{EarningID: h.EarningID, BeneficiarySpaceID: h.BeneficiarySpaceID, ShowID: h.ShowID}
+	out := make([]dbo4qnastage.PurchaseReferralHold, len(hs))
+	for i, h := range hs {
+		out[i] = dbo4qnastage.PurchaseReferralHold{EarningID: h.EarningID, BeneficiarySpaceID: h.BeneficiarySpaceID, ShowID: h.ShowID}
+	}
+	return out
 }
 func fromPurchase(p s.Purchase) *dbo4qnastage.PurchaseDbo {
-	r := &dbo4qnastage.PurchaseDbo{RenewalReference: (*dbo4qnastage.PurchaseRenewalReference)(p.RenewalReference), NextRenewal: (*dbo4qnastage.PurchaseNextRenewal)(p.NextRenewal), PayerUserID: p.Scope.PayerUserID, PayingSpaceID: p.PayingSpaceID, OrderID: p.OrderID, PaymentID: p.PaymentID, Plan: p.Offer.Plan, OfferVersion: p.Offer.OfferVersion, Tier: p.Offer.Tier, Units: p.Offer.Units, PaidCents: p.AmountPaidCents(), SingleCents: p.Offer.SingleCents, DiscountCents: p.DiscountCents, DiscountCode: p.DiscountCode, PaidAt: p.PaidAt, PeriodStart: p.Start, PeriodEnd: p.End, Revision: int64(p.Revision), Restricted: p.Restricted, DisputeOpen: p.DisputeOpen, DisputeLost: p.DisputeLost, Closed: p.Closed, StoppedAt: p.StoppedAt, PendingReturn: storedQuote(p.Pending), ReturnReceipt: storedQuote(p.Receipt), ReferralHold: storedReferralHold(p.ReferralHold), Uses: make([]dbo4qnastage.PurchaseUse, 0, len(p.Uses))}
+	r := &dbo4qnastage.PurchaseDbo{RenewalReference: (*dbo4qnastage.PurchaseRenewalReference)(p.RenewalReference), NextRenewal: (*dbo4qnastage.PurchaseNextRenewal)(p.NextRenewal), PayerUserID: p.Scope.PayerUserID, PayingSpaceID: p.PayingSpaceID, OrderID: p.OrderID, PaymentID: p.PaymentID, Plan: p.Offer.Plan, OfferVersion: p.Offer.OfferVersion, Tier: p.Offer.Tier, Units: p.Offer.Units, PaidCents: p.AmountPaidCents(), SingleCents: p.Offer.SingleCents, DiscountCents: p.DiscountCents, DiscountCode: p.DiscountCode, PaidAt: p.PaidAt, PeriodStart: p.Start, PeriodEnd: p.End, Revision: int64(p.Revision), Restricted: p.Restricted, DisputeOpen: p.DisputeOpen, DisputeLost: p.DisputeLost, Closed: p.Closed, StoppedAt: p.StoppedAt, PendingReturn: storedQuote(p.Pending), ReturnReceipt: storedQuote(p.Receipt), ReferralHolds: storedReferralHolds(p.ReferralHolds), Uses: make([]dbo4qnastage.PurchaseUse, 0, len(p.Uses))}
 	for _, u := range p.Uses {
 		r.Uses = append(r.Uses, dbo4qnastage.PurchaseUse{ShowID: u.ShowID, Delivered: u.Delivered})
 		if u.Delivered {
@@ -61,7 +69,7 @@ func toPurchase(spaceID, id string, r *dbo4qnastage.PurchaseDbo) (s.Purchase, er
 	p.Revision = uint64(r.Revision)
 	p.PayingSpaceID = r.PayingSpaceID
 	p.Closed, p.Restricted, p.DisputeOpen, p.DisputeLost, p.StoppedAt = r.Closed, r.Restricted, r.DisputeOpen, r.DisputeLost, r.StoppedAt
-	p.Receipt, p.Pending, p.ReferralHold = domainQuote(r.ReturnReceipt), domainQuote(r.PendingReturn), domainReferralHold(r.ReferralHold)
+	p.Receipt, p.Pending, p.ReferralHolds = domainQuote(r.ReturnReceipt), domainQuote(r.PendingReturn), domainReferralHolds(r.ReferralHolds)
 	p.Renewing = p.Offer.Recurring() && !p.Closed && p.StoppedAt == nil
 	if p.Closed != (p.Receipt != nil) || (p.Closed && p.Pending != nil) {
 		return s.Purchase{}, s.ErrInvalid

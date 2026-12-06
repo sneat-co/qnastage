@@ -69,14 +69,6 @@ func qnastageBalance(t *testing.T, db dal.DB, space string) int64 {
 	return card.Balance
 }
 
-// PayerWallet is the paying wallet the synthetic order froze.
-func (h *syntheticHost) PayerWallet(_ context.Context, _ dal.ReadTransaction, scope s.Scope, orderID string) (p.WalletRef, error) {
-	if scope != h.order.Scope || orderID != h.order.ID {
-		return p.WalletRef{}, s.ErrConflict
-	}
-	return p.SpaceWalletRef(ownerPersonalSpace), nil
-}
-
 type fixtureRail struct {
 	OrderID, InvoiceID, PaymentID string
 	Fenced                        bool

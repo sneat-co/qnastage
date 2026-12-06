@@ -185,11 +185,19 @@ func TestReferralReporterConfigAndReportDelivered(t *testing.T) {
 	row.PurchaseID = e.lot.ID
 	saveShow()
 
-	// Restricted purchase -> final refusal.
+	// Transient Restricted purchase is NOT permanently refused; terminal DisputeLost IS.
 	e.lot.Restricted = true
 	e.save(t)
+	runner.actions = nil
 	require.NoError(t, rep.ReportDelivered(t.Context(), show))
+	require.Len(t, runner.actions, 1)
+	e.lot.DisputeLost = true
+	e.save(t)
+	runner.actions = nil
+	require.NoError(t, rep.ReportDelivered(t.Context(), show))
+	require.Empty(t, runner.actions)
 	e.lot.Restricted = false
+	e.lot.DisputeLost = false
 
 	// Invalid PaymentID -> final refusal.
 	e.lot.PaymentID = "not_a_pi"

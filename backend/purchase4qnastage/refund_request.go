@@ -13,8 +13,10 @@ import (
 	"github.com/sneat-co/paymentus/backend/exactlyonce"
 	"github.com/sneat-co/paymentus/backend/moneymodule"
 	"github.com/sneat-co/paymentus/backend/paymentreversal"
+	"github.com/sneat-co/paymentus/backend/stripemeta"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
+	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
@@ -92,10 +94,10 @@ type autoRefundQuota struct {
 }
 
 type refundRequestState struct {
-	quota     autoRefundQuota
-	showKey   *record.Key
-	showAt    time.Time
-	closedLot *s.Purchase
+	writeQuota bool
+	quota      autoRefundQuota
+	showKey    *record.Key
+	showAt     time.Time
 }
 
 func planAutoRefundQuota(ctx context.Context, tx dal.ReadTransaction, spaceID coretypes.SpaceID, now time.Time) (autoRefundQuota, error) {
@@ -153,8 +155,10 @@ func (p *Product) refundRequestHook() capabilities.Hook[moneymodule.RequestIn, m
 		},
 		func(ctx context.Context, tx dal.ReadwriteTransaction, quoted moneymodule.Quoted[refundRequestState], _ *capabilities.Draft, _ capabilities.Effects) error {
 			st := quoted.State
-			if err := writeAutoRefundQuota(ctx, tx, st.quota); err != nil {
-				return err
+			if st.writeQuota {
+				if err := writeAutoRefundQuota(ctx, tx, st.quota); err != nil {
+					return err
+				}
 			}
 			if st.showKey != nil {
 				refund := &dbo4qnastage.ShowRefund{Reason: "not_delivered", State: "declared", At: st.showAt}
@@ -163,8 +167,22 @@ func (p *Product) refundRequestHook() capabilities.Hook[moneymodule.RequestIn, m
 					update.ByFieldName(dbo4qnastage.FieldSweepAt, nil),
 				})
 			}
-			return writeOne(ctx, tx, *st.closedLot)
+			// Pack refunds do not write PurchaseDbo here: moneymodule's policyHook
+			// already sets Restricted=true atomically in this transaction and will
+			// automatically unfreeze unused shows if Stripe refuses or the refund fails.
+			return nil
 		})
+}
+
+func isProvablyUndelivered(show *dbo4qnastage.ShowDbo) bool {
+	if show.IsDemo() {
+		return show.DemoClaimID == ""
+	}
+	if show.StreamMode() == dbo4qnastage.StreamModeNone {
+		return show.LiveAt == nil || show.EndedAt.Sub(*show.LiveAt) < f.NoStreamDeliveredAfter
+	}
+	delivered, err := measuredDelivery(show)
+	return err == nil && !delivered
 }
 
 func (p *Product) loadUndeliveredShowRefund(ctx context.Context, tx dal.ReadTransaction, in moneymodule.RequestIn) (moneymodule.Quoted[refundRequestState], error) {
@@ -172,6 +190,13 @@ func (p *Product) loadUndeliveredShowRefund(ctx context.Context, tx dal.ReadTran
 	showID := in.Action.Refs["show"]
 	if coretypes.ValidateSpaceID(spaceID) != nil || !validID(showID) {
 		return moneymodule.Quoted[refundRequestState]{}, fmt.Errorf("%w: invalid show ref", ErrInvalidRefundTarget)
+	}
+	// Verify that in.Payment belongs to this exact single show and is never a hosted pack.
+	if _, isHosted := p.cachedHostedTarget(in.Payment.ID); isHosted ||
+		in.Payment.Metadata[stripemeta.KeyProduct] != ProductID ||
+		in.Payment.Metadata[stripemeta.KeySpace] != string(spaceID) ||
+		in.Payment.Metadata[stripemeta.KeyRef] != "show:"+showID {
+		return moneymodule.Quoted[refundRequestState]{}, fmt.Errorf("%w: payment %s does not belong to show %s/%s", ErrInvalidRefundTarget, in.Payment.ID, spaceID, showID)
 	}
 	showKey := dal4qnastage.NewShowKey(dal4qnastage.ShowRef{SpaceID: spaceID, ShowID: showID})
 	var show dbo4qnastage.ShowDbo
@@ -186,13 +211,26 @@ func (p *Product) loadUndeliveredShowRefund(ctx context.Context, tx dal.ReadTran
 		show.Level == nil || show.Level.Currency != "EUR" || show.PaidMinor() <= 0 {
 		return moneymodule.Quoted[refundRequestState]{}, fmt.Errorf("%w: show not eligible for undelivered refund", ErrInvalidRefundTarget)
 	}
-	if show.Refund != nil && (show.Refund.Reason != "not_delivered" || show.Refund.State != "toDeclare") {
-		return moneymodule.Quoted[refundRequestState]{}, fmt.Errorf("%w: show refund already %s", ErrInvalidRefundTarget, show.Refund.State)
-	}
 	now := p.cfg.Now().UTC()
-	quota, err := planAutoRefundQuota(ctx, tx, spaceID, now)
-	if err != nil {
-		return moneymodule.Quoted[refundRequestState]{}, err
+	var (
+		writeQuota bool
+		quota      autoRefundQuota
+	)
+	switch {
+	case show.Refund != nil:
+		if show.Refund.Reason != "not_delivered" || show.Refund.State != "toDeclare" {
+			return moneymodule.Quoted[refundRequestState]{}, fmt.Errorf("%w: show refund already %s", ErrInvalidRefundTarget, show.Refund.State)
+		}
+		// single_show_delivery already allocated SpaceDbo.AutoRefunds when setting toDeclare.
+	default:
+		if !isProvablyUndelivered(&show) {
+			return moneymodule.Quoted[refundRequestState]{}, fmt.Errorf("%w: show delivery not proven undelivered", ErrInvalidRefundTarget)
+		}
+		var err error
+		if quota, err = planAutoRefundQuota(ctx, tx, spaceID, now); err != nil {
+			return moneymodule.Quoted[refundRequestState]{}, err
+		}
+		writeQuota = true
 	}
 	amount := min(show.PaidMinor(), in.Payment.Captured)
 	if amount <= 0 {
@@ -200,7 +238,7 @@ func (p *Product) loadUndeliveredShowRefund(ctx context.Context, tx dal.ReadTran
 	}
 	return moneymodule.Quoted[refundRequestState]{
 		Quote: moneymodule.Quote{Minor: amount, Reason: "not_delivered"},
-		State: refundRequestState{quota: quota, showKey: showKey, showAt: now},
+		State: refundRequestState{writeQuota: writeQuota, quota: quota, showKey: showKey, showAt: now},
 	}, nil
 }
 
@@ -217,7 +255,7 @@ func (p *Product) loadPackRefund(ctx context.Context, tx dal.ReadTransaction, in
 	if err != nil {
 		return moneymodule.Quoted[refundRequestState]{}, err
 	}
-	if lot.PaymentID != in.Payment.ID || lot.Offer.Recurring() || lot.Restricted {
+	if lot.PaymentID != in.Payment.ID || lot.Offer.Recurring() || lot.Restricted || lot.Pending != nil {
 		return moneymodule.Quoted[refundRequestState]{}, fmt.Errorf("%w: pack not eligible", ErrInvalidRefundTarget)
 	}
 	if lot.Closed {
@@ -255,12 +293,8 @@ func (p *Product) loadPackRefund(ctx context.Context, tx dal.ReadTransaction, in
 	if err != nil {
 		return moneymodule.Quoted[refundRequestState]{}, err
 	}
-	quote.RefundCents = refundable
-	if err := lot.ApplyReturn(quote, now); err != nil {
-		return moneymodule.Quoted[refundRequestState]{}, fmt.Errorf("%w: %v", ErrInvalidRefundTarget, err)
-	}
 	return moneymodule.Quoted[refundRequestState]{
 		Quote: moneymodule.Quote{Minor: refundable, Reason: "pack_refund"},
-		State: refundRequestState{quota: quota, closedLot: &lot},
+		State: refundRequestState{writeQuota: true, quota: quota},
 	}, nil
 }

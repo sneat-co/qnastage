@@ -23,7 +23,9 @@ import (
 	"github.com/sneat-co/qnastage/backend/admin4qnastage"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
+	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
+	"github.com/sneat-co/sneat-core-modules/invitus/discount4invitus"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/sneat-co/sneat-go-core/sneatcoretesting"
 	"github.com/stretchr/testify/require"
@@ -444,9 +446,24 @@ func TestAskStageDisputePolicyFreezeUnfreezeAndLost(t *testing.T) {
 	r.grantPack(showSpace, payer, orderID, invoiceID, pi, "qnastage_pack5_2500", 2500)
 	r.deliverShows(showSpace, invoiceID, "show1", "show2")
 
-	// Dispute opens -> unused 3 shows frozen; 2 delivered untouched.
+	// Blocker 6 + Tip 2: ReturnRequestAction pins PendingReturn (and duplicate retry
+	// short-circuits without enqueueing a second hosted_return). If a dispute opens
+	// before hosted_return runs, policyHook freezes AND clears PendingReturn so a
+	// won dispute cleanly restores all 3 unused shows instead of deadlocking them!
+	scope := s.Scope{SpaceID: showSpace, PayerUserID: payer}
+	res, err := r.runner.RunAction(t.Context(), ReturnRequestAction("req-pending-1", scope, invoiceID, "3"))
+	require.NoError(t, err)
+	require.Equal(t, OutcomeReturnRequested, res.RecordOutcome)
+	require.Len(t, r.queue.tasks, 1)
+	res, err = r.runner.RunAction(t.Context(), ReturnRequestAction("req-pending-dup", scope, invoiceID, "3"))
+	require.NoError(t, err)
+	require.Equal(t, OutcomeReturnRequested, res.RecordOutcome)
+	require.Len(t, r.queue.tasks, 1) // short-circuited without duplicate enqueue
+	require.NotNil(t, r.readPurchase(showSpace, invoiceID).PendingReturn)
+
+	// Dispute opens -> unused 3 shows frozen, PendingReturn cleared, 2 delivered untouched.
 	r.stripe.setDispute(pi, moneymodule.DisputeFacts{Open: true, Out: 2500})
-	_, err := r.dispatchEvent("charge.dispute.created", map[string]any{
+	_, err = r.dispatchEvent("charge.dispute.created", map[string]any{
 		"id": "dp_1", "object": "dispute", "payment_intent": pi,
 		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
 	})
@@ -455,16 +472,22 @@ func TestAskStageDisputePolicyFreezeUnfreezeAndLost(t *testing.T) {
 	require.True(t, row.Restricted)
 	require.True(t, row.DisputeOpen)
 	require.False(t, row.DisputeLost)
+	require.Nil(t, row.PendingReturn)
 	require.Equal(t, 2, row.Delivered)
 	lot, err := toPurchase(showSpace, invoiceID, &row)
 	require.NoError(t, err)
 	require.Equal(t, 0, lot.Summary(r.now).Available)
 
+	// The queued hosted_return task runs during open dispute -> OutcomeRefundOpen (0 credit).
+	r.drainTasks()
+	require.Zero(t, r.walletCard("personalpayer").Balance)
+	require.False(t, r.readPurchase(showSpace, invoiceID).Closed)
+
 	// Return request refused while dispute is open.
-	_, err = r.runner.RunAction(t.Context(), ReturnRequestAction("req-disp-ret", s.Scope{SpaceID: showSpace, PayerUserID: payer}, invoiceID, "3"))
+	_, err = r.runner.RunAction(t.Context(), ReturnRequestAction("req-disp-ret", scope, invoiceID, "3"))
 	require.ErrorIs(t, err, exactlyonce.ErrRefused)
 
-	// Dispute won -> rights unfrozen (3 unused shows usable again).
+	// Dispute won -> rights unfrozen AND PendingReturn stays nil (3 unused shows usable & returnable!).
 	r.stripe.setDispute(pi, moneymodule.DisputeFacts{Open: false, Lost: false, Out: 0})
 	_, err = r.dispatchEvent("charge.dispute.closed", map[string]any{
 		"id": "dp_1", "object": "dispute", "payment_intent": pi,
@@ -475,9 +498,13 @@ func TestAskStageDisputePolicyFreezeUnfreezeAndLost(t *testing.T) {
 	require.False(t, row.Restricted)
 	require.False(t, row.DisputeOpen)
 	require.False(t, row.DisputeLost)
+	require.Nil(t, row.PendingReturn)
 	lot, err = toPurchase(showSpace, invoiceID, &row)
 	require.NoError(t, err)
 	require.Equal(t, 3, lot.Summary(r.now).Available)
+	q, err := lot.QuoteReturn(r.now)
+	require.NoError(t, err)
+	require.Equal(t, int64(1500), q.RefundCents)
 
 	// Duplicate unchanged state writes nothing (no-op policy path).
 	_, err = r.dispatchEvent("charge.dispute.updated", map[string]any{
@@ -514,6 +541,7 @@ func TestAskStageG3UndeliveredShowAndPackRefundRequest(t *testing.T) {
 			State:   dbo4qnastage.ShowStateEnded,
 			EndedAt: &end,
 			Level:   &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo, PriceMinor: price, Currency: "EUR"},
+			Stream:  &dbo4qnastage.ShowStream{Mode: dbo4qnastage.StreamModeNone},
 			Charge:  &dbo4qnastage.ShowCharge{ID: "dc_" + showID, State: "paid"},
 		}
 		require.NoError(t, r.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
@@ -571,6 +599,41 @@ func TestAskStageG3UndeliveredShowAndPackRefundRequest(t *testing.T) {
 	require.NoError(t, r.db.Get(t.Context(), record.NewRecordWithData(dal4qnastage.NewSpaceRecordKey(spaceID), &space)))
 	require.Equal(t, map[string]int{"2026-12": 2, "2027-01": 1}, space.AutoRefunds)
 
+	// Blocker 4 checks:
+	// (a) Delivered single show (>= 10m live, Refund==nil) is REFUSED.
+	liveStart := r.now.Add(-20 * time.Minute)
+	liveEnd := r.now.Add(-5 * time.Minute)
+	require.NoError(t, r.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(dal4qnastage.ShowRef{SpaceID: spaceID, ShowID: "delivered1"}), &dbo4qnastage.ShowDbo{
+			Kind: dbo4qnastage.ShowKind, State: dbo4qnastage.ShowStateEnded, LiveAt: &liveStart, EndedAt: &liveEnd,
+			Level:  &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo, PriceMinor: 1900, Currency: "EUR"},
+			Stream: &dbo4qnastage.ShowStream{Mode: dbo4qnastage.StreamModeNone},
+			Charge: &dbo4qnastage.ShowCharge{ID: "dc_deliv1", State: "paid"},
+		}))
+	}))
+	r.stripe.setPayment(moneymodule.Payment{
+		ID: "pi_DelivShow0000001", Captured: 1900, Currency: "EUR", Live: true,
+		Metadata: map[string]string{stripemeta.KeyProduct: ProductID, stripemeta.KeyScope: "testscope", stripemeta.KeySpace: string(spaceID), stripemeta.KeyRef: "show:delivered1"},
+	})
+	_, err = r.runner.RunAction(t.Context(), UndeliveredShowRefundAction("deliv-refuse", "pi_DelivShow0000001", true, "", dal4qnastage.ShowRef{SpaceID: spaceID, ShowID: "delivered1"}))
+	require.ErrorIs(t, err, ErrInvalidRefundTarget)
+
+	// (b) Already-allocated toDeclare refund transitions to declared WITHOUT double-counting AutoRefunds!
+	seedUndeliveredShow("u_todeclare", "pi_UndelivToDecl001", 1900)
+	require.NoError(t, r.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		return tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(dal4qnastage.ShowRef{SpaceID: spaceID, ShowID: "u_todeclare"}), &dbo4qnastage.ShowDbo{
+			Kind: dbo4qnastage.ShowKind, State: dbo4qnastage.ShowStateEnded, EndedAt: &liveEnd,
+			Level:  &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo, PriceMinor: 1900, Currency: "EUR"},
+			Charge: &dbo4qnastage.ShowCharge{ID: "dc_todecl", State: "paid"},
+			Refund: &dbo4qnastage.ShowRefund{Reason: "not_delivered", State: "toDeclare", At: liveEnd},
+		}))
+	}))
+	_, err = r.runner.RunAction(t.Context(), UndeliveredShowRefundAction("todecl-1", "pi_UndelivToDecl001", true, "", dal4qnastage.ShowRef{SpaceID: spaceID, ShowID: "u_todeclare"}))
+	require.NoError(t, err)
+	r.drainTasks()
+	require.NoError(t, r.db.Get(t.Context(), record.NewRecordWithData(dal4qnastage.NewSpaceRecordKey(spaceID), &space)))
+	require.Equal(t, map[string]int{"2026-12": 2, "2027-01": 1}, space.AutoRefunds) // unchanged!
+
 	// Pack card refund via G3: 5 shows EUR 2500 -> 2 used -> EUR 1500 refunded to card (consumed EUR 1000 subtracted).
 	const (
 		packSpace = "spacepackg3"
@@ -578,13 +641,47 @@ func TestAskStageG3UndeliveredShowAndPackRefundRequest(t *testing.T) {
 	)
 	r.grantPack(packSpace, payer, "ord_g3_1", "in_g3_1", "pi_PackG3Refund00001", "qnastage_pack5_2500", 2500)
 	r.deliverShows(packSpace, "in_g3_1", "ps1", "ps2")
+
+	// Blocker 4 (c): UndeliveredShowRefundAction with a hosted pack's PaymentIntent on a fresh
+	// undelivered show is REFUSED (never refunds or freezes the pack!).
+	seedUndeliveredShow("u_cross", "pi_UndelivCross0001", 1900)
+	_, err = r.runner.RunAction(t.Context(), UndeliveredShowRefundAction("cross-pi-pack", "pi_PackG3Refund00001", true, "", dal4qnastage.ShowRef{SpaceID: spaceID, ShowID: "u_cross"}))
+	require.ErrorIs(t, err, ErrInvalidRefundTarget)
+	require.False(t, r.readPurchase(packSpace, "in_g3_1").Restricted)
+
+	// Blocker 3: PackRefundAction sets Restricted=true via policyHook (NOT Closed=true).
 	_, err = r.runner.RunAction(t.Context(), PackRefundAction("pack-g3-1", "pi_PackG3Refund00001", true, "acct_askstage", s.Scope{SpaceID: packSpace, PayerUserID: payer}, "in_g3_1"))
 	require.NoError(t, err)
 	r.drainTasks()
 	last := r.stripe.created[len(r.stripe.created)-1]
 	require.Equal(t, int64(1500), last.Amount)
 	require.Equal(t, "pack_refund", last.Reason)
-	require.True(t, r.readPurchase(packSpace, "in_g3_1").Closed)
+	g3Row := r.readPurchase(packSpace, "in_g3_1")
+	require.True(t, g3Row.Restricted)
+	require.False(t, g3Row.Closed)
+
+	// If Stripe refund later fails -> policyHook unfreezes Restricted=false, 3 unused shows are usable again!
+	sentRef := r.stripe.refunds["pi_PackG3Refund00001"][0]
+	sentRef.Status = moneymodule.RefundFailed
+	r.stripe.setRefunds("pi_PackG3Refund00001", sentRef)
+	_, err = r.dispatchEvent("refund.failed", map[string]any{
+		"id": sentRef.ID, "object": "refund", "payment_intent": "pi_PackG3Refund00001", "status": "failed",
+		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
+	})
+	require.NoError(t, err)
+	g3Row = r.readPurchase(packSpace, "in_g3_1")
+	require.False(t, g3Row.Restricted)
+	require.False(t, g3Row.Closed)
+	g3Lot, err := toPurchase(packSpace, "in_g3_1", &g3Row)
+	require.NoError(t, err)
+	require.Equal(t, 3, g3Lot.Summary(r.now).Available)
+
+	// Blocker 3: PackRefundAction refuses a pack with an in-flight PendingReturn.
+	_, err = r.runner.RunAction(t.Context(), ReturnRequestAction("ret-inflight-g3", s.Scope{SpaceID: packSpace, PayerUserID: payer}, "in_g3_1", "3"))
+	require.NoError(t, err)
+	_, err = r.runner.RunAction(t.Context(), PackRefundAction("pack-g3-pending", "pi_PackG3Refund00001", true, "", s.Scope{SpaceID: packSpace, PayerUserID: payer}, "in_g3_1"))
+	require.ErrorIs(t, err, ErrInvalidRefundTarget)
+	r.drainTasks()
 
 	// Pack ALREADY returned to wallet via OnReturn (ReturnKey = EUR 1500): G3 card refund
 	// subtracts consumed (1000) + ReturnKey (1500) = 0 -> REFUSED!
@@ -593,7 +690,7 @@ func TestAskStageG3UndeliveredShowAndPackRefundRequest(t *testing.T) {
 	_, err = r.runner.RunAction(t.Context(), ReturnRequestAction("ret-before-g3", s.Scope{SpaceID: packSpace, PayerUserID: payer}, "in_g3_2", "3"))
 	require.NoError(t, err)
 	r.drainTasks()
-	require.Equal(t, int64(1500), r.walletCard("personalpayer").Balance)
+	require.Equal(t, int64(3000), r.walletCard("personalpayer").Balance)
 	// Refused because closed.
 	_, err = r.runner.RunAction(t.Context(), PackRefundAction("pack-g3-2-closed", "pi_PackG3Refund00002", true, "", s.Scope{SpaceID: packSpace, PayerUserID: payer}, "in_g3_2"))
 	require.ErrorIs(t, err, ErrNothingToRefund)
@@ -633,13 +730,8 @@ func TestAskStageG5ReferralHoldAndG2Clawback(t *testing.T) {
 	require.Equal(t, int64(50), r.walletCard(partnerSpace).Held)
 	require.Zero(t, r.walletCard(partnerSpace).Balance)
 	row := r.readPurchase(showSpace, invoiceID)
-	require.NotNil(t, row.ReferralHold)
-	require.Equal(t, partnerSpace, row.ReferralHold.BeneficiarySpaceID)
-
-	// Second show on same payment cannot attach a second payment-backed hold leg in same space.
-	r.deliverShows(showSpace, invoiceID, "rshow2")
-	_, err = r.runner.RunAction(t.Context(), ReferralCommissionAction(dal4qnastage.ShowRef{SpaceID: showSpace, ShowID: "rshow2"}, partnerSpace))
-	require.ErrorIs(t, err, ErrReferralPaymentHoldExists)
+	require.Len(t, row.ReferralHolds, 1)
+	require.Equal(t, partnerSpace, row.ReferralHolds[0].BeneficiarySpaceID)
 
 	// Partial G2 refund (40% = EUR 1000 of 2500) -> claws back 40% of 50 = 20 -> Held drops 50 -> 30.
 	r.stripe.setRefunds(pi, moneymodule.Refund{ID: "re_r1", Status: moneymodule.RefundSucceeded, Amount: 1000})
@@ -668,26 +760,55 @@ func TestAskStageG5ReferralHoldAndG2Clawback(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(50), r.walletCard(partnerSpace).Held)
 
-	// Late referral hold after S1 already has TargetOut > 0: appends leg + enqueues refund_reconcile.
+	// Blocker 2 (won dispute): Dispute opens BEFORE commission posts -> ReportDelivered posts
+	// hold (reconcile claws back 100%) -> dispute WON -> G2 restores full 50 hold!
+	const piDispWon = "pi_AskStageRefDisp1"
+	r.grantPack(showSpace, payer, "ord_ref_disp", "in_ref_disp", piDispWon, "qnastage_pack5_2500", 2500)
+	r.deliverShows(showSpace, "in_ref_disp", "disp1")
+	r.stripe.setDispute(piDispWon, moneymodule.DisputeFacts{Open: true, Out: 2500})
+	_, err = r.dispatchEvent("charge.dispute.created", map[string]any{
+		"id": "dp_ref1", "object": "dispute", "payment_intent": piDispWon,
+		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
+	})
+	require.NoError(t, err)
+	require.True(t, r.readPurchase(showSpace, "in_ref_disp").Restricted)
+	require.NoError(t, rep.ReportDelivered(t.Context(), dal4qnastage.ShowRef{SpaceID: showSpace, ShowID: "disp1"}))
+	r.drainTasks()
+	require.Equal(t, int64(50), r.walletCard(partnerSpace).Held) // 100% clawed back while dispute open
+	r.stripe.setDispute(piDispWon, moneymodule.DisputeFacts{Open: false, Lost: false, Out: 0})
+	_, err = r.dispatchEvent("charge.dispute.closed", map[string]any{
+		"id": "dp_ref1", "object": "dispute", "payment_intent": piDispWon,
+		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, int64(100), r.walletCard(partnerSpace).Held) // 50 + 50 restored on won dispute!
+
+	// Lost dispute IS permanently refused.
+	const piDispLost = "pi_AskStageRefLost1"
+	r.grantPack(showSpace, payer, "ord_ref_lost", "in_ref_lost", piDispLost, "qnastage_pack5_2500", 2500)
+	r.deliverShows(showSpace, "in_ref_lost", "lost1")
+	r.stripe.setDispute(piDispLost, moneymodule.DisputeFacts{Open: false, Lost: true, Out: 2500})
+	_, err = r.dispatchEvent("charge.dispute.closed", map[string]any{
+		"id": "dp_ref_lost", "object": "dispute", "payment_intent": piDispLost,
+		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
+	})
+	require.NoError(t, err)
+	_, err = r.runner.RunAction(t.Context(), ReferralCommissionAction(dal4qnastage.ShowRef{SpaceID: showSpace, ShowID: "lost1"}, partnerSpace))
+	require.ErrorIs(t, err, ErrReferralRefused)
+
+	// Blocker 2: Late referral hold on a RESTRICTED pack (partial refund arrived BEFORE
+	// commission posted, creating S1 TargetOut=1250 = 50% and Restricted=true) must NOT be
+	// refused — it naturally runs OutcomeReferralHeldReconcile and claws back 50% (Held += 25).
 	const piLate = "pi_AskStageRefLate01"
 	r.grantPack(showSpace, payer, "ord_ref_late", "in_ref_late", piLate, "qnastage_pack5_2500", 2500)
 	r.deliverShows(showSpace, "in_ref_late", "late1")
-	// Partial refund arrives BEFORE referral commission posts (creates S1 with TargetOut=1250 = 50%).
 	r.stripe.setRefunds(piLate, moneymodule.Refund{ID: "re_late", Status: moneymodule.RefundSucceeded, Amount: 1250})
 	_, err = r.dispatchEvent("refund.created", map[string]any{
 		"id": "re_late", "object": "refund", "payment_intent": piLate, "status": "succeeded",
 		"metadata": map[string]string{"product": ProductID, "scope": "testscope"},
 	})
 	require.NoError(t, err)
-	// Clear Restricted only to simulate a late hold arriving after a partial refund on an active S1.
-	require.NoError(t, r.db.RunReadwriteTransaction(t.Context(), func(ctx context.Context, tx dal.ReadwriteTransaction) error {
-		lot, err := readOne(ctx, tx, showSpace, "in_ref_late")
-		if err != nil {
-			return err
-		}
-		lot.Restricted = false
-		return writeOne(ctx, tx, lot)
-	}))
+	require.True(t, r.readPurchase(showSpace, "in_ref_late").Restricted)
 	// Advance clock past earnedAt + HoldDays to also exercise the ReleaseAt > now + MinTaskDelay clamp!
 	r.now = r.now.Add(20 * 24 * time.Hour)
 	res, err := r.runner.RunAction(t.Context(), ReferralCommissionAction(dal4qnastage.ShowRef{SpaceID: showSpace, ShowID: "late1"}, partnerSpace))
@@ -698,8 +819,8 @@ func TestAskStageG5ReferralHoldAndG2Clawback(t *testing.T) {
 	require.NoError(t, r.db.Get(t.Context(), record.NewRecordWithData(earningKey, &earning)))
 	require.True(t, earning.ReleaseAt.After(r.now.Add(exactlyonce.MinTaskDelay)), "ReleaseAt=%v must be > now+MinTaskDelay (%v)", earning.ReleaseAt, r.now.Add(exactlyonce.MinTaskDelay))
 	r.drainTasks()
-	// 50% of 50 = 25 clawed back on reconcile -> 50 (from pi1) + 25 (remaining on piLate) = 75!
-	require.Equal(t, int64(75), r.walletCard(partnerSpace).Held)
+	// 50% of 50 = 25 clawed back on reconcile -> 100 (pi1 + piDispWon) + 25 (piLate) = 125!
+	require.Equal(t, int64(125), r.walletCard(partnerSpace).Held)
 }
 
 func TestAskStageProductGuardsAndCommerceServices(t *testing.T) {
@@ -803,9 +924,68 @@ func TestAskStageProductGuardsAndCommerceServices(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalidRefundTarget)
 }
 
-// Verify G8 pack grant + private pack offer redemption commits cleanly in one tx.
-func TestAskStageG8PrivatePackOfferGrant(t *testing.T) {
+// Verify G8 pack grant + private pack offer redemption + Store.first (Blocker 5) commit atomically.
+func TestAskStageG8PrivatePackOfferAndFirstPurchaseGrant(t *testing.T) {
 	r := newProductRig(t)
+	firstKey := record.NewKeyWithID("testFirstPurchases", "payer")
+	type firstRecord struct {
+		Code      string `firestore:"code"`
+		ChargeRef string `firestore:"chargeRef"`
+		Count     int    `firestore:"count"`
+	}
+	var firstCalls []string
+	var firstErr error
+	r.store.WithFirstPurchases(&g8FirstPurchasesSpy{
+		prepare: func(ctx context.Context, tx dal.ReadwriteTransaction, payer, code, chargeRef string, at time.Time) (*f.FirstPurchaseStep, error) {
+			if firstErr != nil {
+				return nil, firstErr
+			}
+			var existing firstRecord
+			err := tx.Get(ctx, record.NewRecordWithData(firstKey, &existing))
+			if err != nil && !record.IsNotFound(err) {
+				return nil, err
+			}
+			firstCalls = append(firstCalls, payer+":"+code+":"+chargeRef)
+			return f.NewFirstPurchaseMarker(&g8FirstRecorder{
+				read: func(context.Context, dal.ReadwriteTransaction, string, string, string) error { return nil },
+				write: func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+					existing.Code = code
+					existing.ChargeRef = chargeRef
+					existing.Count++
+					return tx.Set(ctx, record.NewRecordWithData(firstKey, &existing))
+				},
+			}).PrepareFirstPurchaseTx(ctx, tx, payer, "", chargeRef, at)
+		},
+	})
+	// 1. First-purchase discount pack: Store.first receives discount code and writes atomically!
+	ctx := t.Context()
+	admFirst, err := r.funding.AdmitVerifiedPack(ctx, stripeplumbing.TestHostedOrder{
+		ID: "ord_first_1", SpaceID: "spacepriv1", PayerUserID: "payer", SKU: "qnastage_pack5_2500", PriceID: "price_pack5",
+		AmountMinor: 2500, Currency: "EUR",
+		Discount: cp.HostedDiscount{Kind: string(cp.FirstDiscountCode), CodeID: "disc_v1", ListMinor: 2500, AmountOffMinor: 500},
+	}, "cus_payer")
+	require.NoError(t, err)
+	require.NoError(t, r.funding.BeginHostedDispatch(ctx, admFirst))
+	require.NoError(t, r.funding.BindHostedSession(ctx, admFirst, "cs_live_ord_first_1"))
+	paidAt := admFirst.CreatedAt.Add(time.Second)
+	if r.now.After(paidAt) {
+		paidAt = r.now
+	}
+	// Error in PrepareFirstPurchaseTx aborts grant without inserting PurchaseDbo.
+	firstErr = errRail
+	require.ErrorIs(t, r.funding.ApplyHostedPayment(ctx, stripeplumbing.TestHostedPayment{
+		OrderID: "ord_first_1", InvoiceID: "in_first_1", PaymentID: "pi_AskStageFirst001", Currency: "EUR", AmountMinor: 2000, PaidAt: paidAt,
+	}), errRail)
+	firstErr = nil
+	require.NoError(t, r.funding.ApplyHostedPayment(ctx, stripeplumbing.TestHostedPayment{
+		OrderID: "ord_first_1", InvoiceID: "in_first_1", PaymentID: "pi_AskStageFirst001", Currency: "EUR", AmountMinor: 2000, PaidAt: paidAt,
+	}))
+	require.Equal(t, []string{"payer:disc_v1:ord_first_1"}, firstCalls)
+	var savedFirst firstRecord
+	require.NoError(t, r.db.Get(ctx, record.NewRecordWithData(firstKey, &savedFirst)))
+	require.Equal(t, firstRecord{Code: "disc_v1", ChargeRef: "ord_first_1", Count: 1}, savedFirst)
+
+	// 2. Private pack offer: passes empty firstDiscountCode while still marking firstPurchaseAt and redeeming offer.
 	offers := NewPrivatePackOffers(r.db)
 	const (
 		showSpace = "spacepriv1"
@@ -815,14 +995,13 @@ func TestAskStageG8PrivatePackOfferGrant(t *testing.T) {
 		invoiceID = "in_priv_1"
 		pi        = "pi_AskStagePriv00001"
 	)
-	_, err := offers.Assign(t.Context(), payer, "admin1", admin4qnastage.AssignedPrivatePackOffer{
+	_, err = offers.Assign(t.Context(), payer, "admin1", admin4qnastage.AssignedPrivatePackOffer{
 		ID: offerID, Plan: "pack5", PaidMinor: 2500,
 	}, r.now)
 	require.NoError(t, err)
 	require.NoError(t, offers.Bind(t.Context(), payer, s.PrivatePackOffer{ID: offerID, Plan: "pack5", PaidMinor: 2500}, s.PrivatePackAttempt{
 		SpaceID: showSpace, RequestID: "req_priv_1", OrderID: orderID,
 	}))
-	ctx := t.Context()
 	admitted, err := r.funding.AdmitVerifiedPack(ctx, stripeplumbing.TestHostedOrder{
 		ID: orderID, SpaceID: showSpace, PayerUserID: payer, SKU: "qnastage_pack5_0_v2", PriceID: "price_pack5",
 		AmountMinor: 7500, Currency: "EUR",
@@ -831,7 +1010,7 @@ func TestAskStageG8PrivatePackOfferGrant(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, r.funding.BeginHostedDispatch(ctx, admitted))
 	require.NoError(t, r.funding.BindHostedSession(ctx, admitted, "cs_live_"+orderID))
-	paidAt := admitted.CreatedAt.Add(time.Second)
+	paidAt = admitted.CreatedAt.Add(time.Second)
 	if r.now.After(paidAt) {
 		paidAt = r.now
 	}
@@ -840,7 +1019,28 @@ func TestAskStageG8PrivatePackOfferGrant(t *testing.T) {
 	}))
 	row := r.readPurchase(showSpace, invoiceID)
 	require.Equal(t, 2500, row.PaidCents)
-	// Private offer is now marked redeemed with invoiceID.
+	// Private offer is now marked redeemed with invoiceID, and Store.first saw empty firstDiscountCode.
 	_, _, err = offers.Read(ctx, payer, offerID)
 	require.ErrorIs(t, err, s.ErrPrivatePackOfferUnavailable)
+	require.Equal(t, []string{"payer:disc_v1:ord_first_1", "payer::ord_priv_1"}, firstCalls)
+}
+
+type g8FirstPurchasesSpy struct {
+	prepare func(ctx context.Context, tx dal.ReadwriteTransaction, payer, code, chargeRef string, at time.Time) (*f.FirstPurchaseStep, error)
+}
+
+func (g *g8FirstPurchasesSpy) PrepareFirstPurchaseTx(ctx context.Context, tx dal.ReadwriteTransaction, payer, code, chargeRef string, at time.Time) (*f.FirstPurchaseStep, error) {
+	return g.prepare(ctx, tx, payer, code, chargeRef, at)
+}
+
+type g8FirstRecorder struct {
+	read  func(context.Context, dal.ReadwriteTransaction, string, string, string) error
+	write func(context.Context, dal.ReadwriteTransaction) error
+}
+
+func (r *g8FirstRecorder) ReadFirstDiscountTx(ctx context.Context, tx dal.ReadwriteTransaction, p, u, c string) (*discount4invitus.FirstDiscountState, error) {
+	return &discount4invitus.FirstDiscountState{}, r.read(ctx, tx, p, u, c)
+}
+func (r *g8FirstRecorder) MarkFirstPurchase(ctx context.Context, tx dal.ReadwriteTransaction, _ *discount4invitus.FirstDiscountState, _ time.Time) error {
+	return r.write(ctx, tx)
 }

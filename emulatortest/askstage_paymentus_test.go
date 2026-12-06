@@ -321,18 +321,42 @@ func TestAskStageGenericPaymentusOnFirestoreEmulator(t *testing.T) {
 	dispatch("refund.failed", map[string]any{"id": "re_e1", "object": "refund", "payment_intent": pi1, "status": "failed", "metadata": map[string]string{"product": p4q.ProductID, "scope": "emulators"}})
 	require.Equal(t, int64(1500), walletCard(payingSpace).Balance)
 
-	// 2. Dispute open freezes -> won unfreezes -> lost stays frozen.
+	// 2. Dispute open freezes AND clears PendingReturn (Blocker 6) -> won unfreezes -> lost stays frozen.
 	const pi2 = "pi_EmuAskDisp000002"
 	grantPack("emudisp1", "ord_emu_2", "in_emu_2", pi2)
 	deliver("emudisp1", "in_emu_2", "ds1")
+	_, err = runner.RunAction(ctx, p4q.ReturnRequestAction("emu-disp-pend", s.Scope{SpaceID: "emudisp1", PayerUserID: payer}, "in_emu_2", "2"))
+	require.NoError(t, err)
+	require.NotNil(t, read[dbo4qnastage.PurchaseDbo](t, db, dal4qnastage.NewPurchaseKey("emudisp1", "in_emu_2")).PendingReturn)
 	stripe.disputes[pi2] = moneymodule.DisputeFacts{Open: true, Out: 2500}
 	dispatch("charge.dispute.created", map[string]any{"id": "dp_e1", "object": "dispute", "payment_intent": pi2, "metadata": map[string]string{"product": p4q.ProductID, "scope": "emulators"}})
 	row := read[dbo4qnastage.PurchaseDbo](t, db, dal4qnastage.NewPurchaseKey("emudisp1", "in_emu_2"))
-	require.True(t, row.Restricted && row.DisputeOpen && !row.DisputeLost)
+	require.True(t, row.Restricted && row.DisputeOpen && !row.DisputeLost && row.PendingReturn == nil)
+	drain() // hosted_return exits OutcomeRefundOpen
 	stripe.disputes[pi2] = moneymodule.DisputeFacts{Open: false, Lost: false, Out: 0}
 	dispatch("charge.dispute.closed", map[string]any{"id": "dp_e1", "object": "dispute", "payment_intent": pi2, "metadata": map[string]string{"product": p4q.ProductID, "scope": "emulators"}})
 	row = read[dbo4qnastage.PurchaseDbo](t, db, dal4qnastage.NewPurchaseKey("emudisp1", "in_emu_2"))
 	require.False(t, row.Restricted || row.DisputeOpen || row.DisputeLost)
+	require.Nil(t, row.PendingReturn)
+
+	// 2b. Blocker 3: G3 PackRefundAction on real Firestore (single PurchaseDbo write via policyHook,
+	// Restricted=true & Closed=false) + refund.failed recovery unfreezes unused shows cleanly!
+	const piPackG3 = "pi_EmuPackG3Ref001"
+	grantPack("emug3pack", "ord_emu_g3p", "in_emu_g3p", piPackG3)
+	deliver("emug3pack", "in_emu_g3p", "gp1", "gp2")
+	_, err = runner.RunAction(ctx, p4q.PackRefundAction("emu-pack-g3", piPackG3, true, "acct_askemu", s.Scope{SpaceID: "emug3pack", PayerUserID: payer}, "in_emu_g3p"))
+	require.NoError(t, err)
+	drain()
+	row = read[dbo4qnastage.PurchaseDbo](t, db, dal4qnastage.NewPurchaseKey("emug3pack", "in_emu_g3p"))
+	require.True(t, row.Restricted)
+	require.False(t, row.Closed)
+	sent := stripe.refunds[piPackG3][0]
+	sent.Status = moneymodule.RefundFailed
+	stripe.refunds[piPackG3] = []moneymodule.Refund{sent}
+	dispatch("refund.failed", map[string]any{"id": sent.ID, "object": "refund", "payment_intent": piPackG3, "status": "failed", "metadata": map[string]string{"product": p4q.ProductID, "scope": "emulators"}})
+	row = read[dbo4qnastage.PurchaseDbo](t, db, dal4qnastage.NewPurchaseKey("emug3pack", "in_emu_g3p"))
+	require.False(t, row.Restricted)
+	require.False(t, row.Closed)
 	stripe.disputes[pi2] = moneymodule.DisputeFacts{Open: false, Lost: true, Out: 2500}
 	dispatch("charge.dispute.closed", map[string]any{"id": "dp_e2", "object": "dispute", "payment_intent": pi2, "metadata": map[string]string{"product": p4q.ProductID, "scope": "emulators"}})
 	row = read[dbo4qnastage.PurchaseDbo](t, db, dal4qnastage.NewPurchaseKey("emudisp1", "in_emu_2"))
@@ -346,7 +370,9 @@ func TestAskStageGenericPaymentusOnFirestoreEmulator(t *testing.T) {
 		require.NoError(t, hostedDB.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 			return tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(dal4qnastage.ShowRef{SpaceID: g3Space, ShowID: id}), &dbo4qnastage.ShowDbo{
 				Kind: dbo4qnastage.ShowKind, State: dbo4qnastage.ShowStateEnded, EndedAt: &end,
-				Level: &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo, PriceMinor: 1900, Currency: "EUR"}, Charge: &dbo4qnastage.ShowCharge{ID: "dc_" + id, State: "paid"},
+				Level:  &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo, PriceMinor: 1900, Currency: "EUR"},
+				Stream: &dbo4qnastage.ShowStream{Mode: dbo4qnastage.StreamModeNone},
+				Charge: &dbo4qnastage.ShowCharge{ID: "dc_" + id, State: "paid"},
 			}))
 		}))
 		stripe.payments[pi] = moneymodule.Payment{

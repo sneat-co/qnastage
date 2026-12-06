@@ -550,12 +550,12 @@ func TestProductHooksAndGuardsFullCoverage(t *testing.T) {
 		require.ErrorIs(t, err, errRail)
 		return nil
 	}))
-	// ReferralHold with invalid EarningID (HoldKey err) and ReceiptLegs DB err.
+	// ReferralHolds with invalid EarningID (HoldKey err) and ReceiptLegs DB err.
 	r.grantPack("spaceg", "payer", "ord_rh", "in_rh", "pi_BadRefHold000001", "qnastage_pack5_2500", 2500)
 	r.product.targets.Store("pi_BadRefHold000001", hostedTarget{found: true, entitleSpace: "spaceg", payingSpace: "personalpayer", purchaseID: "in_rh"})
 	require.NoError(t, r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		return tx.Update(ctx, purchaseKey("spaceg", "in_rh"), []update.Update{
-			update.ByFieldName("referralHold", &dbo4qnastage.PurchaseReferralHold{EarningID: "", BeneficiarySpaceID: partnerSpace, ShowID: "s"}),
+			update.ByFieldName("referralHolds", []dbo4qnastage.PurchaseReferralHold{{EarningID: "", BeneficiarySpaceID: partnerSpace, ShowID: "s"}}),
 		})
 	}))
 	require.NoError(t, r.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
@@ -565,13 +565,27 @@ func TestProductHooksAndGuardsFullCoverage(t *testing.T) {
 	}))
 	require.NoError(t, r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		return tx.Update(ctx, purchaseKey("spaceg", "in_rh"), []update.Update{
-			update.ByFieldName("referralHold", &dbo4qnastage.PurchaseReferralHold{EarningID: "ref_valid1", BeneficiarySpaceID: partnerSpace, ShowID: "s"}),
+			update.ByFieldName("referralHolds", []dbo4qnastage.PurchaseReferralHold{{EarningID: "ref_valid1", BeneficiarySpaceID: partnerSpace, ShowID: "s"}}),
 		})
 	}))
 	require.NoError(t, r.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		// Fail ONLY on the referral hold receipt in partnerSpace, letting PaidLegs return-key lookup succeed.
 		_, err := r.product.originLegs(ctx, failCollectionTx{ReadTransaction: tx, substr: partnerSpace, err: errRail},
 			moneymodule.Payment{ID: "pi_BadRefHold000001", Captured: 2500, Currency: "EUR", Live: true})
+		require.ErrorIs(t, err, errRail)
+		return nil
+	}))
+	// packGrantHook Apply redeemPrivate error branch.
+	require.NoError(t, r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
+		lot, err := readOne(ctx, tx, "spaceg", "in_rh")
+		require.NoError(t, err)
+		lot.ID = "in_rh_priv_err"
+		err = grantHook.Apply(ctx, tx, hostedfundingdal.Decision[packGrantState]{
+			State: packGrantState{
+				purchase:      lot,
+				redeemPrivate: func(dal.ReadwriteTransaction) error { return errRail },
+			},
+		}, &capabilities.Draft{}, noopEffects{})
 		require.ErrorIs(t, err, errRail)
 		return nil
 	}))
@@ -638,7 +652,7 @@ func TestRefundRequestAndReferralFullCoverage(t *testing.T) {
 		require.ErrorIs(t, err, errRail)
 		// Apply writeAutoRefundQuota error
 		err = reqHook.Apply(ctx, errWriteTx{ReadwriteTransaction: tx, setErr: errRail}, moneymodule.Quoted[refundRequestState]{
-			State: refundRequestState{quota: autoRefundQuota{spaceKey: dal4qnastage.NewSpaceRecordKey("spaceq"), createSpace: true}},
+			State: refundRequestState{writeQuota: true, quota: autoRefundQuota{spaceKey: dal4qnastage.NewSpaceRecordKey("spaceq"), createSpace: true}},
 		}, &capabilities.Draft{}, noopEffects{})
 		require.ErrorIs(t, err, errRail)
 		return nil
@@ -679,14 +693,18 @@ func TestRefundRequestAndReferralFullCoverage(t *testing.T) {
 		return tx.Set(ctx, record.NewRecordWithData(dal4qnastage.NewShowKey(dal4qnastage.ShowRef{SpaceID: spU, ShowID: "zero"}), &dbo4qnastage.ShowDbo{
 			Kind: dbo4qnastage.ShowKind, State: dbo4qnastage.ShowStateEnded, EndedAt: &end,
 			Level:  &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo, PriceMinor: 1900, Currency: "EUR"},
+			Stream: &dbo4qnastage.ShowStream{Mode: dbo4qnastage.StreamModeNone},
 			Charge: &dbo4qnastage.ShowCharge{ID: "dc_z", State: "paid"},
 		}))
 	}))
 	require.NoError(t, r.db.RunReadonlyTransaction(ctx, func(ctx context.Context, tx dal.ReadTransaction) error {
 		baseIn := func(showID string, captured int64) moneymodule.RequestIn {
 			return moneymodule.RequestIn{
-				Action:  capabilities.Action{Refs: map[string]string{"kind": RefundKindUndeliveredShow, "space": string(spU), "show": showID}},
-				Payment: moneymodule.Payment{ID: "pi_UndelivCov000001", Currency: "EUR", Captured: captured, Live: true},
+				Action: capabilities.Action{Refs: map[string]string{"kind": RefundKindUndeliveredShow, "space": string(spU), "show": showID}},
+				Payment: moneymodule.Payment{
+					ID: "pi_UndelivCov000001", Currency: "EUR", Captured: captured, Live: true,
+					Metadata: map[string]string{stripemeta.KeyProduct: ProductID, stripemeta.KeySpace: string(spU), stripemeta.KeyRef: "show:" + showID},
+				},
 			}
 		}
 		_, err := reqHook.Load(ctx, errReadTx{ReadTransaction: tx, err: errRail}, baseIn("zero", 1900))
@@ -697,6 +715,18 @@ func TestRefundRequestAndReferralFullCoverage(t *testing.T) {
 		require.ErrorIs(t, err, ErrInvalidRefundTarget)
 		_, err = reqHook.Load(ctx, tx, baseIn("zero", 0))
 		require.ErrorIs(t, err, ErrNothingToRefund)
+		// Missing show with valid payment metadata -> ErrInvalidRefundTarget.
+		_, err = reqHook.Load(ctx, tx, baseIn("absent", 1900))
+		require.ErrorIs(t, err, ErrInvalidRefundTarget)
+		// isProvablyUndelivered branches: demo (claimed vs unclaimed), streaming (complete <10m).
+		require.True(t, isProvablyUndelivered(&dbo4qnastage.ShowDbo{Level: &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo, Demo: true}}))
+		require.False(t, isProvablyUndelivered(&dbo4qnastage.ShowDbo{Level: &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo, Demo: true}, DemoClaimID: "c1"}))
+		live := end.Add(-5 * time.Minute)
+		require.True(t, isProvablyUndelivered(&dbo4qnastage.ShowDbo{
+			State: dbo4qnastage.ShowStateEnded, LiveAt: &live, EndedAt: &end,
+			Level:  &dbo4qnastage.ShowLevel{Kind: dbo4qnastage.LevelVideo},
+			Stream: &dbo4qnastage.ShowStream{Mode: dbo4qnastage.StreamModeRTMP, Measurement: "complete", Intervals: []dbo4qnastage.StreamInterval{{Start: live, Stop: &end}}},
+		}))
 		return nil
 	}))
 
@@ -848,13 +878,14 @@ func TestRefundRequestAndReferralFullCoverage(t *testing.T) {
 	res, err = tinyRunner.RunAction(ctx, ReferralCommissionAction(dal4qnastage.ShowRef{SpaceID: "spacep", ShowID: "selfshow"}, partnerSpace))
 	require.NoError(t, err)
 	require.Equal(t, OutcomeNoCommission, res.RecordOutcome)
-	// Test needRecord == false (ReferralHold already recorded for same showID).
+	// Test needRecord == false (ReferralHolds already contains same showID, plus another showID for loop coverage).
 	r.grantPack("spacep", "payer", "ord_same", "in_same", "pi_SameRefShow00001", "qnastage_pack5_2500", 2500)
 	r.deliverShows("spacep", "in_same", "sameshow")
 	require.NoError(t, r.db.RunReadwriteTransaction(ctx, func(ctx context.Context, tx dal.ReadwriteTransaction) error {
 		return tx.Update(ctx, purchaseKey("spacep", "in_same"), []update.Update{
-			update.ByFieldName("referralHold", &dbo4qnastage.PurchaseReferralHold{
-				EarningID: ReferralEarningID("spacep", "sameshow"), BeneficiarySpaceID: partnerSpace, ShowID: "sameshow",
+			update.ByFieldName("referralHolds", []dbo4qnastage.PurchaseReferralHold{
+				{EarningID: ReferralEarningID("spacep", "othershow"), BeneficiarySpaceID: partnerSpace, ShowID: "othershow"},
+				{EarningID: ReferralEarningID("spacep", "sameshow"), BeneficiarySpaceID: partnerSpace, ShowID: "sameshow"},
 			}),
 		})
 	}))

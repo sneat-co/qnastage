@@ -44,7 +44,7 @@ type Purchase struct {
 	Restricted    bool
 	DisputeOpen   bool
 	DisputeLost   bool
-	ReferralHold  *ReferralHold
+	ReferralHolds []ReferralHold
 	PayingSpaceID string
 	StoppedAt     *time.Time
 	Uses          []Use

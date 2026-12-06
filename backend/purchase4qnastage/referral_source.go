@@ -44,10 +44,9 @@ var (
 	// (record.ErrRecordNotFound). It is final.
 	ErrReferrerGone = errors.New("purchase4qnastage: the referrer's account is gone")
 	// ErrReferralRefused marks a final policy refusal of a G5 referral hold.
-	ErrReferralRefused           = fmt.Errorf("%w: referral commission refused", exactlyonce.ErrRefused)
-	ErrReferralSelf              = fmt.Errorf("%w: self-referral is not allowed", ErrReferralRefused)
-	ErrReferralWindowExpired     = fmt.Errorf("%w: referral window expired", ErrReferralRefused)
-	ErrReferralPaymentHoldExists = fmt.Errorf("%w: payment already has a referral hold", ErrReferralRefused)
+	ErrReferralRefused       = fmt.Errorf("%w: referral commission refused", exactlyonce.ErrRefused)
+	ErrReferralSelf          = fmt.Errorf("%w: self-referral is not allowed", ErrReferralRefused)
+	ErrReferralWindowExpired = fmt.Errorf("%w: referral window expired", ErrReferralRefused)
 )
 
 // ReferralHoldConfig configures AskStage's G5 referral commission action
@@ -133,7 +132,10 @@ func readReferralDelivery(ctx context.Context, tx dal.ReadTransaction, cfg Refer
 	if !deliveredUse(purchase, showID) {
 		return referralDelivery{}, fmt.Errorf("%w: %w", ErrReferralRefused, ErrNotDelivered)
 	}
-	if purchase.Offer.Recurring() || (cfg.WalletFunded != nil && cfg.WalletFunded(purchase)) || purchase.Restricted {
+	// Only permanently refuse on terminal DisputeLost (never on transient Restricted
+	// during open disputes or partial refunds, so won disputes & partial refunds keep
+	// commissions and OutcomeReferralHeldReconcile converges on S1).
+	if purchase.Offer.Recurring() || (cfg.WalletFunded != nil && cfg.WalletFunded(purchase)) || purchase.DisputeLost {
 		return referralDelivery{}, fmt.Errorf("%w: purchase %s ineligible", ErrReferralRefused, purchase.ID)
 	}
 	if !paymentreversal.ValidPaymentID(purchase.PaymentID) {
@@ -161,10 +163,19 @@ func deliveredUse(p s.Purchase, showID string) bool {
 	return false
 }
 
+func hasReferralHold(hs []s.ReferralHold, showID string) bool {
+	for _, h := range hs {
+		if h.ShowID == showID {
+			return true
+		}
+	}
+	return false
+}
+
 type referralHoldState struct {
 	hasHold     bool
 	purchaseKey *record.Key
-	hold        dbo4qnastage.PurchaseReferralHold
+	nextHolds   []dbo4qnastage.PurchaseReferralHold
 	needRecord  bool
 }
 
@@ -185,9 +196,6 @@ func (p *Product) referralCommissionRoute(cfg ReferralHoldConfig) (capabilities.
 			}
 			if d.free {
 				return referralHoldState{}, moneymodule.EarningHoldSpec{}, nil
-			}
-			if d.purchase.ReferralHold != nil && d.purchase.ReferralHold.ShowID != showID {
-				return referralHoldState{}, moneymodule.EarningHoldSpec{}, ErrReferralPaymentHoldExists
 			}
 			// Self-referral space guard: beneficiary space must never collide with
 			// the show space or the payment's frozen paying space (S1 leg space).
@@ -227,11 +235,18 @@ func (p *Product) referralCommissionRoute(cfg ReferralHoldConfig) (capabilities.
 					PaymentID:      d.purchase.PaymentID,
 				},
 			}
+			needRecord := !hasReferralHold(d.purchase.ReferralHolds, showID)
+			var nextHolds []dbo4qnastage.PurchaseReferralHold
+			if needRecord {
+				nextHolds = append(storedReferralHolds(d.purchase.ReferralHolds), dbo4qnastage.PurchaseReferralHold{
+					EarningID: earningID, BeneficiarySpaceID: beneficiarySpace, ShowID: showID,
+				})
+			}
 			st := referralHoldState{
 				hasHold:     true,
 				purchaseKey: purchaseKey(spaceID, d.purchase.ID),
-				hold:        dbo4qnastage.PurchaseReferralHold{EarningID: earningID, BeneficiarySpaceID: beneficiarySpace, ShowID: showID},
-				needRecord:  d.purchase.ReferralHold == nil,
+				nextHolds:   nextHolds,
+				needRecord:  needRecord,
 			}
 			return st, spec, nil
 		},
@@ -248,7 +263,7 @@ func (p *Product) referralCommissionRoute(cfg ReferralHoldConfig) (capabilities.
 			if !st.needRecord {
 				return nil
 			}
-			return tx.Update(ctx, st.purchaseKey, []update.Update{update.ByFieldName("referralHold", &st.hold)})
+			return tx.Update(ctx, st.purchaseKey, []update.Update{update.ByFieldName("referralHolds", st.nextHolds)})
 		},
 	)
 	return capabilities.OnAction[struct{}](ActionReferralCommission, nil, hook), nil

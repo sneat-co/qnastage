@@ -23,6 +23,7 @@ import (
 	"github.com/sneat-co/paymentus/backend/wallets"
 	"github.com/sneat-co/qnastage/backend/dal4qnastage"
 	"github.com/sneat-co/qnastage/backend/dbo4qnastage"
+	f "github.com/sneat-co/qnastage/backend/facade4qnastage"
 	s "github.com/sneat-co/qnastage/backend/showpurchase"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 	"github.com/strongo/logus"
@@ -196,10 +197,24 @@ func AskStageRights(st moneymodule.PaymentState) moneymodule.Rights {
 	}
 }
 
+// firstPurchaseReadTx adapts a read-only engine transaction to the
+// dal.ReadwriteTransaction signature of FirstPurchases.PrepareFirstPurchaseTx,
+// which only calls Get in its read phase (all writes happen later via
+// FirstPurchaseStep.Write in Apply).
+type firstPurchaseReadTx struct {
+	dal.ReadwriteTransaction
+	r dal.ReadTransaction
+}
+
+func (t firstPurchaseReadTx) Get(ctx context.Context, r record.Record) error {
+	return t.r.Get(ctx, r)
+}
+
 type packGrantState struct {
 	alreadyExists bool
 	purchase      s.Purchase
 	redeemPrivate func(dal.ReadwriteTransaction) error
+	first         *f.FirstPurchaseStep
 }
 
 func (p *Product) packGrantHook() capabilities.Hook[hostedfundingdal.Paid, hostedfundingdal.Decision[packGrantState]] {
@@ -273,7 +288,17 @@ func (p *Product) packGrantHook() capabilities.Hook[hostedfundingdal.Paid, hoste
 					return hostedfundingdal.Decision[packGrantState]{}, err
 				}
 			}
-			return hostedfundingdal.Decision[packGrantState]{State: packGrantState{purchase: b[0], redeemPrivate: redeemPrivate}}, nil
+			var first *f.FirstPurchaseStep
+			if p.cfg.Store.first != nil {
+				firstDiscountCode := discountCode
+				if privateOffer {
+					firstDiscountCode = ""
+				}
+				if first, err = p.cfg.Store.first.PrepareFirstPurchaseTx(ctx, firstPurchaseReadTx{r: tx}, scope.PayerUserID, firstDiscountCode, paid.Order.ID, st.PaidAt); err != nil {
+					return hostedfundingdal.Decision[packGrantState]{}, err
+				}
+			}
+			return hostedfundingdal.Decision[packGrantState]{State: packGrantState{purchase: b[0], redeemPrivate: redeemPrivate, first: first}}, nil
 		},
 		func(ctx context.Context, tx dal.ReadwriteTransaction, dec hostedfundingdal.Decision[packGrantState], _ *capabilities.Draft, _ capabilities.Effects) error {
 			if dec.State.alreadyExists {
@@ -283,15 +308,18 @@ func (p *Product) packGrantHook() capabilities.Hook[hostedfundingdal.Paid, hoste
 				return err
 			}
 			if dec.State.redeemPrivate != nil {
-				return dec.State.redeemPrivate(tx)
+				if err := dec.State.redeemPrivate(tx); err != nil {
+					return err
+				}
 			}
-			return nil
+			return dec.State.first.Write(ctx, tx)
 		})
 }
 
 type returnRequestState struct {
-	alreadyClosed bool
-	lot           s.Purchase
+	alreadyClosed  bool
+	alreadyPending bool
+	lot            s.Purchase
 }
 
 func (p *Product) returnRequestRoute() capabilities.ActionRoute {
@@ -335,6 +363,9 @@ func (p *Product) returnRequestHook() capabilities.Hook[capabilities.Message[cap
 			if err != nil || q.Revision != rev || q.RefundCents <= 0 || q.Remaining <= 0 {
 				return returnRequestState{}, fmt.Errorf("%w: stale or zero return quote", ErrReturnRefused)
 			}
+			if lot.Pending != nil && *lot.Pending == q {
+				return returnRequestState{alreadyPending: true, lot: lot}, nil
+			}
 			if err := lot.PrepareReturn(q, now); err != nil {
 				return returnRequestState{}, fmt.Errorf("%w: %v", ErrReturnRefused, err)
 			}
@@ -343,6 +374,10 @@ func (p *Product) returnRequestHook() capabilities.Hook[capabilities.Message[cap
 		func(ctx context.Context, tx dal.ReadwriteTransaction, st returnRequestState, d *capabilities.Draft, fx capabilities.Effects) error {
 			if st.alreadyClosed {
 				d.Outcome = OutcomeAlreadyClosed
+				return nil
+			}
+			if st.alreadyPending {
+				d.Outcome = OutcomeReturnRequested
 				return nil
 			}
 			if err := writeOne(ctx, tx, st.lot); err != nil {
@@ -493,14 +528,14 @@ func (p *Product) originLegs(ctx context.Context, tx dal.ReadTransaction, pay mo
 		if row.PaymentID != pay.ID {
 			return moneymodule.Origin{}, fmt.Errorf("%w: purchase %s/%s payment mismatch", moneymodule.ErrInvalidSnapshot, target.entitleSpace, target.purchaseID)
 		}
-		if row.ReferralHold != nil {
-			hk, err := wallets.HoldKey(ProductID, row.ReferralHold.EarningID, pay.Currency)
+		for _, rh := range row.ReferralHolds {
+			hk, err := wallets.HoldKey(ProductID, rh.EarningID, pay.Currency)
 			if err != nil {
 				return moneymodule.Origin{}, err
 			}
 			holdLegs, err := moneymodule.ReceiptLegs(ctx, tx, moneymodule.Candidate{
 				Key:       hk,
-				Space:     row.ReferralHold.BeneficiarySpaceID,
+				Space:     rh.BeneficiarySpaceID,
 				Direction: paymentreversal.Hold,
 				Kind:      paymentreversal.KindHold,
 			})
@@ -529,13 +564,14 @@ func (p *Product) originLegs(ctx context.Context, tx dal.ReadTransaction, pay mo
 }
 
 type policyState struct {
-	write       bool
-	key         *record.Key
-	restricted  bool
-	disputeOpen bool
-	disputeLost bool
-	paymentID   string
-	purchaseID  string
+	write        bool
+	key          *record.Key
+	restricted   bool
+	disputeOpen  bool
+	disputeLost  bool
+	clearPending bool
+	paymentID    string
+	purchaseID   string
 }
 
 func (p *Product) policyHook() capabilities.Hook[moneymodule.Rights, policyState] {
@@ -556,17 +592,19 @@ func (p *Product) policyHook() capabilities.Hook[moneymodule.Rights, policyState
 			if row.PaymentID != rights.State.PaymentID {
 				return policyState{}, fmt.Errorf("%w: purchase %s/%s payment mismatch", moneymodule.ErrInvalidSnapshot, target.entitleSpace, target.purchaseID)
 			}
-			if row.Restricted == rights.Frozen && row.DisputeOpen == rights.State.DisputeOpen && row.DisputeLost == rights.State.DisputeLost {
+			clearPending := rights.Frozen && !row.Closed && row.PendingReturn != nil
+			if row.Restricted == rights.Frozen && row.DisputeOpen == rights.State.DisputeOpen && row.DisputeLost == rights.State.DisputeLost && !clearPending {
 				return policyState{}, nil
 			}
 			return policyState{
-				write:       true,
-				key:         key,
-				restricted:  rights.Frozen,
-				disputeOpen: rights.State.DisputeOpen,
-				disputeLost: rights.State.DisputeLost,
-				paymentID:   rights.State.PaymentID,
-				purchaseID:  target.purchaseID,
+				write:        true,
+				key:          key,
+				restricted:   rights.Frozen,
+				disputeOpen:  rights.State.DisputeOpen,
+				disputeLost:  rights.State.DisputeLost,
+				clearPending: clearPending,
+				paymentID:    rights.State.PaymentID,
+				purchaseID:   target.purchaseID,
 			}, nil
 		},
 		func(ctx context.Context, tx dal.ReadwriteTransaction, st policyState, _ *capabilities.Draft, _ capabilities.Effects) error {
@@ -576,10 +614,14 @@ func (p *Product) policyHook() capabilities.Hook[moneymodule.Rights, policyState
 			if st.disputeLost {
 				logus.Warningf(ctx, "alert=dispute_lost product=%s pi=%s purchase=%s", ProductID, st.paymentID, st.purchaseID)
 			}
-			return tx.Update(ctx, st.key, []update.Update{
+			updates := []update.Update{
 				update.ByFieldName("restricted", st.restricted),
 				update.ByFieldName("disputeOpen", st.disputeOpen),
 				update.ByFieldName("disputeLost", st.disputeLost),
-			})
+			}
+			if st.clearPending {
+				updates = append(updates, update.ByFieldName("pendingReturn", nil))
+			}
+			return tx.Update(ctx, st.key, updates)
 		})
 }
