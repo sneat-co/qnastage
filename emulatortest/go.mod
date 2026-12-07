@@ -14,7 +14,7 @@ replace cloud.google.com/go/firestore => github.com/trakhimenok/google-cloud-go/
 require (
 	cloud.google.com/go/firestore v1.29.2
 	github.com/dal-go/dalgo v0.105.0
-	github.com/dal-go/dalgo2firestore v0.11.6
+	github.com/dal-go/dalgo2firestore v0.11.7
 	github.com/dal-go/record v0.1.6-0.20261201094123-a7001b3b931a
 	github.com/sneat-co/paymentus/backend v0.102.0
 	github.com/sneat-co/qnastage/backend v0.0.0-00010101000000-000000000000
