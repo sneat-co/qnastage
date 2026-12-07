@@ -267,8 +267,8 @@ release and integration gates.
 
 `app-artifact-prepare.yml` is an explicitly dispatched, preparation-only workflow.
 It has no push trigger, build, selected-source script execution, Cloudflare
-credentials, deployment command or approval environment. It runs only for this
-private repository on `refs/heads/main`, checking out `github.workflow_sha` with
+credentials, deployment command or approval environment. It runs only for
+`sneat-co/qnastage` on `refs/heads/main`, checking out `github.workflow_sha` with
 persisted Git credentials disabled. Checkout and upload actions use full official
 v7 commit pins. The helper verifies its checkout and four tool/workflow file
 bytes against that trusted commit before making an authenticated request.
@@ -309,8 +309,8 @@ receipt explicitly leaves human-review and deployment authorization false. No
 raw API responses, personal metadata, tokens or signed storage URLs are retained.
 Failures discard partial output; upload runs only after successful preparation.
 The fixed artifact name includes the preparation run and attempt and is retained
-for one day in the same private repository. Repository collaborators with
-Actions artifact access can read it; it is not an additional secret store.
+for one day in the same repository. Anyone with Actions artifact read access
+can read it; it is not an additional secret store.
 
 Network behavior and its limits are inherited unchanged from the verifier:
 fixed authenticated GitHub origin, one vetted credential-free storage redirect,

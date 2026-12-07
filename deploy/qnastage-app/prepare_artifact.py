@@ -107,8 +107,8 @@ def prepare(api, selectors, expected, context, destination):
             'output-parent-must-be-private-owned-directory')
     require(not destination.exists() and not destination.is_symlink(), 'output-already-exists')
     repo = api.metadata('')
-    require(repo['full_name'] == verifier.REPOSITORY and repo['private'] is True and
-            repo['default_branch'] == 'main', 'private-main-repository-required')
+    require(repo['full_name'] == verifier.REPOSITORY and
+            repo['default_branch'] == 'main', 'main-repository-required')
     temporary = Path(tempfile.mkdtemp(prefix='.prepare-', dir=parent))
     try:
         provenance = temporary / 'provenance'
