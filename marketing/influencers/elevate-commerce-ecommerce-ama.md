@@ -8,10 +8,10 @@ platforms:
 - YouTube/live
 audience:
 - platform: YouTube
-  count: 6270
+  count: 6620
   source: https://www.youtube.com/channel/UCChgRqlNivwIJZH3w1tEmAA
-  as_of: '2026-11-25'
-  note: shown as 6.27K
+  as_of: '2026-12-07'
+  note: subscriber count shown on the YouTube channel About page (read with curl) (was 6,270 on 2026-11-25)
 audience_band: 1k-50k
 ama_evidence:
 - url: https://www.youtube.com/watch?v=2eXisPvLsZ0
@@ -29,13 +29,13 @@ top10_rank: null
 outreach_status: not_contacted
 flags: Sells paid trainings and a supply business (commercial intent, fine); ecommerce/dropshipping advice is opinion, check claims before any co-promotion
 first_seen: '2026-11-25'
-last_checked: '2026-11-25'
+last_checked: '2026-12-07'
 ---
 
 # Elevate Commerce (Yasir Mehmood)
 
 - **Handles:** youtube: channel UCChgRqlNivwIJZH3w1tEmAA, tiktok: @elevatecommerce0
-- **Audience:** YouTube 6,270 ([source](https://www.youtube.com/channel/UCChgRqlNivwIJZH3w1tEmAA), 2026-11-25)
+- **Audience:** YouTube 6,620 ([source](https://www.youtube.com/channel/UCChgRqlNivwIJZH3w1tEmAA), 2026-12-07)
 - **Band:** 1k-50k
 - **Time zone:** Europe/London (channel country United Kingdom) (Europe)
 - **Priority:** high

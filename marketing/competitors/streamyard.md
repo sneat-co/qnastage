@@ -47,8 +47,9 @@ sources:
 - https://x.com/Anglican_Man/status/2127833528230433114
 - https://x.com/NewsBlast17/status/2128287678567506148
 - https://x.com/DcLidstone/status/2128296357018710480
+- https://x.com/TamiloreAdewuyi/status/2129713691340018099
 first_seen: '2026-11-15'
-last_checked: '2026-12-03'
+last_checked: '2026-12-07'
 ---
 
 # StreamYard
@@ -95,3 +96,4 @@ The incumbent QnAStage hosts are already using for call-ins. QnAStage should sit
 - 2026-12-01: streamyard.com/pricing re-read: no change (Free; Essential USD 14.99 yearly / 18.99 monthly; Core 35.99 / 44.99; Advanced 68.99 / 88.99). Free tier: StreamYard logo, 6 on-screen participants, 1 seat. Core adds 10 on-screen participants, no logo, chat overlay; Advanced adds 15 backstage participants and On-Air webinars (100 viewers). Business plan price not shown on the individuals view.
 - 2026-12-02: guest-side complaint from @Anglican_Man (1,883): declines a StreamYard discussion because 'my mic was acting weird ... it's only on streamyard that it does this'; prefers X Spaces and Discord calls.
 - 2026-12-03: audio complaints: @NewsBlast17 (45,793): 'Podcasts that use Streamyard and share screen always have the worst audio'; @DcLidstone (42,847): 'Both Streamyard and Rumble have been having issues lately.' No price change.
+- 2026-12-07: price pushback: @TamiloreAdewuyi (55,948 followers, 6 Dec): 'Is there an alternative to streamyard? Looking at how much I paid them this year and I am not sure I want to pay that much next year.' Free alternative CastDeck Local (open source, Brazil) shipped v2.1.28 on 6 Dec. No StreamYard list-price change found.
