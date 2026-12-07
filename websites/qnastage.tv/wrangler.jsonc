@@ -19,17 +19,16 @@
     { "binding": "QNASTAGE_APP", "service": "qnastage-app" }
   ],
   // askstage.tv is on Cloudflare. The apex is a Workers custom domain; every
-  // page's canonical URL is https://askstage.tv/. qnastage.tv is retained on
-  // the same worker so worker/dispatch.mjs 301-redirects all traffic cleanly
-  // to https://askstage.tv/ without loops. www.askstage.tv / www.qnastage.tv
-  // are sent to the apex by a zone Redirect Rule (or the worker), backed by a
-  // proxied placeholder DNS record for www.
+  // page's canonical URL is https://askstage.tv/. qnastage.tv (apex + www)
+  // 301-redirects directly to https://askstage.tv/ via Cloudflare Zone Redirect
+  // Rule (do NOT attach qnastage.tv as a Workers custom_domain, or static asset
+  // hits bypass the redirect rule). www.askstage.tv is redirected by a zone
+  // Redirect Rule, backed by a proxied placeholder DNS record for www.
   // A custom domain creates its own DNS record, so the first attach needs a
   // deploy token with Zone:DNS:Edit, or a one-time dashboard step:
   // Workers → qnastage-tv → Settings → Domains & Routes → Add custom domain.
   "routes": [
-    { "pattern": "askstage.tv", "custom_domain": true },
-    { "pattern": "qnastage.tv", "custom_domain": true }
+    { "pattern": "askstage.tv", "custom_domain": true }
   ],
   // Keep the workers.dev preview URL working alongside the domain.
   "workers_dev": true
