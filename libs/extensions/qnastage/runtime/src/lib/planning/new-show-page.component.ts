@@ -17,10 +17,12 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
   signal,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
@@ -462,6 +464,27 @@ export class NewShowPageComponent {
         previous = uid;
         if (uid) void this.loadSlots(uid);
       });
+    // Pre-fill channel platform & handle from the selected AskStage page when
+    // the organiser hasn't typed a channel handle yet.
+    effect(() => {
+      const sid = this.$spaceID();
+      const readState = this.api.getSpaceAskPageState;
+      if (!sid || !readState) return;
+      untracked(() => {
+        const gen = this.generation;
+        void readState
+          .call(this.api, sid)
+          .then((state) => {
+            if (this.generation !== gen || this.$spaceID() !== sid || this.$handle().trim())
+              return;
+            const primary = state.channels[0];
+            if (!primary) return;
+            this.$platform.set(primary.platform);
+            this.$handle.set(primary.handle);
+          })
+          .catch(() => undefined);
+      });
+    });
   }
 
   private slotsUser?: string;

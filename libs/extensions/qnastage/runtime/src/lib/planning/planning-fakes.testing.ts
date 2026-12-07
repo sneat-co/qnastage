@@ -17,11 +17,13 @@ import {
   type AskPageInfo,
   type CreateShowBody,
   type EditShowBody,
+  type PageChannel,
   type PlannedShow,
   type PlanningApi,
   type ShowDateBody,
   type ShowRefBody,
   type ShowVisibilityBody,
+  type SpaceAskPageState,
 } from './planning-api';
 import type { ConfirmOptions, PlanningDialogs } from './planning-dialogs';
 
@@ -86,6 +88,11 @@ export class FakePlanningApi implements PlanningApi {
   readonly askPageReads: string[] = [];
   readonly askPageClaims: { readonly spaceID: string; readonly handle: string }[] = [];
   readonly askPages = new Map<string, AskPageInfo>();
+  readonly pageChannels = new Map<string, readonly PageChannel[]>();
+  readonly channelUpdates: {
+    readonly spaceID: string;
+    readonly channels: readonly PageChannel[];
+  }[] = [];
   readonly takenAskHandles = new Set<string>(['askstage', 'qnastage']);
   /** Set to make the next call of that kind fail (taken once). */
   failNext: Partial<
@@ -103,7 +110,8 @@ export class FakePlanningApi implements PlanningApi {
       | 'removeDate'
       | 'visibility'
       | 'getAskPage'
-      | 'claimAskPage',
+      | 'claimAskPage'
+      | 'setSpaceChannels',
       unknown
     >
   > = {};
@@ -275,6 +283,26 @@ export class FakePlanningApi implements PlanningApi {
   getAskPage(spaceID: string): Promise<AskPageInfo | null> {
     this.askPageReads.push(spaceID);
     return this.run('getAskPage', async () => this.askPages.get(spaceID) ?? null);
+  }
+
+  getSpaceAskPageState(spaceID: string): Promise<SpaceAskPageState> {
+    this.askPageReads.push(spaceID);
+    return this.run('getAskPage', async () => ({
+      askPage: this.askPages.get(spaceID) ?? null,
+      channels: this.pageChannels.get(spaceID) ?? [],
+    }));
+  }
+
+  setSpaceChannels(
+    spaceID: string,
+    channels: readonly PageChannel[],
+  ): Promise<readonly PageChannel[]> {
+    this.channelUpdates.push({ spaceID, channels });
+    return this.run('setSpaceChannels', async () => {
+      const next = [...channels];
+      this.pageChannels.set(spaceID, next);
+      return next;
+    });
   }
 
   claimAskPage(spaceID: string, handle: string): Promise<AskPageInfo> {

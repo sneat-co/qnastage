@@ -239,6 +239,49 @@ export class OrganiserSpace {
     return promise;
   }
 
+  /**
+   * Creates an additional AskStage creator page (group Space) with a fresh
+   * request ID and waits for the user record to confirm ownership.
+   */
+  async createPage(rawTitle: string, requestID?: string): Promise<PlanningSpace> {
+    const title = rawTitle.trim() || ORGANISER_SPACE_FALLBACK_TITLE;
+    const generation = this.generation;
+    const account = await firstValueFrom(
+      this.planner.account.pipe(filter((a) => a !== 'loading')),
+    );
+    this.assertCurrent(generation);
+    if (account !== 'ready') throw new OrganiserSpaceError('account not read');
+    const uid = await firstValueFrom(this.planner.userID);
+    this.assertCurrent(generation);
+    if (!uid) throw new OrganiserSpaceError('signed out');
+
+    const reqID =
+      requestID ||
+      `qnastage-page-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`}`;
+
+    const createdID = await this.creator.createSpace({
+      type: 'group',
+      groupKind: 'general',
+      title,
+      requestID: reqID,
+    });
+    this.assertCurrent(generation);
+    if (!createdID) throw new OrganiserSpaceError('missing space id');
+
+    try {
+      return await firstValueFrom(
+        this.planner.spaces.pipe(
+          map((spaces) => spaces?.find((s) => s.id === createdID)),
+          filter((s): s is PlanningSpace => !!s),
+          timeout(ORGANISER_SPACE_WAIT_MS),
+        ),
+      );
+    } catch {
+      this.assertCurrent(generation);
+      throw new OrganiserSpaceError('not confirmed as owner');
+    }
+  }
+
   private async run(
     generation: number,
     cancelled: Observable<void>,

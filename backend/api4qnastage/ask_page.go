@@ -10,13 +10,19 @@ import (
 
 // SpaceAskPageAnswer is space_ask_page's and claim_ask_page's answer.
 type SpaceAskPageAnswer struct {
-	AskPage *dbo4qnastage.AskPage `json:"askPage"`
+	AskPage  *dbo4qnastage.AskPage      `json:"askPage"`
+	Channels []dbo4qnastage.PageChannel `json:"channels,omitempty"`
+}
+
+// SpaceChannelsAnswer is set_space_channels's answer.
+type SpaceChannelsAnswer struct {
+	Channels []dbo4qnastage.PageChannel `json:"channels"`
 }
 
 func (a *API) readSpaceAskPage(w http.ResponseWriter, r *http.Request, service *f.Facade) {
 	signedInGet(w, r, func(r *http.Request, c f.Caller) (SpaceAskPageAnswer, error) {
-		askPage, err := service.ReadSpaceAskPage(r.Context(), a.full(r, c), coretypes.SpaceID(r.URL.Query().Get("spaceID")))
-		return SpaceAskPageAnswer{AskPage: askPage}, err
+		state, err := service.ReadSpaceAskPage(r.Context(), a.full(r, c), coretypes.SpaceID(r.URL.Query().Get("spaceID")))
+		return SpaceAskPageAnswer{AskPage: state.AskPage, Channels: state.Channels}, err
 	})
 }
 
@@ -24,6 +30,13 @@ func (a *API) claimAskPage(w http.ResponseWriter, r *http.Request, service *f.Fa
 	signedInPost(w, r, func(r *http.Request, c f.Caller, request f.ClaimAskPageRequest) (SpaceAskPageAnswer, error) {
 		askPage, err := service.ClaimAskPage(r.Context(), a.full(r, c), request.SpaceID, request.Handle)
 		return SpaceAskPageAnswer{AskPage: askPage}, err
+	})
+}
+
+func (a *API) setSpaceChannels(w http.ResponseWriter, r *http.Request, service *f.Facade) {
+	signedInPost(w, r, func(r *http.Request, c f.Caller, request f.SetSpaceChannelsRequest) (SpaceChannelsAnswer, error) {
+		channels, err := service.SetSpaceChannels(r.Context(), a.full(r, c), request.SpaceID, request.Channels)
+		return SpaceChannelsAnswer{Channels: channels}, err
 	})
 }
 

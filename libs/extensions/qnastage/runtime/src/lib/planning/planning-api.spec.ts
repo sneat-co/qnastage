@@ -6,7 +6,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { firstValueFrom, of, Subject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
-import { SneatPlanningApi } from './planning-api';
+import {
+  SneatPlanningApi,
+  channelExternalUrl,
+  parsePageChannelInput,
+} from './planning-api';
 import {
   QNASTAGE_REFERRAL_CONFIG,
   type QnastageReferralConfig,
@@ -420,5 +424,101 @@ describe('SneatPlanningApi (staff routes, contract goldens)', () => {
       },
     ]);
     expect(saved.handle).toBe('alex');
+  });
+
+  it('GET qnastage/space_ask_page?spaceID=: answers {askPage, channels} (space_ask_page.json)', async () => {
+    const { api } = setup(golden('space_ask_page'));
+    const state = await api.getSpaceAskPageState('spacezulu7q');
+    expect(state.askPage?.handle).toBe('alex');
+    expect(state.channels).toEqual([
+      {
+        platform: 'youtube',
+        handle: '@AlexGotQuestions',
+        url: 'https://www.youtube.com/@AlexGotQuestions',
+      },
+      {
+        platform: 'twitch',
+        handle: 'alexlive',
+        url: 'https://www.twitch.tv/alexlive',
+      },
+    ]);
+  });
+
+  it('POST qnastage/set_space_channels: persists channels (set_space_channels.json)', async () => {
+    const { api, calls } = setup(golden('set_space_channels'));
+    const channels = [
+      {
+        platform: 'youtube' as const,
+        handle: '@AlexGotQuestions',
+        url: 'https://www.youtube.com/@AlexGotQuestions',
+      },
+      {
+        platform: 'twitch' as const,
+        handle: 'alexlive',
+        url: 'https://www.twitch.tv/alexlive',
+      },
+    ];
+    const saved = await api.setSpaceChannels('spacezulu7q', channels);
+    expect(calls).toEqual([
+      {
+        method: 'post',
+        path: 'qnastage/set_space_channels',
+        body: { spaceID: 'spacezulu7q', channels },
+      },
+    ]);
+    expect(saved).toEqual(channels);
+  });
+
+  it('parsePageChannelInput detects platforms from URLs and formats bare handles', () => {
+    expect(
+      parsePageChannelInput('https://twitch.tv/alexgaming', 'youtube').channel,
+    ).toEqual({
+      platform: 'twitch',
+      handle: 'alexgaming',
+      url: 'https://twitch.tv/alexgaming',
+    });
+    expect(
+      parsePageChannelInput('youtube.com/@AlexGotQuestions', 'twitch').channel,
+    ).toEqual({
+      platform: 'youtube',
+      handle: '@AlexGotQuestions',
+      url: 'https://youtube.com/@AlexGotQuestions',
+    });
+    expect(parsePageChannelInput('alex', 'youtube').channel).toEqual({
+      platform: 'youtube',
+      handle: '@alex',
+      url: 'https://www.youtube.com/@alex',
+    });
+    expect(parsePageChannelInput('   ', 'youtube').problem).toBeTruthy();
+    expect(
+      parsePageChannelInput('javascript:alert(1)', 'youtube').problem,
+    ).toContain('http://');
+    expect(parsePageChannelInput('ftp://example.com/a', 'youtube').problem).toContain(
+      'http://',
+    );
+    expect(
+      parsePageChannelInput('HTTPS://youtube.com/@Alex', 'twitch').channel,
+    ).toEqual({
+      platform: 'youtube',
+      handle: '@Alex',
+      url: 'https://youtube.com/@Alex',
+    });
+    expect(
+      parsePageChannelInput('a'.repeat(80), 'youtube').problem,
+    ).toContain('80 bytes');
+    expect(
+      parsePageChannelInput(`https://youtube.com/@${'a'.repeat(250)}`, 'youtube')
+        .problem,
+    ).toContain('256 bytes');
+    expect(
+      channelExternalUrl({
+        platform: 'youtube',
+        handle: '@alex',
+        url: 'javascript:alert(1)',
+      }),
+    ).toBeUndefined();
+    expect(
+      channelExternalUrl({ platform: 'kick', handle: 'alexkick' }),
+    ).toBe('https://kick.com/alexkick');
   });
 });

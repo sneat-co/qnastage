@@ -88,6 +88,9 @@ type ShowDbo struct {
 // (revision 14, Appendix B; Sheet 1a, R3).
 type SpaceDbo struct {
 	AskPage *AskPage `json:"askPage,omitempty" firestore:"askPage,omitempty"`
+	// PageChannels are the creator channels associated with this AskStage page
+	// (YouTube, Twitch, Kick, TikTok, X, etc.), at most MaxSpaceChannels.
+	PageChannels []PageChannel `json:"pageChannels,omitempty" firestore:"pageChannels,omitempty"`
 	// AutoRefunds counts automatic refunds per UTC month (T12, not built).
 	AutoRefunds map[string]int `json:"autoRefunds,omitempty" firestore:"autoRefunds,omitempty"`
 	// ShowsCreated is the creation counter of the 50-a-day limit (R3).
@@ -634,6 +637,7 @@ const (
 	FieldVerticalStatus   = "verticalStatus"
 	FieldVerticalFailedAt = "verticalFailedAt"
 	FieldChannels         = "channels"
+	FieldPageChannels     = "pageChannels"
 	// FieldWatch is stream.watch.
 	FieldWatch = "watch"
 	// FieldLevel and FieldKind are edit's level.kind (Sheet 1c, A), never

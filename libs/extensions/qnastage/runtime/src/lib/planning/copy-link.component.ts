@@ -27,7 +27,7 @@ import { IonButton } from '@ionic/angular/ion-button';
       data-test="copy-link"
       (click)="copy()"
       [disabled]="busy() || !url()"
-      >Copy link</ion-button
+      >{{ action() }}</ion-button
     >
     @if (message(); as text) {
       <p role="status">{{ text }}</p>
@@ -52,6 +52,8 @@ import { IonButton } from '@ionic/angular/ion-button';
 export class CopyLinkComponent {
   readonly url = input.required<string>();
   readonly label = input('Link');
+  /** Button caption; defaults to "Copy link". */
+  readonly action = input('Copy link');
   /** Only the button (a list row's action); the link is not shown. */
   readonly compact = input(false);
   /** What a refused clipboard says. */

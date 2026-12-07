@@ -174,13 +174,276 @@ export interface ShowDateBody extends ShowRefBody {
   readonly durationMinutes: number;
 }
 
+export type PageChannelPlatform =
+  | 'youtube'
+  | 'twitch'
+  | 'kick'
+  | 'tiktok'
+  | 'x'
+  | 'instagram'
+  | 'podcast'
+  | 'other';
+
+export interface PageChannel {
+  readonly platform: PageChannelPlatform;
+  readonly handle: string;
+  readonly url?: string;
+}
+
+export interface PageChannelPlatformMeta {
+  readonly id: PageChannelPlatform;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly placeholder: string;
+}
+
+export const PAGE_CHANNEL_PLATFORMS: readonly PageChannelPlatformMeta[] = [
+  {
+    id: 'youtube',
+    label: 'YouTube',
+    shortLabel: 'YT',
+    placeholder: '@yourchannel or youtube.com/@yourchannel',
+  },
+  {
+    id: 'twitch',
+    label: 'Twitch',
+    shortLabel: 'Twitch',
+    placeholder: 'yourchannel or twitch.tv/yourchannel',
+  },
+  {
+    id: 'kick',
+    label: 'Kick',
+    shortLabel: 'Kick',
+    placeholder: 'yourchannel or kick.com/yourchannel',
+  },
+  {
+    id: 'tiktok',
+    label: 'TikTok',
+    shortLabel: 'TikTok',
+    placeholder: '@yourchannel or tiktok.com/@yourchannel',
+  },
+  {
+    id: 'x',
+    label: 'X (Twitter)',
+    shortLabel: 'X',
+    placeholder: '@yourhandle or x.com/yourhandle',
+  },
+  {
+    id: 'instagram',
+    label: 'Instagram',
+    shortLabel: 'IG',
+    placeholder: '@yourhandle or instagram.com/yourhandle',
+  },
+  {
+    id: 'podcast',
+    label: 'Podcast',
+    shortLabel: 'Podcast',
+    placeholder: 'Show name or podcast URL',
+  },
+  {
+    id: 'other',
+    label: 'Other',
+    shortLabel: 'Channel',
+    placeholder: 'Channel name or URL',
+  },
+];
+
+export const MAX_PAGE_CHANNELS = 5;
+
+const PLATFORM_META_BY_ID = new Map<string, PageChannelPlatformMeta>(
+  PAGE_CHANNEL_PLATFORMS.map((p) => [p.id, p]),
+);
+
+export function platformMeta(platform: string): PageChannelPlatformMeta {
+  return (
+    PLATFORM_META_BY_ID.get(platform.toLowerCase()) ??
+    PAGE_CHANNEL_PLATFORMS[PAGE_CHANNEL_PLATFORMS.length - 1]
+  );
+}
+
+const MAX_PAGE_CHANNEL_HANDLE_BYTES = 80;
+const MAX_PAGE_CHANNEL_URL_BYTES = 256;
+const URI_SCHEME_PREFIX = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+
+function utf8ByteLength(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+/** Canonical external URL for a page channel, if known or derivable (http/https only). */
+export function channelExternalUrl(channel: PageChannel): string | undefined {
+  if (channel.url) {
+    try {
+      const parsed = new URL(channel.url.trim());
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.toString();
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  }
+  const bare = channel.handle.replace(/^@/, '').trim();
+  if (!bare) return undefined;
+  const encoded = encodeURIComponent(bare);
+  switch (channel.platform) {
+    case 'youtube':
+      return bare.startsWith('UC') && bare.length === 24
+        ? `https://www.youtube.com/channel/${encoded}`
+        : `https://www.youtube.com/@${encoded}`;
+    case 'twitch':
+      return `https://www.twitch.tv/${encoded}`;
+    case 'kick':
+      return `https://kick.com/${encoded}`;
+    case 'tiktok':
+      return `https://www.tiktok.com/@${encoded}`;
+    case 'x':
+      return `https://x.com/${encoded}`;
+    case 'instagram':
+      return `https://www.instagram.com/${encoded}`;
+    default:
+      return undefined;
+  }
+}
+
+const HOST_TO_PLATFORM: Readonly<Record<string, PageChannelPlatform>> = {
+  'youtube.com': 'youtube',
+  'www.youtube.com': 'youtube',
+  'm.youtube.com': 'youtube',
+  'twitch.tv': 'twitch',
+  'www.twitch.tv': 'twitch',
+  'm.twitch.tv': 'twitch',
+  'kick.com': 'kick',
+  'www.kick.com': 'kick',
+  'tiktok.com': 'tiktok',
+  'www.tiktok.com': 'tiktok',
+  'x.com': 'x',
+  'www.x.com': 'x',
+  'twitter.com': 'x',
+  'www.twitter.com': 'x',
+  'instagram.com': 'instagram',
+  'www.instagram.com': 'instagram',
+};
+
+/**
+ * Parses a pasted channel URL or bare handle into a PageChannel.
+ * Detects platform automatically from known hosts; otherwise uses fallbackPlatform.
+ */
+export function parsePageChannelInput(
+  raw: string,
+  fallbackPlatform: PageChannelPlatform,
+): { readonly channel?: PageChannel; readonly problem?: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { problem: 'Enter a channel handle or link.' };
+  }
+  const lower = trimmed.toLowerCase();
+  const hasHttpScheme =
+    lower.startsWith('https://') || lower.startsWith('http://');
+  if (!hasHttpScheme && URI_SCHEME_PREFIX.test(trimmed)) {
+    return { problem: 'Only http:// and https:// links are supported.' };
+  }
+  const looksLikeKnownHost = Object.keys(HOST_TO_PLATFORM).some((host) =>
+    lower.startsWith(`${host}/`),
+  );
+  if (hasHttpScheme || looksLikeKnownHost) {
+    let parsed: URL;
+    try {
+      parsed = new URL(hasHttpScheme ? trimmed : `https://${trimmed}`);
+    } catch {
+      return { problem: 'Enter a valid channel handle or link.' };
+    }
+    if (
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      !parsed.host
+    ) {
+      return { problem: 'Only http:// and https:// links are supported.' };
+    }
+    const urlStr = parsed.toString();
+    if (utf8ByteLength(urlStr) > MAX_PAGE_CHANNEL_URL_BYTES) {
+      return { problem: 'Channel link must be 256 bytes or fewer.' };
+    }
+    const host = parsed.hostname.toLowerCase();
+    const detected = HOST_TO_PLATFORM[host] ?? fallbackPlatform;
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    let handle = parts[0] ?? host;
+    if (
+      detected === 'youtube' &&
+      (parts[0] === 'channel' || parts[0] === 'c') &&
+      parts[1]
+    ) {
+      handle = parts[1];
+    }
+    try {
+      handle = decodeURIComponent(handle);
+    } catch {
+      return { problem: 'Enter a valid channel handle or link.' };
+    }
+    if (
+      (detected === 'youtube' ||
+        detected === 'tiktok' ||
+        detected === 'x' ||
+        detected === 'instagram') &&
+      !handle.startsWith('@') &&
+      !(detected === 'youtube' && handle.startsWith('UC') && handle.length === 24)
+    ) {
+      handle = `@${handle}`;
+    }
+    if (utf8ByteLength(handle) > MAX_PAGE_CHANNEL_HANDLE_BYTES) {
+      return { problem: 'Channel handle must be 80 bytes or fewer.' };
+    }
+    return {
+      channel: {
+        platform: detected,
+        handle,
+        url: urlStr,
+      },
+    };
+  }
+  let handle = trimmed;
+  if (
+    (fallbackPlatform === 'youtube' ||
+      fallbackPlatform === 'tiktok' ||
+      fallbackPlatform === 'x' ||
+      fallbackPlatform === 'instagram') &&
+    !handle.startsWith('@') &&
+    !(
+      fallbackPlatform === 'youtube' &&
+      handle.startsWith('UC') &&
+      handle.length === 24
+    )
+  ) {
+    handle = `@${handle}`;
+  }
+  if (utf8ByteLength(handle) > MAX_PAGE_CHANNEL_HANDLE_BYTES) {
+    return { problem: 'Channel handle must be 80 bytes or fewer.' };
+  }
+  const channel: PageChannel = { platform: fallbackPlatform, handle };
+  const derivedUrl = channelExternalUrl(channel);
+  return {
+    channel:
+      derivedUrl && utf8ByteLength(derivedUrl) <= MAX_PAGE_CHANNEL_URL_BYTES
+        ? { ...channel, url: derivedUrl }
+        : channel,
+  };
+}
+
 export interface AskPageInfo {
   readonly handle: string;
   readonly publishedAt: string;
 }
 
+export interface SpaceAskPageState {
+  readonly askPage: AskPageInfo | null;
+  readonly channels: readonly PageChannel[];
+}
+
 export interface SpaceAskPageAnswer {
   readonly askPage: AskPageInfo | null;
+  readonly channels?: readonly PageChannel[];
+}
+
+export interface SpaceChannelsAnswer {
+  readonly channels: readonly PageChannel[];
 }
 
 export const MIN_ASK_HANDLE_BYTES = 2;
@@ -277,8 +540,15 @@ export interface PlanningApi {
   setShowVisibility(body: ShowVisibilityBody): Promise<PlannedShow>;
   /** Currently claimed permanent Ask page handle for the Space, if any. */
   getAskPage?(spaceID: string): Promise<AskPageInfo | null>;
+  /** Ask page handle together with the Space's persisted channels. */
+  getSpaceAskPageState?(spaceID: string): Promise<SpaceAskPageState>;
   /** Reserves or renames the Space's permanent Ask page handle. */
   claimAskPage?(spaceID: string, handle: string): Promise<AskPageInfo>;
+  /** Replaces the channels associated with the Space's AskStage page. */
+  setSpaceChannels?(
+    spaceID: string,
+    channels: readonly PageChannel[],
+  ): Promise<readonly PageChannel[]>;
 }
 
 export const QNASTAGE_PLANNING_API = new InjectionToken<PlanningApi>(
@@ -387,13 +657,21 @@ export class SneatPlanningApi implements PlanningApi {
   }
 
   async getAskPage(spaceID: string): Promise<AskPageInfo | null> {
+    const state = await this.getSpaceAskPageState(spaceID);
+    return state.askPage;
+  }
+
+  async getSpaceAskPageState(spaceID: string): Promise<SpaceAskPageState> {
     const a = await firstValueFrom(
       this.api.get<SpaceAskPageAnswer>(
         'qnastage/space_ask_page',
         new HttpParams({ fromObject: { spaceID } }),
       ),
     );
-    return a?.askPage ?? null;
+    return {
+      askPage: a?.askPage ?? null,
+      channels: a?.channels ?? [],
+    };
   }
 
   async claimAskPage(spaceID: string, handle: string): Promise<AskPageInfo> {
@@ -407,5 +685,18 @@ export class SneatPlanningApi implements PlanningApi {
       throw new Error('Ask page answer missing');
     }
     return a.askPage;
+  }
+
+  async setSpaceChannels(
+    spaceID: string,
+    channels: readonly PageChannel[],
+  ): Promise<readonly PageChannel[]> {
+    const a = await firstValueFrom(
+      this.api.post<SpaceChannelsAnswer>('qnastage/set_space_channels', {
+        spaceID,
+        channels,
+      }),
+    );
+    return a?.channels ?? [];
   }
 }

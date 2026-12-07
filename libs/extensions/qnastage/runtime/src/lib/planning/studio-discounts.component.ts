@@ -137,6 +137,9 @@ const VOUCHER_TEXT: Readonly<Record<VoucherState, string>> = {
     .link {
       padding: 0 16px 8px;
     }
+    :host-context(.studio-main) ion-card {
+      margin-inline: 0;
+    }
   `,
   template: `
     @let st = state();
