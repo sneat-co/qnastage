@@ -183,7 +183,7 @@ test('pageMeta: question pages carry the question, never the asker, and JSON-LD 
   });
   assert.equal(bare.jsonLD, undefined);
   assert.equal(bare.title, '<script>x</script> · AskStage.TV');
-  assert.doesNotMatch(bare.noscript, /<script>/);
+  assert.ok(!bare.noscript.toLowerCase().includes('<script'));
   // A public page never credits a channel, even when the answer carries one.
   assert.doesNotMatch(
     pageMeta({ show: publicShow, question }).description,

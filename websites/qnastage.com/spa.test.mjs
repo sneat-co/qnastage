@@ -20,7 +20,7 @@ test('qnastage.com worker 301-redirects all GET/HEAD traffic to askstage.tv with
     const res = await worker.fetch(new Request(from));
     assert.equal(res.status, 301);
     assert.equal(res.headers.get('Location'), want);
-    assert.ok(!want.includes('qnastage.com'));
+    assert.equal(new URL(res.headers.get('Location')).hostname, 'askstage.tv');
   }
 
   const postRes = await worker.fetch(new Request('https://qnastage.com/', { method: 'POST' }));
